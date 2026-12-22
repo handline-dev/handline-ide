@@ -21,6 +21,7 @@ import {
 import { useNow } from '@handline/app-react';
 import type { Prompt, Proposal, RequestsViewRow } from '@handline/client';
 import { EndedBar, GoneBar, PROPOSAL_ICON } from '#src/requests/EndedBar.tsx';
+import { MAC_ROW, MacItem } from '#src/requests/MacAsk.tsx';
 import { firstWorktrees, ProposalAsk, ProposalBar } from '#src/requests/ProposalAsk.tsx';
 import { PromptAsk, PromptBar } from '#src/requests/PromptAsk.tsx';
 import { useSecretAsk } from '#src/requests/SecretAsk.tsx';
@@ -32,7 +33,10 @@ import { Txt } from '#src/ui/Txt.tsx';
 const proposalKey = (p: Proposal) => `turn:proposal:${p.id}`;
 
 /** A notice can open another request over this one: each row is a screen of its own. */
-export const Item = ({ route }: StaticScreenProps<{ row: string }>) => <Row key={route.params.row} row={route.params.row} />;
+export const Item = ({ route }: StaticScreenProps<{ row: string }>) => {
+  const { row } = route.params;
+  return row.startsWith(MAC_ROW) ? <MacItem key={row} row={row} /> : <Row key={row} row={row} />;
+};
 
 function Row({ row }: { row: string }) {
   const { turn, later, decided, loaded, failed, retry } = useRequests();

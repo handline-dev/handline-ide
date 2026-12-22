@@ -8,11 +8,12 @@ import { Txt } from '#src/ui/Txt.tsx';
 
 export const PROPOSAL_ICON: Record<RunOutcome['mark'], LucideIcon> = { ok: Check, fail: X, denied: X, running: RotateCw, other: Minus };
 
-export function EndedBar({ icon: Icon, said }: { icon: LucideIcon; said: string }) {
+/** `ok`: it ended as asked, and its icon is green. */
+export function EndedBar({ icon: Icon, said, ok = false }: { icon: LucideIcon; said: string; ok?: boolean }) {
   const theme = useTheme();
   return (
     <View style={s.bar} accessibilityLiveRegion="polite">
-      <Icon size={20} color={theme.muted} />
+      <Icon size={20} color={ok ? theme.ok : theme.muted} />
       <Txt tone="muted" numberOfLines={3} style={s.said}>
         {said}
       </Txt>

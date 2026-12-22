@@ -15,8 +15,9 @@ import {
   type LoginNeed,
 } from '@handline/app-data';
 import { useNow } from '@handline/app-react';
-import type { RequestsDecision, RequestsViewRow } from '@handline/client';
+import type { DeviceAsk, RequestsDecision, RequestsViewRow } from '@handline/client';
 import { AllAnswered } from '#src/requests/AllAnswered.tsx';
+import { MacDecidedRow, macKey, MacRow, useMacAsks } from '#src/requests/MacAsk.tsx';
 import { DecidedHeading, decidedKey, DecidedRow } from '#src/requests/Decided.tsx';
 import { CancelLogin, LoginButton } from '#src/login/LoginCard.tsx';
 import { picturesOf } from '#src/task/taskPictures.ts';
@@ -26,9 +27,11 @@ import { Waiting } from '#src/ui/Screen.tsx';
 import { SIDE, useTheme, wash, type Theme } from '#src/ui/theme.ts';
 import { Txt } from '#src/ui/Txt.tsx';
 
-type Listed = { row: RequestsViewRow } | { decided: RequestsDecision } | 'heading';
+type Listed = { mac: DeviceAsk } | { macDecided: DeviceAsk } | { row: RequestsViewRow } | { decided: RequestsDecision } | 'heading';
 const keyOf = (x: Listed) => {
   if (x === 'heading') return x;
+  if ('mac' in x) return macKey(x.mac);
+  if ('macDecided' in x) return macKey(x.macDecided);
   return 'row' in x ? turnKey(x.row) : decidedKey(x.decided);
 };
 
@@ -36,9 +39,12 @@ const keyOf = (x: Listed) => {
 export function Requests() {
   const r = useRequests();
   const theme = useTheme();
+  const macs = useMacAsks();
   const listed: Listed[] = [
+    ...macs.waiting.map((mac) => ({ mac })),
     ...r.turn.map((row) => ({ row })),
-    ...(r.decided.length ? (['heading'] as const) : []),
+    ...(r.decided.length || macs.settled.length ? (['heading'] as const) : []),
+    ...macs.settled.map((macDecided) => ({ macDecided })),
     ...r.decided.map((decided) => ({ decided })),
   ];
   return (
@@ -49,10 +55,12 @@ export function Requests() {
       keyExtractor={keyOf}
       renderItem={({ item }) => {
         if (item === 'heading') return <DecidedHeading />;
+        if ('mac' in item) return <MacRow a={item.mac} />;
+        if ('macDecided' in item) return <MacDecidedRow a={item.macDecided} />;
         if (!('row' in item)) return <DecidedRow d={item.decided} />;
         return item.row.login_need ? <LoginRow p={item.row} need={item.row.login_need} /> : <Row p={item.row} />;
       }}
-      ListHeaderComponent={r.loaded && !r.turn.length ? <AllAnswered /> : undefined}
+      ListHeaderComponent={r.loaded && !r.turn.length && !macs.waiting.length ? <AllAnswered /> : undefined}
       ListEmptyComponent={r.loaded ? undefined : <Waiting failed={r.failed} retry={() => void r.retry()} />}
       onEndReached={r.decidedMore ? showMoreDecided : undefined}
     />
