@@ -8,6 +8,7 @@ import { First } from '#src/join/First.tsx';
 import { Invite } from '#src/join/Invite.tsx';
 import { Paste } from '#src/join/Paste.tsx';
 import { Scan } from '#src/join/Scan.tsx';
+import { RunScreen } from '#src/terminal/RunScreen.tsx';
 import { Login } from '#src/login/Login.tsx';
 import { Item } from '#src/requests/Item.tsx';
 import { SettingsStack } from '#src/settings/SettingsStack.tsx';
@@ -61,6 +62,11 @@ export function Navigator({ joined, ready }: { joined: boolean; ready: () => voi
               name="Pictures"
               component={Viewer}
               options={{ headerShown: false, presentation: 'transparentModal', animation: 'fade' }}
+            />
+            <Stack.Screen
+              name="Run"
+              component={RunScreen}
+              options={{ headerShown: false, presentation: 'modal', statusBarStyle: 'light' }}
             />
             <Stack.Screen name="Login" component={Login} options={SHEET} />
             <Stack.Screen name="Settings" component={SettingsStack} options={{ headerShown: false, presentation: 'modal' }} />

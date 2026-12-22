@@ -22,6 +22,8 @@ export type Screens = {
   Paste: { link?: string } | undefined;
   /** A person invite link, as `inviteLinkOf` gives it. */
   Invite: { link: string };
+  /** A run's whole terminal, by its proposal. */
+  Run: { proposal: number };
   /** The login a device misses. */
   Login: { need: LoginNeed };
 };

@@ -21,6 +21,7 @@ import type { Proposal, TranscriptItem, Working } from '@handline/client';
 import { Aside, Message, Output } from '#src/chat/Said.tsx';
 import type { ComponentProps } from 'react';
 import { Steps } from '#src/chat/Steps.tsx';
+import { RunCard } from '#src/terminal/RunCard.tsx';
 import { Command, ProposalBar } from '#src/requests/ProposalAsk.tsx';
 import { Markdown } from '#src/ui/Markdown.tsx';
 import { useTheme } from '#src/ui/theme.ts';
@@ -127,8 +128,8 @@ function Asked({ p }: { p: Proposal }) {
       <Txt kind="sub" tone="muted">
         {end ? 'Asked you to run' : 'Asks you to run'}
       </Txt>
-      <Command text={runCommand(p)} secrets={p.run?.secrets} />
-      {end ? (
+      {p.run?.state ? <RunCard p={p} /> : <Command text={runCommand(p)} secrets={p.run?.secrets} />}
+      {end && !p.run?.state ? (
         <View style={s.end}>
           <Mark size={16} color={bad ? theme.block : theme.muted} />
           <Txt kind="sub" tone={bad ? 'block' : 'muted'}>
