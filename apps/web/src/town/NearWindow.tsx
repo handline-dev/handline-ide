@@ -11,7 +11,9 @@ import { opensIn, tabIn, useCluster } from '#src/connection/clusters.tsx';
 import { agentOf, askedIn } from '#src/layout/screenLayout.ts';
 import { labelOf } from '#src/layout/kinds.tsx';
 import { PaneAgent, PaneFocused, TabClose, type Open } from '#src/layout/openTab.tsx';
-import { PANE_BODY } from '#src/layout/paneGrip.tsx';
+import { PANE_BAR, PANE_BODY, PaneGrip, CARRIED, type At } from '#src/layout/paneGrip.tsx';
+import { hideZone, showBox, showZone } from '#src/ui/dnd.tsx';
+import { GAP } from '#src/town/windows.ts';
 import { newId } from '#src/layout/tree.ts';
 import { TabBody } from '#src/layout/TabBody.tsx';
 import { IconButton } from '#src/ui/IconButton.tsx';
@@ -61,7 +63,9 @@ export function NearWindow({
   looks: ReadonlyMap<string, AgentLook>;
   again: { key: string } | null;
 }) {
-  const { show, pin, shows, keeps, narrow, nearBox, nearUp, nearKeys, nearHold } = useTownShown();
+  const { show, pin, shows, keeps, narrow, nearBox, nearUp, nearKeys, nearHold, nearMove } = useTownShown();
+  const [carried, setCarried] = useState(false);
+  const [shift, setShift] = useState<At>({ x: 0, y: 0 });
   const here = useCluster();
   const near = useNear(founder, things);
   // Shut by Esc or ×: stays shut while the founder is beside the same thing.
@@ -152,21 +156,65 @@ export function NearWindow({
     if (listed && how === 'here' && !keeps(opens)) return setPicked({ key: near.key, opens, title: labelOf(opens) });
     openHere(opens, labelOf(opens), made?.from === undefined ? askedIn(opens, agent).from : made.from);
   };
-  const frame = narrow
-    ? 'inset-x-0 bottom-0 h-1/2 border-t'
-    : `rounded-md border shadow-xl ${nearBox.side === 'left' ? 'left-4' : 'right-4'} top-4 bottom-4`;
+  const frame = narrow ? 'inset-x-0 bottom-0 h-1/2 border-t' : 'rounded-md border shadow-xl top-4 bottom-4';
+  const placed = narrow ? undefined : { [nearBox.align]: nearBox.inset + GAP };
+  // Over a tab bar, it is pinned there; over the town, it keeps the end of the free place nearer the pointer; anywhere else it goes back.
+  const endAt = (p: At): 'left' | 'right' | null => {
+    const room = root.current?.closest('[data-drop-area]')?.getBoundingClientRect();
+    if (!room || !inRoom(p, room)) return null;
+    return p.x < (room.left + room.right) / 2 ? 'left' : 'right';
+  };
+  const barAt = (p: At) =>
+    document
+      .elementsFromPoint(p.x, p.y)
+      .find((e) => !e.closest(`[${CARRIED}]`))
+      ?.closest<HTMLElement>(`[${PANE_BAR}]`);
+  const carry = (on: boolean) => {
+    setCarried(on);
+    if (!on) setShift({ x: 0, y: 0 });
+  };
+  const aim = (p: At) => {
+    const bar = barAt(p);
+    const end = endAt(p);
+    if (bar) showZone(bar, 'center');
+    else if (end) showBox(nearMove.boxOf(end));
+    else hideZone();
+    return true;
+  };
+  const dropped = (_d: unknown, p: At) => {
+    const bar = barAt(p)?.getAttribute(PANE_BAR);
+    const end = endAt(p);
+    if (bar) nearMove.pinTo({ opens: picked?.opens ?? near.opens, title: shown.title, pane: bar, id: shown.id });
+    else if (end) nearMove.set(end);
+  };
   return (
     <div
       ref={root}
       data-no-walk
       onPointerDownCapture={() => nearHold(true)}
       onFocusCapture={() => nearHold(true)}
-      {...{ [WINDOW]: '', ...(nearKeys && { [FOCUSED]: '' }) }}
+      {...{ [WINDOW]: '', ...(nearKeys && { [FOCUSED]: '' }), ...(carried && { [CARRIED]: '' }) }}
       tabIndex={-1}
       className={`pointer-events-auto absolute z-40 flex flex-col overflow-hidden bg-bg outline-none border-border ${frame} ${nearKeys ? '' : 'unfocused'}`}
       // A layer of its own, as a floating window's (FloatWindow.tsx).
-      style={{ width: narrow ? undefined : nearBox.width, willChange: 'opacity' }}
+      style={{
+        width: narrow ? undefined : nearBox.width,
+        willChange: 'opacity',
+        ...placed,
+        transform: carried ? `translate(${shift.x}px, ${shift.y}px)` : undefined,
+      }}
     >
+      {!narrow && (
+        <PaneGrip
+          label={shown.title}
+          carries={{ pane: 'near', tab: 'near' }}
+          hint="Drag to move"
+          aim={aim}
+          onDrop={dropped}
+          onCarry={carry}
+          onMove={setShift}
+        />
+      )}
       <div className="flex h-10 shrink-0 items-center gap-2 border-b border-border pr-1.5 pl-3 text-sm">
         {look && <Face look={look} size={20} />}
         {picked && (
@@ -207,6 +255,8 @@ export function NearWindow({
     </div>
   );
 }
+
+const inRoom = (p: At, r: DOMRect) => p.x >= r.left && p.x <= r.right && p.y >= r.top && p.y <= r.bottom;
 
 /** What Enter presses on its own, and so keeps. */
 const PRESSABLE = 'button, a, [role="button"], [role="tab"], [tabindex]:not([tabindex="-1"])';

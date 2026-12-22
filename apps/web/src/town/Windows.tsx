@@ -20,6 +20,7 @@ import { FloatWindow } from '#src/town/FloatWindow.tsx';
 import { useCarry } from '#src/town/carryWindow.ts';
 import { usePush } from '#src/town/pushWindow.ts';
 import { stacked } from '#src/town/columns.ts';
+import { NO_MOVE, useNearAlign, type NearMove } from '#src/town/nearAlign.ts';
 import { useNearTab, type NearUp } from '#src/town/nearTab.ts';
 import { atTop, SheetWindow, useWidth, useWindowGrip } from '#src/town/windowGrip.tsx';
 import { useLooseKeys } from '#src/town/windowKeys.ts';
@@ -68,7 +69,9 @@ type Shown = {
   keeps: (opens: string) => boolean;
   narrow: boolean;
   /** Where the nearby window goes (nearIn): floating `width` px wide, or as a preview tab in tab bar `pane`. */
-  nearBox: { side: Side; width: number; pane?: string };
+  nearBox: { side: Side; width: number; pane?: string; align: Side; inset: number };
+  /** What a drop of the nearby window's handle does (nearAlign.ts). */
+  nearMove: NearMove;
   /** The nearby window says what it shows now, so it is drawn as a preview tab where it does not float, and what sits at the bottom
    *  right stays clear of it where it does. */
   nearUp: (up: NearUp | null) => void;
@@ -88,7 +91,8 @@ const TownShown = createContext<Shown>({
   shows: () => false,
   keeps: () => false,
   narrow: false,
-  nearBox: { side: 'right', width: WIN_W },
+  nearBox: { side: 'right', width: WIN_W, align: 'right', inset: 0 },
+  nearMove: NO_MOVE,
   nearUp: () => {},
   nearKeys: false,
   nearHold: () => {},
@@ -311,16 +315,18 @@ export function TownWindows({
     if (paneShowing(w, { opens })) return open(opens, title);
     act({ type: 'place', what: { opens, title, id }, side });
   };
-  const nearCover = nearUp && nearSide === 'right' ? nearWidth + GAP : 0;
-  const rightCover = narrow ? 0 : Math.max(coverOf('right'), nearCover);
-  const leftCover = narrow ? 0 : Math.max(coverOf('left'), nearUp && nearSide === 'left' ? nearWidth + GAP : 0);
+  const pinTo: NearMove['pinTo'] = ({ opens, title, pane, id }) => act({ type: 'show', opens, title, pane, id });
+  const placed = useNearAlign({ side: nearSide, width: nearWidth, narrow, coverOf, rect, pinTo });
+  const rightCover = narrow ? 0 : Math.max(coverOf('right'), nearUp ? placed.coverAt('right') : 0);
+  const leftCover = narrow ? 0 : Math.max(coverOf('left'), nearUp ? placed.coverAt('left') : 0);
   const shown: Shown = {
     show: open,
     pin,
     shows: (opens) => !!paneShowing(w, { opens }),
     keeps: (opens) => holdsOpen(w, { opens }),
     narrow,
-    nearBox: { side: nearSide, width: nearWidth, pane: narrow ? undefined : near.pane },
+    nearBox: { side: nearSide, width: nearWidth, pane: narrow ? undefined : near.pane, align: placed.align, inset: placed.inset },
+    nearMove: placed.move,
     nearUp: nearTab.report,
     // With no window left to hold them, the keys are the nearby window's.
     nearKeys: nearKeys || !panesFocus,
@@ -362,7 +368,8 @@ export function TownWindows({
                     lifted={lifted === keys[side]}
                     carried={carried === side}
                     shift={shiftOf(keys[side])}
-                    wide={wides[side]}
+                    wide={w.fill === side ? width : wides[side]}
+                    edgeless={w.fill === side}
                     least={leastOf(win, min)}
                     most={mostIn({ width, w, side, min })}
                     folded={w.folded === side}

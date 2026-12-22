@@ -26,6 +26,7 @@ export function FloatWindow({
   carried,
   shift,
   wide,
+  edgeless,
   least,
   most,
   folded,
@@ -55,6 +56,8 @@ export function FloatWindow({
   shift: Shift | null;
   /** Its width as drawn, in px, and the least and most its edge is dragged to. */
   wide: number;
+  /** Filling the room: no gap to the town's edges, square, flat, over a blurred surface. */
+  edgeless: boolean;
   least: number;
   most: number;
   /** Drawn as a strip: its tabs are kept as they are, not drawn, so a web page in it hides too (tools/webPages.tsx). */
@@ -89,11 +92,12 @@ export function FloatWindow({
   }, [wide, width, cap]);
   const drawn = useTransform(() => Math.min(width.get(), cap.get()));
   const hidden = !!win.hidden;
-  const offset = useSlide({ side, town, wide, width, hidden, slidOut });
+  const gap = edgeless ? 0 : GAP;
+  const offset = useSlide({ side, town, wide, width, hidden, slidOut, gap });
   // Moved by left and top, not a transform: a fixed child (the Quote button) stays placed by the viewport.
   const across = useTransform(() => offset.get() + (side === 'left' ? 1 : -1) * (shift?.x.get() ?? 0));
-  const down = useTransform(() => GAP + (shift?.y.get() ?? 0));
-  const up = useTransform(() => GAP - (shift?.y.get() ?? 0));
+  const down = useTransform(() => gap + (shift?.y.get() ?? 0));
+  const up = useTransform(() => gap - (shift?.y.get() ?? 0));
   const mine = holds(win.root, focus);
   // The other window has the keys: this one draws in the unfocused colours, as a pane beside the focused one does.
   const away = !!focus && !mine;
@@ -118,11 +122,15 @@ export function FloatWindow({
         width: drawn,
         top: down,
         bottom: up,
-        willChange: 'opacity',
+        // Filling, no layer of its own: a layer would be the root its blur sees, which holds none of the town behind it.
+        willChange: edgeless ? undefined : 'opacity',
       }}
-      className={`absolute flex ${lifted ? 'z-30' : 'z-20'} ${away ? 'unfocused' : ''}`}
+      className={`absolute flex ${edgeless ? 'z-50' : lifted ? 'z-30' : 'z-20'} ${away ? 'unfocused' : ''}`}
     >
-      <div inert={slidOut} className="relative flex min-w-0 flex-1 overflow-hidden rounded-md border border-border bg-bg shadow-xl">
+      <div
+        inert={slidOut}
+        className={`relative flex min-w-0 flex-1 overflow-hidden ${edgeless ? 'town-fill' : 'rounded-md border border-border bg-bg shadow-xl'}`}
+      >
         <div
           inert={hidden}
           className={folded ? `invisible absolute inset-y-0 flex ${side === 'left' ? 'left-0' : 'right-0'}` : 'flex min-w-0 flex-1'}
@@ -172,6 +180,7 @@ function useSlide({
   width,
   hidden,
   slidOut,
+  gap,
 }: {
   side: Side;
   town: number;
@@ -179,8 +188,9 @@ function useSlide({
   width: MotionValue<number>;
   hidden: boolean;
   slidOut: boolean;
+  gap: number;
 }) {
-  const to = slidOut ? -wide - AWAY_BY : hidden ? EDGE - wide : GAP;
+  const to = slidOut ? -wide - AWAY_BY : hidden ? EDGE - wide : gap;
   const offset = useMotionValue(to);
   const was = useRef(side);
   const still = useReducedMotion();
