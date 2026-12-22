@@ -1,4 +1,4 @@
-// The fake's people: the owner first, people an owner invites by a link (listed with no name until they join), their roles, a person's own
+// The fake's people: the owner first, people an owner invites by a link, their roles, a person's own
 // name, handle and look, and removing one, as the daemon answers people.list and person.*.
 import { createHash } from 'node:crypto';
 import { LOOKS, type Person } from '@handline/contract';
@@ -72,9 +72,14 @@ export class FakePeople {
   }
 
   /** Record browser acceptance while leaving the person's first device to join. */
-  acceptInvite(key: string, account: NonNullable<Person['account']>): void {
+  acceptInvite(key: string, account: NonNullable<Person['account']>, providerName = ''): void {
     const person = this.openInvite(key);
-    this.accounts.set(key, account);
+    const name = [...providerName.replace(/[\r\n\t]+/g, ' ').trim()].slice(0, 64).join('').trim();
+    if (name && !person.handle) {
+      person.display_name = name;
+      person.handle = this.joinHandle(name, account.email);
+    }
+    this.accounts.set(key, { email: account.email, provider: account.provider });
     delete person.invite_link;
     this.changed();
   }
@@ -85,8 +90,8 @@ export class FakePeople {
 
   prepareJoin(person: Person, params: Record<string, unknown>): () => string {
     const current = person.handle;
-    if (current) return () => current;
-    const name = typeof params.name === 'string' ? params.name.trim() : '';
+    if (current && person.invited_until === null) return () => current;
+    const name = current ? person.display_name : typeof params.name === 'string' ? params.name.trim() : '';
     if (!name || [...name].length > 64 || /[\r\n\t]/.test(name))
       throw invalidParams("name is the person's name: one line of 1 to 64 characters", 'name');
     const lookText = params.look;
@@ -96,6 +101,16 @@ export class FakePeople {
         : typeof lookText === 'string' && lookIn(lookText);
     if (!look) throw invalidParams(LOOK_RULE, 'look');
     const email = (typeof params.email === 'string' && params.email) || this.accountOf(person.key)?.email || '';
+    const handle = current ?? this.joinHandle(name, email);
+    return () => {
+      Object.assign(person, { display_name: name, handle, look: person.look ?? { ...look }, invited_until: null });
+      delete person.invite_link;
+      this.changed();
+      return handle;
+    };
+  }
+
+  private joinHandle(name: string, email: string): string {
     const base = joinHandleBase(name) || joinHandleBase(email.split('@')[0]) || 'person';
     const handles = this.handles();
     let handle = base;
@@ -103,12 +118,7 @@ export class FakePeople {
       const suffix = `-${number}`;
       handle = base.slice(0, 32 - suffix.length).replace(/-+$/, '') + suffix;
     }
-    return () => {
-      Object.assign(person, { display_name: name, handle, look: { ...look }, invited_until: null });
-      delete person.invite_link;
-      this.changed();
-      return handle;
-    };
+    return handle;
   }
 
   private openInvite(key: string): Person {

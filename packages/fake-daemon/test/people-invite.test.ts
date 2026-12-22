@@ -37,17 +37,20 @@ test('People shows invite acceptance before the first device joins and restricts
   owner.onEvent((event) => told.push(event.type));
   await owner.subscribe(['people']);
   const account = { email: 'invitee@example.com', provider: 'github' as const };
-  daemon.people.acceptInvite(first.person, account);
+  daemon.people.acceptInvite(first.person, account, '  Mina\tPark  ');
   const accepted = await row(owner);
   assert.deepEqual(told, ['people.changed']);
   assert.equal(accepted?.join_state, 'accepted');
-  assert.equal(accepted.handle, null);
+  assert.equal(accepted.display_name, 'Mina Park');
+  assert.equal(accepted.handle, 'mina-park');
   assert.equal(accepted.invited_at, pending.invited_at);
   assert.equal(accepted.invited_until, pending.invited_until);
   assert.equal(accepted.invite_link, undefined);
   assert.deepEqual(accepted.account, account);
   const seenByMember = await row(member);
   assert.equal(seenByMember?.join_state, 'accepted');
+  assert.equal(seenByMember.display_name, 'Mina Park');
+  assert.equal(seenByMember.handle, 'mina-park');
   assert.equal(seenByMember.invite_link, undefined);
   assert.equal(seenByMember.account, undefined);
   const invitee = second(daemon, net, { role: 'member', person: first.person });
@@ -93,7 +96,13 @@ for (const kind of ['ios', 'mac']) {
     await owner.call('person.rename', { name: 'Alex Park', request_id: 'name' });
     const { person } = await owner.call('person.invite', { request_id: 'invite' });
     const account = { email: 'mina.k@example.com', provider: 'github' as const };
-    daemon.people.acceptInvite(person, account);
+    const providerName = kind === 'mac' ? 'Mina Park' : undefined;
+    daemon.people.acceptInvite(person, account, providerName);
+    const readPerson = async () => (await owner.call('people.list', {})).people.find(({ key }) => key === person);
+    const accepted = await readPerson();
+    assert.equal(accepted?.join_state, 'accepted');
+    assert.equal(accepted.display_name, providerName ?? '');
+    assert.equal(accepted.handle, providerName ? 'mina-park' : null);
 
     const connect = (options: AcceptOptions = {}) => {
       const connection = joinConnection(daemon, { person, registration: 'first-device', ...options });
@@ -117,7 +126,7 @@ for (const kind of ['ios', 'mac']) {
     const first = await initial.call<Joined>('person.join', params);
     assert.equal(first.accepted, true);
     assert.equal(first.person, person);
-    assert.equal(first.handle, 'mina-k');
+    assert.equal(first.handle, providerName ? 'mina-park' : 'mina-k');
     assert.equal(first.node, kind === 'mac' ? 'first-node' : null);
     assert.equal(first.relay.device, 'first-device');
     const later = connect({ registration: 'next-device' });
@@ -139,9 +148,11 @@ for (const kind of ['ios', 'mac']) {
     const paired = await retry.call<{ caller: { device: string; key: string } }>('hello', { ...hello, token: second.token });
     assert.equal(paired.caller.device, second.device);
     assert.equal(paired.caller.key, person);
-    const row = (await owner.call('people.list', {})).people.find(({ key }) => key === person);
+    const row = await readPerson();
     assert.equal(row?.join_state, 'joined');
-    assert.equal(row.display_name, params.name);
+    assert.equal(row.display_name, providerName ?? params.name);
+    assert.equal(row.invited_at, accepted.invited_at);
+    assert.equal(row.invited_until, null);
     assert.deepEqual(row.look, { head: 'hood', top: 'teal', bottom: 'navy', kind: 'jacket' });
     assert.deepEqual(row.account, account);
     const devices = (await owner.call('devices.list', {})).devices.filter((device) => device.person === person);
