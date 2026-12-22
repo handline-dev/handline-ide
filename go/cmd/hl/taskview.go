@@ -178,12 +178,20 @@ func detailLines(t obj, now float64, home string) []string {
 			out = append(out, fileLines(list(m, "files"), "    ")...)
 		}
 	}
-	var rejects []string
+	var previousEnds, rejects []string
 	for _, r := range list(t, "timeline") {
+		if str(r, "kind") == "state" && given(r, "note") {
+			_, state, _ := strings.Cut(str(r, "text"), "->")
+			previousEnds = append(previousEnds, fmt.Sprintf("  %s  %s  %s\n    %s",
+				stamp(r["at"]), str(r, "who"), strings.TrimSpace(state), str(r, "note")))
+		}
 		if str(r, "kind") == "reject" {
 			rejects = append(rejects, fmt.Sprintf("  %s  %s\n    %s", stamp(r["at"]), str(r, "who"), str(r, "text")))
 			rejects = append(rejects, pathLines(list(r, "parts"), "    ")...)
 		}
+	}
+	if len(previousEnds) > 0 {
+		out = append(append(out, "", "previous results"), previousEnds...)
 	}
 	if len(rejects) > 0 {
 		out = append(append(out, "", "sent back"), rejects...)

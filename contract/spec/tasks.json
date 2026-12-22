@@ -1091,6 +1091,10 @@
            "type": "string",
            "description": "Already stripped of control characters: a client draws it as it is."
           },
+          "note": {
+           "type": "string",
+           "description": "On a state row for an earlier finish or discard after the task was reopened: the result or discard reason."
+          },
           "turn": {
            "type": "string",
            "enum": [

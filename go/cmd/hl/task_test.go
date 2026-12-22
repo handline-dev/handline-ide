@@ -348,6 +348,21 @@ func TestTaskShowPrintsWhereTheImagesOfItsTextsAre(t *testing.T) {
 	}
 }
 
+func TestTaskShowPrintsEarlierResultsFromActivity(t *testing.T) {
+	got := strings.Join(detailLines(obj{
+		"state": "doing",
+		"timeline": []any{
+			obj{"kind": "state", "who": "worker", "text": "doing -> done", "note": "previous result"},
+			obj{"kind": "state", "who": "owner", "text": " -> discarded", "note": "previous discard reason"},
+		},
+	}, 0, ""), "\n")
+	for _, want := range []string{"previous results", "worker  done\n    previous result", "owner  discarded\n    previous discard reason"} {
+		if !strings.Contains(got, want) {
+			t.Fatalf("no %q in\n%s", want, got)
+		}
+	}
+}
+
 func TestTaskShowSaysWhatTheTaskSpentByAgentMostFirst(t *testing.T) {
 	spend := obj{"usd": 4.2, "minutes": 37.4, "by_agent": obj{"b": 1.1, "a": 3.1}, "by_model": obj{"opus": 4.2}}
 	if got := spendLine(obj{"spend": spend}); got != "spent about $4.20 over 37 min: a $3.10, b $1.10" {

@@ -84,6 +84,37 @@ func TestATasksTimelineLeavesOutACommentsTellAndAskButKeepsTheOtherRequests(t *t
 	}
 }
 
+func TestATasksTimelineKeepsReopenedResultsAndDiscardReasons(t *testing.T) {
+	t.Parallel()
+	e := testEnv(t)
+	addAgent(t, e, "bob", "")
+	run(t, e, "INSERT INTO tasks(id, title, owner, opened_by, created_at, done_evidence, done_at) VALUES(1, 'work', 'bob', 'amy', 1, 'current result', 80)")
+	for index, event := range []struct{ kind, fields string }{
+		{"mark_task_done", `"from":"doing","done":"first result"`},
+		{"edit_task", `"evidence":{"old":"first result","new":"revised result"}`},
+		{"reopen_task", `"reason":"try again"`},
+		{"discard_task", `"reason":"no longer needed"`},
+		{"reopen_task", `"was":"discarded"`},
+		{"task_handoff", `"from":"amy","to":"bob","note":"what remains"`},
+		{"mark_task_done", `"from":"doing","done":"current result"`},
+	} {
+		run(t, e, "INSERT INTO events(ts, agent, kind, payload) VALUES(?, 'bob', ?, ?)", 10+index*10, event.kind, `{"task_id":1,`+event.fields+`}`)
+	}
+	got, err := e.taskGet(nil, map[string]any{"task": json.Number("1")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var rows []string
+	for _, entry := range got.(map[string]any)["timeline"].([]any) {
+		row := entry.(map[string]any)
+		rows = append(rows, fmt.Sprintf("%s|%s|%s", row["kind"], row["text"], text(row["note"])))
+	}
+	want := []string{"state|doing -> done|revised result", "state| -> discarded|no longer needed", "handoff|what remains|", "state|doing -> done|"}
+	if fmt.Sprint(rows) != fmt.Sprint(want) {
+		t.Fatalf("got %q, want %q", rows, want)
+	}
+}
+
 // A draft's brief is born unsent: it is the task's body, not a request taken back. One on its way reads as any task's, and a first
 // message from another than the opener is no brief, so both stay.
 func TestATasksTimelineLeavesOutItsBriefWhileItWasNeverDelivered(t *testing.T) {

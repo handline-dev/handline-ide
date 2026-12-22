@@ -54,7 +54,7 @@ func (e *Env) taskTimeline(tid, from int64, comments, reqs []row, parts func(str
 		}
 		add(seconds(m["created_at"]), m.str("author"), "comment", m.str("body"), m.i("id"), edited, true)
 	}
-	events, err := query(e.DB, "SELECT ts, agent, kind, payload FROM events WHERE kind IN ('task_handoff', 'edit_task', 'mark_task_done', "+
+	events, err := query(e.DB, "SELECT ts, agent, kind, payload FROM events WHERE kind IN ('task_handoff', 'edit_task', 'mark_task_done', 'discard_task', 'reopen_task', "+
 		"'task_turn_push', 'task_turn_pop', 'task_forward', '"+db.LessonKind+"') AND "+eventTask+" = ? ORDER BY id", tid)
 	if err != nil {
 		return nil, err
@@ -66,22 +66,9 @@ func (e *Env) taskTimeline(tid, from int64, comments, reqs []row, parts func(str
 	if err != nil {
 		return nil, err
 	}
-	carried := map[int64]bool{}
-	for _, rid := range hidden {
-		carried[rid] = true
-	}
-	forwards := map[int64]string{} // what the daemon delivered on someone's behalf: the queued task, or the task sent again
-	for _, ev := range events {
-		p := decodeObject(ev.str("payload"))
-		switch ev.str("kind") {
-		case "task_handoff":
-			carried[int64(seconds(p["request_id"]))] = true
-		case "task_forward":
-			forwards[int64(seconds(p["request_id"]))] = text(p["carries"])
-		}
-	}
+	facts := readTimelineEventFacts(events, hidden)
 	for _, r := range reqs {
-		if r.i("id") == from || carried[r.i("id")] || r.i("notice") == 2 || r.set("comment_id") { // a comment's tell, or the ask a comment to the founder opened, repeats the comment row
+		if r.i("id") == from || facts.carried[r.i("id")] || r.i("notice") == 2 || r.set("comment_id") { // a comment's tell, or the ask a comment to the founder opened, repeats the comment row
 			continue
 		}
 		if r.str("requester") == db.NoticeRequester { // the board's own: a notice belongs to its chat, a delivery repeats the assign, handoff or turn row
@@ -96,11 +83,11 @@ func (e *Env) taskTimeline(tid, from int64, comments, reqs []row, parts func(str
 		}
 		add(seconds(r["ts"]), r.str("requester")+" → "+r.str("target"), "request", fmt.Sprintf("%s  %s", r.str("state"), first),
 			nil, nil, false)
-		if f, ok := forwards[r.i("id")]; ok {
+		if f, ok := facts.forwards[r.i("id")]; ok {
 			out[len(out)-1].row["forwards"] = f
 		}
 	}
-	for _, ev := range events {
+	for index, ev := range events {
 		p := decodeObject(ev.str("payload"))
 		at := seconds(ev["ts"])
 		switch ev.str("kind") {
@@ -118,9 +105,19 @@ func (e *Env) taskTimeline(tid, from int64, comments, reqs []row, parts func(str
 				text, _ := b["new"].(string)
 				add(at, ev.str("agent"), "edit", text, nil, nil, true)
 			}
-		case "mark_task_done":
-			if from, _ := p["from"].(string); from != "" {
-				add(at, ev.str("agent"), "state", from+" -> done", nil, nil, false)
+		case "mark_task_done", "discard_task":
+			note := facts.pastNotes[index]
+			from, to := text(p["from"]), "done"
+			if ev.str("kind") == "discard_task" {
+				to = "discarded"
+			}
+			if from == "" && note == "" {
+				continue
+			}
+			const imaged = false
+			add(at, ev.str("agent"), "state", from+" -> "+to, nil, nil, imaged)
+			if note != "" {
+				out[len(out)-1].row["note"] = textsafe.Text(note)
 			}
 		case "task_turn_push":
 			if hide.between(ev.str("agent"), text(p["to"])) {
@@ -157,4 +154,47 @@ func (e *Env) taskTimeline(tid, from int64, comments, reqs []row, parts func(str
 		rows[i] = x.row
 	}
 	return rows, nil
+}
+
+type timelineEventFacts struct {
+	carried   map[int64]bool
+	forwards  map[int64]string
+	pastNotes map[int]string
+}
+
+// readTimelineEventFacts collects the request links and past results needed before the timeline rows can be drawn.
+func readTimelineEventFacts(events []row, hidden []int64) timelineEventFacts {
+	facts := timelineEventFacts{
+		carried:   map[int64]bool{},
+		forwards:  map[int64]string{},
+		pastNotes: map[int]string{},
+	}
+	for _, rid := range hidden {
+		facts.carried[rid] = true
+	}
+	// The current result has its own place on the task. Once reopened, keep its last wording at the event that ended the task.
+	endIndex, endNote := -1, ""
+	for index, ev := range events {
+		p := decodeObject(ev.str("payload"))
+		switch ev.str("kind") {
+		case "task_handoff":
+			facts.carried[int64(seconds(p["request_id"]))] = true
+		case "task_forward":
+			facts.forwards[int64(seconds(p["request_id"]))] = text(p["carries"])
+		case "mark_task_done":
+			endIndex, endNote = index, text(p["done"])
+		case "discard_task":
+			endIndex, endNote = index, text(p["reason"])
+		case "edit_task":
+			if change, ok := p["evidence"].(map[string]any); ok {
+				endNote = text(change["new"])
+			}
+		case "reopen_task":
+			if endIndex >= 0 && endNote != "" {
+				facts.pastNotes[endIndex] = endNote
+			}
+			endIndex, endNote = -1, ""
+		}
+	}
+	return facts
 }

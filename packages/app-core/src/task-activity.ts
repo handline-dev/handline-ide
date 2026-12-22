@@ -172,7 +172,7 @@ export function activityOf({
         return [{ ...base, icon: 'UserRound', who: from, line, note: e.text }];
       }
       case 'state':
-        return [{ ...base, ...stateLine(nameOf(e.who), e.text), note: '' }];
+        return [{ ...base, ...stateLine(nameOf(e.who), e.text), note: e.note ?? '' }];
       case 'edit':
         return [{ ...base, icon: 'Pencil', line: `${nameOf(e.who)} changed the brief`, note: e.text }];
       case 'reject':

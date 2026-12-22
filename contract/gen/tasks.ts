@@ -249,6 +249,8 @@ export type TaskDetail = Task & {
     kind: "comment" | "handoff" | "request" | "edit" | "state" | "reject" | "turn" | "lesson" | "run";
     /** Already stripped of control characters: a client draws it as it is. */
     text: string;
+    /** On a state row for an earlier finish or discard after the task was reopened: the result or discard reason. */
+    note?: string;
     /** On a turn row: push, the turn handed to `to` (text its ask, which may be empty); pop, given back to `to`. */
     turn?: "push" | "pop";
     /** On a request the daemon delivered on someone's behalf: queue, the queued task sent to its free holder (or raised on the founder's board); resend, the delivery sent again to the task's new holder. Absent on a request someone sent. */

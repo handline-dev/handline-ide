@@ -26,6 +26,7 @@ function Event({ i, brief }: { i: ThreadItem; brief?: boolean }) {
   const theme = useTheme();
   const now = useNow();
   const Icon = EVENT_ICON[i.icon ?? 'CircleDot'];
+  const showNote = brief || i.icon === 'Hand' || i.icon === 'Check' || i.icon === 'Trash2';
   return (
     <View style={[s.item, { borderColor: theme.line }]}>
       <View style={[s.mark, { backgroundColor: theme.raised }]}>
@@ -40,7 +41,7 @@ function Event({ i, brief }: { i: ThreadItem; brief?: boolean }) {
           ))}
           <Txt kind="meta" tone="muted">{`  ${agoOrDate(i.at, now)}`}</Txt>
         </Txt>
-        {(brief || i.icon === 'Hand') && !!i.note.trim() && <Markdown text={i.note} />}
+        {showNote && !!i.note.trim() && <Markdown text={i.note} />}
         {i.icon === 'UserRound' && !!i.note.trim() && <Fold text={i.note} />}
       </View>
     </View>

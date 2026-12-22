@@ -43,6 +43,14 @@ test('a request reads as who gave it to whom, with its mark and names', () => {
   assert.deepEqual([done.line, done.icon], ['worker2 marked it done', 'Check']);
 });
 
+test('a reopened result is shown beneath the original state change', () => {
+  const [done] = activityOf({
+    comments: [],
+    timeline: [{ ...e({ kind: 'state', who: 'worker', text: 'doing -> done', at: '2026-01-01T00:00:02Z' }), note: 'Previous result' }],
+  });
+  assert.deepEqual([done.line, done.note], ['worker marked it done', 'Previous result']);
+});
+
 test('a comment lists the files its text does not name, a text file too; one it names is drawn in place, not again', () => {
   const comment = {
     id: 1,
