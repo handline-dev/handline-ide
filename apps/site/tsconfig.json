@@ -1,4 +1,0 @@
-{
-  "extends": "@handline/config/tsconfig.react.json",
-  "include": ["src", "test", "vite.config.ts"]
-}
