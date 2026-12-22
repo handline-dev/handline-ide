@@ -1,7 +1,8 @@
 // proposals and the team: proposal.list, proposal.decide, proposal.apply_now, proposal.withdraw, team.get. Tests put proposals in with `script.proposals.raise`.
 import type { Actor, HangPlace, Proposal } from '@handline/contract';
+import { AGENTS } from '#src/fixtures.ts';
 import { badRequest, Failure, invalidParams, refused } from '#src/errors.ts';
-import { Later } from '#src/conn.ts';
+import { Later, viewerOf } from '#src/conn.ts';
 import type { Call } from '#src/handlers.ts';
 import type { Host } from '#src/script.ts';
 import { newSession, view, type Session } from '#src/session.ts';
@@ -27,6 +28,7 @@ const RUN_FX = {
 };
 /** A proposal as its events carry it: without its changes, whole file texts, which are proposal.list's alone. */
 const told = ({ changes: _, ...p }: Proposal): Proposal => p;
+export const preferenceRecipient = (p: Proposal): string | undefined => (p.kind === 'preferences' ? p.agent : undefined);
 const digest = (p: Proposal) => `d:${p.id}:${p.diff.length}:${p.reason ?? ''}`;
 const withApprovalNote = (text: string, note?: string) => (note ? `${text}\n\nOwner's note: ${note}` : text);
 
@@ -49,23 +51,24 @@ export class FakeProposals {
       state: 'open',
       created: this.host.iso(),
       subject: '',
-      requested_by: 'handline.architect',
+      ...(p.kind !== 'preferences' && { requested_by: AGENTS[1].name }),
       ...p,
     };
     full.subject ||= digest(full);
     this.proposals.push(full);
-    this.host.emit('proposals', 'proposal.raised', { agent: full.agent, title: full.title, data: { proposal: told(this.view(full)) } });
+    this.emitProposal('proposal.raised', this.view(full));
     const id = String(full.id);
     const item = {
       kind: 'proposal',
       id,
       task: full.task ?? null,
-      agent: full.requested_by ?? full.agent,
+      agent: full.kind === 'preferences' ? full.agent : (full.requested_by ?? full.agent),
       need: 'proposal',
       title: full.title,
       since: full.created,
     };
     this.host.emit('for_you', 'for_you.opened', {
+      recipient: preferenceRecipient(full),
       title: full.title,
       data: {
         kind: 'proposal',
@@ -78,6 +81,16 @@ export class FakeProposals {
     });
     return full;
   }
+  private emitProposal(type: 'proposal.raised' | 'proposal.settled', p: Proposal) {
+    const recipient = preferenceRecipient(p);
+    this.host.emit('proposals', type, {
+      agent: p.agent,
+      recipient,
+      ...(recipient !== undefined && { target: { screen: 'proposals', id: String(p.id) } }),
+      title: p.title,
+      data: { proposal: told(p) },
+    });
+  }
   settle({ p, state, error = null, note }: { p: Proposal; state: string; error?: string | null; note?: string }) {
     const wasOpen = WAITING.has(p.state);
     if (state === 'approved' || state === 'rejected') this.settleContext(p, state === 'approved');
@@ -86,10 +99,11 @@ export class FakeProposals {
     p.error = error;
     if (note) p.note = note;
     p.settled = this.host.iso();
-    this.host.emit('proposals', 'proposal.settled', { agent: p.agent, title: p.title, data: { proposal: told(p) } });
+    this.emitProposal('proposal.settled', p);
     // Out of the founder's waiting rows, as the daemon's watcher tells it.
     if (!WAITING.has(state))
       this.host.emit('for_you', 'for_you.closed', {
+        recipient: preferenceRecipient(p),
         title: p.title,
         data: { kind: 'proposal', id: String(p.id), ...(wasOpen && { withdraw: `proposal:${p.id}` }) },
       });
@@ -144,16 +158,19 @@ export class FakeProposals {
   }
   /** An approve whose apply failed: open again with the sentence, nothing settled. */
   notApplied(p: Proposal, why: string) {
+    const recipient = preferenceRecipient(p);
+    if (recipient !== undefined && p.error === why) return;
     p.error = why;
     p.settled = null;
-    this.host.emit('proposals', 'proposal.settled', { agent: p.agent, title: p.title, data: { proposal: told(this.view(p)) } });
+    this.emitProposal('proposal.settled', this.view(p));
+    if (recipient !== undefined) this.host.emit('for_you', 'for_you.changed', { recipient });
   }
   /** The start an approved proposal's agent was waiting for went through: its follow_up goes. False when none waited on `agent`. */
   started(agent: string): boolean {
     const p = this.proposals.find((x) => x.follow_up?.agent === agent);
     if (!p) return false;
     delete p.follow_up;
-    this.host.emit('proposals', 'proposal.settled', { agent: p.agent, title: p.title, data: { proposal: told(p) } });
+    this.emitProposal('proposal.settled', p);
     return true;
   }
   /** Calls waiting on a held change, by proposal id: told how it ended. */
@@ -217,10 +234,14 @@ export class FakeProposals {
   stop(p: Proposal, run: NonNullable<Proposal['run']>): void {
     if (run.terminal) closeWindow(this.host, this.shells, run.terminal);
     p.run = { ...run, state: 'stopped', ended: this.host.iso() };
-    this.host.emit('proposals', 'proposal.settled', { agent: p.agent, title: p.title, data: { proposal: told(p) } });
+    this.emitProposal('proposal.settled', p);
   }
-  find(id: unknown): Proposal {
-    const p = this.proposals.find((x) => x.id === id);
+  visibleTo(person: string): Proposal[] {
+    return this.proposals.filter((p) => p.kind !== 'preferences' || (person !== '' && p.agent === person));
+  }
+
+  find(id: unknown, person?: string): Proposal {
+    const p = (person === undefined ? this.proposals : this.visibleTo(person)).find((x) => x.id === id);
     if (!p) throw new Failure('not_found', 'no such proposal', { what: 'proposal' });
     return p;
   }
@@ -277,17 +298,17 @@ function checkedHangPlace(value: unknown, decision: string, kind: Proposal['kind
 }
 
 export const PROPOSAL_HANDLERS: Record<string, (h: Call) => unknown> = {
-  'proposal.list': ({ script: { proposals, sessions } }) => ({
-    proposals: proposals.proposals.map((p) => withKept(sessions, proposals.view(p))),
+  'proposal.list': ({ c, script: { proposals, sessions } }) => ({
+    proposals: proposals.visibleTo(viewerOf(c)).map((p) => withKept(sessions, proposals.view(p))),
   }),
   'proposal.decide': (h) => {
-    const { p, script } = h;
+    const { c, p, script } = h;
     const book = script.proposals;
-    const prop = book.find(p.proposal);
     if (p.decision !== 'approve' && p.decision !== 'reject') throw badRequest('decision is approve or reject', 'decision');
     if (p.note != null && typeof p.note !== 'string') throw badRequest('note is text', 'note');
     // As the daemon: an approve names the subject the list showed (checked before the state), a reject needs nothing more.
     if (p.subject != null && typeof p.subject !== 'string') throw badRequest('subject is the digest proposal.list showed', 'subject');
+    const prop = book.find(p.proposal, viewerOf(c));
     if (p.decision === 'approve' && !p.subject) throw badRequest('an approve names the subject proposal.list showed', 'subject');
     if (!WAITING.has(prop.state)) throw gate('proposal_settled', `the proposal is already ${prop.state}`, prop);
     if (p.decision === 'approve') refuseApprove(prop);
@@ -312,18 +333,18 @@ export const PROPOSAL_HANDLERS: Record<string, (h: Call) => unknown> = {
       }
       book.approved(prop, note);
     }
-    return script.accepted('Decided.');
+    return script.accepted(prop.kind === 'preferences' && p.decision === 'approve' ? 'Preferences updated.' : 'Decided.');
   },
   // An applying proposal is applied at once: the turn it waited on is ended, so it settles approved and the wait is gone.
   'proposal.apply_now': (h) => {
-    const { p, script } = h;
-    const prop = script.proposals.find(p.proposal);
+    const { c, p, script } = h;
+    const prop = script.proposals.find(p.proposal, viewerOf(c));
     if (prop.state !== 'applying') throw gate('proposal_settled', `the proposal is ${prop.state}, not waiting to be applied`, prop);
     script.proposals.ended(prop, { applied: true });
     return script.accepted('Applied.');
   },
   'proposal.stop': ({ p, c, script }) => {
-    const prop = script.proposals.find(p.proposal);
+    const prop = script.proposals.find(p.proposal, viewerOf(c));
     if (c.caller.key !== OWNER) throw refused({ gate: 'role', reason: "a proposal's command is the founder's to stop" });
     if (prop.kind !== 'run' || !prop.run)
       throw refused({ gate: 'state', reason: `proposal ${prop.id} is not a run: there is no command to stop` });
@@ -348,8 +369,10 @@ export const PROPOSAL_HANDLERS: Record<string, (h: Call) => unknown> = {
     return script.accepted(`<@${s.fx.name}> is now named ${to}.`);
   },
   'proposal.withdraw': (h) => {
-    const { p, script } = h;
-    const prop = script.proposals.find(p.proposal);
+    const { c, p, script } = h;
+    const prop = script.proposals.find(p.proposal, viewerOf(c));
+    if (prop.kind === 'preferences' && c.role !== 'owner' && c.caller.key !== prop.requested_by)
+      throw refused({ gate: 'role', reason: 'Only the owner may withdraw this preferences proposal.' });
     if (prop.state === 'applying') script.proposals.ended(prop, { applied: false });
     else if (!WAITING.has(prop.state)) throw gate('proposal_settled', `the proposal is already ${prop.state}`, prop);
     else script.proposals.settle({ p: prop, state: 'withdrawn' });

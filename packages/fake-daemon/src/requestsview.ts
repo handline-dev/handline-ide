@@ -4,7 +4,7 @@ import { invalidParams } from '#src/errors.ts';
 import { loginRequests } from '#src/loginneeds.ts';
 import { FOUNDER } from '#src/founder.ts';
 import type { ModuleHost } from '#src/modules.ts';
-import { identOf } from '#src/names.ts';
+import { identOf, OWNER } from '#src/names.ts';
 import type { PutOff } from '#src/prefs.ts';
 import type { Pending } from '#src/taskcomments.ts';
 import { hiredFrom } from '#src/tempview.ts';
@@ -31,12 +31,12 @@ function putOff(r: Pending, entry: PutOff | undefined, { now, tasks }: { now: st
 }
 
 /** What waits split as the daemon splits it: the rows of the answer, newest first, and those put off, the soonest back first. */
-function split(d: ModuleHost) {
+function split(d: ModuleHost, person: string) {
   const tasks = d.tasks.list({ all: true, limit: 500 }).items;
   const now = d.iso();
   const answer: Pending[] = [];
   const put: (Pending & { later: Later })[] = [];
-  for (const r of d.tasks.pending()) {
+  for (const r of d.tasks.pending(person)) {
     const { asked: _asked, from: _from, ...row } = r;
     const { later, last_at } = putOff(r, d.admin.prefs.putOff(`${r.source}:${r.id}`), { now, tasks });
     if (later) put.push({ ...row, later });
@@ -52,7 +52,7 @@ function split(d: ModuleHost) {
 /** The tasks whose For you row is put off, with its Later, and the drafts of such a story with the story's: what Task.waiting and
  * AgentView.waits_on say of a task, as the daemon decides it once. */
 export function putOffTasks(d: ModuleHost): Map<number, Later> {
-  const later = new Map(split(d).later.flatMap((r) => (r.source === 'task' && r.task !== null ? [[r.task, r.later] as const] : [])));
+  const later = new Map(split(d, OWNER).later.flatMap((r) => (r.source === 'task' && r.task !== null ? [[r.task, r.later] as const] : [])));
   for (const t of d.tasks.all())
     if (t.state === 'draft' && t.parent !== null && later.has(t.parent) && !later.has(t.id)) later.set(t.id, later.get(t.parent)!);
   return later;
@@ -65,7 +65,7 @@ export function requestsView(d: ModuleHost, p: Record<string, unknown>, person: 
   const tasks = d.tasks.list({ all: true, limit: 500 }).items;
   const open = openOf(tasks);
   const book = d.script.proposals;
-  const proposals = book.proposals.map((p) => book.view(p));
+  const proposals = book.visibleTo(person).map((p) => book.view(p));
   const ready = new Set(d.tasks.all().flatMap((t) => (t.review?.ready ? [t.id] : [])));
   const row = (r: Pending, back?: Later) => {
     const t = r.task === null ? undefined : tasks.find((x) => x.id === r.task);
@@ -81,7 +81,7 @@ export function requestsView(d: ModuleHost, p: Record<string, unknown>, person: 
       ...(back && { later: back }),
     };
   };
-  const pending = split(d);
+  const pending = split(d, person);
   const rows = pending.answer.map((r) => row(r));
   const turn = [...rows.filter((r) => r.need !== 'alert' && r.need !== 'running'), ...loginRequests(d.sessions.values(), person)].sort(
     (a, b) => b.last_at.localeCompare(a.last_at),

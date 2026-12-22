@@ -2,6 +2,7 @@
 // names is kept already, proposal.secret_save makes every change as secret.set, secret.remove and secret.mode do and approves the ask, and
 // proposal.decide denies one, and approves only one that gives no value (it moves or deletes kept ones), as its save.
 import type { Proposal } from '@handline/contract';
+import { viewerOf } from '#src/conn.ts';
 import { badRequest, Failure, refused } from '#src/errors.ts';
 import type { Call } from '#src/handlers.ts';
 import { identOf } from '#src/names.ts';
@@ -81,9 +82,9 @@ function said(names: Named[], scope: string | undefined): string {
 }
 
 export const SECRET_ASK_HANDLERS: Record<string, (h: Call) => unknown> = {
-  'proposal.secret_save': ({ p, script }) => {
+  'proposal.secret_save': ({ c, p, script }) => {
     const book = script.proposals;
-    const prop = book.find(p.proposal);
+    const prop = book.find(p.proposal, viewerOf(c));
     if (prop.kind !== 'secret' || !prop.secret)
       throw refused({ gate: 'state', reason: `proposal ${prop.id} asks for no secrets: decide it with proposal.decide` });
     if (prop.state !== 'open') throw gate('proposal_settled', `proposal ${prop.id} is already ${prop.state}`, prop);

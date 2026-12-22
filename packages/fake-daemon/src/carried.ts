@@ -1,10 +1,12 @@
 // What the fake's events carry beside their own data, as the daemon's do: an agent's detail after its row changed (agent.detail), and
 // the Requests answers on a for_you event, every row carried, which a client takes as the change of all of them.
-import type { Event } from '@handline/contract';
+import type { Actor, Event, Topic } from '@handline/contract';
 import { viewerOf, type Conn } from '#src/conn.ts';
+import type { FakeDaemon } from '#src/daemon.ts';
 import { loginNeedFor } from '#src/loginneeds.ts';
 import type { ModuleHost } from '#src/modules.ts';
 import { OWNER } from '#src/names.ts';
+import { preferenceRecipient } from '#src/proposals.ts';
 import { requestsView } from '#src/requestsview.ts';
 import { detail, view } from '#src/session.ts';
 
@@ -34,20 +36,69 @@ function forYouCarried(d: ModuleHost, { type, data }: Event, person: string): Re
   return { ...data, ...(type !== 'for_you.changed' && { count: v.counts.turn }), requests };
 }
 
-// All fake agents belong to OWNER. Keep both snapshots with the event for live delivery and replay.
-const requestSnapshots = new WeakMap<Event, { owner: Record<string, unknown>; other: Record<string, unknown> }>();
+// Keep the routing and request snapshots with the logged event for live delivery and replay.
+const eventRecipients = new WeakMap<Event, string>();
+const requestSnapshots = new WeakMap<Event, Map<string, Record<string, unknown>>>();
 
-export function carryRequests(d: ModuleHost, event: Event): void {
+function carryRequests(d: ModuleHost, event: Event): void {
   if (event.topic !== 'for_you' || event.type === 'for_you.notice') return;
-  requestSnapshots.set(event, { owner: forYouCarried(d, event, OWNER), other: forYouCarried(d, event, '') });
+  const recipient = eventRecipients.get(event);
+  const people = recipient === undefined ? new Set([OWNER, '']) : new Set([recipient]);
+  if (recipient === undefined) {
+    for (const proposal of d.script.proposals.proposals) {
+      const person = preferenceRecipient(proposal);
+      if (person !== undefined) people.add(person);
+    }
+  }
+  requestSnapshots.set(event, new Map([...people].map((person) => [person, forYouCarried(d, event, person)])));
 }
 
-export function eventForViewer(event: Event, conn: Conn): Event {
+function eventForViewer(event: Event, conn: Conn): Event | null {
   const person = viewerOf(conn);
+  const recipient = eventRecipients.get(event);
+  if (recipient !== undefined && recipient !== person) return null;
   const requests = requestSnapshots.get(event);
-  if (requests) return { ...event, data: person === OWNER ? requests.owner : requests.other };
+  if (requests) return { ...event, data: requests.get(person) ?? requests.get('') ?? event.data };
   if (event.type === 'agent.changed') return { ...event, data: loginNeedFor(event.data, person) };
   return event;
+}
+
+export type EventFields = {
+  agent?: string;
+  actor?: Actor;
+  title?: string;
+  target?: Event['target'];
+  data?: Record<string, unknown>;
+  recipient?: string;
+};
+
+export function publishEvent(
+  d: FakeDaemon,
+  { conns, seeded }: { conns: Iterable<Conn>; seeded: boolean },
+  { topic, type, ...fields }: EventFields & { topic: Topic; type: string },
+): void {
+  const entry = {
+    topic,
+    type,
+    at: d.iso(),
+    actor: fields.actor ?? null,
+    agent: fields.recipient ?? fields.agent ?? null,
+    title: fields.title ?? null,
+    target: fields.target ?? (fields.agent ? { screen: 'agent', id: fields.agent } : null),
+    data: fields.data ?? {},
+  };
+  // Devices are live only, with cursor 0 and no log entry.
+  const event = topic === 'devices' || topic === 'device_asks' ? { cursor: 0, ...entry } : d.log.append(entry);
+  if (fields.recipient !== undefined) eventRecipients.set(event, fields.recipient);
+  if (seeded) carryRequests(d, event);
+  for (const conn of conns) deliverEvent(d, conn, event);
+}
+
+export function deliverEvent(d: FakeDaemon, conn: Conn, event: Event): void {
+  if (!conn.topics?.has(event.topic)) return;
+  if (event.topic === 'device_asks' && event.agent !== conn.caller.key) return;
+  const visible = eventForViewer(event, conn);
+  if (visible) d.notify(conn, 'event', visible);
 }
 
 /** agent.detail's data: what agent.get adds to the agent's row, with its key; null for an agent the fake does not run. */

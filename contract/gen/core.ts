@@ -706,7 +706,7 @@ export type Notice = {
   body: string;
   /** Shown with no sound: every done notice, and every notice while push_sound is off. */
   silent: boolean;
-  /** For a proposal that can be allowed from its notice, the proposal.list digest at the time of the notice. Absent for prompt text changes and proposals that require secret values. */
+  /** For a proposal that can be allowed from its notice, the proposal.list digest at the time of the notice. Absent for preferences proposals, prompt text changes and proposals that require secret values. The recipient opens a preferences proposal to review and decide it. */
   subject?: string;
 };
 

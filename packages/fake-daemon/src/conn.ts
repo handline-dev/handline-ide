@@ -38,7 +38,8 @@ export interface Conn {
   registration?: { id: string; person: string }; // identity verified by the fake relay, independent of hello
 }
 
-export const viewerOf = (c: Conn): string => (c.role === 'anonymous' || c.caller.kind === 'agent' ? '' : c.caller.key);
+export const viewerOf = (c: Pick<Conn, 'caller' | 'role'>): string =>
+  c.role === 'anonymous' || c.caller.kind === 'agent' ? '' : c.caller.key;
 
 export type AcceptOptions = {
   role?: Role;

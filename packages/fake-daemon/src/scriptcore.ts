@@ -1,3 +1,4 @@
+import type { EventFields } from '#src/carried.ts';
 // The core of what the scripted sessions do: the screen text, the turn script, the prompt and the session lifecycle. The daemon owns
 // the connections and the event log; this class reaches them through `Host`.
 import type { Actor, Caller, HangPlace, Notifications, Prompt, Proposal, TerminalRun, Timestamp, Topic } from '@handline/contract';
@@ -23,7 +24,7 @@ export interface Host {
   sessions(): Map<string, Session>;
   /** A session's state changed from `from` (it is `s.state` now). */
   moved(s: Session, from: string): void;
-  emit(topic: Topic, type: string, f?: { agent?: string; actor?: Actor; title?: string; data?: Record<string, unknown> }): void;
+  emit(topic: Topic, type: string, f?: EventFields): void;
   /** Sends a terminal notice to every connection attached to the session's terminal. */
   broadcast(s: Session, method: string, params: unknown): void;
   /** Sends a notice to the connections watching in bytes, each with its own seq. */

@@ -14,7 +14,7 @@ import { FakeInbox } from '#src/inbox.ts';
 import { FakeWork } from '#src/workroom.ts';
 import { FakeWorkspaces } from '#src/workspaces.ts';
 import { agentOf } from '#src/tempview.ts';
-import { carryRequests, detailCarried, eventForViewer } from '#src/carried.ts';
+import { detailCarried, publishEvent, deliverEvent, type EventFields } from '#src/carried.ts';
 import { FakeRules } from '#src/workspacerules.ts';
 import { FakeAgentContext } from '#src/agentcontext.ts';
 import { FakeSchedules } from '#src/schedules.ts';
@@ -278,22 +278,8 @@ export class FakeDaemon {
       this.emit('agents', 'agent.changed', { agent: s.fx.name, data: view(s, this.tasks) as unknown as Record<string, unknown> });
   }
   /** Public so a test can make changes while no client is connected. */
-  emit(topic: Topic, type: string, f: { agent?: string; actor?: Actor; title?: string; data?: Record<string, unknown> } = {}) {
-    const fields = {
-      topic,
-      type,
-      at: this.iso(),
-      actor: f.actor ?? null,
-      agent: f.agent ?? null,
-      title: f.title ?? null,
-      target: f.agent ? { screen: 'agent', id: f.agent } : null,
-      data: f.data ?? {},
-    };
-    // devices is live only, as the daemon's: cursor 0 and never in the log
-    const e = topic === 'devices' || topic === 'device_asks' ? { cursor: 0, ...fields } : this.log.append(fields);
-    if (this.seeded) carryRequests(this, e);
-    for (const c of this.conns)
-      if (c.topics?.has(topic) && (topic !== 'device_asks' || f.agent === c.caller.key)) this.notify(c, 'event', eventForViewer(e, c));
+  emit(topic: Topic, type: string, f: EventFields = {}) {
+    publishEvent(this, { conns: this.conns, seeded: this.seeded }, { topic, type, ...f });
     if (type === 'agent.removed' && f.agent) {
       this.admin.prefs.forget(f.agent);
       this.teams.left();
@@ -355,7 +341,10 @@ export class FakeDaemon {
     const inviting = method === 'person.invite';
     const fresh = (reply: Record<string, unknown>) =>
       inviting ? this.people.refreshInvite(String(reply.person), c.caller.key) : this.chat.refreshed(reply);
-    if (!inviting && !method.startsWith('attachment.')) return this.replies.once(p, apply, { fresh });
+    const preferenceDecision =
+      method.startsWith('proposal.') &&
+      this.script.proposals.proposals.some((proposal) => proposal.kind === 'preferences' && proposal.id === p.proposal);
+    if (!inviting && !method.startsWith('attachment.') && !preferenceDecision) return this.replies.once(p, apply, { fresh });
     if (!c.helloed || !mayCall(c.role, spec.role)) return apply();
     const writer = JSON.stringify([c.caller.key, c.caller.kind === 'device' ? c.caller.device : null]);
     return this.replies.once(p, apply, { fresh, writer, method });
@@ -366,7 +355,7 @@ export class FakeDaemon {
     if (since === undefined) return;
     const missed = this.log.after(since);
     if (!missed) this.notify(c, 'gap', { reason: 'retention', cursor: this.log.head } satisfies Notifications['gap']);
-    else for (const e of missed) if (c.topics?.has(e.topic)) this.notify(c, 'event', eventForViewer(e, c));
+    else for (const e of missed) deliverEvent(this, c, e);
   }
 
   actor(c: Conn): Actor {

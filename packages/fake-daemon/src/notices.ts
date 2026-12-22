@@ -43,9 +43,11 @@ const NOTICES: {
 
 export function proposalNotice(proposal: Proposal): Notice {
   const requester = proposal.requested_by || proposal.agent;
-  const where = requester === OWNER ? '' : ` · ${segment(requester)}`;
+  const personal = proposal.kind === 'preferences';
+  const where = personal || requester === OWNER ? '' : ` · ${segment(requester)}`;
   const what = proposal.kind === 'run' ? 'a command' : 'a change';
   const needsDetails =
+    personal ||
     proposal.kind === 'context' ||
     (proposal.kind === 'secret' && givesValue(proposal)) ||
     // Secrets are proposed alone. The fake's bundle steps carry only the kind, so omit the subject for any such fixture.
@@ -54,7 +56,7 @@ export function proposalNotice(proposal: Proposal): Notice {
     id: `proposal:${proposal.id}`,
     kind: 'allow',
     title: `Allow ${what}${where}`,
-    body: requester === OWNER ? '' : identOf(requester).name,
+    body: personal || requester === OWNER ? '' : identOf(requester).name,
     silent: false,
     ...(proposal.state === 'open' && !needsDetails && { subject: proposal.subject }),
   };

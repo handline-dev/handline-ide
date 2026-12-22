@@ -31,7 +31,7 @@
      },
      "agent": {
       "type": "string",
-      "description": "The agent the proposal is about, as the card heads it `<kind> <agent>`. For rules: the workspace's key, or `machine`. For a bundle: `<N> changes`, not an agent's name."
+      "description": "The agent the proposal is about, as the card heads it `<kind> <agent>`. For preferences: the recipient's person key. For rules: the workspace's key, or `machine`. For a bundle: `<N> changes`, not an agent's name."
      },
      "title": {
       "type": "string",
@@ -229,7 +229,7 @@
      },
      "kind": {
       "type": "string",
-      "description": "What the proposal does: add, retire, rename, team, settings, context, schedule, sandbox (one entry for the agent's sandbox_allow; diff says it in plain words, `reach pypi.org`), rules (kept rules of the workspace whose key `agent` is, or of the machine default when it is `machine`), run (a shell command the founder runs with the approve) or bundle (several changes decided once). Never a bundle's step: hang (a thing the agent wants to hang in its workspace's office, raised by office.change). An open set: a client draws a word it does not know as text."
+      "description": "What the proposal does: add, retire, rename, team, settings, context, schedule, sandbox (one entry for the agent's sandbox_allow; diff says it in plain words, `reach pypi.org`), rules (kept rules of the workspace whose key `agent` is, or of the machine default when it is `machine`), run (a shell command the founder runs with the approve) or bundle (several changes decided once). Never a bundle's step: hang (a thing the agent wants to hang in its workspace's office, raised by office.change) or preferences (a review of proposed changes to the recipient's kept preferences). An open set: a client draws a word it does not know as text."
      },
      "run": {
       "type": "object",
@@ -2826,7 +2826,7 @@
     "feed": "proposals"
    },
    "x-since": 1,
-   "description": "Without `state`: every proposal that waits (open and applying) and every settled one (approved, rejected, withdrawn) from the last 7 days, at most 50 of those. Order: the waiting ones first, oldest `created` first; then the settled ones, newest `settled` first. A client counts the dot from `open`, never from `applying`. With `state`, only that state, in the same order, and no 7-day or 50 bound. A proposal whose requested_by is human (the founder's own change) is listed as any other, so a held one shows while it waits. The proposal file's states map as: proposed = open; approved = open (an approval whose apply never finished, e.g. a crash between the two: allowing it again applies it); applied = approved; rejected = rejected; withdrawn = withdrawn; enacting and failed are never listed.",
+   "description": "Without `state`: every proposal that waits (open and applying) and every settled one (approved, rejected, withdrawn) from the last 7 days, at most 50 of those. Order: the waiting ones first, oldest `created` first; then the settled ones, newest `settled` first. A client counts the dot from `open`, never from `applying`. With `state`, only that state, in the same order, and no 7-day or 50 bound. A proposal whose requested_by is human (the founder's own change) is listed as any other, so a held one shows while it waits. A preferences proposal appears only to the person whose key is in agent, in both the waiting and settled states. The proposal file's states map as: proposed = open; approved = open (an approval whose apply never finished, e.g. a crash between the two: allowing it again applies it); applied = approved; rejected = rejected; withdrawn = withdrawn; enacting and failed are never listed.",
    "errors": [
     {
      "$ref": "#/components/errors/bad_request"
@@ -2835,7 +2835,7 @@
   },
   {
    "name": "proposal.decide",
-   "summary": "Approve or reject a proposal. An approve whose apply is refused leaves the proposal open with `error`, nothing changed, and the call is refused with the same sentence; approving it again applies it again. The call answers only with the outcome. Approving a change to an agent with a session running holds it (the proposal turns applying) and the call waits until those turns end and the change is applied, then answers what was done, or the refusal; other calls on the connection are answered meanwhile. Past 10 minutes the held change is dropped (withdrawn), nothing is changed and the call is refused (gate state). Refused with gate proposal_changed or proposal_settled, carrying the proposal as it is; an applying proposal is refused proposal_settled. A secret proposal is approved only by proposal.secret_save: an approve here is refused (gate state); a reject denies it.",
+   "summary": "Approve or reject a proposal. An approve whose apply is refused leaves the proposal open with `error`, nothing changed, and the call is refused with the same sentence; approving it again applies it again. The call answers only with the outcome. Approving a change to an agent with a session running holds it (the proposal turns applying) and the call waits until those turns end and the change is applied, then answers what was done, or the refusal; other calls on the connection are answered meanwhile. Past 10 minutes the held change is dropped (withdrawn), nothing is changed and the call is refused (gate state). Refused with gate proposal_changed or proposal_settled, carrying the proposal as it is; an applying proposal is refused proposal_settled. A secret proposal is approved only by proposal.secret_save: an approve here is refused (gate state); a reject denies it. Only the recipient can approve or reject a preferences proposal. Other owners receive not_found.",
    "paramStructure": "by-name",
    "params": [
     {

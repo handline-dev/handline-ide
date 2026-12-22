@@ -132,7 +132,7 @@ export class TaskComments extends TaskStore {
   }
 
   /** What waits on the founder, by task, newest first. */
-  pending(): Pending[] {
+  pending(person: string): Pending[] {
     const strength = { warning: 1, ask: 2, decide: 3, allow: 4 };
     const prompts = promptRows(this.host.sessions.values() as Iterable<Session>, this.host.inbox.prompts);
     const answer = new Map<string, Pending>();
@@ -169,7 +169,7 @@ export class TaskComments extends TaskStore {
     // A proposal waiting for the founder is its own row to allow, as the daemon lists it (open, never applying), and so is a run he
     // started while it runs (requests.view lists it apart, in no count). A waiting run proposal on a task is that task's row: it stands
     // for the turn it put there.
-    for (const p of this.host.script.proposals.proposals.filter((x) => x.state === 'open' || x.run?.state === 'running')) {
+    for (const p of this.host.script.proposals.visibleTo(person).filter((x) => x.state === 'open' || x.run?.state === 'running')) {
       const task = p.kind === 'run' && p.task ? p.task : null;
       const running = p.state !== 'open';
       const key = task !== null && !running ? `task:${task}` : `proposal:${p.id}`;

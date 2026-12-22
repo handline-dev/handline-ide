@@ -1,9 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { RpcError } from '@handline/client';
-import type { ForYouOpened, Notice } from '@handline/contract';
+import type { Event, ForYouOpened, Notice } from '@handline/contract';
+import { AGENTS } from '#src/fixtures.ts';
 import { applySeeds } from '#src/seeds.ts';
-import { setup } from '#src/helpers.ts';
+import { second, setup, until } from '#src/helpers.ts';
 
 test('proposal.decide refuses an approve without the subject proposal.list showed, as the daemon does, and takes a reject with no note', async () => {
   const { client, daemon } = setup();
@@ -150,4 +151,80 @@ test('an approve whose apply fails is refused with its sentence and leaves the p
   assert.match(now.error ?? '', /has unmerged work/);
   assert.equal(now.settled, null);
   client.close();
+});
+
+test('only the recipient can review a preferences proposal, including on stream replay', async (t) => {
+  const { client: other, daemon, net } = setup();
+  const person = daemon.people.add({ display_name: 'Review Owner', role: 'owner' });
+  const recipient = second(daemon, net, { person });
+  const agent = second(daemon, net, { role: 'agent', name: AGENTS[1].name });
+  const restricted = second(daemon, net, { role: 'member', person });
+  const callers = [recipient, other, agent];
+  t.after(() => {
+    callers.forEach((client) => client.close());
+    restricted.close();
+  });
+  const seen: Event[] = [];
+  const outside: Event[] = [];
+  recipient.onEvent((event) => seen.push(event));
+  other.onEvent((event) => outside.push(event));
+  agent.onEvent((event) => outside.push(event));
+  await Promise.all(callers.map((client) => client.start()));
+  const topics = ['proposals', 'for_you'] as const;
+  await Promise.all(callers.map((client) => client.subscribe([...topics])));
+  const since = daemon.log.head;
+  const review = daemon.script.proposals.raise({
+    id: 932,
+    agent: person,
+    kind: 'preferences',
+    title: 'Consolidate your preferences',
+    diff: 'Replace two rules about labels with one.',
+  });
+
+  await until(() => seen.some((event) => event.type === 'for_you.opened'), 'preference review notice');
+  assert.ok(seen.some((event) => event.type === 'proposal.raised' && event.agent === person));
+  const opened = seen.find((event) => event.type === 'for_you.opened')!.data as ForYouOpened;
+  assert.equal(opened.item.id, String(review.id));
+  assert.equal(opened.notice?.kind, 'allow');
+  assert.equal(Object.hasOwn(opened.notice, 'subject'), false);
+
+  const card = (await recipient.call('proposal.list', {})).proposals.find((proposal) => proposal.id === review.id)!;
+  assert.equal(card.diff, review.diff);
+  assert.ok((await recipient.call('requests.view', {})).turn.some((row) => row.proposal?.id === review.id));
+  for (const caller of [other, agent]) {
+    assert.ok(!(await caller.call('proposal.list', {})).proposals.some((proposal) => proposal.id === review.id));
+  }
+  assert.ok(!(await other.call('requests.view', {})).turn.some((row) => row.proposal?.id === review.id));
+  assert.equal(outside.length, 0);
+
+  const approval = { proposal: review.id, decision: 'approve' as const, subject: card.subject, request_id: 'preferences-approval' };
+  await restricted.start();
+  await assert.rejects(restricted.call('proposal.withdraw', { proposal: card.id }), { gate: 'role' });
+  await assert.rejects(other.call('proposal.decide', approval), { code: 'not_found' });
+  await assert.rejects(recipient.call('proposal.decide', { proposal: card.id, decision: 'approve' }), { code: 'bad_request' });
+
+  const reason = 'These preferences changed while the review was open.';
+  daemon.proposals.failApply.set(card.id, reason);
+  await assert.rejects(recipient.call('proposal.decide', approval), { message: reason });
+  await until(() => seen.some((event) => event.type === 'for_you.changed'), 'refused preference review patch');
+  assert.ok(JSON.stringify(seen.find((event) => event.type === 'for_you.changed')?.data).includes(reason));
+  assert.equal(outside.length, 0);
+  daemon.proposals.failApply.delete(card.id);
+  await recipient.call('proposal.decide', approval);
+  await assert.rejects(other.call('proposal.decide', approval), { code: 'not_found' });
+  assert.ok((await recipient.call('requests.view', {})).decided.some((row) => row.proposal?.id === review.id));
+  assert.ok(!(await other.call('requests.view', {})).decided.some((row) => row.proposal?.id === review.id));
+  await until(() => seen.some((event) => event.type === 'for_you.closed'), 'preference review closed');
+  assert.ok(seen.some((event) => event.type === 'proposal.settled' && event.agent === person));
+  assert.equal(outside.length, 0);
+
+  seen.length = 0;
+  const replay = [second(daemon, net, { person }), second(daemon, net)];
+  t.after(() => replay.forEach((client) => client.close()));
+  replay[0].onEvent((event) => seen.push(event));
+  replay[1].onEvent((event) => outside.push(event));
+  await Promise.all(replay.map((client) => client.start()));
+  await Promise.all(replay.map((client) => client.call('subscribe', { topics: [...topics], since })));
+  await until(() => seen.length === 6, 'replayed preference review events');
+  assert.equal(outside.length, 0);
 });
