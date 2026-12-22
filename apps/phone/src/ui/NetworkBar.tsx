@@ -1,5 +1,5 @@
 import { Info } from 'lucide-react-native';
-import { useEffect, useState, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 import { Animated, Pressable, StyleSheet, useAnimatedValue, View } from 'react-native';
 import { SafeAreaInsetsContext, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { motion } from '@handline/tokens';
@@ -38,6 +38,11 @@ export function useNetworkState(cluster: string): NetworkState {
 }
 
 const DARK = '#1f2126';
+
+const Pushed = createContext(0);
+
+/** How far the bar pushes the screens down from the window's top: a keyboard's room is counted from there. */
+export const usePushedDown = () => useContext(Pushed);
 
 /** The one thin bar under the status bar, which takes its colour; `retry` runs the Retry of a Mac that does not answer. */
 export function NetworkBar({ state, top, retry }: { state: Exclude<NetworkState, null>; top: number; retry: () => void }) {
@@ -107,7 +112,9 @@ export function WithNetworkBar({ cluster, retry, children }: { cluster: string; 
         {last && <NetworkBar state={last} top={insets.top} retry={retry} />}
       </Animated.View>
       <SafeAreaInsetsContext.Provider value={on ? { ...insets, top: 0 } : insets}>
-        <View style={s.fill}>{children}</View>
+        <Pushed.Provider value={on ? full : 0}>
+          <View style={s.fill}>{children}</View>
+        </Pushed.Provider>
       </SafeAreaInsetsContext.Provider>
     </View>
   );

@@ -4,6 +4,7 @@ import { ActivityIndicator, Keyboard, KeyboardAvoidingView, StyleSheet, View, ty
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ICON_SPEC } from '@handline/app-ui';
 import { TextButton } from '#src/ui/Button.tsx';
+import { usePushedDown } from '#src/ui/NetworkBar.tsx';
 import { useTheme } from '#src/ui/theme.ts';
 import { useBottomBar } from '#src/ui/Toast.tsx';
 import { Txt } from '#src/ui/Txt.tsx';
@@ -24,7 +25,7 @@ function useKeyboard(): number {
 /** A pushed screen: its content, and a bar that stands on the keyboard while one is up. */
 export function Screen({ children, bar }: { children: ReactNode; bar?: ReactNode }) {
   const theme = useTheme();
-  const header = useHeaderHeight();
+  const header = useHeaderHeight() + usePushedDown();
   const { bottom } = useSafeAreaInsets();
   const keyboard = useKeyboard();
   const [height, setHeight] = useState(0);
