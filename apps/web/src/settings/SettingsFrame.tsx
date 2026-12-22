@@ -1,7 +1,7 @@
 // Settings' sections, its menu by scope (SettingsMenu) beside the one picked: over the whole app (Settings) or in a town window (SettingsWindow).
 import { useHello } from '@handline/app-react';
 import { useNameOf, useRead } from '@handline/app-data';
-import { InCluster, useJoined } from '#src/connection/clusters.tsx';
+import { InCluster, useJoined, useOnline } from '#src/connection/clusters.tsx';
 import { GeneralTab } from '#src/settings/GeneralTab.tsx';
 import { AgentDefaults } from '#src/settings/AgentDefaults.tsx';
 import { DevicesTab } from '#src/settings/DevicesTab.tsx';
@@ -19,6 +19,7 @@ import { WorkspaceSettings } from '#src/settings/WorkspaceSettings.tsx';
 import { AgentPage } from '#src/settings/AgentPage.tsx';
 import { SettingsBar } from '#src/settings/SettingsBar.tsx';
 import { Bot } from 'lucide-react';
+import { OfflineCluster } from '#src/settings/OfflineCluster.tsx';
 import type { Section, SettingsTarget } from '#src/settings/open.ts';
 import { useSettingsSteps } from '#src/settings/steps.ts';
 
@@ -35,6 +36,9 @@ export function SettingsFrame({ to, opening, inWindow = false }: { to: SettingsT
   const joined = useJoined();
   const cluster = joined.some((j) => j.id === place.cluster) ? place.cluster : '';
   const setCluster = (c: string) => goTo({ cluster: c });
+  const picked = joined.find((j) => j.id === cluster);
+  const online = useOnline(picked);
+  const offline = picked && !online ? picked : undefined;
   const menu = { section, ws, agent, go, cluster, setCluster };
   const local = section === 'general' || section === 'notifications' || section === 'permissions' || section === 'onboarding';
   return (
@@ -49,21 +53,27 @@ export function SettingsFrame({ to, opening, inWindow = false }: { to: SettingsT
         )}
         <main key={`${opening}:${local ? '' : cluster}`} className="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto pt-4">
           <InCluster id={local ? '' : cluster}>
-            {section === 'general' && <GeneralTab />}
-            {section === 'onboarding' && <OnboardingTab go={(s) => go(s)} />}
-            {section === 'accounts' && <AccountsTab focus={to.account} />}
-            {section === 'agents' && owner && <AgentDefaults lit={to.setting} showCaptures={() => go('captures')} />}
-            {section === 'schedules' && <SchedulesTab />}
-            {section === 'tools' && <ToolsTab />}
-            {section === 'captures' && <CapturesTab />}
-            {section === 'notifications' && <NotificationsTab />}
-            {section === 'permissions' && <PermissionsTab />}
-            {section === 'devices' && (
-              <DevicesTab open={place.device} setOpen={(device) => goTo({ device })} close={() => closeDevice(place.device)} />
+            {!local && offline ? (
+              <OfflineCluster cluster={offline} />
+            ) : (
+              <>
+                {section === 'general' && <GeneralTab />}
+                {section === 'onboarding' && <OnboardingTab go={(s) => go(s)} />}
+                {section === 'accounts' && <AccountsTab focus={to.account} />}
+                {section === 'agents' && owner && <AgentDefaults lit={to.setting} showCaptures={() => go('captures')} />}
+                {section === 'schedules' && <SchedulesTab />}
+                {section === 'tools' && <ToolsTab />}
+                {section === 'captures' && <CapturesTab />}
+                {section === 'notifications' && <NotificationsTab />}
+                {section === 'permissions' && <PermissionsTab />}
+                {section === 'devices' && (
+                  <DevicesTab open={place.device} setOpen={(device) => goTo({ device })} close={() => closeDevice(place.device)} />
+                )}
+                {section === 'sharing' && <SharingTab />}
+                {(section === 'workspace' || (section === 'agent' && !agent)) && <Workspace ws={ws} />}
+                {section === 'agent' && !!agent && <AgentInSettings key={agent} agent={agent} ws={ws} back={() => go('workspace', ws)} />}
+              </>
             )}
-            {section === 'sharing' && <SharingTab />}
-            {(section === 'workspace' || (section === 'agent' && !agent)) && <Workspace ws={ws} />}
-            {section === 'agent' && !!agent && <AgentInSettings key={agent} agent={agent} ws={ws} back={() => go('workspace', ws)} />}
           </InCluster>
         </main>
       </div>
