@@ -17,6 +17,8 @@ export function screenOf(tap: NoticeTap): Opened | null {
     case 'prompt':
     case 'proposal':
       return tap.id ? ['Item', { row: `turn:${tap.kind}:${tap.id}` }] : null;
+    case 'device_ask':
+      return tap.id ? ['Item', { row: `device_ask:${tap.id}` }] : null;
     default:
       return null;
   }

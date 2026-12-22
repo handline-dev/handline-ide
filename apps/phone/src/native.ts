@@ -42,7 +42,7 @@ interface NativeEvents {
 export type NoticeLeave = 'granted' | 'denied' | 'undecided';
 export type LinkWay = 'direct' | 'relay';
 
-/** What a pressed notice is about: the cluster it came from, its kind (task, comment, prompt, proposal, machine, chat) and id. */
+/** What a pressed notice is about: the cluster it came from, its kind (task, comment, prompt, proposal, machine, chat, device_ask) and id. */
 export interface NoticeTap {
   cluster: string;
   kind: string;

@@ -90,7 +90,33 @@ func TestAppAccountLaterMemberOpensThroughDeviceApproval(t *testing.T) {
 	checkApprovedAppHome(t, daemon, filepath.Join(nextHome+"-clusters", id), memberGrant)
 }
 
-func decideAppAccount(t *testing.T, home string, key accountsrv.AppKey, own bool, approver *wsClient, approve bool) {
+func TestAppAccountLaterMacOpensThroughMemberPhoneApproval(t *testing.T) {
+	daemon, server := startSignedIn(t)
+	invite, err := hlclient.ReadInvite(inviteLink(t, daemon, askOwner(t, daemon)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	phone, _, err := hlclient.JoinInvite(t.TempDir(), invite, hlclient.SignIn{Code: "browser-code", Verifier: "verifier"},
+		hlclient.Joining{Name: "Member", DeviceName: "Member Phone", Kind: "ios"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	approver := helloAs(t, daemon, phone.Token)
+	nextHome := t.TempDir()
+	key := accountsrv.AppKey{Server: server.URL, Key: accounttest.AppKey("p2")}
+	engine := filepath.Join(nextHome+"-clusters", accounttest.AppCluster)
+	approval := decideAppAccount(t, nextHome, key, engineHome, approver, refuseAsk)
+	if len(approval.Approvers) != 1 || approval.Approvers[0] != (hlclient.AppApprover{Name: "Member Phone", Kind: "ios"}) {
+		t.Fatalf("the new Mac did not list the member phone as its only approver: %v", approval.Approvers)
+	}
+	if _, ok := joined.Of(engine); ok {
+		t.Fatal("refusing the Mac from the phone joined it")
+	}
+	decideAppAccount(t, nextHome, key, engineHome, approver, approveAsk)
+	checkApprovedAppHome(t, daemon, engine, memberGrant)
+}
+
+func decideAppAccount(t *testing.T, home string, key accountsrv.AppKey, own bool, approver *wsClient, approve bool) hlclient.AppApproval {
 	t.Helper()
 	shown := make(chan hlclient.AppApproval, 1)
 	done := make(chan error, 1)
@@ -134,6 +160,7 @@ func decideAppAccount(t *testing.T, home string, key accountsrv.AppKey, own bool
 	case <-ctx.Done():
 		t.Fatal(ctx.Err())
 	}
+	return next
 }
 
 func checkApprovedAppHome(t *testing.T, daemon *Daemon, home string, owner bool) {

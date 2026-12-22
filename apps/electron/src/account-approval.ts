@@ -26,7 +26,7 @@ export function openWithApproval(
         if ('approval' in update) {
           if (!signal.aborted) {
             const { approval } = update;
-            show({ ...approval, approvers: approval.approvers.filter((device) => device.kind === 'mac') });
+            show({ ...approval, approvers: approval.approvers.filter((device) => device.kind === 'mac' || device.kind === 'ios') });
           }
         } else {
           answer = update;
