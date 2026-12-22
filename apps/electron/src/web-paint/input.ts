@@ -13,6 +13,8 @@ export type WebPaintInput =
 export interface InputPage {
   sendInputEvent(e: Record<string, unknown>): void;
   focus(): void;
+  debuggerAttached(): boolean;
+  zoomFactor(): number;
   /** A DevTools command, which waits for its answer only so long. */
   command(method: string, params?: Record<string, unknown>, session?: string): Promise<unknown>;
   /** The frame that runs apart from the page under a point of it, null for none, undefined when the page does not answer. */
@@ -189,13 +191,28 @@ export class PageInput {
     if (e.type === 'mouseDown') this.drag = null; // a drag whose release never came (let go outside the canvas) is over
     if (this.drag && (e.type === 'mouseMove' || e.type === 'mouseUp')) return this.dragTo(e.type, e);
     if (e.type === 'mouseDown' || !this.held.size) await this.enter(e);
-    if (e.type === 'mouseDown') p.focus();
     if (e.type === 'mouseDown') this.held.add(e.button ?? 'left');
     if (e.type === 'mouseUp') this.held.delete(e.button ?? 'left');
     const mods = e.modifiers ?? [];
     const held = [...this.held].map((b) => HELD[b]);
     const crossed = e.type === 'mouseEnter' || e.type === 'mouseLeave'; // the page's own edge
-    if (!this.over || crossed) return p.sendInputEvent({ ...e, modifiers: e.type === 'mouseMove' ? [...mods, ...held] : mods });
+    if (!this.over || crossed) {
+      // Electron's offscreen view doesn't focus its renderer on a native press.
+      // DevTools focuses the renderer before forwarding the press.
+      if (e.type === 'mouseDown' && p.debuggerAttached()) {
+        const zoom = p.zoomFactor();
+        const { method, params } = devtoolsEvent({
+          ...e,
+          x: e.x / zoom,
+          y: e.y / zoom,
+          button: e.button ?? 'left',
+          clickCount: e.clickCount ?? 1,
+          modifiers: [...mods, ...held.map((button) => button.toLowerCase())],
+        } as Given);
+        return void (await p.command(method, params));
+      }
+      return p.sendInputEvent({ ...e, modifiers: e.type === 'mouseMove' ? [...mods, ...held] : mods });
+    }
     const inFrame = { ...e, ...this.over.to(e), modifiers: [...mods, ...held.map((h) => h.toLowerCase())] };
     if ('button' in inFrame && e.type === 'mouseMove') delete inFrame.button; // the window names one for a move too: not one held
     await this.giveApart(inFrame as Given, this.over);

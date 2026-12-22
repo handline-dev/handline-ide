@@ -7,10 +7,12 @@ import { inputOf, PageInput } from '#src/web-paint/input.ts';
 function setup() {
   const log: unknown[] = [];
   let slow: (() => void) | null = null;
-  const page: { takes: boolean; frame: FrameAt | null | undefined; typesApart: boolean } = { takes: false, frame: null, typesApart: false };
+  const page = { takes: false, frame: null as FrameAt | null | undefined, typesApart: false, attached: true, zoom: 1 };
   const input = new PageInput({
     sendInputEvent: (e) => log.push(['event', e]),
     focus: () => log.push('focus'),
+    debuggerAttached: () => page.attached,
+    zoomFactor: () => page.zoom,
     command: (method, params, session) => {
       log.push(session ? [method, params, session] : [method, params]);
       if (method === 'Input.imeSetComposition') return new Promise<void>((r) => (slow = r));
@@ -57,19 +59,26 @@ test('inputOf takes each kind exactly and refuses the rest', () => {
   for (const e of bad) assert.equal(inputOf(e), null, JSON.stringify(e));
 });
 
-test('a press focuses the page first, and a move carries the buttons held', async () => {
+test('a press goes by DevTools in CSS pixels to focus the offscreen page, and a move carries the buttons held', async () => {
   const t = setup();
-  await t.input.give({ type: 'mouseDown', x: 1, y: 2, button: 'left', clickCount: 1 });
+  t.page.zoom = 2;
+  await t.input.give({ type: 'mouseDown', x: 2, y: 4, button: 'left', clickCount: 1 });
   await t.input.give({ type: 'mouseMove', x: 3, y: 4, modifiers: ['shift'] });
   await t.input.give({ type: 'mouseUp', x: 3, y: 4, button: 'left', clickCount: 1 });
   await t.input.give({ type: 'mouseMove', x: 5, y: 6 });
   assert.deepEqual(t.log, [
-    'focus',
-    ['event', { type: 'mouseDown', x: 1, y: 2, button: 'left', clickCount: 1, modifiers: [] }],
+    ['Input.dispatchMouseEvent', { type: 'mousePressed', x: 1, y: 2, button: 'left', buttons: 1, modifiers: 0, clickCount: 1 }],
     ['event', { type: 'mouseMove', x: 3, y: 4, modifiers: ['shift', 'leftButtonDown'] }],
     ['event', { type: 'mouseUp', x: 3, y: 4, button: 'left', clickCount: 1, modifiers: [] }],
     ['event', { type: 'mouseMove', x: 5, y: 6, modifiers: [] }],
   ]);
+});
+
+test('a press still reaches the page after its debugger detaches', async () => {
+  const t = setup();
+  t.page.attached = false;
+  await t.input.give({ type: 'mouseDown', x: 2, y: 4, button: 'left', clickCount: 1 });
+  assert.deepEqual(t.log, [['event', { type: 'mouseDown', x: 2, y: 4, button: 'left', clickCount: 1, modifiers: [] }]]);
 });
 
 test('a browser key goes to the page first, and its act is done only when the page left it alone', async () => {
@@ -122,7 +131,7 @@ test('a drag the page started goes back to it as drag events and ends with the d
   await t.input.give({ type: 'mouseMove', x: 10, y: 10 });
   const data = { items: [] };
   assert.deepEqual(t.log.slice(0, 1), [['Input.setInterceptDrags', { enabled: true }]]);
-  assert.deepEqual(t.log.slice(3), [
+  assert.deepEqual(t.log.slice(2), [
     ['Input.dispatchDragEvent', { type: 'dragEnter', x: 5, y: 5, data }],
     ['Input.dispatchDragEvent', { type: 'dragOver', x: 5, y: 5, data }],
     ['Input.dispatchDragEvent', { type: 'dragOver', x: 9, y: 9, data }],
@@ -157,6 +166,8 @@ test('a press ends a drag whose release never came, and a refused drop still let
   const failing = new PageInput({
     sendInputEvent: (e) => t.log.push(['event', e]),
     focus: () => {},
+    debuggerAttached: () => true,
+    zoomFactor: () => 1,
     command: (method) =>
       method === 'Input.dispatchDragEvent' && t.log.push(method) > 0 ? Promise.reject(new Error('no')) : Promise.resolve(),
     takes: async () => true,
@@ -189,7 +200,6 @@ test('the mouse over a frame that runs apart goes to its session, and a button h
   assert.deepEqual(t.log, [
     ['event', { type: 'mouseMove', x: 20, y: 120 }], // the page's own hover ends on the frame
     mouseIn('mouseMoved', [10, 20], { button: 'none' }),
-    'focus',
     mouseIn('mousePressed', [10, 20], { button: 'left', buttons: 1, clickCount: 1 }),
     mouseIn('mouseMoved', [-5, -50], { button: 'left', buttons: 1, modifiers: 8 }),
     mouseIn('mouseReleased', [-5, -50], { button: 'left', clickCount: 1 }),

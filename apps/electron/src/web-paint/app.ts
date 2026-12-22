@@ -111,6 +111,8 @@ function makePage(
   const input = new PageInput({
     sendInputEvent: (e) => page.sendInputEvent(e as unknown as Electron.MouseInputEvent),
     focus: () => page.focus(),
+    debuggerAttached: () => page.debugger.isAttached(),
+    zoomFactor: () => page.getZoomFactor(),
     command: (method, params, session) => framesOf(page).ask(method, params, session),
     frameAt: (at) => frameAt(page, at, page.getZoomFactor()),
     typesApart: () => apart(page.focusedFrame),
