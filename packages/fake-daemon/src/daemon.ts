@@ -122,7 +122,7 @@ export class FakeDaemon {
   private timer: ReturnType<typeof setInterval> | null = null;
   readonly now: () => Date;
   readonly pairing = new FakePairing(() => this.now());
-  private readonly deviceAsks = new FakeDeviceAsks(this);
+  readonly deviceAsks = new FakeDeviceAsks(this);
   readonly people = new FakePeople(
     () => this.pairing.signin.signedIn,
     () => this.now(),

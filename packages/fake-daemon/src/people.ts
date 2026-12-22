@@ -53,7 +53,7 @@ export class FakePeople {
     };
   }
 
-  private accountOf(key: string): Person['account'] {
+  accountOf(key: string): Person['account'] {
     if (key !== OWNER) return this.accounts.get(key);
     return this.signedIn() ? { email: EMAIL, provider: 'google' } : undefined;
   }

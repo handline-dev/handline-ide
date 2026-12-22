@@ -4,9 +4,12 @@ import { Later, viewerOf, type Conn } from '#src/conn.ts';
 import type { FakeDaemon } from '#src/daemon.ts';
 import { badRequest, invalidParams, refused } from '#src/errors.ts';
 import { OWNER } from '#src/names.ts';
+import { EMAIL } from '#src/signin.ts';
 
 const TTL = 600_000;
 const LIMIT = 5;
+const HISTORY_TTL = 24 * 60 * 60_000;
+const HISTORY_LIMIT = 5;
 const joiningMethods = new Set(['device.ask', 'device.ask_reveal', 'device.ask_wait']);
 const sampleMainKey = Buffer.alloc(32, 1);
 const sampleNewKey = Buffer.alloc(32, 2);
@@ -23,6 +26,7 @@ type Ask = {
   id: string;
   person: string;
   name: string;
+  email: string;
   node: string;
   key: string;
   publicKey: Buffer;
@@ -35,6 +39,7 @@ type Ask = {
   result: Promise<Outcome>;
   finish: (outcome: Outcome) => void;
 };
+type AskStart = Pick<Ask, 'person' | 'name' | 'email' | 'node' | 'key' | 'publicKey' | 'recover' | 'commitment'>;
 
 const startAgain = () => refused({ gate: 'device_ask', reason: 'start a new device approval' });
 
@@ -49,11 +54,27 @@ function bytes(value: unknown, field: string): Buffer {
 export class FakeDeviceAsks {
   private readonly daemon: FakeDaemon;
   private open = new Map<string, Ask>();
+  private settled = new Map<string, DeviceAsk[]>();
   private connections = new Map<Conn, Ask>();
   private starts = new Map<string, number[]>();
 
   constructor(daemon: FakeDaemon) {
     this.daemon = daemon;
+  }
+
+  seed(): void {
+    const now = this.daemon.now().getTime();
+    const row = { email: EMAIL };
+    this.settled.set(OWNER, [
+      { ...row, id: 'ask-approved', name: 'MacBook Air', state: 'approved', at: new Date(now - 15 * 60_000).toISOString() },
+      { ...row, id: 'ask-refused', name: 'Mac mini', state: 'refused', at: new Date(now - 30 * 60_000).toISOString() },
+      { ...row, id: 'ask-ended', name: 'Mac Studio', state: 'ended', at: new Date(now - 45 * 60_000).toISOString() },
+    ]);
+    const ask = this.openAsk(
+      { ...row, person: OWNER, name: 'MacBook Pro', node: 'seed-mac', key: 'fixture:seed-mac', publicKey: sampleNewKey, commitment: '' },
+      now,
+    );
+    ask.code = '038291';
   }
 
   call(c: Conn, method: string, p: Record<string, unknown>): unknown {
@@ -109,6 +130,14 @@ export class FakeDeviceAsks {
     const recent = (this.starts.get(person) ?? []).filter((start) => now - start < TTL);
     if (recent.length >= LIMIT) throw refused({ gate: 'attempt_limit', reason: 'too many device approval requests' });
     this.starts.set(person, [...recent, now]);
+    const email = this.daemon.people.accountOf(person)?.email ?? (person === OWNER ? EMAIL : 'member@example.com');
+    const ask = this.openAsk({ person, name, email, node: p.node, key, publicKey, recover, commitment }, now);
+    this.connections.set(c, ask);
+    return { ask: ask.id, challenge: ask.challenge, expires_at: new Date(ask.expires).toISOString(), approvers };
+  }
+
+  private openAsk(start: AskStart, now: number): Ask {
+    const { person } = start;
     const challenge = randomBytes(32).toString('base64url');
     const id = randomBytes(16).toString('hex');
     const expires = now + TTL;
@@ -116,15 +145,9 @@ export class FakeDeviceAsks {
     const outcome = new Promise<Outcome>((resolve) => (resolveOutcome = resolve));
     const timer = setTimeout(() => ask.finish({ state: 'expired' }), TTL).unref();
     const ask: Ask = {
+      ...start,
       id,
-      person,
-      name,
-      node: p.node,
-      key,
-      publicKey,
-      recover,
       challenge,
-      commitment,
       expires,
       waiting: false,
       result: outcome,
@@ -133,12 +156,11 @@ export class FakeDeviceAsks {
         this.open.delete(person);
         clearTimeout(timer);
         resolveOutcome(value);
-        if (ask.code) this.changed(person);
+        if (ask.code) this.record(ask, value.state);
       },
     };
     this.open.set(person, ask);
-    this.connections.set(c, ask);
-    return { ask: id, challenge, expires_at: new Date(expires).toISOString(), approvers };
+    return ask;
   }
 
   private reveal(ask: Ask, p: Record<string, unknown>) {
@@ -165,9 +187,28 @@ export class FakeDeviceAsks {
 
   private list(person: string): DeviceAsk[] {
     const ask = this.active(person);
-    return ask?.code
-      ? [{ id: ask.id, name: ask.name, email: '', state: 'waiting', code: ask.code, at: new Date(ask.expires).toISOString() }]
-      : [];
+    const recent = this.recent(person, this.daemon.now().getTime());
+    if (!ask?.code) return recent;
+    const { id, name, email, code } = ask;
+    return [{ id, name, email, code, state: 'waiting', at: new Date(ask.expires).toISOString() }, ...recent];
+  }
+
+  private recent(person: string, now: number): DeviceAsk[] {
+    const rows = (this.settled.get(person) ?? []).filter((row) => Date.parse(row.at) > now - HISTORY_TTL);
+    if (rows.length) this.settled.set(person, rows);
+    else this.settled.delete(person);
+    return rows;
+  }
+
+  private record(ask: Ask, outcome: Outcome['state']): void {
+    const { id, name, email, person, expires } = ask;
+    const now = this.daemon.now().getTime();
+    const state = outcome === 'expired' ? 'ended' : outcome;
+    const at = new Date(outcome === 'expired' ? expires : state === 'ended' ? Math.min(now, expires) : now).toISOString();
+    const recent = this.recent(person, now);
+    const row = { id, name, email, state, at };
+    this.settled.set(person, [row, ...recent].slice(0, HISTORY_LIMIT));
+    this.changed(person);
   }
 
   private decide(c: Conn, person: string, p: Record<string, unknown>) {
