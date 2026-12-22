@@ -1,6 +1,6 @@
 // A login a device misses, the same everywhere it is asked for: the account (a menu when several would do) and Log in, Add account when
 // the person has none of that tool, and Cancel while one runs. Over the chat's message box it is a card.
-import { useLoginNeed, useWrite, type LoginNeed } from '@handline/app-data';
+import { toolName, useLoginNeed, useWrite, type LoginNeed } from '@handline/app-data';
 import type { Account } from '@handline/client';
 import { ChevronDown, KeyRound, Plus } from 'lucide-react';
 import { useState } from 'react';
@@ -65,8 +65,8 @@ export function CancelLogin({ account }: { account: Account }) {
   );
 }
 
-/** `spread`: the button stands at the far end of the line. */
-export function LoginActions({ need, spread }: { need: LoginNeed; spread?: boolean }) {
+/** `spread`: the button stands at the far end of the line; `connect`: it reads Connect whether the account is to be logged in or added. */
+export function LoginActions({ need, spread, connect }: { need: LoginNeed; spread?: boolean; connect?: boolean }) {
   const { accounts, running, offline } = useLoginNeed(need);
   const [chosen, setChosen] = useState<string>();
   const login = useLoginWindow();
@@ -82,21 +82,22 @@ export function LoginActions({ need, spread }: { need: LoginNeed; spread?: boole
       {picked && <AccountPick accounts={accounts} picked={picked} onPick={setChosen} disabled={login.busy} />}
       <Button
         variant="primary"
-        icon={need.accounts.length ? <KeyRound /> : <Plus />}
+        icon={connect || need.accounts.length ? <KeyRound /> : <Plus />}
         disabled={lost || unread || !!offline}
         busy={login.busy}
         className={spread ? 'ml-auto' : ''}
         onClick={press}
       >
-        {need.accounts.length ? 'Log in' : 'Add account'}
+        {connect ? 'Connect' : need.accounts.length ? 'Log in' : 'Add account'}
       </Button>
     </div>
   );
 }
 
-/** Over the message box while a missing login is what keeps the agent from starting. */
-export function LoginCard({ need }: { need: LoginNeed }) {
-  const { title, running, failed } = useLoginNeed(need);
+/** Over the message box while a missing login of the person's own is what keeps the agent from starting, in the chat and in Town alike. */
+export function LoginCard({ need, agent }: { need: LoginNeed; agent: string }) {
+  const { title: logging, running, failed } = useLoginNeed(need);
+  const title = running ? logging : `${agent} needs your ${toolName(need.vendor)} account`;
   const said = (
     <div role="status" className="flex min-w-0 flex-1 gap-2.5">
       <span className="grid h-lh w-4 shrink-0 place-items-center">{running ? <Spinner /> : <KeyRound size={14} />}</span>
@@ -109,7 +110,7 @@ export function LoginCard({ need }: { need: LoginNeed }) {
   return (
     <div className={`mb-2 flex rounded-lg border border-border p-3 text-sm ${running ? 'items-center gap-3' : 'flex-col gap-2.5'}`}>
       {said}
-      <LoginActions need={need} spread />
+      <LoginActions need={need} spread connect />
     </div>
   );
 }

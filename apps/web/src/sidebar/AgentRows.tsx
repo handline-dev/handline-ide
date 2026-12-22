@@ -1,6 +1,6 @@
 // An agent's row in the sidebar and the rows of one list of them, which a drag reorders, and moves between a workspace's teams.
 import { activityOf, queuedBehind } from '@handline/app-core/shared';
-import { useNameOf } from '@handline/app-data';
+import { toolName, useNameOf } from '@handline/app-data';
 import { useMe } from '@handline/app-react';
 import type { AgentView } from '@handline/client';
 import { motion } from 'framer-motion';
@@ -20,6 +20,7 @@ import { drag, endDrag, startDrag } from '#src/sidebar/Section.tsx';
 import { ActivityIcon } from '#src/ui/activityIcon.tsx';
 import { DropArea } from '#src/ui/dropTarget.tsx';
 import { HoverCard } from '#src/ui/HoverCard.tsx';
+import { ToolLogo } from '#src/ui/ToolLogo.tsx';
 import { Linked } from '#src/ui/Markdown.tsx';
 import { WaitsRows } from '#src/ui/WaitsOn.tsx';
 
@@ -69,12 +70,21 @@ export type Pick = {
   onSelect: (name: string) => void;
 };
 
-/** An agent's row: its mark, and its name muted once its prompt cache has ended. */
+/** An agent's row: its mark, and its name muted once its prompt cache has ended. One that waits on a login of the person's own is muted
+ *  with that tool's mark; its chat says what to connect. */
 function AgentRow({ agent, ...row }: { agent: Merged } & Omit<ComponentProps<typeof Row>, 'mark' | 'dim' | 'menu'>) {
   const me = useMe();
   const act = markActOf(agent, me);
   const dim = useRest(act, agent.cache_until) === 'asleep';
-  return <Row {...row} menu={false} mark={<ActivityIcon act={act} cacheUntil={agent.cache_until} />} dim={dim} />;
+  const tool = agent.needs_login?.vendor;
+  const mark = tool ? (
+    <span className="text-muted" role="img" aria-label={`Needs your ${toolName(tool)} account`}>
+      <ToolLogo tool={tool} size={14} />
+    </span>
+  ) : (
+    <ActivityIcon act={act} cacheUntil={agent.cache_until} />
+  );
+  return <Row {...row} menu={false} mark={mark} dim={dim || !!tool} />;
 }
 
 /** The rows of one list. `onMove(names)` hears its new order after a drag within it; `onTake(name, names)`, with `scope`, a row dragged in

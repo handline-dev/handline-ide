@@ -174,7 +174,7 @@ export function Chat({ agent }: { agent: string }) {
         ) : (
           <>
             <AskPins agent={agent} />
-            {row?.needs_login && <LoginCard need={row.needs_login} />}
+            {row?.needs_login && <LoginCard need={row.needs_login} agent={tagOf(agent)} />}
             <div {...{ [TYPED]: '' }} className="contents">
               <Composer
                 agent={agent}
