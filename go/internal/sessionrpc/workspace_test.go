@@ -12,6 +12,7 @@ import (
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/data/team/teamtest"
+	"github.com/handline/handline/go/internal/projectdir"
 	"github.com/handline/handline/go/kit/actor"
 	"github.com/handline/handline/go/kit/gitrun"
 	"github.com/handline/handline/go/kit/paths"
@@ -44,6 +45,72 @@ func TestWorkspaceCreateMakesItsLeadOnTheCheckoutTopAndStartsIt(t *testing.T) {
 	}
 	if last := sn.got[len(sn.got)-1]; last["kind"] != "workspace.create" || last["agent"] != "shop" || last["state"] != "done" {
 		t.Fatalf("the operations topic tells it as workspace.create: %v", last)
+	}
+}
+
+func TestWorkspaceCreateChoosesTheLeadsTool(t *testing.T) {
+	for _, test := range []struct {
+		name, account, wantVendor, wantPin string
+		claudeReady, codexReady, onRunner  bool
+	}{
+		{name: "Codex only", codexReady: true, wantVendor: "codex", wantPin: "codex-seat"},
+		{name: "Explicit signed out Codex", account: "codex-seat", claudeReady: true, wantVendor: "codex", wantPin: "codex-seat"},
+		{name: "Both tools ready", claudeReady: true, codexReady: true, wantVendor: "claude"},
+		{name: "Codex on the workspace's runner", claudeReady: true, onRunner: true, wantVendor: "codex", wantPin: "codex-seat"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			r, _, client := createRig(t)
+			for name, vendor := range map[string]string{"claude-seat": "claude", "codex-seat": "codex"} {
+				dir := teamtest.AccountDir(t, r.e.Home, name)
+				if err := os.MkdirAll(dir, 0o755); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(filepath.Join(dir, "vendor"), []byte(vendor), 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
+			r.e.LeadLogins.Here = func(account string) (bool, bool) {
+				return account == "claude-seat" && test.claudeReady || account == "codex-seat" && test.codexReady, true
+			}
+			repo, machine := testfiles.GitCheckout(t), ""
+			if test.onRunner {
+				repo, machine = "/srv/mini/code/shop", "mini"
+				r.e.Machine = func(string) (projectdir.Remote, error) { return &remote{}, nil }
+				r.e.LeadLogins.Runners = func() map[string][]string {
+					return map[string][]string{"claude-seat": {"other"}, "codex-seat": {machine}}
+				}
+			}
+			result(t, client.call("workspace.create", map[string]any{
+				"name": "shop", "folder": repo, "machine": machine, "account": test.account, "request_id": rid("tool"),
+			}))
+			startedByKey(t, r, "shop", repo)
+			settings, err := r.e.Roster.Read("shop")
+			if err != nil {
+				t.Fatal(err)
+			}
+			vendor, model, effort := team.Parts(settings)
+			pin, _ := settings["account"].(string)
+			wantModel, wantEffort := team.NewAgentDefaults(r.e.Home, test.wantVendor)
+			if vendor != test.wantVendor || pin != test.wantPin || model != wantModel || effort != wantEffort {
+				t.Fatalf("lead uses %q on %q with model %q and effort %q, want %q on %q with model %q and effort %q",
+					vendor, pin, model, effort, test.wantVendor, test.wantPin, wantModel, wantEffort)
+			}
+		})
+	}
+}
+
+func TestWorkspaceCreateRefusesAnotherPersonsAccount(t *testing.T) {
+	r, _, client := createRig(t)
+	dir := teamtest.AccountDir(t, r.e.Home, "other-seat")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.e.DB.Exec("UPDATE accounts SET owner = 'p2' WHERE name = ?", "other-seat"); err != nil {
+		t.Fatal(err)
+	}
+	reply := client.call("workspace.create", map[string]any{"name": "shop", "account": "other-seat", "request_id": rid("foreign")})
+	if refused(reply) != "role" || len(r.ctl.calls) != 0 {
+		t.Fatalf("expected refusal before starting: %v", reply)
 	}
 }
 

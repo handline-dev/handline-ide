@@ -113,6 +113,11 @@ func (e *Env) workspaceCreate(c *rpc.Conn, params map[string]any) (any, error) {
 		}
 		return nil, err
 	}
+	by := c.Caller.Actor() // read here: the operation runs beside the connection, which a later hello changes
+	lead, err := e.workspaceLead(params, by, machine, retake)
+	if err != nil {
+		return nil, err
+	}
 	made := false
 	if top == "" {
 		if top, made, err = e.madeFolder(on, name); err != nil {
@@ -132,14 +137,10 @@ func (e *Env) workspaceCreate(c *rpc.Conn, params map[string]any) (any, error) {
 			return nil, why
 		}
 	}
-	by := c.Caller.Actor() // read here: the operation runs beside the connection, which a later hello changes
-	owner := ""
-	if actor.IsPerson(by) {
-		owner = by
-	}
+	lead.Repo = top
 	var registered atomic.Bool // set beside this call, which a timed-out wait leaves running
 	res, err := e.operate(c, workspaceCreateKind, name, top, "", func() error {
-		ws, err := e.registerWorkspace(retake, name, top, machine, owner)
+		ws, err := e.registerWorkspace(retake, name, lead)
 		if err != nil {
 			return err
 		}
@@ -161,11 +162,11 @@ func (e *Env) workspaceCreate(c *rpc.Conn, params map[string]any) (any, error) {
 
 // registerWorkspace registers workspace name on top with its lead and is its key; retake, the key of a workspace a failed first start left,
 // is taken again instead, checked again under the operation since another retry may have started it.
-func (e *Env) registerWorkspace(retake, name, top, machine, owner string) (string, error) {
+func (e *Env) registerWorkspace(retake, name string, lead team.RegisterOpts) (string, error) {
 	if retake == "" {
-		return e.Roster.CreateOn(name, top, machine, owner)
+		return e.Roster.CreateOn(name, lead)
 	}
-	if kept, err := e.unstarted(retake, name, top); err != nil {
+	if kept, err := e.unstarted(retake, name, lead.Repo); err != nil {
 		return "", err
 	} else if kept == "" {
 		return "", errors.New("workspace " + name + " exists already")

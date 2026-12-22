@@ -513,7 +513,7 @@ export interface TeamMethods {
   } };
   /** The node id of the machine the workspace is made on: its folder is checked, made, made a checkout there, and the workspace runs there. Left out, blank or this machine's: this machine. Another machine offline is refused (gate state). */
   machine?: string;
-  /** An account to pin the lead to: it runs that account's vendor and never moves off it. Needed for a codex account, which the pick never places an unpinned agent on. Omitted: the lead is placed as any agent. An unknown account is not_found, what account; one not logged in is accepted, and the lead waits for its login as any agent pinned to a logged-out account does. */
+  /** One of the caller's accounts to pin the lead to: it runs that account's vendor and stays on it. With no account given, the lead uses normal Claude Code placement, or is pinned to the first Codex account by name if the caller has Codex signed in on the workspace's machine and no Claude Code login there. An unknown account is not_found, what account. A known account belonging to someone else is refused (gate role). A named account can be signed out; the lead waits for its login. A retry that starts an existing lead keeps that lead's settings. */
   account?: string;
   /** The lead's role, its first version, written by the caller before the lead starts, so its first session reads it (agent.context.set's text). Empty or with a control character but tab and newline: bad_request, field role. Omitted: the lead starts with the role it is seeded with. */
   role?: string;

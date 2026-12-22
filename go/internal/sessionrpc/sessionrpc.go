@@ -79,6 +79,8 @@ type Env struct {
 	Wall  func(agent string) string
 	// Roster registers the agent of agent.create, and Emit tells the operations topic its progress; with Controls they serve agent.create.
 	Roster *team.Roster
+	// LeadLogins supplies login locations when workspace.create chooses its lead's tool.
+	LeadLogins team.Logins
 	// Machine is another machine of the cluster as a workspace is made there, or why it cannot be reached; nil reaches none.
 	Machine func(node string) (projectdir.Remote, error)
 	// MoveWorkspace moves a workspace (its key or name) to a machine (its node id) and says what it did, or refuses; nil serves no

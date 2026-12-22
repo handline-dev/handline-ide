@@ -311,15 +311,15 @@ func within(path, dir string) bool {
 	return path == dir || strings.HasPrefix(path, dir+string(filepath.Separator))
 }
 
-// CreateOn is Create on machine (a node id, "" for this one), folder there resolved by it already, its lead kept for owner (RegisterOpts.Owner).
-func (r *Roster) CreateOn(name, folder, machine, owner string) (string, error) {
+// CreateOn registers a workspace and its lead, with lead.Repo resolved on lead.Machine already.
+func (r *Roster) CreateOn(name string, lead RegisterOpts) (string, error) {
 	if err := requireFounder(); err != nil {
 		return "", err
 	}
 	if r.err != nil {
 		return "", r.err
 	}
-	if folder == "" {
+	if lead.Repo == "" {
 		return "", refuse("a workspace needs its folder")
 	}
 	var ws int64
@@ -330,7 +330,7 @@ func (r *Roster) CreateOn(name, folder, machine, owner string) (string, error) {
 			return refuse("workspace %s exists already", name)
 		}
 		var err error
-		ws, err = r.register(q, name+"/"+names.Lead, RegisterOpts{Repo: folder, Machine: machine, Owner: owner}, "")
+		ws, err = r.register(q, name+"/"+names.Lead, lead, "")
 		return err
 	})
 	if err != nil {

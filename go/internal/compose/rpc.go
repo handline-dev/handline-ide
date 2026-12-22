@@ -27,6 +27,7 @@ func (p *Parts) SessionRPC(cfg Config) *sessionrpc.Env {
 		State: p.agentState, Jobs: sessiontoken.New(cfg.Home)}
 	if cfg.Nodes != nil {
 		env.Machine = cfg.Nodes.Project
+		env.LeadLogins.Runners = cfg.Nodes.LoggedIn
 	}
 	env.MoveWorkspace = p.moveWorkspace(cfg)
 	return env
