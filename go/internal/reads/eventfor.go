@@ -39,8 +39,8 @@ func (e *Env) EventFor(person string, ev *stream.Event) *stream.Event {
 }
 
 // agentEventFor is an agent.changed row with what the agent last said to person and how much of it they have not seen (founderFields)
-// read for them of the row whose talk it is (name: the agent, or the seat of person's ev stands for); the owner reads it as logged, and a
-// person whose fields cannot be read gets none rather than the owner's.
+// read for them of the row whose talk it is (name: the agent, or the seat of person's ev stands for). The owner keeps their logged
+// fields, and a person whose fields cannot be read gets none rather than the owner's.
 func (e *Env) agentEventFor(person string, ev *stream.Event, name string) *stream.Event {
 	if ev.Type != "agent.changed" || ev.Agent == nil {
 		return nil
@@ -49,12 +49,13 @@ func (e *Env) agentEventFor(person string, ev *stream.Event, name string) *strea
 	if !ok {
 		return nil
 	}
+	updatedServers := defaultServerPages(view)
 	private := view["needs_login"] != nil && name == *ev.Agent && (person == "" || view["owner"] != person)
 	if private {
 		view["needs_login"] = nil
 	}
 	if person == "" || person == e.person() {
-		if private {
+		if private || updatedServers {
 			return withData(ev, view)
 		}
 		return nil

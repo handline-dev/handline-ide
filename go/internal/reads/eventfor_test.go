@@ -3,6 +3,7 @@ package reads
 import (
 	"encoding/json"
 	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/handline/handline/go/data/db"
@@ -10,6 +11,75 @@ import (
 	"github.com/handline/handline/go/data/team/teamtest"
 	"github.com/handline/handline/go/protocol/rpc"
 )
+
+func TestAgentServerPagesAcrossUpgrade(t *testing.T) {
+	t.Parallel()
+	e := testEnv(t)
+	addAgent(t, e, "bob", "")
+	bob := teamtest.Key(t, e.Home, "bob")
+	run(t, e, "INSERT INTO people(id, display_name, role, created_at) VALUES(2, 'Kim', 'member', 0)")
+	const previous = `{"servers":[
+		{"port":3000,"address":"127.0.0.1","command":"old server","pid":21,"since":"2025-01-01T00:00:00Z"},
+		{"port":3001,"address":"127.0.0.1","command":"page","pid":22,"since":"2025-01-01T00:00:00Z","page":true},
+		{"port":3002,"address":"127.0.0.1","command":"listener","pid":23,"since":"2025-01-01T00:00:00Z","page":false}
+	]}`
+	current := strings.Replace(previous, `"command":"old server"`, `"command":"old server","page":false`, 1)
+	var want map[string]any
+	if err := json.Unmarshal([]byte(current), &want); err != nil {
+		t.Fatal(err)
+	}
+	expectedJSON, err := json.Marshal(want["servers"])
+	if err != nil {
+		t.Fatal(err)
+	}
+	check := func(label string, row map[string]any) {
+		t.Helper()
+		actualJSON, err := json.Marshal(row["servers"])
+		if err != nil || string(actualJSON) != string(expectedJSON) {
+			t.Errorf("%s servers = %v, want %v", label, row["servers"], want["servers"])
+		}
+	}
+
+	run(t, e, "INSERT INTO agent_view(agent, view, updated) VALUES(?, ?, 1)", bob, previous)
+	server := rpc.NewServer(nil, "x", 0, "local", func(string, ...any) {})
+	Register(server, *e)
+	owner := rpc.Caller{Kind: "person", Key: "p1", Role: "owner"}
+	list, err := server.Dispatch(owner, "t", "", "agents.list", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, row := range list.(map[string]any)["agents"].([]map[string]any) {
+		if row["key"] == bob {
+			check("agents.list", row)
+			found = true
+		}
+	}
+	if !found {
+		t.Fatal("agents.list has no bob")
+	}
+	detail, err := server.Dispatch(owner, "t", "", "agent.get", map[string]any{"agent": bob})
+	if err != nil {
+		t.Fatal(err)
+	}
+	check("agent.get", detail.(map[string]any))
+
+	logged := &stream.Event{Topic: "agents", Type: "agent.changed", Agent: &bob, Data: json.RawMessage(previous)}
+	for _, person := range []string{"p1", "p2", ""} {
+		replay := e.EventFor(person, logged)
+		if replay == nil {
+			t.Fatalf("viewer %q would receive the original event", person)
+		}
+		var row map[string]any
+		if err := json.Unmarshal(replay.Data, &row); err != nil {
+			t.Fatal(err)
+		}
+		check(fmt.Sprintf("agent.changed for viewer %q", person), row)
+	}
+	if string(logged.Data) != previous {
+		t.Fatal("rendering modified the logged event")
+	}
+}
 
 // An agent.changed row reaches Kim with what the agent last said to her and how much of it she has not seen, not the owner's; the owner
 // reads it as logged.

@@ -62,6 +62,7 @@ func (e *Env) viewMap(name string, stored map[string]json.RawMessage, x *viewCtx
 	if err := dec.Decode(&view); err != nil {
 		return nil, err
 	}
+	defaultServerPages(view)
 	if x != nil {
 		if err := e.addFields(name, view, x); err != nil {
 			return nil, err
@@ -69,6 +70,22 @@ func (e *Env) viewMap(name string, stored map[string]json.RawMessage, x *viewCtx
 		WithIdent(view, name, x.ids)
 	}
 	return view, nil
+}
+
+// defaultServerPages marks listeners saved before page detection as unverified.
+func defaultServerPages(view map[string]any) (changed bool) {
+	servers, _ := view["servers"].([]any)
+	for _, entry := range servers {
+		server, ok := entry.(map[string]any)
+		if !ok {
+			continue
+		}
+		if _, hasPage := server["page"]; !hasPage {
+			server["page"] = false
+			changed = true
+		}
+	}
+	return changed
 }
 
 func (e *Env) baseViewOf(name string, stored map[string]json.RawMessage) (json.RawMessage, error) {
