@@ -3,6 +3,7 @@
 import { axisTicks, leftPath, topLabels } from '@handline/app-core/usage';
 import { useState, type PointerEvent, type ReactNode } from 'react';
 import { levelAt } from '#src/usage/levelAt.ts';
+import type { Unread } from '#src/usage/toolOutlook.ts';
 import { PlotReading } from '#src/usage/PlotReading.tsx';
 import { useWidth } from '#src/usage/useWidth.ts';
 
@@ -17,14 +18,12 @@ type Known = { at: string; left: number };
 /** A reset: `read` is said with the point under the pointer, `top` over the chart. */
 export type PlotReset = { at: string; read?: string; top?: string };
 
-/** One tool's line. `since` is what is only carried on after its last reading (dotted), `dots` its readings one by one, and `read` the
- *  points the pointer reads. */
+/** One tool's line. `unread` is what is only carried on between its readings (grey), and `read` the points the pointer reads. */
 export interface PlotLine {
   vendor: string;
   color: string;
   line: Level[];
-  since?: Level[];
-  dots?: Known[];
+  unread?: Unread[];
   guess: Level[];
   read: Level[];
 }
@@ -60,7 +59,10 @@ export function LeftPlot({ label, height, frame, from, to, now, lines, resets, c
   const readings = near
     ? read.flatMap((l) => {
         const left = levelAt(l.points, near.at);
-        return left === null ? [] : [{ vendor: l.vendor, left }];
+        const since = (lines.find((x) => x.vendor === l.vendor)?.unread ?? []).find(
+          (u) => Date.parse(u.from) < Date.parse(near.at) && Date.parse(near.at) <= Date.parse(u.to),
+        );
+        return left === null ? [] : [{ vendor: l.vendor, left, since: since?.read }];
       })
     : [];
   // Resets near the pointer (within 2% of the span) are read with the point.
@@ -152,14 +154,21 @@ export function LeftPlot({ label, height, frame, from, to, now, lines, resets, c
 function Line({ l, from, to }: { l: PlotLine; from: number; to: number }) {
   const path = (points: Level[]) => leftPath({ points, from, to, w: W, h: H });
   const stroke = { fill: 'none', stroke: l.color, strokeWidth: 2, style: THIN };
-  // A dot is a line of no length with round ends: a circle would be stretched with the chart.
-  const dots = (l.dots ?? []).map((p) => `${path([p])}h0.01`).join('');
   return (
     <>
       <path d={path(l.line)} {...stroke} />
-      <path d={path(l.since ?? [])} {...stroke} strokeDasharray="2 4" />
+      {(l.unread ?? []).map((u) => (
+        <path
+          key={u.from}
+          d={path([
+            { at: u.from, left: u.left },
+            { at: u.to, left: u.left },
+          ])}
+          {...stroke}
+          stroke="var(--muted)"
+        />
+      ))}
       <path d={path(l.guess.filter(known))} {...stroke} strokeDasharray="5 4" />
-      <path d={dots} {...stroke} strokeWidth={7} strokeLinecap="round" />
     </>
   );
 }

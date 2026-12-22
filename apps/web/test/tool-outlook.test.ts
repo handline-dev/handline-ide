@@ -41,14 +41,21 @@ describe('toolOutlook', () => {
 
 describe('partAtReading', () => {
   const p = (h: number, left: number) => ({ at: at(h), left });
-  const trace = [p(0, 100), p(2, 100), p(2, 90), p(5, 90)];
-  it('parts the line at the last reading, the rest carried on from its level', () => {
-    const r = partAtReading({ trace, readings: [p(2, 90)], read_at: at(2) });
-    assert.deepEqual(r, { read: trace.slice(0, 3), since: [p(2, 90), p(5, 90)] });
+  const HOUR = 3_600_000;
+  const trace = [p(0, 100), p(2, 100), p(2, 90), p(5, 90), p(8, 90), p(8, 80), p(9, 80)];
+  const t = { trace, readings: [p(0, 100), p(2, 90), p(8, 80)], read_at: at(8), now: at(9) };
+  it('carries a level in grey between readings further apart than the gap, and parts the colour line there', () => {
+    const r = partAtReading({ ...t, now: at(9) }, HOUR / 2);
+    assert.deepEqual(r.unread, [
+      { from: at(0), to: at(2), left: 100, read: at(0) },
+      { from: at(2), to: at(8), left: 90, read: at(2) },
+      { from: at(8), to: at(9), left: 80, read: at(8) },
+    ]);
+    assert.deepEqual(r.line, [p(0, 100), { at: at(2), left: null }, p(2, 100), p(2, 90), { at: at(8), left: null }, p(8, 90), p(8, 80)]);
   });
-  it('is all carried on when the last reading is before the span, and all read with no reading time', () => {
-    assert.deepEqual(partAtReading({ trace: trace.slice(1), readings: [], read_at: at(1) }), { read: [], since: trace.slice(1) });
-    assert.deepEqual(partAtReading({ trace, readings: [], read_at: null }), { read: trace, since: [] });
+  it('draws all in colour when readings come within the gap, and nothing grey with no reading time', () => {
+    assert.deepEqual(partAtReading(t, 10 * HOUR), { line: trace, unread: [] });
+    assert.deepEqual(partAtReading({ ...t, readings: [], read_at: null }, HOUR), { line: trace, unread: [] });
   });
 });
 

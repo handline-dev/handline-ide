@@ -1,6 +1,7 @@
 // The words over the week graph: a line per tool (its pace and its money), then what goes unused at the resets.
 import { budgetLeftWords, creditsMonthWords, creditsThenWords, poolRunsOut, resetAfter, unusedAtResets } from '@handline/app-core/usage';
 import type { CSSProperties, ReactNode } from 'react';
+import { clockOrDay } from '@handline/app-core/shared';
 import { dayClock } from '#src/usage/clock.ts';
 import { unusedWords } from '#src/usage/toolOutlook.ts';
 import { RUNS_SHORT_TEXT, type Pace } from '#src/usage/pace.ts';
@@ -106,6 +107,7 @@ function ToolLine({ t, out, pace }: { t: ToolView; out: string | null; pace: Pac
           ) : (
             <span className="font-normal text-muted">{t.outlook?.read_at ? 'No current reading' : 'No reading yet'}</span>
           )}
+          {pace && t.readAt && <span className="font-normal text-muted">{` · read ${clockOrDay(t.readAt)}`}</span>}
         </span>
       </strong>
       {/* In a narrow pane its line is kept with no money too, as the loading head has it. */}

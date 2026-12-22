@@ -1,11 +1,11 @@
 // The box beside the pointer on a Usage chart: the time it is on, what each line reads there, and the resets near it.
-import { dateTime } from '@handline/app-core/shared';
+import { clockOrDay, dateTime } from '@handline/app-core/shared';
 import { shownLeft } from '@handline/app-core/usage';
 import { RotateCcw } from 'lucide-react';
 import { ToolMark } from '#src/usage/ToolMark.tsx';
 import { lookOf } from '#src/usage/tools.ts';
 
-type Reading = { vendor: string; left: number };
+type Reading = { vendor: string; left: number; since?: string };
 
 export function PlotReading({
   at,
@@ -45,6 +45,7 @@ export function PlotReading({
           <span key={r.vendor} className="flex items-center gap-1 tabular-nums">
             <ToolMark vendor={r.vendor} size={11} />
             {lookOf(r.vendor).name} · {shownLeft(r.left)}% left
+            {r.since && <span className="text-muted"> · read {clockOrDay(r.since)}</span>}
           </span>
         ))}
       {resets.map((words) => (

@@ -27,14 +27,42 @@ export function byTool<A extends { vendor: string }>(accounts: readonly A[]): { 
   return vendors.map((vendor) => ({ vendor, accounts: accounts.filter((a) => a.vendor === vendor) }));
 }
 
-/** A line read only at a tool's own turns, parted at its last reading: `read` up to it, `since` what is only carried on to now. */
-export function partAtReading(t: Pick<VendorOutlook, 'trace' | 'readings' | 'read_at'>): { read: Level[]; since: Level[] } {
-  const last = t.readings.at(-1)?.at ?? t.read_at;
-  if (!last) return { read: t.trace, since: [] };
-  const read = t.trace.filter((p) => Date.parse(p.at) <= Date.parse(last));
-  const after = t.trace.filter((p) => Date.parse(p.at) > Date.parse(last));
-  const end = read.at(-1);
-  return { read, since: after.length && end ? [{ at: last, left: end.left }, ...after] : after };
+/** A stretch of a line carried on flat from a reading, `read` the time of that reading. */
+export type Unread = { from: string; to: string; left: number; read: string };
+
+/** A line read only at a tool's own turns, as the colour line (a null level parts it) and the stretches between readings further apart than
+ *  `gap` ms, or from the last reading to now, that only carry its last level on. */
+export function partAtReading(
+  t: Pick<VendorOutlook, 'trace' | 'readings' | 'read_at'> & { now: string },
+  gap: number,
+): { line: Level[]; unread: Unread[] } {
+  const times = t.readings.map((r) => r.at);
+  const last = times.at(-1) ?? t.read_at;
+  const start = t.trace[0]?.at;
+  if (!last || !start) return { line: t.trace, unread: [] };
+  const ms = Date.parse;
+  const edges = [...(times.length ? times : [last]), t.now].map((read, i, all) => ({ read, end: all[i + 1] }));
+  const unread = edges.flatMap(({ read, end }) => {
+    if (!end || ms(end) - ms(read) <= gap) return [];
+    const from = ms(read) < ms(start) ? start : read;
+    const left = t.trace.filter((p) => ms(p.at) <= ms(from)).at(-1)?.left ?? t.trace[0].left;
+    return left === null ? [] : [{ from, to: end, left, read }];
+  });
+  const inside = (p: Level) => unread.find((u) => ms(u.from) < ms(p.at) && (u.to === t.now ? true : ms(p.at) < ms(u.to)));
+  const line: Level[] = [];
+  const closed = new Set<Unread>();
+  for (const p of t.trace) {
+    if (inside(p)) continue;
+    // Where a grey stretch ends the colour line starts again from its level.
+    const ends = unread.find((u) => u.to !== t.now && ms(p.at) >= ms(u.to) && !closed.has(u));
+    if (ends) {
+      closed.add(ends);
+      line.push({ at: ends.to, left: null });
+      if (p.left !== ends.left || p.at !== ends.to) line.push({ at: ends.to, left: ends.left });
+    }
+    line.push(p);
+  }
+  return { line, unread };
 }
 
 /** `name` is empty where only one tool is shown. */

@@ -15,4 +15,5 @@ export const lookOf = (vendor: string): ToolLook => LOOK[vendor] ?? { name: vend
 export const isMetered = (vendor: string): boolean => vendor in LOOK;
 
 /** A tool as the head and the graph draw it; `outlook` is null before the daemon knows it. */
-export type ToolView = { vendor: string; outlook: ToolOutlook | null };
+/** `readAt`: when its line was last read, said only while now is past it by more than a reading is trusted (a tool read at its turns). */
+export type ToolView = { vendor: string; outlook: ToolOutlook | null; readAt?: string };

@@ -23,6 +23,8 @@ const AHEAD = 168 * HOUR;
 
 type Labels = Record<string, string>;
 const named = (l: Labels, a: string) => l[a] ?? a;
+/** A reading further back than this is not the line's: 30 minutes, or two of the graph's 240 reading slots if that is longer. */
+const gapOf = (range: Range) => Math.max(30 * 60_000, (2 * BACK[range] * HOUR) / 240);
 const levelOf = (p: { at: string; left_pct: number | null }) => ({ at: p.at, left: p.left_pct });
 
 /** `tools`: the tools that have accounts, or had when last read. */
@@ -32,7 +34,11 @@ export function Outlook({ labels, tools }: { labels: Labels; tools: string[] }) 
   // The words need the accounts too: without them a tool would say it was never read.
   const accounts = useAccounts();
   const o = q.data;
-  const views = tools.map((vendor) => ({ vendor, outlook: toolOutlook(o, vendor) }));
+  const views = tools.map((vendor) => {
+    const outlook = toolOutlook(o, vendor);
+    const stretch = outlook && lookOf(vendor).atTurns ? partAtReading(outlook, gapOf(range)).unread.at(-1) : undefined;
+    return { vendor, outlook, readAt: stretch?.to === outlook?.now ? stretch?.read : undefined };
+  });
   const pick = (
     <span className="shrink-0 self-start">
       <Segmented label="Range" value={range} options={RANGES} word={(r) => r} onChange={setRange} />
@@ -60,12 +66,12 @@ export function Outlook({ labels, tools }: { labels: Labels; tools: string[] }) 
   );
 }
 
-function lineOf({ vendor, outlook: t }: ToolView): PlotLine[] {
+function lineOf({ vendor, outlook: t }: ToolView, gap: number): PlotLine[] {
   if (!t) return [];
   const { color, atTurns } = lookOf(vendor);
   const past = t.past.map(levelOf);
-  const parts = atTurns ? partAtReading(t) : { read: t.trace.length ? t.trace : past, since: [] };
-  return [{ vendor, color, line: parts.read, since: parts.since, dots: t.readings, guess: guessLine(t).map(levelOf), read: past }];
+  const parts = atTurns ? partAtReading(t, gap) : { line: t.trace.length ? t.trace : past, unread: [] };
+  return [{ vendor, color, line: parts.line, unread: parts.unread, guess: guessLine(t).map(levelOf), read: past }];
 }
 
 function Plot({ o, views, labels }: { o: Data; views: ToolView[]; labels: Labels }) {
@@ -91,7 +97,7 @@ function Plot({ o, views, labels }: { o: Data; views: ToolView[]; labels: Labels
       from={from}
       to={to}
       now={o.now}
-      lines={views.flatMap(lineOf)}
+      lines={views.flatMap((v) => lineOf(v, gapOf(o.range)))}
       resets={weekResets(o).map((r) => ({ at: r.at, read: `${named(labels, r.account)} resets ${dayClock(r.at)}` }))}
     >
       <UnusedMarks marks={marks} now={(Date.parse(o.now) - from) / (to - from)} />
