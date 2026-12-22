@@ -11,6 +11,7 @@
       "icon": "./assets/icon.png",
       "supportsTablet": false,
       "infoPlist": {
+        "NSAppTransportSecurity": { "NSAllowsLocalNetworking": true },
         "ITSAppUsesNonExemptEncryption": false,
         "NSLocalNetworkUsageDescription": "Handline reaches your computer directly when both are on the same network.",
         "NSPhotoLibraryAddUsageDescription": "Handline saves the pictures you pick to your photos.",

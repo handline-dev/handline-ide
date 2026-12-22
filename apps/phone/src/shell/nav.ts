@@ -16,6 +16,8 @@ export type Screens = {
   Task: { task: number };
   /** A file's change in `task`, or the file itself as `agent` has it. */
   File: { path: string; task?: number; agent?: string };
+  /** An agent's localhost page, by its address. */
+  Page: { agent: string; url: string };
   Pictures: { ids: string[]; at: number };
   Settings: undefined;
   Scan: undefined;

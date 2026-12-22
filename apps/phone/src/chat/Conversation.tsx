@@ -21,6 +21,7 @@ import { EarlierTasks } from '#src/chat/EarlierTasks.tsx';
 import { Row, rowKey } from '#src/chat/Row.tsx';
 import { LiveLine } from '#src/chat/Steps.tsx';
 import { LoginCard } from '#src/login/LoginCard.tsx';
+import { ServerRow } from '#src/page/ServerRow.tsx';
 import { PromptAsk, PromptBar } from '#src/requests/PromptAsk.tsx';
 import { HeaderAgent } from '#src/ui/HeaderAgent.tsx';
 import { FilesOf } from '#src/ui/Markdown.tsx';
@@ -120,9 +121,11 @@ function Talk({ agent, foot, answer, placeholder }: { agent: string; foot?: Reac
       }
     >
       <FilesOf.Provider value={files}>
+        <ServerRow agent={agent} />
         {chat.status === 'ready' ? (
           <FlashList
             ref={list}
+            style={s.list}
             data={rows}
             extraData={live}
             contentContainerStyle={s.content}
@@ -179,6 +182,7 @@ function Talk({ agent, foot, answer, placeholder }: { agent: string; foot?: Reac
 }
 
 const s = StyleSheet.create({
+  list: { flex: 1 },
   content: { paddingVertical: 12 },
   row: { paddingHorizontal: SIDE, paddingVertical: 8 },
   older: { paddingVertical: 12 },

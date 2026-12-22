@@ -25,5 +25,6 @@ const networkAvailable = () => Link.networkAvailable();
 export function usePhoneNetwork(cluster: string) {
   const hasNetworkPath = useSyncExternalStore(subscribePath, networkAvailable);
   const route = useSyncExternalStore(transport.subscribe, transport.snapshot);
-  return { hasNetworkPath, way: route?.cluster === cluster ? route.way : null };
+  const picked = route?.cluster === cluster ? route : null;
+  return { hasNetworkPath, way: picked?.way ?? null, connection: picked?.conn ?? null };
 }

@@ -44,3 +44,14 @@ and uses `tools/testflight.sh --manual` with distribution signing profiles and a
 
 `tools/check.sh` runs its typecheck, lint and unit tests, and the tests of the Go part. A simulator has no camera: paste the
 link there, or open it with `xcrun simctl openurl booted '<link>'`.
+
+## Check agent pages
+
+Use a single-port HTTP fixture on an agent's Mac that serves a 10 MiB asset and a WebSocket echo. In the iPhone app,
+open the page as both `127.0.0.1` and `localhost`. Check that the complete asset and echo both arrive. The simulator
+shares the Mac's network stack, so repeat on a paired physical iPhone to verify the on-device listener.
+
+For the simulator authorization check, keep the page open and request its port from outside the WebView. The listener
+should answer 403. In a synthetic fixture, have the page load an image, a credentialed fetch, a redirect and a WebSocket
+on an adjacent port. That port should receive no page cookie, and the page's own `document.cookie` should omit it.
+HTTPS loopback pages and apps that require cross-port API requests are unsupported.

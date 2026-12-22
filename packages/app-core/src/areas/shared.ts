@@ -81,3 +81,5 @@ export { APP_LOCALE, ago, agoOrDate, clockOrDay, clockTime, countdown, dateTime,
 export { type GroupView, foldMarks, pressChevron, pressMark, unreadAgents, unreadCount } from '#src/unread.ts';
 export { type HeldWorktree, type WorktreeAnswer, deleteSaid, heldFromData, heldWords } from '#src/worktrees.ts';
 export { tintOf } from '#src/workspace-tint.ts';
+export { pageServersOf } from '#src/page-servers.ts';
+export { machineOf } from '#src/agent-machine.ts';

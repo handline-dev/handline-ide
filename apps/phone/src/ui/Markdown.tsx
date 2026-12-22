@@ -197,6 +197,16 @@ function Linked({ text }: { text: string }) {
   );
 }
 
+/** An http address on the agent's own machine, which opens in the app's page view and not in the phone's browser. */
+function isLoopbackPage(url: string): boolean {
+  try {
+    const u = new URL(url);
+    return u.protocol === 'http:' && ['127.0.0.1', 'localhost', '[::1]'].includes(u.hostname);
+  } catch {
+    return false;
+  }
+}
+
 function Opens({ target, children }: { target: string; children: ReactNode }) {
   const nav = useNavigation();
   const files = useContext(FilesOf);
@@ -204,7 +214,8 @@ function Opens({ target, children }: { target: string; children: ReactNode }) {
   const link = linkIn(target);
   if (!link || (link.kind === 'file' && !files)) return children;
   const open = () => {
-    if (link.kind === 'web') port().openUrl(link.url);
+    if (link.kind === 'web' && files?.agent && isLoopbackPage(link.url)) nav.navigate('Page', { agent: files.agent, url: link.url });
+    else if (link.kind === 'web') port().openUrl(link.url);
     else if (link.kind === 'task') nav.navigate('Task', { task: Number(link.id.slice(1)) });
     else nav.navigate('File', { path: link.path, ...files });
   };

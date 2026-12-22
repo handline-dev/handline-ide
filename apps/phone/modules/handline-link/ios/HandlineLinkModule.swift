@@ -97,6 +97,15 @@ public class HandlineLinkModule: Module {
     Function("close") { (conn: Int64) in Self.client.close(conn) }
     Function("networkAvailable") { () -> Bool? in Self.network.available() }
 
+    View(AgentPageView.self) {
+      Events("onPageError", "onPageLoaded")
+      Prop("active") { (view: AgentPageView, active: Bool) in view.active = active }
+      Prop("connection") { (view: AgentPageView, number: Int64) in view.connection = number }
+      Prop("machine") { (view: AgentPageView, machine: String) in view.machine = machine }
+      Prop("url") { (view: AgentPageView, url: String) in view.address = url }
+      OnViewDidUpdateProps { (view: AgentPageView) in view.update() }
+    }
+
     AsyncFunction("askNotices") { () async -> String in await Notices.shared.ask() }
     AsyncFunction("noticeLeave") { () async -> String in await Notices.shared.leave() }
     Function("openedNotice") { () -> [String: String]? in Notices.shared.takeOpened() }

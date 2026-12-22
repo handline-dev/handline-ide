@@ -2,7 +2,7 @@
 // whether that is this Mac (webRoute); the page only names the cluster and the node, and words a failed load on another machine.
 import { useAgents, useRead, useSettings } from '@handline/app-data';
 import { useStore } from '@handline/app-react';
-import type { AgentView } from '@handline/client';
+import { machineOf } from '@handline/app-core/shared';
 import { useCallback, useSyncExternalStore } from 'react';
 import { useCluster, useJoined } from '#src/connection/clusters.tsx';
 
@@ -20,19 +20,7 @@ export type Machine = {
   offline: boolean;
 };
 
-type Node = { id: string; name: string; self?: boolean };
-
-const short = (name: string) => name.split('.')[0] || name;
-
-/** The agent's machine: the one its session is held on, else the master's own; null before the agents and the master are read. */
-export function machineOf(agent: string, agents: readonly Pick<AgentView, 'key' | 'held_on'>[] | undefined, nodes: readonly Node[]) {
-  const master = nodes.find((n) => n.self);
-  if (!master || !agents) return null;
-  const held = agents.find((a) => a.key === agent)?.held_on;
-  return held
-    ? { node: held.node, name: short(held.machine), master: short(master.name), offline: held.silent_since !== null }
-    : { node: master.id, name: short(master.name), master: short(master.name), offline: false };
-}
+export { machineOf };
 
 /** The machine of the agent a tab was opened from, in the cluster the tab reads; null for a tab no agent opened, and until the
  * agents and the machines are read. */

@@ -62,6 +62,9 @@ type Client struct {
 	entryMu sync.Mutex // a cluster's entries, kept from a master's answer or forgotten
 
 	inviteMu sync.Mutex // an invite's join or decline, one at a time
+
+	pageMu sync.Mutex
+	pages  map[int]*PagePort
 }
 
 // NewClient is the phone's clusters as keys keeps them. It is made once, at the app's start.
