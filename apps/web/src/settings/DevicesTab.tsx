@@ -23,7 +23,7 @@ import { SettingsPage } from '#src/settings/SettingsPage.tsx';
 import { leaveCluster } from '#src/connection/join.tsx';
 import { useCluster, useClusterName, useOwnJoined } from '#src/connection/clusters.tsx';
 import { useLitDevice } from '#src/settings/data/litDevice.ts';
-import { type ClusterUpdateStep, useClusterUpdate } from '#src/settings/data/clusterUpdate.ts';
+import { type ClusterUpdateStep, type UpdateMachine, useClusterUpdate } from '#src/settings/data/clusterUpdate.ts';
 import { wholeLabel } from '#src/sidebar/UpdateSteps.tsx';
 import { afterMain, hasUpdate, MASTER, useDevices, type DeviceRow } from '#src/settings/data/devices.ts';
 import { Button } from '#src/ui/Button.tsx';
@@ -66,7 +66,7 @@ function RowMenu({ r, q, open }: { r: DeviceRow; q: Devices; open: () => void })
   );
 }
 
-function Row({ r, q, open }: { r: DeviceRow; q: Devices; open: () => void }) {
+function Row({ r, q, open, machine }: { r: DeviceRow; q: Devices; open: () => void; machine?: UpdateMachine }) {
   const lit = useLitDevice({ id: r.id, here: r.here });
   const busy = [`on:${r.id}`, `revoke:${r.id}`].includes(q.pending ?? '');
   return (
@@ -78,6 +78,7 @@ function Row({ r, q, open }: { r: DeviceRow; q: Devices; open: () => void }) {
         updating={q.pending === `update:${r.id}`}
         afterMain={afterMain(r, q.rows)}
         lit={lit}
+        machine={machine}
         update={() => q.update(r)}
       />
     </ContextMenu>
@@ -126,7 +127,9 @@ export function DevicesTab({ open, setOpen, close }: { open: string; setOpen: (d
   const old = q.rows.filter((r) => r.stale);
   const removable = old.filter((r) => r.may.includes('remove'));
   const behind = q.rows.some((r) => r.online && hasUpdate(r));
-  const row = (r: DeviceRow) => <Row key={r.id} r={r} q={q} open={() => setOpen(r.id)} />;
+  const row = (r: DeviceRow) => (
+    <Row key={r.id} r={r} q={q} open={() => setOpen(r.id)} machine={step?.machines.find((m) => m.id === r.id)} />
+  );
   const list = (items: DeviceRow[]) => (
     <div className="flex flex-col">
       <ClusterHead />

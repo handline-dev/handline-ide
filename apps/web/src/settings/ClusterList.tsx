@@ -3,11 +3,12 @@
 import { ChevronRight, Download, RefreshCw, TriangleAlert } from 'lucide-react';
 import { type MouseEvent, useState } from 'react';
 import { useNameOf } from '@handline/app-data';
+import type { UpdateMachine } from '#src/settings/data/clusterUpdate.ts';
 import { hasUpdate, othersDevice, type DeviceRow } from '#src/settings/data/devices.ts';
 import { KIND_ICON, KIND_WORD, refused } from '#src/settings/DeviceControls.tsx';
 import { Button } from '#src/ui/Button.tsx';
 import { MachineMarks, PersonMark } from '#src/settings/MachineItem.tsx';
-import { DeviceUpdate } from '#src/settings/DeviceUpdate.tsx';
+import { AfterMainBox, DeviceUpdate } from '#src/settings/DeviceUpdate.tsx';
 import { shell } from '#src/shell.ts';
 import { updateReady, useShellUpdate } from '#src/sidebar/UpdateButton.tsx';
 
@@ -34,6 +35,7 @@ export function ClusterRow({
   updating,
   afterMain,
   lit,
+  machine,
 }: {
   r: DeviceRow;
   open: () => void;
@@ -45,6 +47,8 @@ export function ClusterRow({
   afterMain: { version: string; main: string } | null;
   /** Lit for a moment: it just joined. */
   lit: boolean;
+  /** Where it stands in the update run under way, when it is part of it. */
+  machine?: UpdateMachine;
 }) {
   const Icon = KIND_ICON[r.kind ?? 'desktop'];
   const n = r.node;
@@ -97,7 +101,7 @@ export function ClusterRow({
       <span className="w-20 shrink-0">{live && n?.cpu_pct != null ? <Bar pct={n.cpu_pct} label="CPU" /> : dash}</span>
       <span className="w-20 shrink-0">{live && n?.mem_pct != null ? <Bar pct={n.mem_pct} label="Memory" /> : dash}</span>
       <span className="flex w-42 shrink-0 items-center justify-end gap-2">
-        <DeviceUpdate row={r} offer={behind || restart}>
+        <DeviceUpdate row={r} offer={behind || restart} machine={machine}>
           {behind && !restart && (!r.mayUpdate || !on) ? (
             <span title={held} onClick={(e) => e.stopPropagation()}>
               <Button icon={<Download />} disabled>
@@ -114,11 +118,7 @@ export function ClusterRow({
               Other version
             </span>
           ) : (
-            afterMain && (
-              <span className="text-sm text-muted" title={`Takes ${afterMain.version} once ${afterMain.main} updates`}>
-                After main
-              </span>
-            )
+            afterMain && <AfterMainBox title={`Takes ${afterMain.version} once ${afterMain.main} updates`} />
           )}
         </DeviceUpdate>
         <ChevronRight size={14} className="shrink-0 text-muted" />
