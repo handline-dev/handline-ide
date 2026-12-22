@@ -15,6 +15,7 @@ import (
 // relayPages is the page grant of the token accepted on the current relay link.
 // Its deadline ends only page streams, including when an idle link has yet to hear that its token expired.
 type relayPages struct {
+	changed func()
 	mu      sync.Mutex
 	grant   context.Context
 	cancel  context.CancelFunc
@@ -32,6 +33,12 @@ func (p *relayPages) connected(token string) func() {
 		cancel()
 	} else {
 		p.grant, p.cancel = grant, cancel
+		if grant.Err() == nil {
+			// A disconnect and token expiry both cancel this grant. The publisher reads
+			// the current state, so cleanup of an old grant cannot report a stale value.
+			context.AfterFunc(grant, p.changed)
+			p.changed()
+		}
 	}
 	return cancel
 }

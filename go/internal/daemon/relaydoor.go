@@ -46,7 +46,7 @@ func (n *netDoors) startRelay() {
 		return
 	}
 	ln := relay.NewListener()
-	l := &networkListener{ln: ln, conns: map[net.Conn]struct{}{}, pages: &relayPages{}}
+	l := &networkListener{ln: ln, conns: map[net.Conn]struct{}{}, pages: &relayPages{changed: n.d.relayPagesChanged}}
 	up := websocket.Upgrader{CheckOrigin: n.pageOrigin}
 	mux := http.NewServeMux()
 	mux.HandleFunc("/rpc", n.serveRPC(l, &up, rpc.RelayDoor))

@@ -31,7 +31,6 @@ func TestPaidRelayCarriesPagesUntilTheOwnerTokenExpires(t *testing.T) {
 	daemon, tracker := startPort(t, func(cfg *Config) {
 		cfg.AccountServer = account.URL
 		cfg.Auth = fakeAuth{key: "k", agent: "alice"}
-		cfg.HealthEvery = 50 * time.Millisecond
 	})
 	server := listen(t)
 	mux := testServer().(*http.ServeMux)
@@ -124,6 +123,30 @@ func TestPaidRelayCarriesPagesUntilTheOwnerTokenExpires(t *testing.T) {
 	fresh := pageRelayRPC(t, home, master.Token)
 	checkRelayPagesStatus(t, fresh, noRelayPages)
 	checkRelayPageRefusal(t, home, path, auth, http.StatusForbidden, rpc.SameNetworkOnly)
+}
+
+// A direct subscriber can see an available grant in a read before the health watcher
+// has sampled it. The grant's end still has to update that subscriber over the feed.
+func TestRelayPageGrantStopPublishesWithoutAHealthTick(t *testing.T) {
+	const available, unavailable = true, false
+	daemon, account := startSignedIn(t, func(cfg *Config) {
+		cfg.HealthEvery = time.Hour // leave the periodic watcher out of the test
+	})
+	token, _ := pair(t, daemon, "direct viewer")
+	viewer := helloAs(t, daemon, token)
+	checkRelayPagesStatus(t, viewer, unavailable)
+	if answer := askCall(t, viewer, "subscribe", map[string]any{"topics": []string{"status"}}); answer["result"] == nil {
+		t.Fatalf("subscribe: %v", answer)
+	}
+	account.OwnerPagesUntil.Store(time.Now().Add(time.Hour).Unix())
+	if _, err := daemon.startSignIn("browser-code", "verifier"); err != nil {
+		t.Fatal(err)
+	}
+	waitRelayPagesChanged(t, viewer, available)
+	checkRelayPagesStatus(t, viewer, available)
+	daemon.net.stopRelay()
+	waitRelayPagesChanged(t, viewer, unavailable)
+	checkRelayPagesStatus(t, viewer, unavailable)
 }
 
 func joinPagesRelay(t *testing.T, daemon *Daemon) (string, joined.Master) {
