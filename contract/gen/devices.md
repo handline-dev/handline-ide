@@ -53,7 +53,7 @@ Wait for the person to decide this Mac's approval. On the same unpaired relay co
 
 ### `device.asks`
 
-Read this person's pending Mac approval. Only the person's own paired devices can read it, including the main computer for its signed-in owner. Holds at most one ask. Subscribe to device_asks and read again after device.ask_changed or a reconnect.
+Read this person's waiting and recently decided Mac approvals. Only the person's own paired devices can read it, including the main computer for its signed-in owner. Returns the waiting ask, if any, then up to five asks settled in the last 24 hours, newest first. Settled asks are held in memory and are lost when the daemon restarts. Subscribe to device_asks and read again after device.ask_changed or a reconnect. The event fires when an ask starts waiting and on every change of state, including expiry.
 
 ### `device.ask_decide`
 

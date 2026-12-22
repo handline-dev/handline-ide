@@ -16,7 +16,7 @@ type eligibleAsk struct {
 	grant                              accountsrv.Kept
 	client                             *accountsrv.Client
 	owner                              bool
-	person                             string
+	person, email                      string
 	approvers                          []askApprover
 	keys                               []string
 	recoverDevice, recoverRegistration string
@@ -59,7 +59,7 @@ func (d *Daemon) askEligible(peer, publicKey, node string) (eligibleAsk, error) 
 	if len(approvers) == 0 {
 		return eligibleAsk{}, askRefused()
 	}
-	eligible := eligibleAsk{grant: grant, client: client, owner: ownerMac, person: person, approvers: approvers, keys: ownerKeys(registrations)}
+	eligible := eligibleAsk{grant: grant, client: client, owner: ownerMac, person: person, email: registrations[index].Email, approvers: approvers, keys: ownerKeys(registrations)}
 	err = d.askRecovery(&eligible, registrations, peer, publicKey, node)
 	return eligible, err
 }
@@ -197,7 +197,7 @@ func (d *Daemon) approveDeviceAsk(connection *rpc.Conn, ask *deviceAsk) error {
 	if err != nil {
 		return err
 	}
-	if eligible.person != ask.person || eligible.grant.Server != ask.server || eligible.grant.Cluster != ask.cluster ||
+	if eligible.person != ask.person || eligible.email != ask.email || eligible.grant.Server != ask.server || eligible.grant.Cluster != ask.cluster ||
 		eligible.recoverDevice != ask.pairing.RecoverDevice || d.askDecider(connection) != ask.person || !d.deviceAsks.open(ask) {
 		return askRefused()
 	}

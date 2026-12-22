@@ -20,9 +20,14 @@ export type DeviceApprovalGrant = {
 export type DeviceAsk = {
   id: string;
   name: string;
-  /** The six digits to compare with the new Mac, with any leading zeroes. */
-  code: string;
-  expires_at: Timestamp;
+  /** The requesting Mac's Handline account email as listed by the account server. */
+  email: string;
+  /** Ended covers expiry, the requesting Mac leaving or changing, and an approval that could not complete. */
+  state: "waiting" | "approved" | "refused" | "ended";
+  /** When the wait ends while waiting, or when the request settled. */
+  at: Timestamp;
+  /** Present only while waiting. The six digits to compare with the new Mac, including leading zeroes. */
+  code?: string;
 };
 
 export type Device = {

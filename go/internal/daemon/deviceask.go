@@ -64,7 +64,7 @@ func (d *Daemon) deviceAsk(connection *rpc.Conn, params map[string]any) (any, er
 		return nil, err
 	}
 	ask := &deviceAsk{
-		person: eligible.person, peer: peer, publicKey: connection.PeerKey, connection: connection,
+		person: eligible.person, email: eligible.email, peer: peer, publicKey: connection.PeerKey, connection: connection,
 		server: eligible.grant.Server, cluster: eligible.grant.Cluster, commitment: commitment,
 		mainKey: [32]byte(key.Public), newKey: newKey,
 		pairing: devices.Redeeming{Name: name, Kind: kind, Node: node, Machine: machine, Remote: connection.Remote,
@@ -148,13 +148,5 @@ func (d *Daemon) listDeviceAsks(connection *rpc.Conn, _ map[string]any) (any, er
 	if person == "" {
 		return nil, askRefused()
 	}
-	asks := d.deviceAsks
-	asks.mu.Lock()
-	defer asks.mu.Unlock()
-	out := []map[string]any{}
-	if ask := asks.people[person]; ask != nil && ask.code != "" && asks.now().Before(ask.expires) {
-		out = append(out, map[string]any{"id": ask.id, "name": ask.pairing.Name,
-			"code": ask.code, "expires_at": ask.expires.UTC().Format(time.RFC3339)})
-	}
-	return map[string]any{"asks": out}, nil
+	return map[string]any{"asks": d.deviceAsks.rows(person)}, nil
 }

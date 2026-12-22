@@ -122,6 +122,17 @@ func askRows(t *testing.T, connection *wsClient) []any {
 	return reply["result"].(map[string]any)["asks"].([]any)
 }
 
+func checkAskRow(t *testing.T, raw any, id any, state string, at time.Time) {
+	t.Helper()
+	row := raw.(map[string]any)
+	gotAt, err := time.Parse(time.RFC3339Nano, row["at"].(string))
+	_, hasCode := row["code"]
+	_, hasExpiry := row["expires_at"]
+	if row["id"] != id || row["state"] != state || err != nil || !gotAt.Equal(at) || hasCode != (state == "waiting") || hasExpiry {
+		t.Fatalf("ask row = %v, want %v %s at %v", row, id, state, at)
+	}
+}
+
 func askOwner(t *testing.T, daemon *Daemon) *wsClient {
 	t.Helper()
 	if _, err := daemon.startSignIn("browser-code", "verifier"); err != nil {
@@ -167,11 +178,30 @@ func TestDeviceAskKeepsAMembersRegistrationAndRoutesOnlyToTheirDevices(t *testin
 		t.Fatalf("reveal: %v", reply)
 	}
 	checkMemberAskNumber(t, member, app, started, nonce)
+	waiting := askRows(t, member)[0].(map[string]any)
+	expires, err := time.Parse(time.RFC3339, started["expires_at"].(string))
+	if err != nil {
+		t.Fatal(err)
+	}
+	deadline, err := time.Parse(time.RFC3339Nano, waiting["at"].(string))
+	if err != nil || !deadline.Truncate(time.Second).Equal(expires) {
+		t.Fatalf("waiting deadline disagrees with device.ask: %v", waiting)
+	}
+	checkAskRow(t, waiting, started["ask"], "waiting", deadline)
 	if len(askRows(t, owner)) != 0 || gate(decideAsk(t, owner, started["ask"], approveAsk)) != "device_ask" {
 		t.Fatal("owner could see or approve someone else's request")
 	}
 	if reply := decideAsk(t, member, started["ask"], approveAsk); reply["result"] == nil {
 		t.Fatalf("approve: %v", reply)
+	}
+	approved := askRows(t, member)[0].(map[string]any)
+	settledAt, err := time.Parse(time.RFC3339Nano, approved["at"].(string))
+	if err != nil || settledAt.IsZero() || !settledAt.Before(expires) {
+		t.Fatalf("expected approval time before %v: %v", expires, approved)
+	}
+	checkAskRow(t, approved, started["ask"], "approved", settledAt)
+	if len(askRows(t, owner)) != 0 || gate(decideAsk(t, member, started["ask"], refuseAsk)) != "device_ask" {
+		t.Fatal("settled ask leaked to the owner or could be decided again")
 	}
 	if err := connection.ws.Close(); err != nil {
 		t.Fatal(err)
@@ -216,7 +246,7 @@ func checkMemberAskNumber(t *testing.T, member *wsClient, app askApplicant, star
 	}
 	want := devices.ApprovalCode([32]byte(app.main), [32]byte(app.keys.Public), nonce, [32]byte(challenge))
 	rows := askRows(t, member)
-	if len(rows) != 1 || rows[0].(map[string]any)["code"] != want {
+	if len(rows) != 1 || rows[0].(map[string]any)["code"] != want || rows[0].(map[string]any)["email"] != app.device.Email || app.device.Email == "" {
 		t.Fatalf("approver saw %v, wanted code %s", rows, want)
 	}
 }
@@ -310,6 +340,7 @@ func TestDeviceAskCanRecoverAnUnusedOwnerPairing(t *testing.T) {
 }
 
 func TestDeviceAskEndsWhenRefusedOrDisconnected(t *testing.T) {
+	begin := time.Now()
 	daemon, server := startSignedIn(t)
 	owner := askOwner(t, daemon)
 	app := newAskApplicant(t, daemon, server, "")
@@ -327,6 +358,7 @@ func TestDeviceAskEndsWhenRefusedOrDisconnected(t *testing.T) {
 	if result["result"].(map[string]any)["state"] != "refused" {
 		t.Fatalf("refusal result: %v", result)
 	}
+	refusedID := started["ask"]
 	retry := app.dial(t)
 	started = startDeviceAsk(t, retry, "Studio", "new-node", nonce)
 	if reply := revealDeviceAsk(t, retry, started, nonce); reply["result"] == nil {
@@ -335,7 +367,22 @@ func TestDeviceAskEndsWhenRefusedOrDisconnected(t *testing.T) {
 	if err := retry.ws.Close(); err != nil {
 		t.Fatal(err)
 	}
-	until(t, "the disconnected ask to clear", func() bool { return len(askRows(t, owner)) == 0 })
+	until(t, "the disconnected ask to settle", func() bool {
+		rows := askRows(t, owner)
+		return len(rows) == 2 && rows[0].(map[string]any)["state"] == "ended"
+	})
+	rows := askRows(t, owner)
+	for index, expected := range []struct {
+		id    any
+		state string
+	}{{started["ask"], "ended"}, {refusedID, "refused"}} {
+		row := rows[index].(map[string]any)
+		at, err := time.Parse(time.RFC3339Nano, row["at"].(string))
+		if err != nil || at.Before(begin) || at.After(time.Now()) {
+			t.Fatalf("settlement time outside test: %v", row)
+		}
+		checkAskRow(t, row, expected.id, expected.state, at)
+	}
 	if gate(decideAsk(t, owner, started["ask"], approveAsk)) != "device_ask" || len(server.Devices()) != 2 {
 		t.Fatal("a disconnected ask registered an owner grant")
 	}
@@ -380,4 +427,75 @@ func TestDeviceAskStateLimitsStartsAndExpires(t *testing.T) {
 		t.Fatalf("expired approval: %v, %v", last.result, err)
 	}
 	asks.disconnect(last)
+}
+
+func TestDeviceAskPublishesExpiryWithoutADecision(t *testing.T) {
+	kept := protected.New(t.TempDir())
+	if err := kept.Ensure(accountsrv.NS); err != nil {
+		t.Fatal(err)
+	}
+	changed := make(chan string, 1)
+	asks := newDeviceAsks(kept, func(person string) { changed <- person })
+	ask := &deviceAsk{person: "p1", connection: &rpc.Conn{}}
+	if err := asks.start(ask); err != nil {
+		t.Fatal(err)
+	}
+	asks.mu.Lock()
+	ask.code = "123456"
+	ask.expires = time.Now().Add(time.Millisecond)
+	ask.timer.Reset(time.Millisecond)
+	asks.mu.Unlock()
+	select {
+	case person := <-changed:
+		if person != ask.person {
+			t.Fatalf("expiry event routed to %q", person)
+		}
+	case <-time.After(hangWait):
+		t.Fatal("no expiry event before a snapshot or a decision")
+	}
+	rows := asks.rows(ask.person)
+	if len(rows) != 1 || rows[0].State != "ended" || !rows[0].At.Equal(ask.expires) || rows[0].Code != "" {
+		t.Fatalf("expiry snapshot: %v", rows)
+	}
+}
+
+func TestDeviceAskHistoryBounds(t *testing.T) {
+	kept := protected.New(t.TempDir())
+	if err := kept.Ensure(accountsrv.NS); err != nil {
+		t.Fatal(err)
+	}
+	asks := newDeviceAsks(kept, func(string) {})
+	now := time.Now()
+	asks.now = func() time.Time { return now }
+	var settled []string
+	for range 6 {
+		ask := &deviceAsk{person: "p1", connection: &rpc.Conn{}}
+		if err := asks.start(ask); err != nil {
+			t.Fatal(err)
+		}
+		ask.code = "123456"
+		asks.disconnect(ask)
+		settled = append(settled, ask.id)
+		now = now.Add(time.Hour)
+	}
+	open := &deviceAsk{person: "p1", connection: &rpc.Conn{}}
+	if err := asks.start(open); err != nil {
+		t.Fatal(err)
+	}
+	open.code = "123456"
+	rows := asks.rows("p1")
+	if len(rows) != 6 || rows[0].ID != open.id || rows[0].State != "waiting" {
+		t.Fatalf("wrong snapshot with a waiting ask: %v", rows)
+	}
+	for index, row := range rows[1:] {
+		if row.ID != settled[len(settled)-1-index] {
+			t.Fatalf("history not newest first: %v", rows)
+		}
+	}
+	// The oldest retained request settled exactly 24 hours ago.
+	now = now.Add(24*time.Hour - 5*time.Hour)
+	rows = asks.rows("p1")
+	if len(rows) != 5 || rows[0].ID != open.id || rows[len(rows)-1].ID != settled[2] {
+		t.Fatalf("24 hour retention: %v", rows)
+	}
 }

@@ -165,7 +165,9 @@ export class FakeDeviceAsks {
 
   private list(person: string): DeviceAsk[] {
     const ask = this.active(person);
-    return ask?.code ? [{ id: ask.id, name: ask.name, code: ask.code, expires_at: new Date(ask.expires).toISOString() }] : [];
+    return ask?.code
+      ? [{ id: ask.id, name: ask.name, email: '', state: 'waiting', code: ask.code, at: new Date(ask.expires).toISOString() }]
+      : [];
   }
 
   private decide(c: Conn, person: string, p: Record<string, unknown>) {

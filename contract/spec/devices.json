@@ -69,19 +69,35 @@
      "name": {
       "type": "string"
      },
+     "email": {
+      "type": "string",
+      "description": "The requesting Mac's Handline account email as listed by the account server."
+     },
+     "state": {
+      "type": "string",
+      "enum": [
+       "waiting",
+       "approved",
+       "refused",
+       "ended"
+      ],
+      "description": "Ended covers expiry, the requesting Mac leaving or changing, and an approval that could not complete."
+     },
+     "at": {
+      "$ref": "#/components/schemas/Timestamp",
+      "description": "When the wait ends while waiting, or when the request settled."
+     },
      "code": {
       "type": "string",
-      "description": "The six digits to compare with the new Mac, with any leading zeroes."
-     },
-     "expires_at": {
-      "$ref": "#/components/schemas/Timestamp"
+      "description": "Present only while waiting. The six digits to compare with the new Mac, including leading zeroes."
      }
     },
     "required": [
      "id",
      "name",
-     "code",
-     "expires_at"
+     "email",
+     "state",
+     "at"
     ]
    },
    "Device": {
@@ -906,7 +922,7 @@
   },
   {
    "name": "device.asks",
-   "summary": "Read this person's pending Mac approval.",
+   "summary": "Read this person's waiting and recently decided Mac approvals.",
    "paramStructure": "by-name",
    "params": [],
    "result": {
@@ -933,7 +949,7 @@
     "feed": "device_asks"
    },
    "x-since": 1,
-   "description": "Only the person's own paired devices can read it, including the main computer for its signed-in owner. Holds at most one ask. Subscribe to device_asks and read again after device.ask_changed or a reconnect."
+   "description": "Only the person's own paired devices can read it, including the main computer for its signed-in owner. Returns the waiting ask, if any, then up to five asks settled in the last 24 hours, newest first. Settled asks are held in memory and are lost when the daemon restarts. Subscribe to device_asks and read again after device.ask_changed or a reconnect. The event fires when an ask starts waiting and on every change of state, including expiry."
   },
   {
    "name": "device.ask_decide",

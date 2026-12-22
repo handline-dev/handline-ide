@@ -3,6 +3,7 @@ package daemon
 import (
 	"crypto/rand"
 	"encoding/json"
+	"slices"
 	"sync"
 	"time"
 
@@ -13,25 +14,37 @@ import (
 
 const deviceAskTTL = 10 * time.Minute
 const deviceAskLimit = 5
+const deviceAskHistoryTTL = 24 * time.Hour
+const deviceAskHistoryLimit = 5
 
 type deviceAsk struct {
-	id, person, peer, publicKey, server, cluster string
-	connection                                   *rpc.Conn
-	pairing                                      devices.Redeeming
-	commitment, challenge, mainKey, newKey       [32]byte
-	expires                                      time.Time
-	timer                                        *time.Timer
-	code                                         string
-	busy, waiting                                bool
-	retire                                       []string
-	done                                         chan struct{}
-	result                                       map[string]any
+	id, person, email, peer, publicKey, server, cluster string
+	connection                                          *rpc.Conn
+	pairing                                             devices.Redeeming
+	commitment, challenge, mainKey, newKey              [32]byte
+	expires                                             time.Time
+	timer                                               *time.Timer
+	code                                                string
+	busy, waiting                                       bool
+	retire                                              []string
+	done                                                chan struct{}
+	result                                              map[string]any
+}
+
+type deviceAskRow struct {
+	ID    string    `json:"id"`
+	Name  string    `json:"name"`
+	Email string    `json:"email"`
+	State string    `json:"state"`
+	At    time.Time `json:"at"`
+	Code  string    `json:"code,omitempty"`
 }
 
 type deviceAsks struct {
 	mu          sync.Mutex
 	connections map[*rpc.Conn]*deviceAsk
 	people      map[string]*deviceAsk
+	settled     map[string][]deviceAskRow
 	kept        devices.Kept
 	changed     func(string)
 	now         func() time.Time
@@ -41,6 +54,7 @@ func newDeviceAsks(kept devices.Kept, changed func(string)) *deviceAsks {
 	return &deviceAsks{
 		connections: make(map[*rpc.Conn]*deviceAsk),
 		people:      make(map[string]*deviceAsk),
+		settled:     make(map[string][]deviceAskRow),
 		kept:        kept,
 		changed:     changed,
 		now:         time.Now,
@@ -122,8 +136,57 @@ func (asks *deviceAsks) finish(ask *deviceAsk, state string, grant map[string]an
 	}
 	close(ask.done)
 	if ask.code != "" {
+		at := asks.now()
+		rowState := state
+		if state == "expired" || state == "ended" && !at.Before(ask.expires) {
+			at, rowState = ask.expires, "ended"
+		}
+		for person := range asks.settled {
+			asks.recent(person, at)
+		}
+		rows := append(asks.settled[ask.person], deviceAskRow{
+			ID: ask.id, Name: ask.pairing.Name, Email: ask.email, State: rowState, At: at.UTC(),
+		})
+		if len(rows) > deviceAskHistoryLimit {
+			rows = slices.Delete(rows, 0, len(rows)-deviceAskHistoryLimit)
+		}
+		asks.settled[ask.person] = rows
 		asks.changed(ask.person)
 	}
+}
+
+// recent prunes one person's settled rows. The caller holds mu.
+func (asks *deviceAsks) recent(person string, now time.Time) []deviceAskRow {
+	rows := slices.DeleteFunc(asks.settled[person], func(row deviceAskRow) bool {
+		return !row.At.After(now.Add(-deviceAskHistoryTTL))
+	})
+	if len(rows) == 0 {
+		delete(asks.settled, person)
+	} else {
+		asks.settled[person] = rows
+	}
+	return rows
+}
+
+func (asks *deviceAsks) rows(person string) []deviceAskRow {
+	asks.mu.Lock()
+	defer asks.mu.Unlock()
+	now := asks.now()
+	out := make([]deviceAskRow, 0, 1+deviceAskHistoryLimit)
+	if ask := asks.people[person]; ask != nil {
+		if !now.Before(ask.expires) {
+			asks.finish(ask, "expired", nil)
+		} else if ask.code != "" {
+			out = append(out, deviceAskRow{
+				ID: ask.id, Name: ask.pairing.Name, Email: ask.email,
+				State: "waiting", At: ask.expires.UTC(), Code: ask.code,
+			})
+		}
+	}
+	for _, row := range slices.Backward(asks.recent(person, now)) {
+		out = append(out, row)
+	}
+	return out
 }
 
 func (asks *deviceAsks) endPerson(person string) {
