@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { type RpcError } from '@handline/client';
-import { setup } from '#src/helpers.ts';
+import { setup, until } from '#src/helpers.ts';
 
 const KEYS = [
   'dev_mode',
@@ -90,6 +90,33 @@ test('daemon.status keep_awake under working is held only while a session runs',
   assert.deepEqual((await client.call('daemon.status', {})).keep_awake, { mode: 'working', held: false });
   daemon.sessions.values().next().value!.state = 'running';
   assert.equal((await client.call('daemon.status', {})).keep_awake?.held, true);
+});
+
+test('daemon.status and status.changed carry relay page availability as it changes', async (t) => {
+  const { client, daemon } = setup();
+  const entitled = setup({ daemon: { relayPages: true } });
+  t.after(() => {
+    client.close();
+    entitled.client.close();
+  });
+  await Promise.all([client.start(), entitled.client.start()]);
+  const status = () => client.call('daemon.status', {});
+  assert.equal((await status()).relay_pages, false);
+  assert.equal((await entitled.client.call('daemon.status', {})).relay_pages, true);
+
+  const changes: unknown[] = [];
+  client.onEvent((event) => {
+    if (event.topic === 'status' && event.type === 'status.changed') changes.push(event.data?.relay_pages);
+  });
+  await client.subscribe(['status']);
+  daemon.setRelayPages(true);
+  await until(() => changes.length >= 1, 'relay pages granted');
+  assert.equal((await status()).relay_pages, true);
+
+  daemon.setRelayPages(false);
+  await until(() => changes.length >= 2, 'relay pages revoked');
+  assert.equal((await status()).relay_pages, false);
+  assert.deepEqual(changes, [true, false]);
 });
 
 test('lease.get gives each shared run as a pool: its at_once, who holds a turn and who waits', async () => {

@@ -59,6 +59,7 @@ export interface FakeDaemonOptions {
   chat?: boolean; // serve the chat methods (default); false is a daemon that does not yet
   inbox?: boolean; // serve the inbox methods (default); false is a daemon that does not yet
   bytes?: boolean; // offer the bytes terminal format (default); false is a daemon that serves text only
+  relayPages?: boolean; // initially serve agent pages over the relay; defaults to false
 }
 
 export type Body = { result?: unknown; error?: { code: number; message: string; data: Record<string, unknown> } };

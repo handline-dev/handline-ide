@@ -42,6 +42,7 @@ export interface CoreHost {
   readonly log: EventLog;
   readonly unservedTopics: Set<Topic>;
   readonly serveBytes: boolean;
+  readonly relayPages: boolean;
   /** hello's capabilities.master: this daemon is master, with this node id and number; null for none named. */
   readonly master: { node: string; number: number } | null;
   readonly deviceRole: Role;
@@ -157,22 +158,8 @@ export function coreCall({
           .filter(([, m]) => mayCall(c.role, m.role))
           .map(([n]) => n),
       };
-    case 'daemon.status': {
-      const missing = missingTools(d);
-      return statusReply({
-        sessions: d.sessions,
-        unread: d.inbox.unread(),
-        startedAt: d.iso(),
-        needs: d.admin.machineNeeds,
-        keepAwake: d.admin.keepAwake(),
-        paused: d.admin.paused,
-        startsHeld: d.admin.startsHeld(),
-        missing: withInstall(d, missing),
-        vendors: withInstall(d, d.admin.vendors),
-        health: d.admin.health,
-        weeks: weeksOf({ nowIso: d.iso(), ...seatsOf(d.accounts) }),
-      });
-    }
+    case 'daemon.status':
+      return daemonStatus(d);
     case 'load.get':
       return loadReply(d.sessions, d.iso(), p);
     case 'agents.list': {
@@ -307,6 +294,23 @@ export function endInstall(d: CoreHost, tool: string, { ok }: { ok: boolean }): 
   d.admin.missingTools = d.admin.missingTools.filter((m) => m.tool !== tool);
   const vendor = d.admin.vendors.find((v) => v.binary === tool);
   if (vendor) vendor.installed = true;
+}
+
+export function daemonStatus(d: CoreHost) {
+  return statusReply({
+    sessions: d.sessions,
+    unread: d.inbox.unread(),
+    startedAt: d.iso(),
+    needs: d.admin.machineNeeds,
+    keepAwake: d.admin.keepAwake(),
+    paused: d.admin.paused,
+    startsHeld: d.admin.startsHeld(),
+    missing: withInstall(d, missingTools(d)),
+    vendors: withInstall(d, d.admin.vendors),
+    health: d.admin.health,
+    weeks: weeksOf({ nowIso: d.iso(), ...seatsOf(d.accounts) }),
+    relayPages: d.relayPages,
+  });
 }
 
 /** A tool's install window while its shell is open. */

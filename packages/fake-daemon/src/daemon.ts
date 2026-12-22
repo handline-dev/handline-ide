@@ -42,7 +42,7 @@ import { putOffTasks } from '#src/requestsview.ts';
 import { byTerminal, newSession, view, type Session } from '#src/session.ts';
 import { isCommand, sendCommand } from '#src/runs.ts';
 import { EventLog } from '#src/eventlog.ts';
-import { coreCall, endInstall, hello, mayCall } from '#src/core.ts';
+import { coreCall, daemonStatus, endInstall, hello, mayCall } from '#src/core.ts';
 import { moduleCall } from '#src/modules.ts';
 import { FakeScreens } from '#src/screens.ts';
 import { FakeCaptures } from '#src/screen.ts';
@@ -113,6 +113,7 @@ export class FakeDaemon {
   });
   readonly serveChat: boolean;
   readonly serveBytes: boolean;
+  private relayPagesAvailable: boolean;
   /** hello's capabilities.master; a test sets it to stand for one of several machines. */
   master: { node: string; number: number } | null = null;
   readonly log: EventLog;
@@ -136,6 +137,7 @@ export class FakeDaemon {
     this.pairing.signin.onChange = () => this.emit('people', 'people.changed', {});
     this.serveChat = opts.chat ?? true;
     this.serveBytes = opts.bytes ?? true;
+    this.relayPagesAvailable = opts.relayPages ?? false;
     this.inbox = new FakeInbox(this, () => this.iso(), opts.inbox ?? true);
     this.accounts = new FakeAccounts(this, () => this.iso(), opts.accounts ?? true);
     this.accounts.moved = (a) => seatsFollow(this, a);
@@ -431,11 +433,18 @@ export class FakeDaemon {
     return coreCall({ d: this, c, method, p, ok, agent });
   }
 
-  status(c: Conn): Record<string, unknown> {
-    return coreCall({ d: this, c, method: 'daemon.status', p: {}, ok: () => ({}), agent: () => this.session(undefined) }) as Record<
-      string,
-      unknown
-    >;
+  get relayPages(): boolean {
+    return this.relayPagesAvailable;
+  }
+
+  setRelayPages(available: boolean): void {
+    if (this.relayPagesAvailable === available) return;
+    this.relayPagesAvailable = available;
+    this.publishStatus();
+  }
+
+  publishStatus(): void {
+    this.emit('status', 'status.changed', { data: daemonStatus(this) });
   }
 
   /** Plays `agent` as a structured session: no terminal and no input holder, so the typing methods are refused for it. */

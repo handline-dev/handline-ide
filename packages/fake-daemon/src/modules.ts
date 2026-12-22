@@ -69,8 +69,7 @@ export interface ModuleHost {
   emit(topic: Topic, type: string, f?: { agent?: string; data?: Record<string, unknown> }): void;
   session(agent: unknown): Session;
   actor(c: Conn): Actor;
-  /** daemon.status as `c` reads it. */
-  status(c: Conn): Record<string, unknown>;
+  publishStatus(): void;
 }
 
 type Ok = (said: string, extra?: object) => object;
@@ -89,7 +88,7 @@ function release(d: ModuleHost, task: number | null): void {
 }
 
 /** setting.set of a machine's on or cpu_limit_pct: its row, the nodes feed and starts_held move. */
-function nodeSetting({ d, c, method, p, ok }: Call): { value: unknown } | null {
+function nodeSetting({ d, method, p, ok }: Call): { value: unknown } | null {
   if (method !== 'setting.set' || p.device == null || (p.key !== 'on' && p.key !== 'cpu_limit_pct')) return null;
   const reset = p.reset === true;
   if (reset === (p.value !== undefined && p.value !== null)) throw badRequest('give value or reset, not both', 'value');
@@ -98,7 +97,7 @@ function nodeSetting({ d, c, method, p, ok }: Call): { value: unknown } | null {
   const { id, reply } = d.admin.setNode({ node: String(p.device), key: String(p.key), value: p.reset === true ? null : p.value }, ok);
   d.emit('devices', 'device.changed', { data: d.admin.device(id) });
   d.emit('nodes', 'nodes.changed');
-  if (p.key === 'on') d.emit('status', 'status.changed', { data: d.status(c) });
+  if (p.key === 'on') d.publishStatus();
   return { value: reply };
 }
 
@@ -244,7 +243,7 @@ const AREAS: Area[] = [
     if (method === 'device.rename') d.emit('nodes', 'nodes.changed');
     if (method === 'device.notices') d.emit('devices', 'device.changed', { data: d.admin.device(String(own)) });
     // starts_held follows the hold.
-    if (['daemon.pause', 'daemon.resume'].includes(method)) d.emit('status', 'status.changed', { data: d.status(c) });
+    if (['daemon.pause', 'daemon.resume'].includes(method)) d.publishStatus();
     if (method === 'daemon.resume' || method === 'task.send_now') release(d, method === 'task.send_now' ? Number(p.task) : null);
     return { value };
   },
