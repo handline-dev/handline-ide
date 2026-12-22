@@ -119,8 +119,15 @@ func TestRulesCountUpMergeAndOneLeftOutStays(t *testing.T) {
 	}
 	a := &answer{rules: []map[string]any{rule(hand, "Lists are flat rows, never cards.", 3, "use flat rows", "comment "+itoa(c), once)}}
 	res, err := Step(context.Background(), d, person, a.model, true)
-	if err != nil || len(res.Dropped) != 0 {
+	if err != nil || len(res.Review) != 2 || len(live(t, d)) != 3 {
 		t.Fatal(res, err)
+	}
+	review, err := lessons.CurrentRuleReview(d, person)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := ApplyRuleReview(d, person, review.ID, review.Plan); err != nil {
+		t.Fatal(err)
 	}
 	ls := live(t, d)
 	if len(ls) != 2 || ls[0].ID != stays || ls[1].Text != `Lists are flat rows, never cards. (said 3 times; "use flat rows", comment `+itoa(c)+")" || ls[1].Task != tid {

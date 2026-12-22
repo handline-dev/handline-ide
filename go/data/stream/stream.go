@@ -309,8 +309,8 @@ func (s *sub) loggedTopics() []string {
 	return out
 }
 
-// personal are the topics whose events are each one person's: what waits on them.
-var personal = map[string]bool{"for_you": true}
+// personal topics deliver an event keyed to a person to that person only.
+var personal = map[string]bool{"for_you": true, "proposals": true}
 
 func (s *sub) wants(ev *Event) bool {
 	if !s.topics[ev.Topic] {

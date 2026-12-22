@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/lessons"
@@ -32,6 +33,52 @@ type outLesson struct {
 	Refs   []string `json:"refs"`
 }
 
+type lessonDrop struct {
+	Agent string `json:"agent"`
+	ruleDrop
+}
+
+func agentCompactions(q db.Q, agents []lessons.RuleAgent, now time.Time) (map[string][]lessons.Lesson, error) {
+	due := map[string][]lessons.Lesson{}
+	for _, agent := range agents {
+		live, err := lessons.LiveLessons(q, agent.Key)
+		if err != nil {
+			return nil, err
+		}
+		ready, err := lessons.CompactionDue(q, agent.Key, live, now, Every)
+		if err != nil {
+			return nil, err
+		}
+		if ready {
+			due[agent.Key] = live
+		}
+	}
+	return due, nil
+}
+
+func allowedLessonDrops(drops []lessonDrop, due map[string][]lessons.Lesson, revisions []Lesson, canon []canonLine) []lessonDrop {
+	claimed := map[int64]bool{}
+	for _, revision := range revisions {
+		for _, id := range revision.From {
+			claimed[id] = true
+		}
+	}
+	var allowed []lessonDrop
+	for _, drop := range drops {
+		if claimed[drop.ID] || drop.Line < 1 || drop.Line > len(canon) {
+			continue
+		}
+		if !slices.Contains(canon[drop.Line-1].For, drop.Agent) {
+			continue
+		}
+		if slices.ContainsFunc(due[drop.Agent], func(lesson lessons.Lesson) bool { return lesson.ID == drop.ID }) {
+			allowed = append(allowed, drop)
+			claimed[drop.ID] = true
+		}
+	}
+	return allowed
+}
+
 // agentLessons are the live lessons of each agent the items name.
 func agentLessons(q db.Q, items []Item) (map[string][]lessons.Lesson, error) {
 	out := map[string][]lessons.Lesson{}
@@ -53,7 +100,7 @@ func agentLessons(q db.Q, items []Item) (map[string][]lessons.Lesson, error) {
 // checkLessons validates the model's agent lessons and gives those to write and those left out: each comes from items read that name its
 // agent, is one plain line of at most maxLesson bytes, and merges only that agent's live lessons, each into one lesson at most. Its task
 // is its first such item's.
-func checkLessons(out []outLesson, items []Item, have map[string][]lessons.Lesson) (ok, skipped []Lesson) {
+func checkLessons(out []outLesson, items []Item, have, due map[string][]lessons.Lesson) (ok, skipped []Lesson) {
 	byRef := map[string]Item{}
 	for _, it := range items {
 		byRef[it.Ref] = it
@@ -67,7 +114,8 @@ func checkLessons(out []outLesson, items []Item, have map[string][]lessons.Lesso
 				break
 			}
 		}
-		l.Why = lessonFault(l, o.Merges, have[o.Agent], claimed)
+		_, isDue := due[o.Agent]
+		l.Why = lessonFault(l, o.Merges, have[o.Agent], claimed, isDue)
 		if l.Why != "" {
 			skipped = append(skipped, l)
 			continue
@@ -82,11 +130,11 @@ func checkLessons(out []outLesson, items []Item, have map[string][]lessons.Lesso
 }
 
 // lessonFault is why l cannot be written, "" when it can.
-func lessonFault(l Lesson, merges []int64, have []lessons.Lesson, claimed map[int64]bool) string {
+func lessonFault(l Lesson, merges []int64, have []lessons.Lesson, claimed map[int64]bool, due bool) string {
 	switch {
 	case l.Text == "" || len(l.Text) > maxLesson || textsafe.HasUnsafe(l.Text):
 		return fmt.Sprintf("empty, over %d bytes or not one plain line", maxLesson)
-	case l.Ref == "":
+	case l.Ref == "" && (!due || len(merges) < 2):
 		return "no item read is about that agent's work"
 	}
 	for i, id := range merges {

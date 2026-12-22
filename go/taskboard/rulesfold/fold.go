@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"time"
 
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/lessons"
@@ -39,7 +40,7 @@ type Model func(ctx context.Context, prompt, schema string) ([]byte, error)
 type Result struct {
 	Items   int
 	Rules   []Rule
-	Dropped []Rule
+	Review  []string
 	Lessons []Lesson
 	// Skipped are the agent lessons left out, each with why.
 	Skipped []Lesson
@@ -63,8 +64,10 @@ type outRule struct {
 }
 
 type foldAnswer struct {
-	Rules   []outRule   `json:"rules"`
-	Lessons []outLesson `json:"lessons"`
+	Rules       []outRule    `json:"rules"`
+	Lessons     []outLesson  `json:"lessons"`
+	RuleDrops   []ruleDrop   `json:"rule_drops"`
+	LessonDrops []lessonDrop `json:"lesson_drops"`
 }
 
 // Step folds person's next batch of words into their rules and the lessons of the agents whose work they corrected: it reads past the
@@ -73,96 +76,43 @@ type foldAnswer struct {
 // added a lesson), nothing is written: the next step reads the batch again. An agent lesson that does not validate, or no longer can be
 // written (past the agent's cap, or merging a lesson gone meanwhile), is left out and the rest written.
 func Step(ctx context.Context, d *sql.DB, person string, model Model, write bool) (Result, error) {
-	cur, err := ReadCursors(d, person)
-	if err != nil {
-		return Result{}, err
+	return step(ctx, d, person, model, passOptions{write: write, ownerBatch: true, reviewOwner: true, now: time.Now()})
+}
+
+func step(ctx context.Context, d *sql.DB, person string, model Model, options passOptions) (Result, error) {
+	input, err := readFoldInput(d, person, options)
+	if err != nil || (!input.asksModel() && input.batch.Next == input.cursor) {
+		return Result{Next: input.cursor}, err
 	}
-	b, err := ReadBatch(d, person, cur, Budget)
-	if err != nil {
-		return Result{Next: cur}, err
-	}
-	agents, err := ruleAgents(d, person)
-	if err != nil {
-		return Result{}, err
-	}
-	rescope, err := lessons.RulesNeedScope(d, person, agents)
-	if err != nil || (b.Next == cur && !rescope) {
-		return Result{Next: cur}, err
-	}
-	before, err := keptRules(d, person)
-	if err != nil {
-		return Result{}, err
-	}
-	rescope = rescope || slices.ContainsFunc(before, func(rule kept) bool { return len(rule.For) == 0 })
-	if err := withAgents(d, person, b.Items); err != nil {
-		return Result{}, err
-	}
-	have, err := agentLessons(d, b.Items)
-	if err != nil {
-		return Result{}, err
-	}
-	res := Result{Items: len(b.Items), Next: b.Next, More: b.Full}
-	ask := len(b.Items) != 0 || rescope
+	res := Result{Items: len(input.batch.Items), Next: input.batch.Next, More: input.batch.Full}
 	var out foldAnswer
-	if ask {
-		out, err = readFoldAnswer(ctx, model, Prompt(before, have, b.Items, agents, rescope), agents)
+	if input.asksModel() {
+		out, err = readFoldAnswer(ctx, model, foldPrompt(input), input.agents)
 		if err != nil {
 			return res, err
 		}
 	}
-	switch {
-	case !ask:
-		for _, k := range before {
-			r := k.Rule
-			r.stored, r.from = k.Text, []int64{k.ID}
-			res.Rules = append(res.Rules, r)
-		}
-	case len(b.Items) == 0:
-		res.Rules, err = rescopeRules(before, out.Rules)
-	default:
-		res.Rules, res.Dropped, err = check(person, before, out.Rules, b.Items, rescope)
-		res.Lessons, res.Skipped = checkLessons(out.Lessons, b.Items, have)
-	}
+	rules, plan, err := input.rules(out)
 	if err != nil {
 		return res, err
 	}
-	if !write {
+	res.Rules = rules
+	if len(plan) != 0 {
+		raw, err := json.Marshal(plan)
+		if err != nil {
+			return res, err
+		}
+		res.Review = ReviewLines(string(raw))
+	}
+	res.Lessons, res.Skipped = checkLessons(out.Lessons, input.batch.Items, input.have, input.compact)
+	if !options.write {
 		return res, nil
 	}
-	err = inTx(d, func(tx *sql.Tx) error {
-		now, err := ReadCursors(tx, person)
-		if err != nil {
-			return err
-		}
-		again, err := keptRules(tx, person)
-		if err != nil {
-			return err
-		}
-		if now != cur || !sameRules(before, again) {
-			return ErrMoved
-		}
-		if ask {
-			current, err := ruleAgents(tx, person)
-			if err != nil {
-				return err
-			}
-			if !slices.Equal(agents, current) {
-				return ErrMoved
-			}
-			if err := lessons.SetRuleRoster(tx, person, agents); err != nil {
-				return err
-			}
-		}
-		if err := apply(tx, person, res); err != nil {
-			return err
-		}
-		var past []Lesson
-		if res.Lessons, past, err = applyLessons(tx, res.Lessons); err != nil {
-			return err
-		}
-		res.Skipped = append(res.Skipped, past...)
-		return writeCursors(tx, person, b.Next)
-	})
+	drops, err := input.recheckLessonDrops(d, res.Lessons, out.LessonDrops)
+	if err != nil {
+		return res, err
+	}
+	err = inTx(d, func(tx *sql.Tx) error { return input.write(tx, &res, drops, plan) })
 	res.Written = err == nil
 	return res, err
 }
@@ -219,14 +169,14 @@ func sameRules(a, b []kept) bool {
 	})
 }
 
-// Prompt is the model's input: the instructions, agents, rules kept so far, relevant agent lessons, and new items.
-func Prompt(rules []kept, have map[string][]lessons.Lesson, items []Item, agents []lessons.RuleAgent, rescope bool) string {
+// foldPrompt supplies the current rules, agent lessons, canon and new words to the fold.
+func foldPrompt(input foldInput) string {
 	type shown struct {
 		Rule
 		Keep bool `json:"keep,omitempty"`
 	}
-	rs := make([]shown, 0, len(rules))
-	for _, k := range rules {
+	rs := make([]shown, 0, len(input.before))
+	for _, k := range input.before {
 		rs = append(rs, shown{k.Rule, k.keep})
 	}
 	type lesson struct {
@@ -234,7 +184,7 @@ func Prompt(rules []kept, have map[string][]lessons.Lesson, items []Item, agents
 		Text string `json:"text"`
 	}
 	ls := map[string][]lesson{}
-	for a, have := range have {
+	for a, have := range input.have {
 		ls[a] = []lesson{}
 		for _, l := range have {
 			ls[a] = append(ls[a], lesson{l.ID, l.Text})
@@ -242,12 +192,23 @@ func Prompt(rules []kept, have map[string][]lessons.Lesson, items []Item, agents
 	}
 	r, _ := json.Marshal(rs)
 	l, _ := json.Marshal(ls)
-	it, _ := json.Marshal(items)
-	roster, _ := json.Marshal(agents)
+	it, _ := json.Marshal(input.batch.Items)
+	roster, _ := json.Marshal(input.agents)
+	canon, _ := json.Marshal(input.canon)
+	due := make([]string, 0, len(input.compact))
+	for _, agent := range input.agents {
+		if _, ok := input.compact[agent.Key]; ok {
+			due = append(due, agent.Key)
+		}
+	}
+	compact, _ := json.Marshal(due)
 	mode := ""
-	if rescope {
+	if input.rescope {
 		mode = "\nScope pass: return every existing rule with its new scope, including rules unchanged by ITEMS. If ITEMS is empty, only assign scopes.\n"
 	}
+	if !input.reviewOwner {
+		mode += "\nKeep existing owner wording and return no owner merges or drops.\n"
+	}
 	return promptText + mode + "\nAGENTS:\n" + string(roster) + "\n\nRULES:\n" + string(r) + "\n\nLESSONS:\n" + string(l) +
-		"\n\nITEMS:\n" + string(it) + "\n"
+		"\n\nCANON:\n" + string(canon) + "\n\nCOMPACT LESSONS FOR:\n" + string(compact) + "\n\nITEMS:\n" + string(it) + "\n"
 }

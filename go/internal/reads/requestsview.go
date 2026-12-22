@@ -43,7 +43,7 @@ func (e *Env) view(limit int64, forYou []map[string]any, light bool) (map[string
 	if err != nil {
 		return nil, err
 	}
-	all := e.proposals()
+	all := e.visibleProposals()
 	proposals := map[string]map[string]any{}
 	for _, x := range all {
 		if x.waits() || e.running(x) {

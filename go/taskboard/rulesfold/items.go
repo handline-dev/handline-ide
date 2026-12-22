@@ -35,6 +35,7 @@ type Item struct {
 // The two sources a person's words come from, each with a cursor of its own.
 const (
 	sourceComments = "comments"
+	sourceCanon    = "canon"
 	sourceChat     = "chat"
 	sourceTried    = "tried" // not a source: when a fold last failed
 )

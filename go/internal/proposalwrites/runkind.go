@@ -180,7 +180,7 @@ func (e *Env) startRun(prop *Prop) (bool, string, error) {
 // stopMethod is proposal.stop: an owner closes the window of a run proposal's running command. The run ends stopped at the next look,
 // and its agent is told then.
 func (e *Env) stopMethod(c *rpc.Conn, params map[string]any) (any, error) {
-	prop, err := e.proposalNamed(params)
+	prop, err := e.proposalNamed(c, params)
 	if err != nil {
 		return nil, err
 	}

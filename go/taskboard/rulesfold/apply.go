@@ -7,15 +7,8 @@ import (
 	"github.com/handline/handline/go/data/lessons"
 )
 
-// apply writes res.Rules over person's kept rules: the dropped ones are removed, a changed or merged one replaced, a new one added.
+// apply writes the new rules and automatic updates to existing rules.
 func apply(q db.Q, person string, res Result) error {
-	for _, r := range res.Dropped {
-		for _, id := range r.from {
-			if _, err := lessons.RemoveLesson(q, id, By); err != nil {
-				return err
-			}
-		}
-	}
 	var revs []lessons.Revision
 	for _, r := range res.Rules {
 		if ref, ok := strings.CutPrefix(r.QuoteRef, db.MsgPrefix); ok && len(ref) > db.MsgMinPrefix {
@@ -29,13 +22,17 @@ func apply(q db.Q, person string, res Result) error {
 			}
 			continue
 		}
-		revision := lessons.Revision{IDs: r.from, Text: r.Line(), Task: r.Task, For: r.For}
-		if r.Quote == "" {
-			revision.Said = r.QuoteRef
-		}
-		revs = append(revs, revision)
+		revs = append(revs, r.revision())
 	}
 	return lessons.ReviseLessons(q, person, revs, By)
+}
+
+func (r Rule) revision() lessons.Revision {
+	revision := lessons.Revision{IDs: r.from, Text: r.Line(), Task: r.Task, For: r.For}
+	if r.Quote == "" {
+		revision.Said = r.QuoteRef
+	}
+	return revision
 }
 
 // same is whether a rule came back as it was kept: then its lesson is left as it is, in whatever form a person wrote it.

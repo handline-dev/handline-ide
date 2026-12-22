@@ -157,7 +157,7 @@ func (e *Env) ForYou() ([]map[string]any, int, error) {
 
 	// proposals that wait for the founder (a client counts the dot from open, never applying), and a run he started while it runs, listed
 	// in no count. A run proposal is on the task its agent raised it on: that task's ask.
-	for _, p := range e.proposals() {
+	for _, p := range e.visibleProposals() {
 		if !owner || p.state != "open" && !e.running(p) {
 			continue
 		}

@@ -8,7 +8,7 @@ func TestAPersonsEventGoesToThatPersonOnly(t *testing.T) {
 	kim, owner, bob := "p2", "p1", "a3"
 	ev := func(agent *string) *Event { return &Event{Topic: "for_you", Agent: agent} }
 	subOf := func(person, agent string) *sub {
-		return &sub{topics: map[string]bool{"for_you": true, "tasks": true}, person: person, agent: agent}
+		return &sub{topics: map[string]bool{"for_you": true, "tasks": true, "proposals": true}, person: person, agent: agent}
 	}
 	for _, c := range []struct {
 		s    *sub
@@ -23,6 +23,10 @@ func TestAPersonsEventGoesToThatPersonOnly(t *testing.T) {
 		{subOf("p1", ""), ev(nil), true},
 		{subOf("p1", "a4"), ev(&bob), false},
 		{subOf("p1", ""), &Event{Topic: "tasks", Agent: &kim}, true}, // a task waiting on Kim is still on everyone's board
+		{subOf("p2", ""), &Event{Topic: "proposals", Agent: &kim}, true},
+		{subOf("p1", ""), &Event{Topic: "proposals", Agent: &kim}, false},
+		{subOf("", ""), &Event{Topic: "proposals", Agent: &kim}, false},
+		{subOf("p1", ""), &Event{Topic: "proposals", Agent: &bob}, true},
 	} {
 		if got := c.s.wants(c.e); got != c.want {
 			t.Errorf("person %q agent %q, event of %v: %v", c.s.person, c.s.agent, c.e.Agent, got)

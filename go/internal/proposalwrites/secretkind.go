@@ -254,7 +254,7 @@ func (e *Env) secretSaveMethod(c *rpc.Conn, params map[string]any) (any, error) 
 
 // secretAnswered is the open secret proposal an owner's answer names, with the subject it was read at, or why it cannot be answered.
 func (e *Env) secretAnswered(c *rpc.Conn, params map[string]any) (*Prop, string, error) {
-	prop, err := e.proposalNamed(params)
+	prop, err := e.proposalNamed(c, params)
 	if err != nil {
 		return nil, "", err
 	}

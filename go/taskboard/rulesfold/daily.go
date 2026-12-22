@@ -28,6 +28,10 @@ type Daily struct {
 	Now   func() time.Time
 	// Dream compacts the person's agents' memories after their rules fold.
 	Dream func(context.Context, string)
+	// Publish presents committed review plans through the regular proposal store.
+	Publish func() error
+	// CanReview is whether the person may decide their own preferences with proposal.decide.
+	CanReview func(person string) bool
 
 	running  atomic.Bool
 	lastLook time.Time
@@ -43,6 +47,7 @@ func (d *Daily) Check(ctx context.Context) {
 	d.lastLook = now
 	go func() {
 		defer d.running.Store(false)
+		d.publish()
 		people, err := People(d.DB)
 		if err != nil {
 			d.Log("rules fold: %v", err)
@@ -59,7 +64,8 @@ func (d *Daily) Check(ctx context.Context) {
 
 // run steps person's fold when it is due, and on while each step leaves more to read.
 func (d *Daily) run(ctx context.Context, person string) {
-	due, err := Due(d.DB, person, d.Now())
+	canReview := d.CanReview == nil || d.CanReview(person)
+	ownerBatch, due, err := duePass(d.DB, person, d.Now(), canReview)
 	if err != nil || !due {
 		if err != nil {
 			d.Log("rules fold %s: %v", person, err)
@@ -71,7 +77,8 @@ func (d *Daily) run(ctx context.Context, person string) {
 		if !ok {
 			return
 		}
-		res, err := Step(ctx, d.DB, person, model, true)
+		options := passOptions{write: true, ownerBatch: ownerBatch, reviewOwner: canReview, now: d.Now()}
+		res, err := step(ctx, d.DB, person, model, options)
 		if err != nil {
 			d.Log("rules fold %s: %v", person, err)
 			if err := tried(d.DB, person, d.Now()); err != nil {
@@ -79,10 +86,19 @@ func (d *Daily) run(ctx context.Context, person string) {
 			}
 			return
 		}
-		d.Log("rules fold %s: %d items read, %d rules, %d dropped, %d agent lessons, %d past an agent's cap", person, res.Items,
-			len(res.Rules), len(res.Dropped), len(res.Lessons), len(res.Skipped))
+		d.publish()
+		d.Log("rules fold %s: %d items read, %d rules, %d proposed changes, %d agent lessons, %d skipped", person, res.Items,
+			len(res.Rules), len(res.Review), len(res.Lessons), len(res.Skipped))
 		if !res.More {
 			return
+		}
+	}
+}
+
+func (d *Daily) publish() {
+	if d.Publish != nil {
+		if err := d.Publish(); err != nil {
+			d.Log("rules fold publication: %v", err)
 		}
 	}
 }
@@ -99,32 +115,50 @@ func People(q db.Q) ([]string, error) {
 // Due is whether a backlog waits or new words or changed scope are ready for the daily fold.
 // A fold that failed waits a day from its try.
 func Due(q db.Q, person string, now time.Time) (bool, error) {
+	const canReview = true
+	_, due, err := duePass(q, person, now, canReview)
+	return due, err
+}
+
+func duePass(q db.Q, person string, now time.Time, canReview bool) (owner, due bool, err error) {
 	cur, err := ReadCursors(q, person)
 	if err != nil {
-		return false, err
+		return false, false, err
 	}
 	b, err := ReadBatch(q, person, cur, Budget)
 	if err != nil {
-		return false, err
+		return false, false, err
 	}
 	agents, err := ruleAgents(q, person)
 	if err != nil {
-		return false, err
+		return false, false, err
 	}
 	rescope, err := lessons.RulesNeedScope(q, person, agents)
-	if err != nil || (!rescope && b.Next == cur) {
-		return false, err
+	if err != nil {
+		return false, false, err
+	}
+	compact, err := agentCompactions(q, agents, now)
+	if err != nil {
+		return false, false, err
+	}
+	hasOwnerWork := rescope || b.Next != cur
+	if canReview && !hasOwnerWork {
+		hasOwnerWork, err = firstCanonReview(q, person, agents)
+	}
+	if err != nil || (!hasOwnerWork && len(compact) == 0) {
+		return false, false, err
 	}
 	var written, failed int64
 	if err := q.QueryRow("SELECT COALESCE(MAX(CASE WHEN name != ? THEN updated END), 0), COALESCE(MAX(CASE WHEN name = ? THEN updated END), 0) "+
 		"FROM cursors WHERE name IN (?, ?, ?)", cursorName(person, sourceTried), cursorName(person, sourceTried),
 		cursorName(person, sourceComments), cursorName(person, sourceChat), cursorName(person, sourceTried)).Scan(&written, &failed); err != nil {
-		return false, err
+		return false, false, err
 	}
-	if failed > written {
-		return now.Sub(time.Unix(failed, 0)) >= Every, nil
+	if failed > written && now.Sub(time.Unix(failed, 0)) < Every {
+		return false, false, nil
 	}
-	return b.Full || now.Sub(time.Unix(written, 0)) >= Every, nil
+	owner = hasOwnerWork && (b.Full || now.Sub(time.Unix(written, 0)) >= Every)
+	return owner, owner || len(compact) > 0, nil
 }
 
 // tried records a fold of person's that failed at now.

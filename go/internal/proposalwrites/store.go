@@ -17,6 +17,7 @@ import (
 
 	"github.com/handline/handline/go/kit/jsontext"
 	"github.com/handline/handline/go/kit/yamlcompat"
+	"github.com/handline/handline/go/taskboard/rulesfold"
 )
 
 // ItemKinds are the changes one proposal can ask for; a bundle holds several. StepOrder is the order a team diff is applied in: agents exist
@@ -209,7 +210,7 @@ func (e *Env) path(pid string) string { return filepath.Join(e.dir(), pid+".yaml
 
 // isProposal is whether a parsed file is a proposal at all.
 func isProposal(p *Prop) bool {
-	return p.has("id") && (contains(itemKinds, p.kind()) || p.kind() == bundle) && truthy(p.get("agent"))
+	return p.has("id") && (contains(itemKinds, p.kind()) || p.kind() == bundle || p.kind() == rulesfold.ReviewKind) && truthy(p.get("agent"))
 }
 
 func truthy(v any) bool {

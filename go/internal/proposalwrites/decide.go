@@ -23,6 +23,7 @@ import (
 	"github.com/handline/handline/go/kit/textsafe"
 	"github.com/handline/handline/go/protocol/devices"
 	"github.com/handline/handline/go/protocol/rpc"
+	"github.com/handline/handline/go/taskboard/rulesfold"
 	"github.com/handline/handline/go/taskboard/supervisor"
 )
 
@@ -222,13 +223,16 @@ func (e *Env) notify(p *Prop, who, text string) {
 }
 
 // proposalNamed is the proposal a call's `proposal` number names: bad_request for a number that is none, not_found for one no proposal has.
-func (e *Env) proposalNamed(params map[string]any) (*Prop, error) {
+func (e *Env) proposalNamed(c *rpc.Conn, params map[string]any) (*Prop, error) {
 	pid, ok := rpc.AsInt(params["proposal"])
 	if !ok || pid < 0 {
 		return nil, rpc.BadRequestError("proposal is a proposal id", "proposal", rpc.InvalidParams)
 	}
 	for _, p := range e.listing() {
 		if n, ok := hexNum(p.id()); ok && isAlnum(p.id()) && n == pid {
+			if p.kind() == rulesfold.ReviewKind && (!actor.IsPerson(c.Caller.Key) || c.Caller.Key != p.str("agent")) {
+				break
+			}
 			return p, nil
 		}
 	}
@@ -240,7 +244,7 @@ func (e *Env) proposalNamed(params map[string]any) (*Prop, error) {
 // applyNowMethod is proposal.apply_now: it marks an applying proposal so the next sweeps interrupt the turns it waits on, close those
 // sessions and apply it, instead of waiting for the turns to end.
 func (e *Env) applyNowMethod(c *rpc.Conn, params map[string]any) (any, error) {
-	prop, err := e.proposalNamed(params)
+	prop, err := e.proposalNamed(c, params)
 	if err != nil {
 		return nil, err
 	}
@@ -301,7 +305,7 @@ func (e *Env) heldOutcome(c *rpc.Conn, prop *Prop, got <-chan outcome) (any, err
 // withdrawMethod is proposal.withdraw (proposal.withdraw): the proposal's own author, or the founder, takes it back before it is applied. The state is read
 // and set under one write lock, so a decision landing at the same moment wins or loses cleanly.
 func (e *Env) withdrawMethod(c *rpc.Conn, params map[string]any) (any, error) {
-	prop, err := e.proposalNamed(params)
+	prop, err := e.proposalNamed(c, params)
 	if err != nil {
 		return nil, err
 	}
@@ -401,6 +405,10 @@ func (e *Env) decide(pid, call string, who rpc.Caller, note, subject string, wor
 		finish("ROLLBACK")
 		return false, fmt.Sprintf("proposal %s is already %s", pid, st), nil
 	}
+	if prop.kind() == rulesfold.ReviewKind && prop.str("agent") != who.Actor() {
+		finish("ROLLBACK")
+		return false, "only the owner whose preferences are changing can decide", nil
+	}
 	if call == "approved" && subject != prop.subject() {
 		finish("ROLLBACK")
 		return false, fmt.Sprintf("proposal %s changed after you read it - read it again before approving", pid), nil
@@ -487,6 +495,9 @@ func (e *Env) apply(pid string, founder rpc.Caller, note string, tell bool) (boo
 	}
 	if why := e.unapproved(prop); why != "" {
 		return false, why, nil
+	}
+	if prop.kind() == rulesfold.ReviewKind {
+		return e.applyRuleReview(prop, note)
 	}
 	if prop.kind() == "run" { // a command, not a roster change: nothing to hold for a running turn, nothing of the roster to put back
 		ok, said, err := e.startRun(prop)
@@ -630,7 +641,7 @@ func (e *Env) decideMethod(c *rpc.Conn, params map[string]any) (any, error) {
 	if params["subject"] != nil && !hasSubject {
 		return nil, bad("subject is the digest proposal.list showed", "subject")
 	}
-	prop, err := e.proposalNamed(params)
+	prop, err := e.proposalNamed(c, params)
 	if err != nil {
 		return nil, err
 	}

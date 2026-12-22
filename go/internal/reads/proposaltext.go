@@ -14,6 +14,7 @@ import (
 	"github.com/handline/handline/go/kit/addr"
 	"github.com/handline/handline/go/kit/words"
 	"github.com/handline/handline/go/scheduler/cronspec"
+	"github.com/handline/handline/go/taskboard/rulesfold"
 
 	"github.com/handline/handline/go/kit/yamlcompat"
 )
@@ -232,6 +233,9 @@ func (f flat) secretAsk() secretAsk {
 
 // title is the card's head: `retire a`, `bundle 3 changes`.
 func (f flat) title() string {
+	if f.text("kind") == rulesfold.ReviewKind {
+		return "Consolidate your preferences"
+	}
 	if f.text("kind") == "bundle" {
 		return fmt.Sprintf("bundle %d changes", len(f.items()))
 	}
@@ -245,6 +249,8 @@ func (f flat) title() string {
 func changeLines(it flat) []string {
 	kind, agent, to := it.text("kind"), it.text("agent"), it.text("to")
 	switch kind {
+	case rulesfold.ReviewKind:
+		return rulesfold.ReviewLines(it.text("set.compaction"))
 	case "add":
 		line := "register " + addr.Ref(agent)
 		for _, k := range []string{"team", "repo", "model", "effort", "vendor"} {

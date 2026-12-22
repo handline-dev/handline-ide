@@ -13,9 +13,8 @@ import (
 // ones it drops. An id or merge that names no kept rule is left out: a new rule. A kept rule the model does not return stays as it was:
 // a long list is not trusted to come back whole. A rule's count is the counts it had and one for each item read its refs name. A quote
 // names an item read or the quote it had. A rule that comes back as it was kept is not checked again, so a person's long rule stands as
-// they wrote it. Past the cap the fold's own rules go, the least said first and new ones before kept ones, until they fit; a person's
-// never go, and a set that cannot fit is refused.
-func check(person string, before []kept, out []outRule, items []Item, rescope bool) (rules, dropped []Rule, err error) {
+// they wrote it. The caller separates changes that require a review before fitting the automatic changes to storage.
+func check(before []kept, out []outRule, items []Item, rescope bool) ([]Rule, error) {
 	old := map[int64]kept{}
 	for _, k := range before {
 		old[k.ID] = k
@@ -25,7 +24,7 @@ func check(person string, before []kept, out []outRule, items []Item, rescope bo
 		byRef[it.Ref] = it
 	}
 	claimed := map[int64]bool{}
-	keep := map[int]bool{} // index in rules: may not be dropped to fit
+	var rules []Rule
 	byText := map[string]int64{}
 	for _, k := range before {
 		byText[k.Rule.Text] = k.ID
@@ -44,17 +43,19 @@ func check(person string, before []kept, out []outRule, items []Item, rescope bo
 				ids = append(ids, m)
 			}
 		}
-		prior, quotes, protected := 0, map[string]bool{}, false
+		if rescope && len(ids) > 1 {
+			return nil, fmt.Errorf("scope existing rules individually before merging them")
+		}
+		prior, quotes := 0, map[string]bool{}
 		var was *kept
 		for _, id := range ids {
 			k := old[id]
 			if claimed[id] {
-				return nil, nil, fmt.Errorf("rule %d comes back twice", id)
+				return nil, fmt.Errorf("rule %d comes back twice", id)
 			}
 			claimed[id] = true
 			prior += k.Count
 			quotes[k.QuoteRef] = true
-			protected = protected || k.keep
 			if r.Task == 0 && k.QuoteRef == r.QuoteRef {
 				r.Task = k.Task
 			}
@@ -70,12 +71,9 @@ func check(person string, before []kept, out []outRule, items []Item, rescope bo
 		}
 		r.Count = max(prior+len(said), 1) // what it had, and one for each item read that says it: no count of the model's
 		if err := checkRule(&r, was, byRef, quotes); err != nil {
-			return nil, nil, err
+			return nil, err
 		}
 		r.from = ids
-		if protected {
-			keep[len(rules)] = true
-		}
 		rules = append(rules, r)
 	}
 	for _, k := range before {
@@ -83,16 +81,13 @@ func check(person string, before []kept, out []outRule, items []Item, rescope bo
 			continue
 		}
 		if rescope {
-			return nil, nil, fmt.Errorf("rule %d is missing from the scope pass", k.ID)
+			return nil, fmt.Errorf("rule %d is missing from the scope pass", k.ID)
 		}
 		r := k.Rule
 		r.stored, r.from = k.Text, []int64{k.ID}
-		if k.keep {
-			keep[len(rules)] = true
-		}
 		rules = append(rules, r)
 	}
-	return fit(person, rules, keep, dropped)
+	return rules, nil
 }
 
 // checkRule keeps the source of an unchanged rule and validates any new text or citation.
@@ -130,9 +125,8 @@ func checkText(r Rule, text, knownSource bool) error {
 	return nil
 }
 
-// fit drops the fold's own rules, the least said first and new ones before kept ones, until they fit the cap and number at most
-// MaxRules. A dropped rule that replaces kept ones takes them with it.
-func fit(person string, rules []Rule, keep map[int]bool, dropped []Rule) ([]Rule, []Rule, error) {
+// fit leaves out new rules starting with the least said until the automatic changes fit. Existing rules require approval to remove.
+func fit(person string, rules []Rule) ([]Rule, error) {
 	asLessons := func(rs []Rule) []lessons.Lesson {
 		out := make([]lessons.Lesson, 0, len(rs))
 		for _, r := range rs {
@@ -142,16 +136,11 @@ func fit(person string, rules []Rule, keep map[int]bool, dropped []Rule) ([]Rule
 	}
 	var order []int
 	for i := range rules {
-		if !keep[i] {
+		if len(rules[i].from) == 0 {
 			order = append(order, i)
 		}
 	}
-	slices.SortStableFunc(order, func(a, b int) int {
-		if c := rules[a].Count - rules[b].Count; c != 0 {
-			return c
-		}
-		return min(len(rules[a].from), 1) - min(len(rules[b].from), 1) // a new rule before a kept one
-	})
+	slices.SortStableFunc(order, func(a, b int) int { return rules[a].Count - rules[b].Count })
 	gone := map[int]bool{}
 	kept := func() []Rule {
 		var rs []Rule
@@ -167,12 +156,10 @@ func fit(person string, rules []Rule, keep map[int]bool, dropped []Rule) ([]Rule
 			break
 		}
 		gone[i] = true
-		if len(rules[i].from) > 0 {
-			dropped = append(dropped, rules[i])
-		}
 	}
-	if !lessons.Fits(person, asLessons(kept())) {
-		return nil, nil, fmt.Errorf("a person's own rules alone are past the cap")
+	remaining := kept()
+	if !lessons.Fits(person, asLessons(remaining)) {
+		return nil, fmt.Errorf("a person's own rules alone are past the cap")
 	}
-	return kept(), dropped, nil
+	return remaining, nil
 }

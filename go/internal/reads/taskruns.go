@@ -9,6 +9,10 @@ import (
 	"strings"
 	"sync"
 	"syscall"
+
+	"github.com/handline/handline/go/kit/actor"
+	"github.com/handline/handline/go/protocol/rpc"
+	"github.com/handline/handline/go/taskboard/rulesfold"
 )
 
 // proposalCache shares parsed proposals and their task index across the read Envs for a home.
@@ -89,6 +93,20 @@ func cloneProposals(proposals []proposal) []proposal {
 
 func (e *Env) proposals() []proposal {
 	return cloneProposals(e.proposalSnapshot().all)
+}
+
+func (e *Env) visibleProposals() []proposal {
+	person := e.person()
+	return slices.DeleteFunc(e.proposals(), func(p proposal) bool {
+		return p.text("kind") == rulesfold.ReviewKind && p.text("agent") != person
+	})
+}
+
+func (e *Env) proposalsForCaller(c *rpc.Conn) []proposal {
+	if c != nil && !actor.IsPerson(c.Caller.Key) {
+		return slices.DeleteFunc(e.proposals(), func(p proposal) bool { return p.text("kind") == rulesfold.ReviewKind })
+	}
+	return e.visibleProposals()
 }
 
 // taskRuns is the run proposals asked while their agent was doing task tid.

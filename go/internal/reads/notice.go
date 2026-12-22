@@ -12,6 +12,7 @@ import (
 	"github.com/handline/handline/go/kit/actor"
 	"github.com/handline/handline/go/kit/addr"
 	"github.com/handline/handline/go/scheduler/sysres"
+	"github.com/handline/handline/go/taskboard/rulesfold"
 )
 
 // The notice kinds: what the founder is asked to do. Each has its switch (noticeSwitch).
@@ -210,7 +211,7 @@ func (e *Env) taskTitle(tid int64) (string, error) {
 // proposalNotice words the notice and adds the subject when the proposal can be allowed from the notice.
 func (e *Env) proposalNotice(id, kind, wire string) (map[string]any, error) {
 	var found *proposal
-	for _, candidate := range e.proposals() {
+	for _, candidate := range e.visibleProposals() {
 		if fmt.Sprint(candidate.wireID) != wire {
 			continue
 		}
@@ -260,7 +261,7 @@ func (e *Env) proposalNotice(id, kind, wire string) (map[string]any, error) {
 func allowsFromNotice(p proposal) bool {
 	for _, step := range p.steps() {
 		kind := step.text("kind")
-		if kind == "context" || (kind == "secret" && len(step.secretAsk().adds) > 0) {
+		if kind == "context" || kind == rulesfold.ReviewKind || (kind == "secret" && len(step.secretAsk().adds) > 0) {
 			return false
 		}
 	}

@@ -22,6 +22,7 @@ import (
 	"github.com/handline/handline/go/kit/protected"
 	"github.com/handline/handline/go/kit/secrets"
 	"github.com/handline/handline/go/protocol/rpc"
+	"github.com/handline/handline/go/taskboard/rulesfold"
 )
 
 const (
@@ -31,7 +32,8 @@ const (
 )
 
 var proposalKinds = map[string]bool{"add": true, "retire": true, "rename": true,
-	"team": true, "settings": true, "context": true, "schedule": true, "bundle": true, "run": true, "sandbox": true, "rules": true, "secret": true, "hang": true}
+	"team": true, "settings": true, "context": true, "schedule": true, "bundle": true, "run": true, "sandbox": true, "rules": true, "secret": true, "hang": true,
+	rulesfold.ReviewKind: true}
 
 // proposalState is the wire word for a proposal file's state: "proposed" waits for the founder, and so does "approved", an approval whose
 // apply never finished; "applying" waits for running turns to end, "applied" is done. "enacting" and "failed" are a human's own change,
@@ -358,7 +360,7 @@ func (e *Env) runView(p proposal) map[string]any {
 
 // proposalList is proposal.list: what waits for the founder, oldest first, then what settled in the last 7 days (at most 50), newest first.
 // With a state, only that state in the same order, with neither bound.
-func (e *Env) proposalList(_ *rpc.Conn, params map[string]any) (any, error) {
+func (e *Env) proposalList(c *rpc.Conn, params map[string]any) (any, error) {
 	var only string
 	if v, has := params["state"]; has {
 		s, ok := v.(string)
@@ -368,7 +370,7 @@ func (e *Env) proposalList(_ *rpc.Conn, params map[string]any) (any, error) {
 		only = s
 	}
 	var waiting, settled []proposal
-	for _, p := range e.proposals() {
+	for _, p := range e.proposalsForCaller(c) {
 		if only != "" && p.state != only {
 			continue
 		}

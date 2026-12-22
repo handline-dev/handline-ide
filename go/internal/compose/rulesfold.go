@@ -6,6 +6,8 @@ import (
 
 	"github.com/handline/handline/go/accounts/usage"
 	"github.com/handline/handline/go/data/team"
+	"github.com/handline/handline/go/internal/proposalwrites"
+	"github.com/handline/handline/go/kit/owners"
 	"github.com/handline/handline/go/kit/paths"
 	"github.com/handline/handline/go/taskboard/rulesfold"
 )
@@ -15,7 +17,9 @@ import (
 // account or one they paused.
 func rulesFold(cfg Config, q *sql.DB, uenv *usage.Env) *rulesfold.Daily {
 	home := cfg.Home
-	return &rulesfold.Daily{DB: q, Log: cfg.Log, Now: nowOf(cfg.Now),
+	proposals := &proposalwrites.Env{DB: q, Home: home}
+	return &rulesfold.Daily{DB: q, Log: cfg.Log, Now: nowOf(cfg.Now), Publish: proposals.PublishRuleReviews,
+		CanReview: func(person string) bool { return owners.Is(home, person) },
 		Model: func(person string) (rulesfold.Model, bool) {
 			theirs, err := team.AccountsOf(q, person)
 			if err != nil {
