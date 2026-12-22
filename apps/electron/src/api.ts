@@ -149,6 +149,7 @@ function accountApi(
   ShellApi,
   | 'accountSession'
   | 'accountSignIn'
+  | 'accountSignInCancel'
   | 'accountOpenTeam'
   | 'accountSignOut'
   | 'browserSignInCancel'
@@ -158,6 +159,7 @@ function accountApi(
   return {
     accountSession: () => call(CHANNELS.account, { action: 'session' }),
     accountSignIn: () => call(CHANNELS.account, { action: 'signIn' }),
+    accountSignInCancel: () => call(CHANNELS.account, { action: 'cancelSignIn' }),
     accountOpenTeam: (id) => call(CHANNELS.account, { action: 'open', id }),
     accountWaitForApproval: () => call(CHANNELS.account, { action: 'waitForApproval' }),
     accountCancelApproval: () => call(CHANNELS.account, { action: 'cancelApproval' }),

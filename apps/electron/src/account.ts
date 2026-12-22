@@ -11,6 +11,7 @@ type SignOut = Awaited<ReturnType<NonNullable<ShellApi['accountSignOut']>>>;
 export interface AccountCommands {
   session(): Promise<AccountSession>;
   signIn(): Promise<AccountSession>;
+  cancelSignIn(): Promise<{ ok: true }>;
   open(id?: string): Promise<AccountTeam>;
   waitForApproval(): Promise<AccountTeam>;
   cancelApproval(): Promise<SignOut>;
@@ -45,6 +46,7 @@ interface PendingApproval {
 export class AppAccount implements AccountCommands {
   private queue: Promise<unknown> = Promise.resolve();
   private signingIn: Promise<AccountSession> | null = null;
+  private signInWait?: BrowserSignInWait;
   private opening = new Map<string | undefined, Promise<AccountTeam>>();
   private openGeneration = 0;
   private approval?: PendingApproval;
@@ -69,6 +71,11 @@ export class AppAccount implements AccountCommands {
     return (this.signingIn ??= this.startSignIn().finally(() => (this.signingIn = null)));
   }
 
+  async cancelSignIn(): Promise<{ ok: true }> {
+    this.signInWait?.cancel();
+    return { ok: true };
+  }
+
   private async startSignIn(): Promise<AccountSession> {
     let wait: BrowserSignInWait;
     try {
@@ -76,7 +83,11 @@ export class AppAccount implements AccountCommands {
     } catch {
       return { ok: false, code: 'signin_failed' };
     }
-    return this.serial(() => this.signInNow(wait)).finally(wait.done);
+    this.signInWait = wait;
+    return this.serial(() => this.signInNow(wait)).finally(() => {
+      wait.done();
+      this.signInWait = undefined;
+    });
   }
 
   private async signInNow(wait: BrowserSignInWait): Promise<AccountSession> {

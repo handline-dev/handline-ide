@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { ShellCluster } from '@handline/app-core/shared';
 import { AppAccount, type AccountSession, type AccountTeam } from '#src/account.ts';
-import { browserSignInCancel, BrowserSignInCancelled } from '#src/browser-signin.ts';
+import { beginBrowserSignIn, browserSignIn, BrowserSignInCancelled } from '#src/browser-signin.ts';
 import type { Settings } from '#src/mode.ts';
 
 const TEAM = '54d1776b-335d-426a-a9f5-55aecc0b1ed6';
@@ -47,12 +47,41 @@ test('one browser serves a repeated sign-in and receives the result of the redee
 
   const early = app({
     session: async () => {
-      browserSignInCancel();
+      await early.account.cancelSignIn();
       throw new Error('session check failed');
     },
     browser: async () => assert.fail('the browser should stay closed'),
   });
   assert.deepEqual(await early.account.signIn(), { ok: false, code: 'cancelled' });
+});
+
+test('account cancel closes the browser wait and allows sign-in again', async () => {
+  let opened!: () => void;
+  const browserOpened = new Promise<void>((resolve) => (opened = resolve));
+  let attempts = 0;
+  const { account } = app({
+    browser: (wait) =>
+      ++attempts === 1
+        ? browserSignIn({ server: 'https://example.com', device: 'Desk', wait, open: opened })
+        : Promise.resolve({ code: 'retry', verifier: 'verifier', finish: () => {} }),
+    redeem: async (code) => {
+      assert.equal(code, 'retry');
+      return signedIn;
+    },
+  });
+  const signingIn = account.signIn();
+  await browserOpened;
+  assert.deepEqual(await account.cancelSignIn(), { ok: true });
+  assert.deepEqual(await signingIn, { ok: false, code: 'cancelled' });
+  assert.deepEqual(await account.signIn(), signedIn);
+
+  const other = beginBrowserSignIn();
+  try {
+    await account.cancelSignIn();
+    assert.equal(other.signal.aborted, false);
+  } finally {
+    other.done();
+  }
 });
 
 test('an offline join is kept, retries the same team and adopts the engine once', async () => {

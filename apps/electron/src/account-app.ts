@@ -47,6 +47,7 @@ export function serveAccount(o: {
     switch (action) {
       case 'session':
       case 'signIn':
+      case 'cancelSignIn':
       case 'signOut':
       case 'waitForApproval':
       case 'cancelApproval':
@@ -96,6 +97,7 @@ export function fakeAccount(listed: () => ShellCluster[], keep: (cluster: ShellC
       signedIn = true;
       return { ok: true, account };
     },
+    cancelSignIn: async () => ({ ok: true }),
     open: async (id = FAKE_ACCOUNT_TEAM) => {
       if (!signedIn) return { ok: false, code: 'signed_out' };
       const [board] = listed();

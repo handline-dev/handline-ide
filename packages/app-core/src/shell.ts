@@ -338,6 +338,8 @@ export interface ShellApi {
   onClusters?(cb: (clusters: ShellCluster[]) => void): () => void;
   accountSession?(): Promise<AccountSession>;
   accountSignIn?(): Promise<AccountSession>;
+  /** Stops the account browser wait. The pending sign-in returns `cancelled`. */
+  accountSignInCancel?(): Promise<{ ok: true } | Fail<'bad_request'>>;
   /** Opens the named team, or the account's newest membership, then its own team by default. */
   accountOpenTeam?(id?: string): Promise<AccountTeam>;
   accountWaitForApproval?(): Promise<AccountTeam>;

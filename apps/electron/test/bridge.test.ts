@@ -45,9 +45,11 @@ test('the page API says api 1 and sends each call on its own channel', async () 
   assert.equal(api.api, 1);
   assert.deepEqual(await api.minSize!({ width: 1, height: 1 }), { ok: true });
   assert.deepEqual(await api.browserSignInCancel!(), { ok: true });
+  assert.deepEqual(await api.accountSignInCancel!(), { ok: true });
   assert.deepEqual(calls, [
     [CHANNELS.minSize, { width: 1, height: 1 }],
     [CHANNELS.browserSignInCancel, undefined],
+    [CHANNELS.account, { action: 'cancelSignIn' }],
   ]);
 });
 

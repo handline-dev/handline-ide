@@ -19,6 +19,7 @@ export function beginBrowserSignIn() {
   pending = controller;
   return {
     signal: controller.signal,
+    cancel: () => cancelBrowserWait(controller),
     done() {
       if (pending === controller) pending = undefined;
     },
@@ -28,7 +29,11 @@ export function beginBrowserSignIn() {
 export type BrowserSignInWait = ReturnType<typeof beginBrowserSignIn>;
 
 export function browserSignInCancel(): void {
-  pending?.abort(new BrowserSignInCancelled('Not signed in'));
+  if (pending) cancelBrowserWait(pending);
+}
+
+function cancelBrowserWait(controller: AbortController): void {
+  if (pending === controller) controller.abort(new BrowserSignInCancelled('Not signed in'));
 }
 
 /** Signs in at `server` with `provider`: resolves the one-time code and its verifier, rejects when the person did not sign in or after
