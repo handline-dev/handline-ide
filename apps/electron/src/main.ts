@@ -35,7 +35,7 @@ import { quitQuietly } from '#src/ask.ts';
 import { askBeforeQuit, countWorking, loginLaunch, saveOpenAtLogin, trayFollow, trayUpdate } from '#src/app-life.ts';
 import { addressesChosen, listenAddress, magicDnsName, onTailnet, TAILSCALE_CLIS, windowDaemon } from '#src/tailnet.ts';
 import { Cli, Connection, Settings, Update, CHANNELS } from '#src/bridge.ts';
-import { OpenLinks, openLinkRoute } from '#src/open-link.ts';
+import { OpenLinks } from '#src/open-link.ts';
 import { serveDir } from '#src/serve.ts';
 import { buildId, UNSENT_PROBE, Updater } from '#src/update.ts';
 import { UpdateFlow } from '#src/update-flow.ts';
@@ -320,7 +320,7 @@ if (!app.requestSingleInstanceLock({ background })) {
 } else {
   app.on('second-instance', (...[, , , data]) => (data as { background?: boolean } | undefined)?.background || show());
   // A handline:// link the app is opened with (open-link.ts); only the built app claims handline://.
-  const links = new OpenLinks();
+  const links = new OpenLinks((url) => void shell.openExternal(url).catch(() => undefined));
   app.on('open-url', (e, url) => {
     e.preventDefault();
     links.add(url);
@@ -419,7 +419,7 @@ if (!app.requestSingleInstanceLock({ background })) {
       followGestures(win, webAct);
       await board.load(win);
     };
-    links.serve((url) => void (url ? openTo(openWindow, live, openLinkRoute(url)) : openWindow()));
+    links.serve((route) => void (route ? openTo(openWindow, live, route) : openWindow()));
     setMenu({ origin, openWindow, page: () => live()?.webContents, web: webAct });
     // The app lives in the tray: closing the last window leaves it running.
     app.on('activate', () => void openWindow());

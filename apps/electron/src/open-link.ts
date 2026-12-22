@@ -1,6 +1,5 @@
-// handline:// links: the link page's Open in the Handline app opens the app with one (macOS open-url). A pairing or invite link goes to
-// the page as a navigate to `join`, which asks how this Mac joins; handline://open (the sign-in error page's Open Handline) only
-// brings the app to the front; anything else is dropped. One that comes before the window can take it waits for it.
+// macOS open-url links wait until the shell is ready. Pairing and team links go to the app, legacy invites go to the browser,
+// and handline://open brings the app to the front.
 import { isTailscaleHost } from '@handline/client';
 import { accountTeamLink } from '#src/account-team.ts';
 
@@ -12,8 +11,7 @@ export function isPairLink(url: string): boolean {
   return !!host && isTailscaleHost(host);
 }
 
-/** An invite link the invite page's Open Handline makes, handline://join/<ticket>#<fragment>, as the https invite link the app's Join
- * takes (the fragment unchanged); null for anything else. */
+/** An older invite page's Open Handline link as the HTTPS invite page URL, with the fragment unchanged. */
 export function joinLinkOf(url: string): string | null {
   if (url.length > 2048) return null;
   const m = /^handline:\/\/join\/(?<ticket>[A-Za-z0-9_-]+)(?<hash>#[^\r\n]*)?$/.exec(url);
@@ -21,9 +19,9 @@ export function joinLinkOf(url: string): string | null {
 }
 
 /** A link to take to the page, or null for handline://open, which only brings the app to the front. */
-export type Opened = string | null;
+type Opened = string | null;
 
-export const openLinkRoute = (url: string) => ({
+const openLinkRoute = (url: string) => ({
   screen: url.startsWith('handline://team/') ? 'account-team' : 'join',
   id: url,
   event: 'open-url',
@@ -32,6 +30,12 @@ export const openLinkRoute = (url: string) => ({
 export class OpenLinks {
   private waiting: Opened[] = [];
   private to: ((url: Opened) => void) | null = null;
+  private readonly openExternal: (url: string) => void;
+
+  constructor(openExternal: (url: string) => void) {
+    this.openExternal = openExternal;
+  }
+
   add(link: string): void {
     const front = link === 'handline://open';
     const team = accountTeamLink(link);
@@ -46,9 +50,12 @@ export class OpenLinks {
     if (this.to) this.to(url);
     else this.waiting.push(url);
   }
-  /** From now on each link goes to `to`, the ones that waited first. */
-  serve(to: (url: Opened) => void): void {
-    this.to = to;
-    for (const u of this.waiting.splice(0)) to(u);
+  /** Dispatch queued links first, then dispatch new links as they arrive. */
+  serve(navigate: (route: ReturnType<typeof openLinkRoute> | null) => void): void {
+    this.to = (url) => {
+      if (url?.startsWith('https://')) this.openExternal(url);
+      else navigate(url ? openLinkRoute(url) : null);
+    };
+    for (const url of this.waiting.splice(0)) this.to(url);
   }
 }
