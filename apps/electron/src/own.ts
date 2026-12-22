@@ -13,7 +13,7 @@ import { Link, type Settings } from '#src/mode.ts';
 import type { Engine } from '#src/clusters.ts';
 import { engineCmd, type EngineOpts } from '#src/engine-cmd.ts';
 import { commands, daemonPath, Owner, pathTimedOut, resolveClaude, type Cmd } from '#src/owner.ts';
-import { joinedOf, ownOf } from '#src/joined.ts';
+import { joinedOf, ownOf, removedOf } from '#src/joined.ts';
 import { LatePair, spawnDetached } from '#src/own-spawn.ts';
 import { answers, lockHolder, stopLeftovers } from '#src/leftovers.ts';
 import { deviceTokenFile, ensureToken, founderKeyFile, once, TokenFile, type PairDeps } from '#src/pair.ts';
@@ -412,11 +412,8 @@ export function ownDaemon(o: OwnOptions): Own {
     freshToken: () => freshOf(given, pageToken(o.home, token), (t) => (given = t)),
     pairFailure: () => failure,
     async pairAgain(refused) {
-      const r = await tokenAgain({
-        refused,
-        joined: joinedToken(o.home),
-        pair: () => pair(true),
-      });
+      const removed = () => removedOf(userHome, o.home);
+      const r = await tokenAgain({ refused, joined: joinedToken(o.home), pair: () => pair(true), removed });
       if (r.token) given = r.token;
       return r;
     },

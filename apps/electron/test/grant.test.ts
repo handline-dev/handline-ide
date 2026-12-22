@@ -36,18 +36,35 @@ test('a failure with no reason still says that nothing started; a running or sto
 });
 
 const noPairing = () => Promise.reject(new Error('a runner pairs nothing'));
+const noMark = () => null;
 
 test('a joined home whose token was replaced gives the page the new one, and pairs with nothing', async () => {
-  assert.deepEqual(await tokenAgain({ refused: 'old', joined: 'new', pair: noPairing }), { token: 'new', failure: null });
+  const removed = () => assert.fail('a replacement pairing does not read the removal mark');
+  assert.deepEqual(await tokenAgain({ refused: 'old', joined: 'new', pair: noPairing, removed }), { token: 'new', failure: null });
 });
 
 test('a joined home refused with the token it still keeps was removed, and pairs with nothing', async () => {
-  assert.deepEqual(await tokenAgain({ refused: 'same', joined: 'same', pair: noPairing }), { token: null, failure: null, removed: true });
+  assert.deepEqual(await tokenAgain({ refused: 'same', joined: 'same', pair: noPairing, removed: noMark }), {
+    token: null,
+    failure: null,
+    removed: true,
+  });
+});
+
+test('the page receives only cluster and master removal details from the removal mark', async () => {
+  const removal = { cluster: 'Blue Harbor', by: 'Mina', at: 1_800_000_000 };
+  const removed = () => ({ ...removal, kept: ['worktree'] });
+  assert.deepEqual(await tokenAgain({ refused: 'same', joined: 'same', pair: noPairing, removed }), {
+    token: null,
+    failure: null,
+    removed: true,
+    removal,
+  });
 });
 
 test('a home that joined nothing pairs again', async () => {
   const paired = { token: 'paired', failure: null };
-  assert.deepEqual(await tokenAgain({ refused: 'old', joined: null, pair: async () => paired }), paired);
+  assert.deepEqual(await tokenAgain({ refused: 'old', joined: null, pair: async () => paired, removed: noMark }), paired);
 });
 
 test("the app on a master's Mac takes that Mac's own token and pairs no device of its own, unless that token was just refused", async () => {

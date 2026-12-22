@@ -393,10 +393,13 @@ export interface ShellApi {
    *  give. Returns the way to stop listening. */
   onToken?(cb: (token: string, why: string | null) => void): () => void;
   /** Another token for the page (its `refused` one was refused, or Try again after a failure): the new token, or why not; `removed` when
-   *  the cluster this Mac joined no longer knows it. */
+   *  the cluster this Mac joined no longer knows it. Removal time is in Unix seconds when the master provided it. */
   pairAgain?(
     refused: string | null,
-  ): Promise<{ ok: true; token: string | null; failure: string | null; removed?: true } | Fail<'bad_request'>>;
+  ): Promise<
+    | { ok: true; token: string | null; failure: string | null; removed?: true; removal?: { cluster: string; by?: string; at?: number } }
+    | Fail<'bad_request'>
+  >;
   /** settings.get through the shell's own daemon connection, for a window that is a paired device and may not read settings. Absent in a shell that lacks it. */
   settingsGet?(a?: {
     agent?: string;

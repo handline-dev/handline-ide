@@ -64,17 +64,24 @@ export interface Removed {
   kept: string[];
   /** The cluster's name as its master last said it; '' when it never heard one. */
   cluster: string;
+  /** The remover and the master's removal time, when the refusal identified both. */
+  by?: string;
+  at?: number;
 }
 
 const removedPath = (userHome: string, home: string) => path.join(protectedDir(userHome, home), 'master', 'removed');
 
 /** The mark a runner leaves in its home once its master no longer knows its device (joined.go Removed); null for none. */
 export function removedOf(userHome: string, home: string): Removed | null {
-  const r = readJson(removedPath(userHome, home)) as { kept?: unknown; cluster?: unknown } | null;
+  const r = readJson(removedPath(userHome, home)) as { kept?: unknown; cluster?: unknown; by?: unknown; at?: unknown } | null;
   if (!r) return null;
+  const { at, by } = r;
+  const validTime = typeof at === 'number' && Number.isSafeInteger(at) && at > 0;
+  const details = validTime && typeof by === 'string' && by.trim() ? { by, at } : {};
   return {
     kept: Array.isArray(r.kept) ? r.kept.filter((k): k is string => typeof k === 'string') : [],
     cluster: typeof r.cluster === 'string' ? r.cluster : '',
+    ...details,
   };
 }
 

@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import type { Transport } from '@handline/client';
-import { findMaster, joinedOf, ownConnection, ownOf } from '#src/joined.ts';
+import { findMaster, joinedOf, ownConnection, ownOf, removedOf } from '#src/joined.ts';
 import { protectedDir } from '#src/pair.ts';
 
 const FP = 'ab'.repeat(32);
@@ -27,6 +27,20 @@ function runnerHome(credential: object | null, doors: object[] = []) {
 test('a home that joined no master is not a runner Mac', () => {
   const { user, home } = runnerHome(null);
   assert.equal(joinedOf(user, home), null);
+});
+
+test('a removal mark only supplies a time for a removal attributed by the master', () => {
+  const { user, home } = runnerHome(null);
+  const dir = path.join(protectedDir(user, home), 'master');
+  fs.mkdirSync(dir, { recursive: true });
+  const marker = path.join(dir, 'removed');
+  const cluster = 'Blue Harbor';
+  const at = 1_800_000_000;
+  assert.equal(removedOf(user, home), null);
+  fs.writeFileSync(marker, JSON.stringify({ cluster, at }));
+  assert.deepEqual(removedOf(user, home), { cluster, kept: [] });
+  fs.writeFileSync(marker, JSON.stringify({ cluster, by: 'Mina', at }));
+  assert.deepEqual(removedOf(user, home), { cluster, kept: [], by: 'Mina', at });
 });
 
 test('a team joined over the relay is kept even without a direct master door', async () => {

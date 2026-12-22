@@ -1,6 +1,8 @@
 // What the shell tells its page about the daemon it owns: the device token, the one host the page may reach over plain ws, and why the
 // daemon is not up when it is not, so the page shows that instead of a refusal to connect to an address nothing listens on.
 
+import type { Removed } from '#src/joined.ts';
+
 export interface Grant {
   token: string | null;
   ownHost: string | null;
@@ -16,6 +18,7 @@ export interface TokenAgain {
   token: string | null;
   failure: string | null;
   removed?: true;
+  removal?: Pick<Removed, 'cluster' | 'by' | 'at'>;
 }
 
 /** Another token for a page whose `refused` one was: on a home that joined a cluster the one it keeps there now (`joined`), as its own
@@ -24,13 +27,22 @@ export async function tokenAgain({
   refused,
   joined,
   pair,
+  removed,
 }: {
   refused: string | null;
   joined: string | null;
   pair: () => Promise<TokenAgain>;
+  removed: () => Removed | null;
 }): Promise<TokenAgain> {
   if (joined === null) return pair();
-  return joined === refused ? { token: null, failure: null, removed: true } : { token: joined, failure: null };
+  if (joined !== refused) return { token: joined, failure: null };
+  const mark = removed();
+  return {
+    token: null,
+    failure: null,
+    removed: true,
+    ...(mark && { removal: { cluster: mark.cluster, by: mark.by, at: mark.at } }),
+  };
 }
 
 /** The token of the app on a master's own Mac: that Mac's own device's (`own`), so the app is part of the Mac's row and not a device
