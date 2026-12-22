@@ -17,13 +17,13 @@ export const HELP = '+help';
 
 // A strip from the top, in tiles: pavement behind the buildings, the buildings, pavement in front, the road. The pavement behind is as
 // deep as the tallest building hides, seen as low as the city is (street.ts), so the road behind each row shows whole.
-const BACK = 4;
-const BUILD = 6;
+export const BACK = 4;
+export const BUILD = 6;
 const FRONT = 2;
 export const ROAD = 3;
 const STRIP = BACK + BUILD + FRONT + ROAD;
 /** A building's lot, as wide as the widest building: one grows or shrinks with its team inside its own lot, moving no other. */
-const LOT = 7;
+export const LOT = 7;
 const PER_BLOCK = 3;
 const LOTS = LOT * PER_BLOCK; // a block's width for buildings
 /** Blocks to a strip, the same in any window, so no building moves when the window changes shape. */
@@ -34,6 +34,8 @@ const HQ_WIDTH = 6;
 const SITE_WIDTH = 4;
 /** How steeply the city is seen (street.ts): a tile of depth is drawn about this much of a tile across. */
 export const CITY_PITCH = (56 * Math.PI) / 180;
+/** How steeply the camera looks down while the city is arranged: nearly straight down, so a lot's rectangle reads as one. */
+export const ABOVE_PITCH = (82 * Math.PI) / 180;
 
 /** A building as wide as its team: two floors of windows between its corner columns. */
 export const widthFor = (people: number) => Math.min(LOT, Math.max(4, Math.ceil(people / 2) + 2));

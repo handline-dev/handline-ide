@@ -222,6 +222,8 @@ export function TownTab() {
       onArrangeCity={() => setArranging(true)}
     />
   );
+  // The note that offers a look round is not shown over the plan.
+  const tourOpen = !toured && !arranging;
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col">
       <JoinedTowns now={now} onChange={setAway} />
@@ -274,7 +276,7 @@ export function TownTab() {
                           onMade={(name) => setMade({ name })}
                         />
                       </CityMenuArea>
-                      {!covered && !toured && town.houses.length > 0 && (
+                      {!covered && tourOpen && town.houses.length > 0 && (
                         <TourNote teams={town.houses.length} onLook={lookAround} onClose={() => setToured(true)} />
                       )}
                     </div>

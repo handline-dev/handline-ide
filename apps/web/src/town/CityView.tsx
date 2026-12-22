@@ -4,11 +4,11 @@
 import { useEffect, useEffectEvent, useMemo, useRef, useState, useSyncExternalStore, type MouseEvent, type UIEvent } from 'react';
 import { newWorkspace } from '#src/NewWorkspace.tsx';
 import { openPalette } from '#src/palette/store.ts';
-import { Placed, useCamera, useTownKeys, useWheelZoom } from '#src/town/camera.tsx';
+import { Placed, useCamera, type Camera, useTownKeys, useWheelZoom } from '#src/town/camera.tsx';
 import { SITE, type City } from '#src/town/city.ts';
 import { isPlace, usePlaces } from '#src/town/places.ts';
 import { useTownShown } from '#src/town/Windows.tsx';
-import { stepOf, useCity } from '#src/town/cityPicture.ts';
+import { stepOf, useCity, type Drawn, type Town } from '#src/town/cityPicture.ts';
 import { CityCanvas } from '#src/town/CityCanvas.tsx';
 import { MyLook } from '#src/town/MyLook.tsx';
 import { useByHq } from '#src/town/others.ts';
@@ -19,6 +19,8 @@ import { EVENING_OUT, lawnAt } from '#src/town/palette.ts';
 import { FounderName, useFounder, useWalker, type Founder } from '#src/town/founder.tsx';
 import type { Way } from '#src/town/door.tsx';
 import { DOOR, SLAB } from '#src/town/room.ts';
+import type { Rise } from '#src/town/cityAbove.ts';
+import { CityPlan } from '#src/town/CityPlan.tsx';
 import { Signs, YouTag, type Sign } from '#src/town/Signs.tsx';
 import type { Moving } from '#src/town/reorder.tsx';
 import { Dust, riseLeft, useRising } from '#src/town/rising.tsx';
@@ -69,6 +71,39 @@ function useHeadFor(founder: Founder, doors: readonly Door[], { toward, onThere 
   }, [toward, doors, founder]);
 }
 
+const pinScroll = (e: UIEvent<HTMLDivElement>) => {
+  e.currentTarget.scrollLeft = 0;
+  e.currentTarget.scrollTop = 0;
+};
+
+/** The lawn under the city's picture: it goes first. */
+function LawnUnder({
+  camera,
+  from,
+  drawn,
+  scale,
+  town,
+}: {
+  camera: Camera;
+  from: Parameters<typeof Placed>[0]['from'];
+  drawn: Drawn;
+  scale: number;
+  town: Town;
+}) {
+  return (
+    <Placed camera={camera} from={from}>
+      <svg
+        width={drawn.w * scale}
+        height={drawn.h * scale}
+        viewBox={`0 0 ${drawn.w} ${drawn.h}`}
+        className="pointer-events-none absolute top-0 left-0 overflow-visible"
+      >
+        <Lawn w={town.room.w} d={town.room.d} y={-SLAB} toPixel={drawn.view.toPixel} />
+      </svg>
+    </Placed>
+  );
+}
+
 export function CityView({
   city,
   cars,
@@ -111,6 +146,8 @@ export function CityView({
   const [eye, setEye] = useState<number | null>(null);
   const drawn = town.at(eye ?? town.start);
   const [pane, setPane] = useState<HTMLDivElement | null>(null);
+  // The camera over the city, all the way up and still (cityAbove.ts), once it is arranged.
+  const [up, setUp] = useState<Rise | null>(null);
   const [pw, ph] = useSize(pane, (el) => [el.clientWidth, el.clientHeight] as const, [0, 0] as const);
   const walk = useMemo(() => {
     const door = drawn.doors.find((d) => d.key === left);
@@ -255,25 +292,11 @@ export function CityView({
     founder.go(walk.toFloor((x - skew * y - shift) / k, y / k));
   };
   const from = { eye: drawn.eye, side: drawn.view.side };
-  const pinScroll = (e: UIEvent<HTMLDivElement>) => {
-    e.currentTarget.scrollLeft = 0;
-    e.currentTarget.scrollTop = 0;
-  };
   return (
     // Tab to a building out of view scrolls even a pane that hides its overflow; only the camera moves the view. The founder held in the
     // middle near the town's edge sees past its grounds: the lawn goes on there, as round an office.
     <div ref={setPane} className="relative min-h-0 flex-1 overflow-hidden" style={{ backgroundColor: lawn }} onScroll={pinScroll}>
-      <Placed camera={camera} from={from}>
-        {/* Under the city's picture: it goes first. */}
-        <svg
-          width={drawn.w * scale}
-          height={drawn.h * scale}
-          viewBox={`0 0 ${drawn.w} ${drawn.h}`}
-          className="pointer-events-none absolute top-0 left-0 overflow-visible"
-        >
-          <Lawn w={town.room.w} d={town.room.d} y={-SLAB} toPixel={drawn.view.toPixel} />
-        </svg>
-      </Placed>
+      {!arranging && <LawnUnder camera={camera} from={from} drawn={drawn} scale={scale} town={town} />}
       <CityCanvas
         town={town}
         drawn={drawn}
@@ -299,52 +322,59 @@ export function CityView({
         founder={founder}
         ground={walk}
         others={others}
+        above={arranging}
+        onAbove={setUp}
       />
-      <Placed camera={camera} from={from}>
-        <svg
-          width={drawn.w * scale}
-          height={drawn.h * scale}
-          viewBox={`0 0 ${drawn.w} ${drawn.h}`}
-          className="relative"
-          role="group"
-          aria-label="Your workspaces as a city"
-        >
-          <rect width={drawn.w} height={drawn.h} fill="transparent" onClick={walkToFloor} />
-          <Signs
-            doors={places}
-            signs={{ ...signs, ...townPlaces.signs, [SITE]: SITE_SIGN }}
-            boxes={drawn.boxes}
-            scale={scale}
-            onPick={pick}
-            onPage={show}
-            moving={moving}
-            arranging={arranging}
-          />
-          {[...rising.keys()].map((key) => {
-            const box = drawn.boxes.get(`house:${key}`);
-            return box && <Dust key={key} box={box} />;
-          })}
-          {waitsBox && scale >= 1 && <WaitsBoard box={waitsBox} scale={scale} onOpen={openRequests} />}
-          {scale < 1 ? (
-            <YouTag founder={founder} ground={walk} scale={scale} />
-          ) : (
-            <FounderName founder={founder} ground={walk} text="You" scale={scale} />
-          )}
-        </svg>
-        <PeopleByHq others={others} ground={walk} scale={scale} arranging={arranging} />
-        <MyLook founder={founder} ground={() => walk} scale={scale} />
-        {waitsBox && scale < 1 && (
+      {!arranging && (
+        <Placed camera={camera} from={from}>
           <svg
             width={drawn.w * scale}
             height={drawn.h * scale}
             viewBox={`0 0 ${drawn.w} ${drawn.h}`}
-            className="pointer-events-none absolute top-0 left-0"
+            className="relative"
+            role="group"
+            aria-label="Your workspaces as a city"
           >
-            <WaitsPlate box={waitsBox} w={drawn.w} h={drawn.h} scale={scale} onOpen={openRequests} />
+            <rect width={drawn.w} height={drawn.h} fill="transparent" onClick={walkToFloor} />
+            <Signs
+              doors={places}
+              signs={{ ...signs, ...townPlaces.signs, [SITE]: SITE_SIGN }}
+              boxes={drawn.boxes}
+              scale={scale}
+              onPick={pick}
+              onPage={show}
+              moving={moving}
+              arranging={arranging}
+            />
+            {[...rising.keys()].map((key) => {
+              const box = drawn.boxes.get(`house:${key}`);
+              return box && <Dust key={key} box={box} />;
+            })}
+            {waitsBox && scale >= 1 && <WaitsBoard box={waitsBox} scale={scale} onOpen={openRequests} />}
+            {scale < 1 ? (
+              <YouTag founder={founder} ground={walk} scale={scale} />
+            ) : (
+              <FounderName founder={founder} ground={walk} text="You" scale={scale} />
+            )}
           </svg>
-        )}
-      </Placed>
-      {can && <ZoomPill can={{ in: level < 1, out: level > 0 }} step={camera.step} percent={(scale / CLOSE) * 100} onFit={camera.fit} />}
+          <PeopleByHq others={others} ground={walk} scale={scale} arranging={arranging} />
+          <MyLook founder={founder} ground={() => walk} scale={scale} />
+          {waitsBox && scale < 1 && (
+            <svg
+              width={drawn.w * scale}
+              height={drawn.h * scale}
+              viewBox={`0 0 ${drawn.w} ${drawn.h}`}
+              className="pointer-events-none absolute top-0 left-0"
+            >
+              <WaitsPlate box={waitsBox} w={drawn.w} h={drawn.h} scale={scale} onOpen={openRequests} />
+            </svg>
+          )}
+        </Placed>
+      )}
+      {arranging && up && <CityPlan city={city} signs={signs} moving={moving} up={up} />}
+      {can && !arranging && (
+        <ZoomPill can={{ in: level < 1, out: level > 0 }} step={camera.step} percent={(scale / CLOSE) * 100} onFit={camera.fit} />
+      )}
     </div>
   );
 }

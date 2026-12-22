@@ -9,7 +9,8 @@ import { dataTextureOf, soonOf, textureOf, type LeanBy } from '#src/town/gl.ts';
 import { liveOf, rendererOf, type Live } from '#src/town/live.ts';
 import { geometryOf } from '#src/town/scene3d.ts';
 import { spritePassOf } from '#src/town/spritePass.ts';
-import { viewOf } from '#src/town/view.ts';
+import { viewOf, type View } from '#src/town/view.ts';
+import { ABOVE_PITCH } from '#src/town/city.ts';
 import { cancelFrame, requestFrame } from '#src/town/frames.ts';
 
 /** setSize leaves the canvas's CSS size alone. */
@@ -36,11 +37,24 @@ export type CityLook = {
   sprites: readonly Sprite[];
   /** How far into evening it is, 0-1 (daylight.ts). */
   evening: number;
+  /** How steeply the camera looks down, when not as the city is laid out: the city seen from higher, at the same scale. */
+  pitch?: number;
 };
 
 /** The city drawn by `renderer`: its scene, its objects' flags, and where the camera stood, the door was and the time of day when last
  *  drawn. */
-type Built = { town: Town; live: Live; flags: WebGLTexture; eye: number | null; swing: string | null; evening: number | null };
+type Built = {
+  town: Town;
+  live: Live;
+  flags: WebGLTexture;
+  /** A picture pixel to a metre, kept whatever the pitch. */
+  s: number;
+  view: View | null;
+  eye: number | null;
+  swing: string | null;
+  evening: number | null;
+  pitch: number | null;
+};
 
 /** The city on `canvas`; `lost` hears when the page takes its graphics context away, after which it draws nothing. */
 export function cityGLOf(canvas: HTMLCanvasElement, lost: () => void) {
@@ -59,10 +73,19 @@ export function cityGLOf(canvas: HTMLCanvasElement, lost: () => void) {
   const build = (town: Town): Built => {
     drop();
     const { room, doors, frame, cover } = town;
-    const live = liveOf({ renderer, room, geometry: geometryOf(room, doors), view: frame, doors });
+    // Its pictures are as big as the larger of the city seen as laid out and seen from above, at one scale.
+    const { s } = viewOf(room);
+    const above = viewOf({ ...room, eye: room.w / 2, pitch: ABOVE_PITCH }, { s });
+    const live = liveOf({
+      renderer,
+      room,
+      geometry: geometryOf(room, doors),
+      view: { w: Math.max(frame.w, above.w), h: Math.max(frame.h, above.h) },
+      doors,
+    });
     const flags = dataTextureOf(gl, cover.flags, FLAGS_W);
     renderer.resetState();
-    return { town, live, flags, eye: null, swing: null, evening: null };
+    return { town, live, flags, s, view: null, eye: null, swing: null, evening: null, pitch: null };
   };
   let [frame, gone, passes] = [0, false, false];
   const onLost = () => {
@@ -78,7 +101,7 @@ export function cityGLOf(canvas: HTMLCanvasElement, lost: () => void) {
   });
   const look: Partial<CityLook> = { swing: null, sprites: [], lean: UPRIGHT, evening: 0 };
 
-  const paint = ({ town, live, flags }: Built, { o, scale, ratio, canvas: [w, h], sprites, lean }: CityLook) => {
+  const paint = ({ town, live, flags, view }: Built, { o, scale, ratio, canvas: [w, h], sprites, lean }: CityLook) => {
     if (gl.canvas.width !== w || gl.canvas.height !== h) renderer.setSize(w, h, KEEP_CSS_SIZE);
     renderer.setRenderTarget(null);
     gl.viewport(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight);
@@ -88,7 +111,12 @@ export function cityGLOf(canvas: HTMLCanvasElement, lost: () => void) {
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     gl.clearColor(0, 0, 0, 0);
     gl.clear(gl.COLOR_BUFFER_BIT);
-    const at = { size: [town.frame.w, town.frame.h] as [number, number], scale, ratio, origin: [-o[0], -o[1]] as [number, number] };
+    const at = {
+      size: [view?.w ?? town.frame.w, view?.h ?? town.frame.h] as [number, number],
+      scale,
+      ratio,
+      origin: [-o[0], -o[1]] as [number, number],
+    };
     copy.draw({ ...at, lean: UPRIGHT, picture: textureOf(renderer, live.shaded) });
     const room = { info: textureOf(renderer, live.info), flags, tags: town.cover.tags };
     const { moving } = people.draw({ sprites, room, frame: { ...at, lean }, now: Date.now() });
@@ -109,12 +137,14 @@ export function cityGLOf(canvas: HTMLCanvasElement, lost: () => void) {
     const swing = JSON.stringify(look.swing);
     const at = Math.round(eye * EYE_STEPS) / EYE_STEPS;
     const evening = look.evening ?? 0;
-    if (b.eye !== at || b.swing !== swing || b.evening !== evening) {
+    const pitch = look.pitch ?? town.room.pitch ?? null;
+    if (b.eye !== at || b.swing !== swing || b.evening !== evening || b.pitch !== pitch) {
       b.live.swing(look.swing ?? null);
       b.live.evening(evening);
       b.evening = evening;
-      b.live.draw(viewOf({ ...town.room, eye: at }));
-      [b.eye, b.swing] = [at, swing];
+      b.view = viewOf({ ...town.room, eye: at, pitch: pitch ?? undefined }, pitch === (town.room.pitch ?? null) ? {} : { s: b.s });
+      b.live.draw(b.view);
+      [b.eye, b.swing, b.pitch] = [at, swing, pitch];
     }
     if (paint(b, look as CityLook)) schedule();
   }
