@@ -1,6 +1,5 @@
 // The joined clusters in Electron terms (clusters.ts holds the logic a test drives): each engine kept as owner.ts keeps a daemon,
 // `hl device join` run on its home, the shell's connection to each master, and the page's calls.
-import { execFile } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -12,7 +11,7 @@ import { CHANNELS, fromWindow } from '#src/bridge.ts';
 import type { ShellCluster } from '@handline/app-core/shared';
 import type { VersionInstall } from '#src/pkg-update.ts';
 import { Clusters } from '#src/clusters.ts';
-import { engineEnv } from '#src/engine-cmd.ts';
+import { hlDevice } from '#src/hl-device.ts';
 import type { UpdateFlow } from '#src/update-flow.ts';
 import { Follow } from '#src/pkg-follow.ts';
 import { packagedRelease } from '#src/pkg-update-app.ts';
@@ -32,41 +31,20 @@ import { updatingOf } from '#src/app-state.ts';
 import { ownServer, signedInAs } from '#src/invite.ts';
 import { fakeAccount, serveAccount } from '#src/account-app.ts';
 
-/** `hl device <args>` on an engine's home (join, the one way a machine joins a master, or leave): what it printed; rejects with what hl
- * said. */
-const hlDevice = (hl: string, at: { home: string; timeout?: number; path?: string }, args: string[]): Promise<string> =>
-  new Promise((resolve, reject) =>
-    execFile(
-      hl,
-      ['device', ...args],
-      { env: engineEnv(at.home, at.path), timeout: at.timeout ?? 30_000, encoding: 'utf8' },
-      (err, out, errOut) =>
-        err
-          ? reject(
-              new Error(
-                (errOut || err.message)
-                  .trim()
-                  .split('\n')
-                  .pop()!
-                  .replace(/^(?:join|sign-in|leave) refused: /, ''),
-              ),
-            )
-          : resolve(out),
-    ),
-  );
-
 /** hl's joins on an engine's home: a link's, an invite's as a named person, and an invite's sign-in alone (the email it printed); and the
  * leave of an invite's membership, which asks the account server again for up to a minute. */
 const hlJoins = (hl: string) => ({
   join: (link: string, home: string, name?: string) =>
-    hlDevice(hl, { home }, ['join', link, ...(name ? ['--name', name] : [])]).then(() => undefined),
+    hlDevice(hl, { operation: 'join', home }, ['join', link, '--non-interactive', ...(name ? ['--name', name] : [])]).then(() => undefined),
   signIn: async (link: string, home: string, got?: BrowserCode) => {
     const code = got ? ['--code', got.code, '--code-verifier', got.verifier] : [];
-    const email = signedInAs(await hlDevice(hl, { home }, ['join', link, '--sign-in-only', ...code]));
+    const email = signedInAs(
+      await hlDevice(hl, { operation: 'signIn', home }, ['join', link, '--sign-in-only', '--non-interactive', ...code]),
+    );
     if (!email) throw new Error('the sign-in named no account');
     return email;
   },
-  leave: (home: string) => hlDevice(hl, { home, timeout: 90_000 }, ['leave']).then(() => undefined),
+  leave: (home: string) => hlDevice(hl, { operation: 'leave', home }, ['leave']).then(() => undefined),
 });
 
 /** node.promote on an engine's socket, as its founder: the engine starts again as master once it has answered. */
@@ -129,7 +107,7 @@ export function serveClusters(o: {
     leaveMembership: hl.leave,
     logoutLocalAccounts: async (home) => {
       const login = await o.loginPath();
-      await hlDevice(o.hl, { home, timeout: 300_000, path: login.path }, ['logout-local-accounts']);
+      await hlDevice(o.hl, { operation: 'logout', home, path: login.path }, ['logout-local-accounts']);
     },
     browserCode: (server, provider, wait) => browserSignIn({ server, provider, open: (url) => shell.openExternal(url), wait }),
     joined: (home, port) => joinedOf(os.homedir(), home) ?? (port ? ledOf(os.homedir(), home, `127.0.0.1:${port}`) : null),

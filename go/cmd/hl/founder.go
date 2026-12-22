@@ -26,7 +26,7 @@ func device(c *hlclient.Client, args []string) (int, bool) {
 		return appAccount(c.Home, os.Stdin, os.Stdout), true
 	}
 	if len(args) >= 2 && args[0] == "join" {
-		p, ok := parse(args[2:], []string{"--name", "--code", "--code-verifier"}, []string{"--sign-in-only"}, nil)
+		p, ok := parse(args[2:], []string{"--name", "--code", "--code-verifier"}, []string{"--sign-in-only", "--non-interactive"}, nil)
 		if !ok || len(p.pos) != 0 {
 			return 0, false
 		}
@@ -39,6 +39,9 @@ func device(c *hlclient.Client, args []string) (int, bool) {
 			code, _ := p.opt("--code")
 			verifier, _ := p.opt("--code-verifier")
 			s := hlclient.SignIn{Code: code, Verifier: verifier, Show: showDeviceCode}
+			if p.flags["--non-interactive"] {
+				s.Show = nil
+			}
 			if p.flags["--sign-in-only"] {
 				return signInInvite(c.Home, in, s), true
 			}

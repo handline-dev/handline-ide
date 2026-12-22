@@ -141,7 +141,7 @@ test('the page lists, joins, signs in with an invite, leaves and takes over clus
   const c = new ClusterCalls(ORIGIN, {
     list: () => [blue],
     join: async (i) => {
-      if (i.code === 'bad') throw new Error('cannot reach the master at x');
+      if (i.code === 'bad') throw new Error('Command failed: /app/bin/hl device join https://example.test/join/synthetic');
       seen.push(i);
       return blue;
     },
@@ -172,7 +172,7 @@ test('the page lists, joins, signs in with an invite, leaves and takes over clus
   assert.deepEqual(await c.join(top, { address: 'a.ts.net', code: 'bad' }), {
     ok: false,
     code: 'cannot_join',
-    message: 'cannot reach the master at x',
+    message: 'Could not join the cluster',
   });
   const INVITE = 'https://handline.dev/join/t1';
   assert.deepEqual(await c.join(top, { link: INVITE, name: 'Mina K' }), { ok: true, ...blue });
@@ -221,7 +221,7 @@ test('the page lists, joins, signs in with an invite, leaves and takes over clus
   assert.deepEqual(await c.promote(top, '0000ffff'), {
     ok: false,
     code: 'cannot_promote',
-    message: 'this machine keeps no copy of the board',
+    message: 'No board on this device',
   });
   assert.equal((await c.promote(top, '../x')).ok, false);
   assert.equal((await c.promote(evil, 'abcd0123')).ok, false);

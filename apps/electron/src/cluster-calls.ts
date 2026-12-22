@@ -1,6 +1,7 @@
 import type { Fail, ShellCluster } from '@handline/app-core/shared';
 import { bad, fromWindow, type Reply, type Sender } from '#src/bridge.ts';
 import { browserSignInCancel, BrowserSignInCancelled, type BrowserCode, type BrowserSignIn } from '#src/browser-signin.ts';
+import { clusterFailure, clusterMessages } from '#src/cluster-failure.ts';
 import type { OfferInput } from '#src/mode.ts';
 
 export interface ClusterDeps {
@@ -52,7 +53,7 @@ export class ClusterCalls {
     try {
       return { ok: true, ...(await this.d.join(o)) };
     } catch (err) {
-      return { ok: false, code: 'cannot_join', message: err instanceof Error ? err.message : String(err) };
+      return { ok: false, code: 'cannot_join', message: clusterFailure(err, clusterMessages.join) };
     }
   }
   async signIn(e: Sender, arg: unknown): Promise<{ ok: true; email: string } | Fail<'bad_request' | 'cannot_sign_in' | 'cancelled'>> {
@@ -64,8 +65,8 @@ export class ClusterCalls {
     try {
       return { ok: true, email: await this.d.signIn(link, provider) };
     } catch (err) {
-      if (err instanceof BrowserSignInCancelled) return { ok: false, code: 'cancelled', message: err.message };
-      return { ok: false, code: 'cannot_sign_in', message: err instanceof Error ? err.message : String(err) };
+      if (err instanceof BrowserSignInCancelled) return { ok: false, code: 'cancelled', message: 'Not signed in' };
+      return { ok: false, code: 'cannot_sign_in', message: clusterFailure(err, clusterMessages.signIn) };
     }
   }
   async browserCode(e: Sender, arg: unknown): Promise<({ ok: true } & BrowserCode) | Fail<'bad_request' | 'cannot_sign_in' | 'cancelled'>> {
@@ -77,8 +78,8 @@ export class ClusterCalls {
       setTimeout(() => this.redeeming.delete(code), REDEEM_MS).unref();
       return { ok: true, code, verifier };
     } catch (err) {
-      if (err instanceof BrowserSignInCancelled) return { ok: false, code: 'cancelled', message: err.message };
-      return { ok: false, code: 'cannot_sign_in', message: err instanceof Error ? err.message : String(err) };
+      if (err instanceof BrowserSignInCancelled) return { ok: false, code: 'cancelled', message: 'Not signed in' };
+      return { ok: false, code: 'cannot_sign_in', message: clusterFailure(err, clusterMessages.signIn) };
     }
   }
   browserCancel(e: Sender): Reply | Fail<'bad_request'> {
@@ -103,7 +104,7 @@ export class ClusterCalls {
       await this.d.decline(arg);
       return { ok: true };
     } catch (err) {
-      return { ok: false, code: 'cannot_decline', message: err instanceof Error ? err.message : String(err) };
+      return { ok: false, code: 'cannot_decline', message: clusterFailure(err, clusterMessages.decline) };
     }
   }
   async leave(e: Sender, arg: unknown): Promise<Reply | Fail<'cannot_leave'>> {
@@ -113,7 +114,7 @@ export class ClusterCalls {
       await this.d.leave(arg);
       return { ok: true };
     } catch (err) {
-      return { ok: false, code: 'cannot_leave', message: err instanceof Error ? err.message : String(err) };
+      return { ok: false, code: 'cannot_leave', message: clusterFailure(err, clusterMessages.leave) };
     }
   }
   async promote(e: Sender, arg: unknown): Promise<({ ok: true } & Promoted) | Fail<'bad_request' | 'cannot_promote'>> {
@@ -122,7 +123,7 @@ export class ClusterCalls {
     try {
       return { ok: true, ...(await this.d.promote(arg)) };
     } catch (err) {
-      return { ok: false, code: 'cannot_promote', message: err instanceof Error ? err.message : String(err) };
+      return { ok: false, code: 'cannot_promote', message: clusterFailure(err, clusterMessages.promote) };
     }
   }
 }

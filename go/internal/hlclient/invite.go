@@ -47,7 +47,7 @@ type Joining struct {
 }
 
 // SignIn is how the joining device signs in with the invite: Code, the one-time code a browser sign-in gave the app; else a device code,
-// which Show is given to put before the person while it is asked.
+// which Show is given to put before the person while it is asked. Without Show, a new sign-in needs Code.
 type SignIn struct {
 	Code     string
 	Verifier string // the PKCE verifier whose challenge started the browser sign-in that gave Code
@@ -90,6 +90,9 @@ func signInOnce(home string, in Invite, s SignIn, kind string) (accountsrv.Kept,
 			return accountsrv.Kept{}, errors.New("joined a cluster already")
 		}
 		return k, nil
+	}
+	if s.Code == "" && s.Show == nil {
+		return accountsrv.Kept{}, errors.New("Sign in first") //nolint:staticcheck // the Mac app matches this exact text
 	}
 	server := in.AccountServer
 	if server == "" {
@@ -169,9 +172,7 @@ func signInInvited(c *accountsrv.Client, ticket, kind, pub string, s SignIn) (ac
 	if err != nil {
 		return accountsrv.Grant{}, err
 	}
-	if s.Show != nil {
-		s.Show(dc)
-	}
+	s.Show(dc)
 	every := time.Duration(max(dc.Interval, 1)) * time.Second
 	until := time.Now().Add(time.Duration(max(dc.ExpiresIn, 60)) * time.Second)
 	for time.Now().Before(until) {
