@@ -93,6 +93,26 @@ func TestProposalNoticeLeavesOutTheSubjectWhenItsIDIsAmbiguous(t *testing.T) {
 	}
 }
 
+func TestPreferencesProposalUsesTheReviewNoticeSetting(t *testing.T) {
+	t.Parallel()
+	e := testEnv(t)
+	putProposal(t, e, "0000000b", "id: \"0000000b\"\nkind: preferences\nagent: "+e.person()+"\nstate: proposed\n")
+	item := forYouItem("proposal", "11", 0, "", "preferences", NeedProposal, nil)
+	settings := paths.ConfigFile(e.Home)
+	if err := os.WriteFile(settings, []byte("push_allow: false\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if got := notice(t, e, item); got["kind"] != NoticeReview || got["title"] != "Review your preferences" || got["subject"] != nil {
+		t.Fatalf("preferences review notice: %v", got)
+	}
+	if err := os.WriteFile(settings, []byte("push_review: false\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if got := notice(t, e, item); got != nil {
+		t.Fatalf("preferences review is off: %v", got)
+	}
+}
+
 func notice(t *testing.T, e *Env, it map[string]any) map[string]any {
 	t.Helper()
 	n, err := e.Notice(it)

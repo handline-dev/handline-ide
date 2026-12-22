@@ -74,7 +74,7 @@ func (e *Env) Notice(it map[string]any) (map[string]any, error) {
 	if it["kind"] == KindMacAsk { // an alert, but what it tells of is a permission
 		kind = NoticeAllow
 	}
-	if kind == "" || !e.noticeOn(kind) {
+	if kind == "" || (it["kind"] != "proposal" && !e.noticeOn(kind)) {
 		return nil, nil
 	}
 	id, err := e.NoticeID(it)
@@ -217,9 +217,16 @@ func (e *Env) proposalNotice(id, kind, wire string) (map[string]any, error) {
 		}
 		if found != nil {
 			// The wire id is ambiguous, so the notice cannot identify a version to allow.
-			return e.notice(id, kind, "Allow a change", "", ""), nil
+			found = nil
+			break
 		}
 		found = &candidate
+	}
+	if found != nil && found.text("kind") == rulesfold.ReviewKind {
+		kind = NoticeReview
+	}
+	if !e.noticeOn(kind) {
+		return nil, nil
 	}
 	if found == nil {
 		return e.notice(id, kind, "Allow a change", "", ""), nil
@@ -228,6 +235,8 @@ func (e *Env) proposalNotice(id, kind, wire string) (map[string]any, error) {
 	proposalKind := p.text("kind")
 	verb := "Allow " + allowWhat[proposalKind]
 	switch {
+	case proposalKind == rulesfold.ReviewKind:
+		verb = "Review your preferences"
 	case proposalKind == "bundle":
 		verb = fmt.Sprintf("Allow %d changes", len(p.items()))
 	case proposalKind == "context":

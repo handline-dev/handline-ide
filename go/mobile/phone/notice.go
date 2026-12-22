@@ -120,7 +120,8 @@ type requestRow struct {
 }
 
 type proposalRead struct {
-	ID int64 `json:"id"`
+	ID   int64  `json:"id"`
+	Kind string `json:"kind"`
 }
 
 type promptRead struct {
@@ -151,6 +152,9 @@ func answerOf(row requestRow, subject string, allow bool, prompts func(agent str
 	case "proposal":
 		if row.Proposal == nil {
 			return "", nil, errGone
+		}
+		if row.Proposal.Kind == "preferences" {
+			return "", nil, errors.New("open the proposal to review your preferences")
 		}
 		if !allow {
 			return "proposal.decide", map[string]any{"proposal": row.Proposal.ID, "decision": "reject"}, nil

@@ -120,3 +120,12 @@ func TestAProposalAnswerUsesTheReadSubjectOnlyForApproval(t *testing.T) {
 		t.Errorf("reject: %s %v %v", method, params, err)
 	}
 }
+
+func TestPreferencesProposalTakesNoAnswerFromANotice(t *testing.T) {
+	row := requestRow{Source: "proposal", ID: "5", Proposal: &proposalRead{ID: 5, Kind: "preferences"}}
+	for decision, subject := range map[bool]string{allow: "notice-version", deny: ""} {
+		if method, params, err := answerOf(row, subject, decision, nil); err == nil || method != "" || params != nil {
+			t.Errorf("allow %v: %s %v %v", decision, method, params, err)
+		}
+	}
+}
