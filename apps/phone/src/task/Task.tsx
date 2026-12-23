@@ -11,6 +11,7 @@ import { Activity } from '#src/task/Activity.tsx';
 import { ChangeRow, changeKey, useChangeItems, type ChangeItem } from '#src/task/ChangesOpen.tsx';
 import { Ask, TaskTitle } from '#src/task/Ask.tsx';
 import { FoldRow, type Fold } from '#src/task/FoldRow.tsx';
+import { State } from '#src/task/State.tsx';
 import { TaskBar } from '#src/task/TaskBar.tsx';
 import { threadOf, type Asked, type ThreadItem } from '#src/task/thread.ts';
 import { HeaderAgent } from '#src/ui/HeaderAgent.tsx';
@@ -115,6 +116,7 @@ function Head({ t }: { t: TaskDetail }) {
   return (
     <View style={[s.head, s.ruled, { borderColor: theme.line }]}>
       <TaskTitle t={t} />
+      <State t={t} />
       {!!t.body.trim() && <Markdown text={t.body} />}
     </View>
   );
@@ -129,6 +131,7 @@ function AskHead({ t, asked, earlier }: { t: TaskDetail; asked: Asked; earlier: 
     <>
       <View style={[s.head, s.ruled, { borderColor: theme.line }]}>
         <Ask t={t} asked={asked} />
+        <State t={t} />
       </View>
       {!!report && (
         <FoldRow icon={ClipboardCheck} label={`Report from ${nameOf(asked.who)}`} open={open} toggle={() => setOpen(!open)}>

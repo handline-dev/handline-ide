@@ -1,7 +1,7 @@
 import { Check, CircleDot, Clock, Hand, Hourglass, Layers, LoaderCircle, X, type LucideProps } from 'lucide-react';
 import { isPersonKey } from '@handline/app-core/shared';
 import { useMe } from '@handline/app-react';
-import { taskOutcome } from '@handline/app-core/tasks';
+import { failedLine, stateKey, STATE_WORD, type Lookable } from '@handline/app-core/tasks';
 import type { ReactNode } from 'react';
 import type { Task } from '@handline/client';
 
@@ -12,45 +12,22 @@ const QUIET = 'bg-surface text-muted';
 
 /** Each state's look: its word, and its fill with the text colour on it. Green is working, yellow the person's turn, red failed; the rest are gray. */
 export const STATE: Record<string, { icon: (p: LucideProps) => ReactNode; tone: string; word: string }> = {
-  draft: { icon: CircleDot, tone: QUIET, word: 'Draft' },
-  queued: { icon: Layers, tone: QUIET, word: 'Up next' },
-  pending: { icon: Hourglass, tone: QUIET, word: 'Pending' },
-  doing: { icon: Turning, tone: 'bg-success text-accent-fg', word: 'Doing' },
-  waiting: { icon: Hand, tone: 'bg-warning text-accent-fg', word: 'Your turn' },
-  later: { icon: Clock, tone: QUIET, word: 'Later' },
-  blocked: { icon: Hourglass, tone: QUIET, word: 'Waiting on' },
-  done: { icon: Check, tone: QUIET, word: 'Done' },
-  discarded: { icon: X, tone: QUIET, word: 'Discarded' },
-  failed: { icon: X, tone: 'bg-danger text-accent-fg', word: 'Failed' },
+  draft: { icon: CircleDot, tone: QUIET, word: STATE_WORD.draft },
+  queued: { icon: Layers, tone: QUIET, word: STATE_WORD.queued },
+  pending: { icon: Hourglass, tone: QUIET, word: STATE_WORD.pending },
+  doing: { icon: Turning, tone: 'bg-success text-accent-fg', word: STATE_WORD.doing },
+  waiting: { icon: Hand, tone: 'bg-warning text-accent-fg', word: STATE_WORD.waiting },
+  later: { icon: Clock, tone: QUIET, word: STATE_WORD.later },
+  blocked: { icon: Hourglass, tone: QUIET, word: STATE_WORD.blocked },
+  done: { icon: Check, tone: QUIET, word: STATE_WORD.done },
+  discarded: { icon: X, tone: QUIET, word: STATE_WORD.discarded },
+  failed: { icon: X, tone: 'bg-danger text-accent-fg', word: STATE_WORD.failed },
 };
-/** "Failed: <the checker's one line>" for a done task whose evidence says FAIL, else null. */
-export const failedLine = (evidence: string | null | undefined, title?: string | null): string | null => {
-  const o = taskOutcome(evidence, title);
-  if (o.verdict !== 'FAIL') return null;
-  const line = o.rest.split('\n')[0].trim();
-  return line ? `Failed: ${line}` : 'Failed';
-};
-export type Lookable = {
-  state: string;
-  waiting?: { on: string } | null;
-  turns?: unknown[] | null;
-  acting?: string | null;
-  block_reason: string | null;
-  hold_reason: string | null;
-  evidence?: string | null;
-  title?: string;
-};
-/** The task's look, the same everywhere: a draft is a Draft whatever turn it carries; the hand only when the viewer is needed (their
- *  turn on top; any person's when no viewer is given); another person's turn reads as Waiting on, other waits as queued or blocked. */
+export { failedLine, type Lookable };
+
+/** The task's look, the same everywhere: its state key's mark and colour. */
 export const look = (t: Lookable, viewer?: string | null) => {
-  const open = !['done', 'discarded'].includes(t.state);
-  const persons = !!t.turns?.length && isPersonKey(t.acting);
-  const others = persons && !!viewer && t.acting !== viewer;
-  const later = open && t.waiting?.on === 'later';
-  const onFounder = open && !others && !later && (t.waiting?.on === 'founder' || persons);
-  const blocked = open && (others || (t.state !== 'queued' && !!(t.waiting || t.block_reason)));
-  const failed = t.state === 'done' && failedLine(t.evidence, t.title) !== null;
-  const key = t.state === 'draft' ? 'draft' : later ? 'later' : onFounder ? 'waiting' : blocked ? 'blocked' : failed ? 'failed' : t.state;
+  const key = stateKey(t, viewer);
   return STATE[key] ?? { icon: CircleDot, tone: QUIET, word: t.state };
 };
 
