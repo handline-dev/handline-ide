@@ -141,6 +141,10 @@ func DiscoverProvider(executable, provider, worktree, gitDir string, environ []s
 		return "", errors.New("invalid opencode provider address")
 	}
 	host := parsed.Hostname()
+	if parsed.Scheme == "http" && !isLoopbackHost(host) {
+		// a CONNECT-only proxy cannot carry plain http, and the sandbox can name only localhost or any host
+		return "", errors.New("opencode provider must be https or on a loopback address: " + parsed.Scheme + "://" + parsed.Host)
+	}
 	port := parsed.Port()
 	if port == "" {
 		if parsed.Scheme == "https" {
@@ -150,6 +154,11 @@ func DiscoverProvider(executable, provider, worktree, gitDir string, environ []s
 		}
 	}
 	return net.JoinHostPort(host, port), nil
+}
+
+func isLoopbackHost(host string) bool {
+	address := net.ParseIP(host)
+	return host == "localhost" || (address != nil && address.IsLoopback())
 }
 
 func discoveryConfigLocation(config, worktree, gitDir string) error {

@@ -72,7 +72,7 @@ func (driver Driver) LaunchArgv(exe string, options agent.LaunchArgs) []string {
 		config["model"] = options.Model
 	}
 	encoded, _ := json.Marshal(config)
-	sandbox, _ := json.Marshal(SandboxLaunch{Worktree: options.Cwd, GitDir: options.GitDir, Cache: options.CacheDir, Socket: driver.Socket,
+	sandbox, _ := json.Marshal(SandboxLaunch{Worktree: options.Cwd, GitDir: options.GitDir, Cache: options.CacheDir, Socket: driver.Socket, Model: options.Model,
 		ReadAllow: options.ReadAllow, AddDirs: options.AddDirs, AllowWrite: options.AllowWrite, AllowDomains: options.AllowDomains})
 	command := "hl"
 	if len(driver.Commands) > 0 {

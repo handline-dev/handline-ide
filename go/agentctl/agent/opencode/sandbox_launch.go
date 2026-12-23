@@ -55,7 +55,12 @@ func NewSandboxedCommand(executable string, launch SandboxLaunch, instructions s
 	if err := os.MkdirAll(launch.Cache, 0o700); err != nil {
 		return nil, err
 	}
-	provider, err := DiscoverProvider(executable, "", launch.Worktree, launch.GitDir, environ)
+	// the model is provider/model; without one the config's own default model decides
+	modelProvider, _, _ := strings.Cut(launch.Model, "/")
+	if !strings.Contains(launch.Model, "/") {
+		modelProvider = ""
+	}
+	provider, err := DiscoverProvider(executable, modelProvider, launch.Worktree, launch.GitDir, environ)
 	if err != nil {
 		return nil, err
 	}
@@ -69,7 +74,7 @@ func NewSandboxedCommand(executable string, launch SandboxLaunch, instructions s
 		if err != nil {
 			return nil, err
 		}
-		if address := net.ParseIP(host); host == "localhost" || (address != nil && address.IsLoopback()) {
+		if isLoopbackHost(host) {
 			// a model server on this machine is reached directly, so its port is not one to deny
 			number, _ := strconv.Atoi(port)
 			ports = slices.DeleteFunc(ports, func(candidate int) bool { return candidate == number })

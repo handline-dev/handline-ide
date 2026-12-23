@@ -21,7 +21,7 @@ type SandboxPaths struct {
 
 // SandboxLaunch carries the non-secret paths and domains needed by the bridge.
 type SandboxLaunch struct {
-	Worktree, GitDir, Cache, Socket              string
+	Worktree, GitDir, Cache, Socket, Model       string
 	ReadAllow, AddDirs, AllowWrite, AllowDomains []string
 }
 
