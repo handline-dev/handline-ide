@@ -261,3 +261,16 @@ func TestStartsOnSaysWhatKeepsTheAgentOffItsNearestAccount(t *testing.T) {
 		}
 	}
 }
+
+// An owner's agent on a machine without its tool keeps a login need that says the tool is missing, though it has no seat to wait on.
+func TestAnOwnersAgentOnAMachineWithoutItsToolKeepsALoginNeedSayingSo(t *testing.T) {
+	r, keys, _ := keptRig(t)
+	shop := keys["shop"]
+	why, need := seatStatus(r.l, shop, pause.MachineHeld(ToolMissingWhy))
+	if why != "" || need == nil || !need.ToolMissing || need.Vendor == "" || len(need.Accounts) != 0 {
+		t.Fatalf("a missing tool: wait %q, need %+v", why, need)
+	}
+	if _, need := seatStatus(r.l, shop, pause.MachineHeld("Mac mini is offline")); need != nil {
+		t.Fatalf("an offline machine is no login to make: %+v", need)
+	}
+}

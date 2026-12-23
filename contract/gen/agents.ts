@@ -10,6 +10,8 @@ export type LoginNeed = {
   vendor: string;
   /** The reader's accounts whose login would help, best first. Empty when the reader has no account of this tool to log in. */
   accounts: AccountRef[];
+  /** True when the tool itself is not installed on the machine: install it first, then log in. Absent otherwise. */
+  tool_missing?: boolean;
 };
 
 /** The stored per-agent view; the daemon decided every field. */

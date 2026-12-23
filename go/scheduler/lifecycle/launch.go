@@ -820,7 +820,7 @@ func (l *Launcher) noRoom(m machine, agent string) string {
 	named := paths.ListAccounts(l.Home)
 	if len(l.mayStartOn(m, agent)) == 0 {
 		if len(named) == 0 {
-			return "no account is registered - add one in the app's Accounts page first"
+			return "no account is registered - add one in the app's AI accounts page first"
 		}
 		if allowed, rule := l.accountsRule(agent); allowed != nil {
 			return "no account its workspace's rule " + rule.Words() + " names is logged in" + l.onRunner(m.node)

@@ -114,7 +114,7 @@ func (t *Tick) loginExpired(agent string, row *db.AgentState, acct string, actio
 		// Nothing is waiting out a window here, so a retry loop would only fail again: the agent is shown as stopped, and the
 		// reconciler's lift releases it once the account's stall ends.
 		name := t.Usage.Label(acct)
-		detail := fmt.Sprintf("%s on %s and %s (%s) - log %s in, or wake it, in the app's Accounts page", word, name, loginStallWords, noMove, name)
+		detail := fmt.Sprintf("%s on %s and %s (%s) - log %s in, or wake it, in the app's AI accounts page", word, name, loginStallWords, noMove, name)
 		if refused != "" {
 			detail = fmt.Sprintf("%s on %s and %s (%s)", word, name, loginStallWords, noMove)
 			facts = map[string]string{"cause": CreditsStall, "model": refused, "account": acct, "why": noMove}

@@ -16,6 +16,9 @@ const (
 	SeatNotAllowed = "not_allowed"
 )
 
+// ToolMissingWhy is the machine reason when the agent's tool is not installed there.
+const ToolMissingWhy = "the tool is not installed"
+
 // LoginTarget is the machine to evaluate. Required is the account an expired session must log back into.
 type LoginTarget struct {
 	Machine  string
@@ -108,8 +111,15 @@ func (l *Launcher) LoginStatus(agent string, destination LoginTarget, held strin
 	}
 	seat := person != ""
 	if held != "" {
-		if seat && pause.MachineWhy(held) != "" {
+		switch {
+		case seat && pause.MachineWhy(held) != "":
 			return SeatMachineOff, nil
+		case !seat && actor.KindOf(key) == actor.Agent && pause.MachineWhy(held) == ToolMissingWhy:
+			// An owner's agent has no seat to wait on; the need still tells the person which tool to install.
+			person, err = addr.OwnerOf(l.Q, key)
+			if err == nil && actor.IsPerson(person) {
+				return "", &team.LoginNeed{Machine: destination.Machine, Vendor: l.Ports.Vendors.AgentVendor(agent), Accounts: []string{}, ToolMissing: true}
+			}
 		}
 		return "", nil
 	}

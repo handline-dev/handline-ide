@@ -21,6 +21,6 @@ func initCmd(c *hlclient.Client, args []string) (int, bool) {
 		return 1, true
 	}
 	fmt.Printf("initialized %s\n", c.Home)
-	fmt.Println("next: add an account in the app's Accounts page - it registers the account and logs it in")
+	fmt.Println("next: add an account in the app's AI accounts page - it registers the account and logs it in")
 	return 0, true
 }

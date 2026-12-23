@@ -63,7 +63,7 @@ A resumed session always goes back to the account its session lives on, because 
 exists only in that account's config directory.
 
 An account a turn found unusable (a refused login, an org that disallows it, a hold or a billing
-problem) is stalled: it takes no work until a login or a wake from the Accounts page.
+problem) is stalled: it takes no work until a login or a wake from the AI accounts page.
 
 ## Context and memory
 

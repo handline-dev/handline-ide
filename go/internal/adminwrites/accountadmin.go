@@ -25,7 +25,7 @@ func (e *Env) accountAdd(c *rpc.Conn, p map[string]any) (any, error) {
 		}
 	}
 	return e.addAccount(c, p, vendor, nil, func(acct string) string {
-		return fmt.Sprintf("registered account '%s'; log it in from the app's Accounts page", acct)
+		return fmt.Sprintf("registered account '%s'; log it in from the app's AI accounts page", acct)
 	})
 }
 

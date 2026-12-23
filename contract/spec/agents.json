@@ -20,6 +20,10 @@
        "x-ref": "account"
       },
       "description": "The reader's accounts whose login would help, best first. Empty when the reader has no account of this tool to log in."
+     },
+     "tool_missing": {
+      "type": "boolean",
+      "description": "True when the tool itself is not installed on the machine: install it first, then log in. Absent otherwise."
      }
     },
     "required": [

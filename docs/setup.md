@@ -44,7 +44,7 @@ therefore still writes there.
 
 ## Accounts
 
-Add each account in the app's Accounts page. Adding one registers the name and then starts Claude's
+Add each account in the app's AI accounts page. Adding one registers the name and then starts Claude's
 own login, which you complete yourself. Add each account you hold, such as your own plan or a seat
 your organisation gives you. Each account is a login of its own. An account registered without a login is logged in from the same page later.
 

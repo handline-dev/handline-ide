@@ -32,7 +32,7 @@ func (p *Parts) loginTarget(cfg Config, agent string) (lifecycle.LoginTarget, st
 		if why := cfg.Nodes.Takes(machine); why != "" {
 			held = pause.MachineHeld(why)
 		} else if !p.hasLoginTool(cfg, machine, agent) {
-			held = pause.MachineHeld("the tool is not installed")
+			held = pause.MachineHeld(lifecycle.ToolMissingWhy)
 		}
 	}
 	return lifecycle.LoginTarget{Machine: machine, Local: cfg.Nodes == nil || machine == cfg.Nodes.Self}, held

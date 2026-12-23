@@ -59,7 +59,7 @@ needs it.
 
 ## Accounts
 
-The app's Accounts page shows each account's usage windows, its agents and whether it takes work. There
+The app's AI accounts page shows each account's usage windows, its agents and whether it takes work. There
 you wake an account a refused turn stalled (a login there ends the stall too).
 
 An agent's account is a preference. A session goes there unless the account is at its wall, near
