@@ -77,3 +77,24 @@ export function clockOrDay(iso: string): string {
 
 /** Milliseconds left as a countdown: 4:05. */
 export const countdown = (ms: number) => `${Math.floor(ms / 60000)}:${String(Math.floor(ms / 1000) % 60).padStart(2, '0')}`;
+
+/** The weekday, "Fri". */
+export const weekday = (iso: string) => new Date(iso).toLocaleDateString(APP_LOCALE, { weekday: 'short' });
+
+/** The day of the month, "20". */
+export const dayOfMonth = (iso: string) => new Date(iso).toLocaleDateString(APP_LOCALE, { day: 'numeric' });
+
+/** The hour as a tick label, "06:00" (24 hours). */
+export const hourOfDay = (d: Date) => d.toLocaleTimeString(APP_LOCALE, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+
+/** `12m` for a turn that began at `since`, `<1m` before the first minute. */
+export function turnMinutes(since: string | null, now = Date.now()): string {
+  const m = since ? Math.floor((now - Date.parse(since)) / 60_000) : 0;
+  return m < 1 ? '<1m' : `${m}m`;
+}
+
+/** Whole days from `ms` rounded up, as "1 day" or "3 days". */
+export function daysText(ms: number): string {
+  const n = Math.ceil(ms / 86_400_000);
+  return `${n} ${n === 1 ? 'day' : 'days'}`;
+}

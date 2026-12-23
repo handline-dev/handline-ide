@@ -1,7 +1,7 @@
 // Later: the person puts an item of Requests off until a time or until a task is done (NavPrefs.later, by the `source:id` of its requests.view row). Pure.
 import type { PendingRequest } from '@handline/client';
 import { taskRef } from '#src/tasks.ts';
-import { APP_LOCALE, clockTime, day } from '#src/time.ts';
+import { clockTime, day, dayOfMonth, weekday } from '#src/time.ts';
 
 /** Why an item is out of its group and when it returns: at `until` (ISO time), or when the task `after_task` ends. */
 export type LaterAt = { until: string } | { after_task: number };
@@ -21,9 +21,6 @@ function at9(now: number, days: number): string {
   return t.toISOString();
 }
 
-const part = (iso: string, o: Intl.DateTimeFormatOptions) => new Date(iso).toLocaleDateString(APP_LOCALE, o);
-const weekday = (iso: string) => part(iso, { weekday: 'short' });
-
 const HOUR = 3_600_000;
 /** How many days one press of a row's clock puts it off. */
 const PRESS_DAYS = 3;
@@ -38,7 +35,7 @@ export function laterPress(now: number): { until: string; date: string } {
 export function laterChoices(now: number): { label: string; until: string; means: string }[] {
   const days = (label: string, n: number) => {
     const until = at9(now, n);
-    return { label, until, means: `${weekday(until)} ${part(until, { day: 'numeric' })}` };
+    return { label, until, means: `${weekday(until)} ${dayOfMonth(until)}` };
   };
   const soon = new Date(now + 3 * HOUR).toISOString();
   return [{ label: '3 hours', until: soon, means: clockTime(soon) }, days('Tomorrow', 1), days('3 days', PRESS_DAYS), days('1 week', 7)];

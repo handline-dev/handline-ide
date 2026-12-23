@@ -1,5 +1,6 @@
 // Settings > People: every person with their role and device count, the invites still open, and the owner's writes on them.
 import type { Person } from '@handline/client';
+import { daysText } from '@handline/app-core/shared';
 import { useRead, useWrite } from '@handline/app-data';
 import { useHello, useMe } from '@handline/app-react';
 import { uuid } from '#src/ui/uuid.ts';
@@ -10,8 +11,7 @@ export type PersonRow = Person & { devices: number; you: boolean };
 export function inviteState(p: Person, now: number): { link: string | null; left: string } {
   const ms = new Date(p.invited_until ?? 0).getTime() - now;
   if (ms <= 0) return { link: null, left: 'Expired' };
-  const n = Math.ceil(ms / 86_400_000);
-  return { link: p.invite_link || null, left: `Expires in ${n} ${n === 1 ? 'day' : 'days'}` };
+  return { link: p.invite_link || null, left: `Expires in ${daysText(ms)}` };
 }
 
 /** Two letters for a person's face: the first letters of their first two words. */

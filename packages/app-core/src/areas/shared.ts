@@ -13,7 +13,6 @@ export {
   restartingLine,
   sideOf,
   tickLevel,
-  turnMinutes,
 } from '#src/chat.ts';
 export { BANG_FROM, type RunOutcome, bangOf, commandOf, commandRisk, commandSteps, runCommand, runLine, runOutcome } from '#src/command.ts';
 export { count } from '#src/count.ts';
@@ -80,7 +79,20 @@ export { type TabTarget, tabHasDot, tabTarget } from '#src/tab-dot.ts';
 export { hostOf, linkIn, linkParts } from '#src/text-links.ts';
 export { type TextLine, textDiff } from '#src/text-diff.ts';
 export { type LaterAt, laterWhen } from '#src/later.ts';
-export { APP_LOCALE, ago, agoOrDate, clockOrDay, clockTime, countdown, dateTime, day, dayClock, span, until } from '#src/time.ts';
+export {
+  ago,
+  agoOrDate,
+  clockOrDay,
+  clockTime,
+  countdown,
+  dateTime,
+  day,
+  dayClock,
+  daysText,
+  span,
+  turnMinutes,
+  until,
+} from '#src/time.ts';
 export { type GroupView, foldMarks, pressChevron, pressMark, unreadAgents, unreadCount } from '#src/unread.ts';
 export { type HeldWorktree, type WorktreeAnswer, deleteSaid, heldFromData, heldWords } from '#src/worktrees.ts';
 export { tintOf } from '#src/workspace-tint.ts';

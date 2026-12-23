@@ -13,7 +13,6 @@ import {
   unblockedStart,
   maybeRanNote,
   restartingLine,
-  turnMinutes,
 } from '#src/chat.ts';
 import { Store } from '#src/store.ts';
 
@@ -198,13 +197,6 @@ test('the live restart line says what happens now first, then why', () => {
     'Starting a new session to restart: model, effort changed',
   );
   assert.equal(restartingLine({ cause: 'restart', phase: 'starting' }), 'Starting a new session to restart: restart asked');
-});
-
-test('turn minutes round down and say under a minute', () => {
-  const now = Date.parse('2026-01-01T00:12:30Z');
-  assert.equal(turnMinutes('2026-01-01T00:00:00Z', now), '12m');
-  assert.equal(turnMinutes('2026-01-01T00:12:00Z', now), '<1m');
-  assert.equal(turnMinutes(null, now), '<1m');
 });
 
 test("a task handed to an agent is drawn as the board's delivery, never as the person's own message", () => {

@@ -1,5 +1,5 @@
 // The browser's xterm: the Terminal, its fit addon and web links, themed from the tokens. Everything else is in core.ts.
-import { letterOf } from '@handline/app-core/shared';
+import { bytesText, letterOf } from '@handline/app-core/shared';
 import { Terminal } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
 import { WebLinksAddon } from '@xterm/addon-web-links';
@@ -50,7 +50,7 @@ export function pasteGuard(paste: (text: string) => void, confirmFn: (m: string)
     if (bytes <= PASTE_ASK_BYTES) return;
     e.preventDefault();
     e.stopPropagation();
-    if (confirmFn(`Paste ${Math.ceil(bytes / 1024)} KB into the terminal?`)) paste(text);
+    if (confirmFn(`Paste ${bytesText(bytes)} into the terminal?`)) paste(text);
   };
 }
 

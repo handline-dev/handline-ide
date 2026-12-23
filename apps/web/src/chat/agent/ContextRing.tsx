@@ -1,4 +1,4 @@
-import { ago, listedModel, modelWord } from '@handline/app-core/shared';
+import { ago, until, listedModel, modelWord } from '@handline/app-core/shared';
 import { useAgentDetail, useAgentOptions, useAgentStrip, useAgents, usePending, useServes } from '@handline/app-data';
 import { FoldVertical } from 'lucide-react';
 import { useState, type KeyboardEvent } from 'react';
@@ -56,7 +56,7 @@ export function ContextRing({ agent }: { agent: string }) {
         )}
         {used != null && <ContextLine used={used} limit={limit} over={over} />}
       </div>
-      {cache != null && cache > 0 && <MenuFact name="Prompt cache">{`${cache}m left`}</MenuFact>}
+      {cache != null && cache > 0 && <MenuFact name="Prompt cache">{`${until(detail.cache_until, now)} left`}</MenuFact>}
       <div className="my-1 h-px bg-border" />
       <CompactAt agent={agent} point={chosen} held={held} model={strip?.model ?? null} />
       {compacting ? (

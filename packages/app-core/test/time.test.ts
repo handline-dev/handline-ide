@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { test } from 'node:test';
-import { ago, agoOrDate, clockTime, dateTime, dayClock, shortSpan, span, until } from '#src/time.ts';
+import { ago, agoOrDate, clockTime, dateTime, dayClock, shortSpan, span, turnMinutes, until } from '#src/time.ts';
 
 test('a span uses its two biggest units, and says so under half a minute', () => {
   assert.deepEqual([20_000, 45 * 60_000, 130 * 60_000, 3 * 86_400_000 + 4 * 3_600_000].map(span), [
@@ -58,4 +58,11 @@ test('until is a short span to a time to come, and empty for none', () => {
 test('a weekday clock reads Fri 09:00 and is empty for a non-date', () => {
   assert.match(dayClock('2026-01-02T09:00:00'), /^Fri 09:00$/);
   assert.equal(dayClock('nope'), '');
+});
+
+test('turn minutes round down and say under a minute', () => {
+  const now = Date.parse('2026-01-01T00:12:30Z');
+  assert.equal(turnMinutes('2026-01-01T00:00:00Z', now), '12m');
+  assert.equal(turnMinutes('2026-01-01T00:12:00Z', now), '<1m');
+  assert.equal(turnMinutes(null, now), '<1m');
 });

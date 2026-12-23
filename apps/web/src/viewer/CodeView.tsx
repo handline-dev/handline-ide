@@ -1,4 +1,5 @@
 // A text file, read-only: its path on top with find and copy, the text with line numbers and colours, opened at the link's line.
+import { bytesText } from '@handline/app-core/shared';
 import { openSearchPanel } from '@codemirror/search';
 import { EditorState, Text } from '@codemirror/state';
 import { EditorView } from '@codemirror/view';
@@ -14,8 +15,6 @@ import { splitPath } from '#src/viewer/fileTarget.ts';
 import { useFileText } from '#src/viewer/useFileText.ts';
 
 type Handle = { view: EditorView | null };
-
-const size = (n: number) => (n >= 1 << 20 ? `${(n / (1 << 20)).toFixed(1)} MB` : `${Math.ceil(n / 1024)} KB`);
 
 export function CodeView({
   agent,
@@ -43,7 +42,7 @@ export function CodeView({
       <FileHeader path={path} line={line}>
         {read.kind === 'shown' && read.truncated && (
           <span className="shrink-0 rounded-sm bg-surface px-1.5 py-0.5 text-xs text-muted">
-            First 1 MB of {size(read.size)}, read-only
+            First 1 MB of {bytesText(read.size)}, read-only
           </span>
         )}
         {read.kind === 'shown' && (

@@ -188,12 +188,6 @@ export function restartingLine(h: { cause: string; phase: HandoffPhase; settings
   return `${what}${h.phase === 'waiting' ? ', then restarts' : ' to restart'}: ${why.charAt(0).toLowerCase()}${why.slice(1)}`;
 }
 
-/** `12m` for a turn that began at `since`, `<1m` before the first minute. */
-export function turnMinutes(since: string | null, now = Date.now()): string {
-  const m = since ? Math.floor((now - Date.parse(since)) / 60_000) : 0;
-  return m < 1 ? '<1m' : `${m}m`;
-}
-
 const GIST: [RegExp, string][] = [
   [/^(sudo\s+)?cp\b/, 'Copies files'],
   [/^(sudo\s+)?mv\b/, 'Moves files'],

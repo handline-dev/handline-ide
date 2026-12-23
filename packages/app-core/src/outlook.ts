@@ -1,7 +1,7 @@
 // What the Outlook page says in words and sums, the same on every app. Pure.
 import type { Outlook, VendorOutlook } from '@handline/client';
 import { usd } from '#src/amounts.ts';
-import { APP_LOCALE, span } from '#src/time.ts';
+import { hourOfDay, span, weekday } from '#src/time.ts';
 
 /** The agents with a cost in the window, each one's total in the same order, and the grand total. */
 export function costByAgent(o: Outlook): { agents: string[]; sums: number[]; all: number } {
@@ -120,9 +120,7 @@ export function axisTicks(t0: number, t1: number, most = 8): { at: number; label
     if (d.getTime() < t0 || (short && d.getHours() % 6 !== 0)) continue;
     ticks.push({
       at: d.getTime(),
-      label: short
-        ? d.toLocaleTimeString(APP_LOCALE, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
-        : d.toLocaleDateString(APP_LOCALE, { weekday: 'short' }),
+      label: short ? hourOfDay(d) : weekday(d.toISOString()),
     });
   }
   const every = Math.ceil(ticks.length / Math.max(1, most));
