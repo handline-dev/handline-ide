@@ -32,7 +32,8 @@ import { FOCUSED, WINDOW } from '#src/ui/windows.ts';
 
 export type Dispatch = (a: Action) => void;
 /** What a tab bar's handle does, per pane; a place with its own (the town) gives it, else the whole tab bar moves within the layout. */
-export type Grip = (pane: Pane) => Omit<GripProps, 'label'>;
+/** `handle: false`: the tab bar has no handle (the town's window has one, on its first tab bar). */
+export type Grip = (pane: Pane) => Omit<GripProps, 'label'> & { handle?: boolean };
 /** A tab's icon in place of its kind's: the town shows a person's face on their chat. */
 export type IconFor = (opens: string | undefined) => ReactNode | undefined;
 
@@ -203,11 +204,13 @@ function PaneView({
       className={`relative flex min-h-0 min-w-0 flex-1 flex-col bg-bg text-fg outline-none ${focused || root.kind === 'pane' ? '' : 'unfocused'}`}
     >
       <div {...{ [PANE_BAR]: pane.id }} className="app-drag relative flex items-center border-b border-border bg-surface pr-2">
-        <PaneGrip
-          label={labelOf(current?.opens ?? '', nameOf) || 'Tab bar'}
-          carries={{ pane: pane.id, tab: pane.active, tabs: pane.tabs.map((t) => t.id) }}
-          {...grip(pane)}
-        />
+        {grip(pane).handle !== false && (
+          <PaneGrip
+            label={labelOf(current?.opens ?? '', nameOf) || 'Tab bar'}
+            carries={{ pane: pane.id, tab: pane.active, tabs: pane.tabs.map((t) => t.id) }}
+            {...grip(pane)}
+          />
+        )}
         {lead}
         <div ref={bar} className="relative min-w-0 flex-1 [&>[role=tablist]]:border-b-0" {...onBar.handlers}>
           <TabBar

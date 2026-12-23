@@ -141,7 +141,7 @@ export function useWindowGrip({
   return (pane) => {
     const side = sideOf(w, pane.id) ?? 'right';
     const full = w.fill === side;
-    const first = w[side] && panes(w[side].root)[0].id === pane.id;
+    const first = !!w[side] && panes(w[side].root)[0].id === pane.id;
     const both = !!w[other(side)];
     const alone = !!w[side] && panes(w[side].root).length === 1;
     const close = () => act({ type: 'closeTabs', pane: pane.id, tabs: pane.tabs.map((t) => t.id) });
@@ -150,7 +150,8 @@ export function useWindowGrip({
       lift(side);
       act(SWAP);
     };
-    const moveTo = (to: Side) => (to !== side && both ? swap() : place(all(pane), to));
+    // A window of several tab bars is carried whole, as a swap carries it; one tab bar alone is placed.
+    const moveTo = (to: Side) => (to !== side && (both || !alone) ? swap() : place(all(pane), to));
     // The window hides at the side it is let go by: carried to the other side first, as a swap carries it.
     const hideAt = (to: Side) => {
       if (to !== side) swap();
@@ -188,6 +189,7 @@ export function useWindowGrip({
       if (a && 'fill' in a) return act({ type: 'top', side });
       if (a) return 'hide' in a ? hideAt(a.hide) : swap();
       if (!drop) return;
+      if (!alone) return 'place' in drop && halfOf(at.x) !== side ? swap() : undefined;
       // A window carried whole to the empty other place slides there, as a swap carries it.
       if ('place' in drop && alone && !both && halfOf(at.x) !== side) return swap();
       if ('place' in drop) return place(all(pane), halfOf(at.x));
@@ -226,8 +228,9 @@ export function useWindowGrip({
       floatBox: (at: At) => boxOf(narrow ? 'right' : halfOf(at.x)),
       aim: showAim,
       onCarry: (carried) => carry(carried && !narrow ? side : null),
-      // Its window follows only a tab bar that is all of it: one of several leaves it where it is, to be let go on another of them.
-      onMove: narrow || !alone ? undefined : move,
+      // Only the first tab bar has a handle: it carries the whole window, however many tab bars it has.
+      handle: first,
+      onMove: narrow ? undefined : move,
       menu,
       splits: false,
       widen,
