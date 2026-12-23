@@ -58,13 +58,6 @@ export function programOf(gl: WebGL2RenderingContext, vertex: string, fragment: 
   return { program, ready, check };
 }
 
-/** A program of `vertex` and `fragment` to draw with at once: waited for and checked here. */
-export function programNow(gl: WebGL2RenderingContext, vertex: string, fragment: string) {
-  const made = programOf(gl, vertex, fragment);
-  made.check();
-  return made.program;
-}
-
 /** How often a program not yet ready is asked again, in ms. */
 const POLL_MS = 10;
 
