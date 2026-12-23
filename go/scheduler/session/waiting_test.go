@@ -18,6 +18,8 @@ func TestSummaryPicksTheFirstFieldThatSaysSomething(t *testing.T) {
 		{map[string]any{"command": "a\x1b[31mb\nc"}, "a [31mb c"},
 		{nil, ""},
 		{"plain", "plain"},
+		{true, "true"},
+		{[]any{1, "a"}, `[1, "a"]`},
 		{strings.Repeat("é", 200), strings.Repeat("é", 120)},
 	}
 	for _, c := range cases {

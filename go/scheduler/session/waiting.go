@@ -2,13 +2,9 @@ package session
 
 import (
 	"encoding/json"
-	"fmt"
 	"os"
-	"path/filepath"
-	"strings"
-	"unicode"
 
-	"github.com/handline/handline/go/kit/jsontext"
+	"github.com/handline/handline/go/kit/waitnote"
 )
 
 // An agent stopped at a permission prompt only the founder can answer. Such an agent emits no Stop, so its state stays RUNNING and
@@ -16,11 +12,6 @@ import (
 // answered take it away. A file, not a row: the clearing hook is PostToolUse, which fires on every tool call, so what it does when
 // nothing is waiting has to be one stat and no database. That only clears the one tool call it names; a prompt answered without ever
 // firing its own PostToolUse is caught at display time, in compose.
-
-// ShownChars is how much of a tool's input a wait shows.
-const ShownChars = 120
-
-var inputFields = []string{"command", "file_path", "path", "pattern", "url", "query", "description"}
 
 // MovedOnKinds is what proves the agent's own turn continued past the prompt that raised a wait, not merely that some other tool
 // call finished. Deliberately narrower than the agent-activity kinds: SubagentStop looks the same shape as PostToolUse, and one of
@@ -37,49 +28,10 @@ type Wait struct {
 	QuestionData          map[string]any
 }
 
-func (e *Env) waitFile(agent string) string { return filepath.Join(e.Home, "waiting", agent+".json") }
+func (e *Env) waitFile(agent string) string { return waitnote.File(e.Home, agent) }
 
-func printable(s string, n int) string {
-	var b []rune
-	for _, c := range s {
-		if unicode.IsPrint(c) {
-			b = append(b, c)
-		} else {
-			b = append(b, ' ')
-		}
-	}
-	if len(b) > n {
-		b = b[:n]
-	}
-	return string(b)
-}
-
-// Summary is the one line that says what the tool was asked to do, control characters flattened so it cannot draw over the screen
-// it is shown on.
-func Summary(toolInput any) string {
-	var text string
-	switch in := toolInput.(type) {
-	case map[string]any:
-		found := false
-		for _, k := range inputFields {
-			if v, ok := in[k].(string); ok && strings.TrimSpace(v) != "" {
-				text, found = v, true
-				break
-			}
-		}
-		if !found {
-			text = jsontext.Spaced(in, true, true)
-		}
-	case nil:
-	case string:
-		text = in
-	case bool:
-		text = map[bool]string{true: "True", false: "False"}[in]
-	default:
-		text = fmt.Sprint(in)
-	}
-	return printable(text, ShownChars)
-}
+// Summary is the one line that says what the tool was asked to do.
+func Summary(toolInput any) string { return waitnote.Summary(toolInput) }
 
 // ReadWait is the agent's wait file, nil when there is none.
 func (e *Env) ReadWait(agent string) *Wait {

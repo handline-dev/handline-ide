@@ -8,7 +8,7 @@
 here="$(cd "$(dirname "$0")" && pwd)"
 godir="$(cd "$here/../go" && pwd)"
 TOKENS=50
-CODE_MAX=12
+CODE_MAX=10
 TESTS_MAX=25
 AGENTCTL_CODE_MAX=0
 AGENTCTL_TESTS_MAX=2

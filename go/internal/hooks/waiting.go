@@ -7,54 +7,13 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
-	"unicode"
 
 	"github.com/handline/handline/go/kit/atomicfile"
-	"github.com/handline/handline/go/kit/jsontext"
+	"github.com/handline/handline/go/kit/waitnote"
 )
 
 // An agent stopped at a permission prompt only the founder can answer has one small file, home/waiting/<agent>.json:
 // written when the prompt is seen, taken away when it is answered.
-
-const shownChars = 120
-
-var inputFields = []string{"command", "file_path", "path", "pattern", "url", "query", "description"}
-
-func waitFile(home, agent string) string { return filepath.Join(home, "waiting", agent+".json") }
-
-// printable is s with every character that is not printable turned into a space, cut to shownChars.
-func printable(s string) string {
-	return cut(strings.Map(func(r rune) rune {
-		if unicode.IsPrint(r) {
-			return r
-		}
-		return ' '
-	}, s), shownChars)
-}
-
-// summary is the one line that says what the tool was asked to do.
-func summary(toolInput any) string {
-	text := ""
-	switch t := toolInput.(type) {
-	case nil:
-	case map[string]any:
-		found := false
-		for _, k := range inputFields {
-			if v, ok := t[k].(string); ok && strings.TrimSpace(v) != "" {
-				text, found = v, true
-				break
-			}
-		}
-		if !found {
-			text = jsontext.Spaced(t, true, true)
-		}
-	case string:
-		text = t
-	default:
-		text = jsontext.Spaced(t, true, true)
-	}
-	return printable(text)
-}
 
 // reason is the tool call's own stated reason, beside the command it explains, or "".
 func reason(toolInput any) string {
@@ -66,7 +25,7 @@ func reason(toolInput any) string {
 		return ""
 	}
 	if d, ok := m["description"].(string); ok {
-		return printable(d)
+		return waitnote.Printable(d)
 	}
 	return ""
 }
@@ -74,7 +33,7 @@ func reason(toolInput any) string {
 // noteWait records that the agent is at a permission prompt for this tool call. The event is already written, so a
 // failure here only loses the wait file.
 func noteWait(home, agent, tool string, toolInput any, afterEventID int64) {
-	data := map[string]any{"tool": tool, "command": summary(toolInput), "reason": reason(toolInput),
+	data := map[string]any{"tool": tool, "command": waitnote.Summary(toolInput), "reason": reason(toolInput),
 		"since": time.Now().Unix(), "after_event_id": afterEventID}
 	if m, ok := toolInput.(map[string]any); ok && tool == "AskUserQuestion" {
 		data["question_data"] = m
@@ -83,7 +42,7 @@ func noteWait(home, agent, tool string, toolInput any, afterEventID int64) {
 	if err != nil {
 		return
 	}
-	f := waitFile(home, agent)
+	f := waitnote.File(home, agent)
 	if os.MkdirAll(filepath.Dir(f), 0o755) != nil {
 		return
 	}
@@ -96,12 +55,12 @@ func noteWait(home, agent, tool string, toolInput any, afterEventID int64) {
 }
 
 // clearWait: the prompt is answered.
-func clearWait(home, agent string) { os.Remove(waitFile(home, agent)) }
+func clearWait(home, agent string) { os.Remove(waitnote.File(home, agent)) }
 
 // ReadWait is the agent's wait file as written by noteWait, or nil when there is none, it is not an object or it has no `since`.
 // Numbers come back as float64; WaitID reads the event id out.
 func ReadWait(home, agent string) map[string]any {
-	b, err := os.ReadFile(waitFile(home, agent))
+	b, err := os.ReadFile(waitnote.File(home, agent))
 	if err != nil {
 		return nil
 	}

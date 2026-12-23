@@ -18,6 +18,7 @@ import (
 	"github.com/handline/handline/go/kit/jsontext"
 	"github.com/handline/handline/go/kit/paths"
 	"github.com/handline/handline/go/kit/policy"
+	"github.com/handline/handline/go/kit/waitnote"
 )
 
 const hookKeep = policy.HookKeep
@@ -236,7 +237,7 @@ func apply(tx *sql.Tx, home, agent, event string, raw map[string]any, at int64, 
 		}
 	}
 	if event == "PermissionRequest" {
-		payload["command"] = summary(raw["tool_input"])
+		payload["command"] = waitnote.Summary(raw["tool_input"])
 		// Observation only: what a permission hook is told. Key names, no values.
 		if m, ok := raw["permission_mode"].(string); ok {
 			payload["permission_mode"] = cut(m, 40)
