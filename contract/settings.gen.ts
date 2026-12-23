@@ -17,8 +17,8 @@ export type SettingDef = {
 
 /** Every setting of the registry by key, in the order the screens list them. */
 export const SETTINGS = {
-  "model": { label: "Model", group: "Cost", scopes: ["cluster","agent"], kind: "text", default: "sonnet", surface: true, effect: "next_session" },
-  "effort": { label: "Effort", group: "Cost", scopes: ["cluster","agent"], kind: "choice", choices: ["low","medium","high","xhigh","max"], default: "medium", surface: true, effect: "next_session" },
+  "model": { label: "Model", group: "Runs on", scopes: ["cluster","agent"], kind: "text", default: "sonnet", surface: true, effect: "next_session" },
+  "effort": { label: "Effort", group: "Runs on", scopes: ["cluster","agent"], kind: "choice", choices: ["low","medium","high","xhigh","max"], default: "medium", surface: true, effect: "next_session" },
   "context_k": { label: "Context limit", group: "Cost", scopes: ["agent"], kind: "int", min: 20, max: 2000, default: 300, effect: "none" },
   "default_model_codex": { label: "Codex model", group: "Cost", scopes: ["cluster"], kind: "text", default: "", effect: "next_session" },
   "default_effort_codex": { label: "Codex effort", group: "Cost", scopes: ["cluster"], kind: "choice", choices: ["low","medium","high","xhigh","max"], default: "medium", effect: "next_session" },

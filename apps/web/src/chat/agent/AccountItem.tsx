@@ -13,7 +13,7 @@ import {
   useServes,
   useWrite,
 } from '@handline/app-data';
-import { ArrowLeftRight, ArrowRight, Ban, ChevronDown, ChevronRight, Gauge, TriangleAlert, KeyRound } from 'lucide-react';
+import { ArrowLeftRight, ArrowRight, Ban, ChevronDown, ChevronRight, Gauge, TriangleAlert, KeyRound, Check } from 'lucide-react';
 import { useState } from 'react';
 import { openMoveSwitch } from '#src/chat/agent/MoveSwitch.tsx';
 import { ToolLogo } from '#src/ui/ToolLogo.tsx';
@@ -96,11 +96,24 @@ function Windows({ account }: { account: Account }) {
   ));
 }
 
-/** "Move to another account", unfolding the other accounts in place, under a heading per tool (its own first), with the room each has
- *  left. One of its own tool moves on a click; another tool's opens the Switch modal, where the model it runs there is picked. The person's
- *  own accounts not logged in on the agent's device come last of their tool: each logs in there first. */
+/** "Move to another account", unfolding the other accounts in place. */
 function MoveTo({ agent, account }: { agent: string; account: string }) {
   const [open, setOpen] = useState(false);
+  const choices = useMoveChoices(agent, account);
+  if (!choices) return null;
+  return (
+    <>
+      <CardAction icon={open ? <ChevronDown size={14} /> : <ChevronRight size={14} />} onClick={() => setOpen(!open)}>
+        Move to another account
+      </CardAction>
+      {open && <MoveSections agent={agent} choices={choices} />}
+    </>
+  );
+}
+
+/** The accounts an agent may move to, by tool (its own first). `withCurrent`: its own account is in the list too, checked. Null while the
+ *  daemon does not serve a move or nothing is left to move to. */
+export function useMoveChoices(agent: string, account: string, { withCurrent = false }: { withCurrent?: boolean } = {}) {
   const accounts = useAccounts().data?.accounts ?? [];
   const served = useServes('agent.move').served;
   const titles = useAgentOptions(agent).data?.tool_models ?? [];
@@ -112,28 +125,45 @@ function MoveTo({ agent, account }: { agent: string; account: string }) {
     .filter((a) => a.name !== account && (!missing(a) || (!!device && mine.includes(a))))
     .sort((x, y) => Number(missing(x)) - Number(missing(y)));
   if (!served || !others.length) return null;
-  const tools = [...new Set(others.map((a) => a.vendor))].sort((x, y) => Number(y === vendor) - Number(x === vendor));
-  return (
-    <>
-      <CardAction icon={open ? <ChevronDown size={14} /> : <ChevronRight size={14} />} onClick={() => setOpen(!open)}>
-        Move to another account
-      </CardAction>
-      {open &&
-        tools.map((tool) => (
-          <div key={tool} className="flex flex-col">
-            <span className="flex items-center gap-1.5 pt-1 pb-0.5 pl-8 text-xs text-muted">
-              <ToolLogo tool={tool} size={12} />
-              {titles.find((m) => m.tool === tool)?.tool_title ?? tool}
-            </span>
-            {others
-              .filter((a) => a.vendor === tool)
-              .map((a) => (
-                <MoveRow key={a.name} agent={agent} to={a} across={tool !== vendor} loginOn={missing(a) ? device : undefined} />
-              ))}
-          </div>
+  const listed = withCurrent ? [...accounts.filter((a) => a.name === account), ...others] : others;
+  const tools = [...new Set(listed.map((a) => a.vendor))].sort((x, y) => Number(y === vendor) - Number(x === vendor));
+  return { accounts: listed, tools, titles, vendor, device, missing, account };
+}
+
+/** Under a heading per tool, with the room each account has left. One of its own tool moves on a click; another tool's opens the Switch modal,
+ *  where the model it runs there is picked. The person's own accounts not logged in on the agent's device come last of their tool: each logs
+ *  in there first. */
+export function MoveSections({
+  agent,
+  choices,
+  indent = true,
+}: {
+  agent: string;
+  choices: NonNullable<ReturnType<typeof useMoveChoices>>;
+  indent?: boolean;
+}) {
+  const { accounts, tools, titles, vendor, device, missing, account } = choices;
+  return tools.map((tool) => (
+    <div key={tool} className="flex flex-col">
+      <span className={`flex items-center gap-1.5 pt-1 pb-0.5 text-xs text-muted ${indent ? 'pl-8' : 'pl-2'}`}>
+        <ToolLogo tool={tool} size={12} />
+        {titles.find((m) => m.tool === tool)?.tool_title ?? tool}
+      </span>
+      {accounts
+        .filter((a) => a.vendor === tool)
+        .map((a) => (
+          <MoveRow
+            key={a.name}
+            agent={agent}
+            to={a}
+            across={tool !== vendor}
+            current={a.name === account}
+            indent={indent}
+            loginOn={missing(a) ? device : undefined}
+          />
         ))}
-    </>
-  );
+    </div>
+  ));
 }
 
 const MOVE_GO = { label: 'Log in and move', icon: <ArrowRight /> };
@@ -144,11 +174,16 @@ function MoveRow({
   agent,
   to,
   across,
+  current = false,
+  indent = true,
   loginOn,
 }: {
   agent: string;
   to: Account;
   across: boolean;
+  /** The account it runs on now: checked, not pressable. */
+  current?: boolean;
+  indent?: boolean;
   loginOn?: Pick<Node, 'id' | 'name' | 'online'>;
 }) {
   const login = useLoginWindow();
@@ -175,11 +210,11 @@ function MoveRow({
   return (
     <button
       type="button"
-      disabled={!!moving || !!why || login.busy}
+      disabled={current || !!moving || !!why || login.busy}
       title={why}
       aria-busy={busy}
       onClick={press}
-      className="flex h-7 w-full items-center justify-between gap-6 rounded-sm pr-2 pl-8 text-sm text-fg outline-none hover:bg-hover focus-visible:bg-hover disabled:cursor-not-allowed disabled:text-muted disabled:hover:bg-transparent"
+      className={`flex h-7 w-full items-center justify-between gap-6 rounded-sm pr-2 ${indent ? 'pl-8' : 'pl-2'} text-sm text-fg outline-none hover:bg-hover focus-visible:bg-hover disabled:cursor-not-allowed disabled:hover:bg-transparent ${current ? '' : 'disabled:text-muted'}`}
     >
       {to.label}
       <span className="grid text-xs text-muted tabular-nums">
@@ -194,15 +229,22 @@ function MoveRow({
             </span>
           ) : loginOn ? (
             `Not logged in on ${loginOn.name}`
+          ) : current ? (
+            to.five_hour && `${shownLeftOfUsed(to.five_hour.used_pct)}% left`
           ) : (
             to.five_hour && paceWord(to.five_hour)
           )}
         </span>
         {busy && <Spinner size={12} className="col-start-1 row-start-1 justify-self-end" />}
       </span>
+      {current && <Check size={14} className="-ml-4 shrink-0 text-muted" aria-label="current" />}
     </button>
   );
 }
+
+/** "5-hour 12% left" of an account, nothing when it has no 5-hour window. */
+export const fiveHourLeft = (a: Account | undefined) =>
+  a?.five_hour ? `5-hour ${shownLeftOfUsed(a.five_hour.used_pct)}% left` : undefined;
 
 /** A window's verdict as the status bar says it. */
 const paceWord = (w: Window): string => (outlookTone(w) === 'ok' ? 'On pace' : 'Runs out before reset');

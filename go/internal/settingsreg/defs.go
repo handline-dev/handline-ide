@@ -154,8 +154,8 @@ func rule(key, label, group, kind string) Def {
 // Defs is every setting, in the order the screens list them.
 var Defs = []Def{
 	// Cost
-	surface(newAgents("model", config.NewModel["claude"].Key, "Model", "Cost")),
-	surface(newAgents("effort", config.NewEffort["claude"].Key, "Effort", "Cost")),
+	surface(newAgents("model", config.NewModel["claude"].Key, "Model", "Runs on")),
+	surface(newAgents("effort", config.NewEffort["claude"].Key, "Effort", "Runs on")),
 	ranged(field("context_k", "Context limit", "Cost", Int, int64(team.ContextTokens/1000)), ContextKMin, ContextKMax),
 	cfg(config.NewModel["codex"].Key, "Codex model", "Cost", only),
 	cfg(config.NewEffort["codex"].Key, "Codex effort", "Cost", only),

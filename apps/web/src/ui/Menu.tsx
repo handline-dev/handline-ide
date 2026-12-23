@@ -36,9 +36,11 @@ export function MenuAt({
   anchor,
   open,
   onOpenChange,
+  align = 'center',
   children,
 }: {
   anchor: RefObject<Element | null>;
+  align?: 'start' | 'center' | 'end';
   open: boolean;
   onOpenChange: (open: boolean) => void;
   children: ReactNode;
@@ -46,7 +48,7 @@ export function MenuAt({
   return (
     <M.Root open={open} onOpenChange={onOpenChange}>
       <M.Portal>
-        <M.Positioner side="bottom" align="center" anchor={anchor} sideOffset={4} collisionPadding={8} className="z-50">
+        <M.Positioner side="bottom" align={align} anchor={anchor} sideOffset={4} collisionPadding={8} className="z-50">
           <M.Popup className={`${floatingSurface} min-w-40 p-1`}>{children}</M.Popup>
         </M.Positioner>
       </M.Portal>

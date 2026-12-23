@@ -15,6 +15,7 @@ import { useRest } from '#src/layout/useRest.ts';
 import { spring } from '#src/motion.ts';
 import { DeviceLine } from '#src/settings/DeviceControls.tsx';
 import { useAgentDevice } from '#src/settings/data/devices.ts';
+import { RunsLine } from '#src/sidebar/RunsLine.tsx';
 import { BesideCount, BesideList, ScreenMark, type Merged } from '#src/sidebar/Beside.tsx';
 import { markOf, Row } from '#src/sidebar/Row.tsx';
 import { drag, endDrag, startDrag } from '#src/sidebar/Section.tsx';
@@ -44,17 +45,20 @@ function AgentRowCard({ agent, children }: { agent: Merged; children: ReactNode 
   const jobs = agent.background ?? [];
   const tasks = !!agent.task || !!agent.beside?.length;
   const why = !!waitsOf(agent) || !!holdLine(agent);
+  const runs = !!agent.model || !!agent.account;
+  const bare = ![why, tasks, !!device, runs, jobs.length > 0].some(Boolean);
   const rule = '-mx-1 mt-1 border-t border-border px-1 pt-1';
   return (
-    <HoverCard side="right" off={!why && !tasks && !device && jobs.length === 0} trigger={<div>{children}</div>}>
+    <HoverCard side="right" off={bare} trigger={<div>{children}</div>}>
       <RowWhy agent={agent} />
       {tasks && (
         <div className={why ? rule : undefined}>
           <BesideList agent={agent} />
         </div>
       )}
-      {(device || jobs.length > 0) && (
+      {(device || jobs.length > 0 || runs) && (
         <div className={why || tasks ? rule : undefined}>
+          <RunsLine agent={agent} />
           {device && <DeviceLine device={device} />}
           {jobs.length > 0 && <JobList jobs={jobs} />}
         </div>

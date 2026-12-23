@@ -1,5 +1,5 @@
 // Settings' Model: the chip menu's list of models, opened from a field.
-import { listedModel, modelGroups, modelWord, saysTool, toolOfModel } from '@handline/app-core/shared';
+import { listedModel, modelGroups, modelWord, toolOfModel } from '@handline/app-core/shared';
 import { EFFORTS, useAgentOptions } from '@handline/app-data';
 import { ChevronDown } from 'lucide-react';
 import { ModelItems } from '#src/models/ModelItems.tsx';
@@ -37,7 +37,7 @@ export function ModelSelect({
             disabled={disabled || !options.data}
             className={`${control} flex items-center gap-1.5 text-left`}
           >
-            {saysTool(tools, [own]) && <ToolLogo tool={own} size={14} />}
+            <ToolLogo tool={own} size={14} brand />
             <span className="min-w-0 flex-1 truncate">{value ? modelWord(value, listed) : 'None'}</span>
             <ChevronDown size={14} className="shrink-0 text-muted" />
           </button>

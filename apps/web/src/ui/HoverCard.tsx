@@ -16,7 +16,7 @@ import {
 import { floatingSurface } from '#src/ui/Popover.tsx';
 
 /** Closes the hover card it is called in: a row that hands on to something of its own (a modal). */
-const CloseCard = createContext<() => void>(() => {});
+export const CloseCard = createContext<() => void>(() => {});
 export const useCloseCard = () => useContext(CloseCard);
 
 /** A panel open while the pointer rests on `trigger` or the panel, usable like a menu. A trigger's click is its own; with `pin`, a click
