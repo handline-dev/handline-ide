@@ -2,7 +2,7 @@
 /* eslint-disable */
 import type { DocUpdate } from './repos.ts';
 import type { ScreenBox, ScreenHolder, ScreenInput, ScreenSource } from './screen.ts';
-import type { RequestsCounts, RequestsDecision, RequestsViewRow } from './tasks.ts';
+import type { EndedRequest, RequestsCounts, RequestsDecision, RequestsViewRow } from './tasks.ts';
 import type { Proposal } from './team.ts';
 import type { TerminalRun } from './terminal.ts';
 import type { SettingKey } from '../settings.gen.ts';
@@ -834,6 +834,8 @@ export type RequestsChange = {
     /** The whole decided page, only when it changed; with decided_more. */
     decided?: RequestsDecision[];
     decided_more?: boolean;
+    /** The whole ended list, only when it changed. */
+    ended?: EndedRequest[];
   };
   /** The stream cursor of the moment the change was read at; a client whose own read began at or after it already has what it says. Absent on a daemon that does not say: the event's own cursor stands then. */
   at?: number;

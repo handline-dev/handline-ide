@@ -31,7 +31,13 @@ function sections(answer: Record<string, unknown>, names: string[]) {
 function forYouCarried(d: ModuleHost, { type, data }: Event, person: string): Record<string, unknown> {
   const v = requestsView(d, {}, person) as Record<string, unknown> & { counts: { turn: number } };
   const requests = {
-    view: { ...sections(v, ['turn', 'alerts', 'running', 'later']), counts: v.counts, decided: v.decided, decided_more: v.decided_more },
+    view: {
+      ...sections(v, ['turn', 'alerts', 'running', 'later']),
+      counts: v.counts,
+      decided: v.decided,
+      decided_more: v.decided_more,
+      ended: v.ended,
+    },
   };
   return { ...data, ...(type !== 'for_you.changed' && { count: v.counts.turn }), requests };
 }

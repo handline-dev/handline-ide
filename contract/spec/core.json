@@ -4129,6 +4129,13 @@
        },
        "decided_more": {
         "type": "boolean"
+       },
+       "ended": {
+        "type": "array",
+        "items": {
+         "$ref": "#/components/schemas/EndedRequest"
+        },
+        "description": "The whole ended list, only when it changed."
        }
       },
       "required": [

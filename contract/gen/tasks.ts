@@ -707,7 +707,7 @@ export type RequestsViewRow = PendingRequest & {
 
 /** One decision of the founder's, in requests.view decided. */
 export type RequestsDecision = {
-  kind: "task" | "proposal" | "warning";
+  kind: "task" | "proposal" | "warning" | "request";
   /** When it was decided: Task.decided.at, the proposal's settled, or the warning's answer at. */
   at: Timestamp;
   /** The task the founder answered a turn of, for kind task, with the Task fields its line draws; else null. */
@@ -734,8 +734,28 @@ export type RequestsDecision = {
   proposal: Proposal | null;
   /** The warning on the founder's turn they answered, for kind warning; else null. */
   warning: WarningAnswer | null;
-  /** The task ended within 30 days and after the founder last opened it (task.seen marks its result seen); never for a proposal or a warning. */
+  /** The ended request, for kind request (one the founder has seen); absent for the other kinds. */
+  request?: EndedRequest;
+  /** The task ended within 30 days and after the founder last opened it (task.seen marks its result seen); never for a proposal, a warning or an ended request. */
   new: boolean;
+};
+
+/** A request of the founder's whose whole tree has ended: the root (a task a message of theirs made, or they opened) and the tasks that serve it. A root done with a task handed on is open until that task ends. */
+export type EndedRequest = {
+  /** The root: the task that is the request. */
+  task: number;
+  /** The root's title, on one line. */
+  title: string;
+  /** How the root ended. */
+  state: "done" | "discarded";
+  /** When the request ended: the last end in its tree. */
+  at: Timestamp;
+  /** The agent key of the task that ended last: its assignee, or who discarded it. */
+  by: AgentRef | PersonRef;
+  /** That task's done evidence, or its discard reason, on one line; empty when it has none. */
+  line: string;
+  /** True until the founder opens the root or the task that ended last (task.seen), or when it ended before the seen floor. */
+  unseen: boolean;
 };
 
 /** The founder's answer to a warning on their turn, kept with what it was when they answered. */
@@ -759,7 +779,9 @@ export type RequestsView = {
   running: RequestsViewRow[];
   /** The rows put off whose time has not come, by the founder (NavPrefs.later) or by the agent that dated its ask (task.comment.add from), each with later: the soonest back first, one that waits for a task after them. A row comes back to turn when its time passes, its task ends or a new ask is made on it, with last_at when it came back; a task with a row in turn is not here. */
   later: RequestsViewRow[];
-  /** The founder's newest decided_limit decisions, newest first: the tasks they answered a turn of, the proposals they settled (approved, rejected or failed to apply) and the warnings they dismissed. */
+  /** The requests of the founder's that ended within 30 days and that they have not seen, newest end first, each new in counts.new; seen, one is a decision of kind request. A root they decided on is a decision, not here. */
+  ended: EndedRequest[];
+  /** The founder's newest decided_limit decisions, newest first: the tasks they answered a turn of, the proposals they settled (approved, rejected or failed to apply), the warnings they dismissed and the ended requests they have seen. */
   decided: RequestsDecision[];
   /** Older decisions are left: a larger decided_limit reads them. */
   decided_more: boolean;

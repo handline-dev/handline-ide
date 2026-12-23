@@ -2808,7 +2808,8 @@
       "enum": [
        "task",
        "proposal",
-       "warning"
+       "warning",
+       "request"
       ]
      },
      "at": {
@@ -2905,9 +2906,13 @@
       ],
       "description": "The warning on the founder's turn they answered, for kind warning; else null."
      },
+     "request": {
+      "$ref": "#/components/schemas/EndedRequest",
+      "description": "The ended request, for kind request (one the founder has seen); absent for the other kinds."
+     },
      "new": {
       "type": "boolean",
-      "description": "The task ended within 30 days and after the founder last opened it (task.seen marks its result seen); never for a proposal or a warning."
+      "description": "The task ended within 30 days and after the founder last opened it (task.seen marks its result seen); never for a proposal, a warning or an ended request."
      }
     },
     "required": [
@@ -2919,6 +2924,57 @@
      "new"
     ],
     "description": "One decision of the founder's, in requests.view decided."
+   },
+   "EndedRequest": {
+    "type": "object",
+    "properties": {
+     "task": {
+      "type": "integer",
+      "description": "The root: the task that is the request."
+     },
+     "title": {
+      "type": "string",
+      "description": "The root's title, on one line."
+     },
+     "state": {
+      "type": "string",
+      "enum": [
+       "done",
+       "discarded"
+      ],
+      "description": "How the root ended."
+     },
+     "at": {
+      "$ref": "#/components/schemas/Timestamp",
+      "description": "When the request ended: the last end in its tree."
+     },
+     "by": {
+      "type": "string",
+      "description": "The agent key of the task that ended last: its assignee, or who discarded it.",
+      "x-ref": [
+       "agent",
+       "person"
+      ]
+     },
+     "line": {
+      "type": "string",
+      "description": "That task's done evidence, or its discard reason, on one line; empty when it has none."
+     },
+     "unseen": {
+      "type": "boolean",
+      "description": "True until the founder opens the root or the task that ended last (task.seen), or when it ended before the seen floor."
+     }
+    },
+    "required": [
+     "task",
+     "title",
+     "state",
+     "at",
+     "by",
+     "line",
+     "unseen"
+    ],
+    "description": "A request of the founder's whose whole tree has ended: the root (a task a message of theirs made, or they opened) and the tasks that serve it. A root done with a task handed on is open until that task ends."
    },
    "WarningAnswer": {
     "type": "object",
@@ -2981,12 +3037,19 @@
       },
       "description": "The rows put off whose time has not come, by the founder (NavPrefs.later) or by the agent that dated its ask (task.comment.add from), each with later: the soonest back first, one that waits for a task after them. A row comes back to turn when its time passes, its task ends or a new ask is made on it, with last_at when it came back; a task with a row in turn is not here."
      },
+     "ended": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/EndedRequest"
+      },
+      "description": "The requests of the founder's that ended within 30 days and that they have not seen, newest end first, each new in counts.new; seen, one is a decision of kind request. A root they decided on is a decision, not here."
+     },
      "decided": {
       "type": "array",
       "items": {
        "$ref": "#/components/schemas/RequestsDecision"
       },
-      "description": "The founder's newest decided_limit decisions, newest first: the tasks they answered a turn of, the proposals they settled (approved, rejected or failed to apply) and the warnings they dismissed."
+      "description": "The founder's newest decided_limit decisions, newest first: the tasks they answered a turn of, the proposals they settled (approved, rejected or failed to apply), the warnings they dismissed and the ended requests they have seen."
      },
      "decided_more": {
       "type": "boolean",
@@ -3001,6 +3064,7 @@
      "alerts",
      "running",
      "later",
+     "ended",
      "decided",
      "decided_more",
      "counts"

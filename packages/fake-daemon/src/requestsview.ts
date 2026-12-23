@@ -120,6 +120,7 @@ export function requestsView(d: ModuleHost, p: Record<string, unknown>, person: 
     alerts,
     running,
     later: put,
+    ended: [],
     // the newest limit of all, as the daemon has it
     decided: all.slice(0, limit as number),
     decided_more: !!page.more || all.length > (limit as number),

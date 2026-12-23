@@ -74,7 +74,19 @@ func (e *Env) view(limit int64, forYou []map[string]any, light bool) (map[string
 	if err != nil {
 		return nil, err
 	}
-	news := len(fresh)
+	endedAll, err := e.endedRequests(time.Now().Unix())
+	if err != nil {
+		return nil, err
+	}
+	ended, seenEnded := []map[string]any{}, []endedRequest{}
+	for _, x := range endedAll {
+		if x.unseen {
+			ended = append(ended, x.view())
+		} else {
+			seenEnded = append(seenEnded, x)
+		}
+	}
+	news := len(fresh) + len(ended)
 	for _, rows := range [][]map[string]any{turn, alerts, running, p.later} {
 		for _, r := range rows {
 			if err := e.viewRow(r, b, proposals); err != nil {
@@ -87,7 +99,7 @@ func (e *Env) view(limit int64, forYou []map[string]any, light bool) (map[string
 			news++
 		}
 	}
-	decided, more, err := e.decided(c, limit, all, light, fresh)
+	decided, more, err := e.decided(c, limit, all, light, fresh, seenEnded)
 	if err != nil {
 		return nil, err
 	}
@@ -105,7 +117,7 @@ func (e *Env) view(limit int64, forYou []map[string]any, light bool) (map[string
 			workspaces[ws] = n + 1
 		}
 	}
-	out := map[string]any{"turn": turn, "alerts": alerts, "running": running, "later": p.later, "decided": decided, "decided_more": more,
+	out := map[string]any{"turn": turn, "alerts": alerts, "running": running, "later": p.later, "ended": ended, "decided": decided, "decided_more": more,
 		"counts": map[string]any{"turn": len(turn), "by": by, "new": news, "workspaces": workspaces}}
 	return out, nil
 }
@@ -163,7 +175,7 @@ func (e *Env) viewRow(r map[string]any, b *board, proposals map[string]map[strin
 
 // decided is the founder's newest limit decisions, newest first, of the tasks they answered and the proposals they settled, and whether
 // older ones are left. A task's is new when it is in fresh; a proposal's never is.
-func (e *Env) decided(c *rpc.Conn, limit int64, all []proposal, light bool, fresh map[int64]bool) ([]map[string]any, bool, error) {
+func (e *Env) decided(c *rpc.Conn, limit int64, all []proposal, light bool, fresh map[int64]bool, seenEnded []endedRequest) ([]map[string]any, bool, error) {
 	// The newest decisions by their events, once over the decision events: tasks.list's decided order works it out per task.
 	newest, err := query(e.DB, "SELECT "+eventTask+" AS task, MAX(id) AS at FROM events WHERE agent = ? AND "+decisionSQL+
 		" GROUP BY 1 HAVING task IS NOT NULL ORDER BY at DESC LIMIT ?", e.person(), limit+1)
@@ -199,7 +211,7 @@ func (e *Env) decided(c *rpc.Conn, limit int64, all []proposal, light bool, fres
 		return out, more, nil
 	}
 	if len(ids) == 0 {
-		return e.settledDecisions(out, more, limit, all)
+		return e.settledDecisions(out, more, limit, all, seenEnded)
 	}
 	got, err := e.tasksList(c, map[string]any{"ids": ids})
 	if err != nil {
@@ -218,12 +230,12 @@ func (e *Env) decided(c *rpc.Conn, limit int64, all []proposal, light bool, fres
 		}
 		out = append(out, map[string]any{"kind": "task", "at": at, "task": shown, "proposal": nil, "warning": nil, "new": fresh[num(t["id"])]})
 	}
-	return e.settledDecisions(out, more, limit, all)
+	return e.settledDecisions(out, more, limit, all, seenEnded)
 }
 
 // settledDecisions adds the proposals the founder settled and the warnings they answered to the task decisions in out and keeps the
 // newest limit of all.
-func (e *Env) settledDecisions(out []map[string]any, more bool, limit int64, all []proposal) ([]map[string]any, bool, error) {
+func (e *Env) settledDecisions(out []map[string]any, more bool, limit int64, all []proposal, seenEnded []endedRequest) ([]map[string]any, bool, error) {
 	for _, x := range all {
 		if x.state != "approved" && x.state != "rejected" || e.running(x) {
 			continue
@@ -234,6 +246,9 @@ func (e *Env) settledDecisions(out []map[string]any, more bool, limit int64, all
 			continue
 		}
 		out = append(out, map[string]any{"kind": "proposal", "at": at, "task": nil, "proposal": v, "warning": nil, "new": false})
+	}
+	for _, x := range seenEnded {
+		out = append(out, map[string]any{"kind": "request", "at": ts(x.at), "task": nil, "proposal": nil, "warning": nil, "request": x.view(), "new": false})
 	}
 	answers, err := e.warningAnswers(limit + 1)
 	if err != nil {

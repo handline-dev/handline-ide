@@ -7,12 +7,15 @@ import (
 )
 
 // requestsChange is RequestsChange: what turns the answer of requests.view in before (reads.Env.RequestsNow; nil: none) into the one in
-// now. Each section is its rows' keys in order and the rows new to it or changed, with the counts, and the decided page when that changed.
+// now. Each section is its rows' keys in order and the rows new to it or changed, with the counts, and the decided page and the ended requests when they changed.
 func requestsChange(before, now map[string]any) map[string]any {
 	v := map[string]any{"counts": now["counts"]}
 	v["order"], v["rows"] = sectionsChange(before, now, "turn", "alerts", "running", "later")
 	if before == nil || encoded(before["decided"]) != encoded(now["decided"]) || before["decided_more"] != now["decided_more"] {
 		v["decided"], v["decided_more"] = now["decided"], now["decided_more"]
+	}
+	if before == nil || encoded(before["ended"]) != encoded(now["ended"]) {
+		v["ended"] = now["ended"]
 	}
 	return map[string]any{"view": v}
 }
