@@ -50,7 +50,7 @@ export function LoginWindow({ title, count, size, url, who, offline, error, fail
   const said = (
     <>
       {offline && !failed && (
-        <p role="status" className="flex items-center gap-1.5 text-sm text-warning">
+        <p role="status" className="flex items-center gap-1.5 text-sm text-warning-text">
           <TriangleAlert size={14} className="shrink-0" aria-hidden />
           {offline} is offline
         </p>

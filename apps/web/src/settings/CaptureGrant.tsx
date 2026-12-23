@@ -13,7 +13,7 @@ export function CaptureGrant({ agent }: { agent: string }) {
   return (
     <Section title="This Mac">
       <div className="flex min-h-11 items-center gap-2 border-b border-border py-1.5 text-sm">
-        <TriangleAlert size={14} className="shrink-0 text-warning" />
+        <TriangleAlert size={14} className="shrink-0 text-warning-text" />
         <span className="min-w-0 flex-1 text-fg">Window capture needs Screen Recording</span>
         <button
           type="button"

@@ -71,18 +71,23 @@ export function Tab({
     <div
       ref={el}
       {...spring.props}
-      role="tab"
       draggable={draggable}
       onDragStart={draggable ? onDragStart : undefined}
       onDragEnd={onDragEnd}
-      aria-selected={active}
       onClick={onPress ?? onSelect}
       className={`group relative flex h-7 select-none max-w-48 min-w-20 shrink-0 cursor-default items-center gap-1 rounded-md text-sm ${
         closable ? 'pr-1.5 pl-3' : 'px-2.5'
       } ${look} ${faded ? 'opacity-35' : ''}`}
     >
-      {tab.icon && <span className="grid shrink-0 place-items-center text-muted">{tab.icon}</span>}
-      <span className="flex-1 truncate">{tab.label ?? tab.title}</span>
+      <button
+        type="button"
+        role="tab"
+        aria-selected={active}
+        className="flex min-w-0 flex-1 cursor-default items-center gap-1 rounded-md text-left outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
+      >
+        {tab.icon && <span className="grid shrink-0 place-items-center text-muted">{tab.icon}</span>}
+        <span className="flex-1 truncate">{tab.label ?? tab.title}</span>
+      </button>
       {tab.mark}
       {tab.dot}
       {closable && (

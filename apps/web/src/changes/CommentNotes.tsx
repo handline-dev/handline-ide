@@ -129,7 +129,7 @@ export function Draft({ c, commenting, path }: { c: LineComment; commenting: Com
 const LOOK: Record<SentOutcome, { line: string; tag: string; word: string }> = {
   sent: { line: 'border-border', tag: 'text-muted', word: 'Sent' },
   changed: { line: 'border-success', tag: 'text-success', word: 'Changed' },
-  unchanged: { line: 'border-warning', tag: 'text-warning', word: 'Not changed' },
+  unchanged: { line: 'border-warning', tag: 'text-warning-text', word: 'Not changed' },
 };
 
 /** A sent comment under its lines: its words, grey, and what became of the lines. One not changed opens again as a draft on a press. */

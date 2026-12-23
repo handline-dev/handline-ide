@@ -130,7 +130,7 @@ export function Changes({ agent }: { agent: string }) {
               }}
             />
           )}
-          {diff.data?.truncated && <p className="text-xs text-warning">Changes cut off here</p>}
+          {diff.data?.truncated && <p className="text-xs text-warning-text">Changes cut off here</p>}
         </div>
       </ScrollFade>
       <div ref={setSlot} />

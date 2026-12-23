@@ -357,7 +357,7 @@ function BytesTab({
           />
         )}
         {skeleton && <Rows />}
-        <div className="grid-status px-2.5 pb-1.5 text-xs text-warning empty:hidden">
+        <div className="grid-status px-2.5 pb-1.5 text-xs text-warning-text empty:hidden">
           {note}
           {refused || (takeInput.error ? `Could not take the input: ${reasonOf(takeInput.error)}` : '')}
           {failed && (

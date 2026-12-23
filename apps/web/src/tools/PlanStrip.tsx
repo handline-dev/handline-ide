@@ -20,7 +20,7 @@ import { Button } from '#src/ui/Button.tsx';
 import { Face, FaceName } from '#src/ui/Face.tsx';
 import { look } from '#src/ui/taskLook.tsx';
 
-const TONE = { merged: 'text-muted', you: 'text-warning', working: 'text-success', waiting: 'text-muted', draft: 'text-muted' };
+const TONE = { merged: 'text-muted', you: 'text-warning-text', working: 'text-success', waiting: 'text-muted', draft: 'text-muted' };
 const BAR = [
   ['merged', 'bg-muted'],
   ['you', 'bg-warning'],
@@ -77,7 +77,7 @@ export function PlanStrip({ t }: { t: TaskDetail }) {
             {head.merged}/{head.total}
           </span>
           {unshown > 0 && (
-            <span className="flex shrink-0 items-center gap-1 text-warning">
+            <span className="flex shrink-0 items-center gap-1 text-warning-text">
               <CircleAlert size={14} />
               {unshown} open
             </span>

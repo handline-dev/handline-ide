@@ -29,7 +29,7 @@ export function AlertsButton({ bar }: { bar: RefObject<HTMLDivElement | null> })
       onOpenChange={setShown}
       trigger={
         <button type="button" className="flex items-center gap-1 text-fg" aria-label={`Alerts, ${count}`}>
-          <BellRing size={14} className={down ? 'text-danger' : 'text-warning'} />
+          <BellRing size={14} className={down ? 'text-danger' : 'text-warning-text'} />
           <span className="tabular-nums">{count}</span>
         </button>
       }

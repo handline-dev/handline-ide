@@ -68,7 +68,7 @@ function NextLine({ tools }: { tools: Named[] }) {
 function Said({ paid, lost }: { paid: string | null; lost: string | null }) {
   return (
     <>
-      {paid && <span className="text-warning">{paid}</span>}
+      {paid && <span className="text-warning-text">{paid}</span>}
       {paid && lost && ' · '}
       {lost}
     </>
@@ -103,7 +103,7 @@ function ToolLine({ t, out, pace }: { t: ToolView; out: string | null; pace: Pac
           {lookOf(t.vendor).name}
           {' · '}
           {pace ? (
-            <span className={pace.ahead ? 'text-warning' : undefined}>{paceAndEnd(pace, out)}</span>
+            <span className={pace.ahead ? 'text-warning-text' : undefined}>{paceAndEnd(pace, out)}</span>
           ) : (
             <span className="font-normal text-muted">{t.outlook?.read_at ? 'No current reading' : 'No reading yet'}</span>
           )}

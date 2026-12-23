@@ -68,7 +68,7 @@ function OpenTown({ workspace }: { workspace: string }) {
 }
 
 const Warn = ({ children }: { children: ReactNode }) => (
-  <span className="text-warning">
+  <span className="text-warning-text">
     <TriangleAlert size={12} className="mr-1 inline" aria-hidden />
     {children}
   </span>

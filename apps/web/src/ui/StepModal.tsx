@@ -118,7 +118,7 @@ const FINISH_MS = 2500;
 function Finished({ icon: Icon, tone = 'success', children }: { icon: LucideIcon; tone?: 'success' | 'warning'; children: ReactNode }) {
   return (
     <div role="status" className="flex flex-col items-center gap-3 py-6 text-center text-sm text-fg">
-      <Icon size={48} strokeWidth={1.5} className={tone === 'success' ? 'text-success' : 'text-warning'} />
+      <Icon size={48} strokeWidth={1.5} className={tone === 'success' ? 'text-success' : 'text-warning-text'} />
       {children}
     </div>
   );

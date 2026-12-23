@@ -87,7 +87,7 @@ export function ClusterRow({
         <MachineMarks r={r} />
         {othersDevice(r) && <PersonMark person={r.person ?? ''} size={13} />}
         {!on && (
-          <span className="flex shrink-0 items-center gap-1 text-warning">
+          <span className="flex shrink-0 items-center gap-1 text-warning-text">
             <TriangleAlert size={12} />
             offline
           </span>
@@ -113,7 +113,7 @@ export function ClusterRow({
               {restart ? 'Restart' : 'Update'}
             </Button>
           ) : othersDevice(r) && r.behind ? (
-            <span className="flex items-center gap-1 text-warning">
+            <span className="flex items-center gap-1 text-warning-text">
               <TriangleAlert size={14} />
               Other version
             </span>
@@ -139,7 +139,7 @@ export function Bar({ pct, label }: { pct: number; label: string }) {
         <span className={`block h-full ${hot ? 'bg-warning' : 'bg-fg/70'}`} style={{ width: `${Math.min(pct, 100)}%` }} />
       </span>
       <span className="w-8 text-right tabular-nums text-fg">{pct}%</span>
-      {hot && <TriangleAlert size={14} aria-label="High" className="shrink-0 text-warning" />}
+      {hot && <TriangleAlert size={14} aria-label="High" className="shrink-0 text-warning-text" />}
     </span>
   );
 }

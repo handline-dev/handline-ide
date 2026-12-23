@@ -21,6 +21,8 @@
   --color-accent-fg: var(--accent-fg);
   --color-danger: var(--danger);
   --color-warning: var(--warning);
+  /* Warning as words or a mark on the page: the fill's amber is 2.3:1 on white, so the light scheme darkens it. */
+  --color-warning-text: var(--warning-text);
   /* Words on a warning fill (the bar while the master cannot be reached): dark in both schemes, as the fill is light in both. */
   --color-warning-fg: oklch(0.2 0 0);
   --color-success: var(--success);
@@ -83,6 +85,7 @@
   --accent-fg: oklch(1 0 0);
   --danger: oklch(0.58 0.21 27);
   --warning: oklch(0.75 0.16 75);
+  --warning-text: oklch(0.5 0.12 70);
   --success: oklch(0.6 0.15 150);
   --series-1: oklch(0.6 0.15 255);
   --series-2: oklch(0.62 0.12 190);
@@ -113,6 +116,7 @@
   --accent-fg: oklch(0.15 0 0);
   --danger: oklch(0.68 0.19 27);
   --warning: oklch(0.8 0.15 75);
+  --warning-text: var(--warning);
   --success: oklch(0.7 0.14 150);
   --series-1: oklch(0.7 0.14 255);
   --series-2: oklch(0.72 0.11 190);

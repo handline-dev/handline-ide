@@ -52,7 +52,7 @@ const KIND: Record<PendingRequest['kind'], typeof HardDrive> = {
 function turnIcon(p: PendingRequest): ReactNode {
   if (p.warning) {
     const W = WARN[p.warning.kind];
-    return <W size={16} className="text-warning" />;
+    return <W size={16} className="text-warning-text" />;
   }
   const K = p.source === 'proposal' ? Lightbulb : KIND[p.kind];
   return <K size={16} className="text-muted" />;
@@ -64,7 +64,7 @@ function subjectIcon(p: PendingRequest): ReactNode {
   if (p.task !== null && p.kind !== 'warning' && isPersonKey(p.agent)) return <AtSign size={16} className="text-muted" />;
   if (p.task !== null) return <ListChecks size={16} className="text-muted" />;
   if (p.source === 'proposal') return <Lightbulb size={16} className="text-muted" />;
-  if (p.warning?.kind === 'login') return <UserRound size={16} className="text-warning" />;
+  if (p.warning?.kind === 'login') return <UserRound size={16} className="text-warning-text" />;
   return turnIcon(p);
 }
 

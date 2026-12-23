@@ -82,7 +82,7 @@ export function SwitchWait({ agent }: { agent: string }) {
     <div className="mb-2 flex min-w-0 flex-col gap-2 text-sm">
       {!best && (
         <div role="status" className="flex min-h-7 min-w-0 items-center gap-2 px-1 text-muted" title={until}>
-          <Clock size={14} className="shrink-0 text-warning" />
+          <Clock size={14} className="shrink-0 text-warning-text" />
           <span className="min-w-0 truncate">
             <button
               type="button"
@@ -98,7 +98,7 @@ export function SwitchWait({ agent }: { agent: string }) {
       {/* The wait is not the end: whenever another account is there, the line offers it. */}
       {best && (
         <div role="status" className="flex min-w-0 items-center gap-2 px-1" title={offer?.text ?? until}>
-          <Clock size={14} className="shrink-0 text-warning" />
+          <Clock size={14} className="shrink-0 text-warning-text" />
           <span className="min-w-0 flex-1 truncate text-muted">{offer?.title ?? wait}</span>
           <SwitchPick rows={rows} pending={switchNow.isPending} go={go} />
         </div>
@@ -286,7 +286,7 @@ function MoveFailed({ agent, at, failed }: { agent: string; at: string; failed?:
   const go = (account: string) => run(VERBS.move, account);
   return (
     <div role="status" title={clockTime(at)} className="my-3 flex items-start gap-2 rounded-lg bg-warning/10 px-3 py-2 text-sm">
-      <TriangleAlert size={16} className="mt-0.5 shrink-0 text-warning" />
+      <TriangleAlert size={16} className="mt-0.5 shrink-0 text-warning-text" />
       <div className="flex min-w-0 flex-1 flex-col gap-2">
         <div>
           <div className="font-medium">{`Did not move to ${failed?.to ? label(failed.to) : ''}`}</div>

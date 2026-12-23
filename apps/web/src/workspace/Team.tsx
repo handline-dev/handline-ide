@@ -37,7 +37,7 @@ function Card({ a, lead }: { a: Agent; lead: boolean }) {
       <Head who={a.key} size={48} dim={!on} />
       <span className="flex min-w-0 flex-col gap-0.5 text-sm">
         <span className="flex items-center gap-1 truncate">
-          {lead && <Crown size={12} className="shrink-0 text-warning" aria-label="Lead" />}
+          {lead && <Crown size={12} className="shrink-0 text-warning-text" aria-label="Lead" />}
           <span className="truncate">{nameOf(a.key)}</span>
         </span>
         <span className="flex items-center gap-1 truncate text-xs text-muted">

@@ -16,7 +16,7 @@ const WINDOWS = {
 function VerdictWords({ v, time, amber }: { v: Verdict; time: (iso: string) => string; amber: boolean }) {
   if (!v) return null;
   if (v.kind === 'pace') return ' · On pace';
-  return <span className={amber ? 'text-warning' : undefined}>{` · Runs out ${time(v.at)}`}</span>;
+  return <span className={amber ? 'text-warning-text' : undefined}>{` · Runs out ${time(v.at)}`}</span>;
 }
 
 function History({ o, account, vendor, window }: { o: Outlook; account: string; vendor: string; window: '5h' | '7d' }) {

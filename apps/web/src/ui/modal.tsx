@@ -41,6 +41,9 @@ export type ModalOptions = {
   canClose?: () => boolean | Promise<boolean>;
   /** Aborting closes the modal from outside, resolving undefined. */
   signal?: AbortSignal;
+  /** The scope to draw in, from pressedScope() taken when the control was pressed; a modal opened after an await names it, or it would take
+   * whatever cluster was pressed meanwhile. */
+  scope?: string;
 };
 
 type Entry = {
@@ -63,6 +66,7 @@ export const modalText = { ok: 'Confirm', cancel: 'Cancel', close: 'Close' };
 let pressed = '';
 let wrap = (_scope: string, node: ReactNode): ReactNode => node;
 export const pressedIn = (scope: string) => void (pressed = scope);
+export const pressedScope = () => pressed;
 export const scopeModals = (w: typeof wrap) => void (wrap = w);
 
 let entries: Entry[] = [];
@@ -98,12 +102,11 @@ export function openModal<R>(render: (close: Close<R>) => ReactNode, options: Mo
   if (count() === 0) console.error('openModal: no <ModalHost /> is mounted, so this modal never shows.');
   return new Promise((resolve) => {
     const node = render((value) => void close(id, value));
-    const { signal } = options;
     const onAbort = () => void close(id, undefined, { force: true });
-    signal?.addEventListener('abort', onAbort, { once: true });
-    const detach = () => signal?.removeEventListener('abort', onAbort);
-    set([...entries, { id, node, scope: pressed, open: true, options, resolve: resolve as (v: unknown) => void, detach }]);
-    if (signal?.aborted) onAbort();
+    options.signal?.addEventListener('abort', onAbort, { once: true });
+    const detach = () => options.signal?.removeEventListener('abort', onAbort);
+    set([...entries, { id, node, scope: options.scope ?? pressed, open: true, options, resolve: resolve as (v: unknown) => void, detach }]);
+    if (options.signal?.aborted) onAbort();
   });
 }
 
@@ -119,8 +122,7 @@ function Shown({ e, narrow }: { e: Entry; narrow: boolean }) {
   const dismiss = () => void close(e.id, undefined);
   // What its fields kept (useKept) goes as it closes.
   const gone = (open: boolean) => {
-    if (!open) set(entries.filter((x) => x.id !== e.id));
-    if (!open) kept.dropScope(`modal:${e.id}`);
+    if (!open) void [set(entries.filter((x) => x.id !== e.id)), kept.dropScope(`modal:${e.id}`)];
   };
   return (
     <Dialog.Root

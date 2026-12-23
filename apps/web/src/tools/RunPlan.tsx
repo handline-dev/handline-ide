@@ -138,7 +138,9 @@ function RunWindow({
         {groupsOf(drafts, story).map((g) => (
           <section key={g.key}>
             {g.head && (
-              <h3 className={`flex items-baseline gap-1.5 border-b border-border pb-1.5 font-semibold ${g.warn ? 'text-warning' : ''}`}>
+              <h3
+                className={`flex items-baseline gap-1.5 border-b border-border pb-1.5 font-semibold ${g.warn ? 'text-warning-text' : ''}`}
+              >
                 {g.warn && <TriangleAlert size={14} className="shrink-0 self-center" />}
                 <span>{g.head}</span>
                 <span className="shrink-0 font-normal text-muted">· {g.drafts.length}</span>

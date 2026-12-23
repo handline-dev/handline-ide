@@ -34,7 +34,7 @@ export function HeldLine({ p }: { p: Proposal }) {
   const turn = who.length === 1 ? 'its turn' : 'their turns';
   return (
     <p className="flex items-center gap-2 text-sm">
-      <Hourglass size={14} className="shrink-0 text-warning" />
+      <Hourglass size={14} className="shrink-0 text-warning-text" />
       Waiting for {who.join(', ')} to finish {turn}
     </p>
   );

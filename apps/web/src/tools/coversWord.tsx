@@ -6,7 +6,7 @@ export function Covers({ covers, className = '' }: { covers?: number[]; classNam
   if (!covers) return null;
   if (!covers.length)
     return (
-      <span className={`flex shrink-0 items-center gap-1 text-xs text-warning ${className}`}>
+      <span className={`flex shrink-0 items-center gap-1 text-xs text-warning-text ${className}`}>
         <TriangleAlert size={12} />
         No line
       </span>

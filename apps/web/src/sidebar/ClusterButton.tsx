@@ -76,7 +76,7 @@ function JoinedRow({ id, cluster, open }: { id: string; cluster?: Joined; open: 
   const Icon = !on ? TriangleAlert : (said?.machines ?? 1) > 1 ? Network : Laptop;
   return (
     <div className="group flex h-8 items-center gap-2 rounded-md px-2 text-sm hover:bg-hover/30">
-      <Icon size={14} className={`shrink-0 ${on ? 'text-muted' : 'text-warning'}`} />
+      <Icon size={14} className={`shrink-0 ${on ? 'text-muted' : 'text-warning-text'}`} />
       <button type="button" onClick={open} className={`min-w-0 flex-1 truncate text-left ${on ? 'text-fg' : 'text-muted'}`}>
         {on ? name : `${name} · offline`}
       </button>

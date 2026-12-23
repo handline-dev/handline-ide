@@ -76,7 +76,7 @@ export function UsageBar({
       <div className="flex justify-between gap-2 text-xs">
         <span className="shrink-0 text-muted">{name}</span>
         <span className="truncate whitespace-nowrap text-fg tabular-nums">
-          {stacked && lead && <span className="text-warning">{`${lead} · `}</span>}
+          {stacked && lead && <span className="text-warning-text">{`${lead} · `}</span>}
           {stale && (
             <span role="img" aria-label={stale} className="mr-1 inline-flex align-middle text-muted" title={stale}>
               <Clock size={12} aria-hidden />
@@ -101,7 +101,7 @@ export function UsageBar({
       </div>
       {stacked && (
         <span
-          className={`min-h-4 truncate text-xs ${high ? 'text-warning' : 'text-muted'}`}
+          className={`min-h-4 truncate text-xs ${high ? 'text-warning-text' : 'text-muted'}`}
           title={typeof foot === 'string' ? foot : undefined}
         >
           {unread ? 'No reading yet' : (foot ?? (pct != null && resets ? `resets in ${resets}` : ''))}

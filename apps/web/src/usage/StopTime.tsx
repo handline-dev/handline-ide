@@ -26,7 +26,7 @@ export function StopFoot({ account: a }: { account: Account }) {
   const resets = until(a.five_hour?.resets_at ?? null, now);
   if (!stop) return read.kind === 'pct' && resets ? `resets in ${resets}` : '';
   const at = clockOf(stop.at);
-  const tone = stop.tone === 'bad' ? 'text-danger' : 'text-warning';
+  const tone = stop.tone === 'bad' ? 'text-danger' : 'text-warning-text';
   const title = `${to ? `Moves to ${to}` : 'Stops'} at ${at}, in ${stop.left}${resets ? ` · resets in ${resets}` : ''}`;
   return (
     <span title={title} className={`flex min-w-0 items-center gap-0.5 tabular-nums ${to ? '' : tone}`}>

@@ -250,7 +250,7 @@ function Row({ r, p, ended, refused, answers }: RowProps) {
 
 function Said({ tone, children }: { tone: 'warning' | 'danger'; children: ReactNode }) {
   return (
-    <span className={tone === 'warning' ? 'text-warning' : 'text-danger'}>
+    <span className={tone === 'warning' ? 'text-warning-text' : 'text-danger'}>
       {' · '}
       {tone === 'warning' ? (
         <TriangleAlert size={12} className="mr-1 inline" aria-hidden />

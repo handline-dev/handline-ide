@@ -78,7 +78,7 @@ export function UpdateRow({ u, share, step }: { u: ShellUpdate; share: number | 
     <div className="flex w-72 flex-col gap-2.5 p-1">
       <h2 className="text-base font-semibold">{ready ? 'Update ready' : busy ? `Updating to ${u.version}` : `Update to ${u.version}`}</h2>
       {failed ? (
-        <p className="flex items-start gap-1.5 text-sm text-warning">
+        <p className="flex items-start gap-1.5 text-sm text-warning-text">
           <TriangleAlert size={14} className="mt-0.5 shrink-0" />
           {u.fix ? u.reason : `Did not finish: ${u.reason}`}
         </p>

@@ -41,7 +41,7 @@ function usePlacement() {
 export function Disclaimer() {
   return (
     <p className="flex flex-wrap items-center gap-x-1 text-xs">
-      <span className="inline-flex items-center gap-1 font-medium text-warning">
+      <span className="inline-flex items-center gap-1 font-medium text-warning-text">
         <TriangleAlert size={12} className="shrink-0" aria-hidden />
         {RISK}
       </span>

@@ -259,7 +259,7 @@ export function FolderChip({ draft, onRemove, onRetry }: { draft: FolderDraft; o
       {draft.state === 'up' || draft.state === 'uploading' ? (
         <span className="truncate text-xs text-muted">{facts}</span>
       ) : (
-        <span className="truncate text-xs text-warning">{why[draft.state]}</span>
+        <span className="truncate text-xs text-warning-text">{why[draft.state]}</span>
       )}
       {draft.state === 'uploading' && (
         <div className="absolute inset-x-0 bottom-0 h-1 bg-border">

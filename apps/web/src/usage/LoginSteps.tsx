@@ -4,7 +4,7 @@ import { useAccounts, useGithub, useLoginStart, useRead, useWrite, why, type Log
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useMachines, useOnMaster } from '#src/connection/PlaceWord.tsx';
 import { vendorOf } from '#src/onboarding/vendors.tsx';
-import { openModal, type Close } from '#src/ui/modal.tsx';
+import { openModal, pressedScope, type Close } from '#src/ui/modal.tsx';
 import { LoginWindow, type ModalSize } from '#src/usage/LoginWindow.tsx';
 import { PlacementAsk } from '#src/usage/Placement.tsx';
 
@@ -36,10 +36,10 @@ function useOpenPage() {
 /** The window of an AI account's login that account.login started: it closes once the login ends. Resolves whether it was logged in. */
 export function useAccountSteps() {
   const openPage = useOpenPage();
-  return async (login: AccountLogin): Promise<boolean> => {
+  return async (login: AccountLogin, scope?: string): Promise<boolean> => {
     openPage(login.started);
     let done = false;
-    await openModal<true>((close) => <AccountSteps {...login} close={close} onDone={() => (done = true)} />);
+    await openModal<true>((close) => <AccountSteps {...login} close={close} onDone={() => (done = true)} />, { scope });
     return done;
   };
 }
@@ -50,10 +50,11 @@ export function useLoginWindow() {
   const { start, busy } = useLoginStart();
   const openSteps = useAccountSteps();
   const open = async (aim: LoginAim, { go, opened }: { go?: AccountLogin['go']; opened?: () => void } = {}): Promise<boolean> => {
+    const scope = pressedScope();
     try {
       const { account, started } = await start(aim);
       opened?.();
-      return await openSteps({ account, vendor: aim.vendor, started, machine: aim.machine, go });
+      return await openSteps({ account, vendor: aim.vendor, started, machine: aim.machine, go }, scope);
     } catch {
       return false;
     }

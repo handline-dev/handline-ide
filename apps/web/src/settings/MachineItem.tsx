@@ -50,7 +50,7 @@ export function MachineItem({ r, checked, onClick }: { r: DeviceRow; checked: bo
         <span className="truncate">{r.name}</span>
         <MachineMarks r={r} />
         {busy && (
-          <span title={busy} className="flex shrink-0 items-center gap-1 text-xs text-warning">
+          <span title={busy} className="flex shrink-0 items-center gap-1 text-xs text-warning-text">
             <Gauge size={12} />
             Busy
           </span>

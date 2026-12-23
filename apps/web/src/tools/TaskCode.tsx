@@ -164,7 +164,7 @@ function CommitPicker({ all, commit, pick }: { all: Changes; commit: string | nu
       {all.commits.map((x) => (
         <MenuItem key={x.sha} checked={commit === x.sha} onClick={() => pick(x.sha)}>
           <span className="font-mono text-xs text-muted">{x.sha.slice(0, 7)}</span> {x.subject.slice(0, 60)}{' '}
-          {!x.landed && <span className="text-xs text-warning">not on {x.branch} yet</span>}
+          {!x.landed && <span className="text-xs text-warning-text">not on {x.branch} yet</span>}
         </MenuItem>
       ))}
     </Menu>

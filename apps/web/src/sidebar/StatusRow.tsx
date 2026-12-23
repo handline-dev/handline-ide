@@ -79,7 +79,7 @@ export function StatusRow() {
           type="button"
           {...usage}
           title={wait ? wait.text : weekTitle(s.weeks)}
-          className={`flex max-w-full min-w-0 items-center gap-1 pr-px tabular-nums hover:text-fg hover:underline ${warn ? 'text-warning' : ''}`}
+          className={`flex max-w-full min-w-0 items-center gap-1 pr-px tabular-nums hover:text-fg hover:underline ${warn ? 'text-warning-text' : ''}`}
         >
           <Gauge size={14} className="shrink-0" />
           <span className="truncate">

@@ -17,24 +17,26 @@ function Starting({ operation, task }: { operation: string; task: string }) {
   const p = useCreateProgress(operation, { task, box: '2h' }, () => setSent(true));
   const state = p.op?.state;
   const sendError = p.ask.error;
-  useEffect(() => {
-    if (state !== 'failed' && !sendError) return;
-    // A refused send is already a toast (the write's own); only the operation's failure is said here.
-    if (state === 'failed') toastFailed('Not started', p.op?.message ?? '');
-    setStarting(null);
-  }, [state, sendError, p.op?.message]);
+  const registered = state === 'failed' && (p.op?.result as { registered?: boolean } | null)?.registered === true;
   const dir = useDirectory();
   // The daemon's result names the new agent as workspace/name, never by its key.
   const [wsName, name] = ((p.op?.result as { agent?: string } | null)?.agent ?? '').split('/');
   const ws = dir.workspaces.find((w) => w.name === wsName)?.key;
   const key = dir.agents.find((a) => a.key === p.agent || (!!ws && a.workspace === ws && a.name === name))?.key;
+  useEffect(() => {
+    if (state !== 'failed' && !sendError) return;
+    // A refused send is already a toast (the write's own); only the operation's failure is said here.
+    // A registered workspace whose lead did not start opens at its lead's chat, where the Connect strip offers the fix.
+    if (state === 'failed' && !registered) toastFailed('Not started', p.op?.message ?? '');
+    if (!registered) setStarting(null);
+  }, [state, sendError, p.op?.message, registered]);
   // With no first task there is nothing to send: the lead being up is enough.
   const ready = task.trim() ? sent : p.done;
   useEffect(() => {
-    if (!ready || !key) return;
+    if (!(ready || registered) || !key) return;
     setStarting(null);
     askFocus(key);
     goAgent(key);
-  }, [ready, key]);
+  }, [ready, registered, key]);
   return null;
 }

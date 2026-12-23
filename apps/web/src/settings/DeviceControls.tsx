@@ -56,7 +56,7 @@ export function StateWord({ row }: { row: Pick<DeviceRow, 'state' | 'since'> }) 
   return (
     <span
       data-state={row.state}
-      className={`inline-flex items-center gap-1.5 whitespace-nowrap ${row.state === 'offline' ? 'text-warning' : ''}`}
+      className={`inline-flex items-center gap-1.5 whitespace-nowrap ${row.state === 'offline' ? 'text-warning-text' : ''}`}
     >
       {word[row.state]}
     </span>
@@ -164,12 +164,12 @@ export function DeviceLine({ device }: { device: { name: string; online: boolean
   const Icon = device.online ? Laptop : TriangleAlert;
   return (
     <span data-agent-device className="flex flex-col gap-0.5 text-xs">
-      <span className={`flex items-center gap-1.5 ${device.online ? 'text-muted' : 'text-warning'}`}>
+      <span className={`flex items-center gap-1.5 ${device.online ? 'text-muted' : 'text-warning-text'}`}>
         <Icon size={12} />
         {device.online ? `On ${device.name}` : `Offline: ${device.name}${device.since ? ` since ${clockOrDay(device.since)}` : ''}`}
       </span>
       {device.push && (
-        <span className="flex items-center gap-1.5 text-warning">
+        <span className="flex items-center gap-1.5 text-warning-text">
           <TriangleAlert size={12} />
           {device.push}
         </span>

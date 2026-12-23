@@ -67,7 +67,7 @@ function Shown({ name, machines, off }: { name: string; machines: number; off: b
   const Icon = off ? TriangleAlert : machines > 1 ? Network : Laptop;
   return (
     <>
-      <Icon size={14} className={`shrink-0 ${off ? 'text-warning' : 'text-muted'}`} />
+      <Icon size={14} className={`shrink-0 ${off ? 'text-warning-text' : 'text-muted'}`} />
       <span className="truncate">{off ? `${name} · offline` : name}</span>
     </>
   );

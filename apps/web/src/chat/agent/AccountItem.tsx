@@ -53,7 +53,7 @@ export function AccountItem({ agent, account, fire }: { agent: string; account: 
           {login ? (
             <TriangleAlert size={12} className="shrink-0 text-danger" aria-label="needs login" />
           ) : moving ? (
-            <ArrowLeftRight size={12} className="shrink-0 text-warning" aria-label="moves to another account soon" />
+            <ArrowLeftRight size={12} className="shrink-0 text-warning-text" aria-label="moves to another account soon" />
           ) : (
             high && <span className="size-1.5 shrink-0 rounded-full bg-warning" aria-label="usage runs short" />
           )}
@@ -62,7 +62,7 @@ export function AccountItem({ agent, account, fire }: { agent: string; account: 
     >
       <div className="flex min-w-64 flex-col gap-2 px-2 pt-1 pb-2">
         {login && <p className="text-xs text-danger">Needs login</p>}
-        {moving && <p className="text-xs text-warning">Near limit · switching account soon</p>}
+        {moving && <p className="text-xs text-warning-text">Near limit · switching account soon</p>}
         {mine && <Windows account={mine} />}
       </div>
       {mine?.email && <MenuFact name="Email">{mine.email}</MenuFact>}

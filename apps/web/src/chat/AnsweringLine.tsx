@@ -26,7 +26,7 @@ export function AnsweringLine({ agent, onJump }: { agent: string; onJump: () => 
   const question = promptHead(prompt).question ?? promptHead(prompt).title;
   return (
     <div role="status" className="-ml-2 flex min-w-0 items-center gap-1.5 text-xs text-muted">
-      <MessageCircleQuestion size={14} className="ml-1 shrink-0 text-warning" />
+      <MessageCircleQuestion size={14} className="ml-1 shrink-0 text-warning-text" />
       <span className="min-w-0 flex-1 truncate">Answering: {question}</span>
       <IconButton className="size-6!" label="Go to the question" onClick={onJump}>
         <ArrowUp size={14} />

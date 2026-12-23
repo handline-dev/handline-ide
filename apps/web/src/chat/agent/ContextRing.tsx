@@ -46,13 +46,13 @@ export function ContextRing({ agent }: { agent: string }) {
           className="flex h-7 items-center gap-1 rounded-md px-1.5 text-xs text-muted outline-none hover:bg-hover/30 hover:text-fg focus-visible:ring-2 focus-visible:ring-accent"
         >
           <Ring value={Math.min(100, pct) / 100} tone={over ? 'warning' : 'muted'} />
-          <span className={`tabular-nums ${over ? 'text-warning' : ''}`}>{`${Math.round(pct)}%`}</span>
+          <span className={`tabular-nums ${over ? 'text-warning-text' : ''}`}>{`${Math.round(pct)}%`}</span>
         </button>
       }
     >
       <div className="flex min-w-64 flex-col gap-2 px-2 pt-1 pb-2">
         {(over || waiting) && (
-          <p className="text-xs text-warning">{`Compacts when this turn ends${waiting ? ` · waited ${ago(waiting, now)}` : ''}`}</p>
+          <p className="text-xs text-warning-text">{`Compacts when this turn ends${waiting ? ` · waited ${ago(waiting, now)}` : ''}`}</p>
         )}
         {used != null && <ContextLine used={used} limit={limit} over={over} />}
       </div>

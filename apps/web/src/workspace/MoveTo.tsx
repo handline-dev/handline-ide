@@ -133,7 +133,7 @@ function MoveWindow({
       </div>
       {to && <LoginRows rows={logins.rows} device={to.name} disabled={call.busy} change={logins.change} />}
       {gone && to && (
-        <p className="flex items-center gap-2 pt-3 text-sm text-warning">
+        <p className="flex items-center gap-2 pt-3 text-sm text-warning-text">
           <TriangleAlert size={14} className="shrink-0" aria-hidden />
           Unpushed work stays on {gone.name}
         </p>
@@ -188,7 +188,7 @@ function MachineRow({
           <span className="flex items-center gap-2 pl-6 text-xs text-muted">
             <StateWord row={r} />
             {r.behind && !here && (
-              <span className="inline-flex items-center gap-1.5 whitespace-nowrap text-warning">
+              <span className="inline-flex items-center gap-1.5 whitespace-nowrap text-warning-text">
                 <TriangleAlert size={12} aria-hidden /> Other version
               </span>
             )}

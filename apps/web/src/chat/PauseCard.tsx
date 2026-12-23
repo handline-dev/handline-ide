@@ -24,7 +24,7 @@ function Card({ task, more }: { task: number; more: number }) {
   return (
     <div className={`flex max-w-150 flex-col gap-3 rounded-lg border border-border p-3 text-sm ${one || all ? 'pointer-events-none' : ''}`}>
       <div className="flex gap-2.5">
-        <Pause size={16} className="mt-0.5 shrink-0 text-warning" />
+        <Pause size={16} className="mt-0.5 shrink-0 text-warning-text" />
         <div className="flex min-w-0 flex-col gap-0.5">
           <p className="text-fg">{machine ? `${machine} paused · this waits` : 'New work paused · this waits'}</p>
           <p className="truncate text-muted">

@@ -20,7 +20,7 @@ export function PlaceWord({
   iconClass?: string;
 }) {
   return (
-    <span className={`flex min-w-0 shrink items-center gap-1 text-xs ${warn ? 'text-warning' : 'text-muted'} ${className}`}>
+    <span className={`flex min-w-0 shrink items-center gap-1 text-xs ${warn ? 'text-warning-text' : 'text-muted'} ${className}`}>
       <Icon size={12} className={`shrink-0 ${iconClass}`} />
       <span className="truncate">{name}</span>
     </span>

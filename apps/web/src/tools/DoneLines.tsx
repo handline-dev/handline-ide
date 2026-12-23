@@ -12,9 +12,9 @@ type Answer = NonNullable<Line['answer']>;
 
 const MARK = {
   answered: { icon: CircleCheck, tone: 'text-success', word: 'Shown' },
-  open: { icon: CircleAlert, tone: 'text-warning', word: 'Open' },
+  open: { icon: CircleAlert, tone: 'text-warning-text', word: 'Open' },
   not_started: { icon: Circle, tone: 'text-muted', word: 'Not started' },
-  uncovered: { icon: TriangleAlert, tone: 'text-warning', word: 'No task' },
+  uncovered: { icon: TriangleAlert, tone: 'text-warning-text', word: 'No task' },
 };
 
 /** A line's state as its mark: uncovered when no sub-task carries it. */

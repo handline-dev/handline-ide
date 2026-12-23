@@ -61,8 +61,8 @@ function Label({ agent, holder, act, idle, onTake, onGiveBack }: Parameters<type
       )}
       {holder.kind === 'password' && (
         <>
-          <KeyRound size={12} aria-hidden className="text-warning" />
-          <span className="font-medium text-warning">Your password</span>
+          <KeyRound size={12} aria-hidden className="text-warning-text" />
+          <span className="font-medium text-warning-text">Your password</span>
           <span className="pr-1.5 text-muted">{name} waits</span>
         </>
       )}

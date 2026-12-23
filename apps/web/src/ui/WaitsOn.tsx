@@ -77,7 +77,7 @@ export function WaitsLine({ agent, tasks }: { agent: string; tasks: readonly Wai
   const who = !mine && first.acting && first.acting !== agent ? nameOf(first.acting) : null;
   return (
     <span className="flex min-w-0 items-center text-xs text-muted">
-      <span className={`shrink-0 whitespace-pre ${mine ? 'font-medium text-warning' : ''}`}>
+      <span className={`shrink-0 whitespace-pre ${mine ? 'font-medium text-warning-text' : ''}`}>
         {/* eslint-disable-next-line handline/copy -- the approved words */}
         {mine ? 'Waits on you' : 'Waiting on'}
         {who ? ` ${who}` : ''}
@@ -102,7 +102,7 @@ export function WaitsRows({ agent, tasks }: { agent: string; tasks: readonly Wai
   const whoOf = (t: Shown) => {
     const later = laterOf(t);
     if (later) return later;
-    if (onViewer(t, me)) return <span className="text-warning">{t.state === 'draft' ? 'Draft' : 'Your turn'}</span>;
+    if (onViewer(t, me)) return <span className="text-warning-text">{t.state === 'draft' ? 'Draft' : 'Your turn'}</span>;
     return t.acting && t.acting !== agent ? nameOf(t.acting) : null;
   };
   return (

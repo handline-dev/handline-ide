@@ -166,7 +166,7 @@ function ItemRow({ item, on, toggle }: { item: Item; on: boolean; toggle: () => 
       <span className={`min-w-0 truncate ${item.same_name ? 'text-muted' : 'text-fg'}`}>{item.name}</span>
       {item.detail && <span className="min-w-0 truncate font-mono text-muted">{item.detail}</span>}
       {item.needs_key && (
-        <span className="flex shrink-0 items-center gap-1 text-warning">
+        <span className="flex shrink-0 items-center gap-1 text-warning-text">
           <KeyRound size={12} />
           Needs key
         </span>

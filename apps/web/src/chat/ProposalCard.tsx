@@ -113,7 +113,7 @@ function Card({ group, answered, title, left, toggle }: CardProps) {
   const head = (
     <div className="flex gap-2.5">
       <Swap k={end?.mark ?? 'ask'} className="mt-0.5">
-        {end ? <end.Icon size={16} className={end.tone} /> : <Kind size={16} className="text-warning" />}
+        {end ? <end.Icon size={16} className={end.tone} /> : <Kind size={16} className="text-warning-text" />}
       </Swap>
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
         <p className="flex flex-wrap items-center gap-x-2 gap-y-1 font-medium text-fg">

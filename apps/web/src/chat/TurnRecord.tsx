@@ -80,7 +80,7 @@ export function Step({ i }: { i: TranscriptItem }) {
     return (
       <div className="flex min-w-0 flex-col gap-1">
         <p className="text-xs text-muted">
-          <span className={i.open ? 'text-warning' : 'text-fg'}>Asked to {toolVerb(i.prompt?.tool)}</span>
+          <span className={i.open ? 'text-warning-text' : 'text-fg'}>Asked to {toolVerb(i.prompt?.tool)}</span>
           {gist && ` · ${gist}`}
           {ended && ` · ${ended}`}
         </p>

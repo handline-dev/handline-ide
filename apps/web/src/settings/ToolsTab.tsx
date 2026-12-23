@@ -54,7 +54,7 @@ export function ToolsTab() {
                 <div className="text-sm text-fg">{r.tool}</div>
                 <p className="text-xs text-muted">{FOR[r.tool]}</p>
               </div>
-              <span className={`inline-flex items-center gap-1 text-xs ${r.installed ? 'text-success' : 'text-warning'}`}>
+              <span className={`inline-flex items-center gap-1 text-xs ${r.installed ? 'text-success' : 'text-warning-text'}`}>
                 {r.installed ? <Check size={12} /> : <TriangleAlert size={12} />}
                 {r.installed ? 'Installed' : 'Missing'}
               </span>

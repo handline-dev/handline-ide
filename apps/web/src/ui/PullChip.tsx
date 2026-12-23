@@ -9,7 +9,7 @@ export const PULL_TONE: Record<PullTone, string> = {
   bad: 'text-danger',
   good: 'text-success',
   quiet: 'text-muted',
-  wait: 'text-warning',
+  wait: 'text-warning-text',
 };
 
 /** The pull request of a branch (worktrees.list's `pr`): what holds it, `2 checks failing`, its number on hover, or

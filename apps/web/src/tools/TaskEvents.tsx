@@ -80,7 +80,7 @@ function TurnWord({ word }: { word: string }) {
       {later}
     </span>
   ) : (
-    <span className="text-xs font-medium text-warning">{word}</span>
+    <span className="text-xs font-medium text-warning-text">{word}</span>
   );
 }
 
@@ -276,7 +276,7 @@ export function CommentRow({
             )}
             {turn && <TurnWord word={word} />}
             {i.later && !turn && (
-              <span className="flex items-center gap-1 text-xs text-warning">
+              <span className="flex items-center gap-1 text-xs text-warning-text">
                 <Clock size={12} />
                 Later
               </span>

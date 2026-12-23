@@ -90,11 +90,11 @@ export function AccountFacts({
           )}
           {plan && <span className="shrink-0 rounded border border-border px-1 text-xs font-normal text-muted capitalize">{plan}</span>}
           {bars && credits?.chip && (
-            <span title={credits.text} className="shrink-0 rounded bg-warning/15 px-1 text-xs font-normal text-warning tabular-nums">
+            <span title={credits.text} className="shrink-0 rounded bg-warning/15 px-1 text-xs font-normal text-warning-text tabular-nums">
               {credits.chip}
             </span>
           )}
-          {out && <span className="shrink-0 rounded-full bg-warning/15 px-2 text-xs font-normal text-warning">Logged out</span>}
+          {out && <span className="shrink-0 rounded-full bg-warning/15 px-2 text-xs font-normal text-warning-text">Logged out</span>}
           {a.paused && <span className="shrink-0 rounded-full bg-fg px-2 text-xs font-normal text-bg">Paused</span>}
         </span>
         {bars && (

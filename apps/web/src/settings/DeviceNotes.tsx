@@ -34,7 +34,7 @@ export function Blockers({ row, q }: { row: DeviceRow; q: Devices }) {
             className="flex flex-col border-b border-border py-1.5 text-sm"
           >
             <div className="flex min-h-7 items-center gap-3">
-              <Icon size={14} className={`shrink-0 ${passesByItself(b) ? 'text-muted' : 'text-warning'}`} />
+              <Icon size={14} className={`shrink-0 ${passesByItself(b) ? 'text-muted' : 'text-warning-text'}`} />
               <div className="flex min-w-0 flex-1 flex-col gap-x-4 @lg:flex-row @lg:items-center">
                 <span className="flex min-w-0 flex-1 flex-col">
                   <span>{b.text}</span>

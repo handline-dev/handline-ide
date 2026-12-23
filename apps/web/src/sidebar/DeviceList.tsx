@@ -93,7 +93,7 @@ function Machine({ r, q, dim, alone, open }: MachineProps) {
         <button type="button" onClick={open} className="flex min-w-0 items-center gap-2 text-left text-fg hover:underline">
           <Icon size={14} className="shrink-0 text-muted" />
           <span className="truncate">{r.name}</span>
-          {fix && <TriangleAlert size={12} aria-label={fix.text} className="shrink-0 text-warning" />}
+          {fix && <TriangleAlert size={12} aria-label={fix.text} className="shrink-0 text-warning-text" />}
         </button>
         {others && (
           <span className="text-xs">
@@ -103,7 +103,7 @@ function Machine({ r, q, dim, alone, open }: MachineProps) {
         {r.here && !alone && <span className="shrink-0 rounded border border-border px-1 text-xs text-muted">This Mac</span>}
         <span className="flex-1" />
         {r.state === 'offline' && (
-          <span className="flex shrink-0 items-center gap-1 text-xs text-warning">
+          <span className="flex shrink-0 items-center gap-1 text-xs text-warning-text">
             <TriangleAlert size={12} />
             Offline
           </span>

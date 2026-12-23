@@ -35,7 +35,7 @@ export function toast(
 
 const icons: Record<Tone, ReactNode> = {
   info: <Info size={16} className="text-accent" />,
-  warning: <CircleAlert size={16} className="text-warning" />,
+  warning: <CircleAlert size={16} className="text-warning-text" />,
 };
 
 /** How a toast's text writes <@key> as names: the host sits outside the connection, so the connected app hands it in (ToastNames). */

@@ -13,7 +13,7 @@ export function Working({ label, terminal, failed }: { label: string; terminal: 
   return (
     <div className="flex w-full flex-col gap-2">
       <div role="status" className="flex items-center gap-2 text-xs text-muted">
-        {failed ? <TriangleAlert size={14} className="shrink-0 text-warning" /> : <Spinner className="shrink-0" />}
+        {failed ? <TriangleAlert size={14} className="shrink-0 text-warning-text" /> : <Spinner className="shrink-0" />}
         <span>{label}</span>
         <button
           type="button"

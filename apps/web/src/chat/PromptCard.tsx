@@ -142,7 +142,7 @@ export function PromptBox({
         )}
       </div>
     );
-  const iconLook = `mt-0.5 shrink-0 ${ended ? 'text-muted' : 'text-warning'}`;
+  const iconLook = `mt-0.5 shrink-0 ${ended ? 'text-muted' : 'text-warning-text'}`;
   return (
     <div className="mt-2 flex flex-col rounded-lg border border-border p-3 text-sm">
       <div className="flex gap-2.5">
