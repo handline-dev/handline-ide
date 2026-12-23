@@ -46,10 +46,18 @@ if [ "${GITHUB_EVENT_NAME:-}" = push ]; then kind=go; [ "$apps" = turbo ] || app
 [ -z "${CHECK_FULL:-}" ] || kind=go # the whole Go suite, even with nothing changed (the nightly run)
 if [ -n "$plan" ]; then printf 'kind=%s\napps=%s\n' "$kind" "$apps"; exit 0; fi
 
+# A local run of everything on a clean tree that already passed is not run again: the lander's rebase often leaves the tree its builder
+# checked. The record is per tree and plan (tools/check_passed.py).
+remember=""
+if [ -z "$group" ] && [ -z "${GITHUB_ACTIONS:-}" ] && [ -z "$(git status --porcelain)" ]; then
+    remember="kind=$kind,apps=$apps,full=${CHECK_FULL:-}"
+    if when="$(tools/check_passed.py lookup "$remember" 2>/dev/null)"; then echo "check.sh: PASS (this tree passed at $when)" >&2; exit 0; fi
+fi
+
 failed=()
 fail() { case " ${failed[*]:-} " in *" $1 "*) ;; *) failed+=("$1") ;; esac; }
 # The last line, whatever ended the run.
-trap 'c=$?; if [ "$c" = 0 ] && [ ${#failed[@]} = 0 ]; then echo "check.sh: PASS" >&2; else echo "check.sh: FAIL ${failed[*]:-setup}" >&2; [ "$c" != 0 ] || c=1; fi; exit "$c"' EXIT
+trap 'c=$?; if [ "$c" = 0 ] && [ ${#failed[@]} = 0 ]; then [ -z "$remember" ] || tools/check_passed.py record "$remember" 2>/dev/null; echo "check.sh: PASS" >&2; else echo "check.sh: FAIL ${failed[*]:-setup}" >&2; [ "$c" != 0 ] || c=1; fi; exit "$c"' EXIT
 
 # A local run needs disk (a Go build is gigabytes). CHECK_MIN_FREE_GB (default 5) is the free space under which it does not start.
 if [ "$kind" = go ] && [ -z "${GITHUB_ACTIONS:-}" ]; then
@@ -105,7 +113,7 @@ quick_go() {
 group_files() {
     needs_node file || return 1
     local r=0 pretty
-    quiet python3 -m unittest tools/test_pr_checks.py tools/test_check_hl_commands.py tools/test_go_modules.py tools/test_app.py tools/test_leakcheck.py tools/test_checkgate.py tools/test_gocache_prune.py tools/test_check_guard.py tools/test_release_notes.py tools/test_localrefs.py tools/test_merge_drivers.py tools/test_go_schema.py || r=1
+    quiet python3 -m unittest tools/test_pr_checks.py tools/test_check_hl_commands.py tools/test_go_modules.py tools/test_app.py tools/test_leakcheck.py tools/test_checkgate.py tools/test_gocache_prune.py tools/test_check_guard.py tools/test_release_notes.py tools/test_localrefs.py tools/test_merge_drivers.py tools/test_go_schema.py tools/test_check_passed.py || r=1
     python3 tools/check_hl_commands.py || r=1
     node tools/layer-watch.mjs || r=1
     [ -n "$base" ] || return "$r"
