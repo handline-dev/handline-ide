@@ -12,12 +12,14 @@ const UPDATE_AFTER_MOVE = 'update-after-move';
 export const isMisplaced = () =>
   moveAtStart({ packaged: app.isPackaged, inApplications: app.isInApplicationsFolder(), appPath: app.getAppPath() });
 
-/** Moves the app to /Applications and starts it there; false when it could not (the app keeps running where it is). */
+/** Moves the app to /Applications and starts it there; false when it could not, or when an app is already installed there (this one keeps running where it is). */
 export function moveToApplications(forUpdate: boolean): boolean {
   let moved = false;
   try {
     if (forUpdate) fs.writeFileSync(mark(UPDATE_AFTER_MOVE), '');
-    moved = app.moveToApplicationsFolder();
+    // Never replace what is installed: /Applications is shared by every macOS user, and by default Electron trashes an installed app that is not
+    // running for this user, then copies itself in; one that fails after the trash leaves no app at all (the other user's running app included).
+    moved = app.moveToApplicationsFolder({ conflictHandler: () => false });
   } catch {
     /* not moved */
   }
