@@ -1,31 +1,30 @@
-// The whole change of a task laid open under its ask: a caption with the totals, then each file's diff one after another.
-// The rows join the task's list, so scrolling is all it takes; each file's header sticks while its lines pass.
-import { FileText } from 'lucide-react-native';
+// The change of a task under its ask: a caption with the totals, then one row per file with the hunks it changed.
+// A tap opens that file's diff on its own page.
+import { useNavigation } from '@react-navigation/native';
+import { ChevronRight, FileText } from 'lucide-react-native';
 import { useMemo } from 'react';
-import { StyleSheet, View } from 'react-native';
-import { countedFiles, type DiffRow } from '@handline/app-core/tasks';
+import { Pressable, StyleSheet, View } from 'react-native';
+import { countedFiles } from '@handline/app-core/tasks';
 import { useRead } from '@handline/app-data';
-import { Line } from '#src/task/FileScreen.tsx';
 import { SIDE, useTheme } from '#src/ui/theme.ts';
 import { Txt } from '#src/ui/Txt.tsx';
 
 export type ChangeItem =
   | { part: 'caption'; files: number; added: number; deleted: number }
-  | { part: 'file'; at: number; total: number; path: string; added: number; deleted: number }
-  | { part: 'line'; at: number; row: DiffRow; n: number };
+  | { part: 'file'; at: number; task: number; path: string; added: number; deleted: number; hunks: string[] };
 
-/** The caption, then every file's head and lines, in the order of the change; nothing while the task has none. */
+/** The caption, then every file with its hunks, in the order of the change; nothing while the task has none. */
 export function useChangeItems(task: number | null): ChangeItem[] {
   const names = useRead('task.changes', { task: task ?? 0 }, { enabled: task !== null }).data?.files;
   // The first read has each file's counts; a file's lines come when it is asked for by name.
   const asked = names?.map(({ repo, path }) => ({ repo, path })) ?? [];
   const d = useRead('task.changes', { task: task ?? 0, files: asked }, { enabled: task !== null && asked.length > 0 }).data;
-  return useMemo(() => (task === null || !d ? NONE : itemsOf(d)), [task, d]);
+  return useMemo(() => (task === null || !d ? NONE : itemsOf(task, d)), [task, d]);
 }
 
 const NONE: ChangeItem[] = [];
 
-function itemsOf(d: NonNullable<Parameters<typeof countedFiles>[0]>): ChangeItem[] {
+function itemsOf(task: number, d: NonNullable<Parameters<typeof countedFiles>[0]>): ChangeItem[] {
   const { files, counts } = countedFiles(d);
   if (files.length === 0) return NONE;
   const sums = files.map((f) => counts.get(f.path) ?? { added: 0, deleted: 0 });
@@ -38,13 +37,22 @@ function itemsOf(d: NonNullable<Parameters<typeof countedFiles>[0]>): ChangeItem
     },
   ];
   files.forEach((f, at) => {
-    items.push({ part: 'file', at, total: files.length, path: f.path, ...(sums[at] ?? { added: 0, deleted: 0 }) });
-    f.rows.forEach((row, n) => items.push({ part: 'line', at, row, n }));
+    const hunks = f.rows.filter((r) => r.kind === 'hunk').map((r) => hunkLabel(r.text));
+    items.push({ part: 'file', at, task, path: f.path, hunks, ...(sums[at] ?? { added: 0, deleted: 0 }) });
   });
   return items;
 }
 
-export const changeKey = (i: ChangeItem) => (i.part === 'caption' ? 'changes' : i.part === 'file' ? `file${i.at}` : `line${i.at}:${i.n}`);
+/** `@@ -3,5 +10,8 @@ name` as `L10 name`: where the hunk starts in the new file and what it sits in. */
+function hunkLabel(text: string): string {
+  const m = /^@@ -\d+(?:,\d+)? \+(?<line>\d+)(?:,\d+)? @@\s*(?<name>.*)$/.exec(text);
+  const { line, name } = m?.groups ?? {};
+  return line ? `L${line}${name ? `  ${name}` : ''}` : text;
+}
+
+const SHOWN_HUNKS = 3;
+
+export const changeKey = (i: ChangeItem) => (i.part === 'caption' ? 'changes' : `file${i.at}`);
 
 export function Caption({ i }: { i: Extract<ChangeItem, { part: 'caption' }> }) {
   const theme = useTheme();
@@ -57,28 +65,40 @@ export function Caption({ i }: { i: Extract<ChangeItem, { part: 'caption' }> }) 
   );
 }
 
-/** A file's name, its folder muted, its counts and its place among the files. */
+/** A file's name, its folder muted, its counts and the hunks it changed; a tap opens its diff. */
 export function FileHead({ i }: { i: Extract<ChangeItem, { part: 'file' }> }) {
   const theme = useTheme();
+  const nav = useNavigation();
   const slash = i.path.lastIndexOf('/');
+  const more = i.hunks.length - SHOWN_HUNKS;
   return (
-    <View style={[s.head, { backgroundColor: theme.raised, borderColor: theme.line }]}>
-      <FileText size={16} color={theme.muted} />
-      <Txt bold numberOfLines={1} style={s.name}>
-        {i.path.slice(slash + 1)}
-        {slash >= 0 && <Txt kind="sub" tone="muted" bold={false}>{`  ${i.path.slice(0, slash)}`}</Txt>}
-      </Txt>
-      <Txt kind="sub" tone="ok" bold>{`+${i.added}`}</Txt>
-      <Txt kind="sub" tone="block" bold>{`−${i.deleted}`}</Txt>
-      <Txt kind="meta" tone="muted">{`${i.at + 1} / ${i.total}`}</Txt>
-    </View>
+    <Pressable
+      accessibilityRole="button"
+      onPress={() => nav.navigate('File', { path: i.path, task: i.task })}
+      style={[s.head, { borderColor: theme.line }]}
+    >
+      <View style={s.top}>
+        <FileText size={16} color={theme.muted} />
+        <Txt bold numberOfLines={1} style={s.name}>
+          {i.path.slice(slash + 1)}
+          {slash >= 0 && <Txt kind="sub" tone="muted" bold={false}>{`  ${i.path.slice(0, slash)}`}</Txt>}
+        </Txt>
+        <Txt kind="sub" tone="ok" bold>{`+${i.added}`}</Txt>
+        <Txt kind="sub" tone="block" bold>{`−${i.deleted}`}</Txt>
+        <ChevronRight size={16} color={theme.muted} />
+      </View>
+      {i.hunks.slice(0, SHOWN_HUNKS).map((h, n) => (
+        <Txt key={n} kind="meta" tone="muted" numberOfLines={1} style={s.hunk}>
+          {h}
+        </Txt>
+      ))}
+      {more > 0 && <Txt kind="meta" tone="muted" style={s.hunk}>{`+${more} more`}</Txt>}
+    </Pressable>
   );
 }
 
 export function ChangeRow({ i }: { i: ChangeItem }) {
-  if (i.part === 'caption') return <Caption i={i} />;
-  if (i.part === 'file') return <FileHead i={i} />;
-  return <Line r={i.row} />;
+  return i.part === 'caption' ? <Caption i={i} /> : <FileHead i={i} />;
 }
 
 const s = StyleSheet.create({
@@ -91,12 +111,13 @@ const s = StyleSheet.create({
     borderBottomWidth: StyleSheet.hairlineWidth,
   },
   head: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    minHeight: 40,
+    gap: 4,
+    minHeight: 44,
     paddingHorizontal: SIDE,
+    paddingVertical: 10,
     borderBottomWidth: StyleSheet.hairlineWidth,
   },
+  top: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   name: { flex: 1 },
+  hunk: { paddingLeft: 24 },
 });
