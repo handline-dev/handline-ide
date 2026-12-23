@@ -183,6 +183,7 @@ func (p *Parts) Tick(cfg Config, tc TickConfig) *Tick {
 		{Name: "office desks", Run: func(_ db.Q, now int64) error { return office.FillDesks(q, now) }},
 		{Name: "fd check", Run: func(db.Q, int64) error { fds.Check(); return nil }},
 		{Name: "rules fold", Run: func(db.Q, int64) error { folds.Check(ctx); return nil }},
+		{Name: "event noise", Run: (&housekeeping.EventNoise{}).Check},
 		{Name: "log rotation", Run: func(db.Q, int64) error { return housekeeping.RotateLogs(home) }},
 		{Name: "attachment sweep", Run: func(q db.Q, _ int64) error { return attachments.New(home).Sweep(q) }},
 		{Name: "handoff archive", Run: func(_ db.Q, now int64) error { return handoff.SweepArchive(home, time.Unix(now, 0)) }},
