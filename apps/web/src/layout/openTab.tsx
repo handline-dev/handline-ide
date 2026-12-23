@@ -114,16 +114,17 @@ export function useGoesOver(goes: Goes) {
 
 const InDetail = createContext(false);
 
-/** The detail beside a list (a split view): a plain open there takes a new tab, so the list stays. */
+/** The detail beside a list (a split view): a plain open there takes a new tab, so the list stays; a code or diff page opens in the shown tab, where Back returns. */
 export const DetailOpens = ({ children }: { children: ReactNode }) => <InDetail.Provider value>{children}</InDetail.Provider>;
 
 /** Where an open asked `how` goes from inside a split view's detail or outside it. */
-export const howIn = (how: How = 'here', { detail }: { detail: boolean }): How => (detail && how === 'here' ? 'tab' : how);
+export const howIn = (how: How = 'here', { detail, opens = '' }: { detail: boolean; opens?: string }): How =>
+  detail && how === 'here' && !opens.startsWith('code:') && !opens.startsWith('diff') ? 'tab' : how;
 
 /** Opens a tab: from the caller's own pane when it sits in one, else in the workspace on screen. */
 export function useOpenTab(): Open {
   const pane = useContext(PaneOpen);
   const detail = useContext(InDetail);
   const open: Open = pane ?? onScreen((opens, how, made) => (over[over.length - 1] ?? shown)(opens, how, made));
-  return (opens, how, made) => open(opens, howIn(how, { detail }), made);
+  return (opens, how, made) => open(opens, howIn(how, { detail, opens }), made);
 }

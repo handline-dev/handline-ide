@@ -202,6 +202,10 @@ describe('howIn', () => {
     expect(howIn('below', { detail: true })).toBe('below');
     expect(howIn('here', { detail: false })).toBe('here');
   });
+  it('keeps a plain code or diff open in the shown tab so Back returns', () => {
+    expect(howIn('here', { detail: true, opens: 'code:3' })).toBe('here');
+    expect(howIn('here', { detail: true, opens: 'diff' })).toBe('here');
+  });
 });
 
 describe('an open while Settings covers the app', () => {
