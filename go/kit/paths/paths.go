@@ -196,13 +196,27 @@ func ReadAgents(home string) ([]string, error) {
 	return out, rows.Err()
 }
 
-// HlExe is the command a hook or launch line should call hl with: HANDLINE_BIN, else the first of Commands on PATH.
+// HlExe is the command a hook or launch line should call hl with: HANDLINE_BIN, else the first of Commands on PATH, else the hl
+// beside the running binary, else ~/.local/bin/hl. A daemon started at login has no shell PATH, and a line typed into a terminal
+// that lacks hl on its own PATH would otherwise fail with "command not found".
 func HlExe() string {
 	if v, ok := Getenv("BIN"); ok && v != "" {
 		return v
 	}
 	for _, c := range Commands {
 		if p, err := exec.LookPath(c); err == nil {
+			return p
+		}
+	}
+	var places []string
+	if self, err := os.Executable(); err == nil {
+		places = append(places, filepath.Join(filepath.Dir(self), "hl"))
+	}
+	if home, err := os.UserHomeDir(); err == nil {
+		places = append(places, filepath.Join(home, ".local", "bin", "hl"))
+	}
+	for _, p := range places {
+		if st, err := os.Stat(p); err == nil && !st.IsDir() && st.Mode()&0o111 != 0 {
 			return p
 		}
 	}
