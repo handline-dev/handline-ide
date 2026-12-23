@@ -1,7 +1,19 @@
 // What the Settings sheet shows of an AI account: where it runs, how much of its week is left, and what this person may do with it.
-import { accountWindows, outlookTone, shownLeftOfUsed, weekTone } from '@handline/app-core/usage';
-import { loggedInOn, useAccountUsage, useRead, type LoginNeed } from '@handline/app-data';
-import { useHello, useMe } from '@handline/app-react';
+import { clockTime } from '@handline/app-core/shared';
+
+import {
+  accountWindows,
+  outlookTone,
+  creditsLine,
+  moveTarget,
+  stopTime,
+  unusedLine,
+  windowElapsed,
+  windowRead,
+  weekTone,
+} from '@handline/app-core/usage';
+import { loggedInOn, useAccounts, useAccountUsage, useOutlook, useRead, type LoginNeed } from '@handline/app-data';
+import { useHello, useMe, useNow } from '@handline/app-react';
 import type { Account, Node, Window } from '@handline/client';
 
 export const TOOL_TITLE: Record<string, string> = { claude: 'Claude Code', codex: 'Codex' };
@@ -29,7 +41,40 @@ export function useAccountRead(a: Account) {
   return { plan: read?.plan ?? null, short, long };
 }
 
-export const leftOf = (w: Window | null): number | null => (w ? shownLeftOfUsed(w.used_pct) : null);
+/** A window's whole used percent, or null when there is none. */
+export const usedOf = (w: Window | null): number | null => (w ? Math.round(w.used_pct) : null);
+
+/** Where now stands in a window, 0 to 1. */
+export function useElapsed(w: Window | null, spanMs: number): number | null {
+  const now = useNow(60_000);
+  return windowElapsed(w, spanMs, now);
+}
+
+/** What happens when the 5-hour window runs out before it resets: when, to which account, how long from now, and how loud. Null when it does not. */
+export function useStop(a: Account) {
+  const now = useNow(10_000);
+  const outlook = useOutlook('24h').data;
+  const labels = useAccounts().data?.accounts;
+  const read = windowRead(a.five_hour, a.age_s, now);
+  const stop = read.kind === 'pct' ? stopTime({ o: outlook, account: a.name, usedPct: read.pct, now }) : null;
+  const room = moveTarget(useAccountUsage().data?.accounts, a);
+  if (!stop) return null;
+  const to = labels?.find((x) => x.name === room)?.label ?? room;
+  return { at: clockTime(stop.at), left: stop.left, to, tone: stop.tone === 'bad' ? ('block' as const) : ('wait' as const) };
+}
+
+const unusedAmount = (f: { unused_usd: number | null; unused_pct: number }): string =>
+  f.unused_usd === null ? `${Math.round(f.unused_pct)}%` : `$${f.unused_usd.toFixed(2)}`;
+
+/** The usage credits spent this month as "+$14.50", and what goes unused at the week's reset as "$5.54"; each null when there is none. */
+export function useMoney(a: Account) {
+  const outlook = useOutlook('24h').data;
+  const budget = (outlook?.by_vendor ?? []).flatMap((v) => v.budget.accounts).find((b) => b.account === a.name);
+  const forecast = outlook?.by_account?.find((b) => b.account === a.name)?.forecast;
+  const lost = forecast && unusedLine(forecast, null) ? forecast : null;
+  const unused = lost ? unusedAmount(lost) : null;
+  return { credit: creditsLine(budget?.extra)?.chip ?? null, unused };
+}
 
 const THEME_TONE = { ok: 'ok', warn: 'wait', bad: 'block' } as const;
 

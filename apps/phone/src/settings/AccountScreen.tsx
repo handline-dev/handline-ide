@@ -1,13 +1,30 @@
 // One AI account, pushed from its Settings row: how much is left, what it is, its login, whether new agents start on it, and its removal.
 import { useNavigation, type StaticScreenProps } from '@react-navigation/native';
+import { ChevronRight } from 'lucide-react-native';
+import { useState } from 'react';
 import { Alert, ScrollView, StyleSheet, Switch, View } from 'react-native';
-import { capital, clockTime, dayClock } from '@handline/app-core/shared';
-import { loginRunning, type accountWindows } from '@handline/app-core/usage';
-import { useAccounts, useWrite } from '@handline/app-data';
+import { ACTIVITY_WORD, activityOf, day, foldSeats, type FoldedAgent } from '@handline/app-core/shared';
+import { loginRunning, stopWords, untilShort, type accountWindows } from '@handline/app-core/usage';
+import { useAccounts, useNameOf, useRead, useWrite } from '@handline/app-data';
+import { useNow } from '@handline/app-react';
 import type { Account } from '@handline/client';
 import { CancelLogin } from '#src/login/LoginCard.tsx';
-import { Mark } from '#src/settings/AiAccounts.tsx';
-import { leftOf, needOf, toneOf, useAccountDevices, useAccountRead, useMay, useWeekTone } from '#src/settings/accounts.ts';
+import { nav as rootNav } from '#src/shell/nav.ts';
+import { Mark, PlanTag } from '#src/settings/AiAccounts.tsx';
+import { CycleBar } from '#src/settings/CycleBar.tsx';
+import {
+  needOf,
+  toneOf,
+  useAccountDevices,
+  useAccountRead,
+  useElapsed,
+  useMay,
+  useMoney,
+  useStop,
+  useWeekTone,
+  usedOf,
+} from '#src/settings/accounts.ts';
+import { Face } from '#src/ui/Face.tsx';
 import { Group, Label, Line } from '#src/settings/Group.tsx';
 import type { SettingsNav } from '#src/settings/SettingsStack.tsx';
 import { SIDE, useTheme } from '#src/ui/theme.ts';
@@ -26,8 +43,20 @@ export function AccountTitle({ name }: { name: string }) {
       <Txt kind="head" numberOfLines={1}>
         {a?.label ?? name}
       </Txt>
+      {a && <TitlePlan account={a} />}
     </View>
   );
+}
+
+/** "2026-10-28" as "Oct 28". */
+const dayOf = (date: string): string => {
+  const [y, m, d] = date.split('-').map(Number);
+  return day(new Date(y ?? 0, (m ?? 1) - 1, d ?? 1).toISOString());
+};
+
+function TitlePlan({ account }: { account: Account }) {
+  const { plan } = useAccountRead(account);
+  return plan ? <PlanTag plan={plan} /> : null;
 }
 
 export function AccountScreen({ route }: StaticScreenProps<{ account: string }>) {
@@ -40,30 +69,28 @@ export function AccountScreen({ route }: StaticScreenProps<{ account: string }>)
 function Shown({ account: a }: { account: Account }) {
   const theme = useTheme();
   const nav = useNavigation<SettingsNav>();
-  const { plan, short, long } = useAccountRead(a);
+  const { short, long } = useAccountRead(a);
   const weekTone = useWeekTone(a, long.w);
   const { names, target } = useAccountDevices(a);
+  const { unused } = useMoney(a);
   const may = useMay(a);
   const pause = useWrite('setting.set', a.name);
   const remove = useWrite('account.remove', a.name);
   const out = a.login_state === 'needs_login';
+  const ends = a.cycle.on && a.cycle.end ? dayOf(a.cycle.end) : null;
   return (
     <ScrollView contentContainerStyle={s.groups}>
       {!out && (
         <View>
           <Label text="USAGE" />
           <Group>
-            <Usage name="This session" w={short} tone={toneOf(short.w)} last={false} />
-            <Usage name="This week" w={long} tone={weekTone} last />
+            <Usage account={a} win={short} tone={toneOf(short.w)} last={false} />
+            <Usage account={a} win={long} tone={weekTone} last={!unused} />
+            {!!unused && <Line label="Unused at reset" end={<Value text={unused} />} last />}
           </Group>
         </View>
       )}
-      <Group>
-        {!!a.email && <Line label="Email" end={<Value text={a.email} />} last={false} />}
-        <Line label="Plan" end={<Value text={out ? 'Logged out' : capital(plan ?? '–')} />} last={false} />
-        <Line label="Runs on" end={<Value text={names || '–'} />} last={false} />
-        <Line label="Agents on it" end={<Value text={String(a.agents.length)} />} last />
-      </Group>
+      <Agents account={a} />
       <Group>
         {may.login &&
           !!target &&
@@ -97,6 +124,11 @@ function Shown({ account: a }: { account: Account }) {
           <Line label="Remove account" tone="block" onPress={() => confirmRemove()} last />
         </Group>
       )}
+      <Group>
+        {!!a.email && <Line label="Email" end={<Value text={a.email} />} last={false} />}
+        <Line label="Logged in on" end={<Value text={names || '–'} />} last={!ends} />
+        {!!ends && <Line label="Ends" end={<Value text={ends} />} last />}
+      </Group>
     </ScrollView>
   );
 
@@ -120,25 +152,83 @@ function Shown({ account: a }: { account: Account }) {
   }
 }
 
-/** A window: its name and % left over a bar, and when it resets under it. */
-function Usage({ name, w: { w, none }, tone, last }: { name: string; w: AccountWindow; tone: 'ok' | 'wait' | 'block'; last: boolean }) {
+/** A window: its name and % used over a bar with its now tick, and under it the stop line (5-hour) or when it resets. */
+function Usage({ account, win, tone, last }: { account: Account; win: AccountWindow; tone: 'ok' | 'wait' | 'block'; last: boolean }) {
   const theme = useTheme();
-  const left = none ? null : leftOf(w);
-  const resets = w?.resets_at ? resetsAt(w.resets_at) : '';
+  const now = useNow(60_000);
+  const elapsed = useElapsed(win.w, win.spanMs);
+  const stop = useStop(account);
+  if (win.none) return null;
+  const used = usedOf(win.w);
+  const left = untilShort(win.w?.resets_at, now);
+  const short = win.spanMs < 24 * 3_600_000;
   return (
     <View style={[s.usage, !last && { borderColor: theme.line, borderBottomWidth: StyleSheet.hairlineWidth }]}>
       <View style={s.row}>
-        <Txt>{name}</Txt>
-        <Txt tone="muted">{left === null ? '–' : `${left}% left`}</Txt>
+        <Txt>{win.name}</Txt>
+        <Txt tone="muted">{used === null ? '–' : `${used}% used`}</Txt>
       </View>
-      <View style={[s.track, { backgroundColor: theme.line }]}>
-        {left !== null && <View style={[s.fill, { width: `${left}%`, backgroundColor: theme[tone] }]} />}
-      </View>
-      {resets !== '' && (
-        <Txt kind="meta" tone="muted">
-          {resets}
-        </Txt>
+      {used !== null && (
+        <View style={s.bar}>
+          <CycleBar used={used} now={elapsed} tone={tone} height={6} />
+        </View>
       )}
+      {short && stop ? (
+        <Txt kind="meta" tone={stop.tone}>{`${stopWords(stop)} · in ${stop.left}`}</Txt>
+      ) : (
+        !!left && (
+          <Txt kind="meta" tone="muted">
+            {`resets in ${left}`}
+          </Txt>
+        )
+      )}
+    </View>
+  );
+}
+
+/** The agents on the account, working ones first; three, then Show all. A tap opens that agent's chat. */
+function Agents({ account: a }: { account: Account }) {
+  const nameOf = useNameOf();
+  const theme = useTheme();
+  const all = useRead('agents.list', {}).data?.agents ?? []; // temps too: they run on the account under their agent's name
+  const [every, setEvery] = useState(false);
+  const views = new Map(all.map((x) => [x.key, x]));
+  const busy = (k: string) => {
+    const v = views.get(k);
+    return !!v && activityOf(v) === 'working';
+  };
+  const folded = foldSeats({ agents: all }, a.agents, busy);
+  const ordered: FoldedAgent[] = [...folded.filter((f) => f.working), ...folded.filter((f) => !f.working)];
+  if (!ordered.length) return null;
+  const working = ordered.reduce((n, f) => n + f.working, 0);
+  const shown = every ? ordered : ordered.slice(0, 3);
+  const more = !every && ordered.length > 3;
+  return (
+    <View>
+      <Label text={`AGENTS ON IT${working ? ` · ${working} WORKING` : ''}`} />
+      <Group>
+        {shown.map((f, i) => {
+          const v = views.get(f.key);
+          return (
+            <Line
+              key={f.key}
+              label={nameOf(f.key)}
+              start={<Face who={f.key} size={30} />}
+              end={
+                <View style={s.agentEnd}>
+                  <Txt kind="meta" tone="muted">
+                    {f.working ? ACTIVITY_WORD.working : v ? ACTIVITY_WORD[activityOf(v)] : ''}
+                  </Txt>
+                  <ChevronRight size={16} color={theme.hint} />
+                </View>
+              }
+              onPress={() => rootNav.isReady() && rootNav.navigate('Chat', { agent: f.key })}
+              last={i === shown.length - 1 && !more}
+            />
+          );
+        })}
+        {more && <Line label={`Show all ${ordered.length}`} tone="link" onPress={() => setEvery(true)} last />}
+      </Group>
     </View>
   );
 }
@@ -149,19 +239,13 @@ const Value = ({ text }: { text: string }) => (
   </Txt>
 );
 
-/** "Resets at 3:20 PM" today, "Resets Friday 9:00 AM" on another day. */
-function resetsAt(at: string): string {
-  if (new Date(at).toDateString() === new Date().toDateString()) return `Resets at ${clockTime(at)}`;
-  return `Resets ${dayClock(at)}`;
-}
-
 const s = StyleSheet.create({
   title: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   groups: { gap: 28, paddingHorizontal: SIDE, paddingTop: 12, paddingBottom: 32 },
-  usage: { gap: 6, marginLeft: 16, paddingRight: 16, paddingVertical: 12 },
+  usage: { gap: 8, marginLeft: 16, paddingRight: 16, paddingVertical: 12 },
+  bar: { height: 6, flexDirection: 'row' },
+  agentEnd: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   row: { flexDirection: 'row', justifyContent: 'space-between' },
-  track: { height: 6, borderRadius: 3, overflow: 'hidden' },
-  fill: { height: 6, borderRadius: 3 },
   value: { flexShrink: 1, textAlign: 'right' },
   switch: { alignSelf: 'center' },
 });

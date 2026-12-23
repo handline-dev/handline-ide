@@ -17,3 +17,4 @@ export { budgetLeftWords, creditsLine, creditsThenWords, creditsMonthWords, plan
 export { spentText } from '#src/stats.ts';
 export { bytesText, usd } from '#src/amounts.ts';
 export { leftPath } from '#src/usage-lines.ts';
+export { moveTarget, stopWords, untilShort, windowElapsed } from '#src/stop-line.ts';

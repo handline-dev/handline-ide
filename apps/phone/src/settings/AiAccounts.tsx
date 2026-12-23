@@ -1,15 +1,15 @@
-// Settings > AI ACCOUNTS: each account with how much of its week is left, its Log in when logged out, and Add account.
+// Settings > AI ACCOUNTS: each account with its plan, its 5-hour and week bars, its Log in when logged out, and Add account.
 import { useNavigation } from '@react-navigation/native';
 import { ChevronRight } from 'lucide-react-native';
 import { useState } from 'react';
 import { Modal, Pressable, StyleSheet, View } from 'react-native';
-import { capital } from '@handline/app-core/shared';
-import { loginRunning } from '@handline/app-core/usage';
+import { loginRunning, stopWords } from '@handline/app-core/usage';
 import { useAccounts, useRead } from '@handline/app-data';
 import { useMe } from '@handline/app-react';
 import type { Account } from '@handline/client';
 import { CancelLogin } from '#src/login/LoginCard.tsx';
-import { needOf, leftOf, TOOL_TITLE, useAccountDevices, useAccountRead, useMay, useWeekTone } from '#src/settings/accounts.ts';
+import { needOf, TOOL_TITLE, useAccountDevices, useAccountRead, useMay, useMoney, useStop, useWeekTone } from '#src/settings/accounts.ts';
+import { CycleRow } from '#src/settings/CycleRow.tsx';
 import { Group, Label, Line } from '#src/settings/Group.tsx';
 import type { SettingsNav as Nav } from '#src/settings/SettingsStack.tsx';
 import { TextButton } from '#src/ui/Button.tsx';
@@ -31,7 +31,6 @@ export function AiAccounts() {
         ))}
         <Line label="Add account" tone="link" onPress={() => setAdding(true)} last />
       </Group>
-      {accounts.length > 0 && <Label text="% left this week" foot />}
       <AddSheet open={adding} close={() => setAdding(false)} />
     </View>
   );
@@ -39,51 +38,70 @@ export function AiAccounts() {
 
 function AccountLine({ account: a }: { account: Account }) {
   const nav = useNavigation<Nav>();
+  const theme = useTheme();
   const { target } = useAccountDevices(a);
-  const { plan } = useAccountRead(a);
+  const { plan, short, long } = useAccountRead(a);
+  const weekTone = useWeekTone(a, long.w);
+  const { credit } = useMoney(a);
+  const stop = useStop(a);
   const may = useMay(a);
   const out = a.login_state === 'needs_login';
   const running = loginRunning(a);
-  const sub = running ? 'Logging in…' : `${out ? 'Logged out' : (plan ?? 'Logged in')}`;
   const end = running ? (
     may.login && <CancelLogin account={a} />
   ) : out ? (
     may.login && target && <TextButton label="Log in" onPress={() => nav.navigate('Login', { need: needOf(a.vendor, target, a.name) })} />
   ) : (
-    <WeekLeft account={a} />
+    <ChevronRight size={16} color={theme.hint} />
   );
   return (
-    <Line
-      label={a.label}
-      sub={capital(sub)}
-      subTone={out && !running ? 'wait' : 'muted'}
-      start={<Mark tool={a.vendor} />}
-      end={end}
+    <Pressable
+      accessibilityRole="button"
       onPress={() => nav.navigate('Account', { account: a.name })}
-      last={false}
-    />
+      style={({ pressed }) => [s.line, { borderColor: theme.line }, pressed && s.pressed]}
+    >
+      <Mark tool={a.vendor} />
+      <View style={s.words}>
+        <View style={s.head}>
+          <Txt numberOfLines={1} style={s.shrink}>
+            {a.label}
+          </Txt>
+          {!!plan && !out && <PlanTag plan={plan} />}
+          {!!credit && !out && (
+            <Txt kind="meta" tone="wait">
+              {credit}
+            </Txt>
+          )}
+        </View>
+        {out || running ? (
+          <Txt kind="meta" tone={out && !running ? 'wait' : 'muted'}>
+            {running ? 'Logging in…' : 'Logged out'}
+          </Txt>
+        ) : (
+          <>
+            <CycleRow win={short} />
+            <CycleRow win={long} tone={weekTone} />
+            {!!stop && (
+              <Txt kind="meta" tone={stop.tone} numberOfLines={1}>
+                {stopWords(stop)}
+              </Txt>
+            )}
+          </>
+        )}
+      </View>
+      {end}
+    </Pressable>
   );
 }
 
-/** The week's bar, the percent left and the way into the account. */
-function WeekLeft({ account: a }: { account: Account }) {
+/** The plan as a small outlined tag: Pro, Max. */
+export function PlanTag({ plan }: { plan: string }) {
   const theme = useTheme();
-  const { long } = useAccountRead(a);
-  const left = leftOf(long.w);
-  const weekTone = useWeekTone(a, long.w);
   return (
-    <View style={s.week}>
-      {left !== null && (
-        <>
-          <View style={[s.track, { backgroundColor: theme.line }]}>
-            <View style={[s.fill, { width: `${left}%`, backgroundColor: theme[weekTone] }]} />
-          </View>
-          <Txt kind="meta" tone="muted" style={s.pct}>
-            {`${left}%`}
-          </Txt>
-        </>
-      )}
-      <ChevronRight size={16} color={theme.hint} />
+    <View style={[s.tag, { borderColor: theme.lineStrong }]}>
+      <Txt kind="meta" tone="muted" style={s.tagText}>
+        {plan.charAt(0).toUpperCase() + plan.slice(1)}
+      </Txt>
     </View>
   );
 }
@@ -145,10 +163,20 @@ function AddSheet({ open, close }: { open: boolean; close: () => void }) {
 }
 
 const s = StyleSheet.create({
-  week: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  track: { width: 52, height: 4, borderRadius: 2, overflow: 'hidden' },
-  fill: { height: 4, borderRadius: 2 },
-  pct: { minWidth: 34, textAlign: 'right', fontVariant: ['tabular-nums'] },
+  line: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    marginLeft: 16,
+    paddingRight: 16,
+    paddingVertical: 10,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+  },
+  words: { flex: 1, gap: 4 },
+  head: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  shrink: { flexShrink: 1 },
+  tag: { borderWidth: StyleSheet.hairlineWidth, borderRadius: 4, paddingHorizontal: 4 },
+  tagText: { lineHeight: 16 },
   tile: { borderRadius: 8, borderWidth: StyleSheet.hairlineWidth, alignItems: 'center', justifyContent: 'center' },
   dim: { flex: 1, backgroundColor: '#0006' },
   sheet: { position: 'absolute', left: 8, right: 8, bottom: 34, gap: 8 },
