@@ -147,6 +147,16 @@ func RestartHeld(q Q, agent string, now int64) (bool, error) {
 			return true, nil
 		}
 	}
+	if o, err := GetSettingsOwed(q, agent); err != nil || (o != nil && o.Restart) {
+		return o != nil, err // a settings restart waits for the turn to end: the tick gives it up when none can follow
+	}
+	if at, _, err := LastEventTS(q, agent, "restart_owed"); err != nil {
+		return false, err
+	} else if at != 0 && now-at <= NoteWaitStaleS { // the session is ending for a restart; held until the new one's start is recorded
+		if started, err := LastBoundSessionStart(q, agent); err != nil || started < at {
+			return started < at, err
+		}
+	}
 	h, err := InFlightFor(q, agent)
 	return h != nil && now-h.Updated <= NoteWaitStaleS, err
 }

@@ -381,3 +381,36 @@ func TestAnUnpromptedSessionNotRestartedIsShownWaiting(t *testing.T) {
 		}
 	}
 }
+
+// A restart that waits for the turn to end holds what arrives; one that cannot go, did not happen, or has no session left holds nothing.
+func TestARestartThatCannotGoHoldsNoMessages(t *testing.T) {
+	held := func(tk *Tick) bool {
+		h, err := db.RestartHeld(tk.Q, "a", db.Now())
+		check(err)
+		return h
+	}
+	for name, mutate := range map[string]func(tk *Tick, w *world){
+		"mid-turn":                     nil,
+		"cannot start":                 func(tk *Tick, w *world) { w.idle, w.cannotStart = true, "Mac mini is set to Off" },
+		"restart failed":               func(tk *Tick, w *world) { w.idle, w.restartOK, w.restartSaid = true, false, "busy" },
+		"neither mid-turn nor at rest": func(tk *Tick, w *world) { setState(t, tk, "a", states.Parked, 0) },
+		"session gone":                 func(tk *Tick, w *world) { w.alive["a"] = false },
+	} {
+		tk, w, a := settled(t)
+		byPerson(t, tk)
+		setState(t, tk, "a", states.Running, 0)
+		check(a.Sweep(tk, 10_000))
+		if !held(tk) {
+			t.Fatalf("%s: a restart waiting for the turn held nothing", name)
+		}
+		if mutate == nil {
+			continue
+		}
+		setState(t, tk, "a", states.Idle, 0)
+		mutate(tk, w)
+		check(a.Sweep(tk, 10_030))
+		if held(tk) {
+			t.Errorf("%s: still holds messages", name)
+		}
+	}
+}

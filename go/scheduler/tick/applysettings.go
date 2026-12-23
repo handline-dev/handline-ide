@@ -89,18 +89,33 @@ func (a *ApplySettings) Sweep(t *Tick, now int64) error {
 	for _, agent := range t.Host.Agents() {
 		if err := guard(func() { a.apply(t, agent, now) }); err != nil {
 			t.logf("  %s: applying changed settings failed: %v", agent, err)
+			_ = guard(func() { a.giveUpWait(t, agent) }) // a restart this tick could not ask again holds nothing
 		}
 	}
 	return nil
 }
 
+// giveUpWait ends the hold of a settings restart that waits for the turn to end (db.RestartHeld): the settings wait for the next fresh
+// start instead, until a tick finds the session at a turn's end again.
+// restartGivenUp is SetSettingsOwed's restart flag once nothing waits for a turn to end.
+const restartGivenUp = false
+
+func (a *ApplySettings) giveUpWait(t *Tick, agent string) {
+	if o := must(db.GetSettingsOwed(t.Q, agent)); o != nil && o.Restart {
+		check(db.SetSettingsOwed(t.Q, agent, o.Settings, o.Since, restartGivenUp))
+	}
+}
+
 func (a *ApplySettings) apply(t *Tick, agent string, now int64) {
 	row := must(db.GetAgentState(t.Q, agent))
 	if row == nil || closedAt(row) || !t.Host.SessionAlive(agent) {
+		// No session to wait on: a restart owed no longer holds what arrives (db.RestartHeld); the settings wait for the next fresh start.
+		a.giveUpWait(t, agent)
 		return
 	}
 	busy := t.Host.MidTurn(agent)
 	if !busy && row.State != states.Idle && row.State != states.Queued {
+		a.giveUpWait(t, agent) // neither mid-turn nor at rest (a permission prompt, blocked): the wait for the turn's end is over
 		return
 	}
 	names := must(a.Changed(agent, row))
@@ -120,11 +135,11 @@ func (a *ApplySettings) apply(t *Tick, agent string, now int64) {
 		if by != "" { // a writer keeps who with what it writes, in one write: a change of no flag is theirs no longer
 			check(db.SetMeta(t.Q, db.SettingsByMeta(agent), ""))
 		}
-		check(db.SetSettingsOwed(t.Q, agent, names, now, false)) // until the session's next fresh start, which reads them
+		check(db.SetSettingsOwed(t.Q, agent, names, now, restartGivenUp)) // until the session's next fresh start, which reads them
 		return
 	}
 	if by == "" { // nobody's change: a Handline update, or a workspace hold, which applies from the next session
-		check(db.SetSettingsOwed(t.Q, agent, names, now, false))
+		check(db.SetSettingsOwed(t.Q, agent, names, now, restartGivenUp))
 		return
 	}
 	// What this restart is for, kept: a launch that still disagrees with the flags after it (it has happened with things a launch cannot
@@ -141,7 +156,7 @@ func (a *ApplySettings) apply(t *Tick, agent string, now int64) {
 	}
 	text := flagsText()
 	if applied, _ := must2(db.Meta(t.Q, team.SettingsApplied+agent)); applied == text {
-		check(db.SetSettingsOwed(t.Q, agent, names, now, false)) // a launch cannot give it: the next fresh start tries again
+		check(db.SetSettingsOwed(t.Q, agent, names, now, restartGivenUp)) // a launch cannot give it: the next fresh start tries again
 		return
 	}
 	const restartWaits = true // the agent view says the restart waits; the restart clears it
@@ -156,7 +171,7 @@ func (a *ApplySettings) apply(t *Tick, agent string, now int64) {
 		return
 	}
 	if why := t.Lifecycle.CannotStart(agent); why != "" { // asked before the note, which would be written for nothing
-		waits()
+		check(db.SetSettingsOwed(t.Q, agent, names, now, restartGivenUp)) // a restart that cannot go holds nothing; the next tick asks again
 		t.sayOnce("settings:"+agent, fmt.Sprintf("  %s: changed settings (%s) not applied yet - %s", agent, strings.Join(names, ", "), why))
 		return
 	}
@@ -182,7 +197,7 @@ func (a *ApplySettings) apply(t *Tick, agent string, now int64) {
 		}
 		t.logf("  %s: restarted to apply changed settings (%s), as a new conversation", agent, strings.Join(names, ", "))
 	} else {
-		waits()
+		check(db.SetSettingsOwed(t.Q, agent, names, now, restartGivenUp)) // a restart that failed holds nothing; the next tick asks again
 		t.sayOnce("settings:"+agent, fmt.Sprintf("  %s: changed settings (%s) not applied yet - %s", agent, strings.Join(names, ", "), said))
 	}
 }
