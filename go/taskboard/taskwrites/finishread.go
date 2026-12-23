@@ -11,6 +11,7 @@ import (
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/kit/actor"
 	"github.com/handline/handline/go/kit/gitrun"
+	"github.com/handline/handline/go/protocol/rpc"
 	"github.com/handline/handline/go/taskboard/handoff"
 	"github.com/handline/handline/go/taskboard/landok"
 )
@@ -179,7 +180,7 @@ func finishRepos(home, agent, repo string) []string {
 func branchParam(p map[string]any) (string, error) {
 	b, err := optText(p, "branch")
 	if err == nil && b != "" && !gitrun.PlainBranch(b) {
-		err = badParam("branch is a branch name", "branch")
+		err = rpc.BadParam("branch is a branch name", "branch")
 	}
 	return b, err
 }
@@ -194,7 +195,7 @@ func finishScreen(q db.Q, home, by string, tid int64, to string, p map[string]an
 	s := readScreen(q, home, by, tid, to, branch)
 	switch {
 	case branch != "" && !s.read:
-		return s, badParam("branch goes with a finish: the handoff to the land_by agent, or hl task done", "branch")
+		return s, rpc.BadParam("branch goes with a finish: the handoff to the land_by agent, or hl task done", "branch")
 	case branch != "" && s.unread:
 		return s, refusal(s.why)
 	case s.read && !s.unread && s.change.Tip == "" && gated(q, tid):

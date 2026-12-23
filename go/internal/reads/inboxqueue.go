@@ -7,6 +7,7 @@ import (
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/states"
 	"github.com/handline/handline/go/kit/actor"
+	"github.com/handline/handline/go/kit/textsafe"
 	"github.com/handline/handline/go/protocol/rpc"
 )
 
@@ -26,7 +27,7 @@ func (e *Env) inboxQueue(c *rpc.Conn, params map[string]any) (any, error) {
 	} else if w != nil {
 		whose = *w
 	}
-	all, err := optBool(params, "all")
+	all, err := rpc.OptBool(params, "all")
 	if err != nil {
 		return nil, err
 	}
@@ -38,7 +39,7 @@ func (e *Env) inboxQueue(c *rpc.Conn, params map[string]any) (any, error) {
 	}
 	wait, err := optInt(params, "wait_s")
 	if err != nil || (wait != nil && (*wait < 0 || *wait > maxWaitS)) {
-		return nil, badParam("wait_s is an integer from 0 to 600", "wait_s")
+		return nil, rpc.BadParam("wait_s is an integer from 0 to 600", "wait_s")
 	}
 	if why := listingRefusal(caller, whose, c.Caller.Role == "owner"); why != "" {
 		return nil, rpc.Refused(why, "listing", "")
@@ -134,7 +135,7 @@ func (e *Env) agentQueue(whose string, newest int64, all bool) (any, error) {
 		history := []any{}
 		for _, r := range rows {
 			history = append(history, map[string]any{"id": r.i("id"), "name": db.MsgNameOf(e.DB, r.str("ref")), "requester": r.str("requester"), "state": r.str("state"),
-				"chain_depth": r.i("chain_depth"), "line": head(oneline(r.str("body")), lineShown)})
+				"chain_depth": r.i("chain_depth"), "line": textsafe.Cut(oneline(r.str("body")), lineShown)})
 		}
 		out["history"] = history
 	}
@@ -242,7 +243,7 @@ func (e *Env) founderQueue(all bool) (any, error) {
 		}
 		listed[l.id] = true
 		shown = append(shown, map[string]any{"id": l.id, "name": db.MsgNameOf(e.DB, l.ref), "from": l.from, "kind": kind, "decision": l.gate, "answer": false,
-			"line": head(oneline(firstLine(l.body)), lineShown), "unread": l.unread})
+			"line": textsafe.Cut(oneline(firstLine(l.body)), lineShown), "unread": l.unread})
 	}
 	out := map[string]any{"whose": e.person(), "newest": newest, "head": nil, "waiting": len(rows), "lines": shown}
 	if !all {
@@ -267,7 +268,7 @@ func (e *Env) founderQueue(all bool) (any, error) {
 			text = verdict
 		}
 		dealt = append(dealt, map[string]any{"id": r.i("id"), "name": db.MsgNameOf(e.DB, r.str("ref")), "outgoing": outgoing, "agent": other, "state": r.str("state"),
-			"line": head(oneline(firstLine(text)), lineShown)})
+			"line": textsafe.Cut(oneline(firstLine(text)), lineShown)})
 	}
 	out["dealt"] = dealt
 	return out, nil

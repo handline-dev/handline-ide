@@ -24,7 +24,7 @@ const newForFounder = "An agent opens no task for the owner. Open it as yours, a
 func unserved(p map[string]any, keys ...string) error {
 	for _, k := range keys {
 		if p[k] != nil {
-			return badParam(k+" is not served yet", k)
+			return rpc.BadParam(k+" is not served yet", k)
 		}
 	}
 	return nil
@@ -37,14 +37,14 @@ func timeBox(p map[string]any, key string) (int64, error) {
 	}
 	v, ok := p[key].(string)
 	if !ok {
-		return 0, badParam(key+" is text", key)
+		return 0, rpc.BadParam(key+" is text", key)
 	}
 	secs, err := timefmt.ParseSpan(v)
 	if err == nil && secs > db.MaxTaskTimeoutS {
 		err = fmt.Errorf("a task timeout is at most %s (%s is longer)", timefmt.Span(db.MaxTaskTimeoutS, false), v)
 	}
 	if err != nil {
-		return 0, badParam(err.Error(), key)
+		return 0, rpc.BadParam(err.Error(), key)
 	}
 	return secs, nil
 }
@@ -56,7 +56,7 @@ func optionalBool(p map[string]any, key string) (bool, error) {
 	}
 	b, ok := p[key].(bool)
 	if !ok {
-		return false, badParam(key+" is true or false", key)
+		return false, rpc.BadParam(key+" is true or false", key)
 	}
 	return b, nil
 }
@@ -68,7 +68,7 @@ func optionalTask(p map[string]any, key string) (int64, bool, error) {
 	}
 	n, ok := rpc.AsInt(p[key])
 	if !ok {
-		return 0, false, badParam(key+" is a task number", key)
+		return 0, false, rpc.BadParam(key+" is a task number", key)
 	}
 	return n, true, nil
 }
@@ -87,7 +87,7 @@ func blockersParam(p map[string]any) ([]int64, error) {
 	for _, v := range raw {
 		n, ok := rpc.AsInt(v)
 		if !ok {
-			return nil, badParam("blocked_by is a task number or a list of them", "blocked_by")
+			return nil, rpc.BadParam("blocked_by is a task number or a list of them", "blocked_by")
 		}
 		if !slices.Contains(out, n) {
 			out = append(out, n)
@@ -171,7 +171,7 @@ func newLines(p map[string]any) ([]string, error) {
 	out := make([]string, len(edits))
 	for i, e := range edits {
 		if e.n != 0 {
-			return nil, badParam("a new task's lines are numbered in order: give each line's text only", "lines")
+			return nil, rpc.BadParam("a new task's lines are numbered in order: give each line's text only", "lines")
 		}
 		out[i] = e.text
 	}
@@ -183,9 +183,9 @@ func watchParam(p map[string]any, owner string) (*db.Watch, error) {
 	raw, given := p["watch"]
 	switch {
 	case owner == db.Gate && !given:
-		return nil, badParam("a gate watches something: watch {vendor, target, until}", "watch")
+		return nil, rpc.BadParam("a gate watches something: watch {vendor, target, until}", "watch")
 	case owner != db.Gate && given:
-		return nil, badParam("watch goes with owner gate", "watch")
+		return nil, rpc.BadParam("watch goes with owner gate", "watch")
 	case !given:
 		return nil, nil
 	}
@@ -200,17 +200,17 @@ func watchParam(p map[string]any, owner string) (*db.Watch, error) {
 func parseWatch(raw any) (*db.Watch, error) {
 	m, ok := raw.(map[string]any)
 	if !ok {
-		return nil, badParam("watch is {vendor, target, until}", "watch")
+		return nil, rpc.BadParam("watch is {vendor, target, until}", "watch")
 	}
 	vendor, _ := m["vendor"].(string)
 	target, _ := m["target"].(string)
 	until, isText := m["until"].(string)
 	if m["until"] != nil && !isText {
-		return nil, badParam("watch.until is text", "watch")
+		return nil, rpc.BadParam("watch.until is text", "watch")
 	}
 	w, err := watch.Parse(vendor, target, until)
 	if err != nil {
-		return nil, badParam(err.Error(), "watch")
+		return nil, rpc.BadParam(err.Error(), "watch")
 	}
 	return &w, nil
 }

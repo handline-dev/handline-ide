@@ -62,7 +62,7 @@ func (e *Env) folderClone(c *rpc.Conn, p map[string]any) (any, error) {
 // cloneOn has machine clone src into path ("" for its default).
 func (e *Env) cloneOn(c *rpc.Conn, machine, src, path string) (any, error) {
 	if e.Machine == nil {
-		return nil, badParam("machine "+machine+" is not one this daemon reaches", "machine")
+		return nil, rpc.BadParam("machine "+machine+" is not one this daemon reaches", "machine")
 	}
 	on, err := e.Machine(machine)
 	if err != nil {
@@ -80,7 +80,7 @@ func (e *Env) cloneOn(c *rpc.Conn, machine, src, path string) (any, error) {
 func Refusal(err error) *rpc.Error {
 	var r *projectdir.Refusal
 	if errors.As(err, &r) && r.Field != "" {
-		return badParam(r.Why, r.Field)
+		return rpc.BadParam(r.Why, r.Field)
 	}
 	var re *rpc.Error
 	if errors.As(err, &re) {

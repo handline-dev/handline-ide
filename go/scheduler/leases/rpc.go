@@ -23,8 +23,6 @@ func Register(s *rpc.Server, m *Manager) {
 	}
 }
 
-func bad(msg, field string) error { return rpc.BadRequestError(msg, field, rpc.InvalidParams) }
-
 // kindOf is the lease kind params name: port or the name of a shared run agent takes; "" when none is named.
 func (m *Manager) kindOf(agent string, params map[string]any) (string, error) {
 	name, _ := params["kind"].(string)
@@ -39,13 +37,13 @@ func (m *Manager) kindOf(agent string, params map[string]any) (string, error) {
 	if kind, ok := m.heldNamed(agent, name); ok { // a run removed while the agent holds a turn at it
 		return kind, nil
 	}
-	return "", bad(fmt.Sprintf("%s is not port and no shared run of yours (hl use list)", name), "kind")
+	return "", rpc.BadParam(fmt.Sprintf("%s is not port and no shared run of yours (hl use list)", name), "kind")
 }
 
 func agentOf(c *rpc.Conn, params map[string]any) (string, error) {
 	agent, _ := params["agent"].(string)
 	if agent == "" {
-		return "", bad("agent is a name", "agent")
+		return "", rpc.BadParam("agent is a name", "agent")
 	}
 	return agent, c.RequireSelf(agent)
 }
@@ -61,13 +59,13 @@ func (m *Manager) take(c *rpc.Conn, params map[string]any) (any, error) {
 		return nil, err
 	}
 	if kind == "" {
-		return nil, bad("kind is port or a shared run's name", "kind")
+		return nil, rpc.BadParam("kind is port or a shared run's name", "kind")
 	}
 	hold, _ := params["hold"].(bool)
 	pid := 0
 	if !hold {
 		if pid = c.Pid; pid == 0 {
-			return nil, bad("a command's lease is taken over the local socket, by the process the command runs under", "hold")
+			return nil, rpc.BadParam("a command's lease is taken over the local socket, by the process the command runs under", "hold")
 		}
 	}
 	asked := m.now()

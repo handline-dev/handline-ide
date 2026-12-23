@@ -586,7 +586,7 @@ func (t *Tabs) use(c *rpc.Conn, p map[string]any) (any, error) {
 	}
 	tab, _ := p["tab"].(string)
 	if tab == "" {
-		return nil, bad("tab is the web tab's id", "tab")
+		return nil, rpc.BadParam("tab is the web tab's id", "tab")
 	}
 	if _, relayed := t.runsOn(agent); relayed {
 		return nil, refusedState("the app's web tabs are not reached over the relay")
@@ -785,7 +785,7 @@ func (t *Tabs) held(c *rpc.Conn, p map[string]any) (any, error) {
 	}
 	tab, _ := p["tab"].(string)
 	if tab == "" {
-		return nil, bad("tab is the web tab's id", "tab")
+		return nil, rpc.BadParam("tab is the web tab's id", "tab")
 	}
 	if !t.ownTab(c, tab) {
 		return map[string]any{"accepted": true, "said": "held"}, nil
@@ -816,7 +816,7 @@ func (t *Tabs) cont(c *rpc.Conn, p map[string]any) (any, error) {
 	}
 	tab, _ := p["tab"].(string)
 	if tab == "" {
-		return nil, bad("tab is the web tab's id", "tab")
+		return nil, rpc.BadParam("tab is the web tab's id", "tab")
 	}
 	if !t.ownTab(c, tab) {
 		return map[string]any{"accepted": true, "said": "given back"}, nil

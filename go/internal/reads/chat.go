@@ -307,7 +307,7 @@ func (e *Env) chatAgent(params map[string]any, required bool) (string, error) {
 	}
 	name, ok := v.(string)
 	if !ok || name == "" {
-		return "", badParam("agent is an agent's name", "agent")
+		return "", rpc.BadParam("agent is an agent's name", "agent")
 	}
 	for _, n := range e.listAgents() {
 		if n == name {
@@ -330,7 +330,7 @@ func rangedInt(params map[string]any, key string, lo, hi int64) (*int64, error) 
 		if hi != 0 {
 			msg += fmt.Sprintf(" from %d to %d", lo, hi)
 		}
-		return nil, badParam(msg, key)
+		return nil, rpc.BadParam(msg, key)
 	}
 	return &n, nil
 }
@@ -556,7 +556,7 @@ func (e *Env) chatLocate(c *rpc.Conn, params map[string]any) (any, error) {
 func (e *Env) chatSearch(c *rpc.Conn, params map[string]any) (any, error) {
 	query_, ok := params["query"].(string)
 	if !ok || strings.TrimSpace(query_) == "" {
-		return nil, badParam("query is text and not empty", "query")
+		return nil, rpc.BadParam("query is text and not empty", "query")
 	}
 	limit, err := limitOr(params, searchMax, searchDefault)
 	if err != nil {
@@ -824,7 +824,7 @@ func (e *Env) chatTranscript(c *rpc.Conn, params map[string]any) (any, error) {
 		return nil, err
 	}
 	if task == nil {
-		return nil, badParam("task is required", "task")
+		return nil, rpc.BadParam("task is required", "task")
 	}
 	from, to, err := e.hireSpan(seat, *task)
 	if err != nil {

@@ -64,7 +64,7 @@ func (r *newReq) readWho(c *rpc.Conn, p map[string]any, home string) error {
 	if p["body"] != nil {
 		b, ok := p["body"].(string)
 		if !ok {
-			return badParam("body is text", "body")
+			return rpc.BadParam("body is text", "body")
 		}
 		r.body = strings.TrimSpace(textsafe.Text(b))
 	}
@@ -124,7 +124,7 @@ func (r *newReq) readShape(p map[string]any) error {
 	if v := p["duplicate_ok"]; v != nil {
 		b, isBool := v.(bool)
 		if !isBool {
-			return badParam("duplicate_ok is true or false", "duplicate_ok")
+			return rpc.BadParam("duplicate_ok is true or false", "duplicate_ok")
 		}
 		r.duplicateOK = b
 	}
@@ -141,13 +141,13 @@ func (r *newReq) readLinks(c *rpc.Conn, p map[string]any) error {
 		return err
 	}
 	if r.noParent && r.hasParent {
-		return badParam("no_parent and parent together: choose one", "no_parent")
+		return rpc.BadParam("no_parent and parent together: choose one", "no_parent")
 	}
 	if r.serves, r.hasServes, err = optionalTask(p, "request"); err != nil {
 		return err
 	}
 	if r.hasServes && r.hasParent {
-		return badParam("request and parent together: a sub-task serves its parent's request; choose one", "request")
+		return rpc.BadParam("request and parent together: a sub-task serves its parent's request; choose one", "request")
 	}
 	if actor.IsPerson(r.owner) && c.Caller.Role != "owner" {
 		return refusal(newForFounder)
@@ -156,7 +156,7 @@ func (r *newReq) readLinks(c *rpc.Conn, p map[string]any) error {
 		return err
 	}
 	if len(r.tags) > maxTags {
-		return badParam(fmt.Sprintf("a task carries at most %d tags", maxTags), "tags")
+		return rpc.BadParam(fmt.Sprintf("a task carries at most %d tags", maxTags), "tags")
 	}
 	if r.blockers, err = blockersParam(p); err != nil {
 		return err
@@ -178,10 +178,10 @@ func (r *newReq) readSay(c *rpc.Conn, p map[string]any, tell Teller) error {
 		return nil
 	}
 	if c.Caller.Role != "agent" || tell == nil {
-		return badParam("say is an agent's word to the owner about the task it opens", "say")
+		return rpc.BadParam("say is an agent's word to the owner about the task it opens", "say")
 	}
 	if strings.Contains(r.say, "\n") {
-		return badParam("say is one line: the line of the task's card", "say")
+		return rpc.BadParam("say is one line: the line of the task's card", "say")
 	}
 	r.say, err = c.Mentions(r.say)
 	return err

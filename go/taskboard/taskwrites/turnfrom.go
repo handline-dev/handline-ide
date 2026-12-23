@@ -8,6 +8,7 @@ import (
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/kit/actor"
 	"github.com/handline/handline/go/kit/addr"
+	"github.com/handline/handline/go/protocol/rpc"
 )
 
 // dayStartsAt is the hour a day given to `from` means.
@@ -23,7 +24,7 @@ func fromParam(p map[string]any, to string) (int64, error) {
 		return 0, err
 	}
 	if !actor.IsPerson(to) {
-		return 0, badParam("from goes with a turn to a person: "+fromWants, "from")
+		return 0, rpc.BadParam("from goes with a turn to a person: "+fromWants, "from")
 	}
 	for _, layout := range []string{time.DateOnly, "2006-01-02T15:04", "2006-01-02 15:04", time.RFC3339} {
 		t, err := time.ParseInLocation(layout, s, time.Local)
@@ -34,11 +35,11 @@ func fromParam(p map[string]any, to string) (int64, error) {
 			t = time.Date(t.Year(), t.Month(), t.Day(), dayStartsAt, 0, 0, 0, time.Local)
 		}
 		if !t.After(time.Now()) {
-			return 0, badParam(s+" has passed: "+fromWants, "from")
+			return 0, rpc.BadParam(s+" has passed: "+fromWants, "from")
 		}
 		return t.Unix(), nil
 	}
-	return 0, badParam(fromWants, "from")
+	return 0, rpc.BadParam(fromWants, "from")
 }
 
 const tempDatesNone = "a temp dates no ask to a person: its words go to the agent it stands in for. Ask without from and say the day in the text"

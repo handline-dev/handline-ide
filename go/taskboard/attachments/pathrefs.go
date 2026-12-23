@@ -25,7 +25,7 @@ func CheckPathRefs(paths []string) ([]PathRef, error) {
 	out := make([]PathRef, 0, len(paths))
 	for _, p := range paths {
 		if !strings.HasPrefix(p, "/") || textsafe.Oneline(p) != p || hasDotDot(p) {
-			return nil, badParam("refs are absolute paths on one line with no .. part", "refs")
+			return nil, rpc.BadParam("refs are absolute paths on one line with no .. part", "refs")
 		}
 		st, err := os.Stat(p)
 		if os.IsNotExist(err) {
@@ -34,7 +34,7 @@ func CheckPathRefs(paths []string) ([]PathRef, error) {
 			return nil, e
 		}
 		if err != nil {
-			return nil, badParam(p+" cannot be read: "+err.Error(), "refs")
+			return nil, rpc.BadParam(p+" cannot be read: "+err.Error(), "refs")
 		}
 		out = append(out, PathRef{Path: p, Folder: st.IsDir()})
 	}

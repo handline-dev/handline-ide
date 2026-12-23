@@ -4,6 +4,7 @@ import (
 	"time"
 
 	"github.com/handline/handline/go/accounts/usage"
+	"github.com/handline/handline/go/protocol/rpc"
 )
 
 // optTime is an RFC 3339 timestamp under key, as Unix seconds; nil when absent.
@@ -14,7 +15,7 @@ func optTime(params map[string]any, key string) (*int64, error) {
 	}
 	t, perr := time.Parse(time.RFC3339, *s)
 	if perr != nil {
-		return nil, badParam(key+" is an RFC 3339 timestamp", key)
+		return nil, rpc.BadParam(key+" is an RFC 3339 timestamp", key)
 	}
 	u := t.Unix()
 	return &u, nil

@@ -170,7 +170,7 @@ func readPartCursor(params map[string]any) (*partStart, error) {
 	s, err := strconv.ParseInt(at, 10, 64)
 	n, err2 := strconv.ParseInt(id, 10, 64)
 	if err != nil || err2 != nil {
-		return nil, badParam("before is the before of a chat.page answer", "before")
+		return nil, rpc.BadParam("before is the before of a chat.page answer", "before")
 	}
 	return &partStart{s, n}, nil
 }

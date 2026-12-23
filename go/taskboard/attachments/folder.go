@@ -8,6 +8,7 @@ import (
 
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/kit/textsafe"
+	"github.com/handline/handline/go/protocol/rpc"
 )
 
 // A folder (contract x-attachments, folders) is one attachment that holds files: a directory named by its id, each file at the
@@ -34,7 +35,7 @@ func (s *Store) createFolder(q db.Q, name string, draft ownedDraft) (*Info, erro
 	}
 	name = FileName(name)
 	if name == "" {
-		return nil, badParam("name is the folder's name", "name")
+		return nil, rpc.BadParam("name is the folder's name", "name")
 	}
 	if err := s.allowDraft(q, draft); err != nil {
 		return nil, err
@@ -82,17 +83,17 @@ func ValidRel(rel string) bool {
 // finished or still uploading.
 func (s *Store) intoFolder(folder, rel string) error {
 	if !ValidRel(rel) {
-		return badParam("rel_path is a path inside the folder: no empty, . or .. part, no leading /", "rel_path")
+		return rpc.BadParam("rel_path is a path inside the folder: no empty, . or .. part, no leading /", "rel_path")
 	}
 	var im stored
 	if _, err := s.Lookup(folder); err != nil {
 		return err
 	}
 	if err := readJSON(s.sub("meta", folder+".json"), &im); err != nil || !im.IsFolder() {
-		return badParam("folder is an id from attachment.folder", "folder")
+		return rpc.BadParam("folder is an id from attachment.folder", "folder")
 	}
 	if im.Claimed != 0 {
-		return badParam("the folder was sent already: open another", "folder")
+		return rpc.BadParam("the folder was sent already: open another", "folder")
 	}
 	files := im.Files
 	for _, p := range s.glob("uploads", "*.json") {
@@ -101,7 +102,7 @@ func (s *Store) intoFolder(folder, rel string) error {
 			continue
 		}
 		if u.Rel == rel {
-			return badParam("the folder already has a file at "+rel, "rel_path")
+			return rpc.BadParam("the folder already has a file at "+rel, "rel_path")
 		}
 		files++
 	}
@@ -116,7 +117,7 @@ func (s *Store) intoFolder(folder, rel string) error {
 			break
 		}
 		if i == len(parts)-1 || !st.IsDir() {
-			return badParam("the folder already has a file at "+strings.Join(parts[:i+1], "/"), "rel_path")
+			return rpc.BadParam("the folder already has a file at "+strings.Join(parts[:i+1], "/"), "rel_path")
 		}
 	}
 	return nil
@@ -142,12 +143,12 @@ func (s *Store) finishInto(uploadID string, up upload) (*Info, error) {
 	}
 	if im.Claimed != 0 { // sent while this file uploaded: what the agent was told stands
 		s.drop(uploadID)
-		return nil, badParam("the folder was sent already: open another", "folder")
+		return nil, rpc.BadParam("the folder was sent already: open another", "folder")
 	}
 	dst := filepath.Join(s.Path(im.Info), filepath.FromSlash(up.Rel))
 	if _, err := os.Lstat(dst); err == nil || os.MkdirAll(filepath.Dir(dst), 0o700) != nil {
 		s.drop(uploadID)
-		return nil, badParam("the folder already has a file at or above "+up.Rel, "rel_path")
+		return nil, rpc.BadParam("the folder already has a file at or above "+up.Rel, "rel_path")
 	}
 	if err := os.Rename(s.sub("uploads", uploadID+".part"), dst); err != nil {
 		s.drop(uploadID)

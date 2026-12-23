@@ -35,7 +35,7 @@ func perAgent(key string) bool { return slices.Contains(settingsreg.AgentConfigK
 func (e *Env) settingsSet(c *rpc.Conn, p map[string]any) (any, error) {
 	changes, ok := p["changes"].(map[string]any)
 	if !ok || len(changes) == 0 {
-		return nil, badParam("changes is an object of settings", "changes")
+		return nil, rpc.BadParam("changes is an object of settings", "changes")
 	}
 	keys := make([]string, 0, len(changes))
 	for k := range changes {
@@ -48,17 +48,17 @@ func (e *Env) settingsSet(c *rpc.Conn, p map[string]any) (any, error) {
 		v := changes[key]
 		d, known := settingOf(key)
 		if !known {
-			return nil, badParam(key+" is not a setting", "changes")
+			return nil, rpc.BadParam(key+" is not a setting", "changes")
 		}
 		w, why := d.Check(settingsreg.Cluster, v)
 		if why != "" {
-			return nil, badParam(why, key)
+			return nil, rpc.BadParam(why, key)
 		}
 		if w != nil {
 			values[key] = w
 		}
 		if p["agent"] != nil && !perAgent(key) {
-			return nil, badParam(key+" has no per-agent value", "changes")
+			return nil, rpc.BadParam(key+" has no per-agent value", "changes")
 		}
 	}
 	if l, ok := values[config.NetworkAddresses.Name].([]any); ok && e.Network != nil {
@@ -72,7 +72,7 @@ func (e *Env) settingsSet(c *rpc.Conn, p map[string]any) (any, error) {
 	}
 	if p["agent"] != nil {
 		if !hasAgent || agent == "" {
-			return nil, badParam("agent is an agent's name", "agent")
+			return nil, rpc.BadParam("agent is an agent's name", "agent")
 		}
 		if _, err := e.agentNamed(p, "agent"); err != nil {
 			return nil, err

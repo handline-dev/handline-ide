@@ -80,7 +80,7 @@ func estimateParam(p map[string]any) (int64, bool, error) {
 	}
 	n, ok := rpc.AsInt(v)
 	if !ok || !estimatePoints[n] {
-		return 0, false, badParam("estimate is story points: 1, 2, 3, 5, 8 or 13", "estimate")
+		return 0, false, rpc.BadParam("estimate is story points: 1, 2, 3, 5, 8 or 13", "estimate")
 	}
 	return n, true, nil
 }
@@ -309,14 +309,14 @@ func prParam(p map[string]any) (pr int64, repo string, err error) {
 	if p["pr"] != nil {
 		n, ok := rpc.AsInt(p["pr"])
 		if !ok || n <= 0 {
-			return 0, "", badParam("pr is a pull request number", "pr")
+			return 0, "", rpc.BadParam("pr is a pull request number", "pr")
 		}
 		pr = n
 	}
 	if p["pr_repo"] != nil {
 		s, ok := p["pr_repo"].(string)
 		if !ok || !watch.PullRepo(s) || pr == 0 { // owner/name as GitHub names a repository, host/path elsewhere, never a step of a path
-			return 0, "", badParam("pr_repo is the repository of pr as owner/name, or host/path off GitHub, given with pr", "pr_repo")
+			return 0, "", rpc.BadParam("pr_repo is the repository of pr as owner/name, or host/path off GitHub, given with pr", "pr_repo")
 		}
 		repo = s
 	}

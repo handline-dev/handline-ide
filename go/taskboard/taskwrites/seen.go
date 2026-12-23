@@ -57,7 +57,7 @@ func seenMethod(c *rpc.Conn, p map[string]any) (any, error) {
 	if p["upto"] != nil {
 		n, ok := rpc.AsInt(p["upto"])
 		if !ok || n < 0 {
-			return nil, badParam("upto is a comment number", "upto")
+			return nil, rpc.BadParam("upto is a comment number", "upto")
 		}
 		upto = n
 	}

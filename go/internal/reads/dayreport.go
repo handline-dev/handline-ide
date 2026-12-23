@@ -50,7 +50,7 @@ func dayStart(v any, now time.Time) (time.Time, error) {
 	s, ok := v.(string)
 	t, err := time.ParseInLocation(time.DateOnly, s, now.Location())
 	if !ok || err != nil {
-		return time.Time{}, badParam("day is YYYY-MM-DD", "day")
+		return time.Time{}, rpc.BadParam("day is YYYY-MM-DD", "day")
 	}
 	return t, nil
 }

@@ -21,6 +21,7 @@ import (
 	"github.com/handline/handline/go/kit/policy"
 	"github.com/handline/handline/go/kit/protected"
 	"github.com/handline/handline/go/kit/secrets"
+	"github.com/handline/handline/go/kit/textsafe"
 	"github.com/handline/handline/go/protocol/rpc"
 	"github.com/handline/handline/go/taskboard/rulesfold"
 )
@@ -151,10 +152,10 @@ func (e *Env) proposalViewOf(p proposal, details proposalDetails) map[string]any
 		if p.text("start_state") == "failed" {
 			state = "failed"
 		}
-		v["follow_up"] = map[string]any{"agent": p.text("start_agent"), "state": state, "text": cut(p.text("start_why"), maxError)}
+		v["follow_up"] = map[string]any{"agent": p.text("start_agent"), "state": state, "text": textsafe.Cut(p.text("start_why"), maxError)}
 	}
 	if p.state == "open" && p.truthy("error") {
-		v["error"] = cut(p.text("error"), maxError)
+		v["error"] = textsafe.Cut(p.text("error"), maxError)
 	}
 	if p.truthy("requested_by") {
 		v["requested_by"] = p.text("requested_by")
@@ -365,7 +366,7 @@ func (e *Env) proposalList(c *rpc.Conn, params map[string]any) (any, error) {
 	if v, has := params["state"]; has {
 		s, ok := v.(string)
 		if !ok {
-			return nil, badParam("state is text", "state")
+			return nil, rpc.BadParam("state is text", "state")
 		}
 		only = s
 	}
@@ -406,13 +407,6 @@ func (e *Env) proposalList(c *rpc.Conn, params map[string]any) (any, error) {
 }
 
 // cut is s at most n characters long.
-func cut(s string, n int) string {
-	if r := []rune(s); len(r) > n {
-		return string(r[:n])
-	}
-	return s
-}
-
 // ProposalView is the Proposal proposal.list shows for the stored proposal with this id, nil for one it never lists (a human's own change, a state the
 // wire has no word for).
 func (e *Env) ProposalView(pid string) map[string]any {

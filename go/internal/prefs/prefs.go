@@ -100,7 +100,7 @@ func Register(s *rpc.Server, home string, waiting func(person string) (map[strin
 		changes, _ := p["changes"].(map[string]any)
 		nav, ok := changes["nav"].(map[string]any)
 		if !ok {
-			return nil, bad("changes.nav is an object of NavPrefs keys", "changes.nav")
+			return nil, rpc.BadParam("changes.nav is an object of NavPrefs keys", "changes.nav")
 		}
 		var waits map[string]bool
 		if _, has := nav["later"]; has {
@@ -125,10 +125,6 @@ func Register(s *rpc.Server, home string, waiting func(person string) (map[strin
 	}})
 }
 
-func bad(message, field string) *rpc.Error {
-	return rpc.BadRequestError(message, field, rpc.InvalidParams)
-}
-
 // apply sets each key of changes on n, checked. waits is the items that wait on the person, which later's entries are kept for.
 func apply(n *Nav, changes map[string]any, agents []string, waits map[string]bool) error {
 	for k, v := range changes {
@@ -137,11 +133,11 @@ func apply(n *Nav, changes map[string]any, agents []string, waits map[string]boo
 		case "pins", "order":
 			names, ok := uniqueNames(v)
 			if !ok {
-				return bad(field+" is a list of agent names, none twice", field)
+				return rpc.BadParam(field+" is a list of agent names, none twice", field)
 			}
 			for _, name := range names {
 				if !slices.Contains(agents, name) {
-					return bad(field+" names "+name+", which is no agent", field)
+					return rpc.BadParam(field+" names "+name+", which is no agent", field)
 				}
 			}
 			if k == "pins" {
@@ -152,13 +148,13 @@ func apply(n *Nav, changes map[string]any, agents []string, waits map[string]boo
 		case "folded":
 			keys, ok := uniqueNames(v)
 			if !ok {
-				return bad(field+" is a list of workspace keys and team:<id>, none twice", field)
+				return rpc.BadParam(field+" is a list of workspace keys and team:<id>, none twice", field)
 			}
 			n.Folded = keys
 		case "workspace_order":
 			keys, ok := uniqueNames(v)
 			if !ok {
-				return bad(field+" is a list of workspace keys, none twice", field)
+				return rpc.BadParam(field+" is a list of workspace keys, none twice", field)
 			}
 			n.WorkspaceOrder = keys
 		case "hidden":
@@ -167,19 +163,19 @@ func apply(n *Nav, changes map[string]any, agents []string, waits map[string]boo
 				ok = ok && slices.Contains(dots, d)
 			}
 			if !ok {
-				return bad(field+" is a list of needs, working, waking, idle and sleeping, none twice", field)
+				return rpc.BadParam(field+" is a list of needs, working, waking, idle and sleeping, none twice", field)
 			}
 			n.Hidden = names
 		case "unread_only":
 			b, ok := v.(bool)
 			if !ok {
-				return bad(field+" is true or false", field)
+				return rpc.BadParam(field+" is true or false", field)
 			}
 			n.UnreadOnly = b
 		case "layout":
 			s, _ := v.(string)
 			if !slices.Contains(layouts, s) {
-				return bad(field+" is tree or flat", field)
+				return rpc.BadParam(field+" is tree or flat", field)
 			}
 			n.Layout = s
 		case "later":
@@ -187,7 +183,7 @@ func apply(n *Nav, changes map[string]any, agents []string, waits map[string]boo
 				return err
 			}
 		default:
-			return bad("changes.nav has no "+k, field)
+			return rpc.BadParam("changes.nav has no "+k, field)
 		}
 	}
 	return nil
@@ -198,7 +194,7 @@ func apply(n *Nav, changes map[string]any, agents []string, waits map[string]boo
 func applyLater(n *Nav, v any, field string, waits map[string]bool) error {
 	entries, ok := v.(map[string]any)
 	if !ok {
-		return bad(field+" is an object of kind:id to a deferral or null", field)
+		return rpc.BadParam(field+" is an object of kind:id to a deferral or null", field)
 	}
 	next := maps.Clone(n.Later)
 	if next == nil {
@@ -208,7 +204,7 @@ func applyLater(n *Nav, v any, field string, waits map[string]bool) error {
 	for key, e := range entries {
 		kind, id, _ := strings.Cut(key, ":")
 		if !slices.Contains(laterKinds, kind) || id == "" {
-			return bad(field+" key "+key+" is not kind:id of a For you item", field)
+			return rpc.BadParam(field+" key "+key+" is not kind:id of a For you item", field)
 		}
 		if e == nil {
 			delete(next, key)
@@ -218,7 +214,7 @@ func applyLater(n *Nav, v any, field string, waits map[string]bool) error {
 		until, hasUntil := obj["until"]
 		after, hasAfter := obj["after_task"]
 		if hasUntil == hasAfter || len(obj) != 1 {
-			return bad(field+"."+key+" has exactly one of until and after_task", field+"."+key)
+			return rpc.BadParam(field+"."+key+" has exactly one of until and after_task", field+"."+key)
 		}
 		l := Later{At: now.Format(time.RFC3339)}
 		if hasUntil {
@@ -232,7 +228,7 @@ func applyLater(n *Nav, v any, field string, waits map[string]bool) error {
 			l.AfterTask = n
 		}
 		if l.Until == "" && l.AfterTask <= 0 {
-			return bad(field+"."+key+" is a time (until) or a task number (after_task)", field+"."+key)
+			return rpc.BadParam(field+"."+key+" is a time (until) or a task number (after_task)", field+"."+key)
 		}
 		next[key] = l
 	}

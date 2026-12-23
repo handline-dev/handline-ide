@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/handline/handline/go/kit/jsontext"
+	"github.com/handline/handline/go/protocol/rpc"
 )
 
 // maxTags is the most tags one task carries.
@@ -23,7 +24,7 @@ func TagList(p map[string]any, key string) ([]string, error) {
 	}
 	items, ok := v.([]any)
 	if !ok {
-		return nil, badParam(key+" is a list of tags", key)
+		return nil, rpc.BadParam(key+" is a list of tags", key)
 	}
 	seen := map[string]bool{}
 	out := []string{}
@@ -31,7 +32,7 @@ func TagList(p map[string]any, key string) ([]string, error) {
 		s, _ := it.(string)
 		tag := strings.ToLower(strings.TrimSpace(s))
 		if !tagShape.MatchString(tag) {
-			return nil, badParam(fmt.Sprintf("%s is not a tag: up to 32 letters, digits, '.', '_' or '-', starting with a letter or digit",
+			return nil, rpc.BadParam(fmt.Sprintf("%s is not a tag: up to 32 letters, digits, '.', '_' or '-', starting with a letter or digit",
 				jsontext.Spaced(it, false, false)), key)
 		}
 		if !seen[tag] {

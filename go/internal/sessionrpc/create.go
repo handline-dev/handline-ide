@@ -43,10 +43,10 @@ func (e *Env) create(c *rpc.Conn, params map[string]any) (any, error) {
 		return nil, err
 	}
 	if name != "" && (strings.Contains(name, "/") || textsafe.HasUnsafe(name) || !yamlcompat.IsPlainText(name)) {
-		return nil, bad("name is an agent's name, plain text", "name")
+		return nil, rpc.BadParam("name is an agent's name, plain text", "name")
 	}
 	if strings.Contains(name, ".") {
-		return nil, bad("name is a plain name in its workspace, with no dot", "name")
+		return nil, rpc.BadParam("name is a plain name in its workspace, with no dot", "name")
 	}
 	role, err := createText(params, "role", false)
 	if err != nil {
@@ -61,11 +61,11 @@ func (e *Env) create(c *rpc.Conn, params map[string]any) (any, error) {
 	}
 	if effort != "" {
 		if why := settingsreg.EffortProblem(effort); why != "" {
-			return nil, bad(why, "effort")
+			return nil, rpc.BadParam(why, "effort")
 		}
 	}
 	if params["account"] != nil {
-		return nil, bad("a new agent's account is chosen when it starts; none can be named yet", "account")
+		return nil, rpc.BadParam("a new agent's account is chosen when it starts; none can be named yet", "account")
 	}
 	workspace, err := createText(params, "workspace", true)
 	if err != nil {
@@ -149,7 +149,7 @@ func (e *Env) inWorkspace(who, name, folder string) (qualified, works string, er
 			}
 		}
 		if works == "" {
-			return "", "", bad("folder is one of workspace "+ws+"'s folders", "folder")
+			return "", "", rpc.BadParam("folder is one of workspace "+ws+"'s folders", "folder")
 		}
 	}
 	return ws + "/" + name, works, nil
@@ -377,7 +377,7 @@ func createText(p map[string]any, key string, required bool) (string, error) {
 		return "", nil // an optional field left blank is one not given: its default
 	}
 	if !ok || strings.TrimSpace(s) == "" {
-		return "", bad(key+" is text and not empty", key)
+		return "", rpc.BadParam(key+" is text and not empty", key)
 	}
 	return s, nil
 }

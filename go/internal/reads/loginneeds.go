@@ -29,11 +29,11 @@ type loginGroup struct {
 func (e *Env) moveLoginNeeds(c *rpc.Conn, params map[string]any) (any, error) {
 	workspace, _ := params["workspace"].(string)
 	if strings.TrimSpace(workspace) == "" {
-		return nil, badParam("workspace is a workspace's key or name", "workspace")
+		return nil, rpc.BadParam("workspace is a workspace's key or name", "workspace")
 	}
 	target, _ := params["machine"].(string)
 	if strings.TrimSpace(target) == "" {
-		return nil, badParam("machine is a machine's node id", "machine")
+		return nil, rpc.BadParam("machine is a machine's node id", "machine")
 	}
 	out := []map[string]any{}
 	ws, found, err := team.WorkspaceToMove(e.DB, workspace)

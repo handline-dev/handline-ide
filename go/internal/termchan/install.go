@@ -27,7 +27,7 @@ const installerWait = "; i=0; until pgrep -qf \"$p\" || [ $i -ge 30 ]; do sleep 
 func (e *Env) toolsInstall(_ *rpc.Conn, params map[string]any) (any, error) {
 	tool, _ := params["tool"].(string)
 	if !installable[tool] {
-		return nil, bad("tool is claude, codex or git", "tool")
+		return nil, rpc.BadParam("tool is claude, codex or git", "tool")
 	}
 	e.runStart.Lock() // one window per tool: two calls at once find the first one's
 	defer e.runStart.Unlock()

@@ -106,7 +106,7 @@ func digestSummary(text, name string) string {
 	}
 	m := resultNotice.FindStringSubmatch(body)
 	if m == nil {
-		return fmt.Sprintf("%s (%s)", firstRunes(body, ResultShown+30), name)
+		return fmt.Sprintf("%s (%s)", textsafe.Cut(body, ResultShown+30), name)
 	}
 	tid, how, who, result := m[1], m[2], m[3], m[4]
 	if how != "done" {
@@ -116,13 +116,6 @@ func digestSummary(text, name string) string {
 		result = strings.TrimRight(string([]rune(result)[:ResultShown]), " \t\n\r\v\f") + "…"
 	}
 	return fmt.Sprintf("T%s · %s · %s (%s)", tid, who, result, name)
-}
-
-func firstRunes(s string, n int) string {
-	if r := []rune(s); len(r) > n {
-		return string(r[:n])
-	}
-	return s
 }
 
 // DigestText is the one message of a waiting agent's results.
@@ -251,7 +244,7 @@ func (e *Env) SweepStopped(now int64) (err error) {
 			continue
 		}
 		check(db.SetCursor(q, key, 1))
-		detail := firstRunes(oneSpace(textsafe.Oneline(r.Detail.String)), 300)
+		detail := textsafe.Cut(oneSpace(textsafe.Oneline(r.Detail.String)), 300)
 		e.tellWaiting(q, agent, fmt.Sprintf("%s is FATAL: %s", addr.Ref(agent), detail), "is FATAL")
 	}
 	return nil

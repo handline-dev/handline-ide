@@ -114,7 +114,7 @@ func unavailable(reason, text string) map[string]any {
 func (e *Env) taskPR(_ *rpc.Conn, params map[string]any) (any, error) {
 	tid, err := optInt(params, "task")
 	if err != nil || tid == nil {
-		return nil, badParam("task is a task number", "task")
+		return nil, rpc.BadParam("task is a task number", "task")
 	}
 	t, err := queryOne(e.DB, "SELECT pr, COALESCE(pr_repo, '') AS pr_repo, "+db.ActingSQL("tasks")+" AS acting FROM tasks WHERE id = ?", *tid)
 	if err != nil {

@@ -43,7 +43,7 @@ func (e *Env) leadAccount(account, owner, machine string) (pin, vendor string, e
 		}
 		vendor := team.AccountVendor(e.Home, account)
 		if err := team.CheckVendor(vendor); err != nil {
-			return "", "", bad(err.Error(), "account")
+			return "", "", rpc.BadParam(err.Error(), "account")
 		}
 		return account, vendor, nil
 	}

@@ -7,6 +7,7 @@ import (
 
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/kit/policy"
+	"github.com/handline/handline/go/kit/textsafe"
 	"github.com/handline/handline/go/protocol/rpc"
 )
 
@@ -109,7 +110,7 @@ func (e *Env) item(id int64, ref, kind, agent, body string, at int64, read bool)
 	if err != nil {
 		return nil, err
 	}
-	out := map[string]any{"id": id, "ref": ref, "kind": kind, "agent": agent, "title": head(firstLine(body), 200), "body": body,
+	out := map[string]any{"id": id, "ref": ref, "kind": kind, "agent": agent, "title": textsafe.Cut(firstLine(body), 200), "body": body,
 		"evidence": evidence, "task": task, "created": ts(at), "read": read, "prompt": nil}
 	if fix.set("fix") {
 		out["fix"] = fix["fix"]
@@ -223,7 +224,7 @@ func (e *Env) agentHeads(agent string, only int64) ([]itemHead, error) {
 }
 
 func (e *Env) inboxPage(c *rpc.Conn, params map[string]any) (map[string]any, error) {
-	unread, err := optBool(params, "unread")
+	unread, err := rpc.OptBool(params, "unread")
 	if err != nil {
 		return nil, err
 	}
@@ -275,7 +276,7 @@ func (e *Env) inboxPage(c *rpc.Conn, params map[string]any) (map[string]any, err
 func (e *Env) inboxList(c *rpc.Conn, params map[string]any) (any, error) {
 	wait, err := optInt(params, "wait_s")
 	if err != nil || (wait != nil && (*wait < 0 || *wait > maxWaitS)) {
-		return nil, badParam("wait_s is an integer from 0 to 600", "wait_s")
+		return nil, rpc.BadParam("wait_s is an integer from 0 to 600", "wait_s")
 	}
 	first, err := e.inboxPage(c, params)
 	if err != nil || wait == nil || *wait == 0 || len(first["items"].([]any)) > 0 {

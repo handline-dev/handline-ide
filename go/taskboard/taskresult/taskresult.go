@@ -88,7 +88,7 @@ func ShotFile(home string, tid int64, n int) string {
 // lead it elsewhere).
 func Stage(home string, tid int64, paths, roots []string) (shots []Shot, finalize func() error, err error) {
 	if len(paths) > MaxShots {
-		return nil, nil, bad(fmt.Sprintf("a task carries at most %d screenshots", MaxShots), "shots")
+		return nil, nil, rpc.BadParam(fmt.Sprintf("a task carries at most %d screenshots", MaxShots), "shots")
 	}
 	datas := make([][]byte, len(paths))
 	for i, p := range paths {
@@ -123,14 +123,10 @@ func Stage(home string, tid int64, paths, roots []string) (shots []Shot, finaliz
 	}, nil
 }
 
-func bad(message, field string) *rpc.Error {
-	return rpc.BadRequestError(message, field, rpc.InvalidParams)
-}
-
 func readPNG(p string, roots []string) ([]byte, error) {
 	b, err := attachments.ReadUnder(p, roots, MaxShot, "screenshot", "shots")
 	if err == nil && attachments.Sniff(b) != "image/png" {
-		return nil, bad(p+" is not a PNG", "shots")
+		return nil, rpc.BadParam(p+" is not a PNG", "shots")
 	}
 	return b, err
 }

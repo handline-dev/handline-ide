@@ -9,7 +9,7 @@ import (
 func (e *Env) teamCases(_ *rpc.Conn, params map[string]any) (any, error) {
 	name, err := optStr(params, "name")
 	if err != nil {
-		return nil, badParam("name is a string", "name")
+		return nil, rpc.BadParam("name is a string", "name")
 	}
 	row := func(c team.Case) map[string]any {
 		return map[string]any{"name": c.Name, "title": c.Title, "line": c.Line}

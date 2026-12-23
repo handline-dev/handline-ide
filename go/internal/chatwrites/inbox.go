@@ -56,7 +56,7 @@ func noItemNamed(name string) error { return notFound("item", name, "no item "+n
 
 func (w *writes) idList(c *rpc.Conn, p map[string]any) ([]int64, error) {
 	list, ok := p["ids"].([]any)
-	bad := badParam(fmt.Sprintf("ids is a list of 1 to %d item ids", maxIDs), "ids")
+	bad := rpc.BadParam(fmt.Sprintf("ids is a list of 1 to %d item ids", maxIDs), "ids")
 	if !ok || len(list) == 0 || len(list) > maxIDs {
 		return nil, bad
 	}

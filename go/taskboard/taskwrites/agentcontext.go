@@ -32,7 +32,7 @@ func RegisterAgentContext(s *rpc.Server, home string) {
 func agentParam(p map[string]any) (string, error) {
 	a, _ := p["agent"].(string)
 	if actor.KindOf(a) != actor.Agent {
-		return "", badParam("agent names an agent", "agent")
+		return "", rpc.BadParam("agent names an agent", "agent")
 	}
 	return a, nil
 }
@@ -95,12 +95,12 @@ func contextSet(c *rpc.Conn, p map[string]any) (any, error) {
 		}
 		s, _ := v.(string)
 		if why := db.InstructionRefusal(part, s); why != "" {
-			return nil, badParam(why, part)
+			return nil, rpc.BadParam(why, part)
 		}
 		texts[part] = s
 	}
 	if len(texts) == 0 {
-		return nil, badParam("name role, base or both, with the whole new text", "role")
+		return nil, rpc.BadParam("name role, base or both, with the whole new text", "role")
 	}
 	me := c.Caller.Actor()
 	return c.Effect(func(tx *sql.Tx) (map[string]any, error) {
@@ -273,7 +273,7 @@ func memoryRemove(home string) func(*rpc.Conn, map[string]any) (any, error) {
 		}
 		name, _ := p["name"].(string)
 		if name == "" {
-			return nil, badParam("name is a note's name as agent.memory gives it", "name")
+			return nil, rpc.BadParam("name is a note's name as agent.memory gives it", "name")
 		}
 		return c.Effect(func(tx *sql.Tx) (map[string]any, error) {
 			dir, err := memoryDir(tx, home, agent)
@@ -297,7 +297,7 @@ func memoryRemove(home string) func(*rpc.Conn, map[string]any) (any, error) {
 				e.Data = map[string]any{"what": "memory"}
 				return nil, e
 			case len(hit) > 1 && !slices.ContainsFunc(hit, func(n memoryNote) bool { return n.File == name }):
-				return nil, badParam(fmt.Sprintf("%d notes are named %q: name one by its file", len(hit), name), "name")
+				return nil, rpc.BadParam(fmt.Sprintf("%d notes are named %q: name one by its file", len(hit), name), "name")
 			case len(hit) > 1:
 				hit = slices.DeleteFunc(hit, func(n memoryNote) bool { return n.File != name })
 			}

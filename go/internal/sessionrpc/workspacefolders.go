@@ -9,6 +9,7 @@ import (
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/internal/projectdir"
 	"github.com/handline/handline/go/kit/protected"
+	"github.com/handline/handline/go/protocol/rpc"
 	"github.com/handline/handline/go/scheduler/worktreesetup"
 )
 
@@ -23,12 +24,12 @@ func createFolders(p map[string]any, on projectdir.Remote, folder, top string) (
 	if v, in := p["folders"]; in && v != nil {
 		l, ok := v.([]any)
 		if !ok {
-			return nil, nil, bad("folders is a list of folders", "folders")
+			return nil, nil, rpc.BadParam("folders is a list of folders", "folders")
 		}
 		for _, x := range l {
 			f, ok := x.(string)
 			if !ok || strings.TrimSpace(f) == "" {
-				return nil, nil, bad("folders is a list of folders", "folders")
+				return nil, nil, rpc.BadParam("folders is a list of folders", "folders")
 			}
 			kept, _, err := checkFolder(on, f)
 			if err != nil {
@@ -36,7 +37,7 @@ func createFolders(p map[string]any, on projectdir.Remote, folder, top string) (
 			}
 			for _, at := range append([]string{top}, extra...) {
 				if at != "" && team.SameFolder(at, kept) {
-					return nil, nil, bad(fmt.Sprintf("folders: %s and %s are one folder or one holds the other", at, kept), "folders")
+					return nil, nil, rpc.BadParam(fmt.Sprintf("folders: %s and %s are one folder or one holds the other", at, kept), "folders")
 				}
 			}
 			given[f] = kept
@@ -57,7 +58,7 @@ func createSetups(p map[string]any, given map[string]string) (map[string]worktre
 	}
 	m, ok := v.(map[string]any)
 	if !ok {
-		return nil, bad("setups is an object of setups keyed by folder", "setups")
+		return nil, rpc.BadParam("setups is an object of setups keyed by folder", "setups")
 	}
 	for path, raw := range m {
 		top, named := given[path]
@@ -68,38 +69,38 @@ func createSetups(p map[string]any, given map[string]string) (map[string]worktre
 			top = path
 		}
 		if !named {
-			return nil, bad(fmt.Sprintf("setups names %q, which is not folder or one of folders", path), "setups")
+			return nil, rpc.BadParam(fmt.Sprintf("setups names %q, which is not folder or one of folders", path), "setups")
 		}
 		obj, ok := raw.(map[string]any)
 		if !ok {
-			return nil, bad("a setup is an object with script and copy", "setups")
+			return nil, rpc.BadParam("a setup is an object with script and copy", "setups")
 		}
 		s := worktreesetup.Setup{Copy: []string{}}
 		if x, in := obj["script"]; in && x != nil {
 			script, ok := x.(string)
 			if !ok {
-				return nil, bad("a setup's script is text", "setups")
+				return nil, rpc.BadParam("a setup's script is text", "setups")
 			}
 			s.Script = strings.TrimSpace(script)
 		}
 		if x, in := obj["copy"]; in && x != nil {
 			l, ok := x.([]any)
 			if !ok {
-				return nil, bad("a setup's copy is a list of paths", "setups")
+				return nil, rpc.BadParam("a setup's copy is a list of paths", "setups")
 			}
 			for _, y := range l {
 				entry, ok := y.(string)
 				if !ok {
-					return nil, bad("a setup's copy is a list of paths", "setups")
+					return nil, rpc.BadParam("a setup's copy is a list of paths", "setups")
 				}
 				s.Copy = append(s.Copy, strings.TrimSpace(entry))
 			}
 		}
 		if _, twice := out[top]; twice {
-			return nil, bad(fmt.Sprintf("setups names %s twice", top), "setups")
+			return nil, rpc.BadParam(fmt.Sprintf("setups names %s twice", top), "setups")
 		}
 		if err := worktreesetup.Check(s); err != nil {
-			return nil, bad(fmt.Sprintf("the setup of %s: %s", top, err.Error()), "setups")
+			return nil, rpc.BadParam(fmt.Sprintf("the setup of %s: %s", top, err.Error()), "setups")
 		}
 		out[top] = s
 	}

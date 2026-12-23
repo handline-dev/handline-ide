@@ -133,10 +133,6 @@ func newID() string {
 	return hex.EncodeToString(b[:])
 }
 
-func badParam(message, field string) *rpc.Error {
-	return rpc.BadRequestError(message, field, rpc.InvalidParams)
-}
-
 // ValidID is whether id has the shape of an AttachmentId.
 func ValidID(id string) bool { return idPattern.MatchString(id) }
 
@@ -276,19 +272,19 @@ func (s *Store) putChunk(q db.Q, in PutIn) (*PutOut, error) {
 		return nil, err
 	}
 	if len(in.Mime) > 100 || !mimePattern.MatchString(in.Mime) || in.Mime == FolderMime {
-		return nil, badParam("mime is a type such as application/pdf; a folder is opened with attachment.folder", "mime")
+		return nil, rpc.BadParam("mime is a type such as application/pdf; a folder is opened with attachment.folder", "mime")
 	}
 	// an empty file is taken only into a folder (a .gitkeep, an __init__.py), as one empty chunk
 	if in.Bytes < 0 || in.Bytes == 0 && (in.Folder == "" || in.Upload != "") {
-		return nil, badParam("bytes is the size of the whole file", "bytes")
+		return nil, rpc.BadParam("bytes is the size of the whole file", "bytes")
 	}
 	if len(in.Data) > MaxChunk {
-		return nil, badParam(fmt.Sprintf("a chunk is at most %d KiB of file", MaxChunk>>10), "data")
+		return nil, rpc.BadParam(fmt.Sprintf("a chunk is at most %d KiB of file", MaxChunk>>10), "data")
 	}
 	id := in.Upload
 	if id == "" {
 		if in.Offset != 0 {
-			return nil, badParam("a first chunk starts at offset 0", "offset")
+			return nil, rpc.BadParam("a first chunk starts at offset 0", "offset")
 		}
 		if in.Folder != "" {
 			if err := s.intoFolder(in.Folder, in.Rel); err != nil {
@@ -300,7 +296,7 @@ func (s *Store) putChunk(q db.Q, in PutIn) (*PutOut, error) {
 			return nil, err
 		}
 	} else if !ValidID(id) {
-		return nil, badParam("upload is an upload id", "upload")
+		return nil, rpc.BadParam("upload is an upload id", "upload")
 	}
 	var up upload
 	if err := readJSON(s.sub("uploads", id+".json"), &up); err != nil {
@@ -313,16 +309,16 @@ func (s *Store) putChunk(q db.Q, in PutIn) (*PutOut, error) {
 	}
 	have := st.Size()
 	if in.Bytes != up.Bytes {
-		return nil, badParam("bytes is not what the upload began with", "bytes")
+		return nil, rpc.BadParam("bytes is not what the upload began with", "bytes")
 	}
 	if in.Offset != have {
-		e := badParam(fmt.Sprintf("offset %d is not where the upload stands: the daemon holds %d bytes", in.Offset, have), "offset")
+		e := rpc.BadParam(fmt.Sprintf("offset %d is not where the upload stands: the daemon holds %d bytes", in.Offset, have), "offset")
 		e.Data["received"] = have
 		return nil, e
 	}
 	if have+int64(len(in.Data)) > up.Bytes {
 		s.drop(id)
-		return nil, badParam("the chunk runs past the end of the file", "data")
+		return nil, rpc.BadParam("the chunk runs past the end of the file", "data")
 	}
 	f, err := os.OpenFile(part, os.O_WRONLY|os.O_APPEND, 0o600)
 	if err != nil {
@@ -344,7 +340,7 @@ func (s *Store) putChunk(q db.Q, in PutIn) (*PutOut, error) {
 	image = image && up.Folder == "" // a folder's files are kept as they are, whatever their type says
 	if image && !plausible(head, up.Mime) {
 		s.drop(id)
-		return nil, badParam("the file is not "+up.Mime+" by its first bytes", "data")
+		return nil, rpc.BadParam("the file is not "+up.Mime+" by its first bytes", "data")
 	}
 	out := &PutOut{Upload: id, Received: have}
 	if have < up.Bytes {
@@ -352,7 +348,7 @@ func (s *Store) putChunk(q db.Q, in PutIn) (*PutOut, error) {
 	}
 	if image && Sniff(head) != up.Mime {
 		s.drop(id)
-		return nil, badParam("the file is not "+up.Mime+" by its first bytes", "data")
+		return nil, rpc.BadParam("the file is not "+up.Mime+" by its first bytes", "data")
 	}
 	info, err := s.finish(id, up)
 	if err != nil {
@@ -477,7 +473,7 @@ func (s *Store) Lookup(id string) (Info, error) {
 func (s *Store) lookupStored(id string) (stored, error) {
 	var im stored
 	if !ValidID(id) {
-		return stored{}, badParam("id is an attachment id", "id")
+		return stored{}, rpc.BadParam("id is an attachment id", "id")
 	}
 	if err := readJSON(s.sub("meta", id+".json"), &im); err != nil {
 		return stored{}, unknownImage(id)

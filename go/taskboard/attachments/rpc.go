@@ -23,23 +23,23 @@ func (s *Store) put(c *rpc.Conn, p map[string]any) (any, error) {
 	in := PutIn{}
 	name, ok := p["name"].(string)
 	if !ok || FileName(name) == "" {
-		return nil, badParam("name is the file's name", "name")
+		return nil, rpc.BadParam("name is the file's name", "name")
 	}
 	in.Name = name
 	if in.Mime, ok = p["mime"].(string); !ok {
-		return nil, badParam("mime is a type such as application/pdf", "mime")
+		return nil, rpc.BadParam("mime is a type such as application/pdf", "mime")
 	}
 	if in.Bytes, ok = rpc.AsInt(p["bytes"]); !ok {
-		return nil, badParam("bytes is the size of the whole file", "bytes")
+		return nil, rpc.BadParam("bytes is the size of the whole file", "bytes")
 	}
 	if v := p["offset"]; v != nil {
 		if in.Offset, ok = rpc.AsInt(v); !ok || in.Offset < 0 {
-			return nil, badParam("offset is where the chunk starts in the file", "offset")
+			return nil, rpc.BadParam("offset is where the chunk starts in the file", "offset")
 		}
 	}
 	if v := p["upload"]; v != nil {
 		if in.Upload, ok = v.(string); !ok {
-			return nil, badParam("upload is an upload id", "upload")
+			return nil, rpc.BadParam("upload is an upload id", "upload")
 		}
 	}
 	for _, f := range []struct {
@@ -48,7 +48,7 @@ func (s *Store) put(c *rpc.Conn, p map[string]any) (any, error) {
 	}{{"folder", &in.Folder}, {"rel_path", &in.Rel}} {
 		if v := p[f.key]; v != nil {
 			if *f.to, ok = v.(string); !ok || *f.to == "" {
-				return nil, badParam(f.key+" is text", f.key)
+				return nil, rpc.BadParam(f.key+" is text", f.key)
 			}
 		}
 	}
@@ -57,23 +57,23 @@ func (s *Store) put(c *rpc.Conn, p map[string]any) (any, error) {
 		return nil, err
 	}
 	if draft.Draft != "" && (in.Offset != 0 || in.Upload != "" || in.Folder != "" || p["destination"] == "drop") {
-		return nil, badParam("draft goes on the first chunk of a standalone attachment", "draft")
+		return nil, rpc.BadParam("draft goes on the first chunk of a standalone attachment", "draft")
 	}
 	in.ownedDraft = draft
 	switch {
 	case in.Upload != "" && in.Folder != "":
-		return nil, badParam("folder and rel_path go only on the chunk at offset 0", "folder")
+		return nil, rpc.BadParam("folder and rel_path go only on the chunk at offset 0", "folder")
 	case in.Upload != "" && in.Rel != "":
-		return nil, badParam("folder and rel_path go only on the chunk at offset 0", "rel_path")
+		return nil, rpc.BadParam("folder and rel_path go only on the chunk at offset 0", "rel_path")
 	case in.Rel != "" && in.Folder == "":
-		return nil, badParam("folder is an id from attachment.folder", "folder")
+		return nil, rpc.BadParam("folder is an id from attachment.folder", "folder")
 	}
 	data, ok := p["data"].(string)
 	if !ok {
-		return nil, badParam("data is the chunk, in base64", "data")
+		return nil, rpc.BadParam("data is the chunk, in base64", "data")
 	}
 	if in.Data, err = base64.StdEncoding.DecodeString(data); err != nil {
-		return nil, badParam("data is not base64", "data")
+		return nil, rpc.BadParam("data is not base64", "data")
 	}
 	if dest, given := p["destination"]; given && dest != nil {
 		return s.dropped(c, p, in)
@@ -96,16 +96,16 @@ func (s *Store) put(c *rpc.Conn, p map[string]any) (any, error) {
 // dropped is attachment.put with destination drop: the chunk goes to the window named, on whichever machine it runs (Drop).
 func (s *Store) dropped(c *rpc.Conn, p map[string]any, in PutIn) (any, error) {
 	if dest, _ := p["destination"].(string); dest != "drop" {
-		return nil, badParam("destination is drop, or absent for a chat attachment", "destination")
+		return nil, rpc.BadParam("destination is drop, or absent for a chat attachment", "destination")
 	}
 	terminal, _ := p["terminal"].(string)
 	switch {
 	case terminal == "":
-		return nil, badParam("terminal is the handle of the window the file was dropped on", "terminal")
+		return nil, rpc.BadParam("terminal is the handle of the window the file was dropped on", "terminal")
 	case in.Folder != "":
-		return nil, badParam("a drop is one file: no folder", "folder")
+		return nil, rpc.BadParam("a drop is one file: no folder", "folder")
 	case in.Rel != "":
-		return nil, badParam("a drop is one file: no rel_path", "rel_path")
+		return nil, rpc.BadParam("a drop is one file: no rel_path", "rel_path")
 	case s.Drop == nil:
 		return nil, rpc.Refused("this daemon takes no dropped file", "unsupported", "")
 	}
@@ -133,27 +133,27 @@ func (s *Store) folder(c *rpc.Conn, p map[string]any) (any, error) {
 func (s *Store) get(_ *rpc.Conn, p map[string]any) (any, error) {
 	id, ok := p["id"].(string)
 	if !ok || !ValidID(id) {
-		return nil, badParam("id is an attachment id", "id")
+		return nil, rpc.BadParam("id is an attachment id", "id")
 	}
 	thumb := false
 	if v := p["thumb"]; v != nil {
 		if thumb, ok = v.(bool); !ok {
-			return nil, badParam("thumb is true or false", "thumb")
+			return nil, rpc.BadParam("thumb is true or false", "thumb")
 		}
 	}
 	var offset int64
 	if v := p["offset"]; v != nil {
 		if offset, ok = rpc.AsInt(v); !ok || offset < 0 {
-			return nil, badParam("offset is where the chunk starts in the file", "offset")
+			return nil, rpc.BadParam("offset is where the chunk starts in the file", "offset")
 		}
 	}
 	rel := ""
 	if v := p["path"]; v != nil {
 		switch rel, ok = v.(string); {
 		case !ok || rel == "":
-			return nil, badParam("path is a file's path inside the folder", "path")
+			return nil, rpc.BadParam("path is a file's path inside the folder", "path")
 		case thumb:
-			return nil, badParam("a folder's file has no small copy: get it without thumb", "thumb")
+			return nil, rpc.BadParam("a folder's file has no small copy: get it without thumb", "thumb")
 		}
 	}
 	return s.Chunk(id, rel, thumb, offset)
@@ -178,7 +178,7 @@ func (s *Store) Chunk(id, rel string, thumb bool, offset int64) (map[string]any,
 func (s *Store) files(_ *rpc.Conn, p map[string]any) (any, error) {
 	id, ok := p["id"].(string)
 	if !ok || !ValidID(id) {
-		return nil, badParam("id is an attachment id", "id")
+		return nil, rpc.BadParam("id is an attachment id", "id")
 	}
 	list, err := s.Files(id)
 	if err != nil {

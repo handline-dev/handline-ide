@@ -12,6 +12,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/protocol/rpc"
 )
 
 // A comment's files are copied into the store and linked by id, so they never sit in a worktree.
@@ -86,23 +87,23 @@ func FileMime(name string, b []byte) (string, error) {
 	_, audio := audios[mime]
 	switch {
 	case !ok:
-		return "", badParam(name+" is not a PNG, JPEG, GIF, WebP, MP4, MOV, M4A, MP3, WAV or .md file", "files")
+		return "", rpc.BadParam(name+" is not a PNG, JPEG, GIF, WebP, MP4, MOV, M4A, MP3, WAV or .md file", "files")
 	case audio:
 		if !isAudio(b, mime) {
-			return "", badParam(name+" is not "+mime+" by its first bytes", "files")
+			return "", rpc.BadParam(name+" is not "+mime+" by its first bytes", "files")
 		}
 	case mime == "video/mp4" && isVideo(b) && !hasVideoTrack(b):
 		return "audio/mp4", nil
 	case mime == Markdown:
 		if !utf8.Valid(b) || bytes.IndexByte(b, 0) >= 0 {
-			return "", badParam(name+" is not text", "files")
+			return "", rpc.BadParam(name+" is not text", "files")
 		}
 	case video:
 		if !isVideo(b) {
-			return "", badParam(name+" is not "+mime+" by its first bytes", "files")
+			return "", rpc.BadParam(name+" is not "+mime+" by its first bytes", "files")
 		}
 	case Sniff(b) != mime:
-		return "", badParam(name+" is not "+mime+" by its first bytes", "files")
+		return "", rpc.BadParam(name+" is not "+mime+" by its first bytes", "files")
 	}
 	return mime, nil
 }
@@ -140,12 +141,12 @@ func FilePaths(p map[string]any) ([]string, error) {
 	}
 	list, ok := v.([]any)
 	if !ok || len(list) > MaxPerMessage {
-		return nil, badParam(fmt.Sprintf("files is a list of at most %d absolute file paths", MaxPerMessage), "files")
+		return nil, rpc.BadParam(fmt.Sprintf("files is a list of at most %d absolute file paths", MaxPerMessage), "files")
 	}
 	paths := make([]string, len(list))
 	for i, x := range list {
 		if paths[i], ok = x.(string); !ok {
-			return nil, badParam(fmt.Sprintf("files is a list of at most %d absolute file paths", MaxPerMessage), "files")
+			return nil, rpc.BadParam(fmt.Sprintf("files is a list of at most %d absolute file paths", MaxPerMessage), "files")
 		}
 	}
 	return paths, nil
@@ -318,7 +319,7 @@ func imagesOf(infos []Info) []Info {
 func (s *Store) AddImages(q db.Q, home, by string, founder bool, paths []string) ([]Info, error) {
 	for _, p := range paths {
 		if _, image := kinds[byExt[strings.ToLower(filepath.Ext(p))]]; !image {
-			return nil, badParam(p+" is not an image: a message carries PNG, JPEG, GIF or WebP files", "files")
+			return nil, rpc.BadParam(p+" is not an image: a message carries PNG, JPEG, GIF or WebP files", "files")
 		}
 	}
 	return s.AddFiles(q, home, by, founder, paths)

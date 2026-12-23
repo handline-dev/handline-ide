@@ -11,6 +11,7 @@ import (
 	"github.com/handline/handline/go/internal/fileon"
 	kitpaths "github.com/handline/handline/go/kit/paths"
 	"github.com/handline/handline/go/kit/protected"
+	"github.com/handline/handline/go/protocol/rpc"
 )
 
 var (
@@ -97,7 +98,7 @@ func (e *Env) reach(agent, given string) (dir, rel string, err error) {
 	full, own := e.absolute(given), ""
 	if full == "" {
 		if agent == "" {
-			return "", "", bad("agent is the agent whose worktree a relative path is in", "agent")
+			return "", "", rpc.BadParam("agent is the agent whose worktree a relative path is in", "agent")
 		}
 		wt, err := e.worktree(agent)
 		if err != nil {

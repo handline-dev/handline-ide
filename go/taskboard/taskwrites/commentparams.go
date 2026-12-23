@@ -3,6 +3,7 @@ package taskwrites
 import (
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/kit/actor"
+	"github.com/handline/handline/go/protocol/rpc"
 	"github.com/handline/handline/go/taskboard/attachments"
 )
 
@@ -52,11 +53,11 @@ func commentParams(p map[string]any, home, me string) (*commentReq, error) {
 	}
 	switch {
 	case r.later != "" && !actor.IsPerson(r.later):
-		return nil, badParam("later names the person the step is for: human", "later")
+		return nil, rpc.BadParam("later names the person the step is for: human", "later")
 	case r.later != "" && (r.to != "" || r.evidence != ""):
-		return nil, badParam("later asks nothing now, so it goes with no turn and no done", "later")
+		return nil, rpc.BadParam("later asks nothing now, so it goes with no turn and no done", "later")
 	case r.later != "" && actor.IsPerson(me):
-		return nil, badParam("later is an agent's step for a person", "later")
+		return nil, rpc.BadParam("later is an agent's step for a person", "later")
 	}
 	if r.owner, err = ownerParam(p, home, r.to != "" || r.evidence != "" || r.later != ""); err != nil {
 		return nil, err
@@ -68,7 +69,7 @@ func commentParams(p map[string]any, home, me string) (*commentReq, error) {
 		return nil, err
 	}
 	if r.page && (!actor.IsPerson(r.to) || actor.KindOf(me) != actor.Agent) {
-		return nil, badParam("page goes with an agent's turn to a person: it puts the agent's browser page before them", "page")
+		return nil, rpc.BadParam("page goes with an agent's turn to a person: it puts the agent's browser page before them", "page")
 	}
 	return r, nil
 }

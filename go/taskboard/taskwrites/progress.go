@@ -81,11 +81,11 @@ func progress(c *rpc.Conn, p map[string]any) (any, error) {
 	}
 	note, ok := p["note"].(string)
 	if !ok {
-		return nil, badParam("note is text (empty clears it)", "note")
+		return nil, rpc.BadParam("note is text (empty clears it)", "note")
 	}
 	note = strings.TrimSpace(textsafe.Text(note))
 	if utf8.RuneCountInString(note) > progressMax {
-		return nil, badParam(fmt.Sprintf("note is at most %d characters: keep what is done and what is left", progressMax), "note")
+		return nil, rpc.BadParam(fmt.Sprintf("note is at most %d characters: keep what is done and what is left", progressMax), "note")
 	}
 	todo, err := progressCount(p, note)
 	if err != nil {
@@ -158,9 +158,9 @@ func progressCount(p map[string]any, note string) (*db.TaskTodo, error) {
 	total, okTotal := rpc.AsInt(p["total"])
 	switch {
 	case !okDone || done < 0:
-		return nil, badParam("done is a whole number of steps, given with total", "done")
+		return nil, rpc.BadParam("done is a whole number of steps, given with total", "done")
 	case !okTotal || total < 1 || total < done:
-		return nil, badParam("total is a whole number of steps, at least 1, given with done and not under it", "total")
+		return nil, rpc.BadParam("total is a whole number of steps, at least 1, given with done and not under it", "total")
 	case note == "":
 		return nil, nil
 	}

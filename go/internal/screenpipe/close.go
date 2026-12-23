@@ -33,7 +33,7 @@ func (h *Hub) closeCall(c *rpc.Conn, params map[string]any) (any, error) {
 	if params["source"] == Window {
 		agent, _ := params["agent"].(string)
 		if agent == "" {
-			return nil, bad("agent is a name", "agent")
+			return nil, rpc.BadParam("agent is a name", "agent")
 		}
 		k = key{agent, Window}
 	} else {

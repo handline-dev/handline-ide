@@ -55,7 +55,7 @@ func (e *Env) taskTime(c *rpc.Conn, params map[string]any) (any, error) {
 func atNow(params map[string]any, read func(tid, now int64) (any, error)) (any, error) {
 	tid, err := optInt(params, "task")
 	if err != nil || tid == nil {
-		return nil, badParam("task is a task number", "task")
+		return nil, rpc.BadParam("task is a task number", "task")
 	}
 	return read(*tid, time.Now().Unix())
 }

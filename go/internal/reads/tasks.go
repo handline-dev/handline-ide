@@ -259,7 +259,7 @@ func (e *Env) tasksList(c *rpc.Conn, params map[string]any) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	mine, err := optBool(params, "my_requests") // the founder's requests: tasks that are a request of their own
+	mine, err := rpc.OptBool(params, "my_requests") // the founder's requests: tasks that are a request of their own
 	if err != nil {
 		return nil, err
 	}
@@ -277,10 +277,10 @@ func (e *Env) tasksList(c *rpc.Conn, params map[string]any) (any, error) {
 	}
 	if ids != nil {
 		if params["before"] != nil {
-			return nil, badParam("ids does not go with before", "before")
+			return nil, rpc.BadParam("ids does not go with before", "before")
 		}
 		if o := params["order"]; o == "closed" || o == "decided" {
-			return nil, badParam(fmt.Sprintf("ids does not go with order %v", o), "order")
+			return nil, rpc.BadParam(fmt.Sprintf("ids does not go with order %v", o), "order")
 		}
 	}
 	decider := ""
@@ -298,11 +298,11 @@ func (e *Env) tasksList(c *rpc.Conn, params map[string]any) (any, error) {
 	if ids != nil && params["limit"] == nil {
 		limit = max(len(ids), 1)
 	}
-	withEnded, err := optBool(params, "all")
+	withEnded, err := rpc.OptBool(params, "all")
 	if err != nil {
 		return nil, err
 	}
-	everyone, err := optBool(params, "everyone")
+	everyone, err := rpc.OptBool(params, "everyone")
 	if err != nil {
 		return nil, err
 	}
@@ -310,13 +310,13 @@ func (e *Env) tasksList(c *rpc.Conn, params map[string]any) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	turn, err := optBool(params, "my_turn") // the open tasks the caller acts on that wait on it: queued or doing, not draft or answered
+	turn, err := rpc.OptBool(params, "my_turn") // the open tasks the caller acts on that wait on it: queued or doing, not draft or answered
 	if err != nil {
 		return nil, err
 	}
 	if turn {
 		if acting != nil {
-			return nil, badParam("my_turn is the tasks the caller acts on: it takes no acting", "acting")
+			return nil, rpc.BadParam("my_turn is the tasks the caller acts on: it takes no acting", "acting")
 		}
 		me := c.Caller.Actor()
 		acting = &me
@@ -478,13 +478,13 @@ func optTaskIDs(params map[string]any, key string) ([]any, error) {
 	}
 	items, ok := v.([]any)
 	if !ok || len(items) > maxLimit {
-		return nil, badParam(fmt.Sprintf("%s is a list of at most %d task numbers", key, maxLimit), key)
+		return nil, rpc.BadParam(fmt.Sprintf("%s is a list of at most %d task numbers", key, maxLimit), key)
 	}
 	out := make([]any, len(items))
 	for i, it := range items {
 		n, ok := rpc.AsInt(it)
 		if !ok {
-			return nil, badParam(key+" is a list of task numbers", key)
+			return nil, rpc.BadParam(key+" is a list of task numbers", key)
 		}
 		out[i] = n
 	}
@@ -529,19 +529,19 @@ func keyedOrder(params map[string]any, state *string, before *int64, decider str
 			key = decidedSQL(decider)
 		}
 	default:
-		return "", 0, 0, badParam("order is id, closed or decided", "order")
+		return "", 0, 0, rpc.BadParam("order is id, closed or decided", "order")
 	}
 	switch {
 	case by == "closed" && (state == nil || (*state != "done" && *state != "discarded" && *state != "closed")):
-		return "", 0, 0, badParam("order closed needs state done, discarded or closed", "order")
+		return "", 0, 0, rpc.BadParam("order closed needs state done, discarded or closed", "order")
 	case by == "decided" && key == "":
-		return "", 0, 0, badParam("order decided needs decided_since", "order")
+		return "", 0, 0, rpc.BadParam("order decided needs decided_since", "order")
 	case by != "closed" && state != nil && *state == "closed":
-		return "", 0, 0, badParam("state closed needs order closed", "order")
+		return "", 0, 0, rpc.BadParam("state closed needs order closed", "order")
 	case key != "" && before != nil:
-		return "", 0, 0, badParam("order "+by+" pages by cursor, not before", "before")
+		return "", 0, 0, rpc.BadParam("order "+by+" pages by cursor, not before", "before")
 	case key == "" && cursor != nil:
-		return "", 0, 0, badParam("cursor goes with order closed or decided", "cursor")
+		return "", 0, 0, rpc.BadParam("cursor goes with order closed or decided", "cursor")
 	case cursor == nil:
 		return key, 0, 0, nil
 	}
@@ -550,7 +550,7 @@ func keyedOrder(params map[string]any, state *string, before *int64, decider str
 		_, err = fmt.Sscanf(string(raw), "%d:%d", &at, &id)
 	}
 	if err != nil || id <= 0 {
-		return "", 0, 0, badParam("cursor is not one this daemon gave", "cursor")
+		return "", 0, 0, rpc.BadParam("cursor is not one this daemon gave", "cursor")
 	}
 	return key, at, id, nil
 }
@@ -885,7 +885,7 @@ func (e *Env) Tasks(ids []int64) (map[int64]map[string]any, error) {
 func (e *Env) taskGet(c *rpc.Conn, params map[string]any) (any, error) {
 	tid, err := optInt(params, "task")
 	if err != nil || tid == nil {
-		return nil, badParam("task is a task number", "task")
+		return nil, rpc.BadParam("task is a task number", "task")
 	}
 	t, err := queryOne(e.DB, "SELECT *, "+taskActing+" FROM tasks WHERE id = ?", *tid)
 	if err != nil {

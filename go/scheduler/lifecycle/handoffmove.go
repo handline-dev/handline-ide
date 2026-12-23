@@ -10,6 +10,7 @@ import (
 	"github.com/handline/handline/go/data/config"
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/states"
+	"github.com/handline/handline/go/kit/textsafe"
 	"github.com/handline/handline/go/kit/timefmt"
 	"github.com/handline/handline/go/scheduler/staymove"
 )
@@ -320,7 +321,7 @@ func (v *Mover) moveToRoom(agent string, t HandoffTrigger, dest string) (moved, 
 		if ok {
 			return true, false
 		}
-		v.log("  %s: closed on %s but could not start on %s: %s", agent, here, there, clip(wakeWhy, 120))
+		v.log("  %s: closed on %s but could not start on %s: %s", agent, here, there, textsafe.Cut(wakeWhy, 120))
 		refused, _ := must2(db.LastEventID(m.Q, agent, LaunchRefusedKind))
 		if dest != "" || refused <= refusedBefore || must(db.GetAgentState(m.Q, agent)).State == states.Stalled {
 			return false, true
@@ -366,15 +367,8 @@ func (v *Mover) land(agent string, t HandoffTrigger, here, there, why, stopped s
 	}
 	m.movedAccount(agent, here, there, t.Kind, reason, db.KV{K: "note_written", V: t.NoteWritten},
 		db.KV{K: "resumed", V: woke && m.resumedSince(agent, lastWake)})
-	v.log("  %s: moved %s -> %s (%s) - %s%s", agent, here, there, t.Kind, why, ifTrue(!woke && !hookRunning, " - but it was not handed its handoff: "+clip(wakeWhy, 80)))
+	v.log("  %s: moved %s -> %s (%s) - %s%s", agent, here, there, t.Kind, why, ifTrue(!woke && !hookRunning, " - but it was not handed its handoff: "+textsafe.Cut(wakeWhy, 80)))
 	return true, ""
-}
-
-func clip(s string, n int) string {
-	if r := []rune(s); len(r) > n {
-		return string(r[:n])
-	}
-	return s
 }
 
 // MoveToRoom is the move for a caller that has the agent's lock already decided (the tick's un-park of a walled agent).

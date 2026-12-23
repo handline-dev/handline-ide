@@ -28,7 +28,7 @@ func (dbHeads) EffectiveHead(q db.Q, agent string) (*db.Request, error) {
 
 func firstLine(s string) string {
 	if lines := textsafe.SplitLines(s); len(lines) > 0 {
-		return cutRunes(textsafe.Oneline(lines[0]), 120)
+		return textsafe.Cut(textsafe.Oneline(lines[0]), 120)
 	}
 	return ""
 }
@@ -68,7 +68,7 @@ func taskLines(q db.Q, agent string) ([]string, error) {
 			break
 		}
 		listed++
-		line := fmt.Sprintf("  T%d %s P%d - %s", t.ID, state, t.Priority, cutRunes(textsafe.Oneline(t.Title), 120))
+		line := fmt.Sprintf("  T%d %s P%d - %s", t.ID, state, t.Priority, textsafe.Cut(textsafe.Oneline(t.Title), 120))
 		if ids, err := db.BlocksOnIDs(q, t.ID); err != nil {
 			return nil, err
 		} else if len(ids) > 0 {

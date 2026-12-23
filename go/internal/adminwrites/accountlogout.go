@@ -33,7 +33,7 @@ func (e *Env) accountLogout(c *rpc.Conn, p map[string]any) (any, error) {
 	}
 	node, ok := p["machine"].(string)
 	if v, given := p["machine"]; given && v != nil && (!ok || node == "") {
-		return nil, badParam("machine is a node id", "machine")
+		return nil, rpc.BadParam("machine is a node id", "machine")
 	}
 	if me := member(c); me != "" {
 		kept, err := team.KeptFor(e.DB, acct, me)

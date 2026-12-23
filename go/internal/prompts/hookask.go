@@ -329,15 +329,15 @@ func (e *Env) permissionAsk(c *rpc.Conn, params map[string]any) (any, error) {
 	}
 	tool, _ := params["tool"].(string)
 	if tool == "" {
-		return nil, bad("tool is the tool's name", "tool")
+		return nil, rpc.BadParam("tool is the tool's name", "tool")
 	}
 	input, ok := params["input"].(map[string]any)
 	if !ok {
-		return nil, bad("input is the tool call's input object", "input")
+		return nil, rpc.BadParam("input is the tool call's input object", "input")
 	}
 	ask, _ := params["ask"].(string)
 	if ask == "" {
-		return nil, bad("ask is the key the hook's run sends on each of its tries", "ask")
+		return nil, rpc.BadParam("ask is the key the hook's run sends on each of its tries", "ask")
 	}
 	ctx, cancel := c.WaitContext()
 	defer cancel()

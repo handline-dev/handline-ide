@@ -120,3 +120,11 @@ func IsSpace(r rune) bool { return unicode.IsSpace(r) || (r >= 0x1c && r <= 0x1f
 
 // Strip takes white space (IsSpace) off both ends.
 func Strip(s string) string { return strings.TrimFunc(s, IsSpace) }
+
+// Cut is s at most n characters long, cut at a character and never in the middle of one.
+func Cut(s string, n int) string {
+	if r := []rune(s); len(r) > n {
+		return string(r[:n])
+	}
+	return s
+}

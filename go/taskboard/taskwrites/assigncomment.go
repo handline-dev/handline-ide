@@ -8,6 +8,7 @@ import (
 	"github.com/handline/handline/go/kit/actor"
 	"github.com/handline/handline/go/kit/addr"
 	"github.com/handline/handline/go/kit/paths"
+	"github.com/handline/handline/go/protocol/rpc"
 )
 
 // A comment given with a new assignee (task.comment.add owner) moves the task in its own transaction, so the comment, and the founder's
@@ -20,9 +21,9 @@ func ownerParam(p map[string]any, home string, exclusive bool) (string, error) {
 	case err != nil || owner == "":
 		return "", err
 	case exclusive:
-		return "", badParam("owner goes with no turn, done or later", "owner")
+		return "", rpc.BadParam("owner goes with no turn, done or later", "owner")
 	case actor.IsPerson(owner):
-		return "", badParam("owner is an agent: a person is asked with turn", "owner")
+		return "", rpc.BadParam("owner is an agent: a person is asked with turn", "owner")
 	case !contains(paths.ListAgents(home), owner):
 		return "", agentNotFound(owner)
 	}

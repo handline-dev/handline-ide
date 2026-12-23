@@ -27,35 +27,35 @@ func linesParam(p map[string]any) ([]lineEdit, error) {
 	}
 	items, ok := v.([]any)
 	if !ok {
-		return nil, badParam("lines is a list of {n, text}", "lines")
+		return nil, rpc.BadParam("lines is a list of {n, text}", "lines")
 	}
 	var out []lineEdit
 	for _, it := range items {
 		m, ok := it.(map[string]any)
 		if !ok {
-			return nil, badParam("lines is a list of {n, text}", "lines")
+			return nil, rpc.BadParam("lines is a list of {n, text}", "lines")
 		}
 		raw, isText := m["text"].(string)
 		if !isText {
-			return nil, badParam("a line's text is text: empty drops line n", "lines")
+			return nil, rpc.BadParam("a line's text is text: empty drops line n", "lines")
 		}
 		var e lineEdit
 		if m["n"] != nil {
 			n, ok := rpc.AsInt(m["n"])
 			if !ok || n < 1 {
-				return nil, badParam("a line's n is its number, 1 or more", "lines")
+				return nil, rpc.BadParam("a line's n is its number, 1 or more", "lines")
 			}
 			e.n = n
 		}
 		e.text = strings.TrimSpace(textsafe.Text(raw))
 		if strings.ContainsAny(e.text, "\r\n") {
-			return nil, badParam("a done line is one line: no line break", "lines")
+			return nil, rpc.BadParam("a done line is one line: no line break", "lines")
 		}
 		if e.n == 0 && e.text == "" {
-			return nil, badParam("a new line needs its text", "lines")
+			return nil, rpc.BadParam("a new line needs its text", "lines")
 		}
 		if e.text == "" && raw != "" { // only an empty text drops a line
-			return nil, badParam(fmt.Sprintf("line %d's text is blank: an empty text drops it", e.n), "lines")
+			return nil, rpc.BadParam(fmt.Sprintf("line %d's text is blank: an empty text drops it", e.n), "lines")
 		}
 		out = append(out, e)
 	}
@@ -70,13 +70,13 @@ func coversParam(p map[string]any) ([]int64, bool, error) {
 	}
 	items, ok := v.([]any)
 	if !ok {
-		return nil, false, badParam("covers is a list of line numbers", "covers")
+		return nil, false, rpc.BadParam("covers is a list of line numbers", "covers")
 	}
 	out := []int64{}
 	for _, it := range items {
 		n, ok := rpc.AsInt(it)
 		if !ok || n < 1 {
-			return nil, false, badParam("covers is a list of line numbers", "covers")
+			return nil, false, rpc.BadParam("covers is a list of line numbers", "covers")
 		}
 		if !slices.Contains(out, n) {
 			out = append(out, n)

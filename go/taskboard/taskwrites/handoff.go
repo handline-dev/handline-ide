@@ -82,7 +82,7 @@ func handoffMethod(home string, tell Teller) func(*rpc.Conn, map[string]any) (an
 		}
 		note, ok := p["note"].(string)
 		if p["note"] != nil && !ok {
-			return nil, badParam("note is text", "note")
+			return nil, rpc.BadParam("note is text", "note")
 		}
 		to, err := text(p, "to")
 		if err != nil {
@@ -116,7 +116,7 @@ func handoffMethod(home string, tell Teller) func(*rpc.Conn, map[string]any) (an
 		said := strings.TrimSpace(textsafe.Text(note))
 		toFounder := actor.IsPerson(to) && !actor.IsPerson(me) // an agent's handoff to a person is that person's turn, hung on the note as a comment
 		if toFounder && said == "" {
-			return nil, badParam("a handoff to the owner says what they decide, and what you recommend", "note")
+			return nil, rpc.BadParam("a handoff to the owner says what they decide, and what you recommend", "note")
 		}
 		var screen screenRead // a finish's change, when it goes to the land_by agent: read before the write
 		if !actor.IsPerson(me) && !actor.IsPerson(to) {
@@ -127,7 +127,7 @@ func handoffMethod(home string, tell Teller) func(*rpc.Conn, map[string]any) (an
 		var tests map[string]foundTest // each test answer as the change shows it: read before the write
 		if len(given) > 0 {
 			if actor.IsPerson(me) || actor.IsPerson(to) || !goesToLandBy(c.Server().DB, tid, to) {
-				return nil, badParam("answers go with a finish: the handoff to the land_by agent, or hl task done", "answers")
+				return nil, rpc.BadParam("answers go with a finish: the handoff to the land_by agent, or hl task done", "answers")
 			}
 			tests = finishTests(tid, screen, given)
 		}
@@ -170,7 +170,7 @@ func handoffMethod(home string, tell Teller) func(*rpc.Conn, map[string]any) (an
 				return nil, refusalOr(why, err)
 			}
 			if len(files) > 0 && !toFounder && g.landBy == "" {
-				return nil, badParam("files go with a note the owner reads, or with a finish: a handoff to the owner or to the land_by agent", "files")
+				return nil, rpc.BadParam("files go with a note the owner reads, or with a finish: a handoff to the owner or to the land_by agent", "files")
 			}
 			switch {
 			case toFounder || g.readies():

@@ -102,14 +102,14 @@ func redoMethod(home string, tell Teller) func(*rpc.Conn, map[string]any) (any, 
 			return nil, err
 		}
 		if note == "" {
-			return nil, badParam("a redo says what to change in note", "note")
+			return nil, rpc.BadParam("a redo says what to change in note", "note")
 		}
 		pick, err := optText(p, "to")
 		if err != nil {
 			return nil, err
 		}
 		if pick != "" && actor.IsPerson(pick) {
-			return nil, badParam("to is an agent", "to")
+			return nil, rpc.BadParam("to is an agent", "to")
 		}
 		if pick != "" && !contains(paths.ListAgents(home), pick) {
 			return nil, agentNotFound(pick)
@@ -353,7 +353,7 @@ func optCommentID(p map[string]any, key, why string) (int64, error) {
 	}
 	n, ok := rpc.AsInt(p[key])
 	if !ok || n <= 0 {
-		return 0, badParam(why, key)
+		return 0, rpc.BadParam(why, key)
 	}
 	return n, nil
 }

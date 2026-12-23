@@ -7,6 +7,7 @@ import (
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/states"
 	"github.com/handline/handline/go/kit/addr"
+	"github.com/handline/handline/go/kit/textsafe"
 )
 
 // LaunchRefusedKind is the event of a launch the daemon refused, which says the account or the agent cannot start and that no session is coming.
@@ -154,7 +155,7 @@ func (v *Mover) SwitchNow(agent, dest, by string) (ok bool, said string, err err
 	reason := "switched now by " + by
 	landed, why := v.land(agent, HandoffTrigger{Kind: wait.Cause, Reason: reason}, wait.From, dest, reason, "", true)
 	if !landed {
-		return false, fmt.Sprintf("%s could not start on %s: %s", addr.Ref(agent), m.name(dest), clip(why, 120)), nil
+		return false, fmt.Sprintf("%s could not start on %s: %s", addr.Ref(agent), m.name(dest), textsafe.Cut(why, 120)), nil
 	}
 	started = true
 	return true, fmt.Sprintf("%s moved %s -> %s (%s)", addr.Ref(agent), m.name(wait.From), m.name(dest), reason), nil

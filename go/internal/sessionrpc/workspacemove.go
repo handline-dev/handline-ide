@@ -11,11 +11,11 @@ import (
 func (e *Env) workspaceMove(c *rpc.Conn, params map[string]any) (any, error) {
 	ws, _ := params["workspace"].(string)
 	if strings.TrimSpace(ws) == "" {
-		return nil, bad("workspace is a workspace's key or name", "workspace")
+		return nil, rpc.BadParam("workspace is a workspace's key or name", "workspace")
 	}
 	to, _ := params["machine"].(string)
 	if strings.TrimSpace(to) == "" {
-		return nil, bad("machine is a machine's node id, as node.status lists them", "machine")
+		return nil, rpc.BadParam("machine is a machine's node id, as node.status lists them", "machine")
 	}
 	said, err := e.MoveWorkspace(ws, to)
 	if err != nil {

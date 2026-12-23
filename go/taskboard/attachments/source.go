@@ -10,6 +10,7 @@ import (
 
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/kit/paths"
+	"github.com/handline/handline/go/protocol/rpc"
 )
 
 // Roots are where an agent's named files may be read from (nil: anywhere, for the founder), since the daemon reads outside its sandbox.
@@ -64,7 +65,7 @@ func openUnder(path string, roots []string) (*os.File, bool) {
 // ReadUnder refuses a relative path, since the daemon's working folder is not the agent's.
 func ReadUnder(p string, roots []string, max int64, what, field string) ([]byte, error) {
 	if !filepath.IsAbs(p) {
-		return nil, badParam("a "+what+" is named by its absolute path: "+p, field)
+		return nil, rpc.BadParam("a "+what+" is named by its absolute path: "+p, field)
 	}
 	var f *os.File
 	in := true
@@ -74,22 +75,22 @@ func ReadUnder(p string, roots []string, max int64, what, field string) ([]byte,
 		f, _ = os.OpenFile(p, os.O_RDONLY|syscall.O_NONBLOCK, 0) // a FIFO must not hold the call
 	}
 	if !in {
-		return nil, badParam(p+" is outside the places a "+what+" may be taken from: the agent's worktree, its folder and the scratch folder", field)
+		return nil, rpc.BadParam(p+" is outside the places a "+what+" may be taken from: the agent's worktree, its folder and the scratch folder", field)
 	}
 	if f == nil {
-		return nil, badParam("cannot read the "+what+" "+p, field)
+		return nil, rpc.BadParam("cannot read the "+what+" "+p, field)
 	}
 	defer f.Close()
 	st, err := f.Stat()
 	if err != nil || !st.Mode().IsRegular() {
-		return nil, badParam(p+" is not a file", field)
+		return nil, rpc.BadParam(p+" is not a file", field)
 	}
 	if st.Size() > max {
-		return nil, badParam(fmt.Sprintf("%s is over %d MiB", p, max>>20), field)
+		return nil, rpc.BadParam(fmt.Sprintf("%s is over %d MiB", p, max>>20), field)
 	}
 	b, err := io.ReadAll(io.LimitReader(f, max+1))
 	if err != nil || int64(len(b)) > max {
-		return nil, badParam("cannot read the "+what+" "+p, field)
+		return nil, rpc.BadParam("cannot read the "+what+" "+p, field)
 	}
 	return b, nil
 }

@@ -131,10 +131,10 @@ func (e *Env) input(c *rpc.Conn, params map[string]any) (any, error) {
 	data, _ := params["data"].(string)
 	raw, err := base64.StdEncoding.Strict().DecodeString(data)
 	if _, isStr := params["data"].(string); !isStr || err != nil {
-		return nil, bad("data is base64", "data")
+		return nil, rpc.BadParam("data is base64", "data")
 	}
 	if len(raw) < 1 || len(raw) > MaxInput {
-		return nil, bad("data is 1 to 16384 bytes", "data")
+		return nil, rpc.BadParam("data is 1 to 16384 bytes", "data")
 	}
 	handle, agent, err := e.handleOf(map[string]any{"terminal": params["terminal"]})
 	if err != nil {

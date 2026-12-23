@@ -19,9 +19,9 @@ func (t *Tabs) here(c *rpc.Conn, p map[string]any) (any, error) {
 	tab, _ := p["tab"].(string)
 	switch {
 	case agent == "":
-		return nil, bad("agent is the agent whose page this is", "agent")
+		return nil, rpc.BadParam("agent is the agent whose page this is", "agent")
 	case tab == "":
-		return nil, bad("tab is the web tab's id", "tab")
+		return nil, rpc.BadParam("tab is the web tab's id", "tab")
 	}
 	t.mu.Lock()
 	cur, ok := t.tabs[tab]

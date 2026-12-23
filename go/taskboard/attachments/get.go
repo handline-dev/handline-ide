@@ -11,6 +11,8 @@ import (
 	"image/png"
 	"io"
 	"os"
+
+	"github.com/handline/handline/go/protocol/rpc"
 )
 
 // ThumbSide is the longest side of the small copy a client draws.
@@ -34,7 +36,7 @@ func (s *Store) Get(id string, thumb bool, offset int64) (*GetOut, error) {
 		return nil, err
 	}
 	if info.IsFolder() {
-		return nil, badParam("a folder has no bytes to get: attachment.files lists its files, each read with path", "id")
+		return nil, rpc.BadParam("a folder has no bytes to get: attachment.files lists its files, each read with path", "id")
 	}
 	path, mime := s.Path(info), info.Mime
 	if thumb {
@@ -57,7 +59,7 @@ func chunkOf(f *os.File, mime string, offset int64) (*GetOut, error) {
 		return nil, err
 	}
 	if offset < 0 || offset > st.Size() {
-		return nil, badParam("offset is within the file", "offset")
+		return nil, rpc.BadParam("offset is within the file", "offset")
 	}
 	buf := make([]byte, min(int64(MaxChunk), st.Size()-offset))
 	if _, err := f.ReadAt(buf, offset); err != nil && err != io.EOF {

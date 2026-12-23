@@ -34,7 +34,7 @@ func parseDraft(c *rpc.Conn, p map[string]any) (ownedDraft, error) {
 	}
 	key, ok := value.(string)
 	if !ok || !draftPattern.MatchString(key) {
-		return ownedDraft{}, badParam("draft is a key of 16 to 64 letters, digits, underscores or hyphens", "draft")
+		return ownedDraft{}, rpc.BadParam("draft is a key of 16 to 64 letters, digits, underscores or hyphens", "draft")
 	}
 	return ownedDraft{Draft: key, Person: c.Caller.Actor()}, nil
 }
@@ -60,13 +60,13 @@ func (s *Store) allowDraft(q db.Q, draft ownedDraft) error {
 func (s *Store) discard(c *rpc.Conn, p map[string]any) (any, error) {
 	values, ok := p["drafts"].([]any)
 	if !ok || len(values) < 1 || len(values) > 20 {
-		return nil, badParam("drafts is a list of 1 to 20 draft keys", "drafts")
+		return nil, rpc.BadParam("drafts is a list of 1 to 20 draft keys", "drafts")
 	}
 	drafts := make(map[ownedDraft]bool, len(values))
 	for _, value := range values {
 		key, ok := value.(string)
 		if !ok || !draftPattern.MatchString(key) {
-			return nil, badParam("drafts contains a key that is not 16 to 64 letters, digits, underscores or hyphens", "drafts")
+			return nil, rpc.BadParam("drafts contains a key that is not 16 to 64 letters, digits, underscores or hyphens", "drafts")
 		}
 		drafts[ownedDraft{Draft: key, Person: c.Caller.Actor()}] = true
 	}

@@ -38,7 +38,7 @@ func (e *Env) githubConnect(c *rpc.Conn, p map[string]any) (any, error) {
 	}
 	node, ok := p["machine"].(string)
 	if v, given := p["machine"]; given && v != nil && (!ok || node == "") {
-		return nil, badParam("machine is a node id", "machine")
+		return nil, rpc.BadParam("machine is a node id", "machine")
 	}
 	if err := e.mayLogInOn(c, node); err != nil {
 		return nil, err
@@ -70,7 +70,7 @@ func (e *Env) freshGitHubLogin(_ *rpc.Conn, reply map[string]any) error {
 func (e *Env) githubConnectCancel(c *rpc.Conn, p map[string]any) (any, error) {
 	id, ok := p["login_id"].(string)
 	if !ok || id == "" {
-		return nil, badParam("login_id is a login's id", "login_id")
+		return nil, rpc.BadParam("login_id is a login's id", "login_id")
 	}
 	l, known := e.GitHub.ByID(id)
 	if !known {
@@ -89,11 +89,11 @@ func (e *Env) githubConnectCancel(c *rpc.Conn, p map[string]any) (any, error) {
 func (e *Env) githubDisconnect(c *rpc.Conn, p map[string]any) (any, error) {
 	login, _ := p["login"].(string)
 	if login == "" {
-		return nil, badParam("login is the GitHub login connected", "login")
+		return nil, rpc.BadParam("login is the GitHub login connected", "login")
 	}
 	node, _ := p["machine"].(string)
 	if node == "" {
-		return nil, badParam("machine is a node id", "machine")
+		return nil, rpc.BadParam("machine is a node id", "machine")
 	}
 	conns := map[string]github.Who{}
 	if node == e.GitHub.Self {

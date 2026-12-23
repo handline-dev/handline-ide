@@ -36,13 +36,13 @@ func (e *Env) setupScan(*rpc.Conn, map[string]any) (any, error) {
 func (e *Env) setupBring(c *rpc.Conn, p map[string]any) (any, error) {
 	list, ok := p["items"].([]any)
 	if !ok || len(list) == 0 {
-		return nil, badParam("items is a list of the ids setup.scan answered", "items")
+		return nil, rpc.BadParam("items is a list of the ids setup.scan answered", "items")
 	}
 	ids := make([]string, 0, len(list))
 	for _, v := range list {
 		id, ok := v.(string)
 		if !ok || id == "" {
-			return nil, badParam("items is a list of the ids setup.scan answered", "items")
+			return nil, rpc.BadParam("items is a list of the ids setup.scan answered", "items")
 		}
 		ids = append(ids, id)
 	}

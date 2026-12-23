@@ -5,6 +5,7 @@ import (
 
 	"github.com/handline/handline/go/agentctl/term"
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/kit/textsafe"
 )
 
 // runnerWait is why a wake of a closed agent waits for the runner Mac its terminal is on, which has its conversation: "" when its terminal
@@ -35,6 +36,6 @@ func (m *Manager) dropGonePane(agent, wt, why string) bool {
 	}
 	check(db.SetTerminal(m.Q, agent, "", wt))
 	check(db.CloseAgentTerminal(m.Q, handle))
-	must(db.AddEvent(m.Q, agent, "terminal_gone", db.KV{K: "handle", V: handle}, db.KV{K: "why", V: clip(why, 160)}))
+	must(db.AddEvent(m.Q, agent, "terminal_gone", db.KV{K: "handle", V: handle}, db.KV{K: "why", V: textsafe.Cut(why, 160)}))
 	return true
 }

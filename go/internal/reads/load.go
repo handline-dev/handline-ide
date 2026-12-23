@@ -19,7 +19,7 @@ func (e *Env) loadGet(_ *rpc.Conn, params map[string]any) (any, error) {
 		return nil, err
 	}
 	if minutes != nil && (*minutes < 0 || *minutes > loadMinutesMax) {
-		return nil, badParam("minutes is a whole number from 0 to 10080", "minutes")
+		return nil, rpc.BadParam("minutes is a whole number from 0 to 10080", "minutes")
 	}
 	agent, err := optStr(params, "agent")
 	if err != nil {

@@ -19,6 +19,7 @@ import (
 	"github.com/handline/handline/go/kit/addr"
 	"github.com/handline/handline/go/kit/gitrun"
 	"github.com/handline/handline/go/kit/paths"
+	"github.com/handline/handline/go/kit/textsafe"
 	"github.com/handline/handline/go/protocol/rpc"
 	"github.com/handline/handline/go/scheduler/worktreepaths"
 )
@@ -31,7 +32,7 @@ func (e *Env) roleLine(name string) string {
 	}
 	for _, ln := range strings.Split(b, "\n") {
 		if t := strings.TrimSpace(ln); t != "" && !strings.HasPrefix(strings.TrimLeft(ln, " \t"), "#") {
-			return head(oneline(t), 160)
+			return textsafe.Cut(oneline(t), 160)
 		}
 	}
 	return ""
@@ -123,7 +124,7 @@ func (e *Env) storedViews() (map[string]json.RawMessage, error) {
 func (e *Env) agentsList(c *rpc.Conn, params map[string]any) (any, error) {
 	status, ok := params["status"].(bool)
 	if _, has := params["status"]; has && !ok {
-		return nil, badParam("status is true or false", "status")
+		return nil, rpc.BadParam("status is true or false", "status")
 	}
 	stored, err := e.storedViews()
 	if err != nil {
@@ -251,7 +252,7 @@ func (e *Env) taskWaits() (map[string][]any, error) {
 func (e *Env) named(params map[string]any) (string, error) {
 	name, ok := params["agent"].(string)
 	if !ok || name == "" {
-		return "", badParam("agent is a name", "agent")
+		return "", rpc.BadParam("agent is a name", "agent")
 	}
 	for _, n := range e.listAgents() {
 		if n == name {

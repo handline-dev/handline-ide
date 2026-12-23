@@ -24,7 +24,7 @@ func (e *Env) requestsView(_ *rpc.Conn, params map[string]any) (any, error) {
 	if v, has := params["decided_limit"]; has {
 		n, ok := rpc.AsInt(v)
 		if !ok || n < 1 || n > decidedMax {
-			return nil, badParam(fmt.Sprintf("decided_limit is a number from 1 to %d", decidedMax), "decided_limit")
+			return nil, rpc.BadParam(fmt.Sprintf("decided_limit is a number from 1 to %d", decidedMax), "decided_limit")
 		}
 		limit = n
 	}

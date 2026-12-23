@@ -7,6 +7,7 @@ import (
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/states"
 	"github.com/handline/handline/go/data/team"
+	"github.com/handline/handline/go/kit/textsafe"
 )
 
 // CreditsStall is the move off an account that cannot run the agent's model for want of usage credits, and the cause a hold for it keeps
@@ -119,7 +120,7 @@ func (t *Tick) loginExpired(agent string, row *db.AgentState, acct string, actio
 			detail = fmt.Sprintf("%s on %s and %s (%s)", word, name, loginStallWords, noMove)
 			facts = map[string]string{"cause": CreditsStall, "model": refused, "account": acct, "why": noMove}
 		}
-		check(db.SetStalled(t.Q, agent, string(verdict.StuckLogin), cut(detail, 300), facts))
+		check(db.SetStalled(t.Q, agent, string(verdict.StuckLogin), textsafe.Cut(detail, 300), facts))
 		if refused == "" && !(&team.Stall{Error: errType}).LoginExpired() {
 			t.noRoom(acct, "login", noMove)
 		}
@@ -172,11 +173,4 @@ func (t *Tick) noRoomOver() error {
 		}
 	}
 	return nil
-}
-
-func cut(s string, n int) string {
-	if r := []rune(s); len(r) > n {
-		return string(r[:n])
-	}
-	return s
 }

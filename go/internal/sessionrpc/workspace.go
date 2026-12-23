@@ -40,7 +40,7 @@ func (e *Env) workspaceCreate(c *rpc.Conn, params map[string]any) (any, error) {
 		return nil, err
 	}
 	if name != "" && (strings.ContainsAny(name, "./") || textsafe.HasUnsafe(name) || !yamlcompat.IsPlainText(name)) {
-		return nil, bad("name is a workspace's name: plain text with no dot or slash", "name")
+		return nil, rpc.BadParam("name is a workspace's name: plain text with no dot or slash", "name")
 	}
 	folder, err := createText(params, "folder", false)
 	if err != nil {
@@ -59,7 +59,7 @@ func (e *Env) workspaceCreate(c *rpc.Conn, params map[string]any) (any, error) {
 	}
 	if machine != "" {
 		if e.Machine == nil {
-			return nil, bad("machine "+machine+" is not one this daemon reaches", "machine")
+			return nil, rpc.BadParam("machine "+machine+" is not one this daemon reaches", "machine")
 		}
 		if on, err = e.Machine(machine); err != nil {
 			return nil, adminwrites.Refusal(err)
@@ -73,10 +73,10 @@ func (e *Env) workspaceCreate(c *rpc.Conn, params map[string]any) (any, error) {
 		}
 		t, isText := v.(string)
 		if !isText {
-			return nil, bad(part+" is text", part)
+			return nil, rpc.BadParam(part+" is text", part)
 		}
 		if why := db.InstructionRefusal(part, t); why != "" {
-			return nil, bad(why, part)
+			return nil, rpc.BadParam(why, part)
 		}
 		texts[part] = t
 	}
@@ -109,7 +109,7 @@ func (e *Env) workspaceCreate(c *rpc.Conn, params map[string]any) (any, error) {
 		}
 	} else if err := names.Check(e.DB, names.Workspace, name, 0); err != nil {
 		if _, refused := errors.AsType[*names.Refusal](err); refused {
-			return nil, bad(err.Error(), "name")
+			return nil, rpc.BadParam(err.Error(), "name")
 		}
 		return nil, err
 	}

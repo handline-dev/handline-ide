@@ -32,7 +32,7 @@ func historyState(kind string, p map[string]any) (string, bool) {
 func (e *Env) taskHistory(c *rpc.Conn, params map[string]any) (any, error) {
 	tid, err := optInt(params, "task")
 	if err != nil || tid == nil {
-		return nil, badParam("task is a task number", "task")
+		return nil, rpc.BadParam("task is a task number", "task")
 	}
 	t, err := queryOne(e.DB, "SELECT id, title FROM tasks WHERE id = ?", *tid)
 	if err != nil {

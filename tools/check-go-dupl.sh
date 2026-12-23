@@ -8,7 +8,7 @@
 here="$(cd "$(dirname "$0")" && pwd)"
 godir="$(cd "$here/../go" && pwd)"
 TOKENS=50
-CODE_MAX=16
+CODE_MAX=12
 TESTS_MAX=25
 AGENTCTL_CODE_MAX=0
 AGENTCTL_TESTS_MAX=2
@@ -24,7 +24,7 @@ TASKBOARD_CODE_MAX=0
 TASKBOARD_TESTS_MAX=6
 SCHEDULER_CODE_MAX=0
 SCHEDULER_TESTS_MAX=2
-SAMEFUNC_MAX=65
+SAMEFUNC_MAX=46
 
 list=
 [ "${1:-}" = "--list" ] && { list=1; shift; }

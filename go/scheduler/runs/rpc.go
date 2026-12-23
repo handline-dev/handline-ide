@@ -95,8 +95,6 @@ func (b *Book) Named(agent, name string) (string, bool) {
 	return "", false
 }
 
-func bad(msg, field string) error { return rpc.BadRequestError(msg, field, rpc.InvalidParams) }
-
 // list is {runs: [...]}: every run, or with agent the ones that agent takes, each with who holds a turn and who waits.
 func list(c *rpc.Conn, p map[string]any, book *Book, view func() []leases.Pool) (any, error) {
 	all := book.All()
@@ -154,12 +152,12 @@ func scope(c *rpc.Conn, p map[string]any) (int64, error) {
 		return MacWS, nil
 	case "workspace":
 	default:
-		return 0, bad("scope is mac or workspace", "scope")
+		return 0, rpc.BadParam("scope is mac or workspace", "scope")
 	}
 	if c.Caller.Kind == "agent" {
 		ws := WorkspaceOf(c.Server().DB, c.Caller.Key)
 		if ws == MacWS {
-			return 0, bad("you are in no workspace; set it for every workspace (scope mac)", "scope")
+			return 0, rpc.BadParam("you are in no workspace; set it for every workspace (scope mac)", "scope")
 		}
 		return ws, nil
 	}
@@ -167,7 +165,7 @@ func scope(c *rpc.Conn, p map[string]any) (int64, error) {
 	if k, id, ok := actor.Parse(w); ok && k == actor.Workspace && id > 0 {
 		return id, nil
 	}
-	return 0, bad("workspace is the workspace's key (w3) with scope workspace", "workspace")
+	return 0, rpc.BadParam("workspace is the workspace's key (w3) with scope workspace", "workspace")
 }
 
 // set keeps a run, in place of the one of its name in its scope, at once.
@@ -181,12 +179,12 @@ func set(c *rpc.Conn, p map[string]any, book *Book) (any, error) {
 	r.Why, _ = p["why"].(string)
 	r.Why = strings.TrimSpace(r.Why)
 	if r.Why == "" && c.Caller.Kind == "agent" {
-		return nil, bad("why says what the run keeps from running at once, for the owner and the agents it makes wait", "why")
+		return nil, rpc.BadParam("why says what the run keeps from running at once, for the owner and the agents it makes wait", "why")
 	}
 	if v, ok := p["at_once"]; ok && v != nil {
 		n, ok := rpc.AsInt(v)
 		if !ok {
-			return nil, bad("at_once is a whole number from 1", "at_once")
+			return nil, rpc.BadParam("at_once is a whole number from 1", "at_once")
 		}
 		r.AtOnce = int(n)
 	}
@@ -194,12 +192,12 @@ func set(c *rpc.Conn, p map[string]any, book *Book) (any, error) {
 	for _, x := range cmds {
 		s, ok := x.(string)
 		if !ok {
-			return nil, bad("cmds is a list of commands", "cmds")
+			return nil, rpc.BadParam("cmds is a list of commands", "cmds")
 		}
 		r.Cmds = append(r.Cmds, s)
 	}
 	if why, field := Check(&r); why != "" {
-		return nil, bad(why, field)
+		return nil, rpc.BadParam(why, field)
 	}
 	return c.Effect(func(tx *sql.Tx) (map[string]any, error) {
 		all, err := All(tx)
@@ -207,7 +205,7 @@ func set(c *rpc.Conn, p map[string]any, book *Book) (any, error) {
 			return nil, err
 		}
 		if why := Clash(all, r); why != "" {
-			return nil, bad(why, "name")
+			return nil, rpc.BadParam(why, "name")
 		}
 		if err := theFounders(c, all, ws, r.Name); err != nil {
 			return nil, err

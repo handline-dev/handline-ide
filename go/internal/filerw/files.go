@@ -24,13 +24,13 @@ const (
 func (e *Env) list(_ *rpc.Conn, p map[string]any) (any, error) {
 	agent, _ := p["agent"].(string)
 	if agent == "" {
-		return nil, bad("agent is an agent's name", "agent")
+		return nil, rpc.BadParam("agent is an agent's name", "agent")
 	}
 	query := ""
 	if v, has := p["query"]; has && v != nil {
 		s, ok := v.(string)
 		if !ok {
-			return nil, bad("query is a string", "query")
+			return nil, rpc.BadParam("query is a string", "query")
 		}
 		query = strings.ToLower(s)
 	}
@@ -38,7 +38,7 @@ func (e *Env) list(_ *rpc.Conn, p map[string]any) (any, error) {
 	if v, has := p["limit"]; has && v != nil {
 		n, ok := rpc.AsInt(v)
 		if !ok || n < 1 || n > listMax {
-			return nil, bad(fmt.Sprintf("limit is an integer from 1 to %d", listMax), "limit")
+			return nil, rpc.BadParam(fmt.Sprintf("limit is an integer from 1 to %d", listMax), "limit")
 		}
 		limit = int(n)
 	}

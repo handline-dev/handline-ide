@@ -12,6 +12,8 @@ import (
 	"slices"
 	"strings"
 	"syscall"
+
+	"github.com/handline/handline/go/protocol/rpc"
 )
 
 // FolderFile is one file of a folder (attachment.files).
@@ -32,7 +34,7 @@ func (s *Store) openFolder(id, field string) (*os.Root, error) {
 		return nil, err
 	}
 	if !info.IsFolder() {
-		return nil, badParam(field+" is only for a folder: a file is read with attachment.get alone", field)
+		return nil, rpc.BadParam(field+" is only for a folder: a file is read with attachment.get alone", field)
 	}
 	r := openDirectory(s.Path(info))
 	if r == nil {
@@ -117,7 +119,7 @@ func (s *Store) GetFile(id, rel string, offset int64) (*GetOut, error) {
 	}
 	defer r.Close()
 	if !ValidRel(rel) {
-		return nil, badParam("path is a path inside the folder: no empty, . or .. part, no leading /", "path")
+		return nil, rpc.BadParam("path is a path inside the folder: no empty, . or .. part, no leading /", "path")
 	}
 	var st fs.FileInfo
 	parts := strings.Split(rel, "/")
@@ -126,11 +128,11 @@ func (s *Store) GetFile(id, rel string, offset int64) (*GetOut, error) {
 			return nil, noFile(id, rel)
 		}
 		if st.Mode()&fs.ModeSymlink != 0 {
-			return nil, badParam("path passes through a link: only the folder's own files are read", "path")
+			return nil, rpc.BadParam("path passes through a link: only the folder's own files are read", "path")
 		}
 	}
 	if !st.Mode().IsRegular() {
-		return nil, badParam("path names a file in the folder, not a directory", "path")
+		return nil, rpc.BadParam("path names a file in the folder, not a directory", "path")
 	}
 	f, ok := openRegular(r, rel)
 	if !ok {

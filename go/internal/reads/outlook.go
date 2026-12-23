@@ -89,7 +89,7 @@ func (e *Env) statsOutlook(_ *rpc.Conn, params map[string]any) (any, error) {
 	name, _ := params["range"].(string)
 	hours, ok := outlookHours[name]
 	if !ok {
-		return nil, badParam("range is one of "+outlookRanges, "range")
+		return nil, rpc.BadParam("range is one of "+outlookRanges, "range")
 	}
 	return e.outlookAt(name, hours, time.Now())
 }

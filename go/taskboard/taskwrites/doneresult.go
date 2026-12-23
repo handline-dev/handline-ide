@@ -7,6 +7,7 @@ import (
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/kit/gitrun"
 	"github.com/handline/handline/go/kit/owners"
+	"github.com/handline/handline/go/protocol/rpc"
 	"github.com/handline/handline/go/taskboard/attachments"
 	"github.com/handline/handline/go/taskboard/taskresult"
 )
@@ -19,7 +20,7 @@ func resultParams(p map[string]any) (commit string, shots []string, err error) {
 		}
 		s, ok := p[key].(string)
 		if !ok || strings.TrimSpace(s) == "" {
-			return "", badParam(key+" is text and not empty", key)
+			return "", rpc.BadParam(key+" is text and not empty", key)
 		}
 		return strings.TrimSpace(s), nil
 	}
@@ -27,17 +28,17 @@ func resultParams(p map[string]any) (commit string, shots []string, err error) {
 		return
 	}
 	if commit != "" && !shaLike.MatchString(commit) {
-		return "", nil, badParam("commit is a sha", "commit")
+		return "", nil, rpc.BadParam("commit is a sha", "commit")
 	}
 	if v := p["shots"]; v != nil {
 		list, ok := v.([]any)
 		if !ok || len(list) == 0 {
-			return "", nil, badParam("shots is a list of PNG file paths", "shots")
+			return "", nil, rpc.BadParam("shots is a list of PNG file paths", "shots")
 		}
 		for _, x := range list {
 			s, ok := x.(string)
 			if !ok || s == "" {
-				return "", nil, badParam("shots is a list of PNG file paths", "shots")
+				return "", nil, rpc.BadParam("shots is a list of PNG file paths", "shots")
 			}
 			shots = append(shots, s)
 		}

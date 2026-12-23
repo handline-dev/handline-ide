@@ -14,6 +14,7 @@ import (
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/states"
 	"github.com/handline/handline/go/kit/addr"
+	"github.com/handline/handline/go/kit/textsafe"
 	"github.com/handline/handline/go/scheduler/pause"
 	"github.com/handline/handline/go/taskboard/handoff"
 	"github.com/handline/handline/go/taskboard/supervisor"
@@ -826,7 +827,7 @@ func (m *Manager) launchClosed(agent string, row *db.AgentState, wt, session str
 			resumed, ok, waiting.given = resume, true, false
 			break
 		}
-		m.Log("  %s: wake attempt (%s) did not take: %s", agent, ifTrue(resume, "resume")+ifTrue(!resume, "fresh"), clip(why, 160))
+		m.Log("  %s: wake attempt (%s) did not take: %s", agent, ifTrue(resume, "resume")+ifTrue(!resume, "fresh"), textsafe.Cut(why, 160))
 		_, statErr := os.Stat(pf)
 		taken = os.IsNotExist(statErr)
 		_ = os.Remove(pf)

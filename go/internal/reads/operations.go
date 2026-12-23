@@ -12,7 +12,7 @@ import (
 func (e *Env) operationGet(_ *rpc.Conn, params map[string]any) (any, error) {
 	op, _ := params["operation"].(string)
 	if op == "" {
-		return nil, badParam("operation is an operation id", "operation")
+		return nil, rpc.BadParam("operation is an operation id", "operation")
 	}
 	live := operations.Live(op) // asked before the row is read: a thread writes its last state, then leaves
 	r, err := queryOne(e.DB, "SELECT * FROM operations WHERE id = ?", op)

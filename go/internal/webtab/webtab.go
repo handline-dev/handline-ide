@@ -121,8 +121,6 @@ func (t *Tabs) Register(s *rpc.Server) {
 	t.registerAgents(s)
 }
 
-func bad(msg, field string) error { return rpc.BadRequestError(msg, field, rpc.InvalidParams) }
-
 // loopback says whether the endpoint is the app's: http on 127.0.0.1, a port, and a token path. Nothing of it goes in an error.
 func loopback(endpoint string) bool {
 	u, err := url.Parse(endpoint)
@@ -199,13 +197,13 @@ func (t *Tabs) set(c *rpc.Conn, p map[string]any) (any, error) {
 	}
 	id, _ := p["tab"].(string)
 	if id == "" {
-		return nil, bad("tab is the web tab's id", "tab")
+		return nil, rpc.BadParam("tab is the web tab's id", "tab")
 	}
 	address, _ := p["url"].(string)
 	title, _ := p["title"].(string)
 	endpoint, _ := p["endpoint"].(string)
 	if !loopback(endpoint) {
-		return nil, bad("endpoint is http://127.0.0.1:<port>/<token>", "endpoint")
+		return nil, rpc.BadParam("endpoint is http://127.0.0.1:<port>/<token>", "endpoint")
 	}
 	openID, _ := p["open"].(string)
 	conn, key := c.Root(), appKey(c)
@@ -266,7 +264,7 @@ func (t *Tabs) drop(c *rpc.Conn, p map[string]any) (any, error) {
 	}
 	id, _ := p["tab"].(string)
 	if id == "" {
-		return nil, bad("tab is the web tab's id", "tab")
+		return nil, rpc.BadParam("tab is the web tab's id", "tab")
 	}
 	closed, _ := p["closed"].(bool)
 	if !t.ownTab(c, id) {

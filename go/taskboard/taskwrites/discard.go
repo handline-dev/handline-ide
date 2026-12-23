@@ -63,7 +63,7 @@ func optionalReason(p map[string]any) (string, error) {
 	case string:
 		return v, nil
 	}
-	return "", badParam("reason is text", "reason")
+	return "", rpc.BadParam("reason is text", "reason")
 }
 
 // discard throws one task away (discardOne) and does its telling once that commits.
@@ -114,13 +114,13 @@ func discardBatch(c *rpc.Conn, p map[string]any, home string, tell Teller) (any,
 	if v, ok := p["reasons"]; ok && v != nil {
 		m, ok := v.(map[string]any)
 		if !ok {
-			return nil, badParam("reasons is an object of task number to reason", "reasons")
+			return nil, rpc.BadParam("reasons is an object of task number to reason", "reasons")
 		}
 		for k, r := range m {
 			tid, err := strconv.ParseInt(strings.TrimPrefix(k, "T"), 10, 64)
 			why, isText := r.(string)
 			if err != nil || !isText {
-				return nil, badParam("reasons is an object of task number to reason", "reasons")
+				return nil, rpc.BadParam("reasons is an object of task number to reason", "reasons")
 			}
 			each[tid] = why
 		}

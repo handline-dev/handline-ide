@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/handline/handline/go/agentctl/agent"
+	"github.com/handline/handline/go/protocol/rpc"
 )
 
 // StreamSource marks a prompt row a Chat agent's session asked on its stream: answered by writing the decision back on the stream.
@@ -131,7 +132,7 @@ func (e *Env) questionChoice(b *Block, choice any) (Choice, error) {
 		for _, k := range c {
 			l, ok := label(k.(string))
 			if !ok {
-				return Choice{}, bad("this prompt offers "+offers+", not "+quote(k.(string)), "choice")
+				return Choice{}, rpc.BadParam("this prompt offers "+offers+", not "+quote(k.(string)), "choice")
 			}
 			if !slices.Contains(picked, l) {
 				picked = append(picked, l)
@@ -143,5 +144,5 @@ func (e *Env) questionChoice(b *Block, choice any) (Choice, error) {
 			return Choice{Yes: true, Answer: strings.TrimSpace(text)}, nil
 		}
 	}
-	return Choice{}, bad("this prompt offers "+offers+", not "+quote(fmt.Sprint(choice)), "choice")
+	return Choice{}, rpc.BadParam("this prompt offers "+offers+", not "+quote(fmt.Sprint(choice)), "choice")
 }

@@ -44,7 +44,7 @@ func (e *Env) statsGet(_ *rpc.Conn, params map[string]any) (any, error) {
 	window, _ := params["window"].(string)
 	span, ok := statsWindows[window]
 	if !ok {
-		return nil, badParam("window is 24h or 7d", "window")
+		return nil, rpc.BadParam("window is 24h or 7d", "window")
 	}
 	until := time.Now().Unix()
 	since := until - span

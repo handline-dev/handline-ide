@@ -83,10 +83,6 @@ func Register(s *rpc.Server, e *Env) {
 	}
 }
 
-func badParam(message, field string) *rpc.Error {
-	return rpc.BadRequestError(message, field, rpc.InvalidParams)
-}
-
 func notFound(what, name, message string) *rpc.Error {
 	e := rpc.NotFoundError(message)
 	e.Data = map[string]any{"what": what, "name": name}
@@ -103,7 +99,7 @@ func text(p map[string]any, key string, required bool) (s string, ok bool, err e
 	}
 	s, isStr := v.(string)
 	if !isStr || strings.TrimSpace(s) == "" {
-		return "", false, badParam(key+" is text and not empty", key)
+		return "", false, rpc.BadParam(key+" is text and not empty", key)
 	}
 	return s, true, nil
 }
@@ -111,7 +107,7 @@ func text(p map[string]any, key string, required bool) (s string, ok bool, err e
 func (e *Env) agentNamed(p map[string]any, key string) (string, error) {
 	name, ok := p[key].(string)
 	if !ok || name == "" {
-		return "", badParam(key+" is an agent's name", key)
+		return "", rpc.BadParam(key+" is an agent's name", key)
 	}
 	for _, a := range paths.ListAgents(e.Home) {
 		if a == name {
@@ -124,7 +120,7 @@ func (e *Env) agentNamed(p map[string]any, key string) (string, error) {
 func (e *Env) accountNamed(p map[string]any) (string, error) {
 	name, ok := p["account"].(string)
 	if !ok || name == "" {
-		return "", badParam("account is a name", "account")
+		return "", rpc.BadParam("account is a name", "account")
 	}
 	for _, a := range paths.ListAccounts(e.Home) {
 		if a == name {

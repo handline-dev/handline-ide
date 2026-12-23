@@ -34,10 +34,10 @@ func waitMethod(home string, tell Teller) func(*rpc.Conn, map[string]any) (any, 
 		title := fmt.Sprintf("T%d waits on %s", tid, w.Label)
 		if p["then"] != nil {
 			if then, _ := p["then"].(string); then != "done" {
-				return nil, badParam("then is done: the task is closed when the watch passes", "then")
+				return nil, rpc.BadParam("then is done: the task is closed when the watch passes", "then")
 			}
 			if !watch.Lands(*w) {
-				return nil, badParam("then done goes with a pull request waited on until landed: only its merge names the commit the task is closed with", "then")
+				return nil, rpc.BadParam("then done goes with a pull request waited on until landed: only its merge names the commit the task is closed with", "then")
 			}
 			w.Closes, title = tid, title+", then is done"
 		}

@@ -113,8 +113,6 @@ func capabilities() map[string]any {
 	}
 }
 
-func bad(msg, field string) error { return rpc.BadRequestError(msg, field, rpc.InvalidParams) }
-
 func notFound(msg, what, name string) error {
 	err := rpc.NotFoundError(msg)
 	err.Data = map[string]any{"what": what, "name": name}
@@ -124,7 +122,7 @@ func notFound(msg, what, name string) error {
 func intParam(params map[string]any, key string, lo, hi int64) (int, error) {
 	v, ok := rpc.AsInt(params[key])
 	if !ok || v < lo || v > hi {
-		return 0, bad(fmt.Sprintf("%s is an integer from %d to %d", key, lo, hi), key)
+		return 0, rpc.BadParam(fmt.Sprintf("%s is an integer from %d to %d", key, lo, hi), key)
 	}
 	return int(v), nil
 }
@@ -137,7 +135,7 @@ func formatParam(params map[string]any) (string, error) {
 	if f, _ := v.(string); f == "text" || f == "bytes" || f == "styled" {
 		return f, nil
 	}
-	return "", bad("format is text, bytes or styled", "format")
+	return "", rpc.BadParam("format is text, bytes or styled", "format")
 }
 
 // serves refuses a format the host of handle cannot give; a runner's is tmux, which gives them all.
@@ -184,12 +182,12 @@ func (e *Env) resolveHandle(params map[string]any, check func(string) error) (ha
 		hasTerminal = false
 	}
 	if hasAgent == hasTerminal {
-		return "", "", bad("give agent or terminal, not both", "agent")
+		return "", "", rpc.BadParam("give agent or terminal, not both", "agent")
 	}
 	if hasAgent {
 		name, _ := a.(string)
 		if name == "" {
-			return "", "", bad("agent is a name", "agent")
+			return "", "", rpc.BadParam("agent is a name", "agent")
 		}
 		if !has(paths.ListAgents(e.Home), name) {
 			return "", "", notFound("no such agent: "+name, "agent", name)
@@ -205,7 +203,7 @@ func (e *Env) resolveHandle(params map[string]any, check func(string) error) (ha
 	}
 	handle, _ = t.(string)
 	if handle == "" {
-		return "", "", bad("terminal is a handle", "terminal")
+		return "", "", rpc.BadParam("terminal is a handle", "terminal")
 	}
 	for _, name := range paths.ListAgents(e.Home) {
 		if h, err := e.terminalOf(name); err != nil {
@@ -474,7 +472,7 @@ func (e *Env) onRunner(handle string) (node, pane string, ok bool) {
 // needs them. It types nothing and answers nothing. An agent with no terminal is not_found (terminal).
 func (e *Env) open(c *rpc.Conn, params map[string]any) (any, error) {
 	if name, _ := params["agent"].(string); name == "" {
-		return nil, bad("agent is a name", "agent")
+		return nil, rpc.BadParam("agent is a name", "agent")
 	}
 	handle, agent, err := e.handleOf(map[string]any{"agent": params["agent"]})
 	if err != nil {
@@ -505,12 +503,12 @@ func (e *Env) open(c *rpc.Conn, params map[string]any) (any, error) {
 func (e *Env) detach(c *rpc.Conn, params map[string]any) (any, error) {
 	handle, _ := params["terminal"].(string)
 	if handle == "" {
-		return nil, bad("terminal is a handle", "terminal")
+		return nil, rpc.BadParam("terminal is a handle", "terminal")
 	}
 	format := ""
 	if v, ok := params["format"]; ok && v != nil {
 		if format, _ = v.(string); format != "text" && format != "bytes" && format != "styled" {
-			return nil, bad("format is text, bytes or styled", "format")
+			return nil, rpc.BadParam("format is text, bytes or styled", "format")
 		}
 	}
 	if _, _, err := e.handleOf(map[string]any{"terminal": handle}); err != nil { // not_found for a handle that does not exist; nothing to end is not an error

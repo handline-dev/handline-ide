@@ -52,21 +52,6 @@ func resolveHome(flagHome string, allowReal bool) (string, error) {
 	return paths.Home(), nil
 }
 
-// realPath is p with links followed, through its nearest ancestor that exists.
-func realPath(p string) string {
-	p = filepath.Clean(p)
-	for rest := ""; ; {
-		if r, err := filepath.EvalSymlinks(p); err == nil {
-			return filepath.Join(r, rest)
-		}
-		parent := filepath.Dir(p)
-		if parent == p {
-			return filepath.Join(p, rest)
-		}
-		rest, p = filepath.Join(filepath.Base(p), rest), parent
-	}
-}
-
 // isRealHome is whether p is, or is inside, the user's ~/.handline, by the account's home directory and not the
 // test root's stand-in for it.
 func isRealHome(p string) bool {
@@ -74,7 +59,7 @@ func isRealHome(p string) bool {
 	if err != nil {
 		return false
 	}
-	p, real := realPath(p), realPath(filepath.Join(u, ".handline"))
+	p, real := paths.Resolved(p), paths.Resolved(filepath.Join(u, ".handline"))
 	return p == real || strings.HasPrefix(p, real+string(filepath.Separator))
 }
 

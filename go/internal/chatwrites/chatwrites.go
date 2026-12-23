@@ -59,15 +59,11 @@ func (w *writes) said(c *rpc.Conn, agent string, err error) {
 	}
 }
 
-func badParam(message, field string) *rpc.Error {
-	return rpc.BadRequestError(message, field, rpc.InvalidParams)
-}
-
 // requestParam is a message number: an integer, never a boolean.
 func requestParam(p map[string]any, key string) (int64, error) {
 	n, ok := rpc.AsInt(p[key])
 	if !ok {
-		return 0, badParam(key+" is a message number", key)
+		return 0, rpc.BadParam(key+" is a message number", key)
 	}
 	return n, nil
 }
@@ -87,7 +83,7 @@ func noMessage(name string) error { return notFound("message", name, "no message
 func text(p map[string]any, key string) (string, error) {
 	s, ok := p[key].(string)
 	if !ok || strings.TrimSpace(s) == "" {
-		return "", badParam(key+" is text and not empty", key)
+		return "", rpc.BadParam(key+" is text and not empty", key)
 	}
 	return s, nil
 }
@@ -112,7 +108,7 @@ func message(q db.Q, rid int64) (*db.Request, error) {
 func (w *writes) agentNamed(p map[string]any) (string, error) {
 	name, ok := p["agent"].(string)
 	if !ok || name == "" {
-		return "", badParam("agent is an agent's name", "agent")
+		return "", rpc.BadParam("agent is an agent's name", "agent")
 	}
 	for _, a := range paths.ListAgents(w.e.Home) {
 		if a == name {
@@ -180,12 +176,12 @@ func imageIDs(p map[string]any) ([]string, error) {
 	}
 	list, ok := v.([]any)
 	if !ok || len(list) == 0 || len(list) > attachments.MaxPerMessage || p["task"] != nil {
-		return nil, badParam(fmt.Sprintf("attachments is 1 to %d attachment ids, and not with a task", attachments.MaxPerMessage), "attachments")
+		return nil, rpc.BadParam(fmt.Sprintf("attachments is 1 to %d attachment ids, and not with a task", attachments.MaxPerMessage), "attachments")
 	}
 	ids := make([]string, len(list))
 	for i, x := range list {
 		if ids[i], ok = x.(string); !ok || !attachments.ValidID(ids[i]) {
-			return nil, badParam("attachments holds attachment ids", "attachments")
+			return nil, rpc.BadParam("attachments holds attachment ids", "attachments")
 		}
 	}
 	return ids, nil
@@ -202,13 +198,13 @@ func refPaths(c *rpc.Conn, p map[string]any, ids int) ([]string, error) {
 	}
 	list, ok := v.([]any)
 	if !ok || len(list) == 0 || len(list)+ids > attachments.MaxPerMessage || p["task"] != nil {
-		return nil, badParam(fmt.Sprintf("refs is 1 to %d paths, with the attachments, and not with a task", attachments.MaxPerMessage), "refs")
+		return nil, rpc.BadParam(fmt.Sprintf("refs is 1 to %d paths, with the attachments, and not with a task", attachments.MaxPerMessage), "refs")
 	}
 	paths := make([]string, len(list))
 	seen := map[string]bool{}
 	for i, x := range list {
 		if paths[i], ok = x.(string); !ok || paths[i] == "" || len(paths[i]) > 4096 || seen[paths[i]] {
-			return nil, badParam("refs holds distinct paths", "refs")
+			return nil, rpc.BadParam("refs holds distinct paths", "refs")
 		}
 		seen[paths[i]] = true
 	}
@@ -244,7 +240,7 @@ func (w *writes) send(c *rpc.Conn, p map[string]any) (any, error) {
 	}
 	agent, _ := p["agent"].(string)
 	if agent == "" {
-		return nil, badParam("agent is an agent's name", "agent")
+		return nil, rpc.BadParam("agent is an agent's name", "agent")
 	}
 	d, err := deliveryParam(p)
 	if err != nil {
@@ -254,7 +250,7 @@ func (w *writes) send(c *rpc.Conn, p map[string]any) (any, error) {
 	var parent int64
 	if v := p["parent"]; v != nil {
 		if task != nil {
-			return nil, badParam("a message under another is not a task", "parent")
+			return nil, rpc.BadParam("a message under another is not a task", "parent")
 		}
 		if parent, err = w.refParam(w.e.DB, c, p, "parent", noMessage); err != nil {
 			return nil, err
@@ -343,7 +339,7 @@ func (w *writes) send(c *rpc.Conn, p map[string]any) (any, error) {
 func checkTask(task any) error {
 	t, ok := task.(map[string]any)
 	if !ok {
-		return badParam("task is {title, time_box}", "task")
+		return rpc.BadParam("task is {title, time_box}", "task")
 	}
 	if _, err := text(t, "title"); err != nil {
 		return err
@@ -360,7 +356,7 @@ func checkTask(task any) error {
 		err = fmt.Errorf("a task timeout is at most %s (%s is longer)", timefmt.Span(db.MaxTaskTimeoutS, false), s)
 	}
 	if err != nil {
-		return badParam(err.Error(), "time_box")
+		return rpc.BadParam(err.Error(), "time_box")
 	}
 	return nil
 }
@@ -377,7 +373,7 @@ func quoteParam(p map[string]any, parent int64) (string, error) {
 	s, ok := v.(string)
 	quote := collapsed(s)
 	if !ok || quote == "" || utf8.RuneCountInString(s) > quoteMax || parent == 0 {
-		return "", badParam(fmt.Sprintf("quote is up to %d characters of the parent message, and goes with parent", quoteMax), "quote")
+		return "", rpc.BadParam(fmt.Sprintf("quote is up to %d characters of the parent message, and goes with parent", quoteMax), "quote")
 	}
 	return quote, nil
 }
@@ -393,7 +389,7 @@ func (w *writes) sendUnder(tx *sql.Tx, me, agent string, parent int64, quote, bo
 		return nil, err
 	}
 	if quote != "" && !strings.Contains(collapsed(row.Body), quote) {
-		return nil, badParam("quote is not in the parent message", "quote")
+		return nil, rpc.BadParam("quote is not in the parent message", "quote")
 	}
 	res, err := sayWrite(w.e, tx, me, agent, body, parent, nil, act)
 	if err != nil || res == nil || !res.OK || res.Request == 0 {
@@ -415,7 +411,7 @@ func (w *writes) cancel(c *rpc.Conn, p map[string]any) (any, error) {
 	confirm := false
 	if v, ok := p["confirm"]; ok && v != nil {
 		if confirm, ok = v.(bool); !ok {
-			return nil, badParam("confirm is true or false", "confirm")
+			return nil, rpc.BadParam("confirm is true or false", "confirm")
 		}
 	}
 	needsConfirm := func(plan string) error {

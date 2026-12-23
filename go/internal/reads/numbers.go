@@ -33,7 +33,7 @@ var waitSources = map[string]string{
 func (e *Env) reportNumbers(_ *rpc.Conn, params map[string]any) (any, error) {
 	days, ok := rpc.AsInt(params["days"])
 	if !ok || days < 1 || days > numbersDaysMax {
-		return nil, badParam(fmt.Sprintf("days is a number from 1 to %d", numbersDaysMax), "days")
+		return nil, rpc.BadParam(fmt.Sprintf("days is a number from 1 to %d", numbersDaysMax), "days")
 	}
 	return e.numbers(time.Now(), int(days))
 }

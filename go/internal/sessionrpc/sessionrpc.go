@@ -23,7 +23,6 @@ import (
 	"github.com/handline/handline/go/internal/projectdir"
 	"github.com/handline/handline/go/kit/addr"
 	"github.com/handline/handline/go/kit/lock"
-	"github.com/handline/handline/go/kit/paths"
 	"github.com/handline/handline/go/protocol/rpc"
 	"github.com/handline/handline/go/protocol/sessiontoken"
 )
@@ -166,35 +165,6 @@ func Register(s *rpc.Server, e *Env) {
 	}
 }
 
-func bad(msg, field string) error { return rpc.BadRequestError(msg, field, rpc.InvalidParams) }
-
-func (e *Env) agent(params map[string]any) (string, error) {
-	name, _ := params["agent"].(string)
-	if name == "" {
-		return "", bad("agent is a name", "agent")
-	}
-	for _, n := range paths.ListAgents(e.Home) {
-		if n == name {
-			return name, nil
-		}
-	}
-	err := rpc.NotFoundError("no such agent: " + name)
-	err.Data = map[string]any{"what": "agent", "name": name}
-	return "", err
-}
-
-func flag(params map[string]any, key string) (bool, error) {
-	v, present := params[key]
-	if !present {
-		return false, nil
-	}
-	b, ok := v.(bool)
-	if !ok {
-		return false, bad(key+" is true or false", key)
-	}
-	return b, nil
-}
-
 // refusal is a refusal whose gate is read off its words.
 func refusal(why string) error {
 	gate := "state"
@@ -227,7 +197,7 @@ var endsOnly = map[string]bool{"session.stop": true, "session.interrupt": true}
 
 // run runs fn(agent) and records its result as the effect of this request_id; fn takes whatever lock it needs itself.
 func (e *Env) run(c *rpc.Conn, name string, params map[string]any, fn func(call Call, agent string) (map[string]any, error)) (any, error) {
-	agent, err := e.agent(params)
+	agent, err := rpc.AgentNamed(e.Home, params)
 	if err != nil {
 		return nil, err
 	}
@@ -253,7 +223,7 @@ func (e *Env) run(c *rpc.Conn, name string, params map[string]any, fn func(call 
 
 func (e *Env) start(c *rpc.Conn, params map[string]any) (any, error) {
 	if params["account"] != nil {
-		return nil, bad("account is not served yet: a session starts on the account the daemon picks", "account")
+		return nil, rpc.BadParam("account is not served yet: a session starts on the account the daemon picks", "account")
 	}
 	var repo, base string
 	for _, k := range []string{"repo", "base"} {
@@ -263,7 +233,7 @@ func (e *Env) start(c *rpc.Conn, params map[string]any) (any, error) {
 		}
 		s, ok := v.(string)
 		if !ok {
-			return nil, bad(k+" is a string", k)
+			return nil, rpc.BadParam(k+" is a string", k)
 		}
 		if k == "repo" {
 			repo = s
@@ -299,11 +269,11 @@ func (e *Env) Unstall(agent string) (cleared bool, said string, err error) {
 }
 
 func (e *Env) restart(c *rpc.Conn, params map[string]any) (any, error) {
-	fresh, err := flag(params, "fresh")
+	fresh, err := rpc.OptBool(params, "fresh")
 	if err != nil {
 		return nil, err
 	}
-	force, err := flag(params, "force")
+	force, err := rpc.OptBool(params, "force")
 	if err != nil {
 		return nil, err
 	}
@@ -319,7 +289,7 @@ func (e *Env) move(c *rpc.Conn, params map[string]any) (any, error) {
 	}
 	account, _ := params["account"].(string)
 	if account == "" {
-		return nil, bad("account is the account to move the agent to", "account")
+		return nil, rpc.BadParam("account is the account to move the agent to", "account")
 	}
 	model, err := moveModel(params, account)
 	if err != nil {
@@ -472,15 +442,15 @@ func (e *Env) verb(name string, act func(Call, string) (bool, string, error)) fu
 // kill ends the process group at once, and is for a member or above.
 func (e *Env) stop(c *rpc.Conn, params map[string]any) (any, error) {
 	mode, _ := params["mode"].(string)
-	fresh, err := flag(params, "fresh")
+	fresh, err := rpc.OptBool(params, "fresh")
 	if err != nil {
 		return nil, err
 	}
 	if mode != "exit" && mode != "close" && mode != "kill" {
-		return nil, bad("mode is exit, close or kill", "mode")
+		return nil, rpc.BadParam("mode is exit, close or kill", "mode")
 	}
 	if fresh && mode != "close" {
-		return nil, bad("fresh is for close only", "fresh")
+		return nil, rpc.BadParam("fresh is for close only", "fresh")
 	}
 	if mode == "kill" {
 		if !c.Caller.Allows("member") {

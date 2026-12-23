@@ -21,6 +21,7 @@ import (
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/workrows"
 	"github.com/handline/handline/go/kit/addr"
+	"github.com/handline/handline/go/kit/textsafe"
 	"github.com/handline/handline/go/protocol/rpc"
 	"github.com/handline/handline/go/scheduler/procload"
 )
@@ -106,7 +107,7 @@ func viewJobs(q db.Q, agent string) ([]shellJob, error) {
 }
 
 func (e *Env) agentJobs(_ *rpc.Conn, params map[string]any) (any, error) {
-	agent, err := e.agent(params)
+	agent, err := rpc.AgentNamed(e.Home, params)
 	if err != nil {
 		return nil, err
 	}
@@ -157,7 +158,7 @@ func tailLines(path string, n int) []string {
 	}
 	for _, l := range lines {
 		if l = strings.TrimRight(l, "\r"); strings.TrimSpace(l) != "" {
-			out = append(out, truncate(l, OutputWidth))
+			out = append(out, textsafe.Cut(l, OutputWidth))
 		}
 	}
 	return out[max(0, len(out)-n):]
@@ -166,13 +167,13 @@ func tailLines(path string, n int) []string {
 // stopJob ends one background shell of the agent's: the process group of its own, under the agent's CLI, that writes the job's
 // output file. Its gates are the typing calls': the terminal lock and someone else's input hold.
 func (e *Env) stopJob(c *rpc.Conn, params map[string]any) (any, error) {
-	agent, err := e.agent(params)
+	agent, err := rpc.AgentNamed(e.Home, params)
 	if err != nil {
 		return nil, err
 	}
 	id, _ := params["job"].(string)
 	if id == "" {
-		return nil, bad("job is the id agent.jobs gave", "job")
+		return nil, rpc.BadParam("job is the id agent.jobs gave", "job")
 	}
 	listed, err := e.jobs(agent)
 	if err != nil {
@@ -279,7 +280,7 @@ func leads(pid int) bool {
 // stopJobs asks Claude Code to stop all of the agent's background work: Ctrl+X Ctrl+K, twice, as its confirm takes it. Only while
 // something runs and nothing covers the prompt: unclaimed, Ctrl+K would cut the person's draft.
 func (e *Env) stopJobs(c *rpc.Conn, params map[string]any) (any, error) {
-	agent, err := e.agent(params)
+	agent, err := rpc.AgentNamed(e.Home, params)
 	if err != nil {
 		return nil, err
 	}
@@ -312,7 +313,7 @@ func (e *Env) stopJobs(c *rpc.Conn, params map[string]any) (any, error) {
 		}
 		for range 2 {
 			if ok, out := e.Term.Send(handle, stopAllKeys, false); !ok {
-				return false, truncate(out, 200)
+				return false, textsafe.Cut(out, 200)
 			}
 		}
 		return true, ""

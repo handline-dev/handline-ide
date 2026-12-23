@@ -10,6 +10,7 @@ import (
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/kit/actor"
 	"github.com/handline/handline/go/kit/textsafe"
+	"github.com/handline/handline/go/protocol/rpc"
 )
 
 // readySummary is what changes for the founder, as a finish handed to the land_by agent tells it: a line, how it was, why (the cause a fix
@@ -31,12 +32,12 @@ func summaryOf(p map[string]any) (readySummary, error) {
 		}
 		v = strings.TrimSpace(textsafe.Text(v))
 		if strings.ContainsAny(v, "\r\n") {
-			return s, badParam(f.key+" is one line", f.key)
+			return s, rpc.BadParam(f.key+" is one line", f.key)
 		}
 		*f.to = v
 	}
 	if n := s.count(); n != 0 && n != 4 {
-		return s, badParam("summary, before, why and now go together", "summary")
+		return s, rpc.BadParam("summary, before, why and now go together", "summary")
 	}
 	return s, nil
 }

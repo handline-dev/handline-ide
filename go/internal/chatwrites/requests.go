@@ -28,7 +28,7 @@ func (w *writes) withdrawRequest(c *rpc.Conn, p map[string]any) (any, error) {
 	if v := p["reason"]; v != nil {
 		var ok bool
 		if reason, ok = v.(string); !ok || strings.TrimSpace(reason) == "" {
-			return nil, badParam("reason is text and not empty", "reason")
+			return nil, rpc.BadParam("reason is text and not empty", "reason")
 		}
 	}
 	after := &supervisor.After{}

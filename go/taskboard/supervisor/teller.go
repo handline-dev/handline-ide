@@ -300,7 +300,7 @@ func (e *Env) tellBodyEdited(q db.Q, tid int64, by string) {
 		return
 	}
 	check(err)
-	e.typeSay(q, row.Acting, fmt.Sprintf("T%d body edited by %s: %s", tid, addr.Ref(by), firstRunes(textsafe.Oneline(latest.String), 400)), "task body edited")
+	e.typeSay(q, row.Acting, fmt.Sprintf("T%d body edited by %s: %s", tid, addr.Ref(by), textsafe.Cut(textsafe.Oneline(latest.String), 400)), "task body edited")
 }
 
 // sendMovedTask: after an edit gave the task to a new owner, the old owner's request for it is taken back and the

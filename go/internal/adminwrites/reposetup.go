@@ -27,7 +27,7 @@ func (e *Env) repoSet(c *rpc.Conn, p map[string]any) (any, error) {
 	if v, in := p["script"]; in {
 		script, ok := v.(string)
 		if v != nil && !ok {
-			return nil, badParam("script is text, or null", "script")
+			return nil, rpc.BadParam("script is text, or null", "script")
 		}
 		s.Script = strings.TrimSpace(script)
 		said = append(said, "script "+map[bool]string{true: "cleared", false: "set"}[s.Script == ""])
@@ -35,25 +35,25 @@ func (e *Env) repoSet(c *rpc.Conn, p map[string]any) (any, error) {
 	if v, in := p["copy"]; in {
 		l, ok := v.([]any)
 		if v != nil && !ok {
-			return nil, badParam("copy is a list of paths, or null", "copy")
+			return nil, rpc.BadParam("copy is a list of paths, or null", "copy")
 		}
 		s.Copy = []string{}
 		for _, x := range l {
 			entry, ok := x.(string)
 			if !ok {
-				return nil, badParam("copy is a list of paths, or null", "copy")
+				return nil, rpc.BadParam("copy is a list of paths, or null", "copy")
 			}
 			s.Copy = append(s.Copy, strings.TrimSpace(entry))
 		}
 		said = append(said, fmt.Sprintf("copy %d path(s)", len(s.Copy)))
 	}
 	if len(said) == 0 {
-		return nil, badParam("name script or copy", "script")
+		return nil, rpc.BadParam("name script or copy", "script")
 	}
 	if err := worktreesetup.Put(st, path, s); err != nil {
 		var fe *worktreesetup.FieldError
 		if errors.As(err, &fe) {
-			return nil, badParam(fe.Msg, fe.Field)
+			return nil, rpc.BadParam(fe.Msg, fe.Field)
 		}
 		return nil, refused(err.Error(), "state")
 	}

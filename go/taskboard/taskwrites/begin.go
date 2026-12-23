@@ -20,7 +20,7 @@ func parsePriority(v any) (int64, error) {
 	if t == "1" || t == "2" || t == "3" {
 		return int64(t[0] - '0'), nil
 	}
-	return 0, badParam(fmt.Sprintf("'%s' is not a priority - write P1 (high), P2 (default) or P3 (low)", raw), "")
+	return 0, rpc.BadParam(fmt.Sprintf("'%s' is not a priority - write P1 (high), P2 (default) or P3 (low)", raw), "")
 }
 
 // begin is task.begin: the founder's own message to the caller is approval enough, so the caller opens a task for
@@ -32,13 +32,13 @@ func begin(c *rpc.Conn, p map[string]any) (any, error) {
 	}
 	why, ok := p["why"].(string)
 	if p["why"] != nil && !ok {
-		return nil, badParam("why is text", "why")
+		return nil, rpc.BadParam("why is text", "why")
 	}
 	if p["body"] != nil {
-		return nil, badParam("body is not served yet: a task's words are its title and the owner's message it links", "body")
+		return nil, rpc.BadParam("body is not served yet: a task's words are its title and the owner's message it links", "body")
 	}
 	if p["message"] == nil {
-		return nil, badParam("message is the owner's message it answers", "message")
+		return nil, rpc.BadParam("message is the owner's message it answers", "message")
 	}
 	prio := int64(db.DefaultPriority)
 	if p["priority"] != nil {
@@ -49,7 +49,7 @@ func begin(c *rpc.Conn, p map[string]any) (any, error) {
 	me := c.Caller.Actor()
 	clean := strings.TrimSpace(textsafe.Oneline(title))
 	if clean == "" {
-		return nil, badParam("a task needs a title", "title")
+		return nil, rpc.BadParam("a task needs a title", "title")
 	}
 	return c.Effect(func(tx *sql.Tx) (map[string]any, error) {
 		if actor.IsPerson(me) {

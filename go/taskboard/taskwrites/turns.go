@@ -30,7 +30,7 @@ func optText(p map[string]any, key string) (string, error) {
 	}
 	s, ok := v.(string)
 	if !ok {
-		return "", badParam(key+" is text", key)
+		return "", rpc.BadParam(key+" is text", key)
 	}
 	return strings.TrimSpace(textsafe.Text(s)), nil
 }
@@ -249,11 +249,11 @@ func turnPopMethod(home string, tell Teller) func(*rpc.Conn, map[string]any) (an
 			return nil, err
 		}
 		if outcome != db.TurnPass && outcome != db.TurnSendBack {
-			return nil, badParam(`outcome is "pass" or "send_back"`, "outcome")
+			return nil, rpc.BadParam(`outcome is "pass" or "send_back"`, "outcome")
 		}
 		me := c.Caller.Actor()
 		if outcome == db.TurnSendBack && note == "" && !actor.IsPerson(me) {
-			return nil, badParam("a send-back says why in note", "note")
+			return nil, rpc.BadParam("a send-back says why in note", "note")
 		}
 		var popped Popped
 		notes := &ownerNotes{tid: tid, by: me}

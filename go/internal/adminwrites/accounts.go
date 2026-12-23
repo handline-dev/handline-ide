@@ -28,7 +28,7 @@ func flagParam(p map[string]any, key string) (v, given bool, err error) {
 	}
 	b, ok := p[key].(bool)
 	if !ok {
-		return false, false, badParam(key+" is true or false", key)
+		return false, false, rpc.BadParam(key+" is true or false", key)
 	}
 	return b, true, nil
 }
@@ -52,7 +52,7 @@ func feeParam(p map[string]any) (fee any, given bool, err error) {
 		ok = false
 	}
 	if !ok || !(f >= 0 && f <= usage.MaxFee) {
-		return nil, false, badParam(fmt.Sprintf("plan_fee is a monthly fee in US dollars from 0 to %d, or null", usage.MaxFee), "plan_fee")
+		return nil, false, rpc.BadParam(fmt.Sprintf("plan_fee is a monthly fee in US dollars from 0 to %d, or null", usage.MaxFee), "plan_fee")
 	}
 	return f, true, nil
 }
@@ -105,7 +105,7 @@ func accountChangeOf(p map[string]any) (ch accountChange, err error) {
 	}
 	label, hasLabel := p["label"].(string)
 	if p["label"] != nil && (!hasLabel || textsafe.HasUnsafe(strings.TrimSpace(label)) || len([]rune(strings.TrimSpace(label))) > labelMax) {
-		return ch, badParam(fmt.Sprintf("label is one plain line of at most %d characters", labelMax), "label")
+		return ch, rpc.BadParam(fmt.Sprintf("label is one plain line of at most %d characters", labelMax), "label")
 	}
 	ch.label, ch.hasLabel = strings.TrimSpace(label), hasLabel
 	if v, in := p["cycle_end"]; in {
@@ -113,7 +113,7 @@ func accountChangeOf(p map[string]any) (ch accountChange, err error) {
 		if v != nil {
 			s, ok := v.(string)
 			if _, perr := time.Parse("2006-01-02", s); !ok || perr != nil {
-				return ch, badParam("cycle_end is a date as YYYY-MM-DD, or null", "cycle_end")
+				return ch, rpc.BadParam("cycle_end is a date as YYYY-MM-DD, or null", "cycle_end")
 			}
 			ch.end = s
 		}
@@ -263,7 +263,7 @@ func (e *Env) accountLogin(c *rpc.Conn, p map[string]any) (any, error) {
 	}
 	node, ok := p["machine"].(string)
 	if v, given := p["machine"]; given && v != nil && (!ok || node == "") {
-		return nil, badParam("machine is a node id", "machine")
+		return nil, rpc.BadParam("machine is a node id", "machine")
 	}
 	if err := e.mayUseAccount(c, acct); err != nil {
 		return nil, err
@@ -306,7 +306,7 @@ func (e *Env) freshLogin(_ *rpc.Conn, reply map[string]any) error {
 func (e *Env) accountLoginCancel(c *rpc.Conn, p map[string]any) (any, error) {
 	id, ok := p["login_id"].(string)
 	if !ok || id == "" {
-		return nil, badParam("login_id is a login's id", "login_id")
+		return nil, rpc.BadParam("login_id is a login's id", "login_id")
 	}
 	if err := e.mayUseLogin(c, id); err != nil {
 		return nil, err
@@ -356,11 +356,11 @@ func (e *Env) dropUnused(acct string) bool {
 func (e *Env) accountLoginCode(c *rpc.Conn, p map[string]any) (any, error) {
 	id, ok := p["login_id"].(string)
 	if !ok || id == "" {
-		return nil, badParam("login_id is a login's id", "login_id")
+		return nil, rpc.BadParam("login_id is a login's id", "login_id")
 	}
 	code, ok := p["code"].(string)
 	if !ok {
-		return nil, badParam("code is a string", "code")
+		return nil, rpc.BadParam("code is a string", "code")
 	}
 	if err := e.mayUseLogin(c, id); err != nil {
 		return nil, err
@@ -371,7 +371,7 @@ func (e *Env) accountLoginCode(c *rpc.Conn, p map[string]any) (any, error) {
 	case errors.Is(err, weblogin.ErrUnknown):
 		return nil, notFound("login", id, "no such login: "+id)
 	case errors.Is(err, weblogin.ErrBadCode):
-		return nil, badParam("code is one line of text", "code")
+		return nil, rpc.BadParam("code is one line of text", "code")
 	case errors.As(err, &no):
 		return nil, refused(no.Reason, "state")
 	case err != nil:

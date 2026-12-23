@@ -7,7 +7,6 @@ import (
 	"time"
 
 	"github.com/handline/handline/go/kit/addr"
-	"github.com/handline/handline/go/kit/paths"
 	"github.com/handline/handline/go/protocol/rpc"
 )
 
@@ -19,23 +18,6 @@ import (
 func Register(s *rpc.Server, e *Env) {
 	s.Register("prompt.answer", rpc.Method{Waits: true, Session: true, Handler: e.answer})
 	s.Register("permission.ask", rpc.Method{Waits: true, Handler: e.permissionAsk})
-}
-
-func bad(msg, field string) error { return rpc.BadRequestError(msg, field, rpc.InvalidParams) }
-
-func (e *Env) agentNamed(params map[string]any) (string, error) {
-	name, _ := params["agent"].(string)
-	if name == "" {
-		return "", bad("agent is a name", "agent")
-	}
-	for _, n := range paths.ListAgents(e.Home) {
-		if n == name {
-			return name, nil
-		}
-	}
-	err := rpc.NotFoundError("no such agent: " + name)
-	err.Data = map[string]any{"what": "agent", "name": name}
-	return "", err
 }
 
 // answerFor is what Answer takes for choice on this block: allow or deny, the two a permission question offers, and always when it
@@ -50,7 +32,7 @@ func (e *Env) answerFor(b *Block, choice any) (Choice, error) {
 		offers += ", " + AlwaysKey
 	}
 	if !b.Waits() || !slices.Contains(strings.Split(offers, ", "), c) {
-		return Choice{}, bad(fmt.Sprintf("this prompt offers %s, not %s", offers, quote(fmt.Sprint(choice))), "choice")
+		return Choice{}, rpc.BadParam(fmt.Sprintf("this prompt offers %s, not %s", offers, quote(fmt.Sprint(choice))), "choice")
 	}
 	return Choice{Yes: c != "deny", Always: c == AlwaysKey}, nil
 }
@@ -70,21 +52,21 @@ func quote(s string) string {
 func (e *Env) answer(c *rpc.Conn, params map[string]any) (any, error) {
 	prompt, _ := params["prompt"].(string)
 	if prompt == "" {
-		return nil, bad("prompt is the id of the prompt the caller saw", "prompt")
+		return nil, rpc.BadParam("prompt is the id of the prompt the caller saw", "prompt")
 	}
 	choice := params["choice"]
 	switch ch := choice.(type) {
 	case []any:
 		for _, k := range ch {
 			if _, ok := k.(string); !ok {
-				return nil, bad("choice is an array of option keys", "choice")
+				return nil, rpc.BadParam("choice is an array of option keys", "choice")
 			}
 		}
 	case string, map[string]any:
 	default:
-		return nil, bad("choice is an option key, or {text} with the text", "choice")
+		return nil, rpc.BadParam("choice is an option key, or {text} with the text", "choice")
 	}
-	name, err := e.agentNamed(params)
+	name, err := rpc.AgentNamed(e.Home, params)
 	if err != nil {
 		return nil, err
 	}
@@ -103,7 +85,7 @@ func (e *Env) answer(c *rpc.Conn, params map[string]any) (any, error) {
 		if note, has := params["note"]; has {
 			text, ok := note.(string)
 			if !ok || !block.Waits() || block.Kind == "question" || pick.Yes {
-				return nil, bad("note is a deny's reason, for a permission question a call waits on", "note")
+				return nil, rpc.BadParam("note is a deny's reason, for a permission question a call waits on", "note")
 			}
 			pick.Note = strings.TrimSpace(text)
 		}

@@ -320,7 +320,7 @@ func (e *Env) worktreesList(_ *rpc.Conn, params map[string]any) (any, error) {
 	}{{"repo", &repo}, {"owner", &owner}} {
 		v, err := optStr(params, f.k)
 		if err != nil {
-			return nil, badParam(f.k+" is a string", f.k)
+			return nil, rpc.BadParam(f.k+" is a string", f.k)
 		}
 		*f.p = v
 	}
@@ -361,18 +361,18 @@ func (e *Env) worktreesList(_ *rpc.Conn, params map[string]any) (any, error) {
 func (e *Env) worktreeDiff(_ *rpc.Conn, params map[string]any) (any, error) {
 	path, _ := params["path"].(string)
 	if path == "" {
-		return nil, badParam("path is a worktree path", "path")
+		return nil, rpc.BadParam("path is a worktree path", "path")
 	}
 	var file string
 	hasFile := false
 	if v, has := params["file"]; has && v != nil {
 		s, ok := v.(string)
 		if !ok || s == "" || strings.HasPrefix(s, "/") || strings.HasPrefix(s, "-") || strings.ContainsRune(s, 0) {
-			return nil, badParam("file is a path inside the worktree", "file")
+			return nil, rpc.BadParam("file is a path inside the worktree", "file")
 		}
 		for _, part := range strings.Split(s, "/") {
 			if part == ".." {
-				return nil, badParam("file is a path inside the worktree", "file")
+				return nil, rpc.BadParam("file is a path inside the worktree", "file")
 			}
 		}
 		file, hasFile = s, true
@@ -381,7 +381,7 @@ func (e *Env) worktreeDiff(_ *rpc.Conn, params map[string]any) (any, error) {
 	if v, has := params["against"]; has && v != nil {
 		s, _ := v.(string)
 		if s != "head" && s != "base" {
-			return nil, badParam(`against is "head" or "base"`, "against")
+			return nil, rpc.BadParam(`against is "head" or "base"`, "against")
 		}
 		against = s
 	}
@@ -416,7 +416,7 @@ func (e *Env) worktreeDiff(_ *rpc.Conn, params map[string]any) (any, error) {
 	}
 	defer t.Close()
 	if hasFile && throughALink(t, root, file) {
-		return nil, badParam("file goes through a link: only what lies inside the worktree is read", "file")
+		return nil, rpc.BadParam("file goes through a link: only what lies inside the worktree is read", "file")
 	}
 	from, baseRef := "HEAD", any(nil)
 	args := []string{"-c", plainPaths, "diff", "--no-ext-diff", "--no-textconv", "--no-color"}

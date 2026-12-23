@@ -66,3 +66,8 @@ func Refused(reason, gate, hint string) *Error {
 	}
 	return &Error{RPCCode: RefusedCode, Code: "refused", Message: reason, Data: d}
 }
+
+// BadParam is a call whose parameter field is missing or wrong: a bad request with the invalid-params code.
+func BadParam(message, field string) *Error {
+	return BadRequestError(message, field, InvalidParams)
+}

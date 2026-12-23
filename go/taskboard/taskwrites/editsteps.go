@@ -57,7 +57,7 @@ func editParams(q db.Q, p map[string]any, home string) (*editReq, error) {
 		}
 	}
 	if r.empty() {
-		return nil, badParam("edit needs an owner, a reporter, a title, a priority, an estimate, a body, an evidence, a time_box, blocked_by, unblock, add_tags, remove_tags, pr, parent, no_parent, request, no_request, lines or covers", "")
+		return nil, rpc.BadParam("edit needs an owner, a reporter, a title, a priority, an estimate, a body, an evidence, a time_box, blocked_by, unblock, add_tags, remove_tags, pr, parent, no_parent, request, no_request, lines or covers", "")
 	}
 	for _, who := range []*string{r.owner, r.reporter} {
 		if who == nil {
@@ -79,7 +79,7 @@ func textRef(p map[string]any, key string) (*string, error) {
 	}
 	s, ok := p[key].(string)
 	if !ok {
-		return nil, badParam(key+" is text", key)
+		return nil, rpc.BadParam(key+" is text", key)
 	}
 	return &s, nil
 }
@@ -105,7 +105,7 @@ func (r *editReq) readFields(p map[string]any) error {
 	if p["priority"] != nil {
 		n, ok := rpc.AsInt(p["priority"])
 		if !ok || n < 1 || n > 3 {
-			return badParam("priority is 1, 2 or 3", "priority")
+			return rpc.BadParam("priority is 1, 2 or 3", "priority")
 		}
 		r.priority = &n
 	}
@@ -136,7 +136,7 @@ func (r *editReq) readLinks(p map[string]any) error {
 		return err
 	}
 	if noParent && hasParent {
-		return badParam("no_parent and parent together: choose one", "no_parent")
+		return rpc.BadParam("no_parent and parent together: choose one", "no_parent")
 	}
 	r.moveParent = hasParent || noParent
 	if r.serves, hasServes, err = optionalTask(p, "request"); err != nil {
@@ -146,7 +146,7 @@ func (r *editReq) readLinks(p map[string]any) error {
 		return err
 	}
 	if noRequest && hasServes {
-		return badParam("no_request and request together: choose one", "no_request")
+		return rpc.BadParam("no_request and request together: choose one", "no_request")
 	}
 	r.setReq = hasServes || noRequest
 	return nil

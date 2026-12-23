@@ -114,13 +114,13 @@ func docPath(p map[string]any) (agent, rel string, err error) {
 	agent, _ = p["agent"].(string)
 	rel, _ = p["path"].(string)
 	if agent == "" {
-		return "", "", bad("agent is an agent's name", "agent")
+		return "", "", rpc.BadParam("agent is an agent's name", "agent")
 	}
 	if err := checkPath(rel); err != nil {
 		return "", "", err
 	}
 	if !strings.HasSuffix(strings.ToLower(rel), ".md") {
-		return "", "", bad(rel+" is not a .md file: only those open as a doc", "path")
+		return "", "", rpc.BadParam(rel+" is not a .md file: only those open as a doc", "path")
 	}
 	return agent, rel, nil
 }
@@ -132,26 +132,26 @@ func load(root fileon.Tree, rel string) (s string, crlf bool, err error) {
 		return "", false, failed(err, rpc.NotFoundError(rel+" is not there"))
 	}
 	if !fi.Mode.IsRegular() {
-		return "", false, bad(rel+" is not a file", "path")
+		return "", false, rpc.BadParam(rel+" is not a file", "path")
 	}
 	if fi.Size > MaxBytes {
 		return "", false, rpc.Refused(rel+" is over 1 MiB", "too_big", "")
 	}
 	b, opened, err := root.Read(rel, MaxBytes+1)
 	if err != nil {
-		return "", false, failed(err, bad("cannot read "+rel, "path"))
+		return "", false, failed(err, rpc.BadParam("cannot read "+rel, "path"))
 	}
 	if err := single(fi, opened, rel); err != nil {
 		return "", false, err
 	}
 	if len(b) > MaxBytes {
-		return "", false, bad("cannot read "+rel, "path")
+		return "", false, rpc.BadParam("cannot read "+rel, "path")
 	}
 	s, ok := text(b, false)
 	crlf = strings.Contains(s, "\r\n")
 	s = strings.ReplaceAll(s, "\r\n", "\n")
 	if !ok || strings.Contains(s, "\r") {
-		return "", false, bad(rel+" is not text with \\n or \\r\\n line breaks", "path")
+		return "", false, rpc.BadParam(rel+" is not text with \\n or \\r\\n line breaks", "path")
 	}
 	return s, crlf, nil
 }
@@ -236,7 +236,7 @@ func (e *Env) held(c *rpc.Conn, p map[string]any) (*doc, error) {
 	}
 	id, _ := p["doc"].(string)
 	if id == "" {
-		return nil, bad("doc is the id doc.open gave", "doc")
+		return nil, rpc.BadParam("doc is the id doc.open gave", "doc")
 	}
 	e.docs.mu.Lock()
 	d := e.docs.all[docKey(agent, rel)]
@@ -260,11 +260,11 @@ func (e *Env) held(c *rpc.Conn, p map[string]any) (*doc, error) {
 func (e *Env) pushDoc(c *rpc.Conn, p map[string]any) (any, error) {
 	version, ok := count(p["version"])
 	if !ok {
-		return nil, bad("version is the doc's version the updates were made on", "version")
+		return nil, rpc.BadParam("version is the doc's version the updates were made on", "version")
 	}
 	raw, _ := p["updates"].([]any)
 	if len(raw) == 0 || len(raw) > 100 {
-		return nil, bad("updates is 1 to 100 updates", "updates")
+		return nil, rpc.BadParam("updates is 1 to 100 updates", "updates")
 	}
 	d, err := e.held(c, p)
 	if err != nil {
@@ -282,15 +282,15 @@ func (e *Env) pushDoc(c *rpc.Conn, p map[string]any) (any, error) {
 		client, _ := m["client"].(string)
 		cs, err := parseChangeSet(m["changes"])
 		if client == "" || len(client) > 100 || err != nil {
-			return nil, bad("each update is {client, changes} with changes a ChangeSet's JSON", "updates")
+			return nil, rpc.BadParam("each update is {client, changes} with changes a ChangeSet's JSON", "updates")
 		}
 		if text, err = cs.apply(text); err != nil {
-			return nil, bad("a ChangeSet does not fit the text it applies to", "updates")
+			return nil, rpc.BadParam("a ChangeSet does not fit the text it applies to", "updates")
 		}
 		taken, sets = append(taken, update{Client: client, Changes: m["changes"], By: c.Caller.Actor()}), append(sets, cs)
 	}
 	if !whole(text) {
-		return nil, bad("the updates cut a character in two", "updates")
+		return nil, rpc.BadParam("the updates cut a character in two", "updates")
 	}
 	if d.size(text) > MaxBytes {
 		return nil, rpc.Refused("the doc would be over 1 MiB", "too_big", "")
@@ -334,7 +334,7 @@ func (d *doc) take(text []uint16, updates []update) {
 func (e *Env) pullDoc(c *rpc.Conn, p map[string]any) (any, error) {
 	version, ok := count(p["version"])
 	if !ok {
-		return nil, bad("version is the version the caller has", "version")
+		return nil, rpc.BadParam("version is the version the caller has", "version")
 	}
 	d, err := e.held(c, p)
 	if err != nil {
@@ -342,7 +342,7 @@ func (e *Env) pullDoc(c *rpc.Conn, p map[string]any) (any, error) {
 	}
 	defer d.mu.Unlock()
 	if version > d.version {
-		return nil, bad("version is above the doc's "+strconv.Itoa(d.version), "version")
+		return nil, rpc.BadParam("version is above the doc's "+strconv.Itoa(d.version), "version")
 	}
 	first := d.version - len(d.log)
 	if version < first {

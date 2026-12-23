@@ -25,7 +25,7 @@ func deliveryParam(p map[string]any) (delivery.Delivery, error) {
 	case "now":
 		return delivery.Now, nil
 	}
-	return "", badParam("delivery is now or queue", "delivery")
+	return "", rpc.BadParam("delivery is now or queue", "delivery")
 }
 
 // sendAct is what follows the commit of a message to a structured agent: it sends the message under d and keeps the receipt in *got. A

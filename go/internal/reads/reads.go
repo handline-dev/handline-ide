@@ -304,8 +304,6 @@ func ts(v any) any {
 
 // Param readers: a wrong type is a bad_request naming the field.
 
-func badParam(msg, field string) error { return rpc.BadRequestError(msg, field, rpc.InvalidParams) }
-
 func optInt(params map[string]any, key string) (*int64, error) {
 	v, has := params[key]
 	if !has || v == nil {
@@ -313,7 +311,7 @@ func optInt(params map[string]any, key string) (*int64, error) {
 	}
 	n, ok := rpc.AsInt(v)
 	if !ok {
-		return nil, badParam(key+" is an integer", key)
+		return nil, rpc.BadParam(key+" is an integer", key)
 	}
 	return &n, nil
 }
@@ -325,7 +323,7 @@ func optStr(params map[string]any, key string) (*string, error) {
 	}
 	s, ok := v.(string)
 	if !ok {
-		return nil, badParam(key+" is a string", key)
+		return nil, rpc.BadParam(key+" is a string", key)
 	}
 	return &s, nil
 }
@@ -338,42 +336,30 @@ func optTags(params map[string]any, key string) ([]string, error) {
 	}
 	items, ok := v.([]any)
 	if !ok {
-		return nil, badParam(key+" is a list of tags", key)
+		return nil, rpc.BadParam(key+" is a list of tags", key)
 	}
 	out := make([]string, len(items))
 	for i, it := range items {
 		s, ok := it.(string)
 		if !ok {
-			return nil, badParam(key+" is a list of tags", key)
+			return nil, rpc.BadParam(key+" is a list of tags", key)
 		}
 		out[i] = strings.ToLower(strings.TrimSpace(s))
 	}
 	return out, nil
 }
 
-func optBool(params map[string]any, key string) (bool, error) {
-	v, has := params[key]
-	if !has {
-		return false, nil
-	}
-	b, ok := v.(bool)
-	if !ok {
-		return false, badParam(key+" is true or false", key)
-	}
-	return b, nil
-}
-
 // pageLimit is limit from 1 to maxLimit, defaultLimit when absent.
 func pageLimit(params map[string]any) (int, error) {
 	n, err := optInt(params, "limit")
 	if err != nil {
-		return 0, badParam(fmt.Sprintf("limit is an integer from 1 to %d", maxLimit), "limit")
+		return 0, rpc.BadParam(fmt.Sprintf("limit is an integer from 1 to %d", maxLimit), "limit")
 	}
 	if n == nil {
 		return defaultLimit, nil
 	}
 	if *n < 1 || *n > maxLimit {
-		return 0, badParam(fmt.Sprintf("limit is an integer from 1 to %d", maxLimit), "limit")
+		return 0, rpc.BadParam(fmt.Sprintf("limit is an integer from 1 to %d", maxLimit), "limit")
 	}
 	return int(*n), nil
 }
@@ -395,13 +381,6 @@ func oneline(s string) string {
 }
 
 // head is s cut to n characters.
-func head(s string, n int) string {
-	if r := []rune(s); len(r) > n {
-		return string(r[:n])
-	}
-	return s
-}
-
 func decodeObject(s string) map[string]any {
 	d := json.NewDecoder(strings.NewReader(s))
 	d.UseNumber()

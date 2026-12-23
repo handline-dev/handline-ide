@@ -26,29 +26,29 @@ func answersParam(p map[string]any) ([]givenAnswer, error) {
 	}
 	items, ok := v.([]any)
 	if !ok {
-		return nil, badParam("answers is a list of {n, test} or {n, picture}", "answers")
+		return nil, rpc.BadParam("answers is a list of {n, test} or {n, picture}", "answers")
 	}
 	var out []givenAnswer
 	for _, it := range items {
 		m, ok := it.(map[string]any)
 		if !ok {
-			return nil, badParam("answers is a list of {n, test} or {n, picture}", "answers")
+			return nil, rpc.BadParam("answers is a list of {n, test} or {n, picture}", "answers")
 		}
 		n, ok := rpc.AsInt(m["n"])
 		if !ok || n < 1 {
-			return nil, badParam("an answer's n is the number of a line it answers", "answers")
+			return nil, rpc.BadParam("an answer's n is the number of a line it answers", "answers")
 		}
 		test, isTest := m["test"].(string)
 		pic, isPic := m["picture"].(string)
 		switch {
 		case isTest == isPic:
-			return nil, badParam(fmt.Sprintf("line %d's answer is one test or one picture", n), "answers")
+			return nil, rpc.BadParam(fmt.Sprintf("line %d's answer is one test or one picture", n), "answers")
 		case isTest && strings.TrimSpace(test) != "":
 			out = append(out, givenAnswer{n: n, kind: db.AnswerTest, value: strings.TrimSpace(test)})
 		case isPic && strings.TrimSpace(pic) != "":
 			out = append(out, givenAnswer{n: n, kind: db.AnswerPicture, value: strings.TrimSpace(pic)})
 		default:
-			return nil, badParam(fmt.Sprintf("line %d's answer names no test or picture", n), "answers")
+			return nil, rpc.BadParam(fmt.Sprintf("line %d's answer names no test or picture", n), "answers")
 		}
 	}
 	return out, nil

@@ -47,7 +47,7 @@ func (e *Env) launchPrepare(c *rpc.Conn, params map[string]any) (any, error) {
 		return nil, err
 	}
 	req.PID = c.Pid
-	if req.Agent, err = e.agent(params); err != nil { // the roster is asked once the input is known to be well formed
+	if req.Agent, err = rpc.AgentNamed(e.Home, params); err != nil { // the roster is asked once the input is known to be well formed
 		return nil, err
 	}
 	res, err := e.Launch(req)
@@ -74,7 +74,7 @@ func ParseLaunch(params map[string]any) (LaunchRequest, error) {
 		}
 		s, ok := v.(string)
 		if !ok {
-			return "", bad(k+" is text", k)
+			return "", rpc.BadParam(k+" is text", k)
 		}
 		return s, nil
 	}
@@ -86,20 +86,20 @@ func ParseLaunch(params map[string]any) (LaunchRequest, error) {
 		}
 	}
 	if req.Cwd == "" || req.Cwd[0] != '/' {
-		return LaunchRequest{}, bad("cwd is the absolute folder the launch runs in", "cwd")
+		return LaunchRequest{}, rpc.BadParam("cwd is the absolute folder the launch runs in", "cwd")
 	}
-	if req.Force, err = flag(params, "force"); err != nil {
+	if req.Force, err = rpc.OptBool(params, "force"); err != nil {
 		return LaunchRequest{}, err
 	}
 	if list, present := params["extra"]; present {
 		items, ok := list.([]any)
 		if !ok {
-			return LaunchRequest{}, bad("extra is a list of text", "extra")
+			return LaunchRequest{}, rpc.BadParam("extra is a list of text", "extra")
 		}
 		for _, it := range items {
 			t, ok := it.(string)
 			if !ok {
-				return LaunchRequest{}, bad("extra is a list of text", "extra")
+				return LaunchRequest{}, rpc.BadParam("extra is a list of text", "extra")
 			}
 			req.Extra = append(req.Extra, t)
 		}
@@ -108,12 +108,12 @@ func ParseLaunch(params map[string]any) (LaunchRequest, error) {
 	if m, present := params["env"]; present {
 		obj, ok := m.(map[string]any)
 		if !ok {
-			return LaunchRequest{}, bad("env is an object of text", "env")
+			return LaunchRequest{}, rpc.BadParam("env is an object of text", "env")
 		}
 		for k, v := range obj {
 			t, ok := v.(string)
 			if !ok {
-				return LaunchRequest{}, bad("env is an object of text", "env")
+				return LaunchRequest{}, rpc.BadParam("env is an object of text", "env")
 			}
 			req.Env[k] = t
 		}

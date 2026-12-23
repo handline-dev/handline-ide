@@ -37,14 +37,14 @@ func (e *Env) get(c *rpc.Conn, p map[string]any) (any, error) {
 	if v := p["thumb"]; v != nil {
 		var ok bool
 		if thumb, ok = v.(bool); !ok {
-			return nil, bad("thumb is true or false", "thumb")
+			return nil, rpc.BadParam("thumb is true or false", "thumb")
 		}
 	}
 	var offset int64
 	if v := p["offset"]; v != nil {
 		var ok bool
 		if offset, ok = rpc.AsInt(v); !ok || offset < 0 {
-			return nil, bad("offset is where the chunk starts in the file", "offset")
+			return nil, rpc.BadParam("offset is where the chunk starts in the file", "offset")
 		}
 	}
 	if err := checkPath(given); err != nil {
@@ -66,13 +66,13 @@ func (e *Env) get(c *rpc.Conn, p map[string]any) (any, error) {
 	case err != nil:
 		return nil, failed(err, rpc.NotFoundError(given+" is not there"))
 	case !fi.Mode.IsRegular():
-		return nil, bad(given+" is not a file", "path")
+		return nil, rpc.BadParam(given+" is not a file", "path")
 	case offset > fi.Size:
-		return nil, bad("offset is within the file", "offset")
+		return nil, rpc.BadParam("offset is within the file", "offset")
 	}
 	b, opened, err := root.ReadAt(rel, offset, fileon.Chunk)
 	if err != nil {
-		return nil, failed(err, bad("cannot read "+given, "path"))
+		return nil, failed(err, rpc.BadParam("cannot read "+given, "path"))
 	}
 	if err := single(fi, opened, given); err != nil {
 		return nil, err
@@ -80,7 +80,7 @@ func (e *Env) get(c *rpc.Conn, p map[string]any) (any, error) {
 	head := b
 	if offset > 0 {
 		if head, _, err = root.ReadAt(rel, 0, 512); err != nil {
-			return nil, failed(err, bad("cannot read "+given, "path"))
+			return nil, failed(err, rpc.BadParam("cannot read "+given, "path"))
 		}
 	}
 	if offset == 0 {

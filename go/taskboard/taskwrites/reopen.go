@@ -25,7 +25,7 @@ func reopenMethod(home string, tell Teller) func(*rpc.Conn, map[string]any) (any
 		note := ""
 		if v, ok := p["note"]; ok && v != nil {
 			if note, ok = v.(string); !ok {
-				return nil, badParam("note is text", "note")
+				return nil, rpc.BadParam("note is text", "note")
 			}
 		}
 		by := c.Caller.Actor()

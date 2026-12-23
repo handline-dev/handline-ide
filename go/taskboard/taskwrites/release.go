@@ -28,7 +28,7 @@ type Retired struct {
 func releaseMethod(home string, tell Teller) func(*rpc.Conn, map[string]any) (any, error) {
 	return func(c *rpc.Conn, p map[string]any) (any, error) {
 		if p["to"] != nil {
-			return nil, badParam("to is not served yet", "to")
+			return nil, rpc.BadParam("to is not served yet", "to")
 		}
 		tid, err := taskID(p)
 		if err != nil {
@@ -36,7 +36,7 @@ func releaseMethod(home string, tell Teller) func(*rpc.Conn, map[string]any) (an
 		}
 		reason, ok := p["reason"].(string)
 		if p["reason"] != nil && !ok {
-			return nil, badParam("reason is text", "reason")
+			return nil, rpc.BadParam("reason is text", "reason")
 		}
 		var r released
 		var popped *Popped // the top turn's agent let go: its turn is sent back

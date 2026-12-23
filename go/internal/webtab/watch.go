@@ -135,15 +135,15 @@ func (t *Tabs) frame(c *rpc.Conn, p map[string]any) (any, error) {
 	height, _ := num(p["height"])
 	switch {
 	case tab == "":
-		return nil, bad("tab is the web tab's id", "tab")
+		return nil, rpc.BadParam("tab is the web tab's id", "tab")
 	case data == "" || len(data) > maxFrame:
-		return nil, bad("data is a JPEG in base64", "data")
+		return nil, rpc.BadParam("data is a JPEG in base64", "data")
 	case width < 1 || height < 1:
-		return nil, bad("width and height are the page's size", "width")
+		return nil, rpc.BadParam("width and height are the page's size", "width")
 	}
 	jpeg, err := base64.StdEncoding.DecodeString(data)
 	if err != nil {
-		return nil, bad("data is a JPEG in base64", "data")
+		return nil, rpc.BadParam("data is a JPEG in base64", "data")
 	}
 	if !t.ownTab(c, tab) {
 		return map[string]any{"accepted": true, "said": "frame"}, nil
@@ -172,9 +172,9 @@ func (t *Tabs) passkey(c *rpc.Conn, p map[string]any) (any, error) {
 	pending, ok := p["pending"].(bool)
 	switch {
 	case tab == "":
-		return nil, bad("tab is the web tab's id", "tab")
+		return nil, rpc.BadParam("tab is the web tab's id", "tab")
 	case !ok:
-		return nil, bad("pending is true or false", "pending")
+		return nil, rpc.BadParam("pending is true or false", "pending")
 	}
 	if !t.ownTab(c, tab) {
 		return map[string]any{"accepted": true, "said": "passkey"}, nil

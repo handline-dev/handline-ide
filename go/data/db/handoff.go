@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+
+	"github.com/handline/handline/go/kit/textsafe"
 )
 
 // GetHandoff is the agent's handoff record, "" when there is none.
@@ -93,13 +95,6 @@ const (
 	BindWindowS         = 600
 )
 
-func clip(s string, n int) string {
-	if r := []rune(s); len(r) > n {
-		return string(r[:n])
-	}
-	return s
-}
-
 // NoteSessionStart keeps that a session was started, why and what it was given; only the oldest beyond
 // sessionStartsKept go. A fresh launch has no session id yet (BindSessionStart). changed says in words what its settings changed, and
 // changedLines (JSON, "" for none) which lines of its text parts.
@@ -109,7 +104,7 @@ func NoteSessionStart(q Q, agent, cause string, resumed bool, sessionID, text, p
 		r = 1
 	}
 	res, err := q.Exec("INSERT INTO session_starts(agent, ts, session_id, cause, resumed, text, prompt, actor, changed, changed_lines) VALUES(?,?,?,?,?,?,?,?,?,?)",
-		agent, Now(), nullStr(sessionID), cause, r, clip(text, sessionTextMaxChars), clip(prompt, sessionTextMaxChars), clip(actor, 80), changed, changedLines)
+		agent, Now(), nullStr(sessionID), cause, r, textsafe.Cut(text, sessionTextMaxChars), textsafe.Cut(prompt, sessionTextMaxChars), textsafe.Cut(actor, 80), changed, changedLines)
 	if err != nil {
 		return 0, err
 	}

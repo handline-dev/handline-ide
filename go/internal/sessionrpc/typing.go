@@ -8,6 +8,7 @@ import (
 	"github.com/handline/handline/go/internal/inputhold"
 	"github.com/handline/handline/go/kit/addr"
 	"github.com/handline/handline/go/kit/lock"
+	"github.com/handline/handline/go/kit/textsafe"
 	"github.com/handline/handline/go/protocol/rpc"
 )
 
@@ -52,11 +53,11 @@ func (e *Env) holderGate(c *rpc.Conn, agent string) error {
 }
 
 func (e *Env) take(c *rpc.Conn, params map[string]any) (any, error) {
-	agent, err := e.agent(params)
+	agent, err := rpc.AgentNamed(e.Home, params)
 	if err != nil {
 		return nil, err
 	}
-	force, err := flag(params, "force")
+	force, err := rpc.OptBool(params, "force")
 	if err != nil {
 		return nil, err
 	}
@@ -93,7 +94,7 @@ func (e *Env) takeFree(c *rpc.Conn, agent string) error {
 }
 
 func (e *Env) release(c *rpc.Conn, params map[string]any) (any, error) {
-	agent, err := e.agent(params)
+	agent, err := rpc.AgentNamed(e.Home, params)
 	if err != nil {
 		return nil, err
 	}
@@ -115,7 +116,7 @@ func (e *Env) release(c *rpc.Conn, params map[string]any) (any, error) {
 
 // act takes the lock, passes the gates, sends with send(handle), and leaves the marker of a control call.
 func (e *Env) act(c *rpc.Conn, name string, params map[string]any, wall bool, send func(handle string) (bool, string)) (any, error) {
-	agent, err := e.agent(params)
+	agent, err := rpc.AgentNamed(e.Home, params)
 	if err != nil {
 		return nil, err
 	}
@@ -157,13 +158,6 @@ func (e *Env) act(c *rpc.Conn, name string, params map[string]any, wall bool, se
 		return nil, err
 	}
 	return map[string]any{"accepted": true, "said": addr.Ref(agent) + ": " + name + " sent"}, nil
-}
-
-func truncate(s string, n int) string {
-	if r := []rune(s); len(r) > n {
-		return string(r[:n])
-	}
-	return s
 }
 
 // PressEsc presses Esc on agent's own terminal, which interrupts a Claude Code turn: session.interrupt for a terminal agent. Its gates are
@@ -210,7 +204,7 @@ func (e *Env) pressEsc(c *rpc.Conn, agent string) (string, error) {
 		return "", rpc.Refused(addr.Ref(agent)+" has no terminal", "state", "")
 	}
 	if ok, why := e.Term.Send(handle, term.Escape, false); !ok {
-		return "", rpc.Refused(addr.Ref(agent)+": not interrupted: "+truncate(why, 200), "state", "")
+		return "", rpc.Refused(addr.Ref(agent)+": not interrupted: "+textsafe.Cut(why, 200), "state", "")
 	}
 	return handle, nil
 }

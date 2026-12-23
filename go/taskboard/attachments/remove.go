@@ -27,7 +27,7 @@ func (s *Store) Removed(id string) bool {
 // is already, and nothing is done; dry counts and changes nothing. An id never put, or one retention removed, is not_found.
 func (s *Store) Remove(q db.Q, id, by string, dry bool) (n int, already bool, err error) {
 	if !ValidID(id) {
-		return 0, false, badParam("id is an attachment id", "id")
+		return 0, false, rpc.BadParam("id is an attachment id", "id")
 	}
 	if s.Removed(id) {
 		return 0, true, nil
@@ -71,12 +71,12 @@ func (s *Store) removeMethod(emit Emit) func(*rpc.Conn, map[string]any) (any, er
 	return func(c *rpc.Conn, p map[string]any) (any, error) {
 		id, ok := p["id"].(string)
 		if !ok || !ValidID(id) {
-			return nil, badParam("id is an attachment id", "id")
+			return nil, rpc.BadParam("id is an attachment id", "id")
 		}
 		dry := false
 		if v := p["dry_run"]; v != nil {
 			if dry, ok = v.(bool); !ok {
-				return nil, badParam("dry_run is true or false", "dry_run")
+				return nil, rpc.BadParam("dry_run is true or false", "dry_run")
 			}
 		}
 		n, already, err := s.Remove(c.Server().DB, id, c.Caller.Actor(), dry)

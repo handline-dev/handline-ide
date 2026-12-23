@@ -106,11 +106,11 @@ func runOf(params map[string]any) (command string, block cmdruns.Block, ok bool,
 	}
 	command, isText := c.(string)
 	if !isText || command == "" || len(command) > maxCommand {
-		return "", block, false, bad("a block needs a command, text of 1 to "+strconv.Itoa(maxCommand)+" characters", "command")
+		return "", block, false, rpc.BadParam("a block needs a command, text of 1 to "+strconv.Itoa(maxCommand)+" characters", "command")
 	}
 	text, _ := b.(string) // no block is "", which is no block; a proposal's runs only at the founder's approve
 	if block, ok = cmdruns.ParseBlock(text); !ok || block.Owner == cmdruns.ByProposal {
-		return "", block, false, bad(`block is "<message id>:<n>" or "r<reply item id>:<n>"`, "block")
+		return "", block, false, rpc.BadParam(`block is "<message id>:<n>" or "r<reply item id>:<n>"`, "block")
 	}
 	return command, block, true, nil
 }
@@ -118,7 +118,7 @@ func runOf(params map[string]any) (command string, block cmdruns.Block, ok bool,
 func (e *Env) shellOpen(_ *rpc.Conn, params map[string]any) (any, error) {
 	name, _ := params["agent"].(string)
 	if v, given := params["agent"]; given && v != nil && name == "" {
-		return nil, bad("agent is a name", "agent")
+		return nil, rpc.BadParam("agent is a name", "agent")
 	}
 	command, block, running, err := runOf(params)
 	if err != nil {
@@ -373,7 +373,7 @@ func (e *Env) underShellLimit(host term.Shells, agent, cwd string, ended map[str
 func (e *Env) shellClose(_ *rpc.Conn, params map[string]any) (any, error) {
 	handle, _ := params["terminal"].(string)
 	if handle == "" {
-		return nil, bad("terminal is a handle", "terminal")
+		return nil, rpc.BadParam("terminal is a handle", "terminal")
 	}
 	// A shell whose window is gone (it exited, or its run's command ended) is closed already; one its machine cannot list is not known gone.
 	gone := map[string]any{"accepted": true, "said": "shell " + handle + " was already closed"}

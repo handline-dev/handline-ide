@@ -21,7 +21,7 @@ func (e *Env) accountAdd(c *rpc.Conn, p map[string]any) (any, error) {
 	if v := p["vendor"]; v != nil {
 		var ok bool
 		if vendor, ok = v.(string); !ok || vendor == "" {
-			return nil, badParam("vendor is the tool the account is for", "vendor")
+			return nil, rpc.BadParam("vendor is the tool the account is for", "vendor")
 		}
 	}
 	return e.addAccount(c, p, vendor, nil, func(acct string) string {
@@ -47,12 +47,12 @@ func (e *Env) accountAdopt(c *rpc.Conn, p map[string]any) (any, error) {
 	vendor, _ := p["vendor"].(string)
 	source, ok := p["source"].(string)
 	if !ok || source == "" {
-		return nil, badParam("source is a login accounts.discover found", "source")
+		return nil, rpc.BadParam("source is a login accounts.discover found", "source")
 	}
 	link, err := team.AdoptLink(vendor, source)
 	switch {
 	case errors.Is(err, team.ErrNotAdoptable):
-		return nil, badParam(err.Error(), "vendor")
+		return nil, rpc.BadParam(err.Error(), "vendor")
 	case errors.Is(err, team.ErrNoSource):
 		return nil, notFound("source", source, "no such login on "+sysres.OwnName(e.DB, e.Home)+": "+source)
 	case errors.Is(err, team.ErrSourceLoggedOut):
@@ -72,7 +72,7 @@ func (e *Env) addAccount(c *rpc.Conn, p map[string]any, vendor string, links []t
 	if named {
 		var ok bool
 		if acct, ok = p["account"].(string); !ok || acct == "" {
-			return nil, badParam("account is the new account's name", "account")
+			return nil, rpc.BadParam("account is the new account's name", "account")
 		}
 	}
 	me := member(c)
@@ -97,9 +97,9 @@ func (e *Env) addAccount(c *rpc.Conn, p map[string]any, vendor string, links []t
 	var unknown *team.UnknownVendor
 	switch {
 	case errors.Is(err, team.ErrBadAccountName):
-		return nil, badParam(err.Error(), "account")
+		return nil, rpc.BadParam(err.Error(), "account")
 	case errors.As(err, &unknown):
-		return nil, badParam(err.Error(), "vendor")
+		return nil, rpc.BadParam(err.Error(), "vendor")
 	case errors.Is(err, team.ErrAccountExists):
 		return nil, refused(err.Error(), "state")
 	case err != nil:
@@ -156,7 +156,7 @@ func (e *Env) accountRemove(c *rpc.Conn, p map[string]any) (any, error) {
 	if v := p["confirm"]; v != nil {
 		s, ok := v.(string)
 		if !ok {
-			return nil, badParam("confirm is the account's name", "confirm")
+			return nil, rpc.BadParam("confirm is the account's name", "confirm")
 		}
 		confirm = s
 	}
@@ -169,7 +169,7 @@ func (e *Env) accountRemove(c *rpc.Conn, p map[string]any) (any, error) {
 		return map[string]any{"accepted": true, "said": strings.Join(lines, "\n"), "would_remove": would, "plan": lines}, nil
 	}
 	if strings.TrimSpace(confirm) != acct {
-		return nil, badParam(fmt.Sprintf("confirm is the account's name, %q, as the owner typed it", acct), "confirm")
+		return nil, rpc.BadParam(fmt.Sprintf("confirm is the account's name, %q, as the owner typed it", acct), "confirm")
 	}
 	run := e.Run
 	if run == nil {

@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/protocol/rpc"
 )
 
 // Local is a file read from this machine, not kept yet: ID is the attachment it is once Keep keeps it.
@@ -29,7 +30,7 @@ func ReadLocal(q db.Q, home, by string, founder bool, path string, picture bool,
 	name, mime := FileName(filepath.Base(path)), Sniff(b)
 	if mime == "" {
 		if picture {
-			return Local{}, badParam(name+" is not a PNG, JPEG, GIF or WebP picture by its first bytes", field)
+			return Local{}, rpc.BadParam(name+" is not a PNG, JPEG, GIF or WebP picture by its first bytes", field)
 		}
 		if mime = fileMime(bytes.NewReader(b), name); kinds[mime] != "" {
 			mime = "application/octet-stream" // an image's ending on bytes that are none

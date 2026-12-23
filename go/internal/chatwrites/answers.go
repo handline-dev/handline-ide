@@ -69,7 +69,7 @@ func (w *writes) answerAdd(c *rpc.Conn, p map[string]any) (any, error) {
 		v := p[k]
 		if v != nil {
 			if _, ok := v.(string); !ok {
-				return nil, badParam(k+" is text", k)
+				return nil, rpc.BadParam(k+" is text", k)
 			}
 		}
 		s, _ := v.(string)
@@ -77,7 +77,7 @@ func (w *writes) answerAdd(c *rpc.Conn, p map[string]any) (any, error) {
 		any_ = any_ || given[k] != ""
 	}
 	if !any_ {
-		return nil, badParam("give a folder to trust, or the vendor, title and label of a rule", "folder")
+		return nil, rpc.BadParam("give a folder to trust, or the vendor, title and label of a rule", "folder")
 	}
 	if given["folder"] == "" {
 		return nil, rpc.Refused("this daemon answers no dialog, so it saves no dialog rule: the person answers it at the agent's terminal", "unsupported", "")

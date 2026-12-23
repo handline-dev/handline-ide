@@ -224,7 +224,7 @@ func Named(q db.Q) (map[string]bool, error) {
 }
 
 func badText(reason, field string) *rpc.Error {
-	e := badParam(reason, field)
+	e := rpc.BadParam(reason, field)
 	e.Data["reason"] = reason
 	return e
 }

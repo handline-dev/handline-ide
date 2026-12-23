@@ -22,8 +22,6 @@ func (h *Hub) Register(s *rpc.Server) {
 	s.Register("screen.status", rpc.Method{Read: true, Handler: h.status})
 }
 
-func bad(msg, field string) error { return rpc.BadRequestError(msg, field, rpc.InvalidParams) }
-
 func noSource(k key) error {
 	err := rpc.NotFoundError(addr.Ref(k.agent) + " has no " + k.source + " open")
 	err.Data = map[string]any{"what": "source", "name": k.source}
@@ -34,7 +32,7 @@ func noSource(k key) error {
 func keyOf(c *rpc.Conn, params map[string]any, own bool) (key, error) {
 	source, _ := params["source"].(string)
 	if !slices.Contains(Sources, source) {
-		return key{}, bad(fmt.Sprintf("source is one of %v", Sources), "source")
+		return key{}, rpc.BadParam(fmt.Sprintf("source is one of %v", Sources), "source")
 	}
 	if own {
 		if c.Caller.Kind != "agent" {
@@ -44,7 +42,7 @@ func keyOf(c *rpc.Conn, params map[string]any, own bool) (key, error) {
 	}
 	agent, _ := params["agent"].(string)
 	if agent == "" {
-		return key{}, bad("agent is a name", "agent")
+		return key{}, rpc.BadParam("agent is a name", "agent")
 	}
 	return key{agent, source}, nil
 }
@@ -145,7 +143,7 @@ func (h *Hub) input(c *rpc.Conn, params map[string]any) (any, error) {
 		return nil, err
 	}
 	if ev.OnDevice() && k.source != "sim" {
-		return nil, bad("a "+pageWord(k.source)+" has no buttons to press or turn", "event")
+		return nil, rpc.BadParam("a "+pageWord(k.source)+" has no buttons to press or turn", "event")
 	}
 	if ev.Kind == "nav" && k.source != "browser" {
 		return nil, rpc.Refused("a "+pageWord(k.source)+" has no address to move", "unsupported", "")
@@ -281,7 +279,7 @@ func (h *Hub) act(c *rpc.Conn, params map[string]any) (any, error) {
 	}
 	kind, _ := params["kind"].(string)
 	if !slices.Contains(acting, kind) && !slices.Contains(reading, kind) {
-		return nil, bad(fmt.Sprintf("kind is one of %v or %v", acting, reading), "kind")
+		return nil, rpc.BadParam(fmt.Sprintf("kind is one of %v or %v", acting, reading), "kind")
 	}
 	box, err := boxParam(params["box"])
 	if err != nil {
@@ -326,13 +324,13 @@ func boxParam(v any) (any, error) {
 	}
 	m, ok := v.(map[string]any)
 	if !ok {
-		return nil, bad("box is {x, y, width, height}", "box")
+		return nil, rpc.BadParam("box is {x, y, width, height}", "box")
 	}
 	out := map[string]any{}
 	for _, f := range []string{"x", "y", "width", "height"} {
 		n, ok := num(m[f])
 		if !ok {
-			return nil, bad("box is {x, y, width, height}", "box")
+			return nil, rpc.BadParam("box is {x, y, width, height}", "box")
 		}
 		out[f] = n
 	}

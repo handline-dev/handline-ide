@@ -28,7 +28,7 @@ func (e *Env) settledRequest(c *rpc.Conn, params map[string]any) (row, string, e
 	}
 	wait, err := optInt(params, "wait_s")
 	if err != nil || (wait != nil && (*wait < 0 || *wait > maxWaitS)) {
-		return nil, "", badParam("wait_s is an integer from 0 to 600", "wait_s")
+		return nil, "", rpc.BadParam("wait_s is an integer from 0 to 600", "wait_s")
 	}
 	var until time.Time
 	if wait != nil {

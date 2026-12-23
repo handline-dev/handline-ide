@@ -106,11 +106,11 @@ func loginWord(in, known bool) string {
 
 // accountsList is accounts.list: every account with its login, usage windows, agents, recent moves, label and cycle.
 func (e *Env) accountsList(c *rpc.Conn, params map[string]any) (any, error) {
-	withUsage, err := optBool(params, "usage")
+	withUsage, err := rpc.OptBool(params, "usage")
 	if err != nil {
 		return nil, err
 	}
-	withRoster, err := optBool(params, "roster")
+	withRoster, err := rpc.OptBool(params, "roster")
 	if err != nil {
 		return nil, err
 	}

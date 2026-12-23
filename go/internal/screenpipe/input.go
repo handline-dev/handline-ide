@@ -5,6 +5,8 @@ import (
 	"net/url"
 	"slices"
 	"time"
+
+	"github.com/handline/handline/go/protocol/rpc"
 )
 
 var timeAfter = time.After
@@ -42,7 +44,7 @@ func (ev Input) OnDevice() bool { return ev.Kind == "button" || ev.Kind == "rota
 func ParseInput(v any) (Input, error) {
 	m, ok := v.(map[string]any)
 	if !ok {
-		return Input{}, bad("event is a ScreenInput", "event")
+		return Input{}, rpc.BadParam("event is a ScreenInput", "event")
 	}
 	str := func(k string) string { s, _ := m[k].(string); return s }
 	ev := Input{Kind: str("kind"), Action: str("action"), Button: str("button"), Key: str("key"), Code: str("code"), Text: str("text"),
@@ -60,37 +62,37 @@ func ParseInput(v any) (Input, error) {
 	switch ev.Kind {
 	case "mouse":
 		if !slices.Contains([]string{"move", "down", "up"}, ev.Action) {
-			return Input{}, bad("a mouse event's action is move, down or up", "event")
+			return Input{}, rpc.BadParam("a mouse event's action is move, down or up", "event")
 		}
 		if ev.Action != "move" && !slices.Contains([]string{"left", "middle", "right"}, ev.Button) {
-			return Input{}, bad("a mouse down or up names its button: left, middle or right", "event")
+			return Input{}, rpc.BadParam("a mouse down or up names its button: left, middle or right", "event")
 		}
 	case "wheel":
 	case "key":
 		if ev.Action != "down" && ev.Action != "up" || ev.Key == "" {
-			return Input{}, bad("a key event has action down or up and its key", "event")
+			return Input{}, rpc.BadParam("a key event has action down or up and its key", "event")
 		}
 	case "text":
 		if ev.Text == "" || len(ev.Text) > maxText {
-			return Input{}, bad("a text event has 1 to 16384 bytes of text", "event")
+			return Input{}, rpc.BadParam("a text event has 1 to 16384 bytes of text", "event")
 		}
 	case "button":
 		if !slices.Contains(DeviceButtons, ev.Name) {
-			return Input{}, bad("a button event names home, back or appswitch", "event")
+			return Input{}, rpc.BadParam("a button event names home, back or appswitch", "event")
 		}
 	case "rotate":
 		if !slices.Contains(Turns, ev.To) {
-			return Input{}, bad("a rotate event turns to portrait, left, right or upsidedown", "event")
+			return Input{}, rpc.BadParam("a rotate event turns to portrait, left, right or upsidedown", "event")
 		}
 	case "nav":
 		if !slices.Contains(Moves, ev.Go) {
-			return Input{}, bad("a nav event goes back, forward, reload, stop or open", "event")
+			return Input{}, rpc.BadParam("a nav event goes back, forward, reload, stop or open", "event")
 		}
 		if u, err := url.Parse(ev.URL); ev.Go == "open" && (err != nil || u.Scheme == "") {
-			return Input{}, bad("a nav open names a whole address with its scheme, as https://example.com", "event")
+			return Input{}, rpc.BadParam("a nav open names a whole address with its scheme, as https://example.com", "event")
 		}
 	default:
-		return Input{}, bad("event kind is mouse, wheel, key, text, button, rotate or nav", "event")
+		return Input{}, rpc.BadParam("event kind is mouse, wheel, key, text, button, rotate or nav", "event")
 	}
 	return ev, nil
 }

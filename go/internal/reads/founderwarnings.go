@@ -12,6 +12,7 @@ import (
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/kit/addr"
+	"github.com/handline/handline/go/kit/textsafe"
 )
 
 // founderWarning is what the daemon needs of the founder and cannot do itself, read from state, so it leaves when the state does.
@@ -259,7 +260,7 @@ func (e *Env) lostMessages() ([]founderWarning, error) {
 		}
 		ref := db.MsgPrefix + r.str("ref")
 		out = append(out, founderWarning{id: "delivery:" + ref, since: ts(u.At), view: map[string]any{"kind": "delivery", "agent": u.Agent, "ref": ref},
-			title: lostTitle(u.Agent, u.Why, head(firstLine(r.str("body")), 80))})
+			title: lostTitle(u.Agent, u.Why, textsafe.Cut(firstLine(r.str("body")), 80))})
 		return nil
 	})
 	return out, err

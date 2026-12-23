@@ -28,15 +28,15 @@ const maxCommand = 4000
 func (w *writes) sendCommand(c *rpc.Conn, p map[string]any, agent, body string) (any, error) {
 	for _, k := range []string{"attachments", "refs", "quote", "parent", "parent_item"} {
 		if p[k] != nil {
-			return nil, badParam("a ! command is sent alone, with no "+k, k)
+			return nil, rpc.BadParam("a ! command is sent alone, with no "+k, k)
 		}
 	}
 	if len(attachments.Refs(body)) > 0 {
-		return nil, badParam("a ! command names no image", "attachments")
+		return nil, rpc.BadParam("a ! command names no image", "attachments")
 	}
 	command := strings.TrimSpace(strings.TrimPrefix(body, "!"))
 	if command == "" || len(command) > maxCommand {
-		return nil, badParam(fmt.Sprintf("a ! command is 1 to %d characters after the !", maxCommand), "body")
+		return nil, rpc.BadParam(fmt.Sprintf("a ! command is 1 to %d characters after the !", maxCommand), "body")
 	}
 	if w.runs == nil {
 		return nil, rpc.Refused("this daemon cannot run commands (no terminal host)", "unsupported", "")

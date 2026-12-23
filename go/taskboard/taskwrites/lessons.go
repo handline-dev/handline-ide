@@ -39,7 +39,7 @@ func lessonText(p map[string]any) (string, error) {
 	}
 	s = strings.TrimSpace(s)
 	if len(s) > lessonMost || textsafe.HasUnsafe(s) {
-		return "", badParam(fmt.Sprintf("text is one line of plain text, at most %d bytes", lessonMost), "text")
+		return "", rpc.BadParam(fmt.Sprintf("text is one line of plain text, at most %d bytes", lessonMost), "text")
 	}
 	return s, nil
 }
@@ -63,7 +63,7 @@ func aboutFounder(p map[string]any) (bool, error) {
 	case "founder":
 		return true, nil
 	default:
-		return false, badParam("about is founder, or left out for your own lesson", "about")
+		return false, rpc.BadParam("about is founder, or left out for your own lesson", "about")
 	}
 }
 
@@ -80,7 +80,7 @@ func whose(tx *sql.Tx, me string, founder bool) (string, error) {
 func cited(tx *sql.Tx, p map[string]any, me, founder string) (string, error) {
 	v, ok := p["said"]
 	if !ok || v == nil {
-		return "", badParam("said names the owner's own words this comes from: a comment number or a msg_<hash>", "said")
+		return "", rpc.BadParam("said names the owner's own words this comes from: a comment number or a msg_<hash>", "said")
 	}
 	if n, ok := rpc.AsInt(v); ok {
 		m, err := db.GetComment(tx, n)
@@ -122,7 +122,7 @@ func lessonAdd(c *rpc.Conn, p map[string]any) (any, error) {
 			return nil, err
 		}
 		if tid <= 0 {
-			return nil, badParam("task is a task number", "task")
+			return nil, rpc.BadParam("task is a task number", "task")
 		}
 	}
 	return c.Effect(func(tx *sql.Tx) (map[string]any, error) {
@@ -186,14 +186,14 @@ func lessonMerge(c *rpc.Conn, p map[string]any) (any, error) {
 	for _, v := range raw {
 		n, ok := rpc.AsInt(v)
 		if !ok {
-			return nil, badParam("ids are lesson numbers", "ids")
+			return nil, rpc.BadParam("ids are lesson numbers", "ids")
 		}
 		if !slices.Contains(ids, n) {
 			ids = append(ids, n)
 		}
 	}
 	if len(ids) < 2 {
-		return nil, badParam("ids are two or more different lessons (yours, or the owner's with about)", "ids")
+		return nil, rpc.BadParam("ids are two or more different lessons (yours, or the owner's with about)", "ids")
 	}
 	me := c.Caller.Actor()
 	founder, err := aboutFounder(p)
@@ -229,7 +229,7 @@ func lessonsList(c *rpc.Conn, p map[string]any) (any, error) {
 	agent, _ := p["agent"].(string)
 	if agent == "" {
 		if c.Caller.Role != "agent" {
-			return nil, badParam("agent names whose lessons", "agent")
+			return nil, rpc.BadParam("agent names whose lessons", "agent")
 		}
 		agent = c.Caller.Actor()
 	}
@@ -268,7 +268,7 @@ func readLessonList(q *sql.DB, agent string, ownerRules bool) (string, []lessons
 		return learns, live, err
 	}
 	if actor.KindOf(agent) != actor.Agent {
-		return "", nil, badParam("name an agent to review its owner's rules", "agent")
+		return "", nil, rpc.BadParam("name an agent to review its owner's rules", "agent")
 	}
 	owner, err := addr.OwnerOf(q, agent)
 	if err != nil {
@@ -302,7 +302,7 @@ func ruleView(it map[string]any, r rulesfold.Rule) {
 func lessonRemove(c *rpc.Conn, p map[string]any) (any, error) {
 	id, ok := rpc.AsInt(p["id"])
 	if !ok {
-		return nil, badParam("id is a lesson number", "id")
+		return nil, rpc.BadParam("id is a lesson number", "id")
 	}
 	me := c.Caller.Actor()
 	return c.Effect(func(tx *sql.Tx) (map[string]any, error) {

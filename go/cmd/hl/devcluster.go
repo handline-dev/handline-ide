@@ -132,27 +132,9 @@ func clusterStatus(c *cluster.Cluster, bin string, out io.Writer) {
 	}
 }
 
-// resolved is p absolute with links followed, through its nearest ancestor that exists: a home not made yet still
-// compares by where it will be.
-func resolved(p string) string {
-	if a, err := filepath.Abs(p); err == nil {
-		p = a
-	}
-	for rest := ""; ; {
-		if r, err := filepath.EvalSymlinks(p); err == nil {
-			return filepath.Join(r, rest)
-		}
-		parent := filepath.Dir(p)
-		if parent == p {
-			return filepath.Join(p, rest)
-		}
-		rest, p = filepath.Join(filepath.Base(p), rest), parent
-	}
-}
-
 // within is whether p is dir or inside it.
 func within(p, dir string) bool {
-	p, dir = resolved(p), resolved(dir)
+	p, dir = paths.Resolved(p), paths.Resolved(dir)
 	return p == dir || strings.HasPrefix(p, dir+string(filepath.Separator))
 }
 

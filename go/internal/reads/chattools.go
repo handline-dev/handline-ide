@@ -151,7 +151,7 @@ func (e *Env) chatStep(c *rpc.Conn, params map[string]any) (any, error) {
 		return nil, err
 	}
 	if id == nil {
-		return nil, badParam("item is required", "item")
+		return nil, rpc.BadParam("item is required", "item")
 	}
 	tools, err := e.chatToolRows(agent, transcript.ToolWindow{ID: *id, Limit: 1})
 	if err != nil {

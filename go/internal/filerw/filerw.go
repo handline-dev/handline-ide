@@ -138,8 +138,6 @@ func offMachine(err error) bool {
 	return errors.As(err, &re) && re.Data["gate"] == "machine"
 }
 
-func bad(message, field string) error { return rpc.BadRequestError(message, field, rpc.InvalidParams) }
-
 func denied(message string) error { return rpc.Refused(message, "denied", "") }
 
 // target is the open folder a path is read under (reach), on the machine it is on, and the path inside it. The root refuses, at every
@@ -162,7 +160,7 @@ func (e *Env) target(p map[string]any) (agent, rel string, root fileon.Tree, err
 		cur = path.Join(cur, part)
 		if fi, lerr := root.Lstat(cur); lerr == nil && fi.IsLink() {
 			root.Close()
-			return "", "", nil, bad("path goes through a link: "+given, "path")
+			return "", "", nil, rpc.BadParam("path goes through a link: "+given, "path")
 		}
 	}
 	return agent, rel, root, nil
@@ -215,11 +213,11 @@ func (e *Env) writable(v any) error {
 func checkPath(p string) error {
 	rest := strings.TrimPrefix(strings.TrimPrefix(p, "~/"), "/")
 	if rest == "" || strings.HasPrefix(rest, "/") || strings.ContainsAny(p, "\x00\\") {
-		return bad("path is a file's path", "path")
+		return rpc.BadParam("path is a file's path", "path")
 	}
 	for _, part := range strings.Split(rest, "/") {
 		if part == ".." || part == "" || part == "." {
-			return bad("path has no .., empty or . part", "path")
+			return rpc.BadParam("path has no .., empty or . part", "path")
 		}
 	}
 	return nil
@@ -270,11 +268,11 @@ func (e *Env) read(_ *rpc.Conn, p map[string]any) (any, error) {
 		return nil, failed(err, rpc.NotFoundError(rel+" is not there"))
 	}
 	if !fi.Mode.IsRegular() {
-		return nil, bad(rel+" is not a file", "path")
+		return nil, rpc.BadParam(rel+" is not a file", "path")
 	}
 	b, opened, err := root.Read(rel, MaxBytes)
 	if err != nil {
-		return nil, failed(err, bad("cannot read "+rel, "path"))
+		return nil, failed(err, rpc.BadParam("cannot read "+rel, "path"))
 	}
 	if err := single(fi, opened, rel); err != nil {
 		return nil, err
@@ -282,11 +280,11 @@ func (e *Env) read(_ *rpc.Conn, p map[string]any) (any, error) {
 	truncated := fi.Size > MaxBytes
 	s, ok := text(b, truncated)
 	if !ok {
-		return nil, bad(rel+" is not text", "path")
+		return nil, rpc.BadParam(rel+" is not text", "path")
 	}
 	tag, err := root.Hash(rel)
 	if err != nil {
-		return nil, failed(err, bad("cannot read "+rel, "path"))
+		return nil, failed(err, rpc.BadParam("cannot read "+rel, "path"))
 	}
 	return map[string]any{"text": s, "size": fi.Size, "truncated": truncated, "mtime": stamp(fi.Mod), "etag": tag}, nil
 }
@@ -320,20 +318,20 @@ func (e *Env) write(c *rpc.Conn, p map[string]any) (any, error) {
 	defer root.Close()
 	body, ok := p["text"].(string)
 	if !ok {
-		return nil, bad("text is the whole new content", "text")
+		return nil, rpc.BadParam("text is the whole new content", "text")
 	}
 	etag, ok := p["etag"].(string)
 	if !ok {
-		return nil, bad("etag is the etag read, or empty for a new file", "etag")
+		return nil, rpc.BadParam("etag is the etag read, or empty for a new file", "etag")
 	}
 	if len(body) > MaxBytes || !utf8.ValidString(body) || strings.IndexByte(body, 0) >= 0 {
-		return nil, bad(fmt.Sprintf("text is UTF-8 text of at most %d bytes", MaxBytes), "text")
+		return nil, rpc.BadParam(fmt.Sprintf("text is UTF-8 text of at most %d bytes", MaxBytes), "text")
 	}
 	if err := e.writable(p["path"]); err != nil {
 		return nil, err
 	}
 	if strings.HasSuffix(strings.ToLower(rel), ".json") && !json.Valid([]byte(body)) {
-		return nil, bad("text is not valid JSON", "text")
+		return nil, rpc.BadParam("text is not valid JSON", "text")
 	}
 	defer e.locks.lock(e.fileKey(agent, p["path"]))()
 	mode := os.FileMode(0o644)
@@ -342,7 +340,7 @@ func (e *Env) write(c *rpc.Conn, p map[string]any) (any, error) {
 	case fileon.IsUnreachable(err):
 		return nil, failed(err, err)
 	case err == nil && !fi.Mode.IsRegular():
-		return nil, bad(rel+" is not a file", "path")
+		return nil, rpc.BadParam(rel+" is not a file", "path")
 	case err == nil && fi.Size > MaxBytes:
 		return nil, rpc.Refused(rel+" is over 1 MiB: file.read gives only its start, so it is not written back", "too_big", "")
 	case err == nil && etag == "":
@@ -360,14 +358,14 @@ func (e *Env) write(c *rpc.Conn, p map[string]any) (any, error) {
 		return nil, rpc.Refused(rel+" is gone since that etag: read it again", "stale", "")
 	default:
 		if pi, perr := root.Stat(path.Dir(rel)); perr != nil || !pi.Mode.IsDir() {
-			return nil, bad("the folder of "+rel+" is not there", "path")
+			return nil, rpc.BadParam("the folder of "+rel+" is not there", "path")
 		}
 	}
 	if e.beforeReplace != nil {
 		e.beforeReplace()
 	}
 	if err := root.Replace(rel, []byte(body), mode); err != nil {
-		return nil, failed(err, bad("cannot write "+rel+": "+err.Error(), "path"))
+		return nil, failed(err, rpc.BadParam("cannot write "+rel+": "+err.Error(), "path"))
 	}
 	nfi, err := root.Stat(rel)
 	if err != nil {

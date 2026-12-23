@@ -100,10 +100,10 @@ func (e *Env) search(c *rpc.Conn, params map[string]any) (any, error) {
 	text, ok := params["query"].(string)
 	text = strings.TrimSpace(text)
 	if !ok || text == "" {
-		return nil, badParam("query is text and not empty", "query")
+		return nil, rpc.BadParam("query is text and not empty", "query")
 	}
 	if utf8.RuneCountInString(text) > searchQueryMax {
-		return nil, badParam(fmt.Sprintf("query is at most %d characters", searchQueryMax), "query")
+		return nil, rpc.BadParam(fmt.Sprintf("query is at most %d characters", searchQueryMax), "query")
 	}
 	limit, err := limitOr(params, searchHitsMax, searchHitsDefault)
 	if err != nil {

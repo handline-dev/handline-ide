@@ -29,7 +29,7 @@ func okMethod(home string, tell Teller) func(*rpc.Conn, map[string]any) (any, er
 			return nil, err
 		}
 		if approvalNote != "" && evidence != 0 {
-			return nil, badParam("only the person approving can add a note", "note")
+			return nil, rpc.BadParam("only the person approving can add a note", "note")
 		}
 		shown, err := readyShown(p)
 		if err != nil {
@@ -127,7 +127,7 @@ func okEvidence(p map[string]any, by string) (int64, error) {
 	_, given := p["comment"]
 	if actor.IsPerson(by) {
 		if given {
-			return 0, badParam("comment is for an agent recording your OK from your comment", "comment")
+			return 0, rpc.BadParam("comment is for an agent recording your OK from your comment", "comment")
 		}
 		return 0, nil
 	}
@@ -136,7 +136,7 @@ func okEvidence(p map[string]any, by string) (int64, error) {
 	}
 	n, ok := rpc.AsInt(p["comment"])
 	if !ok || n <= 0 {
-		return 0, badParam("comment must be a comment's number", "comment")
+		return 0, rpc.BadParam("comment must be a comment's number", "comment")
 	}
 	return n, nil
 }

@@ -65,13 +65,6 @@ func gitOut(worktree string, args ...string) (string, bool) {
 	return strings.TrimRight(r.Stdout, "\n"), r.RC == 0
 }
 
-func cutRunes(s string, n int) string {
-	if r := []rune(s); len(r) > n {
-		return string(r[:n])
-	}
-	return s
-}
-
 func delivered(r *db.Request) bool {
 	return r != nil && r.DeliveredAt.Valid && r.DeliveredAt.Int64 != 0
 }
@@ -89,7 +82,7 @@ func (e *Env) RequestLine(agent string) (string, error) {
 	}
 	first := ""
 	if lines := textsafe.SplitLines(head.Body); len(lines) > 0 {
-		first = cutRunes(lines[0], 120)
+		first = textsafe.Cut(lines[0], 120)
 	}
 	return fmt.Sprintf("request: %s from %s - %s", head.Name(e.DB), addr.For(e.DB, agent, head.Requester), first), nil
 }

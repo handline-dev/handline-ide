@@ -93,13 +93,13 @@ func queueMethod(home string, tell Teller, queued bool) func(*rpc.Conn, map[stri
 func taskIDs(p map[string]any, key string) ([]int64, error) {
 	list, ok := p[key].([]any)
 	if !ok || len(list) == 0 {
-		return nil, badParam(key+" is a list of task numbers", key)
+		return nil, rpc.BadParam(key+" is a list of task numbers", key)
 	}
 	out := make([]int64, len(list))
 	for i, v := range list {
 		n, ok := rpc.AsInt(v)
 		if !ok {
-			return nil, badParam(key+" is a list of task numbers", key)
+			return nil, rpc.BadParam(key+" is a list of task numbers", key)
 		}
 		out[i] = n
 	}

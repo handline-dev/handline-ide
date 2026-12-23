@@ -13,7 +13,7 @@ const asksSQL = "(r.state = 'queued' OR (r.state = 'landed' AND r.kind = 'task' 
 // taskBoard is task.board: the open tasks the caller works or answers for (mine), each with who holds it now. The founder's board is the
 // tasks assigned to it, unless it asks for everyone's.
 func (e *Env) taskBoard(c *rpc.Conn, params map[string]any) (any, error) {
-	everyone, err := optBool(params, "everyone")
+	everyone, err := rpc.OptBool(params, "everyone")
 	if err != nil {
 		return nil, err
 	}

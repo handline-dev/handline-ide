@@ -38,7 +38,7 @@ func doneMethod(home string, tell Teller, decide CardDecider) func(*rpc.Conn, ma
 			if ok && strings.TrimSpace(s) == "" && c.Caller.Role == "owner" && p["request"] == nil {
 				s = "Done" // the founder needs no evidence
 			} else if !ok || strings.TrimSpace(s) == "" {
-				return nil, badParam("evidence is text and not empty", "evidence")
+				return nil, rpc.BadParam("evidence is text and not empty", "evidence")
 			}
 			evidence = &s
 		} else if p["request"] == nil && c.Caller.Role == "owner" {
@@ -50,7 +50,7 @@ func doneMethod(home string, tell Teller, decide CardDecider) func(*rpc.Conn, ma
 			request = new(int64) // resolved in the write's transaction
 		}
 		if (evidence == nil) == (request == nil) {
-			return nil, badParam("done takes exactly one of evidence or request", "evidence")
+			return nil, rpc.BadParam("done takes exactly one of evidence or request", "evidence")
 		}
 		forceWords, err := optionalBool(p, "reason")
 		if err != nil {
@@ -77,7 +77,7 @@ func doneMethod(home string, tell Teller, decide CardDecider) func(*rpc.Conn, ma
 		if v := p["repo"]; v != nil {
 			s, ok := v.(string)
 			if !ok {
-				return nil, badParam("repo is text", "repo")
+				return nil, rpc.BadParam("repo is text", "repo")
 			}
 			repo = s
 		}
@@ -89,7 +89,7 @@ func doneMethod(home string, tell Teller, decide CardDecider) func(*rpc.Conn, ma
 			repos = team.NewRoster(home).Repos(by)
 		}
 		if (sha != "" || in.Commit != "") && len(repos) == 0 {
-			return nil, badParam("a sha is checked against a repo: name one", "repo")
+			return nil, rpc.BadParam("a sha is checked against a repo: name one", "repo")
 		}
 		// git is asked about the sha and the commit here, before the write: the transaction below holds no git process.
 		in.Sha, in.Words, in.Request = sha, words, request
@@ -167,7 +167,7 @@ func doneMethod(home string, tell Teller, decide CardDecider) func(*rpc.Conn, ma
 				}
 			}
 			if w != nil && len(answers) > 0 {
-				return nil, badParam("answers go on a done that closes the task now, or on the handoff to the land_by agent: not on one that waits for a merge", "answers")
+				return nil, rpc.BadParam("answers go on a done that closes the task now, or on the handoff to the land_by agent: not on one that waits for a merge", "answers")
 			}
 			if w != nil {
 				// the merge will close it with a commit: what would refuse that done refuses this one now

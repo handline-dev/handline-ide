@@ -20,7 +20,7 @@ func mergeMethod(home string, tell Teller) func(*rpc.Conn, map[string]any) (any,
 	return func(c *rpc.Conn, p map[string]any) (any, error) {
 		keep, err := taskID(map[string]any{"task": p["into"]})
 		if err != nil {
-			return nil, badParam("into is a task number", "into")
+			return nil, rpc.BadParam("into is a task number", "into")
 		}
 		others, err := taskIDs(p, "tasks")
 		if err != nil {

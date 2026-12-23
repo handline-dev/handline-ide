@@ -54,11 +54,11 @@ type fileKey struct{ repo, path string }
 func (e *Env) taskChanges(_ *rpc.Conn, params map[string]any) (any, error) {
 	tid, err := optInt(params, "task")
 	if err != nil || tid == nil {
-		return nil, badParam("task is a task number", "task")
+		return nil, rpc.BadParam("task is a task number", "task")
 	}
 	want, err := optStr(params, "commit")
 	if err != nil || (want != nil && !hexSHA.MatchString(*want)) {
-		return nil, badParam("commit is a commit's hex id", "commit")
+		return nil, rpc.BadParam("commit is a commit's hex id", "commit")
 	}
 	asks, err := optFileKeys(params, "files")
 	if err != nil {
@@ -146,7 +146,7 @@ func optFileKeys(params map[string]any, key string) (map[fileKey]bool, error) {
 	if !has || v == nil {
 		return nil, nil
 	}
-	bad := badParam(key+" is a list of {repo, path}", key)
+	bad := rpc.BadParam(key+" is a list of {repo, path}", key)
 	items, ok := v.([]any)
 	if !ok {
 		return nil, bad

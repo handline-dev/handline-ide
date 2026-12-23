@@ -128,14 +128,10 @@ func claimImages(tx *sql.Tx, home, by, text, was, field string) error {
 	return attachments.New(home).ClaimText(tx, text, was, field, !actor.IsPerson(by))
 }
 
-func badParam(message, field string) *rpc.Error {
-	return rpc.BadRequestError(message, field, rpc.InvalidParams)
-}
-
 func taskID(p map[string]any) (int64, error) {
 	n, ok := rpc.AsInt(p["task"])
 	if !ok {
-		return 0, badParam("task is a task number", "task")
+		return 0, rpc.BadParam("task is a task number", "task")
 	}
 	return n, nil
 }
@@ -143,7 +139,7 @@ func taskID(p map[string]any) (int64, error) {
 func commentID(p map[string]any) (int64, error) {
 	n, ok := rpc.AsInt(p["comment"])
 	if !ok {
-		return 0, badParam("comment must be a comment's number", "comment")
+		return 0, rpc.BadParam("comment must be a comment's number", "comment")
 	}
 	return n, nil
 }
@@ -151,7 +147,7 @@ func commentID(p map[string]any) (int64, error) {
 func text(p map[string]any, key string) (string, error) {
 	s, ok := p[key].(string)
 	if !ok || strings.TrimSpace(s) == "" {
-		return "", badParam(key+" is text and not empty", key)
+		return "", rpc.BadParam(key+" is text and not empty", key)
 	}
 	return s, nil
 }
@@ -302,7 +298,7 @@ func turnParams(p map[string]any, home string) (to, evidence string, err error) 
 	}
 	switch {
 	case evidence != "" && (to == "" || actor.IsPerson(to)):
-		return "", "", badParam("done goes with a turn to an agent: a review whose pass closes the task", "done")
+		return "", "", rpc.BadParam("done goes with a turn to an agent: a review whose pass closes the task", "done")
 	case to != "" && !actor.IsPerson(to) && !contains(paths.ListAgents(home), to):
 		e := rpc.NotFoundError("no agent named " + to)
 		e.Data = map[string]any{"what": "agent", "name": to}

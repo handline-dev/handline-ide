@@ -14,7 +14,7 @@ func RegisterDismiss(s *rpc.Server, sinces func() (map[string]string, error), ab
 	s.Register("warning.dismiss", rpc.Method{Handler: func(c *rpc.Conn, p map[string]any) (any, error) {
 		id, _ := p["id"].(string)
 		if id == "" {
-			return nil, bad("id is a warning's id (a machine item's id)", "id")
+			return nil, rpc.BadParam("id is a warning's id (a machine item's id)", "id")
 		}
 		now, err := sinces()
 		if err != nil {
