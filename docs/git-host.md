@@ -52,5 +52,5 @@ All of it goes through the `gh` CLI's own login: Handline never sees a token.
 1. **Review threads on the task.** The task page shows the review threads waiting. A review comment that arrives is said to
    the agent holding the task, linked to it, as a new turn of the same agent. It reads the pull request through the one
    read above.
-2. **Reply and resolve** a review thread from the task, as writes through the provider.
-3. **GitLab** through the same interface: merge request IID, pipeline status, note events, discussion reply and resolve.
+2. **Reply and resolve** a review thread from the task, as writes through the provider, on GitHub and on GitLab. Both providers
+   are read today (pull and merge requests, their comments); neither can be written.

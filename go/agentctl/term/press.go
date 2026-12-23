@@ -2,7 +2,6 @@ package term
 
 import (
 	"strings"
-	"sync"
 	"time"
 )
 
@@ -39,9 +38,6 @@ type Term struct {
 	Chat Chat
 	// HeadlessEndWait is how long a headless session is given to end on its stream before its terminal is closed under it.
 	HeadlessEndWait time.Duration
-
-	cacheMu sync.Mutex
-	cache   map[string]cachedBlocker // ScreenBlockerCached's reads, by handle
 }
 
 const (

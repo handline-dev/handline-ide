@@ -861,7 +861,11 @@ func (r *Registry) ReclaimOf(node, why string, agents []string, pushed func(task
 // reclaim takes back node's sessions of only (keys), all of them for nil.
 func (r *Registry) reclaim(node, why string, only []string, pushed func(task int64) string) ([]Reclaimed, error) {
 	var out []Reclaimed
-	for _, a := range r.agentsOn(node) {
+	agents, err := r.agentsOn(node)
+	if err != nil {
+		return nil, fmt.Errorf("reclaim from %s: %w", node, err)
+	}
+	for _, a := range agents {
 		key := a
 		if r.local != nil {
 			key = r.local().AgentCaller(a).Key

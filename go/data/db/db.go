@@ -3,6 +3,7 @@ package db
 
 import (
 	"database/sql"
+	"errors"
 	"strings"
 	"time"
 
@@ -338,7 +339,9 @@ func MarkToldAhead(q Q, agent string, rid int64, keep []int64) error {
 			drop = append(drop, name)
 		}
 	}
-	rows.Close()
+	if err := errors.Join(rows.Err(), rows.Close()); err != nil {
+		return err
+	}
 	for _, name := range drop {
 		if err := ClearCursor(q, name); err != nil {
 			return err

@@ -31,7 +31,7 @@ type Recorder struct {
 	TurnEnded func(agent, kind string)
 	// Elsewhere is whether agent's session runs on a runner, whose own tracker watches it and tells this daemon its turn (node.turn):
 	// Turns is not told its hooks. nil is none.
-	Elsewhere func(agent string) bool
+	Elsewhere func(agent string) (bool, error)
 	// BeforeForward observes a new hook before it is forwarded or spooled on a runner.
 	BeforeForward func(kind string, data map[string]any)
 	// Forward, on a runner, takes each event in place of the board (DB): it sends it to the master and answers the master's nudge.
@@ -171,7 +171,7 @@ func (h *Recorder) apply(agent, kind string, data map[string]any, requestID stri
 	if err := Apply(h.DB, h.Home, agent, kind, data, requestID, at); err != nil {
 		return err
 	}
-	if h.Turns != nil && (h.Elsewhere == nil || !h.Elsewhere(agent)) {
+	if h.Turns != nil && h.here(agent) {
 		h.Turns.Hook(agent, kind, data, at)
 		// A Notification raises the needs-you card and the call run after a person answered takes it away, neither moving the turn.
 		if _, still := Notified(h.Home, agent); still != noted {
@@ -182,4 +182,16 @@ func (h *Recorder) apply(agent, kind string, data map[string]any, requestID stri
 		h.TurnEnded(agent, kind)
 	}
 	return nil
+}
+
+// here is whether agent's turn is tracked by this daemon: not when its session runs on a runner, nor when that is not known.
+func (h *Recorder) here(agent string) bool {
+	if h.Elsewhere == nil {
+		return true
+	}
+	elsewhere, err := h.Elsewhere(agent)
+	if err != nil && h.Log != nil {
+		h.Log("  hook: where %s runs is not known: %v", agent, err)
+	}
+	return err == nil && !elsewhere
 }

@@ -1,7 +1,6 @@
 # Setup
 
-The README gets you to a first task. This page covers each step in more detail and what to do when
-one fails.
+The README says what Handline is for. This page covers installing it, step by step, and what to do when one step fails.
 
 ## Requirements
 

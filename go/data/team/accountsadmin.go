@@ -310,7 +310,9 @@ func (a Accounts) RemovePreview(q *sql.DB, acct string) (would bool, lines []str
 		}
 		on = append(on, addr.Ref(n))
 	}
-	rows.Close()
+	if err := errors.Join(rows.Err(), rows.Close()); err != nil {
+		return false, nil, err
+	}
 	if len(on) > 0 {
 		lines = append(lines, fmt.Sprintf("  forget it on agent(s) %s (they start fresh on whatever account has room)", strings.Join(on, ", ")))
 	} else {

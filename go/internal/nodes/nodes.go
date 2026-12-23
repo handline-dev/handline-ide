@@ -207,7 +207,11 @@ func (r *Registry) Link(node string, c *rpc.Conn) {
 			f()
 		}
 		if gone {
-			for _, a := range r.agentsOn(node) {
+			agents, err := r.agentsOn(node)
+			if err != nil && r.Log != nil {
+				r.Log("nodes: read the sessions of %s that closed: %v", node, err)
+			}
+			for _, a := range agents {
 				r.forget(a)
 			}
 		}
@@ -233,21 +237,31 @@ func (r *Registry) Linked() []string {
 	return out
 }
 
-// agentsOn is the agents whose sessions are on node.
-func (r *Registry) agentsOn(node string) []string {
-	rs, err := r.DB.Query("SELECT agent FROM node_sessions WHERE node = ?", node)
+// sessionAgents is the agents of node_sessions rows, as the master opened them; query and args pick the rows. An error is no answer:
+// a short list read after one would pass for the whole.
+func (r *Registry) sessionAgents(query string, args ...any) ([]string, error) {
+	rs, err := r.DB.QueryContext(context.Background(), query, args...)
 	if err != nil {
-		return nil
+		return nil, err
 	}
 	defer rs.Close()
 	var out []string
 	for rs.Next() {
 		var a string
-		if rs.Scan(&a) == nil {
-			out = append(out, a)
+		if err := rs.Scan(&a); err != nil {
+			return nil, err
 		}
+		out = append(out, a)
 	}
-	return out
+	if err := rs.Err(); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// agentsOn is the agents whose sessions are on node.
+func (r *Registry) agentsOn(node string) ([]string, error) {
+	return r.sessionAgents("SELECT agent FROM node_sessions WHERE node = ?", node)
 }
 
 // SessionsOn is the agents whose sessions are on node: each as the master opened it, mapped to its key.
@@ -280,26 +294,18 @@ func (r *Registry) SessionsOn(node string) (map[string]string, error) {
 }
 
 // Elsewhere is whether agent's session is on a runner. agent is its key; node_sessions keeps the agent as the master opened it, read
-// as a key the way the master's server reads it.
-func (r *Registry) Elsewhere(agent string) bool {
-	rs, err := r.DB.Query("SELECT agent FROM node_sessions")
+// as a key the way the master's server reads it. An error means it is not known: never read it as false.
+func (r *Registry) Elsewhere(agent string) (bool, error) {
+	on, err := r.sessionAgents("SELECT agent FROM node_sessions")
 	if err != nil {
-		return false
+		return false, err
 	}
-	var on []string
-	for rs.Next() {
-		var a string
-		if rs.Scan(&a) == nil {
-			on = append(on, a)
-		}
-	}
-	rs.Close()
 	for _, a := range on {
 		if a == agent || r.local != nil && r.local().AgentCaller(a).Key == agent {
-			return true
+			return true, nil
 		}
 	}
-	return false
+	return false, nil
 }
 
 // onNode is nil when agent's session is on node, the refusal otherwise. A session Open is opening there counts: its command runs and

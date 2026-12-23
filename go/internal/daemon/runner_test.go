@@ -612,7 +612,7 @@ func TestARunnersSessionShowsWorkingAndIdleOnTheMaster(t *testing.T) {
 			t.Fatalf("the master's board has %d of bob's hook events (%v), want 2", n, err)
 		}
 	}
-	if !master.nodes.Elsewhere(bob) {
+	if elsewhere, err := master.nodes.Elsewhere(bob); err != nil || !elsewhere {
 		t.Fatal("the master's own tracker would hear bob's hooks too")
 	}
 	if err := rn.Stop("bob"); err != nil {

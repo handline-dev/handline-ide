@@ -73,7 +73,7 @@ func TestReclaimOfTakesBackOnlyTheAgentsNamed(t *testing.T) {
 		!strings.HasSuffix(got[0].Comment, " Task 1's work was pushed.") {
 		t.Fatalf("taken back %+v (%v)", got, err)
 	}
-	if left := r.agentsOn("n1"); !slices.Equal(left, []string{"ann"}) {
+	if left, err := r.agentsOn("n1"); err != nil || !slices.Equal(left, []string{"ann"}) {
 		t.Fatalf("left on n1: %v", left)
 	}
 	if none, _ := r.ReclaimOf("n1", "nothing named", nil, pushed); len(none) != 0 {
@@ -619,5 +619,17 @@ func TestAHeartbeatNamesTheAgentsWithJobsThatAreGone(t *testing.T) {
 	reply, _ = r.heartbeat(link, map[string]any{"version": "v1", "platform": runner.Platform(), "jobs": []any{"a7"}})
 	if _, ok := reply.(map[string]any)["forget_jobs"]; ok {
 		t.Fatalf("an answer with none gone: %v", reply)
+	}
+}
+
+// Where a session runs is answered, or its read is refused: a failing query never reads as "here".
+func TestElsewhereIsAnErrorWhenTheSessionsCannotBeRead(t *testing.T) {
+	r := registry(t)
+	if elsewhere, err := r.Elsewhere("bob"); err != nil || !elsewhere {
+		t.Fatalf("bob is on n1: %v (%v)", elsewhere, err)
+	}
+	storetest.Exec(t, r.DB, "DROP TABLE node_sessions")
+	if elsewhere, err := r.Elsewhere("bob"); err == nil || elsewhere {
+		t.Fatalf("an unreadable board answered %v (%v)", elsewhere, err)
 	}
 }

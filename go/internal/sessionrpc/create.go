@@ -177,7 +177,9 @@ func (e *Env) operate(c *rpc.Conn, kind, name, repo, base string, register func(
 			}
 			others = append(others, id)
 		}
-		rows.Close()
+		if qerr = errors.Join(rows.Err(), rows.Close()); qerr != nil {
+			return nil, qerr
+		}
 		for _, id := range others {
 			if operations.Live(id) {
 				return nil, rpc.Refused(name+" is already being created", "state", "")
@@ -356,15 +358,6 @@ func newOperationID() string {
 	b := make([]byte, 16)
 	_, _ = rand.Read(b)
 	return hex.EncodeToString(b)
-}
-
-func contains(list []string, s string) bool {
-	for _, x := range list {
-		if x == s {
-			return true
-		}
-	}
-	return false
 }
 
 func notFound(what, name, msg string) error {

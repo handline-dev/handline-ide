@@ -34,7 +34,7 @@ hl propose workspace shop --member sea --member shore=~/code/shop-api --repo ~/c
 the workspace. An agent added with `hl propose add` works in the folder its `--repo` names, the workspace's default when it
 names none, and an approve adds that folder to the workspace when it is not one of its folders yet.
 
-`hl propose` files a proposal for you to decide in the app's Proposals tab: an approve applies it at
+`hl propose` files a proposal for you to decide in the app's Requests tab: an approve applies it at
 once and tells the agent that asked. `hl propose list` shows proposals and what became of them.
 
 ## Role, standing context and team rules
@@ -77,7 +77,7 @@ edits in `agents/<key>/memory-use.json`.
 ## config.yaml settings
 
 Set these in the app's Settings page, or with `hl settings set <key> <value>`; every key it takes, with its kind, is
-`settingKinds` in `go/internal/adminwrites/settings.go`. A time is in seconds. The ones marked "per
+`settingKinds` in `go/data/team/roster.go`. A time is in seconds. The ones marked "per
 agent" can also be set on one agent's row (the app's agent settings), which then wins over
 `config.yaml` for that agent. The most used:
 

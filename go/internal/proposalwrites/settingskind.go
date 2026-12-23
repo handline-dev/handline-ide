@@ -23,15 +23,10 @@ import (
 // --account <name>]`): any registry key kept there, its value as text. The founder's Allow sets each pair through setting.set, as the
 // founder.
 
-// draftSettings is the settings proposal args ask for, or why there is none.
-func (e *Env) draftSettings(by string, args map[string]any, why string) (*Prop, string, error) {
-	return e.settingsDraft(by, args, why, nil)
-}
-
 // addSandbox is the key of the one sandbox_allow entry a settings proposal adds (`hl propose sandbox`): its kind and value.
 const addSandbox = "add.sandbox_allow"
 
-// settingsDraft is draftSettings; entry is `hl propose sandbox`'s spelling, the one way an agent asks for its sandbox_allow: that entry,
+// settingsDraft is the settings proposal args ask for, or why there is none; entry is `hl propose sandbox`'s spelling, the one way an agent asks for its sandbox_allow: that entry,
 // which the Allow adds to the agent's list as it is then.
 func (e *Env) settingsDraft(by string, args map[string]any, why string, entry *team.SandboxEntry) (*Prop, string, error) {
 	if why = strings.TrimSpace(why); why == "" {

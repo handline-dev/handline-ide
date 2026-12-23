@@ -262,9 +262,15 @@ func (d *Daemon) agentPanes() map[string]int {
 	out := map[string]int{}
 	for rows.Next() {
 		var agent, handle string
-		if rows.Scan(&agent, &handle) == nil && pid[handle] != 0 {
+		if err := rows.Scan(&agent, &handle); err != nil {
+			return nil
+		}
+		if pid[handle] != 0 {
 			out[agent] = pid[handle]
 		}
+	}
+	if rows.Err() != nil {
+		return nil // as when the host cannot list: not known, and never a short list read as the whole
 	}
 	return out
 }

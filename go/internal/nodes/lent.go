@@ -42,7 +42,11 @@ func (r *Registry) leaseRun(c *rpc.Conn, p map[string]any) (any, error) {
 	var node, name string
 	var end func()
 	if on == "" {
-		if r.Elsewhere(c.Caller.Key) {
+		elsewhere, err := r.Elsewhere(c.Caller.Key)
+		if err != nil {
+			return nil, err
+		}
+		if elsewhere {
 			return map[string]any{"machine": r.NodeName(r.Self), "minutes": 0, "here": true}, nil
 		}
 		if node, end = r.placeHeavy(); node == "" {
@@ -113,7 +117,11 @@ func (r *Registry) runOn(c *rpc.Conn, node, name, dir string, argv []string) map
 	homeAs := func(format string, a ...any) map[string]any {
 		return map[string]any{"home": "on " + name + ", " + fmt.Sprintf(format, a...)}
 	}
-	if node == r.Self || r.Elsewhere(c.Caller.Key) {
+	elsewhere, err := r.Elsewhere(c.Caller.Key)
+	if err != nil {
+		return homeAs("the session's place is not known: %v", err)
+	}
+	if node == r.Self || elsewhere {
 		return homeAs("nothing runs for a session that is not on the main computer")
 	}
 	top, rel, err := lentrun.Top(dir)

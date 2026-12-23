@@ -1,6 +1,7 @@
 package tick
 
 import (
+	"errors"
 	"fmt"
 	"sort"
 	"strconv"
@@ -281,7 +282,9 @@ func (w *WaitFor) Sweep(q db.Q, now int64) error {
 		told[n] = true
 		toldNames = append(toldNames, n)
 	}
-	rows.Close()
+	if err := errors.Join(rows.Err(), rows.Close()); err != nil {
+		return err
+	}
 	present := map[string]bool{}
 	for _, s := range current {
 		present[s.FP] = true
