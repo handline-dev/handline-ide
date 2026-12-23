@@ -65,7 +65,7 @@ func TestAHangTheOwnerAllowsIsMadeByItsAgentWhereThereIsRoomThen(t *testing.T) {
 
 	n, v := ask("h1", "https://example.com/a")
 	shown, _ := v["hang"].(map[string]any)
-	if v["title"] != "Hang in alice" || v["requested_by"] != me || v["diff"] != "link: https://example.com/a" || v["reason"] != "our site" ||
+	if v["title"] != "Show https://example.com/a in Town" || v["requested_by"] != me || v["diff"] != "link: https://example.com/a" || v["reason"] != "our site" ||
 		shown["ref"] != "https://example.com/a" || shown["workspace"] != w {
 		t.Fatalf("the card: %v", v)
 	}

@@ -109,7 +109,7 @@ export function askToHang(
     kind: 'hang',
     agent,
     requested_by: agent,
-    title: `Hang in ${host.spaces.list().find((w) => w.key === ws)?.name ?? ws}`,
+    title: `Show ${pin.title ?? pin.ref} in Town`,
     diff: linesOf(pin, file, op.piece),
     ...(said && { reason: said }),
     hang: {

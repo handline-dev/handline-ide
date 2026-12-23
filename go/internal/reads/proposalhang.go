@@ -1,20 +1,20 @@
 package reads
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 
 	"github.com/handline/handline/go/internal/office"
 
-	"github.com/handline/handline/go/kit/addr"
 	"github.com/handline/handline/go/taskboard/attachments"
 )
 
-// titleOf is the card's head; a hang's names its workspace as it is called now.
+// titleOf is the card's head; a hang's names the page it shows in Town, so open cards are told apart.
 func (e *Env) titleOf(p proposal) string {
 	if p.text("kind") == "hang" {
 		_, sets := p.sets()
-		return "Hang in " + addr.Name(e.DB, addr.Who{}, sets["workspace"])
+		return "Show " + cmp.Or(sets["title"], sets["ref"]) + " in Town"
 	}
 	return p.title()
 }

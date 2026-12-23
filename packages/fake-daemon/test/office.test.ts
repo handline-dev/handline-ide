@@ -384,7 +384,7 @@ test("an agent's hang asks the owner with a card, and Allow hangs it by that age
   const card = (await client.call('proposal.list', {})).proposals.find((p) => p.id === asked.proposal)!;
   assert.deepEqual(
     [card.title, card.kind, card.diff, card.hang?.workspace, card.hang?.ref],
-    ['Hang in desks', 'hang', `link: ${link.ref}`, workspace, link.ref],
+    [`Show ${link.ref} in Town`, 'hang', `link: ${link.ref}`, workspace, link.ref],
   );
   assert.equal(card.hang?.where, 'New screen by the door');
   const place = card.hang?.place;
