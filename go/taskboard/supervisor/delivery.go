@@ -1,6 +1,8 @@
 package supervisor
 
 import (
+	"fmt"
+
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/kit/actor"
@@ -106,6 +108,16 @@ func (e *Env) DeliverQueued(q db.Q, agent string) (sent bool, err error) {
 	}
 	changed := e.sessionChanged(q, agent)
 	headDue := must(db.Cursor(q, "notify:"+agent)) != head.ID || changed
+	if headDue && !changed && head.State == "landed" {
+		// Already typed into the running session. A send-now task was told as the one to do, so becoming the head is not news; one told
+		// only in a batch behind an earlier head was told as queued, so its turn comes with a word that it is now the one to start.
+		check(db.SetCursor(q, "notify:"+agent, head.ID))
+		if !head.SendNow.Valid && e.Agents.Live(agent) && e.structuredAgent(agent) && e.handingOff(q, agent, requestOp(head.ID)) == "" {
+			e.typeSay(q, agent, fmt.Sprintf("%s is your task now, the one before it ended: start it. `hl read %s` shows it whole.", head.Name(q), head.Name(q)), "next task told in a batch")
+			return true, nil
+		}
+		headDue = false
+	}
 	if headDue && must(db.ToldAhead(q, agent, head.ID)) && !changed {
 		// Told already, out of turn, to the session that is running; becoming the head is not news.
 		check(db.SetCursor(q, "notify:"+agent, head.ID))

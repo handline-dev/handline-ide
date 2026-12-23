@@ -387,3 +387,30 @@ func TestATaskWaitsForTheSubagentsItsOwnerRunsPastItsTurn(t *testing.T) {
 		t.Fatal("not told once its subagents ended")
 	}
 }
+
+func TestATaskTypedBehindTheHeadIsStartedWhenTheHeadEnds(t *testing.T) {
+	r := newRig(t)
+	r.agentUp(r.k("bob"))
+	first := r.task(r.k("bob"), r.k(("alice")), "first job")
+	second := r.task(r.k("bob"), r.k(("alice")), "second job")
+	sent, err := r.DeliverQueued(r.DB, r.k(("bob")))
+	r.must(err)
+	if !sent || !strings.HasPrefix(r.term.last(), "2 tasks waiting for you:") {
+		t.Fatalf("%v %q", sent, r.term.last())
+	}
+	// the session echoes both back, so both have landed and the second only waits behind the first
+	r.must(db.MarkLanded(r.DB, first))
+	r.must(db.MarkLanded(r.DB, second))
+	r.term.typed = nil
+	_, err = r.DB.Exec(r.sql("UPDATE tasks SET done_evidence = 'done' WHERE title = 'first job'"))
+	r.must(err)
+	if _, _, err := r.AdvanceCurrentTask(r.DB, r.k(("bob"))); err != nil {
+		t.Fatal(err)
+	}
+	r.clock += BatchEveryS
+	_, err = r.DeliverQueued(r.DB, r.k(("bob")))
+	r.must(err)
+	if typed := r.named(strings.Join(r.term.typed, "\n")); !strings.Contains(typed, "is your task now") {
+		t.Fatalf("the next task was never started: %q", typed)
+	}
+}
