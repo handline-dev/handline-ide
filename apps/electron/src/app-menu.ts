@@ -49,14 +49,6 @@ export function modeSaid({
 /** The screens the Go menu opens, by their shortcut, with the page route each one is. */
 export const GO_ROUTES = { 'go.agents': 'team', 'go.requests': 'requests', 'go.tasks': 'tasks', 'go.usage': 'stats' } as const;
 
-/** The app keys the menu carries out itself; the page has no handler for them, so a web tab's page leaves them to the menu. */
-export const MENU_KEYS: readonly ShortcutId[] = [
-  ...(Object.keys(MODES) as ShortcutId[]),
-  ...(Object.keys(GO_ROUTES) as ShortcutId[]),
-  'app.settings',
-  'app.closeWindow',
-];
-
 const ELECTRON: Record<string, string> = { ArrowUp: 'Up', ArrowDown: 'Down', ArrowLeft: 'Left', ArrowRight: 'Right', '+': 'Plus' };
 
 /** A shortcut's first key on this keyboard as an Electron accelerator; none where the table gives it no key here. */

@@ -78,7 +78,6 @@ export function useSelected<T extends string | number | boolean | null | undefin
   return useSyncExternalStore(subscribe, () => pick.current(store));
 }
 
-export const useConnection = () => useSelector((s) => s.conn);
 /** Who this window is and what the daemon said at hello: read through the store version, so a render is never left with the values from before the hello. */
 export const useMe = () => useSelected((s) => s.me);
 /** This browser's device id from the handshake, when it is a paired device. */
@@ -96,4 +95,4 @@ export function useNow(ms: number | null = 60_000): number {
   return now;
 }
 export { keptStore } from '#src/keptStore.ts';
-export { KeptScope, type KeptOptions, type KeptStorage, kept, sweepKept, useKept, setKeptStorage } from '#src/kept.ts';
+export { KeptScope, type KeptOptions, kept, sweepKept, useKept, setKeptStorage } from '#src/kept.ts';

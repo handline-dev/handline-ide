@@ -41,4 +41,3 @@ export const until = async (cond: () => boolean, what = 'condition') => {
   }
   throw new Error(`timed out waiting for ${what}`);
 };
-export const flush = () => new Promise((r) => setTimeout(r, 15));

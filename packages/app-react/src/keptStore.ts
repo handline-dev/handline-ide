@@ -4,8 +4,6 @@
 
 const MAX = 500;
 
-export type KeptStore = ReturnType<typeof keptStore>;
-
 export function keptStore(max = MAX) {
   const held = new Map<string, unknown>();
   const secrets = new Set<string>();

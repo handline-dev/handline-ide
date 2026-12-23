@@ -56,9 +56,6 @@ importers:
       '@handline/client-node':
         specifier: workspace:*
         version: link:../../packages/client-node
-      qrcode-generator:
-        specifier: ^2.0.4
-        version: 2.0.4
       ws:
         specifier: ^8.22.0
         version: 8.22.0
@@ -383,9 +380,6 @@ importers:
       '@handline/client':
         specifier: workspace:*
         version: link:../client
-      '@handline/tokens':
-        specifier: workspace:*
-        version: link:../tokens
     devDependencies:
       '@handline/config':
         specifier: workspace:*
