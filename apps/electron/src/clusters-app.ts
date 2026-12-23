@@ -4,7 +4,7 @@ import { randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { app, ipcMain, shell } from 'electron';
+import { app, ipcMain, shell, type BrowserWindow } from 'electron';
 import { DaemonClient } from '@handline/client';
 import { unixSocketTransport } from '@handline/client-node';
 import { CHANNELS, fromWindow } from '#src/bridge.ts';
@@ -24,6 +24,7 @@ import { protectedDir } from '#src/pair.ts';
 import { joinedOf, ledOf, masterNodeAt, masterTransport, removedOf } from '#src/joined.ts';
 import { ownJoinApp, type OwnAround } from '#src/own-join-app.ts';
 import { ShellNotes, type ShellNote } from '#src/notes.ts';
+import { tellLive } from '#src/live-window.ts';
 import { keepMachines } from '#src/preview.ts';
 import { browserSignIn } from '#src/browser-signin.ts';
 import { ClusterCalls } from '#src/cluster-calls.ts';
@@ -71,12 +72,14 @@ export function serveClusters(o: {
   app: AppAround;
   /** This Mac's own daemon, for a join that takes its home. */
   own: OwnAround;
-  /** Asks the page shown now to take the shell's notes. */
-  tellNotes: () => void;
+  /** The one window that takes the shell's notes: the others are not asked and get none. */
+  noteWindow: () => BrowserWindow | null;
 }): { clusters: Clusters; follow: Follow; resumeAccount: () => void } {
-  const notes = new ShellNotes(o.tellNotes);
+  const notes = new ShellNotes(() => tellLive(o.noteWindow(), CHANNELS.notes));
   ipcMain.handle(CHANNELS.takeNotes, (e) =>
-    fromWindow(e, o.origin) ? { ok: true, notes: notes.take() } : { ok: false, code: 'bad_request', message: 'not from the app window' },
+    fromWindow(e, o.origin)
+      ? { ok: true, notes: notes.take(o.noteWindow()?.webContents.id === e.sender.id) }
+      : { ok: false, code: 'bad_request', message: 'not from the app window' },
   );
   const hl = hlJoins(o.hl);
   const own = ownJoinApp({ home: o.home, join: (link, home) => hl.join(link, home), own: o.own, notes });

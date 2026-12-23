@@ -6,6 +6,7 @@ import { createWindow } from '#src/app-window.ts';
 import { CHANNELS } from '#src/bridge.ts';
 import { followGestures } from '#src/history-gestures.ts';
 import { tellLive } from '#src/live-window.ts';
+import { noteWindowOf } from '#src/notes.ts';
 import { toPage } from '#src/page-port/main.ts';
 import { WindowCalls } from '#src/window-calls.ts';
 import { place, type Frame } from '#src/window-state.ts';
@@ -18,6 +19,10 @@ export function tellEvery(main: BrowserWindow | null, channel: string, ...args: 
   if (!serving) return tellLive(main, channel, ...args);
   for (const page of serving.pages()) toPage(page, channel, ...args);
 }
+
+/** The window the shell's notes go to (notes.ts noteWindowOf). */
+export const noteWindow = (main: BrowserWindow | null): BrowserWindow | null =>
+  noteWindowOf(main, serving ? serving.windows().map(([, w]) => w) : []);
 
 /** Every open window with its id, for a change of board. */
 export const windowsOf = (main: BrowserWindow | null): [string, BrowserWindow][] =>

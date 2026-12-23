@@ -53,3 +53,37 @@ test('a load whose place the page’s own reload took is made again, so a Leave 
   assert.deepEqual(extra.loads, [url(mini, 'w2'), url(own, 'w2')]);
   assert.equal(board.follow(windows), false);
 });
+
+test('a move of board loads every open window on its own window id, and a closed one is skipped', async () => {
+  const home = path.join(user, '.handline-b');
+  const url = (d: string, window: string) => `http://127.0.0.1:1/?daemon=${encodeURIComponent(d)}&window=${window}`;
+  const own = 'ws://127.0.0.1:7443/rpc';
+  const loads: string[] = [];
+  const win = (destroyed = false) => {
+    let at = '';
+    return {
+      isDestroyed: () => destroyed,
+      webContents: { getURL: () => at },
+      loadURL: async (u: string) => {
+        loads.push(u);
+        at = u;
+      },
+    } as unknown as BrowserWindow;
+  };
+  const board = pageBoard({ home, own, url });
+  await board.load(win(), 'main');
+  const file = path.join(protectedDir(user, home), 'master', 'credential');
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, JSON.stringify({ master: 'mini.tail1.ts.net:7443', fp: '', token: 't', device: 'd' }));
+  assert.equal(
+    board.follow([
+      ['main', win()],
+      ['w2', win()],
+      ['w3', win(true)],
+    ]),
+    true,
+  );
+  await new Promise((r) => setImmediate(r));
+  const master = 'ws://mini.tail1.ts.net:7443/rpc';
+  assert.deepEqual(loads.slice(1).sort(), [url(master, 'main'), url(master, 'w2')]);
+});

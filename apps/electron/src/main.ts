@@ -14,7 +14,7 @@ import { deskPorts } from '#src/desk-app.ts';
 import { liveOf, openTo } from '#src/live-window.ts';
 import { ownRelay, shellClient } from '#src/shell-client.ts';
 import { pageBoard, pageUrl } from '#src/page-board.ts';
-import { openExtras, tellEvery, windowsOf } from '#src/extra-windows.ts';
+import { noteWindow, openExtras, tellEvery, windowsOf } from '#src/extra-windows.ts';
 import { Composer, LOGIN_PROBE, loginAnswer, sweepTemp, type EditorEnv } from '#src/editor.ts';
 import { chooseFolder, serveFolderPick } from '#src/folder-pick.ts';
 import { handleOpen, handleOpenIn } from '#src/open-in-serve.ts';
@@ -372,7 +372,7 @@ if (!app.requestSingleInstanceLock({ background })) {
       },
       app: { version: app.getVersion(), flow, channel, windowOpen, install: release.install },
       own: { client: () => client, daemon: () => own, follow: () => board.follow(windowsOf(live())), relay: ownDoor.relay, socket },
-      tellNotes: () => tellEvery(live(), CHANNELS.notes),
+      noteWindow: () => noteWindow(live()),
     });
     doors = trustFingerprints(app, new Doors(settings, current, () => clusters.doors()), () => live()?.webContents);
     void clusters.start().then(resumeAccount);

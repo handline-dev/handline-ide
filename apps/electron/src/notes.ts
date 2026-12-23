@@ -24,10 +24,17 @@ export class ShellNotes {
     this.say();
   }
 
-  /** The notes not shown yet, each once. */
-  take(): ShellNote[] {
-    return this.kept.splice(0);
+  /** The notes not shown yet, each once; a window that is not the one told gets none and leaves them kept. */
+  take(forThisWindow = true): ShellNote[] {
+    return forThisWindow ? this.kept.splice(0) : [];
   }
+}
+
+/** The one window that takes the notes, so an alert shows once and where the person looks: the main window, else the focused one, else any. */
+export function noteWindowOf<W extends { isDestroyed(): boolean; isFocused(): boolean }>(main: W | null, others: W[]): W | null {
+  if (main && !main.isDestroyed()) return main;
+  const open = others.filter((w) => !w.isDestroyed());
+  return open.find((w) => w.isFocused()) ?? open[0] ?? null;
 }
 
 /** The note of a removal; `name` is what this Mac called the cluster, for one that never said its own. */
