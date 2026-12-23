@@ -1,6 +1,6 @@
 // Seeds for the chat screen.
 import { AFTER_JPG, BEFORE_JPG } from '#src/seedpictures.ts';
-import type { TranscriptItem } from '@handline/client';
+import type { TaskDetail, TranscriptItem } from '@handline/client';
 import type { FakeDaemon } from '#src/daemon.ts';
 import { FOUNDER } from '#src/founder.ts';
 import { task } from '#src/seedkit.ts';
@@ -298,6 +298,18 @@ export const CHAT_SEEDS: Record<string, Seed> = {
         },
       ],
     });
+    // Calls on a provider with no known list price: its tokens by kind beside the priced dollars, or alone.
+    const unknown = { input: 900_000, output: 300_000, cache_read: 0, cache_write: 0 };
+    const costed = (id: number, title: string, spend: NonNullable<TaskDetail['spend']>) =>
+      task(d, id, { id, from: ME, to: ARCH, title, state: 'doing', priority: 2, spend, comments: [] });
+    costed(6903, 'Calls at a known and an unknown price', {
+      usd: 3.4,
+      minutes: 17,
+      by_agent: { [ARCH]: 3.4 },
+      by_model: { 'claude-opus-4-5': 3.4 },
+      unpriced_tokens: unknown,
+    });
+    costed(6904, 'Calls at an unknown price only', { usd: 0, minutes: 17, by_agent: {}, by_model: {}, unpriced_tokens: unknown });
     d.chat.seed(ARCH, {
       from: ARCH,
       to: ME,

@@ -21,7 +21,7 @@ export { type GraphNode, taskGraph } from '#src/task-graph.ts';
 export { type Lookable, STATE_WORD, failedLine, stateKey } from '#src/task-state.ts';
 export { taskOutcome } from '#src/task-outcome.ts';
 export { assignGroups } from '#src/task-people.ts';
-export { spendShares, taskCostText, usdText } from '#src/task-spend.ts';
+export { spendShares, taskCostText, tokenText, unpricedTotal, usdText } from '#src/task-spend.ts';
 export { type TimeLabel, timeView } from '#src/task-time.ts';
 export { type TaskEdit, type TaskVerb, taskAfter, taskText } from '#src/tasks.ts';
 export { type TaskReply, openAsks, othersTurn, turnReply, withOpenTurn } from '#src/turn-answer.ts';
