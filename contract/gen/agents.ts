@@ -74,6 +74,8 @@ export type AgentView = {
   has_repo?: boolean;
   /** Only with agents.list `status: true` (what `hl team` draws): whether a terminal is recorded for it. */
   has_terminal?: boolean;
+  /** The agent's runtime has no terminal at all (opencode): it only runs as a chat session, so every way to its terminal is hidden. The daemon decides it from the runtime, never the app from its name. False for an agent whose configuration cannot be read. agents.list, agent.changed and agent.get carry it. */
+  chat_only?: boolean;
   /** How the running session runs now, in session_mode's words: chat while it runs under a Chat holder (no screen or key reaches it), else terminal; null exactly when no session is open (agent.get's session_open false). It is not settings.session_mode_in_force: after agent.open_terminal the session runs in a terminal until it ends, and a changed mode waits for the turn to end. agents.list, agent.changed and agent.get carry it: a switch shows in the next agent.changed, which the restart's own writes send. */
   session_mode_now?: ("terminal" | "chat") | null;
   /** Only with agents.list `status: true` (what `hl team` draws): requests, messages and answers owed to it that have not reached it. */

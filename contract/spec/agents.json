@@ -255,6 +255,10 @@
       "type": "boolean",
       "description": "Only with agents.list `status: true` (what `hl team` draws): whether a terminal is recorded for it."
      },
+     "chat_only": {
+      "type": "boolean",
+      "description": "The agent's runtime has no terminal at all (opencode): it only runs as a chat session, so every way to its terminal is hidden. The daemon decides it from the runtime, never the app from its name. False for an agent whose configuration cannot be read. agents.list, agent.changed and agent.get carry it."
+     },
      "session_mode_now": {
       "oneOf": [
        {

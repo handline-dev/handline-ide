@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/handline/handline/go/agentctl/agent"
+	"github.com/handline/handline/go/data/agenthost"
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/team"
 )
@@ -173,10 +174,12 @@ func (e *Env) viewCtx() (*viewCtx, error) {
 func (e *Env) addFields(name string, view map[string]any, x *viewCtx) error {
 	cfg, cfgErr := x.roster.Read(name)
 	view["config_error"] = nil
+	view["chat_only"] = false
 	if cfgErr != nil {
 		view["config_error"] = oneline(cfgErr.Error())
 	} else {
 		view["kind"] = team.Kind(cfg)
+		view["chat_only"] = e.chatOnly(cfg)
 		if effort, ok := view["effort"].(string); ok { // as its settings show it: the one its model takes
 			vendor, _, _ := team.Parts(cfg)
 			view["effort"] = x.roster.LaunchEffort(vendor, team.Config{"model": cfg["model"], "effort": effort})
@@ -269,4 +272,11 @@ func (e *Env) openSteps(open []row) (map[int64]map[string]any, error) {
 		}
 	}
 	return out, nil
+}
+
+// chatOnly is whether cfg's runtime has no terminal launch line: the driver's own mark, the one a launch reads.
+func (e *Env) chatOnly(cfg team.Config) bool {
+	vendor, _, _ := team.Parts(cfg)
+	driver, ok := agent.New(vendor, agenthost.Host(e.Home))
+	return ok && agent.ChatOnly(driver)
 }

@@ -51,6 +51,7 @@ export interface AgentFixture {
       | 'screens'
       | 'workspace'
       | 'owner'
+      | 'chat_only'
     >
   >;
 }
@@ -97,7 +98,8 @@ export const AGENTS: AgentFixture[] = [
     repo: 'handline-dev/handline',
     session: 's-aud-1',
     wall: true,
-    view: { founder_unread: 1, last_to_founder: { text: 'Two findings on the last land.', at: '2026-11-25T10:00:00Z' } },
+    // A chat-only runtime (no terminal): the one seeded agent whose terminal ways a screen hides.
+    view: { chat_only: true, founder_unread: 1, last_to_founder: { text: 'Two findings on the last land.', at: '2026-11-25T10:00:00Z' } },
   },
 ];
 
