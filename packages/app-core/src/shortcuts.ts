@@ -37,6 +37,7 @@ const task = (key: string, label: string): Entry => ({ mac: [key], other: [key],
 export const SHORTCUTS = {
   // Off a Mac Ctrl+K is a terminal's kill-line, so the palette has no key there.
   'app.palette': { mac: ['Meta+K'], other: [], scope: 'app', label: 'Search' },
+  'settings.find': { ...both(['Meta+F']), scope: 'window', window: 'settings', label: 'Search settings' },
   'app.sidebar': { ...both(['Meta+B']), scope: 'app', label: 'Sidebar' },
   'app.settings': { ...both(['Meta+,']), scope: 'app', label: 'Settings' },
   'app.close': { ...both(['Meta+W']), scope: 'app', label: 'Close' },

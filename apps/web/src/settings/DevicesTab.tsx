@@ -1,5 +1,5 @@
-// Settings > Cluster: its name, then every device in one list with its load and version (ClusterList), this Mac first;
-// a row opens its page.
+// Settings > Devices: the cluster's name, then every device in one list with its owner, load and version (ClusterList), this Mac first;
+// a row opens its page. Sharing is the line at the bottom.
 import { LoadFailed } from '#src/ui/LoadFailed.tsx';
 import { Unfold } from '#src/ui/Grow.tsx';
 import { useKeepPlace } from '#src/ui/Disclosure.tsx';
@@ -11,14 +11,12 @@ import { prompt } from '#src/ui/modal.tsx';
 import { toastFailed } from '#src/ui/toastFailed.ts';
 import { ListLoading, Spinner } from '#src/ui/Loading.tsx';
 import { blocksTurnOn } from '@handline/app-core/devices';
-import { Check, ChevronRight, Download, LogOut, Pencil, UserPlus } from 'lucide-react';
+import { Check, ChevronRight, Download, LogOut, Pencil, Plus } from 'lucide-react';
 import { useState } from 'react';
-import { PeopleDevicesList } from '#src/settings/PeopleDevicesList.tsx';
-import { openAddPerson } from '#src/settings/AddPerson.tsx';
-import { usePeople } from '#src/settings/data/people.ts';
-import { YourGithub } from '#src/usage/GithubAccount.tsx';
 import { DevicePage } from '#src/settings/DevicePage.tsx';
 import { askRename, confirmOff, confirmRevoke, refused } from '#src/settings/DeviceControls.tsx';
+import { SharingLine } from '#src/settings/SharingLine.tsx';
+import { openPairSheet } from '#src/settings/PairSheet.tsx';
 import { SettingsPage } from '#src/settings/SettingsPage.tsx';
 import { leaveCluster } from '#src/connection/join.tsx';
 import { useCluster, useClusterName, useOwnJoined } from '#src/connection/clusters.tsx';
@@ -117,7 +115,6 @@ export function DevicesTab({ open, setOpen, close }: { open: string; setOpen: (d
   const ownJoined = useOwnJoined();
   const clusterName = useClusterName()?.name ?? '';
   const owner = useHello()?.role === 'owner';
-  const { mine } = usePeople();
   const step = useClusterUpdate();
   const page = open ? q.rows.find((r) => r.id === open || r.node?.id === open || (open === MASTER && r.master)) : undefined;
   if (page) return <DevicePage row={page} q={q} back={close} />;
@@ -142,21 +139,18 @@ export function DevicesTab({ open, setOpen, close }: { open: string; setOpen: (d
       title={<ClusterName />}
       action={
         <div className="flex items-center gap-2">
-          {owner && (
-            <Button variant="primary" icon={<UserPlus />} onClick={() => void openAddPerson({ named: !!mine?.handle })}>
-              Invite person
-            </Button>
-          )}
           {joinedId !== null && (
             <Button icon={<LogOut />} onClick={(e) => void leaveCluster(e.currentTarget, joinedId, clusterName)}>
               Leave
             </Button>
           )}
+          <Button variant="primary" icon={<Plus />} onClick={() => void openPairSheet()}>
+            Connect a device
+          </Button>
         </div>
       }
     >
-      <div className="flex min-h-8 items-center gap-2">
-        <h2 className="flex-1 text-xs font-medium text-muted">People and devices</h2>
+      <div className="flex min-h-8 items-center justify-end gap-2">
         {(q.updatable.length > 0 || step) && owner ? (
           <UpdateAll q={q} step={step} />
         ) : (
@@ -172,7 +166,7 @@ export function DevicesTab({ open, setOpen, close }: { open: string; setOpen: (d
       </div>
       {q.loading && <ListLoading rows={3} label="Loading devices" />}
       {q.error && <LoadFailed what="Devices" retry={q.retry} error={q.failure} busy={q.retrying} />}
-      <PeopleDevicesList devices={recent} row={row} />
+      <div className="@container">{list(recent)}</div>
       {old.length > 0 && (
         <div className="flex flex-col gap-2">
           <div className="flex items-center gap-3 text-sm">
@@ -198,7 +192,7 @@ export function DevicesTab({ open, setOpen, close }: { open: string; setOpen: (d
           <Unfold open={showOld}>{list(old)}</Unfold>
         </div>
       )}
-      <YourGithub />
+      <SharingLine />
     </SettingsPage>
   );
 }

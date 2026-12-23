@@ -5,7 +5,8 @@ import { InCluster, useJoined, useOnline } from '#src/connection/clusters.tsx';
 import { GeneralTab } from '#src/settings/GeneralTab.tsx';
 import { AgentDefaults } from '#src/settings/AgentDefaults.tsx';
 import { DevicesTab } from '#src/settings/DevicesTab.tsx';
-import { SharingTab } from '#src/settings/SharingTab.tsx';
+import { AccountPage } from '#src/settings/AccountPage.tsx';
+import { PeopleTab } from '#src/settings/PeopleTab.tsx';
 import { AccountsTab } from '#src/usage/AccountsTab.tsx';
 import { PermissionsTab } from '#src/settings/PermissionsTab.tsx';
 import { NotificationsTab } from '#src/settings/NotificationsTab.tsx';
@@ -22,6 +23,9 @@ import { Bot } from 'lucide-react';
 import { OfflineCluster } from '#src/settings/OfflineCluster.tsx';
 import type { Section, SettingsTarget } from '#src/settings/open.ts';
 import { useSettingsSteps } from '#src/settings/steps.ts';
+
+/** Sections that are this Mac's and the person's, whichever cluster is picked. */
+const THIS_MAC: Section[] = ['account', 'general', 'notifications', 'permissions', 'onboarding'];
 
 /** `to`: where the last link led, `opening` its count. `inWindow`: in a town window's tab, with no Back to app, the menu a select at the
  *  top when the window is narrow. */
@@ -40,7 +44,7 @@ export function SettingsFrame({ to, opening, inWindow = false }: { to: SettingsT
   const online = useOnline(picked);
   const offline = picked && !online ? picked : undefined;
   const menu = { section, ws, agent, go, cluster, setCluster };
-  const local = section === 'general' || section === 'notifications' || section === 'permissions' || section === 'onboarding';
+  const local = THIS_MAC.includes(section);
   return (
     <div className="flex min-h-0 min-w-0 flex-1 @max-[480px]:flex-col">
       <SettingsMenu {...menu} inWindow={inWindow} />
@@ -69,7 +73,8 @@ export function SettingsFrame({ to, opening, inWindow = false }: { to: SettingsT
                 {section === 'devices' && (
                   <DevicesTab open={place.device} setOpen={(device) => goTo({ device })} close={() => closeDevice(place.device)} />
                 )}
-                {section === 'sharing' && <SharingTab />}
+                {section === 'account' && <AccountPage />}
+                {section === 'people' && <PeopleTab />}
                 {(section === 'workspace' || (section === 'agent' && !agent)) && <Workspace ws={ws} />}
                 {section === 'agent' && !!agent && <AgentInSettings key={agent} agent={agent} ws={ws} back={() => go('workspace', ws)} />}
               </>

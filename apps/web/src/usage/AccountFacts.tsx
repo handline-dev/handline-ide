@@ -33,6 +33,7 @@ export function AccountFacts({
   account: a,
   plan,
   bars = true,
+  chips = true,
   note,
   grouped,
   onRename,
@@ -40,6 +41,8 @@ export function AccountFacts({
   account: Account;
   plan?: string | null;
   bars?: boolean;
+  /** The devices it is logged in on; Usage shows them, Settings does not. */
+  chips?: boolean;
   note?: ReactNode;
   /** Under its tool's heading, which has the mark. */
   grouped?: boolean;
@@ -101,7 +104,7 @@ export function AccountFacts({
             {ends && <span className="shrink-0">{`${a.email ? '· ' : ''}ends ${ends}`}</span>}
           </span>
         )}
-        {bars && <MachineChips ids={a.machines ?? []} />}
+        {bars && chips && <MachineChips ids={a.machines ?? []} />}
         {note}
       </div>
       {/* One grid for every row, whatever it holds, so the columns line up from row to row. */}

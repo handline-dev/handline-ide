@@ -54,6 +54,7 @@ function Picker({ section, ws, agent, go }: MenuProps) {
         onChange={(e) => pick(e.target.value)}
         className="h-8 w-full appearance-none rounded-md border border-border bg-bg pl-2 pr-7 text-sm text-fg"
       >
+        <Group label="You" sections={['account', 'accounts']} />
         <Group
           label="This app"
           sections={[
@@ -63,7 +64,7 @@ function Picker({ section, ws, agent, go }: MenuProps) {
             ...(onboarding.loaded && (!onboarding.allDone || onboarding.bringShown) ? ['onboarding'] : []),
           ]}
         />
-        <Group label="Cluster" sections={['devices', 'sharing', 'accounts', ...(owner ? ['agents'] : [])]} />
+        <Group label="Cluster" sections={['people', 'devices', ...(owner ? ['agents'] : [])]} />
         <optgroup label="Workspaces">
           {workspaces.map((w) => (
             <option key={w.key} value={`ws:${w.key}`}>

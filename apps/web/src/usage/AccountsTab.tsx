@@ -13,7 +13,7 @@ import type { Account } from '@handline/client';
 import { byTool } from '#src/usage/toolOutlook.ts';
 import { loginRunning } from '@handline/app-core/usage';
 import { olderCall, useAccounts, useAccountUsage, useWrite } from '@handline/app-data';
-import { useHello } from '@handline/app-react';
+import { useHello, useMe } from '@handline/app-react';
 import { toastFailed } from '#src/ui/toastFailed.ts';
 import { ChevronDown, ChevronRight, Pause, Play, Plus, RotateCw, Trash2 } from 'lucide-react';
 import { Fragment, useEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react';
@@ -29,16 +29,11 @@ import { usePersisted } from '#src/persist/kv.ts';
 import { RowsLoading } from '#src/usage/UsageViews.tsx';
 import { Refs } from '#src/ui/refs.tsx';
 import { PlacementSetting } from '#src/usage/Placement.tsx';
-import { UsePolicy } from '#src/usage/UsePolicy.tsx';
 
-/** `focus`: an account whose card opens and scrolls into view. */
-export function AccountsTab({ focus }: { focus?: string }) {
-  const q = useAccounts();
-  const accounts = q.data?.accounts ?? [];
-  const tools = byTool(accounts);
-  const plans = new Map((useAccountUsage().data?.accounts ?? []).map((u) => [u.name, u.plan]));
+/** The open cards of a list of accounts, kept across visits; `focus` opens one and scrolls to it, `openAdded` one just added, whose login
+ *  starts on its own (`fresh`). */
+export function useOpenCards(accounts: Account[], focus?: string) {
   const [open, setOpen] = usePersisted<string[]>('settings:accounts:open', []);
-  // An account just added: its login starts on its own.
   const [fresh, setFresh] = useState<string | null>(null);
   const found = focus !== undefined && accounts.some((a) => a.name === focus);
   useEffect(() => {
@@ -52,6 +47,42 @@ export function AccountsTab({ focus }: { focus?: string }) {
     setOpen((o) => (o.includes(n) ? o : [...o, n]));
     setFresh(n);
   };
+  return { open, toggle, openAdded, fresh, started: () => setFresh(null) };
+}
+
+/** Cards of accounts, grouped by tool when there are several. */
+export function AccountCards({ accounts, cards }: { accounts: Account[]; cards: ReturnType<typeof useOpenCards> }) {
+  const tools = byTool(accounts);
+  const plans = new Map((useAccountUsage().data?.accounts ?? []).map((u) => [u.name, u.plan]));
+  return (
+    <>
+      {tools.map((t) => (
+        <Fragment key={t.vendor}>
+          {tools.length > 1 && <ToolHeading vendor={t.vendor} />}
+          {t.accounts.map((a) => (
+            <Card
+              key={a.name}
+              account={a}
+              grouped={tools.length > 1}
+              plan={plans.get(a.name)}
+              open={cards.open.includes(a.name)}
+              toggle={() => cards.toggle(a.name)}
+              autoLogin={cards.fresh === a.name}
+              onStarted={cards.started}
+            />
+          ))}
+        </Fragment>
+      ))}
+    </>
+  );
+}
+
+/** `focus`: an account whose card opens and scrolls into view. Only the viewer's own accounts: others' are opened from People. */
+export function AccountsTab({ focus }: { focus?: string }) {
+  const q = useAccounts();
+  const me = useMe();
+  const accounts = (q.data?.accounts ?? []).filter((a) => !a.person || a.person.key === me);
+  const cards = useOpenCards(accounts, focus);
   return (
     <ScrollFade keep="accounts" className="min-h-0 flex-1">
       <Page>
@@ -60,34 +91,14 @@ export function AccountsTab({ focus }: { focus?: string }) {
             <h1 className="text-xl font-semibold text-fg">AI accounts</h1>
             <ClaudeNotice />
             <span className="flex-1" />
-            <AddAccount onAdded={openAdded} />
+            <AddAccount onAdded={cards.openAdded} />
           </div>
           <div className="flex flex-col border-t border-border">
             {q.isPending && <RowsLoading rows={6} />}
             {q.isError && <LoadFailed what="Accounts" retry={q.refetch} error={q.error} busy={q.isFetching} />}
-            {tools.map((t) => (
-              <Fragment key={t.vendor}>
-                {tools.length > 1 && <ToolHeading vendor={t.vendor} />}
-                {t.accounts.map((a) => (
-                  <Card
-                    key={a.name}
-                    account={a}
-                    grouped={tools.length > 1}
-                    plan={plans.get(a.name)}
-                    open={open.includes(a.name)}
-                    toggle={() => toggle(a.name)}
-                    autoLogin={fresh === a.name}
-                    onStarted={() => setFresh(null)}
-                  />
-                ))}
-              </Fragment>
-            ))}
+            <AccountCards accounts={accounts} cards={cards} />
           </div>
-          <h2 className="pt-6 text-base font-semibold text-fg">Settings</h2>
-          <div className="flex flex-col divide-y divide-border border-y border-border">
-            <UsePolicy />
-            <PlacementSetting />
-          </div>
+          <PlacementSetting />
         </div>
       </Page>
     </ScrollFade>
@@ -169,7 +180,7 @@ function Card({
           >
             <ChevronRight size={16} className={`transition-transform ${open ? 'rotate-90' : ''}`} />
           </button>
-          <AccountFacts account={a} grouped={grouped} plan={plan} bars={!out} onRename={() => void renameAccount(a)} />
+          <AccountFacts account={a} grouped={grouped} plan={plan} bars={!out} chips={false} onRename={() => void renameAccount(a)} />
         </div>
         {out && (
           <NeedsTool tool={a.vendor}>

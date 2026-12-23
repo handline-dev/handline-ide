@@ -1,9 +1,12 @@
-// Settings' menu by scope: This app; Cluster (the picker, which applies to it and to Workspaces); Workspaces, one row per workspace
+// Settings' menu by scope: You; This app; the cluster (its picker is the group's head, and applies to Workspaces too); Workspaces, one row per workspace
 // with its agent count, its agents under the one open.
 import { useAgents, useDirectory, useNameOf } from '@handline/app-data';
 import { useHello } from '@handline/app-react';
-import { ArrowLeft, ArrowRightLeft, Bell, Bot, Box, KeyRound, ListChecks, Monitor, ShieldCheck, UsersRound } from 'lucide-react';
+import { ArrowLeft, Bell, Bot, Box, KeyRound, ListChecks, Monitor, Search, Server, ShieldCheck, User, UsersRound } from 'lucide-react';
 import type { ReactNode } from 'react';
+import { keyLabel, keysOf } from '@handline/app-core/shared';
+import { useShortcut } from '#src/ui/shortcut.ts';
+import { openPalette } from '#src/palette/store.ts';
 import { ClusterPicker } from '#src/settings/ClusterPicker.tsx';
 import { closeSettings, type Section } from '#src/settings/open.ts';
 import { InCluster } from '#src/connection/clusters.tsx';
@@ -16,8 +19,9 @@ const MENU: Partial<Record<Section, { word: string; icon: ReactNode }>> = {
   notifications: { word: 'Notifications', icon: <Bell size={14} /> },
   permissions: { word: 'Permissions', icon: <ShieldCheck size={14} /> },
   onboarding: { word: 'Onboarding', icon: <ListChecks size={14} /> },
-  devices: { word: 'People and devices', icon: <UsersRound size={14} /> },
-  sharing: { word: 'Sharing', icon: <ArrowRightLeft size={14} /> },
+  account: { word: 'Account', icon: <User size={14} /> },
+  people: { word: 'People', icon: <UsersRound size={14} /> },
+  devices: { word: 'Devices', icon: <Server size={14} /> },
   accounts: { word: 'AI accounts', icon: <KeyRound size={14} /> },
   agents: { word: 'Agent defaults', icon: <Bot size={14} /> },
 };
@@ -25,6 +29,7 @@ const MENU: Partial<Record<Section, { word: string; icon: ReactNode }>> = {
 /** A section's name, as the menu or Cmd-K says it. */
 export const sectionWord = (s: Section) => MENU[s]?.word ?? s[0].toUpperCase() + s.slice(1);
 
+const FIND_KEY = keysOf('settings.find').map((k) => keyLabel(k))[0] ?? '';
 const ITEM = 'flex items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm';
 const itemTone = (on: boolean) => (on ? 'bg-selected text-fg' : 'text-muted hover:bg-hover/30 hover:text-fg');
 const HEAD = 'px-2 pb-1 text-xs text-muted';
@@ -68,22 +73,25 @@ export function SettingsMenu({ section, ws, agent, go, cluster, setCluster, inWi
       style={inWindow ? undefined : { paddingTop: `calc(${CONTROLS_STRIP} + 6px)` }}
     >
       {!inWindow && (
-        <button type="button" onClick={closeSettings} className={`mb-3 ${ITEM} text-muted hover:bg-hover/30 hover:text-fg`}>
+        <button type="button" onClick={closeSettings} className={`mb-2 ${ITEM} text-muted hover:bg-hover/30 hover:text-fg`}>
           <ArrowLeft size={14} />
           Back to app
         </button>
       )}
+      {!inWindow && <FindSettings />}
+      <div className={HEAD}>You</div>
+      {item('account')}
+      {item('accounts')}
+      <div className="mt-3 border-t border-border pt-3" />
       <div className={HEAD}>This app</div>
       {item('general')}
       {item('notifications')}
       {grants.shown && item('permissions')}
       {onboarding.loaded && (!onboarding.allDone || onboarding.bringShown) && item('onboarding')}
       <div className="mt-3 border-t border-border pt-3" />
-      <div className={HEAD}>Cluster</div>
       <ClusterPicker value={cluster} onChange={setCluster} />
+      {item('people')}
       {item('devices')}
-      {item('sharing')}
-      {item('accounts')}
       {owner && item('agents')}
       <div className="mt-3 border-t border-border pt-3" />
       <div className={HEAD}>Workspaces</div>
@@ -95,6 +103,22 @@ export function SettingsMenu({ section, ws, agent, go, cluster, setCluster, inWi
         />
       </InCluster>
     </nav>
+  );
+}
+
+/** The box under Back to app: it opens the palette, which finds each setting and jumps to its row. Cmd-F does the same while Settings is up. */
+function FindSettings() {
+  useShortcut('settings.find', openPalette, { overCover: true });
+  return (
+    <button
+      type="button"
+      onClick={openPalette}
+      className="mb-2 flex items-center gap-2 rounded-md border border-border px-2 py-1.5 text-left text-sm text-muted hover:text-fg"
+    >
+      <Search size={14} />
+      <span className="flex-1">Search settings</span>
+      <span className="text-xs">{FIND_KEY}</span>
+    </button>
   );
 }
 

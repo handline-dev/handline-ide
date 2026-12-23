@@ -25,8 +25,8 @@ export function UsePolicy() {
   const label = item?.label ?? '';
   return (
     <section className="@container">
-      <div className="flex flex-col gap-3 px-4 py-3 @xl:flex-row @xl:items-center @xl:justify-between @xl:gap-6">
-        <h3 className="text-sm text-fg">{label}</h3>
+      <div className="flex flex-col gap-3 py-3 @xl:flex-row @xl:items-center @xl:justify-between @xl:gap-6">
+        <h3 className="w-52 shrink-0 text-sm text-fg">{label}</h3>
         <div role="radiogroup" aria-label={label} className="flex flex-col gap-2 @xl:flex-row">
           {choicesOf(item).map((choice) => {
             const c = { value: choice, ...(LOOK[choice] ?? { name: choice, detail: '', line: '' }) };

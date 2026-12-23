@@ -1,13 +1,13 @@
-// Settings > People and devices, the person rows: each person with their @handle, where they are now, role, devices and what waits between you, the invite links still open, and Add person.
-import { Check, Copy, Ellipsis, Link2, Trash2, X } from 'lucide-react';
+// Settings > People, the person rows: each person with their @handle, where they are now, role, devices and what waits between you, and the invite links still open.
+import { Check, ChevronRight, Copy, Ellipsis, Link2, Trash2, X } from 'lucide-react';
 import { Button, useAction } from '#src/ui/Button.tsx';
 import { IconButton } from '#src/ui/IconButton.tsx';
 import { Menu, MenuItem, MenuSeparator } from '#src/ui/Menu.tsx';
 import { confirm } from '#src/ui/modal.tsx';
+import { useKeepPlace } from '#src/ui/Disclosure.tsx';
 import { useCopy } from '#src/ui/copy.ts';
-import { PersonFace } from '#src/settings/PersonFace.tsx';
+import { PersonFace, YouBadge } from '#src/settings/PersonFace.tsx';
 import { PersonPlace, RowWaits } from '#src/settings/PersonWaits.tsx';
-import { OwnPersonLine } from '#src/settings/OwnPersonLine.tsx';
 import { useNow } from '@handline/app-react';
 import { clockTime, day } from '@handline/app-core/shared';
 import { useClusterName } from '#src/connection/clusters.tsx';
@@ -29,9 +29,23 @@ const made = (iso: string, now: number) =>
 const devicesWord = (n: number) => (n === 1 ? '1 device' : `${n} devices`);
 const macsWord = (n: number) => (n === 1 ? 'Their 1 Mac leaves' : n ? `Their ${n} Macs leave` : 'Their Macs leave');
 
-export function PersonLine({ p, owner, w }: { p: PersonRow; owner: boolean; w: ReturnType<typeof usePeopleWrites> }) {
+/** `open`/`toggle`: an owner opens a person's row to their accounts (not their own: those are under You). */
+export function PersonLine({
+  p,
+  owner,
+  w,
+  open = false,
+  toggle,
+}: {
+  p: PersonRow;
+  owner: boolean;
+  w: ReturnType<typeof usePeopleWrites>;
+  open?: boolean;
+  toggle?: () => void;
+}) {
   const other: Person['role'] = p.role === 'owner' ? 'member' : 'owner';
   const cluster = useClusterName()?.name || 'the cluster';
+  const keep = useKeepPlace(open);
   const askRemove = () =>
     void confirm({
       title: `Remove ${p.display_name}?`,
@@ -49,30 +63,34 @@ export function PersonLine({ p, owner, w }: { p: PersonRow; owner: boolean; w: R
       icon: <Trash2 />,
       run: () => w.remove(p.key),
     });
-  if (p.you)
-    return (
-      <OwnPersonLine
-        p={p}
-        row={ROW}
-        cols={{ role: ROLE_COL, info: INFO_COL, actions: ACTIONS, handle: HANDLE }}
-        role={ROLE[p.role]}
-        info={devicesWord(p.devices)}
-        w={w}
-      />
-    );
   return (
     <li className={ROW}>
       <span className={NAME}>
-        <PersonFace name={p.display_name} here={p.here} />
+        {toggle ? (
+          <button
+            type="button"
+            {...keep}
+            aria-expanded={open}
+            aria-label={`${open ? 'Close' : 'Open'} ${p.display_name}`}
+            onClick={toggle}
+            className="shrink-0 text-muted"
+          >
+            <ChevronRight size={14} className={open ? 'rotate-90' : ''} />
+          </button>
+        ) : (
+          <span className="w-3.5 shrink-0" />
+        )}
+        <PersonFace name={p.display_name} you={p.you} here={p.here} />
         <span className="truncate font-medium">{p.display_name}</span>
         {p.handle && <span className={HANDLE}>@{p.handle}</span>}
+        {p.you && <YouBadge />}
         <PersonPlace p={p} />
       </span>
       <span className={ROLE_COL}>{ROLE[p.role]}</span>
       <span className={INFO_COL}>{devicesWord(p.devices)}</span>
       <span className={ACTIONS}>
         <RowWaits p={p} />
-        {owner ? (
+        {owner && !p.you ? (
           <Menu
             align="end"
             trigger={

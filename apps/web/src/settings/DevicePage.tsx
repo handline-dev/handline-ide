@@ -11,6 +11,7 @@ import { useCluster } from '#src/connection/clusters.tsx';
 import { KIND_ICON, KIND_WORD, OnSwitch, StateWord, askRename, confirmRevoke, refused } from '#src/settings/DeviceControls.tsx';
 import { Blockers } from '#src/settings/DeviceNotes.tsx';
 import { DeviceUpdate } from '#src/settings/DeviceUpdate.tsx';
+import { LendRow } from '#src/settings/SharingLine.tsx';
 import { PersonMark } from '#src/settings/MachineItem.tsx';
 import { DeviceAccounts, LoginNeeds } from '#src/settings/DeviceAccounts.tsx';
 import { canUpdate, isSpare, othersDevice, type DeviceRow, type useDevices } from '#src/settings/data/devices.ts';
@@ -29,6 +30,7 @@ function LentSections({ row, q }: { row: DeviceRow; q: Devices }) {
   return (
     <>
       <DeviceResources node={row.node} row={row} q={q} />
+      {row.node && row.runner && <LendRow row={row} />}
       {lent && (
         <p className="flex items-center gap-2 text-xs text-muted">
           <ArrowRightLeft size={14} />

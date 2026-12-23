@@ -10,6 +10,7 @@ import { ScreenCapture } from '#src/settings/ScreenCapture.tsx';
 import { Lessons } from '#src/settings/AgentPage.tsx';
 import { Secrets } from '#src/settings/AgentSecrets.tsx';
 import { useMe } from '@handline/app-react';
+import { UsePolicy } from '#src/usage/UsePolicy.tsx';
 
 const SERIES = ['bg-series-1', 'bg-series-2', 'bg-series-3', 'bg-series-4', 'bg-series-5', 'bg-series-6'];
 
@@ -23,6 +24,7 @@ export function AgentDefaults({ lit, showCaptures }: { lit?: string; showCapture
   return (
     <SettingsPage keep="settings-agent-defaults" title="Agent defaults">
       <ThisWeek />
+      <UsePolicy />
       {groups.map((g) => {
         const rows = list.filter((s) => s.group === g && isAgentDefault(s));
         if (!rows.length) return null;

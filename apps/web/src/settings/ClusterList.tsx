@@ -1,4 +1,4 @@
-// Settings > Cluster: the devices as one list with their load, this Mac first: agents working of all, CPU and memory as a bar and a
+// Settings > Devices: the devices as one list with their load, this Mac first: agents working of all, CPU and memory as a bar and a
 // percent (amber with a warning mark over 80%), and Update when it is behind. A row opens its page.
 import { ChevronRight, Download, RefreshCw, TriangleAlert } from 'lucide-react';
 import { type MouseEvent, useState } from 'react';
@@ -8,7 +8,7 @@ import type { UpdateMachine } from '#src/settings/data/clusterUpdate.ts';
 import { hasUpdate, othersDevice, type DeviceRow } from '#src/settings/data/devices.ts';
 import { KIND_ICON, KIND_WORD, refused } from '#src/settings/DeviceControls.tsx';
 import { Button } from '#src/ui/Button.tsx';
-import { MachineMarks, PersonMark } from '#src/settings/MachineItem.tsx';
+import { MachineMarks } from '#src/settings/MachineItem.tsx';
 import { AfterMainBox, DeviceUpdate } from '#src/settings/DeviceUpdate.tsx';
 import { shell } from '#src/shell.ts';
 import { updateReady, useShellUpdate } from '#src/sidebar/UpdateButton.tsx';
@@ -20,6 +20,7 @@ export function ClusterHead() {
   return (
     <div className={`${GRID} border-b border-border pb-2 text-xs text-muted`}>
       <span className="min-w-0 flex-1">Device</span>
+      <span className="hidden w-24 shrink-0 @2xl:block">Owner</span>
       <span className="w-28 shrink-0">Agents</span>
       <span className="w-20 shrink-0">CPU</span>
       <span className="w-20 shrink-0">Memory</span>
@@ -86,7 +87,6 @@ export function ClusterRow({
           {r.name}
         </span>
         <MachineMarks r={r} />
-        {othersDevice(r) && <PersonMark person={r.person ?? ''} size={13} />}
         {!on && r.runner && (
           <span className="flex shrink-0 items-center gap-1 text-warning-text">
             <TriangleAlert size={12} />
@@ -97,6 +97,7 @@ export function ClusterRow({
         {r.runner && on && r.on === false && <span className="shrink-0 text-muted">off</span>}
         {!r.runner && on && <span className="shrink-0 text-muted">controls only</span>}
       </span>
+      <span className="hidden w-24 shrink-0 truncate text-muted @2xl:block">{r.person ? nameOf(r.person) : '—'}</span>
       <span className="w-28 shrink-0 whitespace-nowrap tabular-nums text-fg">
         {live && n?.agents ? `${n.agents.working} working / ${n.agents.total}` : dash}
       </span>
