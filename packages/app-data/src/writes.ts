@@ -92,8 +92,9 @@ const newTask = (c: WriteCtx, p: never): Task => {
 
 // A task's comments live in the task's detail; a comment write changes them, and adds a row to its history.
 const commentKeys = (d: string, p: never) => {
-  const { task } = as<{ task: number }>(p);
-  return [qk.task(d, task), qk.taskHistory(d, task)];
+  const { task, turn } = as<{ task: number; turn?: string }>(p);
+  // A turn on a task shows in its row of the lists too.
+  return [qk.task(d, task), qk.taskHistory(d, task), ...(turn ? [qk.tasks(d)] : [])];
 };
 const changeComments = (c: Ctx, task: number, f: (l: Comment[]) => Comment[]) =>
   edit<List<'comments', Comment>>({ qc: c.qc, key: qk.task(c.d, task), fn: listOf('comments', f) });

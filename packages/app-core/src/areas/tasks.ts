@@ -28,3 +28,4 @@ export { type TaskReply, openAsks, othersTurn, turnReply, withOpenTurn } from '#
 export { askedByViewer, foundersTurn, turnChain } from '#src/turns.ts';
 export { SEND_BACK, pendingVerdictRow, verdictOf, verdictWord } from '#src/verdict.ts';
 export { escapeHtml, markHtml, wordSpans } from '#src/word-marks.ts';
+export { type Group, type RunPlan, changeTurn, groupsOf, isChanging, runPlanOf, startsAfter } from '#src/run-plan.ts';

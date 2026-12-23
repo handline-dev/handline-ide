@@ -1,13 +1,13 @@
 import { count } from '@handline/app-core/shared';
 // The words a story's sub-task is shown with: one word per state, on its node, its header and the Plan line.
-import { foundersTurn } from '@handline/app-core/tasks';
+import { foundersTurn, startsAfter } from '@handline/app-core/tasks';
 import type { Task, TaskDetail } from '@handline/client';
 import { look } from '#src/ui/taskLook.tsx';
 
 /** A sub-task as its parent's task.get carries it. */
 export type Sub = TaskDetail['subtasks'][number];
 
-export const startsAfter = (t: Task, open: Set<number>) => (t.blocked_by ?? []).filter((n) => open.has(n));
+export { startsAfter };
 
 /** What a sub-task's word says: for you (Ready, a question), waiting on another, or neither. */
 export type Word = { text: string; kind: 'you' | 'waiting' | 'other'; after?: number[] };

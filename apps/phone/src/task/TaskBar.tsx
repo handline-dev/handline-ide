@@ -1,12 +1,14 @@
+import { useNavigation } from '@react-navigation/native';
 import { Check, MessageCircle, Play, Undo2 } from 'lucide-react-native';
 import { useState, type ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
-import { foundersTurn, openAsks, SEND_BACK, turnReply } from '@handline/app-core/tasks';
+import { foundersTurn, isChanging, openAsks, SEND_BACK, startsAfter, turnReply } from '@handline/app-core/tasks';
 import { useDraft, useNameOf, usePendingVerdicts, useVerdictPress, useWrite, why } from '@handline/app-data';
 import { useMe } from '@handline/app-react';
 import type { TaskDetail } from '@handline/client';
 import { Composer } from '#src/chat/Composer.tsx';
 import { unanswered } from '#src/keptAnswers.ts';
+import { useStoryDrafts } from '#src/task/RunPlanScreen.tsx';
 import { Button, RoundButton } from '#src/ui/Button.tsx';
 import { BoxHead, NoteBox, useWords } from '#src/ui/NoteBox.tsx';
 import { useTheme } from '#src/ui/theme.ts';
@@ -22,13 +24,14 @@ export function TaskBar({ t }: { t: TaskDetail }) {
   // Answered, the box takes the place of the buttons at once; an Undo brings them back.
   const answered = usePendingVerdicts().has(t.id);
   const isReady = !!t.review?.ready && !answered;
-  const draft = t.state === 'draft';
+  const storyDrafts = t.subtasks.some((x) => x.state === 'draft');
+  const draft = t.state === 'draft' || storyDrafts;
   const turn = !answered && foundersTurn(t, me) ? t.turns?.at(-1) : undefined;
   const close = () => setWriting(null);
   if (writing === 'back' && isReady) return <SendBackBox t={t} close={close} />;
   if (writing === 'approve' && isReady) return <ApproveBox t={t} close={close} />;
   if (writing || !(isReady || draft)) {
-    const placeholder = writing || !turn ? `Comment to ${nameOf(t.to)}` : `Your answer to ${nameOf(turn.by)}`;
+    const placeholder = (writing && !storyDrafts) || !turn ? `Comment to ${nameOf(t.to)}` : `Your answer to ${nameOf(turn.by)}`;
     return (
       <CommentBox
         t={t}
@@ -42,7 +45,7 @@ export function TaskBar({ t }: { t: TaskDetail }) {
   return (
     <View style={s.bar}>
       <RoundButton label={`Comment to ${nameOf(t.to)}`} icon={MessageCircle} onPress={() => setWriting('comment')} />
-      {isReady ? <Verdict t={t} write={setWriting} /> : <Run t={t} />}
+      {isReady ? <Verdict t={t} write={setWriting} /> : storyDrafts ? <RunStory t={t} /> : <Run t={t} />}
     </View>
   );
 }
@@ -61,9 +64,34 @@ function Verdict({ t, write }: { t: TaskDetail; write: (answer: 'back' | 'approv
 
 function Run({ t }: { t: TaskDetail }) {
   const queue = useWrite('task.queue');
-  // A plan's drafts go together with it, as its one OK.
-  const tasks = [t.id, ...t.subtasks.filter((x) => x.state === 'draft').map((x) => x.id)];
-  return <Button label="Run" icon={Play} tone="primary" busy={queue.isPending} onPress={() => queue.mutate({ tasks })} style={s.fill} />;
+  return (
+    <Button label="Run" icon={Play} tone="primary" busy={queue.isPending} onPress={() => queue.mutate({ tasks: [t.id] })} style={s.fill} />
+  );
+}
+
+/** A story's drafts: one that waits on nothing starts at once, else the window shows the order first. */
+function RunStory({ t }: { t: TaskDetail }) {
+  const queue = useWrite('task.queue');
+  const navigation = useNavigation();
+  const { ready, drafts, open } = useStoryDrafts(t);
+  const [only] = drafts;
+  const press = () => {
+    if (t.state !== 'draft' && drafts.length === 1 && !isChanging(only) && !startsAfter(only, open).length)
+      queue.mutate({ tasks: [only.id] }, { onError: refusedPress });
+    else navigation.navigate('RunPlan', { task: t.id });
+  };
+  const n = drafts.filter((d) => !isChanging(d)).length;
+  return (
+    <Button
+      label={n ? `Run ${n}` : 'Run'}
+      icon={Play}
+      tone="primary"
+      busy={queue.isPending}
+      disabled={!ready || !drafts.length}
+      onPress={press}
+      style={s.fill}
+    />
+  );
 }
 
 function SendBackBox({ t, close }: { t: TaskDetail; close: () => void }) {

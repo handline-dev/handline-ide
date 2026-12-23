@@ -72,8 +72,9 @@ export class TaskVerbs extends TaskComments {
    * question to its assignee and the turn stays for Approve or Send back, or it names agents but not the one below the turn. A comment with turn human puts the founder on top. */
   override comment(call: CommentCall & { recordDecision?: boolean }): number {
     const { p, op, person, agent = false, from, recordDecision = true } = call;
-    if (op === 'add' && p.turn !== undefined && p.turn !== 'human')
-      throw new TaskFailure('refused', 'the fake daemon hands turns to human only');
+    const draftOpener = op === 'add' && !agent ? this.openerTurn(p) : '';
+    if (op === 'add' && p.turn !== undefined && p.turn !== 'human' && !draftOpener)
+      throw new TaskFailure('refused', "the fake daemon hands turns to human only, and the founder's to a draft's opener");
     const top = this.find(p.task).turns?.at(-1);
     const run = top?.on_pass === 'run' ? top : undefined; // a run proposal's turn: only its answer ends it
     const asksAgain = op === 'add' && p.turn === 'human' && agent;
@@ -85,7 +86,8 @@ export class TaskVerbs extends TaskComments {
     const people = op === 'add' && !agent ? this.namedPeople(p) : { named: [], said: '' };
     const id = super.comment(call);
     this.said = people.said;
-    if (op === 'add' && p.turn === 'human')
+    if (draftOpener) this.openerPush({ task: p.task, comment: id, ask: String(p.text).trim(), to: draftOpener, by: person });
+    else if (op === 'add' && p.turn === 'human')
       this.turnPush({ task: p.task, comment: id, ask: String(p.text).trim(), agent: agent ? person : '', from });
     else if (people.named.length) this.mentionTurns(p, id, people.named);
     else if (top && this.answersTurn(call, top) && !run) {
@@ -97,6 +99,20 @@ export class TaskVerbs extends TaskComments {
       }
     }
     return id;
+  }
+  /** The agent a founder's turn on a draft with no turn names, when it is the draft's opener and not its owner (turns.go: the opener acts on its own draft); '' for any other turn. */
+  private openerTurn(p: Record<string, unknown>): string {
+    const t = this.find(p.task);
+    const idleDraft = t.state === 'draft' && !t.turns?.length;
+    const toOpener = typeof p.turn === 'string' && p.turn !== 'human' && p.turn === t.from && t.from !== t.to;
+    return idleDraft && toOpener ? String(p.turn) : '';
+  }
+  /** The opener goes on top of its draft with the founder's comment as the ask; the draft stays a draft. */
+  private openerPush({ task, comment, ask, to, by }: { task: unknown; comment: number; ask: string; to: string; by: string }): void {
+    const t = this.find(task);
+    const turn = { agent: to, ask, by, since: this.now(), on_pass: null, evidence: null, edited: null, earlier: [], comment };
+    const log = [...(t.turnLog ?? []), { at: turn.since, who: `${by} → ${to}`, text: ask, turn: 'push' as const, comment }];
+    this.change(t, { turns: [turn], acting: to, turnLog: log });
   }
   /** What the last added comment's reply says of the people it named: each turn it put on, or why none. */
   said = '';
