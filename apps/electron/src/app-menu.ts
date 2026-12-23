@@ -74,6 +74,8 @@ export interface MenuActions {
   reopenTab(): void;
   /** A browser key on the web tab's page that has the focus; byKey: pressed, not clicked. */
   web(act: WebAct, how: { byKey: boolean }): void;
+  /** Opens the file of third-party notices the app carries. */
+  licenses(): void;
   /** Loads the whole app window again. */
   reloadWindow(): void;
   /** A web tab has the keys: Find, Open Location and Reload act on it, and are greyed out without one. */
@@ -118,6 +120,7 @@ export function appMenu(a: MenuActions): MenuItemConstructorOptions[] {
             label: 'Handline',
             submenu: [
               { role: 'about' },
+              { label: 'Open Source Licenses', click: () => a.licenses() },
               { type: 'separator' },
               settings,
               { type: 'separator' },

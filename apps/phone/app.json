@@ -25,6 +25,7 @@
       }
     },
     "plugins": [
+      "./plugins/third-party-notices.cjs",
       [
         "expo-camera",
         {

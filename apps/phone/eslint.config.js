@@ -1,8 +1,8 @@
 import { copy, react, refs, test } from '@handline/config/eslint';
 
-// Metro reads its config as CommonJS.
+// Metro and Expo config plugins read CommonJS.
 const metro = {
-  files: ['metro.config.cjs'],
+  files: ['metro.config.cjs', 'plugins/*.cjs'],
   rules: { '@typescript-eslint/no-require-imports': 'off' },
   languageOptions: { globals: { require: 'readonly', module: 'writable', __dirname: 'readonly' } },
 };

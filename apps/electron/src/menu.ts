@@ -1,5 +1,6 @@
 import os from 'node:os';
-import { app, ipcMain, Menu, type WebContents } from 'electron';
+import path from 'node:path';
+import { app, ipcMain, Menu, shell, type WebContents } from 'electron';
 import { appMenu, modeSaid, webTabSaid, type AppMode } from '#src/app-menu.ts';
 import { CHANNELS } from '#src/bridge.ts';
 import { toPage } from '#src/page-port/main.ts';
@@ -41,6 +42,7 @@ export function setMenu({
       reopenTab: () => sendReopenTabKey(page(), mac),
       web: (act, how) => web(act, { ...how, focused }),
       webTab: focused !== null,
+      licenses: () => void shell.openPath(path.join(process.resourcesPath, 'licenses', 'THIRD-PARTY-NOTICES.txt')),
       reloadWindow: () => page()?.reload(),
     });
     Menu.setApplicationMenu(Menu.buildFromTemplate(template));

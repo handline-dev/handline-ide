@@ -10,6 +10,7 @@ const NONE: Omit<MenuActions, 'mac'> = {
   reopenTab: () => undefined,
   web: () => undefined,
   reloadWindow: () => undefined,
+  licenses: () => undefined,
 };
 
 const labels = (m: MenuItemConstructorOptions[]) => m.map((i) => i.label);
@@ -29,6 +30,13 @@ test('on a Mac the menu bar leads with Handline, then Edit, View, Go and Window'
   assert.ok(app.some((i) => i.role === 'about'));
   assert.ok(app.some((i) => i.role === 'quit'));
   assert.ok(app.some((i) => i.label === 'Settings…' && i.accelerator === 'Cmd+,'));
+});
+
+test('the Handline menu opens the third-party notices', () => {
+  let opened = 0;
+  const app = sub(appMenu({ mac: true, ...NONE, licenses: () => void opened++ }), 'Handline');
+  (app.find((i) => i.label === 'Open Source Licenses')?.click as () => void)();
+  assert.equal(opened, 1);
 });
 
 test('Edit carries the roles that make the text shortcuts work', () => {

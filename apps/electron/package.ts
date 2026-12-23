@@ -30,6 +30,12 @@ for (const arch of archs) {
   const goarch = arch === 'x64' ? 'amd64' : 'arm64';
   run({ cmd: 'bash', args: ['tools/build-darwin.sh', version, goarch, bin] });
   run({ cmd: 'bash', args: ['tools/build-tmux.sh', goarch, bin] });
+  // The notices of what the app carries (the app menu's Open Source Licenses opens this file), and Electron's own, Chromium's among them.
+  const licenses = path.join(bin, 'licenses');
+  run({ cmd: 'node', args: ['tools/notices.mjs', 'mac', path.join(licenses, 'THIRD-PARTY-NOTICES.txt')] });
+  const electronDist = path.join(top, 'node_modules', 'electron', 'dist');
+  fs.copyFileSync(path.join(electronDist, 'LICENSE'), path.join(licenses, 'electron.txt'));
+  fs.copyFileSync(path.join(electronDist, 'LICENSES.chromium.html'), path.join(licenses, 'chromium.html'));
   run({ cmd: 'bash', args: ['tools/build-agent-start.sh', goarch, bin] });
   run({ cmd: 'bash', args: ['tools/build-voice.sh', goarch, bin] });
   // The natural voice's addon (src/voice/natural-app.ts), on Apple silicon only: sherpa-onnx ships no other Mac build we carry.
