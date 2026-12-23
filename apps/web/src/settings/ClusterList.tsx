@@ -87,19 +87,22 @@ export function ClusterRow({
           {r.name}
         </span>
         <MachineMarks r={r} />
-        {!on && r.runner && (
-          <span className="flex shrink-0 items-center gap-1 text-warning-text">
-            <TriangleAlert size={12} />
-            {r.since ? `Offline since ${clockOrDay(r.since)}` : 'Offline'}
-          </span>
-        )}
         {!on && !r.runner && <span className="shrink-0 text-muted">{r.since ? `Seen ${ago(r.since)}` : 'Never seen'}</span>}
         {r.runner && on && r.on === false && <span className="shrink-0 text-muted">off</span>}
         {!r.runner && on && <span className="shrink-0 text-muted">controls only</span>}
       </span>
       <span className="hidden w-24 shrink-0 truncate text-muted @2xl:block">{r.person ? nameOf(r.person) : '—'}</span>
       <span className="w-28 shrink-0 whitespace-nowrap tabular-nums text-fg">
-        {live && n?.agents ? `${n.agents.working} working / ${n.agents.total}` : dash}
+        {live && n?.agents ? (
+          `${n.agents.working} working / ${n.agents.total}`
+        ) : !on && r.runner ? (
+          <span className="flex items-center gap-1 text-warning">
+            <TriangleAlert size={12} />
+            {r.since ? `Offline ${clockOrDay(r.since)}` : 'Offline'}
+          </span>
+        ) : (
+          dash
+        )}
       </span>
       <span className="w-20 shrink-0">{live && n?.cpu_pct != null ? <Bar pct={n.cpu_pct} label="CPU" /> : dash}</span>
       <span className="w-20 shrink-0">{live && n?.mem_pct != null ? <Bar pct={n.mem_pct} label="Memory" /> : dash}</span>

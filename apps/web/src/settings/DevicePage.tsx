@@ -1,6 +1,6 @@
 // One device's page: its state and Run · Pause · Off, then This Mac's sections for the master, or a lent machine's agents and load.
 import { useServes } from '@handline/app-data';
-import { ArrowRightLeft, BatteryMedium, Ellipsis, Pencil, Plug } from 'lucide-react';
+import { ArrowRightLeft, BatteryMedium, Check, Ellipsis, Pencil, Plug } from 'lucide-react';
 import { useRef } from 'react';
 import { SettingsBar } from '#src/settings/SettingsBar.tsx';
 import { DeviceAgents } from '#src/settings/DeviceAgents.tsx';
@@ -22,6 +22,27 @@ import { Page } from '#src/ui/Page.tsx';
 import { ScrollFade } from '#src/ui/ScrollFade.tsx';
 
 type Devices = ReturnType<typeof useDevices>;
+
+/** This device's app works but its background service does not beat: the app is a client of the main, the service is what runs agents. */
+const appHere = (row: DeviceRow) => row.here && row.state === 'offline';
+
+/** The two true things on this device: the app is connected, the background service is offline since when. */
+function ServiceLines({ row }: { row: DeviceRow }) {
+  return (
+    <div className="-mt-2 flex flex-col text-sm">
+      <div className="flex items-center justify-between border-y border-border py-2">
+        This app
+        <span className="flex items-center gap-1.5 text-muted">
+          <Check size={14} /> Connected
+        </span>
+      </div>
+      <div className="flex items-center justify-between border-b border-border py-2">
+        Background service
+        <StateWord row={row} />
+      </div>
+    </div>
+  );
+}
 
 /** A lent machine's load and agents. */
 function LentSections({ row, q }: { row: DeviceRow; q: Devices }) {
@@ -153,7 +174,7 @@ export function DevicePage({ row, q, back }: { row: DeviceRow; q: Devices; back:
                 </span>
               )}
               {/* The switch says On or Off; only a state it cannot show is written. */}
-              {(row.state === 'offline' || row.state === 'starting') && (
+              {(row.state === 'offline' || row.state === 'starting') && !appHere(row) && (
                 <>
                   <span>·</span>
                   <StateWord row={row} />
@@ -161,6 +182,7 @@ export function DevicePage({ row, q, back }: { row: DeviceRow; q: Devices; back:
               )}
             </span>
           </div>
+          {appHere(row) && <ServiceLines row={row} />}
           <Blockers row={row} q={q} />
           <LoginNeeds row={row} />
           <DeviceAccounts row={row} />
