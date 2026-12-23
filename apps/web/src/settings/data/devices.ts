@@ -40,7 +40,7 @@ export type DeviceRow = {
   mine: boolean;
   /** The key of the person whose device it is; null for one paired before people had keys. */
   person: string | null;
-  /** The caller may update it, as the daemon rules: their own device, or the owner on an owner's device. */
+  /** The caller may update it, as devices.list says. */
   mayUpdate: boolean;
   /** Its switch; null for a device that runs nothing. */
   on: boolean | null;
@@ -130,7 +130,7 @@ export function deviceRows({
       may,
       mine: may.includes('switch'),
       person: self.person,
-      mayUpdate: self.person === opts.me || !!opts.owner,
+      mayUpdate: may.includes('update'),
       on: self.on,
       blockers: self.blockers,
       state: stateOf(self.on, { online: true, heard: true }),
@@ -169,7 +169,7 @@ export function deviceRows({
       may,
       mine: runner && may.includes('switch'),
       person: d.person ?? null,
-      mayUpdate: (!!d.person && d.person === opts.me) || (d.role === 'owner' && !!opts.owner),
+      mayUpdate: may.includes('update'),
       on: switched,
       blockers: node?.blockers ?? [],
       state:

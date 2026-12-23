@@ -221,7 +221,7 @@ describe('afterMain', () => {
 describe('updatableRows', () => {
   const rowsWith = (lent: Partial<Node>) =>
     deviceRows({
-      devices: [dev('d-own', { kind: 'mac', master: true }), dev('d1', { kind: 'mac' })],
+      devices: [dev('d-own', { kind: 'mac', master: true }), dev('d1', { kind: 'mac', may: ['update'] })],
       nodes: [
         node('n-master', { name: 'mac', master: true, self: true, version: '1.2.0', update_to: '1.3.0' }),
         node('n1', { device: 'd1', ...lent }),
