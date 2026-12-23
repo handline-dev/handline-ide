@@ -1,10 +1,12 @@
 // Where a task stands, under its title: its state, priority, why it waits and what blocks it.
 import { useNavigation } from '@react-navigation/native';
-import { Check, CircleDot, Clock, Hand, Hourglass, Layers, LoaderCircle, X, type LucideIcon } from 'lucide-react-native';
+import { Check, CircleDot, Clock, Flag, Hand, Hourglass, Layers, LoaderCircle, X, type LucideIcon } from 'lucide-react-native';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { STATE_WORD, stateKey } from '@handline/app-core/tasks';
+import { useTagOf } from '@handline/app-data';
 import { useMe } from '@handline/app-react';
 import type { TaskDetail } from '@handline/client';
+import { Face } from '#src/ui/Face.tsx';
 import { useTheme, wash } from '#src/ui/theme.ts';
 import { Txt } from '#src/ui/Txt.tsx';
 
@@ -21,7 +23,8 @@ const MARK: Record<string, { icon: LucideIcon; tone: 'run' | 'wait' | 'block' | 
   failed: { icon: X, tone: 'block' },
 };
 
-export function State({ t }: { t: TaskDetail }) {
+export function State({ t, who }: { t: TaskDetail; who: string | null }) {
+  const tagOf = useTagOf();
   const me = useMe();
   const theme = useTheme();
   const nav = useNavigation();
@@ -41,9 +44,23 @@ export function State({ t }: { t: TaskDetail }) {
           </Txt>
         </View>
         {!!t.priority && (
-          <Txt kind="sub" tone="muted">
-            {`P${t.priority}`}
-          </Txt>
+          <View style={s.fact}>
+            <Flag size={14} color={theme.muted} />
+            <Txt kind="sub" tone="muted">{`P${t.priority}`}</Txt>
+          </View>
+        )}
+        {!!who && (
+          <>
+            <Txt kind="sub" tone="muted">
+              ·
+            </Txt>
+            <View style={s.fact}>
+              <Face who={who} size={16} />
+              <Txt kind="sub" tone="muted" numberOfLines={1} style={s.name}>
+                {tagOf(who)}
+              </Txt>
+            </View>
+          </>
         )}
       </View>
       {!!why && <Txt kind="sub">{why}</Txt>}
@@ -63,5 +80,7 @@ export function State({ t }: { t: TaskDetail }) {
 const s = StyleSheet.create({
   col: { gap: 6 },
   line: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  fact: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  name: { flexShrink: 1 },
   pill: { flexDirection: 'row', alignItems: 'center', gap: 5, borderRadius: 6, paddingHorizontal: 8, paddingVertical: 3 },
 });

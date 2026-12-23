@@ -1,11 +1,12 @@
+import { useHeaderHeight } from '@react-navigation/elements';
 // A task whole, the same from wherever it is opened: what it asks the person on top, then what was said since, with its answers at the foot.
 import { useNavigation, type StaticScreenProps } from '@react-navigation/native';
 import { ClipboardCheck, History } from 'lucide-react-native';
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { FlatList, StyleSheet, View } from 'react-native';
-import { agoOrDate, isPerson } from '@handline/app-core/shared';
-import { useDirectory, useNameOf, usePendingVerdicts, useTask, useTaskSeen } from '@handline/app-data';
-import { useMe, useNow } from '@handline/app-react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { FlatList, StyleSheet, View, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
+import { isPerson } from '@handline/app-core/shared';
+import { useNameOf, usePendingVerdicts, useTagOf, useTask, useTaskSeen } from '@handline/app-data';
+import { useMe } from '@handline/app-react';
 import type { TaskDetail } from '@handline/client';
 import { Activity } from '#src/task/Activity.tsx';
 import { ChangeRow, changeKey, useChangeItems, type ChangeItem } from '#src/task/ChangesOpen.tsx';
@@ -14,10 +15,11 @@ import { FoldRow, type Fold } from '#src/task/FoldRow.tsx';
 import { State } from '#src/task/State.tsx';
 import { TaskBar } from '#src/task/TaskBar.tsx';
 import { threadOf, type Asked, type ThreadItem } from '#src/task/thread.ts';
-import { HeaderAgent } from '#src/ui/HeaderAgent.tsx';
+import { Face } from '#src/ui/Face.tsx';
 import { FilesOf, Markdown } from '#src/ui/Markdown.tsx';
 import { Screen, Waiting } from '#src/ui/Screen.tsx';
 import { SIDE, useTheme } from '#src/ui/theme.ts';
+import { Txt } from '#src/ui/Txt.tsx';
 
 export function Task({ route }: StaticScreenProps<{ task: number }>) {
   const { task } = route.params;
@@ -46,7 +48,8 @@ function Whole({ t }: { t: TaskDetail }) {
     ...since.map((item, n) => ({ part: 'thread' as const, item, n })),
   ];
   const { list, grown } = useOwnLineShown(since, me);
-  useHeader(t, asked);
+  const title = useTitleScrolledOut();
+  useHeader(t, asked, title.past);
   const ended = t.state === 'done' || t.state === 'discarded';
   return (
     <Screen bar={!ended && <TaskBar t={t} />}>
@@ -54,12 +57,18 @@ function Whole({ t }: { t: TaskDetail }) {
         <FlatList
           ref={list}
           onContentSizeChange={grown}
+          onScroll={title.scrolled}
+          scrollEventThrottle={32}
           data={shown}
           keyExtractor={(x) => (x.part === 'thread' ? `${x.item.kind}${x.item.comment ?? ''}${x.item.at}${x.n}` : changeKey(x))}
           keyboardDismissMode="on-drag"
           keyboardShouldPersistTaps="handled"
           ListHeaderComponent={
-            asked ? <AskHead t={t} asked={asked} earlier={earlier.length > 0 && { open, toggle: () => setOpen(!open) }} /> : <Head t={t} />
+            asked ? (
+              <AskHead t={t} asked={asked} onTitle={title.laid} earlier={earlier.length > 0 && { open, toggle: () => setOpen(!open) }} />
+            ) : (
+              <Head t={t} onTitle={title.laid} />
+            )
           }
           renderItem={({ item }) =>
             item.part === 'thread' ? (
@@ -96,33 +105,74 @@ function useOwnLineShown(since: ThreadItem[], me: string) {
   return { list, grown };
 }
 
-/** The agent it is with, or the one who asks, with their team and when. */
-function useHeader(t: TaskDetail, asked: Asked | null) {
-  const nav = useNavigation();
-  const now = useNow();
-  const dir = useDirectory();
-  const who = asked?.who ?? t.to;
-  const team = dir.workspaces.find((w) => w.key === dir.agents.find((a) => a.key === who)?.workspace)?.name;
-  const line = [team, agoOrDate(asked?.at ?? t.last_activity ?? t.created, now)].filter(Boolean).join(' · ');
-  useLayoutEffect(() => {
-    nav.setOptions({
-      headerTitle: () => <HeaderAgent who={who} line={line} />,
-    }); // the stack's options, not typed by the list of screens
-  }, [nav, who, line]);
+/** Whether the title row has scrolled under the bar, so the bar can carry the title. */
+function useTitleScrolledOut() {
+  const [past, setPast] = useState(false);
+  const end = useRef(Infinity);
+  const bar = useHeaderHeight();
+  const laid = useCallback(
+    (e: LayoutChangeEvent) => {
+      end.current = e.nativeEvent.layout.y + e.nativeEvent.layout.height - bar;
+    },
+    [bar],
+  );
+  const scrolled = useCallback((e: NativeSyntheticEvent<NativeScrollEvent>) => setPast(e.nativeEvent.contentOffset.y > end.current), []);
+  return { past, laid, scrolled };
 }
 
-function Head({ t }: { t: TaskDetail }) {
+/** The bar is the back button alone until the title scrolls away; then the title, and who has the task under it. */
+function useHeader(t: TaskDetail, asked: Asked | null, past: boolean) {
+  const nav = useNavigation();
+  const who = asked?.who ?? t.to;
+  const title = t.title;
+  useLayoutEffect(() => {
+    nav.setOptions({
+      headerTitle: () => (past ? <BarTitle title={title} who={who} /> : null),
+    }); // the stack's options, not typed by the list of screens
+  }, [nav, who, title, past]);
+}
+
+function BarTitle({ title, who }: { title: string; who: string | null }) {
+  const tagOf = useTagOf();
+  return (
+    <View style={s.bar}>
+      <Txt kind="head" numberOfLines={1} style={s.barTitle}>
+        {title}
+      </Txt>
+      {who && (
+        <View style={s.barWho}>
+          <Face who={who} size={14} />
+          <Txt kind="meta" tone="muted" numberOfLines={1}>
+            {tagOf(who)}
+          </Txt>
+        </View>
+      )}
+    </View>
+  );
+}
+
+function Head({ t, onTitle }: { t: TaskDetail; onTitle: (e: LayoutChangeEvent) => void }) {
   const theme = useTheme();
   return (
     <View style={[s.head, s.ruled, { borderColor: theme.line }]}>
-      <TaskTitle t={t} />
-      <State t={t} />
+      <TaskTitle t={t} onLayout={onTitle} />
+      <State t={t} who={t.to} />
       {!!t.body.trim() && <Markdown text={t.body} />}
     </View>
   );
 }
 
-function AskHead({ t, asked, earlier }: { t: TaskDetail; asked: Asked; earlier: Fold | false }) {
+function AskHead({
+  t,
+  asked,
+  earlier,
+  onTitle,
+}: {
+  t: TaskDetail;
+  asked: Asked;
+  earlier: Fold | false;
+  onTitle: (e: LayoutChangeEvent) => void;
+}) {
   const theme = useTheme();
   const nameOf = useNameOf();
   const [open, setOpen] = useState(false);
@@ -130,8 +180,8 @@ function AskHead({ t, asked, earlier }: { t: TaskDetail; asked: Asked; earlier: 
   return (
     <>
       <View style={[s.head, s.ruled, { borderColor: theme.line }]}>
-        <Ask t={t} asked={asked} />
-        <State t={t} />
+        <Ask t={t} asked={asked} onTitle={onTitle} />
+        <State t={t} who={asked.who} />
       </View>
       {!!report && (
         <FoldRow icon={ClipboardCheck} label={`Report from ${nameOf(asked.who)}`} open={open} toggle={() => setOpen(!open)}>
@@ -144,6 +194,9 @@ function AskHead({ t, asked, earlier }: { t: TaskDetail; asked: Asked; earlier: 
 }
 
 const s = StyleSheet.create({
+  bar: { alignItems: 'center', maxWidth: 240 },
+  barTitle: { lineHeight: 20 },
+  barWho: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   fill: { flex: 1 },
   end: { paddingBottom: 24 },
   head: { paddingHorizontal: SIDE, paddingTop: 12, paddingBottom: 16, gap: 12 },
