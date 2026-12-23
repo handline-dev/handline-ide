@@ -97,7 +97,7 @@ export type TranscriptItem = {
   /** Its time and its source's row, so it never changes. For kind reply it is also what chat.send takes as parent_item. A reply has one of two sources, told apart by the last digit of its number within the second: a structured session's text block (even; the same id on every read and in the live event's `item`) and the answer to a request (odd); each is the same on every read, and chat.page lists both. Source numbers within the second: 0 reply, 1 prompt, 2 task event, 3 tool call or thinking block (its number is its place in the agent's transcript rows), 4 session start (its number is the session_starts row), 5 bash command (its number is its place in the session's transcript). */
   id: number;
   at: Timestamp;
-  kind: "reply" | "tool" | "thinking" | "prompt" | "task_event" | "session" | "task_batch" | "bash" | "task_comment" | "account_moved" | "move_failed" | "tool_moved" | "concurrent_work" | "macos_answered";
+  kind: "reply" | "tool" | "thinking" | "prompt" | "task_event" | "session" | "task_batch" | "bash" | "task_comment" | "account_moved" | "move_failed" | "tool_moved" | "concurrent_work" | "macos_answered" | "plan";
   /** For kind tool: what the call was asked (the command, else the path, pattern, address or description), in chat.page, chat.transcript, chat.locate and chat.line only its first line that is not blank, cut to 200 code points; chat.step gives it whole. For kind thinking: the summary of the agent's thinking, as the agent's session kept it, only in chat.step's answer. */
   text?: string;
   tool?: string;
@@ -128,6 +128,13 @@ export type TranscriptItem = {
   added?: number;
   /** For kind tool, when its result made a file change (chat.step's `diff`): the lines the whole change removed, the cut ones included. */
   removed?: number;
+  /** For kind plan: the agent's plan as its newest plan call of the turn gave it (Claude's TodoWrite, Codex's update_plan), in order. A later plan call in the same turn changes this item (the same id, sent again as a chat.line); the next turn's plan call is a new item. */
+  steps?: {
+    text: string;
+    status: "pending" | "in_progress" | "completed";
+  }[];
+  /** For kind plan: when the plan call that set the step now in progress to in_progress was made. Absent when no step is in progress. */
+  started_at?: Timestamp;
   /** For kind tool: true while the call runs: it has no result and the agent's turn is still going, or it was started in the background and its job is in the agent's background list (AgentView.background). Absent once it stops; a chat.line sends the item again then. */
   running?: boolean;
   /** Kind reply only: the runs of this reply's command blocks (shell.open block "r<id>:<n>"), one per block, oldest start first, as ChatMessage.runs. Absent when none was started. A start and an end send the item again as a chat.line. */

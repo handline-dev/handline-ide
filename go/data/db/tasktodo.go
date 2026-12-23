@@ -68,3 +68,44 @@ func TaskTodos(q Q) (map[int64]*TaskTodo, error) {
 	}
 	return out, rows.Err()
 }
+
+// PlanTodo is the count an agent's newest plan gives: the steps done, all of them, the one in progress (its text and its place from 1, none
+// when no step is) and when the plan call was made.
+type PlanTodo struct {
+	Done    int    `json:"done"`
+	Total   int    `json:"total"`
+	Current string `json:"current,omitempty"`
+	Index   int    `json:"index,omitempty"`
+	At      int64  `json:"at"`
+}
+
+func planTodoKey(agent string) string { return "plan-todo:" + agent }
+
+// SetPlanTodo keeps the agent's newest plan count; nil clears it.
+func SetPlanTodo(q Q, agent string, todo *PlanTodo) error {
+	if todo == nil {
+		return ClearMeta(q, planTodoKey(agent))
+	}
+	b, err := json.Marshal(todo)
+	if err != nil {
+		return err
+	}
+	return SetMeta(q, planTodoKey(agent), string(b))
+}
+
+// PlanTodos are the plan counts kept for agents, by agent, in one read.
+func PlanTodos(q Q, agents []string) (map[string]PlanTodo, error) {
+	names := make([]string, len(agents))
+	for i, a := range agents {
+		names[i] = planTodoKey(a)
+	}
+	kept, err := Metas(q, names)
+	out := map[string]PlanTodo{}
+	for _, a := range agents {
+		var t PlanTodo
+		if json.Unmarshal([]byte(kept[planTodoKey(a)]), &t) == nil && t.Total > 0 {
+			out[a] = t
+		}
+	}
+	return out, err
+}

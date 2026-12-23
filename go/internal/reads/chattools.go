@@ -19,7 +19,8 @@ func (e *Env) chatToolRows(agent string, window transcript.ToolWindow) ([]transc
 }
 
 // toolItems are agent's tool calls and thinking blocks as chat items: only what a folded row shows (a call's first line, its
-// line count and the size of its file change, whether it still runs); chat.step reads the rest. A step a subagent made names the item of
+// line count and the size of its file change, whether it still runs); chat.step reads the rest. A plan call is the plan item of its turn,
+// the same item for each call of the turn (onePlanItem drops the repeats). A step a subagent made names the item of
 // the call that ran it. turn is whether the agent's turn runs.
 func (e *Env) toolItems(agent string, tools []transcript.Tool, turn bool) ([]map[string]any, error) {
 	run, err := e.runningOf(agent, tools, turn)
@@ -30,8 +31,16 @@ func (e *Env) toolItems(agent string, tools []transcript.Tool, turn bool) ([]map
 	if err != nil {
 		return nil, err
 	}
+	plans, err := e.planItems(agent, tools)
+	if err != nil {
+		return nil, err
+	}
 	items := make([]map[string]any, 0, len(tools))
 	for _, t := range tools {
+		if plan := plans[t.ID]; plan != nil {
+			items = append(items, plan)
+			continue
+		}
 		item := map[string]any{"id": t.ID, "at": ts(t.At), "kind": "tool", "tool": t.Name, "text": rowText(t.Text)}
 		if t.Thinking {
 			item = map[string]any{"id": t.ID, "at": ts(t.At), "kind": "thinking"}

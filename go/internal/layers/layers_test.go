@@ -103,7 +103,6 @@ var layer = map[string]int{
 	"outcome":                0,
 	"status":                 0,
 	"scheduler/staymove":     0,
-	"transcript":             0,
 	"chatterm":               0,
 	"chatrelay":              0,
 	"scheduler/worktreelock": 0,
@@ -127,6 +126,7 @@ var layer = map[string]int{
 	"taskboard/ownercomments": 1,
 	// L2 db
 	"data/db":           2,
+	"transcript":        2,
 	"data/lessons":      2,
 	"hooks":             2,
 	"cmdruns":           2,

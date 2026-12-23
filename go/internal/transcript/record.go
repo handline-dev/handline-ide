@@ -228,6 +228,9 @@ func write(q *sql.DB, agent, holder string, recordSeq, at int64, rows []Row) (wr
 			agent, seq, at, r.Kind, item, string(body)); err != nil {
 			return false, err
 		}
+		if err = keepPlan(tx, agent, at, r); err != nil {
+			return false, err
+		}
 		if seq%500 == 0 {
 			if _, err = tx.Exec("DELETE FROM transcript_events WHERE agent = ? AND seq <= ?", agent, seq-Keep); err != nil {
 				return false, err

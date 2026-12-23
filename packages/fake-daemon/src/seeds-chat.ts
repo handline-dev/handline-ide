@@ -77,6 +77,22 @@ export const CHAT_SEEDS: Record<string, Seed> = {
   alongside: (d) => alongside(d, { waiting: false }),
   /** The same, with T9457 still beside it and waiting on the founder: its row shows the hand, not a turning mark. */
   'alongside-waiting': (d) => alongside(d, { waiting: true }),
+  /** An agent's plan of this turn as one plan item: two steps done, the third in progress for four minutes, two to go. */
+  plan: (d) => {
+    const ago = (m: number) => new Date(Date.now() - m * 60_000).toISOString();
+    d.chat.seedItem(ARCH, {
+      kind: 'plan',
+      at: ago(12),
+      started_at: ago(4),
+      steps: [
+        { text: 'Read the chat code', status: 'completed' },
+        { text: 'Add the plan item', status: 'completed' },
+        { text: 'Write the contract tests', status: 'in_progress' },
+        { text: 'Run the checks', status: 'pending' },
+        { text: 'Hand it to the lander', status: 'pending' },
+      ],
+    });
+  },
   /** Two restarts back to back for changed team rules, as the daemon words them: the chat shows one line. */
   restarts: (d) => {
     const iso = (min: number) => new Date(Date.now() - min * 60_000).toISOString();

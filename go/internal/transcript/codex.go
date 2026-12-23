@@ -1,6 +1,8 @@
 package transcript
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"maps"
 	"path/filepath"
@@ -90,7 +92,7 @@ func commandText(args []string) string {
 	return strings.Join(args, " ")
 }
 
-func codexUse(id, tool, field, value string) Row {
+func codexUse(id, tool, field string, value any) Row {
 	return Row{"tool_use", map[string]any{"tool_use": map[string]any{"id": id, "tool": tool, "input": map[string]any{field: value}}}}
 }
 
@@ -163,9 +165,17 @@ func codexRows(payload json.RawMessage) []Row {
 	var event struct {
 		Type string    `json:"type"`
 		Item codexItem `json:"item"`
+		Plan []any     `json:"plan"`
 	}
-	if json.Unmarshal(payload, &event) != nil || event.Type != "item_completed" {
+	if json.Unmarshal(payload, &event) != nil {
 		return nil
 	}
-	return event.Item.rows()
+	switch event.Type {
+	case "item_completed":
+		return event.Item.rows()
+	case "plan_update": // the update_plan tool: the whole plan, with no call id
+		sum := sha256.Sum256(payload)
+		return []Row{codexUse("plan:"+hex.EncodeToString(sum[:6]), codexPlan, "plan", event.Plan)}
+	}
+	return nil
 }

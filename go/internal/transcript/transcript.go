@@ -119,6 +119,7 @@ type Tool struct {
 	Background bool // the call asked to run in the background
 	Parent     int64
 	Diff       map[string]any
+	Steps      []PlanStep // a plan call's steps; nil for any other call, and for a subagent's plan call
 	Added      int64
 	Removed    int64
 }
@@ -129,6 +130,7 @@ type ToolWindow struct {
 	ID       int64
 	From, To int64
 	Seqs     []int64
+	Plan     bool // only the main thread's plan calls
 	Limit    int
 }
 
@@ -149,6 +151,10 @@ func Tools(db *sql.DB, agent string, w ToolWindow, findParent parentLookup) ([]T
 		query, args = query+" AND at >= ? AND at < ?", append(args, w.From, w.To)
 	} else if w.ID > 0 {
 		query, args = query+" AND at = ? AND "+toolItemSQL+" = ?", append(args, w.ID/1_000_000, w.ID)
+	}
+	if w.Plan {
+		query += " AND kind = 'tool_use' AND json_extract(body, '$.parent') IS NULL AND json_extract(body, '$.tool_use.tool') IN ('" +
+			strings.Join(PlanTools, "', '") + "')"
 	}
 	rows, err := db.QueryContext(context.Background(), query+" ORDER BY seq DESC LIMIT ?", append(args, orAll(w.Limit))...)
 	if err != nil {
@@ -191,6 +197,9 @@ func Tools(db *sql.DB, agent string, w ToolWindow, findParent parentLookup) ([]T
 		out = append(out, Tool{ID: ItemID(at, ItemTool, seq), At: at, Seq: seq, Name: b.Use.Tool, Text: turns.ToolText(b.Use.Input), UseID: b.Use.ID,
 			Desc:       description(b.Use.Input),
 			Background: b.Use.Tool == "Bash" && b.Use.Input["run_in_background"] == true})
+		if b.Parent == "" {
+			out[len(out)-1].Steps = PlanSteps(b.Use.Tool, b.Use.Input)
+		}
 	}
 	if err := rows.Err(); err != nil || len(out) == 0 {
 		return out, err

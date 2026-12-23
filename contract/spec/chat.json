@@ -392,7 +392,8 @@
        "move_failed",
        "tool_moved",
        "concurrent_work",
-       "macos_answered"
+       "macos_answered",
+       "plan"
       ]
      },
      "text": {
@@ -473,6 +474,35 @@
      "removed": {
       "type": "integer",
       "description": "For kind tool, when its result made a file change (chat.step's `diff`): the lines the whole change removed, the cut ones included."
+     },
+     "steps": {
+      "type": "array",
+      "description": "For kind plan: the agent's plan as its newest plan call of the turn gave it (Claude's TodoWrite, Codex's update_plan), in order. A later plan call in the same turn changes this item (the same id, sent again as a chat.line); the next turn's plan call is a new item.",
+      "items": {
+       "type": "object",
+       "properties": {
+        "text": {
+         "type": "string"
+        },
+        "status": {
+         "type": "string",
+         "enum": [
+          "pending",
+          "in_progress",
+          "completed"
+         ]
+        }
+       },
+       "required": [
+        "text",
+        "status"
+       ],
+       "additionalProperties": false
+      }
+     },
+     "started_at": {
+      "$ref": "#/components/schemas/Timestamp",
+      "description": "For kind plan: when the plan call that set the step now in progress to in_progress was made. Absent when no step is in progress."
      },
      "running": {
       "type": "boolean",

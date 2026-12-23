@@ -296,14 +296,16 @@ export type TaskDetail = Task & {
       cache_write: number;
     };
   } | null;
-  /** The step count given with the newest progress note of the agent working the task; absent when that note had none, on a done or discarded task, and from older daemons. */
+  /** The step count of the agent working the task: its plan of the current turn when it has one, else the count given with its newest progress note; absent when that note had none, on a done or discarded task, and from older daemons. */
   todo?: {
     /** Steps done. */
     done: number;
     /** Steps in all; at least 1 and never under done. */
     total: number;
-    /** The note given with the count. */
+    /** The note given with the count; with a plan, the text of the step in progress. */
     current: string | null;
+    /** Only when the count comes from the agent's plan (a TodoWrite or update_plan of its current turn, which takes the place of the hl progress count) and a step is in progress: that step's place among the plan's steps, from 1. */
+    index?: number;
     /** When the count was given. */
     updated_at: Timestamp;
   };

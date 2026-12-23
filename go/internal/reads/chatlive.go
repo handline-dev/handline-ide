@@ -270,8 +270,11 @@ func (l *LiveChat) Transcript(agent string, seqs []int64) (lines []ChatLine, ope
 			}
 		}
 		job := t.Background && (background || turn || t.At >= db.Now()-jobShows)
-		if items[i]["running"] == true || job || !t.Thinking && t.Output == nil && t.At >= began {
+		if items[i]["running"] == true || job || !t.Thinking && t.Steps == nil && t.Output == nil && t.At >= began {
 			open = append(open, t.Seq)
+		}
+		if items[i]["kind"] == "plan" && slices.ContainsFunc(lines, func(line ChatLine) bool { return line.Item && line.ID == items[i]["id"] }) {
+			continue // the turn's other plan call
 		}
 		lines = append(lines, l.item(agent, items[i]))
 	}

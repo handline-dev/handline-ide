@@ -405,7 +405,7 @@ export const SEEDS: Record<string, Seed> = {
       body: 'Group the tasks page by owner, newest first in each group.',
       state: 'doing',
       created: ago(40),
-      todo: { done: 3, total: 5, current: 'Write the grouping test', updated_at: ago(4) },
+      todo: { done: 3, total: 5, current: 'Write the grouping test', index: 4, updated_at: ago(4) },
     });
   },
   ...TURN_SEEDS,

@@ -261,15 +261,13 @@ func screenIdle(word any) bool {
 
 // openSteps is the step count of each open task whose count was given by the agent acting on it now.
 func (e *Env) openSteps(open []row) (map[int64]map[string]any, error) {
-	todos, err := db.TaskTodos(e.DB)
+	todos, err := e.openTodos(open)
 	if err != nil {
 		return nil, err
 	}
 	out := map[int64]map[string]any{}
-	for _, t := range open {
-		if todo := todos[t.i("id")]; todo != nil && todo.By == t.str("acting") {
-			out[t.i("id")] = map[string]any{"done": todo.Done, "total": todo.Total}
-		}
+	for id, todo := range todos {
+		out[id] = map[string]any{"done": todo.Done, "total": todo.Total}
 	}
 	return out, nil
 }

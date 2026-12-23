@@ -914,12 +914,12 @@ func (e *Env) taskGet(c *rpc.Conn, params map[string]any) (any, error) {
 	}
 	task["body"] = first.str("body")
 	if st := b.state(t); st != "done" && st != "discarded" {
-		todo, err := db.ReadTaskTodo(e.DB, *tid)
+		todos, err := e.openTodos([]row{t})
 		if err != nil {
 			return nil, err
 		}
-		if todo != nil && todo.By == t.str("acting") {
-			task["todo"] = map[string]any{"done": todo.Done, "total": todo.Total, "current": todo.Current, "updated_at": ts(todo.UpdatedAt)}
+		if todo, ok := todos[*tid]; ok {
+			task["todo"] = todo.wire()
 		}
 	}
 	task["turns"] = turnsJSON(f.turns[*tid], f.turnEvs[*tid], true)

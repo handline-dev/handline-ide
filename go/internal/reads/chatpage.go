@@ -106,7 +106,9 @@ func (c *chat) lines(ps *parts, lo, hi int) (messages, items []any, working map[
 	}
 	lines := make([]line, 0, len(timed))
 	for _, it := range timed {
-		lines = append(lines, line{ps.of(it["id"].(int64) / 1_000_000), it})
+		if part := ps.of(it["id"].(int64) / 1_000_000); part >= lo && part <= hi { // a plan item of a turn that began in an earlier part is that part's
+			lines = append(lines, line{part, it})
+		}
 	}
 	bash, err := c.e.bashByLine(ps.agent, from, to)
 	if err != nil {
@@ -154,7 +156,7 @@ func (e *Env) stepsIn(agent string, from, to int64, turn bool, limit int) ([]map
 	if err != nil {
 		return nil, err
 	}
-	items = append(items, steps...)
+	items = append(items, onePlanItem(steps)...)
 	blocks, err := query(e.DB, "SELECT * FROM prompt_blocks WHERE agent = ? AND first_seen >= ? AND first_seen < ?", agent, from, to)
 	if err != nil {
 		return nil, err
