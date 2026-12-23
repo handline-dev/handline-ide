@@ -3,10 +3,11 @@ import { useLayoutEffect, useMemo, useState } from 'react';
 import { ChevronDown, ChevronRight } from 'lucide-react-native';
 import { Pressable, SectionList, StyleSheet, View } from 'react-native';
 import { ACTIVITY_WORD, activityOf, agoOrDate, byWorkspace, previewText, restOf, type Activity } from '@handline/app-core/shared';
-import { useAgents, useDirectory } from '@handline/app-data';
+import { useAgents, useDirectory, useNav } from '@handline/app-data';
 import { useNow } from '@handline/app-react';
 import type { AgentView } from '@handline/client';
 import { useChatOrder } from '#src/chat/chatOrder.ts';
+import { ReorderList, type Grip } from '#src/chat/ReorderList.tsx';
 import { Face } from '#src/ui/Face.tsx';
 import { Waiting } from '#src/ui/Screen.tsx';
 import { SIDE, useTheme } from '#src/ui/theme.ts';
@@ -21,6 +22,7 @@ export function Agents() {
   const now = useNow();
   const [find, setFind] = useState('');
   const order = useChatOrder();
+  const { nav: prefs, change } = useNav();
   const [folded, setFolded] = useState<ReadonlySet<string>>(new Set());
   // A helper reads as its agent, which has its own row.
   const agents = useMemo(() => (read.data?.agents ?? []).filter((a) => !a.hired_from), [read.data]);
@@ -38,13 +40,43 @@ export function Agents() {
   }, [nav, count]);
   const want = find.trim().toLowerCase();
   const shown = agents.filter((a) => a.name.toLowerCase().includes(want));
-  const sections = order === 'newest' ? newestFirst(shown, now) : byTeam(dir, shown, { now, folded: want ? new Set() : folded });
   const toggle = (key: string) =>
     setFolded((was) => {
       const next = new Set(was);
       if (!next.delete(key)) next.add(key);
       return next;
     });
+  const empty = read.data ? (
+    <Txt tone="muted" style={s.none}>
+      {want ? 'No agent by that name' : 'No agents'}
+    </Txt>
+  ) : (
+    <Waiting failed={read.isError} retry={() => void read.refetch()} />
+  );
+  if (order === 'workspace') {
+    const groups = byWorkspace(dir, shown).map((g) => {
+      const key = g.workspace?.key ?? '';
+      const all = inSavedOrder(g.agents, prefs.order, g.workspace?.lead ?? undefined);
+      const items = want || !folded.has(key) ? all : [];
+      return { key, title: g.workspace?.name ?? '', unread: all.reduce((n, a) => n + (a.founder_unread ?? 0), 0), items };
+    });
+    return (
+      <ReorderList<AgentView, (typeof groups)[number]>
+        slots={groups}
+        disabled={!!want}
+        empty={empty}
+        head={(g, grip, open) => (
+          <TeamHead title={g.title} unread={g.unread} grip={grip} open={open && !folded.has(g.key)} toggle={() => toggle(g.key)} />
+        )}
+        row={(a, _g, grip) => <Row a={a} grip={grip} />}
+        onItems={(workspace, names) => change({ order: [...names, ...prefs.order.filter((n) => !names.includes(n))] })}
+        onSlots={(keys) =>
+          change({ workspace_order: [...keys.filter(Boolean), ...dir.workspaces.map((w) => w.key).filter((k) => !keys.includes(k))] })
+        }
+      />
+    );
+  }
+  const sections = newestFirst(shown, now);
   return (
     <SectionList
       contentInsetAdjustmentBehavior="automatic"
@@ -54,19 +86,8 @@ export function Agents() {
       sections={sections}
       stickySectionHeadersEnabled={false}
       keyExtractor={(a) => a.key}
-      renderSectionHeader={({ section }) =>
-        section.title ? <TeamHead section={section} open={!folded.has(section.key)} toggle={() => toggle(section.key)} /> : null
-      }
-      renderItem={({ item, section }) => <Row a={item} team={order === 'newest' ? section.teamOf(item) : undefined} />}
-      ListEmptyComponent={
-        read.data ? (
-          <Txt tone="muted" style={s.none}>
-            {want ? 'No agent by that name' : 'No agents'}
-          </Txt>
-        ) : (
-          <Waiting failed={read.isError} retry={() => void read.refetch()} />
-        )
-      }
+      renderItem={({ item, section }) => <Row a={item} team={section.teamOf(item)} />}
+      ListEmptyComponent={empty}
     />
   );
 }
@@ -91,35 +112,25 @@ function newestFirst(list: AgentView[], now: number): Group[] {
   return [{ key: '', title: '', unread: 0, data: [...list].sort(later(now)), teamOf: (a) => a.workspace }];
 }
 
-function byTeam(
-  dir: ReturnType<typeof useDirectory>,
-  list: AgentView[],
-  { now, folded }: { now: number; folded: ReadonlySet<string> },
-): Group[] {
-  const groups = byWorkspace(dir, list).map((g) => {
-    const data = [...g.agents].sort(later(now));
-    const key = g.workspace?.key ?? '';
-    return { key, title: g.workspace?.name ?? '', unread: data.reduce((n, a) => n + (a.founder_unread ?? 0), 0), all: data };
-  });
-  const top = (g: { all: AgentView[] }) => Date.parse(lastAt(g.all[0], now));
-  return groups
-    .sort((x, y) => top(y) - top(x))
-    .map((g) => ({ key: g.key, title: g.title, unread: g.unread, data: folded.has(g.key) ? [] : g.all, teamOf: () => undefined }));
+/** The agents as the person ordered them (the sidebar's order), the workspace's lead first, ties by name. */
+function inSavedOrder(list: AgentView[], order: readonly string[], lead?: string): AgentView[] {
+  const rank = (a: AgentView) => (order.indexOf(a.key) < 0 ? Infinity : order.indexOf(a.key));
+  return [...list].sort((x, y) => Number(y.key === lead) - Number(x.key === lead) || rank(x) - rank(y) || x.name.localeCompare(y.name));
 }
 
-function TeamHead({ section, open, toggle }: { section: Group; open: boolean; toggle: () => void }) {
+function TeamHead({ title, unread, grip, open, toggle }: { title: string; unread: number; grip: Grip; open: boolean; toggle: () => void }) {
   const theme = useTheme();
   const Chevron = open ? ChevronDown : ChevronRight;
   return (
-    <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }} onPress={toggle} style={s.team}>
+    <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }} onPress={toggle} {...grip} style={s.team}>
       <Chevron size={16} color={theme.muted} />
       <Txt kind="sub" tone="muted" bold style={s.shrink}>
-        {section.title}
+        {title}
       </Txt>
-      {!open && section.unread > 0 && (
+      {!open && unread > 0 && (
         <View style={[s.unread, s.far, { backgroundColor: theme.accent }]}>
           <Txt kind="meta" tone="accentInk" bold style={s.count}>
-            {section.unread}
+            {unread}
           </Txt>
         </View>
       )}
@@ -134,7 +145,7 @@ export function useActivity(a: AgentView | undefined): Activity {
   return restOf(act, { warm: !!a?.cache_until && Date.parse(a.cache_until) > now });
 }
 
-function Row({ a, team }: { a: AgentView; team?: string }) {
+function Row({ a, team, grip }: { a: AgentView; team?: string; grip?: Grip }) {
   const nav = useNavigation();
   const theme = useTheme();
   const dir = useDirectory();
@@ -151,6 +162,7 @@ function Row({ a, team }: { a: AgentView; team?: string }) {
       accessibilityRole="button"
       accessibilityLabel={[a.name, line, unread && `${a.founder_unread} unread`].filter(Boolean).join(', ')}
       onPress={() => nav.navigate('Chat', { agent: a.key })}
+      {...grip}
       style={({ pressed }) => [s.row, { borderColor: theme.line }, pressed && { backgroundColor: theme.press }]}
     >
       <Face who={a.key} size={40} />
