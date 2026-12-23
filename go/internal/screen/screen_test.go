@@ -1,11 +1,14 @@
 package screen
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"image"
 	"image/png"
 	"os"
 	"path/filepath"
@@ -14,7 +17,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/handline/handline/go/internal/shrink/shrinktest"
+	"github.com/handline/handline/go/internal/computeruse"
 	"github.com/handline/handline/go/kit/store"
 	"github.com/handline/handline/go/kit/storetest"
 	"github.com/handline/handline/go/protocol/rpc"
@@ -57,8 +60,73 @@ func allowing(e *Env, d Answer) *[]Ask {
 	return &asks
 }
 
-// granted and notGranted are whether macOS grants Handline screen recording, for env.
+// granted and notGranted are whether macOS grants the helper screen recording, for env.
 const granted, notGranted = true, false
+
+// fakeHelper is the helper: the windows it lists, front first, and the picture it takes of one. Its calls are kept in ran.
+type fakeHelper struct {
+	windows []Window
+	access  bool // Screen Recording
+	err     error
+	ran     *[]string
+	picture func(scale any) []byte
+}
+
+func (f *fakeHelper) Call(method string, params map[string]any) (json.RawMessage, error) {
+	*f.ran = append(*f.ran, fmt.Sprint(method, " ", params["windowId"]))
+	if f.err != nil {
+		return nil, f.err
+	}
+	var pids []int64
+	for _, w := range f.windows {
+		if !slices.Contains(pids, w.PID) {
+			pids = append(pids, w.PID)
+		}
+	}
+	reply := map[string]any{}
+	switch method {
+	case "listApps":
+		var apps []map[string]any
+		for _, pid := range pids {
+			for _, w := range f.windows {
+				if w.PID == pid {
+					apps = append(apps, map[string]any{"name": w.App, "bundleId": w.Bundle, "pid": pid})
+					break
+				}
+			}
+		}
+		reply["apps"] = apps
+	case "listWindows":
+		var ws []map[string]any
+		for _, w := range f.windows {
+			if params["app"] == appOf(w.PID) {
+				ws = append(ws, map[string]any{"id": w.ID, "title": w.Title, "isMinimized": false, "isOffscreen": false})
+			}
+		}
+		reply["windows"] = ws
+	case "getAppState":
+		if !f.access {
+			reply["screenshot"], reply["screenshotStatus"] = nil, map[string]any{"state": "failed", "message": "Screen Recording permission is required for Handline Computer Use; grant permission."}
+			break
+		}
+		pic := []byte("png")
+		if f.picture != nil {
+			pic = f.picture(params["screenshotScale"])
+		}
+		reply["screenshot"] = map[string]any{"data": base64.StdEncoding.EncodeToString(pic), "format": "png"}
+		reply["screenshotStatus"] = map[string]any{"state": "captured"}
+	}
+	return json.Marshal(reply)
+}
+
+// windowsOf reads a window list as listed writes it.
+func windowsOf(list string) []Window {
+	var got struct{ Windows []Window }
+	if err := json.Unmarshal([]byte(list), &got); err != nil {
+		panic(err)
+	}
+	return got.Windows
+}
 
 func env(t *testing.T, access bool) (*Env, *[]string) {
 	t.Helper()
@@ -68,23 +136,17 @@ func env(t *testing.T, access bool) (*Env, *[]string) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { db.Close() })
-	var ran []string
-	list := listed
-	if !access {
-		list = strings.Replace(list, "true", "false", 1)
-	}
-	e := &Env{DB: db, Home: home, Now: func() time.Time { return time.Unix(1700000000, 0) }, Run: func(name string, args ...string) ([]byte, error) {
-		ran = append(ran, name+" "+strings.Join(args[:min(len(args), 2)], " "))
-		switch name {
-		case "screencapture":
-			return nil, os.WriteFile(args[len(args)-1], []byte("png"), 0o644)
-		case "codesign":
-			return codesign(args)
-		}
-		return []byte(list), nil
-	}}
+	ran := &[]string{}
+	e := &Env{DB: db, Home: home, Now: func() time.Time { return time.Unix(1700000000, 0) },
+		Helper: &fakeHelper{windows: windowsOf(listed), access: access, ran: ran},
+		Run: func(name string, args ...string) ([]byte, error) {
+			if name == "codesign" {
+				return codesign(args)
+			}
+			return nil, nil
+		}}
 	allowing(e, Answer{Allow: true})
-	return e, &ran
+	return e, ran
 }
 
 func events(t *testing.T, db *sql.DB) []string {
@@ -124,7 +186,7 @@ func TestShotSavesTheWindowAndLeavesOneEvent(t *testing.T) {
 	if _, err := os.Stat(path); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(strings.Join(*ran, "|"), "screencapture -l 7") {
+	if !strings.Contains(strings.Join(*ran, "|"), "getAppState 7") {
 		t.Fatalf("ran %v", *ran)
 	}
 	ev := events(t, e.DB)
@@ -147,56 +209,27 @@ func TestDeniedSaysWhereToAllowIt(t *testing.T) {
 
 func TestDeniedListSaysWhereToAllowItAndThatAnUpdateDropsTheGrant(t *testing.T) {
 	e, _ := env(t, notGranted)
+	e.Helper.(*fakeHelper).err = &computeruse.Error{Code: "permission_denied", Message: "Accessibility is not granted"}
 	_, err := e.list(&rpc.Conn{}, map[string]any{"agent": "a1"})
-	if err == nil || !strings.Contains(err.Error(), "turn Handline on") || !strings.Contains(err.Error(), "add /Applications/Handline.app again") {
+	if err == nil || !strings.Contains(err.Error(), "turn Handline Computer Use on") || !strings.Contains(err.Error(), "add it again") {
 		t.Fatalf("err %v", err)
 	}
 }
 
-func TestUnknownAccessListsAndJudgesTheShotByTheCapture(t *testing.T) {
-	e, _ := env(t, granted)
-	run := e.Run
-	e.Run = func(name string, args ...string) ([]byte, error) {
-		if name == "osascript" {
-			return []byte(strings.Replace(listed, "true", "null", 1)), nil
-		}
-		return run(name, args...)
-	}
-	got, err := e.list(&rpc.Conn{}, map[string]any{"agent": "a1"})
-	if err != nil || len(got.(map[string]any)["windows"].([]Window)) != 2 {
-		t.Fatalf("list %v %v", got, err)
-	}
-	if _, err := shot(e, map[string]any{"agent": "a1", "app": "Finder"}); err != nil {
-		t.Fatalf("shot %v", err)
-	}
-	e.Run = func(name string, args ...string) ([]byte, error) {
-		if name == "screencapture" {
-			return []byte("could not create image from window"), fmt.Errorf("exit status 1")
-		}
-		return []byte(strings.Replace(listed, "true", "null", 1)), nil
-	}
-	if _, err := shot(e, map[string]any{"agent": "a1", "app": "Finder"}); err == nil || !strings.Contains(err.Error(), "could not create image") {
-		t.Fatalf("failed capture with unknown access: %v", err)
-	}
-}
-
 func TestAFailedWindowListReachesTheAgentInWords(t *testing.T) {
-	e, ran := env(t, granted)
-	e.Run = func(name string, args ...string) ([]byte, error) {
-		*ran = append(*ran, name)
-		return []byte("execution error: TypeError: x is not a function (-2700)\n"), fmt.Errorf("exit status 1")
-	}
+	e, _ := env(t, granted)
+	e.Helper.(*fakeHelper).err = &computeruse.Error{Code: "failed", Message: "the helper could not list the windows"}
 	for _, call := range []func() (any, error){
 		func() (any, error) { return e.list(&rpc.Conn{}, map[string]any{"agent": "a1"}) },
 		func() (any, error) { return shot(e, map[string]any{"agent": "a1", "app": "Finder"}) },
 	} {
 		_, err := call()
 		var re *rpc.Error
-		if !errors.As(err, &re) || re.Code == "internal" || re.Message != "could not list the windows: execution error: TypeError: x is not a function (-2700)" {
+		if !errors.As(err, &re) || re.Code == "internal" || re.Message != "the helper could not list the windows" {
 			t.Fatalf("err %#v", err)
 		}
 	}
-	if ev := events(t, e.DB); len(ev) != 1 || !strings.Contains(ev[0], "could not list the windows") {
+	if ev := events(t, e.DB); len(ev) != 1 || !strings.Contains(ev[0], "the helper could not list the windows") {
 		t.Fatalf("events %v", ev)
 	}
 }
@@ -242,14 +275,15 @@ func TestHistoryListsCapturesNewestFirstAndPictureReadsOnlyTheirFile(t *testing.
 }
 
 func TestAShotIsAtPointsUnlessFull(t *testing.T) {
-	pic := shrinktest.Retina(t)
+	pic := retina(t)
 	e, _ := env(t, granted)
-	list := e.Run
-	e.Run = func(name string, args ...string) ([]byte, error) {
-		if name == "screencapture" {
-			return nil, os.WriteFile(args[len(args)-1], pic, 0o644)
+	e.Helper.(*fakeHelper).picture = func(scale any) []byte { // the helper's own scaling stands in: one pixel per point when asked
+		if scale == nil {
+			return pic
 		}
-		return list(name, args...)
+		var b bytes.Buffer
+		_ = png.Encode(&b, image.NewGray(image.Rect(0, 0, 20, 10)))
+		return b.Bytes()
 	}
 	for _, c := range []struct {
 		full bool
@@ -274,7 +308,7 @@ func TestAShotIsAtPointsUnlessFull(t *testing.T) {
 func captures(ran []string) int {
 	n := 0
 	for _, r := range ran {
-		if strings.HasPrefix(r, "screencapture") {
+		if strings.HasPrefix(r, "getAppState") {
 			n++
 		}
 	}
@@ -372,17 +406,7 @@ func TestAWindowNamedAfterAnAllowedAppIsAskedByItsOwnBundle(t *testing.T) {
 }
 
 // windows makes e's window list list, its processes signed as in signed.
-func windows(e *Env, list string) {
-	e.Run = func(name string, args ...string) ([]byte, error) {
-		switch name {
-		case "screencapture":
-			return nil, os.WriteFile(args[len(args)-1], []byte("png"), 0o644)
-		case "codesign":
-			return codesign(args)
-		}
-		return []byte(list), nil
-	}
-}
+func windows(e *Env, list string) { e.Helper.(*fakeHelper).windows = windowsOf(list) }
 
 // A process that names itself with an allowed app's bundle id but is not signed as that app is asked, its title hidden, and offered no
 // Always allow, as it is signed ad hoc. One signed by another team than the kept one is asked too, and offered Always for its own.
@@ -412,7 +436,7 @@ func TestAnAllowedBundleIDOfAnotherSignerIsAsked(t *testing.T) {
 			t.Fatalf("a pid given out: %+v", w)
 		}
 	}
-	if !slices.Equal(titles, []string{"", "Downloads", "", "mine", ""}) || checks != 4 {
+	if !slices.Equal(titles, []string{"", "", "Downloads", "mine", ""}) || checks != 4 {
 		t.Fatalf("titles %q, %d signature checks", titles, checks)
 	}
 	e.Run = run
@@ -490,4 +514,14 @@ func TestIconIsByBundleID(t *testing.T) {
 	if _, err := e.icon(&rpc.Conn{}, map[string]any{"bundle": "-e x"}); err == nil || args != nil {
 		t.Fatalf("bad bundle: %v, ran %v", err, args)
 	}
+}
+
+// retina is a 40x20 picture, as the helper gives when not asked to scale to points.
+func retina(t *testing.T) []byte {
+	t.Helper()
+	var b bytes.Buffer
+	if err := png.Encode(&b, image.NewGray(image.Rect(0, 0, 40, 20))); err != nil {
+		t.Fatal(err)
+	}
+	return b.Bytes()
 }

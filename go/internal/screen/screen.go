@@ -1,6 +1,7 @@
 // Package screen serves screen.list, screen.shot, screen.history, screen.picture, screen.icon and the always list: an agent captures one
-// window through the daemon, never from its own shell, so macOS asks for screen recording once, for Handline, and each capture is kept as
-// an event. A capture of an app a person has not always allowed asks them first.
+// window through the daemon, never from its own shell, and the daemon has the Handline Computer Use helper take it, so macOS asks for
+// screen recording once, for that helper, and each capture is kept as an event. A capture of an app a person has not always allowed asks
+// them first.
 package screen
 
 import (
@@ -16,11 +17,12 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 
 	"github.com/handline/handline/go/data/db"
-	"github.com/handline/handline/go/internal/shrink"
+	"github.com/handline/handline/go/internal/computeruse"
 	"github.com/handline/handline/go/protocol/rpc"
 )
 
@@ -29,9 +31,9 @@ const (
 	Event = "screen.capture"
 )
 
-// Denied is what an agent reads when macOS refuses the capture to Handline. An ad hoc signed app gets a new signature with each update,
+// Denied is what an agent reads when macOS refuses the capture to the helper. An ad hoc signed app gets a new signature with each update,
 // so a grant made for an older build no longer matches while System Settings still shows it on.
-const Denied = "macOS denied screen recording for Handline: in System Settings > Privacy & Security > Screen & System Audio Recording, turn Handline on; if it is on already, remove it with - and add /Applications/Handline.app again, since an update changes the app's signature"
+const Denied = "macOS denied Handline Computer Use the access it needs: in System Settings > Privacy & Security, turn Handline Computer Use on under Accessibility and under Screen & System Audio Recording; if it is on already, remove it with - and add it again from /Applications/Handline.app/Contents/Resources/bin, since an update changes the app's signature"
 
 // Window is one on-screen window. App is its app's name and Bundle its bundle id ("" for an app with none), both read from the window's
 // process, never from the window. A copied bundle id is told apart by the process's signer (always.go).
@@ -57,12 +59,19 @@ type Answer struct {
 	Note  string
 }
 
-// Env is what the methods need. Run runs a command and answers its combined output (exec by default).
+// Helper is the computer-use helper: one call of its protocol, answering the result.
+type Helper interface {
+	Call(method string, params map[string]any) (json.RawMessage, error)
+}
+
+// Env is what the methods need. Run runs a command and answers its combined output (exec by default); Helper reads and captures the
+// windows.
 type Env struct {
-	DB   *sql.DB
-	Home string
-	Run  func(name string, args ...string) ([]byte, error)
-	Now  func() time.Time
+	DB     *sql.DB
+	Home   string
+	Helper Helper
+	Run    func(name string, args ...string) ([]byte, error)
+	Now    func() time.Time
 	// Captured is told each window an agent captured; nil tells no one.
 	Captured func(agent, app, title string)
 	// Ask raises an agent's ask to capture an app that is not always allowed and waits for a person's answer, answered false when nobody
@@ -71,18 +80,6 @@ type Env struct {
 	// Emit puts an event on a topic: screen.always_changed once the always list changes. Nil emits nothing.
 	Emit func(topic, typ string, data map[string]any) error
 }
-
-// listScript lists the on-screen windows front to back (CoreGraphics through JXA, which every Mac has), each with its process's app name
-// and bundle id (AppKit), and says whether screen recording is granted, in one JSON object. JXA does not bind
-// CGPreflightScreenCaptureAccess on its own (macOS 27); access is null when the bind fails.
-const listScript = `ObjC.import('CoreGraphics'); ObjC.import('AppKit');
-var access = null;
-try { ObjC.bindFunction('CGPreflightScreenCaptureAccess', ['bool', []]); access = $.CGPreflightScreenCaptureAccess(); } catch (e) {}
-var l = ObjC.deepUnwrap(ObjC.castRefToObject($.CGWindowListCopyWindowInfo(1|16, 0)));
-JSON.stringify({access: access, windows: l.filter(function(w){return w.kCGWindowLayer===0}).map(function(w){
-var a = $.NSRunningApplication.runningApplicationWithProcessIdentifier(w.kCGWindowOwnerPID);
-var bundle = a.isNil() ? '' : (ObjC.unwrap(a.bundleIdentifier) || ''), name = a.isNil() ? '' : (ObjC.unwrap(a.localizedName) || '');
-return {id: w.kCGWindowNumber, app: name || w.kCGWindowOwnerName, bundle: bundle, pid: w.kCGWindowOwnerPID, title: w.kCGWindowName||''}})})`
 
 func (e *Env) run(name string, args ...string) ([]byte, error) {
 	if e.Run != nil {
@@ -105,24 +102,61 @@ func (e *Env) now() time.Time {
 	return time.Now()
 }
 
-// Windows is the on-screen windows, front to back, and whether macOS lets Handline record the screen (nil: not known). Its error is
-// worded for the agent.
-func (e *Env) Windows() ([]Window, *bool, error) {
-	out, err := e.run("osascript", "-l", "JavaScript", "-e", listScript)
-	if err != nil {
-		return nil, nil, rpc.Refused("could not list the windows: "+cmp.Or(strings.TrimSpace(string(out)), err.Error()), "", "")
+// call is one call of the helper, its refusal worded for the agent: the missing grants as Denied.
+func (e *Env) call(method string, params map[string]any, into any) error {
+	if e.Helper == nil {
+		return rpc.Refused("no computer-use helper is available here", "", "")
 	}
-	var got struct {
-		Access  *bool    `json:"access"`
-		Windows []Window `json:"windows"`
+	out, err := e.Helper.Call(method, params)
+	if err == nil {
+		return json.Unmarshal(out, into)
 	}
-	if err := json.Unmarshal([]byte(strings.TrimSpace(string(out))), &got); err != nil {
-		return nil, nil, rpc.Refused("could not read the window list: "+err.Error(), "", "")
+	var re *computeruse.Error
+	switch {
+	case errors.As(err, &re) && re.Code == "permission_denied":
+		return rpc.Refused(Denied, "", "")
+	case errors.As(err, &re):
+		return rpc.Refused(re.Message, "", "")
 	}
-	return got.Windows, got.Access, nil
+	return rpc.Refused(err.Error(), "", "")
 }
 
-func denied(access *bool) bool { return access != nil && !*access }
+// Windows is the on-screen windows of the running apps, the front app's first. Its error is worded for the agent.
+func (e *Env) Windows() ([]Window, error) {
+	var apps struct {
+		Apps []struct {
+			Name   string `json:"name"`
+			Bundle string `json:"bundleId"`
+			PID    int64  `json:"pid"`
+		} `json:"apps"`
+	}
+	if err := e.call("listApps", nil, &apps); err != nil {
+		return nil, err
+	}
+	var out []Window
+	for _, app := range apps.Apps {
+		var got struct {
+			Windows []struct {
+				ID        int64  `json:"id"`
+				Title     string `json:"title"`
+				Minimized bool   `json:"isMinimized"`
+				Offscreen bool   `json:"isOffscreen"`
+			} `json:"windows"`
+		}
+		if err := e.call("listWindows", map[string]any{"app": appOf(app.PID)}, &got); err != nil {
+			return nil, err
+		}
+		for _, w := range got.Windows {
+			if !w.Minimized && !w.Offscreen {
+				out = append(out, Window{ID: w.ID, App: app.Name, Bundle: app.Bundle, Title: w.Title, PID: app.PID})
+			}
+		}
+	}
+	return out, nil
+}
+
+// appOf names a running process to the helper.
+func appOf(pid int64) string { return "pid:" + strconv.FormatInt(pid, 10) }
 
 var unsafeName = regexp.MustCompile(`[^A-Za-z0-9._-]+`)
 
@@ -150,12 +184,9 @@ func (e *Env) list(c *rpc.Conn, p map[string]any) (any, error) {
 	if _, err := e.own(c, p); err != nil {
 		return nil, err
 	}
-	ws, access, err := e.Windows()
+	ws, err := e.Windows()
 	if err != nil {
 		return nil, err
-	}
-	if denied(access) {
-		return nil, rpc.Refused(Denied, "", "")
 	}
 	apps, _ := Always(e.Home)
 	signed := map[int64]bool{} // one signature check per process per call
@@ -253,7 +284,7 @@ func (e *Env) shot(c *rpc.Conn, p map[string]any) (any, error) {
 		}
 		db.AddEvent(e.DB, agent, Event, kv...)
 	}
-	ws, _, err := e.Windows()
+	ws, err := e.Windows()
 	if err != nil {
 		why := err.Error()
 		var re *rpc.Error
@@ -302,23 +333,43 @@ func (e *Env) shot(c *rpc.Conn, p map[string]any) (any, error) {
 		}
 		path = fmt.Sprintf("%s-%d.png", stem, n)
 	}
-	out, runErr := e.run("screencapture", "-l", fmt.Sprint(w.ID), "-x", path)
-	_, statErr := os.Stat(path)
-	_, access, _ := e.Windows() // unknown access: judged by the capture itself
-	if denied(access) || runErr != nil || statErr != nil {
-		os.Remove(path)
-		why := strings.TrimSpace(string(out))
-		if denied(access) {
-			why = Denied
+	params := map[string]any{"app": appOf(w.PID), "windowId": w.ID}
+	if full, _ := p["full"].(bool); !full {
+		params["screenshotScale"] = 1 // one pixel per point
+	}
+	var state struct {
+		Screenshot *struct {
+			Data   string `json:"data"`
+			Format string `json:"format"`
+		} `json:"screenshot"`
+		Status struct {
+			State   string `json:"state"`
+			Message string `json:"message"`
+		} `json:"screenshotStatus"`
+	}
+	err = e.call("getAppState", params, &state)
+	var picture []byte
+	if err == nil {
+		switch {
+		case state.Screenshot == nil || state.Status.State != "captured":
+			err = rpc.Refused(cmp.Or(captureFailure(state.Status.Message), "the capture failed"), "", "")
+		default:
+			if picture, err = base64.StdEncoding.DecodeString(state.Screenshot.Data); err != nil {
+				err = rpc.Refused("the helper's picture cannot be read", "", "")
+			}
 		}
-		if why == "" {
-			why = "the capture failed"
+	}
+	if err == nil {
+		err = os.WriteFile(path, picture, 0o644)
+	}
+	if err != nil {
+		var re *rpc.Error
+		why := err.Error()
+		if errors.As(err, &re) {
+			why = re.Message
 		}
 		note(*w, "", "failed", why)
-		return nil, rpc.Refused(why, "", "")
-	}
-	if full, _ := p["full"].(bool); !full {
-		shrinkToPoints(path)
+		return nil, err
 	}
 	note(*w, path, "ok", "")
 	if e.Captured != nil {
@@ -327,105 +378,10 @@ func (e *Env) shot(c *rpc.Conn, p map[string]any) (any, error) {
 	return map[string]any{"path": path, "app": w.App, "title": w.Title, "window": w.ID}, nil
 }
 
-// shrinkToPoints scales a capture down to one pixel per point by the resolution screencapture declares in it (144 dpi on a Retina
-// screen). A capture it cannot read stays at device pixels: the picture is still worth more than nothing.
-func shrinkToPoints(path string) {
-	if raw, err := os.ReadFile(path); err == nil {
-		_ = shrink.File(path, shrink.Density(raw))
+// captureFailure is what a failed capture of the helper says to an agent: the missing grant as Denied.
+func captureFailure(message string) string {
+	if strings.Contains(message, "Screen Recording permission") {
+		return Denied
 	}
-}
-
-const maxPicture = 8 << 20
-
-type capture struct {
-	ID         int64  `json:"id"`
-	At         string `json:"at"`
-	Agent      string `json:"agent"`
-	Task       int64  `json:"task"`
-	App        string `json:"app"`
-	Title      string `json:"title"`
-	OK         bool   `json:"ok"`
-	Status     string `json:"status"`
-	Reason     string `json:"reason"`
-	HasPicture bool   `json:"has_picture"`
-}
-
-func (e *Env) history(c *rpc.Conn, p map[string]any) (any, error) {
-	limit := 100
-	if n, ok := rpc.AsInt(p["limit"]); ok && n > 0 {
-		limit = min(int(n), 500)
-	}
-	rows, err := e.DB.Query(`SELECT id, ts, agent, COALESCE(payload, '{}') FROM events WHERE kind = ? ORDER BY id DESC LIMIT ?`, Event, limit)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	out := []capture{}
-	for rows.Next() {
-		var (
-			ts       int64
-			agent, s string
-			cp       capture
-		)
-		if err := rows.Scan(&cp.ID, &ts, &agent, &s); err != nil {
-			return nil, err
-		}
-		var v struct {
-			Agent  string `json:"agent"`
-			Task   int64  `json:"task"`
-			App    string `json:"app"`
-			Title  string `json:"title"`
-			Path   string `json:"path"`
-			OK     bool   `json:"ok"`
-			Status string `json:"status"`
-			Reason string `json:"reason"`
-		}
-		if json.Unmarshal([]byte(s), &v) != nil {
-			continue
-		}
-		cp.At, cp.Agent = time.Unix(ts, 0).UTC().Format(time.RFC3339), cmp.Or(v.Agent, agent)
-		cp.Task, cp.App, cp.Title, cp.OK, cp.Status, cp.Reason = v.Task, v.App, v.Title, v.OK, v.Status, v.Reason
-		_, serr := os.Stat(e.shotPath(v.Path))
-		cp.HasPicture = v.OK && v.Path != "" && serr == nil
-		out = append(out, cp)
-	}
-	return map[string]any{"captures": out}, rows.Err()
-}
-
-// shotPath is the file a recorded path names when it lies under the shots folder, else "".
-func (e *Env) shotPath(path string) string {
-	root := filepath.Join(e.Home, "shots") + string(filepath.Separator)
-	if path == "" || !strings.HasPrefix(filepath.Clean(path), root) {
-		return ""
-	}
-	return filepath.Clean(path)
-}
-
-func (e *Env) picture(c *rpc.Conn, p map[string]any) (any, error) {
-	id, ok := rpc.AsInt(p["id"])
-	if !ok {
-		return nil, rpc.BadRequestError("id is a capture id", "id", rpc.InvalidParams)
-	}
-	var s string
-	if err := e.DB.QueryRow(`SELECT COALESCE(payload, '{}') FROM events WHERE id = ? AND kind = ?`, id, Event).Scan(&s); err != nil {
-		return nil, rpc.NotFoundError("no such capture")
-	}
-	var v struct {
-		Path string `json:"path"`
-	}
-	_ = json.Unmarshal([]byte(s), &v)
-	path := e.shotPath(v.Path)
-	if path == "" {
-		return nil, rpc.NotFoundError("that capture left no picture")
-	}
-	if st, err := os.Stat(path); err != nil {
-		return nil, rpc.NotFoundError("the picture is gone")
-	} else if st.Size() > maxPicture {
-		return nil, rpc.Refused("the picture is larger than 8 MiB", "", "")
-	}
-	b, err := os.ReadFile(path)
-	if err != nil {
-		return nil, rpc.NotFoundError("the picture is gone")
-	}
-	return map[string]any{"mime": "image/png", "data": base64.StdEncoding.EncodeToString(b)}, nil
+	return message
 }

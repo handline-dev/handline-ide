@@ -176,11 +176,11 @@ Dismiss one of the daemon's warnings to the founder (a requests.view alert, a ro
 
 ### `screen.list`
 
-The on-screen windows, front to back: id, app and bundle id, read from each window's process, and the title only for an app always allowed (a title can be a page's or a mail's), else "". Refused when macOS denies screen recording to Handline, saying where to turn it on.
+The on-screen windows of the running apps, the front app's first: id, app and bundle id, read from each window's process by Handline Computer Use, and the title only for an app always allowed (a title can be a page's or a mail's), else "". Refused when macOS denies Handline Computer Use its Accessibility or Screen Recording access, saying where to turn it on.
 
 ### `screen.shot`
 
-Capture one window to a PNG under the home's shots folder for the agent, in the daemon, so macOS asks for screen recording only for Handline. The app's front window, or the window given. An app not on the always list (screen.always) is asked of a person first, as a prompt with source capture that names the app and why, and the call waits for the answer, up to an hour; a daemon restart in between keeps the prompt for the call that asks again with the same ask. Each call leaves one screen.capture event (agent, task held, app, bundle, title, path, ok, status); an ask that was refused or not answered is status refused, with the reason. A refusal says the person's note when there is one; when macOS denies the capture it says where to turn Handline on.
+Capture one window to a PNG under the home's shots folder for the agent, by Handline Computer Use, the helper the daemon starts, so macOS asks for screen recording only for it. The app's front window, or the window given. An app not on the always list (screen.always) is asked of a person first, as a prompt with source capture that names the app and why, and the call waits for the answer, up to an hour; a daemon restart in between keeps the prompt for the call that asks again with the same ask. Each call leaves one screen.capture event (agent, task held, app, bundle, title, path, ok, status); an ask that was refused or not answered is status refused, with the reason. A refusal says the person's note when there is one; when macOS denies the capture it says where to turn Handline Computer Use on.
 
 ### `screen.history`
 

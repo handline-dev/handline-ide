@@ -30,6 +30,7 @@ import (
 	"github.com/handline/handline/go/internal/chats"
 	"github.com/handline/handline/go/internal/chatterm"
 	"github.com/handline/handline/go/internal/chatwrites"
+	"github.com/handline/handline/go/internal/computeruse"
 	"github.com/handline/handline/go/internal/deskrpc"
 	"github.com/handline/handline/go/internal/filerw"
 	"github.com/handline/handline/go/internal/holepunch"
@@ -197,20 +198,21 @@ type Daemon struct {
 	acctMu    sync.Mutex        // one account.changed is made and published at a time, so the topic gets a login's moves in order
 	acctSeq   map[string]uint64 // the number of the last move published for each account
 	prompts   *prompts.Env
-	usageSeen map[string]string // the usage loop's own: each account's row as last told the accounts topic (usageKey); nil before the first look
-	tchan     *termchan.Env     // the terminal channel and the input hold
-	screens   *screenpipe.Hub   // the agents' screen sources, watched and held
-	pages     pageFollows       // the agents' own browsers followed for the page each is on
-	webtabs   *webtab.Tabs      // the desktop app's web tabs an agent can drive
-	presence  *presence.Tracker // who is here now, by their open connections
-	placer    *placement.Placer // the machine each session opens on
-	load      *procload.Tracker // every process and whose it is; nil when the daemon does not watch
-	leases    *leases.Manager   // the port leases and the shared runs' turns
-	runs      *runs.Book        // the shared runs, as the leases and the hook read them
-	holds     *inputhold.Store  // who holds each terminal's input
-	single    *lock.Hold        // the daemon singleton, held while this daemon runs
-	serving   *store.Serving    // the board's serve lock, so no other process migrates it under this daemon
-	stop      chan struct{}     // closed by Close: the spool loop ends
+	usageSeen map[string]string  // the usage loop's own: each account's row as last told the accounts topic (usageKey); nil before the first look
+	tchan     *termchan.Env      // the terminal channel and the input hold
+	screens   *screenpipe.Hub    // the agents' screen sources, watched and held
+	helper    computeruse.Client // the helper that reads and captures another app's window, started on first use
+	pages     pageFollows        // the agents' own browsers followed for the page each is on
+	webtabs   *webtab.Tabs       // the desktop app's web tabs an agent can drive
+	presence  *presence.Tracker  // who is here now, by their open connections
+	placer    *placement.Placer  // the machine each session opens on
+	load      *procload.Tracker  // every process and whose it is; nil when the daemon does not watch
+	leases    *leases.Manager    // the port leases and the shared runs' turns
+	runs      *runs.Book         // the shared runs, as the leases and the hook read them
+	holds     *inputhold.Store   // who holds each terminal's input
+	single    *lock.Hold         // the daemon singleton, held while this daemon runs
+	serving   *store.Serving     // the board's serve lock, so no other process migrates it under this daemon
+	stop      chan struct{}      // closed by Close: the spool loop ends
 	started   time.Time
 	ln        net.Listener
 	local     *rpc.Server
@@ -495,7 +497,7 @@ func (d *Daemon) writeRegistrars() []func(*rpc.Server) {
 		func(s *rpc.Server) { d.hooks.Register(s) },
 		func(s *rpc.Server) { pausewrites.Register(s, nil, d.nodes.Self, d.pauseChanged) },
 		func(s *rpc.Server) {
-			(&screen.Env{DB: d.db, Home: d.cfg.Home, Captured: d.screens.Captured, Ask: d.askCapture,
+			(&screen.Env{DB: d.db, Home: d.cfg.Home, Helper: &d.helper, Captured: d.screens.Captured, Ask: d.askCapture,
 				Emit: func(topic, typ string, data map[string]any) error {
 					_, err := d.hub.Append(stream.Entry{Topic: topic, Type: typ, Data: data})
 					return err
@@ -834,6 +836,7 @@ func (d *Daemon) close() {
 		d.net.close()
 	}
 	d.pages.stopAll()
+	d.helper.Close()
 	d.wg.Wait()
 	if d.envMade != nil {
 		d.envMade.Wait()

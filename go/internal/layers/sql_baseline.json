@@ -55,7 +55,7 @@
   "internal/proposalwrites/secrets.go": {"reads": 1, "writes": 0},
   "internal/proposalwrites/workspace.go": {"reads": 3, "writes": 1},
   "internal/proposalwrites/workspacerules.go": {"reads": 1, "writes": 0},
-  "internal/screen/screen.go": {"reads": 2, "writes": 0},
+  "internal/screen/history.go": {"reads": 2, "writes": 0},
   "internal/sessionrpc/create.go": {"reads": 5, "writes": 3},
   "internal/sessionrpc/jobs.go": {"reads": 1, "writes": 0},
   "internal/sessionrpc/sessionrpc.go": {"reads": 2, "writes": 0},

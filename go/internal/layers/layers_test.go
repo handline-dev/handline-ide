@@ -101,6 +101,7 @@ var layer = map[string]int{
 	"homefiles":              0,
 	"screenpipe":             0,
 	"shrink":                 0,
+	"computeruse":            0,
 	"shrink/shrinktest":      0,
 	"webtab":                 0,
 	"outcome":                0,
