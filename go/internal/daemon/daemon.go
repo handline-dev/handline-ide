@@ -557,6 +557,7 @@ func (d *Daemon) writeRegistrars() []func(*rpc.Server) {
 				env.Emit = d.operationEvent
 				typing := d.typing()
 				env.InterruptTerminal, env.Term = typing.PressEsc, typing.Term // Term: tells a Chat session by it
+				env.ReadChat = d.readChat
 				sessionrpc.Register(s, env)
 			}
 		},
@@ -670,10 +671,7 @@ func (d *Daemon) newServer(transport string) *rpc.Server {
 		d.presence.Register(s)
 	}
 	s.Register("node.handover", rpc.Method{Waits: true, Handler: d.handover}) // a runner's link, or another master's ask: refused elsewhere
-	chatsEnv := chats.Env{Roots: d.personsChats, Self: joined.NodeIDOf(d.cfg.Home), Now: time.Now}
-	if d.nodes != nil {
-		chatsEnv.Machine = d.nodes.Project
-	}
+	chatsEnv := d.chatsEnv()
 	for _, name := range chats.Methods {
 		s.Register(name, rpc.Method{Handler: chatsEnv.Handler(name), Read: true})
 	}

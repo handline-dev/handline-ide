@@ -11,13 +11,13 @@ import (
 	"github.com/handline/handline/go/internal/hlclient"
 )
 
-// chatsCmd is hl chats list|read|search: the person's own Claude Code and Codex chats on the machine that holds them, from chats.*.
+// chatsCmd is hl chats list|read|search|continue: the person's own Claude Code and Codex chats on the machine that holds them, from chats.*.
 func chatsCmd(c *hlclient.Client, args []string) (int, bool) {
 	if len(args) == 0 {
-		return wrongArgs("list, read or search")
+		return wrongArgs("list, read, search or continue")
 	}
 	verb, args := args[0], args[1:]
-	p, ok := parse(args, []string{"--folder", "--since", "--page", "--machine"}, nil, nil)
+	p, ok := parse(args, []string{"--folder", "--since", "--page", "--machine", "--agent"}, nil, nil)
 	if !ok {
 		return 0, false
 	}
@@ -34,6 +34,9 @@ func chatsCmd(c *hlclient.Client, args []string) (int, bool) {
 			return wrongArgs("--since is a number of days, such as 30d")
 		}
 		params["since_days"] = days
+	}
+	if verb == "continue" {
+		return chatsContinue(c, p, params)
 	}
 	var method string
 	switch verb {
@@ -62,7 +65,7 @@ func chatsCmd(c *hlclient.Client, args []string) (int, bool) {
 		}
 		params["words"] = p.pos
 	default:
-		return wrongArgs("list, read or search, not %s", verb)
+		return wrongArgs("list, read, search or continue, not %s", verb)
 	}
 	got, err := c.Call(method, params)
 	if err != nil {
@@ -105,4 +108,30 @@ func chatsSearchText(got obj) string {
 		fmt.Fprintf(&b, "%s page %d: %s\n", str(h, "id"), num(h, "page"), str(h, "line"))
 	}
 	return b.String()
+}
+
+// chatsContinue is hl chats continue <id> [--agent <name>]: the agent (the one running this, unless named) takes over the chat from a
+// note made from it and restarts fresh from it.
+func chatsContinue(c *hlclient.Client, p parsed, params map[string]any) (int, bool) {
+	if len(p.pos) != 1 {
+		return 0, false
+	}
+	agent, _ := p.opt("--agent")
+	if agent == "" {
+		agent = c.CurrentAgent()
+	}
+	if agent == "" {
+		fmt.Fprintln(os.Stderr, "hl chats continue: name the agent with --agent: $HANDLINE_AGENT is unset")
+		return 1, true
+	}
+	params["agent"], params["chat"], params["request_id"] = agent, p.pos[0], newRequestID()
+	delete(params, "folder")
+	delete(params, "since_days")
+	got, err := c.Call("chats.continue", params)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "hl chats continue: %v\n", err)
+		return 1, true
+	}
+	fmt.Println(str(got, "said"))
+	return 0, true
 }

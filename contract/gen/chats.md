@@ -8,6 +8,7 @@ A method marked write takes a required `request_id`. Framing, roles, errors and 
 | `chats.list` | agent |  | `machine?`, `folder?`, `since_days?` | `{chats}` | `bad_request` |  | not cached |
 | `chats.read` | agent |  | `machine?`, `id`, `page?` | `{id, tool, folder, title, pages, page, text}` | `bad_request` |  | not cached |
 | `chats.search` | agent |  | `machine?`, `words`, `folder?`, `since_days?` | `{hits}` | `bad_request` |  | not cached |
+| `chats.continue` | agent | yes | `agent`, `chat`, `machine?`, `request_id` | `Accepted` | `bad_request`, `refused`, `not_found` | terminal_lock, state | decided: continue chat |
 
 ### `chats.list`
 
@@ -20,4 +21,8 @@ One page of a person's chat, condensed: what the person and the agent said in or
 ### `chats.search`
 
 The condensed lines of a person's chats that hold every one of the words (any case), with the chat's id and the page the line is on; at most 30. Read only.
+
+### `chats.continue`
+
+An agent takes over one of the person's own chats: a handoff note is written from it and the agent restarts fresh from that note. The note is written from the chat's condensed form (the newest pages, what chats.read gives) outside any session, on one of Handline's accounts, never on the person's own login. It ends with where the chat is and the command that reads it. When no note can be made (the writer failed, no account has room, or the chat holds too little text) the agent starts from a short record naming the chat, its folder and the read commands instead. The restart waits for a turn under way to end, as session.restart with force does; an agent asking for itself is restarted once its turn ends. Its work folder stays its own worktree. A chat id no chat has is refused (bad_request). The agent's event chat_continued records the chat and whether a note was made.
 

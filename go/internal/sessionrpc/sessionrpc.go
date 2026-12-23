@@ -17,6 +17,7 @@ import (
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/states"
 	"github.com/handline/handline/go/data/team"
+	"github.com/handline/handline/go/internal/chatcontinue"
 	"github.com/handline/handline/go/internal/inputhold"
 	"github.com/handline/handline/go/internal/jobadopt"
 	"github.com/handline/handline/go/internal/outcome"
@@ -93,6 +94,11 @@ type Env struct {
 	// turn under way. CancelMove drops the move it keeps. nil serves no agent.move_now, no agent.move_cancel.
 	MoveNow    func(call Call, agent, account, model string, stop func() error) (ok bool, said string, err error)
 	CancelMove func(call Call, agent string) (ok bool, said string, err error)
+	// ContinueChat has the agent take over a person's own chat (id, on machine "" for this daemon's) from a handoff note made from it, and
+	// restarts it fresh from that; nil serves no chats.continue.
+	ContinueChat func(call Call, agent, chat, machine string) (ok bool, said string, err error)
+	// ReadChat is a page of a person's chat, on this machine or another (chats.read); ContinueChat reads through it.
+	ReadChat func(machine, id string, page int) (chatcontinue.Page, error)
 	// SwitchNow moves an agent waiting at its wall to the account a person chose past the room test, "" for the closest (a switch_offer); nil serves no agent.switch_now.
 	SwitchNow func(call Call, agent, account string) (ok bool, said string, err error)
 	// ForceStart lets an agent's work the machine's load holds go past the limits once; nil serves no agent.force_start.
@@ -141,6 +147,9 @@ func Register(s *rpc.Server, e *Env) {
 	}
 	if e.CancelMove != nil {
 		s.Register("agent.move_cancel", rpc.Method{Waits: true, Handler: e.moveCancel})
+	}
+	if e.ContinueChat != nil {
+		s.Register("chats.continue", rpc.Method{Waits: true, Handler: e.continueChat})
 	}
 	if e.SwitchNow != nil {
 		s.Register("agent.switch_now", rpc.Method{Waits: true, Handler: e.switchNow})
@@ -311,6 +320,18 @@ func (e *Env) moveNow(c *rpc.Conn, params map[string]any) (any, error) {
 			}
 			return e.InterruptTerminal(c, agent)
 		}))
+	})
+}
+
+// continueChat is chats.continue.
+func (e *Env) continueChat(c *rpc.Conn, params map[string]any) (any, error) {
+	chat, _ := params["chat"].(string)
+	if chat == "" {
+		return nil, rpc.BadParam("chat is the id of a chat from hl chats list", "chat")
+	}
+	machine, _ := params["machine"].(string)
+	return e.run(c, "chats.continue", params, func(call Call, agent string) (map[string]any, error) {
+		return done(e.ContinueChat(call, agent, chat, machine))
 	})
 }
 

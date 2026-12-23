@@ -8,6 +8,7 @@ import (
 
 	"github.com/handline/handline/go/agentctl/term"
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/internal/chatcontinue"
 	"github.com/handline/handline/go/internal/nodes"
 	"github.com/handline/handline/go/internal/sessionrpc"
 	"github.com/handline/handline/go/kit/addr"
@@ -16,6 +17,7 @@ import (
 	"github.com/handline/handline/go/scheduler/lifecycle"
 	"github.com/handline/handline/go/scheduler/loadgate"
 	"github.com/handline/handline/go/scheduler/pause"
+	"github.com/handline/handline/go/taskboard/rulesfold"
 )
 
 // SessionRPC is the env of the session methods over the lifecycle: session.start, wake, stop, restart, park and interrupt.
@@ -30,7 +32,35 @@ func (p *Parts) SessionRPC(cfg Config) *sessionrpc.Env {
 		env.LeadLogins.Runners = cfg.Nodes.LoggedIn
 	}
 	env.MoveWorkspace = p.moveWorkspace(cfg)
+	env.ContinueChat = p.continueChat(cfg, c, env)
 	return env
+}
+
+// continueChat is chats.continue: the note is written on one of Handline's own claude accounts that person has room on, as the rules
+// fold chooses one, and the restart is the one a person asks for with force, which waits for the turn under way.
+func (p *Parts) continueChat(cfg Config, c controls, env *sessionrpc.Env) func(sessionrpc.Call, string, string, string) (bool, string, error) {
+	folds := rulesFold(cfg, p.db, p.LC.usage)
+	return func(call sessionrpc.Call, agent, chat, machine string) (bool, string, error) {
+		if env.ReadChat == nil {
+			return false, "", errors.New("this daemon does not read chats")
+		}
+		take := &chatcontinue.Env{DB: p.db, Handoff: p.LC.Handoff, Read: env.ReadChat, Log: cfg.Log,
+			Model: func(agent string) (rulesfold.Model, bool) {
+				person, err := addr.OwnerOf(p.db, agent)
+				if err != nil {
+					cfg.Log("chat takeover %s: whose accounts are whose was not read: %v", agent, err)
+					return nil, false
+				}
+				return folds.Model(person)
+			},
+			Restart: func(agent string, person bool) (bool, string, error) {
+				const fresh, force = true, true
+				return c.Restart(sessionrpc.Call{Person: person, By: call.By}, agent, fresh, force)
+			},
+			Later: func(fn func()) { go fn() }}
+		_, ok, said, err := take.Continue(agent, chat, machine, call.Person)
+		return ok, said, err
+	}
 }
 
 // prepareLaunch is session.launch_prepare: lifecycle.Launcher.Prepare for the terminal that asked.

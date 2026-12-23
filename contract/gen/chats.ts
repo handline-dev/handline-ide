@@ -1,6 +1,6 @@
 // Generated from contract/spec/ by contract/generate.py; do not edit.
 /* eslint-disable */
-import type { Role, Topic, WriteKind } from './core.ts';
+import type { Accepted, RequestId, Role, Topic, Who, WriteKind } from './core.ts';
 
 export interface ChatsMethods {
   "chats.list": { params: {
@@ -49,12 +49,19 @@ export interface ChatsMethods {
       line: string;
     }[];
   } };
+  "chats.continue": { params: {
+  agent: Who;
+  chat: string;
+  machine?: string;
+  request_id: RequestId;
+}; result: Accepted };
 }
 
 export const CHATS_METHODS: { [K in keyof ChatsMethods]: { role: Role; callers: Role[] | null; write: boolean; since: number } } = {
   "chats.list": { role: "agent", callers: null, write: false, since: 1 },
   "chats.read": { role: "agent", callers: null, write: false, since: 1 },
   "chats.search": { role: "agent", callers: null, write: false, since: 1 },
+  "chats.continue": { role: "agent", callers: null, write: true, since: 1 },
 };
 
 /** x-app-cache of each read (x-app in core.json). */
@@ -65,5 +72,6 @@ export const CHATS_APP_CACHE: { [K in "chats.list" | "chats.read" | "chats.searc
 };
 
 /** x-app-write of each write (x-app in core.json). */
-export const CHATS_APP_WRITES: { [K in never]: { kind: WriteKind; label: string } | false } = {
+export const CHATS_APP_WRITES: { [K in "chats.continue"]: { kind: WriteKind; label: string } | false } = {
+  "chats.continue": {"kind": "decided", "label": "continue chat"},
 };
