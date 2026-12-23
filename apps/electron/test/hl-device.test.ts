@@ -38,7 +38,6 @@ test('device failures use a recognised refusal and never display the command or 
 
 test('device watchdogs allow the CLI network and retry budgets to finish', () => {
   assert.ok(deviceTimeouts.join > 10_000 + 5_000 + 30_000 + 2 * 60_000);
-  assert.ok(deviceTimeouts.signIn > 5_000);
   assert.ok(deviceTimeouts.leave > 60_000 + 5_000);
   assert.equal(deviceTimeouts.logout, 0);
 });

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import type { NavigateTo } from '@handline/app-core/shared';
 import { makeApi, type Ipc } from '#src/api.ts';
 import { Cli, CHANNELS, Connection, fromWindow, Settings, Update, type Sender } from '#src/bridge.ts';
-import { browserSignIn, BrowserSignInCancelled } from '#src/browser-signin.ts';
+import { browserSignIn } from '#src/browser-signin.ts';
 import { ClusterCalls } from '#src/cluster-calls.ts';
 import { UpdateChannelCalls } from '#src/update-calls.ts';
 
@@ -133,7 +133,7 @@ test('follow and the update check only from the window', async () => {
   assert.deepEqual(seen, ['check']);
 });
 
-test('the page lists, joins, signs in with an invite, leaves and takes over clusters only from the window and with the right arguments', async () => {
+test('the page lists, joins, leaves and takes over clusters only from the window and with the right arguments', async () => {
   const seen: unknown[] = [];
   const finished: boolean[] = [];
   let useBrowser = false;
@@ -145,17 +145,11 @@ test('the page lists, joins, signs in with an invite, leaves and takes over clus
       seen.push(i);
       return blue;
     },
-    signIn: async (link, provider) => {
-      if (link.endsWith('/cancelled')) throw new BrowserSignInCancelled('Not signed in');
-      if (provider === 'github') throw new Error('Not signed in');
-      return provider ? 'mina.k@example.com' : '';
-    },
     browserCode: async (provider) => {
       if (useBrowser) return browserSignIn({ server: 'https://a.test', provider, open: () => undefined });
       if (provider === 'github') throw new Error('Not signed in');
       return { code: 'one-time', verifier: 'v', finish: (ok) => void finished.push(ok) };
     },
-    decline: async (link) => void seen.push(`decline ${link}`),
     leave: async (id) => void seen.push(id),
     promote: async (id) => {
       if (id !== 'abcd0123') throw new Error('this machine keeps no copy of the board');
@@ -176,21 +170,6 @@ test('the page lists, joins, signs in with an invite, leaves and takes over clus
   });
   const INVITE = 'https://handline.dev/join/t1';
   assert.deepEqual(await c.join(top, { link: INVITE, name: 'Mina K' }), { ok: true, ...blue });
-  assert.deepEqual(await c.signIn(top, { link: INVITE }), { ok: true, email: '' });
-  assert.deepEqual(await c.signIn(top, { link: INVITE, provider: 'google' }), { ok: true, email: 'mina.k@example.com' });
-  assert.deepEqual(await c.signIn(top, { link: INVITE, provider: 'github' }), {
-    ok: false,
-    code: 'cannot_sign_in',
-    message: 'Not signed in',
-  });
-  assert.equal((await c.signIn(top, { link: INVITE, provider: 'apple' })).ok, false);
-  assert.equal((await c.signIn(top, { provider: 'google' })).ok, false);
-  assert.deepEqual(await c.signIn(top, { link: `${INVITE}/cancelled`, provider: 'google' }), {
-    ok: false,
-    code: 'cancelled',
-    message: 'Not signed in',
-  });
-  assert.equal((await c.signIn(evil, { link: INVITE, provider: 'google' })).ok, false);
   assert.deepEqual(await c.browserCode(top, 'google'), { ok: true, code: 'one-time', verifier: 'v' });
   assert.deepEqual(await c.browserCode(top, 'github'), { ok: false, code: 'cannot_sign_in', message: 'Not signed in' });
   assert.equal((await c.browserCode(top, 'apple')).ok, false);
@@ -205,18 +184,10 @@ test('the page lists, joins, signs in with an invite, leaves and takes over clus
   assert.deepEqual(c.browserCancel(top), { ok: true });
   assert.deepEqual(await pending, { ok: false, code: 'cancelled', message: 'Not signed in' });
   assert.deepEqual(finished, [true]);
-  assert.deepEqual(await c.decline(top, INVITE), { ok: true });
-  assert.equal((await c.decline(top, 7)).ok, false);
-  assert.equal((await c.decline(evil, INVITE)).ok, false);
   assert.deepEqual(await c.leave(top, 'abcd0123'), { ok: true });
   assert.equal((await c.leave(top, '../x')).ok, false);
   assert.equal((await c.leave(evil, 'abcd0123')).ok, false);
-  assert.deepEqual(seen, [
-    { address: 'a.ts.net', code: 'c' },
-    { link: 'https://handline.dev/join/t1', name: 'Mina K' },
-    `decline ${INVITE}`,
-    'abcd0123',
-  ]);
+  assert.deepEqual(seen, [{ address: 'a.ts.net', code: 'c' }, { link: 'https://handline.dev/join/t1', name: 'Mina K' }, 'abcd0123']);
   assert.deepEqual(await c.promote(top, 'abcd0123'), { ok: true, number: 2, handed_over: true });
   assert.deepEqual(await c.promote(top, '0000ffff'), {
     ok: false,

@@ -25,25 +25,16 @@ import { joinedOf, ledOf, masterNodeAt, masterTransport, removedOf } from '#src/
 import { ownJoinApp, type OwnAround } from '#src/own-join-app.ts';
 import { ShellNotes } from '#src/notes.ts';
 import { keepMachines } from '#src/preview.ts';
-import { browserSignIn, type BrowserCode } from '#src/browser-signin.ts';
+import { browserSignIn } from '#src/browser-signin.ts';
 import { ClusterCalls } from '#src/cluster-calls.ts';
 import { updatingOf } from '#src/app-state.ts';
-import { ownServer, signedInAs } from '#src/invite.ts';
+import { ownServer } from '#src/invite.ts';
 import { fakeAccount, serveAccount } from '#src/account-app.ts';
 
-/** hl's joins on an engine's home: a link's, an invite's as a named person, and an invite's sign-in alone (the email it printed); and the
- * leave of an invite's membership, which asks the account server again for up to a minute. */
+/** hl's joins on an engine's home and the leave of an invite's membership, which asks the account server again for up to a minute. */
 const hlJoins = (hl: string) => ({
   join: (link: string, home: string, name?: string) =>
     hlDevice(hl, { operation: 'join', home }, ['join', link, '--non-interactive', ...(name ? ['--name', name] : [])]).then(() => undefined),
-  signIn: async (link: string, home: string, got?: BrowserCode) => {
-    const code = got ? ['--code', got.code, '--code-verifier', got.verifier] : [];
-    const email = signedInAs(
-      await hlDevice(hl, { operation: 'signIn', home }, ['join', link, '--sign-in-only', '--non-interactive', ...code]),
-    );
-    if (!email) throw new Error('the sign-in named no account');
-    return email;
-  },
   leave: (home: string) => hlDevice(hl, { operation: 'leave', home }, ['leave']).then(() => undefined),
 });
 
@@ -103,13 +94,11 @@ export function serveClusters(o: {
       return masterNodeAt(u.searchParams.get('host') ?? '', u.searchParams.get('fp') ?? '');
     },
     join: hl.join,
-    signIn: hl.signIn,
     leaveMembership: hl.leave,
     logoutLocalAccounts: async (home) => {
       const login = await o.loginPath();
       await hlDevice(o.hl, { operation: 'logout', home, path: login.path }, ['logout-local-accounts']);
     },
-    browserCode: (server, provider, wait) => browserSignIn({ server, provider, open: (url) => shell.openExternal(url), wait }),
     joined: (home, port) => joinedOf(os.homedir(), home) ?? (port ? ledOf(os.homedir(), home, `127.0.0.1:${port}`) : null),
     store: (home) => protectedDir(os.homedir(), home),
     removed: (home) => removedOf(os.homedir(), home),
@@ -149,17 +138,10 @@ export function serveClusters(o: {
             o.send(fakes);
             return c;
           },
-          // The fake sign-in answers as a browser sign-in would, after a moment; a fresh sheet starts signed out.
-          signIn: async (_link, provider) => {
-            if (!provider) return '';
-            await new Promise((r) => setTimeout(r, 600));
-            return 'mina.k@example.com';
-          },
           browserCode: async () => {
             await new Promise((r) => setTimeout(r, 600));
             return { code: 'fake-code', verifier: 'fake-verifier', finish: () => undefined };
           },
-          decline: async () => {},
           leave: async (id) => {
             const gone = fakes.find((c) => c.id === id);
             if (gone) note(`Left ${gone.name}`);
@@ -171,10 +153,8 @@ export function serveClusters(o: {
       : {
           list: listed,
           join: (i) => clusters.join(i),
-          signIn: (link, provider) => clusters.signInInvite(link, provider),
           browserCode: (provider) =>
             browserSignIn({ server: ownServer(process.env.HANDLINE_ACCOUNT_SERVER), provider, open: (url) => shell.openExternal(url) }),
-          decline: (link) => clusters.declineInvite(link),
           leave: (id) => clusters.leave(id),
           promote: (id) => clusters.promote(id),
         },
@@ -192,11 +172,9 @@ export function serveClusters(o: {
 function bindClusterCalls(calls: ClusterCalls): void {
   ipcMain.handle(CHANNELS.clusters, (e) => calls.list(e));
   ipcMain.handle(CHANNELS.joinCluster, (e, arg) => calls.join(e, arg));
-  ipcMain.handle(CHANNELS.inviteSignIn, (e, arg) => calls.signIn(e, arg));
   ipcMain.handle(CHANNELS.browserSignIn, (e, arg) => calls.browserCode(e, arg));
   ipcMain.handle(CHANNELS.browserSignInCancel, (e) => calls.browserCancel(e));
   ipcMain.handle(CHANNELS.browserSignInDone, (e, arg) => calls.browserDone(e, arg));
-  ipcMain.handle(CHANNELS.inviteDecline, (e, arg) => calls.decline(e, arg));
   ipcMain.handle(CHANNELS.leaveCluster, (e, arg) => calls.leave(e, arg));
   ipcMain.handle(CHANNELS.promoteCluster, (e, arg) => calls.promote(e, arg));
 }

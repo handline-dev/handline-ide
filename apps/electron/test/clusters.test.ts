@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import type { ConnectionState } from '@handline/client';
-import { browserSignInCancel, BrowserSignInCancelled } from '#src/browser-signin.ts';
+import { inviteId, inviteOf } from '#src/invite.ts';
 import { Clusters, engineHome, type ClusterDeps, type Engine, type MasterLink } from '#src/clusters.ts';
 import { engineCmd } from '#src/engine-cmd.ts';
 import type { Settings } from '#src/mode.ts';
@@ -33,25 +33,11 @@ function world() {
   let refuse = '';
   const removed = new Map<string, string[]>();
   const notes: string[] = [];
-  const signIns: { home: string; code?: string }[] = [];
-  const finished: boolean[] = [];
   const membershipsLeft: string[] = [];
-  let codes = 0;
   const d: ClusterDeps = {
     home: path.join(root, 'home'),
     file: { read: () => structuredClone(kept), write: (s) => void (kept = structuredClone(s)) },
     masterNode: async () => 'n-master', // every link here reaches the same master, by whatever address
-    signIn: async (link, home, got) => {
-      if (refuse) throw new Error(refuse);
-      assert.equal(link, INVITE);
-      signIns.push({ home, code: got && `${got.code} ${got.verifier}` });
-      return 'mina.k@example.com';
-    },
-    browserCode: async (server, provider) => ({
-      code: `${server}|${provider}|${++codes}`,
-      verifier: 'v',
-      finish: (ok) => void finished.push(ok),
-    }),
     leaveMembership: async (home) => void membershipsLeft.push(home),
     logoutLocalAccounts: async (home) => {
       assert.ok(fs.existsSync(home), 'logout runs while the engine home still exists');
@@ -140,8 +126,6 @@ function world() {
   };
   return {
     d,
-    signIns,
-    finished,
     membershipsLeft,
     kept: () => kept,
     engines,
@@ -537,44 +521,11 @@ test("the own home, once joined, says what this app runs and gives back what its
   assert.deepEqual(app(), { version: '0.1.16', ready: '0.1.17', channel: 'stable', own: 'stable' });
 });
 
-test("an invite signs in on a home of its own, found again by its ticket, and joins there with the name, never on this Mac's own home", async () => {
-  const w = world();
-  const c = new Clusters(w.d);
-  assert.equal(await c.signInInvite(INVITE), '', 'nothing kept and no provider: nothing is made');
-  assert.equal(w.signIns.length, 0);
-  await assert.rejects(c.join({ link: INVITE, name: 'Mina K' }), /Sign in first/);
-  const [a, b] = await Promise.all([c.signInInvite(INVITE, 'github'), c.signInInvite(INVITE, 'google')]);
-  assert.deepEqual([a, b], ['mina.k@example.com', 'mina.k@example.com']);
-  assert.equal(w.signIns.length, 1, 'a second press waits on the sign-in under way');
-  await assert.rejects(c.join({ link: INVITE }), /Name needed/);
-  const home = w.signIns[0].home;
-  assert.equal(path.dirname(home), `${w.d.home}-clusters`);
-  assert.equal(w.signIns[0].code, 'https://accounts.test|github|1 v');
-  assert.deepEqual(w.finished, [true], 'the browser is told the code signed in');
-  assert.equal(await c.signInInvite(INVITE), 'mina.k@example.com', 'the sheet opened again finds the kept sign-in');
-  assert.deepEqual(w.signIns[1], { home, code: undefined });
-  const checkKept = w.d.signIn;
-  w.d.signIn = async () => {
-    throw new Error('the kept sign-in could not be checked');
-  };
-  const waiting = c.signInInvite(INVITE, 'github');
-  browserSignInCancel();
-  await assert.rejects(waiting, BrowserSignInCancelled);
-  assert.equal(fs.existsSync(home), true);
-  w.d.signIn = checkKept;
-  const got = await c.join({ link: INVITE, name: 'Mina K' });
-  assert.equal(engineHome(w.d.home, got.id), home);
-  assert.deepEqual(
-    w.kept().clusters?.map((k) => k.id),
-    [got.id],
-  );
-  await assert.rejects(c.signInInvite(INVITE, 'google'), /already in that cluster/);
-});
-
 test('leaving a cluster joined by an invite takes the person out at its master and ends their membership from here', async () => {
   const w = world();
   const c = new Clusters(w.d);
-  await c.signInInvite(INVITE, 'google');
+  const id = inviteId(inviteOf(INVITE)!);
+  fs.mkdirSync(engineHome(w.d.home, id), { recursive: true });
   const got = await c.join({ link: INVITE, name: 'Mina K' });
   await settle();
   const home = engineHome(w.d.home, got.id);
@@ -583,27 +534,4 @@ test('leaving a cluster joined by an invite takes the person out at its master a
   assert.deepEqual(w.links[0].calls, [['person.leave', { request_id: `leave-person-${got.id}` }]]);
   assert.deepEqual(w.membershipsLeft, [home]);
   assert.equal(fs.existsSync(home), false);
-});
-
-test('a refused invite sign-in leaves no home behind', async () => {
-  const w = world();
-  const c = new Clusters(w.d);
-  w.refuse('invalid_invite');
-  await assert.rejects(c.signInInvite(INVITE, 'google'), /invalid_invite/);
-  assert.deepEqual(w.finished, [false], 'the browser is shown the error page');
-  assert.equal(fs.existsSync(`${w.d.home}-clusters`) && fs.readdirSync(`${w.d.home}-clusters`).length > 0, false);
-});
-
-test('a declined invite drops the sign-in kept for it, and a joined one is left alone', async () => {
-  const w = world();
-  const c = new Clusters(w.d);
-  await c.signInInvite(INVITE, 'google');
-  const home = w.signIns[0].home;
-  await c.declineInvite(INVITE);
-  assert.equal(fs.existsSync(home), false);
-  await c.signInInvite(INVITE, 'google');
-  const got = await c.join({ link: INVITE, name: 'Mina K' });
-  await c.declineInvite(INVITE);
-  assert.equal(fs.existsSync(engineHome(w.d.home, got.id)), true);
-  await assert.rejects(c.declineInvite('https://example.com/nope'), /not an invite link/);
 });

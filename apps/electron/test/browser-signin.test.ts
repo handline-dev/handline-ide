@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { browserSignIn, browserSignInCancel, BrowserSignInCancelled } from '#src/browser-signin.ts';
-import { inviteId, inviteOf, ownServer, signedInAs } from '#src/invite.ts';
+import { inviteId, inviteOf, ownServer } from '#src/invite.ts';
 
 /** Opens the browser as the account server would send it back: to redirect_uri with `back`'s query and the state; `page` gets where
  * the listener then sends the browser on to. */
@@ -147,8 +147,6 @@ test('an invite link reads its ticket and account server; anything else is no in
   assert.equal(inviteOf('https://handline.dev/join/tk1#as=javascript%3Aalert(1)'), null);
   assert.equal(inviteOf('https://handline.dev/join/tk1#as=http%3A%2F%2Fevil.example'), null);
   assert.match(inviteId({ ticket: 'tk1', server: '' }), /^[0-9a-f]{8}$/);
-  assert.equal(signedInAs('signed in as mina.k@example.com\n'), 'mina.k@example.com');
-  assert.equal(signedInAs('something else\n'), '');
 });
 
 test("the own master signs in at $HANDLINE_ACCOUNT_SERVER when it is safe to send a browser to, else at Handline's own", () => {

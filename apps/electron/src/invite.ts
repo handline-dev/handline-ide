@@ -35,6 +35,3 @@ export const ownServer = (env: string | undefined): string => (env && secure(env
 
 /** The cluster id an invite's engine home and kept entry take. */
 export const inviteId = (i: Invite): string => crypto.createHash('sha256').update(i.ticket).digest('hex').slice(0, 8);
-
-/** The email `hl device join <invite> --sign-in-only` printed; '' when it printed none. */
-export const signedInAs = (out: string): string => /^signed in as (?<email>\S+)$/m.exec(out)?.groups?.email ?? '';

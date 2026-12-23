@@ -8,12 +8,8 @@ export interface ClusterDeps {
   list(): ShellCluster[];
   /** Joins the cluster the link names; rejects with a sentence when it cannot. */
   join(i: OfferInput): Promise<ShellCluster>;
-  /** An invite link's sign-in: the email kept for it, else with a provider a new browser sign-in; '' with neither. */
-  signIn(link: string, provider?: 'google' | 'github'): Promise<string>;
   /** A browser sign-in at the own master's account server with `provider`: the one-time code it comes back with. */
   browserCode(provider: 'google' | 'github'): Promise<BrowserSignIn>;
-  /** Drops an invite this Mac signed in for but did not join: the sign-in kept for it goes. */
-  decline(link: string): Promise<void>;
   /** Leaves that cluster; rejects with a sentence when it cannot. */
   leave(id: string): Promise<void>;
   /** Makes this Mac that cluster's master (node.promote on its engine); rejects with the engine's reason when it cannot. */
@@ -56,19 +52,6 @@ export class ClusterCalls {
       return { ok: false, code: 'cannot_join', message: clusterFailure(err, clusterMessages.join) };
     }
   }
-  async signIn(e: Sender, arg: unknown): Promise<{ ok: true; email: string } | Fail<'bad_request' | 'cannot_sign_in' | 'cancelled'>> {
-    if (!fromWindow(e, this.origin)) return bad('not from the app window');
-    const o = (typeof arg === 'object' && arg !== null ? arg : {}) as Record<string, unknown>;
-    const { link, provider } = o;
-    if (typeof link !== 'string' || link.length > MAX_OFFER || (provider !== undefined && provider !== 'google' && provider !== 'github'))
-      return bad("inviteSignIn takes { link, provider?: 'google' | 'github' }");
-    try {
-      return { ok: true, email: await this.d.signIn(link, provider) };
-    } catch (err) {
-      if (err instanceof BrowserSignInCancelled) return { ok: false, code: 'cancelled', message: 'Not signed in' };
-      return { ok: false, code: 'cannot_sign_in', message: clusterFailure(err, clusterMessages.signIn) };
-    }
-  }
   async browserCode(e: Sender, arg: unknown): Promise<({ ok: true } & BrowserCode) | Fail<'bad_request' | 'cannot_sign_in' | 'cancelled'>> {
     if (!fromWindow(e, this.origin)) return bad('not from the app window');
     if (arg !== 'google' && arg !== 'github') return bad("browserSignIn takes 'google' or 'github'");
@@ -96,16 +79,6 @@ export class ClusterCalls {
     this.redeeming.delete(o.code as string);
     finish(o.ok);
     return { ok: true };
-  }
-  async decline(e: Sender, arg: unknown): Promise<Reply | Fail<'cannot_decline'>> {
-    if (!fromWindow(e, this.origin)) return bad('not from the app window');
-    if (typeof arg !== 'string' || arg.length > MAX_OFFER) return bad('inviteDecline takes an invite link');
-    try {
-      await this.d.decline(arg);
-      return { ok: true };
-    } catch (err) {
-      return { ok: false, code: 'cannot_decline', message: clusterFailure(err, clusterMessages.decline) };
-    }
   }
   async leave(e: Sender, arg: unknown): Promise<Reply | Fail<'cannot_leave'>> {
     if (!fromWindow(e, this.origin)) return bad('not from the app window');

@@ -31,8 +31,6 @@ export const CHANNELS = {
   clusters: 'handline:clusters',
   account: 'handline:account',
   joinCluster: 'handline:joinCluster',
-  inviteSignIn: 'handline:inviteSignIn',
-  inviteDecline: 'handline:inviteDecline',
   browserSignIn: 'handline:browserSignIn',
   browserSignInCancel: 'handline:browserSignInCancel',
   browserSignInDone: 'handline:browserSignInDone',
