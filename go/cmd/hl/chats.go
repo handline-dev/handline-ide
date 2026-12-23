@@ -1,0 +1,108 @@
+package main
+
+import (
+	"fmt"
+	"os"
+	"strconv"
+	"strings"
+	"text/tabwriter"
+	"time"
+
+	"github.com/handline/handline/go/internal/hlclient"
+)
+
+// chatsCmd is hl chats list|read|search: the person's own Claude Code and Codex chats on the machine that holds them, from chats.*.
+func chatsCmd(c *hlclient.Client, args []string) (int, bool) {
+	if len(args) == 0 {
+		return wrongArgs("list, read or search")
+	}
+	verb, args := args[0], args[1:]
+	p, ok := parse(args, []string{"--folder", "--since", "--page", "--machine"}, nil, nil)
+	if !ok {
+		return 0, false
+	}
+	params := map[string]any{}
+	if v, has := p.opt("--machine"); has {
+		params["machine"] = v
+	}
+	if v, has := p.opt("--folder"); has {
+		params["folder"] = v
+	}
+	if v, has := p.opt("--since"); has {
+		days, err := strconv.Atoi(strings.TrimSuffix(v, "d"))
+		if err != nil {
+			return wrongArgs("--since is a number of days, such as 30d")
+		}
+		params["since_days"] = days
+	}
+	var method string
+	switch verb {
+	case "list":
+		method = "chats.list"
+		if len(p.pos) != 0 {
+			return 0, false
+		}
+	case "read":
+		method = "chats.read"
+		if len(p.pos) != 1 {
+			return 0, false
+		}
+		params["id"] = p.pos[0]
+		if v, has := p.opt("--page"); has {
+			page, err := strconv.Atoi(v)
+			if err != nil {
+				return wrongArgs("--page is a number")
+			}
+			params["page"] = page
+		}
+	case "search":
+		method = "chats.search"
+		if len(p.pos) == 0 {
+			return 0, false
+		}
+		params["words"] = p.pos
+	default:
+		return wrongArgs("list, read or search, not %s", verb)
+	}
+	got, err := c.Call(method, params)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "hl chats %s: %v\n", verb, err)
+		return 1, true
+	}
+	fmt.Print(map[string]func(obj) string{"list": chatsListText, "read": chatsReadText, "search": chatsSearchText}[verb](got))
+	return 0, true
+}
+
+func chatsListText(got obj) string {
+	var b strings.Builder
+	tw := tabwriter.NewWriter(&b, 0, 4, 2, ' ', 0)
+	fmt.Fprintln(tw, "ID\tTOOL\tLAST\tMSGS\tBRANCH\tFOLDER\tFIRST ASK")
+	for _, ch := range list(got, "chats") {
+		last, _ := time.Parse(time.RFC3339, str(ch, "last"))
+		fmt.Fprintf(tw, "%s\t%s\t%s\t%d\t%s\t%s\t%s\n", str(ch, "id"), str(ch, "tool"), last.Local().Format("01-02 15:04"), num(ch, "messages"),
+			str(ch, "branch"), str(ch, "folder"), str(ch, "title"))
+	}
+	tw.Flush()
+	return b.String()
+}
+
+func chatsReadText(got obj) string {
+	page, pages := num(got, "page"), num(got, "pages")
+	text := fmt.Sprintf("chat %s (%s) in %s: page %d of %d\n\n%s", str(got, "id"), str(got, "tool"), str(got, "folder"), page, pages, str(got, "text"))
+	if page < pages {
+		text += fmt.Sprintf("\nnext: hl chats read %s --page %d\n", str(got, "id"), page+1)
+	}
+	return text
+}
+
+func chatsSearchText(got obj) string {
+	hits := list(got, "hits")
+	if len(hits) == 0 {
+		return "no chat says that\n"
+	}
+	var b strings.Builder
+	for _, h := range hits {
+		fmt.Fprintf(&b, "%s page %d: %s\n", str(h, "id"), num(h, "page"), str(h, "line"))
+	}
+	return b.String()
+}

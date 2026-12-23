@@ -3,10 +3,13 @@ package runner
 import (
 	"context"
 	"errors"
+	"os"
 	"slices"
+	"time"
 
 	"github.com/handline/handline/go/data/config"
 	"github.com/handline/handline/go/data/team"
+	chatreads "github.com/handline/handline/go/internal/chats"
 	"github.com/handline/handline/go/internal/projectdir"
 	"github.com/handline/handline/go/protocol/rpc"
 )
@@ -19,6 +22,11 @@ func (r *Runner) project(p map[string]any) (any, error) {
 	machine, _ := p["machine"].(string)
 	if machine == "" {
 		return nil, rpc.BadRequestError("machine is the runner's own name as the main computer knows it", "machine", rpc.InvalidParams)
+	}
+	if p["op"] == chatreads.RemoteOp { // the person's chats here, read for a call on another machine
+		method, _ := p["method"].(string)
+		home, _ := os.UserHomeDir()
+		return chatreads.Serve(method, p, chatreads.RootsOf(home, r.cfg.Home, os.Getenv), time.Now())
 	}
 	if op, _ := p["op"].(string); slices.Contains(projectdir.Ops, op) {
 		got, err := projectdir.Serve(op, p)

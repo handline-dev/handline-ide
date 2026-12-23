@@ -16,6 +16,7 @@ type command func(c *hlclient.Client, args []string) (code int, ok bool)
 var commands = map[string]command{
 	"agent":     agentCmd,
 	"chat":      chat,
+	"chats":     chatsCmd,
 	"dev":       dev,
 	"device":    device,
 	"handoff":   handoffCmd,

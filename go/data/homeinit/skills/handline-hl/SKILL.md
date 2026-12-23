@@ -18,4 +18,5 @@ description: The hl commands an agent runs in Handline: chat, tasks, progress, p
 - `hl lesson add "<text>" --task T<n>` records a correction.
 - `hl use <run|port> -- <command>` takes a shared resource (a port, the simulator, a browser) for one command; `hl detach [--log FILE] -- <command>` starts a background job that outlives your command (a git hook's runner) and stays yours while it runs.
 - `hl browser ...` drives your own browser (the handline-browser skill).
+- `hl chats list|read <id> [--page N]|search <words>` the person's own Claude Code and Codex chats on the machine that holds them (`--machine <node id>`): a page is what was said and one line per command run or file edited.
 - `hl load`, `hl desk list`, `hl version`.

@@ -89,6 +89,10 @@ export const NOT_QUERIES = [
   'land.check',
   // `hl traffic`: what the network doors carried per kind of device. No screen reads it.
   'traffic.get',
+  // `hl chats`: the person's own Claude Code and Codex chats on a machine. No screen reads them.
+  'chats.list',
+  'chats.read',
+  'chats.search',
   // `hl use`: an agent's wait for a lease, its run on another machine (and the hook's word of the call that runs it), its giving back
   // and --extend. No screen yet.
   'lease.take',

@@ -27,6 +27,7 @@ import (
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/internal/adminwrites"
 	"github.com/handline/handline/go/internal/boardcopy"
+	"github.com/handline/handline/go/internal/chats"
 	"github.com/handline/handline/go/internal/chatterm"
 	"github.com/handline/handline/go/internal/chatwrites"
 	"github.com/handline/handline/go/internal/deskrpc"
@@ -55,6 +56,7 @@ import (
 	"github.com/handline/handline/go/internal/traffic"
 	"github.com/handline/handline/go/internal/webtab"
 	"github.com/handline/handline/go/kit/actor"
+	"github.com/handline/handline/go/kit/joined"
 	"github.com/handline/handline/go/kit/lock"
 	"github.com/handline/handline/go/kit/peer"
 	"github.com/handline/handline/go/kit/protected"
@@ -633,6 +635,13 @@ func (d *Daemon) newServer(transport string) *rpc.Server {
 		d.presence.Register(s)
 	}
 	s.Register("node.handover", rpc.Method{Waits: true, Handler: d.handover}) // a runner's link, or another master's ask: refused elsewhere
+	chatsEnv := chats.Env{Roots: d.personsChats, Self: joined.NodeIDOf(d.cfg.Home), Now: time.Now}
+	if d.nodes != nil {
+		chatsEnv.Machine = d.nodes.Project
+	}
+	for _, name := range chats.Methods {
+		s.Register(name, rpc.Method{Handler: chatsEnv.Handler(name), Read: true})
+	}
 	s.Register("traffic.get", rpc.Method{Handler: traffic.Handler(d.db, time.Now), Read: true})
 	s.Gate = &d.master.writes
 	s.DeclareCapabilities(func() map[string]any {
