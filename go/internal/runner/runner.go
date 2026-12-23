@@ -180,6 +180,8 @@ type Runner struct {
 		of  []string
 		got map[string]string
 		at  time.Time
+		// unpushed is how many branches of each of those folders are only here, read with them.
+		unpushed map[string]int
 	}
 	streams *termchan.Streams   // the master's bytes attaches, ended with the link they go up
 	drops   *drops.Store        // the files the owner dropped on windows here (runner.drop)

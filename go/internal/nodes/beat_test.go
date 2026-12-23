@@ -581,6 +581,27 @@ func TestAHeartbeatAsksForItsWorkspacesFoldersAndKeepsTheirOrigins(t *testing.T)
 	}
 }
 
+// A runner's report of the branches only on its machine is kept per folder, and a count that falls to 0 is dropped.
+func TestAHeartbeatKeepsHowManyBranchesAreOnlyOnItsMachine(t *testing.T) {
+	r := registry(t)
+	storetest.Exec(t, r.DB, "INSERT INTO workspaces(id, name, folder, created_at, machine) VALUES(1, 'shop', '/w/shop', 1, 'n1')")
+	link := &rpc.Conn{}
+	r.links["n1"] = link
+	beat := func(n int) {
+		if _, err := r.heartbeat(link, map[string]any{"version": "v1", "platform": runner.Platform(), "unpushed": map[string]any{"/w/shop": n, "/w/gone": 9}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	beat(3)
+	if got, err := team.UnpushedOf(r.DB, 1); err != nil || len(got) != 1 || got["/w/shop"] != 3 {
+		t.Fatalf("kept %v %v", got, err)
+	}
+	beat(0)
+	if got, err := team.UnpushedOf(r.DB, 1); err != nil || len(got) != 0 {
+		t.Fatalf("kept %v %v", got, err)
+	}
+}
+
 // A runner's link is direct unless it came over the relay; a runner with no link is neither.
 func TestARunnersLinkIsDirectUnlessOverTheRelay(t *testing.T) {
 	r := registry(t)

@@ -327,13 +327,16 @@ func Origin(ctx context.Context, folder string) (url string, read bool) {
 
 // Origins is Origin of each folder, by folder, read within 5 seconds: a folder not read is left out, so whoever keeps them keeps
 // what it had for it.
-func Origins(folders []string) map[string]string {
+func Origins(folders []string) map[string]string { return readFolders(folders, Origin) }
+
+// readFolders is read of each folder, by folder, within 5 seconds in all, leaving out a folder read could not say.
+func readFolders[V any](folders []string, read func(context.Context, string) (V, bool)) map[string]V {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	out := make(map[string]string, len(folders))
+	out := make(map[string]V, len(folders))
 	for _, f := range folders {
-		if url, read := Origin(ctx, f); read {
-			out[f] = url
+		if v, ok := read(ctx, f); ok {
+			out[f] = v
 		}
 	}
 	return out

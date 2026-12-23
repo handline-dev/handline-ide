@@ -39,6 +39,8 @@ type Beat struct {
 	// Origins is what each folder of the workspaces on this machine is cloned from, by folder ("" for none another machine can
 	// reach), nil when the master named no folders.
 	Origins map[string]string `json:"origins,omitempty"`
+	// Unpushed is how many branches of each of those folders are only on this machine (projectdir.Unpushed), by folder.
+	Unpushed map[string]int `json:"unpushed,omitempty"`
 	// Jobs is each agent with detached jobs recorded here: the answer names those that are no longer agents, whose jobs are forgotten.
 	Jobs []string `json:"jobs,omitempty"`
 	// GitHub is each person connected to GitHub on this machine, whose seats here commit and push as it.

@@ -157,20 +157,25 @@ func origins(folders []string) map[string]string {
 // changes, and each read is a git run per folder.
 const originsFresh = 5 * time.Minute
 
-// originsNow is origins of folders, read again only when the list changed or the last read is older than originsFresh.
-func (r *Runner) originsNow(folders []string) map[string]string {
+// originsNow is origins of folders, and how many branches of each are only here, read again only when the list changed or the last
+// read is older than originsFresh.
+func (r *Runner) originsNow(folders []string) (map[string]string, map[string]int) {
 	r.mu.Lock()
 	if r.originsRead.at.After(time.Now().Add(-originsFresh)) && slices.Equal(r.originsRead.of, folders) && (folders == nil) == (r.originsRead.of == nil) {
-		got := r.originsRead.got
+		got, unpushed := r.originsRead.got, r.originsRead.unpushed
 		r.mu.Unlock()
-		return got
+		return got, unpushed
 	}
 	r.mu.Unlock()
 	got := origins(folders)
+	var unpushed map[string]int
+	if folders != nil {
+		unpushed = projectdir.UnpushedOf(folders)
+	}
 	r.mu.Lock()
-	r.originsRead.of, r.originsRead.got, r.originsRead.at = folders, got, time.Now()
+	r.originsRead.of, r.originsRead.got, r.originsRead.unpushed, r.originsRead.at = folders, got, unpushed, time.Now()
 	r.mu.Unlock()
-	return got
+	return got, unpushed
 }
 
 // beatSoon has the next heartbeat go at once.
@@ -208,7 +213,7 @@ func (r *Runner) Beat() map[string]any {
 	}
 	folders := r.folders
 	r.mu.Unlock()
-	b.Origins = r.originsNow(folders)
+	b.Origins, b.Unpushed = r.originsNow(folders)
 	for a, s := range sessions {
 		b.Sessions = append(b.Sessions, BeatSession{Agent: a, Handle: s.Handle, Servers: r.procs.ServersOf(a)})
 	}

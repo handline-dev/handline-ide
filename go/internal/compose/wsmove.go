@@ -92,11 +92,14 @@ func (h here) Name() string { return h.reg.NodeName("") }
 // says it of its own.
 const originsEvery = 5 * 60
 
-// keepOwnOrigins keeps what each folder of the workspaces on this machine (self) is cloned from.
+// keepOwnOrigins keeps what each folder of the workspaces on this machine (self) is cloned from and how many of its branches are only here.
 func keepOwnOrigins(q db.Q, self string) error {
 	folders, err := team.FoldersOn(q, self, team.MastersOwn)
 	if err != nil || len(folders) == 0 {
 		return err
 	}
-	return team.KeepOrigins(q, self, team.MastersOwn, projectdir.Origins(folders))
+	if err := team.KeepOrigins(q, self, team.MastersOwn, projectdir.Origins(folders)); err != nil {
+		return err
+	}
+	return team.KeepUnpushed(q, self, team.MastersOwn, projectdir.UnpushedOf(folders))
 }
