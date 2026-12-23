@@ -2,7 +2,7 @@
 import type { FakeDaemon } from '#src/daemon.ts';
 import { task } from '#src/seedkit.ts';
 import { CHAT_SEEDS, SEAT_BY_NAME } from '#src/seeds-chat.ts';
-import { CLUSTER_SEEDS } from '#src/seeds-clusters.ts';
+import { CLUSTER_BY_NAME, CLUSTER_SEEDS } from '#src/seeds-clusters.ts';
 import { DEMO_SEEDS } from '#src/seeds-demo.ts';
 import { DEVICE_BY_NAME, DEVICE_SEED_EXCLUSIONS, DEVICE_SEEDS } from '#src/seeds-devices.ts';
 import { GIT_SEEDS } from '#src/seeds-git.ts';
@@ -445,7 +445,7 @@ export const BY_NAME = [
   'screen-view-sim',
   'demo',
   ...SEAT_BY_NAME.concat(DEVICE_SEED_EXCLUSIONS),
-].concat(TOWN_BY_NAME);
+].concat(TOWN_BY_NAME, CLUSTER_BY_NAME);
 export const ALL = Object.keys(SEEDS).filter((n) => !BY_NAME.includes(n));
 
 /** Switches the named seeds on: a comma-separated list, where `all` stands for ALL. An unknown name is an error, not a silent no-op. */

@@ -77,6 +77,11 @@ export class TaskStore {
     return this.held;
   }
 
+  /** Drops every row, the fixtures too: a board nobody has used. */
+  clear(): void {
+    this.held = [];
+  }
+
   /** Every row, for a read across tasks (search). */
   all(): readonly Row[] {
     return this.rows;

@@ -66,6 +66,8 @@ export class FakeSetup {
   /** The ids brought so far: a later scan leaves them out. */
   private brought = new Set<string>();
   private recentAsks: () => boolean;
+  /** The tools whose folders this Mac has: null for both, an empty list for neither. A test or a seed sets it. */
+  tools: readonly string[] | null = null;
 
   constructor(recentAsks: () => boolean) {
     this.recentAsks = recentAsks;
@@ -89,7 +91,7 @@ export class FakeSetup {
   private scan(): Kind[] {
     const kinds: Kind[] = [];
     for (const { kind, ...it } of FOUND) {
-      if (this.brought.has(it.id)) continue;
+      if (this.brought.has(it.id) || (this.tools && !this.tools.includes(it.from))) continue;
       let k = kinds.find((x) => x.kind === kind);
       if (!k) {
         k = { kind, count: 0, items: [] };

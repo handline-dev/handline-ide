@@ -80,6 +80,13 @@ export class FakeAccounts {
     return [...this.host.sessions.values()].filter((s) => s.fx.account === account).map((s) => s.fx.name);
   }
 
+  /** Takes every account off the roster: a Mac that has none yet. */
+  reset(): void {
+    this.rows = [];
+    this.kept.clear();
+    this.unused.clear();
+  }
+
   /** Adds an account; its `agents` are read from the sessions when listed. */
   add(a: Partial<Account> & { name: string }): Account {
     const row: Account = {

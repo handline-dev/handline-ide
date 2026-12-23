@@ -42,7 +42,7 @@ const BY_AGENT = true;
 const pause = (n: number): Step[] => Array.from({ length: n }, () => () => undefined);
 
 /** At work on a task, its line over its head and as a step in its chat. */
-function work(d: FakeDaemon, s: Session, { line, task = null }: { line: string; task?: { id: number; title: string } | null }) {
+export function work(d: FakeDaemon, s: Session, { line, task = null }: { line: string; task?: { id: number; title: string } | null }) {
   s.fx.view = { ...s.fx.view, doing: { text: line, at: d.iso() } };
   const [tool, ...words] = line.split(' ');
   d.chat.addItem(s.fx.name, { kind: 'tool', tool, text: words.join(' ') });
@@ -51,7 +51,7 @@ function work(d: FakeDaemon, s: Session, { line, task = null }: { line: string; 
   d.script.setState(s, 'running');
 }
 /** Done with its task, back at rest. */
-function rest(d: FakeDaemon, s: Session) {
+export function rest(d: FakeDaemon, s: Session) {
   const { doing: _, ...view } = s.fx.view ?? {};
   s.fx.view = view;
   s.fx.task = null;
