@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { buildJoinLink, buildPairLink, parseJoinLink, parsePairHash, parsePairLink } from '@handline/client';
+import { buildJoinLink, buildPairLink, pairingOffer, parseJoinLink, parsePairHash, parsePairLink } from '@handline/client';
 
 const fp = 'ab'.repeat(32);
 
@@ -43,4 +43,18 @@ test('a join link is read in both forms and built as the https one', () => {
   for (const t of ['https://handline.dev/join/', 'https://handline.dev/join/a/b', 'handline://join/a.b', 'handline://pair?code=1']) {
     assert.equal(parseJoinLink(t), null, t);
   }
+});
+
+test('a pairing link is trusted by its fingerprint, or by a Tailscale name', () => {
+  assert.deepEqual(pairingOffer({ host: '10.0.0.2:7788', code: 'c', fp: 'AB12' }), {
+    host: '10.0.0.2:7788',
+    fingerprint: 'ab12',
+    code: 'c',
+  });
+  assert.deepEqual(pairingOffer({ host: 'BOX.tail1.TS.NET.:7788', code: 'c', fp: null }), {
+    host: 'BOX.tail1.TS.NET.:7788',
+    fingerprint: null,
+    code: 'c',
+  });
+  assert.throws(() => pairingOffer({ host: '192.168.1.5:7788', code: 'c', fp: null }), /not a Tailscale name/);
 });

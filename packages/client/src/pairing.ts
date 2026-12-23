@@ -46,20 +46,6 @@ export function isPrivateLinkHost(host: string): boolean {
   return isLoopbackHost(host) || isTailscaleHost(host);
 }
 
-export function parsePairingUri(uri: string): PairingOffer {
-  const u = new URL(uri);
-  const host = u.searchParams.get('host'),
-    fp = u.searchParams.get('fp'),
-    code = u.searchParams.get('code');
-  if (u.protocol !== 'handline:' || u.hostname !== 'pair' || !host || !code) throw new Error('not a Handline connect link');
-  if (fp) return { host, fingerprint: fp.toLowerCase(), code };
-  if (!isTailscaleHost(host))
-    throw new Error(
-      `this connect link has no certificate fingerprint, and ${host} is not a Tailscale name (*.ts.net), so it cannot be trusted`,
-    );
-  return { host, fingerprint: null, code };
-}
-
 /** Where the listener serves its WebSocket: wss with a pinned certificate, ws for a plain Tailscale listener (`pinned` false). */
 export const listenerUrl = (host: string, { pinned = true } = {}): string => `${pinned ? 'wss' : 'ws'}://${host}/rpc`;
 

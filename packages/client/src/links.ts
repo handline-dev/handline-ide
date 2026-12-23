@@ -1,4 +1,5 @@
-// Pairing and join links, parsed and built in one place. Whether a host may be trusted is decided by the caller, not here.
+// Pairing and join links, parsed and built in one place. Whether a host may be trusted is decided by pairingOffer, or by the caller.
+import { isTailscaleHost, type PairingOffer } from '#src/pairing.ts';
 
 /** What a pairing link carries; `fp` is as written, see isFingerprint. */
 export interface PairLink {
@@ -58,6 +59,17 @@ export function parsePairLink(text: string): PairLink | null {
   if (u.protocol !== 'https:' && u.protocol !== 'http:') return null;
   const q = hashParams(u.hash);
   return q && fromParams(q, u.host, q.get('pair'));
+}
+
+/** What a link may be trusted to reach: its fingerprint pins the certificate; with none, only a Tailscale name (*.ts.net) is trusted,
+ * since Tailscale's tunnel encrypts it. Anything else throws, saying why. */
+export function pairingOffer(link: PairLink): PairingOffer {
+  if (link.fp) return { host: link.host, fingerprint: link.fp.toLowerCase(), code: link.code };
+  if (!isTailscaleHost(link.host))
+    throw new Error(
+      `this connect link has no certificate fingerprint, and ${link.host} is not a Tailscale name (*.ts.net), so it cannot be trusted`,
+    );
+  return { host: link.host, fingerprint: null, code: link.code };
 }
 
 /** The `handline://pair` link for a pairing; the parts a link has none of are left out. */

@@ -5,8 +5,8 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import type { ShellCluster } from '@handline/app-core/shared';
-import { masterOf, type DaemonClient } from '@handline/client';
-import { joinLink, loopbackDoor, masterUrl, type Door, type KeptCluster, type OfferInput, type SettingsFile } from '#src/mode.ts';
+import { buildPairLink, masterOf, type DaemonClient, type PairLink } from '@handline/client';
+import { joinPair, loopbackDoor, masterUrl, type Door, type KeptCluster, type OfferInput, type SettingsFile } from '#src/mode.ts';
 import { nodeIdOf, type Joined, type Removed } from '#src/joined.ts';
 import { removedNote } from '#src/notes.ts';
 import type { OwnJoin } from '#src/own-join.ts';
@@ -33,7 +33,7 @@ export interface ClusterDeps {
   home: string;
   file: Pick<SettingsFile, 'read' | 'write'>;
   /** The node of the master a join link reaches, as its hello names it; '' when it does not answer or names none. */
-  masterNode(link: string): Promise<string>;
+  masterNode(pair: PairLink): Promise<string>;
   /** `hl device join <link>` on an engine's home; rejects with hl's reason. */
   join(link: string, home: string): Promise<void>;
   /** `hl device leave` on an engine's home: the person's membership at the account server ends from this Mac. */
@@ -189,11 +189,11 @@ export class Clusters {
   }
 
   private async joinNow(i: OfferInput): Promise<ShellCluster> {
-    const link = joinLink(i); // a bad link throws before anything is made
-    const node = await this.d.masterNode(link);
+    const pair = joinPair(i); // a bad link throws before anything is made
+    const link = buildPairLink(pair);
+    const node = await this.d.masterNode(pair);
     const own = this.d.own?.joined();
-    if (own && this.d.own?.obeys(new URL(link).searchParams.get('host') ?? '', node))
-      throw new Error(`This Mac is already in ${own.master.host}`);
+    if (own && this.d.own?.obeys(pair.host, node)) throw new Error(`This Mac is already in ${own.master.host}`);
     const twin = node ? [...this.live.values()].find((l) => masterNodeOf(l) === node) : undefined;
     if (twin) throw new Error(`This Mac is already in ${this.list().find((c) => c.id === twin.id)?.name ?? twin.joined.master.host}`);
     if (this.d.own && (await this.d.own.join.takes())) {

@@ -7,7 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import type { AddressInfo } from 'node:net';
 import type { RpcError } from '@handline/client';
-import { DaemonClient, listenerUrl, parsePairingUri, redeemPairing } from '@handline/client';
+import { DaemonClient, listenerUrl, pairingOffer, parsePairLink, redeemPairing } from '@handline/client';
 import { pinnedWebSocketTransport } from '@handline/client-node';
 import { FakeDaemon } from '#src/daemon.ts';
 import { serveWs } from '#src/serve.ts';
@@ -68,9 +68,15 @@ async function listener(t: { skip(why: string): void; after(fn: () => void): voi
   return { daemon, host, fingerprint, connect: () => pinnedWebSocketTransport(listenerUrl(host), fingerprint) };
 }
 
+const offerOf = (uri: string) => {
+  const link = parsePairLink(uri);
+  if (!link) throw new Error('not a Handline connect link');
+  return pairingOffer(link);
+};
+
 test('a pairing link with no fingerprint is accepted for a Tailscale host and served as ws', () => {
   for (const host of ['box.tail1234.ts.net:7788', 'BOX.tail1234.TS.NET.:7788'])
-    assert.deepEqual(parsePairingUri(`handline://pair?host=${encodeURIComponent(host)}&code=K7Q2`), {
+    assert.deepEqual(offerOf(`handline://pair?host=${encodeURIComponent(host)}&code=K7Q2`), {
       host,
       fingerprint: null,
       code: 'K7Q2',
@@ -89,21 +95,21 @@ test('a pairing link with no fingerprint is refused for any other host, with the
     'evil.ts.net.example.com:7788',
   ])
     assert.throws(
-      () => parsePairingUri(`handline://pair?host=${encodeURIComponent(host)}&code=K7Q2`),
+      () => offerOf(`handline://pair?host=${encodeURIComponent(host)}&code=K7Q2`),
       /no certificate fingerprint.*not a Tailscale name/,
     );
 });
 
 test('a pairing link with a fingerprint keeps wss and the pin, on a Tailscale host too', () => {
-  const o = parsePairingUri('handline://pair?host=100.64.0.1%3A7788&fp=AB12&code=K7Q2');
+  const o = offerOf('handline://pair?host=100.64.0.1%3A7788&fp=AB12&code=K7Q2');
   assert.deepEqual(o, { host: '100.64.0.1:7788', fingerprint: 'ab12', code: 'K7Q2' });
   assert.equal(listenerUrl(o.host), 'wss://100.64.0.1:7788/rpc');
 });
 
 test('a pairing uri names the listener, its certificate fingerprint and the code', () => {
-  const o = parsePairingUri('handline://pair?host=10.0.0.2%3A7788&fp=AB12&code=K7Q2');
+  const o = offerOf('handline://pair?host=10.0.0.2%3A7788&fp=AB12&code=K7Q2');
   assert.deepEqual(o, { host: '10.0.0.2:7788', fingerprint: 'ab12', code: 'K7Q2' });
-  assert.throws(() => parsePairingUri('https://example.com/?code=1'), /not a Handline connect link/);
+  assert.throws(() => offerOf('https://example.com/?code=1'), /not a Handline connect link/);
 });
 
 test('a code is redeemed once for a token; with it hello makes the caller a device acting as the founder', async (t) => {

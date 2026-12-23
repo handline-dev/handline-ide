@@ -89,10 +89,7 @@ export function serveClusters(o: {
     own,
     home: o.home,
     file: o.settings,
-    masterNode: (link) => {
-      const u = new URL(link);
-      return masterNodeAt(u.searchParams.get('host') ?? '', u.searchParams.get('fp') ?? '');
-    },
+    masterNode: (pair) => masterNodeAt(pair.host, pair.fp ?? ''),
     join: hl.join,
     leaveMembership: hl.leave,
     logoutLocalAccounts: async (home) => {

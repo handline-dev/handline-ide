@@ -13,7 +13,8 @@ import {
   isPrivateLinkHost,
   listenerUrl,
   parsePairLink,
-  parsePairingUri,
+  pairingOffer,
+  type PairLink,
   type PairingOffer,
 } from '@handline/client';
 
@@ -147,13 +148,18 @@ export interface RelayOffer {
 export type Offer = PairingOffer & { relay?: RelayOffer };
 
 export function offerFrom(i: OfferInput): Offer {
+  return offerOfPair(pairFrom(i));
+}
+
+/** The pairing a person gave, as a link or as an address and a code; a link that is not one throws, a bad fingerprint too. */
+function pairFrom(i: OfferInput): PairLink {
   const link = i.link?.trim();
   if (link) {
     const pair = parsePairLink(link);
-    const web = pair !== null && !link.startsWith('handline:');
-    if (web && pair.fp && !isFingerprint(pair.fp)) throw new Error("the link's certificate fingerprint is not 64 hex digits");
-    const uri = web ? buildPairLink({ host: pair.host, code: pair.code, fp: pair.fp }) : link;
-    return withRelay(uri, pair?.relay, { host: pair?.host ?? '', code: pair?.code ?? '' });
+    if (!pair) throw new Error('not a Handline connect link');
+    if (!link.startsWith('handline:') && pair.fp && !isFingerprint(pair.fp))
+      throw new Error("the link's certificate fingerprint is not 64 hex digits");
+    return pair;
   }
   const address = i.address
     ?.trim()
@@ -161,36 +167,38 @@ export function offerFrom(i: OfferInput): Offer {
     .replace(/\/.*$/, '');
   const code = i.code?.trim();
   if (!address || !code) throw new Error('give the connect link, or the address and the code');
-  const host = /:\d+$/.test(address) ? address : `${address}:7443`;
-  return offerOf(buildPairLink({ host, code, fp: null }));
+  return { host: /:\d+$/.test(address) ? address : `${address}:7443`, code, fp: null };
 }
 
-/** A link without a certificate fingerprint is trusted only for a Tailscale name (parsePairingUri) or, as a plain door is (isDoor),
+/** A link without a certificate fingerprint is trusted only for a Tailscale name (pairingOffer) or, as a plain door is (isDoor),
  * this machine's loopback, where the link is already private. */
-function offerOf(uri: string): PairingOffer {
-  const q = URL.canParse(uri) ? new URL(uri).searchParams : null;
-  const host = q?.get('host') ?? '';
-  const code = q?.get('code');
-  if (code && !q?.get('fp') && isLoopbackHost(host)) return { host, fingerprint: null, code };
-  return parsePairingUri(uri);
+function offerOf(pair: PairLink): PairingOffer {
+  if (!pair.fp && isLoopbackHost(pair.host)) return { host: pair.host, fingerprint: null, code: pair.code };
+  return pairingOffer(pair);
 }
 
 /** A pairing link with the relay is good even when its address cannot be trusted directly (no fingerprint, not Tailscale): the join
  * goes over the relay, sealed to nk. Any other fault of the link still throws. */
-function withRelay(uri: string, relay: RelayOffer | undefined, raw: { host: string; code: string }): Offer {
-  if (!relay) return offerOf(uri);
+function offerOfPair(pair: PairLink): Offer {
+  const { relay } = pair;
+  if (!relay) return offerOf(pair);
   try {
-    return { ...offerOf(uri), relay };
+    return { ...offerOf(pair), relay };
   } catch (e) {
-    if (!raw.code || !raw.host || !/Tailscale/.test(String(e))) throw e;
-    return { host: raw.host, fingerprint: null, code: raw.code, relay };
+    if (!/Tailscale/.test(String(e))) throw e;
+    return { host: pair.host, fingerprint: null, code: pair.code, relay };
   }
 }
 
 /** The link `hl device join` takes, from what the person gave; a bad link or an untrusted address throws its own sentence. */
 export function joinLink(i: OfferInput): string {
+  return buildPairLink(joinPair(i));
+}
+
+/** The same, as the link's parts. */
+export function joinPair(i: OfferInput): PairLink {
   const o = offerFrom(i);
-  return buildPairLink({ host: o.host, code: o.code, fp: o.fingerprint, relay: o.relay });
+  return { host: o.host, code: o.code, fp: o.fingerprint, relay: o.relay };
 }
 
 /** The loopback door of a home's daemon at its port: a master's own, or a runner's way to its master over the relay (docs/relay.md). */
