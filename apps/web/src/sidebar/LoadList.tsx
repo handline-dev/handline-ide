@@ -1,7 +1,8 @@
 // What this machine's agents use now: its totals, each workspace with its agents under it, then Handline and the rest, as shares of the
 // whole machine. The heaviest workspace opens with the list. An agent opens its chat by the app's one scheme.
 import { bytesText, processView } from '@handline/app-core/devices';
-import { useDirectory, useDirectoryReady, useNameOf } from '@handline/app-data';
+import { useDirectory, useDirectoryReady, useNameOf, useRead } from '@handline/app-data';
+import type { Node } from '@handline/client';
 import { ChevronRight, Laptop } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { useMasterWord } from '#src/connection/PlaceWord.tsx';
@@ -30,6 +31,7 @@ export function LoadList({ close }: { close: () => void }) {
   const load = useLoad({ fresh: true });
   const directory = useDirectory();
   const ready = useDirectoryReady();
+  const machine = useRead('node.status', {}).data?.nodes.find((n) => n.self);
   const details = () => {
     close();
     openSettings({ section: 'devices', device: MASTER });
@@ -37,7 +39,7 @@ export function LoadList({ close }: { close: () => void }) {
   if (!load) return <p className="w-80 px-2 py-1.5 text-sm text-muted">Reading…</p>;
   return (
     <div className="flex max-h-120 w-80 flex-col">
-      <Machine load={load} />
+      <Machine machine={machine} />
       {load.agents.size === 0 && <p className="px-2 py-1.5 text-sm text-muted">No agents running</p>}
       {/* Drawn once the agents and workspaces are read: the heaviest is picked from them. */}
       {load.agents.size > 0 && ready && <Workspaces load={load} directory={directory} />}
@@ -56,21 +58,24 @@ export function LoadList({ close }: { close: () => void }) {
   );
 }
 
-function Machine({ load: { total, ramTotal } }: { load: Load }) {
+/** The machine's own reading (node.status), never the sum of its processes' sizes, which shared pages push past the machine's RAM. */
+function Machine({ machine }: { machine: Node | undefined }) {
   const { title } = useMasterWord();
-  const [used, all] = [bytesText(total.rss_bytes), bytesText(ramTotal)];
+  const mem = machine?.mem_pct;
+  const all = machine?.ram_total ? bytesText(machine.ram_total) : '';
   return (
     <>
       <p className="flex shrink-0 gap-2 px-2 text-xs text-muted">
         <span className="ml-auto">CPU</span>
-        <span className="w-20 text-right">Memory</span>
+        <span className="w-28 text-right">Memory</span>
       </p>
       <p className={LINE}>
         <Laptop size={16} className="shrink-0 text-muted" />
         <span className="min-w-0 flex-1 truncate font-semibold">{title}</span>
-        <span className="text-right tabular-nums">{Math.round(total.cpu_pct)}%</span>
-        <span className="w-20 shrink-0 text-right whitespace-nowrap tabular-nums">
-          {used.endsWith(' GB') ? used.slice(0, -3) : used} / {all}
+        <span className="text-right tabular-nums">{machine ? `${machine.cpu_pct}%` : '–'}</span>
+        <span className="w-28 shrink-0 text-right whitespace-nowrap tabular-nums">
+          {mem === undefined ? '–' : `${mem}%`}
+          {all && ` of ${all}`}
         </span>
       </p>
     </>

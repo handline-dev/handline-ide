@@ -15,8 +15,6 @@ export type Load = {
   /** The sum of the agents, Handline and the rest, so the rows add up to it. */
   total: Use;
   ramTotal: number;
-  /** The total as whole percents, as node.status names them. */
-  shares: { cpu_pct: number; mem_pct: number };
   /** Each agent with a process running, its helpers' counted in it. */
   agents: ReadonlyMap<string, Use>;
   processes: readonly Proc[];
@@ -32,7 +30,6 @@ function loadOf(r: Reply): Load {
   return {
     total,
     ramTotal: ram,
-    shares: { cpu_pct: Math.round(total.cpu_pct), mem_pct: ram > 0 ? Math.round((100 * total.rss_bytes) / ram) : 0 },
     agents: new Map(r.agents.filter((a) => a.processes > 0).map((a) => [a.agent, share(a)])),
     processes: r.processes.map(share),
     handline: { ...share(r.handline), top: r.handline.top.map(share) },

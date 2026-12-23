@@ -2,6 +2,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+const state = vi.hoisted(() => ({ load: undefined as Record<string, unknown> | undefined }));
 const names: Record<string, string> = { 'a-7': 'web-settings', 'a-9': 'lander', 'a-2': 'architect' };
 const run = {
   name: 'ios-build',
@@ -27,7 +28,7 @@ vi.mock('@handline/app-data', () => ({
     m === 'run.list' ? { data: { runs: [run], presets: [] } } : { data: { workspaces: [{ key: 'w1', name: 'handline' }], nodes: [] } },
 }));
 vi.mock('#src/settings/data/service.ts', () => ({ useService: () => null }));
-vi.mock('#src/settings/data/load.ts', () => ({ LOAD_EVERY_MS: 5000, useLoad: () => undefined }));
+vi.mock('#src/settings/data/load.ts', () => ({ LOAD_EVERY_MS: 5000, useLoad: () => state.load }));
 vi.mock('#src/settings/data/machine.ts', () => ({
   useMachine: () => ({
     resources: null,
@@ -61,5 +62,26 @@ describe("Settings > Devices, the master's own Mac", () => {
     expect(text).toContain('handline');
     expect(text).not.toContain('w1');
     expect(el.querySelector('[aria-label="Stop handline/web-settings"]')).not.toBeNull();
+  });
+
+  it("shows the machine's own memory and CPU, not the processes' summed sizes, which pass the machine's RAM", async () => {
+    const part = { cpu_pct: 0, rss_bytes: 0, processes: 0, top: [] };
+    // 45 GB of summed process sizes on a 32 GB machine, and 102% of its cores.
+    state.load = {
+      total: { cpu_pct: 102, rss_bytes: 45 * 2 ** 30 },
+      ramTotal: 32 * 2 ** 30,
+      agents: new Map(),
+      processes: [],
+      handline: part,
+      other: part,
+    };
+    const el = document.createElement('div');
+    document.body.append(el);
+    root = createRoot(el);
+    await act(async () => root.render(<MachineSections row={ROW} />));
+    state.load = undefined;
+    expect(el.querySelector('[data-resource="Memory"]')?.textContent).toContain('50%');
+    expect(el.querySelector('[data-resource="CPU"]')?.textContent).toContain('40%');
+    expect(el.querySelector('[data-resource="Memory"]')?.textContent).not.toContain('140%');
   });
 });

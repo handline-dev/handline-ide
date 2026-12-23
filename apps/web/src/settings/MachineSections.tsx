@@ -21,12 +21,13 @@ export function MachineSections({ row }: { row: DeviceRow }) {
   // The daemon counts 100 for each core; the page says every CPU as a share of the Mac, as its own number at the top is.
   const cores = row.node?.cores;
   const load = useLoad();
+  // The boxes at the top are the machine's own reading (node.status), never a sum of the processes' sizes: shared pages count once in each.
   // The status is sent on a change of state, not for each sample: read on the load's clock, the agents and what is beside them agree.
   useRead('daemon.status', {}, { refetchMs: LOAD_EVERY_MS });
   const use = m.resources && cores ? new Map(m.agents.map((a) => [a.name, { ...a, cpu_pct: a.cpu_pct / cores }])) : undefined;
   return (
     <>
-      <DeviceResources node={row.node && load ? { ...row.node, ...load.shares } : row.node} disk={m.resources?.machine} />
+      <DeviceResources node={row.node} disk={m.resources?.machine} />
       {m.startHold && <p className="text-xs text-muted">Starts are paused: {m.startHold}</p>}
       <DeviceAgents
         row={row}
