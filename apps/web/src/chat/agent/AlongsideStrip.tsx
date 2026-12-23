@@ -19,11 +19,28 @@ export const alongsideMark = (t: Lookable | undefined) => {
   return { working: s === STATE.doing, s };
 };
 
+type Todo = NonNullable<ReturnType<typeof useTask>['data']>['todo'];
+
+/** Where the plan stands: `2/3` and the step in hand, else only the count; null with neither. */
+function stepText(todo: Todo): string | null {
+  if (!todo || todo.total < 1) return null;
+  if (todo.index && todo.current) return `${todo.index}/${todo.total} ${todo.current}`;
+  return `${todo.done}/${todo.total}`;
+}
+
 function Row({ task, at, who, doing, now, onWorking }: Running & { now: number; onWorking?: (task: number, on: boolean) => void }) {
   const t = useTask(task).data;
   const title = t?.title;
   const open = useOpenable(taskOf(task));
   const { working, s } = alongsideMark(t);
+  // Where the agent's plan stands (2/3 and the step in hand), else the count of its progress notes; none before either.
+  const todo = t?.todo;
+  const stepNow = stepText(todo);
+  const right = stepNow ? (
+    <span className="max-w-1/2 shrink-0 truncate text-xs text-muted tabular-nums">{stepNow}</span>
+  ) : (
+    <span className="shrink-0 text-xs text-muted tabular-nums">{agoOrDate(at, now)}</span>
+  );
   useEffect(() => onWorking?.(task, working), [onWorking, task, working]);
   return (
     <button
@@ -39,7 +56,7 @@ function Row({ task, at, who, doing, now, onWorking }: Running & { now: number; 
         {who === 'sub' && <HelperTag />}
         <span className="shrink-0 font-mono text-xs text-muted">T{task}</span>
         <span className="min-w-0 flex-1 truncate text-fg">{title}</span>
-        {working && <span className="shrink-0 text-xs text-muted tabular-nums">{agoOrDate(at, now)}</span>}
+        {working && right}
         <ChevronRight size={14} className="shrink-0 text-muted" aria-hidden />
       </span>
       {working && doing && (

@@ -20,6 +20,7 @@ import { useAccounts, useNameOf, type useChatRows } from '@handline/app-data';
 import type { Proposal, TranscriptItem, Working } from '@handline/client';
 import { Aside, Message, Output } from '#src/chat/Said.tsx';
 import type { ComponentProps } from 'react';
+import { PlanCard } from '#src/chat/PlanCard.tsx';
 import { Steps } from '#src/chat/Steps.tsx';
 import { StateMark } from '#src/task/State.tsx';
 import { RunCard } from '#src/terminal/RunCard.tsx';
@@ -60,6 +61,7 @@ const MAC_STATE: Record<NonNullable<TranscriptItem['macos_answered']>['state'], 
 function Item({ i, typed }: { i: TranscriptItem; typed: boolean }) {
   const nameOf = useNameOf();
   const accounts = useAccounts().data?.accounts;
+  if (i.steps?.length) return <PlanCard item={i} />;
   if (i.session) return <Quiet icon={i.session.resumed ? RotateCw : FoldVertical} text={compactionLabel(i.session)} />;
   if (i.account_moved) return <Quiet icon={ArrowLeftRight} text={`Moved to ${accountLabel(accounts, i.account_moved.to)}`} />;
   if (i.move_failed)

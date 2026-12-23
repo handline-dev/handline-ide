@@ -1,5 +1,6 @@
 import { Ago } from '#src/ui/Ago.tsx';
 import { answeredQuestion, drawsNothing } from '@handline/app-core/chat';
+import { PlanCard } from '#src/chat/PlanCard.tsx';
 import { AnsweredLine } from '#src/chat/AnsweredLine.tsx';
 import { MacAnsweredLine } from '#src/chat/MacAskLine.tsx';
 import { isPerson, maybeRanNote, sideOf, tickLevel, type TimelineEntry, clockTime } from '@handline/app-core/shared';
@@ -65,6 +66,12 @@ export function ChatLine({
   const { speaking: spoken } = useReadingOf(key);
   if (drawsNothing(e)) return null;
   const fade = { initial: fades ? { opacity: 0 } : (false as const), animate: { opacity: 1 }, transition: fadeIn };
+  if (e.kind === 'item' && e.item.steps?.length)
+    return (
+      <motion.div data-id={key} {...fade}>
+        <PlanCard item={e.item} />
+      </motion.div>
+    );
   if (e.kind === 'item' && e.item.session)
     return (
       <motion.div data-id={key} {...fade}>

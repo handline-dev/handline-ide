@@ -44,6 +44,7 @@ const said = (i: TranscriptItem) => i.kind === 'bash' || moved(i) || answeredQue
 
 export function drawsNothing(e: TimelineEntry): boolean {
   if (e.kind === 'item' && (e.item.task_event || e.item.task_batch)) return false; // rows of a task card
+  if (e.kind === 'item' && e.item.steps?.length) return false; // a plan's card
   if (e.kind === 'item')
     return (
       e.item.session?.cause === 'move' || // the move's own line says it
