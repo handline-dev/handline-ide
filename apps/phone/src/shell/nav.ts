@@ -12,6 +12,8 @@ export type Screens = {
   Tabs: undefined;
   /** One thing that waits on the person and is no task, or a proposal they answered, by its row's key (app-core's turnKey). */
   Item: { row: string };
+  /** The proposals of one kind waiting together, by their kind. */
+  Group: { kind: string };
   /** A chat, by its agent's key. */
   Chat: { agent: string };
   /** An agent's tasks by state, by its key. */

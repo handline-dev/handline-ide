@@ -2,8 +2,8 @@ import { useNavigation } from '@react-navigation/native';
 import { KeyRound } from 'lucide-react-native';
 import Animated, { FadeIn, FadeOut, LayoutAnimationConfig, LinearTransition } from 'react-native-reanimated';
 import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
-import { askerName, turnKey, waitingMark } from '@handline/app-core/requests';
-import { agoOrDate, findImageRefs, promptHead, previewText, YOUR_TURN } from '@handline/app-core/shared';
+import { askerName, changeRows, foldTurn, GROUP_LABEL, turnKey, waitingMark } from '@handline/app-core/requests';
+import { agoOrDate, findImageRefs, plainRefs, promptHead, previewText, YOUR_TURN } from '@handline/app-core/shared';
 import {
   agentsWait,
   showMoreDecided,
@@ -28,9 +28,16 @@ import { Waiting } from '#src/ui/Screen.tsx';
 import { SIDE, useTheme, wash, type Theme } from '#src/ui/theme.ts';
 import { Txt } from '#src/ui/Txt.tsx';
 
-type Listed = { mac: DeviceAsk } | { macDecided: DeviceAsk } | { row: RequestsViewRow } | { decided: RequestsDecision } | 'heading';
+type Listed =
+  | { group: { kind: string; rows: RequestsViewRow[] } }
+  | { mac: DeviceAsk }
+  | { macDecided: DeviceAsk }
+  | { row: RequestsViewRow }
+  | { decided: RequestsDecision }
+  | 'heading';
 const keyOf = (x: Listed) => {
   if (x === 'heading') return x;
+  if ('group' in x) return `group:${x.group.kind}`;
   if ('mac' in x) return macKey(x.mac);
   if ('macDecided' in x) return macKey(x.macDecided);
   return 'row' in x ? turnKey(x.row) : decidedKey(x.decided);
@@ -43,7 +50,9 @@ export function Requests() {
   const macs = useMacAsks();
   const listed: Listed[] = [
     ...macs.waiting.map((mac) => ({ mac })),
-    ...r.turn.map((row) => ({ row })),
+    ...foldTurn(r.turn.map((p) => ({ p, cluster: '' }))).map((f) =>
+      'one' in f ? { row: f.one.p } : { group: { kind: f.kind, rows: f.rows.map((x) => x.p) } },
+    ),
     ...(r.decided.length || macs.settled.length ? (['heading'] as const) : []),
     ...macs.settled.map((macDecided) => ({ macDecided })),
     ...r.decided.map((decided) => ({ decided })),
@@ -72,6 +81,7 @@ export function Requests() {
 
 function rowOf(item: Listed) {
   if (item === 'heading') return <DecidedHeading />;
+  if ('group' in item) return <Row p={item.group.rows[0]} group={item.group} />;
   if ('mac' in item) return <MacRow a={item.mac} />;
   if ('macDecided' in item) return <MacDecidedRow a={item.macDecided} />;
   if (!('row' in item)) return <DecidedRow d={item.decided} />;
@@ -101,18 +111,34 @@ const markLook = (mark: string, t: Theme): { ink: string; ground: string } => {
   return { ink, ground: wash(ink) };
 };
 
-function Row({ p }: { p: RequestsViewRow }) {
+/** The line of a folded row: how many it is for, then what the first of them changes. */
+function useGroupLine(rows: RequestsViewRow[]): string {
+  const dir = useDirectory();
+  const nameOf = useNameOf();
+  const agents = rows.filter((p) => dir.agents.some((a) => a.key === p.agent)).length;
+  const others = [...new Set(rows.filter((p) => !dir.agents.some((a) => a.key === p.agent)).map((p) => nameOf(p.agent ?? '')))];
+  const x = rows[0]?.proposal;
+  const c = x && changeRows(plainRefs(dir, x.diff), x.kind)[0];
+  const change = c && ('text' in c ? c.text : `${c.what} → ${c.to}`);
+  return [[agents ? `${agents} agents` : '', ...others].filter(Boolean).join(', '), change].filter(Boolean).join(' · ');
+}
+
+function Row({ p, group }: { p: RequestsViewRow; group?: { kind: string; rows: RequestsViewRow[] } }) {
   const nav = useNavigation();
   const theme = useTheme();
   const nameOf = useNameOf();
   const now = useNow();
-  const { title, line } = useRowWords()(p);
+  const words = useRowWords()(p);
+  const groupLine = useGroupLine(group?.rows ?? []);
+  const title = group ? (GROUP_LABEL[group.kind] ?? group.kind) : words.title;
+  const line = group ? groupLine : words.line;
   const mark = waitingMark(p);
   const look = markLook(mark, theme);
   const asker = askerName(p, { proposal: p.proposal, nameOf });
   const who = p.proposal?.requested_by ?? p.agent;
   const open = () => {
-    if (p.source === 'proposal' || p.source === 'prompt' || p.task === null) nav.navigate('Item', { row: turnKey(p) });
+    if (group) nav.navigate('Group', { kind: group.kind });
+    else if (p.source === 'proposal' || p.source === 'prompt' || p.task === null) nav.navigate('Item', { row: turnKey(p) });
     else nav.navigate('Task', { task: p.task });
   };
   return (
@@ -149,6 +175,7 @@ function Row({ p }: { p: RequestsViewRow }) {
         </View>
         <Txt kind="head" numberOfLines={p.prompt ? 2 : 1}>
           {title}
+          {group && <Txt tone="muted">{`  ${group.rows.length}`}</Txt>}
         </Txt>
         {!!line && (
           <Txt kind="sub" tone="muted" numberOfLines={1}>

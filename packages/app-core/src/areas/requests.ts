@@ -8,3 +8,4 @@ export { changeRows, decidedTitle, hangRow, proposalTitle, secretVerb } from '#s
 export { type RowAim, isPainted, requestClick } from '#src/request-open.ts';
 export { askerName, waitingMark, waitingOrder } from '#src/waiting.ts';
 export { type Picked, bulkNames, bulkOf, pickAllState, pickGroup, refusalLine, turnKey, turnRow } from '#src/requests-pick.ts';
+export { GROUP_LABEL, foldTurn } from '#src/request-fold.ts';

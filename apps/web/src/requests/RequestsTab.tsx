@@ -12,7 +12,7 @@ import type { PendingRequest } from '@handline/client';
 import { ProposalView } from '#src/requests/ProposalView.tsx';
 import { PromptView } from '#src/requests/PromptView.tsx';
 import { TaskTab } from '#src/tools/TaskTab.tsx';
-import { isPainted, requestClick, turnKey, turnRow, waitingOrder, type RowAim } from '@handline/app-core/requests';
+import { foldTurn, isPainted, requestClick, turnKey, turnRow, waitingOrder, type RowAim } from '@handline/app-core/requests';
 import { laterNext } from '#src/requests/taskLater.ts';
 import { goToTurn, openAtAsk, showComment } from '#src/tools/TaskTurn.ts';
 import { InCluster } from '#src/connection/clusters.tsx';
@@ -21,7 +21,7 @@ import { useAllRequests, useTurnCount, type AllRequests } from '#src/requests/sh
 import { HereWord } from '#src/connection/ClusterWord.tsx';
 import { BulkButtons, NoPick, PickProvider, usePick } from '#src/requests/RowMenu.tsx';
 import { TurnLine } from '#src/requests/rows.tsx';
-import { foldTurn, GroupRow } from '#src/requests/GroupRow.tsx';
+import { GroupRow } from '#src/requests/GroupRow.tsx';
 import { useChosen, type AskedPrompt, type Chosen } from '#src/requests/chosen.ts';
 import { Decided } from '#src/requests/Decided.tsx';
 import { Ended } from '#src/requests/Ended.tsx';

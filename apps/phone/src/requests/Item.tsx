@@ -35,10 +35,10 @@ const proposalKey = (p: Proposal) => `turn:proposal:${p.id}`;
 /** A notice can open another request over this one: each row is a screen of its own. */
 export const Item = ({ route }: StaticScreenProps<{ row: string }>) => {
   const { row } = route.params;
-  return row.startsWith(MAC_ROW) ? <MacItem key={row} row={row} /> : <Row key={row} row={row} />;
+  return row.startsWith(MAC_ROW) ? <MacItem key={row} row={row} /> : <RequestItem key={row} row={row} />;
 };
 
-function Row({ row }: { row: string }) {
+export function RequestItem({ row }: { row: string }) {
   const { turn, later, decided, loaded, failed, retry } = useRequests();
   // Answered, here or on the computer, its row leaves the list: the screen keeps what it showed.
   const [kept, setKept] = useState<RequestsViewRow | null>(null);
