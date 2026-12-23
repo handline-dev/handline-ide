@@ -10,6 +10,7 @@ import {
   useChatActions,
   useChatReadMarks,
   useChatRows,
+  useUnreadStart,
   useNameOf,
   usePromptAnswer,
   useTagOf,
@@ -22,7 +23,9 @@ import { dropInto } from '#src/chat/pictures.ts';
 import { Composer } from '#src/chat/Composer.tsx';
 import { EarlierTasks } from '#src/chat/EarlierTasks.tsx';
 import { Row, rowKey } from '#src/chat/Row.tsx';
+import { LatestPill } from '#src/chat/LatestPill.tsx';
 import { LiveLine } from '#src/chat/Steps.tsx';
+import { UnreadLine } from '#src/chat/UnreadLine.tsx';
 import { LoginCard } from '#src/login/LoginCard.tsx';
 import { ServerRow } from '#src/page/ServerRow.tsx';
 import { PromptAsk, PromptBar } from '#src/requests/PromptAsk.tsx';
@@ -78,9 +81,14 @@ function Talk({ agent, foot, answer, placeholder }: { agent: string; foot?: Reac
   const name = useTagOf()(agent);
   const nameOf = useNameOf();
   useChatReadMarks(agent, chat, { focused: useIsFocused() });
+  const unread = useUnreadStart(agent, chat);
   const list = useRef<FlashListRef<ChatRow>>(null);
   const near = useRef(true);
   const toEnd = () => void list.current?.scrollToEnd({ animated: true });
+  const down = () => {
+    near.current = true;
+    toEnd();
+  };
   // Only the person's own scrolling moves their place: the keyboard makes the list shorter, and one read at its end stays there.
   const byHand = useRef(false);
   useEffect(() => {
@@ -95,6 +103,15 @@ function Talk({ agent, foot, answer, placeholder }: { agent: string; foot?: Reac
   const live = chat.working.turn_running ? chat.working : undefined;
   const last = rows.at(-1);
   const liveRow = live && last && 'kind' in last && last.kind === 'record' ? last : null;
+  // A chat with unread messages opens on its line, at the top of the view.
+  const unreadAt = unread === null ? -1 : rows.findIndex((r) => !('events' in r) && r.kind === 'message' && r.id === unread);
+  const landed = useRef<string | null>(null);
+  const [above, setAbove] = useState(false);
+  useEffect(() => {
+    if (unreadAt < 0 || landed.current === agent) return;
+    landed.current = agent;
+    requestAnimationFrame(() => void list.current?.scrollToIndex({ index: unreadAt, viewPosition: 0, animated: false }));
+  }, [unreadAt, agent]);
   const typed = new Set(
     lines.rows.flatMap((r) => ('events' in r || r.kind !== 'message' || !r.message.answers ? [] : [r.message.answers])),
   );
@@ -105,6 +122,7 @@ function Talk({ agent, foot, answer, placeholder }: { agent: string; foot?: Reac
     requestAnimationFrame(toEnd);
   };
   const scrolled = ({ nativeEvent: e }: NativeSyntheticEvent<NativeScrollEvent>) => {
+    setAbove(e.contentSize.height - e.contentOffset.y - e.layoutMeasurement.height >= NEAR);
     if (!byHand.current) return;
     near.current = e.contentSize.height - e.contentOffset.y - e.layoutMeasurement.height < NEAR;
     chat.holdPlace(!near.current);
@@ -141,16 +159,19 @@ function Talk({ agent, foot, answer, placeholder }: { agent: string; foot?: Reac
               maintainVisibleContentPosition={{ startRenderingFromBottom: true, autoscrollToBottomThreshold: 0.2 }}
               keyExtractor={rowKey}
               getItemType={(r) => ('events' in r ? 'card' : r.kind)}
-              renderItem={({ item }) => (
-                <View style={s.row}>
-                  <Row
-                    r={item}
-                    lines={lines}
-                    live={item === liveRow ? live : undefined}
-                    resend={{ retry, discard, sendNow, cancel }}
-                    typed={typed}
-                  />
-                </View>
+              renderItem={({ item, index }) => (
+                <>
+                  {index === unreadAt && <UnreadLine />}
+                  <View style={s.row}>
+                    <Row
+                      r={item}
+                      lines={lines}
+                      live={item === liveRow ? live : undefined}
+                      resend={{ retry, discard, sendNow, cancel }}
+                      typed={typed}
+                    />
+                  </View>
+                </>
               )}
               onStartReached={() => chat.hasOlder && !chat.olderFailed && chat.loadOlder()}
               onScrollBeginDrag={() => (byHand.current = true)}
@@ -183,6 +204,7 @@ function Talk({ agent, foot, answer, placeholder }: { agent: string; foot?: Reac
           ) : (
             <Waiting failed={chat.status === 'error'} retry={chat.refetch} />
           )}
+          {chat.status === 'ready' && above && <LatestPill onPress={down} />}
         </FilesOf.Provider>
       </Screen>
     </DropZone>

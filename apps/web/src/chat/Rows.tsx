@@ -11,6 +11,7 @@ import { ChatTasks, TaskActivity } from '#src/chat/TaskActivity.tsx';
 import { StepRows } from '#src/chat/StepRows.tsx';
 import { insideOf } from '#src/chat/InsideLine.tsx';
 import { TurnRecord } from '#src/chat/TurnRecord.tsx';
+import { UnreadLine } from '#src/chat/UnreadLine.tsx';
 import { fade } from '#src/motion.ts';
 
 /** Whether a row draws something: cards with only such rows between them look as one block. */
@@ -39,12 +40,15 @@ export function ChatRows({
   onReply,
   live,
   cards,
+  unread,
 }: {
   lines: ReturnType<typeof useChatRows>;
   /** Cards drawn where each `at` falls among the rows, after every row said before it; one with no `at` goes after all rows. */
   cards?: { at: string | null; node: ReactNode }[];
   /** While a turn runs, its minutes, shown on the last row when that row is the turn's record. */
   live?: string;
+  /** The number of the message the unread line stands above. */
+  unread?: number | null;
   agent: string;
   known?: number;
   onReply?: (r: Reply) => void;
@@ -62,6 +66,7 @@ export function ChatRows({
     <TypedAnswers.Provider value={typed}>
       {rows.map((r, i, all) => [
         ...before(i),
+        ...(unread != null && !('events' in r) && r.kind === 'message' && r.id === unread ? [<UnreadLine key="unread" />] : []),
         'events' in r ? (
           <motion.div
             key={r.id}

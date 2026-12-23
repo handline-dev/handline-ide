@@ -11,6 +11,7 @@ import {
   useChat,
   useChatActions,
   useChatReadMarks,
+  useUnreadStart,
   useChatServed,
   useChatSuspense,
   useVerbRun,
@@ -23,7 +24,7 @@ import { useNearEnd } from '@handline/app-react/near-end';
 import { useFilled } from '#src/chat/useFilled.ts';
 import { LAST_CHAT } from '#src/chat/toChat.ts';
 import { write } from '#src/persist/kv.ts';
-import { useContext, useEffect, useImperativeHandle, useRef, useState, type ReactNode, type Ref } from 'react';
+import { useContext, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type ReactNode, type Ref } from 'react';
 import { ContextRing } from '#src/chat/agent/ContextRing.tsx';
 import { COMPACTING_WORDS, useCompacting, useCompactNow } from '#src/chat/agent/compaction.ts';
 import { MoveSteps, PendingMove, SwitchWait, useSwitchLock } from '#src/chat/agent/AccountSwitch.tsx';
@@ -257,6 +258,7 @@ function Stream({
   const chat = useChatSuspense(agent);
   // Opening the chat reads what the agent said: its newest message, and what it sent the Inbox about itself.
   useChatReadMarks(agent, chat, { focused: useContext(PaneFocused) });
+  const unread = useUnreadStart(agent, chat);
   const lines = useChatRows({ ...chat, older: chat.hasOlder }, agent);
   const { entries, rows } = lines;
   const [opened, setOpened] = useState(false);
@@ -282,6 +284,15 @@ function Stream({
   // older pages or images land (the legacy chat's scroll, shared logic in app-core).
   const shown = useFilled({ agent, chat, stream });
   const scroll = useChatScroll({ stream, content, ready: shown, agent, reading: chat.holdPlace });
+  // A chat with unread messages opens on its line, at the top of the view.
+  const landed = useRef<string | null>(null);
+  useLayoutEffect(() => {
+    const line = stream.current?.querySelector<HTMLElement>('[data-unread]');
+    if (!shown || landed.current === agent || unread === null) return;
+    if (!line) return;
+    landed.current = agent;
+    scroll.showAtTop(line);
+  }, [shown, agent, unread, scroll, stream]);
   // The open prompt sits among the lines at the time it was asked; it keeps that place while it folds away once answered.
   const prompt = useAgentDetail(agent).data?.prompt;
   const [askedAt, setAskedAt] = useState<string | null>(null);
@@ -364,6 +375,7 @@ function Stream({
               known={known}
               onReply={onReply}
               live={live}
+              unread={unread}
               cards={[
                 cards,
                 {

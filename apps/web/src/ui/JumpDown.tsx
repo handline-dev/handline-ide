@@ -47,9 +47,9 @@ export function JumpDown({
         mode === 'aim' ? 'border-warning bg-warning text-bg' : 'border-border bg-surface text-fg'
       } ${mode === 'aim' ? '' : 'hover:bg-hover'}`}
     >
-      {mode === 'aim' && <Hand size={14} strokeWidth={2.5} />}
+      {mode === 'aim' ? <Hand size={14} strokeWidth={2.5} /> : <ArrowDown size={14} strokeWidth={2.5} />}
       {mode === 'aim' ? aim?.label : 'Latest'}
-      <ArrowDown size={14} strokeWidth={2.5} />
+      {mode === 'aim' && <ArrowDown size={14} strokeWidth={2.5} />}
     </button>
   );
 }

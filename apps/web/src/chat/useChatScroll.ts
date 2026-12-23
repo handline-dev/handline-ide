@@ -34,6 +34,12 @@ function scrollTo(box: HTMLElement, top: number, { smooth }: { smooth: boolean }
   else box.scrollTop = top;
 }
 
+/** Scrolls `box` so `el` is at its top; the row the reader is then on. */
+function atTop(box: HTMLElement, el: HTMLElement): KeptLine | null {
+  scrollTo(box, box.scrollTop + el.getBoundingClientRect().top - box.getBoundingClientRect().top, { smooth: false });
+  return rowInView(box);
+}
+
 export function useChatScroll({
   stream,
   content,
@@ -159,7 +165,7 @@ export function useChatScroll({
     sent: () => dispatch({ type: 'sent' }),
     /** Down to the bottom: the pill, or the way back from a window around an old message. */
     bottom: () => dispatch({ type: 'bottom' }),
-    /** Something below the lines took room from the stream or gave it back (a card above the composer): a reader at the bottom stays there. */
+    /** Something below the lines took room or gave it back: a reader at the bottom stays there. */
     resized: () => dispatch({ type: 'grew' }),
     /** Brings `el` (it has a data-id) to the middle of the view and keeps it there while older pages land above it. */
     show: (el: HTMLElement) => {
@@ -168,6 +174,11 @@ export function useChatScroll({
       state.current = { mode: 'free', newer: 0 };
       el.scrollIntoView({ block: 'center' });
       place.current = { id: el.dataset.id!, off: el.getBoundingClientRect().top - box.getBoundingClientRect().top };
+    },
+    /** Brings `el` to the top of the view; the view is the reader's from there, on that line. */
+    showAtTop: (el: HTMLElement) => {
+      state.current = { mode: 'free', newer: 0 };
+      place.current = stream.current ? atTop(stream.current, el) : null;
     },
     /** A jump to an old message is leaving the bottom: the view is the reader's from here. */
     leave: () => {
