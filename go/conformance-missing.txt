@@ -1,4 +1,7 @@
 # Methods the Go daemon does not serve yet. contract/conformance.py --allow-missing-file reads one per line.
 # The Go task owns this file: delete a line when its method lands, so a daemon that drops it again fails the run.
-# Served by a runner's daemon, never a master's (hl node promote).
+# node.promote is served by a runner's daemon, never a master's (hl node promote).
+# data.status and data.keep_copy are not built yet: the Data page reads and writes them.
+data.keep_copy
+data.status
 node.promote

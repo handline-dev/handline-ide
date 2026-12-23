@@ -12,6 +12,7 @@ export const SECTIONS = [
   'notifications',
   'permissions',
   'devices',
+  'data',
   'account',
   'people',
   'workspace',

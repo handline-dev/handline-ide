@@ -165,6 +165,7 @@ const rules: Record<string, Rule> = {
   'nodes.changed': ({ qc, d }) => {
     reread(qc, { queryKey: qk.resource(d, 'node.status') });
     reread(qc, { queryKey: qk.resource(d, 'devices.list') });
+    reread(qc, { queryKey: qk.resource(d, 'data.status') });
   },
   'office.changed': ({ qc, d }, e) => {
     const { workspace } = data<{ workspace: string }>(e);

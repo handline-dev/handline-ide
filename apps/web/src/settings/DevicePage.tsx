@@ -10,11 +10,12 @@ import { confirmMakeMaster } from '#src/connection/master.tsx';
 import { useCluster } from '#src/connection/clusters.tsx';
 import { KIND_ICON, KIND_WORD, OnSwitch, StateWord, askRename, confirmRevoke, refused } from '#src/settings/DeviceControls.tsx';
 import { Blockers } from '#src/settings/DeviceNotes.tsx';
+import { CopyLink } from '#src/settings/DataPanels.tsx';
 import { DeviceUpdate } from '#src/settings/DeviceUpdate.tsx';
 import { LendRow } from '#src/settings/SharingLine.tsx';
 import { PersonMark } from '#src/settings/MachineItem.tsx';
 import { DeviceAccounts, LoginNeeds } from '#src/settings/DeviceAccounts.tsx';
-import { canUpdate, isSpare, othersDevice, type DeviceRow, type useDevices } from '#src/settings/data/devices.ts';
+import { canUpdate, othersDevice, type DeviceRow, type useDevices } from '#src/settings/data/devices.ts';
 import { Button } from '#src/ui/Button.tsx';
 import { IconButton } from '#src/ui/IconButton.tsx';
 import { Menu, MenuItem } from '#src/ui/Menu.tsx';
@@ -168,11 +169,7 @@ export function DevicePage({ row, q, back }: { row: DeviceRow; q: Devices; back:
                   <PersonMark person={row.person} size={13} />
                 </>
               )}
-              {isSpare(row) && (
-                <span title="Keeps a live board copy" className="rounded-full border border-border px-2 text-xs leading-5">
-                  Spare
-                </span>
-              )}
+              <CopyLink node={row.node?.id} />
               {/* The switch says On or Off; only a state it cannot show is written. */}
               {(row.state === 'offline' || row.state === 'starting') && !appHere(row) && (
                 <>

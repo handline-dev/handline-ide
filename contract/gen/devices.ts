@@ -168,6 +168,40 @@ export type AppUpdating = {
   fraction?: number;
 };
 
+export type DataCopy = {
+  /** The machine that holds the copy. */
+  node: NodeRef;
+  /** It is the master: the copy everything else follows. */
+  main: boolean;
+  /** live: the master itself, or level with it; behind: following, `behind_s` seconds late; paused: the daemon holds the copy on its own while the link is the relay or a phone's data (`why`); stopped: it has not followed since `since`. */
+  state: "live" | "behind" | "paused" | "stopped";
+  /** Seconds late, with state behind. */
+  behind_s?: number;
+  /** Since when the copy has been stopped or paused, an ISO time. */
+  since?: string | null;
+  /** What paused it. */
+  why?: "relay" | "cellular" | null;
+};
+
+export type DataFolder = {
+  /** The folder's name. */
+  folder: string;
+  /** How many places hold its code: its machine, and GitHub when it has a repo. */
+  copies: number;
+  /** The GitHub repo, owner/name; null when it has none. */
+  repo: string | null;
+  /** Branches that are on its machine and not on GitHub; 0 with no repo (the whole of it is only here). */
+  branches_only_here: number;
+};
+
+export type DataWorkspace = {
+  workspace: WorkspaceRef;
+  /** The machine its folders are on. */
+  node: NodeRef;
+  /** Each folder of the workspace, as workspaces.list folders. */
+  folders: DataFolder[];
+};
+
 export interface DevicesMethods {
   "device.ask": { params: {
   /** How this Mac is listed. */
@@ -538,6 +572,16 @@ export interface DevicesMethods {
       peak_bps: number;
     }[];
   } };
+  "data.status": { params: { [key: string]: unknown }; result: {
+    /** The master first, then each machine that keeps a copy. */
+    chats: DataCopy[];
+    workspaces: DataWorkspace[];
+  } };
+  "data.keep_copy": { params: {
+  node: NodeRef;
+  on: boolean;
+  request_id: RequestId;
+}; result: Accepted };
 }
 
 export const DEVICES_METHODS: { [K in keyof DevicesMethods]: { role: Role; callers: Role[] | null; write: boolean; since: number } } = {
@@ -575,10 +619,12 @@ export const DEVICES_METHODS: { [K in keyof DevicesMethods]: { role: Role; calle
   "node.launch": { role: "owner", callers: null, write: false, since: 1 },
   "node.agent_files": { role: "owner", callers: null, write: false, since: 1 },
   "traffic.get": { role: "agent", callers: null, write: false, since: 1 },
+  "data.status": { role: "member", callers: null, write: false, since: 1 },
+  "data.keep_copy": { role: "owner", callers: null, write: true, since: 1 },
 };
 
 /** x-app-cache of each read (x-app in core.json). */
-export const DEVICES_APP_CACHE: { [K in "device.ask_wait" | "device.asks" | "devices.list" | "signin.status" | "app.state" | "node.status" | "node.forward" | "node.turn" | "node.macos_ask" | "node.transcript" | "node.heartbeat" | "node.tokens" | "node.copy.pull" | "node.build.read" | "node.promote" | "node.handover" | "node.launch" | "node.agent_files" | "traffic.get"]: { resource: string; id?: string; feed: Topic | null } | false } = {
+export const DEVICES_APP_CACHE: { [K in "device.ask_wait" | "device.asks" | "devices.list" | "signin.status" | "app.state" | "node.status" | "node.forward" | "node.turn" | "node.macos_ask" | "node.transcript" | "node.heartbeat" | "node.tokens" | "node.copy.pull" | "node.build.read" | "node.promote" | "node.handover" | "node.launch" | "node.agent_files" | "traffic.get" | "data.status"]: { resource: string; id?: string; feed: Topic | null } | false } = {
   "device.ask_wait": false,
   "device.asks": {"resource": "device_asks", "feed": "device_asks"},
   "devices.list": {"resource": "devices", "feed": "devices"},
@@ -598,10 +644,11 @@ export const DEVICES_APP_CACHE: { [K in "device.ask_wait" | "device.asks" | "dev
   "node.launch": false,
   "node.agent_files": false,
   "traffic.get": false,
+  "data.status": {"resource": "data", "feed": "nodes"},
 };
 
 /** x-app-write of each write (x-app in core.json). */
-export const DEVICES_APP_WRITES: { [K in "device.ask" | "device.ask_reveal" | "device.ask_decide" | "device.pair" | "device.redeem" | "signin.start" | "signin.cancel" | "signin.out" | "device.relay" | "device.revoke" | "device.update" | "device.make_master" | "device.rename" | "device.push_token" | "device.notices"]: { kind: WriteKind; label: string } | false } = {
+export const DEVICES_APP_WRITES: { [K in "device.ask" | "device.ask_reveal" | "device.ask_decide" | "device.pair" | "device.redeem" | "signin.start" | "signin.cancel" | "signin.out" | "device.relay" | "device.revoke" | "device.update" | "device.make_master" | "device.rename" | "device.push_token" | "device.notices" | "data.keep_copy"]: { kind: WriteKind; label: string } | false } = {
   "device.ask": false,
   "device.ask_reveal": false,
   "device.ask_decide": {"kind": "decided", "label": "answer device approval"},
@@ -617,4 +664,5 @@ export const DEVICES_APP_WRITES: { [K in "device.ask" | "device.ask_reveal" | "d
   "device.rename": {"kind": "authored", "label": "rename"},
   "device.push_token": false,
   "device.notices": {"kind": "authored", "label": "save"},
+  "data.keep_copy": {"kind": "decided", "label": "keep a copy"},
 };

@@ -1,5 +1,5 @@
 // A narrow town window's Settings menu: the same sections by scope in one select at the top, the cluster picker beside it.
-import { useDirectory, useNameOf } from '@handline/app-data';
+import { useDirectory, useNameOf, useServes } from '@handline/app-data';
 import { useHello } from '@handline/app-react';
 import { ChevronDown } from 'lucide-react';
 import { InCluster } from '#src/connection/clusters.tsx';
@@ -38,6 +38,7 @@ function Picker({ section, ws, agent, go }: MenuProps) {
   const onboarding = useOnboarding();
   const owner = useHello()?.role !== 'member';
   const grants = useMacGrants();
+  const data = useServes('data.status').served;
   const workspaces = useDirectory().workspaces;
   const nameOf = useNameOf(ws);
   // A workspace is `ws:<key>`; an agent of it, which only its menu row opens, keeps its own entry while shown.
@@ -64,7 +65,7 @@ function Picker({ section, ws, agent, go }: MenuProps) {
             ...(onboarding.loaded && (!onboarding.allDone || onboarding.bringShown) ? ['onboarding'] : []),
           ]}
         />
-        <Group label="Cluster" sections={['people', 'devices', ...(owner ? ['agents'] : [])]} />
+        <Group label="Cluster" sections={['people', 'devices', ...(data ? ['data'] : []), ...(owner ? ['agents'] : [])]} />
         <optgroup label="Workspaces">
           {workspaces.map((w) => (
             <option key={w.key} value={`ws:${w.key}`}>

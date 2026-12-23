@@ -39,6 +39,8 @@ A method marked write takes a required `request_id`. Framing, roles, errors and 
 | `node.launch` | owner |  | `agent`, `params?` | `{binary_local, argv, env, warnings, files, shipped, agent_dir, memory_dir}` | `refused` | node, not_on_node, prompt_file, launch, state | not cached |
 | `node.agent_files` | owner |  | `agent`, `files?`, `deleted?` | `Accepted` | `refused`, `bad_request` | node, not_on_node, path | not cached |
 | `traffic.get` | agent |  | `days?` | `{days, since, rows}` | `bad_request` |  | not cached |
+| `data.status` | member |  | none | `{chats, workspaces}` |  |  | `data`, fed by nodes |
+| `data.keep_copy` | owner | yes | `node`, `on`, `request_id` | `Accepted` | `bad_request`, `refused`, `not_found` | role | decided: keep a copy |
 
 ### `device.ask`
 
@@ -175,4 +177,12 @@ A runner's agent's memory and handoff note, as its session there wrote them. Onl
 ### `traffic.get`
 
 What this daemon's network doors carried over the last days, per kind of device and kind of traffic: messages and bytes each way and the peak bytes per second. Counted per message without reading it, kept per hour, written each minute. Read only.
+
+### `data.status`
+
+Where the cluster's data is held: the tasks and chats copy on each machine that keeps one, and per workspace the machine and, for each folder, the GitHub repo of its code. Read only.
+
+### `data.keep_copy`
+
+Keep a copy of the tasks and chats on a machine, or stop keeping it there.
 

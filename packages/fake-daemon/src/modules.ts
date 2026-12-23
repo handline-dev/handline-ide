@@ -15,6 +15,7 @@ import type { FakeAttachments } from '#src/attachments.ts';
 import type { FakeChat } from '#src/chat.ts';
 import type { FakeDocs } from '#src/docs.ts';
 import { viewerOf, type Conn } from '#src/conn.ts';
+import { dataCopiesOf } from '#src/datacopies.ts';
 import type { FakeInbox } from '#src/inbox.ts';
 import type { Knobs } from '#src/knobs.ts';
 import { badRequest, invalidParams, refused } from '#src/errors.ts';
@@ -203,6 +204,7 @@ function github({ d, c, method, p, ok }: Call): { value: unknown } | null {
 
 const AREAS: Area[] = [
   github,
+  ({ d, method, p, ok }) => (method.startsWith('data.') ? { value: dataCopiesOf(d).call(method, p, ok) } : null),
   personSetting,
   ({ c, method, p }) => {
     if (method === 'setting.set') refuseAgentSetting(c.caller, p);

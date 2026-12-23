@@ -44,3 +44,14 @@ export function useDraft(box: string) {
   const setDraft = (next: string | ((draft: string) => string)) => keep(key, typeof next === 'function' ? next(read()) : next);
   return [draft, setDraft] as const;
 }
+
+/** Puts text in a composer's draft from outside it (a link that opens a chat with its message ready), after what is typed there. */
+export function useFillDraft() {
+  const { daemon } = useData();
+  return (box: string, text: string) => {
+    const key = draftKey(daemon, box);
+    const typed = all()[key] ?? '';
+    // What the person already wrote stays: the text goes after it, once.
+    if (!typed.includes(text)) keep(key, typed ? `${typed}\n\n${text}` : text);
+  };
+}

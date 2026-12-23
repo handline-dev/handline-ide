@@ -1,8 +1,22 @@
 // Settings' menu by scope: You; This app; the cluster (its picker is the group's head, and applies to Workspaces too); Workspaces, one row per workspace
 // with its agent count, its agents under the one open.
-import { useAgents, useDirectory, useNameOf } from '@handline/app-data';
+import { useAgents, useDirectory, useNameOf, useServes } from '@handline/app-data';
 import { useHello } from '@handline/app-react';
-import { ArrowLeft, Bell, Bot, Box, KeyRound, ListChecks, Monitor, Search, Server, ShieldCheck, User, UsersRound } from 'lucide-react';
+import {
+  ArrowLeft,
+  Bell,
+  Bot,
+  Box,
+  Database,
+  KeyRound,
+  ListChecks,
+  Monitor,
+  Search,
+  Server,
+  ShieldCheck,
+  User,
+  UsersRound,
+} from 'lucide-react';
 import type { ReactNode } from 'react';
 import { keyLabel, keysOf } from '@handline/app-core/shared';
 import { useShortcut } from '#src/ui/shortcut.ts';
@@ -22,6 +36,7 @@ const MENU: Partial<Record<Section, { word: string; icon: ReactNode }>> = {
   account: { word: 'Account', icon: <User size={14} /> },
   people: { word: 'People', icon: <UsersRound size={14} /> },
   devices: { word: 'Devices', icon: <Server size={14} /> },
+  data: { word: 'Data', icon: <Database size={14} /> },
   accounts: { word: 'AI accounts', icon: <KeyRound size={14} /> },
   agents: { word: 'Agent defaults', icon: <Bot size={14} /> },
 };
@@ -48,6 +63,7 @@ export function SettingsMenu({ section, ws, agent, go, cluster, setCluster, inWi
   // A member gives work and lends machines; folders and agent defaults are an owner's.
   const owner = useHello()?.role !== 'member';
   const grants = useMacGrants();
+  const data = useServes('data.status').served;
   const item = (s: Section) => (
     <button
       key={s}
@@ -92,6 +108,7 @@ export function SettingsMenu({ section, ws, agent, go, cluster, setCluster, inWi
       <ClusterPicker value={cluster} onChange={setCluster} />
       {item('people')}
       {item('devices')}
+      {data && item('data')}
       {owner && item('agents')}
       <div className="mt-3 border-t border-border pt-3" />
       <div className={HEAD}>Workspaces</div>

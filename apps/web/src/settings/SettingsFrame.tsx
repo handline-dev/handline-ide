@@ -6,6 +6,7 @@ import { GeneralTab } from '#src/settings/GeneralTab.tsx';
 import { AgentDefaults } from '#src/settings/AgentDefaults.tsx';
 import { DevicesTab } from '#src/settings/DevicesTab.tsx';
 import { AccountPage } from '#src/settings/AccountPage.tsx';
+import { DataTab } from '#src/settings/DataTab.tsx';
 import { PeopleTab } from '#src/settings/PeopleTab.tsx';
 import { AccountsTab } from '#src/usage/AccountsTab.tsx';
 import { PermissionsTab } from '#src/settings/PermissionsTab.tsx';
@@ -73,6 +74,7 @@ export function SettingsFrame({ to, opening, inWindow = false }: { to: SettingsT
                 {section === 'devices' && (
                   <DevicesTab open={place.device} setOpen={(device) => goTo({ device })} close={() => closeDevice(place.device)} />
                 )}
+                {section === 'data' && <DataTab />}
                 {section === 'account' && <AccountPage />}
                 {section === 'people' && <PeopleTab />}
                 {(section === 'workspace' || (section === 'agent' && !agent)) && <Workspace ws={ws} />}
