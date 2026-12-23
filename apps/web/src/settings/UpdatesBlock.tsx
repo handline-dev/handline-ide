@@ -7,12 +7,16 @@ import {
   type UpdateChannel as Channel,
 } from '@handline/app-core/shared';
 import { useRead } from '@handline/app-data';
-import { RefreshCw } from 'lucide-react';
+import { Download, RefreshCw } from 'lucide-react';
 import { Block, Setting } from '#src/settings/Meter.tsx';
 import { useUpdateAct } from '#src/sidebar/UpdateButton.tsx';
 import { shell } from '#src/shell.ts';
 import { installed, useShellInstalled, useShellUpdateValue } from '#src/shell-values.ts';
+import { useClusterUpdate } from '#src/settings/data/clusterUpdate.ts';
+import { useUpdateOffer } from '#src/settings/useUpdateOffer.ts';
+import { wholeLabel } from '#src/sidebar/UpdateSteps.tsx';
 import { Button } from '#src/ui/Button.tsx';
+import { Spinner } from '#src/ui/Loading.tsx';
 import { OutLink } from '#src/ui/OutLink.tsx';
 import { Segmented } from '#src/ui/Segmented.tsx';
 import { Toggle } from '#src/ui/Toggle.tsx';
@@ -57,6 +61,8 @@ export function UpdatesBlock() {
   const daemon = useRead('daemon.status', {}).data?.version;
   const u = useShellUpdateValue();
   const { act, busy } = useUpdateAct();
+  const step = useClusterUpdate();
+  const offer = useUpdateOffer(step);
   const version = app?.version ?? daemon;
   if (!version) return null;
   const following = app?.following === true; // the master's channel is the cluster's
@@ -91,7 +97,7 @@ export function UpdatesBlock() {
               <Toggle label="Download updates in advance" on={app?.ahead === true} onChange={setAhead} />
             </Setting>
           )}
-          <Setting title={line(u)}>
+          <Setting title={!ready && !failed && step ? 'Updating…' : !ready && !failed && offer ? offer.text : line(u)}>
             {(ready || failed) && (
               <Button
                 variant="primary"
@@ -100,6 +106,23 @@ export function UpdatesBlock() {
                 onClick={() => act(ready ? 'restart' : 'retry')}
               >
                 {actLabel}
+              </Button>
+            )}
+            {!ready && !failed && (offer || step) && (
+              <Button
+                variant="primary"
+                icon={step ? <Spinner /> : <Download />}
+                busy={!!step}
+                progress={step?.fraction}
+                onClick={offer?.press}
+              >
+                {step ? (
+                  <span className="tabular-nums">
+                    {step.total > 1 ? `Updating ${step.done}/${step.total}` : wholeLabel(step, step.fraction)}
+                  </span>
+                ) : (
+                  offer?.label
+                )}
               </Button>
             )}
             {failed && !u?.fix && (
