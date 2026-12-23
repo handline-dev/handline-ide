@@ -20,6 +20,7 @@ func (a *switchAuth) FounderKeyOK(key string) bool { return key == "k" }
 // The shared docs are one set for the whole daemon: a file opened over the socket and over the network is one doc, and an agent's
 // PostToolUse hook names it on that doc's disk update.
 func TestADocIsOneOverBothDoorsAndTheAgentsHookNamesItsDiskUpdate(t *testing.T) {
+	t.Parallel()
 	cfg := tlsConfig(t, t.TempDir())
 	short, err := os.MkdirTemp("", "hl") // a socket path has a length limit the test's own dir passes
 	if err != nil {

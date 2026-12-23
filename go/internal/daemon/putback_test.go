@@ -15,6 +15,7 @@ import (
 // The master puts back a machine's set-aside board with nobody asking: a task, a comment on it, a done and a person's message go in,
 // and the next look puts nothing in twice. A machine that keeps no board is settled by its refusal.
 func TestTheMasterPutsASetAsideBoardBackByItself(t *testing.T) {
+	t.Parallel()
 	d := startStream(t)
 	file := filepath.Join(t.TempDir(), "db.set-aside-1.sqlite")
 	if _, err := d.db.Exec("VACUUM INTO ?", file); err != nil {

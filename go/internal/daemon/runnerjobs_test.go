@@ -11,7 +11,7 @@ import (
 
 // A heartbeat forgets, on the runner, the jobs of an agent the master no longer has; a live agent's jobs there stay.
 func TestARunnerForgetsTheJobsOfAnAgentTheMasterNoLongerHas(t *testing.T) {
-	t.Setenv("HANDLINE_TEST_ROOT", t.TempDir())
+	t.Parallel()
 	master, _, home, _, r := masterWithRunnerAs(t, nil, func(*runner.Config) {})
 	bob, err := paths.AgentKeyIn(master.db, "bob")
 	if err != nil || bob == "" {

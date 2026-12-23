@@ -83,12 +83,12 @@ func liveMailbox(t *testing.T) mailbox {
 // gives the far side a pairing link whose door nobody answers at, and once the far side has measured its direct path, sees that no
 // connection is left through its relay door; both machines leave the account server at the end.
 func TestLiveDirectPathMain(t *testing.T) {
+	t.Parallel()
 	box := liveMailbox(t)
 	server := os.Getenv("HANDLINE_ACCOUNT_SERVER")
 	if server == "" {
 		t.Skip("HANDLINE_ACCOUNT_SERVER names the account server")
 	}
-	t.Setenv("HANDLINE_AGENT", "")
 	d, m := startPort(t, func(c *Config) { c.Auth, c.AccountServer = fakeAuth{key: "k", agent: "a"}, server })
 	liveSignIn(t, d)
 	liveMain(t, d, m, box)
@@ -158,8 +158,8 @@ func relayDoorConns(d *Daemon) int {
 // the relay, runs a runner until it links on a direct path, and through the runner's door asks the main computer's /rpc for a round
 // trip and fetches liveCopy bytes from an agent's server there.
 func TestLiveDirectPathFar(t *testing.T) {
+	t.Parallel()
 	box := liveMailbox(t)
-	t.Setenv("HANDLINE_AGENT", "")
 	liveFar(t, box, holepunch.Settings{})
 }
 

@@ -9,13 +9,15 @@ import (
 
 	"github.com/gorilla/websocket"
 
+	"github.com/handline/handline/go/internal/runner"
 	"github.com/handline/handline/go/scheduler/procload"
 )
 
 // A server an agent starts in its session on a runner reaches the master by the runner's heartbeat, read by the runner's own tracker
 // (ps and lsof): the master lists it for that agent, though a tracker of the master's own home does not count it.
 func TestARunnerAgentsServerReachesTheMasterByItsHeartbeat(t *testing.T) {
-	master, node, home, _, r := masterWithRunner(t, nil)
+	t.Parallel()
+	master, node, home, _, r := masterWithRunnerAs(t, nil, func(c *runner.Config) { c.Waits.Sample = time.Second })
 	rn, _ := master.nodes.Runner(node)
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -60,7 +62,8 @@ const portServeEnv = "HANDLINE_TEST_PORT_SERVE"
 // A paired device opens a server an agent started in its session on a runner through the master's /port: the runner dials it and
 // dials the master back, and a 30 MB body and a WebSocket echo pass.
 func TestARunnerAgentsServerOpensThroughTheMaster(t *testing.T) {
-	master, node, home, _, r := masterWithRunner(t, nil)
+	t.Parallel()
+	master, node, home, _, r := masterWithRunnerAs(t, nil, func(c *runner.Config) { c.Waits.Sample = time.Second })
 	viewer, _ := pair(t, master, "air")
 	rn, _ := master.nodes.Runner(node)
 	ln, err := net.Listen("tcp", "127.0.0.1:0")

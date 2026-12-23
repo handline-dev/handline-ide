@@ -17,6 +17,7 @@ import (
 // A person's shell and a command beside an agent whose worktree is on a runner open in the runner's own terminal host: the master
 // reads the command's output and its end over the link, and closes the shell there.
 func TestAShellAndACommandBesideAnAgentOnARunnerOpenOnTheRunner(t *testing.T) {
+	t.Parallel()
 	master, node, home, _ := masterAndRunner(t)
 	repo := filepath.Join(home, "project")
 	wt := repo + ".worktrees.noindex/bob"

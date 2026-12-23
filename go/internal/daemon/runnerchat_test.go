@@ -37,6 +37,7 @@ func waitTrue(t *testing.T, what string, within time.Duration, ok func() bool) {
 // the session's terminal takes no key. The runner going away in the middle of a turn loses nothing: the holder stays up here, a message
 // sent meanwhile is refused unwritten, and once the runner is back the turn goes on with no record read twice.
 func TestAChatAgentOnARunnerIsReachedFromTheMasterAcrossAReconnect(t *testing.T) {
+	t.Parallel()
 	var rc runner.Config
 	master, node, rhome, hl, r := masterWithRunnerAs(t, nil, func(c *runner.Config) { rc = *c })
 	mhome := master.cfg.Home

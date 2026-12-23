@@ -46,6 +46,7 @@ func writeNameCert(t *testing.T, name, crt, key string, until time.Time) *x509.C
 // With tailnet HTTPS on, the Tailscale door answers TLS on Tailscale's own certificate for the name beside plain HTTP, the pairing link is
 // https on the name with no fingerprint, and a certificate a month from its end is fetched again and served without a restart.
 func TestWithTailnetHTTPSTheTailscaleDoorServesTailscalesCertificateAndRenewsIt(t *testing.T) {
+	t.Parallel()
 	const name = "mac.tail1.ts.net"
 	d, c := startDoors(t, true)
 	dir := filepath.Join(d.cfg.Home, "network")
@@ -122,6 +123,7 @@ func TestWithTailnetHTTPSTheTailscaleDoorServesTailscalesCertificateAndRenewsIt(
 
 // A certificate that cannot be fetched leaves the door plain, as it was, and is asked for again only an hour later.
 func TestATailscaleCertificateThatCannotBeFetchedLeavesTheDoorPlain(t *testing.T) {
+	t.Parallel()
 	d, c := startDoors(t, false)
 	var fetched atomic.Int32
 	failed := make(chan struct{}, 4)

@@ -12,6 +12,7 @@ import (
 
 // A daemon that samples serves load.get with its own process in it, and writes the minute rows to its database.
 func TestLoadGetIsServedByADaemonThatSamples(t *testing.T) {
+	t.Parallel()
 	dir, err := os.MkdirTemp("", "hl")
 	if err != nil {
 		t.Fatal(err)
@@ -42,6 +43,7 @@ func TestLoadGetIsServedByADaemonThatSamples(t *testing.T) {
 
 // The local socket's server is made at Start; it must already hold the tracker, or daemon.status has no resources there.
 func TestDaemonStatusOnTheLocalSocketCarriesResources(t *testing.T) {
+	t.Parallel()
 	dir, err := os.MkdirTemp("", "hl")
 	if err != nil {
 		t.Fatal(err)

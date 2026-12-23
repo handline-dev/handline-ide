@@ -46,6 +46,7 @@ func screensOf(t *testing.T, home string, agents ...string) (open func(agent str
 
 // A close of a browser lets go of the agent's web tab and closes its own browser; of a device, shuts its devices; of a window, nothing.
 func TestTheDaemonClosesEachKindOfScreen(t *testing.T) {
+	t.Parallel()
 	home := t.TempDir()
 	open := screensOf(t, home, "a1", "a2")
 	var released []string

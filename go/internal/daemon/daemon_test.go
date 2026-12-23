@@ -105,6 +105,7 @@ func errOf(t *testing.T, m map[string]any) (int, string) {
 const hello = `{"jsonrpc":"2.0","id":1,"method":"hello","params":{"client":"t/1","protocol":1}}`
 
 func TestSocketIsPrivateAndAStaleOneIsReplaced(t *testing.T) {
+	t.Parallel()
 	d := start(t, fakeAuth{}, "")
 	st, err := os.Stat(d.cfg.SocketFile)
 	if err != nil || st.Mode().Perm() != 0o600 {
@@ -129,6 +130,7 @@ func sha256hex(b []byte) string {
 
 // Close calls BeforeClose while the database is still open: a heal step still running off the tick writes to it.
 func TestCloseWaitsForBeforeCloseBeforeTheDatabaseCloses(t *testing.T) {
+	t.Parallel()
 	home := t.TempDir()
 	var opened *sql.DB
 	var pingErr error

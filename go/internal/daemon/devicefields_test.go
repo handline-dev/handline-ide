@@ -23,6 +23,7 @@ func redeemAs(t *testing.T, d *Daemon, name, kind string) (token, id string) {
 // A device lists as the kind it paired as (a kind this daemon does not know is none), with the client its hello named, and as current
 // to itself.
 func TestDevicesListKindClientAndCurrent(t *testing.T) {
+	t.Parallel()
 	d := startStream(t)
 	phone, phoneID := redeemAs(t, d, "phone", "ios")
 	_, fridgeID := redeemAs(t, d, "fridge", "fridge")

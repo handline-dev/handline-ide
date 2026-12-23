@@ -3,6 +3,7 @@ package daemon
 import (
 	"bytes"
 	"crypto/rand"
+	"database/sql"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -35,14 +36,18 @@ import (
 	"github.com/handline/handline/go/kit/joined"
 	"github.com/handline/handline/go/kit/paths"
 	"github.com/handline/handline/go/kit/protected"
+	"github.com/handline/handline/go/kit/store"
+	"github.com/handline/handline/go/kit/storetest"
 	"github.com/handline/handline/go/kit/version"
 	"github.com/handline/handline/go/scheduler/lifecycle"
+	"github.com/handline/handline/go/taskboard/supervisor"
 )
 
 // A master and a runner, each with its own home: the runner links itself to the master with its device token; the master opens a
 // terminal on it and reads its screen; hl run in that terminal reaches the master as the agent the terminal was opened for, and the
 // same hl from a process the runner did not open is refused.
 func TestTheMasterDrivesARunnerAndItsAgentsCallsReachTheMasterAsThem(t *testing.T) {
+	t.Parallel()
 	master, node, home, hl := masterAndRunner(t)
 	rn, _ := master.nodes.Runner(node)
 	handle, err := rn.Open("bob", home, "cd "+home)
@@ -98,6 +103,7 @@ func TestTheMasterDrivesARunnerAndItsAgentsCallsReachTheMasterAsThem(t *testing.
 // An app connected to the master attaches the terminal of an agent that runs on a runner: the snapshot and the output come from the
 // runner's tmux over its link, what the app types reaches it, a resize and a scrollback page reach it, and the styled format reads it.
 func TestAnAppAttachesAnAgentsTerminalOnARunnerThroughTheMaster(t *testing.T) {
+	t.Parallel()
 	master, node, home, _ := masterAndRunner(t)
 	rn, _ := master.nodes.Runner(node)
 	pane, err := rn.Open("bob", home, "cd "+home)
@@ -154,6 +160,7 @@ func TestAnAppAttachesAnAgentsTerminalOnARunnerThroughTheMaster(t *testing.T) {
 // term.Machines; the master reads its screen, types at it and closes it by the handle it recorded, and a terminal of this machine's
 // still opens here.
 func TestALaunchForAnAgentOnARunnerOpensItsTerminalThere(t *testing.T) {
+	t.Parallel()
 	master, node, home, _ := masterAndRunner(t)
 	t.Cleanup(func() { exec.Command("tmux", "-L", paths.TmuxSocket(master.cfg.Home), "kill-server").Run() })
 	tm := term.New(&term.Machines{Local: agenthost.Tmux(master.cfg.Home), Remote: master.nodes.Terminals(),
@@ -214,6 +221,7 @@ func TestALaunchForAnAgentOnARunnerOpensItsTerminalThere(t *testing.T) {
 // What it writes to its memory and its handoff note comes back to the master, and a skill changed on the master reaches the runner with
 // no relaunch.
 func TestAnAgentOnARunnerHasTheMastersFilesAndItsOwnComeBack(t *testing.T) {
+	t.Parallel()
 	master, node, rhome, hl := masterAndRunner(t)
 	mhome := master.cfg.Home
 	agentDir := paths.AgentDir(mhome, "bob")
@@ -309,6 +317,7 @@ func TestAnAgentOnARunnerHasTheMastersFilesAndItsOwnComeBack(t *testing.T) {
 // A temp on a runner works with the memory of the agent it was hired from, as its launch names it: that memory reaches the runner,
 // and what the temp writes there comes back to the agent's folder on the master; its handoff note stays its own.
 func TestATempOnARunnerHasItsAgentsMemoryAndItsWritesComeBack(t *testing.T) {
+	t.Parallel()
 	master, node, rhome, hl := masterAndRunner(t)
 	mhome := master.cfg.Home
 	bob := teamtest.Key(t, mhome, "bob")
@@ -332,6 +341,7 @@ func TestATempOnARunnerHasItsAgentsMemoryAndItsWritesComeBack(t *testing.T) {
 // A person's seat on a runner works with its own memory folder, not its agent's: only its own reaches the runner, and what it writes
 // there comes back to its own folder on the master.
 func TestAPersonsSeatOnARunnerKeepsItsOwnMemory(t *testing.T) {
+	t.Parallel()
 	master, node, rhome, hl := masterAndRunner(t)
 	mhome := master.cfg.Home
 	bob := teamtest.Key(t, mhome, "bob")
@@ -430,8 +440,6 @@ func masterWithRunnerAs(t *testing.T, tracker *turns.Tracker, edit func(*runner.
 	if _, err := exec.LookPath("tmux"); err != nil {
 		t.Skip("no tmux")
 	}
-	t.Setenv("HANDLINE_AGENT", "")
-	t.Setenv("HANDLINE_TMUX_SOCKET", "")
 	hl = filepath.Join(clustertest.Build(t), "hl")
 	mhome, err := os.MkdirTemp("", "hlm") // short: a Chat holder's socket is under it
 	if err != nil {
@@ -464,6 +472,7 @@ func masterWithRunnerAs(t *testing.T, tracker *turns.Tracker, edit func(*runner.
 
 // node.forward is a runner's link's call only, and only for an agent whose session the master opened on that runner.
 func TestNodeForwardIsOnlyARunnersLinksForItsOwnAgents(t *testing.T) {
+	t.Parallel()
 	d := startNet(t)
 	token, _ := pair(t, d, "phone")
 	phone := helloAs(t, d, token)
@@ -542,10 +551,21 @@ func TestMain(m *testing.M) {
 		fmt.Println(http.ListenAndServe(addr, testServer()))
 		return
 	}
+	// A test never acts as a running agent: nothing it starts inherits one's name or tmux server.
+	supervisor.RunInline = true // a test sees a telling's effect when its verb returns
+	os.Setenv("HANDLINE_AGENT", "")
+	os.Setenv("HANDLINE_TMUX_SOCKET", "")
 	// No test reads this machine's own interfaces or Tailscale: a test that wants addresses serves its own (serveOn).
 	machineHosts = func(Config) []netAddress { return nil }
 	machineHTTPS = func() bool { return false }
 	listPorts = func() string { return "" }
+	// A daemon a test starts opens a migrated copy of the board, not a new one migrated from nothing, which is most of its start.
+	serveBoard = func(path string) (*sql.DB, *store.Serving, error) {
+		if err := storetest.Seed(path); err != nil {
+			return nil, nil, err
+		}
+		return store.Serve(path)
+	}
 	os.Exit(m.Run())
 }
 
@@ -554,6 +574,7 @@ func TestMain(m *testing.M) {
 // stopped or the runner's link ends;
 // what his Chat session writes to its transcript there reaches the master's chat rows.
 func TestARunnersSessionShowsWorkingAndIdleOnTheMaster(t *testing.T) {
+	t.Parallel()
 	tracker := &turns.Tracker{}
 	master, node, home, hl, r := masterWithRunner(t, tracker)
 	rn, _ := master.nodes.Runner(node)
@@ -631,6 +652,7 @@ func TestARunnersSessionShowsWorkingAndIdleOnTheMaster(t *testing.T) {
 // What a runner's account's transcripts gain reaches the master's token log under that account, charged to nobody here and kept as
 // that runner's; the same calls sent again count once, and a pass with nothing new sends nothing.
 func TestARunnersAccountUsageCountsOnTheMaster(t *testing.T) {
+	t.Parallel()
 	master, node, home, _, r := masterWithRunner(t, nil)
 	dir, err := team.AccountConfigDir(home, "alpha")
 	if err != nil {
@@ -676,6 +698,7 @@ func TestARunnersAccountUsageCountsOnTheMaster(t *testing.T) {
 // though its own home has none, and a session launched there on it is given that home's folder of the account, the one it is logged in
 // by, whose config has the session's folder marked trusted.
 func TestARunnerUsesTheLoginsOfItsAccountsHome(t *testing.T) {
+	t.Parallel()
 	logins := t.TempDir()
 	master, node, rhome, hl, r := masterWithRunnerAs(t, nil, func(c *runner.Config) { c.AccountsHome, c.Accounts = logins, nil })
 	dir, err := team.AccountConfigDir(logins, "alpha")
@@ -795,6 +818,7 @@ func borrowedClaudeFiles(t *testing.T, home, config string) map[string]string {
 // A session launched on a runner is kept from that machine's key folders: the master names them in its own store, which another home
 // path or user name puts elsewhere, and the runner names its own instead, in the sandbox's list and in a Read rule alike.
 func TestARunnersSessionIsKeptFromItsOwnKeyFolders(t *testing.T) {
+	t.Parallel()
 	master, node, rhome, hl, _ := masterWithRunnerAs(t, nil, func(*runner.Config) {})
 	mine, theirs := protected.RootFor(rhome), protected.RootFor(master.cfg.Home)
 	out := filepath.Join(rhome, "hidden.txt")
@@ -825,6 +849,7 @@ func TestARunnersSessionIsKeptFromItsOwnKeyFolders(t *testing.T) {
 // Shared items far bigger than one message (a skill of many files, one file past the limit) reach a runner in pieces over the link it
 // keeps: none ends the link, which a single message past the limit does, again at each relink.
 func TestSharedItemsPastOneMessageReachARunnerAndItsLinkHolds(t *testing.T) {
+	t.Parallel()
 	var mu sync.Mutex
 	ended := 0
 	master, _, rhome, _, _ := masterWithRunnerAs(t, nil, func(c *runner.Config) {

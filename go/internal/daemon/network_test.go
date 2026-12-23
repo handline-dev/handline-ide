@@ -106,6 +106,7 @@ var unpaired = map[string]any{"code": float64(-32002), "message": "refused",
 	"data": map[string]any{"code": "refused", "gate": "unpaired", "reason": "not paired"}}
 
 func TestRemovedDeviceHelloCarriesTheRemoval(t *testing.T) {
+	t.Parallel()
 	for _, method := range []string{"device.revoke", "person.remove"} {
 		t.Run(method, func(t *testing.T) {
 			d := startNet(t)
@@ -174,6 +175,7 @@ func pair(t *testing.T, d *Daemon, name string) (token, id string) {
 }
 
 func TestAnUnpairedConnectionReadsNothingForAnyMethodOfTheSpec(t *testing.T) {
+	t.Parallel()
 	raw := contracttest.Spec(t)
 	var spec struct {
 		Methods []struct{ Name string } `json:"methods"`
@@ -206,6 +208,7 @@ func TestAnUnpairedConnectionReadsNothingForAnyMethodOfTheSpec(t *testing.T) {
 }
 
 func TestPairingMakesAFounderDeviceWhoseRevocationClosesTheConnection(t *testing.T) {
+	t.Parallel()
 	d := startNet(t)
 	token, id := pair(t, d, "phone")
 	c := dialNet(t, d)
@@ -236,6 +239,7 @@ func TestPairingMakesAFounderDeviceWhoseRevocationClosesTheConnection(t *testing
 }
 
 func TestARevokedConnectionThatStaysOpenIsRefusedAndEnds(t *testing.T) {
+	t.Parallel()
 	d := startNet(t)
 	token, id := pair(t, d, "phone")
 	srvEnd, cli := net.Pipe()
@@ -272,6 +276,7 @@ func TestARevokedConnectionThatStaysOpenIsRefusedAndEnds(t *testing.T) {
 }
 
 func TestWrongCodesFromOneHostLockItOutWhateverPortItComesFrom(t *testing.T) {
+	t.Parallel()
 	d := startNet(t)
 	for i := 0; i < 5; i++ {
 		c := dialNet(t, d) // a connection of its own each time: its source port differs
@@ -287,6 +292,7 @@ func TestWrongCodesFromOneHostLockItOutWhateverPortItComesFrom(t *testing.T) {
 }
 
 func TestTheTokenIsNotKeptInAReply(t *testing.T) {
+	t.Parallel()
 	d := startNet(t)
 	token, _ := pair(t, d, "phone")
 	var rows int
@@ -297,6 +303,7 @@ func TestTheTokenIsNotKeptInAReply(t *testing.T) {
 }
 
 func TestOnlyALanOrTailscaleAddressIsBound(t *testing.T) {
+	t.Parallel()
 	for addr, ok := range map[string]bool{
 		"127.0.0.1:0": true, "[::1]:0": true, "192.168.1.5:7000": true, "10.0.0.2:1": true, "172.16.3.4:1": true,
 		"100.101.102.103:1": true, "[fd7a:115c:a1e0::1]:1": true, "[fe80::1]:1": true,
@@ -313,6 +320,7 @@ func TestOnlyALanOrTailscaleAddressIsBound(t *testing.T) {
 }
 
 func TestNothingListensByDefaultAndACertificateNeedsItsKey(t *testing.T) {
+	t.Parallel()
 	other := homeDir(t) // one daemon to a home
 	off, err := Start(Config{Home: other, DBFile: filepath.Join(other, "db.sqlite")})
 	if err != nil {
@@ -333,6 +341,7 @@ func TestNothingListensByDefaultAndACertificateNeedsItsKey(t *testing.T) {
 }
 
 func TestTheLockoutHostIsTheAddressWithoutThePort(t *testing.T) {
+	t.Parallel()
 	// over loopback the host is always 127.0.0.1, so the split is shown on addresses a LAN would give
 	for addr, want := range map[string]string{"192.168.1.5:5555": "192.168.1.5", "[fd7a:115c:a1e0::2]:443": "fd7a:115c:a1e0::2", "100.101.102.103:1": "100.101.102.103"} {
 		if got := remoteHost(addr); got != want || got == "" {
@@ -342,6 +351,7 @@ func TestTheLockoutHostIsTheAddressWithoutThePort(t *testing.T) {
 }
 
 func TestWrongCodesOverTheRelayLockOutOnlyTheRelayPeerThatSentThem(t *testing.T) {
+	t.Parallel()
 	m := startNet(t).dev
 	guesser, other := remoteHost(relay.Addr{Device: "dev_guesser"}.String()), remoteHost(relay.Addr{Device: "dev_other"}.String())
 	gateOf := func(err error) any {
@@ -370,6 +380,7 @@ func TestWrongCodesOverTheRelayLockOutOnlyTheRelayPeerThatSentThem(t *testing.T)
 }
 
 func TestPairedDevicesSurviveARestartAndARevokedOneStaysRefused(t *testing.T) {
+	t.Parallel()
 	cfg := tlsConfig(t, t.TempDir())
 	cfg.Auth = nil
 	d, err := Start(cfg)
@@ -415,6 +426,7 @@ func TestPairedDevicesSurviveARestartAndARevokedOneStaysRefused(t *testing.T) {
 // A browser page reaches /rpc from this door's own origin, or from an owner's machine's door (the master it opened, which moved here);
 // another origin, a non-owner's machine's door included, is refused before the upgrade.
 func TestAPageOfAnOwnersMachineIsLetIn(t *testing.T) {
+	t.Parallel()
 	d := startNet(t)
 	for _, q := range []string{
 		"INSERT INTO people(id, display_name, role, created_at) VALUES(2, 'Kim', 'member', 0)",

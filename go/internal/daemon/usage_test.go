@@ -32,7 +32,7 @@ func usageEvents(t *testing.T, h *stream.Hub) []map[string]any {
 }
 
 func TestAMoveInAnAccountsUsageIsAnAccountChangedWithTheUsageFields(t *testing.T) {
-	t.Setenv("HANDLINE_TEST_ROOT", t.TempDir())
+	t.Parallel()
 	home := t.TempDir()
 	if err := os.MkdirAll(teamtest.AccountDir(t, home, "main"), 0o755); err != nil {
 		t.Fatal(err)
@@ -88,6 +88,7 @@ func TestAMoveInAnAccountsUsageIsAnAccountChangedWithTheUsageFields(t *testing.T
 }
 
 func TestTheClockAloneMovesNoUsageKey(t *testing.T) {
+	t.Parallel()
 	a := map[string]any{"name": "main", "age_s": 3.0, "factors": map[string]any{"x": 1.0},
 		"pace": map[string]any{"state": "behind", "line_pct": 40.1, "used_pct": 30, "rate_pct_h": 0.5}}
 	b := map[string]any{"name": "main", "age_s": 9.0, "factors": map[string]any{"x": 2.0},

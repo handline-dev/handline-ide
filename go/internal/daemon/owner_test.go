@@ -11,6 +11,7 @@ import (
 
 // The first start makes the owner p1; a home whose owner came out another key starts too, since no write names a person by that key.
 func TestTheDaemonStartsWhateverKeyTheOwnerHas(t *testing.T) {
+	t.Parallel()
 	open := func() *sql.DB {
 		t.Helper()
 		d, err := store.Open(filepath.Join(t.TempDir(), "db.sqlite"))

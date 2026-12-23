@@ -67,6 +67,7 @@ func (r *reading) statusEvent(wait time.Duration) map[string]any {
 
 // The founder's pause is in daemon.status and is told to the status topic when it starts, when it is resumed, and when its until comes.
 func TestAPauseIsToldOnTheStatusTopicAndEndsByItselfAtItsUntil(t *testing.T) {
+	t.Parallel()
 	d := startStream(t)
 	f := readAll(t, pipeTo(t, d, "k"), 2, 3, 4, 5, 6, 7, 8, 9, 10)
 	if r := f.ask(2, `{"jsonrpc":"2.0","id":2,"method":"daemon.status","params":{}}`)["result"].(map[string]any); r["paused"] != nil {
@@ -134,6 +135,7 @@ func untilCame(t *testing.T, d *Daemon) {
 
 // A pause kept across a restart still ends at its until: the new daemon tells the status topic then.
 func TestAPauseKeptAcrossARestartStillEndsAtItsUntil(t *testing.T) {
+	t.Parallel()
 	cfg := tlsConfig(t, t.TempDir())
 	cfg.Auth = pidAuth{}
 	d, err := Start(cfg)
@@ -162,6 +164,7 @@ func TestAPauseKeptAcrossARestartStillEndsAtItsUntil(t *testing.T) {
 
 // A clock that comes before the until, as the monotonic timer can when the wall clock runs behind, tells nothing and waits again: the status topic hears the end once, after the until.
 func TestAPauseClockThatComesEarlyWaitsForItsUntil(t *testing.T) {
+	t.Parallel()
 	d := startStream(t)
 	f := readAll(t, pipeTo(t, d, "k"), 2)
 	until := time.Now().Add(time.Hour).Truncate(time.Second)
@@ -184,6 +187,7 @@ func TestAPauseClockThatComesEarlyWaitsForItsUntil(t *testing.T) {
 // When the pause ends, by a resume or at its until, the agents it may have held are handed to ActNow: those whose views say so and those
 // with work not yet told. A pause hands nobody.
 func TestTheAgentsAPauseHeldGoOnWhenItEnds(t *testing.T) {
+	t.Parallel()
 	d := startStream(t)
 	got := make(chan []string, 4)
 	d.env().ActNow = func(agents ...string) { got <- agents }

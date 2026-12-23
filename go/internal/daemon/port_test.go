@@ -55,6 +55,7 @@ func startPort(t *testing.T, set ...func(*Config)) (*Daemon, *machine) {
 	}
 	m := &machine{env: map[int]procload.ProcEnv{}}
 	cfg.Load = &procload.Tracker{
+		Interval:  20 * time.Millisecond, // sampled by the daemon's own loop, which one sample at a time keeps in order
 		PageProbe: func(procload.Server) bool { return false },
 		Table: func() ([]procload.Raw, error) {
 			m.mu.Lock()
@@ -81,18 +82,6 @@ func startPort(t *testing.T, set ...func(*Config)) (*Daemon, *machine) {
 		t.Fatal(err)
 	}
 	t.Cleanup(d.Close)
-	stop := make(chan struct{})
-	t.Cleanup(func() { close(stop) })
-	go func() {
-		for {
-			select {
-			case <-stop:
-				return
-			case <-time.After(20 * time.Millisecond):
-				_ = d.load.Sample(time.Now().Unix())
-			}
-		}
-	}()
 	return d, m
 }
 

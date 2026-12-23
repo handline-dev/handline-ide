@@ -15,6 +15,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -90,14 +91,14 @@ func startDoors(t *testing.T, web bool, more ...func(*Config)) (*Daemon, *client
 	return d, c
 }
 
-var reqN int
+var reqN atomic.Int64
 
 func call(t *testing.T, c *client, method, params string) map[string]any {
 	t.Helper()
-	reqN++
-	params = strings.Replace(params, "{", fmt.Sprintf(`{"request_id":"r%d",`, reqN), 1)
+	n := reqN.Add(1)
+	params = strings.Replace(params, "{", fmt.Sprintf(`{"request_id":"r%d",`, n), 1)
 	params = strings.Replace(params, ",}", "}", 1)
-	return c.raw(t, fmt.Sprintf(`{"jsonrpc":"2.0","id":%d,"method":"%s","params":%s}`, reqN, method, params))
+	return c.raw(t, fmt.Sprintf(`{"jsonrpc":"2.0","id":%d,"method":"%s","params":%s}`, n, method, params))
 }
 
 func setAddresses(t *testing.T, c *client, list string) map[string]any {
@@ -162,6 +163,7 @@ func boundAddr(t *testing.T, d *Daemon, ip string) string {
 // A cluster engine serves the hosts its Mac's own daemon was told to (AddressesHome), over TLS with a certificate of its own home, and
 // follows a change there at its next relisten.
 func TestAnEngineServesTheAddressesChosenInItsMacsOwnHome(t *testing.T) {
+	t.Parallel()
 	own, c := startDoors(t, false)
 	engine, _ := startDoors(t, false, func(cfg *Config) { cfg.AddressesHome = own.cfg.Home })
 	serveOn(own, netAddress{Host: "127.0.0.1", Kind: kindLAN, Iface: "en0", IPs: loop})
@@ -188,6 +190,7 @@ func TestAnEngineServesTheAddressesChosenInItsMacsOwnHome(t *testing.T) {
 }
 
 func TestChosenHostsAreServedLiveTLSOnTheLANPlainOnTailscaleAndDroppedWhenGone(t *testing.T) {
+	t.Parallel()
 	d, c := startDoors(t, true)
 	before := boundAddr(t, d, "127.0.0.1")
 	if before == "" || len(listeners(d)) != 1 {
@@ -265,6 +268,7 @@ func isTimeout(err error) bool { ne, ok := err.(net.Error); return ok && ne.Time
 func sha256Of(b []byte) []byte { s := sha256.Sum256(b); return s[:] }
 
 func TestASettingNamingAHostThisMachineDoesNotHaveIsRefused(t *testing.T) {
+	t.Parallel()
 	d, c := startDoors(t, false)
 	serveOn(d, netAddress{Host: "192.168.0.5", Kind: kindLAN, IPs: []net.IP{net.ParseIP("192.168.0.5")}})
 	r := call(t, c, "setting.set", `{"key":"network_addresses","value":["10.9.9.9"]}`)
@@ -280,6 +284,7 @@ func TestASettingNamingAHostThisMachineDoesNotHaveIsRefused(t *testing.T) {
 
 // With no Tailscale or Wi-Fi address to pick, a pairing names the host the setting chose.
 func TestDevicePairNamesTheChosenHostInItsLink(t *testing.T) {
+	t.Parallel()
 	d, c := startDoors(t, true)
 	serveOn(d, netAddress{Host: "127.0.0.1", IPs: loop}, netAddress{Host: "mac.local", Kind: kindMDNS, IPs: loop})
 	setAddresses(t, c, `["mac.local"]`)
@@ -309,6 +314,7 @@ func TestDevicePairNamesTheChosenHostInItsLink(t *testing.T) {
 // With no address Handline picks one: the Tailscale name while Tailscale is up, else the first Wi-Fi address, whatever the setting lists
 // first, and serves it when the setting does not list it.
 func TestAPairingPicksTheTailscaleNameElseTheFirstWiFiAddressAndServesIt(t *testing.T) {
+	t.Parallel()
 	d, c := startDoors(t, false)
 	ts := []netAddress{{Host: "127.0.0.1", Kind: kindTailscale, Iface: "utun3", IPs: loop}, {Host: "mac.ts.net", Kind: kindTailscaleName, Iface: "utun3", IPs: loop}}
 	away := netAddress{Host: "10.9.9.9", Kind: kindLAN, Iface: "en0", IPs: []net.IP{net.ParseIP("10.9.9.9")}} // listed, never bound
@@ -345,6 +351,7 @@ func TestAPairingPicksTheTailscaleNameElseTheFirstWiFiAddressAndServesIt(t *test
 
 // -advertise names the address with the setting unset: a pairing names it, not a pick.
 func TestAnAdvertisedAddressIsNamedInsteadOfAPick(t *testing.T) {
+	t.Parallel()
 	d, c := startDoors(t, false, func(c *Config) { c.Advertise = "pub.example:443" })
 	serveOn(d, netAddress{Host: "mac.ts.net", Kind: kindTailscaleName, Iface: "utun3", IPs: loop})
 	d.net.relisten()
@@ -355,6 +362,7 @@ func TestAnAdvertisedAddressIsNamedInsteadOfAPick(t *testing.T) {
 
 // A machine with neither Tailscale nor Wi-Fi pairs on its -listen door, and the link is given with or without the web page.
 func TestWithNothingToPickThePairingNamesTheListenDoor(t *testing.T) {
+	t.Parallel()
 	for _, web := range []bool{false, true} {
 		d, c := startDoors(t, web)
 		res := call(t, c, "device.pair", `{}`)["result"].(map[string]any)
@@ -365,6 +373,7 @@ func TestWithNothingToPickThePairingNamesTheListenDoor(t *testing.T) {
 }
 
 func TestUnsetAddressesKeepADoorForTheDesktopAppThatIsListedNowhere(t *testing.T) {
+	t.Parallel()
 	n := &netDoors{cfg: Config{Home: t.TempDir(), Listen: "100.64.0.1:7443"}}
 	hosts, doors, _, _, chosen := n.want()
 	if chosen || len(hosts) != 1 || hosts[0].Host != "100.64.0.1" {
@@ -376,6 +385,7 @@ func TestUnsetAddressesKeepADoorForTheDesktopAppThatIsListedNowhere(t *testing.T
 }
 
 func TestWithChosenAddressesALoopbackDoorThatCannotBeBoundFailsTheStartAndAnotherHostIsOnlyLogged(t *testing.T) {
+	t.Parallel()
 	held, err := net.Listen("tcp", "127.0.0.1:0") // another program on the daemon's port
 	if err != nil {
 		t.Fatal(err)
@@ -423,6 +433,7 @@ func TestWithChosenAddressesALoopbackDoorThatCannotBeBoundFailsTheStartAndAnothe
 
 // The pairing names the MagicDNS name, which Handline picks while Tailscale is up, though the setting lists only the plain IP.
 func TestAPairingForThePlainTailscaleIPNamesTheMagicDNSNameEvenWhenOnlyTheIPIsChosen(t *testing.T) {
+	t.Parallel()
 	d, c := startDoors(t, true)
 	serveOn(d, netAddress{Host: "127.0.0.1", Kind: kindTailscale, Iface: "utun3", IPs: loop},
 		netAddress{Host: "mac.tail1.ts.net", Kind: kindTailscaleName, Iface: "utun3", IPs: loop})
@@ -461,6 +472,7 @@ func TestAPairingForThePlainTailscaleIPNamesTheMagicDNSNameEvenWhenOnlyTheIPIsCh
 
 // A pairing names the Tailscale name, else the Tailscale IP when the name was not read, else the first Wi-Fi address.
 func TestAPairingNamesTailscaleBeforeWiFi(t *testing.T) {
+	t.Parallel()
 	lan := netAddress{Host: "192.168.0.40", Kind: kindLAN}
 	ip := netAddress{Host: "100.64.233.87", Kind: kindTailscale}
 	name := netAddress{Host: "mac.tail1.ts.net", Kind: kindTailscaleName}
@@ -544,6 +556,7 @@ func TestTheTailscaleCommandHasATerm(t *testing.T) {
 // device.pair names the address it is given in place of the pick, with that door's own link; an address no open door serves is refused
 // (gate network), and an empty one is bad_request.
 func TestDevicePairNamesTheHostItIsGiven(t *testing.T) {
+	t.Parallel()
 	d, c := startDoors(t, true)
 	serveOn(d, netAddress{Host: "127.0.0.1", IPs: loop}, netAddress{Host: "mac.local", Kind: kindMDNS, IPs: loop})
 	setAddresses(t, c, `["127.0.0.1", "mac.local"]`)

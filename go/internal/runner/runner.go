@@ -123,8 +123,9 @@ type Config struct {
 // Waits are a runner's waits, each 0 for its own: how long a heartbeat waits for its answer before the link is ended (hlclient.Quick),
 // how long after a direct link ended only the direct door is dialled (DirectFirst), how often a relayed runner asks the direct
 // doors (AskDirectEvery), how often one with no place on the relay asks for it (AskPlaceEvery), and how long asking xcode-select or simctl
-// what the machine has may take (ProbeWait). Forward is the deadline override for forwarding to older masters.
-type Waits struct{ Beat, DirectFirst, AskDirect, AskPlace, Probe, Forward time.Duration }
+// what the machine has may take (ProbeWait). Forward is the deadline override for forwarding to older masters, and Sample how often its
+// processes are read (procload.Every).
+type Waits struct{ Beat, DirectFirst, AskDirect, AskPlace, Probe, Forward, Sample time.Duration }
 
 // Runner is one runner daemon.
 type Runner struct {
@@ -291,7 +292,7 @@ func Start(cfg Config) (*Runner, error) {
 		refusedBuild: map[string]string{}, again: make(chan struct{}), left: make(chan struct{}), meters: meters{home: cfg.AccountsHome, meter: cfg.Meter}}
 	r.drops = drops.New(protected.RootFor(cfg.Home))
 	r.sweepDrops() // the windows of what is left from before this start are gone or ended
-	r.procs = &procload.Tracker{Home: cfg.Home, Panes: r.panes, Log: func(s string) { cfg.Log("runner: %s", s) }}
+	r.procs = &procload.Tracker{Home: cfg.Home, Interval: cfg.Waits.Sample, Panes: r.panes, Log: func(s string) { cfg.Log("runner: %s", s) }}
 	control := termchan.NewControlLink(cfg.Control, true)
 	r.streams = termchan.NewStreams(func() *termchan.ControlLink { return control })
 	screens := cfg.Screens

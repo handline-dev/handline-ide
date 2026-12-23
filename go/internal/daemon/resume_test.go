@@ -29,6 +29,7 @@ func appendTasks(t *testing.T, d *Daemon) int64 {
 // resume latest answers the newest cursor and replays nothing: the first event after it is the next one appended. replay, and no
 // resume, replay what came after since.
 func TestAResumeAtTheLatestSkipsWhatWasMissed(t *testing.T) {
+	t.Parallel()
 	d := start(t, fakeAuth{key: "k"}, "")
 	appendTasks(t, d)
 	missed := appendTasks(t, d)
@@ -54,6 +55,7 @@ func TestAResumeAtTheLatestSkipsWhatWasMissed(t *testing.T) {
 
 // Every Stamped read is served here, and one read says the newest cursor at the time it was read.
 func TestAScreenReadSaysTheCursorItWasReadAt(t *testing.T) {
+	t.Parallel()
 	d := start(t, fakeAuth{key: "k"}, "")
 	for _, name := range stream.Stamped {
 		served := false

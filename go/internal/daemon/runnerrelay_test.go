@@ -211,6 +211,7 @@ const overRelay, overDirect = "linked to the main computer over the relay", "lin
 // A runner linked over the relay has its machine's app reach the master's /rpc at its own door, and goes back to the direct path once
 // the master answers there: the app's connection ends, and the door takes no more.
 func TestARunnersAppReachesTheMasterOverTheRelayUntilTheDirectPathIsBack(t *testing.T) {
+	t.Parallel()
 	path, start, token, door, _, logged, _ := relayedRunner(t, noPath)
 	path.down()
 	start(runner.Waits{AskDirect: 300 * time.Millisecond})
@@ -248,6 +249,7 @@ func TestARunnersAppReachesTheMasterOverTheRelayUntilTheDirectPathIsBack(t *test
 }
 
 func TestAMasterAwayForAMomentIsMetAgainOnTheDirectPath(t *testing.T) {
+	t.Parallel()
 	path, start, _, _, _, logged, _ := relayedRunner(t, noPath)
 	start(runner.Waits{})
 	waitTrue(t, "the runner never linked", hangWait, func() bool { return logged(overDirect) == 1 })
@@ -261,6 +263,7 @@ func TestAMasterAwayForAMomentIsMetAgainOnTheDirectPath(t *testing.T) {
 }
 
 func TestALinkWhoseHeartbeatIsNotAnsweredEnds(t *testing.T) {
+	t.Parallel()
 	path, start, _, _, _, logged, _ := relayedRunner(t, noPath)
 	r := start(runner.Waits{Beat: 2 * time.Second})
 	waitTrue(t, "the runner never linked", hangWait, func() bool { return logged(overDirect) == 1 })
@@ -274,6 +277,7 @@ func TestALinkWhoseHeartbeatIsNotAnsweredEnds(t *testing.T) {
 
 // A runner linked over the relay pulls nothing of the board's copy, where every byte is counted; once its link is direct it pulls it.
 func TestARelayedRunnerPullsNoCopyOfTheBoard(t *testing.T) {
+	t.Parallel()
 	path, start, _, _, home, logged, _ := relayedRunner(t, noPath, func(c *Config) { c.BoardCopy = true })
 	path.down()
 	r := start(runner.Waits{AskDirect: 300 * time.Millisecond})

@@ -8,6 +8,7 @@ import (
 )
 
 func TestAnInheritedConnectionWaitsForItsFirstByteBeforeTheLimitApplies(t *testing.T) {
+	t.Parallel()
 	a, b := net.Pipe()
 	defer a.Close()
 	defer b.Close()

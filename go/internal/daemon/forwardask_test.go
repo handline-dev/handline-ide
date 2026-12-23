@@ -13,6 +13,7 @@ import (
 )
 
 func TestAForwardedPermissionWaitsForTheOwnerAndClosesWhenTheHookGoes(t *testing.T) {
+	t.Parallel()
 	const previousDeadline = 50 * time.Millisecond
 	const plainScreen = false
 	const pressEnter = true

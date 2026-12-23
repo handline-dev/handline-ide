@@ -16,6 +16,7 @@ import (
 // Two people: an agent's turn to human on a task lands on that task's person, the founder for theirs and Kim for hers. Each sees only
 // their own in requests.view; Kim answering hers hands it back to the agent, and her comment on the founder's leaves their turn.
 func TestEachPersonSeesOnlyTheTurnsThatWaitOnThem(t *testing.T) {
+	t.Parallel()
 	d, _ := tellDaemon(t, true)
 	if _, err := d.db.Exec("INSERT INTO people(id, display_name, role, created_at) VALUES(2, 'Kim', 'member', 0)"); err != nil {
 		t.Fatal(err)
@@ -119,6 +120,7 @@ func TestEachPersonSeesOnlyTheTurnsThatWaitOnThem(t *testing.T) {
 
 // A person's for_you event reaches that person's connection only: Kim gets hers, the founder's device does not.
 func TestAPersonsEventReachesOnlyTheirConnections(t *testing.T) {
+	t.Parallel()
 	d := startNet(t)
 	code, _ := pairCode(d.dev)
 	owner := helloAs(t, d, joinAs(t, d, code, "owner-phone", "ios", "")["result"].(map[string]any)["token"].(string))
@@ -166,6 +168,7 @@ func (c *wsClient) recv(wait time.Duration) (map[string]any, bool) {
 // On a task, human is that task's person, for a turn and an @human comment alike; a person's handle is that person, never rewritten
 // to the task's person.
 func TestHumanOnATaskIsItsPersonAndAHandleIsItsOwner(t *testing.T) {
+	t.Parallel()
 	d, _ := tellDaemon(t, true)
 	if _, err := d.db.Exec("INSERT INTO people(id, display_name, handle, role, created_at) VALUES(2, 'Kim', 'kim', 'member', 0)"); err != nil {
 		t.Fatal(err)
@@ -216,6 +219,7 @@ func TestHumanOnATaskIsItsPersonAndAHandleIsItsOwner(t *testing.T) {
 // A tasks event reaches each person with their own unread count and turn: Kim, who has read the task and whose turn it is, gets 0 unread
 // and waits on her, where the founder gets 1 unread and no wait on them.
 func TestATasksEventCarriesEachPersonsOwnUnreadCountAndTurn(t *testing.T) {
+	t.Parallel()
 	d := startNet(t)
 	code, _ := pairCode(d.dev)
 	owner := helloAs(t, d, joinAs(t, d, code, "owner-phone", "ios", "")["result"].(map[string]any)["token"].(string))

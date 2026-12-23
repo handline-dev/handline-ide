@@ -35,6 +35,7 @@ func chatRunning(t *testing.T, home, agent string) {
 
 // A Chat or Codex agent's running turn reaches chat.page as reply and tool items.
 func TestARunningTurnsTranscriptFillsAChatOrCodexAgentsChat(t *testing.T) {
+	t.Parallel()
 	for _, mode := range []string{"terminal", "chat", "codex"} {
 		dir, err := os.MkdirTemp("", "hl")
 		if err != nil {

@@ -49,6 +49,7 @@ func member(t *testing.T, d *Daemon, name string) (key, code string) {
 // the founder stays an owner, and removing Kim closes her connections, ends her token, takes her machine out of the cluster, ends any
 // code made for her, and keeps her in people.list as removed.
 func TestAMemberWorksLendsAndIsRemoved(t *testing.T) {
+	t.Parallel()
 	d := startNet(t)
 	code, _ := pairCode(d.dev)
 	ownerDev := joinAs(t, d, code, "owner-phone", "ios", "")["result"].(map[string]any)
@@ -155,6 +156,7 @@ func TestAMemberWorksLendsAndIsRemoved(t *testing.T) {
 
 // An invite needs the inviting person's own name first, and a master signed in at the account server.
 func TestAnInviteAsksTheInvitersNameAndASignIn(t *testing.T) {
+	t.Parallel()
 	d := startNet(t)
 	code, _ := pairCode(d.dev)
 	owner := helloAs(t, d, joinAs(t, d, code, "owner-phone", "ios", "")["result"].(map[string]any)["token"].(string))
@@ -201,6 +203,7 @@ func inviteLink(t *testing.T, d *Daemon, owner *wsClient) string {
 
 // A member sees a pending invite in the list without its link, which only an owner reads; removing the invited person drops it.
 func TestOnlyAnOwnerReadsAPendingInviteLink(t *testing.T) {
+	t.Parallel()
 	d, _ := startSignedIn(t)
 	if _, err := d.startSignIn("browser-code", "verifier"); err != nil {
 		t.Fatal(err)
@@ -245,6 +248,7 @@ func joinRefusals(t *testing.T, d *Daemon, home string, in hlclient.Invite) {
 // makes their handle; they rename themself and nobody else; removing them takes them out at the account server, ends their device,
 // and gives the turn they held to the owner who removed them.
 func TestAPersonJoinsByAnInviteLinkWithTheirNameAndIsRemoved(t *testing.T) {
+	t.Parallel()
 	d, as := startSignedIn(t)
 	if _, err := d.startSignIn("browser-code", "verifier"); err != nil {
 		t.Fatal(err)
@@ -307,6 +311,7 @@ func accounts(t *testing.T, c *wsClient, want map[string]string) {
 
 // Only an owner signs the main computer out; after it the owner's row carries no account, and a member never sees the owner's.
 func TestOnlyAnOwnerSignsTheMainOut(t *testing.T) {
+	t.Parallel()
 	d, _ := startSignedIn(t)
 	if _, err := d.startSignIn("browser-code", "verifier"); err != nil {
 		t.Fatal(err)
@@ -332,6 +337,7 @@ func TestOnlyAnOwnerSignsTheMainOut(t *testing.T) {
 // A person who joined by an invite leaves by themself: their own device ends the membership at the account server, and person.leave
 // marks them removed on the board, closes their connection and gives the turn they held to the first owner, who cannot leave.
 func TestAPersonWhoJoinedByAnInviteLeaves(t *testing.T) {
+	t.Parallel()
 	d, as := startSignedIn(t)
 	if _, err := d.startSignIn("browser-code", "verifier"); err != nil {
 		t.Fatal(err)
@@ -408,6 +414,7 @@ func removeMina(t *testing.T, d *Daemon, as *accounttest.Server, owner, mina *ws
 // The Join sheet signs in first, to fill the name from the account's email: a sign-in alone keeps the invited sign-in and joins nothing;
 // asked again it answers the same email without spending the invite twice; the join that follows uses it.
 func TestASignInAloneBeforeTheNameThenTheJoin(t *testing.T) {
+	t.Parallel()
 	d, as := startSignedIn(t)
 	if _, err := d.startSignIn("browser-code", "verifier"); err != nil {
 		t.Fatal(err)
@@ -489,6 +496,7 @@ func TestASignInAloneBeforeTheNameThenTheJoin(t *testing.T) {
 }
 
 func TestFirstDeviceJoinCanRetryAfterPairingCommits(t *testing.T) {
+	t.Parallel()
 	for _, kind := range []string{"ios", "mac"} {
 		t.Run(kind, func(t *testing.T) {
 			daemon, accountServer := startSignedIn(t)
@@ -557,6 +565,7 @@ func TestFirstDeviceJoinCanRetryAfterPairingCommits(t *testing.T) {
 // Kim picks her own look: the founder's device that follows people hears of it and reads it in people.list; a look that is none is
 // refused with what a look is, a person param picks no one else's, and an empty look clears hers.
 func TestAPersonPicksTheirOwnLook(t *testing.T) {
+	t.Parallel()
 	cfg := tlsConfig(t, t.TempDir())
 	cfg.Auth, cfg.Watch = fakeAuth{key: "k", agent: "a"}, true
 	d, err := Start(cfg)
@@ -627,6 +636,7 @@ func untilOf(t *testing.T, v any) string {
 // A person is here while their device holds a connection, in "phone" while only phones are connected, in the office their app reports,
 // and gone once it closes; each move is a people.changed.
 func TestPeopleListSaysWhoIsHereAndWhere(t *testing.T) {
+	t.Parallel()
 	cfg := tlsConfig(t, t.TempDir())
 	cfg.Auth = fakeAuth{key: "k", agent: "a"} // no Watch: its people.changed for Kim's new row could stand in for a missing one
 	d, err := Start(cfg)

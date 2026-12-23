@@ -57,17 +57,26 @@ func OpenAt(t testing.TB, path string) (*sql.DB, error) {
 	if _, err := os.Stat(path); err == nil {
 		return store.Open(path)
 	}
-	b, err := migrated()
-	if err != nil {
-		return nil, err
-	}
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		return nil, err
-	}
-	if err := os.WriteFile(path, b, 0o644); err != nil {
+	if err := Seed(path); err != nil {
 		return nil, err
 	}
 	return store.Open(path)
+}
+
+// Seed puts the migrated template at path, its folder made, unless a database is there already: for a caller that opens the file
+// itself (a daemon serving it) and would otherwise migrate it from nothing.
+func Seed(path string) error {
+	if _, err := os.Stat(path); err == nil {
+		return nil
+	}
+	b, err := migrated()
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return err
+	}
+	return os.WriteFile(path, b, 0o644)
 }
 
 // Open is a new database in the test's temp dir, closed when the test ends.

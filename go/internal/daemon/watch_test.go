@@ -99,6 +99,7 @@ func watchedRows(t *testing.T, watch bool) map[string]int {
 }
 
 func TestTheWatcherIsOffUnlessAskedForAndThenOneChangeIsOneRow(t *testing.T) {
+	t.Parallel()
 	for typ, n := range watchedRows(t, false) {
 		if n != 0 {
 			t.Errorf("the watcher was off and wrote %d %s rows", n, typ)
@@ -113,6 +114,7 @@ func TestTheWatcherIsOffUnlessAskedForAndThenOneChangeIsOneRow(t *testing.T) {
 
 // A tracker the caller made is the one the daemon samples and serves, with the database and the panes set on it.
 func TestTheDaemonRunsTheLoadTrackerItIsGiven(t *testing.T) {
+	t.Parallel()
 	dir, err := os.MkdirTemp("", "hl")
 	if err != nil {
 		t.Fatal(err)

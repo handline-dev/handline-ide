@@ -18,11 +18,11 @@ import (
 // with a device code a person approves at the address it prints, the machine joins with a link whose door nobody answers at, says
 // hello over the relay, and both leave the account server at the end.
 func TestLiveAMachineJoinsOverTheRelay(t *testing.T) {
+	t.Parallel()
 	server := os.Getenv("HANDLINE_ACCOUNT_SERVER")
 	if os.Getenv("HANDLINE_LIVE") != "1" || server == "" {
 		t.Skip("HANDLINE_LIVE=1 and HANDLINE_ACCOUNT_SERVER run it")
 	}
-	t.Setenv("HANDLINE_AGENT", "")
 	cfg := tlsConfig(t, t.TempDir())
 	cfg.Auth = fakeAuth{key: "k", agent: "a"}
 	cfg.AccountServer = server

@@ -45,6 +45,7 @@ func (h storyHost) Agents() []string { return h.agents }
 // (which leaves bob nothing to start, so alice, who gave it, is told that once), the parent done, and bob's own task running past its timeout. It
 // counts what each recipient is told.
 func TestAStoryTellsTheFounderOneNoticeAndAgentsOnlyWhatTheyMustActOn(t *testing.T) {
+	t.Parallel()
 	d, _ := tellDaemon(t, true)
 	alice, bob := key(t, d, "alice"), key(t, d, "bob")
 	var entries []stream.Entry

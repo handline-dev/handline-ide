@@ -10,13 +10,11 @@ import (
 
 	"github.com/handline/handline/go/data/team/teamtest"
 	"github.com/handline/handline/go/kit/actor"
-	"github.com/handline/handline/go/taskboard/supervisor"
 )
 
 // A Stop after the founder's typed words, over a transcript with the agent's text, puts nothing in the chat; a say does.
 func TestATypedTurnsTerminalTextStaysOutOfTheChat(t *testing.T) {
-	supervisor.RunInline = true
-	t.Cleanup(func() { supervisor.RunInline = false })
+	t.Parallel()
 	d := start(t, fakeAuth{agent: "bob"}, "")
 	teamtest.Seed(t, d.cfg.Home, "alice", "bob")
 	bob := teamtest.Key(t, d.cfg.Home, "bob")

@@ -28,6 +28,7 @@ func homeDir(t *testing.T) string {
 // A port adds its capability and its registrar on its own line; hello still reports the same capabilities, and its methods by name, whatever
 // order the packages registered in.
 func TestHelloReportsTheDeclaredCapabilitiesAndTheMethodsByName(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	d, err := Start(Config{Home: dir, DBFile: filepath.Join(dir, "db.sqlite"), Auth: fakeAuth{}})
 	if err != nil {

@@ -12,6 +12,7 @@ import (
 )
 
 func TestCancelSignInDiscardsInFlightGrant(t *testing.T) {
+	t.Parallel()
 	pollStarted, releasePoll := make(chan struct{}), make(chan struct{})
 	release := sync.OnceFunc(func() { close(releasePoll) })
 	accountServer := httptest.NewServer(http.HandlerFunc(func(response http.ResponseWriter, request *http.Request) {

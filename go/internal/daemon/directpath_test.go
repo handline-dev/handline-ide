@@ -17,6 +17,7 @@ const overPath = "linked to the main computer on a direct path"
 // A runner whose master's doors do not answer finds a direct path through the relay, links on it and leaves the relay; on it the board's
 // copy is pulled and the app here reaches the master, as on the same network.
 func TestARunnerOnAnotherNetworkLinksOnADirectPathAndLeavesTheRelay(t *testing.T) {
+	t.Parallel()
 	path, start, token, door, home, logged, rl := relayedRunner(t, holepunch.Settings{Loopback: true}, func(c *Config) { c.BoardCopy = true })
 	path.down()
 	r := start(runner.Waits{})
@@ -52,6 +53,7 @@ func TestARunnerOnAnotherNetworkLinksOnADirectPathAndLeavesTheRelay(t *testing.T
 // A path that is not found, here for the master's side having no address after the offers crossed, leaves the runner on the relay,
 // where its link and heartbeats go on.
 func TestARunnerWithNoDirectPathStaysOnTheRelay(t *testing.T) {
+	t.Parallel()
 	path, start, _, _, _, logged, _ := relayedRunner(t, holepunch.Settings{Loopback: true}, func(c *Config) { c.Punch = noPath })
 	path.down()
 	r := start(runner.Waits{})

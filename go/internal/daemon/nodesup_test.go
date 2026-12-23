@@ -11,6 +11,7 @@ import (
 // A lent machine that goes quiet past OfflineAfter writes nothing, yet the nodes topic is told once that it is down, and once that it is
 // up again at its next heartbeat; a look that finds nothing turned tells nothing.
 func TestALentMachineGoingQuietTellsNodesChangedOnce(t *testing.T) {
+	t.Parallel()
 	d, _, _, _ := clusterOf(t)
 	clock := &fakeClock{at: time.Now()}
 	d.nodes.SetClock(clock.now)

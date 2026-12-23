@@ -6,6 +6,7 @@ import (
 
 // The master's own row is written at start under the node id daemon.status shows, once: a restart keeps it and its join time.
 func TestNodeStatusListsThisMachineAsTheMastersOwnRowAcrossARestart(t *testing.T) {
+	t.Parallel()
 	cfg := tlsConfig(t, t.TempDir())
 	cfg.Auth = pidAuth{}
 	look := func() (status, nodes map[string]any) {

@@ -80,6 +80,7 @@ func rowsByDevice(t *testing.T, c *client) map[string]map[string]any {
 // node.status carries each machine's agents, load and version, and the version its Update installs: the master's own from its app,
 // a lent one's from its heartbeat.
 func TestNodeStatusCarriesEachMachinesAgentsLoadAndVersion(t *testing.T) {
+	t.Parallel()
 	d, own, box, app := clusterOf(t)
 	for _, q := range []string{
 		"INSERT INTO agent_state(agent, state, updated, terminal) VALUES('a1', 'RUNNING', 1, 'hl-a1'), ('a2', 'IDLE', 1, 'hl-a2'), ('a3', 'RUNNING', 1, '')",
@@ -127,6 +128,7 @@ func TestNodeStatusCarriesEachMachinesAgentsLoadAndVersion(t *testing.T) {
 
 // devices.list is what was paired, the master's own device marked: no fact of a machine is on it.
 func TestDevicesListCarriesNoFactOfAMachine(t *testing.T) {
+	t.Parallel()
 	_, own, _, app := clusterOf(t)
 	for _, v := range app.raw(t, `{"jsonrpc":"2.0","id":4,"method":"devices.list","params":{}}`)["result"].(map[string]any)["devices"].([]any) {
 		dev := v.(map[string]any)
@@ -144,6 +146,7 @@ func TestDevicesListCarriesNoFactOfAMachine(t *testing.T) {
 // The master's Update offer is the version its app has ready, so a screen showing it reads the machines again whenever that version
 // changes, the app going away with one included, and not on an app.state that leaves it as it was.
 func TestTheAppsReadyVersionChangingSaysTheMachinesChanged(t *testing.T) {
+	t.Parallel()
 	d, _, _, app := clusterOf(t)
 	told := make(chan struct{}, 8)
 	d.app.mu.Lock()
@@ -184,6 +187,7 @@ func orNilStr(s string) any {
 // An Update updates the machine it is pressed for: the master's own asks its Mac app on the connection app.state came on and answers
 // with the app's answer; a lent machine's waits for its heartbeat, the master's app never asked, and is refused when none takes it.
 func TestAnUpdateUpdatesOnlyTheMachineItIsPressedFor(t *testing.T) {
+	t.Parallel()
 	d, own, _, app := clusterOf(t)
 	d.nodes.UpdateWait = 50 * time.Millisecond
 	other := founderOn(t, d)
@@ -220,6 +224,7 @@ func TestAnUpdateUpdatesOnlyTheMachineItIsPressedFor(t *testing.T) {
 // one, and nothing once the app stops updating, runs another version, or refuses the Update. A refusal on a lent machine also leaves
 // it showing none.
 func TestAMachinesRowShowsItsUpdateInProgress(t *testing.T) {
+	t.Parallel()
 	d, own, box, app := clusterOf(t)
 	d.nodes.UpdateWait = 50 * time.Millisecond
 	other, reader := founderOn(t, d), founderOn(t, d)
@@ -321,6 +326,7 @@ func gateOf(r map[string]any) string {
 // The master's update_channel is what its Mac app reports, and setting.set asks that app on its app.state connection; a lent Mac has
 // none, as it runs the master's release.
 func TestADevicesUpdateChannelIsItsMacAppsOwnAndSetAsksTheApp(t *testing.T) {
+	t.Parallel()
 	d, _, _, app := clusterOf(t)
 	other := founderOn(t, d)
 	channel := func(device string) map[string]any {
@@ -376,6 +382,7 @@ func TestADevicesUpdateChannelIsItsMacAppsOwnAndSetAsksTheApp(t *testing.T) {
 // The cluster's newest is the newest of the master's build, what the master's app's channel has and what each lent Mac's app runs:
 // node.status says it when newer than the master's build, the master's row updates to it, and a lent Mac ahead is never taken back.
 func TestTheClustersNewestVersionIsTheMastersUpdate(t *testing.T) {
+	t.Parallel()
 	d, own, box, app := clusterOf(t)
 	newest := func() any {
 		r := app.raw(t, `{"jsonrpc":"2.0","id":6,"method":"node.status","params":{}}`)
@@ -396,6 +403,7 @@ func TestTheClustersNewestVersionIsTheMastersUpdate(t *testing.T) {
 
 // With a newer release in the cluster, Auto has the master's app install it once no window is open there.
 func TestAutoHasTheMastersAppInstallTheClustersNewestWhenIdle(t *testing.T) {
+	t.Parallel()
 	d, _, _, app := clusterOf(t)
 	d.nodes.Version = "0.43.0+5d6e7f8"
 	if r := app.raw(t, `{"jsonrpc":"2.0","id":2,"method":"app.state","params":{"version":"0.43.0","ready":"0.44.0","channel":"stable"}}`); r["result"] == nil {
@@ -412,6 +420,7 @@ func TestAutoHasTheMastersAppInstallTheClustersNewestWhenIdle(t *testing.T) {
 
 // An account folder with no login left in it is no account of the master's own heartbeat, so its agents are told to log in.
 func TestTheMastersHeartbeatLeavesOutAnAccountWithNoLogin(t *testing.T) {
+	t.Parallel()
 	d, _, _, _ := clusterOf(t)
 	dir, _ := team.AccountConfigDir(d.cfg.Home, "gone")
 	if err := os.MkdirAll(dir, 0o700); err != nil {

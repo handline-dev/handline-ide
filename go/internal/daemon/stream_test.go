@@ -96,6 +96,7 @@ func eventOf(t *testing.T, m map[string]any) map[string]any {
 }
 
 func TestDevicesEventsReachAFounderSubscriber(t *testing.T) {
+	t.Parallel()
 	d := startStream(t)
 	f := pipeTo(t, d, "k")
 	sub := f.ask(`{"jsonrpc":"2.0","id":2,"method":"subscribe","params":{"topics":["devices"]}}`)
@@ -147,6 +148,7 @@ func TestDevicesEventsReachAFounderSubscriber(t *testing.T) {
 }
 
 func TestDevicesRidesWithOtherTopicsForTheFounderAndAPairedDevice(t *testing.T) {
+	t.Parallel()
 	d := startStream(t)
 	fo := pipeTo(t, d, "k")
 	for _, topics := range []string{`["devices","tasks"]`, `["tasks","devices"]`} {
@@ -170,6 +172,7 @@ func TestDevicesRidesWithOtherTopicsForTheFounderAndAPairedDevice(t *testing.T) 
 }
 
 func TestEveryOtherSubscribeOfADeviceIsServedHereFromTheLog(t *testing.T) {
+	t.Parallel()
 	d := startStream(t)
 	m := helloAs(t, d, mustPair(t, d))
 	for _, call := range []string{
@@ -193,6 +196,7 @@ func TestEveryOtherSubscribeOfADeviceIsServedHereFromTheLog(t *testing.T) {
 }
 
 func TestARowAppendedAfterASubscribeReachesTheSubscriber(t *testing.T) {
+	t.Parallel()
 	d := startStream(t)
 	fo := pipeTo(t, d, "k")
 	r := fo.ask(`{"jsonrpc":"2.0","id":2,"method":"subscribe","params":{"topics":["accounts"]}}`)["result"].(map[string]any)
@@ -217,6 +221,7 @@ func TestARowAppendedAfterASubscribeReachesTheSubscriber(t *testing.T) {
 }
 
 func TestUnsubscribingDevicesStopsItsEvents(t *testing.T) {
+	t.Parallel()
 	d := startStream(t)
 	fo := pipeTo(t, d, "k")
 	fo.ask(`{"jsonrpc":"2.0","id":2,"method":"subscribe","params":{"topics":["devices"]}}`)
@@ -231,6 +236,7 @@ func TestUnsubscribingDevicesStopsItsEvents(t *testing.T) {
 }
 
 func TestASubscribeIsAnsweredAndSilentUntilSomethingIsWritten(t *testing.T) {
+	t.Parallel()
 	d := startStream(t)
 	fo := pipeTo(t, d, "k")
 	// the founder's app arriving was a people.changed, on another topic
@@ -249,6 +255,7 @@ func TestASubscribeIsAnsweredAndSilentUntilSomethingIsWritten(t *testing.T) {
 }
 
 func TestAnAgentIsRefusedTheTopicsWhoseReadsAreAMembers(t *testing.T) {
+	t.Parallel()
 	d := startStream(t)
 	ag, fo := pipeTo(t, d, ""), pipeTo(t, d, "k")
 	for _, topic := range []string{"chat", "operations"} {

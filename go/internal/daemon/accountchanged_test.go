@@ -41,7 +41,6 @@ func loginStates(t *testing.T, h *stream.Hub) (states []string) {
 
 func loginDaemon(t *testing.T, script string) *Daemon {
 	t.Helper()
-	t.Setenv("HANDLINE_TEST_ROOT", t.TempDir())
 	home := t.TempDir()
 	if err := os.MkdirAll(teamtest.AccountDir(t, home, "main"), 0o755); err != nil {
 		t.Fatal(err)
@@ -122,6 +121,7 @@ func TestAnAnnouncementSaysTheStateOfItsMoveNotTheLoginsStateNow(t *testing.T) {
 }
 
 func TestACancelledLoginSaysCancelledOnTheAccountsTopic(t *testing.T) {
+	t.Parallel()
 	d := loginDaemon(t, "echo https://claude.example/authorize?x=1\ncat > /dev/null\n")
 	l, err := d.logins.Start("main")
 	if err != nil {
@@ -140,6 +140,7 @@ func TestACancelledLoginSaysCancelledOnTheAccountsTopic(t *testing.T) {
 // A login that prints its URL and exits at once moves twice in a breath; the two announcements are made on their own goroutines and must
 // reach the topic in the order of the moves, so no login ends on a state it has left.
 func TestTheTopicGetsTheMovesOfOneLoginInOrder(t *testing.T) {
+	t.Parallel()
 	d := loginDaemon(t, "echo https://claude.example/authorize?x=1\nexit 1\n")
 	wordsOf := func() map[string][]string { // login id -> the states the topic said for it, in order
 		rows, err := d.hub.Log.Since(0, []string{"accounts"}, "", 1000)
@@ -196,6 +197,7 @@ func TestTheTopicGetsTheMovesOfOneLoginInOrder(t *testing.T) {
 
 // An announcement made late, after one of a later move has gone out, is dropped: the topic never says an earlier state after a later one.
 func TestAnAnnouncementOlderThanThePublishedOneIsDropped(t *testing.T) {
+	t.Parallel()
 	d := loginDaemon(t, "exit 0\n")
 	d.accountChanged("main", weblogin.Login{ID: "a", State: weblogin.Failed, Seq: 2})
 	d.accountChanged("main", weblogin.Login{ID: "a", State: weblogin.Waiting, Seq: 1})
@@ -206,7 +208,7 @@ func TestAnAnnouncementOlderThanThePublishedOneIsDropped(t *testing.T) {
 
 // Start's Manager logs a login's end, and a failed login's reason reaches the accounts topic.
 func TestAFailedLoginsReasonIsAnnouncedAndLogged(t *testing.T) {
-	t.Setenv("HANDLINE_TEST_ROOT", t.TempDir())
+	t.Parallel()
 	home := t.TempDir()
 	if err := os.MkdirAll(teamtest.AccountDir(t, home, "main"), 0o755); err != nil {
 		t.Fatal(err)
@@ -260,6 +262,7 @@ func TestAFailedLoginsReasonIsAnnouncedAndLogged(t *testing.T) {
 
 // An account added, and each move of its login, is told to AccountChanged, so its person's seats follow it at once.
 func TestAnAccountAddedAndEachMoveOfItsLoginIsToldForItsSeats(t *testing.T) {
+	t.Parallel()
 	d := loginDaemon(t, "echo https://claude.example/authorize?x=1\ncat > /dev/null\n")
 	told := make(chan string, 8)
 	d.cfg.AccountChanged = func(account string) { told <- account }

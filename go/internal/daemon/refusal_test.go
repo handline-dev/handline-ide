@@ -11,8 +11,7 @@ import (
 
 // A turn refused for want of usage credits is kept under the account it ran on and the model the agent runs; any other end is not.
 func TestARefusedTurnIsKeptForItsAccountAndModel(t *testing.T) {
-	t.Setenv("HANDLINE_TEST_ROOT", t.TempDir())
-	t.Setenv("HANDLINE_AGENT", "")
+	t.Parallel()
 	home := t.TempDir()
 	d, err := storetest.OpenAt(t, filepath.Join(home, "db.sqlite"))
 	if err != nil {

@@ -150,6 +150,7 @@ func askOwner(t *testing.T, daemon *Daemon) *wsClient {
 }
 
 func TestDeviceAskKeepsAMembersRegistrationAndRoutesOnlyToTheirDevices(t *testing.T) {
+	t.Parallel()
 	daemon, server := startSignedIn(t)
 	owner := askOwner(t, daemon)
 	invite, err := hlclient.ReadInvite(inviteLink(t, daemon, owner))
@@ -358,6 +359,7 @@ func approvedAskGrant(t *testing.T, client *wsClient, id any) map[string]any {
 }
 
 func TestDeviceAskMintsAnOwnerGrantOnlyAfterApproval(t *testing.T) {
+	t.Parallel()
 	daemon, server := startSignedIn(t, func(cfg *Config) { cfg.Auth = fakeAuth{key: "k"} })
 	askOwner(t, daemon)
 	founder := pipeTo(t, daemon, "k")
@@ -392,6 +394,7 @@ func TestDeviceAskMintsAnOwnerGrantOnlyAfterApproval(t *testing.T) {
 }
 
 func TestDeviceAskRefusesADifferentChallengeOrNonce(t *testing.T) {
+	t.Parallel()
 	daemon, server := startSignedIn(t)
 	owner := askOwner(t, daemon)
 	app := newAskApplicant(t, daemon, server, "")
@@ -414,6 +417,7 @@ func TestDeviceAskRefusesADifferentChallengeOrNonce(t *testing.T) {
 }
 
 func TestDeviceAskCanRecoverAnUnusedOwnerPairing(t *testing.T) {
+	t.Parallel()
 	daemon, server := startSignedIn(t)
 	owner := askOwner(t, daemon)
 	app := newAskApplicant(t, daemon, server, "")
@@ -436,6 +440,7 @@ func TestDeviceAskCanRecoverAnUnusedOwnerPairing(t *testing.T) {
 }
 
 func TestDeviceAskEndsWhenRefusedOrDisconnected(t *testing.T) {
+	t.Parallel()
 	begin := time.Now()
 	daemon, server := startSignedIn(t)
 	owner := askOwner(t, daemon)
@@ -485,6 +490,7 @@ func TestDeviceAskEndsWhenRefusedOrDisconnected(t *testing.T) {
 }
 
 func TestDeviceAskStateLimitsStartsAndExpires(t *testing.T) {
+	t.Parallel()
 	kept := protected.New(t.TempDir())
 	if err := kept.Ensure(accountsrv.NS); err != nil {
 		t.Fatal(err)
@@ -526,6 +532,7 @@ func TestDeviceAskStateLimitsStartsAndExpires(t *testing.T) {
 }
 
 func TestDeviceAskPublishesExpiryWithoutADecision(t *testing.T) {
+	t.Parallel()
 	kept := protected.New(t.TempDir())
 	if err := kept.Ensure(accountsrv.NS); err != nil {
 		t.Fatal(err)
@@ -556,6 +563,7 @@ func TestDeviceAskPublishesExpiryWithoutADecision(t *testing.T) {
 }
 
 func TestDeviceAskHistoryBounds(t *testing.T) {
+	t.Parallel()
 	kept := protected.New(t.TempDir())
 	if err := kept.Ensure(accountsrv.NS); err != nil {
 		t.Fatal(err)

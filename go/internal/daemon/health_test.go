@@ -20,6 +20,7 @@ func healthOfStatus(st map[string]any) (level, text string) {
 
 // The health check tells status.changed only when health's level or text moved: the founder's pause, then an agent an account holds.
 func TestTheHealthCheckTellsAChangeOnceAndNothingElse(t *testing.T) {
+	t.Parallel()
 	d := startStream(t)
 	f := readAll(t, pipeTo(t, d, "k"), 2, 3)
 	if r := f.ask(2, `{"jsonrpc":"2.0","id":2,"method":"daemon.status","params":{}}`)["result"].(map[string]any); r["health"].(map[string]any)["level"] != "ok" {
@@ -57,6 +58,7 @@ func TestTheHealthCheckTellsAChangeOnceAndNothingElse(t *testing.T) {
 
 // A status.changed the pause told keeps its health as told, so the check does not tell it again.
 func TestAHealthThePauseToldIsNotToldAgain(t *testing.T) {
+	t.Parallel()
 	d := startStream(t)
 	if _, err := pause.Set(d.db, time.Now(), 0); err != nil {
 		t.Fatal(err)
@@ -69,6 +71,7 @@ func TestAHealthThePauseToldIsNotToldAgain(t *testing.T) {
 
 // The daemon looks at health by itself, every Config.HealthEvery.
 func TestTheDaemonLooksAtHealthByItself(t *testing.T) {
+	t.Parallel()
 	cfg := tlsConfig(t, t.TempDir())
 	cfg.Auth, cfg.HealthEvery = pidAuth{}, 20*time.Millisecond
 	d, err := Start(cfg)
@@ -88,6 +91,7 @@ func TestTheDaemonLooksAtHealthByItself(t *testing.T) {
 
 // Every server of the daemon reads health's since from one clock, so the socket and the network say the same.
 func TestEveryServerSharesTheHealthClock(t *testing.T) {
+	t.Parallel()
 	d := startStream(t)
 	if a, b := d.readsEnv().HealthClock, d.readsEnv().HealthClock; a == nil || a != b {
 		t.Fatalf("%p %p", a, b)
@@ -96,6 +100,7 @@ func TestEveryServerSharesTheHealthClock(t *testing.T) {
 
 // keep_awake on daemon.status says the mode config.yaml sets and whether the sleep lock is held; the check tells a change of either once.
 func TestTheHealthCheckTellsAChangeOfKeepAwake(t *testing.T) {
+	t.Parallel()
 	cfg := tlsConfig(t, t.TempDir())
 	var held atomic.Bool
 	since := time.Unix(1_800_000_000, 0)

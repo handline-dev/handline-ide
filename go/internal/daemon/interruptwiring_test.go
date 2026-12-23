@@ -12,6 +12,7 @@ import (
 
 // The typing calls' Turns is the turns tracker, so an Esc the screen shows has ended a turn closes it there and in the agent's row.
 func TestAnEscTheScreenShowsEndedClosesTheTurnInTheTracker(t *testing.T) {
+	t.Parallel()
 	dir, err := os.MkdirTemp("", "hl")
 	if err != nil {
 		t.Fatal(err)

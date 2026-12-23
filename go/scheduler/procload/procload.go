@@ -6,6 +6,7 @@
 package procload
 
 import (
+	"cmp"
 	"database/sql"
 	"os"
 	"path"
@@ -127,6 +128,8 @@ type Tracker struct {
 	Disk func(path string) (free, total int64, err error)
 	// Self is the daemon's process; 0 is this one.
 	Self int
+	// Interval is how often Run samples; zero is Every. A test shortens it.
+	Interval time.Duration
 	// App is the app bundle the daemon runs from, whose processes are Handline's own; "" finds it in this executable's path.
 	App  string
 	Home string
@@ -621,9 +624,9 @@ func (t *Tracker) flush(agent string, a *minuteAcc) {
 	}
 }
 
-// Run samples every Every until stop is closed.
+// Run samples every Interval (Every unless set) until stop is closed.
 func (t *Tracker) Run(stop <-chan struct{}) {
-	sysres.Loop(stop, Every, func(now int64) {
+	sysres.Loop(stop, cmp.Or(t.Interval, Every), func(now int64) {
 		if err := t.Sample(now); err != nil && t.Log != nil {
 			t.Log("procload: " + err.Error())
 		}

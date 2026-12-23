@@ -21,6 +21,7 @@ const ownHome, engineHome = true, false
 const ownerGrant, memberGrant = true, false
 
 func TestAppAccountOwnerOpensThroughDeviceApproval(t *testing.T) {
+	t.Parallel()
 	daemon, server := startSignedIn(t)
 	approver := askOwner(t, daemon)
 	home := t.TempDir()
@@ -51,6 +52,7 @@ func TestAppAccountOwnerOpensThroughDeviceApproval(t *testing.T) {
 }
 
 func TestAppAccountLaterMemberOpensThroughDeviceApproval(t *testing.T) {
+	t.Parallel()
 	daemon, server := startSignedIn(t)
 	owner := askOwner(t, daemon)
 	link, err := url.Parse(inviteLink(t, daemon, owner))
@@ -106,6 +108,7 @@ func TestAppAccountLaterMemberOpensThroughDeviceApproval(t *testing.T) {
 }
 
 func TestAppAccountNamesTheFirstDeviceJoinWithOrWithoutAMembershipRead(t *testing.T) {
+	t.Parallel()
 	for _, readMembership := range []bool{false, true} {
 		testName := "join first"
 		if readMembership {
@@ -152,6 +155,7 @@ func TestAppAccountNamesTheFirstDeviceJoinWithOrWithoutAMembershipRead(t *testin
 }
 
 func TestAppAccountLaterMacOpensThroughMemberPhoneApproval(t *testing.T) {
+	t.Parallel()
 	daemon, server := startSignedIn(t)
 	invite, err := hlclient.ReadInvite(inviteLink(t, daemon, askOwner(t, daemon)))
 	if err != nil {

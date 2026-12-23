@@ -25,6 +25,7 @@ import (
 )
 
 func TestPaidRelayCarriesPagesUntilTheOwnerTokenExpires(t *testing.T) {
+	t.Parallel()
 	const paidPages, noRelayPages = true, false
 	account := accounttest.Start()
 	t.Cleanup(account.Close)
@@ -128,6 +129,7 @@ func TestPaidRelayCarriesPagesUntilTheOwnerTokenExpires(t *testing.T) {
 // A direct subscriber can see an available grant in a read before the health watcher
 // has sampled it. The grant's end still has to update that subscriber over the feed.
 func TestRelayPageGrantStopPublishesWithoutAHealthTick(t *testing.T) {
+	t.Parallel()
 	const available, unavailable = true, false
 	daemon, account := startSignedIn(t, func(cfg *Config) {
 		cfg.HealthEvery = time.Hour // leave the periodic watcher out of the test

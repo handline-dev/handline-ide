@@ -16,6 +16,7 @@ import (
 )
 
 func TestABrowserAcceptanceSpendsTheLinkBeforeAnyDeviceJoins(t *testing.T) {
+	t.Parallel()
 	d, server := startSignedIn(t, func(cfg *Config) { cfg.Watch = false })
 	if _, err := d.startSignIn("browser-code", "verifier"); err != nil {
 		t.Fatal(err)
@@ -118,6 +119,7 @@ func TestABrowserAcceptanceSpendsTheLinkBeforeAnyDeviceJoins(t *testing.T) {
 }
 
 func TestPhoneInviteUsesSubmittedNameBeforeAndAfterMembershipRead(t *testing.T) {
+	t.Parallel()
 	for _, order := range []string{"join first", "membership first"} {
 		t.Run(order, func(t *testing.T) {
 			daemon, server := startSignedIn(t)

@@ -80,9 +80,6 @@ func (wiredPorts) DeliveryBlock(db.Q, string) (string, bool) { return "", false 
 
 func tellDaemon(t *testing.T, ports bool) (*Daemon, *typedAt) {
 	t.Helper()
-	supervisor.RunInline = true // before the daemon starts, and back once it has closed
-	t.Cleanup(func() { supervisor.RunInline = false })
-	t.Setenv("HANDLINE_TEST_ROOT", t.TempDir())
 	home := t.TempDir()
 	live := map[string]bool{}
 	for _, a := range []string{"alice", "bob"} {
@@ -106,6 +103,7 @@ func tellDaemon(t *testing.T, ports bool) (*Daemon, *typedAt) {
 }
 
 func TestACommentOnADoingTaskIsTypedAtItsHolderWhenThePortsAreWired(t *testing.T) {
+	t.Parallel()
 	d, agents := tellDaemon(t, true)
 	doing(t, d, "bob")
 	f := pipeTo(t, d, "")
@@ -167,6 +165,7 @@ func result(t *testing.T, r map[string]any) map[string]any {
 }
 
 func TestAQueuedTaskGoesToAFreeOwnerAndTheReplySaysSo(t *testing.T) {
+	t.Parallel()
 	d, agents := tellDaemon(t, true)
 	tid, _ := db.NewTask(d.db, "job", key(t, d, "bob"), key(t, d, "alice"), 0, db.DefaultPriority, "", 0, "")
 	f := pipeTo(t, d, "k")
@@ -187,6 +186,7 @@ func TestAQueuedTaskGoesToAFreeOwnerAndTheReplySaysSo(t *testing.T) {
 }
 
 func TestADiscardTypesItsSaysAndMovesTheOwnerOn(t *testing.T) {
+	t.Parallel()
 	d, agents := tellDaemon(t, true)
 	doing(t, d, "bob")
 	second, _ := db.NewTask(d.db, "the next one", key(t, d, "bob"), key(t, d, "alice"), 0, db.DefaultPriority, "", 0, "")
@@ -207,6 +207,7 @@ func TestADiscardTypesItsSaysAndMovesTheOwnerOn(t *testing.T) {
 }
 
 func TestNoTellingWhenThePortsAreNotAllSet(t *testing.T) {
+	t.Parallel()
 	d, agents := tellDaemon(t, false)
 	if d.teller() != nil {
 		t.Fatal("a Teller without every port is a nil call")
@@ -235,6 +236,7 @@ func queuedJob(t *testing.T, d *Daemon) int64 {
 
 // The founder's comment passes their turn before it is told: recipients names the holder it goes back to, not who the task answers to, as add does.
 func TestCommentRecipientsOnTheFoundersTurnNameTheHolderBelowIt(t *testing.T) {
+	t.Parallel()
 	d, agents := tellDaemon(t, true)
 	tid := queuedJob(t, d)
 	if err := db.PushTurn(d.db, tid, db.Turn{Agent: actor.OwnerKey, By: key(t, d, "bob"), Since: 1}); err != nil {
@@ -253,6 +255,7 @@ func TestCommentRecipientsOnTheFoundersTurnNameTheHolderBelowIt(t *testing.T) {
 
 // recipients answers who add then tells, by one rule, for the founder's comment and an agent's.
 func TestCommentRecipientsAreExactlyWhoAddThenTells(t *testing.T) {
+	t.Parallel()
 	d, agents := tellDaemon(t, true)
 	tid := queuedJob(t, d)
 	founder, agent := pipeTo(t, d, "k"), pipeTo(t, d, "")
@@ -288,6 +291,7 @@ func TestCommentRecipientsAreExactlyWhoAddThenTells(t *testing.T) {
 // Before every port has its owner no card can be resolved, so the founder's task.done on their own todo marks it done as it did before
 // task.done resolved cards (the conformance fixtures play the daemon that way).
 func TestTheFoundersTaskDoneOnTheirOwnTodoWorksBeforeThePortsAreWired(t *testing.T) {
+	t.Parallel()
 	d, _ := tellDaemon(t, false)
 	f := pipeTo(t, d, "k")
 	result(t, f.ask(`{"jsonrpc":"2.0","id":2,"method":"task.new","params":{"owner":"human","title":"todo","body":"b","request_id":"n1"}}`))
@@ -301,6 +305,7 @@ func TestTheFoundersTaskDoneOnTheirOwnTodoWorksBeforeThePortsAreWired(t *testing
 // An agent's task sent at open is queued by its opener, so the board reads it as approved, not as a draft with work out; a draft stays unqueued
 // and unsent, with no mismatch either.
 func TestATaskAnAgentSendsAtOpenIsQueuedByItsOpener(t *testing.T) {
+	t.Parallel()
 	const wirePorts = true
 	d, _ := tellDaemon(t, wirePorts)
 	bob := key(t, d, "bob")
@@ -327,6 +332,7 @@ func TestATaskAnAgentSendsAtOpenIsQueuedByItsOpener(t *testing.T) {
 // An agent's task.new with say writes one message to the founder linked to the new task, so the chat draws it on that task's card; a say or a
 // comment naming a task that does not exist is refused with the newest number, and one naming a task that exists goes.
 func TestTaskNewSayLandsOnTheNewTaskAndAMissingTaskNumberIsRefused(t *testing.T) {
+	t.Parallel()
 	d, _ := tellDaemon(t, true)
 	f := pipeTo(t, d, "")
 	got := result(t, f.ask(`{"jsonrpc":"2.0","id":2,"method":"task.new","params":{"owner":"`+key(t, d, "bob")+`","title":"fix it","body":"b","say":"bob takes the fix","request_id":"n1"}}`))

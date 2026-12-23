@@ -46,6 +46,7 @@ VLAN Configurations
 `
 
 func TestAMacPortIsWiFiOrEthernetByItsName(t *testing.T) {
+	t.Parallel()
 	got := hardwarePorts(macMiniPorts)
 	want := map[string]string{"en0": "ethernet", "en4": "ethernet", "en1": "wifi", "en8": "ethernet", "en9": "wifi"}
 	if !reflect.DeepEqual(got, want) {
@@ -54,6 +55,7 @@ func TestAMacPortIsWiFiOrEthernetByItsName(t *testing.T) {
 }
 
 func TestALinuxInterfaceIsWiFiByItsRadioAndEthernetOnlyAsACard(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	for iface, files := range map[string][]string{
 		"wlan0": {"wireless/", "type:1", "device/"}, "wlp2s0": {"phy80211/", "type:1", "device/"}, "eth0": {"type:1", "device/"},

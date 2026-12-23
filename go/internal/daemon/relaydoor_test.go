@@ -23,7 +23,6 @@ import (
 // startSignedIn is a master signed in at a test account server, its relay door open.
 func startSignedIn(t *testing.T, set ...func(*Config)) (*Daemon, *accounttest.Server) {
 	t.Helper()
-	t.Setenv("HANDLINE_AGENT", "")
 	as := accounttest.Start()
 	t.Cleanup(as.Close)
 	cfg := tlsConfig(t, t.TempDir())
@@ -69,6 +68,7 @@ func once() func() bool {
 
 // A poll the account server fails does not end the sign-in: the next one is approved.
 func TestASignInOutlivesAPollThatFails(t *testing.T) {
+	t.Parallel()
 	d, as := startSignedIn(t)
 	failed := once()
 	failCalls(as, "POST /v1/signin/token", failed)
@@ -100,6 +100,7 @@ func joinedDevice(t *testing.T, d *Daemon) (dv devices.Device, pub string) {
 
 // A machine revoked while it is registered at the account server is not left there.
 func TestAMachineRevokedWhileItRegistersLeavesNoEntry(t *testing.T) {
+	t.Parallel()
 	d, as := startSignedIn(t)
 	dv, pub := joinedDevice(t, d)
 	failCalls(as, "POST /v1/devices", func() bool {
@@ -116,6 +117,7 @@ func TestAMachineRevokedWhileItRegistersLeavesNoEntry(t *testing.T) {
 
 // A revoked machine whose removal fails at the account server is removed there on the next try.
 func TestARevokedMachineIsRemovedOnceTheAccountServerAnswers(t *testing.T) {
+	t.Parallel()
 	d, as := startSignedIn(t)
 	dv, pub := joinedDevice(t, d)
 	const keepKey = false
@@ -134,6 +136,7 @@ func TestARevokedMachineIsRemovedOnceTheAccountServerAnswers(t *testing.T) {
 }
 
 func TestPairingAgainRemovesTheOldRelayRegistration(t *testing.T) {
+	t.Parallel()
 	for _, name := range []string{"registered", "unregistered"} {
 		t.Run(name, func(t *testing.T) {
 			daemon, accountServer := startSignedIn(t)
@@ -198,6 +201,7 @@ func TestPairingAgainRemovesTheOldRelayRegistration(t *testing.T) {
 }
 
 func TestADeviceCodeSignInOpensTheRelayDoor(t *testing.T) {
+	t.Parallel()
 	d, as := startSignedIn(t)
 	st, err := d.startSignIn("", "")
 	pending, _ := st.(map[string]any)["pending"].(map[string]any)
@@ -219,6 +223,7 @@ func TestADeviceCodeSignInOpensTheRelayDoor(t *testing.T) {
 // A machine on another network joins with the link: its door does not answer, so it reaches the master over the relay, sealed to the
 // master's key, and keeps its own key there; only text crosses, and revoking it removes it at the account server.
 func TestAMachineElsewhereJoinsOverTheRelayAndOnlyTextCrossesIt(t *testing.T) {
+	t.Parallel()
 	d, as := startSignedIn(t)
 	if _, err := d.startSignIn("browser-code", "verifier"); err != nil {
 		t.Fatal(err)
@@ -289,6 +294,7 @@ func TestAMachineElsewhereJoinsOverTheRelayAndOnlyTextCrossesIt(t *testing.T) {
 // A device the account server no longer lists is registered there anew; one it lists keeps its place, and a list that cannot be read
 // registers nothing.
 func TestADeviceGoneAtTheAccountServerIsRegisteredAnew(t *testing.T) {
+	t.Parallel()
 	d, as := startSignedIn(t)
 	if _, err := d.startSignIn("browser-code", "verifier"); err != nil {
 		t.Fatal(err)
@@ -334,6 +340,7 @@ func TestADeviceGoneAtTheAccountServerIsRegisteredAnew(t *testing.T) {
 
 // Two registrations of one machine at once leave one entry of it at the account server, the one the master keeps.
 func TestRegistrationsOfOneMachineAtOnceLeaveOneEntry(t *testing.T) {
+	t.Parallel()
 	for name, renew := range map[string]bool{"first": false, "renew": true} {
 		t.Run(name, func(t *testing.T) {
 			d, as := startSignedIn(t)
@@ -374,6 +381,7 @@ func TestRegistrationsOfOneMachineAtOnceLeaveOneEntry(t *testing.T) {
 
 // A join over the relay that was answered no place there fails, even in a home that keeps another master's key.
 func TestAJoinOverTheRelayWithNoPlaceThereFails(t *testing.T) {
+	t.Parallel()
 	d, as := startSignedIn(t)
 	if _, err := d.startSignIn("browser-code", "verifier"); err != nil {
 		t.Fatal(err)
@@ -394,6 +402,7 @@ func TestAJoinOverTheRelayWithNoPlaceThereFails(t *testing.T) {
 
 // A master that steps down keeps the owner machines' keys with the master it joins, so it reaches that one over the relay at once.
 func TestAMasterThatStepsDownKeepsTheOwnerMachinesKeys(t *testing.T) {
+	t.Parallel()
 	d, _ := startSignedIn(t)
 	if _, err := d.startSignIn("browser-code", "verifier"); err != nil {
 		t.Fatal(err)

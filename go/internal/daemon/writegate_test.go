@@ -10,6 +10,7 @@ import (
 // The local server and the runners' links share the master's one write gate, so a handover's hold refuses both and its drain counts
 // the writes of both.
 func TestEveryWriteOfTheMasterPassesItsOneGate(t *testing.T) {
+	t.Parallel()
 	dir, err := os.MkdirTemp("", "hl")
 	if err != nil {
 		t.Fatal(err)

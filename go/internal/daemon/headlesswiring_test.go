@@ -10,6 +10,7 @@ import (
 // The reads every server serves tell how an open session runs now (AgentView.session_mode_now): an agent with no Chat holder here is not
 // headless, whatever its terminal.
 func TestTheReadsAreGivenTheHeadlessCheck(t *testing.T) {
+	t.Parallel()
 	dir, err := os.MkdirTemp("", "hl")
 	if err != nil {
 		t.Fatal(err)

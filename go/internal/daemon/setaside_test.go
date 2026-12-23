@@ -16,7 +16,6 @@ import (
 // boardHome is a home with a board holding mine, its founder's store cleaned after the test.
 func boardHome(t *testing.T, mine string) (home, file string) {
 	t.Helper()
-	t.Setenv("HANDLINE_AGENT", "")
 	home = t.TempDir()
 	file = filepath.Join(home, "db.sqlite")
 	t.Cleanup(func() {
@@ -65,6 +64,7 @@ func putBack(t *testing.T, home, file string) {
 // A home that joined, as the join records its board as its own, and left gets back the board it set aside, byte for byte; the record
 // goes, and the start after moves nothing.
 func TestAHomeThatLeftGetsBackTheBoardItsJoinSetAside(t *testing.T) {
+	t.Parallel()
 	home, file := boardHome(t, "own")
 	must(t, joined.KeepBoard(home, joined.OwnBoard))
 	joinAt(t, home)
@@ -95,6 +95,7 @@ func TestAHomeThatLeftGetsBackTheBoardItsJoinSetAside(t *testing.T) {
 // A master outranked by another (becomeRunner, which keeps the master with joined.Become) records nothing: the cluster's board it set aside never comes back, even when its
 // credential goes.
 func TestAnOutrankedMastersBoardIsNotPutBack(t *testing.T) {
+	t.Parallel()
 	home, file := boardHome(t, "cluster")
 	if err := joined.Become(home, joined.Master{Addr: "master:1", Token: "hld_x", Device: "dev_1", At: 7}); err != nil {
 		t.Fatal(err)
@@ -111,6 +112,7 @@ func TestAnOutrankedMastersBoardIsNotPutBack(t *testing.T) {
 
 // A home that never joined, whose board was deleted to start fresh, gets no older board back.
 func TestAHomeThatNeverJoinedGetsNothingBack(t *testing.T) {
+	t.Parallel()
 	home, file := boardHome(t, "old")
 	must(t, os.Rename(file, filepath.Join(home, "db.set-aside-100.sqlite")))
 	putBack(t, home, file)
@@ -121,6 +123,7 @@ func TestAHomeThatNeverJoinedGetsNothingBack(t *testing.T) {
 
 // A start cut off after the board was linked back finishes at the next: the set-aside name and the record go, the board stays.
 func TestAPutBackCutOffAfterTheLinkFinishes(t *testing.T) {
+	t.Parallel()
 	home, file := boardHome(t, "own")
 	aside := filepath.Join(home, "db.set-aside-100.sqlite")
 	must(t, os.Link(file, aside))
@@ -137,6 +140,7 @@ func TestAPutBackCutOffAfterTheLinkFinishes(t *testing.T) {
 
 // A credential kept but not parseable moves nothing; a board other than the recorded one stays, and so does the set-aside one.
 func TestNothingMovesForAnUnreadableCredentialOrAnotherBoard(t *testing.T) {
+	t.Parallel()
 	home, file := boardHome(t, "own")
 	aside := filepath.Join(home, "db.set-aside-100.sqlite")
 	must(t, os.Rename(file, aside))
@@ -166,6 +170,7 @@ func TestNothingMovesForAnUnreadableCredentialOrAnotherBoard(t *testing.T) {
 // A set-aside cut off after its link finishes at the next start under the name it recorded; a record naming a file that is gone (cut off
 // before the link) names the new one; a record naming another board set aside stays as it is.
 func TestASetAsideCutOffFinishesUnderItsRecordedName(t *testing.T) {
+	t.Parallel()
 	home, file := boardHome(t, "own")
 	joinAt(t, home)
 	aside := filepath.Join(home, "db.set-aside-100.sqlite")
@@ -198,6 +203,7 @@ func TestASetAsideCutOffFinishesUnderItsRecordedName(t *testing.T) {
 
 // A record that names no set-aside board (the board itself, a folder) moves nothing and goes.
 func TestARecordNamingNoSetAsideBoardMovesNothing(t *testing.T) {
+	t.Parallel()
 	home, file := boardHome(t, "own")
 	for _, v := range []string{"db.sqlite", "..", joined.OwnBoard} {
 		must(t, joined.KeepBoard(home, v))
@@ -217,6 +223,7 @@ func must(t *testing.T, err error) {
 
 // A home the cluster removed, once the runner leaves (runner.Leave), starts again on the board its join set aside, unchanged.
 func TestAHomeTheClusterRemovedStartsAgainOnItsOwnBoard(t *testing.T) {
+	t.Parallel()
 	home, file := boardHome(t, "own")
 	must(t, joined.KeepBoard(home, joined.OwnBoard))
 	joinAt(t, home)

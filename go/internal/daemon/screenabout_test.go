@@ -18,6 +18,7 @@ import (
 
 // A device names its platform, name, id and the app launched last; a runner's agent's is not known here.
 func TestScreenAboutNamesTheDevice(t *testing.T) {
+	t.Parallel()
 	e, _ := devicesFor(t, "a1", "far")
 	d := &Daemon{cfg: Config{Home: e.Home}, screens: &screenpipe.Hub{}, webtabs: webtab.New()}
 	if got := fmt.Sprint(d.screenAbout("a1", sim.Source)); got != "map[device:Phone a1 platform:ios udid:D-a1]" {
@@ -53,6 +54,7 @@ func (f *fakeWindows) Windows() []string { return f.agents }
 
 // The window an agent captured is let go once its session closes, or the agent is gone.
 func TestAWindowIsLetGoWhenItsSessionCloses(t *testing.T) {
+	t.Parallel()
 	db, err := store.Open(filepath.Join(t.TempDir(), "db.sqlite"))
 	if err != nil {
 		t.Fatal(err)
@@ -72,6 +74,7 @@ func TestAWindowIsLetGoWhenItsSessionCloses(t *testing.T) {
 
 // A browser whose follow cannot start is not asked again on each view: only once its state file changes, or the agent acts.
 func TestAFailedPageFollowWaitsForAChange(t *testing.T) {
+	t.Parallel()
 	home := t.TempDir()
 	d := &Daemon{cfg: Config{Home: home}, screens: &screenpipe.Hub{}, webtabs: webtab.New()}
 	dir := browser.AgentDir(home, "a1")

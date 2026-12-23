@@ -12,6 +12,7 @@ import (
 // A master says it sends notices only while it is signed in, and then an agent's unread chat message reaches the owner's phone through
 // the account server, sealed.
 func TestASignedInMasterSendsAPhoneItsNotices(t *testing.T) {
+	t.Parallel()
 	d, as := startSignedIn(t, func(c *Config) { c.Watch = true })
 	if got := d.dev.PushPlatforms(); len(got) != 0 {
 		t.Fatalf("signed out: %v", got)

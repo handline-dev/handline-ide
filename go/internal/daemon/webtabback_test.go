@@ -14,6 +14,7 @@ import (
 // The app's back-dial for a page's socket takes a live paired device's token and an id a page waits on; a runner's dial for its
 // agent's page takes a runner's.
 func TestWebTabBackDialIsRefusedWithAStatusAndAReason(t *testing.T) {
+	t.Parallel()
 	d, _ := startPort(t)
 	token, _ := pair(t, d, "air")
 	for _, c := range []struct {

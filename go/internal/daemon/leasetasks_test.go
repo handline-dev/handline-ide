@@ -13,6 +13,7 @@ import (
 // The daemon's leases wait on its task board: with This Mac's one turn at a shared run held, a2's ask blocks its current task on a
 // gate, and the turn coming free reserves it for that task, closes the gate and lets a2 take it.
 func TestALeaseAskWaitsAsAGateOnTheAgentsTask(t *testing.T) {
+	t.Parallel()
 	d := start(t, fakeAuth{key: "k"}, "")
 	if err := runs.Set(d.db, runs.Run{Name: "shots", Cmds: []string{"@browser"}, AtOnce: 1, SetBy: "a1"}); err != nil {
 		t.Fatal(err)

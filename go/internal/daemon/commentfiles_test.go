@@ -15,6 +15,7 @@ import (
 var onePNG, _ = base64.StdEncoding.DecodeString("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==")
 
 func TestACommentCarriesAnImageAndAMarkdownFileThroughTaskGet(t *testing.T) {
+	t.Parallel()
 	d, agents := tellDaemon(t, true)
 	doing(t, d, "bob")
 	src := t.TempDir()
@@ -68,6 +69,7 @@ func TestACommentCarriesAnImageAndAMarkdownFileThroughTaskGet(t *testing.T) {
 }
 
 func TestACommentFileOfAnotherTypeIsRefused(t *testing.T) {
+	t.Parallel()
 	d, _ := tellDaemon(t, true)
 	doing(t, d, "bob")
 	src := t.TempDir()
@@ -90,6 +92,7 @@ func TestACommentFileOfAnotherTypeIsRefused(t *testing.T) {
 }
 
 func TestACommentsFileIsHeldWhileItsTaskIsOpenAndNotOnceTheCommentIsDeleted(t *testing.T) {
+	t.Parallel()
 	d, _ := tellDaemon(t, true)
 	doing(t, d, "bob")
 	md := filepath.Join(t.TempDir(), "plan.md")
@@ -110,6 +113,7 @@ func TestACommentsFileIsHeldWhileItsTaskIsOpenAndNotOnceTheCommentIsDeleted(t *t
 
 // the founder's comment is typed at once to the holder, which cuts its text but keeps each file line whole on its own line
 func TestTheFoundersCommentKeepsALinePerFileWhenTypedToTheHolder(t *testing.T) {
+	t.Parallel()
 	d, _ := tellDaemon(t, true)
 	doing(t, d, "bob")
 	src := t.TempDir()

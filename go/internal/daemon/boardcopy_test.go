@@ -21,11 +21,10 @@ import (
 // The owner's runner mirrors the board's copy and restores it to a board a second or two behind, which node.status shows; another
 // person's runner is refused and keeps no copy.
 func TestTheOwnersRunnerKeepsACopyOfTheBoardAndAnotherPersonsNone(t *testing.T) {
+	t.Parallel()
 	if _, err := exec.LookPath("tmux"); err != nil {
 		t.Skip("no tmux")
 	}
-	t.Setenv("HANDLINE_AGENT", "")
-	t.Setenv("HANDLINE_TMUX_SOCKET", "")
 	cfg := tlsConfig(t, t.TempDir())
 	cfg.Auth, cfg.BoardCopy = fakeAuth{key: "k", agent: "a"}, true
 	master, err := Start(cfg)

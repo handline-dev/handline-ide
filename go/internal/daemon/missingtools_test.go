@@ -8,6 +8,7 @@ import (
 
 // daemon.status carries missing_tools from the claude binary the daemon was given.
 func TestDaemonStatusCarriesTheMissingTools(t *testing.T) {
+	t.Parallel()
 	cfg := tlsConfig(t, t.TempDir())
 	cfg.Auth = pidAuth{}
 	cfg.Claude = filepath.Join(t.TempDir(), "no-claude")

@@ -116,6 +116,7 @@ func helloAs(t *testing.T, d *Daemon, token string) *wsClient {
 func mustPair(t *testing.T, d *Daemon) string { token, _ := pair(t, d, "phone"); return token }
 
 func TestARenewedCertificateIsServedWithoutARestart(t *testing.T) {
+	t.Parallel()
 	d, cfg := startListening(t, "")
 	fp := networkFingerprint(d)
 	crt, key := writeCert(t, t.TempDir())
@@ -146,6 +147,7 @@ func TestARenewedCertificateIsServedWithoutARestart(t *testing.T) {
 }
 
 func TestThePairingCodeNamesTheAdvertisedAddressAndTheFingerprint(t *testing.T) {
+	t.Parallel()
 	cfg := tlsConfig(t, t.TempDir())
 	cfg.Advertise = "mac.tail1234.ts.net:7443"
 	d, err := Start(cfg)
@@ -173,6 +175,7 @@ func get(t *testing.T, d *Daemon, method, path string) *http.Response {
 }
 
 func TestTheWebUIIsServedOnTheListenersOriginAndOnlyWhatIsInsideIt(t *testing.T) {
+	t.Parallel()
 	web := filepath.Join(t.TempDir(), "web")
 	os.MkdirAll(filepath.Join(web, "assets", "sub"), 0o755)
 	os.WriteFile(filepath.Join(web, "index.html"), []byte("<html>app</html>"), 0o644)
@@ -226,6 +229,7 @@ func TestTheWebUIIsServedOnTheListenersOriginAndOnlyWhatIsInsideIt(t *testing.T)
 }
 
 func TestAWebBuildThatReplacesTheDirectoryIsServedWithoutARestart(t *testing.T) {
+	t.Parallel()
 	web := filepath.Join(t.TempDir(), "web")
 	os.MkdirAll(web, 0o755)
 	os.WriteFile(filepath.Join(web, "index.html"), []byte("old"), 0o644)
@@ -240,12 +244,14 @@ func TestAWebBuildThatReplacesTheDirectoryIsServedWithoutARestart(t *testing.T) 
 }
 
 func TestAWebDirectoryThatCannotBeOpenedStopsTheStart(t *testing.T) {
+	t.Parallel()
 	if _, err := webUI(filepath.Join(t.TempDir(), "missing")); err == nil {
 		t.Fatal("a missing web directory was taken")
 	}
 }
 
 func TestNothingIsServedWithoutAWebDirectoryAndASocketFromAnotherPageIsRefused(t *testing.T) {
+	t.Parallel()
 	d, _ := startListening(t, "")
 	if r := get(t, d, "GET", "/"); r.StatusCode != 404 {
 		t.Fatal(r.StatusCode)
@@ -278,6 +284,7 @@ func startPlain(t *testing.T, web string) *Daemon {
 }
 
 func TestWithoutACertificateTheListenerServesPlainHTTPAndWebSocketWithNothingToPin(t *testing.T) {
+	t.Parallel()
 	web := t.TempDir()
 	os.WriteFile(filepath.Join(web, "index.html"), []byte("<html>pair</html>"), 0o644)
 	d := startPlain(t, web)
@@ -334,6 +341,7 @@ func fakeInterfaces(as ...ifaceAddr) func() ([]ifaceAddr, error) {
 func ia(name, ip string) ifaceAddr { return ifaceAddr{name, net.ParseIP(ip)} }
 
 func TestThePlainListenerRefusesEveryAddressButTheTailscaleInterfaceAndLoopback(t *testing.T) {
+	t.Parallel()
 	// 100.64.9.9 on en0 is carrier-grade NAT on an ordinary interface: in the range, not Tailscale.
 	ifaces := fakeInterfaces(ia("utun4", "100.64.0.1"), ia("tailscale0", "100.127.255.254"), ia("en0", "100.64.9.9"), ia("en0", "192.168.1.5"))
 	for addr, ok := range map[string]bool{"100.64.0.1:1": true, "100.127.255.254:1": true, "127.0.0.1:1": true, "[::1]:1": true,
@@ -357,6 +365,7 @@ func TestThePlainListenerRefusesEveryAddressButTheTailscaleInterfaceAndLoopback(
 }
 
 func TestTailscaleModeBindsTheTailscaleInterfaceAndNeverFallsBack(t *testing.T) {
+	t.Parallel()
 	ifaces := fakeInterfaces(ia("en0", "100.64.9.9"), ia("en1", "192.168.1.5"), ia("utun3", "100.101.102.103"))
 	if a, err := plainAddr(":7443", ifaces); err != nil || a != "100.101.102.103:7443" {
 		t.Fatalf("%q %v", a, err)

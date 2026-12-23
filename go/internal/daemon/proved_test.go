@@ -56,6 +56,7 @@ func (store pairingCommitStop) AddReplacing(device devices.Device, hash, replace
 }
 
 func TestAnInterruptedPairingLetsTheMacJoinAgain(t *testing.T) {
+	t.Parallel()
 	for _, point := range []string{"before record", "after record", "before commit", "after commit"} {
 		t.Run(point, func(t *testing.T) {
 			store := dbpkg.DeviceStore{DB: storetest.Open(t)}
@@ -111,6 +112,7 @@ func TestAnInterruptedPairingLetsTheMacJoinAgain(t *testing.T) {
 }
 
 func TestAnInterruptedReplacementLeavesTheOldRecordInert(t *testing.T) {
+	t.Parallel()
 	store := dbpkg.DeviceStore{DB: storetest.Open(t)}
 	kept := keptMap{}
 	manager := devices.NewProved(store, kept)
@@ -152,6 +154,7 @@ func TestAnInterruptedReplacementLeavesTheOldRecordInert(t *testing.T) {
 }
 
 func TestOwnerPairingUsesTheKeptFounderAndDropsARefusedPairing(t *testing.T) {
+	t.Parallel()
 	database := storetest.Open(t)
 	if _, err := database.Exec("INSERT INTO people(id, display_name, role, created_at) VALUES(2, 'Mia', 'member', 0)"); err != nil {
 		t.Fatal(err)
@@ -193,6 +196,7 @@ func TestOwnerPairingUsesTheKeptFounderAndDropsARefusedPairing(t *testing.T) {
 
 // A row that cannot be recorded is left out, and the fill is done all the same: the next start copies nothing.
 func TestARowThatCannotBeRecordedDoesNotMakeEveryStartFill(t *testing.T) {
+	t.Parallel()
 	db := storetest.Open(t)
 	store := dbpkg.DeviceStore{DB: db}
 	for _, id := range []string{"dev_a", "bad id"} {
@@ -228,6 +232,7 @@ func (k plainKept) Put(ns, name, v string) error {
 // The first start copies the board's pairings and owners into the protected store once: rows an agent writes after (a device of its own,
 // a person raised to owner, a higher master number) are not copied at the next start. Only a takeover's dropped marker copies again.
 func TestTheProtectedStoreIsFilledFromTheBoardOnceAndAgainOnlyAfterATakeover(t *testing.T) {
+	t.Parallel()
 	db := storetest.Open(t)
 	store := dbpkg.DeviceStore{DB: db}
 	if _, err := store.AddReplacing(devices.Device{ID: "dev_phone", Name: "phone", Created: 1}, "hash-phone", ""); err != nil {
@@ -289,6 +294,7 @@ func TestTheProtectedStoreIsFilledFromTheBoardOnceAndAgainOnlyAfterATakeover(t *
 // An agent works for an owner only when the protected store proves its person one: a people.role raised to owner in the database gives
 // its agent no owner's Remove.
 func TestAnAgentsPersonIsAnOwnerOnlyAsTheProtectedStoreSays(t *testing.T) {
+	t.Parallel()
 	d := startNet(t)
 	for _, q := range []string{
 		"INSERT INTO people(display_name, role, created_at) VALUES('Mia', 'owner', 0)",
@@ -313,6 +319,7 @@ func TestAnAgentsPersonIsAnOwnerOnlyAsTheProtectedStoreSays(t *testing.T) {
 // The founder key acts as the person kept beside it at the first start, whatever the board's people rows say after: an agent that demotes
 // the first person and raises another in the database does not move the founder's calls to that person.
 func TestTheFounderKeysPersonIsKeptNotReadFromTheBoard(t *testing.T) {
+	t.Parallel()
 	d := startNet(t)
 	for _, q := range []string{
 		"UPDATE people SET role = 'member' WHERE id = 1",

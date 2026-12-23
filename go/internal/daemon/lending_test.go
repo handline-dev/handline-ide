@@ -53,6 +53,7 @@ func startsHeld(c *wsClient) any {
 }
 
 func TestAJoinedMachineIsItsPersonsDeviceOnAndOnlyTheySwitchOrTakeItBack(t *testing.T) {
+	t.Parallel()
 	d := startNet(t)
 	if _, err := d.db.Exec("INSERT INTO people(display_name, role, created_at) VALUES('Mia', 'owner', 0)"); err != nil {
 		t.Fatal(err)
@@ -141,7 +142,7 @@ func TestAJoinedMachineIsItsPersonsDeviceOnAndOnlyTheySwitchOrTakeItBack(t *test
 
 // hl device join redeems the link's code at the master, pinned to its fingerprint, and keeps what it answers.
 func TestJoinRedeemsTheLinkPinnedToItsFingerprintAndKeepsTheMaster(t *testing.T) {
-	t.Setenv("HANDLINE_AGENT", "")
+	t.Parallel()
 	d := startNet(t)
 	home := t.TempDir()
 	t.Cleanup(func() {
@@ -188,7 +189,7 @@ func TestJoinRedeemsTheLinkPinnedToItsFingerprintAndKeepsTheMaster(t *testing.T)
 }
 
 func TestDirectJoinKeepsItsPersonsLoginOwnerBeforeTheRunnerStarts(t *testing.T) {
-	t.Setenv("HANDLINE_AGENT", "")
+	t.Parallel()
 	master := startNet(t)
 	primary := "primary@example.com"
 	other := "other@example.com"
@@ -218,6 +219,7 @@ func TestDirectJoinKeepsItsPersonsLoginOwnerBeforeTheRunnerStarts(t *testing.T) 
 // node.status names the device each lent machine joined as, null on a master with no device of its own, and its CPU limit setting;
 // cores and battery are null before a heartbeat.
 func TestNodeStatusNamesEachMachinesDeviceAndItsCPULimit(t *testing.T) {
+	t.Parallel()
 	d := startNet(t)
 	code, _ := pairCode(d.dev)
 	box := joinAs(t, d, code, "box", "server", "n-box")["result"].(map[string]any)
@@ -263,6 +265,7 @@ func TestNodeStatusNamesEachMachinesDeviceAndItsCPULimit(t *testing.T) {
 
 // Switching a machine Off moves the nodes feed, and the devices topic rides with the others on one subscribe.
 func TestSwitchingAMachineMovesTheNodesFeedAndDevicesRidesWithTheOtherTopics(t *testing.T) {
+	t.Parallel()
 	cfg := tlsConfig(t, t.TempDir())
 	cfg.Auth, cfg.Watch = fakeAuth{key: "k", agent: "a"}, true
 	d, err := Start(cfg)

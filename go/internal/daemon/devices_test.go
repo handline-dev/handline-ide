@@ -29,7 +29,9 @@ func (f *fakeScreens) Closed(agent, _ string) {
 	f.closed = append(f.closed, agent)
 }
 
-func devicesFor(t *testing.T, agents ...string) (*sim.Env, func() []string) { return simtest.Devices(t, agents...) }
+func devicesFor(t *testing.T, agents ...string) (*sim.Env, func() []string) {
+	return simtest.Devices(t, agents...)
+}
 
 func held(e *sim.Env) []string {
 	var out []string
@@ -41,6 +43,7 @@ func held(e *sim.Env) []string {
 
 // A restart's session keeps its agent's simulators; a stop past the grace or a retire shuts them down, except one a person watches.
 func TestARestartKeepsItsSimulatorsAndAStopOrRetireShutsThemDown(t *testing.T) {
+	t.Parallel()
 	db, err := store.Open(filepath.Join(t.TempDir(), "db.sqlite"))
 	if err != nil {
 		t.Fatal(err)

@@ -30,6 +30,7 @@ func stuck(t *testing.T) *Daemon {
 }
 
 func TestAStuckCloseAfterASignalWritesTheStacksAndExitsWithOne(t *testing.T) {
+	t.Parallel()
 	var out strings.Builder
 	var exited []int
 	d := stuck(t)
@@ -41,6 +42,7 @@ func TestAStuckCloseAfterASignalWritesTheStacksAndExitsWithOne(t *testing.T) {
 
 // A dev-mode restart past a stuck Close returns, so its exec still runs.
 func TestAStuckCloseBeforeARestartWritesTheStacksAndReturns(t *testing.T) {
+	t.Parallel()
 	var out strings.Builder
 	d := stuck(t)
 	within(t, func() { d.Stop(50*time.Millisecond, &out, false, func(int) { t.Error("exit") }) })
@@ -50,6 +52,7 @@ func TestAStuckCloseBeforeARestartWritesTheStacksAndReturns(t *testing.T) {
 }
 
 func TestACloseThatFinishesWritesNoDump(t *testing.T) {
+	t.Parallel()
 	var out strings.Builder
 	d := start(t, fakeAuth{key: "k"}, "")
 	within(t, func() { d.Stop(time.Minute, &out, true, func(int) { t.Error("exit") }) })

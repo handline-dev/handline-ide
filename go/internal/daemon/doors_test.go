@@ -49,6 +49,7 @@ func redeemAt(t *testing.T, link, code string) map[string]any {
 }
 
 func TestAPairOnAnUnservedWiFiAddressOpensItsDoorWhichClosesWhenNothingNamesIt(t *testing.T) {
+	t.Parallel()
 	d, c := startDoors(t, false)
 	serveOn(d, wifi, tsName)
 	d.net.relisten()
@@ -93,6 +94,7 @@ func TestAPairOnAnUnservedWiFiAddressOpensItsDoorWhichClosesWhenNothingNamesIt(t
 }
 
 func TestACodeRedeemsOnlyThroughTheDoorItWasMadeFor(t *testing.T) {
+	t.Parallel()
 	d, c := startDoors(t, false)
 	serveOn(d, wifi, tsName)
 	d.net.relisten()
@@ -112,6 +114,7 @@ func TestACodeRedeemsOnlyThroughTheDoorItWasMadeFor(t *testing.T) {
 }
 
 func TestAFreshHomeListensOnLoopbackAloneUntilAPairAndReopensAPairedDoorAtStart(t *testing.T) {
+	t.Parallel()
 	dir, err := os.MkdirTemp("", "hl")
 	if err != nil {
 		t.Fatal(err)

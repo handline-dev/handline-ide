@@ -81,6 +81,7 @@ func dialBack(d *Daemon, token, id string) (*websocket.Conn, int, string) {
 // A viewer's /port for a runner's machine is joined to the back-dial that names the id the runner was asked with: only that runner's
 // token takes it, and bytes pass both ways.
 func TestPortRelaysARunnersServerByTheBackDialsID(t *testing.T) {
+	t.Parallel()
 	d := startNet(t)
 	viewer, _ := pair(t, d, "air")
 	other, _ := pair(t, d, "phone")
@@ -149,6 +150,7 @@ func TestPortRelaysARunnersServerByTheBackDialsID(t *testing.T) {
 // A relay is refused before the viewer's upgrade: a machine not in the cluster, a runner that is offline, a runner's own refusal, and
 // no back-dial in time, after which a late back-dial finds nobody waiting.
 func TestPortRelayRefusesWithAStatusAndAReason(t *testing.T) {
+	t.Parallel()
 	d := startNet(t)
 	d.backs.wait = 200 * time.Millisecond
 	viewer, _ := pair(t, d, "air")
@@ -197,6 +199,7 @@ func TestPortRelayRefusesWithAStatusAndAReason(t *testing.T) {
 
 // A runner that dialled back but whose answer failed leaves nothing open: its back-dial is closed and the viewer refused.
 func TestPortRelayClosesABackDialWhoseAskFailed(t *testing.T) {
+	t.Parallel()
 	d := startNet(t)
 	viewer, _ := pair(t, d, "air")
 	backs := make(chan *websocket.Conn, 1)

@@ -131,13 +131,16 @@ func (cfg Config) withDefaults() (Config, error) {
 	return cfg, nil
 }
 
+// serveBoard opens the board for serving; the tests swap it for one that starts from a migrated copy.
+var serveBoard = store.Serve
+
 // openBoard opens the board to serve, with its owner, this machine's node and a promotion applied. The serve lock is returned with any
 // error once taken, for the caller to release.
 func openBoard(cfg Config) (*sql.DB, *store.Serving, error) {
 	if err := PutBoardBack(cfg.Home, cfg.DBFile, cfg.Log); err != nil {
 		return nil, nil, fmt.Errorf("put back the board set aside for a main computer: %w", err)
 	}
-	db, serving, err := store.Serve(cfg.DBFile)
+	db, serving, err := serveBoard(cfg.DBFile)
 	if err != nil {
 		return nil, serving, err
 	}

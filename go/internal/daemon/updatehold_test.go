@@ -12,6 +12,7 @@ import (
 // with none accepted, or the bound passes; an app not heard (one quitting to install) is no new version, and the app's own report, when
 // valid, is what shows meanwhile.
 func TestAnUpdateHoldsTheMachineAsUpdatingUntilANewVersionIsHeard(t *testing.T) {
+	t.Parallel()
 	var h updateHolds
 	at := time.Unix(1000, 0)
 	phase := func(daemon, app string, report *runner.AppUpdating, now time.Time) string {
@@ -84,6 +85,7 @@ func TestAnUpdateHoldsTheMachineAsUpdatingUntilANewVersionIsHeard(t *testing.T) 
 }
 
 func TestAnUpdateHoldEndsWhenTheAppReportsItStopped(t *testing.T) {
+	t.Parallel()
 	var holds updateHolds
 	now := time.Unix(1000, 0)
 	hold := holds.begin("mac", "v1", "1.0", now)
@@ -110,6 +112,7 @@ func TestAnUpdateHoldEndsWhenTheAppReportsItStopped(t *testing.T) {
 }
 
 func TestAppReportsClearUpdateHoldsWithoutAStatusRead(t *testing.T) {
+	t.Parallel()
 	daemon, _, _, app := clusterOf(t)
 	now := time.Now()
 	self := daemon.nodes.Self
@@ -140,6 +143,7 @@ func TestAppReportsClearUpdateHoldsWithoutAStatusRead(t *testing.T) {
 
 // An app's update report is taken as the contract has it: a known phase, a fraction from 0 to 1 as either number form, and no other key.
 func TestAnAppsUpdateReportIsReadAsTheContractHasIt(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		v  any
 		ok bool

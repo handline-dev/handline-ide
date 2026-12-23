@@ -12,6 +12,7 @@ import (
 
 // A request past the line limit is answered with a size error the caller can read, not a hang-up it cannot tell from a crash.
 func TestARequestPastTheLineLimitIsABadRequestTheClientSees(t *testing.T) {
+	t.Parallel()
 	d := start(t, fakeAuth{agent: "alice"}, "")
 	c := &hlclient.Client{Home: d.cfg.Home, Deadline: 10 * time.Second,
 		Dial: func() (net.Conn, error) { return net.Dial("unix", d.cfg.SocketFile) }}

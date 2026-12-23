@@ -13,6 +13,7 @@ import (
 // A board with no cluster name gets two random words at its start, kept on the board across a restart; hello and node.status give it with the
 // machines; the owner renames it, a member may not, and it cannot be cleared.
 func TestAClusterIsNamedAtItsFirstStartAndOnlyTheOwnerRenamesIt(t *testing.T) {
+	t.Parallel()
 	cfg := tlsConfig(t, t.TempDir())
 	cfg.Auth = fakeAuth{key: "k", agent: "a"}
 	d, err := Start(cfg)

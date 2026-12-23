@@ -10,6 +10,7 @@ import (
 
 // A pass asks every other door when it is the first or came late by either clock, and else only the doors of machines that read down.
 func TestAPassAsksEveryDoorWhenFirstOrLateElseOnlyTheDown(t *testing.T) {
+	t.Parallel()
 	doors := []runner.NodeDoor{{Node: "self"}, {Node: "up"}, {Node: "down"}}
 	down := func(node string) bool { return node == "down" }
 	asked := func(all bool) []string {

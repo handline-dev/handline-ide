@@ -17,6 +17,7 @@ type noControls struct{ sessionrpc.Controls }
 // A window has one connection, so a write that may start, wake or close a session must not hold what the window asks next. Each of these
 // holds its call here, and a read sent behind it is answered first.
 func TestAReadSentBehindAWriteThatMayWakeASessionIsAnsweredFirst(t *testing.T) {
+	t.Parallel()
 	move := func(sessionrpc.Call, string, string) (bool, string, error) { return true, "", nil }
 	session := &sessionrpc.Env{Controls: noControls{}, SwitchNow: move,
 		Move: func(sessionrpc.Call, string, string, string) (bool, string, error) { return true, "", nil },

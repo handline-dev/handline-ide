@@ -137,7 +137,7 @@ func TestARunnerAsleepFortyMinutesKeepsItsSessionsAndOnlyAMoveTakesThemBack(t *t
 	if err != nil || len(got) != 1 || got[0].Agent != bob || got[0].Task != 1 {
 		t.Fatalf("the move took back %+v (%v)", got, err)
 	}
-	rescuedOnMove(t, home, origin, pushed)
+	rescuedOnMove(t, r2, home, origin, pushed)
 }
 
 // until waits up to hangWait for ok.
@@ -154,7 +154,7 @@ func until(t *testing.T, what string, ok func() bool) {
 // minutes on its session still reads running and bob's task was told nothing.
 func asleepKeeps(t *testing.T, master *Daemon, node string, rn *nodes.Runner, wt, handle string, clock *fakeClock) term.Remote {
 	t.Helper()
-	clock.add(nodes.OfflineAfter)
+	clock.add(60 * time.Second)
 	if !master.nodes.State(node).Up {
 		t.Fatal("down before 60 s without a heartbeat")
 	}
@@ -202,11 +202,14 @@ func wokenKeeps(t *testing.T, master *Daemon, node string, r *runner.Runner, han
 }
 
 // rescuedOnMove waits until the runner, its session taken back, pushed what bob left to a rescue branch, left his own branch at pushed
-// and let the session go.
-func rescuedOnMove(t *testing.T, home, origin, pushed string) {
+// and let the session go. The runner is sent a heartbeat as it waits, which is how it hears the move.
+func rescuedOnMove(t *testing.T, r *runner.Runner, home, origin, pushed string) {
 	t.Helper()
 	var branch string
 	until(t, "rescue branch", func() bool {
+		if err := r.SendBeat(); err != nil {
+			t.Fatal(err)
+		}
 		branch = gitIn(t, home, "--git-dir", origin, "for-each-ref", "--format=%(refname:short)", "refs/heads/rescue/")
 		return branch != ""
 	})
@@ -227,6 +230,7 @@ func rescuedOnMove(t *testing.T, home, origin, pushed string) {
 
 // A runner on another Handline version than the master's, its wire the same, takes a new session.
 func TestARunnerOnAnotherVersionWithTheSameWireTakesWork(t *testing.T) {
+	t.Parallel()
 	master, node, home, _, r := masterWithRunner(t, nil)
 	r.Close()
 	r2, err := runner.Start(runner.Config{Home: home, Sha: "0ld", Master: joinedMaster(t, home), Term: runnerTerm(home), HL: "true",
@@ -255,6 +259,7 @@ func TestARunnerOnAnotherVersionWithTheSameWireTakesWork(t *testing.T) {
 // A runner whose only account is logged in counts its usage on the master with no account list given: a runner keeps no accounts table,
 // so its logged-in account folders are its accounts.
 func TestARunnersLoggedInAccountFolderIsItsAccount(t *testing.T) {
+	t.Parallel()
 	master, _, home, _, r := masterWithRunnerAs(t, nil, func(c *runner.Config) { c.Accounts = nil })
 	dir := filepath.Join(paths.AccountsDir(home), paths.Unregistered, "alpha", ".claude")
 	os.MkdirAll(filepath.Join(dir, "projects", "p"), 0o755)
@@ -282,6 +287,7 @@ func TestARunnersLoggedInAccountFolderIsItsAccount(t *testing.T) {
 // config dir the runner's own folder; one logged in as an email the board has not seen becomes an account of its own, named after its
 // folder, logged in nowhere here.
 func TestARunnersAccountFoldersAreTheBoardsAccountsByEmail(t *testing.T) {
+	t.Parallel()
 	master, node, home, _, r := masterWithRunnerAs(t, nil, func(c *runner.Config) { c.Accounts = nil })
 	mdir, err := (team.Accounts{Home: master.cfg.Home}).Add("main", "")
 	if err != nil {
@@ -331,6 +337,7 @@ func (m *fakeMeter) RunModel(context.Context, string, string, string) (bool, str
 // logged in on both machines takes the newer reading, and an older one leaves the master's as it is. A login refused even after a real
 // turn is no account to start on there.
 func TestARunnersReadingsHoldItsAccountsToTheirWalls(t *testing.T) {
+	t.Parallel()
 	meter := &fakeMeter{}
 	master, node, home, _, r := masterWithRunnerAs(t, nil, func(c *runner.Config) { c.Accounts, c.Meter = nil, meter })
 	mhome := master.cfg.Home
@@ -419,6 +426,7 @@ func loginAs(t *testing.T, dir, email string) {
 
 // A login that lands or goes on a runner is told once, by the heartbeat that first says it (Config.AccountChanged).
 func TestALoginOnARunnerIsToldAsItsHeartbeatSaysIt(t *testing.T) {
+	t.Parallel()
 	master, _, home, _, r := masterWithRunnerAs(t, nil, func(c *runner.Config) { c.Accounts = nil })
 	told := make(chan string, 8)
 	master.cfg.AccountChanged = func(account string) { told <- account }
