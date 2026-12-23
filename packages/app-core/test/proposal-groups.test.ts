@@ -43,3 +43,13 @@ test('proposals read oldest raised first, whatever their random ids', () => {
     [59, 10, 96],
   );
 });
+
+test('add proposals from one asker with the same why are one new team', () => {
+  const ids = groupSameChange([
+    p(1, { kind: 'add', diff: 'add agent a' }),
+    p(2, { kind: 'add', diff: 'add agent b' }),
+    p(3, { kind: 'add', diff: 'add agent c', reason: 'other' }),
+    p(4, { kind: 'add', diff: 'add agent d', by: 'x' }),
+  ]).map((g) => g.map((x) => x.id));
+  assert.deepEqual(ids, [[1, 2], [3], [4]]);
+});

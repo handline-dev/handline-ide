@@ -2,7 +2,7 @@
 // repository copied from GitHub or an empty start; Start makes the workspace and its lead, whose chat then opens (FirstStart.tsx).
 import { useRead, useWrite } from '@handline/app-data';
 import { useKept } from '@handline/app-react';
-import { ArrowRight, Download, Folder, FolderOpen, Plus } from 'lucide-react';
+import { ArrowRight, Download, Folder } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { useMasterWord } from '#src/connection/PlaceWord.tsx';
 import { baseName } from '#src/format/path.ts';
@@ -10,6 +10,7 @@ import { Installing, useInstall, useMissing } from '#src/install/install.tsx';
 import { repoName } from '#src/NewWorkspace.tsx';
 import { checkName, freeName } from '#src/newTeam.ts';
 import { clonedPath, keepCloned, setStarting, useStarting } from '#src/onboarding/data/starting.ts';
+import { CarryStep, type Carry } from '#src/onboarding/CarryStep.tsx';
 import { workspaceNameOf } from '#src/onboarding/firstTask.ts';
 import { StepHead } from '#src/onboarding/FirstRun.tsx';
 import { shell } from '#src/shell.ts';
@@ -57,12 +58,30 @@ export function FolderStart() {
     );
   const named = checkName(name, []);
   const ready = at?.kind === 'folder' || (at?.kind === 'clone' && !!url.trim()) || (at?.kind === 'empty' && !named.error && !!name.trim());
+  // A folder's chats are offered before it starts; a folder with none to carry starts at once.
+  const [carrying, setCarrying] = useState<Folder | null>(null);
   const go = () => {
     if (!at || !ready) return;
-    if (at.kind === 'folder') start.go({ kind: 'folder', path: at.path });
+    if (at.kind === 'folder')
+      setCarrying(folders.find((f) => f.path === at.path) ?? { path: at.path, name: baseName(at.path), sessions: 0 });
     else if (at.kind === 'clone') start.go({ kind: 'clone', url: url.trim() });
     else start.go({ kind: 'empty', name: named.name });
   };
+  const skipChats = () => {
+    setCarrying(null);
+    if (carrying) start.go({ kind: 'folder', path: carrying.path });
+  };
+  if (carrying)
+    return (
+      <CarryStep
+        path={carrying.path}
+        name={carrying.name}
+        busy={start.busy}
+        onBack={() => setCarrying(null)}
+        onSkip={skipChats}
+        onGo={(carry) => start.go({ kind: 'folder', path: carrying.path, ...(carry ? { carry } : {}) })}
+      />
+    );
   if (noGit)
     return (
       <Pane>
@@ -84,11 +103,21 @@ export function FolderStart() {
             on={at?.kind === 'folder' && at.path === f.path}
             onPick={() => setPick({ kind: 'folder', path: f.path })}
             icon={<Folder />}
-            aside={f.sessions ? `${f.sessions} ${f.sessions === 1 ? 'session' : 'sessions'}` : undefined}
+            aside={f.sessions ? `${f.sessions} ${f.sessions === 1 ? 'chat' : 'chats'}` : undefined}
           >
             {f.name}
           </Option>
         ))}
+        {choose && (
+          <button
+            type="button"
+            onClick={other}
+            className="flex h-11 w-full items-center gap-3 rounded-md border border-dashed border-border px-3 text-left text-sm text-muted outline-none hover:border-muted hover:text-fg focus-visible:ring-2 focus-visible:ring-accent [&>svg]:size-4 [&>svg]:shrink-0"
+          >
+            <Folder />
+            Choose a folder
+          </button>
+        )}
         {at?.kind === 'clone' && (
           <Input
             autoFocus
@@ -102,22 +131,18 @@ export function FolderStart() {
           <Input autoFocus aria-label="Name" value={name} onChange={(e) => setName(e.target.value)} placeholder="Name" />
         )}
       </div>
-      <div className="flex flex-wrap items-center justify-center gap-x-5 gap-y-1 text-sm">
-        {choose && (
-          <Link icon={<FolderOpen />} onClick={other}>
-            Choose a folder
-          </Link>
-        )}
-        <Link icon={<Download />} on={at?.kind === 'clone'} onClick={() => setPick({ kind: 'clone' })}>
-          Copy from GitHub
-        </Link>
-        <Link icon={<Plus />} on={at?.kind === 'empty'} onClick={() => setPick({ kind: 'empty' })}>
-          Start empty
-        </Link>
-      </div>
       <Button variant="primary" size="lg" icon={<ArrowRight />} iconEnd className="w-full" busy={start.busy} disabled={!ready} onClick={go}>
         Start
       </Button>
+      <p className="flex items-center gap-2 text-sm text-muted">
+        <Link on={at?.kind === 'clone'} onClick={() => setPick({ kind: 'clone' })}>
+          Copy from GitHub
+        </Link>
+        <span aria-hidden>·</span>
+        <Link on={at?.kind === 'empty'} onClick={() => setPick({ kind: 'empty' })}>
+          Start empty
+        </Link>
+      </p>
     </Pane>
   );
 }
@@ -156,21 +181,15 @@ function Option({
   );
 }
 
-function Link({ icon, on = false, onClick, children }: { icon: ReactNode; on?: boolean; onClick: () => void; children: ReactNode }) {
+function Link({ on = false, onClick, children }: { on?: boolean; onClick: () => void; children: ReactNode }) {
   return (
-    <button
-      type="button"
-      aria-pressed={on}
-      onClick={onClick}
-      className={`flex items-center gap-1.5 [&>svg]:size-3.5 ${on ? 'text-accent' : 'text-fg hover:text-accent'}`}
-    >
-      {icon}
+    <button type="button" aria-pressed={on} onClick={onClick} className={on ? 'text-accent' : 'hover:text-fg'}>
       {children}
     </button>
   );
 }
 
-type Start = { kind: 'folder'; path: string } | { kind: 'clone'; url: string } | { kind: 'empty'; name: string };
+type Start = { kind: 'folder'; path: string; carry?: Carry } | { kind: 'clone'; url: string } | { kind: 'empty'; name: string };
 
 /** Makes the one workspace from what was picked; FirstStart opens its lead's chat once it is up. Busy from the press until then. */
 function useFirstStart() {
@@ -194,7 +213,9 @@ function useFirstStart() {
     const name = freeName(baseOf(s), taken);
     setStarting({ operation: null, task: '' });
     void folderOf(s)
-      .then((folder) => create.mutateAsync({ name, ...(folder ? { folder } : {}) }))
+      .then((folder) =>
+        create.mutateAsync({ name, ...(folder ? { folder } : {}), ...(s.kind === 'folder' && s.carry ? { carry: s.carry } : {}) }),
+      )
       .then(
         (r) => setStarting({ operation: (r as { operation: string }).operation, task: '' }),
         () => setStarting(null), // the write's own toast says why

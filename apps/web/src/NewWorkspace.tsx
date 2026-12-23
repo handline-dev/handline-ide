@@ -10,6 +10,7 @@ import { ModalFrame, openModal, type Close } from '#src/ui/modal.tsx';
 import { shell } from '#src/shell.ts';
 import { workspaceNameOf } from '#src/onboarding/firstTask.ts';
 import { NeedsGit } from '#src/install/install.tsx';
+import { CarryStep, type Carry } from '#src/onboarding/CarryStep.tsx';
 import { NameStep, type Draft, type Made } from '#src/workspace/NameStep.tsx';
 
 /** A folder's workspace name, from its last part, as onboarding names it. */
@@ -115,9 +116,36 @@ function Start({ close }: { close: Close<Made> }) {
   const [step, setStep] = useState<Step>('choose');
   const [draft, name] = useState<Draft | null>(null);
   const choose = shell()?.pickFolder;
-  const fromFolder = (folder: string, { here = false } = {}) => name({ icon: <FolderOpen />, base: nameOf(folder), folder, here });
+  // A folder on this Mac offers its Claude Code chats first; one with none to carry goes on to its name.
+  const [carrying, setCarrying] = useState<string | null>(null);
+  const [noChats, setNoChats] = useState(false);
+  const named = (folder: string, how: { here: boolean; carry?: Carry | null }) =>
+    name({ icon: <FolderOpen />, base: nameOf(folder), folder, here: how.here, ...(how.carry ? { carry: how.carry } : {}) });
+  const fromFolder = (folder: string, { here = false } = {}) => (here ? setCarrying(folder) : named(folder, { here: false }));
   const fromUrl = (url: string) => name({ icon: <GitBranch />, base: workspaceNameOf(repoName(url)), url });
-  if (draft) return <NameStep draft={draft} onBack={() => name(null)} onMade={close} />;
+  const skipChats = () => {
+    setNoChats(true);
+    if (carrying) named(carrying, { here: true });
+  };
+  // No chats were offered: back is the choice before them.
+  const backFromName = () => {
+    name(null);
+    if (noChats) setCarrying(null);
+    setNoChats(false);
+  };
+  if (carrying && !draft)
+    return (
+      <CarryStep
+        path={carrying}
+        name={nameOf(carrying)}
+        busy={false}
+        inWindow
+        onBack={() => setCarrying(null)}
+        onSkip={skipChats}
+        onGo={(carry) => named(carrying, { here: true, carry })}
+      />
+    );
+  if (draft) return <NameStep draft={draft} onBack={backFromName} onMade={close} />;
   if (step === 'type') return <Typed go={(folder) => fromFolder(folder)} />;
   if (step === 'clone')
     return (

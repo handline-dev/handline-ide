@@ -1,6 +1,6 @@
 import { changeRows } from '#src/proposal-words.ts';
 
-// One decision asked of several agents: settings proposals from the same asker, with the same why, setting the same values,
+// One decision asked of several agents: settings proposals (and add proposals, as one new team) from the same asker, with the same why, setting the same values,
 // read as one group so the founder answers them at once. Pure.
 
 type P = {
@@ -13,6 +13,8 @@ type P = {
 };
 
 function key(p: P): string | null {
+  // Members a lead proposes together: the same asker and the same why make one team.
+  if (p.kind === 'add') return JSON.stringify(['add', p.requested_by ?? '', (p.reason ?? '').trim()]);
   if (p.kind !== 'settings' || (p.changes?.length ?? 0) > 1) return null;
   const what = changeRows(p.diff, p.kind)
     .map((r) => ('what' in r ? `${r.what}=${r.to}` : r.text))

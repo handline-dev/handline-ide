@@ -6,9 +6,13 @@ export function takenNames(workspaces: { name: string }[], agents: { name: strin
 }
 
 /** The workspace.create params a team is made with. */
-export function createParams(name: string, how: { folder?: string; machine?: string }): Record<string, string> {
+export function createParams(
+  name: string,
+  how: { folder?: string; machine?: string; carry?: { chats: string[]; team: boolean } },
+): Record<string, string | { chats: string[]; team: boolean }> {
   return {
     name,
+    ...(how.carry ? { carry: how.carry } : {}),
     ...(how.folder ? { folder: how.folder } : {}),
     ...(how.machine ? { machine: how.machine } : {}),
   };

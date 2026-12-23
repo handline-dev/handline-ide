@@ -13,9 +13,10 @@ import { tilde } from '#src/format/path.ts';
 import { useProjectsFolder } from '#src/workspace/projectsFolder.ts';
 import { MachinePick, useMachines } from '#src/workspace/MachinePick.tsx';
 import { prompt } from '#src/ui/modal.tsx';
+import type { Carry } from '#src/onboarding/CarryStep.tsx';
 
 /** A team about to be made: its icon, the name offered, and its folder (`here`: opened on this Mac) or the repository to clone. */
-export type Draft = { icon: ReactNode; base: string; folder?: string; here?: boolean; url?: string };
+export type Draft = { icon: ReactNode; base: string; folder?: string; here?: boolean; url?: string; carry?: Carry };
 
 /** What New workspace resolves with: the new workspace's name and its lead's key, whose chat opens. */
 export type Made = { name: string; lead: string };

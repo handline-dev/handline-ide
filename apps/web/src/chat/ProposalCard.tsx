@@ -4,8 +4,9 @@
 import { Refs } from '#src/ui/refs.tsx';
 import { byCreated, groupSameChange } from '@handline/app-core/chat';
 import { secretVerb } from '@handline/app-core/requests';
-import { useProposals, useProposalWords, useRequests } from '@handline/app-data';
+import { useProposals, useProposalWords, useRead, useRequests } from '@handline/app-data';
 import type { Proposal } from '@handline/client';
+import { NewTeamCard, NewTeamLoading } from '#src/chat/NewTeamCard.tsx';
 import { GroupAnswers, GroupRows, useLeftOut } from '#src/chat/ProposalGroup.tsx';
 import {
   Ban,
@@ -55,22 +56,30 @@ export function useProposalCards(agent: string, since: number): { at: string | n
   // Oldest first and keyed by it, so one more joining grows in at the bottom of the same card.
   const cards = [...listed.filter((p) => seen.has(p.id)), ...settled];
   const groups = groupSameChange(byCreated(cards));
+  // A lead reading what it carried shows the new team's card loading, until its members are proposed.
+  const reading = !!useRead('workspaces.list', {}).data?.workspaces.some((w) => w.lead === agent && w.bringing_in);
   const at = cards.reduce<string | null>((a, c) => (a === null || c.created > a ? c.created : a), null);
   const node = (
     <Fragment key="proposals">
-      {groups.map((g) => (
-        <Card
-          key={g[0].id}
-          group={g}
-          answered={g.every((x) => x.state !== 'open' && !waiting.some((w) => w.p.id === x.id))}
-          left={left}
-          toggle={toggle}
-          title={words.title(
-            g.length > 1 ? { ...g[0], kind: 'bundle', changes: g.map((x) => ({ kind: 'settings', agent: x.agent })) } : g[0],
-            { chatOf: agent },
-          )}
-        />
-      ))}
+      {reading && !groups.some((g) => g[0].kind === 'add') && <NewTeamLoading />}
+      {groups.map((g) => {
+        const answered = g.every((x) => x.state !== 'open' && !waiting.some((w) => w.p.id === x.id));
+        return g.length > 1 && g[0].kind === 'add' && !answered ? (
+          <NewTeamCard key={g[0].id} group={g} left={left} toggle={toggle} />
+        ) : (
+          <Card
+            key={g[0].id}
+            group={g}
+            answered={answered}
+            left={left}
+            toggle={toggle}
+            title={words.title(
+              g.length > 1 ? { ...g[0], kind: 'bundle', changes: g.map((x) => ({ kind: 'settings', agent: x.agent })) } : g[0],
+              { chatOf: agent },
+            )}
+          />
+        );
+      })}
     </Fragment>
   );
   return { at, node };

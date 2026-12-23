@@ -151,6 +151,20 @@ export function useSetupScan({ enabled = true }: { enabled?: boolean } = {}) {
     gcTime: 0,
   });
 }
+/** One folder's Claude Code chats for a new workspace's lead to carry on from: read when the picker opens, not kept. Only the owner's Mac
+ *  answers; any other caller sees an error, which a picker reads as no chats. */
+export function useRepoChats(path: string) {
+  const store = useStore();
+  const { daemon } = useData();
+  const { served, open } = useServes('repos.chats');
+  return useQuery({
+    queryKey: [daemon, 'repos.chats', path],
+    queryFn: () => store.client.call('repos.chats', { path }),
+    enabled: served && open,
+    gcTime: 0,
+    retry: false,
+  });
+}
 /** An agent's lessons, oldest first, as lessons.list gives them. No topic feeds them: read when the screen opens and after lesson.remove. */
 export function useLessons(agent: string) {
   const store = useStore();
