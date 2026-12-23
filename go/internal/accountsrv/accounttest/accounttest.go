@@ -36,6 +36,8 @@ type Server struct {
 	Relay *relaytest.Relay
 	// OwnerPagesUntil issues owner tokens with a page grant until this Unix second, when nonzero.
 	OwnerPagesUntil atomic.Int64
+	// authors is the commit author typed for an app sign-in, by its bearer.
+	authors sync.Map
 	// Fail, when it holds a func, is asked of each call: one it says true of is answered 503.
 	Fail atomic.Pointer[func(*http.Request) bool]
 	// RefusePush, when it holds a func, is asked of each push: the status and error code it is refused with, 0 for none.
@@ -74,6 +76,8 @@ func Start() *Server {
 	mux := http.NewServeMux()
 	mux.Handle("/v1/relay", s.Relay)
 	mux.HandleFunc("GET /v1/account", s.appAccount)
+	mux.HandleFunc("PUT /v1/account/author", s.setAuthor)
+	mux.HandleFunc("DELETE /v1/account/author", s.setAuthor)
 	mux.HandleFunc("POST /v1/clusters/{cluster}/devices", s.registerAppDevice)
 	mux.HandleFunc("POST /v1/signin/device", func(w http.ResponseWriter, r *http.Request) {
 		reply(w, 200, map[string]any{"device_code": "dc", "user_code": "TESTCODE", "verification_uri": s.URL + "/device",

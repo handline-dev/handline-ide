@@ -134,11 +134,10 @@ type candidate struct {
 	env origin
 }
 
-// origin is how a pass reaches origin as one person: the environment its git runs in, ok false while they have not connected GitHub here.
+// origin is how a pass reaches origin as one person: the environment its git runs in.
 type origin struct {
 	who string
 	env []string
-	ok  bool
 }
 
 // repoWork is one folder's part of a pass.
@@ -183,7 +182,7 @@ func (s *TaskBranches) plan(q db.Q, now int64, rescue bool) ([]repoWork, error) 
 		if err != nil {
 			return nil, err
 		}
-		as := s.originAs(q, machine)
+		as := s.originAs(machine)
 		for _, repo := range worktreeprune.Repos(s.Home) {
 			add(repo)
 		}
@@ -221,7 +220,7 @@ func (s *TaskBranches) candidates(q db.Q, now int64) ([]candidate, error) {
 			return nil, err
 		}
 		if _, ok := envs[person]; !ok {
-			envs[person] = s.originAs(q, person)
+			envs[person] = s.originAs(person)
 		}
 		c.env = envs[person]
 		out = append(out, c)
@@ -232,18 +231,10 @@ func (s *TaskBranches) candidates(q db.Q, now int64) ([]candidate, error) {
 // protocols are the transports the sweep's git may use (GIT_ALLOW_PROTOCOL): never ext::, which runs a command.
 var protocols = []string{"https", "ssh", "git", "file"}
 
-// originAs is how person reaches origin from this machine (github.SeatOf): their connected GitHub, the machine's own git when it is
-// theirs, and not at all when they have not connected GitHub on a machine of another's.
-func (s *TaskBranches) originAs(q db.Q, person string) origin {
-	machine, err := team.MachinePerson(q, joined.NodeIDOf(s.Home))
-	if err != nil {
-		return origin{who: person}
-	}
-	seat, err := github.SeatOf(s.Home, person, machine)
-	if err != nil || seat.Env["GH_CONFIG_DIR"] == github.NotConnected(s.Home) {
-		return origin{who: person}
-	}
-	return origin{who: person, env: seat.Environ(append(os.Environ(), append(gitrun.NoPrompts(protocols), "LC_ALL=C")...)), ok: true}
+// originAs is how person reaches origin from this machine (github.SeatOf): their connected GitHub, else the machine's own git.
+func (s *TaskBranches) originAs(person string) origin {
+	seat := github.SeatOf(s.Home, person, github.Commit{})
+	return origin{who: person, env: seat.Environ(append(os.Environ(), append(gitrun.NoPrompts(protocols), "LC_ALL=C")...))}
 }
 
 // holdOnce logs why branch in repo stays, once per daemon run.

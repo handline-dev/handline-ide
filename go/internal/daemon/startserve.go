@@ -338,6 +338,8 @@ func (d *Daemon) runLoops() {
 	d.wg.Add(1)
 	go d.looksLoop()
 	d.wg.Add(1)
+	go d.ownAuthorLoop()
+	d.wg.Add(1)
 	go d.promptSweepLoop()
 	d.wg.Add(1)
 	go d.dropsSweepLoop()

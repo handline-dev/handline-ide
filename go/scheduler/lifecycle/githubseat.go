@@ -7,37 +7,38 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/github"
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/kit/addr"
-	"github.com/handline/handline/go/kit/joined"
 	"github.com/handline/handline/go/kit/paths"
 )
 
-// githubSeat is what agent's session on node ("" for this machine) runs git and gh as (github.SeatOf): its owner's GitHub account
-// connected there, or no push as anyone when its owner has not connected one there and the machine is another person's. A runner's
-// connections are those its heartbeat names, and its folders are named here as the launch names every path, under this home.
+// githubSeat is what agent's session on node ("" for this machine) runs git and gh as (github.SeatAs): its owner's GitHub account
+// connected there, when it is, and the author its owner's own device last told the main computer; with neither, the machine's own git
+// and gh. A runner's connections are those its heartbeat names, and its folders are named here as the launch names every path, under
+// this home.
 func (l *Launcher) githubSeat(agent, node string) (github.Seat, error) {
 	person, err := l.ownerOf(agent)
 	if err != nil || person == "" {
 		return github.Seat{}, err
 	}
+	var author github.Commit
+	name, email, ok, err := db.PersonAuthor(l.Q, person)
+	if err != nil {
+		return github.Seat{}, err
+	}
+	if ok {
+		author = github.Commit{Name: name, Email: email}
+	}
 	if node == "" {
-		machine, err := team.MachinePerson(l.Q, joined.NodeIDOf(l.Home))
-		if err != nil {
-			return github.Seat{}, err
-		}
-		return github.SeatOf(l.Home, person, machine)
+		return github.SeatOf(l.Home, person, author), nil
 	}
 	if l.Ports.Devices == nil {
 		return github.Seat{}, errors.New("no runner is known to launch on")
 	}
-	machine, err := team.MachinePerson(l.Q, node)
-	if err != nil {
-		return github.Seat{}, err
-	}
 	w, ok := l.Ports.Devices.GitHub(node)[person]
-	return github.SeatAs(l.Home, person, machine, w, ok), nil
+	return github.SeatAs(l.Home, person, w, ok, author), nil
 }
 
 // ownerOf is the person agent works for: a person's seat's is that person, a temp's its agent's owner; "" for no agent.

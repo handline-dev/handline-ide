@@ -15,9 +15,6 @@ func TestAPushIsItsPersonsWhileConnected(t *testing.T) {
 	if _, ok := PushSeat(home, dir); ok {
 		t.Fatal("a person not connected pushes")
 	}
-	if _, ok := PushSeat(home, NotConnected(home)); ok {
-		t.Fatal("the not-connected folder pushes")
-	}
 	who, _ := json.Marshal(Who{ID: 7, Login: "member"})
 	_ = os.MkdirAll(dir, 0o700)
 	for f, b := range map[string][]byte{hostsFile: []byte("x"), whoFile: who} {

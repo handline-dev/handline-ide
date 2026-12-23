@@ -43,6 +43,15 @@ type Beat struct {
 	Jobs []string `json:"jobs,omitempty"`
 	// GitHub is each person connected to GitHub on this machine, whose seats here commit and push as it.
 	GitHub []BeatGitHub `json:"github,omitempty"`
+	// Author is the commit author of the Handline account this machine's app is signed in to (its person's typed one, else the default
+	// of their sign-in), nil when it has none: the master keeps it for the person's seats on any machine.
+	Author *BeatAuthor `json:"author,omitempty"`
+}
+
+// BeatAuthor is a commit author: the name and email its commits carry.
+type BeatAuthor struct {
+	Name  string `json:"name"`
+	Email string `json:"email"`
 }
 
 // PushFailure is a repo a push to failed: its name and git's one-line reason. ConnectGitHub is the person, by key, whose GitHub

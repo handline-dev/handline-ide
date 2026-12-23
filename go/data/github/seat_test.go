@@ -39,88 +39,58 @@ func gitEnv(t *testing.T, s Seat) []string {
 	return append(env, fmt.Sprintf("GIT_CONFIG_COUNT=%d", len(cfg)+len(s.Git)))
 }
 
-// A seat of a person who connected GitHub commits as their account and asks gh, in their own folder, for git's credentials.
+// A seat of a person who connected GitHub asks gh, in their own folder, for git's credentials; its commits carry the author set for
+// the person, else their GitHub account's own.
 func TestAConnectedSeatRunsAsItsPerson(t *testing.T) {
 	home := t.TempDir()
 	connect(t, home, "p2", Who{ID: 42, Login: "kim-gh", Name: "Kim"})
-	for _, machine := range []string{"p1", "p2", ""} { // on any machine, their own included
-		s, err := SeatOf(home, "p2", machine)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if s.Env["GH_CONFIG_DIR"] != Dir(home, "p2") || s.Env["GIT_AUTHOR_NAME"] != "Kim" || s.Env["GIT_COMMITTER_EMAIL"] != "42+kim-gh@users.noreply.github.com" ||
-			s.Env["GIT_AUTHOR_EMAIL"] != "42+kim-gh@users.noreply.github.com" || s.Env["GIT_COMMITTER_NAME"] != "Kim" {
-			t.Fatalf("on %q: %v", machine, s.Env)
+	typed := Commit{Name: "Kim L", Email: "kim@example.com"}
+	for _, c := range []struct {
+		author      Commit
+		name, email string
+	}{{Commit{}, "Kim", "42+kim-gh@users.noreply.github.com"}, {typed, "Kim L", "kim@example.com"}} {
+		s := SeatOf(home, "p2", c.author)
+		if s.Env["GH_CONFIG_DIR"] != Dir(home, "p2") || s.Env["GIT_AUTHOR_NAME"] != c.name || s.Env["GIT_COMMITTER_NAME"] != c.name ||
+			s.Env["GIT_AUTHOR_EMAIL"] != c.email || s.Env["GIT_COMMITTER_EMAIL"] != c.email {
+			t.Fatalf("%+v: %v", c.author, s.Env)
 		}
 		if s.Git[0] != (GitConfig{"credential.https://github.com.helper", ""}) || s.Git[1] != (GitConfig{"credential.https://github.com.helper", "!gh auth git-credential"}) ||
 			!slices.Contains(s.Git, GitConfig{"url.https://github.com/.insteadOf", "git@github.com:"}) {
-			t.Fatalf("on %q the git settings are %v", machine, s.Git)
+			t.Fatalf("the git settings are %v", s.Git)
 		}
 	}
 }
 
-// A seat drops a token gh would take before its folder, and the not-connected one drops a carried author; neither reaches GitHub over
-// ssh, whose command refuses it with the line that says why.
-func TestASeatDropsCarriedTokensAndRefusesSSH(t *testing.T) {
+// A connected seat drops a token gh would take before its folder and refuses ssh to GitHub, whose command says why.
+func TestAConnectedSeatDropsCarriedTokensAndRefusesSSH(t *testing.T) {
 	home := t.TempDir()
 	connect(t, home, "p2", Who{ID: 42, Login: "kim-gh"})
-	on, err := SeatOf(home, "p2", "p1")
-	if err != nil {
-		t.Fatal(err)
+	s := SeatOf(home, "p2", Commit{})
+	if !slices.Contains(s.Unset, "GH_TOKEN") || !slices.Contains(s.Unset, "GITHUB_TOKEN") || !slices.Contains(s.Unset, "GIT_CONFIG_PARAMETERS") {
+		t.Fatalf("unset %v", s.Unset)
 	}
-	off, err := SeatOf(home, "p3", "p1")
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, s := range []Seat{on, off} {
-		if !slices.Contains(s.Unset, "GH_TOKEN") || !slices.Contains(s.Unset, "GITHUB_TOKEN") || !slices.Contains(s.Unset, "GIT_CONFIG_PARAMETERS") {
-			t.Fatalf("unset %v", s.Unset)
-		}
-		cmd := exec.Command("sh", "-c", s.Env["GIT_SSH_COMMAND"]+` "$@"`, "ssh", "git@github.com", "git-upload-pack 'a/b.git'")
-		if out, err := cmd.CombinedOutput(); err == nil || !strings.Contains(string(out), SSHLine) {
-			t.Fatalf("ssh to GitHub: %v %s", err, out)
-		}
-	}
-	if !slices.Contains(off.Unset, "GIT_AUTHOR_EMAIL") || slices.Contains(on.Unset, "GIT_AUTHOR_EMAIL") {
-		t.Fatalf("authors unset: %v / %v", off.Unset, on.Unset)
+	cmd := exec.Command("sh", "-c", s.Env["GIT_SSH_COMMAND"]+` "$@"`, "ssh", "git@github.com", "git-upload-pack 'a/b.git'")
+	if out, err := cmd.CombinedOutput(); err == nil || !strings.Contains(string(out), SSHLine) {
+		t.Fatalf("ssh to GitHub: %v %s", err, out)
 	}
 }
 
-// A seat of a person who has not connected GitHub, on another person's machine, gets no GitHub credential: git's helpers for GitHub,
-// the machine's among them, are cleared and the one left says why and stops git; gh gets a folder holding no token. On their own machine, or one
-// whose person is not known, nothing is set.
-func TestANotConnectedSeatPushesAsNoOne(t *testing.T) {
+// A seat of a person who has not connected GitHub uses the machine's own git and gh, and carries only their author: nothing at all
+// when none is known.
+func TestANotConnectedSeatKeepsTheMachinesGitWithItsPersonsAuthor(t *testing.T) {
 	home := t.TempDir()
-	s, err := SeatOf(home, "p2", "p1")
-	if err != nil {
-		t.Fatal(err)
+	s := SeatOf(home, "p2", Commit{Name: "Lee", Email: "lee@example.com"})
+	if s.Env["GIT_AUTHOR_NAME"] != "Lee" || s.Env["GIT_COMMITTER_EMAIL"] != "lee@example.com" || s.Env["GH_CONFIG_DIR"] != "" || s.Git != nil || s.Unset != nil {
+		t.Fatalf("%+v", s)
 	}
-	if out, err := fill(t, s, "https://github.com/a/b.git", "push"); err == nil || !strings.Contains(out, NotConnectedLine) || strings.Contains(out, "machine-token") {
-		t.Fatalf("a push's credential: %v\n%s", err, out)
+	if out, err := fill(t, s, "https://github.com/a/b.git", "push"); err != nil || !strings.Contains(out, "password=machine-token") {
+		t.Fatalf("a push's credential is the machine's: %v\n%s", err, out)
 	}
-	if out, err := fill(t, s, "git@github.com:a/b.git", "push"); err == nil || !strings.Contains(out, NotConnectedLine) {
-		t.Fatalf("a push to an ssh remote: %v\n%s", err, out)
+	if s := SeatOf(home, "p2", Commit{}); s.Env != nil || s.Git != nil {
+		t.Fatalf("no author known: %+v", s)
 	}
-	if out, err := fill(t, s, "https://github.com/a/b.git", "fetch"); err == nil || strings.Contains(out, "machine-token") {
-		t.Fatalf("a fetch GitHub asks credentials for: %v\n%s", err, out)
-	}
-	if out, err := fill(t, s, "https://gitlab.com/a/b.git", "push"); err != nil || !strings.Contains(out, "password=machine-token") {
-		t.Fatalf("another host is the machine's as before: %v\n%s", err, out)
-	}
-	hosts, err := os.ReadFile(filepath.Join(s.Env["GH_CONFIG_DIR"], hostsFile))
-	if err != nil || string(hosts) != notConnectedHosts {
-		t.Fatalf("the not-connected folder's hosts.yml: %q %v", hosts, err)
-	}
-	if s.Env["GIT_AUTHOR_EMAIL"] != "" {
-		t.Fatalf("a not-connected seat's commits carry %q", s.Env["GIT_AUTHOR_EMAIL"])
-	}
-	for _, machine := range []string{"p2", ""} {
-		if s, err := SeatOf(home, "p2", machine); err != nil || s.Env != nil || s.Git != nil {
-			t.Fatalf("on %q: %+v %v", machine, s, err)
-		}
-	}
-	if s, err := SeatOf(home, "a5", "p1"); err != nil || s.Env != nil { // no person
-		t.Fatalf("an agent key: %+v %v", s, err)
+	if s := SeatOf(home, "a5", Commit{Name: "Lee", Email: "lee@example.com"}); s.Env != nil { // no person
+		t.Fatalf("an agent key: %+v", s)
 	}
 }
 
@@ -164,10 +134,7 @@ func TestTheMachinesHelperAnswersWithoutASeat(t *testing.T) {
 func TestAConnectedSeatsCredentialIsGhs(t *testing.T) {
 	home := t.TempDir()
 	connect(t, home, "p2", Who{ID: 42, Login: "kim-gh"})
-	s, err := SeatOf(home, "p2", "p1")
-	if err != nil {
-		t.Fatal(err)
-	}
+	s := SeatOf(home, "p2", Commit{})
 	for i, c := range s.Git { // a stand-in for gh, which answers the folder it is given
 		if c.Value == "!gh auth git-credential" {
 			s.Git[i].Value = "!f() { echo username=gh; echo password=from-$GH_CONFIG_DIR; }; f"
@@ -188,9 +155,6 @@ func TestOthersAndDrop(t *testing.T) {
 	home := t.TempDir()
 	connect(t, home, "p2", Who{ID: 42, Login: "kim-gh"})
 	connect(t, home, "p3", Who{ID: 43, Login: "lee-gh"})
-	if _, err := SeatOf(home, "p4", "p1"); err != nil { // makes the not-connected folder
-		t.Fatal(err)
-	}
 	pending, err := Pending(home, "p3")
 	if err != nil {
 		t.Fatal(err)

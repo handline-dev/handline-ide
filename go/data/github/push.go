@@ -10,8 +10,8 @@ import (
 )
 
 // PushSeat is what a push of a session's worktree runs as, the session's gh folder (GH_CONFIG_DIR) being dir under home: the seat of
-// the person whose folder it is while they are connected here; false while they are not (the not-connected folder, a connection dropped
-// since), so the push is not made and the branch never goes up as the machine's own git.
+// the person whose folder it is while they are connected here; false while they are not (a connection dropped since), when the push
+// runs as the machine's own git.
 func PushSeat(home, dir string) (Seat, bool) {
 	person := filepath.Base(dir)
 	if d := Dir(home, person); d == "" || d != filepath.Clean(dir) {
@@ -22,7 +22,7 @@ func PushSeat(home, dir string) (Seat, bool) {
 		return Seat{}, false
 	}
 	const connected = true
-	return SeatAs(home, person, "", w, connected), true
+	return SeatAs(home, person, w, connected, Commit{}), true
 }
 
 // Environ is base (KEY=value entries) with s applied: what it unsets and sets dropped from base, its variables added, and its git

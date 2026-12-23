@@ -106,7 +106,7 @@ func Others(home, person string, people []string) []string {
 	}
 	entries, _ := os.ReadDir(Root(home))
 	for _, e := range entries {
-		if e.Name() != person && e.Name() != notConnectedDir {
+		if e.Name() != person {
 			seen[filepath.Join(Root(home), e.Name())] = true
 		}
 	}
@@ -114,6 +114,19 @@ func Others(home, person string, people []string) []string {
 	sort.Strings(out)
 	return out
 }
+
+// placeholder stands where a token would be in a dropped connection's hosts.yml: gh sends it and GitHub refuses it, so a session still
+// running on the folder never falls back to the keychain. It is no secret.
+const placeholder = "github-not-connected-in-handline"
+
+const notConnectedHosts = `github.com:
+    oauth_token: ` + placeholder + `
+    git_protocol: https
+    user: github-not-connected
+    users:
+        github-not-connected:
+            oauth_token: ` + placeholder + `
+`
 
 // Keep makes dir, a folder a gh login just filled, person's connection as w, replacing the one they had. The token file is moved in
 // over the old one, never deleted first: a seat running on the folder never finds it empty, which would send its gh to the keychain.

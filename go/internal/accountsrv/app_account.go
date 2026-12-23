@@ -16,12 +16,29 @@ type AppCluster struct {
 	Person *string `json:"person"`
 }
 
+// CommitAuthor is the name and email a commit is made as.
+type CommitAuthor struct {
+	Name  string `json:"name"`
+	Email string `json:"email"`
+}
+
+// GitHubLogin is the GitHub account a GitHub sign-in of the account came from.
+type GitHubLogin struct {
+	ID    string `json:"id"`
+	Login string `json:"login"`
+}
+
 // AppAccount is the public part of a Mac app sign-in.
 type AppAccount struct {
 	Account struct {
 		ID string `json:"id"`
 		Account
 		Name string `json:"name,omitempty"`
+		// GitHub is the GitHub account of a GitHub sign-in, nil for another sign-in.
+		GitHub *GitHubLogin `json:"github"`
+		// Author is the commit author the person typed, nil for none; DefaultAuthor is what commits carry without one.
+		Author        *CommitAuthor `json:"author"`
+		DefaultAuthor CommitAuthor  `json:"default_author"`
 	} `json:"account"`
 	Clusters []AppCluster `json:"clusters"`
 }
@@ -113,4 +130,25 @@ func (c *Client) RegisterAppDevice(key, cluster, kind, publicKey string) (Grant,
 		err = errors.New("account server: incomplete cluster grant")
 	}
 	return out, err
+}
+
+// CommitAuthor is the author commits of the account carry: the typed one, else the default its sign-in gives; false when the server
+// named neither.
+func (a AppAccount) CommitAuthor() (CommitAuthor, bool) {
+	if a.Account.Author != nil && a.Account.Author.Email != "" {
+		return *a.Account.Author, true
+	}
+	return a.Account.DefaultAuthor, a.Account.DefaultAuthor.Email != ""
+}
+
+// SetAuthor keeps author as the account's typed commit author, on every device of the person.
+func (c *Client) SetAuthor(key string, author CommitAuthor) (AppAccount, error) {
+	var out AppAccount
+	return out, c.call("PUT", "/v1/account/author", key, author, &out)
+}
+
+// ClearAuthor drops the account's typed commit author, so commits carry the default again.
+func (c *Client) ClearAuthor(key string) (AppAccount, error) {
+	var out AppAccount
+	return out, c.call("DELETE", "/v1/account/author", key, nil, &out)
 }

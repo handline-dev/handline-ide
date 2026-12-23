@@ -130,6 +130,7 @@ type Waits struct{ Beat, DirectFirst, AskDirect, AskPlace, Probe, Forward, Sampl
 // Runner is one runner daemon.
 type Runner struct {
 	cfg    Config
+	author accountsrv.AuthorWatch // the account's commit author, as the heartbeat tells it
 	local  *rpc.Server
 	meters meters // what this machine read of its accounts' usage
 	ln     net.Listener
@@ -286,7 +287,7 @@ func Start(cfg Config) (*Runner, error) {
 	if err := installAgentHooks(cfg); err != nil {
 		return nil, fmt.Errorf("agent hooks: %w", err)
 	}
-	r := &Runner{cfg: cfg, sessions: map[string]session{}, sent: map[string]map[string]homefiles.Stamp{},
+	r := &Runner{cfg: cfg, author: accountsrv.AuthorWatch{Home: cfg.Home}, sessions: map[string]session{}, sent: map[string]map[string]homefiles.Stamp{},
 		pushers: map[string]*pusher{}, pushFail: map[string]pushFailure{}, sessionless: map[string]time.Time{}, rescuing: map[string]bool{}, rescueFails: map[string]int{}, stop: make(chan struct{}), changed: map[string]bool{}, turnSent: make(chan struct{}, 1),
 		beatNow: make(chan struct{}, 1), promoted: make(chan struct{}),
 		refusedBuild: map[string]string{}, again: make(chan struct{}), left: make(chan struct{}), meters: meters{home: cfg.AccountsHome, meter: cfg.Meter}}
@@ -1170,10 +1171,6 @@ func (r *Runner) launch(l *rpc.Link, agent string, params map[string]any) (any, 
 	// The key folders the session is kept from are this machine's store's, which another user name or home path puts elsewhere.
 	keys := sessiontoken.New(r.cfg.Home)
 	keys.EnsureKeyFolders()
-	// A seat whose person has not connected GitHub here is sent to this folder, whose placeholder keeps its gh off this Mac's keychain.
-	if err := github.EnsureNotConnected(r.cfg.Home); err != nil {
-		return nil, fmt.Errorf("the GitHub folder of %s's launch: %w", agent, err)
-	}
 	store, _ := got["protected"].(string)
 	if !filepath.IsAbs(store) || filepath.Base(filepath.Dir(store)) != "protected" {
 		store = ""

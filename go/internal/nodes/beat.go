@@ -102,6 +102,7 @@ func (r *Registry) Hear(node string, b runner.Beat, at time.Time) {
 	}
 	r.keep(node, h)
 	r.mu.Unlock()
+	r.keepAuthor(node, b.Author)
 }
 
 func (r *Registry) beatEventID() int64 {

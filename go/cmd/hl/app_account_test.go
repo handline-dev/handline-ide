@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/handline/handline/go/internal/accountsrv"
+	"github.com/handline/handline/go/internal/accountsrv/accounttest"
 	"github.com/handline/handline/go/kit/joined"
 )
 
@@ -140,5 +141,41 @@ func assertAppKey(t *testing.T, r *http.Request) {
 	t.Helper()
 	if r.Header.Get("Authorization") != "Bearer hla_fixture" {
 		t.Error("account request did not use the account key")
+	}
+}
+
+// The shell reads the commit author with the session and sets or clears the typed one through the same command.
+func TestAppAccountSetsAndClearsTheCommitAuthor(t *testing.T) {
+	t.Setenv("HANDLINE_TEST_ROOT", t.TempDir())
+	t.Setenv("HANDLINE_AGENT", "")
+	home := t.TempDir()
+	srv := accounttest.Start()
+	defer srv.Close()
+	if err := accountsrv.SaveAppKey(home, accountsrv.AppKey{Server: srv.URL, Key: accounttest.AppKey("")}); err != nil {
+		t.Fatal(err)
+	}
+	author := func(req appAccountRequest) (typed any, def any) {
+		t.Helper()
+		answer := runAppAccount(home, req)
+		visible, _ := answer["account"].(map[string]any)
+		if answer["ok"] != true || visible == nil {
+			t.Fatalf("%+v: %v", req, answer)
+		}
+		b, _ := json.Marshal(visible["author"])
+		var typedOut any
+		_ = json.Unmarshal(b, &typedOut)
+		b, _ = json.Marshal(visible["defaultAuthor"])
+		var defOut any
+		_ = json.Unmarshal(b, &defOut)
+		return typedOut, defOut
+	}
+	if typed, def := author(appAccountRequest{Action: "session"}); typed != nil || def.(map[string]any)["email"] != "owner@example.com" {
+		t.Fatalf("session: %v %v", typed, def)
+	}
+	if typed, _ := author(appAccountRequest{Action: "setAuthor", Name: " Sam ", Email: "sam@example.org"}); typed.(map[string]any)["name"] != "Sam" {
+		t.Fatalf("set: %v", typed)
+	}
+	if typed, _ := author(appAccountRequest{Action: "clearAuthor"}); typed != nil {
+		t.Fatalf("clear: %v", typed)
 	}
 }

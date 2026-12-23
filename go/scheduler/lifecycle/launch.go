@@ -1135,7 +1135,7 @@ type Confined struct {
 	Hide, AskRead []string
 	// NoWrite is the files that move the main branch.
 	NoWrite []string
-	// DenyWrite is the folders its commands may not write either: other people's GitHub folders, and the not-connected one.
+	// DenyWrite is the folders its commands may not write either: other people's GitHub folders.
 	DenyWrite []string
 	// Lifted is the founder's grants that took a transcript or memory folder out of Hide.
 	Lifted []string
@@ -1166,7 +1166,7 @@ func (l *Launcher) Confinement(agent, worktree string, tr Transcripts, granted [
 	}
 	c.Hide = append(append(append([]string{}, c.AskRead...), l.Tokens.HiddenFolders()...), others...)
 	c.gitDir, c.NoWrite = l.launchGitPaths(worktree)
-	c.DenyWrite = append(others, github.NotConnected(l.Home))
+	c.DenyWrite = others
 	return c, nil
 }
 

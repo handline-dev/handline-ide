@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io"
 	"net"
+	"strings"
 
 	"github.com/handline/handline/go/internal/accountsrv"
 	"github.com/handline/handline/go/internal/hlclient"
@@ -15,6 +16,7 @@ import (
 
 type appAccountRequest struct {
 	Action, Server, Code, Verifier, ID string
+	Name, Email                        string
 	UseOwnHome                         bool
 }
 
@@ -58,6 +60,17 @@ func runAppAccount(home string, req appAccountRequest) map[string]any {
 			err = accountsrv.ForgetAppKey(home)
 			return appSessionAnswer(accountsrv.AppAccount{}, err)
 		}
+		return appSessionAnswer(account, err)
+	case "setAuthor", "clearAuthor":
+		if !signedIn {
+			return appSessionAnswer(accountsrv.AppAccount{}, nil)
+		}
+		client := accountsrv.New(key.Server)
+		if req.Action == "clearAuthor" {
+			account, err := client.ClearAuthor(key.Key)
+			return appSessionAnswer(account, err)
+		}
+		account, err := client.SetAuthor(key.Key, accountsrv.CommitAuthor{Name: strings.TrimSpace(req.Name), Email: strings.TrimSpace(req.Email)})
 		return appSessionAnswer(account, err)
 	case "signIn":
 		return appAccountSignIn(home, req)
@@ -120,7 +133,8 @@ func appSessionAnswer(account accountsrv.AppAccount, err error) map[string]any {
 	var visible any
 	if account.Account.Email != "" {
 		visible = map[string]any{"email": account.Account.Email, "provider": accountsrv.KnownProvider(account.Account.Provider),
-			"clusters": account.Clusters}
+			"clusters": account.Clusters, "github": account.Account.GitHub, "author": account.Account.Author,
+			"defaultAuthor": account.Account.DefaultAuthor}
 	}
 	return map[string]any{"ok": true, "account": visible}
 }

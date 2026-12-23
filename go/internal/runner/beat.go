@@ -188,6 +188,9 @@ func (r *Runner) Beat() map[string]any {
 	if s, ok := joined.SetAsideOf(r.cfg.Home); ok {
 		b.SetAside = &s
 	}
+	if a, ok := r.author.Get(); ok {
+		b.Author = &BeatAuthor{Name: a.Name, Email: a.Email}
+	}
 	b.App = appOf(r.cfg.Home)
 	b.Laptop = r.cfg.Laptop()
 	if idle, ok := r.cfg.InputIdle(); ok {
@@ -364,7 +367,7 @@ func (r *Runner) rescue(agent string) (left string) {
 // rescueBranch is where rescue put folder's leftover work, "" when it had none: no change in the tree and no commit its upstream lacks.
 // A repo with no origin keeps it on a local branch, with the tree's changes and the commits no branch here holds (a detached HEAD's). The
 // rescue commit is made from a scratch index on top of HEAD, so the worktree, its index and its branch stay as they were. It is pushed as
-// the session's GitHub (as, pushEnv), and kept on a local branch while its person has not connected GitHub here.
+// the session's GitHub (as, pushEnv), and kept on a local branch when the repo is local.
 func (r *Runner) rescueBranch(agent, folder string, as seatRef) (string, error) {
 	if _, err := os.Stat(folder); err != nil {
 		return "", nil // the worktree is gone with what it held
@@ -395,8 +398,8 @@ func (r *Runner) rescueBranch(agent, folder string, as seatRef) (string, error) 
 		}
 	}
 	branch := "rescue/" + agent + "-" + time.Now().Format("20060102-150405")
-	env, ran := r.pushEnv(as)
-	if local || ran == asNoOne {
+	env, _ := r.pushEnv(as)
+	if local {
 		return "the local branch " + branch, r.git("-C", folder, "branch", "--no-track", branch, commit)
 	}
 	if out, err := r.gitIn(env, "-C", folder, "push", "-q", "--no-verify", "origin", commit+":refs/heads/"+branch); err != nil {

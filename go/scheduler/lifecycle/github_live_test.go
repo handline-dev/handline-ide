@@ -51,17 +51,6 @@ func TestLiveTwoPeoplePushAsTheirGitHub(t *testing.T) {
 	}
 }
 
-// TestLiveANotConnectedSeatIsRefusedThePush: an agent of a member who has not connected GitHub, on the owner's machine, clones the
-// repository's clone the machine made, commits, and its push is refused with the line that says why: nothing reaches GitHub.
-// HANDLINE_LIVE=1 HANDLINE_LIVE_GITHUB_REPO=<owner/name> go test -run TestLiveANotConnectedSeatIsRefusedThePush -v ./lifecycle
-func TestLiveANotConnectedSeatIsRefusedThePush(t *testing.T) {
-	repo := liveRepo(t)
-	r := newLaunchRig(t)
-	teamtest.Seed(t, r.l.Home, "joe")
-	owns(t, r, "p2", "joe")
-	push(t, r, "joe", repo, "live-not-connected-"+time.Now().Format("20060102-150405"), github.NotConnectedLine)
-}
-
 func liveRepo(t *testing.T) string {
 	t.Helper()
 	if os.Getenv("HANDLINE_LIVE") != "1" {

@@ -159,9 +159,6 @@ func (p *pass) removable(tip string) bool {
 // holds nothing but removable tasks' commits.
 func (p *pass) origin(idx []int) {
 	as := p.picked[idx[0]].c.env
-	if !as.ok {
-		return
-	}
 	tips, err := remoteHeads(p.repo, as.env, "refs/heads/")
 	if err != nil {
 		p.s.Log(fmt.Sprintf("task branches: origin of %s not read as %s: %v", p.repo, as.who, err))
@@ -333,7 +330,7 @@ func (p *pass) rescueSweep(now int64) {
 		}
 		p.rescueLocal++
 	}
-	if !p.reachable || !p.rescueAs.ok {
+	if !p.reachable {
 		return
 	}
 	tips, err := remoteHeads(p.repo, p.rescueAs.env, "refs/heads/rescue/")

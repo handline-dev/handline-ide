@@ -41,10 +41,39 @@ func (s *Server) appAccount(w http.ResponseWriter, r *http.Request) {
 	if account.Name != "" {
 		profile["name"] = account.Name
 	}
+	profile["github"] = nil
+	profile["default_author"] = map[string]any{"name": account.Email, "email": account.Email}
+	profile["author"] = nil
+	if typed, ok := s.authors.Load(r.Header.Get("Authorization")); ok {
+		profile["author"] = typed
+	}
 	reply(w, 200, map[string]any{
 		"account":  profile,
 		"clusters": []map[string]any{{"id": AppCluster, "owner": owner, "person": person}},
 	})
+}
+
+// setAuthor keeps (PUT) or clears (DELETE) the commit author typed for the signed-in account, and answers as GET /v1/account does.
+func (s *Server) setAuthor(w http.ResponseWriter, r *http.Request) {
+	bearer := r.Header.Get("Authorization")
+	if _, _, ok := s.appIdentity(bearer); !ok {
+		reply(w, 401, map[string]any{"error": "unauthorized"})
+		return
+	}
+	if r.Method == http.MethodDelete {
+		s.authors.Delete(bearer)
+	} else {
+		var author struct {
+			Name  string `json:"name"`
+			Email string `json:"email"`
+		}
+		if json.NewDecoder(r.Body).Decode(&author) != nil || author.Name == "" || !strings.Contains(author.Email, "@") {
+			reply(w, 400, map[string]any{"error": "bad_request"})
+			return
+		}
+		s.authors.Store(bearer, map[string]any{"name": author.Name, "email": author.Email})
+	}
+	s.appAccount(w, r)
 }
 
 func (s *Server) registerAppDevice(w http.ResponseWriter, r *http.Request) {

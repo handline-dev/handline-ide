@@ -155,7 +155,7 @@ func (s session) as() seatRef { return seatRef{dir: s.GitHub, person: s.Person} 
 // pushWait while the remote fails, for up to pushGiveUp. The agent's own rewrite (an amend, a rebase) goes over what it pushed before,
 // never over a branch someone else moved (--force-with-lease against the last one fetched or pushed); a rejection is not tried again.
 // A commit on no branch (a rebase under way) is not pushed: the next commit on the branch is. A repo with no origin is never pushed.
-// The push runs as the GitHub of as (pushEnv): its branch waits in the worktree while its person has not connected GitHub here.
+// The push runs as the GitHub of as (pushEnv): while its person has not connected GitHub here it is this machine's own git.
 func (r *Runner) push(folder string, as seatRef, over overwrite) {
 	r.mu.Lock()
 	if r.stopped {
@@ -186,11 +186,6 @@ func (r *Runner) push(folder string, as seatRef, over overwrite) {
 			as, over := r.pushers[folder].as, r.pushers[folder].over
 			r.mu.Unlock()
 			env, ran := r.pushEnv(as)
-			if ran == asNoOne {
-				r.cfg.Log("runner: %s is not pushed, as the person its session works for has not connected GitHub here", folder)
-				r.pushFailed(folder, as, ran, github.NotConnectedLine)
-				return
-			}
 			out, err := r.gitIn(env, "-C", folder, "push", "--porcelain", string(over), "-u", "origin", "HEAD")
 			switch {
 			case err == nil:
@@ -231,12 +226,10 @@ type ranAs int
 const (
 	asMachine ranAs = iota // this machine's own git
 	asPerson               // the session's person, connected to GitHub here
-	asNoOne                // no push is made: its person has not connected GitHub here
 )
 
 // pushEnv is the environment a push of as's work runs in: its person's (github.PushSeat) once they have connected GitHub here, after
-// the launch too; else this machine's own (gitBase) when the launch named no GitHub folder, and asNoOne when it named one, so the work
-// never goes up as this machine's own git.
+// the launch too; else this machine's own (gitBase).
 func (r *Runner) pushEnv(as seatRef) ([]string, ranAs) {
 	for _, dir := range []string{github.Dir(r.cfg.Home, as.person), as.dir} {
 		if dir == "" {
@@ -245,9 +238,6 @@ func (r *Runner) pushEnv(as seatRef) ([]string, ranAs) {
 		if seat, ok := github.PushSeat(r.cfg.Home, dir); ok {
 			return seat.Environ(gitBase()), asPerson
 		}
-	}
-	if as.dir != "" {
-		return nil, asNoOne
 	}
 	return gitBase(), asMachine
 }
@@ -292,13 +282,10 @@ func (r *Runner) pushWent(folder string, as seatRef) {
 	}
 }
 
-// connectClears is the person whose GitHub, once connected here, a push of folder that failed with out would go through as: one not
-// made as they had not connected it, or one GitHub refused this machine's ssh key for, where a connected seat reaches every remote it
+// connectClears is the person whose GitHub, once connected here, a push of folder that failed with out would go through as: one GitHub
+// refused this machine's ssh key for, where a connected seat reaches every remote it
 // pushes to over https. "" when connecting changes nothing for it.
 func (r *Runner) connectClears(folder string, as seatRef, ran ranAs, out string) string {
-	if ran == asNoOne {
-		return as.person
-	}
 	if ran == asPerson || as.person == "" || !strings.Contains(out, "Permission denied (publickey") {
 		return ""
 	}
