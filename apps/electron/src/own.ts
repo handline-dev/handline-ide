@@ -164,13 +164,16 @@ async function daemonCmd(o: {
   root: string;
   listen: string | undefined;
   advertise: string | null;
+  /** The listener's address and name as the network is now: the Tailscale address can come and go (another macOS user's sign-in takes it) while the app runs. */
+  addressNow?: () => Promise<{ listen: string | undefined; advertise: string | null }>;
   web: string | null;
   loginPath: () => Promise<LoginPath>;
 }): Promise<Cmd> {
   const { path: login, timedOut } = await o.loginPath();
   const claude = resolveClaude(o.env('CLAUDE'), [login, process.env.PATH], executable);
+  const now = (await o.addressNow?.()) ?? { listen: o.listen, advertise: o.advertise };
   return {
-    ...commands({ env: o.env, root: o.root, listen: o.listen ?? '127.0.0.1:7443', advertise: o.advertise, claude, web: o.web }),
+    ...commands({ env: o.env, root: o.root, listen: now.listen ?? '127.0.0.1:7443', advertise: now.advertise, claude, web: o.web }),
     path: daemonPath(login, process.env.PATH),
     pathTimedOut: timedOut,
   };
@@ -293,6 +296,8 @@ type OwnOptions = {
   listen: string | undefined;
   /** The MagicDNS name:port a phone's pairing link carries, when the listener is on the Tailscale address. */
   advertise: string | null;
+  /** The two above as the network is at each daemon start; they are what the app began with. */
+  addressNow?: () => Promise<{ listen: string | undefined; advertise: string | null }>;
   /** The built page the daemon serves on every address it is reachable on. */
   web: string | null;
   origin: string;

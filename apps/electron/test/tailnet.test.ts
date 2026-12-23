@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { addressesChosen, listenAddress, magicDnsName, onTailnet, tailscaleAddress, windowDaemon } from '#src/tailnet.ts';
+import { addressesChosen, addressNow, listenAddress, magicDnsName, onTailnet, tailscaleAddress, windowDaemon } from '#src/tailnet.ts';
 
 const nic = (address: string) => [{ address, family: 'IPv4', internal: false }] as never;
 
@@ -38,4 +38,19 @@ test('addresses are chosen when config.yaml gives network_addresses a value', ()
 test('the window reaches the daemon on loopback, on the port of whatever address the listener binds', () => {
   assert.equal(windowDaemon('100.101.2.3:7443'), 'ws://127.0.0.1:7443/rpc');
   assert.equal(windowDaemon('127.0.0.1:9000'), 'ws://127.0.0.1:9000/rpc');
+});
+
+test('a daemon start asks the network again: a Tailscale address that has gone gives loopback and no advertised name', async () => {
+  const names: string[] = [];
+  const name = async (l: string) => {
+    names.push(l);
+    return 'air.tailnet.ts.net:7444';
+  };
+  assert.deepEqual(await addressNow(() => '100.113.73.84:7444', name), {
+    listen: '100.113.73.84:7444',
+    advertise: 'air.tailnet.ts.net:7444',
+  });
+  assert.deepEqual(await addressNow(() => '127.0.0.1:7444', name), { listen: '127.0.0.1:7444', advertise: null });
+  assert.deepEqual(await addressNow(() => undefined, name), { listen: undefined, advertise: null });
+  assert.deepEqual(names, ['100.113.73.84:7444']);
 });
