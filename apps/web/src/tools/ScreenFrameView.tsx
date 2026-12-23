@@ -29,6 +29,7 @@ export function ScreenFrameView({
   holds,
   take,
   locked = false,
+  watchOnly = false,
   hold,
 }: {
   agent: string;
@@ -38,12 +39,15 @@ export function ScreenFrameView({
   take: () => Promise<unknown>;
   /** Someone else has it: a press here does not take it, only the label's Take over does. */
   locked?: boolean;
+  /** Watch only (the chat's enlarged view): a press or key neither takes it nor goes in. */
+  watchOnly?: boolean;
   /** Who uses it (AgentHold), over the whole view. */
   hold?: ReactNode;
 }) {
   const box = useRef<HTMLDivElement>(null);
   const size = useSize(box, (el) => ({ width: el.clientWidth, height: el.clientHeight }), null as { width: number; height: number } | null);
   const lastMove = useRef(0);
+  const tookPress = useRef(false); // the press that took it, until its release: none of it goes to the page
   const field = useRef<HTMLTextAreaElement>(null);
   const downs = useRef(new Set<string>()); // keys whose down went as a key event, so only those send their up
   const { frame } = watched;
@@ -56,7 +60,16 @@ export function ScreenFrameView({
   const taking = useRef<Promise<unknown> | null>(null);
   const send = (i: Parameters<typeof input>[0]) => (taking.current ? void taking.current.then(() => input(i)) : input(i));
   const own = () => {
-    if (holds || !frame || locked) return holds;
+    if (holds || !frame || locked || watchOnly) return holds;
+    taking.current ??= take().finally(() => setTimeout(() => (taking.current = null)));
+    return true;
+  };
+  // A press that takes it only takes: it is not sent to the page, and the first key or text after it is not either.
+  const takeOnly = (e: PointerEvent) => {
+    if (holds || !frame || locked || watchOnly) return false;
+    e.preventDefault();
+    tookPress.current = true;
+    field.current?.focus({ preventScroll: true });
     taking.current ??= take().finally(() => setTimeout(() => (taking.current = null)));
     return true;
   };
@@ -65,6 +78,11 @@ export function ScreenFrameView({
     return frame ? toFrame({ px: e.clientX - r.left, py: e.clientY - r.top, w: frame.width, h: frame.height, fit, clamp }) : null;
   };
   function pointer(action: 'move' | 'down' | 'up', e: PointerEvent) {
+    if (action === 'down' && takeOnly(e)) return;
+    if (tookPress.current) {
+      if (action === 'up') tookPress.current = false;
+      return;
+    }
     if (action === 'down' ? !own() : !holds && !taking.current) return;
     const p = at(e, action === 'up'); // a release past the edge still lets go of the button
     if (!p) return;

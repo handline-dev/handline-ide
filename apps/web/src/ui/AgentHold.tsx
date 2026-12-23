@@ -28,7 +28,9 @@ export function AgentHold({
   if (!holder) return null;
   return (
     <div className="pointer-events-none absolute inset-0 z-10">
-      {holder.kind === 'agent' && <div aria-hidden className="hold-edge" data-idle={idle ? '' : undefined} />}
+      {(holder.kind === 'agent' || holder.kind === 'you') && (
+        <div aria-hidden className="hold-edge" data-idle={idle ? '' : undefined} data-off={holder.kind === 'you' ? '' : undefined} />
+      )}
       <div className="absolute inset-x-0 bottom-2 flex justify-center">
         <Label agent={agent} holder={holder} act={act} idle={idle} onTake={onTake} onGiveBack={onGiveBack} />
       </div>
@@ -50,13 +52,14 @@ function Label({ agent, holder, act, idle, onTake, onGiveBack }: Parameters<type
         <>
           <Mark who={agent} size={16} />
           <span className="font-medium text-accent">{name}</span>
-          <span className="text-muted">{idle ? <Idle since={idle.since} /> : act}</span>
+          <span className="pr-1 text-muted">{idle ? <Idle since={idle.since} /> : act}</span>
         </>
       )}
       {holder.kind === 'you' && (
         <>
-          <span className="font-medium text-fg">You</span>
-          <span className="text-muted">· {name} waits</span>
+          <Hand size={12} aria-hidden />
+          <span className="font-medium text-fg">You have it</span>
+          <span className="text-muted">{name} waits</span>
         </>
       )}
       {holder.kind === 'password' && (
@@ -75,12 +78,11 @@ function Label({ agent, holder, act, idle, onTake, onGiveBack }: Parameters<type
       {(holder.kind === 'agent' || holder.kind === 'person') && onTake && (
         <button
           type="button"
-          aria-label="Take over"
-          title="Take over"
           onClick={onTake}
-          className="rounded-full p-1 text-muted hover:text-fg"
+          className="flex h-5 items-center gap-1 rounded-full bg-accent px-2 font-medium text-accent-fg hover:opacity-90"
         >
           <Hand size={12} aria-hidden />
+          Take over
         </button>
       )}
       {holder.kind === 'you' && onGiveBack && (

@@ -50,6 +50,7 @@ import { CornerDownRight, FoldVertical, Monitor, Square, SquareTerminal, X } fro
 import { ChatSkeleton } from '#src/chat/ChatSkeleton.tsx';
 import { Opening } from '#src/chat/Opening.tsx';
 import { Composer } from '#src/chat/Composer.tsx';
+import { ScreenRow, useLiveScreen } from '#src/chat/agent/ScreenRow.tsx';
 import { ConnectStrip } from '#src/chat/ConnectStrip.tsx';
 import { SeatWait } from '#src/chat/agent/SeatWait.tsx';
 import { LoginCard } from '#src/usage/LoginNeed.tsx';
@@ -104,6 +105,7 @@ export function Chat({ agent }: { agent: string }) {
     { name: 'screen', hint: 'Open the screen beside', icon: <Monitor size={14} />, run: () => openTab('screen', 'side') },
   ];
   useScreenBeside(agent, openTab);
+  const live = useLiveScreen(agent);
   useWebTabBeside(agent, openTab);
   const [draft, setDraft] = useDraft(agent);
   const attach = useAttachments(agent);
@@ -200,8 +202,9 @@ export function Chat({ agent }: { agent: string }) {
                 focusOn={reply}
                 placeholder={answers ? `Answer ${tagOf(agent)}…` : undefined}
                 above={
-                  alongside.length || reply || (asking && questionAway) ? (
+                  alongside.length || reply || (asking && questionAway) || live ? (
                     <>
+                      {live && <ScreenRow agent={agent} screen={live} />}
                       {asking && questionAway && <AnsweringLine agent={agent} onJump={() => stream.current?.toQuestion()} />}
                       {alongside.length > 0 && <AlongsideStrip running={alongside} />}
                       {reply && (
