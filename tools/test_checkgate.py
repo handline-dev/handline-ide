@@ -82,11 +82,13 @@ class Slots(unittest.TestCase):
 
 class Run(unittest.TestCase):
     def test_the_command_runs_niced_and_capped_and_its_status_comes_back(self):
-        out = subprocess.run(
-            [sys.executable, checkgate.__file__, "run", sys.executable, "-c",
-             "import os,sys; print(os.nice(0), os.environ['CHECK_WIDTH'], os.environ['GOMAXPROCS']); sys.exit(3)"],
-            capture_output=True, text=True, env={k: v for k, v in os.environ.items() if k not in ("GITHUB_ACTIONS", "CHECK_GATE_HELD")},
-        )
+        with tempfile.TemporaryDirectory() as tmp:
+            out = subprocess.run(
+                [sys.executable, checkgate.__file__, "run", sys.executable, "-c",
+                 "import os,sys; print(os.nice(0), os.environ['CHECK_WIDTH'], os.environ['GOMAXPROCS']); sys.exit(3)"],
+                capture_output=True, text=True,
+                env=dict({k: v for k, v in os.environ.items() if k not in ("GITHUB_ACTIONS", "CHECK_GATE_HELD")}, CHECK_GATE_PREFIX=f"{tmp}/gate"),
+            )
         self.assertEqual(out.returncode, 3)
         n, w, g = out.stdout.split()
         self.assertEqual(int(n), checkgate.NICE)

@@ -83,7 +83,8 @@ group_apps() {
     if [ "$apps" = turbo ]; then
         local r=0
         heavy pnpm turbo test typecheck lint --continue || r=1
-        tools/dupes.sh || r=1
+        # a local run with no group already ran dupes.sh in the quick checks
+        if [ -n "$group" ] || [ -n "${GITHUB_ACTIONS:-}" ] || [ -n "${CHECK_ALL:-}" ] || [ "$kind" != go ]; then tools/dupes.sh || r=1; fi
         return "$r"
     elif [ "$apps" = app-data ]; then pnpm --dir packages/app-data test
     else echo "no app change: the app checks are not run" >&2; fi

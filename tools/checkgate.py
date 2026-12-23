@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The machine-wide gate around the heavy part of a local tools/check.sh: tools/checkgate.py run CMD...
 At most CHECK_SLOTS runs hold a slot at once; the others wait (never fail) and print once "waiting for N other check(s) on this machine".
-A slot is an flock on /tmp/hlc.gate.<i>, so a holder that dies frees it at once and the next waiter takes it.
+A slot is an flock on /tmp/hlc.gate.<i> (CHECK_GATE_PREFIX replaces /tmp/hlc.gate), so a holder that dies frees it at once and the next waiter takes it.
 The command runs under nice -n 10, with the widths in CHECK_WIDTH (go test -p, golangci-lint --concurrency) and GOMAXPROCS set to half
 the cores, so even the one run left going leaves room for the daemon, the app and the agents' sessions.
 Default slots: max(1, cores / 8): one run already fills half the cores at full width, so a 12-core Mac gets one, a 32-core one gets four.
@@ -92,7 +92,7 @@ def main(argv: list[str]) -> int:
     cores = os.cpu_count() or 1
     slots = int(os.environ.get("CHECK_SLOTS") or default_slots(cores))
     start = time.monotonic()
-    slot = acquire(slots, first=bool(os.environ.get("HANDLINE_LANDING")), say=lambda m: print(f"tools/checkgate.py: {m}", file=sys.stderr, flush=True))
+    slot = acquire(slots, os.environ.get("CHECK_GATE_PREFIX") or GATE, first=bool(os.environ.get("HANDLINE_LANDING")), say=lambda m: print(f"tools/checkgate.py: {m}", file=sys.stderr, flush=True))
     waited = time.monotonic() - start
     if waited >= 1:
         print(f"tools/checkgate.py: got the slot after {waited:.0f}s", file=sys.stderr, flush=True)
