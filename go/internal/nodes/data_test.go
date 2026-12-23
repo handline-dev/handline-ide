@@ -1,0 +1,128 @@
+package nodes
+
+import (
+	"errors"
+	"testing"
+	"time"
+
+	"github.com/handline/handline/go/internal/boardcopy"
+	"github.com/handline/handline/go/kit/owners"
+	"github.com/handline/handline/go/kit/protected"
+	"github.com/handline/handline/go/kit/storetest"
+	"github.com/handline/handline/go/protocol/rpc"
+)
+
+func ownersRegistry(t *testing.T) *Registry {
+	t.Helper()
+	r := registry(t)
+	r.Copy = &Copy{Dir: t.TempDir()}
+	storetest.Exec(t, r.DB, "INSERT INTO people(id, display_name, role, created_at) VALUES(1, 'Pat', 'owner', 0)")
+	storetest.Exec(t, r.DB, "UPDATE nodes SET person = 1 WHERE id = 'n1'")
+	if err := owners.Keep(protected.New(r.Home), "p1", "owner"); err != nil {
+		t.Fatal(err)
+	}
+	return r
+}
+
+func chatsOf(t *testing.T, r *Registry) []any {
+	t.Helper()
+	got, err := r.dataStatus(nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return got.(map[string]any)["chats"].([]any)
+}
+
+// A machine keeps a copy until its owner turns it off: off, its pulls are refused and it leaves the list; on, it is listed again.
+func TestKeepCopyTurnsAMachinesCopyOffAndOn(t *testing.T) {
+	r := ownersRegistry(t)
+	now := time.Now()
+	r.Copy.set("n1", &now)
+	if got := chatsOf(t, r); len(got) != 2 || got[1].(map[string]any)["node"] != "n1" {
+		t.Fatalf("by default %v", got)
+	}
+	if _, err := r.keepCopy(nil, map[string]any{"node": "n1", "on": false}); err != nil {
+		t.Fatal(err)
+	}
+	if got := chatsOf(t, r); len(got) != 1 {
+		t.Fatalf("off, still listed: %v", got)
+	}
+	if r.CopyOf("n1") != nil {
+		t.Fatal("off, its copy is still shown as held")
+	}
+	link := &rpc.Conn{}
+	r.links["n1"] = link
+	_, err := r.copyPull(link, map[string]any{})
+	var refused *rpc.Error
+	if !errors.As(err, &refused) || refused.Data["gate"] != "off" {
+		t.Fatalf("off, a pull is answered %v", err)
+	}
+	if _, err := r.keepCopy(nil, map[string]any{"node": "n1", "on": true}); err != nil {
+		t.Fatal(err)
+	}
+	if got := chatsOf(t, r); len(got) != 2 {
+		t.Fatalf("on again: %v", got)
+	}
+	if _, err := r.copyPull(link, map[string]any{}); err != nil {
+		if errors.As(err, &refused) && refused.Data["gate"] == "off" {
+			t.Fatalf("on again, a pull is still refused: %v", err)
+		}
+	}
+}
+
+// keep_copy names a machine that exists, is not the main computer and is an owner's.
+func TestKeepCopyRefusesWhatCannotKeepOne(t *testing.T) {
+	r := ownersRegistry(t)
+	storetest.Exec(t, r.DB, "INSERT INTO nodes(id, joined_at, working) VALUES('n2', 2, 1)")
+	if _, err := r.keepCopy(nil, map[string]any{"node": "nope", "on": false}); err == nil {
+		t.Fatal("a machine that does not exist")
+	}
+	if _, err := r.keepCopy(nil, map[string]any{"node": "n2", "on": false}); err == nil {
+		t.Fatal("a machine of no owner")
+	}
+	if _, err := r.keepCopy(nil, map[string]any{"node": "n1"}); err == nil {
+		t.Fatal("no on")
+	}
+}
+
+// Each state of a copy: level with the master, behind by seconds, paused over the relay, stopped past what the master keeps.
+func TestEachStateOfAMachinesCopy(t *testing.T) {
+	r := ownersRegistry(t)
+	now := time.Now()
+	for _, c := range []struct {
+		name   string
+		held   time.Duration // how long ago it last held all; 0 for never
+		door   string
+		state  string
+		behind bool
+		why    string
+	}{
+		{"level", time.Second, "10.0.0.2", "live", false, ""},
+		{"behind", 40 * time.Second, "10.0.0.2", "behind", true, ""},
+		{"never caught up", 0, "10.0.0.2", "behind", false, ""},
+		{"relay", 40 * time.Second, rpc.RelayDoor, "paused", false, "relay"},
+		{"stopped", boardcopy.Keep + time.Minute, "10.0.0.2", "stopped", false, ""},
+		{"stopped over the relay", boardcopy.Keep + time.Minute, rpc.RelayDoor, "stopped", false, ""},
+	} {
+		if c.held > 0 {
+			at := now.Add(-c.held)
+			r.Copy.set("n1", &at)
+		} else {
+			r.Copy.set("n1", nil)
+		}
+		r.links["n1"] = &rpc.Conn{Door: c.door}
+		row := r.copyState("n1", now)
+		_, hasBehind := row["behind_s"]
+		if row["state"] != c.state || hasBehind != c.behind || (row["why"] != nil && row["why"] != c.why) || (c.why != "" && row["why"] != c.why) {
+			t.Errorf("%s: %v", c.name, row)
+		}
+		if _, since := row["since"]; since != (c.state == "stopped" || c.state == "paused") && c.held > 0 {
+			t.Errorf("%s: since %v", c.name, row)
+		}
+	}
+	r.links["n1"] = nil
+	r.Copy.set("n1", nil)
+	if row := r.copyState("n1", now); row["state"] != "behind" {
+		t.Errorf("not linked: %v", row)
+	}
+}

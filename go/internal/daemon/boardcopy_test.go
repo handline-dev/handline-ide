@@ -125,3 +125,55 @@ func TestTheOwnersRunnerKeepsACopyOfTheBoardAndAnotherPersonsNone(t *testing.T) 
 		t.Fatalf("node.status shows a copy on Kim's runner: %v", c)
 	}
 }
+
+// A machine its owner turns the copy off on drops its copy at its next pull and keeps none; turned on, it pulls one again.
+func TestARunnerDropsItsCopyWhenItsOwnerTurnsItOffAndPullsAgainOnOn(t *testing.T) {
+	t.Parallel()
+	if _, err := exec.LookPath("tmux"); err != nil {
+		t.Skip("no tmux")
+	}
+	cfg := tlsConfig(t, t.TempDir())
+	cfg.Auth, cfg.BoardCopy = fakeAuth{key: "k", agent: "a"}, true
+	master, err := Start(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(master.Close)
+	home, node, m := joinRunner(t, master)
+	tm := agenthost.Tmux(home).(runner.Terminals)
+	run, err := runner.Start(runner.Config{Home: home, Socket: paths.SocketFile(home), Sha: master.nodes.Version, Master: m, Term: tm, Log: t.Logf})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(run.Close)
+	linkedRunner(t, master, node)
+	holds := func() bool {
+		if err := run.Pull(); err != nil {
+			t.Fatal(err)
+		}
+		_, err := os.Stat(boardcopy.Dir(home))
+		return err == nil
+	}
+	for end := time.Now().Add(hangWait); !holds(); time.Sleep(100 * time.Millisecond) {
+		if time.Now().After(end) {
+			t.Fatal("the runner never held a copy")
+		}
+	}
+	if _, err := master.db.Exec("UPDATE nodes SET keep_copy = 0 WHERE id = ?", node); err != nil {
+		t.Fatal(err)
+	}
+	if holds() {
+		t.Fatal("turned off, the runner still holds its copy")
+	}
+	if holds() {
+		t.Fatal("turned off, the runner pulled one again")
+	}
+	if _, err := master.db.Exec("UPDATE nodes SET keep_copy = 1 WHERE id = ?", node); err != nil {
+		t.Fatal(err)
+	}
+	for end := time.Now().Add(hangWait); !holds(); time.Sleep(100 * time.Millisecond) {
+		if time.Now().After(end) {
+			t.Fatal("turned on again, the runner never pulled a copy")
+		}
+	}
+}

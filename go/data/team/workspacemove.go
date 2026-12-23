@@ -73,3 +73,16 @@ func WorkspacesOn(q db.Q, node string) (int, error) {
 	err := q.QueryRow("SELECT COUNT(*) FROM workspaces WHERE machine = ?", node).Scan(&n)
 	return n, err
 }
+
+// HeldWorkspace is a workspace and the machine its folders are on.
+type HeldWorkspace struct {
+	ID      int64
+	Machine string
+}
+
+// HeldWorkspaces is each workspace and its machine, self for one with none named.
+func HeldWorkspaces(q db.Q, self string) ([]HeldWorkspace, error) {
+	return db.Collect[HeldWorkspace](q.Query("SELECT id, COALESCE(NULLIF(machine, ''), ?) FROM workspaces ORDER BY id", self))(func(rs *sql.Rows) (w HeldWorkspace, err error) {
+		return w, rs.Scan(&w.ID, &w.Machine)
+	})
+}

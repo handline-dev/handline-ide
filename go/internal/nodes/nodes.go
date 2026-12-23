@@ -810,6 +810,8 @@ func Register(s *rpc.Server, local func() *rpc.Server, r *Registry) {
 	s.Register("node.heartbeat", rpc.Method{Handler: r.heartbeat})
 	s.Register("node.launch", rpc.Method{Waits: true, Handler: r.launch})
 	s.Register("node.copy.pull", rpc.Method{Handler: r.copyPull})
+	s.Register("data.status", rpc.Method{Handler: r.dataStatus, Read: true})
+	s.Register("data.keep_copy", rpc.Method{Handler: r.keepCopy})
 	s.Register("node.build.read", rpc.Method{Handler: r.buildRead})
 	s.Register("node.agent_files", rpc.Method{Waits: true, Handler: r.agentFiles})
 	s.Register("node.turn", rpc.Method{Handler: func(c *rpc.Conn, p map[string]any) (any, error) {

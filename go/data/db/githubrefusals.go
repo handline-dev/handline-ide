@@ -33,9 +33,7 @@ func NoteGitHubAccepted(q Q, agent, node, repo string, at int64) error {
 
 // GitHubRefusedOn is the agents whose refusal was on node.
 func GitHubRefusedOn(q Q, node string) ([]string, error) {
-	return Collect[string](q.Query("SELECT agent FROM agent_github_refusals WHERE node = ?", node))(func(rs *sql.Rows) (a string, err error) {
-		return a, rs.Scan(&a)
-	})
+	return Collect[string](q.Query("SELECT agent FROM agent_github_refusals WHERE node = ?", node))(scanString)
 }
 
 // ClearGitHubRefusal forgets agent's refusal.

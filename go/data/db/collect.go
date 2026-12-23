@@ -20,3 +20,6 @@ func Collect[T any](rows *sql.Rows, err error) func(scan func(*sql.Rows) (T, err
 		return out, rows.Err()
 	}
 }
+
+// scanString reads a row of one text column.
+func scanString(rs *sql.Rows) (s string, err error) { return s, rs.Scan(&s) }

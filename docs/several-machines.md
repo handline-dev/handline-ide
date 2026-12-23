@@ -141,7 +141,10 @@ app attaches to a runner's terminal through the main computer, which relays the 
   otherwise it pulls only the changes after the ones it holds, compacted per minute (so its copy is up to a minute behind,
   for about a quarter of the bytes of each change), and folds them into its own snapshot once they grow as large.
   Over the relay it pulls nothing and its copy falls behind until the link is direct again.
-  `node.status` shows per runner when its copy last held the main computer's last minute. Other people's runners get no copy. The copy is only ever
+  `node.status` shows per runner when its copy last held the main computer's last minute. Other people's runners get no copy,
+  and an owner's runner keeps one until the owner turns it off (`data.keep_copy`, kept as `nodes.keep_copy`): its pulls are then
+  refused and it deletes its copy, so a stale one is never taken over; turned on, it pulls a snapshot again. `data.status` lists the
+  main computer and each machine that keeps a copy: live, behind, paused over the relay, or stopped past what the main computer keeps. The copy is only ever
   restored, never read from.
 - **Taking over, by hand:** Make main on a device's page, or `hl node promote` on one of the owner's machines. With the
   main computer reachable, it stops its writes, waits until the copy has them all and hands over, losing nothing. Without it,

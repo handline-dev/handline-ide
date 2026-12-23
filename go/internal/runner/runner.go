@@ -1723,7 +1723,7 @@ func (r *Runner) Pull() error {
 		}
 		got, err := l.Call("node.copy.pull", pos, hlclient.Quick)
 		var refused *rpc.Error
-		if errors.As(err, &refused) && refused.Data["gate"] == "owner" { // only the owner's machines keep one
+		if errors.As(err, &refused) && (refused.Data["gate"] == "owner" || refused.Data["gate"] == "off") { // only the owner's machines keep one, and not one set off
 			r.copy.Forget()
 			return os.RemoveAll(dir)
 		}

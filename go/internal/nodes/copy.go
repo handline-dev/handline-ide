@@ -122,6 +122,12 @@ func (r *Registry) copyPull(c *rpc.Conn, p map[string]any) (any, error) {
 		r.Copy.set(node, nil)
 		return nil, rpc.Refused("only the owner's machines keep a copy of the board", "owner", "")
 	}
+	if on, err := r.keepsCopy(node); err != nil {
+		return nil, err
+	} else if !on {
+		r.Copy.set(node, nil)
+		return nil, rpc.Refused("the owner turned off the board's copy here", "off", "")
+	}
 	if c.Door == rpc.RelayDoor { // every byte over the relay is counted: the copy waits for a direct link
 		return nil, rpc.Refused("the board's copy is not sent over the relay", "relay", "")
 	}
