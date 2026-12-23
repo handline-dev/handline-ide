@@ -170,7 +170,7 @@ export function ChatLine({
       <div className={failed ? `flex max-w-full min-w-0 items-center gap-2 ${bang ? 'w-full' : ''}` : 'contents'}>
         {failed && <CircleAlert size={18} aria-hidden className="shrink-0 text-danger" />}
         <div className={failed ? `flex min-w-0 flex-col opacity-60 ${side} ${bang ? 'flex-1' : ''}` : 'contents'}>
-          <MessageImages images={images} />
+          <MessageImages images={images} end={mine && !bang} />
           {m?.parent != null && <Reference text={m.parent_text} onClick={() => jumpTo(m.parent!)} />}
           {m?.parent_item && <Reference text={m.parent_item.text} />}
           {text && (

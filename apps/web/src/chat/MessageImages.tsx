@@ -56,8 +56,8 @@ const FOLDER = 'inode/directory';
 const isSound = (mime: string | null | undefined) => !!mime?.startsWith('audio/');
 const isPicture = (mime: string | null | undefined) => !mime || mime.startsWith('image/');
 
-/** Every place's attachments: a picture as a thumbnail (opens the viewer), a video as its poster, any other file as a chip that saves it; `small` halves thumbnails. */
-export function MessageImages({ images, small = false }: { images: Shown[]; small?: boolean }) {
+/** Every place's attachments: a picture as a thumbnail (opens the viewer), a video as its poster, any other file as a chip that saves it; `small` halves thumbnails; `end` sits the rows flush right, under one's own message. */
+export function MessageImages({ images, small = false, end = false }: { images: Shown[]; small?: boolean; end?: boolean }) {
   const [open, setOpen] = useState<string | null>(null);
   if (!images.length) return null;
   const pictures: Picture[] = images.filter((a) => !a.video && isPicture(a.mime)).map((a) => ({ id: a.id, name: a.name }));
@@ -66,10 +66,10 @@ export function MessageImages({ images, small = false }: { images: Shown[]; smal
   const shown = images.filter((a) => isPicture(a.mime));
   return (
     // Never wider than the column it sits in: in a right-aligned message a wider row would run out on the left, where it is cut.
-    <div className="flex max-w-full min-w-0 flex-col gap-2">
-      <div className="flex max-w-150 min-w-0 flex-col gap-2">
+    <div className={`flex max-w-full min-w-0 flex-col gap-2 ${end ? 'items-end' : ''}`}>
+      <div className={`flex max-w-150 min-w-0 flex-col gap-2 ${end ? 'items-end' : ''}`}>
         {files.length > 0 && (
-          <div className="flex flex-wrap gap-2">
+          <div className={`flex flex-wrap gap-2 ${end ? 'justify-end' : ''}`}>
             {files.map((a) =>
               a.mime === FOLDER ? (
                 <FolderChip key={a.id} id={a.id} name={a.name} bytes={a.size} />
@@ -87,7 +87,7 @@ export function MessageImages({ images, small = false }: { images: Shown[]; smal
           </div>
         )}
         {shown.length > 0 && (
-          <div className="flex flex-wrap gap-2">
+          <div className={`flex flex-wrap gap-2 ${end ? 'justify-end' : ''}`}>
             {shown.map((a) => (
               <Thumb key={a.id} a={a} small={small} onOpen={() => (a.video ? playVideo(a.video.id, a.video.name) : setOpen(a.id))} />
             ))}
