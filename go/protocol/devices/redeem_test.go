@@ -15,7 +15,7 @@ type oneCall struct {
 	got  []byte // the answer
 	sent error
 	seen func() // when the answer is written
-	next func() // when the daemon reads on after an answer it sent
+	next func() // when the daemon reads on after the call: it reads ahead of answering
 }
 
 func (o *oneCall) ReadMessage(time.Duration) ([]byte, error) {
@@ -105,7 +105,7 @@ func TestAnOldConnectionClosesOnlyAfterTheNewTokenIsAnswered(t *testing.T) {
 			ended := make(chan struct{})
 			go func() {
 				defer close(ended)
-				s.ServeNet(&oneCall{call: call, sent: c.sent, seen: func() { open("before the answer was sent") }, next: isClosed}, "h", rpc.RelayDoor, func() {})
+				s.ServeNet(&oneCall{call: call, sent: c.sent, seen: func() { open("before the answer was sent") }, next: func() {}}, "h", rpc.RelayDoor, func() {})
 			}()
 			select {
 			case <-asked:

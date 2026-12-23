@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"os"
 	"os/user"
@@ -222,11 +223,15 @@ func (s *Server) Wrap(name string, wrap func(next func(*Conn, map[string]any) (a
 
 // Conn is one connection's state.
 type Conn struct {
-	srv        *Server
-	tr         Transport
-	Pid        int
-	Caller     Caller
-	saidHello  bool
+	srv       *Server
+	tr        Transport
+	Pid       int
+	Caller    Caller
+	saidHello atomic.Bool // set by hello on the worker, read by the reader to pick its wait
+	// ended is closed when a request ends the connection: the reader stops. queued is the requests waiting for or in the worker.
+	ended      chan struct{}
+	endOnce    sync.Once
+	queued     atomic.Int32
 	buildNoted bool // a client_build that differs from Sha has been logged on this connection
 	// helloClient and helloKey are what the last hello said: its client name, and whether it carried the founder key, another key or none
 	// (or came as a device). refusalNoted is the methods whose refusal was logged on this connection, once each.
@@ -245,7 +250,7 @@ type Conn struct {
 	release        func()
 	wmu            sync.Mutex
 	done           <-chan struct{} // closed when the client is gone
-	relayReadUntil time.Time       // an authorized pre-hello relay exchange's deadline
+	relayReadUntil atomic.Int64    // an authorized pre-hello relay exchange's deadline, unix nanoseconds
 	callContext    context.Context
 	cancelCalls    sync.Map // ID to context.CancelFunc, only for opted-in waiting calls
 	forwarding     atomic.Int64
@@ -349,8 +354,8 @@ func (c *Conn) DeviceRevoked() bool { return c.Root().deviceRevoked.Load() }
 // ExtendRelayRead lets a pre-hello relay exchange wait on this connection until its own deadline.
 // Set it from its first handler on the connection loop.
 func (c *Conn) ExtendRelayRead(until time.Time) {
-	if c.Door == RelayDoor && !c.saidHello {
-		c.relayReadUntil = until
+	if c.Door == RelayDoor && !c.saidHello.Load() {
+		c.relayReadUntil.Store(until.UnixNano())
 	}
 }
 
@@ -371,9 +376,12 @@ func (s *Server) ServeRelay(tr Transport, remote, peerKey string, closeConn func
 func (s *Server) serve(tr Transport, pid int, remote, door, peerKey string, closeConn func()) {
 	done := make(chan struct{})
 	c := &Conn{srv: s, tr: tr, Pid: pid, Remote: remote, Door: door, PeerKey: peerKey, closeFn: closeConn, done: done, reads: make(chan struct{}, ReadsBeside),
-		calls: outCalls{prefix: "d"}}
+		calls: outCalls{prefix: "d"}, ended: make(chan struct{})}
+	work, worked := make(chan []byte, queuedRequests), make(chan struct{})
 	defer func() {
-		c.calls.close()
+		c.calls.close() // no answer to a call of ours can come now
+		close(work)
+		<-worked // what the client sent before it hung up is still answered, as when the loop ran it
 		close(done)
 		c.waiting.Wait()
 		for _, f := range c.onClose {
@@ -385,12 +393,21 @@ func (s *Server) serve(tr Transport, pid int, remote, door, peerKey string, clos
 	}()
 	c.Caller = identify(s.Auth, s.Transport == "local", pid, "", s.owner, s.founder)
 	c.Caller = s.keyed(c.Caller)
+	go func() {
+		defer close(worked)
+		c.work(work)
+	}()
 	for {
+		select {
+		case <-c.ended:
+			return
+		default:
+		}
 		timeout := RecvTimeout
-		if c.saidHello && !tr.Pending() {
+		if c.saidHello.Load() && !tr.Pending() {
 			timeout = IdleTimeout
-		} else if !c.saidHello {
-			timeout = max(timeout, time.Until(c.relayReadUntil))
+		} else if !c.saidHello.Load() {
+			timeout = max(timeout, time.Until(time.Unix(0, c.relayReadUntil.Load())))
 		}
 		raw, err := tr.ReadMessage(timeout)
 		if err != nil {
@@ -398,6 +415,9 @@ func (s *Server) serve(tr Transport, pid int, remote, door, peerKey string, clos
 			if s.Transport == "local" && timeout == IdleTimeout && !tr.Pending() && c.forwarding.Load() > 0 &&
 				errors.As(err, &timedOut) && timedOut.Timeout() {
 				continue // a forwarded call is still waiting on this socket
+			}
+			if c.queued.Load() > 0 && errors.As(err, &timedOut) && timedOut.Timeout() {
+				continue // a call is still being answered: the client is waiting on it, not idle
 			}
 			if e, ok := err.(*Error); ok {
 				c.send(map[string]any{"jsonrpc": "2.0", "id": nil, "error": e.wire()})
@@ -407,25 +427,74 @@ func (s *Server) serve(tr Transport, pid int, remote, door, peerKey string, clos
 		if len(bytes.TrimSpace(raw)) == 0 {
 			continue
 		}
-		if s.Net != nil {
-			admitted, refusal := c.admit(raw)
-			switch admitted {
-			case refuse:
-				if !c.send(unpairedReply(raw, refusal)) {
-					return
-				}
-				continue
-			case drop:
-				c.send(unpairedReply(raw, refusal))
-				return
-			case hangUp:
-				return
-			}
+		if c.answersOwnCall(raw) {
+			continue
 		}
-		if !c.one(raw) {
+		c.queued.Add(1)
+		select {
+		case work <- raw:
+		case <-c.ended:
 			return
 		}
 	}
+}
+
+// queuedRequests is how many requests of one connection wait for the worker before the reader waits too.
+const queuedRequests = 1024
+
+// answersOwnCall delivers raw when it is the answer to a call this daemon made on the connection, so that a handler waiting on that
+// call is never held behind the handler that waits for it. Only an id of a call still waiting matches.
+func (c *Conn) answersOwnCall(raw []byte) bool {
+	if bytes.Contains(raw, []byte(`"method"`)) {
+		return false
+	}
+	msg, err := decode(raw)
+	if err != nil {
+		return false
+	}
+	obj, ok := msg.(map[string]any)
+	return ok && c.calls.deliver(obj)
+}
+
+// work answers the connection's requests one at a time, in the order they came: the reader only reads. It ends the connection when a
+// request ends it.
+func (c *Conn) work(in <-chan []byte) {
+	for raw := range in {
+		keep := c.handle(raw)
+		c.queued.Add(-1)
+		if !keep {
+			c.end()
+			for range in {
+				c.queued.Add(-1)
+			}
+			return
+		}
+	}
+}
+
+// end stops the connection's reader: it is told, and a read it waits in is cut short by closing the transport.
+func (c *Conn) end() {
+	c.endOnce.Do(func() { close(c.ended) })
+	if closer, ok := c.tr.(io.Closer); ok {
+		closer.Close()
+	}
+}
+
+// handle gates and answers one request; false when the connection is done.
+func (c *Conn) handle(raw []byte) bool {
+	if c.srv.Net != nil {
+		admitted, refusal := c.admit(raw)
+		switch admitted {
+		case refuse:
+			return c.send(unpairedReply(raw, refusal))
+		case drop:
+			c.send(unpairedReply(raw, refusal))
+			return false
+		case hangUp:
+			return false
+		}
+	}
+	return c.one(raw)
 }
 
 type admission int
@@ -687,8 +756,10 @@ type routed struct {
 }
 
 func (c *Conn) beside() *Conn {
-	return &Conn{srv: c.srv, tr: c.tr, Pid: c.Pid, Remote: c.Remote, Door: c.Door, Caller: c.Caller, saidHello: c.saidHello, done: c.done,
+	b := &Conn{srv: c.srv, tr: c.tr, Pid: c.Pid, Remote: c.Remote, Door: c.Door, Caller: c.Caller, done: c.done,
 		helloClient: c.helloClient, cwd: c.cwd, root: c.Root(), callContext: c.callContext}
+	b.saidHello.Store(c.saidHello.Load())
+	return b
 }
 
 func (c *Conn) route(msg any) (routed, error) {
@@ -718,7 +789,7 @@ func (c *Conn) route(msg any) (routed, error) {
 		}
 		params = pm
 	}
-	if !c.saidHello && !preHello(name) {
+	if !c.saidHello.Load() && !preHello(name) {
 		return routed{}, BadRequestError("the first call is hello", "method", BadRequest)
 	}
 	m, found := c.srv.methods[name]
@@ -788,7 +859,7 @@ func (c *Conn) route(msg any) (routed, error) {
 			return nil, err
 		}
 		if name == "hello" {
-			c.saidHello = true
+			c.saidHello.Store(true)
 		}
 		return result, nil
 	}}, nil

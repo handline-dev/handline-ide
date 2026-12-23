@@ -273,8 +273,9 @@ func (s *Server) DispatchContext(ctx context.Context, caller Caller, client, cwd
 		return nil, err
 	}
 	ctx, cancel := context.WithCancel(ctx)
-	c := &Conn{srv: s, tr: noTransport{}, Caller: caller, saidHello: true, helloClient: client, cwd: cwd, done: ctx.Done(), callContext: ctx,
+	c := &Conn{srv: s, tr: noTransport{}, Caller: caller, helloClient: client, cwd: cwd, done: ctx.Done(), callContext: ctx,
 		reads: make(chan struct{}, ReadsBeside)}
+	c.saidHello.Store(true)
 	defer func() {
 		cancel()
 		for _, f := range c.onClose {

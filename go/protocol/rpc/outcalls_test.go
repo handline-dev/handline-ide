@@ -160,3 +160,35 @@ func TestTheServerCallsTheClientOnItsOwnConnection(t *testing.T) {
 		t.Fatalf("after the hang-up: %v", err)
 	}
 }
+
+// A handler that runs in order on the connection and calls the client on that same connection gets the client's answer: the loop that
+// reads the connection is not the one running the handler.
+func TestAnInlineHandlerCallingItsOwnClientIsAnswered(t *testing.T) {
+	cl, sv := net.Pipe()
+	srv := NewServer(fakeAuth{key: "k"}, "abc1234", 7, "local", func(string, ...any) {})
+	srv.Register("t.inline", Method{Role: "owner", Handler: func(c *Conn, _ map[string]any) (any, error) {
+		got, err := c.Call("t.echo", map[string]any{"n": "x"}, 10*time.Second)
+		if err != nil {
+			return nil, err
+		}
+		return got, nil
+	}})
+	srv.Register("t.after", Method{Role: "owner", Handler: func(*Conn, map[string]any) (any, error) { return map[string]any{"after": true}, nil }})
+	done := make(chan struct{})
+	go func() { srv.Serve(NewLineTransport(sv), 0); sv.Close(); close(done) }()
+	l := NewLink(NewLineTransport(cl), func(_ string, p map[string]any) (any, error) { return map[string]any{"echo": p["n"]}, nil })
+	go func() { _ = l.Run(time.Minute) }()
+	if _, err := l.Call("hello", map[string]any{"client": "t", "protocol": 1, "key": "k"}, 5*time.Second); err != nil {
+		t.Fatal(err)
+	}
+	began := time.Now()
+	r, err := l.Call("t.inline", nil, 20*time.Second)
+	if err != nil || r["echo"] != "x" || time.Since(began) > 3*time.Second {
+		t.Fatalf("%v %v after %s", r, err, time.Since(began))
+	}
+	if r, err := l.Call("t.after", nil, 5*time.Second); err != nil || r["after"] != true {
+		t.Fatalf("the next call: %v %v", r, err)
+	}
+	cl.Close()
+	<-done
+}
