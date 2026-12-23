@@ -37,6 +37,7 @@ import { addressesChosen, listenAddress, magicDnsName, onTailnet, TAILSCALE_CLIS
 import { Cli, Connection, Settings, Update, CHANNELS } from '#src/bridge.ts';
 import { OpenLinks } from '#src/open-link.ts';
 import { serveDir } from '#src/serve.ts';
+import { keepPorts } from '#src/ports.ts';
 import { buildId, UNSENT_PROBE, Updater } from '#src/update.ts';
 import { UpdateFlow } from '#src/update-flow.ts';
 import { builtChannel, lateRelease } from '#src/pkg-update-app.ts';
@@ -73,8 +74,12 @@ function chosenAddresses(): boolean {
   }
 }
 /** The daemon's network listener (host:port): the web app reaches it at /rpc with a device token the app got for itself. An explicit WS address with no listener is the old plain mode. */
+// Named by hand (a dev run, a test instance), the ports are not the data folder's to pick or keep.
+const ports = env('LISTEN') && env('WEB_PORT') ? null : keepPorts(home);
 const listen =
-  env('WS') && !env('LISTEN') ? undefined : listenAddress(env('LISTEN'), os.networkInterfaces(), { chosen: chosenAddresses() });
+  env('WS') && !env('LISTEN')
+    ? undefined
+    : listenAddress(env('LISTEN'), os.networkInterfaces(), { port: ports?.listen, chosen: chosenAddresses() });
 /** The checkout the app runs from; a packaged app names its binaries with HANDLINE_HANDLINED. */
 const root = path.resolve(import.meta.dirname, '../../..');
 /** The window always carries its daemon: a built page without `?daemon=` would take its own origin, which here is the static server. */
@@ -133,7 +138,9 @@ function show(): void {
 /** HANDLINE_DEV_URL: a vite dev server stands in for the built dist, so the page hot-reloads as the sources change (a dev aid). */
 async function pageServer(): Promise<{ url: string; close: () => void }> {
   const devUrl = env('DEV_URL');
-  return devUrl ? { url: devUrl, close: () => undefined } : serveDir(dist, Number(env('WEB_PORT') ?? (listen ? 17443 : 17444)));
+  return devUrl
+    ? { url: devUrl, close: () => undefined }
+    : serveDir(dist, Number(env('WEB_PORT') ?? (listen ? (ports?.web ?? 17443) : 17444)));
 }
 
 /** `name.ts.net:port` for the listener when Tailscale is up and names this machine, else null (the pairing link then carries the address). */
