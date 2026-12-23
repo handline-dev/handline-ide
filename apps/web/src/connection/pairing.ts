@@ -1,4 +1,4 @@
-import { DaemonClient, RpcError, redeemPairing, webSocketTransport, type Open, type Transport } from '@handline/client';
+import { DaemonClient, buildPairLink, RpcError, redeemPairing, webSocketTransport, type Open, type Transport } from '@handline/client';
 import { codeFrom, type Invite } from '@handline/app-core/devices';
 import type { KV } from '@handline/app-core/shared';
 import { shell } from '#src/shell.ts';
@@ -78,8 +78,7 @@ export function loadToken(store: KV | null, url: string): string | null {
 }
 
 /** The link Open in the Handline app opens: the same listener (`host` is host:port) and code, for the Mac app. */
-export const appLink = (host: string, i: Invite): string =>
-  `handline://pair?host=${encodeURIComponent(host)}&code=${encodeURIComponent(i.code)}${i.fp ? `&fp=${i.fp}` : ''}`;
+export const appLink = (host: string, i: Invite): string => buildPairLink({ host, code: i.code, fp: i.fp });
 
 /** What the device list calls this browser: the browser on the system, so the person can tell which one to revoke. */
 export function deviceName(agent: string = navigator.userAgent): string {

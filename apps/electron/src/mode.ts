@@ -6,7 +6,16 @@ import { isAccountTeamId } from '#src/account-team.ts';
 import path from 'node:path';
 import { mismatch } from '@handline/app-core/shared';
 import { isChannel, type UpdateChannel } from '#src/update-channel.ts';
-import { isLoopbackHost, isPrivateLinkHost, listenerUrl, parsePairingUri, type PairingOffer } from '@handline/client';
+import {
+  buildPairLink,
+  isFingerprint,
+  isLoopbackHost,
+  isPrivateLinkHost,
+  listenerUrl,
+  parsePairLink,
+  parsePairingUri,
+  type PairingOffer,
+} from '@handline/client';
 
 /** The master a runner Mac obeys: where it is, which certificate to trust (null: a plain door), this machine's device token there. */
 export interface Master {
@@ -137,16 +146,11 @@ export type Offer = PairingOffer & { relay?: RelayOffer };
 export function offerFrom(i: OfferInput): Offer {
   const link = i.link?.trim();
   if (link) {
-    const u = URL.canParse(link) ? new URL(link) : null;
-    const web = u && /^https?:$/.test(u.protocol) && u.hash.startsWith('#pair=') ? new URLSearchParams(u.hash.slice(1)) : null;
-    const q = web ?? u?.searchParams;
-    const code = web?.get('pair') ?? q?.get('code') ?? '';
-    const host = web ? u!.host : (q?.get('host') ?? '');
-    const fp = q?.get('fp') ?? '';
-    if (web && fp && !/^[0-9a-f]{64}$/i.test(fp)) throw new Error("the link's certificate fingerprint is not 64 hex digits");
-    const uri = web ? `handline://pair?host=${encodeURIComponent(host)}&code=${encodeURIComponent(code)}${fp ? `&fp=${fp}` : ''}` : link;
-    const pairLink = web !== null || (u?.protocol === 'handline:' && u.hostname === 'pair');
-    return withRelay(uri, pairLink ? relayOf(q) : undefined, { host, code });
+    const pair = parsePairLink(link);
+    const web = pair !== null && !link.startsWith('handline:');
+    if (web && pair.fp && !isFingerprint(pair.fp)) throw new Error("the link's certificate fingerprint is not 64 hex digits");
+    const uri = web ? buildPairLink({ host: pair.host, code: pair.code, fp: pair.fp }) : link;
+    return withRelay(uri, pair?.relay, { host: pair?.host ?? '', code: pair?.code ?? '' });
   }
   const address = i.address
     ?.trim()
@@ -155,7 +159,7 @@ export function offerFrom(i: OfferInput): Offer {
   const code = i.code?.trim();
   if (!address || !code) throw new Error('give the connect link, or the address and the code');
   const host = /:\d+$/.test(address) ? address : `${address}:7443`;
-  return offerOf(`handline://pair?host=${encodeURIComponent(host)}&code=${encodeURIComponent(code)}`);
+  return offerOf(buildPairLink({ host, code, fp: null }));
 }
 
 /** A link without a certificate fingerprint is trusted only for a Tailscale name (parsePairingUri) or, as a plain door is (isDoor),
@@ -166,13 +170,6 @@ function offerOf(uri: string): PairingOffer {
   const code = q?.get('code');
   if (code && !q?.get('fp') && isLoopbackHost(host)) return { host, fingerprint: null, code };
   return parsePairingUri(uri);
-}
-
-function relayOf(q: URLSearchParams | null | undefined): RelayOffer | undefined {
-  const nk = q?.get('nk'),
-    tk = q?.get('tk'),
-    as = q?.get('as');
-  return nk && tk ? { nk, tk, ...(as ? { as } : {}) } : undefined;
 }
 
 /** A pairing link with the relay is good even when its address cannot be trusted directly (no fingerprint, not Tailscale): the join
@@ -190,10 +187,7 @@ function withRelay(uri: string, relay: RelayOffer | undefined, raw: { host: stri
 /** The link `hl device join` takes, from what the person gave; a bad link or an untrusted address throws its own sentence. */
 export function joinLink(i: OfferInput): string {
   const o = offerFrom(i);
-  const q = new URLSearchParams({ host: o.host, code: o.code });
-  if (o.fingerprint) q.set('fp', o.fingerprint);
-  if (o.relay) for (const [k, v] of Object.entries(o.relay)) q.set(k, v);
-  return `handline://pair?${q.toString()}`;
+  return buildPairLink({ host: o.host, code: o.code, fp: o.fingerprint, relay: o.relay });
 }
 
 /** The loopback door of a home's daemon at its port: a master's own, or a runner's way to its master over the relay (docs/relay.md). */

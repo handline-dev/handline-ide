@@ -10,3 +10,4 @@ export * from '#src/terminal-view.ts';
 export * from '#src/byte-terminal-view.ts';
 export * from '#src/bytes-channel.ts';
 export type { DocNotice, ScreenNotice, WebTabNotice } from '#src/client-options.ts';
+export * from '#src/links.ts';

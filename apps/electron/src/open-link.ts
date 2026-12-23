@@ -1,21 +1,21 @@
 // macOS open-url links wait until the shell is ready. Pairing and team links go to the app, legacy invites go to the browser,
 // and handline://open brings the app to the front.
-import { isTailscaleHost } from '@handline/client';
+import { buildJoinLink, isTailscaleHost, parseJoinLink, parsePairLink } from '@handline/client';
 import { accountTeamLink } from '#src/account-team.ts';
 
 /** A pairing link, as the link page makes it: the link page is served only on a Tailscale name, so a link naming any other host came
  * from somewhere else (any web page can open a handline:// link) and is not for the app. */
 export function isPairLink(url: string): boolean {
-  if (url.length > 2048 || !/^handline:\/\/pair\?/.test(url)) return false;
-  const host = new URL(url).searchParams.get('host');
-  return !!host && isTailscaleHost(host);
+  if (url.length > 2048 || !url.startsWith('handline://')) return false;
+  const pair = parsePairLink(url);
+  return !!pair && isTailscaleHost(pair.host);
 }
 
 /** An older invite page's Open Handline link as the HTTPS invite page URL, with the fragment unchanged. */
 export function joinLinkOf(url: string): string | null {
   if (url.length > 2048) return null;
-  const m = /^handline:\/\/join\/(?<ticket>[A-Za-z0-9_-]+)(?<hash>#[^\r\n]*)?$/.exec(url);
-  return m?.groups?.ticket ? `https://handline.dev/join/${m.groups.ticket}${m.groups.hash ?? ''}` : null;
+  const join = url.startsWith('handline://') ? parseJoinLink(url) : null;
+  return join ? buildJoinLink(join) : null;
 }
 
 /** A link to take to the page, or null for handline://open, which only brings the app to the front. */

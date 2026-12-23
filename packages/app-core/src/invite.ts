@@ -1,4 +1,5 @@
 // What an invite to a cluster carries, read from its link or from what a person pasted.
+import { isFingerprint, parsePairHash } from '@handline/client';
 
 /** The code out of what the person pasted: the code `hl device pair` prints, or the link that holds it. */
 export function codeFrom(text: string): string {
@@ -23,12 +24,8 @@ export interface Invite {
 /** What an invite link carries: the page opened as `/#pair=<code>`, `&fp=<fingerprint>` after it for a self-made certificate. Null for
  * any other hash. */
 export function invite(hash: string): Invite | null {
-  const m = /^#pair=(?<code>[^&]+)(?:&fp=(?<fp>[0-9a-fA-F]{64}))?/.exec(hash)?.groups;
-  try {
-    return m ? { code: decodeURIComponent(m.code), fp: m.fp?.toLowerCase() ?? null } : null;
-  } catch {
-    return null;
-  }
+  const pair = parsePairHash(hash);
+  return pair ? { code: pair.code, fp: pair.fp && isFingerprint(pair.fp) ? pair.fp.toLowerCase() : null } : null;
 }
 
 /** The handle a name makes, as the daemon makes it, for the row preview before it is saved. */
