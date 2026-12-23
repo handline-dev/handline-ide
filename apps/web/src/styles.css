@@ -652,7 +652,7 @@ body[data-layer='still'] .layer-drag {
 
 /* A town window filling the room: slightly see-through over a blurred town, text stays fully readable. */
 .town-fill {
-  background: rgb(22 22 24 / 0.94);
+  background: color-mix(in srgb, var(--color-bg) 94%, transparent);
   backdrop-filter: blur(14px);
 }
 .town-fill [data-pane],
