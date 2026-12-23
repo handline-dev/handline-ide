@@ -100,13 +100,13 @@ func (m *Manager) launch(r *run) (<-chan printed, error) {
 		r.reaped = true
 		m.mu.Unlock()
 		m.exited(r, err)
-		m.finishLocal(r)
 		m.mu.Lock()
 		done := r.state == Done
 		m.mu.Unlock()
 		if done { // after the end, which a cancel or Close may make meanwhile; a CLI that has not run yet holds no model list
-			m.fetchModels(r.account)
+			m.fetchModels(r.account) // before the login counts as settled: it writes the account's files, and is a child process
 		}
+		m.finishLocal(r)
 	}()
 	go func() {
 		select {

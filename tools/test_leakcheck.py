@@ -13,6 +13,29 @@ sys.path.insert(0, str(Path(__file__).parent))
 import leakcheck
 
 
+class TheRunsOwnSurroundingsAreNotLeftovers(unittest.TestCase):
+    def test_the_shell_above_the_checker_is_not_a_leftover_but_a_stray_process_is(self):
+        with tempfile.TemporaryDirectory() as base:
+            run = leakcheck.new_run(Path(base) / "hlc", owner=os.getpid())
+            # a shell whose own command line names the run and which runs the checker below it, as a terminal tool whose command text
+            # names the directory does; and a stray process beside it
+            probe = f"import sys; sys.path.insert(0, {str(Path(__file__).parent)!r}); import leakcheck, pathlib; print(*[l.split()[0] for l in leakcheck.processes(pathlib.Path({str(run)!r}))])"
+            stray = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(30)", str(run)])
+            try:
+                shell = subprocess.run(["sh", "-c", f'{sys.executable} -c "$1"; : {run}', "sh", probe], capture_output=True, text=True)
+                found = shell.stdout.split()
+                self.assertIn(str(stray.pid), found, shell.stderr)
+                self.assertEqual(len(found), 1, found)  # the shell and the checker are left out
+            finally:
+                stray.kill()
+                stray.wait()
+                leakcheck.remove(run)
+
+    def test_a_process_above_this_one_is_left_out(self):
+        self.assertEqual(leakcheck.ancestry(10, {10: 5, 5: 1, 7: 1}), {10, 5, 1})
+        self.assertEqual(leakcheck.ancestry(7, {7: 7}), {7})
+
+
 class EndRemovesItsDirectory(unittest.TestCase):
     def test_a_leaking_run_with_nothing_running_is_removed(self):
         with tempfile.TemporaryDirectory() as base:

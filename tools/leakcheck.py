@@ -148,10 +148,31 @@ def mentions(text: str, run: Path) -> bool:
     return any(re.search(re.escape(n) + r"(?![\w.-])", text) for n in names(run))
 
 
+def ancestry(pid: int, table: dict[int, int]) -> set[int]:
+    """pid and every process above it in table (pid to parent pid)."""
+    found = set()
+    while pid > 0 and pid not in found:
+        found.add(pid)
+        pid = table.get(pid, 0)
+    return found
+
+
 def processes(run: Path) -> list[str]:
-    out = subprocess.run(["ps", "-axww", "-o", "pid=,command="], capture_output=True, text=True).stdout
-    return [line.strip() for line in out.splitlines()
-            if mentions(line, run) and str(os.getpid()) != line.split()[0]]
+    """The processes whose command line names run, but not the run's own surroundings: this process, the shell that owns the run and every
+    process above either (the shell of whoever started the check, whose command text may name the directory)."""
+    out = subprocess.run(["ps", "-axww", "-o", "pid=,ppid=,command="], capture_output=True, text=True).stdout
+    rows = []
+    for line in out.splitlines():
+        parts = line.split(None, 2)
+        if len(parts) == 3 and parts[0].isdigit() and parts[1].isdigit():
+            rows.append((int(parts[0]), int(parts[1]), parts[2]))
+    table = {pid: ppid for pid, ppid, _ in rows}
+    around = ancestry(os.getpid(), table)
+    try:
+        around |= ancestry(int((run / "owner").read_text()), table)
+    except (OSError, ValueError):
+        pass
+    return [f"{pid} {command}" for pid, _, command in rows if pid not in around and mentions(command, run)]
 
 
 def stores(run: Path, protected: Path = PROTECTED) -> list[Path]:
