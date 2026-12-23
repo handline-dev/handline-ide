@@ -17,6 +17,9 @@ case "$*" in
     rm -f "$config/$credential" "$config/login-marker"
     exit 0
     ;;
+  "debug models")
+    exit 0
+    ;;
   "login status")
     if [ -f "$config/status-gate" ]; then
       touch "$HOME/checking-candidate"
