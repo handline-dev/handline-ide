@@ -38,6 +38,7 @@ for (const arch of archs) {
   fs.copyFileSync(path.join(electronDist, 'LICENSES.chromium.html'), path.join(licenses, 'chromium.html'));
   run({ cmd: 'bash', args: ['tools/build-agent-start.sh', goarch, bin] });
   run({ cmd: 'bash', args: ['tools/build-voice.sh', goarch, bin] });
+  run({ cmd: 'bash', args: ['tools/build-computer-use.sh', goarch, bin] });
   // The natural voice's addon (src/voice/natural-app.ts), on Apple silicon only: sherpa-onnx ships no other Mac build we carry.
   const sherpa = path.join(bin, 'sherpa');
   fs.rmSync(sherpa, { recursive: true, force: true });

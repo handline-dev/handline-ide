@@ -27,6 +27,9 @@ export default {
     { from: `${bin}/tmux`, to: 'bin/tmux' },
     // Handline Agent, the helper every agent's program starts through so macOS asks for it under its own name (tools/build-agent-start.sh).
     { from: `${bin}/Handline Agent.app`, to: 'bin/Handline Agent.app' },
+    // Handline Computer Use, the helper that reads and clicks inside another app's window for an agent (tools/build-computer-use.sh). It holds the
+    // Accessibility and Screen Recording grants under its own identifier, and the daemon starts it from this folder.
+    { from: `${bin}/Handline Computer Use.app`, to: 'bin/Handline Computer Use.app' },
     // The speech helper (tools/build-voice.sh): push-to-talk and reading aloud with macOS's own speech (src/voice-app.ts).
     { from: `${bin}/handline-voice`, to: 'bin/handline-voice' },
     // The natural voice's addon and its dylibs (package.ts copies them on Apple silicon); the model itself downloads on first use.

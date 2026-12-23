@@ -30,3 +30,6 @@ storybook-static/
 /.scratch/
 /.scr/
 /go/.t/
+
+# built computer-use helper
+/native/computer-use-macos/.build/

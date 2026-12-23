@@ -11,5 +11,7 @@ export default function adHocSign(context) {
   }
   const agent = path.join(app, 'Contents', 'Resources', 'bin', 'Handline Agent.app');
   execFileSync('codesign', ['--force', '--sign', '-', '--identifier', 'dev.handline.agent', agent], { stdio: 'inherit' });
+  const computerUse = path.join(app, 'Contents', 'Resources', 'bin', 'Handline Computer Use.app');
+  execFileSync('codesign', ['--force', '--sign', '-', '--identifier', 'dev.handline.app.computer-use', computerUse], { stdio: 'inherit' });
   execFileSync('codesign', ['--force', '--deep', '--sign', '-', app], { stdio: 'inherit' });
 }
