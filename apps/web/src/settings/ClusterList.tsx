@@ -3,6 +3,7 @@
 import { ChevronRight, Download, RefreshCw, TriangleAlert } from 'lucide-react';
 import { type MouseEvent, useState } from 'react';
 import { useNameOf } from '@handline/app-data';
+import { ago, clockOrDay } from '@handline/app-core/shared';
 import type { UpdateMachine } from '#src/settings/data/clusterUpdate.ts';
 import { hasUpdate, othersDevice, type DeviceRow } from '#src/settings/data/devices.ts';
 import { KIND_ICON, KIND_WORD, refused } from '#src/settings/DeviceControls.tsx';
@@ -86,12 +87,13 @@ export function ClusterRow({
         </span>
         <MachineMarks r={r} />
         {othersDevice(r) && <PersonMark person={r.person ?? ''} size={13} />}
-        {!on && (
+        {!on && r.runner && (
           <span className="flex shrink-0 items-center gap-1 text-warning-text">
             <TriangleAlert size={12} />
-            offline
+            {r.since ? `Offline since ${clockOrDay(r.since)}` : 'Offline'}
           </span>
         )}
+        {!on && !r.runner && <span className="shrink-0 text-muted">{r.since ? `Seen ${ago(r.since)}` : 'Never seen'}</span>}
         {r.runner && on && r.on === false && <span className="shrink-0 text-muted">off</span>}
         {!r.runner && on && <span className="shrink-0 text-muted">controls only</span>}
       </span>
