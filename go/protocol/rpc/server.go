@@ -11,6 +11,7 @@ import (
 	"net"
 	"os"
 	"os/user"
+	"runtime/debug"
 	"sort"
 	"strings"
 	"sync"
@@ -757,10 +758,15 @@ func (c *Conn) route(msg any) (routed, error) {
 	if beside {
 		at = c.beside()
 	}
-	return routed{waits: beside, read: m.Read && !m.Waits, on: at, cancelable: m.Cancelable, run: func() (any, error) {
+	return routed{waits: beside, read: m.Read && !m.Waits, on: at, cancelable: m.Cancelable, run: func() (result any, err error) {
 		defer func(began time.Time) { at.srv.Tally.add(name, at.helloClient, time.Since(began)) }(time.Now())
-		var result any
-		var err error
+		// A handler's own bug fails its call, never the daemon, which every agent's session depends on.
+		defer func() {
+			if p := recover(); p != nil {
+				at.srv.Log("  rpc: %s panicked: %v\n%s", name, p, debug.Stack())
+				result, err = nil, &Error{RPCCode: Internal, Code: "internal", Message: "internal error"}
+			}
+		}()
 		var held error
 		gate := at.srv.Gate
 		if m.Write && gate != nil {

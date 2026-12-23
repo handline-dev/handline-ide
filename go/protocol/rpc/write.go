@@ -123,9 +123,7 @@ func (c *Conn) runWrite(name string, m Method, params map[string]any, sentKey st
 	case err != sql.ErrNoRows:
 		return nil, err
 	}
-	c.callName, c.callRID = name, rid
-	out, err := m.Handler(c, params)
-	c.callName, c.callRID = "", ""
+	out, err := c.inHand(name, rid, m, params)
 	if err != nil {
 		return nil, err
 	}
@@ -155,6 +153,14 @@ func (c *Conn) runWrite(name string, m Method, params map[string]any, sentKey st
 		}
 	}
 	return out, nil
+}
+
+// inHand runs the write's handler with the write named on c (see Effect), and unnames it however the handler ends: a panic is
+// recovered in route, and the connection goes on.
+func (c *Conn) inHand(name, rid string, m Method, params map[string]any) (any, error) {
+	c.callName, c.callRID = name, rid
+	defer func() { c.callName, c.callRID = "", "" }()
+	return m.Handler(c, params)
 }
 
 // CommitThen is what an Effect function returns to commit its writes and still answer with Err.
