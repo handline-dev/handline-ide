@@ -7,6 +7,11 @@ test('a failed start reads as one plain line', () => {
   );
   expect(newer).toEqual({ newer: true, title: 'Handline needs an update', line: 'Data from a newer version' });
   expect(failureOf('Handline service silent for 2 minutes').line).toBe('Running, not responding');
+  expect(
+    failureOf(
+      'network listener address "100.1.2.3:7444": without -cert and -key the listener serves plain HTTP, which only a VPN interface address (100.64.0.0/10) or loopback may',
+    ).line,
+  ).toBe('Tailscale is off');
   expect(failureOf('the daemon exited (code 1)')).toEqual({
     newer: false,
     title: 'Handline could not start',

@@ -158,7 +158,7 @@ func listenNetwork(cfg Config, d *Daemon) (*netDoors, error) {
 		return nil, err
 	}
 	if cfg.plain() && chosenHosts(cfg.addressesHome()) == nil { // refused now, though the door opens only on demand
-		if err := checkPlainBind(cfg.Listen, cfg.ifaces); err != nil {
+		if err := checkPlainStart(cfg.Listen, cfg.ifaces); err != nil {
 			return nil, err
 		}
 	}
@@ -303,7 +303,8 @@ func (n *netDoors) wantAll(demand []string) (hosts []netAddress, specs map[strin
 		if a.Kind == "" && tailscaleV4.Contains(ip) {
 			a.Kind = kindTailscale
 		}
-		if demand == nil || listen == loopback || n.demanded(a, demand, names) { // loopback's is the desktop app's door
+		down := n.cfg.plain() && tailscaleV4.Contains(ip) && !n.tailscaleUp(ip) // the VPN is off: loopback serves, and the door opens when its address is back
+		if !down && (demand == nil || listen == loopback || n.demanded(a, demand, names)) { // loopback's is the desktop app's door
 			hosts = append(hosts, a)
 			specs[a.Host] = doorSpec{tls: !n.cfg.plain(), web: ip.IsLoopback() || a.Kind == kindTailscale || !n.cfg.plain()}
 		}
@@ -712,6 +713,23 @@ func plainAddr(listen string, ifaces func() ([]ifaceAddr, error)) (string, error
 		return "", err
 	}
 	return net.JoinHostPort(ips[0].String(), port), nil
+}
+
+// checkPlainStart is checkPlainBind for the start: a Tailscale-range address the VPN does not hold now passes, since the daemon then
+// serves loopback only and opens that door when the address returns (the door itself is checked by checkPlainBind when it binds).
+func checkPlainStart(addr string, ifaces func() ([]ifaceAddr, error)) error {
+	if host, _, err := net.SplitHostPort(addr); err == nil {
+		if ip := net.ParseIP(host); ip != nil && tailscaleV4.Contains(ip) {
+			return nil
+		}
+	}
+	return checkPlainBind(addr, ifaces)
+}
+
+// tailscaleUp says whether a VPN interface holds ip now.
+func (n *netDoors) tailscaleUp(ip net.IP) bool {
+	ips, _ := tailscaleIPs(n.cfg.ifaces)
+	return slices.ContainsFunc(ips, ip.Equal)
 }
 
 // checkPlainBind admits only an address of the Tailscale interface, or loopback for a local proxy such as `tailscale serve`.

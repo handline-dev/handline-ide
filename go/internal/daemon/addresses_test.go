@@ -374,7 +374,7 @@ func TestWithNothingToPickThePairingNamesTheListenDoor(t *testing.T) {
 
 func TestUnsetAddressesKeepADoorForTheDesktopAppThatIsListedNowhere(t *testing.T) {
 	t.Parallel()
-	n := &netDoors{cfg: Config{Home: t.TempDir(), Listen: "100.64.0.1:7443"}}
+	n := &netDoors{cfg: Config{Home: t.TempDir(), Listen: "100.64.0.1:7443", interfaces: fakeInterfaces(ia("utun3", "100.64.0.1"))}}
 	hosts, doors, _, _, chosen := n.want()
 	if chosen || len(hosts) != 1 || hosts[0].Host != "100.64.0.1" {
 		t.Fatalf("only the -listen host is listed: %v %v", hosts, chosen)
