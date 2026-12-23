@@ -122,3 +122,14 @@ for (const resume of ['live', 'replay'] as const) {
     }
   });
 }
+
+test('the tool-missing fixture names the tool to install and raises no login row', async () => {
+  const { daemon, client } = setup();
+  applySeeds(daemon, ['tool-missing']);
+  await client.start();
+  const need = (await client.call('agent.get', { agent: 'studio.notes' })).needs_login;
+  assert.deepEqual(need, { machine: RUNNER_NODE, vendor: 'claude', accounts: [], tool_missing: true });
+  const { turn } = await client.call('requests.view', {});
+  assert.equal(turn.filter((row) => row.source === 'login').length, 0);
+  client.close();
+});

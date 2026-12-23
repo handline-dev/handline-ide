@@ -1,6 +1,6 @@
 // An AI login a device misses: over the chat's message box while the agent cannot start without it, and the button of its row in Requests.
 import { useNavigation } from '@react-navigation/native';
-import { KeyRound, Plus } from 'lucide-react-native';
+import { Download, KeyRound, Plus } from 'lucide-react-native';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
 import { useLoginNeed, useWrite, type LoginNeed } from '@handline/app-data';
 import type { Account } from '@handline/client';
@@ -10,11 +10,17 @@ import { Txt } from '#src/ui/Txt.tsx';
 
 export function LoginCard({ need }: { need: LoginNeed }) {
   const theme = useTheme();
-  const { title, needs, running, failed } = useLoginNeed(need);
+  const { title, needs, running, failed, toolMissing } = useLoginNeed(need);
   return (
     <View style={[s.card, { backgroundColor: theme.raised }]}>
       <View style={s.line}>
-        {running ? <ActivityIndicator size="small" /> : <KeyRound size={18} color={theme.ink} />}
+        {running ? (
+          <ActivityIndicator size="small" />
+        ) : toolMissing ? (
+          <Download size={18} color={theme.ink} />
+        ) : (
+          <KeyRound size={18} color={theme.ink} />
+        )}
         <Txt kind="head" style={s.fill}>
           {running ? needs : title}
         </Txt>
@@ -25,7 +31,7 @@ export function LoginCard({ need }: { need: LoginNeed }) {
           {failed}
         </Txt>
       )}
-      {!running && <LoginButton need={need} />}
+      {!running && !toolMissing && <LoginButton need={need} />}
     </View>
   );
 }

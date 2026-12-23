@@ -36,6 +36,15 @@ export const LOGIN_SEEDS: Record<string, (d: FakeDaemon) => void> = {
     waiting(d, PINNED, { id: 9582, need: { machine: RUNNER_NODE, vendor: 'claude', accounts: ['beta'] }, pin: 'beta' });
     waiting(d, NO_ACCOUNT, { id: 9583, need: { machine: RUNNER_NODE, vendor: 'codex', accounts: [] } });
   },
+  // An owner's agent on a device without its tool: the daemon names the tool to install and offers no account.
+  'tool-missing': (d) => {
+    d.admin.lend({ id: 'd-studio', name: 'Studio', kind: 'mac', on: true });
+    addAgents(d, [NO_ACCOUNT]);
+    d.spaces.putOn(REMOTE, RUNNER_NODE);
+    const s = d.sessions.get(NO_ACCOUNT)!;
+    s.state = 'idle';
+    s.fx.view = { ...s.fx.view, needs_login: { machine: RUNNER_NODE, vendor: 'claude', accounts: [], tool_missing: true } };
+  },
   'move-login-needs': (d) => {
     d.accounts.usageMoved('beta', { machines: [SELF_NODE] });
     d.admin.lend({ id: 'd-studio', name: 'Studio', kind: 'mac', on: true });

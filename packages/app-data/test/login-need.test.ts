@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import type { Account } from '@handline/client';
-import { loggedInOn, loggingInOn } from '#src/index.ts';
+import { loggedInOn, loggingInOn, loginNeedText } from '#src/index.ts';
 
 const account = (over: Partial<Account>) =>
   ({ name: 'alpha', machines: [], login_state: 'ok', login: null, ...over }) as unknown as Account;
@@ -19,4 +19,14 @@ test("a running login is its machine's, the daemon's own when it names none", ()
   expect([loggingInOn(account({ login }), here), loggingInOn(account({ login }), mini)]).toEqual([true, false]);
   const there = account({ login: { ...login!, machine: 'mini' } });
   expect([loggingInOn(there, here), loggingInOn(there, mini)]).toEqual([false, true]);
+});
+
+test('a missing tool is to be installed; otherwise an account or its login is missing', () => {
+  const need = { machine: 'mini', vendor: 'claude', accounts: [] as string[] };
+  expect(loginNeedText({ ...need, tool_missing: true }, 'Mini')).toEqual({
+    missing: 'Install Claude Code on Mini',
+    needs: 'Install Claude Code',
+  });
+  expect(loginNeedText(need, 'Mini').missing).toBe('Mini needs a Claude account');
+  expect(loginNeedText({ ...need, accounts: ['alpha'] }, 'Mini').needs).toBe('Needs a Claude login');
 });

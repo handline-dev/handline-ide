@@ -18,6 +18,8 @@ export type LoginStarted = { account: string; started: Methods['account.login'][
 
 const TOOL: Record<string, string> = { claude: 'Claude', codex: 'Codex' };
 export const toolName = (vendor: string): string => TOOL[vendor] ?? vendor;
+/** The program to install: Claude's is Claude Code, so it is not read as the desktop app. */
+const CLI: Record<string, string> = { claude: 'Claude Code', codex: 'Codex' };
 
 /** Whether the account is logged in on that device. The daemon's own login may still be unread, which is no missing one. */
 export const loggedInOn = (a: Account, node: Pick<Node, 'id' | 'self'>): boolean =>
@@ -45,6 +47,17 @@ export function useAccountsThere(agent: string, current?: string | null): Accoun
   return accounts.filter((a) => a.name === current || (!!device && loggedInOn(a, device)));
 }
 
+/** What a need says of itself on the device `name`: a missing tool is to be installed first, else an account or its login is missing. */
+export function loginNeedText(need: LoginNeed, name: string): { missing: string; needs: string } {
+  const tool = toolName(need.vendor);
+  if (need.tool_missing) {
+    const cli = CLI[need.vendor] ?? tool;
+    return { missing: `Install ${cli} on ${name}`, needs: `Install ${cli}` };
+  }
+  const what = `${tool} ${need.accounts.length ? 'login' : 'account'}`;
+  return { missing: `${name} needs a ${what}`, needs: `Needs a ${what}` };
+}
+
 /** What a missing login shows: its title, the accounts that would do, best first, the one logging in on the device now (started on any of
  * the person's devices), and why the last login of one of them there failed. */
 export function useLoginNeed(need: LoginNeed) {
@@ -55,8 +68,7 @@ export function useLoginNeed(need: LoginNeed) {
   const there = device ? accounts.filter((a) => newestOn(a, device)) : [];
   const running = there.find(loginRunning);
   const failed = there.find((a) => a.login?.state === 'failed')?.login;
-  const what = `${toolName(need.vendor)} ${need.accounts.length ? 'login' : 'account'}`;
-  const missing = `${name} needs a ${what}`;
+  const { missing, needs } = loginNeedText(need, name);
   return {
     device: name,
     accounts,
@@ -65,7 +77,11 @@ export function useLoginNeed(need: LoginNeed) {
     /** The title where the running login is told in its own line. */
     missing,
     /** The same where the device is already named. */
-    needs: running ? `Logging in to ${running.label}` : `Needs a ${what}`,
+    needs: running ? `Logging in to ${running.label}` : needs,
+    /** The tool is not installed there: a login waits for it, so no card offers one. */
+    toolMissing: !!need.tool_missing,
+    /** The device is the one this app's daemon runs on, where Install can put the tool in. */
+    here: !!device?.self,
     /** Why no login can start there now. */
     offline: device && !device.online ? `${name} is offline` : undefined,
     failed: failed && !running ? `Login failed: ${failed.reason ?? ''}` : undefined,
