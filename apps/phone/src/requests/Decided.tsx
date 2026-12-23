@@ -1,6 +1,6 @@
 // What the person decided, under what waits on them: a task they answered, a proposal they settled, a warning they dismissed.
 import { useNavigation } from '@react-navigation/native';
-import { Bell, Check, Undo2, type LucideIcon } from 'lucide-react-native';
+import { Bell, Check, Undo2, X, type LucideIcon } from 'lucide-react-native';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { agoOrDate, previewText } from '@handline/app-core/shared';
 import { decidedSaid, proposalSaid, useDirectory, useNameOf, useProposalWords } from '@handline/app-data';
@@ -11,7 +11,8 @@ import { Face } from '#src/ui/Face.tsx';
 import { SIDE, useTheme } from '#src/ui/theme.ts';
 import { Txt } from '#src/ui/Txt.tsx';
 
-export const decidedKey = (d: RequestsDecision) => `decided:${d.kind}:${d.task?.id ?? d.proposal?.id ?? `${d.warning?.id}@${d.at}`}`;
+export const decidedKey = (d: RequestsDecision) =>
+  `decided:${d.kind}:${d.task?.id ?? d.proposal?.id ?? d.request?.task ?? `${d.warning?.id}@${d.at}`}`;
 
 type Row = { who: string | null; title: string; line: string; icon?: LucideIcon; ok?: boolean; open?: () => void };
 
@@ -19,7 +20,7 @@ function useRow(d: RequestsDecision): Row {
   const nav = useNavigation();
   const dir = useDirectory();
   const words = useProposalWords();
-  const { task, proposal, warning } = d;
+  const { task, proposal, warning, request } = d;
   if (task) {
     const { ok, line } = decidedSaid(task, (text) => previewText(dir, text));
     const icon = ok === undefined ? undefined : ok ? Check : Undo2;
@@ -41,6 +42,16 @@ function useRow(d: RequestsDecision): Row {
       icon: said ? PROPOSAL_ICON[said.mark] : undefined,
       ok: said?.mark === 'ok',
       open: () => nav.navigate('Item', { row: `turn:proposal:${proposal.id}` }),
+    };
+  }
+  if (request) {
+    const word = request.state === 'done' ? 'Done' : 'Discarded';
+    return {
+      who: request.by,
+      title: request.title,
+      line: request.line ? `${word} · ${request.line}` : word,
+      icon: request.state === 'done' ? Check : X,
+      open: () => nav.navigate('Task', { task: request.task }),
     };
   }
   return { who: null, title: warning?.title ?? '', line: 'Dismissed' };
