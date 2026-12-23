@@ -198,6 +198,9 @@ func TestATaskGetAndTheTaskListSayWhatTheTaskSpent(t *testing.T) {
 	if one["spent_usd"] != 3.0 || spend["minutes"] != 1.0 || spend["by_agent"].(map[string]float64)["bob"] != 3 {
 		t.Fatalf("%v %v", one["spent_usd"], spend)
 	}
+	if raw, _ := json.Marshal(spend["unpriced_tokens"]); string(raw) != `{"input":0,"output":0,"cache_read":0,"cache_write":0}` {
+		t.Fatalf("unpriced_tokens %s", raw)
+	}
 	list, err := e.tasksList(&rpc.Conn{Caller: rpc.Caller{Role: "owner"}}, map[string]any{})
 	if err != nil {
 		t.Fatal(err)

@@ -947,7 +947,7 @@ func (e *Env) taskGet(c *rpc.Conn, params map[string]any) (any, error) {
 	task["spend"] = nil
 	if s := spent[*tid]; s != nil {
 		task["spent_usd"] = s.USD
-		task["spend"] = map[string]any{"usd": s.USD, "minutes": s.Minutes, "by_agent": s.ByAgent, "by_model": s.ByModel}
+		task["spend"] = map[string]any{"usd": s.USD, "minutes": s.Minutes, "by_agent": s.ByAgent, "by_model": s.ByModel, "unpriced_tokens": s.UnpricedTokens}
 	}
 	reqs, err := query(e.DB, "SELECT r.* FROM requests r JOIN task_requests l ON l.request_id = r.id WHERE l.task_id = ? ORDER BY r.id", *tid)
 	if err != nil {
