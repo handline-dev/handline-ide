@@ -17,6 +17,8 @@ export {
 } from '#src/chat.ts';
 export { BANG_FROM, type RunOutcome, bangOf, commandOf, commandRisk, commandSteps, runCommand, runLine, runOutcome } from '#src/command.ts';
 export { count } from '#src/count.ts';
+export { nextWord, zoneNote } from '#src/schedule-words.ts';
+export { allowancesOf } from '#src/sandbox-allow.ts';
 export { attachmentOf, findImageRefs, withImages } from '#src/images.ts';
 export { chorded, letterOf, onlyMods } from '#src/keys.ts';
 export { type ShortcutId, SHORTCUTS, isShortcut, keyLabel, keysOf } from '#src/shortcuts.ts';

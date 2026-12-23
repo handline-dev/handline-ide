@@ -1,15 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { nextWord, offsetWord, zoneNote } from '#src/settings/data/schedules.ts';
+import { nextWord, zoneNote } from '@handline/app-core/shared';
 
 const CLOCK = 'Runs on';
 
 describe('the zone a schedule runs in', () => {
   it('writes an offset as people do, east and west, with its minutes when it has them', () => {
-    expect(offsetWord(540)).toBe('UTC+9');
-    expect(offsetWord(0)).toBe('UTC+0');
-    expect(offsetWord(-480)).toBe('UTC-8');
-    expect(offsetWord(330)).toBe('UTC+5:30');
-    expect(offsetWord(-210)).toBe('UTC-3:30');
+    const offset = (offset_min: number) =>
+      zoneNote({ name: '', offset_min }, offset_min + 60)
+        ?.replace(`${CLOCK} `, '')
+        .split(' ')[0];
+    expect([540, 0, -480, 330, -210].map(offset)).toEqual(['UTC+9', 'UTC+0', 'UTC-8', 'UTC+5:30', 'UTC-3:30']);
   });
   it('says nothing to a reader in the machine zone, and names the machine clock to one elsewhere', () => {
     expect(zoneNote({ name: 'KST', offset_min: 540 }, 540)).toBeUndefined();

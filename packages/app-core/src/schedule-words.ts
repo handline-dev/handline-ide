@@ -1,11 +1,11 @@
 // What the list of schedules says about time: a schedule's own times are the daemon machine's, and Next and Last the reader's.
-import { APP_LOCALE } from '@handline/app-core/shared';
+import { APP_LOCALE } from '#src/time.ts';
 import type { Methods } from '@handline/client';
 
 type Zone = Methods['schedules.list']['result']['zone'];
 
 /** A zone's distance from UTC as people write it: UTC+9, UTC-3:30. */
-export function offsetWord(min: number): string {
+function offsetWord(min: number): string {
   const [h, m] = [Math.floor(Math.abs(min) / 60), Math.abs(min) % 60];
   return `UTC${min < 0 ? '-' : '+'}${h}${m ? `:${String(m).padStart(2, '0')}` : ''}`;
 }

@@ -2,6 +2,7 @@
 import { createNavigationContainerRef, type LinkingOptions } from '@react-navigation/native';
 import { Linking } from 'react-native';
 import type { LoginNeed } from '@handline/app-data';
+import type { Part } from '#src/agent/AgentPart.tsx';
 import { inviteLinkOf, isPairingLink } from '#src/pairingLink.ts';
 
 // A type, as React Navigation asks: an interface is not a param list to it.
@@ -13,6 +14,9 @@ export type Screens = {
   Item: { row: string };
   /** A chat, by its agent's key. */
   Chat: { agent: string };
+  /** An agent's settings, by its key, and one list or editor of them. */
+  AgentSettings: { agent: string };
+  AgentPart: { agent: string; part: Part };
   Task: { task: number };
   /** A file's change in `task`, or the file itself as `agent` has it. */
   File: { path: string; task?: number; agent?: string };

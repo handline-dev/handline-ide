@@ -7,7 +7,17 @@ import { useTheme } from '#src/ui/theme.ts';
 import { Txt } from '#src/ui/Txt.tsx';
 
 /** An agent in a screen's header: its face and name over `line`, or over what it does. */
-export function HeaderAgent({ who, line, open }: { who: string | null; line?: string; open?: () => void }) {
+export function HeaderAgent({
+  who,
+  line,
+  open,
+  opens = 'Chat with',
+}: {
+  who: string | null;
+  line?: string;
+  open?: () => void;
+  opens?: string;
+}) {
   const theme = useTheme();
   const nameOf = useNameOf();
   const tagOf = useTagOf();
@@ -19,7 +29,7 @@ export function HeaderAgent({ who, line, open }: { who: string | null; line?: st
       style={s.row}
       accessible
       accessibilityRole={open && who ? 'button' : 'header'}
-      accessibilityLabel={open && who ? `Chat with ${tagOf(who)}` : undefined}
+      accessibilityLabel={open && who ? `${opens} ${tagOf(who)}` : undefined}
       onPress={open}
     >
       {who && <Face who={who} size={32} />}

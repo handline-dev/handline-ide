@@ -1,39 +1,22 @@
 // Settings › Agents › one agent: its sandbox switch and what the sandbox lets it do, one removable row per sandbox_allow entry.
 import { useAgentDetail } from '@handline/app-data';
 import { FolderPen, Globe, ShieldCheck, SquareTerminal, X, type LucideIcon } from 'lucide-react';
-import { day } from '@handline/app-core/shared';
+import { allowancesOf, day } from '@handline/app-core/shared';
 import { Row, Section } from '#src/settings/RegistryRow.tsx';
 import { useSetOne } from '#src/settings/data/setOne.ts';
 import { IconButton } from '#src/ui/IconButton.tsx';
 import { toastFailed } from '#src/ui/toastFailed.ts';
 import { Toggle } from '#src/ui/Toggle.tsx';
 
-/** One line of sandbox_allow, `<day> <kind> <value>`, as the daemon keeps it. */
-type Kind = 'host' | 'command' | 'write' | 'cert';
-export type Allowance = { line: string; day: string; kind: Kind; value: string };
-
 /** Each kind's icon and word; the certificate entry reads as a sentence and needs no word. */
-const KIND: Record<Kind, { icon: LucideIcon; word: string }> = {
+type Allowance = ReturnType<typeof allowancesOf>[number];
+
+const KIND: Record<Allowance['kind'], { icon: LucideIcon; word: string }> = {
   host: { icon: Globe, word: 'May reach' },
   command: { icon: SquareTerminal, word: 'Runs outside the sandbox' },
   write: { icon: FolderPen, word: 'May write' },
   cert: { icon: ShieldCheck, word: '' },
 };
-
-/** The list's entries in order; a line that does not read as one is left out, as the daemon leaves it out. */
-export function allowancesOf(text: string): Allowance[] {
-  return text.split('\n').flatMap((l) => {
-    const m = /^(?<day>\d{4}-\d{2}-\d{2}) (?<kind>host|command|write|cert)(?: (?<value>.+))?$/.exec(l.trim())?.groups;
-    return m ? [{ line: l.trim(), day: m.day, kind: m.kind as Kind, value: m.value ?? '' }] : [];
-  });
-}
-
-/** The list with `line` taken out, one entry per line. */
-export const without = (text: string, line: string) =>
-  allowancesOf(text)
-    .filter((a) => a.line !== line)
-    .map((a) => a.line)
-    .join('\n');
 
 const words = (a: Allowance) => (a.kind === 'cert' ? 'Go tools: macOS certificate check' : a.value);
 
@@ -46,7 +29,7 @@ export function Sandbox({ agent }: { agent: string }) {
   const text = settings.sandbox_allow ?? '';
   const allowed = allowancesOf(text);
   const remove = (a: Allowance) =>
-    void set.setAsync('sandbox_allow', without(text, a.line), { agent }).catch((e: unknown) => toastFailed('Did not remove', e));
+    void set.setAsync('sandbox_allow', a.rest, { agent }).catch((e: unknown) => toastFailed('Did not remove', e));
   return (
     <Section title="Sandbox">
       <Row

@@ -41,7 +41,9 @@ export function Conversation({ route }: StaticScreenProps<{ agent: string }>) {
   const { agent } = route.params;
   const nav = useNavigation();
   useLayoutEffect(() => {
-    nav.setOptions({ headerTitle: () => <HeaderAgent who={agent} /> }); // the stack's options, which the app's list of screens does not type
+    nav.setOptions({
+      headerTitle: () => <HeaderAgent who={agent} opens="Settings of" open={() => nav.navigate('AgentSettings', { agent })} />,
+    }); // the stack's options, which the app's list of screens does not type
   }, [nav, agent]);
   const prompt = useAgentDetail(agent).data?.prompt;
   const a = usePromptAnswer(agent, prompt ?? NONE);

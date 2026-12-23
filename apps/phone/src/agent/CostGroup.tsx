@@ -1,0 +1,136 @@
+// The agent's own values that the owner changes (settings.list's surfaced ones), as Settings' lines: a choice opens the iOS menu in place, a switch flips.
+import { MenuView, type MenuAction } from '@expo/ui/community/menu';
+import { ChevronsUpDown } from 'lucide-react-native';
+import { useState } from 'react';
+import { StyleSheet, Switch, View } from 'react-native';
+import { effortLabel, listedModel, modelGroups, modelParts, modelWord, toolOfModel, type ToolModel } from '@handline/app-core/shared';
+import { EFFORTS, useAgentOptions, useRead, useWrite, type ReadResult } from '@handline/app-data';
+import { Group, Label, Line } from '#src/settings/Group.tsx';
+import { useTheme } from '#src/ui/theme.ts';
+import { Txt } from '#src/ui/Txt.tsx';
+
+type Item = NonNullable<ReadResult<'settings.list'>['data']>['settings'][number];
+
+const RESET = 'reset';
+const SHOWN = (s: Item) => !!s.surface && s.scopes.includes('agent');
+/** Compaction is part of what the agent costs. */
+const GROUP = (s: Item) => (s.group === 'Compaction' ? 'Cost' : s.group);
+
+export function CostGroups({ agent }: { agent: string }) {
+  const list = (useRead('settings.list', { agent }).data?.settings ?? []).filter(SHOWN);
+  return (
+    <>
+      {[...new Set(list.map(GROUP))].map((g) => {
+        const lines = list.filter((s) => GROUP(s) === g);
+        return (
+          <View key={g}>
+            <Label text={g.toUpperCase()} />
+            <Group>
+              {lines.map((s, i) => (
+                <SettingLine key={s.key} s={s} agent={agent} last={i === lines.length - 1} />
+              ))}
+            </Group>
+          </View>
+        );
+      })}
+    </>
+  );
+}
+
+function SettingLine({ s, agent, last }: { s: Item; agent: string; last: boolean }) {
+  const theme = useTheme();
+  const [width, setWidth] = useState(0);
+  const set = useWrite('setting.set');
+  const options = useAgentOptions(agent);
+  const put = (value: unknown) => set.mutate({ key: s.key, value, agent });
+  const reset = () => set.mutate({ key: s.key, agent, reset: true });
+  const compaction = s.key === 'compact_at_task_end';
+  if (s.kind === 'bool' && !compaction)
+    return (
+      <Line
+        label={s.label}
+        sub={s.differs ? 'Changed · tap to reset' : undefined}
+        onPress={s.differs ? reset : undefined}
+        end={
+          <Switch value={s.value === true} disabled={set.isPending} onValueChange={put} trackColor={{ true: theme.ok }} style={st.switch} />
+        }
+        last={last}
+      />
+    );
+  const now = s.value == null ? '' : String(s.value);
+  const compactions = [
+    { id: 'true', title: 'At task end' },
+    { id: 'false', title: 'At turn end' },
+  ];
+  const models = options.data?.tool_models ?? [];
+  const isModel = s.key === 'model';
+  const actions: MenuAction[] = compaction
+    ? compactions.map((c) => ({ ...c, state: c.id === now ? 'on' : 'off' }))
+    : isModel
+      ? modelActions({ models, tools: options.data?.tools ?? [], now })
+      : [...new Set([now, ...(s.choices ?? []).map(String)])].map((v) => ({
+          id: v,
+          title: v && s.key === 'effort' ? effortLabel(v) : v || 'None',
+          state: v === now ? 'on' : 'off',
+        }));
+  if (s.differs) actions.push({ id: RESET, title: 'Back to default', image: 'arrow.counterclockwise' });
+  const shown = compaction
+    ? (compactions.find((c) => c.id === now)?.title ?? 'At turn end')
+    : isModel
+      ? modelShown(now, models)
+      : valueShown(s.key, now);
+  // The menu's host sizes its trigger to its content, so the row is given the width of the group it sits in.
+  return (
+    <View onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>
+      <MenuView
+        actions={actions}
+        style={{ width }}
+        onPressAction={({ nativeEvent }) =>
+          nativeEvent.event === RESET ? reset() : put(compaction ? nativeEvent.event === 'true' : nativeEvent.event)
+        }
+      >
+        <View pointerEvents="none" style={{ width }}>
+          <Line
+            label={compaction ? 'Compaction' : s.label}
+            sub={s.differs ? 'Changed' : undefined}
+            end={
+              <View style={st.value}>
+                <Txt tone="muted" numberOfLines={1} style={st.text}>
+                  {shown}
+                </Txt>
+                <ChevronsUpDown size={16} color={theme.muted} />
+              </View>
+            }
+            last={last}
+          />
+        </View>
+      </MenuView>
+    </View>
+  );
+}
+
+const modelShown = (now: string, models: ToolModel[]) => (now ? modelWord(now, listedModel(models, now)) : 'None');
+const valueShown = (key: string, now: string) => (key === 'effort' && now ? effortLabel(now) : now || 'None');
+
+/** The model menu: each tool's short list, the rest under More models; a tool is named only where more than one shows. */
+function modelActions({ models, tools, now }: { models: ToolModel[]; tools: string[]; now: string }): MenuAction[] {
+  const own = now ? toolOfModel(models, now) : 'claude';
+  const groups = modelGroups({ models, tools, own, model: now || null, efforts: EFFORTS });
+  const current = listedModel(models, now)?.id ?? now;
+  const item = (m: ToolModel): MenuAction => {
+    const { name, version } = modelParts(m.id, m);
+    return { id: m.id, title: version ? `${name} ${version}` : name, state: m.id === current ? 'on' : 'off' };
+  };
+  const named = groups.length > 1;
+  const short = groups.flatMap((g) =>
+    named ? [{ id: `tool:${g.tool}`, title: g.title, displayInline: true, subactions: g.short.map(item) }] : g.short.map(item),
+  );
+  const more = groups.flatMap((g) => g.more);
+  return more.length ? [...short, { id: 'more', title: 'More models', subactions: more.map(item) }] : short;
+}
+
+const st = StyleSheet.create({
+  switch: { alignSelf: 'center' },
+  value: { flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 1 },
+  text: { flexShrink: 1 },
+});
