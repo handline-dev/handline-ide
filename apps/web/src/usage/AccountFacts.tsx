@@ -12,7 +12,6 @@ import { AgentStack, useAccountAgents } from '#src/usage/AgentStack.tsx';
 import { AccountEmail } from '#src/usage/AccountEmail.tsx';
 import { MachineChips } from '#src/usage/MachineChips.tsx';
 import { StopFoot } from '#src/usage/StopTime.tsx';
-import { accountAhead } from '#src/usage/pace.ts';
 import { ToolMark } from '#src/usage/ToolMark.tsx';
 import { lookOf } from '#src/usage/tools.ts';
 import { useRunsShort } from '#src/usage/usePace.ts';
@@ -20,8 +19,8 @@ import { useAccountWindows } from '#src/usage/useAccountWindows.ts';
 import { UsageBar, weekTone } from '#src/usage/UsageBar.tsx';
 
 const FIVE_HOURS = 5 * 3_600_000;
-/** 5-hour and Week share the room; Agents keeps enough for its label and "64 working" on one line. */
-const COLUMNS = { gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1fr) 8rem' };
+/** 5-hour and Week share the room; Agents keeps enough for its label and "64 working" on one line. Narrow, one under the other. */
+const COLUMNS = 'usage-cols gap-y-1.5';
 
 /** The day a subscription ends, as "Nov 30"; null when it does not end. */
 function endsOn(a: Account): string | null {
@@ -57,7 +56,6 @@ export function AccountFacts({
   const noShort = short.none || (short.spanMs === FIVE_HOURS && mine?.five_hour === false);
   const unused = unusedLine(mine?.forecast, until(mine?.forecast?.at));
   const weekShort = useRunsShort(a.vendor);
-  const pace = useAccountUsage().data?.accounts.find((u) => u.name === a.name)?.pace;
   const look = lookOf(a.vendor);
   const unread = (a.age_s ?? null) === null && !a.five_hour && !a.weekly;
   const readFoot = useReadFoot({ readAt: budget?.read_at, resetsAt: long.w?.resets_at });
@@ -108,7 +106,7 @@ export function AccountFacts({
       </div>
       {/* One grid for every row, whatever it holds, so the columns line up from row to row. */}
       {bars && !out && (
-        <div className="grid min-w-0 flex-1 gap-x-4" style={COLUMNS}>
+        <div className={`grid min-w-0 flex-1 gap-x-4 ${COLUMNS}`}>
           <div className="min-w-0">
             <UsageBar
               stacked
@@ -132,11 +130,10 @@ export function AccountFacts({
               none={long.none}
               fill={look.fill}
               foot={look.atTurns ? readFoot : unused}
-              lead={accountAhead(pace)}
               tone={weekTone(long.w, weekShort)}
             />
           </div>
-          <div className="min-w-0">
+          <div className={`min-w-0 ${a.agents.length ? '' : 'hidden @md:block'}`}>
             <AgentsBar account={a} held={held} />
           </div>
         </div>

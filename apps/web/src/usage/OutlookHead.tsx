@@ -1,10 +1,9 @@
 // The words over the week graph: a line per tool (its pace and its money), then what goes unused at the resets.
-import { budgetLeftWords, creditsMonthWords, creditsThenWords, poolRunsOut, resetAfter, unusedAtResets } from '@handline/app-core/usage';
+import { creditsMonthWords, creditsThenWords, poolRunsOut, resetAfter, unusedAtResets } from '@handline/app-core/usage';
 import type { CSSProperties, ReactNode } from 'react';
-import { clockOrDay } from '@handline/app-core/shared';
 import { dayClock } from '@handline/app-core/shared';
 import { unusedWords } from '#src/usage/toolOutlook.ts';
-import { RUNS_SHORT_TEXT, type Pace } from '#src/usage/pace.ts';
+import type { Pace } from '#src/usage/pace.ts';
 import { ToolMark } from '#src/usage/ToolMark.tsx';
 import { lookOf, type ToolView } from '#src/usage/tools.ts';
 import { useToolPaces } from '#src/usage/usePace.ts';
@@ -24,7 +23,7 @@ export function OutlookHead({ tools, range }: { tools: ToolView[]; range: ReactN
     <div className={HEAD}>
       <div className="flex min-w-0 flex-col">
         {named.map((t) => (
-          <ToolLine key={t.vendor} t={t} out={t.out} pace={paces.find((p) => p.vendor === t.vendor)?.pace ?? null} />
+          <ToolLine key={t.vendor} t={t} pace={paces.find((p) => p.vendor === t.vendor)?.pace ?? null} />
         ))}
         {!tools.length && <strong className="h-7 text-xl font-semibold text-fg">No reading yet</strong>}
         <NextLine tools={named} />
@@ -85,16 +84,9 @@ function nextWords({ outlook, out }: ToolView & { out: string | null }): string 
   return then || creditsMonthWords(outlook.budget.extra_spent);
 }
 
-/** The pace, and when the week runs out: a time says all that "Runs short" does. */
-function paceAndEnd(pace: Pace, out: string | null): string {
-  if (!out) return pace.text;
-  const when = dayClock(out);
-  return pace.text === RUNS_SHORT_TEXT ? `Runs out ${when}` : `${pace.text} · runs out ${when}`;
-}
-
-/** "Claude · 8% behind pace  $32.68 of $55.39 left this week". */
-function ToolLine({ t, out, pace }: { t: ToolView; out: string | null; pace: Pace | null }) {
-  const money = budgetLeftWords(t.outlook?.budget);
+/** "Claude · On pace  lasts to reset Sat 11:00": the tool's head by its state, and under it (narrow) or beside it what follows. */
+function ToolLine({ t, pace }: { t: ToolView; pace: Pace | null }) {
+  const tone = pace?.tone === 'danger' ? 'text-danger' : pace?.tone === 'warn' ? 'text-warning-text' : 'text-success';
   return (
     <div className={TOOL}>
       <strong className="flex h-7 min-w-0 items-center gap-2 text-xl font-semibold text-fg tabular-nums">
@@ -103,16 +95,15 @@ function ToolLine({ t, out, pace }: { t: ToolView; out: string | null; pace: Pac
           {lookOf(t.vendor).name}
           {' · '}
           {pace ? (
-            <span className={pace.ahead ? 'text-warning-text' : undefined}>{paceAndEnd(pace, out)}</span>
+            <span className={tone}>{pace.head}</span>
           ) : (
             <span className="font-normal text-muted">{t.outlook?.read_at ? 'No current reading' : 'No reading yet'}</span>
           )}
-          {pace && t.readAt && <span className="font-normal text-muted">{` · read ${clockOrDay(t.readAt)}`}</span>}
         </span>
       </strong>
-      {/* In a narrow pane its line is kept with no money too, as the loading head has it. */}
-      <span title={money ?? undefined} className="h-5 min-w-0 truncate text-sm text-muted tabular-nums">
-        {money}
+      {/* In a narrow pane its line is kept with none too, as the loading head has it. */}
+      <span title={pace?.detail || undefined} className="h-5 min-w-0 truncate text-sm text-muted tabular-nums">
+        {pace?.detail}
       </span>
     </div>
   );

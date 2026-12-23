@@ -33,12 +33,10 @@ export function Segmented<T extends string>({
           aria-checked={o === value}
           disabled={disabled}
           onClick={() => onChange(o)}
-          title={icon ? word(o) : undefined}
           className={`flex h-6 items-center justify-center gap-1.5 rounded-sm px-2 ${fill ? 'flex-1' : ''} text-xs text-muted enabled:hover:text-fg disabled:opacity-50 aria-checked:bg-bg aria-checked:text-fg`}
         >
           {icon?.(o)}
-          {/* With an icon, a narrow bar (its parent an @container) shows the icon alone and the word on hover. */}
-          <span className={icon ? 'hidden @lg:inline' : undefined}>{word(o)}</span>
+          <span>{word(o)}</span>
         </button>
       ))}
     </div>

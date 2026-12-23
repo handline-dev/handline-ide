@@ -27,7 +27,6 @@ export function UsageBar({
   stacked,
   none,
   foot,
-  lead,
   tone: shownTone,
   fill,
 }: {
@@ -38,8 +37,6 @@ export function UsageBar({
   fill?: string;
   /** Said under a stacked bar in place of when it resets (an account's guessed week loss names its reset itself). */
   foot?: ReactNode;
-  /** Said in amber before a stacked bar's figure: how far the window runs ahead of its pace. */
-  lead?: string | null;
   /** The account has no such window at all (an Ultra's 5-hour): said in words, with no bar; `true` is "No limit". */
   none?: boolean | string;
   w: Window | null;
@@ -63,11 +60,10 @@ export function UsageBar({
   const unread = read.kind === 'none';
   const now = left == null || pct == null ? null : Math.min(100, Math.max(0, (1 - left / span) * 100));
   return (
-    <div className="flex flex-col gap-1">
-      <div className="flex justify-between gap-2 text-xs">
-        <span className="shrink-0 text-muted">{name}</span>
-        <span className="truncate whitespace-nowrap text-fg tabular-nums">
-          {stacked && lead && <span className="text-warning-text">{`${lead} · `}</span>}
+    <div className={`flex flex-col gap-1 ${NARROW_LINE}`}>
+      <div className="flex justify-between gap-2 text-xs @max-md:contents">
+        <span className="shrink-0 text-muted @max-md:order-1">{name}</span>
+        <span className="truncate whitespace-nowrap text-fg tabular-nums @max-md:order-3">
           {stale && (
             <span role="img" aria-label={stale} className="mr-1 inline-flex align-middle text-muted" title={stale}>
               <Clock size={12} aria-hidden />
@@ -77,7 +73,7 @@ export function UsageBar({
           {!stacked && pct != null && resets && <span className="text-muted">{` · resets in ${resets}`}</span>}
         </span>
       </div>
-      <div className={`relative h-1.5 rounded-full bg-border ${stale ? 'bar-stale' : ''}`}>
+      <div className={`relative h-1.5 rounded-full bg-border @max-md:order-2 ${stale ? 'bar-stale' : ''}`}>
         <div
           className={`h-full rounded-full ${tone === 'ok' && fill ? fill : toneFill(tone)} ${stale ? 'opacity-40' : ''}`}
           style={{ width: `${Math.min(100, pct ?? 0)}%` }}
@@ -92,7 +88,7 @@ export function UsageBar({
       </div>
       {stacked && (
         <span
-          className={`min-h-4 truncate text-xs ${high ? 'text-warning-text' : 'text-muted'}`}
+          className={`min-h-4 truncate text-xs @max-md:order-4 @max-md:whitespace-nowrap ${high ? 'text-warning-text' : 'text-muted'}`}
           title={typeof foot === 'string' ? foot : undefined}
         >
           {unread ? 'No reading yet' : (foot ?? (pct != null && resets ? `resets in ${resets}` : ''))}
@@ -102,9 +98,12 @@ export function UsageBar({
   );
 }
 
+/** Narrow, a stacked bar is one line: its name, the bar, the figure and when it resets, so nothing is cut. */
+const NARROW_LINE = 'usage-line';
+
 function NoWindow({ name, word, stacked }: { name: string; word: string; stacked?: boolean }) {
   return (
-    <div className="flex flex-col gap-1">
+    <div className="flex flex-col gap-1 @max-md:hidden">
       <div className="flex justify-between gap-6 text-xs">
         <span className="text-muted">{name}</span>
         <span className="whitespace-nowrap text-muted">{word}</span>
