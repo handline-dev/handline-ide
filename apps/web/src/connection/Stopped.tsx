@@ -1,4 +1,4 @@
-import { ChevronRight, Download, House, Link, Play, RotateCw, UserX } from 'lucide-react';
+import { ChevronRight, Download, House, Link, Play, RotateCw } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import type { ShellDaemon, ShellUpdate } from '@handline/app-core/shared';
 import { shell } from '#src/shell.ts';
@@ -10,6 +10,7 @@ import { Disclosure } from '#src/ui/Disclosure.tsx';
 import { failureOf, updateStep } from '#src/connection/failure.ts';
 import { useShellUpdate } from '#src/sidebar/UpdateButton.tsx';
 import { ModalFrame, StandingModal } from '#src/ui/modal.tsx';
+import { removedBy, removedTitle } from '#src/connection/removed.ts';
 import { joinWithLink } from '#src/connection/join.tsx';
 
 /** The desktop app's daemon, as its shell says it; null outside the shell. While `reloadWhenUp`, the page loads again once the daemon
@@ -106,40 +107,31 @@ function Removed({ cluster, who, when, onJoin }: { cluster: string; who?: string
     const r = await shell()?.leaveCluster?.('');
     if (r && !r.ok) throw new Refused(r.message);
   };
-  const by = [who && `${who} removed you`, when].filter(Boolean).join(' · ');
   return (
-    <main className="flex h-full min-h-screen items-center justify-center bg-bg p-6">
-      <div className="flex w-full max-w-xl flex-col items-center gap-8 rounded-xl border border-border bg-bg px-12 py-20 text-center">
-        <UserX size={56} className="text-muted" />
-        <div className="flex flex-col gap-1">
-          <h1 className="text-2xl font-semibold text-fg">{cluster ? `Removed from ${cluster}` : 'Removed from the cluster'}</h1>
-          {by && <p className="text-sm text-muted">{by}</p>}
-        </div>
-        <div className="flex w-full max-w-sm flex-col gap-3">
-          {onJoin ? (
-            <Button variant="primary" icon={<Link />} autoFocus onClick={onJoin} className="w-full justify-center">
+    <StandingModal>
+      <ModalFrame
+        title={removedTitle(cluster)}
+        description={`${removedBy(who, when)}${onJoin ? 'Join again with a new link.' : 'Use it on its own, or join another cluster with a link.'}`} // copy-ok: a removal is explained in full sentences
+        size="sm"
+        footer={
+          onJoin ? (
+            <Button variant="primary" icon={<Link />} autoFocus onClick={onJoin}>
               Join with a link
             </Button>
           ) : (
-            <>
-              <Button
-                variant="primary"
-                icon={<House />}
-                autoFocus
-                busy={leaving.busy}
-                onClick={() => void leaving.go(leaveIt)}
-                className="w-full justify-center"
-              >
+            // Stacked: side by side, the two long names crowd each other.
+            <div className="flex w-full flex-col gap-2 [&>*]:justify-center">
+              <Button variant="primary" icon={<House />} autoFocus busy={leaving.busy} onClick={() => void leaving.go(leaveIt)}>
                 Use this Mac on its own
               </Button>
-              <Button icon={<Link />} disabled={leaving.busy} onClick={() => void joinWithLink()} className="w-full justify-center">
+              <Button icon={<Link />} disabled={leaving.busy} onClick={() => void joinWithLink()}>
                 Join another cluster
               </Button>
-            </>
-          )}
-        </div>
-      </div>
-    </main>
+            </div>
+          )
+        }
+      />
+    </StandingModal>
   );
 }
 

@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { afterEach, expect, it, vi } from 'vitest';
 import type { ShellDaemon } from '@handline/app-core/shared';
 import { Stopped } from '#src/connection/Stopped.tsx';
+import { ModalHost } from '#src/ui/modal.tsx';
 
 const render = async (node: React.ReactNode) => {
   const el = document.createElement('div');
@@ -30,4 +31,20 @@ it('a service starting still shows the spinner', async () => {
   const el = await render(<Stopped text="Starting Handline…" daemon={daemon('starting')} waiting />);
   expect(el.querySelector('[role="status"]')?.textContent).toBe('Starting Handline…');
   expect(document.querySelector('button')).toBeNull();
+});
+
+it('a removed Mac opens Join over its own modal, which says where each link comes from', async () => {
+  await render(
+    <>
+      <Stopped text="" daemon={daemon('running')} removed cluster="Blue Harbor" />
+      <ModalHost />
+    </>,
+  );
+  expect(document.querySelector('[role="dialog"]')?.textContent).toContain('This Mac was removed from Blue Harbor');
+  const join = [...document.querySelectorAll('button')].find((b) => b.textContent === 'Join another cluster');
+  await act(async () => join!.click());
+  const opened = [...document.querySelectorAll('[role="dialog"]')].at(-1)!.textContent;
+  expect(opened).toContain('Join with a link');
+  expect(opened).toContain('Device link');
+  expect(opened).toContain('Invite link');
 });

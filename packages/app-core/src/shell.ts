@@ -202,6 +202,20 @@ export interface ShellWindows {
   forget(tabs: string[]): Promise<{ ok: true } | WindowFail>;
 }
 
+/** What the shell tells the page once: a line for a toast, or a cluster that removed this Mac, which the person closes. */
+export type ShellNote = string | RemovedNote;
+export interface RemovedNote {
+  /** The cluster's name; '' when it is not known. */
+  removed: string;
+  /** Who removed this Mac, and when (Unix seconds), where the cluster said both. */
+  by?: string;
+  at?: number;
+  /** How many worktrees with work not pushed stay on this Mac. */
+  kept: number;
+  /** It was this Mac's own home that had joined: this Mac is back on its own board. */
+  own: boolean;
+}
+
 export interface ShellApi {
   /** Present when the shell is there; a change that breaks a call makes it 2. */
   api: 1;
@@ -399,7 +413,7 @@ export interface ShellApi {
    * Refused while this Mac is that cluster's master. */
   leaveCluster?(id: string): Promise<{ ok: true } | Fail<'bad_request' | 'cannot_leave'>>;
   /** The shell's notes not shown yet, each once (a Leave, a join, a removal), kept across the page loading again for a new board. */
-  takeNotes?(): Promise<{ ok: true; notes: string[] } | Fail<'bad_request'>>;
+  takeNotes?(): Promise<{ ok: true; notes: ShellNote[] } | Fail<'bad_request'>>;
   /** The shell has notes for the page shown now. Returns the way to stop listening. */
   onNotes?(cb: () => void): () => void;
   /** Makes this Mac a joined cluster's master: its engine takes the board, handed over by the master or, when it is gone, from its copy

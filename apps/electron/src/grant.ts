@@ -22,19 +22,22 @@ export interface TokenAgain {
 }
 
 /** Another token for a page whose `refused` one was: on a home that joined a cluster the one it keeps there now (`joined`), as its own
- * daemon is a runner, which pairs nothing; else a new pairing. */
+ * daemon is a runner, which pairs nothing; else this Mac's own (`own`), paired anew only when that is the one refused (or none is named):
+ * a Leave has the cluster refuse the token the join kept, and this Mac's own is still good. */
 export async function tokenAgain({
   refused,
   joined,
+  own,
   pair,
   removed,
 }: {
   refused: string | null;
   joined: string | null;
-  pair: () => Promise<TokenAgain>;
+  own: string | null;
+  pair: (again: boolean) => Promise<TokenAgain>;
   removed: () => Removed | null;
 }): Promise<TokenAgain> {
-  if (joined === null) return pair();
+  if (joined === null) return pair(refused === null || refused === own);
   if (joined !== refused) return { token: joined, failure: null };
   const mark = removed();
   return {

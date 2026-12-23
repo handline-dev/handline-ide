@@ -6,6 +6,7 @@ import {
   ASK_MS,
   DIRECT_MS,
   DaemonClient,
+  RpcError,
   highestMaster,
   listenerUrl,
   masterOf,
@@ -174,6 +175,24 @@ export async function masterNodeAt(host: string, fp: string, askMs = ASK_MS): Pr
     return masterOf(hello)?.node ?? '';
   } catch {
     return '';
+  } finally {
+    clearTimeout(timer);
+    c.close();
+  }
+}
+
+/** Whether the master this home joined refuses its device: it was removed there. False when the master does not answer. */
+export async function refusedBy(j: Joined, { askMs = ASK_MS, dial = open } = {}): Promise<boolean> {
+  if (!j.master.host) return false;
+  const fp = j.master.fingerprint ?? '';
+  const url = listenerUrl(j.master.host, { pinned: fp !== '' });
+  const c = new DaemonClient({ client: 'electron', connect: (s) => dial(url, fp, s), token: j.master.token, reconnect: false });
+  const timer = setTimeout(() => c.close(), askMs);
+  try {
+    await c.start();
+    return false;
+  } catch (e) {
+    return e instanceof RpcError && e.gate === 'unpaired';
   } finally {
     clearTimeout(timer);
     c.close();

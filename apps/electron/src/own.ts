@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeImage, Tray } from 'electron';
 import { type ShellDaemon } from '@handline/app-core/shared';
-import { PROTOCOL } from '@handline/client';
+import { masterOf, PROTOCOL, type HelloResult } from '@handline/client';
 import { unixSocketTransport } from '@handline/client-node';
 import { CHANNELS, fromWindow } from '#src/bridge.ts';
 import { Link, type Settings } from '#src/mode.ts';
@@ -66,15 +66,33 @@ const executable = (file: string): boolean => {
 
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
-/** The build the daemon on the socket says it is, from a plain hello; null when it does not answer. */
-async function daemonBuild(socket: string): Promise<string | null> {
+/** What the daemon on the socket answers a plain hello; null when it does not answer. */
+async function daemonHello(socket: string): Promise<Record<string, unknown> | null> {
   try {
     const r = await once(() => unixSocketTransport(socket), [['hello', { client: 'electron', protocol: PROTOCOL }]]);
-    return typeof r.result?.daemon === 'string' ? r.result.daemon : null;
+    return r.result ?? null;
   } catch {
     return null;
   }
 }
+
+/** The build the daemon on the socket says it is. */
+async function daemonBuild(socket: string): Promise<string | null> {
+  const build = (await daemonHello(socket))?.daemon;
+  return typeof build === 'string' ? build : null;
+}
+
+/** Whether the daemon on the socket runs a board of its own: a runner names no master in its hello. */
+export async function runsBoard(socket: string): Promise<boolean> {
+  return masterOf((await daemonHello(socket)) as HelloResult | null) !== null;
+}
+
+/** OwnOptions.settle's answer, or why it failed. */
+const outcomeOf = (settle: () => Promise<boolean>) =>
+  settle().then(
+    (came) => ({ came, failure: null }),
+    (e: unknown) => ({ came: false, failure: e instanceof Error ? e.message : String(e) }),
+  );
 
 /** Every change of the daemon, with its reason, in daemon.log among the daemon's own lines: the tray forgets it. */
 function logChanges(owner: Owner, log: number): void {
@@ -285,6 +303,8 @@ type OwnOptions = {
   /** Open at login, as the tray's checkbox changes it: kept in the settings and handed to the system. */
   setOpenAtLogin: (on: boolean) => void;
   loginPath: () => Promise<LoginPath>;
+  /** Waits out a join or a Leave of the home, and follows a join made outside the app; whether the home came to its cluster (OwnJoin.settle). */
+  settle: () => Promise<boolean>;
   /** Follow-main mode adds its items to the tray. */
   follow?: () => TrayFollow;
   /** The update flow, for the menu's update lines and the icon. */
@@ -357,6 +377,7 @@ export function ownDaemon(o: OwnOptions): Own {
     stopLeftovers: () => stopLeftovers(o.home, o.listen),
     spawn: (cmd) => spawnDetached(cmd, { log, logFile: daemonLogPath() }, o.home),
     joined: () => joinedOf(userHome, o.home) !== null,
+    runsBoard: () => runsBoard(o.socket),
     daemon: () => daemonCmd(o),
     wait: sleep,
     now: () => Date.now(),
@@ -413,7 +434,10 @@ export function ownDaemon(o: OwnOptions): Own {
     pairFailure: () => failure,
     async pairAgain(refused) {
       const removed = () => removedOf(userHome, o.home);
-      const r = await tokenAgain({ refused, joined: joinedToken(o.home), pair: () => pair(true), removed });
+      const { came, failure } = await outcomeOf(o.settle);
+      if (failure !== null) return { token: null, failure };
+      // Refused by a daemon not yet a runner, not by the cluster: the token is good on the board the page goes to.
+      const r = await tokenAgain({ refused: came ? null : refused, joined: joinedToken(o.home), own: token, pair, removed });
       if (r.token) given = r.token;
       return r;
     },

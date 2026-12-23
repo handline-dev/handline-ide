@@ -91,6 +91,7 @@ const dist = env('WEB_DIST') ?? carried?.web ?? path.resolve(import.meta.dirname
 
 let win: BrowserWindow | null = null;
 const live = (): BrowserWindow | null => liveOf(win);
+const windowOpen = () => !!win && !win.isDestroyed() && win.isVisible();
 /** Where an update is, for the notice, the tray and both sources of updates. */
 const flow = new UpdateFlow();
 
@@ -354,7 +355,6 @@ if (!app.requestSingleInstanceLock({ background })) {
     // The clusters this Mac joined: an engine for each beside this Mac's daemon, and their masters the page may open.
     let joinedChanged = () => {}; // the badge counts every joined cluster's too, once the desk is up
     const release = lateRelease();
-    const windowOpen = () => !!win && !win.isDestroyed() && win.isVisible();
     // The shell's own calls (an agent's worktree, the badge); before the clusters, which ask it at once on a Mac whose own home joined a master.
     const client = serveAppState(openClient(), { version: app.getVersion(), flow, channel, windowOpen, ...release });
     const { clusters, follow, resumeAccount } = serveClusters({
@@ -371,7 +371,7 @@ if (!app.requestSingleInstanceLock({ background })) {
         joinedChanged();
       },
       app: { version: app.getVersion(), flow, channel, windowOpen, install: release.install },
-      own: { client: () => client, daemon: () => own, follow: () => board.follow(windowsOf(live())), relay: ownDoor.relay },
+      own: { client: () => client, daemon: () => own, follow: () => board.follow(windowsOf(live())), relay: ownDoor.relay, socket },
       tellNotes: () => tellEvery(live(), CHANNELS.notes),
     });
     doors = trustFingerprints(app, new Doors(settings, current, () => clusters.doors()), () => live()?.webContents);
@@ -385,6 +385,7 @@ if (!app.requestSingleInstanceLock({ background })) {
     const own: Own = ownDaemon({
       env,
       loginPath,
+      settle: () => clusters.settleOwn(),
       home,
       root,
       tray: drawsTray(process.env, { packaged: app.isPackaged }),

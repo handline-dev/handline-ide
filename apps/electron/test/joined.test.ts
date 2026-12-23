@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import type { Transport } from '@handline/client';
-import { findMaster, joinedOf, ownConnection, ownOf, removedOf } from '#src/joined.ts';
+import { memoryPair, type Transport } from '@handline/client';
+import { findMaster, joinedOf, ownConnection, ownOf, refusedBy, removedOf } from '#src/joined.ts';
 import { protectedDir } from '#src/pair.ts';
 
 const FP = 'ab'.repeat(32);
@@ -165,4 +165,19 @@ test("the shell's own connection is this Mac's daemon with the founder's key, an
   assert.equal(r.key(), null);
   assert.equal(r.token(), 'hld_x');
   assert.equal(r.founder(), false, 'a remote master takes this Mac as its device person, who may be no owner');
+});
+
+test('a master refuses this Mac only when it says its device is not paired', async () => {
+  const { user, home } = runnerHome({ master: 'studio.tail1.ts.net:7443', fp: '', token: 'hld_x', device: 'dev_1' });
+  const j = joinedOf(user, home)!;
+  const answering = (error: object) => async () => {
+    const [client, server] = memoryPair();
+    server.onmessage = (line) => server.send(JSON.stringify({ jsonrpc: '2.0', id: (JSON.parse(line) as { id: number }).id, error }));
+    return client;
+  };
+  const refusal = (gate: string) => ({ code: -32000, message: 'no', data: { gate } });
+  assert.equal(await refusedBy(j, { dial: answering(refusal('unpaired')) }), true);
+  assert.equal(await refusedBy(j, { dial: answering(refusal('bad_request')) }), false);
+  assert.equal(await refusedBy(j, { dial: () => Promise.reject(new Error('no route')) }), false);
+  assert.equal(await refusedBy({ ...j, master: { ...j.master, host: '' } }), false);
 });

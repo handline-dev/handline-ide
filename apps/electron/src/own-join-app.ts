@@ -6,11 +6,11 @@ import path from 'node:path';
 import { app } from 'electron';
 import type { ShellCluster } from '@handline/app-core/shared';
 import { DaemonClient, masterOf } from '@handline/client';
-import { clearRemoved, joinedOf, masterTransport, removedOf } from '#src/joined.ts';
+import { clearRemoved, joinedOf, masterTransport, refusedBy, removedOf } from '#src/joined.ts';
 import type { ShellNotes } from '#src/notes.ts';
 import { relayOf } from '#src/clusters.ts';
 import { masterUrl } from '#src/mode.ts';
-import type { Own } from '#src/own.ts';
+import { runsBoard, type Own } from '#src/own.ts';
 import { OwnJoin } from '#src/own-join.ts';
 import { protectedDir } from '#src/pair.ts';
 
@@ -23,6 +23,7 @@ export interface OwnAround {
   follow(): boolean;
   /** Its relay door (joined.ts masterTransport); null while it does not run. */
   relay(): string | null;
+  socket: string;
 }
 
 /** How long a call made for a join or a Leave waits for its daemon. */
@@ -56,6 +57,8 @@ export function ownJoinApp(o: {
       return r.nodes.some((n) => n.id !== r.master.id);
     },
     join: o.join,
+    runsBoard: () => runsBoard(o.own.socket),
+    refused: (j) => refusedBy(j),
     restart: () => o.own.daemon().restartDaemon(),
     call: ask,
     once: async (j, calls) => {

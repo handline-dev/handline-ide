@@ -43,6 +43,21 @@ export function keep(store: KV | null, url: string, k: Kept): void {
   }
 }
 
+const BOARD = 'board-url';
+
+/** The desktop window's board is `url` now. When it was another (this Mac joined or left a cluster), what is kept for `url` goes: each
+ * lists the other's door, so it may name the other board's master, which the one here would be refused for ranking below. */
+export function onBoard(store: KV | null, url: string): void {
+  if (!store || store.getItem(BOARD) === url) return;
+  try {
+    const others = readAll(store).filter((k) => !k.urls.includes(url) && k.last !== url);
+    store.setItem(KEY, JSON.stringify(others));
+    store.setItem(BOARD, url);
+  } catch {
+    /* blocked: nothing is kept either */
+  }
+}
+
 function readAll(store: KV | null): Kept[] {
   try {
     const v: unknown = JSON.parse(store?.getItem(KEY) || '[]');

@@ -23,7 +23,7 @@ import { freePort } from '#src/free-port.ts';
 import { protectedDir } from '#src/pair.ts';
 import { joinedOf, ledOf, masterNodeAt, masterTransport, removedOf } from '#src/joined.ts';
 import { ownJoinApp, type OwnAround } from '#src/own-join-app.ts';
-import { ShellNotes } from '#src/notes.ts';
+import { ShellNotes, type ShellNote } from '#src/notes.ts';
 import { keepMachines } from '#src/preview.ts';
 import { browserSignIn } from '#src/browser-signin.ts';
 import { ClusterCalls } from '#src/cluster-calls.ts';
@@ -80,8 +80,8 @@ export function serveClusters(o: {
   );
   const hl = hlJoins(o.hl);
   const own = ownJoinApp({ home: o.home, join: (link, home) => hl.join(link, home), own: o.own, notes });
-  const note = (text: string) => {
-    notes.keep(text);
+  const note = (n: ShellNote) => {
+    notes.keep(n);
     notes.tell();
   };
   const listed = () => [...own.listed(), ...clusters.list()]; // the page's own cluster first, '' when its home joined one
@@ -162,7 +162,12 @@ export function serveClusters(o: {
     o.send(fakes);
   };
   const resumeAccount = accountForClusters(o, { clusters, listed, fake: fake ? fakeAccount(() => fakes, addFake) : undefined });
-  setInterval(() => void clusters.dropRemoved(), REMOVED_MS).unref();
+  // Not unref'd: an idle Electron main process does not wake for a timer that is.
+  const looks = setInterval(() => {
+    void clusters.dropRemoved();
+    void clusters.lookOwn().catch((e: unknown) => o.own.daemon().note(`the join was not followed: ${String(e)}`));
+  }, REMOVED_MS);
+  app.on('will-quit', () => clearInterval(looks));
   return { clusters, follow: serveAppUpdate(clusters, o.app), resumeAccount };
 }
 

@@ -49,6 +49,7 @@ function rig(
     /** A spawned daemon answers only this long after it starts. */
     answersAfter?: number;
     joined?: boolean;
+    runsBoard?: boolean;
   } = {},
 ) {
   const spawned: Cmd[] = [];
@@ -99,6 +100,7 @@ function rig(
       return () => null;
     },
     joined: over.joined ? () => true : undefined,
+    runsBoard: async () => !!over.runsBoard,
     daemon: DAEMON,
     wait: async (ms) => {
       clock.now += ms;
@@ -313,6 +315,14 @@ test('a joined home’s runner is adopted whatever its build, with no loopback d
   r.owner.close();
   assert.equal(r.owner.came, 'adopted');
   assert.deepEqual([r.stopped, r.spawned], [[], []]);
+});
+
+test('a joined home’s daemon still on its own board is replaced by a runner', async () => {
+  const r = rig({ pid: 42, answers: true, build: 'aaaa111', exitsAfter: 0 }, { joined: true, runsBoard: true });
+  await r.owner.start();
+  r.owner.close();
+  assert.equal(r.owner.came, 'started');
+  assert.deepEqual([r.stopped, r.spawned.length], [[42], 1]);
 });
 
 test('exitReason: the daemon’s own last line, its time dropped and the app’s lines skipped; else its code or signal', () => {

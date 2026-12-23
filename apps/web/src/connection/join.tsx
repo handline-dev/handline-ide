@@ -31,9 +31,28 @@ const inviteOf = (link: string) => {
   return { cluster: q.get('cluster'), role: role === 'owner' ? 'Owner' : role === 'member' ? 'Member' : null };
 };
 
-/** One muted line under the field saying what the link does. */
+/** Before a link is typed: the two kinds it takes, and where each comes from. */
+function WhichLink() {
+  const kinds = [
+    { Icon: Laptop, name: 'Device link', from: 'From Connect a device on Main' },
+    { Icon: Mail, name: 'Invite link', from: 'From whoever invited you' },
+  ];
+  return (
+    <ul className="flex flex-col gap-1.5 text-xs text-muted">
+      {kinds.map(({ Icon, name, from }) => (
+        <li key={name} className="flex items-center gap-1.5">
+          <Icon size={12} className="shrink-0" />
+          <span className="font-medium text-fg">{name}</span>
+          <span>{from}</span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** Under the field: what the typed link does, and before one is, which links it takes. */
 function LinkKind({ link }: { link: string }) {
-  if (!link.trim()) return null;
+  if (!link.trim()) return <WhichLink />;
   if (!isInvite(link))
     return (
       <span className="flex items-center gap-1.5 text-xs text-muted">

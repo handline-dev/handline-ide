@@ -1,6 +1,6 @@
 // Opens the daemon: a listener that wants a device token gets the pairing screen until this browser holds one.
 import { tokenView } from '@handline/app-core/devices';
-import { day, Store } from '@handline/app-core/shared';
+import { Store } from '@handline/app-core/shared';
 import { shell } from '#src/shell.ts';
 import { useShellClusters } from '#src/shell-values.ts';
 import { DataProvider, forgetKept, keepData, makeQueryClient, restoreKept } from '@handline/app-data';
@@ -11,10 +11,13 @@ import { browserStorage, daemonUrl } from '#src/connection/daemon.ts';
 import { forgetToken, loadToken, needsToken, rememberCluster, tokenRefusal } from '#src/connection/pairing.ts';
 import { Pair } from '#src/connection/Pair.tsx';
 import { Stopped, useShellDaemon } from '#src/connection/Stopped.tsx';
-import { doorUrl, Machines, masterConnect } from '#src/connection/cluster.ts';
+import { doorUrl, Machines, masterConnect, onBoard } from '#src/connection/cluster.ts';
 import { JoinedClusters } from '#src/connection/clusters.tsx';
 import { tellRetries, retryOnWake } from '#src/connection/retryNote.ts';
 import { KeepMachines, MasterName } from '#src/connection/master.tsx';
+import { dayOf } from '#src/connection/removed.ts';
+import { AppSkeleton } from '#src/connection/AppSkeleton.tsx';
+import { ModalHost } from '#src/ui/modal.tsx';
 
 /** A daemon just started answers within a few seconds: nothing is said before this. */
 const QUIET_MS = 4000;
@@ -32,9 +35,6 @@ function useLasting(on: boolean, ms: number): boolean {
   }, [on, ms]);
   return on && held;
 }
-
-/** The day of a Unix-seconds time, as "Dec 22"; none for none. */
-const dayOf = (at?: number) => (at ? day(new Date(at * 1000).toISOString()) : undefined);
 
 export function Connect({ children }: { children: ReactNode }) {
   const [storage] = useState(browserStorage);
@@ -95,7 +95,10 @@ export function Connect({ children }: { children: ReactNode }) {
     };
   }, [url, token, refused]);
   // The owner's machines: the page joins whichever is master now, with the same token.
-  const machines = useMemo(() => new Machines(storage, url), [storage, url]);
+  const machines = useMemo(() => {
+    if (shell()) onBoard(storage, url);
+    return new Machines(storage, url);
+  }, [storage, url]);
   const name = useSyncExternalStore(machines.subscribe, () => machines.get().master?.name ?? '');
   const several = useSyncExternalStore(machines.subscribe, () => (machines.get().machines ?? 1) > 1);
   const master = useMemo(() => ({ name, several }), [name, several]);
@@ -166,22 +169,29 @@ export function Connect({ children }: { children: ReactNode }) {
   // Refused before it starts: the reason alone, as nothing will be tried.
   if (off) return starting || framed(<Stopped text={error ?? failure ?? ''} daemon={daemon} />);
   if (view === 'wait') return starting || <AppSkeleton />;
-  if (view === 'failed')
-    return (
-      starting ||
-      // Try again names no token, so the one refused is tried once more: its cluster may know it again.
-      framed(
-        <Stopped
-          removed={!!removal}
-          cluster={removal?.cluster ?? name}
-          who={removal?.by}
-          when={dayOf(removal?.at)}
-          text={`Can't connect to this Mac${pairFailure ? `: ${pairFailure}` : ''}`}
-          daemon={daemon}
-          onRetry={() => pairAgain(null)}
-        />,
-      )
+  if (view === 'failed') {
+    // Try again names no token, so the one refused is tried once more: its cluster may know it again.
+    const stopped = (
+      <Stopped
+        removed={!!removal}
+        cluster={removal?.cluster ?? name}
+        who={removal?.by}
+        when={dayOf(removal?.at)}
+        text={`Can't connect to this Mac${pairFailure ? `: ${pairFailure}` : ''}`}
+        daemon={daemon}
+        onRetry={() => pairAgain(null)}
+      />
     );
+    if (starting || !removal) return starting || framed(stopped);
+    // Over the frame, with a host for Join's modal: the app's is not there yet.
+    return (
+      <>
+        <AppSkeleton />
+        {stopped}
+        <ModalHost />
+      </>
+    );
+  }
   if (view === 'pair' && removal && !shell())
     return (
       <Stopped text="" daemon={null} removed cluster={name} who={removal.by} when={dayOf(removal.at)} onJoin={() => setRemoval(null)} />
@@ -218,47 +228,5 @@ export function Connect({ children }: { children: ReactNode }) {
         </DataProvider>
       )}
     </DaemonProvider>
-  );
-}
-
-/** The app's frame drawn empty while the page waits to connect; `children` (why it waits) sits in the main pane. */
-function AppSkeleton({ children }: { children?: ReactNode }) {
-  const bar = (w: number, h = 'h-3.5') => <div className={`${h} rounded-sm bg-border`} style={{ width: `${w}%` }} />;
-  return (
-    <div aria-busy aria-label="Loading" className="flex h-full flex-col">
-      <div className="flex min-h-0 flex-1">
-        <div className="flex w-60 shrink-0 animate-pulse flex-col gap-3 border-r border-border bg-surface px-4 pt-14">
-          {[45, 55, 40].map((w, i) => (
-            <div key={i}>{bar(w)}</div>
-          ))}
-          <div className="my-2 h-px bg-border" />
-          {[60, 70, 50, 65, 55, 60, 45].map((w, i) => (
-            <div key={i} className="flex items-center gap-2">
-              <div className="size-3.5 shrink-0 rounded-full bg-border" />
-              {bar(w)}
-            </div>
-          ))}
-        </div>
-        <div className="flex min-w-0 flex-1 flex-col">
-          <div className="flex h-10 shrink-0 animate-pulse items-center gap-2 border-b border-border px-3">
-            <div className="h-6 w-20 rounded-md bg-border" />
-            <div className="h-6 w-16 rounded-md bg-border/60" />
-          </div>
-          <div className="relative flex min-h-0 flex-1 flex-col justify-end gap-4 px-8 pb-6">
-            <div className="flex animate-pulse flex-col gap-4">
-              <div className="ml-auto h-10 w-1/3 rounded-xl bg-border/60" />
-              <div className="flex flex-col gap-2">
-                {bar(70)}
-                {bar(55)}
-              </div>
-              <div className="ml-auto h-10 w-1/4 rounded-xl bg-border/60" />
-              <div className="h-24 rounded-xl border border-border" />
-            </div>
-            {children && <div className="absolute inset-x-0 top-1/4 flex justify-center">{children}</div>}
-          </div>
-        </div>
-      </div>
-      <div className="h-7 shrink-0 animate-pulse border-t border-border bg-surface" />
-    </div>
   );
 }

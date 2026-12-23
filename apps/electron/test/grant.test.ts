@@ -40,11 +40,14 @@ const noMark = () => null;
 
 test('a joined home whose token was replaced gives the page the new one, and pairs with nothing', async () => {
   const removed = () => assert.fail('a replacement pairing does not read the removal mark');
-  assert.deepEqual(await tokenAgain({ refused: 'old', joined: 'new', pair: noPairing, removed }), { token: 'new', failure: null });
+  assert.deepEqual(await tokenAgain({ refused: 'old', joined: 'new', own: 'mine', pair: noPairing, removed }), {
+    token: 'new',
+    failure: null,
+  });
 });
 
 test('a joined home refused with the token it still keeps was removed, and pairs with nothing', async () => {
-  assert.deepEqual(await tokenAgain({ refused: 'same', joined: 'same', pair: noPairing, removed: noMark }), {
+  assert.deepEqual(await tokenAgain({ refused: 'same', joined: 'same', own: 'mine', pair: noPairing, removed: noMark }), {
     token: null,
     failure: null,
     removed: true,
@@ -54,7 +57,7 @@ test('a joined home refused with the token it still keeps was removed, and pairs
 test('the page receives only cluster and master removal details from the removal mark', async () => {
   const removal = { cluster: 'Blue Harbor', by: 'Mina', at: 1_800_000_000 };
   const removed = () => ({ ...removal, kept: ['worktree'] });
-  assert.deepEqual(await tokenAgain({ refused: 'same', joined: 'same', pair: noPairing, removed }), {
+  assert.deepEqual(await tokenAgain({ refused: 'same', joined: 'same', own: 'mine', pair: noPairing, removed }), {
     token: null,
     failure: null,
     removed: true,
@@ -62,9 +65,14 @@ test('the page receives only cluster and master removal details from the removal
   });
 });
 
-test('a home that joined nothing pairs again', async () => {
-  const paired = { token: 'paired', failure: null };
-  assert.deepEqual(await tokenAgain({ refused: 'old', joined: null, pair: async () => paired, removed: noMark }), paired);
+test('a home that joined nothing pairs anew only when its own token was refused, not the one of a cluster it left', async () => {
+  const asked: boolean[] = [];
+  const pair = async (again: boolean) => {
+    asked.push(again);
+    return { token: 'paired', failure: null };
+  };
+  for (const refused of ['mine', null, 'the cluster’s']) await tokenAgain({ refused, joined: null, own: 'mine', pair, removed: noMark });
+  assert.deepEqual(asked, [true, true, false]);
 });
 
 test("the app on a master's Mac takes that Mac's own token and pairs no device of its own, unless that token was just refused", async () => {

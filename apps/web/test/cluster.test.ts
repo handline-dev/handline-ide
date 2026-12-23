@@ -1,7 +1,18 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { DaemonClient, memoryPair, PROTOCOL, type MasterSays, type Node, type Transport } from '@handline/client';
 import type { KV } from '@handline/app-core/shared';
-import { doorUrl, higher, keep, keptFor, Machines, masterConnect, patience, withNodes, type Kept } from '#src/connection/cluster.ts';
+import {
+  doorUrl,
+  higher,
+  keep,
+  keptFor,
+  Machines,
+  masterConnect,
+  onBoard,
+  patience,
+  withNodes,
+  type Kept,
+} from '#src/connection/cluster.ts';
 import { daemonUrl } from '#src/connection/daemon.ts';
 
 beforeEach(() => sessionStorage.clear());
@@ -87,6 +98,26 @@ describe('the kept machines', () => {
     expect(higher(seen, { node: 'b', number: 1 })).toEqual(seen);
     expect(higher(seen, { node: 'b', number: 3 }, 'mini')).toEqual({ node: 'b', number: 3, name: 'mini' });
     expect(higher(seen, { node: 'a', number: 2 }, 'studio 2')).toEqual({ ...seen, name: 'studio 2' });
+  });
+
+  it('of a cluster joined again are not ranked below this Mac’s own board, whose door the cluster lists', () => {
+    const store = memory();
+    const [mac, main] = ['ws://127.0.0.1:7443/rpc', 'ws://mini.tail1.ts.net:7443/rpc'];
+    const status = (id: string, nodes: Node[]) => ({ master: { id, number: 1 }, nodes });
+    const macNode = node('n9', { addr: '127.0.0.1:7443', fp: '' });
+    const open = (url: string) => {
+      onBoard(store, url);
+      return new Machines(store, url);
+    };
+    const joined = open(main);
+    joined.joined(main, { node: 'n1', number: 1 });
+    joined.seen(status('n1', [node('n1', { addr: 'mini.tail1.ts.net:7443', fp: '' }), macNode]));
+    const own = open(mac); // left the cluster
+    expect(own.get()).toEqual({ urls: [mac], last: null, master: null });
+    own.joined(mac, { node: 'n9', number: 1 });
+    own.seen(status('n9', [macNode]));
+    expect(open(mac).get().master?.node).toBe('n9'); // a reload keeps it
+    expect(open(main).get().master).toBeNull();
   });
 });
 

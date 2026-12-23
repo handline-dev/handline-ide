@@ -8,7 +8,7 @@ import type { ShellCluster } from '@handline/app-core/shared';
 import { buildPairLink, masterOf, type DaemonClient, type PairLink } from '@handline/client';
 import { joinPair, loopbackDoor, masterUrl, type Door, type KeptCluster, type OfferInput, type SettingsFile } from '#src/mode.ts';
 import { nodeIdOf, type Joined, type Removed } from '#src/joined.ts';
-import { removedNote } from '#src/notes.ts';
+import { removedNote, type ShellNote } from '#src/notes.ts';
 import type { OwnJoin } from '#src/own-join.ts';
 import type { AccountTeam } from '#src/account.ts';
 import { findMasterAsk, type MasterAsk } from '#src/pkg-follow.ts';
@@ -52,7 +52,7 @@ export interface ClusterDeps {
    * not push; null for none. */
   removed(home: string): Removed | null;
   /** A note the page shown now shows once (notes.ts). */
-  note(text: string): void;
+  note(note: ShellNote): void;
   /** A free port for a new engine. */
   port(): Promise<number>;
   /** node.promote on the engine's socket. */
@@ -99,7 +99,7 @@ export class Clusters {
       const j = this.d.joined(home, port);
       const removed = j?.led ? null : this.d.removed(home);
       if (removed) {
-        this.d.note(removedNote(removed, c.name || 'a cluster'));
+        this.d.note(removedNote(removed, c.name));
         await this.forget(c.id, home, removed.kept).catch((e: unknown) =>
           console.error(`clusters: ${c.id} was removed and is not dropped:`, e),
         );
@@ -158,8 +158,8 @@ export class Clusters {
   }
 
   /** Joins the link's cluster: the first join takes this Mac's own home (OwnJoin), a later one (or one on a master of others' machines)
-   * a new engine home. A master this Mac obeys already is refused before anything is made, whatever address or certificate the link
-   * names it by. */
+   * a new engine home; one after the own home's cluster removed it takes the own home again. A master this Mac obeys already is refused
+   * before anything is made, whatever address or certificate the link names it by. */
   join(i: OfferInput): Promise<ShellCluster> {
     return this.withJoin(() => this.joinNow(i));
   }
@@ -193,10 +193,11 @@ export class Clusters {
     const link = buildPairLink(pair);
     const node = await this.d.masterNode(pair);
     const own = this.d.own?.joined();
-    if (own && this.d.own?.obeys(pair.host, node)) throw new Error(`This Mac is already in ${own.master.host}`);
+    const lost = !!own && !!(await this.d.own?.join.lost());
+    if (own && !lost && this.d.own?.obeys(pair.host, node)) throw new Error(`This Mac is already in ${own.master.host}`);
     const twin = node ? [...this.live.values()].find((l) => masterNodeOf(l) === node) : undefined;
     if (twin) throw new Error(`This Mac is already in ${this.list().find((c) => c.id === twin.id)?.name ?? twin.joined.master.host}`);
-    if (this.d.own && (await this.d.own.join.takes())) {
+    if (this.d.own && (lost || (await this.d.own.join.takes()))) {
       this.fresh(this.d.home); // before the join, whose restart makes it a runner: never the last master's ask, nor no app.json
       const j = await this.d.own.join.join(link);
       return { id: '', name: j.master.host, daemon: masterUrl(j.master), token: j.master.token, reachable: false, master: false };
@@ -295,6 +296,16 @@ export class Clusters {
   /** The shell's connection came up or changed: the own home's board and its workspaces still to add follow it. */
   ownConnected(): void {
     this.d.own?.join.connected();
+  }
+
+  /** OwnJoin.settle, for this Mac's own home. */
+  settleOwn(): Promise<boolean> {
+    return this.d.own?.join.settle() ?? Promise.resolve(false);
+  }
+
+  /** OwnJoin.look, for this Mac's own home. */
+  async lookOwn(): Promise<void> {
+    await this.d.own?.join.look();
   }
 
   /** Makes this Mac that cluster's master: its engine takes the board over, handed by the master or, when it is gone, from its copy, and

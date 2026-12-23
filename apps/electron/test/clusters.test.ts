@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import type { ConnectionState } from '@handline/client';
+import type { ShellNote } from '#src/notes.ts';
 import { Clusters, engineHome, type ClusterDeps, type Engine, type MasterLink } from '#src/clusters.ts';
 import { engineCmd } from '#src/engine-cmd.ts';
 import type { Settings } from '#src/mode.ts';
@@ -30,7 +31,7 @@ function world() {
     [];
   let refuse = '';
   const removed = new Map<string, string[]>();
-  const notes: string[] = [];
+  const notes: ShellNote[] = [];
   const membershipsLeft: string[] = [];
   const d: ClusterDeps = {
     home: path.join(root, 'home'),
@@ -199,9 +200,11 @@ test('a join to a master this Mac joined already, by another address and without
 test("the first join takes this Mac's own home, the page's own cluster; a master it joined is refused; past it an engine is made", async () => {
   const w = world();
   let own: Joined | null = null;
+  let lost = false;
   const asked: string[] = [];
   const join = {
     takes: async () => !own,
+    lost: async () => lost,
     join: async (link: string) => {
       asked.push(`join ${link}`);
       own = {
@@ -236,6 +239,9 @@ test("the first join takes this Mac's own home, the page's own cluster; a master
   assert.deepEqual([w.engines.length, c.list(), asked], [0, [], [`join ${LINK}`]]);
   assert.deepEqual(c.doors()[0], { addr: 'mac.local:7443', fp: FP });
   await assert.rejects(c.join({ link: LINK }), /^Error: This Mac is already in mac.local:7443$/);
+  lost = true;
+  assert.equal((await c.join({ link: LINK })).id, '', 'the cluster removed this Mac: its own home joins again');
+  lost = false;
   await c.leave('');
   assert.deepEqual(asked.at(-1), 'leave');
   own = { ...own!, floor: { node: 'n-other', number: 1 } };
@@ -352,7 +358,10 @@ test('a cluster whose master no longer knows this Mac is dropped: engine stopped
   w.markRemoved(engineHome(w.d.home, kept.id), ['/w/bob']);
   await c.dropRemoved();
   assert.deepEqual(c.list(), []);
-  assert.deepEqual(w.notes.splice(0), ['Removed from Blue Harbor', 'Removed from Blue Harbor · 1 unpushed worktree kept']);
+  assert.deepEqual(w.notes.splice(0), [
+    { removed: 'Blue Harbor', kept: 0, own: false },
+    { removed: 'Blue Harbor', kept: 1, own: false },
+  ]);
   assert.deepEqual(
     w.engines.map((e) => [e.state, e.closed]),
     [
@@ -367,7 +376,7 @@ test('a cluster whose master no longer knows this Mac is dropped: engine stopped
   // Still kept at a launch (the app quit first): dropped there, its engine not started.
   w.d.file.write({ ...w.kept(), clusters: [{ id: kept.id, name: 'Blue Harbor', port: 50101 }] });
   await new Clusters(w.d).start();
-  assert.deepEqual(w.notes, ['Removed from Blue Harbor · 1 unpushed worktree kept']);
+  assert.deepEqual(w.notes, [{ removed: 'Blue Harbor', kept: 1, own: false }]);
   assert.equal(w.engines.length, 2);
   assert.deepEqual(w.kept().clusters, []);
 });
@@ -488,6 +497,7 @@ test("the own home, once joined, says what this app runs and gives back what its
   let own: Joined | null = null;
   const join = {
     takes: async () => !own,
+    lost: async () => false,
     join: async () => {
       own = { master: { host: 'mac.local:7443', fingerprint: FP, token: 'tok', device: 'dev1' }, floor: null, doors: [] };
       return own;

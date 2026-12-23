@@ -133,32 +133,31 @@ function Shown({ e, narrow }: { e: Entry; narrow: boolean }) {
     >
       <Dialog.Portal>
         <Layer open={e.open} dismiss={dismiss} mustAnswer={mustAnswer} root={root} />
-        <Backdrop narrow={narrow} viewport={root}>
+        <Scrim />
+        <Centred narrow={narrow} viewport={root}>
           <KeptScope.Provider value={`modal:${e.id}`}>{wrap(e.scope, e.node)}</KeptScope.Provider>
-        </Backdrop>
+        </Centred>
       </Dialog.Portal>
     </Dialog.Root>
   );
 }
 
-function Backdrop({ narrow, viewport, children }: { narrow: boolean; viewport?: RefObject<HTMLDivElement | null>; children: ReactNode }) {
+function Centred({ narrow, viewport, children }: { narrow: boolean; viewport?: RefObject<HTMLDivElement | null>; children: ReactNode }) {
   return (
-    <>
-      <Scrim />
-      <Dialog.Viewport ref={viewport} className={`fixed inset-0 z-50 flex items-center justify-center ${narrow ? '' : 'p-4'}`}>
-        {children}
-      </Dialog.Viewport>
-    </>
+    <Dialog.Viewport ref={viewport} className={`fixed inset-0 z-50 flex items-center justify-center ${narrow ? '' : 'p-4'}`}>
+      {children}
+    </Dialog.Viewport>
   );
 }
 
-/** A modal open while it is mounted, answered only by its own buttons: for a page drawn before the app's ModalHost exists. */
+/** A modal open while it is mounted, answered only by its own buttons: for a page drawn before the app's ModalHost exists,
+ * whose loading frame shows undimmed behind it. */
 export function StandingModal({ children }: { children: ReactNode }) {
   const narrow = useNarrow();
   return (
     <Dialog.Root open disablePointerDismissal>
       <Dialog.Portal>
-        <Backdrop narrow={narrow}>{children}</Backdrop>
+        <Centred narrow={narrow}>{children}</Centred>
       </Dialog.Portal>
     </Dialog.Root>
   );

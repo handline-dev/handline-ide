@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { RpcError } from '@handline/client';
+import type { ShellNote } from '#src/notes.ts';
 import type { Joined, Removed } from '#src/joined.ts';
 import { OwnJoin, type OwnJoinDeps } from '#src/own-join.ts';
 
@@ -13,7 +14,7 @@ after(() => roots.forEach((d) => fs.rmSync(d, { recursive: true, force: true }))
 const MASTER: Joined = { master: { host: 'mac.local:7443', fingerprint: null, token: 'tok', device: 'dev1' }, floor: null, doors: [] };
 
 /** This Mac's own home with two workspaces, and a master that keeps what it is asked to make. */
-function world(o: { refuse?: string; stays?: boolean } = {}) {
+function world(o: { refuse?: string; stays?: boolean; restarting?: Promise<void>; noRestart?: boolean } = {}) {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'own-join-'));
   roots.push(home);
   fs.writeFileSync(path.join(home, 'node_id'), 'n-mac\n');
@@ -21,9 +22,11 @@ function world(o: { refuse?: string; stays?: boolean } = {}) {
   const there: { name: string; machine: string; folders: string[] }[] = [];
   const calls: [string, Record<string, unknown>][] = [];
   const said: string[] = [];
-  const notes: string[] = [];
+  const notes: ShellNote[] = [];
   let mark: Removed | null = null;
   let down = false;
+  let board = true;
+  let lost = false;
   const pending = path.join(home, 'app', 'join-workspaces.json');
   fs.mkdirSync(path.dirname(pending));
   const d: OwnJoinDeps = {
@@ -40,7 +43,14 @@ function world(o: { refuse?: string; stays?: boolean } = {}) {
       if (o.refuse) throw new Error(o.refuse);
       joined = MASTER;
     },
-    restart: async () => void said.push('restart'),
+    runsBoard: async () => board,
+    refused: async () => lost,
+    restart: async () => {
+      said.push('restart');
+      await o.restarting;
+      if (o.noRestart) throw new Error('it did not start');
+      board = !joined;
+    },
     once: async (_j, calls) => {
       if (down) throw new Error('The master does not answer');
       await calls(d.call);
@@ -81,6 +91,8 @@ function world(o: { refuse?: string; stays?: boolean } = {}) {
     down: (v: boolean) => (down = v),
     remove: (m: Removed) => (mark = m),
     mark: () => mark,
+    joinOutside: () => (joined = MASTER),
+    lose: () => (lost = true),
   };
 }
 
@@ -118,6 +130,7 @@ test('a quit before the workspaces were added finishes at the next launch, and a
     { name: 'site', folder: '/src/site' },
     { name: 'app', folder: '/src/app' },
   ]);
+  await new Promise((r) => setImmediate(r)); // the first app's try has failed: it quits before its next one
   w.down(false);
   await new OwnJoin(w.d).copy();
   assert.deepEqual(
@@ -176,7 +189,7 @@ test('a removal of the own home is said once on the board it lands on, with the 
   assert.deepEqual(w.notes, []);
   w.remove({ cluster: 'Blue Harbor', kept: ['/w/a', '/w/b'] });
   j.connected();
-  assert.deepEqual(w.notes, ['Removed from Blue Harbor · 2 unpushed worktrees kept']);
+  assert.deepEqual(w.notes, [{ removed: 'Blue Harbor', kept: 2, own: true }]);
   assert.equal(w.mark(), null);
   assert.deepEqual(w.said, ['changed', 'changed']);
   j.connected();
@@ -187,6 +200,107 @@ test('a note whose board does not load again is given to the page shown now', as
   const w = world({ stays: true });
   w.remove({ cluster: '', kept: [] });
   new OwnJoin(w.d).connected();
-  assert.deepEqual(w.notes, ['Removed from the cluster']);
+  assert.deepEqual(w.notes, [{ removed: '', kept: 0, own: true }]);
   assert.deepEqual(w.said, ['changed', 'tell']);
+});
+
+test('a join made outside the app is followed once: the daemon starts again as a runner and the page goes to the cluster', async () => {
+  const w = world();
+  const j = new OwnJoin(w.d);
+  assert.equal(await j.settle(), false, 'a home that joined nothing has nothing to follow');
+  w.joinOutside();
+  assert.equal(await j.settle(), true);
+  assert.deepEqual(w.said, ['restart', 'changed']);
+  assert.deepEqual(w.notes, ['Joined mac.local:7443']);
+  assert.equal(await j.settle(), false);
+  assert.equal(await new OwnJoin(w.d).settle(), false, 'a runner already is left alone');
+});
+
+test('a page asking during a Leave waits until the daemon is back on the own board', async () => {
+  let back = () => {};
+  const w = world({ restarting: new Promise<void>((r) => (back = r)) });
+  w.joinOutside();
+  const j = new OwnJoin(w.d);
+  const leaving = j.leave();
+  let answered = false;
+  const asked = j.settle().finally(() => (answered = true));
+  await new Promise((r) => setTimeout(r, 10));
+  j.connected(); // the shell's connection moves to the own daemon meanwhile
+  assert.equal(answered, false);
+  assert.deepEqual(w.said, ['forget', 'restart'], 'the page stays until then');
+  back();
+  await leaving;
+  assert.equal(await asked, false);
+  assert.deepEqual(w.said, ['forget', 'restart', 'changed']);
+});
+
+test('a home its cluster removed joins the next one in place, with no board to bring', async () => {
+  const w = world();
+  w.joinOutside();
+  const j = new OwnJoin(w.d);
+  assert.equal(await j.lost(), false);
+  w.lose();
+  w.remove({ cluster: 'Blue Harbor', kept: [] });
+  assert.equal(await j.lost(), true);
+  await j.join('link');
+  await j.copy();
+  assert.equal(w.mark(), null);
+  assert.deepEqual(creates(w), []);
+  assert.deepEqual(w.notes, ['Joined mac.local:7443']);
+});
+
+test('a page asking while the join is followed, before or during the restart, hears that the home came to its cluster', async () => {
+  let back = () => {};
+  const w = world({ restarting: new Promise<void>((r) => (back = r)) });
+  w.joinOutside();
+  const j = new OwnJoin(w.d);
+  const asks = [j.settle(), j.settle()]; // both read the board before either moves
+  await new Promise((r) => setImmediate(r));
+  asks.push(j.settle());
+  back();
+  assert.deepEqual(await Promise.all(asks), [true, true, true]);
+  assert.deepEqual(w.said, ['restart', 'changed']);
+});
+
+test('a join whose restart failed still takes the page to the cluster, and says why', async () => {
+  const w = world({ noRestart: true });
+  w.joinOutside();
+  await assert.rejects(new OwnJoin(w.d).settle(), /it did not start/);
+  assert.deepEqual(w.said, ['restart', 'changed']);
+});
+
+test('the timer follows a join only at its second look', async () => {
+  const w = world();
+  const j = new OwnJoin(w.d);
+  w.joinOutside();
+  await j.look();
+  assert.deepEqual(w.said, []);
+  await j.look();
+  assert.deepEqual(w.said, ['restart', 'changed']);
+});
+
+test('a Leave during the restart of a join waits for it, then starts the daemon again', async () => {
+  let back = () => {};
+  const w = world({ restarting: new Promise<void>((r) => (back = r)) });
+  const j = new OwnJoin(w.d);
+  await j.join('link');
+  const leaving = j.leave();
+  await new Promise((r) => setImmediate(r));
+  assert.deepEqual(w.said, ['changed', 'restart']);
+  back();
+  await leaving;
+  assert.deepEqual(w.said, ['changed', 'restart', 'forget', 'restart', 'changed']);
+});
+
+test('a home is lost once its runner marked the removal, or the master refuses it', async () => {
+  const w = world();
+  const j = new OwnJoin(w.d);
+  assert.equal(await j.lost(), false);
+  w.joinOutside();
+  assert.equal(await j.lost(), false);
+  w.remove({ cluster: 'Blue Harbor', kept: [] });
+  assert.equal(await j.lost(), true);
+  w.d.clearRemoved();
+  w.lose();
+  assert.equal(await j.lost(), true);
 });

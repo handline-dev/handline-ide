@@ -56,6 +56,8 @@ export interface OwnerDeps {
   spawn(cmd: Cmd): Exited;
   /** The home joined a master: its daemon is a runner, which runs its master's build and has no loopback door. */
   joined?(): boolean;
+  /** The daemon answering runs a board of its own: on a joined home, one started before the join, which is no runner yet. */
+  runsBoard?(): Promise<boolean>;
   /** A function when the command needs something looked up at spawn time; it throws the reason the daemon cannot start. */
   daemon: Cmd | (() => Promise<Cmd>);
   wait(ms: number): Promise<void>;
@@ -152,9 +154,10 @@ export class Owner {
   }
 
   /** Whether the daemon answering may be kept. One whose loopback door does not answer would leave the window loading: it is replaced
-   * like one of another build. A runner has none and runs its master's build, so it is kept as it is. */
+   * like one of another build. A runner has none and runs its master's build, so it is kept as it is; a joined home's daemon still on
+   * its own board is replaced by one. */
   private async adoptable(): Promise<boolean> {
-    if (this.d.joined?.()) return true;
+    if (this.d.joined?.()) return !(await this.d.runsBoard?.());
     const theirs = await this.d.daemonBuild();
     return (!this.d.build || !theirs || mismatch(theirs, this.d.build) === null) && (await this.doorUp());
   }
