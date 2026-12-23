@@ -178,6 +178,7 @@ export function view(s: Session, tasks: TaskCounter, defaults?: EffortDefaults):
         }
       : null,
     background: [],
+    servers: [],
     ...(s.structured && { structured: true }),
     task_count: tasks.taskCount(s.fx.name, s.fx.task?.id ?? null),
     waits_on: s.state === 'running' ? null : tasks.waitsOn(s.fx.name, s.fx.task?.id ?? null),

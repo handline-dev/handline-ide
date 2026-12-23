@@ -3,6 +3,7 @@
 import { OWNER } from '#src/names.ts';
 import { invalidParams } from '#src/errors.ts';
 import { fieldsOf } from '#src/history.ts';
+import { tagsOf } from '#src/tags.ts';
 import { TaskFailure, type Row } from '#src/taskstore.ts';
 import { TaskReviews } from '#src/taskreviews.ts';
 import { hiredFrom } from '#src/tempview.ts';
@@ -97,6 +98,7 @@ export class FakeTasks extends TaskReviews {
     if (p.draft === true && owner === 'human')
       throw new TaskFailure('refused', "only an agent's task can be a draft: a draft waits for someone to queue it");
     this.images({ text: String(p.body ?? ''), was: '', field: 'body', agent });
+    const tags = tagsOf(p.tags, 'tags');
     const id = this.nextId++;
     this.seed({
       id,
@@ -107,6 +109,7 @@ export class FakeTasks extends TaskReviews {
       my_request: !agent && typeof p.parent !== 'number',
       requested_by: agent ? null : OWNER,
       title: p.title,
+      ...(tags.length ? { tags } : {}),
       body: String(p.body ?? ''),
       state: p.draft === true ? 'draft' : 'queued',
       time_box: String(p.time_box ?? '2h'),
@@ -134,6 +137,8 @@ export class FakeTasks extends TaskReviews {
       throw new TaskFailure('refused', `task ${t.id} is not done - it has no result to edit yet`);
     if (p.owner !== undefined && !this.isAgent(String(p.owner))) throw new TaskFailure('bad_request', `no agent ${String(p.owner)}`);
     if (p.body !== undefined) this.images({ text: String(p.body), was: t.body, field: 'body', agent });
+    const added = tagsOf(p.add_tags, 'add_tags');
+    const removed = tagsOf(p.remove_tags, 'remove_tags');
     const waitOn = typeof p.blocked_by === 'number' ? this.find(p.blocked_by).id : null;
     const parent = typeof p.parent === 'number' ? this.find(p.parent).id : p.no_parent === true ? null : undefined;
     if (parent !== undefined) this.reparent(t, parent);
@@ -146,6 +151,18 @@ export class FakeTasks extends TaskReviews {
       ...(p.owner !== undefined && this.openerAsked(t) ? { turns: [], acting: String(p.owner) } : {}), // its opener's question goes with the old assignee
       ...fieldsOf(p),
     });
+    this.retag(t, added, removed);
+  }
+
+  /** Tags added and removed on t, each a history row; one already there or not there is left as it is. */
+  private retag(t: Row, added: string[], removed: string[]): void {
+    const had = t.tags ?? [];
+    const gone = removed.filter((x) => had.includes(x));
+    const fresh = added.filter((x) => !had.includes(x));
+    if (!gone.length && !fresh.length) return;
+    t.tags = [...had.filter((x) => !gone.includes(x)), ...fresh].sort();
+    const row = (was: string, now: string) => ({ at: this.now(), by: this.by, field: 'tag' as const, was, now });
+    (t.history ??= []).push(...gone.map((x) => row(x, '')), ...fresh.map((x) => row('', x)));
   }
 
   /** As the daemon: the old parent stops waiting on t, an open new one waits on an open t. */

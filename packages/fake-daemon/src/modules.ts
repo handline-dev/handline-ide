@@ -227,6 +227,8 @@ const AREAS: Area[] = [
       return { value: ok('Revoked.') };
     }
     const own = c.caller.kind === 'device' ? c.caller.device : undefined;
+    if (method === 'stats.get' && p.window !== undefined && p.window !== '24h' && p.window !== '7d')
+      throw invalidParams('window is 24h or 7d', 'window');
     // stats.outlook's budget reads each account's own fee.
     const value =
       method === 'stats.outlook'

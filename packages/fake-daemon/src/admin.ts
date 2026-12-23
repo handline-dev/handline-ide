@@ -423,6 +423,7 @@ export class FakeAdmin {
     const values = structuredClone(this.values) as Record<string, unknown>;
     return {
       terminal_host: { choice: 'fake', available: ['fake'], health: 'ok' },
+      listener: { enabled: false, bind: '127.0.0.1', encryption: 'none', fingerprint: null },
       trust_folders: [],
       hooks: { installed: true, accounts: [] },
       values,

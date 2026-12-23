@@ -59,6 +59,12 @@ export const mayCall = (role: Role, lowest: Role): boolean => ROLE_ORDER.indexOf
 export function hello(d: CoreHost, c: Conn, p: Record<string, unknown>): unknown {
   if (typeof p.client !== 'string') throw badRequest('hello needs client', 'client');
   if (typeof p.protocol !== 'number') throw badRequest('hello needs protocol', 'protocol');
+  if (p.protocol < 1)
+    throw refused({
+      gate: 'protocol',
+      reason: `protocol ${p.protocol} is below the daemon's min_client 1`,
+      hint: 'Open the Handline app.',
+    });
   const device = c.network ? d.pairing.hello(p.token) : undefined;
   if (device) {
     c.role = device.role ?? d.deviceRole;
@@ -162,15 +168,14 @@ export function coreCall({
       return {
         caller: c.caller,
         role: c.role,
-        methods: Object.entries(METHODS)
-          .filter(([, m]) => mayCall(c.role, m.role))
-          .map(([n]) => n),
+        methods: Object.entries(METHODS).map(([name, m]) => ({ name, since: m.since, role: m.role, allowed: mayCall(c.role, m.role) })),
       };
     case 'daemon.status':
       return daemonStatus(d);
     case 'load.get':
       return loadReply(d.sessions, d.iso(), p);
     case 'agents.list': {
+      if (p.status !== undefined && typeof p.status !== 'boolean') throw invalidParams('status is true or false', 'status');
       assignLooks(d.sessions);
       const defaults = d.admin.effortDefaults();
       const person = viewerOf(c);
@@ -251,6 +256,11 @@ export function coreCall({
       return appState(d, c, p);
     case 'node.promote': // a runner's own method: a master has none
       throw Object.assign(badRequest('no such method: node.promote', 'method'), { rpc: -32601 });
+    case 'permission.ask':
+    case 'task.begin':
+      // Only an agent's own session asks or begins; the fake plays no session's side of either.
+      if (c.caller.kind !== 'agent') throw refused({ gate: 'role', reason: "only an agent's own session may call " + method });
+      throw refused({ gate: 'unsupported', reason: `the fake daemon does not serve ${method}` });
     default:
       throw refused({ gate: 'unsupported', reason: `the fake daemon does not serve ${method}` });
   }

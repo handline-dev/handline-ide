@@ -1,10 +1,11 @@
 // The fake daemon's accounts: gauges, who is on each, and the settings the page edits, on the accounts topic.
 import type { Account, Methods, Person, Timestamp } from '@handline/contract';
 import { Failure, invalidParams } from '#src/errors.ts';
+import { usageRows } from '#src/account-usage.ts';
 import { OWNER } from '#src/names.ts';
 import { loginPage } from '#src/login-page.ts';
 import { FakePlacement } from '#src/placement.ts';
-import { FIVE_S, withOutlook, withWeekOutlook } from '#src/pace-outlook.ts';
+import { FIVE_S, paceOf, withOutlook, withWeekOutlook } from '#src/pace-outlook.ts';
 import { RUNNER_NODE, SELF_NODE, weekRunsOutAt } from '#src/usage.ts';
 
 /** The code a test daemon's login takes as right; any other ends the login failed. */
@@ -27,24 +28,6 @@ interface Host {
   people: { list(): { people: Person[] } };
 }
 const HOUR = 3_600_000;
-/** The Go defaults (go/accounts/usage/pace.go): the line ends the week at 98%, and an account may run 10 points ahead of it. */
-const PACE_TARGET = 98;
-const PACE_BURST = 10;
-
-/** An account's pace as the daemon computes it for a weekly reading of `used` percent that resets `resetIn` hours from now, at the default settings. */
-function paceOf(used: number, resetIn: number): NonNullable<Account['pace']> {
-  const week = 168;
-  const line = (PACE_TARGET * (week - resetIn)) / week;
-  const ahead = used - line;
-  const state = ahead <= 0 ? 'behind' : ahead <= PACE_BURST ? 'ahead' : 'over';
-  return {
-    state,
-    line_pct: line,
-    used_pct: used,
-    rate_pct_h: Math.max(0, (PACE_TARGET - used) / resetIn),
-  };
-}
-
 export class FakeAccounts {
   private rows: Account[] = [];
   /** Each person's account_split, which asks them at their second account. */
@@ -185,7 +168,9 @@ export class FakeAccounts {
       });
     if (method === 'accounts.list')
       return {
-        accounts: this.list().accounts.map(({ email, ...a }) => (this.kept.get(a.name) === member ? { ...a, email: email ?? null } : a)),
+        accounts: usageRows(this.list().accounts, p).map(({ email, ...a }) =>
+          this.kept.get(a.name) === member ? { ...a, email: email ?? null } : a,
+        ),
       };
     const said = this.call(method, p, accepted);
     if (method === 'account.add') this.kept.set(this.rows[this.rows.length - 1].name, member);
@@ -196,7 +181,7 @@ export class FakeAccounts {
   call(method: string, p: Record<string, unknown>, accepted: (said: string, extra?: object) => unknown): unknown {
     switch (method) {
       case 'accounts.list':
-        return this.list();
+        return { accounts: usageRows(this.list().accounts, p) };
       case 'account.add':
         return this.register(p, accepted);
       case 'account.login':

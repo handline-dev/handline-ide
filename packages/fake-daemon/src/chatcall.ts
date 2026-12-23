@@ -65,6 +65,7 @@ export function chatMethod({
         return ok('Taken back.');
       });
     case 'chat.seen':
+      checkAgent();
       return chatCall(() => {
         chat.seen(p);
         return ok('Seen.');

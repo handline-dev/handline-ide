@@ -34,3 +34,21 @@ export function withWeekOutlook<W extends Window | null>(w: W, runsOut: number |
   else if (runsOut !== null) outlook = 'short';
   return { ...w, outlook };
 }
+
+/** The Go defaults (go/accounts/usage/pace.go): the line ends the week at 98%, and an account may run 10 points ahead of it. */
+const PACE_TARGET = 98;
+const PACE_BURST = 10;
+
+/** An account's pace as the daemon computes it for a weekly reading of `used` percent that resets `resetIn` hours from now, at the default settings. */
+export function paceOf(used: number, resetIn: number): NonNullable<Account['pace']> {
+  const week = 168;
+  const line = (PACE_TARGET * (week - resetIn)) / week;
+  const ahead = used - line;
+  const state = ahead <= 0 ? 'behind' : ahead <= PACE_BURST ? 'ahead' : 'over';
+  return {
+    state,
+    line_pct: line,
+    used_pct: used,
+    rate_pct_h: Math.max(0, (PACE_TARGET - used) / resetIn),
+  };
+}

@@ -9,6 +9,7 @@ import { seedTasks } from '#src/seedtasks.ts';
 import { changes } from '#src/history.ts';
 import { taskFields, type Row } from '#src/taskrow.ts';
 import { invalidParams } from '#src/errors.ts';
+import { tagsOf } from '#src/tags.ts';
 import { FOUNDER } from '#src/founder.ts';
 import { waitsOn } from '#src/agentwaits.ts';
 import { refs, type FakeAttachments } from '#src/attachments.ts';
@@ -78,7 +79,7 @@ export class TaskStore {
     return this.rows;
   }
 
-  protected isAgent(name: string): boolean {
+  isAgent(name: string): boolean {
     return this.host.sessions.has(name);
   }
   /** As the daemon: an agent's draft with no turn is delivered to no one. */
@@ -246,6 +247,8 @@ export class TaskStore {
       if (keyed) throw invalidParams(`ids does not go with order ${String(p.order)}`, 'order');
       ids = new Set(p.ids as number[]);
     }
+    if (p.limit !== undefined && !(Number.isInteger(p.limit) && Number(p.limit) >= 1))
+      throw invalidParams('limit is a whole number of at least 1', 'limit');
     const limit = Math.min(Number(p.limit ?? (ids ? ids.size : 50)), 200);
     if (byClose && p.state !== 'done' && p.state !== 'discarded' && p.state !== 'closed')
       throw invalidParams('order closed needs state done, discarded or closed', 'order');
@@ -258,6 +261,7 @@ export class TaskStore {
     const asksClosed = ['done', 'discarded', 'closed'].includes(p.state as string);
     const narrowed = ids !== null || since !== null || p.under !== undefined;
     const withClosed = p.all === true || narrowed || asksClosed;
+    const wanted = tagsOf(p.tags, 'tags');
     let rows = this.rows.filter((r) => {
       const open = r.state !== 'done' && r.state !== 'discarded';
       const owned =
@@ -265,11 +269,12 @@ export class TaskStore {
       const inState = p.state === undefined || (TASK_STATE_GROUPS[p.state as string]?.includes(r.state) ?? r.state === p.state);
       const placed = (p.parent === undefined || r.parent === p.parent) && (p.under === undefined || this.below(Number(p.under), r));
       const picked = (!ids || ids.has(r.id)) && (p.from === undefined || r.from === p.from) && placed;
+      const chosen = picked && wanted.every((t) => r.tags?.includes(t));
       const decided = since === null || (!!r.decided && r.decided.at >= since);
       const paged =
         (p.before === undefined || r.id < Number(p.before)) && (!from || key(r) < from.at || (key(r) === from.at && r.id < from.id));
       const kept = (withClosed || open) && owned && inState;
-      return kept && picked && decided && paged;
+      return kept && chosen && decided && paged;
     });
     rows = rows.sort((a, b) => (keyed ? key(b).localeCompare(key(a)) : 0) || b.id - a.id);
     const page = whole ? rows : rows.slice(0, limit);

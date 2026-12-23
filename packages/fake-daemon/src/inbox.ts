@@ -1,6 +1,6 @@
 // The fake daemon's inbox: results, decisions, blocks and prompts for the founder, newest first, on the inbox topic.
 import type { InboxItem, Prompt, Timestamp } from '@handline/contract';
-import { Failure, refused } from '#src/errors.ts';
+import { Failure, invalidParams, refused } from '#src/errors.ts';
 import { seedInbox } from '#src/fixtures.ts';
 
 /** The item kinds Requests answers from. */
@@ -77,6 +77,10 @@ export class FakeInbox {
   }
 
   list(p: Record<string, unknown>): { items: InboxItem[]; more: boolean } {
+    if (p.limit !== undefined && !(Number.isInteger(p.limit) && Number(p.limit) >= 1))
+      throw invalidParams('limit is a whole number of at least 1', 'limit');
+    if (p.wait_s !== undefined && !(typeof p.wait_s === 'number' && p.wait_s >= 0 && p.wait_s <= 600))
+      throw invalidParams('wait_s is from 0 to 600 seconds', 'wait_s');
     const limit = typeof p.limit === 'number' ? p.limit : 50;
     const rows = this.items.filter((i) => {
       const kind = (typeof p.kind !== 'string' || i.kind === p.kind) && (typeof p.agent !== 'string' || i.agent === p.agent);
