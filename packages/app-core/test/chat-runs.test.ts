@@ -61,9 +61,10 @@ test('task notices in a row are one card, and a line that draws nothing between 
 
 test('a task comment is a row of its task card; a deleted one draws nothing', () => {
   const comment = (id: number, text: string) =>
-    item(id, { text: '', task_comment: { task: 10, comment: id, who: 'human', kind: 'answer', text } });
+    item(id, { text: '', task_comment: { task: 10, comment: id, who: A, kind: 'comment', text } });
+  const mine = item(6, { text: '', task_comment: { task: 10, comment: 6, who: 'human', kind: 'answer', text: 'mine' } });
   const rows = taskRuns({
-    entries: [notice(1, 10), comment(2, 'yes\nmore'), msg(3, { body: 'next' }), comment(4, 'and')],
+    entries: [notice(1, 10), comment(2, 'yes\nmore'), mine, msg(3, { body: 'next' }), comment(4, 'and')],
     agent: A,
     me: 'human',
     nameOf,

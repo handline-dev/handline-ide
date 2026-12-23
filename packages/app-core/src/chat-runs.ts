@@ -125,6 +125,8 @@ export function taskRuns({
       continue;
     }
     const c = e.kind === 'item' ? e.item.task_comment : undefined;
+    // A person's own comment is not an action of this agent: it is not drawn in its chat.
+    if (c && isPerson(c.who, me)) continue;
     if (c && c.text.trim()) {
       add([
         {
