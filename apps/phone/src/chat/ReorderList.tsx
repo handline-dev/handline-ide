@@ -26,6 +26,7 @@ export function ReorderList<T extends { key: string }, S extends Slot<T>>({
   head,
   row,
   empty,
+  top,
   onItems,
   onSlots,
   disabled,
@@ -34,6 +35,8 @@ export function ReorderList<T extends { key: string }, S extends Slot<T>>({
   head: (slot: S, grip: Grip, open: boolean) => ReactNode;
   row: (item: T, slot: S, grip: Grip) => ReactNode;
   empty: ReactNode;
+  /** Above the slots, outside any drag. */
+  top?: ReactNode;
   onItems: (slot: string, keys: string[]) => void;
   onSlots: (keys: string[]) => void;
   disabled?: boolean;
@@ -101,6 +104,7 @@ export function ReorderList<T extends { key: string }, S extends Slot<T>>({
         keyboardShouldPersistTaps="handled"
         scrollEnabled={!drag}
       >
+        {top}
         <View ref={attach}>{view}</View>
       </ScrollView>
     </View>
