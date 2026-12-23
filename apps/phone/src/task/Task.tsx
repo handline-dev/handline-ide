@@ -156,7 +156,7 @@ function Head({ t, onTitle }: { t: TaskDetail; onTitle: (e: LayoutChangeEvent) =
   return (
     <View style={[s.head, s.ruled, { borderColor: theme.line }]}>
       <TaskTitle t={t} onLayout={onTitle} />
-      <State t={t} who={t.to} />
+      <State t={t} who={t.acting ?? t.to} />
       {!!t.body.trim() && <Markdown text={t.body} />}
     </View>
   );

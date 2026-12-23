@@ -21,6 +21,7 @@ import type { Proposal, TranscriptItem, Working } from '@handline/client';
 import { Aside, Message, Output } from '#src/chat/Said.tsx';
 import type { ComponentProps } from 'react';
 import { Steps } from '#src/chat/Steps.tsx';
+import { StateMark } from '#src/task/State.tsx';
 import { RunCard } from '#src/terminal/RunCard.tsx';
 import { Command, ProposalBar } from '#src/requests/ProposalAsk.tsx';
 import { Markdown } from '#src/ui/Markdown.tsx';
@@ -152,7 +153,8 @@ function Tasks({ card, tasks }: { card: TaskCard; tasks: Lines['tasks'] }) {
     <View style={[s.card, { borderColor: theme.line }]}>
       {[...last.values()].map((e) => {
         const id = Number(e.id.slice(1));
-        const title = tasks.find((t) => t.id === id)?.title ?? e.title;
+        const task = tasks.find((t) => t.id === id);
+        const title = task?.title ?? e.title;
         return (
           <Pressable
             key={e.id}
@@ -160,7 +162,7 @@ function Tasks({ card, tasks }: { card: TaskCard; tasks: Lines['tasks'] }) {
             onPress={() => nav.navigate('Task', { task: id })}
             style={({ pressed }) => [s.task, pressed && { backgroundColor: theme.press }]}
           >
-            <ListChecks size={18} color={theme.muted} />
+            {task ? <StateMark t={task} /> : <ListChecks size={18} color={theme.muted} />}
             <View style={s.fill}>
               <Txt kind="sub" bold numberOfLines={1}>
                 {[e.id, title].filter(Boolean).join('  ')}

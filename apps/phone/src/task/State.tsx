@@ -2,10 +2,12 @@
 import { useNavigation } from '@react-navigation/native';
 import { Check, CircleDot, Clock, Flag, Hand, Hourglass, Layers, LoaderCircle, X, type LucideIcon } from 'lucide-react-native';
 import { Pressable, StyleSheet, View } from 'react-native';
+import { isPerson } from '@handline/app-core/shared';
 import { STATE_WORD, stateKey } from '@handline/app-core/tasks';
 import { useTagOf } from '@handline/app-data';
 import { useMe } from '@handline/app-react';
 import type { TaskDetail } from '@handline/client';
+import { TaskFacts } from '#src/task/TaskFacts.tsx';
 import { Face } from '#src/ui/Face.tsx';
 import { useTheme, wash } from '#src/ui/theme.ts';
 import { Txt } from '#src/ui/Txt.tsx';
@@ -22,6 +24,14 @@ const MARK: Record<string, { icon: LucideIcon; tone: 'run' | 'wait' | 'block' | 
   discarded: { icon: X, tone: 'muted' },
   failed: { icon: X, tone: 'block' },
 };
+
+/** The mark of a task's state, as the pill draws it: a list row carries it in place of a plain icon. */
+export function StateMark({ t, size = 18 }: { t: Parameters<typeof stateKey>[0]; size?: number }) {
+  const me = useMe();
+  const theme = useTheme();
+  const mark = MARK[stateKey(t, me)] ?? MARK.queued;
+  return <mark.icon size={size} color={theme[mark.tone]} strokeWidth={2.5} />;
+}
 
 export function State({ t, who }: { t: TaskDetail; who: string | null }) {
   const tagOf = useTagOf();
@@ -57,12 +67,13 @@ export function State({ t, who }: { t: TaskDetail; who: string | null }) {
             <View style={s.fact}>
               <Face who={who} size={16} />
               <Txt kind="sub" tone="muted" numberOfLines={1} style={s.name}>
-                {tagOf(who)}
+                {isPerson(who, me) ? 'You' : tagOf(who)}
               </Txt>
             </View>
           </>
         )}
       </View>
+      <TaskFacts t={t} />
       {!!why && <Txt kind="sub">{why}</Txt>}
       {open &&
         t.blockers.map((b) => (
