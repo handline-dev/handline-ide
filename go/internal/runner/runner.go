@@ -32,7 +32,6 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
-	"syscall"
 	"time"
 
 	"github.com/gorilla/websocket"
@@ -320,14 +319,8 @@ func Start(cfg Config) (*Runner, error) {
 	}
 	if cfg.Socket != "" {
 		os.Remove(cfg.Socket)
-		old := syscall.Umask(0o177) // the socket is never open to others, not even before the chmod
-		ln, err := net.Listen("unix", cfg.Socket)
-		syscall.Umask(old)
+		ln, err := peer.ListenPrivate(cfg.Socket)
 		if err != nil {
-			return nil, err
-		}
-		if err := os.Chmod(cfg.Socket, 0o600); err != nil {
-			ln.Close()
 			return nil, err
 		}
 		r.ln = ln

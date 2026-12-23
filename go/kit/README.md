@@ -13,6 +13,6 @@ module of this repo; the daemon at `go/` requires it with a `replace` to this fo
 | `yamlcompat`, `textsafe`, `timefmt`, `words` | the YAML subset the config files use, text with no terminal controls, times as shown, a place (3rd), a list (a, b and c) and a shell line (xcodebuild test) as a sentence says them |
 | `policy`, `jsontext` | How long things are kept or wait, in one place; JSON as one fixed spaced text, so a hash or comparison of it is stable |
 | `storetest`, `testfiles` | A migrated database for a test, the schema built once per test binary; a tree of files for a test |
-| `atomicfile`, `lock`, `wslock`, `gitrun`, `peer`, `testkill`, `version` | Atomic writes, file locks, a workspace's shared or sole hold, git runs, who is on the other end of a unix socket, tearing down what a test starts, the build's sha |
+| `atomicfile`, `lock`, `wslock`, `gitrun`, `peer`, `testkill`, `version` | Atomic writes, file locks, a workspace's shared or sole hold, git runs, who is on the other end of a unix socket and a socket only its user can reach, tearing down what a test starts, the build's sha |
 
 Test it alone: `cd go/kit && GOWORK=off go test ./...`, which `tools/test-go.sh ./kit/...` runs too.

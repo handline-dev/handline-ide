@@ -694,17 +694,7 @@ func listenUnix(file string) (net.Listener, error) {
 		return nil, fmt.Errorf("a daemon already answers on %s", file)
 	}
 	os.Remove(file)
-	old := umaskSet(0o177)
-	defer umaskSet(old)
-	ln, err := net.Listen("unix", file)
-	if err != nil {
-		return nil, err
-	}
-	if err := os.Chmod(file, 0o600); err != nil {
-		ln.Close()
-		return nil, err
-	}
-	return ln, nil
+	return peer.ListenPrivate(file)
 }
 
 func (d *Daemon) track(c net.Conn) bool {
