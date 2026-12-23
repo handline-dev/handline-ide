@@ -167,15 +167,6 @@ func (e *Env) readConfig() (*configFile, error) {
 	return &configFile{path, pairs}, nil
 }
 
-func (c *configFile) get(k string) any {
-	for _, p := range c.pairs {
-		if p.Key == k {
-			return p.Val
-		}
-	}
-	return nil
-}
-
 func (c *configFile) set(k string, v any) {
 	if v == nil {
 		for i, p := range c.pairs {
@@ -228,15 +219,4 @@ func dirOf(path string) string {
 		return path[:i]
 	}
 	return "."
-}
-
-// EditConfig reads config.yaml, lets edit change it (a nil value removes a key) and writes it in one step; a file that is not a mapping is
-// not overwritten.
-func EditConfig(home string, edit func(get func(string) any, set func(string, any))) error {
-	cfg, err := (&Env{Home: home}).readConfig()
-	if err != nil {
-		return err
-	}
-	edit(cfg.get, cfg.set)
-	return cfg.save()
 }

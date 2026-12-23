@@ -377,13 +377,6 @@ func Carry(from, to Remote, folders []string) (Manifest, error) {
 	}
 }
 
-// Here is this machine as a move reaches it, by the name people know it by.
-type Here struct{ Label string }
-
-func (h Here) Project(op string, p map[string]any, _ time.Duration) (map[string]any, error) {
-	return Serve(op, WithMachine(p, h.Label))
-}
-
 // WithMachine is p naming machine as the one it runs on, for its refusals (Serve), when p names none; p itself is left as it was.
 func WithMachine(p map[string]any, machine string) map[string]any {
 	if m, _ := p["machine"].(string); m != "" || machine == "" {
@@ -394,8 +387,6 @@ func WithMachine(p map[string]any, machine string) map[string]any {
 	q["machine"] = machine
 	return q
 }
-
-func (h Here) Name() string { return h.Label }
 
 // IsRefusal is whether err is a machine's answer that it will not (a Refusal here, an rpc error over a link), not a call that went
 // unanswered.

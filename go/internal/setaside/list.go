@@ -30,16 +30,6 @@ type Source interface {
 	Dones(since, after int64, limit int) ([]Row, error)
 }
 
-// Local is a Source on a board file this process opened.
-type Local struct{ DB *sql.DB }
-
-func (l Local) Rows(table string, before int64, limit int) ([]Row, error) {
-	return asideboard.Read(l.DB, table, before, limit)
-}
-func (l Local) Dones(since, after int64, limit int) ([]Row, error) {
-	return asideboard.DonesSince(l.DB, since, after, limit)
-}
-
 // Page is how many rows a Source is asked for at once, and Reach how many of a table are read at most looking for the split; requests,
 // written far more often and read without their text but a person's, have their own.
 var (

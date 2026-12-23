@@ -313,12 +313,6 @@ func (r *rig) file(parts ...string) string {
 	return string(b)
 }
 
-// agentFile is a file in the agent's folder, "" when it is not there.
-func (r *rig) agentFile(agent, name string) string {
-	b, _ := os.ReadFile(filepath.Join(paths.AgentDir(r.home, agent), name))
-	return string(b)
-}
-
 // agentPart is the agent's part in force (db.PartRole, db.PartBase), with who wrote it and who OK'd it.
 func (r *rig) agentPart(agent, part string) *db.Instruction {
 	key, _ := paths.AgentKeyIn(r.db, agent)

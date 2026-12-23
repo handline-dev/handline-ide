@@ -24,7 +24,7 @@ func TestCodexRolloutShowsCommandsPatchesAndReplies(t *testing.T) {
 		`{"type":"response_item","payload":{"type":"reasoning","encrypted_content":"opaque"}}`,
 		`{"type":"event_msg","payload":{"type":"item_completed","item":{"type":"UserMessage","content":[{"type":"text","text":"A prompt."}]}}}`,
 	} {
-		if _, rows := Rows([]byte(line)); len(rows) != 0 {
+		if _, rows := RowsUnder([]byte(line), ""); len(rows) != 0 {
 			t.Fatalf("unexpected rows for %s: %v", line, rows)
 		}
 	}

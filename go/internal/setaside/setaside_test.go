@@ -298,3 +298,13 @@ func putBack(cur *sql.DB, src Source) (put, refused []Result, err error) {
 	}
 	return PutBackListed(cur, board, l)
 }
+
+// Local is a Source on a board file this process opened.
+type Local struct{ DB *sql.DB }
+
+func (l Local) Rows(table string, before int64, limit int) ([]Row, error) {
+	return asideboard.Read(l.DB, table, before, limit)
+}
+func (l Local) Dones(since, after int64, limit int) ([]Row, error) {
+	return asideboard.DonesSince(l.DB, since, after, limit)
+}

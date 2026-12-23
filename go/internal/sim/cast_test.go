@@ -74,12 +74,6 @@ func (d *driver) got() []map[string]any {
 	return append([]map[string]any{}, d.ops...)
 }
 
-func (d *driver) frames() int {
-	d.mu.Lock()
-	defer d.mu.Unlock()
-	return d.n
-}
-
 func castOn(t *testing.T, d *driver) *Cast {
 	e := &Env{Home: t.TempDir()}
 	if err := e.save(&Booted{Platform: "ios", ID: "U1", Name: "iPhone", Agent: "a1", Port: d.port(), Since: 1}); err != nil {

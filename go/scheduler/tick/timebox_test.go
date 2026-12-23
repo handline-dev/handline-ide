@@ -740,17 +740,6 @@ func TestARefusedHandoffIsNotTriedAgainEveryTick(t *testing.T) {
 	}
 }
 
-// holdSent makes tid sent to agent and the task it holds.
-func holdSent(t *testing.T, tk *Tick, agent string, tid int64) {
-	t.Helper()
-	if _, err := tk.Q.Exec("UPDATE tasks SET sent_at = 1 WHERE id = ?", tid); err != nil {
-		t.Fatal(err)
-	}
-	if err := db.SetCurrentTask(tk.Q, agent, tid, true); err != nil {
-		t.Fatal(err)
-	}
-}
-
 // The overdue notice and the session-closed ask name what waits behind the held task: the tasks that wait on it, then the holder's queued
 // tasks, those others wait on first, three at most.
 func TestTheHolderIsToldWhatWaitsBehindItsTask(t *testing.T) {

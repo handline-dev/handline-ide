@@ -34,11 +34,9 @@ func RecordUnder(q *sql.DB, agent, parent string, line []byte) error {
 	return Write(q, agent, at, rows)
 }
 
-// Rows is what Record stores of line, and when the line was written; none for a line that holds nothing for chat. A runner reads its
-// sessions' lines with it, and the master writes the rows (Write).
-func Rows(line []byte) (at int64, rows []Row) { return RowsUnder(line, "") }
-
-// RowsUnder is Rows of a subagent's line, each row naming parent, the tool call that started the subagent; "" is Rows.
+// RowsUnder is what Record stores of line, and when the line was written; none for a line that holds nothing for chat. A runner reads its
+// sessions' lines with it, and the master writes the rows (Write). For a subagent's line each row names parent, the tool call that started
+// the subagent; "" is the main thread.
 func RowsUnder(line []byte, parent string) (at int64, rows []Row) {
 	var e struct {
 		Type      string `json:"type"`

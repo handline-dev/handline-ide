@@ -86,9 +86,7 @@ type fakeUsage struct {
 	by      map[string]AccountStatus
 	pick    string
 	others  int
-	exclude *string        // the agent ActiveOn was asked to leave out
-	active  map[string]int // agents mid-turn by account, over others
-	midTurn []string       // the agents MidTurn names
+	midTurn []string // the agents MidTurn names
 	head    map[string]float64
 	stand   map[string]usage.Standing // Standing by account; unlisted has no gap
 	reasons []usage.Reason            // PickReasons

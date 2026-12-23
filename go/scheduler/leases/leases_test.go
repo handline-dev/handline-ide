@@ -29,12 +29,6 @@ func ask(t *testing.T, m *Manager, done <-chan struct{}, agent string, ceiling t
 	return askFor(t, m, done, Web, agent, false, ceiling)
 }
 
-// askKind is ask for a hold of kind.
-func askKind(t *testing.T, m *Manager, kind, agent string) <-chan asked {
-	t.Helper()
-	return askFor(t, m, nil, kind, agent, true, long)
-}
-
 func askFor(t *testing.T, m *Manager, done <-chan struct{}, kind, agent string, hold bool, ceiling time.Duration) <-chan asked {
 	t.Helper()
 	before := queued(m, kind)

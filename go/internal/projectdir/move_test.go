@@ -263,3 +263,12 @@ func TestALinkTheWorktreeMadeAFolderArrivesAsAFolderAndWritesNothingThroughTheLi
 		t.Fatal("the folder did not arrive as a folder, or the link was written through")
 	}
 }
+
+// Here is this machine as a move reaches it, by the name people know it by.
+type Here struct{ Label string }
+
+func (h Here) Project(op string, p map[string]any, _ time.Duration) (map[string]any, error) {
+	return Serve(op, WithMachine(p, h.Label))
+}
+
+func (h Here) Name() string { return h.Label }
