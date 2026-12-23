@@ -2,6 +2,14 @@
 import type { TaskStore } from '#src/taskstore.ts';
 import { fixtureCommits, manyFilesCommit, termBuildCommits } from '#src/seedcommits.ts';
 
+const exampleSpend = {
+  usd: 1.12,
+  minutes: 41,
+  by_agent: { 'handline.architect': 1.12 }, // local-ref-ok
+  by_model: { 'claude-opus-4-5': 1.12 },
+  unpriced_tokens: { input: 0, output: 0, cache_read: 0, cache_write: 0 },
+};
+
 /** A small tree of tasks: a parent with two children, one running, one blocked, and a done one. */
 export function seedTasks(tasks: TaskStore, at: string): void {
   const base = Date.parse(at);
@@ -116,7 +124,7 @@ export function seedTasks(tasks: TaskStore, at: string): void {
     evidence: '3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f',
     priority: 2,
     // A closed task keeps what it cost.
-    spend: { usd: 1.12, minutes: 41, by_agent: { 'handline.architect': 1.12 }, by_model: { 'claude-opus-4-5': 1.12 } }, // local-ref-ok
+    spend: exampleSpend,
     commits: fixtureCommits(ago),
   });
 }

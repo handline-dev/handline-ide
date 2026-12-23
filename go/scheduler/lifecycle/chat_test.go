@@ -36,6 +36,31 @@ func (chatVendors) ForAgent(string) (cli.Agent, error) {
 	return chatDriver{fakeDriver{vendor: "claude"}}, nil
 }
 
+type chatOnlyDriver struct{ chatDriver }
+
+func (chatOnlyDriver) ChatOnly() bool { return true }
+
+type chatOnlyVendors struct{ fakeVendors }
+
+func (chatOnlyVendors) ForAgent(string) (cli.Agent, error) {
+	return chatOnlyDriver{chatDriver{fakeDriver{vendor: "claude"}}}, nil
+}
+
+func TestChatOnlyRuntimeIgnoresTerminalModeAndHold(t *testing.T) {
+	r := newLaunchRig(t)
+	r.l.Ports.Vendors = chatOnlyVendors{fakeVendors{"claude"}}
+	if err := r.l.Roster.SetKeys("ann", []yamlcompat.Pair{{Key: "session_mode", Val: "terminal"}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.SetTerminalHold(r.l.Q, "ann", db.TerminalHoldAsked); err != nil {
+		t.Fatal(err)
+	}
+	wants, err := r.l.WantsChat("ann")
+	if err != nil || !wants || !r.l.ChatMode("ann") {
+		t.Fatalf("wants %v, chat mode %v, error %v", wants, r.l.ChatMode("ann"), err)
+	}
+}
+
 func TestAChatAgentsLaunchRunsUnderTheHolderWithItsPromptAsTheFirstMessage(t *testing.T) {
 	r := newLaunchRig(t)
 	r.l.Ports.Vendors = chatVendors{fakeVendors{"claude"}}

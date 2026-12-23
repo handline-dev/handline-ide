@@ -30,6 +30,12 @@ type Agent interface {
 	Deliver(env DeliverEnv) Port
 }
 
+// AlwaysSandboxed reports whether a runtime requires isolation regardless of the agent setting.
+func AlwaysSandboxed(driver Agent) bool {
+	required, ok := driver.(interface{ AlwaysSandboxed() bool })
+	return ok && required.AlwaysSandboxed()
+}
+
 // LaunchEnvArgs are what a vendor's launch environment is built from.
 type LaunchEnvArgs struct {
 	// NoSilenceReminder: the CLI does not remind the model, after turns with no text, to tell the person what it is doing; nobody reads

@@ -26,6 +26,22 @@ var InputPrices = []priceEntry{
 // DefaultPattern prices a model that matches none.
 const DefaultPattern = "sonnet"
 
+// Priced says whether a provider's list prices are represented by this table.
+func Priced(model string) bool {
+	provider, _, hasProvider := strings.Cut(model, "/")
+	return !hasProvider || provider == "anthropic" || provider == "openai"
+}
+
+func callCost(model string, tokens Tokens, table []priceEntry, reported *float64) (float64, bool) {
+	if reported != nil && *reported > 0 {
+		return *reported, true
+	}
+	if !Priced(model) {
+		return 0, false
+	}
+	return Cost(model, tokens, table), true
+}
+
 // CacheReadMult is a cache read as a multiple of the input price where it is not 0.1x.
 var CacheReadMult = map[string]float64{
 	"opus-5-5": 0.05, "sonnet-5-5": 0.05, "fable-5-2": 0.025, "mythos-5-2": 0.025, "fable-5-1": 0.025, "mythos-5-1": 0.025,
@@ -83,6 +99,9 @@ func containsWhole(s, pat string) bool {
 // ClassCosts is the USD each kind of these tokens costs at list price, by kind. Thinking is a part of Out, so Out here
 // is what is left of it and they are priced once, as thinking.
 func ClassCosts(model string, t Tokens, table []priceEntry) map[string]float64 {
+	if !Priced(model) {
+		return map[string]float64{"inp": 0, "cc": 0, "cr": 0, "out": 0, "thinking": 0}
+	}
 	if table == nil {
 		table = InputPrices
 	}

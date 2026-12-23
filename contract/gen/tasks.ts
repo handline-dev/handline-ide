@@ -288,6 +288,13 @@ export type TaskDetail = Task & {
     by_agent: { [key: string]: number };
     /** Dollars by model. */
     by_model: { [key: string]: number };
+    /** Tokens for providers without a known list price. */
+    unpriced_tokens: {
+      input: number;
+      output: number;
+      cache_read: number;
+      cache_write: number;
+    };
   } | null;
   /** The step count given with the newest progress note of the agent working the task; absent when that note had none, on a done or discarded task, and from older daemons. */
   todo?: {

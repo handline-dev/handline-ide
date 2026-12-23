@@ -143,6 +143,9 @@ var _ StatusPort = (*StatusAdapter)(nil)
 func (s *StatusAdapter) ReadForAgent(agent, account string) SessionStatus {
 	st := s.Env.ReadForAgent(agent, account)
 	out := SessionStatus{SessionID: st.SessionID}
+	if out.SessionID == "" {
+		out.SessionID, _ = db.LiveChatSession(s.Q, agent)
+	}
 	if st.CtxPct != nil {
 		out.CtxPct = *st.CtxPct
 	}

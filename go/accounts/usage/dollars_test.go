@@ -204,6 +204,54 @@ func TestATasksSpendFollowsItsHoldersAcrossATaskChangeAndAHandoffAndAParentSumsI
 	}
 }
 
+func TestTaskSpendKeepsUnpricedTokensSeparate(t *testing.T) {
+	env, database, now := ownerEnv(t)
+	calls := []Call{
+		{Session: "session", Req: "priced", TS: *now, Model: "claude-haiku-5-5", Tokens: Tokens{Inp: 1000000}},
+		{Session: "session", Req: "local", TS: *now + 1, Model: "local/gpt-oss", Tokens: Tokens{Inp: 20, CR: 5, Out: 4, Thinking: 2}},
+	}
+	if err := saveCalls(database, "account", "", calls, fixed(map[string]Charge{"session": {Agent: "a", Task: 1}})); err != nil {
+		t.Fatal(err)
+	}
+	result, err := env.TaskSpend(database, []int64{1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	spend := result[1]
+	if spend == nil || spend.USD != 1 || spend.UnpricedTokens != (UnpricedTokens{Input: 20, Output: 4, CacheRead: 5}) || len(spend.ByModel) != 1 {
+		t.Fatalf("spend %+v", spend)
+	}
+}
+
+func TestReportedSessionCostSurvivesReplayAndPricesTask(t *testing.T) {
+	env, database, now := ownerEnv(t)
+	first, second, zero, override := 0.0002, 0.0003, 0.0, 0.5
+	calls := []Call{
+		{Session: "session", Req: "session:one", TS: *now, Model: "custom/glm", Tokens: Tokens{Inp: 50}, ReportedUSD: &first},
+		{Session: "session", Req: "session:two", TS: *now + 1, Model: "custom/glm", Tokens: Tokens{Inp: 50}, ReportedUSD: &second},
+		{Session: "local", Req: "local:one", TS: *now + 2, Model: "local/model", Tokens: Tokens{Inp: 20}, ReportedUSD: &zero},
+		{Session: "unknown", Req: "unknown:one", TS: *now + 3, Model: "custom/model", Tokens: Tokens{Out: 10}},
+		{Session: "known", Req: "known:one", TS: *now + 4, Model: "anthropic/haiku", Tokens: Tokens{Inp: 1000000}, ReportedUSD: &override},
+	}
+	charge := fixed(map[string]Charge{"session": {Agent: "a", Task: 1}, "local": {Agent: "a", Task: 1}, "unknown": {Agent: "a", Task: 1}, "known": {Agent: "a", Task: 1}})
+	for _, call := range calls {
+		if err := saveCalls(database, "account", "", []Call{call}, charge); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := saveCalls(database, "account", "", calls[:2], charge); err != nil {
+		t.Fatal(err)
+	}
+	result, err := env.TaskSpend(database, []int64{1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	spend := result[1]
+	if spend == nil || math.Abs(spend.USD-0.5003) > 1e-10 || spend.UnpricedTokens != (UnpricedTokens{Input: 20, Output: 10}) {
+		t.Fatalf("spend %+v", spend)
+	}
+}
+
 func TestTheDollarPaceIsReadFromTheChargedCallsAtMostEveryTenMinutes(t *testing.T) {
 	e, q, now := ownerEnv(t)
 	for i := int64(0); i <= 4; i++ { // a, opus: 5 calls 300s apart, a dollar each after the first

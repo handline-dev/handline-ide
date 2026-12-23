@@ -302,7 +302,7 @@ func (l *Launcher) launchArgs(site *Site, m machine, drv cli.Agent, agent string
 	if err != nil {
 		return nil, confined, err
 	}
-	sandboxed := l.Roster.SandboxOn(agent, b.cfg)
+	sandboxed := l.Roster.SandboxOn(agent, b.cfg) || cli.AlwaysSandboxed(drv)
 	var allowWrite, allowDomains []string
 	var cacheDir string
 	var allowed team.SandboxAllowances

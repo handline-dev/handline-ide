@@ -11,8 +11,9 @@ import (
 
 // Reader is one connection reading a holder's records.
 type Reader struct {
-	c  net.Conn
-	br *bufio.Reader
+	c        net.Conn
+	br       *bufio.Reader
+	instance string
 }
 
 // Open connects to the holder at socket and asks for the records after seq from.
@@ -39,8 +40,14 @@ func (r *Reader) Next() (Record, error) {
 	if err := json.Unmarshal(line, &rec); err != nil {
 		return Record{}, err
 	}
+	if rec.ID != "" {
+		r.instance = rec.ID
+	}
 	return rec, nil
 }
+
+// Instance identifies the holder that produced records read on this connection.
+func (r *Reader) Instance() string { return r.instance }
 
 // Ack lets the holder drop every record up to seq.
 func (r *Reader) Ack(seq int64) error { return send(r.c, Request{Ack: seq}) }

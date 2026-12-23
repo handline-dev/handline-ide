@@ -57,6 +57,9 @@ func main() {
 		os.Exit(2)
 	}
 	run := commands[argv[0]]
+	if argv[0] == "opencode-chat" {
+		run = opencodeChat
+	}
 	if run == nil {
 		fmt.Fprintf(os.Stderr, "hl: unknown command %q\ncommands: %s\n", argv[0], strings.Join(names(), ", "))
 		os.Exit(2)

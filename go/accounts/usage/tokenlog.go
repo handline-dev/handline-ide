@@ -38,13 +38,14 @@ const (
 
 // Call is one transcript line that carries a call's usage.
 type Call struct {
-	Session string `json:"session"`
-	Req     string `json:"req"`
-	TS      int64  `json:"ts"`
-	Model   string `json:"model"`
-	Cwd     string `json:"cwd"`
-	Side    int    `json:"side"`
-	Tokens  Tokens `json:"tokens"`
+	Session     string   `json:"session"`
+	Req         string   `json:"req"`
+	TS          int64    `json:"ts"`
+	Model       string   `json:"model"`
+	Cwd         string   `json:"cwd"`
+	Side        int      `json:"side"`
+	Tokens      Tokens   `json:"tokens"`
+	ReportedUSD *float64 `json:"reported_usd,omitempty"`
 }
 
 // callTS is an ISO-8601 stamp with an offset, in unix seconds; one without an offset is not a time we can place.
@@ -145,14 +146,14 @@ func saveCalls(q db.Q, acct, node string, calls []Call, charge func(session stri
 		if o.Task != 0 {
 			task = o.Task
 		}
-		if _, err := q.Exec("INSERT INTO token_calls(account, session, req, ts, model, cwd, side, inp, cc, cr, out, thinking, cc1h, agent, task_id, node) "+
-			"VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(session, req) DO UPDATE SET "+
+		if _, err := q.Exec("INSERT INTO token_calls(account, session, req, ts, model, cwd, side, inp, cc, cr, out, thinking, cc1h, agent, task_id, node, reported_usd) "+
+			"VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,? - COALESCE((SELECT SUM(reported_usd) FROM token_calls WHERE session = ? AND req <> ?), 0)) ON CONFLICT(session, req) DO UPDATE SET "+
 			"out=MAX(out, excluded.out), thinking=MAX(thinking, excluded.thinking), "+
 			"inp=MAX(inp, excluded.inp), cc=MAX(cc, excluded.cc), cr=MAX(cr, excluded.cr), cc1h=MAX(cc1h, excluded.cc1h), "+
 			"task_id=CASE WHEN agent = '' THEN excluded.task_id ELSE task_id END, agent=CASE WHEN agent = '' THEN excluded.agent ELSE agent END, "+
 			"node=CASE WHEN node = '' THEN excluded.node ELSE node END",
 			acct, c.Session, c.Req, c.TS, c.Model, c.Cwd, c.Side,
-			c.Tokens.Inp, c.Tokens.CC, c.Tokens.CR, c.Tokens.Out, c.Tokens.Thinking, c.Tokens.CC1h, o.Agent, task, node); err != nil {
+			c.Tokens.Inp, c.Tokens.CC, c.Tokens.CR, c.Tokens.Out, c.Tokens.Thinking, c.Tokens.CC1h, o.Agent, task, node, c.ReportedUSD, c.Session, c.Req); err != nil {
 			return err
 		}
 	}

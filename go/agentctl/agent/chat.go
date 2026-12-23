@@ -33,6 +33,36 @@ func ChatOf(a Agent) Chat {
 	return c
 }
 
+// ChatOnly reports a runtime that has no interactive terminal mode.
+func ChatOnly(a Agent) bool {
+	chatOnly, ok := a.(interface{ ChatOnly() bool })
+	return ok && chatOnly.ChatOnly()
+}
+
+// Row is a chat transcript event produced directly by a structured session.
+type Row struct {
+	Kind string
+	Body map[string]any
+}
+
+// ChatRows extracts complete transcript rows from a single holder record.
+type ChatRows interface {
+	Rows(frame []byte) []Row
+}
+
+// Usage is a completed turn's token usage, identified by session and message.
+type Usage struct {
+	Session, Request, Model                        string
+	Started                                        int64
+	Input, Output, CacheRead, CacheWrite, Thinking int64
+	ReportedUSD                                    *float64
+}
+
+// ChatUsage extracts completed-turn usage from a holder record.
+type ChatUsage interface {
+	Usage(frame []byte) (Usage, bool)
+}
+
 // EventKind is what a frame says.
 type EventKind int
 

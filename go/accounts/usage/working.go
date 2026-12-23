@@ -49,7 +49,8 @@ func (c *Costs) startUSD(agent string, tokens int64) float64 {
 	if agent != "" && c.kindOf != nil {
 		model, _, _ = c.kindOf(agent)
 	}
-	return Cost(model, Tokens{CC: tokens, CC1h: tokens}, c.prices)
+	cost, _ := callCost(model, Tokens{CC: tokens, CC1h: tokens}, c.prices, nil)
+	return cost
 }
 
 // freshFirstCall is the median context of the first main call of each agent session begun after since, FreshStartTokens below

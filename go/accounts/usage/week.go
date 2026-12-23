@@ -68,14 +68,12 @@ func (e *Env) Week(q db.Q, since int64) (*WeekSpend, error) {
 		return nil, err
 	}
 	for rows.Next() {
-		var agent string
-		var c PricedCall
-		var t Tokens
-		if err := rows.Scan(&agent, &c.TS, &c.Side, &c.Model, &c.Account, &t.Inp, &t.CC, &t.CR, &t.Out, &t.Thinking, &t.CC1h); err != nil {
+		agent, c, t, reported, err := scanPriced(rows)
+		if err != nil {
 			rows.Close()
 			return nil, err
 		}
-		usd := Cost(c.Model, t, InputPrices)
+		usd, _ := callCost(c.Model, t, InputPrices, reported)
 		out.USD += usd
 		out.ByModel[Family(c.Model)] += usd
 		if agent != "" {
@@ -175,10 +173,11 @@ func (e *Env) Between(q db.Q, from, to int64) (*Day, error) {
 		var agent string
 		var c PricedCall
 		var t Tokens
-		if err := rows.Scan(&tid, &agent, &c.TS, &c.Side, &c.Model, &c.Account, &t.Inp, &t.CC, &t.CR, &t.Out, &t.Thinking, &t.CC1h); err != nil {
+		var reported *float64
+		if err := rows.Scan(&tid, &agent, &c.TS, &c.Side, &c.Model, &c.Account, &t.Inp, &t.CC, &t.CR, &t.Out, &t.Thinking, &t.CC1h, &reported); err != nil {
 			return nil, err
 		}
-		usd := Cost(c.Model, t, InputPrices)
+		usd, _ := callCost(c.Model, t, InputPrices, reported)
 		out.USD += usd
 		if tid != 0 {
 			out.ByTask[tid] += usd

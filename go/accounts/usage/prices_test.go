@@ -5,6 +5,23 @@ import (
 	"testing"
 )
 
+func TestProviderWithoutKnownPriceIsNotPriced(t *testing.T) {
+	for _, test := range []struct {
+		model  string
+		priced bool
+	}{
+		{"unknown-model", true}, {"anthropic/claude-sonnet-5-5", true},
+		{"local/gpt-oss", false}, {"ollama/qwen3", false},
+	} {
+		if Priced(test.model) != test.priced {
+			t.Fatalf("priced %s", test.model)
+		}
+		if cost := Cost(test.model, Tokens{Inp: 1000000}, nil); (cost > 0) != test.priced {
+			t.Fatalf("%s cost %v", test.model, cost)
+		}
+	}
+}
+
 // The want figures are the fixed list-price costs of these tokens.
 func TestCostMatchesThePriceTable(t *testing.T) {
 	tok := Tokens{Inp: 1000, CC: 2000, CR: 300000, Out: 500, Thinking: 200}

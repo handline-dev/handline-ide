@@ -34,7 +34,7 @@ func scanCalls(q db.Q, self string, lo, hi int64, table []priceEntry, each func(
 	if err != nil {
 		return err
 	}
-	rows, err := q.Query("SELECT ts, account, node, cwd, model, inp, cc, cr, out, thinking, cc1h FROM token_calls WHERE ts > ? AND ts <= ? ORDER BY ts, rowid",
+	rows, err := q.Query("SELECT ts, account, node, cwd, model, inp, cc, cr, out, thinking, cc1h, reported_usd FROM token_calls WHERE ts > ? AND ts <= ? ORDER BY ts, rowid",
 		lo, hi)
 	if err != nil {
 		return err
@@ -44,13 +44,15 @@ func scanCalls(q db.Q, self string, lo, hi int64, table []priceEntry, each func(
 		var ts int64
 		var acct, node, cwd, model string
 		var t Tokens
-		if err := rows.Scan(&ts, &acct, &node, &cwd, &model, &t.Inp, &t.CC, &t.CR, &t.Out, &t.Thinking, &t.CC1h); err != nil {
+		var reported *float64
+		if err := rows.Scan(&ts, &acct, &node, &cwd, &model, &t.Inp, &t.CC, &t.CR, &t.Out, &t.Thinking, &t.CC1h, &reported); err != nil {
 			return err
 		}
 		if node == "" {
 			node = self
 		}
-		each(ts, callKey{agentForCwd(cwd, trees), node, acct}, t.Inp+t.CC+t.CR+t.Out, Cost(model, t, table))
+		cost, _ := callCost(model, t, table, reported)
+		each(ts, callKey{agentForCwd(cwd, trees), node, acct}, t.Inp+t.CC+t.CR+t.Out, cost)
 	}
 	return rows.Err()
 }

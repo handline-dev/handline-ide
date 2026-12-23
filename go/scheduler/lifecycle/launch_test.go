@@ -785,6 +785,26 @@ type argsVendors struct {
 	d cli.Agent
 }
 
+type alwaysSandboxedDriver struct{ argsDriver }
+
+func (alwaysSandboxedDriver) AlwaysSandboxed() bool { return true }
+
+func TestBuildKeepsRequiredSandboxWhenSettingIsOff(t *testing.T) {
+	r := newLaunchRig(t)
+	var got cli.LaunchArgs
+	r.l.Ports.Vendors = argsVendors{fakeVendors{"claude"}, alwaysSandboxedDriver{argsDriver{fakeDriver{vendor: "claude"}, &got}}}
+	if err := r.l.Roster.SetKeys("ann", []yamlcompat.Pair{{Key: "sandbox", Val: false}}); err != nil {
+		t.Fatal(err)
+	}
+	const force = false
+	if _, _, err := r.build("ann", nil, force, "main"); err != nil {
+		t.Fatal(err)
+	}
+	if got.SandboxOff || got.CacheDir == "" || len(got.AllowDomains) == 0 {
+		t.Fatalf("required sandbox missing: %+v", got)
+	}
+}
+
 func (v argsVendors) ForAgent(string) (cli.Agent, error) { return v.d, nil }
 
 // A launch hands the driver the agent's own sandbox_allow, each kind where Claude Code takes it, and only while its sandbox is on;

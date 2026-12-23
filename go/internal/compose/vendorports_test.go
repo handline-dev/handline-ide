@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	cli "github.com/handline/handline/go/agentctl/agent"
+	_ "github.com/handline/handline/go/agentctl/agent/opencode"
 	"github.com/handline/handline/go/agentctl/delivery"
 	"github.com/handline/handline/go/data/team/teamtest"
 )
@@ -15,6 +16,19 @@ func (n namedPort) Structured(string) bool { return n.name != "none" }
 func (n namedPort) Live(string) bool       { return true }
 func (n namedPort) Send(_, _, _ string, _ delivery.Delivery) (delivery.Receipt, error) {
 	return delivery.Receipt{Op: n.name}, nil
+}
+
+func TestChatOnlyVendorUsesChatPortAndHandlesNoSession(t *testing.T) {
+	home := t.TempDir()
+	writeVendor(t, home, "a/local", "opencode")
+	parts := &Parts{home: home}
+	ports := parts.agentsPort().(vendorAgents)
+	if _, ok := ports.others["opencode"].(mixedAgents); !ok {
+		t.Fatalf("opencode port %T", ports.others["opencode"])
+	}
+	if ports.Live("a/local") {
+		t.Fatal("agent without a session is live")
+	}
 }
 func (n namedPort) Withdraw(string, string) (delivery.Receipt, bool, error) {
 	return delivery.Receipt{Op: n.name}, true, nil

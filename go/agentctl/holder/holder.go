@@ -7,6 +7,8 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"io"
@@ -40,6 +42,7 @@ type Config struct {
 // Record is one line the holder serves: a CLI line (Line) or one of its own (Holder: "ready", "gap", "exit").
 type Record struct {
 	Seq    int64           `json:"seq"`
+	ID     string          `json:"id,omitempty"`
 	Line   json.RawMessage `json:"line,omitempty"`
 	Holder string          `json:"holder,omitempty"`
 	Lost   int64           `json:"lost,omitempty"`
@@ -62,6 +65,7 @@ type Reply struct {
 
 type holder struct {
 	cfg Config
+	id  string
 
 	mu      sync.Mutex
 	stdin   io.WriteCloser
@@ -122,7 +126,13 @@ func Run(ctx context.Context, cfg Config) (int, error) {
 	if err := cmd.Start(); err != nil {
 		return -1, err
 	}
-	h := &holder{cfg: cfg, stdin: stdin, wake: make(chan struct{})}
+	var instance [16]byte
+	if _, err := rand.Read(instance[:]); err != nil {
+		_ = cmd.Process.Kill()
+		_ = cmd.Wait()
+		return -1, err
+	}
+	h := &holder{cfg: cfg, id: hex.EncodeToString(instance[:]), stdin: stdin, wake: make(chan struct{})}
 	go h.serve(ln)
 	for _, l := range cfg.Init {
 		_ = h.write(l)
@@ -354,6 +364,7 @@ func (h *holder) read(c net.Conn, br *bufio.Reader, from int64) {
 			return
 		}
 		for _, r := range out {
+			r.ID = h.id
 			b, _ := json.Marshal(r)
 			if _, err := c.Write(append(b, '\n')); err != nil {
 				return

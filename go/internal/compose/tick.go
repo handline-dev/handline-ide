@@ -441,6 +441,9 @@ func (t tickUsage) fillFromSession(agent, acct string, st *tick.Status) {
 			st.SessionID = rec.SessionID
 		}
 	}
+	if st.SessionID == "" {
+		st.SessionID, _ = db.LiveChatSession(t.p.db, agent)
+	}
 	if st.SessionID == "" || st.TrustedCtxUsed != nil {
 		return
 	}

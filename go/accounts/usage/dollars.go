@@ -1,6 +1,7 @@
 package usage
 
 import (
+	"database/sql"
 	"encoding/json"
 	"os"
 	"sort"
@@ -140,6 +141,12 @@ func (p *DollarPace) Rate(model string) (float64, string, int) {
 	return TypicalAgentUSDPerMin, "starting value", 0
 }
 
+// scanPriced reads one pricedCols row.
+func scanPriced(rows *sql.Rows) (agent string, c PricedCall, t Tokens, reported *float64, err error) {
+	err = rows.Scan(&agent, &c.TS, &c.Side, &c.Model, &c.Account, &t.Inp, &t.CC, &t.CR, &t.Out, &t.Thinking, &t.CC1h, &reported)
+	return
+}
+
 // priced reads the calls charged to an agent in (lo, hi], priced, by agent in time order.
 func priced(q db.Q, table []priceEntry, query string, args ...any) (map[string][]PricedCall, error) {
 	rows, err := q.Query(query, args...)
@@ -149,19 +156,21 @@ func priced(q db.Q, table []priceEntry, query string, args ...any) (map[string][
 	defer rows.Close()
 	out := map[string][]PricedCall{}
 	for rows.Next() {
-		var agent string
-		var c PricedCall
-		var t Tokens
-		if err := rows.Scan(&agent, &c.TS, &c.Side, &c.Model, &c.Account, &t.Inp, &t.CC, &t.CR, &t.Out, &t.Thinking, &t.CC1h); err != nil {
+		agent, c, t, reported, err := scanPriced(rows)
+		if err != nil {
 			return nil, err
 		}
-		c.USD = Cost(c.Model, t, table)
+		cost, ok := callCost(c.Model, t, table, reported)
+		if !ok {
+			continue
+		}
+		c.USD = cost
 		out[agent] = append(out[agent], c)
 	}
 	return out, rows.Err()
 }
 
-const pricedCols = "agent, ts, side, model, account, inp, cc, cr, out, thinking, cc1h"
+const pricedCols = "agent, ts, side, model, account, inp, cc, cr, out, thinking, cc1h, reported_usd"
 
 // pricedColsOf is pricedCols of the table named t.
 func pricedColsOf(t string) string {
@@ -219,17 +228,29 @@ func LoadDollarPace(q db.Q) (*DollarPace, error) {
 }
 
 // Spend is what a task cost: dollars, minutes of work, and the dollars by agent and by model.
+type UnpricedTokens struct {
+	Input      int64 `json:"input"`
+	Output     int64 `json:"output"`
+	CacheRead  int64 `json:"cache_read"`
+	CacheWrite int64 `json:"cache_write"`
+}
+
 type Spend struct {
-	USD      float64            `json:"usd"`
-	Minutes  float64            `json:"minutes"`
-	ByAgent  map[string]float64 `json:"by_agent"`
-	ByModel  map[string]float64 `json:"by_model"`
-	hasCalls bool
+	USD            float64            `json:"usd"`
+	Minutes        float64            `json:"minutes"`
+	ByAgent        map[string]float64 `json:"by_agent"`
+	ByModel        map[string]float64 `json:"by_model"`
+	UnpricedTokens UnpricedTokens     `json:"unpriced_tokens"`
+	hasCalls       bool
 }
 
 func (s *Spend) add(o *Spend) {
 	s.USD += o.USD
 	s.Minutes += o.Minutes
+	s.UnpricedTokens.Input += o.UnpricedTokens.Input
+	s.UnpricedTokens.Output += o.UnpricedTokens.Output
+	s.UnpricedTokens.CacheRead += o.UnpricedTokens.CacheRead
+	s.UnpricedTokens.CacheWrite += o.UnpricedTokens.CacheWrite
 	for k, v := range o.ByAgent {
 		s.ByAgent[k] += v
 	}
@@ -295,8 +316,9 @@ func (e *Env) TaskSpend(q db.Q, ids []int64) (map[int64]*Spend, error) {
 		var agent string
 		var c PricedCall
 		var t Tokens
+		var reported *float64
 		var prevTS, prevTask *int64
-		if err := rows.Scan(&tid, &agent, &c.TS, &c.Side, &c.Model, &c.Account, &t.Inp, &t.CC, &t.CR, &t.Out, &t.Thinking, &t.CC1h, &prevTS, &prevTask); err != nil {
+		if err := rows.Scan(&tid, &agent, &c.TS, &c.Side, &c.Model, &c.Account, &t.Inp, &t.CC, &t.CR, &t.Out, &t.Thinking, &t.CC1h, &reported, &prevTS, &prevTask); err != nil {
 			rows.Close()
 			return nil, err
 		}
@@ -305,10 +327,17 @@ func (e *Env) TaskSpend(q db.Q, ids []int64) (map[int64]*Spend, error) {
 			s = newSpend()
 			own[tid] = s
 		}
-		usd := Cost(c.Model, t, InputPrices)
+		usd, isPriced := callCost(c.Model, t, InputPrices, reported)
 		s.USD += usd
 		s.ByAgent[agent] += usd
-		s.ByModel[c.Model] += usd
+		if isPriced {
+			s.ByModel[c.Model] += usd
+		} else {
+			s.UnpricedTokens.Input += t.Inp
+			s.UnpricedTokens.Output += t.Out
+			s.UnpricedTokens.CacheRead += t.CR
+			s.UnpricedTokens.CacheWrite += t.CC
+		}
 		s.hasCalls = true
 		if prevTS != nil && prevTask != nil && *prevTask == tid && c.TS-*prevTS <= IdleGapS {
 			s.Minutes += float64(c.TS-*prevTS) / 60

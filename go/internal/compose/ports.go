@@ -148,7 +148,11 @@ func (p *Parts) agentsPort() supervisor.Agents {
 	others := map[string]supervisor.Agents{}
 	for _, name := range agent.Names() {
 		if ag, ok := agent.New(name, agenthost.Host(p.home)); ok && name != team.DefaultVendor {
-			others[name] = port(ag)
+			if agent.ChatOf(ag) != nil {
+				others[name] = mixedAgents{peer: port(ag), chat: p.chatPort(peerTell{p}), isChat: p.chatSession}
+			} else {
+				others[name] = port(ag)
+			}
 		}
 	}
 	return vendorAgents{

@@ -1,6 +1,8 @@
 package sessionrpc
 
 import (
+	cli "github.com/handline/handline/go/agentctl/agent"
+	"github.com/handline/handline/go/data/agenthost"
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/kit/addr"
@@ -13,6 +15,14 @@ import (
 // agent with no session is started in its terminal.
 func (e *Env) openTerminal(c *rpc.Conn, params map[string]any) (any, error) {
 	return e.run(c, "agent.open_terminal", params, func(call Call, agent string) (map[string]any, error) {
+		if e.Roster != nil {
+			if cfg, err := e.Roster.Read(agent); err == nil {
+				vendor, _, _ := team.Parts(cfg)
+				if driver, ok := cli.New(vendor, agenthost.Host(e.Home)); ok && cli.ChatOnly(driver) {
+					return nil, refusal(addr.Ref(agent) + ": runs only in chat; its runtime has no terminal session")
+				}
+			}
+		}
 		row, err := db.GetAgentState(e.DB, agent)
 		if err != nil {
 			return nil, err

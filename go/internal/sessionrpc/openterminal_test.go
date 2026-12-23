@@ -4,7 +4,11 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/handline/handline/go/agentctl/agent"
+	"github.com/handline/handline/go/agentctl/agent/opencode"
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/data/team"
+	"github.com/handline/handline/go/data/team/teamtest"
 )
 
 // Open terminal on a Chat agent asks a terminal for its next session: between turns it is resumed there at once, mid-turn once the turn
@@ -44,5 +48,21 @@ func TestOpenTerminalMovesAChatSessionToItsTerminal(t *testing.T) {
 	}
 	if said := open("t4"); !strings.Contains(said, "started") || len(r.ctl.calls) != 1 || r.ctl.calls[0] != "wake "+r.ann || hold() != db.TerminalHoldAsked {
 		t.Fatalf("closed: %q %v", said, r.ctl.calls)
+	}
+}
+
+func TestOpenTerminalRefusesChatOnlyRuntime(t *testing.T) {
+	const vendor = "test-chat-only"
+	agent.RegisterAgent(vendor, func(host agent.Host) agent.Agent { return opencode.Driver{Host: host} })
+	r, _, _ := typingRig(t)
+	r.e.Roster = team.NewRoster(r.e.Home)
+	teamtest.Set(t, r.e.Home, "ann", "vendor", vendor)
+	response := r.dial(false).call("agent.open_terminal", map[string]any{"agent": "ann", "request_id": rid("chat-only")})
+	problem, _ := response["error"].(map[string]any)
+	if said, _ := problem["message"].(string); !strings.Contains(said, "only in chat") || len(r.ctl.calls) != 0 {
+		t.Fatalf("response %+v, calls %+v", response, r.ctl.calls)
+	}
+	if hold, err := db.TerminalHold(r.e.DB, r.ann); err != nil || hold != db.TerminalHoldNone {
+		t.Fatalf("hold %d, error %v", hold, err)
 	}
 }

@@ -73,6 +73,7 @@ var layer = map[string]int{
 	"agentctl/ansi":                   0,
 	"agentctl/chatport":               0,
 	"agentctl/chatport/chatfake":      0,
+	"agentctl/connectproxy":           0,
 	"agentctl/delivery":               0,
 	"agentctl/dialogs":                0,
 	"agentctl/holder":                 0,

@@ -147,7 +147,7 @@ func (c *Charger) agent(session string) (string, error) {
 		c.agentOf[session] = a
 		return a, nil
 	}
-	err := c.q.QueryRow("SELECT agent FROM events WHERE kind IN ('SessionStart', 'UserPromptSubmit') AND json_valid(payload) "+
+	err := c.q.QueryRow("SELECT agent FROM events WHERE kind IN ('SessionStart', 'UserPromptSubmit', 'chat_session') AND json_valid(payload) "+
 		"AND json_extract(payload, '$.session_id') = ? ORDER BY id DESC LIMIT 1", session).Scan(&a)
 	if errors.Is(err, sql.ErrNoRows) {
 		err = nil
@@ -164,7 +164,7 @@ func (c *Charger) stopsOf(agent, session string) ([]int64, error) {
 		return s, nil
 	}
 	// The session's first hook opens its first turn: a delivery from an earlier session is no turn of it.
-	s, err := db.IDs(c.q, "SELECT MIN(ts) FROM events WHERE kind IN ('SessionStart', 'UserPromptSubmit') AND json_valid(payload) "+
+	s, err := db.IDs(c.q, "SELECT MIN(ts) FROM events WHERE kind IN ('SessionStart', 'UserPromptSubmit', 'chat_session') AND json_valid(payload) "+
 		"AND json_extract(payload, '$.session_id') = ? HAVING MIN(ts) IS NOT NULL UNION ALL "+
 		"SELECT ts FROM events WHERE kind = 'Stop' AND agent = ? AND json_valid(payload) "+
 		"AND json_extract(payload, '$.session_id') = ? ORDER BY 1", session, agent, session)

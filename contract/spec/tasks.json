@@ -1214,7 +1214,8 @@
            "usd",
            "minutes",
            "by_agent",
-           "by_model"
+           "by_model",
+           "unpriced_tokens"
           ],
           "properties": {
            "usd": {
@@ -1238,6 +1239,17 @@
              "type": "number"
             },
             "description": "Dollars by model."
+           },
+           "unpriced_tokens": {
+            "type": "object",
+            "required": ["input", "output", "cache_read", "cache_write"],
+            "properties": {
+             "input": {"type": "integer", "minimum": 0},
+             "output": {"type": "integer", "minimum": 0},
+             "cache_read": {"type": "integer", "minimum": 0},
+             "cache_write": {"type": "integer", "minimum": 0}
+            },
+            "description": "Tokens for providers without a known list price."
            }
           }
          },

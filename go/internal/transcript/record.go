@@ -4,6 +4,8 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"strings"
 	"time"
 )
@@ -173,18 +175,46 @@ func resultText(raw json.RawMessage) string {
 
 // Write numbers rows after the agent's newest and stores them in one transaction; a text row carries its reply item id.
 func Write(q *sql.DB, agent string, at int64, rows []Row) (err error) {
+	_, err = write(q, agent, "", 0, at, rows)
+	return err
+}
+
+// WriteFrom stores a holder record once, advancing its cursor in the same transaction as its rows.
+func WriteFrom(q *sql.DB, agent, holder string, recordSeq, at int64, rows []Row) (bool, error) {
+	if holder == "" || recordSeq <= 0 {
+		return false, fmt.Errorf("holder and positive record sequence required")
+	}
+	if len(rows) == 0 {
+		return false, nil
+	}
+	return write(q, agent, holder, recordSeq, at, rows)
+}
+
+func write(q *sql.DB, agent, holder string, recordSeq, at int64, rows []Row) (written bool, err error) {
 	tx, err := q.Begin()
 	if err != nil {
-		return err
+		return false, err
 	}
 	defer func() {
 		if err != nil {
 			tx.Rollback()
 		}
 	}()
+	if holder != "" {
+		var previous string
+		var previousSeq int64
+		err = tx.QueryRowContext(context.Background(), "SELECT holder, seq FROM transcript_cursors WHERE agent = ?", agent).Scan(&previous, &previousSeq)
+		if err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return false, err
+		}
+		if err == nil && previous == holder && recordSeq <= previousSeq {
+			return false, tx.Rollback()
+		}
+		err = nil
+	}
 	var seq int64 // the prune keeps the newest rows, so the largest seq is always there
 	if err = tx.QueryRow("SELECT COALESCE(MAX(seq), 0) FROM transcript_events WHERE agent = ?", agent).Scan(&seq); err != nil {
-		return err
+		return false, err
 	}
 	for _, r := range rows {
 		seq++
@@ -194,17 +224,22 @@ func Write(q *sql.DB, agent string, at int64, rows []Row) (err error) {
 		}
 		body, err := json.Marshal(r.Body)
 		if err != nil {
-			return err
+			return false, err
 		}
 		if _, err = tx.ExecContext(context.Background(), "INSERT INTO transcript_events(agent, seq, at, kind, item, body) VALUES(?,?,?,?,?,?)",
 			agent, seq, at, r.Kind, item, string(body)); err != nil {
-			return err
+			return false, err
 		}
 		if seq%500 == 0 {
 			if _, err = tx.Exec("DELETE FROM transcript_events WHERE agent = ? AND seq <= ?", agent, seq-Keep); err != nil {
-				return err
+				return false, err
 			}
 		}
 	}
-	return tx.Commit()
+	if holder != "" {
+		if _, err = tx.ExecContext(context.Background(), "INSERT INTO transcript_cursors(agent, holder, seq) VALUES(?,?,?) ON CONFLICT(agent) DO UPDATE SET holder=excluded.holder, seq=excluded.seq", agent, holder, recordSeq); err != nil {
+			return false, err
+		}
+	}
+	return true, tx.Commit()
 }

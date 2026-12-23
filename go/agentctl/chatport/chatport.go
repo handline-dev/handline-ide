@@ -30,8 +30,13 @@ type Port struct {
 	OnDelivered func(agent, op string)
 	OnFailed    func(agent, op, why string, written bool)
 	// OnSession is told the session id the CLI runs under; OnTurnEnd that a turn ended. Either may be nil.
-	OnSession func(agent, id string)
-	OnTurnEnd func(agent string, failed bool)
+	OnSession   func(agent, id string)
+	SaveSession func(agent, id string) error
+	OnTurnEnd   func(agent string, failed bool)
+	// OnRows persists a whole record before the holder is acknowledged.
+	OnRows  func(agent, holder string, seq int64, rows []agent.Row) error
+	OnUsage func(agent string, usage agent.Usage) error
+	LogRows func(agent string, err error)
 	// OnRead is told that a reader of agent's holder opened, so the asks the holder gives again are read from now. Nil tells nothing.
 	OnRead func(agent string)
 	// Ask is a person's answer to a tool ask, waited for until ctx ends (the session went, or the CLI took the ask back); ok false is no
@@ -261,11 +266,11 @@ func (p *Port) Watch(ctx context.Context, a string) {
 		if p.OnRead != nil {
 			p.OnRead(a)
 		}
-		go p.read(a, c, r)
+		go p.read(ctx, a, c, r)
 	}
 }
 
-func (p *Port) read(a string, c agent.Chat, r *holder.Reader) {
+func (p *Port) read(ctx context.Context, a string, c agent.Chat, r *holder.Reader) {
 	why := agent.ErrAskHeld // the CLI still waits on its asks unless the holder says it exited
 	defer func() {
 		r.Close()
@@ -300,11 +305,68 @@ func (p *Port) read(a string, c agent.Chat, r *holder.Reader) {
 			why = nil
 			return
 		}
+		if !p.rows(ctx, a, c, rec) {
+			return
+		}
 		p.handle(a, c, rec)
 		p.mu.Lock()
 		p.state(a).seen = rec.Seq
 		p.mu.Unlock()
 		p.ack(a)
+	}
+}
+
+func (p *Port) rows(ctx context.Context, name string, chat agent.Chat, rec holder.Record) bool {
+	if len(rec.Line) == 0 {
+		return true
+	}
+	var rows []agent.Row
+	if reader, ok := chat.(agent.ChatRows); ok && p.OnRows != nil {
+		rows = reader.Rows(rec.Line)
+	}
+	var usage agent.Usage
+	hasUsage := false
+	if reader, ok := chat.(agent.ChatUsage); ok && p.OnUsage != nil {
+		usage, hasUsage = reader.Usage(rec.Line)
+	}
+	event := chat.Read(rec.Line)
+	hasSession := p.SaveSession != nil && event.Kind == agent.EventInit && event.SessionID != ""
+	if len(rows) == 0 && !hasUsage && !hasSession {
+		return true
+	}
+	delay := 100 * time.Millisecond
+	var lastLog time.Time
+	failed := false
+	for {
+		var err error
+		if hasSession {
+			err = p.SaveSession(name, event.SessionID)
+		}
+		if err == nil && len(rows) > 0 {
+			err = p.OnRows(name, rec.ID, rec.Seq, rows)
+		}
+		if err == nil && hasUsage {
+			err = p.OnUsage(name, usage)
+		}
+		if err == nil {
+			if failed && p.LogRows != nil {
+				p.LogRows(name, nil)
+			}
+			return true
+		}
+		failed = true
+		if p.LogRows != nil && (lastLog.IsZero() || time.Since(lastLog) >= time.Minute) {
+			p.LogRows(name, err)
+			lastLog = time.Now()
+		}
+		timer := time.NewTimer(delay)
+		select {
+		case <-ctx.Done():
+			timer.Stop()
+			return false
+		case <-timer.C:
+		}
+		delay = min(delay*2, 5*time.Second)
 	}
 }
 
@@ -591,7 +653,11 @@ func (p *Port) StopBackground(a string, ids []string) (n int, err error) {
 	}
 	stamp := time.Now().UnixNano()
 	for i, id := range ids {
-		if err := p.write(p.Socket(a), c.StopTaskLine(fmt.Sprintf("hl_stop_%d_%d", stamp, i), id)); err != nil {
+		line := c.StopTaskLine(fmt.Sprintf("hl_stop_%d_%d", stamp, i), id)
+		if len(line) == 0 {
+			continue
+		}
+		if err := p.write(p.Socket(a), line); err != nil {
 			return n, err
 		}
 		n++

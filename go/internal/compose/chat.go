@@ -2,14 +2,20 @@ package compose
 
 import (
 	"context"
+	"maps"
+	"time"
 
+	"github.com/handline/handline/go/accounts/usage"
 	"github.com/handline/handline/go/agentctl/agent"
 	"github.com/handline/handline/go/agentctl/agent/claudecode"
 	"github.com/handline/handline/go/agentctl/chatport"
 	"github.com/handline/handline/go/data/agenthost"
+	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/internal/chatterm"
 	"github.com/handline/handline/go/internal/prompts"
 	"github.com/handline/handline/go/internal/proposalwrites"
+	"github.com/handline/handline/go/internal/transcript"
 	"github.com/handline/handline/go/kit/paths"
 )
 
@@ -23,11 +29,60 @@ func (p *Parts) chatPort(tell peerDelivery) *chatport.Port {
 				if !p.chatSession(a) {
 					return nil
 				}
+				if p.LC != nil && p.LC.Launch != nil {
+					if vendor, err := p.LC.Launch.Ports.Vendors.ForAgent(a); err == nil {
+						return agent.ChatOf(vendor)
+					}
+				}
 				return drv
 			},
 			Socket:      func(a string) string { return paths.ChatSocket(p.home, a) },
 			OnDelivered: env.OnDelivered,
 			OnFailed:    env.OnFailed,
+			SaveSession: func(a, session string) error {
+				account, err := team.CurrentAccount(p.db, a)
+				if err != nil {
+					return err
+				}
+				return db.RecordChatSession(p.db, a, account, session)
+			},
+			OnRows: func(a, holder string, seq int64, rows []agent.Row) error {
+				converted := make([]transcript.Row, len(rows))
+				for i, row := range rows {
+					if row.Kind == "tool_result" {
+						if result, ok := row.Body["tool_result"].(map[string]any); ok {
+							row.Body = maps.Clone(row.Body)
+							result = maps.Clone(result)
+							row.Body["tool_result"] = result
+							if output, ok := result["text"].(string); ok {
+								text, dropped := transcript.FitOutput(output, transcript.ResultMax)
+								result["text"], result["truncated"], result["dropped_lines"] = text, dropped > 0, dropped
+							}
+						}
+					}
+					converted[i] = transcript.Row{Kind: row.Kind, Body: row.Body}
+				}
+				_, err := transcript.WriteFrom(p.db, a, holder, seq, time.Now().Unix(), converted)
+				return err
+			},
+			OnUsage: func(a string, turn agent.Usage) error {
+				account, err := team.CurrentAccount(p.db, a)
+				if err != nil {
+					return err
+				}
+				call := usage.Call{Session: turn.Session, Req: turn.Session + ":" + turn.Request, TS: turn.Started, Model: turn.Model, ReportedUSD: turn.ReportedUSD,
+					Tokens: usage.Tokens{Inp: turn.Input, Out: turn.Output, CR: turn.CacheRead, CC: turn.CacheWrite, Thinking: turn.Thinking}}
+				return (&usage.Env{Home: p.home}).SaveCalls(p.db, account, "", []usage.Call{call})
+			},
+			LogRows: func(a string, err error) {
+				if p.log != nil {
+					if err != nil {
+						p.log("  chat: %s: row write failed: %v", a, err)
+					} else {
+						p.log("  chat: %s: row writes resumed", a)
+					}
+				}
+			},
 			Ask: func(ctx context.Context, a string, ask agent.Event) (agent.AskAnswer, bool) {
 				pr := p.prompts.Load()
 				if pr == nil {

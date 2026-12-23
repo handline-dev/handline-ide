@@ -291,6 +291,7 @@ export const CHAT_SEEDS: Record<string, Seed> = {
         minutes: 17,
         by_agent: { [ARCH]: 2.61, 'handline.auditor': 0.81 }, // local-ref-ok
         by_model: { 'claude-opus-4-5': 3.1, 'claude-haiku-4-5': 0.32 },
+        unpriced_tokens: { input: 0, output: 0, cache_read: 0, cache_write: 0 },
       },
       comments: [
         { id: 9501, task: 6902, author: ARCH, at: iso(-12), text: 'The plan is ready to read.' },

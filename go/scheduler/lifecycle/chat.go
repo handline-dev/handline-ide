@@ -15,6 +15,9 @@ import (
 // ChatMode is whether agent's next session runs headless (Chat mode): its setting, or its workspace's, says chat, its CLI has a Chat
 // mode, and no Open terminal asked for a terminal session.
 func (l *Launcher) ChatMode(agent string) bool {
+	if drv, err := l.Ports.Vendors.ForAgent(agent); err == nil && cli.ChatOnly(drv) {
+		return true
+	}
 	if hold, err := db.TerminalHold(l.Q, agent); err != nil || hold == db.TerminalHoldAsked {
 		return false
 	}
@@ -25,6 +28,9 @@ func (l *Launcher) ChatMode(agent string) bool {
 // WantsChat is whether agent's running session should be a Chat one: as its next would be, and not the terminal session Open terminal
 // gave it, which stays one until it ends. err when that cannot be read.
 func (l *Launcher) WantsChat(agent string) (bool, error) {
+	if drv, err := l.Ports.Vendors.ForAgent(agent); err == nil && cli.ChatOnly(drv) {
+		return true, nil
+	}
 	hold, err := db.TerminalHold(l.Q, agent)
 	if err != nil || hold != db.TerminalHoldNone {
 		return false, err
@@ -33,6 +39,13 @@ func (l *Launcher) WantsChat(agent string) (bool, error) {
 }
 
 func (l *Launcher) chatSetting(agent string) (bool, error) {
+	drv, err := l.Ports.Vendors.ForAgent(agent)
+	if err != nil {
+		return false, err
+	}
+	if cli.ChatOnly(drv) {
+		return true, nil
+	}
 	cfg, err := l.Roster.Read(agent)
 	if err != nil {
 		return false, err
@@ -41,8 +54,7 @@ func (l *Launcher) chatSetting(agent string) (bool, error) {
 	if err != nil || mode != "chat" {
 		return false, err
 	}
-	drv, err := l.Ports.Vendors.ForAgent(agent)
-	return err == nil && cli.ChatOf(drv) != nil, nil
+	return cli.ChatOf(drv) != nil, nil
 }
 
 // settleTerminalHold moves Open terminal's hold as a launch starts (begin) and once it is made: the terminal session it gave has ended

@@ -64,7 +64,7 @@
   "internal/temps/temps.go": {"reads": 2, "writes": 0},
   "internal/termchan/rpc.go": {"reads": 2, "writes": 0},
   "internal/termchan/shell.go": {"reads": 1, "writes": 0},
-  "internal/transcript/record.go": {"reads": 1, "writes": 2},
+  "internal/transcript/record.go": {"reads": 2, "writes": 3},
   "internal/transcript/transcript.go": {"reads": 6, "writes": 0},
   "internal/watcher/agents.go": {"reads": 1, "writes": 0},
   "internal/watcher/chat.go": {"reads": 1, "writes": 0},

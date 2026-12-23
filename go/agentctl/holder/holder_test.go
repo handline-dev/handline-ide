@@ -95,6 +95,10 @@ func TestANewReaderGoesOnFromItsCursorAndAckedRecordsAreGone(t *testing.T) {
 	for len(seen) < 3 {
 		seen = append(seen, string(next(t, r).Line))
 	}
+	instance := r.Instance()
+	if instance == "" {
+		t.Fatal("holder did not identify itself")
+	}
 	if strings.Join(seen, " ") != `{"secret":"S"} {"echo":"a"} {"echo":"b"}` {
 		t.Fatal(seen)
 	}
@@ -108,6 +112,9 @@ func TestANewReaderGoesOnFromItsCursorAndAckedRecordsAreGone(t *testing.T) {
 	defer r2.Close()
 	if rec := next(t, r2); rec.Seq != 3 || string(rec.Line) != `{"echo":"b"}` {
 		t.Fatalf("%+v %s", rec, rec.Line)
+	}
+	if r2.Instance() != instance {
+		t.Fatalf("reconnected to instance %q, want %q", r2.Instance(), instance)
 	}
 	if _, err := r.Next(); err == nil {
 		t.Fatal("the first reader was not let go")

@@ -1,0 +1,24 @@
+package db
+
+import "database/sql"
+
+// RecordChatSession keeps a session identity across holder reconnects and daemon restarts.
+func RecordChatSession(q Q, agent, account, session string) error {
+	_, err := q.Exec("INSERT INTO events(ts, agent, account, kind, payload) SELECT ?, ?, ?, 'chat_session', json_object('session_id', ?, 'account', ?) "+
+		"WHERE NOT EXISTS (SELECT 1 FROM events WHERE id = (SELECT id FROM events WHERE agent = ? AND kind = 'chat_session' ORDER BY id DESC LIMIT 1) "+
+		"AND json_extract(payload, '$.session_id') = ? AND json_extract(payload, '$.account') = ?)",
+		Now(), agent, account, session, account, agent, session, account)
+	return err
+}
+
+// LiveChatSession returns the latest session only for the still-open account that created it.
+func LiveChatSession(q Q, agent string) (string, error) {
+	var session sql.NullString
+	err := q.QueryRow("SELECT json_extract(e.payload, '$.session_id') FROM agent_state s JOIN events e ON e.id = "+
+		"(SELECT id FROM events WHERE agent = s.agent AND kind = 'chat_session' ORDER BY id DESC LIMIT 1) "+
+		"WHERE s.agent = ? AND s.runs_chat = 1 AND COALESCE(s.closed_at, 0) = 0 AND COALESCE(s.account, '') = COALESCE(json_extract(e.payload, '$.account'), '')", agent).Scan(&session)
+	if err == sql.ErrNoRows {
+		return "", nil
+	}
+	return session.String, err
+}

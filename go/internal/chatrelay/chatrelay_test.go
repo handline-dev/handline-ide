@@ -136,7 +136,7 @@ func TestARunnersHolderIsServedHereAndReadOnAcrossALinkThatEnds(t *testing.T) {
 	t.Cleanup(func() { os.RemoveAll(home) })
 	f := &fakeRunners{linked: true, live: true, streams: map[string]func(map[string]any){}, ended: map[string]func(){}}
 	for i := int64(1); i <= 3; i++ {
-		f.recs = append(f.recs, holder.Record{Seq: i, Line: json.RawMessage(`{"n":` + string(rune('0'+i)) + `}`)})
+		f.recs = append(f.recs, holder.Record{Seq: i, ID: "instance", Line: json.RawMessage(`{"n":` + string(rune('0'+i)) + `}`)})
 	}
 	m := &Relays{Home: home, Runners: f, Log: t.Logf, Retry: 20 * time.Millisecond}
 	m.Sync()
@@ -160,6 +160,9 @@ func TestARunnersHolderIsServedHereAndReadOnAcrossALinkThatEnds(t *testing.T) {
 	}
 	for range 3 {
 		next()
+	}
+	if rd.Instance() != "instance" {
+		t.Fatalf("holder identity was lost: %q", rd.Instance())
 	}
 	if err := rd.Ack(3); err != nil {
 		t.Fatal(err)
