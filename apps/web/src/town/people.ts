@@ -180,7 +180,7 @@ function facingUs(place: Place, toPixel: Seen['toPixel'], byRowAt: (z: number, l
   return { name, pose, at: [cx, edge - DESK_EDGE + pose.sheet.cell[1] - 1], rule };
 }
 
-/** One on a sofa, seen as it faces. Facing the camera it sinks in, its feet on the floor before it, hidden only by what stands well in front.
+/** One on a sofa, seen as it faces. Facing the camera its feet are on the floor before it, hidden by what stands nearer than they do, the sofa behind never.
  *  Sideways its hips are on its cushion, hidden by what is nearer than its body, the floor never. With its back to the camera it sits as at
  *  a desk, the sofa's back hiding all but its head and shoulders. */
 function onSofa(place: Place, toPixel: Seen['toPixel'], byRowAt: (z: number, less: number) => Pick<Rule, 'a' | 'b'>): Drawing {
@@ -205,8 +205,7 @@ function onSofa(place: Place, toPixel: Seen['toPixel'], byRowAt: (z: number, les
       more: { cut },
     };
   }
-  const probe = toPixel(place.x, 0.5, place.z).map(Math.round) as [number, number];
-  return { name: 'sofa', pose: posed('sofa', 'front'), at, rule: { a: -0.6, b: 0, probe } };
+  return { name: 'sofa', pose: posed('sofa', 'front'), at, rule: byRowAt(place.z + SOFA_FEET, 0.05) };
 }
 
 const sideways = (facing: Place['facing']) => facing === 'left' || facing === 'right';
