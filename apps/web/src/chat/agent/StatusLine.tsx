@@ -14,7 +14,8 @@ import { ScreenJump } from '#src/chat/agent/ScreenJump.tsx';
 export function StatusLine({ agent }: { agent: string }) {
   const detail = useAgentDetail(agent).data;
   // From the list, which the agents feed keeps current.
-  const jobs = useAgents().data?.agents.find((a) => a.key === agent)?.background ?? [];
+  const listed = useAgents().data?.agents.find((a) => a.key === agent);
+  const jobs = listed?.background ?? [];
   const bar = useRef<HTMLDivElement>(null);
   return (
     <div ref={bar} className="flex h-8 items-center gap-3 overflow-hidden pb-2 pl-2 text-xs text-muted @lg:gap-5">
@@ -22,7 +23,7 @@ export function StatusLine({ agent }: { agent: string }) {
       {detail?.account && <AccountItem agent={agent} account={detail.account} fire={detail.fire ?? null} />}
       <BackgroundItem agent={agent} jobs={jobs} over={bar} />
       <ScreenJump agent={agent} />
-      <span className="ml-auto flex">{agentTerminal.on && detail?.terminal && <TerminalButton />}</span>
+      <span className="ml-auto flex">{agentTerminal.on && !listed?.chat_only && detail?.terminal && <TerminalButton />}</span>
     </div>
   );
 }

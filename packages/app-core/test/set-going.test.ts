@@ -64,3 +64,8 @@ test('an agent at work or starting is offered nothing; one at rest or waiting fo
     );
   for (const act of ['resting', 'you']) assert.equal(go({ state: 'stalled', status: off }, act), null);
 });
+
+test('a chat-only agent is never sent to a terminal: a trust screen offers no way', () => {
+  assert.equal(go({ needs_you: need('trust') }, 'held'), 'terminal');
+  assert.equal(go({ needs_you: need('trust'), chat_only: true }, 'held'), null);
+});

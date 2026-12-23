@@ -1,7 +1,7 @@
 import { CommandText } from '#src/ui/CommandText.tsx';
 import { useKeepPlace } from '#src/ui/Disclosure.tsx';
 import { checkedKeys, promptHead } from '@handline/app-core/shared';
-import { useAgentDetail, usePromptAnswer } from '@handline/app-data';
+import { useAgentDetail, useAgents, usePromptAnswer } from '@handline/app-data';
 import type { Prompt } from '@handline/client';
 import { AnimatePresence, motion } from 'framer-motion';
 import { Check, MessageCircleQuestion, ShieldAlert, SquareTerminal } from 'lucide-react';
@@ -40,7 +40,8 @@ export function PromptCard({ agent }: { agent: string }) {
 
 /** A prompt only its terminal can answer: Open terminal, and the panel's lines the card does not already show. */
 function NoChoices({ agent, p, title }: { agent: string; p: Prompt; title: string }) {
-  const hasTerminal = !!useAgentDetail(agent).data?.terminal;
+  const chatOnly = !!useAgents().data?.agents.find((a) => a.key === agent)?.chat_only;
+  const hasTerminal = !!useAgentDetail(agent).data?.terminal && !chatOnly;
   const open = useOpenable(withAgent('shell', agent));
   const said = new Set([title, p.reason ?? ''].map((l) => l.trim()));
   const rest = p.command ? [] : p.lines.filter((l) => l.trim() && !said.has(l.trim()));

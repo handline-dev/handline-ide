@@ -1,4 +1,4 @@
-import { Play } from 'lucide-react';
+import { MessageCircle, Play } from 'lucide-react';
 import { putShellEnd, putShellGone, type ShellEnd } from '#src/terminal/shellEnd.ts';
 import { RunFoot } from '#src/terminal/RunFoot.tsx';
 // An agent's terminal on the `bytes` channel: xterm.js draws the host's own escape codes, colour and cursor included.
@@ -344,7 +344,7 @@ function BytesTab({
           {...(!follows && { [TYPED]: '' })}
           aria-label={`Terminal of ${word}`}
         />
-        {!hasTerminal && <StartTerminal agent={agent} />}
+        {!hasTerminal && (listed?.chat_only ? <ChatOnly /> : <StartTerminal agent={agent} />)}
         {state === 'live' && (heldBy && !holds ? true : !shell && !!listed?.session_mode_now) && (
           <AgentHold
             agent={agent}
@@ -368,6 +368,16 @@ function BytesTab({
         </div>
       </div>
       {shell && end && <RunFoot handle={shell} agent={agent} end={end} />}
+    </div>
+  );
+}
+
+/** A chat-only agent has no terminal to start: one muted line where the button would be. */
+function ChatOnly() {
+  return (
+    <div className="absolute inset-0 z-10 flex items-center justify-center gap-1.5 text-xs text-term-ink">
+      <MessageCircle size={14} />
+      Chat only
     </div>
   );
 }

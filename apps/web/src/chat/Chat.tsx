@@ -91,6 +91,7 @@ export function Chat({ agent }: { agent: string }) {
   const compactNow = useCompactNow(agent);
   // eslint-disable-next-line no-restricted-syntax -- the /terminal command has no click: it opens the terminal beside
   const openTab = useOpenTab();
+  const chatOnly = !!useAgents().data?.agents.find((a) => a.key === agent)?.chat_only;
   const stop = () => run(VERBS.interrupt);
   const commands: Command[] = [
     { name: 'stop', hint: 'Stop the turn running now', icon: <Square size={14} />, run: stop },
@@ -100,7 +101,7 @@ export function Chat({ agent }: { agent: string }) {
       icon: <FoldVertical size={14} />,
       run: () => (compactNow ? compactNow() : toast('Compact not available', { tone: 'warning' })),
     },
-    ...(agentTerminal.on
+    ...(agentTerminal.on && !chatOnly
       ? [{ name: 'terminal', hint: 'Open the terminal beside', icon: <SquareTerminal size={14} />, run: () => openTab('shell', 'side') }]
       : []),
     { name: 'screen', hint: 'Open the screen beside', icon: <Monitor size={14} />, run: () => openTab('screen', 'side') },
