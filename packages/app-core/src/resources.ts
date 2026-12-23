@@ -1,14 +1,6 @@
 // What the machine and each agent use (daemon.status resources): the status bar's one line and the admin view's rows, heaviest first.
 import type { Resources } from '@handline/client';
-
-const GB = 2 ** 30;
-const MB = 2 ** 20;
-
-/** Bytes as the shortest honest figure: 3.6 GB, 420 MB. */
-export function bytesText(n: number): string {
-  if (n >= GB) return `${(n / GB).toFixed(n >= 10 * GB ? 0 : 1)} GB`;
-  return `${Math.round(n / MB)} MB`;
-}
+import { bytesText } from '#src/amounts.ts';
 
 export type UseRow = { agent: string; cpu: string; memory: string; cpuPct: number; rss: number };
 

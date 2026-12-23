@@ -3,7 +3,7 @@
 import { useRead } from '@handline/app-data';
 import type { NumbersDay } from '@handline/client';
 import { span } from '@handline/app-core/shared';
-import { usd } from '#src/tools/taskCost.tsx';
+import { usd } from '@handline/app-core/shared';
 import { type Trend, trendVs7d } from '#src/report/trend.ts';
 
 const DAYS = 30;

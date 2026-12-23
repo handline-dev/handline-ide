@@ -5,7 +5,7 @@ import { McpServers, ProjectRules } from '#src/settings/AgentLists.tsx';
 import { AgentAccount } from '#src/settings/AgentAccount.tsx';
 import { Secrets } from '#src/settings/AgentSecrets.tsx';
 import { CaptureGrant } from '#src/settings/CaptureGrant.tsx';
-import { usd } from '#src/tools/taskCost.tsx';
+import { usd } from '@handline/app-core/shared';
 import { count } from '@handline/app-core/shared';
 
 const RUNS_ON = 'Runs on';

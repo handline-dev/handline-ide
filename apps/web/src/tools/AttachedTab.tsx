@@ -1,9 +1,10 @@
+import { bytesText } from '@handline/app-core/shared';
 // A picture or any other file by itself in a tab (`attached:<id>/<name>`): a picture fitted to the tab, a press opening it in the viewer; any other
 // file its name and size with Open, in the Mac's own app for it, and Save. Neither reads the file before a press.
 import { useAttachmentUrl, useReadAttachment } from '@handline/app-data';
 import { Download, ExternalLink } from 'lucide-react';
 import { useState } from 'react';
-import { FileKindIcon, formatSize, PicturesViewer, saveAttachment } from '#src/chat/MessageImages.tsx';
+import { FileKindIcon, PicturesViewer, saveAttachment } from '#src/chat/MessageImages.tsx';
 import { shell } from '#src/shell.ts';
 import { blobOf } from '#src/ui/blob.ts';
 import { Button, useAction } from '#src/ui/Button.tsx';
@@ -72,7 +73,7 @@ function OtherFile({ id, name, mime, size }: { id: string; name: string; mime: s
     <div className="flex min-w-0 flex-1 flex-col items-center justify-center gap-1 px-6 text-center text-sm">
       <FileKindIcon name={name} mime={mime} size={32} />
       <p className="mt-2 max-w-full font-medium text-fg [overflow-wrap:anywhere]">{name}</p>
-      {size !== null && <p className="text-xs text-muted tabular-nums">{formatSize(size)}</p>}
+      {size !== null && <p className="text-xs text-muted tabular-nums">{bytesText(size)}</p>}
       <div className="mt-3 flex gap-2">
         {opens && (
           <Button variant="primary" icon={<ExternalLink />} busy={opening.busy} onClick={() => void opening.go(open)}>

@@ -1,4 +1,4 @@
-import { shownLeftOfUsed } from '@handline/app-core/usage';
+import { outlookTone, shownLeftOfUsed } from '@handline/app-core/usage';
 import type { Account, Window, Node } from '@handline/client';
 import { Spinner } from '#src/ui/Loading.tsx';
 import { agoOrDate } from '@handline/app-core/shared';
@@ -23,7 +23,7 @@ import { useOpenable } from '#src/layout/openable.tsx';
 import { HoverCard, useCloseCard } from '#src/ui/HoverCard.tsx';
 import { toastFailed } from '#src/ui/toastFailed.ts';
 import { useAccountWindows } from '#src/usage/useAccountWindows.ts';
-import { UsageBar, outlookTone } from '#src/usage/UsageBar.tsx';
+import { UsageBar } from '#src/usage/UsageBar.tsx';
 import { Refs } from '#src/ui/refs.tsx';
 import { AccountName } from '#src/usage/AccountName.tsx';
 import { useLoginWindow } from '#src/usage/LoginSteps.tsx';

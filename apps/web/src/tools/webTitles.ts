@@ -1,6 +1,7 @@
 // Each web tab's live page, from what the page says (webPaint.ts): the title the tab bar shows, the address it was last on, which a restart
 // reopens (kept as `tab/<id>/at`, so it goes with the tab), whether it is loading, where its history goes and a load that failed.
 // Never written into the tab's `opens`: changing that is a new tab and a reload.
+import { hostOf } from '@handline/app-core/shared';
 import { useSyncExternalStore } from 'react';
 import { read, write } from '#src/persist/kv.ts';
 import { listeners } from '#src/persist/store.ts';
@@ -15,14 +16,6 @@ const { emit, subscribe } = listeners();
 const put = (tab: string, l: Live) => {
   live = { ...live, [tab]: l };
   emit();
-};
-
-const hostOf = (url: string | undefined) => {
-  try {
-    return url ? new URL(url).host : '';
-  } catch {
-    return '';
-  }
 };
 
 /** A web tab's label: the page's title, else its live host, else the host it opened on, else "Web". */

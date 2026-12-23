@@ -6,7 +6,7 @@ import { pct } from '#src/format/count.ts';
 // Under the Usage graph, one of four views at a time: the accounts, who used it (by agent), which models used it (each agent's use under
 // the model it runs on now), and the cost per day stacked by agent. The figures are the daemon's (stats.get, stats.outlook).
 import { nameOf, ownerOf, type Directory } from '@handline/app-core/shared';
-import { effortWord, listedModel, modelWord } from '@handline/app-core/shared';
+import { effortWord, listedModel, modelWord, usd } from '@handline/app-core/shared';
 import { meteredAccounts } from '#src/usage/toolOutlook.ts';
 import { costByAgent, planUsd, spentText, weekBudgets } from '@handline/app-core/usage';
 import type { Stats } from '@handline/client';
@@ -122,7 +122,6 @@ function usePlanned(win: Win) {
   const budgets = weekBudgets({ accounts: meteredAccounts(useOutlook('7d').data) });
   return { loaded: !!s, use: (s?.use ?? []).map((line) => ({ ...line, cost: planUsd(line.week_pct, budgets.get(line.account)) })) };
 }
-const dollars = (n: number) => `$${n.toFixed(2)}`;
 
 type Use = { cost: number; week: number | null };
 const add = (a: Use, b: { cost: number; week_pct: number | null }): Use => ({
@@ -174,7 +173,7 @@ export function ByAgent({ win }: { win: Win }) {
   const ordered = [...teams].sort((x, y) => size(y[1]) - size(x[1]));
   const top = Math.max(1e-9, ...[...teams.values(), mine, gone].map((t) => (t ? size(t) : 0)));
   // A row over several accounts is dollars alone; a week share only on an account's own line, of that account's week.
-  const figures = (u: Use) => dollars(u.cost);
+  const figures = (u: Use) => usd(u.cost);
   const short = (key: string) => dir.agents.find((x) => x.key === key)?.name ?? nameOf(dir, key);
   return (
     <div className="flex flex-col gap-2">
@@ -274,7 +273,7 @@ export function ByModel({ win }: { win: Win }) {
             name={m}
             sub={v.agents.size ? `${v.agents.size} ${v.agents.size === 1 ? 'agent' : 'agents'}` : undefined}
             place={<MachinesOf ids={[...v.machines]} />}
-            figures={dollars(v.cost)}
+            figures={usd(v.cost)}
             fill={v.cost / top}
           />
         ))}
@@ -388,10 +387,10 @@ export function CostPerDay({ range }: { range: CostRange }) {
               >
                 <span className="flex items-center gap-1.5 text-fg">
                   <span className={`size-2 rounded-sm ${tones(hover.agent)}`} />
-                  {costName(dir, hover.agent)} ${of(d, hover.agent).toFixed(2)}
+                  {costName(dir, hover.agent)} {usd(of(d, hover.agent))}
                 </span>
                 <span className="text-muted">
-                  {d.day} · ${dayTotal(d).toFixed(2)} that day
+                  {d.day} · {usd(dayTotal(d))} that day
                 </span>
               </div>
             );
@@ -402,7 +401,7 @@ export function CostPerDay({ range }: { range: CostRange }) {
           <Ranked
             key={a}
             name={a === UNMATCHED ? <Unmatched /> : costName(dir, a)}
-            figures={`$${sum.toFixed(2)} · ${pct(sum, all)}%`}
+            figures={`${usd(sum)} · ${pct(sum, all)}%`}
             fill={sum / (order[0]?.sum || 1)}
             tone={tone.get(a)}
           />
@@ -411,7 +410,7 @@ export function CostPerDay({ range }: { range: CostRange }) {
           <Ranked
             name="Usage credits"
             sub="Paid on top of the plans"
-            figures={`$${credits.toFixed(2)}`}
+            figures={usd(credits)}
             fill={credits / (order[0]?.sum || credits)}
             tone="bg-warning"
           />

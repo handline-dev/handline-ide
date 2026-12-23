@@ -17,6 +17,7 @@ export {
 } from '#src/chat.ts';
 export { BANG_FROM, type RunOutcome, bangOf, commandOf, commandRisk, commandSteps, runCommand, runLine, runOutcome } from '#src/command.ts';
 export { count } from '#src/count.ts';
+export { bytesText, usd } from '#src/amounts.ts';
 export { nextWord, zoneNote } from '#src/schedule-words.ts';
 export { allowancesOf } from '#src/sandbox-allow.ts';
 export { attachmentOf, findImageRefs, withImages } from '#src/images.ts';
@@ -37,7 +38,7 @@ export {
   withoutMarks,
 } from '#src/marks.ts';
 export { type KV, checkedKeys, promptChoices, queuedBehind, splitCancel, whyOf, withSeats } from '#src/model.ts';
-export { promptHead } from '#src/tool-words.ts';
+export { capital, promptHead } from '#src/tool-words.ts';
 export {
   type Directory,
   EMPTY_DIRECTORY,
@@ -76,7 +77,7 @@ export {
 export { isCommandLine, type KeptCaller, Store } from '#src/store.ts';
 export { byTeam } from '#src/teams.ts';
 export { type TabTarget, tabHasDot, tabTarget } from '#src/tab-dot.ts';
-export { linkIn, linkParts } from '#src/text-links.ts';
+export { hostOf, linkIn, linkParts } from '#src/text-links.ts';
 export { type TextLine, textDiff } from '#src/text-diff.ts';
 export { type LaterAt, laterWhen } from '#src/later.ts';
 export { APP_LOCALE, ago, agoOrDate, clockOrDay, clockTime, countdown, dateTime, day, dayClock, span, until } from '#src/time.ts';

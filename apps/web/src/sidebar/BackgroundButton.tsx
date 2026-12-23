@@ -1,4 +1,5 @@
 // The status bar's Background: the windows closed while an agent holds them, which go on out of sight; a row opens one again, its × ends it.
+import { hostOf } from '@handline/app-core/shared';
 import { useNameOf } from '@handline/app-data';
 import { AppWindow, Globe, X } from 'lucide-react';
 import { useState, useSyncExternalStore, type RefObject } from 'react';
@@ -64,12 +65,3 @@ export function BackgroundButton({ bar }: { bar: RefObject<HTMLDivElement | null
     </Popover>
   );
 }
-
-/** The host of an address, '' when it has none (a data: page). */
-const hostOf = (url: string | null): string => {
-  try {
-    return url ? new URL(url).host : '';
-  } catch {
-    return '';
-  }
-};

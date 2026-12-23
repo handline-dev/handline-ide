@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { Window } from '@handline/client';
-import { loginRunning, shownLeft, shownLeftOfUsed, windowRead } from '#src/accounts.ts';
+import { loginRunning, outlookTone, weekTone, shownLeft, shownLeftOfUsed, windowRead } from '#src/accounts.ts';
 
 test('a window reads as its percent, aged when old, ended once its reset passed, and not open when the account was read without it', () => {
   const now = Date.parse('2026-11-11T10:00:00Z');
@@ -24,4 +24,16 @@ test('a left percent rounds once, from used or left alike, within 0 and 100', ()
   assert.equal(shownLeftOfUsed(58.5), 42);
   assert.equal(shownLeftOfUsed(120), 0);
   assert.equal(shownLeft(100.4), 100);
+});
+
+test('a window is red when out, amber when short, and a week stays calm unless its tool runs short too', () => {
+  const w = (outlook: string) => ({ outlook }) as Window;
+  const alone = false;
+  const together = true;
+  assert.equal(outlookTone(w('out')), 'bad');
+  assert.equal(outlookTone(w('short')), 'warn');
+  assert.equal(outlookTone(null), 'ok');
+  assert.equal(weekTone(w('short'), alone), 'ok');
+  assert.equal(weekTone(w('short'), together), 'warn');
+  assert.equal(weekTone(w('out'), alone), 'bad');
 });

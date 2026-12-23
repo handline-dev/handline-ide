@@ -1,4 +1,5 @@
 // On the week graph, what a tool's account leaves unused at its reset: an outlined box on the tool's line, its money beside it where there is room.
+import { usd } from '@handline/app-core/shared';
 import { placeWords } from '#src/usage/plotWords.ts';
 import { lookOf } from '#src/usage/tools.ts';
 import { useWidth } from '#src/usage/useWidth.ts';
@@ -47,4 +48,4 @@ export function UnusedMarks({ marks, now }: { marks: Unused[]; now: number }) {
   );
 }
 
-const wordsOf = (m: Unused) => `$${m.usd.toFixed(2)} unused`;
+const wordsOf = (m: Unused) => `${usd(m.usd)} unused`;

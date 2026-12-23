@@ -22,3 +22,17 @@ export function windowRead(w: Window | null, ageS: number | null | undefined, no
   const ago = ageS != null && ageS > STALE_S ? shortSpan(ageS) : null;
   return { kind: 'pct', pct: Math.round(w.used_pct), ago };
 }
+
+/** How a window is coloured: ok, warn (amber) or bad (red). */
+export type WindowTone = 'ok' | 'warn' | 'bad';
+
+/** A window's colour from the daemon's verdict at its pace (Window.outlook): red with nothing left, amber when it runs out before its reset. */
+export const outlookTone = (w: Pick<Window, 'outlook'> | null | undefined): WindowTone =>
+  w?.outlook === 'out' ? 'bad' : w?.outlook === 'short' ? 'warn' : 'ok';
+
+/** An account's week: amber only when it runs out before its reset while its tool's accounts together run short too (`weekShort`), since the
+ *  nearest reset is spent first on purpose and one account running out is no problem while the others have room. */
+export const weekTone = (w: Pick<Window, 'outlook'> | null | undefined, weekShort: boolean): WindowTone => {
+  const tone = outlookTone(w);
+  return tone === 'warn' && !weekShort ? 'ok' : tone;
+};

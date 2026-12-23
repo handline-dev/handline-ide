@@ -1,13 +1,13 @@
 // One AI account, pushed from its Settings row: how much is left, what it is, its login, whether new agents start on it, and its removal.
 import { useNavigation, type StaticScreenProps } from '@react-navigation/native';
 import { Alert, ScrollView, StyleSheet, Switch, View } from 'react-native';
-import { clockTime, dayClock } from '@handline/app-core/shared';
+import { capital, clockTime, dayClock } from '@handline/app-core/shared';
 import { loginRunning, type accountWindows } from '@handline/app-core/usage';
 import { useAccounts, useWrite } from '@handline/app-data';
 import type { Account } from '@handline/client';
 import { CancelLogin } from '#src/login/LoginCard.tsx';
 import { Mark } from '#src/settings/AiAccounts.tsx';
-import { leftOf, needOf, toneOf, useAccountDevices, useAccountRead, useMay } from '#src/settings/accounts.ts';
+import { leftOf, needOf, toneOf, useAccountDevices, useAccountRead, useMay, useWeekTone } from '#src/settings/accounts.ts';
 import { Group, Label, Line } from '#src/settings/Group.tsx';
 import type { SettingsNav } from '#src/settings/SettingsStack.tsx';
 import { SIDE, useTheme } from '#src/ui/theme.ts';
@@ -41,6 +41,7 @@ function Shown({ account: a }: { account: Account }) {
   const theme = useTheme();
   const nav = useNavigation<SettingsNav>();
   const { plan, short, long } = useAccountRead(a);
+  const weekTone = useWeekTone(a, long.w);
   const { names, target } = useAccountDevices(a);
   const may = useMay(a);
   const pause = useWrite('setting.set', a.name);
@@ -52,8 +53,8 @@ function Shown({ account: a }: { account: Account }) {
         <View>
           <Label text="USAGE" />
           <Group>
-            <Usage name="This session" w={short} last={false} />
-            <Usage name="This week" w={long} last />
+            <Usage name="This session" w={short} tone={toneOf(short.w)} last={false} />
+            <Usage name="This week" w={long} tone={weekTone} last />
           </Group>
         </View>
       )}
@@ -120,7 +121,7 @@ function Shown({ account: a }: { account: Account }) {
 }
 
 /** A window: its name and % left over a bar, and when it resets under it. */
-function Usage({ name, w: { w, none }, last }: { name: string; w: AccountWindow; last: boolean }) {
+function Usage({ name, w: { w, none }, tone, last }: { name: string; w: AccountWindow; tone: 'ok' | 'wait' | 'block'; last: boolean }) {
   const theme = useTheme();
   const left = none ? null : leftOf(w);
   const resets = w?.resets_at ? resetsAt(w.resets_at) : '';
@@ -131,7 +132,7 @@ function Usage({ name, w: { w, none }, last }: { name: string; w: AccountWindow;
         <Txt tone="muted">{left === null ? '–' : `${left}% left`}</Txt>
       </View>
       <View style={[s.track, { backgroundColor: theme.line }]}>
-        {left !== null && <View style={[s.fill, { width: `${left}%`, backgroundColor: theme[toneOf(w)] }]} />}
+        {left !== null && <View style={[s.fill, { width: `${left}%`, backgroundColor: theme[tone] }]} />}
       </View>
       {resets !== '' && (
         <Txt kind="meta" tone="muted">
@@ -153,8 +154,6 @@ function resetsAt(at: string): string {
   if (new Date(at).toDateString() === new Date().toDateString()) return `Resets at ${clockTime(at)}`;
   return `Resets ${dayClock(at)}`;
 }
-
-const capital = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
 
 const s = StyleSheet.create({
   title: { flexDirection: 'row', alignItems: 'center', gap: 8 },

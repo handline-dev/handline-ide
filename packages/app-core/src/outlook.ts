@@ -1,5 +1,6 @@
 // What the Outlook page says in words and sums, the same on every app. Pure.
 import type { Outlook, VendorOutlook } from '@handline/client';
+import { usd } from '#src/amounts.ts';
 import { APP_LOCALE, span } from '#src/time.ts';
 
 /** The agents with a cost in the window, each one's total in the same order, and the grand total. */
@@ -70,7 +71,7 @@ export function unusedAtResets(o: Parameters<typeof unusedMarks>[0]): {
  *  its reset in the bar's words. Null with no guess or one under UNUSED_SHOWN_PCT. */
 export function unusedLine(f: Forecast | null | undefined, resetIn: string | null): string | null {
   if (!f || f.unused_pct < UNUSED_SHOWN_PCT) return null;
-  const lost = f.unused_usd === null ? `${Math.round(f.unused_pct)}%` : `$${f.unused_usd.toFixed(2)}`;
+  const lost = f.unused_usd === null ? `${Math.round(f.unused_pct)}%` : usd(f.unused_usd);
   return `${lost} unused at reset${resetIn ? ` in ${resetIn}` : ''}`;
 }
 

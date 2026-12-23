@@ -1,6 +1,7 @@
 // What a message carries besides its text: files go up as added (attachment.put; 10 MB each, 20 a message), kept per browser until sent
 // so a reload brings them back (app-data's kept-files.ts). A folder is one attachment; a daemon without folders holds it as a chip and `sendable`
 // stays false meanwhile, so nothing is dropped unseen.
+import { bytesText } from '@handline/app-core/shared';
 import {
   atMost,
   keepAdded,
@@ -17,7 +18,7 @@ import {
   type Dropped,
   type ImageDraft,
 } from '@handline/app-data';
-import { FileKindIcon, formatSize } from '#src/chat/MessageImages.tsx';
+import { FileKindIcon } from '#src/chat/MessageImages.tsx';
 import { Folder, RotateCw, X } from 'lucide-react';
 import { useEffect, type ReactNode } from 'react';
 import { askFocus } from '#src/chat/focusAsked.ts';
@@ -240,7 +241,7 @@ export function UploadChip({
     );
   return (
     <Card icon={<FileKindIcon name={draft.name} />} name={draft.name} title={draft.error ?? draft.name} faded={!up}>
-      <span className="truncate text-xs text-muted">{draft.error ?? (up ? formatSize(draft.attachment!.bytes) : 'Uploading')}</span>
+      <span className="truncate text-xs text-muted">{draft.error ?? (up ? bytesText(draft.attachment!.bytes) : 'Uploading')}</span>
       {bar}
       {retry}
       <Remove onClick={onRemove} />
@@ -253,7 +254,7 @@ const why = { unsupported: 'Folders are not taken yet', failed: 'Did not upload'
 /** A folder with the message: its name, its file count and size; faded with a bar while it goes up, and why when it failed or is held. */
 export function FolderChip({ draft, onRemove, onRetry }: { draft: FolderDraft; onRemove: () => void; onRetry: () => void }) {
   const bytes = draft.files.reduce((n, f) => n + f.file.size, 0);
-  const facts = `${draft.files.length} files, ${formatSize(bytes)}`;
+  const facts = `${draft.files.length} files, ${bytesText(bytes)}`;
   return (
     <Card icon={<Folder size={20} />} name={draft.name} title={draft.error ?? draft.name} faded={draft.state !== 'up'}>
       {draft.state === 'up' || draft.state === 'uploading' ? (

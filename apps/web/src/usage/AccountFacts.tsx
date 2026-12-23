@@ -1,6 +1,6 @@
 import { ago, day, until } from '@handline/app-core/shared';
 import { meteredAccounts } from '#src/usage/toolOutlook.ts';
-import { creditsLine, unusedLine } from '@handline/app-core/usage';
+import { creditsLine, unusedLine, weekTone } from '@handline/app-core/usage';
 import { useAccountUsage, useOutlook } from '@handline/app-data';
 import { useNow } from '@handline/app-react';
 import { useSettingItem } from '#src/settings/data/settingItem.ts';
@@ -16,7 +16,7 @@ import { ToolMark } from '#src/usage/ToolMark.tsx';
 import { lookOf } from '#src/usage/tools.ts';
 import { useRunsShort } from '#src/usage/usePace.ts';
 import { useAccountWindows } from '#src/usage/useAccountWindows.ts';
-import { UsageBar, weekTone } from '#src/usage/UsageBar.tsx';
+import { UsageBar } from '#src/usage/UsageBar.tsx';
 
 const FIVE_HOURS = 5 * 3_600_000;
 /** 5-hour and Week share the room; Agents keeps enough for its label and "64 working" on one line. Narrow, one under the other. */

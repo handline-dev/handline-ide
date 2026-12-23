@@ -5,7 +5,8 @@ import { useId, useRef, useState, type ChangeEvent, type ClipboardEvent, type Ke
 import { claimDrop, useDropTarget } from '#src/ui/dropTarget.tsx';
 import { carriesFiles } from '#src/ui/fileDrop.tsx';
 import { Input, control } from '#src/ui/Field.tsx';
-import { acceptFor, readSecretFile, sizeText } from '#src/ui/secretFile.ts';
+import { bytesText } from '@handline/app-core/shared';
+import { acceptFor, readSecretFile } from '#src/ui/secretFile.ts';
 
 /** `file`: the file's name it came from, '' when it was pasted, undefined while it is being typed. */
 export type SecretInput = { value: string; file?: string };
@@ -88,7 +89,7 @@ export function SecretValue({
               {DOTS}
             </span>
           )}
-          <span className="shrink-0 text-xs text-muted tabular-nums">{sizeText(new Blob([input.value]).size)}</span>
+          <span className="shrink-0 text-xs text-muted tabular-nums">{bytesText(new Blob([input.value]).size)}</span>
           <button
             ref={clearButton}
             type="button"

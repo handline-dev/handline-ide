@@ -4,7 +4,7 @@ import { spendShares, taskCostText, usdText } from '#src/task-spend.ts';
 
 test("a task's cost says it is at list prices, so it does not read as a bill", () => {
   assert.equal(taskCostText({ usd: 6.84 }), '$6.84 at list prices');
-  assert.equal(taskCostText({ usd: 120 }), '$120.00 at list prices');
+  assert.equal(taskCostText({ usd: 120 }), '$120 at list prices');
 });
 
 test('an amount under half a cent is not shown as zero', () => {

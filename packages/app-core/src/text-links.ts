@@ -1,5 +1,14 @@
 // What in a text opens something: a task, a web address, a file's path.
 
+/** The host of an address, '' when it has none or is not one (a data: page, a half-typed address). */
+export const hostOf = (url: string | null | undefined): string => {
+  try {
+    return url ? new URL(url).host : '';
+  } catch {
+    return '';
+  }
+};
+
 export type TextLink = { kind: 'task'; id: string } | { kind: 'web'; url: string } | { kind: 'file'; path: string };
 
 // A task (T1234), a web address, or a path with a / and an extension, from its root (/, ~/) and with an @ in a folder name local-ref-ok

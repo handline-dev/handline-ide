@@ -1,4 +1,5 @@
 // Under the message box: what the agent is looking at (its browser, simulator, the window it captured), each a click away.
+import { hostOf } from '@handline/app-core/shared';
 import { useAgents, useRead, useReadScreenPicture, useWrite } from '@handline/app-data';
 import type { AgentScreen, ScreenSource } from '@handline/client';
 import { AppWindow, ChevronDown, Globe, LoaderCircle, Monitor, Smartphone, X } from 'lucide-react';
@@ -21,14 +22,6 @@ import { ImageViewer } from '#src/viewer/ImageViewer.tsx';
 import { toastFailed } from '#src/ui/toastFailed.ts';
 
 const ICON: Record<ScreenSource, typeof Globe> = { browser: Globe, sim: Smartphone, window: AppWindow };
-
-const hostOf = (url?: string) => {
-  try {
-    return url ? new URL(url).host : '';
-  } catch {
-    return url ?? '';
-  }
-};
 
 /** A screen's own name: the page's title, the device, the window. */
 export function screenName(s: AgentScreen) {

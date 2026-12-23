@@ -3,11 +3,12 @@ import { useNavigation } from '@react-navigation/native';
 import { ChevronRight } from 'lucide-react-native';
 import { useState } from 'react';
 import { Modal, Pressable, StyleSheet, View } from 'react-native';
+import { capital } from '@handline/app-core/shared';
 import { loginRunning } from '@handline/app-core/usage';
 import { useAccounts, useRead } from '@handline/app-data';
 import type { Account } from '@handline/client';
 import { CancelLogin } from '#src/login/LoginCard.tsx';
-import { needOf, leftOf, toneOf, TOOL_TITLE, useAccountDevices, useAccountRead, useMay } from '#src/settings/accounts.ts';
+import { needOf, leftOf, TOOL_TITLE, useAccountDevices, useAccountRead, useMay, useWeekTone } from '#src/settings/accounts.ts';
 import { Group, Label, Line } from '#src/settings/Group.tsx';
 import type { SettingsNav as Nav } from '#src/settings/SettingsStack.tsx';
 import { TextButton } from '#src/ui/Button.tsx';
@@ -67,12 +68,13 @@ function WeekLeft({ account: a }: { account: Account }) {
   const theme = useTheme();
   const { long } = useAccountRead(a);
   const left = leftOf(long.w);
+  const weekTone = useWeekTone(a, long.w);
   return (
     <View style={s.week}>
       {left !== null && (
         <>
           <View style={[s.track, { backgroundColor: theme.line }]}>
-            <View style={[s.fill, { width: `${left}%`, backgroundColor: theme[toneOf(long.w)] }]} />
+            <View style={[s.fill, { width: `${left}%`, backgroundColor: theme[weekTone] }]} />
           </View>
           <Txt kind="meta" tone="muted" style={s.pct}>
             {`${left}%`}
@@ -139,8 +141,6 @@ function AddSheet({ open, close }: { open: boolean; close: () => void }) {
     </Modal>
   );
 }
-
-const capital = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
 
 const s = StyleSheet.create({
   week: { flexDirection: 'row', alignItems: 'center', gap: 8 },

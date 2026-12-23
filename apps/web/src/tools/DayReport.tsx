@@ -7,7 +7,7 @@ import { useRead } from '@handline/app-data';
 import { taskOf } from '#src/layout/kinds.tsx';
 import { useOpenable } from '#src/layout/openable.tsx';
 import { Button } from '#src/ui/Button.tsx';
-import { usd } from '#src/tools/taskCost.tsx';
+import { usd } from '@handline/app-core/shared';
 import { DayNumbers } from '#src/report/DayNumbers.tsx';
 import { useTurnByNeed, useTurnCount } from '#src/requests/shared.tsx';
 

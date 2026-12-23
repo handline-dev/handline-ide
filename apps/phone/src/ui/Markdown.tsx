@@ -5,6 +5,7 @@ import { createContext, Fragment, memo, useContext, type ReactNode } from 'react
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { attachmentOf, linkIn, linkParts, renderRefs } from '@handline/app-core/shared';
 import { port, useDirectory } from '@handline/app-data';
+import { isLoopbackHost } from '@handline/client';
 import { Thumbs } from '#src/ui/Pictures.tsx';
 import { useTheme } from '#src/ui/theme.ts';
 
@@ -201,7 +202,7 @@ function Linked({ text }: { text: string }) {
 function isLoopbackPage(url: string): boolean {
   try {
     const u = new URL(url);
-    return u.protocol === 'http:' && ['127.0.0.1', 'localhost', '[::1]'].includes(u.hostname);
+    return u.protocol === 'http:' && isLoopbackHost(u.hostname);
   } catch {
     return false;
   }

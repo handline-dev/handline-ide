@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { Resources } from '@handline/client';
-import { bytesText, useRows } from '#src/resources.ts';
+import { bytesText } from '#src/amounts.ts';
+import { useRows } from '#src/resources.ts';
 
 const GB = 2 ** 30;
 const res = (agents: Resources['agents'] = {}): Resources => ({

@@ -1,21 +1,10 @@
 import { until } from '@handline/app-core/shared';
-import { windowRead } from '@handline/app-core/usage';
+import { outlookTone, windowRead } from '@handline/app-core/usage';
 import type { Window } from '@handline/client';
 import { Clock } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useNow } from '@handline/app-react';
 import { toneFill, type Tone } from '#src/ui/Meter.tsx';
-
-/** An account's week: amber only when it runs out before its reset while its tool's accounts together run short too (`weekShort`), since the
- *  nearest reset is spent first on purpose and one account running out is no problem while the others have room. */
-export const weekTone = (w: Pick<Window, 'outlook'> | null | undefined, weekShort: boolean): Tone => {
-  const tone = outlookTone(w);
-  return tone === 'warn' && !weekShort ? 'ok' : tone;
-};
-
-/** A window's colour from the daemon's verdict at its pace (Window.outlook): red with nothing left, amber when it runs out before its reset. */
-export const outlookTone = (w: Pick<Window, 'outlook'> | null | undefined): Tone =>
-  w?.outlook === 'out' ? 'bad' : w?.outlook === 'short' ? 'warn' : 'ok';
 
 /** One usage window as a bar: its name, how much is used, and when it resets (under the bar when `stacked`). A thin mark on it is where now stands in the
  * window (`span` long, ending at its reset): use left of the mark is ahead of time, right of it is room. */

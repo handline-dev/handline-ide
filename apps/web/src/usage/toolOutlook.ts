@@ -1,4 +1,5 @@
 // The outlook of one tool's accounts. A point of one tool's week is not the work of a point of another's, so nothing here sums them. Pure.
+import { usd } from '@handline/app-core/shared';
 import type { Outlook } from '@handline/client';
 
 type VendorOutlook = NonNullable<Outlook['by_vendor']>[number];
@@ -70,7 +71,6 @@ type Lost = { name: string; usd: number; at: string; several: boolean };
 
 /** What goes unused at the resets, one tool's by its time ("Claude $5.54 goes unused at reset Wed 22:14"), several tools' without; null with none. */
 export function unusedWords(lost: readonly Lost[], day: (iso: string) => string): string | null {
-  const usd = (n: number) => `$${n.toFixed(2)}`;
   if (lost.length > 1) return `${lost.map((l) => `${l.name} ${usd(l.usd)}`).join(' · ')} go unused`;
   const [one] = lost;
   return one ? `${one.name && `${one.name} `}${usd(one.usd)} goes unused ${one.several ? 'by' : 'at reset'} ${day(one.at)}` : null;

@@ -19,8 +19,5 @@ export async function readSecretFile(f: Blob): Promise<FileRead> {
   return { value };
 }
 
-/** A small size as the box shows it: 257 B, 1.2 KB. */
-export const sizeText = (n: number): string => (n < 1024 ? `${n} B` : `${(n / 1024).toFixed(1)} KB`);
-
 /** The picker's first filter for a secret's name: a name ending _P8 is an Apple key file. A hint; every file stays one pick away. */
 export const acceptFor = (name: string): string | undefined => (/_P8$/i.test(name) ? '.p8' : undefined);

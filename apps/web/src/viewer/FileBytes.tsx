@@ -1,9 +1,9 @@
 // A file that is not text, in its tab: a picture on the viewer's stage, a video in the player, any other as its name, size and Save.
-import { initialMarks } from '@handline/app-core/shared';
+import { bytesText, initialMarks } from '@handline/app-core/shared';
 import { classify, sentence, useFile, useReadFile } from '@handline/app-data';
 import { Download } from 'lucide-react';
 import { useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
-import { FileKindIcon, formatSize, saveAttachment } from '#src/chat/MessageImages.tsx';
+import { FileKindIcon, saveAttachment } from '#src/chat/MessageImages.tsx';
 import { Button, useAction } from '#src/ui/Button.tsx';
 import { IconButton } from '#src/ui/IconButton.tsx';
 import { LoadFailed } from '#src/ui/LoadFailed.tsx';
@@ -51,7 +51,7 @@ export function FileBytes({ agent, path, missing }: { agent: string | null; path
         <div className="flex min-w-0 flex-1 flex-col items-center justify-center gap-1 px-6 text-center text-sm">
           <FileKindIcon name={name} mime={file.mime} size={32} />
           <p className="mt-2 max-w-full font-medium text-fg [overflow-wrap:anywhere]">{name}</p>
-          <p className="text-xs text-muted tabular-nums">{formatSize(file.size)}</p>
+          <p className="text-xs text-muted tabular-nums">{bytesText(file.size)}</p>
           <Button variant="primary" icon={<Download />} busy={saving.busy} onClick={saveFile} className="mt-3">
             Save
           </Button>
@@ -103,7 +103,7 @@ function Loading({ read, size }: { read: number; size: number | null }) {
   return (
     <div aria-busy="true" className="flex flex-1 flex-col items-center justify-center gap-2 text-xs text-muted tabular-nums">
       <Spinner size={20} label="Loading the file" />
-      {!!size && read < size && <span>{`${Math.floor((read / size) * 100)}% of ${formatSize(size)}`}</span>}
+      {!!size && read < size && <span>{`${Math.floor((read / size) * 100)}% of ${bytesText(size)}`}</span>}
     </div>
   );
 }

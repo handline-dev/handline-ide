@@ -31,7 +31,7 @@ export function toolVerb(tool: string | null | undefined): string {
 }
 
 const FILE_TOOLS = new Set(['Edit', 'MultiEdit', 'NotebookEdit', 'Read', 'Write']);
-const capital = (w: string) => w.charAt(0).toUpperCase() + w.slice(1);
+export const capital = (w: string) => w.charAt(0).toUpperCase() + w.slice(1);
 
 /** How an agent's prompt reads in a list and on its card. `title`: a permission's reason, else what it wants to do ("Run a command");
  *  a question's own words. `verb`: what it wants to do, capitalised. `target`: the command, a file's name, or nothing. `line`: the line

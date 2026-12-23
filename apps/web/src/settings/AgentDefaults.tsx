@@ -1,6 +1,6 @@
 // Settings > Agent defaults: this week's spend, then the registry's settings an owner changes (surface) by group, as flat rows, then the
 // owner's preferences. The rest are set through hl or an agent.
-import { APP_LOCALE, day } from '@handline/app-core/shared';
+import { day, usd } from '@handline/app-core/shared';
 import { useRead } from '@handline/app-data';
 import { CircleDollarSign } from 'lucide-react';
 import { useEffect, useState } from 'react';
@@ -55,8 +55,6 @@ function useLit(key: string | undefined) {
   return on;
 }
 
-const money = (usd: number) => `$${Math.round(usd).toLocaleString(APP_LOCALE)}`;
-
 function ThisWeek() {
   const w = useRead('spend.week', {}).data;
   if (!w) return null;
@@ -72,7 +70,7 @@ function ThisWeek() {
         }
         end={<span className="text-muted">{day(new Date(w.since * 1000).toISOString())} – today</span>}
       >
-        <span className="font-semibold tabular-nums text-fg">{money(w.usd)}</span>
+        <span className="font-semibold tabular-nums text-fg">{usd(w.usd)}</span>
         <span className="text-muted">at list prices</span>
       </Row>
       {w.by_model.length > 0 && (

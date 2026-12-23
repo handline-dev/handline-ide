@@ -1,3 +1,4 @@
+import { bytesText } from '@handline/app-core/shared';
 import { folderFileId, useAttachmentUrl, useFolderFiles, useReadAttachment, type FileData } from '@handline/app-data';
 import { File as FileIcon, FileArchive, FileAudio, FileCode, FileSpreadsheet, FileText, FileVideo, Folder, Play } from 'lucide-react';
 import { createContext, useContext, useState } from 'react';
@@ -17,10 +18,6 @@ export const MarkReply = createContext<{ marked: Marked; label: string } | null>
 
 /** One attachment: `mime` and `size` when the sender knows them; a reference in a text has neither, and the read answers them. */
 export type Shown = { id: string; name: string; mime?: string; size?: number; video?: { id: string; name: string } };
-
-/** A file's size in B, KB or MB. */
-export const formatSize = (bytes: number) =>
-  bytes < 1024 ? `${bytes} B` : bytes < 1024 ** 2 ? `${Math.round(bytes / 1024)} KB` : `${(bytes / 1024 ** 2).toFixed(1)} MB`;
 
 const kinds = {
   video: FileVideo,
@@ -152,7 +149,7 @@ function FileChip({ id, name, mime, bytes }: { id: string; name: string; mime?: 
       <FileKindIcon name={name} mime={mime} />
       <span className="flex min-w-0 flex-col">
         <span className="truncate text-sm text-fg">{name}</span>
-        <span className="text-xs text-muted">{[ext, bytes != null ? formatSize(bytes) : ''].filter(Boolean).join(' · ')}</span>
+        <span className="text-xs text-muted">{[ext, bytes != null ? bytesText(bytes) : ''].filter(Boolean).join(' · ')}</span>
       </span>
     </button>
   );
@@ -186,7 +183,7 @@ function FolderChip({ id, name, bytes }: { id: string; name: string; bytes?: num
       <Folder size={20} className="shrink-0 text-muted" />
       <span className="flex min-w-0 flex-col">
         <span className="truncate text-sm text-fg">{name}</span>
-        <span className="text-xs text-muted">{[count, bytes ? formatSize(bytes) : ''].filter(Boolean).join(' · ')}</span>
+        <span className="text-xs text-muted">{[count, bytes ? bytesText(bytes) : ''].filter(Boolean).join(' · ')}</span>
       </span>
     </button>
   );

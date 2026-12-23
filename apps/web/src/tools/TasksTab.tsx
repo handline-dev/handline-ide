@@ -22,7 +22,7 @@ import { Empty } from '#src/ui/Empty.tsx';
 import { failedLine, grouped, look } from '#src/ui/taskLook.tsx';
 import { useKept } from '@handline/app-react';
 import { DayReport } from '#src/tools/DayReport.tsx';
-import { usd } from '#src/tools/taskCost.tsx';
+import { usd } from '@handline/app-core/shared';
 import { NewTaskButton } from '#src/tools/NewTask.tsx';
 import { PersonFace } from '#src/settings/PersonFace.tsx';
 

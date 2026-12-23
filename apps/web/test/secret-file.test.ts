@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { acceptFor, readSecretFile, sizeText } from '#src/ui/secretFile.ts';
+import { acceptFor, readSecretFile } from '#src/ui/secretFile.ts';
 
 describe('readSecretFile', () => {
   it('reads a text file and refuses empty, large and binary ones', async () => {
@@ -11,9 +11,7 @@ describe('readSecretFile', () => {
     expect(await readSecretFile(new Blob([new Uint8Array([0xff, 0xfe, 0x41])]))).toEqual({ error: 'Not a text file' });
   });
 
-  it('sizes and picker hints', () => {
-    expect(sizeText(257)).toBe('257 B');
-    expect(sizeText(1536)).toBe('1.5 KB');
+  it('picker hints', () => {
     expect(acceptFor('ASC_KEY_P8')).toBe('.p8');
     expect(acceptFor('OPENAI_API_KEY')).toBeUndefined();
   });

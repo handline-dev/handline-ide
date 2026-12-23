@@ -1,7 +1,6 @@
 // Usage in plan money: each account's weekly budget is its monthly fee x 12 / 52, and what is used of it is its week percent of that. Pure.
 import type { WeekBudget } from '@handline/client';
-
-const usd = (n: number) => `$${n.toFixed(2)}`;
+import { usd } from '#src/amounts.ts';
 
 /** The top line's money: "$31.20 of $46.15 left this week"; null with no account that counts. */
 export function budgetLeftWords(b: { week_usd: number; left_usd: number | null } | null | undefined): string | null {
