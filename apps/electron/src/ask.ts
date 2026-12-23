@@ -33,6 +33,24 @@ export async function askQuit(o: {
   return { quit: r.response === 0, dontAsk: r.response === 0 && r.checkboxChecked };
 }
 
+/** Asked once at start outside /Applications; Do Not Move asks again at the next start unless Don't ask again was ticked. */
+export async function askToMove(o: { misplaced: boolean; skip: boolean; ask: Ask; move: () => boolean }): Promise<{ dontAsk: boolean }> {
+  if (!o.misplaced || o.skip) return { dontAsk: false };
+  const r = await o.ask({
+    message: 'Move Handline to the Applications folder?',
+    detail: '',
+    buttons: ['Move to Applications Folder', 'Do Not Move'],
+    defaultId: 0,
+    cancelId: 1,
+    checkboxLabel: "Don't ask again",
+  });
+  if (r.response === 0) {
+    o.move();
+    return { dontAsk: false };
+  }
+  return { dontAsk: r.checkboxChecked };
+}
+
 let quiet = false;
 
 /** A quit the app makes itself (an update's relaunch, a changed setting, the Mac shutting down): it asks nothing. */

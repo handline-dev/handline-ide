@@ -55,6 +55,8 @@ export interface Settings {
   downloadAhead?: boolean;
   /** Quit without asking first ("Don't show again"). */
   quietQuit?: boolean;
+  /** Never ask to move the app to /Applications ("Don't ask again"). */
+  keepWhereItIs?: boolean;
   /** The version "Skip this version" was pressed on: it is not offered again; a newer one is. */
   skippedVersion?: string;
   /** The clusters this Mac joined (clusters.ts): each engine's home is named by its id; the name is the one its master last gave. */
@@ -111,6 +113,7 @@ export class SettingsFile {
       ...(isChannel(kept.updateChannel) ? { updateChannel: kept.updateChannel } : {}),
       ...(kept.downloadAhead === true ? { downloadAhead: true } : {}),
       ...(kept.quietQuit === true ? { quietQuit: true } : {}),
+      ...(kept.keepWhereItIs === true ? { keepWhereItIs: true } : {}),
       ...(typeof kept.skippedVersion === 'string' && kept.skippedVersion ? { skippedVersion: kept.skippedVersion } : {}),
       ...(doors ? { doors } : {}),
       ...(clusters?.length ? { clusters } : {}),

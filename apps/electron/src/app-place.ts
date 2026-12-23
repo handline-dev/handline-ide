@@ -4,6 +4,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { app } from 'electron';
 import { moveAtStart } from '#src/pkg-update.ts';
+import { askToMove } from '#src/ask.ts';
+import { electronAsk } from '#src/own.ts';
+import type { Settings } from '#src/mode.ts';
 
 const mark = (name: string) => path.join(app.getPath('userData'), name);
 /** Set before a move an update asked for: the moved app updates at once. */
@@ -19,7 +22,7 @@ export function moveToApplications(forUpdate: boolean): boolean {
     if (forUpdate) fs.writeFileSync(mark(UPDATE_AFTER_MOVE), '');
     // Never replace what is installed: /Applications is shared by every macOS user, and by default Electron trashes an installed app that is not
     // running for this user, then copies itself in; one that fails after the trash leaves no app at all (the other user's running app included).
-    moved = app.moveToApplicationsFolder({ conflictHandler: () => false });
+    moved = app.moveToApplicationsFolder({ conflictHandler: () => false }); // an app already installed there is never replaced
   } catch {
     /* not moved */
   }
@@ -34,7 +37,13 @@ export function takeUpdateAfterMove(): boolean {
   return true;
 }
 
-/** At start, an app outside /Applications moves there with no question; a move that fails is tried again at the next start. */
-export function moveIfMisplaced(): void {
-  if (isMisplaced()) moveToApplications(false);
+/** The start-up question, with Electron's own box and the kept answer. */
+export async function askMoveAtStart(settings: { read(): Settings; write(s: Settings): void }): Promise<void> {
+  const r = await askToMove({
+    misplaced: isMisplaced(),
+    skip: settings.read().keepWhereItIs === true,
+    ask: electronAsk,
+    move: () => moveToApplications(false),
+  });
+  if (r.dontAsk) settings.write({ ...settings.read(), keepWhereItIs: true });
 }

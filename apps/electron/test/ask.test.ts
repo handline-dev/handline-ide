@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { askQuit, guardQuit, quitDetail, quitQuietly, type Ask } from '#src/ask.ts';
+import { askQuit, askToMove, guardQuit, quitDetail, quitQuietly, type Ask } from '#src/ask.ts';
 
 /** An Ask that records what it showed and answers with the button given (and the checkbox). */
 const answer = (response: number, { checkboxChecked = false } = {}) => {
@@ -67,4 +67,34 @@ test('every quit the person starts asks first; Cancel keeps the app; a quit the 
   quitQuietly(app); // an update's relaunch
   assert.deepEqual(quits.splice(0), ['quit']);
   assert.equal(asked, 2);
+});
+
+test('Move asks once outside Applications: Move moves, Do Not Move keeps it and Don’t ask again is remembered; nothing is asked when placed or silenced', async () => {
+  const run = async (o: { misplaced: boolean; skip: boolean }, a: ReturnType<typeof answer>) => {
+    let moves = 0;
+    const r = await askToMove({
+      ...o,
+      ask: a.ask,
+      move: () => {
+        moves++;
+        return true;
+      },
+    });
+    return { r, moves, shown: a.shown };
+  };
+  const moved = await run({ misplaced: true, skip: false }, answer(0, { checkboxChecked: true }));
+  assert.deepEqual([moved.moves, moved.r], [1, { dontAsk: false }]);
+  assert.deepEqual(moved.shown[0].buttons, ['Move to Applications Folder', 'Do Not Move']);
+  assert.equal(moved.shown[0].checkboxLabel, "Don't ask again");
+  const kept = await run({ misplaced: true, skip: false }, answer(1));
+  assert.deepEqual([kept.moves, kept.r], [0, { dontAsk: false }]);
+  const never = await run({ misplaced: true, skip: false }, answer(1, { checkboxChecked: true }));
+  assert.deepEqual([never.moves, never.r], [0, { dontAsk: true }]);
+  for (const o of [
+    { misplaced: false, skip: false },
+    { misplaced: true, skip: true },
+  ]) {
+    const n = await run(o, answer(0));
+    assert.deepEqual([n.moves, n.shown.length], [0, 0]);
+  }
 });
