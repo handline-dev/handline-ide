@@ -506,7 +506,12 @@ func TestTheLastRemovedDeviceKeepsItsDoorForAShortWhileToBeToldSo(t *testing.T) 
 	if ok, err := d.dev.Revoke(id); err != nil || !ok {
 		t.Fatal(ok, err)
 	}
-	if len(d.net.demand()) == 0 {
+	demand := func() []string { // the doors' own relisten reads it too: one at a time
+		d.net.relistening.Lock()
+		defer d.net.relistening.Unlock()
+		return d.net.demand()
+	}
+	if len(demand()) == 0 {
 		t.Fatal("no door is kept for the device just removed")
 	}
 	if err := d.net.relisten(); err != nil {
@@ -522,7 +527,7 @@ func TestTheLastRemovedDeviceKeepsItsDoorForAShortWhileToBeToldSo(t *testing.T) 
 		t.Fatalf("a removed device reads: %v", r)
 	}
 	pastRemovedDoorWindow(t, d)
-	if hosts := d.net.demand(); len(hosts) != 0 {
+	if hosts := demand(); len(hosts) != 0 {
 		t.Fatalf("the door stays after the window: %v", hosts)
 	}
 }
