@@ -69,6 +69,11 @@ export function HangAsk({ p, hang }: { p: Proposal; hang: NonNullable<Proposal['
         <>
           {rows}
           {still}
+          {hang.place && (
+            <div className="py-1">
+              <OpenTown workspace={hang.workspace} />
+            </div>
+          )}
         </>
       ) : (
         <div className="flex items-start gap-3">
