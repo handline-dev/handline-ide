@@ -1,0 +1,3 @@
+# Fields where the fake names an agent by its key (its agents' names are their keys); delete a line when the fake stops.
+proposal.list result.proposals[].agent
+requests.view result.turn[].proposal.agent

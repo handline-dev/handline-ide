@@ -2,7 +2,7 @@
 """Run the conformance fixtures in contract/fixtures against a daemon's Unix socket.
 
   python3 contract/conformance.py SOCKET [--as ROLE=SOCKET ...] [--var NAME=VALUE ...] [--only TEXT] [--allow-skip]
-      [--allow-missing METHOD ...] [--allow-missing-file PATH] [--allow-needvar-file PATH] [--skip-file PATH] [FILE ...]
+      [--allow-missing METHOD ...] [--allow-missing-file PATH] [--allow-needvar-file PATH] [--skip-file PATH] [--allow-key-file PATH] [FILE ...]
 
 The format is in contract/README.md. Exit 0 when everything passed, 1 when a fixture failed or one was not run for want of
 a method or a --var (unless its method is named by --allow-missing, repeatable, or in --allow-missing-file, one method per
@@ -552,6 +552,7 @@ def main(argv: list[str], connectors: dict | None = None) -> int:
     sockets: dict = {}
     vars_: dict = {}
     only, files, rest, i, allow_skip, allow_missing, allow_needvar, skip = None, [], [], 0, False, set(), set(), set()
+    allow_key: set = set()
     listed: list = []       # the names of --allow-missing-file, as written
     while i < len(argv):
         a = argv[i]
@@ -572,9 +573,9 @@ def main(argv: list[str], connectors: dict | None = None) -> int:
                 print(f"cannot read {argv[i + 1]}: {e}", file=sys.stderr)
                 return 2
             i += 2
-        elif a in ("--allow-needvar-file", "--skip-file") and i + 1 < len(argv):
+        elif a in ("--allow-needvar-file", "--skip-file", "--allow-key-file") and i + 1 < len(argv):
             try:
-                (allow_needvar if a == "--allow-needvar-file" else skip).update(read_methods(argv[i + 1]))
+                {"--allow-needvar-file": allow_needvar, "--skip-file": skip, "--allow-key-file": allow_key}[a].update(read_methods(argv[i + 1]))
             except OSError as e:
                 print(f"cannot read {argv[i + 1]}: {e}", file=sys.stderr)
                 return 2
@@ -643,7 +644,11 @@ def main(argv: list[str], connectors: dict | None = None) -> int:
         print(f"STALE {name}  - listed more than once in --allow-missing-file: keep one line")
     for name in gone:
         print(f"STALE {name}  - in --allow-missing-file but the daemon serves it: delete the line")
-    keys = key_problems(seen)
+    # A key problem named in --allow-key-file as `METHOD FIELD` (the two words after KEY) is a known gap; one that no longer shows is stale.
+    found = key_problems(seen)
+    listed_keys = {" ".join(ln.split(":", 1)[0].split()[1:3]): ln for ln in found}
+    keys = [ln for name, ln in listed_keys.items() if name not in allow_key]
+    keys += [f"STALE {name}  - in --allow-key-file but no key problem shows there: delete the line" for name in sorted(allow_key - set(listed_keys)) if not only]
     for line in keys:
         print(line)
     if counts["fail"] or unallowed or stale or unknown or passing or dup or gone or unserved or unknown_served or keys:
