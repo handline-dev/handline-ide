@@ -337,7 +337,7 @@ func TestAFinishedRunsWindowIsNotAShellInUseAndARerunClosesItsOld(t *testing.T) 
 	}
 	shell, _ := r.e.shellOpen(person("casey"), map[string]any{"agent": r.ann})
 	plain := shell.(map[string]any)["terminal"].(string)
-	cmdruns.Start(r.e.DB, cmdruns.Block{Message: 7, N: 0}, plain, "", "", cmdruns.Now()) // after a tmux restart a run row names a handle a plain shell now has
+	_, _ = cmdruns.StartWith(r.e.DB, cmdruns.Block{Message: 7, N: 0}, plain, "", "", cmdruns.Now(), nil) // after a tmux restart a run row names a handle a plain shell now has
 	open("7:0")
 	for _, c := range h.closed {
 		if c == plain {

@@ -108,7 +108,7 @@ func newRig(t *testing.T) *rig {
 			t.Fatal(err)
 		}
 	}
-	t.Cleanup(func() { store.ForgetShared(filepath.Join(home, "db.sqlite")) })
+	t.Cleanup(func() { storetest.ForgetShared(filepath.Join(home, "db.sqlite")) })
 	s := rpc.NewServer(auth{}, "x", store.LatestVersion(), "local", func(string, ...any) {})
 	s.DB, s.Names = d, teamtest.DB(r.t, r.home)
 	Register(s, r.e)

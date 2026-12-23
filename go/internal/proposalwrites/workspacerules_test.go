@@ -8,7 +8,6 @@ import (
 	"testing"
 
 	"github.com/handline/handline/go/data/team"
-	"github.com/handline/handline/go/data/team/teamtest"
 	"github.com/handline/handline/go/kit/actor"
 )
 
@@ -27,27 +26,27 @@ func rule(t *testing.T, r *rig, ws int64, key string) *team.KeptRule {
 	return nil
 }
 
-func TestWorkspaceRuleSetKeepsTheOwnersRuleOnAWorkspaceOrTheMachine(t *testing.T) {
+func TestSettingSetOfAWorkspaceRuleKeepsTheOwnersRuleOnAWorkspaceOrTheMachine(t *testing.T) {
 	t.Parallel()
 	r := newRig(t)
 	bobWithKid(t, r)
 	ws, _, _ := team.WorkspaceID(r.db, "bob")
-	if m := r.call("workspace.rule.set", `{"workspace":"bob","key":"agent_cap","value":2,"request_id":"r1"}`); m["result"] == nil {
+	if m := r.call("setting.set", `{"workspace":"bob","key":"agent_cap","value":2,"request_id":"r1"}`); m["result"] == nil {
 		t.Fatalf("%v", m)
 	}
-	if m := r.call("workspace.rule.set", `{"key":"agent_cap","value":5,"request_id":"r2"}`); m["result"] == nil {
+	if m := r.call("setting.set", `{"key":"agent_cap","value":5,"request_id":"r2"}`); m["result"] == nil {
 		t.Fatalf("no workspace: the machine default: %v", m)
 	}
 	if k := rule(t, r, ws, "agent_cap"); k == nil || k.Value != int64(2) || k.Source != "workspace" || k.SetBy != actor.OwnerKey {
 		t.Fatalf("%+v", k)
 	}
-	if m := r.call("workspace.rule.set", `{"workspace":"`+teamtest.WorkspaceKey(t, r.home, "bob")+`","key":"agent_cap","value":null,"request_id":"r3"}`); m["result"] == nil {
-		t.Fatalf("null clears it, by the workspace's key too: %v", m)
+	if m := r.call("setting.set", `{"workspace":"bob","key":"agent_cap","reset":true,"request_id":"r3"}`); m["result"] == nil {
+		t.Fatalf("a reset clears it: %v", m)
 	}
 	if k := rule(t, r, ws, "agent_cap"); k == nil || k.Value != int64(5) || k.Source != "machine" {
 		t.Fatalf("cleared, the machine's holds: %+v", k)
 	}
-	if m := r.call("workspace.rule.set", `{"workspace":"bob","key":"tools_deny","value":["WebFetch"],"request_id":"r4"}`); m["result"] == nil {
+	if m := r.call("setting.set", `{"workspace":"bob","key":"tools_deny","value":["WebFetch"],"request_id":"r4"}`); m["result"] == nil {
 		t.Fatalf("%v", m)
 	}
 	if k := rule(t, r, ws, "tools_deny"); k == nil || !reflect.DeepEqual(k.Value, []string{"WebFetch"}) {
@@ -55,25 +54,25 @@ func TestWorkspaceRuleSetKeepsTheOwnersRuleOnAWorkspaceOrTheMachine(t *testing.T
 	}
 }
 
-func TestWorkspaceRuleSetRefusesWhatIsNoRuleAndWhoIsNotTheOwner(t *testing.T) {
+func TestSettingSetOfAWorkspaceRuleRefusesWhatIsNoRuleAndWhoIsNotTheOwner(t *testing.T) {
 	t.Parallel()
 	r := newRig(t)
 	bobWithKid(t, r)
 	for _, c := range []struct{ params, says string }{
 		{`{"workspace":"bob","key":"agent_cap","value":"x","request_id":"b1"}`, "whole number"},
-		{`{"workspace":"bob","key":"land_nope","value":"x","request_id":"b2"}`, "not a kept rule"},
-		{`{"workspace":"bob","key":"land_nope","value":null,"request_id":"b3"}`, "not a kept rule"},
-		{`{"workspace":"bob","key":"lease_max.gpu","value":1,"request_id":"b4"}`, "not a kept rule"},
+		{`{"workspace":"bob","key":"land_nope","value":"x","request_id":"b2"}`, "is not a setting"},
+		{`{"workspace":"bob","key":"land_nope","value":null,"request_id":"b3"}`, "is not a setting"},
+		{`{"workspace":"bob","key":"lease_max.gpu","value":1,"request_id":"b4"}`, "is not a setting"},
 		{`{"workspace":"bob","key":"accounts","value":["nobody"],"request_id":"b5"}`, "no account nobody"},
 		{`{"workspace":"bob","key":"mode_max","value":"bypass","request_id":"b6"}`, "one of plan"},
 		{`{"workspace":"bob","key":"agent_cap","request_id":"b7"}`, "value"},
-		{`{"workspace":"nope","key":"agent_cap","value":1,"request_id":"b8"}`, "no workspace nope"},
+		{`{"workspace":"nope","key":"agent_cap","value":1,"request_id":"b8"}`, "no such workspace: nope"},
 	} {
-		if m := r.call("workspace.rule.set", c.params); m["error"] == nil || !strings.Contains(refusalOf(m), c.says) {
+		if m := r.call("setting.set", c.params); m["error"] == nil || !strings.Contains(refusalOf(m), c.says) {
 			t.Errorf("%s: %v", c.params, m)
 		}
 	}
-	if m := r.callAs("bob", "workspace.rule.set", `{"workspace":"bob","key":"agent_cap","value":1,"request_id":"b9"}`); m["error"] == nil {
+	if m := r.callAs("bob", "setting.set", `{"workspace":"bob","key":"agent_cap","value":1,"request_id":"b9"}`); m["error"] == nil {
 		t.Fatalf("an agent may not set a rule, its own workspace's either: %v", m)
 	}
 	var n int
@@ -95,7 +94,7 @@ func TestAnAccountRuleNamesAccountsThatAreThere(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(r.home, "accounts", actor.Key(actor.Account, id)), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if m := r.call("workspace.rule.set", `{"workspace":"bob","key":"accounts","value":["alpha"],"request_id":"a1"}`); m["result"] == nil {
+	if m := r.call("setting.set", `{"workspace":"bob","key":"accounts","value":["alpha"],"request_id":"a1"}`); m["result"] == nil {
 		t.Fatalf("%v", m)
 	}
 }
@@ -107,7 +106,7 @@ func TestAWorkspaceNoAgentIsLeftInTakesItsRulesWithIt(t *testing.T) {
 		t.Fatal(err)
 	}
 	ws, _, _ := team.WorkspaceID(r.db, "empty")
-	if m := r.call("workspace.rule.set", `{"workspace":"empty","key":"review_required","value":true,"request_id":"d1"}`); m["result"] == nil {
+	if m := r.call("setting.set", `{"workspace":"empty","key":"review_required","value":true,"request_id":"d1"}`); m["result"] == nil {
 		t.Fatalf("%v", m)
 	}
 	if m := r.call("workspace.delete", `{"workspace":"empty","request_id":"d2"}`); m["result"] == nil {

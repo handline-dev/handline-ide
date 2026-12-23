@@ -88,7 +88,7 @@ func TestARetryAfterALostConnectionSendsTheMessage(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := cmdruns.Start(r.db, cmdruns.BangBlock(command), "%1", bob, "make", 1000); err != nil {
+	if _, err := cmdruns.StartWith(r.db, cmdruns.BangBlock(command), "%1", bob, "make", 1000, nil); err != nil {
 		t.Fatal(err)
 	}
 	noWindow := func() (map[string]term.PaneRun, func(string) bool) { return map[string]term.PaneRun{}, nil }

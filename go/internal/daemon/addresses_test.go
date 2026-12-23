@@ -558,3 +558,7 @@ func TestDevicePairNamesTheHostItIsGiven(t *testing.T) {
 		t.Fatalf("an empty host: %v", r)
 	}
 }
+
+func (m *machineView) setHosts(hosts []netAddress)                  { m.hosts.Store(&hosts) }
+func (m *machineView) setHTTPS(f func() bool)                       { m.https.Store(&f) }
+func (m *machineView) setFetch(f func(name, crt, key string) error) { m.fetch.Store(&f) }

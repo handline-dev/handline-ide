@@ -46,8 +46,7 @@ test('move login needs intersect the effective accounts rule with an agent pin',
   const claude = daemon.sessions.get('studio')!;
   await client.start();
   t.after(() => client.close());
-  const setAccounts = (value: string[] | null, workspace?: string) =>
-    client.call('workspace.rule.set', { workspace, key: 'accounts', value, request_id: JSON.stringify([workspace, value]) });
+  const setAccounts = (value: string[] | null, workspace?: string) => daemon.rules.put({ workspace, key: 'accounts', value });
   const choices = async () => {
     const { needs } = await client.call('workspace.move.login_needs', { workspace: 'studio', machine: RUNNER_NODE });
     return needs.map(({ login_need }) => [login_need.vendor, login_need.accounts]);

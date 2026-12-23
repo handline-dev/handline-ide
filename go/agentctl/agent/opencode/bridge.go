@@ -20,11 +20,6 @@ const (
 	fromChild  lineSource = true
 )
 
-// Bridge runs one ACP session and translates between it and the holder's line protocol.
-func Bridge(input io.Reader, output io.Writer, executable, resume string) error {
-	return bridgeCommand(input, output, exec.CommandContext(context.Background(), executable, "acp"), resume)
-}
-
 // BridgeCommand runs a prepared ACP command under the holder protocol.
 func BridgeCommand(input io.Reader, output io.Writer, command *exec.Cmd, resume string) error {
 	return bridgeCommand(input, output, command, resume)

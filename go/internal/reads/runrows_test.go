@@ -40,7 +40,7 @@ func TestATasksTimelineCarriesTheRunsAskedWhileDoingIt(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	r, err := cmdruns.Start(e.DB, cmdruns.ProposalBlock(0xb), "%9", "bob", "echo 0000000b", 31)
+	r, err := cmdruns.StartWith(e.DB, cmdruns.ProposalBlock(0xb), "%9", "bob", "echo 0000000b", 31, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -122,7 +122,7 @@ func TestAnEndedRunProposalKeepsItsRows(t *testing.T) {
 	addAgent(t, e, "bob", "")
 	now := time.Now().Unix()
 	putProposal(t, e, "0000000b", fmt.Sprintf("id: 0000000b\nkind: run\nagent: bob\nrequested_by: bob\nwhy: w\ncreated: %d\nstate: applied\napplied: %d\nset.command: '\"xcodebuild\"'\nset.cwd: /tmp\n", now-5, now-4))
-	r, err := cmdruns.Start(e.DB, cmdruns.ProposalBlock(0xb), "%9", "bob", "xcodebuild", now-4)
+	r, err := cmdruns.StartWith(e.DB, cmdruns.ProposalBlock(0xb), "%9", "bob", "xcodebuild", now-4, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -151,7 +151,7 @@ func TestARunningRunProposalStaysInYourTurnUntilItEnds(t *testing.T) {
 	addAgent(t, e, "bob", "")
 	now := time.Now().Unix()
 	putProposal(t, e, "0000000b", fmt.Sprintf("id: 0000000b\nkind: run\nagent: bob\nrequested_by: bob\nwhy: w\ncreated: %d\nstate: applied\napplied: %d\nset.command: '\"xcodebuild\"'\nset.cwd: /tmp\n", now-5, now-4))
-	r, err := cmdruns.Start(e.DB, cmdruns.ProposalBlock(0xb), "%9", "bob", "xcodebuild", now-4)
+	r, err := cmdruns.StartWith(e.DB, cmdruns.ProposalBlock(0xb), "%9", "bob", "xcodebuild", now-4, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -206,7 +206,7 @@ func TestARunProposalIsItsTasksOneAsk(t *testing.T) {
 	run(t, e, "DELETE FROM requests")
 	run(t, e, "DELETE FROM task_turns")
 	putProposal(t, e, "0000000b", fmt.Sprintf("id: 0000000b\nkind: run\nagent: bob\nrequested_by: bob\nwhy: w\ncreated: %d\nstate: applied\napplied: %d\ntask: 1\nset.command: '\"xcodebuild\"'\nset.cwd: /tmp\n", now-5, now-4))
-	if _, err := cmdruns.Start(e.DB, cmdruns.ProposalBlock(0xb), "%9", "bob", "xcodebuild", now-4); err != nil {
+	if _, err := cmdruns.StartWith(e.DB, cmdruns.ProposalBlock(0xb), "%9", "bob", "xcodebuild", now-4, nil); err != nil {
 		t.Fatal(err)
 	}
 	if got, n := items(); got != "[proposal:11:T1:running]" || n != 0 {

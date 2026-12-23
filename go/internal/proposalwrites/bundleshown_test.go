@@ -2,29 +2,26 @@ package proposalwrites
 
 import (
 	"fmt"
-	"os"
 	"reflect"
 	"strings"
 	"testing"
 
-	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/kit/testfiles"
 )
 
 // A bundle keeps the case it follows, what the lead saw and each add's job, and proposal.list shows them as the card reads them; a case
 // not shipped, a saw of one line or a job on another kind is refused.
 func TestABundleKeepsItsCaseSawAndJobsForTheCard(t *testing.T) {
-	t.Cleanup(team.UseCases(os.DirFS("../../data/team/testdata/cases")))
 	r := newRig(t)
 	repo := testfiles.GitCheckout(t)
 	steps := fmt.Sprintf(`[{"kind":"add","name":"shop/web","repo":%q,"job":"Screens in shop-web"},{"kind":"context","name":"shop/web","sets":{"role":"r"}}]`, repo)
-	m := r.callAs("alice", "proposal.propose", fmt.Sprintf(`{"kind":"bundle","args":{"name":"2","case":"two-repos","saw":["You ask for a review on most changes","Most asks: fixes in shop-web"],"changes":%s},"why":"w","request_id":"s1"}`, steps))
+	m := r.callAs("alice", "proposal.propose", fmt.Sprintf(`{"kind":"bundle","args":{"name":"2","case":"product-team","saw":["You ask for a review on most changes","Most asks: fixes in shop-web"],"changes":%s},"why":"w","request_id":"s1"}`, steps))
 	p, _ := r.raised(m)
 	v := r.e.ProposalView(p.id())
 	if want := []any{"You ask for a review on most changes", "Most asks: fixes in shop-web"}; !reflect.DeepEqual(v["saw"], want) {
 		t.Errorf("saw %v", v["saw"])
 	}
-	if want := map[string]any{"name": "two-repos", "title": "Two repos, one reviewer"}; !reflect.DeepEqual(v["follows"], want) {
+	if want := map[string]any{"name": "product-team", "title": "One person's product, built by a team of agents"}; !reflect.DeepEqual(v["follows"], want) {
 		t.Errorf("follows %v", v["follows"])
 	}
 	changes, _ := v["changes"].([]any)

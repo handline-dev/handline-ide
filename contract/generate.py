@@ -205,7 +205,6 @@ NOT_SETTINGS = {
     "run.set": "a run's state, not a person's setting",
     "repo.set": "kept in the protected store, which no agent writes",
     "agent.context.set": "an agent's role text, versioned, which agents propose",
-    "workspace.rule.set": "a workspace's rules, which agents propose; setting.set writes through it",
     "workspace.set": "a workspace's name and folders, which are not settings",
 }
 

@@ -24,11 +24,11 @@ func TestTheFoldScopesAllRulesWithoutNewItems(t *testing.T) {
 		}
 	}
 	setRole("Builds screens.")
-	first, err := lessons.AddLesson(d, person, "Use short labels.", 0, person)
+	first, err := lessons.AddCitedLesson(d, person, "Use short labels.", 0, person, "")
 	if err != nil {
 		t.Fatal(err)
 	}
-	second, err := lessons.AddLesson(d, person, "Explain the change.", 0, person)
+	second, err := lessons.AddCitedLesson(d, person, "Explain the change.", 0, person, "")
 	if err != nil {
 		t.Fatal(err)
 	}

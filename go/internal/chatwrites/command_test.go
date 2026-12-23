@@ -27,7 +27,7 @@ func (f *fakeRunner) RunBeside(agent string) (func(dbpkg.Q, string, cmdruns.Bloc
 	return func(q dbpkg.Q, command string, b cmdruns.Block) (string, func(), error) {
 		f.opened = append(f.opened, b.String()+" "+command)
 		f.stamped++
-		_, err := cmdruns.Start(q, b, "%9", agent, command, 1000+f.stamped)
+		_, err := cmdruns.StartWith(q, b, "%9", agent, command, 1000+f.stamped, nil)
 		return "%9", func() {}, err
 	}, nil
 }

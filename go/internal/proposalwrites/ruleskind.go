@@ -12,7 +12,7 @@ import (
 )
 
 // A rules proposal was an agent's ask for kept rules of a workspace, or of the machine default: the founder's OK sets each pair as
-// workspace.rule.set would, by the founder, all or none. Its agent field is the workspace's key, or team.MachineName. `hl propose rules`
+// setting.set would, by the founder, all or none. Its agent field is the workspace's key, or team.MachineName. `hl propose rules`
 // drafts a settings proposal now; doRules applies one raised before that.
 
 // ruleOf is text as a rule's value for ruleValue, nil (clear it) for empty text.

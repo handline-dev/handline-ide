@@ -340,7 +340,7 @@ test("enabling office_hang lets a workspace's agent hang a link immediately", as
   await agent.start();
   assert.equal((await agent.call('office.get', { workspace })).may.hang, false);
 
-  await client.call('workspace.rule.set', { workspace, key: 'office_hang', value: true, request_id: 'enable-hang' });
+  daemon.rules.put({ workspace, key: 'office_hang', value: true });
   const { settings, may, version } = await agent.call('office.get', { workspace });
   assert.equal(settings.hang, true);
   assert.deepEqual(may, { hang: true, arrange: false });

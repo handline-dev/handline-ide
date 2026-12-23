@@ -69,8 +69,8 @@ func TestADryRunWritesNothing(t *testing.T) {
 // is a new rule.
 func TestAnAnswerThatLosesARuleIsRefusedAndTheCursorsStay(t *testing.T) {
 	d := board(t)
-	hand, _ := lessons.AddLesson(d, person, "Write to the reviewer in Korean.", 0, person)
-	twice, _ := lessons.AddLesson(d, person, `Fix the cause. (said 2 times; "근본수정", comment 5)`, 0, By)
+	hand, _ := lessons.AddCitedLesson(d, person, "Write to the reviewer in Korean.", 0, person, "")
+	twice, _ := lessons.AddCitedLesson(d, person, `Fix the cause. (said 2 times; "근본수정", comment 5)`, 0, By, "")
 	tid := task(t, d, "x")
 	c := comment(t, d, tid, person, "Do not use cards for small things", 100)
 	keepBoth := []map[string]any{rule(hand, "Write to the reviewer in Korean.", 1, "", ""),
@@ -104,9 +104,9 @@ func TestAnAnswerThatLosesARuleIsRefusedAndTheCursorsStay(t *testing.T) {
 // was; a rule merged from a person's keeps that protection.
 func TestRulesCountUpMergeAndOneLeftOutStays(t *testing.T) {
 	d := board(t)
-	hand, _ := lessons.AddLesson(d, person, "Lists are flat rows.", 0, person)
-	once, _ := lessons.AddLesson(d, person, `No cards. (said once; "카드 쓰지 말자", comment 3)`, 0, By)
-	stays, _ := lessons.AddLesson(d, person, `Merge quietly. (said once; "조용히", comment 4)`, 0, By)
+	hand, _ := lessons.AddCitedLesson(d, person, "Lists are flat rows.", 0, person, "")
+	once, _ := lessons.AddCitedLesson(d, person, `No cards. (said once; "카드 쓰지 말자", comment 3)`, 0, By, "")
+	stays, _ := lessons.AddCitedLesson(d, person, `Merge quietly. (said once; "조용히", comment 4)`, 0, By, "")
 	tid := task(t, d, "x")
 	c := comment(t, d, tid, person, "Again cards everywhere, use flat rows", 100)
 	for _, id := range []int64{hand, once, stays} {
@@ -151,7 +151,7 @@ func TestARuleAddedWhileTheModelAnsweredLeavesTheStepUnwritten(t *testing.T) {
 	tid := task(t, d, "x")
 	c := comment(t, d, tid, person, "Show before and after pictures", 100)
 	a := &answer{rules: []map[string]any{rule(0, "Show pictures.", 1, "Show before and after", "comment "+itoa(c))},
-		during: func() { _, _ = lessons.AddLesson(d, person, "from a Redo", 0, person) }}
+		during: func() { _, _ = lessons.AddCitedLesson(d, person, "from a Redo", 0, person, "") }}
 	if _, err := Step(context.Background(), d, person, a.model, true); !errors.Is(err, ErrMoved) {
 		t.Fatal(err)
 	}
@@ -277,7 +277,7 @@ func TestTheDailyRunnerReadsABacklogThenWaitsADay(t *testing.T) {
 func TestAPersonsLongRuleStandsAsWritten(t *testing.T) {
 	d := board(t)
 	text := strings.Repeat("Ask one item at a time. ", 12) + "\nAnd no hints."
-	hand, _ := lessons.AddLesson(d, person, text, 0, person)
+	hand, _ := lessons.AddCitedLesson(d, person, text, 0, person, "")
 	tid := task(t, d, "x")
 	c := comment(t, d, tid, person, "Show before and after pictures", 100)
 	a := &answer{rules: []map[string]any{rule(hand, text, 1, "", ""), rule(0, "Show pictures.", 1, "Show before and after", "comment "+itoa(c))}}
@@ -303,7 +303,7 @@ func TestAPersonsLongRuleStandsAsWritten(t *testing.T) {
 // A batch of only acks moves the cursors and leaves every rule as it was: no copies.
 func TestABatchOfOnlyAcksLeavesTheRulesAsTheyWere(t *testing.T) {
 	d := board(t)
-	hand, _ := lessons.AddLesson(d, person, "Write to the reviewer in Korean.", 0, person)
+	hand, _ := lessons.AddCitedLesson(d, person, "Write to the reviewer in Korean.", 0, person, "")
 	if err := lessons.SetRuleScope(d, hand, []string{"all"}); err != nil {
 		t.Fatal(err)
 	}
@@ -404,8 +404,8 @@ func TestACorrectionOfAnAgentsWorkBecomesItsLesson(t *testing.T) {
 func TestAnAgentLessonMustBeAboutThatAgentsWork(t *testing.T) {
 	d := board(t)
 	tid := task(t, d, "x")
-	other, _ := lessons.AddLesson(d, "a2", "Run the tests.", 0, "a2")
-	mine, _ := lessons.AddLesson(d, "a1", "Run the linter.", 0, "a1")
+	other, _ := lessons.AddCitedLesson(d, "a2", "Run the tests.", 0, "a2", "")
+	mine, _ := lessons.AddCitedLesson(d, "a1", "Run the linter.", 0, "a1", "")
 	for i, l := range []map[string]any{
 		{"agent": "a2", "text": "Run the tests."},                                  // an agent the item does not name
 		{"agent": "a1", "text": "Run the tests.", "refs": []string{"comment 999"}}, // an item not read
@@ -436,7 +436,7 @@ func TestAnAgentLessonStaysWithinItsCap(t *testing.T) {
 	long := strings.Repeat("z", 280)
 	var ids []int64
 	for i := 0; lessons.Fits("a1", append(firstAgentLessons(t, d), lessons.Lesson{Text: long + "x"})); i++ {
-		id, err := lessons.AddLesson(d, "a1", long+itoa(int64(i)), 0, "a1")
+		id, err := lessons.AddCitedLesson(d, "a1", long+itoa(int64(i)), 0, "a1", "")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -473,7 +473,7 @@ func firstAgentLessons(t *testing.T, q db.Q) []lessons.Lesson {
 // Past MaxRules the fold's least said rules go, though the bytes would fit; a person's never.
 func TestPastMaxRulesTheLeastSaidGo(t *testing.T) {
 	d := board(t)
-	hand, _ := lessons.AddLesson(d, person, "by hand", 0, person)
+	hand, _ := lessons.AddCitedLesson(d, person, "by hand", 0, person, "")
 	tid := task(t, d, "x")
 	c := comment(t, d, tid, person, "This is a rule", 100)
 	var rules []map[string]any
@@ -493,7 +493,7 @@ func TestPastMaxRulesTheLeastSaidGo(t *testing.T) {
 // A kept rule said again but returned with no id, in its own words, is that rule: it counts up and keeps its quote, no copy.
 func TestAKeptRuleReturnedWithoutItsIDIsThatRule(t *testing.T) {
 	d := board(t)
-	twice, _ := lessons.AddLesson(d, person, `Fix the cause. (said 2 times; "근본수정", comment 5)`, 0, By)
+	twice, _ := lessons.AddCitedLesson(d, person, `Fix the cause. (said 2 times; "근본수정", comment 5)`, 0, By, "")
 	tid := task(t, d, "x")
 	c := comment(t, d, tid, person, "Fix the cause, again", 100)
 	r := rule(0, "Fix the cause.", 1, "", "comment 5")

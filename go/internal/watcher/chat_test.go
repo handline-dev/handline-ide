@@ -139,9 +139,9 @@ func TestARunThatEndsIsToldToItsAgentWithItsExitAndLastRows(t *testing.T) {
 		return []string{"ok  \tpkg/a", "FAIL\tpkg/b"}
 	}
 	r.scan(c)
-	failed, _ := cmdruns.Start(r.d, cmdruns.Block{Message: 1, N: 0}, "%4", "bob", "go test ./...", started)
-	reply, _ := cmdruns.Start(r.d, cmdruns.Block{Message: 1000, N: 1, Owner: cmdruns.ByReply}, "%5", "bob", "make", started)
-	unowned, _ := cmdruns.Start(r.d, cmdruns.Block{Message: 1, N: 1}, "%6", "", "true", started)
+	failed, _ := cmdruns.StartWith(r.d, cmdruns.Block{Message: 1, N: 0}, "%4", "bob", "go test ./...", started, nil)
+	reply, _ := cmdruns.StartWith(r.d, cmdruns.Block{Message: 1000, N: 1, Owner: cmdruns.ByReply}, "%5", "bob", "make", started, nil)
+	unowned, _ := cmdruns.StartWith(r.d, cmdruns.Block{Message: 1, N: 1}, "%6", "", "true", started, nil)
 	panes["%4"] = term.PaneRun{Tag: failed.Tag()}
 	panes["%5"] = term.PaneRun{Tag: reply.Tag()}
 	panes["%6"] = term.PaneRun{Tag: unowned.Tag()}
@@ -179,7 +179,7 @@ func TestTheWindowOfARunThatStartsOrEndsIsToldOnce(t *testing.T) {
 	var changed []string
 	c := &Chat{RunChanged: func(handle string) { changed = append(changed, handle) }}
 	c.Panes = func() (map[string]term.PaneRun, func(string) bool) { return panes, nil }
-	run, _ := cmdruns.Start(r.d, cmdruns.Block{Message: 1, N: 0}, "%4", "", "make", cmdruns.Now()-5)
+	run, _ := cmdruns.StartWith(r.d, cmdruns.Block{Message: 1, N: 0}, "%4", "", "make", cmdruns.Now()-5, nil)
 	panes["%4"] = term.PaneRun{Tag: run.Tag()}
 	r.scan(c)
 	r.scan(c)

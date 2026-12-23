@@ -496,7 +496,7 @@
       "additionalProperties": {
        "type": "string"
       },
-      "description": "settings: setting keys as settings.list names them, each value as text, at the scope of agent, workspace, device or account (none: the cluster); a key no setting has whose name a secret could have is refused, pointing to hl propose secret. context: whole new texts keyed `role`, `base` or `rules`; empty text or control characters other than tab and newline is bad_request. sandbox: `kind` (host, command, write or cert) and `value` (empty for cert), checked as setting.set checks an entry of sandbox_allow; one the agent has already is bad_request. rules: kept rule keys, each value as text (a list with commas, true or false), empty to put it back to the wider scope's; what workspace.rule.set would refuse is refused. rules and sandbox draft a settings proposal: rules at the workspace (the machine default at the cluster), sandbox the one entry its Allow adds to the asking agent's sandbox_allow (a temp's or a person's seat's at its agent), keeping the rest."
+      "description": "settings: setting keys as settings.list names them, each value as text, at the scope of agent, workspace, device or account (none: the cluster); a key no setting has whose name a secret could have is refused, pointing to hl propose secret. context: whole new texts keyed `role`, `base` or `rules`; empty text or control characters other than tab and newline is bad_request. sandbox: `kind` (host, command, write or cert) and `value` (empty for cert), checked as setting.set checks an entry of sandbox_allow; one the agent has already is bad_request. rules: kept rule keys, each value as text (a list with commas, true or false), empty to put it back to the wider scope's; what setting.set would refuse is refused. rules and sandbox draft a settings proposal: rules at the workspace (the machine default at the cluster), sandbox the one entry its Allow adds to the asking agent's sandbox_allow (a temp's or a person's seat's at its agent), keeping the rest."
      },
      "resets": {
       "type": "array",
@@ -882,7 +882,7 @@
       "description": "The rule's key."
      },
      "value": {
-      "description": "accounts and tools_deny: a list of names; agent_cap: a whole number; mode_max: plan, default, acceptEdits or auto; review_required: true or false; summary_required: true or false, whether a finish handed to land_by must say what changes for the founder (task.handoff summary, before, why and now); fold_required: true or false, whether a handoff to land_by and a push are refused while a later commit of a task rewrites lines an earlier commit of the same task added; land_by: an agent's key (workspace.rule.set takes its name too, and refuses one no agent has); land_check: a shell command; office_arrange: who may arrange the office besides the founder, lead or team (empty: only the founder); office_hang: true or false, whether the team may hang things in it. 0, an empty list or name and false are no rule."
+      "description": "accounts and tools_deny: a list of names; agent_cap: a whole number; mode_max: plan, default, acceptEdits or auto; review_required: true or false; summary_required: true or false, whether a finish handed to land_by must say what changes for the founder (task.handoff summary, before, why and now); fold_required: true or false, whether a handoff to land_by and a push are refused while a later commit of a task rewrites lines an earlier commit of the same task added; land_by: an agent's key (setting.set takes its name too, and refuses one no agent has); land_check: a shell command; office_arrange: who may arrange the office besides the founder, lead or team (empty: only the founder); office_hang: true or false, whether the team may hang things in it. 0, an empty list or name and false are no rule."
      },
      "on": {
       "type": "boolean",
@@ -2629,77 +2629,6 @@
     }
    ],
    "x-app-cache": false
-  },
-  {
-   "name": "workspace.rule.set",
-   "summary": "Set or clear a kept rule on a workspace, or with no workspace the machine default. A workspace's value beats the machine default, which beats the built-in: no rule. Agents of the workspace (every agent, for the machine default) are told the rules in force under their team's rules text. An unknown key, a value that is not the key's kind, an account no login has or a lease kind there is none of is bad_request. Owner only.",
-   "paramStructure": "by-name",
-   "params": [
-    {
-     "name": "workspace",
-     "required": false,
-     "schema": {
-      "type": "string",
-      "description": "The workspace's key (w3) or its name, as workspaces.list gives them; absent for the machine default. An unknown one is not_found, what workspace."
-     }
-    },
-    {
-     "name": "key",
-     "required": true,
-     "schema": {
-      "type": "string",
-      "enum": [
-       "accounts",
-       "agent_cap",
-       "tools_deny",
-       "mode_max",
-       "review_required",
-       "summary_required",
-       "fold_required",
-       "land_by",
-       "land_check",
-       "office_arrange",
-       "office_hang"
-      ],
-      "description": "The rule's key."
-     }
-    },
-    {
-     "name": "value",
-     "required": true,
-     "schema": {
-      "description": "The value as WorkspaceRule.value says, or null to clear it, so the level below holds."
-     }
-    },
-    {
-     "name": "request_id",
-     "required": true,
-     "schema": {
-      "$ref": "#/components/schemas/RequestId"
-     }
-    }
-   ],
-   "result": {
-    "name": "result",
-    "schema": {
-     "$ref": "#/components/schemas/Accepted"
-    }
-   },
-   "x-role": "owner",
-   "x-write": true,
-   "x-app-write": {
-    "kind": "decided",
-    "label": "set workspace rule"
-   },
-   "x-since": 1,
-   "errors": [
-    {
-     "$ref": "#/components/errors/not_found"
-    },
-    {
-     "$ref": "#/components/errors/bad_request"
-    }
-   ]
   },
   {
    "name": "team.get",

@@ -73,7 +73,7 @@ every key through them. Routes and tab ids use keys, so open tabs survive a rena
 - **Text rules**: the workspace's `rules` instruction (at most 2 KB, `team.RulesTextLimit`) reaches each of its agents in the system prompt at launch; a running session is
   told the changed lines (`lifecycle.RulesNote`).
 - **Kept rules** (`go/data/team/keptrules.go`): rows of `workspace_settings(workspace, key, value)`, set by the owner with
-  `workspace.rule.set`, read with `workspace.rules`. A workspace's value beats the machine default (workspace 0), which beats no rule.
+  `setting.set`, read with `workspace.rules`. A workspace's value beats the machine default (workspace 0), which beats no rule.
   They render as a "Kept rules" line under the text, so the same note tells a running agent of a change. A refusal names the key, its
   value and who set it. `0`, empty or false is no rule.
 
@@ -89,7 +89,7 @@ every key through them. Routes and tab ids use keys, so open tabs survive a rena
 | `land_by` | the one agent that may push to a repo's default branch |
 | `land_check` | a command that must pass before such a push |
 
-The owner sets them (`workspace.rule.set`). An agent asks with `hl propose rules <workspace|machine> <key>=<value> ...`; the owner's
+The owner sets them (`setting.set`). An agent asks with `hl propose rules <workspace|machine> <key>=<value> ...`; the owner's
 approve sets every pair, or none.
 
 The land guard is advisory: the PreToolUse hook reads a Bash `git push` that updates the default branch and runs `land_check` in the

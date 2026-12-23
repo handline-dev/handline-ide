@@ -112,14 +112,6 @@ func People(q db.Q) ([]string, error) {
 	})
 }
 
-// Due is whether a backlog waits or new words or changed scope are ready for the daily fold.
-// A fold that failed waits a day from its try.
-func Due(q db.Q, person string, now time.Time) (bool, error) {
-	const canReview = true
-	_, due, err := duePass(q, person, now, canReview)
-	return due, err
-}
-
 func duePass(q db.Q, person string, now time.Time, canReview bool) (owner, due bool, err error) {
 	cur, err := ReadCursors(q, person)
 	if err != nil {

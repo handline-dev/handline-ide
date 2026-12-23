@@ -366,14 +366,14 @@ func (w *lineWrites) items() []lineWrite {
 		}},
 		{"its session known", func() { w.sql("UPDATE session_starts SET session_id = ?", bashTestSession) }},
 		{"a run of a message's command block", func() {
-			_, err := cmdruns.Start(w.d, cmdruns.Block{Message: w.word, N: 1}, "%9", w.bob, "make", w.now)
+			_, err := cmdruns.StartWith(w.d, cmdruns.Block{Message: w.word, N: 1}, "%9", w.bob, "make", w.now, nil)
 			w.must(err)
 			if err := w.d.QueryRow("SELECT item FROM transcript_events WHERE agent = ? AND kind = 'text'", w.bob).Scan(&w.reply); err != nil {
 				w.t.Fatal(err)
 			}
 		}},
 		{"a run of a reply's", func() {
-			_, err := cmdruns.Start(w.d, cmdruns.Block{Message: w.reply, N: 1, Owner: cmdruns.ByReply}, "%8", w.bob, "make", w.now)
+			_, err := cmdruns.StartWith(w.d, cmdruns.Block{Message: w.reply, N: 1, Owner: cmdruns.ByReply}, "%8", w.bob, "make", w.now, nil)
 			w.must(err)
 		}},
 		{"the end of both runs", func() {
@@ -480,7 +480,7 @@ func (w *lineWrites) restart() {
 	w.t.Helper()
 	w.sql("INSERT INTO prompt_blocks(agent, kind, fingerprint, title, panel, detail, first_seen, last_seen) VALUES(?, 'dialog', 'g', 't', '[]', '{}', ?, ?)", w.bob, w.now-8000, w.now)
 	long := cmdruns.Block{Message: w.old, N: 1}
-	_, err := cmdruns.Start(w.d, long, "%7", w.bob, "make", w.now-8000)
+	_, err := cmdruns.StartWith(w.d, long, "%7", w.bob, "make", w.now-8000, nil)
 	w.must(err)
 	w.look()
 	was := w.told

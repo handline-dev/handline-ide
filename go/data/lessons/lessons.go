@@ -175,11 +175,6 @@ func section(head string, lessons []Lesson) string {
 	return b.String()
 }
 
-// AddLesson adds a lesson of agent's (a person's: the founder's), by `by`, refused with ErrLessonsFull when the section would pass LessonsCap.
-func AddLesson(q db.Q, agent, text string, task int64, by string) (int64, error) {
-	return AddCitedLesson(q, agent, text, task, by, "")
-}
-
 // AddCitedLesson adds a lesson with its source reference stored separately from the text.
 func AddCitedLesson(q db.Q, agent, text string, task int64, by, said string) (int64, error) {
 	live, err := LiveLessons(q, agent)
@@ -192,7 +187,7 @@ func AddCitedLesson(q db.Q, agent, text string, task int64, by, said string) (in
 	return addLesson(q, Lesson{Agent: agent, Text: text, Task: task, CreatedBy: by, Said: said})
 }
 
-// addLesson is AddLesson past the cap check, for a caller that checked the whole set it writes.
+// addLesson is AddCitedLesson past the cap check, for a caller that checked the whole set it writes.
 func addLesson(q db.Q, lesson Lesson) (int64, error) {
 	id, err := insertLesson(q, lesson)
 	if err == nil && lesson.Task != 0 {

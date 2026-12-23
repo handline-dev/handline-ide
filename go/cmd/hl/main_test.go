@@ -14,7 +14,7 @@ import (
 	"testing"
 
 	"github.com/handline/handline/go/kit/paths"
-	"github.com/handline/handline/go/protocol/pairsock"
+	"github.com/handline/handline/go/protocol/pairsock/pairsocktest"
 	"github.com/handline/handline/go/protocol/rpc"
 )
 
@@ -161,7 +161,7 @@ func TestProgressNamesNoOneWithoutAnAgent(t *testing.T) {
 // "method:kind" answers only the calls with that kind. calls is
 // every message received, hello included.
 func (r *rig) daemon(results map[string]string) (calls func() []map[string]any) {
-	ln := pairsock.NewListener()
+	ln := pairsocktest.NewListener()
 	r.t.Cleanup(func() { ln.Close() })
 	ctl, err := ln.Control()
 	if err != nil {

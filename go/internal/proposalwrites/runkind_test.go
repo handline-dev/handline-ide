@@ -34,7 +34,7 @@ func (f *fakeRuns) StartRun(agent, cwd, command string, b cmdruns.Block, secretF
 	}
 	f.started = append(f.started, agent+" "+cwd+" "+b.String()+" "+command)
 	f.files = append(f.files, secretFiles)
-	_, err := cmdruns.Start(f.r.db, b, "%9", agent, command, cmdruns.Now())
+	_, err := cmdruns.StartWith(f.r.db, b, "%9", agent, command, cmdruns.Now(), nil)
 	return "%9", err
 }
 

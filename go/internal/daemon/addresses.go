@@ -44,10 +44,6 @@ type machineView struct {
 	fetch atomic.Pointer[func(name, crt, key string) error]
 }
 
-func (m *machineView) setHosts(hosts []netAddress)                  { m.hosts.Store(&hosts) }
-func (m *machineView) setHTTPS(f func() bool)                       { m.https.Store(&f) }
-func (m *machineView) setFetch(f func(name, crt, key string) error) { m.fetch.Store(&f) }
-
 // machineHosts is the hosts a daemon serves while no test set its own; TestMain replaces it once, before any test runs.
 var machineHosts = func(c Config) []netAddress { return machineAddresses(c.ifaces) }
 

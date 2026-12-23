@@ -3,9 +3,11 @@ package opencode
 import (
 	"bufio"
 	"bytes"
+	"context"
 	"encoding/json"
 	"io"
 	"os"
+	"os/exec"
 	"strings"
 	"testing"
 )
@@ -150,4 +152,9 @@ func TestSteeringThatFindsIdleWaitsForPriorPromptResponse(t *testing.T) {
 	if bridge.active != "second" || !strings.Contains(input.String(), `"method":"session/prompt"`) {
 		t.Fatalf("next prompt: %s, active %q", input.String(), bridge.active)
 	}
+}
+
+// Bridge runs one ACP session and translates between it and the holder's line protocol.
+func Bridge(input io.Reader, output io.Writer, executable, resume string) error {
+	return bridgeCommand(input, output, exec.CommandContext(context.Background(), executable, "acp"), resume)
 }

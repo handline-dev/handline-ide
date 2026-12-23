@@ -110,3 +110,11 @@ func Exec(t testing.TB, d interface {
 		t.Fatal(err)
 	}
 }
+
+// ForgetShared closes the shared handle on path and lets the next Shared open a fresh one, for a test that removes its home.
+func ForgetShared(path string) {
+	if d, _ := store.SharedIfThere(path); d != nil {
+		d.Close()
+	}
+	store.Lend(path, nil)
+}

@@ -61,6 +61,7 @@ var layer = map[string]int{
 	"protocol/devices":                0,
 	"protocol/operations":             0,
 	"protocol/pairsock":               0,
+	"protocol/pairsock/pairsocktest":  0,
 	"protocol/rpc":                    0,
 	"protocol/sessiontoken":           0,
 	"agentctl/agent":                  0,

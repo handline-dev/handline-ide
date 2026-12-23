@@ -126,8 +126,7 @@ test("an agent's mode is shown held down to its workspace's mode_max, and a rese
   await client.start();
   const { workspace } = await client.call('agent.get', { agent: AGENT });
   let n = 0;
-  const cap = (value: string | null) =>
-    client.call('workspace.rule.set', { workspace, key: 'mode_max', value, request_id: `cap${n++}` } as never);
+  const cap = (value: string | null) => daemon.rules.put({ workspace, key: 'mode_max', value });
   const mode = (p: object) => client.call('setting.set', { key: 'mode', agent: AGENT, request_id: `mode${n++}`, ...p } as never);
 
   assert.deepEqual(await shown(client, 'mode'), ['auto', 'auto', false, 'auto']);

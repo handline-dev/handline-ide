@@ -136,7 +136,7 @@ func New() *Client {
 }
 
 // Dialer connects to home's daemon socket within timeout. Under a test root, HANDLINE_DAEMON_FD names an inherited
-// unix socket (pairsock.Listener.Control) that each dial sends its connection over instead, so the rig binds no file.
+// unix socket (pairsocktest.Listener.Control) that each dial sends its connection over instead, so the rig binds no file.
 func Dialer(home string, timeout time.Duration) func() (net.Conn, error) {
 	if over := rigConn(); over != nil {
 		return pairsock.DialOver(over)

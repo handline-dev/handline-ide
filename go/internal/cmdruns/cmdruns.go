@@ -99,12 +99,8 @@ func (r Run) Seconds() int64 {
 	return max(r.Ended-r.Started, 0)
 }
 
-// Start records agent's run of command for block in terminal, replacing the one the block had.
-func Start(q db.Q, b Block, terminal, agent, command string, started int64) (Run, error) {
-	return StartWith(q, b, terminal, agent, command, started, nil)
-}
-
-// StartWith is Start of a command given the secrets in files (name to file, secrets.RunFiles).
+// StartWith records agent's run of command for block in terminal, replacing the one the block had, with the secrets in files (name to
+// file, secrets.RunFiles).
 func StartWith(q db.Q, b Block, terminal, agent, command string, started int64, files map[string]string) (Run, error) {
 	r := Run{Block: b.String(), Terminal: terminal, Agent: agent, Command: command, Started: started, State: "running", Secrets: files}
 	enc, _ := json.Marshal(r)

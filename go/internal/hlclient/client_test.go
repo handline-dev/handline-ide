@@ -20,7 +20,7 @@ import (
 	"github.com/handline/handline/go/internal/contracttest"
 	"github.com/handline/handline/go/internal/outcome"
 	"github.com/handline/handline/go/kit/protected"
-	"github.com/handline/handline/go/protocol/pairsock"
+	"github.com/handline/handline/go/protocol/pairsock/pairsocktest"
 	"github.com/handline/handline/go/protocol/sessiontoken"
 )
 
@@ -39,7 +39,7 @@ type dial = func() (net.Conn, error)
 
 func serve(t *testing.T, answer func(msg map[string]any) string) (*daemon, dial) {
 	t.Helper()
-	ln := pairsock.NewListener()
+	ln := pairsocktest.NewListener()
 	d := &daemon{ln: ln}
 	t.Cleanup(func() { ln.Close() })
 	go func() {
@@ -183,7 +183,7 @@ func TestNoDaemonIsDownAndNothingIsDone(t *testing.T) {
 }
 
 func TestTheRigSocketOutlivesACollectionBetweenDialers(t *testing.T) {
-	ln := pairsock.NewListener()
+	ln := pairsocktest.NewListener()
 	t.Cleanup(func() { ln.Close() })
 	ctl, err := ln.Control()
 	if err != nil {

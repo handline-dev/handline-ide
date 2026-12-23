@@ -28,7 +28,7 @@ func TestHlProposeRulesDraftsASettingsProposalAtTheWorkspace(t *testing.T) {
 	r := newRig(t)
 	_, kid := bobWithKid(t, r)
 	ws, _, _ := team.WorkspaceID(r.db, "bob")
-	if m := r.call("workspace.rule.set", `{"workspace":"bob","key":"agent_cap","value":2,"request_id":"r1"}`); m["result"] == nil {
+	if m := r.call("setting.set", `{"workspace":"bob","key":"agent_cap","value":2,"request_id":"r1"}`); m["result"] == nil {
 		t.Fatalf("%v", m)
 	}
 	n, v := proposeRules(t, r, "bob", `{"land_by":"kid","land_check":"hl land check","agent_cap":"","review_required":"true"}`)
@@ -69,7 +69,7 @@ func TestHlProposeRulesOfTheMachineDefaultIsAtTheCluster(t *testing.T) {
 	}
 }
 
-// What workspace.rule.set would refuse is refused when proposed, and nothing is written down.
+// What setting.set would refuse is refused when proposed, and nothing is written down.
 func TestHlProposeRulesOfWhatCannotBeSetIsRefused(t *testing.T) {
 	t.Parallel()
 	r := newRig(t)
@@ -113,7 +113,7 @@ func TestALandByRuleIsKeptAsTheAgentsKey(t *testing.T) {
 	r := newRig(t)
 	_, kid := bobWithKid(t, r)
 	ws, _, _ := team.WorkspaceID(r.db, "bob")
-	if m := r.call("workspace.rule.set", `{"workspace":"bob","key":"land_by","value":"kid","request_id":"k1"}`); m["result"] == nil {
+	if m := r.call("setting.set", `{"workspace":"bob","key":"land_by","value":"kid","request_id":"k1"}`); m["result"] == nil {
 		t.Fatalf("%v", m)
 	}
 	if k := rule(t, r, ws, "land_by"); k == nil || k.Value != kid {
@@ -127,9 +127,9 @@ func TestARulesAskThatIsNoLongerTrueIsNotSet(t *testing.T) {
 	r := newRig(t)
 	bobWithKid(t, r)
 	ws, _, _ := team.WorkspaceID(r.db, "bob")
-	r.call("workspace.rule.set", `{"workspace":"bob","key":"agent_cap","value":2,"request_id":"1"}`)
+	r.call("setting.set", `{"workspace":"bob","key":"agent_cap","value":2,"request_id":"1"}`)
 	n, v := proposeRules(t, r, "bob", `{"agent_cap":""}`)
-	r.call("workspace.rule.set", `{"workspace":"bob","key":"agent_cap","value":4,"request_id":"3"}`)
+	r.call("setting.set", `{"workspace":"bob","key":"agent_cap","value":4,"request_id":"3"}`)
 	if d := r.decide(n, "approve", fmt.Sprint(v["subject"]), "n"); !strings.Contains(refusalOf(d), "raise it again") {
 		t.Fatalf("%v", d)
 	}

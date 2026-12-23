@@ -168,7 +168,7 @@ func TestSettingSetRefusesWhatTheSettingDoesNotTake(t *testing.T) {
 }
 
 // Every writer of a setting refuses through the registry's one check, in its words: a context limit below its bound (which only the
-// registry knows) on setting.set, a settings proposal and a bundle's settings step, a mode_max no mode has on workspace.rule.set.
+// registry knows) on setting.set, a settings proposal and a bundle's settings step, a mode_max no mode has on a workspace rule.
 func TestEveryWriterRefusesThroughTheOneCheck(t *testing.T) {
 	t.Parallel()
 	r := newRig(t)
@@ -188,8 +188,8 @@ func TestEveryWriterRefusesThroughTheOneCheck(t *testing.T) {
 	}
 	mm, _ := settingsreg.Lookup(team.RuleModeMax)
 	_, says = mm.Check(settingsreg.Workspace, "bypass")
-	if m := r.call("workspace.rule.set", `{"key":"mode_max","value":"bypass","request_id":"c3"}`); says == "" || refusalOf(m) != says {
-		t.Errorf("workspace.rule.set: %v", m)
+	if m := r.call("setting.set", `{"key":"mode_max","value":"bypass","request_id":"c3"}`); says == "" || refusalOf(m) != says {
+		t.Errorf("setting.set of a rule: %v", m)
 	}
 	if it := r.item("context_k", settingsreg.Agent, "bob"); settingsreg.Same(it.Value, 5) {
 		t.Fatalf("written: %+v", it)

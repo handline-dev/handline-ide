@@ -77,7 +77,7 @@ func (e *Env) logf(format string, args ...any) {
 	}
 }
 
-// Register adds proposal.decide, setting.set, proposal.withdraw, agent.retire, agent.rename, workspace.set, workspace.delete, workspace.rule.set and the secrets methods to the server's table.
+// Register adds proposal.decide, setting.set, proposal.withdraw, agent.retire, agent.rename, workspace.set, workspace.delete and the secrets methods to the server's table.
 func Register(s *rpc.Server, e *Env) {
 	e.srv = s
 	s.Register("proposal.decide", rpc.Method{Waits: true, Handler: e.decideMethod})
@@ -90,7 +90,6 @@ func Register(s *rpc.Server, e *Env) {
 	s.Register("agent.rename", rpc.Method{Waits: true, Handler: e.renameMethod})
 	s.Register("workspace.set", rpc.Method{Handler: e.workspaceSet})
 	s.Register("workspace.delete", rpc.Method{Waits: true, Handler: e.workspaceDelete})
-	s.Register("workspace.rule.set", rpc.Method{Handler: e.workspaceRuleSet})
 	s.Register("secrets.list", rpc.Method{Handler: e.secretsListMethod, Read: true})
 	s.Register("secret.set", rpc.Method{Unkept: true, Handler: e.secretSetMethod})
 	s.Register("secret.remove", rpc.Method{Unkept: true, Handler: e.secretRemoveMethod})

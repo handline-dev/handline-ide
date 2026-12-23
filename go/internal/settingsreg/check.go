@@ -28,7 +28,7 @@ const HostsMax = 16
 const clusterNameCheck = "cluster name"
 
 // Check is v as the value d keeps at scope, or why it is none: the one check of a setting's value, which every writer calls (setting.set,
-// a settings proposal, a bundle's settings step, workspace.rule.set). nil is no value of its own, which every setting but the cluster's
+// a settings proposal, a bundle's settings step, a kept rule). nil is no value of its own, which every setting but the cluster's
 // name may have.
 func (d Def) Check(scope string, v any) (any, string) {
 	if v == nil && d.valueCheck != clusterNameCheck {

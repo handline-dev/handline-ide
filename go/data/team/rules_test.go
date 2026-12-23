@@ -25,7 +25,7 @@ func workspaces(t *testing.T, home string, names ...string) {
 			t.Fatal(err)
 		}
 	}
-	t.Cleanup(func() { store.ForgetShared(paths.DBFile(home)) })
+	t.Cleanup(func() { storetest.ForgetShared(paths.DBFile(home)) })
 }
 
 // shared is home's database, as the daemon has it open.

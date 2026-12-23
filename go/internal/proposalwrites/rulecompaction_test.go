@@ -12,7 +12,7 @@ import (
 func TestRuleCompactionCardIsReplacedAndOnlyApprovalApplies(t *testing.T) {
 	r := newRig(t)
 	person := actor.OwnerKey
-	id, err := lessons.AddLesson(r.db, person, "Use short labels.", 0, person)
+	id, err := lessons.AddCitedLesson(r.db, person, "Use short labels.", 0, person, "")
 	if err != nil {
 		t.Fatal(err)
 	}

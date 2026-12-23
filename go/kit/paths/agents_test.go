@@ -25,7 +25,7 @@ func seedAgents(t *testing.T, home string) {
 			t.Fatal(err)
 		}
 	}
-	t.Cleanup(func() { store.ForgetShared(DBFile(home)) })
+	t.Cleanup(func() { storetest.ForgetShared(DBFile(home)) })
 }
 
 func TestReadAgentsTellsAnUnreadableListingFromAnEmptyOne(t *testing.T) {
@@ -43,7 +43,7 @@ func TestReadAgentsTellsAnUnreadableListingFromAnEmptyOne(t *testing.T) {
 	}
 	broken := t.TempDir()
 	os.WriteFile(DBFile(broken), []byte("not a database"), 0o644)
-	t.Cleanup(func() { store.ForgetShared(DBFile(broken)) })
+	t.Cleanup(func() { storetest.ForgetShared(DBFile(broken)) })
 	if _, err := ReadAgents(broken); err == nil {
 		t.Fatal("a database that cannot be read is an error")
 	}

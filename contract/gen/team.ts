@@ -172,7 +172,7 @@ export type ProposalArgs = {
   members?: string[];
   /** team: repo by member. */
   repos?: { [key: string]: string };
-  /** settings: setting keys as settings.list names them, each value as text, at the scope of agent, workspace, device or account (none: the cluster); a key no setting has whose name a secret could have is refused, pointing to hl propose secret. context: whole new texts keyed `role`, `base` or `rules`; empty text or control characters other than tab and newline is bad_request. sandbox: `kind` (host, command, write or cert) and `value` (empty for cert), checked as setting.set checks an entry of sandbox_allow; one the agent has already is bad_request. rules: kept rule keys, each value as text (a list with commas, true or false), empty to put it back to the wider scope's; what workspace.rule.set would refuse is refused. rules and sandbox draft a settings proposal: rules at the workspace (the machine default at the cluster), sandbox the one entry its Allow adds to the asking agent's sandbox_allow (a temp's or a person's seat's at its agent), keeping the rest. */
+  /** settings: setting keys as settings.list names them, each value as text, at the scope of agent, workspace, device or account (none: the cluster); a key no setting has whose name a secret could have is refused, pointing to hl propose secret. context: whole new texts keyed `role`, `base` or `rules`; empty text or control characters other than tab and newline is bad_request. sandbox: `kind` (host, command, write or cert) and `value` (empty for cert), checked as setting.set checks an entry of sandbox_allow; one the agent has already is bad_request. rules: kept rule keys, each value as text (a list with commas, true or false), empty to put it back to the wider scope's; what setting.set would refuse is refused. rules and sandbox draft a settings proposal: rules at the workspace (the machine default at the cluster), sandbox the one entry its Allow adds to the asking agent's sandbox_allow (a temp's or a person's seat's at its agent), keeping the rest. */
   sets?: { [key: string]: string };
   /** settings: keys to put back to their default at the scope, so the wider scope's value applies; the card shows the default each falls back to. A key in sets too, one with no default (repo, cluster_name) or one at its default already is refused. */
   resets?: string[];
@@ -283,7 +283,7 @@ export type Workspace = {
 export type WorkspaceRule = {
   /** The rule's key. */
   key: "accounts" | "agent_cap" | "tools_deny" | "mode_max" | "review_required" | "summary_required" | "fold_required" | "land_by" | "land_check" | "office_arrange" | "office_hang";
-  /** accounts and tools_deny: a list of names; agent_cap: a whole number; mode_max: plan, default, acceptEdits or auto; review_required: true or false; summary_required: true or false, whether a finish handed to land_by must say what changes for the founder (task.handoff summary, before, why and now); fold_required: true or false, whether a handoff to land_by and a push are refused while a later commit of a task rewrites lines an earlier commit of the same task added; land_by: an agent's key (workspace.rule.set takes its name too, and refuses one no agent has); land_check: a shell command; office_arrange: who may arrange the office besides the founder, lead or team (empty: only the founder); office_hang: true or false, whether the team may hang things in it. 0, an empty list or name and false are no rule. */
+  /** accounts and tools_deny: a list of names; agent_cap: a whole number; mode_max: plan, default, acceptEdits or auto; review_required: true or false; summary_required: true or false, whether a finish handed to land_by must say what changes for the founder (task.handoff summary, before, why and now); fold_required: true or false, whether a handoff to land_by and a push are refused while a later commit of a task rewrites lines an earlier commit of the same task added; land_by: an agent's key (setting.set takes its name too, and refuses one no agent has); land_check: a shell command; office_arrange: who may arrange the office besides the founder, lead or team (empty: only the founder); office_hang: true or false, whether the team may hang things in it. 0, an empty list or name and false are no rule. */
   value: unknown;
   /** Whether the value is a rule, not 0, empty or false. */
   on: boolean;
@@ -568,15 +568,6 @@ export interface TeamMethods {
     /** The most bytes the rules text should hold. Only with a workspace. */
     limit_bytes?: number;
   } };
-  "workspace.rule.set": { params: {
-  /** The workspace's key (w3) or its name, as workspaces.list gives them; absent for the machine default. An unknown one is not_found, what workspace. */
-  workspace?: string;
-  /** The rule's key. */
-  key: "accounts" | "agent_cap" | "tools_deny" | "mode_max" | "review_required" | "summary_required" | "fold_required" | "land_by" | "land_check" | "office_arrange" | "office_hang";
-  /** The value as WorkspaceRule.value says, or null to clear it, so the level below holds. */
-  value: unknown;
-  request_id: RequestId;
-}; result: Accepted };
   "team.get": { params: { [key: string]: unknown }; result: {
     agents: TeamAgent[];
     people: {
@@ -690,7 +681,6 @@ export const TEAM_METHODS: { [K in keyof TeamMethods]: { role: Role; callers: Ro
   "workspace.move.login_needs": { role: "owner", callers: null, write: false, since: 1 },
   "workspace.move": { role: "owner", callers: null, write: true, since: 1 },
   "workspace.rules": { role: "agent", callers: null, write: false, since: 1 },
-  "workspace.rule.set": { role: "owner", callers: null, write: true, since: 1 },
   "team.get": { role: "agent", callers: null, write: false, since: 1 },
   "proposal.list": { role: "agent", callers: null, write: false, since: 1 },
   "proposal.decide": { role: "owner", callers: null, write: true, since: 1 },
@@ -716,7 +706,7 @@ export const TEAM_APP_CACHE: { [K in "people.list" | "github.list" | "workspaces
 };
 
 /** x-app-write of each write (x-app in core.json). */
-export const TEAM_APP_WRITES: { [K in "proposal.propose" | "proposal.withdraw" | "proposal.secret_save" | "presence.office" | "person.invite" | "person.rename" | "person.set_look" | "person.join" | "person.set_role" | "person.remove" | "person.leave" | "github.connect" | "github.connect_cancel" | "github.disconnect" | "workspace.create" | "workspace.set" | "workspace.delete" | "workspace.move" | "workspace.rule.set" | "proposal.decide" | "proposal.apply_now" | "proposal.stop" | "teams.change" | "teams.undo"]: { kind: WriteKind; label: string } | false } = {
+export const TEAM_APP_WRITES: { [K in "proposal.propose" | "proposal.withdraw" | "proposal.secret_save" | "presence.office" | "person.invite" | "person.rename" | "person.set_look" | "person.join" | "person.set_role" | "person.remove" | "person.leave" | "github.connect" | "github.connect_cancel" | "github.disconnect" | "workspace.create" | "workspace.set" | "workspace.delete" | "workspace.move" | "proposal.decide" | "proposal.apply_now" | "proposal.stop" | "teams.change" | "teams.undo"]: { kind: WriteKind; label: string } | false } = {
   "proposal.propose": false,
   "proposal.withdraw": {"kind": "decided", "label": "withdraw"},
   "proposal.secret_save": {"kind": "decided", "label": "save secrets"},
@@ -735,7 +725,6 @@ export const TEAM_APP_WRITES: { [K in "proposal.propose" | "proposal.withdraw" |
   "workspace.set": {"kind": "authored", "label": "rename workspace"},
   "workspace.delete": {"kind": "decided", "label": "delete workspace"},
   "workspace.move": {"kind": "decided", "label": "move workspace"},
-  "workspace.rule.set": {"kind": "decided", "label": "set workspace rule"},
   "proposal.decide": {"kind": "decided", "label": "decide"},
   "proposal.apply_now": {"kind": "decided", "label": "apply now"},
   "proposal.stop": {"kind": "decided", "label": "stop"},

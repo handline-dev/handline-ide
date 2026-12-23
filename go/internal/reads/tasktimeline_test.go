@@ -32,7 +32,7 @@ func TestATasksTimelineIsEverythingThatHappenedOnItInOrder(t *testing.T) {
 	} {
 		run(t, e, "INSERT INTO events(ts, agent, kind, payload) VALUES(?, ?, ?, ?)", ev.ts, ev.who, ev.kind, `{"task_id": 1, `+ev.at+`}`)
 	}
-	if _, err := lessons.AddLesson(e.DB, "bob", "say what is left out", 1, "bob"); err != nil { // its event is the row
+	if _, err := lessons.AddCitedLesson(e.DB, "bob", "say what is left out", 1, "bob", ""); err != nil { // its event is the row
 		t.Fatal(err)
 	}
 	got, err := e.taskGet(nil, map[string]any{"task": json.Number("1")})

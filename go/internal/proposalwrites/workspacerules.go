@@ -18,7 +18,7 @@ import (
 	"github.com/handline/handline/go/protocol/rpc"
 )
 
-// workspaceRuleSet is workspace.rule.set: a kept rule on a workspace, or with none the machine default; a null value clears it.
+// workspaceRuleSet is the write of a kept rule on a workspace, or with none the machine default; a null value clears it.
 func (e *Env) workspaceRuleSet(c *rpc.Conn, params map[string]any) (any, error) {
 	ws, where := int64(team.MachineRules), "the machine default"
 	if _, named := params["workspace"]; named {

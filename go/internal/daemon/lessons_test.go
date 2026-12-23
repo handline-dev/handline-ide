@@ -10,7 +10,7 @@ import (
 // The daemon serves lessons: the founder reads an agent's and removes one.
 func TestTheDaemonServesLessons(t *testing.T) {
 	d, c := startDoors(t, false)
-	id, err := lessons.AddLesson(d.db, "a1", "show the screen in both themes", 0, "a1")
+	id, err := lessons.AddCitedLesson(d.db, "a1", "show the screen in both themes", 0, "a1", "")
 	if err != nil {
 		t.Fatal(err)
 	}

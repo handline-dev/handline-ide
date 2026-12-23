@@ -1,12 +1,20 @@
 package team
 
 import (
+	"io/fs"
 	"os"
 	"testing"
 )
 
+// useCases has Cases read f instead of the shipped cases until the returned func puts them back.
+func useCases(f fs.FS) (restore func()) {
+	was := casesFS
+	casesFS = f
+	return func() { casesFS = was }
+}
+
 func TestCasesListTheFixtureByNameTitleAndLineAndSkipTheReadme(t *testing.T) {
-	restore := UseCases(os.DirFS("testdata/cases"))
+	restore := useCases(os.DirFS("testdata/cases"))
 	got := Cases()
 	if len(got) != 1 {
 		t.Fatalf("one case: %+v", got)

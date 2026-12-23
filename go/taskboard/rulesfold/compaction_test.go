@@ -47,15 +47,15 @@ func TestFoldStagesCoveredRulesAndPreservesPartialOverlap(t *testing.T) {
 	if _, err := db.SetInstruction(d, "a2", db.PartBase, "Run focused tests.", person, person, 0); err != nil {
 		t.Fatal(err)
 	}
-	full, err := lessons.AddLesson(d, person, "Include the reason for a change.", 0, person)
+	full, err := lessons.AddCitedLesson(d, person, "Include the reason for a change.", 0, person, "")
 	if err != nil {
 		t.Fatal(err)
 	}
-	partial, err := lessons.AddLesson(d, person, "Run only touched tests until review, then run the full suite.", 0, person)
+	partial, err := lessons.AddCitedLesson(d, person, "Run only touched tests until review, then run the full suite.", 0, person, "")
 	if err != nil {
 		t.Fatal(err)
 	}
-	local, err := lessons.AddLesson(d, person, "Run focused tests.", 0, person)
+	local, err := lessons.AddCitedLesson(d, person, "Run focused tests.", 0, person, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -104,7 +104,7 @@ func TestDailyLessonPassMergesAndDropsWithoutOwnerItems(t *testing.T) {
 	}
 	ids := make([]int64, 0, 3)
 	for _, text := range []string{"Check both themes.", "Verify light and dark mode.", "Run touched tests."} {
-		id, err := lessons.AddLesson(d, agent, text, 0, agent)
+		id, err := lessons.AddCitedLesson(d, agent, text, 0, agent, "")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -136,7 +136,7 @@ func TestDailyLessonPassMergesAndDropsWithoutOwnerItems(t *testing.T) {
 		Scan(&removed, &merged); err != nil || removed != 3 || merged != 2 {
 		t.Fatalf("lesson history: %d removed, %d merged, %v", removed, merged, err)
 	}
-	if _, err := lessons.AddLesson(d, agent, "Use small fixtures.", 0, agent); err != nil {
+	if _, err := lessons.AddCitedLesson(d, agent, "Use small fixtures.", 0, agent, ""); err != nil {
 		t.Fatal(err)
 	}
 	if due, err := Due(d, person, now); err != nil || due {

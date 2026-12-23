@@ -13,15 +13,8 @@ import (
 //go:embed cases
 var casesDir embed.FS
 
-// casesFS is where Cases reads; a test points it at its own fixtures (UseCases).
+// casesFS is where Cases reads; a test points it at its own fixtures.
 var casesFS fs.FS = mustSub(casesDir, "cases")
-
-// UseCases has Cases read f instead of the shipped cases, for a test, until the returned func puts them back.
-func UseCases(f fs.FS) (restore func()) {
-	was := casesFS
-	casesFS = f
-	return func() { casesFS = was }
-}
 
 func mustSub(f fs.FS, dir string) fs.FS {
 	sub, err := fs.Sub(f, dir)

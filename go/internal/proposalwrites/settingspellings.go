@@ -13,7 +13,7 @@ import (
 // any other.
 
 // rulesAsSettings are `hl propose rules`'s args as a settings proposal's: a workspace's rules at its scope, the machine default's at the
-// cluster's. An empty value puts the rule back to what the wider scope gives (a reset), as workspace.rule.set's empty value clears it.
+// cluster's. An empty value puts the rule back to what the wider scope gives (a reset), as a kept rule's empty value clears it.
 func (e *Env) rulesAsSettings(args map[string]any) (map[string]any, string, error) {
 	name := argStr(args, "name")
 	if k, err := paths.WorkspaceKeyIn(e.DB, team.MachineName); err != nil {

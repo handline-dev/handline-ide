@@ -2,15 +2,12 @@ package reads
 
 import (
 	"errors"
-	"os"
 	"testing"
 
-	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/protocol/rpc"
 )
 
 func TestTeamCasesListsEachCaseWithoutItsTextAndShowsOneByName(t *testing.T) {
-	t.Cleanup(team.UseCases(os.DirFS("../../data/team/testdata/cases")))
 	e := testEnv(t)
 	got, err := e.teamCases(nil, map[string]any{})
 	noErr(t, err)
@@ -19,10 +16,10 @@ func TestTeamCasesListsEachCaseWithoutItsTextAndShowsOneByName(t *testing.T) {
 		t.Fatalf("%v", cases)
 	}
 	c := cases[0].(map[string]any)
-	if c["name"] != "two-repos" || c["title"] != "Two repos, one reviewer" || c["line"] == "" || c["text"] != nil {
+	if c["name"] != "product-team" || c["title"] != "One person's product, built by a team of agents" || c["line"] == "" || c["text"] != nil {
 		t.Fatalf("listed %v", c)
 	}
-	got, err = e.teamCases(nil, map[string]any{"name": "two-repos"})
+	got, err = e.teamCases(nil, map[string]any{"name": "product-team"})
 	noErr(t, err)
 	if one := got.(map[string]any)["cases"].([]any)[0].(map[string]any); one["text"] == "" || one["text"] == nil {
 		t.Fatalf("shown %v", one)

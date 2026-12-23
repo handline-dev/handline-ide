@@ -1478,10 +1478,10 @@ func TestALaunchPromptCarriesTheAgentsLessons(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := lessons.AddLesson(r.l.Q, "ann", "show the screen in both themes", 0, "ann"); err != nil {
+	if _, err := lessons.AddCitedLesson(r.l.Q, "ann", "show the screen in both themes", 0, "ann", ""); err != nil {
 		t.Fatal(err)
 	}
-	gone, _ := lessons.AddLesson(r.l.Q, "ann", "a removed one", 0, "ann")
+	gone, _ := lessons.AddCitedLesson(r.l.Q, "ann", "a removed one", 0, "ann", "")
 	_, _ = lessons.RemoveLesson(r.l.Q, gone, "p1")
 	_ = db.SetHandoff(r.l.Q, "ann", "left off here")
 	text, err := r.l.ContextFor("ann")
@@ -1508,10 +1508,10 @@ func TestEveryAgentsLaunchPromptCarriesItsFoundersPreferences(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := lessons.AddLesson(r.l.Q, founder, "write to the owner in Korean (the owner, comment 7)", 0, "ann"); err != nil {
+	if _, err := lessons.AddCitedLesson(r.l.Q, founder, "write to the owner in Korean (the owner, comment 7)", 0, "ann", ""); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := lessons.AddLesson(r.l.Q, "ann", "show the screen in both themes", 0, "ann"); err != nil {
+	if _, err := lessons.AddCitedLesson(r.l.Q, "ann", "show the screen in both themes", 0, "ann", ""); err != nil {
 		t.Fatal(err)
 	}
 	for _, agent := range []string{"ann", "bo"} {

@@ -225,11 +225,11 @@ func TestAPersonsRuleListsItsCountAndQuote(t *testing.T) {
 	}
 	for _, text := range []string{`Use flat rows. (said 18 times; "No cards.", comment 7)`, `Subtract. (said 3 times; "Keep it simple.", msg_abcdef1)`,
 		"by hand"} {
-		if _, err := lessons.AddLesson(d, founder, text, 4, "rules_fold"); err != nil {
+		if _, err := lessons.AddCitedLesson(d, founder, text, 4, "rules_fold", ""); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if _, err := lessons.AddLesson(d, worker, "Run the tests first.", 0, worker); err != nil {
+	if _, err := lessons.AddCitedLesson(d, worker, "Run the tests first.", 0, worker, ""); err != nil {
 		t.Fatal(err)
 	}
 	as := lessonCaller(t, d)

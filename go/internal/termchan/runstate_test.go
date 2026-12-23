@@ -134,7 +134,7 @@ func TestABytesAttachIsGivenTheRunOfItsWindowAndToldWhenItEnds(t *testing.T) {
 
 func TestARunProposalsRunNamesItsProposal(t *testing.T) {
 	r := newRig(t)
-	if _, err := cmdruns.Start(r.e.DB, cmdruns.ProposalBlock(77), "%9", "", "deploy", 100); err != nil {
+	if _, err := cmdruns.StartWith(r.e.DB, cmdruns.ProposalBlock(77), "%9", "", "deploy", 100, nil); err != nil {
 		t.Fatal(err)
 	}
 	if run, err := r.e.runOf("%9"); err != nil || run["proposal"] != int64(77) || run["block"] != "p77:0" {

@@ -1,4 +1,4 @@
-// The fake daemon's kept rules (docs/design/people-workspaces.md "Workspace rules"): workspace.rules and the owner's workspace.rule.set.
+// The fake daemon's kept rules (docs/design/people-workspaces.md "Workspace rules"): workspace.rules, and put, which a test sets a rule by (no method of the contract sets one).
 // A workspace's row beats the machine default's; a key set on neither is not listed.
 import { SETTINGS, type Actor, type Workspace, type WorkspaceRule } from '@handline/contract';
 import { Failure, invalidParams } from '#src/errors.ts';
@@ -57,11 +57,15 @@ export class FakeRules {
     this.host = host;
   }
 
-  owns = (method: string): boolean => method === 'workspace.rules' || method === 'workspace.rule.set';
+  owns = (method: string): boolean => method === 'workspace.rules';
 
-  call({ method, p, ok, actor }: { method: string; p: Record<string, unknown>; ok: Ok; actor: Actor }): unknown {
+  /** Sets or, with a null value, clears a rule as the owner, the way the live daemon's setting.set does for a rule key. */
+  put(p: Record<string, unknown>): void {
+    this.set({ ws: this.workspace(p.workspace), p, ok: () => ({}), actor: { kind: 'user', name: 'owner' } });
+  }
+
+  rules(p: Record<string, unknown>): unknown {
     const ws = this.workspace(p.workspace);
-    if (method !== 'workspace.rules') return this.set({ ws, p, ok, actor });
     const rules = this.inForce(ws);
     return ws === MACHINE ? { rules } : { rules, text_bytes: this.textBytes.get(ws) ?? 0, limit_bytes: TEXT_LIMIT };
   }

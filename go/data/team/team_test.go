@@ -31,7 +31,7 @@ func newHome(t *testing.T) string {
 		t.Fatal(err)
 	}
 	d.Close()
-	t.Cleanup(func() { store.ForgetShared(paths.DBFile(home)) })
+	t.Cleanup(func() { storetest.ForgetShared(paths.DBFile(home)) })
 	return home
 }
 
@@ -349,7 +349,7 @@ func accountDir(t *testing.T, home, name string) string {
 	if _, err := d.Exec("INSERT INTO accounts(name, owner, created_at) VALUES(?, 'p1', 0) ON CONFLICT(name) DO NOTHING", name); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { store.ForgetShared(paths.DBFile(home)) })
+	t.Cleanup(func() { storetest.ForgetShared(paths.DBFile(home)) })
 	return paths.AccountDir(home, name)
 }
 

@@ -34,7 +34,7 @@ func DB(t testing.TB, home string) *sql.DB {
 	}
 	// Closed once, by the first caller's cleanup, which runs after the cleanups registered later (a rig's waits for its work).
 	if _, again := closing.LoadOrStore(path, true); !again {
-		t.Cleanup(func() { store.ForgetShared(path); closing.Delete(path) })
+		t.Cleanup(func() { storetest.ForgetShared(path); closing.Delete(path) })
 	}
 	return d
 }

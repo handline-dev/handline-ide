@@ -28,7 +28,6 @@ A method marked write takes a required `request_id`. Framing, roles, errors and 
 | `workspace.move.login_needs` | owner |  | `workspace`, `machine` | `{needs}` | `not_found`, `bad_request` |  | not cached |
 | `workspace.move` | owner | yes | `workspace`, `machine`, `request_id` | `Accepted` | `refused`, `not_found`, `bad_request` | state | decided: move workspace |
 | `workspace.rules` | agent |  | `workspace?`, `agent?` | `{rules, text_bytes, limit_bytes}` | `not_found`, `bad_request` |  | not cached |
-| `workspace.rule.set` | owner | yes | `workspace?`, `key`, `value`, `request_id` | `Accepted` | `not_found`, `bad_request` |  | decided: set workspace rule |
 | `team.get` | agent |  | none | `{agents, people, workspaces}` |  |  | `team`, snapshot |
 | `proposal.list` | agent |  | `state?` | `{proposals} & ReadCursor` | `bad_request` |  | `proposals`, fed by proposals |
 | `proposal.decide` | owner | yes | `proposal`, `decision`, `note?`, `subject?`, `worktrees?`, `hang_place?`, `request_id` | `Accepted` | `refused`, `not_found`, `bad_request` | proposal_changed, proposal_settled | decided: decide |
@@ -130,10 +129,6 @@ Move a workspace's project to another machine of the cluster: its agents' new tu
 ### `workspace.rules`
 
 The kept rules in force for a workspace, its own beating the machine default's, or with no workspace the machine default's alone. A rule set to 0, empty or false is listed (it still beats the level below) with on false. A rule never set on either is not listed: it is off.
-
-### `workspace.rule.set`
-
-Set or clear a kept rule on a workspace, or with no workspace the machine default. A workspace's value beats the machine default, which beats the built-in: no rule. Agents of the workspace (every agent, for the machine default) are told the rules in force under their team's rules text. An unknown key, a value that is not the key's kind, an account no login has or a lease kind there is none of is bad_request. Owner only.
 
 ### `team.get`
 
