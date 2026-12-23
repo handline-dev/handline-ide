@@ -8,6 +8,7 @@ import { Button } from '#src/ui/Button.tsx';
 import { usePersisted } from '#src/persist/kv.ts';
 import { useKeepPlace } from '#src/ui/Disclosure.tsx';
 import { DecidedLine, DecidedProposal, DecidedWarningLine } from '#src/requests/DecidedRows.tsx';
+import { EndedLine } from '#src/requests/EndedLine.tsx';
 import { Rows, Section } from '#src/requests/Sections.tsx';
 
 /** What the founder decided, newest first, as requests.view lays it out: a task's question, their answer and what came of it, a
@@ -65,6 +66,13 @@ export function Decided({
                 x={d.proposal}
                 chosen={paintedProposal(d.proposal.id)}
                 onPick={onPickProposal && (() => onPickProposal(d.proposal!.id))}
+              />
+            ) : d.request ? (
+              <EndedLine
+                key={`rq:${d.request.task}`}
+                r={d.request}
+                chosen={painted(d.request.task)}
+                onPick={onPick && (() => onPick(d.request!.task))}
               />
             ) : d.warning ? (
               <DecidedWarningLine key={`wa:${d.warning.id}@${d.at}`} w={d.warning} />

@@ -45,6 +45,8 @@ export function useRequests() {
     later: (v?.later ?? []).map((p) => ({ p, at: p.later as LaterAt })),
     // An older answer to the same task gives way to the one on its way.
     decided: [...given, ...(v?.decided ?? []).filter((d) => !given.some((g) => g.task?.id === d.task?.id))],
+    /** The founder's ended requests they have not opened, newest end first. */
+    ended: v?.ended ?? [],
     decidedMore: v?.decided_more ?? false,
     /** More decisions were asked for and have not come yet. */
     loadingMore: view.isPlaceholderData,

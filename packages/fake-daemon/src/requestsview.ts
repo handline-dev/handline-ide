@@ -114,13 +114,19 @@ export function requestsView(d: ModuleHost, p: Record<string, unknown>, person: 
   const answered = [...d.tasks.answers]
     .reverse()
     .map((w) => ({ kind: 'warning', at: w.at, task: null, proposal: null, warning: w, new: false }));
+  // the founder's ended requests they have not opened: here the newest finished tasks nobody decided on
+  const ended = tasks
+    .filter((t) => !t.decided && (t.state === 'done' || t.state === 'discarded'))
+    .slice(-3)
+    .reverse()
+    .map((t) => ({ task: t.id, title: t.title, state: t.state, at: t.done ?? t.created, by: t.to, line: t.evidence ?? '', unseen: true }));
   const all = [...decided, ...settled, ...answered].sort((a, b) => b.at.localeCompare(a.at));
   return {
     turn,
     alerts,
     running,
     later: put,
-    ended: [],
+    ended,
     // the newest limit of all, as the daemon has it
     decided: all.slice(0, limit as number),
     decided_more: !!page.more || all.length > (limit as number),

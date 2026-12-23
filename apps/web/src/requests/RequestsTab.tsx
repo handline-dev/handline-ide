@@ -24,6 +24,7 @@ import { TurnLine } from '#src/requests/rows.tsx';
 import { foldTurn, GroupRow } from '#src/requests/GroupRow.tsx';
 import { useChosen, type AskedPrompt, type Chosen } from '#src/requests/chosen.ts';
 import { Decided } from '#src/requests/Decided.tsx';
+import { Ended } from '#src/requests/Ended.tsx';
 import { BackToList } from '#src/requests/BackToList.tsx';
 import { Section } from '#src/requests/Sections.tsx';
 import { ScrollFade } from '#src/ui/ScrollFade.tsx';
@@ -223,6 +224,11 @@ function Requests({ all, routed }: { all: AllRequests; routed: string | null }) 
                 )}
                 {all.map((a) => (
                   <InCluster key={a.cluster} id={a.cluster}>
+                    <Ended
+                      items={a.data.ended}
+                      painted={(id) => isPainted(chosenKey, `${a.cluster}/decided:${id}`)}
+                      onPick={pickDecided(a.cluster)}
+                    />
                     <Decided
                       items={a.data.decided}
                       more={a.data.decidedMore}

@@ -20,6 +20,7 @@ const sig = (r: ReturnType<typeof useRequests>) => [
   r.running,
   r.later,
   r.decided,
+  r.ended,
   r.decidedMore,
   r.count,
   r.by,

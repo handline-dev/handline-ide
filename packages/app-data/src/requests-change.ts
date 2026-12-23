@@ -75,9 +75,8 @@ export function applyRequestsChange({ qc, d }: { qc: QueryClient; d: string }, c
       fn: (old) => {
         const next = rebuilt(old, v as unknown as Change);
         if (!next) return null;
-        return v.decided
-          ? { ...next, counts: v.counts, decided: v.decided, decided_more: v.decided_more ?? false }
-          : { ...next, counts: v.counts };
+        const counted = v.ended ? { ...next, counts: v.counts, ended: v.ended } : { ...next, counts: v.counts };
+        return v.decided ? { ...counted, decided: v.decided, decided_more: v.decided_more ?? false } : counted;
       },
     });
   }
