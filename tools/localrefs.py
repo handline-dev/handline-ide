@@ -12,7 +12,7 @@ Exit 0: clean. Exit 1: findings, one per line as `where: kind: text`, then what 
 A path in tools/localrefs.allow is skipped whole; a line holding `local-ref-ok` is skipped.
 Only added lines are read, so old text never blocks a new change. `log` reads each commit's author
 and committer email as well as its message. A commit's email passes only when it is the pushing GitHub
-account's own noreply address, ID: a workflow passes it from its event; without it HANDLINE_PUSH_IDENTITY, which a run on a lent Mac
+account's own noreply address, ID, or that of an account with push access to the repo (asked of gh once per run): a workflow passes it from its event; without it HANDLINE_PUSH_IDENTITY, which a run on a lent Mac
 gets from the clone it runs for, and without that `gh api user` says it.
 In a Markdown file, an id that is an argument of an `hl ...` command on its line is the product's
 own syntax, not a local id, and passes.
@@ -28,6 +28,7 @@ import os
 import re
 import subprocess
 import sys
+from collections.abc import Callable
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -215,10 +216,31 @@ def scan_message(text: str, where: str, words: tuple[str, ...] = (), comments: b
     return out
 
 
-def scan_emails(emails: list[tuple[str, str]], where: str, identity: str) -> list[str]:
+def scan_emails(emails: list[tuple[str, str]], where: str, identity: str, collaborators=None) -> list[str]:
     """Findings for the author/committer emails of one commit, as (role, email) pairs: any email but
-    `identity`, the pushing account's noreply address. A made-up noreply address names someone else's account."""
-    return [f"{where}: {role} email: {email} (expected {identity})" for role, email in emails if email != identity]
+    `identity`, the pushing account's noreply address, or one `collaborators()` returns (called only when an
+    email is not `identity`; the noreply addresses of accounts with push access to the repo). A made-up
+    noreply address names someone else's account."""
+    return [f"{where}: {role} email: {email} (expected {identity})" for role, email in emails
+            if email != identity and not (collaborators and email in collaborators())]
+
+
+def repo_collaborators() -> Callable[[], set[str]]:
+    """A reader of the noreply addresses of the accounts with push access to the repo, asked of gh once, at the first call;
+    an answer gh cannot give is no collaborators."""
+    found: list[set[str]] = []
+
+    def read() -> set[str]:
+        if not found:
+            try:
+                r = subprocess.run(["gh", "api", "--paginate", "repos/{owner}/{repo}/collaborators", "--jq",
+                                    '.[] | select(.permissions.push) | "\\(.id)+\\(.login)@users.noreply.github.com"'],
+                                   capture_output=True, text=True, timeout=30)
+                found.append(set(r.stdout.split()) if r.returncode == 0 else set())
+            except (OSError, subprocess.TimeoutExpired):
+                found.append(set())
+        return found[0]
+    return read
 
 
 def pushing_identity() -> str:
@@ -252,7 +274,7 @@ def main(argv: list[str]) -> int:
         print(__doc__, file=sys.stderr)
         return 2
     mode, rest = argv[0], argv[1:]
-    identity = ""
+    identity, collaborators = "", repo_collaborators()
     if mode in ("log", "authors", "ident"):
         if rest[:1] == ["--identity"]:
             if len(rest) < 2 or not rest[1]:
@@ -269,18 +291,18 @@ def main(argv: list[str]) -> int:
         for chunk in _git("log", "--format=%x01%h%x02%ae%x02%ce%n%B", *rest[:1]).split("\x01")[1:]:
             head, _, body = chunk.partition("\n")
             sha, author, committer = (head.split("\x02") + ["", ""])[:3]
-            found += scan_emails([("author", author), ("committer", committer)], f"commit {sha}", identity)
+            found += scan_emails([("author", author), ("committer", committer)], f"commit {sha}", identity, collaborators)
             found += scan_message(body, f"commit {sha}", words, comments=False)
     elif mode == "authors":
         found = []
         for line in _git("log", "--format=%h%x02%ae%x02%ce", *rest[:1]).splitlines():
             sha, author, committer = line.split("\x02")
-            found += scan_emails([("author", author), ("committer", committer)], f"commit {sha}", identity)
+            found += scan_emails([("author", author), ("committer", committer)], f"commit {sha}", identity, collaborators)
     elif mode == "ident":
         found = []
         for role, var in (("author", "GIT_AUTHOR_IDENT"), ("committer", "GIT_COMMITTER_IDENT")):
             email = re.search(r"<([^>]*)>", _git("var", var))
-            found += scan_emails([(role, email.group(1) if email else "")], "next commit", identity)
+            found += scan_emails([(role, email.group(1) if email else "")], "next commit", identity, collaborators)
     else:
         verbatim = rest[:1] == ["--verbatim"]
         found = scan_message(Path(rest[-1]).read_text(encoding="utf-8"), "message", words, comments=not verbatim)

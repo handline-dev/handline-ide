@@ -46,6 +46,23 @@ class Emails(unittest.TestCase):
             self.assertEqual(localrefs.scan_emails([("author", email)], "c", ME), [f"c: author email: {email} (expected {ME})"])
         self.assertEqual(localrefs.scan_emails([("author", ME), ("committer", ME)], "c", ME), [])
 
+    def test_a_collaborators_noreply_passes_and_another_noreply_or_plain_email_does_not(self):
+        asked = []
+
+        def collaborators():
+            asked.append(1)
+            return {"9+mate@users.noreply.github.com"}
+
+        mate, stranger = "9+mate@users.noreply.github.com", "10+stranger@users.noreply.github.com"
+        self.assertEqual(localrefs.scan_emails([("author", mate), ("committer", mate)], "c", ME, collaborators), [])
+        self.assertEqual(localrefs.scan_emails([("author", stranger)], "c", ME, collaborators),
+                         [f"c: author email: {stranger} (expected {ME})"])
+        self.assertEqual(localrefs.scan_emails([("author", "me@corp.test")], "c", ME, collaborators),
+                         [f"c: author email: me@corp.test (expected {ME})"])
+        asked.clear()
+        localrefs.scan_emails([("author", ME)], "c", ME, collaborators)
+        self.assertEqual(asked, [])
+
     def test_ident_sees_a_config_flag_or_env_override_on_the_next_commit(self):
         script = os.path.join(os.path.dirname(os.path.abspath(__file__)), "localrefs.py")
         base = {k: v for k, v in os.environ.items() if not k.startswith(("GIT_AUTHOR_", "GIT_COMMITTER_", "GIT_CONFIG_"))}
