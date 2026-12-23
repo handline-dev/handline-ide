@@ -328,3 +328,11 @@ func TestASpawnedWorktreeGetsItsReposSetup(t *testing.T) {
 		t.Fatalf("last %+v", last)
 	}
 }
+
+func TestStartInOnARunnerDoesNotWaitForASessionThisMachineCannotSee(t *testing.T) {
+	wt := t.TempDir()
+	s := &Spawns{Q: openDB(t), Host: &fakeHost{handle: "n-box:%3"}, Launch: fakeLaunch{}, Delivery: upDelivery{up: false}}
+	if ok, said, _ := s.StartIn("a", wt, "x"); !ok || strings.Contains(said, "no session is running") {
+		t.Fatalf("%v %q", ok, said)
+	}
+}

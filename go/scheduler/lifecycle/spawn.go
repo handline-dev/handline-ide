@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/handline/handline/go/agentctl/term"
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/kit/addr"
@@ -112,7 +113,10 @@ func (s *Spawns) now() time.Time {
 // confirmSession is "" once a session is actually running for agent; otherwise the warning StartIn and Spawn return instead of
 // "started": a terminal handle back from the host is not a session - oh-my-zsh's own update prompt once ate a launch command whole and
 // left a bare shell, "started" regardless.
-func (s *Spawns) confirmSession(agent string) string {
+func (s *Spawns) confirmSession(agent, handle string) string {
+	if _, _, onRunner := term.OnRunner(handle); onRunner {
+		return "" // the session is on the runner: this machine's process table cannot show it, so waiting for it only runs the wait out
+	}
 	if s.Delivery.WaitForSession(agent, StartedTimeoutS, "") {
 		return ""
 	}
@@ -260,7 +264,7 @@ func (s *Spawns) StartIn(agent, worktree, cmd string) (bool, string, error) {
 		shown = "unknown"
 	}
 	said := fmt.Sprintf("%s: started in %s (terminal %s)", addr.Ref(agent), worktree, shown)
-	if problem := s.confirmSession(agent); problem != "" {
+	if problem := s.confirmSession(agent, handle); problem != "" {
 		return false, said + "\n  but " + problem, nil
 	}
 	return true, said, nil
@@ -324,7 +328,7 @@ func (s *Spawns) SpawnWith(agent, repo string, o SpawnOpts) (bool, string, error
 		lines = append(lines, "  "+said)
 	}
 	lines = append(lines, "  terminal "+shown)
-	if problem := s.confirmSession(agent); problem != "" {
+	if problem := s.confirmSession(agent, handle); problem != "" {
 		return false, strings.Join(append(lines, "  WARNING: "+problem), "\n"), nil
 	}
 	return true, strings.Join(lines, "\n"), nil
