@@ -7,6 +7,7 @@ import { Pressable, StyleSheet, Text, View, type ColorValue } from 'react-native
 import { useRequests } from '@handline/app-data';
 import { useMe } from '@handline/app-react';
 import { Agents } from '#src/chat/Agents.tsx';
+import { OrderMenu } from '#src/chat/OrderMenu.tsx';
 import { Requests } from '#src/requests/Requests.tsx';
 import { Initial } from '#src/ui/Face.tsx';
 import { useTheme } from '#src/ui/theme.ts';
@@ -33,15 +34,25 @@ function Me() {
   );
 }
 
+/** The tab's own button, then the person's initial. */
+function Bar({ menu: Menu }: { menu: ComponentType }) {
+  return (
+    <View style={s.bar}>
+      <Menu />
+      <Me />
+    </View>
+  );
+}
+
 /** A tab's own stack, for iOS's large title. */
-function root(title: string, component: ComponentType) {
+function root(title: string, component: ComponentType, { menu }: { menu?: ComponentType } = {}) {
   return function Root() {
     const theme = useTheme();
     const options: NativeStackNavigationOptions = {
       title,
       headerLargeTitleEnabled: true,
       headerLargeTitleShadowVisible: false,
-      headerRight: Me,
+      headerRight: menu ? () => <Bar menu={menu} /> : Me,
       headerRightBackgroundVisible: false,
       headerLargeTitleStyle: { color: theme.ink },
       headerTitleStyle: { color: theme.ink },
@@ -69,7 +80,7 @@ function InboxIcon({ color, count }: { color: ColorValue; count: number }) {
 }
 
 const RequestsTab = root('Requests', Requests);
-const ChatTab = root('Chat', Agents);
+const ChatTab = root('Chat', Agents, { menu: OrderMenu });
 
 export function Tabs() {
   const theme = useTheme();
@@ -101,6 +112,7 @@ export function Tabs() {
 }
 
 const s = StyleSheet.create({
+  bar: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   unknown: { width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center' },
   badge: { position: 'absolute', top: -4, left: 16, minWidth: 18, height: 18, borderRadius: 9, paddingHorizontal: 5, alignItems: 'center' },
   count: { fontSize: 12, lineHeight: 18, fontWeight: '700' },

@@ -102,7 +102,7 @@ function Rows({ rows, failed, retry }: { rows?: DiffRow[]; failed: boolean; retr
   );
 }
 
-function Line({ r }: { r: DiffRow }) {
+export function Line({ r }: { r: DiffRow }) {
   const theme = useTheme();
   const hue = r.kind === 'add' ? theme.ok : r.kind === 'del' ? theme.block : null;
   const quiet = r.kind === 'hunk' || r.kind === 'meta';

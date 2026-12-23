@@ -28,6 +28,8 @@ export type Screens = {
   Run: { proposal: number };
   /** What the relay allows, and how to connect directly. */
   Relay: undefined;
+  /** Where a picture for the message `box` comes from. */
+  Attach: { box: string };
   /** The login a device misses. */
   Login: { need: LoginNeed };
 };

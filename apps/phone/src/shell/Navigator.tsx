@@ -12,6 +12,7 @@ import { RunScreen } from '#src/terminal/RunScreen.tsx';
 import { RelaySheet } from '#src/shell/RelaySheet.tsx';
 import { Login } from '#src/login/Login.tsx';
 import { PageScreen } from '#src/page/PageScreen.tsx';
+import { Attach } from '#src/chat/Attach.tsx';
 import { Item } from '#src/requests/Item.tsx';
 import { SettingsStack } from '#src/settings/SettingsStack.tsx';
 import { FileScreen } from '#src/task/FileScreen.tsx';
@@ -77,6 +78,7 @@ export function Navigator({ joined, ready }: { joined: boolean; ready: () => voi
               options={{ headerShown: false, presentation: 'modal', statusBarStyle: 'light' }}
             />
             <Stack.Screen name="Relay" component={RelaySheet} options={{ ...SHEET, sheetAllowedDetents: 'fitToContents' }} />
+            <Stack.Screen name="Attach" component={Attach} options={{ ...SHEET, sheetAllowedDetents: [0.2] }} />
             <Stack.Screen name="Login" component={Login} options={SHEET} />
             <Stack.Screen name="Settings" component={SettingsStack} options={{ headerShown: false, presentation: 'modal' }} />
           </>
