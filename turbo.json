@@ -3,12 +3,8 @@
   "globalPassThroughEnv": ["TMPDIR", "HANDLINE_AGENT"],
   "$schema": "https://turbo.build/schema.json",
   "tasks": {
-    "test": {
-      "dependsOn": ["^test"]
-    },
-    "typecheck": {
-      "dependsOn": ["^typecheck"]
-    },
+    "test": {},
+    "typecheck": {},
     "build": {
       "dependsOn": ["^build"],
       "outputs": ["dist/**"]

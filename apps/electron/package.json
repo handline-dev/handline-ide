@@ -28,7 +28,6 @@
   "devDependencies": {
     "@handline/config": "workspace:*",
     "@handline/fake-daemon": "workspace:*",
-    "@handline/web": "workspace:*",
     "@types/ws": "^8.18.2",
     "electron": "^45.8.2",
     "electron-builder": "^25.1.8",
