@@ -9,6 +9,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { seedConformance } from '#src/conformance.ts';
+import { MORE_VARS } from '#src/conformance-vars.ts';
 import { FakeDaemon } from '#src/daemon.ts';
 import { serveSocket } from '#src/serve.ts';
 
@@ -42,10 +43,12 @@ const VARS = {
   add_account: 'conf.added',
   add_used_account: 'conf.used',
   add_retry_account: 'conf.retried',
+  ...MORE_VARS,
 };
 
-test('every fixture passes on the fake or is named in a list that only shrinks', { timeout: 280_000 }, async () => {
+test('every fixture passes on the fake or is named in a list that only shrinks', { timeout: 280_000 }, async (t) => {
   const dir = mkdtempSync(join(tmpdir(), 'fk-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true })); // also when the run is cut off by a time limit
   const sock = join(dir, 's');
   const network = join(dir, 'n');
   const daemon = new FakeDaemon();

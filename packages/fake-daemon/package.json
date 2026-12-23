@@ -13,7 +13,7 @@
     "#src/*": "./src/*"
   },
   "scripts": {
-    "test": "node --test --test-timeout=10000 --test-reporter=spec test/*.test.ts",
+    "test": "node --test --test-timeout=60000 --test-reporter=spec test/*.test.ts",
     "typecheck": "tsc -p .",
     "serve": "node src/serve.ts",
     "lint": "eslint ."

@@ -5,6 +5,7 @@ import type { FakeDaemon } from '#src/daemon.ts';
 import { AGENTS } from '#src/fixtures.ts';
 import { factsWorktrees } from '#src/worktrees.ts';
 import { newSession } from '#src/session.ts';
+import { seedMoreVars } from '#src/conformance-vars.ts';
 
 export async function seedConformance(daemon: FakeDaemon): Promise<void> {
   const base = AGENTS.find((a) => a.name === 'handline.auditor')!;
@@ -71,6 +72,7 @@ export async function seedConformance(daemon: FakeDaemon): Promise<void> {
   task({ id: 9031, to: 't.overdue', state: 'doing', more: { clock: { ...clock, overdue_since: at, told: 1 } } });
   task({ id: 9041, to: 't.done', state: 'done', more: { done: at } });
   task({ id: 9051, to: 't.paused', state: 'doing', more: { clock: { ...clock, start: null, end: null, left_s: 1200 } } });
+  seedMoreVars(daemon);
   const client = new DaemonClient({
     client: 'conformance-seed',
     connect: async () => {
