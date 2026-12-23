@@ -10,6 +10,9 @@ import (
 	"github.com/handline/handline/go/kit/gitrun"
 )
 
+// snapshotMessage marks a commit Snapshot made, so the lent Mac can tell it from the agent's own HEAD.
+const snapshotMessage = "A run on a lent Mac"
+
 const (
 	maxUntrackedBytes = 50_000_000
 	maxUntrackedFiles = 5_000
@@ -43,7 +46,7 @@ func Snapshot(top string) (commit string, omitted []string, err error) {
 		if err != nil {
 			return "", err
 		}
-		return git(top, nil, nil, "commit-tree", tree, "-p", head, "-m", "A run on a lent Mac")
+		return git(top, nil, nil, "commit-tree", tree, "-p", head, "-m", snapshotMessage)
 	})
 	return commit, omitted, err
 }

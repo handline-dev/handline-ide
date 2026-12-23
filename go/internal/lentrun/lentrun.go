@@ -210,13 +210,26 @@ func Prune(dir string) error {
 }
 
 // Checkout puts the clone at dir at commit exactly: what git tracks as it holds it, and no untracked file git does not ignore. Ignored
-// files (installed packages, build caches) stay for the next run.
+// files (installed packages, build caches) stay for the next run. A snapshot commit is checked out as its parent, the agent's own HEAD,
+// with the snapshot as uncommitted changes, so a check there judges what it would judge at home.
 func Checkout(dir, commit string) error {
 	if _, err := git(dir, nil, nil, "checkout", "-q", "--force", "--detach", commit); err != nil {
 		return err
 	}
-	_, err := git(dir, nil, nil, "clean", "-fdq")
-	return err
+	if _, err := git(dir, nil, nil, "clean", "-fdq"); err != nil {
+		return err
+	}
+	subject, err := git(dir, nil, nil, "log", "-1", "--format=%s%n%P", "HEAD")
+	if err != nil {
+		return err
+	}
+	// Only Snapshot's commit has this subject and one parent; the agent's own HEAD, which a clean worktree runs at, is left as it is.
+	if lines := strings.Split(subject, "\n"); lines[0] == snapshotMessage && len(lines) == 2 && len(strings.Fields(lines[1])) == 1 {
+		if _, err := git(dir, nil, nil, "reset", "-q", "--mixed", "HEAD^"); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // Mark is the tree of the clone at dir as it is now, to tell later what a run changed.

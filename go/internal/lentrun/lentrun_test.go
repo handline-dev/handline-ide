@@ -242,3 +242,37 @@ func TestLentFetchStartsNoGitMaintenance(t *testing.T) {
 		}
 	}
 }
+
+func TestASnapshotIsCheckedOutAsUncommittedChangesOnTheAgentsHead(t *testing.T) {
+	top := repo(t)
+	head := run(t, top, "rev-parse", "HEAD")
+	write(t, filepath.Join(top, "a.txt"), "edited\n")
+	write(t, filepath.Join(top, "new", "b.txt"), "b\n")
+	sha, _, err := Snapshot(top)
+	if err != nil {
+		t.Fatal(err)
+	}
+	clone := filepath.Join(t.TempDir(), "clone")
+	bundle := filepath.Join(t.TempDir(), "b.bundle")
+	if err := Clone(clone); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Bundle(top, []string{sha}, nil, bundle); err != nil {
+		t.Fatal(err)
+	}
+	if err := Fetch(clone, bundle); err != nil {
+		t.Fatal(err)
+	}
+	if err := Checkout(clone, sha); err != nil {
+		t.Fatal(err)
+	}
+	if got := run(t, clone, "rev-parse", "HEAD"); got != head {
+		t.Fatalf("HEAD is %s; want the agent's %s", got, head)
+	}
+	if read(filepath.Join(clone, "a.txt")) != "edited\n" || read(filepath.Join(clone, "new", "b.txt")) != "b\n" {
+		t.Fatal("the snapshot's files are not in the worktree")
+	}
+	if status := run(t, clone, "status", "--porcelain"); !strings.Contains(status, "M a.txt") || !strings.Contains(status, "?? new/") {
+		t.Fatalf("status %q: want a.txt modified and new/ untracked", status)
+	}
+}

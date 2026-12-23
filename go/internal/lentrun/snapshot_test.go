@@ -150,7 +150,7 @@ func TestPruneReclaimsObjectsFromAnEvictedSnapshot(t *testing.T) {
 	if err := Prune(clone); err != nil {
 		t.Fatal(err)
 	}
-	if blob := Blob(clone, backdated, "snapshot.txt"); blob == "" {
-		t.Fatal("the checked-out snapshot was reclaimed")
+	if read(filepath.Join(clone, "snapshot.txt")) != "backdated snapshot" {
+		t.Fatal("the checked-out snapshot's files were lost")
 	}
 }
