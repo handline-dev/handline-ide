@@ -277,7 +277,7 @@ export type Workspace = {
   machine: NodeRef;
   /** Its teams in their order; absent when it has none. AgentView.team says which one an agent is in. */
   teams?: WorkspaceTeam[];
-  /** Present and true from workspace.create with a carry until its lead's first turn ends (a Stop, a StopFailure or a SessionEnd of the lead): the lead is reading what it carried, and the app shows its New team card loading. Absent otherwise. workspaces' topic announces both changes. */
+  /** Present and true from workspace.create with a carry until its lead's first turn ends with a Stop, or one hour after the call when it does not: a failed turn (StopFailure) or a session's end (SessionEnd) leaves the carry for the lead's next launch to give again, so it ends neither. The lead is reading what it carried, and the app shows its New team card loading. Absent otherwise. workspaces' topic announces both changes. */
   bringing_in?: boolean;
 };
 
@@ -521,7 +521,7 @@ export interface TeamMethods {
   role?: string;
   /** The lead's standing context, its first version, kept as role is. Empty or with a control character but tab and newline: bad_request, field base. */
   base?: string;
-  /** Chats from the person's own Claude Code to carry on from. For the owner only (a member's call is refused, gate role), into a workspace that runs where they are kept (a call with machine of another is bad_request, field carry); from 1 to 12 chats, and an id that is no chat in the person's own Claude Code is bad_request, field carry. At the lead's launch each chat's file is copied, the original left as it is, into the account config the lead runs on, at the same place, and the lead's handoff names them as a previous session is named, so it starts fresh and searches them for what it needs. Only a Claude Code lead takes them. Workspace.bringing_in is true from the call until the lead's first turn ends. */
+  /** Chats from the person's own Claude Code to carry on from. For the owner only (a member's call is refused, gate role), into a workspace that runs where they are kept (a call with machine of another is bad_request, field carry); from 1 to 12 chats, and an id that is no chat in the person's own Claude Code is bad_request, field carry. At the lead's launch each chat's file is copied, the original left as it is, into the account config the lead runs on, at the same place, and the lead's handoff names them as a previous session is named, so it starts fresh and searches them for what it needs. Only a Claude Code lead takes them. Workspace.bringing_in is true from the call until the lead's first turn ends with a Stop, or one hour after the call. */
   carry?: {
     /** Session ids repos.chats lists, for the workspace's lead to carry on from. */
     chats: string[];
