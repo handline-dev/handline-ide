@@ -108,7 +108,7 @@ func NewSandboxedCommand(executable string, launch SandboxLaunch, instructions s
 	address := "http://" + proxy.Addr().String()
 	cmd := exec.CommandContext(context.Background(), "/usr/bin/sandbox-exec", "-f", file, executable, "acp")
 	cmd.Dir = paths.Worktree
-	cmd.Env = append(append([]string(nil), environ...), "HTTPS_PROXY="+address, "HTTP_PROXY="+address, "https_proxy="+address, "http_proxy="+address,
+	cmd.Env = append(sandboxEnviron(environ, config), "HTTPS_PROXY="+address, "HTTP_PROXY="+address, "https_proxy="+address, "http_proxy="+address,
 		"NO_PROXY=127.0.0.1,localhost", "no_proxy=127.0.0.1,localhost", "OPENCODE_CONFIG_CONTENT="+config, "TMPDIR="+paths.Cache, "npm_config_cache="+filepath.Join(paths.Cache, "npm"))
 	return &SandboxedCommand{Cmd: cmd, proxy: proxy, scratch: scratch}, nil
 }

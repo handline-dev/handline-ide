@@ -30,12 +30,12 @@ func TestSandboxedCommandConfinesTheSession(t *testing.T) {
 	t.Cleanup(func() { os.Remove(escape) })
 	script := filepath.Join(root, "opencode")
 	body := "#!/bin/sh\nif [ \"$1\" = debug ]; then echo '[]'; exit 0; fi\n" +
-		"echo ok > \"$WT/inside\"\necho no > \"$ESCAPE\" 2>/dev/null; echo $? > \"$WT/escape_code\"\n" +
-		"/usr/bin/curl -s --noproxy '*' -m 3 http://93.184.216.34/ >/dev/null 2>&1; echo $? > \"$WT/curl_code\"\n"
+		"echo ok > \"$OPENCODE_WT/inside\"\necho no > \"$OPENCODE_ESCAPE\" 2>/dev/null; echo $? > \"$OPENCODE_WT/escape_code\"\n" +
+		"/usr/bin/curl -s --noproxy '*' -m 3 http://93.184.216.34/ >/dev/null 2>&1; echo $? > \"$OPENCODE_WT/curl_code\"\n"
 	if err := os.WriteFile(script, []byte(body), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	environ := []string{"HOME=" + home, "PATH=/usr/bin:/bin", "WT=" + worktree, "ESCAPE=" + escape}
+	environ := []string{"HOME=" + home, "PATH=/usr/bin:/bin", "OPENCODE_WT=" + worktree, "OPENCODE_ESCAPE=" + escape}
 	command, err := NewSandboxedCommand(script, SandboxLaunch{Worktree: worktree, GitDir: worktree, Cache: cache, Socket: filepath.Join(root, "d.sock")}, "", environ, "{}")
 	if err != nil {
 		t.Fatal(err)
