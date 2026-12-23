@@ -1,12 +1,11 @@
 // What stops agents on a device, on its page: one row a reason, with the agents it stops and the button that clears it.
 import { passesByItself } from '@handline/app-core/devices';
-import { useNameOf } from '@handline/app-data';
+import { useNameOf, useOwnerOf } from '@handline/app-data';
 import { useMe } from '@handline/app-react';
-import { ChevronDown, ChevronRight, Clock, Download, RefreshCw, TriangleAlert } from 'lucide-react';
+import { ChevronRight, Clock, Download, RefreshCw, TriangleAlert } from 'lucide-react';
 import { useCluster } from '#src/connection/clusters.tsx';
 import { canInstall, InstallButton, Installing } from '#src/install/install.tsx';
 import { DeviceUpdate } from '#src/settings/DeviceUpdate.tsx';
-import { CpuMenu } from '#src/settings/CpuMenu.tsx';
 import { refused } from '#src/settings/DeviceControls.tsx';
 import { openSettings } from '#src/settings/open.ts';
 import { Button } from '#src/ui/Button.tsx';
@@ -94,20 +93,7 @@ function Fix({ b, row, q }: { b: Blocker; row: DeviceRow; q: Devices }) {
         )
       );
     case 'load':
-      return (
-        row.mine && (
-          <CpuMenu
-            row={row}
-            q={q}
-            trigger={
-              <Button busy={q.pending === `cpu_limit_pct:${row.id}`}>
-                {row.node?.cpu_limit_pct ? `Limit ${row.node.cpu_limit_pct}%` : 'No limit'}
-                <ChevronDown size={14} />
-              </Button>
-            }
-          />
-        )
-      );
+      return null;
     case 'push':
       return row.mine && row.node && b.connect_github === me && <ConnectGithubButton machine={row.node.id} />;
     default:
@@ -139,8 +125,9 @@ function AccountLink({ b, cluster }: { b: Blocker; cluster: string }) {
 
 function Stopped({ agents }: { agents: string[] }) {
   const nameOf = useNameOf();
+  const ownerOf = useOwnerOf();
   if (agents.length === 0) return null;
-  const names = agents.map((a) => nameOf(a));
+  const names = [...new Set(agents.map((a) => nameOf(ownerOf(a))))];
   const rest = names.slice(NAMED);
   return (
     <span className="flex min-w-0 items-center gap-2 text-muted">

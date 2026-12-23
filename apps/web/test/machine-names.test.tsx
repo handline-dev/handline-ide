@@ -43,10 +43,10 @@ vi.mock('#src/settings/data/machine.ts', () => ({
   }),
 }));
 import { MachineSections } from '#src/settings/MachineSections.tsx';
-import type { DeviceRow } from '#src/settings/data/devices.ts';
+import type { DeviceRow, useDevices } from '#src/settings/data/devices.ts';
 
 const NODE = { id: 'n-1', agents: { working: 1, total: 1, keys: ['a-7'] }, cpu_pct: 40, mem_pct: 50, cores: 10, ram_total: 32 * 2 ** 30 };
-const ROW = { node: NODE } as unknown as DeviceRow;
+const ROW = { node: NODE, may: [] } as unknown as DeviceRow;
 let root: Root;
 afterEach(() => act(() => root.unmount()));
 
@@ -55,7 +55,7 @@ describe("Settings > Devices, the master's own Mac", () => {
     const el = document.createElement('div');
     document.body.append(el);
     root = createRoot(el);
-    await act(async () => root.render(<MachineSections row={ROW} />));
+    await act(async () => root.render(<MachineSections row={ROW} q={{} as ReturnType<typeof useDevices>} />));
     const text = el.textContent ?? '';
     for (const word of ['web-settings', 'lander', 'architect']) expect(text).toContain(word);
     for (const key of ['a-7', 'a-9', 'a-2']) expect(text).not.toContain(key);
@@ -78,7 +78,7 @@ describe("Settings > Devices, the master's own Mac", () => {
     const el = document.createElement('div');
     document.body.append(el);
     root = createRoot(el);
-    await act(async () => root.render(<MachineSections row={ROW} />));
+    await act(async () => root.render(<MachineSections row={ROW} q={{} as ReturnType<typeof useDevices>} />));
     state.load = undefined;
     expect(el.querySelector('[data-resource="Memory"]')?.textContent).toContain('50%');
     expect(el.querySelector('[data-resource="CPU"]')?.textContent).toContain('40%');

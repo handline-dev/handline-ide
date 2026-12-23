@@ -1,9 +1,12 @@
 // A device's CPU, memory and disk on its page, as columns of one number over its bar.
+import type { ReactNode } from 'react';
 import { pct } from '#src/format/count.ts';
 import { bytesText } from '@handline/app-core/devices';
-import { Cpu, HardDrive, MemoryStick, TriangleAlert, type LucideIcon } from 'lucide-react';
+import { ChevronDown, Cpu, HardDrive, MemoryStick, TriangleAlert, type LucideIcon } from 'lucide-react';
 import { hotTone } from '#src/settings/ClusterList.tsx';
 import type { Node } from '@handline/client';
+import { CpuMenu } from '#src/settings/CpuMenu.tsx';
+import type { DeviceRow, useDevices } from '#src/settings/data/devices.ts';
 import { Bar, toneOf, type Tone } from '#src/ui/Meter.tsx';
 
 /** The disk line turns red under the 10 GB where the daemon raises a card. */
@@ -19,6 +22,8 @@ function Column({
   share,
   tone,
   warning,
+  limit,
+  mark,
 }: {
   icon: LucideIcon;
   label: string;
@@ -27,10 +32,12 @@ function Column({
   share: number;
   tone: Tone;
   warning?: string;
+  limit?: ReactNode;
+  mark?: number;
 }) {
   return (
     <div className="flex min-w-0 flex-col gap-1" data-resource={label}>
-      <span className="flex items-center gap-2 text-xs text-muted">
+      <span className="flex h-5 items-center gap-2 text-xs text-muted">
         <span className="flex items-center gap-1.5">
           <Icon size={14} aria-hidden />
           {label}
@@ -41,20 +48,31 @@ function Column({
             {warning}
           </span>
         )}
+        {limit && <span className="ml-auto">{limit}</span>}
       </span>
       <span className="flex flex-wrap items-baseline gap-x-1.5 tabular-nums">
         <span className="text-xl font-semibold text-fg">{value}</span>
         {of && <span className="text-sm text-muted">of {of}</span>}
       </span>
       <span className="flex">
-        <Bar pct={share} tone={tone} />
+        <Bar pct={share} tone={tone} mark={mark} />
       </span>
     </div>
   );
 }
 
 /** `disk`: only the master's is read. */
-export function DeviceResources({ node, disk }: { node: Node | null; disk?: Disk }) {
+export function DeviceResources({
+  node,
+  disk,
+  row,
+  q,
+}: {
+  node: Node | null;
+  disk?: Disk;
+  row: DeviceRow;
+  q: ReturnType<typeof useDevices>;
+}) {
   const cpu = node?.cpu_pct ?? null;
   const mem = node?.mem_pct ?? null;
   if (cpu === null && mem === null && !disk) return <p className="text-sm text-muted">No reading</p>;
@@ -71,6 +89,8 @@ export function DeviceResources({ node, disk }: { node: Node | null; disk?: Disk
           of={node?.cores ? `${node.cores} cores` : null}
           share={Math.min(100, cpu)}
           tone={hotTone(cpu)}
+          mark={row.node?.cpu_limit_pct ?? undefined}
+          limit={row.may.includes('switch') && <LimitMenu row={row} q={q} />}
         />
       )}
       {mem !== null && (
@@ -95,5 +115,26 @@ export function DeviceResources({ node, disk }: { node: Node | null; disk?: Disk
         />
       )}
     </div>
+  );
+}
+
+/** The CPU limit, always at hand on the CPU box. */
+function LimitMenu({ row, q }: { row: DeviceRow; q: ReturnType<typeof useDevices> }) {
+  const limit = row.node?.cpu_limit_pct;
+  return (
+    <CpuMenu
+      row={row}
+      q={q}
+      trigger={
+        <button
+          type="button"
+          disabled={q.pending === `cpu_limit_pct:${row.id}`}
+          className="flex items-center gap-0.5 rounded-sm text-xs text-muted outline-none hover:text-fg focus-visible:ring-2 focus-visible:ring-accent"
+        >
+          {limit ? `Limit ${limit}%` : 'No limit'}
+          <ChevronDown size={12} aria-hidden />
+        </button>
+      }
+    />
   );
 }

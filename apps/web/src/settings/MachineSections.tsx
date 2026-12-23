@@ -8,13 +8,13 @@ import { DeviceResources } from '#src/settings/DeviceResources.tsx';
 import { Setting } from '#src/settings/Meter.tsx';
 import { SharedRuns } from '#src/settings/SharedRuns.tsx';
 import { useMachine } from '#src/settings/data/machine.ts';
-import type { DeviceRow } from '#src/settings/data/devices.ts';
+import type { DeviceRow, useDevices } from '#src/settings/data/devices.ts';
 import { Segmented } from '#src/ui/Segmented.tsx';
 
 /** Each keep_awake choice's word; the choices come from settings.list. */
 const AWAKE_WORD: Record<string, string> = { off: 'Off', on: 'On', working: 'While agents work' };
 
-export function MachineSections({ row }: { row: DeviceRow }) {
+export function MachineSections({ row, q }: { row: DeviceRow; q: ReturnType<typeof useDevices> }) {
   const m = useMachine();
   const run = (go: () => Promise<unknown>) => void go().catch((e: unknown) => toastFailed('Not saved', e));
   const stopping = m.pending?.startsWith('stop:') ? m.pending.slice('stop:'.length) : null;
@@ -27,7 +27,7 @@ export function MachineSections({ row }: { row: DeviceRow }) {
   const use = m.resources && cores ? new Map(m.agents.map((a) => [a.name, { ...a, cpu_pct: a.cpu_pct / cores }])) : undefined;
   return (
     <>
-      <DeviceResources node={row.node} disk={m.resources?.machine} />
+      <DeviceResources node={row.node} disk={m.resources?.machine} row={row} q={q} />
       {m.startHold && <p className="text-xs text-muted">Starts are paused: {m.startHold}</p>}
       <DeviceAgents
         row={row}

@@ -23,12 +23,12 @@ import { ScrollFade } from '#src/ui/ScrollFade.tsx';
 type Devices = ReturnType<typeof useDevices>;
 
 /** A lent machine's load and agents. */
-function LentSections({ row }: { row: DeviceRow }) {
+function LentSections({ row, q }: { row: DeviceRow; q: Devices }) {
   const battery = row.node?.online ? row.node.battery : null;
   const lent = row.node?.lent_week;
   return (
     <>
-      <DeviceResources node={row.node} />
+      <DeviceResources node={row.node} row={row} q={q} />
       {lent && (
         <p className="flex items-center gap-2 text-xs text-muted">
           <ArrowRightLeft size={14} />
@@ -162,8 +162,8 @@ export function DevicePage({ row, q, back }: { row: DeviceRow; q: Devices; back:
           <Blockers row={row} q={q} />
           <LoginNeeds row={row} />
           <DeviceAccounts row={row} />
-          {row.master && <MachineSections row={row} />}
-          {!row.master && row.runner && <LentSections row={row} />}
+          {row.master && <MachineSections row={row} q={q} />}
+          {!row.master && row.runner && <LentSections row={row} q={q} />}
         </div>
       </Page>
     </ScrollFade>
