@@ -54,14 +54,6 @@ func TestDevicePairShowsTheDaemonsRefusal(t *testing.T) {
 	}
 }
 
-func TestNonInteractiveInviteNeedsBrowserCode(t *testing.T) {
-	r := founderRig(t)
-	out, errs, code := r.run(nil, "device", "join", "https://example.test/join/test", "--sign-in-only", "--non-interactive")
-	if code != 1 || out != "" || errs != "sign-in refused: Sign in first\n" {
-		t.Fatalf("join: stdout %q, stderr %q, exit %d", out, errs, code)
-	}
-}
-
 // device rename sends the device and its new name, and shows a refusal as it is.
 func TestDeviceRenameGoesThroughTheDaemon(t *testing.T) {
 	r := founderRig(t)

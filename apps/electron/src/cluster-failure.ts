@@ -19,7 +19,6 @@ const reasons: Partial<Record<string, string>> = {
   'A browser sign-in is already waiting': 'Sign-in already in progress',
   'Name needed': 'Name needed',
   'Not signed in': 'Not signed in',
-  'Sign in first': 'Sign in first',
   'Sign-in timed out': clusterMessages.signInTimeout,
   'This Mac is already in that cluster': clusterMessages.alreadyJoined,
   "This Mac is being made that cluster's main computer": 'Transfer in progress',

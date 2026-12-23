@@ -34,8 +34,7 @@ import { fakeAccount, serveAccount } from '#src/account-app.ts';
 
 /** hl's joins on an engine's home and the leave of an invite's membership, which asks the account server again for up to a minute. */
 const hlJoins = (hl: string) => ({
-  join: (link: string, home: string) =>
-    hlDevice(hl, { operation: 'join', home }, ['join', link, '--non-interactive']).then(() => undefined),
+  join: (link: string, home: string) => hlDevice(hl, { operation: 'join', home }, ['join', link]).then(() => undefined),
   leave: (home: string) => hlDevice(hl, { operation: 'leave', home }, ['leave']).then(() => undefined),
 });
 

@@ -46,12 +46,11 @@ type Joining struct {
 	Name, Look, DeviceName, Kind, Node, Machine string
 }
 
-// SignIn is how the joining device signs in with the invite: Code, the one-time code a browser sign-in gave the app; else a device code,
-// which Show is given to put before the person while it is asked. Without Show, a new sign-in needs Code.
+// SignIn is how the joining device signs in with the invite: Code, the one-time code a browser sign-in gave the app, which a new
+// sign-in needs.
 type SignIn struct {
 	Code     string
 	Verifier string // the PKCE verifier whose challenge started the browser sign-in that gave Code
-	Show     func(accountsrv.DeviceCode)
 }
 
 // ErrMainOffline is a join that can continue with the same sign-in when the main computer returns.
@@ -91,8 +90,8 @@ func signInOnce(home string, in Invite, s SignIn, kind string) (accountsrv.Kept,
 		}
 		return k, nil
 	}
-	if s.Code == "" && s.Show == nil {
-		return accountsrv.Kept{}, errors.New("Sign in first") //nolint:staticcheck // the Mac app matches this exact text
+	if s.Code == "" {
+		return accountsrv.Kept{}, errors.New("Sign in first") //nolint:staticcheck // shown to the person as it is
 	}
 	server := in.AccountServer
 	if server == "" {
@@ -162,31 +161,9 @@ func kindAt(kind string) string {
 	return "desktop"
 }
 
-// signInInvited is the account server's grant for a sign-in with the invite ticket: at once with s.Code, else by a device code shown
-// with s.Show and asked every interval until the person approves, refuses or it expires.
+// signInInvited is the account server's grant for a sign-in with the invite ticket and the one-time code a browser sign-in gave.
 func signInInvited(c *accountsrv.Client, ticket, kind, pub string, s SignIn) (accountsrv.Grant, error) {
-	if s.Code != "" {
-		return c.FinishSignIn(s.Code, s.Verifier, kind, pub, ticket)
-	}
-	dc, err := c.StartSignIn(kind)
-	if err != nil {
-		return accountsrv.Grant{}, err
-	}
-	s.Show(dc)
-	every := time.Duration(max(dc.Interval, 1)) * time.Second
-	until := time.Now().Add(time.Duration(max(dc.ExpiresIn, 60)) * time.Second)
-	for time.Now().Before(until) {
-		time.Sleep(every)
-		g, err := c.PollSignIn(dc.DeviceCode, kind, pub, ticket)
-		switch {
-		case accountsrv.Is(err, "authorization_pending"):
-		case accountsrv.Is(err, "slow_down"):
-			every += 5 * time.Second
-		case err == nil || accountsrv.Refused(err):
-			return g, err
-		}
-	}
-	return accountsrv.Grant{}, errors.New("the sign-in expired: open the invite link again")
+	return c.FinishSignIn(s.Code, s.Verifier, kind, pub, ticket)
 }
 
 // joinAsInvited calls person.join at the master over the relay, sealed to the owner machines' keys, and keeps the token it answers.

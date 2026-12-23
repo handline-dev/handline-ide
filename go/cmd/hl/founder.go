@@ -7,7 +7,6 @@ import (
 	"time"
 
 	"github.com/handline/handline/go/data/team"
-	"github.com/handline/handline/go/internal/accountsrv"
 	"github.com/handline/handline/go/internal/hlclient"
 	"github.com/handline/handline/go/kit/joined"
 	"github.com/handline/handline/go/kit/textsafe"
@@ -26,26 +25,9 @@ func device(c *hlclient.Client, args []string) (int, bool) {
 		return appAccount(c.Home, os.Stdin, os.Stdout), true
 	}
 	if len(args) >= 2 && args[0] == "join" {
-		p, ok := parse(args[2:], []string{"--name", "--code", "--code-verifier"}, []string{"--sign-in-only", "--non-interactive"}, nil)
+		p, ok := parse(args[2:], nil, nil, nil)
 		if !ok || len(p.pos) != 0 {
 			return 0, false
-		}
-		name, _ := p.opt("--name")
-		in, err := hlclient.ReadInvite(args[1])
-		if p.flags["--sign-in-only"] && (err != nil || name != "") { // a sign-in alone is an invite's, and names no one
-			return 0, false
-		}
-		if err == nil {
-			code, _ := p.opt("--code")
-			verifier, _ := p.opt("--code-verifier")
-			s := hlclient.SignIn{Code: code, Verifier: verifier, Show: showDeviceCode}
-			if p.flags["--non-interactive"] {
-				s.Show = nil
-			}
-			if p.flags["--sign-in-only"] {
-				return signInInvite(c.Home, in, s), true
-			}
-			return joinInvite(c.Home, in, name, s), true
 		}
 		return join(c.Home, args[1]), true
 	}
@@ -113,31 +95,6 @@ func join(home, link string) int {
 	return 0
 }
 
-// joinInvite is `hl device join <invite link> --name <name>`: this machine signs in with the invite, with s's code (a browser sign-in's
-// one-time code, --code, and its PKCE verifier, --code-verifier) or else a device code it prints, and joins the invited cluster over the relay as that person, named name on their
-// first device. The daemon here sets its board aside at its next start, as a join does.
-func joinInvite(home string, in hlclient.Invite, name string, s hlclient.SignIn) int {
-	node, err := joined.NodeID(home, nil)
-	if err != nil {
-		fmt.Fprintln(os.Stderr, err)
-		return 1
-	}
-	kind := "server"
-	if runtime.GOOS == "darwin" {
-		kind = "mac"
-	}
-	device := sysres.MachineName()
-	m, handle, err := hlclient.JoinInvite(home, in, s,
-		hlclient.Joining{Name: name, DeviceName: device, Kind: kind, Node: node, Machine: sysres.MachineID()})
-	if err != nil {
-		fmt.Fprintln(os.Stderr, "join refused:", err)
-		return 1
-	}
-	fmt.Printf("joined %s as @%s (%s, device %s), On: you can switch it Off in Cluster\n", line(orEmpty(in.Cluster)), line(handle), line(device), line(m.Device))
-	fmt.Println("restart the daemon here: its own board is set aside, unchanged, and a new one opens")
-	return 0
-}
-
 // leaveMembership is `hl device leave`: the app's Leave of a cluster this home joined by an invite ends the person's membership at the
 // account server from here, which the cluster's main computer may not be on to do.
 func leaveMembership(home string) int {
@@ -151,22 +108,6 @@ func leaveMembership(home string) int {
 	default:
 		fmt.Println("no membership to end: this home did not join by an invite")
 	}
-	return 0
-}
-
-// signInInvite is `hl device join <invite link> --sign-in-only`: joinInvite's sign-in alone, which prints the account's email for the
-// name step (`signed in as <email>`); a later `hl device join <invite link> --name <name>` joins with that sign-in.
-func signInInvite(home string, in hlclient.Invite, s hlclient.SignIn) int {
-	kind := "server"
-	if runtime.GOOS == "darwin" {
-		kind = "mac"
-	}
-	email, err := hlclient.SignInInvite(home, in, s, kind)
-	if err != nil {
-		fmt.Fprintln(os.Stderr, "sign-in refused:", err)
-		return 1
-	}
-	fmt.Printf("signed in as %s\n", line(email))
 	return 0
 }
 
@@ -195,8 +136,4 @@ func orEmpty(v any) any {
 		return ""
 	}
 	return v
-}
-
-func showDeviceCode(dc accountsrv.DeviceCode) {
-	fmt.Printf("sign in: open %s and enter %s\n", line(dc.VerifyURI), line(dc.UserCode))
 }

@@ -8,14 +8,14 @@ const childError = new Error('Command failed: /app/bin/hl device join https://ex
 test('a killed or signalled Join has fixed copy even if stderr contains a refusal', () => {
   for (const termination of [{ killed: true }, { signal: 'SIGTERM' as const }, { code: 'ETIMEDOUT' }]) {
     assert.equal(
-      deviceFailure('join', Object.assign(new Error(childError.message), termination), 'join refused: Sign in first'),
+      deviceFailure('join', Object.assign(new Error(childError.message), termination), 'join refused: Read /work/app.json'),
       'The main computer did not answer in time.',
     );
   }
 });
 
 test('device failures use a recognised refusal and never display the command or arbitrary stderr', () => {
-  assert.equal(deviceFailure('join', childError, 'earlier output\njoin refused: Sign in first\r\n'), 'Sign in first');
+  assert.equal(deviceFailure('join', childError, 'earlier output\njoin refused: Name needed\r\n'), 'Name needed');
   assert.equal(deviceFailure('join', childError, ''), clusterMessages.join);
   assert.equal(deviceFailure('join', childError, 'join refused: Read /work/app.json'), clusterMessages.join);
   assert.equal(deviceFailure('join', childError, 'join refused: Account user@example.com'), clusterMessages.join);
