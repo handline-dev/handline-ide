@@ -53,6 +53,15 @@ describe('modal', () => {
     expect(await p).toBe(false);
   });
 
+  it('an alert closes with OK, where a confirm keeps Confirm', async () => {
+    let p!: Promise<void>;
+    await act(async () => void (p = m.alert({ title: 'Saved' })));
+    await flush();
+    await act(async () => button('OK').click());
+    await p;
+    expect(dialogs()).toHaveLength(0);
+  });
+
   it('confirm with a call stays open, its button busy, until the call answers; a refusal is a toast', async () => {
     let fail!: (e: Error) => void;
     let p!: Promise<boolean>;

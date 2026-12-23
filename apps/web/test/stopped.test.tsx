@@ -48,3 +48,8 @@ it('a removed Mac opens Join over its own modal, which says where each link come
   expect(opened).toContain('Device link');
   expect(opened).toContain('Invite link');
 });
+
+it('a removal that names no cluster says its cluster', async () => {
+  await render(<Stopped text="" daemon={daemon('running')} removed cluster="" />);
+  expect(document.querySelector('[role="dialog"]')?.textContent).toContain('This Mac was removed from its cluster');
+});

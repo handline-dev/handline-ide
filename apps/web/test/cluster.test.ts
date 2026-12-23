@@ -318,4 +318,12 @@ describe('the page connect', () => {
     k.joined(null, { node: 'n-b', number: 3 });
     expect(k.get()).toMatchObject({ urls: ['ws://a/rpc'], last: 'ws://a/rpc', master: { node: 'n-b', number: 3 } });
   });
+
+  it('keeps the cluster name a hello said, across a restart, and ignores an empty one', () => {
+    const s = memory();
+    const k = new Machines(s, 'ws://a/rpc');
+    k.named('Amber Lake');
+    k.named('');
+    expect(new Machines(s, 'ws://a/rpc').get().cluster).toBe('Amber Lake');
+  });
 });

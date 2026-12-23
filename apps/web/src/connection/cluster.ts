@@ -24,6 +24,8 @@ export type Kept = {
   master: (MasterSays & { name: string }) | null;
   /** How many machines node.status lists; one Mac has two doors (loopback and its Tailscale name) but is one machine. */
   machines?: number;
+  /** The cluster's name, as its daemon last said it while connected; a removal names it once the daemon refuses. */
+  cluster?: string;
 };
 
 const KEY = 'machines';
@@ -262,6 +264,10 @@ export class Machines {
   /** A hello at `at` (null: over the relay) named this master. */
   joined(at: string | null, said: MasterSays): void {
     this.set({ ...this.k, last: at ?? this.k.last, master: higher(this.k.master, said) });
+  }
+  /** The cluster's name from a hello. */
+  named(cluster: string): void {
+    if (cluster && cluster !== this.k.cluster) this.set({ ...this.k, cluster });
   }
   /** node.status: every door, and the master's name. */
   seen(st: { master: { id: string; number: number }; nodes: Node[] }): void {

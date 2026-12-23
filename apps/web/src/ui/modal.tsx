@@ -59,7 +59,7 @@ type Entry = {
 };
 
 /** Default button text, in one place so a locale can replace it. */
-export const modalText = { ok: 'Confirm', cancel: 'Cancel', close: 'Close' };
+export const modalText = { ok: 'Confirm', read: 'OK', cancel: 'Cancel', close: 'Close' };
 
 /** Where a modal draws: the scope (a cluster) of the control last pressed, as scopeModals is told it, so its reads and writes go where
  * its opener's did. */
@@ -313,7 +313,7 @@ function Confirm({
 export function alert({
   title,
   message,
-  okText = modalText.ok,
+  okText = modalText.read,
 }: {
   title: ReactNode;
   message?: ReactNode;

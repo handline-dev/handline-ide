@@ -100,6 +100,7 @@ export function Connect({ children }: { children: ReactNode }) {
     return new Machines(storage, url);
   }, [storage, url]);
   const name = useSyncExternalStore(machines.subscribe, () => machines.get().master?.name ?? '');
+  const clusterName = useSyncExternalStore(machines.subscribe, () => machines.get().cluster ?? '');
   const several = useSyncExternalStore(machines.subscribe, () => (machines.get().machines ?? 1) > 1);
   const master = useMemo(() => ({ name, several }), [name, several]);
   const seen = useCallback(
@@ -129,6 +130,7 @@ export function Connect({ children }: { children: ReactNode }) {
       if (st === 'closed' && client.refusal?.gate === 'unpaired') refused(token);
       const said = st === 'open' ? masterOf(client.hello) : null;
       if (said) machines.joined(m.at(), said);
+      if (st === 'open') machines.named(client.hello?.capabilities.cluster?.name ?? '');
     });
     tellRetries(client);
     const s = new Store(client);
@@ -174,7 +176,7 @@ export function Connect({ children }: { children: ReactNode }) {
     const stopped = (
       <Stopped
         removed={!!removal}
-        cluster={removal?.cluster ?? name}
+        cluster={removal?.cluster || clusterName}
         who={removal?.by}
         when={dayOf(removal?.at)}
         text={`Can't connect to this Mac${pairFailure ? `: ${pairFailure}` : ''}`}
@@ -194,7 +196,15 @@ export function Connect({ children }: { children: ReactNode }) {
   }
   if (view === 'pair' && removal && !shell())
     return (
-      <Stopped text="" daemon={null} removed cluster={name} who={removal.by} when={dayOf(removal.at)} onJoin={() => setRemoval(null)} />
+      <Stopped
+        text=""
+        daemon={null}
+        removed
+        cluster={removal.cluster || clusterName}
+        who={removal.by}
+        when={dayOf(removal.at)}
+        onJoin={() => setRemoval(null)}
+      />
     );
   if (view === 'pair') return <Pair url={url} storage={storage} lost={lost} onPaired={setToken} />;
   return (
