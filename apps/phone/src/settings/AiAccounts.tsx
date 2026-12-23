@@ -6,6 +6,7 @@ import { Modal, Pressable, StyleSheet, View } from 'react-native';
 import { capital } from '@handline/app-core/shared';
 import { loginRunning } from '@handline/app-core/usage';
 import { useAccounts, useRead } from '@handline/app-data';
+import { useMe } from '@handline/app-react';
 import type { Account } from '@handline/client';
 import { CancelLogin } from '#src/login/LoginCard.tsx';
 import { needOf, leftOf, TOOL_TITLE, useAccountDevices, useAccountRead, useMay, useWeekTone } from '#src/settings/accounts.ts';
@@ -17,7 +18,8 @@ import { ToolMark } from '#src/ui/ToolMark.tsx';
 import { Txt } from '#src/ui/Txt.tsx';
 
 export function AiAccounts() {
-  const accounts = useAccounts().data?.accounts;
+  const me = useMe();
+  const accounts = useAccounts().data?.accounts.filter((a) => !a.person || a.person.key === me);
   const [adding, setAdding] = useState(false);
   if (!accounts) return null;
   return (
@@ -37,12 +39,12 @@ export function AiAccounts() {
 
 function AccountLine({ account: a }: { account: Account }) {
   const nav = useNavigation<Nav>();
-  const { names, target } = useAccountDevices(a);
+  const { target } = useAccountDevices(a);
   const { plan } = useAccountRead(a);
   const may = useMay(a);
   const out = a.login_state === 'needs_login';
   const running = loginRunning(a);
-  const sub = running ? 'Logging in…' : `${out ? 'Logged out' : (plan ?? 'Logged in')}${names ? ` · on ${names}` : ''}`;
+  const sub = running ? 'Logging in…' : `${out ? 'Logged out' : (plan ?? 'Logged in')}`;
   const end = running ? (
     may.login && <CancelLogin account={a} />
   ) : out ? (

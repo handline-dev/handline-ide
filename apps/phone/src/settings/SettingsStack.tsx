@@ -2,12 +2,17 @@
 import { createNativeStackNavigator, type NativeStackNavigationProp } from '@react-navigation/native-stack';
 import type { Screens } from '#src/shell/nav.ts';
 import { AccountScreen, AccountTitle } from '#src/settings/AccountScreen.tsx';
+import { DevicesScreen, PeopleScreen } from '#src/settings/ClusterLists.tsx';
+import { YouScreen } from '#src/settings/YouScreen.tsx';
 import { Settings } from '#src/settings/Settings.tsx';
 import { useTheme } from '#src/ui/theme.ts';
 
 // A type, as React Navigation asks: an interface is not a param list to it.
 export type SettingsScreens = {
   Home: undefined;
+  You: undefined;
+  People: undefined;
+  Devices: undefined;
   /** One AI account, by its name. */
   Account: { account: string };
 };
@@ -30,6 +35,9 @@ export function SettingsStack() {
       }}
     >
       <Stack.Screen name="Home" component={Settings} options={{ headerShown: false }} />
+      <Stack.Screen name="You" component={YouScreen} options={{ headerBackTitle: 'Settings', title: 'You' }} />
+      <Stack.Screen name="People" component={PeopleScreen} options={{ headerBackTitle: 'Settings', title: 'People' }} />
+      <Stack.Screen name="Devices" component={DevicesScreen} options={{ headerBackTitle: 'Settings', title: 'Devices' }} />
       <Stack.Screen
         name="Account"
         component={AccountScreen}

@@ -3,20 +3,24 @@ import { Check } from 'lucide-react-native';
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { ActivityIndicator, Alert, AppState, Linking, ScrollView, StyleSheet, Switch, View } from 'react-native';
 import { useRead, useWrite } from '@handline/app-data';
+import { useMe } from '@handline/app-react';
+import { ChevronRight } from 'lucide-react-native';
+import type { SettingsNav } from '#src/settings/SettingsStack.tsx';
 import { Link } from '#link';
 import type { NoticeLeave } from '#src/native.ts';
 import { clusters } from '#src/shell/session.ts';
 import { saidBy, type Cluster } from '#src/clusters.ts';
 import { withCamera } from '#src/join/joining.ts';
 import { LEAVING } from '#src/join/words.ts';
-import { AiAccounts } from '#src/settings/AiAccounts.tsx';
 import { Group, Label, Line } from '#src/settings/Group.tsx';
 import { SheetHead } from '#src/ui/SheetHead.tsx';
 import { SIDE, useTheme } from '#src/ui/theme.ts';
 
 /** The clusters this phone joined: which one it shows, another to join, and the way out. */
 export function Settings() {
-  const nav = useNavigation();
+  const nav = useNavigation<SettingsNav>();
+  const me = useMe();
+  const mine = useRead('people.list', {}).data?.people.find((p) => p.key === me);
   const theme = useTheme();
   const { list } = useSyncExternalStore(clusters.subscribe, clusters.snapshot);
   const [busy, setBusy] = useState('');
@@ -43,6 +47,15 @@ export function Settings() {
     <View style={[s.sheet, { backgroundColor: theme.dark ? theme.bg : theme.raised }]}>
       <SheetHead title="Settings" close={() => nav.goBack()} ground={theme.dark ? theme.raised : theme.bg} />
       <ScrollView contentContainerStyle={s.groups}>
+        <Group>
+          <Line
+            label={mine?.display_name ?? 'You'}
+            sub={mine?.account?.email}
+            end={<ChevronRight size={16} color={theme.hint} />}
+            onPress={() => nav.navigate('You')}
+            last
+          />
+        </Group>
         <View>
           <Label text="CLUSTER" />
           <Group>
@@ -59,7 +72,19 @@ export function Settings() {
             <Line label="Join a cluster" tone="link" onPress={join} last />
           </Group>
         </View>
-        {picked && <AiAccounts />}
+        {picked && (
+          <Group>
+            {(['People', 'Devices'] as const).map((to) => (
+              <Line
+                key={to}
+                label={to}
+                end={<ChevronRight size={16} color={theme.hint} />}
+                onPress={() => nav.navigate(to)}
+                last={to === 'Devices'}
+              />
+            ))}
+          </Group>
+        )}
         {picked && <Notices />}
         {picked && (
           <Group>
