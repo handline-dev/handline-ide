@@ -144,14 +144,14 @@ func (e *Env) hireTemps(q db.Q, agent string, now int64) {
 	}
 }
 
-// landsFor is whether agent is the land_by agent of its workspace.
+// landsFor is whether agent is one of the land_by agents of its workspace.
 func landsFor(q db.Q, agent string) bool {
 	rules, _, err := team.AgentRules(q, agent)
 	check(err)
 	for _, r := range rules {
 		if r.Key == team.RuleLandBy {
 			who, _ := r.Value.(string)
-			return who == agent
+			return team.Lands(who, agent)
 		}
 	}
 	return false

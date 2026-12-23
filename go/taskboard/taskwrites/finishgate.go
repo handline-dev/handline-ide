@@ -72,7 +72,7 @@ func finishGate(tx *sql.Tx, tid int64, by, to string, s screenRead, record bool)
 	if actor.IsPerson(to) || !goesToLandBy(tx, tid, to) {
 		return gate{}, nil
 	}
-	landBy, err := landByOf(tx, tid)
+	landBy, err := landerOf(tx, tid, to, s)
 	if err != nil {
 		return gate{}, err
 	}

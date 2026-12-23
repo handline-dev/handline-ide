@@ -126,3 +126,37 @@ func TestAPushWhoseCommitCannotBeToldTellsTheCheckSo(t *testing.T) {
 		t.Fatalf("the check was told %q, want %q", tip, PushTipUnknown)
 	}
 }
+
+// Where land_by names two agents, each lands the repository of its own folder: a push in another repository is refused and names the
+// right lander; a repository none of them holds is open to both.
+func TestLandGuardLetsEachLanderPushItsOwnRepository(t *testing.T) {
+	git := func(dir string, args ...string) string {
+		switch strings.Join(args, " ") {
+		case "symbolic-ref -q refs/remotes/origin/HEAD":
+			return "refs/remotes/origin/main\n"
+		case "rev-parse -q --verify refs/remotes/origin/main^{commit}":
+			return "sha\n"
+		case "rev-parse --path-format=absolute --git-common-dir":
+			return strings.TrimSuffix(dir, "/wt") + "/.git\n"
+		case "rev-parse --verify --quiet --end-of-options HEAD^{commit}":
+			return "tip\n"
+		}
+		return ""
+	}
+	rules := Land{By: "a1,a2", Folders: map[string]string{"a1": "/app", "a2": "/server"}}
+	for _, c := range []struct{ name, agent, cwd, deny string }{
+		{"the app's lander in the app", "a1", "/app", ""},
+		{"the app's lander in a worktree of the app", "a1", "/app/wt", ""},
+		{"the server's lander in the server", "a2", "/server", ""},
+		{"the app's lander in the server", "a1", "/server", "only a2 pushes"},
+		{"the server's lander in the app", "a2", "/app", "only a1 pushes"},
+		{"another agent in the server", "a3", "/server", "only a2 pushes"},
+		{"either lander in a repository neither holds", "a2", "/other", ""},
+		{"another agent in a repository neither holds", "a3", "/other", "only a1 or a2 pushes"},
+	} {
+		got := LandGuard("Bash", map[string]any{"command": "git push origin HEAD:main"}, c.agent, c.cwd, rules, git, nil)
+		if (c.deny == "") != (got == "") || !strings.Contains(got, c.deny) {
+			t.Errorf("%s: %q", c.name, got)
+		}
+	}
+}

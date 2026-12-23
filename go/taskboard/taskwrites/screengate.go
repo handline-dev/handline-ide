@@ -21,6 +21,7 @@ import (
 // screenRead is a finish's change as read before its handoff, with how it stands as a fix.
 type screenRead struct {
 	repo   string // the folder of the agent's workspace the change was read in: its own, else the first other one that holds it
+	lander string // the land_by agent that lands that repository, "" while the finish is no handoff to one
 	change gitrun.Change
 	screen bool
 	// fix is whether the change (over the OK'd one, okTip, when there is one: only its screen lines, landok.Holds) only edits existing
@@ -48,10 +49,27 @@ func goesToLandBy(q db.Q, tid int64, to string) bool {
 		return false
 	}
 	dest, err := paths.TakesTask(q, to, tid)
-	return err == nil && dest == landBy
+	return err == nil && team.Lands(landBy, dest)
 }
 
-// landByOf is the land_by agent of the workspace task tid's owner is in, "" for none.
+// routedTo is where a finish handed to `to` goes: the agent that lands the change's repository, else `to`.
+func (s screenRead) routedTo(to string) string {
+	if s.lander != "" {
+		return s.lander
+	}
+	return to
+}
+
+// landerOf is the lander the finish of task tid handed to `to` reaches, its change s read: the land_by agent whose folder holds the
+// repository of the change, else the land_by agent `to` is (a seat of it included). "" when `to` is none.
+func landerOf(tx db.Q, tid int64, to string, s screenRead) (string, error) {
+	if s.lander != "" {
+		return s.lander, nil
+	}
+	return paths.TakesTask(tx, to, tid)
+}
+
+// landByOf is the land_by value of the workspace task tid's owner is in: the agents that land its repositories, "" for none.
 func landByOf(q db.Q, tid int64) (string, error) {
 	return ruleOf(q, tid, team.RuleLandBy)
 }
@@ -81,10 +99,6 @@ func rulesOf(q db.Q, tid int64) ([]team.KeptRule, error) {
 	return rules, err
 }
 
-func commonDir(dir string) string {
-	return strings.TrimSpace(gitrun.Run(dir, "rev-parse", "--path-format=absolute", "--git-common-dir").Stdout)
-}
-
 // readScreen reads task tid's change for agent's finish (readFinish, branch the one it names) when `to` is the task's land_by agent; the
 // zero screenRead otherwise, or when there is no change (which no OK is then bound to). A change that cannot be read is held as screen
 // work that is no fix: the gate fails closed.
@@ -92,6 +106,15 @@ func readScreen(q db.Q, home, agent string, tid int64, to, branch string) screen
 	if !goesToLandBy(q, tid, to) {
 		return screenRead{}
 	}
+	s := readChange(q, home, agent, tid, branch)
+	if landBy, err := landByOf(q, tid); err == nil {
+		s.lander = team.NewRosterOn(q, home).LanderFor(landBy, s.repo)
+	}
+	return s
+}
+
+// readChange is readScreen for a finish that goes to a land_by agent.
+func readChange(q db.Q, home, agent string, tid int64, branch string) screenRead {
 	repos := team.NewRoster(home).Repos(agent)
 	if len(repos) == 0 {
 		held, _ := landok.Holds(q, "", tid, gitrun.Change{}) // no change to read: an OK covers it

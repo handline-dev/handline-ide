@@ -354,14 +354,18 @@ func (r *rig) owner(tid int64) string {
 // Landing is serial: a task for its workspace's land_by agent mid-turn waits for it, and no seat of it is hired; land_by naming another
 // agent leaves the hire as it was.
 func TestTheLandByAgentGetsNoTemp(t *testing.T) {
-	for _, landBy := range []string{"alice", "bob"} {
+	for _, landBy := range []string{"alice", "bob", "bob,alice"} { // the last names two landers, alice one of them
 		r, temps, first, second := tempRig(t, false)
 		ws, ok, err := team.WorkspaceID(r.DB, "alice")
 		r.must(err)
 		if !ok {
 			t.Fatal("no workspace alice")
 		}
-		r.must(team.SetRule(r.DB, ws, team.RuleLandBy, r.k(landBy), "p1", 1))
+		var keys []string
+		for _, n := range strings.Split(landBy, ",") {
+			keys = append(keys, r.k(n))
+		}
+		r.must(team.SetRule(r.DB, ws, team.RuleLandBy, strings.Join(keys, ","), "p1", 1))
 		hold, _ := r.ForTemps(r.DB, r.k("carol"), r.k("alice"))
 		r.must(r.SweepTaskQueue(r.clock))
 		if landBy == "bob" {

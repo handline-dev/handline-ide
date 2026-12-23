@@ -47,7 +47,7 @@ func replaceReady(tx *sql.Tx, t *task, r *db.Review, by, to string, s screenRead
 	if s.change.ID == r.Content {
 		return "", false, refusal(fmt.Sprintf("T%d: this result is already the one Ready", tid))
 	}
-	landBy, err := landByOf(tx, tid)
+	landBy, err := landerOf(tx, tid, to, s)
 	return landBy, true, err
 }
 

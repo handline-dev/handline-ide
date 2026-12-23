@@ -119,6 +119,12 @@ func landGuard(c *hlclient.Client, agent, tool string, input any, cwd string) st
 		return ""
 	}
 	var rules session.Land
+	if folders, ok := got["land_folders"].(map[string]any); ok {
+		rules.Folders = map[string]string{}
+		for who, f := range folders {
+			rules.Folders[who], _ = f.(string)
+		}
+	}
 	for _, r := range list(got, "rules") {
 		v, _ := r["value"].(string)
 		switch str(r, "key") {

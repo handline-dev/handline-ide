@@ -104,14 +104,20 @@ func (e *Env) ruleValue(q db.Q, ws int64, key string, raw any) (value any, field
 			}
 		}
 	case key == team.RuleLandBy && value != "":
-		who := value.(string)
-		k, err := addr.Resolve(q, addr.Who{Workspace: ws}, who)
-		if _, refused := errors.AsType[*addr.Refusal](err); refused || (err == nil && actor.KindOf(k) != actor.Agent) {
-			return nil, "value", "no agent " + who, nil
-		} else if err != nil {
-			return nil, "", "", err
+		var keys []string
+		for _, who := range team.Landers(value.(string)) {
+			k, err := addr.Resolve(q, addr.Who{Workspace: ws}, who)
+			if _, refused := errors.AsType[*addr.Refusal](err); refused || (err == nil && actor.KindOf(k) != actor.Agent) {
+				return nil, "value", "no agent " + who, nil
+			} else if err != nil {
+				return nil, "", "", err
+			}
+			keys = append(keys, k)
 		}
-		value = k
+		if len(keys) == 0 {
+			return nil, "value", "no agent in " + value.(string), nil
+		}
+		value = strings.Join(keys, ",")
 	}
 	return value, "", "", nil
 }

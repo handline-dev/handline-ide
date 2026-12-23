@@ -137,3 +137,28 @@ func TestARulesAskThatIsNoLongerTrueIsNotSet(t *testing.T) {
 		t.Fatalf("%+v", k)
 	}
 }
+
+// land_by names several agents, each kept as its key; one that is no agent refuses the whole value.
+func TestHlProposeRulesLandByNamesSeveralLanders(t *testing.T) {
+	t.Parallel()
+	r := newRig(t)
+	_, kid := bobWithKid(t, r)
+	if _, err := team.NewRoster(r.home).Register("bob/pal", team.RegisterOpts{Role: "r"}); err != nil {
+		t.Fatal(err)
+	}
+	pal := r.who("bob/pal")
+	ws, _, _ := team.WorkspaceID(r.db, "bob")
+	n, v := proposeRules(t, r, "bob", `{"land_by":"kid, pal"}`)
+	if want := "land_by: (none) -> kid, pal"; v["diff"] != want {
+		t.Fatalf("%v, want %q", v["diff"], want)
+	}
+	if d := r.decide(n, "approve", fmt.Sprint(v["subject"]), "rd"); d["result"] == nil {
+		t.Fatalf("%v", d)
+	}
+	if k := rule(t, r, ws, "land_by"); k == nil || team.RuleText(k.Value) != kid+","+pal {
+		t.Fatalf("%+v", k)
+	}
+	if m := r.callAs("alice", "proposal.propose", `{"kind":"rules","args":{"name":"bob","sets":{"land_by":"kid,nobody"}},"why":"x","request_id":"pn"}`); m["error"] == nil {
+		t.Fatalf("a lander that is no agent was taken: %v", m)
+	}
+}

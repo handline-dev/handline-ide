@@ -123,6 +123,7 @@ func handoffMethod(home string, tell Teller) func(*rpc.Conn, map[string]any) (an
 			if screen, err = finishScreen(c.Server().DB, home, me, tid, to, p); err != nil {
 				return nil, err
 			}
+			to = screen.routedTo(to)
 		}
 		var tests map[string]foundTest // each test answer as the change shows it: read before the write
 		if len(given) > 0 {

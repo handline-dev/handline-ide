@@ -319,7 +319,7 @@ func (l *Launcher) launchArgs(site *Site, m machine, drv cli.Agent, agent string
 		trusted = l.TrustedEnvironment(cwd, confined.Lifted)
 	}
 	landPush := ""
-	if l.held(agent).LandBy == agent {
+	if team.Lands(l.held(agent).LandBy, agent) {
 		landPush = gitrun.DefaultBranch(cwd) // a runner's folder is asked there
 	}
 	mcp := team.MCPConfigArgs(b.cfg)

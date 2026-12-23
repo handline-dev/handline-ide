@@ -335,7 +335,11 @@ func (k *KeptBlocks) Block(name string) string {
 	}
 	for i, r := range rules {
 		if who, isText := r.Value.(string); isText && r.Key == RuleLandBy {
-			rules[i].Value = addr.For(k.Q, "", who) // the agents read its name
+			names := Landers(who)
+			for j, n := range names {
+				names[j] = addr.For(k.Q, "", n) // the agents read its names
+			}
+			rules[i].Value = strings.Join(names, ", ")
 		}
 	}
 	k.last[name] = RulesBlock(rules)
@@ -347,7 +351,7 @@ type Held struct {
 	Deny      []string
 	ModeMax   string // "" for no rule
 	ModeSetBy string
-	LandBy    string // the one agent that pushes to a default branch, "" for no rule
+	LandBy    string // the agents that push to a default branch, each its own repository, comma-separated; "" for no rule
 }
 
 // HeldFor is the tools_deny, mode_max and land_by in force for workspace ws.

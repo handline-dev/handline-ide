@@ -286,3 +286,8 @@ func FilesNamed(repo, rev, name string) (map[string]string, error) {
 	}
 	return out, nil
 }
+
+// CommonDir is the git directory dir's repository shares with all its worktrees, absolute; "" when dir is in none.
+func CommonDir(dir string) string {
+	return strings.TrimSpace(Run(dir, "rev-parse", "--path-format=absolute", "--git-common-dir").Stdout)
+}

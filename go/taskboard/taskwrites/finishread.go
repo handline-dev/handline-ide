@@ -68,7 +68,7 @@ func readFinish(q db.Q, agent string, tid int64, repos []string, branch string) 
 	if wt := handoff.WorktreePath(recorded); wt != "" {
 		repo, dir = wt, wt
 		for _, r := range repos {
-			if commonDir(r) == commonDir(wt) {
+			if gitrun.CommonDir(r) == gitrun.CommonDir(wt) {
 				repo = r
 				break
 			}

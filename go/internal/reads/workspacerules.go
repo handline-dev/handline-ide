@@ -37,10 +37,14 @@ func (e *Env) workspaceRules(c *rpc.Conn, params map[string]any) (any, error) {
 		return nil, err
 	}
 	out := []any{}
+	res := map[string]any{}
 	for _, r := range rules {
+		if v, _ := r.Value.(string); r.Key == team.RuleLandBy && len(team.Landers(v)) > 1 {
+			res["land_folders"] = team.NewRosterOn(e.DB, e.Home).LanderFolders(v) // where each lands: a push is allowed to its repository's lander
+		}
 		out = append(out, map[string]any{"key": r.Key, "value": r.Value, "on": team.RuleOn(r.Value), "source": r.Source, "set_by": r.SetBy, "set_at": r.SetAt})
 	}
-	res := map[string]any{"rules": out}
+	res["rules"] = out
 	if named {
 		text, err := team.RulesText(e.DB, actor.Key(actor.Workspace, ws))
 		if err != nil {

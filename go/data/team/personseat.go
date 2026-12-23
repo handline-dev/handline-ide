@@ -160,7 +160,7 @@ func exists(q db.Q, id int64) bool {
 	return q.QueryRow("SELECT COUNT(*) FROM agents WHERE id = ?", id).Scan(&n) == nil && n > 0
 }
 
-// landsFor is whether agent is its workspace's land_by agent.
+// landsFor is whether agent is one of its workspace's land_by agents.
 func landsFor(q db.Q, agent string) (bool, error) {
 	rules, _, err := AgentRules(q, agent)
 	if err != nil {
@@ -169,7 +169,7 @@ func landsFor(q db.Q, agent string) (bool, error) {
 	for _, r := range rules {
 		if r.Key == RuleLandBy {
 			who, _ := r.Value.(string)
-			return who == agent, nil
+			return Lands(who, agent), nil
 		}
 	}
 	return false, nil

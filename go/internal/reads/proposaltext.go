@@ -303,7 +303,11 @@ func changeLines(it flat) []string {
 		ref := func(k, v string) string { // land_by is kept as the agent's key
 			if k == team.RuleLandBy {
 				who, tail := strings.CutSuffix(v, team.FromMachine)
-				v = addr.Ref(who)
+				names := team.Landers(who)
+				for i, n := range names {
+					names[i] = addr.Ref(n)
+				}
+				v = strings.Join(names, ", ")
 				if tail {
 					v += team.FromMachine
 				}

@@ -3,6 +3,7 @@ package session
 import (
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -11,7 +12,37 @@ import (
 
 // Land is the two kept rules about landing work: who alone may push to a repo's default branch, and the command a push there must pass.
 // Empty is no rule.
-type Land struct{ By, Check string }
+//
+// By is one agent or several, comma-separated: each lands the repository of its own folder (Folders, by agent), so a push is allowed only to
+// the lander of the repository it is run in. A repository none of them holds is open to every one of them.
+type Land struct {
+	By, Check string
+	Folders   map[string]string
+}
+
+// landersFor are the agents that may push to the default branch of the repository dir is in: the one whose folder is in it, else every
+// lander By names.
+func (l Land) landersFor(git Git, dir string) []string {
+	var all []string
+	for _, w := range strings.Split(l.By, ",") {
+		if w = strings.TrimSpace(w); w != "" {
+			all = append(all, w)
+		}
+	}
+	if len(all) < 2 {
+		return all
+	}
+	common := func(d string) string {
+		return strings.TrimSpace(git(d, "rev-parse", "--path-format=absolute", "--git-common-dir"))
+	}
+	here := common(dir)
+	for _, w := range all {
+		if f := l.Folders[w]; f != "" && here != "" && common(f) == here {
+			return []string{w}
+		}
+	}
+	return all
+}
 
 // Git is what LandGuard asks of the repo a push is run in: the output of `git args...` in dir, "" when it fails.
 type Git func(dir string, args ...string) string
@@ -165,8 +196,8 @@ func LandGuard(tool string, toolInput any, agent, cwd string, rules Land, git Gi
 		if branch == "" {
 			continue
 		}
-		if rules.By != "" && agent != rules.By {
-			return fmt.Sprintf("Refused: land_by says only %s pushes to %s in this workspace. Hand the branch to it with hl task handoff.", rules.By, branch)
+		if landers := rules.landersFor(git, p.dir); rules.By != "" && !slices.Contains(landers, agent) {
+			return fmt.Sprintf("Refused: land_by says only %s pushes to %s in this repository. Hand the branch to it with hl task handoff.", strings.Join(landers, " or "), branch)
 		}
 		if rules.Check != "" && !checked[p.dir+" "+tip] {
 			checked[p.dir+" "+tip] = true
