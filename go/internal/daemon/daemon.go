@@ -178,7 +178,7 @@ type Daemon struct {
 	pause  pauseClock         // the founder's pause of new work: its until tells the status topic
 	health healthWatch        // the health the status topic was last told
 	hclock *reads.HealthClock // since when health has had its level, for every server
-	// headless is whether a terminal runs a Chat session now, as agent.open_terminal tells it: for the agent rows' session_mode_now.
+	// headless is whether a terminal runs a Chat session now, as agent.get tells it: for the agent rows' session_mode_now.
 	headless          func(agent, handle string) bool
 	tally             rpc.Tally     // the calls both servers answer, logged each minute (tallyLoop)
 	enrollMu          sync.Mutex    // one machine registers at the account server at a time (relayEnroll)
@@ -519,7 +519,7 @@ func (d *Daemon) writeRegistrars() []func(*rpc.Server) {
 				env := d.cfg.Session()
 				env.Emit = d.operationEvent
 				typing := d.typing()
-				env.InterruptTerminal, env.Term = typing.PressEsc, typing.Term // Term: agent.open_terminal tells a Chat session by it
+				env.InterruptTerminal, env.Term = typing.PressEsc, typing.Term // Term: tells a Chat session by it
 				sessionrpc.Register(s, env)
 			}
 		},

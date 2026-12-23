@@ -16,7 +16,7 @@ import (
 // Emit puts one event on a topic (stream_log), for access.changed.
 type Emit func(topic, typ string, data map[string]any) error
 
-// Register adds access.grant, access.revoke, access.list and access.rule_remove. live gives the agent's running session a folder at once and says whether it
+// Register adds access.grant, access.list and access.rule_remove. live gives the agent's running session a folder at once and says whether it
 // did (nil never does); a grant it did not give applies from the next session.
 func Register(srv *rpc.Server, home string, emit Emit, live func(agent, dir string) bool) {
 	srv.Register("access.grant", rpc.Method{Waits: true, Handler: func(c *rpc.Conn, p map[string]any) (any, error) {
@@ -59,16 +59,6 @@ func Register(srv *rpc.Server, home string, emit Emit, live func(agent, dir stri
 		}
 		out["applies_from"] = "now"
 		return out, nil
-	}})
-	srv.Register("access.revoke", rpc.Method{Handler: func(c *rpc.Conn, p map[string]any) (any, error) {
-		agent, path, err := agentPath(home, p)
-		if err != nil {
-			return nil, err
-		}
-		return changed(c, home, emit, agent, func(tx *sql.Tx) (map[string]any, error) {
-			removed, err := Remove(tx, agent, path)
-			return map[string]any{"accepted": true, "removed": removed}, err
-		})
 	}})
 	srv.Register("access.list", rpc.Method{Handler: func(c *rpc.Conn, p map[string]any) (any, error) {
 		agent, err := agentNamed(home, p)

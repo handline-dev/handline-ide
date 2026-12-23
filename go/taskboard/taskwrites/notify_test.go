@@ -23,15 +23,11 @@ func TestAnyoneChangesATaskAndItsOpenerAndAssigneeAreTold(t *testing.T) {
 		rpcLine(3, "task.discard", `"task":1,"reason":"not needed"`),
 		rpcLine(4, "task.queue", `"tasks":[2]`),
 		rpcLine(5, "task.reopen", `"task":3,"note":"it was wrong"`),
-		rpcLine(6, "task.merge", `"into":4,"tasks":[5]`),
-		rpcLine(7, "task.withdraw", `"task":6`))
-	for i := 0; i < 5; i++ {
+		rpcLine(6, "task.merge", `"into":4,"tasks":[5]`))
+	for i := range r {
 		if r[i]["result"] == nil {
 			t.Fatalf("%d: a stranger may: %v", i, r[i])
 		}
-	}
-	if !strings.Contains(errText(r[5]), "only they withdraw it") {
-		t.Fatalf("a withdraw has no reason, so it stays the asker's: %v", r[5])
 	}
 	toldOf := func(text string) string {
 		var to []string

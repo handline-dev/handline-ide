@@ -6,7 +6,7 @@ import (
 	"github.com/handline/handline/go/data/team/teamtest"
 )
 
-// agent.get's session_mode_now is how the open session runs now, from the check agent.open_terminal makes: null with none open, chat
+// agent.get's session_mode_now is how the open session runs now: null with none open, chat
 // while its terminal is headless, terminal otherwise, and terminal after Open terminal even while the setting in force says chat.
 func TestAgentGetSaysHowTheOpenSessionRunsNow(t *testing.T) {
 	t.Parallel()

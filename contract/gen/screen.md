@@ -8,7 +8,6 @@ A method marked write takes a required `request_id`. Framing, roles, errors and 
 | `screen.attach` | member |  | `agent`, `source` | `ScreenSnapshot` | `not_found`, `bad_request`, `refused` | state | not cached |
 | `screen.detach` | member |  | `agent`, `source` | `object` | `bad_request` |  | not cached |
 | `screen.take` | member | yes | `agent`, `source`, `force?`, `request_id` | `Accepted & {holder}` | `refused`, `bad_request` | role, input_holder, state | decided: take over |
-| `screen.release` | member | yes | `agent`, `source`, `request_id` | `Accepted & {holder}` | `refused`, `bad_request` | role, input_holder, state | decided: give back |
 | `screen.close` | member | yes | `agent`, `source`, `request_id` | `Accepted` | `refused`, `bad_request` | role, input_holder, state | decided: close |
 | `screen.input` | member | yes | `agent`, `source`, `event`, `request_id` | `Accepted` | `refused`, `bad_request` | role, input_holder, state, unsupported | uncached: key |
 | `screen.act` | agent |  | `source`, `kind`, `box?` | `Accepted` | `refused`, `bad_request` | role, input_holder | not cached |
@@ -24,11 +23,7 @@ Stop watching a source. Nothing to end is not an error. The holder's last watch 
 
 ### `screen.take`
 
-Become the one who drives the source; while you hold it the agent's own use of it is refused. On another person's agent it acts on the caller's own seat of it (a person's own, or for an agent the seat of the person it acts for), which serves them on their accounts. Only a connection that watches the source takes it (else refused, gate state). Taking one you hold already is accepted. The hold is kept in the daemon's memory: a daemon that starts again holds nothing. It ends when its holder gives it back (screen.release) or no longer watches the source, or when the source goes away. An agent's browser that is the app's web tab is held as the tab: the same hold as the person pressing or typing in it in the app, shown to the app (webtab_holder), which pauses the agent there too; a hold taken in the app is given back by the same person here.
-
-### `screen.release`
-
-Give the source you hold back to its agent, which goes on using it. On another person's agent it acts on the caller's own seat of it (a person's own, or for an agent the seat of the person it acts for), which serves them on their accounts. The caller's hold (screen.take, or a press in the app's web tab the agent drives) ends once the password fields they typed into are emptied; one that cannot be emptied stays held, refused, gate state. Watchers are told screen_holder, an agent turned away meanwhile hears it may go on, and agent.changed drops the holder from AgentView.screens. One nobody holds is accepted too. While another person or device holds it, it is refused, gate input_holder. It needs no watch.
+Become the one who drives the source; while you hold it the agent's own use of it is refused. On another person's agent it acts on the caller's own seat of it (a person's own, or for an agent the seat of the person it acts for), which serves them on their accounts. Only a connection that watches the source takes it (else refused, gate state). Taking one you hold already is accepted. The hold is kept in the daemon's memory: a daemon that starts again holds nothing. It ends when its holder no longer watches the source, or when the source goes away. An agent's browser that is the app's web tab is held as the tab: the same hold as the person pressing or typing in it in the app, shown to the app (webtab_holder), which pauses the agent there too; a hold taken in the app is given back by the same person here.
 
 ### `screen.close`
 

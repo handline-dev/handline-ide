@@ -222,44 +222,6 @@
    ]
   },
   {
-   "name": "task.withdraw.no_such_task",
-   "spec": "task.withdraw",
-   "about": "Withdrawing a task that does not exist is not_found.",
-   "as": "founder",
-   "steps": [
-    {
-     "send": {
-      "jsonrpc": "2.0",
-      "id": 1,
-      "method": "hello",
-      "params": {
-       "client": "conformance/1",
-       "protocol": 1,
-       "key": "{{founder_key}}"
-      }
-     },
-     "result": {}
-    },
-    {
-     "send": {
-      "jsonrpc": "2.0",
-      "id": 2,
-      "method": "task.withdraw",
-      "params": {
-       "task": 999999,
-       "request_id": "conf-1"
-      }
-     },
-     "error": {
-      "code": -32001,
-      "data": {
-       "code": "not_found"
-      }
-     }
-    }
-   ]
-  },
-  {
    "name": "task.discard.no_such_task",
    "spec": "task.discard",
    "about": "Discarding a task that does not exist is not_found.",

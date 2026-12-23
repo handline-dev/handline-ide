@@ -655,8 +655,7 @@ def holder_is(home: Path, agent: str, chat: bool, until: float) -> bool:
 
 
 def chat_mode(r: Run, home: Path) -> None:
-    """Chat or Terminal: Open terminal on an idle Chat agent resumes its conversation in its terminal, a turn there, a handoff back to
-    Chat, a setting change between turns each way, and Open terminal during a turn moving it once the turn ends."""
+    """Chat or Terminal: a setting change between turns moves a Chat agent's conversation to its terminal and back, the same conversation."""
     d, a = r.d, r.agent
     d.set_agent(a, session_mode="chat", mode="auto")
     t = time.time()
@@ -677,22 +676,6 @@ def chat_mode(r: Run, home: Path) -> None:
         r.record({"step": name, "paced_by": "daemon", "result": "pass" if there and before and after and after[-1] == before[-1] else "FAIL",
                   "seconds": round(time.time() - t, 2), "note": f"{note}sessions {before[-1:]} -> {after[-1:]}"})
 
-    before, t = session_ids(home, a), time.time()
-    got = d.write("agent.open_terminal", {"agent": a})
-    moved("Open terminal while idle: the same conversation in its terminal", before, False, t, f"said {got.get('said')!r}; ")
-    pong(r, a, "What was the code word? Reply with it alone.", "MELON", "a turn in the terminal")
-    r.s.wait(time.time() - 1, agent_changed(a, "idle"), time.time() + MODEL_S)
-
-    before, t = session_ids(home, a), time.time()
-    d.write("session.compact", {"agent": a})
-    new_session(home, a, before, time.time() + MODEL_S + SLOW_S)
-    pong(r, a, "Reply with the single word FRESH.", "FRESH", "handoff")
-    r.record({"step": "handoff: the next session is back in Chat", "paced_by": "daemon",
-              "result": "pass" if holder_is(home, a, True, time.time() + 10) and session_ids(home, a)[-1:] != before[-1:] else "FAIL",
-              "seconds": round(time.time() - t, 2)})
-    r.s.wait(time.time() - 1, agent_changed(a, "idle"), time.time() + MODEL_S)
-    time.sleep(2)
-
     for mode, chat in (("terminal", False), ("chat", True)):
         before, t = session_ids(home, a), time.time()
         d.set_agent(a, session_mode=mode)
@@ -700,20 +683,6 @@ def chat_mode(r: Run, home: Path) -> None:
         pong(r, a, f"Reply with the single word {mode.upper()}.", mode.upper(), f"a turn after the move to {mode}")
         r.s.wait(time.time() - 1, agent_changed(a, "idle"), time.time() + MODEL_S)
         time.sleep(2)
-
-    before, t = session_ids(home, a), time.time()
-    d.write("chat.send", {"agent": a, "body": "Run the Bash command `sleep 15`, then reply with the single word SLEPT."})
-    if not r.s.wait(t, agent_changed(a, "running"), t + MODEL_S):
-        r.fail("Open terminal during a turn", "the turn never ran")
-        return
-    time.sleep(3)
-    got = d.write("agent.open_terminal", {"agent": a})
-    still = chat_socket(home, a).exists()
-    slept = r.s.wait(t, said(a, "SLEPT"), t + MODEL_S)
-    r.record({"step": "Open terminal during a turn: answered at once, the turn left to end", "paced_by": "daemon",
-              "result": "pass" if "when its turn ends" in (got.get("said") or "") and still and slept else "FAIL", "seconds": None,
-              "note": f"said {got.get('said')!r}"})
-    moved("Open terminal during a turn: moved once it ended", before, False, t)
 
 
 def prompts_for(r: Run, since: float, until: float) -> list[dict]:
@@ -1032,7 +1001,7 @@ def main() -> int:
                          "chat: a Chat mode agent's task, messages, interrupt and a daemon restart mid-turn; "
                          "chatlife: a Chat mode agent's close and wake, background work, a folder, a handoff and (HANDLINE_LIVE_MOVE_TO) an account move; "
                          "chatasks: a Chat mode agent's permission asks and questions answered from the app; "
-                         "chatmode: Open terminal on a Chat agent, idle and mid-turn, a handoff back to Chat, and the setting changed between turns; "
+                         "chatmode: the setting changed between turns, each way; "
                          "toolswitch: the agent moved to Codex and back by its model alone (codex on PATH, a codex login, HANDLINE_LIVE_CODEX_AUTH)")
     ap.add_argument("--keep", action="store_true", help="keep the test root (home, daemon log, worktree) for a look afterwards")
     args = ap.parse_args()

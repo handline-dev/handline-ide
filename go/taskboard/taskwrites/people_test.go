@@ -116,7 +116,7 @@ func TestAWriteOnATaskIsItsPersonsOrAnOwners(t *testing.T) {
 	const (
 		rule            = "only the task's person or an owner can"
 		notDone, isDone = false, true
-		park, notOwn    = false, false
+		park            = false
 	)
 	open(1, notDone)
 	for _, by := range []string{"p2", "p1", "p3"} {
@@ -138,7 +138,7 @@ func TestAWriteOnATaskIsItsPersonsOrAnOwners(t *testing.T) {
 			(queueErr != nil && strings.Contains(queueErr.Error(), rule)) != (by == "p3") {
 			t.Fatalf("%s: reporter %q, move %q, queue %v", by, reporter, moved, queueErr)
 		}
-		_, discardErr := discardOne(q, home, by, 1, "no", "", notOwn)
+		_, discardErr := discardOne(q, home, by, 1, "no", "")
 		_ = q.Rollback()
 		refused := by == "p3"
 		if (turn != "") != refused || closes == refused || (strings.Contains(req, rule)) != refused || (discardErr != nil) != refused {

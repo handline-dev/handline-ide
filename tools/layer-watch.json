@@ -1,6 +1,6 @@
 {
   "go_files_over_400_lines": 56,
-  "go_functions_over_120_lines": 23,
+  "go_functions_over_120_lines": 22,
   "data_db_exported_names": 550,
   "app_core_exported_names": 392,
   "app_calls_the_fake_refuses": 0,

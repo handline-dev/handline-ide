@@ -41,43 +41,7 @@ test('setting.set takes a workspace\'s session_mode and lists it, refuses any ot
   client.close();
 });
 
-test('agent.open_terminal moves a Chat agent between turns into its terminal, starts one with no session there, and knows no stranger', async () => {
-  const { client } = setup();
-  await client.start();
-  const get = () => client.call('agent.get', { agent: AUD });
-  assert.equal((await get()).structured, true);
-  const moved = await client.call('agent.open_terminal', { agent: AUD, request_id: 'o1' });
-  assert.match(moved.said ?? '', /opened in its terminal/);
-  const d = await get();
-  assert.deepEqual([d.structured ?? false, d.terminal !== null, d.session_open], [false, true, true]);
-  assert.match((await client.call('agent.open_terminal', { agent: AUD, request_id: 'o2' })).said ?? '', /already/);
-  await client.call('session.stop', { agent: AUD, mode: 'close', request_id: 'o3' });
-  await client.call('session.start', { agent: AUD, request_id: 'o3w' });
-  assert.equal((await get()).structured, true, 'the next session follows session_mode again');
-  await client.call('session.stop', { agent: AUD, mode: 'close', request_id: 'o3s' });
-  assert.match((await client.call('agent.open_terminal', { agent: AUD, request_id: 'o4' })).said ?? '', /started in its terminal/);
-  assert.deepEqual([(await get()).session_open, (await get()).terminal !== null], [true, true]);
-  await assert.rejects(
-    client.call('agent.open_terminal', { agent: 'handline.nobody', request_id: 'o5' }),
-    (e: RpcError) => e.code === 'not_found',
-  );
-  client.close();
-});
-
-test('agent.open_terminal mid-turn moves the Chat agent into its terminal when the turn ends', async () => {
-  const { client, daemon } = setup();
-  await client.start();
-  const s = daemon.sessions.get(AUD)!;
-  daemon.script.setState(s, 'running');
-  assert.match((await client.call('agent.open_terminal', { agent: AUD, request_id: 't1' })).said ?? '', /when its turn ends/);
-  assert.equal((await client.call('agent.get', { agent: AUD })).structured, true);
-  daemon.script.setState(s, 'idle');
-  const d = await client.call('agent.get', { agent: AUD });
-  assert.deepEqual([d.structured ?? false, d.terminal !== null], [false, true]);
-  client.close();
-});
-
-test('agents.list and agent.get say how the open session runs now: chat, terminal after Open terminal, null once closed', async () => {
+test('agents.list and agent.get say how the open session runs now: chat, null once closed', async () => {
   const { client } = setup();
   await client.start();
   const now = async () => {
@@ -85,8 +49,6 @@ test('agents.list and agent.get say how the open session runs now: chat, termina
     return [row?.session_mode_now, (await client.call('agent.get', { agent: AUD })).session_mode_now];
   };
   assert.deepEqual(await now(), ['chat', 'chat']);
-  await client.call('agent.open_terminal', { agent: AUD, request_id: 'n1' });
-  assert.deepEqual(await now(), ['terminal', 'terminal']);
   await client.call('session.stop', { agent: AUD, mode: 'close', request_id: 'n2' });
   assert.deepEqual(await now(), [null, null]);
   client.close();

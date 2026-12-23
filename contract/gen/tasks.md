@@ -34,7 +34,6 @@ A method marked write takes a required `request_id`. Framing, roles, errors and 
 | `task.wait` | agent | yes | `task`, `watch`, `then?`, `time_box?`, `request_id` | `Accepted & {gate}` | `refused`, `not_found`, `bad_request` |  | not from the app |
 | `task.discard` | agent | yes | `task?`, `tasks?`, `reason?`, `reasons?`, `request_id` | `Accepted` | `refused`, `not_found`, `bad_request` |  | authored: discard |
 | `task.board` | agent |  | `everyone?` | `{mine}` |  |  | `board`, fed by tasks |
-| `task.withdraw` | agent | yes | `task`, `request_id` | `Accepted` | `refused`, `not_found` |  | authored: withdraw |
 | `task.edit` | agent | yes | `task`, `owner?`, `reporter?`, `title?`, `body?`, `evidence?`, `time_box?`, `priority?`, `estimate?`, `blocked_by?`, `unblock?`, `parent?`, `no_parent?`, `request?`, `no_request?`, `add_tags?`, `remove_tags?`, `request_id`, `pr?`, `pr_repo?`, `lines?`, `covers?` | `Accepted` | `refused`, `not_found` |  | authored: edit |
 | `task.ok` | agent | yes | `task`, `comment?`, `note?`, `ready?`, `request_id` | `Accepted` | `refused`, `not_found`, `bad_request` |  | decided: Approve |
 | `task.redo` | member | yes | `task`, `note`, `to?`, `ready?`, `request_id` | `Accepted` | `refused`, `not_found`, `bad_request` |  | decided: Send back |
@@ -158,10 +157,6 @@ Throw away a task that is not done: anyone may, with a reason the opener, assign
 ### `task.board`
 
 The caller's open tasks, and who holds each now. The founder's board is the tasks the founder owns.
-
-### `task.withdraw`
-
-Withdraw a task the caller asked for; anyone else discards it with a reason.
 
 ### `task.edit`
 

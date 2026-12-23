@@ -76,7 +76,7 @@ export type AgentView = {
   has_terminal?: boolean;
   /** The agent's runtime has no terminal at all (opencode): it only runs as a chat session, so every way to its terminal is hidden. The daemon decides it from the runtime, never the app from its name. False for an agent whose configuration cannot be read. agents.list, agent.changed and agent.get carry it. */
   chat_only?: boolean;
-  /** How the running session runs now, in session_mode's words: chat while it runs under a Chat holder (no screen or key reaches it), else terminal; null exactly when no session is open (agent.get's session_open false). It is not settings.session_mode_in_force: after agent.open_terminal the session runs in a terminal until it ends, and a changed mode waits for the turn to end. agents.list, agent.changed and agent.get carry it: a switch shows in the next agent.changed, which the restart's own writes send. */
+  /** How the running session runs now, in session_mode's words: chat while it runs under a Chat holder (no screen or key reaches it), else terminal; null exactly when no session is open (agent.get's session_open false). It is not settings.session_mode_in_force: a changed mode waits for the turn to end. agents.list, agent.changed and agent.get carry it: a switch shows in the next agent.changed, which the restart's own writes send. */
   session_mode_now?: ("terminal" | "chat") | null;
   /** Only with agents.list `status: true` (what `hl team` draws): requests, messages and answers owed to it that have not reached it. */
   unreached?: number;
@@ -306,7 +306,7 @@ export type AgentSettingValues = {
   sandbox_allow?: string;
   /** How the agent says its sessions run: terminal (Claude Code's screen in a terminal) or chat (headless, its work shown in the chat); "" follows its workspace's session_mode. A change moves a running session between turns: it is closed at its prompt and resumed in the same conversation the other way. */
   session_mode?: "" | "terminal" | "chat";
-  /** Read only: how its sessions run, its own session_mode or else its workspace's. A session Open terminal gave (agent.open_terminal) runs in a terminal whatever this says, until it ends. */
+  /** Read only: how its sessions run, its own session_mode or else its workspace's. */
   session_mode_in_force?: "terminal" | "chat";
 };
 
@@ -627,10 +627,6 @@ export interface AgentsMethods {
   agent: Who;
   request_id: RequestId;
 }; result: Accepted };
-  "agent.open_terminal": { params: {
-  agent: Who;
-  request_id: RequestId;
-}; result: Accepted };
   "session.interrupt": { params: {
   agent: Who;
   request_id: RequestId;
@@ -771,14 +767,6 @@ export interface AgentsMethods {
     /** now: the running session was given the path; next_session: from the next one. */
     applies_from: "now" | "next_session";
   } };
-  "access.revoke": { params: {
-  agent: Who;
-  path: string;
-  request_id: RequestId;
-}; result: Accepted & {
-    /** false when the agent had no grant of that path. */
-    removed: boolean;
-  } };
   "access.list": { params: {
   agent: Who;
 }; result: {
@@ -888,7 +876,6 @@ export const AGENTS_METHODS: { [K in keyof AgentsMethods]: { role: Role; callers
   "agent.jobs": { role: "member", callers: null, write: false, since: 1 },
   "agent.job.stop": { role: "member", callers: null, write: true, since: 1 },
   "agent.jobs.stop": { role: "member", callers: null, write: true, since: 1 },
-  "agent.open_terminal": { role: "member", callers: null, write: true, since: 1 },
   "session.interrupt": { role: "member", callers: null, write: true, since: 1 },
   "session.launch_prepare": { role: "anonymous", callers: null, write: false, since: 1 },
   "session.adopt": { role: "agent", callers: null, write: false, since: 1 },
@@ -901,7 +888,6 @@ export const AGENTS_METHODS: { [K in keyof AgentsMethods]: { role: Role; callers
   "progress.get": { role: "agent", callers: ["agent"], write: false, since: 1 },
   "say": { role: "agent", callers: null, write: true, since: 1 },
   "access.grant": { role: "owner", callers: null, write: true, since: 1 },
-  "access.revoke": { role: "owner", callers: null, write: true, since: 1 },
   "access.list": { role: "owner", callers: null, write: false, since: 1 },
   "access.rule_remove": { role: "owner", callers: null, write: true, since: 1 },
   "agent.context": { role: "member", callers: null, write: false, since: 1 },
@@ -930,7 +916,7 @@ export const AGENTS_APP_CACHE: { [K in "agents.list" | "agent.get" | "agent.opti
 };
 
 /** x-app-write of each write (x-app in core.json). */
-export const AGENTS_APP_WRITES: { [K in "agent.move" | "agent.move_cancel" | "agent.move_now" | "agent.switch_now" | "agent.unstall" | "agent.force_start" | "agent.retire" | "agent.rename" | "agent.create" | "session.start" | "session.stop" | "session.restart" | "session.compact" | "session.park" | "agent.job.stop" | "agent.jobs.stop" | "agent.open_terminal" | "session.interrupt" | "prompt.answer" | "input.take" | "input.release" | "say" | "access.grant" | "access.revoke" | "access.rule_remove" | "agent.context.set" | "agent.memory.remove"]: { kind: WriteKind; label: string } | false } = {
+export const AGENTS_APP_WRITES: { [K in "agent.move" | "agent.move_cancel" | "agent.move_now" | "agent.switch_now" | "agent.unstall" | "agent.force_start" | "agent.retire" | "agent.rename" | "agent.create" | "session.start" | "session.stop" | "session.restart" | "session.compact" | "session.park" | "agent.job.stop" | "agent.jobs.stop" | "session.interrupt" | "prompt.answer" | "input.take" | "input.release" | "say" | "access.grant" | "access.rule_remove" | "agent.context.set" | "agent.memory.remove"]: { kind: WriteKind; label: string } | false } = {
   "agent.move": {"kind": "decided", "label": "move"},
   "agent.move_cancel": {"kind": "decided", "label": "cancel move"},
   "agent.move_now": {"kind": "decided", "label": "move now"},
@@ -947,14 +933,12 @@ export const AGENTS_APP_WRITES: { [K in "agent.move" | "agent.move_cancel" | "ag
   "session.park": {"kind": "decided", "label": "park"},
   "agent.job.stop": {"kind": "uncached", "label": "stop job"},
   "agent.jobs.stop": {"kind": "uncached", "label": "stop all jobs"},
-  "agent.open_terminal": {"kind": "decided", "label": "open terminal"},
   "session.interrupt": {"kind": "decided", "label": "interrupt"},
   "prompt.answer": {"kind": "decided", "label": "answer"},
   "input.take": {"kind": "decided", "label": "take control"},
   "input.release": {"kind": "decided", "label": "release"},
   "say": false,
   "access.grant": {"kind": "decided", "label": "allow access"},
-  "access.revoke": {"kind": "decided", "label": "remove access"},
   "access.rule_remove": {"kind": "authored", "label": "remove always-allowed rule"},
   "agent.context.set": {"kind": "decided", "label": "change an agent's role or standing context"},
   "agent.memory.remove": {"kind": "authored", "label": "remove a memory note"},

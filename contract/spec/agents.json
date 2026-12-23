@@ -272,7 +272,7 @@
         "type": "null"
        }
       ],
-      "description": "How the running session runs now, in session_mode's words: chat while it runs under a Chat holder (no screen or key reaches it), else terminal; null exactly when no session is open (agent.get's session_open false). It is not settings.session_mode_in_force: after agent.open_terminal the session runs in a terminal until it ends, and a changed mode waits for the turn to end. agents.list, agent.changed and agent.get carry it: a switch shows in the next agent.changed, which the restart's own writes send."
+      "description": "How the running session runs now, in session_mode's words: chat while it runs under a Chat holder (no screen or key reaches it), else terminal; null exactly when no session is open (agent.get's session_open false). It is not settings.session_mode_in_force: a changed mode waits for the turn to end. agents.list, agent.changed and agent.get carry it: a switch shows in the next agent.changed, which the restart's own writes send."
      },
      "unreached": {
       "type": "integer",
@@ -1155,7 +1155,7 @@
        "terminal",
        "chat"
       ],
-      "description": "Read only: how its sessions run, its own session_mode or else its workspace's. A session Open terminal gave (agent.open_terminal) runs in a terminal whatever this says, until it ends."
+      "description": "Read only: how its sessions run, its own session_mode or else its workspace's."
      }
     }
    },
@@ -3082,49 +3082,6 @@
    "description": "Presses Ctrl+X Ctrl+K twice in the agent's terminal: Claude Code stops its background work on the second, its confirm. A Chat agent is asked on its stream to stop each piece of work its session lists, and nothing is typed. Refused, gate state, while nothing runs (unclaimed, Ctrl+K would cut the person's draft) or the pane is a plain shell; gate screen_blocker with a dialog open; gate wall at the usage wall; terminal_lock and input_holder as session.interrupt."
   },
   {
-   "name": "agent.open_terminal",
-   "summary": "Open a Chat agent's conversation in its terminal: between turns its headless session is closed and the same conversation resumed in the terminal, at once; during a turn that happens when the turn ends, and the answer says so (session.interrupt still stops the turn now). That session stays a terminal one until it ends (a handoff, an idle close, an account move); the next one follows session_mode. An agent with no session is started in its terminal; one already in a terminal is no change. The call answers once that is done, or with what waits. Owner only. On another person's agent it acts on the caller's own seat of it (a person's own, or for an agent the seat of the person it acts for), which serves them on their accounts.",
-   "paramStructure": "by-name",
-   "params": [
-    {
-     "name": "agent",
-     "required": true,
-     "schema": {
-      "$ref": "#/components/schemas/Who"
-     }
-    },
-    {
-     "name": "request_id",
-     "required": true,
-     "schema": {
-      "$ref": "#/components/schemas/RequestId"
-     }
-    }
-   ],
-   "result": {
-    "name": "result",
-    "schema": {
-     "$ref": "#/components/schemas/Accepted"
-    }
-   },
-   "x-role": "member",
-   "x-write": true,
-   "x-app-write": {
-    "kind": "decided",
-    "label": "open terminal"
-   },
-   "x-since": 1,
-   "errors": [
-    {
-     "$ref": "#/components/errors/refused"
-    },
-    {
-     "$ref": "#/components/errors/not_found"
-    }
-   ],
-   "x-gates": []
-  },
-  {
    "name": "session.interrupt",
    "summary": "Stop the turn in progress (Esc for a terminal agent; a control request to the CLI for a structured one). On another person's agent it acts on the caller's own seat of it (a person's own, or for an agent the seat of the person it acts for), which serves them on their accounts.",
    "paramStructure": "by-name",
@@ -4090,80 +4047,6 @@
     "role"
    ],
    "description": "See x-access. An agent or member caller is refused, gate role. A path not absolute is bad_request, field path; one that does not exist is not_found, what path; an unknown agent is not_found, what agent."
-  },
-  {
-   "name": "access.revoke",
-   "summary": "The founder takes back an agent's grant of a path.",
-   "paramStructure": "by-name",
-   "params": [
-    {
-     "name": "agent",
-     "required": true,
-     "schema": {
-      "$ref": "#/components/schemas/Who"
-     }
-    },
-    {
-     "name": "path",
-     "required": true,
-     "schema": {
-      "type": "string",
-      "pattern": "^/",
-      "maxLength": 4096
-     }
-    },
-    {
-     "name": "request_id",
-     "required": true,
-     "schema": {
-      "$ref": "#/components/schemas/RequestId"
-     }
-    }
-   ],
-   "result": {
-    "name": "result",
-    "schema": {
-     "allOf": [
-      {
-       "$ref": "#/components/schemas/Accepted"
-      },
-      {
-       "type": "object",
-       "properties": {
-        "removed": {
-         "type": "boolean",
-         "description": "false when the agent had no grant of that path."
-        }
-       },
-       "required": [
-        "removed"
-       ]
-      }
-     ]
-    }
-   },
-   "x-role": "owner",
-   "x-write": true,
-   "x-app-write": {
-    "kind": "decided",
-    "label": "remove access"
-   },
-   "x-since": 1,
-   "errors": [
-    {
-     "$ref": "#/components/errors/refused"
-    },
-    {
-     "$ref": "#/components/errors/not_found"
-    },
-    {
-     "$ref": "#/components/errors/bad_request"
-    }
-   ],
-   "x-gates": [
-    "role"
-   ],
-   "description": "See x-access. A path never granted is accepted with removed false, so a retried tap is no error. A path not absolute is bad_request, field path; an unknown agent is not_found, what agent. An agent or member caller is refused, gate role."
   },
   {
    "name": "access.list",

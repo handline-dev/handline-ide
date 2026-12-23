@@ -11,7 +11,6 @@ import (
 
 	"github.com/handline/handline/go/kit/addr"
 
-	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/kit/actor"
 	"github.com/handline/handline/go/kit/jsontext"
 	"github.com/handline/handline/go/kit/textsafe"
@@ -34,14 +33,7 @@ func discardMethod(home string, tell Teller) func(*rpc.Conn, map[string]any) (an
 			_, err := text(p, "reason")
 			return nil, err
 		}
-		return discard(c, p, home, tell, reason, false)
-	}
-}
-
-// withdrawMethod is task.withdraw: an opener throwing its own task away, so with no reason of its own.
-func withdrawMethod(home string, tell Teller) func(*rpc.Conn, map[string]any) (any, error) {
-	return func(c *rpc.Conn, p map[string]any) (any, error) {
-		return discard(c, p, home, tell, "withdrawn by whoever opened it", true)
+		return discard(c, p, home, tell, reason)
 	}
 }
 
@@ -67,7 +59,7 @@ func optionalReason(p map[string]any) (string, error) {
 }
 
 // discard throws one task away (discardOne) and does its telling once that commits.
-func discard(c *rpc.Conn, p map[string]any, home string, tell Teller, reason string, own bool) (any, error) {
+func discard(c *rpc.Conn, p map[string]any, home string, tell Teller, reason string) (any, error) {
 	tid, err := taskID(p)
 	if err != nil {
 		return nil, err
@@ -82,7 +74,7 @@ func discard(c *rpc.Conn, p map[string]any, home string, tell Teller, reason str
 		if err != nil {
 			return nil, err
 		}
-		if d, err = discardOne(tx, home, by, tid, reason, "", own); err != nil {
+		if d, err = discardOne(tx, home, by, tid, reason, ""); err != nil {
 			return nil, err
 		}
 		if answered, err = answerDrafts(tx, home, tell, by, "Discarded", drafts); err != nil {
@@ -149,7 +141,7 @@ func discardBatch(c *rpc.Conn, p map[string]any, home string, tell Teller) (any,
 			if r, ok := each[tid]; ok {
 				why = r
 			}
-			d, err := discardOne(tx, home, by, tid, why, batch, false)
+			d, err := discardOne(tx, home, by, tid, why, batch)
 			if err != nil {
 				return nil, err
 			}
@@ -204,34 +196,20 @@ func (d *discarded) tell(tell Teller, by string) {
 // discardOne throws a task away before it is done: refused while a child is open, while it waits on an open
 // blocker, or while a request is still out on it - unless the founder discards it, which withdraws the
 // open requests instead. What follows the commit - the says typed, the owner's next task
-// - is the Teller's (discarded.tell). own is a withdraw: only the asker may, since anyone else must say why. batch names the batch this
+// - is the Teller's (discarded.tell). batch names the batch this
 // discard is one of, "" for none.
-func discardOne(tx *sql.Tx, home, by string, tid int64, reason, batch string, own bool) (*discarded, error) {
+func discardOne(tx *sql.Tx, home, by string, tid int64, reason, batch string) (*discarded, error) {
 	d := &discarded{tid: tid}
 	t, err := getTask(tx, tid)
 	if err != nil {
 		return nil, err
 	}
-	switch {
-	case t == nil:
-		return nil, refusal(fmt.Sprintf("no task T%d", tid))
-	case t.DiscardedBy.Valid && t.DiscardedBy.String != "":
-		return nil, refusal(fmt.Sprintf("task T%d is already discarded (%s)", tid, addr.Ref(t.DiscardedBy.String)))
-	case t.done():
-		return nil, refusal(fmt.Sprintf("task T%d is done - `hl task reopen T%d` if the result was wrong", tid, tid))
-	}
-	if why, err := personRefusal(tx, home, tid, by, "discard"); err != nil || why != "" {
-		if err != nil {
-			return nil, err
-		}
-		return nil, refusal(why)
+	if err := discardable(tx, home, by, tid, t); err != nil {
+		return nil, err
 	}
 	who, err := asker(tx, t)
 	if err != nil {
 		return nil, err
-	}
-	if own && by != who {
-		return nil, refusal(fmt.Sprintf("task T%d was asked for by %s, so only they withdraw it - discard it with a reason instead", tid, addr.Ref(who)))
 	}
 	said := strings.TrimSpace(textsafe.Oneline(reason))
 	if said == "" && actor.IsPerson(by) {
@@ -248,18 +226,9 @@ func discardOne(tx *sql.Tx, home, by string, tid int64, reason, batch string, ow
 	if len(kids) > 0 && !fromAbove {
 		return nil, refusal(fmt.Sprintf("task T%d still has open child tasks (%s) - deal with them first", tid, taskList(kids)))
 	}
-	blockers, err := taskBlockers(tx, tid)
+	blockers, err := discardBlockers(tx, tid, by, fromAbove)
 	if err != nil {
 		return nil, err
-	}
-	var waits []int64
-	for _, b := range blockers {
-		if !(fromAbove && b.Parent.Valid && b.Parent.Int64 == tid) {
-			waits = append(waits, b.ID)
-		}
-	}
-	if len(waits) > 0 && !actor.IsPerson(by) {
-		return nil, refusal(fmt.Sprintf("task T%d is waiting on %s - it cannot be discarded until they close", tid, taskList(waits)))
 	}
 	reqs, err := taskRequests(tx, tid)
 	if err != nil {
@@ -288,43 +257,11 @@ func discardOne(tx *sql.Tx, home, by string, tid int64, reason, batch string, ow
 	inHand := false
 	var withdrew []any
 	if stops && len(live) > 0 { // the open requests are cancelled instead of refusing
-		cur, _, err := db.CurrentTask(tx, t.Acting)
-		if err != nil {
+		if inHand, withdrew, err = cancelLive(tx, d, t, live, by, verdict); err != nil {
 			return nil, err
 		}
-		delivered := false
-		for _, r := range live {
-			delivered = delivered || r.DeliveredAt.Valid
-		}
-		inHand = cur == tid || delivered
-		d.sayStop = inHand && !actor.IsPerson(t.Acting) && !delivered
-		for _, r := range live {
-			if r.State != "queued" {
-				continue // landed: held by its agent, told to stop below; nothing to cancel
-			}
-			plan, err := cancelRequest(tx, r, by, verdict)
-			if err != nil {
-				return nil, err
-			}
-			if plan == nil {
-				return nil, refusal(fmt.Sprintf("task T%d not discarded: %s was closed while this ran - nothing to cancel", tid, db.MsgName(tx, r.ID)))
-			}
-			withdrew = append(withdrew, r.ID)
-			if plan.RID != 0 {
-				d.cancelled = append(d.cancelled, *plan)
-			}
-		}
 	} else if len(live) > 0 {
-		var open []string
-		for _, r := range live {
-			open = append(open, fmt.Sprintf("%s (with %s)", db.MsgName(tx, r.ID), r.Target))
-		}
-		if allLanded(live) {
-			return nil, refusal(fmt.Sprintf("task T%d is in its holder's hands (%s) - only %s, who it answers to, or the owner can discard it now",
-				tid, strings.Join(open, ", "), who))
-		}
-		return nil, refusal(fmt.Sprintf("task T%d still has a request open: %s - withdraw it first (the owner's discard withdraws it), "+
-			"or its target keeps working on thrown-away work", tid, strings.Join(open, ", ")))
+		return nil, openRequestsRefusal(tx, tid, who, live)
 	}
 	res, err := tx.Exec("UPDATE tasks SET discarded_by = ?, discarded_at = ?, discard_reason = ? WHERE id = ? AND "+openSQL, by, time.Now().Unix(), said, tid)
 	if err != nil {
@@ -340,6 +277,12 @@ func discardOne(tx *sql.Tx, home, by string, tid int64, reason, batch string, ow
 	if err := endHeld(tx, tid); err != nil {
 		return nil, err
 	}
+	return d, finishDiscard(tx, d, home, by, t, said, batch, who, inHand, withdrew, holders, blockers)
+}
+
+// finishDiscard records the discard and ends the task: the event, the telling of everyone it touched, its blocks and its children.
+func finishDiscard(tx *sql.Tx, d *discarded, home, by string, t *task, said, batch, who string, inHand bool, withdrew []any, holders []string, blockers []blocker) error {
+	tid := t.ID
 	payload := []kv{{"task_id", tid}, {"reason", said}}
 	if d.withdrew = withdrew; len(withdrew) > 0 {
 		payload = append(payload, kv{"withdrew", withdrew})
@@ -348,7 +291,7 @@ func discardOne(tx *sql.Tx, home, by string, tid int64, reason, batch string, ow
 		payload = append(payload, kv{"batch", batch})
 	}
 	if err := addEvent(tx, by, "discard_task", payload...); err != nil {
-		return nil, err
+		return err
 	}
 	byWord := addr.Ref(by)
 	var also []string
@@ -359,69 +302,27 @@ func discardOne(tx *sql.Tx, home, by string, tid int64, reason, batch string, ow
 	also = append(also, holders...)
 	stack, err := clearStack(tx, tid, by, "")
 	if err != nil {
-		return nil, err
+		return err
 	}
 	also = append(also, stack...)
 	ended, err := endTask(tx, home, tid, by, t, strings.TrimRight(fmt.Sprintf("T%d discarded by %s: %s", tid, byWord, said), ": "), false, also)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	d.notes = ended
 	for _, b := range blockers { // only the founder gets here with any: the wait ends with the task
 		if err := removeBlock(tx, tid, b.ID); err != nil {
-			return nil, err
+			return err
 		}
 	}
 	if err := reparentChildren(tx, tid); err != nil {
-		return nil, err
+		return err
 	}
 	cleared, owners, err := clearBlocksOn(tx, tid, by, "discarded")
 	if err != nil {
-		return nil, err
+		return err
 	}
 	d.notes, d.freed, d.owner = append(d.notes, cleared...), owners, t.Acting
 	d.title, d.reason, d.said = t.Title, said, fmt.Sprintf("task T%d discarded by %s: %s", tid, addr.Ref(by), said)
-	return d, nil
-}
-
-// endHeld takes the task out of its owners' queues: the landed delivery that asked for it is history from now on.
-func endHeld(tx *sql.Tx, tid int64) error {
-	_, err := tx.Exec("UPDATE requests SET queue_order = NULL WHERE state = 'landed' AND kind = 'task' AND queue_order IS NOT NULL "+
-		"AND id IN (SELECT request_id FROM task_requests WHERE task_id = ?)", tid)
-	return err
-}
-
-func taskList(ids []int64) string {
-	parts := make([]string, len(ids))
-	for i, id := range ids {
-		parts[i] = fmt.Sprintf("T%d", id)
-	}
-	return strings.Join(parts, ", ")
-}
-
-// cancelRequest is the write of a cancel by the founder for one queued request: by's own undelivered one is
-// withdrawn (plan.RID 0), any other closes as rejected under verdict. nil when it was closed while this ran. Neither settles the task: the
-// discard calling this ends it.
-func cancelRequest(tx *sql.Tx, r linked, by, verdict string) (*Retired, error) {
-	if r.Requester == by && !r.DeliveredAt.Valid {
-		ok, err := db.RetireIfUndelivered(tx, r.ID, "withdrawn", "")
-		if err != nil || !ok {
-			return nil, err
-		}
-		if err := addEvent(tx, by, "withdraw", kv{"request_id", r.ID}, kv{"target", r.Target}, kv{"reason", nil}); err != nil {
-			return nil, err
-		}
-		return &Retired{}, nil
-	}
-	ok, err := db.CloseIfQueued(tx, r.ID, "rejected", verdict)
-	if err != nil || !ok {
-		return nil, err
-	}
-	if err := addEvent(tx, r.Requester, "closed_under", kv{"request_id", r.ID}, kv{"target", r.Target}); err != nil {
-		return nil, err
-	}
-	if err := addEvent(tx, by, "cancel", kv{"request_id", r.ID}, kv{"target", r.Target}, kv{"requester", r.Requester}, kv{"delivered", r.DeliveredAt.Valid}); err != nil {
-		return nil, err
-	}
-	return &Retired{RID: r.ID, Requester: r.Requester, Target: r.Target, Delivered: r.DeliveredAt.Valid, Verdict: verdict}, nil
+	return nil
 }

@@ -72,7 +72,6 @@ export interface Session {
   /** How each prompt that closed ended, by its id: what prompt.answer's prompt_settled refusal carries. */
   ended?: Record<string, { answer_label: string; answer_by: string | null }>;
   structured?: boolean; // played as a structured session by the transcript
-  terminalHold?: 'asked' | 'on'; // agent.open_terminal's: asked mid-turn, or this session runs in a terminal until it ends
   queue: (() => void)[]; // the scripted turn, one step per tick
   counter: number;
   settings: Record<string, string>; // its own fields, as text
@@ -187,7 +186,7 @@ export function view(s: Session, tasks: TaskCounter, defaults?: EffortDefaults):
     seat_wait: null,
     needs_login: null,
     ...(lookOf(s) !== null && { look: lookOf(s)! }),
-    session_mode_now: !s.open ? null : s.structured ? 'chat' : 'terminal', // as agent.open_terminal tells it
+    session_mode_now: !s.open ? null : s.structured ? 'chat' : 'terminal',
     ...s.fx.view,
   };
 }

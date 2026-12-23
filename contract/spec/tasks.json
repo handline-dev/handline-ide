@@ -5686,48 +5686,6 @@
    "x-since": 1
   },
   {
-   "name": "task.withdraw",
-   "summary": "Withdraw a task the caller asked for; anyone else discards it with a reason.",
-   "paramStructure": "by-name",
-   "params": [
-    {
-     "name": "task",
-     "required": true,
-     "schema": {
-      "type": "integer"
-     }
-    },
-    {
-     "name": "request_id",
-     "required": true,
-     "schema": {
-      "$ref": "#/components/schemas/RequestId"
-     }
-    }
-   ],
-   "result": {
-    "name": "result",
-    "schema": {
-     "$ref": "#/components/schemas/Accepted"
-    }
-   },
-   "x-role": "agent",
-   "x-write": true,
-   "x-app-write": {
-    "kind": "authored",
-    "label": "withdraw"
-   },
-   "x-since": 1,
-   "errors": [
-    {
-     "$ref": "#/components/errors/refused"
-    },
-    {
-     "$ref": "#/components/errors/not_found"
-    }
-   ]
-  },
-  {
    "name": "task.edit",
    "summary": "Change a task: owner (an agent giving it to `human` is refused, as task.handoff does), reporter, title, priority, body, result and time box, by anyone (the body at any state, a closed task included; the time box until it is delivered), except the result, which only the founder changes. Waiting on other tasks is added (blocked_by) or removed (unblock) with it. It moves under another task (parent) or to the top (no_parent). Its opener or the founder sets or clears the founder request it serves (request, no_request). Never silent: the opener and assignee are told (a move tells the old and new parent's owners one line each), and the edit is kept with who made it.",
    "paramStructure": "by-name",

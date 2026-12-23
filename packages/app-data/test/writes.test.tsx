@@ -108,7 +108,6 @@ const AUTHORED: [string, object, [Key, unknown][], boolean][] = [
   ['task.edit', { task: 7, title: 'renamed' }, taskSeed, true],
   ['task.reopen', { task: 7 }, taskSeed, false],
   ['task.release', { task: 7 }, taskSeed, false],
-  ['task.withdraw', { task: 7 }, taskSeed, false],
   ['task.merge', { into: 7, tasks: [8, 9] }, taskSeed, true],
   ['task.comment.add', { task: 7, text: 'new' }, commentSeed, true],
   ['task.comment.edit', { task: 7, comment: 1, text: 'changed' }, commentSeed, true],

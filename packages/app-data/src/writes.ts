@@ -123,7 +123,6 @@ const tasks: Record<string, Patch> = {
   'task.queue': verb('queue'),
   'task.draft': verb('draft'),
   'task.release': verb('release'),
-  'task.withdraw': verb('withdraw'),
   'task.edit': verb('edit'),
   'task.merge': {
     touches: (d) => [qk.tasks(d)],

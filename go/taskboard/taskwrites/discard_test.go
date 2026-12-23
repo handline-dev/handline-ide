@@ -71,10 +71,6 @@ func TestDiscardIsTheAskersAndTellsTheOwnerAndFreesWhatWaitedOnIt(t *testing.T) 
 	if n != 1 {
 		t.Fatalf("task_unblocked event: %d", n)
 	}
-	w := call(t, mk("worker"), `{"jsonrpc":"2.0","id":2,"method":"task.withdraw","params":{"task":2,"request_id":"w1"}}`)
-	if w[0]["error"] == nil {
-		t.Fatalf("only a task's opener or the founder withdraws it: %v", w[0])
-	}
 }
 
 func discardEnv(t *testing.T) (*sql.DB, func(agent string, tell ...Teller) *rpc.Server) {
@@ -178,19 +174,15 @@ func TestADiscardedChildUnblocksItsParentsOwnerWithoutAResultNotice(t *testing.T
 	}
 }
 
-func TestAnOpenRequestRefusesTheDiscardAndWithdrawGoesThrough(t *testing.T) {
+func TestAnOpenRequestRefusesTheDiscard(t *testing.T) {
 	db, mk := discardEnv(t)
 	exec(t, db,
-		"INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES(30, 'a', 'worker', 'crew/asker', 1), (31, 'b', 'worker', 'crew/asker', 1)",
+		"INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES(30, 'a', 'worker', 'crew/asker', 1)",
 		"INSERT INTO requests(id, requester, target, body, state, kind, queue_order, ts) VALUES(40, 'crew/asker', 'worker', 'do a', 'queued', 'task', 40, 1)",
 		"INSERT INTO task_requests(task_id, request_id) VALUES(30, 40)")
 	r := call(t, mk("crew/asker"), discardLine(2, 30, "x", "m1"))
 	if r[0]["error"] == nil || count(t, db, "SELECT COUNT(*) FROM tasks WHERE id = 30 AND discarded_by IS NULL") != 1 {
 		t.Fatalf("a request still out refuses: %v", r[0])
-	}
-	w := call(t, mk("crew/asker"), `{"jsonrpc":"2.0","id":2,"method":"task.withdraw","params":{"task":31,"request_id":"w1"}}`)
-	if w[0]["result"] == nil || count(t, db, "SELECT COUNT(*) FROM tasks WHERE id = 31 AND discard_reason = 'withdrawn by whoever opened it'") != 1 {
-		t.Fatalf("the opener withdraws: %v", w[0])
 	}
 }
 

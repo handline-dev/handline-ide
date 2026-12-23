@@ -91,13 +91,13 @@ One file per group, generated from `spec/<group>.json`; field types are in `prot
 
 - [core](gen/core.md): 40 methods
 - [accounts](gen/accounts.md): 17 methods
-- [agents](gen/agents.md): 41 methods
+- [agents](gen/agents.md): 39 methods
 - [chat](gen/chat.md): 22 methods
 - [devices](gen/devices.md): 34 methods
 - [office](gen/office.md): 7 methods
 - [repos](gen/repos.md): 16 methods
-- [screen](gen/screen.md): 8 methods
-- [tasks](gen/tasks.md): 37 methods
+- [screen](gen/screen.md): 7 methods
+- [tasks](gen/tasks.md): 36 methods
 - [team](gen/team.md): 33 methods
 - [terminal](gen/terminal.md): 9 methods
 - [webtab](gen/webtab.md): 14 methods
@@ -107,7 +107,7 @@ One file per group, generated from `spec/<group>.json`; field types are in `prot
 x-callers on a method, when present, lists the only roles that may call it, whatever the chain says. The agent-identity methods (hook.record, task.progress) act as the caller's OWN session, found by peer pid or session token as say already finds its sender: an `agent` argument that is not the caller's own name is refused (gate not_self),, and a member device cannot call them.
 
 - **Sender:** say and task.new carry no sender parameter: the daemon sets it. An agent's calls carry its key; the founder's and a device's carry their person's key.
-- **Ownership:** Methods that act on a task by id (edit, merge, discard, reopen, queue, draft) are anyone's: the task's opener and assignee are told, and its history keeps who did it. withdraw, release, comment.edit and comment.delete keep their checks on who may; a refusal is `refused` with the reason. task.edit blocked_by and parent can make anyone's open task wait; once workspaces have real boundaries they are to be limited to the owner of the waiting task.
+- **Ownership:** Methods that act on a task by id (edit, merge, discard, reopen, queue, draft) are anyone's: the task's opener and assignee are told, and its history keeps who did it. release, comment.edit and comment.delete keep their checks on who may; a refusal is `refused` with the reason. task.edit blocked_by and parent can make anyone's open task wait; once workspaces have real boundaries they are to be limited to the owner of the waiting task.
 
 ## Agent commands
 

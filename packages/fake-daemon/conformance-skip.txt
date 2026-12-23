@@ -3,8 +3,7 @@ request.read.unknown_request_is_not_found  # request.read is not served, so the 
 session.launch_prepare.cwd_is_an_absolute_folder  # session.launch_prepare is not served, so the fake answers -32002 where -32602 is wanted
 session.launch_prepare.unknown_agent_is_not_found  # session.launch_prepare is not served, so the fake answers -32002 where -32001 is wanted
 access.grant.a_path_that_does_not_exist_is_not_found  # step 2: error.code: wanted -32001, got -32002
-access.grant.granted_listed_replaced_and_revoked  # step 3: wanted a result, got {"jsonrpc": "2.0", "id": 3, "error": {"code": -32002, "message": "the fake daemon
-access.revoke.a_path_never_granted_is_removed_false  # step 2: wanted a result, got {"jsonrpc": "2.0", "id": 2, "error": {"code": -32002, "message": "the fake daemon
+access.grant.granted_listed_and_replaced  # step 3: wanted a result, got {"jsonrpc": "2.0", "id": 3, "error": {"code": -32002, "message": "the fake daemon
 agent.create.runs_to_done  # step 4: result.state: wanted "done", got "running"
 agent.create.runs_to_failed  # step 3: wanted an error, got {"jsonrpc": "2.0", "id": 3, "result": {"accepted": true, "said": "Creating w.fres
 agent.get.needs_you_is_set_while_a_decision_waits  # step 2: result.attention: missing

@@ -10,13 +10,12 @@ import (
 	"github.com/handline/handline/go/protocol/rpc"
 )
 
-// Register adds screen.attach, detach, input, take, release, close, act and status.
+// Register adds screen.attach, detach, input, take, close, act and status.
 func (h *Hub) Register(s *rpc.Server) {
 	s.Register("screen.attach", rpc.Method{Session: true, Verbatim: true, Handler: h.attach})
 	s.Register("screen.detach", rpc.Method{Session: true, Handler: h.detach})
 	s.Register("screen.input", rpc.Method{Session: true, Unkept: true, Handler: h.input})
 	s.Register("screen.take", rpc.Method{Session: true, Handler: h.take})
-	s.Register("screen.release", rpc.Method{Session: true, Handler: h.releaseCall})
 	s.Register("screen.close", rpc.Method{Session: true, Handler: h.closeCall})
 	s.Register("screen.act", rpc.Method{Handler: h.act})
 	s.Register("screen.status", rpc.Method{Read: true, Handler: h.status})
@@ -218,47 +217,6 @@ func (h *Hub) take(c *rpc.Conn, params map[string]any) (any, error) {
 	h.mu.Unlock()
 	h.holderChanged(hk)
 	return map[string]any{"accepted": true, "said": "you have " + addr.Ref(k.agent) + "'s " + pageWord(k.source), "holder": h.holder(k)}, nil
-}
-
-// releaseCall is screen.release: the caller's hold of the source ends once what they typed into its password fields is cleared. A
-// browser's hold is looked for where holdKey keeps it now, then where it was kept before the agent moved to or from the web tab.
-func (h *Hub) releaseCall(c *rpc.Conn, params map[string]any) (any, error) {
-	k, err := keyOf(c, params, namedAgent)
-	if err != nil {
-		return nil, err
-	}
-	name := HolderName(c)
-	h.mu.Lock()
-	h.init()
-	keys := []key{h.holdKey(k), k}
-	if k.source == "browser" {
-		keys = append(keys, webTab(k.agent))
-	}
-	var hk key
-	var hd, other *hold
-	for _, at := range keys {
-		if x := h.holds[at]; x != nil && x.name == name && hd == nil {
-			hk, hd = at, x
-		} else if x != nil && other == nil {
-			other = x
-		}
-	}
-	ch := h.chans[k]
-	h.mu.Unlock()
-	switch {
-	case hd == nil && other != nil:
-		return nil, rpc.Refused(other.name+" has the "+pageWord(k.source), "input_holder", "")
-	case hd != nil:
-		if err := h.giveBackOf(hk, hd, func() error { return h.release(k, ch, hk != k) }); err != nil {
-			return nil, rpc.Refused(err.Error(), "state", "")
-		}
-	}
-	holder := h.holder(k)
-	said := addr.Ref(k.agent) + " has its " + pageWord(k.source) + " back"
-	if holder["kind"] != "agent" {
-		said = addr.Ref(holder["name"].(string)) + " has the " + pageWord(k.source)
-	}
-	return map[string]any{"accepted": true, "said": said, "holder": holder}, nil
 }
 
 // Kinds is what an agent does with a source (screen.act): the acting ones are shown to watchers, the reading ones only checked.

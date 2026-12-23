@@ -112,16 +112,6 @@ func GivenNow(q db.Q, agent, path string) error {
 	return save(q, agent, gs)
 }
 
-// Remove takes back the grant of path, and says whether one was in effect. q is the write's transaction.
-func Remove(q db.Q, agent, path string) (bool, error) {
-	gs, err := Grants(q, agent)
-	if err != nil {
-		return false, err
-	}
-	kept := without(gs, path)
-	return len(kept) < len(gs), save(q, agent, kept)
-}
-
 func without(gs []Grant, path string) []Grant {
 	out := make([]Grant, 0, len(gs))
 	for _, g := range gs {

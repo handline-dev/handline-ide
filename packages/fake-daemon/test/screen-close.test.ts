@@ -42,7 +42,7 @@ test('screen.close is refused while another person holds it; else its watchers a
   other.close();
 });
 
-test('screen.release gives back only the caller own hold, and the view row carries the holder meanwhile', async () => {
+test('screen.detach gives back only the caller own hold, and the view row carries the holder meanwhile', async () => {
   const { daemon, net, client } = setup();
   applySeeds(daemon, 'screen-view');
   const ARCH = daemon.screens.busy!.agent;
@@ -59,12 +59,9 @@ test('screen.release gives back only the caller own hold, and the view row carri
     )?.screens.find((x) => x.source === 'sim');
   await other.call('screen.take', { agent: ARCH, source: 'sim', request_id: 'sr-1' });
   await until(() => sim(ARCH)?.holder?.name === 'ipad', 'the holder in the view');
-  await assert.rejects(
-    client.call('screen.release', { agent: ARCH, source: 'sim', request_id: 'sr-2' }),
-    (e: RpcError) => e.code === 'refused' && (e.data as { gate?: string }).gate === 'input_holder',
-  );
-  const r = (await other.call('screen.release', { agent: ARCH, source: 'sim', request_id: 'sr-3' })) as { holder: { kind: string } };
-  assert.equal(r.holder.kind, 'agent');
+  await client.call('screen.detach', { agent: ARCH, source: 'sim', request_id: 'sr-2' });
+  assert.equal(sim(ARCH)?.holder?.name, 'ipad', 'another connection leaving gives back nothing');
+  await other.call('screen.detach', { agent: ARCH, source: 'sim', request_id: 'sr-3' });
   await until(() => sim(ARCH) !== undefined && sim(ARCH)!.holder === undefined, 'the holder gone from the view');
   client.close();
   other.close();

@@ -13,7 +13,6 @@ type Call = { tasks: FakeTasks; p: Record<string, unknown>; person: string; agen
 const PLAIN: Record<string, [said: string, run: (c: Call) => void]> = {
   'task.seen': ['Marked seen.', ({ tasks, p }) => tasks.seen(p)],
   'task.edit': ['Task changed.', ({ tasks, p, agent }) => tasks.edit(p, agent)],
-  'task.withdraw': ['Task withdrawn.', ({ tasks, p }) => tasks.withdraw(p)],
   'task.reopen': ['Task reopened.', ({ tasks, p }) => tasks.reopen(p)],
   'task.queue': ['Queued.', ({ tasks, p }) => tasks.move(p, ['draft'], 'queued')],
   'task.draft': ['Back to draft.', ({ tasks, p }) => tasks.move(p, ['queued', 'doing'], 'draft')],

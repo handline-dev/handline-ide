@@ -19,8 +19,8 @@ func pathsOf(gs []Grant) []string {
 	return out
 }
 
-// A second grant of a path replaces its scope; grants list newest first; revoke says whether there was one.
-func TestPutReplacesAndRemoveSays(t *testing.T) {
+// A second grant of a path replaces its scope; grants list newest first.
+func TestPutReplaces(t *testing.T) {
 	t.Parallel()
 	d := storetest.Open(t)
 	Put(d, "a", "/x", "once", 10)
@@ -30,15 +30,6 @@ func TestPutReplacesAndRemoveSays(t *testing.T) {
 	gs, _ := Grants(d, "a")
 	if got := pathsOf(gs); !reflect.DeepEqual(got, []string{"/x always", "/y always"}) {
 		t.Fatalf("%v", got)
-	}
-	if ok, _ := Remove(d, "a", "/x"); !ok {
-		t.Fatal("removed false for a grant")
-	}
-	if ok, _ := Remove(d, "a", "/x"); ok {
-		t.Fatal("removed true twice")
-	}
-	if gs, _ := Grants(d, "a"); !reflect.DeepEqual(pathsOf(gs), []string{"/y always"}) {
-		t.Fatalf("%v", pathsOf(gs))
 	}
 }
 
@@ -76,9 +67,7 @@ func TestOnceGrantsLastOneSession(t *testing.T) {
 	if gs, _ := Grants(d, "a"); !reflect.DeepEqual(pathsOf(gs), []string{"/always always"}) {
 		t.Fatalf("%v", pathsOf(gs))
 	}
-	if ok, _ := Remove(d, "a", "/once"); ok {
-		t.Fatal("a used-up grant removed")
-	}
+	_, _ = Put(d, "a", "/always", "always", 99)
 	if gs, _ := stored(d, "a"); len(gs) != 1 {
 		t.Fatalf("a change kept the used-up grant: %v", gs)
 	}

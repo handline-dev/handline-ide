@@ -160,9 +160,6 @@ func Register(s *rpc.Server, e *Env) {
 	if e.InterruptTerminal != nil {
 		s.Register("session.interrupt", rpc.Method{Session: true, Handler: e.interrupt})
 	}
-	if e.DB != nil && e.Term != nil && e.Controls != nil {
-		s.Register("agent.open_terminal", rpc.Method{Session: true, Waits: true, Handler: e.openTerminal})
-	}
 }
 
 // refusal is a refusal whose gate is read off its words.

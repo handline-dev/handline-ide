@@ -97,7 +97,6 @@ const (
 // Register adds the task writes to the server's table. One that tells an agent may wake its session first, so it Waits.
 func Register(s *rpc.Server, home string, tell Teller, decide CardDecider, pages Pages) {
 	s.Register("task.discard", rpc.Method{Waits: true, Handler: discardMethod(home, tell)})
-	s.Register("task.withdraw", rpc.Method{Waits: true, Handler: withdrawMethod(home, tell)})
 	s.Register("task.queue", rpc.Method{Waits: true, Handler: queueMethod(home, tell, toQueued)})
 	s.Register("task.draft", rpc.Method{Waits: true, Handler: queueMethod(home, tell, toDraft)})
 	s.Register("task.progress", rpc.Method{Handler: progress})

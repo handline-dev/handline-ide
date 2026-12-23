@@ -307,9 +307,9 @@ function closeScreen({ d, c, method, p, ok }: Call): unknown {
   return value;
 }
 
-const HOLDING = ['screen.take', 'screen.release', 'screen.detach'];
+const HOLDING = ['screen.take', 'screen.detach'];
 
-/** screen.take, screen.release and a holder's screen.detach: the agent's view row of the source carries who holds it now. */
+/** screen.take and a holder's screen.detach: the agent's view row of the source carries who holds it now. */
 function holdScreen({ d, c, method, p, ok }: Call): unknown {
   const value = d.screens.call({ method, p, c, who: c.caller.name, ok });
   const s = d.sessions.get(String(p.agent));

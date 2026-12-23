@@ -1179,10 +1179,6 @@ export interface TasksMethods {
 }; result: {
     mine: TaskBoardRow[];
   } };
-  "task.withdraw": { params: {
-  task: number;
-  request_id: RequestId;
-}; result: Accepted };
   "task.edit": { params: {
   task: number;
   owner?: Who;
@@ -1319,7 +1315,6 @@ export const TASKS_METHODS: { [K in keyof TasksMethods]: { role: Role; callers: 
   "task.wait": { role: "agent", callers: null, write: true, since: 1 },
   "task.discard": { role: "agent", callers: null, write: true, since: 1 },
   "task.board": { role: "agent", callers: null, write: false, since: 1 },
-  "task.withdraw": { role: "agent", callers: null, write: true, since: 1 },
   "task.edit": { role: "agent", callers: null, write: true, since: 1 },
   "task.ok": { role: "agent", callers: null, write: true, since: 1 },
   "task.redo": { role: "member", callers: null, write: true, since: 1 },
@@ -1344,7 +1339,7 @@ export const TASKS_APP_CACHE: { [K in "tasks.list" | "task.get" | "task.history"
 };
 
 /** x-app-write of each write (x-app in core.json). */
-export const TASKS_APP_WRITES: { [K in "task.new" | "task.handoff" | "task.turn.pop" | "task.done" | "task.reopen" | "task.progress" | "task.begin" | "task.start" | "task.seen" | "task.comment.add" | "task.comment.edit" | "task.comment.delete" | "task.send_now" | "task.queue" | "task.draft" | "task.merge" | "task.release" | "task.request" | "task.wait" | "task.discard" | "task.withdraw" | "task.edit" | "task.ok" | "task.redo" | "lesson.add" | "lesson.merge" | "lesson.remove"]: { kind: WriteKind; label: string } | false } = {
+export const TASKS_APP_WRITES: { [K in "task.new" | "task.handoff" | "task.turn.pop" | "task.done" | "task.reopen" | "task.progress" | "task.begin" | "task.start" | "task.seen" | "task.comment.add" | "task.comment.edit" | "task.comment.delete" | "task.send_now" | "task.queue" | "task.draft" | "task.merge" | "task.release" | "task.request" | "task.wait" | "task.discard" | "task.edit" | "task.ok" | "task.redo" | "lesson.add" | "lesson.merge" | "lesson.remove"]: { kind: WriteKind; label: string } | false } = {
   "task.new": {"kind": "authored", "label": "new task"},
   "task.handoff": false,
   "task.turn.pop": {"kind": "decided", "label": "give back"},
@@ -1365,7 +1360,6 @@ export const TASKS_APP_WRITES: { [K in "task.new" | "task.handoff" | "task.turn.
   "task.request": {"kind": "decided", "label": "make a request"},
   "task.wait": false,
   "task.discard": {"kind": "authored", "label": "discard"},
-  "task.withdraw": {"kind": "authored", "label": "withdraw"},
   "task.edit": {"kind": "authored", "label": "edit"},
   "task.ok": {"kind": "decided", "label": "Approve"},
   "task.redo": {"kind": "decided", "label": "Send back"},

@@ -27,7 +27,6 @@ func TestAMemberRunsOnlyTheirOwnSeatsSession(t *testing.T) {
 		{"session.compact", map[string]any{}},
 		{"session.park", map[string]any{}},
 		{"session.stop", map[string]any{"mode": "close"}},
-		{"agent.open_terminal", map[string]any{}},
 		{"agent.jobs", map[string]any{}},
 		{"agent.job.stop", map[string]any{"job": "j1"}},
 		{"agent.jobs.stop", map[string]any{}},

@@ -175,15 +175,6 @@ export class FakeTasks extends TaskReviews {
     if (p && open(p) && open(t) && !p.blockers.some((b) => b.task === t.id))
       this.change(p, { blockers: [...p.blockers, { task: t.id, reason: '', at: this.now() }] });
   }
-
-  /** Withdraw takes back a task nobody has started. */
-  withdraw(p: Record<string, unknown>): void {
-    const t = this.find(p.task);
-    if (t.state === 'discarded') throw new TaskFailure('refused', `task ${t.id} is already discarded`);
-    if (t.state !== 'queued' && t.state !== 'draft' && t.state !== 'pending')
-      throw new TaskFailure('refused', `task ${t.id} has started; discard it instead`);
-    this.change(t, { state: 'discarded', done: this.now() });
-  }
 }
 
 // The task methods the fake serves; the rest (handoff) are refused as `unsupported`.
@@ -203,7 +194,6 @@ const SERVED = new Set([
   'task.pr',
   'task.new',
   'task.edit',
-  'task.withdraw',
   'task.discard',
   'task.ok',
   'task.redo',

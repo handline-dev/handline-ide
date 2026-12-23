@@ -7,7 +7,7 @@ import (
 )
 
 // ModeApplied is the meta key prefix that keeps the mode a switch restarted a session for: a launch that still runs the other way after it
-// is not restarted again for the same mode. agent.open_terminal sets it too, before its own restart, so the two never restart one session.
+// is not restarted again for the same mode.
 const ModeApplied = "session_mode_applied:"
 
 // ModePorts are what moving a session between Chat and Terminal asks.
