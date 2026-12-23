@@ -134,6 +134,80 @@
     "turns": true
    },
    {
+    "id": "lamp",
+    "piece": "kit",
+    "label": "Floor lamp",
+    "group": "Lounge",
+    "args": {
+     "name": "lampRoundFloor",
+     "x": 0,
+     "z": 0,
+     "size": [
+      1,
+      1
+     ],
+     "tall": 1.1
+    },
+    "solid": [
+     {
+      "x0": 0.0863,
+      "z0": 0.0709,
+      "x1": 0.2807,
+      "z1": 0.2961
+     },
+     {
+      "x0": 0.0863,
+      "z0": 0.0709,
+      "x1": 0.2807,
+      "z1": 0.2961
+     }
+    ],
+    "bounds": {
+     "x0": 0.0863,
+     "z0": 0.0709,
+     "x1": 0.2807,
+     "z1": 0.2961
+    }
+   },
+   {
+    "id": "television",
+    "piece": "kitTable",
+    "label": "Television",
+    "group": "Lounge",
+    "args": {
+     "name": "televisionModern",
+     "x": 0,
+     "z": 0,
+     "size": [
+      2,
+      1
+     ],
+     "tall": 0.5,
+     "back": true
+    },
+    "solid": [
+     {
+      "x0": 0.0889,
+      "z0": 0.06,
+      "x1": 0.6451,
+      "z1": 0.2892
+     },
+     {
+      "x0": 0.0889,
+      "z0": 0.06,
+      "x1": 0.6451,
+      "z1": 0.2892
+     }
+    ],
+    "bounds": {
+     "x0": 0.0889,
+     "z0": 0.06,
+     "x1": 0.6451,
+     "z1": 0.2892
+    },
+    "turns": true
+   },
+   {
     "id": "table",
     "piece": "table",
     "label": "Table",
@@ -260,6 +334,44 @@
     "turns": true
    },
    {
+    "id": "sideTable",
+    "piece": "kit",
+    "label": "Side table",
+    "group": "Storage",
+    "args": {
+     "name": "sideTable",
+     "x": 0,
+     "z": 0,
+     "size": [
+      2,
+      1
+     ],
+     "tall": 0.4,
+     "back": true
+    },
+    "solid": [
+     {
+      "x0": 0.0889,
+      "z0": 0.06,
+      "x1": 0.6451,
+      "z1": 0.2892
+     },
+     {
+      "x0": 0.0889,
+      "z0": 0.06,
+      "x1": 0.6451,
+      "z1": 0.2892
+     }
+    ],
+    "bounds": {
+     "x0": 0.0889,
+     "z0": 0.06,
+     "x1": 0.6451,
+     "z1": 0.2892
+    },
+    "turns": true
+   },
+   {
     "id": "lowBookcase",
     "piece": "kitBookcase",
     "label": "Low bookcase",
@@ -339,6 +451,44 @@
      "x1": 0.28,
      "z1": 0.3
     }
+   },
+   {
+    "id": "coffeeMachine",
+    "piece": "kitTable",
+    "label": "Coffee machine",
+    "group": "Kitchen",
+    "args": {
+     "name": "kitchenCoffeeMachine",
+     "x": 0,
+     "z": 0,
+     "size": [
+      2,
+      1
+     ],
+     "tall": 0.3,
+     "back": true
+    },
+    "solid": [
+     {
+      "x0": 0.0889,
+      "z0": 0.06,
+      "x1": 0.6451,
+      "z1": 0.2892
+     },
+     {
+      "x0": 0.0889,
+      "z0": 0.06,
+      "x1": 0.6451,
+      "z1": 0.2892
+     }
+    ],
+    "bounds": {
+     "x0": 0.0889,
+     "z0": 0.06,
+     "x1": 0.6451,
+     "z1": 0.2892
+    },
+    "turns": true
    },
    {
     "id": "printer",

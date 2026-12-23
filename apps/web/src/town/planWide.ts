@@ -8,7 +8,7 @@ import { makingOf, type Context } from '#src/town/pieces.ts';
 import { layoutOf, type Colours, type Layout } from '#src/town/layout.ts';
 import type { House, Person } from '#src/town/model.ts';
 import { CORRIDOR, desks, DOORWAY, HALL, PITCH, shell, SIDE, TILE, wall } from '#src/town/plan.ts';
-import { bookcase, kit, type KitAt } from '#src/town/kit.ts';
+import { bookcase, kit, kitTable, type KitAt } from '#src/town/kit.ts';
 import { groupsOf, type Group } from '#src/town/byTeam.ts';
 import type { Facing } from '#src/town/poses.ts';
 import { placeOf } from '#src/town/steady.ts';
@@ -347,8 +347,7 @@ function furnish({
     G.table({ put, x: x + (w - sq(5)) / 2, z: z + sq(5), len: sq(5), deep: 0.6, per: 3 });
     // The screen on the back wall, centred over the table (on half squares then, in an odd width), or beside the doorway when that is there.
     const tv = doorway === undefined ? cols / 2 - 1 : Math.floor((doorway - DOORWAY / 2 - x) / SQUARE + 1e-6) - 2;
-    place({ name: 'sideTable', col: tv, row: 0, size: [2, 1], tall: 0.4 });
-    place({ name: 'televisionModern', col: tv, row: 0, size: [2, 1], tall: 0.5, y: 0.4 });
+    place({ name: 'televisionModern', col: tv, row: 0, size: [2, 1], tall: 0.5, draw: kitTable });
     place({ name: 'pottedPlant', col: 0, row: 0, size: [1, 1], tall: 0.9 });
     place({ name: 'pottedPlant', col: -1, row: 0, size: [1, 1], tall: 0.9 });
   } else if (kind === 'kitchen') {

@@ -43,6 +43,13 @@ func silhouetteOf(piece Piece) standSilhouette {
 			base, tall = args.Y, args.Tall
 		}
 	}
+	// A television or a coffee machine on its side table (0.4 high, as kit.ts draws it).
+	if piece.Kind == "kitTable" {
+		var args struct{ Tall float64 }
+		if json.Unmarshal(piece.Args, &args) == nil {
+			tall = 0.4 + args.Tall
+		}
+	}
 	if tall <= 0 {
 		return standSilhouette{}
 	}

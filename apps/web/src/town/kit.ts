@@ -72,6 +72,15 @@ function placed({ put, name, x, z, size: [cols, rows], tall, y, back }: KitAt) {
 }
 export const kit = piece('kit', (at: KitAt) => void placed(at));
 
+/** The side table's top, where a television or a coffee machine stands. */
+const TABLE_TOP = 0.4;
+
+/** Model `name` standing on a side table of the same squares: the table is what one walks round. */
+export const kitTable = piece('kitTable', (at: KitAt) => {
+  placed({ ...at, name: 'sideTable', tall: TABLE_TOP, y: undefined });
+  placed({ ...at, y: TABLE_TOP });
+});
+
 /** Each open bookcase's shelves, in its model's units: the heights books stand at. */
 const SHELVES: Record<string, number[]> = { bookcaseOpen: [0.13, 0.37, 0.61], bookcaseOpenLow: [0.13, 0.4] };
 

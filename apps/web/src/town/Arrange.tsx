@@ -127,7 +127,7 @@ export function ArrangeOver({ scale, bar = true, ...over }: Over & { scale: numb
           style={{ left: at[0], top: at[1] }}
           onPointerLeave={() => setKept(null)}
         >
-          <span className="pr-1 font-medium whitespace-nowrap">{labelOf(picked.kind)}</span>
+          <span className="pr-1 font-medium whitespace-nowrap">{kindOf(picked)?.label ?? labelOf(picked.kind)}</span>
           {a.turnable(picked.id) && (
             <IconButton label="Rotate" busy={a.turning} onClick={rotate}>
               <RotateCwSquare size={14} />
