@@ -35,7 +35,7 @@ class CheckPassed(unittest.TestCase):
         return subprocess.run(["python3", "tools/check_passed.py", verb, plan], cwd=self.dir, capture_output=True, text=True)
 
     def check(self):
-        env = {k: v for k, v in os.environ.items() if k not in ("GITHUB_ACTIONS", "CHECK_FULL", "CHECK_ALL")}
+        env = {k: v for k, v in os.environ.items() if k not in ("GITHUB_ACTIONS", "GITHUB_EVENT_NAME", "CHECK_FULL", "CHECK_ALL")}
         return subprocess.run(["tools/check.sh"], cwd=self.dir, env=env, capture_output=True, text=True, timeout=60)
 
     def test_a_recorded_tree_passes_at_once(self):
