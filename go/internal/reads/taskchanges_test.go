@@ -36,7 +36,7 @@ func newChangesRepo(t *testing.T, e *Env) *changesRepo {
 	r.git(r.repo, "push", "-q", "origin", "HEAD:main")
 	r.git(r.repo, "worktree", "add", "-q", "-b", "wb-work", r.wt)
 	teamtest.Set(t, e.Home, "wb", "repo", r.repo)
-	run(t, e, "INSERT INTO agent_state(agent, state, updated, worktree) VALUES('"+teamtest.Key(t, e.Home, "wb")+"', 'idle', 1, '"+r.wt+"')")
+	run(t, e, "INSERT INTO agent_state(agent, state, updated, worktree) VALUES(?, 'idle', 1, ?)", teamtest.Key(t, e.Home, "wb"), r.wt)
 	return r
 }
 
@@ -118,7 +118,7 @@ func subjects(got map[string]any) []string {
 
 func addTask(t *testing.T, e *Env, id, owner string) {
 	t.Helper()
-	run(t, e, "INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES("+id+", 'x', '"+owner+"', 'p1', 1)")
+	run(t, e, "INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES(?, 'x', ?, 'p1', 1)", id, owner)
 }
 
 // A task's commits are its recorded ones, found by their author key landed or on an agent's branch; a copy (a cherry-pick, a rebase)

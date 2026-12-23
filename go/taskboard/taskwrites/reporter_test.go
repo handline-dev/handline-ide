@@ -25,7 +25,7 @@ func TestAnyoneMayEditOrReassignATask(t *testing.T) {
 		v := teamtest.Key(t, home, *p)
 		return &v
 	}
-	if _, err := db.Exec(keyed(db, "INSERT INTO tasks(id, title, owner, opened_by, created_at, reporter) VALUES(1, 'for other', 'shop/b', 'other/c', 1, 'other')")); err != nil {
+	if _, err := exq(db, "INSERT INTO tasks(id, title, owner, opened_by, created_at, reporter) VALUES(1, 'for other', 'shop/b', 'other/c', 1, 'other')"); err != nil {
 		t.Fatal(err)
 	}
 	s := func(v string) *string { return &v }

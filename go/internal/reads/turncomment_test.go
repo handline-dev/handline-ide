@@ -47,16 +47,9 @@ func TestTheFoundersTurnTheirAnswerAndANoteAreCardsInTheAgentsChat(t *testing.T)
 	addAgent(t, e, "amy", "")
 	addAgent(t, e, "bob", "")
 	amy := teamtest.Key(t, e.Home, "amy")
-	run(t, e, "INSERT INTO tasks(id, title, owner, opened_by, created_at, queued_by) VALUES(1, 'pick', '"+amy+"', '"+amy+"', 1, '"+amy+"')")
-	run(t, e, "INSERT INTO task_comments(id, task_id, author, body, created_at) VALUES"+
-		"(7, 1, '"+amy+"', 'A or B?', 10), (8, 1, 'p1', 'A', 20), (9, 1, '"+amy+"', '<@p1> A is in', 30), (10, 1, '"+amy+"', 'plain', 40), (11, 1, '"+amy+"', '<@p1> C or D?', 50)")
-	run(t, e, `INSERT INTO events(id, ts, agent, kind, payload) VALUES`+
-		`(1, 10, '`+amy+`', 'task_turn_push', '{"task_id":1,"to":"p1","ask":"","comment":7}'), `+
-		`(2, 20, 'p1', 'task_turn_pop', '{"task_id":1,"agent":"p1","outcome":"pass","note":"A","to":"`+amy+`","comment":8}'), `+
-		`(3, 30, '`+amy+`', 'comment_add', '{"task_id":1,"comment":9,"now":"<@p1> A is in"}'), `+
-		`(4, 40, '`+amy+`', 'comment_add', '{"task_id":1,"comment":10,"now":"plain"}'), `+
-		`(5, 50, '`+amy+`', 'comment_add', '{"task_id":1,"comment":11,"now":"<@p1> C or D?"}'), `+
-		`(6, 50, '`+amy+`', 'task_turn_ask', '{"task_id":1,"agent":"p1","from":"A or B?","ask":"<@p1> C or D?","comment":11}')`)
+	run(t, e, "INSERT INTO tasks(id, title, owner, opened_by, created_at, queued_by) VALUES(1, 'pick', ?, ?, 1, ?)", amy, amy, amy)
+	run(t, e, "INSERT INTO task_comments(id, task_id, author, body, created_at) VALUES(7, 1, ?, 'A or B?', 10), (8, 1, 'p1', 'A', 20), (9, 1, ?, '<@p1> A is in', 30), (10, 1, ?, 'plain', 40), (11, 1, ?, '<@p1> C or D?', 50)", amy, amy, amy, amy)
+	run(t, e, `INSERT INTO events(id, ts, agent, kind, payload) VALUES(1, 10, `+"?"+`, 'task_turn_push', '{"task_id":1,"to":"p1","ask":"","comment":7}'), (2, 20, 'p1', 'task_turn_pop', `+"?"+`), (3, 30, `+"?"+`, 'comment_add', '{"task_id":1,"comment":9,"now":"<@p1> A is in"}'), (4, 40, `+"?"+`, 'comment_add', '{"task_id":1,"comment":10,"now":"plain"}'), (5, 50, `+"?"+`, 'comment_add', '{"task_id":1,"comment":11,"now":"<@p1> C or D?"}'), (6, 50, `+"?"+`, 'task_turn_ask', '{"task_id":1,"agent":"p1","from":"A or B?","ask":"<@p1> C or D?","comment":11}')`, amy, `{"task_id":1,"agent":"p1","outcome":"pass","note":"A","to":"`+amy+`","comment":8}`, amy, amy, amy, amy)
 	run(t, e, "UPDATE task_comments SET body = 'A or B? I recommend A' WHERE id = 7")
 	_, items := chatOf(t, e, amy)
 	var got []string

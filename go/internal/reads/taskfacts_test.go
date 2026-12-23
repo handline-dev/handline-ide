@@ -24,12 +24,12 @@ func listQueries(t *testing.T, n int) int64 {
 		run(t, e, "INSERT INTO task_comments(task_id, author, body, created_at) VALUES(?, ?, 'hi', 5)", i, bob)
 		run(t, e, "INSERT INTO task_blocks(task_id, blocks_on, created_at) VALUES(?, 1, 6)", i)
 		run(t, e, "INSERT INTO meta(name, value, updated) VALUES(?, '{\"why\":\"w\",\"since\":6}', 6)", holdName(int64(i)))
-		for _, ev := range []string{
-			`task_turn_push', '{"task_id":%d,"to":"p1","ask":"look"}`,
-			`task_timeout_exceeded', '{"task_id":%d,"over_s":5}`,
-			`task_turn_pop', '{"task_id":%d,"agent":"p1","comment":1}`,
+		for _, ev := range []struct{ kind, payload string }{
+			{"task_turn_push", `{"task_id":%d,"to":"p1","ask":"look"}`},
+			{"task_timeout_exceeded", `{"task_id":%d,"over_s":5}`},
+			{"task_turn_pop", `{"task_id":%d,"agent":"p1","comment":1}`},
 		} {
-			run(t, e, "INSERT INTO events(ts, agent, kind, payload) VALUES(7, 'p1', '"+fmt.Sprintf(ev, i)+"')")
+			run(t, e, "INSERT INTO events(ts, agent, kind, payload) VALUES(7, 'p1', ?, ?)", ev.kind, fmt.Sprintf(ev.payload, i))
 		}
 	}
 	db, statements := counted(t, e)

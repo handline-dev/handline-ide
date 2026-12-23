@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/handline/handline/go/kit/sqltext"
 	"github.com/handline/handline/go/kit/storetest"
 )
 
@@ -14,7 +15,7 @@ import (
 func seed(t *testing.T) *sql.DB {
 	t.Helper()
 	db := storetest.Open(t)
-	for _, q := range []string{
+	for _, q := range []sqltext.SQL{
 		"INSERT INTO people(display_name, handle, role, created_at) VALUES('Jisoo', 'jisoo', 'member', 0)",
 		"INSERT INTO workspaces(name, folder, created_at) VALUES('shop', '/p/shop', 0)",
 		"INSERT INTO workspaces(name, folder, created_at) VALUES('blog', '/p/blog', 0)",
@@ -25,7 +26,7 @@ func seed(t *testing.T) *sql.DB {
 		"UPDATE workspaces SET lead = 1 WHERE id = 1",
 		"UPDATE workspaces SET lead = 3 WHERE id = 2",
 	} {
-		if _, err := db.Exec(q); err != nil {
+		if _, err := db.Exec(string(q)); err != nil {
 			t.Fatal(q, err)
 		}
 	}

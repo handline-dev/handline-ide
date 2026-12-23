@@ -3,6 +3,8 @@ package team
 import (
 	"maps"
 	"testing"
+
+	"github.com/handline/handline/go/kit/sqltext"
 )
 
 // The person who hires an agent or adds an account owns it; nobody named is the install's owner. An agent may not run on what another
@@ -21,9 +23,9 @@ func TestAnAgentAndAnAccountAreKeptForWhoAddedThem(t *testing.T) {
 	must(t, err)
 	_, err = Accounts{Home: home, Owner: "p2"}.Add("kims", "")
 	must(t, err)
-	owner := func(q string) string {
+	owner := func(q sqltext.SQL, args ...any) string {
 		var o string
-		must(t, d.QueryRow(q).Scan(&o))
+		must(t, d.QueryRow(string(q), args...).Scan(&o))
 		return o
 	}
 	if a, b := owner("SELECT owner FROM agents WHERE name = 'ui'"), owner("SELECT owner FROM agents WHERE name = 'kims'"); a != "p1" || b != "p2" {
@@ -32,7 +34,7 @@ func TestAnAgentAndAnAccountAreKeptForWhoAddedThem(t *testing.T) {
 	if a, b := owner("SELECT owner FROM accounts WHERE name = 'ours'"), owner("SELECT owner FROM accounts WHERE name = 'kims'"); a != "p1" || b != "p2" {
 		t.Fatalf("accounts: %s %s", a, b)
 	}
-	key := func(n string) string { return "a" + owner("SELECT CAST(id AS TEXT) FROM agents WHERE name = '"+n+"'") }
+	key := func(n string) string { return "a" + owner("SELECT CAST(id AS TEXT) FROM agents WHERE name = ?", n) }
 	for agent, want := range map[string]map[string]bool{"ui": {"kims": true}, "kims": {"ours": true}} {
 		got, err := OthersAccounts(d, key(agent))
 		must(t, err)

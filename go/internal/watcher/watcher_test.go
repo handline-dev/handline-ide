@@ -12,6 +12,7 @@ import (
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/stream"
 	"github.com/handline/handline/go/internal/reads"
+	"github.com/handline/handline/go/kit/sqltext"
 	"github.com/handline/handline/go/kit/storetest"
 )
 
@@ -25,9 +26,9 @@ func rig(t *testing.T) (*sql.DB, *stream.Log) {
 	return d, &stream.Log{DB: d}
 }
 
-func exec(t *testing.T, d *sql.DB, q string, args ...any) {
+func exec(t *testing.T, d *sql.DB, q sqltext.SQL, args ...any) {
 	t.Helper()
-	if _, err := d.Exec(q, args...); err != nil {
+	if _, err := d.Exec(string(q), args...); err != nil {
 		t.Fatal(err)
 	}
 }

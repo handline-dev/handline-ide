@@ -118,7 +118,7 @@ func TestApprovalNoteIsTheApproversCommentAndReachesTheFinisher(t *testing.T) {
 	if got := errCode(approve(e.worker, review.Comment, fmt.Sprintf(`"comment":%d,`, review.Comment))); got != "bad_request" {
 		t.Fatalf("an agent supplied an owner's note: %s", got)
 	}
-	comments := "SELECT COUNT(*) FROM task_comments WHERE task_id = 1 AND author = 'p1'"
+	const comments = "SELECT COUNT(*) FROM task_comments WHERE task_id = 1 AND author = 'p1'"
 	if count(t, e.d, comments) != 0 {
 		t.Fatal("a refused approval kept a comment")
 	}

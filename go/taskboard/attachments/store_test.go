@@ -246,14 +246,14 @@ func TestAnImageATaskNamesIsKeptWhileTheTaskIsOpenAndThirtyDaysAfter(t *testing.
 	inBrief := putAll(t, s, q, "b.png", "image/png", pngOf(2, 2), 1000)
 	inComment := putAll(t, s, q, "m.png", "image/png", pngOf(3, 3), 1000)
 	inNote := putAll(t, s, q, "n.png", "image/png", pngOf(4, 4), 1000)
-	for _, stmt := range []string{
-		"INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES(1, 't', 'w', 'boss', 1)",
-		"INSERT INTO requests(id, requester, target, kind, state, ts, body) VALUES(10, 'boss', 'w', 'task', 'landed', 1, 'see ![x](attachment:" + inBrief.ID + ")')",
-		"INSERT INTO task_requests(task_id, request_id) VALUES(1, 10)",
-		"INSERT INTO task_comments(task_id, author, body, created_at) VALUES(1, 'w', 'and ![y](attachment:" + inComment.ID + ")', 1)",
-		`INSERT INTO events(ts, agent, kind, payload) VALUES(1, 'boss', 'task_handoff', '{"task_id": 1, "note": "no\n![z](attachment:` + inNote.ID + `)"}')`,
+	for _, stmt := range []storetest.Stmt{
+		storetest.Q("INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES(1, 't', 'w', 'boss', 1)"),
+		storetest.Q("INSERT INTO requests(id, requester, target, kind, state, ts, body) VALUES(10, 'boss', 'w', 'task', 'landed', 1, ?)", "see ![x](attachment:"+inBrief.ID+")"),
+		storetest.Q("INSERT INTO task_requests(task_id, request_id) VALUES(1, 10)"),
+		storetest.Q("INSERT INTO task_comments(task_id, author, body, created_at) VALUES(1, 'w', ?, 1)", "and ![y](attachment:"+inComment.ID+")"),
+		storetest.Q(`INSERT INTO events(ts, agent, kind, payload) VALUES(1, 'boss', 'task_handoff', `+"?"+`)`, `{"task_id": 1, "note": "no\n![z](attachment:`+inNote.ID+`)"}`),
 	} {
-		if _, err := q.Exec(stmt); err != nil {
+		if _, err := q.Exec(string(stmt.Text), stmt.Args...); err != nil {
 			t.Fatalf("%s: %v", stmt, err)
 		}
 	}
@@ -281,13 +281,13 @@ func TestAnImageATaskNamesIsKeptWhileTheTaskIsOpenAndThirtyDaysAfter(t *testing.
 func TestATaskHoldsOnlyWhatItsBriefCommentsAndNotesName(t *testing.T) {
 	s, _, q := testStore(t)
 	said := putAll(t, s, q, "s.png", "image/png", pngOf(2, 2), 1000)
-	for _, stmt := range []string{
-		"INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES(1, 't', 'w', 'boss', 1)",
-		"INSERT INTO requests(id, requester, target, kind, state, ts, body) VALUES(10, 'boss', 'w', 'task', 'landed', 1, 'the brief')",
-		"INSERT INTO requests(id, requester, target, kind, state, ts, body) VALUES(11, 'w', 'boss', 'say', 'landed', 2, 'a say ![x](attachment:" + said.ID + ")')",
-		"INSERT INTO task_requests(task_id, request_id) VALUES(1, 10), (1, 11)",
+	for _, stmt := range []storetest.Stmt{
+		storetest.Q("INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES(1, 't', 'w', 'boss', 1)"),
+		storetest.Q("INSERT INTO requests(id, requester, target, kind, state, ts, body) VALUES(10, 'boss', 'w', 'task', 'landed', 1, 'the brief')"),
+		storetest.Q("INSERT INTO requests(id, requester, target, kind, state, ts, body) VALUES(11, 'w', 'boss', 'say', 'landed', 2, ?)", "a say ![x](attachment:"+said.ID+")"),
+		storetest.Q("INSERT INTO task_requests(task_id, request_id) VALUES(1, 10), (1, 11)"),
 	} {
-		if _, err := q.Exec(stmt); err != nil {
+		if _, err := q.Exec(string(stmt.Text), stmt.Args...); err != nil {
 			t.Fatalf("%s: %v", stmt, err)
 		}
 	}
@@ -546,12 +546,12 @@ func TestAPictureHangingInAnOfficeOrItsArrangementSetAsideIsHeldAndOneTakenDownI
 	down := putAll(t, s, q, "d.png", "image/png", pngOf(3, 3), 1000)
 	aside := putAll(t, s, q, "a.png", "image/png", pngOf(4, 4), 1000)
 	pin := func(id string) string { return `{"id":"h1","kind":"picture","ref":"` + id + `","by":"p1","at":"x"}` }
-	for _, stmt := range []string{
-		`INSERT INTO office_layouts(workspace, version, layout) VALUES(7, 2, '{"pieces":[{"id":"p1","pins":[` + pin(up.ID) + `,{"id":"h2","kind":"link","ref":"https://a","by":"p1","at":"x"}]}]}')`,
-		`INSERT INTO office_layouts(workspace, version, aside) VALUES(8, 3, '{"pieces":[{"id":"p1","pins":[` + pin(aside.ID) + `]}]}')`,
-		`INSERT INTO office_changes(workspace, version, by, at, ops, touched, said) VALUES(7, 2, 'p1', 40, '[]', '[{"id":"p2","index":1,"before":{"id":"p2","pins":[` + pin(down.ID) + `]},"after":null}]', '')`,
+	for _, stmt := range []storetest.Stmt{
+		storetest.Q(`INSERT INTO office_layouts(workspace, version, layout) VALUES(7, 2, `+"?"+`)`, `{"pieces":[{"id":"p1","pins":[`+pin(up.ID)+`,{"id":"h2","kind":"link","ref":"https://a","by":"p1","at":"x"}]}]}`),
+		storetest.Q(`INSERT INTO office_layouts(workspace, version, aside) VALUES(8, 3, `+"?"+`)`, `{"pieces":[{"id":"p1","pins":[`+pin(aside.ID)+`]}]}`),
+		storetest.Q(`INSERT INTO office_changes(workspace, version, by, at, ops, touched, said) VALUES(7, 2, 'p1', 40, '[]', `+"?"+`, '')`, `[{"id":"p2","index":1,"before":{"id":"p2","pins":[`+pin(down.ID)+`]},"after":null}]`),
 	} {
-		if _, err := q.Exec(stmt); err != nil {
+		if _, err := q.Exec(string(stmt.Text), stmt.Args...); err != nil {
 			t.Fatalf("%s: %v", stmt, err)
 		}
 	}

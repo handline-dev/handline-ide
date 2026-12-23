@@ -9,6 +9,7 @@ import (
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/internal/nodes"
 	"github.com/handline/handline/go/internal/runner"
+	"github.com/handline/handline/go/kit/sqltext"
 	"github.com/handline/handline/go/kit/store"
 	"github.com/handline/handline/go/kit/storetest"
 	"github.com/handline/handline/go/scheduler/loadgate"
@@ -56,7 +57,7 @@ func rig(t *testing.T) (*Placer, *Room, func(node string, h heard)) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { d.Close() })
-	for _, q := range []string{
+	for _, q := range []sqltext.SQL{
 		"INSERT INTO devices(id, person, name, token_hash, created) VALUES('dev_m0', 'p1', 'Mac mini', 'h0', 1), ('dev_r1', 'p1', 'MacBook Air', 'h1', 1)",
 		"INSERT INTO nodes(id, joined_at, working, device) VALUES('m0', 1, 1, 'dev_m0'), ('r1', 2, 1, 'dev_r1')",
 		"INSERT INTO workspaces(id, name, folder, created_at, machine) VALUES(1, 'shop', '/shop', 1, 'm0')",
@@ -102,7 +103,7 @@ func working(t *testing.T, p *Placer, node string) {
 	t.Helper()
 	storetest.Exec(t, p.DB, "DELETE FROM agent_state WHERE agent = 'a9'")
 	if node != "" {
-		storetest.Exec(t, p.DB, "INSERT INTO agent_state(agent, state, updated, node) VALUES('a9', 'RUNNING', 1, '"+node+"')")
+		storetest.Exec(t, p.DB, "INSERT INTO agent_state(agent, state, updated, node) VALUES('a9', 'RUNNING', 1, ?)", node)
 	}
 }
 

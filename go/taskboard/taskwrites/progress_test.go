@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/kit/sqltext"
 	"github.com/handline/handline/go/kit/store"
 	"github.com/handline/handline/go/kit/storetest"
 	"github.com/handline/handline/go/protocol/rpc"
@@ -20,11 +21,11 @@ func TestProgressIsKeptOnTheTaskTheAgentHoldsOrTheAgentAndReadBack(t *testing.T)
 		t.Fatal(err)
 	}
 	defer db.Close()
-	for _, q := range []string{
+	for _, q := range []sqltext.SQL{
 		"INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES(1, 't', 'worker', 'manager', 1)",
 		"INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES(2, 'u', 'worker', 'manager', 1)",
 	} {
-		if _, err := db.Exec(keyed(db, q)); err != nil {
+		if _, err := exq(db, q); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -57,7 +58,7 @@ func TestProgressIsKeptOnTheTaskTheAgentHoldsOrTheAgentAndReadBack(t *testing.T)
 		t.Fatalf("%v", r[5])
 	}
 	var kept string
-	db.QueryRow(keyed(db, "SELECT value FROM meta WHERE name = 'progress-task:2'")).Scan(&kept)
+	_ = qrow(db, "SELECT value FROM meta WHERE name = 'progress-task:2'").Scan(&kept)
 	if kept != "on two" {
 		t.Fatalf("T2's note: %q", kept)
 	}
@@ -86,11 +87,11 @@ func TestProgressKeepsAStepCountOnTheTaskUntilANoteWithoutOne(t *testing.T) {
 	clock, was := int64(1000), db.Now
 	db.Now = func() int64 { return clock }
 	t.Cleanup(func() { db.Now = was })
-	for _, q := range []string{
+	for _, q := range []sqltext.SQL{
 		"INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES(1, 't', 'worker', 'manager', 1)",
 		"INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES(2, 'u', 'worker', 'manager', 1)",
 	} {
-		if _, err := d.Exec(keyed(d, q)); err != nil {
+		if _, err := exq(d, q); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -113,7 +114,7 @@ func TestProgressKeepsAStepCountOnTheTaskUntilANoteWithoutOne(t *testing.T) {
 		t.Fatalf("a named task takes its count though the caller holds none: %+v", got)
 	}
 	call(t, s, `{"jsonrpc":"2.0","id":1,"method":"task.start","params":{"task":1,"request_id":"s1"}}`, prog(`"note":"wiring the gate","done":3,"total":5,`, "p1"))
-	worker := keyed(d, "worker")
+	worker := keyOf(d, "worker")
 	if got := todo(1); got == nil || *got != (db.TaskTodo{By: worker, Done: 3, Total: 5, Current: "wiring the gate", UpdatedAt: 1000}) {
 		t.Fatalf("held task: %+v (worker %s)", got, worker)
 	}
@@ -172,13 +173,13 @@ func TestLettingATaskGoClearsItsProgressAndSaysTheTurnIsOver(t *testing.T) {
 	}
 	note := func(tid int) string {
 		var v sql.NullString
-		if err := sdb.QueryRow(keyed(sdb, fmt.Sprintf("SELECT value FROM meta WHERE name = 'progress-task:%d'", tid))).Scan(&v); err != nil {
+		if err := qrow(sdb, "SELECT value FROM meta WHERE name = 'progress-task:' || ?", tid).Scan(&v); err != nil {
 			t.Fatal(err)
 		}
 		return v.String
 	}
 	on := func(tid int) {
-		exec(t, sdb, fmt.Sprintf("UPDATE agent_state SET current_task = %d WHERE agent = 'worker'", tid))
+		execArgs(t, sdb, "UPDATE agent_state SET current_task = ? WHERE agent = 'worker'", tid)
 	}
 	if s := said(call(t, mk("worker", &fakeTeller{}), `{"jsonrpc":"2.0","id":1,"method":"task.done","params":{"task":4,"evidence":"dup","request_id":"d0"}}`)[0]); strings.Contains(s, LetGo) || note(1) != "half" || note(4) != "half" {
 		t.Fatalf("done of a task it is not on: %q, notes %q %q", s, note(1), note(4))

@@ -42,7 +42,7 @@ func TestAFinishGoesToTheLanderOfItsRepository(t *testing.T) {
 		t.Fatal(err)
 	}
 	run(other, "commit", "-q", "-am", "server part (T7)")
-	exec(t, e.d, fmt.Sprintf("INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES(7, 'server', %q, 'gp', 1)", e.worker))
+	execArgs(t, e.d, "INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES(7, 'server', ?, 'gp', 1)", e.worker)
 
 	// The worker hands the server change to "the lander": it reaches the lander of the server's repository.
 	r := e.as(e.worker, "task.handoff", fmt.Sprintf(`"task":7,"to":%q,"note":"built it","branch":"t7",`, e.lander))

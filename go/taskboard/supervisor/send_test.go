@@ -13,11 +13,11 @@ func TestWallReasonCoversALimitAndAMovableParkOnly(t *testing.T) {
 		t.Fatal(w)
 	}
 	db.SetAgentState(r.DB, r.k(("bob")), "PARKED", r.clock+100, "usage")
-	r.DB.Exec(r.sql("INSERT INTO handoff(id, agent, trigger_kind, step, state, updated) VALUES('h', 'bob', 'usage', 'done', 'done', 5)"))
+	_, _ = r.exec("INSERT INTO handoff(id, agent, trigger_kind, step, state, updated) VALUES('h', 'bob', 'usage', 'done', 'done', 5)")
 	if w := r.wallReason(r.DB, r.k(("bob")), nil); r.named(w) != "bob is parked until its usage window rolls over" {
 		t.Fatal(w)
 	}
-	r.DB.Exec(r.sql("UPDATE handoff SET trigger_kind = 'by hand'"))
+	_, _ = r.exec("UPDATE handoff SET trigger_kind = 'by hand'")
 	if w := r.wallReason(r.DB, r.k(("bob")), nil); r.named(w) != "" {
 		t.Fatalf("a hand park is not the wall: %q", w)
 	}

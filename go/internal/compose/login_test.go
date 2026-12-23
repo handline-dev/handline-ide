@@ -15,6 +15,7 @@ import (
 	"github.com/handline/handline/go/data/team/teamtest"
 	"github.com/handline/handline/go/internal/nodes"
 	"github.com/handline/handline/go/internal/runner"
+	"github.com/handline/handline/go/kit/sqltext"
 	"github.com/handline/handline/go/kit/storetest"
 )
 
@@ -105,12 +106,12 @@ func TestRunnerLoginRecoveryUsesAFreshHeartbeatForTheFailedFolder(t *testing.T) 
 	board, accounts, _ := stallWorld(t)
 	registry := nodes.New(board, accounts.Home)
 	registry.AccountFor = func(team.MachineFolder) (string, error) { return "acct", nil }
-	for _, stmt := range []string{
+	for _, stmt := range []sqltext.SQL{
 		"INSERT INTO nodes(id, joined_at, working) VALUES('runner', 1, 1)",
 		"INSERT INTO node_sessions(agent, node, handle, opened_at) VALUES('a', 'runner', '%1', 1)",
 		"INSERT INTO agent_state(agent, account, state, updated) VALUES('a', 'acct', 'IDLE', 1)",
 	} {
-		if _, err := board.Exec(stmt); err != nil {
+		if _, err := board.Exec(string(stmt)); err != nil {
 			t.Fatal(err)
 		}
 	}

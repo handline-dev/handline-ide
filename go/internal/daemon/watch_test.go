@@ -13,6 +13,7 @@ import (
 	"github.com/handline/handline/go/data/team/teamtest"
 	"github.com/handline/handline/go/internal/watcher"
 	"github.com/handline/handline/go/kit/actor"
+	"github.com/handline/handline/go/kit/storetest"
 	"github.com/handline/handline/go/scheduler/procload"
 )
 
@@ -53,13 +54,13 @@ func watchedRows(t *testing.T, watch bool) map[string]int {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, q := range [][]any{
-		{"INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES(1, 't', ?, ?, 1)", bob, actor.OwnerKey},
-		{`INSERT INTO agent_view(agent, view, updated) VALUES(?, '{"name":"bob","state":"idle"}', 0)`, bob},
-		{`INSERT INTO events(ts, agent, kind, payload) VALUES(1, ?, 'mark_task_done', '{"task_id": 1}')`, bob},
-		{"INSERT INTO requests(id, ts, requester, target, body, state, kind) VALUES(1, 5, ?, ?, 'hi', 'queued', 'say')", actor.OwnerKey, bob},
+	for _, q := range []storetest.Stmt{
+		storetest.Q("INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES(1, 't', ?, ?, 1)", bob, actor.OwnerKey),
+		storetest.Q(`INSERT INTO agent_view(agent, view, updated) VALUES(?, '{"name":"bob","state":"idle"}', 0)`, bob),
+		storetest.Q(`INSERT INTO events(ts, agent, kind, payload) VALUES(1, ?, 'mark_task_done', '{"task_id": 1}')`, bob),
+		storetest.Q("INSERT INTO requests(id, ts, requester, target, body, state, kind) VALUES(1, 5, ?, ?, 'hi', 'queued', 'say')", actor.OwnerKey, bob),
 	} {
-		if _, err := tx.Exec(q[0].(string), q[1:]...); err != nil {
+		if _, err := tx.Exec(string(q.Text), q.Args...); err != nil {
 			t.Fatal(err)
 		}
 	}

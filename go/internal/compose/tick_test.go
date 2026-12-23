@@ -481,7 +481,7 @@ func TestTheTickTypesAnAgentsScheduledMessageWhenItIsDue(t *testing.T) {
 		t.Fatal(err)
 	}
 	var body string
-	if err := d.QueryRow("SELECT body FROM requests WHERE requester = 'schedule' AND target = '" + alice + "'").Scan(&body); err != nil || body != "[schedule * * * * *] check the queue" {
+	if err := d.QueryRow("SELECT body FROM requests WHERE requester = 'schedule' AND target = ?", alice).Scan(&body); err != nil || body != "[schedule * * * * *] check the queue" {
 		t.Fatalf("%q %v", body, err)
 	}
 }

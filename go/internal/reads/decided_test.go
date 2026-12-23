@@ -32,7 +32,7 @@ func TestRequestsDecidedIncludesReadyVerdicts(t *testing.T) {
 		}
 	}
 	for task := int64(1); task <= 7; task++ {
-		run(t, e, fmt.Sprintf("INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES(%d, 'work', 'bob', 'p1', 1)", task))
+		run(t, e, "INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES(?, 'work', 'bob', 'p1', 1)", task)
 	}
 	for _, task := range []int64{1, 2, 3, 5} {
 		ready := comment(task, "bob", "Review this change.")
@@ -114,7 +114,7 @@ func TestATaskCarriesMyRequestAndTheFoundersNewestDecision(t *testing.T) {
 	run(t, e, "INSERT INTO task_comments(id, task_id, author, body, created_at) VALUES(9, 1, 'p1', 'old answer', 40), (10, 1, 'bob', 'A or B?', 90), "+
 		"(11, 1, 'p1', 'A', 200), (12, 2, 'bob', 'done', 60)")
 	ev := func(ts int, kind, agent, payload string) {
-		run(t, e, fmt.Sprintf("INSERT INTO events(ts, agent, kind, payload) VALUES(%d, '%s', '%s', '%s')", ts, agent, kind, payload))
+		run(t, e, "INSERT INTO events(ts, agent, kind, payload) VALUES(?, ?, ?, ?)", ts, agent, kind, payload)
 	}
 	ev(30, "task_turn_push", "bob", `{"task_id": 1, "to": "p1", "ask": "old ask"}`)
 	ev(50, "task_turn_pop", "p1", `{"task_id": 1, "agent": "p1", "to": "bob", "comment": 9}`)

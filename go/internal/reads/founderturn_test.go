@@ -6,6 +6,8 @@ import (
 	"time"
 
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/kit/sqltext"
+	"github.com/handline/handline/go/kit/storetest"
 )
 
 func answerRow(t *testing.T, e *Env, source, id string) map[string]any {
@@ -41,11 +43,15 @@ func TestTwoMessagesLostTogetherEachWarn(t *testing.T) {
 // A later message clears the warning only when the founder typed it to the same agent; one lost too clears it once it arrives.
 func TestOnlyALaterMessageThatArrivesToTheSameAgentClearsALostOne(t *testing.T) {
 	t.Parallel()
-	later := func(requester, target, typed string) string {
-		return "INSERT INTO requests(id, ts, requester, target, body, state, kind, ref, typed_at, edge_ok) VALUES(6, 9, '" + requester + "', '" + target + "', 'two', 'queued', 'say', 'abd', " + typed + ", 1)"
+	later := func(requester, target, typed string) storetest.Stmt {
+		var typedAt any = typed
+		if typed == "NULL" {
+			typedAt = nil
+		}
+		return storetest.Q("INSERT INTO requests(id, ts, requester, target, body, state, kind, ref, typed_at, edge_ok) VALUES(6, 9, ?, ?, 'two', 'queued', 'say', 'abd', ?, 1)", requester, target, typedAt)
 	}
 	for name, c := range map[string]struct {
-		later string
+		later storetest.Stmt
 		stays bool
 	}{
 		"not typed":         {later("p1", "bob", "NULL"), true},
@@ -54,7 +60,8 @@ func TestOnlyALaterMessageThatArrivesToTheSameAgentClearsALostOne(t *testing.T) 
 		"typed to bob":      {later("p1", "bob", "9"), false},
 	} {
 		e := testEnv(t)
-		runAll(t, e, "INSERT INTO requests(id, ts, requester, target, body, state, kind, ref, typed_at, edge_ok) VALUES(5, 1, 'p1', 'bob', 'one', 'queued', 'say', 'abc', 2, 1)", c.later)
+		runAll(t, e, "INSERT INTO requests(id, ts, requester, target, body, state, kind, ref, typed_at, edge_ok) VALUES(5, 1, 'p1', 'bob', 'one', 'queued', 'say', 'abc', 2, 1)")
+		run(t, e, c.later.Text, c.later.Args...)
 		noteLost(t, e, db.LostMessagePrefix, 5, "bob", "lost")
 		if got := answerRow(t, e, "machine", "delivery:"+db.MsgPrefix+"abc") != nil; got != c.stays {
 			t.Errorf("%s: the warning stays %v, want %v", name, got, c.stays)
@@ -69,7 +76,7 @@ func TestOnlyALaterMessageThatArrivesToTheSameAgentClearsALostOne(t *testing.T) 
 	if r := answerRow(t, e, "machine", "delivery:"+db.MsgPrefix+"abc"); r == nil {
 		t.Fatal("the later lost message was withdrawn, never arriving, and the first stopped warning")
 	}
-	for how, arrived := range map[string]string{"landed": "landed_at = 9", "read": "read_at = 9"} {
+	for how, arrived := range map[string]sqltext.SQL{"landed": "landed_at = 9", "read": "read_at = 9"} {
 		run(t, e, "UPDATE requests SET state = 'queued', landed_at = NULL, read_at = NULL WHERE id = 6")
 		run(t, e, "UPDATE requests SET "+arrived+" WHERE id = 6")
 		if r := answerRow(t, e, "machine", "delivery:"+db.MsgPrefix+"abc"); r != nil {
@@ -94,7 +101,7 @@ func TestAnOldDeliveryDoesNotEndARefusal(t *testing.T) {
 // A message never seen to arrive is a warning until it is seen to, is withdrawn, or a later message of the founder's to that agent is written.
 func TestALostMessageIsAWarningUntilItsStateSaysItIsOver(t *testing.T) {
 	t.Parallel()
-	for name, over := range map[string]string{
+	for name, over := range map[string]sqltext.SQL{
 		"it landed":     "UPDATE requests SET landed_at = 9 WHERE id = 5",
 		"it was read":   "UPDATE requests SET read_at = 9 WHERE id = 5",
 		"it was closed": "UPDATE requests SET state = 'withdrawn' WHERE id = 5",
@@ -136,7 +143,7 @@ func TestAMessageNeverWrittenSaysItWasNotRead(t *testing.T) {
 // A task whose delivery was refused is a warning on the task's own row until it is delivered, given to another or ended.
 func TestARefusedTaskIsAWarningOnItsRowUntilItMoves(t *testing.T) {
 	t.Parallel()
-	for name, over := range map[string]string{
+	for name, over := range map[string]sqltext.SQL{
 		"delivered":        "INSERT INTO requests(id, ts, requester, target, body, state, kind, edge_ok) VALUES(5, 200, 'p1', 'gone', 'b', 'queued', 'task', 1); INSERT INTO task_requests(task_id, request_id) VALUES(7, 5)",
 		"given to another": "UPDATE tasks SET owner = 'bob' WHERE id = 7",
 		"ended":            "UPDATE tasks SET done_evidence = 'x', done_at = 9 WHERE id = 7",
@@ -280,7 +287,7 @@ func TestATurnIsARowAndATaskMerelyOwnedIsNot(t *testing.T) {
 // warning it also holds stays on it.
 func TestATaskHoldingSeveralItemsIsOneRowTheStrongestNames(t *testing.T) {
 	t.Parallel()
-	setup := func(first, second string) *Env {
+	setup := func(first, second sqltext.SQL) *Env {
 		e := testEnv(t)
 		runAll(t, e, "INSERT INTO tasks(id, title, owner, opened_by, created_at, queued_by) VALUES(7, 'the task', 'gone', 'p1', 1, 'p1')",
 			"INSERT INTO task_comments(id, task_id, author, body, created_at) VALUES(1, 7, 'bob', 'which one <@p1>?', 10)",
@@ -316,15 +323,9 @@ func TestADecidedTaskIsNewUntilSeenSinceItEnded(t *testing.T) {
 	t.Parallel()
 	e := testEnv(t)
 	now := time.Now().Unix()
-	run(t, e, fmt.Sprintf("INSERT INTO tasks(id, title, owner, opened_by, created_at, done_evidence, done_at, discarded_by, discarded_at) VALUES"+
-		"(1, 'open', 'bob', 'p1', 1, NULL, NULL, NULL, NULL), "+
-		"(2, 'before the floor', 'bob', 'p1', 1, 'x', %[1]d, NULL, NULL), "+
-		"(3, 'done', 'bob', 'p1', 1, 'x', %[2]d, NULL, NULL), "+
-		"(4, 'thrown', 'bob', 'p1', 1, NULL, NULL, 'amy', %[2]d), "+
-		"(5, 'too old', 'bob', 'p1', 1, NULL, NULL, 'amy', %[3]d), "+
-		"(6, 'not decided', 'bob', 'p1', 1, 'x', %[2]d, NULL, NULL)", now-500, now-100, now-requestWindowS-5))
+	run(t, e, "INSERT INTO tasks(id, title, owner, opened_by, created_at, done_evidence, done_at, discarded_by, discarded_at) VALUES(1, 'open', 'bob', 'p1', 1, NULL, NULL, NULL, NULL), (2, 'before the floor', 'bob', 'p1', 1, 'x', ?1, NULL, NULL), (3, 'done', 'bob', 'p1', 1, 'x', ?2, NULL, NULL), (4, 'thrown', 'bob', 'p1', 1, NULL, NULL, 'amy', ?2), (5, 'too old', 'bob', 'p1', 1, NULL, NULL, 'amy', ?3), (6, 'not decided', 'bob', 'p1', 1, 'x', ?2, NULL, NULL)", now-500, now-100, now-requestWindowS-5)
 	for tid := 1; tid <= 5; tid++ {
-		run(t, e, fmt.Sprintf(`INSERT INTO events(ts, agent, kind, payload) VALUES(1, 'p1', 'task_turn_pop', '{"task_id": %d, "agent": "p1", "to": "bob", "comment": 9}')`, tid))
+		run(t, e, `INSERT INTO events(ts, agent, kind, payload) VALUES(1, 'p1', 'task_turn_pop', '{"task_id": ' || ? || ', "agent": "p1", "to": "bob", "comment": 9}')`, tid)
 	}
 	if err := db.SetMeta(e.DB, db.ResultSeenFloorMeta, fmt.Sprint(now-200)); err != nil {
 		t.Fatal(err)
@@ -385,7 +386,7 @@ func TestALostBashLineWarnsToLookBeforeRunningItAgain(t *testing.T) {
 // A task's notice to the founder (a note) lasts until the task moves or ends.
 func TestAFounderNoticeStaysUntilItsTaskMoves(t *testing.T) {
 	t.Parallel()
-	for name, over := range map[string]string{
+	for name, over := range map[string]sqltext.SQL{
 		"commented": "INSERT INTO task_comments(task_id, author, body, created_at) VALUES(7, 'bob', 'on it', 300)",
 		"ended":     "UPDATE tasks SET done_evidence = 'x', done_at = 9 WHERE id = 7",
 	} {

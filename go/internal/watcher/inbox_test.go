@@ -9,6 +9,7 @@ import (
 
 	"github.com/handline/handline/go/data/stream"
 	"github.com/handline/handline/go/internal/reads"
+	"github.com/handline/handline/go/kit/sqltext"
 	"github.com/handline/handline/go/kit/storetest"
 )
 
@@ -163,11 +164,11 @@ func TestAFirstLookThatFailsIsTakenAgainAndStillSaysNothing(t *testing.T) {
 func TestInboxEventsMatchTheRecordedRows(t *testing.T) {
 	now := int64(1_790_000_000) // fixed: the recorded rows carry the times
 	py, events := parity(t, func(d *sql.DB) Detector { return &Inbox{Reads: &reads.Env{DB: d}} },
-		func(run func(string, ...any)) {
+		func(run func(sqltext.SQL, ...any)) {
 			run("INSERT INTO requests(id, ts, requester, target, body, state, edge_ok) VALUES(1, ?, 'amy', 'bob', 'old', 'queued', 1)", now-100)
 			run("INSERT INTO requests(id, ts, requester, target, body, state, edge_ok) VALUES(2, ?, 'amy', 'p1', 'old for you', 'queued', 1)", now-100)
 		},
-		func(run func(string, ...any)) {
+		func(run func(sqltext.SQL, ...any)) {
 			run("INSERT INTO requests(id, ts, requester, target, body, kind, state, edge_ok) VALUES(3, ?, 'amy', 'bob', 'do x', 'task', 'queued', 1)", now+100)
 			run("INSERT INTO requests(id, ts, requester, target, body, state, edge_ok) VALUES(4, ?, 'cat', 'p1', 'decide?', 'queued', 1)", now+100)
 			run("UPDATE requests SET read_at = ?, state_at = ? WHERE id = 1", now+101, now+101)

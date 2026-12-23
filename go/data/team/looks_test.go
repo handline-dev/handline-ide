@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/handline/handline/go/kit/paths"
+	"github.com/handline/handline/go/kit/sqltext"
 	"github.com/handline/handline/go/kit/store"
 	"github.com/handline/handline/go/protocol/rpc"
 )
@@ -21,9 +22,9 @@ func boardOf(t *testing.T, home string) *sql.DB {
 	return d
 }
 
-func run(t *testing.T, d *sql.DB, q string, args ...any) {
+func run(t *testing.T, d *sql.DB, q sqltext.SQL, args ...any) {
 	t.Helper()
-	if _, err := d.Exec(q, args...); err != nil {
+	if _, err := d.Exec(string(q), args...); err != nil {
 		t.Fatalf("%s: %v", q, err)
 	}
 }

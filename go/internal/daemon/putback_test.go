@@ -8,6 +8,7 @@ import (
 
 	"github.com/handline/handline/go/data/asideboard"
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/kit/sqltext"
 	"github.com/handline/handline/go/kit/storetest"
 	"github.com/handline/handline/go/protocol/rpc"
 )
@@ -61,8 +62,8 @@ func TestTheMasterPutsASetAsideBoardBackByItself(t *testing.T) {
 		}
 		return map[string]any{"board": filepath.Base(file), "rows": rows}, err
 	}
-	count := func(q string) (n int) {
-		if err := d.db.QueryRow(q).Scan(&n); err != nil {
+	count := func(q sqltext.SQL) (n int) {
+		if err := d.db.QueryRow(string(q)).Scan(&n); err != nil {
 			t.Fatal(err)
 		}
 		return n

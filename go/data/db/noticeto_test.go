@@ -1,6 +1,10 @@
 package db
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/handline/handline/go/kit/sqltext"
+)
 
 func TestANoticeGoesToTheAgentThatOpenedTheTaskElseNoOne(t *testing.T) {
 	for _, c := range []struct {
@@ -25,11 +29,11 @@ func TestANoticeAboutAnAgentGoesToTheOpenerOfTheOldestTaskWaitingForIt(t *testin
 	if to, tid, err := AgentNoticeTo(q, "bob"); err != nil || to != "" || tid != 0 {
 		t.Fatalf("nothing waits for bob: no one, %q %d %v", to, tid, err)
 	}
-	for _, s := range []string{
+	for _, s := range []sqltext.SQL{
 		"INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES(1, 'done', 'bob', 'cat', 1), (2, 'old', 'bob', 'amy', 2), (3, 'new', 'bob', 'cat', 3)",
 		"UPDATE tasks SET done_evidence = 'x' WHERE id = 1",
 	} {
-		if _, err := q.Exec(s); err != nil {
+		if _, err := q.Exec(string(s)); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -79,12 +83,12 @@ func TestATaskMovesByAnEventOrACommentFromTheSecondAfterButNotByTheBoardTelling(
 		}
 		return m
 	}
-	for _, s := range []string{
+	for _, s := range []sqltext.SQL{
 		`INSERT INTO events(ts, agent, kind, payload) VALUES(1000, 'bob', 'task_begin', '{"task_id": 1}')`,
 		`INSERT INTO events(ts, agent, kind, payload) VALUES(2000, 'bob', 'task_timeout_exceeded', '{"task_id": 1}')`,
 		`INSERT INTO events(ts, agent, kind, payload) VALUES(2000, 'bob', 'task_begin', '{"task_id": 2}')`,
 	} {
-		if _, err := q.Exec(s); err != nil {
+		if _, err := q.Exec(string(s)); err != nil {
 			t.Fatal(err)
 		}
 	}

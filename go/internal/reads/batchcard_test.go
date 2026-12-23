@@ -14,12 +14,8 @@ func TestABatchDiscardIsOneCardInItsAuthorsChat(t *testing.T) {
 	addAgent(t, e, "lead", "")
 	addAgent(t, e, "one", "") // not w1, which reads as a workspace's key
 	lead, w1 := teamtest.Key(t, e.Home, "lead"), teamtest.Key(t, e.Home, "one")
-	run(t, e, "INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES(1, 'first', '"+w1+"', '"+lead+"', 1), (2, 'mine', '"+lead+"', '"+lead+"', 1)")
-	run(t, e, `INSERT INTO events(id, ts, agent, kind, payload) VALUES`+
-		`(10, 100, '`+lead+`', 'discard_task', '{"task_id": 1, "reason": "merged", "batch": "b1"}'), `+
-		`(11, 100, '`+lead+`', 'discard_task', '{"task_id": 2, "reason": "moot", "batch": "b1"}'), `+
-		`(12, 100, '`+lead+`', 'discard_batch', '{"batch": "b1", "tasks": [{"task_id": 1, "title": "first", "reason": "merged", "withdrew": [5]}, `+
-		`{"task_id": 2, "title": "mine", "reason": "moot", "withdrew": []}]}')`)
+	run(t, e, "INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES(1, 'first', ?, ?, 1), (2, 'mine', ?, ?, 1)", w1, lead, lead, lead)
+	run(t, e, `INSERT INTO events(id, ts, agent, kind, payload) VALUES(10, 100, `+"?"+`, 'discard_task', '{"task_id": 1, "reason": "merged", "batch": "b1"}'), (11, 100, `+"?"+`, 'discard_task', '{"task_id": 2, "reason": "moot", "batch": "b1"}'), (12, 100, `+"?"+`, 'discard_batch', '{"batch": "b1", "tasks": [{"task_id": 1, "title": "first", "reason": "merged", "withdrew": [5]}, {"task_id": 2, "title": "mine", "reason": "moot", "withdrew": []}]}')`, lead, lead, lead)
 
 	_, items := chatOf(t, e, lead)
 	if len(items) != 1 || items[0]["kind"] != "task_batch" {

@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/handline/handline/go/data/team/teamtest"
+	"github.com/handline/handline/go/kit/sqltext"
 	"github.com/handline/handline/go/kit/store"
 	"github.com/handline/handline/go/protocol/rpc"
 )
@@ -110,11 +111,14 @@ func TestTheAppTellsItsTabsAndTheyGoWithItsConnection(t *testing.T) {
 	if list := tabs.List(); len(list) != 0 {
 		t.Fatalf("the app's connection closed and its tabs stayed: %+v", list)
 	}
-	for _, q := range []string{"SELECT COUNT(*) FROM events WHERE payload LIKE '%webtab%' OR payload LIKE '%" + token + "%'",
-		"SELECT COUNT(*) FROM rpc_replies WHERE params LIKE '%" + token + "%' OR method LIKE 'webtab.%'"} {
+	for _, q := range []struct {
+		text sqltext.SQL
+		args []any
+	}{{"SELECT COUNT(*) FROM events WHERE payload LIKE '%webtab%' OR payload LIKE ? ESCAPE '\\'", []any{sqltext.LikeContains(token)}},
+		{"SELECT COUNT(*) FROM rpc_replies WHERE params LIKE ? ESCAPE '\\' OR method LIKE 'webtab.%'", []any{sqltext.LikeContains(token)}}} {
 		var n int
-		if err := d.QueryRow(q).Scan(&n); err != nil || n != 0 {
-			t.Errorf("%s: %d %v", q, n, err)
+		if err := d.QueryRow(string(q.text), q.args...).Scan(&n); err != nil || n != 0 {
+			t.Errorf("%s: %d %v", q.text, n, err)
 		}
 	}
 	if strings.Contains(logged.String(), token) {

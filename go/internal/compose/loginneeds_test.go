@@ -13,6 +13,7 @@ import (
 	"github.com/handline/handline/go/data/team/teamtest"
 	"github.com/handline/handline/go/internal/reads"
 	"github.com/handline/handline/go/internal/runner"
+	"github.com/handline/handline/go/kit/sqltext"
 	"github.com/handline/handline/go/taskboard/supervisor"
 )
 
@@ -24,9 +25,9 @@ func TestDeviceLoginNeedsFollowHeldWorkAndPreviewAnEmptyTarget(t *testing.T) {
 	cfg := cfgOf(p)
 	env.Ports = p.SupervisorPorts(p.Lifecycle(cfg, LifecycleConfig{Env: env}))
 	p.Bind(p.db, env)
-	write := func(sql string, args ...any) {
+	write := func(sql sqltext.SQL, args ...any) {
 		t.Helper()
-		if _, err := p.db.Exec(sql, args...); err != nil {
+		if _, err := p.db.Exec(string(sql), args...); err != nil {
 			t.Fatal(err)
 		}
 	}

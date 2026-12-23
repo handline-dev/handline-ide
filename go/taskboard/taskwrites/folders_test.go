@@ -92,8 +92,8 @@ func TestOnlyAPersonsOKOfTheAgentsWorkMakesAFolderKnown(t *testing.T) {
 // A temp's approved task counts for the agent it was hired from.
 func TestATempsApprovedWorkCountsForItsAgent(t *testing.T) {
 	e := newScreenEnv(t)
-	exec(t, e.d, fmt.Sprintf(`INSERT INTO agents(workspace, name, owner, created_at, hired_from)
-		SELECT workspace, 'worker-2', owner, 1, %q FROM agents WHERE name = 'worker'`, e.worker))
+	execArgs(t, e.d, `INSERT INTO agents(workspace, name, owner, created_at, hired_from)
+		SELECT workspace, 'worker-2', owner, 1, ? FROM agents WHERE name = 'worker'`, e.worker)
 	temp := teamtest.Key(t, e.home, "gp/worker-2")
 	e.approved(5, temp, "p1")
 	if g := e.gate(6, e.townFix(6), withRecord); g.kind != gateAuto {

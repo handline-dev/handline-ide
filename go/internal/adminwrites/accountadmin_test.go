@@ -13,6 +13,7 @@ import (
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/data/team/teamtest"
 	"github.com/handline/handline/go/kit/paths"
+	"github.com/handline/handline/go/kit/sqltext"
 )
 
 func TestAccountAddMakesAndLinksTheDirectoryAndLogsNothingIn(t *testing.T) {
@@ -118,10 +119,10 @@ func TestAccountRemoveDryRunChangesAndRecordsNothing(t *testing.T) {
 func TestAccountRemoveLogsOutDeletesTheFolderAndForgetsItOnTheAgents(t *testing.T) {
 	r := newRig(t)
 	r.loggedIn("main")
-	for _, q := range []string{
+	for _, q := range []sqltext.SQL{
 		"INSERT INTO agent_state(agent, state, updated, account, account_source, resume_session, closed_at) VALUES('alice', 'idle', 1, 'main', 'x', 'sess', 5)",
 		"INSERT INTO cursors(name, row_id, updated) VALUES('usage-poll:main', 3, 0)"} {
-		if _, err := r.e.DB.Exec(q); err != nil {
+		if _, err := r.e.DB.Exec(string(q)); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -197,8 +198,8 @@ func TestAccountRemoveIsRefusedWhileAnAgentIsOnItAndWhenTheLogoutFails(t *testin
 // another person's answer is not theirs.
 func TestASecondAccountAsksPlacementOnceUntilItIsAnswered(t *testing.T) {
 	r := newRig(t)
-	for _, q := range []string{"DELETE FROM accounts", "UPDATE people SET account_split = NULL"} { // an owner with no account and no choice yet
-		if _, err := r.e.DB.Exec(q); err != nil {
+	for _, q := range []sqltext.SQL{"DELETE FROM accounts", "UPDATE people SET account_split = NULL"} { // an owner with no account and no choice yet
+		if _, err := r.e.DB.Exec(string(q)); err != nil {
 			t.Fatal(err)
 		}
 	}

@@ -9,6 +9,7 @@ import (
 	"github.com/handline/handline/go/data/team/teamtest"
 	"github.com/handline/handline/go/kit/actor"
 	"github.com/handline/handline/go/kit/addr"
+	"github.com/handline/handline/go/kit/sqltext"
 	"github.com/handline/handline/go/kit/storetest"
 	"github.com/handline/handline/go/protocol/rpc"
 )
@@ -21,14 +22,14 @@ func TestTheFoundersDiscardWithdrawsTheRequestsOutOnTheTask(t *testing.T) {
 	defer db.Close()
 	home := t.TempDir()
 	teamtest.Seed(t, home, "w", "w2")
-	for _, q := range []string{
+	for _, q := range []sqltext.SQL{
 		"INSERT INTO tasks(id, title, owner, opened_by, created_at, sent_at) VALUES(1, 'a', 'w', 'boss', 1, 5), (2, 'b', 'w2', 'p1', 1, 5), (3, 'c', 'p1', 'p1', 1, 5)",
 		"INSERT INTO requests(id, requester, target, kind, state, ts, body, delivered_at) VALUES(10, 'boss', 'w', 'task', 'queued', 1, 'x', 6), (20, 'p1', 'w2', 'task', 'queued', 1, 'x', NULL), " +
 			"(30, 'p1', 'p1', 'task', 'queued', 1, 'x', NULL)",
 		"INSERT INTO task_requests(task_id, request_id) VALUES(1, 10), (2, 20), (3, 30)",
 		"INSERT INTO agent_state(agent, state, updated, current_task) VALUES('w2', 'IDLE', 1, 2)",
 	} {
-		if _, err := db.Exec(keyed(db, q)); err != nil {
+		if _, err := exq(db, q); err != nil {
 			t.Fatalf("%s: %v", q, err)
 		}
 	}
@@ -37,7 +38,7 @@ func TestTheFoundersDiscardWithdrawsTheRequestsOutOnTheTask(t *testing.T) {
 	discard := func(rid string, task int) map[string]any {
 		return call(t, mk(""), fmt.Sprintf(`{"jsonrpc":"2.0","id":2,"method":"task.discard","params":{"task":%d,"request_id":%q}}`, task, rid))[0]
 	}
-	count := func(q string) (n int) { db.QueryRow(keyed(db, q)).Scan(&n); return }
+	count := func(q sqltext.SQL) (n int) { _ = qrow(db, q).Scan(&n); return }
 
 	// An agent's discard is still refused while a request is out on the task.
 	r := call(t, mk("boss"), `{"jsonrpc":"2.0","id":2,"method":"task.discard","params":{"task":1,"reason":"moot","request_id":"a1"}}`)[0]

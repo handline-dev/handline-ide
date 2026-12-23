@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+
+	"github.com/handline/handline/go/kit/sqltext"
 )
 
 func TestTagsAreSetOnNewAndChangedByEditEachChangeKept(t *testing.T) {
@@ -35,7 +37,7 @@ func TestTagsAreSetOnNewAndChangedByEditEachChangeKept(t *testing.T) {
 	if code(r[3]) != "refused" || code(r[4]) != "refused" || code(r[5]) != "not_found" || code(r[6]) != "bad_request" {
 		t.Fatalf("nothing to change, too many, no such task, not a list: %v", r[3:])
 	}
-	for q, want := range map[string]int{
+	for q, want := range map[sqltext.SQL]int{
 		"SELECT COUNT(*) FROM task_tags WHERE task_id = 1":                                                                                2,
 		"SELECT COUNT(*) FROM task_tags WHERE task_id = 1 AND tag IN ('be', 'ops')":                                                       2,
 		"SELECT COUNT(*) FROM tasks":                                                                                                      1,

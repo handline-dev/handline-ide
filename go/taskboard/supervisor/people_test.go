@@ -5,15 +5,19 @@ import (
 
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/team"
+	"github.com/handline/handline/go/kit/sqltext"
 )
 
 // What only a person can act on goes to the person whose agent raised it: a member's agent's decision is the member's, not the first
 // owner's.
 func TestAnAgentsDecisionGoesToItsOwner(t *testing.T) {
 	r := newRig(t)
-	for _, s := range []string{"INSERT INTO people(id, display_name, role, created_at) VALUES(2, 'Mia', 'member', 0)",
-		"UPDATE agents SET owner = 'p2' WHERE 'a' || id = '" + r.k("bob") + "'"} {
-		if _, err := r.DB.Exec(s); err != nil {
+	for _, s := range []struct {
+		q    sqltext.SQL
+		args []any
+	}{{q: "INSERT INTO people(id, display_name, role, created_at) VALUES(2, 'Mia', 'member', 0)"},
+		{q: "UPDATE agents SET owner = 'p2' WHERE 'a' || id = ?", args: []any{r.k("bob")}}} {
+		if _, err := r.DB.Exec(string(s.q), s.args...); err != nil {
 			t.Fatal(err)
 		}
 	}

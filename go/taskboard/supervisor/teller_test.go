@@ -114,10 +114,10 @@ func TestTheTellerAfterADraftParksTheHolderAndMovesItOnToItsNextTask(t *testing.
 	first := r.newTask(r.k("bob"), r.k(("alice")), "current")
 	second := r.newTask(r.k("bob"), r.k(("alice")), "the next one")
 	r.AdvanceCurrentTask(r.DB, r.k(("bob")))
-	_, err := r.DB.Exec(r.sql("UPDATE tasks SET queued_by = NULL WHERE id = ?"), first) // the draft's own writes: unapproved, its delivery ended
+	_, err := r.exec("UPDATE tasks SET queued_by = NULL WHERE id = ?", first) // the draft's own writes: unapproved, its delivery ended
 	r.must(err)
 	reqs, _ := db.TaskRequests(r.DB, first)
-	_, err = r.DB.Exec(r.sql("UPDATE requests SET state = 'landed', landed_at = 1 WHERE id = ?"), reqs[0].ID)
+	_, err = r.exec("UPDATE requests SET state = 'landed', landed_at = 1 WHERE id = ?", reqs[0].ID)
 	r.must(err)
 	r.must(db.EndHeld(r.DB, first, r.k(("bob"))))
 	r.must(db.RefreshSent(r.DB, first))
@@ -157,7 +157,7 @@ func TestTheTellerAfterADoneMovesTheOwnerOnAndReleasesWhatWaitedOnTheTask(t *tes
 	r.term.typed = nil
 	r.Done(first, r.k(("bob")), r.k(("bob")), nil, true)
 	var n int
-	r.DB.QueryRow(r.sql("SELECT COUNT(*) FROM requests WHERE target = 'alice' AND body LIKE 'task T2 is unblocked%'")).Scan(&n)
+	_ = r.row("SELECT COUNT(*) FROM requests WHERE target = 'alice' AND body LIKE 'task T2 is unblocked%'").Scan(&n)
 	if n != 1 {
 		t.Fatalf("the owner of the task that waited is told once: %d", n)
 	}
@@ -181,7 +181,7 @@ func TestTheTellerRoutesAHandoffInTheTransactionOfTheMoveAndTypesItAfterTheCommi
 		t.Fatalf("%+v", asked)
 	}
 	var n int
-	r.DB.QueryRow(r.sql("SELECT COUNT(*) FROM requests")).Scan(&n)
+	_ = r.row("SELECT COUNT(*) FROM requests").Scan(&n)
 	if n != 0 {
 		t.Fatal("nothing is visible before the commit")
 	}
@@ -219,8 +219,8 @@ func TestTheTellerSendsATaskThatAnEditGaveToANewOwnerAndTellsTheOldOneToStop(t *
 	r.term.typed = nil
 	r.Edited(taskwrites.Edited{Task: tid, By: r.k(("human")), WasOwner: r.k(("bob"))})
 	var old, fresh int
-	r.DB.QueryRow(r.sql("SELECT COUNT(*) FROM requests WHERE id = ? AND state = 'withdrawn'"), rid).Scan(&old)
-	r.DB.QueryRow(r.sql("SELECT COUNT(*) FROM requests r JOIN task_requests l ON l.request_id = r.id WHERE l.task_id = ? AND r.target = 'alice' AND r.body = 'the brief'"), tid).Scan(&fresh)
+	_ = r.row("SELECT COUNT(*) FROM requests WHERE id = ? AND state = 'withdrawn'", rid).Scan(&old)
+	_ = r.row("SELECT COUNT(*) FROM requests r JOIN task_requests l ON l.request_id = r.id WHERE l.task_id = ? AND r.target = 'alice' AND r.body = 'the brief'", tid).Scan(&fresh)
 	if old != 1 || fresh != 1 {
 		t.Fatalf("the old request is taken back (%d) and alice is asked the same brief (%d)", old, fresh)
 	}
@@ -249,7 +249,7 @@ func TestADeliveryRacingAMoveIsTakenBackNotLeftQueued(t *testing.T) {
 			t.Fatalf("%s: a task moved away was delivered to bob", opener)
 		}
 		var queued int
-		r.DB.QueryRow(r.sql("SELECT COUNT(*) FROM requests WHERE target = 'bob' AND state = 'queued'")).Scan(&queued)
+		_ = r.row("SELECT COUNT(*) FROM requests WHERE target = 'bob' AND state = 'queued'").Scan(&queued)
 		if queued != 0 {
 			t.Fatalf("%s: %d deliveries to bob still queued", opener, queued)
 		}
@@ -272,7 +272,7 @@ func TestAMoveWithdrawsEveryDeliveryStillOutToTheOldOwner(t *testing.T) {
 	r.must(db.EditTask(r.DB, tid, r.k("human"), db.TaskEdit{Owner: &to}))
 	r.Edited(taskwrites.Edited{Task: tid, By: r.k("human"), WasOwner: r.k("bob")})
 	var queued int
-	r.DB.QueryRow(r.sql("SELECT COUNT(*) FROM requests WHERE target = 'bob' AND kind = 'task' AND state = 'queued'")).Scan(&queued)
+	_ = r.row("SELECT COUNT(*) FROM requests WHERE target = 'bob' AND kind = 'task' AND state = 'queued'").Scan(&queued)
 	if queued != 0 {
 		t.Fatalf("%d deliveries to bob outlived the move", queued)
 	}

@@ -9,6 +9,7 @@ import (
 	"github.com/handline/handline/go/agentctl/term"
 	"github.com/handline/handline/go/data/stream"
 	"github.com/handline/handline/go/internal/cmdruns"
+	"github.com/handline/handline/go/kit/sqltext"
 )
 
 // counted is a detector that counts its runs.
@@ -173,7 +174,7 @@ func TestEveryCountedTableMovesItsOwnCountOnInsertUpdateAndDelete(t *testing.T) 
 	}
 	for _, c := range []struct {
 		table                string
-		insert, update, drop string
+		insert, update, drop sqltext.SQL
 	}{
 		{"agent_state", "INSERT INTO agent_state(agent, state, updated) VALUES('a', 'idle', 1)", "UPDATE agent_state SET state = 'x'", "DELETE FROM agent_state"},
 		{"agent_view", "INSERT INTO agent_view(agent, view, updated) VALUES('a', '{}', 1)", "UPDATE agent_view SET view = '[]'", "DELETE FROM agent_view"},
@@ -193,7 +194,7 @@ func TestEveryCountedTableMovesItsOwnCountOnInsertUpdateAndDelete(t *testing.T) 
 		{"task_tags", "INSERT INTO task_tags(task_id, tag) VALUES(1, 'a')", "UPDATE task_tags SET tag = 'b'", "DELETE FROM task_tags"},
 		{"tasks", "INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES(3, 'c', 'bob', 'p1', 1)", "UPDATE tasks SET title = 'd' WHERE id = 3", "DELETE FROM tasks WHERE id = 3"},
 	} {
-		for _, q := range []string{c.insert, c.update, c.drop} {
+		for _, q := range []sqltext.SQL{c.insert, c.update, c.drop} {
 			before := count(c.table)
 			exec(t, d, q)
 			if after := count(c.table); after <= before { // a trigger of the table's own (requests_ref) may change it again
@@ -202,7 +203,7 @@ func TestEveryCountedTableMovesItsOwnCountOnInsertUpdateAndDelete(t *testing.T) 
 		}
 	}
 	// The two counted in part leave out what no detector reads.
-	for _, q := range []string{
+	for _, q := range []sqltext.SQL{
 		"INSERT INTO events(ts, agent, kind) VALUES(1, 'a', 'verb_chain')", "UPDATE events SET ts = 2 WHERE kind = 'verb_chain'", "DELETE FROM events WHERE kind = 'verb_chain'",
 		"INSERT INTO cursors(name, row_id, updated) VALUES('stream:a', 1, 1)", "UPDATE cursors SET row_id = 2 WHERE name = 'stream:a'", "DELETE FROM cursors WHERE name = 'stream:a'",
 	} {

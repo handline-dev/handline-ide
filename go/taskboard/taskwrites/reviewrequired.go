@@ -1,12 +1,14 @@
 package taskwrites
 
 import (
+	"context"
 	"database/sql"
 	"fmt"
 	"slices"
 
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/kit/actor"
+	"github.com/handline/handline/go/kit/sqltext"
 )
 
 // reviewMissing is why a done with commits is refused under the closing agent's workspace's review_required, "" when no such rule is
@@ -42,8 +44,8 @@ func reviewMissing(tx *sql.Tx, by string, t *task) (string, error) {
 }
 
 // column is the one text column a query gives, NULLs left out.
-func column(tx *sql.Tx, q string, args ...any) ([]string, error) {
-	rows, err := tx.Query(q, args...)
+func column(tx *sql.Tx, q sqltext.SQL, args ...any) ([]string, error) {
+	rows, err := tx.QueryContext(context.Background(), string(q), args...)
 	if err != nil {
 		return nil, err
 	}

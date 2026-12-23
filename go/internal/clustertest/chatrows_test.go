@@ -18,6 +18,7 @@ import (
 	"github.com/handline/handline/go/internal/cluster"
 	"github.com/handline/handline/go/kit/joined"
 	"github.com/handline/handline/go/kit/paths"
+	"github.com/handline/handline/go/kit/storetest"
 )
 
 // chatRowsCLI is a claude whose turn starts with its session and runs until its input ends; the test writes its transcript,
@@ -69,12 +70,11 @@ func chatRowsCluster(t *testing.T) (c *cluster.Cluster, q *sql.DB, root, folder 
 	}
 	gitIn(t, folder, "init", "-q", "-b", "main")
 	gitIn(t, folder, "commit", "-q", "--allow-empty", "-m", "first")
-	for _, s := range []string{
-		fmt.Sprintf("INSERT INTO workspaces(id, name, folder, created_at, machine, session_mode) VALUES(90, 'shop', '%s', 1, '%s', 'chat')", folder, node),
-		"INSERT INTO agents(id, workspace, name, owner, created_at) VALUES(90, 90, 'chatty', 'p1', 1)",
-		"INSERT INTO agents(id, workspace, name, owner, created_at, session_mode) VALUES(91, 90, 'typist', 'p1', 1, 'terminal')",
-	} {
-		if _, err := q.Exec(s); err != nil {
+	for _, s := range []storetest.Stmt{
+		storetest.Q("INSERT INTO workspaces(id, name, folder, created_at, machine, session_mode) VALUES(90, 'shop', ?, 1, ?, 'chat')", folder, node),
+		storetest.Q("INSERT INTO agents(id, workspace, name, owner, created_at) VALUES(90, 90, 'chatty', 'p1', 1)"),
+		storetest.Q("INSERT INTO agents(id, workspace, name, owner, created_at, session_mode) VALUES(91, 90, 'typist', 'p1', 1, 'terminal')")} {
+		if _, err := q.Exec(string(s.Text), s.Args...); err != nil {
 			t.Fatalf("%s: %v", s, err)
 		}
 	}

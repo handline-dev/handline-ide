@@ -13,13 +13,13 @@ import (
 // worktree records e.repo as the worker's worktree, as a launch does.
 func (e *screenEnv) worktree() {
 	e.t.Helper()
-	exec(e.t, e.d, fmt.Sprintf("INSERT INTO agent_state(agent, state, updated, worktree) VALUES(%q, 'IDLE', 1, %q)", e.worker, "r1::"+e.repo))
+	execArgs(e.t, e.d, "INSERT INTO agent_state(agent, state, updated, worktree) VALUES(?, 'IDLE', 1, ?)", e.worker, "r1::"+e.repo)
 }
 
 // plainTask opens task id for the worker and checks out branch from base, with no task number in either.
 func (e *screenEnv) plainTask(id int, branch, base string) {
 	e.t.Helper()
-	exec(e.t, e.d, fmt.Sprintf("INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES(%d, 'part', %q, 'gp', 1)", id, e.worker))
+	execArgs(e.t, e.d, "INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES(?, 'part', ?, 'gp', 1)", id, e.worker)
 	e.git("checkout", "-q", "-b", branch, base)
 }
 

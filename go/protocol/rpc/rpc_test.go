@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/handline/handline/go/kit/sqltext"
 	"github.com/handline/handline/go/kit/storetest"
 )
 
@@ -461,12 +462,12 @@ func TestAHelloNoteIsHandedToTheServerOnTheLocalSocketOnly(t *testing.T) {
 func TestWhoParamsAreResolvedBeforeTheHandler(t *testing.T) {
 	srv := NewServer(fakeAuth{}, "abc1234", 7, "local", func(string, ...any) {})
 	db := storetest.Open(t)
-	for _, q := range []string{
+	for _, q := range []sqltext.SQL{
 		"INSERT INTO workspaces(name, folder, created_at) VALUES('bob', '/x', 0)",
 		"INSERT INTO agents(workspace, name, owner, created_at) VALUES(1, 'lead', 'p1', 0)",
 		"UPDATE workspaces SET lead = 1",
 	} {
-		if _, err := db.Exec(q); err != nil {
+		if _, err := db.Exec(string(q)); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -504,11 +505,11 @@ func TestWhoParamsAreResolvedBeforeTheHandler(t *testing.T) {
 // content stays as it is. The app's reply keeps keys, and writing one out leaves the value the handler keeps as it was.
 func TestARepliesWhosAreWrittenOutForHlOnly(t *testing.T) {
 	db := storetest.Open(t)
-	for _, q := range []string{
+	for _, q := range []sqltext.SQL{
 		"INSERT INTO workspaces(name, folder, created_at) VALUES('shop', '/p/shop', 0)",
 		"INSERT INTO agents(workspace, name, owner, created_at) VALUES(1, 'designer', 'p1', 0)",
 	} {
-		if _, err := db.Exec(q); err != nil {
+		if _, err := db.Exec(string(q)); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -549,11 +550,11 @@ func TestARepliesWhosAreWrittenOutForHlOnly(t *testing.T) {
 // A desk's holder, last agent and pin are whos: hl desk list prints the agent's name, the app keeps the key.
 func TestADesksWhosAreNamesForHl(t *testing.T) {
 	db := storetest.Open(t)
-	for _, q := range []string{
+	for _, q := range []sqltext.SQL{
 		"INSERT INTO workspaces(name, folder, created_at) VALUES('shop', '/p/shop', 0)",
 		"INSERT INTO agents(workspace, name, owner, created_at) VALUES(1, 'designer', 'p1', 0)",
 	} {
-		if _, err := db.Exec(q); err != nil {
+		if _, err := db.Exec(string(q)); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -580,11 +581,11 @@ func TestADesksWhosAreNamesForHl(t *testing.T) {
 // A reply about a task names that task's person human, as a word typed on the task would mean them.
 func TestAReplyAboutATaskNamesItsPersonHuman(t *testing.T) {
 	db := storetest.Open(t)
-	for _, q := range []string{
+	for _, q := range []sqltext.SQL{
 		"INSERT INTO people(display_name, handle, role, created_at) VALUES('Kim', 'kim', 'member', 0)",
 		"INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES(7, 'Kim''s', 'a1', 'p2', 0)",
 	} {
-		if _, err := db.Exec(q); err != nil {
+		if _, err := db.Exec(string(q)); err != nil {
 			t.Fatal(err)
 		}
 	}

@@ -16,6 +16,7 @@ import (
 	"github.com/handline/handline/go/data/stream"
 	"github.com/handline/handline/go/internal/push"
 	"github.com/handline/handline/go/internal/reads"
+	"github.com/handline/handline/go/kit/sqltext"
 	"github.com/handline/handline/go/kit/store"
 )
 
@@ -97,7 +98,8 @@ func captured(t *testing.T, path string) *sql.DB {
 // tablesOf is the tables (and the tables of the indexes) the statement opens, by its plan: EXPLAIN lists a root page for each b-tree it reads or writes.
 func tablesOf(t *testing.T, d *sql.DB, r recorded) []string {
 	t.Helper()
-	rows, err := d.Query("EXPLAIN "+r.sql, r.args...)
+	// The text is what the daemon itself ran, recorded by the driver, so it is run-time text by nature.
+	rows, err := d.Query("EXPLAIN "+r.sql, r.args...) //nolint:gocritic
 	if err != nil {
 		t.Fatalf("%v: %s", err, r.sql)
 	}
@@ -113,6 +115,9 @@ func tablesOf(t *testing.T, d *sql.DB, r recorded) []string {
 		case "OpenRead", "OpenWrite", "ReopenIdx":
 			roots = append(roots, p2)
 		}
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
 	}
 	rows.Close()
 	seen := map[string]bool{}
@@ -267,13 +272,13 @@ func TestEveryNamedTableIsCountedWithItsThreeTriggers(t *testing.T) {
 
 func seedWatched(t *testing.T, d *sql.DB) {
 	t.Helper()
-	for _, q := range []string{
+	for _, q := range []sqltext.SQL{
 		"INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES(1, 'a', 'bob', 'p1', 1), (2, 'b', 'p1', 'bob', 1)",
 		"INSERT INTO task_comments(task_id, author, body, created_at) VALUES(1, 'bob', 'note', 5)",
 		"INSERT INTO requests(id, ts, requester, target, body, state, kind) VALUES(1, 100, 'bob', 'p1', 'hi', 'queued', 'say'), (2, 100, 'p1', 'bob', 'yo', 'landed', 'say')",
 		"INSERT INTO events(ts, agent, kind, payload) VALUES(5, 'bob', 'task_new', '{\"task_id\":1}'), (6, 'bob', 'task_begin', '{\"task_id\":1}')",
 	} {
-		if _, err := d.Exec(q); err != nil {
+		if _, err := d.Exec(string(q)); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -281,7 +286,7 @@ func seedWatched(t *testing.T, d *sql.DB) {
 
 func mutateWatched(t *testing.T, d *sql.DB) {
 	t.Helper()
-	for _, q := range []string{
+	for _, q := range []sqltext.SQL{
 		"UPDATE tasks SET title = 'a2', sent_at = 9, queued_by = 'p1' WHERE id = 1",
 		"INSERT INTO task_comments(task_id, author, body, created_at) VALUES(2, 'bob', 'n', 7)",
 		"UPDATE requests SET state = 'landed', state_at = 300, landed_at = 300 WHERE id = 1",
@@ -295,7 +300,7 @@ func mutateWatched(t *testing.T, d *sql.DB) {
 		"INSERT INTO cursors(name, row_id, updated) VALUES('for_you_seen:p1:bob', 1, 1)",
 		"INSERT INTO session_starts(agent, ts, session_id, cause, resumed, text, prompt) VALUES('bob', 1, 's', 'startup', 0, 't', 'p')",
 	} {
-		if _, err := d.Exec(q); err != nil {
+		if _, err := d.Exec(string(q)); err != nil {
 			t.Fatalf("%v: %s", err, q)
 		}
 	}
@@ -338,7 +343,7 @@ func TestThePollsTimesLeaveCursorsCountAlone(t *testing.T) {
 		return n
 	}
 	before := count()
-	for _, q := range []string{
+	for _, q := range []sqltext.SQL{
 		"INSERT INTO cursors(name, row_id, updated) VALUES('usage-poll:a', 1, 1), ('plan_checked:a', 1, 1)",
 		"UPDATE cursors SET row_id = 2", "DELETE FROM cursors",
 	} {

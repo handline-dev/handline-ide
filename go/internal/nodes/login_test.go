@@ -11,6 +11,7 @@ import (
 	"github.com/handline/handline/go/accounts/weblogin"
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/internal/runner"
+	"github.com/handline/handline/go/kit/sqltext"
 	"github.com/handline/handline/go/kit/storetest"
 	"github.com/handline/handline/go/protocol/rpc"
 )
@@ -63,10 +64,10 @@ func TestAnAccountIsLoggedOutWhereAHeartbeatNamedIt(t *testing.T) {
 	r := registry(t)
 	now := time.Now()
 	r.SetClock(func() time.Time { return now })
-	for _, q := range []string{"INSERT OR IGNORE INTO people(id, display_name, role, created_at) VALUES(1, 'Owner', 'owner', 0)",
+	for _, q := range []sqltext.SQL{"INSERT OR IGNORE INTO people(id, display_name, role, created_at) VALUES(1, 'Owner', 'owner', 0)",
 		"INSERT INTO people(id, display_name, role, created_at, removed_at) VALUES(2, 'Kim', 'member', 0, 1)",
 		"INSERT INTO nodes(id, joined_at, working, person) VALUES('n2', 1, 1, 1), ('n3', 1, 1, 2), ('n4', 1, 1, 1)"} {
-		if _, err := r.DB.Exec(q); err != nil {
+		if _, err := r.DB.Exec(string(q)); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -129,7 +130,7 @@ func TestAFolderIsALoginsOnlyWhenTheMasterKnowsIt(t *testing.T) {
 func TestACodexFolderIsTheAccountWhoseLoginFolderItIs(t *testing.T) {
 	r := registry(t)
 	add := func(folder string) {
-		storetest.Exec(t, r.DB, "INSERT INTO accounts(name, owner, created_at, folder) VALUES('my-cx', 'p1', 0, '"+folder+"')")
+		storetest.Exec(t, r.DB, "INSERT INTO accounts(name, owner, created_at, folder) VALUES('my-cx', 'p1', 0, ?)", folder)
 	}
 	begun := func(node string) string {
 		t.Helper()

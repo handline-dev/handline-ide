@@ -15,7 +15,7 @@ func TestViewFieldsAreSharedUntilATableUnderThemChanges(t *testing.T) {
 	e.Views = &ViewCache{}
 	addAgent(t, e, "bob", "")
 	bob := teamtest.Key(t, e.Home, "bob")
-	run(t, e, `INSERT INTO agent_view(agent, view, updated) VALUES('`+bob+`', '{"name":"`+bob+`","state":"idle"}', 0)`)
+	run(t, e, `INSERT INTO agent_view(agent, view, updated) VALUES(`+"?"+`, `+"?"+`, 0)`, bob, `{"name":"`+bob+`","state":"idle"}`)
 	first, err := e.viewFields()
 	if err != nil {
 		t.Fatal(err)

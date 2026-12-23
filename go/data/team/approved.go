@@ -2,10 +2,10 @@ package team
 
 import (
 	"slices"
-	"strings"
 
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/kit/paths"
+	"github.com/handline/handline/go/kit/sqltext"
 )
 
 // ApprovedTasksOf are the tasks agent, or a temp of it, made Ready and a person (not db.AutoVerdictBy) gave an OK verdict, task except
@@ -45,10 +45,10 @@ type finish struct {
 // okdFinishes are the Readies a person's OK verdict of the same task came after, task except left out: a Ready made after the OK
 // takes no part of it.
 func okdFinishes(q db.Q, except int64) ([]finish, error) {
-	const task, verdict = "CASE WHEN json_valid(payload) THEN json_extract(payload, '$.task_id') END",
+	const task, verdict sqltext.SQL = "CASE WHEN json_valid(payload) THEN json_extract(payload, '$.task_id') END",
 		"CASE WHEN json_valid(payload) THEN json_extract(payload, '$.verdict') END"
-	rows, err := q.Query(`SELECT DISTINCT `+task+`, agent FROM events r WHERE kind = ? AND `+task+` != ?
-		AND EXISTS (SELECT 1 FROM events WHERE kind = ? AND agent != ? AND `+verdict+` = ? AND `+task+` = `+strings.ReplaceAll(task, "payload", "r.payload")+` AND id > r.id)`,
+	rows, err := q.Query(string(`SELECT DISTINCT `+task+`, agent FROM events r WHERE kind = ? AND `+task+` != ?
+		AND EXISTS (SELECT 1 FROM events WHERE kind = ? AND agent != ? AND `+verdict+` = ? AND `+task+` = `+sqltext.ReplaceAll(task, "payload", "r.payload")+` AND id > r.id)`),
 		db.ReadyKind, except, db.VerdictKind, db.AutoVerdictBy, db.VerdictOK)
 	if err != nil {
 		return nil, err

@@ -18,7 +18,7 @@ func TestATaskWaitsForItsOwnPersonsApproval(t *testing.T) {
 	exec(t, e.d, "INSERT INTO people(id, display_name, role, created_at, removed_at) VALUES(2, 'Mia', 'member', 0, NULL), (3, 'Lee', 'member', 0, NULL), (4, 'Gone', 'member', 0, 5)")
 	task := func(id int, opener string) {
 		t.Helper()
-		exec(t, e.d, fmt.Sprintf("INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES(%d, 'part', %q, %q, 1)", id, e.worker, opener))
+		execArgs(t, e.d, "INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES(?, 'part', ?, ?, 1)", id, e.worker, opener)
 		e.git("checkout", "-q", "-b", fmt.Sprintf("t%d", id), "main")
 		e.write(fmt.Sprintf("apps/web/src/new%d.tsx", id), 3)
 		e.commit(id)
@@ -28,7 +28,7 @@ func TestATaskWaitsForItsOwnPersonsApproval(t *testing.T) {
 	}
 	comment := func(id int, by string) int64 {
 		t.Helper()
-		exec(t, e.d, fmt.Sprintf("INSERT INTO task_comments(task_id, author, body, created_at) VALUES(%d, %q, 'ship it', 1)", id, by))
+		execArgs(t, e.d, "INSERT INTO task_comments(task_id, author, body, created_at) VALUES(?, ?, 'ship it', 1)", id, by)
 		return int64(count(t, e.d, "SELECT MAX(id) FROM task_comments"))
 	}
 	ok := func(id int, mid int64) string {
@@ -99,11 +99,11 @@ func TestAWriteOnATaskIsItsPersonsOrAnOwners(t *testing.T) {
 	exec(t, d, "INSERT INTO people(id, display_name, role, created_at, removed_at) VALUES(2, 'Mia', 'member', 0, NULL), (3, 'Lee', 'owner', 0, NULL)")
 	open := func(id int, done bool) {
 		t.Helper()
-		evidence := "NULL"
+		var evidence any
 		if done {
-			evidence = "'shipped'"
+			evidence = "shipped"
 		}
-		exec(t, d, fmt.Sprintf("INSERT INTO tasks(id, title, owner, opened_by, created_at, done_evidence) VALUES(%d, 'part', %q, 'p2', 1, %s)", id, worker, evidence))
+		execArgs(t, d, "INSERT INTO tasks(id, title, owner, opened_by, created_at, done_evidence) VALUES(?, 'part', ?, 'p2', 1, ?)", id, worker, evidence)
 	}
 	tx := func() *sql.Tx {
 		t.Helper()
@@ -166,7 +166,7 @@ func TestAWriteOnATaskIsItsPersonsOrAnOwners(t *testing.T) {
 	}
 
 	rid := int64(count(t, d, "SELECT COALESCE(MAX(id), 0) + 1 FROM requests"))
-	exec(t, d, fmt.Sprintf("INSERT INTO requests(id, requester, target, body, kind, ts, ref) VALUES(%d, 'p2', %q, 'look at this', 'say', 1, 'abc123abc123')", rid, worker))
+	execArgs(t, d, "INSERT INTO requests(id, requester, target, body, kind, ts, ref) VALUES(?, 'p2', ?, 'look at this', 'say', 1, 'abc123abc123')", rid, worker)
 	for _, by := range []string{"p2", "p1", "p3"} {
 		c := &rpc.Conn{Caller: rpc.Caller{Kind: "person", Key: by, Role: "member"}}
 		q := tx()
@@ -203,7 +203,7 @@ func TestAnyPersonOnTheBoardConfirmsATask(t *testing.T) {
 	lee := memberAs(t, e, "p3")
 	ready := func(id int) {
 		t.Helper()
-		exec(t, e.d, fmt.Sprintf("INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES(%d, 'part', %q, 'p2', 1)", id, e.worker))
+		execArgs(t, e.d, "INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES(?, 'part', ?, 'p2', 1)", id, e.worker)
 		e.git("checkout", "-q", "-b", fmt.Sprintf("t%d", id), "main")
 		e.write(fmt.Sprintf("apps/web/src/new%d.tsx", id), 3)
 		e.commit(id)
@@ -213,8 +213,7 @@ func TestAnyPersonOnTheBoardConfirmsATask(t *testing.T) {
 		e.git("checkout", "-q", "main")
 	}
 	verdict := func(id int, v string) int {
-		return count(t, e.d, fmt.Sprintf("SELECT COUNT(*) FROM events WHERE kind = 'task_verdict' AND agent = 'p3' "+
-			"AND json_extract(payload, '$.task_id') = %d AND json_extract(payload, '$.verdict') = %q", id, v))
+		return count(t, e.d, "SELECT COUNT(*) FROM events WHERE kind = 'task_verdict' AND agent = 'p3' "+"AND json_extract(payload, '$.task_id') = ? AND json_extract(payload, '$.verdict') = ?", id, v)
 	}
 
 	ready(1)
@@ -227,7 +226,7 @@ func TestAnyPersonOnTheBoardConfirmsATask(t *testing.T) {
 		t.Fatalf("Send back: %q, held by %s", got, e.holder(2))
 	}
 
-	exec(t, e.d, fmt.Sprintf("INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES(3, 'later', %q, 'p2', 1)", e.worker))
+	execArgs(t, e.d, "INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES(3, 'later', ?, 'p2', 1)", e.worker)
 	if got := errText(lee("task.queue", `"tasks":[3],`)); got != "" || count(t, e.d, "SELECT COUNT(*) FROM tasks WHERE id = 3 AND queued_by = 'p3'") != 1 {
 		t.Fatalf("Run: %q", got)
 	}
@@ -235,14 +234,14 @@ func TestAnyPersonOnTheBoardConfirmsATask(t *testing.T) {
 		t.Fatalf("park: %q", got)
 	}
 
-	exec(t, e.d, fmt.Sprintf("INSERT INTO tasks(id, title, owner, opened_by, created_at, queued_by) VALUES(4, 'ask', %q, 'p2', 1, 'p2')", e.worker))
+	execArgs(t, e.d, "INSERT INTO tasks(id, title, owner, opened_by, created_at, queued_by) VALUES(4, 'ask', ?, 'p2', 1, 'p2')", e.worker)
 	okSaid(t, e.as(e.worker, "task.comment.add", `"task":4,"text":"A or B?","turn":"p2",`))
 	if got := errText(lee("task.turn.pop", `"task":4,"outcome":"pass",`)); got != "" || e.holder(4) != e.worker ||
 		count(t, e.d, "SELECT COUNT(*) FROM events WHERE kind = 'task_turn_pop' AND agent = 'p3' AND json_extract(payload, '$.task_id') = 4") != 1 {
 		t.Fatalf("Pass: %q, held by %s", got, e.holder(4))
 	}
 
-	exec(t, e.d, fmt.Sprintf("INSERT INTO tasks(id, title, owner, opened_by, created_at, queued_by) VALUES(6, 'review', %q, 'p2', 1, 'p2')", e.worker))
+	execArgs(t, e.d, "INSERT INTO tasks(id, title, owner, opened_by, created_at, queued_by) VALUES(6, 'review', ?, 'p2', 1, 'p2')", e.worker)
 	okSaid(t, e.as(e.worker, "task.comment.add", fmt.Sprintf(`"task":6,"text":"look","turn":%q,`, e.lander)))
 	for _, w := range []string{`"task.turn.pop", "task":6,"outcome":"pass",`, `"task.release", "task":6,"reason":"x",`} {
 		m, params, _ := strings.Cut(w, ", ")

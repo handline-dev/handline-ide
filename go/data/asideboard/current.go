@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/kit/sqltext"
 )
 
 // The current board is compared with a set-aside one (Holds), and put_back keeps each item entered on it from that board, by the
@@ -14,7 +15,7 @@ import (
 // Holds is whether this board has the set-aside row id of table, written at at by who (on task, to target for a request): the same
 // row both boards hold from before the split. A row put back from board is none, though it keeps its writer and time.
 func Holds(q db.Q, board string, table string, id int64, at float64, who string, task int64, to string) (bool, error) {
-	var query string
+	var query sqltext.SQL
 	args := []any{id, at, who}
 	switch table {
 	case Tasks:
@@ -30,7 +31,7 @@ func Holds(q db.Q, board string, table string, id int64, at float64, who string,
 		return false, errors.New("no such table: " + table)
 	}
 	var one int
-	err := q.QueryRow(query+" AND id NOT IN (SELECT new_id FROM put_back WHERE board = ? AND kind IN (?, ?))", args...).Scan(&one)
+	err := q.QueryRow(string(query+" AND id NOT IN (SELECT new_id FROM put_back WHERE board = ? AND kind IN (?, ?))"), args...).Scan(&one)
 	if errors.Is(err, sql.ErrNoRows) {
 		return false, nil
 	}

@@ -6,6 +6,7 @@ import (
 	"reflect"
 	"testing"
 
+	"github.com/handline/handline/go/kit/sqltext"
 	"github.com/handline/handline/go/kit/store"
 	"github.com/handline/handline/go/kit/storetest"
 )
@@ -18,10 +19,10 @@ func seedAgents(t *testing.T, home string) {
 		t.Fatal(err)
 	}
 	defer d.Close()
-	for _, q := range []string{"INSERT INTO workspaces(id, name, folder, created_at) VALUES(1, 'w', '', 0)",
+	for _, q := range []sqltext.SQL{"INSERT INTO workspaces(id, name, folder, created_at) VALUES(1, 'w', '', 0)",
 		"INSERT INTO agents(id, workspace, name, owner, created_at) VALUES(1, 1, 'x', 'p1', 0), (2, 1, 'lead', 'p1', 0)",
 		"UPDATE workspaces SET lead = 2"} {
-		if _, err := d.Exec(q); err != nil {
+		if _, err := d.Exec(string(q)); err != nil {
 			t.Fatal(err)
 		}
 	}

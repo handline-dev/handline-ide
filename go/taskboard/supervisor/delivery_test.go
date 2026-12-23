@@ -402,7 +402,7 @@ func TestATaskTypedBehindTheHeadIsStartedWhenTheHeadEnds(t *testing.T) {
 	r.must(db.MarkLanded(r.DB, first))
 	r.must(db.MarkLanded(r.DB, second))
 	r.term.typed = nil
-	_, err = r.DB.Exec(r.sql("UPDATE tasks SET done_evidence = 'done' WHERE title = 'first job'"))
+	_, err = r.exec("UPDATE tasks SET done_evidence = 'done' WHERE title = 'first job'")
 	r.must(err)
 	if _, _, err := r.AdvanceCurrentTask(r.DB, r.k(("bob"))); err != nil {
 		t.Fatal(err)

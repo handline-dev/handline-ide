@@ -61,7 +61,7 @@ func TestAnyoneChangesATaskAndItsOpenerAndAssigneeAreTold(t *testing.T) {
 		t.Fatalf("the notices go to the Teller after the commit: %d notified, %d told by the discard", len(f.notified), len(f.told))
 	}
 	for kind, n := range map[string]int{"edit_task": 1, "discard_task": 1, "queue_task": 1, "reopen_task": 1, "merge_task": 1} {
-		if got := count(t, db, fmt.Sprintf("SELECT COUNT(*) FROM events WHERE kind = '%s' AND agent = 'gp'", kind)); got != n {
+		if got := count(t, db, "SELECT COUNT(*) FROM events WHERE kind = ? AND agent = 'gp'", kind); got != n {
 			t.Errorf("%s by gp: %d, want %d: each change is kept with who made it", kind, got, n)
 		}
 	}

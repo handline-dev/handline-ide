@@ -85,7 +85,7 @@ func TestWhatWakesAClosedAgentIsWhatItsWakePromptCarries(t *testing.T) {
 			p, _, env, _ := wired(t)
 			alice = teamtest.Key(t, p.home, "alice")
 			d := p.db
-			_, err := d.Exec("UPDATE requests SET state = 'answered' WHERE target = '" + alice + "'") // wired's own request
+			_, err := d.Exec("UPDATE requests SET state = 'answered' WHERE target = ?", alice) // wired's own request
 			must(t, err)
 			shape(t, d)
 			row, err := dbpkg.GetAgentState(d, alice)

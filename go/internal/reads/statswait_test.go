@@ -1,7 +1,6 @@
 package reads
 
 import (
-	"fmt"
 	"testing"
 	"time"
 )
@@ -13,7 +12,7 @@ func TestYourWaitIsTheMedianOfAPersonsTurns(t *testing.T) {
 	e := testEnv(t)
 	now := time.Now().Unix()
 	ev := func(ago int64, kind, payload string) {
-		run(t, e, fmt.Sprintf("INSERT INTO events(ts, agent, kind, payload) VALUES(%d, 'x', '%s', '%s')", now-ago, kind, payload))
+		run(t, e, "INSERT INTO events(ts, agent, kind, payload) VALUES(?, 'x', ?, ?)", now-ago, kind, payload)
 	}
 	ev(9000, "task_turn_push", `{"task_id": 1, "to": "p1"}`)
 	ev(8900, "task_turn_pop", `{"task_id": 1, "agent": "p1"}`) // 100s

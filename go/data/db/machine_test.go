@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/handline/handline/go/kit/joined"
+	"github.com/handline/handline/go/kit/sqltext"
 )
 
 func TestANodeIDIsMadeOnceKeptInItsFileAndSeededFromTheOldMetaRow(t *testing.T) {
@@ -67,9 +68,9 @@ func TestANodeIsNamedByItsDevice(t *testing.T) {
 	if got, err := NodeName(q, "n1", "Computer"); err != nil || got != "Computer" {
 		t.Fatalf("own row with no device: %q %v", got, err)
 	}
-	for _, s := range []string{"INSERT INTO devices(id, person, name, token_hash, created) VALUES('dev_a', 'p1', 'Studio', 'h', 1)",
+	for _, s := range []sqltext.SQL{"INSERT INTO devices(id, person, name, token_hash, created) VALUES('dev_a', 'p1', 'Studio', 'h', 1)",
 		"UPDATE nodes SET device = 'dev_a' WHERE id = 'n1'"} {
-		if _, err := q.Exec(s); err != nil {
+		if _, err := q.Exec(string(s)); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -108,8 +109,8 @@ func TestMidTurnOnCountsOpenRunningSessionsByMachine(t *testing.T) {
 	if on("m0", here) || !on("r1", elsewhere) {
 		t.Fatal("a session on r1")
 	}
-	for _, change := range []string{"UPDATE agent_state SET state = 'IDLE'", "UPDATE agent_state SET state = 'RUNNING', closed_at = 5"} {
-		if _, err := q.Exec(change); err != nil {
+	for _, change := range []sqltext.SQL{"UPDATE agent_state SET state = 'IDLE'", "UPDATE agent_state SET state = 'RUNNING', closed_at = 5"} {
+		if _, err := q.Exec(string(change)); err != nil {
 			t.Fatal(err)
 		}
 		if on("r1", elsewhere) {

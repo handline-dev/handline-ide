@@ -142,14 +142,14 @@ func accountFolder(home, who string) (f string, read bool) {
 
 // AccountFolderIn is AccountFolder read through q: "" and no error when no row is who.
 func AccountFolderIn(q rowQ, who string) (string, error) {
-	query := "SELECT id, folder FROM accounts WHERE name = ?"
+	query := sqltext.SQL("SELECT id, folder FROM accounts WHERE name = ?")
 	var arg any = who
 	if k, id, ok := actor.Parse(who); ok && k == actor.Account {
 		query, arg = "SELECT id, folder FROM accounts WHERE id = ?", id
 	}
 	var id int64
 	var folder string
-	err := q.QueryRow(query, arg).Scan(&id, &folder)
+	err := q.QueryRow(string(query), arg).Scan(&id, &folder)
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", nil
 	}

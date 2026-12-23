@@ -177,7 +177,7 @@ func TestARunProposalIsItsTasksOneAsk(t *testing.T) {
 	now := time.Now().Unix()
 	me := e.person()
 	run(t, e, "INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES(1, 'iOS build', 'bob', 'amy', 10)")
-	run(t, e, fmt.Sprintf("INSERT INTO task_turns(task_id, pos, agent, ask, pushed_by, since, on_pass, evidence) VALUES(1, 1, '%s', 'allow it', 'bob', %d, 'run', '0000000b')", me, now-5))
+	run(t, e, "INSERT INTO task_turns(task_id, pos, agent, ask, pushed_by, since, on_pass, evidence) VALUES(1, 1, ?, 'allow it', 'bob', ?, 'run', '0000000b')", me, now-5)
 	putProposal(t, e, "0000000b", fmt.Sprintf("id: 0000000b\nkind: run\nagent: bob\nrequested_by: bob\nwhy: w\ncreated: %d\nstate: proposed\ntask: 1\nset.command: '\"xcodebuild\"'\nset.cwd: /tmp\n", now-5))
 	items := func() (string, int) {
 		t.Helper()
@@ -199,7 +199,7 @@ func TestARunProposalIsItsTasksOneAsk(t *testing.T) {
 		t.Fatalf("waiting: turn %v", v["turn"])
 	}
 	run(t, e, "INSERT INTO task_comments(id, task_id, author, body, created_at) VALUES(7, 1, 'amy', '@human register the iPhone?', 20)")
-	run(t, e, fmt.Sprintf("INSERT INTO requests(id, ref, ts, requester, target, body, state, comment_id, edge_ok) VALUES(70, 'aaaaaaaaaaa7', %d, 'amy', '%s', '@human register the iPhone?', 'queued', 7, 1)", now-1, me))
+	run(t, e, "INSERT INTO requests(id, ref, ts, requester, target, body, state, comment_id, edge_ok) VALUES(70, 'aaaaaaaaaaa7', ?, 'amy', ?, '@human register the iPhone?', 'queued', 7, 1)", now-1, me)
 	if got, n := items(); got != "[comment:7:T1:question proposal:11:T1:proposal]" || n != 1 {
 		t.Fatalf("two asks: %s, count %d", got, n)
 	}

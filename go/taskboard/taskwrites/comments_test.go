@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/handline/handline/go/kit/sqltext"
 	"github.com/handline/handline/go/kit/store"
 	"github.com/handline/handline/go/kit/storetest"
 	"github.com/handline/handline/go/protocol/rpc"
@@ -75,7 +76,7 @@ func TestCommentsAreAddedEditedAndDeletedByTheirAuthorOrTheFounder(t *testing.T)
 		t.Fatal(err)
 	}
 	defer db.Close()
-	if _, err := db.Exec(keyed(db, "INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES(1, 't', 'worker', 'manager', 1)")); err != nil {
+	if _, err := exq(db, "INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES(1, 't', 'worker', 'manager', 1)"); err != nil {
 		t.Fatal(err)
 	}
 	mk := func(agent string) *rpc.Server {
@@ -104,7 +105,7 @@ func TestCommentsAreAddedEditedAndDeletedByTheirAuthorOrTheFounder(t *testing.T)
 	}
 	var n int
 	var body string
-	db.QueryRow(keyed(db, "SELECT COUNT(*), MAX(body) FROM task_comments")).Scan(&n, &body)
+	_ = qrow(db, "SELECT COUNT(*), MAX(body) FROM task_comments").Scan(&n, &body)
 	if n != 1 || body != "second" {
 		t.Fatalf("%d %q", n, body)
 	}
@@ -116,7 +117,7 @@ func TestCommentsAreAddedEditedAndDeletedByTheirAuthorOrTheFounder(t *testing.T)
 	if got := call(t, mk("worker"), `{"jsonrpc":"2.0","id":2,"method":"task.comment.delete","params":{"task":1,"comment":1,"request_id":"b2"}}`); got[0]["result"] == nil {
 		t.Fatalf("the author deletes: %v", got[0])
 	}
-	db.QueryRow(keyed(db, "SELECT COUNT(*) FROM task_comments")).Scan(&n)
+	_ = qrow(db, "SELECT COUNT(*) FROM task_comments").Scan(&n)
 	if n != 0 {
 		t.Fatal("the comment is still there")
 	}
@@ -129,7 +130,7 @@ func TestReopenSendsADoneTaskBackWithAReason(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	if _, err := db.Exec(keyed(db, "INSERT INTO tasks(id, title, owner, opened_by, created_at, done_evidence, done_at) VALUES(1, 't', 'worker', 'manager', 1, 'sha', 2)")); err != nil {
+	if _, err := exq(db, "INSERT INTO tasks(id, title, owner, opened_by, created_at, done_evidence, done_at) VALUES(1, 't', 'worker', 'manager', 1, 'sha', 2)"); err != nil {
 		t.Fatal(err)
 	}
 	mk := func(agent string) *rpc.Server {
@@ -153,12 +154,12 @@ func TestReopenSendsADoneTaskBackWithAReason(t *testing.T) {
 	}
 	var ev sql.NullString
 	var n int
-	db.QueryRow(keyed(db, "SELECT COUNT(*) FROM tasks WHERE id = 1 AND done_evidence IS NULL")).Scan(&n)
-	db.QueryRow(keyed(db, "SELECT payload FROM events WHERE kind = 'reopen_task'")).Scan(&ev)
+	_ = qrow(db, "SELECT COUNT(*) FROM tasks WHERE id = 1 AND done_evidence IS NULL").Scan(&n)
+	_ = qrow(db, "SELECT payload FROM events WHERE kind = 'reopen_task'").Scan(&ev)
 	if n != 1 || ev.String != `{"task_id": 1, "reason": "the result was wrong", "after_request": 0}` {
 		t.Fatalf("%d %q", n, ev.String)
 	}
-	if _, err := db.Exec(keyed(db, "UPDATE tasks SET done_evidence = 'sha', done_at = 3 WHERE id = 1")); err != nil {
+	if _, err := exq(db, "UPDATE tasks SET done_evidence = 'sha', done_at = 3 WHERE id = 1"); err != nil {
 		t.Fatal(err)
 	}
 	r = call(t, mk("manager"), line(5, 1, "  ", "m4"))
@@ -174,7 +175,7 @@ func TestStartMakesATaskTheOwnersCurrentOneAndPutsItsRequestFirst(t *testing.T) 
 		t.Fatal(err)
 	}
 	defer db.Close()
-	for _, q := range []string{
+	for _, q := range []sqltext.SQL{
 		"INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES(1, 'held', 'worker', 'manager', 1), (2, 'next', 'worker', 'manager', 1)",
 		"INSERT INTO tasks(id, title, owner, opened_by, created_at, done_evidence) VALUES(3, 'over', 'worker', 'manager', 1, 'sha')",
 		"INSERT INTO agent_state(agent, state, updated, current_task) VALUES('worker', 'IDLE', 1, 1)",
@@ -182,7 +183,7 @@ func TestStartMakesATaskTheOwnersCurrentOneAndPutsItsRequestFirst(t *testing.T) 
 		"INSERT INTO task_requests(task_id, request_id) VALUES(2, 11)",
 		"INSERT INTO task_comments(task_id, author, body, created_at) VALUES(2, 'manager', 'mind the lock', 1700000000)",
 	} {
-		if _, err := db.Exec(keyed(db, q)); err != nil {
+		if _, err := exq(db, q); err != nil {
 			t.Fatalf("%v: %s", err, q)
 		}
 	}
@@ -212,9 +213,9 @@ func TestStartMakesATaskTheOwnersCurrentOneAndPutsItsRequestFirst(t *testing.T) 
 	}
 	var cur, order int
 	var ev string
-	db.QueryRow(keyed(db, "SELECT current_task FROM agent_state WHERE agent = 'worker'")).Scan(&cur)
-	db.QueryRow(keyed(db, "SELECT queue_order FROM requests WHERE id = 11")).Scan(&order)
-	db.QueryRow(keyed(db, "SELECT payload FROM events WHERE kind = 'task_start'")).Scan(&ev)
+	_ = qrow(db, "SELECT current_task FROM agent_state WHERE agent = 'worker'").Scan(&cur)
+	_ = qrow(db, "SELECT queue_order FROM requests WHERE id = 11").Scan(&order)
+	_ = qrow(db, "SELECT payload FROM events WHERE kind = 'task_start'").Scan(&ev)
 	if cur != 2 || order != 9 || ev != `{"task_id": 2, "was_current": 1}` {
 		t.Fatalf("%d %d %q", cur, order, ev)
 	}

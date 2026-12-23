@@ -4,12 +4,19 @@
 package sqltext
 
 import (
+	"embed"
 	"strconv"
 	"strings"
 )
 
 // SQL is query text the code itself wrote: constants, and fragments assembled from other SQL by Join and Marks.
 type SQL string
+
+// Embedded is the text of a file the program embeds: written in the code's own tree and carried inside the binary.
+func Embedded(files embed.FS, name string) (SQL, error) {
+	body, err := files.ReadFile(name)
+	return SQL(body), err
+}
 
 // Marks is n placeholders, "?,?,?", for an IN list or a VALUES row.
 func Marks(n int) SQL { return SQL(strings.TrimSuffix(strings.Repeat("?,", n), ",")) }
@@ -44,6 +51,10 @@ func Quoted(words []SQL) SQL {
 	}
 	return Join(quoted, ", ")
 }
+
+// Ident is name as a quoted identifier, for a table or column named by the database's own schema (a test that walks every table).
+// A name from anywhere else is not an identifier: it is a value.
+func Ident(name string) SQL { return SQL(`"` + strings.ReplaceAll(name, `"`, `""`) + `"`) }
 
 // Strings is the words as plain strings, to bind where the same list is also an argument.
 func Strings(words []SQL) []string {

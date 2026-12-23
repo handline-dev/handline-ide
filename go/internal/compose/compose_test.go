@@ -310,7 +310,7 @@ func TestARosterRepoThatIsNoCheckoutIsToldOnce(t *testing.T) {
 		t.Fatal(err)
 	}
 	told := func() (n int) {
-		p.db.QueryRow("SELECT COUNT(*) FROM requests WHERE target = '" + alice + "' AND body LIKE '" + addr.Ref(bob) + " cannot be started: its repo % is not a git checkout%'").Scan(&n)
+		_ = p.db.QueryRow("SELECT COUNT(*) FROM requests WHERE target = ? AND body LIKE ?", alice, addr.Ref(bob)+" cannot be started: its repo % is not a git checkout%").Scan(&n)
 		return n
 	}
 	check := func() { CheckRepos(p.db, home, env, func(string, ...any) {}) }
@@ -418,7 +418,10 @@ func TestAFixedRepoClearsItsNoticeOnTheTick(t *testing.T) {
 	if untold != 1 {
 		t.Fatal("the broken repo was not kept")
 	}
-	events := func() (n int) { p.db.QueryRow("SELECT COUNT(*) FROM events WHERE kind = 'bad_repo'").Scan(&n); return n }
+	events := func() (n int) {
+		_ = p.db.QueryRow("SELECT COUNT(*) FROM events WHERE kind = 'bad_repo'").Scan(&n)
+		return n
+	}
 	before := events()
 	if err := RecheckRepos(p.db, home, env, func(string, ...any) {}); err != nil || events() != before {
 		t.Fatalf("a pass with nothing mended wrote %d records: %v", events()-before, err)

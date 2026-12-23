@@ -19,6 +19,7 @@ import (
 
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/kit/gitrun"
+	"github.com/handline/handline/go/kit/sqltext"
 	"github.com/handline/handline/go/scheduler/worktreelock"
 	"github.com/handline/handline/go/scheduler/worktreepaths"
 )
@@ -505,11 +506,11 @@ func List(q db.Q, repo string) ([]Folder, error) {
 
 // list is List of repo as the pool records it, its links already resolved on its machine.
 func list(q db.Q, repo string) ([]Folder, error) {
-	query, args := "SELECT path, repo, COALESCE(holder, ''), COALESCE(last_agent, ''), COALESCE(pinned_to, ''), last_used FROM worktree_folders", []any{}
+	query, args := sqltext.SQL("SELECT path, repo, COALESCE(holder, ''), COALESCE(last_agent, ''), COALESCE(pinned_to, ''), last_used FROM worktree_folders"), []any{}
 	if repo != "" {
 		query, args = query+" WHERE repo = ?", append(args, repo)
 	}
-	return db.Collect[Folder](q.Query(query+" ORDER BY last_used, path", args...))(func(rows *sql.Rows) (f Folder, err error) {
+	return db.Collect[Folder](q.Query(string(query+" ORDER BY last_used, path"), args...))(func(rows *sql.Rows) (f Folder, err error) {
 		return f, rows.Scan(&f.Path, &f.Repo, &f.Holder, &f.LastAgent, &f.PinnedTo, &f.LastUsed)
 	})
 }

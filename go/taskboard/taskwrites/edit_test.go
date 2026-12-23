@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/handline/handline/go/data/team/teamtest"
+	"github.com/handline/handline/go/kit/sqltext"
 )
 
 func TestEditChangesATaskInOneTransactionAndLeavesTheTellingToTheTeller(t *testing.T) {
@@ -57,7 +58,7 @@ func TestEditChangesATaskInOneTransactionAndLeavesTheTellingToTheTeller(t *testi
 	if r[9]["result"] == nil || f.edited[len(f.edited)-1].WasOwner != "worker" {
 		t.Fatalf("a changed owner is handed to the Teller to be sent on: %v %+v", r[8], f.edited)
 	}
-	for q, wantN := range map[string]int{
+	for q, wantN := range map[sqltext.SQL]int{
 		"SELECT COUNT(*) FROM tasks WHERE id = 1 AND title = 'new title' AND priority = 1 AND timeout_s = 5400 AND owner = 'other' AND edited_by = 'manager'":               1,
 		"SELECT COUNT(*) FROM requests WHERE id = 10 AND body = 'the new brief'":                                                                                            1,
 		"SELECT COUNT(*) FROM events WHERE kind = 'edit_task' AND json_extract(payload, '$.body.old') = 'the brief' AND json_extract(payload, '$.title.new') = 'new title'": 1,
@@ -67,7 +68,7 @@ func TestEditChangesATaskInOneTransactionAndLeavesTheTellingToTheTeller(t *testi
 		}
 	}
 	var ev string
-	db.QueryRow(keyed(db, "SELECT payload FROM events WHERE kind = 'edit_task' ORDER BY id LIMIT 1")).Scan(&ev)
+	_ = qrow(db, "SELECT payload FROM events WHERE kind = 'edit_task' ORDER BY id LIMIT 1").Scan(&ev)
 	if ev[:60] != `{"task_id": 1, "body": {"old": "the brief", "new": "the new ` {
 		t.Fatalf("keys go out in the order Python wrote them: %s", ev)
 	}
@@ -93,7 +94,7 @@ func TestAWaitChangeIsToldToTheLeadOnlyWhenTheBlockerIsHeldOutsideTheTeam(t *tes
 		}
 	}
 	got := func(text string) int {
-		return count(t, db, fmt.Sprintf("SELECT COUNT(*) FROM requests WHERE requester = 'sys' AND target = 'manager' AND body = %q", text))
+		return count(t, db, "SELECT COUNT(*) FROM requests WHERE requester = 'sys' AND target = 'manager' AND body = ?", text)
 	}
 	for text, want := range map[string]int{
 		"task T1 now waits on T2":       0,
@@ -110,9 +111,12 @@ func TestAWaitChangeIsToldToTheLeadOnlyWhenTheBlockerIsHeldOutsideTheTeam(t *tes
 
 // The brief is rewritten whatever the task's state, and may become empty.
 func TestEditAllowsAnEmptyBodyAndABodyOnADiscardedTask(t *testing.T) {
-	for _, c := range []struct{ name, task, body, want string }{
-		{"empty", "'old title', 'worker', 'manager', 1, NULL", "  ", ""},
-		{"discarded", "'gone', 'worker', 'manager', 1, 'manager'", "better words", "better words"},
+	for _, c := range []struct {
+		name, body, want string
+		task             sqltext.SQL
+	}{
+		{"empty", "  ", "", "'old title', 'worker', 'manager', 1, NULL"},
+		{"discarded", "better words", "better words", "'gone', 'worker', 'manager', 1, 'manager'"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			db, mk := discardEnv(t)
@@ -121,7 +125,7 @@ func TestEditAllowsAnEmptyBodyAndABodyOnADiscardedTask(t *testing.T) {
 				"INSERT INTO requests(id, requester, target, body, state, kind, queue_order, ts) VALUES(10, 'manager', 'worker', 'the brief', 'queued', 'task', 10, 1)",
 				"INSERT INTO task_requests(task_id, request_id) VALUES(1, 10)")
 			r := call(t, mk("manager", &fakeTeller{}), `{"jsonrpc":"2.0","id":2,"method":"task.edit","params":{"task":1,"body":"`+c.body+`","request_id":"e1"}}`)
-			if r[0]["result"] == nil || count(t, db, "SELECT COUNT(*) FROM requests WHERE id = 10 AND body = '"+c.want+"'") != 1 {
+			if r[0]["result"] == nil || count(t, db, "SELECT COUNT(*) FROM requests WHERE id = 10 AND body = ?", c.want) != 1 {
 				t.Fatalf("%v", r[0])
 			}
 		})
@@ -155,7 +159,7 @@ func TestADoneTaskKeepsItsBriefAndResultEditable(t *testing.T) {
 			t.Errorf("%s: accepted: %v", name, r)
 		}
 	}
-	for q, want := range map[string]int{
+	for q, want := range map[sqltext.SQL]int{
 		"SELECT COUNT(*) FROM requests WHERE id = 10 AND body = 'new brief'":                                             1,
 		"SELECT COUNT(*) FROM tasks WHERE id = 1 AND done_evidence = 'PASS PR 7' AND done_at = 5":                        1, // still done, with the one edit
 		"SELECT COUNT(*) FROM events WHERE kind = 'edit_task' AND json_extract(payload, '$.evidence.old') = 'FAIL PR 7'": 1,

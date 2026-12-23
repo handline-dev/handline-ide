@@ -5,6 +5,7 @@ import (
 
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/team/teamtest"
+	"github.com/handline/handline/go/kit/sqltext"
 )
 
 type fakeDelivery struct {
@@ -46,9 +47,9 @@ func (f fakeDelivery) Trigger(db.Q, string, *db.AgentState, string) (Trigger, er
 	return Trigger{Applies: f.fire != "", Fired: f.fire != "", Kind: f.fire}, nil
 }
 
-func run(t *testing.T, e *Env, q string, args ...any) {
+func run(t *testing.T, e *Env, q sqltext.SQL, args ...any) {
 	t.Helper()
-	if _, err := e.DB.Exec(q, args...); err != nil {
+	if _, err := e.DB.Exec(string(q), args...); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -70,7 +71,7 @@ func TestQueueReasonSaysWhyALineWaits(t *testing.T) {
 		setup func(*Env)
 		d     Delivery
 		want  string
-		after string // run on request 1 once it is queued
+		after sqltext.SQL // run on request 1 once it is queued
 	}{
 		{"not registered", func(e *Env) {}, nil, "not registered", ""},
 		{"never started", func(e *Env) { addAgent(t, e, "bob", "") }, nil, "never started", ""},

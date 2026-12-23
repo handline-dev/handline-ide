@@ -16,7 +16,7 @@ func TestACommentRaisesNoAsk(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	db.Exec(keyed(db, "INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES(1, 't', 'worker', 'manager', 1)"))
+	_, _ = exq(db, "INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES(1, 't', 'worker', 'manager', 1)")
 	srv := serverFor(t, db, "worker")
 	for i, text := range []string{"@human which one?", "  \n@human which?", "thanks @human for the answer"} {
 		r := call(t, srv, fmt.Sprintf(`{"jsonrpc":"2.0","id":2,"method":"task.comment.add","params":{"task":1,"text":%q,"request_id":"q%d"}}`, text, i))
@@ -25,7 +25,7 @@ func TestACommentRaisesNoAsk(t *testing.T) {
 		}
 	}
 	var asks int
-	db.QueryRow(keyed(db, "SELECT COUNT(*) FROM requests WHERE target = 'p1'")).Scan(&asks)
+	_ = qrow(db, "SELECT COUNT(*) FROM requests WHERE target = 'p1'").Scan(&asks)
 	if asks != 0 {
 		t.Fatalf("comments asked the founder %d times", asks)
 	}

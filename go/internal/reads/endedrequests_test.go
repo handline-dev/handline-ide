@@ -33,13 +33,10 @@ func TestAnEndedRequestIsNewUntilSeen(t *testing.T) {
 	e := testEnv(t)
 	now := time.Now().Unix()
 	run(t, e, "INSERT INTO requests(id, ts, requester, target, body, state, kind, edge_ok) VALUES(1, 1, 'p1', 'bob', 'do it', 'landed', 'say', 1)")
-	run(t, e, fmt.Sprintf("INSERT INTO tasks(id, title, owner, opened_by, created_at, request, turn_origin, done_evidence, done_at) VALUES"+
-		"(1, 'from a message', 'bob', 'bob', 10, 1, 1, 'shipped', %d), "+
-		"(2, 'handed on', 'bob', 'bob', 10, 2, 1, 'handed to amy as T3', %d), "+
-		"(5, 'lone', 'bob', 'bob', 10, 5, NULL, 'did', %d)", now-300, now-200, now-100))
+	run(t, e, "INSERT INTO tasks(id, title, owner, opened_by, created_at, request, turn_origin, done_evidence, done_at) VALUES(1, 'from a message', 'bob', 'bob', 10, 1, 1, 'shipped', ?), (2, 'handed on', 'bob', 'bob', 10, 2, 1, 'handed to amy as T3', ?), (5, 'lone', 'bob', 'bob', 10, 5, NULL, 'did', ?)", now-300, now-200, now-100)
 	run(t, e, "INSERT INTO tasks(id, title, owner, opened_by, created_at, request, parent_task) VALUES(3, 'the child', 'amy', 'bob', 10, 2, 2)")
 	run(t, e, "INSERT INTO tasks(id, title, owner, opened_by, created_at, request) VALUES(4, 'asked', 'bob', 'bob', 10, 4)")
-	run(t, e, fmt.Sprintf("UPDATE tasks SET done_evidence = 'asked and answered', done_at = %d WHERE id = 4", now-50))
+	run(t, e, "UPDATE tasks SET done_evidence = 'asked and answered', done_at = ? WHERE id = 4", now-50)
 	run(t, e, `INSERT INTO events(ts, agent, kind, payload) VALUES(5, 'p1', 'task_turn_pop', '{"task_id": 4, "agent": "p1", "to": "bob", "comment": 9}')`)
 
 	v := requestsViewOf(t, e, nil)
@@ -50,7 +47,7 @@ func TestAnEndedRequestIsNewUntilSeen(t *testing.T) {
 		t.Fatalf("two ended requests and one decision are new: %v", n)
 	}
 
-	run(t, e, fmt.Sprintf("UPDATE tasks SET discarded_by = 'amy', discard_reason = 'not needed', discarded_at = %d WHERE id = 3", now-10))
+	run(t, e, "UPDATE tasks SET discarded_by = 'amy', discard_reason = 'not needed', discarded_at = ? WHERE id = 3", now-10)
 	if got := endedOf(requestsViewOf(t, e, nil)); got != "[T2:done:amy:not needed T5:done:bob:did T1:done:bob:shipped]" {
 		t.Fatalf("the child ended last, the root is done: %s", got)
 	}

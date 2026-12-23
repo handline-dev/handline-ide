@@ -5,6 +5,7 @@ import (
 
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/data/team/teamtest"
+	"github.com/handline/handline/go/kit/storetest"
 )
 
 // A person talks with another person's agent in a seat of their own: their message and the task it opens go to that seat, kept for them,
@@ -12,9 +13,10 @@ import (
 func TestAPersonsMessageToAnotherPersonsAgentGoesToTheirSeatOfIt(t *testing.T) {
 	r := newRig(t)
 	bob := teamtest.Key(t, r.home, "bob")
-	for _, q := range []string{"INSERT INTO people(id, display_name, role, created_at) VALUES(2, 'Kim', 'member', 0)",
-		"UPDATE agents SET owner = 'p2' WHERE 'a' || id = '" + bob + "'"} {
-		if _, err := r.db.Exec(q); err != nil {
+	for _, q := range []storetest.Stmt{
+		storetest.Q("INSERT INTO people(id, display_name, role, created_at) VALUES(2, 'Kim', 'member', 0)"),
+		storetest.Q("UPDATE agents SET owner = 'p2' WHERE 'a' || id = ?", bob)} {
+		if _, err := r.db.Exec(string(q.Text), q.Args...); err != nil {
 			t.Fatal(err)
 		}
 	}

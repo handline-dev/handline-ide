@@ -1,0 +1,18 @@
+package queryrulesample
+
+import (
+	"database/sql/driver"
+	"fmt"
+	"syscall"
+)
+
+type narrow interface{ Exec(string, ...any) (int, error) }
+
+// Exactly one line is a finding: the built text on a narrow interface. The constant text, the package function and the driver layer
+// are not.
+func sample(n narrow, d driver.ConnPrepareContext, x string) {
+	_, _ = n.Exec(fmt.Sprintf("DELETE FROM a WHERE b = %s", x))
+	_, _ = n.Exec("DELETE FROM a")
+	_ = syscall.Exec(x, nil, nil)
+	_, _ = d.PrepareContext(nil, x)
+}

@@ -1,6 +1,7 @@
 package taskwrites
 
 import (
+	"context"
 	"database/sql"
 	"fmt"
 	"strings"
@@ -9,6 +10,7 @@ import (
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/kit/actor"
 	"github.com/handline/handline/go/kit/addr"
+	"github.com/handline/handline/go/kit/sqltext"
 	"github.com/handline/handline/go/protocol/rpc"
 	"github.com/handline/handline/go/taskboard/ownercomments"
 )
@@ -272,13 +274,13 @@ func blockedByCycle(tx *sql.Tx, tid, on int64, seen map[int64]bool) (bool, error
 // moveTaskLinks moves tid's links: its requests, sub-tasks, comments and the edges naming it go to `into`.
 func moveTaskLinks(tx *sql.Tx, tid, into int64) error {
 	for _, q := range []struct {
-		sql  string
+		sql  sqltext.SQL
 		args []any
 	}{
 		{"INSERT OR IGNORE INTO task_requests(task_id, request_id) SELECT ?, request_id FROM task_requests WHERE task_id = ?", []any{into, tid}},
 		{"DELETE FROM task_requests WHERE task_id = ?", []any{tid}},
 	} {
-		if _, err := tx.Exec(q.sql, q.args...); err != nil {
+		if _, err := tx.ExecContext(context.Background(), string(q.sql), q.args...); err != nil {
 			return err
 		}
 	}
@@ -287,7 +289,7 @@ func moveTaskLinks(tx *sql.Tx, tid, into int64) error {
 		return err
 	}
 	for _, q := range []struct {
-		sql  string
+		sql  sqltext.SQL
 		args []any
 	}{
 		{"UPDATE tasks SET parent_task = ? WHERE parent_task = ? AND id != ?", []any{into, tid, into}},
@@ -297,7 +299,7 @@ func moveTaskLinks(tx *sql.Tx, tid, into int64) error {
 		{"DELETE FROM task_blocks WHERE task_id = ?", []any{tid}},
 		{"UPDATE task_comments SET task_id = ? WHERE task_id = ?", []any{into, tid}},
 	} {
-		if _, err := tx.Exec(q.sql, q.args...); err != nil {
+		if _, err := tx.ExecContext(context.Background(), string(q.sql), q.args...); err != nil {
 			return err
 		}
 	}

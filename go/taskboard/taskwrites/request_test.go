@@ -3,6 +3,8 @@ package taskwrites
 import (
 	"fmt"
 	"testing"
+
+	"github.com/handline/handline/go/kit/sqltext"
 )
 
 func requestLine(method string, id int, params, rid string) string {
@@ -34,7 +36,7 @@ func TestARequestIsATaskTheFounderOpenedFromTheirMessage(t *testing.T) {
 			t.Errorf("call %d: %v, want %s: %v", 4+i, got, want, r[2+i])
 		}
 	}
-	for q, want := range map[string]int{
+	for q, want := range map[sqltext.SQL]int{
 		"SELECT COUNT(*) FROM tasks": 1,
 		"SELECT COUNT(*) FROM tasks WHERE id = 1 AND title = 'please do the thing' AND owner = 'manager' AND opened_by = 'p1' AND from_request = 1": 1,
 		"SELECT COUNT(*) FROM task_requests WHERE task_id = 1 AND request_id = 1":                                                                   1,
@@ -67,9 +69,8 @@ func TestATaskHangsUnderTheRequestItsOpenerIsWorkingOn(t *testing.T) {
 		open(4, `"parent":2,`, "c"),
 		open(5, `"parent":2,"no_parent":true,`, "d"))
 	for i, want := range []int{1, 0, 2} {
-		q := fmt.Sprintf("SELECT COUNT(*) FROM tasks WHERE title = 'work %s' AND COALESCE(parent_task, 0) = %d", string(rune('a'+i)), want)
-		if r[i]["error"] != nil || count(t, db, q) != 1 {
-			t.Errorf("call %d: %v: %s", i, r[i], q)
+		if r[i]["error"] != nil || count(t, db, "SELECT COUNT(*) FROM tasks WHERE title = 'work ' || ? AND COALESCE(parent_task, 0) = ?", string(rune('a'+i)), want) != 1 {
+			t.Errorf("call %d: %v", i, r[i])
 		}
 	}
 	if r[3]["error"] == nil {
@@ -95,7 +96,7 @@ func TestACommentOnARequestRepliesAndTellsTheFounderNothing(t *testing.T) {
 	if r[0]["error"] != nil || r[1]["error"] != nil || r[2]["error"] == nil || r[3]["error"] != nil {
 		t.Fatalf("%v", r)
 	}
-	for q, want := range map[string]int{
+	for q, want := range map[sqltext.SQL]int{
 		"SELECT COUNT(*) FROM task_comments WHERE body = 'note a' AND reply_to = 1":     1,
 		"SELECT COUNT(*) FROM task_comments WHERE body = 'note b' AND reply_to IS NULL": 1,
 		"SELECT COUNT(*) FROM requests WHERE target = 'p1'":                             0,

@@ -4,6 +4,8 @@ import (
 	"database/sql"
 	"runtime"
 	"testing"
+
+	"github.com/handline/handline/go/kit/sqltext"
 )
 
 // The master's samples become its device's minutes: a minute is written only once it has ended, with its average, peak, cores and
@@ -14,13 +16,13 @@ func TestTheMachinesCPUIsKeptPerMinuteForItsDevice(t *testing.T) {
 		t.Fatal(err)
 	}
 	db.SetMaxOpenConns(1)
-	for _, q := range []string{
+	for _, q := range []sqltext.SQL{
 		`CREATE TABLE nodes (id TEXT PRIMARY KEY, working INTEGER NOT NULL)`,
 		`INSERT INTO nodes VALUES ('m', 0)`,
 		`CREATE TABLE device_minutes (minute INTEGER NOT NULL, node TEXT NOT NULL, cpu_avg REAL NOT NULL, cpu_max REAL NOT NULL,
 			cores INTEGER NOT NULL, working INTEGER NOT NULL, PRIMARY KEY (minute, node))`,
 	} {
-		if _, err := db.Exec(q); err != nil {
+		if _, err := db.Exec(string(q)); err != nil {
 			t.Fatal(err)
 		}
 	}

@@ -2,9 +2,11 @@ package db
 
 import (
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/handline/handline/go/kit/policy"
+	"github.com/handline/handline/go/kit/sqltext"
 )
 
 const (
@@ -37,8 +39,8 @@ func MsgNamesOf(q Q, refs []string) map[string]string {
 		vals[i] = strings.ToLower(r)
 	}
 	near := map[string][2]string{}
-	rows, err := q.Query("WITH x(ref) AS (VALUES "+strings.TrimSuffix(strings.Repeat("(?),", len(vals)), ",")+") SELECT x.ref, "+
-		"COALESCE((SELECT MAX(ref) FROM requests WHERE ref < x.ref), ''), COALESCE((SELECT MIN(ref) FROM requests WHERE ref > x.ref), '') FROM x", vals...)
+	rows, err := q.Query(string("WITH x(ref) AS (VALUES "+sqltext.Join(slices.Repeat([]sqltext.SQL{"(?)"}, len(vals)), ",")+") SELECT x.ref, "+
+		"COALESCE((SELECT MAX(ref) FROM requests WHERE ref < x.ref), ''), COALESCE((SELECT MIN(ref) FROM requests WHERE ref > x.ref), '') FROM x"), vals...)
 	if err == nil { // on a failed read every name is its shortest prefix
 		defer rows.Close()
 		for rows.Next() {
@@ -47,6 +49,7 @@ func MsgNamesOf(q Q, refs []string) map[string]string {
 				near[ref] = [2]string{before, after}
 			}
 		}
+		_ = rows.Err()
 	}
 	// begins is whether s is in the range of the refs that begin with p.
 	begins := func(s, p string) bool { return s >= p && s < p+"g" }

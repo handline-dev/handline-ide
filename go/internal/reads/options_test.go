@@ -8,17 +8,18 @@ import (
 	"github.com/handline/handline/go/data/team/teamtest"
 	"github.com/handline/handline/go/kit/names"
 	"github.com/handline/handline/go/kit/paths"
+	"github.com/handline/handline/go/kit/sqltext"
+	"github.com/handline/handline/go/kit/storetest"
 )
 
 // agent.options names, for each workspace, the plain name agent.create gives an agent made there with none typed.
 func TestAgentOptionsSaysEachWorkspacesDefaultName(t *testing.T) {
 	e := testEnv(t)
-	for _, q := range []string{
-		"INSERT INTO workspaces(name, folder, created_at) VALUES('shop', '/x', 0)",
-		"INSERT INTO workspaces(name, folder, created_at) VALUES('blog', '/y', 0)",
-		"INSERT INTO agents(workspace, name, owner, created_at) VALUES(1, '" + names.Plain[0] + "', 'p1', 0)",
-	} {
-		if _, err := e.DB.Exec(q); err != nil {
+	for _, q := range []storetest.Stmt{
+		storetest.Q("INSERT INTO workspaces(name, folder, created_at) VALUES('shop', '/x', 0)"),
+		storetest.Q("INSERT INTO workspaces(name, folder, created_at) VALUES('blog', '/y', 0)"),
+		storetest.Q("INSERT INTO agents(workspace, name, owner, created_at) VALUES(1, ?, 'p1', 0)", names.Plain[0])} {
+		if _, err := e.DB.Exec(string(q.Text), q.Args...); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -35,12 +36,12 @@ func TestAgentOptionsSaysEachWorkspacesDefaultName(t *testing.T) {
 // agent.options gives each family the version its newest call ran, and leaves out a family never run.
 func TestAgentOptionsGivesModelVersions(t *testing.T) {
 	e := testEnv(t)
-	for _, q := range []string{
+	for _, q := range []sqltext.SQL{
 		"INSERT INTO token_calls(account, session, req, ts, model, cwd, inp, cc, cr, out, thinking) VALUES('a', 's', 'r1', 1, 'claude-opus-5-1', '', 0, 0, 0, 0, 0)",
 		"INSERT INTO token_calls(account, session, req, ts, model, cwd, inp, cc, cr, out, thinking) VALUES('a', 's', 'r2', 2, 'claude-opus-5-5', '', 0, 0, 0, 0, 0)",
 		"INSERT INTO token_calls(account, session, req, ts, model, cwd, inp, cc, cr, out, thinking) VALUES('a', 's', 'r3', 3, 'claude-haiku-4-5-20251001', '', 0, 0, 0, 0, 0)",
 	} {
-		if _, err := e.DB.Exec(q); err != nil {
+		if _, err := e.DB.Exec(string(q)); err != nil {
 			t.Fatal(err)
 		}
 	}

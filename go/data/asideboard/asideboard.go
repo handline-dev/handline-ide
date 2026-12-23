@@ -72,7 +72,7 @@ func Open(file string) (*sql.DB, error) {
 }
 
 // brief is a task's brief: the first task request it carries.
-const brief = "COALESCE((SELECT r.body FROM task_requests l JOIN requests r ON r.id = l.request_id " +
+const brief sqltext.SQL = "COALESCE((SELECT r.body FROM task_requests l JOIN requests r ON r.id = l.request_id " +
 	"WHERE l.task_id = t.id AND r.kind = 'task' ORDER BY r.id LIMIT 1), '')"
 
 // Read is up to limit rows of table below id before (0: from the newest), newest first. A request carries its body only when it is a
@@ -81,7 +81,7 @@ func Read(db *sql.DB, table string, before int64, limit int) ([]Row, error) {
 	if before <= 0 {
 		before = 1 << 62
 	}
-	var q string
+	var q sqltext.SQL
 	switch table {
 	case Tasks:
 		q = "SELECT id, created_at, opened_by, owner, 0, title, '', " + brief + ", priority, COALESCE(expects, '') FROM tasks t " +
@@ -111,8 +111,8 @@ const (
 	MaxBytes = 512 << 10
 )
 
-func rows(db *sql.DB, q string, args ...any) ([]Row, error) {
-	rs, err := db.QueryContext(context.Background(), q, args...)
+func rows(db *sql.DB, q sqltext.SQL, args ...any) ([]Row, error) {
+	rs, err := db.QueryContext(context.Background(), string(q), args...)
 	if err != nil {
 		return nil, err
 	}

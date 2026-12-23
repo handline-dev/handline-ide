@@ -42,7 +42,7 @@ func TestANewerFinishReplacesTheReady(t *testing.T) {
 	if err != nil || len(turns) != 1 || turns[0].Comment != r.Comment {
 		t.Fatalf("the founder's turn: %+v %v", turns, err)
 	}
-	if n := count(t, e.d, fmt.Sprintf("SELECT COUNT(*) FROM task_comments WHERE task_id = 1 AND id IN (%d, %d)", first.Comment, r.Comment)); n != 2 {
+	if n := count(t, e.d, "SELECT COUNT(*) FROM task_comments WHERE task_id = 1 AND id IN (?, ?)", first.Comment, r.Comment); n != 2 {
 		t.Fatalf("both notes kept: %d", n)
 	}
 
@@ -128,8 +128,7 @@ func TestANonScreenReadyIsReplacedAndMarked(t *testing.T) {
 	if !r.Ready || r.Comment == first.Comment || r.Content == first.Content {
 		t.Fatalf("after the replace %+v", r)
 	}
-	if n := count(t, e.d, fmt.Sprintf("SELECT COUNT(*) FROM events WHERE kind = 'task_ready' AND json_extract(payload, '$.comment') = %d "+
-		"AND json_extract(payload, '$.replaces') = 1", r.Comment)); n != 1 {
+	if n := count(t, e.d, "SELECT COUNT(*) FROM events WHERE kind = 'task_ready' AND json_extract(payload, '$.comment') = ? "+"AND json_extract(payload, '$.replaces') = 1", r.Comment); n != 1 {
 		t.Fatalf("the replacement is not marked: %d", n)
 	}
 	if got := errText(e.as("", "task.redo", fmt.Sprintf(`"task":2,"note":"again","ready":%d,`, r.Comment))); got != "" {

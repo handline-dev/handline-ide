@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/handline/handline/go/data/team/teamtest"
+	"github.com/handline/handline/go/kit/sqltext"
 	"github.com/handline/handline/go/kit/store"
 	"github.com/handline/handline/go/protocol/rpc"
 )
@@ -214,11 +215,14 @@ func TestAgentsDriveTheAppsWebTabsOneAtATime(t *testing.T) {
 	if strings.Contains(logged.String(), token) {
 		t.Errorf("the token was logged: %s", logged.String())
 	}
-	for _, q := range []string{"SELECT COUNT(*) FROM events WHERE payload LIKE '%" + token + "%'",
-		"SELECT COUNT(*) FROM rpc_replies WHERE params LIKE '%" + token + "%' OR reply LIKE '%" + token + "%'"} {
+	for _, q := range []struct {
+		text sqltext.SQL
+		args []any
+	}{{"SELECT COUNT(*) FROM events WHERE payload LIKE ? ESCAPE '\\'", []any{sqltext.LikeContains(token)}},
+		{"SELECT COUNT(*) FROM rpc_replies WHERE params LIKE ? ESCAPE '\\' OR reply LIKE ? ESCAPE '\\'", []any{sqltext.LikeContains(token), sqltext.LikeContains(token)}}} {
 		var n int
-		if err := d.QueryRow(q).Scan(&n); err != nil || n != 0 {
-			t.Errorf("%s: %d %v", q, n, err)
+		if err := d.QueryRow(string(q.text), q.args...).Scan(&n); err != nil || n != 0 {
+			t.Errorf("%s: %d %v", q.text, n, err)
 		}
 	}
 }

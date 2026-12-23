@@ -127,12 +127,12 @@ func TestATaskOpenedInTheTurnOfAFounderMessageIsItsRequest(t *testing.T) {
 		}
 	}
 	var first, held int64
-	db.QueryRow(keyed(db, "SELECT id FROM tasks WHERE title = 'first'")).Scan(&first)
-	db.QueryRow(keyed(db, "SELECT id FROM tasks WHERE title = 'held gives none'")).Scan(&held)
+	_ = qrow(db, "SELECT id FROM tasks WHERE title = 'first'").Scan(&first)
+	_ = qrow(db, "SELECT id FROM tasks WHERE title = 'held gives none'").Scan(&held)
 	for title, want := range map[string]string{
 		"first":           fmt.Sprintf("%d 7 <nil> <nil>", first), // a root, from 7 by turn_origin; from_request untouched
-		"second":          "<nil> <nil> <nil> <nil>", // only the first task opened after the message takes it
-		"held gives none": fmt.Sprintf("%d 8 <nil> <nil>", held), // its turn's message 8, not held T3's request
+		"second":          "<nil> <nil> <nil> <nil>",              // only the first task opened after the message takes it
+		"held gives none": fmt.Sprintf("%d 8 <nil> <nil>", held),  // its turn's message 8, not held T3's request
 		"already a task":  "4 <nil> <nil> <nil>",
 	} {
 		if got := row(title); got != want {

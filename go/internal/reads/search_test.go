@@ -9,6 +9,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/handline/handline/go/data/team/teamtest"
+	"github.com/handline/handline/go/kit/storetest"
 	"github.com/handline/handline/go/protocol/rpc"
 )
 
@@ -51,33 +52,17 @@ func TestSearchFindsTasksCommentsAndTheMessagesAChatDraws(t *testing.T) {
 	addAgent(t, e, "bob", "")
 	addAgent(t, e, "cy", "")
 	bob, cy := teamtest.Key(t, e.Home, "bob"), teamtest.Key(t, e.Home, "cy")
-	for _, q := range []string{
-		"INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES(1, 'Rename the Checkout screen', '" + bob + "', 'p1', 100)",
-		"INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES(2, 'Second', '" + bob + "', 'p1', 200)",
-		"INSERT INTO tasks(id, title, owner, opened_by, created_at, done_evidence) VALUES(3, 'Third', '" + bob + "', 'p1', 300, 'abc1234 checkout landed')",
-		"INSERT INTO tasks(id, title, owner, opened_by, created_at, done_evidence) VALUES(4, 'Fourth', '" + bob + "', 'p1', 400, 'the checkout holds')",
-		"INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES(5, 'Nothing here', '" + bob + "', 'p1', 500)",
-		// task 6 was opened by bob, and the first request linked to it is the person's: not its brief (supervisor.briefOf), so a message
-		"INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES(6, 'Sixth', '" + bob + "', '" + bob + "', 600)",
-		"INSERT INTO requests(id, ts, requester, target, body, state, kind) VALUES(19, 219, 'p1', '" + bob + "', 'checkout, asked with a task of yours', 'landed', 'say')",
-		"INSERT INTO task_requests(task_id, request_id) VALUES(6, 19)",
-		// task 2's brief, and a later delivery of the same task
-		"INSERT INTO requests(id, ts, requester, target, body, state, kind) VALUES(10, 210, 'p1', '" + bob + "', 'Fix the\ncheckout flow', 'landed', 'task')",
-		"INSERT INTO requests(id, ts, requester, target, body, state, kind) VALUES(24, 240, '" + bob + "', '" + cy + "', 'checkout again, to you', 'landed', 'task')",
-		"INSERT INTO task_requests(task_id, request_id) VALUES(2, 10), (2, 24)",
-		"INSERT INTO task_comments(id, task_id, author, body, created_at) VALUES(5, 1, '" + bob + "', 'I agree on the CHECKOUT wording', 150)",
-		"INSERT INTO requests(id, ts, requester, target, body, state, kind) VALUES(20, 220, 'p1', '" + bob + "', 'a checkout question', 'landed', 'say')",
-		"INSERT INTO requests(id, ts, requester, target, body, state, kind) VALUES(21, 221, '" + bob + "', '" + cy + "', 'checkout between agents', 'landed', 'say')",
-		// none of these is drawn by a chat: taken back, a comment's forward, a notice a digest listed, a message between people, the
+	for _, q := range []storetest.Stmt{storetest.Q("INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES(1, 'Rename the Checkout screen', ?, 'p1', 100)", bob), storetest.Q("INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES(2, 'Second', ?, 'p1', 200)", bob), storetest.Q("INSERT INTO tasks(id, title, owner, opened_by, created_at, done_evidence) VALUES(3, 'Third', ?, 'p1', 300, 'abc1234 checkout landed')", bob), storetest.Q("INSERT INTO tasks(id, title, owner, opened_by, created_at, done_evidence) VALUES(4, 'Fourth', ?, 'p1', 400, 'the checkout holds')", bob), storetest.Q("INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES(5, 'Nothing here', ?, 'p1', 500)", bob), // task 6 was opened by bob, and the first request linked to it is the person's: not its brief (supervisor.briefOf), so a message
+
+		storetest.Q("INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES(6, 'Sixth', ?, ?, 600)", bob, bob), storetest.Q("INSERT INTO requests(id, ts, requester, target, body, state, kind) VALUES(19, 219, 'p1', ?, 'checkout, asked with a task of yours', 'landed', 'say')", bob), storetest.Q("INSERT INTO task_requests(task_id, request_id) VALUES(6, 19)"), // task 2's brief, and a later delivery of the same task
+
+		storetest.Q("INSERT INTO requests(id, ts, requester, target, body, state, kind) VALUES(10, 210, 'p1', ?, 'Fix the\ncheckout flow', 'landed', 'task')", bob), storetest.Q("INSERT INTO requests(id, ts, requester, target, body, state, kind) VALUES(24, 240, ?, ?, 'checkout again, to you', 'landed', 'task')", bob, cy), storetest.Q("INSERT INTO task_requests(task_id, request_id) VALUES(2, 10), (2, 24)"), storetest.Q("INSERT INTO task_comments(id, task_id, author, body, created_at) VALUES(5, 1, ?, 'I agree on the CHECKOUT wording', 150)", bob), storetest.Q("INSERT INTO requests(id, ts, requester, target, body, state, kind) VALUES(20, 220, 'p1', ?, 'a checkout question', 'landed', 'say')", bob), storetest.Q("INSERT INTO requests(id, ts, requester, target, body, state, kind) VALUES(21, 221, ?, ?, 'checkout between agents', 'landed', 'say')", bob, cy), // none of these is drawn by a chat: taken back, a comment's forward, a notice a digest listed, a message between people, the
+
 		// daemon's own notice
-		"INSERT INTO requests(id, ts, requester, target, body, state, kind) VALUES(22, 222, 'p1', '" + bob + "', 'checkout taken back', 'withdrawn', 'say')",
-		"INSERT INTO requests(id, ts, requester, target, body, state, kind) VALUES(23, 223, '" + bob + "', '" + cy + "', 'checkout comment, forwarded', 'landed', 'task')",
-		"INSERT INTO comment_tells(comment_id, reader, request_id) VALUES(5, '" + cy + "', 23)",
-		"INSERT INTO requests(id, ts, requester, target, body, state, kind, notice, delivered_at) VALUES(25, 225, '" + bob + "', '" + cy + "', 'checkout notice', 'landed', 'say', 1, 226)",
-		"INSERT INTO requests(id, ts, requester, target, body, state, kind) VALUES(26, 226, 'p1', 'p1', 'checkout to myself', 'landed', 'say')",
-		"INSERT INTO requests(id, ts, requester, target, body, state, kind) VALUES(27, 227, 'sys', '" + bob + "', 'checkout nudge', 'landed', 'say')",
+
+		storetest.Q("INSERT INTO requests(id, ts, requester, target, body, state, kind) VALUES(22, 222, 'p1', ?, 'checkout taken back', 'withdrawn', 'say')", bob), storetest.Q("INSERT INTO requests(id, ts, requester, target, body, state, kind) VALUES(23, 223, ?, ?, 'checkout comment, forwarded', 'landed', 'task')", bob, cy), storetest.Q("INSERT INTO comment_tells(comment_id, reader, request_id) VALUES(5, ?, 23)", cy), storetest.Q("INSERT INTO requests(id, ts, requester, target, body, state, kind, notice, delivered_at) VALUES(25, 225, ?, ?, 'checkout notice', 'landed', 'say', 1, 226)", bob, cy), storetest.Q("INSERT INTO requests(id, ts, requester, target, body, state, kind) VALUES(26, 226, 'p1', 'p1', 'checkout to myself', 'landed', 'say')"), storetest.Q("INSERT INTO requests(id, ts, requester, target, body, state, kind) VALUES(27, 227, 'sys', ?, 'checkout nudge', 'landed', 'say')", bob),
 	} {
-		run(t, e, q)
+		run(t, e, q.Text, q.Args...)
 	}
 	hits, more := searchOf(t, e, map[string]any{"query": " checkout "})
 	var got []string

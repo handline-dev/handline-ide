@@ -15,6 +15,7 @@ import (
 
 	"github.com/handline/handline/go/kit/joined"
 	"github.com/handline/handline/go/kit/paths"
+	"github.com/handline/handline/go/kit/storetest"
 )
 
 // workspace.move off a runner that is stopped, once it has been offline a minute: the master clones the project from the remote the runner last said it has (a git
@@ -61,12 +62,11 @@ func TestAMoveOffAStoppedRunnerClonesTheRemoteAndTakesItsSessionsBack(t *testing
 	master, runner := joined.NodeIDOf(c.Master.Home), joined.NodeIDOf(c.Runners[0].Home)
 	folder := filepath.Join(root, "shop")
 	origins, _ := json.Marshal(map[string]string{folder: fmt.Sprintf("git://127.0.0.1:%d/shop.git", port)})
-	for _, s := range []string{
-		fmt.Sprintf("INSERT INTO workspaces(id, name, folder, created_at, machine, origins) VALUES(90, 'shop', '%s', 1, '%s', '%s')", folder, runner, origins),
-		"INSERT INTO agents(id, workspace, name, owner, created_at) VALUES(90, 90, 'bob', 'p1', 1)",
-		fmt.Sprintf("INSERT INTO node_sessions(agent, node, handle, opened_at) VALUES('a90', '%s', '%%9', 1)", runner),
-	} {
-		if _, err := q.Exec(s); err != nil {
+	for _, s := range []storetest.Stmt{
+		storetest.Q("INSERT INTO workspaces(id, name, folder, created_at, machine, origins) VALUES(90, 'shop', ?, 1, ?, ?)", folder, runner, origins),
+		storetest.Q("INSERT INTO agents(id, workspace, name, owner, created_at) VALUES(90, 90, 'bob', 'p1', 1)"),
+		storetest.Q("INSERT INTO node_sessions(agent, node, handle, opened_at) VALUES('a90', ?, '%9', 1)", runner)} {
+		if _, err := q.Exec(string(s.Text), s.Args...); err != nil {
 			t.Fatalf("%s: %v", s, err)
 		}
 	}

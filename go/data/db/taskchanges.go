@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/handline/handline/go/kit/gitrun"
+	"github.com/handline/handline/go/kit/sqltext"
 )
 
 // RecordedChange is a task's change as the daemon read it at a finish (task_changes and task_change_commits): the folder it was read in,
@@ -68,7 +69,7 @@ func RecordedCommits(q Q, tids []int64) (map[int64][]gitrun.AuthoredCommit, erro
 	for i, t := range tids {
 		args[i] = t
 	}
-	rows, err := q.Query("SELECT task_id, sha, author_date, author_email, subject FROM task_change_commits WHERE task_id IN (?"+strings.Repeat(", ?", len(tids)-1)+")", args...)
+	rows, err := q.Query(string("SELECT task_id, sha, author_date, author_email, subject FROM task_change_commits WHERE task_id IN ("+sqltext.Marks(len(tids))+")"), args...)
 	if err != nil {
 		return nil, err
 	}

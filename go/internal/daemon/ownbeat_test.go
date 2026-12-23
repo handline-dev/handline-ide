@@ -11,6 +11,7 @@ import (
 
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/internal/placement"
+	"github.com/handline/handline/go/kit/sqltext"
 	"github.com/handline/handline/go/kit/storetest"
 	"github.com/handline/handline/go/scheduler/procload"
 	"github.com/handline/handline/go/scheduler/sysres"
@@ -54,8 +55,8 @@ func aloneMaster(t *testing.T) (d *Daemon, burn func(pct float64)) {
 	t.Cleanup(d.Close)
 	t.Cleanup(func() { close(release) })
 	<-holding
-	for _, q := range []string{
-		"INSERT OR IGNORE INTO nodes(id, joined_at, working) VALUES('" + d.nodes.Self + "', 1, 1)",
+	storetest.Exec(t, d.db, "INSERT OR IGNORE INTO nodes(id, joined_at, working) VALUES(?, 1, 1)", d.nodes.Self)
+	for _, q := range []sqltext.SQL{
 		"UPDATE nodes SET cpu_limit_pct = 50",
 		"INSERT INTO workspaces(id, name, folder, created_at) VALUES(1, 'shop', '/shop', 1)",
 		"INSERT INTO agents(id, workspace, name, owner, created_at) VALUES(1, 1, 'bob', 'p1', 1), (2, 1, 'ann', 'p1', 1)",

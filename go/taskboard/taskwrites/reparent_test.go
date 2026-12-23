@@ -28,10 +28,10 @@ func TestEditMovesATaskUnderAnotherAndTheParentWaitsOnItWhileBothAreOpen(t *test
 		"INSERT INTO task_blocks(task_id, blocks_on, created_at) VALUES (1, 3, 1), (3, 4, 1)",
 		"INSERT INTO agent_state(agent, state, updated, current_task) VALUES('boss', 'IDLE', 1, 2)")
 	parent := func(tid int) int {
-		return count(t, db, fmt.Sprintf("SELECT COALESCE(parent_task, 0) FROM tasks WHERE id = %d", tid))
+		return count(t, db, "SELECT COALESCE(parent_task, 0) FROM tasks WHERE id = ?", tid)
 	}
 	waits := func(tid, on int) bool {
-		return count(t, db, fmt.Sprintf("SELECT COUNT(*) FROM task_blocks WHERE task_id = %d AND blocks_on = %d", tid, on)) == 1
+		return count(t, db, "SELECT COUNT(*) FROM task_blocks WHERE task_id = ? AND blocks_on = ?", tid, on) == 1
 	}
 	f := &fakeTeller{}
 	srv := mk("manager", f)

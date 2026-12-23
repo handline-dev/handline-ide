@@ -12,6 +12,7 @@ import (
 
 	"github.com/handline/handline/go/data/stream"
 	"github.com/handline/handline/go/internal/reads"
+	"github.com/handline/handline/go/kit/sqltext"
 	"github.com/handline/handline/go/kit/storetest"
 )
 
@@ -62,7 +63,7 @@ func withoutRefs(v any) any {
 
 // parity runs the Go detector over a database that setup and then change are applied to, and returns the recorded rows
 // for the same changes (testdata/parity/<test name>.json) and the rows Go wrote.
-func parity(t *testing.T, detector func(*sql.DB) Detector, setup, change func(run func(string, ...any))) (py []map[string]any, goRows []*stream.Event) {
+func parity(t *testing.T, detector func(*sql.DB) Detector, setup, change func(run func(sqltext.SQL, ...any))) (py []map[string]any, goRows []*stream.Event) {
 	t.Helper()
 	recorded, err := os.ReadFile(filepath.Join("testdata", "parity", t.Name()+".json"))
 	if err != nil {
@@ -79,8 +80,8 @@ func parity(t *testing.T, detector func(*sql.DB) Detector, setup, change func(ru
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { d.Close() })
-	run := func(q string, args ...any) {
-		if _, err := d.Exec(q, args...); err != nil {
+	run := func(q sqltext.SQL, args ...any) {
+		if _, err := d.Exec(string(q), args...); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -132,10 +133,10 @@ var sinceRecorded = func() map[string]bool {
 
 func TestATaskChangeWritesTheRecordedRows(t *testing.T) {
 	py, events := parity(t, func(d *sql.DB) Detector { return &Tasks{Reads: &reads.Env{DB: d}} },
-		func(run func(string, ...any)) {
+		func(run func(sqltext.SQL, ...any)) {
 			run("INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES(1, 'old', 'bob', 'p1', 1)")
 		},
-		func(run func(string, ...any)) {
+		func(run func(sqltext.SQL, ...any)) {
 			run("UPDATE tasks SET title = 'new', priority = 1 WHERE id = 1")
 			run("INSERT INTO task_comments(task_id, author, body, created_at) VALUES(1, 'bob', 'note', 5)")
 			run("INSERT INTO tasks(id, title, owner, opened_by, created_at, queued_by) VALUES(2, 'second', 'carol', 'p1', 1, 'p1')")

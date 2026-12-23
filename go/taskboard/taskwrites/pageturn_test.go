@@ -44,7 +44,7 @@ func TestAPageAskGoesBackWhenTheHoldEnds(t *testing.T) {
 	okSaid(t, run("worker", "c", 1, ask))
 	pages[as(t, home, "other")] = true
 	okSaid(t, run("other", "d", 2, `,"text":"which one?","turn":"human"`))
-	if count(t, sdb, "SELECT COUNT(*) FROM task_comments WHERE page = '"+worker+"'") != 1 {
+	if count(t, sdb, "SELECT COUNT(*) FROM task_comments WHERE page = ?", worker) != 1 {
 		t.Fatal("the comment does not carry the page")
 	}
 	if _, ok, err := pageBack(sdb, home, f, 2, worker, "not its page"); ok || err != nil {

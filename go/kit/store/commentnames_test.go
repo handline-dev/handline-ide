@@ -4,6 +4,8 @@ import (
 	"database/sql"
 	"path/filepath"
 	"testing"
+
+	"github.com/handline/handline/go/kit/sqltext"
 )
 
 // atVersion is a database brought up to step v and no further.
@@ -23,14 +25,14 @@ func atVersion(t *testing.T, v int) *sql.DB {
 		if m.version > v {
 			break
 		}
-		if _, err := db.Exec(m.sql); err != nil {
+		if _, err := db.Exec(string(m.sql)); err != nil {
 			t.Fatalf("step %d: %v", m.version, err)
 		}
 	}
 	return db
 }
 
-func step(t *testing.T, name string) string {
+func step(t *testing.T, name string) sqltext.SQL {
 	t.Helper()
 	ms, err := migrations()
 	if err != nil {
@@ -48,7 +50,7 @@ func step(t *testing.T, name string) string {
 // A task comment's stored names become comment's: tables, columns, indexes, triggers, event kinds, payload keys and its files' meta row.
 func TestTheStoredNamesOfATaskCommentSayComment(t *testing.T) {
 	db := atVersion(t, 147)
-	for _, q := range []string{
+	for _, q := range []sqltext.SQL{
 		"PRAGMA foreign_keys = OFF",
 		"INSERT INTO task_memos(id, task_id, author, body, created_at) VALUES (7, 1, 'a', 'hi', 1)",
 		"INSERT INTO memo_tells(memo_id, reader, request_id) VALUES (7, 'b', 3)",
@@ -67,11 +69,11 @@ func TestTheStoredNamesOfATaskCommentSayComment(t *testing.T) {
 		"PRAGMA foreign_keys = ON",
 		step(t, "comment_names"),
 	} {
-		if _, err := db.Exec(q); err != nil {
+		if _, err := db.Exec(string(q)); err != nil {
 			t.Fatalf("%s: %v", q, err)
 		}
 	}
-	for q, want := range map[string]string{
+	for q, want := range map[sqltext.SQL]string{
 		"SELECT group_concat(name, ',') FROM (SELECT name FROM sqlite_master WHERE sql LIKE '%memo%' AND name != 'pr_comments_told' " +
 			"AND name != 'nodes' ORDER BY name)": "",
 		"SELECT sql LIKE '%REFERENCES \"task_comments\"(id)%' FROM sqlite_master WHERE name = 'pr_comments_told'": "1",
@@ -88,7 +90,7 @@ func TestTheStoredNamesOfATaskCommentSayComment(t *testing.T) {
 		"SELECT group_concat(name || '=' || value, ',') FROM (SELECT name, value FROM meta WHERE name IN ('comment-files:7', 'other') ORDER BY name)": "comment-files:7=[],other=memo-files:7",
 	} {
 		var got sql.NullString
-		if err := db.QueryRow(q).Scan(&got); err != nil {
+		if err := db.QueryRow(string(q)).Scan(&got); err != nil {
 			t.Fatalf("%s: %v", q, err)
 		}
 		if got.String != want {
@@ -121,15 +123,15 @@ func changes(t *testing.T, db *sql.DB) int {
 }
 
 // afterStep is what read, one text, gives once the rows of inserts, kept at version v, went through the step name.
-func afterStep(t *testing.T, v int, name, read string, inserts ...string) (got string) {
+func afterStep(t *testing.T, v int, name string, read sqltext.SQL, inserts ...sqltext.SQL) (got string) {
 	t.Helper()
 	db := atVersion(t, v)
 	for _, q := range append(inserts, step(t, name)) {
-		if _, err := db.Exec(q); err != nil {
+		if _, err := db.Exec(string(q)); err != nil {
 			t.Fatalf("%s: %v", q, err)
 		}
 	}
-	if err := db.QueryRow(read).Scan(&got); err != nil {
+	if err := db.QueryRow(string(read)).Scan(&got); err != nil {
 		t.Fatal(err)
 	}
 	return got

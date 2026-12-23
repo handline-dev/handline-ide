@@ -9,6 +9,7 @@ import (
 
 	dbpkg "github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/team/teamtest"
+	"github.com/handline/handline/go/kit/sqltext"
 	"github.com/handline/handline/go/kit/store"
 	"github.com/handline/handline/go/kit/storetest"
 	"github.com/handline/handline/go/protocol/rpc"
@@ -24,13 +25,13 @@ func TestDiscardIsTheAskersAndTellsTheOwnerAndFreesWhatWaitedOnIt(t *testing.T) 
 	home := t.TempDir()
 	teamtest.Seed(t, home, "worker", "manager", "other")
 	homes.Store(db, home)
-	for _, q := range []string{
+	for _, q := range []sqltext.SQL{
 		"INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES(1, 't', 'worker', 'manager', 1), (2, 'u', 'other', 'other', 1), (3, 'child', 'worker', 'worker', 1)",
 		"UPDATE tasks SET parent_task = 1 WHERE id = 3",
 		"UPDATE tasks SET queued_by = 'other' WHERE id = 2", // queued: a draft is told nothing
 		"INSERT INTO task_blocks(task_id, blocks_on, created_at) VALUES(2, 1, 1)",
 	} {
-		if _, err := db.Exec(keyed(db, q)); err != nil {
+		if _, err := exq(db, q); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -44,30 +45,30 @@ func TestDiscardIsTheAskersAndTellsTheOwnerAndFreesWhatWaitedOnIt(t *testing.T) 
 	if r := call(t, mk("manager"), line(2, 1, "x", "m1")); r[0]["error"] == nil {
 		t.Fatalf("an open child refuses: %v", r[0])
 	}
-	db.Exec(keyed(db, "UPDATE tasks SET done_evidence = 'x', done_at = 2 WHERE id = 3"))
+	_, _ = exq(db, "UPDATE tasks SET done_evidence = 'x', done_at = 2 WHERE id = 3")
 	r := call(t, mk("manager"), line(2, 1, "not needed", "m2"), line(3, 1, "again", "m3"))
 	if r[0]["result"].(map[string]any)["said"] != "task T1 discarded by manager: not needed" || r[1]["error"] == nil {
 		t.Fatalf("%v %v", r[0], r[1])
 	}
 	var n int
-	db.QueryRow(keyed(db, "SELECT COUNT(*) FROM tasks WHERE id = 1 AND discarded_by = 'manager' AND discard_reason = 'not needed'")).Scan(&n)
+	_ = qrow(db, "SELECT COUNT(*) FROM tasks WHERE id = 1 AND discarded_by = 'manager' AND discard_reason = 'not needed'").Scan(&n)
 	if n != 1 {
 		t.Fatal("task 1 is not recorded as discarded")
 	}
 	var body, target string
 	var notice int
-	db.QueryRow(keyed(db, "SELECT body, target, COALESCE(notice, 0) FROM requests WHERE requester = 'sys' AND body LIKE 'T1 discarded%'")).Scan(&body, &target, &notice)
+	_ = qrow(db, "SELECT body, target, COALESCE(notice, 0) FROM requests WHERE requester = 'sys' AND body LIKE 'T1 discarded%'").Scan(&body, &target, &notice)
 	if named(db, body) != "T1 discarded by manager: not needed" || named(db, target) != "worker" || notice != 1 {
 		t.Fatalf("the owner is told: %q %q %d", body, target, notice)
 	}
-	db.QueryRow(keyed(db, "SELECT COUNT(*) FROM requests WHERE requester = 'sys' AND target = 'other' AND body LIKE 'task T2 is unblocked - T1%'")).Scan(&n)
+	_ = qrow(db, "SELECT COUNT(*) FROM requests WHERE requester = 'sys' AND target = 'other' AND body LIKE 'task T2 is unblocked - T1%'").Scan(&n)
 	var blocks int
-	db.QueryRow(keyed(db, "SELECT COUNT(*) FROM task_blocks")).Scan(&blocks)
+	_ = qrow(db, "SELECT COUNT(*) FROM task_blocks").Scan(&blocks)
 	if n != 1 || blocks != 0 {
 		t.Fatalf("T2 is told it is unblocked once and the block is gone: %d %d", n, blocks)
 	}
 	// The chat draws this event as T2's card: the closer is its agent and closed_task the blocker.
-	db.QueryRow(keyed(db, "SELECT COUNT(*) FROM events WHERE kind = 'task_unblocked' AND agent = 'manager' AND json_extract(payload, '$.task_id') = 2 AND json_extract(payload, '$.closed_task') = 1")).Scan(&n)
+	_ = qrow(db, "SELECT COUNT(*) FROM events WHERE kind = 'task_unblocked' AND agent = 'manager' AND json_extract(payload, '$.task_id') = 2 AND json_extract(payload, '$.closed_task') = 1").Scan(&n)
 	if n != 1 {
 		t.Fatalf("task_unblocked event: %d", n)
 	}
@@ -108,19 +109,27 @@ func discardEnvHome(t *testing.T) (*sql.DB, string, func(agent string, tell ...T
 	}
 }
 
-func exec(t *testing.T, db *sql.DB, qs ...string) {
+func exec(t *testing.T, db *sql.DB, qs ...sqltext.SQL) {
 	t.Helper()
 	for _, q := range qs {
-		if _, err := db.Exec(keyed(db, q)); err != nil {
+		if _, err := exq(db, q); err != nil {
 			t.Fatalf("%s: %v", q, err)
 		}
 	}
 }
 
-func count(t *testing.T, db *sql.DB, q string) int {
+// execArgs runs one statement with its values bound.
+func execArgs(t *testing.T, db *sql.DB, q sqltext.SQL, args ...any) {
+	t.Helper()
+	if _, err := exq(db, q, args...); err != nil {
+		t.Fatalf("%s: %v", q, err)
+	}
+}
+
+func count(t *testing.T, db *sql.DB, q sqltext.SQL, args ...any) int {
 	t.Helper()
 	var n int
-	if err := db.QueryRow(keyed(db, q)).Scan(&n); err != nil {
+	if err := qrow(db, q, args...).Scan(&n); err != nil {
 		t.Fatal(err)
 	}
 	return n

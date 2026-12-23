@@ -27,7 +27,7 @@ func TestNodeStatusListsThisMachineFirstAsMasterSelfAndOnlineThenEveryMachineOnO
 	if err := db.KeepOwnNode(e.DB, id, 100); err != nil {
 		t.Fatal(err)
 	}
-	run(t, e, "UPDATE nodes SET device = 'dev_m' WHERE id = '"+id+"'")
+	run(t, e, "UPDATE nodes SET device = 'dev_m' WHERE id = ?", id)
 	run(t, e, "INSERT INTO workspaces(name, folder, created_at, machine) VALUES('none', '/a', 1, NULL), ('blank', '/b', 1, ''), ('lent', '/c', 1, 'bbbb')")
 	v, err := e.nodeStatus(nil, nil)
 	if err != nil {

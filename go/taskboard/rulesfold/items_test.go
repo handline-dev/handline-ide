@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/kit/sqltext"
 )
 
 // Items come from both sources in the order they were said, a picture's marks as their words, pasted text and acks left out but read
@@ -36,9 +37,9 @@ func TestABatchMergesBothSourcesInOrderUpToItsBudget(t *testing.T) {
 	if _, err := d.Exec("INSERT INTO people(id, display_name, role, created_at) VALUES(9, 'Kim', 'member', 0)"); err != nil {
 		t.Fatal(err)
 	}
-	for _, q := range []string{"INSERT OR IGNORE INTO workspaces(id, name, folder, created_at) VALUES(1, 'w', '', 0)",
+	for _, q := range []sqltext.SQL{"INSERT OR IGNORE INTO workspaces(id, name, folder, created_at) VALUES(1, 'w', '', 0)",
 		"INSERT OR REPLACE INTO agents(id, workspace, name, owner, created_at) VALUES(2, 1, 'b', 'p9', 0)"} {
-		if _, err := d.Exec(q); err != nil {
+		if _, err := d.Exec(string(q)); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -55,11 +56,11 @@ func TestABatchMergesBothSourcesInOrderUpToItsBudget(t *testing.T) {
 // nothing: what a seat learns is its person's.
 func TestAPersonsWordsTeachTheirSeat(t *testing.T) {
 	d := board(t)
-	for _, q := range []string{"INSERT INTO people(id, display_name, role, created_at) VALUES(9, 'Kim', 'member', 0)",
+	for _, q := range []sqltext.SQL{"INSERT INTO people(id, display_name, role, created_at) VALUES(9, 'Kim', 'member', 0)",
 		"INSERT OR IGNORE INTO workspaces(id, name, folder, created_at) VALUES(1, 'w', '', 0)",
 		"INSERT OR REPLACE INTO agents(id, workspace, name, owner, created_at) VALUES(1, 1, 'ann', 'p1', 0)",
 		"INSERT OR REPLACE INTO agents(id, workspace, name, owner, hired_from, created_at) VALUES(3, 1, 'ann-2', 'p9', 'a1', 0)"} {
-		if _, err := d.Exec(q); err != nil {
+		if _, err := d.Exec(string(q)); err != nil {
 			t.Fatal(err)
 		}
 	}

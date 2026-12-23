@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/handline/handline/go/kit/actor"
+	"github.com/handline/handline/go/kit/sqltext"
 )
 
 func ask(t *testing.T, q Q, from, to, body, kind string) int64 {
@@ -278,10 +279,10 @@ func TestOnlyATaskRequestEndsTheIdleProgressNote(t *testing.T) {
 }
 
 // seed runs each statement on q.
-func seed(t *testing.T, q Q, stmts ...string) {
+func seed(t *testing.T, q Q, stmts ...sqltext.SQL) {
 	t.Helper()
 	for _, s := range stmts {
-		if _, err := q.Exec(s); err != nil {
+		if _, err := q.Exec(string(s)); err != nil {
 			t.Fatal(err)
 		}
 	}

@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/kit/sqltext"
 )
 
 func draftCall(id int, method, params, rid string) string {
@@ -37,16 +38,20 @@ func TestADraftKeepsItsBriefAndAsksNobody(t *testing.T) {
 	if st, _ := db.TaskState(d, task); st != "draft" {
 		t.Fatalf("state %q", st)
 	}
-	for q, want := range map[string]int{
-		fmt.Sprintf("SELECT COUNT(*) FROM task_requests l JOIN requests r ON r.id = l.request_id WHERE l.task_id = %d AND r.body = 'the brief' AND r.state = 'withdrawn'", tid): 1,
+	for q, want := range map[sqltext.SQL]int{
 		"SELECT COUNT(*) FROM requests WHERE state = 'queued'":                                         0, // the owner is not asked
 		"SELECT COUNT(*) FROM agent_state WHERE current_task IS NOT NULL":                              0,
-		fmt.Sprintf("SELECT COUNT(*) FROM tasks WHERE id = %d AND queued_by IS NULL", tid):             1,
 		"SELECT COUNT(*) FROM events WHERE kind = 'task_new' AND json_extract(payload, '$.draft') = 1": 1, // a story's sub-task (db.OpenedAsDraft)
 	} {
 		if got := count(t, d, q); got != want {
 			t.Errorf("%s: %d, want %d", q, got, want)
 		}
+	}
+	if got := count(t, d, "SELECT COUNT(*) FROM task_requests l JOIN requests r ON r.id = l.request_id WHERE l.task_id = ? AND r.body = 'the brief' AND r.state = 'withdrawn'", tid); got != 1 {
+		t.Errorf("withdrawn brief requests: %d, want 1", got)
+	}
+	if got := count(t, d, "SELECT COUNT(*) FROM tasks WHERE id = ? AND queued_by IS NULL", tid); got != 1 {
+		t.Errorf("unqueued draft: %d, want 1", got)
 	}
 	// Queuing it runs it: it is no longer a draft.
 	r = call(t, mk("manager", f), draftCall(2, "task.queue", fmt.Sprintf(`"tasks":[%d],`, tid), "b1"))

@@ -8,6 +8,8 @@ import (
 	"fmt"
 	"regexp"
 	"strings"
+
+	"github.com/handline/handline/go/kit/sqltext"
 )
 
 // Kind is what a word would name.
@@ -67,14 +69,15 @@ func Check(q Q, kind Kind, word string, workspace int64) error {
 			return refuse("%q is reserved", word)
 		}
 	}
-	taken := func(query string, args ...any) (bool, error) {
+	taken := func(query sqltext.SQL, args ...any) (bool, error) {
 		var n int
-		err := q.QueryRow(query, args...).Scan(&n)
+		err := q.QueryRow(string(query), args...).Scan(&n)
 		return n > 0, err
 	}
 	type rule struct {
-		what, query string
-		args        []any
+		what  string
+		query sqltext.SQL
+		args  []any
 	}
 	rules := []rule{
 		{"a workspace", "SELECT COUNT(*) FROM workspaces WHERE name = ?", []any{word}},

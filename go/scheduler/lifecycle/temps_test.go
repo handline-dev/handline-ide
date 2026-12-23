@@ -12,6 +12,7 @@ import (
 	"github.com/handline/handline/go/data/team/teamtest"
 	"github.com/handline/handline/go/kit/paths"
 	"github.com/handline/handline/go/kit/secrets"
+	"github.com/handline/handline/go/kit/sqltext"
 )
 
 // A seat starts with what the agent it is of knows: its role and its lessons in the prompt, and its memory folder as the
@@ -80,8 +81,8 @@ func TestASeatGetsItsAgentsVariablesAndSecrets(t *testing.T) {
 		t.Fatalf("the temp's env: PORT=%q API_TOKEN=%q", env["PORT"], env["API_TOKEN"])
 	}
 	// a person's seat of it, on that person's accounts, gets them too: the company's, not the person's
-	for _, q := range []string{"INSERT INTO people(id, display_name, role, created_at) VALUES(2, 'Kim', 'member', 0)", "UPDATE accounts SET owner = 'p2'"} {
-		if _, err := r.l.Q.Exec(q); err != nil {
+	for _, q := range []sqltext.SQL{"INSERT INTO people(id, display_name, role, created_at) VALUES(2, 'Kim', 'member', 0)", "UPDATE accounts SET owner = 'p2'"} {
+		if _, err := r.l.Q.Exec(string(q)); err != nil {
 			t.Fatal(err)
 		}
 	}

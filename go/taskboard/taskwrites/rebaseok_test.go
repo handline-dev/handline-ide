@@ -32,7 +32,7 @@ func (e *screenEnv) okd(id int) {
 // verdicts is how many verdicts task id has.
 func (e *screenEnv) verdicts(id int) int {
 	e.t.Helper()
-	return count(e.t, e.d, fmt.Sprintf("SELECT COUNT(*) FROM events WHERE kind = 'task_verdict' AND json_extract(payload, '$.task_id') = %d", id))
+	return count(e.t, e.d, "SELECT COUNT(*) FROM events WHERE kind = 'task_verdict' AND json_extract(payload, '$.task_id') = ?", id)
 }
 
 // rebasedHeld is the line a finish whose change is the OK'd one rebased is told by.
@@ -52,7 +52,7 @@ func TestHandoffFromAnotherWorktreeMustNameTheMovedBranch(t *testing.T) {
 	tip := e.git("rev-parse", "t1")
 	other := filepath.Join(t.TempDir(), "other")
 	e.git("worktree", "add", "-q", "-b", "other", other, "main")
-	exec(t, e.d, fmt.Sprintf("UPDATE agent_state SET worktree = %q WHERE agent = %q", "r1::"+other, e.worker))
+	execArgs(t, e.d, "UPDATE agent_state SET worktree = ? WHERE agent = ?", "r1::"+other, e.worker)
 
 	want := "your worktree has none of this task's commits; branch t1 is now at " + tip + ": hand off with --branch t1"
 	if got := e.finish(1, noRecord); !strings.Contains(got, want) || e.holder(1) != e.worker {

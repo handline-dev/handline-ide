@@ -11,6 +11,7 @@ import (
 
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/team/teamtest"
+	"github.com/handline/handline/go/kit/sqltext"
 	"github.com/handline/handline/go/kit/storetest"
 )
 
@@ -64,11 +65,9 @@ func newWorld(t *testing.T) *world {
 	return w
 }
 
-func (w *world) exec(q string, args ...any) {
+func (w *world) exec(q sqltext.SQL, args ...any) {
 	w.t.Helper()
-	if _, err := w.DB.Exec(q, args...); err != nil {
-		w.t.Fatal(err)
-	}
+	storetest.Exec(w.t, w.DB, q, args...)
 }
 
 func (w *world) agent(name, state, account, worktree string) {

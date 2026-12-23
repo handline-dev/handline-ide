@@ -11,6 +11,7 @@ import (
 
 	"github.com/handline/handline/go/accounts/ghlogin"
 	"github.com/handline/handline/go/data/github"
+	"github.com/handline/handline/go/kit/sqltext"
 	"github.com/handline/handline/go/protocol/rpc"
 )
 
@@ -108,11 +109,11 @@ func TestAPersonConnectsGitHubOnARunner(t *testing.T) {
 	r.e.GitHubOn = func(node string) map[string]github.Who {
 		return map[string]map[string]github.Who{"n-box": {"p2": {ID: 42, Login: "kim-gh"}}}[node]
 	}
-	for _, q := range []string{"INSERT OR IGNORE INTO people(id, display_name, role, created_at) VALUES(1, 'Owner', 'owner', 0)",
+	for _, q := range []sqltext.SQL{"INSERT OR IGNORE INTO people(id, display_name, role, created_at) VALUES(1, 'Owner', 'owner', 0)",
 		"INSERT INTO people(id, display_name, role, created_at) VALUES(3, 'Lee', 'member', 0)",
 		"INSERT INTO nodes(id, joined_at, working, person) VALUES('n-box', 1, 1, 1), ('n-lees', 1, 1, 3)",
 		"UPDATE workspaces SET machine = 'n-box'"} {
-		if _, err := r.e.DB.Exec(q); err != nil {
+		if _, err := r.e.DB.Exec(string(q)); err != nil {
 			t.Fatal(err)
 		}
 	}

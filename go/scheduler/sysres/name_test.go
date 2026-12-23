@@ -17,11 +17,11 @@ func TestAHomesOwnMachineIsNamedByItsDevice(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, s := range []string{"INSERT INTO devices(id, person, name, token_hash, created) VALUES('dev_a', 'p1', 'Studio', 'h', 1)",
-		"INSERT INTO nodes(id, joined_at, last_seen, device) VALUES('" + id + "', 1, 1, 'dev_a')"} {
-		if _, err := q.Exec(s); err != nil {
-			t.Fatal(err)
-		}
+	if _, err := q.Exec("INSERT INTO devices(id, person, name, token_hash, created) VALUES('dev_a', 'p1', 'Studio', 'h', 1)"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := q.Exec("INSERT INTO nodes(id, joined_at, last_seen, device) VALUES(?, 1, 1, 'dev_a')", id); err != nil {
+		t.Fatal(err)
 	}
 	if got := OwnName(q, home); got != "Studio" {
 		t.Fatalf("with a device: %q", got)

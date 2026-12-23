@@ -7,18 +7,17 @@ import (
 
 	dbpkg "github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/kit/actor"
+	"github.com/handline/handline/go/kit/storetest"
 	"github.com/handline/handline/go/taskboard/taskwrites"
 )
 
 func TestARunProposalNamesTheTaskItsAgentIsDoing(t *testing.T) {
 	t.Parallel()
 	r, _, dir := runRig(t)
-	for _, q := range []string{
-		"INSERT INTO tasks(id, title, owner, opened_by, created_at, sent_at) VALUES(7, 'w', '" + r.who("alice") + "', 'm', 1, 1), " +
-			"(8, 'q', '" + r.who("bob") + "', 'm', 1, NULL)",
-		"INSERT INTO agent_state(agent, state, updated, current_task) VALUES('" + r.who("alice") + "', 'IDLE', 1, 7), ('" + r.who("bob") + "', 'IDLE', 1, 8)",
-	} {
-		if _, err := r.db.Exec(q); err != nil {
+	for _, q := range []storetest.Stmt{
+		storetest.Q("INSERT INTO tasks(id, title, owner, opened_by, created_at, sent_at) VALUES(7, 'w', ?, 'm', 1, 1), (8, 'q', ?, 'm', 1, NULL)", r.who("alice"), r.who("bob")),
+		storetest.Q("INSERT INTO agent_state(agent, state, updated, current_task) VALUES(?, 'IDLE', 1, 7), (?, 'IDLE', 1, 8)", r.who("alice"), r.who("bob"))} {
+		if _, err := r.db.Exec(string(q.Text), q.Args...); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -47,11 +46,10 @@ func TestARunProposalIsItsTasksTurnUntilItsAnswer(t *testing.T) {
 	t.Parallel()
 	r, f, dir := runRig(t)
 	r.e.Turns = taskwrites.RunTurns{Home: r.home, Tell: r.e.Say}
-	for _, q := range []string{
-		"INSERT INTO tasks(id, title, owner, opened_by, created_at, sent_at) VALUES(7, 'w', '" + r.who("alice") + "', 'm', 1, 1)",
-		"INSERT INTO agent_state(agent, state, updated, current_task) VALUES('" + r.who("alice") + "', 'IDLE', 1, 7)",
-	} {
-		if _, err := r.db.Exec(q); err != nil {
+	for _, q := range []storetest.Stmt{
+		storetest.Q("INSERT INTO tasks(id, title, owner, opened_by, created_at, sent_at) VALUES(7, 'w', ?, 'm', 1, 1)", r.who("alice")),
+		storetest.Q("INSERT INTO agent_state(agent, state, updated, current_task) VALUES(?, 'IDLE', 1, 7)", r.who("alice"))} {
+		if _, err := r.db.Exec(string(q.Text), q.Args...); err != nil {
 			t.Fatal(err)
 		}
 	}

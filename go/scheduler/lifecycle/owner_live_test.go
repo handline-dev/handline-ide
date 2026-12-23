@@ -9,6 +9,7 @@ import (
 	"github.com/handline/handline/go/accounts/livetest"
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/data/team/teamtest"
+	"github.com/handline/handline/go/kit/sqltext"
 )
 
 // TestLiveEachAgentRunsOnItsOwnersAccount: two people, an account and an agent each; each agent is placed on its owner's account and
@@ -28,10 +29,15 @@ func TestLiveEachAgentRunsOnItsOwnersAccount(t *testing.T) {
 	teamtest.Seed(t, r.l.Home, "shop", "lab")
 	addAccounts(t, r, mine, theirs)
 	shop, lab := teamtest.Key(t, r.l.Home, "shop"), teamtest.Key(t, r.l.Home, "lab")
-	for _, q := range []string{"INSERT INTO people(id, display_name, role, created_at) VALUES(2, 'Kim', 'member', 0)",
-		"UPDATE accounts SET owner = 'p2' WHERE name = '" + theirs + "'",
-		"UPDATE agents SET owner = 'p2' WHERE 'a' || id = '" + lab + "'"} {
-		if _, err := r.l.Q.Exec(q); err != nil {
+	for _, q := range []struct {
+		text sqltext.SQL
+		args []any
+	}{
+		{"INSERT INTO people(id, display_name, role, created_at) VALUES(2, 'Kim', 'member', 0)", nil},
+		{"UPDATE accounts SET owner = 'p2' WHERE name = ?", []any{theirs}},
+		{"UPDATE agents SET owner = 'p2' WHERE 'a' || id = ?", []any{lab}},
+	} {
+		if _, err := r.l.Q.Exec(string(q.text), q.args...); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -72,9 +78,14 @@ func TestLivePeoplesSeatsOfOneAgentRunOnTheirOwnAccounts(t *testing.T) {
 	teamtest.Seed(t, r.l.Home, "shop")
 	addAccounts(t, r, mine, theirs)
 	shop := teamtest.Key(t, r.l.Home, "shop")
-	for _, q := range []string{"INSERT INTO people(id, display_name, role, created_at) VALUES(2, 'Kim', 'member', 0)",
-		"UPDATE accounts SET owner = 'p2' WHERE name = '" + theirs + "'"} {
-		if _, err := r.l.Q.Exec(q); err != nil {
+	for _, q := range []struct {
+		text sqltext.SQL
+		args []any
+	}{
+		{"INSERT INTO people(id, display_name, role, created_at) VALUES(2, 'Kim', 'member', 0)", nil},
+		{"UPDATE accounts SET owner = 'p2' WHERE name = ?", []any{theirs}},
+	} {
+		if _, err := r.l.Q.Exec(string(q.text), q.args...); err != nil {
 			t.Fatal(err)
 		}
 	}

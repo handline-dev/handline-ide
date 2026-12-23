@@ -80,7 +80,7 @@ func TestTheFoundersTurnFreesTheAgentsSlotAndTheirCommentGivesItBack(t *testing.
 	}
 	var back string
 	var rid int64
-	r.must(r.DB.QueryRow(r.sql("SELECT r.id, body FROM requests r JOIN task_requests l ON l.request_id = r.id WHERE l.task_id = ? AND r.target = 'bob' ORDER BY r.id DESC LIMIT 1"), held).Scan(&rid, &back))
+	r.must(r.row("SELECT r.id, body FROM requests r JOIN task_requests l ON l.request_id = r.id WHERE l.task_id = ? AND r.target = 'bob' ORDER BY r.id DESC LIMIT 1", held).Scan(&rid, &back))
 	// the answer names bob's question by its comment, not its text, and the comments under it leave out the answer it already carries
 	if back != "<@p1> answered your question on T1 (comment 1) in comment 2: now "+strings.Repeat("x", 500) {
 		t.Fatalf("%q", back)
@@ -103,13 +103,13 @@ func TestAReviewTurnClosesTheTaskOnAPassAndASendBackReturnsItWithTheNote(t *test
 	}
 	// the turn's delivery carries the comment as its tell: alice is not told it a second time
 	var delivered, told int
-	r.must(r.DB.QueryRow(r.sql("SELECT COUNT(*) FROM requests WHERE target = 'alice' AND kind = 'task' AND body LIKE '%review the parser%'")).Scan(&delivered))
-	r.must(r.DB.QueryRow(r.sql("SELECT COUNT(*) FROM comment_tells t JOIN requests q ON q.id = t.request_id WHERE t.reader = 'alice' AND q.kind = 'task' AND q.body LIKE '%review the parser%'")).Scan(&told))
+	r.must(r.row("SELECT COUNT(*) FROM requests WHERE target = 'alice' AND kind = 'task' AND body LIKE '%review the parser%'").Scan(&delivered))
+	r.must(r.row("SELECT COUNT(*) FROM comment_tells t JOIN requests q ON q.id = t.request_id WHERE t.reader = 'alice' AND q.kind = 'task' AND q.body LIKE '%review the parser%'").Scan(&told))
 	if turns, _ := db.Turns(r.DB, tid); delivered != 1 || told != 1 || len(turns) != 1 || turns[0].Comment == 0 || turns[0].OnPass != db.TurnOnPassDone {
 		t.Fatalf("delivered %d, told %d, %+v", delivered, told, turns)
 	}
 	var rid int64
-	r.must(r.DB.QueryRow(r.sql("SELECT id FROM requests WHERE target = 'alice' AND kind = 'task' ORDER BY id DESC LIMIT 1")).Scan(&rid))
+	r.must(r.row("SELECT id FROM requests WHERE target = 'alice' AND kind = 'task' ORDER BY id DESC LIMIT 1").Scan(&rid))
 	if got := tellText(r.DB, mustReq(r, rid), 1, nil, notParked, nil, "", ""); strings.Count(got, "review the parser") != 1 {
 		t.Fatalf("the comment is not in alice's delivery once:\n%s", got)
 	}
@@ -123,7 +123,7 @@ func TestAReviewTurnClosesTheTaskOnAPassAndASendBackReturnsItWithTheNote(t *test
 		t.Fatalf("acting %q", r.acting(tid))
 	}
 	var comment string
-	r.must(r.DB.QueryRow(r.sql("SELECT body FROM task_comments WHERE task_id = ? AND author = 'alice'"), tid).Scan(&comment))
+	r.must(r.row("SELECT body FROM task_comments WHERE task_id = ? AND author = 'alice'", tid).Scan(&comment))
 	if comment != "the empty list fails" {
 		t.Fatalf("%q", comment)
 	}
@@ -137,7 +137,7 @@ func TestAReviewTurnClosesTheTaskOnAPassAndASendBackReturnsItWithTheNote(t *test
 		t.Fatalf("%+v", turns)
 	}
 	var pops int
-	r.must(r.DB.QueryRow(r.sql("SELECT COUNT(*) FROM events WHERE kind = 'task_turn_pop' AND json_extract(payload, '$.outcome') = 'pass'")).Scan(&pops))
+	r.must(r.row("SELECT COUNT(*) FROM events WHERE kind = 'task_turn_pop' AND json_extract(payload, '$.outcome') = 'pass'").Scan(&pops))
 	if pops != 1 {
 		t.Fatalf("the pass is in the history: %d", pops)
 	}
@@ -218,7 +218,7 @@ func TestTheFoundersPassTellsTheHolderTheQuestion(t *testing.T) {
 	tid := r.beginCurrent(r.k("bob"), r.k(("alice")), "ship it")
 	last := func() string {
 		var body string
-		r.must(r.DB.QueryRow(r.sql("SELECT body FROM requests r JOIN task_requests l ON l.request_id = r.id WHERE l.task_id = ? AND r.target = 'bob' ORDER BY r.id DESC LIMIT 1"), tid).Scan(&body))
+		r.must(r.row("SELECT body FROM requests r JOIN task_requests l ON l.request_id = r.id WHERE l.task_id = ? AND r.target = 'bob' ORDER BY r.id DESC LIMIT 1", tid).Scan(&body))
 		return body
 	}
 	r.turnCall(r.k("bob"), "task.comment.add", fmt.Sprintf(`{"task":%d,"text":"beta now?","turn":"human","request_id":"p1"}`, tid))
@@ -380,7 +380,7 @@ func TestAPassingReviewMovesTheReviewerOnAndTellsTheBuilder(t *testing.T) {
 		t.Fatalf("bob is told it closed: %v", r.saysTo(r.k("bob")))
 	}
 	var outcome string
-	r.must(r.DB.QueryRow(r.sql("SELECT json_extract(payload, '$.outcome') FROM events WHERE kind = 'task_turn_pop' ORDER BY id DESC LIMIT 1")).Scan(&outcome))
+	r.must(r.row("SELECT json_extract(payload, '$.outcome') FROM events WHERE kind = 'task_turn_pop' ORDER BY id DESC LIMIT 1").Scan(&outcome))
 	if outcome != "pass" {
 		t.Fatalf("the review's turn ends as a pass: %q", outcome)
 	}
@@ -406,12 +406,12 @@ func TestASendBackWaitsAtTheFrontAndTheFoundersNoteIsAComment(t *testing.T) {
 	}
 	r.turnCall(r.k("human"), "task.turn.pop", fmt.Sprintf(`{"task":%d,"outcome":"send_back","note":"take it back, bob","request_id":"b1"}`, tid))
 	var comments int
-	r.must(r.DB.QueryRow(r.sql("SELECT COUNT(*) FROM task_comments WHERE task_id = ? AND author = 'human' AND body = 'take it back, bob'"), tid).Scan(&comments))
+	r.must(r.row("SELECT COUNT(*) FROM task_comments WHERE task_id = ? AND author = 'human' AND body = 'take it back, bob'", tid).Scan(&comments))
 	if comments != 1 {
 		t.Fatal("the founder's send-back note is a comment")
 	}
 	var sendNow sql.NullInt64
-	r.must(r.DB.QueryRow(r.sql("SELECT r.send_now FROM requests r JOIN task_requests l ON l.request_id = r.id WHERE l.task_id = ? AND r.target = 'bob' ")+
+	r.must(r.row("SELECT r.send_now FROM requests r JOIN task_requests l ON l.request_id = r.id WHERE l.task_id = ? AND r.target = 'bob' "+
 		"ORDER BY r.id DESC LIMIT 1", tid).Scan(&sendNow))
 	if sendNow.Int64 != 0 {
 		t.Fatal("the return waits in bob's queue")
@@ -469,19 +469,19 @@ func TestTheFoundersPassIsTheirCommentsTellAndTheTaskStillMoves(t *testing.T) {
 	r.turnCall(r.k("human"), "task.comment.add", fmt.Sprintf(`{"task":%d,"text":"now `+strings.Repeat("x", 500)+`","request_id":"c1"}`, held))
 	var rid, told int64
 	var from string
-	r.must(r.DB.QueryRow(r.sql("SELECT r.id, r.requester FROM requests r JOIN task_requests l ON l.request_id = r.id WHERE l.task_id = ? AND r.target = 'ops/bob' ORDER BY r.id DESC LIMIT 1"), held).Scan(&rid, &from))
+	r.must(r.row("SELECT r.id, r.requester FROM requests r JOIN task_requests l ON l.request_id = r.id WHERE l.task_id = ? AND r.target = 'ops/bob' ORDER BY r.id DESC LIMIT 1", held).Scan(&rid, &from))
 	toldBob := func() int64 {
-		r.must(r.DB.QueryRow(r.sql("SELECT COALESCE(MAX(t.request_id), 0) FROM comment_tells t JOIN task_comments m ON m.id = t.comment_id WHERE m.task_id = ? AND m.author = 'human' AND t.reader = 'ops/bob'"), held).Scan(&told))
+		r.must(r.row("SELECT COALESCE(MAX(t.request_id), 0) FROM comment_tells t JOIN task_comments m ON m.id = t.comment_id WHERE m.task_id = ? AND m.author = 'human' AND t.reader = 'ops/bob'", held).Scan(&told))
 		return told
 	}
 	var comments int
-	r.must(r.DB.QueryRow(r.sql("SELECT COUNT(*) FROM task_comments WHERE task_id = ? AND author = 'human'"), held).Scan(&comments))
+	r.must(r.row("SELECT COUNT(*) FROM task_comments WHERE task_id = ? AND author = 'human'", held).Scan(&comments))
 	if toldBob() != rid || from != actor.OwnerKey || comments != 1 {
 		t.Fatalf("the pass #%d from %q; the comment's tell to ops/bob #%d; %d comments", rid, from, told, comments)
 	}
 	// an edit tells bob again, and the return stays the comment's tell
 	var mid int64
-	r.must(r.DB.QueryRow(r.sql("SELECT MAX(id) FROM task_comments WHERE task_id = ? AND author = 'human'"), held).Scan(&mid))
+	r.must(r.row("SELECT MAX(id) FROM task_comments WHERE task_id = ? AND author = 'human'", held).Scan(&mid))
 	r.turnCall(r.k("human"), "task.comment.edit", fmt.Sprintf(`{"task":%d,"comment":%d,"text":"now, please","request_id":"c2"}`, held, mid))
 	if toldBob() != rid {
 		t.Fatalf("an edit replaced the return #%d as the comment's tell: #%d", rid, told)
@@ -506,8 +506,8 @@ func TestAnAgentsNotedPassIsToldByTheTasksReturn(t *testing.T) {
 	r.turnCall(r.k("bob"), "task.comment.add", fmt.Sprintf(`{"task":%d,"text":"over to you","turn":"alice","request_id":"p1"}`, tid))
 	r.turnCall(r.k("alice"), "task.turn.pop", fmt.Sprintf(`{"task":%d,"outcome":"send_back","note":"the test fails","request_id":"p2"}`, tid))
 	var rid, told int64
-	r.must(r.DB.QueryRow(r.sql("SELECT MAX(r.id) FROM requests r JOIN task_requests l ON l.request_id = r.id WHERE l.task_id = ? AND r.target = 'bob'"), tid).Scan(&rid))
-	r.must(r.DB.QueryRow(r.sql("SELECT COALESCE(MAX(t.request_id), 0) FROM comment_tells t JOIN task_comments m ON m.id = t.comment_id WHERE m.task_id = ? AND m.author = 'alice' AND m.body = 'the test fails' AND t.reader = 'bob'"), tid).Scan(&told))
+	r.must(r.row("SELECT MAX(r.id) FROM requests r JOIN task_requests l ON l.request_id = r.id WHERE l.task_id = ? AND r.target = 'bob'", tid).Scan(&rid))
+	r.must(r.row("SELECT COALESCE(MAX(t.request_id), 0) FROM comment_tells t JOIN task_comments m ON m.id = t.comment_id WHERE m.task_id = ? AND m.author = 'alice' AND m.body = 'the test fails' AND t.reader = 'bob'", tid).Scan(&told))
 	if told == 0 || told != rid {
 		t.Fatalf("the return #%d; alice's comment told bob by #%d", rid, told)
 	}
@@ -532,8 +532,8 @@ func TestANewCommentMovesTheFoundersTurnToIt(t *testing.T) {
 		t.Fatalf("%+v", turns)
 	}
 	var from, stored string
-	r.must(r.DB.QueryRow(r.sql("SELECT json_extract(payload, '$.from') FROM events WHERE kind = 'task_turn_ask' AND json_extract(payload, '$.task_id') = ?"), held).Scan(&from))
-	r.must(r.DB.QueryRow(r.sql("SELECT ask FROM task_turns WHERE task_id = ?"), held).Scan(&stored))
+	r.must(r.row("SELECT json_extract(payload, '$.from') FROM events WHERE kind = 'task_turn_ask' AND json_extract(payload, '$.task_id') = ?", held).Scan(&from))
+	r.must(r.row("SELECT ask FROM task_turns WHERE task_id = ?", held).Scan(&stored))
 	if from != "A or B?" || stored != "" {
 		t.Fatalf("the old text is kept (%q) and the turn stores no ask of its own (%q)", from, stored)
 	}
@@ -542,7 +542,7 @@ func TestANewCommentMovesTheFoundersTurnToIt(t *testing.T) {
 	}
 	r.refusedCall(r.k("alice"), "task.comment.add", fmt.Sprintf(`{"task":%d,"text":"mine?","turn":"human","request_id":"p4"}`, held), "only it, the task's person or an owner")
 	var n int
-	r.must(r.DB.QueryRow(r.sql("SELECT COUNT(*) FROM task_comments WHERE task_id = ? AND body = 'mine?'"), held).Scan(&n))
+	r.must(r.row("SELECT COUNT(*) FROM task_comments WHERE task_id = ? AND body = 'mine?'", held).Scan(&n))
 	if n != 0 {
 		t.Fatal("a refused turn leaves no comment: the two are one write")
 	}
@@ -552,7 +552,7 @@ func TestANewCommentMovesTheFoundersTurnToIt(t *testing.T) {
 func (r *rig) forwarded(rid int64) bool {
 	r.t.Helper()
 	var n int
-	r.must(r.DB.QueryRow(r.sql("SELECT COUNT(*) FROM (")+string(db.ForwardedSQL)+") WHERE id = ?", rid).Scan(&n))
+	r.must(r.row("SELECT COUNT(*) FROM ("+db.ForwardedSQL+") WHERE id = ?", rid).Scan(&n))
 	return n == 1
 }
 
@@ -567,15 +567,15 @@ func TestAForwardedCommentStaysTheCommentsWhenTheTaskMovesAndAPassIsTheTurns(t *
 	r.turnCall(r.k("bob"), "task.comment.add", fmt.Sprintf(`{"task":%d,"text":"now?","turn":"human","request_id":"p1"}`, tid))
 	r.turnCall(r.k("human"), "task.comment.add", fmt.Sprintf(`{"task":%d,"text":"now","request_id":"c1"}`, tid))
 	var back int64
-	r.must(r.DB.QueryRow(r.sql("SELECT r.id FROM requests r JOIN task_requests l ON l.request_id = r.id WHERE l.task_id = ? AND r.target = 'bob' ORDER BY r.id DESC LIMIT 1"), tid).Scan(&back))
+	r.must(r.row("SELECT r.id FROM requests r JOIN task_requests l ON l.request_id = r.id WHERE l.task_id = ? AND r.target = 'bob' ORDER BY r.id DESC LIMIT 1", tid).Scan(&back))
 	r.turnCall(r.k("human"), "task.edit", fmt.Sprintf(`{"task":%d,"owner":"alice","request_id":"e1"}`, tid))
 	var again int64
-	r.must(r.DB.QueryRow(r.sql("SELECT r.id FROM requests r JOIN task_requests l ON l.request_id = r.id WHERE l.task_id = ? AND r.target = 'alice' ORDER BY r.id DESC LIMIT 1"), tid).Scan(&again))
+	r.must(r.row("SELECT r.id FROM requests r JOIN task_requests l ON l.request_id = r.id WHERE l.task_id = ? AND r.target = 'alice' ORDER BY r.id DESC LIMIT 1", tid).Scan(&again))
 	if !r.forwarded(back) || !r.forwarded(again) {
 		t.Fatalf("the return %d and its resend %d are the comment's: %v %v", back, again, r.forwarded(back), r.forwarded(again))
 	}
 	var reader string
-	r.must(r.DB.QueryRow(r.sql("SELECT reader FROM comment_tells WHERE request_id = ?"), again).Scan(&reader))
+	r.must(r.row("SELECT reader FROM comment_tells WHERE request_id = ?", again).Scan(&reader))
 	if reader != r.k(("alice")) {
 		t.Fatalf("the resend tells %q", reader)
 	}
@@ -583,7 +583,7 @@ func TestAForwardedCommentStaysTheCommentsWhenTheTaskMovesAndAPassIsTheTurns(t *
 	r.turnCall(r.k("alice"), "task.comment.add", fmt.Sprintf(`{"task":%d,"text":"ok?","turn":"human","request_id":"p2"}`, tid))
 	r.turnCall(r.k("human"), "task.turn.pop", fmt.Sprintf(`{"task":%d,"outcome":"pass","request_id":"x1"}`, tid))
 	var passed int64
-	r.must(r.DB.QueryRow(r.sql("SELECT r.id FROM requests r JOIN task_requests l ON l.request_id = r.id WHERE l.task_id = ? AND r.target = 'alice' ORDER BY r.id DESC LIMIT 1"), tid).Scan(&passed))
+	r.must(r.row("SELECT r.id FROM requests r JOIN task_requests l ON l.request_id = r.id WHERE l.task_id = ? AND r.target = 'alice' ORDER BY r.id DESC LIMIT 1", tid).Scan(&passed))
 	if passed == again || !r.forwarded(passed) {
 		t.Fatalf("the pass's return %d is the turn's", passed)
 	}
@@ -618,7 +618,7 @@ func TestADraftsOpenerAsksTheFounderAndTheAnswerComesBackToIt(t *testing.T) {
 		t.Fatalf("carol is told once: %q", says)
 	}
 	var toBob int
-	r.must(r.DB.QueryRow(r.sql("SELECT COUNT(*) FROM requests WHERE target = 'bob' AND (body LIKE '%later is fine%' OR body LIKE '%GitLab%')")).Scan(&toBob))
+	r.must(r.row("SELECT COUNT(*) FROM requests WHERE target = 'bob' AND (body LIKE '%later is fine%' OR body LIKE '%GitLab%')").Scan(&toBob))
 	var linked int
 	r.must(r.DB.QueryRow("SELECT COUNT(*) FROM task_requests WHERE task_id = ?", tid).Scan(&linked))
 	if toBob != 0 || linked != 0 {
@@ -628,7 +628,7 @@ func TestADraftsOpenerAsksTheFounderAndTheAnswerComesBackToIt(t *testing.T) {
 	r.turnCall(r.k("carol"), "task.comment.add", fmt.Sprintf(`{"task":%d,"text":"dave instead?","turn":"human","request_id":"c3"}`, tid))
 	r.turnCall(r.k("human"), "task.edit", fmt.Sprintf(`{"task":%d,"owner":%q,"request_id":"e1"}`, tid, r.k("dave")))
 	var toDave int
-	r.must(r.DB.QueryRow(r.sql("SELECT COUNT(*) FROM requests WHERE target = 'dave' AND kind = 'task'")).Scan(&toDave))
+	r.must(r.row("SELECT COUNT(*) FROM requests WHERE target = 'dave' AND kind = 'task'").Scan(&toDave))
 	if turns, _ := db.Turns(r.DB, tid); len(turns) != 0 || state() != "draft" || toDave != 0 {
 		t.Fatalf("turns %+v, %s, dave asked %d", turns, state(), toDave)
 	}

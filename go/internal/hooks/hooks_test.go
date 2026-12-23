@@ -12,6 +12,7 @@ import (
 
 	"github.com/handline/handline/go/agentctl/agent/claudecode/turns"
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/kit/sqltext"
 	"github.com/handline/handline/go/kit/storetest"
 	"github.com/handline/handline/go/protocol/rpc"
 )
@@ -27,10 +28,10 @@ func testRecorder(t *testing.T) *Recorder {
 	return &Recorder{DB: db, Home: home, Log: func(string, ...any) {}}
 }
 
-func count(t *testing.T, db *sql.DB, q string, args ...any) int {
+func count(t *testing.T, db *sql.DB, q sqltext.SQL, args ...any) int {
 	t.Helper()
 	var n int
-	if err := db.QueryRow(q, args...).Scan(&n); err != nil {
+	if err := db.QueryRow(string(q), args...).Scan(&n); err != nil {
 		t.Fatal(err)
 	}
 	return n

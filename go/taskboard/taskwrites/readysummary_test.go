@@ -31,7 +31,7 @@ func (e *screenEnv) handoff(id int, to, extra string) string {
 func (e *screenEnv) draft(id int) {
 	e.t.Helper()
 	e.task(id)
-	exec(e.t, e.d, fmt.Sprintf(`INSERT INTO events(ts, agent, kind, payload) VALUES(1, 'gp', 'task_new', '{"task_id":%d,"draft":true}')`, id))
+	execArgs(e.t, e.d, `INSERT INTO events(ts, agent, kind, payload) VALUES(1, 'gp', 'task_new', '{"task_id":' || ? || ',"draft":true}')`, id)
 }
 
 // The summary a finish to the land_by agent gives is kept on its Ready on every path that adds one: held for the founder, a newer finish
@@ -117,7 +117,7 @@ func TestSummaryRequiredRefusesAFinishWithoutOne(t *testing.T) {
 	if got := e.handoff(3, e.lander, changed); !strings.Contains(got, "handed to") || kept(3) != "Cards say what changed" {
 		t.Fatalf("a summary on a finish that adds no Ready is kept on its handoff: %q", got)
 	}
-	exec(t, e.d, fmt.Sprintf("INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES(9, 'other', %q, 'gp', 1)", e.lander))
+	execArgs(t, e.d, "INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES(9, 'other', ?, 'gp', 1)", e.lander)
 	if got := e.as(e.lander, "task.handoff", fmt.Sprintf(`"task":9,"to":%q,"note":"yours",%s`, e.worker, changed)); errText(got) != "" || kept(9) != "Cards say what changed" {
 		t.Fatalf("a summary on a handoff to another agent: %v", got)
 	}

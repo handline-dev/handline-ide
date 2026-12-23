@@ -117,7 +117,7 @@ func TestTasksListServesOpenAndDraftWholeAndClosedByCursorWithBothKinds(t *testi
 	t.Parallel()
 	e := testEnv(t)
 	for i := 1; i <= 5; i++ {
-		run(t, e, fmt.Sprintf("INSERT INTO tasks(id, title, owner, opened_by, created_at, queued_by) VALUES(%d, 'q', 'bob', 'amy', 1, 'amy')", i))
+		run(t, e, "INSERT INTO tasks(id, title, owner, opened_by, created_at, queued_by) VALUES(?, 'q', 'bob', 'amy', 1, 'amy')", i)
 	}
 	run(t, e, "INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES(6, 'd', 'bob', 'amy', 1), (7, 'd2', 'bob', 'amy', 1)")
 	run(t, e, "INSERT INTO tasks(id, title, owner, opened_by, created_at, queued_by, sent_at) VALUES(10, 'doing', 'bob', 'amy', 1, 'amy', 5)")

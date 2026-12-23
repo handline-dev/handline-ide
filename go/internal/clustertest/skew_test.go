@@ -14,6 +14,7 @@ import (
 	"github.com/handline/handline/go/internal/runner"
 	"github.com/handline/handline/go/kit/joined"
 	"github.com/handline/handline/go/kit/paths"
+	"github.com/handline/handline/go/kit/storetest"
 )
 
 // skewCLI is a claude that opens a turn with its session, asks the master two things through its runner (a read and a message), writes
@@ -148,11 +149,10 @@ func runnerAgent(t *testing.T, c *cluster.Cluster, root string) (*sql.DB, string
 	}
 	gitIn(t, folder, "init", "-q", "-b", "main")
 	gitIn(t, folder, "commit", "-q", "--allow-empty", "-m", "first")
-	for _, s := range []string{
-		fmt.Sprintf("INSERT INTO workspaces(id, name, folder, created_at, machine) VALUES(90, 'shop', '%s', 1, '%s')", folder, node),
-		"INSERT INTO agents(id, workspace, name, owner, created_at, session_mode) VALUES(91, 90, 'typist', 'p1', 1, 'terminal')",
-	} {
-		if _, err := q.Exec(s); err != nil {
+	for _, s := range []storetest.Stmt{
+		storetest.Q("INSERT INTO workspaces(id, name, folder, created_at, machine) VALUES(90, 'shop', ?, 1, ?)", folder, node),
+		storetest.Q("INSERT INTO agents(id, workspace, name, owner, created_at, session_mode) VALUES(91, 90, 'typist', 'p1', 1, 'terminal')")} {
+		if _, err := q.Exec(string(s.Text), s.Args...); err != nil {
 			t.Fatalf("%s: %v", s, err)
 		}
 	}

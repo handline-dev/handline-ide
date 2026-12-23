@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/kit/sqltext"
 )
 
 // chargeBoard is ownerEnv (a1 owns task 1, a2 task 3, task 2 closed) with a1's session sess-a known from its hooks.
@@ -24,9 +25,9 @@ func newChargeBoard(t *testing.T) *chargeBoard {
 	return b
 }
 
-func (b *chargeBoard) exec(query string, args ...any) {
+func (b *chargeBoard) exec(query sqltext.SQL, args ...any) {
 	b.t.Helper()
-	if _, err := b.q.Exec(query, args...); err != nil {
+	if _, err := b.q.Exec(string(query), args...); err != nil {
 		b.t.Fatalf("%s: %v", query, err)
 	}
 }

@@ -13,13 +13,7 @@ func TestTheTasksThatServeARequestAreItsTree(t *testing.T) {
 	e := testEnv(t)
 	now := time.Now().Unix()
 	at := func(n int64) string { return itoa(now - n) }
-	run(t, e, "INSERT INTO tasks(id, title, owner, opened_by, parent_task, created_at, request, done_evidence, done_at) VALUES"+
-		"(1, 'made from a message', 'lead', 'lead', NULL, "+at(500)+", 1, NULL, NULL), "+
-		"(2, 'build', 'dev', 'lead', 1, "+at(400)+", 1, 'built', "+at(300)+"), "+
-		"(3, 'audit', 'auditor', 'dev', NULL, "+at(350)+", 1, NULL, NULL), "+
-		"(4, 'ops', 'dev', 'dev', NULL, "+at(200)+", NULL, NULL, NULL), "+
-		"(5, 'made before the field', 'dev', 'lead', 2, "+at(390)+", NULL, NULL, NULL), "+
-		"(6, 'under the audit', 'dev', 'auditor', 3, "+at(340)+", NULL, NULL, NULL)")
+	run(t, e, "INSERT INTO tasks(id, title, owner, opened_by, parent_task, created_at, request, done_evidence, done_at) VALUES(1, 'made from a message', 'lead', 'lead', NULL, ?, 1, NULL, NULL), (2, 'build', 'dev', 'lead', 1, ?, 1, 'built', ?), (3, 'audit', 'auditor', 'dev', NULL, ?, 1, NULL, NULL), (4, 'ops', 'dev', 'dev', NULL, ?, NULL, NULL, NULL), (5, 'made before the field', 'dev', 'lead', 2, ?, NULL, NULL, NULL), (6, 'under the audit', 'dev', 'auditor', 3, ?, NULL, NULL, NULL)", at(500), at(400), at(300), at(350), at(200), at(390), at(340))
 	got, err := e.tasksList(asFounder, map[string]any{"request": json.Number("1")})
 	if err != nil {
 		t.Fatal(err)

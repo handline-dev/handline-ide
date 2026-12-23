@@ -10,6 +10,7 @@ import (
 
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/kit/actor"
+	"github.com/handline/handline/go/kit/sqltext"
 )
 
 // carolLeadsBob registers carol beside bob.
@@ -71,8 +72,8 @@ func TestSweepHoldsRecordsWhyEachTaskWaitsAndWarnsOnceWhenNothingIsInTheWay(t *t
 
 // Only a task waiting for delivery to an able owner is a missed delivery; a task that waits on purpose never raises the alarm.
 func TestTheMissedDeliveryAlarmSkipsTasksThatWaitOnPurpose(t *testing.T) {
-	exec := func(r *rig, query string, args ...any) {
-		_, err := r.DB.Exec(query, args...)
+	exec := func(r *rig, query sqltext.SQL, args ...any) {
+		_, err := r.DB.Exec(string(query), args...)
 		r.must(err)
 	}
 	for _, c := range []struct {
@@ -442,7 +443,7 @@ func TestAHeldCommentWaitsForTheSameWindowAsAnyNotice(t *testing.T) {
 // A gate is held by the daemon, not waiting for an agent: the hold sweep keeps no reason for it, so it reads as watching.
 func TestTheHoldSweepLeavesAGateAlone(t *testing.T) {
 	r := newRig(t)
-	_, err := r.DB.Exec(r.sql("INSERT INTO tasks(id, title, owner, opened_by, created_at, queued_by, sent_at, watch_vendor, watch_target, watch_until, ") +
+	_, err := r.exec("INSERT INTO tasks(id, title, owner, opened_by, created_at, queued_by, sent_at, watch_vendor, watch_target, watch_until, " +
 		"watch_label) VALUES(1, 'wait for CI', 'gate', 'bob', 1, 'bob', 1, 'github', 'o/r#7', 'ci', 'PR #7 CI')")
 	r.must(err)
 	r.must(r.SweepHolds(r.clock))

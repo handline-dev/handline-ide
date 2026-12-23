@@ -4,16 +4,18 @@ import (
 	"testing"
 
 	"github.com/handline/handline/go/kit/actor"
+	"github.com/handline/handline/go/kit/sqltext"
 )
 
 // What the gate decided about its task was read before the fetch, and the fetch can take a minute. A task that changed meanwhile is
 // not closed on the old reading: the write reads it again, writes nothing when it changed, and the next look decides as it then
 // stands, by the same rules as any look. The change is made here while the fetch runs.
 func TestATaskThatChangedWhileItsMergeWasCheckedIsNotClosedOnTheOldReading(t *testing.T) {
-	turn := "INSERT INTO task_turns(task_id, pos, agent, pushed_by, since) VALUES(2, 1, ?, ?, 1)"
+	const turn = "INSERT INTO task_turns(task_id, pos, agent, pushed_by, since) VALUES(2, 1, ?, ?, 1)"
 	for _, c := range []struct {
-		name, change string
-		args         func(r *landRig) []any
+		name   string
+		change sqltext.SQL
+		args   func(r *landRig) []any
 		// what the next look leaves: the gate's evidence after "merged <sha>", the task's evidence ("sha" for the merge commit) and who
 		// marked it done
 		gate, task string

@@ -7,6 +7,7 @@ import (
 
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/team/teamtest"
+	"github.com/handline/handline/go/kit/sqltext"
 )
 
 // requestRows is every row of the founder's three request reads, as "read:task:kind", in order.
@@ -40,44 +41,44 @@ func requestRows(t *testing.T, e *Env) []string {
 func TestADraftIsARequestRowOnlyByAnAskNoStoryStandsFor(t *testing.T) {
 	t.Parallel()
 	for name, c := range map[string]struct {
-		setup []string
+		setup []sqltext.SQL
 		want  string
 	}{
-		"held by queued work": {[]string{
+		"held by queued work": {[]sqltext.SQL{
 			"INSERT INTO tasks(id, title, owner, opened_by, created_at, queued_by, queued_at) VALUES(1, 'draft', 'bob', 'p1', 10, NULL, NULL), (2, 'waits', 'amy', 'amy', 20, 'amy', 40)",
 			"INSERT INTO task_blocks(task_id, blocks_on, created_at) VALUES(2, 1, 50)",
 		}, ""},
-		"a story's drafts": {[]string{
+		"a story's drafts": {[]sqltext.SQL{
 			"INSERT INTO tasks(id, title, owner, opened_by, created_at, queued_by, queued_at, parent_task) VALUES" +
 				"(1, 'story', 'amy', 'p1', 10, 'p1', 20, NULL), (2, 'one', 'bob', 'p1', 30, NULL, NULL, 1), (3, 'two', 'bob', 'p1', 40, NULL, NULL, 1)",
 		}, ""},
-		"left behind": {[]string{
+		"left behind": {[]sqltext.SQL{
 			"INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES(1, 'left', 'a7', 'a7', 100)",
 			`INSERT INTO events(ts, agent, kind, payload) VALUES(150, 'a7', 'task_handoff', '{"task_id": 8}')`,
 		}, ""},
-		"asked": {[]string{
+		"asked": {[]sqltext.SQL{
 			"INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES(1, 'asked', 'bob', 'amy', 10)",
 			"INSERT INTO task_turns(task_id, pos, agent, ask, pushed_by, since) VALUES(1, 1, 'p1', 'GitLab too?', 'amy', 20)",
 		}, "for_you:1:decision pending:1:decide:GitLab too?:amy view:1:decide"},
-		"asked while its story asks": {[]string{
+		"asked while its story asks": {[]sqltext.SQL{
 			"INSERT INTO tasks(id, title, owner, opened_by, created_at, queued_by, queued_at, parent_task) VALUES" +
 				"(1, 'story', 'amy', 'p1', 10, 'p1', 20, NULL), (2, 'asked', 'bob', 'amy', 30, NULL, NULL, 1)",
 			"INSERT INTO task_turns(task_id, pos, agent, ask, pushed_by, since) VALUES(1, 1, 'p1', 'Run them?', 'amy', 40), (2, 1, 'p1', 'GitLab too?', 'amy', 50)",
 		}, "for_you:1:decision pending:1:decide:Run them?:amy view:1:decide"},
-		"asked, then queued": {[]string{
+		"asked, then queued": {[]sqltext.SQL{
 			"INSERT INTO tasks(id, title, owner, opened_by, created_at, queued_by, queued_at) VALUES(1, 'asked', 'bob', 'amy', 10, 'amy', 30)",
 			"INSERT INTO task_turns(task_id, pos, agent, ask, pushed_by, since) VALUES(1, 1, 'p1', 'GitLab too?', 'amy', 20)",
 		}, "for_you:1:decision pending:1:decide:GitLab too?:amy view:1:decide"},
-		"a comment ask": {[]string{
+		"a comment ask": {[]sqltext.SQL{
 			"INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES(1, 'asked', 'bob', 'amy', 10)",
 			"INSERT INTO task_comments(id, task_id, author, body, created_at) VALUES(7, 1, 'amy', '<@p1> is it right?', 30)",
 			"INSERT INTO requests(id, ref, ts, requester, target, body, state, comment_id, edge_ok) VALUES(70, 'aaaaaaaaaaa7', 30, 'amy', 'p1', '<@p1> is it right?', 'queued', 7, 1)",
 		}, "for_you:7:question pending:1:ask:is it right?:amy view:1:ask"},
-		"a note": {[]string{
+		"a note": {[]sqltext.SQL{
 			"INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES(1, 'asked', 'bob', 'amy', 10)",
 			"INSERT INTO task_comments(id, task_id, author, body, created_at) VALUES(7, 1, 'amy', '<@p1> is it right?', 30)",
 		}, ""},
-		"a comment ask, then queued": {[]string{
+		"a comment ask, then queued": {[]sqltext.SQL{
 			"INSERT INTO tasks(id, title, owner, opened_by, created_at, queued_by, queued_at) VALUES(1, 'asked', 'bob', 'amy', 10, 'amy', 40)",
 			"INSERT INTO task_comments(id, task_id, author, body, created_at) VALUES(7, 1, 'amy', '<@p1> is it right?', 30)",
 			"INSERT INTO requests(id, ref, ts, requester, target, body, state, comment_id, edge_ok) VALUES(70, 'aaaaaaaaaaa7', 30, 'amy', 'p1', '<@p1> is it right?', 'queued', 7, 1)",
@@ -189,9 +190,8 @@ func TestADraftShowsItsOpenersTurn(t *testing.T) {
 	addAgent(t, e, "bob", "")
 	addAgent(t, e, "carol", "")
 	bob, carol := teamtest.Key(t, e.Home, "bob"), teamtest.Key(t, e.Home, "carol")
-	run(t, e, fmt.Sprintf("INSERT INTO tasks(id, title, owner, opened_by, created_at, queued_by, queued_at) VALUES"+
-		"(1, 'draft', '%[1]s', '%[2]s', 10, NULL, NULL), (2, 'queued', '%[1]s', '%[2]s', 10, '%[2]s', 20), (3, 'the founder''s draft', '%[1]s', 'p1', 10, NULL, NULL)", bob, carol))
-	run(t, e, fmt.Sprintf("INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES(4, 'a draft with a turn', '%s', '%s', 10)", bob, carol))
+	run(t, e, "INSERT INTO tasks(id, title, owner, opened_by, created_at, queued_by, queued_at) VALUES(1, 'draft', ?1, ?2, 10, NULL, NULL), (2, 'queued', ?1, ?2, 10, ?2, 20), (3, 'the founder''s draft', ?1, 'p1', 10, NULL, NULL)", bob, carol)
+	run(t, e, "INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES(4, 'a draft with a turn', ?, ?, 10)", bob, carol)
 	run(t, e, "INSERT INTO task_turns(task_id, pos, agent, pushed_by, since) VALUES(4, 1, 'p1', 'p1', 20)")
 	got, err := e.Tasks([]int64{1, 2, 3, 4})
 	if err != nil {

@@ -209,7 +209,8 @@ func (f *failing) Query(q string, args ...any) (*sql.Rows, error) {
 	if f.fail {
 		return nil, fmt.Errorf("database is locked")
 	}
-	return f.DB.Query(q, args...)
+	// Forwards the text of a caller whose own call the lint already checked.
+	return f.DB.Query(q, args...) //nolint:gocritic
 }
 
 // A read that fails keeps the runs last read, so a busy database lifts no limit; a write is read at once, and the rest after bookTTL.

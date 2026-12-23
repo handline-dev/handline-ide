@@ -6,6 +6,7 @@ import (
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/data/team/teamtest"
+	"github.com/handline/handline/go/kit/sqltext"
 	"github.com/handline/handline/go/scheduler/pause"
 )
 
@@ -19,9 +20,9 @@ const (
 func TestAnAgentRunsOnlyOnItsOwnersAccounts(t *testing.T) {
 	r, keys, _ := keptRig(t)
 	shop, lab := keys["shop"], keys["lab"]
-	for _, q := range []string{"INSERT INTO people(id, display_name, role, created_at) VALUES(2, 'Kim', 'member', 0)",
+	for _, q := range []sqltext.SQL{"INSERT INTO people(id, display_name, role, created_at) VALUES(2, 'Kim', 'member', 0)",
 		"UPDATE accounts SET owner = 'p2' WHERE name IN ('a', 'c')", "UPDATE agents SET owner = 'p2' WHERE name = 'lead' AND workspace = (SELECT id FROM workspaces WHERE name = 'lab')"} {
-		if _, err := r.l.Q.Exec(q); err != nil {
+		if _, err := r.l.Q.Exec(string(q)); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -62,9 +63,9 @@ func TestAnAgentRunsOnlyOnItsOwnersAccounts(t *testing.T) {
 func TestAPersonsSeatRunsOnTheirAccountsOrSaysWhyItWaits(t *testing.T) {
 	r, keys, set := keptRig(t)
 	shop := keys["shop"]
-	for _, q := range []string{"INSERT INTO people(id, display_name, role, created_at) VALUES(2, 'Kim', 'member', 0)",
+	for _, q := range []sqltext.SQL{"INSERT INTO people(id, display_name, role, created_at) VALUES(2, 'Kim', 'member', 0)",
 		"UPDATE accounts SET owner = 'p2' WHERE name IN ('a', 'c')"} {
-		if _, err := r.l.Q.Exec(q); err != nil {
+		if _, err := r.l.Q.Exec(string(q)); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -155,17 +156,17 @@ func TestASeatWaitsUntilAnAccountOfItsPersonIsLoggedInOnItsMachine(t *testing.T)
 			t.Fatalf("%s: the login is %+v of %q, want codex's %q", when, login, named, account)
 		}
 	}
-	own := func(accounts string) {
+	own := func(accounts ...any) {
 		t.Helper()
-		if _, err := r.l.Q.Exec("UPDATE accounts SET owner = 'p2' WHERE name IN (" + accounts + ")"); err != nil {
+		if _, err := r.l.Q.Exec(string("UPDATE accounts SET owner = 'p2' WHERE name IN ("+sqltext.Marks(len(accounts))+")"), accounts...); err != nil {
 			t.Fatal(err)
 		}
 	}
 	waits("none added", SeatNoAccount, "")
-	own("'a'")
+	own("a")
 	in["a"] = true
 	waits("one of another tool", SeatNoAccount, "")
-	own("'c'")
+	own("c")
 	waits("added, not logged in", SeatNoAccount, "c")
 	usage := r.l.Ports.Usage
 	atLimit := 100
@@ -181,7 +182,7 @@ func TestASeatWaitsUntilAnAccountOfItsPersonIsLoggedInOnItsMachine(t *testing.T)
 	waits("logged in on its runner alone", "", "")
 	r.l.Ports.Devices = nil
 
-	own("'b'")
+	own("b")
 	in["b"] = false
 	set("shop", team.RuleAccounts, []string{"c"})
 	waits("two added, the rule naming the second", SeatNoAccount, "c")
@@ -224,9 +225,9 @@ func TestStartsOnSaysWhatKeepsTheAgentOffItsNearestAccount(t *testing.T) {
 			t.Fatalf("%s: %v %+v", what, ok, off)
 		}
 	}
-	exec := func(q string) {
+	exec := func(q sqltext.SQL) {
 		t.Helper()
-		if _, err := r.l.Q.Exec(q); err != nil {
+		if _, err := r.l.Q.Exec(string(q)); err != nil {
 			t.Fatal(err)
 		}
 	}

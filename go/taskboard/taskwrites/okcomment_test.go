@@ -67,12 +67,11 @@ func TestTheAssigneeRecordsTheFoundersOKFromTheirComment(t *testing.T) {
 	if r.Ready || !r.OK || r.Auto || r.OKFrom != yes || r.Judged != r.Content || e.holder(1) != e.lander {
 		t.Fatalf("%+v, held by %s", r, e.holder(1))
 	}
-	if count(t, e.d, fmt.Sprintf("SELECT COUNT(*) FROM events WHERE kind = 'task_verdict' AND agent = %q AND "+
-		"json_extract(payload, '$.by') = %q AND json_extract(payload, '$.evidence') = %d", actor.OwnerKey, e.worker, yes)) != 1 {
+	if count(t, e.d, "SELECT COUNT(*) FROM events WHERE kind = 'task_verdict' AND agent = ? AND "+"json_extract(payload, '$.by') = ? AND json_extract(payload, '$.evidence') = ?", actor.OwnerKey, e.worker, yes) != 1 {
 		t.Fatal("the verdict is not the founder's with the agent and the comment")
 	}
-	if count(t, e.d, fmt.Sprintf("SELECT COUNT(*) FROM requests WHERE target = %q AND body LIKE '%%Approved (<@p1>''s comment %d), at %%'",
-		e.lander, yes)) != 1 {
+	if count(t, e.d, "SELECT COUNT(*) FROM requests WHERE target = ? AND body LIKE '%Approved (<@p1>''s comment ' || ? || '), at %'",
+		e.lander, yes) != 1 {
 		t.Fatal("the lander is not told whose OK it is")
 	}
 	if tid, err := db.OKFor(e.d, r.Content); err != nil || tid != 1 {

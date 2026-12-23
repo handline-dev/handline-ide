@@ -183,7 +183,7 @@ func TestAWakesLaunchIsShownStartingAtOnceAndUntilItsSessionsFirstHook(t *testin
 	state := func() string {
 		t.Helper()
 		var raw string
-		if err := d.QueryRow("SELECT view FROM agent_view WHERE agent = '" + bob + "'").Scan(&raw); err != nil {
+		if err := d.QueryRow("SELECT view FROM agent_view WHERE agent = ?", bob).Scan(&raw); err != nil {
 			t.Fatalf("no row: %v", err)
 		}
 		var v map[string]any

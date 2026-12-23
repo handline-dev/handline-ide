@@ -36,4 +36,29 @@ if [ "$mode" = count ]; then
     exit 0
 fi
 # shellcheck disable=SC2086
-"$bin" run "${width[@]}" --build-tags fakes --new-from-merge-base "$base" $pkgs
+"$bin" run "${width[@]}" --build-tags fakes --new-from-merge-base "$base" $pkgs || exit 1
+[ "$mode" = all ] || exit 0
+# The rules or the config changed, so the whole tree is held to the query rules (the old findings of the other rules do not fail), and
+# the rule is probed on a sample that must give exactly one finding.
+query='query text must|in a query must|of run-time text'
+for m in "" $nested; do
+    # shellcheck disable=SC2086
+    out="$(cd "$root/go/$m" && "$bin" run "${width[@]}" --build-tags fakes --output.text.path stdout ./... 2>&1)"
+    code=$?
+    # 0 is clean and 1 is findings; anything else (a package that did not load, a broken binary) checked nothing.
+    if [ "$code" -gt 1 ] || grep -q 'typecheck' <<<"$out"; then
+        echo "FAIL  the whole-tree query pass could not check go/$m" >&2
+        echo "$out" | tail -20 >&2
+        exit 1
+    fi
+    if grep -E "$query" <<<"$out"; then
+        echo "FAIL  a query is built from run-time text (above); a value goes in as a ? argument" >&2
+        exit 1
+    fi
+done
+sample="$root/go/internal/queryrulesample"
+trap 'rm -rf "$sample"' EXIT
+mkdir -p "$sample" && cp "$here/golint/queryrule_sample.go.txt" "$sample/sample.go"
+found="$(cd "$root/go" && "$bin" run "${width[@]}" --build-tags fakes --output.text.path stdout ./internal/queryrulesample/ 2>/dev/null | grep -cE "$query")"
+rm -rf "$sample"
+[ "$found" = 1 ] || { echo "FAIL  the query rule found $found findings on its sample, want 1 (tools/golint/queryrule_sample.go.txt)" >&2; exit 1; }

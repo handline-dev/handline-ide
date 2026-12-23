@@ -11,6 +11,7 @@ import (
 	"github.com/handline/handline/go/data/team/teamtest"
 	"github.com/handline/handline/go/kit/joined"
 	"github.com/handline/handline/go/kit/paths"
+	"github.com/handline/handline/go/kit/storetest"
 )
 
 func TestAccountLogoutLogsOutOneMachineAndLeavesTheOther(t *testing.T) {
@@ -72,12 +73,11 @@ func TestAccountLogoutIsRefusedWhileAnAgentOfItRunsOnThatMachine(t *testing.T) {
 	r.e.Run = func([]string, map[string]string) int { t.Fatal("logged out under a running agent"); return 0 }
 	r.e.LogOutOn = func(string, string) error { t.Fatal("logged out under a running agent"); return nil }
 	alice, bob := teamtest.Key(t, r.home, "alice"), teamtest.Key(t, r.home, "bob")
-	for _, q := range []string{
-		"INSERT INTO nodes(id, person, joined_at) VALUES('n-studio', 1, 0)",
-		"INSERT INTO agent_state(agent, state, updated, account) VALUES('" + alice + "', 'idle', 1, 'main'), ('" + bob + "', 'idle', 1, 'main')",
-		"INSERT INTO node_sessions(agent, node, handle, opened_at) VALUES('" + bob + "', 'n-studio', 'h', 1)",
-	} {
-		if _, err := r.e.DB.Exec(q); err != nil {
+	for _, q := range []storetest.Stmt{
+		storetest.Q("INSERT INTO nodes(id, person, joined_at) VALUES('n-studio', 1, 0)"),
+		storetest.Q("INSERT INTO agent_state(agent, state, updated, account) VALUES(?, 'idle', 1, 'main'), (?, 'idle', 1, 'main')", alice, bob),
+		storetest.Q("INSERT INTO node_sessions(agent, node, handle, opened_at) VALUES(?, 'n-studio', 'h', 1)", bob)} {
+		if _, err := r.e.DB.Exec(string(q.Text), q.Args...); err != nil {
 			t.Fatal(err)
 		}
 	}

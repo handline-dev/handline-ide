@@ -8,6 +8,7 @@ import (
 
 	"github.com/handline/handline/go/data/config"
 	"github.com/handline/handline/go/internal/runner"
+	"github.com/handline/handline/go/kit/sqltext"
 )
 
 // ready is a lent Mac that qualifies: lent when idle, five minutes untouched, plugged in, a little busy, with memory to spare.
@@ -147,9 +148,9 @@ func TestRegistryPlacesByItsMachinesAndThePolicy(t *testing.T) {
 	}
 }
 
-func run(t *testing.T, r *Registry, q string) {
+func run(t *testing.T, r *Registry, q sqltext.SQL) {
 	t.Helper()
-	if _, err := r.DB.Exec(q); err != nil {
+	if _, err := r.DB.Exec(string(q)); err != nil {
 		t.Fatal(err)
 	}
 }

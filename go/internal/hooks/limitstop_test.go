@@ -51,7 +51,7 @@ func TestACodexTurnRefusedAtTheLimitIsRecordedAsTheWall(t *testing.T) {
 	if err := h.apply("w", "UserPromptSubmit", map[string]any{}, "p1", ended); err != nil {
 		t.Fatal(err)
 	}
-	walls := "SELECT COUNT(*) FROM events WHERE agent = 'w' AND kind = 'StopFailure' AND ts = ? AND json_extract(payload, '$.error') = 'rate_limit' " +
+	const walls = "SELECT COUNT(*) FROM events WHERE agent = 'w' AND kind = 'StopFailure' AND ts = ? AND json_extract(payload, '$.error') = 'rate_limit' " +
 		"AND json_extract(payload, '$.limit') LIKE '%usage limit%'"
 	for range 2 {
 		if err := h.NoteLimitStops(); err != nil {

@@ -6,12 +6,14 @@ import (
 	"context"
 	"database/sql"
 	"os"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
 	"testing"
 
 	"github.com/handline/handline/go/kit/paths"
+	"github.com/handline/handline/go/kit/sqltext"
 	"github.com/handline/handline/go/kit/store"
 	"github.com/handline/handline/go/kit/storetest"
 )
@@ -99,6 +101,10 @@ func add(d *sql.DB, ws, agent string) error {
 	return err
 }
 
+// settable are the agents columns Set can set, besides repo.
+var settable = []sqltext.SQL{"vendor", "model", "effort", "mode", "account", "schedules", "sandbox", "sandbox_allow", "context_tokens", "role",
+	"session_mode", "enabled", "chrome", "mcp_config", "compact_at_task_end", "look", "owner", "folder"}
+
 // Set seeds agent (when it is not there yet) and sets its settings, given as key, value pairs of agents columns: repo is its
 // workspace's folder, role its task role; a nil value is the default.
 func Set(t testing.TB, home, agent string, kv ...any) {
@@ -108,7 +114,7 @@ func Set(t testing.TB, home, agent string, kv ...any) {
 		t.Fatalf("teamtest.Set %s: an odd number of key, value arguments", agent)
 	}
 	ws, name := split(t, agent)
-	where := "workspace = (SELECT id FROM workspaces WHERE name = ?) AND name = ?"
+	where := sqltext.SQL("workspace = (SELECT id FROM workspaces WHERE name = ?) AND name = ?")
 	args := []any{ws, name}
 	if name == "" {
 		where = "id = (SELECT lead FROM workspaces WHERE name = ?)"
@@ -124,7 +130,11 @@ func Set(t testing.TB, home, agent string, kv ...any) {
 		case "repo":
 			_, err = d.Exec("UPDATE workspaces SET folder = ? WHERE name = ?", v, ws)
 		default:
-			_, err = d.Exec("UPDATE agents SET "+k+" = ? WHERE "+where, append([]any{v}, args...)...)
+			i := slices.IndexFunc(settable, func(col sqltext.SQL) bool { return string(col) == k })
+			if i < 0 {
+				t.Fatalf("teamtest.Set %s: no settable column %s", agent, k)
+			}
+			_, err = d.ExecContext(context.Background(), string("UPDATE agents SET "+settable[i]+" = ? WHERE "+where), append([]any{v}, args...)...)
 		}
 		if err != nil {
 			t.Fatalf("teamtest.Set %s %s: %v", agent, k, err)

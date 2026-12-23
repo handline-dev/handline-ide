@@ -25,14 +25,13 @@ func TestDoneLinesKeepTheirNumbersAndCoversFollowTheParentsLines(t *testing.T) {
 		return fmt.Sprint(res["said"])
 	}
 	lines := func(tid int) (s string) {
-		q := fmt.Sprintf("SELECT COALESCE(group_concat(x, ' '), '') FROM (SELECT n || '=' || COALESCE(text, '-') AS x FROM task_lines WHERE task_id = %d ORDER BY n)", tid)
-		if err := db.QueryRow(q).Scan(&s); err != nil {
+		if err := qrow(db, "SELECT COALESCE(group_concat(x, ' '), '') FROM (SELECT n || '=' || COALESCE(text, '-') AS x FROM task_lines WHERE task_id = ? ORDER BY n)", tid).Scan(&s); err != nil {
 			t.Fatal(err)
 		}
 		return s
 	}
 	covers := func(tid int) string {
-		return fmt.Sprint(count(t, db, fmt.Sprintf("SELECT COALESCE(group_concat(n, ''), 0) FROM (SELECT n FROM task_covers WHERE task_id = %d ORDER BY n)", tid)))
+		return fmt.Sprint(count(t, db, "SELECT COALESCE(group_concat(n, ''), 0) FROM (SELECT n FROM task_covers WHERE task_id = ? ORDER BY n)", tid))
 	}
 	if r := edit(1, `"lines":[{"text":"a"},{"text":"b"},{"text":" c "}],`); said(r) != "task T1 edited by manager: line 1 added, line 2 added, line 3 added" || lines(1) != "1=a 2=b 3=c" {
 		t.Fatalf("three lines numbered in order: %v %s", r, lines(1))

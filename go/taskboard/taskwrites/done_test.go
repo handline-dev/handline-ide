@@ -9,6 +9,7 @@ import (
 	"github.com/handline/handline/go/data/team/teamtest"
 	"github.com/handline/handline/go/taskboard/msgtest"
 
+	"github.com/handline/handline/go/kit/sqltext"
 	"github.com/handline/handline/go/kit/storetest"
 	"github.com/handline/handline/go/protocol/rpc"
 )
@@ -31,7 +32,7 @@ func TestDoneIsTheOwnersWithOneKindOfEvidenceAndTellsWhoWaited(t *testing.T) {
 	git("checkout", "-q", "-b", "side")
 	git("commit", "-q", "--allow-empty", "-m", "off main")
 	offMain := git("rev-parse", "HEAD")
-	for _, q := range []string{
+	for _, q := range []sqltext.SQL{
 		"INSERT INTO tasks(id, title, owner, opened_by, created_at, expects) VALUES(1, 'a', 'w', 'w', 1, 'report'), (2, 'parent', 'w', 'boss', 1, 'report'), (3, 'kid', 'w', 'boss', 1, 'report'), " +
 			"(4, 'waits', 'w', 'boss', 1, 'report'), (5, 'blocker', 'boss', 'boss', 1, 'report'), (6, 'sha', 'w', 'w', 1, 'sha'), (7, 'ans', 'w', 'w', 1, 'report'), (8, 'left', 'w', 'boss', 1, 'report'), (9, 'asked', 'w', 'boss', 1, 'report')",
 		"UPDATE tasks SET parent_task = 2 WHERE id = 3",
@@ -40,7 +41,7 @@ func TestDoneIsTheOwnersWithOneKindOfEvidenceAndTellsWhoWaited(t *testing.T) {
 		"INSERT INTO task_requests(task_id, request_id) VALUES(1, 10), (8, 12)",
 		"UPDATE tasks SET done_evidence = 'earlier', done_at = 2 WHERE id = 8",
 	} {
-		if _, err := db.Exec(keyed(db, q)); err != nil {
+		if _, err := exq(db, q); err != nil {
 			t.Fatalf("%s: %v", q, err)
 		}
 	}
@@ -72,7 +73,7 @@ func TestDoneIsTheOwnersWithOneKindOfEvidenceAndTellsWhoWaited(t *testing.T) {
 	if r["error"] != nil || r["result"].(map[string]any)["said"] != "task T1 done (  all\n  done  )" {
 		t.Fatalf("done: %v", r)
 	}
-	count := func(q string) (n int) { db.QueryRow(keyed(db, q)).Scan(&n); return }
+	count := func(q sqltext.SQL) (n int) { _ = qrow(db, q).Scan(&n); return }
 	if count("SELECT COUNT(*) FROM requests WHERE id = 10 AND state = 'withdrawn'") != 1 {
 		t.Fatal("the leftover delivery is closed quietly")
 	}

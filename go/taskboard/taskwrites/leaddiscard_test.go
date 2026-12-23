@@ -82,7 +82,7 @@ func TestABatchDiscardIsOneEventWithEachTasksReason(t *testing.T) {
 		t.Fatal(r[0])
 	}
 	var payload string
-	if err := d.QueryRow(keyed(d, "SELECT payload FROM events WHERE kind = 'discard_batch' AND agent = 'p1'")).Scan(&payload); err != nil {
+	if err := qrow(d, "SELECT payload FROM events WHERE kind = 'discard_batch' AND agent = 'p1'").Scan(&payload); err != nil {
 		t.Fatal("one discard_batch event: ", err)
 	}
 	var ev struct {
@@ -99,7 +99,7 @@ func TestABatchDiscardIsOneEventWithEachTasksReason(t *testing.T) {
 		len(ev.Tasks[1].Withdrew) != 1 {
 		t.Fatalf("each task with its title, reason and withdrawn requests: %s", payload)
 	}
-	if count(t, d, "SELECT COUNT(*) FROM events WHERE kind = 'discard_task' AND json_extract(payload, '$.batch') = '"+ev.Batch+"'") != 2 {
+	if count(t, d, "SELECT COUNT(*) FROM events WHERE kind = 'discard_task' AND json_extract(payload, '$.batch') = ?", ev.Batch) != 2 {
 		t.Fatal("each task's own record names the batch")
 	}
 	if count(t, d, "SELECT COUNT(*) FROM tasks WHERE id = 2 AND discard_reason = 'merged upstream'") != 1 {

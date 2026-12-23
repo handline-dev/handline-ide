@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/handline/handline/go/kit/actor"
+	"github.com/handline/handline/go/kit/sqltext"
 	"github.com/handline/handline/go/kit/storetest"
 	"github.com/handline/handline/go/protocol/devices"
 )
@@ -329,12 +330,12 @@ func TestLendIsSetByTheMachinesOwnPersonOnly(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	for _, q := range []string{
+	for _, q := range []sqltext.SQL{
 		"INSERT INTO people(id, display_name, role, created_at) VALUES(2, 'Mina', 'member', 1)",
 		"INSERT INTO devices(id, person, name, token_hash, created) VALUES('dev_m', 'p2', 'Mina Mac', 'h1', 1)",
 		"INSERT INTO nodes(id, person, joined_at, device, working) VALUES('n_m', 2, 1, 'dev_m', 1)",
 	} {
-		if _, err := db.Exec(q); err != nil {
+		if _, err := db.Exec(string(q)); err != nil {
 			t.Fatalf("%s: %v", q, err)
 		}
 	}

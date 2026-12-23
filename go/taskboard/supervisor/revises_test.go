@@ -10,7 +10,7 @@ import (
 func (r *rig) lastTold(tid int64, agent string) string {
 	r.t.Helper()
 	var body string
-	r.must(r.DB.QueryRow(r.sql("SELECT body FROM requests r JOIN task_requests l ON l.request_id = r.id WHERE l.task_id = ? AND r.target = '"+agent+"' ORDER BY r.id DESC LIMIT 1"), tid).Scan(&body))
+	r.must(r.row("SELECT body FROM requests r JOIN task_requests l ON l.request_id = r.id WHERE l.task_id = ? AND r.target = ? ORDER BY r.id DESC LIMIT 1", tid, r.k(agent)).Scan(&body))
 	return body
 }
 

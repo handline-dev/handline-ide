@@ -11,6 +11,8 @@ import (
 	"sync"
 	"syscall"
 	"testing"
+
+	"github.com/handline/handline/go/kit/sqltext"
 )
 
 func TestFreshDatabaseIsSetUpWhole(t *testing.T) {
@@ -166,7 +168,7 @@ func TestTheStepsAreReadFromTheFilesAndTheirMarks(t *testing.T) {
 		t.Fatalf("%d steps of %d files, first %+v", len(ms), len(files), ms[0])
 	}
 	for i, m := range ms {
-		marked := strings.HasPrefix(m.sql, "-- additive\n")
+		marked := strings.HasPrefix(string(m.sql), "-- additive\n")
 		if m.version != baseVersion+i || m.additive != marked {
 			t.Fatalf("step %d: %d_%s additive %v, marked %v", i, m.version, m.name, m.additive, marked)
 		}
@@ -294,11 +296,11 @@ func TestTheLeaseMaxRuleIsDropped(t *testing.T) {
 			step = m
 		}
 	}
-	for _, q := range []string{
+	for _, q := range []sqltext.SQL{
 		"INSERT INTO workspace_settings(workspace, key, value, set_by, set_at) VALUES(0, 'lease_max.simulator', '1', 'p1', 1), (0, 'agent_cap', '3', 'p1', 1)",
 		step.sql, // the step, run again on rows from before it
 	} {
-		if _, err := db.Exec(q); err != nil {
+		if _, err := db.Exec(string(q)); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -337,13 +339,13 @@ func TestATaskResultNamesItsBranch(t *testing.T) {
 			step = m
 		}
 	}
-	for _, q := range []string{
+	for _, q := range []sqltext.SQL{
 		`INSERT INTO meta(name, value, updated) VALUES('task-result:1', '{"commit":"a","on_main":true}', 1),
 			('task-result:2', '{"commit":"b","shots":[{"n":1,"bytes":2}]}', 1), ('task-result:3', '{"shots":[{"n":1,"bytes":2}]}', 1),
 			('other', '{"on_main":true}', 1)`,
 		step.sql,
 	} {
-		if _, err := db.Exec(q); err != nil {
+		if _, err := db.Exec(string(q)); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -424,7 +426,7 @@ func TestABoardADaemonServesIsMigratedOnlyByThatDaemon(t *testing.T) {
 
 // A machine on Run is On after the switch's step; one on Pause or Off is Off.
 // runStep opens a fresh board, takes it back to before step version with before, and runs that step on it.
-func runStep(t *testing.T, version int, before ...string) *sql.DB {
+func runStep(t *testing.T, version int, before ...sqltext.SQL) *sql.DB {
 	t.Helper()
 	db, err := Open(filepath.Join(t.TempDir(), "db.sqlite"))
 	if err != nil {
@@ -442,7 +444,7 @@ func runStep(t *testing.T, version int, before ...string) *sql.DB {
 		}
 	}
 	for _, q := range append(before, step.sql) {
-		if _, err := db.Exec(q); err != nil {
+		if _, err := db.Exec(string(q)); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -458,10 +460,10 @@ func TestRunIsOnAndPauseAndOffAreOff(t *testing.T) {
 }
 
 // wantText fails t unless query reads want.
-func wantText(t *testing.T, db *sql.DB, query, want string) {
+func wantText(t *testing.T, db *sql.DB, query sqltext.SQL, want string) {
 	t.Helper()
 	var got string
-	if err := db.QueryRow(query).Scan(&got); err != nil || got != want {
+	if err := db.QueryRow(string(query)).Scan(&got); err != nil || got != want {
 		t.Fatalf("%s: %q %v, want %q", query, got, err, want)
 	}
 }
@@ -495,10 +497,13 @@ func stepBack(t *testing.T, p string) {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	for _, q := range []string{"DROP TRIGGER removed_doors_on_delete", "DROP TABLE removed_doors", "DELETE FROM schema_version WHERE version = " + strconv.Itoa(LatestVersion())} {
-		if _, err := db.Exec(q); err != nil {
+	for _, q := range []sqltext.SQL{"DROP TRIGGER removed_doors_on_delete", "DROP TABLE removed_doors"} {
+		if _, err := db.Exec(string(q)); err != nil {
 			t.Fatal(err)
 		}
+	}
+	if _, err := db.Exec("DELETE FROM schema_version WHERE version = ?", LatestVersion()); err != nil {
+		t.Fatal(err)
 	}
 }
 

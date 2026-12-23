@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/handline/handline/go/kit/sqltext"
 	"github.com/handline/handline/go/taskboard/taskresult"
 )
 
@@ -44,7 +45,7 @@ func TestNewOpensATaskAndAsksItsOwnerInOneTransaction(t *testing.T) {
 			t.Errorf("call %d: %v, want %s: %v", 5+i, got, w, r[2+i])
 		}
 	}
-	for q, want := range map[string]int{
+	for q, want := range map[sqltext.SQL]int{
 		"SELECT COUNT(*) FROM tasks": 4,
 		"SELECT COUNT(*) FROM tasks WHERE id = 4 AND title = 'build  it' AND owner = 'worker' AND opened_by = 'manager' AND parent_task = 1 AND priority = 1 AND expects = 'report' AND timeout_s = 7200 AND timeout_at IS NULL": 1,
 		"SELECT COUNT(*) FROM task_requests WHERE task_id = 4":                                 1,
@@ -64,7 +65,7 @@ func TestNewOpensATaskAndAsksItsOwnerInOneTransaction(t *testing.T) {
 	if r[0]["error"] != nil || count(t, db, "SELECT COUNT(*) FROM tasks WHERE id = 5 AND opened_by = 'p1' AND queued_by = 'p1'") != 1 {
 		t.Fatalf("the founder's task opens queued: %v", r[0])
 	}
-	todo := "SELECT COUNT(*) FROM requests r JOIN task_requests l ON l.request_id = r.id WHERE l.task_id = 6 AND r.requester = 'p1' " +
+	const todo = "SELECT COUNT(*) FROM requests r JOIN task_requests l ON l.request_id = r.id WHERE l.task_id = 6 AND r.requester = 'p1' " +
 		"AND r.target = 'p1' AND r.body = 'b' AND r.kind = 'task' AND r.state = 'withdrawn'"
 	if r[1]["error"] != nil || count(t, db, todo) != 1 ||
 		count(t, db, "SELECT COUNT(*) FROM tasks WHERE id = 6 AND owner = 'p1' AND opened_by = 'p1' AND queued_by = 'p1' AND expects = 'report'") != 1 ||
@@ -224,8 +225,7 @@ func TestAPersonsOwnDecisionStaysOpenToThem(t *testing.T) {
 	if err := tx.Commit(); err != nil {
 		t.Fatal(err)
 	}
-	if n := count(t, db, fmt.Sprintf("SELECT COUNT(*) FROM requests r JOIN task_requests l ON l.request_id = r.id WHERE l.task_id = %d "+
-		"AND r.target = 'p1' AND r.state = 'queued'", tid)); n != 1 {
+	if n := count(t, db, "SELECT COUNT(*) FROM requests r JOIN task_requests l ON l.request_id = r.id WHERE l.task_id = ? "+"AND r.target = 'p1' AND r.state = 'queued'", tid); n != 1 {
 		t.Fatalf("the decision's request open to the founder: %d", n)
 	}
 }

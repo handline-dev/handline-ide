@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/handline/handline/go/kit/joined"
+	"github.com/handline/handline/go/kit/sqltext"
 )
 
 // lease.run over the real link: the master sends its worktree, an uncommitted change in it, to the runner, the command's output streams
@@ -18,9 +19,9 @@ func TestALentRunGoesOverTheLinkAndComesBackOrGoesHomeWhenTheRunnerGoes(t *testi
 	t.Parallel()
 	c := Start(t, Opts{})
 	q := board(t, c)
-	for _, s := range []string{"INSERT INTO workspaces(id, name, folder, created_at) VALUES(91, 'shop', '/nowhere/shop', 1)",
+	for _, s := range []sqltext.SQL{"INSERT INTO workspaces(id, name, folder, created_at) VALUES(91, 'shop', '/nowhere/shop', 1)",
 		"INSERT INTO agents(id, workspace, name, owner, created_at) VALUES(91, 91, 'bob', 'p1', 1)"} {
-		if _, err := q.Exec(s); err != nil {
+		if _, err := q.Exec(string(s)); err != nil {
 			t.Fatal(err)
 		}
 	}

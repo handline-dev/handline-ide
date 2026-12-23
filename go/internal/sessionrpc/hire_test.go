@@ -8,6 +8,7 @@ import (
 
 	"github.com/handline/handline/go/data/team/teamtest"
 
+	"github.com/handline/handline/go/kit/sqltext"
 	"github.com/handline/handline/go/protocol/rpc"
 	"github.com/handline/handline/go/taskboard/requestref"
 )
@@ -17,9 +18,9 @@ import (
 func TestAMemberHiresOnTheirOwnMachineWithTheirOwnAccount(t *testing.T) {
 	r, _, _ := createRig(t)
 	annIn(t, r)
-	for _, q := range []string{"INSERT INTO people(id, display_name, role, created_at) VALUES(2, 'Kim', 'member', 0)",
+	for _, q := range []sqltext.SQL{"INSERT INTO people(id, display_name, role, created_at) VALUES(2, 'Kim', 'member', 0)",
 		"INSERT INTO nodes(id, joined_at, working, person) VALUES('kims', 1, 1, 2)"} {
-		if _, err := r.e.DB.Exec(q); err != nil {
+		if _, err := r.e.DB.Exec(string(q)); err != nil {
 			t.Fatal(err)
 		}
 	}

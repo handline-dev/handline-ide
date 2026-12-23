@@ -12,6 +12,7 @@ import (
 	dbpkg "github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/internal/runner"
+	"github.com/handline/handline/go/kit/sqltext"
 	"github.com/handline/handline/go/protocol/devices"
 	"github.com/handline/handline/go/scheduler/procload"
 	"github.com/handline/handline/go/scheduler/sysres"
@@ -82,13 +83,13 @@ func rowsByDevice(t *testing.T, c *client) map[string]map[string]any {
 func TestNodeStatusCarriesEachMachinesAgentsLoadAndVersion(t *testing.T) {
 	t.Parallel()
 	d, own, box, app := clusterOf(t)
-	for _, q := range []string{
+	for _, q := range []sqltext.SQL{
 		"INSERT INTO agent_state(agent, state, updated, terminal) VALUES('a1', 'RUNNING', 1, 'hl-a1'), ('a2', 'IDLE', 1, 'hl-a2'), ('a3', 'RUNNING', 1, '')",
 		"INSERT INTO agent_state(agent, state, updated, terminal, closed_at) VALUES('a4', 'RUNNING', 1, 'hl-a4', 5)",
 		"INSERT INTO agent_state(agent, state, updated, terminal) VALUES('b1', 'RUNNING', 1, 'n-box:%1'), ('b2', 'IDLE', 1, 'n-box:%2')",
 		"INSERT INTO node_sessions(agent, node, handle, opened_at) VALUES('b1', 'n-box', '%1', 1), ('b2', 'n-box', '%2', 1)",
 	} {
-		if _, err := d.db.Exec(q); err != nil {
+		if _, err := d.db.Exec(string(q)); err != nil {
 			t.Fatal(err)
 		}
 	}

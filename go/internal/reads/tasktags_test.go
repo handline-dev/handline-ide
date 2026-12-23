@@ -19,9 +19,7 @@ func TestTasksListFiltersOnTagsAndTheOtherFieldsTogether(t *testing.T) {
 		addAgent(t, e, a, "")
 	}
 	amy, bob, cy, cat := teamtest.Key(t, e.Home, "amy"), teamtest.Key(t, e.Home, "bob"), teamtest.Key(t, e.Home, "cy"), teamtest.Key(t, e.Home, "cat")
-	run(t, e, "INSERT INTO tasks(id, title, owner, opened_by, created_at, reporter, parent_task, done_evidence) VALUES"+
-		"(1, 'a', '"+bob+"', '"+amy+"', 1, NULL, NULL, NULL), (2, 'b', '"+bob+"', '"+amy+"', 1, '"+cy+"', NULL, NULL), (3, 'c', '"+cy+"', '"+amy+"', 1, NULL, NULL, 'abc'), "+
-		"(4, 'd', '"+bob+"', 'p1', 1, NULL, 1, NULL), (5, 'e', '"+cat+"', '"+cat+"', 1, NULL, NULL, NULL)")
+	run(t, e, "INSERT INTO tasks(id, title, owner, opened_by, created_at, reporter, parent_task, done_evidence) VALUES(1, 'a', ?, ?, 1, NULL, NULL, NULL), (2, 'b', ?, ?, 1, ?, NULL, NULL), (3, 'c', ?, ?, 1, NULL, NULL, 'abc'), (4, 'd', ?, 'p1', 1, NULL, 1, NULL), (5, 'e', ?, ?, 1, NULL, NULL, NULL)", bob, amy, bob, amy, cy, cy, amy, bob, cat, cat)
 	run(t, e, "INSERT INTO task_tags(task_id, tag) VALUES(1, 'fe'), (1, 'be'), (2, 'fe'), (3, 'fe')")
 	ids := func(c *rpc.Conn, params map[string]any) string {
 		t.Helper()

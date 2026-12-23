@@ -17,12 +17,12 @@ func TestAPersonsHandleInAPersonsCommentGivesThemATurn(t *testing.T) {
 	t.Parallel()
 	sdb, home, _ := discardEnvHome(t)
 	names := teamtest.DB(t, home)
-	people := "INSERT INTO people(id, display_name, handle, role, created_at) VALUES(2, 'Mia', 'mia', 'member', 0), (3, 'Lee', 'lee', 'member', 0) " +
+	const people = "INSERT INTO people(id, display_name, handle, role, created_at) VALUES(2, 'Mia', 'mia', 'member', 0), (3, 'Lee', 'lee', 'member', 0) " +
 		"ON CONFLICT(id) DO UPDATE SET handle = excluded.handle"
 	exec(t, sdb, people, "UPDATE people SET handle = 'boss' WHERE id = 1")
 	exec(t, names, people, "UPDATE people SET handle = 'boss' WHERE id = 1")
 	for id := 1; id <= 5; id++ {
-		exec(t, sdb, fmt.Sprintf("INSERT INTO tasks(id, title, owner, opened_by, created_at, sent_at) VALUES(%d, 'part', 'worker', 'p1', 1, 1)", id))
+		execArgs(t, sdb, "INSERT INTO tasks(id, title, owner, opened_by, created_at, sent_at) VALUES(?, 'part', 'worker', 'p1', 1, 1)", id)
 	}
 	f := &fakeTeller{db: sdb}
 	n := 0
@@ -80,7 +80,7 @@ func TestAPersonsHandleInAPersonsCommentGivesThemATurn(t *testing.T) {
 	}
 
 	// asked themself, the founder asks Mia: their own turn stays under hers, and comes back with her answer
-	exec(t, sdb, "INSERT INTO task_turns(task_id, pos, agent, ask, pushed_by, since) VALUES(4, 1, 'p1', 'which?', '"+as(t, home, "worker")+"', 1)")
+	execArgs(t, sdb, "INSERT INTO task_turns(task_id, pos, agent, ask, pushed_by, since) VALUES(4, 1, 'p1', 'which?', ?, 1)", as(t, home, "worker"))
 	okSaid(t, comment("p1", 4, "@mia which do you like?"))
 	if got := top(4); got != "p2 by p1" {
 		t.Fatalf("T4's top turn: %q", got)
@@ -96,8 +96,8 @@ func TestAPersonsHandleInAPersonsCommentGivesThemATurn(t *testing.T) {
 	}
 
 	// no room for the turns: no one is asked, and the comment answers the writer's own turn
-	exec(t, sdb, "INSERT INTO task_turns(task_id, pos, agent, ask, pushed_by, since) VALUES(5, 1, '"+as(t, home, "other")+"', 'review', '"+
-		as(t, home, "worker")+"', 1), (5, 2, 'p1', 'which?', '"+as(t, home, "other")+"', 1)")
+	execArgs(t, sdb, "INSERT INTO task_turns(task_id, pos, agent, ask, pushed_by, since) VALUES(5, 1, ?, 'review', ?, 1), (5, 2, 'p1', 'which?', ?, 1)",
+		as(t, home, "other"), as(t, home, "worker"), as(t, home, "other"))
 	if said := okSaid(t, comment("p1", 5, "@mia @lee the first, ask them")); !strings.Contains(said, "no one named gets a turn") {
 		t.Errorf("said %q", said)
 	}

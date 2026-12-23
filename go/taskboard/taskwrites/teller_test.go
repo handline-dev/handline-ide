@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/kit/sqltext"
 )
 
 // fakeTeller records what the writes leave for the telling layer.
@@ -97,19 +98,19 @@ func (f *fakeTeller) Released(tid int64, why string, retired []Retired) []string
 func TestADiscardHandsItsSaysItsFreedOwnersToTheTeller(t *testing.T) {
 	t.Parallel()
 	sdb, mk := discardEnv(t)
-	for _, q := range []string{
+	for _, q := range []sqltext.SQL{
 		"INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES(1, 't', 'worker', 'manager', 1), (2, 'u', 'other', 'other', 1)",
 		"UPDATE tasks SET queued_by = 'other' WHERE id = 2",
 		"INSERT INTO task_blocks(task_id, blocks_on, created_at) VALUES(2, 1, 1)",
 		"INSERT INTO requests(id, ts, requester, target, body, kind, state, edge_ok) VALUES(5, 1, 'manager', 'worker', 'do t', 'task', 'queued', 1)",
 		"INSERT INTO task_requests(task_id, request_id) VALUES(1, 5)",
 	} {
-		if _, err := sdb.Exec(keyed(sdb, q)); err != nil {
+		if _, err := exq(sdb, q); err != nil {
 			t.Fatal(err)
 		}
 	}
 	// the request still queued on it refuses a plain discard: withdraw it first
-	if _, err := sdb.Exec(keyed(sdb, "UPDATE requests SET state = 'landed', delivered_at = 1, landed_at = 1 WHERE id = 5")); err != nil {
+	if _, err := exq(sdb, "UPDATE requests SET state = 'landed', delivered_at = 1, landed_at = 1 WHERE id = 5"); err != nil {
 		t.Fatal(err)
 	}
 	f := &fakeTeller{}
@@ -130,7 +131,7 @@ func TestADiscardHandsItsSaysItsFreedOwnersToTheTeller(t *testing.T) {
 		t.Fatalf("%s", got)
 	}
 	// a discard that refuses tells nothing
-	sdb.Exec(keyed(sdb, "INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES(3, 'v', 'other', 'other', 1)"))
+	_, _ = exq(sdb, "INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES(3, 'v', 'other', 'other', 1)")
 	f2 := &fakeTeller{}
 	s2 := mk("other", f2)
 	if r := call(t, s2, `{"jsonrpc":"2.0","id":2,"method":"task.discard","params":{"task":3,"reason":"x","request_id":"d2"}}`); r[0]["error"] != nil {
@@ -147,7 +148,7 @@ func TestADiscardHandsItsSaysItsFreedOwnersToTheTeller(t *testing.T) {
 func TestCommentWritesTellTheHolderThroughTheTeller(t *testing.T) {
 	t.Parallel()
 	sdb, mk := discardEnv(t)
-	sdb.Exec(keyed(sdb, "INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES(1, 't', 'worker', 'manager', 1)"))
+	_, _ = exq(sdb, "INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES(1, 't', 'worker', 'manager', 1)")
 	f := &fakeTeller{}
 	s := mk("manager", f)
 	call(t, s, `{"jsonrpc":"2.0","id":1,"method":"task.comment.add","params":{"task":1,"text":"check the cache","request_id":"m1"}}`)
@@ -172,7 +173,7 @@ func TestCommentWritesTellTheHolderThroughTheTeller(t *testing.T) {
 func TestQueueRepliesWithWhatDeliveryDidForEachTask(t *testing.T) {
 	t.Parallel()
 	sdb, mk := discardEnv(t)
-	sdb.Exec(keyed(sdb, "INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES(1, 't', 'worker', 'manager', 1), (2, 'u', 'worker', 'manager', 1)"))
+	_, _ = exq(sdb, "INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES(1, 't', 'worker', 'manager', 1), (2, 'u', 'worker', 'manager', 1)")
 	f := &fakeTeller{}
 	s := mk("human", f)
 	r := call(t, s, `{"jsonrpc":"2.0","id":1,"method":"task.queue","params":{"tasks":[1,2],"request_id":"q1"}}`)

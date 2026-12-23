@@ -27,7 +27,7 @@ func TestTheOpenerSetsOrClearsTheRequestATaskServes(t *testing.T) {
 		return fmt.Sprint(r["result"].(map[string]any)["said"])
 	}
 	request := func(tid int) int {
-		return count(t, db, fmt.Sprintf("SELECT COALESCE(request, 0) FROM tasks WHERE id = %d", tid))
+		return count(t, db, "SELECT COALESCE(request, 0) FROM tasks WHERE id = ?", tid)
 	}
 	for _, c := range []struct {
 		tid          int

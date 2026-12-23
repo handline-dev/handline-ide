@@ -2,6 +2,8 @@ package reads
 
 import (
 	"testing"
+
+	"github.com/handline/handline/go/kit/sqltext"
 )
 
 // withTerminal: each state is given the handle a terminal agent would have, so a missing terminal is not what it reads.
@@ -17,7 +19,7 @@ func TestQueueReasonInEachState(t *testing.T) {
 		d     Delivery
 		rid   int64
 		want  string
-		after string // run on request 1 once it is queued
+		after sqltext.SQL // run on request 1 once it is queued
 	}{
 		{"not registered", func(e *Env) {}, nil, 1, "not registered", ""},
 		{"never started", func(e *Env) { addAgent(t, e, "bob", "") }, nil, 1, "never started", ""},

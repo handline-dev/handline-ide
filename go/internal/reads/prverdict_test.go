@@ -276,8 +276,8 @@ func TestABareNumberIsReadInTheRepositoryItsHolderWorksIn(t *testing.T) {
 	addAgent(t, e, "bob", "")
 	teamtest.Set(t, e.Home, "alice", "repo", repo)
 	alice, bob := teamtest.Key(t, e.Home, "alice"), teamtest.Key(t, e.Home, "bob")
-	run(t, e, "INSERT INTO tasks(id, title, owner, opened_by, created_at, queued_by, pr) VALUES(1, 'ship', '"+alice+"', 'p1', 1, 'p1', 7)")
-	run(t, e, "INSERT INTO tasks(id, title, owner, opened_by, created_at, queued_by, pr) VALUES(2, 'ship', '"+bob+"', 'p1', 1, 'p1', 7)")
+	run(t, e, "INSERT INTO tasks(id, title, owner, opened_by, created_at, queued_by, pr) VALUES(1, 'ship', ?, 'p1', 1, 'p1', 7)", alice)
+	run(t, e, "INSERT INTO tasks(id, title, owner, opened_by, created_at, queued_by, pr) VALUES(2, 'ship', ?, 'p1', 1, 'p1', 7)", bob)
 	gh := &fakeGh{t: t, views: map[string]string{"acme/app#7": recordedPull("OPEN", "")}}
 	e.GitHub = gh.reader()
 	if got := taskPRRead(t, e, 1); got["repo"] != "acme/app" || got["state"] != "open" || got["unavailable"] != nil {
@@ -299,8 +299,8 @@ func nameOwnMachine(t *testing.T, e *Env, name string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	run(t, e, "INSERT INTO devices(id, person, name, token_hash, created) VALUES('dev_own', 'p1', '"+name+"', 'h', 1)")
-	run(t, e, "INSERT INTO nodes(id, joined_at, last_seen, device) VALUES('"+id+"', 1, 1, 'dev_own')")
+	run(t, e, "INSERT INTO devices(id, person, name, token_hash, created) VALUES('dev_own', 'p1', ?, 'h', 1)", name)
+	run(t, e, "INSERT INTO nodes(id, joined_at, last_seen, device) VALUES(?, 1, 1, 'dev_own')", id)
 }
 
 // One read of a pull request serves everyone: what a gate just read is what the card shows, with no second call, and a gate reads
@@ -341,7 +341,7 @@ func TestAPullRequestOnAnotherHostIsReadByItsHostOrSaidUnread(t *testing.T) {
 		}
 	}
 	alice := teamtest.Key(t, e.Home, "alice")
-	run(t, e, "INSERT INTO tasks(id, title, owner, opened_by, created_at, queued_by, pr) VALUES(1, 'ship', '"+alice+"', 'p1', 1, 'p1', 4)")
+	run(t, e, "INSERT INTO tasks(id, title, owner, opened_by, created_at, queued_by, pr) VALUES(1, 'ship', ?, 'p1', 1, 'p1', 4)", alice)
 	run(t, e, "INSERT INTO tasks(id, title, owner, opened_by, created_at, queued_by, pr, pr_repo) VALUES(2, 'ship', 'bob', 'p1', 1, 'p1', 4, 'git.corp.example/team/app')")
 	var asked []string
 	e.GitLab = &watch.GitLab{Run: func(_ context.Context, args ...string) ([]byte, error) {

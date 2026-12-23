@@ -87,7 +87,7 @@ func TestAClosedAgentsQueuedLineSaysWhyThroughTheRealComposition(t *testing.T) {
 	}
 	// nothing is left to wake it for: the one request is settled
 	os.Remove(filepath.Join(teamtest.AccountDir(t, home, "a1"), "status.json"))
-	if _, err := d.Exec("UPDATE requests SET state = 'answered' WHERE target = '" + alice + "'"); err != nil {
+	if _, err := d.Exec("UPDATE requests SET state = 'answered' WHERE target = ?", alice); err != nil {
 		t.Fatal(err)
 	}
 	// the composition's answers are the lifecycle's own
@@ -153,7 +153,7 @@ func TestTheTriggerOfAClosedAgentWhoseWakeIsWalledIsTheWaitTheDaemonPrints(t *te
 	if got := said(); got != want {
 		t.Fatalf("agents.list: %v, want %q", got, want)
 	}
-	if _, err := d.Exec("UPDATE requests SET state = 'answered' WHERE target = '" + alice + "'"); err != nil {
+	if _, err := d.Exec("UPDATE requests SET state = 'answered' WHERE target = ?", alice); err != nil {
 		t.Fatal(err)
 	}
 	if got := said(); got != nil {

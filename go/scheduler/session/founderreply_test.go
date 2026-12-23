@@ -8,6 +8,7 @@ import (
 
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/kit/actor"
+	"github.com/handline/handline/go/kit/sqltext"
 	"github.com/handline/handline/go/kit/storetest"
 )
 
@@ -26,11 +27,9 @@ func newFounderStops(t *testing.T) *founderStops {
 	return &founderStops{t: t, d: d, e: &Env{DB: d, Home: t.TempDir()}}
 }
 
-func (f *founderStops) exec(q string, args ...any) {
+func (f *founderStops) exec(q sqltext.SQL, args ...any) {
 	f.t.Helper()
-	if _, err := f.d.Exec(q, args...); err != nil {
-		f.t.Fatal(err)
-	}
+	storetest.Exec(f.t, f.d, q, args...)
 }
 
 func (f *founderStops) typed(landed int64) int64 {

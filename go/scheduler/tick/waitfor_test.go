@@ -59,7 +59,8 @@ func (o *openingBetween) Query(query string, args ...any) (*sql.Rows, error) {
 		tid := must(db.NewTask(o.Q, "new", actor.OwnerKey, "a", 0, db.DefaultPriority, "report", 0, ""))
 		check(db.AddBlock(o.Q, o.waiter, tid))
 	}
-	return o.Q.Query(query, args...)
+	// Forwards the text of a caller whose own call the lint already checked.
+	return o.Q.Query(query, args...) //nolint:gocritic
 }
 
 // A task opened with its wait while the wait-for check reads is no wait on a task that does not exist.

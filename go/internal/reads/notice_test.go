@@ -10,6 +10,7 @@ import (
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/internal/settingsreg"
 	"github.com/handline/handline/go/kit/paths"
+	"github.com/handline/handline/go/kit/sqltext"
 	"github.com/handline/handline/go/scheduler/sysres"
 )
 
@@ -17,7 +18,7 @@ import (
 // other, a prompt, a question in a comment, a story, and the disk warning.
 func seedNotices(t *testing.T, e *Env) {
 	t.Helper()
-	for _, q := range []string{
+	for _, q := range []sqltext.SQL{
 		"INSERT INTO workspaces(id, name, folder, created_at) VALUES(1, 'handline', '', 0), (2, 'harbor', '', 0)",
 		"INSERT INTO agents(id, workspace, name, owner, created_at) VALUES(8, 1, 'ui', 'p1', 0), (67, 2, 'build-2', 'p1', 0)",
 		"INSERT INTO tasks(id, title, owner, opened_by, created_at, queued_by) VALUES(10788, 'Feedback endpoint: make the in-app note arrive', 'a67', 'a2', 1, 'a2')",

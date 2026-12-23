@@ -13,6 +13,7 @@ import (
 	"github.com/handline/handline/go/data/team/teamtest"
 	"github.com/handline/handline/go/internal/settingsreg"
 	"github.com/handline/handline/go/kit/actor"
+	"github.com/handline/handline/go/kit/sqltext"
 	"github.com/handline/handline/go/protocol/devices"
 	"github.com/handline/handline/go/protocol/rpc"
 )
@@ -617,9 +618,9 @@ func TestSettingSetSwitchesAMachineAndSetsItsCPULimit(t *testing.T) {
 func TestAPersonsAccountSplitIsSetOnlyByThem(t *testing.T) {
 	t.Parallel()
 	r := newRig(t)
-	for _, q := range []string{"INSERT INTO people(id, display_name, role, created_at) VALUES(2, 'Mina', 'member', 0)",
+	for _, q := range []sqltext.SQL{"INSERT INTO people(id, display_name, role, created_at) VALUES(2, 'Mina', 'member', 0)",
 		"INSERT INTO accounts(name, owner, created_at) VALUES('mine', '" + actor.OwnerKey + "', 0), ('hers', 'p2', 0)"} {
-		if _, err := r.db.Exec(q); err != nil {
+		if _, err := r.db.Exec(string(q)); err != nil {
 			t.Fatal(err)
 		}
 	}

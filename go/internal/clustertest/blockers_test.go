@@ -12,6 +12,7 @@ import (
 	"github.com/handline/handline/go/internal/cluster"
 	"github.com/handline/handline/go/kit/joined"
 	"github.com/handline/handline/go/kit/paths"
+	"github.com/handline/handline/go/kit/storetest"
 )
 
 // The agent CLIs onlyCLIs puts on the PATH: one that says nothing, and one whose usage answer is that its login is refused.
@@ -93,11 +94,8 @@ func board(t *testing.T, c *cluster.Cluster) *sql.DB {
 func agentOn(t *testing.T, c *cluster.Cluster, id int, vendor, node string) {
 	t.Helper()
 	q := board(t, c)
-	for _, s := range []string{
-		fmt.Sprintf("INSERT INTO workspaces(id, name, folder, created_at, machine) VALUES(%d, 'shop%d', '%s', 1, '%s')", id, id, t.TempDir(), node),
-		fmt.Sprintf("INSERT INTO agents(id, workspace, name, owner, created_at, vendor) VALUES(%d, %d, 'bob%d', 'p1', 1, '%s')", id, id, id, vendor),
-	} {
-		if _, err := q.Exec(s); err != nil {
+	for _, s := range []storetest.Stmt{storetest.Q("INSERT INTO workspaces(id, name, folder, created_at, machine) VALUES(?, 'shop' || ? || '', ?, 1, ?)", id, id, t.TempDir(), node), storetest.Q("INSERT INTO agents(id, workspace, name, owner, created_at, vendor) VALUES(?, ?, 'bob' || ? || '', 'p1', 1, ?)", id, id, id, vendor)} {
+		if _, err := q.Exec(string(s.Text), s.Args...); err != nil {
 			t.Fatalf("%s: %v", s, err)
 		}
 	}

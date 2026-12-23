@@ -10,15 +10,16 @@ import (
 	"github.com/handline/handline/go/accounts/ghlogin"
 	"github.com/handline/handline/go/data/github"
 	"github.com/handline/handline/go/internal/runner"
+	"github.com/handline/handline/go/kit/sqltext"
 )
 
 // A runner's heartbeat names who is connected to GitHub there, which a launch there reads; a removed person it names is one to drop there.
 func TestARunnersHeartbeatNamesWhoIsConnectedToGitHubThere(t *testing.T) {
 	r := registry(t)
-	for _, q := range []string{"INSERT OR IGNORE INTO people(id, display_name, role, created_at) VALUES(1, 'Owner', 'owner', 0)",
+	for _, q := range []sqltext.SQL{"INSERT OR IGNORE INTO people(id, display_name, role, created_at) VALUES(1, 'Owner', 'owner', 0)",
 		"INSERT INTO people(id, display_name, role, created_at, removed_at) VALUES(2, 'Kim', 'member', 0, 1)",
 		"INSERT INTO people(id, display_name, role, created_at) VALUES(3, 'Lee', 'member', 0)"} {
-		if _, err := r.DB.Exec(q); err != nil {
+		if _, err := r.DB.Exec(string(q)); err != nil {
 			t.Fatal(err)
 		}
 	}

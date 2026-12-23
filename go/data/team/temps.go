@@ -5,7 +5,6 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"slices"
 	"strconv"
 	"strings"
 
@@ -17,14 +16,10 @@ import (
 // Temps (go/internal/temps): the rows of a temp, a seat of an agent that takes a task that came to it while busy. A seat stays once its task
 // is over, idle (agents.hired_for unset), for the agent's next hire.
 
-// notCopied are the agents columns a temp does not take from the agent it is hired from: its own identity, its team, and every setting
-// but its look: a temp's team and settings are read from its agent's row (seatOwn).
-func notCopied(col string) bool {
-	if _, setting := settingColumn(col); setting {
-		return col != "look"
-	}
-	return slices.Contains([]string{"id", "name", "created_at", "hired_from", "hired_for", "team"}, col)
-}
+// copiedAgentColumns are the agents columns a temp takes from the agent it is hired from: its workspace, owner, role and folder, and
+// its look. Not its own identity or team, nor any other setting: a temp's team and settings are read from its agent's row (seatOwn).
+// The agents table's other columns are named in TestSeatColumnsAreEveryAgentColumn, so a new column is put on one side or the other.
+var copiedAgentColumns = []sqltext.SQL{"workspace", "owner", "role", "folder", "look"}
 
 // NewSeat adds a seat of agent origin (its key), idle, and is its key. It has the workspace, owner, role and folder of origin's row and
 // origin's look; its number is the lowest no agent of the workspace is called by.
@@ -42,13 +37,8 @@ func NewSeat(q db.Q, origin string, now int64) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	cols, err := agentColumns(q)
-	if err != nil {
-		return "", err
-	}
-	copied := slices.DeleteFunc(cols, notCopied)
-	list := strings.Join(copied, ", ")
-	res, err := q.Exec("INSERT INTO agents(name, created_at, hired_from, "+list+") SELECT ?, ?, ?, "+list+" FROM agents WHERE id = ?",
+	list := sqltext.Join(copiedAgentColumns, ", ")
+	res, err := q.Exec(string("INSERT INTO agents(name, created_at, hired_from, "+list+") SELECT ?, ?, ?, "+list+" FROM agents WHERE id = ?"),
 		name+"-"+strconv.Itoa(n), now, origin, id)
 	if err != nil {
 		return "", err
@@ -86,10 +76,6 @@ func nextTempNumber(q db.Q, ws int64, name string) (int, error) {
 	return n, nil
 }
 
-func agentColumns(q db.Q) ([]string, error) {
-	return textColumn(q, "SELECT name FROM pragma_table_info('agents')")
-}
-
 // Temps are the temps on the roster (no person's seat), by key, each with the key of the agent it was hired from.
 func Temps(q db.Q) (map[string]string, error) {
 	rows, err := q.Query(string("SELECT a.id, a.hired_from FROM agents a WHERE " + TempSQL("a")))
@@ -112,11 +98,11 @@ func Temps(q db.Q) (map[string]string, error) {
 // SetHiredFor marks seat, idle, at work on task tid, or idle with tid 0; an error when seat is no seat or, for a tid, not idle.
 func SetHiredFor(q db.Q, seat string, tid int64) error {
 	_, id, _ := actor.Parse(seat)
-	query, args := "UPDATE agents SET hired_for = NULL WHERE id = ? AND hired_from IS NOT NULL", []any{id}
+	query, args := sqltext.SQL("UPDATE agents SET hired_for = NULL WHERE id = ? AND hired_from IS NOT NULL"), []any{id}
 	if tid != 0 {
 		query, args = "UPDATE agents SET hired_for = ? WHERE id = ? AND hired_from IS NOT NULL AND hired_for IS NULL", []any{tid, id}
 	}
-	res, err := q.Exec(query, args...)
+	res, err := q.Exec(string(query), args...)
 	if err != nil {
 		return err
 	}

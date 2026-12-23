@@ -9,6 +9,7 @@ import (
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/states"
 	"github.com/handline/handline/go/internal/prompts"
+	"github.com/handline/handline/go/kit/sqltext"
 	"github.com/handline/handline/go/kit/timefmt"
 	"github.com/handline/handline/go/scheduler/loadgate"
 	"github.com/handline/handline/go/scheduler/pause"
@@ -44,12 +45,12 @@ func TestEachAgentIsServedWithItsStateAndReason(t *testing.T) {
 		}
 		return ""
 	}
-	for _, s := range []string{
+	for _, s := range []sqltext.SQL{
 		"INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES(1, 'mine', 'held', 'm', 1), (2, 'theirs', 'other', 'm', 1)",
 		"INSERT INTO task_blocks(task_id, blocks_on, created_at) VALUES(1, 2, 1)",
 		"UPDATE agent_state SET current_task = 1 WHERE agent = 'held'",
 	} {
-		if _, err := r.env.Q.Exec(s); err != nil {
+		if _, err := r.env.Q.Exec(string(s)); err != nil {
 			t.Fatal(err)
 		}
 	}

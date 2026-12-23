@@ -6,6 +6,7 @@ import (
 
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/kit/actor"
+	"github.com/handline/handline/go/kit/sqltext"
 )
 
 // MovingWorkspace is a workspace as a move to another machine reads it: its machine ("" for none named) and its folders' columns.
@@ -17,11 +18,11 @@ type MovingWorkspace struct {
 
 // WorkspaceToMove is the workspace ws names (its key or its name); found false when there is none.
 func WorkspaceToMove(q db.Q, ws string) (w MovingWorkspace, found bool, err error) {
-	query, arg := "SELECT id, name, COALESCE(machine, ''), folder, added_folders FROM workspaces WHERE name = ?", any(ws)
+	query, arg := sqltext.SQL("SELECT id, name, COALESCE(machine, ''), folder, added_folders FROM workspaces WHERE name = ?"), any(ws)
 	if k, n, ok := actor.Parse(ws); ok && k == actor.Workspace {
 		query, arg = "SELECT id, name, COALESCE(machine, ''), folder, added_folders FROM workspaces WHERE id = ?", n
 	}
-	err = q.QueryRow(query, arg).Scan(&w.ID, &w.Name, &w.Machine, &w.Folder, &w.AddedFolders)
+	err = q.QueryRow(string(query), arg).Scan(&w.ID, &w.Name, &w.Machine, &w.Folder, &w.AddedFolders)
 	if errors.Is(err, sql.ErrNoRows) {
 		return w, false, nil
 	}

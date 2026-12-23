@@ -14,15 +14,21 @@ func bareBool(m dsl.Matcher) {
 }
 
 // Query text is written in the code: a constant, or string(x) with x a sqltext.SQL. A value joined into a query is the way in for
-// injection, and the type makes the join visible at the call. A conversion of run-time text to SQL needs a nolint and its reason.
-// The Context forms are checked on any receiver (a *sql.Conn has no Exec), the others on what implements db.Q.
+// injection, and the type makes the join visible at the call. Only the sqltext package converts run-time text.
+// Any receiver is checked: a narrow interface or a helper (storetest.Exec) takes query text too, and every method named Exec, Query
+// or QueryRow in the tree is a SQL one; a package function (syscall.Exec) is not, and nor is a call on a database/sql/driver value,
+// which is the layer below: a test driver that wraps another passes on the text it was given.
 func queryText(m dsl.Matcher) {
+	notDriver := func(v dsl.Var) bool {
+		return !v.Type.Is("driver.Conn") && !v.Type.Is("driver.ConnPrepareContext") && !v.Type.Is("driver.QueryerContext") &&
+			!v.Type.Is("driver.ExecerContext") && !v.Type.Is("driver.Queryer") && !v.Type.Is("driver.Execer")
+	}
 	m.Match(`$q.Exec($query, $*_)`, `$q.Query($query, $*_)`, `$q.QueryRow($query, $*_)`, `$q.Prepare($query)`).
-		Where(m["q"].Type.Implements("github.com/handline/handline/go/data/db.Q") && m["query"].Type.Is("string") && !m["query"].Const &&
+		Where(!m["q"].Object.Is("PkgName") && notDriver(m["q"]) && m["query"].Type.Is("string") && !m["query"].Const &&
 			!(m["query"].Node.Is("CallExpr") && m["query"].Text.Matches(`^string\(`))).
 		Report(`query text must be a constant or string(sqltext.SQL): a value is passed as an argument, not joined in`)
 	m.Match(`$q.ExecContext($_, $query, $*_)`, `$q.QueryContext($_, $query, $*_)`, `$q.QueryRowContext($_, $query, $*_)`, `$q.PrepareContext($_, $query)`).
-		Where(m["query"].Type.Is("string") && !m["query"].Const &&
+		Where(notDriver(m["q"]) && m["query"].Type.Is("string") && !m["query"].Const &&
 			!(m["query"].Node.Is("CallExpr") && m["query"].Text.Matches(`^string\(`))).
 		Report(`query text must be a constant or string(sqltext.SQL): a value is passed as an argument, not joined in`)
 }

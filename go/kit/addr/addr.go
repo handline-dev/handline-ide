@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/handline/handline/go/kit/actor"
+	"github.com/handline/handline/go/kit/sqltext"
 )
 
 // Q is what the lookups read: a *sql.DB or a *sql.Tx.
@@ -97,7 +98,7 @@ func Resolve(q Q, c Who, word string) (string, error) {
 		}
 	}
 	try := []struct {
-		query string
+		query sqltext.SQL
 		args  []any
 		kind  actor.Kind
 	}{
@@ -109,7 +110,7 @@ func Resolve(q Q, c Who, word string) (string, error) {
 	}
 	for _, t := range try {
 		var id int64
-		err := q.QueryRow(t.query, t.args...).Scan(&id)
+		err := q.QueryRow(string(t.query), t.args...).Scan(&id)
 		if err == nil {
 			return actor.Key(t.kind, id), nil
 		}
@@ -144,7 +145,7 @@ func ownerOf(q Q, c Who) (string, error) {
 }
 
 func exists(q Q, k actor.Kind, id int64) (bool, error) {
-	table := map[actor.Kind]string{actor.Person: "people", actor.Workspace: "workspaces", actor.Agent: "agents", actor.Account: "accounts"}[k]
+	table := map[actor.Kind]sqltext.SQL{actor.Person: "people", actor.Workspace: "workspaces", actor.Agent: "agents", actor.Account: "accounts"}[k]
 	switch {
 	case k == actor.Reserved:
 		return true, nil
@@ -156,15 +157,15 @@ func exists(q Q, k actor.Kind, id int64) (bool, error) {
 		return false, nil
 	}
 	var n int
-	err := q.QueryRow("SELECT COUNT(*) FROM "+table+" WHERE id = ?", id).Scan(&n)
+	err := q.QueryRow(string("SELECT COUNT(*) FROM "+table+" WHERE id = ?"), id).Scan(&n)
 	return n > 0, err
 }
 
 // refusal says word names no one, and which words c may use instead.
 func refusal(q Q, c Who, word string) error {
 	var agents, workspaces, handles []string
-	read := func(into *[]string, query string, args ...any) error {
-		rows, err := q.Query(query, args...)
+	read := func(into *[]string, query sqltext.SQL, args ...any) error {
+		rows, err := q.Query(string(query), args...)
 		if err != nil {
 			return err
 		}

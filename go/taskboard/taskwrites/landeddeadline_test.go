@@ -1,7 +1,6 @@
 package taskwrites
 
 import (
-	"fmt"
 	"testing"
 
 	"github.com/handline/handline/go/data/db"
@@ -27,7 +26,7 @@ func TestAGateOnALandingWatchesAWeek(t *testing.T) {
 		if gate == nil {
 			gate = res["task"]
 		}
-		return int64(count(t, sdb, fmt.Sprintf("SELECT timeout_at - sent_at FROM tasks WHERE id = %d", int64(gate.(float64)))))
+		return int64(count(t, sdb, "SELECT timeout_at - sent_at FROM tasks WHERE id = ?", int64(gate.(float64))))
 	}
 	landed := `,"task":9,"watch":{"vendor":"github","target":"o/r#7","until":"landed"}`
 	if got := box("task.wait", landed); got != 604800 {

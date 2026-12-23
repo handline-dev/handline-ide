@@ -14,6 +14,7 @@ import (
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/states"
 	"github.com/handline/handline/go/internal/prompts"
+	"github.com/handline/handline/go/kit/sqltext"
 	"github.com/handline/handline/go/kit/storetest"
 	"github.com/handline/handline/go/scheduler/procload"
 )
@@ -250,13 +251,13 @@ func TestDoingIsTheRunningTurnsToolCallAndNullAtRest(t *testing.T) {
 // one is null.
 func TestTaskIsOnlyTheTaskTheAgentHoldsInDoing(t *testing.T) {
 	r := newRig(t, "queued", "doing", "blocked", "ended")
-	for _, sql := range []string{
+	for _, sql := range []sqltext.SQL{
 		"INSERT INTO tasks(id, title, owner, opened_by, created_at, sent_at, done_evidence) VALUES" +
 			"(1, 'q', 'queued', 'm', 1, NULL, NULL), (2, 'd', 'doing', 'm', 1, 1, NULL), (3, 'b', 'blocked', 'm', 1, 1, NULL)," +
 			"(4, 'e', 'ended', 'm', 1, 1, 'PASS'), (5, 'other', 'm', 'm', 1, NULL, NULL)",
 		"INSERT INTO task_blocks(task_id, blocks_on, created_at) VALUES(3, 5, 1)",
 	} {
-		if _, err := r.env.Q.Exec(sql); err != nil {
+		if _, err := r.env.Q.Exec(string(sql)); err != nil {
 			t.Fatal(err)
 		}
 	}

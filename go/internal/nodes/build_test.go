@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/handline/handline/go/internal/runner"
+	"github.com/handline/handline/go/kit/sqltext"
 	"github.com/handline/handline/go/protocol/rpc"
 )
 
@@ -37,9 +38,9 @@ func TestTheMastersBuildIsOfferedToTheOwnersMachineOrOnUpdate(t *testing.T) {
 	r := registry(t)
 	now := time.Now()
 	r.SetClock(func() time.Time { return now })
-	for _, q := range []string{"INSERT OR IGNORE INTO people(id, display_name, role, created_at) VALUES(1, 'Ron', 'owner', 0), (2, 'Kim', 'member', 0)",
+	for _, q := range []sqltext.SQL{"INSERT OR IGNORE INTO people(id, display_name, role, created_at) VALUES(1, 'Ann', 'owner', 0), (2, 'Kim', 'member', 0)",
 		"UPDATE nodes SET person = 1 WHERE id = 'n1'"} {
-		if _, err := r.DB.Exec(q); err != nil {
+		if _, err := r.DB.Exec(string(q)); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -85,9 +86,9 @@ func TestALentMacsAppInstallsTheMastersReleaseAndFollowsIt(t *testing.T) {
 	r := registry(t)
 	now := time.Now()
 	r.SetClock(func() time.Time { return now })
-	for _, q := range []string{"INSERT OR IGNORE INTO people(id, display_name, role, created_at) VALUES(1, 'Ron', 'owner', 0), (2, 'Kim', 'member', 0)",
+	for _, q := range []sqltext.SQL{"INSERT OR IGNORE INTO people(id, display_name, role, created_at) VALUES(1, 'Ann', 'owner', 0), (2, 'Kim', 'member', 0)",
 		"UPDATE nodes SET person = 2 WHERE id = 'n1'"} {
-		if _, err := r.DB.Exec(q); err != nil {
+		if _, err := r.DB.Exec(string(q)); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -153,9 +154,9 @@ func TestALentMacNeverGoesBackAndFollowsTheMastersReleaseByItself(t *testing.T) 
 	r := registry(t)
 	now := time.Now()
 	r.SetClock(func() time.Time { return now })
-	for _, q := range []string{"INSERT OR IGNORE INTO people(id, display_name, role, created_at) VALUES(2, 'Kim', 'member', 0)",
+	for _, q := range []sqltext.SQL{"INSERT OR IGNORE INTO people(id, display_name, role, created_at) VALUES(2, 'Kim', 'member', 0)",
 		"UPDATE nodes SET person = 2 WHERE id = 'n1'"} {
-		if _, err := r.DB.Exec(q); err != nil {
+		if _, err := r.DB.Exec(string(q)); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -193,9 +194,9 @@ func TestALentMacNeverGoesBackAndFollowsTheMastersReleaseByItself(t *testing.T) 
 func TestTheMainPersonsMacsInstallTheMainsReleaseWindowsOpenOrNot(t *testing.T) {
 	r := registry(t)
 	r.Self = "main"
-	for _, q := range []string{"INSERT OR IGNORE INTO people(id, display_name, role, created_at) VALUES(1, 'Ann', 'owner', 0), (2, 'Kim', 'member', 0), (3, 'Lee', 'owner', 0)",
+	for _, q := range []sqltext.SQL{"INSERT OR IGNORE INTO people(id, display_name, role, created_at) VALUES(1, 'Ann', 'owner', 0), (2, 'Kim', 'member', 0), (3, 'Lee', 'owner', 0)",
 		"INSERT INTO nodes(id, joined_at) VALUES('main', 0)", "UPDATE nodes SET person = 1 WHERE id = 'n1'"} {
-		if _, err := r.DB.Exec(q); err != nil {
+		if _, err := r.DB.Exec(string(q)); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -218,7 +219,11 @@ func TestTheMainPersonsMacsInstallTheMainsReleaseWindowsOpenOrNot(t *testing.T) 
 		t.Fatalf("an app on the master's release: %q", got)
 	}
 	for _, c := range []struct{ person, want string }{{"2", runner.InstallIdle}, {"3", runner.InstallIdle}, {"NULL", runner.InstallDue}} {
-		if _, err := r.DB.Exec("UPDATE nodes SET person = " + c.person + " WHERE id = 'n1'"); err != nil {
+		var person any = c.person
+		if c.person == "NULL" {
+			person = nil
+		}
+		if _, err := r.DB.Exec("UPDATE nodes SET person = ? WHERE id = 'n1'", person); err != nil {
 			t.Fatal(err)
 		}
 		if got := install(behind); got != c.want {

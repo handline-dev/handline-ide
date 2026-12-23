@@ -16,6 +16,7 @@ import (
 	"github.com/handline/handline/go/data/team/teamtest"
 	"github.com/handline/handline/go/kit/actor"
 	"github.com/handline/handline/go/kit/addr"
+	"github.com/handline/handline/go/kit/sqltext"
 	"github.com/handline/handline/go/kit/store"
 	"github.com/handline/handline/go/kit/storetest"
 	"github.com/handline/handline/go/protocol/rpc"
@@ -116,10 +117,10 @@ func (r *rig) refusedWith(m map[string]any, gate string) {
 	}
 }
 
-func (r *rig) count(q string, args ...any) int {
+func (r *rig) count(q sqltext.SQL, args ...any) int {
 	r.t.Helper()
 	var n int
-	if err := r.db.QueryRow(q, args...).Scan(&n); err != nil {
+	if err := r.db.QueryRow(string(q), args...).Scan(&n); err != nil {
 		r.t.Fatal(err)
 	}
 	return n

@@ -38,8 +38,8 @@ func newSendBackFixture(t *testing.T) sendBackFixture {
 	}
 	for id := 1; id <= 4; id++ {
 		commit(id, fmt.Sprintf("go/p%d.go", id))
-		exec(t, d, fmt.Sprintf("INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES(%d, 'part', %q, 'gp', 1)", id, worker),
-			fmt.Sprintf(`INSERT INTO events(ts, agent, kind, payload) VALUES(1, 'gp', 'task_new', '{"task_id": %d, "draft": true}')`, id))
+		execArgs(t, d, "INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES(?, 'part', ?, 'gp', 1)", id, worker)
+		execArgs(t, d, `INSERT INTO events(ts, agent, kind, payload) VALUES(1, 'gp', 'task_new', '{"task_id": ' || ? || ', "draft": true}')`, id)
 	}
 	f := &fakeTeller{db: d}
 	as := writesAs(t, d, home, f)
@@ -66,7 +66,7 @@ func newSendBackFixture(t *testing.T) sendBackFixture {
 		return "", errText(res)
 	}
 	owns := func(task int, agent string) bool {
-		return count(t, d, fmt.Sprintf("SELECT COUNT(*) FROM tasks WHERE id = %d AND owner = %q", task, agent)) == 1
+		return count(t, d, "SELECT COUNT(*) FROM tasks WHERE id = ? AND owner = ?", task, agent) == 1
 	}
 
 	return sendBackFixture{d: d, as: as, worker: worker, other: other, lander: lander, finish: finish, review: review,
@@ -96,8 +96,7 @@ func TestAssigningATaskThatWaitsOnTheFounderSendsItBack(t *testing.T) {
 		!strings.Contains(given, "the badge overlaps"+r.Delivery+"\n\nContinue on it or start over") {
 		t.Errorf("the picked agent is not given the note and the finished change: %q", given)
 	}
-	if count(t, d, fmt.Sprintf("SELECT COUNT(*) FROM requests WHERE target = %q AND kind = 'say' AND body LIKE "+
-		"'T1 sent back by <@p1>, 1× (comment %%), and given to %%: the badge overlaps'", worker)) != 1 {
+	if count(t, d, "SELECT COUNT(*) FROM requests WHERE target = ? AND kind = 'say' AND body LIKE "+"'T1 sent back by <@p1>, 1× (comment %), and given to %: the badge overlaps'", worker) != 1 {
 		t.Error("the finisher is not told once")
 	}
 

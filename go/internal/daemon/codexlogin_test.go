@@ -34,7 +34,7 @@ func TestACodexLoginOnARunnerEndsItsSeatsWait(t *testing.T) {
 	teamtest.Set(t, mhome, "bob", "vendor", "codex")
 	bob := teamtest.Key(t, mhome, "bob")
 	storetest.Exec(t, master.db, "INSERT INTO people(id, display_name, role, created_at) VALUES(2, 'Kim', 'member', 0)")
-	storetest.Exec(t, master.db, "UPDATE workspaces SET machine = '"+node+"' WHERE id = (SELECT workspace FROM agents WHERE 'a' || id = '"+bob+"')")
+	storetest.Exec(t, master.db, "UPDATE workspaces SET machine = ? WHERE id = (SELECT workspace FROM agents WHERE 'a' || id = ?)", node, bob)
 	seat, err := team.SeatFor(master.db, bob, "p2", 1)
 	if err != nil {
 		t.Fatal(err)
@@ -169,7 +169,7 @@ func TestARemovedAccountIsLoggedOutOnItsRunner(t *testing.T) {
 
 	// A login begun in a folder with one left in it logs that out first.
 	again := login("again")
-	storetest.Exec(t, master.db, "INSERT INTO cursors(name, row_id, updated) VALUES('runner_logout:"+node+"/"+filepath.Base(again)+"', 1, 0)")
+	storetest.Exec(t, master.db, "INSERT INTO cursors(name, row_id, updated) VALUES(?, 1, 0)", "runner_logout:"+node+"/"+filepath.Base(again))
 	l, err := nodes.Logins{R: master.nodes}.Start(node, "again", "codex")
 	if err != nil {
 		t.Fatal(err)

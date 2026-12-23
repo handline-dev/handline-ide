@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/handline/handline/go/kit/actor"
+	"github.com/handline/handline/go/kit/sqltext"
 	"github.com/handline/handline/go/kit/store"
 )
 
@@ -110,13 +111,35 @@ func Main(m *testing.M, blank []string, onStart func()) {
 	os.Exit(code)
 }
 
-// Exec runs q on d, failing the test when it fails.
+// Stmt is a statement with its arguments, for a list of seed statements some of which bind a value.
+type Stmt struct {
+	Text sqltext.SQL
+	Args []any
+}
+
+// Q is the statement text with its arguments.
+func Q(text sqltext.SQL, args ...any) Stmt { return Stmt{text, args} }
+
+// String is the statement's text, for a failure message.
+func (s Stmt) String() string { return string(s.Text) }
+
+// Exec runs q, with its arguments, on d, failing the test when it fails.
 func Exec(t testing.TB, d interface {
 	Exec(string, ...any) (sql.Result, error)
-}, q string) {
+}, q sqltext.SQL, args ...any) {
 	t.Helper()
-	if _, err := d.Exec(q); err != nil {
+	if _, err := d.Exec(string(q), args...); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// ExecAll runs each statement on d in order, failing the test on the first that fails.
+func ExecAll(t testing.TB, d interface {
+	Exec(string, ...any) (sql.Result, error)
+}, stmts ...Stmt) {
+	t.Helper()
+	for _, s := range stmts {
+		Exec(t, d, s.Text, s.Args...)
 	}
 }
 

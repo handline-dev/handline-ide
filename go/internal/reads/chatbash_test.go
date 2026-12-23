@@ -60,8 +60,7 @@ func (r *bashRig) sent(id, typed, landed int64) {
 	if landed != 0 {
 		l = fmt.Sprint(landed)
 	}
-	run(r.t, r.e, fmt.Sprintf("INSERT INTO requests(id, ts, requester, target, body, state, kind, ref, typed_at, typed_session, landed_at, edge_ok) "+
-		"VALUES(%d, %d, 'p1', 'bob', '!x', 'landed', 'say', 'r%d', %d, '%s', %s, 1)", id, typed, id, typed, bashSession, l))
+	run(r.t, r.e, "INSERT INTO requests(id, ts, requester, target, body, state, kind, ref, typed_at, typed_session, landed_at, edge_ok) VALUES(?, ?, 'p1', 'bob', '!x', 'landed', 'say', 'r' || ? || '', ?, ?, ?, 1)", id, typed, id, typed, bashSession, l)
 }
 
 func (r *bashRig) items() []map[string]any {

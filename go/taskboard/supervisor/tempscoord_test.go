@@ -15,6 +15,7 @@ import (
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/kit/actor"
 	"github.com/handline/handline/go/kit/paths"
+	"github.com/handline/handline/go/kit/sqltext"
 	"github.com/handline/handline/go/taskboard/attachments"
 )
 
@@ -224,8 +225,8 @@ func TestATempsDoneOnTheFoundersTaskIsRefused(t *testing.T) {
 	done := func(id string) string {
 		return fmt.Sprintf(`{"task":%d,"evidence":"fixed","request_id":%q}`, second, id)
 	}
-	for i, set := range []string{"UPDATE tasks SET reporter = ? WHERE id = ?", "UPDATE tasks SET reporter = NULL, owner = ? WHERE id = ?"} {
-		_, err := r.DB.Exec(set, actor.OwnerKey, second)
+	for i, set := range []sqltext.SQL{"UPDATE tasks SET reporter = ? WHERE id = ?", "UPDATE tasks SET reporter = NULL, owner = ? WHERE id = ?"} {
+		_, err := r.DB.Exec(string(set), actor.OwnerKey, second)
 		r.must(err)
 		r.refusedCall(seat, "task.done", done(fmt.Sprint(i)), fmt.Sprintf("reports to lead only: hand T%d to it", second))
 	}

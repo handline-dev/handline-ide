@@ -77,7 +77,7 @@ func TestACommentAnswersWhileTheSessionItWakesIsStillStarting(t *testing.T) {
 		t.Fatalf("%v", m)
 	}
 	var n int
-	r.must(r.DB.QueryRow(r.sql("SELECT COUNT(*) FROM requests WHERE target = 'bob' AND kind = 'say' AND state = 'queued' AND delivered_at IS NULL")).Scan(&n))
+	r.must(r.row("SELECT COUNT(*) FROM requests WHERE target = 'bob' AND kind = 'say' AND state = 'queued' AND delivered_at IS NULL").Scan(&n))
 	if n != 1 {
 		t.Fatalf("%d tells are kept, want 1", n)
 	}

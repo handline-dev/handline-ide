@@ -14,6 +14,7 @@ import (
 	"github.com/handline/handline/go/internal/nodes"
 	"github.com/handline/handline/go/internal/placement"
 	"github.com/handline/handline/go/internal/runner"
+	"github.com/handline/handline/go/kit/storetest"
 	"github.com/handline/handline/go/taskboard/supervisor"
 )
 
@@ -83,10 +84,11 @@ func TestASeatsViewFollowsItsPersonsLogin(t *testing.T) {
 func TestASeatOnARunnerWaitsForALoginThere(t *testing.T) {
 	p, home, reg := runnerLoginRig(t)
 	bob := teamtest.Key(t, home, "bob")
-	for _, q := range []string{"INSERT INTO people(id, display_name, role, created_at) VALUES(2, 'Kim', 'member', 0)",
-		"INSERT INTO nodes(id, joined_at, working) VALUES('m0', 1, 1), ('r1', 2, 1)",
-		"UPDATE workspaces SET machine = 'r1' WHERE id = (SELECT workspace FROM agents WHERE 'a' || id = '" + bob + "')"} {
-		if _, err := p.db.Exec(q); err != nil {
+	for _, q := range []storetest.Stmt{
+		storetest.Q("INSERT INTO people(id, display_name, role, created_at) VALUES(2, 'Kim', 'member', 0)"),
+		storetest.Q("INSERT INTO nodes(id, joined_at, working) VALUES('m0', 1, 1), ('r1', 2, 1)"),
+		storetest.Q("UPDATE workspaces SET machine = 'r1' WHERE id = (SELECT workspace FROM agents WHERE 'a' || id = ?)", bob)} {
+		if _, err := p.db.Exec(string(q.Text), q.Args...); err != nil {
 			t.Fatal(err)
 		}
 	}

@@ -12,6 +12,7 @@ import (
 
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/internal/runner"
+	"github.com/handline/handline/go/kit/sqltext"
 	"github.com/handline/handline/go/kit/store"
 	"github.com/handline/handline/go/kit/storetest"
 	"github.com/handline/handline/go/protocol/rpc"
@@ -25,14 +26,14 @@ func registry(t *testing.T) *Registry {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { d.Close() })
-	for _, q := range []string{
+	for _, q := range []sqltext.SQL{
 		"INSERT INTO devices(id, person, name, token_hash, created) VALUES('dev_n1', 'p1', 'box', 'h1', 1)",
 		"INSERT INTO nodes(id, joined_at, working, device) VALUES('n1', 1, 1, 'dev_n1')",
 		"INSERT INTO node_sessions(agent, node, handle, opened_at) VALUES('bob', 'n1', '%1', 1)",
 		"INSERT INTO tasks(id, title, owner, opened_by, created_at, queued_by, sent_at) VALUES(1, 'one', 'bob', 'p1', 1, 'p1', 1)",
 		"INSERT INTO agent_state(agent, state, updated, current_task) VALUES('bob', 'RUNNING', 1, 1)",
 	} {
-		if _, err := d.Exec(q); err != nil {
+		if _, err := d.Exec(string(q)); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -167,9 +168,9 @@ func TestARunnersAccountsAreTheBoardsByEmail(t *testing.T) {
 		board[email], owner[b] = b, person
 		return b, nil
 	}
-	for _, q := range []string{"INSERT OR IGNORE INTO people(id, display_name, role, created_at) VALUES(1, 'Ron', 'owner', 0), (2, 'Kim', 'member', 0)",
+	for _, q := range []sqltext.SQL{"INSERT OR IGNORE INTO people(id, display_name, role, created_at) VALUES(1, 'Ann', 'owner', 0), (2, 'Kim', 'member', 0)",
 		"UPDATE nodes SET person = 1 WHERE id = 'n1'", "INSERT INTO nodes(id, joined_at, working, person) VALUES('n2', 1, 1, 1), ('n3', 1, 1, 2)"} {
-		if _, err := r.DB.Exec(q); err != nil {
+		if _, err := r.DB.Exec(string(q)); err != nil {
 			t.Fatal(err)
 		}
 	}

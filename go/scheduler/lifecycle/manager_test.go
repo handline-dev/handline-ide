@@ -14,6 +14,7 @@ import (
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/states"
 	"github.com/handline/handline/go/data/team"
+	"github.com/handline/handline/go/kit/sqltext"
 	"github.com/handline/handline/go/taskboard/supervisor"
 )
 
@@ -498,11 +499,11 @@ func TestARestartOwedIsFinishedByTheNextWakeAndBacksOff(t *testing.T) {
 // The wake prompt is a file no rpc renders: the names in it are written out for the agent reading it.
 func TestTheWakePromptWritesNamesOutForItsAgent(t *testing.T) {
 	m, _, _ := newManager(t)
-	for _, q := range []string{
+	for _, q := range []sqltext.SQL{
 		"INSERT INTO workspaces(id, name, folder, created_at) VALUES(1, 'shop', '', 0)",
 		"INSERT INTO agents(id, workspace, name, owner, created_at) VALUES(1, 1, 'lead', 'p1', 0), (2, 1, 'designer', 'p1', 0)",
 	} {
-		if _, err := m.Q.Exec(q); err != nil {
+		if _, err := m.Q.Exec(string(q)); err != nil {
 			t.Fatal(err)
 		}
 	}

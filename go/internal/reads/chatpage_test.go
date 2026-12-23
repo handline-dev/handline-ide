@@ -12,6 +12,7 @@ import (
 
 	"github.com/handline/handline/go/data/team/teamtest"
 	"github.com/handline/handline/go/protocol/rpc"
+	"github.com/handline/handline/go/kit/sqltext"
 )
 
 // pageRig is a chat of bob's: at writes a request of it, tool a step.
@@ -35,12 +36,12 @@ func newPageRig(t *testing.T) *pageRig {
 	return r
 }
 
-func (r *pageRig) request(id, at int64, from, to, kind, set string) {
+func (r *pageRig) request(id, at int64, from, to, kind string, set sqltext.SQL, args ...any) {
 	r.t.Helper()
 	run(r.t, r.e, "INSERT INTO requests(id, ts, requester, target, body, state, kind, typed_at, landed_at) VALUES(?, ?, ?, ?, ?, 'landed', ?, ?, ?)",
 		id, at, from, to, fmt.Sprint("m", id), kind, at, at)
 	if set != "" {
-		run(r.t, r.e, "UPDATE requests SET "+set+" WHERE id = ?", id)
+		run(r.t, r.e, "UPDATE requests SET "+set+" WHERE id = ?", append(args, id)...)
 	}
 }
 
@@ -130,7 +131,7 @@ func history(t *testing.T) *pageRig {
 	r.tool(500)
 	r.request(20, 250, "p1", r.bob, "say", "") // put back: an old time under a new number
 	r.tool(260)
-	r.request(10, 600, "p1", r.bob, "say", "body = '!x', typed_session = '"+bashSession+"', landed_at = 720")
+	r.request(10, 600, "p1", r.bob, "say", "body = '!x', typed_session = ?, landed_at = 720", bashSession)
 	r.request(11, 700, "p1", r.bob, "say", "")
 	r.ran("late", 710, "x", "out")
 	r.ran("term", 715, "typed at the terminal", "t")
@@ -269,7 +270,7 @@ func TestAReplyCarriesItsParentsFirstWords(t *testing.T) {
 	t.Parallel()
 	r := newPageRig(t)
 	long := strings.Repeat("가", parentMax+1)
-	r.request(1, 10, "p1", r.bob, "say", "body = '"+long+"'")
+	r.request(1, 10, "p1", r.bob, "say", "body = ?", long)
 	r.request(2, 20, r.bob, "p1", "say", "parent_id = 1")
 	r.request(3, 30, r.bob, r.ann, "say", "parent_id = 1") // whoever reads this one may not read p1's words
 	got := r.page(asPerson("p1", "owner"), map[string]any{})

@@ -2,11 +2,11 @@ package reads
 
 import (
 	"encoding/json"
-	"fmt"
 	"strconv"
 	"testing"
 
 	"github.com/handline/handline/go/data/team/teamtest"
+	"github.com/handline/handline/go/kit/storetest"
 )
 
 func TestAChatPageRunsAsManyStatementsHoweverManyMessagesItHas(t *testing.T) {
@@ -20,20 +20,8 @@ func TestAChatPageRunsAsManyStatementsHoweverManyMessagesItHas(t *testing.T) {
 	for k := 0; k < 30; k++ {
 		say, ask, give := 3*k+1, 3*k+2, 3*k+3
 		blocker, task := 2*k+1, 2*k+2
-		for _, q := range []string{
-			fmt.Sprintf("INSERT INTO requests(id, ts, requester, target, body, state, kind) VALUES(%d, %d, 'p1', '%s', 'look', 'queued', 'say')", say, say, bob),
-			fmt.Sprintf("INSERT INTO operations(id, kind, state, result_json, agent, created_at, updated_at) VALUES('send:%s:request:%d', 'send', 'queued', '{\"uuid\":\"u\"}', '%s', 1, 1)", bob, say, bob),
-			fmt.Sprintf(`INSERT INTO meta(name, value, updated) VALUES('run:%d:0', '{"block":"%d:0","terminal":"t","started":1,"state":"running"}', 1)`, say, say),
-			fmt.Sprintf(`INSERT INTO meta(name, value, updated) VALUES('refs:%d', '[{"path":"/tmp/a"}]', 1)`, say),
-			fmt.Sprintf(`INSERT INTO meta(name, value, updated) VALUES('attachments:%d', '[{"id":"img%d","mime":"image/png"}]', 1)`, say, say),
-			fmt.Sprintf("INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES(%d, 'blocker', '%s', 'p1', 1)", blocker, alice),
-			fmt.Sprintf("INSERT INTO tasks(id, title, owner, opened_by, created_at, from_request) VALUES(%d, 'work', '%s', '%s', 1, %d)", task, alice, bob, say),
-			fmt.Sprintf("INSERT INTO task_blocks(task_id, blocks_on, created_at) VALUES(%d, %d, 1)", task, blocker),
-			fmt.Sprintf("INSERT INTO requests(id, ts, requester, target, body, state, kind) VALUES(%d, %d, '%s', '%s', 'do it', 'queued', 'task')", ask, ask, bob, alice),
-			fmt.Sprintf("INSERT INTO requests(id, ts, requester, target, body, state, kind, landed_at) VALUES(%d, %d, '%s', '%s', 'done', 'landed', 'task', 1)", give, give, alice, bob),
-			fmt.Sprintf("INSERT INTO task_requests(task_id, request_id) VALUES(%d, %d), (%d, %d)", task, ask, task, give),
-		} {
-			run(t, e, q)
+		for _, q := range []storetest.Stmt{storetest.Q("INSERT INTO requests(id, ts, requester, target, body, state, kind) VALUES(?, ?, 'p1', ?, 'look', 'queued', 'say')", say, say, bob), storetest.Q("INSERT INTO operations(id, kind, state, result_json, agent, created_at, updated_at) VALUES('send:' || ? || ':request:' || ? || '', 'send', 'queued', '{\"uuid\":\"u\"}', ?, 1, 1)", bob, say, bob), storetest.Q(`INSERT INTO meta(name, value, updated) VALUES('run:' || ? || ':0', '{"block":"' || ? || ':0","terminal":"t","started":1,"state":"running"}', 1)`, say, say), storetest.Q(`INSERT INTO meta(name, value, updated) VALUES('refs:' || ? || '', '[{"path":"/tmp/a"}]', 1)`, say), storetest.Q(`INSERT INTO meta(name, value, updated) VALUES('attachments:' || ? || '', '[{"id":"img' || ? || '","mime":"image/png"}]', 1)`, say, say), storetest.Q("INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES(?, 'blocker', ?, 'p1', 1)", blocker, alice), storetest.Q("INSERT INTO tasks(id, title, owner, opened_by, created_at, from_request) VALUES(?, 'work', ?, ?, 1, ?)", task, alice, bob, say), storetest.Q("INSERT INTO task_blocks(task_id, blocks_on, created_at) VALUES(?, ?, 1)", task, blocker), storetest.Q("INSERT INTO requests(id, ts, requester, target, body, state, kind) VALUES(?, ?, ?, ?, 'do it', 'queued', 'task')", ask, ask, bob, alice), storetest.Q("INSERT INTO requests(id, ts, requester, target, body, state, kind, landed_at) VALUES(?, ?, ?, ?, 'done', 'landed', 'task', 1)", give, give, alice, bob), storetest.Q("INSERT INTO task_requests(task_id, request_id) VALUES(?, ?), (?, ?)", task, ask, task, give)} {
+			run(t, e, q.Text, q.Args...)
 		}
 	}
 	d, n := counted(t, e)

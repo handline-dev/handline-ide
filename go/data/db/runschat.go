@@ -3,12 +3,14 @@ package db
 import (
 	"database/sql"
 	"errors"
+
+	"github.com/handline/handline/go/kit/sqltext"
 )
 
 // stateNumber is the one number query reads of agent's row, 0 for an agent with no row.
-func stateNumber(q Q, agent, query string) (int64, error) {
+func stateNumber(q Q, agent string, query sqltext.SQL) (int64, error) {
 	var v int64
-	err := q.QueryRow(query, agent).Scan(&v)
+	err := q.QueryRow(string(query), agent).Scan(&v)
 	if errors.Is(err, sql.ErrNoRows) {
 		return 0, nil
 	}

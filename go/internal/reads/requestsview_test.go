@@ -59,7 +59,7 @@ func TestRequestsViewAnswersTheSectionsInOrder(t *testing.T) {
 	run(t, e, "INSERT INTO task_blocks(task_id, blocks_on, created_at) VALUES(2, 1, 25)")
 	run(t, e, "INSERT INTO task_comments(id, task_id, author, body, created_at) VALUES(10, 5, 'bob', 'A or B?', 40), (11, 5, 'p1', 'A', 50)")
 	ev := func(ts int64, kind, agent, payload string) {
-		run(t, e, fmt.Sprintf("INSERT INTO events(ts, agent, kind, payload) VALUES(%d, '%s', '%s', '%s')", ts, agent, kind, payload))
+		run(t, e, "INSERT INTO events(ts, agent, kind, payload) VALUES(?, ?, ?, ?)", ts, agent, kind, payload)
 	}
 	ev(40, "task_turn_push", "bob", `{"task_id": 5, "to": "p1", "ask": "", "comment": 10}`)
 	ev(50, "task_turn_pop", "p1", `{"task_id": 5, "agent": "p1", "to": "bob", "comment": 11}`)
@@ -163,10 +163,7 @@ func TestRequestsViewSaysWhichRowsAreNew(t *testing.T) {
 	t.Parallel()
 	e := testEnv(t)
 	now := time.Now().Unix()
-	run(t, e, fmt.Sprintf("INSERT INTO tasks(id, title, owner, opened_by, created_at, queued_by, queued_at, done_evidence, done_at) VALUES"+
-		"(1, 'asks', 'bob', 'bob', 10, 'bob', 10, NULL, NULL), (2, 'read', 'bob', 'bob', 10, 'bob', 10, NULL, NULL), "+
-		"(3, 'ended', 'bob', 'bob', 10, 'bob', 10, 'x', %[1]d), (4, 'older, ended', 'bob', 'bob', 10, 'bob', 10, 'x', %[1]d), "+
-		"(5, 'open', 'bob', 'bob', 10, 'bob', 10, NULL, NULL)", now-50))
+	run(t, e, "INSERT INTO tasks(id, title, owner, opened_by, created_at, queued_by, queued_at, done_evidence, done_at) VALUES(1, 'asks', 'bob', 'bob', 10, 'bob', 10, NULL, NULL), (2, 'read', 'bob', 'bob', 10, 'bob', 10, NULL, NULL), (3, 'ended', 'bob', 'bob', 10, 'bob', 10, 'x', ?1), (4, 'older, ended', 'bob', 'bob', 10, 'bob', 10, 'x', ?1), (5, 'open', 'bob', 'bob', 10, 'bob', 10, NULL, NULL)", now-50)
 	run(t, e, "INSERT INTO task_turns(task_id, pos, agent, ask, pushed_by, since) VALUES(1, 1, 'p1', 'pick', 'bob', 30), (2, 1, 'p1', 'look', 'bob', 30)")
 	run(t, e, "INSERT INTO task_comments(id, task_id, author, body, created_at) VALUES(10, 1, 'bob', 'A or B?', 40), "+
 		"(20, 3, 'p1', 'A', 50), (21, 4, 'p1', 'B', 50), (22, 5, 'p1', 'C', 50)")
@@ -174,8 +171,7 @@ func TestRequestsViewSaysWhichRowsAreNew(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, x := range []struct{ task, comment, ts int64 }{{4, 21, 60}, {5, 22, 70}, {3, 20, 80}} {
-		run(t, e, fmt.Sprintf(`INSERT INTO events(ts, agent, kind, payload) VALUES(%d, 'p1', 'task_turn_pop', '{"task_id": %d, "agent": "p1", "to": "bob", "comment": %d}')`,
-			x.ts, x.task, x.comment))
+		run(t, e, `INSERT INTO events(ts, agent, kind, payload) VALUES(?, 'p1', 'task_turn_pop', '{"task_id": ' || ? || ', "agent": "p1", "to": "bob", "comment": ' || ? || '}')`, x.ts, x.task, x.comment)
 	}
 	newOf := func(v map[string]any) string {
 		var out []string

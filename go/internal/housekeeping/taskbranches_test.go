@@ -149,11 +149,11 @@ func TestClosedTasksBranchesGoByTheRule(t *testing.T) {
 	r.git(r.clone, "branch", "person-own", "core-busy") // landed work, never recorded
 	r.git(r.clone, "push", "-q", "origin", "core-first", "core-second", "core-busy", "core-dropped", "person-own", "core-shared")
 	r.git(r.clone, "worktree", "add", "-q", filepath.Join(r.root, "busy"), "core-busy")
-	storetest.Exec(t, r.q, fmt.Sprintf(`INSERT INTO tasks(id, title, owner, opened_by, created_at, done_evidence, done_at, discarded_by, discarded_at) VALUES
-		(1, 'landed', 'a1', 'a1', 0, 'x', %[1]d, NULL, NULL), (2, 'busy', 'a1', 'a1', 0, 'x', %[1]d, NULL, NULL),
-		(3, 'dropped', 'a1', 'a1', 0, NULL, NULL, 'a1', %[1]d), (4, 'shared', 'a1', 'a1', 0, 'x', %[1]d, NULL, NULL),
-		(5, 'rework', 'a1', 'a1', 0, NULL, NULL, 'a1', %[1]d), (6, 'open', 'a1', 'a1', 0, NULL, NULL, NULL, NULL),
-		(7, 'held', 'a1', 'a1', 0, 'x', %[1]d, NULL, NULL), (8, 'unlanded', 'a1', 'a1', 0, 'x', %[1]d, NULL, NULL)`, now-60))
+	storetest.Exec(t, r.q, `INSERT INTO tasks(id, title, owner, opened_by, created_at, done_evidence, done_at, discarded_by, discarded_at) VALUES
+		(1, 'landed', 'a1', 'a1', 0, 'x', ?1, NULL, NULL), (2, 'busy', 'a1', 'a1', 0, 'x', ?1, NULL, NULL),
+		(3, 'dropped', 'a1', 'a1', 0, NULL, NULL, 'a1', ?1), (4, 'shared', 'a1', 'a1', 0, 'x', ?1, NULL, NULL),
+		(5, 'rework', 'a1', 'a1', 0, NULL, NULL, 'a1', ?1), (6, 'open', 'a1', 'a1', 0, NULL, NULL, NULL, NULL),
+		(7, 'held', 'a1', 'a1', 0, 'x', ?1, NULL, NULL), (8, 'unlanded', 'a1', 'a1', 0, 'x', ?1, NULL, NULL)`, now-60)
 
 	r.pass(now)
 	for _, b := range []string{"core-first", "core-second"} {
@@ -239,14 +239,14 @@ func TestAMergedTasksBranchStaysWhileTheTaskItWentIntoIsOpen(t *testing.T) {
 	r.commit("core-merged", "origin/main")
 	r.record(1, "core-merged")
 	r.git(r.clone, "push", "-q", "origin", "core-merged")
-	storetest.Exec(t, r.q, fmt.Sprintf(`INSERT INTO tasks(id, title, owner, opened_by, created_at, discarded_by, discarded_at, merged_into) VALUES
-		(2, 'kept', 'a1', 'a1', 0, NULL, NULL, NULL), (1, 'folded', 'a1', 'a1', 0, 'a1', %d, 2)`, now-60))
+	storetest.Exec(t, r.q, `INSERT INTO tasks(id, title, owner, opened_by, created_at, discarded_by, discarded_at, merged_into) VALUES
+		(2, 'kept', 'a1', 'a1', 0, NULL, NULL, NULL), (1, 'folded', 'a1', 'a1', 0, 'a1', ?, 2)`, now-60)
 
 	r.pass(now - 60 + UnlandedKeep)
 	if !r.local("core-merged") || !r.onOrigin("core-merged") {
 		t.Fatalf("the merged task's branch went while the task it went into is open: here %v, on origin %v", r.local("core-merged"), r.onOrigin("core-merged"))
 	}
-	storetest.Exec(t, r.q, fmt.Sprintf("UPDATE tasks SET discarded_by = 'a1', discarded_at = %d WHERE id = 2", now))
+	storetest.Exec(t, r.q, "UPDATE tasks SET discarded_by = 'a1', discarded_at = ? WHERE id = 2", now)
 	r.pass(now + UnlandedKeep - 1)
 	if !r.local("core-merged") {
 		t.Fatal("the merged task's branch went before the keep of the task it went into")
@@ -276,8 +276,8 @@ func TestALandedTasksBranchHoldingAnOpenTasksCommitOfTheSameSecondStays(t *testi
 	if err := db.RecordTaskChange(r.q, db.RecordedChange{Task: 2, Repo: r.clone, Branch: "core-open", Tip: open, Commits: cs[len(cs)-1:]}, 1); err != nil {
 		t.Fatal(err)
 	}
-	storetest.Exec(t, r.q, fmt.Sprintf(`INSERT INTO tasks(id, title, owner, opened_by, created_at, done_evidence, done_at) VALUES
-		(1, 'landed', 'a1', 'a1', 0, 'x', %d), (2, 'open', 'a1', 'a1', 0, NULL, NULL)`, now-60))
+	storetest.Exec(t, r.q, `INSERT INTO tasks(id, title, owner, opened_by, created_at, done_evidence, done_at) VALUES
+		(1, 'landed', 'a1', 'a1', 0, 'x', ?), (2, 'open', 'a1', 'a1', 0, NULL, NULL)`, now-60)
 	r.pass(now)
 	if !r.local("core-landed") {
 		t.Error("the branch holding the open task's commit went")

@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/handline/handline/go/data/team/teamtest"
+	"github.com/handline/handline/go/kit/sqltext"
 	"github.com/handline/handline/go/kit/store"
 	"github.com/handline/handline/go/kit/storetest"
 	"github.com/handline/handline/go/protocol/rpc"
@@ -14,14 +15,14 @@ import (
 
 // reportEnv is a database with the agents w (who works the tasks), boss (who opens them), mgr, lead (w's lead) and lead/auditor, and a
 // caller of any method as any of them.
-func reportEnv(t *testing.T, rows ...string) (*sql.DB, *fakeTeller, func(agent, method, rid, params string) map[string]any) {
+func reportEnv(t *testing.T, rows ...sqltext.SQL) (*sql.DB, *fakeTeller, func(agent, method, rid, params string) map[string]any) {
 	t.Helper()
 	return reportEnvIn(t, t.TempDir(), rows...)
 }
 
 // reportEnvIn is reportEnv with the daemon's home at home: lead/auditor is in lead's workspace, boss and mgr lead
 // their own.
-func reportEnvIn(t *testing.T, home string, rows ...string) (*sql.DB, *fakeTeller, func(agent, method, rid, params string) map[string]any) {
+func reportEnvIn(t *testing.T, home string, rows ...sqltext.SQL) (*sql.DB, *fakeTeller, func(agent, method, rid, params string) map[string]any) {
 	t.Helper()
 	sdb, err := storetest.OpenAt(t, filepath.Join(t.TempDir(), "db.sqlite"))
 	if err != nil {
@@ -31,7 +32,7 @@ func reportEnvIn(t *testing.T, home string, rows ...string) (*sql.DB, *fakeTelle
 	teamtest.Seed(t, home, "w", "boss", "mgr", "lead", "lead/auditor")
 	homes.Store(sdb, home)
 	for _, q := range rows {
-		if _, err := sdb.Exec(keyed(sdb, q)); err != nil {
+		if _, err := exq(sdb, q); err != nil {
 			t.Fatalf("%s: %v", q, err)
 		}
 	}
@@ -103,7 +104,7 @@ func TestADoneWaitsAsANoticeForItsAskerAndAFailureIsToldAtOnce(t *testing.T) {
 	for body, want := range map[string]string{"T1 done by%": "1 landed", "T2 done by%": "0 queued"} {
 		var notice int
 		var st string
-		if err := sdb.QueryRow(keyed(sdb, "SELECT COALESCE(notice, 0), state FROM requests WHERE target = 'boss' AND body LIKE ?"), body).Scan(&notice, &st); err != nil {
+		if err := qrow(sdb, "SELECT COALESCE(notice, 0), state FROM requests WHERE target = 'boss' AND body LIKE ?", body).Scan(&notice, &st); err != nil {
 			t.Fatalf("%s: %v", body, err)
 		}
 		if got := fmt.Sprintf("%d %s", notice, st); got != want {

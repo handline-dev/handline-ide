@@ -3,6 +3,8 @@ package store
 import (
 	"path/filepath"
 	"testing"
+
+	"github.com/handline/handline/go/kit/sqltext"
 )
 
 // Agents run in Chat: every workspace says chat, an agent's own terminal is dropped (its chat kept), and each open session is read as
@@ -23,7 +25,7 @@ func TestEveryAgentRunsInChatFromItsNextSession(t *testing.T) {
 			step = m
 		}
 	}
-	for _, q := range []string{
+	for _, q := range []sqltext.SQL{
 		"UPDATE workspaces SET session_mode = 'terminal'",
 		"INSERT INTO workspaces(id, name, folder, session_mode, created_at) VALUES(1, 'team', '', 'terminal', 0)",
 		"INSERT INTO agents(id, workspace, name, owner, created_at, session_mode) VALUES(1, 1, 'a', 'p1', 0, 'terminal'), (2, 1, 'b', 'p1', 0, 'chat')",
@@ -33,7 +35,7 @@ func TestEveryAgentRunsInChatFromItsNextSession(t *testing.T) {
 		"INSERT INTO meta(name, value, updated) VALUES('session_mode_applied:a3', NULL, 1), ('session_mode_applied:a4', 'terminal', 1)",
 		step.sql,
 	} {
-		if _, err := db.Exec(q); err != nil {
+		if _, err := db.Exec(string(q)); err != nil {
 			t.Fatal(q, err)
 		}
 	}

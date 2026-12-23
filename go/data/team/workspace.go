@@ -184,11 +184,11 @@ func (r *Roster) RemoveFolder(ws, folder string) error {
 			return refuse("%s is not a folder of this workspace", folder)
 		}
 		var n int
-		cond := "folder = ?"
+		cond := sqltext.SQL("folder = ?")
 		if at == 0 {
 			cond = "(folder IS NULL OR folder = ?)"
 		}
-		if err := q.QueryRow("SELECT COUNT(*) FROM agents WHERE workspace = ? AND "+cond, id, fs[at]).Scan(&n); err != nil {
+		if err := q.QueryRow(string("SELECT COUNT(*) FROM agents WHERE workspace = ? AND "+cond), id, fs[at]).Scan(&n); err != nil {
 			return err
 		}
 		if n > 0 {

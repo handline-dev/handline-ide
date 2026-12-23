@@ -20,6 +20,7 @@ import (
 	"github.com/handline/handline/go/kit/owners"
 	"github.com/handline/handline/go/kit/paths"
 	"github.com/handline/handline/go/kit/protected"
+	"github.com/handline/handline/go/kit/sqltext"
 	"github.com/handline/handline/go/kit/textsafe"
 	"github.com/handline/handline/go/protocol/devices"
 	"github.com/handline/handline/go/protocol/rpc"
@@ -259,7 +260,7 @@ func (e *Env) applyNowMethod(c *rpc.Conn, params map[string]any) (any, error) {
 		conn.Close()
 		return nil, err
 	}
-	finish := func(stmt string) { conn.ExecContext(ctx, stmt); conn.Close() }
+	finish := func(stmt sqltext.SQL) { _, _ = conn.ExecContext(ctx, string(stmt)); conn.Close() }
 	if again, err := e.load(prop.id()); err != nil {
 		finish("ROLLBACK")
 		return nil, err
@@ -323,7 +324,7 @@ func (e *Env) withdrawMethod(c *rpc.Conn, params map[string]any) (any, error) {
 		conn.Close()
 		return nil, err
 	}
-	finish := func(stmt string) { conn.ExecContext(ctx, stmt); conn.Close() }
+	finish := func(stmt sqltext.SQL) { _, _ = conn.ExecContext(ctx, string(stmt)); conn.Close() }
 	if again, err := e.load(prop.id()); err != nil {
 		finish("ROLLBACK")
 		return nil, err
@@ -393,7 +394,7 @@ func (e *Env) decide(pid, call string, who rpc.Caller, note, subject string, wor
 		conn.Close()
 		return false, "", err
 	}
-	finish := func(stmt string) { conn.ExecContext(ctx, stmt); conn.Close() }
+	finish := func(stmt sqltext.SQL) { _, _ = conn.ExecContext(ctx, string(stmt)); conn.Close() }
 	if again, err := e.load(pid); err != nil {
 		finish("ROLLBACK")
 		return false, "", err

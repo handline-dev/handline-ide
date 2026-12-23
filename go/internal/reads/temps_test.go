@@ -8,6 +8,7 @@ import (
 
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/data/team/teamtest"
+	"github.com/handline/handline/go/kit/storetest"
 	"github.com/handline/handline/go/protocol/rpc"
 )
 
@@ -17,11 +18,8 @@ func TestASeatsHireAndLeaveAreLinesInItsAgentsChat(t *testing.T) {
 	e := testEnv(t)
 	addAgent(t, e, "bob", "")
 	bob := teamtest.Key(t, e.Home, "bob")
-	for _, q := range []string{
-		`INSERT INTO events(id, ts, agent, kind, payload) VALUES(1, 1000, '` + bob + `', 'agent.hired', '{"seat":"a9","task_id":7}')`,
-		`INSERT INTO events(id, ts, agent, kind, payload) VALUES(2, 1001, '` + bob + `', 'agent.left', '{"seat":"a9","task_id":7,"ended":"handed_off"}')`,
-	} {
-		run(t, e, q)
+	for _, q := range []storetest.Stmt{storetest.Q(`INSERT INTO events(id, ts, agent, kind, payload) VALUES(1, 1000, `+"?"+`, 'agent.hired', '{"seat":"a9","task_id":7}')`, bob), storetest.Q(`INSERT INTO events(id, ts, agent, kind, payload) VALUES(2, 1001, `+"?"+`, 'agent.left', '{"seat":"a9","task_id":7,"ended":"handed_off"}')`, bob)} {
+		run(t, e, q.Text, q.Args...)
 	}
 	_, items := chatOf(t, e, bob)
 	want := []map[string]any{
@@ -49,11 +47,11 @@ func TestASeatsTranscriptForATaskIsBoundedByThatHire(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	run(t, e, fmt.Sprintf(`INSERT INTO events(ts, agent, kind, payload) VALUES(2000, '%[1]s', 'agent.hired', '{"seat":"%[2]s","task_id":7}'),
-		(3000, '%[1]s', 'agent.left', '{"seat":"%[2]s","task_id":7,"ended":"done"}'), (4000, '%[1]s', 'agent.hired', '{"seat":"%[2]s","task_id":8}')`, bob, seat))
+	run(t, e, `INSERT INTO events(ts, agent, kind, payload) VALUES(2000, ?1, 'agent.hired', '{"seat":"' || ?2 || '","task_id":7}'),
+		(3000, ?1, 'agent.left', '{"seat":"' || ?2 || '","task_id":7,"ended":"done"}'), (4000, ?1, 'agent.hired', '{"seat":"' || ?2 || '","task_id":8}')`, bob, seat)
 	for i, at := range []int{1500, 2500, 3000, 3500, 4500} {
-		run(t, e, fmt.Sprintf(`INSERT INTO prompt_blocks(agent, kind, fingerprint, title, panel, detail, first_seen, last_seen, gone_at)
-			VALUES('%s', 'permission', 'fp%d', 't', '[]', '{}', %d, %d, %d)`, seat, i, at, at, at))
+		run(t, e, `INSERT INTO prompt_blocks(agent, kind, fingerprint, title, panel, detail, first_seen, last_seen, gone_at)
+			VALUES(?, 'permission', 'fp' || ? || '', 't', '[]', '{}', ?, ?, ?)`, seat, i, at, at, at)
 	}
 	seen := func(params map[string]any) []int64 {
 		t.Helper()

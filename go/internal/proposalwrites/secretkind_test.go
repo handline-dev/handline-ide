@@ -11,6 +11,7 @@ import (
 
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/kit/secrets"
+	"github.com/handline/handline/go/kit/sqltext"
 )
 
 // askSecrets is alice's secret proposal with args; it answers the reply and the proposal's wire id (0 when refused).
@@ -328,7 +329,7 @@ func noRowHolds(t *testing.T, d *sql.DB, values ...string) {
 // tableText is each row of table tb as one text.
 func tableText(t *testing.T, d *sql.DB, tb string) []string {
 	t.Helper()
-	cols, err := d.Query(fmt.Sprintf("SELECT * FROM %q", tb))
+	cols, err := d.Query(string("SELECT * FROM " + sqltext.Ident(tb)))
 	if err != nil {
 		return nil // a virtual table that cannot be read whole
 	}

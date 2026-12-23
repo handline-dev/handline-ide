@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/handline/handline/go/kit/actor"
+	"github.com/handline/handline/go/kit/sqltext"
 	"github.com/handline/handline/go/protocol/devices"
 )
 
@@ -29,12 +30,12 @@ func TestASignedInMasterSendsAPhoneItsNotices(t *testing.T) {
 	if _, err := d.dev.SetPush(phone.ID, devices.Push{Platform: "apns", Token: "beef"}); err != nil {
 		t.Fatal(err)
 	}
-	for _, q := range []string{
+	for _, q := range []sqltext.SQL{
 		"INSERT INTO workspaces(id, name, folder, created_at) VALUES(70, 'harbor', '/w', 1)",
 		"INSERT INTO agents(id, workspace, name, owner, created_at) VALUES(70, 70, 'bob', '" + actor.OwnerKey + "', 1)",
 		"INSERT INTO requests(ts, requester, target, body, state, edge_ok, kind) VALUES(strftime('%s','now') - 60, 'a70', '" + actor.OwnerKey + "', 'hello', 'queued', 1, 'say')",
 	} {
-		if _, err := d.db.Exec(q); err != nil {
+		if _, err := d.db.Exec(string(q)); err != nil {
 			t.Fatal(err)
 		}
 	}

@@ -130,7 +130,7 @@ func TestEveryWorktreeCarriesItsFactsAndItsPullRequest(t *testing.T) {
 	addAgent(t, e, "alice", "")
 	teamtest.Set(t, e.Home, "alice", "repo", repo)
 	alice := teamtest.Key(t, e.Home, "alice")
-	if _, err := e.DB.Exec("INSERT INTO agent_state(agent, state, updated, worktree) VALUES('"+alice+"', 'idle', 0, ?)", mine); err != nil {
+	if _, err := e.DB.Exec("INSERT INTO agent_state(agent, state, updated, worktree) VALUES(?, 'idle', 0, ?)", alice, mine); err != nil {
 		t.Fatal(err)
 	}
 	e.DB.Exec("INSERT INTO meta(name, value, updated) VALUES(?, '2048', 0)", "worktree_size:"+mine)

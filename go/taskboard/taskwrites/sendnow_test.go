@@ -10,6 +10,7 @@ import (
 
 	hdb "github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/team/teamtest"
+	"github.com/handline/handline/go/kit/sqltext"
 	"github.com/handline/handline/go/kit/store"
 	"github.com/handline/handline/go/kit/storetest"
 	"github.com/handline/handline/go/protocol/rpc"
@@ -24,13 +25,13 @@ func TestSendNowLetsOneTaskThePauseHoldsGoFirst(t *testing.T) {
 	defer db.Close()
 	home := t.TempDir()
 	teamtest.Seed(t, home, "w")
-	for _, q := range []string{
+	for _, q := range []sqltext.SQL{
 		"INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES(1, 'a', 'w', 'boss', 1), (2, 'b', 'w', 'boss', 1), (3, 'c', 'w', 'boss', 1)",
 		"INSERT INTO requests(id, requester, target, kind, state, ts, body, queue_order, delivered_at) VALUES(10, 'boss', 'w', 'task', 'queued', 1, 'x', 10, NULL), " +
 			"(20, 'boss', 'w', 'task', 'queued', 2, 'x', 20, NULL), (30, 'boss', 'w', 'task', 'queued', 3, 'x', 30, 6)",
 		"INSERT INTO task_requests(task_id, request_id) VALUES(1, 10), (2, 20), (3, 30)",
 	} {
-		if _, err := db.Exec(keyed(db, q)); err != nil {
+		if _, err := exq(db, q); err != nil {
 			t.Fatalf("%s: %v", q, err)
 		}
 	}
@@ -72,10 +73,10 @@ func TestSendNowLetsOneTaskThePauseHoldsGoFirst(t *testing.T) {
 	}
 	var passed, sendNow int
 	var o10, o20 float64
-	db.QueryRow(keyed(db, "SELECT COUNT(*) FROM events WHERE kind = 'pause_passed' AND json_extract(payload, '$.request_id') = 20")).Scan(&passed)
-	db.QueryRow(keyed(db, "SELECT COUNT(*) FROM requests WHERE id = 20 AND send_now IS NOT NULL")).Scan(&sendNow)
-	db.QueryRow(keyed(db, "SELECT queue_order FROM requests WHERE id = 10")).Scan(&o10)
-	db.QueryRow(keyed(db, "SELECT queue_order FROM requests WHERE id = 20")).Scan(&o20)
+	_ = qrow(db, "SELECT COUNT(*) FROM events WHERE kind = 'pause_passed' AND json_extract(payload, '$.request_id') = 20").Scan(&passed)
+	_ = qrow(db, "SELECT COUNT(*) FROM requests WHERE id = 20 AND send_now IS NOT NULL").Scan(&sendNow)
+	_ = qrow(db, "SELECT queue_order FROM requests WHERE id = 10").Scan(&o10)
+	_ = qrow(db, "SELECT queue_order FROM requests WHERE id = 20").Scan(&o20)
 	if passed != 1 || sendNow != 1 || o20 >= o10 {
 		t.Fatalf("passed %d, send_now %d, order %v before %v", passed, sendNow, o20, o10)
 	}

@@ -1,18 +1,22 @@
 package store
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/handline/handline/go/kit/sqltext"
+)
 
 // A response filed under two accounts keeps one row, the one with a task, else the first; then a second account's row for it conflicts.
 func TestATokenCallIsOneRowPerResponse(t *testing.T) {
 	db := atVersion(t, 163)
-	cols := "INSERT INTO token_calls(account, session, req, ts, model, cwd, inp, cc, cr, out, thinking, task_id) VALUES "
-	for _, q := range []string{
+	const cols = "INSERT INTO token_calls(account, session, req, ts, model, cwd, inp, cc, cr, out, thinking, task_id) VALUES "
+	for _, q := range []sqltext.SQL{
 		cols + "('a', 's', 'r1', 1, 'm', '', 1, 0, 0, 0, 0, NULL), ('b', 's', 'r1', 1, 'm', '', 1, 0, 0, 0, 0, 7), " +
 			"('a', 's', 'r2', 2, 'm', '', 1, 0, 0, 0, 0, NULL), ('b', 's', 'r2', 2, 'm', '', 1, 0, 0, 0, 0, NULL), " +
 			"('a', 's', 'r3', 3, 'm', '', 1, 0, 0, 0, 0, NULL)",
 		step(t, "token_calls_one_per_response"),
 	} {
-		if _, err := db.Exec(q); err != nil {
+		if _, err := db.Exec(string(q)); err != nil {
 			t.Fatalf("%s: %v", q, err)
 		}
 	}

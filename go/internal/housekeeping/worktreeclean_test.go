@@ -46,13 +46,13 @@ func TestTheWorktreeCleanRemovesOnlyWhatNobodyNeeds(t *testing.T) {
 		(4, 1, 'core-4', 'p1', 0, 'a1', 9), (5, 1, 'other', 'p1', 0, NULL, NULL), (6, 1, 'core-6', 'p1', 0, 'a1', NULL)`)
 	const now = int64(10 * 24 * 3600)
 	storetest.Exec(t, q, `INSERT INTO agent_state(agent, state, updated, closed_at) VALUES
-		('a1', 'IDLE', 0, 1), ('a2', 'IDLE', 0, 1), ('a3', 'IDLE', 0, `+strconv.FormatInt(now-3600, 10)+`), ('a4', 'IDLE', 0, 1),
-		('a5', 'IDLE', 0, 1), ('a6', 'RUNNING', 0, 0)`)
+		('a1', 'IDLE', 0, 1), ('a2', 'IDLE', 0, 1), ('a3', 'IDLE', 0, `+"?"+`), ('a4', 'IDLE', 0, 1),
+		('a5', 'IDLE', 0, 1), ('a6', 'RUNNING', 0, 0)`, strconv.FormatInt(now-3600, 10))
 	wts := map[string]string{}
 	add := func(name, holder, pin string) {
 		wts[name] = filepath.Join(root, name)
 		git(main, "worktree", "add", "-q", "-b", name, wts[name])
-		storetest.Exec(t, q, "INSERT INTO worktree_folders(path, repo, holder, pinned_to) VALUES('"+wts[name]+"', '"+main+"', '"+holder+"', NULLIF('"+pin+"', ''))")
+		storetest.Exec(t, q, "INSERT INTO worktree_folders(path, repo, holder, pinned_to) VALUES(?, ?, ?, NULLIF(?, ''))", wts[name], main, holder, pin)
 	}
 	add("gone-landed", "a99", "")
 	add("gone-rebased", "a99", "")
@@ -75,9 +75,9 @@ func TestTheWorktreeCleanRemovesOnlyWhatNobodyNeeds(t *testing.T) {
 	git(wts["gone-ahead"], "commit", "-q", "-m", "unlanded")
 	write(filepath.Join(wts["gone-untracked"], "new.txt"), "x")
 	git(main, "worktree", "lock", wts["gone-locked"])
-	storetest.Exec(t, q, "UPDATE agent_state SET worktree = 'r::"+wts["gone-worked-in"]+"' WHERE agent = 'a5'")
+	storetest.Exec(t, q, "UPDATE agent_state SET worktree = ? WHERE agent = 'a5'", "r::"+wts["gone-worked-in"])
 	missing := filepath.Join(root, "gone-missing")
-	storetest.Exec(t, q, "INSERT INTO worktree_folders(path, repo, holder) VALUES('"+missing+"', '"+main+"', 'a99')")
+	storetest.Exec(t, q, "INSERT INTO worktree_folders(path, repo, holder) VALUES(?, ?, 'a99')", missing, main)
 
 	if err := (&WorktreeClean{Log: func(string) {}}).Check(q, now); err != nil {
 		t.Fatal(err)

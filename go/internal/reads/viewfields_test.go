@@ -40,11 +40,11 @@ func TestAgentViewServesKindTaskCountAndReady(t *testing.T) {
 	e := testEnv(t)
 	addAgent(t, e, "bob", "")
 	bob := teamtest.Key(t, e.Home, "bob")
-	run(t, e, `INSERT INTO agent_view(agent, view, updated) VALUES('`+bob+`', '{"name":"`+bob+`","state":"idle"}', 0)`)
+	run(t, e, `INSERT INTO agent_view(agent, view, updated) VALUES(`+"?"+`, `+"?"+`, 0)`, bob, `{"name":"`+bob+`","state":"idle"}`)
 	// 1 is bob's current task, queued; 2 is a draft that is not current and does not count; 3 is queued and waits.
-	run(t, e, "INSERT INTO tasks(id, title, owner, opened_by, created_at, queued_by) VALUES(1, 'a', '"+bob+"', 'p1', 1, 'p1'), (3, 'c', '"+bob+"', 'p1', 1, 'p1')")
-	run(t, e, "INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES(2, 'b', '"+bob+"', 'p1', 1)")
-	run(t, e, "INSERT INTO agent_state(agent, state, updated, current_task) VALUES('"+bob+"', 'IDLE', 0, 1)")
+	run(t, e, "INSERT INTO tasks(id, title, owner, opened_by, created_at, queued_by) VALUES(1, 'a', ?, 'p1', 1, 'p1'), (3, 'c', ?, 'p1', 1, 'p1')", bob, bob)
+	run(t, e, "INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES(2, 'b', ?, 'p1', 1)", bob)
+	run(t, e, "INSERT INTO agent_state(agent, state, updated, current_task) VALUES(?, 'IDLE', 0, 1)", bob)
 	v := viewOfAgent(t, e, bob)
 	if k, _ := v["kind"].(string); k == "" {
 		t.Fatalf("kind %v", v["kind"])
@@ -62,7 +62,7 @@ func TestAgentViewServesKindTaskCountAndReady(t *testing.T) {
 	if v = viewOfAgent(t, e, bob); v["ready"] != true {
 		t.Fatalf("a done blocker holds nothing: %v", v)
 	}
-	run(t, e, `UPDATE agent_view SET view = '{"name":"`+bob+`","state":"running"}'`)
+	run(t, e, `UPDATE agent_view SET view = `+"?", `{"name":"`+bob+`","state":"running"}`)
 	if v = viewOfAgent(t, e, bob); v["ready"] != false {
 		t.Fatalf("a running agent is not ready: %v", v)
 	}
@@ -75,8 +75,8 @@ func TestAgentViewServesKindTaskCountAndReady(t *testing.T) {
 		{"IDLE", "idle", true}, {"PARKED", "idle", true}, {"QUEUED", "idle", true}, {"IDLE", "no_terminal", true},
 		{"QUEUED", "queued", false}, {"PARKED", "parked", false}, {"RUNNING", "running", false}, {"IDLE", "waiting", false}, {"STALLED", "stalled", false},
 	} {
-		run(t, e, "UPDATE agent_state SET state = ? WHERE agent = '"+bob+"'", c.row)
-		run(t, e, `UPDATE agent_view SET view = json_object('name', '`+bob+`', 'state', ?)`, c.wire)
+		run(t, e, "UPDATE agent_state SET state = ? WHERE agent = ?", c.row, bob)
+		run(t, e, `UPDATE agent_view SET view = json_object('name', `+"?"+`, 'state', ?)`, bob, c.wire)
 		if v = viewOfAgent(t, e, bob); v["ready"] != c.ready {
 			t.Fatalf("%s row, wire %s: ready %v, want %v", c.row, c.wire, v["ready"], c.ready)
 		}
@@ -88,7 +88,7 @@ func TestAStoredViewThatDoesNotDecodeIsAnError(t *testing.T) {
 	e := testEnv(t)
 	addAgent(t, e, "bob", "")
 	bob := teamtest.Key(t, e.Home, "bob")
-	run(t, e, `INSERT INTO agent_view(agent, view, updated) VALUES('`+bob+`', '{not json', 0)`)
+	run(t, e, `INSERT INTO agent_view(agent, view, updated) VALUES(`+"?"+`, '{not json', 0)`, bob)
 	if _, err := e.agentsList(nil, nil); err == nil {
 		t.Fatal("served an agent with no name or state")
 	}
@@ -100,7 +100,7 @@ func TestAgentViewServesTheWallTheLifecycleNames(t *testing.T) {
 	addAgent(t, e, "bob", "")
 	bob := teamtest.Key(t, e.Home, "bob")
 	e.Delivery = wallDelivery{}
-	run(t, e, "INSERT INTO agent_state(agent, state, updated, closed_at) VALUES('"+bob+"', 'IDLE', 0, 5)")
+	run(t, e, "INSERT INTO agent_state(agent, state, updated, closed_at) VALUES(?, 'IDLE', 0, 5)", bob)
 	w, _ := viewOfAgent(t, e, bob)["wall"].(map[string]any)
 	if w["account"] != "acct" || w["assumed"] != true || w["clock"] == nil {
 		t.Fatalf("%v", w)
@@ -112,7 +112,7 @@ func TestAStoredWallStandsWhereNoLifecycleCanSayOtherwise(t *testing.T) {
 	e := testEnv(t)
 	addAgent(t, e, "bob", "")
 	bob := teamtest.Key(t, e.Home, "bob")
-	run(t, e, `INSERT INTO agent_view(agent, view, updated) VALUES('`+bob+`', '{"name":"`+bob+`","state":"idle","wall":{"account":"acct","clock":null,"assumed":false}}', 0)`)
+	run(t, e, `INSERT INTO agent_view(agent, view, updated) VALUES(`+"?"+`, `+"?"+`, 0)`, bob, `{"name":"`+bob+`","state":"idle","wall":{"account":"acct","clock":null,"assumed":false}}`)
 	if w, _ := viewOfAgent(t, e, bob)["wall"].(map[string]any); w["account"] != "acct" {
 		t.Fatalf("%v", w)
 	}
@@ -135,19 +135,19 @@ func TestAgentViewFireIsWhatTheLifecycleSaysForTheAgentsAccount(t *testing.T) {
 	addAgent(t, e, "bob", "")
 	teamtest.Set(t, e.Home, "bob", "vendor", "claude")
 	bob := teamtest.Key(t, e.Home, "bob")
-	run(t, e, `INSERT INTO agent_view(agent, view, updated) VALUES('`+bob+`', '{"name":"`+bob+`","state":"idle","account":"zeta"}', 0)`)
-	run(t, e, "INSERT INTO agent_state(agent, state, updated, terminal) VALUES('"+bob+"', 'IDLE', 0, 't')")
+	run(t, e, `INSERT INTO agent_view(agent, view, updated) VALUES(`+"?"+`, `+"?"+`, 0)`, bob, `{"name":"`+bob+`","state":"idle","account":"zeta"}`)
+	run(t, e, "INSERT INTO agent_state(agent, state, updated, terminal) VALUES(?, 'IDLE', 0, 't')", bob)
 	e.Delivery = fakeDelivery{fire: "usage_7d"}
 	if got := viewOfAgent(t, e, bob)["fire"]; got != "usage_7d" {
 		t.Fatalf("%v", got)
 	}
 	// With no account there is nothing to read a trigger from; with no lifecycle the stored one stands.
-	run(t, e, `UPDATE agent_view SET view = '{"name":"`+bob+`","state":"idle"}'`)
+	run(t, e, `UPDATE agent_view SET view = `+"?", `{"name":"`+bob+`","state":"idle"}`)
 	if got := viewOfAgent(t, e, bob)["fire"]; got != nil {
 		t.Fatalf("%v", got)
 	}
 	e.Delivery = nil
-	run(t, e, `UPDATE agent_view SET view = '{"name":"`+bob+`","state":"idle","fire":"context"}'`)
+	run(t, e, `UPDATE agent_view SET view = `+"?", `{"name":"`+bob+`","state":"idle","fire":"context"}`)
 	if v := viewOfAgent(t, e, bob); v["fire"] != "context" {
 		t.Fatalf("%v", v)
 	}
@@ -162,9 +162,9 @@ func TestAgentViewServesItsLastRequestToTheFounderAndHowManyAreUnseen(t *testing
 		t.Fatalf("an agent that never wrote: %v", v)
 	}
 	for id, ts := range map[int]int{1: 100, 2: 200, 3: 300} {
-		run(t, e, "INSERT INTO requests(id, ts, requester, target, body, state, kind, edge_ok) VALUES(?, ?, '"+bob+"', 'p1', ?, 'queued', 'say', 1)", id, ts, "msg"+string(rune('0'+id)))
+		run(t, e, "INSERT INTO requests(id, ts, requester, target, body, state, kind, edge_ok) VALUES(?, ?, ?, 'p1', ?, 'queued', 'say', 1)", id, ts, bob, "msg"+string(rune('0'+id)))
 	}
-	run(t, e, "INSERT INTO cursors(name, row_id, updated) VALUES('for_you_seen:p1:"+bob+"', 1, 0)")
+	run(t, e, "INSERT INTO cursors(name, row_id, updated) VALUES(?, 1, 0)", "for_you_seen:p1:"+bob)
 	v := viewOfAgent(t, e, bob)
 	last, _ := v["last_to_founder"].(map[string]any)
 	if last["text"] != "msg3" || last["at"] != "1970-01-01T00:05:00Z" || v["founder_unread"] != float64(2) {
@@ -177,11 +177,10 @@ func TestTaskCountLeavesOutWhatIsNotTheAgentsToDoNow(t *testing.T) {
 	e := testEnv(t)
 	addAgent(t, e, "bob", "")
 	bob := teamtest.Key(t, e.Home, "bob")
-	run(t, e, `INSERT INTO agent_view(agent, view, updated) VALUES('`+bob+`', '{"name":"`+bob+`","state":"idle"}', 0)`)
+	run(t, e, `INSERT INTO agent_view(agent, view, updated) VALUES(`+"?"+`, `+"?"+`, 0)`, bob, `{"name":"`+bob+`","state":"idle"}`)
 	// 1 is bob's current task, 3 waits behind it; 4 is amy's.
-	run(t, e, "INSERT INTO tasks(id, title, owner, opened_by, created_at, queued_by) VALUES(1, 'a', '"+bob+"', 'p1', 1, 'p1'), "+
-		"(3, 'c', '"+bob+"', 'p1', 1, 'p1'), (4, 'blocker', 'amy', 'p1', 1, 'p1')")
-	run(t, e, "INSERT INTO agent_state(agent, state, updated, current_task) VALUES('"+bob+"', 'IDLE', 0, 1)")
+	run(t, e, "INSERT INTO tasks(id, title, owner, opened_by, created_at, queued_by) VALUES(1, 'a', ?, 'p1', 1, 'p1'), (3, 'c', ?, 'p1', 1, 'p1'), (4, 'blocker', 'amy', 'p1', 1, 'p1')", bob, bob)
+	run(t, e, "INSERT INTO agent_state(agent, state, updated, current_task) VALUES(?, 'IDLE', 0, 1)", bob)
 	count := func(want float64, why string) {
 		t.Helper()
 		if v := viewOfAgent(t, e, bob); v["task_count"] != want {
@@ -189,18 +188,18 @@ func TestTaskCountLeavesOutWhatIsNotTheAgentsToDoNow(t *testing.T) {
 		}
 	}
 	count(2, "both bob's")
-	run(t, e, "INSERT INTO task_turns(task_id, pos, agent, ask, pushed_by, since) VALUES(3, 1, 'p1', 'pick', '"+bob+"', 1)")
+	run(t, e, "INSERT INTO task_turns(task_id, pos, agent, ask, pushed_by, since) VALUES(3, 1, 'p1', 'pick', ?, 1)", bob)
 	count(1, "the founder's turn")
 	run(t, e, "UPDATE task_turns SET agent = 'amy' WHERE task_id = 3")
 	count(1, "another agent's turn")
-	run(t, e, "INSERT INTO task_turns(task_id, pos, agent, ask, pushed_by, since) VALUES(3, 2, '"+bob+"', 'back', 'amy', 2)")
+	run(t, e, "INSERT INTO task_turns(task_id, pos, agent, ask, pushed_by, since) VALUES(3, 2, ?, 'back', 'amy', 2)", bob)
 	count(2, "the turn back to bob")
 	run(t, e, "DELETE FROM task_turns")
 	run(t, e, "INSERT INTO task_blocks(task_id, blocks_on, created_at) VALUES(3, 4, 1)")
 	count(1, "blocked by an open task")
 	run(t, e, "UPDATE tasks SET done_evidence = 'x' WHERE id = 4")
 	count(2, "the blocker done")
-	run(t, e, "INSERT INTO task_turns(task_id, pos, agent, ask, pushed_by, since) VALUES(1, 1, 'p1', 'pick', '"+bob+"', 1)")
+	run(t, e, "INSERT INTO task_turns(task_id, pos, agent, ask, pushed_by, since) VALUES(1, 1, 'p1', 'pick', ?, 1)", bob)
 	count(2, "the held task counts on the founder's turn")
 }
 
@@ -211,10 +210,10 @@ func TestAgentRowsAreTheRowsAgentsListSends(t *testing.T) {
 	e := testEnv(t)
 	addAgent(t, e, "bob", "")
 	bob := teamtest.Key(t, e.Home, "bob")
-	run(t, e, `INSERT INTO agent_view(agent, view, updated) VALUES('`+bob+`', '{"name":"`+bob+`","state":"idle"}', 0)`)
-	run(t, e, "INSERT INTO tasks(id, title, owner, opened_by, created_at, queued_by) VALUES(1, 'a', '"+bob+"', 'p1', 1, 'p1'), (3, 'c', '"+bob+"', 'p1', 1, 'p1')")
-	run(t, e, "INSERT INTO agent_state(agent, state, updated, current_task, node) VALUES('"+bob+"', 'IDLE', 0, 1, 'n1')")
-	run(t, e, "INSERT INTO requests(ts, requester, target, body, state, kind) VALUES(5, '"+bob+"', 'p1', 'look', 'landed', 'say')")
+	run(t, e, `INSERT INTO agent_view(agent, view, updated) VALUES(`+"?"+`, `+"?"+`, 0)`, bob, `{"name":"`+bob+`","state":"idle"}`)
+	run(t, e, "INSERT INTO tasks(id, title, owner, opened_by, created_at, queued_by) VALUES(1, 'a', ?, 'p1', 1, 'p1'), (3, 'c', ?, 'p1', 1, 'p1')", bob, bob)
+	run(t, e, "INSERT INTO agent_state(agent, state, updated, current_task, node) VALUES(?, 'IDLE', 0, 1, 'n1')", bob)
+	run(t, e, "INSERT INTO requests(ts, requester, target, body, state, kind) VALUES(5, ?, 'p1', 'look', 'landed', 'say')", bob)
 	stored, err := e.storedViews()
 	if err != nil {
 		t.Fatal(err)

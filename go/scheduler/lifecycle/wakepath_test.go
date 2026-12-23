@@ -7,6 +7,7 @@ import (
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/states"
 	"github.com/handline/handline/go/kit/actor"
+	"github.com/handline/handline/go/kit/sqltext"
 	"github.com/handline/handline/go/scheduler/tick"
 )
 
@@ -196,7 +197,7 @@ const (
 	notWarm        = false
 )
 
-func run(m *Manager, query string, args ...any) error {
-	_, err := m.Q.Exec(query, args...)
+func run(m *Manager, query sqltext.SQL, args ...any) error {
+	_, err := m.Q.Exec(string(query), args...)
 	return err
 }

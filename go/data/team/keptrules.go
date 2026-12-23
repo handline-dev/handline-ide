@@ -13,6 +13,7 @@ import (
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/kit/actor"
 	"github.com/handline/handline/go/kit/addr"
+	"github.com/handline/handline/go/kit/sqltext"
 )
 
 // The kept rules (docs/design/people-workspaces.md "Workspace rules"): rows of workspace_settings, set by the owner. A workspace's own
@@ -223,8 +224,8 @@ func ClearRule(q db.Q, ws int64, key string) error {
 
 // ClearWorkspace takes away what is kept for ws, which is gone: its rules, its office and its teams.
 func ClearWorkspace(q db.Q, ws int64) error {
-	for _, table := range []string{"workspace_settings", "office_layouts", "office_changes", "teams", "team_changes"} {
-		if _, err := q.Exec("DELETE FROM "+table+" WHERE workspace = ?", ws); err != nil {
+	for _, table := range []sqltext.SQL{"workspace_settings", "office_layouts", "office_changes", "teams", "team_changes"} {
+		if _, err := q.Exec(string("DELETE FROM "+table+" WHERE workspace = ?"), ws); err != nil {
 			return err
 		}
 	}

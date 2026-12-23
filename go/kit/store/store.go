@@ -48,7 +48,7 @@ type migration struct {
 	version  int
 	name     string
 	additive bool
-	sql      string
+	sql      sqltext.SQL
 }
 
 // additiveMark is an additive step's first line: a step that only adds, so code one step behind may still use the database.
@@ -72,12 +72,12 @@ func migrations() ([]migration, error) {
 		if want := baseVersion + len(out); version != want {
 			return nil, fmt.Errorf("migrations/%s: step %d is numbered %d", file, want, version)
 		}
-		body, err := migrationFiles.ReadFile("migrations/" + file)
+		body, err := sqltext.Embedded(migrationFiles, "migrations/"+file)
 		if err != nil {
 			return nil, err
 		}
 		first, _, _ := strings.Cut(string(body), "\n")
-		out = append(out, migration{version, name, strings.TrimRight(first, "\r") == additiveMark, string(body)})
+		out = append(out, migration{version, name, strings.TrimRight(first, "\r") == additiveMark, body})
 	}
 	if len(out) == 0 || out[0].name != baseName {
 		return nil, fmt.Errorf("migrations: the first step is %d_%s", baseVersion, baseName)
@@ -352,7 +352,7 @@ func bringUp(db *sql.DB, path string, locked bool, server string) error {
 		if err != nil {
 			return err
 		}
-		if _, err := tx.Exec(m.sql); err != nil {
+		if _, err := tx.ExecContext(context.Background(), string(m.sql)); err != nil {
 			tx.Rollback()
 			return fmt.Errorf("migration %d (%s): %w", m.version, m.name, err)
 		}

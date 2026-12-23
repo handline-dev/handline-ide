@@ -37,9 +37,6 @@ linters:
         linters: [gocritic]
       - path: _test\.go
         linters: [noctx]
-      - path: _test\.go # fixtures write rows with their own keys; test text never reaches a shipped query
-        linters: [gocritic]
-        text: query text must be|in a query must be|sqltext\.SQL\(\$x\)
       - path: _test\.go
         linters: [revive]
         text: file-length-limit

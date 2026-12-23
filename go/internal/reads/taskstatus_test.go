@@ -6,15 +6,16 @@ import (
 	"testing"
 
 	"github.com/handline/handline/go/data/states"
+	"github.com/handline/handline/go/kit/sqltext"
 )
 
 func TestEachTaskIsServedWithItsStateAndReason(t *testing.T) {
 	t.Parallel()
 	e := testEnv(t)
 	e.Delivery = wallDelivery{}
-	tasks := "INSERT INTO tasks(id, title, owner, opened_by, created_at, queued_by, delivered_at, done_evidence, done_at, " +
+	const tasks = "INSERT INTO tasks(id, title, owner, opened_by, created_at, queued_by, delivered_at, done_evidence, done_at, " +
 		"discarded_by, discard_reason, discarded_at) VALUES "
-	for _, v := range []string{
+	for _, v := range []sqltext.SQL{
 		"(1, 'draft', 'bob', 'amy', 1, NULL, NULL, NULL, NULL, NULL, NULL, NULL)",
 		"(2, 'queued', 'bob', 'amy', 1, 'amy', NULL, NULL, NULL, NULL, NULL, NULL)",
 		"(3, 'doing', 'bob', 'amy', 1, 'amy', 2, NULL, NULL, NULL, NULL, NULL)",

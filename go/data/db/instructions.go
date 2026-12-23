@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/handline/handline/go/kit/actor"
+	"github.com/handline/handline/go/kit/sqltext"
 	"github.com/handline/handline/go/kit/textsafe"
 )
 
@@ -119,11 +120,11 @@ func InstructionsAfter(q Q, owner, part string, after int64) ([]Instruction, err
 // then had seen.
 func LastInstructionID(q Q, at int64) (int64, error) {
 	var id sql.NullInt64
-	query, args := "SELECT MAX(id) FROM instructions", []any{}
+	query, args := sqltext.SQL("SELECT MAX(id) FROM instructions"), []any{}
 	if at > 0 {
 		query, args = query+" WHERE at < ?", []any{at}
 	}
-	err := q.QueryRow(query, args...).Scan(&id)
+	err := q.QueryRow(string(query), args...).Scan(&id)
 	return id.Int64, err
 }
 

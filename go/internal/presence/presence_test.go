@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/handline/handline/go/kit/sqltext"
 	"github.com/handline/handline/go/kit/storetest"
 	"github.com/handline/handline/go/protocol/rpc"
 )
@@ -47,9 +48,9 @@ func newRig(t *testing.T) *rig {
 	}
 	t.Cleanup(func() { db.Close() })
 	r := &rig{t: t, db: db, tr: New(), member: "p2"}
-	for _, q := range []string{"INSERT INTO people(id, display_name, role, created_at) VALUES(2, 'Mia', 'member', 0)",
+	for _, q := range []sqltext.SQL{"INSERT INTO people(id, display_name, role, created_at) VALUES(2, 'Mia', 'member', 0)",
 		"INSERT INTO workspaces(id, name, folder, created_at) VALUES(5, 'shop', '', 0), (6, 'lab', '', 0)"} {
-		if _, err := db.Exec(q); err != nil {
+		if _, err := db.Exec(string(q)); err != nil {
 			t.Fatal(err)
 		}
 	}

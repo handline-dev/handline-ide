@@ -12,6 +12,7 @@ import (
 
 	"github.com/handline/handline/go/data/stream"
 	"github.com/handline/handline/go/internal/reads"
+	"github.com/handline/handline/go/kit/sqltext"
 	"github.com/handline/handline/go/kit/storetest"
 )
 
@@ -44,7 +45,7 @@ func TestForYouTellsEachKindOpeningAndClosingWithTheCount(t *testing.T) {
 		told = len(got)
 		return out
 	}
-	step := func(want string, q string, args ...any) {
+	step := func(want string, q sqltext.SQL, args ...any) {
 		t.Helper()
 		if q != "" {
 			exec(t, d, q, args...)

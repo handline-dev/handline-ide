@@ -12,6 +12,7 @@ import (
 
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/internal/cmdruns"
+	"github.com/handline/handline/go/kit/sqltext"
 	"github.com/handline/handline/go/protocol/rpc"
 )
 
@@ -409,11 +410,11 @@ const tellNobody = false
 func TestASettingsProposalForADeviceKeepsItsNodeID(t *testing.T) {
 	t.Parallel()
 	r := newRig(t)
-	for _, q := range []string{
+	for _, q := range []sqltext.SQL{
 		"INSERT INTO devices(id, person, name, token_hash, created) VALUES('dev_s', 'p1', 'Studio Mac', 'h1', 1)",
 		"INSERT INTO nodes(id, person, joined_at, working, device) VALUES('n2', NULL, 1, 1, 'dev_s')",
 	} {
-		if _, err := r.db.Exec(q); err != nil {
+		if _, err := r.db.Exec(string(q)); err != nil {
 			t.Fatal(err)
 		}
 	}

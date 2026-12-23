@@ -18,6 +18,7 @@ import (
 
 	"github.com/handline/handline/go/internal/contracttest"
 	"github.com/handline/handline/go/internal/relay"
+	"github.com/handline/handline/go/kit/sqltext"
 	"github.com/handline/handline/go/protocol/rpc"
 )
 
@@ -428,12 +429,12 @@ func TestPairedDevicesSurviveARestartAndARevokedOneStaysRefused(t *testing.T) {
 func TestAPageOfAnOwnersMachineIsLetIn(t *testing.T) {
 	t.Parallel()
 	d := startNet(t)
-	for _, q := range []string{
+	for _, q := range []sqltext.SQL{
 		"INSERT INTO people(id, display_name, role, created_at) VALUES(2, 'Kim', 'member', 0)",
 		"INSERT INTO nodes(id, person, joined_at, working, door) VALUES('n-air', 1, 50, 1, 'air.tail.ts.net:7443')",
 		"INSERT INTO nodes(id, person, joined_at, working, door) VALUES('n-kim', 2, 60, 1, 'kim.tail.ts.net:7443')",
 	} {
-		if _, err := d.db.Exec(q); err != nil {
+		if _, err := d.db.Exec(string(q)); err != nil {
 			t.Fatal(err)
 		}
 	}

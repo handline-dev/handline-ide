@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/handline/handline/go/kit/actor"
+	"github.com/handline/handline/go/kit/sqltext"
 	"github.com/handline/handline/go/kit/store"
 	"github.com/handline/handline/go/kit/storetest"
 )
@@ -342,13 +343,16 @@ func TestARetryIsTheCallAsSentThoughItsWhoNowResolvesOtherwise(t *testing.T) {
 	// bob is a workspace, which names its lead: a1 now, a2 once the first is renamed and a new bob is made.
 	lead := func(name string, agent int) {
 		t.Helper()
-		for _, q := range []string{
-			fmt.Sprintf("INSERT INTO workspaces(name, folder, created_at) VALUES('%s', '/x', 0)", name),
-			fmt.Sprintf("INSERT INTO agents(id, workspace, name, owner, created_at) VALUES(%d, last_insert_rowid(), 'lead', 'p1', 0)", agent),
-			fmt.Sprintf("UPDATE workspaces SET lead = %d WHERE name = '%s'", agent, name),
+		for _, s := range []struct {
+			text sqltext.SQL
+			args []any
+		}{
+			{"INSERT INTO workspaces(name, folder, created_at) VALUES(?, '/x', 0)", []any{name}},
+			{"INSERT INTO agents(id, workspace, name, owner, created_at) VALUES(?, last_insert_rowid(), 'lead', 'p1', 0)", []any{agent}},
+			{"UPDATE workspaces SET lead = ? WHERE name = ?", []any{agent, name}},
 		} {
-			if _, err := db.Exec(q); err != nil {
-				t.Fatal(q, err)
+			if _, err := db.Exec(string(s.text), s.args...); err != nil {
+				t.Fatal(s.text, err)
 			}
 		}
 	}

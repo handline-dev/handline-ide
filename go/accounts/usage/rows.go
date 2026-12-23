@@ -8,12 +8,16 @@ import (
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/kit/actor"
 	"github.com/handline/handline/go/kit/paths"
+	"github.com/handline/handline/go/kit/sqltext"
 	"github.com/handline/handline/go/kit/store"
 )
 
 // AccountKeys are the per-account settings, by the prefix Config keys them under (prefix + account name) and the accounts column
 // that holds them. They come from the account's row, never from config.yaml.
-var AccountKeys = []struct{ Prefix, Column string }{
+var AccountKeys = []struct {
+	Prefix string
+	Column sqltext.SQL
+}{
 	{"label_", "label"}, {"paused_", "paused"},
 	{"usage_recover_", "usage_recover"}, {"month_cycle_", "month_cycle"}, {"sub_end_", "sub_end"}, {"plan_fee_", "plan_fee"},
 }
@@ -22,7 +26,7 @@ var AccountKeys = []struct{ Prefix, Column string }{
 func AccountSetting(k string) (acct, col string) {
 	for _, a := range AccountKeys {
 		if strings.HasPrefix(k, a.Prefix) {
-			return strings.TrimPrefix(k, a.Prefix), a.Column
+			return strings.TrimPrefix(k, a.Prefix), string(a.Column)
 		}
 	}
 	return "", ""
@@ -30,7 +34,7 @@ func AccountSetting(k string) (acct, col string) {
 
 func prefixOf(col string) string {
 	for _, a := range AccountKeys {
-		if a.Column == col {
+		if string(a.Column) == col {
 			return a.Prefix
 		}
 	}
@@ -108,29 +112,32 @@ func ReadAccountRows(q interface {
 // SetAccount writes the account's settings by column (one of AccountKeys'), a nil value back to the default, in one statement that
 // makes its row (owned by the install's owner) when it has none. A column or value of the wrong kind is an error and writes nothing.
 func SetAccount(q actor.Q, name string, set map[string]any) error {
-	cols, vals := []string{}, []any{}
+	cols, vals := []sqltext.SQL{}, []any{}
 	for col, v := range set {
-		sv, err := columnValue(col, v)
-		if err != nil {
+		if _, err := columnValue(col, v); err != nil {
 			return fmt.Errorf("account %s: %w", name, err)
 		}
-		cols, vals = append(cols, col), append(vals, sv)
+	}
+	for _, key := range AccountKeys { // the column text is the fixed one of the key, not the caller's
+		if v, ok := set[string(key.Column)]; ok {
+			sv, _ := columnValue(string(key.Column), v)
+			cols, vals = append(cols, key.Column), append(vals, sv)
+		}
 	}
 	owner, err := actor.Owner(q)
 	if err != nil {
 		return err
 	}
-	update := "NOTHING"
+	update := sqltext.SQL("NOTHING")
 	if len(cols) > 0 {
-		sets := make([]string, len(cols))
+		sets := make([]sqltext.SQL, len(cols))
 		for i, c := range cols {
 			sets[i] = c + " = excluded." + c
 		}
-		update = "UPDATE SET " + strings.Join(sets, ", ")
+		update = "UPDATE SET " + sqltext.Join(sets, ", ")
 	}
-	all := append([]string{"name", "owner", "created_at"}, cols...)
-	marks := strings.TrimSuffix(strings.Repeat("?, ", len(all)), ", ")
-	_, err = q.Exec("INSERT INTO accounts("+strings.Join(all, ", ")+") VALUES("+marks+") ON CONFLICT(name) DO "+update,
+	all := append([]sqltext.SQL{"name", "owner", "created_at"}, cols...)
+	_, err = q.Exec(string("INSERT INTO accounts("+sqltext.Join(all, ", ")+") VALUES("+sqltext.Marks(len(all))+") ON CONFLICT(name) DO "+update),
 		append([]any{name, owner, db.Now()}, vals...)...)
 	return err
 }

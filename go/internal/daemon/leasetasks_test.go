@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/kit/sqltext"
 	"github.com/handline/handline/go/scheduler/leases"
 	"github.com/handline/handline/go/scheduler/runs"
 )
@@ -20,11 +21,11 @@ func TestALeaseAskWaitsAsAGateOnTheAgentsTask(t *testing.T) {
 	}
 	d.runs.Changed() // as run.set does
 	const shots = "mac:shots"
-	for _, q := range []string{
+	for _, q := range []sqltext.SQL{
 		"INSERT INTO tasks(id, title, owner, opened_by, created_at, queued_by) VALUES(1, 'one', 'a1', 'p1', 1, 'p1'), (2, 'two', 'a2', 'p1', 1, 'p1')",
 		"INSERT INTO agent_state(agent, state, updated, current_task) VALUES('a1', 'RUNNING', 1, 1), ('a2', 'RUNNING', 1, 2)",
 	} {
-		if _, err := d.db.Exec(q); err != nil {
+		if _, err := d.db.Exec(string(q)); err != nil {
 			t.Fatal(err)
 		}
 	}

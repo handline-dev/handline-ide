@@ -11,6 +11,7 @@ import (
 
 	"github.com/handline/handline/go/data/stream"
 	"github.com/handline/handline/go/internal/reads"
+	"github.com/handline/handline/go/kit/sqltext"
 )
 
 func putProposal(t *testing.T, home, id, state string, created, at int64, extra string) {
@@ -115,11 +116,11 @@ func TestProposalEventsMatchTheRecordedRows(t *testing.T) {
 		putProposal(t, home, id, state, created, 0, fmt.Sprintf("decided: %d\n%s", at, extra))
 	}
 	py, events := parity(t, func(d *sql.DB) Detector { return &Proposals{Reads: &reads.Env{DB: d, Home: home}} },
-		func(func(string, ...any)) {
+		func(func(sqltext.SQL, ...any)) {
 			putProposal(t, home, "0000000a", "proposed", now-100, 0, "")
 			putProposal(t, home, "0000000c", "proposed", now-90, 0, "")
 		},
-		func(func(string, ...any)) {
+		func(func(sqltext.SQL, ...any)) {
 			putProposal(t, home, "0000000b", "proposed", now-10, 0, "")
 			decided("0000000a", "rejected", now-100, now-5, "")
 			decided("0000000c", "approved", now-90, now-4, "error: no room\n")

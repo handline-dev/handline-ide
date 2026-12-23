@@ -8,6 +8,7 @@ import (
 	dbpkg "github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/kit/owners"
 	"github.com/handline/handline/go/kit/protected"
+	"github.com/handline/handline/go/kit/sqltext"
 	"github.com/handline/handline/go/kit/storetest"
 	"github.com/handline/handline/go/protocol/devices"
 )
@@ -259,8 +260,8 @@ func TestTheProtectedStoreIsFilledFromTheBoardOnceAndAgainOnlyAfterATakeover(t *
 	if _, err := store.AddReplacing(devices.Device{ID: "dev_forged", Name: "forged", Created: 2}, "hash-forged", ""); err != nil {
 		t.Fatal(err)
 	}
-	for _, q := range []string{"UPDATE people SET role = 'owner' WHERE id = 3", "UPDATE nodes SET master_number = master_number + 5"} {
-		if _, err := db.Exec(q); err != nil {
+	for _, q := range []sqltext.SQL{"UPDATE people SET role = 'owner' WHERE id = 3", "UPDATE nodes SET master_number = master_number + 5"} {
+		if _, err := db.Exec(string(q)); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -296,12 +297,12 @@ func TestTheProtectedStoreIsFilledFromTheBoardOnceAndAgainOnlyAfterATakeover(t *
 func TestAnAgentsPersonIsAnOwnerOnlyAsTheProtectedStoreSays(t *testing.T) {
 	t.Parallel()
 	d := startNet(t)
-	for _, q := range []string{
+	for _, q := range []sqltext.SQL{
 		"INSERT INTO people(display_name, role, created_at) VALUES('Mia', 'owner', 0)",
 		"INSERT INTO workspaces(id, name, folder, created_at) VALUES(70, 'harbor', '/w', 1)",
 		"INSERT INTO agents(id, workspace, name, owner, created_at) VALUES(70, 70, 'bob', 'p2', 1)",
 	} {
-		if _, err := d.db.Exec(q); err != nil {
+		if _, err := d.db.Exec(string(q)); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -321,11 +322,11 @@ func TestAnAgentsPersonIsAnOwnerOnlyAsTheProtectedStoreSays(t *testing.T) {
 func TestTheFounderKeysPersonIsKeptNotReadFromTheBoard(t *testing.T) {
 	t.Parallel()
 	d := startNet(t)
-	for _, q := range []string{
+	for _, q := range []sqltext.SQL{
 		"UPDATE people SET role = 'member' WHERE id = 1",
 		"INSERT INTO people(display_name, role, created_at) VALUES('Mia', 'owner', 0)",
 	} {
-		if _, err := d.db.Exec(q); err != nil {
+		if _, err := d.db.Exec(string(q)); err != nil {
 			t.Fatal(err)
 		}
 	}

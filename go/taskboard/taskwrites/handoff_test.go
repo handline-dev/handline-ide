@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/handline/handline/go/data/team/teamtest"
+	"github.com/handline/handline/go/kit/sqltext"
 )
 
 func TestHandoffMovesTheTaskToItsNewOwnerWithOneRequestAndRetiresTheOldOnes(t *testing.T) {
@@ -43,7 +44,7 @@ func TestHandoffMovesTheTaskToItsNewOwnerWithOneRequestAndRetiresTheOldOnes(t *t
 	if h.Task != 1 || h.RID != 11 || h.From != "worker" || h.To != "other" || !h.WasCurrent || len(h.Retired) != 1 {
 		t.Fatalf("%+v", h)
 	}
-	for q, want := range map[string]int{
+	for q, want := range map[sqltext.SQL]int{
 		"SELECT COUNT(*) FROM tasks WHERE id = 1 AND owner = 'other' AND edited_by = 'worker' AND sent_at IS NOT NULL":   1,
 		"SELECT COUNT(*) FROM requests WHERE id = 10 AND state <> 'queued' AND queue_order IS NULL":                      1,
 		"SELECT COUNT(*) FROM task_requests WHERE task_id = 1 AND request_id = 11":                                       1,
@@ -89,7 +90,7 @@ func TestHandOffAsDaemonMovesTheTaskAndTellsOnlyWhenItWasAccepted(t *testing.T) 
 	exec(t, db,
 		"INSERT INTO tasks(id, title, owner, opened_by, created_at, sent_at) VALUES(1, 'build', 'worker', 'manager', 1, 1)",
 		"INSERT INTO agent_state(agent, state, updated, current_task) VALUES('worker', 'IDLE', 1, 1)")
-	owner := "SELECT COUNT(*) FROM tasks WHERE id = 1 AND owner = 'manager'"
+	const owner = "SELECT COUNT(*) FROM tasks WHERE id = 1 AND owner = 'manager'"
 
 	f := &fakeTeller{deny: "no edge from daemon to manager"}
 	if err := HandOffAsDaemon(db, home, f, 1, teamtest.Key(t, home, "manager"), "held after being asked"); err == nil || !strings.Contains(err.Error(), "refused") {
@@ -134,7 +135,7 @@ func TestHandingATaskToTheAgentOnItsOneTurnMakesItTheOwnerAndTellsItWithASay(t *
 	if _, ok := r["result"]; !ok || len(f.handed) != 1 || f.handed[0].RID != 11 || f.handed[0].From != "manager" {
 		t.Fatalf("%v %+v", r, f.handed)
 	}
-	for q, want := range map[string]int{
+	for q, want := range map[sqltext.SQL]int{
 		"SELECT COUNT(*) FROM tasks WHERE id = 1 AND owner = 'worker'":                                                        1,
 		"SELECT COUNT(*) FROM task_turns WHERE task_id = 1":                                                                   0,
 		"SELECT COUNT(*) FROM requests WHERE id = 11 AND target = 'worker' AND kind = 'say' AND body LIKE '%yours now%yours'": 1,

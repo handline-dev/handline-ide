@@ -7,10 +7,11 @@ import (
 	dbpkg "github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/team/teamtest"
 	"github.com/handline/handline/go/kit/paths"
+	"github.com/handline/handline/go/kit/sqltext"
 )
 
 // ownersRig is wired(), with a terminal agent (bob) beside the structured one (alice) and an agent_view row for an agent that is gone.
-func ownersRig(t *testing.T) (p *Parts, bobRow string, count func(table string) int) {
+func ownersRig(t *testing.T) (p *Parts, bobRow string, count func(table sqltext.SQL) int) {
 	t.Helper()
 	p, _, _, _ = wired(t)
 	bob := teamtest.Key(t, p.home, "bob")
@@ -21,9 +22,9 @@ func ownersRig(t *testing.T) (p *Parts, bobRow string, count func(table string) 
 			t.Fatal(err)
 		}
 	}
-	count = func(table string) int {
+	count = func(table sqltext.SQL) int {
 		var n int
-		if err := d.QueryRow("SELECT COUNT(*) FROM " + table).Scan(&n); err != nil {
+		if err := d.QueryRow(string("SELECT COUNT(*) FROM " + table)).Scan(&n); err != nil {
 			t.Fatal(err)
 		}
 		return n

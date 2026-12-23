@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/kit/sqltext"
 	"github.com/handline/handline/go/kit/storetest"
 	"github.com/handline/handline/go/taskboard/taskwrites"
 	"github.com/handline/handline/go/taskboard/watch"
@@ -52,13 +53,13 @@ func gateRig(t *testing.T) (*sql.DB, *doneTeller, *Sweep) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { sdb.Close() })
-	for _, q := range []string{
+	for _, q := range []sqltext.SQL{
 		"INSERT INTO tasks(id, title, owner, opened_by, created_at, queued_by, sent_at, watch_vendor, watch_target, watch_until, watch_label, " +
 			"timeout_at) VALUES(1, 'wait for CI', 'gate', 'bob', 1, 'bob', 1, 'test', 'o/r#7', 'ci', 'PR #7 CI', 5000)",
 		"INSERT INTO tasks(id, title, owner, opened_by, created_at, queued_by) VALUES(2, 'ship it', 'bob', 'human', 1, 'human')",
 		"INSERT INTO task_blocks(task_id, blocks_on, created_at) VALUES(2, 1, 1)",
 	} {
-		if _, err := sdb.Exec(q); err != nil {
+		if _, err := sdb.Exec(string(q)); err != nil {
 			t.Fatal(err)
 		}
 	}

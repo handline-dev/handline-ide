@@ -4,7 +4,6 @@ import (
 	"database/sql"
 	"errors"
 	"slices"
-	"strings"
 
 	"github.com/handline/handline/go/agentctl/verdict"
 	"github.com/handline/handline/go/kit/actor"
@@ -330,7 +329,7 @@ type TaskEdit struct {
 // that something changed; this only writes. A new owner has not had the task yet, so delivered_at and sent_at clear.
 func EditTask(q Q, tid int64, by string, ed TaskEdit) error {
 	now := Now()
-	sets := []string{"edited_by = ?", "edited_at = ?"}
+	sets := []sqltext.SQL{"edited_by = ?", "edited_at = ?"}
 	args := []any{by, now}
 	if ed.Owner != nil {
 		sets = append(sets, "owner = ?", "delivered_at = NULL", "sent_at = NULL")
@@ -365,7 +364,7 @@ func EditTask(q Q, tid int64, by string, ed TaskEdit) error {
 		args = append(args, *ed.TimeoutS, at)
 	}
 	args = append(args, tid)
-	_, err := q.Exec("UPDATE tasks SET "+strings.Join(sets, ", ")+" WHERE id = ?", args...)
+	_, err := q.Exec(string("UPDATE tasks SET "+sqltext.Join(sets, ", ")+" WHERE id = ?"), args...)
 	return err
 }
 

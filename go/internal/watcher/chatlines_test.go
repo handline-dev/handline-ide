@@ -18,6 +18,7 @@ import (
 	"github.com/handline/handline/go/internal/cmdruns"
 	"github.com/handline/handline/go/internal/reads"
 	"github.com/handline/handline/go/internal/transcript"
+	"github.com/handline/handline/go/kit/sqltext"
 	"github.com/handline/handline/go/kit/storetest"
 	"github.com/handline/handline/go/protocol/rpc"
 )
@@ -242,7 +243,7 @@ func (w *lineWrites) must(err error) {
 	}
 }
 
-func (w *lineWrites) sql(q string, args ...any) { w.t.Helper(); exec(w.t, w.d, q, args...) }
+func (w *lineWrites) sql(q sqltext.SQL, args ...any) { w.t.Helper(); exec(w.t, w.d, q, args...) }
 
 func (w *lineWrites) landed(id int64) {
 	w.t.Helper()

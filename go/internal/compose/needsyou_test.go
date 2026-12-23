@@ -20,6 +20,7 @@ import (
 	"github.com/handline/handline/go/internal/hooks"
 	"github.com/handline/handline/go/internal/prompts"
 	"github.com/handline/handline/go/kit/paths"
+	"github.com/handline/handline/go/kit/sqltext"
 	"github.com/handline/handline/go/kit/storetest"
 	"github.com/handline/handline/go/scheduler/lifecycle"
 )
@@ -114,13 +115,13 @@ func TestAWaitFileDoesNotOutliveItsSession(t *testing.T) {
 	if needs("worker") != nil {
 		t.Fatal("no row: nobody is waiting")
 	}
-	for name, row := range map[string]string{
+	for name, row := range map[string]sqltext.SQL{
 		"closed":  "INSERT INTO agent_state(agent, state, updated, closed_at) VALUES('worker', 'IDLE', 1, 2000)",
 		"parked":  "INSERT INTO agent_state(agent, state, updated, wake_at) VALUES('worker', 'PARKED', 1, 9000)",
 		"stalled": "INSERT INTO agent_state(agent, state, updated) VALUES('worker', 'STALLED', 1)",
 	} {
 		d.Exec("DELETE FROM agent_state")
-		if _, err := d.Exec(row); err != nil {
+		if _, err := d.Exec(string(row)); err != nil {
 			t.Fatal(err)
 		}
 		if n := needs("worker"); n != nil {
@@ -306,9 +307,9 @@ func TestADialogStallAndAnUnhealedAgentAreOneCardEachAndGoWhenTheirCauseDoes(t *
 	if n := needs("worker"); n == nil || n.Kind != "start_failed" || n.Title != "Won't start" || n.Text != "Could not start: the repo is no git checkout." || n.Detail != "the repo is no git checkout" {
 		t.Fatalf("starts that failed: a reason the card has no words for is said as it is: %+v", n)
 	}
-	for _, q := range []string{"INSERT INTO devices(id, person, name, token_hash, created) VALUES('dev_air', 'p1', 'MacBook Air', 'h', 1)",
+	for _, q := range []sqltext.SQL{"INSERT INTO devices(id, person, name, token_hash, created) VALUES('dev_air', 'p1', 'MacBook Air', 'h', 1)",
 		"INSERT INTO nodes(id, joined_at, working, device) VALUES('cbe5b4619359618b', 1, 1, 'dev_air')"} {
-		if _, err := d.Exec(q); err != nil {
+		if _, err := d.Exec(string(q)); err != nil {
 			t.Fatal(err)
 		}
 	}

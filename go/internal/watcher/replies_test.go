@@ -10,6 +10,7 @@ import (
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/internal/push"
 	"github.com/handline/handline/go/internal/reads"
+	"github.com/handline/handline/go/kit/sqltext"
 )
 
 // replyRig is a Replies on a clock the test moves, and what it puts, as "<agent>: <body>" or "withdraw <id>".
@@ -144,11 +145,11 @@ func TestReplyNoticesOutliveARestart(t *testing.T) {
 // An ask, an ask raised by a task comment, the message of a task that waits for the person and a person's or the daemon's own message are no replies.
 func TestOnlyAnAgentsChatMessageIsAReply(t *testing.T) {
 	r := newReplyRig(t)
-	for i, q := range []string{
+	for i, q := range []sqltext.SQL{
 		"'a7', 'p1', 'Which one?', 'queued', 1, 'ask', NULL", "'a7', 'p1', '@human?', 'queued', 1, 'say', 5",
 		"'p2', 'p1', 'Hello', 'queued', 1, 'say', NULL", "'daemon', 'p1', 'Note', 'queued', 1, 'say', NULL", "'a7', 'a8', 'Hello', 'queued', 1, 'say', NULL",
 	} {
-		exec(t, r.d, fmt.Sprintf("INSERT INTO requests(id, ts, requester, target, body, state, edge_ok, kind, comment_id) VALUES(%d, %d, %s)", i+1, t0, q))
+		exec(t, r.d, "INSERT INTO requests(id, ts, requester, target, body, state, edge_ok, kind, comment_id) VALUES(?, ?, "+q+")", i+1, t0)
 	}
 	r.say(t, 9, "a7", "Pick one")
 	exec(t, r.d, "INSERT INTO tasks(id, title, owner, opened_by, created_at, queued_by) VALUES(1, 'pick', 'p1', 'a7', 1, 'a7')")

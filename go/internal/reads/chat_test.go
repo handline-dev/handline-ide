@@ -13,6 +13,8 @@ import (
 
 	"github.com/handline/handline/go/internal/cmdruns"
 	"github.com/handline/handline/go/kit/actor"
+	"github.com/handline/handline/go/kit/sqltext"
+	"github.com/handline/handline/go/kit/storetest"
 	"github.com/handline/handline/go/protocol/rpc"
 	"github.com/handline/handline/go/taskboard/attachments"
 )
@@ -42,25 +44,20 @@ func TestAMessageToAStructuredAgentCarriesItsReceiptAndLandsAsItSays(t *testing.
 	e := testEnv(t)
 	addAgent(t, e, "bob", "")
 	bob := teamtest.Key(t, e.Home, "bob")
-	for _, q := range []string{
-		"INSERT INTO requests(id, ts, requester, target, body, state, kind) VALUES(1, 1, 'p1', '" + bob + "', 'held', 'queued', 'say')",
-		"INSERT INTO requests(id, ts, requester, target, body, state, kind) VALUES(2, 2, 'p1', '" + bob + "', 'written', 'queued', 'say')",
-		"INSERT INTO requests(id, ts, requester, target, body, state, kind) VALUES(3, 3, 'p1', '" + bob + "', 'echoed', 'queued', 'say')",
-		"INSERT INTO requests(id, ts, requester, target, body, state, kind) VALUES(4, 4, 'p1', '" + bob + "', 'lost', 'queued', 'say')",
-		"INSERT INTO requests(id, ts, requester, target, body, state, kind) VALUES(5, 5, 'p1', '" + bob + "', 'taken back', 'withdrawn', 'say')",
-		"INSERT INTO requests(id, ts, requester, target, body, state, kind) VALUES(6, 6, 'p1', '" + bob + "', 'to a terminal', 'queued', 'say')",
-		"INSERT INTO requests(id, ts, requester, target, body, state, kind) VALUES(7, 7, 'p1', '" + bob + "', 'held by the daemon', 'queued', 'say')",
-		"INSERT INTO cursors(name, row_id, updated) VALUES('send:" + bob + ":request:7', 4, 1)",
-		"INSERT INTO operations(id, kind, state, result_json, agent, created_at, updated_at) VALUES('send:" + bob + ":request:1', 'send', 'queued', '{\"uuid\":\"u1\"}', '" + bob + "', 1, 1)",
-		"INSERT INTO operations(id, kind, state, result_json, agent, created_at, updated_at) VALUES('send:" + bob + ":request:2', 'send', 'sent', '{\"uuid\":\"u2\"}', '" + bob + "', 1, 1)",
-		"INSERT INTO operations(id, kind, state, result_json, agent, created_at, updated_at) VALUES('send:" + bob + ":request:3', 'send', 'confirmed', '{\"uuid\":\"u3\"}', '" + bob + "', 1, 1)",
-		"INSERT INTO operations(id, kind, state, result_json, agent, created_at, updated_at) VALUES('send:" + bob + ":request:4', 'send', 'unknown', '{\"uuid\":\"u4\"}', '" + bob + "', 1, 1)",
-		"INSERT INTO operations(id, kind, state, result_json, agent, created_at, updated_at) VALUES('send:" + bob + ":request:5', 'send', 'withdrawn', '{\"uuid\":\"u5\"}', '" + bob + "', 1, 1)",
-	} {
-		if _, err := e.DB.Exec(q); err != nil {
-			t.Fatal(err)
-		}
-	}
+	storetest.ExecAll(t, e.DB,
+		storetest.Q("INSERT INTO requests(id, ts, requester, target, body, state, kind) VALUES(1, 1, 'p1', ?, 'held', 'queued', 'say')", bob),
+		storetest.Q("INSERT INTO requests(id, ts, requester, target, body, state, kind) VALUES(2, 2, 'p1', ?, 'written', 'queued', 'say')", bob),
+		storetest.Q("INSERT INTO requests(id, ts, requester, target, body, state, kind) VALUES(3, 3, 'p1', ?, 'echoed', 'queued', 'say')", bob),
+		storetest.Q("INSERT INTO requests(id, ts, requester, target, body, state, kind) VALUES(4, 4, 'p1', ?, 'lost', 'queued', 'say')", bob),
+		storetest.Q("INSERT INTO requests(id, ts, requester, target, body, state, kind) VALUES(5, 5, 'p1', ?, 'taken back', 'withdrawn', 'say')", bob),
+		storetest.Q("INSERT INTO requests(id, ts, requester, target, body, state, kind) VALUES(6, 6, 'p1', ?, 'to a terminal', 'queued', 'say')", bob),
+		storetest.Q("INSERT INTO requests(id, ts, requester, target, body, state, kind) VALUES(7, 7, 'p1', ?, 'held by the daemon', 'queued', 'say')", bob),
+		storetest.Q("INSERT INTO cursors(name, row_id, updated) VALUES(?, 4, 1)", "send:"+bob+":request:7"),
+		storetest.Q("INSERT INTO operations(id, kind, state, result_json, agent, created_at, updated_at) VALUES(?, 'send', 'queued', '{\"uuid\":\"u1\"}', ?, 1, 1)", "send:"+bob+":request:1", bob),
+		storetest.Q("INSERT INTO operations(id, kind, state, result_json, agent, created_at, updated_at) VALUES(?, 'send', 'sent', '{\"uuid\":\"u2\"}', ?, 1, 1)", "send:"+bob+":request:2", bob),
+		storetest.Q("INSERT INTO operations(id, kind, state, result_json, agent, created_at, updated_at) VALUES(?, 'send', 'confirmed', '{\"uuid\":\"u3\"}', ?, 1, 1)", "send:"+bob+":request:3", bob),
+		storetest.Q("INSERT INTO operations(id, kind, state, result_json, agent, created_at, updated_at) VALUES(?, 'send', 'unknown', '{\"uuid\":\"u4\"}', ?, 1, 1)", "send:"+bob+":request:4", bob),
+		storetest.Q("INSERT INTO operations(id, kind, state, result_json, agent, created_at, updated_at) VALUES(?, 'send', 'withdrawn', '{\"uuid\":\"u5\"}', ?, 1, 1)", "send:"+bob+":request:5", bob))
 	got, _ := chatOf(t, e, bob)
 	b, _ := json.Marshal(map[string]any{"messages": got})
 	var out struct {
@@ -103,7 +100,7 @@ func TestAChatServesAToolCallWithItsOutput(t *testing.T) {
 		{"tool_result", `{"tool_result":{"tool_use_id":"u1","ok":true,"text":"1\n2\n","truncated":true,"dropped_lines":8}}`},
 		{"tool_use", `{"tool_use":{"id":"u2","tool":"Bash","input":{"command":"true"}}}`},
 	} {
-		if _, err := e.DB.Exec(`INSERT INTO transcript_events(agent, seq, at, kind, item, body) VALUES('`+bob+`', ?, 1000, ?, NULL, ?)`, i+1, ev.kind, ev.body); err != nil {
+		if _, err := e.DB.Exec(`INSERT INTO transcript_events(agent, seq, at, kind, item, body) VALUES(?, ?, 1000, ?, NULL, ?)`, bob, i+1, ev.kind, ev.body); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -143,23 +140,18 @@ func TestAChatListsTheConversationsAnAgentBeganAmongItsItems(t *testing.T) {
 	e := testEnv(t)
 	addAgent(t, e, "bob", "")
 	bob := teamtest.Key(t, e.Home, "bob")
-	for _, q := range []string{
-		`INSERT INTO session_starts(id, agent, ts, session_id, cause, resumed, text, prompt) VALUES(1, '` + bob + `', 1000, 's1', 'launch', 0, '', '')`,
-		`INSERT INTO session_starts(id, agent, ts, session_id, cause, resumed, text, prompt) VALUES(2, '` + bob + `', 1001, 's1', 'wake', 1, 'kept', '')`,
-		`INSERT INTO session_starts(id, agent, ts, session_id, cause, resumed, text, prompt) VALUES(3, '` + bob + `', 1003, 's2', 'context_full', 0, 'the handoff', '')`,
-		`INSERT INTO session_starts(id, agent, ts, session_id, cause, resumed, text, prompt) VALUES(4, '` + bob + `', 1004, NULL, 'start', 0, '', '')`,
-		`INSERT INTO session_starts(id, agent, ts, session_id, cause, resumed, text, prompt) VALUES(5, 'ann', 1000, 's9', 'launch', 0, '', '')`,
-		`INSERT INTO session_starts(id, agent, ts, session_id, cause, resumed, text, prompt, changed, changed_lines) VALUES(6, '` + bob + `', 1005, 's2', 'settings_applied', 1, 'a record, not given to it', '', 'model changed (opus-5-5 -> sonnet-5-5)', '[{"part":"team rules","added":["- reply in Korean"],"removed":[],"text":"# Rules\n- reply in Korean"}]')`,
-		`INSERT INTO session_starts(id, agent, ts, session_id, cause, resumed, text, prompt) VALUES(7, '` + bob + `', 1006, 's2', 'restart', 1, '` + "# handoff · bob\nrequest: none in progress\nwritten by the agent just before the close:\n  done: the fix\n  next: none\n\nwhere: x" + `', '')`,
-		`INSERT INTO session_starts(id, agent, ts, session_id, cause, resumed, text, prompt) VALUES(8, '` + bob + `', 1007, 's2', 'move', 1, '', '')`,
-		`INSERT INTO session_starts(id, agent, ts, session_id, cause, resumed, text, prompt) VALUES(9, '` + bob + `', 1008, 's2', 'idle_close', 1, '', '')`,
-		`INSERT INTO session_starts(id, agent, ts, session_id, cause, resumed, text, prompt, changed) VALUES(10, '` + bob + `', 1009, 's2', 'wake', 1, '', '', 'effort changed (high -> low)')`,
-		`INSERT INTO transcript_events(agent, seq, at, kind, item, body) VALUES('` + bob + `', 1, 1002, 'tool_use', NULL, '{"tool_use":{"id":"u1","tool":"Bash","input":{"command":"true"}}}')`,
-	} {
-		if _, err := e.DB.Exec(q); err != nil {
-			t.Fatal(err)
-		}
-	}
+	storetest.ExecAll(t, e.DB,
+		storetest.Q(`INSERT INTO session_starts(id, agent, ts, session_id, cause, resumed, text, prompt) VALUES(1, `+"?"+`, 1000, 's1', 'launch', 0, '', '')`, bob),
+		storetest.Q(`INSERT INTO session_starts(id, agent, ts, session_id, cause, resumed, text, prompt) VALUES(2, `+"?"+`, 1001, 's1', 'wake', 1, 'kept', '')`, bob),
+		storetest.Q(`INSERT INTO session_starts(id, agent, ts, session_id, cause, resumed, text, prompt) VALUES(3, `+"?"+`, 1003, 's2', 'context_full', 0, 'the handoff', '')`, bob),
+		storetest.Q(`INSERT INTO session_starts(id, agent, ts, session_id, cause, resumed, text, prompt) VALUES(4, `+"?"+`, 1004, NULL, 'start', 0, '', '')`, bob),
+		storetest.Q(`INSERT INTO session_starts(id, agent, ts, session_id, cause, resumed, text, prompt) VALUES(5, 'ann', 1000, 's9', 'launch', 0, '', '')`),
+		storetest.Q(`INSERT INTO session_starts(id, agent, ts, session_id, cause, resumed, text, prompt, changed, changed_lines) VALUES(6, `+"?"+`, 1005, 's2', 'settings_applied', 1, 'a record, not given to it', '', 'model changed (opus-5-5 -> sonnet-5-5)', '[{"part":"team rules","added":["- reply in Korean"],"removed":[],"text":"# Rules\n- reply in Korean"}]')`, bob),
+		storetest.Q(`INSERT INTO session_starts(id, agent, ts, session_id, cause, resumed, text, prompt) VALUES(7, `+"?"+`, 1006, 's2', 'restart', 1, '`+"# handoff · bob\nrequest: none in progress\nwritten by the agent just before the close:\n  done: the fix\n  next: none\n\nwhere: x"+`', '')`, bob),
+		storetest.Q(`INSERT INTO session_starts(id, agent, ts, session_id, cause, resumed, text, prompt) VALUES(8, `+"?"+`, 1007, 's2', 'move', 1, '', '')`, bob),
+		storetest.Q(`INSERT INTO session_starts(id, agent, ts, session_id, cause, resumed, text, prompt) VALUES(9, `+"?"+`, 1008, 's2', 'idle_close', 1, '', '')`, bob),
+		storetest.Q(`INSERT INTO session_starts(id, agent, ts, session_id, cause, resumed, text, prompt, changed) VALUES(10, `+"?"+`, 1009, 's2', 'wake', 1, '', '', 'effort changed (high -> low)')`, bob),
+		storetest.Q(`INSERT INTO transcript_events(agent, seq, at, kind, item, body) VALUES(`+"?"+`, 1, 1002, 'tool_use', NULL, '{"tool_use":{"id":"u1","tool":"Bash","input":{"command":"true"}}}')`, bob))
 	_, items := chatOf(t, e, bob)
 	var kinds []string
 	var sessions []map[string]any
@@ -208,14 +200,9 @@ func TestAMessageCarriesItsImages(t *testing.T) {
 	e := testEnv(t)
 	addAgent(t, e, "bob", "")
 	bob := teamtest.Key(t, e.Home, "bob")
-	for _, q := range []string{
-		"INSERT INTO requests(id, ts, requester, target, body, state, kind) VALUES(1, 1, 'p1', '" + bob + "', 'look', 'queued', 'say')",
-		"INSERT INTO requests(id, ts, requester, target, body, state, kind) VALUES(2, 2, 'p1', '" + bob + "', 'plain', 'queued', 'say')",
-	} {
-		if _, err := e.DB.Exec(q); err != nil {
-			t.Fatal(err)
-		}
-	}
+	storetest.ExecAll(t, e.DB,
+		storetest.Q("INSERT INTO requests(id, ts, requester, target, body, state, kind) VALUES(1, 1, 'p1', ?, 'look', 'queued', 'say')", bob),
+		storetest.Q("INSERT INTO requests(id, ts, requester, target, body, state, kind) VALUES(2, 2, 'p1', ?, 'plain', 'queued', 'say')", bob))
 	img := attachments.Info{ID: "00000000000000aa", Name: "a.png", Mime: "image/png", Bytes: 70}
 	if err := attachments.Record(e.DB, 1, []attachments.Info{img}); err != nil {
 		t.Fatal(err)
@@ -244,15 +231,10 @@ func TestAProposalsOutcomeMessageIsNotListedInTheChat(t *testing.T) {
 	e := testEnv(t)
 	addAgent(t, e, "bob", "")
 	bob := teamtest.Key(t, e.Home, "bob")
-	for _, q := range []string{
-		"INSERT INTO requests(id, ts, requester, target, body, state, kind) VALUES(1, 1, 'sys', '" + bob + "', 'proposal aaaa0007 applied: ...', 'queued', 'say')",
-		"INSERT INTO requests(id, ts, requester, target, body, state, kind) VALUES(2, 2, 'p1', '" + bob + "', 'plain', 'queued', 'say')",
-		`INSERT INTO events(ts, agent, kind, payload, dedup_key) VALUES(1, 'p1', 'proposal_outcome', '{"proposal": 2684354567, "request": 1}', 'proposal_outcome:1')`,
-	} {
-		if _, err := e.DB.Exec(q); err != nil {
-			t.Fatal(err)
-		}
-	}
+	storetest.ExecAll(t, e.DB,
+		storetest.Q("INSERT INTO requests(id, ts, requester, target, body, state, kind) VALUES(1, 1, 'sys', ?, 'proposal aaaa0007 applied: ...', 'queued', 'say')", bob),
+		storetest.Q("INSERT INTO requests(id, ts, requester, target, body, state, kind) VALUES(2, 2, 'p1', ?, 'plain', 'queued', 'say')", bob),
+		storetest.Q(`INSERT INTO events(ts, agent, kind, payload, dedup_key) VALUES(1, 'p1', 'proposal_outcome', '{"proposal": 2684354567, "request": 1}', 'proposal_outcome:1')`))
 	got, _ := chatOf(t, e, bob)
 	b, _ := json.Marshal(map[string]any{"messages": got})
 	var out struct{ Messages []struct{ ID int64 } }
@@ -298,15 +280,10 @@ func TestANoticeTheDigestListedIsNotDrawnAgainBesideTheDigest(t *testing.T) {
 	e := testEnv(t)
 	addAgent(t, e, "bob", "")
 	bob := teamtest.Key(t, e.Home, "bob")
-	for _, q := range []string{
-		"INSERT INTO requests(id, ts, requester, target, body, state, kind, notice, landed_at) VALUES(1, 1, 'p1', '" + bob + "', 'T1 comment 4 by you: a', 'landed', 'say', 2, 1)",
-		"INSERT INTO requests(id, ts, requester, target, body, state, kind, notice, landed_at, delivered_at) VALUES(2, 2, 'p1', '" + bob + "', 'T3 comment 5 by you: b', 'landed', 'say', 2, 2, 3)",
-		"INSERT INTO requests(id, ts, requester, target, body, state, kind, landed_at) VALUES(3, 4, 'sys', '" + bob + "', 'Result digest - 1 result since 00:00', 'landed', 'say', 4)",
-	} {
-		if _, err := e.DB.Exec(q); err != nil {
-			t.Fatal(err)
-		}
-	}
+	storetest.ExecAll(t, e.DB,
+		storetest.Q("INSERT INTO requests(id, ts, requester, target, body, state, kind, notice, landed_at) VALUES(1, 1, 'p1', ?, 'T1 comment 4 by you: a', 'landed', 'say', 2, 1)", bob),
+		storetest.Q("INSERT INTO requests(id, ts, requester, target, body, state, kind, notice, landed_at, delivered_at) VALUES(2, 2, 'p1', ?, 'T3 comment 5 by you: b', 'landed', 'say', 2, 2, 3)", bob),
+		storetest.Q("INSERT INTO requests(id, ts, requester, target, body, state, kind, landed_at) VALUES(3, 4, 'sys', ?, 'Result digest - 1 result since 00:00', 'landed', 'say', 4)", bob))
 	got, _ := chatOf(t, e, bob)
 	b, _ := json.Marshal(map[string]any{"messages": got})
 	var out struct{ Messages []struct{ ID int64 } }
@@ -332,18 +309,12 @@ func TestAMessageToTheFounderCarriesTheButtonsItsTaskStateAsksFor(t *testing.T) 
 	e := testEnv(t)
 	addAgent(t, e, "bob", "")
 	bob := teamtest.Key(t, e.Home, "bob")
-	for _, q := range []string{
-		"INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES(1, 'bobs', '" + bob + "', 'p1', 1)",
-		"INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES(2, 'decide', 'p1', '" + bob + "', 1)",
-		"INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES(3, 'not theirs', '" + bob + "', '" + bob + "', 1)",
-		"INSERT INTO requests(id, ts, requester, target, body, state, kind) VALUES(1, 1, '" + bob + "', 'p1', 'T1 reported', 'queued', 'say'), (2, 2, '" + bob + "', 'p1', 'T2 please decide', 'queued', 'task'), " +
-			"(3, 3, '" + bob + "', 'p1', 'a question with no task', 'queued', 'say'), (4, 4, '" + bob + "', 'p1', 'T3 reported', 'queued', 'say')",
-		"INSERT INTO task_requests(task_id, request_id) VALUES(1, 1), (2, 2), (3, 4)",
-	} {
-		if _, err := e.DB.Exec(q); err != nil {
-			t.Fatal(err)
-		}
-	}
+	storetest.ExecAll(t, e.DB,
+		storetest.Q("INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES(1, 'bobs', ?, 'p1', 1)", bob),
+		storetest.Q("INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES(2, 'decide', 'p1', ?, 1)", bob),
+		storetest.Q("INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES(3, 'not theirs', ?, ?, 1)", bob, bob),
+		storetest.Q("INSERT INTO requests(id, ts, requester, target, body, state, kind) VALUES(1, 1, ?, 'p1', 'T1 reported', 'queued', 'say'), (2, 2, ?, 'p1', 'T2 please decide', 'queued', 'task'), (3, 3, ?, 'p1', 'a question with no task', 'queued', 'say'), (4, 4, ?, 'p1', 'T3 reported', 'queued', 'say')", bob, bob, bob, bob),
+		storetest.Q("INSERT INTO task_requests(task_id, request_id) VALUES(1, 1), (2, 2), (3, 4)"))
 	got, _ := chatOf(t, e, bob)
 	b, _ := json.Marshal(map[string]any{"messages": got})
 	var out struct{ Messages []map[string]any }
@@ -377,12 +348,12 @@ func TestChatLocateTakesAMessageNameAndReturnsTheTranscriptOfItsWindow(t *testin
 	t.Parallel()
 	e := testEnv(t)
 	addAgent(t, e, "bob", "")
-	for _, q := range []string{
+	for _, q := range []sqltext.SQL{
 		"INSERT INTO requests(id, ts, requester, target, body, state, kind, ref) VALUES(1, 1000, 'p1', 'bob', 'first', 'queued', 'say', 'aaaa11112222')",
 		"INSERT INTO requests(id, ts, requester, target, body, state, kind, ref) VALUES(2, 2000, 'p1', 'bob', 'second', 'queued', 'say', 'bbbb33334444')",
 		"INSERT INTO requests(id, ts, requester, target, body, state, kind, ref) VALUES(3, 3000, 'p1', 'bob', 'third', 'queued', 'say', 'cccc55556666')",
 	} {
-		if _, err := e.DB.Exec(q); err != nil {
+		if _, err := e.DB.Exec(string(q)); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -427,11 +398,11 @@ func TestChatLocateFindsAScheduledMessageInItsAgentsChat(t *testing.T) {
 	t.Parallel()
 	e := testEnv(t)
 	addAgent(t, e, "bob", "")
-	for _, q := range []string{
+	for _, q := range []sqltext.SQL{
 		"INSERT INTO requests(id, ts, requester, target, body, state, kind, ref) VALUES(1, 1000, 'p1', 'bob', 'first', 'queued', 'say', 'aaaa11112222')",
 		"INSERT INTO requests(id, ts, requester, target, body, state, kind, ref) VALUES(7, 2000, 'schedule', 'bob', '[schedule 0 9 * * *] look', 'queued', 'say', 'dddd77778888')",
 	} {
-		if _, err := e.DB.Exec(q); err != nil {
+		if _, err := e.DB.Exec(string(q)); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -476,7 +447,7 @@ func TestAChatServesAReplysRuns(t *testing.T) {
 	addAgent(t, e, "bob", "")
 	bob := teamtest.Key(t, e.Home, "bob")
 	for i, item := range []int64{1000, 1002} {
-		if _, err := e.DB.Exec(`INSERT INTO transcript_events(agent, seq, at, kind, item, body) VALUES('`+bob+`', ?, 1000, 'text', ?, '{"text":"run it"}')`, i+1, item); err != nil {
+		if _, err := e.DB.Exec(`INSERT INTO transcript_events(agent, seq, at, kind, item, body) VALUES(?, ?, 1000, 'text', ?, '{"text":"run it"}')`, bob, i+1, item); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -509,13 +480,13 @@ func TestTheChatLeavesOutAReturnThatToldAComment(t *testing.T) {
 	e := testEnv(t)
 	addAgent(t, e, "bob", "")
 	bob := teamtest.Key(t, e.Home, "bob")
-	runAll(t, e, "INSERT INTO requests(id, ts, requester, target, body, state, kind) VALUES(1, 1, 'p1', '"+bob+"', 'T1 is your turn again: human passed it: a', 'landed', 'task'), "+
-		"(2, 2, 'p1', '"+bob+"', 'T2 is your turn again: human passed it: b', 'landed', 'task'), (3, 3, 'p1', '"+bob+"', 'plain', 'landed', 'say'), "+
-		"(4, 4, 'p1', '"+bob+"', 'T3 is your turn again: human passed it: c', 'landed', 'task'), (5, 5, 'sys', '"+bob+"', 'T1 comment by the founder', 'landed', 'say')",
-		"INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES(1, 'a', '"+bob+"', 'p1', 1)",
-		"INSERT INTO task_comments(id, task_id, author, body, created_at) VALUES(7, 1, 'p1', 'now', 1), (9, 1, 'p1', 'also', 5)",
-		// 8 is a comment since deleted: its return shows again
-		"INSERT INTO comment_tells(comment_id, reader, request_id) VALUES(7, '"+bob+"', 1), (8, '"+bob+"', 4), (9, '"+bob+"', 5)")
+	run(t, e, "INSERT INTO requests(id, ts, requester, target, body, state, kind) VALUES(1, 1, 'p1', ?1, 'T1 is your turn again: human passed it: a', 'landed', 'task'), "+
+		"(2, 2, 'p1', ?1, 'T2 is your turn again: human passed it: b', 'landed', 'task'), (3, 3, 'p1', ?1, 'plain', 'landed', 'say'), "+
+		"(4, 4, 'p1', ?1, 'T3 is your turn again: human passed it: c', 'landed', 'task'), (5, 5, 'sys', ?1, 'T1 comment by the founder', 'landed', 'say')", bob)
+	run(t, e, "INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES(1, 'a', ?, 'p1', 1)", bob)
+	run(t, e, "INSERT INTO task_comments(id, task_id, author, body, created_at) VALUES(7, 1, 'p1', 'now', 1), (9, 1, 'p1', 'also', 5)")
+	// 8 is a comment since deleted: its return shows again
+	run(t, e, "INSERT INTO comment_tells(comment_id, reader, request_id) VALUES(7, ?1, 1), (8, ?1, 4), (9, ?1, 5)", bob)
 	messages, _ := chatOf(t, e, bob)
 	ids := map[string]bool{}
 	for _, m := range messages {
@@ -533,17 +504,12 @@ func TestAChatShowsAnAccountMoveAndAFailedOne(t *testing.T) {
 	e := testEnv(t)
 	addAgent(t, e, "bob", "")
 	bob := teamtest.Key(t, e.Home, "bob")
-	for _, q := range []string{
-		`INSERT INTO events(id, ts, agent, kind, payload) VALUES(1, 1000, '` + bob + `', 'moved_account', '{"from":"alpha","to":"beta","trigger":"forced","note_written":true,"resumed":true,"reason":"You moved it to beta."}')`,
-		`INSERT INTO events(id, ts, agent, kind, payload) VALUES(2, 1001, '` + bob + `', 'moved_account', '{"from":"beta","to":"alpha","trigger":"usage"}')`,
-		`INSERT INTO events(id, ts, agent, kind, payload) VALUES(3, 1002, '` + bob + `', 'move_failed', '{"to":"gamma","reason":"gamma has no free slot"}')`,
-		`INSERT INTO events(id, ts, agent, kind, payload) VALUES(4, 1003, '` + bob + `', 'tool_moved', '{"from":"claude","to":"codex","by":"p1"}')`,
-		`INSERT INTO events(id, ts, agent, kind, payload) VALUES(5, 1004, 'ann', 'moved_account', '{"from":"alpha","to":"beta","trigger":"forced"}')`,
-	} {
-		if _, err := e.DB.Exec(q); err != nil {
-			t.Fatal(err)
-		}
-	}
+	storetest.ExecAll(t, e.DB,
+		storetest.Q(`INSERT INTO events(id, ts, agent, kind, payload) VALUES(1, 1000, `+"?"+`, 'moved_account', '{"from":"alpha","to":"beta","trigger":"forced","note_written":true,"resumed":true,"reason":"You moved it to beta."}')`, bob),
+		storetest.Q(`INSERT INTO events(id, ts, agent, kind, payload) VALUES(2, 1001, `+"?"+`, 'moved_account', '{"from":"beta","to":"alpha","trigger":"usage"}')`, bob),
+		storetest.Q(`INSERT INTO events(id, ts, agent, kind, payload) VALUES(3, 1002, `+"?"+`, 'move_failed', '{"to":"gamma","reason":"gamma has no free slot"}')`, bob),
+		storetest.Q(`INSERT INTO events(id, ts, agent, kind, payload) VALUES(4, 1003, `+"?"+`, 'tool_moved', '{"from":"claude","to":"codex","by":"p1"}')`, bob),
+		storetest.Q(`INSERT INTO events(id, ts, agent, kind, payload) VALUES(5, 1004, 'ann', 'moved_account', '{"from":"alpha","to":"beta","trigger":"forced"}')`))
 	_, items := chatOf(t, e, bob)
 	want := []map[string]any{
 		{"kind": "account_moved", "account_moved": map[string]any{"from": "alpha", "to": "beta", "cause": "manual", "note_written": true, "resumed": true, "reason": "You moved it to beta."}},
@@ -662,16 +628,10 @@ func TestAMessageThatAnsweredAQuestionNamesThePromptLine(t *testing.T) {
 	e := testEnv(t)
 	addAgent(t, e, "bob", "")
 	bob := teamtest.Key(t, e.Home, "bob")
-	for _, q := range []string{
-		"INSERT INTO prompt_blocks(id, agent, kind, fingerprint, title, panel, detail, first_seen, last_seen, gone_at, answered_at, answer_ok, " +
-			"answer_label, answer_note) VALUES(7, '" + bob + "', 'question', 'f', 'Which work?', '[]', '{\"source\":\"stream\"}', 5, 5, 6, 6, 1, 'Answered', 'that one')",
-		"INSERT INTO requests(id, ts, requester, target, body, state, kind, answers_prompt) VALUES(1, 6, 'p1', '" + bob + "', 'that one', 'landed', 'say', 7)",
-		"INSERT INTO requests(id, ts, requester, target, body, state, kind) VALUES(2, 7, 'p1', '" + bob + "', 'thanks', 'queued', 'say')",
-	} {
-		if _, err := e.DB.Exec(q); err != nil {
-			t.Fatal(err)
-		}
-	}
+	storetest.ExecAll(t, e.DB,
+		storetest.Q("INSERT INTO prompt_blocks(id, agent, kind, fingerprint, title, panel, detail, first_seen, last_seen, gone_at, answered_at, answer_ok, answer_label, answer_note) VALUES(7, ?, 'question', 'f', 'Which work?', '[]', '{\"source\":\"stream\"}', 5, 5, 6, 6, 1, 'Answered', 'that one')", bob),
+		storetest.Q("INSERT INTO requests(id, ts, requester, target, body, state, kind, answers_prompt) VALUES(1, 6, 'p1', ?, 'that one', 'landed', 'say', 7)", bob),
+		storetest.Q("INSERT INTO requests(id, ts, requester, target, body, state, kind) VALUES(2, 7, 'p1', ?, 'thanks', 'queued', 'say')", bob))
 	messages, items := chatOf(t, e, bob)
 	var prompt any
 	for _, it := range items {

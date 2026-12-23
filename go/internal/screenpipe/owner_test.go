@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/handline/handline/go/kit/sqltext"
 	"github.com/handline/handline/go/protocol/rpc"
 	"github.com/handline/handline/go/taskboard/requestref"
 )
@@ -23,9 +24,9 @@ func (memberNet) Owner(string) bool { return false }
 // their own seat of it, and the agent itself once it is theirs.
 func TestAMemberUsesOnlyTheScreensOfTheirOwnSeats(t *testing.T) {
 	w := newWorld(t)
-	for _, q := range []string{"INSERT INTO people(id, display_name, role, created_at) VALUES(2, 'Kim', 'member', 0)",
+	for _, q := range []sqltext.SQL{"INSERT INTO people(id, display_name, role, created_at) VALUES(2, 'Kim', 'member', 0)",
 		"INSERT INTO workspaces(id, name, folder, created_at) VALUES(1, 'w', '/w', 0)", "INSERT INTO agents(id, name, workspace, owner, created_at) VALUES(1, 'ann', 1, 'p1', 0)"} {
-		if _, err := w.founder.DB.Exec(q); err != nil {
+		if _, err := w.founder.DB.Exec(string(q)); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -75,9 +76,9 @@ func TestAMemberUsesOnlyTheScreensOfTheirOwnSeats(t *testing.T) {
 // holder and end; their detach by that key ends the seat's watch.
 func TestAMemberWatchingASeatIsToldUnderTheAgentTheyNamed(t *testing.T) {
 	w := newWorld(t)
-	for _, q := range []string{"INSERT INTO people(id, display_name, role, created_at) VALUES(2, 'Kim', 'member', 0)",
+	for _, q := range []sqltext.SQL{"INSERT INTO people(id, display_name, role, created_at) VALUES(2, 'Kim', 'member', 0)",
 		"INSERT INTO workspaces(id, name, folder, created_at) VALUES(1, 'w', '/w', 0)", "INSERT INTO agents(id, name, workspace, owner, created_at) VALUES(1, 'ann', 1, 'p1', 0)"} {
-		if _, err := w.founder.DB.Exec(q); err != nil {
+		if _, err := w.founder.DB.Exec(string(q)); err != nil {
 			t.Fatal(err)
 		}
 	}

@@ -199,7 +199,7 @@ func TestATerminalAgentsViewRowSaysWhatItsSessionFileSays(t *testing.T) {
 		t.Helper()
 		av.RefreshOne(bob)
 		var raw string
-		if err := p.db.QueryRow("SELECT view FROM agent_view WHERE agent = '" + bob + "'").Scan(&raw); err != nil {
+		if err := p.db.QueryRow("SELECT view FROM agent_view WHERE agent = ?", bob).Scan(&raw); err != nil {
 			t.Fatalf("no row: %v", err)
 		}
 		var v map[string]any
@@ -212,7 +212,7 @@ func TestATerminalAgentsViewRowSaysWhatItsSessionFileSays(t *testing.T) {
 	// Not ticking terminals: the stored row stands, nothing is written.
 	p.agentView(cfgOf(p), false, tu).RefreshOne(bob)
 	var n int
-	p.db.QueryRow("SELECT COUNT(*) FROM agent_view WHERE agent = '" + bob + "'").Scan(&n)
+	_ = p.db.QueryRow("SELECT COUNT(*) FROM agent_view WHERE agent = ?", bob).Scan(&n)
 	if n != 0 {
 		t.Fatal("a terminal agent's row was written by a daemon that does not tick terminals")
 	}
@@ -342,7 +342,7 @@ func TestAStopHookWritesATerminalAgentsViewIdleAtOnceThoughItsSessionFileStillSa
 	state := func() string {
 		t.Helper()
 		var raw string
-		if err := p.db.QueryRow("SELECT view FROM agent_view WHERE agent = '" + bob + "'").Scan(&raw); err != nil {
+		if err := p.db.QueryRow("SELECT view FROM agent_view WHERE agent = ?", bob).Scan(&raw); err != nil {
 			t.Fatalf("no row: %v", err)
 		}
 		var v map[string]any

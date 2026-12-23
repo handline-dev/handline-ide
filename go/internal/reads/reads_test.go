@@ -16,6 +16,7 @@ import (
 	"github.com/handline/handline/go/data/team/teamtest"
 	"github.com/handline/handline/go/internal/contracttest"
 	"github.com/handline/handline/go/kit/actor"
+	"github.com/handline/handline/go/kit/sqltext"
 	"github.com/handline/handline/go/kit/storetest"
 	"github.com/handline/handline/go/taskboard/watch"
 )
@@ -57,7 +58,7 @@ func TestAnAgentWithNoStoredViewIsListedWithItsRoleAndTheNoTerminalState(t *test
 	addAgent(t, e, "worker", "# worker\n\n  Does   the work.\nSecond.\n")
 	addAgent(t, e, "manager", "")
 	worker, manager := teamtest.Key(t, e.Home, "worker"), teamtest.Key(t, e.Home, "manager")
-	if _, err := e.DB.Exec(`INSERT INTO agent_view(agent, view, updated) VALUES('` + manager + `', '{"name":"` + manager + `","state":"idle"}', 0)`); err != nil {
+	if _, err := e.DB.Exec(`INSERT INTO agent_view(agent, view, updated) VALUES(`+"?"+`, `+"?"+`, 0)`, manager, `{"name":"`+manager+`","state":"idle"}`); err != nil {
 		t.Fatal(err)
 	}
 	got, err := e.agentsList(nil, nil)
@@ -137,13 +138,13 @@ func TestTheTaskLadderMatchesTheBoard(t *testing.T) {
 func TestABoardReadsATaskStartedAsItsOwnersOwnAsBegun(t *testing.T) {
 	t.Parallel()
 	e := testEnv(t)
-	for _, q := range []string{
+	for _, q := range []sqltext.SQL{
 		"INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES(1, 'self', 'w', 'w', 1), (2, 'founder', 'w', 'w', 1), (3, 'plain', 'w', 'w', 1), (4, 'released', 'w', 'w', 1)",
 		`INSERT INTO events(ts, agent, kind, payload) VALUES(1, 'w', 'task_begin', '{"task_id": 1}'), (1, 'w', 'task_begin', '{"task_id": 2}'), ` +
 			`(1, 'w', 'task_begin', '{"task_id": 4}'), (2, 'x', 'release_task', '{"task_id": 4, "retired": []}')`,
 		"INSERT INTO agent_state(agent, state, updated, current_task) VALUES('w', 'IDLE', 1, 1)",
 	} {
-		if _, err := e.DB.Exec(q); err != nil {
+		if _, err := e.DB.Exec(string(q)); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -180,11 +181,10 @@ func TestAgentStripReadsTheStoredViewAndTheContextHook(t *testing.T) {
 	alice := teamtest.Key(t, e.Home, "alice")
 	until := time.Now().Add(90 * time.Second).UTC().Format("2006-01-02T15:04:05Z")
 	view := `{"name":"` + alice + `","state":"waiting","state_detail":"allow Bash?","account":"theta","cache_until":"` + until + `"}`
-	for _, q := range []string{
-		"INSERT INTO agent_state(agent, state, updated, account) VALUES('" + alice + "', 'running', 1, 'theta')",
-		"INSERT INTO agent_view(agent, view, updated) VALUES('" + alice + "', '" + view + "', 1)",
-	} {
-		if _, err := e.DB.Exec(q); err != nil {
+	for _, q := range []storetest.Stmt{
+		storetest.Q("INSERT INTO agent_state(agent, state, updated, account) VALUES(?, 'running', 1, 'theta')", alice),
+		storetest.Q("INSERT INTO agent_view(agent, view, updated) VALUES(?, ?, 1)", alice, view)} {
+		if _, err := e.DB.Exec(string(q.Text), q.Args...); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -238,7 +238,7 @@ func TestAgentStripCtxPctIsTheStatusFilesAndNullWhenStale(t *testing.T) {
 	e := testEnv(t)
 	addAgent(t, e, "alice", "")
 	alice := teamtest.Key(t, e.Home, "alice")
-	if _, err := e.DB.Exec("INSERT INTO agent_state(agent, state, updated, account) VALUES('" + alice + "', 'idle', 1, 'theta')"); err != nil {
+	if _, err := e.DB.Exec("INSERT INTO agent_state(agent, state, updated, account) VALUES(?, 'idle', 1, 'theta')", alice); err != nil {
 		t.Fatal(err)
 	}
 	used := int64(900)
@@ -266,11 +266,10 @@ func TestAgentStripAccountIsTheRowsNotAStoredViewsThatLags(t *testing.T) {
 	e := testEnv(t)
 	addAgent(t, e, "alice", "")
 	alice := teamtest.Key(t, e.Home, "alice")
-	for _, q := range []string{
-		"INSERT INTO agent_state(agent, state, updated, account) VALUES('" + alice + "', 'idle', 1, 'sigma')",
-		`INSERT INTO agent_view(agent, view, updated) VALUES('` + alice + `', '{"state":"idle","account":"theta"}', 1)`,
-	} {
-		if _, err := e.DB.Exec(q); err != nil {
+	for _, q := range []storetest.Stmt{
+		storetest.Q("INSERT INTO agent_state(agent, state, updated, account) VALUES(?, 'idle', 1, 'sigma')", alice),
+		storetest.Q(`INSERT INTO agent_view(agent, view, updated) VALUES(`+"?"+`, '{"state":"idle","account":"theta"}', 1)`, alice)} {
+		if _, err := e.DB.Exec(string(q.Text), q.Args...); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -305,7 +304,7 @@ func TestAnInputHoldIsLostAfterTenIdleMinutes(t *testing.T) {
 func TestTheBoardAgreesWithTheOneRule(t *testing.T) {
 	t.Parallel()
 	e := testEnv(t)
-	for _, q := range []string{
+	for _, q := range []sqltext.SQL{
 		"INSERT INTO tasks(id, title, owner, opened_by, created_at, queued_by, sent_at) VALUES(1, 'held', 'w', 'm', 1, 'm', 2), (2, 'dep', 'x', 'm', 1, 'm', NULL), " +
 			"(3, 'also sent', 'w', 'm', 1, 'm', 2), (4, 'nobody holds', 'y', 'm', 1, 'm', 2), (5, 'parent', 'y', 'm', 1, 'm', NULL), (6, 'child', 'z', 'y', 1, 'y', 2)",
 		"UPDATE tasks SET parent_task = 5 WHERE id = 6",

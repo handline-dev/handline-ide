@@ -1,7 +1,6 @@
 package reads
 
 import (
-	"fmt"
 	"testing"
 	"time"
 )
@@ -13,12 +12,8 @@ func TestADaysReportIsItsFinishedTasksSpendAndCostliestTask(t *testing.T) {
 	e := testEnv(t)
 	day := time.Date(2026, 12, 3, 0, 0, 0, 0, time.Local)
 	at, before := day.Add(10*time.Hour).Unix(), day.Add(-time.Hour).Unix()
-	run(t, e, fmt.Sprintf("INSERT INTO tasks(id, title, owner, opened_by, created_at, done_at, done_evidence) VALUES"+
-		"(1, 'lint rules', 'bob', 'p1', 1, NULL, NULL), (2, 'tab drags', 'bob', 'p1', 1, %d, 'x'), (3, 'yesterday', 'bob', 'p1', 1, %d, 'x')", at, before))
-	run(t, e, fmt.Sprintf("INSERT INTO token_calls(account, session, req, ts, model, cwd, inp, cc, cr, out, thinking, agent, task_id) VALUES"+
-		"('g', 's', 'r1', %d, 'claude-haiku-5-5', '/w', 4000000, 0, 0, 0, 0, 'bob', 1), ('g', 's', 'r2', %d, 'claude-haiku-5-5', '/w', 1000000, 0, 0, 0, 0, 'bob', 2), "+
-		"('g', 's', 'r3', %d, 'claude-haiku-5-5', '/w', 9000000, 0, 0, 0, 0, 'bob', 3), ('g', 's', 'r4', %d, 'claude-haiku-5-5', '/w', 1000000, 0, 0, 0, 0, 'bob', NULL)",
-		at, at+1, before, at+2))
+	run(t, e, "INSERT INTO tasks(id, title, owner, opened_by, created_at, done_at, done_evidence) VALUES(1, 'lint rules', 'bob', 'p1', 1, NULL, NULL), (2, 'tab drags', 'bob', 'p1', 1, ?, 'x'), (3, 'yesterday', 'bob', 'p1', 1, ?, 'x')", at, before)
+	run(t, e, "INSERT INTO token_calls(account, session, req, ts, model, cwd, inp, cc, cr, out, thinking, agent, task_id) VALUES('g', 's', 'r1', ?, 'claude-haiku-5-5', '/w', 4000000, 0, 0, 0, 0, 'bob', 1), ('g', 's', 'r2', ?, 'claude-haiku-5-5', '/w', 1000000, 0, 0, 0, 0, 'bob', 2), ('g', 's', 'r3', ?, 'claude-haiku-5-5', '/w', 9000000, 0, 0, 0, 0, 'bob', 3), ('g', 's', 'r4', ?, 'claude-haiku-5-5', '/w', 1000000, 0, 0, 0, 0, 'bob', NULL)", at, at+1, before, at+2)
 	got, err := e.reportDay(nil, map[string]any{"day": "2026-12-03"})
 	if err != nil {
 		t.Fatal(err)

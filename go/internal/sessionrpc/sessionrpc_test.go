@@ -376,7 +376,7 @@ func TestUnstallLeavesTheAgentQueuedWithItsCountersCleared(t *testing.T) {
 	}
 	var state, detail string
 	var failed int
-	q := "SELECT state, detail, failures FROM agent_state WHERE agent = ?"
+	const q = "SELECT state, detail, failures FROM agent_state WHERE agent = ?"
 	if err := r.e.DB.QueryRow(q, r.ann).Scan(&state, &detail, &failed); err != nil {
 		t.Fatal(err)
 	}

@@ -20,10 +20,10 @@ const (
 	eventTask    = "CASE WHEN json_valid(payload) THEN json_extract(payload, '$.task_id') END"
 )
 
-func onEvent(expr string) string { return strings.Replace(expr, "payload", "e.payload", -1) }
+func onEvent(expr sqltext.SQL) sqltext.SQL { return sqltext.ReplaceAll(expr, "payload", "e.payload") }
 
 // reasonSQL is what a request closed with: the last reason recorded for it (addReason).
-var reasonSQL = "(SELECT json_extract(e.payload, '$.reason') FROM events e WHERE e.kind = 'request_reason' AND " + onEvent(eventRequest) +
+var reasonSQL sqltext.SQL = "(SELECT json_extract(e.payload, '$.reason') FROM events e WHERE e.kind = 'request_reason' AND " + onEvent(eventRequest) +
 	" = requests.id ORDER BY e.id DESC LIMIT 1) AS reason"
 
 // leftoverDelivery is a task delivery whose tasks have all ended or are neither owned nor acted on by its target: nothing can be done with
@@ -79,7 +79,7 @@ func requestRows(q Q, query sqltext.SQL, args ...any) ([]*Request, error) {
 // GetRequest is the request with id rid, nil when there is no such request.
 func GetRequest(q Q, rid int64) (*Request, error) {
 	r := &Request{}
-	err := q.QueryRow("SELECT "+requestCols+", "+reasonSQL+" FROM requests WHERE id = ?", rid).Scan(append(r.dest(), &r.Reason)...)
+	err := q.QueryRow(string("SELECT "+requestCols+", "+reasonSQL+" FROM requests WHERE id = ?"), rid).Scan(append(r.dest(), &r.Reason)...)
 	if err == sql.ErrNoRows {
 		return nil, nil
 	}

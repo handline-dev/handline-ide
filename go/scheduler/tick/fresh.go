@@ -7,6 +7,7 @@ import (
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/states"
 	"github.com/handline/handline/go/kit/actor"
+	"github.com/handline/handline/go/kit/sqltext"
 )
 
 // FreshKind is the kind a handoff before an unrelated next task carries (FreshDue): not a wall and not a full context, so it parks for
@@ -34,7 +35,7 @@ func FreshOwed(q db.Q, agent string, cacheGone bool, largeContext func() bool) (
 
 func freshOwed(q db.Q, agent string, cacheGone bool, largeContext func() bool) bool {
 	began := sessionBegan(q, agent)
-	doneBound, handoffBound := "", ""
+	var doneBound, handoffBound sqltext.SQL
 	args := []any{agent}
 	if began.Valid {
 		doneBound = " AND done_at > ?2"
@@ -44,11 +45,11 @@ func freshOwed(q db.Q, agent string, cacheGone bool, largeContext func() bool) b
 	var last sql.NullInt64 // the task it closed last
 	var closed int64       // and when
 	// Keep the old scan order for closes in the same second: done tasks before handoffs, then the order of each original index.
-	err := q.QueryRow("SELECT task_id, at FROM (SELECT id AS task_id, done_at AS at, 0 AS source_order, NULL AS request_id, id AS row_id "+
+	err := q.QueryRow(string("SELECT task_id, at FROM (SELECT id AS task_id, done_at AS at, 0 AS source_order, NULL AS request_id, id AS row_id "+
 		"FROM tasks WHERE owner = ?1 AND done_evidence IS NOT NULL AND done_at IS NOT NULL"+doneBound+" "+
 		"UNION ALL SELECT json_extract(payload, '$.task_id'), ts, 1, json_extract(payload, '$.request_id'), id FROM events "+
 		"WHERE kind = 'task_handoff' AND json_valid(payload) AND json_extract(payload, '$.from') = ?1"+handoffBound+") "+
-		"ORDER BY at DESC, source_order, request_id, row_id LIMIT 1", args...).Scan(&last, &closed)
+		"ORDER BY at DESC, source_order, request_id, row_id LIMIT 1"), args...).Scan(&last, &closed)
 	if err == sql.ErrNoRows {
 		return false
 	}

@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"github.com/handline/handline/go/kit/storetest"
 	"os/exec"
 	"path/filepath"
 	"strings"
@@ -13,6 +14,7 @@ import (
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/data/team/teamtest"
 	"github.com/handline/handline/go/kit/actor"
+	"github.com/handline/handline/go/kit/sqltext"
 	"github.com/handline/handline/go/taskboard/taskresult"
 	"github.com/handline/handline/go/taskboard/watch"
 )
@@ -58,15 +60,10 @@ func newLandRig(t *testing.T, branch string) *landRig {
 	gitAt(t, r.other, "push", "-q", "origin", branch)
 	gitAt(t, root, "clone", "-q", r.origin, r.repo)
 	teamtest.Set(t, r.home, "shop/bob", "repo", r.repo)
-	for _, q := range []string{
-		"INSERT INTO tasks(id, title, owner, opened_by, created_at, queued_by, expects) VALUES(2, 'ship it', '" + r.bob + "', '" + r.lead + "', 1, '" + r.lead + "', 'report')",
-		"INSERT INTO tasks(id, title, owner, opened_by, created_at, queued_by, sent_at, watch_vendor, watch_target, watch_until, watch_label, " +
-			"watch_closes, timeout_at) VALUES(1, 'T2 waits on PR #7 to land, then is done', 'gate', '" + r.bob + "', 1, '" + r.bob +
-			"', 1, 'test', 'o/r#7', 'landed', 'PR #7 to land', 2, 5000)",
-		"INSERT INTO task_blocks(task_id, blocks_on, created_at) VALUES(2, 1, 1)",
-	} {
-		r.exec(q)
-	}
+	r.exec("INSERT INTO tasks(id, title, owner, opened_by, created_at, queued_by, expects) VALUES(2, 'ship it', ?, ?, 1, ?, 'report')", r.bob, r.lead, r.lead)
+	r.exec("INSERT INTO tasks(id, title, owner, opened_by, created_at, queued_by, sent_at, watch_vendor, watch_target, watch_until, watch_label, "+
+		"watch_closes, timeout_at) VALUES(1, 'T2 waits on PR #7 to land, then is done', 'gate', ?, 1, ?, 1, 'test', 'o/r#7', 'landed', 'PR #7 to land', 2, 5000)", r.bob, r.bob)
+	r.exec("INSERT INTO task_blocks(task_id, blocks_on, created_at) VALUES(2, 1, 1)")
 	r.s = r.sweep()
 	return r
 }
@@ -85,11 +82,9 @@ func (r *landRig) sweep() *Sweep {
 	return s
 }
 
-func (r *landRig) exec(q string, args ...any) {
+func (r *landRig) exec(q sqltext.SQL, args ...any) {
 	r.t.Helper()
-	if _, err := r.d.Exec(q, args...); err != nil {
-		r.t.Fatal(err)
-	}
+	storetest.Exec(r.t, r.d, q, args...)
 }
 
 // merge lands a commit on a branch of the origin, as a merge on the host does, and says the pull request is merged with it.

@@ -7,6 +7,7 @@ import (
 	"regexp"
 
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/kit/sqltext"
 	"github.com/handline/handline/go/protocol/rpc"
 )
 
@@ -94,9 +95,9 @@ func officeHeld(q db.Q, now int64, held map[string]int64) error {
 	return rows.Err()
 }
 
-func heldBy(q db.Q, now int64, rowsOf string, ids func(string) []string, held map[string]int64) error {
-	rows, err := q.Query(`SELECT x.text, CASE WHEN COALESCE(t.done_evidence, '') = '' AND COALESCE(t.discarded_by, '') = '' THEN ?
-		ELSE MAX(COALESCE(t.done_at, 0), COALESCE(t.discarded_at, 0)) END FROM (`+rowsOf+`) x JOIN tasks t ON t.id = x.tid`, now)
+func heldBy(q db.Q, now int64, rowsOf sqltext.SQL, ids func(string) []string, held map[string]int64) error {
+	rows, err := q.Query(string(`SELECT x.text, CASE WHEN COALESCE(t.done_evidence, '') = '' AND COALESCE(t.discarded_by, '') = '' THEN ?
+		ELSE MAX(COALESCE(t.done_at, 0), COALESCE(t.discarded_at, 0)) END FROM (`+rowsOf+`) x JOIN tasks t ON t.id = x.tid`), now)
 	if err != nil {
 		return err
 	}

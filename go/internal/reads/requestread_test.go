@@ -168,8 +168,7 @@ func TestAMessagesImagesReadBackInPartsWithAPathOnlyForAnAgent(t *testing.T) {
 		}
 		ids = append(ids, out.Attachment.ID)
 	}
-	run(t, e, "INSERT INTO requests(id, ts, requester, target, body, state, kind, edge_ok) VALUES(1, 10, 'p1', '"+bob+"', ?, 'landed', 'say', 1)",
-		"see ![it](attachment:"+ids[0]+") here")
+	run(t, e, "INSERT INTO requests(id, ts, requester, target, body, state, kind, edge_ok) VALUES(1, 10, 'p1', ?, ?, 'landed', 'say', 1)", bob, "see ![it](attachment:"+ids[0]+") here")
 	listed, _ := s.Lookup(ids[1])
 	attachments.Record(e.DB, 1, []attachments.Info{listed})
 	messages, _ := chatOf(t, e, bob)

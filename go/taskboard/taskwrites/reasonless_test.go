@@ -22,7 +22,7 @@ func TestTheFoundersDoneAndDiscardNeedNoReasonAnAgentsDo(t *testing.T) {
 	teamtest.Seed(t, home, "w", "boss")
 	homes.Store(db, home)
 	for i := 1; i <= 14; i++ {
-		if _, err := db.Exec(keyed(db, "INSERT INTO tasks(id, title, owner, opened_by, created_at, expects) VALUES(?, 't', 'w', 'boss', 1, 'report')"), i); err != nil {
+		if _, err := exq(db, "INSERT INTO tasks(id, title, owner, opened_by, created_at, expects) VALUES(?, 't', 'w', 'boss', 1, 'report')", i); err != nil {
 			t.Fatal(err)
 		}
 	}

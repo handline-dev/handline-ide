@@ -21,6 +21,7 @@ import (
 	"github.com/handline/handline/go/internal/runner"
 	"github.com/handline/handline/go/kit/joined"
 	"github.com/handline/handline/go/kit/paths"
+	"github.com/handline/handline/go/kit/storetest"
 	"github.com/handline/handline/go/protocol/rpc"
 )
 
@@ -83,12 +84,11 @@ func TestARunnerAsleepFortyMinutesKeepsItsSessionsAndOnlyAMoveTakesThemBack(t *t
 	clock := &fakeClock{at: time.Now()}
 	master.nodes.SetClock(clock.now)
 	bob := teamtest.Key(t, master.cfg.Home, "bob")
-	for _, q := range []string{
-		"INSERT INTO tasks(id, title, owner, opened_by, created_at, queued_by) VALUES(1, 'one', '" + bob + "', 'p1', 1, 'p1')",
-		"UPDATE tasks SET sent_at = 1 WHERE id = 1",
-		"INSERT INTO agent_state(agent, state, updated, current_task) VALUES('" + bob + "', 'RUNNING', 1, 1)",
-	} {
-		if _, err := master.db.Exec(q); err != nil {
+	for _, q := range []storetest.Stmt{
+		storetest.Q("INSERT INTO tasks(id, title, owner, opened_by, created_at, queued_by) VALUES(1, 'one', ?, 'p1', 1, 'p1')", bob),
+		storetest.Q("UPDATE tasks SET sent_at = 1 WHERE id = 1"),
+		storetest.Q("INSERT INTO agent_state(agent, state, updated, current_task) VALUES(?, 'RUNNING', 1, 1)", bob)} {
+		if _, err := master.db.Exec(string(q.Text), q.Args...); err != nil {
 			t.Fatal(err)
 		}
 	}

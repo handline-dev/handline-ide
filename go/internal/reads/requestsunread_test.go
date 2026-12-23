@@ -3,9 +3,11 @@ package reads
 import (
 	"encoding/json"
 	"testing"
+
+	"github.com/handline/handline/go/kit/sqltext"
 )
 
-func runAll(t *testing.T, e *Env, qs ...string) {
+func runAll(t *testing.T, e *Env, qs ...sqltext.SQL) {
 	t.Helper()
 	for _, q := range qs {
 		run(t, e, q)

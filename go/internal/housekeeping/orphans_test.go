@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/handline/handline/go/kit/sqltext"
 	"github.com/handline/handline/go/kit/storetest"
 )
 
@@ -45,11 +46,9 @@ func newWorld(t *testing.T) *world {
 	return w
 }
 
-func (w *world) exec(q string, args ...any) {
+func (w *world) exec(q sqltext.SQL, args ...any) {
 	w.t.Helper()
-	if _, err := w.d.Exec(q, args...); err != nil {
-		w.t.Fatal(err)
-	}
+	storetest.Exec(w.t, w.d, q, args...)
 }
 
 // works has agent in worktree, its session begun at each start in turn; closed is when it was closed, nil while it runs.

@@ -23,7 +23,7 @@ func TestAnAgentKeepsItsLessonsAndTheFounderRemovesOne(t *testing.T) {
 	home := t.TempDir()
 	d := teamtest.Seed(t, home, "gp", "gp/worker", "gp/other")
 	worker := teamtest.Key(t, home, "gp/worker")
-	exec(t, d, fmt.Sprintf("INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES(1, 'story part', %q, 'gp', 1), (2, 'not mine', 'gp/other', 'gp', 1)", worker))
+	execArgs(t, d, "INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES(1, 'story part', ?, 'gp', 1), (2, 'not mine', 'gp/other', 'gp', 1)", worker)
 	as := lessonCaller(t, d)
 	id := func(r map[string]any) float64 {
 		t.Helper()
@@ -88,11 +88,9 @@ func TestALessonAboutTheFounderCitesTheirWordsAndHasItsOwnCap(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	exec(t, d, fmt.Sprintf("INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES(1, 'story part', %q, 'gp', 1)", worker))
-	exec(t, d, fmt.Sprintf("INSERT INTO task_comments(id, task_id, author, body, created_at) VALUES(7, 1, %q, 'in Korean, please', 1), (8, 1, %q, 'noted', 2)",
-		founder, worker))
-	exec(t, d, fmt.Sprintf("INSERT INTO requests(id, ts, requester, target, body, state, kind, ref) VALUES(5, 1, %q, %q, 'short, please', 'landed', 'say', 'abcdef123456')",
-		founder, worker))
+	execArgs(t, d, "INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES(1, 'story part', ?, 'gp', 1)", worker)
+	execArgs(t, d, "INSERT INTO task_comments(id, task_id, author, body, created_at) VALUES(7, 1, ?, 'in Korean, please', 1), (8, 1, ?, 'noted', 2)", founder, worker)
+	execArgs(t, d, "INSERT INTO requests(id, ts, requester, target, body, state, kind, ref) VALUES(5, 1, ?, ?, 'short, please', 'landed', 'say', 'abcdef123456')", founder, worker)
 	as := lessonCaller(t, d)
 	if got := errText(as(worker, "lesson.add", `"text":"write in Korean","task":1,"about":"founder",`)); !strings.Contains(got, "said names the owner's own words") {
 		t.Errorf("no citation: %q", got)
@@ -258,9 +256,9 @@ func TestALessonOnItsTempsTaskOrOnNoTask(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	exec(t, d, fmt.Sprintf("UPDATE agents SET hired_from = %q WHERE 'a' || id = %q", worker, temp))
-	exec(t, d, fmt.Sprintf("INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES(1, 'the temp''s', %q, 'gp', 1)", temp))
-	exec(t, d, fmt.Sprintf("INSERT INTO task_comments(id, task_id, author, body, created_at) VALUES(7, 1, %q, 'in Korean, please', 1)", founder))
+	execArgs(t, d, "UPDATE agents SET hired_from = ? WHERE 'a' || id = ?", worker, temp)
+	execArgs(t, d, "INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES(1, 'the temp''s', ?, 'gp', 1)", temp)
+	execArgs(t, d, "INSERT INTO task_comments(id, task_id, author, body, created_at) VALUES(7, 1, ?, 'in Korean, please', 1)", founder)
 	as := lessonCaller(t, d)
 	if r := as(worker, "lesson.add", `"text":"say what is left out","task":1,`); errText(r) != "" {
 		t.Fatalf("on the idle temp's task: %v", r)
@@ -284,13 +282,13 @@ func TestAPersonsSeatKeepsItsOwnLessons(t *testing.T) {
 	home := t.TempDir()
 	d := teamtest.Seed(t, home, "gp", "gp/worker", "gp/temp")
 	worker, temp := teamtest.Key(t, home, "gp/worker"), teamtest.Key(t, home, "gp/temp")
-	exec(t, d, fmt.Sprintf("UPDATE agents SET hired_from = %q WHERE 'a' || id = %q", worker, temp))
+	execArgs(t, d, "UPDATE agents SET hired_from = ? WHERE 'a' || id = ?", worker, temp)
 	exec(t, d, "INSERT INTO people(id, display_name, role, created_at) VALUES(2, 'Kim', 'member', 0)")
 	kims, err := team.SeatFor(d, worker, "p2", 1)
 	if err != nil {
 		t.Fatal(err)
 	}
-	exec(t, d, fmt.Sprintf("INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES(1, 'Kim''s', %q, 'p2', 1), (2, 'the temp''s', %q, 'gp', 1)", kims, temp))
+	execArgs(t, d, "INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES(1, 'Kim''s', ?, 'p2', 1), (2, 'the temp''s', ?, 'gp', 1)", kims, temp)
 	as := lessonCaller(t, d)
 	for _, add := range []struct{ by, params string }{{kims, `"text":"name the file in each reply","task":1,`}, {temp, `"text":"say what is left out","task":2,`}} {
 		if r := as(add.by, "lesson.add", add.params); errText(r) != "" {

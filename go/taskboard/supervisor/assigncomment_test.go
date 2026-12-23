@@ -11,7 +11,7 @@ import (
 // readersOf is who comment mid's tells went to, in order.
 func (r *rig) readersOf(mid int64) []string {
 	r.t.Helper()
-	rows, err := r.DB.Query(r.sql("SELECT reader FROM comment_tells WHERE comment_id = ? ORDER BY rowid"), mid)
+	rows, err := r.rows("SELECT reader FROM comment_tells WHERE comment_id = ? ORDER BY rowid", mid)
 	r.must(err)
 	defer rows.Close()
 	var out []string
@@ -50,12 +50,12 @@ func TestTheFoundersAnswerWithANewAssigneeGoesToItOnly(t *testing.T) {
 		t.Fatalf("the comment went to %s", got)
 	}
 	var body string
-	r.must(r.DB.QueryRow(r.sql("SELECT r.body FROM requests r JOIN comment_tells c ON c.request_id = r.id WHERE c.comment_id = ? AND r.kind = 'task'"), mid).Scan(&body))
+	r.must(r.row("SELECT r.body FROM requests r JOIN comment_tells c ON c.request_id = r.id WHERE c.comment_id = ? AND r.kind = 'task'", mid).Scan(&body))
 	if body != fmt.Sprintf("T%d handed to you by <@%s>: ship it\n\nlook at it", tid, r.k("human")) {
 		t.Fatalf("%q", body)
 	}
 	var toBob int
-	r.must(r.DB.QueryRow(r.sql("SELECT COUNT(*) FROM requests WHERE target = 'bob' AND body LIKE '%look at it%'")).Scan(&toBob))
+	r.must(r.row("SELECT COUNT(*) FROM requests WHERE target = 'bob' AND body LIKE '%look at it%'").Scan(&toBob))
 	if toBob != 0 {
 		t.Fatalf("bob was told the comment %d times", toBob)
 	}
@@ -77,7 +77,7 @@ func TestACommentWithANewAssigneeGoesToItAndNotTheOldOne(t *testing.T) {
 	r.refusedCall(r.k("human"), "task.comment.add", fmt.Sprintf(`{"task":%d,"text":"and you","owner":"nobody","request_id":"c2"}`, tid), "no agent named")
 	r.refusedCall(r.k("human"), "task.comment.add", fmt.Sprintf(`{"task":%d,"text":"and you","owner":%q,"turn":%q,"request_id":"c3"}`, tid, r.k("bob"), r.k("bob")), "owner goes with no turn")
 	var n int
-	r.must(r.DB.QueryRow(r.sql("SELECT COUNT(*) FROM task_comments WHERE task_id = ? AND body = 'and you'"), tid).Scan(&n))
+	r.must(r.row("SELECT COUNT(*) FROM task_comments WHERE task_id = ? AND body = 'and you'", tid).Scan(&n))
 	if n != 0 {
 		t.Fatal("a refused move left its comment")
 	}
@@ -97,7 +97,7 @@ func TestTheFoundersAnswerOnADraftWithANewAssigneeKeepsItADraft(t *testing.T) {
 	row, _ := db.GetTask(r.DB, tid)
 	st, _ := db.TaskState(r.DB, row)
 	var toDave int
-	r.must(r.DB.QueryRow(r.sql("SELECT COUNT(*) FROM requests WHERE target = 'dave' AND kind = 'task'")).Scan(&toDave))
+	r.must(r.row("SELECT COUNT(*) FROM requests WHERE target = 'dave' AND kind = 'task'").Scan(&toDave))
 	if row.Owner != r.k("dave") || st != "draft" || toDave != 0 {
 		t.Fatalf("owner %q, %s, dave asked %d", row.Owner, st, toDave)
 	}

@@ -1,7 +1,6 @@
 package taskwrites
 
 import (
-	"fmt"
 	"path/filepath"
 	"testing"
 
@@ -118,7 +117,7 @@ func TestAFinishsChangeIsReadInTheFolderOfTheWorkspaceThatHoldsIt(t *testing.T) 
 	wt := filepath.Join(t.TempDir(), "wt")
 	e.git("checkout", "-q", "main")
 	e.git("worktree", "add", "-q", wt, "t1")
-	exec(t, e.d, fmt.Sprintf("INSERT INTO agent_state(agent, state, updated, worktree) VALUES(%q, 'IDLE', 1, %q)", e.worker, "r1::"+wt))
+	execArgs(t, e.d, "INSERT INTO agent_state(agent, state, updated, worktree) VALUES(?, 'IDLE', 1, ?)", e.worker, "r1::"+wt)
 	if s := e.read(1); s.repo != e.repo || s.found.dir != wt || s.change.ID == "" || s.change.Branch != "t1" || !s.read {
 		t.Fatalf("read in %q: %+v", s.repo, s)
 	}

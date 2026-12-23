@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/handline/handline/go/kit/sqltext"
 	"github.com/handline/handline/go/kit/storetest"
 )
 
@@ -18,13 +19,13 @@ func TestADeviceIsNamedAsAPersonSeesIt(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer d.Close()
-	for _, q := range []string{
+	for _, q := range []sqltext.SQL{
 		"INSERT INTO devices(id, person, name, token_hash, created) VALUES('dev_a', 'p1', 'Studio Mac', 'h1', 1), ('dev_b', 'p1', 'laptop', 'h2', 1), " +
 			"('dev_c', 'p1', 'Twin', 'h3', 1), ('dev_d', 'p1', 'Twin', 'h4', 1)",
 		"INSERT INTO nodes(id, person, joined_at, last_seen, device) VALUES('n1', NULL, 1, 1, 'dev_a'), ('n2', NULL, 1, 1, 'dev_b'), " +
 			"('n3', NULL, 1, 1, 'dev_c'), ('n4', NULL, 1, 1, 'dev_d'), ('n5', NULL, 1, 1, NULL)",
 	} {
-		if _, err := d.Exec(q); err != nil {
+		if _, err := d.Exec(string(q)); err != nil {
 			t.Fatalf("%s: %v", q, err)
 		}
 	}
@@ -53,12 +54,12 @@ func TestLendFollowsWhoseMachineItIsAndSharingIsBusy(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer d.Close()
-	for _, q := range []string{
+	for _, q := range []sqltext.SQL{
 		"INSERT INTO people(id, display_name, role, created_at) VALUES(2, 'Mina', 'member', 1)",
 		"INSERT INTO nodes(id, person, joined_at, last_seen) VALUES('own', 1, 1, 1), ('mine', 2, 1, 1), ('kept', 2, 1, 1), ('bare', NULL, 1, 1)",
 		"UPDATE nodes SET lend = 'always' WHERE id = 'kept'",
 	} {
-		if _, err := d.Exec(q); err != nil {
+		if _, err := d.Exec(string(q)); err != nil {
 			t.Fatalf("%s: %v", q, err)
 		}
 	}

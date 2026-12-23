@@ -111,7 +111,7 @@ func TestADoneOnAnotherHostWaitsOnItsMergeRequestOrSaysItIsNotRead(t *testing.T)
 		if !strings.Contains(s, "its pull request's merge is not watched (Pull requests on git.corp.example are not read yet; this repository lands by push.)") {
 			t.Errorf("T%s: %q", c.tid, s)
 		}
-		if n := count(t, sdb, "SELECT COUNT(*) FROM tasks WHERE id = "+c.tid+" AND done_evidence IS NOT NULL"); n != 1 {
+		if n := count(t, sdb, "SELECT COUNT(*) FROM tasks WHERE id = ? AND done_evidence IS NOT NULL", c.tid); n != 1 {
 			t.Errorf("T%s is not closed now", c.tid)
 		}
 	}

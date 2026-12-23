@@ -9,7 +9,9 @@ import (
 
 	"github.com/handline/handline/go/data/team/teamtest"
 	"github.com/handline/handline/go/internal/rpctest"
+	"github.com/handline/handline/go/kit/sqltext"
 	"github.com/handline/handline/go/kit/store"
+	"github.com/handline/handline/go/kit/storetest"
 	"github.com/handline/handline/go/protocol/rpc"
 	"github.com/handline/handline/go/scheduler/worktreepool"
 )
@@ -18,10 +20,10 @@ func TestTheFounderPinsADeskByItsNameAndAnyoneReadsTheDesks(t *testing.T) {
 	home := t.TempDir()
 	d := teamtest.Seed(t, home, "gp", "gp/worker")
 	worker := teamtest.Key(t, home, "gp/worker")
-	for _, q := range []string{"INSERT INTO worktree_folders(path, repo, holder, last_agent, last_used) VALUES('/r.worktrees.noindex/desk-1', '/r', NULL, 'x', 5)",
+	for _, q := range []sqltext.SQL{"INSERT INTO worktree_folders(path, repo, holder, last_agent, last_used) VALUES('/r.worktrees.noindex/desk-1', '/r', NULL, 'x', 5)",
 		"INSERT INTO worktree_folders(path, repo, last_used) VALUES('/s.worktrees.noindex/desk-1', '/s', 6)",
 		"INSERT INTO worktree_folders(path, repo, last_used) VALUES('/r.worktrees.noindex/desk-2', '/r', 7)"} {
-		if _, err := d.Exec(q); err != nil {
+		if _, err := d.Exec(string(q)); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -94,14 +96,13 @@ func TestDesksListGivesEachDeskItsSizeAndItsHoldersTask(t *testing.T) {
 	d := teamtest.Seed(t, home, "gp", "gp/worker")
 	teamtest.Set(t, home, "gp", "repo", repo)
 	worker := teamtest.Key(t, home, "gp/worker")
-	for _, q := range []string{
-		fmt.Sprintf("INSERT INTO worktree_folders(path, repo, last_used) VALUES('/w/desk-1', '%s', 1), ('/w/desk-2', '%s', 2)", repo, repo),
-		fmt.Sprintf("INSERT INTO worktree_folders(path, repo, holder, last_used) VALUES('/w/desk-4', '%s', '%s', 3)", repo, worker),
-		fmt.Sprintf("INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES(77, 'x', '%s', 'p1', 1)", worker),
-		fmt.Sprintf("INSERT INTO agent_state(agent, state, updated, current_task) VALUES('%s', 'running', 1, 77)", worker),
-		"INSERT INTO meta(name, value, updated) VALUES('worktree_size:/w/desk-1', '2048', 1)",
-	} {
-		if _, err := d.Exec(q); err != nil {
+	for _, q := range []storetest.Stmt{
+		storetest.Q("INSERT INTO worktree_folders(path, repo, last_used) VALUES('/w/desk-1', ?, 1), ('/w/desk-2', ?, 2)", repo, repo),
+		storetest.Q("INSERT INTO worktree_folders(path, repo, holder, last_used) VALUES('/w/desk-4', ?, ?, 3)", repo, worker),
+		storetest.Q("INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES(77, 'x', ?, 'p1', 1)", worker),
+		storetest.Q("INSERT INTO agent_state(agent, state, updated, current_task) VALUES(?, 'running', 1, 77)", worker),
+		storetest.Q("INSERT INTO meta(name, value, updated) VALUES('worktree_size:/w/desk-1', '2048', 1)")} {
+		if _, err := d.Exec(string(q.Text), q.Args...); err != nil {
 			t.Fatal(err)
 		}
 	}

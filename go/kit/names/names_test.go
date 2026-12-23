@@ -5,18 +5,19 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/handline/handline/go/kit/sqltext"
 	"github.com/handline/handline/go/kit/storetest"
 )
 
 func TestCheck(t *testing.T) {
 	db := storetest.Open(t)
-	for _, q := range []string{
+	for _, q := range []sqltext.SQL{
 		"INSERT INTO people(display_name, handle, role, created_at) VALUES('Jisoo', 'jisoo', 'member', 0)",
 		"INSERT INTO workspaces(name, folder, created_at) VALUES('shop', '/x', 0)",
 		"INSERT INTO workspaces(name, folder, created_at) VALUES('blog', '/y', 0)",
 		"INSERT INTO agents(workspace, name, owner, created_at) VALUES(1, 'designer', 'p1', 0)",
 	} {
-		if _, err := db.Exec(q); err != nil {
+		if _, err := db.Exec(string(q)); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -68,15 +69,18 @@ func TestCheck(t *testing.T) {
 // another, and no Plain name breaks the rules.
 func TestFreePicksTheFirstWordCheckTakes(t *testing.T) {
 	db := storetest.Open(t)
-	for _, q := range []string{
+	for _, q := range []sqltext.SQL{
 		"INSERT INTO workspaces(name, folder, created_at) VALUES('shop', '/x', 0)",
 		"INSERT INTO workspaces(name, folder, created_at) VALUES('workspace', '/y', 0)",
 		"INSERT INTO workspaces(name, folder, created_at) VALUES('workspace-2', '/z', 0)",
 		"INSERT INTO agents(workspace, name, owner, created_at) VALUES(1, 'ada', 'p1', 0)",
-		"INSERT INTO workspaces(name, folder, created_at) VALUES('" + strings.Repeat("x", 32) + "', '/w', 0)",
-		"INSERT INTO workspaces(name, folder, created_at) VALUES('" + strings.Repeat("x", 29) + "-ab', '/v', 0)",
 	} {
-		if _, err := db.Exec(q); err != nil {
+		if _, err := db.Exec(string(q)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, c := range []struct{ name, folder string }{{strings.Repeat("x", 32), "/w"}, {strings.Repeat("x", 29) + "-ab", "/v"}} {
+		if _, err := db.Exec("INSERT INTO workspaces(name, folder, created_at) VALUES(?, ?, 0)", c.name, c.folder); err != nil {
 			t.Fatal(err)
 		}
 	}

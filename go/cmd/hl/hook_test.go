@@ -19,6 +19,7 @@ import (
 	"github.com/handline/handline/go/kit/jsontext"
 	"github.com/handline/handline/go/kit/paths"
 	"github.com/handline/handline/go/kit/protected"
+	"github.com/handline/handline/go/kit/sqltext"
 	"github.com/handline/handline/go/kit/storetest"
 )
 
@@ -174,11 +175,11 @@ func TestAStopIsLetThroughAndRecorded(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer d.Close()
-	for _, q := range []string{
+	for _, q := range []sqltext.SQL{
 		"INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES(7, 'job', 'a.one', 'human', 1)",
 		"INSERT INTO agent_state(agent, state, updated, current_task) VALUES('a.one', 'RUNNING', 1, 7)",
 	} {
-		if _, err := d.Exec(q); err != nil {
+		if _, err := d.Exec(string(q)); err != nil {
 			t.Fatal(err)
 		}
 	}

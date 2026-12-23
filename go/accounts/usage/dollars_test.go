@@ -9,6 +9,7 @@ import (
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/team/teamtest"
 	"github.com/handline/handline/go/kit/paths"
+	"github.com/handline/handline/go/kit/sqltext"
 )
 
 func TestOneHourCacheWritesCostTwiceTheInputAndAWholeSessionMatchesClaudeCodesOwnTotal(t *testing.T) {
@@ -110,12 +111,12 @@ func ownerEnv(t *testing.T) (*Env, db.Q, *int64) {
 	if err := os.WriteFile(paths.AgentStatusFile(e.Home, "a"), []byte(status), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	for _, s := range []string{
+	for _, s := range []sqltext.SQL{
 		"INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES(1, 'one', 'a1', 'h', 1), (2, 'two', 'a1', 'h', 1), (3, 'three', 'a2', 'h', 1)",
 		"UPDATE tasks SET done_evidence = 'x' WHERE id = 2",
 		"INSERT INTO agent_state(agent, state, updated, current_task, resume_session) VALUES('a1', 'RUNNING', 1, 1, 'old-a'), ('a2', 'RUNNING', 1, 3, 'sess-b')",
 	} {
-		if _, err := q.Exec(s); err != nil {
+		if _, err := q.Exec(string(s)); err != nil {
 			t.Fatal(err)
 		}
 	}

@@ -14,6 +14,7 @@ import (
 	"github.com/handline/handline/go/agentctl/term"
 	"github.com/handline/handline/go/internal/cmdruns"
 	"github.com/handline/handline/go/internal/inputhold"
+	"github.com/handline/handline/go/kit/sqltext"
 	"github.com/handline/handline/go/protocol/rpc"
 )
 
@@ -254,13 +255,14 @@ func TestShellOpenWithACommandRunsItAndRecordsTheRunOfItsBlock(t *testing.T) {
 func TestShellOpenRunsABlockOfTheAgentsOwnReplyItem(t *testing.T) {
 	r, h, _ := shellRig(t)
 	for _, row := range []struct {
-		agent, values string
+		agent  string
+		values sqltext.SQL
 	}{
 		{r.ann, `1, 100, 'text', 1000, '{"text":"run it"}'`},
 		{"bob", `1, 100, 'text', 2000, '{"text":"for bob"}'`},
 		{r.ann, `2, 100, 'tool_use', 3000, '{}'`},
 	} {
-		if _, err := r.e.DB.Exec(`INSERT INTO transcript_events(agent, seq, at, kind, item, body) VALUES(?, `+row.values+`)`, row.agent); err != nil {
+		if _, err := r.e.DB.Exec(string(`INSERT INTO transcript_events(agent, seq, at, kind, item, body) VALUES(?, `+row.values+`)`), row.agent); err != nil {
 			t.Fatal(err)
 		}
 	}

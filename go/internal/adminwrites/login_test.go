@@ -12,6 +12,7 @@ import (
 	"github.com/handline/handline/go/accounts/weblogin"
 	"github.com/handline/handline/go/data/team/teamtest"
 	"github.com/handline/handline/go/kit/paths"
+	"github.com/handline/handline/go/kit/sqltext"
 	"github.com/handline/handline/go/kit/store"
 	"github.com/handline/handline/go/protocol/rpc"
 )
@@ -144,7 +145,7 @@ func everything(t *testing.T, db *sql.DB) string {
 	}
 	tabs.Close()
 	for _, n := range names {
-		rows, err := db.Query("SELECT * FROM \"" + n + "\"")
+		rows, err := db.Query(string("SELECT * FROM " + sqltext.Ident(n)))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -162,6 +163,9 @@ func everything(t *testing.T, db *sql.DB) string {
 					all.Write(b)
 				}
 			}
+		}
+		if err := rows.Err(); err != nil {
+			t.Fatal(err)
 		}
 		rows.Close()
 	}

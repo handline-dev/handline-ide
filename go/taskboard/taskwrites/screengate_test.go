@@ -130,7 +130,7 @@ func (e *screenEnv) edit(name string, from, to int, what string) {
 // task opens task id, the worker's, on a branch of its own from main.
 func (e *screenEnv) task(id int) {
 	e.t.Helper()
-	exec(e.t, e.d, fmt.Sprintf("INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES(%d, 'part', %q, 'gp', 1)", id, e.worker))
+	execArgs(e.t, e.d, "INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES(?, 'part', ?, 'gp', 1)", id, e.worker)
 	e.git("checkout", "-q", "-b", fmt.Sprintf("t%d", id), "main")
 }
 
@@ -341,9 +341,9 @@ func TestAHandoffToTheLanderWaitsForAnOpenFounderTurn(t *testing.T) {
 // worker's worktree, and its Ready is bound to that change; a finish from another branch names the change with branch.
 func TestAFinishWithNoTaskNumberRecordsItsBranch(t *testing.T) {
 	e := newScreenEnv(t)
-	exec(t, e.d, fmt.Sprintf("INSERT INTO agent_state(agent, state, updated, worktree) VALUES(%q, 'IDLE', 1, %q)", e.worker, "r1::"+e.repo))
+	execArgs(t, e.d, "INSERT INTO agent_state(agent, state, updated, worktree) VALUES(?, 'IDLE', 1, ?)", e.worker, "r1::"+e.repo)
 	e.rule(team.RuleLandCheck, "hl land check")
-	exec(t, e.d, fmt.Sprintf("INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES(2, 'badge', %q, 'gp', 1)", e.worker))
+	execArgs(t, e.d, "INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES(2, 'badge', ?, 'gp', 1)", e.worker)
 	e.git("checkout", "-q", "-b", "worker-badge", "main")
 	e.edit("apps/web/src/a.tsx", 0, 2, "badge")
 	e.git("commit", "-q", "-m", "badge")
@@ -359,7 +359,7 @@ func TestAFinishWithNoTaskNumberRecordsItsBranch(t *testing.T) {
 		t.Fatalf("the Ready's change: %+v, recorded %+v", r, ch)
 	}
 
-	exec(t, e.d, fmt.Sprintf("INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES(3, 'more', %q, 'gp', 1)", e.worker))
+	execArgs(t, e.d, "INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES(3, 'more', ?, 'gp', 1)", e.worker)
 	e.git("checkout", "-q", "-b", "worker-more", "main")
 	e.edit("go/a.go", 0, 1, "more")
 	e.git("commit", "-q", "-m", "more")

@@ -3,37 +3,36 @@ package reads
 import (
 	"encoding/json"
 	"fmt"
-	"strconv"
 	"testing"
 	"time"
 
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/kit/owners"
 	"github.com/handline/handline/go/kit/protected"
+	"github.com/handline/handline/go/kit/storetest"
+	"github.com/handline/handline/go/kit/sqltext"
 )
 
 // seedForYou makes one open item of every kind, and returns their (kind, id) keys.
 func seedForYou(t *testing.T, e *Env) []string {
 	t.Helper()
 	now := time.Now().Unix()
-	for _, q := range []string{
-		// task 1: a decision raised for the founder (owned by them, its request open); task 2: tagged review, with a comment ask on it; task 3: an agent's own
-		"INSERT INTO tasks(id, title, owner, opened_by, created_at, queued_by) VALUES(1, 'pick one', 'p1', 'boss', 10, 'boss')",
-		"INSERT INTO tasks(id, title, owner, opened_by, created_at, queued_by) VALUES(2, 'look at it', 'w', 'boss', 20, 'boss')",
-		"INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES(3, 'draft', 'p1', 'boss', 25)",
-		"INSERT INTO task_tags(task_id, tag) VALUES(2, 'review')",
-		"INSERT INTO task_comments(id, task_id, author, body, created_at) VALUES(7, 2, 'w', '@human is it right?', 30)",
-		"INSERT INTO requests(id, ref, ts, requester, target, body, state, comment_id, edge_ok) VALUES(70, 'aaaaaaaaaaa7', 30, 'w', 'p1', '@human is it right?', 'queued', 7, 1)",
-		"INSERT INTO task_requests(task_id, request_id) VALUES(2, 70)",
-		"INSERT INTO requests(id, ref, ts, requester, target, body, state, kind, edge_ok) VALUES(73, 'aaaaaaaaaab3', 10, 'boss', 'p1', 'pick one', 'queued', 'task', 1)",
-		"INSERT INTO task_requests(task_id, request_id) VALUES(1, 73)",
-		// an ask on no task, and a say (nothing asked)
-		"INSERT INTO requests(id, ref, ts, requester, target, body, state, kind, edge_ok) VALUES(71, 'aaaaaaaaaaa8', 40, 'w', 'p1', 'which colour?', 'queued', 'ask', 1)",
-		"INSERT INTO requests(id, ref, ts, requester, target, body, state, kind, edge_ok, landed_at) VALUES(72, 'aaaaaaaaaaa9', 41, 'w', 'p1', 'fyi', 'landed', 'say', 1, 41)",
-		"INSERT INTO prompt_blocks(agent, kind, fingerprint, title, panel, detail, first_seen, last_seen) VALUES('bob', 'permission', 'fp1', 't', '[]', '{\"tool\":\"Bash\",\"command\":\"ls\"}', " +
-			strconv.FormatInt(now-100, 10) + ", " + strconv.FormatInt(now, 10) + ")",
-	} {
-		run(t, e, q)
+	for _, q := range []storetest.Stmt{ // task 1: a decision raised for the founder (owned by them, its request open); task 2: tagged review, with a comment ask on it; task 3: an agent's own
+
+		storetest.Q("INSERT INTO tasks(id, title, owner, opened_by, created_at, queued_by) VALUES(1, 'pick one', 'p1', 'boss', 10, 'boss')"),
+		storetest.Q("INSERT INTO tasks(id, title, owner, opened_by, created_at, queued_by) VALUES(2, 'look at it', 'w', 'boss', 20, 'boss')"),
+		storetest.Q("INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES(3, 'draft', 'p1', 'boss', 25)"),
+		storetest.Q("INSERT INTO task_tags(task_id, tag) VALUES(2, 'review')"),
+		storetest.Q("INSERT INTO task_comments(id, task_id, author, body, created_at) VALUES(7, 2, 'w', '@human is it right?', 30)"),
+		storetest.Q("INSERT INTO requests(id, ref, ts, requester, target, body, state, comment_id, edge_ok) VALUES(70, 'aaaaaaaaaaa7', 30, 'w', 'p1', '@human is it right?', 'queued', 7, 1)"),
+		storetest.Q("INSERT INTO task_requests(task_id, request_id) VALUES(2, 70)"),
+		storetest.Q("INSERT INTO requests(id, ref, ts, requester, target, body, state, kind, edge_ok) VALUES(73, 'aaaaaaaaaab3', 10, 'boss', 'p1', 'pick one', 'queued', 'task', 1)"),
+		storetest.Q("INSERT INTO task_requests(task_id, request_id) VALUES(1, 73)"), // an ask on no task, and a say (nothing asked)
+
+		storetest.Q("INSERT INTO requests(id, ref, ts, requester, target, body, state, kind, edge_ok) VALUES(71, 'aaaaaaaaaaa8', 40, 'w', 'p1', 'which colour?', 'queued', 'ask', 1)"),
+		storetest.Q("INSERT INTO requests(id, ref, ts, requester, target, body, state, kind, edge_ok, landed_at) VALUES(72, 'aaaaaaaaaaa9', 41, 'w', 'p1', 'fyi', 'landed', 'say', 1, 41)"),
+		storetest.Q("INSERT INTO prompt_blocks(agent, kind, fingerprint, title, panel, detail, first_seen, last_seen) VALUES('bob', 'permission', 'fp1', 't', '[]', '{\"tool\":\"Bash\",\"command\":\"ls\"}', ?, ?)", now-100, now)} {
+		run(t, e, q.Text, q.Args...)
 	}
 	putProposal(t, e, "0000000b", proposalFile("0000000b", "proposed", 50, 0, ""))
 	db.SetCursor(e.DB, "disk_full_since", 60)
@@ -86,7 +85,7 @@ func TestForYouListsEveryKindOfItemAndCountsThem(t *testing.T) {
 func TestEachKindLeavesTheCountWhenItIsAnswered(t *testing.T) {
 	e := testEnv(t)
 	keys := seedForYou(t, e)
-	for i, q := range []string{
+	for i, q := range []sqltext.SQL{
 		"UPDATE tasks SET done_evidence = 'x', done_at = 70 WHERE id = 1; UPDATE requests SET state = 'landed' WHERE id = 73",
 		"UPDATE requests SET state = 'landed' WHERE id = 70",
 		"UPDATE requests SET state = 'landed' WHERE id = 71",
@@ -124,7 +123,7 @@ func deferNavAt(t *testing.T, e *Env, later string, at int64) {
 		t.Fatal(err)
 	}
 	later = string(b)
-	run(t, e, `INSERT INTO prefs(person, nav, updated_at) VALUES('p1', '{"later":`+later+`}', 0) ON CONFLICT(person) DO UPDATE SET nav = excluded.nav`)
+	run(t, e, `INSERT INTO prefs(person, nav, updated_at) VALUES('p1', `+"?"+`, 0) ON CONFLICT(person) DO UPDATE SET nav = excluded.nav`, `{"later":`+later+`}`)
 }
 
 func stamp(sec int64) string { return time.Unix(sec, 0).UTC().Format(time.RFC3339) }
@@ -264,8 +263,7 @@ func TestEachPersonIsAskedForTheirOwnAgentsPrompts(t *testing.T) {
 	run(t, e, "INSERT INTO workspaces(id, name, folder, created_at) VALUES(1, 'shop', '', 0)")
 	run(t, e, "INSERT INTO agents(id, workspace, name, owner, created_at) VALUES(5, 1, 'ui', 'p1', 0)")
 	run(t, e, "INSERT INTO agents(id, workspace, name, owner, created_at, hired_from) VALUES(6, 1, 'ui-2', 'p2', 0, 'a5')")
-	run(t, e, fmt.Sprintf("INSERT INTO prompt_blocks(agent, kind, fingerprint, title, panel, detail, first_seen, last_seen) VALUES"+
-		"('a5', 'permission', 'mine', 't', '[]', '{}', %[1]d, %[1]d), ('a6', 'permission', 'kims', 't', '[]', '{}', %[1]d, %[1]d)", now))
+	run(t, e, "INSERT INTO prompt_blocks(agent, kind, fingerprint, title, panel, detail, first_seen, last_seen) VALUES('a5', 'permission', 'mine', 't', '[]', '{}', ?1, ?1), ('a6', 'permission', 'kims', 't', '[]', '{}', ?1, ?1)", now)
 	for person, want := range map[string]string{"p1": "prompt\x00mine", "p2": "prompt\x00kims"} {
 		got, count := forYou(t, e.For(person))
 		if len(got) != 1 || got[want] == nil || count != 1 {

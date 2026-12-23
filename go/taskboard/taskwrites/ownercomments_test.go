@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/handline/handline/go/kit/sqltext"
 	"github.com/handline/handline/go/kit/store"
 	"github.com/handline/handline/go/kit/storetest"
 	"github.com/handline/handline/go/protocol/rpc"
@@ -20,11 +21,11 @@ func TestAnOwnersCommentIsKeptUntilItOrItsTaskGoes(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	for _, q := range []string{"INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES(1, 't', 'worker', 'manager', 1)",
+	for _, q := range []sqltext.SQL{"INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES(1, 't', 'worker', 'manager', 1)",
 		"INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES(2, 'u', 'worker', 'manager', 1)",
 		"INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES(3, 'v', 'worker', 'manager', 1)",
 		"INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES(4, 'w', 'worker', 'manager', 1)"} {
-		if _, err := db.Exec(keyed(db, q)); err != nil {
+		if _, err := exq(db, q); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -94,7 +95,7 @@ func TestAnOwnersSendBackPassAndReleaseNotesAreKept(t *testing.T) {
 	if err := e.d.QueryRow("SELECT author FROM task_comments WHERE body = 'also allow example.com'").Scan(&me); err != nil {
 		t.Fatal(err)
 	}
-	exec(t, e.d, fmt.Sprintf("INSERT INTO task_comments(task_id, author, body, created_at) VALUES(1, %q, 'forged', 1)", me))
+	execArgs(t, e.d, "INSERT INTO task_comments(task_id, author, body, created_at) VALUES(1, ?, 'forged', 1)", me)
 	if got := errText(e.as("", "task.turn.pop", `"task":1,"outcome":"pass","note":"443 only",`)); got != "" {
 		t.Fatal(got)
 	}
