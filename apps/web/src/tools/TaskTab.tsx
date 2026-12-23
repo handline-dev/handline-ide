@@ -3,7 +3,6 @@ import { RunAsk } from '#src/chat/RunAsk.tsx';
 import { LoadFailed } from '#src/ui/LoadFailed.tsx';
 import { ResultCommit } from '#src/tools/ResultCommit.tsx';
 import { filesAgent, outsideBlockers } from '#src/tools/subtasks.ts';
-import { useLeaseWaits } from '#src/tools/leaseWait.ts';
 import { LeaseChip } from '#src/tools/LeaseChip.tsx';
 import { isPerson, agoOrDate, type LaterAt, laterWhen } from '@handline/app-core/shared';
 import {
@@ -17,7 +16,7 @@ import {
   type TaskReply,
   withOpenTurn,
 } from '@handline/app-core/tasks';
-import { useNameOf, usePendingVerdicts, useRead, useTaskHistory, useTaskSeen, useDraft } from '@handline/app-data';
+import { useLeaseWaits, useNameOf, usePendingVerdicts, useRead, useTaskHistory, useTaskSeen, useDraft } from '@handline/app-data';
 import { CommentRow, EventRow, LaterTurn, type Turn } from '#src/tools/TaskEvents.tsx';
 import { useMe, useNow } from '@handline/app-react';
 import { Clock, Play } from 'lucide-react';

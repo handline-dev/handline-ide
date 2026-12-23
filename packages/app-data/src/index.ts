@@ -54,3 +54,4 @@ export * from '#src/chat-rows.ts';
 export { useDraft } from '#src/drafts.ts';
 export * from '#src/kept-files.ts';
 export { useDraftOwnership } from '#src/attachment-drafts/ownership.ts';
+export * from '#src/lease-wait.ts';

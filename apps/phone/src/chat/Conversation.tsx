@@ -17,6 +17,7 @@ import {
 } from '@handline/app-data';
 import type { Prompt } from '@handline/client';
 import { DropZone } from '#link';
+import { TasksButton } from '#src/chat/AgentTasks.tsx';
 import { dropInto } from '#src/chat/pictures.ts';
 import { Composer } from '#src/chat/Composer.tsx';
 import { EarlierTasks } from '#src/chat/EarlierTasks.tsx';
@@ -43,6 +44,7 @@ export function Conversation({ route }: StaticScreenProps<{ agent: string }>) {
   useLayoutEffect(() => {
     nav.setOptions({
       headerTitle: () => <HeaderAgent who={agent} opens="Settings of" open={() => nav.navigate('AgentSettings', { agent })} />,
+      headerRight: () => <TasksButton agent={agent} />,
     }); // the stack's options, which the app's list of screens does not type
   }, [nav, agent]);
   const prompt = useAgentDetail(agent).data?.prompt;

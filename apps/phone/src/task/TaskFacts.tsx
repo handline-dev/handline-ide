@@ -8,6 +8,7 @@ import { spendShares, taskCostText, timeView, usdText } from '@handline/app-core
 import { useNameOf, useTaskTime } from '@handline/app-data';
 import { useNow } from '@handline/app-react';
 import type { TaskDetail } from '@handline/client';
+import { LeaseRow } from '#src/task/LeaseRow.tsx';
 import { SheetHead } from '#src/ui/SheetHead.tsx';
 import { SIDE, useTheme } from '#src/ui/theme.ts';
 import { Txt } from '#src/ui/Txt.tsx';
@@ -16,7 +17,12 @@ import { Txt } from '#src/ui/Txt.tsx';
 const length = (seconds: number) => (seconds < 60 ? '< 1m' : span(seconds * 1000).replace(/ ([dhm])\b/g, '$1'));
 
 export function TaskFacts({ t }: { t: TaskDetail }) {
-  return <Timer_ t={t} />;
+  return (
+    <>
+      <LeaseRow t={t} />
+      <Timer_ t={t} />
+    </>
+  );
 }
 
 /** What is left of the box now (negative once over), and its length; null when the task has no clock. */

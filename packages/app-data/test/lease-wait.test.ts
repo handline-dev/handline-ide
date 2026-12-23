@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { leaseWaits } from '#src/tools/leaseWait.ts';
+import { leaseWaits } from '#src/lease-wait.ts';
 
 const run = {
   kind: 'mac:ios-build',

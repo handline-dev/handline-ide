@@ -1,6 +1,6 @@
 import type { Methods } from '@handline/client';
 // A task waiting in line: for a turn at a shared run (run.list), or for a port (lease.get).
-import { useNameOf, useRead } from '@handline/app-data';
+import { useNameOf, useRead } from '#src/read.ts';
 
 type Runs = Methods['run.list']['result']['runs'];
 type Kinds = Methods['lease.get']['result']['kinds'];

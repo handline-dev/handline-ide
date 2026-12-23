@@ -4,7 +4,7 @@ import type { KeyboardEvent } from 'react';
 import { Hourglass, Play, Plug } from 'lucide-react';
 import { agoOrDate } from '@handline/app-core/shared';
 import { HoverCard } from '#src/ui/HoverCard.tsx';
-import type { LeaseWait } from '#src/tools/leaseWait.ts';
+import type { LeaseWait } from '@handline/app-data';
 
 /** A task's wait in line: the run's name and its place when not next; hover or tap opens the line. A port wait is one word. */
 export function LeaseChip({ wait, task }: { wait: LeaseWait; task: number }) {

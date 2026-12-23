@@ -6,6 +6,7 @@ import { Tabs } from '#src/shell/Tabs.tsx';
 import { AgentPart, PART_TITLE } from '#src/agent/AgentPart.tsx';
 import { AgentAccount } from '#src/agent/AgentAccount.tsx';
 import { AgentSettings } from '#src/agent/AgentSettings.tsx';
+import { AgentTasks } from '#src/chat/AgentTasks.tsx';
 import { Conversation } from '#src/chat/Conversation.tsx';
 import { First } from '#src/join/First.tsx';
 import { Invite } from '#src/join/Invite.tsx';
@@ -58,6 +59,7 @@ export function Navigator({ joined, ready }: { joined: boolean; ready: () => voi
             <Stack.Screen name="Tabs" component={Tabs} options={{ headerShown: false }} />
             <Stack.Screen name="Item" component={Item} options={{ title: '', animationTypeForReplace: 'push' }} />
             <Stack.Screen name="Chat" getId={({ params }) => params.agent} component={Conversation} options={{ title: '' }} />
+            <Stack.Screen name="AgentTasks" getId={({ params }) => params.agent} component={AgentTasks} options={{ title: '' }} />
             <Stack.Screen name="AgentSettings" getId={({ params }) => params.agent} component={AgentSettings} options={{ title: '' }} />
             <Stack.Screen
               name="AgentAccount"
