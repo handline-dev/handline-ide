@@ -2,6 +2,7 @@
 import accounts from '@handline/contract/spec/accounts.json' with { type: 'json' };
 import agents from '@handline/contract/spec/agents.json' with { type: 'json' };
 import chat from '@handline/contract/spec/chat.json' with { type: 'json' };
+import chats from '@handline/contract/spec/chats.json' with { type: 'json' };
 import core from '@handline/contract/spec/core.json' with { type: 'json' };
 import devices from '@handline/contract/spec/devices.json' with { type: 'json' };
 import office from '@handline/contract/spec/office.json' with { type: 'json' };
@@ -22,7 +23,7 @@ interface Param {
 }
 
 /** Every file of contract/spec: a test holds this list to the folder. */
-export const SPEC_FILES = { accounts, agents, chat, core, devices, office, repos, screen, tasks, team, terminal, webtab };
+export const SPEC_FILES = { accounts, agents, chat, chats, core, devices, office, repos, screen, tasks, team, terminal, webtab };
 
 let loaded: { methods: Map<string, Param[]>; schemas: Record<string, Schema> } | undefined;
 function spec() {
