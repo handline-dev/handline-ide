@@ -426,3 +426,30 @@ func TestWorkspaceCreateKeepsItsFoldersAndTheirSetupsBeforeTheLeadStarts(t *test
 		t.Fatalf("a folder inside another of the call: %v", m)
 	}
 }
+
+// A workspace made with a carry keeps the chats it names for its lead before the lead starts; a carry that names no chat the person has, none,
+// too many or the wrong shape is refused before any operation starts.
+func TestWorkspaceCreateKeepsTheChatsItsLeadCarriesOn(t *testing.T) {
+	r, sn, c := createRig(t)
+	userHome := t.TempDir()
+	t.Setenv("HANDLINE_TEST_ROOT", userHome)
+	testfiles.Write(t, filepath.Join(userHome, ".claude", "projects"), map[string]string{"-code-app/c1.jsonl": "{}\n", "-code-app/c2.jsonl": "{}\n"})
+	for i, carry := range []any{
+		"c1", map[string]any{"chats": []any{"c1"}}, map[string]any{"chats": []any{}, "team": true},
+		map[string]any{"chats": []any{"nope"}, "team": true}, map[string]any{"chats": []any{"../c1"}, "team": true},
+	} {
+		m := c.call("workspace.create", map[string]any{"name": "shop", "folder": testfiles.GitCheckout(t), "carry": carry, "request_id": rid("wc" + string(rune('a'+i)))})
+		if badField(m) != "carry" {
+			t.Errorf("%v: %v", carry, m)
+		}
+	}
+	if len(r.ctl.calls) != 0 || len(sn.got) != 0 {
+		t.Fatalf("no operation started: %v %v", r.ctl.calls, sn.got)
+	}
+	result(t, c.call("workspace.create", map[string]any{"name": "shop", "folder": testfiles.GitCheckout(t), "request_id": rid("wd"),
+		"carry": map[string]any{"chats": []any{"c2", "c1", "c2"}, "team": true}}))
+	got, found, err := db.CarryOf(r.e.DB, paths.AgentKey(r.e.Home, "shop/lead"))
+	if err != nil || !found || !got.Team || !slices.Equal(got.Chats, []string{"c2", "c1"}) {
+		t.Fatalf("the lead's carry: %+v %v %v", got, found, err)
+	}
+}

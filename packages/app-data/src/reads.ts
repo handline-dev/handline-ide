@@ -40,6 +40,8 @@ export const NOT_QUERIES = [
   'subscribe',
   'unsubscribe',
   'progress.get',
+  // The chat picker of a new workspace reads one folder's chats when it opens; nothing else shows them, so no cache entry.
+  'repos.chats',
   // An agent's window capture (hl screen): no screen draws them.
   'screen.list',
   'screen.shot',

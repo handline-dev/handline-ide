@@ -846,6 +846,10 @@
        "$ref": "#/components/schemas/WorkspaceTeam"
       },
       "description": "Its teams in their order; absent when it has none. AgentView.team says which one an agent is in."
+     },
+     "bringing_in": {
+      "type": "boolean",
+      "description": "Present and true from workspace.create with a carry until its lead's first turn ends (a Stop, a StopFailure or a SessionEnd of the lead): the lead is reading what it carried, and the app shows its New team card loading. Absent otherwise. workspaces' topic announces both changes."
      }
     },
     "required": [
@@ -2272,6 +2276,31 @@
      "schema": {
       "type": "string",
       "description": "The lead's standing context, its first version, kept as role is. Empty or with a control character but tab and newline: bad_request, field base."
+     }
+    },
+    {
+     "name": "carry",
+     "required": false,
+     "schema": {
+      "type": "object",
+      "properties": {
+       "chats": {
+        "type": "array",
+        "items": {
+         "type": "string"
+        },
+        "description": "Session ids repos.chats lists, for the workspace's lead to carry on from."
+       },
+       "team": {
+        "type": "boolean",
+        "description": "true: the lead's first turn reads the chats and proposes the members the work needs, one agent add proposal each with the same why, then says in one line what it picked up. false: it says in one line what it picked up and asks whether to carry on."
+       }
+      },
+      "required": [
+       "chats",
+       "team"
+      ],
+      "description": "Chats from the person's own Claude Code to carry on from. For the owner only (a member's call is refused, gate role), into a workspace that runs where they are kept (a call with machine of another is bad_request, field carry); from 1 to 12 chats, and an id that is no chat in the person's own Claude Code is bad_request, field carry. At the lead's launch each chat's file is copied, the original left as it is, into the account config the lead runs on, at the same place, and the lead's handoff names them as a previous session is named, so it starts fresh and searches them for what it needs. Only a Claude Code lead takes them. Workspace.bringing_in is true from the call until the lead's first turn ends."
      }
     },
     {

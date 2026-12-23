@@ -1,5 +1,5 @@
 // The git folders repos.recent offers a new workspace: where the person ran Claude Code and Codex lately, then ones found by a scan.
-import type { RecentFolder } from '@handline/contract';
+import type { RecentFolder, RepoChat } from '@handline/contract';
 
 /** Session folders first (most sessions first, 3 or more picked), then scanned ones with none, as the daemon orders them. */
 export const RECENT: RecentFolder[] = [
@@ -44,3 +44,13 @@ export const RECENT: RecentFolder[] = [
     setup: { script: '', copy: [], saved: false },
   },
 ];
+
+/** The Claude Code chats repos.chats lists for a folder, newest first. Only a folder here has any. */
+export const CHATS: Record<string, RepoChat[]> = {
+  '/Users/me/code/shop-api': [
+    { id: 'c0a1', title: 'Fix the checkout total', branch: 'fix/checkout-total', last_at: '2026-11-17T08:40:00Z', carry: true },
+    { id: 'c0a2', title: null, branch: 'main', last_at: '2026-11-15T14:02:00Z', carry: true },
+    { id: 'c0a3', title: 'Orders export', branch: 'orders-export', last_at: '2026-09-30T10:00:00Z', carry: false },
+  ],
+  '/Users/me/code/shop-web': [{ id: 'c0b1', title: 'Cart page', branch: 'cart', last_at: '2026-11-16T18:05:00Z', carry: true }],
+};

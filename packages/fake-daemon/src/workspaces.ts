@@ -3,7 +3,8 @@
 import type { Actor, Repo, Topic, Workspace } from '@handline/contract';
 import { textRefusal } from '#src/agentcontext.ts';
 import { Failure, invalidParams, refused } from '#src/errors.ts';
-import { identOf, PEOPLE, PLAIN_NAMES, segment, workspacesOf } from '#src/names.ts';
+import { identOf, PEOPLE, PLAIN_NAMES, segment, workspaceKey, workspacesOf } from '#src/names.ts';
+import { carryOf } from '#src/wscarry.ts';
 import type { Session } from '#src/session.ts';
 import type { FakeWork } from '#src/workroom.ts';
 import type { FakeAdmin } from '#src/admin.ts';
@@ -89,6 +90,8 @@ export class FakeWorkspaces {
   private works = new Map<string, string>();
   /** Segments whose lead is being made: their name and folder are taken before the lead is registered. */
   private starting = new Set<string>();
+  /** The segments made with a carry, and the operation that starts each lead. */
+  private bringing = new Map<string, string>();
   /** Plain folders: the seeded ones until workspace.create makes one a git checkout. */
   private plain = new Set(PLAIN_FOLDERS);
   /** Folders workspace.create made git checkouts: a plain one given, or a new one under projects_folder. */
@@ -107,6 +110,7 @@ export class FakeWorkspaces {
     );
     // A workspace being made is listed at once, as the daemon's row is written before its lead starts.
     const keys = [...this.host.sessions.keys(), ...this.unborn()];
+    const loading = new Set([...this.bringing].filter(([, op]) => this.host.work.running(op)).map(([seg]) => workspaceKey(seg)));
     return workspacesOf({
       agents: keys,
       hirers,
@@ -119,7 +123,7 @@ export class FakeWorkspaces {
       tints: this.tints,
       machines: this.machines,
       teams: this.host.teams.of,
-    });
+    }).map((w) => (loading.has(w.key) ? { ...w, bringing_in: true } : w));
   }
 
   /** The segments still starting: one whose lead is registered is no longer, so its lead can go as any lead does. */
@@ -282,6 +286,7 @@ export class FakeWorkspaces {
       retry?.lead.fx.name ??
       (blank(p.name) ? this.freeName(nameFrom(at?.split('/').pop() ?? '') || 'workspace') : this.createName(p.name, at));
     const pin = optionalLeadAccount(p.account);
+    const carry = carryOf(p.carry, machine);
     at ??= retry?.folder;
     if (at && holdsHome(at))
       throw refused({
@@ -324,6 +329,7 @@ export class FakeWorkspaces {
     }
     const fails = other && `${clash} is the folder of workspace ${other}`;
     const id = this.host.work.launch({ kind: 'workspace.create', fx, base: repo.default_branch, repo, fails, retry: retry?.lead });
+    if (!other && carry) this.bringing.set(name, id);
     // The daemon's workspaces table has the new row at once, and its watcher says so.
     if (!other) this.changed();
     return ok(`Creating workspace ${name}.`, { operation: id });

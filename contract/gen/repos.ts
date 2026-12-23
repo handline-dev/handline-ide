@@ -73,12 +73,30 @@ export type ProposedSetup = {
   saved: boolean;
 };
 
+export type RepoChat = {
+  /** The chat's session id, as workspace.create's carry names it. */
+  id: string;
+  /** Its custom title, else its agent name; null when it has neither. */
+  title: string | null;
+  /** The git branch it last ran on; null when the file names none. */
+  branch: string | null;
+  /** The chat's file time. */
+  last_at: Timestamp;
+  /** Whether workspace.create can carry it: its file time is inside the last 30 days, the window repos.recent counts. */
+  carry: boolean;
+};
+
 export interface ReposMethods {
   "repos.list": { params: { [key: string]: unknown }; result: {
     repos: Repo[];
   } };
   "repos.recent": { params: { [key: string]: unknown }; result: {
     folders: RecentFolder[];
+  } };
+  "repos.chats": { params: {
+  path: string;
+}; result: {
+    chats: RepoChat[];
   } };
   "repo.set": { params: {
   path: string;
@@ -276,6 +294,7 @@ export interface ReposMethods {
 export const REPOS_METHODS: { [K in keyof ReposMethods]: { role: Role; callers: Role[] | null; write: boolean; since: number } } = {
   "repos.list": { role: "member", callers: null, write: false, since: 1 },
   "repos.recent": { role: "member", callers: null, write: false, since: 1 },
+  "repos.chats": { role: "owner", callers: null, write: false, since: 1 },
   "repo.set": { role: "owner", callers: null, write: true, since: 1 },
   "folder.clone": { role: "owner", callers: null, write: true, since: 1 },
   "worktrees.list": { role: "member", callers: null, write: false, since: 1 },
@@ -293,9 +312,10 @@ export const REPOS_METHODS: { [K in keyof ReposMethods]: { role: Role; callers: 
 };
 
 /** x-app-cache of each read (x-app in core.json). */
-export const REPOS_APP_CACHE: { [K in "repos.list" | "repos.recent" | "worktrees.list" | "worktree.diff" | "desks.list" | "files.list" | "file.read" | "file.get" | "doc.open" | "doc.pull" | "doc.close"]: { resource: string; id?: string; feed: Topic | null } | false } = {
+export const REPOS_APP_CACHE: { [K in "repos.list" | "repos.recent" | "repos.chats" | "worktrees.list" | "worktree.diff" | "desks.list" | "files.list" | "file.read" | "file.get" | "doc.open" | "doc.pull" | "doc.close"]: { resource: string; id?: string; feed: Topic | null } | false } = {
   "repos.list": {"resource": "repos", "feed": null},
   "repos.recent": {"resource": "recent_repos", "feed": null},
+  "repos.chats": false,
   "worktrees.list": {"resource": "worktrees", "feed": null},
   "worktree.diff": {"resource": "worktree-diff", "feed": null},
   "desks.list": false,

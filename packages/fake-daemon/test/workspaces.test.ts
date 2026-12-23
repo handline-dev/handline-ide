@@ -557,3 +557,38 @@ test('repo.set and repos.list take every git folder of a workspace, an added one
   assert.ok(!(await client.call('repos.list', {})).repos.some((r) => r.path === web), 'gone with its workspace folder');
   client.close();
 });
+
+test('repos.chats lists a folder’s chats, and workspace.create with a carry is bringing_in until its lead is up', async () => {
+  const { client } = setup();
+  await client.start();
+  const { chats } = await client.call('repos.chats', { path: '/Users/me/code/shop-api' });
+  assert.deepEqual(
+    chats.map((c) => [c.id, c.title, c.carry]),
+    [
+      ['c0a1', 'Fix the checkout total', true],
+      ['c0a2', null, true],
+      ['c0a3', 'Orders export', false],
+    ],
+  );
+  assert.deepEqual((await client.call('repos.chats', { path: '/Users/me/code/garden' })).chats, []);
+  await assert.rejects(client.call('repos.chats', { path: 'garden' }), refusedWith('bad_request'));
+  for (const carry of [{ chats: ['c0a1'] }, { chats: [], team: true }, { chats: ['nope'], team: true }]) {
+    await assert.rejects(
+      client.call('workspace.create', { name: 'shop', carry: carry as { chats: string[]; team: boolean }, request_id: 'wc-bad' }),
+      refusedWith('bad_request'),
+    );
+  }
+  const seen: Event[] = [];
+  client.onEvent((e) => e.topic === 'operations' && seen.push(e));
+  await client.subscribe(['operations']);
+  await client.call('workspace.create', {
+    name: 'shop',
+    folder: '/Users/me/code/shop-api',
+    carry: { chats: ['c0a1', 'c0a2'], team: true },
+    request_id: 'wc-carry',
+  });
+  assert.equal((await named(client, 'shop')).bringing_in, true);
+  await until(() => seen.some((e) => (e.data as { state: string }).state === 'done'), 'done');
+  assert.equal((await named(client, 'shop')).bringing_in, undefined);
+  client.close();
+});

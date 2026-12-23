@@ -349,6 +349,13 @@ func (d *Daemon) wireHooks() {
 	}
 	d.hooks.TurnEnded = func(agent, kind string) {
 		proposalwrites.TurnEnded(agent)
+		if key, err := paths.AgentKeyIn(db, agent); err != nil || key == "" {
+			cfg.Log("carry: %s's turn: no agent key: %v", agent, err)
+		} else if kind == "Stop" { // a failed turn or a session's end leaves the carry for the next launch to give again
+			if err := dbpkg.EndCarry(db, key, time.Now().Unix()); err != nil { // the first turn of a lead that carried chats on ends the loading
+				cfg.Log("carry: %s's turn: %v", agent, err)
+			}
+		}
 		// A hold lasts the turn; a session's end also ends the commands' leases its hl use processes did not give back, and lets go of
 		// its web tabs.
 		if kind == "SessionEnd" {

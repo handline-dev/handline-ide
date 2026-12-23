@@ -213,6 +213,10 @@ func (e *Env) workspacesList(c *rpc.Conn, params map[string]any) (any, error) {
 		return nil, err
 	}
 	defer rs.Close()
+	bringing, err := e.bringingIn()
+	if err != nil {
+		return nil, err
+	}
 	out := []any{}
 	for rs.Next() {
 		var id int64
@@ -243,6 +247,9 @@ func (e *Env) workspacesList(c *rpc.Conn, params map[string]any) (any, error) {
 		if icon != "" {
 			ws["icon"] = icon
 		}
+		if bringing[id] {
+			ws["bringing_in"] = true
+		}
 		if tint.Valid {
 			ws["tint"] = tint.Int64
 		}
@@ -256,4 +263,26 @@ func (e *Env) workspacesList(c *rpc.Conn, params map[string]any) (any, error) {
 		out = append(out, ws)
 	}
 	return map[string]any{"workspaces": out}, rs.Err()
+}
+
+// bringingIn is the workspaces whose lead is still on its first turn after a carry: workspace.create's carry names chats, and the lead's
+// first turn has not ended.
+// bringingInMax is how long a carry reads as loading: a lead that never starts its first turn does not hold the New team card forever.
+const bringingInMax = time.Hour
+
+func (e *Env) bringingIn() (map[int64]bool, error) {
+	rs, err := e.DB.QueryContext(context.Background(), "SELECT workspace FROM workspace_carries WHERE done_at IS NULL AND created_at > ?", time.Now().Add(-bringingInMax).Unix())
+	if err != nil {
+		return nil, err
+	}
+	defer rs.Close()
+	out := map[int64]bool{}
+	for rs.Next() {
+		var id int64
+		if err := rs.Scan(&id); err != nil {
+			return nil, err
+		}
+		out[id] = true
+	}
+	return out, rs.Err()
 }

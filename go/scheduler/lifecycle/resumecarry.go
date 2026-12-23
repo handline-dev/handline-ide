@@ -72,20 +72,26 @@ func carrySession(home, acct, sid string, file func(config, sid string) string) 
 	if newest == here {
 		return nil
 	}
-	rel, err := filepath.Rel(newestFrom, newest)
+	_, err = placeSession(newestFrom, newest, to, sid)
+	return err
+}
+
+// placeSession copies the session file src, kept under config from, into config to at the same place under it, its subagents' transcripts
+// and tool results with it when it has any; the file it made is dest. src is left as it is.
+func placeSession(from, src, to, sid string) (dest string, err error) {
+	rel, err := filepath.Rel(from, src)
 	if err != nil {
-		return err
+		return "", err
 	}
-	dest := filepath.Join(to, rel)
-	if err := copyFile(newest, dest); err != nil {
-		return err
+	dest = filepath.Join(to, rel)
+	if err := copyFile(src, dest); err != nil {
+		return "", err
 	}
 	cli.ForgetTranscriptPath(to, sid)
-	// its subagents' transcripts and tool results, when it has any
-	if dir := strings.TrimSuffix(newest, ".jsonl"); isDir(dir) {
-		return copyTree(dir, strings.TrimSuffix(dest, ".jsonl"))
+	if dir := strings.TrimSuffix(src, ".jsonl"); isDir(dir) {
+		return dest, copyTree(dir, strings.TrimSuffix(dest, ".jsonl"))
 	}
-	return nil
+	return dest, nil
 }
 
 func modTime(p string) time.Time {

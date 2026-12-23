@@ -34,6 +34,7 @@ var layer = map[string]int{
 	"kit/actor":                       0,
 	"kit/addr":                        0,
 	"kit/atomicfile":                  0,
+	"kit/chatcarry":                   0,
 	"kit/drops":                       0,
 	"kit/gitrun":                      0,
 	"kit/joined":                      0,

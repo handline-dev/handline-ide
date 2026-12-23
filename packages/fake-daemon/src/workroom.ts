@@ -114,6 +114,9 @@ export class FakeWork {
     return { ...op };
   }
 
+  /** Whether operation id is still running: the fake has no first turn of its own, so a carry's loading lasts as long as the lead's start. */
+  running = (id: string): boolean => this.ops.get(id)?.state === 'running';
+
   workspaceStartFailed(agent: string): boolean {
     const last = [...this.ops.values()].reverse().find((op) => op.kind === 'workspace.create' && op.agent === agent);
     return last?.state === 'failed' && last.result?.registered === true;

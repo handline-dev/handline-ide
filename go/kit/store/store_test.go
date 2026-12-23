@@ -495,7 +495,7 @@ func stepBack(t *testing.T, p string) {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	for _, q := range []string{"ALTER TABLE agent_state ADD COLUMN terminal_hold INTEGER NOT NULL DEFAULT 0", "DELETE FROM schema_version WHERE version = " + strconv.Itoa(LatestVersion())} {
+	for _, q := range []string{"DROP TABLE workspace_carries", "DELETE FROM table_changes WHERE name = 'workspace_carries'", "DELETE FROM schema_version WHERE version = " + strconv.Itoa(LatestVersion())} {
 		if _, err := db.Exec(q); err != nil {
 			t.Fatal(err)
 		}

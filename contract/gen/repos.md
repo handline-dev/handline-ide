@@ -7,6 +7,7 @@ A method marked write takes a required `request_id`. Framing, roles, errors and 
 |---|---|---|---|---|---|---|---|
 | `repos.list` | member |  | none | `{repos}` |  |  | `repos`, snapshot |
 | `repos.recent` | member |  | none | `{folders}` |  |  | `recent_repos`, snapshot |
+| `repos.chats` | owner |  | `path` | `{chats}` | `bad_request` |  | not cached |
 | `repo.set` | owner | yes | `path`, `script?`, `copy?`, `request_id` | `Accepted` | `not_found`, `bad_request`, `refused` | state | decided: save project setup |
 | `folder.clone` | owner | yes | `url`, `path?`, `machine?`, `request_id` | `Accepted & {path}` | `refused`, `bad_request` | state | decided: clone |
 | `worktrees.list` | member |  | `repo?`, `owner?` | `{worktrees, prs_unavailable}` |  |  | `worktrees`, snapshot |
@@ -29,6 +30,10 @@ Repos.
 ### `repos.recent`
 
 Git folders not in repos.list, for the first-run repo pick. First the ones the person ran Claude Code or Codex sessions in over the last 30 days, most sessions first, at most 12: read from ~/.claude/projects and ~/.codex/sessions, only each session's folder and its file's time, never what was said; a linked worktree counts as its main checkout. Then, from a scan of the home folder, at most 12 more, newest first: found by folder stats alone, up to three levels below home, within about 300 ms; no symlink, other volume, dot folder, app bundle, media library, ~/Documents, ~/Desktop, ~/Downloads, ~/Library, ~/Pictures, ~/Music, ~/Movies or ~/Applications is entered.
+
+### `repos.chats`
+
+One folder's Claude Code chats, newest first, at most 50, for the person to pick the ones a new workspace's lead carries on from: read from ~/.claude/projects on this machine, only each chat's id, title, branch and file time, never what was said. A chat run in a linked worktree (<repo>/.claude/worktrees) counts for its repo, as repos.recent counts it; one whose folder is gone is not listed. Owner only: the chats are the machine's own person's. The title is the chat's latest custom-title line, else its agent-name line, else null; the branch is the latest gitBranch in the end of the file, else null. Nothing of a chat goes to a log or the database. Codex chats are not listed yet.
 
 ### `repo.set`
 

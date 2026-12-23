@@ -265,6 +265,52 @@
      "copy",
      "saved"
     ]
+   },
+   "RepoChat": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string",
+      "description": "The chat's session id, as workspace.create's carry names it."
+     },
+     "title": {
+      "oneOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Its custom title, else its agent name; null when it has neither."
+     },
+     "branch": {
+      "oneOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "The git branch it last ran on; null when the file names none."
+     },
+     "last_at": {
+      "$ref": "#/components/schemas/Timestamp",
+      "description": "The chat's file time."
+     },
+     "carry": {
+      "type": "boolean",
+      "description": "Whether workspace.create can carry it: its file time is inside the last 30 days, the window repos.recent counts."
+     }
+    },
+    "required": [
+     "id",
+     "title",
+     "branch",
+     "last_at",
+     "carry"
+    ]
    }
   }
  },
@@ -328,6 +374,48 @@
     "feed": null
    },
    "x-since": 1
+  },
+  {
+   "name": "repos.chats",
+   "summary": "One folder's Claude Code chats, newest first, at most 50, for the person to pick the ones a new workspace's lead carries on from: read from ~/.claude/projects on this machine, only each chat's id, title, branch and file time, never what was said. A chat run in a linked worktree (<repo>/.claude/worktrees) counts for its repo, as repos.recent counts it; one whose folder is gone is not listed. Owner only: the chats are the machine's own person's.",
+   "description": "The title is the chat's latest custom-title line, else its agent-name line, else null; the branch is the latest gitBranch in the end of the file, else null. Nothing of a chat goes to a log or the database. Codex chats are not listed yet.",
+   "paramStructure": "by-name",
+   "params": [
+    {
+     "name": "path",
+     "required": true,
+     "schema": {
+      "type": "string"
+     },
+     "description": "The folder, as repos.recent or repos.list gives it in path (the top of its git checkout). Any other folder lists no chat."
+    }
+   ],
+   "result": {
+    "name": "result",
+    "schema": {
+     "type": "object",
+     "properties": {
+      "chats": {
+       "type": "array",
+       "items": {
+        "$ref": "#/components/schemas/RepoChat"
+       }
+      }
+     },
+     "required": [
+      "chats"
+     ]
+    }
+   },
+   "x-role": "owner",
+   "x-write": false,
+   "x-since": 1,
+   "errors": [
+    {
+     "$ref": "#/components/errors/bad_request"
+    }
+   ],
+   "x-app-cache": false
   },
   {
    "name": "repo.set",

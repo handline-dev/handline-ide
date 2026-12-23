@@ -83,6 +83,9 @@ func (l *Launcher) Build(site *Site, agent string, extra []string, force bool, a
 		return nil, nil, err
 	}
 	l.prepareSite(site, drv, acct, resumeID(own), resuming)
+	if err := l.carryChats(site, drv, agent, acct, resuming); err != nil {
+		return nil, nil, err
+	}
 	if err := l.mayRun(site, m, agent, acct, force); err != nil {
 		return nil, nil, err
 	}

@@ -65,20 +65,13 @@ func (e *Env) workspaceCreate(c *rpc.Conn, params map[string]any) (any, error) {
 			return nil, adminwrites.Refusal(err)
 		}
 	}
-	texts := map[string]string{} // the lead's first role and standing context, kept before it starts
-	for _, part := range []string{db.PartRole, db.PartBase} {
-		v, ok := params[part]
-		if !ok || v == nil {
-			continue
-		}
-		t, isText := v.(string)
-		if !isText {
-			return nil, rpc.BadParam(part+" is text", part)
-		}
-		if why := db.InstructionRefusal(part, t); why != "" {
-			return nil, rpc.BadParam(why, part)
-		}
-		texts[part] = t
+	texts, err := leadTextParams(params) // the lead's first role and standing context, kept before it starts
+	if err != nil {
+		return nil, err
+	}
+	carry, err := e.carryParam(c, params, machine)
+	if err != nil {
+		return nil, err
 	}
 	top, git, err := checkFolder(on, folder)
 	if err != nil {
@@ -152,12 +145,35 @@ func (e *Env) workspaceCreate(c *rpc.Conn, params map[string]any) (any, error) {
 			return fmt.Errorf("workspace %s was made, but its lead's role and standing context were not kept, so it was not started: "+
 				"set them with agent.context.set, then start it: %w", name, err)
 		}
+		if err := e.keepCarry(name, carry); err != nil {
+			return fmt.Errorf("workspace %s was made, but the chats it carries on from were not kept, so it was not started: %w", name, err)
+		}
 		return nil
 	})
 	if err != nil && !git && !registered.Load() { // undo what this call did to a folder nothing took
 		undo(true)
 	}
 	return res, err
+}
+
+// leadTextParams is the role and base params of workspace.create, those given and found sound.
+func leadTextParams(params map[string]any) (map[string]string, error) {
+	texts := map[string]string{}
+	for _, part := range []string{db.PartRole, db.PartBase} {
+		v, ok := params[part]
+		if !ok || v == nil {
+			continue
+		}
+		t, isText := v.(string)
+		if !isText {
+			return nil, rpc.BadParam(part+" is text", part)
+		}
+		if why := db.InstructionRefusal(part, t); why != "" {
+			return nil, rpc.BadParam(why, part)
+		}
+		texts[part] = t
+	}
+	return texts, nil
 }
 
 // registerWorkspace registers workspace name on top with its lead and is its key; retake, the key of a workspace a failed first start left,

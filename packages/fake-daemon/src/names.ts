@@ -54,7 +54,7 @@ export const PLAIN_NAMES = [
 
 /** Workspace keys by segment, given out in the order the segments are first seen, so a key never changes within a run. */
 const workspaceKeys = new Map<string, string>();
-const workspaceKey = (seg: string) => {
+export const workspaceKey = (seg: string) => {
   let k = workspaceKeys.get(seg);
   if (!k) workspaceKeys.set(seg, (k = `w${workspaceKeys.size + 1}`));
   return k;
