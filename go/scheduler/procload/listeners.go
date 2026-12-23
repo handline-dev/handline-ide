@@ -10,6 +10,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"golang.org/x/sys/unix"
 )
 
 // ListenEvery is how often the machine's listening sockets are read (a multiple of Every).
@@ -32,8 +34,7 @@ type Server struct {
 	Page    bool   `json:"page"`
 }
 
-// sessionRoots are the executables of an agent's own session, whose own sockets and those of its direct children that are not a shell (the
-// MCP and LSP servers it spawns) are not servers the agent started: a server it starts goes through its Bash tool's shell.
+// sessionRoots are the executables of an agent's own session.
 var sessionRoots = map[string]bool{"claude": true, "codex": true}
 
 var shells = map[string]bool{"sh": true, "bash": true, "zsh": true, "fish": true, "dash": true, "ksh": true, "tcsh": true, "csh": true}
@@ -111,6 +112,10 @@ func addrRank(a string) int {
 // serversOf splits the listeners by the agent that owns their process, leaving out those of the session itself, of the daemon and of the
 // panes, and those whose process is not in the table or not proven this home's (Proc.Mine).
 func serversOf(listeners []Listener, procs []Proc, panes map[string]int, self int) map[string][]Server {
+	return serversOfWithSID(listeners, procs, panes, self, unix.Getsid)
+}
+
+func serversOfWithSID(listeners []Listener, procs []Proc, panes map[string]int, self int, getsid func(int) (int, error)) map[string][]Server {
 	byPID := make(map[int]Proc, len(procs))
 	for _, p := range procs {
 		byPID[p.PID] = p
@@ -124,7 +129,14 @@ func serversOf(listeners []Listener, procs []Proc, panes map[string]int, self in
 			return true
 		}
 		up, ok := byPID[p.PPID]
-		return ok && up.Agent == p.Agent && matchesProgram(up, sessionRoots) && !matchesProgram(p, shells)
+		if !ok || up.Agent != p.Agent || !matchesProgram(up, sessionRoots) || matchesProgram(p, shells) {
+			return false
+		}
+		if matchesProgram(up, map[string]bool{"codex": true}) {
+			sid, err := getsid(p.PID)
+			return err != nil || sid != p.PID
+		}
+		return true
 	}
 	best := map[[2]int]Listener{}
 	for _, l := range listeners {

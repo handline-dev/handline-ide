@@ -126,6 +126,30 @@ func TestTheSessionRuleIsPerAgentAndLeavesShellsAlone(t *testing.T) {
 	}
 }
 
+func TestCodexCommandServerAndHelpers(t *testing.T) {
+	procs := []Proc{
+		{PID: 10, Agent: "alice", Cmd: "codex", Mine: true},
+		{PID: 11, PPID: 10, Agent: "alice", Cmd: "node server", Mine: true},
+		{PID: 12, PPID: 10, Agent: "alice", Cmd: "node helper", Mine: true},
+		{PID: 13, PPID: 10, Agent: "alice", Cmd: "node gone", Mine: true},
+	}
+	listeners := []Listener{{11, "127.0.0.1", 3000}, {12, "127.0.0.1", 3001}, {13, "127.0.0.1", 3002}}
+	getsid := func(pid int) (int, error) {
+		switch pid {
+		case 11:
+			return 11, nil
+		case 12:
+			return 9, nil
+		default:
+			return 0, errors.New("gone")
+		}
+	}
+	got := serversOfWithSID(listeners, procs, nil, 0, getsid)["alice"]
+	if len(got) != 1 || got[0].PID != 11 {
+		t.Fatalf("got %+v", got)
+	}
+}
+
 func TestOneAddressPerPortAndNoPortZero(t *testing.T) {
 	procs := []Proc{{PID: 6, Agent: "alice", Cmd: "node", Start: 1, Mine: true}}
 	got := serversOf([]Listener{{6, "10.0.0.2", 2}, {6, "10.0.0.1", 2}, {6, "::", 3}, {6, "0.0.0.0", 3}}, procs, nil, 0)["alice"]
