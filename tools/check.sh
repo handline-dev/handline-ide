@@ -63,16 +63,18 @@ fi
 want() { [ -z "$group" ] || [ "$group" = "$1" ]; }
 # A Go group has nothing to run for a change that is not Go.
 golike() { [ "$kind" = go ] && { want go || want go-lint || want contract || want fakes || [ "$group" = skew ]; }; }
+# The heavy children of a local run wait for a slot on the machine and run niced and narrower than its cores (tools/checkgate.py); CI runs them as they are.
+heavy() { tools/checkgate.py run "$@"; }
 gotest() {
     if [ -n "${GITHUB_ACTIONS:-}" ]; then tools/leakcheck.py run --dir "$RUNNER_TEMP/hlc" tools/test-go.sh "$@"
-    else tools/test-go.sh "$@"; fi
+    else heavy tools/test-go.sh "$@"; fi
 }
 
 group_apps() {
     [ "$apps" = no ] || needs_node app || return 1
     if [ "$apps" = turbo ]; then
         local r=0
-        pnpm turbo test typecheck lint --continue || r=1
+        heavy pnpm turbo test typecheck lint --continue || r=1
         tools/dupes.sh || r=1
         return "$r"
     elif [ "$apps" = app-data ]; then pnpm --dir packages/app-data test
@@ -103,7 +105,7 @@ quick_go() {
 group_files() {
     needs_node file || return 1
     local r=0 pretty
-    quiet python3 -m unittest tools/test_pr_checks.py tools/test_check_hl_commands.py tools/test_go_modules.py tools/test_app.py tools/test_leakcheck.py tools/test_gocache_prune.py tools/test_check_guard.py tools/test_release_notes.py tools/test_localrefs.py tools/test_merge_drivers.py tools/test_go_schema.py || r=1
+    quiet python3 -m unittest tools/test_pr_checks.py tools/test_check_hl_commands.py tools/test_go_modules.py tools/test_app.py tools/test_leakcheck.py tools/test_checkgate.py tools/test_gocache_prune.py tools/test_check_guard.py tools/test_release_notes.py tools/test_localrefs.py tools/test_merge_drivers.py tools/test_go_schema.py || r=1
     python3 tools/check_hl_commands.py || r=1
     node tools/layer-watch.mjs || r=1
     [ -n "$base" ] || return "$r"
@@ -149,12 +151,12 @@ group_go() {
 }
 
 # golangci-lint on the packages the change touches, holding only its own lines (go/.golangci.yml).
-group_golint() { [ -z "$base" ] || tools/check-go-lint.sh "$base"; }
+group_golint() { [ -z "$base" ] || heavy tools/check-go-lint.sh "$base"; }
 
 group_contract() {
     local r=0
     python3 contract/generate.py --check || r=1
-    go -C go test ./internal/settingsreg -run '^TestSettingsTSIsCurrent$' || r=1
+    heavy go -C go test ./internal/settingsreg -run '^TestSettingsTSIsCurrent$' || r=1
     python3 contract/test_generate_app.py || r=1
     python3 contract/test_conformance_keys.py || r=1
     python3 tools/go_schema.py --check || r=1
