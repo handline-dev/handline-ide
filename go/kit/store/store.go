@@ -3,12 +3,15 @@
 package store
 
 import (
+	"context"
 	"database/sql"
 	"embed"
 	"errors"
 	"fmt"
+	"log"
 	"os"
 	"path/filepath"
+	"sort"
 	"strconv"
 	"strings"
 	"syscall"
@@ -336,6 +339,9 @@ func bringUp(db *sql.DB, path string, locked bool, server string) error {
 			return fmt.Errorf("%w: %s predates schema versions, which this daemon does not read: move the home aside and start a new one", ErrSchema, path)
 		}
 	}
+	if have > 0 {
+		copyBoard(db, path, have)
+	}
 	for _, m := range ms {
 		if m.version <= have {
 			continue
@@ -363,6 +369,64 @@ func bringUp(db *sql.DB, path string, locked bool, server string) error {
 		}
 	}
 	return nil
+}
+
+// keepCopies is how many copies taken before a migration stay beside the board.
+const keepCopies = 2
+
+// copyBoard writes one copy of the board, as it is at schema version have, next to it before steps run on it, and keeps the latest
+// keepCopies of them. The way back is to stop the app and put a copy in place of db.sqlite. It never stops the start: a copy that is
+// skipped for lack of room, or fails, is logged and the migration goes on.
+func copyBoard(db *sql.DB, path string, have int) {
+	info, err := os.Stat(path)
+	if err != nil {
+		log.Printf("store: no copy before the migration of %s: %v", path, err)
+		return
+	}
+	var fs syscall.Statfs_t
+	if err := syscall.Statfs(filepath.Dir(path), &fs); err != nil {
+		log.Printf("store: no copy before the migration of %s: %v", path, err)
+		return
+	}
+	if free := int64(fs.Bavail) * int64(fs.Bsize); free < 2*info.Size() {
+		log.Printf("store: copy before the migration of %s skipped: %d bytes free, under twice its %d", path, free, info.Size())
+		return
+	}
+	name := fmt.Sprintf("%s.v%d.copy", path, have)
+	tmp := name + ".new"
+	os.Remove(tmp)
+	if _, err := db.ExecContext(context.Background(), "VACUUM INTO ?", tmp); err != nil {
+		os.Remove(tmp)
+		log.Printf("store: copy before the migration of %s failed: %v", path, err)
+		return
+	}
+	if err := os.Rename(tmp, name); err != nil {
+		os.Remove(tmp)
+		log.Printf("store: copy before the migration of %s failed: %v", path, err)
+		return
+	}
+	pruneCopies(path)
+}
+
+// pruneCopies removes all but the latest keepCopies copies, the highest schema versions.
+func pruneCopies(path string) {
+	files, _ := filepath.Glob(path + ".v*.copy")
+	byVersion := map[int]string{}
+	var versions []int
+	for _, f := range files {
+		v, err := strconv.Atoi(strings.TrimSuffix(strings.TrimPrefix(f, path+".v"), ".copy"))
+		if err != nil {
+			continue
+		}
+		byVersion[v] = f
+		versions = append(versions, v)
+	}
+	sort.Sort(sort.Reverse(sort.IntSlice(versions)))
+	for i, v := range versions {
+		if i >= keepCopies {
+			os.Remove(byVersion[v])
+		}
+	}
 }
 
 // takeLock waits up to migrateWait for the lock file, so two processes exclude each other.

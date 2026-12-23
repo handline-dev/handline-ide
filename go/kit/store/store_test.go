@@ -3,7 +3,10 @@ package store
 import (
 	"database/sql"
 	"errors"
+	"os"
 	"path/filepath"
+	"reflect"
+	"strconv"
 	"strings"
 	"sync"
 	"syscall"
@@ -482,4 +485,70 @@ func TestThePeopleThereAtTheStepKeepAccountSplitAuto(t *testing.T) {
 		t.Fatal(err)
 	}
 	wantText(t, db, "SELECT group_concat(id || ':' || COALESCE(account_split, '-'), ' ') FROM (SELECT * FROM people WHERE id >= 7 ORDER BY id)", "7:auto 8:auto 9:-")
+}
+
+// stepBack takes a board at the latest step back to before it, by undoing the latest step's table.
+func stepBack(t *testing.T, p string) {
+	t.Helper()
+	db, err := sql.Open("sqlite", "file:"+p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	for _, q := range []string{"DROP TABLE device_removals", "DELETE FROM schema_version WHERE version = " + strconv.Itoa(LatestVersion())} {
+		if _, err := db.Exec(q); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func boardCopies(t *testing.T, p string) []string {
+	t.Helper()
+	files, err := filepath.Glob(p + ".v*.copy")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return files
+}
+
+func TestAPendingStepLeavesACopyAtTheOldVersionAndTwoAreKept(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "db.sqlite")
+	db, err := Open(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	db.Close()
+	if got := boardCopies(t, p); len(got) != 0 {
+		t.Fatalf("a new board has copies %v", got)
+	}
+	if db, err = Open(p); err != nil {
+		t.Fatal(err)
+	}
+	db.Close()
+	if got := boardCopies(t, p); len(got) != 0 {
+		t.Fatalf("nothing pending, but copies %v", got)
+	}
+	stepBack(t, p)
+	old := LatestVersion() - 1
+	for _, v := range []int{old - 2, old - 1} { // earlier copies: this run makes the third
+		if err := os.WriteFile(p+".v"+strconv.Itoa(v)+".copy", []byte("x"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if db, err = Open(p); err != nil {
+		t.Fatal(err)
+	}
+	db.Close()
+	want := []string{p + ".v" + strconv.Itoa(old-1) + ".copy", p + ".v" + strconv.Itoa(old) + ".copy"}
+	if got := boardCopies(t, p); !reflect.DeepEqual(got, want) {
+		t.Fatalf("copies %v, want %v", got, want)
+	}
+	cp, err := sql.Open("sqlite", "file:"+want[1]+"?mode=ro")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer cp.Close()
+	if have, err := version(cp); err != nil || have != old {
+		t.Fatalf("the copy is at %d (%v), want %d", have, err, old)
+	}
 }

@@ -14,7 +14,9 @@ Only personal mode is built: one person, the owner. The person columns are there
 | device | `d<n>` | person, name, paired at | - |
 
 - The rows live in `db.sqlite` (`go/kit/store/migrations/0100_base.sql`), the one truth. An agent's role and standing context and a
-  workspace's rules are versions in the `instructions` table, not files.
+  workspace's rules are versions in the `instructions` table, not files. Before it runs pending migration steps on a board that has
+  data, the daemon writes `db.sqlite.v<version>.copy` beside it (the latest two stay; skipped when free disk is under twice the board);
+  to go back, stop the app and put a copy in place of `db.sqlite`.
 - A key is the kind letter plus the row id (`go/kit/actor`). Ids are never reused. Every column that names a who holds a key as `TEXT`.
 - Code compares keys, never names. `actor.OwnerKey` is the owner where the daemon names the person with no caller in hand. `sys`
   (the daemon's own sender) and `gate` (the owner of a task that watches outside state) are reserved keys.
