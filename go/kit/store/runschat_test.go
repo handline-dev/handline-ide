@@ -24,6 +24,7 @@ func TestRunningSessionsAreTakenToRunAsTheirSettingSays(t *testing.T) {
 		}
 	}
 	for _, q := range []string{
+		"ALTER TABLE agent_state ADD COLUMN terminal_hold INTEGER NOT NULL DEFAULT 0", // the column this step read, dropped by a later one
 		"INSERT INTO workspaces(id, name, folder, session_mode, created_at) VALUES(11, 'chats', '', 'chat', 0), (12, 'terminals', '', 'terminal', 0)",
 		"INSERT INTO agents(id, workspace, name, owner, created_at, session_mode) VALUES(1, 11, 'a', 'p1', 0, NULL), (2, 11, 'b', 'p1', 0, 'terminal'), " +
 			"(3, 12, 'c', 'p1', 0, NULL), (4, 12, 'd', 'p1', 0, 'chat'), (5, 11, 'e', 'p1', 0, NULL), (6, 11, 'f', 'p1', 0, NULL)",

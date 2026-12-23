@@ -46,13 +46,10 @@ func (chatOnlyVendors) ForAgent(string) (cli.Agent, error) {
 	return chatOnlyDriver{chatDriver{fakeDriver{vendor: "claude"}}}, nil
 }
 
-func TestChatOnlyRuntimeIgnoresTerminalModeAndHold(t *testing.T) {
+func TestChatOnlyRuntimeIgnoresTerminalMode(t *testing.T) {
 	r := newLaunchRig(t)
 	r.l.Ports.Vendors = chatOnlyVendors{fakeVendors{"claude"}}
 	if err := r.l.Roster.SetKeys("ann", []yamlcompat.Pair{{Key: "session_mode", Val: "terminal"}}); err != nil {
-		t.Fatal(err)
-	}
-	if err := db.SetTerminalHold(r.l.Q, "ann", db.TerminalHoldAsked); err != nil {
 		t.Fatal(err)
 	}
 	wants, err := r.l.WantsChat("ann")
@@ -134,9 +131,8 @@ func TestAChatLaunchAddsTheGrantedFolders(t *testing.T) {
 	}
 }
 
-// An agent that says nothing runs as its workspace says; its own setting wins. Open terminal gives the next launch a terminal, which the
-// running session keeps until the launch after it, which follows the setting again.
-func TestAWorkspaceSetsTheModeAndOpenTerminalHoldsOneSession(t *testing.T) {
+// An agent that says nothing runs as its workspace says; its own setting wins.
+func TestAWorkspaceSetsTheMode(t *testing.T) {
 	r := newLaunchRig(t)
 	r.l.Ports.Vendors = chatVendors{fakeVendors{"claude"}}
 	wants := func() bool {
@@ -163,24 +159,6 @@ func TestAWorkspaceSetsTheModeAndOpenTerminalHoldsOneSession(t *testing.T) {
 	}
 	if !launch() || !wants() {
 		t.Fatal("the workspace says chat")
-	}
-	if err := db.SetTerminalHold(r.l.Q, "ann", db.TerminalHoldAsked); err != nil {
-		t.Fatal(err)
-	}
-	if wants() || r.l.ChatMode("ann") {
-		t.Fatal("Open terminal asked for a terminal")
-	}
-	if launch() {
-		t.Fatal("the launch after Open terminal is a terminal one")
-	}
-	if h, _ := db.TerminalHold(r.l.Q, "ann"); h != db.TerminalHoldOn || wants() || !r.l.ChatMode("ann") {
-		t.Fatalf("the terminal session keeps its terminal, the next follows the setting: hold %d", h)
-	}
-	if !launch() {
-		t.Fatal("the launch after the terminal session follows the setting")
-	}
-	if h, _ := db.TerminalHold(r.l.Q, "ann"); h != db.TerminalHoldNone {
-		t.Fatalf("hold %d", h)
 	}
 	if err := r.l.Roster.SetKeys("ann", []yamlcompat.Pair{{Key: "session_mode", Val: "terminal"}}); err != nil {
 		t.Fatal(err)

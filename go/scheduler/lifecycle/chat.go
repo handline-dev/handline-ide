@@ -8,32 +8,23 @@ import (
 
 	cli "github.com/handline/handline/go/agentctl/agent"
 	"github.com/handline/handline/go/agentctl/delivery"
-	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/kit/paths"
 )
 
 // ChatMode is whether agent's next session runs headless (Chat mode): its setting, or its workspace's, says chat, its CLI has a Chat
-// mode, and no Open terminal asked for a terminal session.
+// mode.
 func (l *Launcher) ChatMode(agent string) bool {
 	if drv, err := l.Ports.Vendors.ForAgent(agent); err == nil && cli.ChatOnly(drv) {
 		return true
-	}
-	if hold, err := db.TerminalHold(l.Q, agent); err != nil || hold == db.TerminalHoldAsked {
-		return false
 	}
 	chat, err := l.chatSetting(agent)
 	return err == nil && chat
 }
 
-// WantsChat is whether agent's running session should be a Chat one: as its next would be, and not the terminal session Open terminal
-// gave it, which stays one until it ends. err when that cannot be read.
+// WantsChat is whether agent's running session should be a Chat one: as its next would be. err when that cannot be read.
 func (l *Launcher) WantsChat(agent string) (bool, error) {
 	if drv, err := l.Ports.Vendors.ForAgent(agent); err == nil && cli.ChatOnly(drv) {
 		return true, nil
-	}
-	hold, err := db.TerminalHold(l.Q, agent)
-	if err != nil || hold != db.TerminalHoldNone {
-		return false, err
 	}
 	return l.chatSetting(agent)
 }
@@ -55,21 +46,6 @@ func (l *Launcher) chatSetting(agent string) (bool, error) {
 		return false, err
 	}
 	return cli.ChatOf(drv) != nil, nil
-}
-
-// settleTerminalHold moves Open terminal's hold as a launch starts (begin) and once it is made: the terminal session it gave has ended
-// when another launch begins; the one asked for is the session this launch makes.
-func (l *Launcher) settleTerminalHold(agent string, begin bool) error {
-	hold, err := db.TerminalHold(l.Q, agent)
-	switch {
-	case err != nil:
-		return err
-	case begin && hold == db.TerminalHoldOn:
-		return db.SetTerminalHold(l.Q, agent, db.TerminalHoldNone)
-	case !begin && hold == db.TerminalHoldAsked:
-		return db.SetTerminalHold(l.Q, agent, db.TerminalHoldOn)
-	}
-	return nil
 }
 
 // chatHold is the holder's part of a Chat launch, nil for a terminal one. The first prompt goes in as the first message, after the line
