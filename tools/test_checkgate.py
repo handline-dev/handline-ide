@@ -17,6 +17,12 @@ class Slots(unittest.TestCase):
         self.assertEqual([checkgate.default_slots(n) for n in (1, 12, 16, 32)], [1, 1, 2, 4])
         self.assertEqual(checkgate.width(12), 6)
         self.assertEqual(checkgate.width(1), 1)
+        self.assertEqual(checkgate.width(12, 0.5), 11)  # quiet: the idle cores
+        self.assertEqual(checkgate.width(12, 0), 12)
+        self.assertEqual(checkgate.width(12, 8), 6)  # busy: the half is the floor
+        self.assertEqual(checkgate.width(12, 100), 6)  # overloaded
+        self.assertEqual(checkgate.width(12, -3), 12)  # never above the cores
+        self.assertEqual(checkgate.width(1, 0), 1)
 
     def test_a_waiter_says_so_once_and_takes_the_slot_when_the_holder_lets_go(self):
         with tempfile.TemporaryDirectory() as d:

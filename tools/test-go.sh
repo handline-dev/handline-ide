@@ -70,7 +70,7 @@ run=()
 [ "${HANDLINE_GO_RACE:-}" = 1 ] && run=(-race "-gcflags=modernc.org/...=-race=false -d=checkptr=0")
 # A package's whole run, bounded where only a hang reaches: a loaded machine runs a slow package past go test's 10 minutes.
 run+=(-timeout 30m)
-# A local run (tools/checkgate.py sets CHECK_WIDTH) leaves half the cores to the rest of the machine.
+# A local run (tools/checkgate.py sets CHECK_WIDTH) leaves the rest of the machine at least half the cores.
 [ -z "${CHECK_WIDTH:-}" ] || run+=(-p "$CHECK_WIDTH")
 if [ -z "$gates" ]; then
     # A pattern under a nested module runs in that module, any other in the daemon's, and a flag goes to all; no pattern is all of each.

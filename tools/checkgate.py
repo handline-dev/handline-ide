@@ -2,9 +2,10 @@
 """The machine-wide gate around the heavy part of a local tools/check.sh: tools/checkgate.py run CMD...
 At most CHECK_SLOTS runs hold a slot at once; the others wait (never fail) and print once "waiting for N other check(s) on this machine".
 A slot is an flock on /tmp/hlc.gate.<i> (CHECK_GATE_PREFIX replaces /tmp/hlc.gate), so a holder that dies frees it at once and the next waiter takes it.
-The command runs under nice -n 10, with the widths in CHECK_WIDTH (go test -p, golangci-lint --concurrency) and GOMAXPROCS set to half
-the cores, so even the one run left going leaves room for the daemon, the app and the agents' sessions.
-Default slots: max(1, cores / 8): one run already fills half the cores at full width, so a 12-core Mac gets one, a 32-core one gets four.
+The command runs under nice -n 10, with the widths in CHECK_WIDTH (go test -p, golangci-lint --concurrency) and GOMAXPROCS set to the
+cores the 1-minute load leaves idle, read at the start of each heavy step: never below half the cores (a busy machine still gets that
+width) and never above all of them. A run on a quiet machine uses the idle cores; nice 10 yields to the person's own work.
+Default slots: max(1, cores / 8): one run can fill the cores, so a 12-core Mac gets one, a 32-core one gets four.
 A run marked HANDLINE_LANDING (a land_by agent's session) goes first: while one waits, no unmarked waiter takes a free slot.
 CI does not use it (GITHUB_ACTIONS set): the command runs as it is.
 """
@@ -25,8 +26,18 @@ def default_slots(cores: int) -> int:
     return max(1, cores // 8)
 
 
-def width(cores: int) -> int:
-    return max(1, cores // 2)
+def width(cores: int, load: float = float("inf")) -> int:
+    """cores minus the 1-minute load, clamped to [cores/2, cores]; an unknown or high load gives the half."""
+    floor = max(1, cores // 2)
+    idle = cores - load
+    return floor if idle < floor else min(cores, int(idle))
+
+
+def load_now() -> float:
+    try:
+        return os.getloadavg()[0]
+    except OSError:
+        return float("inf")
 
 
 def _try(path: Path):
@@ -96,7 +107,8 @@ def main(argv: list[str]) -> int:
     waited = time.monotonic() - start
     if waited >= 1:
         print(f"tools/checkgate.py: got the slot after {waited:.0f}s", file=sys.stderr, flush=True)
-    env = dict(os.environ, CHECK_GATE_HELD="1", CHECK_WIDTH=str(width(cores)), GOMAXPROCS=str(width(cores)))
+    wide = str(width(cores, load_now()))
+    env = dict(os.environ, CHECK_GATE_HELD="1", CHECK_WIDTH=wide, GOMAXPROCS=wide)
     try:
         return subprocess.call(cmd, env=env, preexec_fn=lambda: os.nice(NICE))
     finally:
