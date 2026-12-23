@@ -12,7 +12,6 @@ import { removedNote } from '#src/notes.ts';
 import type { OwnJoin } from '#src/own-join.ts';
 import type { AccountTeam } from '#src/account.ts';
 import { findMasterAsk, type MasterAsk } from '#src/pkg-follow.ts';
-import { inviteId, inviteOf, type Invite } from '#src/invite.ts';
 import { type AppState, writeApp } from '#src/app-state.ts';
 
 /** The engine's daemon, as owner.ts keeps one. */
@@ -35,8 +34,8 @@ export interface ClusterDeps {
   file: Pick<SettingsFile, 'read' | 'write'>;
   /** The node of the master a join link reaches, as its hello names it; '' when it does not answer or names none. */
   masterNode(link: string): Promise<string>;
-  /** `hl device join <link>` on an engine's home, an invite's with the person's `name`; rejects with hl's reason. */
-  join(link: string, home: string, name?: string): Promise<void>;
+  /** `hl device join <link>` on an engine's home; rejects with hl's reason. */
+  join(link: string, home: string): Promise<void>;
   /** `hl device leave` on an engine's home: the person's membership at the account server ends from this Mac. */
   leaveMembership(home: string): Promise<void>;
   /** Ends this engine's own AI logins before deleting its home. */
@@ -189,24 +188,7 @@ export class Clusters {
     return this.withJoin(() => (this.d.own ? this.d.own.join.openAccount(open) : open(false)));
   }
 
-  /** Joins an invite's cluster as `name` on the home its sign-in made: never this Mac's own home, which keeps its board. */
-  private async joinInvite(link: string, i: Invite, name: string): Promise<ShellCluster> {
-    const id = inviteId(i);
-    const home = engineHome(this.d.home, id);
-    if (this.live.has(id)) throw new Error('This Mac is already in that cluster');
-    if (!fs.existsSync(home)) throw new Error('Sign in first');
-    if (!name) throw new Error('Name needed');
-    const port = await this.d.port();
-    await this.d.join(link, home, name);
-    const j = this.d.joined(home, port);
-    if (!j) throw new Error('the join kept no credential');
-    this.keep([...this.kept(), { id, name: '', port, invited: true }]);
-    return this.run({ id, home, port, joined: j });
-  }
-
   private async joinNow(i: OfferInput): Promise<ShellCluster> {
-    const invite = inviteOf(i.link ?? '');
-    if (invite) return this.joinInvite(i.link!, invite, i.name?.trim() ?? '');
     const link = joinLink(i); // a bad link throws before anything is made
     const node = await this.d.masterNode(link);
     const own = this.d.own?.joined();

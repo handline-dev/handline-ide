@@ -4,7 +4,6 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import type { ConnectionState } from '@handline/client';
-import { inviteId, inviteOf } from '#src/invite.ts';
 import { Clusters, engineHome, type ClusterDeps, type Engine, type MasterLink } from '#src/clusters.ts';
 import { engineCmd } from '#src/engine-cmd.ts';
 import type { Settings } from '#src/mode.ts';
@@ -15,7 +14,6 @@ const roots: string[] = [];
 after(() => roots.forEach((d) => fs.rmSync(d, { recursive: true, force: true })));
 const FP = 'ab'.repeat(32);
 const LINK = `handline://pair?host=mac.local%3A7443&code=c0de&fp=${FP}`;
-const INVITE = 'https://handline.dev/join/tk1#from=Sam&cluster=Misty+Lake&as=https%3A%2F%2Faccounts.test';
 
 /** A Mac with its own home, the settings file, and fakes for hl, the engines and the masters. */
 function world() {
@@ -43,9 +41,9 @@ function world() {
       assert.ok(fs.existsSync(home), 'logout runs while the engine home still exists');
       assert.equal(engines.find((engine) => engine.home === home)?.state ?? 'stopped', 'stopped');
     },
-    join: async (link, home, name) => {
+    join: async (link, home) => {
       if (refuse) throw new Error(refuse);
-      assert.equal(link, name === undefined ? LINK : INVITE);
+      assert.equal(link, LINK);
       joinedHomes.set(home, {
         master: { host: 'mac.local:7443', fingerprint: FP, token: 'tok', device: 'dev1' },
         floor: null,
@@ -524,9 +522,9 @@ test("the own home, once joined, says what this app runs and gives back what its
 test('leaving a cluster joined by an invite takes the person out at its master and ends their membership from here', async () => {
   const w = world();
   const c = new Clusters(w.d);
-  const id = inviteId(inviteOf(INVITE)!);
-  fs.mkdirSync(engineHome(w.d.home, id), { recursive: true });
-  const got = await c.join({ link: INVITE, name: 'Mina K' });
+  const got = await c.join({ link: LINK });
+  const kept = w.d.file.read();
+  w.d.file.write({ ...kept, clusters: kept.clusters?.map((cluster) => ({ ...cluster, invited: true })) });
   await settle();
   const home = engineHome(w.d.home, got.id);
   assert.equal(w.kept().clusters?.[0]?.invited, true);
