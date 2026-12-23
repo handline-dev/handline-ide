@@ -403,6 +403,10 @@ func withMode(argv, mode, extra []string) []string {
 	return append(argv, extra...)
 }
 
+// LandingEnv marks, in the environment of a workspace's land_by agent's session, that its local checks are a landing run:
+// tools/checkgate.py gives such a waiter the next free slot before any other.
+const LandingEnv = "HANDLINE_LANDING"
+
 // launchEnv is the session's environment: the person's, set for the account and the vendor, with what this machine's session needs.
 func (l *Launcher) launchEnv(site *Site, m machine, drv cli.Agent, agent, acct string, confined Confined) (map[string]string, error) {
 	from, err := l.personEnv(agent, site.Env)
@@ -417,6 +421,10 @@ func (l *Launcher) launchEnv(site *Site, m machine, drv cli.Agent, agent, acct s
 		env[team.ConfigDirEnv(drv.Name())] = m.dirs[acct] // the runner's own folder for the account (checked above)
 	}
 	delete(env, codex.DeniedToolsEnv)
+	delete(env, LandingEnv)
+	if team.Lands(l.held(agent).LandBy, agent) {
+		env[LandingEnv] = "1"
+	}
 	disallowed := append(strings.Split(DisallowedTools, ","), l.held(agent).Deny...)
 	for k, v := range drv.LaunchEnv(cli.LaunchEnvArgs{NoSilenceReminder: noSilenceReminder, Disallowed: disallowed}) {
 		env[k] = v

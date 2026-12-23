@@ -52,6 +52,33 @@ class Slots(unittest.TestCase):
             a.close()
             b.close()
 
+    def test_a_marked_waiter_takes_the_slot_before_an_earlier_unmarked_one(self):
+        with tempfile.TemporaryDirectory() as d:
+            prefix = f"{d}/gate"
+            holder = checkgate.acquire(1, prefix)
+            order = []
+
+            def wait(name, first):
+                checkgate.acquire(1, prefix, 0.02, first=first).close()
+                order.append(name)
+
+            plain = threading.Thread(target=wait, args=("plain", False))
+            plain.start()
+            time.sleep(0.2)
+            landing = threading.Thread(target=wait, args=("landing", True))
+            landing.start()
+            time.sleep(0.2)
+            holder.close()
+            plain.join(5)
+            landing.join(5)
+            self.assertEqual(order, ["landing", "plain"])
+
+    def test_a_marked_waiter_that_died_blocks_no_one(self):
+        with tempfile.TemporaryDirectory() as d:
+            prefix = f"{d}/gate"
+            Path(f"{prefix}.first.1.2").write_text("")
+            self.assertIsNotNone(checkgate.acquire(1, prefix, 0.02))
+
 
 class Run(unittest.TestCase):
     def test_the_command_runs_niced_and_capped_and_its_status_comes_back(self):
