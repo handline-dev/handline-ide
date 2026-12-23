@@ -16,6 +16,7 @@ export type Screens = {
   Chat: { agent: string };
   /** An agent's settings, by its key, and one list or editor of them. */
   AgentSettings: { agent: string };
+  AgentAccount: { agent: string };
   AgentPart: { agent: string; part: Part };
   Task: { task: number };
   /** A file's change in `task`, or the file itself as `agent` has it. */

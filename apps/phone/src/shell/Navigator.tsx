@@ -4,6 +4,7 @@ import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { linking, nav, type Screens } from '#src/shell/nav.ts';
 import { Tabs } from '#src/shell/Tabs.tsx';
 import { AgentPart, PART_TITLE } from '#src/agent/AgentPart.tsx';
+import { AgentAccount } from '#src/agent/AgentAccount.tsx';
 import { AgentSettings } from '#src/agent/AgentSettings.tsx';
 import { Conversation } from '#src/chat/Conversation.tsx';
 import { First } from '#src/join/First.tsx';
@@ -57,6 +58,12 @@ export function Navigator({ joined, ready }: { joined: boolean; ready: () => voi
             <Stack.Screen name="Item" component={Item} options={{ title: '', animationTypeForReplace: 'push' }} />
             <Stack.Screen name="Chat" getId={({ params }) => params.agent} component={Conversation} options={{ title: '' }} />
             <Stack.Screen name="AgentSettings" getId={({ params }) => params.agent} component={AgentSettings} options={{ title: '' }} />
+            <Stack.Screen
+              name="AgentAccount"
+              getId={({ params }) => params.agent}
+              component={AgentAccount}
+              options={{ title: 'Account' }}
+            />
             <Stack.Screen
               name="AgentPart"
               getId={({ params }) => `${params.agent}:${params.part}`}

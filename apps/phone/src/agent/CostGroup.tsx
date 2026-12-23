@@ -5,6 +5,7 @@ import { useState } from 'react';
 import { StyleSheet, Switch, View } from 'react-native';
 import { effortLabel, listedModel, modelGroups, modelParts, modelWord, toolOfModel, type ToolModel } from '@handline/app-core/shared';
 import { EFFORTS, useAgentOptions, useRead, useWrite, type ReadResult } from '@handline/app-data';
+import { AccountLine } from '#src/agent/AccountLine.tsx';
 import { Group, Label, Line } from '#src/settings/Group.tsx';
 import { useTheme } from '#src/ui/theme.ts';
 import { Txt } from '#src/ui/Txt.tsx';
@@ -13,22 +14,25 @@ type Item = NonNullable<ReadResult<'settings.list'>['data']>['settings'][number]
 
 const RESET = 'reset';
 const SHOWN = (s: Item) => !!s.surface && s.scopes.includes('agent');
-/** Compaction is part of what the agent costs. */
-const GROUP = (s: Item) => (s.group === 'Compaction' ? 'Cost' : s.group);
+const RUNS_ON = 'Runs on';
+/** Where the agent runs (model, effort, and below them its account) comes first; the rest keep their groups. */
+const GROUP = (s: Item) => (s.key === 'model' || s.key === 'effort' ? RUNS_ON : s.group);
 
 export function CostGroups({ agent }: { agent: string }) {
   const list = (useRead('settings.list', { agent }).data?.settings ?? []).filter(SHOWN);
   return (
     <>
-      {[...new Set(list.map(GROUP))].map((g) => {
+      {[RUNS_ON, ...new Set(list.map(GROUP).filter((g) => g !== RUNS_ON))].map((g) => {
         const lines = list.filter((s) => GROUP(s) === g);
+        const account = g === RUNS_ON;
         return (
           <View key={g}>
             <Label text={g.toUpperCase()} />
             <Group>
               {lines.map((s, i) => (
-                <SettingLine key={s.key} s={s} agent={agent} last={i === lines.length - 1} />
+                <SettingLine key={s.key} s={s} agent={agent} last={!account && i === lines.length - 1} />
               ))}
+              {account && <AccountLine agent={agent} />}
             </Group>
           </View>
         );
