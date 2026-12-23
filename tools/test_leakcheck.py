@@ -140,6 +140,25 @@ class Slots(unittest.TestCase):
         self.assertTrue(extra.name.startswith("hlc."))
 
 
+class OwnSlot(unittest.TestCase):
+    def test_a_checkout_gets_the_same_tmpdir_every_run_and_another_checkout_another(self):
+        a, b = Path("/x/tree-a"), Path("/x/tree-b")
+        self.assertEqual(leakcheck.own_slot(a), leakcheck.own_slot(a))
+        self.assertNotEqual(leakcheck.own_slot(a), leakcheck.own_slot(b))
+
+    def test_a_run_with_no_directory_given_takes_the_own_slot_first(self):
+        mine = leakcheck.own_slot()
+        if leakcheck.in_use(mine):
+            self.skipTest("a run of this checkout is using its slot")
+        with tempfile.TemporaryDirectory() as lock:
+            first = leakcheck.new_run(owner=999999999, lock=Path(lock) / "l")
+            try:
+                self.assertEqual(first, mine)
+                self.assertEqual(leakcheck.new_run(owner=999999999, lock=Path(lock) / "l"), mine)
+            finally:
+                leakcheck.remove(mine)
+
+
 class Mentions(unittest.TestCase):
     def test_a_slot_is_named_only_as_a_whole_path(self):
         slot = Path("/tmp/hlc.0")

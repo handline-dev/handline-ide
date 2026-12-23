@@ -3,8 +3,9 @@
 into it, so every temp home, tmux socket and scratch binary the run makes is under it. It is in /tmp, not the per-user
 TMPDIR, so a socket under it still fits in the 104 bytes a socket path holds:
     run="$(tools/leakcheck.py begin $$)"   prints the directory, owned by pid $$; TMPDIR is <run>/tmp, TMUX_TMPDIR <run> itself.
-It is the first free of a few fixed slots, /tmp/hlc.0 to /tmp/hlc.3, else a new one: go test keys a cached result on TMPDIR, so a
-result one checkout ran in a slot is reused by any checkout that gets the slot.
+It is the checkout's own slot (/tmp/hlc.w<hash of its path>) when free, else the first free of a few fixed slots, /tmp/hlc.0 to
+/tmp/hlc.3, else a new one: go test keys a cached result on TMPDIR, so a second run on one checkout, which gets the same slot,
+reuses what the first passed.
     tools/leakcheck.py end [--interrupted] "$run"   exit 1, naming each, when the run left any of:
 - a process whose command line names the directory (a daemon on a temp home, a fake claude, a test binary);
 - a tmux server still answering on a socket under <run>/tmux-<uid>;
@@ -22,6 +23,7 @@ stopped since, and runs killed before end could run.
 from __future__ import annotations
 
 import contextlib
+import hashlib
 import fcntl
 import os
 import re
@@ -44,6 +46,13 @@ def slug(path: Path) -> str:
 KEEP_S = 24 * 3600
 SLOTS = [Path(f"/tmp/hlc.{i}") for i in range(4)]
 LOCK = Path("/tmp/hlc.lock")
+
+
+def own_slot(tree: Path | None = None) -> Path:
+    """The slot of this checkout, named by its path: a second run on the tree gets the TMPDIR the first had, so go test's cached
+    results hold, even while other checkouts run on the fixed slots."""
+    tree = Path(__file__).resolve().parent.parent if tree is None else tree
+    return Path("/tmp") / f"hlc.w{hashlib.sha256(str(tree).encode()).hexdigest()[:8]}"
 
 
 @contextlib.contextmanager
@@ -120,9 +129,11 @@ def take(at: Path) -> Path | None:
     return run
 
 
-def new_run(at: Path | None = None, owner: int | None = None, slots: list[Path] = SLOTS, lock: Path = LOCK) -> Path:
+def new_run(at: Path | None = None, owner: int | None = None, slots: list[Path] | None = None, lock: Path = LOCK) -> Path:
     """A run's directory, owned by the process owner: the shell begin names, or this one for run. at when it is free (take), else the
-    first free slot when no at is given, else a new one."""
+    checkout's own slot (own_slot) when no at is given, else the first free fixed slot, else a new one."""
+    if slots is None:
+        slots = [own_slot(), *SLOTS]
     pid = str(os.getpid() if owner is None else owner)
     with locked(lock):
         for place in [at] if at is not None else slots:

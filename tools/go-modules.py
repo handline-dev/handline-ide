@@ -16,7 +16,7 @@ PREFIX = "github.com/handline/handline/go"
 # What changes how every module is built or tested, or which of them are.
 ALL_FILES = {
     "go/go.work", "go/go.work.sum", ".github/workflows/check.yml", "tools/check.sh", "tools/go-modules.py", "tools/go-shard.sh",
-    "tools/go-affected.py", "tools/test-go.sh", "tools/go-env.sh", "tools/check-go-tidy.sh", "tools/check-go-dupl.sh",
+    "tools/go-affected.py", "tools/cluster-reach.py", "tools/test-go.sh", "tools/go-env.sh", "tools/check-go-tidy.sh", "tools/check-go-dupl.sh",
     "tools/leakcheck.py", "tools/ci-tmux.sh", "tools/live_account.py",
 }
 ALL_DIRS = ("contract/", "tests/")
