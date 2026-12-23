@@ -4,8 +4,7 @@ import { stopTime, windowRead } from '@handline/app-core/usage';
 import { useAccountUsage, useAccounts, useOutlook } from '@handline/app-data';
 import type { Account } from '@handline/client';
 import { ArrowRight } from 'lucide-react';
-import { clockOf } from '#src/usage/clock.ts';
-import { until } from '#src/usage/UsageBar.tsx';
+import { clockTime, until } from '@handline/app-core/shared';
 import { useNow } from '@handline/app-react';
 
 /** The clock is read this often here, so the last minute says so and the line goes soon after the stop, not up to a minute late. */
@@ -23,9 +22,9 @@ export function StopFoot({ account: a }: { account: Account }) {
     (u) => u.name !== a.name && u.vendor === a.vendor && (!u.not_picked || u.not_picked.kind === 'unfit'),
   );
   const to = useAccounts().data?.accounts.find((x) => x.name === room?.name)?.label ?? room?.name;
-  const resets = until(a.five_hour?.resets_at ?? null, now);
+  const resets = until(a.five_hour?.resets_at, now);
   if (!stop) return read.kind === 'pct' && resets ? `resets in ${resets}` : '';
-  const at = clockOf(stop.at);
+  const at = clockTime(stop.at);
   const tone = stop.tone === 'bad' ? 'text-danger' : 'text-warning-text';
   const title = `${to ? `Moves to ${to}` : 'Stops'} at ${at}, in ${stop.left}${resets ? ` · resets in ${resets}` : ''}`;
   return (

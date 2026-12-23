@@ -1,6 +1,7 @@
 // One AI account, pushed from its Settings row: how much is left, what it is, its login, whether new agents start on it, and its removal.
 import { useNavigation, type StaticScreenProps } from '@react-navigation/native';
 import { Alert, ScrollView, StyleSheet, Switch, View } from 'react-native';
+import { clockTime, dayClock } from '@handline/app-core/shared';
 import { loginRunning, type accountWindows } from '@handline/app-core/usage';
 import { useAccounts, useWrite } from '@handline/app-data';
 import type { Account } from '@handline/client';
@@ -149,10 +150,8 @@ const Value = ({ text }: { text: string }) => (
 
 /** "Resets at 3:20 PM" today, "Resets Friday 9:00 AM" on another day. */
 function resetsAt(at: string): string {
-  const d = new Date(at);
-  const time = d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
-  if (d.toDateString() === new Date().toDateString()) return `Resets at ${time}`;
-  return `Resets ${d.toLocaleDateString('en-US', { weekday: 'long' })} ${time}`;
+  if (new Date(at).toDateString() === new Date().toDateString()) return `Resets at ${clockTime(at)}`;
+  return `Resets ${dayClock(at)}`;
 }
 
 const capital = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);

@@ -14,6 +14,11 @@ export function ago(iso: string | null | undefined, now = Date.now()): string {
   return iso ? shortSpan((now - Date.parse(iso)) / 1000) : '';
 }
 
+/** How long until an ISO time, as shortSpan; empty for none. */
+export function until(iso: string | null | undefined, now = Date.now()): string {
+  return iso ? shortSpan((Date.parse(iso) - now) / 1000) : '';
+}
+
 /** "2 h 10 m", "45 m", "3 d 4 h": the two biggest units that are not zero; "under a minute" below half a minute. */
 export function span(ms: number): string {
   const m = Math.max(0, Math.round(ms / 60_000));
@@ -34,6 +39,11 @@ const valid = (iso: string): Date | null => {
 /** The time of day, "21:42" (24 hours); empty for a string that is not a date. */
 export function clockTime(iso: string): string {
   return valid(iso)?.toLocaleTimeString(APP_LOCALE, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }) ?? '';
+}
+
+/** The weekday and time of day, "Fri 09:00"; empty for a string that is not a date. */
+export function dayClock(iso: string): string {
+  return valid(iso)?.toLocaleString(APP_LOCALE, { weekday: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }) ?? '';
 }
 
 /** Month, day and time, "Oct 15, 21:42"; empty for a string that is not a date. */

@@ -2,6 +2,7 @@
 // finished task and the machines that worked, each with its last 30 days and today against the week before (report.numbers).
 import { useRead } from '@handline/app-data';
 import type { NumbersDay } from '@handline/client';
+import { span } from '@handline/app-core/shared';
 import { usd } from '#src/tools/taskCost.tsx';
 import { type Trend, trendVs7d } from '#src/report/trend.ts';
 
@@ -10,12 +11,8 @@ const TONE = { good: 'text-success', bad: 'text-danger', flat: 'text-muted' } as
 /** Four in a row where they fit, two by two below. */
 const GRID = 'grid grid-cols-2 gap-6 @2xl:grid-cols-4';
 
-/** Seconds, short: 9m (1m at least) under an hour, else 2h 5m; null is –. */
-export const duration = (s: number | null | undefined) => {
-  if (s == null) return '–';
-  const m = Math.max(1, Math.round(s / 60));
-  return m < 60 ? `${m}m` : `${Math.floor(m / 60)}h ${m % 60}m`;
-};
+/** Seconds as a length of time (2 h 5 m); null is –. */
+export const duration = (s: number | null | undefined) => (s == null ? '–' : span(s * 1000));
 
 function Spark({ series }: { series: (number | null)[] }) {
   const w = 64;

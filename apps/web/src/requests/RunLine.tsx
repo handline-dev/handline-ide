@@ -1,6 +1,6 @@
 // A task's asks in its Requests row, each a bordered line under the title: another ask's words, and the run it holds (its command with
 // Deny and Allow while it waits, Running and Stop while it runs, how it ended once it has).
-import { ago, runCommand, runOutcome } from '@handline/app-core/shared';
+import { span, runCommand, runOutcome } from '@handline/app-core/shared';
 import type { Proposal } from '@handline/client';
 import { SquareArrowOutUpRight, SquareTerminal } from 'lucide-react';
 import type { ReactNode } from 'react';
@@ -34,7 +34,7 @@ export function AskLine({ text }: { text: ReactNode }) {
 /** How the run's end reads on the row: "Ran · 6m", "Failed · exit 70". */
 function endWord(p: Proposal): string {
   const r = p.run;
-  if (r?.state === 'done') return r.started && r.ended ? `Ran · ${ago(r.started, Date.parse(r.ended))}` : 'Ran';
+  if (r?.state === 'done') return r.started && r.ended ? `Ran · ${span(Date.parse(r.ended) - Date.parse(r.started))}` : 'Ran';
   if (r?.state === 'failed') return r.exit !== undefined ? `Failed · exit ${r.exit}` : 'Failed';
   return runOutcome(p)?.word ?? '';
 }

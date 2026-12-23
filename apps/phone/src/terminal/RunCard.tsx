@@ -34,7 +34,7 @@ export function RunCard({ p }: { p: Proposal }) {
   const last = rows.filter((t, i) => t !== '' || i < rows.length - 1).slice(-LAST);
   const open = () => nav.navigate('Run', { proposal: p.id });
   const head = running
-    ? `Running · ${ago(run.started).replace(/\s*ago$/, '')}`
+    ? `Running · ${ago(run.started)}`
     : failed
       ? `Failed · exit ${run.exit ?? '?'}`
       : run.state === 'stopped'

@@ -2,7 +2,7 @@
 import { budgetLeftWords, creditsMonthWords, creditsThenWords, poolRunsOut, resetAfter, unusedAtResets } from '@handline/app-core/usage';
 import type { CSSProperties, ReactNode } from 'react';
 import { clockOrDay } from '@handline/app-core/shared';
-import { dayClock } from '#src/usage/clock.ts';
+import { dayClock } from '@handline/app-core/shared';
 import { unusedWords } from '#src/usage/toolOutlook.ts';
 import { RUNS_SHORT_TEXT, type Pace } from '#src/usage/pace.ts';
 import { ToolMark } from '#src/usage/ToolMark.tsx';

@@ -5,7 +5,8 @@ import { useAttachmentUrl } from '@handline/app-data';
 import { CirclePause, CirclePlay } from 'lucide-react';
 import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import { dropSound, takeSound } from '#src/chat/sound.ts';
-import { clock, useVoice } from '#src/chat/voice/voice.ts';
+import { countdown } from '@handline/app-core/shared';
+import { useVoice } from '#src/chat/voice/voice.ts';
 
 /** `fallback`: what stands in its place when the file cannot play (the plain chip). */
 export function SoundChip({ id, name, fallback }: { id: string; name: string; fallback: ReactNode }) {
@@ -41,8 +42,8 @@ export function SoundChip({ id, name, fallback }: { id: string; name: string; fa
   const started = on || at > 0;
   const Mark = on ? CirclePause : CirclePlay;
   const line = started
-    ? `${clock(at * 1000)} / ${clock(length * 1000)}`
-    : [ext, length ? clock(length * 1000) : ''].filter(Boolean).join(' · ');
+    ? `${countdown(at * 1000)} / ${countdown(length * 1000)}`
+    : [ext, length ? countdown(length * 1000) : ''].filter(Boolean).join(' · ');
   return (
     <button
       type="button"

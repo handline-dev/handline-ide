@@ -1,6 +1,6 @@
 // Opens the daemon: a listener that wants a device token gets the pairing screen until this browser holds one.
 import { tokenView } from '@handline/app-core/devices';
-import { Store } from '@handline/app-core/shared';
+import { day, Store } from '@handline/app-core/shared';
 import { shell } from '#src/shell.ts';
 import { useShellClusters } from '#src/shell-values.ts';
 import { DataProvider, forgetKept, keepData, makeQueryClient, restoreKept } from '@handline/app-data';
@@ -34,7 +34,7 @@ function useLasting(on: boolean, ms: number): boolean {
 }
 
 /** The day of a Unix-seconds time, as "Dec 22"; none for none. */
-const dayOf = (at?: number) => (at ? new Date(at * 1000).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : undefined);
+const dayOf = (at?: number) => (at ? day(new Date(at * 1000).toISOString()) : undefined);
 
 export function Connect({ children }: { children: ReactNode }) {
   const [storage] = useState(browserStorage);

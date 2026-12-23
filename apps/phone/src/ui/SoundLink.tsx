@@ -7,17 +7,13 @@ import { Pressable, StyleSheet, View, type LayoutChangeEvent } from 'react-nativ
 import { useAttachmentUrl } from '@handline/app-data';
 import { Voice as NativeVoice } from '#link';
 import { useSound } from '#src/sound.ts';
+import { countdown } from '@handline/app-core/shared';
 import { phoneVoice } from '#src/voice.ts';
 import { useTheme } from '#src/ui/theme.ts';
 import { Txt } from '#src/ui/Txt.tsx';
 
 // What pauses the sound playing now, so starting another pauses it.
 let pausePlaying: (() => void) | null = null;
-
-const clock = (seconds: number) => {
-  const whole = Math.floor(seconds);
-  return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, '0')}`;
-};
 
 /** `fallback`: the plain file row, for a file that cannot play. */
 export function SoundLink({ id, name, fallback }: { id: string; name: string; fallback: ReactNode }) {
@@ -50,8 +46,8 @@ export function SoundLink({ id, name, fallback }: { id: string; name: string; fa
   const started = sound.playing || sound.at > 0;
   const ext = name.includes('.') ? name.split('.').pop()!.toUpperCase() : '';
   const line = started
-    ? `${clock(sound.at)} / ${clock(sound.duration)}`
-    : [ext, sound.duration ? clock(sound.duration) : ''].filter(Boolean).join(' · ');
+    ? `${countdown(sound.at * 1000)} / ${countdown(sound.duration * 1000)}`
+    : [ext, sound.duration ? countdown(sound.duration * 1000) : ''].filter(Boolean).join(' · ');
   const Mark = sound.playing ? CirclePause : CirclePlay;
   const onLayout = (e: LayoutChangeEvent) => setWidth(e.nativeEvent.layout.width);
   return (

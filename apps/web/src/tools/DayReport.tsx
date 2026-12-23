@@ -2,7 +2,7 @@
 // every surface shows).
 import { CircleCheck, CircleDollarSign, Hand, TriangleAlert } from 'lucide-react';
 import type { ReactNode } from 'react';
-import { APP_LOCALE, YOUR_TURN, needParts } from '@handline/app-core/shared';
+import { day, YOUR_TURN, needParts } from '@handline/app-core/shared';
 import { useRead } from '@handline/app-data';
 import { taskOf } from '#src/layout/kinds.tsx';
 import { useOpenable } from '#src/layout/openable.tsx';
@@ -10,8 +10,6 @@ import { Button } from '#src/ui/Button.tsx';
 import { usd } from '#src/tools/taskCost.tsx';
 import { DayNumbers } from '#src/report/DayNumbers.tsx';
 import { useTurnByNeed, useTurnCount } from '#src/requests/shared.tsx';
-
-const dayWord = (day: string) => new Date(`${day} 12:00`).toLocaleDateString(APP_LOCALE, { day: 'numeric', month: 'short' });
 
 function Line({ icon, label, children }: { icon: ReactNode; label: string; children: ReactNode }) {
   return (
@@ -34,7 +32,7 @@ export function DayReport() {
   const c = r.costliest;
   return (
     <section className="flex flex-col gap-1">
-      <h2 className="text-xs font-medium text-muted">Daily report · {dayWord(r.day)}</h2>
+      <h2 className="text-xs font-medium text-muted">Daily report · {day(`${r.day} 12:00`)}</h2>
       <div className="mb-3 mt-2">
         <DayNumbers />
       </div>

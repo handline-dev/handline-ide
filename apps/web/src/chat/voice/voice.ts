@@ -66,12 +66,6 @@ export const useReading = (): ReaderState & { line?: Element | null } => useSync
 const onDictation = follow((v, f) => v.dictation.subscribe(f));
 export const useDictation = (): DictationState => useSyncExternalStore(onDictation, () => made?.dictation.state() ?? IDLE_DICTATION);
 
-/** m:ss, for the reading row and the hold's timer. */
-export const clock = (ms: number) => {
-  const s = Math.floor(ms / 1000);
-  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
-};
-
 /** What is being read: who wrote it, its first sentence for the row, and the line on screen it is in, where the spoken sentence is marked. */
 export interface Reading {
   id: string;

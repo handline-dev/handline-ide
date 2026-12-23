@@ -3,13 +3,13 @@
 import { accountPlot, type Verdict } from '@handline/app-core/usage';
 import { useOutlook } from '@handline/app-data';
 import type { Outlook } from '@handline/client';
-import { clockOf, dayClock } from '#src/usage/clock.ts';
+import { clockTime, dayClock } from '@handline/app-core/shared';
 import { LeftPlot } from '#src/usage/LeftPlot.tsx';
 import { lookOf } from '#src/usage/tools.ts';
 import { useRunsShort } from '#src/usage/usePace.ts';
 
 const WINDOWS = {
-  '5h': { word: '5-hour', time: clockOf },
+  '5h': { word: '5-hour', time: clockTime },
   '7d': { word: 'Week', time: dayClock },
 } as const;
 

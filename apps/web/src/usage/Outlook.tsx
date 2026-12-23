@@ -7,7 +7,7 @@ import { useAccounts, useOutlook } from '@handline/app-data';
 import { usePersisted } from '#src/persist/kv.ts';
 import { LoadFailed } from '#src/ui/LoadFailed.tsx';
 import { Segmented } from '#src/ui/Segmented.tsx';
-import { dayClock } from '#src/usage/clock.ts';
+import { dayClock } from '@handline/app-core/shared';
 import { LeftPlot, type PlotLine } from '#src/usage/LeftPlot.tsx';
 import { OutlookHead, OutlookHeadLoading } from '#src/usage/OutlookHead.tsx';
 import { PlotLegend } from '#src/usage/PlotLegend.tsx';

@@ -1,5 +1,5 @@
 // What the list of schedules says about time: a schedule's own times are the daemon machine's, and Next and Last the reader's.
-import { APP_LOCALE } from '#src/time.ts';
+import { clockTime, day } from '#src/time.ts';
 import type { Methods } from '@handline/client';
 
 type Zone = Methods['schedules.list']['result']['zone'];
@@ -23,9 +23,9 @@ export function zoneNote(zone: Zone, mine: number = -new Date().getTimezoneOffse
  * (Nov 30 09:30). */
 export function nextWord(iso: string, now: number = Date.now()): string {
   const at = new Date(iso);
-  const hm = `${String(at.getHours()).padStart(2, '0')}:${String(at.getMinutes()).padStart(2, '0')}`;
+  const hm = clockTime(iso);
   const days = Math.round((new Date(at).setHours(0, 0, 0, 0) - new Date(now).setHours(0, 0, 0, 0)) / 86_400_000);
   if (days === 0) return `Today ${hm}`;
   if (days === 1) return `Tomorrow ${hm}`;
-  return `${at.toLocaleDateString(APP_LOCALE, { month: 'short', day: 'numeric' })} ${hm}`;
+  return `${day(iso)} ${hm}`;
 }

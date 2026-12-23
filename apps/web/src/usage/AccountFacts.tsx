@@ -1,4 +1,4 @@
-import { ago, APP_LOCALE } from '@handline/app-core/shared';
+import { ago, day, until } from '@handline/app-core/shared';
 import { meteredAccounts } from '#src/usage/toolOutlook.ts';
 import { creditsLine, unusedLine } from '@handline/app-core/usage';
 import { useAccountUsage, useOutlook } from '@handline/app-data';
@@ -17,7 +17,7 @@ import { ToolMark } from '#src/usage/ToolMark.tsx';
 import { lookOf } from '#src/usage/tools.ts';
 import { useRunsShort } from '#src/usage/usePace.ts';
 import { useAccountWindows } from '#src/usage/useAccountWindows.ts';
-import { UsageBar, until, weekTone } from '#src/usage/UsageBar.tsx';
+import { UsageBar, weekTone } from '#src/usage/UsageBar.tsx';
 
 const FIVE_HOURS = 5 * 3_600_000;
 /** 5-hour and Week share the room; Agents keeps enough for its label and "64 working" on one line. */
@@ -26,7 +26,7 @@ const COLUMNS = { gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1fr) 8rem' };
 /** The day a subscription ends, as "Nov 30"; null when it does not end. */
 function endsOn(a: Account): string | null {
   if (!a.cycle.on || !a.cycle.end) return null;
-  return new Date(`${a.cycle.end}T00:00`).toLocaleDateString(APP_LOCALE, { month: 'short', day: 'numeric' });
+  return day(`${a.cycle.end} 12:00`);
 }
 
 /** The row both Usage and Settings draw for an account; `bars` off leaves its name alone, for a row whose Log in button names the email. */
@@ -55,7 +55,7 @@ export function AccountFacts({
   const credits = creditsLine(budget?.extra);
   const [short, long] = useAccountWindows(a);
   const noShort = short.none || (short.spanMs === FIVE_HOURS && mine?.five_hour === false);
-  const unused = unusedLine(mine?.forecast, until(mine?.forecast?.at ?? null));
+  const unused = unusedLine(mine?.forecast, until(mine?.forecast?.at));
   const weekShort = useRunsShort(a.vendor);
   const pace = useAccountUsage().data?.accounts.find((u) => u.name === a.name)?.pace;
   const look = lookOf(a.vendor);
@@ -149,7 +149,7 @@ export function AccountFacts({
 function useReadFoot({ readAt, resetsAt }: { readAt: string | null | undefined; resetsAt: string | null | undefined }): string {
   const now = useNow();
   const reset = resetsAt ? Date.parse(resetsAt) : 0;
-  const parts = [readAt && `read ${ago(readAt, now)} ago`, reset > now && `resets in ${ago(new Date(now).toISOString(), reset)}`];
+  const parts = [readAt && `read ${ago(readAt, now)} ago`, reset > now && `resets in ${until(resetsAt, now)}`];
   return parts.filter(Boolean).join(' · ');
 }
 

@@ -13,7 +13,8 @@ import { toast } from '#src/ui/toast.tsx';
 import { HearingPicker } from '#src/chat/voice/HearingPicker.tsx';
 import { landing } from '#src/chat/voice/landing.ts';
 import { RoundRing } from '#src/chat/voice/Ring.tsx';
-import { clock, useDictation, useHearing, useVoice } from '#src/chat/voice/voice.ts';
+import { countdown } from '@handline/app-core/shared';
+import { useDictation, useHearing, useVoice } from '#src/chat/voice/voice.ts';
 import { Spinner } from '#src/ui/Loading.tsx';
 
 /** How long Space is held on an empty box before it listens; a shorter press types a space. */
@@ -192,7 +193,7 @@ function Level({ level }: { level: number }) {
   }, []);
   return (
     <span className="flex items-center gap-2 px-1 text-xs text-danger tabular-nums">
-      {clock(now - since)}
+      {countdown(now - since)}
       <span aria-hidden className="flex h-4 items-center gap-px">
         {bars.map((v, i) => (
           <span key={i} className="w-0.5 rounded-full bg-danger" style={{ height: `${Math.max(2, Math.round(v * 16))}px` }} />

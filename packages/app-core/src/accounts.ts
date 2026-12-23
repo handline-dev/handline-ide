@@ -1,5 +1,6 @@
 // What an account says about itself: whether a login runs, and what a usage window reads at a time. Pure: the page passes the time.
 import type { Account, Window } from '@handline/client';
+import { shortSpan } from '#src/time.ts';
 
 /** A login the daemon has not ended: the URL (when this app started it) and the code box belong to it. */
 export const loginRunning = (a: Account): boolean => a.login?.state === 'waiting' || a.login?.state === 'code_sent';
@@ -18,7 +19,6 @@ export type WindowRead = { kind: 'pct'; pct: number; ago: string | null } | { ki
 export function windowRead(w: Window | null, ageS: number | null | undefined, now: number): WindowRead {
   if (!w) return ageS == null ? { kind: 'none' } : { kind: 'not-open' };
   if (w.resets_at && Date.parse(w.resets_at) <= now) return { kind: 'ended' };
-  const m = ageS != null && ageS > STALE_S ? Math.floor(ageS / 60) : null;
-  const ago = m === null ? null : m < 60 ? `${m}m` : `${Math.floor(m / 60)}h`;
+  const ago = ageS != null && ageS > STALE_S ? shortSpan(ageS) : null;
   return { kind: 'pct', pct: Math.round(w.used_pct), ago };
 }

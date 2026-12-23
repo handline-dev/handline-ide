@@ -1,19 +1,10 @@
+import { until } from '@handline/app-core/shared';
 import { windowRead } from '@handline/app-core/usage';
 import type { Window } from '@handline/client';
 import { Clock } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useNow } from '@handline/app-react';
 import { toneFill, type Tone } from '#src/ui/Meter.tsx';
-
-/** How long until `iso`, short: 45m, 3h 10m, 2d 4h. */
-export function until(iso: string | null, now = Date.now()): string | null {
-  if (!iso) return null;
-  const m = Math.max(0, Math.round((Date.parse(iso) - now) / 60_000));
-  if (m < 60) return `${m}m`;
-  const h = Math.floor(m / 60);
-  if (h < 24) return `${h}h ${m % 60}m`;
-  return `${Math.floor(h / 24)}d ${h % 24}h`;
-}
 
 /** An account's week: amber only when it runs out before its reset while its tool's accounts together run short too (`weekShort`), since the
  *  nearest reset is spent first on purpose and one account running out is no problem while the others have room. */
@@ -63,7 +54,7 @@ export function UsageBar({
   const pct = read.kind === 'pct' ? read.pct : read.kind === 'not-open' ? 0 : null;
   const tone = shownTone ?? outlookTone(w);
   const high = pct != null && tone !== 'ok';
-  const resets = until(w?.resets_at ?? null, clock);
+  const resets = until(w?.resets_at, clock);
   const left = w?.resets_at ? Date.parse(w.resets_at) - clock : null;
   // Not current: the number is old or its window already ended. Said only on hover; the clock icon and a faded bar show it.
   const stale =
