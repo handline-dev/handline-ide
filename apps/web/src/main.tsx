@@ -29,6 +29,7 @@ import { goneTabs, leftKeys } from '#src/layout/goneTabs.ts';
 import { Workspace } from '#src/Workspace.tsx';
 import { TownMode } from '#src/town/mode.tsx';
 import { inTown, useInTown } from '#src/layout/appMode.ts';
+import { isExtraWindow, useWindowTabs, WindowMoves } from '#src/layout/windows.tsx';
 import { StatusRow } from '#src/sidebar/StatusRow.tsx';
 import { RequestsAcross } from '#src/requests/shared.tsx';
 import { Onboarding } from '#src/onboarding/Onboarding.tsx';
@@ -48,13 +49,17 @@ import { webPort } from '#src/port.ts';
 const clampWidth = (px: number) => Math.min(sidebarWidth.max, Math.max(sidebarWidth.min, px));
 
 function App() {
-  const [open, setOpen] = useState(true);
+  // An extra window holds only moved tabs: no sidebar, no town, no status bar.
+  const extra = isExtraWindow();
+  const [sidebar, setOpen] = useState(true);
+  const open = sidebar && !extra;
   // In Town mode the town covers the app with tab bars of its own, which then take the keys.
-  const town = useInTown();
+  const town = useInTown() && !extra;
   const [width, setWidth] = useState(sidebarWidth.initial);
   const [dragging, setDragging] = useState(false);
   const { shown, agent, page, onScreen, layout, focus, setFocus, select, selectPage, dispatch, reopenClosed } = useScreenLayout();
   useIdeCarry({ layout, focus, town });
+  useWindowTabs(layout, dispatch);
   // What the focused tab shows is what the palette offers again, newest first.
   useEffect(() => noteRecent(shown), [shown]);
   const root = useRef<HTMLDivElement>(null);
@@ -111,14 +116,16 @@ function App() {
             className="flex shrink-0 flex-col overflow-hidden bg-surface"
           >
             <div className="app-drag shrink-0" style={{ height: 'max(40px, calc(var(--controls-top, 6px) + 34px))' }} />
-            <Sidebar
-              width={width}
-              ready={ready}
-              onScreen={onScreen}
-              here={agent ?? page ?? undefined}
-              onSelectPage={goPage}
-              onSelectAgent={select}
-            />
+            {!extra && (
+              <Sidebar
+                width={width}
+                ready={ready}
+                onScreen={onScreen}
+                here={agent ?? page ?? undefined}
+                onSelectPage={goPage}
+                onSelectAgent={select}
+              />
+            )}
           </motion.div>
           {open && (
             <Splitter
@@ -134,43 +141,47 @@ function App() {
           {ready ? (
             <InCluster key={here.cluster} id={here.cluster}>
               <SpaceCluster.Provider value={here.cluster}>
-                <Workspace
-                  root={layout}
-                  agent={agent === null ? null : here.agent}
-                  focus={focus}
-                  onFocus={setFocus}
-                  dispatch={dispatch}
-                  reopenClosed={reopenClosed}
-                  quiet={town}
-                  lead={
-                    <AnimatePresence initial={false}>
-                      {!open && (
-                        <motion.div
-                          key="lead"
-                          initial={{ width: 0 }}
-                          animate={{ width: 'auto' }}
-                          exit={{ width: 0 }}
-                          transition={spring}
-                          className="shrink-0"
-                        >
-                          <div style={{ width: 'calc(104px + var(--lights-w, 0px))' }} />
-                        </motion.div>
-                      )}
-                    </AnimatePresence>
-                  }
-                />
+                <WindowMoves.Provider value>
+                  <Workspace
+                    root={layout}
+                    agent={agent === null ? null : here.agent}
+                    focus={focus}
+                    onFocus={setFocus}
+                    dispatch={dispatch}
+                    reopenClosed={reopenClosed}
+                    quiet={town}
+                    lead={
+                      extra ? (
+                        <div className="shrink-0" style={{ width: 'calc(8px + var(--lights-w, 0px))' }} />
+                      ) : (
+                        <AnimatePresence initial={false}>
+                          {!open && !extra && (
+                            <motion.div
+                              key="lead"
+                              initial={{ width: 0 }}
+                              animate={{ width: 'auto' }}
+                              exit={{ width: 0 }}
+                              transition={spring}
+                              className="shrink-0"
+                            >
+                              <div style={{ width: 'calc(104px + var(--lights-w, 0px))' }} />
+                            </motion.div>
+                          )}
+                        </AnimatePresence>
+                      )
+                    }
+                  />
+                </WindowMoves.Provider>
               </SpaceCluster.Provider>
             </InCluster>
           ) : (
             <MainSkeleton />
           )}
         </div>
-        <StatusRow />
+        {!extra && <StatusRow />}
       </div>
       {/* Settings after the town, which it covers when opened from there (the bottom bar, a person's card). */}
-      <TabId.Provider value="town">
-        <TownMode />
-      </TabId.Provider>
+      <TabId.Provider value="town">{!extra && <TownMode />}</TabId.Provider>
       <TabId.Provider value="settings">
         <Settings />
       </TabId.Provider>
@@ -182,7 +193,7 @@ function App() {
         className={`app-no-drag fixed z-30 ${town ? 'invisible' : ''}`}
         style={{ top: 'var(--controls-top, 6px)', left: 'calc(8px + var(--lights-w, 0px))' }}
       >
-        <SidebarControls onToggle={toggle} />
+        {!extra && <SidebarControls onToggle={toggle} />}
       </div>
     </RequestsAcross>
   );

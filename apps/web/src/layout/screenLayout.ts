@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { read, write } from '#src/persist/kv.ts';
+import { names, read, write } from '#src/persist/kv.ts';
+import { layoutKey } from '#src/layout/windowId.ts';
 import { laysTabs } from '#src/persist/laid.ts';
 import { sweepLaid } from '#src/persist/tabState.ts';
 import { carry, chatOf, opened, ownedBy, pages } from '#src/layout/kinds.tsx';
@@ -28,7 +29,7 @@ import { pageOf, type Asked } from '#src/layout/webFrom.ts';
 
 /** The one layout on screen, as in a browser window: a sidebar pick goes to the focused pane's shown tab, the panes stay.
  *  Kept per browser (persist/kv.ts), so a reload keeps it. `focus`: the pane last clicked or typed in. */
-const KEY = 'screen';
+const KEY = layoutKey();
 type Saved = { layout: Node; focus?: string; closed?: Closed[] };
 
 /** Before T9453 each agent and page had a layout of its own (`layouts`, picked by `agent`). The one on screen then is kept, its
@@ -55,7 +56,8 @@ function fromOld(): Saved {
   return { layout: named(n, key.startsWith('page/') ? null : key) };
 }
 const load = (): Saved => read<Saved | null>(KEY, null) ?? fromOld();
-laysTabs('ide', () => [read<Saved | null>(KEY, null)?.layout ?? []].flat());
+// Every window's layout counts: a tab kept in one is not swept by another.
+laysTabs('ide', () => ['screen', ...names('screen:')].flatMap((k) => read<Saved | null>(k, null)?.layout ?? []));
 
 /** The focused pane, else the first. */
 const focused = (s: Saved): Pane => (s.focus && findPane(s.layout, s.focus)) || panes(s.layout)[0];

@@ -27,6 +27,7 @@ import { fitsOnScreen, paneMin, useWindowMin } from '#src/layout/paneMin.ts';
 import { useSize } from '#src/ui/useSize.ts';
 import { askedOf, isTab } from '#src/layout/webFrom.ts';
 import { toastFailed } from '#src/ui/toastFailed.ts';
+import { MoveBack, topRightPane, useWindowMoves } from '#src/layout/windows.tsx';
 import { WindowNumber } from '#src/ui/KeyCap.tsx';
 import { FOCUSED, WINDOW } from '#src/ui/windows.ts';
 
@@ -143,6 +144,7 @@ function PaneView({
     closeShells(pane.tabs.filter((t) => ids.includes(t.id)));
     ids.forEach((tab) => dispatch({ type: 'closeTab', pane: pane.id, tab }));
   };
+  const windows = useWindowMoves(root);
   const openShell = useWrite('shell.open');
   /** Places what was picked, for the agent on screen; a new Terminal first opens its shell, so the tab is made with its handle. */
   const pick = (kind: string, place: (opens: string) => void) => {
@@ -232,11 +234,14 @@ function PaneView({
             newTabKinds={menu}
             onAdd={addTab}
             onTabDragStart={(tab, tabs, e) => startTabDrag(e, { move: { pane: pane.id, tab, tabs } })}
+            move={windows.move}
+            onDragOut={windows.onDragOut}
           />
           {/* Over the bar's end, so no tab moves. */}
           <WindowNumber className="absolute inset-y-0 right-0 bg-surface px-2" />
         </div>
         {grip(pane).extra}
+        {windows.back && pane.id === topRightPane(root) && <MoveBack onClick={windows.back} />}
         {grip(pane).splits !== false && (
           <SplitButton
             fits={(edge) => canSplit(size, edge, min)}

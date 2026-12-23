@@ -1,6 +1,6 @@
 import { useLayer } from '#src/ui/layers.tsx';
 import { howOf, type How } from '#src/layout/openTab.tsx';
-import { Plus, X } from 'lucide-react';
+import { AppWindow, ArrowLeftToLine, Plus, X } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode, type MouseEvent } from 'react';
 import { clickPick, dragged, noPick, type Pick } from '#src/ui/tabPick.ts';
 import { dragChip } from '#src/ui/dnd.tsx';
@@ -24,6 +24,11 @@ export type TabItem = {
   mark?: ReactNode;
 };
 
+const moveLabel = (to: 'new' | 'main', n: number) => {
+  const where = to === 'new' ? 'New' : 'Main';
+  return n > 1 ? `Move ${n} tabs to ${where} Window` : `Move to ${where} Window`;
+};
+
 export function Tab({
   tab,
   active,
@@ -44,7 +49,7 @@ export function Tab({
   onSelect: () => void;
   /** A click, with its keys; without it a click selects. */
   onPress?: (e: React.MouseEvent) => void;
-  onDragEnd?: () => void;
+  onDragEnd?: (e: React.DragEvent) => void;
   onClose: () => void;
   /** Makes the tab draggable, a pinned one too; fill the drag's dataTransfer here. */
   onDragStart?: (e: React.DragEvent) => void;
@@ -110,6 +115,8 @@ export function TabBar({
   newTabKinds = [],
   onAdd,
   onTabDragStart,
+  move,
+  onDragOut,
 }: {
   tabs: TabItem[];
   active: string | null;
@@ -123,6 +130,10 @@ export function TabBar({
   onAdd?: (kind: string, how: How) => void;
   /** A drag from tab `id`; `ids` is what it carries: the picked tabs when `id` is one of them, else `id` alone. */
   onTabDragStart?: (id: string, ids: string[], e: React.DragEvent) => void;
+  /** Right-click's first item: the tabs go to a new window (`to: 'new'`) or back to the main one. `can` says whether they may leave this window. */
+  move?: { to: 'new' | 'main'; can: (ids: string[]) => boolean; onMove: (ids: string[]) => void };
+  /** A drag let go past this window's edge, with what it carried and the screen point it was dropped at. */
+  onDragOut?: (ids: string[], at: { x: number; y: number }) => void;
 }) {
   const [pick, setPick] = useState<Pick>(noPick);
   const strip = useRef<HTMLDivElement>(null);
@@ -158,9 +169,12 @@ export function TabBar({
         className="flex min-w-0 items-center gap-1 overflow-x-auto"
       >
         {tabs.map((t, i) => {
-          const endTabDrag = () => {
+          const endTabDrag = (e: React.DragEvent) => {
             if (dragging) setPick(noPick);
             setDragging(false);
+            const away = e.clientX < 0 || e.clientY < 0 || e.clientX > window.innerWidth || e.clientY > window.innerHeight;
+            if (onDragOut && away && e.dataTransfer.dropEffect === 'none')
+              onDragOut(dragged({ ...pick, picked: [...shown] }, t.id), { x: e.screenX, y: e.screenY });
           };
           const tab = (
             <Tab
@@ -191,6 +205,11 @@ export function TabBar({
           const others = closable(tabs.filter((x) => x.id !== t.id));
           const right = closable(tabs.slice(i + 1));
           const picked = shown.has(t.id) ? closable(tabs.filter((x) => shown.has(x.id))) : [];
+          const carried = dragged({ ...pick, picked: [...shown] }, t.id);
+          const moveCarried = () => {
+            setPick(noPick);
+            move?.onMove(carried);
+          };
           const closePicked = () => {
             setPick(noPick);
             onCloseTabs(picked);
@@ -200,6 +219,18 @@ export function TabBar({
               key={t.id}
               items={
                 <>
+                  {move && (
+                    <>
+                      <MenuItem
+                        icon={move.to === 'new' ? <AppWindow size={14} /> : <ArrowLeftToLine size={14} />}
+                        disabled={!move.can(carried)}
+                        onClick={moveCarried}
+                      >
+                        {moveLabel(move.to, carried.length)}
+                      </MenuItem>
+                      <MenuSeparator />
+                    </>
+                  )}
                   {picked.length > 1 ? (
                     <MenuItem onClick={closePicked}>Close {picked.length} picked tabs</MenuItem>
                   ) : (
