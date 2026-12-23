@@ -256,7 +256,7 @@ func (e *Env) NudgeForgottenResolve(q db.Q, agent string, row *db.AgentState, no
 		task = taskOf(q, head)
 	}
 	if task != nil {
-		text = fmt.Sprintf("T%d (%s) is still yours and you have been idle %s%s. Done: hand it on (`hl task handoff T%d ...`) or `hl task done T%d`. "+
+		text = fmt.Sprintf("T%d (%s) is still yours and you have been idle %s%s. A command of yours that is still running: poll it until it ends and carry on, do not hand the task on with it unfinished. Done: hand it on (`hl task handoff T%d ...`) or `hl task done T%d`. "+
 			"Waiting on something: record it - `hl task edit T%d --blocked-by T<m>`, or a child or decision task.", task.ID, head.Name(q), idle, after, task.ID, task.ID, task.ID)
 	} else {
 		text = fmt.Sprintf("%s was delivered to you and is still open, and you have been idle %s%s. If the work is done, %s; if it is not, say what you are waiting on.",

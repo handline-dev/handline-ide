@@ -198,7 +198,7 @@ func TestNudgeWalksTheScheduleAndStops(t *testing.T) {
 	r.clock += NudgeAfterS
 	sent, err := r.NudgeForgottenResolve(r.DB, r.k("bob"), row, r.clock)
 	r.must(err)
-	if !sent || !strings.HasPrefix(r.term.last(), "T1 (#1) is still yours and you have been idle 10m. Done: hand it on (`hl task handoff T1 ...`) or `hl task done T1`.") {
+	if !sent || !strings.HasPrefix(r.term.last(), "T1 (#1) is still yours and you have been idle 10m. A command of yours that is still running: poll it until it ends and carry on, do not hand the task on with it unfinished. Done: hand it on (`hl task handoff T1 ...`) or `hl task done T1`.") {
 		t.Fatalf("%v %q", sent, r.term.last())
 	}
 	if r.nudgeCount(r.DB, r.k("bob"), head) != 1 {
