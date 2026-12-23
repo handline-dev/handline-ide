@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'react';
-import { useSelected } from '@handline/app-react';
 
 /** `on` once it held for `ms`: a connection made again at once is not said. */
 export function useHeld(on: boolean, ms: number): boolean {
@@ -14,6 +13,3 @@ export function useHeld(on: boolean, ms: number): boolean {
   }, [on, ms]);
   return held;
 }
-
-/** The computer cannot be reached now, and that has lasted. */
-export const useLost = () => useHeld(useSelected((x) => x.conn !== 'open' && !x.client.refusal) ?? false, 1500);

@@ -21,7 +21,7 @@ export function useBottomBar(height: number): void {
 export function WithToast({ children }: { children: ReactNode }) {
   const [bar, setBar] = useState(0);
   const toast = useSyncExternalStore(toasts.subscribe, toasts.get);
-  const refusal = useSelected((x) => x.client.refusal?.reason ?? x.client.refusal?.message);
+  const refusal = useSelected((x) => x.client.refusal?.reason ?? x.client.refusal?.message ?? (x.conn === 'closed' ? x.error : null));
   const insets = useSafeAreaInsets();
   const line = toast ?? (refusal ? { label: refusal } : null);
   const [last, setLast] = useState(line);

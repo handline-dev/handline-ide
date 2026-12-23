@@ -46,9 +46,13 @@ export function Board({ cluster, children }: { cluster: Cluster; children: React
   const [store] = useState(() => new Store(new PhoneClient(cluster.id)));
   useEffect(() => {
     const path = Link.addListener('path', () => store.client.retryNow());
+    const front = phonePort.onFront((active) => {
+      if (active) store.resumeConnection();
+    });
     const told = store.onNotice((n) => n.level === 'fail' && notice(n.text));
     return () => {
       path.remove();
+      front();
       told();
     };
   }, [store]);

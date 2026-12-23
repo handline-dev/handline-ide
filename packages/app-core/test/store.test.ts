@@ -181,7 +181,7 @@ test('a failure shows the first sentence of the reason and drops a hint that is 
   client.close();
 });
 
-test('the connection is lost once it has been gone for 10 s, at a first connect or after one, until it is open again', () => {
+test('the connection is lost once it has been gone for 5 s, at a first connect or after one, until it is open again', () => {
   mock.timers.enable({ apis: ['setTimeout'] });
   let say = (_: string) => {};
   const client = {
@@ -197,17 +197,20 @@ test('the connection is lost once it has been gone for 10 s, at a first connect 
   const to = (st: string) => say((client.state = st));
   const store = new Store(client as unknown as DaemonClient);
   void store.start();
-  mock.timers.tick(9_999);
+  mock.timers.tick(4_999);
   assert.equal(store.lost, false);
   mock.timers.tick(1);
   assert.equal(store.lost, true);
   to('open');
   assert.equal(store.lost, false);
   to('reconnecting');
-  mock.timers.tick(5_000);
+  mock.timers.tick(4_000);
+  store.resumeConnection();
+  mock.timers.tick(4_000);
+  assert.equal(store.lost, false, 'foreground starts a fresh grace period');
   to('open');
   to('reconnecting');
-  mock.timers.tick(9_999);
+  mock.timers.tick(4_999);
   assert.equal(store.lost, false, 'a restart ridden out starts the count again');
   mock.timers.tick(1);
   assert.equal(store.lost, true);

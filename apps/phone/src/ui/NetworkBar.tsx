@@ -1,11 +1,11 @@
 import { Info } from 'lucide-react-native';
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
-import { Animated, Pressable, StyleSheet, useAnimatedValue, View } from 'react-native';
+import { ActivityIndicator, Animated, Pressable, StyleSheet, useAnimatedValue, View } from 'react-native';
 import { SafeAreaInsetsContext, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { motion } from '@handline/tokens';
 import { clockOrDay } from '@handline/app-core/shared';
-import { useSelected } from '@handline/app-react';
-import { useHeld, useLost } from '#src/ui/held.ts';
+import { useSelected, useStore } from '@handline/app-react';
+import { useHeld } from '#src/ui/held.ts';
 import { nav } from '#src/shell/nav.ts';
 import { usePhoneNetwork } from '#src/shell/session.ts';
 import { useTheme } from '#src/ui/theme.ts';
@@ -20,7 +20,7 @@ export const BAR = 32;
 export function useNetworkState(cluster: string): NetworkState {
   const { hasNetworkPath, way } = usePhoneNetwork(cluster);
   const offline = useHeld(hasNetworkPath === false, 1500);
-  const lost = useLost();
+  const lost = useSelected((store) => store.lost && !store.client.refusal);
   const now: NetworkState = offline ? 'offline' : lost ? 'lost' : way === 'relay' ? 'relay' : null;
   const [was, setWas] = useState<NetworkState>(null);
   const [back, setBack] = useState(false);
@@ -48,6 +48,14 @@ export const usePushedDown = () => useContext(Pushed);
 export function NetworkBar({ state, top, retry }: { state: Exclude<NetworkState, null>; top: number; retry: () => void }) {
   const theme = useTheme();
   const heard = useSelected((x) => x.heardAt);
+  const { client } = useStore();
+  const [trying, setTrying] = useState(false);
+  // A try ends when it fails (the bar then offers Retry again) or when the connection opens (the bar goes away).
+  useEffect(() => (trying ? client.onRetry(() => setTrying(false)) : undefined), [trying, client]);
+  const tryAgain = () => {
+    setTrying(true);
+    retry();
+  };
   const at = heard ? clockOrDay(new Date(heard).toISOString()) : null;
   const ground = state === 'relay' ? theme.accentWash : state === 'back' ? theme.ok : DARK;
   const white = state === 'relay' ? null : s.white;
@@ -62,10 +70,14 @@ export function NetworkBar({ state, top, retry }: { state: Exclude<NetworkState,
         {state === 'relay' && <Info size={16} color={theme.ink} />}
         {state === 'offline' && at && <Txt kind="meta" style={white}>{`as of ${at}`}</Txt>}
         {state === 'lost' && (
-          <Pressable accessibilityRole="button" accessibilityLabel="Retry" hitSlop={10} onPress={retry}>
-            <Txt kind="meta" bold style={white}>
-              Retry
-            </Txt>
+          <Pressable accessibilityRole="button" accessibilityLabel="Retry" hitSlop={10} disabled={trying} onPress={tryAgain}>
+            {trying ? (
+              <ActivityIndicator size="small" color="#fff" />
+            ) : (
+              <Txt kind="meta" bold style={white}>
+                Retry
+              </Txt>
+            )}
           </Pressable>
         )}
       </View>
@@ -109,7 +121,7 @@ export function WithNetworkBar({ cluster, retry, children }: { cluster: string; 
           justifyContent: 'flex-end',
         }}
       >
-        {last && <NetworkBar state={last} top={insets.top} retry={retry} />}
+        {last && <NetworkBar key={last} state={last} top={insets.top} retry={retry} />}
       </Animated.View>
       <SafeAreaInsetsContext.Provider value={on ? { ...insets, top: 0 } : insets}>
         <Pushed.Provider value={on ? full : 0}>

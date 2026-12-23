@@ -17,7 +17,7 @@ export const isCommandLine = (s: string): boolean => COMMAND_LINE.test(s);
 const firstSentence = (s: string) => s.split(/(?<=[.!?])\s/, 1)[0] ?? s;
 
 /** A daemon starting or started again is back within this. */
-const LOST_MS = 10_000;
+const LOST_MS = 5_000;
 
 export interface KeptCaller {
   me: string;
@@ -126,6 +126,16 @@ export class Store {
         this.lost = true;
         this.emit();
       }, LOST_MS);
+  }
+
+  /** The app returns to the front: time spent suspended does not count toward losing the connection, so the grace starts again. A connection
+   * already said lost stays so until it opens. */
+  resumeConnection(): void {
+    const { state } = this.client;
+    if (!this.wired || this.lost || state === 'open' || state === 'closed') return;
+    clearTimeout(this.losing);
+    this.losing = undefined;
+    this.watchLost();
   }
 
   /** When the daemon was last heard, in this run or in the one whose kept copy shows; null when that is not known. */
