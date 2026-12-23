@@ -16,7 +16,7 @@ class CheckPassed(unittest.TestCase):
         self.dir = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, self.dir, True)
         (self.dir / "tools").mkdir()
-        for name in ("check.sh", "check_passed.py"):
+        for name in ("check.sh", "check_passed.py", "leakcheck.py"):
             shutil.copy(ROOT / "tools" / name, self.dir / "tools" / name)
         self.git("init", "-q", "-b", "main")
         self.git("config", "user.email", "t@example.com")
