@@ -410,3 +410,13 @@ export class SelfUpdater implements PkgUpdater {
 /** A GitHub release's page from its download address (…/releases/download/<tag> → …/releases/tag/<tag>); '' for any other source. */
 export const releasePage = (base: string): string =>
   /\/releases\/download\/[^/]+$/.test(base) ? base.replace('/releases/download/', '/releases/tag/') : '';
+
+/** The bundle this process runs, named as it would be in /Applications: `Handline.app` out of `.../Handline.app/Contents/MacOS/Handline`. */
+export const bundleName = (exePath: string): string | null => /(?<name>[^/]+\.app)\/Contents\/MacOS\//.exec(exePath)?.groups?.name ?? null;
+
+/** Whether an app of that name is already in /Applications (or the bundle cannot be named, which no move may start from). Another macOS user's app there is not ours to replace: Electron's own move, once it needs
+ * the administrator's password to write there, removes what is there before it copies itself in, whatever the conflict handler answers. */
+export const installedThere = (exePath: string, exists: (p: string) => boolean): boolean => {
+  const name = bundleName(exePath);
+  return name === null || exists(`/Applications/${name}`);
+};

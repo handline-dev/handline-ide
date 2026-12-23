@@ -3,7 +3,17 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { isNewer, misplaced, moveAtStart, parseLatest, releasePage, SelfUpdater, type PkgPorts } from '#src/pkg-update.ts';
+import {
+  bundleName,
+  installedThere,
+  isNewer,
+  misplaced,
+  moveAtStart,
+  parseLatest,
+  releasePage,
+  SelfUpdater,
+  type PkgPorts,
+} from '#src/pkg-update.ts';
 import { leftovers, STAGING, swapBundle } from '#src/swap.ts';
 import { UpdateFlow } from '#src/update-flow.ts';
 
@@ -471,4 +481,21 @@ test('a GitHub release download address gives its release page; any other source
   assert.equal(releasePage('https://github.com/o/r/releases/download/mac-nightly'), 'https://github.com/o/r/releases/tag/mac-nightly');
   assert.equal(releasePage('https://example.org/dl'), '');
   assert.equal(releasePage('https://github.com/o/r/releases/download/mac-nightly/latest-mac.yml'), '');
+});
+
+test('an app already in /Applications under the same name is never moved over, and a path with no bundle name is not moved either', () => {
+  const exe = '~/Applications/Handline.app/Contents/MacOS/Handline';
+  assert.equal(bundleName(exe), 'Handline.app');
+  assert.equal(
+    installedThere(exe, (p) => p === '/Applications/Handline.app'),
+    true,
+  );
+  assert.equal(
+    installedThere(exe, () => false),
+    false,
+  );
+  assert.equal(
+    installedThere('/opt/node/bin/electron', () => false),
+    true,
+  );
 });
