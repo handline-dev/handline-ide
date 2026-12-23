@@ -83,6 +83,11 @@ func (p *Parts) chatPort(tell peerDelivery) *chatport.Port {
 					}
 				}
 			},
+			LogSkipped: func(a, holder string, seq int64, err error) {
+				if p.log != nil {
+					p.log("  chat: %s: record %s/%d dropped, its write fails for good: %v", a, holder, seq, err)
+				}
+			},
 			Ask: func(ctx context.Context, a string, ask agent.Event) (agent.AskAnswer, bool) {
 				pr := p.prompts.Load()
 				if pr == nil {

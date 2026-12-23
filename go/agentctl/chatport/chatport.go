@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -37,6 +38,8 @@ type Port struct {
 	OnRows  func(agent, holder string, seq int64, rows []agent.Row) error
 	OnUsage func(agent string, usage agent.Usage) error
 	LogRows func(agent string, err error)
+	// LogSkipped is told of a record dropped because its write failed for good.
+	LogSkipped func(agent, holder string, seq int64, err error)
 	// OnRead is told that a reader of agent's holder opened, so the asks the holder gives again are read from now. Nil tells nothing.
 	OnRead func(agent string)
 	// Ask is a person's answer to a tool ask, waited for until ctx ends (the session went, or the CLI took the ask back); ok false is no
@@ -316,6 +319,16 @@ func (p *Port) read(ctx context.Context, a string, c agent.Chat, r *holder.Reade
 	}
 }
 
+// canPass is whether a write error can end by itself: the database is busy or locked, or a deadline ran out.
+func canPass(err error) bool {
+	if errors.Is(err, context.DeadlineExceeded) {
+		return true
+	}
+	text := err.Error()
+	return strings.Contains(text, "SQLITE_BUSY") || strings.Contains(text, "SQLITE_LOCKED") ||
+		strings.Contains(text, "database is locked") || strings.Contains(text, "database table is locked")
+}
+
 func (p *Port) rows(ctx context.Context, name string, chat agent.Chat, rec holder.Record) bool {
 	if len(rec.Line) == 0 {
 		return true
@@ -349,6 +362,16 @@ func (p *Port) rows(ctx context.Context, name string, chat agent.Chat, rec holde
 			err = p.OnUsage(name, usage)
 		}
 		if err == nil {
+			if failed && p.LogRows != nil {
+				p.LogRows(name, nil)
+			}
+			return true
+		}
+		if !canPass(err) {
+			// a bad row or a constraint fails the same way every time: one record must not stop the reader for good
+			if p.LogSkipped != nil {
+				p.LogSkipped(name, rec.ID, rec.Seq, err)
+			}
 			if failed && p.LogRows != nil {
 				p.LogRows(name, nil)
 			}

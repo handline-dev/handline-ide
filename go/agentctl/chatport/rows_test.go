@@ -32,7 +32,7 @@ func TestRowsRetryBeforeHandlingRecord(t *testing.T) {
 			t.Fatalf("unexpected record: %s %s %d %+v", name, instance, seq, rows)
 		}
 		if attempts < 3 {
-			return errors.New("temporary")
+			return errors.New("database is locked (5) (SQLITE_BUSY)")
 		}
 		return nil
 	}}
@@ -49,7 +49,7 @@ func TestUsageIsRetriedBeforeAcknowledgement(t *testing.T) {
 			t.Fatalf("unexpected usage: %s %+v", name, usage)
 		}
 		if attempts == 1 {
-			return errors.New("temporary")
+			return errors.New("database is locked (5) (SQLITE_BUSY)")
 		}
 		return nil
 	}}
@@ -66,7 +66,7 @@ func TestSessionIdentityIsStoredBeforeAcknowledgement(t *testing.T) {
 			t.Fatalf("unexpected session %q %q", name, session)
 		}
 		if attempts == 1 {
-			return errors.New("temporary")
+			return errors.New("database is locked (5) (SQLITE_BUSY)")
 		}
 		return nil
 	}}
@@ -91,9 +91,37 @@ func TestRowsStopsRetryOnCancellation(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	port := &Port{OnRows: func(string, string, int64, []agent.Row) error {
 		cancel()
-		return errors.New("temporary")
+		return errors.New("database is locked (5) (SQLITE_BUSY)")
 	}}
 	if port.rows(ctx, "agent", rowChat{}, holder.Record{ID: "holder", Seq: 1, Line: []byte(`{}`)}) {
 		t.Fatal("cancelled write succeeded")
+	}
+}
+
+func TestRowsSkipsARecordThatFailsForGood(t *testing.T) {
+	var saved []int64
+	var logged []int64
+	port := &Port{
+		OnRows: func(_ string, _ string, seq int64, _ []agent.Row) error {
+			if seq == 1 {
+				return errors.New("constraint failed: NOT NULL")
+			}
+			saved = append(saved, seq)
+			return nil
+		},
+		LogSkipped: func(name, holderID string, seq int64, err error) {
+			if name != "agent" || holderID != "holder" || err == nil {
+				t.Fatalf("unexpected log %q %q %v", name, holderID, err)
+			}
+			logged = append(logged, seq)
+		},
+	}
+	for seq := int64(1); seq <= 2; seq++ {
+		if !port.rows(context.Background(), "agent", rowChat{}, holder.Record{ID: "holder", Seq: seq, Line: []byte(`{}`)}) {
+			t.Fatalf("record %d stopped the reader", seq)
+		}
+	}
+	if len(logged) != 1 || logged[0] != 1 || len(saved) != 1 || saved[0] != 2 {
+		t.Fatalf("logged %v saved %v", logged, saved)
 	}
 }
