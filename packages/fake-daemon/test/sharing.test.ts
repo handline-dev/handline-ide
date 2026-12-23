@@ -19,7 +19,7 @@ test('the sharing seed: the cluster shares when busy, each Mac lends by its pers
     return [r.value, r.default, r.changed_by];
   };
   assert.deepEqual(await row('n-d-share-mini'), ['idle', 'idle', null]);
-  assert.deepEqual(await row('n-d-share-air'), ['never', 'idle', 'human']);
+  assert.deepEqual(await row('n-d-share-air'), ['never', 'idle', 'p1']);
   assert.deepEqual(await row('n-d-share-mina'), ['idle', 'never', mina]);
   await assert.rejects(
     client.call('setting.set', { key: 'lend', device: 'n-d-share-mina', value: 'always', request_id: 'sh-2' }),

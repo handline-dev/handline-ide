@@ -3,11 +3,12 @@
 import type { LineAnswer } from '@handline/contract';
 import type { FakeDaemon } from '#src/daemon.ts';
 import { AFTER_JPG } from '#src/seedpictures.ts';
+import { OWNER } from '#src/names.ts';
 
 const ARCH = 'handline.architect'; // local-ref-ok
 const AUD = 'handline.auditor'; // local-ref-ok
 const TERM = 'handline.term-build'; // local-ref-ok
-const ME = 'human';
+const ME = OWNER;
 const TEST_FILE = 'go/internal/chat/search_test.go';
 
 const LINES = [

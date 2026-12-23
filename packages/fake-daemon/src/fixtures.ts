@@ -139,7 +139,7 @@ export function seedChat(chat: FakeChat, at: string): void {
     at: ago(46),
     kind: 'prompt',
     open: false,
-    prompt: { id: 'p1', agent: A, kind: 'permission', tool: 'Bash', command: 'git status', lines: [], options: [], since: ago(46) },
+    prompt: { id: 'pr1', agent: A, kind: 'permission', tool: 'Bash', command: 'git status', lines: [], options: [], since: ago(46) },
     answer: { label: 'Withdrawn', by: '', at: ago(46) },
   });
   chat.seedItem(A, { at: ago(48), kind: 'tool', tool: 'Read', text: 'docs/notes.md' });
@@ -222,7 +222,7 @@ export function seedInbox(inbox: FakeInbox, at: string): void {
     agent: 'handline.term-build',
     title: 'Run a command',
     prompt: {
-      id: 'p1',
+      id: 'pr1',
       agent: 'handline.term-build',
       kind: 'permission',
       tool: 'Bash',

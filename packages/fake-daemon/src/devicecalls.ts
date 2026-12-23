@@ -2,7 +2,7 @@
 import type { Device } from '@handline/contract';
 import type { Conn } from '#src/conn.ts';
 import type { CoreHost } from '#src/core.ts';
-import { Failure, badRequest, refused } from '#src/errors.ts';
+import { Failure, badRequest, invalidParams, refused } from '#src/errors.ts';
 import type { Lent } from '#src/lentnode.ts';
 import { OWNER } from '#src/names.ts';
 type Accepted = (said: string) => unknown;
@@ -18,7 +18,7 @@ export type DeviceHost = {
   updateMaster: () => void;
 };
 
-/** device.update, device.make_master, device.rename and device.notices (`device` is the caller's own). */
+/** device.update, device.make_master, device.rename, device.notices and device.push_token (`device` is the caller's own). */
 export function deviceCall(host: DeviceHost, method: string, p: Record<string, unknown>): unknown {
   const { accepted } = host;
   switch (method) {
@@ -66,6 +66,17 @@ export function deviceCall(host: DeviceHost, method: string, p: Record<string, u
       const dev = host.devices.find((d) => d.id === p.device);
       if (!dev) throw new Failure('not_found', `no such device: ${String(p.device)}`, { what: 'device' });
       dev.notices = { waiting: waiting ?? dev.notices?.waiting ?? true, replies: replies ?? dev.notices?.replies ?? true };
+      return accepted('Saved.');
+    }
+    case 'device.push_token': {
+      if (!p.device)
+        throw refused({ gate: 'device', reason: "device.push_token is a paired device's own call: this connection is no device" });
+      if (p.platform !== 'apns') throw invalidParams('platform is apns', 'platform');
+      if (typeof p.token !== 'string' || !p.token || p.token.length > 4096) throw invalidParams('token is 1 to 4096 characters', 'token');
+      if (p.sandbox !== undefined && typeof p.sandbox !== 'boolean') throw invalidParams('sandbox is true or false', 'sandbox');
+      const dev = host.devices.find((d) => d.id === p.device);
+      if (!dev) throw new Failure('not_found', `no such device: ${String(p.device)}`, { what: 'device' });
+      dev.push = true;
       return accepted('Saved.');
     }
     default:

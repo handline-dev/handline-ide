@@ -4,7 +4,7 @@ import type { Script } from '#src/script.ts';
 import type { FakeRequests } from '#src/requests.ts';
 import type { Session } from '#src/session.ts';
 import { TASK_STATE_GROUPS } from '@handline/contract';
-import type { HistoryRow, Lesson, Task, TaskDetail, TaskLook } from '@handline/contract';
+import type { AgentRef, PersonRef, HistoryRow, Lesson, Task, TaskDetail, TaskLook } from '@handline/contract';
 import { seedTasks } from '#src/seedtasks.ts';
 import { changes } from '#src/history.ts';
 import { taskFields, type Row } from '#src/taskrow.ts';
@@ -410,7 +410,7 @@ export class TaskStore {
           .filter((p) => p.kind === 'run' && p.task === t.id && p.run)
           .map((p) => ({
             at: p.created,
-            who: p.requested_by ?? p.agent,
+            who: (p.requested_by ?? p.agent) as AgentRef | PersonRef,
             kind: 'run' as const,
             text: p.run!.command,
             comment: null,

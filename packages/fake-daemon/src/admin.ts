@@ -30,7 +30,7 @@ type Accepted = (said: string) => unknown;
 
 /** The methods this answers. */
 const ADMIN =
-  /^(stats\.|connection\.addresses|settings\.get$|lease\.get|run\.(list|set|remove)|answer\.add|devices?\.(list|revoke|update|make_master|rename|notices)|daemon\.(pause|resume)|task\.send_now)/;
+  /^(stats\.|connection\.addresses|settings\.get$|lease\.get|run\.(list|set|remove)|answer\.add|devices?\.(list|revoke|update|make_master|rename|notices|push_token)|daemon\.(pause|resume)|task\.send_now)/;
 
 export class FakeAdmin {
   readonly worktrees: FakeWorktrees;

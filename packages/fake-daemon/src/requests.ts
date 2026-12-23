@@ -27,7 +27,7 @@ export class FakeRequests {
   }
 
   owns = (name: string): boolean => METHODS.test(name);
-  lists = (): boolean => true;
+  lists = (name: string): boolean => name !== 'request.withdraw'; // an agent's (hl) call
 
   add(row: Partial<FakeRequest> = {}): FakeRequest {
     const full: FakeRequest = { task: row.task ?? this.next++, ref: null, ...row };

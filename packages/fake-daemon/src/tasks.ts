@@ -16,7 +16,6 @@ const LESSONS_HEADING =
   "# What you learned (your lessons)\nFrom the owner's notes when they sent your work back. Apply them to every task.";
 const FOUNDER_HEADING =
   "# The owner's preferences\nWhat the owner said they want, kept by the agents who work for them. Follow them on every task.";
-const OWNER_KEY = 'p1'; // the fake's lesson holder for its default person alias
 const isPerson = (key: string) => /^p\d+$/.test(key);
 
 export class FakeTasks extends TaskReviews {
@@ -35,19 +34,17 @@ export class FakeTasks extends TaskReviews {
     return !/^tasks?\./.test(method) || this.serves(method) || /^task\.(request|none|send_now)$/.test(method); // served by the requests and admin modules
   }
   /** lessons.list: an agent's live lessons and the bytes the launch prompt's section takes. */
-  lessonsOf(target: string, ownerRules: boolean): { agent: string; items: Lesson[]; bytes: number; cap: number } {
+  lessonsOf(named: string, ownerRules: boolean): { agent: string; items: Lesson[]; bytes: number; cap: number } {
+    const target = named === 'human' ? OWNER : named; // human: an alias of the person's key
     const sessions = this.host.sessions;
     const from = hiredFrom(sessions, target);
-    const ownerOf = (key: string) => {
-      const owner = sessions.get(key)?.fx.view?.owner ?? OWNER;
-      return owner === OWNER ? OWNER_KEY : owner;
-    };
+    const ownerOf = (key: string) => sessions.get(key)?.fx.view?.owner ?? OWNER;
     const owner = ownerOf(target);
     const learns = from && owner === ownerOf(from) ? from : target;
     if (ownerRules && !sessions.has(target)) {
       throw invalidParams("name an agent to review its owner's rules", 'agent');
     }
-    const agent = ownerRules ? owner : learns === OWNER ? OWNER_KEY : learns;
+    const agent = ownerRules ? owner : learns;
     const inventory = this.lessons.get(agent) ?? [];
     const items =
       ownerRules && this.ruleRosters.get(owner)?.has(learns)

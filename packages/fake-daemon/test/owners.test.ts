@@ -57,7 +57,7 @@ test("a member connection reads no account on the owner's row while the main is 
   await member.start();
   const accounts = async (c: typeof member) =>
     (await c.call('people.list', {})).people.flatMap((p) => (p.account ? [[p.key, p.account.email]] : []));
-  assert.deepEqual(await accounts(s.client), [['human', 'owner@example.com']]);
+  assert.deepEqual(await accounts(s.client), [['p1', 'owner@example.com']]);
   assert.deepEqual(await accounts(member), []);
   member.close();
   s.client.close();

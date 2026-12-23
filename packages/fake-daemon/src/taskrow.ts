@@ -49,7 +49,7 @@ export type Row = Omit<Task, 'decided'> & {
 };
 
 /** The person a request opened by `from` is from; null for an agent's, whose row names the person itself (requested_by). */
-const personKey = (from: string) => (from === OWNER || /^p\d+$/.test(from) ? from : null);
+const personKey = (from: string) => (from === 'human' ? OWNER : /^p\d+$/.test(from) ? from : null); // human: an alias of the person's key
 
 export function taskFields(row: Row): Task {
   const {

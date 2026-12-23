@@ -4,13 +4,14 @@
 import type { FakeDaemon } from '#src/daemon.ts';
 import { AFTER_JPG, BEFORE_JPG } from '#src/seedpictures.ts';
 import { DEMO_MP4 } from '#src/seedvideo.ts';
+import { OWNER } from '#src/names.ts';
 
 type Seed = (d: FakeDaemon) => void;
 
 const ARCH = 'handline.architect'; // local-ref-ok
 const AUD = 'handline.auditor'; // local-ref-ok
 const TERM = 'handline.term-build'; // local-ref-ok
-const ME = 'human';
+const ME = OWNER;
 
 /** The story's lines each draft covers; the call under the box covers none, and line 5 no draft carries yet. */
 const COVERS: Record<number, number[]> = { 9401: [3], 9403: [1], 9404: [2], 9405: [4] };

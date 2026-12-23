@@ -1,10 +1,10 @@
 // Seeds for an agent's seats: an agent at rest while its seats work.
 import type { FakeDaemon } from '#src/daemon.ts';
 import { task } from '#src/seedkit.ts';
-import { identOf } from '#src/names.ts';
+import { OWNER, identOf } from '#src/names.ts';
 import { newSession } from '#src/session.ts';
 
-const ME = 'human';
+const ME = OWNER;
 const AUD = 'handline.auditor'; // local-ref-ok, a fake agent's key
 const MOVED = 'handline.ui'; // local-ref-ok
 const LEAD = 'handline.lead'; // local-ref-ok

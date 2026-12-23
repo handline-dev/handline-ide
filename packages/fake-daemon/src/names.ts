@@ -4,8 +4,8 @@
 import type { Person, Workspace, WorkspaceTeam } from '@handline/contract';
 import { SELF_NODE } from '#src/usage.ts';
 
-/** The one person: personal mode. The fake writes the person as human, as the daemon did before keys, so that is their key here. */
-export const OWNER = 'human';
+/** The one person: personal mode, whom the daemon keys as the first person, p1. */
+export const OWNER = 'p1';
 export const PEOPLE: Person[] = [
   {
     key: OWNER,

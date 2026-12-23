@@ -47,7 +47,7 @@ test('Approve saves its note with images and sends it to the finisher only once'
   assert.notEqual(approved.to, finisher);
   assert.equal(approved.comments.length, before.comments.length + 1);
   const comment = approved.comments.at(-1)!;
-  assert.equal(comment.author, 'human');
+  assert.equal(comment.author, 'p1');
   assert.equal(comment.text, note);
   assert.deepEqual(comment.parts?.at(-1), { image: attachment, caption: 'Badge' });
   assert.equal(comment.readers?.length, 1);
@@ -55,7 +55,7 @@ test('Approve saves its note with images and sends it to the finisher only once'
   assert.equal(reader.agent, finisher);
   assert.deepEqual(sent.mock.calls[0].arguments, [
     finisher,
-    { from: 'sys', to: finisher, body: `T${task} approved by <@human> (comment ${comment.id}): ${note}` },
+    { from: 'sys', to: finisher, body: `T${task} approved by <@p1> (comment ${comment.id}): ${note}` },
   ]);
   assert.equal(reader.request, sent.mock.calls[0].result);
   await assert.rejects(client.call('task.ok', { task, ready: ready.comment, note }), /not Ready/);
@@ -191,7 +191,7 @@ test('story seeds a story with five drafts, each waiting on the one before', asy
     [9401, 9402, 9403, 9404, 9405].map((id) => [id, 'draft']),
   );
   const asked = await client.call('task.get', { task: 9405 });
-  assert.equal(asked.turns?.at(-1)?.agent, 'human');
+  assert.equal(asked.turns?.at(-1)?.agent, 'p1');
   assert.equal((await client.call('task.get', { task: 9403 })).blockers[0]?.task, 9402);
   client.close();
 });
@@ -210,7 +210,7 @@ test('story-review seeds a sub-task Ready for you with pictures and a video, and
     ],
   );
   const ready = await client.call('task.get', { task: 9411 });
-  assert.equal(ready.turns?.at(-1)?.agent, 'human');
+  assert.equal(ready.turns?.at(-1)?.agent, 'p1');
   const row = (await client.call('requests.view', {})).turn.find((r) => r.task === 9411);
   assert.equal(row?.ask?.split('\n')[0], 'Each chat shows how many messages are unread'); // a Ready leads with its summary line
   const files = ready.comments.find((m) => m.id === ready.review?.comment)?.files ?? [];

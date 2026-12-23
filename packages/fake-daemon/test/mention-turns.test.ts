@@ -26,14 +26,14 @@ test("a person's @handle in the founder's comment puts that person's turn on top
   assert.deepEqual(
     (t.turns ?? []).map((u) => [u.agent, u.by]),
     [
-      ['human', AGENT],
-      [mia, 'human'],
+      ['p1', AGENT],
+      [mia, 'p1'],
     ],
   );
   assert.equal(t.acting, mia);
   const { people } = await s.client.call('people.list', {});
   assert.deepEqual(people.find((p) => p.key === mia)?.waits, { on_you: [], on_them: [task] });
-  assert.equal(people.find((p) => p.key === 'human')?.waits, undefined); // the reader's own row
+  assert.equal(people.find((p) => p.key === 'p1')?.waits, undefined); // the reader's own row
   assert.deepEqual(people.find((p) => p.key === lee)?.waits, { on_you: [], on_them: [] });
   assert.deepEqual(told, ['people.changed']);
 
@@ -42,7 +42,7 @@ test("a person's @handle in the founder's comment puts that person's turn on top
   assert.match(two.said, new RegExp(`it waits on <@${lee}>`));
   assert.deepEqual(
     s.daemon.tasks.find(task).turns?.map((u) => u.agent),
-    ['human', mia, lee],
+    ['p1', mia, lee],
   );
 
   // no room for the turns: no one is asked, and the founder's turn stays
@@ -54,7 +54,7 @@ test("a person's @handle in the founder's comment puts that person's turn on top
   assert.match(over.said, /no one named gets a turn: .* more than 3 turns/);
   assert.deepEqual(
     s.daemon.tasks.find(other).turns?.map((u) => u.agent),
-    ['human', mia],
+    ['p1', mia],
   );
   worker.close();
   s.client.close();
@@ -73,7 +73,7 @@ test("an agent's comment naming a person, a comment with a turn, and a task Read
   await s.client.call('task.comment.add', { task, text: '@mia over to me', turn: 'human', request_id: 'n3' });
   assert.deepEqual(
     s.daemon.tasks.find(task).turns?.map((u) => u.agent),
-    ['human'],
+    ['p1'],
   );
 
   const run = (await s.client.call('task.comment.add', { task: 9403, text: '@mia can you look', request_id: 'n4' })) as Said;
@@ -86,7 +86,7 @@ test("an agent's comment naming a person, a comment with a turn, and a task Read
   assert.match(ready.said, /no one named gets a turn: .* is Ready for/);
   assert.deepEqual(
     s.daemon.tasks.find(task).turns?.map((u) => u.agent),
-    ['human'],
+    ['p1'],
   );
   worker.close();
   s.client.close();

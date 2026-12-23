@@ -11,22 +11,15 @@ chat.send.more_than_twenty_attachments_is_bad_request
 chat.send.parent_is_a_message_number
 chat.send_now.request_is_an_integer
 devices.a_paired_device_may_manage_devices
-devices.push_token_kept
-devices.push_token_needs_a_device
 devices.revoke_unknown_is_not_found
 errors.invalid_params
 framing.waiting_call_does_not_block
 framing.waiting_call_filters_hold
 hello.requires_protocol
-inbox.queue.all_adds_what_was_dealt_with
-inbox.queue.since_is_a_number
-inbox.queue.the_founders_is_the_mailbox
-inbox.queue.wait_is_bounded
 load.get.agent_is_a_string
 load.get.minutes_is_a_whole_number
 load.get.minutes_is_at_most_a_week
 load.get.minutes_is_not_negative
-people.list.the_owner_is_listed
 prompt.answer.choice_is_a_key_or_text
 prompt.answer.choice_may_be_an_array_of_keys
 prompt.answer.needs_the_prompt_it_answers
@@ -34,9 +27,6 @@ proposal.decide.a_decision_other_than_approve_or_reject_is_bad_request
 request.read.id_is_a_number
 request.read.unknown_request_is_not_found
 request.read.wait_is_bounded
-request.withdraw.an_unknown_request_is_said_not_raised
-request.withdraw.id_is_a_number
-request.withdraw.reason_is_not_empty
 session.launch_prepare.cwd_is_an_absolute_folder
 session.launch_prepare.unknown_agent_is_not_found
 session.start.a_named_account_is_not_served
@@ -84,7 +74,6 @@ doc.push.behind_is_refused_and_pull_catches_up  # step 3: wanted a result, got {
 doc.push.every_editor_gets_the_updates  # step 3: wanted a result, got {"jsonrpc": "2.0", "id": 2, "error": {"code": -32001, "message": "notes/todo.md i
 doc.push.the_file_is_written_and_read_back  # step 2: wanted a result, got {"jsonrpc": "2.0", "id": 2, "error": {"code": -32001, "message": "notes/todo.md i
 doc.push.what_does_not_fit_is_refused  # step 3: wanted a result, got {"jsonrpc": "2.0", "id": 2, "error": {"code": -32001, "message": "notes/todo.md i
-inbox.queue.an_agents_has_a_head_or_none  # step 2: wanted a result, got {"jsonrpc": "2.0", "id": 2, "error": {"code": -32002, "message": "the fake daemon
 proposal.settled.is_sent_when_a_proposal_is_decided  # step 4: no notice matched {"jsonrpc": "2.0", "method": "event", "params": {"topic": "proposals", "type": "prop
 request.read.a_reply_names_both_ends_and_its_parent  # step 4: wanted a result, got {"jsonrpc": "2.0", "id": 4, "error": {"code": -32002, "message": "the fake daemon
 requests.view.each_turn_row_says_what_it_is  # step 2: result.turn[0].agent: missing

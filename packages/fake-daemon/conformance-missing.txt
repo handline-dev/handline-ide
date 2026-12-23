@@ -1,4 +1,6 @@
-# Spec methods the fake does not serve; delete a line when it does.
+# Spec methods the fake does not serve, on purpose: only an agent calls them (hl), no screen of the app does. Delete a line when an app starts to call it.
+inbox.queue
+request.withdraw
 task.begin
 task.board
 task.handoff

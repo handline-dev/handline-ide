@@ -18,10 +18,10 @@ import { TURN_SEEDS } from '#src/seeds-turns.ts';
 import { TOWN_BY_NAME, TOWN_SEEDS } from '#src/seeds-town.ts';
 import { PULL_SEEDS } from '#src/seeds-pulls.ts';
 import { SWITCH_SEEDS } from '#src/seeds-switch.ts';
+import { OWNER as ME } from '#src/names.ts';
 
 const ARCH = 'handline.architect';
 const AUD = 'handline.auditor';
-const ME = 'human';
 
 type Seed = (d: FakeDaemon) => void;
 

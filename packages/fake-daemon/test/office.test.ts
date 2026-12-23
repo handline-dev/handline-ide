@@ -93,7 +93,7 @@ test('a thing hangs on a board as the founder, a full easel refuses another, and
   const hung = (await client.call('office.get', { workspace })).layout?.pieces[1].pins;
   assert.deepEqual(
     hung?.map((p) => [p.id, p.kind, p.by]),
-    [['h1', 'picture', 'human']],
+    [['h1', 'picture', 'p1']],
   );
   await assert.rejects(
     client.call('office.change', { workspace, base: 1, ops: [{ op: 'hang', piece: 'p2', pin }], request_id: 'h-3' }),
@@ -179,7 +179,7 @@ test('an agent who joins an arranged office gets a desk; one taken back stays aw
   await join('ui');
   assert.deepEqual(await seats(), { p1: 0, p2: 1 });
   const [made] = await changes();
-  assert.deepEqual([made.by, made.said, made.pieces], ['human', 'A desk for ui', [{ id: 'p2', kind: 'desk' }]]);
+  assert.deepEqual([made.by, made.said, made.pieces], ['p1', 'A desk for ui', [{ id: 'p2', kind: 'desk' }]]);
   await undo(made.id);
   assert.deepEqual(await seats(), { p1: 0 });
   await join('docs');

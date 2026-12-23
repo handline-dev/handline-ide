@@ -2,10 +2,11 @@
 import type { FakeDaemon } from '#src/daemon.ts';
 import { AGENTS } from '#src/fixtures.ts';
 import { newSession } from '#src/session.ts';
+import { OWNER } from '#src/names.ts';
 
 type Seed = (d: FakeDaemon) => void;
 
-const ME = 'human';
+const ME = OWNER;
 
 export const CLUSTER_SEEDS: Record<string, Seed> = {
   /** Another cluster, Amber Fox: its own agents in a shop workspace, in place of the handline ones, and one of them asking the founder. */

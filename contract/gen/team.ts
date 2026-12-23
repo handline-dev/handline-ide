@@ -14,8 +14,8 @@ export type TeamAgent = {
 
 export type Proposal = {
   id: number;
-  /** The agent the proposal is about, as the card heads it `<kind> <agent>`. For preferences: the recipient's person key. For rules: the workspace's key, or `machine`. For a bundle: `<N> changes`, not an agent's name. */
-  agent: string;
+  /** What the proposal is about, as the card heads it `<kind> <agent>`: the key of its subject whenever the subject exists. An agent's key for context, retire, run, schedule, secret and settings; the person's key for preferences; the workspace's key for rules. Text only where there is no entity yet: the new agent's name for add, the new workspace's name for team, `machine` for rules about the machine, `<N> changes` for a bundle. */
+  agent: AgentRef | PersonRef | WorkspaceRef;
   /** One line, the card's head: `<kind> <agent>`; a bundle's is `bundle <N> changes`. Text from agents' names; draw as text. */
   title: string;
   /** What approving does, in words, one change per line. Not a unified diff. */

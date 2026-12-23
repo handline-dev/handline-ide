@@ -153,6 +153,9 @@ export class ChatStore {
       kind: 'message',
       tasks: [],
       ...m,
+      // `human` is how an agent names the person; the daemon keeps their key.
+      from: m.from === 'human' ? OWNER : m.from,
+      to: m.to === 'human' ? OWNER : m.to,
       agent,
     } as ChatMessage & { agent: string };
     msg.state = msg.landing;

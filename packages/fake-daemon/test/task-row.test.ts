@@ -38,10 +38,10 @@ test('a list row says which person a request is from: the one who opened it, or 
   const { task } = await client.call('task.new', { owner: row.to, title: 'asked here', body: 'b', request_id: 'n1' });
   const { items } = await client.call('tasks.list', { ids: [9501, 9502, 9503, task] });
   assert.deepEqual(Object.fromEntries(items.map((t) => [t.id, t.requested_by])), {
-    9501: 'human',
+    9501: 'p1',
     9502: 'p2',
     9503: null,
-    [task]: 'human',
+    [task]: 'p1',
   });
   client.close();
 });

@@ -56,8 +56,8 @@ test('one workspace has teams and the others none; each change is kept with who 
   assert.deepEqual(
     changes.map((c) => [c.op, c.by, c.said, c.undoes, c.undone_by]),
     [
-      ['undo', 'human', '', changes[1].id, null],
-      ['make', 'human', '', null, changes[0].id],
+      ['undo', 'p1', '', changes[1].id, null],
+      ['make', 'p1', '', null, changes[0].id],
     ],
   );
   assert.equal((await r.change({ op: 'move', agent: 'ui', team: app })).change, null);

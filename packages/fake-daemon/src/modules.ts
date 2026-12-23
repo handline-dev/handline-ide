@@ -242,13 +242,18 @@ const AREAS: Area[] = [
           ? statsOf(d.iso(), p.window === '7d' ? '7d' : '24h', { real: d.knobs.usageReal })
           : d.admin.call(
               method,
-              method === 'device.notices' ? { ...p, device: own } : method === 'devices.list' ? { ...p, asker: askerOf(c) } : p,
+              method === 'device.notices' || method === 'device.push_token'
+                ? { ...p, device: own }
+                : method === 'devices.list'
+                  ? { ...p, asker: askerOf(c) }
+                  : p,
               ok,
             );
     if (method === 'device.update') d.emit('devices', 'device.changed', { data: d.admin.device(String(p.device)) });
     if (method === 'device.rename') d.emit('devices', 'device.changed', { data: d.admin.deviceNamed(String(p.name).trim()) });
     if (method === 'device.rename') d.emit('nodes', 'nodes.changed');
-    if (method === 'device.notices') d.emit('devices', 'device.changed', { data: d.admin.device(String(own)) });
+    if (method === 'device.notices' || method === 'device.push_token')
+      d.emit('devices', 'device.changed', { data: d.admin.device(String(own)) });
     // starts_held follows the hold.
     if (['daemon.pause', 'daemon.resume'].includes(method)) d.publishStatus();
     if (method === 'daemon.resume' || method === 'task.send_now') release(d, method === 'task.send_now' ? Number(p.task) : null);

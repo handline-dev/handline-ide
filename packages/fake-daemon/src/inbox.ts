@@ -29,7 +29,7 @@ export class FakeInbox {
   }
 
   /** Whether the daemon lists this method. */
-  lists = (name: string): boolean => this.on || !name.startsWith('inbox.');
+  lists = (name: string): boolean => name !== 'inbox.queue' && (this.on || !name.startsWith('inbox.')); // inbox.queue is an agent's (hl) call
 
   private emit(type: 'inbox.added' | 'inbox.changed', item: InboxItem) {
     this.host.emit('inbox', type, { agent: item.agent ?? undefined, title: item.title, data: item });

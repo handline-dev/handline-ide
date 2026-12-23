@@ -1,11 +1,12 @@
 // An agent that learned from Redos: its lessons (Settings › Agents › its page), and the founder's preferences.
 import type { FakeDaemon } from '#src/daemon.ts';
+import { OWNER } from '#src/names.ts';
 
 type Seed = (d: FakeDaemon) => void;
 
 const ARCH = 'handline.architect'; // local-ref-ok
 const FOUNDER = 'p1'; // the founder's person key, where lessons.list for 'human' reads
-const ME = 'human'; // the founder as a comment's author
+const ME = OWNER;
 const DAY = 86_400_000;
 const at = (daysAgo: number) => new Date(Date.now() - daysAgo * DAY).toISOString();
 

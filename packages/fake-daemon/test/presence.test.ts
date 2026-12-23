@@ -11,7 +11,7 @@ test("presence.office moves the owner's office to the newest report, tells peopl
   s.client.onEvent((e) => told.push(e.type));
   await s.client.subscribe(['people']);
   const [a, b] = (await s.client.call('workspaces.list', {})).workspaces.map((w) => w.key);
-  const office = async () => (await s.client.call('people.list', {})).people.find((p) => p.key === 'human')?.office;
+  const office = async () => (await s.client.call('people.list', {})).people.find((p) => p.key === 'p1')?.office;
 
   await s.client.call('presence.office', { workspace: a, request_id: 'o1' });
   await s.client.call('presence.office', { workspace: a, request_id: 'o2' });

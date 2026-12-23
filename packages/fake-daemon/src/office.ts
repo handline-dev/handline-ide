@@ -219,7 +219,7 @@ export class FakeOffices {
   hangAllowed(p: Proposal, place?: HangPlace): string | null {
     try {
       const { ws, k, from, after, ops } = this.tryHang(p, place);
-      this.keep({ ws, k, from, next: kept(after), row: { by: p.agent, ops, said: p.reason ?? '' } });
+      this.keep({ ws, k, from, next: kept(after), row: { by: p.agent as OfficeChange['by'], ops, said: p.reason ?? '' } });
       return null;
     } catch (e) {
       if (e instanceof Failure) return place ? HANG_PLACE_CHANGED : e.message;

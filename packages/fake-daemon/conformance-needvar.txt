@@ -9,15 +9,15 @@ terminal.attach.a_host_without_attributes_refuses_styled  # the fake has no text
 terminal.attach.a_text_only_host_refuses_bytes  # the fake has no text-only terminal host
 terminal.input.refused_to_a_non_holder  # the fake has no terminal handle nobody holds
 terminal.resize.unattached_is_refused_when_nobody_holds  # the fake has no terminal handle nobody holds
-terminal.attach.the_daemon_says_it_serves_bytes  # no bytes_agent: the fake's byte-output notices differ from the contract, and the fixtures waiting for them take 5 to 60 s each
-terminal.attach.bytes_snapshot_shape  # no bytes_agent: the fake's byte-output notices differ from the contract, and the fixtures waiting for them take 5 to 60 s each
-terminal.history.bytes_lines_are_strings  # no bytes_agent: the fake's byte-output notices differ from the contract, and the fixtures waiting for them take 5 to 60 s each
-terminal.bytes.output_follows_the_snapshot  # no bytes_agent: the fake's byte-output notices differ from the contract, and the fixtures waiting for them take 5 to 60 s each
-terminal.bytes.reconnect_from_a_snapshot  # no bytes_agent: the fake's byte-output notices differ from the contract, and the fixtures waiting for them take 5 to 60 s each
-terminal.bytes.alt_screen_is_in_the_snapshot  # no bytes_agent: the fake's byte-output notices differ from the contract, and the fixtures waiting for them take 5 to 60 s each
-terminal.bytes.resize_gives_watchers_a_snapshot  # no bytes_agent: the fake's byte-output notices differ from the contract, and the fixtures waiting for them take 5 to 60 s each
-terminal.bytes.a_viewer_resizes_when_nobody_holds  # no bytes_agent: the fake's byte-output notices differ from the contract, and the fixtures waiting for them take 5 to 60 s each
-terminal.bytes.slow_client_gets_a_snapshot_not_a_gap  # no bytes_agent: the fake's byte-output notices differ from the contract, and the fixtures waiting for them take 5 to 60 s each
-terminal.bytes.a_second_attach_replaces_the_first  # no bytes_agent: the fake's byte-output notices differ from the contract, and the fixtures waiting for them take 5 to 60 s each
-terminal.bytes.text_and_bytes_attaches_coexist  # no bytes_agent: the fake's byte-output notices differ from the contract, and the fixtures waiting for them take 5 to 60 s each
-terminal.bytes.detach_names_a_format  # no bytes_agent: the fake's byte-output notices differ from the contract, and the fixtures waiting for them take 5 to 60 s each
+terminal.attach.bytes_snapshot_shape  # no bytes_agent: the fake's byte-output notices differ from the contract, and the fixtures that wait for them take 5 to 60 s each
+terminal.history.bytes_lines_are_strings  # no bytes_agent: same
+terminal.bytes.a_viewer_resizes_when_nobody_holds  # no bytes_agent: same
+terminal.bytes.a_second_attach_replaces_the_first  # no bytes_agent: same
+terminal.attach.the_daemon_says_it_serves_bytes  # no bytes_agent: same
+terminal.bytes.output_follows_the_snapshot  # no bytes_agent: same
+terminal.bytes.reconnect_from_a_snapshot  # no bytes_agent: same
+terminal.bytes.alt_screen_is_in_the_snapshot  # no bytes_agent: same
+terminal.bytes.resize_gives_watchers_a_snapshot  # no bytes_agent: same
+terminal.bytes.slow_client_gets_a_snapshot_not_a_gap  # no bytes_agent: same
+terminal.bytes.text_and_bytes_attaches_coexist  # no bytes_agent: same
+terminal.bytes.detach_names_a_format  # no bytes_agent: same
