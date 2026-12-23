@@ -146,6 +146,14 @@ function redeemDevice(d: CoreHost, p: Record<string, unknown>, connection: Conn)
   };
 }
 
+/** people.list for the caller: each other person's waits and every person's tools. */
+function peopleOf(d: CoreHost, c: Conn) {
+  return d.people.listFor(c.caller.key, c.role, {
+    waits: (other) => d.tasks.waitsBetween(c.caller.key, other),
+    tools: (person) => d.accounts.toolsOf(person),
+  });
+}
+
 /** The methods that belong to no area; refused as unsupported when it is none of them. */
 export function coreCall({
   d,
@@ -190,7 +198,7 @@ export function coreCall({
       };
     }
     case 'people.list':
-      return d.people.listFor(c.caller.key, c.role, (other) => d.tasks.waitsBetween(c.caller.key, other));
+      return peopleOf(d, c);
     case 'presence.office': {
       const office = p.workspace;
       if (office !== null && (typeof office !== 'string' || !/^w\d+$/.test(office)))

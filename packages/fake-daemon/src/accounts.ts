@@ -159,6 +159,12 @@ export class FakeAccounts {
     return this.kept.get(name) ?? OWNER;
   }
 
+  /** Person.tools: the vendors of the logged-in accounts kept for person, sorted. */
+  toolsOf(person: string): string[] {
+    const vendors = this.rows.filter((r) => r.login_state === 'ok' && this.holder(r.name) === person).map((r) => r.vendor);
+    return [...new Set(vendors)].sort();
+  }
+
   /** A member's accounts call: they log in and remove only an account kept for them, one they add is kept for them, and they see the
    * email of their own accounts only. */
   memberCall(

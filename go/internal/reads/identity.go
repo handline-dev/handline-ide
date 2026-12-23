@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"sort"
 	"time"
 
 	"github.com/handline/handline/go/data/db"
@@ -177,12 +178,49 @@ func (e *Env) peopleList(c *rpc.Conn, params map[string]any) (any, error) {
 	if err != nil {
 		return nil, err
 	}
+	tools, err := e.peopleTools()
+	if err != nil {
+		return nil, err
+	}
 	for _, p := range people {
+		if p["removed"] != true {
+			p["tools"] = append([]string{}, tools[p["key"].(string)]...)
+		}
 		if w, ok := waits[p["key"].(string)]; ok {
 			p["waits"] = w
 		}
 	}
 	return map[string]any{"people": people}, nil
+}
+
+// peopleTools is each person's Person.tools: the vendors of the accounts kept for them that are logged in somewhere in the cluster,
+// sorted, never nil. An account no recent check has seen logged in does not count.
+func (e *Env) peopleTools() (map[string][]string, error) {
+	holders, err := team.AccountHolders(e.DB)
+	if err != nil {
+		return nil, err
+	}
+	login := e.observedLogins().State // recent checks only: people.list never runs a vendor tool
+	seen := map[string]map[string]bool{}
+	for a, h := range holders {
+		if in, known := login(a); !in || !known {
+			continue
+		}
+		if seen[h.Key] == nil {
+			seen[h.Key] = map[string]bool{}
+		}
+		seen[h.Key][team.AccountVendor(e.Home, a)] = true
+	}
+	out := map[string][]string{}
+	for key, vendors := range seen {
+		list := make([]string, 0, len(vendors))
+		for v := range vendors {
+			list = append(list, v)
+		}
+		sort.Strings(list)
+		out[key] = list
+	}
+	return out, nil
 }
 
 // mainAccount is the main computer's own sign-in and the person it is the account of, its first owner; "" while it is signed out.

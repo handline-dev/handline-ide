@@ -3,10 +3,13 @@ package reads
 import (
 	"encoding/json"
 	"fmt"
+	"os"
+	"path/filepath"
 	"reflect"
 	"testing"
 
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/data/team/teamtest"
 	"github.com/handline/handline/go/kit/joined"
 	"github.com/handline/handline/go/protocol/rpc"
 )
@@ -193,5 +196,45 @@ func TestAViewCarriesItsLook(t *testing.T) {
 		if !reflect.DeepEqual(view["look"], want) {
 			t.Fatalf("%s: look %v, want %v", key, view["look"], want)
 		}
+	}
+}
+
+// A person's tools are the vendors of the accounts kept for them that are logged in; an account that needs its login does not count.
+func TestPeopleListGivesEachPersonTheToolsTheyAreLoggedInTo(t *testing.T) {
+	t.Parallel()
+	e := testEnv(t)
+	run(t, e, "INSERT INTO people(id, display_name, role, created_at) VALUES(2, 'Kim', 'member', 0), (3, 'Lee', 'member', 0)")
+	const loggedIn, neverLoggedIn = true, false
+	add := func(name, vendor, owner string, loggedIn bool) {
+		t.Helper()
+		dir := teamtest.AccountDir(t, e.Home, name)
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "vendor"), []byte(vendor), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if loggedIn {
+			if err := os.WriteFile(filepath.Join(dir, ".credentials.json"), []byte("{}"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		run(t, e, "INSERT INTO accounts(name, owner, created_at) VALUES(?, ?, 0) ON CONFLICT(name) DO UPDATE SET owner = excluded.owner", name, owner)
+	}
+	add("kim-claude", "claude", "p2", loggedIn)
+	add("lee-claude", "claude", "p3", loggedIn)
+	add("lee-claude-2", "claude", "p3", loggedIn)
+	add("lee-codex", "codex", "p3", loggedIn)
+	add("kim-codex", "codex", "p2", neverLoggedIn) // added, never logged in
+	got, err := e.peopleList(&rpc.Conn{Caller: rpc.Caller{Role: "owner"}}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tools := map[any]any{}
+	for _, p := range got.(map[string]any)["people"].([]map[string]any) {
+		tools[p["key"]] = fmt.Sprint(p["tools"])
+	}
+	if want := map[any]any{"p1": "[]", "p2": "[claude]", "p3": "[claude codex]"}; !reflect.DeepEqual(tools, want) {
+		t.Errorf("tools %v, want %v", tools, want)
 	}
 }

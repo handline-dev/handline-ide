@@ -48,14 +48,19 @@ export class FakePeople {
 
   /** people.list as caller reads it: a person's own account on their own row, every one to an owner. A restricted device using the
    * owner's key sees no accounts. Every other present person's row carries the tasks that wait between them and the caller. */
-  listFor(caller: string, role: string, waits?: (other: string) => NonNullable<Person['waits']>): { people: Person[] } {
+  listFor(
+    caller: string,
+    role: string,
+    per: { waits?: (other: string) => NonNullable<Person['waits']>; tools?: (person: string) => string[] } = {},
+  ): { people: Person[] } {
     return {
       people: this.people.map(({ invite_link, ...p }) => {
         const account = this.accountOf(p.key);
         if (p.removed) return p;
         p.join_state = p.invited_until === null ? 'joined' : account ? 'accepted' : 'invited';
         if (account && (role === 'owner' || (p.key === caller && caller !== OWNER))) p.account = account;
-        if (waits && p.key !== caller) p.waits = waits(p.key);
+        if (per.tools) p.tools = per.tools(p.key);
+        if (per.waits && p.key !== caller) p.waits = per.waits(p.key);
         return p.join_state === 'invited' && role === 'owner' && invite_link ? { ...p, invite_link } : p;
       }),
     };

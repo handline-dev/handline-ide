@@ -238,6 +238,8 @@ export type Person = {
     /** The sign-in it went through; absent when the account server did not say. */
     provider?: "google" | "github";
   };
+  /** The AI tools (vendors, `claude`, `codex`, ...) the person has: those of an account kept for them (accounts `owner`) that is logged in on any machine, sorted. Empty for a person with none; absent for a removed person. */
+  tools?: string[];
   /** What the person is drawn as in the Town, in the same form as an agent's look. First set at join for an invitee. The person can change it with person.set_look. */
   look?: AgentLook;
   /** The tasks that wait between this person and the person reading: a task waits on someone while it is an item of their For you that is not put off (for_you), the one verdict every read takes. Absent from the reader's own row and a removed person's. people.changed follows a task coming to wait on a person or ceasing to. */
