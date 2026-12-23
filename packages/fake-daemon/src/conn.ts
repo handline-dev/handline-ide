@@ -80,8 +80,11 @@ export function readCall(line: string): IncomingCall | { id: unknown; body: Body
   return { id: request.id, method: request.method, params: request.params ?? {} };
 }
 
+/** A bad_request that faults a param is invalid params (-32602); one about the call itself (its request_id, a batch) stays -32600. */
+const rpcCode = (e: Failure) =>
+  e.rpc ?? (e.code === 'bad_request' && e.data.field && e.data.field !== 'request_id' ? -32602 : RPC_CODES[e.code]) ?? -32603;
 /** The error body a failure answers with. */
-export const failBody = (e: Failure): Body => ({ error: { code: e.rpc ?? RPC_CODES[e.code] ?? -32603, message: e.message, data: e.data } });
+export const failBody = (e: Failure): Body => ({ error: { code: rpcCode(e), message: e.message, data: e.data } });
 
 /** A call that answers later, as the daemon's held changes do: the reply goes once `done` settles, a Failure as the error. */
 export class Later {

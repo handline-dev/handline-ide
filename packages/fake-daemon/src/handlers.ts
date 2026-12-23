@@ -127,7 +127,7 @@ const BASE: Record<string, (h: Call) => unknown> = {
     const kept = s.fx.view?.pending_move;
     const named = typeof p.account === 'string' && p.account ? p.account : undefined;
     const to = named ?? kept?.to;
-    if (!to) throw badRequest('account names an account', 'account');
+    if (!to) throw refused({ gate: 'state', reason: 'the agent keeps no move: name an account' });
     const given = typeof p.model === 'string' ? p.model.trim() : undefined;
     const model = named ? given : kept?.model;
     s.fx.view = { ...s.fx.view, pending_move: { to, ...(model ? { model } : {}), since: new Date().toISOString(), phase: 'stopping' } };

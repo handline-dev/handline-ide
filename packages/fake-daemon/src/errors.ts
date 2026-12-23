@@ -25,9 +25,9 @@ export const unknownSetting = (key: unknown) => {
 export const badRequest = (message: string, field?: string) => new Failure('bad_request', message, { field });
 
 /** The daemon's error for a refusal of one of the fake stores (chat, tasks): they say `code` and, for a refusal, the `gate`. */
-export const storeFailure = (e: { code: 'not_found' | 'refused' | 'bad_request'; message: string; gate?: string }) =>
+export const storeFailure = (e: { code: 'not_found' | 'refused' | 'bad_request'; message: string; gate?: string; what?: string }) =>
   e.code === 'refused'
     ? refused({ gate: e.gate ?? 'state', reason: e.message })
     : e.code === 'bad_request'
       ? badRequest(e.message)
-      : new Failure('not_found', e.message);
+      : new Failure('not_found', e.message, e.what ? { what: e.what } : {});

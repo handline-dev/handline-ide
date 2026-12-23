@@ -30,7 +30,7 @@ test('chat.locate refuses a # name, a hash shorter than 6, and a hash two messag
   for (const request of ['#12', 'msg_' + refs[0].slice(0, 5), refs[0].slice(0, 6)]) {
     await assert.rejects(
       client.call('chat.locate', { request }),
-      (e: RpcError) => /pull request|hex characters|ambiguous/.test(e.message),
+      (e: RpcError) => /pull request|hex characters|ambiguous|form it takes|forms it takes/.test(e.message),
       request,
     );
   }

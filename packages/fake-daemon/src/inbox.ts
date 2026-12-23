@@ -1,5 +1,6 @@
 // The fake daemon's inbox: results, decisions, blocks and prompts for the founder, newest first, on the inbox topic.
 import type { InboxItem, Prompt, Timestamp } from '@handline/contract';
+import { Later } from '#src/conn.ts';
 import { Failure, invalidParams, refused } from '#src/errors.ts';
 import { seedInbox } from '#src/fixtures.ts';
 
@@ -40,13 +41,25 @@ export class FakeInbox {
   call({ method, p, accepted }: { method: string; p: Record<string, unknown>; accepted: (said: string) => unknown }): unknown {
     switch (method) {
       case 'inbox.list':
-        return this.list(p);
+        return this.listWaiting(p);
       case 'inbox.mark_read':
         this.markRead(p);
         return accepted('Marked read.');
       default:
         throw refused({ gate: 'unsupported', reason: `the fake daemon does not serve ${method}` });
     }
+  }
+
+  /** A list that finds nothing and asks to wait (wait_s) is answered after the wait, with what the list is then; the connection goes on meanwhile. */
+  private listWaiting(p: Record<string, unknown>): unknown {
+    const now = this.list(p);
+    const wait = typeof p.wait_s === 'number' ? p.wait_s : 0;
+    if (wait <= 0 || (now as { items: unknown[] }).items.length) return now;
+    return new Later(
+      new Promise((resolve) => {
+        setTimeout(() => resolve(this.list(p)), wait * 1000).unref();
+      }),
+    );
   }
 
   /** A seed's clean start: no items. */

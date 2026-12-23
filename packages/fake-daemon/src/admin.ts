@@ -236,7 +236,7 @@ export class FakeAdmin {
 
   revoke(device: unknown, remover?: RemovalActor): void {
     const index = this.devices.findIndex((row) => row.id === device);
-    if (index < 0) throw badRequest('no such device', 'device');
+    if (index < 0) throw new Failure('not_found', 'no such device', { what: 'device' });
     this.pairing.forget(device, remover);
     this.lent.delete(String(device));
     this.devices.splice(index, 1);

@@ -148,6 +148,7 @@ function fieldOrConfig({ d, method, p, ok }: Call): { value: unknown } | null {
     setAgentField({ s, keeper, key, value, tools, defaults: d.admin.effortDefaults() });
     d.emit('nodes', 'nodes.changed'); // node.status lists its agents
   } else if (key in DEFAULTS) {
+    if (key === 'cluster_name' && p.reset === true) throw badRequest('cluster_name is never cleared', 'reset');
     if (p.reset !== true) checkConfig(key, value);
     if (!d.admin.overrides.set(p.agent, { [key]: value })) d.admin.set({ [key]: value }); // at an agent, its own
     if (key === 'cluster_name') d.emit('nodes', 'nodes.changed'); // node.status's rows

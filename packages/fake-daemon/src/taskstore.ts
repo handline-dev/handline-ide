@@ -22,9 +22,12 @@ type TimelineRow = TaskDetail['timeline'][number];
 
 export class TaskFailure extends Error {
   code: 'not_found' | 'refused' | 'bad_request';
-  constructor(code: 'not_found' | 'refused' | 'bad_request', message: string) {
+  /** What was not found, as the daemon names it in a not_found. */
+  what?: string;
+  constructor(code: 'not_found' | 'refused' | 'bad_request', message: string, what?: string) {
     super(message);
     this.code = code;
+    this.what = what;
   }
 }
 
@@ -137,7 +140,7 @@ export class TaskStore {
 
   find(id: unknown): Row {
     const t = this.rows.find((r) => r.id === id);
-    if (!t) throw new TaskFailure('not_found', `no task ${String(id)}`);
+    if (!t) throw new TaskFailure('not_found', `no task ${String(id)}`, 'task');
     return t;
   }
   /** As the daemon's task_count: the task the agent holds, and its other open tasks that are its to act on now (not a draft, not on

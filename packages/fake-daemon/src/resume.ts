@@ -1,6 +1,7 @@
 // Coming back to the stream: subscribe's params, and the cursor the reads a stream event keeps current were read at (the Go daemon's
 // stream.Stamped), so a client that read one drops the events at or below it.
 import type { Topic } from '@handline/contract';
+import { Later } from '#src/conn.ts';
 import { badRequest, invalidParams } from '#src/errors.ts';
 
 const STAMPED = new Set([
@@ -25,7 +26,8 @@ const STAMPED = new Set([
 /** What read gives, with `cursor`: top, the head before the read, when the method is a stamped read. */
 export const stamped = (method: string, top: number, read: () => unknown): unknown => {
   const result = read();
-  return STAMPED.has(method) && result && typeof result === 'object' ? { ...result, cursor: top } : result;
+  const stamp = (r: unknown) => (STAMPED.has(method) && r && typeof r === 'object' ? { ...r, cursor: top } : r);
+  return result instanceof Later ? new Later(result.done.then(stamp)) : stamp(result);
 };
 
 /** Every topic the contract names; the type keeps this list whole. */
