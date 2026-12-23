@@ -3,9 +3,11 @@
 version: "2"
 linters:
   default: none
-  enable: [bodyclose, errcheck, errorlint, funlen, gocritic, gocyclo, govet, ineffassign, nestif, noctx, revive, rowserrcheck,
+  enable: [bodyclose, errcheck, errorlint, funlen, gocritic, gocyclo, gosec, govet, ineffassign, nestif, noctx, revive, rowserrcheck,
     sqlclosecheck, staticcheck, unparam, unused]
   settings:
+    gosec:
+      includes: [G201, G202] # a query built by Sprintf or + from anything but a constant: values go in as ? arguments
     funlen:
       lines: 120 # functionLines
       statements: -1
