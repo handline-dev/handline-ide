@@ -270,7 +270,11 @@ func TestForYouTellsEachPersonTheirOwn(t *testing.T) {
 		}
 	}
 	var opened struct {
-		Requests struct{ View struct{ Rows map[string]map[string]map[string]any } }
+		Requests struct {
+			View struct {
+				Rows map[string]map[string]map[string]any
+			}
+		}
 	}
 	if err := json.Unmarshal(got[0].Data, &opened); err != nil || opened.Requests.View.Rows["turn"]["t1"]["my_turn"] != true {
 		t.Fatalf("the rows carried are read for Kim: %v %s", err, got[0].Data)
@@ -387,5 +391,75 @@ func TestForYouCarriesOnlyTheRowsThatChanged(t *testing.T) {
 	}
 	if _, ok := v["decided"]; ok || v["counts"].(map[string]any)["turn"] != float64(2) {
 		t.Fatalf("decided did not change, the counts are whole: %v", v)
+	}
+}
+
+// A decision that commits while a scan is still reading must not reach a client as a mix of before and after (a row in the person's
+// turn and in decided at once), and the change carries the cursor of the moment the scan began at, so a client read begun after the
+// decision is not laid over by it.
+func TestForYouReadsOneMomentAndStampsTheChangeWithTheCursorItBeganAt(t *testing.T) {
+	d, l := rig(t)
+	w := &ForYou{Reads: &reads.Env{DB: d, Home: t.TempDir()}}
+	ask := func(id int) {
+		exec(t, d, "INSERT INTO tasks(id, title, owner, opened_by, created_at, queued_by) VALUES(?, 'pick', 'w', 'boss', 1, 'boss')", id)
+		exec(t, d, "INSERT INTO task_turns(task_id, pos, agent, ask, pushed_by, since) VALUES(?, 1, 'p1', 'decide', 'boss', 1)", id)
+	}
+	ask(1)
+	if err := w.Scan(d, l.Append); err != nil {
+		t.Fatal(err)
+	}
+	ask(2) // the view changes, so the next scan tells it
+	var after int64
+	w.betweenReads = func() { // the founder decides task 1 after the items were read and before the view is
+		w.betweenReads = nil
+		exec(t, d, "DELETE FROM task_turns WHERE task_id = 1")
+		exec(t, d, "INSERT INTO events(ts, agent, kind, payload) VALUES(5, 'p1', 'task_verdict', '{\"task_id\":1,\"verdict\":\"ok\"}')")
+		e, err := l.Append(stream.Entry{Topic: "tasks", Type: "task.changed", Data: map[string]any{}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		after = e.Cursor
+	}
+	if _, err := l.Append(stream.Entry{Topic: "tasks", Type: "task.changed", Data: map[string]any{}}); err != nil {
+		t.Fatal(err)
+	}
+	began, err := l.Newest()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := w.Scan(d, l.Append); err != nil {
+		t.Fatal(err)
+	}
+	if after == 0 {
+		t.Fatal("the decision was never made")
+	}
+	got, err := l.Since(0, []string{"for_you"}, "", 100)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var change map[string]any
+	for _, e := range got {
+		var data struct{ Requests map[string]any }
+		if err := json.Unmarshal(e.Data, &data); err != nil {
+			t.Fatal(err)
+		}
+		if data.Requests != nil {
+			change = data.Requests
+		}
+	}
+	if change == nil {
+		t.Fatal("no change told")
+	}
+	if at := int64(change["at"].(float64)); at < began || at >= after {
+		t.Fatalf("change at %d, want the cursor the scan began at (%d), before the decision's event %d", at, began, after)
+	}
+	view := change["view"].(map[string]any)
+	inTurn := false
+	for _, k := range view["order"].(map[string]any)["turn"].([]any) {
+		inTurn = inTurn || k == "t1"
+	}
+	decided, _ := json.Marshal(view["decided"])
+	if inTurn && strings.Contains(string(decided), `"id":1,`) {
+		t.Fatalf("task 1 is in the turn and decided at once: %s", decided)
 	}
 }

@@ -4136,6 +4136,10 @@
        "rows",
        "counts"
       ]
+     },
+     "at": {
+      "type": "integer",
+      "description": "The stream cursor of the moment the change was read at; a client whose own read began at or after it already has what it says. Absent on a daemon that does not say: the event's own cursor stands then."
      }
     },
     "required": [

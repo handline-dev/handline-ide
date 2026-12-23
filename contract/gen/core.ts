@@ -835,6 +835,8 @@ export type RequestsChange = {
     decided?: RequestsDecision[];
     decided_more?: boolean;
   };
+  /** The stream cursor of the moment the change was read at; a client whose own read began at or after it already has what it says. Absent on a daemon that does not say: the event's own cursor stands then. */
+  at?: number;
 };
 
 /** The macOS permission windows one command of an agent raised on a machine, while one is up and after. macOS alone answers such a window, on the machine it is on; the daemon reads that a window was asked for, by which process, and how it went from that machine's tccd log and window list, and says which agent's command it was. It is not a Prompt: it has no choices, and prompt.answer never reaches it. */

@@ -1,6 +1,7 @@
 package watcher
 
 import (
+	"context"
 	"database/sql"
 	"fmt"
 	"maps"
@@ -28,6 +29,9 @@ type ForYou struct {
 	asked map[string]map[string]string         // by person: their question on each task item seen
 	view  map[string]string                    // by person: reads.Env.RequestsViewKey
 	sent  map[string]map[string]any            // by person: the answer the last RequestsChange led to
+	snap  reads.Snapshot                       // one scan of a person reads from one moment of the board
+	// betweenReads is a test hook: it runs after the items are read and before the view is.
+	betweenReads func()
 }
 
 // ForYouSignature says how many deferrals, of every person, have run out their time and how many dated asks' days have come: the database
@@ -91,28 +95,51 @@ func (w *ForYou) Scan(_ *sql.DB, emit Emit) error {
 
 // scan tells person's changes, and says whether a task came to wait on them or stopped.
 func (w *ForYou) scan(person string, emit Emit) (bool, error) {
-	items, _, err := w.Reads.For(person).ForYou()
-	if err != nil {
-		return false, err
-	}
-	now := map[string]map[string]any{}
-	for _, it := range items {
-		if it["later"] == nil {
-			now[fmt.Sprint(it["kind"], "\x00", it["id"])] = it
+	var items []map[string]any
+	var now map[string]map[string]any
+	var asked map[string]string
+	var view string
+	var reqs map[string]any
+	var at int64
+	// the view key and the requests it leads to come from the same moment as the items, and the change says which moment: a client
+	// whose read began after it is not laid over by a change that is older than its answer
+	err := w.snap.Read(w.Reads.DB, func(q *sql.DB, cursor int64) error {
+		at = cursor
+		r := *w.Reads
+		r.DB = q
+		env := r.For(person)
+		var err error
+		if items, _, err = env.ForYou(); err != nil {
+			return err
 		}
-	}
-	asked := map[string]string{}
-	for k, it := range now {
-		if it["kind"] == "task" {
-			var q string
-			err := w.Reads.DB.QueryRow("SELECT "+db.TurnAskSQL("u")+" FROM task_turns u WHERE task_id = ? AND agent = ?", it["id"], person).Scan(&q)
-			if err != nil && err != sql.ErrNoRows {
-				return false, err
+		now = map[string]map[string]any{}
+		for _, it := range items {
+			if it["later"] == nil {
+				now[fmt.Sprint(it["kind"], "\x00", it["id"])] = it
 			}
-			asked[k] = q
 		}
-	}
-	view, err := w.Reads.For(person).RequestsViewKey(items)
+		asked = map[string]string{}
+		for k, it := range now {
+			if it["kind"] == "task" {
+				var q string
+				err := r.DB.QueryRowContext(context.Background(), "SELECT "+db.TurnAskSQL("u")+" FROM task_turns u WHERE task_id = ? AND agent = ?", it["id"], person).Scan(&q)
+				if err != nil && err != sql.ErrNoRows {
+					return err
+				}
+				asked[k] = q
+			}
+		}
+		if w.betweenReads != nil {
+			w.betweenReads()
+		}
+		if view, err = env.RequestsViewKey(items); err != nil {
+			return err
+		}
+		if _, looked := w.seen[person]; looked && view != w.view[person] {
+			reqs, err = env.RequestsNow(items)
+		}
+		return err
+	})
 	if err != nil {
 		return false, err
 	}
@@ -130,11 +157,11 @@ func (w *ForYou) scan(person string, emit Emit) (bool, error) {
 		if len(told) == 0 {
 			told = append(told, stream.Entry{Topic: "for_you", Type: "for_you.changed", Title: "requests changed", Agent: person, Data: map[string]any{}})
 		}
-		reqs, err := w.Reads.For(person).RequestsNow(items)
-		if err != nil {
-			return false, err
+		change := requestsChange(w.sent[person], reqs)
+		if at > 0 { // no cursor (an in-memory board): the client falls back to the entry's own
+			change["at"] = at
 		}
-		told[len(told)-1].Data.(map[string]any)["requests"] = requestsChange(w.sent[person], reqs)
+		told[len(told)-1].Data.(map[string]any)["requests"] = change
 		w.sent[person] = reqs
 	}
 	w.seen[person], w.asked[person], w.view[person] = now, asked, view

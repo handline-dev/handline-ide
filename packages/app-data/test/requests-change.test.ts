@@ -93,3 +93,11 @@ it('an answer read at or after the event keeps what it read', () => {
   apply(change(), 5);
   expect(titles(qc.getQueryData<ReturnType<typeof view>>(viewKey())!.turn)).toEqual(['one', 'two']);
 });
+
+it('a change read at a moment before an answer keeps that answer, though its event came after it', () => {
+  qc.setQueryData(viewKey(), view({ cursor: 7 }));
+  applyEvent({ qc, d: D, me: 'me', author: 'me', now: 't' }, event({ ...change(), at: 4 }, 9)); // the event is at 9; the change was read at 4, before the answer's 7
+  expect(titles(qc.getQueryData<ReturnType<typeof view>>(viewKey())!.turn)).toEqual(['one', 'two']);
+  applyEvent({ qc, d: D, me: 'me', author: 'me', now: 't' }, event({ ...change(), at: 8 }, 9));
+  expect(titles(qc.getQueryData<ReturnType<typeof view>>(viewKey())!.turn)).toEqual(['two', 'three']);
+});
