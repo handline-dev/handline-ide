@@ -29,11 +29,11 @@ export const HungTab = lazy(() => import('#src/town/HungTab.tsx').then((m) => ({
 const Still = lazy(() => import('#src/town/PlaceStill.tsx').then((m) => ({ default: m.PlaceStill })));
 
 /** Where what an agent asks to hang will hang, drawn on the card that asks: nothing with no place for it, or when it cannot be drawn. */
-export function PlaceStill({ hang }: { hang: NonNullable<Proposal['hang']> }) {
+export function PlaceStill({ hang, large, onToggle }: { hang: NonNullable<Proposal['hang']>; large: boolean; onToggle: () => void }) {
   if (!hang.place) return null;
   return (
-    <Boundary loading={<StillLoading />} failed={() => null}>
-      <Still hang={hang} />
+    <Boundary loading={<StillLoading large={large} />} failed={() => null}>
+      <Still hang={hang} large={large} onToggle={onToggle} />
     </Boundary>
   );
 }

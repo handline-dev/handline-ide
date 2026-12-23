@@ -2,7 +2,6 @@
 // context of its own (officeGL.ts) and kept as a picture. One is drawn at a time and its context let go, so many cards hold none.
 import type { Proposal } from '@handline/client';
 import { footprintOf } from '#src/town/arrange.ts';
-import { seatedOf } from '#src/town/Cast.tsx';
 import { nextPiece, withOp } from '#src/town/laid.ts';
 import type { House } from '#src/town/model.ts';
 import { screenKind } from '#src/town/monitors.tsx';
@@ -80,7 +79,9 @@ function imageOf({ drawn, house, box, evening }: { drawn: Drawn; house: House; b
     ratio: 1,
     origin: [0, 0],
     canvas: [w, h],
-    ...seatedOf(drawn),
+    // Nobody is drawn: the thing is what the still is of, and no one stands over it.
+    sprites: [],
+    shadows: [],
     screens: drawn.screens.map((s) => ({ ...s, kind: kinds.get(s.key) ?? 'scroll', frame: 0 })),
     // The front wall hides neither who sits behind it nor the thing.
     seeThrough: front.people.length > 0 || touches(front.top, box),

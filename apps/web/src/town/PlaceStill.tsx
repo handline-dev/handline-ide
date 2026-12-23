@@ -1,9 +1,9 @@
 // Where a thing an agent asks to hang will hang: a still of the office round its place, the thing drawn there with an amber ring round it,
-// for the card that asks (mode.tsx PlaceStill). Pressed, it opens large. Look only.
+// for the card that asks (mode.tsx PlaceStill). Pressed, it opens large in place. Look only.
 import { saidNo, useAgents, useRead, useRequests } from '@handline/app-data';
+import { Maximize2, Minimize2 } from 'lucide-react';
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
-import { Names, OFFICE_SCALE } from '#src/town/Cast.tsx';
-import { useCrowd } from '#src/town/crowd.ts';
+import { OFFICE_SCALE } from '#src/town/Cast.tsx';
 import { useEvening } from '#src/town/daylight.ts';
 import { wholePixels } from '#src/town/gl.ts';
 import { useHungArt } from '#src/town/hungArt.tsx';
@@ -14,12 +14,8 @@ import { useKeptOffice } from '#src/town/officeKept.ts';
 import { useScreenRatio } from '#src/town/officeView.tsx';
 import { EVENING_YARD, lawnAt, NAME_INK } from '#src/town/palette.ts';
 import { SLAB } from '#src/town/room.ts';
-import { OfficeNow } from '#src/town/spots.ts';
 import { hungAt, stillOf, type Hang, type Still } from '#src/town/still.ts';
-import { StillLoading, STILL_SIZE } from '#src/town/StillLoading.tsx';
-import { inPane, type Pair } from '#src/town/zoom.ts';
-import { Button } from '#src/ui/Button.tsx';
-import { ModalFrame, modalText, openModal } from '#src/ui/modal.tsx';
+import { StillLoading, stillSize } from '#src/town/StillLoading.tsx';
 import { useSize } from '#src/ui/useSize.ts';
 
 /** How long the still waits for the pictures on the office's easels; one that does not come leaves its easel bare. */
@@ -79,20 +75,37 @@ function useStill(hang: Hang) {
   return { still: none ? null : made?.place === place ? made.still : undefined, readers };
 }
 
-/** The office of `still` round the thing, as big as Town shows it, filling the box it is in: its lawn, its names, the ring round the
- *  thing. */
-function Round({ still: { src, office, drawn, box } }: { still: Still }) {
+/** Where on the picture's height the thing stands. */
+const SPOT_AT = 0.45;
+
+/** The thing's name the way the page is known: its title, else the file's name, else its address without the scheme. */
+function nameOf(hang: Hang): string {
+  return hang.title?.trim() || hang.file?.name || hang.ref.replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, '');
+}
+
+/** The site an address is on; empty for a picture or a file. */
+function siteOf(hang: Hang): string {
+  if (hang.kind !== 'link' && hang.kind !== 'page') return '';
+  try {
+    return new URL(hang.ref).hostname.replace(/^www\./, '');
+  } catch {
+    return '';
+  }
+}
+
+/** The office of `still` round the thing, filling the box it is in, the thing centred with its ring and `label` above it; nobody is
+ *  drawn in it. `near`: seen from further off, for a thumbnail. */
+function Round({ still: { src, drawn, box }, label, near }: { still: Still; label: string; near: boolean }) {
   const ref = useRef<HTMLSpanElement>(null);
   const [pw, ph] = useSize(ref, (el) => [el.clientWidth, el.clientHeight] as const, [0, 0] as const);
   const screen = useScreenRatio();
-  const scale = wholePixels(OFFICE_SCALE, screen, 'nearest');
-  const crowd = useCrowd();
+  const whole = wholePixels(OFFICE_SCALE, screen, 'nearest');
+  const scale = near ? whole / 2 : whole;
   const evening = useEvening();
   const { floor } = drawn.stage;
-  // The thing in the middle, moved the least so the room fills the box it is in, on a whole screen pixel so the pixel art stays sharp.
-  const o: Pair = [pw / 2 - (box.x + box.w / 2) * scale, ph / 2 - (box.y + box.h / 2) * scale];
-  const at = inPane({ o, size: [drawn.w, drawn.h], pane: [pw, ph], scale, shape: drawn.shape });
-  const [left, top] = at.map((v) => Math.round(v * screen) / screen);
+  // The thing at the middle, a little above the centre so the room under it shows, on a whole screen pixel so the pixel art stays sharp.
+  const o = [pw / 2 - (box.x + box.w / 2) * scale, ph * (near ? 0.6 : SPOT_AT) - (box.y + box.h / 2) * scale] as const;
+  const [left, top] = o.map((v) => Math.round(v * screen) / screen);
   return (
     <span
       ref={ref}
@@ -109,11 +122,6 @@ function Round({ still: { src, office, drawn, box } }: { still: Still }) {
           className="absolute top-0 left-0 max-w-none"
           style={{ width: drawn.w * scale, height: drawn.h * scale, imageRendering: 'pixelated' }}
         />
-        <OfficeNow value={office}>
-          <Layer drawn={drawn} scale={scale}>
-            <Names drawn={drawn} crowd={crowd} scale={scale} hires={false} />
-          </Layer>
-        </OfficeNow>
         <span
           className="absolute block rounded-md border-2 border-waiting"
           style={{
@@ -124,36 +132,55 @@ function Round({ still: { src, office, drawn, box } }: { still: Still }) {
             boxShadow: RING_EDGE,
           }}
         />
+        <span
+          className="absolute z-10 flex max-w-60 -translate-x-1/2 -translate-y-full items-center gap-1.5 rounded-md bg-fg px-2 py-0.5 text-xs whitespace-nowrap text-bg"
+          style={{ left: (box.x + box.w / 2) * scale, top: box.y * scale - RING_GAP - 4 }}
+        >
+          <span className="size-2.5 shrink-0 rounded-xs bg-accent" />
+          <span className="truncate">{label}</span>
+        </span>
       </span>
     </span>
   );
 }
 
-/** The still small, as a picture's thumbnail is: a skeleton while it is drawn, nothing when it cannot be. */
-export function PlaceStill({ hang }: { hang: Hang }) {
+/** The still of the place a thing will hang: small, as a picture's thumbnail is, to press and enlarge in place to the card's width; a
+ *  skeleton while it is drawn, nothing when it cannot be. `large`: the choice, kept by the card. */
+export function PlaceStill({ hang, large, onToggle }: { hang: Hang; large: boolean; onToggle: () => void }) {
   const { still, readers } = useStill(hang);
-  const where = hang.where ?? 'Where it hangs';
-  const openLarge = (of: Still) =>
-    void openModal<void>((close) => (
-      <ModalFrame title={where} size="wide" footer={<Button onClick={() => close()}>{modalText.close}</Button>}>
-        <div className="overflow-hidden rounded-lg border border-border" style={{ height: `min(65vh, ${of.drawn.h}px)` }}>
-          <Round still={of} />
-        </div>
-      </ModalFrame>
-    ));
+  const name = nameOf(hang);
+  const site = siteOf(hang);
   return (
     <>
       {readers}
-      {still === undefined && <StillLoading />}
-      {still && (
+      {still === undefined && <StillLoading large={large} />}
+      {still && !large && (
         <button
           type="button"
-          onClick={() => openLarge(still)}
-          title={where}
-          className={`${STILL_SIZE} overflow-hidden border border-border outline-none focus-visible:ring-2 focus-visible:ring-accent`}
+          onClick={onToggle}
+          aria-label="Enlarge"
+          title={hang.where ?? 'Where it hangs'}
+          className={`${stillSize(false)} group relative shrink-0 overflow-hidden border border-border outline-none focus-visible:ring-2 focus-visible:ring-accent`}
         >
-          <Round still={still} />
+          <Round still={still} label={name} near />
+          <span className="absolute top-1 right-1 grid size-6 place-items-center rounded-md bg-bg/80 text-fg">
+            <Maximize2 size={12} aria-hidden />
+          </span>
         </button>
+      )}
+      {still && large && (
+        <div className={`${stillSize(true)} relative overflow-hidden border border-border`}>
+          <Round still={still} label={site && hang.title?.trim() ? `${name} · ${site}` : name} near={false} />
+          {hang.where && <span className="absolute bottom-2 left-2 rounded-md bg-bg/80 px-2 py-1 text-xs text-fg">{hang.where}</span>}
+          <button
+            type="button"
+            onClick={onToggle}
+            aria-label="Shrink"
+            className="absolute right-2 bottom-2 grid size-7 place-items-center rounded-md bg-bg/80 text-fg outline-none focus-visible:ring-2 focus-visible:ring-accent"
+          >
+            <Minimize2 size={12} aria-hidden />
+          </button>
+        </div>
       )}
     </>
   );

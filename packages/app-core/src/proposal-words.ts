@@ -139,7 +139,7 @@ export function decidedTitle(
   return plain(proposalTitle(p, nameOf, { teamOf }));
 }
 
-const HANG = { link: 'Link', page: 'Page', picture: 'Picture', file: 'File' } as const;
+const HANG = { link: 'Page', page: 'Page', picture: 'Picture', file: 'File' } as const;
 
 type Hang = { kind: keyof typeof HANG; ref: string; title?: string; file?: { name: string }; place_error?: string };
 

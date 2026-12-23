@@ -205,7 +205,7 @@ test('a hang is said by its whole address, or by the name of its file while that
     return { what, to, title };
   };
   const url = 'https://example.com/board?view=all#top';
-  assert.deepEqual(said({ kind: 'link', ref: url, title: 'Board' }), { what: 'Link', to: url, title: 'Board' });
+  assert.deepEqual(said({ kind: 'link', ref: url, title: 'Board' }), { what: 'Page', to: url, title: 'Board' });
   assert.deepEqual(said({ kind: 'page', ref: '/usage', title: 'Usage' }), { what: 'Page', to: '/usage', title: 'Usage' });
   assert.deepEqual(said({ kind: 'picture', ref: 'a1', title: 'Use', file: { name: 'usage.png' } }), {
     what: 'Picture',

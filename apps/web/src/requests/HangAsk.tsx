@@ -2,25 +2,31 @@
 // the thing when that says more, where it will hang, and the picture beside a still of that place.
 import { hangRow } from '@handline/app-core/requests';
 import type { Proposal } from '@handline/client';
-import { Building2, TriangleAlert } from 'lucide-react';
+import { useKept } from '@handline/app-react';
+import { ArrowUpRight, TriangleAlert } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { MessageImages } from '#src/chat/MessageImages.tsx';
 import { useCluster, spaceOf } from '#src/connection/clusters.tsx';
 import { setAppMode, useInTown } from '#src/layout/appMode.ts';
 import { PlaceStill, seekInTown } from '#src/town/mode.tsx';
 
+/** The still starts small; a person's choice of large is kept. */
+const SMALL_FIRST = false;
+
 export function HangAsk({ p, hang }: { p: Proposal; hang: NonNullable<Proposal['hang']> }) {
   const { what, to, title, noPlace, moved, refused } = hangRow(hang, p.state === 'open' ? p.error : null);
   const lost = (hang.kind === 'picture' || hang.kind === 'file') && !hang.file;
   const picture = hang.kind === 'picture' ? hang.file : undefined;
-  return (
-    <div className="flex flex-col">
+  // Small first, beside the rows; the choice to see it large is kept for the next card.
+  const [large, setLarge] = useKept('hang-still:large', SMALL_FIRST);
+  const rows = (
+    <div className="flex min-w-0 flex-1 flex-col">
       <Line what={what}>
         {to}
         {lost && <span className="text-muted"> · Not kept</span>}
       </Line>
       {title && <Line what="Title">{title}</Line>}
-      {hang.place && (
+      {hang.place && !large && (
         <Line what="Where">
           {hang.where}
           {moved && (
@@ -31,6 +37,11 @@ export function HangAsk({ p, hang }: { p: Proposal; hang: NonNullable<Proposal['
           )}
         </Line>
       )}
+      {hang.place && large && moved && (
+        <Line what="Where">
+          <Warn>{moved}</Warn>
+        </Line>
+      )}
       {noPlace && (
         <Line what="Where">
           <span className="flex flex-wrap items-center gap-x-3">
@@ -39,10 +50,30 @@ export function HangAsk({ p, hang }: { p: Proposal; hang: NonNullable<Proposal['
           </span>
         </Line>
       )}
-      {(picture || hang.place) && (
-        <div className="flex flex-wrap gap-3 py-1 empty:hidden">
-          {picture && <MessageImages images={[{ id: picture.id, name: picture.name, mime: picture.mime }]} />}
-          <PlaceStill hang={hang} />
+      {hang.place && !large && (
+        <div className="py-1">
+          <OpenTown workspace={hang.workspace} />
+        </div>
+      )}
+    </div>
+  );
+  const still = hang.place ? <PlaceStill hang={hang} large={large} onToggle={() => setLarge(!large)} /> : null;
+  return (
+    <div className="flex flex-col">
+      {picture && (
+        <div className="py-1">
+          <MessageImages images={[{ id: picture.id, name: picture.name, mime: picture.mime }]} />
+        </div>
+      )}
+      {large ? (
+        <>
+          {rows}
+          {still}
+        </>
+      ) : (
+        <div className="flex items-start gap-3">
+          {still}
+          {rows}
         </div>
       )}
       {refused && <p className="py-1 text-danger">{refused}</p>}
@@ -61,8 +92,8 @@ function OpenTown({ workspace }: { workspace: string }) {
   };
   return (
     <button type="button" onClick={open} className="flex items-center gap-1 text-accent hover:underline">
-      <Building2 size={14} aria-hidden />
-      Open Town
+      Open in Town
+      <ArrowUpRight size={14} aria-hidden />
     </button>
   );
 }
