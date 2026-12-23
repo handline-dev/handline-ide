@@ -31,3 +31,33 @@ func TestSandboxProfileRejectsUnsafePaths(t *testing.T) {
 		}
 	}
 }
+
+func TestSandboxProfileDeniesMachExceptUsersAndLaunchers(t *testing.T) {
+	profile, err := SandboxProfile(SandboxPaths{Worktree: "/w", GitDir: "/g", Cache: "/c", Socket: "/s"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"(deny mach-lookup)", `(allow mach-lookup (global-name "com.apple.system.opendirectoryd.libinfo"))`,
+		`(literal "/usr/bin/security")`, `(literal "/usr/bin/open")`, `(literal "/usr/bin/osascript")`, `(subpath "/Applications/Handline.app/Contents/MacOS")`} {
+		if !strings.Contains(profile, want) {
+			t.Fatalf("profile missing %s", want)
+		}
+	}
+	if strings.Contains(profile, "securityd") || strings.Contains(profile, "SecurityServer") {
+		t.Fatal("the Keychain service is named in the profile")
+	}
+}
+
+func TestSandboxProfileDeniesGitMetadataOfWorktreeAndRepository(t *testing.T) {
+	profile, err := SandboxProfile(SandboxPaths{Worktree: "/w", GitDir: "/r/.git/worktrees/w", CommonDir: "/r/.git", Cache: "/c", Socket: "/s"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{`(literal "/w/.git")`, `(literal "/r/.git/worktrees/w/config.worktree")`, `(literal "/r/.git/worktrees/w/commondir")`, `(literal "/r/.git/worktrees/w/gitdir")`,
+		`(subpath "/r/.git/worktrees/w/hooks")`, `(subpath "/r/.git/worktrees/w/info")`, `(literal "/r/.git/config")`, `(subpath "/r/.git/hooks")`, `(subpath "/r/.git/info")`,
+		`(regex #"^/r/[.]git/worktrees/[^/]+/(gitdir$|`, `(regex #"^/r/[.]git/modules/.*/(config$|hooks(/.*)?$)")`} {
+		if !strings.Contains(profile, want) {
+			t.Fatalf("profile missing %s", want)
+		}
+	}
+}

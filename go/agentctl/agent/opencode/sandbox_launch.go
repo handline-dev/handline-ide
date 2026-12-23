@@ -77,7 +77,7 @@ func NewSandboxedCommand(executable string, launch SandboxLaunch, instructions s
 			domains = append(domains, host)
 		}
 	}
-	paths := SandboxPaths{Worktree: launch.Worktree, GitDir: launch.GitDir, Cache: launch.Cache, Socket: launch.Socket, DenyPorts: ports,
+	paths := SandboxPaths{Worktree: launch.Worktree, GitDir: launch.GitDir, CommonDir: commonGitDir(launch.GitDir), Cache: launch.Cache, Socket: launch.Socket, DenyPorts: ports,
 		ReadDirs:  append([]string{opencodeDirs["config"], opencodeDirs["data"], opencodeDirs["state"], opencodeDirs["cache"], filepath.Join(home, ".config", "git")}, launch.ReadAllow...),
 		WriteDirs: append([]string{opencodeDirs["data"], opencodeDirs["state"], opencodeDirs["cache"]}, launch.AllowWrite...),
 		ReadFiles: []string{filepath.Join(home, ".gitconfig")}, Config: instructions}
@@ -124,7 +124,7 @@ func resolveAll(paths *SandboxPaths) error {
 			(*list)[index] = resolved
 		}
 	}
-	for _, path := range []*string{&paths.Worktree, &paths.GitDir, &paths.Cache, &paths.Config, &paths.Socket} {
+	for _, path := range []*string{&paths.Worktree, &paths.GitDir, &paths.CommonDir, &paths.Cache, &paths.Config, &paths.Socket} {
 		if *path == "" {
 			continue
 		}
@@ -143,4 +143,31 @@ func listenerSnapshot() ([]int, error) {
 		return nil, errors.New("cannot list listening ports")
 	}
 	return ListenerPorts(bytes.NewReader(out))
+}
+
+// commonGitDir is the repository's own git directory when the session's is a linked worktree's: its objects and refs are there, so the
+// session needs it to commit, and its config and hooks are denied. A linked worktree's directory names it in its commondir file, as git
+// reads it; "" for a plain repository, whose git directory is its own.
+func commonGitDir(gitDir string) string {
+	raw, err := os.ReadFile(filepath.Join(gitDir, "commondir"))
+	if err != nil {
+		return ""
+	}
+	common := strings.TrimSpace(string(raw))
+	if common == "" {
+		return ""
+	}
+	if !filepath.IsAbs(common) {
+		common = filepath.Join(gitDir, common)
+	}
+	if resolved, err := filepath.EvalSymlinks(gitDir); err == nil {
+		gitDir = resolved
+	}
+	if resolved, err := filepath.EvalSymlinks(common); err == nil {
+		common = resolved
+	}
+	if common == gitDir {
+		return ""
+	}
+	return common
 }
