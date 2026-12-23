@@ -142,3 +142,24 @@ func runnerLoginRig(t *testing.T) (*Parts, string, *nodes.Registry) {
 	})
 	return p, home, reg
 }
+
+// A login that moves asks the tick loop for a reconcile sweep at once, so an agent stalled on that login is lifted without waiting for
+// the next tick; asking twice is one sweep.
+func TestAMovedLoginAsksForASweepBetweenTicks(t *testing.T) {
+	p, _, _ := termTickRig(t)
+	p.RefreshSeatsOn("main")
+	p.seats.Wait()
+	select {
+	case <-p.wake:
+	default:
+		t.Fatal("no sweep was asked for")
+	}
+	p.WakeSweep()
+	p.WakeSweep()
+	<-p.wake
+	select {
+	case <-p.wake:
+		t.Fatal("two asks made two sweeps")
+	default:
+	}
+}

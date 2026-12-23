@@ -371,6 +371,9 @@ func (d *Daemon) wireHooks() {
 		}
 		if kind == "StopFailure" {
 			noteRefusal(db, cfg.Home, agent, cfg.Log)
+			if act := d.env().ActNow; act != nil { // its login or billing stall is decided now, not at the next tick
+				act(agent)
+			}
 		}
 	}
 }

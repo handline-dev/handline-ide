@@ -87,6 +87,7 @@ type Parts struct {
 	awake    *keepawake.Holder
 	plans    []*subscriptions.Env                     // each tick's subscriptions pass, whose plan question runs off it
 	polls    []*usagepoll.Poller                      // each tick's usage read, which runs off it
+	wake     chan struct{}                            // asks the tick loop for a reconcile sweep between ticks (WakeSweep)
 	acts     *tick.Acts                               // agents the tick loop supervises at once between ticks (ActNow)
 	held     atomic.Pointer[proposalwrites.HeldPorts] // the tick's session calls for a held roster change, once Tick has built them
 	seats    sync.WaitGroup                           // the views RefreshSeatsOn is storing
@@ -126,7 +127,7 @@ type Telling interface {
 // New builds the parts. The daemon fills in what only it knows when it starts (the database and the telling).
 func New(cfg Config) *Parts {
 	p := &Parts{Locks: &lifecycle.AgentLocks{}, log: cfg.Log, home: cfg.Home, notified: cfg.NotifiedNeedsYou, turns: cfg.Turns,
-		awake: &keepawake.Holder{Log: func(s string) { cfg.Log("%s", s) }}, acts: tick.NewActs()}
+		awake: &keepawake.Holder{Log: func(s string) { cfg.Log("%s", s) }}, acts: tick.NewActs(), wake: make(chan struct{}, 1)}
 	if cfg.DB != nil {
 		p.Bind(cfg.DB, nil)
 	}
@@ -141,6 +142,14 @@ func (p *Parts) ActNow(agents ...string) {
 	p.acts.Add(agents...)
 }
 
+// WakeSweep has the tick loop run its reconcile sweep now, between ticks; one already asked for is enough.
+func (p *Parts) WakeSweep() {
+	select {
+	case p.wake <- struct{}{}:
+	default:
+	}
+}
+
 // RefreshView stores agent's view now, not at the next tick: its prompt opened or went. Nothing before the tick is built.
 func (p *Parts) RefreshView(agent string) {
 	if v := p.view.Load(); v != nil {
@@ -152,6 +161,7 @@ func (p *Parts) RefreshView(agent string) {
 // wait for (AgentView.seat_wait) may have changed. It does not wait for them: a view may ask a runner over the link whose heartbeat told
 // of the login, which answers nothing until that heartbeat is handled.
 func (p *Parts) RefreshSeatsOn(account string) {
+	p.WakeSweep() // a login that ended lifts its agents' stall now, not at the next tick
 	p.seats.Go(func() {
 		seats, err := team.SeatsOn(p.db, account)
 		if err != nil {

@@ -77,15 +77,9 @@ func (p *Parts) Tick(cfg Config, tc TickConfig) *Tick {
 	tu := tickUsage{p: p, u: uenv, roster: lc.roster}
 	view := p.agentView(cfg, tc.Terminals, tu)
 	p.view.Store(view)
-	wake := make(chan struct{}, 1)
 	if cfg.Turns != nil && tc.Terminals {
 		cfg.Turns.OnChange(view.RefreshOne)
-		cfg.Turns.OnEnd(p.sessionPid, func(string) {
-			select {
-			case wake <- struct{}{}:
-			default:
-			}
-		})
+		cfg.Turns.OnEnd(p.sessionPid, func(string) { p.WakeSweep() })
 	}
 	agents := func() []string { return p.tickAgents(tc.Terminals) }
 	logins := loginRecovery{accounts: team.Accounts{Home: home}, nodes: cfg.Nodes}
@@ -178,7 +172,7 @@ func (p *Parts) Tick(cfg Config, tc TickConfig) *Tick {
 			cfg.Log("memory dream %s: %v", person, err)
 		}
 	}
-	loop := &tick.Loop{Tick: t, Log: logLine, Stop: tc.Stop, Why: tc.Why, Dev: dev, Wake: wake, Act: p.acts, Housekeeping: []tick.NamedSweep{
+	loop := &tick.Loop{Tick: t, Log: logLine, Stop: tc.Stop, Why: tc.Why, Dev: dev, Wake: p.wake, Act: p.acts, Housekeeping: []tick.NamedSweep{
 		{Name: "agent looks", Run: func(q db.Q, _ int64) error { return team.AssignLooks(q) }},
 		{Name: "office desks", Run: func(_ db.Q, now int64) error { return office.FillDesks(q, now) }},
 		{Name: "fd check", Run: func(db.Q, int64) error { fds.Check(); return nil }},

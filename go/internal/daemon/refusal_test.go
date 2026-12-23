@@ -47,3 +47,19 @@ func refusedBy(t *testing.T, d db.Q, model string) map[string]bool {
 	}
 	return got
 }
+
+// A turn that ends on a failure has its agent supervised at once, so its login or billing stall is decided now and not at the next tick;
+// a turn that ends well is left to the tick.
+func TestAFailedTurnHasItsAgentSupervisedAtOnce(t *testing.T) {
+	d := startNet(t)
+	var acted []string
+	d.env().ActNow = func(agents ...string) { acted = append(acted, agents...) }
+	d.hooks.TurnEnded("a", "Stop")
+	if len(acted) != 0 {
+		t.Fatalf("a good turn asked for supervision: %v", acted)
+	}
+	d.hooks.TurnEnded("a", "StopFailure")
+	if len(acted) != 1 || acted[0] != "a" {
+		t.Fatalf("acted on %v", acted)
+	}
+}
