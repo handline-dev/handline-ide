@@ -4,6 +4,7 @@ import * as ImagePicker from 'expo-image-picker';
 import { useEffect } from 'react';
 import { ActionSheetIOS } from 'react-native';
 import { atMost, MAX_PER_MESSAGE, takeKept, useData, useDraftOwnership, useImageDrafts, type ImageSource } from '@handline/app-data';
+import type { DroppedFile } from '#link';
 import { blobAt, dataUriOf } from '#src/port.ts';
 import { notice } from '#src/ui/toasts.ts';
 
@@ -43,6 +44,10 @@ const added = async (a: ImagePicker.ImagePickerAsset): Promise<Added> => {
   return { blob: new File([await blobAt(a.uri)], name, { type: mime }), name, mime, preview: a.uri };
 };
 
+const takers = new Map<string, (files: DroppedFile[]) => void>();
+/** Pictures dragged onto the screen of the box named `name`. */
+export const dropInto = (name: string, files: DroppedFile[]) => takers.get(name)?.(files);
+
 /** Says that a message carries too many pictures. */
 export const tellTooMany = () => notice(atMost('images'));
 
@@ -66,6 +71,30 @@ export function usePictures(name: string) {
     // The restore runs once for a box.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [box, daemon]);
+  const take = async (files: DroppedFile[]) => {
+    const room = MAX_PER_MESSAGE - up.now();
+    if (room <= 0) return tellTooMany();
+    try {
+      const list = await Promise.all(
+        files.slice(0, room).map(async (f) => ({
+          blob: new File([await blobAt(f.uri)], f.name, { type: f.mime }),
+          name: f.name,
+          mime: f.mime,
+          preview: f.uri,
+        })),
+      );
+      up.add(list);
+      if (files.length > room) tellTooMany();
+    } catch (e) {
+      notice(e instanceof Error ? e.message : String(e));
+    }
+  };
+  useEffect(() => {
+    takers.set(name, (files) => void take(files));
+    return () => void takers.delete(name);
+    // `take` reads the draft count through `up.now()`, which is live.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [name]);
   return {
     drafts: up.drafts,
     ids: up.ids,

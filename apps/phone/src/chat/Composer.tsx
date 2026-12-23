@@ -1,6 +1,7 @@
 import { ArrowUp, Plus, RotateCw, Square, X } from 'lucide-react-native';
 import { useEffect, type ReactNode } from 'react';
 import { ActivityIndicator, Image, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import Animated, { FadeIn, FadeOut, LinearTransition } from 'react-native-reanimated';
 import { useDraft } from '@handline/app-data';
 import { tellTooMany, usePictures } from '#src/chat/pictures.ts';
 import { RoundButton } from '#src/ui/Button.tsx';
@@ -74,11 +75,15 @@ export function Composer(p: Props) {
     <View style={[s.bar, { borderColor: theme.line, backgroundColor: theme.bg }, flush && s.flush]}>
       {above}
       {pictures.drafts.length > 0 && (
-        <ScrollView horizontal keyboardShouldPersistTaps="always" contentContainerStyle={s.pictures}>
-          {pictures.drafts.map((d) => (
-            <Picture key={d.key} draft={d} retry={() => pictures.retry(d.key)} remove={() => pictures.remove(d.key)} />
-          ))}
-        </ScrollView>
+        <Animated.View entering={FadeIn} exiting={FadeOut}>
+          <ScrollView horizontal keyboardShouldPersistTaps="always" contentContainerStyle={s.pictures}>
+            {pictures.drafts.map((d) => (
+              <Animated.View key={d.key} entering={FadeIn} exiting={FadeOut} layout={LinearTransition}>
+                <Picture draft={d} retry={() => pictures.retry(d.key)} remove={() => pictures.remove(d.key)} />
+              </Animated.View>
+            ))}
+          </ScrollView>
+        </Animated.View>
       )}
       {sendAs ? (
         <>

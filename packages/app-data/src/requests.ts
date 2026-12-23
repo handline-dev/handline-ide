@@ -46,6 +46,8 @@ export function useRequests() {
     // An older answer to the same task gives way to the one on its way.
     decided: [...given, ...(v?.decided ?? []).filter((d) => !given.some((g) => g.task?.id === d.task?.id))],
     decidedMore: v?.decided_more ?? false,
+    /** More decisions were asked for and have not come yet. */
+    loadingMore: view.isPlaceholderData,
     count: (v?.counts.turn ?? 0) - given.length,
     by,
     /** `count` by workspace key; a workspace missing has none. */

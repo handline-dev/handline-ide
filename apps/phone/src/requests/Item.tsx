@@ -80,7 +80,9 @@ function useHeader(p: RequestsViewRow | null, proposal: Proposal | undefined) {
   const team = dir.workspaces.find((w) => w.key === home)?.name;
   const line = at ? [team, agoOrDate(at, now)].filter(Boolean).join(' · ') : '';
   useLayoutEffect(() => {
-    nav.setOptions({ headerTitle: () => <HeaderAgent who={who} line={line} /> }); // the options of the stack's screen, which the app's list of screens does not type
+    nav.setOptions({
+      headerTitle: () => <HeaderAgent who={who} line={line} open={who ? () => nav.navigate('Chat', { agent: who }) : undefined} />,
+    }); // the options of the stack's screen, which the app's list of screens does not type
   }, [nav, who, line]);
 }
 

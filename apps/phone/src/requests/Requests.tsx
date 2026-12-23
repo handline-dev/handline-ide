@@ -1,6 +1,7 @@
 import { useNavigation } from '@react-navigation/native';
 import { KeyRound } from 'lucide-react-native';
-import { ActivityIndicator, FlatList, Pressable, StyleSheet, View } from 'react-native';
+import Animated, { FadeIn, FadeOut, LayoutAnimationConfig, LinearTransition } from 'react-native-reanimated';
+import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 import { askerName, turnKey, waitingMark } from '@handline/app-core/requests';
 import { agoOrDate, findImageRefs, promptHead, previewText, YOUR_TURN } from '@handline/app-core/shared';
 import {
@@ -48,23 +49,33 @@ export function Requests() {
     ...r.decided.map((decided) => ({ decided })),
   ];
   return (
-    <FlatList
-      contentInsetAdjustmentBehavior="automatic"
-      style={{ backgroundColor: theme.bg }}
-      data={listed}
-      keyExtractor={keyOf}
-      renderItem={({ item }) => {
-        if (item === 'heading') return <DecidedHeading />;
-        if ('mac' in item) return <MacRow a={item.mac} />;
-        if ('macDecided' in item) return <MacDecidedRow a={item.macDecided} />;
-        if (!('row' in item)) return <DecidedRow d={item.decided} />;
-        return item.row.login_need ? <LoginRow p={item.row} need={item.row.login_need} /> : <Row p={item.row} />;
-      }}
-      ListHeaderComponent={r.loaded && !r.turn.length && !macs.waiting.length ? <AllAnswered /> : undefined}
-      ListEmptyComponent={r.loaded ? undefined : <Waiting failed={r.failed} retry={() => void r.retry()} />}
-      onEndReached={r.decidedMore ? showMoreDecided : undefined}
-    />
+    <LayoutAnimationConfig skipEntering>
+      <Animated.FlatList
+        itemLayoutAnimation={LinearTransition}
+        contentInsetAdjustmentBehavior="automatic"
+        style={{ backgroundColor: theme.bg }}
+        data={listed}
+        keyExtractor={keyOf}
+        renderItem={({ item }) => (
+          <Animated.View entering={FadeIn} exiting={FadeOut}>
+            {rowOf(item)}
+          </Animated.View>
+        )}
+        ListHeaderComponent={r.loaded && !r.turn.length && !macs.waiting.length ? <AllAnswered /> : undefined}
+        ListEmptyComponent={r.loaded ? undefined : <Waiting failed={r.failed} retry={() => void r.retry()} />}
+        onEndReached={r.decidedMore && !r.loadingMore ? showMoreDecided : undefined}
+        ListFooterComponent={r.loadingMore ? <ActivityIndicator style={s.more} /> : undefined}
+      />
+    </LayoutAnimationConfig>
   );
+}
+
+function rowOf(item: Listed) {
+  if (item === 'heading') return <DecidedHeading />;
+  if ('mac' in item) return <MacRow a={item.mac} />;
+  if ('macDecided' in item) return <MacDecidedRow a={item.macDecided} />;
+  if (!('row' in item)) return <DecidedRow d={item.decided} />;
+  return item.row.login_need ? <LoginRow p={item.row} need={item.row.login_need} /> : <Row p={item.row} />;
 }
 
 /** A row's title and the line under it: a command by why it is asked, over the command. */
@@ -99,6 +110,7 @@ function Row({ p }: { p: RequestsViewRow }) {
   const mark = waitingMark(p);
   const look = markLook(mark, theme);
   const asker = askerName(p, { proposal: p.proposal, nameOf });
+  const who = p.proposal?.requested_by ?? p.agent;
   const open = () => {
     if (p.source === 'proposal' || p.source === 'prompt' || p.task === null) nav.navigate('Item', { row: turnKey(p) });
     else nav.navigate('Task', { task: p.task });
@@ -113,9 +125,22 @@ function Row({ p }: { p: RequestsViewRow }) {
       <Face who={p.proposal?.requested_by ?? p.agent ?? ''} size={40} />
       <View style={s.words}>
         <View style={s.meta}>
-          <Txt kind="meta" tone="muted" numberOfLines={1} style={s.shrink}>
-            {`${asker} · ${agoOrDate(p.last_at, now)}`}
-          </Txt>
+          <View style={s.byline}>
+            <Txt
+              kind="meta"
+              tone="muted"
+              numberOfLines={1}
+              style={s.shrink}
+              onPress={who ? () => nav.navigate('Chat', { agent: who }) : undefined}
+              accessibilityRole={who ? 'link' : undefined}
+              accessibilityLabel={who ? `Chat with ${asker}` : undefined}
+            >
+              {asker}
+            </Txt>
+            <Txt kind="meta" tone="muted" numberOfLines={1}>
+              {` · ${agoOrDate(p.last_at, now)}`}
+            </Txt>
+          </View>
           <View style={[s.mark, { backgroundColor: look.ground }]}>
             <Txt kind="meta" bold style={{ color: look.ink }}>
               {mark}
@@ -200,8 +225,10 @@ const s = StyleSheet.create({
   row: { flexDirection: 'row', gap: 12, paddingHorizontal: SIDE, paddingVertical: 12, borderBottomWidth: StyleSheet.hairlineWidth },
   words: { flex: 1, gap: 2 },
   meta: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  byline: { flexShrink: 1, flexDirection: 'row' },
   shrink: { flexShrink: 1 },
   mark: { borderRadius: 6, paddingHorizontal: 7, paddingVertical: 1 },
+  more: { paddingVertical: 16 },
   pictures: { paddingTop: 6 },
   key: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
   act: { paddingTop: 8, gap: 6 },

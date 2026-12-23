@@ -16,6 +16,8 @@ import {
   useVerbRun,
 } from '@handline/app-data';
 import type { Prompt } from '@handline/client';
+import { DropZone } from '#link';
+import { dropInto } from '#src/chat/pictures.ts';
 import { Composer } from '#src/chat/Composer.tsx';
 import { EarlierTasks } from '#src/chat/EarlierTasks.tsx';
 import { Row, rowKey } from '#src/chat/Row.tsx';
@@ -112,72 +114,74 @@ function Talk({ agent, foot, answer, placeholder }: { agent: string; foot?: Reac
     />
   );
   return (
-    <Screen
-      bar={
-        <>
-          {answer}
-          {box}
-        </>
-      }
-    >
-      <FilesOf.Provider value={files}>
-        <ServerRow agent={agent} />
-        {chat.status === 'ready' ? (
-          <FlashList
-            ref={list}
-            style={s.list}
-            data={rows}
-            extraData={live}
-            contentContainerStyle={s.content}
-            keyboardDismissMode="interactive"
-            keyboardShouldPersistTaps="handled"
-            maintainVisibleContentPosition={{ startRenderingFromBottom: true, autoscrollToBottomThreshold: 0.2 }}
-            keyExtractor={rowKey}
-            getItemType={(r) => ('events' in r ? 'card' : r.kind)}
-            renderItem={({ item }) => (
-              <View style={s.row}>
-                <Row
-                  r={item}
-                  lines={lines}
-                  live={item === liveRow ? live : undefined}
-                  resend={{ retry, discard, sendNow, cancel }}
-                  typed={typed}
-                />
-              </View>
-            )}
-            onStartReached={() => chat.hasOlder && !chat.olderFailed && chat.loadOlder()}
-            onScrollBeginDrag={() => (byHand.current = true)}
-            scrollEventThrottle={64}
-            onScroll={scrolled}
-            ListHeaderComponent={
-              <>
-                {chat.loadingOlder && <ActivityIndicator style={s.older} />}
-                {lines.earlier && <EarlierTasks n={lines.earlier.count} open={opened} toggle={() => setOpened((o) => !o)} />}
-              </>
-            }
-            ListEmptyComponent={
-              !live && !foot ? (
-                <Txt tone="muted" style={s.none}>
-                  No messages yet
-                </Txt>
-              ) : null
-            }
-            ListFooterComponent={
-              <>
-                {live && !liveRow && !foot && (
-                  <View style={s.row}>
-                    <LiveLine live={live} />
-                  </View>
-                )}
-                {foot}
-              </>
-            }
-          />
-        ) : (
-          <Waiting failed={chat.status === 'error'} retry={chat.refetch} />
-        )}
-      </FilesOf.Provider>
-    </Screen>
+    <DropZone style={s.list} onDrop={(e) => dropInto(agent, e.nativeEvent.files)}>
+      <Screen
+        bar={
+          <>
+            {answer}
+            {box}
+          </>
+        }
+      >
+        <FilesOf.Provider value={files}>
+          <ServerRow agent={agent} />
+          {chat.status === 'ready' ? (
+            <FlashList
+              ref={list}
+              style={s.list}
+              data={rows}
+              extraData={live}
+              contentContainerStyle={s.content}
+              keyboardDismissMode="interactive"
+              keyboardShouldPersistTaps="handled"
+              maintainVisibleContentPosition={{ startRenderingFromBottom: true, autoscrollToBottomThreshold: 0.2 }}
+              keyExtractor={rowKey}
+              getItemType={(r) => ('events' in r ? 'card' : r.kind)}
+              renderItem={({ item }) => (
+                <View style={s.row}>
+                  <Row
+                    r={item}
+                    lines={lines}
+                    live={item === liveRow ? live : undefined}
+                    resend={{ retry, discard, sendNow, cancel }}
+                    typed={typed}
+                  />
+                </View>
+              )}
+              onStartReached={() => chat.hasOlder && !chat.olderFailed && chat.loadOlder()}
+              onScrollBeginDrag={() => (byHand.current = true)}
+              scrollEventThrottle={64}
+              onScroll={scrolled}
+              ListHeaderComponent={
+                <>
+                  {chat.loadingOlder && <ActivityIndicator style={s.older} />}
+                  {lines.earlier && <EarlierTasks n={lines.earlier.count} open={opened} toggle={() => setOpened((o) => !o)} />}
+                </>
+              }
+              ListEmptyComponent={
+                !live && !foot ? (
+                  <Txt tone="muted" style={s.none}>
+                    No messages yet
+                  </Txt>
+                ) : null
+              }
+              ListFooterComponent={
+                <>
+                  {live && !liveRow && !foot && (
+                    <View style={s.row}>
+                      <LiveLine live={live} />
+                    </View>
+                  )}
+                  {foot}
+                </>
+              }
+            />
+          ) : (
+            <Waiting failed={chat.status === 'error'} retry={chat.refetch} />
+          )}
+        </FilesOf.Provider>
+      </Screen>
+    </DropZone>
   );
 }
 

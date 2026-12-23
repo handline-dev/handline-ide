@@ -1,4 +1,4 @@
-import { StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 import { ACTIVITY_WORD } from '@handline/app-core/shared';
 import { useAgents, useNameOf, useTagOf } from '@handline/app-data';
 import { useActivity } from '#src/chat/Agents.tsx';
@@ -7,14 +7,21 @@ import { useTheme } from '#src/ui/theme.ts';
 import { Txt } from '#src/ui/Txt.tsx';
 
 /** An agent in a screen's header: its face and name over `line`, or over what it does. */
-export function HeaderAgent({ who, line }: { who: string | null; line?: string }) {
+export function HeaderAgent({ who, line, open }: { who: string | null; line?: string; open?: () => void }) {
   const theme = useTheme();
   const nameOf = useNameOf();
   const tagOf = useTagOf();
   const helper = !!who && tagOf(who) !== nameOf(who);
   const act = useActivity(useAgents().data?.agents.find((a) => a.key === who));
+  const Wrap = open && who ? Pressable : View;
   return (
-    <View style={s.row} accessible accessibilityRole="header">
+    <Wrap
+      style={s.row}
+      accessible
+      accessibilityRole={open && who ? 'button' : 'header'}
+      accessibilityLabel={open && who ? `Chat with ${tagOf(who)}` : undefined}
+      onPress={open}
+    >
       {who && <Face who={who} size={32} />}
       <View>
         <View style={s.line}>
@@ -35,7 +42,7 @@ export function HeaderAgent({ who, line }: { who: string | null; line?: string }
           </Txt>
         </View>
       </View>
-    </View>
+    </Wrap>
   );
 }
 
