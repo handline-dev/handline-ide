@@ -19,7 +19,7 @@ func TaskRequest(q Q, tid int64) (sql.NullInt64, error) {
 }
 
 // SetTaskRequest gives the new task tid its request, by the first rule that holds: a task with no parent that answers to the founder (its
-// reporter, else its opener) is a request of its own; a task with a parent serves its parent's; a task an agent opens serves the request
+// reporter, else its opener) is a request of its own; a task with a parent serves its parent's; a task an agent opens, unless a check agent owns it, serves the request
 // its turn's founder message makes, the first one opened after it (turnRequest). The task the agent holds gives none: an agent's own work done while holding a
 // request is not that request's.
 func SetTaskRequest(q Q, tid int64) error {
@@ -38,7 +38,10 @@ func SetTaskRequest(q Q, tid int64) error {
 			return err
 		}
 	case !actor.IsPerson(openedBy) && !actor.IsPerson(owner) && owner != Gate:
-		var err error
+		check, err := ownedByCheckAgent(q, owner)
+		if err != nil || check {
+			return err
+		}
 		if req, err = turnRequest(q, tid, openedBy); err != nil {
 			return err
 		}
@@ -50,11 +53,18 @@ func SetTaskRequest(q Q, tid int64) error {
 	return err
 }
 
+// ownedByCheckAgent: agent owner has the check role, so its tasks (audits, reviews, landings) gate other work and serve no message.
+func ownedByCheckAgent(q Q, owner string) (bool, error) {
+	var check bool
+	err := q.QueryRow("SELECT EXISTS (SELECT 1 FROM agents WHERE name = ? AND role = 'check')", owner).Scan(&check)
+	return check, err
+}
+
 // turnStart is when agent's turn began: its last Stop, 0 for none.
 const turnStart = "COALESCE((SELECT MAX(ts) FROM events WHERE agent = ?1 AND kind IN ('Stop', 'StopFailure')), 0)"
 
 // turnRequest is the request of task tid, opened by agent in a turn that brought the founder's message (typed to it since its last Stop),
-// by the newest of them, for the first task agent opens after it landed only: a sub-task, a gate or a task for a person does not count,
+// by the newest of them, for the first task agent opens after it landed only: a sub-task, a gate, a task for a person or a task for a check agent (an audit, a review, a landing) does not count,
 // and a task opened in the second it landed is before it (an agent takes longer than that to act on it). The message is the request of the task that holds its
 // thread (its top message made a task, or gave a task its turn_origin); else, when the message is a thread's top, tid's own, with the
 // message as its turn_origin; else none. A comment of the founder's gives none: work that serves it says so (a parent, a wait, a request).
@@ -64,7 +74,7 @@ func turnRequest(q Q, tid int64, agent string) (sql.NullInt64, error) {
 	err := q.QueryRow("SELECT r.id FROM requests r WHERE r.target = ?1 AND r.landed_at >= "+turnStart+
 		" AND r.requester GLOB 'p[0-9]*' AND r.kind = 'say' AND r.founder_auth >= 1 "+
 		"AND NOT EXISTS (SELECT 1 FROM tasks o WHERE o.opened_by = ?1 AND o.id < ?2 AND o.created_at > r.landed_at AND o.parent_task IS NULL "+
-		"AND o.owner NOT GLOB 'p[0-9]*' AND o.owner != ?3) "+
+		"AND o.owner NOT GLOB 'p[0-9]*' AND o.owner != ?3 AND NOT EXISTS (SELECT 1 FROM agents c WHERE c.name = o.owner AND c.role = 'check')) "+
 		"ORDER BY r.landed_at DESC, r.id DESC LIMIT 1", agent, tid, Gate).Scan(&rid)
 	if err == sql.ErrNoRows {
 		return req, nil

@@ -1,6 +1,7 @@
 package db
 
 import (
+	"database/sql"
 	"fmt"
 	"testing"
 
@@ -120,5 +121,44 @@ func TestOnlyTheFirstTaskOpenedAfterAFounderMessageTakesItsRequest(t *testing.T)
 				t.Errorf("requests %s, want %s", got, want)
 			}
 		})
+	}
+}
+
+// A task for a check agent (an audit, a review, a landing) opened after a founder question answered by chat is not that question's request, and
+// leaves it to the work task opened next.
+func TestATaskForACheckAgentTakesNoTurnRequest(t *testing.T) {
+	q := open(t)
+	for _, s := range []string{
+		"INSERT INTO workspaces(id, name, folder, created_at) VALUES(1, 'w', '/w', 0)",
+		"INSERT INTO agents(id, workspace, name, role, owner, created_at) VALUES(7, 1, 'auditor', 'check', 'p2', 0)",
+		"INSERT INTO requests(id, requester, target, body, state, kind, ts, landed_at, founder_auth) VALUES(5, '" + actor.OwnerKey + "', 'manager', 'why slow?', 'landed', 'say', 11, 11, 1)",
+		"INSERT INTO events(ts, agent, kind) VALUES(10, 'manager', 'Stop')",
+	} {
+		if _, err := q.Exec(s); err != nil {
+			t.Fatalf("%s: %v", s, err)
+		}
+	}
+	Now = func() int64 { return 12 }
+	t.Cleanup(func() { Now = defaultNow })
+	audit, err := NewTask(q, "Audit", "auditor", "manager", 0, DefaultPriority, "report", 0, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var req, origin sql.NullInt64
+	if err := q.QueryRow("SELECT request, turn_origin FROM tasks WHERE id = ?", audit).Scan(&req, &origin); err != nil {
+		t.Fatal(err)
+	}
+	if req.Valid || origin.Valid {
+		t.Errorf("audit request %v, turn_origin %v, want none", req, origin)
+	}
+	work, err := NewTask(q, "Work", "worker", "manager", 0, DefaultPriority, "report", 0, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := q.QueryRow("SELECT request, turn_origin FROM tasks WHERE id = ?", work).Scan(&req, &origin); err != nil {
+		t.Fatal(err)
+	}
+	if req.Int64 != work || origin.Int64 != 5 {
+		t.Errorf("work request %v, turn_origin %v, want itself and 5", req, origin)
 	}
 }
