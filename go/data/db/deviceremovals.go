@@ -74,3 +74,35 @@ func (s DeviceStore) PruneRemovals(through int64) error {
 	_, err := s.DB.ExecContext(context.Background(), "DELETE FROM device_removals WHERE removed_at <= ?", through)
 	return err
 }
+
+// RemovedDoor is where a device that was removed was paired: Address is "" for one paired before addresses were kept, Machine says it
+// was a joined machine.
+type RemovedDoor struct {
+	Address string
+	Machine bool
+}
+
+// RemovedDoors is the doors of the devices removed after the given time (unix seconds). Removing a device writes one, by a trigger, so
+// every way a device goes leaves it.
+func (s DeviceStore) RemovedDoors(after int64) ([]RemovedDoor, error) {
+	rows, err := s.DB.QueryContext(context.Background(), "SELECT address, machine FROM removed_doors WHERE removed_at > ?", after)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []RemovedDoor
+	for rows.Next() {
+		var door RemovedDoor
+		if err := rows.Scan(&door.Address, &door.Machine); err != nil {
+			return nil, err
+		}
+		out = append(out, door)
+	}
+	return out, rows.Err()
+}
+
+// PruneRemovedDoors forgets the doors removed at or before the given time.
+func (s DeviceStore) PruneRemovedDoors(through int64) error {
+	_, err := s.DB.ExecContext(context.Background(), "DELETE FROM removed_doors WHERE removed_at <= ?", through)
+	return err
+}

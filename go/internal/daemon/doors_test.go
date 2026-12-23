@@ -77,6 +77,13 @@ func TestAPairOnAnUnservedWiFiAddressOpensItsDoorWhichClosesWhenNothingNamesIt(t
 	if _, err := d.dev.Revoke(id); err != nil {
 		t.Fatal(err)
 	}
+	if err := d.net.relisten(); err != nil {
+		t.Fatal(err)
+	}
+	if boundAddr(t, d, "::1") == "" {
+		t.Fatal("the door closed before the removed device could be told")
+	}
+	pastRemovedDoorWindow(t, d)
 	if !closesSoon(t, d, "::1") {
 		t.Fatal("the door stays open with its last device revoked and no code")
 	}
@@ -148,6 +155,7 @@ func TestAFreshHomeListensOnLoopbackAloneUntilAPairAndReopensAPairedDoorAtStart(
 		t.Fatal("a joined machine leaves the -listen door closed")
 	}
 	d.dev.Revoke(box.ID)
+	pastRemovedDoorWindow(t, d)
 	if !closesSoon(t, d, "::1") {
 		t.Fatal("the -listen door stays open with no machine joined")
 	}
@@ -162,5 +170,13 @@ func TestAFreshHomeListensOnLoopbackAloneUntilAPairAndReopensAPairedDoorAtStart(
 	d, _ = start()
 	if boundAddr(t, d, "::1") == "" {
 		t.Fatal("the door of a paired device is not open at start")
+	}
+}
+
+// pastRemovedDoorWindow makes the devices removed so far be removed longer ago than the time their doors are kept.
+func pastRemovedDoorWindow(t *testing.T, d *Daemon) {
+	t.Helper()
+	if _, err := d.db.Exec("UPDATE removed_doors SET removed_at = removed_at - ?", int64(removedDoorWindow/time.Second)+1); err != nil {
+		t.Fatal(err)
 	}
 }

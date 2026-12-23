@@ -19,6 +19,7 @@ import (
 
 	"github.com/gorilla/websocket"
 
+	dbpkg "github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/internal/nodes"
 	"github.com/handline/handline/go/internal/relay"
 	"github.com/handline/handline/go/internal/traffic"
@@ -135,16 +136,17 @@ type netDoors struct {
 	ts   *tsCert
 	stop chan struct{}
 
-	relistening sync.Mutex // one relisten at a time, so an older want is never applied over a newer one
-	mu          sync.Mutex
-	open        map[string]*networkListener // by the IP it binds
-	served      []netAddress                // the hosts a door is open for, in the setting's order
-	magicDNS    map[string]string           // a Tailscale IP's MagicDNS name, by the IP
-	chosen      bool                        // network_addresses was set at the last relisten
-	picked      string                      // the host a pairing names when it names none; "" for the default door
-	devHosts    []string                    // the paired devices' hosts at the last read that worked
-	relay       *relayDoor                  // this master's door on the relay, while it is signed in as an owner machine
-	closed      bool
+	relistening  sync.Mutex // one relisten at a time, so an older want is never applied over a newer one
+	mu           sync.Mutex
+	open         map[string]*networkListener // by the IP it binds
+	served       []netAddress                // the hosts a door is open for, in the setting's order
+	magicDNS     map[string]string           // a Tailscale IP's MagicDNS name, by the IP
+	chosen       bool                        // network_addresses was set at the last relisten
+	picked       string                      // the host a pairing names when it names none; "" for the default door
+	devHosts     []string                    // the paired devices' hosts at the last read that worked
+	removedHosts []string                    // the hosts of devices removed within removedDoorWindow, at the last read that worked
+	relay        *relayDoor                  // this master's door on the relay, while it is signed in as an owner machine
+	closed       bool
 }
 
 const loopback = "127.0.0.1"
@@ -232,6 +234,10 @@ func (n *netDoors) want() (hosts []netAddress, specs map[string]doorSpec, names 
 	return hosts, specs, names, picked, chosen
 }
 
+// removedDoorWindow is how long a removed device's host stays in demand, so a Mac removed while it was the last one still reaches this
+// master to be told so: its token gets the refusal and nothing else, as any unknown token does.
+const removedDoorWindow = 10 * time.Minute
+
 // demand is the hosts a live code or a paired device names: a device paired before addresses were kept names the -listen door, and so does
 // a joined machine, since that door is the one its heartbeat tells the others to find this master on after a move (OwnDoor). A failed read
 // of the devices keeps the hosts of the last one, so a busy database closes no door. nil, every host, for doors of no daemon.
@@ -253,7 +259,16 @@ func (n *netDoors) demand() []string {
 		}
 		n.devHosts = hosts // only relisten calls this, one at a time
 	}
-	return append(m.Hosts(), n.devHosts...)
+	if removed, err := (dbpkg.DeviceStore{DB: n.d.db}).RemovedDoors(time.Now().Add(-removedDoorWindow).Unix()); err == nil {
+		n.removedHosts = nil
+		for _, door := range removed {
+			n.removedHosts = append(n.removedHosts, cmp.Or(door.Address, n.pairedBefore()))
+			if door.Machine {
+				n.removedHosts = append(n.removedHosts, n.pairedBefore())
+			}
+		}
+	}
+	return append(append(m.Hosts(), n.devHosts...), n.removedHosts...)
 }
 
 // demanded says whether a host of demand names a: its host, a Tailscale IP's MagicDNS name, or -advertise for the -listen door.

@@ -495,7 +495,7 @@ func stepBack(t *testing.T, p string) {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	for _, q := range []string{"DROP TABLE workspace_carries", "DELETE FROM table_changes WHERE name = 'workspace_carries'", "DELETE FROM schema_version WHERE version = " + strconv.Itoa(LatestVersion())} {
+	for _, q := range []string{"DROP TRIGGER removed_doors_on_delete", "DROP TABLE removed_doors", "DELETE FROM schema_version WHERE version = " + strconv.Itoa(LatestVersion())} {
 		if _, err := db.Exec(q); err != nil {
 			t.Fatal(err)
 		}

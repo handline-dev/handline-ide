@@ -499,3 +499,30 @@ func defaultDoor(d *Daemon) *networkListener {
 	}
 	return d.net.open[d.net.served[0].IPs[0].String()]
 }
+
+func TestTheLastRemovedDeviceKeepsItsDoorForAShortWhileToBeToldSo(t *testing.T) {
+	d := startNet(t)
+	token, id := pair(t, d, "box")
+	if ok, err := d.dev.Revoke(id); err != nil || !ok {
+		t.Fatal(ok, err)
+	}
+	if len(d.net.demand()) == 0 {
+		t.Fatal("no door is kept for the device just removed")
+	}
+	if err := d.net.relisten(); err != nil {
+		t.Fatal(err)
+	}
+	hello := func(token string) map[string]any {
+		return dialNet(t, d).ask(`{"jsonrpc":"2.0","id":1,"method":"hello","params":{"client":"t","protocol":1,"token":"` + token + `"}}`)
+	}
+	if r := hello(token); r["result"] != nil || !reflect.DeepEqual(r["error"], unpaired) {
+		t.Fatalf("removed token: %v", r)
+	}
+	if r := dialNet(t, d).ask(`{"jsonrpc":"2.0","id":2,"method":"agent.list","params":{}}`); r["result"] != nil {
+		t.Fatalf("a removed device reads: %v", r)
+	}
+	pastRemovedDoorWindow(t, d)
+	if hosts := d.net.demand(); len(hosts) != 0 {
+		t.Fatalf("the door stays after the window: %v", hosts)
+	}
+}

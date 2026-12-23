@@ -36,6 +36,9 @@ func (d *Daemon) devicesLoop() {
 			if err := (dbpkg.DeviceStore{DB: d.db}).PruneRemovals(time.Now().Add(-devices.RemovalRetention).Unix()); err != nil {
 				d.cfg.Log("devices: could not prune removals: %v", err)
 			}
+			if err := (dbpkg.DeviceStore{DB: d.db}).PruneRemovedDoors(time.Now().Add(-time.Hour).Unix()); err != nil {
+				d.cfg.Log("devices: could not prune removed doors: %v", err)
+			}
 		}
 	}
 }
