@@ -4,7 +4,8 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
-	"strings"
+
+	"github.com/handline/handline/go/kit/sqltext"
 )
 
 // AgentState is one agent_state row.
@@ -48,8 +49,8 @@ func DueAgents(q Q, now int64) ([]*AgentState, error) {
 	return stateRows(q, "SELECT "+stateCols+" FROM agent_state WHERE wake_at IS NOT NULL AND wake_at <= ? ORDER BY wake_at", now)
 }
 
-func stateRows(q Q, query string, args ...any) ([]*AgentState, error) {
-	rows, err := q.Query(query, args...)
+func stateRows(q Q, query sqltext.SQL, args ...any) ([]*AgentState, error) {
+	rows, err := q.Query(string(query), args...)
 	if err != nil {
 		return nil, err
 	}
@@ -323,9 +324,9 @@ func Terminal(q Q, agent string) (string, error) {
 }
 
 // textOf is the one text value query reads for args, "" when it finds no row or a NULL.
-func textOf(q Q, query string, args ...any) (string, error) {
+func textOf(q Q, query sqltext.SQL, args ...any) (string, error) {
 	var t sql.NullString
-	err := q.QueryRow(query, args...).Scan(&t)
+	err := q.QueryRow(string(query), args...).Scan(&t)
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", nil
 	}
@@ -347,20 +348,9 @@ var ActivityKinds = []string{"ask", "cancel", "commit", "raise_decision", "repor
 	"task_new", "task_start", "task_note", "task_begin", "task_handoff",
 	"UserPromptSubmit", "Stop", "StopFailure", "SubagentStop", "PostCompact", "PermissionRequest", "TeammateIdle"}
 
-func marks(n int) string {
-	s := ""
-	for i := 0; i < n; i++ {
-		if i > 0 {
-			s += ","
-		}
-		s += "?"
-	}
-	return s
-}
-
-func maxInt(q Q, query string, args ...any) (int64, bool, error) {
+func maxInt(q Q, query sqltext.SQL, args ...any) (int64, bool, error) {
 	var n sql.NullInt64
-	if err := q.QueryRow(query, args...).Scan(&n); err != nil {
+	if err := q.QueryRow(string(query), args...).Scan(&n); err != nil {
 		return 0, false, err
 	}
 	return n.Int64, n.Valid, nil
@@ -376,13 +366,13 @@ func kindArgs(prefix []any, kinds []string) []any {
 
 // LastActivity is when the agent last did anything we can see (agent_heard included).
 func LastActivity(q Q, agent string) (int64, bool, error) {
-	return maxInt(q, "SELECT MAX(t) FROM (SELECT MAX(ts) AS t FROM events WHERE agent = ? AND kind IN ("+marks(len(ActivityKinds))+
+	return maxInt(q, "SELECT MAX(t) FROM (SELECT MAX(ts) AS t FROM events WHERE agent = ? AND kind IN ("+sqltext.Marks(len(ActivityKinds))+
 		") UNION ALL SELECT at FROM agent_heard WHERE agent = ?)", append(kindArgs([]any{agent}, ActivityKinds), agent)...)
 }
 
 // LastActivityID is the id of the agent's latest event of one of kinds.
 func LastActivityID(q Q, agent string, kinds []string) (int64, bool, error) {
-	return maxInt(q, "SELECT MAX(id) FROM events WHERE agent = ? AND kind IN ("+marks(len(kinds))+")", kindArgs([]any{agent}, kinds)...)
+	return maxInt(q, "SELECT MAX(id) FROM events WHERE agent = ? AND kind IN ("+sqltext.Marks(len(kinds))+")", kindArgs([]any{agent}, kinds)...)
 }
 
 // accountActivitySQL reads through events_account_ts (migration 33), the account's own events only.
@@ -404,7 +394,7 @@ func LastEventOfTS(q Q, agent string, kinds []string) (int64, bool, error) {
 	for _, k := range kinds {
 		args = append(args, k)
 	}
-	return maxInt(q, "SELECT MAX(ts) FROM events WHERE agent = ? AND kind IN (?"+strings.Repeat(", ?", len(kinds)-1)+")", args...)
+	return maxInt(q, "SELECT MAX(ts) FROM events WHERE agent = ? AND kind IN ("+sqltext.Marks(len(kinds))+")", args...)
 }
 
 // LaunchSession is the session of the agent's latest launch, as its own hooks reported it after that launch began (by event id, since a
@@ -461,7 +451,7 @@ var LaunchOver = []string{"SessionStart", "UserPromptSubmit", "Stop", "StopFailu
 
 // FirstEventOfTS is when the agent's first event of any of kinds at or after since was.
 func FirstEventOfTS(q Q, agent string, kinds []string, since int64) (int64, bool, error) {
-	return maxInt(q, "SELECT MIN(ts) FROM events WHERE agent = ? AND kind IN (?"+strings.Repeat(", ?", len(kinds)-1)+") AND ts >= ?",
+	return maxInt(q, "SELECT MIN(ts) FROM events WHERE agent = ? AND kind IN ("+sqltext.Marks(len(kinds))+") AND ts >= ?",
 		append(kindArgs([]any{agent}, kinds), since)...)
 }
 

@@ -13,6 +13,7 @@ import (
 
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/states"
+	"github.com/handline/handline/go/kit/sqltext"
 	"github.com/handline/handline/go/scheduler/cronspec"
 )
 
@@ -61,7 +62,7 @@ func (r *Runner) ready(agent string, row *db.AgentState) bool {
 
 // forgetRemoved drops the cursors of schedules the agent no longer has, so one added back later is new.
 func (r *Runner) forgetRemoved(agent string, keep map[string]bool) error {
-	rows, err := r.Q.Query("SELECT name FROM cursors WHERE name LIKE ? OR name LIKE ?", "schedule_at:"+agent+":%", "schedule_rid:"+agent+":%")
+	rows, err := r.Q.Query("SELECT name FROM cursors WHERE name LIKE ? ESCAPE '\\' OR name LIKE ? ESCAPE '\\'", sqltext.LikePrefix("schedule_at:"+agent+":"), sqltext.LikePrefix("schedule_rid:"+agent+":"))
 	if err != nil {
 		return err
 	}

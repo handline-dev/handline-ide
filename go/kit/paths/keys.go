@@ -9,6 +9,7 @@ import (
 
 	"github.com/handline/handline/go/kit/actor"
 	"github.com/handline/handline/go/kit/addr"
+	"github.com/handline/handline/go/kit/sqltext"
 	"github.com/handline/handline/go/kit/store"
 )
 
@@ -90,9 +91,9 @@ func AccountKeyIn(q rowQ, name string) (string, error) {
 }
 
 // keyIn is the kind's key of the row query finds for name: "" and no error when none is.
-func keyIn(q rowQ, query string, kind actor.Kind, name string) (string, error) {
+func keyIn(q rowQ, query sqltext.SQL, kind actor.Kind, name string) (string, error) {
 	var id int64
-	err := q.QueryRow(query, name).Scan(&id)
+	err := q.QueryRow(string(query), name).Scan(&id)
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", nil
 	}
@@ -187,7 +188,7 @@ func isDir(p string) bool {
 // AccountFolderReadOnly is AccountFolderIn on home's database opened read-only and closed after: for a home this process must neither
 // migrate nor write, a live run's real one.
 func AccountFolderReadOnly(home, name string) (string, error) {
-	d, err := sql.Open("sqlite", "file:"+DBFile(home)+"?mode=ro")
+	d, err := sql.Open("sqlite", sqltext.FileDSN(DBFile(home), "mode=ro"))
 	if err != nil {
 		return "", err
 	}
@@ -247,7 +248,7 @@ func AgentHandle(home, key string) string {
 // AgentKeyReadOnly is AgentKeyIn on home's database opened read-only and closed after: for hl, which must not migrate the daemon's
 // database by asking who it is.
 func AgentKeyReadOnly(home, who string) (string, error) {
-	d, err := sql.Open("sqlite", "file:"+DBFile(home)+"?mode=ro")
+	d, err := sql.Open("sqlite", sqltext.FileDSN(DBFile(home), "mode=ro"))
 	if err != nil {
 		return "", err
 	}

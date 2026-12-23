@@ -8,7 +8,6 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"sort"
 	"strings"
 	"time"
 
@@ -19,6 +18,7 @@ import (
 	"github.com/handline/handline/go/kit/names"
 	"github.com/handline/handline/go/kit/paths"
 	"github.com/handline/handline/go/kit/protected"
+	"github.com/handline/handline/go/kit/sqltext"
 	"github.com/handline/handline/go/kit/store"
 	"github.com/handline/handline/go/kit/yamlcompat"
 )
@@ -62,7 +62,7 @@ func NewRoster(home string) *Roster {
 }
 
 // settingKinds are the agent settings, each a column of the agents table under the same name: s text, i integer, b true or false.
-var settingKinds = map[string]byte{
+var settingKinds = map[sqltext.SQL]byte{
 	"vendor": 's', "model": 's', "effort": 's', "mode": 's', "enabled": 'b', "context_tokens": 'i',
 	"sandbox": 'b', "sandbox_allow": 's', "chrome": 'b',
 	"mcp_config": 's', "schedules": 's', "account": 's',
@@ -96,14 +96,25 @@ func settingsID(q db.Q, id int64) (int64, error) {
 }
 
 // settingKeys is settingKinds' keys in order, for the SELECT.
-var settingKeys = func() []string {
-	out := make([]string, 0, len(settingKinds))
+var settingKeys = func() []sqltext.SQL {
+	out := make([]sqltext.SQL, 0, len(settingKinds))
 	for k := range settingKinds {
 		out = append(out, k)
 	}
-	sort.Strings(out)
+	slices.Sort(out)
 	return out
 }()
+
+// settingColumn is the column of the agents table that setting name is, the program's own text, or false when name is no setting: a name
+// from outside reaches a query only through here.
+func settingColumn(name string) (sqltext.SQL, bool) {
+	for key := range settingKinds {
+		if string(key) == name {
+			return key, true
+		}
+	}
+	return "", false
+}
 
 // NotRegistered is the error for a name no agent row has.
 type NotRegistered struct{ Name string }
@@ -211,18 +222,18 @@ func (r *Roster) read(name string) (Config, error) {
 		return nil, err
 	}
 	vals := make([]any, len(settingKeys))
-	cols := make([]string, len(settingKeys))
+	cols := make([]sqltext.SQL, len(settingKeys))
 	for i, k := range settingKeys {
 		vals[i] = new(any)
 		cols[i] = "s." + k
-		if slices.Contains(seatOwn, k) {
+		if slices.Contains(seatOwn, string(k)) {
 			cols[i] = "a." + k
 		}
-		if slices.Contains(toolOwn, k) {
+		if slices.Contains(toolOwn, string(k)) {
 			cols[i] = "CASE WHEN a.vendor IS NOT NULL AND " + TempSQL("a") + " THEN a." + k + " ELSE s." + k + " END"
 		}
 	}
-	if err := r.DB.QueryRow("SELECT "+strings.Join(cols, ", ")+" FROM agents a JOIN agents s ON s.id = ? WHERE a.id = ?", from, at.id).
+	if err := r.DB.QueryRow(string("SELECT "+sqltext.Join(cols, ", ")+" FROM agents a JOIN agents s ON s.id = ? WHERE a.id = ?"), from, at.id).
 		Scan(vals...); err != nil {
 		return nil, err
 	}
@@ -239,7 +250,7 @@ func (r *Roster) read(name string) (Config, error) {
 			n, _ := v.(int64)
 			v = n != 0
 		}
-		cfg[k] = v
+		cfg[string(k)] = v
 	}
 	if from != at.id {
 		if err := dropOthersPin(r.DB, at.id, cfg); err != nil {
@@ -315,7 +326,7 @@ func (r *Roster) set(q db.Q, at row, set []yamlcompat.Pair) error {
 			}
 			continue
 		}
-		kind, ok := settingKinds[kv.Key]
+		settingCol, ok := settingColumn(kv.Key)
 		if !ok {
 			return refuse("%s is not an agent setting", kv.Key)
 		}
@@ -323,7 +334,7 @@ func (r *Roster) set(q db.Q, at row, set []yamlcompat.Pair) error {
 		if val == nil && kv.Key == "enabled" { // the one NOT NULL setting: its default is on
 			val = true
 		}
-		v, err := column(kv.Key, kind, val)
+		v, err := column(kv.Key, settingKinds[settingCol], val)
 		if err != nil {
 			return err
 		}
@@ -341,7 +352,7 @@ func (r *Roster) set(q db.Q, at row, set []yamlcompat.Pair) error {
 			}
 		}
 		// kv.Key is one of settingKinds', never input text.
-		if _, err := q.Exec("UPDATE agents SET "+kv.Key+" = ? WHERE id = ?", v, id); err != nil {
+		if _, err := q.Exec(string("UPDATE agents SET "+settingCol+" = ? WHERE id = ?"), v, id); err != nil {
 			return err
 		}
 	}
@@ -355,7 +366,7 @@ func toolOwnOf(q db.Q, id int64, key string) (bool, error) {
 		return false, nil
 	}
 	var vendor sql.NullString
-	if err := q.QueryRow("SELECT vendor FROM agents a WHERE id = ? AND "+TempSQL("a"), id).Scan(&vendor); errors.Is(err, sql.ErrNoRows) {
+	if err := q.QueryRow(string("SELECT vendor FROM agents a WHERE id = ? AND "+TempSQL("a")), id).Scan(&vendor); errors.Is(err, sql.ErrNoRows) {
 		return false, nil
 	} else if err != nil {
 		return false, err
@@ -385,7 +396,7 @@ func SettingTarget(q db.Q, scope, target, key string) (string, error) {
 			return target, nil
 		}
 		var own bool
-		err := q.QueryRow("SELECT vendor IS NOT NULL FROM agents a WHERE id = ? AND "+TempSQL("a"), id).Scan(&own)
+		err := q.QueryRow(string("SELECT vendor IS NOT NULL FROM agents a WHERE id = ? AND "+TempSQL("a")), id).Scan(&own)
 		if err != nil && !errors.Is(err, sql.ErrNoRows) {
 			return "", err
 		}
@@ -403,7 +414,7 @@ func (r *Roster) isTemp(agent string) (bool, error) {
 		return false, err
 	}
 	var one int
-	err = r.DB.QueryRow("SELECT 1 FROM agents a WHERE a.id = ? AND "+TempSQL("a"), at.id).Scan(&one)
+	err = r.DB.QueryRow(string("SELECT 1 FROM agents a WHERE a.id = ? AND "+TempSQL("a")), at.id).Scan(&one)
 	if errors.Is(err, sql.ErrNoRows) {
 		return false, nil
 	}
@@ -420,7 +431,7 @@ func ClearToolOwn(q db.Q, seat string) (had bool, err error) {
 	if !ok {
 		return false, fmt.Errorf("%s is not an agent's key", seat)
 	}
-	r, err := q.Exec("UPDATE agents SET vendor = NULL, model = NULL, effort = NULL WHERE id = ? AND vendor IS NOT NULL AND "+TempSQL("agents"), id)
+	r, err := q.Exec(string("UPDATE agents SET vendor = NULL, model = NULL, effort = NULL WHERE id = ? AND vendor IS NOT NULL AND "+TempSQL("agents")), id)
 	if err != nil {
 		return false, err
 	}

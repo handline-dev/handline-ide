@@ -16,6 +16,7 @@ import (
 	"github.com/handline/handline/go/internal/cmdruns"
 	"github.com/handline/handline/go/internal/transcript"
 	"github.com/handline/handline/go/kit/actor"
+	"github.com/handline/handline/go/kit/sqltext"
 	"github.com/handline/handline/go/protocol/rpc"
 )
 
@@ -63,7 +64,7 @@ func (l *LiveChat) of(agent string) *parts {
 // Begun takes in the requests that changed, and is the lines whose part is another for it: those of a part one of them began, and those of
 // one that went with the request taken back, now in the part before.
 func (l *LiveChat) Begun(ids []int64) ([]ChatLine, error) {
-	rows, err := query(l.e.DB, "SELECT id, ts, target, "+beginsPart+" AS begins FROM requests WHERE id IN ("+placeholders(len(ids))+") ORDER BY ts, id", db.Args(ids)...)
+	rows, err := query(l.e.DB, "SELECT id, ts, target, "+beginsPart+" AS begins FROM requests WHERE id IN ("+sqltext.Marks(len(ids))+") ORDER BY ts, id", db.Args(ids)...)
 	if err != nil {
 		return nil, err
 	}
@@ -144,11 +145,11 @@ func (l *LiveChat) linesFrom(ps *parts, i int, from int64) ([]ChatLine, error) {
 // made are the requests ids as messages, and how each that is settling reads, by id.
 func (l *LiveChat) made(ids []int64) (rows []row, messages []any, reads map[int64]string, err error) {
 	// Read first: one that settles in between is then looked at once more.
-	unsettled, err := db.IDs(l.e.DB, "SELECT id FROM requests WHERE id IN ("+placeholders(len(ids))+") AND "+settling, db.Args(ids)...)
+	unsettled, err := db.IDs(l.e.DB, "SELECT id FROM requests WHERE id IN ("+sqltext.Marks(len(ids))+") AND "+settling, db.Args(ids)...)
 	if err != nil {
 		return nil, nil, nil, err
 	}
-	if rows, err = query(l.e.DB, requestSelect+" WHERE id IN ("+placeholders(len(ids))+") ORDER BY id", db.Args(ids)...); err != nil {
+	if rows, err = query(l.e.DB, requestSelect+" WHERE id IN ("+sqltext.Marks(len(ids))+") ORDER BY id", db.Args(ids)...); err != nil {
 		return nil, nil, nil, err
 	}
 	if messages, err = (&chat{e: l.e}).messagesOf(rows); err != nil {
@@ -194,7 +195,7 @@ func (l *LiveChat) Messages(ids []int64) (lines []ChatLine, reads map[int64]stri
 		for n, i := range in[agent] {
 			asked[n] = rows[i].i("id")
 		}
-		listed, err := db.IDs(l.e.DB, "SELECT id FROM requests WHERE id IN ("+placeholders(len(asked))+") AND "+where, append(asked, args...)...)
+		listed, err := db.IDs(l.e.DB, "SELECT id FROM requests WHERE id IN ("+sqltext.Marks(len(asked))+") AND "+where, append(asked, args...)...)
 		if err != nil {
 			return nil, nil, err
 		}
@@ -215,7 +216,7 @@ func (l *LiveChat) Messages(ids []int64) (lines []ChatLine, reads map[int64]stri
 // Replaced are the taken-back deliveries of a task that one of ids sends again: the chat lists a brief taken back only until then (openedTask).
 func (l *LiveChat) Replaced(ids []int64) ([]int64, error) {
 	return db.IDs(l.e.DB, "SELECT DISTINCT r.id FROM requests n JOIN task_requests nl ON nl.request_id = n.id JOIN task_requests rl ON rl.task_id = nl.task_id "+
-		"JOIN requests r ON r.id = rl.request_id WHERE n.id IN ("+placeholders(len(ids))+") AND n.kind = 'task' AND r.id < n.id AND r.requester = n.requester "+
+		"JOIN requests r ON r.id = rl.request_id WHERE n.id IN ("+sqltext.Marks(len(ids))+") AND n.kind = 'task' AND r.id < n.id AND r.requester = n.requester "+
 		"AND r.state IN "+neverReached, db.Args(ids)...)
 }
 
@@ -307,7 +308,7 @@ func (l *LiveChat) Reply(id int64) (ChatLine, bool, error) {
 
 // Events are the events ids as lines, one that is none as not listed in the chat of the agent it is by.
 func (l *LiveChat) Events(ids []int64) ([]ChatLine, error) {
-	evs, err := query(l.e.DB, eventLineSelect+" WHERE id IN ("+placeholders(len(ids))+") ORDER BY id", db.Args(ids)...)
+	evs, err := query(l.e.DB, eventLineSelect+" WHERE id IN ("+sqltext.Marks(len(ids))+") ORDER BY id", db.Args(ids)...)
 	if err != nil {
 		return nil, err
 	}
@@ -329,12 +330,12 @@ func (l *LiveChat) Events(ids []int64) ([]ChatLine, error) {
 // task it renamed, as a merge does the kept one; and the messages that name a task it renamed or merged, carry its brief it edited or answer
 // that one, offer a person the actions of one whose state or assignee it changed, or are the message a task was opened from.
 func (l *LiveChat) Changed(ids []int64, seen int64) (events, messages []int64, err error) {
-	evs, err := query(l.e.DB, "SELECT id, kind, payload FROM events WHERE id IN ("+placeholders(len(ids))+") ORDER BY id", db.Args(ids)...)
+	evs, err := query(l.e.DB, "SELECT id, kind, payload FROM events WHERE id IN ("+sqltext.Marks(len(ids))+") ORDER BY id", db.Args(ids)...)
 	if err != nil {
 		return nil, nil, err
 	}
 	kinds := append(lineKinds(), "task_turn_pop", "task_unblocked")
-	add := func(to *[]int64, q string, args ...any) {
+	add := func(to *[]int64, q sqltext.SQL, args ...any) {
 		if err != nil {
 			return
 		}
@@ -355,7 +356,7 @@ func (l *LiveChat) Changed(ids []int64, seen int64) (events, messages []int64, e
 		}
 		_, brief := p["body"].(map[string]any)
 		edited := strings.HasPrefix(ev.str("kind"), "comment_") && ev.str("kind") != "comment_add" // a message that forwards it is listed once it is gone
-		earlier := "SELECT id FROM events WHERE kind IN (" + placeholders(len(kinds)) + ") AND " + eventTask + " = ? AND id <= ?"
+		earlier := "SELECT id FROM events WHERE kind IN (" + sqltext.Marks(len(kinds)) + ") AND " + eventTask + " = ? AND id <= ?"
 		if comment, ok := rpc.AsInt(p["comment"]); ok && ev.str("kind") != "comment_add" {
 			add(&events, earlier+" AND json_extract(payload, '$.comment') = ?", append(anySlice(kinds), tid, seen, comment)...)
 		}
@@ -363,7 +364,7 @@ func (l *LiveChat) Changed(ids []int64, seen int64) (events, messages []int64, e
 			if all {
 				add(&events, earlier, append(anySlice(kinds), tid, seen)...)
 			}
-			linked := "SELECT r.id FROM task_requests l JOIN requests r ON r.id = l.request_id WHERE l.task_id = ?"
+			var linked sqltext.SQL = "SELECT r.id FROM task_requests l JOIN requests r ON r.id = l.request_id WHERE l.task_id = ?"
 			if brief {
 				add(&messages, "SELECT id FROM requests WHERE parent_id IN ("+linked+")", tid)
 			}

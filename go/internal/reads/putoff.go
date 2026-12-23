@@ -7,6 +7,7 @@ import (
 
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/internal/prefs"
+	"github.com/handline/handline/go/kit/sqltext"
 )
 
 // putOffTasks is the one verdict every read takes of whether a task waits on the person the reads are for or is put off by them, from their
@@ -42,7 +43,7 @@ func (e *Env) putOffTasks() (map[int64]map[string]any, error) {
 		return later, nil
 	}
 	stories := slices.Sorted(maps.Keys(later))
-	kids, err := query(e.DB, "SELECT *, "+taskActing+" FROM tasks WHERE parent_task IN ("+placeholders(len(stories))+") AND "+db.OpenSQL, db.Args(stories)...)
+	kids, err := query(e.DB, "SELECT *, "+taskActing+" FROM tasks WHERE parent_task IN ("+sqltext.Marks(len(stories))+") AND "+db.OpenSQL, db.Args(stories)...)
 	if err != nil || len(kids) == 0 {
 		return later, err
 	}

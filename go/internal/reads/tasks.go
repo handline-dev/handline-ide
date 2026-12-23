@@ -15,6 +15,7 @@ import (
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/kit/actor"
 	"github.com/handline/handline/go/kit/addr"
+	"github.com/handline/handline/go/kit/sqltext"
 	"github.com/handline/handline/go/protocol/rpc"
 	"github.com/handline/handline/go/taskboard/attachments"
 	"github.com/handline/handline/go/taskboard/taskresult"
@@ -157,16 +158,16 @@ func (e *Env) loadBoardOf(ids []int64) (*board, error) {
 		b.paused = p != nil
 	}
 	var args []any
-	of := func(col string) string {
+	of := func(col sqltext.SQL) sqltext.SQL {
 		if ids == nil {
 			return ""
 		}
-		return " AND " + col + " IN (" + placeholders(len(ids)) + ")"
+		return " AND " + col + " IN (" + sqltext.Marks(len(ids)) + ")"
 	}
 	if ids != nil {
 		args = anySlice(ids)
 	}
-	begunTask := "CASE WHEN json_valid(e.payload) THEN json_extract(e.payload, '$.task_id') END"
+	var begunTask sqltext.SQL = "CASE WHEN json_valid(e.payload) THEN json_extract(e.payload, '$.task_id') END"
 	rows, err := query(e.DB, "SELECT DISTINCT "+begunTask+" AS t FROM events e WHERE kind = 'task_begin'"+
 		of(begunTask)+db.SinceRelease(begunTask), args...)
 	if err != nil {
@@ -287,7 +288,7 @@ func (e *Env) tasksList(c *rpc.Conn, params map[string]any) (any, error) {
 	if decidedSince != nil {
 		decider = e.person()
 	}
-	byKey, keyAt, keyID, err := keyedOrder(params, state, before, decider)
+	byKey, keyArgs, keyAt, keyID, err := keyedOrder(params, state, before, decider)
 	if err != nil {
 		return nil, err
 	}
@@ -330,8 +331,8 @@ func (e *Env) tasksList(c *rpc.Conn, params map[string]any) (any, error) {
 	}
 	// The filter is SQL, so a board of thousands is not loaded to show a few. Only the state's last step (draft, queued or doing) is
 	// the board's, read for the rows the SQL kept.
-	where, args := []string{"1 = 1"}, []any{}
-	cond := func(sql string, a ...any) {
+	where, args := []sqltext.SQL{"1 = 1"}, []any{}
+	cond := func(sql sqltext.SQL, a ...any) {
 		where = append(where, sql)
 		args = append(args, a...)
 	}
@@ -349,7 +350,7 @@ func (e *Env) tasksList(c *rpc.Conn, params map[string]any) (any, error) {
 		}
 	}
 	for _, f := range []struct {
-		col string
+		col sqltext.SQL
 		v   *string
 	}{{"owner", owner}, {db.ActingSQL("tasks"), acting}, {"opened_by", opener}, {askerSQL, closer}} {
 		if f.v != nil {
@@ -375,18 +376,19 @@ func (e *Env) tasksList(c *rpc.Conn, params map[string]any) (any, error) {
 		cond("id IN (SELECT "+eventTask+" FROM events WHERE agent = ? AND ts >= ? AND "+decisionSQL+")", e.person(), *decidedSince)
 	}
 	if ids != nil {
-		cond("id IN ("+placeholders(len(ids))+")", ids...)
+		cond("id IN ("+sqltext.Marks(len(ids))+")", ids...)
 	}
 	if before != nil {
 		cond("id < ?", *before)
 	}
 	if keyID != 0 {
-		cond("("+byKey+" < ? OR ("+byKey+" = ? AND id < ?))", keyAt, keyAt, keyID)
+		cond("("+byKey+" < ? OR ("+byKey+" = ? AND id < ?))", slices.Concat(keyArgs, []any{keyAt}, keyArgs, []any{keyAt, keyID})...)
 	}
 	for _, tag := range tags {
 		cond("EXISTS (SELECT 1 FROM task_tags g WHERE g.task_id = tasks.id AND g.tag = ?)", tag)
 	}
-	page := ""
+	var page sqltext.SQL
+	var pageArgs []any
 	sqlDecides := state == nil && !turn // my_turn leaves out drafts, which only the board knows
 	if state != nil {
 		sqlDecides = *state == "done" || *state == "discarded" || *state == "closed"
@@ -395,13 +397,15 @@ func (e *Env) tasksList(c *rpc.Conn, params map[string]any) (any, error) {
 		limit = math.MaxInt32 // every row: a board's open and draft tasks are not paged
 	}
 	if sqlDecides { // SQL alone decides: it pages too
-		page = fmt.Sprintf(" LIMIT %d", limit+1)
+		page, pageArgs = " LIMIT ?", []any{limit + 1}
 	}
-	order, key := "id DESC", "0"
+	var order, key sqltext.SQL = "id DESC", "0"
+	var keyOrderArgs []any
 	if byKey != "" {
-		order, key = byKey+" DESC, id DESC", byKey
+		order, key, keyOrderArgs = byKey+" DESC, id DESC", byKey, keyArgs
 	}
-	shown, err := query(e.DB, "SELECT *, "+taskActing+", "+key+" AS order_key FROM tasks WHERE "+strings.Join(where, " AND ")+" ORDER BY "+order+page, args...)
+	shown, err := query(e.DB, "SELECT *, "+taskActing+", "+key+" AS order_key FROM tasks WHERE "+sqltext.Join(where, " AND ")+" ORDER BY "+order+page,
+		slices.Concat(keyOrderArgs, args, keyOrderArgs, pageArgs)...)
 	if err != nil {
 		return nil, err
 	}
@@ -496,10 +500,7 @@ const closedAtSQL = "(CASE WHEN COALESCE(discarded_by, '') != '' THEN COALESCE(d
 
 // decidedSQL is the newest decision of person on a task (Task.decided) as the id of its event: events are numbered as they are written,
 // so the id orders decisions by time and, unlike the time, never ties. person is a key actor.Parse accepts, so it is safe inline.
-func decidedSQL(person string) string {
-	return "(SELECT MAX(id) FROM events WHERE agent = '" + person + "' AND " + eventTask +
-		" = tasks.id AND " + decisionSQL + ")"
-}
+const decidedSQL = "(SELECT MAX(id) FROM events WHERE agent = ? AND " + eventTask + " = tasks.id AND " + decisionSQL + ")"
 
 func keyCursor(at, id int64) string {
 	return base64.RawURLEncoding.EncodeToString([]byte(fmt.Sprintf("%d:%d", at, id)))
@@ -507,14 +508,14 @@ func keyCursor(at, id int64) string {
 
 // keyedOrder reads order and cursor: the SQL a list goes by before id ("" for id alone: order closed by close time, order decided by
 // decider's newest decision), and where the cursor says to go on from (id 0 is the start).
-func keyedOrder(params map[string]any, state *string, before *int64, decider string) (key string, at, id int64, err error) {
+func keyedOrder(params map[string]any, state *string, before *int64, decider string) (key sqltext.SQL, keyArgs []any, at, id int64, err error) {
 	order, err := optStr(params, "order")
 	if err != nil {
-		return "", 0, 0, err
+		return "", nil, 0, 0, err
 	}
 	cursor, err := optStr(params, "cursor")
 	if err != nil {
-		return "", 0, 0, err
+		return "", nil, 0, 0, err
 	}
 	by := "id"
 	if order != nil {
@@ -526,33 +527,33 @@ func keyedOrder(params map[string]any, state *string, before *int64, decider str
 		key = closedAtSQL
 	case "decided":
 		if actor.IsPerson(decider) {
-			key = decidedSQL(decider)
+			key, keyArgs = decidedSQL, []any{decider}
 		}
 	default:
-		return "", 0, 0, rpc.BadParam("order is id, closed or decided", "order")
+		return "", nil, 0, 0, rpc.BadParam("order is id, closed or decided", "order")
 	}
 	switch {
 	case by == "closed" && (state == nil || (*state != "done" && *state != "discarded" && *state != "closed")):
-		return "", 0, 0, rpc.BadParam("order closed needs state done, discarded or closed", "order")
+		return "", nil, 0, 0, rpc.BadParam("order closed needs state done, discarded or closed", "order")
 	case by == "decided" && key == "":
-		return "", 0, 0, rpc.BadParam("order decided needs decided_since", "order")
+		return "", nil, 0, 0, rpc.BadParam("order decided needs decided_since", "order")
 	case by != "closed" && state != nil && *state == "closed":
-		return "", 0, 0, rpc.BadParam("state closed needs order closed", "order")
+		return "", nil, 0, 0, rpc.BadParam("state closed needs order closed", "order")
 	case key != "" && before != nil:
-		return "", 0, 0, rpc.BadParam("order "+by+" pages by cursor, not before", "before")
+		return "", nil, 0, 0, rpc.BadParam("order "+by+" pages by cursor, not before", "before")
 	case key == "" && cursor != nil:
-		return "", 0, 0, rpc.BadParam("cursor goes with order closed or decided", "cursor")
+		return "", nil, 0, 0, rpc.BadParam("cursor goes with order closed or decided", "cursor")
 	case cursor == nil:
-		return key, 0, 0, nil
+		return key, keyArgs, 0, 0, nil
 	}
 	raw, err := base64.RawURLEncoding.DecodeString(*cursor)
 	if err == nil {
 		_, err = fmt.Sscanf(string(raw), "%d:%d", &at, &id)
 	}
 	if err != nil || id <= 0 {
-		return "", 0, 0, rpc.BadParam("cursor is not one this daemon gave", "cursor")
+		return "", nil, 0, 0, rpc.BadParam("cursor is not one this daemon gave", "cursor")
 	}
-	return key, at, id, nil
+	return key, keyArgs, at, id, nil
 }
 
 func (e *Env) firstRequest(tid int64) (row, error) {
@@ -598,17 +599,17 @@ func ownRequest(t row) bool { return t.set("request") && t.i("request") == t.i("
 // originsIn is, for each task of ids that became a request from a person's message (turn_origin), that person.
 func (e *Env) originsIn(ids []int64) (map[int64]string, error) {
 	return e.sendersIn("SELECT t.id, r.requester FROM tasks t JOIN requests r ON r.id = t.turn_origin "+
-		"WHERE t.id IN ("+placeholders(len(ids))+") AND +r.requester GLOB 'p[0-9]*'", ids) // + as in askerSQL
+		"WHERE t.id IN ("+sqltext.Marks(len(ids))+") AND +r.requester GLOB 'p[0-9]*'", ids) // + as in askerSQL
 }
 
 // personsIn is, for each task of ids with a request a person sent linked, the sender of the first of them.
 func (e *Env) personsIn(ids []int64) (map[int64]string, error) {
 	return e.sendersIn("SELECT l.task_id AS id, r.requester FROM task_requests l JOIN requests r ON r.id = l.request_id "+
-		"WHERE l.task_id IN ("+placeholders(len(ids))+") AND +r.requester GLOB 'p[0-9]*' ORDER BY l.rowid DESC", ids) // newest first, so the first link's sender is written last; + as in askerSQL
+		"WHERE l.task_id IN ("+sqltext.Marks(len(ids))+") AND +r.requester GLOB 'p[0-9]*' ORDER BY l.rowid DESC", ids) // newest first, so the first link's sender is written last; + as in askerSQL
 }
 
 // sendersIn is the requester the query answers for each task id, the last row's when a task has several; ids are its IN list.
-func (e *Env) sendersIn(sql string, ids []int64) (map[int64]string, error) {
+func (e *Env) sendersIn(sql sqltext.SQL, ids []int64) (map[int64]string, error) {
 	rows, err := query(e.DB, sql, db.Args(ids)...)
 	out := map[int64]string{}
 	for _, r := range rows {
@@ -866,7 +867,7 @@ func (e *Env) Tasks(ids []int64) (map[int64]map[string]any, error) {
 	if err != nil {
 		return nil, err
 	}
-	rows, err := query(e.DB, "SELECT *, "+taskActing+" FROM tasks WHERE id IN ("+placeholders(len(ids))+")", db.Args(ids)...)
+	rows, err := query(e.DB, "SELECT *, "+taskActing+" FROM tasks WHERE id IN ("+sqltext.Marks(len(ids))+")", db.Args(ids)...)
 	if err != nil {
 		return nil, err
 	}

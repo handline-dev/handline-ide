@@ -12,3 +12,32 @@ func bareBool(m dsl.Matcher) {
 		Where(!m["f"].Text.Matches(`^(append|context\.WithValue)$|\.(Store|Swap|CompareAndSwap|LoadOrStore)$`)).
 		Report(`name a boolean argument: a named const or an options struct`)
 }
+
+// Query text is written in the code: a constant, or string(x) with x a sqltext.SQL. A value joined into a query is the way in for
+// injection, and the type makes the join visible at the call. A conversion of run-time text to SQL needs a nolint and its reason.
+// The Context forms are checked on any receiver (a *sql.Conn has no Exec), the others on what implements db.Q.
+func queryText(m dsl.Matcher) {
+	m.Match(`$q.Exec($query, $*_)`, `$q.Query($query, $*_)`, `$q.QueryRow($query, $*_)`, `$q.Prepare($query)`).
+		Where(m["q"].Type.Implements("github.com/handline/handline/go/data/db.Q") && m["query"].Type.Is("string") && !m["query"].Const &&
+			!(m["query"].Node.Is("CallExpr") && m["query"].Text.Matches(`^string\(`))).
+		Report(`query text must be a constant or string(sqltext.SQL): a value is passed as an argument, not joined in`)
+	m.Match(`$q.ExecContext($_, $query, $*_)`, `$q.QueryContext($_, $query, $*_)`, `$q.QueryRowContext($_, $query, $*_)`, `$q.PrepareContext($_, $query)`).
+		Where(m["query"].Type.Is("string") && !m["query"].Const &&
+			!(m["query"].Node.Is("CallExpr") && m["query"].Text.Matches(`^string\(`))).
+		Report(`query text must be a constant or string(sqltext.SQL): a value is passed as an argument, not joined in`)
+}
+
+func queryTextConversion(m dsl.Matcher) {
+	m.Match(
+		`$q.Exec(string($x), $*_)`, `$q.Query(string($x), $*_)`, `$q.QueryRow(string($x), $*_)`, `$q.Prepare(string($x))`,
+		`$q.ExecContext($_, string($x), $*_)`, `$q.QueryContext($_, string($x), $*_)`, `$q.QueryRowContext($_, string($x), $*_)`, `$q.PrepareContext($_, string($x))`).
+		Where(!m["x"].Const && m["x"].Type.Is("string")).
+		Report(`string(x) in a query must be of type sqltext.SQL`)
+}
+
+// Only the sqltext package turns run-time text into SQL; anywhere else a conversion is a value on its way into a query.
+func sqlConversion(m dsl.Matcher) {
+	m.Match(`sqltext.SQL($x)`).
+		Where(!m["x"].Const).
+		Report(`sqltext.SQL($x) of run-time text: pass the value as a ? argument, or build the text from constants and sqltext helpers`)
+}

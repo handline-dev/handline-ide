@@ -5,6 +5,7 @@ import (
 
 	"github.com/handline/handline/go/internal/accountsrv"
 	"github.com/handline/handline/go/kit/paths"
+	"github.com/handline/handline/go/kit/sqltext"
 	"github.com/handline/handline/go/kit/store"
 )
 
@@ -24,7 +25,7 @@ func LoginHome(home, macHome string) string {
 // the process: a runner using its Mac's own logins reads a board the Mac's daemon serves, which a plain open would migrate when this
 // build is newer.
 func lendLogins(home string) {
-	d, err := sql.Open("sqlite", "file:"+paths.DBFile(home)+"?mode=ro&_pragma=busy_timeout(10000)")
+	d, err := sql.Open("sqlite", sqltext.FileDSN(paths.DBFile(home), "mode=ro&_pragma=busy_timeout(10000)"))
 	if err != nil { // the driver is linked in, so only a bad name gets here: the folders' own names still say whose each is
 		return
 	}

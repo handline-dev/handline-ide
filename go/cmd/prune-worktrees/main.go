@@ -9,9 +9,10 @@ import (
 	"os"
 	"strings"
 
+	"github.com/handline/handline/go/internal/worktreeprune"
 	"github.com/handline/handline/go/kit/gitrun"
 	"github.com/handline/handline/go/kit/paths"
-	"github.com/handline/handline/go/internal/worktreeprune"
+	"github.com/handline/handline/go/kit/sqltext"
 	_ "modernc.org/sqlite"
 )
 
@@ -24,7 +25,7 @@ func run() int {
 	if *home == "" {
 		*home = paths.Home()
 	}
-	d, err := sql.Open("sqlite", "file:"+paths.DBFile(*home)+"?mode=ro")
+	d, err := sql.Open("sqlite", sqltext.FileDSN(paths.DBFile(*home), "mode=ro"))
 	var agents map[string]bool
 	if err == nil {
 		agents, err = worktreeprune.AgentWorktrees(d, "")

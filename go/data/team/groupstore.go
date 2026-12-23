@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/kit/sqltext"
 )
 
 // How a workspace's teams (groups.go) are kept: the tables teams and team_changes, and agents.team.
@@ -28,8 +29,8 @@ func AllGroups(q db.Q) (map[int64][]Group, error) {
 }
 
 // eachRow calls f with the scan of each row query reads.
-func eachRow(q db.Q, f func(scan func(...any) error) error, query string, args ...any) error {
-	rows, err := q.Query(query, args...)
+func eachRow(q db.Q, f func(scan func(...any) error) error, query sqltext.SQL, args ...any) error {
+	rows, err := q.Query(string(query), args...)
 	if err != nil {
 		return err
 	}

@@ -14,6 +14,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/handline/handline/go/kit/joined"
+	"github.com/handline/handline/go/kit/sqltext"
 )
 
 // Tables Read pages through, newest first, and Dones, the dones recorded from a time on (DonesSince).
@@ -67,7 +68,7 @@ func Find(home, dir string) (string, bool) {
 
 // Open opens a set-aside board read-only.
 func Open(file string) (*sql.DB, error) {
-	return sql.Open("sqlite", "file:"+file+"?mode=ro&_pragma=busy_timeout(10000)")
+	return sql.Open("sqlite", sqltext.FileDSN(file, "mode=ro&_pragma=busy_timeout(10000)"))
 }
 
 // brief is a task's brief: the first task request it carries.

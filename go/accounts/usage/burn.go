@@ -5,6 +5,7 @@ import (
 	"strconv"
 
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/kit/sqltext"
 )
 
 // The usage_samples log: one row per account reading, which the account factors (factor.go) and the forecasts are read from.
@@ -47,8 +48,8 @@ type lastSample struct {
 
 // querySamples decodes the rows of query. last is each account's last row read before, which it keeps up: a row that repeats that one's
 // windows or texts, as most do, shares them in place of a copy.
-func querySamples(q db.Q, last map[string]lastSample, query string, args ...any) ([]sampleRow, error) {
-	rows, err := q.Query(query, args...)
+func querySamples(q db.Q, last map[string]lastSample, query sqltext.SQL, args ...any) ([]sampleRow, error) {
+	rows, err := q.Query(string(query), args...)
 	if err != nil {
 		return nil, err
 	}
@@ -157,8 +158,8 @@ func (e *Env) PruneSamples(q db.Q) (int64, error) {
 	return exec(q, "DELETE FROM usage_samples WHERE ts < ?", int64(e.now())-UsageSampleRetentionDays*86400)
 }
 
-func exec(q db.Q, query string, args ...any) (int64, error) {
-	res, err := q.Exec(query, args...)
+func exec(q db.Q, query sqltext.SQL, args ...any) (int64, error) {
+	res, err := q.Exec(string(query), args...)
 	if err != nil {
 		return 0, err
 	}

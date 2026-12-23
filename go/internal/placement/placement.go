@@ -395,8 +395,8 @@ func (p *Placer) needOf(agent string) (need, error) {
 	if !ok {
 		return n, fmt.Errorf("%s is not an agent's key", of)
 	}
-	err = p.DB.QueryRowContext(context.Background(), "SELECT a.workspace, w.machine, COALESCE(CASE WHEN "+team.TempSQL("a")+" THEN a.vendor END, s.vendor) FROM agents a LEFT JOIN workspaces w ON w.id = a.workspace "+
-		"LEFT JOIN agents s ON s.id = ? WHERE a.id = ?", ofID, id).Scan(&ws, &machine, &vendor)
+	err = p.DB.QueryRowContext(context.Background(), string("SELECT a.workspace, w.machine, COALESCE(CASE WHEN "+team.TempSQL("a")+" THEN a.vendor END, s.vendor) FROM agents a LEFT JOIN workspaces w ON w.id = a.workspace "+
+		"LEFT JOIN agents s ON s.id = ? WHERE a.id = ?"), ofID, id).Scan(&ws, &machine, &vendor)
 	if errors.Is(err, sql.ErrNoRows) {
 		return n, nil
 	}

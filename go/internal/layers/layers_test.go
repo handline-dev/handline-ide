@@ -51,6 +51,7 @@ var layer = map[string]int{
 	"kit/storetest":                   0,
 	"kit/testfiles":                   0,
 	"kit/testkill":                    0,
+	"kit/sqltext":                     0,
 	"kit/textsafe":                    0,
 	"kit/timefmt":                     0,
 	"kit/waitnote":                    0,

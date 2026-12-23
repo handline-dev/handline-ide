@@ -31,7 +31,7 @@ func mailbox(q db.Q, person string) ([]mailRow, error) {
 	for _, g := range gates {
 		isGate[g] = true
 	}
-	rows, err := q.Query("SELECT id, requester FROM requests WHERE target = ? AND "+db.FounderOpen("")+" ORDER BY id", person)
+	rows, err := q.Query(string("SELECT id, requester FROM requests WHERE target = ? AND "+db.FounderOpen("")+" ORDER BY id"), person)
 	if err != nil {
 		return nil, err
 	}

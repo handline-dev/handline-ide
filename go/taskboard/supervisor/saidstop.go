@@ -25,7 +25,7 @@ func (e *Env) SweepSaidAndStopped() (err error) {
 		tid   int64
 	}
 	var all []held
-	rows, err := q.Query("SELECT agent, current_task FROM agent_state WHERE current_task IS NOT NULL AND NOT " + actor.PersonSQL("agent"))
+	rows, err := q.Query(string("SELECT agent, current_task FROM agent_state WHERE current_task IS NOT NULL AND NOT " + actor.PersonSQL("agent")))
 	check(err)
 	for rows.Next() {
 		var h held
@@ -69,7 +69,7 @@ func (e *Env) saidThenStopped(q db.Q, agent string) (int64, bool) {
 	var from int64
 	check(q.QueryRow("SELECT COALESCE(MAX(ts), 0) FROM events WHERE agent = ? AND kind = 'UserPromptSubmit' AND id < ?", agent, id).Scan(&from))
 	var said bool
-	check(q.QueryRow("SELECT EXISTS(SELECT 1 FROM requests WHERE requester = ? AND "+actor.PersonSQL("target")+" AND kind = 'say' AND ts BETWEEN ? AND ?)",
+	check(q.QueryRow(string("SELECT EXISTS(SELECT 1 FROM requests WHERE requester = ? AND "+actor.PersonSQL("target")+" AND kind = 'say' AND ts BETWEEN ? AND ?)"),
 		agent, from, at).Scan(&said))
 	return id, said
 }

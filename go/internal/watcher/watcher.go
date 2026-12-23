@@ -13,6 +13,7 @@ import (
 
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/stream"
+	"github.com/handline/handline/go/kit/sqltext"
 )
 
 const (
@@ -241,12 +242,12 @@ func (w *Watcher) fail(err error) {
 
 // Prime is where a detector last looked, a cursor in the database, so what happened while the daemon was down is said when it is back.
 // A cursor never set starts at the newest row (newestSQL): what happened before the stream existed is not news.
-func Prime(q db.Q, name, newestSQL string) (int64, error) {
+func Prime(q db.Q, name string, newestSQL sqltext.SQL) (int64, error) {
 	if _, set, err := db.CursorUpdated(q, name); err != nil {
 		return 0, err
 	} else if !set {
 		var n int64
-		if err := q.QueryRow(newestSQL).Scan(&n); err != nil {
+		if err := q.QueryRow(string(newestSQL)).Scan(&n); err != nil {
 			return 0, err
 		}
 		if err := db.SetCursor(q, name, n); err != nil {

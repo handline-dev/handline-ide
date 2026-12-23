@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/kit/sqltext"
 	"github.com/handline/handline/go/scheduler/sysres"
 	"github.com/handline/handline/go/taskboard/requestref"
 )
@@ -16,7 +17,7 @@ const KindMacAsk = "macos"
 const macOpen = "EXISTS (SELECT 1 FROM macos_ask_items i WHERE i.ask_id = a.id AND i.state = 'waiting')"
 
 // macAsks are the rows of macOS permission windows that match where (on the row as a), oldest first, as the contract's MacAsk.
-func (e *Env) macAsks(where string, args ...any) ([]map[string]any, error) {
+func (e *Env) macAsks(where sqltext.SQL, args ...any) ([]map[string]any, error) {
 	rows, err := query(e.DB, "SELECT a.* FROM macos_asks a WHERE "+where+" ORDER BY a.since, a.id", args...)
 	if err != nil || len(rows) == 0 {
 		return nil, err

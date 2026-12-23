@@ -19,6 +19,7 @@ import (
 	"github.com/handline/handline/go/kit/addr"
 	"github.com/handline/handline/go/kit/gitrun"
 	"github.com/handline/handline/go/kit/paths"
+	"github.com/handline/handline/go/kit/sqltext"
 	"github.com/handline/handline/go/kit/textsafe"
 	"github.com/handline/handline/go/protocol/rpc"
 	"github.com/handline/handline/go/scheduler/worktreepaths"
@@ -438,7 +439,7 @@ const promptStaleS = 10
 // AgentDetailKeyed are the tables keyed by agent that AgentDetailExtra reads, each read whole by AgentDetailRows.
 var AgentDetailKeyed = []string{"agents", "agent_state", "agent_view", "input_holders", "prompt_blocks"}
 
-var agentDetailKeyedSQL = map[string]string{
+var agentDetailKeyedSQL = map[string]sqltext.SQL{
 	"agents":        "SELECT 'a' || id AS agent_key_, * FROM agents",
 	"agent_state":   "SELECT agent AS agent_key_, * FROM agent_state",
 	"agent_view":    "SELECT agent AS agent_key_, * FROM agent_view",

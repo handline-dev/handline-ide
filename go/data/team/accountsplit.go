@@ -9,6 +9,7 @@ import (
 	"github.com/handline/handline/go/data/config"
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/kit/actor"
+	"github.com/handline/handline/go/kit/sqltext"
 )
 
 // A person's account_split (people.account_split) is how the agents that run on their accounts are placed: config.SplitAuto places and
@@ -59,7 +60,7 @@ func SetAccountSplit(q db.Q, person, split string) error {
 // account_split of their own. false for an account kept for no person.
 func AccountPlacementAsk(q db.Q, acct string) (bool, error) {
 	var ask bool
-	err := q.QueryRow("SELECT "+placementAskSQL("a.owner")+" FROM accounts a JOIN people p ON 'p' || p.id = a.owner WHERE a.name = ?", acct).Scan(&ask)
+	err := q.QueryRow(string("SELECT "+placementAskSQL("a.owner")+" FROM accounts a JOIN people p ON 'p' || p.id = a.owner WHERE a.name = ?"), acct).Scan(&ask)
 	if errors.Is(err, sql.ErrNoRows) {
 		return false, nil
 	}
@@ -74,7 +75,7 @@ func HoldersOtherAccounts(q db.Q, acct string) ([]string, error) {
 
 // placementAskSQL is AccountPlacementAsk of the people row aliased p (none when a LEFT JOIN found none), whose key is the SQL
 // expression key.
-func placementAskSQL(key string) string {
+func placementAskSQL(key sqltext.SQL) sqltext.SQL {
 	return "(p.id IS NOT NULL AND p.account_split IS NULL AND p.removed_at IS NULL AND (SELECT COUNT(*) FROM accounts b WHERE b.owner = " + key + ") >= 2)"
 }
 

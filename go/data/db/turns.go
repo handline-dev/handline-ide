@@ -3,6 +3,8 @@ package db
 import (
 	"database/sql"
 	"time"
+
+	"github.com/handline/handline/go/kit/sqltext"
 )
 
 // Turns (docs/design/turns.md): a task keeps its owner and carries a stack of turns above it. The top turn's agent acts on the task now;
@@ -44,12 +46,12 @@ type Turn struct {
 }
 
 // TurnAskSQL is the ask of the task_turns row named alias: its comment's text, else the ask stored with it.
-func TurnAskSQL(alias string) string {
+func TurnAskSQL(alias sqltext.SQL) sqltext.SQL {
 	return "COALESCE((SELECT body FROM task_comments WHERE id = " + alias + ".comment), " + alias + ".ask)"
 }
 
 // ActingSQL is the agent acting on the task row named alias: its top turn's, else its owner.
-func ActingSQL(alias string) string {
+func ActingSQL(alias sqltext.SQL) sqltext.SQL {
 	return "COALESCE((SELECT agent FROM task_turns WHERE task_id = " + alias + ".id ORDER BY pos DESC LIMIT 1), " + alias + ".owner)"
 }
 
@@ -65,8 +67,8 @@ func TurnsOf(q Q, tids []int64) (map[int64][]Turn, error) {
 	if len(tids) == 0 {
 		return out, nil
 	}
-	rows, err := q.Query("SELECT task_id, agent, "+TurnAskSQL("u")+", pushed_by, since, COALESCE(on_pass, ''), COALESCE(evidence, ''), COALESCE(pass_to, ''), "+
-		"COALESCE(comment, 0) FROM task_turns u WHERE task_id IN ("+Marks(len(tids))+") ORDER BY task_id, pos", Args(tids)...)
+	rows, err := q.Query(string("SELECT task_id, agent, "+TurnAskSQL("u")+", pushed_by, since, COALESCE(on_pass, ''), COALESCE(evidence, ''), COALESCE(pass_to, ''), "+
+		"COALESCE(comment, 0) FROM task_turns u WHERE task_id IN ("+sqltext.Marks(len(tids))+") ORDER BY task_id, pos"), Args(tids)...)
 	if err != nil {
 		return nil, err
 	}
@@ -86,7 +88,7 @@ func TurnsOf(q Q, tids []int64) (map[int64][]Turn, error) {
 // Acting is the agent acting on task tid now, "" for no such task.
 func Acting(q Q, tid int64) (string, error) {
 	var a string
-	err := q.QueryRow("SELECT "+ActingSQL("tasks")+" FROM tasks WHERE id = ?", tid).Scan(&a)
+	err := q.QueryRow(string("SELECT "+ActingSQL("tasks")+" FROM tasks WHERE id = ?"), tid).Scan(&a)
 	if err == sql.ErrNoRows {
 		return "", nil
 	}

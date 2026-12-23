@@ -4,6 +4,7 @@ import (
 	"sort"
 
 	"github.com/handline/handline/go/kit/actor"
+	"github.com/handline/handline/go/kit/sqltext"
 	"github.com/handline/handline/go/protocol/rpc"
 )
 
@@ -81,7 +82,7 @@ func (e *Env) heldBy(tid int64, me string, blocked bool) (map[string]any, error)
 		}
 		return now("waiting", nil, ids), nil
 	}
-	targets := func(q string, args ...any) ([]string, error) {
+	targets := func(q sqltext.SQL, args ...any) ([]string, error) {
 		rows, err := query(e.DB, q, args...)
 		if err != nil {
 			return nil, err

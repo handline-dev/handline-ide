@@ -2,6 +2,7 @@ package watcher
 
 import (
 	"cmp"
+	"context"
 	"database/sql"
 	"encoding/json"
 	"fmt"
@@ -10,6 +11,7 @@ import (
 
 	"github.com/handline/handline/go/data/stream"
 	"github.com/handline/handline/go/internal/reads"
+	"github.com/handline/handline/go/kit/sqltext"
 )
 
 // Agents is the agents topic over the rows agents.list sends (reads.AgentRows): a changed row is agent.changed with the whole row as
@@ -22,7 +24,7 @@ type Agents struct {
 	Reads  *reads.Env
 	seen   map[string]string
 	others map[string]string // each agent's reads.OthersFields as last looked at
-	query  string            // tests: a read that fails part way
+	query  sqltext.SQL       // tests: a read that fails part way
 }
 
 func (*Agents) Name() string { return "agents" }
@@ -40,7 +42,7 @@ func (*Agents) Tables() []string {
 }
 
 func (a *Agents) Scan(q *sql.DB, emit Emit) error {
-	rows, err := q.Query(cmp.Or(a.query, "SELECT agent, view FROM agent_view"))
+	rows, err := q.QueryContext(context.Background(), string(cmp.Or(a.query, "SELECT agent, view FROM agent_view")))
 	if err != nil {
 		return err
 	}

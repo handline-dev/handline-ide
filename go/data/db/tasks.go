@@ -9,6 +9,7 @@ import (
 	"github.com/handline/handline/go/agentctl/verdict"
 	"github.com/handline/handline/go/kit/actor"
 	"github.com/handline/handline/go/kit/addr"
+	"github.com/handline/handline/go/kit/sqltext"
 )
 
 // OpenSQL is a task that is neither done nor discarded.
@@ -55,8 +56,8 @@ func (t *Task) AnswersTo() string {
 // Ended is whether the task is done or discarded.
 func (t *Task) Ended() bool { return t.DoneEvidence.String != "" || t.DiscardedBy.String != "" }
 
-func taskRows(q Q, query string, args ...any) ([]*Task, error) {
-	rows, err := q.Query(query, args...)
+func taskRows(q Q, query sqltext.SQL, args ...any) ([]*Task, error) {
+	rows, err := q.Query(string(query), args...)
 	if err != nil {
 		return nil, err
 	}
@@ -103,7 +104,7 @@ func TasksForRequest(q Q, rid int64) ([]*Task, error) {
 
 // TaskRequests is the requests linked to a task, as they are now.
 func TaskRequests(q Q, tid int64) ([]*Request, error) {
-	return requestRows(q, "SELECT r."+strings.ReplaceAll(requestCols, ", ", ", r.")+
+	return requestRows(q, "SELECT r."+sqltext.ReplaceAll(requestCols, ", ", ", r.")+
 		" FROM requests r JOIN task_requests l ON l.request_id = r.id WHERE l.task_id = ? ORDER BY r.id", tid)
 }
 
@@ -242,9 +243,9 @@ func MarkTaskDone(q Q, tid int64, evidence string) (bool, error) {
 // StampTaskDelivered records that request rid reached its target's session, so the task it delivers to that
 // same owner is delivered from now. Once.
 func StampTaskDelivered(q Q, rid int64) error {
-	_, err := q.Exec("UPDATE tasks SET delivered_at = ? WHERE delivered_at IS NULL AND owner = "+
+	_, err := q.Exec(string("UPDATE tasks SET delivered_at = ? WHERE delivered_at IS NULL AND owner = "+
 		"(SELECT target FROM requests WHERE id = ? AND (kind = 'task' OR ("+actor.PersonSQL("target")+" AND COALESCE(kind, '') NOT IN ('say', 'report')))) AND id IN "+
-		"(SELECT task_id FROM task_requests WHERE request_id = ?)", Now(), rid, rid)
+		"(SELECT task_id FROM task_requests WHERE request_id = ?)"), Now(), rid, rid)
 	return err
 }
 
@@ -396,7 +397,7 @@ func PauseTaskTimeout(q Q, tid, now int64) error {
 
 // boxStartsOf is the events that start the time box of the task the SQL task names over: an edit of its timeout, and every way back to
 // queued or draft.
-func boxStartsOf(task string) string {
+func boxStartsOf(task sqltext.SQL) sqltext.SQL {
 	return "FROM events WHERE " + eventTask + " = " + task + " AND (kind IN ('release_task', 'reopen_task', 'queue_task', 'draft_task') " +
 		"OR kind = 'edit_task' AND json_valid(payload) AND json_extract(payload, '$.timeout') IS NOT NULL)"
 }
@@ -407,7 +408,7 @@ var boxStarts = boxStartsOf("?1")
 // BoxStartedAt is when task tid's time box last started over, 0 for never: the box counts from here.
 func BoxStartedAt(q Q, tid int64) (int64, error) {
 	var at int64
-	err := q.QueryRow("SELECT COALESCE(MAX(ts), 0) "+boxStarts, tid).Scan(&at)
+	err := q.QueryRow(string("SELECT COALESCE(MAX(ts), 0) "+boxStarts), tid).Scan(&at)
 	return at, err
 }
 
@@ -426,9 +427,9 @@ func TimeoutNoticesOf(q Q, tids []int64) (map[int64]Notices, error) {
 	if len(tids) == 0 {
 		return out, nil
 	}
-	rows, err := q.Query("SELECT task, COUNT(*), COALESCE(MAX(over), 0), MAX(id) FROM (SELECT "+eventTask+" AS task, id, json_extract(payload, '$.over_s') AS over "+
-		"FROM events WHERE kind = 'task_timeout_exceeded' AND "+eventTask+" IN ("+Marks(len(tids))+")) x "+
-		"WHERE id > (SELECT COALESCE(MAX(id), 0) "+boxStartsOf("x.task")+") GROUP BY task", Args(tids)...)
+	rows, err := q.Query(string("SELECT task, COUNT(*), COALESCE(MAX(over), 0), MAX(id) FROM (SELECT "+eventTask+" AS task, id, json_extract(payload, '$.over_s') AS over "+
+		"FROM events WHERE kind = 'task_timeout_exceeded' AND "+eventTask+" IN ("+sqltext.Marks(len(tids))+")) x "+
+		"WHERE id > (SELECT COALESCE(MAX(id), 0) "+boxStartsOf("x.task")+") GROUP BY task"), Args(tids)...)
 	if err != nil {
 		return nil, err
 	}
@@ -444,9 +445,6 @@ func TimeoutNoticesOf(q Q, tids []int64) (map[int64]Notices, error) {
 	return out, rows.Err()
 }
 
-// Marks is n comma-separated SQL placeholders, for an IN list.
-func Marks(n int) string { return strings.TrimSuffix(strings.Repeat("?,", n), ",") }
-
 // Args is ids as query arguments.
 func Args(ids []int64) []any {
 	out := make([]any, len(ids))
@@ -459,8 +457,8 @@ func Args(ids []int64) []any {
 // FounderAsked is whether task tid has an ask of a person still open.
 func FounderAsked(q Q, tid int64) (bool, error) {
 	var one int
-	err := q.QueryRow("SELECT 1 FROM task_requests l CROSS JOIN requests r ON l.request_id = r.id WHERE l.task_id = ? AND "+actor.PersonSQL("r.target")+" "+
-		"AND COALESCE(r.kind, '') != 'say' AND r.state = 'queued' LIMIT 1", tid).Scan(&one)
+	err := q.QueryRow(string("SELECT 1 FROM task_requests l CROSS JOIN requests r ON l.request_id = r.id WHERE l.task_id = ? AND "+actor.PersonSQL("r.target")+" "+
+		"AND COALESCE(r.kind, '') != 'say' AND r.state = 'queued' LIMIT 1"), tid).Scan(&one)
 	if err == sql.ErrNoRows {
 		return false, nil
 	}

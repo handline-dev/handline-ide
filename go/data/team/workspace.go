@@ -14,6 +14,7 @@ import (
 	"github.com/handline/handline/go/kit/actor"
 	"github.com/handline/handline/go/kit/gitrun"
 	"github.com/handline/handline/go/kit/names"
+	"github.com/handline/handline/go/kit/sqltext"
 )
 
 // Folder is folder as a workspace keeps it: the top of the git checkout it is in, or, in none, the plain folder itself (git false).
@@ -398,12 +399,12 @@ func (r *Roster) SetWorkspaceTint(ws string, tint int) (changed bool, err error)
 }
 
 // setWorkspace runs update on workspace ws (its key), with v as ?1 and its id as ?2; it says whether a row changed.
-func (r *Roster) setWorkspace(ws, update string, v any) (bool, error) {
-	id, err := r.workspaceID(ws)
+func (r *Roster) setWorkspace(ws string, update sqltext.SQL, v any) (bool, error) {
+	id, err := r.workspaceID(string(ws))
 	if err != nil {
 		return false, err
 	}
-	res, err := r.DB.Exec(update, v, id)
+	res, err := r.DB.Exec(string(update), v, id)
 	if err != nil {
 		return false, err
 	}

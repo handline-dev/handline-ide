@@ -21,6 +21,7 @@ import (
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/kit/gitrun"
 	"github.com/handline/handline/go/kit/paths"
+	"github.com/handline/handline/go/kit/sqltext"
 )
 
 // Worktree is one entry of `git worktree list --porcelain`.
@@ -97,8 +98,8 @@ func Of(q db.Q, agent string) ([]string, error) {
 }
 
 // recorded hands each worktree path the rows of query record to each, as a real path. `hl launch` records <repo id>::<path>.
-func recorded(q db.Q, query string, each func(agent, path string), args ...any) error {
-	rows, err := q.Query(query, args...)
+func recorded(q db.Q, query sqltext.SQL, each func(agent, path string), args ...any) error {
+	rows, err := q.Query(string(query), args...)
 	if err != nil {
 		return err
 	}

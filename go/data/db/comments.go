@@ -7,6 +7,7 @@ import (
 
 	"github.com/handline/handline/go/kit/actor"
 	"github.com/handline/handline/go/kit/addr"
+	"github.com/handline/handline/go/kit/sqltext"
 )
 
 // Comment is one task_comments row.
@@ -94,7 +95,7 @@ func DeleteComment(q Q, mid int64, by string) error {
 // LinkCommentTell keeps that request rid told reader of comment mid. A task's return that carried the comment stays its tell: an edit's later
 // tell does not replace it, or the return would show again as a request of its own; one closed before it reached the reader is none.
 func LinkCommentTell(q Q, mid int64, reader string, rid int64) error {
-	_, err := q.Exec("INSERT INTO comment_tells(comment_id, reader, request_id) VALUES (?, ?, ?)"+keepReturnTell, mid, reader, rid)
+	_, err := q.Exec(string("INSERT INTO comment_tells(comment_id, reader, request_id) VALUES (?, ?, ?)"+keepReturnTell), mid, reader, rid)
 	return err
 }
 
@@ -143,8 +144,8 @@ func CommentsAfter(q Q, tid int64, author string, after int64) ([]int64, error) 
 // event, or a second prompt or stop.
 func ActedSince(q Q, agent string, ts int64) (bool, error) {
 	var other, prompts, stops int64
-	err := q.QueryRow("SELECT COALESCE(SUM(kind NOT IN ('UserPromptSubmit','Stop')),0), COALESCE(SUM(kind='UserPromptSubmit'),0), COALESCE(SUM(kind='Stop'),0) "+
-		"FROM events WHERE agent = ? AND ts >= ? AND kind IN ("+marks(len(ActivityKinds))+")", kindArgs([]any{agent, ts}, ActivityKinds)...).Scan(&other, &prompts, &stops)
+	err := q.QueryRow(string("SELECT COALESCE(SUM(kind NOT IN ('UserPromptSubmit','Stop')),0), COALESCE(SUM(kind='UserPromptSubmit'),0), COALESCE(SUM(kind='Stop'),0) "+
+		"FROM events WHERE agent = ? AND ts >= ? AND kind IN ("+sqltext.Marks(len(ActivityKinds))+")"), kindArgs([]any{agent, ts}, ActivityKinds)...).Scan(&other, &prompts, &stops)
 	return other > 0 || prompts > 1 || stops > 1, err
 }
 

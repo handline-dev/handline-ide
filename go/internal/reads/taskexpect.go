@@ -6,6 +6,7 @@ import (
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/kit/actor"
+	"github.com/handline/handline/go/kit/sqltext"
 )
 
 // A task's estimate and its expected start and end: deterministic, from the queue ahead of it, its
@@ -164,7 +165,7 @@ func (x *expectation) duration(t row) (int64, string, error) {
 }
 
 // history is the working seconds of the newest done tasks matching where; with arg nil, each divided by its estimate (seconds per point).
-func (x *expectation) history(where string, arg any) ([]int64, error) {
+func (x *expectation) history(where sqltext.SQL, arg any) ([]int64, error) {
 	args := []any{historyN}
 	if arg != nil {
 		args = []any{arg, historyN}

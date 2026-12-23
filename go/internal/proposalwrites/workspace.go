@@ -2,6 +2,7 @@ package proposalwrites
 
 import (
 	"cmp"
+	"context"
 	"database/sql"
 	"errors"
 	"fmt"
@@ -11,6 +12,7 @@ import (
 	"github.com/handline/handline/go/internal/worktreeprune"
 	"github.com/handline/handline/go/kit/actor"
 	"github.com/handline/handline/go/kit/addr"
+	"github.com/handline/handline/go/kit/sqltext"
 	"github.com/handline/handline/go/kit/wslock"
 	"github.com/handline/handline/go/protocol/rpc"
 )
@@ -29,12 +31,12 @@ func (e *Env) workspaceOf(params map[string]any) (workspaceAt, error) {
 	}
 	var w workspaceAt
 	var lead sql.NullInt64
-	q := "SELECT id, name, lead FROM workspaces WHERE name = ?"
+	var q sqltext.SQL = "SELECT id, name, lead FROM workspaces WHERE name = ?"
 	arg := any(who)
 	if k, n, ok := actor.Parse(who); ok && k == actor.Workspace {
 		q, arg = "SELECT id, name, lead FROM workspaces WHERE id = ?", n
 	}
-	if err := e.DB.QueryRow(q, arg).Scan(&w.id, &w.name, &lead); errors.Is(err, sql.ErrNoRows) {
+	if err := e.DB.QueryRowContext(context.Background(), string(q), arg).Scan(&w.id, &w.name, &lead); errors.Is(err, sql.ErrNoRows) {
 		nf := rpc.NotFoundError("no workspace " + who)
 		nf.Data = map[string]any{"what": "workspace", "name": who}
 		return w, nf

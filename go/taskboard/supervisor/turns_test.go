@@ -552,7 +552,7 @@ func TestANewCommentMovesTheFoundersTurnToIt(t *testing.T) {
 func (r *rig) forwarded(rid int64) bool {
 	r.t.Helper()
 	var n int
-	r.must(r.DB.QueryRow(r.sql("SELECT COUNT(*) FROM (")+db.ForwardedSQL+") WHERE id = ?", rid).Scan(&n))
+	r.must(r.DB.QueryRow(r.sql("SELECT COUNT(*) FROM (")+string(db.ForwardedSQL)+") WHERE id = ?", rid).Scan(&n))
 	return n == 1
 }
 

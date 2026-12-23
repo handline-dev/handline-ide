@@ -6,6 +6,7 @@ import (
 
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/kit/actor"
+	"github.com/handline/handline/go/kit/sqltext"
 )
 
 // NodesByJoin is every machine's node id in the order they joined.
@@ -14,8 +15,8 @@ func NodesByJoin(q db.Q) ([]string, error) {
 }
 
 // textColumn is the one text column query selects, row by row.
-func textColumn(q db.Q, query string) ([]string, error) {
-	rows, err := q.Query(query)
+func textColumn(q db.Q, query sqltext.SQL) ([]string, error) {
+	rows, err := q.Query(string(query))
 	if err != nil {
 		return nil, err
 	}

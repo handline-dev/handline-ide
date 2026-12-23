@@ -2,12 +2,12 @@ package reads
 
 import (
 	"slices"
-	"strings"
 
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/kit/actor"
 	"github.com/handline/handline/go/kit/addr"
+	"github.com/handline/handline/go/kit/sqltext"
 )
 
 // tempTalk tells what a person's view of a task leaves out: the talk between an agent and its own temps, which agents still read.
@@ -53,7 +53,7 @@ func (e *Env) withoutTempTalk(comments []row) ([]row, error) {
 	}
 	shown := map[int64]bool{}
 	for chunk := range slices.Chunk(talk, 500) {
-		rows, err := query(e.DB, shownSQL+"("+strings.TrimSuffix(strings.Repeat("?,", len(chunk)), ",")+")", chunk...)
+		rows, err := query(e.DB, shownSQL+"("+sqltext.Marks(len(chunk))+")", chunk...)
 		if err != nil {
 			return nil, err
 		}

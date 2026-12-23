@@ -6,13 +6,13 @@ import (
 	"maps"
 	"slices"
 	"strconv"
-	"strings"
 
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/internal/cmdruns"
 	"github.com/handline/handline/go/internal/transcript"
 	"github.com/handline/handline/go/kit/actor"
+	"github.com/handline/handline/go/kit/sqltext"
 	"github.com/handline/handline/go/protocol/rpc"
 	"github.com/handline/handline/go/taskboard/handoff"
 	"github.com/handline/handline/go/taskboard/requestref"
@@ -67,7 +67,7 @@ func (e *Env) chatPage(c *rpc.Conn, params map[string]any) (any, error) {
 // the agent's working line. One whose session the reader may not see has its messages alone.
 func (c *chat) lines(ps *parts, lo, hi int) (messages, items []any, working map[string]any, err error) {
 	ids := slices.Concat(ps.messages[lo : hi+1]...)
-	found, err := query(c.e.DB, requestSelect+" WHERE id IN ("+placeholders(len(ids))+")", ids...)
+	found, err := query(c.e.DB, requestSelect+" WHERE id IN ("+sqltext.Marks(len(ids))+")", ids...)
 	if err != nil {
 		return nil, nil, nil, err
 	}
@@ -184,13 +184,13 @@ func (e *Env) stepsIn(agent string, from, to int64, turn bool, limit int) ([]map
 // lines of its chat.
 func (e *Env) itemsIn(agent string, from, to int64, turn bool) ([]map[string]any, error) {
 	const all = 0
-	items, err := e.stepsIn(agent, from, to, turn, all)
+	items, err := e.stepsIn(string(agent), from, to, turn, all)
 	if err != nil {
 		return nil, err
 	}
 	const span = " AND ts >= ? AND ts < ?"
 	kinds := lineKinds()
-	evs, err := query(e.DB, eventLineSelect+" WHERE id IN (SELECT id FROM events WHERE agent = ? AND kind IN ("+placeholders(len(kinds))+")"+span+
+	evs, err := query(e.DB, eventLineSelect+" WHERE id IN (SELECT id FROM events WHERE agent = ? AND kind IN ("+sqltext.Marks(len(kinds))+")"+span+
 		" UNION ALL SELECT id FROM events WHERE kind = 'task_turn_pop' AND "+actor.PersonSQL("agent")+" AND json_extract(payload, '$.to') = ?"+span+
 		" UNION ALL SELECT id FROM events WHERE kind = 'task_unblocked'"+span+")",
 		append(append([]any{agent}, anySlice(kinds)...), from, to, agent, from, to, from, to)...)
@@ -208,11 +208,11 @@ func (e *Env) itemsIn(agent string, from, to int64, turn bool) ([]map[string]any
 
 // eventLineSelect reads the events rows eventLineOf takes: freed is the agent an unblocked task's word was sent to, turned whether a
 // comment went with a turn put on a person, which is its line.
-var eventLineSelect = "SELECT id, ts, agent, kind, payload, " + commentBodySQL + ", " +
+var eventLineSelect sqltext.SQL = "SELECT id, ts, agent, kind, payload, " + commentBodySQL + ", " +
 	"CASE WHEN kind = 'task_unblocked' THEN (SELECT r.target FROM requests r WHERE r.id = json_extract(events.payload, '$.request_id')) END AS freed, " +
 	"(SELECT title FROM tasks WHERE tasks.id = json_extract(events.payload, '$.task_id')) AS task_title, " +
 	"CASE WHEN kind = 'comment_add' THEN EXISTS (SELECT 1 FROM events t WHERE t.kind IN ('task_turn_push', 'task_turn_ask') AND t.agent = events.agent AND " +
-	strings.ReplaceAll(eventTask, "payload", "t.payload") + " = json_extract(events.payload, '$.task_id') AND " +
+	sqltext.ReplaceAll(eventTask, "payload", "t.payload") + " = json_extract(events.payload, '$.task_id') AND " +
 	"json_extract(t.payload, '$.comment') = json_extract(events.payload, '$.comment') AND (" + actor.PersonSQL("json_extract(t.payload, '$.to')") +
 	" OR " + actor.PersonSQL("json_extract(t.payload, '$.agent')") + ")) END AS turned FROM events"
 

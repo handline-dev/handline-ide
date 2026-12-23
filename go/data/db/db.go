@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/handline/handline/go/kit/jsontext"
+	"github.com/handline/handline/go/kit/sqltext"
 )
 
 // Q is what a statement runs on: a *sql.DB or a *sql.Tx.
@@ -103,7 +104,7 @@ func Metas(q Q, names []string) (map[string]string, error) {
 	for i, n := range names {
 		args[i] = n
 	}
-	rows, err := q.Query("SELECT name, COALESCE(value, '') FROM meta WHERE name IN ("+marks(len(names))+")", args...)
+	rows, err := q.Query(string("SELECT name, COALESCE(value, '') FROM meta WHERE name IN ("+sqltext.Marks(len(names))+")"), args...)
 	if err != nil {
 		return nil, err
 	}
@@ -185,14 +186,14 @@ func ReplaceMetaIfAt(q Q, at int64, name, value string, fields ...KV) (bool, err
 	return replaceMeta(q, "value = ?, updated = ?", []any{value, at}, name, fields)
 }
 
-func replaceMeta(q Q, set string, args []any, name string, fields []KV) (bool, error) {
-	where := "name = ?"
+func replaceMeta(q Q, set sqltext.SQL, args []any, name string, fields []KV) (bool, error) {
+	var where sqltext.SQL = "name = ?"
 	args = append(args, name)
 	for _, f := range fields {
 		where += " AND json_extract(value, '$.' || ?) = ?"
 		args = append(args, f.K, f.V)
 	}
-	res, err := q.Exec("UPDATE meta SET "+set+" WHERE "+where, args...)
+	res, err := q.Exec(string("UPDATE meta SET "+set+" WHERE "+where), args...)
 	if err != nil {
 		return false, err
 	}
@@ -319,7 +320,7 @@ func ClearCursorAt(q Q, name string, id int64) (bool, error) {
 
 // MarkToldAhead records that request rid was told to agent out of turn. The marks of requests not in keep are dropped.
 func MarkToldAhead(q Q, agent string, rid int64, keep []int64) error {
-	rows, err := q.Query("SELECT name, row_id FROM cursors WHERE name LIKE ?", "ahead:"+agent+":%")
+	rows, err := q.Query("SELECT name, row_id FROM cursors WHERE name LIKE ? ESCAPE '\\'", sqltext.LikePrefix("ahead:"+agent+":"))
 	if err != nil {
 		return err
 	}
@@ -360,7 +361,7 @@ func ToldAhead(q Q, agent string, rid int64) (bool, error) {
 
 // ForgetTold drops what agent was told, so the head is announced again to whatever session runs next.
 func ForgetTold(q Q, agent string) error {
-	if _, err := q.Exec("DELETE FROM cursors WHERE name = ? OR name LIKE ?", "notify:"+agent, "ahead:"+agent+":%"); err != nil {
+	if _, err := q.Exec("DELETE FROM cursors WHERE name = ? OR name LIKE ? ESCAPE '\\'", "notify:"+agent, sqltext.LikePrefix("ahead:"+agent+":")); err != nil {
 		return err
 	}
 	_, err := q.Exec("UPDATE agent_state SET notified_session = NULL WHERE agent = ?", agent)

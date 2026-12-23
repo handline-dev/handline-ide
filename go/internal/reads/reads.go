@@ -22,6 +22,7 @@ import (
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/kit/protected"
+	"github.com/handline/handline/go/kit/sqltext"
 	"github.com/handline/handline/go/protocol/rpc"
 	"github.com/handline/handline/go/scheduler/procload"
 	"github.com/handline/handline/go/taskboard/watch"
@@ -212,8 +213,8 @@ func Register(s *rpc.Server, env Env) {
 // row is one result row by column name.
 type row map[string]any
 
-func query(db db.Q, q string, args ...any) ([]row, error) {
-	rs, err := db.Query(q, args...)
+func query(db db.Q, q sqltext.SQL, args ...any) ([]row, error) {
+	rs, err := db.Query(string(q), args...)
 	if err != nil {
 		return nil, err
 	}
@@ -244,7 +245,7 @@ func query(db db.Q, q string, args ...any) ([]row, error) {
 	return out, rs.Err()
 }
 
-func queryOne(db *sql.DB, q string, args ...any) (row, error) {
+func queryOne(db *sql.DB, q sqltext.SQL, args ...any) (row, error) {
 	rs, err := query(db, q, args...)
 	if err != nil || len(rs) == 0 {
 		return nil, err

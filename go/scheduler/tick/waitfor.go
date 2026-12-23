@@ -10,6 +10,7 @@ import (
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/kit/actor"
 	"github.com/handline/handline/go/kit/addr"
+	"github.com/handline/handline/go/kit/sqltext"
 )
 
 // The wait-for graph over task_blocks: what can never finish, told to the human once. A task waits on the tasks in task_blocks (a
@@ -267,7 +268,7 @@ func (w *WaitFor) Sweep(q db.Q, now int64) error {
 	if err != nil {
 		return err
 	}
-	rows, err := q.Query("SELECT name FROM cursors WHERE name LIKE ?", waitforPrefix+"%")
+	rows, err := q.Query("SELECT name FROM cursors WHERE name LIKE ? ESCAPE '\\'", sqltext.LikePrefix(waitforPrefix))
 	if err != nil {
 		return err
 	}

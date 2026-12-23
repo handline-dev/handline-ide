@@ -7,6 +7,7 @@ import (
 
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/kit/actor"
+	"github.com/handline/handline/go/kit/sqltext"
 	"github.com/handline/handline/go/kit/textsafe"
 	"github.com/handline/handline/go/protocol/rpc"
 	"github.com/handline/handline/go/taskboard/requestref"
@@ -22,11 +23,6 @@ const (
 	snippetMax        = 160 // characters of a snippet, its … included
 	snippetLead       = 40  // characters kept before the match
 )
-
-// likeOf is text as a LIKE pattern that finds it anywhere, its % and _ plain characters; the query says ESCAPE '\'.
-func likeOf(text string) string {
-	return "%" + strings.NewReplacer(`\`, `\\`, "%", `\%`, "_", `\_`).Replace(text) + "%"
-}
 
 // foldASCII lowers A to Z and nothing else, which is how LIKE compares: any other letter matches only itself.
 func foldASCII(s string) string {
@@ -109,7 +105,7 @@ func (e *Env) search(c *rpc.Conn, params map[string]any) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	like, hits, more := likeOf(text), []any{}, false
+	like, hits, more := sqltext.LikeContains(text), []any{}, false
 	// One more than the limit is read of each kind, which says whether more remain.
 	cut := func(rs []row) []row {
 		if len(rs) > limit {

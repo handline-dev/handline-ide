@@ -11,6 +11,7 @@ import (
 
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/kit/actor"
+	"github.com/handline/handline/go/kit/sqltext"
 )
 
 // Temps (go/internal/temps): the rows of a temp, a seat of an agent that takes a task that came to it while busy. A seat stays once its task
@@ -19,7 +20,7 @@ import (
 // notCopied are the agents columns a temp does not take from the agent it is hired from: its own identity, its team, and every setting
 // but its look: a temp's team and settings are read from its agent's row (seatOwn).
 func notCopied(col string) bool {
-	if _, setting := settingKinds[col]; setting {
+	if _, setting := settingColumn(col); setting {
 		return col != "look"
 	}
 	return slices.Contains([]string{"id", "name", "created_at", "hired_from", "hired_for", "team"}, col)
@@ -91,7 +92,7 @@ func agentColumns(q db.Q) ([]string, error) {
 
 // Temps are the temps on the roster (no person's seat), by key, each with the key of the agent it was hired from.
 func Temps(q db.Q) (map[string]string, error) {
-	rows, err := q.Query("SELECT a.id, a.hired_from FROM agents a WHERE " + TempSQL("a"))
+	rows, err := q.Query(string("SELECT a.id, a.hired_from FROM agents a WHERE " + TempSQL("a")))
 	if err != nil {
 		return nil, err
 	}
@@ -156,8 +157,8 @@ func TempsOf(q db.Q, agent string) ([]string, error) {
 }
 
 // agentKeys are the keys of the agents query finds by their ids, in its order.
-func agentKeys(q db.Q, query string, args ...any) ([]string, error) {
-	rows, err := q.Query(query, args...)
+func agentKeys(q db.Q, query sqltext.SQL, args ...any) ([]string, error) {
+	rows, err := q.Query(string(query), args...)
 	if err != nil {
 		return nil, err
 	}

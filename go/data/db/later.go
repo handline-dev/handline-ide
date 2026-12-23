@@ -1,6 +1,10 @@
 package db
 
-import "time"
+import (
+	"time"
+
+	"github.com/handline/handline/go/kit/sqltext"
+)
 
 // A later comment is a step only a person can do that the rest of the task does not wait on: it asks nothing when posted. It is open
 // while its task is open and that person has not answered it, by a comment after it or by passing the turn that brought it to them.
@@ -19,7 +23,7 @@ func AnswerLater(q Q, tid int64, person string, before int64) error {
 }
 
 // LaterOpenSQL is whether the task_comments row named alias is an open later comment.
-func LaterOpenSQL(alias string) string {
+func LaterOpenSQL(alias sqltext.SQL) sqltext.SQL {
 	return alias + ".later IS NOT NULL AND " + alias + ".later_answered_at IS NULL AND EXISTS (SELECT 1 FROM tasks t WHERE t.id = " + alias +
 		".task_id AND t.done_evidence IS NULL AND t.discarded_by IS NULL)"
 }
@@ -33,13 +37,13 @@ type LaterComment struct {
 // LaterFor is the person the oldest open later comment on task tid is for, "" for none.
 func LaterFor(q Q, tid int64) (string, error) {
 	var p string
-	err := q.QueryRow("SELECT COALESCE((SELECT m.later FROM task_comments m WHERE m.task_id = ? AND "+LaterOpenSQL("m")+" ORDER BY m.id LIMIT 1), '')", tid).Scan(&p)
+	err := q.QueryRow(string("SELECT COALESCE((SELECT m.later FROM task_comments m WHERE m.task_id = ? AND "+LaterOpenSQL("m")+" ORDER BY m.id LIMIT 1), '')"), tid).Scan(&p)
 	return p, err
 }
 
 // OpenLaterComments is task tid's open later comments for person, oldest first.
 func OpenLaterComments(q Q, tid int64, person string) ([]LaterComment, error) {
-	rows, err := q.Query("SELECT m.id, m.body FROM task_comments m WHERE m.task_id = ? AND m.later = ? AND "+LaterOpenSQL("m")+" ORDER BY m.id", tid, person)
+	rows, err := q.Query(string("SELECT m.id, m.body FROM task_comments m WHERE m.task_id = ? AND m.later = ? AND "+LaterOpenSQL("m")+" ORDER BY m.id"), tid, person)
 	if err != nil {
 		return nil, err
 	}

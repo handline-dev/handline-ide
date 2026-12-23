@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/kit/sqltext"
 )
 
 // The founder's requests: the tasks they opened (a message made a request, or a task of their own for a lead). A message that is not a task
@@ -31,7 +32,7 @@ func (e *Env) resultMarks() (resultMarks, error) {
 	if v, ok := queryMeta(e, db.ResultSeenFloorMeta); ok {
 		out.floor, _ = strconv.ParseInt(v, 10, 64)
 	}
-	rows, err := query(e.DB, "SELECT name, row_id FROM cursors WHERE name LIKE ?", db.ResultSeenPrefixOf(e.person())+"%")
+	rows, err := query(e.DB, "SELECT name, row_id FROM cursors WHERE name LIKE ? ESCAPE '\\'", sqltext.LikePrefix(db.ResultSeenPrefixOf(e.person())))
 	if err != nil {
 		return out, err
 	}

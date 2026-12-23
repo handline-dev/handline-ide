@@ -5,6 +5,7 @@ import (
 	"os"
 
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/kit/sqltext"
 	"github.com/handline/handline/go/protocol/rpc"
 )
 
@@ -52,17 +53,17 @@ func (s *Store) Remove(q db.Q, id, by string, dry bool) (n int, already bool, er
 // naming is every message (a chat message or a task's brief), comment and handoff note that names an image or carries it,
 // each once: ?1 is the reference's LIKE pattern, ?2 the carried id's.
 const naming = `SELECT count(*) FROM (
-	SELECT 'r' || id FROM requests WHERE body LIKE ?1
-	UNION SELECT 'r' || substr(name, 13) FROM meta WHERE name LIKE 'attachments:%' AND value LIKE ?2
-	UNION SELECT 'm' || id FROM task_comments WHERE body LIKE ?1
-	UNION SELECT 'm' || substr(name, 15) FROM meta WHERE name LIKE 'comment-files:%' AND value LIKE ?2
+	SELECT 'r' || id FROM requests WHERE body LIKE ?1 ESCAPE '\'
+	UNION SELECT 'r' || substr(name, 13) FROM meta WHERE name LIKE 'attachments:%' AND value LIKE ?2 ESCAPE '\'
+	UNION SELECT 'm' || id FROM task_comments WHERE body LIKE ?1 ESCAPE '\'
+	UNION SELECT 'm' || substr(name, 15) FROM meta WHERE name LIKE 'comment-files:%' AND value LIKE ?2 ESCAPE '\'
 	UNION SELECT 'e' || rowid FROM events WHERE kind = 'task_handoff' AND json_valid(payload)
-		AND json_extract(payload, '$.note') LIKE ?1)`
+		AND json_extract(payload, '$.note') LIKE ?1 ESCAPE '\')`
 
 // Naming is how many places name image id or carry it: attachment.remove's removed_from.
 func Naming(q db.Q, id string) (int, error) {
 	var n int
-	err := q.QueryRow(naming, "%](attachment:"+id+")%", `%"id":"`+id+`"%`).Scan(&n)
+	err := q.QueryRow(naming, sqltext.LikeContains("](attachment:"+id+")"), sqltext.LikeContains(`"id":"`+id+`"`)).Scan(&n)
 	return n, err
 }
 

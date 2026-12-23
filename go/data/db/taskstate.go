@@ -10,6 +10,7 @@ import (
 	"github.com/handline/handline/go/agentctl/verdict"
 	"github.com/handline/handline/go/kit/actor"
 	"github.com/handline/handline/go/kit/addr"
+	"github.com/handline/handline/go/kit/sqltext"
 	"github.com/handline/handline/go/kit/textsafe"
 )
 
@@ -22,7 +23,7 @@ func Asks(r *Request) bool {
 }
 
 // SinceRelease keeps the events of task (an SQL expression) newer than its last release: a release takes back a begun task.
-func SinceRelease(task string) string {
+func SinceRelease(task sqltext.SQL) sqltext.SQL {
 	return " AND id > COALESCE((SELECT MAX(r.id) FROM events r WHERE r.kind = 'release_task' AND json_valid(r.payload) AND " +
 		"json_extract(r.payload, '$.task_id') = " + task + "), 0)"
 }
@@ -30,7 +31,7 @@ func SinceRelease(task string) string {
 // Begun is whether the task was begun by task_begin and not released since.
 func Begun(q Q, tid int64) (bool, error) {
 	var one int
-	err := q.QueryRow("SELECT 1 FROM events WHERE kind = 'task_begin' AND "+eventTask+" = ?"+SinceRelease("?")+" LIMIT 1", tid, tid).Scan(&one)
+	err := q.QueryRow(string("SELECT 1 FROM events WHERE kind = 'task_begin' AND "+eventTask+" = ?"+SinceRelease("?")+" LIMIT 1"), tid, tid).Scan(&one)
 	if err == sql.ErrNoRows {
 		return false, nil
 	}
@@ -41,10 +42,10 @@ func Begun(q Q, tid int64) (bool, error) {
 // A task made agent's current one and not yet told is not in its hand.
 func InHand(q Q, agent string, tid int64) (bool, error) {
 	var n int
-	err := q.QueryRow("SELECT (SELECT COUNT(*) FROM task_requests tr JOIN requests r ON r.id = tr.request_id WHERE tr.task_id = ?1 AND r.target = ?2 "+
+	err := q.QueryRow(string("SELECT (SELECT COUNT(*) FROM task_requests tr JOIN requests r ON r.id = tr.request_id WHERE tr.task_id = ?1 AND r.target = ?2 "+
 		"AND r.kind = 'task' AND r.delivered_at IS NOT NULL AND r.delivered_at >= COALESCE((SELECT MAX(x.ts) FROM events x WHERE x.kind = 'release_task' "+
 		"AND json_valid(x.payload) AND json_extract(x.payload, '$.task_id') = ?1), 0)) + "+
-		"(SELECT COUNT(*) FROM events WHERE kind IN ('task_start', 'task_begin') AND "+eventTask+" = ?1"+SinceRelease("?1")+")", tid, agent).Scan(&n)
+		"(SELECT COUNT(*) FROM events WHERE kind IN ('task_start', 'task_begin') AND "+eventTask+" = ?1"+SinceRelease("?1")+")"), tid, agent).Scan(&n)
 	return n > 0, err
 }
 
@@ -328,13 +329,13 @@ func ResetAfter(q Q, tid int64) (int64, error) {
 	}
 	args = append(args, tid)
 	var n int64
-	err := q.QueryRow("SELECT COALESCE(MAX(CAST(json_extract(payload, '$.after_request') AS INTEGER)), 0) FROM events WHERE kind IN ("+marks(len(resetEvents))+") AND "+eventTask+" = ?", args...).Scan(&n)
+	err := q.QueryRow(string("SELECT COALESCE(MAX(CAST(json_extract(payload, '$.after_request') AS INTEGER)), 0) FROM events WHERE kind IN ("+sqltext.Marks(len(resetEvents))+") AND "+eventTask+" = ?"), args...).Scan(&n)
 	return n, err
 }
 
 func neverReached(state string) bool {
 	for _, s := range neverReachedTarget {
-		if s == state {
+		if string(s) == state {
 			return true
 		}
 	}

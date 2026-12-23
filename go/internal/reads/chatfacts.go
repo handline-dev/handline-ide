@@ -7,6 +7,7 @@ import (
 
 	"github.com/handline/handline/go/internal/cmdruns"
 	"github.com/handline/handline/go/kit/actor"
+	"github.com/handline/handline/go/kit/sqltext"
 	"github.com/handline/handline/go/taskboard/attachments"
 )
 
@@ -61,7 +62,7 @@ func (c *chat) factsOf(rs []row) (*msgFacts, error) {
 	}
 	db := c.e.DB
 	if len(sends) > 0 {
-		keys := placeholders(len(sends))
+		keys := sqltext.Marks(len(sends))
 		ops, err := query(db, "WITH wanted(id) AS (SELECT name FROM cursors WHERE name IN ("+keys+") "+
 			"UNION SELECT id FROM operations WHERE kind = 'send' AND id IN ("+keys+")) "+
 			"SELECT wanted.id, operations.state, operations.result_json, cursors.row_id FROM wanted "+
@@ -76,7 +77,7 @@ func (c *chat) factsOf(rs []row) (*msgFacts, error) {
 	}
 	if len(tids) > 0 {
 		ts, err := query(db, "SELECT id, title, owner, opened_by, reporter, done_evidence, discarded_by FROM tasks WHERE id IN ("+
-			placeholders(len(tids))+")", tids...)
+			sqltext.Marks(len(tids))+")", tids...)
 		if err != nil {
 			return nil, err
 		}
@@ -85,7 +86,7 @@ func (c *chat) factsOf(rs []row) (*msgFacts, error) {
 		}
 	}
 	if len(asked) > 0 {
-		ts, err := query(db, "SELECT from_request, MIN(id) AS task FROM tasks WHERE from_request IN ("+placeholders(len(asked))+
+		ts, err := query(db, "SELECT from_request, MIN(id) AS task FROM tasks WHERE from_request IN ("+sqltext.Marks(len(asked))+
 			") GROUP BY from_request", asked...)
 		if err != nil {
 			return nil, err
@@ -131,7 +132,7 @@ func (e *Env) parentWords(rs []row) (map[int64]string, error) {
 	if len(ids) == 0 {
 		return nil, nil
 	}
-	ps, err := query(e.DB, "SELECT id, requester, target, kind, substr(body, 1, ?) AS words FROM requests WHERE id IN ("+placeholders(len(ids))+")",
+	ps, err := query(e.DB, "SELECT id, requester, target, kind, substr(body, 1, ?) AS words FROM requests WHERE id IN ("+sqltext.Marks(len(ids))+")",
 		append([]any{parentMax}, ids...)...)
 	if err != nil {
 		return nil, err

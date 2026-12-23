@@ -5,6 +5,7 @@ import (
 
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/internal/transcript"
+	"github.com/handline/handline/go/kit/sqltext"
 )
 
 // The cursors of the watcher that tells the chat's lines, one for each source of them.
@@ -17,7 +18,7 @@ const (
 )
 
 // LinesNewest is where each cursor begins: the newest row of its source.
-var LinesNewest = map[string]string{
+var LinesNewest = map[string]sqltext.SQL{
 	LinesTouched: "SELECT COALESCE(MAX(COALESCE(state_at, ts)), 0) FROM requests",
 	LinesEvents:  "SELECT COALESCE(MAX(id), 0) FROM events",
 	LinesRows:    "SELECT COALESCE(MAX(rowid), 0) FROM transcript_events",
@@ -78,12 +79,12 @@ func (l *LiveChat) PromptsOf(agent string, id int64) ([]int64, error) {
 
 // EventsAfter are the events after id seen that are lines or change one, and the newest event of any kind.
 func (l *LiveChat) EventsAfter(seen int64) (ids []int64, top int64, err error) {
-	if err := l.e.DB.QueryRowContext(context.Background(), LinesNewest[LinesEvents]).Scan(&top); err != nil || top <= seen {
+	if err := l.e.DB.QueryRowContext(context.Background(), string(LinesNewest[LinesEvents])).Scan(&top); err != nil || top <= seen {
 		return nil, seen, err
 	}
 	kinds := append(lineKinds(), "task_turn_pop", "task_unblocked", "comment_edit", "comment_delete")
 	// +kind: the rows after the cursor by id, not every row of each kind by the kind's index.
-	ids, err = db.IDs(l.e.DB, "SELECT id FROM events WHERE id > ? AND id <= ? AND +kind IN ("+placeholders(len(kinds))+") ORDER BY id",
+	ids, err = db.IDs(l.e.DB, "SELECT id FROM events WHERE id > ? AND id <= ? AND +kind IN ("+sqltext.Marks(len(kinds))+") ORDER BY id",
 		append([]any{seen, top}, anySlice(kinds)...)...)
 	return ids, top, err
 }

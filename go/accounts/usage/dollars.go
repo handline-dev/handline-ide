@@ -5,9 +5,9 @@ import (
 	"encoding/json"
 	"os"
 	"sort"
-	"strings"
 
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/kit/sqltext"
 )
 
 // What agents and tasks spend in API-equivalent dollars: each token_calls row priced at list price (Cost). A dollar is the same on every
@@ -148,8 +148,8 @@ func scanPriced(rows *sql.Rows) (agent string, c PricedCall, t Tokens, reported 
 }
 
 // priced reads the calls charged to an agent in (lo, hi], priced, by agent in time order.
-func priced(q db.Q, table []priceEntry, query string, args ...any) (map[string][]PricedCall, error) {
-	rows, err := q.Query(query, args...)
+func priced(q db.Q, table []priceEntry, query sqltext.SQL, args ...any) (map[string][]PricedCall, error) {
+	rows, err := q.Query(string(query), args...)
 	if err != nil {
 		return nil, err
 	}
@@ -173,12 +173,12 @@ func priced(q db.Q, table []priceEntry, query string, args ...any) (map[string][
 const pricedCols = "agent, ts, side, model, account, inp, cc, cr, out, thinking, cc1h, reported_usd"
 
 // pricedColsOf is pricedCols of the table named t.
-func pricedColsOf(t string) string {
-	cols := strings.Split(pricedCols, ", ")
+func pricedColsOf(t sqltext.SQL) sqltext.SQL {
+	cols := sqltext.Split(pricedCols, ", ")
 	for i, c := range cols {
 		cols[i] = t + "." + c
 	}
-	return strings.Join(cols, ", ")
+	return sqltext.Join(cols, ", ")
 }
 
 // RefreshDollarPace keeps the dollar samples and fresh session median from the last PaceWindowS of calls, at most every RefreshEveryS.
@@ -298,15 +298,14 @@ func (e *Env) TaskSpend(q db.Q, ids []int64) (map[int64]*Spend, error) {
 			}
 		}
 	}
-	marks := make([]string, 0, len(want))
 	args := make([]any, 0, len(want))
 	for tid := range want {
-		marks, args = append(marks, "?"), append(args, tid)
+		args = append(args, tid)
 	}
 	// prev is the agent's call just before this one, on whatever task: the (agent, ts) index finds it.
-	rows, err = q.Query("SELECT c.task_id, "+pricedColsOf("c")+", (SELECT p.ts FROM token_calls p WHERE p.agent <> '' AND p.agent = c.agent AND p.ts <= c.ts AND p.rowid <> c.rowid "+
+	rows, err = q.Query(string("SELECT c.task_id, "+pricedColsOf("c")+", (SELECT p.ts FROM token_calls p WHERE p.agent <> '' AND p.agent = c.agent AND p.ts <= c.ts AND p.rowid <> c.rowid "+
 		"ORDER BY p.ts DESC, p.rowid DESC LIMIT 1), (SELECT p.task_id FROM token_calls p WHERE p.agent <> '' AND p.agent = c.agent AND p.ts <= c.ts AND p.rowid <> c.rowid "+
-		"ORDER BY p.ts DESC, p.rowid DESC LIMIT 1) FROM token_calls c WHERE c.task_id IN ("+strings.Join(marks, ",")+")", args...)
+		"ORDER BY p.ts DESC, p.rowid DESC LIMIT 1) FROM token_calls c WHERE c.task_id IN ("+sqltext.Marks(len(want))+")"), args...)
 	if err != nil {
 		return nil, err
 	}

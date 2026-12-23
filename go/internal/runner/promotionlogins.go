@@ -11,6 +11,7 @@ import (
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/kit/paths"
 	"github.com/handline/handline/go/kit/protected"
+	"github.com/handline/handline/go/kit/sqltext"
 	"github.com/handline/handline/go/protocol/sessiontoken"
 )
 
@@ -56,7 +57,7 @@ func (r *Runner) bindPromotionLogins() error {
 		logins.Home != LoginHome(r.cfg.Home, r.cfg.AccountsHome) || len(logins.Dirs) == 0 {
 		return nil
 	}
-	board, err := sql.Open("sqlite", "file:"+r.cfg.DBFile+"?mode=ro")
+	board, err := sql.Open("sqlite", sqltext.FileDSN(r.cfg.DBFile, "mode=ro"))
 	if err != nil {
 		return err
 	}

@@ -5,6 +5,7 @@ import (
 
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/stream"
+	"github.com/handline/handline/go/kit/sqltext"
 	"github.com/handline/handline/go/protocol/rpc"
 )
 
@@ -32,7 +33,7 @@ func queryMeta(e *Env, name string) (string, bool) {
 }
 
 // unreadBy counts the unread comments per task, leaving out those a person's view of the task does not show (tempTalk).
-func (e *Env) unreadBy(where string, args ...any) (map[int64]unread, error) {
+func (e *Env) unreadBy(where sqltext.SQL, args ...any) (map[int64]unread, error) {
 	rows, err := query(e.DB, unreadSQL+where+" ORDER BY m.id", append([]any{e.seenFloor(), e.person(), db.SeenPrefixOf(e.person())}, args...)...)
 	if err != nil || len(rows) == 0 {
 		return map[int64]unread{}, err

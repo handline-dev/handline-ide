@@ -4,6 +4,7 @@ import (
 	"strconv"
 
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/kit/sqltext"
 )
 
 // The needs: what an ask wants of the person, one word every surface names it by, set from what the ask is.
@@ -53,7 +54,7 @@ func (e *Env) asksOn(ids []int64, person string) (map[int64]*taskAsk, error) {
 		return out, nil
 	}
 	tops, err := query(e.DB, "SELECT task_id, agent, since, MAX(since, COALESCE((SELECT created_at FROM task_comments WHERE id = u.comment), 0)) AS asked, "+
-		"COALESCE(from_at, 0) AS from_at, CASE WHEN on_pass = ? THEN COALESCE(evidence, '') ELSE '' END AS run FROM task_turns u WHERE task_id IN ("+placeholders(len(ids))+
+		"COALESCE(from_at, 0) AS from_at, CASE WHEN on_pass = ? THEN COALESCE(evidence, '') ELSE '' END AS run FROM task_turns u WHERE task_id IN ("+sqltext.Marks(len(ids))+
 		") AND pos = (SELECT MAX(pos) FROM task_turns WHERE task_id = u.task_id)", append([]any{db.TurnOnPassRun}, db.Args(ids)...)...)
 	if err != nil {
 		return nil, err
@@ -65,7 +66,7 @@ func (e *Env) asksOn(ids []int64, person string) (map[int64]*taskAsk, error) {
 	}
 	// CROSS JOIN reads the tasks' few links first; left to plan, sqlite walks every request to the person for each task.
 	asks, err := query(e.DB, "SELECT l.task_id, r.id, r.ts FROM task_requests l CROSS JOIN requests r ON l.request_id = r.id "+
-		"WHERE l.task_id IN ("+placeholders(len(ids))+") AND r.target = ? AND "+openAskSQL+" ORDER BY l.task_id, r.id", append(db.Args(ids), person)...)
+		"WHERE l.task_id IN ("+sqltext.Marks(len(ids))+") AND r.target = ? AND "+openAskSQL+" ORDER BY l.task_id, r.id", append(db.Args(ids), person)...)
 	if err != nil {
 		return nil, err
 	}

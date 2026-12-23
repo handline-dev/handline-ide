@@ -33,8 +33,8 @@ func (s *Sweep) relayComments(ctx context.Context, vendors map[string]watch.Vend
 	if !ok {
 		return nil
 	}
-	rows, err := s.DB.Query("SELECT id, pr, COALESCE(pr_repo, ''), created_at, "+db.ActingSQL("tasks")+" FROM tasks "+
-		"WHERE pr IS NOT NULL AND owner != ? AND done_evidence IS NULL AND discarded_by IS NULL ORDER BY id", db.Gate)
+	rows, err := s.DB.QueryContext(context.Background(), string("SELECT id, pr, COALESCE(pr_repo, ''), created_at, "+db.ActingSQL("tasks")+" FROM tasks "+
+		"WHERE pr IS NOT NULL AND owner != ? AND done_evidence IS NULL AND discarded_by IS NULL ORDER BY id"), db.Gate)
 	if err != nil {
 		return err
 	}

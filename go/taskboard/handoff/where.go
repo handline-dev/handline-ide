@@ -95,8 +95,8 @@ func taskLines(q db.Q, agent string) ([]string, error) {
 }
 
 func messageLines(q db.Q, agent, lead string) ([]string, error) {
-	rows, err := q.Query("SELECT id, ts, requester, target, body FROM requests WHERE (requester = ? AND (target = ? OR "+actor.PersonSQL("target")+")) "+
-		"OR (target = ? AND (requester = ? OR "+actor.PersonSQL("requester")+")) ORDER BY id DESC LIMIT ?", agent, lead, agent, lead, WhereMessages)
+	rows, err := q.Query(string("SELECT id, ts, requester, target, body FROM requests WHERE (requester = ? AND (target = ? OR "+actor.PersonSQL("target")+")) "+
+		"OR (target = ? AND (requester = ? OR "+actor.PersonSQL("requester")+")) ORDER BY id DESC LIMIT ?"), agent, lead, agent, lead, WhereMessages)
 	if err != nil {
 		return nil, err
 	}

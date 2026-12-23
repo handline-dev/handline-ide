@@ -1,5 +1,7 @@
 package db
 
+import "github.com/handline/handline/go/kit/sqltext"
+
 // OpenSession is an agent's session open on a machine: Terminal is its handle, and Working that its state row says it is in a turn.
 type OpenSession struct {
 	Agent, Terminal string
@@ -24,8 +26,8 @@ func OpenSessions(q Q) ([]OpenSession, error) {
 	return openSessions(q, "SELECT agent, terminal, state = 'RUNNING' FROM agent_state"+openHere+" ORDER BY agent")
 }
 
-func openSessions(q Q, query string, args ...any) ([]OpenSession, error) {
-	rows, err := q.Query(query, args...)
+func openSessions(q Q, query sqltext.SQL, args ...any) ([]OpenSession, error) {
+	rows, err := q.Query(string(query), args...)
 	if err != nil {
 		return nil, err
 	}

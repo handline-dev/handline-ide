@@ -12,6 +12,7 @@ import (
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/kit/addr"
+	"github.com/handline/handline/go/kit/sqltext"
 	"github.com/handline/handline/go/kit/textsafe"
 )
 
@@ -52,7 +53,7 @@ func hidden(dismissed map[string]string, w founderWarning) bool {
 
 // dismissed is the since of each dismissed warning, by its id.
 func (e *Env) dismissed() (map[string]string, error) {
-	rows, err := query(e.DB, "SELECT name, value FROM meta WHERE name LIKE ?", db.DismissedPrefix+"%")
+	rows, err := query(e.DB, "SELECT name, value FROM meta WHERE name LIKE ? ESCAPE '\\'", sqltext.LikePrefix(db.DismissedPrefix))
 	if err != nil {
 		return nil, err
 	}
@@ -165,7 +166,7 @@ func (e *Env) keepAccountStallRooms(rooms map[string]db.NoRoom, needs map[string
 
 // loginWarnings reads account stalls and usage warnings. Missing logins surface through the agents waiting for them.
 func (e *Env) loginWarnings() ([]founderWarning, error) {
-	rows, err := query(e.DB, "SELECT name, value FROM meta WHERE name LIKE ? ORDER BY name", db.LoginNeedPrefix+"%")
+	rows, err := query(e.DB, "SELECT name, value FROM meta WHERE name LIKE ? ESCAPE '\\' ORDER BY name", sqltext.LikePrefix(db.LoginNeedPrefix))
 	if err != nil {
 		return nil, err
 	}
@@ -230,7 +231,7 @@ func accountTrouble(label string, need db.LoginNeed, hasNeed bool, room db.NoRoo
 }
 
 func (e *Env) undelivered(prefix string, each func(id int64, u db.Undelivered) error) error {
-	names, err := query(e.DB, "SELECT name, value FROM meta WHERE name LIKE ? ORDER BY name", prefix+"%")
+	names, err := query(e.DB, "SELECT name, value FROM meta WHERE name LIKE ? ESCAPE '\\' ORDER BY name", sqltext.LikePrefix(prefix))
 	if err != nil {
 		return err
 	}

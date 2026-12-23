@@ -10,6 +10,7 @@ import (
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/internal/transcript"
 	"github.com/handline/handline/go/kit/addr"
+	"github.com/handline/handline/go/kit/sqltext"
 	"github.com/handline/handline/go/protocol/rpc"
 	"github.com/handline/handline/go/scheduler/session"
 )
@@ -90,7 +91,7 @@ func (e *Env) ranOn(tools []transcript.Tool) (map[string]string, error) {
 	}
 	rs, err := query(e.DB, "SELECT json_extract(payload, '$.use') AS use, json_extract(payload, '$.machine') AS machine FROM events "+
 		"WHERE kind = 'lent_run' AND COALESCE(json_extract(payload, '$.home'), '') = '' AND json_extract(payload, '$.use') IN ("+
-		placeholders(len(uses))+")", uses...)
+		sqltext.Marks(len(uses))+")", uses...)
 	out := map[string]string{}
 	for _, r := range rs {
 		out[r.str("use")] = r.str("machine")

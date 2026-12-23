@@ -2,13 +2,13 @@ package reads
 
 import (
 	"fmt"
-	"strings"
 
+	"github.com/handline/handline/go/kit/sqltext"
 	"github.com/handline/handline/go/protocol/rpc"
 )
 
 // historyKinds are the events a task's writes keep, in the same transaction as the change: they are the task's history.
-var historyKinds = []string{"task_new", "task_begin", "edit_task", "block_task", "unblock_task", "queue_task", "draft_task", "task_start",
+var historyKinds = []sqltext.SQL{"task_new", "task_begin", "edit_task", "block_task", "unblock_task", "queue_task", "draft_task", "task_start",
 	"task_handoff", "task_report", "accept_task", "mark_task_done", "discard_task", "close_task", "reopen_task", "release_task", "merge_task",
 	"comment_add", "comment_edit", "comment_delete"}
 
@@ -43,7 +43,7 @@ func (e *Env) taskHistory(c *rpc.Conn, params map[string]any) (any, error) {
 		nf.Data = map[string]any{"what": "task", "id": *tid}
 		return nil, nf
 	}
-	events, err := query(e.DB, "SELECT ts, agent, kind, payload FROM events WHERE kind IN ('"+strings.Join(historyKinds, "', '")+"') AND "+
+	events, err := query(e.DB, "SELECT ts, agent, kind, payload FROM events WHERE kind IN ("+sqltext.Quoted(historyKinds)+") AND "+
 		eventTask+" = ? ORDER BY id", *tid)
 	if err != nil {
 		return nil, err

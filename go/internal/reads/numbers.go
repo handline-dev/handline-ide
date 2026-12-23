@@ -9,6 +9,7 @@ import (
 
 	"github.com/handline/handline/go/accounts/usage"
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/kit/sqltext"
 	"github.com/handline/handline/go/protocol/rpc"
 	"github.com/handline/handline/go/taskboard/requestref"
 )
@@ -273,7 +274,7 @@ func (e *Env) readyComments(pushes []row) (map[[2]int64]bool, error) {
 		return out, nil
 	}
 	rows, err := query(e.DB, "SELECT "+eventTask+" AS task, json_extract(payload, '$.comment') AS comment FROM events WHERE kind = ? AND "+
-		eventTask+" IN ("+placeholders(len(ids))+")", append([]any{db.ReadyKind}, db.Args(ids)...)...)
+		eventTask+" IN ("+sqltext.Marks(len(ids))+")", append([]any{db.ReadyKind}, db.Args(ids)...)...)
 	if err != nil {
 		return nil, err
 	}

@@ -14,6 +14,7 @@ import (
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/kit/actor"
 	"github.com/handline/handline/go/kit/addr"
+	"github.com/handline/handline/go/kit/sqltext"
 	"github.com/handline/handline/go/protocol/rpc"
 )
 
@@ -40,9 +41,9 @@ func MayRead(q db.Q, viewer string, id int64, requester, target string) bool {
 		return !OthersChat(q, viewer, id)
 	}
 	var linked int
-	if err := q.QueryRow("SELECT (SELECT COUNT(*) FROM task_requests l JOIN tasks t ON t.id = l.task_id WHERE l.request_id = ?1 AND "+
+	if err := q.QueryRow(string("SELECT (SELECT COUNT(*) FROM task_requests l JOIN tasks t ON t.id = l.task_id WHERE l.request_id = ?1 AND "+
 		"(t.owner = ?2 OR t.opened_by = ?2 OR t.reporter = ?2)) + (SELECT COUNT(*) FROM requests q WHERE q.parent_id = ?1 AND q.target = ?2 AND "+
-		actor.PersonSQL("q.requester")+")", id, viewer).Scan(&linked); err != nil {
+		actor.PersonSQL("q.requester")+")"), id, viewer).Scan(&linked); err != nil {
 		return false
 	}
 	return linked > 0
@@ -50,13 +51,13 @@ func MayRead(q db.Q, viewer string, id int64, requester, target string) bool {
 
 // OthersChatSQL is the SQL test that a row of requests is a say between a person and an agent, either way, whose person is not the
 // viewer bound to its one ?: that person's chat, which only they read. MayRead and every chat view ask this one test.
-var OthersChatSQL = "(kind = 'say' AND ? NOT IN (requester, target) AND ((" + actor.PersonSQL("requester") + " AND " +
+var OthersChatSQL sqltext.SQL = "(kind = 'say' AND ? NOT IN (requester, target) AND ((" + actor.PersonSQL("requester") + " AND " +
 	actor.AgentSQL("target") + ") OR (" + actor.PersonSQL("target") + " AND " + actor.AgentSQL("requester") + ")))"
 
 // OthersChat is whether request id is another person's chat with an agent, for viewer (OthersChatSQL). A failed read counts as one.
 func OthersChat(q db.Q, viewer string, id int64) bool {
 	var other bool
-	err := q.QueryRow("SELECT "+OthersChatSQL+" FROM requests WHERE id = ?", viewer, id).Scan(&other)
+	err := q.QueryRow(string("SELECT "+OthersChatSQL+" FROM requests WHERE id = ?"), viewer, id).Scan(&other)
 	return err != nil || other
 }
 

@@ -32,8 +32,8 @@ type task struct {
 
 func getTask(tx *sql.Tx, tid int64) (*task, error) {
 	t := &task{ID: tid}
-	err := tx.QueryRow("SELECT owner, opened_by, title, done_evidence, discarded_by, queued_by, sent_at, timeout_s, parent_task, reporter, "+
-		"pr, COALESCE(pr_repo, ''), "+db.ActingSQL("tasks")+" FROM tasks WHERE id = ?", tid).
+	err := tx.QueryRowContext(context.Background(), string("SELECT owner, opened_by, title, done_evidence, discarded_by, queued_by, sent_at, timeout_s, parent_task, reporter, "+
+		"pr, COALESCE(pr_repo, ''), "+db.ActingSQL("tasks")+" FROM tasks WHERE id = ?"), tid).
 		Scan(&t.Owner, &t.OpenedBy, &t.Title, &t.DoneEvidence, &t.DiscardedBy, &t.QueuedBy, &t.SentAt, &t.TimeoutS, &t.Parent, &t.Reporter,
 			&t.PR, &t.PRRepo, &t.Acting)
 	if err == sql.ErrNoRows {
@@ -74,8 +74,8 @@ func asker(tx *sql.Tx, t *task) (string, error) {
 		return t.Reporter.String, nil
 	}
 	var who string
-	err := tx.QueryRowContext(context.Background(), "SELECT r.requester FROM requests r JOIN task_requests l ON l.request_id = r.id WHERE l.task_id = ? AND "+
-		actor.PersonSQL("r.requester")+" ORDER BY l.rowid LIMIT 1", t.ID).Scan(&who)
+	err := tx.QueryRowContext(context.Background(), string("SELECT r.requester FROM requests r JOIN task_requests l ON l.request_id = r.id WHERE l.task_id = ? AND "+
+		actor.PersonSQL("r.requester")+" ORDER BY l.rowid LIMIT 1"), t.ID).Scan(&who)
 	if errors.Is(err, sql.ErrNoRows) {
 		return t.OpenedBy, nil
 	}

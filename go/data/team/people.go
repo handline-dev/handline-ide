@@ -8,6 +8,7 @@ import (
 
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/kit/names"
+	"github.com/handline/handline/go/kit/sqltext"
 )
 
 // PeopleQ is what the people statements run on: a *sql.DB or a *sql.Tx.
@@ -59,9 +60,9 @@ func UnjoinedInvites(q PeopleQ, since int64) ([]int64, error) {
 }
 
 // personIs is whether cond holds of person id's row; ErrNoPerson when there is none.
-func personIs(q PeopleQ, id int64, cond string) (bool, error) {
+func personIs(q PeopleQ, id int64, cond sqltext.SQL) (bool, error) {
 	var is bool
-	err := q.QueryRowContext(bg, "SELECT "+cond+" FROM people WHERE id = ?", id).Scan(&is)
+	err := q.QueryRowContext(bg, string("SELECT "+cond+" FROM people WHERE id = ?"), id).Scan(&is)
 	if errors.Is(err, sql.ErrNoRows) {
 		return false, ErrNoPerson
 	}

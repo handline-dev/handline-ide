@@ -22,6 +22,7 @@ import (
 	"github.com/handline/handline/go/internal/runner"
 	"github.com/handline/handline/go/internal/transcript"
 	"github.com/handline/handline/go/kit/addr"
+	"github.com/handline/handline/go/kit/sqltext"
 	"github.com/handline/handline/go/protocol/rpc"
 	"github.com/handline/handline/go/scheduler/procload"
 )
@@ -239,8 +240,8 @@ func (r *Registry) Linked() []string {
 
 // sessionAgents is the agents of node_sessions rows, as the master opened them; query and args pick the rows. An error is no answer:
 // a short list read after one would pass for the whole.
-func (r *Registry) sessionAgents(query string, args ...any) ([]string, error) {
-	rs, err := r.DB.QueryContext(context.Background(), query, args...)
+func (r *Registry) sessionAgents(query sqltext.SQL, args ...any) ([]string, error) {
+	rs, err := r.DB.QueryContext(context.Background(), string(query), args...)
 	if err != nil {
 		return nil, err
 	}

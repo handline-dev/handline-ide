@@ -108,6 +108,6 @@ func (e *Env) SettleInterruptedSends(q db.Q) (err error) {
 		}
 		e.log("  request %d: an old say, settled", id)
 	}
-	_, err = q.Exec("UPDATE requests SET typed_at = delivered_at WHERE state = 'queued' AND NOT " + actor.PersonSQL("target") + " AND " + db.Unreached(""))
+	_, err = q.Exec(string("UPDATE requests SET typed_at = delivered_at WHERE state = 'queued' AND NOT " + actor.PersonSQL("target") + " AND " + db.Unreached("")))
 	return err
 }

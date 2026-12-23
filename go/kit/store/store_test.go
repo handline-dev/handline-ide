@@ -552,3 +552,19 @@ func TestAPendingStepLeavesACopyAtTheOldVersionAndTwoAreKept(t *testing.T) {
 		t.Fatalf("the copy is at %d (%v), want %d", have, err, old)
 	}
 }
+
+func TestOpenKeepsAQuestionMarkAndPercentInThePath(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "a?b%25c#d")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	p := filepath.Join(dir, "db.sqlite")
+	db, err := Open(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	db.Close()
+	if _, err := os.Stat(p); err != nil {
+		t.Fatalf("the board is not at the path asked for: %v", err)
+	}
+}

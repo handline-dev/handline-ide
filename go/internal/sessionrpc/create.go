@@ -1,6 +1,7 @@
 package sessionrpc
 
 import (
+	"context"
 	"crypto/rand"
 	"database/sql"
 	"encoding/hex"
@@ -17,6 +18,7 @@ import (
 	"github.com/handline/handline/go/kit/names"
 	"github.com/handline/handline/go/kit/paths"
 	"github.com/handline/handline/go/kit/policy"
+	"github.com/handline/handline/go/kit/sqltext"
 	"github.com/handline/handline/go/kit/textsafe"
 	"github.com/handline/handline/go/kit/yamlcompat"
 	"github.com/handline/handline/go/protocol/operations"
@@ -116,13 +118,14 @@ const DefaultRole = "Helps with anything in this workspace."
 // inWorkspace is the workspace/name Register takes for agent name of workspace who (its key or name), and the folder of it the agent works
 // in: folder, one of the workspace's, or its default when "". A name "" is the first plain name free there (names.Plain).
 func (e *Env) inWorkspace(who, name, folder string) (qualified, works string, err error) {
-	q, arg := "SELECT id, name FROM workspaces WHERE name = ?", any(who)
+	var q sqltext.SQL = "SELECT id, name FROM workspaces WHERE name = ?"
+	arg := any(who)
 	if k, n, ok := actor.Parse(who); ok && k == actor.Workspace {
 		q, arg = "SELECT id, name FROM workspaces WHERE id = ?", n
 	}
 	var id int64
 	var ws string
-	if err := e.DB.QueryRow(q, arg).Scan(&id, &ws); errors.Is(err, sql.ErrNoRows) {
+	if err := e.DB.QueryRowContext(context.Background(), string(q), arg).Scan(&id, &ws); errors.Is(err, sql.ErrNoRows) {
 		return "", "", notFound("workspace", who, "no workspace "+who)
 	} else if err != nil {
 		return "", "", err
@@ -297,9 +300,9 @@ func (e *Env) runCreate(op, name, repo, base string, register func() error, call
 
 // progress changes an operation's row and tells the operations topic, in that order.
 func (e *Env) progress(op string, fields map[string]any) {
-	sets, args := []string{"updated_at = ?"}, []any{e.now().Unix()}
-	for _, k := range []string{"state", "step", "steps_done", "message"} {
-		if v, has := fields[k]; has {
+	sets, args := []sqltext.SQL{"updated_at = ?"}, []any{e.now().Unix()}
+	for _, k := range []sqltext.SQL{"state", "step", "steps_done", "message"} {
+		if v, has := fields[string(k)]; has {
 			sets, args = append(sets, k+" = ?"), append(args, v)
 		}
 	}
@@ -307,7 +310,7 @@ func (e *Env) progress(op string, fields map[string]any) {
 		b, _ := json.Marshal(r)
 		sets, args = append(sets, "result_json = ?"), append(args, string(b))
 	}
-	if _, err := e.DB.Exec("UPDATE operations SET "+strings.Join(sets, ", ")+" WHERE id = ?", append(args, op)...); err != nil {
+	if _, err := e.DB.ExecContext(context.Background(), string("UPDATE operations SET "+sqltext.Join(sets, ", ")+" WHERE id = ?"), append(args, op)...); err != nil {
 		return
 	}
 	e.announce(op)

@@ -4,6 +4,7 @@ import (
 	"database/sql"
 
 	"github.com/handline/handline/go/kit/gitrun"
+	"github.com/handline/handline/go/kit/sqltext"
 )
 
 // A task's branches are every branch a finish recorded its change on (task_branches): they live while the task is open, and the daemon
@@ -40,7 +41,7 @@ const carriers = "WITH RECURSIVE chain(id, at, depth) AS (SELECT k.id, k.merged_
 
 // byCarrier joins rows of a task (its id in col) to t, the task that carries its work (itself unless merged), as a task merged into
 // another lives and closes with it.
-func byCarrier(col string) string {
+func byCarrier(col sqltext.SQL) sqltext.SQL {
 	return "LEFT JOIN carrier c ON c.id = " + col + " JOIN tasks t ON t.id = COALESCE(c.target, " + col + ") "
 }
 
@@ -64,8 +65,8 @@ func ReopenedTaskBranches(q Q) ([]TaskBranch, error) {
 	return taskBranches(q, taskBranchColumns+byCarrier("b.task_id")+"WHERE (b.removed_tip != '' OR b.removed_at IS NOT NULL) AND "+taskOpen+" ORDER BY b.task_id, b.at")
 }
 
-func taskBranches(q Q, query string) ([]TaskBranch, error) {
-	return Collect[TaskBranch](q.Query(query))(func(rows *sql.Rows) (TaskBranch, error) {
+func taskBranches(q Q, query sqltext.SQL) ([]TaskBranch, error) {
+	return Collect[TaskBranch](q.Query(string(query)))(func(rows *sql.Rows) (TaskBranch, error) {
 		var b TaskBranch
 		err := rows.Scan(&b.Task, &b.Repo, &b.Branch, &b.Tip, &b.RemovedTip, &b.Owner, &b.Done, &b.ClosedAt)
 		return b, err
@@ -74,7 +75,7 @@ func taskBranches(q Q, query string) ([]TaskBranch, error) {
 
 // HeldTaskBranches are the branches an open task recorded, by folder then branch: a closed task's branch of the same name is kept for it.
 func HeldTaskBranches(q Q) (map[string]map[string]bool, error) {
-	rows, err := q.Query(carriers + "SELECT b.repo, b.branch FROM task_branches b " + byCarrier("b.task_id") + "WHERE " + taskOpen)
+	rows, err := q.Query(string(carriers + "SELECT b.repo, b.branch FROM task_branches b " + byCarrier("b.task_id") + "WHERE " + taskOpen))
 	if err != nil {
 		return nil, err
 	}
@@ -104,8 +105,8 @@ type ClosedCommits struct {
 // ClosedTaskCommits reads ClosedCommits, the keep starting at keptSince.
 func ClosedTaskCommits(q Q, keptSince int64) (ClosedCommits, error) {
 	out := ClosedCommits{Recent: map[int64][]gitrun.AuthoredCommit{}}
-	rows, err := q.Query(carriers+"SELECT m.task_id, m.sha, m.author_date, m.author_email, m.subject, COALESCE(t.discarded_at, t.done_at, t.closed_at, 0) <= ?, "+
-		"t.done_evidence IS NOT NULL AND t.discarded_by IS NULL FROM task_change_commits m "+byCarrier("m.task_id")+"WHERE NOT ("+taskOpen+")", keptSince)
+	rows, err := q.Query(string(carriers+"SELECT m.task_id, m.sha, m.author_date, m.author_email, m.subject, COALESCE(t.discarded_at, t.done_at, t.closed_at, 0) <= ?, "+
+		"t.done_evidence IS NOT NULL AND t.discarded_by IS NULL FROM task_change_commits m "+byCarrier("m.task_id")+"WHERE NOT ("+taskOpen+")"), keptSince)
 	if err != nil {
 		return out, err
 	}

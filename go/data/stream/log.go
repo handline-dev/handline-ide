@@ -4,11 +4,11 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
-	"strings"
 	"time"
 
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/kit/policy"
+	"github.com/handline/handline/go/kit/sqltext"
 )
 
 const (
@@ -89,8 +89,8 @@ func eventOf(r scanner) (*Event, error) {
 	return e, nil
 }
 
-func (l *Log) events(query string, args ...any) ([]*Event, error) {
-	rows, err := l.DB.Query(query, args...)
+func (l *Log) events(query sqltext.SQL, args ...any) ([]*Event, error) {
+	rows, err := l.DB.QueryContext(context.Background(), string(query), args...)
 	if err != nil {
 		return nil, err
 	}
@@ -105,8 +105,6 @@ func (l *Log) events(query string, args ...any) ([]*Event, error) {
 	}
 	return out, rows.Err()
 }
-
-func marks(n int) string { return strings.TrimSuffix(strings.Repeat("?,", n), ",") }
 
 func optional(m map[string]any) any {
 	if len(m) == 0 {
@@ -153,7 +151,7 @@ func (l *Log) PrunedThrough() (int64, error) { return db.Cursor(l.DB, PrunedCurs
 
 // Since is the events of the topics after cursor, oldest first, at most limit; agent keeps this agent's and those of no agent.
 func (l *Log) Since(cursor int64, topics []string, agent string, limit int) ([]*Event, error) {
-	q := "SELECT " + cols + " FROM stream_log WHERE id > ? AND topic IN (" + marks(len(topics)) + ")"
+	q := "SELECT " + cols + " FROM stream_log WHERE id > ? AND topic IN (" + sqltext.Marks(len(topics)) + ")"
 	args := []any{cursor}
 	for _, t := range topics {
 		args = append(args, t)

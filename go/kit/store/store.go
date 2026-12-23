@@ -18,6 +18,8 @@ import (
 	"time"
 
 	_ "modernc.org/sqlite" // pure Go: the build needs no C toolchain
+
+	"github.com/handline/handline/go/kit/sqltext"
 )
 
 //go:embed migrations
@@ -176,10 +178,10 @@ func open(path string, serving bool) (*sql.DB, error) {
 // dsn is the connection string: one connection per pragma set, since modernc applies _pragma to every connection the pool opens.
 // AutoCheckpointPages leaves the WAL's checkpoints to the board's copy (Litestream checkpoints at 1000 pages) rather than every writer.
 func dsn(path string) string {
-	return "file:" + path + "?_pragma=busy_timeout(" + strconv.Itoa(busyTimeoutMS) + ")&_pragma=journal_mode(WAL)" +
-		"&_pragma=synchronous(NORMAL)&_pragma=foreign_keys(1)&_pragma=cache_size(-" + strconv.Itoa(cacheKiB) + ")" +
-		"&_pragma=mmap_size(" + strconv.Itoa(mmapBytes) + ")" +
-		"&_pragma=wal_autocheckpoint(" + strconv.Itoa(AutoCheckpointPages) + ")&_txlock=immediate"
+	return sqltext.FileDSN(path, "_pragma=busy_timeout("+strconv.Itoa(busyTimeoutMS)+")&_pragma=journal_mode(WAL)"+
+		"&_pragma=synchronous(NORMAL)&_pragma=foreign_keys(1)&_pragma=cache_size(-"+strconv.Itoa(cacheKiB)+")"+
+		"&_pragma=mmap_size("+strconv.Itoa(mmapBytes)+")"+
+		"&_pragma=wal_autocheckpoint("+strconv.Itoa(AutoCheckpointPages)+")&_txlock=immediate")
 }
 
 // AutoCheckpointPages is the WAL size, in pages, at which a writer checkpoints by itself: above the 1000 the board's copy checkpoints
@@ -196,7 +198,7 @@ func create(path string) error {
 	for _, f := range []string{tmp, tmp + "-wal", tmp + "-shm"} { // a crashed create's, which sqlite would replay
 		os.Remove(f)
 	}
-	d, err := sql.Open("sqlite", "file:"+tmp+"?_pragma=journal_mode(WAL)")
+	d, err := sql.Open("sqlite", sqltext.FileDSN(tmp, "_pragma=journal_mode(WAL)"))
 	if err == nil {
 		err = d.Ping()
 		d.Close()

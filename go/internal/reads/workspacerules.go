@@ -1,11 +1,13 @@
 package reads
 
 import (
+	"context"
 	"database/sql"
 	"errors"
 
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/kit/actor"
+	"github.com/handline/handline/go/kit/sqltext"
 	"github.com/handline/handline/go/protocol/rpc"
 )
 
@@ -20,11 +22,12 @@ func (e *Env) workspaceRules(c *rpc.Conn, params map[string]any) (any, error) {
 		}
 	}
 	if named {
-		q, arg := "SELECT id FROM workspaces WHERE name = ?", any(who)
+		var q sqltext.SQL = "SELECT id FROM workspaces WHERE name = ?"
+		arg := any(who)
 		if k, n, ok := actor.Parse(who); ok && k == actor.Workspace {
 			q, arg = "SELECT id FROM workspaces WHERE id = ?", n
 		}
-		if err := e.DB.QueryRow(q, arg).Scan(&ws); errors.Is(err, sql.ErrNoRows) {
+		if err := e.DB.QueryRowContext(context.Background(), string(q), arg).Scan(&ws); errors.Is(err, sql.ErrNoRows) {
 			nf := rpc.NotFoundError("no workspace " + who)
 			nf.Data = map[string]any{"what": "workspace", "name": who}
 			return nil, nf

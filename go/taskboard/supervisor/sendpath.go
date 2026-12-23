@@ -13,6 +13,7 @@ import (
 	"github.com/handline/handline/go/agentctl/delivery"
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/kit/actor"
+	"github.com/handline/handline/go/kit/sqltext"
 )
 
 // The one send path to a structured session, for a person's message, another agent's, the daemon's notices and a task. A message goes
@@ -215,7 +216,7 @@ func (e *Env) SessionConfirmed(q db.Q, agent, op string) (err error) {
 func (e *Env) ResumeSends(q db.Q, agent string, rewatch func(op string, written time.Time) bool) (err error) {
 	defer Catch(&err)
 	prefix := ledgerKey(agent, "")
-	rows := must(q.Query("SELECT name, row_id FROM cursors WHERE name LIKE ? ESCAPE '\\' ORDER BY rowid", likeEscape(prefix)+"%"))
+	rows := must(q.Query("SELECT name, row_id FROM cursors WHERE name LIKE ? ESCAPE '\\' ORDER BY rowid", sqltext.LikePrefix(prefix)))
 	type lost struct {
 		op string
 		v  int64
@@ -321,10 +322,6 @@ func (e *Env) SessionNotDelivered(agent, op, why string, written bool) (err erro
 	}
 	check(tx.Commit())
 	return nil
-}
-
-func likeEscape(s string) string {
-	return strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(s)
 }
 
 // deliveryUnknown records that a write may or may not have run, and tells the sender of each request in it (ops with no request name no one):

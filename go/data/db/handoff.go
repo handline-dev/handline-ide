@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/handline/handline/go/kit/sqltext"
 	"github.com/handline/handline/go/kit/textsafe"
 )
 
@@ -78,9 +79,9 @@ func InFlightFor(q Q, agent string) (*HandoffRow, error) {
 }
 
 // handoffRow is the first handoff row matching the clause after WHERE, nil when none does.
-func handoffRow(q Q, where string, args ...any) (*HandoffRow, error) {
+func handoffRow(q Q, where sqltext.SQL, args ...any) (*HandoffRow, error) {
 	var h HandoffRow
-	err := q.QueryRow("SELECT id, agent, session_id, trigger_kind, step, deadline, state, detail, updated FROM handoff WHERE "+where+" LIMIT 1", args...).
+	err := q.QueryRow(string("SELECT id, agent, session_id, trigger_kind, step, deadline, state, detail, updated FROM handoff WHERE "+where+" LIMIT 1"), args...).
 		Scan(&h.ID, &h.Agent, &h.SessionID, &h.TriggerKind, &h.Step, &h.Deadline, &h.State, &h.Detail, &h.Updated)
 	if err == sql.ErrNoRows {
 		return nil, nil

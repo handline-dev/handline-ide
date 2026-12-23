@@ -9,6 +9,7 @@ import (
 
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/kit/actor"
+	"github.com/handline/handline/go/kit/sqltext"
 	"github.com/handline/handline/go/protocol/rpc"
 )
 
@@ -60,7 +61,7 @@ func (e *Env) loginGroups(person, target string, workspace int64) ([]*loginGroup
 	if e.LoginNeedFor == nil {
 		return nil, nil
 	}
-	where := "(COALESCE(s.terminal, '') = '' OR s.state = 'STALLED')"
+	var where sqltext.SQL = "(COALESCE(s.terminal, '') = '' OR s.state = 'STALLED')"
 	args := []any{person}
 	if workspace != 0 {
 		where = "a.workspace = ?"

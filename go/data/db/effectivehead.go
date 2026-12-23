@@ -2,6 +2,7 @@ package db
 
 import (
 	"github.com/handline/handline/go/kit/actor"
+	"github.com/handline/handline/go/kit/sqltext"
 )
 
 // HeadTaskBlocked is whether the head's own task is on record as waiting, on another open task (a blocker or a child
@@ -39,7 +40,7 @@ func HeadsTaskBlocked(q Q, heads []QueuedHead) (map[int64]bool, error) {
 	seen := map[int64]bool{}
 	var tids []any
 	err = EachPair(q, "SELECT DISTINCT l.request_id, t.id FROM task_requests l JOIN tasks t ON t.id = l.task_id WHERE l.request_id IN ("+
-		marks(len(rids))+") ORDER BY t.id", rids, func(rid, tid int64) {
+		sqltext.Marks(len(rids))+") ORDER BY t.id", rids, func(rid, tid int64) {
 		tasksOf[rid] = append(tasksOf[rid], tid)
 		if !seen[tid] {
 			seen[tid] = true
@@ -49,7 +50,7 @@ func HeadsTaskBlocked(q Q, heads []QueuedHead) (map[int64]bool, error) {
 	if err != nil || len(tids) == 0 {
 		return out, err
 	}
-	in := marks(len(tids))
+	in := sqltext.Marks(len(tids))
 	waits := map[int64]bool{}
 	err = EachPair(q, "SELECT b.task_id, 0 FROM task_blocks b JOIN tasks t ON t.id = b.blocks_on WHERE b.task_id IN ("+in+
 		") AND t.discarded_by IS NULL AND t.done_evidence IS NULL UNION SELECT parent_task, 0 FROM tasks WHERE parent_task IN ("+in+") AND "+OpenSQL,
@@ -58,8 +59,8 @@ func HeadsTaskBlocked(q Q, heads []QueuedHead) (map[int64]bool, error) {
 		return nil, err
 	}
 	asked := map[int64][]Request{}
-	rows, err := q.Query("SELECT l.task_id, r.id, r.requester, r.state FROM requests r JOIN task_requests l ON l.request_id = r.id "+
-		"WHERE l.task_id IN ("+in+")", tids...)
+	rows, err := q.Query(string("SELECT l.task_id, r.id, r.requester, r.state FROM requests r JOIN task_requests l ON l.request_id = r.id "+
+		"WHERE l.task_id IN ("+in+")"), tids...)
 	if err != nil {
 		return nil, err
 	}
@@ -105,8 +106,8 @@ func answersAPerson(q Q, rids []any) (map[int64]bool, error) {
 	if len(rids) == 0 {
 		return out, nil
 	}
-	rows, err := q.Query("SELECT "+eventRequest+", COALESCE(json_extract(payload, '$.agent'), '') FROM events WHERE kind = 'task_turn_pop' AND "+
-		eventRequest+" IN ("+marks(len(rids))+") ORDER BY id", rids...)
+	rows, err := q.Query(string("SELECT "+eventRequest+", COALESCE(json_extract(payload, '$.agent'), '') FROM events WHERE kind = 'task_turn_pop' AND "+
+		eventRequest+" IN ("+sqltext.Marks(len(rids))+") ORDER BY id"), rids...)
 	if err != nil {
 		return nil, err
 	}
@@ -127,8 +128,8 @@ func answersAPerson(q Q, rids []any) (map[int64]bool, error) {
 }
 
 // EachPair calls f with the two integers of each row query reads.
-func EachPair(q Q, query string, args []any, f func(a, b int64)) error {
-	rows, err := q.Query(query, args...)
+func EachPair(q Q, query sqltext.SQL, args []any, f func(a, b int64)) error {
+	rows, err := q.Query(string(query), args...)
 	if err != nil {
 		return err
 	}

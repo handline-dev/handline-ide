@@ -7,11 +7,11 @@ import (
 	"database/sql"
 	"encoding/json"
 	"slices"
-	"strconv"
 	"strings"
 	"unicode/utf8"
 
 	"github.com/handline/handline/go/agentctl/agent/claudecode/turns"
+	"github.com/handline/handline/go/kit/sqltext"
 )
 
 // Item sources of a chat item's id, and the id itself: the time in seconds, a source, and a number within it.
@@ -50,8 +50,8 @@ func jsonList(ns []int64) string {
 	return string(b)
 }
 
-func replies(db *sql.DB, where string, args ...any) ([]Reply, error) {
-	rows, err := db.QueryContext(context.Background(), "SELECT item, at, body FROM transcript_events WHERE kind = 'text' AND item IS NOT NULL AND "+where, args...)
+func replies(db *sql.DB, where sqltext.SQL, args ...any) ([]Reply, error) {
+	rows, err := db.QueryContext(context.Background(), string("SELECT item, at, body FROM transcript_events WHERE kind = 'text' AND item IS NOT NULL AND "+where), args...)
 	if err != nil {
 		return nil, err
 	}
@@ -135,7 +135,7 @@ type ToolWindow struct {
 }
 
 // toolItemSQL is a tool_use row's item id (ItemID of its second, ItemTool and seq), as SQL.
-var toolItemSQL = "(at * 1000000 + " + strconv.Itoa(ItemTool*100000) + " + seq % 100000)"
+var toolItemSQL = "(at * 1000000 + " + sqltext.Int(ItemTool*100000) + " + seq % 100000)"
 
 // parentLookup finds the tool call that started a subagent whose rows were read without the call.
 type parentLookup func(*sql.DB, string, string, int64) (seq, at int64, err error)
@@ -144,7 +144,8 @@ type parentLookup func(*sql.DB, string, string, int64) (seq, at int64, err error
 // with no result yet is an item with no output. Only the results of the calls read are read. A thinking block takes the tool items'
 // numbers: its seq is its own.
 func Tools(db *sql.DB, agent string, w ToolWindow, findParent parentLookup) ([]Tool, error) {
-	query, args := "SELECT seq, at, kind, body FROM transcript_events WHERE agent = ? AND kind IN ('tool_use', 'thinking')", []any{agent}
+	var query sqltext.SQL = "SELECT seq, at, kind, body FROM transcript_events WHERE agent = ? AND kind IN ('tool_use', 'thinking')"
+	args := []any{agent}
 	if len(w.Seqs) > 0 {
 		query, args = query+" AND seq IN (SELECT value FROM json_each(?))", append(args, jsonList(w.Seqs))
 	} else if w.To > 0 {
@@ -153,10 +154,12 @@ func Tools(db *sql.DB, agent string, w ToolWindow, findParent parentLookup) ([]T
 		query, args = query+" AND at = ? AND "+toolItemSQL+" = ?", append(args, w.ID/1_000_000, w.ID)
 	}
 	if w.Plan {
-		query += " AND kind = 'tool_use' AND json_extract(body, '$.parent') IS NULL AND json_extract(body, '$.tool_use.tool') IN ('" +
-			strings.Join(PlanTools, "', '") + "')"
+		query += " AND kind = 'tool_use' AND json_extract(body, '$.parent') IS NULL AND json_extract(body, '$.tool_use.tool') IN (" + sqltext.Marks(len(PlanTools)) + ")"
+		for _, tool := range PlanTools {
+			args = append(args, tool)
+		}
 	}
-	rows, err := db.QueryContext(context.Background(), query+" ORDER BY seq DESC LIMIT ?", append(args, orAll(w.Limit))...)
+	rows, err := db.QueryContext(context.Background(), string(query+" ORDER BY seq DESC LIMIT ?"), append(args, orAll(w.Limit))...)
 	if err != nil {
 		return nil, err
 	}
@@ -211,8 +214,8 @@ func Tools(db *sql.DB, agent string, w ToolWindow, findParent parentLookup) ([]T
 		slices.Reverse(out)
 		return out, nil
 	}
-	res, err := db.Query("SELECT body FROM transcript_events WHERE agent = ? AND kind = 'tool_result' AND seq > ? AND json_extract(body, '$.tool_result.tool_use_id') IN ("+
-		strings.TrimSuffix(strings.Repeat("?,", len(ids)), ",")+") ORDER BY seq", append([]any{agent, oldest}, ids...)...)
+	res, err := db.QueryContext(context.Background(), string("SELECT body FROM transcript_events WHERE agent = ? AND kind = 'tool_result' AND seq > ? AND json_extract(body, '$.tool_result.tool_use_id') IN ("+
+		sqltext.Marks(len(ids))+") ORDER BY seq"), append([]any{agent, oldest}, ids...)...)
 	if err != nil {
 		return nil, err
 	}

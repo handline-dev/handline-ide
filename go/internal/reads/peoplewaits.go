@@ -2,6 +2,7 @@ package reads
 
 import (
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/kit/sqltext"
 )
 
 // peopleWaits is, between the person the reads are for (the viewer) and each person of others, the tasks that wait: on_you, those the
@@ -68,7 +69,7 @@ func (e *Env) askedBy(tasks []int64, person string) ([]int64, error) {
 	if len(tasks) == 0 {
 		return ids, nil
 	}
-	rows, err := query(e.DB, "SELECT id FROM tasks WHERE id IN ("+placeholders(len(tasks))+") AND (opened_by = ? OR "+askerSQL+" = ?) ORDER BY id",
+	rows, err := query(e.DB, "SELECT id FROM tasks WHERE id IN ("+sqltext.Marks(len(tasks))+") AND (opened_by = ? OR "+askerSQL+" = ?) ORDER BY id",
 		append(db.Args(tasks), person, person)...)
 	if err != nil {
 		return nil, err

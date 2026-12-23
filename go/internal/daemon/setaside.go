@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/handline/handline/go/kit/joined"
+	"github.com/handline/handline/go/kit/sqltext"
 )
 
 // SetBoardAside runs before the board opens, with the daemon's singleton held. On a home that joined a master (hl device join), the
@@ -25,7 +26,7 @@ func SetBoardAside(home, file string, now time.Time) error {
 	} else if err != nil {
 		return err
 	}
-	raw, err := sql.Open("sqlite", "file:"+file+"?_pragma=busy_timeout(10000)")
+	raw, err := sql.Open("sqlite", sqltext.FileDSN(file, "_pragma=busy_timeout(10000)"))
 	if err != nil {
 		return err
 	}

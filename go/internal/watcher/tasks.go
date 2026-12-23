@@ -1,6 +1,7 @@
 package watcher
 
 import (
+	"context"
 	"database/sql"
 	"fmt"
 	"slices"
@@ -10,6 +11,7 @@ import (
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/stream"
 	"github.com/handline/handline/go/internal/reads"
+	"github.com/handline/handline/go/kit/sqltext"
 )
 
 // recentS: a task that ended longer ago than this is no longer looked at for change, its comments apart.
@@ -27,7 +29,7 @@ const commentPrint = "SELECT task_id, COUNT(*), MAX(id), MAX(edited_at) FROM tas
 // What else makes a task change, each in one grouped read of its own table rather than a subquery per task. The linked requests are read
 // for the looked-at tasks only: every task's, joined to requests each look, were most of an idle daemon's time.
 var taskExtras = []struct {
-	query string
+	query sqltext.SQL
 	since bool // takes the cutoff of taskLooked
 }{
 	{"SELECT l.task_id, COUNT(*), MAX(r.state_at) FROM tasks t JOIN task_requests l ON l.task_id = t.id JOIN requests r ON r.id = l.request_id " +
@@ -58,8 +60,8 @@ func (*Tasks) Tables() []string {
 }
 
 // rowsPrint reads every row of query as text, keyed by its first column, so two reads are equal exactly when the rows are.
-func rowsPrint(q *sql.DB, query string, args ...any) (map[int64]string, error) {
-	rows, err := q.Query(query, args...)
+func rowsPrint(q *sql.DB, query sqltext.SQL, args ...any) (map[int64]string, error) {
+	rows, err := q.QueryContext(context.Background(), string(query), args...)
 	if err != nil {
 		return nil, err
 	}

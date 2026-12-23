@@ -7,6 +7,7 @@ import (
 
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/kit/policy"
+	"github.com/handline/handline/go/kit/sqltext"
 	"github.com/handline/handline/go/kit/textsafe"
 	"github.com/handline/handline/go/protocol/rpc"
 )
@@ -74,8 +75,8 @@ func (e *Env) mailboxRowsKept(kept bool) ([]mailbox, error) {
 
 // mailboxQuery is the mailbox's rows for person; with kept the says read since readSayKeepS before now too. Each branch is what one
 // partial index holds (requests_founder_open, requests_read_says); the two never share a row.
-func mailboxQuery(person string, kept bool, now int64) (string, []any) {
-	cols := "SELECT id, ref, ts, requester, kind, body, read_at, COALESCE(comment_id, 0) AS comment FROM requests WHERE target = ? AND "
+func mailboxQuery(person string, kept bool, now int64) (sqltext.SQL, []any) {
+	var cols sqltext.SQL = "SELECT id, ref, ts, requester, kind, body, read_at, COALESCE(comment_id, 0) AS comment FROM requests WHERE target = ? AND "
 	sql, args := cols+founderOpen+" AND NOT EXISTS (SELECT 1 FROM task_requests l JOIN requests r ON r.id = l.request_id "+
 		"WHERE l.request_id = requests.id AND "+selfTodoSQL+")", []any{person}
 	if kept {
@@ -202,7 +203,8 @@ func (e *Env) AgentItems(agent string, only int64) ([]map[string]any, error) {
 
 // agentHeads is AgentItems before the per-row lookups.
 func (e *Env) agentHeads(agent string, only int64) ([]itemHead, error) {
-	which, args := "", []any{agent}
+	var which sqltext.SQL
+	args := []any{agent}
 	if only != 0 {
 		which, args = "AND id = ? ", append(args, only)
 	}

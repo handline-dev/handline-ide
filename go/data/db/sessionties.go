@@ -16,12 +16,12 @@ const sessionTaskKinds = "'task_new', 'task_request', 'task_start', 'task_begin'
 // tid at since or later (an event of sessionTaskKinds naming it under agent's key, or a handoff of it with agent as the sender), or tid
 // had prev as a blocker. spokenAt: the latest chat or comment by a person delivered to agent since the session began. When a person spoke and the task is unrelated, takenAt is the start of the last task.
 func SessionTies(q Q, agent string, tid, prev, since int64) (ours bool, spokenAt, takenAt sql.NullInt64, err error) {
-	err = q.QueryRow("SELECT EXISTS(SELECT 1 FROM events WHERE ts >= ?3 AND "+eventTask+" = ?2 AND (agent = ?1 AND kind IN ("+sessionTaskKinds+") "+
+	err = q.QueryRow(string("SELECT EXISTS(SELECT 1 FROM events WHERE ts >= ?3 AND "+eventTask+" = ?2 AND (agent = ?1 AND kind IN ("+sessionTaskKinds+") "+
 		"OR kind = 'task_handoff' AND json_extract(payload, '$.from') = ?1)) "+
 		"OR EXISTS(SELECT 1 FROM task_blocks WHERE task_id = ?2 AND blocks_on = ?4), "+
 		"(SELECT MAX(at) FROM (SELECT MAX(delivered_at) AS at FROM requests WHERE target = ?1 AND kind = 'say' AND delivered_at >= ?3 AND "+actor.PersonSQL("requester")+
 		" UNION ALL SELECT MAX(r.delivered_at) FROM comment_tells t JOIN task_comments m ON m.id = t.comment_id JOIN requests r ON r.id = t.request_id "+
-		"WHERE t.reader = ?1 AND r.delivered_at >= ?3 AND "+actor.PersonSQL("m.author")+"))", agent, tid, since, prev).Scan(&ours, &spokenAt)
+		"WHERE t.reader = ?1 AND r.delivered_at >= ?3 AND "+actor.PersonSQL("m.author")+"))"), agent, tid, since, prev).Scan(&ours, &spokenAt)
 	if err == nil && !ours && spokenAt.Valid && prev != 0 {
 		takenAt, err = taskTakenAt(q, agent, prev)
 	}

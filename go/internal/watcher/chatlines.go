@@ -126,7 +126,7 @@ func (c *ChatLines) start(q *sql.DB) error {
 			return err
 		}
 		var top int64
-		if err := q.QueryRowContext(context.Background(), newest).Scan(&top); err != nil {
+		if err := q.QueryRowContext(context.Background(), string(newest)).Scan(&top); err != nil {
 			return err
 		}
 		if top < at { // the board is a copy made anew, whose transcript rows are numbered again

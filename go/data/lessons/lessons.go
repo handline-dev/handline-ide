@@ -12,6 +12,7 @@ import (
 
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/kit/actor"
+	"github.com/handline/handline/go/kit/sqltext"
 )
 
 // LessonsCap is the most bytes an agent's own lessons take in a launch prompt (Section); an add past it is refused, and a merge brings
@@ -58,9 +59,9 @@ func LiveLessons(q db.Q, agent string) ([]Lesson, error) {
 	return readLessons(q, "", agent)
 }
 
-func readLessons(q db.Q, filter string, args ...any) ([]Lesson, error) {
-	return db.Collect[Lesson](q.Query("SELECT id, agent, text, COALESCE(task, 0), created_at, created_by, rule_scope, said "+
-		"FROM lessons WHERE agent = ? AND removed_at IS NULL "+filter+" ORDER BY id", args...))(scanLesson)
+func readLessons(q db.Q, filter sqltext.SQL, args ...any) ([]Lesson, error) {
+	return db.Collect[Lesson](q.Query(string("SELECT id, agent, text, COALESCE(task, 0), created_at, created_by, rule_scope, said "+
+		"FROM lessons WHERE agent = ? AND removed_at IS NULL "+filter+" ORDER BY id"), args...))(scanLesson)
 }
 
 func scanLesson(rows *sql.Rows) (Lesson, error) {

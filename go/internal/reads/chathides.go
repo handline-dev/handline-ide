@@ -66,6 +66,6 @@ func eventID(ev *stream.Event) (int64, bool) {
 func (e *Env) othersInboxItem(person string, id int64) bool {
 	var target string
 	var other bool
-	err := e.DB.QueryRowContext(context.Background(), "SELECT target, "+requestref.OthersChatSQL+" FROM requests WHERE id = ?", person, id).Scan(&target, &other)
+	err := e.DB.QueryRowContext(context.Background(), string("SELECT target, "+requestref.OthersChatSQL+" FROM requests WHERE id = ?"), person, id).Scan(&target, &other)
 	return err != nil || other || (actor.IsPerson(target) && target != person)
 }

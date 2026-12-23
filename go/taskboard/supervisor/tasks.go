@@ -12,6 +12,7 @@ import (
 	"github.com/handline/handline/go/kit/actor"
 	"github.com/handline/handline/go/kit/addr"
 	"github.com/handline/handline/go/kit/paths"
+	"github.com/handline/handline/go/kit/sqltext"
 	"github.com/handline/handline/go/kit/textsafe"
 	"github.com/handline/handline/go/taskboard/attachments"
 	"github.com/handline/handline/go/taskboard/taskwrites"
@@ -443,7 +444,10 @@ func reachedOwner(q db.Q, tid int64, owner string) bool {
 // from the rows left behind. One blocker that fails is logged and left for the next tick. Returns the tasks released.
 func (e *Env) ReleaseEndedBlockers() (freed []int64, err error) {
 	defer Catch(&err)
-	for _, step := range []struct{ query, how string }{
+	for _, step := range []struct {
+		query sqltext.SQL
+		how   string
+	}{
 		{"SELECT DISTINCT b.blocks_on FROM task_blocks b JOIN tasks t ON t.id = b.blocks_on WHERE t.discarded_by IS NOT NULL", "discarded"},
 		{"SELECT DISTINCT b.blocks_on FROM task_blocks b JOIN tasks t ON t.id = b.blocks_on JOIN tasks d ON d.id = b.task_id " +
 			"WHERE t.done_evidence IS NOT NULL AND t.discarded_by IS NULL AND d.done_evidence IS NULL AND d.discarded_by IS NULL", "done"},

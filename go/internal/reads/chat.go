@@ -2,6 +2,7 @@ package reads
 
 import (
 	"cmp"
+	"context"
 	"database/sql"
 	"encoding/json"
 	"errors"
@@ -18,6 +19,7 @@ import (
 	"github.com/handline/handline/go/internal/transcript"
 	"github.com/handline/handline/go/kit/actor"
 	"github.com/handline/handline/go/kit/addr"
+	"github.com/handline/handline/go/kit/sqltext"
 	"github.com/handline/handline/go/kit/textsafe"
 	"github.com/handline/handline/go/protocol/rpc"
 	"github.com/handline/handline/go/taskboard/attachments"
@@ -78,8 +80,8 @@ const personKeys = "(SELECT 'p' || id FROM people)"
 // sends it with a task; what it was sent on a schedule. Never the board's own words, a notice a digest listed, a forward
 // (db.ForwardedSQL), or talk with its own temps. Never one not delivered (reachedSQL), save the brief of a task it opened (openedTask).
 // viewer is who reads: a person reads no other person's chat with it (requestref.OthersChatSQL); anyone else, it or the daemon (""), all.
-func chatLists(agent, viewer string) (string, []any) {
-	other := "requester NOT IN " + personKeys + " AND requester NOT IN ('" + actor.Sys + "', '" + actor.Schedule + "')"
+func chatLists(agent, viewer string) (sqltext.SQL, []any) {
+	var other sqltext.SQL = "requester NOT IN " + personKeys + " AND requester NOT IN ('" + actor.Sys + "', '" + actor.Schedule + "')"
 	where, args := "(("+
 		"(requester IN "+personKeys+" AND target = ? AND NOT "+carriesTask+")"+
 		" OR (requester = ? AND target IN "+personKeys+")"+
@@ -105,7 +107,7 @@ func HasChat(n string) bool {
 func (e *Env) chatListed(id int64, agent, viewer string) (bool, error) {
 	where, args := chatLists(agent, viewer)
 	var n int
-	err := e.DB.QueryRow("SELECT COUNT(*) FROM requests WHERE id = ? AND "+where, append([]any{id}, args...)...).Scan(&n)
+	err := e.DB.QueryRowContext(context.Background(), string("SELECT COUNT(*) FROM requests WHERE id = ? AND "+where), append([]any{id}, args...)...).Scan(&n)
 	return n > 0, err
 }
 
@@ -362,8 +364,6 @@ func stateAfterEvent(kind string, p map[string]any) (string, bool) {
 	return s, ok
 }
 
-func placeholders(n int) string { return strings.TrimSuffix(strings.Repeat("?,", n), ",") }
-
 func anySlice[T any](xs []T) []any {
 	out := make([]any, len(xs))
 	for i, x := range xs {
@@ -402,7 +402,7 @@ func editNotes(p map[string]any) []string {
 
 // chatStarts are the session starts a chat marks, of the session_starts rows where says, oldest first: each that began a conversation, and
 // a resume that restarted it or changed its settings (a resume that only woke a closed session is no event in the chat).
-func chatStarts(db *sql.DB, where string, args ...any) ([]row, error) {
+func chatStarts(db *sql.DB, where sqltext.SQL, args ...any) ([]row, error) {
 	return query(db, "SELECT id, agent, ts, session_id, cause, resumed, changed, changed_lines, text FROM session_starts WHERE (resumed = 0 OR cause IN ('restart', 'settings_applied', 'move') OR changed != '') AND "+where+" ORDER BY id", args...)
 }
 
@@ -587,8 +587,9 @@ func (e *Env) chatSearch(c *rpc.Conn, params map[string]any) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	like := likeOf(strings.TrimSpace(query_))
-	where, scopeArgs := "1 = 1", []any{}
+	like := sqltext.LikeContains(strings.TrimSpace(query_))
+	var where sqltext.SQL
+	scopeArgs := []any{}
 	switch {
 	case own: // what its chat lists, and another agent's word to it, which the sender's chat lists
 		where, scopeArgs = chatLists(agent, agent)

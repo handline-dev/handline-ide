@@ -9,6 +9,7 @@ import (
 	"github.com/handline/handline/go/kit/actor"
 	"github.com/handline/handline/go/kit/addr"
 	"github.com/handline/handline/go/kit/paths"
+	"github.com/handline/handline/go/kit/sqltext"
 )
 
 // A person's seat (paths.PersonSeat) is how one agent serves several people: each person who is not the agent's owner works with a seat of
@@ -17,13 +18,13 @@ import (
 
 // TempSQL is the SQL test that the agents row aliased a is a temp: a seat whose owner is its agent's owner, or whose agent is gone
 // (paths.SeatOf agrees).
-func TempSQL(a string) string {
+func TempSQL(a sqltext.SQL) sqltext.SQL {
 	return "(" + a + ".hired_from IS NOT NULL AND " + a + ".owner IS COALESCE((SELECT o.owner FROM agents o WHERE 'a' || o.id = " + a +
 		".hired_from), " + a + ".owner))"
 }
 
 // PersonSeatSQL is the SQL test that the agents row aliased a is a person's seat.
-func PersonSeatSQL(a string) string {
+func PersonSeatSQL(a sqltext.SQL) sqltext.SQL {
 	return "(" + a + ".hired_from IS NOT NULL AND NOT " + TempSQL(a) + ")"
 }
 
@@ -117,7 +118,7 @@ func ActsFor(q db.Q, sender string) (string, error) {
 
 // PersonSeats is the person's seats of agent, by key, each with the person it serves.
 func PersonSeats(q db.Q, agent string) (map[string]string, error) {
-	rows, err := q.Query("SELECT a.id, a.owner FROM agents a WHERE a.hired_from = ? AND "+PersonSeatSQL("a"), agent)
+	rows, err := q.Query(string("SELECT a.id, a.owner FROM agents a WHERE a.hired_from = ? AND "+PersonSeatSQL("a")), agent)
 	if err != nil {
 		return nil, err
 	}

@@ -122,7 +122,7 @@ func (w *ForYou) scan(person string, emit Emit) (bool, error) {
 		for k, it := range now {
 			if it["kind"] == "task" {
 				var q string
-				err := r.DB.QueryRowContext(context.Background(), "SELECT "+db.TurnAskSQL("u")+" FROM task_turns u WHERE task_id = ? AND agent = ?", it["id"], person).Scan(&q)
+				err := r.DB.QueryRowContext(context.Background(), string("SELECT "+db.TurnAskSQL("u")+" FROM task_turns u WHERE task_id = ? AND agent = ?"), it["id"], person).Scan(&q)
 				if err != nil && err != sql.ErrNoRows {
 					return err
 				}

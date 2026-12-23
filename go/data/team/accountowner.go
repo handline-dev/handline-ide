@@ -3,6 +3,7 @@ package team
 import (
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/kit/actor"
+	"github.com/handline/handline/go/kit/sqltext"
 )
 
 // OthersAccounts is the accounts agent may not run on: those another person added, and all of them once its owner was removed. An
@@ -30,8 +31,8 @@ type Holder struct {
 
 // AccountHolders is the person each account is kept for, by account name; an account kept for no person is left out.
 func AccountHolders(q db.Q) (map[string]Holder, error) {
-	rows, err := q.Query("SELECT a.name, a.owner, COALESCE(p.display_name, ''), COALESCE(" + placementAskSQL("a.owner") +
-		", 0) FROM accounts a LEFT JOIN people p ON 'p' || p.id = a.owner WHERE a.owner != ''")
+	rows, err := q.Query(string("SELECT a.name, a.owner, COALESCE(p.display_name, ''), COALESCE(" + placementAskSQL("a.owner") +
+		", 0) FROM accounts a LEFT JOIN people p ON 'p' || p.id = a.owner WHERE a.owner != ''"))
 	if err != nil {
 		return nil, err
 	}
@@ -67,8 +68,8 @@ func AccountKeys(q db.Q) (map[string]string, error) {
 	return out, rows.Err()
 }
 
-func accountNames(q db.Q, query string, args ...any) (map[string]bool, error) {
-	rows, err := q.Query(query, args...)
+func accountNames(q db.Q, query sqltext.SQL, args ...any) (map[string]bool, error) {
+	rows, err := q.Query(string(query), args...)
 	if err != nil {
 		return nil, err
 	}

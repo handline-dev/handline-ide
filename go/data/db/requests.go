@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/handline/handline/go/kit/actor"
+	"github.com/handline/handline/go/kit/sqltext"
 )
 
 // Notice and digest names.
@@ -27,7 +28,7 @@ var reasonSQL = "(SELECT json_extract(e.payload, '$.reason') FROM events e WHERE
 
 // leftoverDelivery is a task delivery whose tasks have all ended or are neither owned nor acted on by its target: nothing can be done with
 // it, so nothing that hands requests out or counts them reads it.
-var leftoverDelivery = "(requests.kind = 'task' AND EXISTS (SELECT 1 FROM task_requests l0 WHERE l0.request_id = requests.id) " +
+var leftoverDelivery sqltext.SQL = "(requests.kind = 'task' AND EXISTS (SELECT 1 FROM task_requests l0 WHERE l0.request_id = requests.id) " +
 	"AND NOT EXISTS (SELECT 1 FROM task_requests l JOIN tasks t ON t.id = l.task_id " +
 	"WHERE l.request_id = requests.id AND t.done_evidence IS NULL AND t.discarded_by IS NULL " +
 	"AND requests.target IN (t.owner, " + ActingSQL("t") + ")))"
@@ -58,8 +59,8 @@ func (r *Request) dest() []any {
 		&r.StateAt, &r.EdgeOK, &r.Ref, &r.Quote}
 }
 
-func requestRows(q Q, query string, args ...any) ([]*Request, error) {
-	rows, err := q.Query(query, args...)
+func requestRows(q Q, query sqltext.SQL, args ...any) ([]*Request, error) {
+	rows, err := q.Query(string(query), args...)
 	if err != nil {
 		return nil, err
 	}
@@ -94,7 +95,7 @@ func GetRequests(q Q, ids []int64) ([]*Request, error) {
 	for i, id := range ids {
 		args[i] = id
 	}
-	return requestRows(q, "SELECT "+requestCols+" FROM requests WHERE id IN ("+marks(len(ids))+")", args...)
+	return requestRows(q, "SELECT "+requestCols+" FROM requests WHERE id IN ("+sqltext.Marks(len(ids))+")", args...)
 }
 
 // IsStillQueued is whether request rid exists and is still queued.
@@ -199,12 +200,12 @@ func storedState(q Q, rid int64, intent string) (string, error) {
 }
 
 // neverReachedTarget are the states a request leaves 'queued' for without reaching its target.
-var neverReachedTarget = []string{"denied", "withdrawn", "replaced"}
+var neverReachedTarget = []sqltext.SQL{"denied", "withdrawn", "replaced"}
 
 // ChainMembers is the asks of a chain that reached their target.
 func ChainMembers(q Q, chainID string) ([]*Request, error) {
-	return requestRows(q, "SELECT "+requestCols+" FROM requests WHERE chain_id = ? AND state NOT IN ("+marks(len(neverReachedTarget))+") ORDER BY id",
-		kindArgs([]any{chainID}, neverReachedTarget)...)
+	return requestRows(q, "SELECT "+requestCols+" FROM requests WHERE chain_id = ? AND state NOT IN ("+sqltext.Marks(len(neverReachedTarget))+") ORDER BY id",
+		kindArgs([]any{chainID}, sqltext.Strings(neverReachedTarget))...)
 }
 
 // QueuedFor is what the target has in line, by queue_order.
@@ -286,8 +287,8 @@ func OpenAskIDs(q Q, requester string) ([]int64, error) {
 }
 
 // IDs is the first column of each row as an id.
-func IDs(q Q, query string, args ...any) ([]int64, error) {
-	rows, err := q.Query(query, args...)
+func IDs(q Q, query sqltext.SQL, args ...any) ([]int64, error) {
+	rows, err := q.Query(string(query), args...)
 	if err != nil {
 		return nil, err
 	}
@@ -332,7 +333,7 @@ type NoticeWaiting struct {
 
 // AgentsWithNotices is every agent with a landed notice not yet shown, by agent, with when its oldest landed.
 func AgentsWithNotices(q Q) ([]NoticeWaiting, error) {
-	rows, err := q.Query("SELECT target, MIN(landed_at) FROM requests WHERE notice >= 1 AND state = 'landed' AND delivered_at IS NULL AND NOT " + actor.PersonSQL("target") + " GROUP BY target ORDER BY target")
+	rows, err := q.Query(string("SELECT target, MIN(landed_at) FROM requests WHERE notice >= 1 AND state = 'landed' AND delivered_at IS NULL AND NOT " + actor.PersonSQL("target") + " GROUP BY target ORDER BY target"))
 	if err != nil {
 		return nil, err
 	}
@@ -495,7 +496,7 @@ func MarkLanded(q Q, rid int64) error {
 	if err := StampTaskDelivered(q, rid); err != nil {
 		return err
 	}
-	res, err := q.Exec("UPDATE requests SET state = 'landed', state_at = ? WHERE id = ? AND state = 'queued' AND NOT "+actor.PersonSQL("target"), now, rid)
+	res, err := q.Exec(string("UPDATE requests SET state = 'landed', state_at = ? WHERE id = ? AND state = 'queued' AND NOT "+actor.PersonSQL("target")), now, rid)
 	if err != nil {
 		return err
 	}
@@ -591,15 +592,15 @@ func CloseIfQueued(q Q, rid int64, state, verdict string) (bool, error) {
 }
 
 // closeWhere closes request rid if it is still queued and matches the condition and, which binds no parameters.
-func closeWhere(q Q, rid int64, state, verdict, and string) (bool, error) {
+func closeWhere(q Q, rid int64, state, verdict string, and sqltext.SQL) (bool, error) {
 	stored, err := storedState(q, rid, state)
 	if err != nil {
 		return false, err
 	}
 	// State landed carries landed_at: a typed row closed before the sweep confirmed it landed by its typing, so a reply since counts as its answer.
-	res, err := q.Exec("UPDATE requests SET state = ?1, state_at = ?2, queue_order = NULL, "+
+	res, err := q.Exec(string("UPDATE requests SET state = ?1, state_at = ?2, queue_order = NULL, "+
 		"landed_at = CASE WHEN ?1 = 'landed' AND NOT "+actor.PersonSQL("target")+" THEN COALESCE(landed_at, typed_at) ELSE landed_at END "+
-		"WHERE id = ?3 AND state = 'queued'"+and, stored, Now(), rid)
+		"WHERE id = ?3 AND state = 'queued'"+and), stored, Now(), rid)
 	if err != nil {
 		return false, err
 	}

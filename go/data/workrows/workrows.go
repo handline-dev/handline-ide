@@ -7,6 +7,7 @@ import (
 	"errors"
 
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/kit/sqltext"
 )
 
 // HoldDroppedKind lets go a slot held for a start that will not happen. It is not wake_dropped, which a start's waiter reads as the
@@ -20,18 +21,18 @@ const ReservedSQL = "(SELECT w.account FROM events w WHERE w.agent = agent_state
 	"ORDER BY w.id DESC LIMIT 1)"
 
 // lastOf is a column of the agent's latest event of kind.
-func lastOf(col, kind string) string {
+func lastOf(col, kind sqltext.SQL) sqltext.SQL {
 	return "(SELECT e." + col + " FROM events e WHERE e.agent = agent_state.agent AND e.kind = '" + kind + "' ORDER BY e.id DESC LIMIT 1)"
 }
 
 // startedSQL is a column of the agent's latest wake reserved that no failure or drop let go after.
-func startedSQL(col string) string {
+func startedSQL(col sqltext.SQL) sqltext.SQL {
 	return "(SELECT w." + col + " FROM events w WHERE w.agent = agent_state.agent AND w.kind = 'wake_reserved' AND NOT EXISTS " +
 		"(SELECT 1 FROM events f WHERE f.agent = w.agent AND f.kind IN ('wake_failed', 'wake_dropped', '" + HoldDroppedKind + "') " +
 		"AND f.id > w.id) ORDER BY w.id DESC LIMIT 1)"
 }
 
-var agentsSQL = "SELECT agent, state, closed_at, COALESCE(account, ''), COALESCE(" + ReservedSQL + ", ''), COALESCE(" +
+var agentsSQL sqltext.SQL = "SELECT agent, state, closed_at, COALESCE(account, ''), COALESCE(" + ReservedSQL + ", ''), COALESCE(" +
 	lastOf("ts", "moved_account") + ", 0), COALESCE(" + lastOf("ts", "UserPromptSubmit") + ", 0), COALESCE(" +
 	startedSQL("ts") + ", 0), COALESCE(" + startedSQL("account") + ", '') FROM agent_state"
 
@@ -48,7 +49,7 @@ type Agent struct {
 
 // Agents is every agent_state row, a reservation counting when made after reservedSince.
 func Agents(q db.Q, reservedSince int64) ([]Agent, error) {
-	rows, err := q.Query(agentsSQL, reservedSince)
+	rows, err := q.Query(string(agentsSQL), reservedSince)
 	if err != nil {
 		return nil, err
 	}
