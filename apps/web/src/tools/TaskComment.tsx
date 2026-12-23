@@ -10,11 +10,13 @@ import {
   useGiveBack,
   useNameOf,
   useApproveNoteOpen,
+  useModeRepeats,
   useRead,
   useSendBackOpen,
   useServes,
   useWrite,
 } from '@handline/app-data';
+import { useEffect, useRef } from 'react';
 import { Check, CornerDownRight, Eye, Flag, Timer, Trash2, Undo2, UserRound, X } from 'lucide-react';
 import { useLost } from '#src/connection/lost.ts';
 import { namedUploads, type Hand } from '#src/tools/boxNote.ts';
@@ -116,6 +118,18 @@ export function CommentBox({
   const backing = useSendBackOpen(t.id) && ready;
   const approving = useApproveNoteOpen(t.id) && ready;
   const moded = backing || approving;
+  // Pressing the mode already open lights the box up as a line that just changed is, and the box takes focus (focusOn).
+  const repeats = useModeRepeats(t.id);
+  const lit = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = lit.current;
+    if (!el || !repeats) return;
+    el.classList.remove('just-changed');
+    void el.offsetWidth;
+    el.classList.add('just-changed');
+    const timer = setTimeout(() => el.classList.remove('just-changed'), 2500);
+    return () => clearTimeout(timer);
+  }, [repeats]);
   const giveBack = (button: HTMLElement) =>
     confirmAt(button, {
       title: other ? `Give back ${nameOf(other)}'s turn?` : 'Give back with no answer?',
@@ -232,82 +246,86 @@ export function CommentBox({
   );
   return (
     <Page>
-      <Composer
-        agent={box}
-        commands={lost ? commands.filter((c) => !SETTLES.has(c.name)) : commands}
-        mentionFirst={[...new Set(parties(t).map((k) => ownerOf(dir, k)))]}
-        mentionPeople
-        sendLabel={backing ? SEND_BACK.label : approving ? APPROVE_NOTE.label : answering ? 'Answer' : undefined}
-        onEmpty={
-          approving && !lost
-            ? { label: APPROVE_NOTE.label, icon: Check, run: () => void send('') }
-            : passable && !backing && !lost
-              ? { label: 'Give back', icon: Undo2, run: (button) => void giveBack(button), shortcut: 'task.giveBack' }
-              : undefined
-        }
-        locked={back.pending || ((backing || approving) && lost)}
-        focusOn={picked || typing || quoted || moded ? `${picked?.id ?? picked?.text}|${typing}|${quoted}|${moded}` : undefined}
-        above={
-          moded ? (
-            modeRow
-          ) : answering ? null : !picked ? (
-            t.to && <WakeLine agent={t.to} />
-          ) : (
-            <div role="status" className="flex min-w-0 items-center gap-1.5 text-xs text-muted">
-              <CornerDownRight size={14} className="shrink-0" />
-              <span className="min-w-0 flex-1 truncate">
-                {`Replying to ${nameOf(picked.author)}: ${previewText(dir, picked.text.replaceAll(`<@${me}>`, ''))}`}
-              </span>
-              <IconButton className="size-6!" label="Drop the reply" onClick={() => setReply(null)}>
-                <X size={14} />
-              </IconButton>
-            </div>
-          )
-        }
-        placeholder={
-          backing
-            ? SEND_BACK.hint
-            : approving
-              ? APPROVE_NOTE.hint
-              : to
-                ? `Comment and assign to ${nameOf(to)}`
-                : answering
-                  ? `Your answer to ${nameOf(turn.by)}`
-                  : reach.length
-                    ? `Reply to ${reach.map(nameOf).join(', ')} on T${t.id}`
-                    : `Comment on T${t.id}`
-        }
-        draft={draft}
-        setDraft={setDraft}
-        attach={attach}
-        leading={
-          <AssignPicker
-            t={t}
-            onPick={(a) => setTo(a === t.to ? null : a)}
-            trigger={
-              <button
-                type="button"
-                {...assignKey}
-                className="flex h-7 items-center gap-1 rounded-md px-2 text-xs text-muted hover:bg-hover/30 hover:text-fg"
-              >
-                <UserRound size={14} />
-                {to ? `Assign to ${nameOf(to)}` : 'Assign'}
-              </button>
-            }
-          />
-        }
-        trailing={
-          <>
-            {to && (
-              <IconButton label="Keep the assignee" onClick={() => setTo(null)}>
-                <X size={14} />
-              </IconButton>
-            )}
-            <Reaches names={reach.map(nameOf)} />
-          </>
-        }
-        onSend={send}
-      />
+      <div ref={lit} className="rounded-md">
+        <Composer
+          agent={box}
+          commands={lost ? commands.filter((c) => !SETTLES.has(c.name)) : commands}
+          mentionFirst={[...new Set(parties(t).map((k) => ownerOf(dir, k)))]}
+          mentionPeople
+          sendLabel={backing ? SEND_BACK.label : approving ? APPROVE_NOTE.label : answering ? 'Answer' : undefined}
+          onEmpty={
+            approving && !lost
+              ? { label: APPROVE_NOTE.label, icon: Check, run: () => void send('') }
+              : passable && !backing && !lost
+                ? { label: 'Give back', icon: Undo2, run: (button) => void giveBack(button), shortcut: 'task.giveBack' }
+                : undefined
+          }
+          locked={back.pending || ((backing || approving) && lost)}
+          focusOn={
+            picked || typing || quoted || moded ? `${picked?.id ?? picked?.text}|${typing}|${quoted}|${moded}|${repeats}` : undefined
+          }
+          above={
+            moded ? (
+              modeRow
+            ) : answering ? null : !picked ? (
+              t.to && <WakeLine agent={t.to} />
+            ) : (
+              <div role="status" className="flex min-w-0 items-center gap-1.5 text-xs text-muted">
+                <CornerDownRight size={14} className="shrink-0" />
+                <span className="min-w-0 flex-1 truncate">
+                  {`Replying to ${nameOf(picked.author)}: ${previewText(dir, picked.text.replaceAll(`<@${me}>`, ''))}`}
+                </span>
+                <IconButton className="size-6!" label="Drop the reply" onClick={() => setReply(null)}>
+                  <X size={14} />
+                </IconButton>
+              </div>
+            )
+          }
+          placeholder={
+            backing
+              ? SEND_BACK.hint
+              : approving
+                ? APPROVE_NOTE.hint
+                : to
+                  ? `Comment and assign to ${nameOf(to)}`
+                  : answering
+                    ? `Your answer to ${nameOf(turn.by)}`
+                    : reach.length
+                      ? `Reply to ${reach.map(nameOf).join(', ')} on T${t.id}`
+                      : `Comment on T${t.id}`
+          }
+          draft={draft}
+          setDraft={setDraft}
+          attach={attach}
+          leading={
+            <AssignPicker
+              t={t}
+              onPick={(a) => setTo(a === t.to ? null : a)}
+              trigger={
+                <button
+                  type="button"
+                  {...assignKey}
+                  className="flex h-7 items-center gap-1 rounded-md px-2 text-xs text-muted hover:bg-hover/30 hover:text-fg"
+                >
+                  <UserRound size={14} />
+                  {to ? `Assign to ${nameOf(to)}` : 'Assign'}
+                </button>
+              }
+            />
+          }
+          trailing={
+            <>
+              {to && (
+                <IconButton label="Keep the assignee" onClick={() => setTo(null)}>
+                  <X size={14} />
+                </IconButton>
+              )}
+              <Reaches names={reach.map(nameOf)} />
+            </>
+          }
+          onSend={send}
+        />
+      </div>
     </Page>
   );
 }
