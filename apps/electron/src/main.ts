@@ -11,9 +11,10 @@ import { drawsTray, inBackground } from '#src/background.ts';
 import { setMenu } from '#src/menu.ts';
 import { Desk } from '#src/desk.ts';
 import { deskPorts } from '#src/desk-app.ts';
-import { liveOf, openTo, tellLive } from '#src/live-window.ts';
+import { liveOf, openTo } from '#src/live-window.ts';
 import { ownRelay, shellClient } from '#src/shell-client.ts';
-import { pageBoard } from '#src/page-board.ts';
+import { pageBoard, pageUrl } from '#src/page-board.ts';
+import { openExtras, tellEvery, windowsOf } from '#src/extra-windows.ts';
 import { Composer, LOGIN_PROBE, loginAnswer, sweepTemp, type EditorEnv } from '#src/editor.ts';
 import { chooseFolder, serveFolderPick } from '#src/folder-pick.ts';
 import { handleOpen, handleOpenIn } from '#src/open-in-serve.ts';
@@ -187,7 +188,7 @@ function handleConnection(origin: string, own: Own, { f, release }: { f?: Follow
     origin,
     own,
     doors: () => doors,
-    send: (v) => tellLive(live(), CHANNELS.daemon, v),
+    send: (v) => tellEvery(live(), CHANNELS.daemon, v),
   });
   ipcMain.handle(CHANNELS.follow, (e) => c.follow(e));
   ipcMain.handle(CHANNELS.checkUpdate, (e) => c.checkUpdate(e));
@@ -298,7 +299,7 @@ function handleUpdate(origin: string, flow: UpdateFlow, redraw: () => void): voi
       fs.appendFile(log, `${new Date().toISOString()} ${flow.log}\n`, { mode: 0o600 }, () => undefined);
     }
     redraw();
-    tellLive(live(), CHANNELS.update, flow.view);
+    tellEvery(live(), CHANNELS.update, flow.view);
   });
 }
 
@@ -349,7 +350,7 @@ if (!app.requestSingleInstanceLock({ background })) {
     // The device token, the layouts and the settings are kept per page origin, so the page keeps one port from launch to launch.
     const web = await pageServer();
     const origin = new URL(web.url).origin;
-    const board = pageBoard({ home, own: ws, url: (d) => `${web.url}?daemon=${encodeURIComponent(d)}${background ? '' : savedRoute()}` });
+    const board = pageBoard({ home, own: ws, url: pageUrl(web.url, background, savedRoute) });
     // The clusters this Mac joined: an engine for each beside this Mac's daemon, and their masters the page may open.
     let joinedChanged = () => {}; // the badge counts every joined cluster's too, once the desk is up
     const release = lateRelease();
@@ -366,18 +367,18 @@ if (!app.requestSingleInstanceLock({ background })) {
       root,
       loginPath,
       send: (v) => {
-        tellLive(live(), CHANNELS.clusters, v);
+        tellEvery(live(), CHANNELS.clusters, v);
         joinedChanged();
       },
       app: { version: app.getVersion(), flow, channel, windowOpen, install: release.install },
-      own: { client: () => client, daemon: () => own, follow: () => board.follow(live()), relay: ownDoor.relay },
-      tellNotes: () => tellLive(live(), CHANNELS.notes),
+      own: { client: () => client, daemon: () => own, follow: () => board.follow(windowsOf(live())), relay: ownDoor.relay },
+      tellNotes: () => tellEvery(live(), CHANNELS.notes),
     });
     doors = trustFingerprints(app, new Doors(settings, current, () => clusters.doors()), () => live()?.webContents);
     void clusters.start().then(resumeAccount);
     client.onState(() => clusters.ownConnected());
     // The shell reached the board again, after a lost network too: a page still waiting out a failed try tries at once.
-    client.onState((st) => st === 'open' && tellLive(live(), CHANNELS.wake));
+    client.onState((st) => st === 'open' && tellEvery(live(), CHANNELS.wake));
     // Follow-main mode (pnpm app): the app runs from its own checkout of main and offers to restart when main moves.
     const following = env('FOLLOW') ? followMain({ dir: root, window: live, changed: () => own.redraw(), flow }) : null;
     const f = following?.follower;
@@ -417,14 +418,15 @@ if (!app.requestSingleInstanceLock({ background })) {
     ipcMain.handle(CHANNELS.cancelCompose, (e, arg) => composer.cancel(e, arg));
     app.on('quit', () => composer.dispose());
     void sweepTemp(app.getPath('temp'));
+    const extras = openExtras({ origin, main: live, webAct, load: board.load, icon: APP_ICON, background });
     const openWindow = async (): Promise<void> => {
       login.shown();
       if (win && !win.isDestroyed()) return show();
-      const frame = background ? null : savedFrame();
-      win = createWindow({ origin, onReady: showing(), frame, icon: APP_ICON, background });
+      win = createWindow({ origin, onReady: showing(), frame: background ? null : savedFrame(), icon: APP_ICON, background });
       if (!background) keepPlace(win);
       followGestures(win, webAct);
       await board.load(win);
+      if (!background) extras.restore(); // the windows the last run left open come back with their tabs
     };
     links.serve((route) => void (route ? openTo(openWindow, live, route) : openWindow()));
     setMenu({ origin, openWindow, page: () => live()?.webContents, web: webAct });
@@ -443,7 +445,7 @@ if (!app.requestSingleInstanceLock({ background })) {
     const opening = login.hidden() || background || relaunched?.look === 'hidden' ? Promise.resolve() : openWindow();
     const tellToken = () => {
       const fresh = own.freshToken();
-      if (fresh !== null && win && !win.isDestroyed()) tellLive(win, CHANNELS.deviceToken, fresh, own.pairFailure());
+      if (fresh !== null) tellEvery(live(), CHANNELS.deviceToken, fresh, own.pairFailure());
     };
     own.onLatePair(tellToken);
     void own

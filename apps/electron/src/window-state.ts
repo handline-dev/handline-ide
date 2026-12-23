@@ -30,23 +30,29 @@ const num = (v: unknown): v is number => typeof v === 'number' && Number.isFinit
 
 const isRect = (r: Partial<Rect> | undefined): r is Rect => !!r && [r.x, r.y, r.width, r.height].every(num);
 
+/** A frame from parsed JSON, or null when it is not a usable one. */
+export function frameOf(raw: unknown): Frame | null {
+  const f = (raw ?? {}) as Partial<Frame>;
+  const rect = isRect(f) ? f : null;
+  if (!rect || rect.width < 200 || rect.height < 200) return null;
+  const frame: Frame = {
+    x: rect.x,
+    y: rect.y,
+    width: rect.width,
+    height: rect.height,
+    maximized: f.maximized === true,
+    fullScreen: f.fullScreen === true,
+  };
+  const d = f.display;
+  if (d && num(d.id) && isRect(d.bounds))
+    frame.display = { id: d.id, bounds: { x: d.bounds.x, y: d.bounds.y, width: d.bounds.width, height: d.bounds.height } };
+  return frame;
+}
+
 export function readFrame(file: string): Frame | null {
   try {
-    const f = JSON.parse(fs.readFileSync(file, 'utf8')) as Partial<Frame>;
-    if (!num(f.x) || !num(f.y) || !num(f.width) || !num(f.height)) return null;
-    if (f.width < 200 || f.height < 200) return null;
-    const frame: Frame = {
-      x: f.x,
-      y: f.y,
-      width: f.width,
-      height: f.height,
-      maximized: f.maximized === true,
-      fullScreen: f.fullScreen === true,
-    };
-    const d = f.display;
-    if (d && num(d.id) && isRect(d.bounds))
-      frame.display = { id: d.id, bounds: { x: d.bounds.x, y: d.bounds.y, width: d.bounds.width, height: d.bounds.height } };
-    return frame;
+    const text = fs.readFileSync(file, 'utf8');
+    return frameOf(JSON.parse(text));
   } catch {
     return null;
   }

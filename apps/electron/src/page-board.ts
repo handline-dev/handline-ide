@@ -5,20 +5,26 @@ import type { BrowserWindow } from 'electron';
 import { joinedOf } from '#src/joined.ts';
 import { masterUrl } from '#src/mode.ts';
 
+/** The page's address on a daemon, for a window: the main window also asks for the screen the last run showed. */
+export const pageUrl = (base: string, background: boolean, route: () => string) => (daemon: string, window: string) =>
+  `${base}?daemon=${encodeURIComponent(daemon)}&window=${window}${background || window !== 'main' ? '' : route()}`;
+
 /** `own` is the own daemon's address for the page; `url` the page's address for a daemon's. */
-export function pageBoard(o: { home: string; own: string; url: (daemon: string) => string }) {
+export function pageBoard(o: { home: string; own: string; url: (daemon: string, window: string) => string }) {
   let on = '';
   const now = () => {
     const j = joinedOf(os.homedir(), o.home);
     return j ? masterUrl(j.master) : o.own;
   };
   return {
-    load: (w: BrowserWindow) => w.loadURL(o.url((on = now()))),
+    load: (w: BrowserWindow, window = 'main') => w.loadURL(o.url((on = now()), window)),
     /** The own home joined or left a cluster, or the master it obeys moved: an open page loads again on its board; whether it did. */
-    follow: (w: BrowserWindow | null): boolean => {
-      if (!w || w.isDestroyed() || now() === on) return false;
-      void w.loadURL(o.url((on = now())));
-      return true;
+    follow: (windows: [id: string, w: BrowserWindow][]): boolean => {
+      if (now() === on) return false;
+      on = now();
+      const live = windows.filter(([, w]) => !w.isDestroyed());
+      for (const [id, w] of live) void w.loadURL(o.url(on, id));
+      return live.length > 0;
     },
   };
 }

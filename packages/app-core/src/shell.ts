@@ -172,6 +172,36 @@ export interface ShellDaemon {
   pathTimedOut?: boolean;
 }
 
+/** What a window's page is told of the tabs: its id, whether it is the main window, the tabs an extra window holds, and the tabs held
+ * by extra windows (the main window's page leaves them out). */
+export interface ShellWindowView {
+  id: string;
+  main: boolean;
+  tabs: string[];
+  away: string[];
+}
+
+type WindowFail = Fail<'bad_request'>;
+
+/** The shell is the one owner of which window holds which tab; the page asks and is told its view after each change. A page saves its
+ * layout under its window's `id`, so two windows never write the same keys. Town stays in the main window. */
+export interface ShellWindows {
+  view(): Promise<({ ok: true } & ShellWindowView) | WindowFail>;
+  onView(cb: (v: ShellWindowView) => void): () => void;
+  /** A new window for these tabs, at a screen point (a drop) or else offset from the main window. */
+  open(a: { tabs: string[]; at?: { x: number; y: number } }): Promise<{ ok: true; window: string } | WindowFail>;
+  /** The tabs go to the main window (`to: 'main'`) or to another extra window. An extra window left with no tab closes. */
+  move(a: { tabs: string[]; to: string }): Promise<{ ok: true } | WindowFail>;
+  /** A tab dragged out was let go at a screen point (screenX, screenY): outside every window it opens a new one there, over another
+   * window it moves there, over its own nothing changes. */
+  drop(a: {
+    tabs: string[];
+    at: { x: number; y: number };
+  }): Promise<{ ok: true; where: 'stay' | 'opened' | 'moved'; window: string } | WindowFail>;
+  /** Tabs that no longer exist: no window holds them. */
+  forget(tabs: string[]): Promise<{ ok: true } | WindowFail>;
+}
+
 export interface ShellApi {
   /** Present when the shell is there; a change that breaks a call makes it 2. */
   api: 1;
@@ -262,6 +292,8 @@ export interface ShellApi {
   webPaintInput?(tab: string, e: WebPaintInput): void;
   /** What the web tab pages this window shows say (WebPaintNotice). */
   onWebPaint?(cb: (n: WebPaintNotice) => void): () => void;
+  /** Which tabs this window holds, and moving tabs between windows. Absent from a shell with one window. */
+  windows?: ShellWindows;
   /** Shows a web tab download in Finder, by the name its webtab_download notice gave; only a file directly in Downloads. */
   webDownloadShow?(name: string): Promise<{ ok: true } | Fail<'bad_request'>>;
   /** Opens the Downloads folder, where web tab downloads go, in Finder. */

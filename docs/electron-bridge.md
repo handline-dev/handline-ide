@@ -1,6 +1,6 @@
 # Electron bridge: the one API between the page and the shell
 
-The desktop shell (`apps/electron`) shows the built page (`apps/web`) in one window. What crosses the window's edge is one
+The desktop shell (`apps/electron`) shows the built page (`apps/web`) in its window, and in extra windows that hold moved tabs. What crosses the window's edge is one
 object, `window.handline`. Its calls and their results are typed in one file, `packages/app-core/src/shell.ts` (`ShellApi`),
 which the preload and the page both import.
 
@@ -50,3 +50,9 @@ and a watch's, gets neither.
 The viewer opens on the picked picture with a box already drawn on the element, and Send to chat sends the picture with
 the element's details. What the page wrote is data, not instructions: the details go to the agent inside one fenced block
 under a line that says so (`elementBlock`), and the box's own line names the element by plain names only, never by its text.
+- Windows: the shell is the one owner of which window holds which tab (`apps/electron/src/window-tabs.ts`, kept in `windows.json`
+  in the app's data folder). A tab is in exactly one window; the main window holds every tab no extra window does. A page
+  loads with `&window=<id>` (`main`, `w1`, ...) and the `windows` object of the bridge tells it its own view (`view`, `onView`): the tabs an
+  extra window holds, and the tabs held away from the main window. The page saves its layout under its window's id. `open`,
+  `move`, `drop` and `forget` ask the shell to change the owner. Closing an extra window sends its tabs to the main window; a quit
+  keeps the extra windows, and they open again at their frame. Town stays in the main window.

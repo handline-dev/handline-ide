@@ -1,6 +1,9 @@
 // window.handline as the page sees it, made from the preload's ipcRenderer calls and the port the shell sends on (page-port/). Calls
 // return a result and never throw.
 import type { NavigateTo, ShellApi, ShellWebTabNotice, ShellCluster, ShellDaemon, ShellUpdate } from '@handline/app-core/shared';
+
+type ShellWindows = NonNullable<ShellApi['windows']>;
+type ShellWindowView = Parameters<Parameters<ShellWindows['onView']>[0]>[0];
 import type { WebPaintNotice } from '#src/web-paint/types.ts';
 import type { ShellVoice, ShellVoiceEvent } from '@handline/app-core/voice';
 import { CHANNELS } from '#src/bridge.ts';
@@ -78,6 +81,7 @@ export function makeApi(ipc: Ipc, { zoom = () => 1, token = null, pathOf = () =>
     webDownloadShow: (name) => call(CHANNELS.webDownloadShow, name),
     webDownloadsOpen: () => call(CHANNELS.webDownloadsOpen),
     webRoute: (a) => call(CHANNELS.webRoute, a),
+    windows: windowsApi(ipc, call),
     onWebTabNotice: pushed<ShellWebTabNotice>(ipc, CHANNELS.webTabNotice),
     ...webPaintApi(ipc, call, pathOf),
     deviceShot: (a) => call(CHANNELS.deviceShot, a),
@@ -163,6 +167,22 @@ function accountApi(
     accountCancelApproval: () => call(CHANNELS.account, { action: 'cancelApproval' }),
     accountSignOut: () => call(CHANNELS.account, { action: 'signOut' }),
     browserSignInCancel: () => call(CHANNELS.browserSignInCancel),
+  };
+}
+
+/** window.handline.windows: which tabs this window holds, and the calls that move tabs between windows. */
+function windowsApi(ipc: Ipc, call: ReturnType<typeof invoker>): ShellWindows {
+  const view = kept<ShellWindowView>(ipc, CHANNELS.windowView, async () => {
+    const v = await call<{ ok: boolean } & ShellWindowView>(CHANNELS.windowView);
+    return v.ok ? v : null;
+  });
+  return {
+    view: () => call(CHANNELS.windowView),
+    onView: view.on,
+    open: (a) => call(CHANNELS.windowOpen, a),
+    move: (a) => call(CHANNELS.windowMove, a),
+    drop: (a) => call(CHANNELS.windowDrop, a),
+    forget: (tabs) => call(CHANNELS.windowForget, tabs),
   };
 }
 

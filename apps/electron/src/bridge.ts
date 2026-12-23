@@ -89,6 +89,11 @@ export const CHANNELS = {
   webPaint: 'handline:webPaint',
   webPaintInput: 'handline:webPaintInput',
   webPaintNotice: 'handline:webPaintNotice',
+  windowView: 'handline:windowView',
+  windowOpen: 'handline:windowOpen',
+  windowMove: 'handline:windowMove',
+  windowDrop: 'handline:windowDrop',
+  windowForget: 'handline:windowForget',
 } as const;
 
 /** The part of an IPC event this checks: the frame that sent it. */
