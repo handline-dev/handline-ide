@@ -1,7 +1,7 @@
 import { useNavigation } from '@react-navigation/native';
 import { Check, MessageCircle, Play, Undo2 } from 'lucide-react-native';
 import { useState, type ReactNode } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { Keyboard, StyleSheet, View } from 'react-native';
 import { foundersTurn, isChanging, openAsks, SEND_BACK, startsAfter, turnReply } from '@handline/app-core/tasks';
 import { useDraft, useNameOf, usePendingVerdicts, useVerdictPress, useWrite, why } from '@handline/app-data';
 import { useMe } from '@handline/app-react';
@@ -145,6 +145,7 @@ function CommentBox(p: { t: TaskDetail; placeholder: string; above: ReactNode; a
       if (!unanswered(e)) setDraft((d) => d || text);
     });
     if (answers.length) read.mutate({ ids: answers });
+    Keyboard.dismiss(); // the thread shows the new line, not the keyboard
     sent();
   };
   return <Composer box={box} placeholder={placeholder} above={above} autoFocus={autoFocus} onSend={send} />;

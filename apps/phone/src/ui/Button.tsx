@@ -1,6 +1,6 @@
 import type { LucideIcon } from 'lucide-react-native';
 import type { ReactNode } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, type StyleProp, type ViewStyle } from 'react-native';
+import { ActivityIndicator, Keyboard, Pressable, StyleSheet, Text, type StyleProp, type ViewStyle } from 'react-native';
 import { useTheme, type Theme } from '#src/ui/theme.ts';
 
 type Tone = 'primary' | 'danger' | 'plain' | 'overCamera';
@@ -33,13 +33,17 @@ export function Button({ label, icon: Icon, mark, onPress, onHold, tone = 'plain
   const theme = useTheme();
   const off = disabled && !busy;
   const { ground, ink } = off && greys(tone) ? { ground: theme.raised, ink: theme.muted } : look(theme, tone);
+  const press = () => {
+    Keyboard.dismiss(); // an action is done: the card acted on comes into view, not the keyboard
+    onPress();
+  };
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={label}
       accessibilityState={{ busy, disabled: busy || disabled }}
       disabled={busy || disabled}
-      onPress={onPress}
+      onPress={press}
       onLongPress={onHold}
       style={({ pressed }) => [s.capsule, { backgroundColor: ground, opacity: pressed || (off && !greys(tone)) ? 0.5 : 1 }, style]}
     >
