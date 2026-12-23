@@ -2,9 +2,9 @@ import { useNavigation } from '@react-navigation/native';
 import { useLayoutEffect, useMemo, useState } from 'react';
 import { ChevronDown, ChevronRight } from 'lucide-react-native';
 import { Pressable, SectionList, StyleSheet, View } from 'react-native';
-import { ACTIVITY_WORD, activityOf, agoOrDate, byWorkspace, previewText, restOf, type Activity } from '@handline/app-core/shared';
+import { ACTIVITY_WORD, activityOf, agoOrDate, byWorkspace, previewText, restOfAgent, type Activity } from '@handline/app-core/shared';
 import { useAgents, useDirectory, useNav } from '@handline/app-data';
-import { useNow } from '@handline/app-react';
+import { useNow, useRest } from '@handline/app-react';
 import type { AgentView } from '@handline/client';
 import { useChatOrder } from '#src/chat/chatOrder.ts';
 import { ReorderList, type Grip } from '#src/chat/ReorderList.tsx';
@@ -102,7 +102,7 @@ interface Group {
 
 /** When an agent's row says it last spoke: what it said to the person, else since when it has been as it is. */
 function lastAt(a: AgentView, now: number): string {
-  const act = restOf(activityOf(a), { warm: !!a.cache_until && Date.parse(a.cache_until) > now });
+  const act = restOfAgent(activityOf(a), a.cache_until, now);
   const said = a.last_to_founder;
   return (act === 'resting' || act === 'asleep') && said ? said.at : a.state_since;
 }
@@ -140,9 +140,7 @@ function TeamHead({ title, unread, grip, open, toggle }: { title: string; unread
 
 /** What an agent does, as its list row and its chat's header say it. */
 export function useActivity(a: AgentView | undefined): Activity {
-  const now = useNow();
-  const act = a ? activityOf(a) : 'asleep';
-  return restOf(act, { warm: !!a?.cache_until && Date.parse(a.cache_until) > now });
+  return useRest(a ? activityOf(a) : 'asleep', a?.cache_until);
 }
 
 function Row({ a, team, grip }: { a: AgentView; team?: string; grip?: Grip }) {

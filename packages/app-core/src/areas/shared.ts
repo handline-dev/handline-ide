@@ -1,4 +1,4 @@
-export { ACTIVITY_WORD, type Activity, type AgentLike, activityOf, restOf } from '#src/activity.ts';
+export { ACTIVITY_WORD, type Activity, type AgentLike, activityOf, cacheWarm, restOf, restOfAgent } from '#src/activity.ts';
 export { effortLabel, effortWord } from '#src/effort-word.ts';
 export { type ToolGroup, type ToolModel, listedModel, modelGroups, modelParts, modelWord, saysTool, toolOfModel } from '#src/models.ts';
 export { mismatch, sameBuild } from '#src/build.ts';

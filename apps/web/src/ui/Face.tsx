@@ -3,7 +3,7 @@
 import { nameOf, ACTIVITY_WORD, activityOf, type Activity } from '@handline/app-core/shared';
 import type { AgentLook } from '@handline/client';
 import { useAgents, useDirectory, useNameOf, useOwnerOf } from '@handline/app-data';
-import { useRest } from '#src/layout/useRest.ts';
+import { useRest } from '@handline/app-react';
 import { chatOf } from '#src/layout/kinds.tsx';
 import { useOpenable } from '#src/layout/openable.tsx';
 import { goAgent } from '#src/layout/openTab.tsx';

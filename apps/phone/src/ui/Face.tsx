@@ -2,9 +2,9 @@ import { Image } from 'expo-image';
 import { useEffect, useMemo, useState } from 'react';
 import { AccessibilityInfo, Animated, StyleSheet, Text, View } from 'react-native';
 import { lookKey, looksOf } from '@handline/app-core/look';
-import { ACTIVITY_WORD, activityOf, restOf, type Activity } from '@handline/app-core/shared';
+import { ACTIVITY_WORD, activityOf, type Activity } from '@handline/app-core/shared';
 import { useAgents, useNameOf, useOwnerOf } from '@handline/app-data';
-import { useMe, useNow } from '@handline/app-react';
+import { useMe, useRest } from '@handline/app-react';
 import type { AgentLook } from '@handline/client';
 import { faceOf, faceReady } from '#src/ui/faces.ts';
 import { useTheme, type Theme } from '#src/ui/theme.ts';
@@ -20,8 +20,8 @@ export function Face({ who, size = 40 }: { who: string; size?: number }) {
   const agents = useAgents().data?.agents;
   const look = useMemo(() => looksOf(agents ?? []).get(key), [agents, key]);
   const agent = agents?.find((a) => a.key === key);
-  const now = useNow();
-  const act = agent ? restOf(activityOf(agent), { warm: !!agent.cache_until && Date.parse(agent.cache_until) > now }) : null;
+  const rest = useRest(agent ? activityOf(agent) : 'asleep', agent?.cache_until);
+  const act = agent ? rest : null;
   return (
     <View style={{ width: size, height: size }}>
       {look ? <Head key={lookKey(look)} look={look} size={size} /> : <Initial who={key} size={size} />}

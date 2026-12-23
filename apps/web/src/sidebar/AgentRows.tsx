@@ -11,7 +11,7 @@ import { AgentMenu } from '#src/AgentMenu.tsx';
 import { JobList } from '#src/chat/agent/BackgroundItem.tsx';
 import { holdLine, markActOf, waitsOf } from '#src/layout/agentList.ts';
 import { chatOf } from '#src/layout/kinds.tsx';
-import { useRest } from '#src/layout/useRest.ts';
+import { useRest } from '@handline/app-react';
 import { spring } from '#src/motion.ts';
 import { DeviceLine } from '#src/settings/DeviceControls.tsx';
 import { useAgentDevice } from '#src/settings/data/devices.ts';

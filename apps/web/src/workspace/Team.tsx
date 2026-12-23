@@ -9,7 +9,7 @@ import { useOpenable } from '#src/layout/openable.tsx';
 import { ActivityIcon } from '#src/ui/activityIcon.tsx';
 import { ACTIVITY_WORD } from '@handline/app-core/shared';
 import { markActOf } from '#src/layout/agentList.ts';
-import { useRest } from '#src/layout/useRest.ts';
+import { useRest } from '@handline/app-react';
 import { useMe } from '@handline/app-react';
 import { useAgentLook } from '#src/ui/Face.tsx';
 import { Face as Figure } from '#src/town/mode.tsx';

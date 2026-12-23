@@ -1,6 +1,6 @@
 import { ACTIVITY_WORD, type Activity } from '@handline/app-core/shared';
 import { STATE } from '#src/ui/taskLook.tsx';
-import { useRest } from '#src/layout/useRest.ts';
+import { useRest } from '@handline/app-react';
 import { useEffect, useRef, useState } from 'react';
 
 /** Every mark's box is the same size, so the rows line up whichever state they show. */

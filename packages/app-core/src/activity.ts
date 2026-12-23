@@ -37,3 +37,11 @@ export function restOf(act: Activity, { warm }: { warm: boolean }): Activity {
   if (act !== 'resting' && act !== 'asleep') return act;
   return warm ? 'resting' : 'asleep';
 }
+
+/** Whether a prompt cache that ends at `until` still holds at `now`. */
+export const cacheWarm = (until: string | null | undefined, now: number): boolean => !!until && Date.parse(until) > now;
+
+/** `act` as the agent's prompt cache has it at `now`. `cacheUntil` undefined (the daemon did not say): `act` as it is; null or past: cold. */
+export function restOfAgent(act: Activity, cacheUntil: string | null | undefined, now: number): Activity {
+  return cacheUntil === undefined ? act : restOf(act, { warm: cacheWarm(cacheUntil, now) });
+}

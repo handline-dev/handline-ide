@@ -10,7 +10,7 @@ import {
   useSyncExternalStore,
   type ReactNode,
 } from 'react';
-import type { Store } from '@handline/app-core/shared';
+import { restOfAgent, type Activity, type Store } from '@handline/app-core/shared';
 import { RpcError } from '@handline/client';
 
 const StoreContext = createContext<Store | null>(null);
@@ -96,3 +96,16 @@ export function useNow(ms: number | null = 60_000): number {
 }
 export { keptStore } from '#src/keptStore.ts';
 export { KeptScope, type KeptOptions, kept, sweepKept, useKept, setKeptStorage } from '#src/kept.ts';
+
+/** `act` as the agent's prompt cache has it (restOfAgent), drawn again the moment the cache ends. */
+export function useRest(act: Activity, cacheUntil: string | null | undefined): Activity {
+  const at = cacheUntil ? Date.parse(cacheUntil) : 0;
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (!at) return;
+    const left = Math.max(at - Date.now(), 0);
+    const t = setTimeout(() => setNow(Date.now()), Math.min(left + 50, 2 ** 31 - 1));
+    return () => clearTimeout(t);
+  }, [at]);
+  return restOfAgent(act, cacheUntil, now);
+}

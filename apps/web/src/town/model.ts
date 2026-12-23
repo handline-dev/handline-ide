@@ -1,7 +1,7 @@
 // What the town draws, from what the app already reads: a house per workspace with its lead and its people, and how many of the founder's
 // turn the daemon counts in it.
 import type { AgentLook, AgentScreen, AgentView, PendingRequest, Workspace } from '@handline/client';
-import { activityOf, type Activity, EMPTY_DIRECTORY, nameOf, withSeats } from '@handline/app-core/shared';
+import { activityOf, cacheWarm, type Activity, EMPTY_DIRECTORY, nameOf, withSeats } from '@handline/app-core/shared';
 import { holdLine, waitsOf } from '#src/layout/agentList.ts';
 import type { Waited } from '#src/ui/waitWords.ts';
 import { motionOf, type Motion } from '#src/town/motion.ts';
@@ -94,7 +94,7 @@ const personOf = (a: AgentView, now: number, team: string): Person => ({
   activity: townActivity(a),
   doing: a.task?.title ?? a.doing?.text ?? null,
   queue: a.task_count ?? 0,
-  cached: !!a.cache_until && Date.parse(a.cache_until) > now,
+  cached: cacheWarm(a.cache_until, now),
   task: a.task?.id ?? null,
   steps: a.steps ?? null,
   why: holdLine(a),

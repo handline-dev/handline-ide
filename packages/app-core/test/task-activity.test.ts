@@ -187,3 +187,15 @@ test('the ask row is the shown comment, else the turn event carrying the hidden 
   assert.equal(askRowOf(hidden, 10), null);
   assert.equal(askRowOf(hidden, undefined), null);
 });
+
+import { restOfAgent } from '#src/activity.ts';
+
+test('restOfAgent keeps the activity when the daemon did not say, and cools it when the cache is null or past', () => {
+  const now = Date.parse('2026-01-01T00:10:00Z');
+  assert.equal(restOfAgent('resting', undefined, now), 'resting');
+  assert.equal(restOfAgent('asleep', undefined, now), 'asleep');
+  assert.equal(restOfAgent('resting', null, now), 'asleep');
+  assert.equal(restOfAgent('resting', '2026-01-01T00:05:00Z', now), 'asleep');
+  assert.equal(restOfAgent('asleep', '2026-01-01T00:15:00Z', now), 'resting');
+  assert.equal(restOfAgent('working', null, now), 'working');
+});
