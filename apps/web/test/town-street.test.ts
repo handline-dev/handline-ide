@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Activity } from '@handline/app-core/shared';
-import { BOARD, cityOf, HELP, HQ, MAIL, ROAD, SETTINGS, SITE, type City } from '#src/town/city.ts';
+import { BOARD, cityOf, doorTile, fits, footprint, HELP, HQ, MAIL, SETTINGS, SITE, turnedOn, type City } from '#src/town/city.ts';
 import type { House, Person } from '#src/town/model.ts';
 import { STOPPED_GLOW } from '#src/town/palette.ts';
 import { cityRoom, U } from '#src/town/street.ts';
@@ -18,7 +18,7 @@ const covers = (b: { from: number[]; to: number[] }, x: number, z: number) => b.
 
 describe('cityRoom', () => {
   const city = cityOf([house('a', ['working', 'resting', 'working']), house('b', ['asleep', 'asleep'])]);
-  const room = cityRoom(city, 3);
+  const room = cityRoom(city);
 
   it('gives the HQ and every house a building with a door, the founder starting at the HQ', () => {
     expect(room.doors.map((d) => d.key).sort()).toEqual(['a', 'b', HQ].sort());
@@ -27,9 +27,6 @@ describe('cityRoom', () => {
       'size',
       3,
     );
-    // The HQ's square, a park, lies on the lot beside the HQ's, in its block.
-    expect(city.parks).toContain(city.square);
-    expect(city.square.x).toBe(city.lots[0].x + 7);
   });
 
   it('opens each door into a doorway as deep as its leaves are wide, empty but for its floor and dark back, the founder kept out', () => {
@@ -58,61 +55,32 @@ describe('cityRoom', () => {
   });
 
   it('glows a window red for an agent stopped on a fault, apart from the lit ones', () => {
-    const faulty = cityRoom(cityOf([house('c', ['working', 'error', 'asleep'])]), 0);
+    const faulty = cityRoom(cityOf([house('c', ['working', 'error', 'asleep'])]));
     expect(faulty.blocks.filter((b) => b.kind === 'lit' && b.colour === STOPPED_GLOW)).toHaveLength(1);
     expect(faulty.blocks.filter((b) => b.kind === 'lit' && !b.colour)).toHaveLength(1);
     expect(room.blocks.filter((b) => b.colour === STOPPED_GLOW)).toHaveLength(0);
   });
 
-  it('keeps the buildings and street things solid for the founder to walk round, and cars off the crossings', () => {
+  it('keeps the buildings and street things solid for the founder to walk round', () => {
     expect(
       new Set(room.blocks.filter((b) => b.solid && b.kind === 'wall' && b.tag?.startsWith('house:')).map((b) => b.part)),
     ).toHaveProperty('size', 3);
-    const crossings = city.avenues.map((a) => [(a + ROAD) * U, (a + ROAD) * U + 2.4]);
-    const cars = room.blocks.filter((b) => b.solid && b.part?.startsWith('car:'));
-    expect(cars.length).toBeGreaterThan(0);
-    for (const c of cars) for (const [x0, x1] of crossings) expect(c.to[0] < x0 || c.from[0] > x1).toBe(true);
   });
 });
 
 describe('the building site for a new team', () => {
-  const blockOf = (city: City, a: { x: number; y: number }) =>
-    city.blocks.findIndex((b) => a.x >= b.x && a.x < b.x + b.w && a.y >= b.y && a.y < b.y + b.h);
-
-  it('is the lot after the last building, in its block when that has a lot left, and no park grows over it', () => {
-    const ten = Array.from({ length: 10 }, (): Activity => 'resting');
-    const city = cityOf([house('a', ten), house('b', ['working'])]);
-    const last = city.lots[city.lots.length - 1];
-    expect(last.key).toBe('b');
-    // A lot is as wide as the widest building.
-    expect(city.site.x).toBe(last.x + 7);
-    expect(blockOf(city, city.site)).toBe(blockOf(city, last));
-    const beside = city.parks.filter((p) => blockOf(city, p) === blockOf(city, city.site) && p.x > city.site.x);
-    expect(beside).toHaveLength(1);
-    expect(beside[0].x).toBe(city.site.x + city.site.w);
-  });
-
-  it('is a lot of its own, in the next block, when the last block is full', () => {
-    const city = cityOf([house('a', ['working'])]);
-    const last = city.lots[city.lots.length - 1];
-    const [mine, theirs] = [blockOf(city, city.site), blockOf(city, last)];
-    expect(mine).toBeGreaterThanOrEqual(0);
-    expect(mine).not.toBe(theirs);
-    expect(city.site.x).toBe(city.blocks[mine].x + 1);
-    expect(city.lots.some((l) => blockOf(city, l) === mine)).toBe(false);
-  });
-
-  it('is with one team or none, and is no workspace building', () => {
+  it('stands on the lawn of its own, no workspace building', () => {
     for (const houses of [[], [house('a', ['working'])]]) {
       const city = cityOf(houses);
-      expect(blockOf(city, city.site)).toBeGreaterThanOrEqual(0);
+      expect(city.site.w).toBeGreaterThan(0);
       expect(city.lots.map((l) => l.key)).not.toContain(SITE);
+      expect(city.lots.every((l) => fits({ ...city, spine: [] }, footprint(l), []) || l.key === HQ)).toBe(true);
     }
   });
 
   it('is built with a board to name it and a spot before it to stand at, and has no door', () => {
     const city = cityOf([house('a', ['working', 'resting', 'working'])]);
-    const room = cityRoom(city, 0);
+    const room = cityRoom(city);
     const site = room.stops.find((d) => d.key === SITE);
     expect(room.doors.map((d) => d.key)).not.toContain(SITE);
     expect(site?.key).toBe(SITE);
@@ -128,28 +96,73 @@ describe('the building site for a new team', () => {
   });
 });
 
-describe('the lots', () => {
+describe('the houses', () => {
   const at = (city: City, key: string) => {
     const lot = city.lots.find((l) => l.key === key);
-    return lot && { x: lot.x, y: lot.y };
+    return lot && { x: lot.x, y: lot.y, turn: lot.turn };
   };
-  const teams = (first: Activity[]) => [house('a', first), house('b', ['working']), house('c', ['working']), house('d', ['working'])];
+  const six = Array.from({ length: 6 }, (): Activity => 'working');
+  const mix = [house('a', ['working']), house('b', six), house('c', ['working', 'asleep', 'asleep']), house('d', six)];
 
-  it('keep every building where it stands when a team grows or shrinks', () => {
-    const small = cityOf(teams(['working']));
-    const twelve = Array.from({ length: 12 }, (): Activity => 'working');
-    const big = cityOf(teams(twelve));
-    for (const key of ['a', 'b', 'c', 'd']) expect(at(big, key)).toEqual(at(small, key));
-    expect(big.lots.find((l) => l.key === 'a')?.w).toBeGreaterThan(small.lots.find((l) => l.key === 'a')?.w ?? 0);
+  it('put the HQ and the large buildings in a row across the back and the small houses before the square', () => {
+    const city = cityOf(mix);
+    const [hq, a, b, c, d] = [HQ, 'a', 'b', 'c', 'd'].map((k) => city.lots.find((l) => l.key === k)!);
+    expect(new Set([hq.y, b.y, d.y]).size).toBe(1);
+    expect(a.y).toBe(c.y);
+    expect(a.y).toBeGreaterThan(b.y);
+    expect(city.lots.map((l) => l.turn)).toEqual(city.lots.map(() => 0));
   });
 
-  it('follow the order given, three blocks to a strip', () => {
-    const city = cityOf(['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'].map((k) => house(k, ['working'])));
-    const keys = city.lots.map((l) => l.key);
-    expect(keys).toEqual([HQ, 'a', 'b', 'c', 'd', 'e', 'f', 'g', 'h']);
-    expect(city.avenues).toHaveLength(4);
-    expect(at(city, 'h')?.y).toBeGreaterThan(at(city, 'g')?.y ?? Infinity);
-    expect(at(city, 'h')?.x).toBe(at(city, HQ)?.x);
+  it('lay a path from each door that is not on the paving to the nearest paving, through no house', () => {
+    const city = cityOf(mix);
+    const moved = cityOf(mix, { a: { x: 3, y: 24, turn: 0 } });
+    const a = moved.lots.find((l) => l.key === 'a')!;
+    expect(a.moved).toBe(true);
+    const tiles = new Set(moved.paths.map((p) => `${p.x},${p.y}`));
+    const door = doorTile(a);
+    expect(tiles.has(`${door.x},${door.y}`)).toBe(true);
+    for (const p of moved.paths)
+      for (const l of moved.lots)
+        expect(
+          footprint(l).x <= p.x && p.x < footprint(l).x + footprint(l).w && footprint(l).y <= p.y && p.y < footprint(l).y + footprint(l).h,
+        ).toBe(false);
+    // Moved away, the path it needed goes.
+    expect(moved.paths.length).toBeGreaterThan(city.paths.length);
+  });
+
+  it('keep a house where the founder put it when workspaces come and go, the others filling the places left', () => {
+    const placed = { a: { x: 3, y: 24, turn: 0 as const } };
+    const before = cityOf(mix, placed);
+    const more = cityOf([...mix, house('e', ['working']), house('f', ['working', 'asleep'])], placed);
+    expect(at(more, 'a')).toEqual({ x: 3, y: 24, turn: 0 });
+    expect(more.lots.map((l) => l.key)).toContain('f');
+    for (const l of more.lots)
+      for (const o of more.lots)
+        if (l !== o) expect(fits({ ...more, spine: [] }, footprint(l), [footprint(o)]) || l.key === HQ || o.key === HQ).toBe(true);
+    expect(before.lots.find((l) => l.key === 'a')?.moved).toBe(true);
+  });
+
+  it('leave the square, the fountain and the paving as they are when one is put somewhere by hand', () => {
+    const [plain, moved] = [cityOf(mix), cityOf(mix, { a: { x: 3, y: 24, turn: 0 } })];
+    expect([moved.w, moved.h, moved.fountains, moved.spine]).toEqual([plain.w, plain.h, plain.fountains, plain.spine]);
+  });
+
+  it('turn a quarter about their middle, the door going with them', () => {
+    const lot = cityOf(mix).lots.find((l) => l.key === 'a')!;
+    const spot = turnedOn(lot);
+    expect(spot.turn).toBe(1);
+    const [f, g] = [footprint(lot), footprint({ ...lot, ...spot })];
+    expect([f.w, f.h]).toEqual([g.h, g.w]);
+    expect(doorTile({ ...lot, ...spot }).dx).toBe(-1);
+    expect(doorTile({ ...lot, ...turnedOn({ ...lot, ...spot }) }).dy).toBe(-1);
+  });
+
+  it('draw a turned house turned: its door box is at the side its front faces', () => {
+    const city = cityOf(mix, { a: { x: 3, y: 24, turn: 1 } });
+    const room = cityRoom(city);
+    const door = room.blocks.find((b) => b.tag === 'door:a' && b.kind === 'door')!;
+    const body = room.blocks.find((b) => b.part === 'b:a' && b.kind === 'wall')!;
+    expect(door.to[0]).toBeLessThanOrEqual(body.from[0] + 0.1);
   });
 });
 
@@ -157,7 +170,7 @@ describe("the town's own places", () => {
   const city = cityOf([house('a', ['working'])]);
   const flagTop = (mail: boolean) =>
     Math.max(
-      ...cityRoom(city, 0, { mail })
+      ...cityRoom(city, { mail })
         .blocks.filter((b) => b.tag === `house:${MAIL}`)
         .map((b) => b.to[1]),
     );
@@ -167,7 +180,7 @@ describe("the town's own places", () => {
   });
 
   it("stands the mailbox, the notice board, the help post and the Settings post on the HQ's pavement, each named and with a free spot before it", () => {
-    const room = cityRoom(city, 0);
+    const room = cityRoom(city);
     const hq = room.doors.find((d) => d.key === HQ)!;
     for (const key of [MAIL, BOARD, HELP, SETTINGS]) {
       const stop = room.stops.find((d) => d.key === key);
@@ -190,7 +203,7 @@ describe("the town's own places", () => {
 
 describe('what is placed over the city between steps', () => {
   const city = cityOf([house('a', ['working', 'resting', 'working']), house('b', ['asleep', 'asleep'])]);
-  const built = cityRoom(city, 3);
+  const built = cityRoom(city);
   const room = { ...built, eyes: [0, built.w] as [number, number] };
 
   it('is placed from the step nearest the camera, in the city, none before the camera stands', () => {

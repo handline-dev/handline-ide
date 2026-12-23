@@ -305,3 +305,17 @@ export function useArrangeKeys(a: Arranging | null, arranged: boolean) {
     return () => window.removeEventListener('keydown', on, { capture: true });
   }, [live]);
 }
+
+/** R turns the house picked while the city is arranged, as it turns a piece in an office; heard before the founder's walk. */
+export function useTurnHouseKey(picked: string | null, turn: (key: string) => void) {
+  const on = useEffectEvent((e: KeyboardEvent) => {
+    if (!picked || notMine(e.target) || chorded(e) || e.code !== 'KeyR') return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    if (!e.repeat) turn(picked);
+  });
+  useEffect(() => {
+    window.addEventListener('keydown', on, { capture: true });
+    return () => window.removeEventListener('keydown', on, { capture: true });
+  }, []);
+}

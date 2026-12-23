@@ -65,11 +65,11 @@ describe('the other people of the board', () => {
 
   it('stand apart on the pavement by the HQ, clear of the notice board, the first telling those with no room', () => {
     const city = cityOf([team('search')]);
-    const { stops } = cityRoom(city, 0);
+    const { stops } = cityRoom(city);
     const board = stops.find((s) => s.key === BOARD)!;
     const spots = spotsByHq(stops);
     expect(spots).toHaveLength(4);
-    const [first, last] = [city.square.x * U, (city.square.x + city.square.w) * U];
+    const [first, last] = [city.spine[0].x * U, (city.spine[0].x + city.spine[0].w) * U];
     for (const [x] of spots) expect(x > first && x < last && (x < board.x0 || x > board.x1)).toBe(true);
     const by = othersByHq(
       Array.from({ length: 6 }, (_, i) => person(`p${i}`)),

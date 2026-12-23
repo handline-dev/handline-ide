@@ -1,53 +1,105 @@
-// What is drawn over the city while it is arranged, the camera up over it (cityAbove.ts): the grid of lots, and over each building a faint
-// outline of its lot with its name, its counts and a handle. A building that moves is dragged onto another (reorder.tsx), a bar at its
-// side showing where it would go.
-import { BACK, BUILD, LOT, SITE, type City } from '#src/town/city.ts';
+// What is drawn over the city while it is arranged, the camera up over it (cityAbove.ts): over each house a faint outline of its place
+// with its name and counts. A house is dragged to any free spot on the lawn and turned with R or its right-click menu; the paving of its
+// path follows (city.ts). The HQ stays where it is.
+import { useState, type PointerEvent as ReactPointerEvent } from 'react';
+import { fits, footprint, HQ, SITE, turnedOn, type Area, type City, type Lot, type HouseSpot } from '#src/town/city.ts';
 import type { Rise } from '#src/town/cityAbove.ts';
-import { DragSpot } from '#src/town/DragSpot.tsx';
-import { MoveMark, MovingGroup, type Moving } from '#src/town/reorder.tsx';
+import { useMenuAt } from '#src/town/CityMenu.tsx';
 import type { Sign } from '#src/town/Signs.tsx';
-import { DEPTH, U } from '#src/town/street.ts';
+import { U } from '#src/town/street.ts';
+import { useTurnHouseKey } from '#src/town/useArrange.ts';
 
-const PER_BLOCK = 3;
 /** The pavement's height, where the outlines lie. */
 const CURB = 0.1;
 
 type Props = {
   city: City;
   signs: Record<string, Sign>;
-  moving: (key: string) => Moving | undefined;
+  onPlace: (key: string, spot: HouseSpot) => void;
   up: Rise;
 };
 
-type Rect = { x: number; y: number; w: number; h: number };
+type Box = { x: number; y: number; w: number; h: number };
 
-export function CityPlan({ city, signs, moving, up }: Props) {
+/** The spot a house takes turned a quarter more, when it fits there. */
+export function turnedSpot(city: City, key: string): HouseSpot | null {
+  const lot = city.lots.find((l) => l.key === key);
+  if (!lot || lot.key === HQ) return null;
+  const spot = turnedOn(lot);
+  const others = city.lots.filter((l) => l.key !== key).map(footprint);
+  return fits(city, footprint({ ...lot, ...spot }), [...others, city.site]) ? spot : null;
+}
+
+export function CityPlan({ city, signs, onPlace, up }: Props) {
   const { view, o, scale } = up;
+  const [picked, setPicked] = useState<string | null>(null);
+  const [drag, setDrag] = useState<{ key: string; spot: HouseSpot; fit: boolean } | null>(null);
+  const menuAt = useMenuAt();
+  const toPane = (tx: number, ty: number): [number, number] => {
+    const [px, py] = view.toPixel(tx * U, CURB, ty * U);
+    return [o[0] + scale * px, o[1] + scale * py];
+  };
+  /** The tile under a point of the pane: the picture's ground inverted, a few steps from the middle of the city. */
+  const tileAt = (x: number, y: number): [number, number] => {
+    let t: [number, number] = [city.w / 2, city.h / 2];
+    for (let i = 0; i < 6; i++) {
+      const [p, a, b] = [toPane(...t), toPane(t[0] + 1, t[1]), toPane(t[0], t[1] + 1)];
+      const [ax, ay, bx, by] = [a[0] - p[0], a[1] - p[1], b[0] - p[0], b[1] - p[1]];
+      const det = ax * by - bx * ay;
+      const [rx, ry] = [x - p[0], y - p[1]];
+      t = [t[0] + (rx * by - bx * ry) / det, t[1] + (ax * ry - ay * rx) / det];
+    }
+    return t;
+  };
   /** A rectangle of tiles on the pavement, as the camera sees it: its four corners on the pane, and the box round them. */
-  const on = ({ x, y, w, h }: Rect) => {
-    const corners = [
-      [x, y],
-      [x + w, y],
-      [x + w, y + h],
-      [x, y + h],
-    ].map(([tx, ty]) => {
-      const [px, py] = view.toPixel(tx * U, CURB, ty * U);
-      return [o[0] + scale * px, o[1] + scale * py] as [number, number];
-    });
+  const on = ({ x, y, w, h }: Area) => {
+    const corners = [toPane(x, y), toPane(x + w, y), toPane(x + w, y + h), toPane(x, y + h)];
     const [xs, ys] = [corners.map((c) => c[0]), corners.map((c) => c[1])];
-    const box: Rect = {
-      x: Math.min(...xs),
-      y: Math.min(...ys),
-      w: Math.max(...xs) - Math.min(...xs),
-      h: Math.max(...ys) - Math.min(...ys),
-    };
+    const box: Box = { x: Math.min(...xs), y: Math.min(...ys), w: Math.max(...xs) - Math.min(...xs), h: Math.max(...ys) - Math.min(...ys) };
     return { points: corners.map((c) => c.join(',')).join(' '), box };
   };
-  const taken = new Set(city.lots.map((l) => `${l.x},${l.y + l.h - BUILD}`));
-  taken.add(`${city.site.x},${city.site.y}`);
-  taken.add(`${city.square.x},${city.square.y}`);
+  const turn = (key: string) => {
+    const spot = turnedSpot(city, key);
+    if (spot) onPlace(key, spot);
+  };
+  useTurnHouseKey(picked, turn);
+  const start = (lot: Lot, e: ReactPointerEvent<SVGPolygonElement>) => {
+    setPicked(lot.key);
+    if (lot.key === HQ || e.button !== 0) return;
+    const r = e.currentTarget.ownerSVGElement?.getBoundingClientRect();
+    if (!r) return;
+    const grab = tileAt(e.clientX - r.left, e.clientY - r.top);
+    const others = [...city.lots.filter((l) => l.key !== lot.key).map(footprint), city.site];
+    const fitsAt = (spot: HouseSpot) => fits(city, footprint({ ...lot, ...spot }), others);
+    let last: HouseSpot = lot;
+    let moved = false;
+    const move = (ev: PointerEvent) => {
+      const [tx, ty] = tileAt(ev.clientX - r.left, ev.clientY - r.top);
+      const spot: HouseSpot = { x: Math.round(lot.x + tx - grab[0]), y: Math.round(lot.y + ty - grab[1]), turn: lot.turn };
+      if (spot.x === last.x && spot.y === last.y) return;
+      moved = true;
+      last = spot;
+      setDrag({ key: lot.key, spot, fit: fitsAt(spot) });
+    };
+    const end = (ev: PointerEvent) => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', end);
+      window.removeEventListener('pointercancel', end);
+      setDrag(null);
+      if (moved && ev.type === 'pointerup' && fitsAt(last)) onPlace(lot.key, last);
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', end);
+    window.addEventListener('pointercancel', end);
+  };
+  const openMenu = (key: string) => {
+    setPicked(key);
+    menuAt(key);
+  };
+  const letGo = (e: ReactPointerEvent<HTMLDivElement>) => e.target === e.currentTarget && setPicked(null);
+  const ghost = drag && city.lots.find((l) => l.key === drag.key);
   return (
-    <div className="absolute inset-0 z-10" data-no-walk>
+    <div className="absolute inset-0 z-10" data-no-walk onPointerDown={letGo}>
       <svg
         width="100%"
         height="100%"
@@ -55,41 +107,40 @@ export function CityPlan({ city, signs, moving, up }: Props) {
         aria-label="Your workspaces from above"
         className="pointer-events-none absolute top-0 left-0"
       >
-        {city.blocks.flatMap((b) =>
-          Array.from({ length: PER_BLOCK }, (_, i) => {
-            const [x, y] = [b.x + 1 + i * LOT, b.y + BACK];
-            const free = !taken.has(`${x},${y}`);
-            return (
-              <polygon
-                key={`g${x},${y}`}
-                points={on({ x, y, w: LOT, h: BUILD }).points}
-                fill="none"
-                stroke="var(--fg)"
-                strokeWidth={free ? 2 : 1.25}
-                strokeOpacity={free ? 0.85 : 0.55}
-                strokeDasharray={free ? '5 4' : undefined}
-              />
-            );
-          }),
+        <Site at={on(city.site)} name={signs[SITE]?.name} />
+        {city.lots.map((l) => {
+          const sign = signs[l.key];
+          return (
+            <House
+              key={l.key}
+              at={on(footprint(l))}
+              name={sign?.name ?? (l.key === HQ ? 'Your HQ' : l.key)}
+              marks={[sign?.decisions ? String(sign.decisions) : '', sign?.more ? `+${sign.more}` : ''].filter(Boolean)}
+              picked={picked === l.key}
+              carried={drag?.key === l.key}
+              fixed={l.key === HQ}
+              onPress={(e) => start(l, e)}
+              onMenu={() => openMenu(l.key)}
+            />
+          );
+        })}
+        {drag && ghost && (
+          <polygon
+            points={on(footprint({ ...ghost, ...drag.spot })).points}
+            fill={drag.fit ? 'var(--accent)' : 'var(--danger)'}
+            fillOpacity={0.25}
+            stroke={drag.fit ? 'var(--accent)' : 'var(--danger)'}
+            strokeWidth={2.5}
+          />
         )}
       </svg>
-      {city.lots.map((l) => (
-        <House
-          key={l.key}
-          at={on({ x: l.x, y: l.y + l.h - DEPTH / U, w: l.w, h: DEPTH / U })}
-          keyOf={l.key}
-          sign={signs[l.key]}
-          move={moving(l.key)}
-        />
-      ))}
-      <Site at={on(city.site)} name={signs[SITE]?.name} />
     </div>
   );
 }
 
-function Site({ at: { points, box }, name }: { at: { points: string; box: Rect }; name?: string }) {
+function Site({ at: { points, box }, name }: { at: { points: string; box: Box }; name?: string }) {
   return (
-    <svg className="pointer-events-none absolute top-0 left-0" width="100%" height="100%">
+    <g className="pointer-events-none">
       <title>{name}</title>
       <polygon points={points} fill="none" stroke="var(--fg)" strokeWidth={1.5} strokeOpacity={0.7} strokeDasharray="5 4" />
       <path
@@ -98,58 +149,46 @@ function Site({ at: { points, box }, name }: { at: { points: string; box: Rect }
         strokeOpacity={0.7}
         strokeWidth={1.5}
       />
-    </svg>
+    </g>
   );
 }
 
 type HouseProps = {
-  at: { points: string; box: Rect };
-  keyOf: string;
-  sign?: Sign;
-  move?: Moving;
+  at: { points: string; box: Box };
+  name: string;
+  marks: string[];
+  picked: boolean;
+  carried: boolean;
+  fixed: boolean;
+  onPress: (e: ReactPointerEvent<SVGPolygonElement>) => void;
+  onMenu: () => void;
 };
 
-/** One building: the outline of its lot over it, its name and counts and, when it moves, the drag over it. */
-function House({ at: { points, box }, keyOf, sign, move }: HouseProps) {
-  const name = sign?.name ?? keyOf;
-  const drags = sign?.page ?? sign?.drags;
-  const marks = [sign && sign.decisions > 0 && String(sign.decisions), sign && sign.more > 0 && `+${sign.more}`].filter(Boolean);
+/** One house: the outline of its place over it, its name and counts, and the drag. */
+function House({ at: { points, box }, name, marks, picked, carried, fixed, onPress, onMenu }: HouseProps) {
   const tint = 'var(--accent)';
-  const mid = box.x + box.w / 2;
   return (
-    <>
-      <svg className="pointer-events-none absolute top-0 left-0" width="100%" height="100%" opacity={move?.carried ? 0.45 : 1}>
-        <polygon
-          points={points}
-          fill={tint}
-          fillOpacity={0.16}
-          stroke={tint}
-          strokeWidth={2}
-          strokeDasharray={move?.carried ? '5 3' : undefined}
-        />
-      </svg>
-      <div
-        className="pointer-events-none absolute flex -translate-x-1/2 -translate-y-1/2 items-center gap-1 rounded bg-bg/85 px-1.5 py-0.5 text-xs font-semibold whitespace-nowrap"
-        style={{ left: mid, top: box.y + box.h * 0.5, opacity: move?.carried ? 0.45 : 1 }}
-      >
-        <span>{name}</span>
-        {marks.length > 0 && <span className="opacity-80">{marks.join('  ')}</span>}
-      </div>
-      <svg className="absolute top-0 left-0 overflow-visible" width="100%" height="100%">
-        <MovingGroup moving={move}>
-          <title>{name}</title>
-          {move && drags && (
-            <DragSpot
-              box={{ x: box.x, y: box.y, w: box.w, h: box.h }}
-              opens={drags}
-              title={name}
-              onStart={move.onPick}
-              onEnd={move.onEnd}
-            />
-          )}
-          {move?.side && <MoveMark box={{ x: box.x, y: box.y, w: box.w, h: box.h }} side={move.side} scale={1} />}
-        </MovingGroup>
-      </svg>
-    </>
+    <g opacity={carried ? 0.45 : 1}>
+      <title>{name}</title>
+      <polygon
+        points={points}
+        fill={tint}
+        fillOpacity={picked ? 0.28 : 0.16}
+        stroke={tint}
+        strokeWidth={picked ? 3 : 2}
+        strokeDasharray={carried ? '5 3' : undefined}
+        className={`pointer-events-auto ${fixed ? '' : 'cursor-grab'}`}
+        onPointerDown={onPress}
+        onContextMenu={onMenu}
+      />
+      <foreignObject x={box.x} y={box.y + box.h / 2 - 12} width={box.w} height={24} className="pointer-events-none overflow-visible">
+        <div className="flex h-full items-center justify-center">
+          <div className="flex items-center gap-1 rounded bg-bg/85 px-1.5 py-0.5 text-xs font-semibold whitespace-nowrap">
+            <span>{name}</span>
+            {marks.length > 0 && <span className="opacity-80">{marks.join('  ')}</span>}
+          </div>
+        </div>
+      </foreignObject>
+    </g>
   );
 }

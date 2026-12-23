@@ -17,8 +17,9 @@ export const useMenuAt = () => useContext(MenuAt);
  *  phone, which only looks. */
 export function CityMenuArea({ menu, children }: { menu?: (key: string | null) => ReactNode; children: ReactNode }) {
   const [at, setAt] = useState<string | null>(null);
+  const items = menu?.(at);
   return (
-    <ContextMenu items={menu?.(at)} disabled={!menu}>
+    <ContextMenu items={items} disabled={!menu}>
       <div className="contents" onContextMenuCapture={() => setAt(null)}>
         <MenuAt.Provider value={setAt}>{children}</MenuAt.Provider>
       </div>

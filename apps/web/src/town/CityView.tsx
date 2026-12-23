@@ -22,7 +22,7 @@ import { DOOR, SLAB } from '#src/town/room.ts';
 import type { Rise } from '#src/town/cityAbove.ts';
 import { CityPlan } from '#src/town/CityPlan.tsx';
 import { Signs, YouTag, type Sign } from '#src/town/Signs.tsx';
-import type { Moving } from '#src/town/reorder.tsx';
+import type { HouseSpot } from '#src/town/city.ts';
 import { Dust, riseLeft, useRising } from '#src/town/rising.tsx';
 import { CITY_PERSON_PX, HQ_SCREEN, type Door } from '#src/town/street.ts';
 import { WaitsBoard, WaitsPlate } from '#src/town/WaitsBoard.tsx';
@@ -106,9 +106,8 @@ function LawnUnder({
 
 export function CityView({
   city,
-  cars,
   signs,
-  moving,
+  onPlace,
   arranging,
   left,
   before,
@@ -119,10 +118,9 @@ export function CityView({
   onMade,
 }: {
   city: City;
-  cars: number;
   signs: Record<string, Sign>;
-  /** A workspace's building dragged onto another moves it in the person's order. */
-  moving: (key: string) => Moving | undefined;
+  /** A house put somewhere, or turned, while the city is arranged. */
+  onPlace: (key: string, spot: HouseSpot) => void;
   /** The buildings are being arranged: a click goes nowhere and opens nothing. */
   arranging: boolean;
   /** The building the founder last came out of: it steps out of that door. None when the city is first shown. */
@@ -141,7 +139,7 @@ export function CityView({
 }) {
   const townPlaces = usePlaces();
   const { show } = useTownShown();
-  const town = useCity(city, cars, townPlaces.live);
+  const town = useCity(city, townPlaces.live);
   // Placed from the step of where the camera stands now (useCamera), from by the door before it is placed: in between it leans (Placed).
   const [eye, setEye] = useState<number | null>(null);
   const drawn = town.at(eye ?? town.start);
@@ -343,8 +341,6 @@ export function CityView({
               scale={scale}
               onPick={pick}
               onPage={show}
-              moving={moving}
-              arranging={arranging}
             />
             {[...rising.keys()].map((key) => {
               const box = drawn.boxes.get(`house:${key}`);
@@ -371,7 +367,7 @@ export function CityView({
           )}
         </Placed>
       )}
-      {arranging && up && <CityPlan city={city} signs={signs} moving={moving} up={up} />}
+      {arranging && up && <CityPlan city={city} signs={signs} onPlace={onPlace} up={up} />}
       {can && !arranging && (
         <ZoomPill can={{ in: level < 1, out: level > 0 }} step={camera.step} percent={(scale / CLOSE) * 100} onFit={camera.fit} />
       )}

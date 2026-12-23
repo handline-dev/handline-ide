@@ -1,5 +1,5 @@
 // The town over the whole app in Town mode (town/mode.tsx): a small city (CityView.tsx, city.ts). A workspace is a building, a window
-// per agent lit while it works, grey when idle, with a car per working agent; the founder's glass HQ holds decisions and pinned agents.
+// per agent lit while it works, grey when idle; the founder's glass HQ holds decisions and pinned agents.
 import { useEffect, useEffectEvent, useMemo, useRef, useState, type ReactNode } from 'react';
 import { saidNo, useAgents, useDirectory, useNav, usePrefs, useRead, useRequests } from '@handline/app-data';
 import { useNow } from '@handline/app-react';
@@ -24,10 +24,12 @@ import { Inside } from '#src/town/Inside.tsx';
 import type { Offices } from '#src/town/RoomMenu.tsx';
 import { TownBar } from '#src/town/TownBar.tsx';
 import { CityView, type Sign } from '#src/town/CityView.tsx';
-import { useMoving } from '#src/town/reorder.tsx';
 import { CityBar, CityItems, CityMenuArea } from '#src/town/CityMenu.tsx';
 import { useNarrow } from '#src/ui/narrow.ts';
-import { cityOf, HQ, seatsOf } from '#src/town/city.ts';
+import { cityOf, HQ, seatsOf, type Placed, type HouseSpot } from '#src/town/city.ts';
+import { turnedSpot } from '#src/town/CityPlan.tsx';
+import { RotateCwSquare } from 'lucide-react';
+import { MenuItem } from '#src/ui/Menu.tsx';
 import { TownList, usePictureShown } from '#src/town/List.tsx';
 import { InHouse, JoinedTowns, type Away } from '#src/town/joined.tsx';
 import { chatIn } from '#src/town/awayKeys.ts';
@@ -37,7 +39,6 @@ import { Tour } from '#src/town/Tour.tsx';
 import { TourNote } from '#src/town/TourNote.tsx';
 import { GetStarted } from '#src/onboarding/GetStarted.tsx';
 
-const MAX_CARS = 8;
 /** The longest the city stays over an office gone into, waiting for its room to be drawn. */
 const COVER_MS = 2000;
 /** Whose another cluster's building is: its name, as the sidebar says it. */
@@ -67,7 +68,11 @@ export function TownTab() {
   const [joined, setAway] = useState<Away[] | null>(null);
   const away = useMemo(() => joined ?? [], [joined]);
   const houses = useMemo(() => [...town.houses, ...away.flatMap((a) => a.houses)], [town.houses, away]);
-  const city = useMemo(() => cityOf(houses), [houses]);
+  // The houses the founder put somewhere, kept on this device: a key whose workspace is gone is dropped as the next one is put.
+  const [placed, setPlaced] = usePersisted<Placed>('town-houses', {});
+  const place = (key: string, spot: HouseSpot) =>
+    setPlaced((p) => ({ ...Object.fromEntries(Object.entries(p).filter(([k]) => houses.some((h) => h.key === k))), [key]: spot }));
+  const city = useMemo(() => cityOf(houses, placed), [houses, placed]);
   const [picked, setPicked] = useState<string | null>(() => whereabouts.get().house);
   // A joined building gone back to waits for its cluster's read, rather than show the city first.
   const pending = !joined || joined.some((a) => a.pending);
@@ -83,10 +88,7 @@ export function TownTab() {
   const houseOf = (key: string) => houses.find((h) => h.key === key);
   const {
     nav: { pins },
-    change,
   } = useNav();
-  const order = useMemo(() => (workspaces ?? []).map((w) => w.key), [workspaces]);
-  const moving = useMoving(order, (keys) => change({ workspace_order: keys }));
   // The city being arranged (CityMenu.tsx), and an office to arrange once gone into from its building's menu.
   const [arranging, setArranging] = useState(false);
   const [toArrange, setToArrange] = useState<string | null>(null);
@@ -138,7 +140,6 @@ export function TownTab() {
     const t = setTimeout(() => setEntering(null), COVER_MS);
     return () => clearTimeout(t);
   }, [entering]);
-  const working = houses.reduce((n, h) => n + h.working, 0);
   // The tour is offered once, by a note over the city while the founder has teams; never forced.
   const [toured, setToured] = usePersisted('town-toured', TOURED_AT_FIRST);
   // A team just made from here: once it and its lead are listed, the founder goes to its building and, once it is up, into its office
@@ -214,14 +215,26 @@ export function TownTab() {
     enter(key);
     setToArrange(key);
   };
-  const cityMenu = (key: string | null) => (
-    <CityItems
-      team={key !== null && order.includes(key) ? key : null}
-      onOpen={enter}
-      onArrangeOffice={arrangeOffice}
-      onArrangeCity={() => setArranging(true)}
-    />
-  );
+  const order = useMemo(() => (workspaces ?? []).map((w) => w.key), [workspaces]);
+  const cityMenu = (key: string | null) => {
+    // Arranged, a house's menu turns it, as a piece is turned in an office.
+    if (arranging) {
+      const spot = key === null ? null : turnedSpot(city, key);
+      return (
+        <MenuItem icon={<RotateCwSquare size={14} />} end="R" disabled={!spot} onClick={() => key !== null && spot && place(key, spot)}>
+          Rotate
+        </MenuItem>
+      );
+    }
+    return (
+      <CityItems
+        team={key !== null && order.includes(key) ? key : null}
+        onOpen={enter}
+        onArrangeOffice={arrangeOffice}
+        onArrangeCity={() => setArranging(true)}
+      />
+    );
+  };
   // The note that offers a look round is not shown over the plan.
   const tourOpen = !toured && !arranging;
   return (
@@ -263,9 +276,8 @@ export function TownTab() {
                       <CityMenuArea menu={narrow ? undefined : cityMenu}>
                         <CityView
                           city={city}
-                          cars={Math.min(working, MAX_CARS)}
                           signs={signs}
-                          moving={moving}
+                          onPlace={place}
                           arranging={arranging}
                           left={left}
                           before={sought}
