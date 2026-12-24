@@ -58,7 +58,7 @@ function Steps({ p, ended, answers }: { p: Proposal; ended?: 'done' | 'not_run';
   const [more, setMore] = useState(false);
   const keep = useKeepPlace(more);
   const draw = (r: StepRow, k: number) => (
-    <Row key={k} r={r} p={p} ended={ended} refused={refused && r.at.includes(refused.at) ? refused.why : null} answers={answers} />
+    <Row key={k} r={r} p={p} ended={ended} refused={refused && r.at.includes(refused.at) ? 'Not applied' : null} answers={answers} />
   );
   if (text === 'reading')
     return (
@@ -102,9 +102,7 @@ function Steps({ p, ended, answers }: { p: Proposal; ended?: 'done' | 'not_run';
         </div>
       )}
       {texts.map(draw)}
-      {p.state === 'open' && p.error && !(refused && rows.some((r) => r.at.includes(refused.at))) && (
-        <p className="py-1 text-danger">{p.error}</p>
-      )}
+      {p.state === 'open' && p.error && <Failure why={refused?.why ?? p.error} />}
     </div>
   );
 }
@@ -248,6 +246,24 @@ function Row({ r, p, ended, refused, answers }: RowProps) {
       />
     ) : undefined;
   return line(body, pick, sandbox ? 'Sandbox' : undefined);
+}
+
+/** One plain line for why a proposal did not go through; the daemon's own words sit behind Details. */
+function Failure({ why }: { why: string }) {
+  const [open, setOpen] = useState(false);
+  const keep = useKeepPlace(open);
+  return (
+    <div className="flex flex-col gap-1 py-1.5 text-danger">
+      <div className="flex items-center gap-2">
+        <TriangleAlert size={14} className="shrink-0" aria-hidden />
+        <span className="min-w-0 flex-1">Couldn't apply this change</span>
+        <button {...keep} type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="shrink-0 text-muted hover:text-fg">
+          Details
+        </button>
+      </div>
+      {open && <p className="pl-6 text-sm break-words text-muted">{why}</p>}
+    </div>
+  );
 }
 
 function Said({ tone, children }: { tone: 'warning' | 'danger'; children: ReactNode }) {

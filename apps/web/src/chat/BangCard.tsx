@@ -21,7 +21,9 @@ export function BangCard({ command, run, output, dropped = 0 }: { command: strin
   const inline = shown ? null : live; // a pane showing its terminal already shows the output
   const Mark = run ? MARK[run.state] : SquareTerminal;
   return (
-    <div className="flex w-full min-w-0 flex-col overflow-hidden rounded-xl border border-border text-sm">
+    <div
+      className={`flex w-full min-w-0 flex-col overflow-hidden rounded-xl border text-sm ${run?.state === 'failed' ? 'border-danger/50' : 'border-border'}`}
+    >
       <span className="flex min-h-9 items-center gap-2 py-1 pr-1.5 pl-3">
         <Mark size={14} className={`shrink-0 ${run ? TONE[run.state] : 'text-muted'}`} />
         <ClampedCommand className="flex-1 text-fg">$ {command}</ClampedCommand>

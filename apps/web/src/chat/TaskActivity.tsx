@@ -41,7 +41,7 @@ export function TaskActivity({ events, joined }: { events: TaskEvent[]; joined: 
   return (
     <div className={`${CARD_BLOCK} flex flex-col ${joined.above ? 'mt-0' : ''} ${joined.below ? 'mb-0' : ''}`}>
       <div
-        className={`overflow-hidden rounded-lg border border-border bg-bg text-sm ${joined.above ? 'rounded-t-none border-t-0' : ''} ${joined.below ? 'rounded-b-none' : ''}`}
+        className={`overflow-hidden rounded-lg border border-border bg-bg text-sm w-full ${joined.above ? 'rounded-t-none border-t-0' : ''} ${joined.below ? 'rounded-b-none' : ''}`}
       >
         <AnimatePresence initial={false}>
           {touched.map((t, i) => (
