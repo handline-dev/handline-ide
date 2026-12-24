@@ -27,7 +27,8 @@ export function pieceKey({ top, arch, inputs, probes }: { top: string; arch: str
       .update(`file ${path.relative(top, file)}\n`)
       .update(fs.readFileSync(file))
       .update('\n');
-  for (const [cmd, ...args] of probes) hash.update(`probe ${cmd} ${args.join(' ')}\n${execFileSync(cmd, args, { encoding: 'utf8' })}\n`);
+  for (const [cmd, ...args] of probes)
+    hash.update(`probe ${cmd} ${args.join(' ')}\n${execFileSync(cmd, args, { encoding: 'utf8', cwd: top })}\n`);
   return hash.digest('hex').slice(0, 16);
 }
 
