@@ -202,6 +202,9 @@ const (
 	uncommitted = "uncommitted or untracked files"
 )
 
+// UncommittedWork is WhyKept's answer for a landed branch whose worktree has uncommitted or untracked files.
+const UncommittedWork = uncommitted
+
 // HoldsWork is whether why (WhyKept's) says the worktree holds work nobody else has: commits the default branch lacks, or files not
 // committed.
 func HoldsWork(why string) bool { return why == uncommitted || strings.Contains(why, notMerged) }
@@ -217,7 +220,7 @@ func Rescue(path, member string, now time.Time) (branch string, err error) {
 	steps := [][]string{
 		{"checkout", "-q", "-b", branch},
 		{"add", "-A"},
-		gitrun.WithoutAutoMaintenance("-c", "user.name=handline", "-c", "user.email=handline@localhost",
+		gitrun.WithoutAutoMaintenance("-c", "user.name=handline", "-c", "user.email=handline@localhost", "-c", "commit.gpgsign=false",
 			"commit", "-q", "--no-verify", "--allow-empty", "-m", "rescue: what "+member+"'s worktree held when it was removed"),
 	}
 	for _, args := range steps {

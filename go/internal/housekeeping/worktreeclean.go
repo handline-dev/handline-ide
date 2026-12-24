@@ -3,6 +3,7 @@ package housekeeping
 import (
 	"fmt"
 	"os"
+	"time"
 
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/team"
@@ -76,6 +77,9 @@ func (c *WorktreeClean) clean(q db.Q, s team.SpareWorktree, record *worktreeprun
 	if why == worktreeprune.OnNoBranch {
 		why = worktreeprune.DetachedWork(s.Path)
 	}
+	if why == worktreeprune.UncommittedWork && onlyScratch(s.Path) {
+		return c.rescue(q, s)
+	}
 	if why != "" {
 		return nil
 	}
@@ -88,6 +92,24 @@ func (c *WorktreeClean) clean(q db.Q, s team.SpareWorktree, record *worktreeprun
 		return nil
 	}
 	return c.forget(q, s)
+}
+
+// rescue removes a landed folder that holds only untracked scratch, after its files go in one commit on a rescue branch.
+func (c *WorktreeClean) rescue(q db.Q, s team.SpareWorktree) error {
+	member := s.Holder
+	if member == "" {
+		member = "idle"
+	}
+	branch, err := worktreeprune.Rescue(s.Path, member, time.Now())
+	if err != nil {
+		c.Log(fmt.Sprintf("worktree clean: %s stays: %v", s.Path, err))
+		return nil
+	}
+	c.Log(fmt.Sprintf("worktree clean: removed %s, its untracked scratch kept on %s", s.Path, branch))
+	if s.Gone || s.Holder == "" {
+		return c.forget(q, s)
+	}
+	return nil
 }
 
 func (c *WorktreeClean) forget(q db.Q, s team.SpareWorktree) error {

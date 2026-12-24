@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/handline/handline/go/internal/worktreeprune"
 	"github.com/handline/handline/go/kit/gitrun"
@@ -58,6 +59,9 @@ func TestTheWorktreeCleanRemovesOnlyWhatNobodyNeeds(t *testing.T) {
 	add("gone-rebased", "a99", "")
 	add("gone-ahead", "a99", "")
 	add("gone-untracked", "a99", "")
+	add("gone-untracked-big", "a99", "")
+	add("gone-tracked-change", "a99", "")
+	add("gone-in-use", "a99", "")
 	add("gone-pinned", "a99", "founder")
 	add("gone-locked", "a99", "")
 	add("gone-worked-in", "a99", "")
@@ -115,6 +119,25 @@ func TestTheWorktreeCleanRemovesOnlyWhatNobodyNeeds(t *testing.T) {
 	git(wts["gone-ahead"], "add", "g.txt")
 	git(wts["gone-ahead"], "commit", "-q", "-m", "unlanded")
 	write(filepath.Join(wts["gone-untracked"], "new.txt"), "x")
+	week := time.Now().Add(-7 * 24 * time.Hour)
+	if err := os.Chtimes(filepath.Join(wts["gone-untracked"], "new.txt"), week, week); err != nil {
+		t.Fatal(err)
+	}
+	write(filepath.Join(wts["gone-in-use"], "log.txt"), "still written")
+	big, err := os.Create(filepath.Join(wts["gone-untracked-big"], "big.bin"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := big.Truncate(ScratchCap + 1); err != nil {
+		t.Fatal(err)
+	}
+	big.Close()
+	old := time.Now().Add(-7 * 24 * time.Hour)
+	if err := os.Chtimes(big.Name(), old, old); err != nil {
+		t.Fatal(err)
+	}
+	write(filepath.Join(wts["gone-tracked-change"], ".keep"), "edited")
+	write(filepath.Join(wts["gone-tracked-change"], "new.txt"), "x")
 	git(main, "worktree", "lock", wts["gone-locked"])
 	storetest.Exec(t, q, "UPDATE agent_state SET worktree = ? WHERE agent = 'a5'", "r::"+wts["gone-worked-in"])
 	missing := filepath.Join(root, "gone-missing")
@@ -125,7 +148,7 @@ func TestTheWorktreeCleanRemovesOnlyWhatNobodyNeeds(t *testing.T) {
 	}
 	for name, want := range map[string][2]bool{ // folder there, row there
 		"gone-landed": {false, false}, "gone-rebased": {false, false}, "gone-missing": {false, false},
-		"gone-ahead": {true, true}, "gone-untracked": {true, true}, "gone-pinned": {true, true}, "gone-locked": {true, true},
+		"gone-ahead": {true, true}, "gone-untracked": {false, false}, "gone-untracked-big": {true, true}, "gone-in-use": {true, true}, "gone-tracked-change": {true, true}, "gone-pinned": {true, true}, "gone-locked": {true, true},
 		"gone-worked-in": {true, true}, "temp-idle": {false, true}, "temp-recent": {true, true}, "temp-hired": {true, true}, "temp-open": {true, true},
 		"own-agent": {true, true}, "free-idle": {false, false}, "free-recent": {true, true}, "free-pinned": {true, true},
 		"free-ahead": {true, true}, "free-folded": {false, false}, "free-folded-partly": {true, true}, "free-discarded": {false, false},
@@ -140,6 +163,9 @@ func TestTheWorktreeCleanRemovesOnlyWhatNobodyNeeds(t *testing.T) {
 		if got := [2]bool{err == nil, rows == 1}; got != want {
 			t.Errorf("%s: folder, row %v, want %v", name, got, want)
 		}
+	}
+	if got := git(main, "show", "rescue/a99-"+time.Now().Format("2006-01-02")+":new.txt"); got != "x" {
+		t.Errorf("the rescue branch holds %q for the untracked file, want x", got)
 	}
 	if strings.Contains(git(main, "worktree", "list"), "gone-landed") {
 		t.Error("git still lists a removed worktree")
