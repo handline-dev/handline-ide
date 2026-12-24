@@ -25,8 +25,8 @@ export type TabItem = {
 };
 
 const moveLabel = (to: 'new' | 'main', n: number) => {
-  const where = to === 'new' ? 'New' : 'Main';
-  return n > 1 ? `Move ${n} tabs to ${where} Window` : `Move to ${where} Window`;
+  const where = to === 'new' ? 'new' : 'main';
+  return n > 1 ? `Move ${n} tabs to ${where} window` : `Move to ${where} window`;
 };
 
 export function Tab({

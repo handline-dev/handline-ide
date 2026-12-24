@@ -18,8 +18,8 @@ import {
   Monitor,
   Network,
   Paperclip,
-  Plus,
   Presentation,
+  SquareDashed,
   SquareTerminal,
   type LucideIcon,
 } from 'lucide-react';
@@ -175,9 +175,9 @@ export const sameNames = (opens: string[], nameOf: (key: string) => string) => {
     return own && titles.indexOf(t) !== titles.lastIndexOf(t) ? `${t} · ${nameOf(own.agent)}` : t;
   });
 };
-/** An Empty tab (no kind) shows +. */
+/** An Empty tab (no kind) shows an empty page, not the + that opens one. */
 export const iconOf = (kind?: string): ReactNode => {
-  if (!kind) return <Plus size={14} />;
+  if (!kind) return <SquareDashed size={14} />;
   const joined = /^@[^/]+\/(?<opens>.+)$/.exec(kind)?.groups?.opens;
   // Another cluster's workspace is not in this one's list, so its mark has no letter to show.
   if (joined) return opened(joined, 'ws') ? kinds.workspace.icon : iconOf(joined);
