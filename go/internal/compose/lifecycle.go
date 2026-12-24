@@ -206,6 +206,11 @@ func (p *Parts) Lifecycle(cfg Config, lc LifecycleConfig) *Lifecycle {
 	lc.Env.LoadHeld = gate.Held
 	lc.Env.Paused = startsHeld
 	lc.Env.FreshHeld = func(q db.Q, agent string, rid int64) (bool, error) {
+		// The workspace's land_by agent merges what is queued for it as one stacked batch: holding a handoff for a fresh session would
+		// leave it waiting for hours behind the founder's approvals, which are typed at once and keep it always in progress.
+		if h, err := roster.HeldOf(agent); err == nil && team.Lands(h.LandBy, agent) {
+			return false, nil
+		}
 		return tick.FreshHeld(q, agent, rid, lifecycle.TriggersApply, func() bool {
 			tu := tickUsage{p: p, u: uenv, roster: roster}
 			reading, _ := tu.AccountReading(q, agent)

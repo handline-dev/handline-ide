@@ -5,6 +5,8 @@ import (
 
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/states"
+	"github.com/handline/handline/go/data/team"
+	"github.com/handline/handline/go/kit/storetest"
 	"github.com/handline/handline/go/taskboard/supervisor"
 )
 
@@ -29,5 +31,40 @@ func TestTheDeliveryAndTheWakeAskWhetherANextTaskWaitsForAFreshSession(t *testin
 	}
 	if owed, err := p.LC.Manager.FreshOwed(p.db, "bob", cacheServes, nil); !owed || err != nil {
 		t.Fatalf("owed %v, %v", owed, err)
+	}
+}
+
+// A workspace's land_by agent is never held for a fresh session: its handoffs are told at once, as one batch it can stack; another
+// agent's next task still waits for the fresh session.
+func TestTheLandByAgentsTaskIsNeverHeldForAFreshSession(t *testing.T) {
+	p, home := rig(t)
+	lc := p.Lifecycle(cfgOf(p), LifecycleConfig{Env: &supervisor.Env{DB: p.db, Home: home, Log: func(string, ...any) {}}})
+	for _, agent := range []string{"a1", "a2"} {
+		if err := db.SetAgentState(p.db, agent, states.Idle, 0, ""); err != nil {
+			t.Fatal(err)
+		}
+		storetest.Exec(t, p.db, "UPDATE agent_state SET terminal = 'pane' WHERE agent = ?", agent)
+		storetest.Exec(t, p.db, "INSERT INTO tasks(title, owner, opened_by, created_at, done_evidence, done_at) VALUES('done', ?, 'lead', 1, 'ok', 100)", agent)
+	}
+	var ws int64
+	if err := p.db.QueryRow("SELECT workspace FROM agents WHERE id = 1").Scan(&ws); err != nil {
+		t.Fatal(err)
+	}
+	if err := team.SetRule(p.db, ws, team.RuleLandBy, "a1", "test", 1); err != nil {
+		t.Fatal(err)
+	}
+	next := func(agent string) int64 {
+		tid, _ := db.NewTask(p.db, "next", agent, "lead", 0, db.DefaultPriority, "", 0, "")
+		rid, _ := db.AddRequest(p.db, db.NewRequest{Requester: "lead", Target: agent, Body: "do it", Kind: "task"})
+		if err := db.LinkRequest(p.db, tid, rid); err != nil {
+			t.Fatal(err)
+		}
+		return rid
+	}
+	if held, err := lc.Env.FreshHeld(p.db, "a1", next("a1")); held || err != nil {
+		t.Fatalf("land_by agent held %v, %v", held, err)
+	}
+	if held, err := lc.Env.FreshHeld(p.db, "a2", next("a2")); !held || err != nil {
+		t.Fatalf("other agent held %v, %v", held, err)
 	}
 }
