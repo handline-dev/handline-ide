@@ -29,7 +29,7 @@ export function addressOf(typed: string): string | null {
   return SEARCH + encodeURIComponent(t);
 }
 
-const parsed = (url: string) => {
+export const parsed = (url: string) => {
   try {
     return new URL(url);
   } catch {
@@ -50,6 +50,7 @@ const NET = {
   slow: -118,
   empty: -324,
   notTls: -107,
+  unsafePort: -312,
 };
 /** Chromium's certificate errors are -200 to -299. */
 const certificate = (code: number) => code <= -200 && code > -300;
@@ -74,6 +75,7 @@ export function failWords(f: Failed, machine?: Machine | null): { title: string;
   if (f.code === NET.offline) return { title, why: 'This device is offline' };
   if (f.code === NET.timedOut || f.code === NET.slow) return { title, why: 'Took too long' };
   if (f.code === NET.empty || f.code === NET.closed || f.code === NET.reset) return { title, why: 'Closed without an answer' };
+  if (f.code === NET.unsafePort) return { title, why: 'The browser blocks this port' };
   if (f.code === NET.notTls) return { title, why: 'Not over https' };
   if (certificate(f.code)) return { title, why: 'Certificate not trusted' };
   return { title, why: 'Did not load' };

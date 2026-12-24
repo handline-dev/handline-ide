@@ -77,7 +77,7 @@ export function Changes({ agent }: { agent: string }) {
   // The worktree changes under the drafts: one whose line is not there as written any more is marked, and sent on its file.
   useMovedMarked(drafts, commenting.view, diff.data ? files : null);
   useMovedBoxes(boxes, commenting.view, diff.data ? files : null);
-  if (!detail) return <p className="p-4 text-sm text-muted">Loading…</p>;
+  if (!detail) return <LinesLoading label="Loading the changes" />;
   if (!detail.worktree) return <p className="p-4 text-sm text-muted">No working folder</p>;
   return (
     <div data-diff-pane className="flex min-h-0 flex-1 flex-col">
@@ -88,7 +88,7 @@ export function Changes({ agent }: { agent: string }) {
           <div className="flex flex-wrap items-center gap-2 text-sm text-muted">
             <GitBranch size={14} />
             <span className="text-fg">{detail.worktree.branch}</span>
-            {diff.data && <span>{`${files.length} ${files.length === 1 ? 'file' : 'files'} changed`}</span>}
+            {diff.data && !!files.length && <span>{`${files.length} ${files.length === 1 ? 'file' : 'files'} changed`}</span>}
             {row?.pr && <PullChip pr={row.pr} numbered />}
             <span className="flex-1" />
             <Segmented
@@ -96,7 +96,7 @@ export function Changes({ agent }: { agent: string }) {
               value={against}
               onChange={setAgainst}
               options={AGAINST}
-              word={(v) => (v === 'head' ? 'Uncommitted' : `vs ${diff.data?.against === 'base' ? (diff.data.base_ref ?? base) : base}`)}
+              word={(v) => (v === 'head' ? 'Uncommitted' : `vs ${base}`)}
             />
             {/* Why the branch shows no pull request, on a line of its own under the row's items. */}
             <PullsUnavailable why={noPulls} className="basis-full" />

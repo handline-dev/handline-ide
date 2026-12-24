@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { fileEstimate, fileMostShown, fileGroups } from '#src/diff-index.ts';
+import { fileEstimate, fileFirstShown, fileGroups } from '#src/diff-index.ts';
 
 test('files group by folder in runs, keeping their order and place', () => {
   const g = fileGroups(['a/x.ts', 'a/y.ts', 'a/b/z.ts', 'a/w.ts', 'top.md']);
@@ -24,17 +24,17 @@ test('a filter keeps the paths holding it, any case, with their places', () => {
   assert.deepEqual(fileGroups(['a.ts'], 'zzz'), []);
 });
 
-test('the file marked is the one that shows most in view', () => {
+test('the file marked is the first one in view', () => {
   const spans = [
     { start: 0, end: 100 },
     { start: 112, end: 300 },
     { start: 312, end: 900 },
   ];
-  assert.equal(fileMostShown(spans, 0, 400), 1); // 100 of the first, 188 of the second, 88 of the third
-  assert.equal(fileMostShown(spans, 80, 600), 2); // the one starting lower shows more
-  assert.equal(fileMostShown(spans, 0, 50), 0);
-  assert.equal(fileMostShown(spans, 5000, 6000), 0);
-  assert.equal(fileMostShown([], 0, 10), 0);
+  assert.equal(fileFirstShown(spans, 0), 0);
+  assert.equal(fileFirstShown(spans, 100), 1); // the first is just out of view
+  assert.equal(fileFirstShown(spans, 301), 2);
+  assert.equal(fileFirstShown(spans, 5000), 2);
+  assert.equal(fileFirstShown([], 0), 0);
 });
 
 test('an estimate grows with lines and counts at least one', () => {

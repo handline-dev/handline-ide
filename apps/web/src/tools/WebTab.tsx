@@ -145,7 +145,7 @@ export function WebTab({ tab, agent: shown, start = '', opened }: Props) {
         before={agent && <ServerPicker agent={agent} current={url} onPick={pickServer} />}
       >
         {url && canShoot && (
-          <IconButton label={`Screenshot to send to ${to}`} onClick={needAgent(() => void capture())}>
+          <IconButton label={`Screenshot to send to ${to}`} className="max-@lg:hidden" onClick={needAgent(() => void capture())}>
             <Camera size={14} />
           </IconButton>
         )}
@@ -153,13 +153,24 @@ export function WebTab({ tab, agent: shown, start = '', opened }: Props) {
           <IconButton
             label={picking ? 'Stop picking' : `Pick an element for ${to}`}
             aria-pressed={picking}
-            className="aria-pressed:bg-selected aria-pressed:text-accent"
+            className="aria-pressed:bg-selected aria-pressed:text-accent max-@lg:hidden"
             onClick={needAgent(() => void pick())}
           >
             <SquareDashedMousePointer size={14} />
           </IconButton>
         )}
-        {url && shell()?.webTabSize && <WebMore size={size} onSize={(s) => webSizes.set(tab, s)} onDevTools={openDevTools} />}
+        {url && shell()?.webTabSize && (
+          <WebMore
+            size={size}
+            onSize={(s) => webSizes.set(tab, s)}
+            onDevTools={openDevTools}
+            narrow={{
+              onShot: canShoot ? needAgent(() => void capture()) : undefined,
+              onPick: canPick ? needAgent(() => void pick()) : undefined,
+              external: remote ? undefined : url,
+            }}
+          />
+        )}
         {url && remote && (
           <IconButton label={`Served from ${machine?.name ?? 'another device'} · opens only here`} disabled>
             <ExternalLink size={14} />
@@ -172,7 +183,7 @@ export function WebTab({ tab, agent: shown, start = '', opened }: Props) {
             rel="noreferrer"
             aria-label="Open in external browser"
             title="Open in external browser"
-            className="grid size-7 place-items-center rounded-md text-muted hover:bg-hover/30"
+            className="grid size-7 place-items-center rounded-md text-muted hover:bg-hover/30 max-@lg:hidden"
           >
             <ExternalLink size={14} />
           </a>

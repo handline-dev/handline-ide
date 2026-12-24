@@ -83,7 +83,7 @@ function Gutter({ row, at, onPick, onDown }: { row: DiffRow; at: number; onPick?
       className={`${GUTTER} relative cursor-pointer align-top outline-none hover:text-accent focus-visible:text-accent`}
     >
       {no}
-      <span className="absolute top-0.5 -right-2.5 grid size-4 place-items-center rounded-sm bg-accent text-accent-fg opacity-0 group-hover/row:opacity-100 max-sm:opacity-70 pointer-coarse:opacity-70">
+      <span className="absolute top-0.5 -right-2.5 grid size-4 place-items-center rounded-sm bg-accent text-accent-fg opacity-0 group-hover/row:opacity-100 group-focus-within/row:opacity-100">
         <Plus size={12} strokeWidth={3} />
       </span>
     </button>

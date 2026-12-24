@@ -1,6 +1,6 @@
 // A diff as one long view: every file open one after another, only those near the screen drawn (virtualized), and a file index
 // beside it to find and jump to a file. Narrower than the index and a readable diff, the index opens over the diff from a bar.
-import { fileEstimate, fileMostShown } from '@handline/app-core/tasks';
+import { fileEstimate, fileFirstShown } from '@handline/app-core/tasks';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { List, X } from 'lucide-react';
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
@@ -71,11 +71,10 @@ export function DiffView({
     scrollPaddingStart: narrow ? BAR : 0,
   });
   const top = (v.scrollOffset ?? 0) - v.options.scrollMargin + (narrow ? BAR : 0);
-  // The file the index marks is the one that shows most in the pane, whatever was clicked.
-  const current = fileMostShown(
+  // The file the index marks is the first one in view, whatever was clicked.
+  const current = fileFirstShown(
     v.measurementsCache.map((m) => ({ start: m.start - v.options.scrollMargin, end: m.end - v.options.scrollMargin })),
     top,
-    top + height - (narrow ? BAR : 0),
   );
   const go = (i: number) => {
     v.scrollToIndex(i, { align: 'start' });

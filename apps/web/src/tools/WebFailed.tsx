@@ -2,9 +2,10 @@
 import { useEffect, useState } from 'react';
 import { RotateCw } from 'lucide-react';
 import { shell } from '#src/shell.ts';
+import { Spinner } from '#src/ui/Loading.tsx';
 import { Button } from '#src/ui/Button.tsx';
 import { SameNetworkOnly } from '#src/tools/SameNetworkOnly.tsx';
-import { failWords, overHttp } from '#src/tools/webAddress.ts';
+import { failWords, overHttp, parsed } from '#src/tools/webAddress.ts';
 import type { Failed } from '#src/tools/webTitles.ts';
 import type { Machine } from '#src/tools/webMachine.ts';
 
@@ -23,6 +24,14 @@ export function WebFailed({
   const sameNetworkOnly = useSameNetworkOnly(failed, machine);
   const { title, why } = failWords(failed, machine);
   const http = overHttp(failed.url);
+  const host = parsed(failed.url)?.host ?? failed.url;
+  if (loading)
+    return (
+      <div role="status" className="flex h-full items-center justify-center gap-2 p-6 text-sm text-muted">
+        <Spinner />
+        <span>Loading {host}…</span>
+      </div>
+    );
   return (
     <div role="alert" className="flex h-full flex-col items-center justify-center gap-2 p-6 text-center">
       {sameNetworkOnly ? (
@@ -31,15 +40,18 @@ export function WebFailed({
         <>
           <p className="text-base font-medium text-fg">{title}</p>
           <p className="max-w-md text-sm text-muted">{why}</p>
-          <p className="font-mono text-xs text-muted">{failed.text}</p>
+          <details className="text-xs text-muted">
+            <summary className="cursor-pointer">Details</summary>
+            <p className="mt-1 font-mono">{failed.text}</p>
+          </details>
         </>
       )}
       <div className="mt-2 flex gap-2">
-        <Button icon={<RotateCw />} busy={loading} onClick={() => onLoad(failed.url)}>
+        <Button icon={<RotateCw />} onClick={() => onLoad(failed.url)}>
           Try again
         </Button>
         {http && (
-          <Button variant="ghost" disabled={loading} onClick={() => onLoad(http)}>
+          <Button variant="ghost" onClick={() => onLoad(http)}>
             Open over http
           </Button>
         )}

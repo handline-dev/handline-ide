@@ -1,4 +1,4 @@
-export { fileEstimate, fileGroups, fileMostShown } from '#src/diff-index.ts';
+export { fileEstimate, fileGroups, fileFirstShown } from '#src/diff-index.ts';
 export { type DiffFile, type DiffRow, countedFiles, diffFiles, lineNumbersHold, noted } from '#src/diff-lines.ts';
 export { PICK_LIMITS, PICK_STYLES, type PickedElement, boundElement, elementBlock, elementMark } from '#src/element-pick.ts';
 export {

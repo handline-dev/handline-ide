@@ -53,7 +53,7 @@ export function FileIndex({
                   onClick={() => onPick(f.at)}
                   aria-current={f.at === current ? 'location' : undefined}
                   title={f.path}
-                  className={`flex h-8 items-center gap-2 rounded-md border px-3 text-left ${f.at === current ? 'border-accent' : 'border-transparent hover:bg-hover/30'}`}
+                  className={`flex h-8 items-center gap-2 rounded-md px-3 text-left ${f.at === current ? 'bg-hover' : 'hover:bg-hover/30'}`}
                 >
                   <span className="min-w-0 flex-1 truncate text-fg">{f.name}</span>
                   {!!file.comments && (

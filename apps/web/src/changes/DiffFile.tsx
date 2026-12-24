@@ -100,7 +100,10 @@ export function File({
           className="flex min-w-0 flex-1 items-center gap-2 px-3 py-1.5 text-left text-sm outline-none focus-visible:ring-2 focus-visible:ring-accent"
         >
           {open ? <ChevronDown size={14} className="text-muted" /> : <ChevronRight size={14} className="text-muted" />}
-          <span className="min-w-0 flex-1 truncate font-mono text-fg">{file.path}</span>
+          <span className="flex min-w-0 flex-1 font-mono text-fg" title={file.path}>
+            <span className="truncate">{file.path.slice(0, file.path.lastIndexOf('/') + 1)}</span>
+            <span className="shrink-0">{file.path.slice(file.path.lastIndexOf('/') + 1)}</span>
+          </span>
           <Status file={file} />
           {!open && mine.length > 0 && <span className="shrink-0 text-xs text-accent">{commentCount(mine.length)}</span>}
           <DiffCount added={added} deleted={deleted} />

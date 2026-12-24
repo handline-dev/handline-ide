@@ -84,7 +84,7 @@ export function BrowserBar({
         {...(autoFocus && { [TYPED]: '' })}
         aria-label="Address"
         title={title}
-        className="h-7 flex-1"
+        className="h-7! min-w-24 flex-1"
         placeholder="localhost:5173 or an address"
         value={typed}
         onChange={(e) => setTyped(e.target.value)}
