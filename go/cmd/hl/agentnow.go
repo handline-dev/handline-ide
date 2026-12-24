@@ -70,6 +70,7 @@ func agentLines(name string, v obj, turn string, now int64) []string {
 	if e := str(v, "config_error"); e != "" {
 		out = append(out, "config error  "+textsafe.Oneline(e))
 	}
+	out = append(out, switchLines(v)...)
 	if t, ok := v["task"].(obj); ok {
 		line := fmt.Sprintf("task  T%d %s", num(t, "id"), str(t, "title"))
 		if s, ok := v["steps"].(obj); ok {
@@ -188,4 +189,30 @@ func lastActivity(v obj) int64 {
 		at = max(at, epoch(j["since"]))
 	}
 	return at
+}
+
+// switchLines say, for the model and the effort a change owes the running session, what it runs on now and when the new one applies.
+func switchLines(v obj) []string {
+	run, ok := v["running"].(obj)
+	if !ok {
+		return nil
+	}
+	sw, _ := run["switches"].(obj)
+	var out []string
+	for _, key := range []string{"model", "effort"} {
+		when := str(sw, key)
+		if when == "" {
+			continue
+		}
+		now := "running " + str(run, key)
+		if at := epoch(run["since"]); at != 0 {
+			now += " since " + time.Unix(at, 0).Format("15:04")
+		}
+		after := "from its next fresh start"
+		if when == "turn_end" {
+			after = "switches when this turn ends, after its handoff note"
+		}
+		out = append(out, fmt.Sprintf("%s %s (%s; %s)", key, str(v, key), now, after))
+	}
+	return out
 }

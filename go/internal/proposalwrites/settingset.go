@@ -236,8 +236,38 @@ func (e *Env) agentWrite(c *rpc.Conn, agent, key string, value any) (any, error)
 		if why != "" {
 			return nil, rpc.Refused("not saved: "+why, "", "")
 		}
+		if note, err := e.runningNote(tx, agent, key, value); err != nil {
+			return nil, err
+		} else if note != "" {
+			said += ". " + note
+		}
 		return map[string]any{"accepted": true, "said": "saved: " + said}, nil
 	})
+}
+
+// runningNote says what a new model or effort means for the session running on the old one: it switches when its turn ends. "" for any
+// other setting, a session that runs on it already, or none running.
+func (e *Env) runningNote(q db.Q, agent, key string, value any) (string, error) {
+	if key != "model" && key != "effort" {
+		return "", nil
+	}
+	if e.Live != nil {
+		if live, ok := e.Live(); ok && !live[agent] {
+			return "", nil
+		}
+	}
+	r, err := team.RunningLaunchOf(q, agent)
+	to, _ := value.(string)
+	if err != nil || r == nil || to == "" || !r.Differs(key, to) {
+		return "", err
+	}
+	when := "switches when its turn ends"
+	if at, err := team.SwitchOf(q, agent); err != nil {
+		return "", err
+	} else if at == team.SwitchNextOpen {
+		when = "changes at its next fresh start"
+	}
+	return fmt.Sprintf("Its running session (%s) %s.", r.Of(key), when), nil
 }
 
 // fieldWrite writes one of agent's own fields through r and keeps on q who changed it and who asked for the restart that applies it,

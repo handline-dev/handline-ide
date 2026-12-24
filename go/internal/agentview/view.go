@@ -560,7 +560,7 @@ func (e *Env) Compute(agent string) (view map[string]any, err error) {
 	}
 	seatWait, loginNeed := e.loginStatus(agent, row)
 	return map[string]any{
-		"name": agent, "role": e.roleLine(agent), "model": model, "effort": effort,
+		"name": agent, "role": e.roleLine(agent), "model": model, "effort": effort, "running": must(e.runningView(agent, model, effort)),
 		"state": state, "state_detail": detail, "state_since": since,
 		"wall_reason": wallBanner(must(e.WallReason(e.Q, agent, row)), st), "background_since": bg,
 		"compact_waiting_since": compactWaiting,
@@ -762,6 +762,32 @@ func (e *Env) Refresh() error {
 		}
 	}
 	return nil
+}
+
+// runningView is what the agent's running session was launched with (model, effort, since), beside the configured ones; switches names
+// each of the two a change owed to it will reach (team.SwitchTurnEnd, team.SwitchNextOpen). Nil for no open session or no record of one.
+func (e *Env) runningView(agent string, model, effort any) (any, error) {
+	r, err := team.RunningLaunchOf(e.Q, agent)
+	if err != nil || r == nil {
+		return nil, err
+	}
+	switches := map[string]any{}
+	configured := map[string]any{"model": model, "effort": effort}
+	for _, key := range []string{"model", "effort"} {
+		to, _ := configured[key].(string)
+		if owes, err := team.OwesSetting(e.Q, agent, key); err != nil {
+			return nil, err
+		} else if owes && r.Differs(key, to) { // a change put back leaves nothing to wait for
+			if switches[key], err = team.SwitchOf(e.Q, agent); err != nil {
+				return nil, err
+			}
+		}
+	}
+	v := map[string]any{"model": r.Of("model"), "effort": r.Of("effort"), "switches": switches}
+	if r.At != 0 {
+		v["since"] = stamp(r.At)
+	}
+	return v, nil
 }
 
 // handoffView is the handoff the agent is in the middle of, nil for none: its note is awaited or its record taken (writing), or the

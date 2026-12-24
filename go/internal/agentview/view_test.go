@@ -965,3 +965,58 @@ func TestAPendingMoveShowsTheModelItNames(t *testing.T) {
 		t.Fatalf("the model named: %v", p)
 	}
 }
+
+// The view carries what the running session was launched with beside the configured model, and when an owed change reaches it.
+const (
+	restartAtTurnEnd = true
+	noRestart        = false
+)
+
+func TestTheViewSaysWhatTheRunningSessionRunsOnAndWhenAChangeReachesIt(t *testing.T) {
+	r := newRig(t, "a")
+	running := func() map[string]any {
+		t.Helper()
+		r.env.RefreshOne("a")
+		v, _ := r.stored(t, "a")["running"].(map[string]any)
+		return v
+	}
+	r.state(t, "a", states.Running, "")
+	if v := running(); v != nil {
+		t.Fatalf("no launch record: %v", v)
+	}
+	rec := `{"values": {"model": "opus", "effort": "high"}, "launched_at": 4000}`
+	if err := db.SetLaunchParts(r.env.Q, "a", rec); err != nil {
+		t.Fatal(err)
+	}
+	v := running()
+	if v["model"] != "opus" || v["effort"] != "high" || v["since"] != stamp(4000) || len(v["switches"].(map[string]any)) != 0 {
+		t.Fatalf("running as configured: %v", v)
+	}
+	if err := db.SetSettingsOwed(r.env.Q, "a", []string{"model"}, 4990, restartAtTurnEnd); err != nil {
+		t.Fatal(err)
+	}
+	if sw := running()["switches"].(map[string]any); fmt.Sprint(sw) != "map[model:turn_end]" {
+		t.Fatalf("a restart owed: %v", sw)
+	}
+	if err := db.SetSettingsOwed(r.env.Q, "a", []string{"model"}, 4990, noRestart); err != nil {
+		t.Fatal(err)
+	}
+	if sw := running()["switches"].(map[string]any); fmt.Sprint(sw) != "map[model:next_start]" {
+		t.Fatalf("a restart that cannot go: %v", sw)
+	}
+}
+
+func TestAChangePutBackShowsNoSwitch(t *testing.T) {
+	r := newRig(t, "a")
+	r.state(t, "a", states.Running, "")
+	if err := db.SetLaunchParts(r.env.Q, "a", `{"values": {"model": "opus", "effort": "high"}}`); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.SetSettingsOwed(r.env.Q, "a", []string{"model"}, 4990, restartAtTurnEnd); err != nil {
+		t.Fatal(err)
+	}
+	v, err := r.env.runningView("a", "opus", "high")
+	if err != nil || len(v.(map[string]any)["switches"].(map[string]any)) != 0 {
+		t.Fatalf("%v %v", v, err)
+	}
+}

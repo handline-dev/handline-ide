@@ -776,6 +776,31 @@
       ],
       "description": "The other machine (a runner) the agent's session is held on, null when it is on this one. Absent from a daemon that does not send it."
      },
+     "running": {
+      "oneOf": [
+       {
+        "type": "object",
+        "properties": {
+         "model": {"type": "string", "description": "The model the running session was launched with, `default` when the launch named none."},
+         "effort": {"type": "string", "description": "The effort the running session was launched with, `default` when the launch named none."},
+         "since": {"type": "string", "description": "When that session was launched, a timestamp. Absent when the record does not say."},
+         "switches": {
+          "type": "object",
+          "properties": {
+           "model": {"type": "string", "enum": ["turn_end", "next_start"]},
+           "effort": {"type": "string", "enum": ["turn_end", "next_start"]}
+          },
+          "description": "For each of model and effort that the settings now name otherwise, when the new one reaches the session: turn_end is a restart when its turn ends, after its handoff note; next_start is its next fresh start. A key that is not there runs as configured."
+         }
+        },
+        "required": ["model", "effort", "switches"]
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "What the running session was launched with, beside model and effort, which are the configured ones. Null when the agent has no open session or none recorded. Absent from a daemon that does not send it."
+     },
      "model_refused_on": {
       "type": "array",
       "items": {

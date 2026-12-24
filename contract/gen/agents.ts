@@ -202,6 +202,20 @@ export type AgentView = {
     /** Epoch seconds since that machine is silent (offline, or no link to it): its last heartbeat, or the master's start when it has heard none since. null while it is online and linked. */
     silent_since: number | null;
   } | null;
+  /** What the running session was launched with, beside model and effort, which are the configured ones. Null when the agent has no open session or none recorded. Absent from a daemon that does not send it. */
+  running?: {
+    /** The model the running session was launched with, `default` when the launch named none. */
+    model: string;
+    /** The effort the running session was launched with, `default` when the launch named none. */
+    effort: string;
+    /** When that session was launched, a timestamp. Absent when the record does not say. */
+    since?: string;
+    /** For each of model and effort that the settings now name otherwise, when the new one reaches the session: turn_end is a restart when its turn ends, after its handoff note; next_start is its next fresh start. A key that is not there runs as configured. */
+    switches: {
+      model?: "turn_end" | "next_start";
+      effort?: "turn_end" | "next_start";
+    };
+  } | null;
   /** The accounts the agent's model cannot run on without usage credits, by account name: no pick starts it there and agent.move there is refused. Empty when none. Read when the view is sent, so a refusal kept since shows on the agent's next agent.changed. Absent from a daemon that does not send it. */
   model_refused_on?: {
     /** The account. */

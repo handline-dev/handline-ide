@@ -858,3 +858,31 @@ func TestABundlesSettingsStepWritesAsSettingSetDoes(t *testing.T) {
 		t.Fatalf("the restart names %q: %v", by, err)
 	}
 }
+
+// A model or effort changed under a running session says what that session runs on and that it switches when its turn ends.
+func TestAModelChangeSaysTheRunningSessionSwitchesAtTheTurnEnd(t *testing.T) {
+	t.Parallel()
+	r := newRig(t)
+	rec := `{"values": {"model": "opus", "effort": "high", "tool": "claude"}, "model_id": "claude:claude-opus-5-5", "launched_at": 1000}`
+	if err := db.SetLaunchParts(r.db, r.who("alice"), rec); err != nil {
+		t.Fatal(err)
+	}
+	const sessionRunning, noSession = true, false
+	r.setLive("alice", sessionRunning)
+	said := func(params, rid string) string {
+		res := r.settingSet("", params, rid)
+		accepted(t, res)
+		s, _ := res["result"].(map[string]any)["said"].(string)
+		return s
+	}
+	if got := said(`"key":"model","agent":"alice","value":"claude-fable-5-2"`, "m1"); got != "saved: model claude-fable-5-2. Its running session (opus) switches when its turn ends." {
+		t.Errorf("a new model: %q", got)
+	}
+	if got := said(`"key":"model","agent":"alice","value":"claude-opus-5-5"`, "m2"); strings.Contains(got, "running session") {
+		t.Errorf("the model it runs on, by its id: %q", got)
+	}
+	r.setLive("alice", noSession)
+	if got := said(`"key":"model","agent":"alice","value":"claude-fable-5-2"`, "m3"); strings.Contains(got, "running session") {
+		t.Errorf("no session running: %q", got)
+	}
+}

@@ -150,3 +150,22 @@ func TestTeamAndTaskShowCarryTheNowLine(t *testing.T) {
 		t.Errorf("a holder agent.get cannot read gets no line:\n%s", out)
 	}
 }
+
+func TestAgentLinesSayWhatARunningSessionRunsOnAndWhenTheNewModelApplies(t *testing.T) {
+	const at = "2026-10-01T10:25:00Z"
+	mk := func(when string) obj {
+		return view(t, `{"state":"idle","model":"fable","effort":"high","running":{"model":"opus","effort":"high","since":"`+at+`","switches":{"model":"`+when+`"}}}`)
+	}
+	clock := time.Unix(epoch(at), 0).Format("15:04")
+	got := strings.Join(switchLines(mk("turn_end")), "\n")
+	if want := "model fable (running opus since " + clock + "; switches when this turn ends, after its handoff note)"; got != want {
+		t.Errorf("turn end: %q", got)
+	}
+	got = strings.Join(switchLines(mk("next_start")), "\n")
+	if want := "model fable (running opus since " + clock + "; from its next fresh start)"; got != want {
+		t.Errorf("next start: %q", got)
+	}
+	if got := switchLines(view(t, `{"model":"opus","running":{"model":"opus","effort":"high","switches":{}}}`)); len(got) != 0 {
+		t.Errorf("equal: %q", got)
+	}
+}
