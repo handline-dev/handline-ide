@@ -181,7 +181,11 @@ function Notices() {
 function useLeave(): NoticeLeave | undefined {
   const [leave, setLeave] = useState<NoticeLeave>();
   useEffect(() => {
-    const read = () => void Link.noticeLeave().then(setLeave);
+    // Never asked yet (a phone that joined before the ask moved here): iOS asks now, on this calm screen.
+    const read = () =>
+      void Link.noticeLeave()
+        .then((now) => (now === 'undecided' ? Link.askNotices() : now))
+        .then(setLeave);
     read();
     const sub = AppState.addEventListener('change', (a) => a === 'active' && read());
     return () => sub.remove();

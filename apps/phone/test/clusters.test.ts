@@ -6,6 +6,22 @@ const home = { id: 'a', name: 'Home', picked: true };
 const work = { id: 'b', name: 'Work', picked: false };
 
 describe('the joined clusters', () => {
+  it('asks iOS for notices once a cluster is joined, by a link or an invite, and not when the join fails', async () => {
+    const link = fakeLink();
+    let asked = 0;
+    link.askNotices = () => {
+      asked++;
+      return Promise.resolve('granted' as const);
+    };
+    const clusters = new Clusters(link);
+    await clusters.join('handline://pair?code=1');
+    await clusters.inviteJoin('https://handline.dev/join/t', 'Mina');
+    expect(asked).toBe(2);
+    link.join = () => Promise.reject(new Error('spent'));
+    await expect(clusters.join('handline://pair?code=2')).rejects.toThrow();
+    expect(asked).toBe(2);
+  });
+
   it('keeps the list it read when the Keychain cannot be read, and never takes that for none joined', async () => {
     const link = fakeLink();
     const clusters = new Clusters(link);

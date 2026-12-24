@@ -72,7 +72,13 @@ export class Clusters {
     this.told.switching?.();
     await this.link.join(link.trim());
     this.set({ removed: null });
+    this.askNotices();
     await this.read();
+  }
+
+  /** Asks iOS for leave to show notices once a cluster is joined: a calm moment, never over a request's buttons. iOS remembers the answer. */
+  private askNotices(): void {
+    void this.link.askNotices().catch(() => undefined);
   }
 
   /** An invite link's sign-in, in the system's sign-in sheet with a provider: the account's email, which the name is filled from.
@@ -86,6 +92,7 @@ export class Clusters {
     this.told.switching?.();
     await this.link.inviteJoin(link.trim(), name.trim());
     this.set({ removed: null });
+    this.askNotices();
     await this.read();
   }
 

@@ -25,7 +25,6 @@ import { Button } from '#src/ui/Button.tsx';
 import { Face } from '#src/ui/Face.tsx';
 import { Markdown } from '#src/ui/Markdown.tsx';
 import { NoteBox } from '#src/ui/NoteBox.tsx';
-import { useAskNotices } from '#src/notices.ts';
 import { Screen } from '#src/ui/Screen.tsx';
 import { SIDE, useTheme } from '#src/ui/theme.ts';
 import { notice } from '#src/ui/toasts.ts';
@@ -44,7 +43,6 @@ export function useGroupRows(kind: string): RequestsViewRow[] {
 
 export function Group({ route }: StaticScreenProps<{ kind: string }>) {
   const { kind } = route.params;
-  useAskNotices();
   const live = useGroupRows(kind);
   const [opened] = useState(() => new Set(live.flatMap((p) => (p.id ? [p.id] : []))));
   // Answered here or elsewhere, a row leaves the list: the screen keeps what it showed, to say how each ended.
