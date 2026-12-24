@@ -10,5 +10,5 @@ export function Spinning({ children }: { children: ReactNode }) {
     return () => loop.stop();
   }, [turn]);
   const rotate = turn.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '360deg'] });
-  return <Animated.View style={{ transform: [{ rotate }] }}>{children}</Animated.View>;
+  return <Animated.View style={{ alignSelf: 'center', transform: [{ rotate }] }}>{children}</Animated.View>;
 }
