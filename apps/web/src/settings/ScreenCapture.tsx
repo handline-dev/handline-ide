@@ -22,16 +22,15 @@ function AlwaysAllowed() {
   if (!apps.length) return null;
   return (
     <Row label="Always allowed">
-      <ul className="flex min-w-0 flex-1 flex-col">
+      <ul style={{ gridTemplateColumns: 'repeat(4, auto)' }} className="grid min-w-0 items-center gap-x-2">
         {apps.map((a) => (
-          <li key={a.bundle} className="flex min-h-8 items-center gap-2">
+          <li key={a.bundle} className="col-span-4 grid min-h-8 grid-cols-subgrid items-center">
             <AppIcon bundle={a.bundle} />
-            <span className="min-w-0 truncate text-fg">{a.name}</span>
+            <span className="min-w-0 truncate pr-2 text-fg">{a.name}</span>
             <span className="flex shrink-0 items-center gap-1 text-xs text-muted">
               {a.kind === 'control' ? <MousePointer2 size={14} /> : <Eye size={14} />}
               {a.kind === 'control' ? 'Control' : 'Capture'}
             </span>
-            <span className="flex-1" />
             <button
               type="button"
               aria-label={`Remove ${a.name}`}

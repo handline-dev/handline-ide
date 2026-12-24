@@ -33,8 +33,9 @@ export function Row({
       className={`flex min-h-11 items-center gap-4 border-b border-border py-1.5 transition-colors duration-700 ${lit ? 'bg-selected' : ''}`}
     >
       <span className={LABEL}>{label}</span>
-      <div className="flex min-w-0 flex-1 items-center gap-2 text-sm">{children}</div>
+      <div className="flex min-w-0 items-center gap-2 text-sm">{children}</div>
       {end && <div className="flex shrink-0 items-center text-sm">{end}</div>}
+      <span className="flex-1" />
     </div>
   );
 }
