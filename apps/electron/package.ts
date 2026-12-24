@@ -4,6 +4,7 @@
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
+import { pruneUnused, usePiece, type Piece } from '#src/release-pieces.ts';
 import { isChannel, ymlFile } from '#src/update-channel.ts';
 
 const here = import.meta.dirname;
@@ -55,6 +56,17 @@ function run({
   });
 }
 
+// Pieces that rarely change are reused from this folder when the workflow restored one; a Stable build always builds them clean.
+const pieceCache = channel === 'stable' ? undefined : process.env.HANDLINE_PIECE_CACHE || undefined;
+// The Go packages the daemon and CLI link: the notices name their modules, so an import that moves the set changes the notices without go.mod moving.
+const goDependencies = ['sh', '-c', 'cd go && GOOS=darwin CGO_ENABLED=0 go list -deps -f "{{.ImportPath}}" ./cmd/handlined ./cmd/hl'];
+const clangProbe = ['clang', '--version'];
+const swiftProbes = [
+  ['xcodebuild', '-version'],
+  ['xcrun', 'swiftc', '--version'],
+  ['sw_vers', '-productVersion'],
+];
+
 async function must(options: Parameters<typeof run>[0]): Promise<void> {
   const status = await run(options);
   if (status !== 0) process.exit(status);
@@ -73,16 +85,49 @@ async function build(arch: string, index: number): Promise<void> {
   const bin = path.join(top, 'dist', `darwin-${arch}`);
   const goarch = arch === 'x64' ? 'amd64' : 'arm64';
   await must({ tag, cmd: 'bash', args: ['tools/build-darwin.sh', version, goarch, bin] });
-  await must({ tag, cmd: 'bash', args: ['tools/build-tmux.sh', goarch, bin] });
-  // The notices of what the app carries (the app menu's Open Source Licenses opens this file), and Electron's own, Chromium's among them.
+  const shell = (script: string) => (stage: string) => must({ tag, cmd: 'bash', args: [script, goarch, stage] });
+  const pieces: Piece[] = [
+    // Inputs of each: what its script reads (the script itself, sources it names), and the compiler it runs.
+    {
+      name: 'tmux',
+      arch,
+      inputs: ['tools/build-tmux.sh'],
+      probes: [clangProbe, ...swiftProbes],
+      build: shell('tools/build-tmux.sh'),
+    },
+    {
+      // The notices of what the app carries (the app menu's Open Source Licenses opens this file): npm packages and Go modules by their lockfiles.
+      name: 'notices',
+      arch,
+      inputs: ['tools/notices.mjs', 'pnpm-lock.yaml', 'go/go.mod', 'go/go.sum'],
+      probes: [['node', '--version'], ['go', 'version'], goDependencies],
+      build: async (stage) => {
+        fs.mkdirSync(path.join(stage, 'licenses'), { recursive: true });
+        await must({ tag, cmd: 'node', args: ['tools/notices.mjs', 'mac', path.join(stage, 'licenses', 'THIRD-PARTY-NOTICES.txt')] });
+      },
+    },
+    {
+      name: 'voice',
+      arch,
+      inputs: ['tools/build-voice.sh', 'tools/voice', 'apps/phone/modules/handline-link/ios/Dictation.swift'],
+      probes: swiftProbes,
+      build: shell('tools/build-voice.sh'),
+    },
+    {
+      name: 'computer-use',
+      arch,
+      inputs: ['tools/build-computer-use.sh', 'native/computer-use-macos'],
+      probes: swiftProbes,
+      build: shell('tools/build-computer-use.sh'),
+    },
+  ];
+  for (const piece of pieces) await usePiece({ piece, top, bin, cacheDir: pieceCache, log: (line) => console.log(`${tag}${line}`) });
+  // Electron's own licenses, Chromium's among them, beside the notices.
   const licenses = path.join(bin, 'licenses');
-  await must({ tag, cmd: 'node', args: ['tools/notices.mjs', 'mac', path.join(licenses, 'THIRD-PARTY-NOTICES.txt')] });
   const electronDist = path.join(top, 'node_modules', 'electron', 'dist');
   fs.copyFileSync(path.join(electronDist, 'LICENSE'), path.join(licenses, 'electron.txt'));
   fs.copyFileSync(path.join(electronDist, 'LICENSES.chromium.html'), path.join(licenses, 'chromium.html'));
   await must({ tag, cmd: 'bash', args: ['tools/build-agent-start.sh', goarch, bin] });
-  await must({ tag, cmd: 'bash', args: ['tools/build-voice.sh', goarch, bin] });
-  await must({ tag, cmd: 'bash', args: ['tools/build-computer-use.sh', goarch, bin] });
   // The natural voice's addon (src/voice/natural-app.ts), on Apple silicon only: sherpa-onnx ships no other Mac build we carry.
   const sherpa = path.join(bin, 'sherpa');
   fs.rmSync(sherpa, { recursive: true, force: true });
@@ -121,6 +166,7 @@ async function build(arch: string, index: number): Promise<void> {
 }
 
 const results = await Promise.allSettled(archs.map(build));
+if (pieceCache) pruneUnused(pieceCache);
 const failed = results.flatMap((r) => (r.status === 'rejected' ? [String(r.reason)] : []));
 if (failed.length > 0) {
   console.error(failed.join('\n'));

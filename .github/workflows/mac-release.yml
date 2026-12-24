@@ -200,6 +200,15 @@ jobs:
           [ -n "$xcode" ] || { echo "no Xcode 26 on this runner image"; ls -d /Applications/Xcode*.app; exit 1; }
           sudo xcode-select -s "$xcode"
           xcodebuild -version
+      # The pieces that rarely change (tmux, the helpers, the notices) are kept between builds, each under a key of its own inputs (apps/electron/release-pieces.ts).
+      # The run id makes every run save what it used; a Stable build restores nothing and builds clean.
+      - name: Restore the unchanged pieces
+        if: needs.plan.outputs.channel != 'stable'
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ${{ runner.temp }}/pieces
+          key: pieces-${{ runner.os }}-${{ github.run_id }}
+          restore-keys: pieces-${{ runner.os }}-
       # The release repository requires Developer ID signing and notarization. A fork can build ad hoc.
       - name: Build the app
         env:
@@ -222,6 +231,7 @@ jobs:
             printf '%s\n' "$APPLE_API_KEY_P8" > "$APPLE_API_KEY"
           fi
           unset APPLE_API_KEY_P8
+          if [ "$CHANNEL" != stable ]; then export HANDLINE_PIECE_CACHE="$RUNNER_TEMP/pieces"; fi
           pnpm --filter @handline/electron package "$VERSION"
       - name: Check the signature, Gatekeeper and the notarization ticket
         env:
