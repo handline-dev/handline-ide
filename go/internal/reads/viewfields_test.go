@@ -241,6 +241,34 @@ func TestAgentRowsAreTheRowsAgentsListSends(t *testing.T) {
 	}
 }
 
+// An agent's machine is its workspace's: a move shows in its row before its next session opens, and an agent that never ran has none.
+func TestAnAgentsMachineFollowsItsWorkspaceAfterAMove(t *testing.T) {
+	t.Parallel()
+	e := testEnv(t)
+	addAgent(t, e, "bob", "")
+	addAgent(t, e, "ann", "")
+	bob := teamtest.Key(t, e.Home, "bob")
+	run(t, e, "INSERT INTO agent_state(agent, state, updated, node) VALUES(?, 'IDLE', 0, 'n1')", bob)
+	nodeOf := func(name string) any {
+		t.Helper()
+		rows, err := e.AgentRows(nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return rows[teamtest.Key(t, e.Home, name)]["node"]
+	}
+	if nodeOf("bob") != "n1" {
+		t.Fatalf("before the move: %v", nodeOf("bob"))
+	}
+	run(t, e, "UPDATE workspaces SET machine = 'n2' WHERE id = (SELECT workspace FROM agents WHERE 'a' || id = ?)", bob)
+	if nodeOf("bob") != "n2" {
+		t.Fatalf("after the move: %v", nodeOf("bob"))
+	}
+	if nodeOf("ann") != nil {
+		t.Fatalf("an agent that never ran: %v", nodeOf("ann"))
+	}
+}
+
 // A roster that cannot be read is an error: an empty list would tell the agents topic that every agent left.
 func TestAgentRowsOfAnUnreadableRosterIsAnError(t *testing.T) {
 	t.Parallel()
