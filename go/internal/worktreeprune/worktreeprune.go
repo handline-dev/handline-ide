@@ -312,6 +312,10 @@ func AheadOf(path string, base gitrun.Base) (merged bool, commits int) {
 // SizePrefix starts the meta name a worktree's measured size is kept under: the prefix, then its real path; the value is the bytes.
 const SizePrefix = "worktree_size:"
 
+// KeptPrefix starts the meta name the reason an idle worktree stays is kept under: the prefix, then its path; the value is WhyKept's
+// answer, written by the worktree clean and cleared when the folder goes or nothing keeps it any more.
+const KeptPrefix = "worktree_kept:"
+
 // SizeEvery is how often the worktrees' sizes are measured, in seconds: a walk of a worktree with its dependencies takes a while.
 const SizeEvery = int64(3600)
 

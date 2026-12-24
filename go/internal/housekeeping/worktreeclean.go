@@ -3,6 +3,7 @@ package housekeeping
 import (
 	"fmt"
 	"os"
+	"strings"
 	"time"
 
 	"github.com/handline/handline/go/data/db"
@@ -18,6 +19,8 @@ const (
 	// closed before its folder goes.
 	WorktreeCleanEvery = int64(3600)
 	TempIdle           = int64(24 * 3600)
+	// KeptShownAfter is how long a kept folder must have been idle before its reason is recorded for the desks list.
+	KeptShownAfter = int64(7 * 24 * 3600)
 )
 
 // WorktreeClean removes, on this machine, the worktrees nobody needs that hold nothing worktreeprune.WhyKept would keep (uncommitted or
@@ -44,34 +47,60 @@ func (c *WorktreeClean) Check(q db.Q, now int64) error {
 	if err != nil {
 		return err
 	}
+	kept := map[string]string{}
 	for _, s := range spares {
 		if gitrun.Elsewhere(s.Path) {
 			continue
 		}
-		if err := c.clean(q, s, record); err != nil {
+		why, err := c.clean(q, s, record)
+		if err != nil {
+			return err
+		}
+		if why != "" && s.IdleSince < now-KeptShownAfter {
+			kept[s.Path] = why
+		}
+	}
+	return keepReasons(q, kept)
+}
+
+// keepReasons replaces the recorded reasons with kept: a folder gone or no longer kept loses its row.
+func keepReasons(q db.Q, kept map[string]string) error {
+	names, err := db.MetaNames(q, worktreeprune.KeptPrefix)
+	if err != nil {
+		return err
+	}
+	for _, name := range names {
+		if _, ok := kept[strings.TrimPrefix(name, worktreeprune.KeptPrefix)]; !ok {
+			if err := db.ClearMeta(q, name); err != nil {
+				return err
+			}
+		}
+	}
+	for p, why := range kept {
+		if err := db.SetMeta(q, worktreeprune.KeptPrefix+p, why); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-// clean removes s's folder when nothing keeps it, and the row of a gone holder's.
-func (c *WorktreeClean) clean(q db.Q, s team.SpareWorktree, record *worktreeprune.Landings) error {
+// clean removes s's folder when nothing keeps it, and the row of a gone holder's. It returns why the folder stays, "" when it went.
+func (c *WorktreeClean) clean(q db.Q, s team.SpareWorktree, record *worktreeprune.Landings) (string, error) {
 	if _, err := os.Stat(s.Path); os.IsNotExist(err) {
 		if !s.Gone {
-			return nil
+			return "", nil
 		}
 		gitrun.Run(s.Repo, "worktree", "prune")
-		return c.forget(q, s)
+		return "", c.forget(q, s)
 	}
 	all := worktreeprune.List(s.Path)
 	wt, ok := worktreeprune.Find(all, s.Path)
 	if !ok || worktreeprune.Real(all[0].Path) == worktreeprune.Real(s.Path) {
-		return nil
+		return "", nil
 	}
 	others, err := othersWorktrees(q, s.Holder)
 	if err != nil {
-		return err
+		return "", err
 	}
 	why := worktreeprune.WhyKeptBy(wt, others, "", record)
 	if why == worktreeprune.OnNoBranch {
@@ -81,21 +110,21 @@ func (c *WorktreeClean) clean(q db.Q, s team.SpareWorktree, record *worktreeprun
 		return c.rescue(q, s)
 	}
 	if why != "" {
-		return nil
+		return why, nil
 	}
 	if ok, why := worktreeprune.Remove(s.Path); !ok {
 		c.Log(fmt.Sprintf("worktree clean: %s stays: %s", s.Path, why))
-		return nil
+		return why, nil
 	}
 	if !s.Gone {
 		c.Log(fmt.Sprintf("worktree clean: removed %s, its temp idle over a day", s.Path))
-		return nil
+		return "", nil
 	}
-	return c.forget(q, s)
+	return "", c.forget(q, s)
 }
 
 // rescue removes a landed folder that holds only untracked scratch, after its files go in one commit on a rescue branch.
-func (c *WorktreeClean) rescue(q db.Q, s team.SpareWorktree) error {
+func (c *WorktreeClean) rescue(q db.Q, s team.SpareWorktree) (string, error) {
 	member := s.Holder
 	if member == "" {
 		member = "idle"
@@ -103,13 +132,13 @@ func (c *WorktreeClean) rescue(q db.Q, s team.SpareWorktree) error {
 	branch, err := worktreeprune.Rescue(s.Path, member, time.Now())
 	if err != nil {
 		c.Log(fmt.Sprintf("worktree clean: %s stays: %v", s.Path, err))
-		return nil
+		return fmt.Sprintf("its files could not be saved: %v", err), nil
 	}
 	c.Log(fmt.Sprintf("worktree clean: removed %s, its untracked scratch kept on %s", s.Path, branch))
 	if s.Gone || s.Holder == "" {
-		return c.forget(q, s)
+		return "", c.forget(q, s)
 	}
-	return nil
+	return "", nil
 }
 
 func (c *WorktreeClean) forget(q db.Q, s team.SpareWorktree) error {

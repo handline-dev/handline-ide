@@ -834,6 +834,10 @@
           ],
           "description": "what its files take, as last measured (hourly); null before the first"
          },
+         "kept_why": {
+          "type": "string",
+          "description": "why an idle folder is not cleaned away (its branch is not merged, it holds uncommitted files), recorded once it has sat idle over a week; empty when nothing is recorded"
+         },
          "task": {
           "oneOf": [
            {
@@ -855,6 +859,7 @@
          "last_used",
          "pinned_to",
          "size_bytes",
+         "kept_why",
          "task"
         ]
        }

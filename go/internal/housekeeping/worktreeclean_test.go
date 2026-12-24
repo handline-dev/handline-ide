@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/internal/worktreeprune"
 	"github.com/handline/handline/go/kit/gitrun"
 	"github.com/handline/handline/go/kit/storetest"
@@ -123,6 +124,9 @@ func TestTheWorktreeCleanRemovesOnlyWhatNobodyNeeds(t *testing.T) {
 	if err := os.Chtimes(filepath.Join(wts["gone-untracked"], "new.txt"), week, week); err != nil {
 		t.Fatal(err)
 	}
+	storetest.Exec(t, q, "UPDATE worktree_folders SET last_used = ? WHERE path LIKE '%gone-ahead'", now-KeptShownAfter-1)
+	storetest.Exec(t, q, "UPDATE worktree_folders SET last_used = ? WHERE path LIKE '%gone-locked'", now-3600)
+	storetest.Exec(t, q, "INSERT INTO meta(name, value, updated) VALUES(?, 'old', 1), (?, 'old', 1)", worktreeprune.KeptPrefix+wts["gone-landed"], worktreeprune.KeptPrefix+wts["gone-locked"])
 	write(filepath.Join(wts["gone-in-use"], "log.txt"), "still written")
 	big, err := os.Create(filepath.Join(wts["gone-untracked-big"], "big.bin"))
 	if err != nil {
@@ -162,6 +166,15 @@ func TestTheWorktreeCleanRemovesOnlyWhatNobodyNeeds(t *testing.T) {
 		}
 		if got := [2]bool{err == nil, rows == 1}; got != want {
 			t.Errorf("%s: folder, row %v, want %v", name, got, want)
+		}
+	}
+	// an idle folder kept for work says why, once idle over a week; a folder that went or is not idle that long has no row
+	if why, ok, _ := db.Meta(q, worktreeprune.KeptPrefix+wts["gone-ahead"]); !ok || !strings.Contains(why, "gone-ahead") {
+		t.Errorf("gone-ahead's kept reason is %q, want one naming its unmerged branch", why)
+	}
+	for _, name := range []string{"gone-landed", "gone-locked"} {
+		if why, ok, _ := db.Meta(q, worktreeprune.KeptPrefix+wts[name]); ok {
+			t.Errorf("%s has a kept reason %q, want none", name, why)
 		}
 	}
 	if got := git(main, "show", "rescue/a99-"+time.Now().Format("2006-01-02")+":new.txt"); got != "x" {

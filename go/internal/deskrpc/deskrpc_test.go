@@ -101,7 +101,7 @@ func TestDesksListGivesEachDeskItsSizeAndItsHoldersTask(t *testing.T) {
 		storetest.Q("INSERT INTO worktree_folders(path, repo, holder, last_used) VALUES('/w/desk-4', ?, ?, 3)", repo, worker),
 		storetest.Q("INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES(77, 'x', ?, 'p1', 1)", worker),
 		storetest.Q("INSERT INTO agent_state(agent, state, updated, current_task) VALUES(?, 'running', 1, 77)", worker),
-		storetest.Q("INSERT INTO meta(name, value, updated) VALUES('worktree_size:/w/desk-1', '2048', 1)")} {
+		storetest.Q("INSERT INTO meta(name, value, updated) VALUES('worktree_size:/w/desk-1', '2048', 1), ('worktree_kept:/w/desk-2', 'its branch is not merged into main', 1)")} {
 		if _, err := d.Exec(string(q.Text), q.Args...); err != nil {
 			t.Fatal(err)
 		}
@@ -111,7 +111,7 @@ func TestDesksListGivesEachDeskItsSizeAndItsHoldersTask(t *testing.T) {
 	for _, x := range res["desks"].([]any) {
 		desks[x.(map[string]any)["name"].(string)] = x.(map[string]any)
 	}
-	if desks["desk-1"]["size_bytes"] != float64(2048) || desks["desk-2"]["size_bytes"] != nil || desks["desk-4"]["task"] != float64(77) || desks["desk-1"]["task"] != nil {
+	if desks["desk-1"]["size_bytes"] != float64(2048) || desks["desk-2"]["size_bytes"] != nil || desks["desk-4"]["task"] != float64(77) || desks["desk-1"]["task"] != nil || desks["desk-2"]["kept_why"] != "its branch is not merged into main" || desks["desk-1"]["kept_why"] != "" {
 		t.Fatalf("size and task: %v %v %v", desks["desk-1"], desks["desk-2"], desks["desk-4"])
 	}
 }

@@ -32,6 +32,7 @@ func desksList(c *rpc.Conn, p map[string]any) (any, error) {
 	out := []map[string]any{}
 	for _, f := range folders {
 		var size, task any
+		keptWhy, _, _ := db.Meta(q, worktreeprune.KeptPrefix+f.Path)
 		if v, ok, err := db.Meta(q, worktreeprune.SizePrefix+f.Path); err == nil && ok {
 			size, _ = strconv.ParseInt(v, 10, 64)
 		}
@@ -42,7 +43,7 @@ func desksList(c *rpc.Conn, p map[string]any) (any, error) {
 			}
 		}
 		out = append(out, map[string]any{"path": f.Path, "name": filepath.Base(f.Path), "repo": f.Repo, "holder": f.Holder,
-			"last_agent": f.LastAgent, "last_used": f.LastUsed, "pinned_to": f.PinnedTo, "size_bytes": size, "task": task})
+			"last_agent": f.LastAgent, "last_used": f.LastUsed, "pinned_to": f.PinnedTo, "size_bytes": size, "kept_why": keptWhy, "task": task})
 	}
 	return map[string]any{"desks": out}, nil
 }

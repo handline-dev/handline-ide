@@ -42,6 +42,9 @@ func desk(c *hlclient.Client, args []string) (int, bool) {
 			if pin := fmt.Sprint(d["pinned_to"]); pin != "" {
 				line += "  pinned to " + pin
 			}
+			if why := fmt.Sprint(d["kept_why"]); why != "" && why != "<nil>" {
+				line += "  stays: " + why
+			}
 			fmt.Printf("%s\n    %s\n", line, d["path"])
 		}
 		return 0, true

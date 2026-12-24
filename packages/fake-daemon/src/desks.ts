@@ -19,6 +19,7 @@ function seed(now: number): Desk[] {
     last_used: ago(60),
     pinned_to: '',
     size_bytes: Math.round((1.6 + (n % 3) * 0.2) * GB),
+    kept_why: '',
     task: null,
     ...more,
   });
@@ -33,7 +34,7 @@ function seed(now: number): Desk[] {
     desk(3, { holder: 'handline.architect', last_agent: 'handline.architect' }),
     desk(2, { holder: 'handline.term-build', last_agent: 'handline.term-build', task: 1688 }),
     desk(1, { holder: 'handline.architect', last_agent: 'handline.architect', task: 1684 }),
-  ];
+  ].map((d) => (d.name === 'desk-10' ? { ...d, kept_why: 'its branch is not merged into main' } : d));
 }
 
 export class FakeDesks {

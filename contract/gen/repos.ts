@@ -164,6 +164,8 @@ export interface ReposMethods {
       pinned_to: string;
       /** what its files take, as last measured (hourly); null before the first */
       size_bytes: number | null;
+      /** why an idle folder is not cleaned away (its branch is not merged, it holds uncommitted files), recorded once it has sat idle over a week; empty when nothing is recorded */
+      kept_why: string;
       /** the task its holder works on; null when free or none */
       task: number | null;
     }[];

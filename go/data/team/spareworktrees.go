@@ -12,17 +12,19 @@ import (
 type SpareWorktree struct {
 	Path, Repo, Holder string
 	Gone               bool
+	// IdleSince is when its holder's session closed, or when the folder was last used when there is no such session (unix seconds).
+	IdleSince int64
 }
 
 // SpareWorktrees are the unpinned pool folders whose holder agent no longer exists, those of a temp not hired for a task whose session
 // closed before closedBefore (unix seconds), and those with no holder (an adopted side worktree) last used before it.
 func SpareWorktrees(q db.Q, closedBefore int64) ([]SpareWorktree, error) {
-	return db.Collect[SpareWorktree](q.Query(string(`SELECT w.path, w.repo, COALESCE(w.holder, ''), a.id IS NULL FROM worktree_folders w
+	return db.Collect[SpareWorktree](q.Query(string(`SELECT w.path, w.repo, COALESCE(w.holder, ''), a.id IS NULL, COALESCE(NULLIF(s.closed_at, 0), w.last_used, 0) FROM worktree_folders w
 		LEFT JOIN agents a ON 'a' || a.id = w.holder LEFT JOIN agent_state s ON s.agent = w.holder
 		WHERE COALESCE(w.pinned_to, '') = '' AND ((w.holder IS NULL AND w.last_used < ?) OR (w.holder IS NOT NULL AND (a.id IS NULL OR (`+TempSQL("a")+
 		` AND a.hired_for IS NULL AND s.closed_at > 0 AND s.closed_at < ?)))) ORDER BY w.path`), closedBefore, closedBefore))(
 		func(rows *sql.Rows) (s SpareWorktree, err error) {
-			return s, rows.Scan(&s.Path, &s.Repo, &s.Holder, &s.Gone)
+			return s, rows.Scan(&s.Path, &s.Repo, &s.Holder, &s.Gone, &s.IdleSince)
 		})
 }
 
