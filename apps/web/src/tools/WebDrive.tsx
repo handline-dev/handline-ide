@@ -4,6 +4,7 @@ import { useNameOf } from '@handline/app-data';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { IDLE_MS, LOOK_MS, webAgents, type Driven, type Look } from '#src/tools/webAgents.ts';
 import { actWord, AgentHold, useIdleSince } from '#src/ui/AgentHold.tsx';
+import { useStopUse } from '#src/tools/useStopUse.ts';
 
 /** Acts that press or type move the cursor there; typing also outlines the field. Others outline the target for a while. */
 const PRESS = new Set(['click', 'drag', 'tap', 'upload', 'download']);
@@ -27,11 +28,19 @@ function Driving({ d, agent }: { d: Driven; agent: string }) {
   const outline = useFresh(look && !PRESS.has(look.act) ? look : null);
   const dim = useDim(d, at);
   const idle = useIdleSince(look?.at ?? null, IDLE_MS);
+  const stopUse = useStopUse(agent, 'browser');
   return (
     <div className="absolute inset-0">
       {outline?.box && <Outline box={outline.box} />}
       {at && <Cursor at={at} name={name} dim={dim} />}
-      <AgentHold agent={agent} holder={{ kind: 'agent' }} act={actWord(look?.act)} idle={idle} />
+      <AgentHold
+        agent={agent}
+        holder={{ kind: stopUse.stopped ? 'stopped' : 'agent' }}
+        act={actWord(look?.act)}
+        idle={idle}
+        onStop={stopUse.stop}
+        onUndo={stopUse.undo}
+      />
     </div>
   );
 }

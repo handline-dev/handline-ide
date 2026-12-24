@@ -1,13 +1,14 @@
 // Who uses a tab an agent can hold (Web, Browser, Simulator, Window, Terminal), the one look on each: a turning edge inside the view
 // while the agent uses it, still and faint while it idles, none once anyone else has it; and one label at the bottom centre.
 import { useNameOf } from '@handline/app-data';
-import { Hand, KeyRound, Pause, Undo2 } from 'lucide-react';
+import { Hand, KeyRound, Keyboard, Mouse, MousePointer2, Pause, Undo2, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Ago } from '#src/ui/Ago.tsx';
-import { Mark } from '#src/ui/Face.tsx';
+import { AgentLink, Mark } from '#src/ui/Face.tsx';
 
-/** `you`: the person here took it; `person`: someone else has it; `password`: the agent stopped for the person's password. */
-export type Holder = { kind: 'agent' | 'you' | 'password' } | { kind: 'person'; name: string };
+/** `you`: the person here took it; `person`: someone else has it; `password`: the agent stopped for the person's password; `login`: the
+ *  agent waits for the person to log in on the page; `stopped`: the person took it back, with Undo for a moment. */
+export type Holder = { kind: 'agent' | 'you' | 'password' | 'login' | 'stopped' } | { kind: 'person'; name: string };
 
 /** `act`: what the agent does now ("clicking Pay"); `idle`: no act for a while, since `since` when known. */
 export function AgentHold({
@@ -17,6 +18,8 @@ export function AgentHold({
   idle,
   onTake,
   onGiveBack,
+  onStop,
+  onUndo,
 }: {
   agent: string;
   holder: Holder | null;
@@ -24,6 +27,10 @@ export function AgentHold({
   idle?: { since?: number } | null;
   onTake?: () => void;
   onGiveBack?: () => void;
+  /** Takes the source back from the agent (the x on the pill). */
+  onStop?: () => void;
+  /** Gives it back to the agent, while the pill says it stopped. */
+  onUndo?: () => void;
 }) {
   if (!holder) return null;
   return (
@@ -32,15 +39,25 @@ export function AgentHold({
         <div aria-hidden className="hold-edge" data-idle={idle ? '' : undefined} data-off={holder.kind === 'you' ? '' : undefined} />
       )}
       <div className="absolute inset-x-0 bottom-2 flex justify-center">
-        <Label agent={agent} holder={holder} act={act} idle={idle} onTake={onTake} onGiveBack={onGiveBack} />
+        <Label
+          agent={agent}
+          holder={holder}
+          act={act}
+          idle={idle}
+          onTake={onTake}
+          onGiveBack={onGiveBack}
+          onStop={onStop}
+          onUndo={onUndo}
+        />
       </div>
     </div>
   );
 }
 
-function Label({ agent, holder, act, idle, onTake, onGiveBack }: Parameters<typeof AgentHold>[0] & { holder: Holder }) {
+function Label({ agent, holder, act, idle, onTake, onGiveBack, onStop, onUndo }: Parameters<typeof AgentHold>[0] & { holder: Holder }) {
   const name = useNameOf()(agent);
-  const warn = holder.kind === 'password';
+  const warn = holder.kind === 'password' || holder.kind === 'login';
+  const stoppable = onStop && (holder.kind === 'agent' || holder.kind === 'login');
   return (
     <span
       role="status"
@@ -48,11 +65,32 @@ function Label({ agent, holder, act, idle, onTake, onGiveBack }: Parameters<type
         warn ? 'border-warning/50' : 'border-border'
       }`}
     >
-      {holder.kind === 'agent' && (
+      {(holder.kind === 'agent' || holder.kind === 'login') && (
         <>
-          <Mark who={agent} size={16} />
-          <span className="font-medium text-accent">{name}</span>
-          <span className="pr-1 text-muted">{idle ? <Idle since={idle.since} /> : act}</span>
+          <AgentLink who={agent} mine={false} className="flex items-center gap-1.5">
+            <Mark who={agent} size={16} />
+            <span className="font-medium text-accent">{name}</span>
+          </AgentLink>
+          {holder.kind === 'login' ? (
+            <span className="flex items-center gap-1 pr-1 font-medium text-warning-text">
+              <KeyRound size={12} aria-hidden />
+              Log in
+            </span>
+          ) : (
+            <span className="pr-1 text-muted">{idle ? <Idle since={idle.since} /> : <Act act={act} />}</span>
+          )}
+        </>
+      )}
+      {holder.kind === 'stopped' && (
+        <>
+          <span className="font-medium text-fg">{name}</span>
+          <span className="text-muted">stopped using this tab</span>
+          {onUndo && (
+            <button type="button" onClick={onUndo} className="flex items-center gap-1 rounded-full px-1.5 py-0.5 text-fg hover:bg-hover">
+              <Undo2 size={12} aria-hidden />
+              Undo
+            </button>
+          )}
         </>
       )}
       {holder.kind === 'you' && (
@@ -85,6 +123,16 @@ function Label({ agent, holder, act, idle, onTake, onGiveBack }: Parameters<type
           Take over
         </button>
       )}
+      {stoppable && (
+        <button
+          type="button"
+          aria-label={`Stop ${name}`}
+          onClick={onStop}
+          className="grid size-5 place-items-center rounded-full text-muted hover:bg-hover hover:text-fg"
+        >
+          <X size={12} aria-hidden />
+        </button>
+      )}
       {holder.kind === 'you' && onGiveBack && (
         <button type="button" onClick={onGiveBack} className="flex items-center gap-1 rounded-full px-1.5 py-0.5 text-fg hover:bg-hover">
           <Undo2 size={12} aria-hidden />
@@ -97,7 +145,7 @@ function Label({ agent, holder, act, idle, onTake, onGiveBack }: Parameters<type
 
 /** What the label calls the agent's last act; unknown acts read as using it. */
 const ACT: Record<string, string> = {
-  button: 'pressing a button',
+  button: 'pressing',
   click: 'clicking',
   download: 'downloading',
   drag: 'dragging',
@@ -114,6 +162,21 @@ const ACT: Record<string, string> = {
   upload: 'uploading',
 };
 export const actWord = (act: string | undefined) => (act && ACT[act]) || 'using it';
+
+const KEYS = new Set(['typing', 'selecting', 'pressing']);
+const WHEEL = new Set(['scrolling', 'rotating', 'swiping', 'dragging']);
+
+/** The agent's current act (its word from actWord): the icon of what it uses (pointer, keyboard, mouse) and the word, in a slot of one width so the pill does not jump. */
+function Act({ act }: { act: string | undefined }) {
+  const word = act ?? 'using it';
+  const Icon = KEYS.has(word) ? Keyboard : WHEEL.has(word) ? Mouse : MousePointer2;
+  return (
+    <span className="flex items-center gap-1">
+      <Icon size={12} aria-hidden />
+      <span className="inline-block w-16 truncate">{word}</span>
+    </span>
+  );
+}
 
 /** Idle once `ms` passed since the last act at `at` (null: none yet, not idle). */
 export function useIdleSince(at: number | null, ms: number): { since: number } | null {

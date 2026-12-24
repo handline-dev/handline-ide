@@ -20,6 +20,7 @@ import { useCanBringHere, useOpenHere } from '#src/tools/bringHere.ts';
 import { RemoteWhere } from '#src/tools/RemoteWhere.tsx';
 import { IconButton } from '#src/ui/IconButton.tsx';
 import { actWord, AgentHold, type Holder } from '#src/ui/AgentHold.tsx';
+import { useStopUse } from '#src/tools/useStopUse.ts';
 
 export const WORD: Record<ScreenSource, string> = { browser: 'Browser', sim: 'Simulator', window: 'Window' };
 
@@ -109,6 +110,8 @@ function Source({
   useEffect(() => {
     if (passkey) toast("Passkey can't be used here");
   }, [passkey]);
+  const stopUse = useStopUse(agent, source);
+  const login = useScreens(agent).find((s) => s.source === source)?.needs === 'login';
   const who: Holder | null =
     w.failed === SAME_NETWORK_ONLY || !w.frame
       ? null
@@ -116,7 +119,8 @@ function Source({
         ? { kind: 'you' }
         : other
           ? { kind: 'person', name: holder.name }
-          : { kind: 'agent' };
+          : { kind: login ? 'login' : 'agent' };
+  const shown: Holder | null = stopUse.stopped ? { kind: 'stopped' } : who;
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col">
       {page ? (
@@ -154,7 +158,15 @@ function Source({
           take={takeIt}
           locked={other}
           hold={
-            <AgentHold agent={agent} holder={who} act={actWord(w.action?.kind)} idle={inUse ? null : {}} onTake={() => void takeIt()} />
+            <AgentHold
+              agent={agent}
+              holder={shown}
+              act={actWord(w.action?.kind)}
+              idle={inUse ? null : {}}
+              onTake={() => void takeIt()}
+              onStop={stopUse.stop}
+              onUndo={stopUse.undo}
+            />
           }
         />
       </div>

@@ -33,7 +33,7 @@ function useActivity(key: string): Activity | null {
 
 /** An agent's face or name, or both: a click brings up its workspace, as its sidebar row does (Cmd opens its chat in a tab, a drag
  *  places it). Inside a clickable card it takes the click for itself. A person's is not a link. */
-function AgentLink({ who: key, mine, className, children }: { who: string; mine: boolean; className: string; children: ReactNode }) {
+export function AgentLink({ who: key, mine, className, children }: { who: string; mine: boolean; className: string; children: ReactNode }) {
   const who = useOwnerOf()(key);
   const agent = useAgents().data?.agents.some((a) => a.key === who) ?? false;
   // Gone to in the cluster the face is drawn in: a joined one's agent key carries it.
