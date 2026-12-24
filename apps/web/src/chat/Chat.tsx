@@ -51,7 +51,6 @@ import { CornerDownRight, FoldVertical, Monitor, Square, SquareTerminal, X } fro
 import { ChatSkeleton } from '#src/chat/ChatSkeleton.tsx';
 import { Opening } from '#src/chat/Opening.tsx';
 import { Composer } from '#src/chat/Composer.tsx';
-import { ScreenRow, useLiveScreen } from '#src/chat/agent/ScreenRow.tsx';
 import { ConnectStrip } from '#src/chat/ConnectStrip.tsx';
 import { SeatWait } from '#src/chat/agent/SeatWait.tsx';
 import { LoginCard } from '#src/usage/LoginNeed.tsx';
@@ -107,7 +106,6 @@ export function Chat({ agent }: { agent: string }) {
     { name: 'screen', hint: 'Open the screen beside', icon: <Monitor size={14} />, run: () => openTab('screen', 'side') },
   ];
   useScreenBeside(agent, openTab);
-  const live = useLiveScreen(agent);
   useWebTabBeside(agent, openTab);
   const [draft, setDraft] = useDraft(agent);
   const attach = useAttachments(agent);
@@ -149,86 +147,87 @@ export function Chat({ agent }: { agent: string }) {
   };
   return (
     // Files dropped anywhere on the chat go with the next message.
-    <FileDropArea take={attach.add} className="flex min-h-0 min-w-0 flex-1 flex-col">
-      {served || read.status === 'ready' ? (
-        <Boundary
-          loading={loading}
-          failed={(retry, busy) => (
-            <Shell>
-              <LoadFailed what="Chat" retry={retry} busy={busy} layout="page" className="mx-auto" />
-            </Shell>
-          )}
-        >
-          <MarkReply.Provider value={{ marked: attach.marked, label: 'Add to reply' }}>
-            <Stream ref={stream} agent={agent} onReply={(r) => setReply(r)} onQuestionAway={setQuestionAway} />
-          </MarkReply.Provider>
-        </Boundary>
-      ) : read.status === 'error' ? (
-        <Shell>
-          <LoadFailed what="Chat" retry={read.refetch} error={read.error} layout="page" className="mx-auto" />
-        </Shell>
-      ) : (
-        loading
-      )}
-      <Page>
-        {/* Outside the stream's loading and failure, so its button is there whatever the chat shows. */}
-        <HoldCard agent={agent} />
-        <SwitchWait agent={agent} />
-        {row?.seat_wait && row.seat_wait !== 'no_account' ? (
-          <SeatWait agent={row} wait={row.seat_wait} />
+    <div className="flex min-h-0 min-w-0 flex-1">
+      <FileDropArea take={attach.add} className="flex min-h-0 min-w-0 flex-1 flex-col">
+        {served || read.status === 'ready' ? (
+          <Boundary
+            loading={loading}
+            failed={(retry, busy) => (
+              <Shell>
+                <LoadFailed what="Chat" retry={retry} busy={busy} layout="page" className="mx-auto" />
+              </Shell>
+            )}
+          >
+            <MarkReply.Provider value={{ marked: attach.marked, label: 'Add to reply' }}>
+              <Stream ref={stream} agent={agent} onReply={(r) => setReply(r)} onQuestionAway={setQuestionAway} />
+            </MarkReply.Provider>
+          </Boundary>
+        ) : read.status === 'error' ? (
+          <Shell>
+            <LoadFailed what="Chat" retry={read.refetch} error={read.error} layout="page" className="mx-auto" />
+          </Shell>
         ) : (
-          <>
-            <AskPins agent={agent} />
-            {row?.needs_login &&
-              (row.needs_login.accounts.length ? (
-                <LoginCard need={row.needs_login} agent={tagOf(agent)} />
-              ) : (
-                <ConnectStrip agent={agent} name={row.name} need={row.needs_login} />
-              ))}
-            <div {...{ [TYPED]: '' }} className="contents">
-              <Composer
-                agent={agent}
-                draft={draft}
-                setDraft={setDraft}
-                attach={attach}
-                leading={
-                  <>
-                    <ModelChip agent={agent} />
-                    <AgentSettingsButton agent={agent} />
-                  </>
-                }
-                trailing={<ContextRing agent={agent} />}
-                running={running}
-                onStop={stop}
-                commands={commands}
-                focusOn={reply}
-                placeholder={answers ? `Answer ${tagOf(agent)}…` : undefined}
-                above={
-                  alongside.length || reply || (asking && questionAway) || live ? (
-                    <>
-                      {live && <ScreenRow agent={agent} screen={live} />}
-                      {asking && questionAway && <AnsweringLine agent={agent} onJump={() => stream.current?.toQuestion()} />}
-                      {alongside.length > 0 && <AlongsideStrip running={alongside} />}
-                      {reply && (
-                        <div role="status" className="flex min-w-0 items-center gap-1.5 text-xs text-muted">
-                          <CornerDownRight size={14} className="shrink-0" />
-                          <span className="min-w-0 flex-1 truncate">Replying to: {preview(reply.quote ?? reply.text)}</span>
-                          <IconButton className="size-6!" label="Drop the reply" onClick={() => setReply(null)}>
-                            <X size={14} />
-                          </IconButton>
-                        </div>
-                      )}
-                    </>
-                  ) : null
-                }
-                onSend={sendMessage}
-              />
-            </div>
-          </>
+          loading
         )}
-        <StatusLine agent={agent} />
-      </Page>
-    </FileDropArea>
+        <Page>
+          {/* Outside the stream's loading and failure, so its button is there whatever the chat shows. */}
+          <HoldCard agent={agent} />
+          <SwitchWait agent={agent} />
+          {row?.seat_wait && row.seat_wait !== 'no_account' ? (
+            <SeatWait agent={row} wait={row.seat_wait} />
+          ) : (
+            <>
+              <AskPins agent={agent} />
+              {row?.needs_login &&
+                (row.needs_login.accounts.length ? (
+                  <LoginCard need={row.needs_login} agent={tagOf(agent)} />
+                ) : (
+                  <ConnectStrip agent={agent} name={row.name} need={row.needs_login} />
+                ))}
+              <div {...{ [TYPED]: '' }} className="contents">
+                <Composer
+                  agent={agent}
+                  draft={draft}
+                  setDraft={setDraft}
+                  attach={attach}
+                  leading={
+                    <>
+                      <ModelChip agent={agent} />
+                      <AgentSettingsButton agent={agent} />
+                    </>
+                  }
+                  trailing={<ContextRing agent={agent} />}
+                  running={running}
+                  onStop={stop}
+                  commands={commands}
+                  focusOn={reply}
+                  placeholder={answers ? `Answer ${tagOf(agent)}…` : undefined}
+                  above={
+                    alongside.length || reply || (asking && questionAway) ? (
+                      <>
+                        {asking && questionAway && <AnsweringLine agent={agent} onJump={() => stream.current?.toQuestion()} />}
+                        {alongside.length > 0 && <AlongsideStrip running={alongside} />}
+                        {reply && (
+                          <div role="status" className="flex min-w-0 items-center gap-1.5 text-xs text-muted">
+                            <CornerDownRight size={14} className="shrink-0" />
+                            <span className="min-w-0 flex-1 truncate">Replying to: {preview(reply.quote ?? reply.text)}</span>
+                            <IconButton className="size-6!" label="Drop the reply" onClick={() => setReply(null)}>
+                              <X size={14} />
+                            </IconButton>
+                          </div>
+                        )}
+                      </>
+                    ) : null
+                  }
+                  onSend={sendMessage}
+                />
+              </div>
+            </>
+          )}
+          <StatusLine agent={agent} />
+        </Page>
+      </FileDropArea>
+    </div>
   );
 }
 

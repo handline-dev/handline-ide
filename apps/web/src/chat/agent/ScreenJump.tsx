@@ -1,8 +1,8 @@
 // Under the message box: what the agent is looking at (its browser, simulator, the window it captured), each a click away.
 import { hostOf } from '@handline/app-core/shared';
-import { useAgents, useRead, useReadScreenPicture, useWrite } from '@handline/app-data';
+import { useAgents, useRead, useReadScreenPicture, useScreen, useWrite } from '@handline/app-data';
 import type { AgentScreen, ScreenSource } from '@handline/client';
-import { AppWindow, ChevronDown, Globe, LoaderCircle, Monitor, Smartphone, X } from 'lucide-react';
+import { AppWindow, ChevronDown, Globe, KeyRound, LoaderCircle, Monitor, Smartphone, X } from 'lucide-react';
 import { useEffect, useState, type MouseEvent, type ReactNode } from 'react';
 import { chip } from '#src/chat/agent/menuParts.tsx';
 import { webOf } from '#src/layout/kinds.tsx';
@@ -14,6 +14,7 @@ import { useWebTabsHere } from '#src/tools/webHere.ts';
 import { webAsked } from '#src/tools/webPages.tsx';
 import { WORD } from '#src/tools/ScreenTab.tsx';
 import { Popover } from '#src/ui/Popover.tsx';
+import { actWord } from '#src/ui/AgentHold.tsx';
 import { blobOf } from '#src/ui/blob.ts';
 import { IconButton } from '#src/ui/IconButton.tsx';
 import { toast } from '#src/ui/toast.tsx';
@@ -118,6 +119,7 @@ function Opener({
             },
           }
         : tab;
+  if (screen.in_use && screen.source !== 'window') return <LiveChip agent={agent} screen={screen} className={className} tab={tab} />;
   return (
     <span className="flex min-w-0 items-center gap-1">
       <button type="button" {...props} className={className} title={screen.url}>
@@ -127,6 +129,42 @@ function Opener({
       </button>
       <CloseScreen agent={agent} source={screen.source} />
     </span>
+  );
+}
+
+/** The screen the agent uses now, as its chip: a tiny live picture, the screen's name and what the agent is doing; yellow with the login it
+ *  waits for. A click opens the screen as its own tab (or brings it up); Option-click opens it beside, and the chip drags like any tab. */
+function LiveChip({
+  agent,
+  screen,
+  className,
+  tab,
+}: {
+  agent: string;
+  screen: AgentScreen;
+  className: string;
+  tab: ReturnType<typeof useOpenable>;
+}) {
+  const { frame, action } = useScreen(agent, screen.source);
+  const login = screen.needs === 'login';
+  return (
+    <button type="button" {...tab} className={`${className} ${login ? 'text-warning-text' : ''}`}>
+      {frame ? (
+        <img
+          alt=""
+          draggable={false}
+          src={`data:image/jpeg;base64,${frame.data}`}
+          className="h-4 w-auto shrink-0 rounded-xs border border-border"
+        />
+      ) : (
+        <Smartphone size={13} className="shrink-0" />
+      )}
+      <span className="max-w-40 truncate">{screenName(screen)}</span>
+      <span className={`flex items-center gap-1 ${login ? 'font-medium' : 'text-muted'}`}>
+        {login && <KeyRound size={12} aria-hidden />}
+        {login ? 'Needs you: log in' /* copy-ok: the owner-approved words */ : `· ${actWord(action?.kind)}`}
+      </span>
+    </button>
   );
 }
 

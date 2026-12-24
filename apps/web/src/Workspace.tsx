@@ -4,7 +4,7 @@ import { useTabKeys } from '#src/layout/tabKeys.ts';
 import { useShortcut } from '#src/ui/shortcut.ts';
 import { useFloor } from '#src/ui/layers.tsx';
 import { useAgents, useTagOf, useWrite } from '@handline/app-data';
-import { helperLabel, joinedLabel } from '#src/layout/tabTitles.tsx';
+import { helperLabel, joinedLabel, screenLabel } from '#src/layout/tabTitles.tsx';
 import { PaneAgent, PaneFocused, setShownWorkspace, TabClose, ShownTabs, type How } from '#src/layout/openTab.tsx';
 import { useDropTarget } from '#src/ui/dropTarget.tsx';
 import { useCallback, useContext, useEffect, useRef, useState, type DragEvent, type ReactNode } from 'react';
@@ -188,7 +188,7 @@ function PaneView({
             tabs={pane.tabs.map((t, i) => ({
               ...t,
               title: t.opens ? titles[i] : t.title,
-              ...(joinedLabel(t.opens) ?? helperLabel(t.opens, t.opens ? titles[i] : t.title)),
+              ...(joinedLabel(t.opens) ?? screenLabel(t.opens) ?? helperLabel(t.opens, t.opens ? titles[i] : t.title)),
               icon: iconFor?.(t.opens) ?? iconOf(t.opens),
               mark: <TabHold tab={t.id} opens={t.opens} agent={agent} />,
               dot: t.id === pane.active ? null : dotOf(t.opens, who),

@@ -1,7 +1,9 @@
 // A tab's title where it needs more than its kind's label: a joined cluster's agents by that cluster's names, a helper with its badge.
 import { useNameOf, useTagOf } from '@handline/app-data';
-import { InCluster, splitSpace } from '#src/connection/clusters.tsx';
-import { labelOf } from '#src/layout/kinds.tsx';
+import { InCluster, spaceOf, splitSpace } from '#src/connection/clusters.tsx';
+import { labelOf, ownedBy } from '#src/layout/kinds.tsx';
+import { screenName } from '#src/chat/agent/ScreenJump.tsx';
+import { useLiveScreen } from '#src/chat/agent/ScreenRow.tsx';
 import { HelperTag } from '#src/ui/HelperTag.tsx';
 
 /** A joined cluster's tab (`@<cluster>/<opens>`) is named with that cluster's agents, as the sidebar names them. */
@@ -32,4 +34,15 @@ function HelperTitle({ agent, title }: { agent: string; title: string }) {
 function JoinedTitle({ opens }: { opens: string }) {
   const nameOf = useTagOf();
   return <>{labelOf(opens, nameOf)}</>;
+}
+
+/** An agent's screen tab is named by the screen it shows (the device), as its chip under the message box names it. */
+export function screenLabel(opens: string | undefined) {
+  const { cluster, agent: inner } = splitSpace(opens ?? '');
+  const own = ownedBy(inner);
+  return own?.kind === 'screen' ? { label: <ScreenTitle agent={spaceOf(cluster, own.agent)} /> } : null;
+}
+function ScreenTitle({ agent }: { agent: string }) {
+  const screen = useLiveScreen(agent);
+  return <>{screen ? screenName(screen) : 'Agent screen'}</>;
 }
