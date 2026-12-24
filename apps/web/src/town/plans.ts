@@ -163,10 +163,7 @@ function ringsLayout(big: Item[], small: Item[], count: 1 | 2): Layout {
       band: { x: x - P, y: r0.y + OUTER, w: ROAD + 2 * P, h: r0.h - 2 * OUTER },
     });
   const plan: Plan = {
-    kind: 'street',
     street: { ...top, extra: [low, ...cross] },
-    rings: [],
-    rounds: [],
     zebras,
     paved: pavings.flatMap((p) => p.laid),
     promenades: pavings.map((p) => p.promenade),
@@ -246,12 +243,8 @@ function streetLayout(big: Item[], small: Item[]): Layout {
   const bottom = 22;
   spine.push(...paved);
   for (let lx = 6; lx < sq.x - 7; lx += 10) lamps.push({ x: lx, y: 11.5 });
-  const rounds: Plan['rounds'] = [];
   const plan: Plan = {
-    kind: 'street',
-    rings: [],
     street: { road, band },
-    rounds,
     zebras,
     paved,
     promenades: [],

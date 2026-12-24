@@ -57,7 +57,7 @@ export type Town = {
 /** The city laid out again only when its layout, its windows or its mailbox's flag change. */
 export function useCity(city: City, live: Live): Town {
   const lots = city.lots.map((l) => `${l.key}:${l.x}:${l.y}:${l.turn}:${l.w}:${l.h}:${l.empty}:${l.seats.join(',')}`).join(' ');
-  const sig = `${city.w}x${city.h} ${city.site.x}:${city.site.y} ${lots} ${city.paths.length} ${city.plan.kind} ${live.mail}`;
+  const sig = `${city.w}x${city.h} ${city.site.x}:${city.site.y} ${lots} ${city.paths.length} ${live.mail}`;
   const lay = () => ({ sig, city, live });
   const [laid, setLaid] = useState(lay);
   if (laid.sig !== sig) setLaid(lay());

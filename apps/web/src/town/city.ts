@@ -71,13 +71,8 @@ export type Round = Area & { r: number };
 /** A ring road: the outer pavement's rounded rectangle, and how wide the pavement outside the road, the road and the pavement inside it are. */
 export type Ring = Round & { outer: number; road: number; inner: number };
 export type Plan = {
-  kind: 'street' | 'ring' | 'eight';
-  /** The road loops: one for a ring, two side by side for an eight. */
-  rings: Ring[];
   /** The street: its road, and the pavement band round it. */
   street?: { road: Area; band: Area; extra?: { road: Area; band: Area }[] };
-  /** Roundabouts: centre, the radius of the road's outer edge, and what stands on the island. */
-  rounds: { x: number; y: number; r: number; island: 'fountain' | 'clock' }[];
   zebras: Area[];
   /** Pavement laid over the grass, drawn after the layers. */
   paved: Area[];
