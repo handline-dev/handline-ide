@@ -31,17 +31,19 @@ export function SettingsStack() {
         contentStyle: { backgroundColor: ground },
         headerStyle: { backgroundColor: ground },
         headerShadowVisible: false,
-        headerTintColor: theme.link,
+        headerTintColor: theme.ink,
+        headerBackButtonDisplayMode: 'minimal',
+        headerTitleAlign: 'center',
       }}
     >
       <Stack.Screen name="Home" component={Settings} options={{ headerShown: false }} />
-      <Stack.Screen name="You" component={YouScreen} options={{ headerBackTitle: 'Settings', title: 'You' }} />
-      <Stack.Screen name="People" component={PeopleScreen} options={{ headerBackTitle: 'Settings', title: 'People' }} />
-      <Stack.Screen name="Devices" component={DevicesScreen} options={{ headerBackTitle: 'Settings', title: 'Devices' }} />
+      <Stack.Screen name="You" component={YouScreen} options={{ title: 'You' }} />
+      <Stack.Screen name="People" component={PeopleScreen} options={{ title: 'People' }} />
+      <Stack.Screen name="Devices" component={DevicesScreen} options={{ title: 'Devices' }} />
       <Stack.Screen
         name="Account"
         component={AccountScreen}
-        options={({ route }) => ({ headerBackTitle: 'Settings', headerTitle: () => <AccountTitle name={route.params.account} /> })}
+        options={({ route }) => ({ headerTitle: () => <AccountTitle name={route.params.account} /> })}
       />
     </Stack.Navigator>
   );
