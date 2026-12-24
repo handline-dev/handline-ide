@@ -60,7 +60,7 @@ export function BringStep({ onPass }: { onPass: () => void }) {
   };
   return (
     <StepView
-      title="Bring your setup"
+      title="Import from Claude Code / Codex"
       skip={pass}
       primary={{
         label: 'Bring',

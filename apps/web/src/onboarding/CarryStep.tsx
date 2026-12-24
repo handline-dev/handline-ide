@@ -9,11 +9,8 @@ import { Spinner } from '#src/ui/Loading.tsx';
 /** The carry workspace.create takes. */
 export type Carry = { chats: string[]; team: boolean };
 
-/** `12-17`: the month and the day a chat was last worked on. */
-const dayOf = (at: string) => {
-  const d = new Date(at);
-  return `${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-};
+/** `Nov 17`: the month and the day a chat was last worked on. */
+const dayOf = (at: string) => new Date(at).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
 
 type Props = {
   /** The folder's path, and the name it is shown by. */
@@ -82,7 +79,7 @@ export function CarryStep({ path, name, onBack, inWindow = false, onSkip, onGo, 
               <span className="truncate text-sm text-fg">{c.title ?? 'Untitled chat'}</span>
               {c.branch && <span className="truncate text-xs text-muted">{c.branch}</span>}
             </span>
-            <span className="shrink-0 text-xs text-muted">{dayOf(c.last_at)}</span>
+            <span className="shrink-0 text-xs text-muted">{c.carry ? dayOf(c.last_at) : `${dayOf(c.last_at)} · Too old`}</span>
           </label>
         ))}
       </div>

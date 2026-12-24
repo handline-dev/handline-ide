@@ -96,9 +96,10 @@ export function AccountsTab({ focus }: { focus?: string }) {
           <div className="flex flex-col border-t border-border">
             {q.isPending && <RowsLoading rows={6} />}
             {q.isError && <LoadFailed what="Accounts" retry={q.refetch} error={q.error} busy={q.isFetching} />}
+            {q.isSuccess && !accounts.length && <p className="px-4 py-3 text-sm text-muted">No AI accounts yet</p>}
             <AccountCards accounts={accounts} cards={cards} />
           </div>
-          <PlacementSetting />
+          {accounts.length > 1 && <PlacementSetting />}
         </div>
       </Page>
     </ScrollFade>

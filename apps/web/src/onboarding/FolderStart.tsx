@@ -26,7 +26,8 @@ const SHOWN = 4;
 type Pick = { kind: 'folder'; path: string } | { kind: 'clone' } | { kind: 'empty' };
 type Folder = { path: string; name: string; sessions: number };
 
-export function FolderStart() {
+/** `onLater`: leaves the pane when git is missing, so the app is not held until it is installed. */
+export function FolderStart({ onLater }: { onLater?: () => void }) {
   const recent = useRead('repos.recent', {});
   const place = useMasterWord();
   const [chosen, setChosen] = useState<Folder[]>([]);
@@ -90,6 +91,11 @@ export function FolderStart() {
         <Button variant="primary" size="lg" icon={<Download />} className="w-full" busy={git.running} onClick={git.start}>
           Install git
         </Button>
+        {onLater && (
+          <Button variant="ghost" onClick={onLater}>
+            Not now
+          </Button>
+        )}
       </Pane>
     );
   return (

@@ -81,10 +81,10 @@ export function StatusRow() {
           title={wait ? wait.text : weekTitle(s.weeks)}
           className={`flex max-w-full min-w-0 items-center gap-1 pr-px tabular-nums hover:text-fg hover:underline ${warn ? 'text-warning-text' : ''}`}
         >
-          <Gauge size={14} className="shrink-0" />
+          {wait ? <TriangleAlert size={14} className="shrink-0" /> : <Gauge size={14} className="shrink-0" />}
           <span className="truncate">
             {wait
-              ? `Usage · ${wait.count === 1 ? '1 agent' : `${wait.count} agents`} waiting`
+              ? `${wait.count === 1 ? '1 agent waits' : `${wait.count} agents wait`}${why(wait.text)}`
               : pace === null
                 ? 'Usage'
                 : `Usage · ${pace.text}`}
@@ -100,6 +100,12 @@ export function StatusRow() {
     </div>
   );
 }
+
+/** What the daemon's line says the agents wait on ("2 agents wait for an account: a usage limit"), as ` · usage limit`. */
+const why = (line: string) => {
+  const reason = line.split(': ')[1]?.replace(/^a /, '');
+  return reason ? ` · ${reason}` : '';
+};
 
 /** The hover: a tool that runs short, else how much of its week each has left. */
 function weekTitle(weeks: ReturnType<typeof useStatusRow>['weeks']): string | undefined {
@@ -121,7 +127,7 @@ function Reason({ level, text, kind, machine }: { level: Level; text: string; ki
   const Icon = level === 'down' ? Unplug : TriangleAlert;
   const body = (
     <>
-      <Icon size={14} className="shrink-0 text-danger" />
+      <Icon size={14} className={`shrink-0 ${level === 'down' ? 'text-danger' : 'text-warning-text'}`} />
       <span className="truncate">{text}</span>
     </>
   );

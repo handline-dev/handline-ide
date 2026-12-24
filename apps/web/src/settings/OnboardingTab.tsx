@@ -50,7 +50,7 @@ export function OnboardingTab({ go }: { go: (s: Section) => void }) {
         )}
         {o.bringShown && (
           <Button icon={<Download />} onClick={bring}>
-            Bring your setup
+            Import from Claude Code / Codex
           </Button>
         )}
       </div>

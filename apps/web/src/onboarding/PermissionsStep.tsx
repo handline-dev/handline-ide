@@ -12,7 +12,6 @@ const ICONS: Record<Grant, ReactNode> = {
   screen: <Monitor size={16} />,
   accessibility: <MousePointerClick size={16} />,
 };
-const COUNT = ['None', 'One', 'Two', 'Three', 'Four'];
 
 export function PermissionsStep({ next }: { next: () => void }) {
   const grants = useMacGrants();
@@ -27,9 +26,8 @@ export function PermissionsStep({ next }: { next: () => void }) {
       <StepHead
         // eslint-disable-next-line handline/copy -- the owner-approved words
         title="Let your team work on this Mac"
-        line={`${COUNT[grants.asked.length] ?? grants.asked.length} Mac permissions, asked once`}
       />
-      <div className="flex w-full flex-col gap-2">
+      <div className="flex w-full flex-col">
         {grants.asked.map((g) => (
           <GrantRow key={g} grant={g} grants={grants} pending={pending(g)} walking={!!walk} />
         ))}
@@ -45,7 +43,7 @@ export function PermissionsStep({ next }: { next: () => void }) {
           </Button>
         ) : (
           <Button variant="primary" size="lg" icon={<ShieldCheck />} iconEnd className="w-full" onClick={() => void allowAll()}>
-            Allow all
+            {grants.missing.length === 1 ? `Allow ${GRANT_WORDS[grants.missing[0]].word}` : 'Allow all'}
           </Button>
         )}
         {!allOn &&
@@ -74,8 +72,8 @@ function GrantRow({ grant, grants, pending, walking }: { grant: Grant; grants: G
       .finally(() => setBusy(false));
   };
   return (
-    <div className="flex items-center gap-3 rounded-md border border-border px-3 py-2.5">
-      <span className="flex size-8 shrink-0 items-center justify-center rounded-md bg-selected text-accent">{ICONS[grant]}</span>
+    <div className="flex items-center gap-3 border-b border-border px-1 py-2.5 last:border-b-0">
+      <span className="flex size-8 shrink-0 items-center justify-center text-muted">{ICONS[grant]}</span>
       <span className="flex min-w-0 flex-1 flex-col">
         <span className="text-sm font-medium">{GRANT_WORDS[grant].word}</span>
         <span className="truncate text-xs text-muted">{GRANT_WORDS[grant].for}</span>

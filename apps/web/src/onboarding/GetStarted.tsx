@@ -4,6 +4,7 @@ import { Check, Circle } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useOnboarding } from '#src/onboarding/data/progress.ts';
 import type { ItemId } from '#src/onboarding/data/steps.ts';
+import { setAppMode } from '#src/layout/appMode.ts';
 import { openSettings } from '#src/settings/open.ts';
 import { editLook, useLook, useSetLook } from '#src/town/mode.tsx';
 
@@ -18,11 +19,11 @@ export function GetStarted() {
   const look = useLook();
   const save = useSetLook();
   if (!ob.shown) return null;
-  // The folder is picked in the main pane, which shows while it is not done; the others open where they are done.
+  // The folder is picked in the IDE's main pane, so from Town it switches there; the others open where they are done.
   const press: Record<ItemId, (() => void) | undefined> = {
-    folder: undefined,
+    folder: () => setAppMode('ide'),
     ai: () => openSettings({ section: 'accounts' }),
-    look: () => void editLook({ title: 'Your look', look, founder: true, save }),
+    look: () => void editLook({ title: 'Your name and look', look, founder: true, save }),
   };
   return (
     <section aria-label="Get started" className="-mx-2 flex shrink-0 flex-col gap-2 border-t border-border px-4 pt-3">

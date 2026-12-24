@@ -2,7 +2,7 @@
 // with no agent yet gets the folder pane instead.
 import { useAgents } from '@handline/app-data';
 import { Plus } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { askFocus } from '#src/chat/focusAsked.ts';
 import { goAgent } from '#src/layout/openTab.tsx';
 import { newWorkspace } from '#src/NewWorkspace.tsx';
@@ -17,13 +17,14 @@ export function EmptyTab({ items, onPick }: { items: Item[]; onPick: (kind: stri
   const none = list.isSuccess && !list.data.agents.length;
   // Someone on their own with no team yet is asked for its folder first.
   const own = useOnboarding().path === 'own';
+  const [later, setLater] = useState(false);
   const add = () =>
     void newWorkspace().then((made) => {
       if (!made) return;
       askFocus(made.lead);
       goAgent(made.lead);
     });
-  if (none && own) return <FolderStart />;
+  if (none && own && !later) return <FolderStart onLater={() => setLater(true)} />;
   return (
     <div className="m-auto flex max-h-full flex-col items-center gap-3 overflow-y-auto py-4">
       <div className="flex w-60 flex-col gap-2">

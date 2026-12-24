@@ -66,7 +66,7 @@ function GrantRow({ grant, grants, pending, walking }: { grant: Grant; grants: G
               </span>
             )}
             <Button busy={busy} disabled={walking} onClick={press}>
-              {grant === 'notifications' ? 'Allow' : 'Open'}
+              {grant === 'notifications' ? 'Allow' : 'Open System Settings'}
             </Button>
           </span>
         )

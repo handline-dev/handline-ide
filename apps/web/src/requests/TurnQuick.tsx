@@ -106,6 +106,7 @@ export function ProposalAnswers({
       {note?.words ? 'Deny with note' : 'Deny'}
     </Button>
   );
+  const verb = listed?.kind === 'run' ? 'Run' : 'Allow';
   const run = (
     <Button
       disabled={off || !listed || cannotAllow}
@@ -114,7 +115,7 @@ export function ProposalAnswers({
       onClick={() => void answer('approve')}
       icon={listed?.kind === 'run' ? <Play /> : <Check />}
     >
-      {note?.words ? 'Allow with note' : 'Allow'}
+      {note?.words ? `${verb} with note` : verb}
     </Button>
   );
   return runFirst ? (

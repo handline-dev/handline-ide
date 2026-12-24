@@ -28,7 +28,7 @@ export function MyLook({
   const standing = useFounder(founder, (me) => !!me && !me.moving && !me.seated);
   const look = useLook();
   const save = useSetLook();
-  const editMine = () => void editLook({ title: 'Your look', look, founder: true, save });
+  const editMine = () => void editLook({ title: 'Your name and look', look, founder: true, save });
   const button = useRef<HTMLButtonElement>(null);
   const mark = useRef<HTMLSpanElement>(null);
   const put = useEffectEvent(() => {

@@ -9,35 +9,17 @@ import { SettingsPage } from '#src/settings/SettingsPage.tsx';
 import { Button } from '#src/ui/Button.tsx';
 import { Toggle } from '#src/ui/Toggle.tsx';
 
-/** A sample notice per event, under its row; a setting with none (Sound) is how notices come, not when. */
-const SAMPLE: Record<string, readonly [string, string]> = {
-  push_allow: ['Allow a command · shop', 'api: Add the refund endpoint'],
-  push_decide: ['Decide · shop', 'lead: Which payment provider first?'],
-  push_review: ['Review · shop', 'web: Fix the cart overflow on phones'], // copy-ok: a sample task title
-  push_done: ['Done · shop', 'web: Fix the cart overflow on phones'], // copy-ok: a sample task title
-  push_by_hand: ['Do by hand · shop', 'api: Log in to the payment dashboard'], // copy-ok: a sample task title
-};
+/** The settings that say when a notice is raised; the others are how notices come (Sound). */
+const EVENTS = new Set(['push_allow', 'push_decide', 'push_review', 'push_done', 'push_by_hand']);
 
 type Switch = {
-  k: { key: string; title: string; sample?: readonly [string, string] };
+  k: { key: string; title: string };
   on: boolean;
   busy: boolean;
   set: (on: boolean) => void;
 };
 const SWITCH = ({ k, on, busy, set }: Switch) => (
-  <Setting
-    key={k.key}
-    title={k.title}
-    note={
-      k.sample && (
-        <>
-          {k.sample[0]}
-          <br />
-          {k.sample[1]}
-        </>
-      )
-    }
-  >
+  <Setting key={k.key} title={k.title}>
     <Toggle label={k.title} on={on} disabled={busy} onChange={set} />
   </Setting>
 );
@@ -50,7 +32,7 @@ export function NotificationsTab() {
   const rows = items.filter((s) => s.group === 'Notifications' && s.kind === 'bool');
   const row = (s: SettingItem) =>
     SWITCH({
-      k: { key: s.key, title: s.label, sample: SAMPLE[s.key] },
+      k: { key: s.key, title: s.label },
       on: valueOf(s) !== false,
       busy,
       set: (on) => save.mutate({ key: s.key, value: on }),
@@ -64,9 +46,9 @@ export function NotificationsTab() {
   };
   return (
     <SettingsPage keep="settings-notifications" title="Notifications">
-      <Block title="Tell me when">{rows.filter((s) => SAMPLE[s.key]).map(row)}</Block>
+      <Block title="Tell me when">{rows.filter((s) => EVENTS.has(s.key)).map(row)}</Block>
       <Block title="How">
-        {rows.filter((s) => !SAMPLE[s.key]).map(row)}
+        {rows.filter((s) => !EVENTS.has(s.key)).map(row)}
         <Setting title="Test notification">
           <div className="flex gap-2">
             {o.notify === 'default' && (
