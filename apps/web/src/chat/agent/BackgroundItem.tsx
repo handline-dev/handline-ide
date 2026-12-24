@@ -1,14 +1,15 @@
 import { useNow } from '@handline/app-react';
 import { useRead, useWrite } from '@handline/app-data';
 import type { AgentJob, AgentView } from '@handline/client';
-import { Bot, ChevronRight, CircleStop, Eye, Layers, Terminal } from 'lucide-react';
+import { Bot, CircleStop, Eye, Layers, Terminal } from 'lucide-react';
 import { Spinner } from '#src/ui/Loading.tsx';
-import { useState, type ReactNode, type RefObject } from 'react';
+import { useState, type ReactNode } from 'react';
 import { chip } from '#src/chat/agent/menuParts.tsx';
 import { agoOrDate } from '@handline/app-core/shared';
 import { useKeepPlace } from '#src/ui/Disclosure.tsx';
-import { Unfold } from '#src/ui/Grow.tsx';
-import { HoverCard } from '#src/ui/HoverCard.tsx';
+import { PopRow } from '#src/chat/agent/PopRow.tsx';
+import { Popover } from '#src/ui/Popover.tsx';
+import { CommandBox } from '#src/chat/agent/CommandBox.tsx';
 import { IconButton } from '#src/ui/IconButton.tsx';
 import { toastFailed } from '#src/ui/toastFailed.ts';
 import { uuid } from '#src/ui/uuid.ts';
@@ -46,13 +47,13 @@ function JobPanel({ agent, fallback }: { agent: string; fallback: Job[] }) {
   const [open, setOpen] = useState<string | null>(null);
   const keep = useKeepPlace(open);
   // a shell that just ended can leave the chip a moment behind
-  if (!data || data.jobs.length === 0)
+  if (!data || data.jobs.every((j) => j.server != null))
     return (
       <div className="p-1">
         <JobList jobs={fallback} />
       </div>
     );
-  const { jobs } = data;
+  const jobs = data.jobs.filter((j) => j.server == null);
   return (
     <>
       <ul className="max-h-80 divide-y divide-border overflow-y-auto">
@@ -89,7 +90,7 @@ function JobPanel({ agent, fallback }: { agent: string; fallback: Job[] }) {
   );
 }
 
-const stoppable = (job: AgentJob | undefined) => job?.type === 'shell' && job.id !== '';
+const stoppable = (job: AgentJob | undefined) => job?.stoppable === true && job.id !== '';
 
 const notStopped = (e: unknown) => toastFailed('Not stopped', e);
 
@@ -110,76 +111,41 @@ function JobRow({
 }) {
   const stop = useWrite('agent.job.stop', agent);
   const lines = (job.output ?? []).filter((l) => l.trim());
-  const name = <span className="min-w-0 truncate">{job.name}</span>;
   return (
-    <li className={`relative py-1.5 pr-2 pl-3 ${open ? 'bg-surface' : ''} ${lines.length ? 'hover:bg-hover/30' : ''}`}>
-      <div className="flex h-7 items-center gap-2 text-sm text-fg" title={job.name}>
-        <span className="shrink-0 text-muted">{kindIcon[job.type] ?? <Layers size={13} aria-label={job.type} />}</span>
-        {lines.length ? (
-          // its press area is the whole row, under Stop and the open log, whose text can be selected
-          <button
-            {...keep}
-            type="button"
-            aria-expanded={open}
-            onClick={onToggle}
-            className="flex min-w-0 flex-1 items-center gap-1.5 text-left outline-none after:absolute after:inset-0 focus-visible:after:ring-2 focus-visible:after:ring-accent focus-visible:after:ring-inset"
+    <PopRow
+      icon={kindIcon[job.type] ?? <Layers size={13} aria-label={job.type} />}
+      name={job.name}
+      since={job.started != null ? agoOrDate(new Date(job.started * 1000).toISOString(), now) : null}
+      open={open}
+      onToggle={onToggle}
+      keep={keep}
+      actions={
+        stoppable(job) && (
+          <IconButton
+            label="Stop"
+            busy={stop.isPending}
+            className="text-fg!"
+            onClick={() => stop.mutate({ agent, job: job.id, request_id: uuid() }, { onError: notStopped })}
           >
-            {name}
-            <ChevronRight size={13} className={`shrink-0 text-muted transition-transform ${open ? 'rotate-90' : ''}`} />
-          </button>
-        ) : (
-          <span className="flex min-w-0 flex-1">{name}</span>
-        )}
-        {job.started != null && (
-          <span className="shrink-0 text-xs text-muted tabular-nums">{agoOrDate(new Date(job.started * 1000).toISOString(), now)}</span>
-        )}
-        <span className="relative flex size-7 shrink-0">
-          {stoppable(job) && (
-            <IconButton
-              label="Stop"
-              busy={stop.isPending}
-              className="text-fg!"
-              onClick={() => stop.mutate({ agent, job: job.id, request_id: uuid() }, { onError: notStopped })}
-            >
-              <CircleStop size={14} />
-            </IconButton>
-          )}
-        </span>
-      </div>
-      {lines.length > 0 && (
-        <div className="pr-9 pl-5.25 font-mono text-xs text-muted">
-          <Unfold open={!open}>
-            <p className="truncate pb-1">{lines.at(-1)}</p>
-          </Unfold>
-          <Unfold open={open} className="relative flex flex-col gap-0.5 pb-1">
-            {lines.map((l, i) => (
-              <p key={i} className="wrap-break-word whitespace-pre-wrap [tab-size:2]">
-                {l}
-              </p>
-            ))}
-          </Unfold>
-        </div>
-      )}
-    </li>
+            <CircleStop size={14} />
+          </IconButton>
+        )
+      }
+    >
+      <CommandBox command={job.command ?? job.name} lines={lines} />
+    </PopRow>
   );
 }
 
 /** On the line under the message box: how many jobs run; a click opens them with their output and Stop. Nothing while none run. */
-export function BackgroundItem({
-  agent,
-  jobs,
-  over,
-}: {
-  agent: string;
-  jobs: Job[];
-  /** The line the chip is on: its card is as wide as that, which is as wide as the message box. */
-  over: RefObject<HTMLElement | null>;
-}) {
+export function BackgroundItem({ agent, jobs: all }: { agent: string; jobs: Job[] }) {
+  // a shell that runs a server shows and stops in the servers chip
+  const jobs = all.filter((j) => j.server == null);
   if (jobs.length === 0) return null;
   return (
-    <HoverCard
-      pin
-      over={over}
+    <Popover
+      side="top"
+      align="start"
       trigger={
         <button type="button" className={`${chip} shrink-0`}>
           <Layers size={13} className="shrink-0" />
@@ -190,7 +156,9 @@ export function BackgroundItem({
         </button>
       }
     >
-      <JobPanel agent={agent} fallback={jobs} />
-    </HoverCard>
+      <div className="-m-3 w-md">
+        <JobPanel agent={agent} fallback={jobs} />
+      </div>
+    </Popover>
   );
 }
