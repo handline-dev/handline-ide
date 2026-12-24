@@ -3,7 +3,7 @@
 import { useKept } from '@handline/app-react';
 import { useState, type ChangeEvent, type SubmitEvent } from 'react';
 import { shell } from '#src/shell.ts';
-import { ChevronRight, CircleAlert, ExternalLink, Laptop, Link2, LogOut, Mail } from 'lucide-react';
+import { ExternalLink, Laptop, Link2, LogOut, Mail } from 'lucide-react';
 import { HERE, lightDevice } from '#src/settings/data/litDevice.ts';
 import { openSettings } from '#src/settings/open.ts';
 import { spaceOf } from '#src/connection/clusters.tsx';
@@ -12,6 +12,7 @@ import { toast } from '#src/ui/toast.tsx';
 import { Refused } from '#src/ui/toastFailed.ts';
 import { useAction } from '#src/ui/Button.tsx';
 import { Input } from '#src/ui/Field.tsx';
+import { FailureCard } from '#src/ui/FailureCard.tsx';
 import { confirmAt } from '#src/ui/confirmAt.tsx';
 import { openModal } from '#src/ui/modal.tsx';
 import { StepModal } from '#src/ui/StepModal.tsx';
@@ -85,25 +86,6 @@ const FAILED_LINES: Record<string, string> = {
   'Main computer unavailable': "Couldn't reach the other Mac.", // copy-ok: one line per failure, the agreed card
 };
 
-/** A join that failed: a soft red card above the buttons; Details shows the raw message. */
-function JoinError({ line, details }: { line: string; details: string }) {
-  const [open, setOpen] = useState(false);
-  return (
-    // eslint-disable-next-line actions/alert -- the agreed design's in-sheet error card, which keeps what was typed
-    <div role="alert" className="flex flex-col gap-1 rounded-md border border-danger/30 bg-danger/10 px-3 py-2 text-sm text-danger">
-      <span className="flex items-center gap-2">
-        <CircleAlert size={14} className="shrink-0" />
-        <span className="flex-1">{line}</span>
-        <button type="button" onClick={() => setOpen(!open)} className="flex items-center gap-0.5 text-xs text-muted hover:text-fg">
-          Details
-          <ChevronRight size={12} className={open ? 'rotate-90' : ''} />
-        </button>
-      </span>
-      {open && <span className="break-words pl-6 text-xs text-muted">{details}</span>}
-    </div>
-  );
-}
-
 function JoinFlow({ link: given, close }: { link: string; close: () => void }) {
   const landOn = (c: { id: string; name: string }) => {
     close();
@@ -170,7 +152,7 @@ function JoinFlow({ link: given, close }: { link: string; close: () => void }) {
                 />
               </span>
               <LinkKind link={link} />
-              {failure !== null && <JoinError line={FAILED_LINES[failure] ?? FAILED_LINE} details={failure} />}
+              {failure !== null && <FailureCard failure={{ line: FAILED_LINES[failure] ?? FAILED_LINE, details: failure }} />}
             </form>
           ),
           next: {

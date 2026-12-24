@@ -204,6 +204,7 @@ const KEY_OWNERS = [
   'src/ui/keptScroll.ts',
   'src/ui/layers.tsx',
   'src/ui/modal.tsx',
+  'src/ui/PromptBody.tsx',
   'src/usage/AccountName.tsx',
   'src/usage/AccountParts.tsx',
   'src/usage/LoginSteps.tsx',

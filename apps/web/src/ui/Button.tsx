@@ -1,5 +1,6 @@
 import { useShortcutButton, type ShortcutId } from '#src/ui/shortcut.ts';
-import { toastFailed } from '#src/ui/toastFailed.ts';
+import { failureOf, toastFailed } from '#src/ui/toastFailed.ts';
+import type { Failure } from '#src/ui/FailureCard.tsx';
 import { Spinner } from '#src/ui/Loading.tsx';
 import { useRef, useState, type ComponentProps, type CSSProperties, type ReactNode } from 'react';
 
@@ -92,24 +93,28 @@ export function Button({
 }
 
 /** A call a button makes: `busy` while it runs, the refusal in words if it failed; `go` resolves true on success. A second `go` while
- *  one runs (Enter pressed twice) calls nothing and resolves false. */
-export function useAction() {
+ *  one runs (Enter pressed twice) calls nothing and resolves false. `inline`: a dialog or pane that draws `error` itself (a FailureCard
+ *  above its buttons) gets the refusal there and no toast; `clear` drops it when what was typed changes. */
+export function useAction({ inline = false }: { inline?: boolean } = {}) {
   const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<Failure | null>(null);
   const running = useRef(false);
   const go = async (call: () => Promise<unknown>): Promise<boolean> => {
     if (running.current) return false;
     running.current = true;
     setBusy(true);
+    setError(null);
     try {
       await call();
       return true;
     } catch (e) {
-      toastFailed('Not done', e);
+      if (inline) setError(failureOf(e));
+      else toastFailed('Not done', e);
       return false;
     } finally {
       running.current = false;
       setBusy(false);
     }
   };
-  return { busy, go };
+  return { busy, go, error, clear: () => setError(null) };
 }

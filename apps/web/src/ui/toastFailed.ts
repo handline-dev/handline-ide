@@ -20,9 +20,18 @@ export class Refused extends Error {
 export function failedLine(what: string, e: unknown): string {
   if (typeof e === 'string') return `${what}: ${e || 'no answer from Handline'}`; // useKeyed's refusal, already a sentence
   if (e instanceof Refused) return `${what}: ${e.message || 'no answer from Handline'}`;
+  // A plain Error was written by this app with its reason in it: it is said as it is, never as a dropped connection.
+  if (e instanceof Error && e.constructor === Error && e.message) return `${what}: ${e.message}`;
   const f = classify(e);
   const told = f.kind === 'refused' || f.kind === 'busy' || f.kind === 'not_served' || f.kind === 'not_found';
   return `${what}: ${told ? sentence(f) : 'no answer from Handline'}`;
+}
+
+/** A failure as a dialog or pane says it: the reason alone, with the full text for Details. */
+export function failureOf(e: unknown): { line: string; details?: string } {
+  const line = failedLine('', e).replace(/^: /, '');
+  const raw = e instanceof Error ? e.message : typeof e === 'string' ? e : undefined;
+  return { line, ...(raw && raw !== line ? { details: raw } : {}) };
 }
 
 export const toastFailed = (what: string, e: unknown, o: { ms?: number } = {}) => toast(failedLine(what, e), { tone: 'warning', ...o });

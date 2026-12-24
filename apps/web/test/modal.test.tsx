@@ -62,7 +62,7 @@ describe('modal', () => {
     expect(dialogs()).toHaveLength(0);
   });
 
-  it('confirm with a call stays open, its button busy, until the call answers; a refusal is a toast', async () => {
+  it('confirm with a call stays open, its button busy, until the call answers; a refusal is a card in it', async () => {
     let fail!: (e: Error) => void;
     let p!: Promise<boolean>;
     await act(async () => void (p = m.confirm({ title: 'Sure', run: () => new Promise((_, j) => (fail = j)) })));
@@ -74,12 +74,13 @@ describe('modal', () => {
     await act(async () => fail(new Error('no')));
     await flush();
     expect(dialogs()).toHaveLength(1);
-    expect(toast).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ tone: 'warning' }));
+    expect(toast).not.toHaveBeenCalled();
+    expect(document.querySelector('[role=alert]')?.textContent).toContain('no');
     await act(async () => button('Cancel').click());
     expect(await p).toBe(false);
   });
 
-  it('prompt with a call keeps its button busy until the call answers, and a refusal is a toast', async () => {
+  it('prompt with a call keeps its button busy until the call answers, and a refusal is a card in it', async () => {
     let fail!: (e: Error) => void;
     const sent: string[] = [];
     let p!: Promise<string | undefined>;
@@ -117,7 +118,8 @@ describe('modal', () => {
     await act(async () => fail(new Error('taken')));
     await flush();
     expect(dialogs()).toHaveLength(1);
-    expect(toast).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ tone: 'warning' }));
+    expect(toast).not.toHaveBeenCalled();
+    expect(document.querySelector('[role=alert]')?.textContent).toContain('taken');
     await act(async () => button('Cancel').click());
     expect(await p).toBeUndefined();
   });

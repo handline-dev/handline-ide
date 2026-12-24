@@ -1,4 +1,6 @@
 // An HR proposal read whole: what it does, who asked and why, each change, and Allow or Deny while it waits on the founder.
+import { useState } from 'react';
+import { FailureCard } from '#src/ui/FailureCard.tsx';
 import { Refs } from '#src/ui/refs.tsx';
 import { useDraft, usePending, useProposalNote, useProposals, useProposalWords, useRequests } from '@handline/app-data';
 import { NoteBox } from '#src/requests/NoteBox.tsx';
@@ -23,6 +25,7 @@ export function ProposalView({ id }: { id: number }) {
   // The answer buttons are the row's own, from the founder's turn for this proposal; once answered, a run says how it stands in its card instead.
   const turn = useRequests().turn.find((x) => x.source === 'proposal' && x.id === String(id));
   const [draft, setDraft] = useDraft(`proposal:${id}`);
+  const [refusal, setRefusal] = useState<string | null>(null);
   const answering = usePending('proposal.decide').some((w) => w.proposal === id);
   const note = useProposalNote(p);
   const end = p && p.kind !== 'run' ? runOutcome(p) : null;
@@ -40,6 +43,7 @@ export function ProposalView({ id }: { id: number }) {
       kind={p.kind}
       worktrees={worktreesOf(p, answers)}
       refusalOnRow
+      onRefused={setRefusal}
       place={p.hang?.place}
       note={{ words: draft.trim(), taken: () => setDraft('') }}
     />
@@ -93,6 +97,11 @@ export function ProposalView({ id }: { id: number }) {
           </section>
         </div>
       </div>
+      {asks && refusal && (
+        <div className="mx-auto w-full max-w-3xl px-6 pb-2">
+          <FailureCard failure={{ line: refusal }} />
+        </div>
+      )}
       {asks && p.kind !== 'secret' && <NoteBox words={draft} write={note ? undefined : setDraft} off={answering} answers={answerButtons} />}
     </div>
   );

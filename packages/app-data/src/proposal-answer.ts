@@ -58,12 +58,12 @@ export function useProposalNote(p: Proposal | undefined): string | undefined {
 }
 
 /** The answers of proposal `id`. An Allow names the subject the list showed; one refused as changed since leaves `changed` set until it is
- * opened and read. `noPlace` (a thing to hang has no free place) and `unread` (what it changes is not here yet) also hold Allow back.
+ * opened and read. `inline`: the pane says a refusal itself (from `answer`'s `said`), so the store raises no toast for it. `noPlace` (a thing to hang has no free place) and `unread` (what it changes is not here yet) also hold Allow back.
  * `asked` is an answer given anywhere, until the list shows it. `keptNote` gives the words of a refused answer. */
-export function useProposalAnswer(id: number, shownKind?: Proposal['kind']) {
+export function useProposalAnswer(id: number, shownKind?: Proposal['kind'], opts: { inline?: boolean } = {}) {
   const { daemon } = useData();
   const keyOf = (decision: Decision) => `${daemon}:${id}:${decision}`;
-  const decide = useWrite('proposal.decide');
+  const decide = useWrite('proposal.decide', undefined, opts);
   const listed = useProposals().data?.proposals.find((x) => x.id === id);
   const unread = useProposalText(listed).text !== 'read';
   const reviewUnread = (listed?.kind ?? shownKind) === 'preferences' && (!listed || unread);

@@ -53,7 +53,7 @@ export function createParams(f: NewAgentFields, workspace: string) {
 
 /** The form for a new agent in workspace and its Create: `onCreated` hears of the operation the daemon started and the name it makes. */
 export function useNewAgentForm(workspace: string, onCreated: (operation: string, name: string) => void) {
-  const create = useWrite('agent.create');
+  const create = useWrite('agent.create', undefined, { inline: true }); // the form says a refusal itself
   const [f, setF] = useState<NewAgentFields>(EMPTY_AGENT_FIELDS);
   const set = (k: keyof NewAgentFields, v: string) => setF((was) => ({ ...was, [k]: v }));
   // Nothing must be typed: the daemon fills an empty name and role.

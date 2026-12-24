@@ -1,15 +1,17 @@
 import { Dialog } from '@base-ui/react/dialog';
 import { listeners } from '#src/persist/store.ts';
 import { ArrowLeft, Check, X } from 'lucide-react';
-import { KeptScope, kept, useKept } from '@handline/app-react';
-import { useRef, useSyncExternalStore, type ReactNode, type SubmitEvent, type KeyboardEvent, type RefObject } from 'react';
+import { KeptScope, kept } from '@handline/app-react';
+import { useRef, useSyncExternalStore, type ReactNode, type RefObject } from 'react';
 import { dismissesBy, useLayer } from '#src/ui/layers.tsx';
 import { Button, useAction } from '#src/ui/Button.tsx';
 import { IconButton } from '#src/ui/IconButton.tsx';
 import { DialogPopup, Scrim } from '#src/ui/Scrim.tsx';
+import { PromptBody } from '#src/ui/PromptBody.tsx';
+import { type Failure, FailureCard } from '#src/ui/FailureCard.tsx';
 import { ScrollFade } from '#src/ui/ScrollFade.tsx';
 import { useNarrow } from '#src/ui/narrow.ts';
-import { guarded, useSelectWhen } from '#src/ui/guard.ts';
+import { guarded } from '#src/ui/guard.ts';
 import { HeldFooter, HeldLine, useHeldChange, type Held } from '#src/ui/HeldWait.tsx';
 
 /** A modal is an entry of the closing stack that covers the window: nothing under it moves the window. Esc, Cmd-W and Back dismiss it;
@@ -172,11 +174,14 @@ export function ModalFrame({
   size = 'md',
   onClose,
   footer,
+  error,
   children,
 }: {
   title: ReactNode;
   description?: ReactNode;
   size?: keyof typeof widths;
+  /** The refusal of what the footer's button started: a soft red card above the buttons, the typed input kept. */
+  error?: Failure | null;
   /** Shows the X; leave out for a modal that must be answered. */
   onClose?: () => void;
   footer?: ReactNode;
@@ -185,6 +190,11 @@ export function ModalFrame({
   // The window size has more room around its content: it is read, not filled in.
   const roomy = size === 'window';
   const side = roomy ? 'px-7' : 'px-4';
+  const failed = error && (
+    <div className={`${side} pt-3`}>
+      <FailureCard failure={error} />
+    </div>
+  );
   // On a phone-sized window every modal fills it.
   if (useNarrow())
     return (
@@ -204,6 +214,7 @@ export function ModalFrame({
           {description && <Dialog.Description className="pb-3 text-sm text-muted">{description}</Dialog.Description>}
           {children}
         </ScrollFade>
+        {failed}
         {footer && <div className="flex gap-2 border-t border-border p-4 [&>*]:flex-1 [&>*]:justify-center">{footer}</div>}
       </DialogPopup>
     );
@@ -224,6 +235,7 @@ export function ModalFrame({
       </div>
       {/* The body scrolls with its bar showing, its padding inside it, so it scrolls to the frame's edge. */}
       {children && <ScrollFade className={`scrollbar-auto min-h-0 pt-3 text-sm ${side} ${footer ? '' : 'pb-4'}`}>{children}</ScrollFade>}
+      {failed}
       {footer && <div className={`flex flex-wrap justify-end gap-2 ${roomy ? 'px-7 pt-7 pb-6' : 'p-4'}`}>{footer}</div>}
       {!footer && !children && <div className="h-4" />}
     </DialogPopup>
@@ -280,17 +292,33 @@ function Confirm({
   held?: Held;
   close: Close<boolean>;
 }) {
-  const call = useAction();
+  const call = useAction({ inline: true });
   const wait = useHeldChange(held, call.busy);
-  const yes = () => (run ? void call.go(wait.track(run)).then((ok) => ok && close(true)) : close(true));
+  // Cancel withdraws the held change, which makes the waiting call fail: the person chose that, so it is no failure.
+  const cancelled = useRef(false);
+  const ignoreCancel = (e: unknown) => {
+    if (!cancelled.current) throw e;
+  };
+  const yes = () => {
+    if (!run) return close(true);
+    cancelled.current = false;
+    void call.go(() => wait.track(run)().catch(ignoreCancel)).then((ok) => ok && !cancelled.current && close(true));
+  };
   return (
     <ModalFrame
       title={title}
       description={message}
       size="sm"
+      error={call.error}
       footer={
         held && wait.proposal ? (
-          <HeldFooter p={wait.proposal} stopText={held.stopText} cancelText={cancelText} close={() => close(false)} />
+          <HeldFooter
+            p={wait.proposal}
+            stopText={held.stopText}
+            cancelText={cancelText}
+            close={() => close(false)}
+            onCancel={() => void (cancelled.current = true)}
+          />
         ) : (
           <>
             <Button disabled={call.busy && !wait.unheld} onClick={() => close(false)}>
@@ -336,76 +364,6 @@ export function alert({
   )).then(() => undefined);
 }
 
-function PromptBody({
-  initial,
-  placeholder,
-  submitText,
-  close,
-  long,
-  run,
-  icon,
-  shape = (typed) => typed,
-}: {
-  icon?: ReactNode;
-  shape?: (typed: string) => string;
-  initial: string;
-  placeholder?: string;
-  submitText: string;
-  close: Close<string>;
-  long: boolean;
-  run?: (value: string) => Promise<unknown>;
-}) {
-  const [value, setValue] = useKept('prompt', initial);
-  const call = useAction();
-  const line = useSelectWhen<HTMLInputElement>(!long);
-  const nothing = !value.trim() || value.trim() === initial.trim();
-  const submit = () => {
-    if (nothing) return;
-    return run ? void call.go(() => run(value)).then((ok) => ok && close(value)) : close(value);
-  };
-  const box = 'rounded-md border border-border bg-bg px-2 text-sm text-fg outline-none placeholder:text-muted focus:border-accent';
-  const submitNote = (ev: SubmitEvent<HTMLFormElement>) => {
-    ev.preventDefault();
-    submit();
-  };
-  const submitOnCmdEnter = (ev: KeyboardEvent<HTMLTextAreaElement>) => {
-    if (ev.key !== 'Enter' || !(ev.metaKey || ev.ctrlKey) || ev.nativeEvent.isComposing) return;
-    ev.preventDefault();
-    submit();
-  };
-  return (
-    <form className="flex flex-col gap-4" onSubmit={submitNote}>
-      {long ? (
-        <textarea
-          autoFocus
-          value={value}
-          placeholder={placeholder}
-          onChange={(ev) => setValue(ev.target.value)}
-          onKeyDown={submitOnCmdEnter}
-          className={`h-80 resize-none py-1.5 font-mono ${box}`}
-        />
-      ) : (
-        <input
-          autoFocus
-          value={value}
-          placeholder={placeholder}
-          ref={line}
-          onChange={(ev) => setValue(shape(ev.target.value))}
-          className={`h-8 ${box}`}
-        />
-      )}
-      <div className="flex justify-end gap-2">
-        <Button disabled={call.busy} onClick={() => close()}>
-          {modalText.cancel}
-        </Button>
-        <Button type="submit" variant="primary" icon={icon ?? <Check />} disabled={nothing} busy={call.busy}>
-          {submitText}
-        </Button>
-      </div>
-    </form>
-  );
-}
-
 /** Resolves the text entered, or undefined when cancelled. */
 export function prompt({
   title,
@@ -417,7 +375,10 @@ export function prompt({
   run,
   icon,
   shape,
+  check,
 }: {
+  /** Why the typed text cannot be used, said live under the box (the button stays off): undefined when it can. */
+  check?: (typed: string) => string | undefined;
   /** Drawn before the submit word, as confirm's. */
   icon?: ReactNode;
   /** What a one-line answer becomes as it is typed, so the box shows what will be kept. */
@@ -445,6 +406,7 @@ export function prompt({
           run={g.run}
           icon={icon}
           shape={shape}
+          check={check}
         />
       </ModalFrame>
     ),

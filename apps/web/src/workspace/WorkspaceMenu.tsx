@@ -41,8 +41,9 @@ export function useWorkspaceActions(ws: string) {
   const agents = all.map((a) => a.key);
   const count = all.filter((a) => !a.hired_from).length;
   const taken = useTakenNames(ws);
-  const set = useWrite('workspace.set');
-  const remove = useWrite('workspace.delete');
+  // Both are pressed in a dialog that says a refusal itself.
+  const set = useWrite('workspace.set', undefined, { inline: true });
+  const remove = useWrite('workspace.delete', undefined, { inline: true });
   const rename = () =>
     void prompt({
       title: 'Rename workspace',
@@ -50,10 +51,10 @@ export function useWorkspaceActions(ws: string) {
       submitText: 'Rename',
       icon: <Pencil size={14} />,
       shape: asName,
+      check: (typed) => checkName(typed, taken).error || undefined,
       run: async (typed) => {
-        const check = checkName(typed, taken);
-        if (check.error) throw new Error(check.error);
-        if (check.name !== name) await set.mutateAsync({ workspace: ws, name: check.name });
+        const next = checkName(typed, taken).name;
+        if (next !== name) await set.mutateAsync({ workspace: ws, name: next });
       },
     });
   const deleteWith = (worktree?: Answer) => remove.mutateAsync({ workspace: ws, ...(worktree ? { worktree } : {}) });

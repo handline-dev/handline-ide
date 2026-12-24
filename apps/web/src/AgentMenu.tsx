@@ -1,6 +1,6 @@
 import { baseName } from '#src/format/path.ts';
 import { deleteSaid, heldWords, type HeldWorktree, type WorktreeAnswer } from '@handline/app-core/shared';
-import { classify, sentence, useAgentDetail, useNameOf, useNav, useRead, useRetireAgent, useWrite } from '@handline/app-data';
+import { classify, sentence, useAgentDetail, useAgents, useNameOf, useNav, useRead, useRetireAgent, useWrite } from '@handline/app-data';
 import type { AgentView } from '@handline/client';
 import { Copy, GitBranch, MessageCircle, Pencil, Pin, PinOff, Settings, Shirt, SquareArrowOutUpRight, Trash2 } from 'lucide-react';
 import { use, type ReactNode } from 'react';
@@ -55,7 +55,8 @@ export function AgentMenu({
   const pinned = nav.pins.includes(name);
   const detail = useAgentDetail(name).data;
   const retire = useRetireAgent(name);
-  const renameTo = useWrite('agent.rename', name);
+  const renameTo = useWrite('agent.rename', name, { inline: true }); // the Rename window says a refusal itself
+  const siblings = (useAgents().data?.agents ?? []).filter((a) => a.workspace === agent.workspace && a.key !== name).map((a) => a.name);
   // A seat is named as its agent: it has no name of its own to change.
   const seat = !!agent.hired_from;
   const rename = () =>
@@ -64,6 +65,7 @@ export function AgentMenu({
       initial: word,
       submitText: 'Rename',
       icon: <Pencil size={14} />,
+      check: (typed) => (siblings.includes(typed.trim()) ? `${typed.trim()} is in use` : undefined),
       // The modal stays, its button working, until the daemon answers; a refusal says why in it.
       run: async (value) => {
         const to = value.trim();

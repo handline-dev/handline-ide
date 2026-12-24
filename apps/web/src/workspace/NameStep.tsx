@@ -1,12 +1,14 @@
 // The second step of New workspace: its name, offered from the tile, the folder or the repository, and where it works; Create makes it.
 import { useKept } from '@handline/app-react';
-import { useDirectory, useRead, useWrite, why } from '@handline/app-data';
+import { useDirectory, useRead, useWrite } from '@handline/app-data';
 import { ArrowLeft, FolderOpen, Plus } from 'lucide-react';
 import { IconButton } from '#src/ui/IconButton.tsx';
 import { useEffect, useRef, useState, type ReactNode, type SubmitEvent } from 'react';
 import { asName, checkName, createParams, freeName, takenNames } from '#src/newTeam.ts';
 import { toast } from '#src/ui/toast.tsx';
 import { Button } from '#src/ui/Button.tsx';
+import { FailureCard } from '#src/ui/FailureCard.tsx';
+import { failureOf } from '#src/ui/toastFailed.ts';
 import { Field, Input } from '#src/ui/Field.tsx';
 import { useSelectWhen } from '#src/ui/guard.ts';
 import { tilde } from '#src/format/path.ts';
@@ -57,8 +59,8 @@ export function NameStep({ draft, onBack, onMade }: { draft: Draft; onBack: () =
   const taken = useTakenNames();
   const [typed, setTyped] = useKept('new-workspace:name', freeName(draft.base, taken));
   const [operation, setOperation] = useState<string | null>(null);
-  const create = useWrite('workspace.create');
-  const clone = useWrite('folder.clone');
+  const create = useWrite('workspace.create', undefined, { inline: true }); // this step says a refusal itself, in a card
+  const clone = useWrite('folder.clone', undefined, { inline: true });
   const [picked, pick] = useState<string | null>(null);
   // A folder typed, and a clone made, are the machine's they were for: another pick drops them.
   const [typedOn, setTypedOn] = useState<{ node: string; path: string } | null>(null);
@@ -110,7 +112,14 @@ export function NameStep({ draft, onBack, onMade }: { draft: Draft; onBack: () =
     setTyped(asName(text));
   };
   const said = typed.trim() && check.name !== typed.trim() && !check.error ? `Saved as ${check.name}` : undefined;
-  const error = creating.failed ?? (create.error ? why(create.error) : clone.error ? why(clone.error) : typed ? check.error : undefined);
+  const error = typed ? check.error : undefined;
+  const failure = creating.failed
+    ? { line: creating.failed }
+    : create.error
+      ? failureOf(create.error)
+      : clone.error
+        ? failureOf(clone.error)
+        : null;
   return (
     <form className="flex flex-col gap-4" onSubmit={submit}>
       <Field label="Name" hint={said} error={error}>
@@ -143,6 +152,7 @@ export function NameStep({ draft, onBack, onMade }: { draft: Draft; onBack: () =
           <MachinePick machines={machines} disabled={busy} pick={pick} />
         )}
       </div>
+      {failure && <FailureCard failure={failure} />}
       <div className="flex items-center gap-2">
         <Button icon={<ArrowLeft />} disabled={busy} onClick={onBack}>
           Back

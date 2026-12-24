@@ -40,7 +40,7 @@ export function useUnstall(agent: string) {
 /** Retires the agent (the founder's Delete agent): the daemon refuses while it has a running session or others hang under it, and says why.
  * A worktree that holds work refuses it too (gate dirty, Failure.held) until the call says what to do with it. */
 export function useRetireAgent(agent: string) {
-  const retire = useWrite('agent.retire', agent);
+  const retire = useWrite('agent.retire', agent, { inline: true }); // the Delete window says a refusal itself
   // A promise, not mutate's callbacks: the agent leaving closes the screen that asked.
   return (worktree?: WorktreeAnswer) => retire.mutateAsync({ agent, worktree });
 }

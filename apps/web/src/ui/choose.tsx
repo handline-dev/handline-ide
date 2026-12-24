@@ -26,7 +26,7 @@ function Choose<A>({
   run: (a: A) => Promise<unknown>;
   close: Close<A>;
 }) {
-  const call = useAction();
+  const call = useAction({ inline: true });
   const [pressed, setPressed] = useState<A | null>(null);
   const pick = (a: A) => {
     setPressed(a);
@@ -36,6 +36,7 @@ function Choose<A>({
     <ModalFrame
       title={title}
       description={description}
+      error={call.error}
       footer={
         <>
           <Button disabled={call.busy} onClick={() => close()}>

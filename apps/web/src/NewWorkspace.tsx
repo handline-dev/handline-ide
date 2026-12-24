@@ -41,14 +41,17 @@ function Typed({ go }: { go: (folder: string) => void }) {
 /** Clone: the repository's address; it is cloned on the machine the name step picks, and the team is made on it. */
 function Clone({ go }: { go: (url: string) => void }) {
   const [url, setUrl] = useKept('new-workspace:url', '');
-  const ready = !!url.trim();
+  // The form of a repository address, as git takes it: https, ssh or git, or user@host:path.
+  const form = /^(https?|ssh|git):\/\/\S+$|^[\w.-]+@[\w.-]+:\S+$/;
+  const looksRight = form.test(url.trim());
+  const ready = looksRight;
   const submitClone = (e: SubmitEvent<HTMLFormElement>) => {
     e.preventDefault();
     if (ready) go(url.trim());
   };
   return (
     <form className="flex flex-col gap-3" onSubmit={submitClone}>
-      <Field label="Link">
+      <Field label="Link" error={url.trim() && !looksRight ? "That isn't a repository link" : undefined}>
         <Input autoFocus value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://github.com/you/project.git" />
       </Field>
       <div className="flex justify-end gap-2 pt-1">

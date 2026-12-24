@@ -55,14 +55,30 @@ export function HeldLine({ p }: { p: Proposal }) {
 }
 
 /** Cancel takes the change back and closes; Stop now applies it, and the waiting call then answers and closes. */
-export function HeldFooter({ p, stopText, cancelText, close }: { p: Proposal; stopText: string; cancelText: string; close: () => void }) {
+export function HeldFooter({
+  p,
+  stopText,
+  cancelText,
+  close,
+  onCancel,
+}: {
+  p: Proposal;
+  stopText: string;
+  cancelText: string;
+  close: () => void;
+  /** Called when Cancel is pressed, before the withdrawn call answers: a cancel the person chose is not a failure. */
+  onCancel: () => void;
+}) {
   const now = useWrite('proposal.apply_now');
   const back = useWrite('proposal.withdraw');
   const stopping = usePending('proposal.apply_now').some((w) => w.proposal === p.id);
   const cancelling = usePending('proposal.withdraw').some((w) => w.proposal === p.id);
   const lost = useLost();
   const failed = (e: unknown) => toastFailed('Not done', e);
-  const takeBack = () => void back.mutateAsync({ proposal: p.id }).then(close, failed);
+  const takeBack = () => {
+    onCancel();
+    void back.mutateAsync({ proposal: p.id }).then(close, failed);
+  };
   const applyNow = () => void now.mutateAsync({ proposal: p.id }).catch(unlessSettled).catch(failed);
   return (
     <>

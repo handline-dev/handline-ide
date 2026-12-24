@@ -30,8 +30,8 @@ interface Mine {
 const FED = new Set<string>(Object.values(reads).flatMap((r) => ('feed' in r ? [r.resource] : [])));
 
 /** A write; writes on one `target` (an agent, a task) run one after another. The mutation's `isPending`, `error` and `variables` give
- *  the pending mark and the reason. */
-export function useWrite<M extends WriteMethod>(method: M, target?: string) {
+ *  the pending mark and the reason. `inline`: the screen that pressed it says the refusal itself, so the store raises no toast for it. */
+export function useWrite<M extends WriteMethod>(method: M, target?: string, opts: { inline?: boolean } = {}) {
   const store = useStore();
   const qc = useQueryClient();
   const { daemon } = useData();
@@ -74,7 +74,7 @@ export function useWrite<M extends WriteMethod>(method: M, target?: string) {
       if (!handled) restore(qc, mine?.snapshot ?? []);
       const side = olderCall(e, store.client.hello);
       if (side) tellOlder({ side, client: store.client, what: spec.label });
-      else if (!spec.asks?.(e, ctx(mine?.row))) {
+      else if (!opts.inline && !spec.asks?.(e, ctx(mine?.row))) {
         store.reportError(spec.label, e, () => {
           const next = spec.again ? spec.again(ctx(mine?.row), p as never) : p;
           if (next) again.current(next as CallParams<M>);

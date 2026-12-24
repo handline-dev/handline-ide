@@ -71,6 +71,7 @@ export function ProposalAnswers({
   refusalOnRow,
   place,
   note,
+  onRefused,
 }: {
   id: number;
   runFirst?: boolean;
@@ -79,8 +80,19 @@ export function ProposalAnswers({
   refusalOnRow?: boolean;
   place?: HangPlace;
   note?: { words: string; taken: () => void };
+  /** The pane draws a refusal itself, as a card above its buttons: it is told the line (null when a new press starts), and no toast says it. */
+  onRefused?: (line: string | null) => void;
 }) {
-  const { listed, asked, changed, noPlace, unread, reviewUnread, kindUnknown, answer: press } = useProposalAnswer(id, kind);
+  const {
+    listed,
+    asked,
+    changed,
+    noPlace,
+    unread,
+    reviewUnread,
+    kindUnknown,
+    answer: press,
+  } = useProposalAnswer(id, kind, { inline: !!onRefused });
   const workspaces = useRead('workspaces.list', {}).data?.workspaces;
   // A move he allowed goes on in its window, at its progress.
   const openMoved = (name: string) => {
@@ -91,6 +103,7 @@ export function ProposalAnswers({
   const cannotAllow = changed || noPlace || unread;
   const answer = async (decision: 'approve' | 'reject') => {
     if (decision === 'approve' && listed?.kind === 'run') markAllowed(id);
+    onRefused?.(null);
     const r = await press(decision, { worktrees, place, note: note?.words });
     if (r.end === 'taken') {
       if (decision === 'approve' && listed?.move) openMoved(listed.move.workspace);
@@ -98,7 +111,10 @@ export function ProposalAnswers({
     }
     forgetAllowed(id);
     if (r.end === 'changed') toast('Proposal changed · open it first', { tone: 'warning' });
-    else if (r.end === 'refused' && r.said && !(refusalOnRow && r.onStep)) toast(`Did not answer: ${r.said}`, { tone: 'warning' });
+    else if (r.end === 'refused' && r.said && !(refusalOnRow && r.onStep)) {
+      if (onRefused) onRefused(r.said);
+      else toast(`Did not answer: ${r.said}`, { tone: 'warning' });
+    }
   };
   // A secret ask is answered on its card, where its values are typed.
   if (listed?.kind === 'secret') return null;
