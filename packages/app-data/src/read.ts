@@ -165,6 +165,19 @@ export function useRepoChats(path: string) {
     retry: false,
   });
 }
+/** The person's own Claude Code and Codex chats in one folder, newest first, for an empty lead chat to carry on from: read when it shows, not kept. */
+export function useFolderChats(folder: string) {
+  const store = useStore();
+  const { daemon } = useData();
+  const { served, open } = useServes('chats.list');
+  return useQuery({
+    queryKey: [daemon, 'chats.list', folder],
+    queryFn: () => store.client.call('chats.list', { folder, since_days: 30 }),
+    enabled: !!folder && served && open,
+    gcTime: 0,
+    retry: false,
+  });
+}
 /** An agent's lessons, oldest first, as lessons.list gives them. No topic feeds them: read when the screen opens and after lesson.remove. */
 export function useLessons(agent: string) {
   const store = useStore();

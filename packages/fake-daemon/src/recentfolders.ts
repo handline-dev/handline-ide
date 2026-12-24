@@ -54,3 +54,48 @@ export const CHATS: Record<string, RepoChat[]> = {
   ],
   '/Users/me/code/shop-web': [{ id: 'c0b1', title: 'Cart page', branch: 'cart', last_at: '2026-11-16T18:05:00Z', carry: true }],
 };
+
+/** The person's own Claude Code and Codex chats chats.list gives for a folder, newest first. */
+export const OWN_CHATS: Record<
+  string,
+  { id: string; tool: 'claude' | 'codex'; folder: string; title: string; last: string; messages: number; branch?: string }[]
+> = {
+  '/fake/site': [
+    {
+      id: 's1',
+      tool: 'claude',
+      folder: '/fake/site',
+      title: 'Fix the sign-in redirect loop',
+      last: '2026-12-24T09:00:00Z',
+      messages: 84,
+      branch: 'fix-signin',
+    },
+    {
+      id: 's2',
+      tool: 'claude',
+      folder: '/fake/site',
+      title: 'Docs: rewrite the install guide',
+      last: '2026-12-23T11:00:00Z',
+      messages: 31,
+      branch: 'main',
+    },
+    {
+      id: 's3',
+      tool: 'codex',
+      folder: '/fake/site',
+      title: 'Add dark mode to the docs site',
+      last: '2026-12-22T11:00:00Z',
+      messages: 12,
+      branch: 'dark-docs',
+    },
+    {
+      id: 's4',
+      tool: 'claude',
+      folder: '/fake/site',
+      title: 'Search box for the guides',
+      last: '2026-12-20T11:00:00Z',
+      messages: 57,
+      branch: 'search',
+    },
+  ],
+};

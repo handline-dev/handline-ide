@@ -1,7 +1,7 @@
 // The fake daemon's repos and worktrees: read-only, as the Python and Go daemons serve them today.
 import { createHash } from 'node:crypto';
 import type { PullUnavailable, RecentFolder, Repo, Worktree } from '@handline/contract';
-import { CHATS, RECENT } from '#src/recentfolders.ts';
+import { CHATS, OWN_CHATS, RECENT } from '#src/recentfolders.ts';
 import { Failure, invalidParams, refused } from '#src/errors.ts';
 import { AGENTS } from '#src/fixtures.ts';
 import { FakeDesks } from '#src/desks.ts';
@@ -11,7 +11,7 @@ import { badCopy, badScript, type SetupIn } from '#src/wsfolders.ts';
 
 /** The methods this answers. */
 const WORKTREES =
-  /^(repos\.list|repos\.recent|repos\.chats|repo\.set|folder\.clone|worktrees\.list|worktree\.diff|worktree\.remove|files\.list|file\.read|file\.write|file\.get|desks\.list|desk\.pin)$/;
+  /^(repos\.list|repos\.recent|repos\.chats|chats\.list|chats\.continue|repo\.set|folder\.clone|worktrees\.list|worktree\.diff|worktree\.remove|files\.list|file\.read|file\.write|file\.get|desks\.list|desk\.pin)$/;
 
 const REPOS: Repo[] = [
   {
@@ -291,6 +291,10 @@ export class FakeWorktrees {
         if (typeof p.path !== 'string' || !p.path.startsWith('/'))
           throw invalidParams('path is a folder, as repos.recent gives it', 'path');
         return { chats: (CHATS[p.path] ?? []).map((c) => ({ ...c })) };
+      case 'chats.list':
+        return { chats: (OWN_CHATS[String(p.folder)] ?? []).map((c) => ({ ...c })) };
+      case 'chats.continue':
+        return { accepted: true, said: 'Taking it over' };
       case 'repo.set': {
         const repo = this.known().find((r) => r.path === p.path);
         if (!repo)
