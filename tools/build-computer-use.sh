@@ -16,6 +16,14 @@ swift build -c release --package-path "$pkg" --triple "$arch-apple-macosx" --bui
 bin="$pkg/.build/$arch-apple-macosx/release/handline-computer-use"
 rm -rf "$app" && mkdir -p "$app/Contents/MacOS" || exit 1
 cp "$bin" "$app/Contents/MacOS/handline-computer-use" && strip -x "$app/Contents/MacOS/handline-computer-use" || exit 1
+# The app's own icon, so the helper's row in System Settings is not a blank square.
+icon="$(cd "$(dirname "$0")/.." && pwd)/apps/electron/assets/icon.png"
+iconset="$(mktemp -d)/AppIcon.iconset" && mkdir -p "$iconset" "$app/Contents/Resources" || exit 1
+for size in 16 32 128 256 512; do
+    sips -z $size $size "$icon" --out "$iconset/icon_${size}x${size}.png" >/dev/null &&
+        sips -z $((size * 2)) $((size * 2)) "$icon" --out "$iconset/icon_${size}x${size}@2x.png" >/dev/null || exit 1
+done
+iconutil -c icns "$iconset" -o "$app/Contents/Resources/AppIcon.icns" && rm -rf "$(dirname "$iconset")" || exit 1
 ver="$(cat "$pkg"/Sources/*/*.swift "$0" | shasum -a 256 | cut -c1-12)" || exit 1
 cat > "$app/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
@@ -30,6 +38,8 @@ cat > "$app/Contents/Info.plist" <<PLIST
 	<string>Handline Computer Use</string>
 	<key>CFBundleExecutable</key>
 	<string>handline-computer-use</string>
+	<key>CFBundleIconFile</key>
+	<string>AppIcon</string>
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
