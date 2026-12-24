@@ -39,6 +39,8 @@ A method marked write takes a required `request_id`. Framing, roles, errors and 
 | `warning.dismiss` | owner | yes | `id`, `request_id` | `Accepted` | `not_found`, `bad_request` |  | authored: dismiss a warning |
 | `screen.list` | agent (only agent) |  | `agent` | `{windows}` | `refused`, `bad_request` | not_self | not cached |
 | `screen.shot` | agent (only agent) |  | `agent`, `app?`, `window?`, `why`, `ask`, `full?` | `{path, app, title, window}` | `refused`, `bad_request` | not_self | not cached |
+| `screen.see` | agent (only agent) |  | `agent`, `app?`, `window?`, `why`, `ask`, `full?` | `{path, app, title, window, scale, tree, elements}` | `refused`, `bad_request` | not_self | not cached |
+| `screen.control` | agent (only agent) |  | `agent`, `app?`, `window?`, `why`, `ask`, `action`, `element?`, `x?`, `y?`, `text?`, `key?`, `direction?`, `pages?`, `mouseButton?`, `clickCount?` | `{action, window, element, point, diff, suspected_noop, verification, delivery, path, scale}` | `refused`, `bad_request` | not_self | not cached |
 | `screen.history` | member |  | `limit?` | `{captures}` | `bad_request` |  | `screen-history`, snapshot |
 | `screen.picture` | member |  | `id` | `{mime, data}` | `not_found`, `refused`, `bad_request` |  | not cached |
 | `screen.icon` | member |  | `bundle` | `{mime, data}` | `not_found`, `bad_request` |  | not cached |
@@ -181,6 +183,14 @@ The on-screen windows of the running apps, the front app's first: id, app and bu
 ### `screen.shot`
 
 Capture one window to a PNG under the home's shots folder for the agent, by Handline Computer Use, the helper the daemon starts, so macOS asks for screen recording only for it. The app's front window, or the window given. An app not on the always list (screen.always) is asked of a person first, as a prompt with source capture that names the app and why, and the call waits for the answer, up to an hour; a daemon restart in between keeps the prompt for the call that asks again with the same ask. Each call leaves one screen.capture event (agent, task held, app, bundle, title, path, ok, status); an ask that was refused or not answered is status refused, with the reason. A refusal says the person's note when there is one; when macOS denies the capture it says where to turn Handline Computer Use on.
+
+### `screen.see`
+
+Read one window by Handline Computer Use: its picture saved under the home's shots folder, and the tree of its elements, each with the number an act names. An app not on the always list is asked of a person first, as screen.shot does. Leaves a screen.control event with action see.
+
+### `screen.control`
+
+One act in an app's window: click, type, key or scroll, by Handline Computer Use. Control of an app is a grant of its own (an always entry of kind control, or a person's Allow until Stop that ends with the agent's turn); password managers, the system's security apps and the keys that quit, log out, lock or force quit are always refused. An element number from screen.see is used first, a point in picture pixels only as the fallback. Leaves a screen.control event (typed text is never kept, only its length). Answers the act, the window's frame, the tree lines that changed, whether the act is suspected to have done nothing, and a fresh picture.
 
 ### `screen.history`
 

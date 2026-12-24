@@ -197,49 +197,51 @@ type Daemon struct {
 	logins            *weblogin.Manager // the web logins
 	ghLogins          *ghlogin.Manager  // the people's GitHub logins
 
-	acctMu    sync.Mutex        // one account.changed is made and published at a time, so the topic gets a login's moves in order
-	acctSeq   map[string]uint64 // the number of the last move published for each account
-	prompts   *prompts.Env
-	usageSeen map[string]string  // the usage loop's own: each account's row as last told the accounts topic (usageKey); nil before the first look
-	tchan     *termchan.Env      // the terminal channel and the input hold
-	screens   *screenpipe.Hub    // the agents' screen sources, watched and held
-	helper    computeruse.Client // the helper that reads and captures another app's window, started on first use
-	pages     pageFollows        // the agents' own browsers followed for the page each is on
-	webtabs   *webtab.Tabs       // the desktop app's web tabs an agent can drive
-	presence  *presence.Tracker  // who is here now, by their open connections
-	placer    *placement.Placer  // the machine each session opens on
-	load      *procload.Tracker  // every process and whose it is; nil when the daemon does not watch
-	leases    *leases.Manager    // the port leases and the shared runs' turns
-	runs      *runs.Book         // the shared runs, as the leases and the hook read them
-	holds     *inputhold.Store   // who holds each terminal's input
-	single    *lock.Hold         // the daemon singleton, held while this daemon runs
-	serving   *store.Serving     // the board's serve lock, so no other process migrates it under this daemon
-	stop      chan struct{}      // closed by Close: the spool loop ends
-	started   time.Time
-	ln        net.Listener
-	local     *rpc.Server
-	net       *netDoors
-	signin    signIn           // the owner's sign-in at the account server, while one is in progress
-	dev       *devices.Manager // nil unless the network listener is on
-	backs     portBacks        // the /port relays waiting for their runner's back-dial
-	app       appShell         // the Mac app around this daemon, as its shell tells it
-	upd       updates          // the master's Auto update
-	looks     ownLooks         // what the master's own heartbeat looks up on this machine
-	blocks    ownBlocks        // what stops agents on this machine, as nodes.changed last told it
-	up        upWatch          // each lent machine's Up as nodes.changed last told it
-	updates   updateHolds      // the machines an accepted Update shows as updating
-	nodes     *nodes.Registry  // the runners linked to this master
-	unplace   func()           // stops git reads going to a runner's project folders
-	master    *mastership      // whether this master holds its writes, and must start again
-	push      *push.Sender
-	hub       *stream.Hub
-	wg        sync.WaitGroup
-	envOnce   sync.Once
-	envMade   *supervisor.Env
-	mu        sync.Mutex
-	conns     map[net.Conn]struct{}
-	closing   bool
-	closeOnce sync.Once
+	acctMu        sync.Mutex        // one account.changed is made and published at a time, so the topic gets a login's moves in order
+	acctSeq       map[string]uint64 // the number of the last move published for each account
+	prompts       *prompts.Env
+	usageSeen     map[string]string  // the usage loop's own: each account's row as last told the accounts topic (usageKey); nil before the first look
+	tchan         *termchan.Env      // the terminal channel and the input hold
+	screens       *screenpipe.Hub    // the agents' screen sources, watched and held
+	helper        computeruse.Client // the helper that reads and captures another app's window, started on first use
+	pages         pageFollows        // the agents' own browsers followed for the page each is on
+	webtabs       *webtab.Tabs       // the desktop app's web tabs an agent can drive
+	presence      *presence.Tracker  // who is here now, by their open connections
+	placer        *placement.Placer  // the machine each session opens on
+	load          *procload.Tracker  // every process and whose it is; nil when the daemon does not watch
+	leases        *leases.Manager    // the port leases and the shared runs' turns
+	runs          *runs.Book         // the shared runs, as the leases and the hook read them
+	holds         *inputhold.Store   // who holds each terminal's input
+	single        *lock.Hold         // the daemon singleton, held while this daemon runs
+	serving       *store.Serving     // the board's serve lock, so no other process migrates it under this daemon
+	stop          chan struct{}      // closed by Close: the spool loop ends
+	started       time.Time
+	ln            net.Listener
+	local         *rpc.Server
+	net           *netDoors
+	signin        signIn           // the owner's sign-in at the account server, while one is in progress
+	dev           *devices.Manager // nil unless the network listener is on
+	backs         portBacks        // the /port relays waiting for their runner's back-dial
+	app           appShell         // the Mac app around this daemon, as its shell tells it
+	upd           updates          // the master's Auto update
+	looks         ownLooks         // what the master's own heartbeat looks up on this machine
+	blocks        ownBlocks        // what stops agents on this machine, as nodes.changed last told it
+	up            upWatch          // each lent machine's Up as nodes.changed last told it
+	updates       updateHolds      // the machines an accepted Update shows as updating
+	nodes         *nodes.Registry  // the runners linked to this master
+	unplace       func()           // stops git reads going to a runner's project folders
+	master        *mastership      // whether this master holds its writes, and must start again
+	push          *push.Sender
+	hub           *stream.Hub
+	wg            sync.WaitGroup
+	envOnce       sync.Once
+	screenOnce    sync.Once
+	screenControl *screen.Env
+	envMade       *supervisor.Env
+	mu            sync.Mutex
+	conns         map[net.Conn]struct{}
+	closing       bool
+	closeOnce     sync.Once
 }
 
 // agentPanes is each agent's terminal pane process, from one listing of the host's panes; none when the host cannot list them.
@@ -476,6 +478,18 @@ func (d *Daemon) nodesChanged() {
 	}
 }
 
+// screenEnv is the one Env of hl screen: the grants it keeps for an agent's turn are told its end (hooks.Recorder.TurnEnded).
+func (d *Daemon) screenEnv() *screen.Env {
+	d.screenOnce.Do(func() {
+		d.screenControl = &screen.Env{DB: d.db, Home: d.cfg.Home, Helper: &d.helper, Captured: d.screens.Captured, Ask: d.askCapture,
+			Emit: func(topic, typ string, data map[string]any) error {
+				_, err := d.hub.Append(stream.Entry{Topic: topic, Type: typ, Data: data})
+				return err
+			}}
+	})
+	return d.screenControl
+}
+
 // askCapture raises an agent's ask to capture an app's window as a prompt and waits for a person's answer.
 func (d *Daemon) askCapture(ctx context.Context, agent, key string, a screen.Ask) (screen.Answer, bool, error) {
 	dec, answered, err := d.prompts.AskCapture(ctx, agent, key, prompts.Capture{Kind: a.Kind, Bundle: a.Bundle, Name: a.Name, Why: a.Why, Keep: a.Keep})
@@ -521,13 +535,7 @@ func (d *Daemon) writeRegistrars() []func(*rpc.Server) {
 		func(s *rpc.Server) { filerw.Register(s, d.files) },
 		func(s *rpc.Server) { d.hooks.Register(s) },
 		func(s *rpc.Server) { pausewrites.Register(s, nil, d.nodes.Self, d.pauseChanged) },
-		func(s *rpc.Server) {
-			(&screen.Env{DB: d.db, Home: d.cfg.Home, Helper: &d.helper, Captured: d.screens.Captured, Ask: d.askCapture,
-				Emit: func(topic, typ string, data map[string]any) error {
-					_, err := d.hub.Append(stream.Entry{Topic: topic, Type: typ, Data: data})
-					return err
-				}}).Register(s)
-		},
+		func(s *rpc.Server) { d.screenEnv().Register(s) },
 		func(s *rpc.Server) { landok.Register(s, d.db, d.cfg.Home) },
 		func(s *rpc.Server) { d.screens.Register(s) },
 		func(s *rpc.Server) { d.webtabs.Register(s) },

@@ -349,6 +349,7 @@ func (d *Daemon) wireHooks() {
 	}
 	d.hooks.TurnEnded = func(agent, kind string) {
 		proposalwrites.TurnEnded(agent)
+		d.screenEnv().EndControl(agent) // an Allow until Stop ends with the turn
 		if key, err := paths.AgentKeyIn(db, agent); err != nil || key == "" {
 			cfg.Log("carry: %s's turn: no agent key: %v", agent, err)
 		} else if kind == "Stop" { // a failed turn or a session's end leaves the carry for the next launch to give again

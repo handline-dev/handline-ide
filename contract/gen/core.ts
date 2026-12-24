@@ -1432,6 +1432,85 @@ export interface CoreMethods {
     title: string;
     window: number;
   } };
+  "screen.see": { params: {
+  agent: Who;
+  /** The app's name or bundle id as screen.list shows it; its front window is used. */
+  app?: string;
+  /** A window id from screen.list; wins over app. */
+  window?: number;
+  /** What it is for, shown to the person asked. Blank is bad_request, field why. */
+  why: string;
+  /** A key the caller makes once per call and sends on each try: a try after a daemon restart takes back the prompt of the one before. */
+  ask: string;
+  /** Keep the picture at device pixels; without it one pixel per point. */
+  full?: boolean;
+}; result: {
+    path: string;
+    app: string;
+    title: string;
+    window: {
+      id?: number;
+      x?: number;
+      y?: number;
+      width?: number;
+      height?: number;
+    };
+    /** Picture pixels per point; points of an act are in picture pixels. */
+    scale: number;
+    tree: string;
+    elements: number;
+  } };
+  "screen.control": { params: {
+  agent: Who;
+  /** The app's name or bundle id as screen.list shows it; its front window is used. */
+  app?: string;
+  /** A window id from screen.list; wins over app. */
+  window?: number;
+  /** What it is for, shown to the person asked. Blank is bad_request, field why. */
+  why: string;
+  /** A key the caller makes once per call and sends on each try: a try after a daemon restart takes back the prompt of the one before. */
+  ask: string;
+  action: "click" | "type" | "key" | "scroll";
+  /** An element number from screen.see. */
+  element?: number;
+  /** A point in picture pixels, with y, when no element is named. */
+  x?: number;
+  y?: number;
+  /** For type. */
+  text?: string;
+  /** For key: a key (return) or a combination (cmd+a). */
+  key?: string;
+  /** For scroll. */
+  direction?: "up" | "down" | "left" | "right";
+  /** For scroll; default 1. */
+  pages?: number;
+  /** For click: left, right or middle. */
+  mouseButton?: string;
+  /** For click; default 1. */
+  clickCount?: number;
+}; result: {
+    action: string;
+    window: {
+      id?: number;
+      x?: number;
+      y?: number;
+      width?: number;
+      height?: number;
+    };
+    element?: number;
+    point?: { [key: string]: unknown };
+    diff: {
+      added?: string[];
+      removed?: string[];
+      added_count?: number;
+      removed_count?: number;
+    };
+    suspected_noop: boolean;
+    verification?: string;
+    delivery?: string;
+    path: string;
+    scale: number;
+  } };
   "screen.history": { params: {
   /** Default 100, at most 500. */
   limit?: number;
@@ -1528,6 +1607,8 @@ export const CORE_METHODS: { [K in keyof CoreMethods]: { role: Role; callers: Ro
   "warning.dismiss": { role: "owner", callers: null, write: true, since: 1 },
   "screen.list": { role: "agent", callers: ["agent"], write: false, since: 1 },
   "screen.shot": { role: "agent", callers: ["agent"], write: false, since: 1 },
+  "screen.see": { role: "agent", callers: ["agent"], write: false, since: 1 },
+  "screen.control": { role: "agent", callers: ["agent"], write: false, since: 1 },
   "screen.history": { role: "member", callers: null, write: false, since: 1 },
   "screen.picture": { role: "member", callers: null, write: false, since: 1 },
   "screen.icon": { role: "member", callers: null, write: false, since: 1 },
@@ -1537,7 +1618,7 @@ export const CORE_METHODS: { [K in keyof CoreMethods]: { role: Role; callers: Ro
 };
 
 /** x-app-cache of each read (x-app in core.json). */
-export const CORE_APP_CACHE: { [K in "hello" | "whoami" | "subscribe" | "unsubscribe" | "daemon.status" | "lease.take" | "lease.call" | "lease.run" | "lease.release" | "lease.extend" | "lease.get" | "run.list" | "load.get" | "search" | "operation.get" | "prefs.get" | "connection.addresses" | "settings.get" | "settings.list" | "secrets.list" | "screen.list" | "screen.shot" | "screen.history" | "screen.picture" | "screen.icon" | "screen.always" | "land.check"]: { resource: string; id?: string; feed: Topic | null } | false } = {
+export const CORE_APP_CACHE: { [K in "hello" | "whoami" | "subscribe" | "unsubscribe" | "daemon.status" | "lease.take" | "lease.call" | "lease.run" | "lease.release" | "lease.extend" | "lease.get" | "run.list" | "load.get" | "search" | "operation.get" | "prefs.get" | "connection.addresses" | "settings.get" | "settings.list" | "secrets.list" | "screen.list" | "screen.shot" | "screen.see" | "screen.control" | "screen.history" | "screen.picture" | "screen.icon" | "screen.always" | "land.check"]: { resource: string; id?: string; feed: Topic | null } | false } = {
   "hello": false,
   "whoami": false,
   "subscribe": false,
@@ -1560,6 +1641,8 @@ export const CORE_APP_CACHE: { [K in "hello" | "whoami" | "subscribe" | "unsubsc
   "secrets.list": {"resource": "secrets_list", "feed": null},
   "screen.list": false,
   "screen.shot": false,
+  "screen.see": false,
+  "screen.control": false,
   "screen.history": {"resource": "screen-history", "feed": null},
   "screen.picture": false,
   "screen.icon": false,

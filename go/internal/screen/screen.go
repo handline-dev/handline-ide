@@ -83,6 +83,8 @@ type Env struct {
 	Emit func(topic, typ string, data map[string]any) error
 
 	grants grants
+	seen   seen
+	acts   done
 }
 
 func (e *Env) run(name string, args ...string) ([]byte, error) {
@@ -175,6 +177,8 @@ func (e *Env) own(c *rpc.Conn, p map[string]any) (string, error) {
 // Register adds the methods. screen.shot may wait an hour for a person's answer, so it holds up none of the connection's other calls.
 func (e *Env) Register(s *rpc.Server) {
 	s.Register("screen.list", rpc.Method{Read: true, Handler: e.list})
+	s.Register("screen.see", rpc.Method{Read: true, Waits: true, Handler: e.see})
+	s.Register("screen.control", rpc.Method{Read: true, Waits: true, Handler: e.control})
 	s.Register("screen.shot", rpc.Method{Read: true, Waits: true, Handler: e.shot})
 	s.Register("screen.history", rpc.Method{Read: true, Handler: e.history})
 	s.Register("screen.picture", rpc.Method{Read: true, Handler: e.picture})
@@ -299,20 +303,10 @@ func (e *Env) shot(c *rpc.Conn, p map[string]any) (any, error) {
 		note(Window{App: app}, "", "failed", why)
 		return nil, err
 	}
-	var w *Window
-	for i := range ws {
-		if (want != 0 && ws[i].ID == want) || (want == 0 && (strings.EqualFold(ws[i].App, app) || ws[i].Bundle == app)) {
-			w = &ws[i]
-			break
-		}
-	}
-	if w == nil {
-		what := app
-		if want != 0 {
-			what = fmt.Sprintf("window %d", want)
-		}
-		note(Window{App: app}, "", "failed", "no on-screen window for "+what)
-		return nil, rpc.NotFoundError("no on-screen window for " + what)
+	w, err := pick(ws, app, want)
+	if err != nil {
+		note(Window{App: app}, "", "failed", "no on-screen window for "+windowName(app, want))
+		return nil, err
 	}
 	ctx, cancel := c.WaitContext()
 	defer cancel()
@@ -325,18 +319,10 @@ func (e *Env) shot(c *rpc.Conn, p map[string]any) (any, error) {
 		note(Window{App: w.App, Bundle: w.Bundle}, "", "refused", reason)
 		return nil, err
 	}
-	dir := filepath.Join(e.Home, "shots", agent)
-	if err := os.MkdirAll(dir, 0o700); err != nil {
+	path, err := e.newShotPath(agent, w.App)
+	if err != nil {
 		note(*w, "", "failed", err.Error())
 		return nil, rpc.Refused("could not make the shots folder: "+err.Error(), "", "")
-	}
-	stem := filepath.Join(dir, fmt.Sprintf("%s-%s", e.now().Format("20060102-150405"), strings.Trim(unsafeName.ReplaceAllString(w.App, "-"), "-")))
-	path := stem + ".png"
-	for n := 2; ; n++ {
-		if _, err := os.Stat(path); err != nil {
-			break
-		}
-		path = fmt.Sprintf("%s-%d.png", stem, n)
 	}
 	params := map[string]any{"app": appOf(w.PID), "windowId": w.ID}
 	if full, _ := p["full"].(bool); !full {
@@ -381,6 +367,40 @@ func (e *Env) shot(c *rpc.Conn, p map[string]any) (any, error) {
 		e.Captured(agent, w.App, w.Title)
 	}
 	return map[string]any{"path": path, "app": w.App, "title": w.Title, "window": w.ID}, nil
+}
+
+// newShotPath is a new PNG path under the agent's shots folder, made if need be.
+func (e *Env) newShotPath(agent, app string) (string, error) {
+	dir := filepath.Join(e.Home, "shots", agent)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return "", err
+	}
+	stem := filepath.Join(dir, fmt.Sprintf("%s-%s", e.now().Format("20060102-150405"), strings.Trim(unsafeName.ReplaceAllString(app, "-"), "-")))
+	path := stem + ".png"
+	for n := 2; ; n++ {
+		if _, err := os.Stat(path); err != nil {
+			return path, nil
+		}
+		path = fmt.Sprintf("%s-%d.png", stem, n)
+	}
+}
+
+// windowName names the window asked for.
+func windowName(app string, want int64) string {
+	if want != 0 {
+		return fmt.Sprintf("window %d", want)
+	}
+	return app
+}
+
+// pick is the window asked for: the one with id want, else the app's first by name or bundle id.
+func pick(ws []Window, app string, want int64) (*Window, error) {
+	for i := range ws {
+		if (want != 0 && ws[i].ID == want) || (want == 0 && (strings.EqualFold(ws[i].App, app) || ws[i].Bundle == app)) {
+			return &ws[i], nil
+		}
+	}
+	return nil, rpc.NotFoundError("no on-screen window for " + windowName(app, want))
 }
 
 // captureFailure is what a failed capture of the helper says to an agent: the missing grant as Denied.

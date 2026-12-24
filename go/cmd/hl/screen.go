@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"slices"
 	"time"
 
 	"github.com/handline/handline/go/internal/hlclient"
@@ -15,6 +16,9 @@ import (
 func screenCmd(c *hlclient.Client, args []string) (int, bool) {
 	if len(args) == 0 {
 		return 0, false
+	}
+	if slices.Contains(driveVerbs, args[0]) {
+		return driveCmd(c, args)
 	}
 	p, ok := parse(args[1:], []string{"--app", "--window", "--why"}, []string{"--full"}, nil)
 	if !ok || len(p.pos) != 0 {
@@ -54,7 +58,7 @@ func screenCmd(c *hlclient.Client, args []string) (int, bool) {
 			}
 			params["window"] = n
 		}
-		got, err := screenShot(c, params)
+		got, err := screenShot(c, "screen.shot", params)
 		if err != nil {
 			fmt.Fprintln(os.Stderr, "hl screen:", err)
 			return 1, true
@@ -69,14 +73,14 @@ func screenCmd(c *hlclient.Client, args []string) (int, bool) {
 // capture and the reply's way back.
 const screenShotWaitS = 3600 + 60
 
-// screenShot is screen.shot, asked again under the same key of the daemon that comes back when the connection breaks before a reply (a
+// screenShot is method (screen.shot, screen.see or screen.control), asked again under the same key of the daemon that comes back when the connection breaks before a reply (a
 // restart), within the same hour, so the person's ask stays the same one.
-func screenShot(c *hlclient.Client, params map[string]any) (map[string]any, error) {
+func screenShot(c *hlclient.Client, method string, params map[string]any) (map[string]any, error) {
 	end := time.Now().Add(screenShotWaitS * time.Second)
 	for broke := false; ; broke = true {
 		waiting := *c
 		waiting.Deadline = time.Until(end)
-		got, err := waiting.Call("screen.shot", params)
+		got, err := waiting.Call(method, params)
 		var down *hlclient.DaemonDown
 		retry := hlclient.BrokenOff(err) || broke && errors.As(err, &down)
 		if err == nil || !retry || !daemonBack(c, end) {

@@ -45,6 +45,8 @@ export const NOT_QUERIES = [
   // An agent's window capture (hl screen): no screen draws them.
   'screen.list',
   'screen.shot',
+  'screen.see',
+  'screen.control',
   'screen.picture',
   // An app's icon is read once per app for drawing, as an attachment's bytes are.
   'screen.icon',

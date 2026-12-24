@@ -70,6 +70,11 @@ type fakeHelper struct {
 	err     error
 	ran     *[]string
 	picture func(scale any) []byte
+	// acted is the params of each act the helper was asked to do, with the method.
+	acted *[]map[string]any
+	// tree is the tree text the helper reads now; an act changes it to treeAfter.
+	tree, treeAfter string
+	noop            bool
 }
 
 func (f *fakeHelper) Call(method string, params map[string]any) (json.RawMessage, error) {
@@ -104,7 +109,19 @@ func (f *fakeHelper) Call(method string, params map[string]any) (json.RawMessage
 			}
 		}
 		reply["windows"] = ws
+	case "click", "typeText", "pressKey", "hotkey", "scroll":
+		if f.acted != nil {
+			*f.acted = append(*f.acted, map[string]any{"method": method, "params": params})
+		}
+		f.tree = f.treeAfter
+		verification := map[string]any{"state": "verified"}
+		if f.noop {
+			verification = map[string]any{"state": "unverified", "reason": "suspected_noop"}
+		}
+		reply["action"] = map[string]any{"delivery": "background", "verification": verification}
+		fallthrough
 	case "getAppState":
+		reply["snapshot"] = map[string]any{"window": map[string]any{"id": 7, "x": 10, "y": 20, "width": 400, "height": 300}, "treeText": f.tree, "elementCount": 3}
 		if !f.access {
 			reply["screenshot"], reply["screenshotStatus"] = nil, map[string]any{"state": "failed", "message": "Screen Recording permission is required for Handline Computer Use; grant permission."}
 			break
@@ -113,7 +130,7 @@ func (f *fakeHelper) Call(method string, params map[string]any) (json.RawMessage
 		if f.picture != nil {
 			pic = f.picture(params["screenshotScale"])
 		}
-		reply["screenshot"] = map[string]any{"data": base64.StdEncoding.EncodeToString(pic), "format": "png"}
+		reply["screenshot"] = map[string]any{"data": base64.StdEncoding.EncodeToString(pic), "format": "png", "scale": 2}
 		reply["screenshotStatus"] = map[string]any{"state": "captured"}
 	}
 	return json.Marshal(reply)

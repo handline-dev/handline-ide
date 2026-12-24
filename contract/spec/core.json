@@ -7316,6 +7316,371 @@
    "x-app-cache": false
   },
   {
+   "name": "screen.see",
+   "summary": "Read one window by Handline Computer Use: its picture saved under the home's shots folder, and the tree of its elements, each with the number an act names. An app not on the always list is asked of a person first, as screen.shot does. Leaves a screen.control event with action see.",
+   "params": [
+    {
+     "name": "agent",
+     "required": true,
+     "schema": {
+      "$ref": "#/components/schemas/Who"
+     }
+    },
+    {
+     "name": "app",
+     "required": false,
+     "schema": {
+      "type": "string",
+      "description": "The app's name or bundle id as screen.list shows it; its front window is used."
+     }
+    },
+    {
+     "name": "window",
+     "required": false,
+     "schema": {
+      "type": "integer",
+      "description": "A window id from screen.list; wins over app."
+     }
+    },
+    {
+     "name": "why",
+     "required": true,
+     "schema": {
+      "type": "string",
+      "description": "What it is for, shown to the person asked. Blank is bad_request, field why."
+     }
+    },
+    {
+     "name": "ask",
+     "required": true,
+     "schema": {
+      "type": "string",
+      "description": "A key the caller makes once per call and sends on each try: a try after a daemon restart takes back the prompt of the one before."
+     }
+    },
+    {
+     "name": "full",
+     "required": false,
+     "schema": {
+      "type": "boolean",
+      "description": "Keep the picture at device pixels; without it one pixel per point."
+     }
+    }
+   ],
+   "result": {
+    "name": "result",
+    "schema": {
+     "type": "object",
+     "properties": {
+      "path": {
+       "type": "string"
+      },
+      "app": {
+       "type": "string"
+      },
+      "title": {
+       "type": "string"
+      },
+      "window": {
+       "type": "object",
+       "properties": {
+        "id": {
+         "type": "integer"
+        },
+        "x": {
+         "type": "integer"
+        },
+        "y": {
+         "type": "integer"
+        },
+        "width": {
+         "type": "integer"
+        },
+        "height": {
+         "type": "integer"
+        }
+       }
+      },
+      "scale": {
+       "type": "number",
+       "description": "Picture pixels per point; points of an act are in picture pixels."
+      },
+      "tree": {
+       "type": "string"
+      },
+      "elements": {
+       "type": "integer"
+      }
+     },
+     "required": [
+      "path",
+      "app",
+      "title",
+      "window",
+      "scale",
+      "tree",
+      "elements"
+     ]
+    }
+   },
+   "paramStructure": "by-name",
+   "x-role": "agent",
+   "x-write": false,
+   "x-since": 1,
+   "errors": [
+    {
+     "$ref": "#/components/errors/refused"
+    },
+    {
+     "$ref": "#/components/errors/bad_request"
+    }
+   ],
+   "x-gates": [
+    "not_self"
+   ],
+   "x-callers": [
+    "agent"
+   ],
+   "x-app-cache": false
+  },
+  {
+   "name": "screen.control",
+   "summary": "One act in an app's window: click, type, key or scroll, by Handline Computer Use. Control of an app is a grant of its own (an always entry of kind control, or a person's Allow until Stop that ends with the agent's turn); password managers, the system's security apps and the keys that quit, log out, lock or force quit are always refused. An element number from screen.see is used first, a point in picture pixels only as the fallback. Leaves a screen.control event (typed text is never kept, only its length). Answers the act, the window's frame, the tree lines that changed, whether the act is suspected to have done nothing, and a fresh picture.",
+   "params": [
+    {
+     "name": "agent",
+     "required": true,
+     "schema": {
+      "$ref": "#/components/schemas/Who"
+     }
+    },
+    {
+     "name": "app",
+     "required": false,
+     "schema": {
+      "type": "string",
+      "description": "The app's name or bundle id as screen.list shows it; its front window is used."
+     }
+    },
+    {
+     "name": "window",
+     "required": false,
+     "schema": {
+      "type": "integer",
+      "description": "A window id from screen.list; wins over app."
+     }
+    },
+    {
+     "name": "why",
+     "required": true,
+     "schema": {
+      "type": "string",
+      "description": "What it is for, shown to the person asked. Blank is bad_request, field why."
+     }
+    },
+    {
+     "name": "ask",
+     "required": true,
+     "schema": {
+      "type": "string",
+      "description": "A key the caller makes once per call and sends on each try: a try after a daemon restart takes back the prompt of the one before."
+     }
+    },
+    {
+     "name": "action",
+     "required": true,
+     "schema": {
+      "type": "string",
+      "enum": [
+       "click",
+       "type",
+       "key",
+       "scroll"
+      ]
+     }
+    },
+    {
+     "name": "element",
+     "required": false,
+     "schema": {
+      "type": "integer",
+      "description": "An element number from screen.see."
+     }
+    },
+    {
+     "name": "x",
+     "required": false,
+     "schema": {
+      "type": "number",
+      "description": "A point in picture pixels, with y, when no element is named."
+     }
+    },
+    {
+     "name": "y",
+     "required": false,
+     "schema": {
+      "type": "number"
+     }
+    },
+    {
+     "name": "text",
+     "required": false,
+     "schema": {
+      "type": "string",
+      "description": "For type."
+     }
+    },
+    {
+     "name": "key",
+     "required": false,
+     "schema": {
+      "type": "string",
+      "description": "For key: a key (return) or a combination (cmd+a)."
+     }
+    },
+    {
+     "name": "direction",
+     "required": false,
+     "schema": {
+      "type": "string",
+      "enum": [
+       "up",
+       "down",
+       "left",
+       "right"
+      ],
+      "description": "For scroll."
+     }
+    },
+    {
+     "name": "pages",
+     "required": false,
+     "schema": {
+      "type": "number",
+      "description": "For scroll; default 1."
+     }
+    },
+    {
+     "name": "mouseButton",
+     "required": false,
+     "schema": {
+      "type": "string",
+      "description": "For click: left, right or middle."
+     }
+    },
+    {
+     "name": "clickCount",
+     "required": false,
+     "schema": {
+      "type": "integer",
+      "description": "For click; default 1."
+     }
+    }
+   ],
+   "result": {
+    "name": "result",
+    "schema": {
+     "type": "object",
+     "properties": {
+      "action": {
+       "type": "string"
+      },
+      "window": {
+       "type": "object",
+       "properties": {
+        "id": {
+         "type": "integer"
+        },
+        "x": {
+         "type": "integer"
+        },
+        "y": {
+         "type": "integer"
+        },
+        "width": {
+         "type": "integer"
+        },
+        "height": {
+         "type": "integer"
+        }
+       }
+      },
+      "element": {
+       "type": "integer"
+      },
+      "point": {
+       "type": "object"
+      },
+      "diff": {
+       "type": "object",
+       "properties": {
+        "added": {
+         "type": "array",
+         "items": {
+          "type": "string"
+         }
+        },
+        "removed": {
+         "type": "array",
+         "items": {
+          "type": "string"
+         }
+        },
+        "added_count": {
+         "type": "integer"
+        },
+        "removed_count": {
+         "type": "integer"
+        }
+       }
+      },
+      "suspected_noop": {
+       "type": "boolean"
+      },
+      "verification": {
+       "type": "string"
+      },
+      "delivery": {
+       "type": "string"
+      },
+      "path": {
+       "type": "string"
+      },
+      "scale": {
+       "type": "number"
+      }
+     },
+     "required": [
+      "action",
+      "window",
+      "diff",
+      "suspected_noop",
+      "path",
+      "scale"
+     ]
+    }
+   },
+   "paramStructure": "by-name",
+   "x-role": "agent",
+   "x-write": false,
+   "x-since": 1,
+   "errors": [
+    {
+     "$ref": "#/components/errors/refused"
+    },
+    {
+     "$ref": "#/components/errors/bad_request"
+    }
+   ],
+   "x-gates": [
+    "not_self"
+   ],
+   "x-callers": [
+    "agent"
+   ],
+   "x-app-cache": false
+  },
+  {
    "name": "screen.history",
    "summary": "The window captures agents made with hl screen, newest first: who, which task, the app and window, and how it ended. Read from the screen.capture events.",
    "paramStructure": "by-name",
