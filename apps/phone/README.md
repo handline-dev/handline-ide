@@ -33,6 +33,8 @@ For local builds, use a Mac with Xcode and CocoaPods.
 
 `pnpm --dir apps/phone run ios --device` builds for a phone, which needs a signing team chosen in Xcode. An app that runs
 without Metro is the Release configuration: `pnpm --dir apps/phone run ios --configuration Release`.
+A Debug build keeps Metro running and its dev menu can open the React Native DevTools window on the Mac; runs that nobody
+watches (agents, tours, films) use Release and stop Metro when they finish.
 
 `phone-testflight.yml` uploads from main when phone build inputs change. It waits at least an hour between uploads
 and uses `tools/testflight.sh --manual` with distribution signing profiles and a Developer API key in the main-only
