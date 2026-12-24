@@ -19,10 +19,10 @@ describe('a window thrown by its grip', () => {
     expect(speedOf([], 0)).toEqual({ x: 0, y: 0 });
   });
 
-  it('hides at the side it is thrown to, wherever let go; slower or mostly up and down, as let go there', () => {
+  it('hides at its own side thrown out past it, wherever let go; thrown across to the other side, or slower, or mostly up and down, as let go there', () => {
     const at = { x: 500, y: 300 };
     const aim = (speed: { x: number; y: number }) => aimOf({ w, side: 'right', at, drop: null, town, halfOf, speed });
-    expect(aim({ x: -2, y: 0.2 })).toEqual({ hide: 'left' });
+    expect(aim({ x: -2, y: 0.2 })).toBeNull();
     expect(aim({ x: 2, y: 0 })).toEqual({ hide: 'right' });
     expect(aim({ x: 1, y: 0 })).toBeNull();
     expect(aim({ x: 2, y: 2 })).toBeNull();

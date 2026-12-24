@@ -79,10 +79,12 @@ export function aimOf({
   drop: PaneDrop | null;
   town: DOMRect;
   halfOf: (x: number) => Side;
-  /** How fast it is let go: thrown sideways, it hides that way; thrown up, it fills the room. */
+  /** How fast it is let go: thrown out past its own side, it hides there; thrown up, it fills the room. */
   speed?: At;
 }): Aim {
-  const thrown = speed && thrownTo(speed);
+  // Thrown toward the other side it is carried there, not hidden there: a quick drag across is a move, and the throw is for the way out.
+  const flung = speed && thrownTo(speed);
+  const thrown = flung === other(side) ? null : flung;
   // Up is also the way to a pane above: let go on one, a tab bar goes there.
   if (thrown === 'up') {
     if (!drop || !('pane' in drop)) return { fill: true };
