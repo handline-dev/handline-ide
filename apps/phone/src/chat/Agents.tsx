@@ -1,8 +1,17 @@
 import { useNavigation } from '@react-navigation/native';
 import { useLayoutEffect, useMemo, useState, type ReactNode } from 'react';
-import { ChevronDown, ChevronRight, Pin } from 'lucide-react-native';
+import { ChevronDown, ChevronRight, ListChecks, Pin } from 'lucide-react-native';
 import { Pressable, SectionList, StyleSheet, View } from 'react-native';
-import { ACTIVITY_WORD, activityOf, agoOrDate, byWorkspace, previewText, restOfAgent, type Activity } from '@handline/app-core/shared';
+import {
+  ACTIVITY_WORD,
+  activityOf,
+  agoOrDate,
+  byWorkspace,
+  previewText,
+  queuedBehind,
+  restOfAgent,
+  type Activity,
+} from '@handline/app-core/shared';
 import { useAgents, useDirectory, useNav } from '@handline/app-data';
 import { useNow, useRest } from '@handline/app-react';
 import type { AgentView } from '@handline/client';
@@ -211,11 +220,19 @@ function Row({
   const line = resting && said ? previewText(dir, said.text) : [ACTIVITY_WORD[act], doing].filter(Boolean).join(' · ');
   const at = resting && said ? said.at : a.state_since;
   const unread = !!a.founder_unread;
+  const waiting = queuedBehind(a) ?? 0;
   return (
     <SwipeRow pinned={pinned} onToggle={onTogglePin}>
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={[a.name, line, unread && `${a.founder_unread} unread`].filter(Boolean).join(', ')}
+        accessibilityLabel={[
+          a.name,
+          line,
+          unread && `${a.founder_unread} unread`,
+          waiting > 0 && `${waiting} ${waiting === 1 ? 'task' : 'tasks'} waiting`,
+        ]
+          .filter(Boolean)
+          .join(', ')}
         onPress={() => nav.navigate('Chat', { agent: a.key })}
         {...grip}
         style={({ pressed }) => [s.row, { borderColor: theme.line }, pressed && { backgroundColor: theme.press }]}
@@ -236,11 +253,23 @@ function Row({
           <Txt kind="meta" tone="muted">
             {agoOrDate(at, now)}
           </Txt>
-          {unread && (
-            <View style={[s.unread, { backgroundColor: theme.accent }]}>
-              <Txt kind="meta" tone="accentInk" bold style={s.count}>
-                {a.founder_unread}
-              </Txt>
+          {(waiting > 0 || unread) && (
+            <View style={s.badges}>
+              {waiting > 0 && (
+                <View style={s.waiting}>
+                  <ListChecks size={14} color={waiting >= 10 ? theme.ink : theme.muted} />
+                  <Txt kind="meta" tone={waiting >= 10 ? 'ink' : 'muted'} bold={waiting >= 10}>
+                    {waiting}
+                  </Txt>
+                </View>
+              )}
+              {unread && (
+                <View style={[s.unread, { backgroundColor: theme.accent }]}>
+                  <Txt kind="meta" tone="accentInk" bold style={s.count}>
+                    {a.founder_unread}
+                  </Txt>
+                </View>
+              )}
             </View>
           )}
         </View>
@@ -264,6 +293,8 @@ const s = StyleSheet.create({
   line: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   shrink: { flexShrink: 1 },
   end: { alignItems: 'flex-end', gap: 4 },
+  badges: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  waiting: { flexDirection: 'row', alignItems: 'center', gap: 3 },
   unread: { minWidth: 20, height: 20, borderRadius: 10, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 6 },
   count: { lineHeight: 20 },
   far: { marginLeft: 'auto' },
