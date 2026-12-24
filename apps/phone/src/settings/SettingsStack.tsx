@@ -32,7 +32,7 @@ export function SettingsStack() {
         headerStyle: { backgroundColor: ground },
         headerShadowVisible: false,
         headerTintColor: theme.ink,
-        headerBackButtonDisplayMode: 'minimal',
+        headerBackTitle: 'Settings',
         headerTitleAlign: 'center',
       }}
     >
