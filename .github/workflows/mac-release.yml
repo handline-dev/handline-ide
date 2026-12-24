@@ -3,7 +3,7 @@
 # a text that says what changed since the channel's last build, by kind (tools/release_notes.py).
 # N is one above the highest v0.1.* tag, so it never goes back. Canary and Nightly are pre-releases, the oldest
 # pruned past KEEP_CANARY and KEEP_NIGHTLY; Stable is marked Latest and kept.
-#   a push to main builds: the Nightly when the last one is 20 hours old, else the Canary, and not when the channel's last build already has that commit (a manual
+#   a push to main (not one that changes only the iPhone app, the site, docs or root notes) builds: the Nightly when the last one is 20 hours old, else the Canary, and not when the channel's last build already has that commit (a manual
 #   run always builds the channel and commit it names; GitHub's own cron never ran in this repository). A Canary younger than CANARY_GAP_SECONDS makes the
 #   push wait out the gap, then build the newest main. One run goes per channel and one waits, a newer push replacing the one waiting.
 #   stable  by hand: the newest Nightly's commit built again under the next N, with the highlights its text opens with:
@@ -13,6 +13,12 @@ name: mac-release
 on:
   push:
     branches: [main]
+    # What the Mac app does not carry: a push that changes only these starts no run.
+    paths-ignore:
+      - apps/phone/**
+      - apps/site/**
+      - docs/**
+      - '*.md'
   workflow_dispatch:
     inputs:
       channel:
@@ -171,6 +177,8 @@ jobs:
           go-version-file: go/go.mod
           cache-dependency-path: go/go.sum
       - run: pnpm install --frozen-lockfile
+      # pnpm skips Electron's own install script, which fetches its binary folder; the package step copies the licenses from it.
+      - run: node node_modules/electron/install.js
       # The speech module calls the macOS 26 SDK's speech APIs (behind @available); the image's default Xcode is older.
       - name: Use Xcode 26
         run: |
