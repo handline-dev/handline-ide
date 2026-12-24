@@ -225,7 +225,26 @@ jobs:
           if [ -n "$CSC_LINK" ]; then
             : "${APPLE_API_KEY_P8:?missing notarization key}" "${APPLE_API_KEY_ID:?missing notarization key ID}" "${APPLE_API_ISSUER:?missing notarization issuer}"
           fi
-          trap 'rm -f "$RUNNER_TEMP/notary.p8"' EXIT
+          keychain="$RUNNER_TEMP/signing.keychain-db"
+          trap 'rm -f "$RUNNER_TEMP/notary.p8" "$RUNNER_TEMP/signing.p12"; security delete-keychain "$keychain" 2>/dev/null || true' EXIT
+          # The signing keychain is made here, with a password this step knows: electron-builder's own temporary keychain passes
+          # the certificate's password to set-key-partition-list, which the macOS 26 runner refuses ("passphrase is not correct").
+          # It is told the keychain and the identity by CSC_KEYCHAIN and CSC_NAME (the build config reads either as a Developer ID).
+          if [ -n "$CSC_LINK" ]; then
+            keychain_password="$(uuidgen)"
+            if [ -f "$CSC_LINK" ]; then cp "$CSC_LINK" "$RUNNER_TEMP/signing.p12"; else printf '%s' "$CSC_LINK" | base64 --decode > "$RUNNER_TEMP/signing.p12"; fi
+            security create-keychain -p "$keychain_password" "$keychain"
+            security set-keychain-settings -lut 7200 "$keychain"
+            security unlock-keychain -p "$keychain_password" "$keychain"
+            security import "$RUNNER_TEMP/signing.p12" -k "$keychain" -P "$CSC_KEY_PASSWORD" -T /usr/bin/codesign -T /usr/bin/productsign
+            security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$keychain_password" "$keychain" > /dev/null
+            security list-keychains -d user -s "$keychain" $(security list-keychains -d user | tr -d '"')
+            security find-identity -v -p codesigning "$keychain"
+            identity="$(security find-identity -p codesigning "$keychain" | sed -n 's/.*"\(Developer ID Application: .*\)"/\1/p' | head -1)"
+            : "${identity:?no Developer ID Application identity in the signing certificate}"
+            export CSC_KEYCHAIN="$keychain" CSC_NAME="$identity"
+            unset CSC_LINK CSC_KEY_PASSWORD keychain_password
+          fi
           if [ -n "$APPLE_API_KEY_P8" ]; then
             export APPLE_API_KEY="$RUNNER_TEMP/notary.p8"
             printf '%s\n' "$APPLE_API_KEY_P8" > "$APPLE_API_KEY"
