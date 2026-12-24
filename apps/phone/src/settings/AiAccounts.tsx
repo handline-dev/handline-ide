@@ -13,15 +13,23 @@ import { CycleRow } from '#src/settings/CycleRow.tsx';
 import { Group, Label, Line } from '#src/settings/Group.tsx';
 import type { SettingsNav as Nav } from '#src/settings/SettingsStack.tsx';
 import { TextButton } from '#src/ui/Button.tsx';
+import { SkeletonRows } from '#src/ui/Skeleton.tsx';
 import { useTheme } from '#src/ui/theme.ts';
 import { ToolMark } from '#src/ui/ToolMark.tsx';
 import { Txt } from '#src/ui/Txt.tsx';
 
 export function AiAccounts() {
   const me = useMe();
-  const accounts = useAccounts().data?.accounts.filter((a) => !a.person || a.person.key === me);
+  const read = useAccounts();
+  const accounts = read.data?.accounts.filter((a) => !a.person || a.person.key === me);
   const [adding, setAdding] = useState(false);
-  if (!accounts) return null;
+  if (!accounts)
+    return (
+      <View>
+        <Label text="AI ACCOUNTS" />
+        <SkeletonRows count={2} height={52} />
+      </View>
+    );
   return (
     <View>
       <Label text="AI ACCOUNTS" />

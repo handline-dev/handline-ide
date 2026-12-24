@@ -7,6 +7,7 @@ import { effortLabel, listedModel, modelGroups, modelParts, modelWord, toolOfMod
 import { EFFORTS, useAgentOptions, useRead, useWrite, type ReadResult } from '@handline/app-data';
 import { AccountLine } from '#src/agent/AccountLine.tsx';
 import { Group, Label, Line } from '#src/settings/Group.tsx';
+import { SkeletonRows } from '#src/ui/Skeleton.tsx';
 import { useTheme } from '#src/ui/theme.ts';
 import { Txt } from '#src/ui/Txt.tsx';
 
@@ -19,7 +20,9 @@ const RUNS_ON = 'Runs on';
 const GROUP = (s: Item) => (s.key === 'model' || s.key === 'effort' ? RUNS_ON : s.group);
 
 export function CostGroups({ agent }: { agent: string }) {
-  const list = (useRead('settings.list', { agent }).data?.settings ?? []).filter(SHOWN);
+  const read = useRead('settings.list', { agent });
+  const list = (read.data?.settings ?? []).filter(SHOWN);
+  if (read.isPending) return <SkeletonRows count={4} height={52} />;
   return (
     <>
       {[RUNS_ON, ...new Set(list.map(GROUP).filter((g) => g !== RUNS_ON))].map((g) => {

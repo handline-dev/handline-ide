@@ -147,7 +147,9 @@ function Notices() {
     <View>
       <Label text="NOTIFICATIONS" />
       <Group>
-        {leave === 'denied' ? (
+        {leave === undefined ? (
+          <Hold lines={2} />
+        ) : leave === 'denied' ? (
           <Line label="Off in iOS Settings" tone="link" onPress={() => void Linking.openSettings()} last />
         ) : (
           <>
