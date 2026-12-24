@@ -359,6 +359,9 @@ final class Provider {
             }
         }
         var action = try runAction(params)
+        // Why: the box of the element acted on is read before the action moves it; the cached tree is from before the action.
+        let actedIndex = (try? optionalInteger(params, "elementIndex")) ?? (try? optionalInteger(params, "fromElementIndex"))
+        let actedFrame = actedIndex.flatMap { (try? cachedSnapshot(params: params))?.elements[$0]?.localFrame }
         // Why: the action's currentSnapshot just cached this target's tree from before the action;
         // a subtree read can't be compared with the whole-window read that follows.
         let before = action["path"] as? String == "accessibility" && action["verification"] == nil
@@ -405,7 +408,7 @@ final class Provider {
             restoreRequested: isForegroundRequest(params)
         )
         action["delivery"] = tookForeground ? "foreground" : "background"
-        return renderActionResult(action: action, snapshot: snapshot)
+        return renderActionResult(action: action, snapshot: snapshot, actedFrame: actedFrame)
     }
 
     /// Re-reads the target for about a second, since apps often apply an action on a later run-loop turn.
@@ -1212,6 +1215,14 @@ final class Provider {
         if let scope = snapshot.scope {
             snapshotPayload["rootElementIndex"] = scope.rootIndex
         }
+        // Each walked element's box in the pixels of the picture returned beside it (points when there is none).
+        snapshotPayload["elementFrames"] = snapshot.elementOrder.compactMap { index -> [String: Any]? in
+            guard snapshot.scope?.walkedIndexes.contains(index) != false,
+                  let local = snapshot.elements[index]?.localFrame,
+                  let frame = ElementFrameMapping.pictureFrame(local: local, scale: snapshot.screenshotScale)
+            else { return nil }
+            return ["index": index, "frame": frame.json]
+        }
         return [
             "snapshot": snapshotPayload,
             "screenshot": screenshot,
@@ -1219,9 +1230,12 @@ final class Provider {
         ]
     }
 
-    private func renderActionResult(action: [String: Any], snapshot: Snapshot) -> [String: Any] {
+    private func renderActionResult(action: [String: Any], snapshot: Snapshot, actedFrame: CGRect? = nil) -> [String: Any] {
         var result = renderSnapshot(snapshot)
         var metadata = action
+        if let actedFrame, let frame = ElementFrameMapping.pictureFrame(local: actedFrame, scale: snapshot.screenshotScale) {
+            metadata["elementFrame"] = frame.json
+        }
         metadata["targetWindowId"] = Int(snapshot.windowId)
         result["action"] = metadata
         return result
