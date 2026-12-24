@@ -129,7 +129,8 @@ jobs:
     needs: plan
     if: needs.plan.outputs.build == 'true'
     environment: mac-signing
-    runs-on: macos-15
+    # macos-latest, not a pinned image: macos-15 arm64 capacity was short, so runs waited and were cancelled.
+    runs-on: macos-latest
     timeout-minutes: 60
     permissions:
       contents: write
