@@ -1,38 +1,19 @@
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
-import { useNavigation } from '@react-navigation/native';
 import { createNativeStackNavigator, type NativeStackNavigationOptions } from '@react-navigation/native-stack';
-import { Inbox, MessageCircle, User } from 'lucide-react-native';
+import { Inbox, MessageCircle, Building2 } from 'lucide-react-native';
 import { useState, type ComponentType } from 'react';
-import { Pressable, StyleSheet, Text, View, type ColorValue } from 'react-native';
+import { StyleSheet, Text, View, type ColorValue } from 'react-native';
 import { useRequests } from '@handline/app-data';
-import { useMe } from '@handline/app-react';
 import { Agents } from '#src/chat/Agents.tsx';
 import { OrderMenu } from '#src/chat/OrderMenu.tsx';
 import { Requests } from '#src/requests/Requests.tsx';
-import { Initial } from '#src/ui/Face.tsx';
+import { Me } from '#src/shell/Me.tsx';
+import { TownTab } from '#src/town/TownTab.tsx';
 import { useTheme } from '#src/ui/theme.ts';
 import { useBottomBar } from '#src/ui/Toast.tsx';
 
 const Tab = createBottomTabNavigator();
 const Stack = createNativeStackNavigator();
-
-/** The person's initial: Settings. */
-function Me() {
-  const nav = useNavigation();
-  const me = useMe();
-  const theme = useTheme();
-  return (
-    <Pressable accessibilityRole="button" accessibilityLabel="Settings" hitSlop={8} onPress={() => nav.navigate('Settings')}>
-      {me ? (
-        <Initial who={me} size={34} />
-      ) : (
-        <View style={[s.unknown, { backgroundColor: theme.accent }]}>
-          <User size={20} color={theme.onFill} />
-        </View>
-      )}
-    </Pressable>
-  );
-}
 
 /** The tab's own button, then the person's initial. */
 function Bar({ menu: Menu }: { menu: ComponentType }) {
@@ -81,6 +62,14 @@ function InboxIcon({ color, count }: { color: ColorValue; count: number }) {
 
 const RequestsTab = root('Requests', Requests);
 const ChatTab = root('Chat', Agents, { menu: OrderMenu });
+function TownRoot() {
+  const theme = useTheme();
+  return (
+    <Stack.Navigator screenOptions={{ headerShown: false, contentStyle: { backgroundColor: theme.bg } }}>
+      <Stack.Screen name="Town list" component={TownTab} />
+    </Stack.Navigator>
+  );
+}
 
 export function Tabs() {
   const theme = useTheme();
@@ -107,13 +96,17 @@ export function Tabs() {
         component={ChatTab}
         options={{ title: 'Chat', tabBarIcon: ({ color }) => <MessageCircle size={24} color={color} /> }}
       />
+      <Tab.Screen
+        name="TownTab"
+        component={TownRoot}
+        options={{ title: 'Town', tabBarIcon: ({ color }) => <Building2 size={24} color={color} /> }}
+      />
     </Tab.Navigator>
   );
 }
 
 const s = StyleSheet.create({
   bar: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  unknown: { width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center' },
   badge: { position: 'absolute', top: -4, left: 16, minWidth: 18, height: 18, borderRadius: 9, paddingHorizontal: 5, alignItems: 'center' },
   count: { fontSize: 12, lineHeight: 18, fontWeight: '700' },
 });
