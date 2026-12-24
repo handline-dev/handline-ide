@@ -206,6 +206,27 @@ group_secrets() {
     "$bin" git --no-banner --redact --log-opts="$range" .
 }
 
+# The long groups of a local run, the app suite beside the Go groups (they share nothing), in the one slot checkgate gives: each side
+# keeps its output apart, and the logs are printed in order (apps, contract, go, fakes) once both end. long_failed names the failed groups.
+long_side_by_side() {
+    local dir name rc
+    dir="$(mktemp -d "${TMPDIR:-/tmp}/check-long.XXXXXX")" || { long_failed="apps contract go fakes"; return; }
+    export dir apps kind base changed group shard
+    export -f want heavy gotest needs_node group_apps group_contract group_go group_fakes go_modules
+    heavy bash -c '
+        ( group_apps >"$dir/apps.log" 2>&1; echo $? >"$dir/apps.rc" ) &
+        for name in contract go fakes; do
+            ( "group_$name" >"$dir/$name.log" 2>&1; echo $? >"$dir/$name.rc" )
+        done
+        wait'
+    long_failed=""
+    for name in apps contract go fakes; do
+        [ -s "$dir/$name.log" ] && { echo "== $name ==" >&2; cat "$dir/$name.log" >&2; }
+        [ "$(cat "$dir/$name.rc" 2>/dev/null || echo 1)" = 0 ] || long_failed="$long_failed $name"
+    done
+    rm -rf "$dir"
+}
+
 if golike; then
     if [ -z "${GITHUB_ACTIONS:-}" ]; then
         run="$(tools/leakcheck.py begin "$$")" || exit 1
@@ -230,13 +251,22 @@ fi
 if [ ${#failed[@]} != 0 ] && [ -z "$group" ] && [ -z "${CHECK_ALL:-}" ]; then
     echo "check.sh: a quick check failed: the long suites are not run (CHECK_ALL=1 runs them anyway)" >&2
 else
+    if [ "$kind" = go ] && [ -z "$group" ] && [ -z "${GITHUB_ACTIONS:-}" ] && [ -z "${CHECK_GATE_HELD:-}" ]; then
+        # A local run of everything: the app suite beside the Go groups, under one slot of the gate.
+        long_side_by_side
+        long_groups_failed=" ${long_failed:-} "
+        for name in apps contract go fakes; do case "$long_groups_failed" in *" $name "*) fail "$name" ;; esac; done
+    else
     [ "$kind" = go ] && want apps && { group_apps || fail apps; }
+    fi
     if [ "$kind" = docs ] && [ -z "$group" ]; then echo "documentation only: the suite is not run" >&2; fi
     # A local run with no group linted in the quick checks.
     [ "$kind" = go ] && want go-lint && [ -n "$group${CHECK_ALL:-}${GITHUB_ACTIONS:-}" ] && { group_golint || fail go-lint; }
-    [ "$kind" = go ] && want contract && { group_contract || fail contract; }
-    [ "$kind" = go ] && want go && { group_go || fail go; }
-    [ "$kind" = go ] && want fakes && { group_fakes || fail fakes; }
+    if [ -z "${long_groups_failed:-}" ]; then
+        [ "$kind" = go ] && want contract && { group_contract || fail contract; }
+        [ "$kind" = go ] && want go && { group_go || fail go; }
+        [ "$kind" = go ] && want fakes && { group_fakes || fail fakes; }
+    fi
     [ "$group" = skew ] && { group_skew || fail skew; }
 fi
 [ -n "${run:-}" ] && { tools/leakcheck.py end "$run" || fail leakcheck; }
