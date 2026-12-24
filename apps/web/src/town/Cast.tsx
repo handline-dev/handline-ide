@@ -60,7 +60,7 @@ export function People({
 }
 
 /** Everyone's sprite, back to front: the seated, those walking and the founder (`me`) in `look`. */
-function castOf({
+export function castOf({
   drawn,
   me,
   movers,
@@ -87,7 +87,7 @@ function castOf({
 
 /** The shadow under each one standing or walking where its figure is drawn now: a walker's under its feet on the way, not waiting where
  *  it goes; none under the founder seated. */
-function shadowsOf(drawn: Drawn, me: Walker | null, movers: Movers) {
+export function shadowsOf(drawn: Drawn, me: Walker | null, movers: Movers) {
   const { toPixel } = drawn.ground;
   return [
     ...drawn.cast.shadows.filter((s) => !movers.has(s.key)),
@@ -103,21 +103,24 @@ export function Names({
   crowd,
   scale,
   hires = true,
+  you = true,
 }: {
   drawn: Drawn;
   crowd: Crowd;
   scale: number;
   /** The empty desk says Hire. */
   hires?: boolean;
+  /** The founder's desk says You. */
+  you?: boolean;
 }) {
   const walking = useWalking(crowd);
   const font = nameSize(scale);
   const office = useOfficeNow();
-  const labels = (d: Drawn) => labelsOf(d, walking, font).filter((l) => hires || l.item.key !== 'hire');
+  const labels = (d: Drawn) => labelsOf(d, walking, font).filter((l) => (hires || l.item.key !== 'hire') && (you || l.item.key !== 'you'));
   const root = useRef<SVGGElement>(null);
   // Lined up again from each place the camera passes, outside React renders: where each goes, and how much of it fits.
   useNewest(office, (d) => {
-    const lined = new Map(linedNames(d, { walking, font, hires }).map((l) => [l.item.key, l]));
+    const lined = new Map(linedNames(d, { walking, font, hires, you }).map((l) => [l.item.key, l]));
     for (const el of root.current?.querySelectorAll<SVGGElement>('[data-at]') ?? []) {
       const l = lined.get(el.dataset.at ?? '');
       el.style.display = l ? '' : 'none';
@@ -158,9 +161,12 @@ export function Names({
 type NameLabel = Parameters<typeof lineUp<{ key: string; fill: string }>>[0][number];
 
 /** The names of `drawn` lined up as they are drawn (names.ts), `font` picture pixels tall, each keyed `name:<agent>`; those walking left out. */
-export const linedNames = (d: Drawn, { walking, font, hires = true }: { walking: ReadonlySet<string>; font: number; hires?: boolean }) =>
+export const linedNames = (
+  d: Drawn,
+  { walking, font, hires = true, you = true }: { walking: ReadonlySet<string>; font: number; hires?: boolean; you?: boolean },
+) =>
   lineUp(
-    labelsOf(d, walking, font).filter((l) => hires || l.item.key !== 'hire'),
+    labelsOf(d, walking, font).filter((l) => (hires || l.item.key !== 'hire') && (you || l.item.key !== 'you')),
     font,
     (t) => textWidth(t, font),
   );

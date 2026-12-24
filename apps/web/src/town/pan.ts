@@ -42,7 +42,7 @@ const LIT_ZOOM = 1.7;
 const LIT_EDGE = 24;
 
 /** The room's box in picture pixels, its grounds left out: all of it, or (`inner`) only where every row is inside the walls. */
-function roomBox(shape: Shape, { inner = false } = {}) {
+export function roomBox(shape: Shape, { inner = false } = {}) {
   const [top, bottom] = [shape.side(shape.top), shape.side(shape.bottom)];
   const [min, max] = inner ? [Math.max, Math.min] : [Math.min, Math.max];
   const [left, right] = [min(top[0], bottom[0]), max(top[1], bottom[1])];

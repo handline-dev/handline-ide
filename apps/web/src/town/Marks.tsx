@@ -135,22 +135,23 @@ function Speech({ pop, head, w, scale }: { pop: Pop; head: At; w: number; scale:
 /** Over the people of an office, once they sit: the mark of each one on hold, stopped, waiting or asking, the steps of the task of each one at
  *  work, a speech bubble while it speaks (in place of the steps while it shows), and a cheer over each one that just finished
  *  a task (in place of everything else). `people` is the newest, those standing in line among them. */
-export function Marks({
-  drawn,
-  crowd,
-  people,
-  scale,
-  cheers,
-}: {
+export function Marks(props: MarkProps) {
+  const me = useMe();
+  const pops = usePops();
+  return <MarksOf {...props} me={me} pops={pops} />;
+}
+
+type MarkProps = {
   drawn: Drawn;
   crowd: Crowd;
   people: readonly Person[];
   scale: number;
   cheers: Cheering;
-}) {
+};
+
+/** Marks as `me`, the person viewing, sees them, with `pops` speaking: for a page that has neither of the app's stores. */
+export function MarksOf({ drawn, crowd, people, scale, cheers, me, pops }: MarkProps & { me: string; pops: readonly Pop[] }) {
   const walking = useWalking(crowd);
-  const me = useMe();
-  const pops = usePops();
   const byKey = new Map(people.map((p) => [p.key, p]));
   const seated = drawn.cast.heads.filter((h) => !walking.has(h.key));
   // Each drawn about its head, which passing a place moves outside React renders.

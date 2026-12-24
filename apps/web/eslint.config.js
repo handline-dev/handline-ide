@@ -55,6 +55,8 @@ const town = unit(import.meta.dirname, {
     'format/',
     // the app's theme, which the town's day and evening follow
     'theme.ts',
+    // the phone page's styles (phoneMain.tsx)
+    'styles.css',
     // the work screens' tab bars it floats, and the panels and actions it embeds
     'Workspace.tsx',
     'NewWorkspace.tsx',

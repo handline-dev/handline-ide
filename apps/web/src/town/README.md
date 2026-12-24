@@ -18,3 +18,7 @@ Town is a unit of its own inside the web app, so it can grow without touching th
   step while Town is not shown.
 - **A folder, not a package:** Town draws the app's tab bars, panels and layout, and a package may not import an app. A package
   would first need those moved into packages of their own, which is more than the seam saves.
+
+- **The phone page:** `phoneMain.tsx` is a second entry, built apart by `pnpm build:phone` (`vite.phone.config.ts`) into `dist-phone/phone.html`, with its script, styles, worker and
+  Town's pictures written into it, so that one file is the page. The phone app's web view loads it; it draws one office, look only (`PhoneOffice.tsx`), from the scene the host posts
+  (`phoneScene.ts`), and posts back `ready` and a tap on a person. It imports no work screen, so a Town file it reaches must not either.

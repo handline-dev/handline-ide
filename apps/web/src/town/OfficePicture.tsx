@@ -15,7 +15,7 @@ import {
 } from 'react';
 import { officeGLOf, type OfficeGL } from '#src/town/officeGL.ts';
 import { PICK_AT } from '#src/town/pieceContext.ts';
-import { leantOf } from '#src/town/officeView.tsx';
+import { leantOf } from '#src/town/officeLean.ts';
 import { RoomPlacing } from '#src/town/Followed.tsx';
 import { useScreens } from '#src/town/monitors.tsx';
 import type { Off } from '#src/town/laid.ts';

@@ -10,6 +10,7 @@
     "dev": "vite",
     "dev:fake": "HANDLINE_FAKE=1 vite",
     "build": "vite build",
+    "build:phone": "vite build -c vite.phone.config.ts",
     "test": "vitest run",
     "typecheck": "tsc -p .",
     "lint": "eslint ."

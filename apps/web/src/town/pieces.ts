@@ -122,7 +122,8 @@ function moved(b: Block, m: Move): Block {
  *  it set, a seat facing the way the piece turned it. */
 export function drawPiece(put: Put, p: Piece, square: number) {
   const draw = KINDS.get(p.kind);
-  if (!draw) throw new Error(`no piece of kind ${p.kind}`);
+  // A kind this build does not know, one a newer office keeps, is drawn as nothing; the rest of the office still is.
+  if (!draw) return;
   const ctx = put.ctx;
   const [b0, p0, s0] = [put.blocks.length, ctx?.places.length ?? 0, ctx?.seats?.length ?? 0];
   const [dc, dr] = p.shift ?? [0, 0];

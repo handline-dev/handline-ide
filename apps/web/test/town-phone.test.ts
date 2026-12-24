@@ -1,0 +1,108 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { AgentView, Office } from '@handline/client';
+import { paceFrames, requestFrame } from '#src/town/frames.ts';
+import { arrangedOf, frameOf, heardOf, houseOf, personAt, type Scene } from '#src/town/phoneScene.ts';
+import type { Figure } from '#src/town/people.ts';
+
+const agent = (key: string, workspace: string) => ({ key, name: key, workspace, state: 'idle' }) as unknown as AgentView;
+const scene = (over: Partial<Scene> = {}): Scene => ({ workspace: 'w1', me: 'me', office: null, agents: [], people: [], ...over });
+
+describe('what the phone page hears from its host', () => {
+  it('takes a scene or a visible message, as text or parsed', () => {
+    const s = scene({ agents: [agent('a1', 'w1')] });
+    expect(heardOf(JSON.stringify({ type: 'scene', scene: s }))).toEqual({ type: 'scene', scene: s });
+    expect(heardOf({ type: 'visible', visible: false })).toEqual({ type: 'visible', visible: false });
+  });
+
+  it('fills what the host left out and refuses what it cannot draw', () => {
+    expect(heardOf({ type: 'scene', scene: { workspace: 'w1', me: 'me', office: null, agents: [] } })).toEqual({
+      type: 'scene',
+      scene: scene(),
+    });
+    for (const bad of ['{', '1', null, [], { type: 'other' }, { type: 'visible', visible: 'no' }, { type: 'scene' }]) {
+      expect(heardOf(bad)).toBeNull();
+    }
+    expect(heardOf({ type: 'scene', scene: { workspace: 1, me: 'me', office: null, agents: [] } })).toBeNull();
+    expect(heardOf({ type: 'scene', scene: { workspace: 'w1', me: 'me', office: 5, agents: [] } })).toBeNull();
+  });
+});
+
+describe('the office from a scene', () => {
+  it('seats the workspace’s agents and no others', () => {
+    const house = houseOf(scene({ agents: [agent('a1', 'w1'), agent('a2', 'w2')] }));
+    expect(house.key).toBe('w1');
+    expect(house.people.map((p) => p.key)).toEqual(['a1']);
+  });
+
+  it('waits for the office to be read, then draws the layout the daemon keeps, or the town’s own when nobody arranged it', () => {
+    const layout = { v: 1 } as unknown as NonNullable<Office['layout']>;
+    expect(arrangedOf(null)).toBeUndefined();
+    expect(arrangedOf({ version: 3, arranged: false, layout } as Office)).toBeNull();
+    expect(arrangedOf({ version: 3, arranged: true, layout } as Office)).toEqual({ version: 3, layout });
+    expect(arrangedOf({ version: 3, arranged: true, layout: null } as Office)).toBeNull();
+  });
+});
+
+describe('a tap on the picture', () => {
+  const fig = (key: string, z: number, x: number): Figure => ({ person: { key }, z, box: { x, y: 10, w: 20, h: 30 } }) as unknown as Figure;
+  const ground = { toPixel: () => [0, 0] as [number, number], sprite: 1 };
+  const at = (p: [number, number], movers = new Map()) =>
+    personAt({ figures: [fig('far', 1, 0), fig('near', 2, 10)], movers, ground, at: p });
+
+  it('names the person under it, the nearer where two overlap, and none on the floor', () => {
+    expect(at([2, 20])).toBe('far');
+    expect(at([15, 20])).toBe('near');
+    expect(at([200, 200])).toBeNull();
+  });
+
+  it('is a finger wide: a little off the figure still counts', () => {
+    expect(at([-4, 20])).toBe('far');
+    expect(at([-8, 20])).toBeNull();
+  });
+
+  it('skips a seated figure that is up and walking', () => {
+    const movers = new Map([['near', { at: [0, 0] }]]);
+    expect(personAt({ figures: [fig('near', 2, 10)], movers: movers as never, ground, at: [15, 20] })).toBeNull();
+  });
+});
+
+describe('the camera on the room', () => {
+  const shape = { top: 0, bottom: 400, side: () => [0, 600] } as unknown as Parameters<typeof frameOf>[0];
+
+  it('holds a room wider than the view by its top left corner', () => {
+    expect(frameOf(shape, [300, 300], 1)).toEqual([150 - 10, 150 - 10]);
+  });
+
+  it('centres a room that fits along an axis', () => {
+    expect(frameOf(shape, [800, 300], 1)).toEqual([300, 140]);
+  });
+});
+
+describe('the pace of the frames', () => {
+  afterEach(() => {
+    paceFrames({});
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  it('holds frames to a pace, and none while paused, keeping the steps for when they go on', () => {
+    vi.useFakeTimers();
+    const frames: FrameRequestCallback[] = [];
+    vi.stubGlobal('requestAnimationFrame', (f: FrameRequestCallback) => frames.push(f));
+    const seen: string[] = [];
+    paceFrames({ fps: 10, paused: true });
+    requestFrame(() => seen.push('a'));
+    vi.advanceTimersByTime(1000);
+    expect(frames).toHaveLength(0);
+    paceFrames({ fps: 10, paused: false });
+    expect(frames).toHaveLength(1);
+    frames.shift()!(performance.now());
+    expect(seen).toEqual(['a']);
+    requestFrame(() => seen.push('b'));
+    expect(frames).toHaveLength(0);
+    vi.advanceTimersByTime(100);
+    expect(frames).toHaveLength(1);
+    frames.shift()!(performance.now());
+    expect(seen).toEqual(['a', 'b']);
+  });
+});

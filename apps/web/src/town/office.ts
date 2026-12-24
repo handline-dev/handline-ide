@@ -69,10 +69,15 @@ const sigOf = ({ house, dark, density, layout, arranged, art }: Input) =>
 export type Port = { ask: (ask: Ask) => void; hear: (id: number, on: (answer: Answer) => void) => () => void };
 
 let shared: Port | null = null;
+let made: (() => Worker) | null = null;
+/** Starts the page's worker with `make` instead of from its own file, for a page served as one file that has no other to load it from. */
+export function workerFrom(make: () => Worker) {
+  made = make;
+}
 /** The one worker every office on the page is drawn by, started with the first. */
 export function workerPort(): Port {
   if (shared) return shared;
-  const worker = new Worker(new URL('./office.worker.ts', import.meta.url), { type: 'module' });
+  const worker = made ? made() : new Worker(new URL('./office.worker.ts', import.meta.url), { type: 'module' });
   const ears = new Map<number, (answer: Answer) => void>();
   worker.onmessage = ({ data }: MessageEvent<Answer>) => ears.get(data.id)?.(data);
   worker.onerror = (e) => console.error('office worker', e.message);
