@@ -2,7 +2,7 @@
 import { Refs } from '#src/ui/refs.tsx';
 import { useDraft, usePending, useProposalNote, useProposals, useProposalWords, useRequests } from '@handline/app-data';
 import { NoteBox } from '#src/requests/NoteBox.tsx';
-import { KindIcon } from '#src/requests/KindIcon.tsx';
+import { KindIcon, kindOf } from '#src/requests/KindIcon.tsx';
 import { ProposalAnswers } from '#src/requests/TurnQuick.tsx';
 import { ProposalSteps, useWorktreeAnswers, worktreesOf } from '#src/requests/ProposalSteps.tsx';
 import { agoOrDate, runOutcome, type RunOutcome } from '@handline/app-core/shared';
@@ -50,7 +50,7 @@ export function ProposalView({ id }: { id: number }) {
         <div className="mx-auto flex max-w-3xl flex-col gap-5 px-6 py-5 text-sm">
           <div className="flex items-start gap-3">
             <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-warning-text/10">
-              <KindIcon kind={p.kind} />
+              <KindIcon kind={kindOf(p)} />
             </span>
             <div className="min-w-0 flex-1">
               <h1 className="flex flex-wrap items-center gap-2 text-lg leading-8 font-semibold text-fg">

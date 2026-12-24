@@ -10,6 +10,7 @@ type P = {
   diff: string;
   changes?: readonly { kind: string; agent: string; diff?: string }[] | null;
   secret?: { names: readonly { op?: string }[] } | null;
+  move?: { workspace: string; to: string } | null;
 };
 
 const PHRASE: Record<string, (who: string) => string> = {
@@ -134,6 +135,7 @@ export function proposalTitle(p: P, nameOf: (key: string) => string, opts: { cha
   // A sandbox ask's one line is what it lets the agent do: "Let web reach pypi.org".
   if (p.kind === 'sandbox' && p.diff.trim()) return `Let ${nameOf(p.agent)} ${p.diff.trim()}`;
   if (p.kind === 'context') return promptTitle(p, nameOf, teamOf);
+  if (p.move) return `Move ${p.move.workspace} to ${p.move.to}`;
   const phrase = p.kind ? PHRASE[p.kind] : undefined;
   return phrase ? phrase(nameOf(p.agent)) : p.title;
 }

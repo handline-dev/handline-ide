@@ -1,5 +1,6 @@
 // A change or a command an agent asks the person to allow, and its answers.
 import {
+  ArrowRight,
   CalendarClock,
   Check,
   FileText,
@@ -7,6 +8,7 @@ import {
   Globe,
   KeyRound,
   Lightbulb,
+  Package,
   Pencil,
   Pin,
   Play,
@@ -64,7 +66,7 @@ export function ProposalAsk(a: { p: Proposal; worktrees: Worktrees; pick?: (w: W
   const nameOf = useNameOf();
   const now = useNow();
   const asker = p.requested_by && p.requested_by !== 'human' ? p.requested_by : null;
-  const Kind = (p.kind ? KIND_ICON[p.kind] : undefined) ?? Lightbulb;
+  const Kind = (p.move ? Package : p.kind ? KIND_ICON[p.kind] : undefined) ?? Lightbulb;
   const { text, retry } = useProposalText(p);
   const refused = refusedStep(p.error, p.changes?.length || 1);
   return (
@@ -93,7 +95,9 @@ export function ProposalAsk(a: { p: Proposal; worktrees: Worktrees; pick?: (w: W
           <Txt>{plainRefs(dir, note)}</Txt>
         </View>
       )}
-      {p.run ? (
+      {p.move ? (
+        <MoveRows move={p.move} />
+      ) : p.run ? (
         <Command text={p.run.command} folder={p.run.cwd} secrets={p.run.secrets} />
       ) : p.hang ? (
         <Hang hang={p.hang} error={pick ? p.error : null} />
@@ -178,6 +182,29 @@ function Warn({ children }: { children: string }) {
       {'\u00a0'}
       {children}
     </Txt>
+  );
+}
+
+const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+
+/** A move the agent asks for: where it goes, who pauses, what is sent, what is asked after. */
+function MoveRows({ move }: { move: NonNullable<Proposal['move']> }) {
+  return (
+    <>
+      <Line what="Moves">
+        {`${move.from} → ${move.to}`}
+        <Txt tone="muted">{`\n${move.workspace} · ${plural(move.folders, 'folder', 'folders')} · ${plural(move.worktrees, 'worktree', 'worktrees')}`}</Txt>
+      </Line>
+      <Line what="Meanwhile">
+        {move.agents.length ? `${plural(move.agents.length, 'agent pauses', 'agents pause')} until the move ends` : 'No agent pauses'}
+        {move.agents.length > 0 && <Txt tone="muted">{`\n${move.agents.join(', ')}`}</Txt>}
+      </Line>
+      <Line what="Sends">
+        {'Only local changes: unpushed commits and uncommitted files' /* copy-ok: the agreed words */}
+        <Txt tone="muted">{'\nThe rest comes from GitHub. Nothing is pushed there.' /* copy-ok: the agreed words */}</Txt>
+      </Line>
+      <Line what="Logins">{`Asked on ${move.to} when an agent starts there, if missing` /* copy-ok: the agreed words */}</Line>
+    </>
   );
 }
 
@@ -278,8 +305,9 @@ export function ProposalBar(b: { id: number; kind?: Proposal['kind']; worktrees:
   const [pressed, setPressed] = useState<'approve' | 'reject' | null>(null);
   const [held, setHeld] = useState<{ decision: 'approve' | 'reject'; subject?: string } | null>(null);
   const run = listed?.kind === 'run';
-  const allow = run ? { label: 'Run', icon: Play } : { label: 'Allow', icon: Check };
-  const deny = { label: 'Deny', icon: X };
+  const moves = !!listed?.move;
+  const allow = moves ? { label: 'Move', icon: ArrowRight } : run ? { label: 'Run', icon: Play } : { label: 'Allow', icon: Check };
+  const deny = { label: moves ? "Don't move" : 'Deny', icon: X };
   const press = async (decision: 'approve' | 'reject', note?: string) => {
     setHeld(null);
     setPressed(decision);

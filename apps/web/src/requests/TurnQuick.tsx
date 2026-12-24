@@ -1,9 +1,10 @@
 // A Requests row's answers: a proposal's Allow or Deny, a warning's dismiss, or Later.
-import { useCardOnlyIds, usePending, useProposalAnswer, useWrite } from '@handline/app-data';
+import { useCardOnlyIds, usePending, useProposalAnswer, useRead, useWrite } from '@handline/app-data';
 import { useNow } from '@handline/app-react';
 import type { HangPlace, PendingRequest, Proposal } from '@handline/client';
 import { laterKey, laterPress, turnKey } from '@handline/app-core/requests';
-import { Check, Clock, Play, Settings, X } from 'lucide-react';
+import { ArrowRight, Check, Clock, Play, Settings, X } from 'lucide-react';
+import { openMoveWindow } from '#src/workspace/MoveTo.tsx';
 import { openSettings } from '#src/settings/open.ts';
 import { useLost } from '#src/connection/lost.ts';
 import { useRowActions } from '#src/requests/RowMenu.tsx';
@@ -80,12 +81,21 @@ export function ProposalAnswers({
   note?: { words: string; taken: () => void };
 }) {
   const { listed, asked, changed, noPlace, unread, reviewUnread, kindUnknown, answer: press } = useProposalAnswer(id, kind);
+  const workspaces = useRead('workspaces.list', {}).data?.workspaces;
+  // A move he allowed goes on in its window, at its progress.
+  const openMoved = (name: string) => {
+    const key = workspaces?.find((w) => w.name === name)?.key;
+    if (key) openMoveWindow(key);
+  };
   const off = useLost() || !!asked || reviewUnread || kindUnknown;
   const cannotAllow = changed || noPlace || unread;
   const answer = async (decision: 'approve' | 'reject') => {
     if (decision === 'approve' && listed?.kind === 'run') markAllowed(id);
     const r = await press(decision, { worktrees, place, note: note?.words });
-    if (r.end === 'taken') return note?.taken();
+    if (r.end === 'taken') {
+      if (decision === 'approve' && listed?.move) openMoved(listed.move.workspace);
+      return note?.taken();
+    }
     forgetAllowed(id);
     if (r.end === 'changed') toast('Proposal changed · open it first', { tone: 'warning' });
     else if (r.end === 'refused' && r.said && !(refusalOnRow && r.onStep)) toast(`Did not answer: ${r.said}`, { tone: 'warning' });
@@ -101,19 +111,20 @@ export function ProposalAnswers({
         {listed.run.terminal && <StopRun terminal={listed.run.terminal} proposal={id} />}
       </span>
     );
+  const moving = !!listed?.move;
   const deny = (
     <Button disabled={off} busy={asked === 'reject'} onClick={() => void answer('reject')}>
-      {note?.words ? 'Deny with note' : 'Deny'}
+      {moving ? "Don't move" : note?.words ? 'Deny with note' : 'Deny'}
     </Button>
   );
-  const verb = listed?.kind === 'run' ? 'Run' : 'Allow';
+  const verb = moving ? 'Move' : listed?.kind === 'run' ? 'Run' : 'Allow';
   const run = (
     <Button
       disabled={off || !listed || cannotAllow}
       busy={asked === 'approve'}
       title={changed ? 'Changed · open it first' : noPlace ? 'No place to hang it' : listed && !unread ? undefined : 'Reading the proposal'}
       onClick={() => void answer('approve')}
-      icon={listed?.kind === 'run' ? <Play /> : <Check />}
+      {...(moving ? { variant: 'primary' as const, icon: <ArrowRight /> } : { icon: listed?.kind === 'run' ? <Play /> : <Check /> })}
     >
       {note?.words ? `${verb} with note` : verb}
     </Button>

@@ -9,7 +9,7 @@ import type { Proposal } from '@handline/client';
 import { NewTeamCard, NewTeamLoading } from '#src/chat/NewTeamCard.tsx';
 import { GroupAnswers, GroupRows, useLeftOut } from '#src/chat/ProposalGroup.tsx';
 import { Ban, ChevronRight, CircleCheck, Minus } from 'lucide-react';
-import { KindIcon } from '#src/requests/KindIcon.tsx';
+import { KindIcon, kindOf } from '#src/requests/KindIcon.tsx';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { Fragment, useState, type ReactNode } from 'react';
 import { Grow } from '#src/ui/Grow.tsx';
@@ -90,7 +90,7 @@ function Card({ group, answered, title, left, toggle }: CardProps) {
   const head = (
     <div className="flex gap-2.5">
       <Swap k={end?.mark ?? 'ask'} className="mt-0.5">
-        {end ? <end.Icon size={16} className={end.tone} /> : <KindIcon kind={group.length === 1 ? p.kind : undefined} />}
+        {end ? <end.Icon size={16} className={end.tone} /> : <KindIcon kind={group.length === 1 ? kindOf(p) : undefined} />}
       </Swap>
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
         <p className="flex flex-wrap items-center gap-x-2 gap-y-1 font-medium text-fg">

@@ -1,4 +1,5 @@
 // Seeds for the proposals.
+import { MOVE_ASK_SEEDS } from '#src/seeds-move-ask.ts';
 import type { Proposal } from '@handline/contract';
 import type { FakeDaemon } from '#src/daemon.ts';
 import { newSession } from '#src/session.ts';
@@ -12,6 +13,7 @@ const AUD = 'handline.auditor';
 const CLIENT = 'handline.client'; // local-ref-ok: a fixture agent name
 
 export const PROPOSAL_SEEDS: Record<string, Seed> = {
+  ...MOVE_ASK_SEEDS,
   /** Proposals: a new agent (team, model), a setting change old -> new, one to reject, a command to run (one asked on a task), and a sandbox ask. */
   proposals: (d) => {
     const book = d.script.proposals;

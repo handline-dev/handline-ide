@@ -39,7 +39,7 @@ import { OpenPage } from '#src/tools/OpenPage.tsx';
 import { LoginActions } from '#src/usage/LoginNeed.tsx';
 import { Spinner } from '#src/ui/Loading.tsx';
 import { PromptLine } from '#src/requests/PromptLine.tsx';
-import { KindIcon } from '#src/requests/KindIcon.tsx';
+import { KindIcon, kindOf } from '#src/requests/KindIcon.tsx';
 import { AskLine, RunLine } from '#src/requests/RunLine.tsx';
 
 // @sort-keys
@@ -404,7 +404,7 @@ function AskedLine({ p, onOpened, until, full, onPick, chosen, word, peek }: Tur
             ? refs(head.title)
             : (peek && p.warning && alertWords(p.warning, nameOf, accountLabel)) || refs(p.title)
       }
-      icon={full ? subjectIcon(p, proposal?.kind) : turnIcon(p)}
+      icon={full ? subjectIcon(p, kindOf(proposal) ?? undefined) : turnIcon(p)}
       {...(full && {
         lead: leadOf(p),
         who,

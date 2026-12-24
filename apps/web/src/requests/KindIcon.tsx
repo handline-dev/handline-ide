@@ -7,6 +7,7 @@ import {
   Globe,
   KeyRound,
   Lightbulb,
+  Package,
   Pencil,
   Pin,
   ScrollText,
@@ -28,7 +29,11 @@ const KIND_ICON: Record<string, LucideIcon> = {
   team: FolderPlus,
   secret: KeyRound,
   hang: Pin,
+  move: Package,
 };
+
+/** The key the icon table reads for a proposal: a workspace move is a call, but has its own icon. */
+export const kindOf = (p: { kind?: string | null; move?: unknown } | undefined) => (p?.move ? 'move' : p?.kind);
 
 export function KindIcon({ kind, size = 16, className = '' }: { kind?: string | null; size?: number; className?: string }) {
   const Icon = (kind ? KIND_ICON[kind] : undefined) ?? Lightbulb;
