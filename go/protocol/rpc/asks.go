@@ -51,6 +51,20 @@ func askText(v any) string {
 	return string(b)
 }
 
+// maxAskWhy is the most characters of the reason an agent gives with an ask: the owner reads it on a card.
+const maxAskWhy = 500
+
+// takeWhy removes the reason an agent gives with an ask from params and returns it trimmed and cut, "" when it gave none or not text.
+func takeWhy(params map[string]any) string {
+	why, _ := params["why"].(string)
+	delete(params, "why")
+	why = strings.Join(strings.Fields(why), " ")
+	if r := []rune(why); len(r) > maxAskWhy {
+		why = string(r[:maxAskWhy])
+	}
+	return why
+}
+
 // checkAsked refuses params that the spec's method would not take at all: a name it has none of, a required one missing, a value of
 // another type. What a value may be is the handler's to say, when the owner approves it.
 func checkAsked(sp SpecMethod, params map[string]any) error {
@@ -109,7 +123,7 @@ func (s *Server) CheckAsk(method string, check func(c *Conn, params map[string]a
 
 // asked is m as the call of an agent that asks: its handler keeps the call for the owner. params, which the handler is given, are the
 // call's without request_id, as the owner would make it with a fresh one.
-func (s *Server) asked(name, label string, m Method) Method {
+func (s *Server) asked(name, label, why string, m Method) Method {
 	// the reply is the ask's own, kept for a retry and with the generic event: what the method does with its own is not asked of it
 	m.Unkept, m.OwnEvent, m.Refresh, m.Fresh, m.Verbatim = false, false, nil, nil, false
 	m.Handler = func(c *Conn, params map[string]any) (any, error) {
@@ -119,7 +133,7 @@ func (s *Server) asked(name, label string, m Method) Method {
 				kept[k] = v
 			}
 		}
-		return s.Ask(c, name, label, kept)
+		return s.Ask(c, name, label, why, kept)
 	}
 	return m
 }

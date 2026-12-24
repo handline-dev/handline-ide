@@ -265,3 +265,14 @@ func writeEntry(tw *tar.Writer, path, name string, size *int64) error {
 	}
 	return nil
 }
+
+// WorktreeCount is how many worktrees the repositories at folders keep on this machine, those no longer there left out; a folder that
+// is no repository, or cannot be read, counts none.
+func WorktreeCount(folders []string) int {
+	n := 0
+	for _, f := range folders {
+		wts, _ := worktreesOf(f)
+		n += len(wts)
+	}
+	return n
+}

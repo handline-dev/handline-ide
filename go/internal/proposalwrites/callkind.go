@@ -24,10 +24,10 @@ var callMu sync.Mutex
 
 // askCall is rpc.Server.Ask: it keeps the agent's call (params checked against the contract already) as a call proposal, or names the one
 // open for the same call.
-func (e *Env) askCall(c *rpc.Conn, method, label string, params map[string]any) (any, error) {
+func (e *Env) askCall(c *rpc.Conn, method, label, why string, params map[string]any) (any, error) {
 	const sortKeys, ascii = true, true
 	text := jsontext.Spaced(params, sortKeys, ascii)
-	if textsafe.HasUnsafe(label) || len(text) > maxCallParams {
+	if textsafe.HasUnsafe(label) || textsafe.HasUnsafe(why) || len(text) > maxCallParams {
 		return refuse("a call kept for the owner is plain text of at most %d characters: the owner reads it on a card", maxCallParams)
 	}
 	callMu.Lock() // the scan for the same call and the write of a new one are one step
@@ -44,6 +44,12 @@ func (e *Env) askCall(c *rpc.Conn, method, label string, params map[string]any) 
 	prop.set("set.method", method)
 	prop.set("set.params", text)
 	prop.set("set.label", label)
+	if why != "" {
+		prop.set("set.reason", why)
+	}
+	for k, v := range e.moveFacts(method, params) {
+		prop.set(k, v)
+	}
 	if err := e.writeDown(c, prop); err != nil {
 		return nil, err
 	}

@@ -160,9 +160,7 @@ func (e *Env) proposalViewOf(p proposal, details proposalDetails) map[string]any
 	if p.truthy("requested_by") {
 		v["requested_by"] = p.text("requested_by")
 	}
-	if p.truthy("why") {
-		v["reason"] = p.text("why")
-	}
+	reasonAndMove(p, v)
 	if p.truthy("note") {
 		v["note"] = p.text("note")
 	}

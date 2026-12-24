@@ -120,9 +120,9 @@ type Server struct {
 	// SessionGate, when set, is the seat of agent whose session caller (its actor key) acts in, or why it may not: a Session method's
 	// agent param becomes that seat.
 	SessionGate func(caller, agent string) (string, error)
-	// Ask keeps an agent's call of a method with x-asks for the owner to decide, params without request_id, and answers the agent
+	// Ask keeps an agent's call of a method with x-asks for the owner to decide (why is the reason the agent gave, "" for none), params without request_id, and answers the agent
 	// (the reply is {accepted: false, proposal, said}). nil refuses such a call as any call below the method's role.
-	Ask          func(c *Conn, method, label string, params map[string]any) (any, error)
+	Ask          func(c *Conn, method, label, why string, params map[string]any) (any, error)
 	askChecks    map[string]func(*Conn, map[string]any) error
 	capabilities []func() map[string]any
 	methods      map[string]Method
@@ -806,13 +806,14 @@ func (c *Conn) route(msg any) (routed, error) {
 	if !found {
 		return routed{}, BadRequestError("no such method: "+name, "method", NoSuchMethod)
 	}
-	asks := ""
+	asks, askWhy := "", ""
 	if !c.Caller.Allows(m.Role) {
 		sp, _ := Spec(name)
 		if sp.Asks == "" || c.Caller.Role != "agent" || !m.Write || c.srv.Ask == nil {
 			c.logRefusal(name, m.Role)
 			return routed{}, Refused(fmt.Sprintf("%s is for a %s or above; this caller is %s", name, m.Role, c.Caller.Role), "role", "")
 		}
+		askWhy = takeWhy(params) // the reason is no param of the method: every ask may carry one
 		if err := checkAsked(sp, params); err != nil {
 			return routed{}, err
 		}
@@ -835,7 +836,7 @@ func (c *Conn) route(msg any) (routed, error) {
 	}
 	delete(params, askedAgent)
 	if asks != "" {
-		m = c.srv.asked(name, asks, m)
+		m = c.srv.asked(name, asks, askWhy, m)
 	}
 	if agent, _ := params["agent"].(string); m.Session && c.srv.SessionGate != nil && agent != "" {
 		seat, err := c.srv.SessionGate(c.Caller.Actor(), agent)

@@ -21,7 +21,8 @@ type askVerb struct {
 	paths      []string          // params that are folders: made absolute from where hl is typed
 	form       string            // the usage form after `hl <noun> <verb>`
 	example    string
-	conv       map[string]func(string) (any, bool) // a param that is not a string
+	conv       map[string]func(string) (any, bool)                                              // a param that is not a string
+	prep       func(c *hlclient.Client, params map[string]any) (cleanup func(), problem string) // runs before the call
 }
 
 func integerParam(s string) (any, bool) {
@@ -45,7 +46,7 @@ var askVerbs = []askVerb{
 	{noun: "workspace", verb: "remove-folder", method: "workspace.set", pos: []string{"workspace", "remove_folder"}, paths: []string{"remove_folder"},
 		form: "<workspace> <path>", example: "hl workspace remove-folder shop ~/code/shop-api"},
 	{noun: "workspace", verb: "move", method: "workspace.move", pos: []string{"workspace", "machine"},
-		form: "<workspace> <machine node id>", example: "hl workspace move shop node_1a2b"},
+		form: "<workspace> <machine name or node id>", example: "hl workspace move shop 'Studio Mac'", prep: prepareMove},
 	{noun: "device", verb: "rename", method: "device.rename", pos: []string{"device", "name"},
 		form: `<device> "<name>"`, example: `hl device rename dev_1a2b3c "Studio Mac"`},
 	{noun: "device", verb: "revoke", method: "device.revoke", pos: []string{"device"},
@@ -84,7 +85,7 @@ var askVerbs = []askVerb{
 }
 
 func (v askVerb) usage() string {
-	return strings.TrimSpace(fmt.Sprintf("hl %s %s %s", v.noun, v.verb, v.form))
+	return strings.TrimSpace(fmt.Sprintf("hl %s %s %s", v.noun, v.verb, v.form)) + ` [--why "<reason>"]`
 }
 
 // askVerbsOf is a noun's verbs, in the order they are listed.
@@ -141,6 +142,7 @@ func askCall(c *hlclient.Client, noun string, args []string) (code int, ok, matc
 		for o := range v.opts {
 			valued = append(valued, o)
 		}
+		valued = append(valued, "--why")
 		sort.Strings(valued)
 		p, parsedOK := parse(args[1:], valued, nil, nil)
 		if !parsedOK {
@@ -186,6 +188,17 @@ func askCall(c *hlclient.Client, noun string, args []string) (code int, ok, matc
 			} else if slices.Contains(v.need, opt) {
 				return bad()
 			}
+		}
+		if why, given := p.opt("--why"); given {
+			params["why"] = why
+		}
+		if v.prep != nil {
+			cleanup, problem := v.prep(c, params)
+			if problem != "" {
+				argProblem = problem
+				return 0, false, true
+			}
+			defer cleanup()
 		}
 		c.NoteVerbChain([]string{noun, v.verb})
 		done, text, got := c.Written(v.method, params)

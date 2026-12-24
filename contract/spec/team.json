@@ -100,7 +100,20 @@
      },
      "reason": {
       "type": "string",
-      "description": "Why it asks, as the agent wrote it. Text only, from an agent: a client draws it as plain text, never as markup, and drops control characters. Optional."
+      "description": "Why it asks, as the agent wrote it. Text only, from an agent: a client draws it as plain text, never as markup, and drops control characters. Optional; on a call, the `why` the agent gave with it."
+     },
+     "move": {
+      "type": "object",
+      "properties": {
+       "workspace": {"type": "string", "description": "The workspace's name."},
+       "from": {"type": "string", "description": "The machine it is on, by name."},
+       "to": {"type": "string", "description": "The machine it moves to, by name."},
+       "agents": {"type": "array", "items": {"type": "string"}, "description": "The names of the agents that pause while it moves."},
+       "folders": {"type": "integer", "description": "How many folders it holds."},
+       "worktrees": {"type": "integer", "description": "How many worktrees its folders keep on the main computer."}
+      },
+      "required": ["workspace", "from", "to", "agents", "folders", "worktrees"],
+      "description": "Only on a call of workspace.move: the facts the card was made with, read when the card was made and not changed after. Text from agents' and machines' names; draw as text."
      },
      "note": {
       "type": "string",

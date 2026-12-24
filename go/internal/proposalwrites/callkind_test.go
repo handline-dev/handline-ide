@@ -145,3 +145,62 @@ func TestACallWhoseLabelDoesNotSayTheCallIsNotMade(t *testing.T) {
 		t.Fatalf("%v %q %s", ok, said, r.addedFolders())
 	}
 }
+
+// The reason an agent gives with an ask is kept on the card, cut to one line, and is no param the method must know.
+func TestAnAsksWhyIsTheCardsReasonOnOneLine(t *testing.T) {
+	t.Parallel()
+	r := newRig(t)
+	bobWithKid(t, r)
+	more := t.TempDir()
+	pid := asked(t, r.callAs("alice", "workspace.set", fmt.Sprintf(`{"workspace":"bob","add_folder":%q,"why":"  the build\n needs it  ","request_id":"w1"}`, more)))
+	if v := r.e.ProposalView(pid); v["reason"] != "the build needs it" {
+		t.Fatalf("the reason: %v", v["reason"])
+	}
+	other := asked(t, r.callAs("alice", "workspace.set", fmt.Sprintf(`{"workspace":"bob","add_folder":%q,"request_id":"w2"}`, t.TempDir())))
+	if v := r.e.ProposalView(other); v["reason"] != nil {
+		t.Fatalf("a card with no reason: %v", v["reason"])
+	}
+}
+
+// A workspace move's card keeps what it moves as it was when the card was made.
+func TestAMoveCardKeepsItsFactsFromWhenItWasMade(t *testing.T) {
+	t.Parallel()
+	r := newRig(t)
+	bobWithKid(t, r)
+	home := t.TempDir()
+	if _, err := r.db.Exec("UPDATE workspaces SET folder = ?, machine = 'node_a' WHERE name = 'bob'", home); err != nil {
+		t.Fatal(err)
+	}
+	facts := r.e.moveFacts("workspace.move", map[string]any{"workspace": "bob", "machine": "node_b"})
+	if facts["move.workspace"] != "bob" || facts["move.folders"] != "1" || facts["move.worktrees"] != "0" || facts["move.to"] != "node_b" {
+		t.Fatalf("%v", facts)
+	}
+	if agents := fmt.Sprint(facts["move.agents"]); !strings.Contains(agents, "kid") {
+		t.Fatalf("the agents that pause: %q", agents)
+	}
+	if r.e.moveFacts("workspace.set", map[string]any{"workspace": "bob"}) != nil || r.e.moveFacts("workspace.move", map[string]any{"workspace": "nowhere"}) != nil {
+		t.Fatal("facts for a call that is no move, or a workspace that is not there")
+	}
+}
+
+// The card carries the move's facts as the app reads them.
+func TestAMoveCardsFactsAreOnItsView(t *testing.T) {
+	t.Parallel()
+	r := newRig(t)
+	bobWithKid(t, r)
+	pid := asked(t, r.callAs("alice", "workspace.set", fmt.Sprintf(`{"workspace":"bob","add_folder":%q,"request_id":"m1"}`, t.TempDir())))
+	p, err := r.e.load(pid)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for k, v := range map[string]any{"move.workspace": "bob", "move.from": "Studio", "move.to": "Air", "move.agents": "kid,lead", "move.folders": "2", "move.worktrees": "3"} {
+		p.set(k, v)
+	}
+	if err := r.e.save(p); err != nil {
+		t.Fatal(err)
+	}
+	got, _ := r.e.ProposalView(pid)["move"].(map[string]any)
+	if got["workspace"] != "bob" || got["from"] != "Studio" || got["to"] != "Air" || got["folders"] != 2 || got["worktrees"] != 3 || fmt.Sprint(got["agents"]) != "[kid lead]" {
+		t.Fatalf("%v", got)
+	}
+}

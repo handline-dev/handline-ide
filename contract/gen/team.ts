@@ -39,8 +39,23 @@ export type Proposal = {
   subject: string;
   /** Who asked: an agent's key, or the person's for the founder's own change (a retire held for a running session, say); a client draws a person key as the person, never as an agent. Text from the daemon's record; optional. */
   requested_by?: AgentRef | PersonRef;
-  /** Why it asks, as the agent wrote it. Text only, from an agent: a client draws it as plain text, never as markup, and drops control characters. Optional. */
+  /** Why it asks, as the agent wrote it. Text only, from an agent: a client draws it as plain text, never as markup, and drops control characters. Optional; on a call, the `why` the agent gave with it. */
   reason?: string;
+  /** Only on a call of workspace.move: the facts the card was made with, read when the card was made and not changed after. Text from agents' and machines' names; draw as text. */
+  move?: {
+    /** The workspace's name. */
+    workspace: string;
+    /** The machine it is on, by name. */
+    from: string;
+    /** The machine it moves to, by name. */
+    to: string;
+    /** The names of the agents that pause while it moves. */
+    agents: string[];
+    /** How many folders it holds. */
+    folders: number;
+    /** How many worktrees its folders keep on the main computer. */
+    worktrees: number;
+  };
   /** The founder's note on the decision (why it was rejected, say), as proposal.decide took it. Absent when the founder gave none or it is still open. */
   note?: string;
   /** The owner's comment that approved it, when an agent named it as their OK (proposal.propose comment); absent for one the owner decided on its card. */
