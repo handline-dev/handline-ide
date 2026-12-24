@@ -2,16 +2,7 @@
 // sections for a flat list of those agents (NavPrefs.unread_only, kept by the daemon across the founder's devices); and a folded
 // workspace's marks, so what waits inside shows without unfolding it.
 import { Linked } from '#src/ui/Markdown.tsx';
-import {
-  byWorkspace,
-  foldMarks,
-  unreadAgents,
-  unreadCount,
-  previewText,
-  type Directory,
-  activityOf,
-  type Activity,
-} from '@handline/app-core/shared';
+import { foldMarks, unreadAgents, unreadCount, previewText, type Directory, activityOf, type Activity } from '@handline/app-core/shared';
 import { useAgents, useDirectory, useNameOf, useNav } from '@handline/app-data';
 import type { AgentView } from '@handline/client';
 import { MessageSquareDot } from 'lucide-react';
@@ -59,7 +50,7 @@ export function UnreadList({ shown, here, onSelect }: { shown: string[]; here?: 
   return <UnreadRows selected={(key) => markOf(shown, here, key)} onSelect={onSelect} onClear={() => change({ unread_only: false })} />;
 }
 
-/** The agents that wrote to the founder unread, newest first, as workspace/agent: the unread view's rows, and the Unread tab's (the town's
+/** The agents that wrote to the founder unread, newest first, as agents: the unread view's rows, and the Unread tab's (the town's
  *  mailbox). One read here stays until the list is left. */
 export function UnreadRows({
   selected,
@@ -73,7 +64,6 @@ export function UnreadRows({
   const agents = useAgents().data?.agents ?? [];
   const nameOf = useNameOf();
   const directory = useDirectory();
-  const names = new Map(byWorkspace(directory, agents).flatMap((g) => g.agents.map((a) => [a.key, g.workspace?.name] as const)));
   // Every agent shown since the list opened, so reading one does not take its row away.
   const [kept, setKept] = useState<ReadonlySet<string>>(() => new Set());
   const list = unreadAgents(agents, kept);
@@ -87,7 +77,7 @@ export function UnreadRows({
         <Row
           key={a.key}
           opens={chatOf(a.key)}
-          title={names.get(a.key) ? `${names.get(a.key)}/${nameOf(a.key)}` : nameOf(a.key)}
+          title={nameOf(a.key)}
           icon={<ActivityIcon act={activityOf(a)} cacheUntil={a.cache_until} />}
           selected={selected?.(a.key) ?? false}
           onShow={() => onSelect(a.key)}
@@ -169,7 +159,7 @@ export function FoldMarks({
     </button>
   );
   return (
-    <span className="ml-auto flex shrink-0 items-center text-xs whitespace-nowrap text-muted tabular-nums">
+    <span className="ml-auto flex min-w-0 items-center overflow-hidden text-xs whitespace-nowrap text-muted tabular-nums">
       {marks.map((m) => mark({ filter: m.act, n: m.n, icon: <ActivityIcon act={m.act} />, title: labels[m.act], narrow: giveWay[m.act] }))}
       {unread > 0 &&
         mark({

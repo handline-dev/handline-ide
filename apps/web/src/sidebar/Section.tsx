@@ -81,6 +81,7 @@ function TitleLink({
       onClick={click}
       onDragStart={pickUp}
       onDragEnd={placing?.onEnd}
+      title={title}
       className="min-w-0 truncate rounded-sm text-left outline-none hover:text-fg focus-visible:text-fg"
     >
       {title}
@@ -144,15 +145,17 @@ export function Section({
       onDrop: () => onAgentDrop?.(takeRow()),
     },
   );
-  // Its buttons show while the pointer is on the heading or one has focus; their room is kept, so nothing moves.
+  // Its action overlays the heading's right while the pointer is on it, one has focus or its menu is open; it holds no room at rest.
   const heading = (
-    <div className="group @container flex h-7 items-center justify-between gap-2 px-2">
-      <h2 className="flex min-w-20 flex-1 items-center gap-1.5 text-xs font-medium text-muted">
+    <div className="group @container relative flex h-7 items-center justify-between gap-2 px-2">
+      <h2 className="flex min-w-12 flex-1 items-center gap-1.5 text-xs font-medium text-muted">
         {icon}
         {opens ? (
           <TitleLink opens={opens} title={title} ownMenu={!!around} placing={placing} onOpen={onOpen} />
         ) : (
-          <span className="truncate">{title}</span>
+          <span title={title} className="truncate">
+            {title}
+          </span>
         )}
         {onFold && (
           <button
@@ -168,7 +171,7 @@ export function Section({
         )}
       </h2>
       {action && (
-        <span className="flex shrink-0 opacity-0 group-hover:opacity-100 focus-within:opacity-100 [@media(hover:none)]:opacity-100">
+        <span className="absolute inset-y-0 right-9 hidden items-center bg-bg group-hover:flex focus-within:flex has-aria-expanded:flex [@media(hover:none)]:flex">
           {action}
         </span>
       )}

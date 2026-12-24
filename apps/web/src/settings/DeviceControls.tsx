@@ -163,7 +163,7 @@ export function confirmRevoke({
 export function DeviceLine({ device }: { device: { name: string; online: boolean; since: string | null; push: string | null } }) {
   const Icon = device.online ? Laptop : TriangleAlert;
   return (
-    <span data-agent-device className="flex flex-col gap-0.5 text-xs">
+    <span data-agent-device className="flex flex-col gap-0.5 px-1 text-xs">
       <span className={`flex items-center gap-1.5 ${device.online ? 'text-muted' : 'text-warning-text'}`}>
         <Icon size={12} />
         {device.online ? `On ${device.name}` : `Offline: ${device.name}${device.since ? ` since ${clockOrDay(device.since)}` : ''}`}

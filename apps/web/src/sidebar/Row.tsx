@@ -52,7 +52,9 @@ export function Row({
     >
       <span className="flex h-5 items-center gap-1.5 group-aria-[current]:font-medium">
         {icon && <span className="grid size-4 shrink-0 place-items-center text-muted">{icon}</span>}
-        <span className={`flex-1 truncate transition-colors ${dim ? 'text-muted' : ''}`}>{title}</span>
+        <span title={title} className={`flex-1 truncate transition-colors ${dim ? 'text-muted' : ''}`}>
+          {title}
+        </span>
         {trail && <span className="shrink-0 text-xs text-muted tabular-nums">{trail}</span>}
         {mark && <span className="grid size-4 shrink-0 place-items-center">{mark}</span>}
       </span>
