@@ -13,7 +13,7 @@
   "scripts": {
     "start": "node pictures.mjs && expo start",
     "go": "bash build-go.sh",
-    "prebuild": "node pictures.mjs && expo prebuild --platform ios --no-install && cd ios && pod install",
+    "prebuild": "node pictures.mjs && expo prebuild --platform ios --no-install && node pods.mjs",
     "ios": "node pictures.mjs && expo run:ios",
     "test": "vitest run",
     "typecheck": "tsc -p .",

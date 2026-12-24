@@ -28,13 +28,14 @@ For local builds, use a Mac with Xcode and CocoaPods.
 
     pnpm install
     pnpm --dir apps/phone run go         # the Go framework; again after a change under go/
-    pnpm --dir apps/phone run prebuild   # makes ios/ (not in the repo) with its pods; again after a change to app.json or a native package
+    pnpm --dir apps/phone run prebuild   # makes ios/ (not in the repo) with its pods, cloned from one shared copy (`pods.mjs`); again after a change to app.json or a native package
     pnpm --dir apps/phone run ios        # builds, installs on a simulator and starts Metro
 
 `pnpm --dir apps/phone run ios --device` builds for a phone, which needs a signing team chosen in Xcode. An app that runs
 without Metro is the Release configuration: `pnpm --dir apps/phone run ios --configuration Release`.
 A Debug build keeps Metro running and its dev menu can open the React Native DevTools window on the Mac; runs that nobody
 watches (agents, tours, films) use Release and stop Metro when they finish.
+A run's `ios/build` is 1-3 GB and the installed app no longer needs it: delete it once the app is on the simulator.
 
 `phone-testflight.yml` uploads from main when phone build inputs change. It waits at least an hour between uploads
 and uses `tools/testflight.sh --manual` with distribution signing profiles and a Developer API key in the main-only

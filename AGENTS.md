@@ -189,7 +189,7 @@ agent from the daemon's database; this file does not repeat them.
   fails; `CHECK_ALL=1` runs all.
 - Go: `go test ./...` in go/ skips the nested modules (each `go/*/go.mod`); `tools/test-go.sh` tests each, and a
   nested module cannot import the daemon's module (go/). Never `go clean` the shared build cache; on `could not import ... go-build ...
-  no such file`, rerun with a private `GOCACHE`. A Go test binary that links `go/kit/paths` drops an inherited
+  no such file`, rerun with a private `GOCACHE` under `$TMPDIR`, never inside the worktree (a cache is 16 GB). A Go test binary that links `go/kit/paths` drops an inherited
   `HANDLINE_HOME` that names the live home, so a test there gets a home only from its own `t.Setenv` or fixture. Timing knobs tests change live on Env, not package vars.
 - Tests: a mutant that does not build or times out is not a kill. A change that shares a component tests each line
   that wires it. Before deleting a bound a mutant survived, send it extreme values (MaxInt64, negative). A stub script
