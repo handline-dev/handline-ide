@@ -329,8 +329,8 @@ function holdScreen({ d, c, method, p, ok }: Call): unknown {
 }
 
 /** screen.stop (or its undo) and screen.need: the agent's view row of the source carries when it was stopped, or what it waits for. */
-function markScreen({ d, method, p, ok }: Call): unknown {
-  const agent = String(p.agent ?? '');
+function markScreen({ d, c, method, p, ok }: Call): unknown {
+  const agent = method === 'screen.need' ? c.caller.name : String(p.agent ?? ''); // screen.need is the agent's own call: it names no agent
   const s = d.sessions.get(agent);
   const screens = s?.fx.view?.screens;
   const source = String(p.source);
