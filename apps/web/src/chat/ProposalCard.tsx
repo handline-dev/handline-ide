@@ -8,24 +8,8 @@ import { useProposals, useProposalWords, useRead, useRequests } from '@handline/
 import type { Proposal } from '@handline/client';
 import { NewTeamCard, NewTeamLoading } from '#src/chat/NewTeamCard.tsx';
 import { GroupAnswers, GroupRows, useLeftOut } from '#src/chat/ProposalGroup.tsx';
-import {
-  Ban,
-  CalendarClock,
-  ChevronRight,
-  CircleCheck,
-  FileText,
-  FolderPlus,
-  Lightbulb,
-  Minus,
-  Pencil,
-  Pin,
-  ScrollText,
-  Settings,
-  Trash2,
-  UserPlus,
-  Globe,
-  KeyRound,
-} from 'lucide-react';
+import { Ban, ChevronRight, CircleCheck, Minus } from 'lucide-react';
+import { KindIcon } from '#src/requests/KindIcon.tsx';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { Fragment, useState, type ReactNode } from 'react';
 import { Grow } from '#src/ui/Grow.tsx';
@@ -85,21 +69,6 @@ export function useProposalCards(agent: string, since: number): { at: string | n
   return { at, node };
 }
 
-/** What kind of change a card asks for, by the icon the app gives that thing; a bundle of kinds keeps the lightbulb. */
-const KIND_ICON: Record<string, typeof Lightbulb> = {
-  schedule: CalendarClock,
-  settings: Settings,
-  context: FileText,
-  rules: ScrollText,
-  sandbox: Globe,
-  add: UserPlus,
-  retire: Trash2,
-  rename: Pencil,
-  team: FolderPlus,
-  secret: KeyRound,
-  hang: Pin,
-};
-
 type CardProps = {
   group: Proposal[];
   /** None of its proposals waits on the founder any more. */
@@ -114,7 +83,6 @@ type CardProps = {
 function Card({ group, answered, title, left, toggle }: CardProps) {
   const p = group[0];
   const end = answered ? outcome(group) : null;
-  const Kind = (group.length === 1 && p.kind ? KIND_ICON[p.kind] : undefined) ?? Lightbulb;
   const answers = useWorktreeAnswers();
   const [open, setOpen] = useState(false);
   const keep = useKeepPlace(open);
@@ -122,7 +90,7 @@ function Card({ group, answered, title, left, toggle }: CardProps) {
   const head = (
     <div className="flex gap-2.5">
       <Swap k={end?.mark ?? 'ask'} className="mt-0.5">
-        {end ? <end.Icon size={16} className={end.tone} /> : <Kind size={16} className="text-warning-text" />}
+        {end ? <end.Icon size={16} className={end.tone} /> : <KindIcon kind={group.length === 1 ? p.kind : undefined} />}
       </Swap>
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
         <p className="flex flex-wrap items-center gap-x-2 gap-y-1 font-medium text-fg">
@@ -146,7 +114,11 @@ function Card({ group, answered, title, left, toggle }: CardProps) {
           {/* Saw says the grounds of a team proposal in its own rows, in the reason's place. */}
           {!end && p.reason && !p.saw?.length && (
             <Grow key="why" appear={false}>
-              <button type="button" onClick={() => setWhole(!whole)} className={`text-left text-muted ${whole ? '' : 'line-clamp-2'}`}>
+              <button
+                type="button"
+                onClick={() => setWhole(!whole)}
+                className={`mt-1 border-l-2 border-border pl-3 text-left text-fg ${whole ? '' : 'line-clamp-2'}`}
+              >
                 <Refs text={p.reason} />
               </button>
             </Grow>

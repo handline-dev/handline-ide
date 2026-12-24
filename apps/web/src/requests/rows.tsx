@@ -38,6 +38,8 @@ import { Holds } from '#src/requests/Holds.tsx';
 import { OpenPage } from '#src/tools/OpenPage.tsx';
 import { LoginActions } from '#src/usage/LoginNeed.tsx';
 import { Spinner } from '#src/ui/Loading.tsx';
+import { PromptLine } from '#src/requests/PromptLine.tsx';
+import { KindIcon } from '#src/requests/KindIcon.tsx';
 import { AskLine, RunLine } from '#src/requests/RunLine.tsx';
 
 // @sort-keys
@@ -59,11 +61,11 @@ function turnIcon(p: PendingRequest): ReactNode {
 }
 
 /** In Requests, what a row is about: a task, an account, or the warning's own thing. */
-function subjectIcon(p: PendingRequest): ReactNode {
+function subjectIcon(p: PendingRequest, kind?: string): ReactNode {
   // Asked by another person, by naming you.
   if (p.task !== null && p.kind !== 'warning' && isPersonKey(p.agent)) return <AtSign size={16} className="text-muted" />;
   if (p.task !== null) return <ListChecks size={16} className="text-muted" />;
-  if (p.source === 'proposal') return <Lightbulb size={16} className="text-muted" />;
+  if (p.source === 'proposal') return <KindIcon kind={kind} />;
   if (p.warning?.kind === 'login') return <UserRound size={16} className="text-warning-text" />;
   return turnIcon(p);
 }
@@ -196,7 +198,7 @@ function Line({
           onAuxClick={open.onAuxClick}
           onKeyDown={open.onKeyDown}
           title={hint}
-          className={`flex min-w-0 flex-1 gap-2.5 text-left ${lead !== undefined ? 'px-2 py-3' : 'px-2 py-1.5'}`}
+          className={`flex min-w-0 flex-1 gap-2.5 text-left ${lead === undefined ? 'px-2 py-1.5' : answers ? 'px-2 pt-3 pb-2' : 'px-2 py-3'}`}
         >
           {lead !== undefined ? (
             // A Requests row: the task number in the title's line, the text under both from the row's left edge.
@@ -209,7 +211,7 @@ function Line({
                 </span>
                 {lead && <span className="shrink-0 text-muted tabular-nums">{lead}</span>}
                 <span className="truncate font-medium text-fg">{title}</span>
-                {who && <span className="shrink-0 text-muted">{who}</span>}
+                {who && !answers && <span className="shrink-0 text-muted">{who}</span>}
                 {asks && <span className="shrink-0 text-waiting">· {asks}</span>}
                 {wait && (
                   <span className="ml-auto flex shrink-0 items-center gap-1.5 self-center pl-3 text-xs text-muted tabular-nums">
@@ -220,7 +222,15 @@ function Line({
                 {word && <span className={`flex shrink-0 items-center ${wait ? '' : 'ml-auto pl-3'}`}>{word}</span>}
               </span>
               {/* The answers sit over the row's bottom-right: the text keeps their room. */}
-              {meta && <span className={`line-clamp-2 break-words text-muted ${answers ? 'pr-36' : ''}`}>{meta}</span>}
+              {answers ? (
+                <span className="flex min-h-7 min-w-0 items-center gap-1.5 pr-40 pl-6.5">
+                  {who && <span className="shrink-0 text-fg">{who}</span>}
+                  {who && meta && <span className="shrink-0 text-muted">·</span>}
+                  {meta && <span className="truncate text-muted">{meta}</span>}
+                </span>
+              ) : (
+                meta && <span className="line-clamp-2 break-words text-muted">{meta}</span>
+              )}
             </span>
           ) : (
             <>
@@ -394,7 +404,7 @@ function AskedLine({ p, onOpened, until, full, onPick, chosen, word, peek }: Tur
             ? refs(head.title)
             : (peek && p.warning && alertWords(p.warning, nameOf, accountLabel)) || refs(p.title)
       }
-      icon={full ? subjectIcon(p) : turnIcon(p)}
+      icon={full ? subjectIcon(p, proposal?.kind) : turnIcon(p)}
       {...(full && {
         lead: leadOf(p),
         who,
@@ -435,19 +445,6 @@ function AskedLine({ p, onOpened, until, full, onPick, chosen, word, peek }: Tur
       focus={login ? () => focusIn('usage', '', login) : undefined}
       onOpen={openLine}
     />
-  );
-}
-
-/** Under a prompt's title, in one line: what it wants to do and on what, the command in its own type. */
-function PromptLine({ head }: { head: ReturnType<typeof promptHead> }) {
-  const said = head.title !== head.verb && head.verb !== 'Question';
-  return (
-    <span className="block truncate">
-      {said && head.verb}
-      {said && head.target && ' · '}
-      {head.target && <span className="font-mono text-xs">{head.target}</span>}
-      {!said && !head.target && head.line}
-    </span>
   );
 }
 

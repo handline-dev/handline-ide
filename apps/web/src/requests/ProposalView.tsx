@@ -2,11 +2,11 @@
 import { Refs } from '#src/ui/refs.tsx';
 import { useDraft, usePending, useProposalNote, useProposals, useProposalWords, useRequests } from '@handline/app-data';
 import { NoteBox } from '#src/requests/NoteBox.tsx';
-import { Button } from '#src/ui/Button.tsx';
+import { KindIcon } from '#src/requests/KindIcon.tsx';
 import { ProposalAnswers } from '#src/requests/TurnQuick.tsx';
 import { ProposalSteps, useWorktreeAnswers, worktreesOf } from '#src/requests/ProposalSteps.tsx';
 import { agoOrDate, runOutcome, type RunOutcome } from '@handline/app-core/shared';
-import { Check, Minus, Play, X, type LucideIcon } from 'lucide-react';
+import { Check, Minus, X, type LucideIcon } from 'lucide-react';
 import { Ended } from '#src/ui/Ended.tsx';
 import { LinesLoading } from '#src/ui/Loading.tsx';
 import { Name } from '#src/ui/Face.tsx';
@@ -34,20 +34,33 @@ export function ProposalView({ id }: { id: number }) {
     );
   if (!p) return <p className="m-auto text-sm text-muted">Proposal not found</p>;
   const asks = turn && p.state === 'open';
+  const answerButtons = (
+    <ProposalAnswers
+      id={id}
+      kind={p.kind}
+      worktrees={worktreesOf(p, answers)}
+      refusalOnRow
+      place={p.hang?.place}
+      note={{ words: draft.trim(), taken: () => setDraft('') }}
+    />
+  );
   return (
     <div className="flex h-full flex-col">
       <div className="min-h-0 flex-1 overflow-auto">
         <div className="mx-auto flex max-w-3xl flex-col gap-5 px-6 py-5 text-sm">
           <div className="flex items-start gap-3">
+            <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-warning-text/10">
+              <KindIcon kind={p.kind} />
+            </span>
             <div className="min-w-0 flex-1">
-              <h1 className="flex flex-wrap items-center gap-2 text-lg font-semibold text-fg">
+              <h1 className="flex flex-wrap items-center gap-2 text-lg leading-8 font-semibold text-fg">
                 {words.title(p)}
                 {p.state === 'open' && <SecretTags p={p} />}
               </h1>
               <p className="text-xs text-muted">
                 {p.requested_by && (
                   <>
-                    Asked by <Name who={p.requested_by} /> ·{' '}
+                    <Name who={p.requested_by} /> asks ·{' '}
                   </>
                 )}
                 {agoOrDate(p.created)}
@@ -60,29 +73,11 @@ export function ProposalView({ id }: { id: number }) {
             ) : (
               end && <Ended icon={END_ICON[end.mark] ?? Minus} said={end.word} at={p.settled} />
             )}
-            {asks && (
-              <div className="shrink-0">
-                {p.kind !== 'secret' && <WithNoteRoom run={p.kind === 'run'} />}
-                <div className="flex justify-end gap-2">
-                  <ProposalAnswers
-                    id={id}
-                    kind={p.kind}
-                    worktrees={worktreesOf(p, answers)}
-                    refusalOnRow
-                    place={p.hang?.place}
-                    note={{ words: draft.trim(), taken: () => setDraft('') }}
-                  />
-                </div>
-              </div>
-            )}
           </div>
           {p.reason && (
-            <section className="flex flex-col gap-1">
-              <h2 className="text-xs font-medium text-muted">Why</h2>
-              <p className="whitespace-pre-wrap text-fg">
-                <Refs text={p.reason} />
-              </p>
-            </section>
+            <blockquote className="border-l-2 border-border pl-4 whitespace-pre-wrap text-fg">
+              <Refs text={p.reason} />
+            </blockquote>
           )}
           {note && (
             <section className="flex flex-col gap-1">
@@ -93,20 +88,12 @@ export function ProposalView({ id }: { id: number }) {
             </section>
           )}
           <section className="flex flex-col gap-1">
-            <h2 className="text-xs font-medium text-muted">{p.kind === 'run' ? 'Command' : 'What changes'}</h2>
+            <h2 className="text-xs font-medium text-muted">{p.kind === 'run' ? 'Command' : 'What happens'}</h2>
             <ProposalSteps p={p} answers={answers} ended={p.state === 'approved' ? 'done' : p.state === 'open' ? undefined : 'not_run'} />
           </section>
         </div>
       </div>
-      {asks && p.kind !== 'secret' && !note && <NoteBox words={draft} write={setDraft} off={answering} />}
+      {asks && p.kind !== 'secret' && <NoteBox words={draft} write={note ? undefined : setDraft} off={answering} answers={answerButtons} />}
     </div>
   );
 }
-
-/** The room of the buttons at their longest, so a note begun does not move the title beside them. */
-const WithNoteRoom = ({ run }: { run: boolean }) => (
-  <div aria-hidden className="invisible flex h-0 gap-2 overflow-hidden">
-    <Button>Deny with note</Button>
-    <Button icon={run ? <Play /> : <Check />}>Allow with note</Button>
-  </div>
-);

@@ -1,10 +1,29 @@
 // A change or a command an agent asks the person to allow, and its answers.
-import { Check, KeyRound, Pin, Play, TriangleAlert, X } from 'lucide-react-native';
+import {
+  CalendarClock,
+  Check,
+  FileText,
+  FolderPlus,
+  Globe,
+  KeyRound,
+  Lightbulb,
+  Pencil,
+  Pin,
+  Play,
+  ScrollText,
+  Settings,
+  Trash2,
+  TriangleAlert,
+  UserPlus,
+  X,
+  type LucideIcon,
+} from 'lucide-react-native';
 import { useState, type ReactNode } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { changeRows, hangRow, refusedStep, type StepRow } from '@handline/app-core/requests';
-import { commandSteps, plainRefs } from '@handline/app-core/shared';
-import { useDirectory, useProposalAnswer, useProposalText, useProposalWords } from '@handline/app-data';
+import { agoOrDate, commandSteps, plainRefs } from '@handline/app-core/shared';
+import { useNow } from '@handline/app-react';
+import { useDirectory, useNameOf, useProposalAnswer, useProposalText, useProposalWords } from '@handline/app-data';
 import type { HangPlace, Proposal } from '@handline/client';
 import { ChangeLoading, TextChange } from '#src/requests/TextChange.tsx';
 import { Button, TextButton } from '#src/ui/Button.tsx';
@@ -22,23 +41,50 @@ const WORKTREE = { save: 'Keep work', force: 'Delete work' } as const;
 export const firstWorktrees = (p: Proposal | undefined): Worktrees =>
   Object.fromEntries((p?.changes ?? []).flatMap((c) => (c.worktree?.[0] ? [[c.agent, c.worktree[0]]] : [])));
 
+const KIND_ICON: Record<string, LucideIcon> = {
+  schedule: CalendarClock,
+  settings: Settings,
+  context: FileText,
+  rules: ScrollText,
+  sandbox: Globe,
+  add: UserPlus,
+  retire: Trash2,
+  rename: Pencil,
+  team: FolderPlus,
+  secret: KeyRound,
+  hang: Pin,
+};
+
 /** `pick`: none once it is answered. `note`: the person's words that went with the answer. */
 export function ProposalAsk(a: { p: Proposal; worktrees: Worktrees; pick?: (w: Worktrees) => void; note?: string }) {
   const { p, worktrees, pick, note } = a;
   const words = useProposalWords();
   const dir = useDirectory();
   const theme = useTheme();
+  const nameOf = useNameOf();
+  const now = useNow();
+  const asker = p.requested_by && p.requested_by !== 'human' ? p.requested_by : null;
+  const Kind = (p.kind ? KIND_ICON[p.kind] : undefined) ?? Lightbulb;
   const { text, retry } = useProposalText(p);
   const refused = refusedStep(p.error, p.changes?.length || 1);
   return (
     <View style={s.ask}>
       <View style={s.head}>
-        {p.hang && <Pin size={18} color={theme.wait} />}
-        <Txt kind="title" style={s.title}>
-          {words.decided(p)}
-        </Txt>
+        <View style={[s.tile, { backgroundColor: theme.raised }]}>
+          <Kind size={20} color={theme.wait} />
+        </View>
+        <View style={s.fill}>
+          <Txt kind="title">{words.decided(p)}</Txt>
+          <Txt kind="sub" tone="muted">
+            {[asker && `${nameOf(asker)} asks`, agoOrDate(p.created, now)].filter(Boolean).join(' · ')}
+          </Txt>
+        </View>
       </View>
-      {p.reason && <Markdown text={p.reason} />}
+      {p.reason && (
+        <View style={[s.quote, { borderLeftColor: theme.line }]}>
+          <Markdown text={p.reason} />
+        </View>
+      )}
       {note && (
         <View style={s.step}>
           <Txt kind="sub" tone="muted">
@@ -227,6 +273,8 @@ function Step(p: {
 export function ProposalBar(b: { id: number; kind?: Proposal['kind']; worktrees: Worktrees; flush?: boolean; place?: HangPlace }) {
   const { id, kind, worktrees, flush = false, place } = b;
   const { listed, asked, changed, noPlace, unread, reviewUnread, answer, keptNote } = useProposalAnswer(id, kind);
+  const [typed, setTyped] = useState('');
+  const theme = useTheme();
   const [pressed, setPressed] = useState<'approve' | 'reject' | null>(null);
   const [held, setHeld] = useState<{ decision: 'approve' | 'reject'; subject?: string } | null>(null);
   const run = listed?.kind === 'run';
@@ -235,8 +283,9 @@ export function ProposalBar(b: { id: number; kind?: Proposal['kind']; worktrees:
   const press = async (decision: 'approve' | 'reject', note?: string) => {
     setHeld(null);
     setPressed(decision);
-    const r = await answer(decision, { worktrees, place, note });
+    const r = await answer(decision, { worktrees, place, note: note ?? (typed.trim() || undefined) });
     setPressed(null);
+    if (r.end === 'taken') setTyped('');
     if (r.end === 'changed') notice('Proposal changed · open it first');
     else if (r.end === 'refused' && r.said) notice(r.said);
   };
@@ -264,14 +313,14 @@ export function ProposalBar(b: { id: number; kind?: Proposal['kind']; worktrees:
       />
     );
   }
-  return (
-    <View style={[s.bar, flush && s.flush]}>
+  const buttons = (
+    <View style={flush ? [s.bar, s.flush] : s.buttons}>
       <Button
         {...deny}
         busy={busy === 'reject'}
         disabled={!!busy || reviewUnread}
         onPress={() => void press('reject')}
-        onHold={() => setHeld({ decision: 'reject', subject: listed?.subject })}
+        onHold={flush ? () => setHeld({ decision: 'reject', subject: listed?.subject }) : undefined}
         style={s.fill}
       />
       <Button
@@ -280,9 +329,24 @@ export function ProposalBar(b: { id: number; kind?: Proposal['kind']; worktrees:
         busy={busy === 'approve'}
         disabled={!!busy || !listed || cannotAllow}
         onPress={() => void press('approve')}
-        onHold={() => setHeld({ decision: 'approve', subject: listed?.subject })}
+        onHold={flush ? () => setHeld({ decision: 'approve', subject: listed?.subject }) : undefined}
         style={s.fill}
       />
+    </View>
+  );
+  if (flush) return buttons;
+  return (
+    <View style={s.stack}>
+      <TextInput
+        value={typed}
+        onChangeText={setTyped}
+        editable={!busy}
+        placeholder="Add a note"
+        placeholderTextColor={theme.muted}
+        accessibilityLabel="Add a note"
+        style={[s.note, { backgroundColor: theme.raised, color: theme.ink }]}
+      />
+      {buttons}
     </View>
   );
 }
@@ -290,8 +354,12 @@ export function ProposalBar(b: { id: number; kind?: Proposal['kind']; worktrees:
 const s = StyleSheet.create({
   fill: { flex: 1 },
   ask: { gap: 14 },
-  head: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  title: { flexShrink: 1 },
+  head: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  tile: { width: 40, height: 40, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
+  quote: { borderLeftWidth: 2, paddingLeft: 14 },
+  note: { minHeight: 44, borderRadius: 22, paddingHorizontal: 16, fontSize: 17 },
+  stack: { gap: 10, paddingHorizontal: 16, paddingVertical: 10 },
+  buttons: { flexDirection: 'row', gap: 10 },
   line: { flexDirection: 'row', gap: 12 },
   what: { minWidth: 58 },
   step: { gap: 4 },

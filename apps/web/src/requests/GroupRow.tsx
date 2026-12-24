@@ -3,11 +3,12 @@ import { Unfold } from '#src/ui/Grow.tsx';
 import { useAnyUnread, usePending } from '@handline/app-data';
 import { GROUP_LABEL, turnKey } from '@handline/app-core/requests';
 import type { PendingRequest } from '@handline/client';
-import { Check, ChevronRight, Lightbulb, Play, X } from 'lucide-react';
+import { Check, ChevronRight, Play, X } from 'lucide-react';
 import { type ReactNode } from 'react';
 import { useLost } from '#src/connection/lost.ts';
 import { useRowActions } from '#src/requests/RowMenu.tsx';
 import { Button } from '#src/ui/Button.tsx';
+import { KindIcon } from '#src/requests/KindIcon.tsx';
 import { useKept } from '@handline/app-react';
 import { useKeepPlace } from '#src/ui/Disclosure.tsx';
 
@@ -38,7 +39,7 @@ export function GroupRow({ kind, rows, children }: { kind: string; rows: Pending
           className="flex min-w-0 flex-1 items-center gap-2 rounded-md text-left outline-none focus-visible:ring-2 focus-visible:ring-accent"
         >
           <ChevronRight size={14} className={`shrink-0 text-muted transition-transform ${open ? 'rotate-90' : ''}`} />
-          <Lightbulb size={16} className="shrink-0 text-muted" />
+          <KindIcon kind={kind} className="shrink-0" />
           <span className="truncate font-medium text-fg">{GROUP_LABEL[kind] ?? kind}</span>
           <span className="shrink-0 rounded-full bg-hover px-1.5 text-xs text-muted tabular-nums">{rows.length}</span>
         </button>
