@@ -153,10 +153,10 @@ export function AgentMenu({
         </MenuItem>
       )}
       {settingsItem}
-      <MenuSeparator />
       <MenuItem icon={pinned ? <PinOff size={14} /> : <Pin size={14} />} onClick={() => togglePin(name)}>
         {pinned ? 'Unpin' : 'Pin to top'}
       </MenuItem>
+      <MenuSeparator />
       <MenuItem icon={<Trash2 size={14} />} danger onClick={() => void remove()}>
         Delete…
       </MenuItem>

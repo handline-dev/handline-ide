@@ -99,7 +99,6 @@ function Items({ ws, onNew }: { ws: string; onNew?: () => void }) {
           <MenuItem icon={<Plus size={14} />} onClick={onNew}>
             New agent…
           </MenuItem>
-          <MenuSeparator />
         </>
       )}
       <MenuItem icon={<Pencil size={14} />} onClick={a.rename}>
@@ -108,11 +107,9 @@ function Items({ ws, onNew }: { ws: string; onNew?: () => void }) {
       <MenuItem icon={<Shapes size={14} />} onClick={changeIcon}>
         Change icon…
       </MenuItem>
-
       <MenuItem icon={<Settings size={14} />} onClick={settings}>
         Settings…
       </MenuItem>
-      <MenuSeparator />
       <MoveTo ws={ws} />
       <MenuSeparator />
       <MenuItem icon={<Trash2 size={14} />} danger onClick={() => void a.del()}>
