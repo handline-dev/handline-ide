@@ -23,3 +23,15 @@ func (e *Env) workspaceMove(c *rpc.Conn, params map[string]any) (any, error) {
 	}
 	return c.Effect(func(*sql.Tx) (map[string]any, error) { return map[string]any{"accepted": true, "said": said}, nil })
 }
+
+// workspaceMoveCancel is workspace.move.cancel: a move still waiting for its agents ends with the project where it was.
+func (e *Env) workspaceMoveCancel(c *rpc.Conn, params map[string]any) (any, error) {
+	ws, _ := params["workspace"].(string)
+	if strings.TrimSpace(ws) == "" {
+		return nil, rpc.BadParam("workspace is a workspace's key or name", "workspace")
+	}
+	if err := e.CancelWorkspaceMove(ws); err != nil {
+		return nil, err
+	}
+	return c.Effect(func(*sql.Tx) (map[string]any, error) { return map[string]any{"accepted": true}, nil })
+}

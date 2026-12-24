@@ -416,3 +416,42 @@ func TestAMoveThatFailsAtAStageSaysWhichAndKeepsTheProjectAndTheClonesGo(t *test
 		})
 	}
 }
+
+func TestAMoveCancelledWhileItWaitsLeavesTheProjectAndTheBoardClean(t *testing.T) {
+	r := rig(t)
+	r.sessions["a1"].busy = 1 << 30
+	if err := r.m.Cancel("shop"); err == nil || !strings.Contains(err.Error(), "not moving") {
+		t.Fatalf("a cancel with no move under way: %v", err)
+	}
+	done := make(chan error, 1)
+	go func() { _, err := r.m.Move("shop", "r1"); done <- err }()
+	for deadline := time.Now().Add(5 * time.Second); ; time.Sleep(time.Millisecond) {
+		if v, ok := r.m.board().Get(1); ok && v.Stage == movestate.Wait {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the move never began")
+		}
+	}
+	if err := r.m.Cancel("shop"); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-done; err == nil || !strings.Contains(err.Error(), "was cancelled") {
+		t.Fatalf("move answered %v", err)
+	}
+	if _, ok := r.m.board().Get(1); ok || r.machineOf(t) != "m0" || r.mini.did("pack") || len(r.held) != 0 {
+		t.Fatal("the move left something behind")
+	}
+}
+
+func TestAMoveThatLeftWaitCannotBeCancelled(t *testing.T) {
+	r := rig(t)
+	b := r.m.board()
+	b.Begin(1, "r1", time.Now())
+	if !b.Leave(1) {
+		t.Fatal("leave refused")
+	}
+	if err := r.m.Cancel("shop"); err == nil || !strings.Contains(err.Error(), "can no longer be cancelled") {
+		t.Fatalf("err %v", err)
+	}
+}

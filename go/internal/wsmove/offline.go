@@ -66,6 +66,9 @@ func (m *Mover) moveOffline(w team.MovingWorkspace, from, to, fromName, toName s
 			toClone++
 		}
 	}
+	if !m.board().Leave(w.ID) {
+		return "", m.cancelled(w.Name)
+	}
 	m.stage(w.ID, movestate.Clone)
 	m.board().Count(w.ID, 0, toClone)
 	for _, f := range folders {

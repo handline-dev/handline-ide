@@ -104,3 +104,12 @@ func keepOwnOrigins(q db.Q, self string) error {
 	}
 	return team.KeepUnpushed(q, self, team.MastersOwn, projectdir.UnpushedOf(folders))
 }
+
+// cancelWorkspaceMove is workspace.move.cancel's port; nil when nothing can be moved.
+func (p *Parts) cancelWorkspaceMove(cfg Config) func(ws string) error {
+	m := p.wsMover(cfg)
+	if m == nil {
+		return nil
+	}
+	return m.Cancel
+}

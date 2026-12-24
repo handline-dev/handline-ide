@@ -2666,6 +2666,56 @@
    ]
   },
   {
+   "name": "workspace.move.cancel",
+   "summary": "Cancel a workspace's move while it waits for its agents' turns to end (stage wait): the workspace.move call then answers refused, the workspace stays on its machine, its agents may start again and moving is gone from workspaces.list. Refused once the move has begun to carry the project (any stage after wait), or when the workspace is not moving. Owner only.",
+   "paramStructure": "by-name",
+   "params": [
+    {
+     "name": "workspace",
+     "required": true,
+     "schema": {
+      "type": "string",
+      "description": "The workspace's key (w3) or its name, as workspaces.list gives them. An unknown one is not_found, what workspace."
+     }
+    },
+    {
+     "name": "request_id",
+     "required": true,
+     "schema": {
+      "$ref": "#/components/schemas/RequestId"
+     }
+    }
+   ],
+   "result": {
+    "name": "result",
+    "schema": {
+     "$ref": "#/components/schemas/Accepted"
+    }
+   },
+   "x-role": "owner",
+   "x-write": true,
+   "x-asks": "Cancel the move of workspace {workspace}",
+   "x-app-write": {
+    "kind": "decided",
+    "label": "cancel workspace move"
+   },
+   "x-since": 1,
+   "errors": [
+    {
+     "$ref": "#/components/errors/refused"
+    },
+    {
+     "$ref": "#/components/errors/not_found"
+    },
+    {
+     "$ref": "#/components/errors/bad_request"
+    }
+   ],
+   "x-gates": [
+    "state"
+   ]
+  },
+  {
    "name": "workspace.rules",
    "summary": "The kept rules in force for a workspace, its own beating the machine default's, or with no workspace the machine default's alone. A rule set to 0, empty or false is listed (it still beats the level below) with on false. A rule never set on either is not listed: it is off.",
    "paramStructure": "by-name",

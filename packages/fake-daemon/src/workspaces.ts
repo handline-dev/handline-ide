@@ -34,7 +34,7 @@ interface Host {
 }
 type Ok = (said: string, extra?: object) => object;
 
-const METHODS = /^(workspaces\.list|workspace\.(create|set|delete|move))$/;
+const METHODS = /^(workspaces\.list|workspace\.(create|set|delete|move|move\.cancel))$/;
 const NAME = /^[a-z][a-z0-9-]{0,31}$/;
 /** Folders that are there but in no git checkout: taken as plain folders (git false). Any other unknown folder is not_found. */
 const PLAIN_FOLDERS = [`${HOME}/Documents/recipe-site`, `${HOME}/Documents/notes`];
@@ -207,6 +207,9 @@ export class FakeWorkspaces {
         return this.set(p, ok);
       case 'workspace.move':
         return this.move(p, ok);
+      case 'workspace.move.cancel':
+        // The fake moves at once, so no move is ever waiting to be cancelled.
+        throw refused({ gate: 'state', reason: `${this.find(p.workspace).ws.name} is not moving.` });
       default:
         return this.remove(p, ok, actor);
     }

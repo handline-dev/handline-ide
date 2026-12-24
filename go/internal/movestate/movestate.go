@@ -33,6 +33,9 @@ type entry struct {
 	View
 	bumped time.Time
 	dirty  bool // a count changed since the generation last moved
+	// cancelled is a Cancel asked while the move was still waiting for its agents.
+	cancelled bool
+	left      bool // the wait is over and the move carries on: it can no longer be cancelled
 }
 
 // Board holds the moves under way by workspace id. The zero value is ready.
@@ -88,6 +91,37 @@ func (b *Board) Stage(ws int64, stage string, now time.Time) {
 		e.bumped, e.dirty = b.now(), false
 		b.gen++
 	}
+}
+
+// ask runs f on ws's move under the lock; false when there is none.
+func (b *Board) ask(ws int64, f func(e *entry) bool) bool {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	e := b.m[ws]
+	return e != nil && f(e)
+}
+
+// Cancel asks ws's move to stop; true while it still waits for its agents, the only time it can end with nothing carried: once Leave
+// has said the move goes on, Cancel says no.
+func (b *Board) Cancel(ws int64) bool {
+	return b.ask(ws, func(e *entry) bool {
+		e.cancelled = !e.left
+		return e.cancelled
+	})
+}
+
+// Cancelled says whether ws's move was cancelled while it waited.
+func (b *Board) Cancelled(ws int64) bool {
+	return b.ask(ws, func(e *entry) bool { return e.cancelled })
+}
+
+// Leave says ws's move is done waiting and goes on to carry the project; false when it was cancelled first. A Cancel and a Leave cannot
+// both succeed.
+func (b *Board) Leave(ws int64) bool {
+	return b.ask(ws, func(e *entry) bool {
+		e.left = !e.cancelled
+		return e.left
+	})
 }
 
 // Count sets ws's counts: done is never shown over total once total is known (a file that grew meanwhile).

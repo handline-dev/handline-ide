@@ -603,3 +603,13 @@ test('repos.chats lists a folder’s chats, and workspace.create with a carry is
   assert.equal((await named(client, 'shop')).bringing_in, undefined);
   client.close();
 });
+
+test('workspace.move.cancel: the fake moves at once, so there is never a move to cancel', async () => {
+  const { client } = setup();
+  await client.start();
+  await assert.rejects(
+    client.call('workspace.move.cancel', { workspace: 'handline', request_id: 'mv-cancel' }),
+    (e: RpcError) => e.code === 'refused' && e.gate === 'state' && e.message === 'handline is not moving.',
+  );
+  client.close();
+});

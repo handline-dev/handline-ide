@@ -595,6 +595,11 @@ export interface TeamMethods {
   machine: string;
   request_id: RequestId;
 }; result: Accepted };
+  "workspace.move.cancel": { params: {
+  /** The workspace's key (w3) or its name, as workspaces.list gives them. An unknown one is not_found, what workspace. */
+  workspace: string;
+  request_id: RequestId;
+}; result: Accepted };
   "workspace.rules": { params: {
   /** The workspace's key (w3) or its name, as workspaces.list gives them; absent for the machine default. An unknown one is not_found, what workspace. */
   workspace?: string;
@@ -719,6 +724,7 @@ export const TEAM_METHODS: { [K in keyof TeamMethods]: { role: Role; callers: Ro
   "workspace.delete": { role: "owner", callers: null, write: true, since: 1 },
   "workspace.move.login_needs": { role: "owner", callers: null, write: false, since: 1 },
   "workspace.move": { role: "owner", callers: null, write: true, since: 1 },
+  "workspace.move.cancel": { role: "owner", callers: null, write: true, since: 1 },
   "workspace.rules": { role: "agent", callers: null, write: false, since: 1 },
   "team.get": { role: "agent", callers: null, write: false, since: 1 },
   "proposal.list": { role: "agent", callers: null, write: false, since: 1 },
@@ -745,7 +751,7 @@ export const TEAM_APP_CACHE: { [K in "people.list" | "github.list" | "workspaces
 };
 
 /** x-app-write of each write (x-app in core.json). */
-export const TEAM_APP_WRITES: { [K in "proposal.propose" | "proposal.withdraw" | "proposal.secret_save" | "presence.office" | "person.invite" | "person.rename" | "person.set_look" | "person.join" | "person.set_role" | "person.remove" | "person.leave" | "github.connect" | "github.connect_cancel" | "github.disconnect" | "workspace.create" | "workspace.set" | "workspace.delete" | "workspace.move" | "proposal.decide" | "proposal.apply_now" | "proposal.stop" | "teams.change" | "teams.undo"]: { kind: WriteKind; label: string } | false } = {
+export const TEAM_APP_WRITES: { [K in "proposal.propose" | "proposal.withdraw" | "proposal.secret_save" | "presence.office" | "person.invite" | "person.rename" | "person.set_look" | "person.join" | "person.set_role" | "person.remove" | "person.leave" | "github.connect" | "github.connect_cancel" | "github.disconnect" | "workspace.create" | "workspace.set" | "workspace.delete" | "workspace.move" | "workspace.move.cancel" | "proposal.decide" | "proposal.apply_now" | "proposal.stop" | "teams.change" | "teams.undo"]: { kind: WriteKind; label: string } | false } = {
   "proposal.propose": false,
   "proposal.withdraw": {"kind": "decided", "label": "withdraw"},
   "proposal.secret_save": {"kind": "decided", "label": "save secrets"},
@@ -764,6 +770,7 @@ export const TEAM_APP_WRITES: { [K in "proposal.propose" | "proposal.withdraw" |
   "workspace.set": {"kind": "authored", "label": "rename workspace"},
   "workspace.delete": {"kind": "decided", "label": "delete workspace"},
   "workspace.move": {"kind": "decided", "label": "move workspace"},
+  "workspace.move.cancel": {"kind": "decided", "label": "cancel workspace move"},
   "proposal.decide": {"kind": "decided", "label": "decide"},
   "proposal.apply_now": {"kind": "decided", "label": "apply now"},
   "proposal.stop": {"kind": "decided", "label": "stop"},

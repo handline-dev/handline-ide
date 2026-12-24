@@ -27,6 +27,7 @@ A method marked write takes a required `request_id`. Framing, roles, errors and 
 | `workspace.delete` | owner | yes | `workspace`, `worktree?`, `request_id` | `Accepted` | `refused`, `not_found`, `bad_request` | state, dirty, worktree | decided: delete workspace |
 | `workspace.move.login_needs` | owner |  | `workspace`, `machine` | `{needs}` | `not_found`, `bad_request` |  | not cached |
 | `workspace.move` | owner | yes | `workspace`, `machine`, `request_id` | `Accepted` | `refused`, `not_found`, `bad_request` | state | decided: move workspace |
+| `workspace.move.cancel` | owner | yes | `workspace`, `request_id` | `Accepted` | `refused`, `not_found`, `bad_request` | state | decided: cancel workspace move |
 | `workspace.rules` | agent |  | `workspace?`, `agent?` | `{rules, text_bytes, limit_bytes}` | `not_found`, `bad_request` |  | not cached |
 | `team.get` | agent |  | none | `{agents, people, workspaces}` |  |  | `team`, snapshot |
 | `proposal.list` | agent |  | `state?` | `{proposals} & ReadCursor` | `bad_request` |  | `proposals`, fed by proposals |
@@ -125,6 +126,10 @@ Read the AI logins the caller's agents would need on a workspace's destination d
 ### `workspace.move`
 
 Move a workspace's project to another machine of the cluster: its agents' new turns are held, the call waits until none of them has a turn running (a turn is never cut), up to 10 minutes, closes each session at its prompt and lets it go from that machine, copies the project's folders with their worktrees and the worktrees' uncommitted changes to the same paths on the target, and sets the workspace's machine (workspaces.list machine). Its agents' next sessions start there, fresh from their handoffs; its old folders are removed once the first of them has started. Answered once it moved, or refused with why, the project then left where it was: the project's machine or the target set to Off or offline, the target on another Handline version than the master's, the target already its machine, a path already there on the target, an agent still in a turn past the wait, or the copy failing. Git-ignored files of the worktrees (build output, installed packages) are not carried; the folders themselves are, whole. Owner only.
+
+### `workspace.move.cancel`
+
+Cancel a workspace's move while it waits for its agents' turns to end (stage wait): the workspace.move call then answers refused, the workspace stays on its machine, its agents may start again and moving is gone from workspaces.list. Refused once the move has begun to carry the project (any stage after wait), or when the workspace is not moving. Owner only.
 
 ### `workspace.rules`
 

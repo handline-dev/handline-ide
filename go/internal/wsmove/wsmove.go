@@ -151,6 +151,9 @@ func (m *Mover) Move(ws, to string) (said string, err error) {
 	if err := m.letGo(w); err != nil {
 		return "", err
 	}
+	if !m.board().Leave(w.ID) {
+		return "", m.cancelled(w.Name)
+	}
 	man, err := projectdir.CarryWatched(src, dst, folders, m.watch(w.ID))
 	if err != nil {
 		m.log("wsmove: %s: the move failed: %v", w.Name, err)
@@ -174,6 +177,27 @@ func (m *Mover) Move(ws, to string) (said string, err error) {
 	m.log("wsmove: %s: moved to %s", w.Name, toName)
 	return fmt.Sprintf("%s moved to %s: its agents' next sessions start there from their handoffs, and its folder on %s is removed once the first has started.",
 		w.Name, toName, fromName), nil
+}
+
+// cancelled is the refusal of a move its asker cancelled while it waited: nothing was carried, so the project is where it was.
+func (m *Mover) cancelled(name string) error {
+	return rpc.Refused("The move of "+name+" was cancelled, so it stays where it was.", "state", "")
+}
+
+// Cancel ends the move of workspace ws (its key or name) while it waits for its agents' turns to end: the move answers refused, the
+// workspace stays on its machine, and its agents are let start again. Refused once the move has begun to carry the project.
+func (m *Mover) Cancel(ws string) error {
+	w, err := m.workspaceOf(ws)
+	if err != nil {
+		return err
+	}
+	if _, moving := m.board().Get(w.ID); !moving {
+		return rpc.Refused(w.Name+" is not moving.", "state", "")
+	}
+	if !m.board().Cancel(w.ID) {
+		return rpc.Refused(w.Name+" is past waiting for its agents, so its move can no longer be cancelled.", "state", "")
+	}
+	return nil
 }
 
 // watch reports a Carry's steps on ws's move: the folders cloned, then the bytes sent, then the worktrees made.
@@ -227,6 +251,9 @@ func (m *Mover) letGo(w team.MovingWorkspace) error {
 	deadline := m.now().Add(wait)
 	all := int64(len(agents))
 	for {
+		if m.board().Cancelled(w.ID) {
+			return m.cancelled(w.Name)
+		}
 		s, ok := m.Sessions()
 		if !ok {
 			return rpc.Refused("the daemon is still starting: move "+w.Name+" again in a moment.", "state", "")
@@ -256,6 +283,9 @@ func (m *Mover) letGo(w team.MovingWorkspace) error {
 		m.board().Waiting(w.ID, all-int64(len(busy)), all, names)
 		if len(busy) == 0 {
 			return nil
+		}
+		if m.board().Cancelled(w.ID) {
+			return m.cancelled(w.Name)
 		}
 		if !m.now().Before(deadline) {
 			return rpc.Refused(fmt.Sprintf("%s still in a turn after %s, so %s did not move; move it again once that ends.",
