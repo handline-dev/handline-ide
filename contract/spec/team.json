@@ -862,6 +862,35 @@
      "bringing_in": {
       "type": "boolean",
       "description": "Present and true from workspace.create with a carry until its lead's first turn ends with a Stop, or one hour after the call when it does not: a failed turn (StopFailure) or a session's end (SessionEnd) leaves the carry for the lead's next launch to give again, so it ends neither. The lead is reading what it carried, and the app shows its New team card loading. Absent otherwise. workspaces' topic announces both changes."
+     },
+     "moving": {
+      "type": "object",
+      "description": "Present while workspace.move of it is under way on the main computer, absent before and after: the stage it is in, when that stage began and how far it is. Held in memory only; a restart of the daemon ends the move. workspaces' topic announces a stage at once and a count at most once a second.",
+      "properties": {
+       "stage": {
+        "type": "string",
+        "enum": ["wait", "pack", "copy", "place", "clone"],
+        "description": "wait: its agents' turns end (done of total agents let go, waiting names those still in a turn). pack: the source reads what it will carry, no count. copy: done of total bytes carried (total is 0 until known; done is never over total). place: the target puts the copy in place, done of total worktrees made (a target on an older Handline does not say: done stays 0). clone: a move off an offline machine clones each folder from its remote, done of total folders."
+       },
+       "since": {
+        "type": "integer",
+        "description": "When the stage began, unix seconds."
+       },
+       "done": {
+        "type": "integer"
+       },
+       "total": {
+        "type": "integer"
+       },
+       "waiting": {
+        "type": "array",
+        "items": {
+         "type": "string"
+        },
+        "description": "In stage wait, the names of the agents still in a turn; empty otherwise."
+       }
+      },
+      "required": ["stage", "since", "done", "total", "waiting"]
      }
     },
     "required": [

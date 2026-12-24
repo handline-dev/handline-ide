@@ -13,6 +13,7 @@ import (
 	"regexp"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/handline/handline/go/kit/paths"
@@ -56,7 +57,7 @@ func (m Manifest) Paths() []string {
 }
 
 // Ops are the runner.project ops of a move.
-var Ops = []string{"pack", "read", "unpack", "write", "unpacked", "abort", "remove"}
+var Ops = []string{"pack", "read", "unpack", "write", "unpacked", "status", "abort", "remove"}
 
 var idPattern = regexp.MustCompile(`^[A-Z2-7]{26}$`)
 
@@ -150,11 +151,11 @@ func Serve(op string, p map[string]any) (map[string]any, error) {
 		if err != nil {
 			return nil, err
 		}
-		m, err := startPack(id, folders, machine)
+		m, size, err := startPack(id, folders, machine)
 		if err != nil {
 			return nil, err
 		}
-		return map[string]any{"manifest": m}, nil
+		return map[string]any{"manifest": m, "bytes": size}, nil
 	case "read":
 		return readNext(id, machine, p)
 	case "unpack":
@@ -172,6 +173,8 @@ func Serve(op string, p map[string]any) (map[string]any, error) {
 	case "unpacked":
 		sum, _ := p["sha256"].(string)
 		return finishUnpack(id, sum, machine)
+	case "status":
+		return map[string]any{"made": placedOf(id)}, nil
 	case "abort":
 		abort(id)
 		return map[string]any{"accepted": true}, nil
@@ -183,6 +186,34 @@ func Serve(op string, p map[string]any) (map[string]any, error) {
 		return map[string]any{"removed": remove(list)}, nil
 	}
 	return nil, refuse("op", "op is %s, not %s", strings.Join(Ops, ", "), op)
+}
+
+// placing is, by move id, how many worktrees the target has made again while it puts the copy in place, which the master asks of it
+// ("status") since "unpacked" does not answer until all are.
+var (
+	placingMu sync.Mutex
+	placing   = map[string]*atomic.Int64{}
+)
+
+// startPlacing keeps n as id's count until the function it answers is called.
+func startPlacing(id string, n *atomic.Int64) (done func()) {
+	placingMu.Lock()
+	placing[id] = n
+	placingMu.Unlock()
+	return func() {
+		placingMu.Lock()
+		delete(placing, id)
+		placingMu.Unlock()
+	}
+}
+
+func placedOf(id string) int64 {
+	placingMu.Lock()
+	defer placingMu.Unlock()
+	if n := placing[id]; n != nil {
+		return n.Load()
+	}
+	return 0
 }
 
 // seqOf takes p's seq as the master's own machine passes it (an int) or as a link decodes it (a json.Number).
@@ -266,6 +297,7 @@ func finishUnpack(id, sum, machine string) (map[string]any, error) {
 		return nil, refuse("op", "move %s is not unpacked here", id)
 	}
 	drop(id)
+	defer startPlacing(id, s.un.placed)()
 	if err := s.un.finish(sum); err != nil {
 		return nil, err
 	}
@@ -318,63 +350,6 @@ func strs(p map[string]any, k string) ([]string, error) {
 func within(path, dir string) bool {
 	rel, err := filepath.Rel(dir, path)
 	return err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
-}
-
-// How long the master waits on each step of a move's copy: the plan reads git in every worktree, and the last step checks out each
-// worktree's files again.
-const (
-	PackWait     = 5 * time.Minute
-	PieceWait    = 2 * time.Minute
-	UnpackedWait = 30 * time.Minute
-	abortWait    = 30 * time.Second
-)
-
-// Carry copies folders from one machine to the other at the same paths, as a move does: each piece of from's stream goes on to to as it
-// comes. A failure gives both sides up, which leaves nothing on to, and says why; done, it answers what was carried.
-func Carry(from, to Remote, folders []string) (Manifest, error) {
-	id := NewID()
-	var m Manifest
-	got, err := from.Project("pack", map[string]any{"id": id, "folders": folders}, PackWait)
-	if err != nil {
-		return m, fmt.Errorf("%s could not pack it: %w", from.Name(), err)
-	}
-	b, _ := json.Marshal(got["manifest"])
-	if err := json.Unmarshal(b, &m); err != nil || len(m.Folders) == 0 {
-		_, _ = from.Project("abort", map[string]any{"id": id}, abortWait)
-		return m, fmt.Errorf("%s answered no manifest", from.Name())
-	}
-	if _, err := to.Project("unpack", map[string]any{"id": id, "manifest": got["manifest"]}, PieceWait); err != nil {
-		_, _ = from.Project("abort", map[string]any{"id": id}, abortWait)
-		return m, fmt.Errorf("%s cannot take it: %w", to.Name(), err)
-	}
-	giveUp := func(err error) (Manifest, error) {
-		_, _ = from.Project("abort", map[string]any{"id": id}, abortWait)
-		_, _ = to.Project("abort", map[string]any{"id": id}, abortWait)
-		return m, err
-	}
-	for seq := 0; ; seq++ {
-		piece, err := from.Project("read", map[string]any{"id": id, "seq": seq}, PieceWait)
-		if err != nil {
-			return giveUp(fmt.Errorf("reading it on %s failed: %w", from.Name(), err))
-		}
-		if data, _ := piece["data"].(string); data != "" {
-			if _, err := to.Project("write", map[string]any{"id": id, "seq": seq, "data": data}, PieceWait); err != nil {
-				return giveUp(fmt.Errorf("writing it on %s failed: %w", to.Name(), err))
-			}
-		} else if eof, _ := piece["eof"].(bool); !eof {
-			return giveUp(fmt.Errorf("%s sent an empty piece", from.Name()))
-		}
-		if eof, _ := piece["eof"].(bool); eof {
-			sum, _ := piece["sha256"].(string)
-			if _, err := to.Project("unpacked", map[string]any{"id": id, "sha256": sum}, UnpackedWait); err != nil {
-				if !IsRefusal(err) { // unanswered: it may have put the copy in place after all, which the project does not use
-					_, _ = to.Project("remove", map[string]any{"paths": m.Paths()}, PieceWait)
-				}
-				return giveUp(fmt.Errorf("%s could not put it in place: %w", to.Name(), err))
-			}
-			return m, nil
-		}
-	}
 }
 
 // WithMachine is p naming machine as the one it runs on, for its refusals (Serve), when p names none; p itself is left as it was.

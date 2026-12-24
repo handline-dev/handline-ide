@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/handline/handline/go/kit/gitrun"
@@ -28,8 +29,9 @@ type unpacking struct {
 	h      hash.Hash
 	staged []string // by folder, the staging folder beside it
 	ended  chan struct{}
-	err    error    // how the read ended, once ended is closed
-	made   []string // what finish put in place, removed again when it fails
+	err    error         // how the read ended, once ended is closed
+	made   []string      // what finish put in place, removed again when it fails
+	placed *atomic.Int64 // worktrees made again so far, which "status" tells the master
 }
 
 func (u *unpacking) stop() {
@@ -62,7 +64,7 @@ func startUnpack(id string, m Manifest) error {
 			return refuse("manifest", "%s is not a clean absolute path", w.Path)
 		}
 	}
-	u := &unpacking{m: m, h: sha256.New(), ended: make(chan struct{})}
+	u := &unpacking{m: m, h: sha256.New(), ended: make(chan struct{}), placed: new(atomic.Int64)}
 	for _, f := range m.Folders {
 		if err := os.MkdirAll(filepath.Dir(f), 0o755); err != nil {
 			u.clean()
@@ -236,6 +238,7 @@ func (u *unpacking) place() error {
 		if err := u.worktree(j, w); err != nil {
 			return fmt.Errorf("worktree %s: %w", w.Path, err)
 		}
+		u.placed.Add(1)
 	}
 	return nil
 }

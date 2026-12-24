@@ -38,26 +38,31 @@ func (p *packing) sum() string {
 	return hex.EncodeToString(p.h.Sum(nil))
 }
 
-func startPack(id string, folders []string, machine string) (Manifest, error) {
+// startPack plans the move and starts the stream, answering the manifest and the bytes the stream will hold.
+func startPack(id string, folders []string, machine string) (Manifest, int64, error) {
 	m, err := plan(folders, machine)
 	if err != nil {
-		return m, err
+		return m, 0, err
+	}
+	var size int64
+	if err := writeAll(nil, m, &size); err != nil {
+		return m, 0, err
 	}
 	r, w := io.Pipe()
 	p := &packing{r: r, h: sha256.New()}
 	if err := addStream(id, &stream{pack: p}); err != nil {
-		return m, err
+		return m, 0, err
 	}
 	go func() {
 		hw := &hashing{w: w, p: p}
 		tw := tar.NewWriter(hw)
-		err := writeAll(tw, m)
+		err := writeAll(tw, m, nil)
 		if err == nil {
 			err = tw.Close()
 		}
 		w.CloseWithError(err)
 	}()
-	return m, nil
+	return m, size, nil
 }
 
 type hashing struct {
@@ -159,9 +164,16 @@ func lsFiles(dir string, flags ...string) ([]string, error) {
 	return out, nil
 }
 
+// tarBlock is the size of a tar header and of the blocks a file's bytes and the archive's end are rounded to.
+const tarBlock = 512
+
 // writeAll writes each folder whole under f/<i>, then each worktree not inside one under w/<j>: its .git file and the files its working
-// tree changed or added that git does not ignore.
-func writeAll(tw *tar.Writer, m Manifest) error {
+// tree changed or added that git does not ignore. With no tw it writes nothing and adds to *size the bytes the stream would hold (each
+// entry's header and its blocks, then the archive's end), as the files are now.
+func writeAll(tw *tar.Writer, m Manifest, size *int64) error {
+	if tw == nil {
+		*size += 2 * tarBlock
+	}
 	for i, f := range m.Folders {
 		root := "f/" + strconv.Itoa(i)
 		err := filepath.WalkDir(f, func(path string, d fs.DirEntry, err error) error {
@@ -172,7 +184,7 @@ func writeAll(tw *tar.Writer, m Manifest) error {
 			if err != nil {
 				return err
 			}
-			return writeEntry(tw, path, root+"/"+filepath.ToSlash(rel))
+			return writeEntry(tw, path, root+"/"+filepath.ToSlash(rel), size)
 		})
 		if err != nil {
 			return err
@@ -183,7 +195,7 @@ func writeAll(tw *tar.Writer, m Manifest) error {
 			continue
 		}
 		root := "w/" + strconv.Itoa(j)
-		if err := writeEntry(tw, filepath.Join(w.Path, ".git"), root+"/.git"); err != nil {
+		if err := writeEntry(tw, filepath.Join(w.Path, ".git"), root+"/.git", size); err != nil {
 			return err
 		}
 		changed, err := lsFiles(w.Path, "-m", "-o", "--exclude-standard")
@@ -194,7 +206,7 @@ func writeAll(tw *tar.Writer, m Manifest) error {
 			if slices.Contains(w.Deleted, rel) {
 				continue
 			}
-			if err := writeEntry(tw, filepath.Join(w.Path, rel), root+"/"+rel); err != nil {
+			if err := writeEntry(tw, filepath.Join(w.Path, rel), root+"/"+rel, size); err != nil {
 				return err
 			}
 		}
@@ -203,7 +215,8 @@ func writeAll(tw *tar.Writer, m Manifest) error {
 }
 
 // writeEntry writes path as name: a folder, a file or a link; anything else (a socket, a pipe) and a path gone meanwhile are left out.
-func writeEntry(tw *tar.Writer, path, name string) error {
+// With no tw it adds what it would write to *size instead.
+func writeEntry(tw *tar.Writer, path, name string, size *int64) error {
 	fi, err := os.Lstat(path)
 	if os.IsNotExist(err) {
 		return nil
@@ -219,6 +232,13 @@ func writeEntry(tw *tar.Writer, path, name string) error {
 		}
 	case fi.IsDir(), fi.Mode().IsRegular():
 	default:
+		return nil
+	}
+	if tw == nil {
+		*size += tarBlock
+		if fi.Mode().IsRegular() {
+			*size += (fi.Size() + tarBlock - 1) / tarBlock * tarBlock
+		}
 		return nil
 	}
 	h, err := tar.FileInfoHeader(fi, link)

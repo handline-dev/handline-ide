@@ -13,6 +13,7 @@ import (
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/internal/accountsrv"
+	"github.com/handline/handline/go/internal/movestate"
 	"github.com/handline/handline/go/kit/actor"
 	"github.com/handline/handline/go/kit/joined"
 	"github.com/handline/handline/go/protocol/rpc"
@@ -288,6 +289,9 @@ func (e *Env) workspacesList(c *rpc.Conn, params map[string]any) (any, error) {
 		if bringing[id] {
 			ws["bringing_in"] = true
 		}
+		if v, ok := movestate.Default.Get(id); ok {
+			ws["moving"] = movingOf(v)
+		}
 		if tint.Valid {
 			ws["tint"] = tint.Int64
 		}
@@ -301,6 +305,16 @@ func (e *Env) workspacesList(c *rpc.Conn, params map[string]any) (any, error) {
 		out = append(out, ws)
 	}
 	return map[string]any{"workspaces": out}, rs.Err()
+}
+
+// movingOf is a move under way as workspaces.list gives it: its stage, when the stage began (unix seconds) and its counts; waiting is
+// who is still in a turn.
+func movingOf(v movestate.View) map[string]any {
+	waiting := v.Waiting
+	if waiting == nil {
+		waiting = []string{}
+	}
+	return map[string]any{"stage": v.Stage, "since": v.Since.Unix(), "done": v.Done, "total": v.Total, "waiting": waiting}
 }
 
 // bringingIn is the workspaces whose lead is still on its first turn after a carry: workspace.create's carry names chats, and the lead's

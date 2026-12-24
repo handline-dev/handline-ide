@@ -3,12 +3,14 @@ package wsmove
 import (
 	"errors"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/internal/movestate"
 	"github.com/handline/handline/go/internal/nodes"
 	"github.com/handline/handline/go/internal/projectdir"
 	"github.com/handline/handline/go/kit/sqltext"
@@ -25,6 +27,9 @@ type machine struct {
 	gone []string // the paths a remove was given
 	// clones are the clones it was given, each "<url> <path>"
 	clones []string
+	// board, when set, has each op note the stage the move is in as it is called: "<op>:<stage>:<done>/<total>".
+	board *movestate.Board
+	seen  []string
 }
 
 func (f *machine) Name() string { return f.name }
@@ -36,9 +41,13 @@ func (f *machine) Project(op string, p map[string]any, _ time.Duration) (map[str
 	if op == f.fail {
 		return nil, errors.New("no room left on the disk")
 	}
+	if f.board != nil {
+		v, _ := f.board.Get(1)
+		f.seen = append(f.seen, op+":"+v.Stage+":"+strconv.FormatInt(v.Done, 10)+"/"+strconv.FormatInt(v.Total, 10))
+	}
 	switch op {
 	case "pack":
-		return map[string]any{"manifest": projectdir.Manifest{Folders: []string{"/w/shop"},
+		return map[string]any{"bytes": 3, "manifest": projectdir.Manifest{Folders: []string{"/w/shop"},
 			Worktrees: []projectdir.Worktree{{Path: "/w/shop.worktrees.noindex/bob-1"}}}}, nil
 	case "read":
 		return map[string]any{"data": "dGFy", "eof": true, "sha256": "abc"}, nil
@@ -254,5 +263,55 @@ func TestTheOldFoldersGoOnlyOnceASessionStartedOnTheNewMachine(t *testing.T) {
 	}
 	if names, _ := db.MetaNames(r.m.DB, movedPrefix); len(names) != 0 {
 		t.Fatalf("kept %v", names)
+	}
+}
+
+func TestAMoveReportsEachStageWithItsTrueCountsAndIsGoneBeforeAndAfter(t *testing.T) {
+	r := rig(t)
+	board := r.m.board()
+	r.mini.board, r.air.board = board, board
+	if _, ok := board.Get(1); ok {
+		t.Fatal("a move before it began")
+	}
+	var waiting []string
+	ports, _ := r.m.Sessions()
+	idle := ports.Idle
+	ports.Idle = func(a string) bool {
+		if v, ok := board.Get(1); ok && v.Stage == movestate.Wait {
+			waiting = append(waiting, strings.Join(v.Waiting, "+")+":"+strconv.FormatInt(v.Done, 10)+"/"+strconv.FormatInt(v.Total, 10))
+		}
+		return idle(a)
+	}
+	r.m.Sessions = func() (Sessions, bool) { return ports, true }
+	r.sessions["a1"].busy = 1
+	if _, err := r.m.Move("shop", "r1"); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := board.Get(1); ok {
+		t.Fatal("a move after it ended")
+	}
+	if strings.Join(waiting, ",") != ":0/0,bob:1/2" {
+		t.Fatalf("waiting %v", waiting)
+	}
+	if got := strings.Join(r.mini.seen, ","); got != "pack:pack:0/0,read:copy:0/3" {
+		t.Fatalf("source saw %s", got)
+	}
+	if got := strings.Join(r.air.seen, ","); got != "unpack:copy:0/3,write:copy:0/3,unpacked:place:0/1" {
+		t.Fatalf("target saw %s", got)
+	}
+}
+
+func TestAnOfflineMoveCountsItsClones(t *testing.T) {
+	r, _ := offline(t)
+	board := r.m.board()
+	r.mini.board = board
+	if _, err := r.m.Move("shop", "m0"); err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(r.mini.seen, ","); !strings.HasPrefix(got, "clone:clone:0/1") {
+		t.Fatalf("target saw %s", got)
+	}
+	if _, ok := board.Get(1); ok {
+		t.Fatal("a move after it ended")
 	}
 }

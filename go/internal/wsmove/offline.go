@@ -11,6 +11,7 @@ import (
 
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/team"
+	"github.com/handline/handline/go/internal/movestate"
 	"github.com/handline/handline/go/internal/projectdir"
 	"github.com/handline/handline/go/kit/actor"
 	"github.com/handline/handline/go/kit/gitrun"
@@ -60,6 +61,14 @@ func (m *Mover) moveOffline(w team.MovingWorkspace, from, to, fromName, toName s
 	defer m.Unhold(key)
 	m.log("wsmove: %s: moving from %s, offline, to %s from its remote", w.Name, fromName, toName)
 	var cloned, left []string
+	var toClone int64
+	for _, f := range folders {
+		if origins[f] != "" {
+			toClone++
+		}
+	}
+	m.stage(w.ID, movestate.Clone)
+	m.board().Count(w.ID, 0, toClone)
 	for _, f := range folders {
 		url := origins[f]
 		if url == "" {
@@ -74,6 +83,7 @@ func (m *Mover) moveOffline(w team.MovingWorkspace, from, to, fromName, toName s
 			return "", rpc.Refused(fmt.Sprintf("The clone on %s failed, so %s stays on %s: %v", toName, w.Name, fromName, err), "state", "")
 		}
 		cloned = append(cloned, f)
+		m.board().Count(w.ID, int64(len(cloned)), toClone)
 	}
 	if err := team.SetWorkspaceMachine(m.DB, w.ID, to); err != nil {
 		_, _ = dst.Project("remove", map[string]any{"paths": cloned}, projectdir.PieceWait)

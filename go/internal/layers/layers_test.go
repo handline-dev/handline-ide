@@ -111,6 +111,7 @@ var layer = map[string]int{
 	"chatrelay":              0,
 	"scheduler/worktreelock": 0,
 	"fileon":                 0,
+	"movestate":              0,
 	"projectdir":             0,
 	"chats":                  0,
 	"lentrun":                0,

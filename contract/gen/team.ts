@@ -281,6 +281,17 @@ export type Workspace = {
   teams?: WorkspaceTeam[];
   /** Present and true from workspace.create with a carry until its lead's first turn ends with a Stop, or one hour after the call when it does not: a failed turn (StopFailure) or a session's end (SessionEnd) leaves the carry for the lead's next launch to give again, so it ends neither. The lead is reading what it carried, and the app shows its New team card loading. Absent otherwise. workspaces' topic announces both changes. */
   bringing_in?: boolean;
+  /** Present while workspace.move of it is under way on the main computer, absent before and after: the stage it is in, when that stage began and how far it is. Held in memory only; a restart of the daemon ends the move. workspaces' topic announces a stage at once and a count at most once a second. */
+  moving?: {
+    /** wait: its agents' turns end (done of total agents let go, waiting names those still in a turn). pack: the source reads what it will carry, no count. copy: done of total bytes carried (total is 0 until known; done is never over total). place: the target puts the copy in place, done of total worktrees made (a target on an older Handline does not say: done stays 0). clone: a move off an offline machine clones each folder from its remote, done of total folders. */
+    stage: "wait" | "pack" | "copy" | "place" | "clone";
+    /** When the stage began, unix seconds. */
+    since: number;
+    done: number;
+    total: number;
+    /** In stage wait, the names of the agents still in a turn; empty otherwise. */
+    waiting: string[];
+  };
 };
 
 /** A kept rule in force for a workspace (docs/design/people-workspaces.md "Workspace rules"): its value, and whether the workspace or the machine default sets it. */

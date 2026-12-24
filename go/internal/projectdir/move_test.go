@@ -1,6 +1,7 @@
 package projectdir
 
 import (
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"os"
@@ -272,3 +273,44 @@ func (h Here) Project(op string, p map[string]any, _ time.Duration) (map[string]
 }
 
 func (h Here) Name() string { return h.Label }
+
+func TestAWatchedCarryTellsTheBytesTheStreamHoldsAndCarriesAllOfThem(t *testing.T) {
+	repo, _ := project(t)
+	rec := &recorder{}
+	var total, last int64
+	var placing []int
+	w := &Watch{Copying: func(n int64) { total = n }, Carried: func(n int64) { last = n }, Placing: func(n int) { placing = append(placing, n) }}
+	if _, err := CarryWatched(Here{Label: "Mac mini"}, rec, []string{repo}, w); err != nil {
+		t.Fatal(err)
+	}
+	var held int64
+	for _, piece := range rec.pieces {
+		b, err := base64.StdEncoding.DecodeString(piece)
+		if err != nil {
+			t.Fatal(err)
+		}
+		held += int64(len(b))
+	}
+	if total != held || total == 0 {
+		t.Fatalf("pack said %d bytes, the stream held %d", total, held)
+	}
+	if last != total {
+		t.Fatalf("carried %d of %d at the end", last, total)
+	}
+	if len(placing) != 1 || placing[0] != 1 {
+		t.Fatalf("placing %v: one worktree outside the folder", placing)
+	}
+}
+
+func TestAStatusOfAMoveNotBeingPlacedIsNothingMade(t *testing.T) {
+	got, err := Serve("status", map[string]any{"machine": "Air", "id": NewID()})
+	if err != nil || countOf(got["made"]) != 0 {
+		t.Fatalf("%v %v", got, err)
+	}
+}
+
+func TestACountComesFromAnIntAnInt64OrALinksNumber(t *testing.T) {
+	if countOf(3) != 3 || countOf(int64(4)) != 4 || countOf(json.Number("5")) != 5 || countOf("x") != 0 || countOf(nil) != 0 {
+		t.Fatal("countOf")
+	}
+}

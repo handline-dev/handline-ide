@@ -55,9 +55,28 @@ func TestAMoveRunsOverTheLinkAndARefusalLeavesTheProjectWhereItWas(t *testing.T)
 		t.Fatal(err)
 	}
 	runner := joined.NodeIDOf(c.Runners[0].Home)
+	moving := func() bool {
+		t.Helper()
+		got, err := c.Master.Call("workspaces.list", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, w := range got["workspaces"].([]any) {
+			if _, has := w.(map[string]any)["moving"]; has {
+				return true
+			}
+		}
+		return false
+	}
+	if moving() {
+		t.Fatal("workspaces.list says a move is under way before one began")
+	}
 	_, err = c.Master.Call("workspace.move", map[string]any{"workspace": "shop", "machine": runner, "request_id": "move-1"})
 	if err == nil || !strings.Contains(err.Error(), "cannot take it") || !strings.Contains(err.Error(), repo+" is there already") {
 		t.Fatalf("err %v", err)
+	}
+	if moving() {
+		t.Fatal("workspaces.list still says a move is under way after it was refused")
 	}
 	var machine string
 	if err := q.QueryRow("SELECT machine FROM workspaces WHERE name = 'shop'").Scan(&machine); err != nil || machine != master {

@@ -18,6 +18,7 @@ import (
 
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/team"
+	"github.com/handline/handline/go/internal/movestate"
 	"github.com/handline/handline/go/internal/nodes"
 	"github.com/handline/handline/go/internal/outcome"
 	"github.com/handline/handline/go/internal/projectdir"
@@ -67,8 +68,9 @@ type Mover struct {
 	Now        func() time.Time
 	Log        func(format string, a ...any)
 
-	mu     sync.Mutex
-	moving map[int64]bool
+	// Board is where the moves under way report their stage and counts (movestate.Default in the daemon); nil keeps a board of its own.
+	Board *movestate.Board
+	once  sync.Once
 }
 
 // movedPrefix starts the meta row a move keeps until its old folders are removed: workspace_moved:<workspace id>:<old machine>, its
@@ -137,7 +139,8 @@ func (m *Mover) Move(ws, to string) (said string, err error) {
 	if err := m.letGo(w); err != nil {
 		return "", err
 	}
-	man, err := projectdir.Carry(src, dst, folders)
+	m.stage(w.ID, movestate.Pack)
+	man, err := projectdir.CarryWatched(src, dst, folders, m.watch(w.ID))
 	if err != nil {
 		m.log("wsmove: %s: the copy failed: %v", w.Name, err)
 		return "", rpc.Refused(fmt.Sprintf("The copy to %s failed, so %s stays on %s: %v", toName, w.Name, fromName, err), "state", "")
@@ -160,6 +163,21 @@ func (m *Mover) Move(ws, to string) (said string, err error) {
 	m.log("wsmove: %s: moved to %s", w.Name, toName)
 	return fmt.Sprintf("%s moved to %s: its agents' next sessions start there from their handoffs, and its folder on %s is removed once the first has started.",
 		w.Name, toName, fromName), nil
+}
+
+// watch reports a Carry's steps on ws's move: pack until the source answers, then the bytes copied, then the worktrees made.
+func (m *Mover) watch(ws int64) *projectdir.Watch {
+	var total, worktrees int64
+	return &projectdir.Watch{
+		Copying: func(n int64) { total = n; m.stage(ws, movestate.Copy); m.board().Count(ws, 0, n) },
+		Carried: func(done int64) { m.board().Count(ws, done, total) },
+		Placing: func(n int) {
+			worktrees = int64(n)
+			m.stage(ws, movestate.Place)
+			m.board().Count(ws, 0, worktrees)
+		},
+		Placed: func(done int) { m.board().Count(ws, int64(done), worktrees) },
+	}
 }
 
 // commit sets workspace ws's machine to to and keeps what its old machine is to remove, as one.
@@ -193,6 +211,7 @@ func (m *Mover) letGo(w team.MovingWorkspace) error {
 		poll = time.Second
 	}
 	deadline := m.now().Add(wait)
+	all := int64(len(agents))
 	for {
 		s, ok := m.Sessions()
 		if !ok {
@@ -216,14 +235,15 @@ func (m *Mover) letGo(w team.MovingWorkspace) error {
 				busy = append(busy, a)
 			}
 		}
+		names := make([]string, len(busy))
+		for i, a := range busy {
+			names[i] = m.agentName(a)
+		}
+		m.board().Waiting(w.ID, all-int64(len(busy)), all, names)
 		if len(busy) == 0 {
 			return nil
 		}
 		if !m.now().Before(deadline) {
-			names := make([]string, len(busy))
-			for i, a := range busy {
-				names[i] = m.agentName(a)
-			}
 			return rpc.Refused(fmt.Sprintf("%s still in a turn after %s, so %s did not move; move it again once that ends.",
 				strings.Join(names, ", "), minutes(wait), w.Name), "state", "")
 		}
@@ -287,24 +307,21 @@ func (m *Mover) Sweep() error {
 	return nil
 }
 
-func (m *Mover) begin(ws int64) bool {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	if m.moving[ws] {
-		return false
-	}
-	if m.moving == nil {
-		m.moving = map[int64]bool{}
-	}
-	m.moving[ws] = true
-	return true
+func (m *Mover) board() *movestate.Board {
+	m.once.Do(func() {
+		if m.Board == nil {
+			m.Board = &movestate.Board{}
+		}
+	})
+	return m.Board
 }
 
-func (m *Mover) end(ws int64) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	delete(m.moving, ws)
-}
+// begin starts ws's move in its first stage; false when one is under way.
+func (m *Mover) begin(ws int64) bool { return m.board().Begin(ws, m.now()) }
+
+func (m *Mover) end(ws int64) { m.board().End(ws) }
+
+func (m *Mover) stage(ws int64, stage string) { m.board().Stage(ws, stage, m.now()) }
 
 // machine is node as a move reaches it: this machine, or another over its link.
 func (m *Mover) machine(node string) (projectdir.Remote, error) {

@@ -7,6 +7,7 @@ import (
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/team"
 
+	"github.com/handline/handline/go/internal/movestate"
 	"github.com/handline/handline/go/internal/nodes"
 	"github.com/handline/handline/go/internal/projectdir"
 	"github.com/handline/handline/go/internal/wsmove"
@@ -31,7 +32,7 @@ func (p *Parts) wsMover(cfg Config) *wsmove.Mover {
 			return
 		}
 		p.mover = &wsmove.Mover{DB: p.db, Self: reg.Self, Here: here{reg}, State: reg.State, VersionWhy: reg.VersionWhy, Hold: h.Hold, Unhold: h.Unhold,
-			Machine: reg.Project, Now: cfg.Now, Log: cfg.Log,
+			Machine: reg.Project, Board: movestate.Default, Now: cfg.Now, Log: cfg.Log,
 			Reclaim: func(node, why string, agents []string, pushed func(task int64) string) error {
 				_, err := reg.ReclaimOf(node, why, agents, pushed)
 				return err
