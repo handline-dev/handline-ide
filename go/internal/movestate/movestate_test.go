@@ -8,8 +8,8 @@ import (
 func TestADoneNeverShowsOverItsTotalOnceTheTotalIsKnown(t *testing.T) {
 	b := &Board{}
 	at := time.Unix(100, 0)
-	b.Begin(1, at)
-	b.Stage(1, Copy, at)
+	b.Begin(1, "r1", at)
+	b.Stage(1, Send, at)
 	b.Count(1, 50, 0) // total unknown yet
 	if v, _ := b.Get(1); v.Done != 50 || v.Total != 0 {
 		t.Fatalf("%+v", v)
@@ -19,7 +19,7 @@ func TestADoneNeverShowsOverItsTotalOnceTheTotalIsKnown(t *testing.T) {
 		t.Fatalf("%+v", v)
 	}
 	b.Count(1, -5, 100)
-	if v, _ := b.Get(1); v.Done != 0 {
+	if v, _ := b.Get(1); v.Done != 0 || v.To != "r1" {
 		t.Fatalf("%+v", v)
 	}
 }
@@ -30,7 +30,7 @@ func TestAMoveIsThereOnlyWhileItRunsAndOnlyOneRunsPerWorkspace(t *testing.T) {
 	if _, ok := b.Get(1); ok {
 		t.Fatal("a move before it began")
 	}
-	if !b.Begin(1, at) || b.Begin(1, at) {
+	if !b.Begin(1, "r1", at) || b.Begin(1, "r1", at) {
 		t.Fatal("Begin did not refuse a second move")
 	}
 	if v, ok := b.Get(1); !ok || v.Stage != Wait || !v.Since.Equal(at) {
@@ -45,8 +45,8 @@ func TestAMoveIsThereOnlyWhileItRunsAndOnlyOneRunsPerWorkspace(t *testing.T) {
 func TestAStageMovesTheGenerationAtOnceAndACountOnlyOnceASecond(t *testing.T) {
 	at := time.Unix(100, 0)
 	b := &Board{Clock: func() time.Time { return at }}
-	b.Begin(1, at)
-	b.Stage(1, Copy, at)
+	b.Begin(1, "r1", at)
+	b.Stage(1, Send, at)
 	g := b.Generation()
 	at = at.Add(100 * time.Millisecond)
 	b.Count(1, 1, 10)

@@ -8,13 +8,12 @@ import (
 	"time"
 )
 
-// The stages of a move, in order. Clone is the offline move's stage in place of pack, copy and place.
+// The stages of a move, in order; a stage that has nothing to do (no folder with a remote to clone) is left out.
 const (
 	Wait  = "wait"  // its agents' turns end; done of total agents let go, Waiting names those still in a turn
-	Pack  = "pack"  // the source reads what it will carry
-	Copy  = "copy"  // bytes carried of bytes to carry (total is 0 until known)
-	Place = "place" // the target puts the copy in place; worktrees made of worktrees to make
-	Clone = "clone" // an offline move clones each folder from its remote; folders cloned of folders
+	Clone = "clone" // the target clones each folder from its remote; folders cloned of folders to clone
+	Send  = "send"  // what the remote lacks goes over the link: bytes carried of bytes to carry (total is 0 until known)
+	Place = "place" // the target puts what arrived in place; worktrees made of worktrees to make
 )
 
 // Spacing is how often a count that only grew moves Generation: a feed reading it is told of a stage at once and of a count once a second.
@@ -22,6 +21,7 @@ const Spacing = time.Second
 
 // View is a move as a client reads it.
 type View struct {
+	To      string // the node id of the machine it moves to
 	Stage   string
 	Since   time.Time
 	Done    int64
@@ -54,8 +54,8 @@ func (b *Board) now() time.Time {
 // Default is the board of this process's daemon: the mover writes it and the workspace reads read it.
 var Default = &Board{}
 
-// Begin starts a move of workspace ws in stage Wait; false when one is under way already.
-func (b *Board) Begin(ws int64, now time.Time) bool {
+// Begin starts a move of workspace ws to machine to in stage Wait; false when one is under way already.
+func (b *Board) Begin(ws int64, to string, now time.Time) bool {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	if b.m[ws] != nil {
@@ -64,7 +64,7 @@ func (b *Board) Begin(ws int64, now time.Time) bool {
 	if b.m == nil {
 		b.m = map[int64]*entry{}
 	}
-	b.m[ws] = &entry{View: View{Stage: Wait, Since: now}, bumped: b.now()}
+	b.m[ws] = &entry{View: View{To: to, Stage: Wait, Since: now}, bumped: b.now()}
 	b.gen++
 	return true
 }
@@ -84,7 +84,7 @@ func (b *Board) Stage(ws int64, stage string, now time.Time) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	if e := b.m[ws]; e != nil {
-		e.View = View{Stage: stage, Since: now}
+		e.View = View{To: e.To, Stage: stage, Since: now}
 		e.bumped, e.dirty = b.now(), false
 		b.gen++
 	}

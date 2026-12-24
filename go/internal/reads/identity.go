@@ -314,7 +314,7 @@ func movingOf(v movestate.View) map[string]any {
 	if waiting == nil {
 		waiting = []string{}
 	}
-	return map[string]any{"stage": v.Stage, "since": v.Since.Unix(), "done": v.Done, "total": v.Total, "waiting": waiting}
+	return map[string]any{"stage": v.Stage, "to": v.To, "since": v.Since.Unix(), "done": v.Done, "total": v.Total, "waiting": waiting}
 }
 
 // bringingIn is the workspaces whose lead is still on its first turn after a carry: workspace.create's carry names chats, and the lead's

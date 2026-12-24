@@ -53,6 +53,12 @@ func startUnpack(id string, m Manifest) error {
 		if !filepath.IsAbs(p) || filepath.Clean(p) != p {
 			return refuse("manifest", "%s is not a clean absolute path", p)
 		}
+		if r := m.Repo(p); r != nil && r.Cloned { // cloned here for this move: the stream goes on top of it
+			if !holdsRepo(p) {
+				return refuse("", "%s was to be cloned here and is not", p)
+			}
+			continue
+		}
 		if _, err := os.Lstat(p); err == nil {
 			return refuse("", "%s is there already: move or remove it there first", p)
 		} else if !os.IsNotExist(err) {
@@ -223,6 +229,12 @@ func (u *unpacking) finish(sum string) error {
 
 func (u *unpacking) place() error {
 	for i, f := range u.m.Folders {
+		if r := u.m.Repo(f); r != nil && r.Cloned {
+			if err := u.onClone(i, *r); err != nil {
+				return fmt.Errorf("%s: %w", f, err)
+			}
+			continue
+		}
 		if _, err := os.Lstat(f); !os.IsNotExist(err) {
 			return fmt.Errorf("%s was made here while the copy came", f)
 		}
@@ -243,8 +255,8 @@ func (u *unpacking) place() error {
 	return nil
 }
 
-// worktree makes worktree j again: its folder with its .git file, the files of its index checked out, then the ones its working tree
-// changed over them, and the ones it removed removed.
+// worktree makes worktree j again: its folder, from its repository's clone or from its .git file and the files of its index checked out,
+// then the files its working tree changed over them, and the ones it removed removed.
 func (u *unpacking) worktree(j int, w Worktree) error {
 	staged := filepath.Join(u.staged[0], "w", strconv.Itoa(j))
 	top := w.Path
@@ -258,26 +270,64 @@ func (u *unpacking) worktree(j int, w Worktree) error {
 	if _, err := os.Lstat(w.Path); !os.IsNotExist(err) {
 		return fmt.Errorf("%s was made here while the copy came", w.Path)
 	}
+	u.made = append(u.made, top)
+	if err := u.makeCheckout(w, staged); err != nil {
+		return err
+	}
+	if err := overlay(staged, w.Path, ""); err != nil {
+		return err
+	}
+	return removeAll(w.Path, w.Deleted)
+}
+
+// makeCheckout makes worktree w's folder: from its repository's clone when it was cloned, else from its .git file and its index.
+func (u *unpacking) makeCheckout(w Worktree, staged string) error {
+	if r := u.m.Repo(w.Of); r != nil && r.Cloned {
+		return addWorktree(w)
+	}
 	if err := os.MkdirAll(w.Path, 0o755); err != nil {
 		return err
 	}
-	u.made = append(u.made, top)
 	if err := os.Rename(filepath.Join(staged, ".git"), filepath.Join(w.Path, ".git")); err != nil {
 		return err
 	}
 	if r := (gitrun.Local{}).Git(w.Path, checkoutLimit, "checkout-index", "--all", "--force"); r.RC != 0 {
 		return fmt.Errorf("git checkout-index: %s", strings.TrimSpace(r.Stderr))
 	}
-	err := filepath.WalkDir(staged, func(path string, d fs.DirEntry, err error) error {
-		if err != nil || d.IsDir() {
+	return nil
+}
+
+// removeAll removes each of files, relative to dir, that is there.
+func removeAll(dir string, files []string) error {
+	for _, rel := range files {
+		if !filepath.IsLocal(rel) {
+			continue
+		}
+		if err := os.Remove(filepath.Join(dir, rel)); err != nil && !os.IsNotExist(err) {
+			return err
+		}
+	}
+	return nil
+}
+
+// overlay moves each file under staged to the same place under dest, over what is there, but those under the folder skip of staged.
+func overlay(staged, dest, skip string) error {
+	return filepath.WalkDir(staged, func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
 			return err
 		}
 		rel, err := filepath.Rel(staged, path)
 		if err != nil {
 			return err
 		}
-		to := filepath.Join(w.Path, rel)
-		if err := realDirs(w.Path, filepath.Dir(rel)); err != nil {
+		if skip != "" && rel == skip {
+			return fs.SkipDir
+		}
+		if d.IsDir() {
+			return nil
+		}
+		to := filepath.Join(dest, rel)
+		if err := realDirs(dest, filepath.Dir(rel)); err != nil {
 			return err
 		}
 		if err := os.Remove(to); err != nil && !os.IsNotExist(err) {
@@ -285,18 +335,6 @@ func (u *unpacking) worktree(j int, w Worktree) error {
 		}
 		return os.Rename(path, to)
 	})
-	if err != nil {
-		return err
-	}
-	for _, rel := range w.Deleted {
-		if !filepath.IsLocal(rel) {
-			continue
-		}
-		if err := os.Remove(filepath.Join(w.Path, rel)); err != nil && !os.IsNotExist(err) {
-			return err
-		}
-	}
-	return nil
 }
 
 // realDirs makes rel a folder under root, each step a real folder: a link or a file the checkout put where the working tree has a

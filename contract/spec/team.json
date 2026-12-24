@@ -882,8 +882,13 @@
       "properties": {
        "stage": {
         "type": "string",
-        "enum": ["wait", "pack", "copy", "place", "clone"],
-        "description": "wait: its agents' turns end (done of total agents let go, waiting names those still in a turn). pack: the source reads what it will carry, no count. copy: done of total bytes carried (total is 0 until known; done is never over total). place: the target puts the copy in place, done of total worktrees made (a target on an older Handline does not say: done stays 0). clone: a move off an offline machine clones each folder from its remote, done of total folders."
+        "enum": ["wait", "clone", "send", "place"],
+        "description": "In this order; a stage with nothing to do is left out. wait: its agents' turns end (done of total agents let go, waiting names those still in a turn). clone: the target clones each folder that has a remote from it, done of total folders (left out when no folder has one). send: what the remote lacks goes over the link (the commits it does not have, changed and ignored files, whole folders with no remote), done of total bytes (total is 0 until known; done is never over total). place: the target puts it in place, done of total worktrees made (a target on an older Handline does not say: done stays 0). A move off an offline machine has only clone, done of total folders."
+       },
+       "to": {
+        "type": "string",
+        "description": "The node id of the machine it moves to, from the start of the move.",
+        "x-ref": "node"
        },
        "since": {
         "type": "integer",
@@ -903,7 +908,7 @@
         "description": "In stage wait, the names of the agents still in a turn; empty otherwise."
        }
       },
-      "required": ["stage", "since", "done", "total", "waiting"]
+      "required": ["stage", "to", "since", "done", "total", "waiting"]
      }
     },
     "required": [

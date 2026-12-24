@@ -463,6 +463,17 @@ test('workspace.move tells nodes.changed as well as workspaces.changed, since no
   client.close();
 });
 
+test('workspace.move holds the move open on workspaces.list: its stage and the machine it goes to, absent before', async () => {
+  const { client, daemon } = setup();
+  await client.start();
+  daemon.admin.lend({ id: 'd-mini', name: 'Mini', kind: 'mac', on: true });
+  assert.equal((await named(client, 'handline')).moving, undefined);
+  await client.call('workspace.move', { workspace: 'handline', machine: 'n-d-mini', request_id: 'mv-held' });
+  const { moving } = await named(client, 'handline');
+  assert.deepEqual([moving?.stage, moving?.to, moving?.waiting], ['wait', 'n-d-mini', ['bob']]);
+  client.close();
+});
+
 test('workspace.move off a machine offline over a minute takes it from its remote, naming a folder with none; a main folder with none is refused', async () => {
   const { client, daemon } = setup();
   await client.start();

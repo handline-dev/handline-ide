@@ -31,18 +31,71 @@ const Chunk = 512 << 10
 // streamIdle is how long a stream waits for its next call before it is given up and what it staged removed.
 const streamIdle = 5 * time.Minute
 
+// IgnoredFolderLimit is the size over which a git-ignored folder is not carried: what it holds (dependencies, build output) is made
+// again where the project goes, and a dataset or weights that cannot be stays where it is.
+const IgnoredFolderLimit = 100 << 20
+
 // Worktree is a worktree of a moved folder's repository: Inside one of the folders, its files come with that folder; else it is made
-// again from the repository and Deleted are the files git tracks that its working tree removed.
+// again from the repository (Of, the folder that keeps it) on its Branch, or detached at Head, and Deleted are the files git tracks
+// that its working tree removed.
 type Worktree struct {
 	Path    string   `json:"path"`
+	Of      string   `json:"of,omitempty"`
+	Branch  string   `json:"branch,omitempty"`
+	Head    string   `json:"head,omitempty"`
 	Inside  bool     `json:"inside,omitempty"`
 	Deleted []string `json:"deleted,omitempty"`
 }
 
-// Manifest is what a move carries: the folders, and the worktrees of their repositories.
+// Repo is what a move knows of a folder that is a git checkout. Origin is where the target may clone it from, "" when it may not (no
+// remote, an unborn branch, or a worktree of it inside it); Cloned says it was cloned there, so only what the remote lacks is carried:
+// the commits it does not have, the files its working tree changed or git ignores. Kept are the ignored folders over
+// IgnoredFolderLimit, which are not carried and stay where they are.
+type Repo struct {
+	Folder  string   `json:"folder"`
+	Origin  string   `json:"origin,omitempty"`
+	Cloned  bool     `json:"cloned,omitempty"`
+	Branch  string   `json:"branch,omitempty"`
+	Head    string   `json:"head,omitempty"`
+	Deleted []string `json:"deleted,omitempty"`
+	Kept    []string `json:"kept,omitempty"`
+}
+
+// Manifest is what a move carries: the folders, the worktrees of their repositories, and what is known of each folder that is one.
 type Manifest struct {
 	Folders   []string   `json:"folders"`
 	Worktrees []Worktree `json:"worktrees"`
+	Repos     []Repo     `json:"repos,omitempty"`
+}
+
+// Repo is the entry of folder, nil when it is no git checkout.
+func (m Manifest) Repo(folder string) *Repo {
+	for i := range m.Repos {
+		if m.Repos[i].Folder == folder {
+			return &m.Repos[i]
+		}
+	}
+	return nil
+}
+
+// Cloned are the folders cloned on the target.
+func (m Manifest) Cloned() []string {
+	var out []string
+	for _, r := range m.Repos {
+		if r.Cloned {
+			out = append(out, r.Folder)
+		}
+	}
+	return out
+}
+
+// Kept are the ignored folders left where they are, over all folders.
+func (m Manifest) Kept() []string {
+	var out []string
+	for _, r := range m.Repos {
+		out = append(out, r.Kept...)
+	}
+	return out
 }
 
 // Paths are the paths the manifest makes on the target, outside one another: the folders, then each worktree not inside one.
@@ -57,7 +110,7 @@ func (m Manifest) Paths() []string {
 }
 
 // Ops are the runner.project ops of a move.
-var Ops = []string{"pack", "read", "unpack", "write", "unpacked", "status", "abort", "remove"}
+var Ops = []string{"plan", "have", "pack", "read", "unpack", "write", "unpacked", "status", "abort", "remove"}
 
 var idPattern = regexp.MustCompile(`^[A-Z2-7]{26}$`)
 
@@ -132,7 +185,7 @@ func drop(id string) {
 	streamsMu.Unlock()
 }
 
-// Serve runs op of a move on this machine for the master: "pack" starts the source's stream and answers its manifest, "read" is its next
+// Serve runs op of a move on this machine for the master: "plan" answers the manifest of folders, "have" what the clones at paths hold; "pack" starts the source's stream and answers its manifest, "read" is its next
 // piece; "unpack" checks the manifest's paths are free here and starts the target's, "write" gives it the next piece, "unpacked" ends it
 // and puts what arrived in place; "abort" gives either up; "remove" removes what a move left behind once it is no longer needed. p's
 // "machine" is the name of this machine, which a refusal says, as the master that asks it may sit at another one.
@@ -142,16 +195,36 @@ func Serve(op string, p map[string]any) (map[string]any, error) {
 	if machine == "" {
 		return nil, refuse("machine", "machine is the runner's own name as the main computer knows it")
 	}
-	if op != "remove" && !idPattern.MatchString(id) {
+	if op != "remove" && op != "plan" && op != "have" && !idPattern.MatchString(id) {
 		return nil, refuse("id", "id is a move's id, as NewID makes it")
 	}
 	switch op {
+	case "plan":
+		folders, err := strs(p, "folders")
+		if err != nil {
+			return nil, err
+		}
+		m, err := plan(folders, machine, nil)
+		if err != nil {
+			return nil, err
+		}
+		return map[string]any{"manifest": m}, nil
+	case "have":
+		list, err := strs(p, "paths")
+		if err != nil {
+			return nil, err
+		}
+		return map[string]any{"have": haveOf(list)}, nil
 	case "pack":
 		folders, err := strs(p, "folders")
 		if err != nil {
 			return nil, err
 		}
-		m, size, err := startPack(id, folders, machine)
+		cloned, have, err := clonedOf(p)
+		if err != nil {
+			return nil, err
+		}
+		m, size, err := startPack(id, folders, machine, cloned, have)
 		if err != nil {
 			return nil, err
 		}
@@ -183,7 +256,13 @@ func Serve(op string, p map[string]any) (map[string]any, error) {
 		if err != nil {
 			return nil, err
 		}
-		return map[string]any{"removed": remove(list)}, nil
+		var keep []string
+		if _, has := p["keep"]; has {
+			if keep, err = strs(p, "keep"); err != nil {
+				return nil, err
+			}
+		}
+		return map[string]any{"removed": remove(list, keep)}, nil
 	}
 	return nil, refuse("op", "op is %s, not %s", strings.Join(Ops, ", "), op)
 }
@@ -305,8 +384,8 @@ func finishUnpack(id, sum, machine string) (map[string]any, error) {
 }
 
 // remove removes each path a move left on its old machine, and then each folder that held one if nothing else is left in it. A
-// relative path, the home folder and the folders above it are never removed.
-func remove(list []string) int {
+// relative path, the home folder and the folders above it are never removed, nor is a folder of keep or what is in one.
+func remove(list, keep []string) int {
 	n := 0
 	home := paths.UserHome()
 	for _, p := range list {
@@ -317,7 +396,7 @@ func remove(list []string) int {
 		if _, err := os.Lstat(p); err != nil {
 			continue
 		}
-		if os.RemoveAll(p) == nil {
+		if removeKeeping(p, keep) {
 			n++
 		}
 		if dir := filepath.Dir(p); strings.HasSuffix(dir, ".worktrees.noindex") || strings.HasSuffix(dir, ".worktrees") {
@@ -325,6 +404,32 @@ func remove(list []string) int {
 		}
 	}
 	return n
+}
+
+// removeKeeping removes p but each folder of keep, and the folders that lead to one, which stay with what they hold; it says whether
+// it removed what it meant to.
+func removeKeeping(p string, keep []string) bool {
+	var leads bool
+	for _, k := range keep {
+		if within(p, k) {
+			return true // p is a folder to keep, or inside one
+		}
+		if within(k, p) {
+			leads = true
+		}
+	}
+	if !leads {
+		return os.RemoveAll(p) == nil
+	}
+	ents, err := os.ReadDir(p)
+	if err != nil {
+		return false
+	}
+	ok := true
+	for _, e := range ents {
+		ok = removeKeeping(filepath.Join(p, e.Name()), keep) && ok
+	}
+	return ok
 }
 
 func strs(p map[string]any, k string) ([]string, error) {

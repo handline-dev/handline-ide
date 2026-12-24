@@ -1,6 +1,6 @@
 // Package wsmove moves a project to another machine of the cluster (workspace.move): its agents' new turns are held, the move waits until
-// none has a turn running and lets each session go, copies the project's folders with their worktrees and uncommitted changes to the
-// same paths there, and sets the workspace's machine, so its agents' next sessions start there from their handoffs. The old folders are
+// none has a turn running and lets each session go, and puts the project's folders with their worktrees and uncommitted changes at the
+// same paths there: a folder with a remote is cloned from it and only what the remote lacks is sent, any other is sent whole, and sets the workspace's machine, so its agents' next sessions start there from their handoffs. The old folders are
 // removed once the first of those sessions has started (Sweep).
 package wsmove
 
@@ -8,6 +8,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"path/filepath"
 	"slices"
@@ -79,7 +80,18 @@ const movedPrefix = "workspace_moved:"
 
 type moved struct {
 	Paths []string `json:"paths"`
-	At    int64    `json:"at"`
+	// Keep are the folders inside Paths that were left out of the copy (ignored and over projectdir.IgnoredFolderLimit): they stay.
+	Keep []string `json:"keep,omitempty"`
+	At   int64    `json:"at"`
+}
+
+// stoppedAt is " at <stage>" when err says the stage a move stopped at.
+func stoppedAt(err error) string {
+	var s *projectdir.StageError
+	if errors.As(err, &s) {
+		return " at " + s.Stage
+	}
+	return ""
 }
 
 // Move moves workspace ws (its key or name) to machine to and answers what it did, or refuses with why; a refusal leaves the project
@@ -128,7 +140,7 @@ func (m *Mover) Move(ws, to string) (said string, err error) {
 	if len(folders) == 0 || slices.ContainsFunc(folders, func(f string) bool { return !filepath.IsAbs(f) }) {
 		return "", rpc.Refused(w.Name+" has no folder to move.", "state", "")
 	}
-	if !m.begin(w.ID) {
+	if !m.begin(w.ID, to) {
 		return "", rpc.Refused(w.Name+" is moving already.", "state", "")
 	}
 	defer m.end(w.ID)
@@ -139,14 +151,13 @@ func (m *Mover) Move(ws, to string) (said string, err error) {
 	if err := m.letGo(w); err != nil {
 		return "", err
 	}
-	m.stage(w.ID, movestate.Pack)
 	man, err := projectdir.CarryWatched(src, dst, folders, m.watch(w.ID))
 	if err != nil {
-		m.log("wsmove: %s: the copy failed: %v", w.Name, err)
-		return "", rpc.Refused(fmt.Sprintf("The copy to %s failed, so %s stays on %s: %v", toName, w.Name, fromName, err), "state", "")
+		m.log("wsmove: %s: the move failed: %v", w.Name, err)
+		return "", rpc.Refused(fmt.Sprintf("The move to %s stopped%s, so %s stays on %s: %v", toName, stoppedAt(err), w.Name, fromName, err), "state", "")
 	}
-	// Only the folders are removed there: they were carried whole, while a worktree's git-ignored files were not.
-	rec, _ := json.Marshal(moved{Paths: man.Folders, At: m.now().Unix()})
+	// Only the folders are removed there, but the ignored folders left out of the copy: a worktree's git-ignored files were not carried.
+	rec, _ := json.Marshal(moved{Paths: man.Folders, Keep: man.Kept(), At: m.now().Unix()})
 	if err := m.commit(w.ID, to, movedPrefix+strconv.FormatInt(w.ID, 10)+":"+from, string(rec)); err != nil {
 		_, _ = dst.Project("remove", map[string]any{"paths": man.Paths()}, projectdir.PieceWait)
 		return "", err
@@ -165,11 +176,14 @@ func (m *Mover) Move(ws, to string) (said string, err error) {
 		w.Name, toName, fromName), nil
 }
 
-// watch reports a Carry's steps on ws's move: pack until the source answers, then the bytes copied, then the worktrees made.
+// watch reports a Carry's steps on ws's move: the folders cloned, then the bytes sent, then the worktrees made.
 func (m *Mover) watch(ws int64) *projectdir.Watch {
-	var total, worktrees int64
+	var total, worktrees, clones int64
 	return &projectdir.Watch{
-		Copying: func(n int64) { total = n; m.stage(ws, movestate.Copy); m.board().Count(ws, 0, n) },
+		Cloning: func(n int) { m.stage(ws, movestate.Clone); m.board().Count(ws, 0, int64(n)); clones = int64(n) },
+		Cloned:  func(done int) { m.board().Count(ws, int64(done), clones) },
+		Packing: func() { m.stage(ws, movestate.Send) },
+		Copying: func(n int64) { total = n; m.board().Count(ws, 0, n) },
 		Carried: func(done int64) { m.board().Count(ws, done, total) },
 		Placing: func(n int) {
 			worktrees = int64(n)
@@ -295,7 +309,7 @@ func (m *Mover) Sweep() error {
 		if err != nil {
 			continue
 		}
-		if _, err := on.Project("remove", map[string]any{"paths": rec.Paths}, projectdir.PieceWait); err != nil {
+		if _, err := on.Project("remove", map[string]any{"paths": rec.Paths, "keep": rec.Keep}, projectdir.PieceWait); err != nil {
 			m.log("wsmove: the old folders on %s not removed yet: %v", from, err)
 			continue
 		}
@@ -317,7 +331,7 @@ func (m *Mover) board() *movestate.Board {
 }
 
 // begin starts ws's move in its first stage; false when one is under way.
-func (m *Mover) begin(ws int64) bool { return m.board().Begin(ws, m.now()) }
+func (m *Mover) begin(ws int64, to string) bool { return m.board().Begin(ws, to, m.now()) }
 
 func (m *Mover) end(ws int64) { m.board().End(ws) }
 

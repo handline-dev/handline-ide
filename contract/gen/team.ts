@@ -298,8 +298,10 @@ export type Workspace = {
   bringing_in?: boolean;
   /** Present while workspace.move of it is under way on the main computer, absent before and after: the stage it is in, when that stage began and how far it is. Held in memory only; a restart of the daemon ends the move. workspaces' topic announces a stage at once and a count at most once a second. */
   moving?: {
-    /** wait: its agents' turns end (done of total agents let go, waiting names those still in a turn). pack: the source reads what it will carry, no count. copy: done of total bytes carried (total is 0 until known; done is never over total). place: the target puts the copy in place, done of total worktrees made (a target on an older Handline does not say: done stays 0). clone: a move off an offline machine clones each folder from its remote, done of total folders. */
-    stage: "wait" | "pack" | "copy" | "place" | "clone";
+    /** In this order; a stage with nothing to do is left out. wait: its agents' turns end (done of total agents let go, waiting names those still in a turn). clone: the target clones each folder that has a remote from it, done of total folders (left out when no folder has one). send: what the remote lacks goes over the link (the commits it does not have, changed and ignored files, whole folders with no remote), done of total bytes (total is 0 until known; done is never over total). place: the target puts it in place, done of total worktrees made (a target on an older Handline does not say: done stays 0). A move off an offline machine has only clone, done of total folders. */
+    stage: "wait" | "clone" | "send" | "place";
+    /** The node id of the machine it moves to, from the start of the move. */
+    to: NodeRef;
     /** When the stage began, unix seconds. */
     since: number;
     done: number;

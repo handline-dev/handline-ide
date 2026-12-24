@@ -47,3 +47,63 @@ function offlineSaid({ ws, from, to, remote }: { ws: Workspace; from: MoveSide; 
     (left.length ? ` ${left.join(', ')} has no remote, so it stays on ${from.name}.` : '')
   );
 }
+
+/** A move under way as workspaces.list gives it. */
+export type Moving = NonNullable<Workspace['moving']>;
+
+/** How long the fake holds each stage of a move open, so a screen can be built and shot against it. */
+export const MOVE_STAGE_MS = 2500;
+
+/** The stages of a move to machine `to`, in the daemon's order with counts that grow inside each, as a slow move shows them. */
+export function moveSteps(to: string, since: number): Moving[] {
+  const at = (stage: Moving['stage'], [done, total]: [number, number], waiting: string[] = []): Moving => ({
+    stage,
+    to,
+    since,
+    done,
+    total,
+    waiting,
+  });
+  const bytes = 48_000_000;
+  return [
+    at('wait', [1, 2], ['bob']),
+    at('clone', [0, 1]),
+    at('clone', [1, 1]),
+    at('send', [0, bytes]),
+    at('send', [bytes / 2, bytes]),
+    at('send', [bytes, bytes]),
+    at('place', [0, 2]),
+    at('place', [1, 2]),
+  ];
+}
+
+/** The moves held open, by workspace key: the daemon's move takes minutes, and a screen needs one to draw. */
+export class HeldMoves {
+  private held = new Map<string, Moving>();
+
+  private readonly changed: () => void;
+
+  constructor(changed: () => void) {
+    this.changed = changed;
+  }
+
+  /** w with its move under way, when one is held. */
+  mark = (w: Workspace): Workspace => (this.held.has(w.key) ? { ...w, moving: this.held.get(w.key) } : w);
+
+  /** Shows the move of workspace key to machine as under way for a while, one stage after another, then gone. */
+  hold(key: string, machine: string) {
+    const steps = moveSteps(machine, Math.floor(Date.now() / 1000));
+    const at = (ms: number, run: () => void) => setTimeout(run, ms).unref();
+    steps.forEach((step, i) =>
+      at(i * MOVE_STAGE_MS, () => {
+        this.held.set(key, step);
+        this.changed();
+      }),
+    );
+    at(steps.length * MOVE_STAGE_MS, () => {
+      this.held.delete(key);
+      this.changed();
+    });
+    this.held.set(key, steps[0]);
+  }
+}

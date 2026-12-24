@@ -14,7 +14,7 @@ import type { FakeProposals } from '#src/proposals.ts';
 import { SELF_NODE } from '#src/usage.ts';
 import { hiredFrom } from '#src/tempview.ts';
 import type { FakeTeams } from '#src/teams.ts';
-import { movedSaid, moveSides } from '#src/wsmove.ts';
+import { HeldMoves, movedSaid, moveSides } from '#src/wsmove.ts';
 import { createFolders, folderTop, gitFoldersOf, holdsHome, HOME, nested } from '#src/wsfolders.ts';
 import { newWorkspaceLead, optionalLeadAccount } from '#src/workspace-lead.ts';
 
@@ -86,6 +86,7 @@ export class FakeWorkspaces {
   private tints = new Map<string, number>();
   /** The machine a workspace is on, by segment, when it is not the master's own. */
   private machines = new Map<string, string>();
+  private moves = new HeldMoves(() => this.changed());
   /** The folder each agent works in, when it is not its workspace's default. */
   private works = new Map<string, string>();
   /** Segments whose lead is being made: their name and folder are taken before the lead is registered. */
@@ -123,7 +124,7 @@ export class FakeWorkspaces {
       tints: this.tints,
       machines: this.machines,
       teams: this.host.teams.of,
-    }).map((w) => (loading.has(w.key) ? { ...w, bringing_in: true } : w));
+    }).map((w) => this.moves.mark(loading.has(w.key) ? { ...w, bringing_in: true } : w));
   }
 
   /** The segments still starting: one whose lead is registered is no longer, so its lead can go as any lead does. */
@@ -433,6 +434,7 @@ export class FakeWorkspaces {
     const said = movedSaid({ ws, from, to, remote: (f) => this.host.admin.worktrees.repos.some((r) => r.path === f) });
     if (p.machine === SELF_NODE) this.machines.delete(seg);
     else this.machines.set(seg, p.machine);
+    this.moves.hold(workspaceKey(seg), p.machine);
     this.changed();
     return ok(said);
   }

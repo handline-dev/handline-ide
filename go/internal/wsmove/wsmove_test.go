@@ -3,6 +3,7 @@ package wsmove
 import (
 	"errors"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -16,15 +17,22 @@ import (
 	"github.com/handline/handline/go/kit/sqltext"
 	"github.com/handline/handline/go/kit/store"
 	"github.com/handline/handline/go/kit/storetest"
+	"github.com/handline/handline/go/protocol/rpc"
 )
 
 // machine is a machine as a move reaches it: a source answers its stream in one piece, a target takes it; fail fails the op it names.
 type machine struct {
 	name string
 	fail string
-	mu   sync.Mutex
-	ops  []string
-	gone []string // the paths a remove was given
+	// origin, when set, is the remote the source says its folder has; refuseClone has a target refuse to clone it, and cloneFails not answer.
+	origin      string
+	refuseClone bool
+	cloneFails  bool
+	mu          sync.Mutex
+	ops         []string
+	gone        []string       // the paths a remove was given
+	kept        []string       // the folders a remove was told to keep
+	packed      map[string]any // what pack was asked
 	// clones are the clones it was given, each "<url> <path>"
 	clones []string
 	// board, when set, has each op note the stage the move is in as it is called: "<op>:<stage>:<done>/<total>".
@@ -46,17 +54,39 @@ func (f *machine) Project(op string, p map[string]any, _ time.Duration) (map[str
 		f.seen = append(f.seen, op+":"+v.Stage+":"+strconv.FormatInt(v.Done, 10)+"/"+strconv.FormatInt(v.Total, 10))
 	}
 	switch op {
-	case "pack":
-		return map[string]any{"bytes": 3, "manifest": projectdir.Manifest{Folders: []string{"/w/shop"},
-			Worktrees: []projectdir.Worktree{{Path: "/w/shop.worktrees.noindex/bob-1"}}}}, nil
+	case "plan", "pack":
+		man := projectdir.Manifest{Folders: []string{"/w/shop"}, Worktrees: []projectdir.Worktree{{Path: "/w/shop.worktrees.noindex/bob-1", Of: "/w/shop"}},
+			Repos: []projectdir.Repo{{Folder: "/w/shop", Origin: f.origin, Kept: []string{"/w/shop/data"}}}}
+		if op == "plan" {
+			return map[string]any{"manifest": man}, nil
+		}
+		f.packed = p
+		man.Repos[0].Cloned = slices.Contains(clonedOf(p), "/w/shop")
+		return map[string]any{"bytes": 3, "manifest": man}, nil
+	case "have":
+		return map[string]any{"have": map[string][]string{"/w/shop": {"abc"}}}, nil
 	case "read":
 		return map[string]any{"data": "dGFy", "eof": true, "sha256": "abc"}, nil
 	case "clone":
 		f.clones = append(f.clones, p["url"].(string)+" "+p["path"].(string))
+		if f.refuseClone {
+			return nil, rpc.Refused("git clone failed: Repository not found", "state", "")
+		}
+		if f.cloneFails {
+			return nil, errors.New("the link dropped")
+		}
 	case "remove":
 		f.gone = append(f.gone, p["paths"].([]string)...)
+		if keep, ok := p["keep"].([]string); ok {
+			f.kept = append(f.kept, keep...)
+		}
 	}
 	return map[string]any{"accepted": true}, nil
+}
+
+func clonedOf(p map[string]any) []string {
+	list, _ := p["cloned"].([]string)
+	return list
 }
 
 func (f *machine) did(op string) bool {
@@ -208,7 +238,7 @@ func TestAFailedCopyLeavesTheProjectWhereItWasAndSaysWhy(t *testing.T) {
 	r := rig(t)
 	r.air.fail = "write"
 	_, err := r.m.Move("shop", "r1")
-	if err == nil || !strings.Contains(err.Error(), "The copy to MacBook Air failed, so shop stays on Mac mini") ||
+	if err == nil || !strings.Contains(err.Error(), "The move to MacBook Air stopped at send, so shop stays on Mac mini") ||
 		!strings.Contains(err.Error(), "no room left on the disk") {
 		t.Fatalf("err %v", err)
 	}
@@ -258,8 +288,8 @@ func TestTheOldFoldersGoOnlyOnceASessionStartedOnTheNewMachine(t *testing.T) {
 	if err := r.m.Sweep(); err != nil {
 		t.Fatal(err)
 	}
-	if strings.Join(r.mini.gone, ",") != "/w/shop" {
-		t.Fatalf("removed %v", r.mini.gone)
+	if strings.Join(r.mini.gone, ",") != "/w/shop" || strings.Join(r.mini.kept, ",") != "/w/shop/data" {
+		t.Fatalf("removed %v, keeping %v", r.mini.gone, r.mini.kept)
 	}
 	if names, _ := db.MetaNames(r.m.DB, movedPrefix); len(names) != 0 {
 		t.Fatalf("kept %v", names)
@@ -293,10 +323,10 @@ func TestAMoveReportsEachStageWithItsTrueCountsAndIsGoneBeforeAndAfter(t *testin
 	if strings.Join(waiting, ",") != ":0/0,bob:1/2" {
 		t.Fatalf("waiting %v", waiting)
 	}
-	if got := strings.Join(r.mini.seen, ","); got != "pack:pack:0/0,read:copy:0/3" {
+	if got := strings.Join(r.mini.seen, ","); got != "plan:wait:2/2,pack:send:0/0,read:send:0/3" {
 		t.Fatalf("source saw %s", got)
 	}
-	if got := strings.Join(r.air.seen, ","); got != "unpack:copy:0/3,write:copy:0/3,unpacked:place:0/1" {
+	if got := strings.Join(r.air.seen, ","); got != "unpack:send:0/3,write:send:0/3,unpacked:place:0/1" {
 		t.Fatalf("target saw %s", got)
 	}
 }
@@ -313,5 +343,76 @@ func TestAnOfflineMoveCountsItsClones(t *testing.T) {
 	}
 	if _, ok := board.Get(1); ok {
 		t.Fatal("a move after it ended")
+	}
+}
+
+// folderWithARemote is a move of shop whose source says its folder has a remote.
+func folderWithARemote(t *testing.T) *rigged {
+	r := rig(t)
+	r.mini.origin = "https://example.com/shop.git"
+	r.mini.board, r.air.board = r.m.board(), r.m.board()
+	return r
+}
+
+func TestAFolderWithARemoteIsClonedOnTheTargetAndOnlyWhatTheRemoteLacksIsSent(t *testing.T) {
+	r := folderWithARemote(t)
+	if _, err := r.m.Move("shop", "r1"); err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(r.air.clones, ","); got != "https://example.com/shop.git /w/shop" {
+		t.Fatalf("cloned %s", got)
+	}
+	if got := strings.Join(r.air.seen, ","); got != "clone:clone:0/1,have:clone:1/1,unpack:send:0/3,write:send:0/3,unpacked:place:0/1" {
+		t.Fatalf("target saw %s", got)
+	}
+	if got := strings.Join(r.mini.seen, ","); got != "plan:wait:2/2,pack:send:0/0,read:send:0/3" {
+		t.Fatalf("source saw %s", got)
+	}
+	if got := strings.Join(clonedOf(r.mini.packed), ","); got != "/w/shop" {
+		t.Fatalf("the source was told %v cloned", got)
+	}
+	if r.mini.did("remove") || len(r.air.gone) != 0 {
+		t.Fatalf("a finished move removed something: %v %v", r.mini.gone, r.air.gone)
+	}
+}
+
+func TestAFolderTheTargetRefusesToCloneIsSentWholeInstead(t *testing.T) {
+	r := folderWithARemote(t)
+	r.air.refuseClone = true
+	if _, err := r.m.Move("shop", "r1"); err != nil {
+		t.Fatal(err)
+	}
+	if r.air.did("have") || len(clonedOf(r.mini.packed)) != 0 || r.machineOf(t) != "r1" {
+		t.Fatalf("air %v packed %v", r.air.ops, r.mini.packed)
+	}
+}
+
+func TestAMoveThatFailsAtAStageSaysWhichAndKeepsTheProjectAndTheClonesGo(t *testing.T) {
+	for _, c := range []struct {
+		stage string
+		set   func(r *rigged)
+	}{
+		{"clone", func(r *rigged) { r.air.cloneFails = true }},
+		{"send", func(r *rigged) { r.air.fail = "write" }},
+		{"place", func(r *rigged) { r.air.fail = "unpacked" }},
+	} {
+		t.Run(c.stage, func(t *testing.T) {
+			r := folderWithARemote(t)
+			c.set(r)
+			_, err := r.m.Move("shop", "r1")
+			if err == nil || !strings.Contains(err.Error(), "stopped at "+c.stage+", so shop stays on Mac mini: ") {
+				t.Fatalf("err %v", err)
+			}
+			if r.machineOf(t) != "m0" || r.mini.did("remove") || len(r.held) != 0 {
+				t.Fatalf("machine %s mini %v", r.machineOf(t), r.mini.ops)
+			}
+			// Whatever the target may have cloned is removed, an unanswered clone included.
+			if !slices.Contains(r.air.gone, "/w/shop") {
+				t.Fatalf("removed on the target: %v", r.air.gone)
+			}
+			if names, _ := db.MetaNames(r.m.DB, movedPrefix); len(names) != 0 {
+				t.Fatalf("kept %v", names)
+			}
+		})
 	}
 }

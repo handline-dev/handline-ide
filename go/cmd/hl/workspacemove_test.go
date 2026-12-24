@@ -13,9 +13,9 @@ func TestAMovesStageIsPrintedWithItsTrueCount(t *testing.T) {
 		want string
 	}{
 		{obj{"stage": "wait", "done": float64(3), "total": float64(5), "waiting": []any{"bob", "kid"}}, "wait: agents 3 of 5 (still in a turn: bob, kid)"},
-		{obj{"stage": "copy", "done": float64(1_200_000_000), "total": float64(4_000_000_000), "waiting": []any{}}, "copy: 1.2 of 4.0 GB"},
+		{obj{"stage": "send", "done": float64(1_200_000_000), "total": float64(4_000_000_000), "waiting": []any{}}, "send: 1.2 of 4.0 GB"},
 		{obj{"stage": "place", "done": float64(6), "total": float64(9), "waiting": []any{}}, "place: worktrees 6 of 9"},
-		{obj{"stage": "pack", "done": float64(0), "total": float64(0), "waiting": []any{}}, "pack"},
+		{obj{"stage": "clone", "done": float64(0), "total": float64(0), "waiting": []any{}}, "clone"},
 	} {
 		if got := stageLine(c.m); got != c.want {
 			t.Errorf("%v: %q, want %q", c.m, got, c.want)

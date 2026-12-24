@@ -7,7 +7,6 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
-	"time"
 
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/team"
@@ -19,7 +18,7 @@ import (
 )
 
 // cloneWait is how long a move waits on one clone on the target: the clone's own limit and the call's way there and back.
-const cloneWait = projectdir.CloneLimit + 30*time.Second
+const cloneWait = projectdir.CloneWait
 
 // moveOffline moves w off from, a machine offline, to to: no turn there can end, so none is waited on. Each of w's folders is cloned
 // on to at the same path from the remote from last said it has; one with none stays behind and is named, and a main folder with none
@@ -52,7 +51,7 @@ func (m *Mover) moveOffline(w team.MovingWorkspace, from, to, fromName, toName s
 	if err != nil {
 		return "", err
 	}
-	if !m.begin(w.ID) {
+	if !m.begin(w.ID, to) {
 		return "", rpc.Refused(w.Name+" is moving already.", "state", "")
 	}
 	defer m.end(w.ID)

@@ -8,6 +8,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/handline/handline/go/internal/movestate"
 	"github.com/handline/handline/go/protocol/rpc"
 )
 
@@ -20,14 +21,33 @@ const (
 	abortWait    = 30 * time.Second
 )
 
-// Carry copies folders from one machine to the other at the same paths, as a move does: each piece of from's stream goes on to to as it
-// comes. A failure gives both sides up, which leaves nothing on to, and says why; done, it answers what was carried.
+// Carry copies folders from one machine to the other at the same paths, as a move does: each folder whose repository has a remote the
+// target can clone is cloned there, and only what that remote lacks goes over; each other folder goes whole but for its ignored folders
+// over IgnoredFolderLimit. Each piece of from's stream goes on to to as it comes. A failure gives both sides up, which leaves nothing on
+// to, and says why; done, it answers what was carried.
 func Carry(from, to Remote, folders []string) (Manifest, error) {
 	return CarryWatched(from, to, folders, nil)
 }
 
+// StageError is a Carry's failure at a stage of the move (movestate.Clone, Send or Place).
+type StageError struct {
+	Stage string
+	Err   error
+}
+
+func (e *StageError) Error() string { return e.Err.Error() }
+func (e *StageError) Unwrap() error { return e.Err }
+
+func at(stage string, err error) error { return &StageError{Stage: stage, Err: err} }
+
 // Watch is told how a Carry goes; each call is optional.
 type Watch struct {
+	// Cloning is called once before the first clone, when there is one: total is the folders it clones.
+	Cloning func(total int)
+	// Cloned is called with the folders tried so far, after each.
+	Cloned func(done int)
+	// Packing is called when the source starts to prepare what it sends, before its size is known.
+	Packing func()
 	// Copying is called once the source has packed: total is the bytes its stream holds, 0 from a source that does not say.
 	Copying func(total int64)
 	// Carried is called with the bytes carried so far, after each piece.
@@ -41,21 +61,49 @@ type Watch struct {
 // PlaceEvery is how often a Carry asks the target how far it has put the copy in place.
 const PlaceEvery = time.Second
 
+// CloneWait is how long a Carry waits on one clone on the target: the clone's own limit and the call's way there and back.
+const CloneWait = CloneLimit + 30*time.Second
+
 // CarryWatched is Carry telling w (nil for none) of its steps.
-func CarryWatched(from, to Remote, folders []string, w *Watch) (Manifest, error) {
+func CarryWatched(from, to Remote, folders []string, w *Watch) (m Manifest, err error) {
 	if w == nil {
 		w = &Watch{}
 	}
 	id := NewID()
-	var m Manifest
-	got, err := from.Project("pack", map[string]any{"id": id, "folders": folders}, PackWait)
+	planned, err := from.Project("plan", map[string]any{"folders": folders}, PackWait)
 	if err != nil {
 		return m, fmt.Errorf("%s could not pack it: %w", from.Name(), err)
 	}
-	b, _ := json.Marshal(got["manifest"])
-	if err := json.Unmarshal(b, &m); err != nil || len(m.Folders) == 0 {
-		_, _ = from.Project("abort", map[string]any{"id": id}, abortWait)
+	if err := decode(planned["manifest"], &m); err != nil || len(m.Folders) == 0 {
 		return m, fmt.Errorf("%s answered no manifest", from.Name())
+	}
+	cloned, err := cloneEach(to, m, w)
+	defer func() {
+		if err != nil && len(cloned) > 0 { // what the move cloned is of no use where the project did not come
+			_, _ = to.Project("remove", map[string]any{"paths": cloned}, PieceWait)
+		}
+	}()
+	if err != nil {
+		return m, err
+	}
+	pack := map[string]any{"id": id, "folders": folders}
+	if len(cloned) > 0 {
+		have, err := haveOn(to, cloned)
+		if err != nil {
+			return m, at(movestate.Clone, err)
+		}
+		pack["cloned"], pack["have"] = cloned, have
+	}
+	if w.Packing != nil {
+		w.Packing()
+	}
+	got, err := from.Project("pack", pack, PackWait)
+	if err != nil {
+		return m, at(movestate.Send, fmt.Errorf("%s could not pack it: %w", from.Name(), err))
+	}
+	if err := decode(got["manifest"], &m); err != nil || len(m.Folders) == 0 {
+		_, _ = from.Project("abort", map[string]any{"id": id}, abortWait)
+		return m, at(movestate.Send, fmt.Errorf("%s answered no manifest", from.Name()))
 	}
 	total := countOf(got["bytes"])
 	if w.Copying != nil {
@@ -64,28 +112,28 @@ func CarryWatched(from, to Remote, folders []string, w *Watch) (Manifest, error)
 	var carried int64
 	if _, err := to.Project("unpack", map[string]any{"id": id, "manifest": got["manifest"]}, PieceWait); err != nil {
 		_, _ = from.Project("abort", map[string]any{"id": id}, abortWait)
-		return m, fmt.Errorf("%s cannot take it: %w", to.Name(), err)
+		return m, at(movestate.Send, fmt.Errorf("%s cannot take it: %w", to.Name(), err))
 	}
-	giveUp := func(err error) (Manifest, error) {
+	giveUp := func(stage string, err error) (Manifest, error) {
 		_, _ = from.Project("abort", map[string]any{"id": id}, abortWait)
 		_, _ = to.Project("abort", map[string]any{"id": id}, abortWait)
-		return m, err
+		return m, at(stage, err)
 	}
 	for seq := 0; ; seq++ {
 		piece, err := from.Project("read", map[string]any{"id": id, "seq": seq}, PieceWait)
 		if err != nil {
-			return giveUp(fmt.Errorf("reading it on %s failed: %w", from.Name(), err))
+			return giveUp(movestate.Send, fmt.Errorf("reading it on %s failed: %w", from.Name(), err))
 		}
 		if data, _ := piece["data"].(string); data != "" {
 			if _, err := to.Project("write", map[string]any{"id": id, "seq": seq, "data": data}, PieceWait); err != nil {
-				return giveUp(fmt.Errorf("writing it on %s failed: %w", to.Name(), err))
+				return giveUp(movestate.Send, fmt.Errorf("writing it on %s failed: %w", to.Name(), err))
 			}
 			carried += int64(base64.StdEncoding.DecodedLen(len(data)) - strings.Count(data[max(0, len(data)-2):], "="))
 			if w.Carried != nil {
 				w.Carried(carried)
 			}
 		} else if eof, _ := piece["eof"].(bool); !eof {
-			return giveUp(fmt.Errorf("%s sent an empty piece", from.Name()))
+			return giveUp(movestate.Send, fmt.Errorf("%s sent an empty piece", from.Name()))
 		}
 		if eof, _ := piece["eof"].(bool); eof {
 			sum, _ := piece["sha256"].(string)
@@ -99,11 +147,61 @@ func CarryWatched(from, to Remote, folders []string, w *Watch) (Manifest, error)
 				if !IsRefusal(err) { // unanswered: it may have put the copy in place after all, which the project does not use
 					_, _ = to.Project("remove", map[string]any{"paths": m.Paths()}, PieceWait)
 				}
-				return giveUp(fmt.Errorf("%s could not put it in place: %w", to.Name(), err))
+				return giveUp(movestate.Place, fmt.Errorf("%s could not put it in place: %w", to.Name(), err))
 			}
 			return m, nil
 		}
 	}
+}
+
+// decode reads v, as a call answered it, into out.
+func decode(v any, out any) error {
+	b, _ := json.Marshal(v)
+	return json.Unmarshal(b, out)
+}
+
+// cloneEach clones on to each folder of m that has a remote, at its path, and answers those it cloned. A clone the target refuses
+// (it cannot reach the remote, or the path is taken) leaves its folder to be sent whole; one that was not answered fails the move.
+func cloneEach(to Remote, m Manifest, w *Watch) (cloned []string, err error) {
+	var todo []Repo
+	for _, r := range m.Repos {
+		if r.Origin != "" {
+			todo = append(todo, r)
+		}
+	}
+	if len(todo) == 0 {
+		return nil, nil
+	}
+	if w.Cloning != nil {
+		w.Cloning(len(todo))
+	}
+	for i, r := range todo {
+		_, err := to.Project("clone", map[string]any{"url": r.Origin, "path": r.Folder}, CloneWait)
+		switch {
+		case err == nil:
+			cloned = append(cloned, r.Folder)
+		case !IsRefusal(err):
+			cloned = append(cloned, r.Folder) // it may have been made after all: the move removes it
+			return cloned, at(movestate.Clone, fmt.Errorf("the clone of %s on %s was not answered: %w", r.Folder, to.Name(), err))
+		}
+		if w.Cloned != nil {
+			w.Cloned(i + 1)
+		}
+	}
+	return cloned, nil
+}
+
+// haveOn is, by path, the objects the clones at paths on to hold.
+func haveOn(to Remote, paths []string) (map[string][]string, error) {
+	got, err := to.Project("have", map[string]any{"paths": paths}, PieceWait)
+	if err != nil {
+		return nil, fmt.Errorf("%s could not say what its clones hold: %w", to.Name(), err)
+	}
+	var have map[string][]string
+	if err := decode(got["have"], &have); err != nil {
+		return nil, fmt.Errorf("%s answered what its clones hold in a form not understood", to.Name())
+	}
+	return have, nil
 }
 
 // countOf is a count as the master's own machine answers it (an int or int64) or as a link decodes it (a json.Number); 0 when it is none.

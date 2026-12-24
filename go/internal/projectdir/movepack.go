@@ -4,6 +4,7 @@ import (
 	"archive/tar"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"fmt"
 	"hash"
 	"io"
@@ -38,14 +39,90 @@ func (p *packing) sum() string {
 	return hex.EncodeToString(p.h.Sum(nil))
 }
 
-// startPack plans the move and starts the stream, answering the manifest and the bytes the stream will hold.
-func startPack(id string, folders []string, machine string) (Manifest, int64, error) {
-	m, err := plan(folders, machine)
+// moveDir is the folder of a cloned folder's entries in the stream that are no part of its files: the bundle of the commits the
+// remote lacks and the refs to make from them.
+const moveDir = ".handline-move"
+
+// carrying is what the source prepared for a stream: what git ignores in each folder, and a bundle and refs file for each folder the
+// target cloned, kept in a folder of its own that goes when the stream ends.
+type carrying struct {
+	scan    map[string]ignored
+	tmp     string
+	bundles map[string]string // by cloned folder, its bundle file; "" when the remote lacks no commit
+	refs    map[string]string // by cloned folder, its refs file
+}
+
+func (c *carrying) done() {
+	if c.tmp != "" {
+		os.RemoveAll(c.tmp)
+	}
+}
+
+// prepare makes the bundle and the refs of each folder of m cloned on the target; have is, by folder, the objects its clone holds.
+func (c *carrying) prepare(m Manifest, have map[string][]string) error {
+	c.bundles, c.refs = map[string]string{}, map[string]string{}
+	for i, f := range m.Cloned() {
+		if c.tmp == "" {
+			tmp, err := os.MkdirTemp("", "handline-move-")
+			if err != nil {
+				return err
+			}
+			c.tmp = tmp
+		}
+		file, refs := filepath.Join(c.tmp, strconv.Itoa(i)+".bundle"), filepath.Join(c.tmp, strconv.Itoa(i)+".refs")
+		made, err := bundleOf(f, file, refs, have[f])
+		if err != nil {
+			return err
+		}
+		c.refs[f] = refs
+		if made {
+			c.bundles[f] = file
+		}
+	}
+	return nil
+}
+
+// clonedOf reads what pack is told of the folders cloned on the target: which, and the objects each clone holds.
+func clonedOf(p map[string]any) (cloned []string, have map[string][]string, err error) {
+	if _, has := p["cloned"]; !has {
+		return nil, nil, nil
+	}
+	if cloned, err = strs(p, "cloned"); err != nil {
+		return nil, nil, err
+	}
+	b, _ := json.Marshal(p["have"])
+	if err := json.Unmarshal(b, &have); err != nil {
+		return nil, nil, refuse("have", "have is each cloned folder's objects, as have answered")
+	}
+	return cloned, have, nil
+}
+
+// startPack plans the move and starts the stream, answering the manifest and the bytes the stream will hold. The folders in cloned
+// were cloned on the target: of them it carries what their remote lacks, not the folder.
+func startPack(id string, folders []string, machine string, cloned []string, have map[string][]string) (Manifest, int64, error) {
+	c := &carrying{scan: map[string]ignored{}}
+	started := false
+	defer func() {
+		if !started {
+			c.done()
+		}
+	}()
+	m, err := plan(folders, machine, c.scan)
 	if err != nil {
 		return m, 0, err
 	}
+	for _, f := range cloned {
+		r := m.Repo(f)
+		if r == nil || r.Origin == "" {
+			return m, 0, refuse("cloned", "%s is no folder of this move that has a remote", f)
+		}
+		r.Cloned = true
+	}
+	if err := c.prepare(m, have); err != nil {
+		return m, 0, err
+	}
 	var size int64
-	if err := writeAll(nil, m, &size); err != nil {
+	if err := writeAll(nil, m, &size, c); err != nil {
 		return m, 0, err
 	}
 	r, w := io.Pipe()
@@ -53,10 +130,12 @@ func startPack(id string, folders []string, machine string) (Manifest, int64, er
 	if err := addStream(id, &stream{pack: p}); err != nil {
 		return m, 0, err
 	}
+	started = true
 	go func() {
+		defer c.done()
 		hw := &hashing{w: w, p: p}
 		tw := tar.NewWriter(hw)
-		err := writeAll(tw, m, nil)
+		err := writeAll(tw, m, nil, c)
 		if err == nil {
 			err = tw.Close()
 		}
@@ -79,9 +158,9 @@ func (h *hashing) Write(b []byte) (int, error) {
 }
 
 // plan is what a move of folders carries: each folder, and each worktree its repository keeps whose folder is there, parents before the
-// worktrees inside them. A folder whose .git is a file (another repository's worktree or submodule) is refused: its repository would
-// stay behind.
-func plan(folders []string, machine string) (Manifest, error) {
+// worktrees inside them, and what is known of each folder that is a git checkout. A folder whose .git is a file (another repository's
+// worktree or submodule) is refused: its repository would stay behind. scan, when not nil, is given what git ignores in each checkout.
+func plan(folders []string, machine string, scan map[string]ignored) (Manifest, error) {
 	m := Manifest{Folders: folders, Worktrees: []Worktree{}}
 	for _, f := range folders {
 		if fi, err := os.Lstat(f); err != nil || !fi.IsDir() {
@@ -101,22 +180,37 @@ func plan(folders []string, machine string) (Manifest, error) {
 			return m, err
 		}
 		m.Worktrees = append(m.Worktrees, wts...)
+		repo, ign, err := repoOf(f)
+		if err != nil {
+			return m, err
+		}
+		if scan != nil {
+			scan[f] = ign
+		}
+		m.Repos = append(m.Repos, repo)
 	}
 	slices.SortFunc(m.Worktrees, func(a, b Worktree) int { return strings.Compare(a.Path, b.Path) })
 	for i := range m.Worktrees {
 		w := &m.Worktrees[i]
 		w.Inside = slices.ContainsFunc(folders, func(f string) bool { return within(w.Path, f) })
 		if w.Inside {
+			if r := m.Repo(w.Of); r != nil {
+				r.Origin = "" // its checkouts inside it would have no home in a clone
+			}
 			continue
 		}
 		if !slices.ContainsFunc(folders, func(f string) bool { return within(w.Path, f+".worktrees.noindex") || within(w.Path, f+".worktrees") }) {
 			return m, refuse("", "%s is a worktree of this project outside its folders and their agents' worktrees: remove it first", w.Path)
 		}
-		del, err := lsFiles(w.Path, "-d")
+		del, err := deletedIn(w.Path)
 		if err != nil {
 			return m, err
 		}
 		w.Deleted = del
+		w.Branch, w.Head = factsOf(w.Path)
+		if r := m.Repo(w.Of); r != nil && w.Branch == "" {
+			r.Origin = "" // a commit no branch holds would not be in the bundle
+		}
 	}
 	return m, nil
 }
@@ -143,7 +237,7 @@ func worktreesOf(folder string) ([]Worktree, error) {
 		if fi, err := os.Lstat(dotgit); err != nil || !fi.Mode().IsRegular() {
 			continue // its folder is gone: git prunes it
 		}
-		out = append(out, Worktree{Path: filepath.Dir(dotgit)})
+		out = append(out, Worktree{Path: filepath.Dir(dotgit), Of: folder})
 	}
 	return out, nil
 }
@@ -167,25 +261,26 @@ func lsFiles(dir string, flags ...string) ([]string, error) {
 // tarBlock is the size of a tar header and of the blocks a file's bytes and the archive's end are rounded to.
 const tarBlock = 512
 
-// writeAll writes each folder whole under f/<i>, then each worktree not inside one under w/<j>: its .git file and the files its working
+// writeAll writes each folder under f/<i>: whole, or, when the target cloned it, what its remote lacks (writeCloned); then each worktree
+// not inside one under w/<j>: its .git file (not when its repository was cloned: the target makes it again) and the files its working
 // tree changed or added that git does not ignore. With no tw it writes nothing and adds to *size the bytes the stream would hold (each
 // entry's header and its blocks, then the archive's end), as the files are now.
-func writeAll(tw *tar.Writer, m Manifest, size *int64) error {
+func writeAll(tw *tar.Writer, m Manifest, size *int64, c *carrying) error {
 	if tw == nil {
 		*size += 2 * tarBlock
 	}
 	for i, f := range m.Folders {
 		root := "f/" + strconv.Itoa(i)
-		err := filepath.WalkDir(f, func(path string, d fs.DirEntry, err error) error {
-			if err != nil {
-				return err
+		var err error
+		if r := m.Repo(f); r != nil && r.Cloned {
+			err = writeCloned(tw, *r, root, c, size)
+		} else {
+			var kept []string
+			if r != nil {
+				kept = r.Kept
 			}
-			rel, err := filepath.Rel(f, path)
-			if err != nil {
-				return err
-			}
-			return writeEntry(tw, path, root+"/"+filepath.ToSlash(rel), size)
-		})
+			err = writeWalk(tw, f, root, kept, size)
+		}
 		if err != nil {
 			return err
 		}
@@ -195,23 +290,82 @@ func writeAll(tw *tar.Writer, m Manifest, size *int64) error {
 			continue
 		}
 		root := "w/" + strconv.Itoa(j)
-		if err := writeEntry(tw, filepath.Join(w.Path, ".git"), root+"/.git", size); err != nil {
-			return err
-		}
-		changed, err := lsFiles(w.Path, "-m", "-o", "--exclude-standard")
-		if err != nil {
-			return err
-		}
-		for _, rel := range changed {
-			if slices.Contains(w.Deleted, rel) {
-				continue
-			}
-			if err := writeEntry(tw, filepath.Join(w.Path, rel), root+"/"+rel, size); err != nil {
+		if r := m.Repo(w.Of); r == nil || !r.Cloned {
+			if err := writeEntry(tw, filepath.Join(w.Path, ".git"), root+"/.git", size); err != nil {
 				return err
 			}
 		}
+		changed, err := changedIn(w.Path)
+		if err != nil {
+			return err
+		}
+		if err := writeFiles(tw, w.Path, root, changed, w.Deleted, size); err != nil {
+			return err
+		}
 	}
 	return nil
+}
+
+// writeCloned writes what a folder the target cloned needs on top of its clone: git's config and exclude file, the bundle and refs, the
+// files its working tree changed or added, and every file git ignores and every ignored folder not over the limit.
+func writeCloned(tw *tar.Writer, r Repo, root string, c *carrying, size *int64) error {
+	for _, rel := range []string{".git/config", ".git/info/exclude"} {
+		if err := writeEntry(tw, filepath.Join(r.Folder, rel), root+"/"+rel, size); err != nil {
+			return err
+		}
+	}
+	if file := c.bundles[r.Folder]; file != "" {
+		if err := writeEntry(tw, file, root+"/"+moveDir+"/bundle", size); err != nil {
+			return err
+		}
+	}
+	if err := writeEntry(tw, c.refs[r.Folder], root+"/"+moveDir+"/refs", size); err != nil {
+		return err
+	}
+	changed, err := changedIn(r.Folder)
+	if err != nil {
+		return err
+	}
+	ign := c.scan[r.Folder]
+	if err := writeFiles(tw, r.Folder, root, append(changed, ign.files...), r.Deleted, size); err != nil {
+		return err
+	}
+	for _, rel := range ign.carry {
+		if err := writeWalk(tw, filepath.Join(r.Folder, rel), root+"/"+filepath.ToSlash(rel), nil, size); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// writeFiles writes each of files of dir under root, but those in deleted.
+func writeFiles(tw *tar.Writer, dir, root string, files, deleted []string, size *int64) error {
+	for _, rel := range files {
+		if slices.Contains(deleted, rel) {
+			continue
+		}
+		if err := writeEntry(tw, filepath.Join(dir, rel), root+"/"+rel, size); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// writeWalk writes dir and all under it as name, but the folders in skip.
+func writeWalk(tw *tar.Writer, dir, name string, skip []string, size *int64) error {
+	return filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if d.IsDir() && slices.Contains(skip, path) {
+			return fs.SkipDir
+		}
+		rel, err := filepath.Rel(dir, path)
+		if err != nil {
+			return err
+		}
+		return writeEntry(tw, path, name+"/"+filepath.ToSlash(rel), size)
+	})
 }
 
 // writeEntry writes path as name: a folder, a file or a link; anything else (a socket, a pipe) and a path gone meanwhile are left out.
@@ -264,15 +418,4 @@ func writeEntry(tw *tar.Writer, path, name string, size *int64) error {
 		return fmt.Errorf("%s changed while it was copied (%d of %d bytes): %w", path, n, h.Size, err)
 	}
 	return nil
-}
-
-// WorktreeCount is how many worktrees the repositories at folders keep on this machine, those no longer there left out; a folder that
-// is no repository, or cannot be read, counts none.
-func WorktreeCount(folders []string) int {
-	n := 0
-	for _, f := range folders {
-		wts, _ := worktreesOf(f)
-		n += len(wts)
-	}
-	return n
 }
