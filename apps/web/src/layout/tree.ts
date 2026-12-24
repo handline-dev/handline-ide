@@ -75,6 +75,16 @@ function stepped(t: Tab, by: -1 | 1): Tab | null {
   return { ...to, ...(left.past.length ? { past: left.past } : {}), ...(left.ahead.length ? { ahead: left.ahead } : {}) };
 }
 
+/** What Back (-1) or Forward does in a pane: a step through the shown tab's pages; at the first page of a tab opened from another that
+ *  is still there, closing it, which shows the opener again. Null when it does nothing. */
+export function walkOf(p: Pane, by: -1 | 1): Action | null {
+  const tab = p.tabs.find((t) => t.id === p.active);
+  if (!tab) return null;
+  if (canStep(tab, by)) return { type: 'step', pane: p.id, tab: tab.id, by };
+  const opener = by < 0 && p.back !== undefined && p.back !== tab.id && p.tabs.some((t) => t.id === p.back);
+  return opener && tab.closable !== false ? { type: 'closeTab', pane: p.id, tab: tab.id } : null;
+}
+
 /** Unique across reloads too: layouts are saved. */
 export const newId = uuid;
 

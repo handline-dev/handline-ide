@@ -2,17 +2,16 @@
 // through its own pages first; with no window focused (the map pressed last), the town walks its places (history.ts).
 import { useEffect, useRef } from 'react';
 import { nav } from '#src/layout/nav.ts';
-import { canStep, findPane, type Action, type Tab } from '#src/layout/tree.ts';
+import { findPane, walkOf, type Action } from '#src/layout/tree.ts';
 import { townPlaces } from '#src/town/history.ts';
 import { SIDES, reduceWindows, type Windows } from '#src/town/windows.ts';
 
 type SetWindows = (next: Windows | ((v: Windows) => Windows)) => void;
 
-/** The tab pane `pane` shows, and the step that takes it `by` one page; none when it has no page there. */
+/** What Back or Forward does in pane `pane` (layout/tree.ts walkOf); none when nothing. */
 export function stepIn(w: Windows, pane: string, by: -1 | 1): Action | null {
   const p = SIDES.map((s) => w[s] && findPane(w[s].root, pane)).find((x) => !!x);
-  const tab: Tab | undefined = p?.tabs.find((t) => t.id === p.active);
-  return p && tab && canStep(tab, by) ? { type: 'step', pane: p.id, tab: tab.id, by } : null;
+  return p ? walkOf(p, by) : null;
 }
 
 /** `pane`: the focused window's pane, or '' when no window is focused. */

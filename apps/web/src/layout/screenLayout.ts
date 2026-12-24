@@ -10,7 +10,7 @@ import { isWebTab } from '#src/layout/webTabsHere.tsx';
 import { nav } from '#src/layout/nav.ts';
 import {
   CLOSED_KEPT,
-  canStep,
+  walkOf,
   closedBy,
   findPane,
   initial,
@@ -117,16 +117,12 @@ export function useScreenLayout() {
     nav.refresh();
   });
   useEffect(() => {
-    const shownTab = () => {
-      const p = focused(now.current);
-      return { pane: p.id, tab: p.tabs.find((t) => t.id === p.active) };
-    };
     return nav.walk({
-      can: (by) => canStep(shownTab().tab, by),
+      can: (by) => !!walkOf(focused(now.current), by),
       go: (by) => {
-        const { pane, tab } = shownTab();
-        if (!tab || !canStep(tab, by)) return false;
-        setSaved((s) => ({ ...s, layout: reduce(s.layout, { type: 'step', pane, tab: tab.id, by }) }));
+        const action = walkOf(focused(now.current), by);
+        if (!action) return false;
+        setSaved((s) => ({ ...s, layout: reduce(s.layout, action) }));
         return true;
       },
     });
