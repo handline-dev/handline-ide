@@ -605,10 +605,10 @@ func TestAPersonPicksTheirOwnLook(t *testing.T) {
 		t.Fatalf("Kim's look, and the founder's untouched: %v", got)
 	}
 
-	if r := rpcAs(kim, "person.set_look", `{"look":"hood/neon/navy","request_id":"l2"}`); !strings.Contains(errText(r), "look must be") {
+	if r := rpcAs(kim, "person.set_look", `{"look":"hood/neon/navy","request_id":"l2"}`); !strings.Contains(errText(r), "This look can't be kept") {
 		t.Fatalf("a look that is none: %v", r)
 	}
-	if r := rpcAs(kim, "person.set_look", `{"request_id":"l2b"}`); !strings.Contains(errText(r), "look must be") {
+	if r := rpcAs(kim, "person.set_look", `{"request_id":"l2b"}`); !strings.Contains(errText(r), "This look can't be kept") {
 		t.Fatalf("no look: %v", r)
 	}
 	if got := looks(); !reflect.DeepEqual(got[kimKey], want) {

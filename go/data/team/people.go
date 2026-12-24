@@ -141,7 +141,7 @@ func PersonLook(q PeopleQ, id int64) (*Look, error) {
 	if err := q.QueryRowContext(bg, "SELECT COALESCE(look, '') FROM people WHERE id = ?", id).Scan(&text); err != nil {
 		return nil, err
 	}
-	if look, ok := ParseLook(text); ok {
+	if look, ok := ParsePersonLook(text); ok {
 		return &look, nil
 	}
 	return nil, nil

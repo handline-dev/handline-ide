@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto';
 import { LOOKS, type Person } from '@handline/contract';
 import type { Conn } from '#src/conn.ts';
 import { badRequest, invalidParams, refused } from '#src/errors.ts';
-import { LOOK_RULE, lookIn } from '#src/looks.ts';
+import { PERSON_LOOK_RULE, personLookIn } from '#src/looks.ts';
 import { OWNER, PEOPLE } from '#src/names.ts';
 import { EMAIL } from '#src/signin.ts';
 
@@ -105,8 +105,8 @@ export class FakePeople {
     const look =
       lookText === undefined || lookText === ''
         ? LOOKS.people[Math.floor(Math.random() * LOOKS.people.length)]
-        : typeof lookText === 'string' && lookIn(lookText);
-    if (!look) throw invalidParams(LOOK_RULE, 'look');
+        : typeof lookText === 'string' && personLookIn(lookText);
+    if (!look) throw invalidParams(PERSON_LOOK_RULE, 'look');
     const email = (typeof params.email === 'string' && params.email) || this.accountOf(person.key)?.email || '';
     const handle = usesSubmittedName ? this.joinHandle(name, email, current) : current;
     return () => {
@@ -228,13 +228,13 @@ export class FakePeople {
       case 'person.set_look': {
         const me = this.find(caller);
         if (!me) throw refused({ gate: 'person', reason: 'no such person' });
-        if (typeof p.look !== 'string') throw invalidParams(LOOK_RULE, 'look');
+        if (typeof p.look !== 'string') throw invalidParams(PERSON_LOOK_RULE, 'look');
         if (p.look === '') {
           delete me.look;
           return { accepted: true };
         }
-        const look = lookIn(p.look);
-        if (!look) throw invalidParams(LOOK_RULE, 'look');
+        const look = personLookIn(p.look);
+        if (!look) throw invalidParams(PERSON_LOOK_RULE, 'look');
         me.look = look;
         return { accepted: true };
       }

@@ -60,6 +60,21 @@ func ParseLook(text string) (Look, bool) {
 	return l, len(rest) == 0 && slices.Contains(lookHeads, l.Head) && slices.Contains(lookTops, l.Top) && slices.Contains(lookBottoms, l.Bottom)
 }
 
+// OwnHead is the head of a person's own figure: the person's look only, with a top and a bottom and no kind or skin.
+const OwnHead = "own"
+
+// ParsePersonLook is text as a person's look: ParseLook's, or OwnHead with a known top and bottom and nothing more.
+func ParsePersonLook(text string) (Look, bool) {
+	if parts := strings.Split(text, "/"); len(parts) == 3 && parts[0] == OwnHead {
+		l := Look{Head: OwnHead, Top: parts[1], Bottom: parts[2]}
+		return l, slices.Contains(lookTops, l.Top) && slices.Contains(lookBottoms, l.Bottom)
+	}
+	return ParseLook(text)
+}
+
+// PersonLookRule says what a person's look is, to one who gave a value that is none.
+const PersonLookRule = "This look can't be kept: this version doesn't have that head or colour."
+
 // LookRule says what a look is, to one who gave a value that is none.
 func LookRule() string {
 	return fmt.Sprintf("look must be <head>/<top>/<bottom>, then /<kind> for a top other than the sweater, then /<skin> for a skin other than the head's own: head one of %s; top one of %s; bottom one of %s; kind one of %s; skin one of %s",

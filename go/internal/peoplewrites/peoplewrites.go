@@ -178,12 +178,12 @@ func (e *Env) setLook(c *rpc.Conn, p map[string]any) (any, error) {
 	}
 	text, ok := p["look"].(string)
 	if !ok {
-		return nil, rpc.BadRequestError(team.LookRule(), "look", rpc.InvalidParams)
+		return nil, rpc.BadRequestError(team.PersonLookRule, "look", rpc.InvalidParams)
 	}
 	if text != "" {
-		l, ok := team.ParseLook(text)
+		l, ok := team.ParsePersonLook(text)
 		if !ok {
-			return nil, rpc.BadRequestError(team.LookRule(), "look", rpc.InvalidParams)
+			return nil, rpc.BadRequestError(team.PersonLookRule, "look", rpc.InvalidParams)
 		}
 		text = l.Text()
 	}

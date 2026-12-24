@@ -18,6 +18,18 @@ export function lookIn(text: string): AgentLook | null {
   return { head, top, bottom, ...(kind && { kind }), ...(skin && { skin }) };
 }
 
+/** What a person's look that is not one is refused with. */
+export const PERSON_LOOK_RULE = "This look can't be kept: this version doesn't have that head or colour.";
+
+/** A person's look from its text: an agent's, or `own/<top>/<bottom>`, the person's own figure; null for none. */
+export function personLookIn(text: string): AgentLook | null {
+  const [head, top, bottom, ...rest] = text.split('/');
+  if (head !== 'own') return lookIn(text);
+  const known = (part: 'top' | 'bottom', v: string) => LOOKS.people.some((p) => p[part] === v);
+  if (rest.length || !known('bottom', bottom)) return null;
+  return known('top', top) || (LOOKS.tops as readonly string[]).includes(top) ? { head, top, bottom } : null;
+}
+
 export const lookOf = (s: Session): AgentLook | null => lookIn(s.settings.look);
 
 /** Gives every agent with no look one, once: a seat its agent's, following it; any other the first person whose head no agent has (person i

@@ -293,12 +293,12 @@ func (d *Daemon) profileToGive(person, kind string, p map[string]any) (string, s
 	if value, present := p["look"]; present {
 		text, ok := value.(string)
 		if !ok {
-			return "", "", rpc.BadRequestError(team.LookRule(), "look", rpc.InvalidParams)
+			return "", "", rpc.BadRequestError(team.PersonLookRule, "look", rpc.InvalidParams)
 		}
 		if text != "" {
-			look, ok := team.ParseLook(text)
+			look, ok := team.ParsePersonLook(text)
 			if !ok {
-				return "", "", rpc.BadRequestError(team.LookRule(), "look", rpc.InvalidParams)
+				return "", "", rpc.BadRequestError(team.PersonLookRule, "look", rpc.InvalidParams)
 			}
 			return name, look.Text(), nil
 		}

@@ -255,7 +255,7 @@ export type Person = {
   };
   /** The AI tools (vendors, `claude`, `codex`, ...) the person has: those of an account kept for them (accounts `owner`) that is logged in on any machine, sorted. Empty for a person with none; absent for a removed person. */
   tools?: string[];
-  /** What the person is drawn as in the Town, in the same form as an agent's look. First set at join for an invitee. The person can change it with person.set_look. */
+  /** What the person is drawn as in the Town, in the same form as an agent's look, except that its head may also be `own`, the person's own figure, with a top and bottom and no kind or skin. First set at join for an invitee. The person can change it with person.set_look. */
   look?: AgentLook;
   /** The tasks that wait between this person and the person reading: a task waits on someone while it is an item of their For you that is not put off (for_you), the one verdict every read takes. Absent from the reader's own row and a removed person's. people.changed follows a task coming to wait on a person or ceasing to. */
   waits?: {
@@ -435,7 +435,7 @@ export interface TeamMethods {
     handle: string;
   } };
   "person.set_look": { params: {
-  /** `<head>/<top>/<bottom>`, then `/<kind>` for a top other than the sweater, then `/<skin>` for a skin other than the head's own, as an agent's look setting takes it; empty clears it. Anything else is refused, gate bad_request, with what a look is. */
+  /** `<head>/<top>/<bottom>`, then `/<kind>` for a top other than the sweater, then `/<skin>` for a skin other than the head's own, as an agent's look setting takes it, or `own/<top>/<bottom>` for the person's own figure (no kind or skin); empty clears it. Anything else is refused, gate bad_request, with what a look is. */
   look: string;
   request_id: RequestId;
 }; result: {

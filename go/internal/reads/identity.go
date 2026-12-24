@@ -142,7 +142,7 @@ func (e *Env) peopleList(c *rpc.Conn, params map[string]any) (any, error) {
 			}
 			person["join_state"] = state
 		}
-		if l, ok := team.ParseLook(look); ok {
+		if l, ok := team.ParsePersonLook(look); ok {
 			person["look"] = lookView(l)
 		}
 		person["here"], person["office"] = false, nil
