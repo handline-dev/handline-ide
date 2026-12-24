@@ -110,7 +110,7 @@ export type Node = {
   /** The paired device (devices.list id) it is; null before it has one. */
   device?: string | null;
   /** The machine's CPU limit, in percent of the whole machine (the cpu_limit_pct setting): at it no new session starts there; on the master's own row new sessions start to go to other machines with room. null for no limit. */
-  cpu_limit_pct?: (25 | 50 | 75) | null;
+  cpu_limit_pct?: (25 | 50 | 75 | 90) | null;
   /** How busy the machine was over the last hour: the mean of each minute's CPU use of every process, in percent of the whole machine. A minute it was offline counts for nothing. null when nothing was read in the hour. */
   cpu_hour_pct?: number | null;
   /** Its memory in use now, in percent. null while offline or not measured. */

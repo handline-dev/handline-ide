@@ -57,7 +57,7 @@ func TestASettingIsListedWithItsBoundsChoicesAndEffect(t *testing.T) {
 	if m := view("plan_fee"); m["min"] != int64(0) || m["max"] != int64(usage.MaxFee) || m["effect"] != settingsreg.EffectNone {
 		t.Errorf("plan_fee: %v", m)
 	}
-	if m := view("cpu_limit_pct"); !reflect.DeepEqual(m["choices"], []int64{25, 50, 75}) {
+	if m := view("cpu_limit_pct"); !reflect.DeepEqual(m["choices"], []int64{25, 50, 75, 90}) {
 		t.Errorf("cpu_limit_pct: %v", m)
 	}
 	if m := view("context_k"); m["min"] != int64(settingsreg.ContextKMin) || m["max"] != int64(settingsreg.ContextKMax) {

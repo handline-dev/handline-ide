@@ -318,7 +318,7 @@ func (d Def) bad(v any) string {
 		}
 	case "cpu_limit_pct":
 		if n, _ := asInt(v); !slices.Contains(d.Allowed, n) {
-			return "cpu_limit_pct is 25, 50 or 75; reset it for no limit"
+			return "cpu_limit_pct is 25, 50, 75 or 90; reset it for no limit"
 		}
 	case LendKey:
 		if s, _ := v.(string); !slices.Contains(d.Choices, s) {

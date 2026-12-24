@@ -44,7 +44,7 @@ func TestCheckRefusesWhatTheSettingDoesNotTake(t *testing.T) {
 		{"icon", Workspace, "data:image/svg+xml;base64,AA==", true},
 		{"tint", Workspace, int64(0), false}, {"tint", Workspace, 5.0, false}, {"tint", Workspace, int64(6), true}, {"tint", Workspace, int64(-1), true},
 		{"session_mode", Workspace, "terminal", false}, {"session_mode", Workspace, "", true}, {"session_mode", Agent, "", false},
-		{"cpu_limit_pct", Device, int64(50), false}, {"cpu_limit_pct", Device, int64(40), true}, {"cpu_limit_pct", Device, int64(100), true},
+		{"cpu_limit_pct", Device, int64(50), false}, {"cpu_limit_pct", Device, int64(90), false}, {"cpu_limit_pct", Device, int64(40), true}, {"cpu_limit_pct", Device, int64(100), true},
 		{"plan_fee", Account, 20.5, false}, {"plan_fee", Account, -1.0, true}, {"plan_fee", Account, "20", true},
 		{"keep_awake", Cluster, "working", false}, {"keep_awake", Cluster, "sometimes", true}, {"keep_awake", Cluster, true, true},
 		{"network_addresses", Cluster, []any{"a.example"}, false}, {"network_addresses", Cluster, []any{"a", "a"}, true},

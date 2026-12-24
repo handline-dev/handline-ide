@@ -325,7 +325,7 @@ func (p *Placer) full(node string) string {
 const atLimit = "it is at its CPU limit"
 
 // CPULimits are the CPU limits a machine takes (the cpu_limit_pct setting), in percent of the whole machine.
-var CPULimits = []int64{25, 50, 75}
+var CPULimits = []int64{25, 50, 75, 90}
 
 // cpuLimit is node's CPU limit in percent of the whole machine (the cpu_limit_pct setting), 0 for none.
 func (p *Placer) cpuLimit(node string) int {
