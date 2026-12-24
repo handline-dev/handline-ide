@@ -69,28 +69,31 @@ export function StatusRow() {
   return (
     <div
       ref={bar}
-      className={`@container flex h-7 shrink-0 items-center gap-3 border-t border-border bg-surface px-3 text-xs text-muted ${busy ? 'opacity-60' : ''}`}
+      className={`@container flex h-7 shrink-0 items-center gap-3 whitespace-nowrap border-t border-border bg-surface px-3 text-xs text-muted ${busy ? 'opacity-60' : ''}`}
     >
       <ClusterButton bar={bar} host={s.host} dot={DOT[s.level]} />
-      <Reason level={s.level} text={s.text} kind={s.kind} machine={s.machine} />
       <ModeSwitch />
-      <span className="min-w-0 flex-1 truncate">
-        {/* Usage left the sidebar: this is its way in, so it shows before the week is read too. */}
-        <button
-          type="button"
-          {...usage}
-          title={wait ? wait.text : weekTitle(s.weeks)}
-          className={`flex max-w-full min-w-0 items-center gap-1 pr-px tabular-nums hover:text-fg hover:underline ${warn ? 'text-warning-text' : ''}`}
-        >
-          {wait ? <TriangleAlert size={14} className="shrink-0" /> : <Gauge size={14} className="shrink-0" />}
-          <span className="truncate">
-            {wait
-              ? `${wait.count === 1 ? '1 agent waits' : `${wait.count} agents wait`}${why(wait.text)}`
-              : pace === null
-                ? 'Usage'
-                : `Usage · ${pace.text}`}
-          </span>
-        </button>
+      <span className="flex min-w-0 flex-1 items-center gap-3">
+        <span className="shrink-0">
+          {/* Usage left the sidebar: this is its way in, so it shows before the week is read too. */}
+          <button
+            type="button"
+            {...usage}
+            title={wait ? wait.text : weekTitle(s.weeks)}
+            className={`flex max-w-full min-w-0 items-center gap-1 pr-px tabular-nums hover:text-fg hover:underline ${warn ? 'text-warning-text' : ''}`}
+          >
+            {wait ? <TriangleAlert size={14} className="shrink-0" /> : <Gauge size={14} className="shrink-0" />}
+            <span className="truncate">
+              {wait
+                ? `${wait.count === 1 ? '1 agent waits' : `${wait.count} agents wait`}${why(wait.text)}`
+                : pace === null
+                  ? 'Usage'
+                  : `Usage · ${pace.text}`}
+            </span>
+          </button>
+        </span>
+        <span className="flex-1" />
+        <Reason level={s.level} text={s.text} kind={s.kind} machine={s.machine} />
       </span>
       <MoveItem />
       <ServersButton bar={bar} />
@@ -182,7 +185,7 @@ function KeepAwakeButton({ s, busy, bar }: { s: ReturnType<typeof useStatusRow>;
       open={open}
       onOpenChange={setOpen}
       trigger={
-        <button type="button" aria-label={`Keep awake: ${s.awake}${lit ? ', holding now' : ''}`} disabled={busy}>
+        <button type="button" className="shrink-0" aria-label={`Keep awake: ${s.awake}${lit ? ', holding now' : ''}`} disabled={busy}>
           <span className={`flex items-center gap-1 ${lit ? 'text-fg' : ''}`}>
             <Coffee size={14} />
             <span className="hidden @[28rem]:inline">{lit ? 'Awake' : 'Awake off'}</span>

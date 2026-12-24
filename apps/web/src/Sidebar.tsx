@@ -290,7 +290,7 @@ export function Sidebar({
         type="button"
         // eslint-disable-next-line actions/async-click -- the promise is the New workspace window's answer, not a call
         onClick={() => void newWorkspace().then((made) => made && openMade(made.lead))}
-        className="-mx-2 -mt-4 flex h-9 shrink-0 items-center gap-1.5 border-t border-border px-4 text-left text-sm text-muted outline-none hover:text-fg focus-visible:text-fg"
+        className="-mt-2 -mb-2 flex h-7 shrink-0 items-center gap-1.5 px-2 text-left text-sm text-muted outline-none hover:text-fg focus-visible:text-fg"
       >
         <Plus size={14} />
         New workspace

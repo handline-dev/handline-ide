@@ -20,13 +20,15 @@ export function ClusterButton({ host, dot, bar }: { host: string; dot: string; b
   // Only nothing able to start anywhere is a warning; this Mac set Off while another works is just its name.
   const resting = !held && here?.on === false;
   const chip = (
-    <button type="button" className="flex min-w-0 items-center gap-2 text-left hover:text-fg">
+    <button type="button" className="flex w-44 shrink-0 items-center gap-2 text-left hover:text-fg">
       <span
         aria-label={held ? 'off' : undefined}
         className={`size-2 shrink-0 rounded-full ${held ? 'bg-warning' : resting ? 'bg-muted' : dot}`}
       />
       {held ? <Layers size={14} className="shrink-0" /> : <Laptop size={14} className="shrink-0" />}
-      <span className="truncate">{held ? 'All devices off · nothing starts' : name}</span>
+      <span className="min-w-0 flex-1 truncate" title={held ? 'All devices off · nothing starts' : undefined}>
+        {held ? 'All devices off' : name}
+      </span>
       {joined.length > 0 && (
         <span className="flex shrink-0 items-center gap-1" aria-label={`${joined.length} joined`}>
           <Network size={12} />

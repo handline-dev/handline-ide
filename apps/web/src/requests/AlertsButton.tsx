@@ -18,8 +18,6 @@ export function AlertsButton({ bar }: { bar: RefObject<HTMLDivElement | null> })
   const rows = all.flatMap((a) => a.data.alerts.map((p) => ({ cluster: a.cluster, p, key: `${a.cluster}/${p.source}:${p.id ?? p.task}` })));
   const byCluster = new Map(all.map((a) => [a.cluster, a.data.alerts.flatMap((p) => clearable(p) ?? [])]));
   const count = rows.length + (down ? 1 : 0);
-  // Kept open while its last rows fade out.
-  if (count === 0 && !shown) return null;
   return (
     <Popover
       side="top"
@@ -28,8 +26,8 @@ export function AlertsButton({ bar }: { bar: RefObject<HTMLDivElement | null> })
       open={shown}
       onOpenChange={setShown}
       trigger={
-        <button type="button" className="flex items-center gap-1 text-fg" aria-label={`Alerts, ${count}`}>
-          <BellRing size={14} className={down ? 'text-danger' : 'text-warning-text'} />
+        <button type="button" className={`flex w-8 items-center gap-1 ${count ? 'text-fg' : 'text-muted'}`} aria-label={`Alerts, ${count}`}>
+          <BellRing size={14} className={down ? 'text-danger' : count ? 'text-warning-text' : ''} />
           <span className="tabular-nums">{count}</span>
         </button>
       }
@@ -39,6 +37,7 @@ export function AlertsButton({ bar }: { bar: RefObject<HTMLDivElement | null> })
           <p className="py-1 text-xs font-medium text-muted">Alerts</p>
           <ClearAlerts byCluster={byCluster} />
         </div>
+        {count === 0 && <p className="px-2 py-1.5 text-muted">No alerts</p>}
         {down && <ServiceRow />}
         <AnimatePresence initial={false}>
           {rows.map(({ cluster, p, key }) => (

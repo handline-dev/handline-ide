@@ -44,6 +44,8 @@ export function DeviceList({ close }: { close: () => void }) {
             <Layers size={14} className="shrink-0 text-muted" />
             <span className="flex-1 text-fg">All devices</span>
             <Toggle on={!held} label="All devices: On or Off" disabled={!owner} onChange={flipAll} />
+            {/* The rows' own switches sit before their ⋯: this keeps one column. */}
+            {!alone && <span className="size-3.5 shrink-0" />}
           </div>
           <div className="my-1 border-t border-border" />
         </>

@@ -10,7 +10,7 @@ export function SearchRow() {
       type="button"
       title={PALETTE_KEYS ? `Search (${PALETTE_KEYS})` : 'Search'}
       onClick={openPalette}
-      className="flex h-7 cursor-default items-center gap-1.5 rounded-md px-2 text-left text-base text-fg outline-none select-none hover:bg-hover focus-visible:bg-hover"
+      className="flex h-6 cursor-default items-center gap-1.5 rounded-md px-2 text-left text-base text-fg outline-none select-none focus-visible:bg-hover"
     >
       <span className="grid size-4 shrink-0 place-items-center text-muted">
         <Search size={14} />
