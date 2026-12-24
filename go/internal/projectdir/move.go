@@ -45,6 +45,8 @@ type Worktree struct {
 	Head    string   `json:"head,omitempty"`
 	Inside  bool     `json:"inside,omitempty"`
 	Deleted []string `json:"deleted,omitempty"`
+	// Staged are the files whose change was staged in its index, which a clone made again gets back (a checkout keeps no index).
+	Staged []string `json:"staged,omitempty"`
 }
 
 // Repo is what a move knows of a folder that is a git checkout. Origin is where the target may clone it from, "" when it may not (no
@@ -58,6 +60,7 @@ type Repo struct {
 	Branch  string   `json:"branch,omitempty"`
 	Head    string   `json:"head,omitempty"`
 	Deleted []string `json:"deleted,omitempty"`
+	Staged  []string `json:"staged,omitempty"`
 	Kept    []string `json:"kept,omitempty"`
 }
 

@@ -39,9 +39,9 @@ func (p *packing) sum() string {
 	return hex.EncodeToString(p.h.Sum(nil))
 }
 
-// moveDir is the folder of a cloned folder's entries in the stream that are no part of its files: the bundle of the commits the
+// moveDir is, inside git's own folder where no file of the project can be, the folder of a cloned folder's entries in the stream that are no part of its files: the bundle of the commits the
 // remote lacks and the refs to make from them.
-const moveDir = ".handline-move"
+const moveDir = ".git/handline-move"
 
 // carrying is what the source prepared for a stream: what git ignores in each folder, and a bundle and refs file for each folder the
 // target cloned, kept in a folder of its own that goes when the stream ends.
@@ -208,6 +208,9 @@ func plan(folders []string, machine string, scan map[string]ignored) (Manifest, 
 		}
 		w.Deleted = del
 		w.Branch, w.Head = factsOf(w.Path)
+		if w.Staged, err = stagedIn(w.Path); err != nil {
+			return m, err
+		}
 		if r := m.Repo(w.Of); r != nil && w.Branch == "" {
 			r.Origin = "" // a commit no branch holds would not be in the bundle
 		}

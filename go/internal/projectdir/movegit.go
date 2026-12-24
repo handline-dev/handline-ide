@@ -64,6 +64,23 @@ func deletedIn(dir string) ([]string, error) {
 	return out, nil
 }
 
+// stagedIn are the files whose change dir's index holds over HEAD, a staged removal included.
+func stagedIn(dir string) ([]string, error) {
+	return gitList(dir, "diff", "--cached", "--name-only", "--no-renames", "HEAD")
+}
+
+// stageAll stages each of files in dir again, as the source's index had them: what a move put there on top of a checkout is plain files.
+func stageAll(dir string, files []string) error {
+	for len(files) > 0 {
+		n := min(len(files), 200)
+		if _, err := quietGit(dir, append([]string{"add", "-A", "--"}, files[:n]...)...); err != nil {
+			return err
+		}
+		files = files[n:]
+	}
+	return nil
+}
+
 // changedIn are the files of the working tree at dir that differ from HEAD: modified, staged, or new and not ignored. A folder (a
 // nested repository) is left out.
 func changedIn(dir string) ([]string, error) {
@@ -217,6 +234,9 @@ func repoOf(folder string) (Repo, ignored, error) {
 	}
 	if r.Origin != "" {
 		if r.Deleted, err = deletedIn(folder); err != nil {
+			return r, ign, err
+		}
+		if r.Staged, err = stagedIn(folder); err != nil {
 			return r, ign, err
 		}
 	}

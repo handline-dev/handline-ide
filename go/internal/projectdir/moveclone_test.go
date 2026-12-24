@@ -73,7 +73,10 @@ func withRemote(t *testing.T) (repo, wt, remote string) {
 	git(t, wt, "add", "-A")
 	git(t, wt, "commit", "-q", "-m", "ann's")
 	write(t, map[string]string{filepath.Join(wt, "a.txt"): "a in ann\n", filepath.Join(repo, "a.txt"): "a changed\n",
-		filepath.Join(repo, "new.txt"): "new\n", filepath.Join(repo, ".env"): "SECRET=1\n", filepath.Join(repo, "node_modules", "x", "i.js"): "x\n"})
+		filepath.Join(repo, "new.txt"): "new\n", filepath.Join(repo, ".env"): "SECRET=1\n", filepath.Join(repo, "node_modules", "x", "i.js"): "x\n",
+		filepath.Join(repo, ".handline-move"): "a file of the user's own\n"})
+	git(t, wt, "add", "a.txt")
+	git(t, repo, "add", "new.txt")
 	big := filepath.Join(repo, "weights")
 	if err := os.MkdirAll(big, 0o755); err != nil {
 		t.Fatal(err)
@@ -135,8 +138,11 @@ func TestAClonedFolderArrivesFromItsRemoteWithOnlyWhatTheRemoteLacksSent(t *test
 	if git(t, repo, "config", "user.email") != "user@example.com\n" {
 		t.Fatal("the folder's git config was not kept")
 	}
-	if status := git(t, repo, "status", "--porcelain"); !strings.Contains(status, " M a.txt") || !strings.Contains(status, "?? new.txt") {
+	if status := git(t, repo, "status", "--porcelain"); !strings.Contains(status, " M a.txt") || !strings.Contains(status, "A  new.txt") || !strings.Contains(status, "?? .handline-move") {
 		t.Fatalf("status:\n%s", status)
+	}
+	if status := git(t, wt, "status", "--porcelain"); !strings.Contains(status, "M  a.txt") {
+		t.Fatalf("the worktree's staged change came unstaged:\n%s", status)
 	}
 	if entries, _ := os.ReadDir(filepath.Dir(repo)); slices.ContainsFunc(entries, func(e os.DirEntry) bool { return strings.Contains(e.Name(), ".moving-") }) {
 		t.Fatalf("staging left behind: %v", entries)
@@ -220,5 +226,18 @@ func TestAFolderWithAStashOrAnUntrackedRepositoryInsideIsSentWholeNotCloned(t *t
 	rec = &cloneRec{remote: remote}
 	if _, err := Carry(Here{Label: "Mac mini"}, rec, []string{repo}); err != nil || len(rec.cloned) != 0 {
 		t.Fatalf("%v cloned %v", err, rec.cloned)
+	}
+}
+
+// A file of the working tree takes the place of a whole folder the checkout made there.
+func TestAnOverlayedFileReplacesAFolderTheCheckoutMade(t *testing.T) {
+	root := t.TempDir()
+	staged, dest := filepath.Join(root, "staged"), filepath.Join(root, "dest")
+	write(t, map[string]string{filepath.Join(staged, "d"): "now a file\n", filepath.Join(dest, "d", "inner", "x.txt"): "x\n"})
+	if err := overlay(staged, dest, ""); err != nil {
+		t.Fatal(err)
+	}
+	if read(t, filepath.Join(dest, "d")) != "now a file\n" {
+		t.Fatal("the file did not take the folder's place")
 	}
 }

@@ -57,7 +57,10 @@ func (u *unpacking) onClone(i int, r Repo) error {
 	if err := overlay(staged, r.Folder, moveDir); err != nil {
 		return err
 	}
-	return removeAll(r.Folder, r.Deleted)
+	if err := removeAll(r.Folder, r.Deleted); err != nil {
+		return err
+	}
+	return stageAll(r.Folder, r.Staged)
 }
 
 // updateRefs makes each ref of lines ("<object> <ref>" a line) in repo.

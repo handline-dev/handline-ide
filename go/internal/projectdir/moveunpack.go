@@ -277,7 +277,13 @@ func (u *unpacking) worktree(j int, w Worktree) error {
 	if err := overlay(staged, w.Path, ""); err != nil {
 		return err
 	}
-	return removeAll(w.Path, w.Deleted)
+	if err := removeAll(w.Path, w.Deleted); err != nil {
+		return err
+	}
+	if r := u.m.Repo(w.Of); r != nil && r.Cloned { // a copied .git carries its own index
+		return stageAll(w.Path, w.Staged)
+	}
+	return nil
 }
 
 // makeCheckout makes worktree w's folder: from its repository's clone when it was cloned, else from its .git file and its index.
@@ -330,8 +336,14 @@ func overlay(staged, dest, skip string) error {
 		if err := realDirs(dest, filepath.Dir(rel)); err != nil {
 			return err
 		}
-		if err := os.Remove(to); err != nil && !os.IsNotExist(err) {
-			return err
+		if fi, err := os.Lstat(to); err == nil && fi.IsDir() { // the checkout made a folder where the working tree has a file
+			if err := os.RemoveAll(to); err != nil {
+				return err
+			}
+		} else if err == nil {
+			if err := os.Remove(to); err != nil {
+				return err
+			}
 		}
 		return os.Rename(path, to)
 	})
