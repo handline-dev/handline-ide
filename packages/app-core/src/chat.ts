@@ -174,6 +174,7 @@ const HANDOFF_WHY: Record<string, string> = {
   usage: 'Usage limit',
   login: 'Login needed',
   restart: 'Restart asked',
+  chat_continued: 'Taking over a chat',
 };
 type HandoffPhase = 'waiting' | 'writing' | 'starting';
 const HANDOFF_WHAT = { waiting: 'Waiting for its turn to end', writing: 'Writing the handoff', starting: 'Starting a new session' };

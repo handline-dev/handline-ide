@@ -11,7 +11,7 @@ export function ordered<A extends AgentLike>(agents: readonly A[], order: readon
 }
 
 // The handoffs that are restarts; one for a full context or a move has its own line in the chat.
-const RESTARTS = new Set(['settings_applied', 'restart']);
+const RESTARTS = new Set(['settings_applied', 'restart', 'chat_continued']);
 /** Whether a restart is under way: from the setting's change until the new session is up. */
 export const restarting = (a: Pick<AgentLike, 'handoff'>): boolean => !!a.handoff && RESTARTS.has(a.handoff.cause);
 

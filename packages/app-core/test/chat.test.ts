@@ -197,6 +197,7 @@ test('the live restart line says what happens now first, then why', () => {
     'Starting a new session to restart: model, effort changed',
   );
   assert.equal(restartingLine({ cause: 'restart', phase: 'starting' }), 'Starting a new session to restart: restart asked');
+  assert.equal(restartingLine({ cause: 'chat_continued', phase: 'starting' }), 'Starting a new session to restart: taking over a chat');
 });
 
 test("a task handed to an agent is drawn as the board's delivery, never as the person's own message", () => {

@@ -542,7 +542,7 @@
         "properties": {
          "cause": {
           "type": "string",
-          "description": "Why the conversation is ending: the words of session.cause (`context_full`, `move`, `settings_applied` for changed settings, `restart` for a person's Restart, and the trigger's own word for the rest, such as `usage` or `login`). An open set."
+          "description": "Why the conversation is ending: the words of session.cause (`context_full`, `move`, `settings_applied` for changed settings, `restart` for a person's Restart, `chat_continued` for an agent taking over a chat of the person's, and the trigger's own word for the rest, such as `usage` or `login`). An open set."
          },
          "phase": {
           "type": "string",

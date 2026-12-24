@@ -143,7 +143,7 @@ export type AgentView = {
   needs_you?: NeedsYou | null;
   /** Set while a session hands off or restarts, so a chat that sits still can say why. Cleared when the new session's start item appears. Every change is an agent.changed. A handoff that waits for a usage window to reset shows `writing` only; it is not `starting` until a launch is due. null when none. Absent from a daemon that does not serve it. */
   handoff?: {
-    /** Why the conversation is ending: the words of session.cause (`context_full`, `move`, `settings_applied` for changed settings, `restart` for a person's Restart, and the trigger's own word for the rest, such as `usage` or `login`). An open set. */
+    /** Why the conversation is ending: the words of session.cause (`context_full`, `move`, `settings_applied` for changed settings, `restart` for a person's Restart, `chat_continued` for an agent taking over a chat of the person's, and the trigger's own word for the rest, such as `usage` or `login`). An open set. */
     cause: string;
     /** `waiting`: a restart for changed settings waits for the turn under way to end. `writing`: the agent writes its handoff note and the daemon takes the record. `starting`: the old session is closed and the new one is launching. */
     phase: "waiting" | "writing" | "starting";
