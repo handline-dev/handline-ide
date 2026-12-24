@@ -10,6 +10,7 @@ import { useRef, useState, type RefObject } from 'react';
 import type { KeepAwake } from '#src/settings/data/machine.ts';
 import { Popover } from '#src/ui/Popover.tsx';
 import { LoadButton } from '#src/sidebar/LoadButton.tsx';
+import { MoveItem } from '#src/workspace/MoveStatus.tsx';
 import { ServersButton } from '#src/sidebar/ServersButton.tsx';
 import { BackgroundButton } from '#src/sidebar/BackgroundButton.tsx';
 import { ModeSwitch } from '#src/sidebar/ModeSwitch.tsx';
@@ -91,6 +92,7 @@ export function StatusRow() {
           </span>
         </button>
       </span>
+      <MoveItem />
       <ServersButton bar={bar} />
       <BackgroundButton bar={bar} />
       <LoadButton bar={bar} />

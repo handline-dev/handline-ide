@@ -1,0 +1,82 @@
+// A move under way, outside its window: the status bar's item, the workspace row's spinner with its percent and bar, and the watch that
+// keeps each stage's count and says how a move ended when its window is closed.
+import { useRead } from '@handline/app-data';
+import type { Workspace } from '@handline/client';
+import { useEffect } from 'react';
+import { Spinner } from '#src/ui/Loading.tsx';
+import { toast } from '#src/ui/toast.tsx';
+import { openMoveWindow } from '#src/workspace/MoveTo.tsx';
+import { clearRun, moveRunOf, moveWindowOpen, noteMoving, percentOf, useMoveRun } from '#src/workspace/moveRun.ts';
+
+/** The moves under way, from the workspace list. */
+function useMoves(): Workspace[] {
+  return (useRead('workspaces.list', {}).data?.workspaces ?? []).filter((w) => w.moving);
+}
+
+/** Records the stage counts of this app's moves, and toasts the end of one whose window is closed. */
+export function useMoveWatch() {
+  const all = useRead('workspaces.list', {}).data?.workspaces;
+  useEffect(() => {
+    for (const w of all ?? []) {
+      if (w.moving) noteMoving(w.key, w.moving);
+      const run = moveRunOf(w.key);
+      if (!run || w.moving || run.phase === 'running' || moveWindowOpen(w.key)) continue;
+      toast(run.phase === 'done' ? `${run.name} moved to ${run.toName}` : `${run.name} did not move`);
+      clearRun(w.key);
+    }
+  }, [all]);
+}
+
+/** The status bar's item: the move's name, its bar and percent; pressing it opens the window. */
+export function MoveItem() {
+  useMoveWatch();
+  const w = useMoves()[0];
+  if (!w?.moving) return null;
+  const pct = percentOf(w.moving);
+  return (
+    <button
+      type="button"
+      onClick={() => openMoveWindow(w.key)}
+      className="flex h-5 items-center gap-2 rounded-md border border-border px-2 tabular-nums"
+    >
+      <Spinner size={12} className="text-accent" />
+      {`Moving ${w.name}`}
+      {pct !== null && (
+        <>
+          <span className="h-1 w-16 overflow-hidden rounded-full bg-border">
+            <span className="block h-full bg-accent" style={{ width: `${pct}%` }} />
+          </span>
+          <span className="text-fg">{pct}%</span>
+        </>
+      )}
+    </button>
+  );
+}
+
+/** At the workspace heading's right: a spinner and the percent, pressing opens the window. */
+export function MovingWord({ ws }: { ws: Workspace }) {
+  useMoveRun(ws.key);
+  if (!ws.moving) return null;
+  const pct = percentOf(ws.moving);
+  return (
+    <button
+      type="button"
+      onClick={() => openMoveWindow(ws.key)}
+      className="flex shrink-0 items-center gap-1.5 text-xs text-accent tabular-nums"
+    >
+      <Spinner size={12} label="Moving" />
+      {pct !== null && `${pct}%`}
+    </button>
+  );
+}
+
+/** The thin bar under a moving workspace's heading. */
+export function MovingBar({ ws }: { ws: Workspace }) {
+  const pct = ws.moving ? percentOf(ws.moving) : null;
+  if (pct === null) return null;
+  return (
+    <div className="mx-2 mb-1 h-0.5 overflow-hidden rounded-full bg-border">
+      <div className="h-full bg-accent" style={{ width: `${pct}%` }} />
+    </div>
+  );
+}

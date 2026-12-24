@@ -22,3 +22,20 @@ export function useLitDevice({ id, here }: { id: string; here: boolean }): boole
   }, [mine, on, id]);
   return mine;
 }
+
+const loginLit = createStore('');
+
+/** Lights the login-needs line on the page of device `id` for a moment, as Settings opens there from a finished move. */
+export const lightLoginNeeds = (id: string): void => loginLit.set(id);
+
+/** Whether the login-needs line of device `id` is lit; it goes out after a moment. */
+export function useLitLoginNeeds(id: string): boolean {
+  const on = loginLit.useValue();
+  const mine = on !== '' && on === id;
+  useEffect(() => {
+    if (!mine) return;
+    const t = setTimeout(() => loginLit.get() === on && loginLit.set(''), 2000);
+    return () => clearTimeout(t);
+  }, [mine, on]);
+  return mine;
+}

@@ -1,6 +1,6 @@
 // An agent's row in the sidebar and the rows of one list of them, which a drag reorders, and moves between a workspace's teams.
 import { activityOf, queuedBehind } from '@handline/app-core/shared';
-import { toolName, useNameOf } from '@handline/app-data';
+import { toolName, useNameOf, useRead } from '@handline/app-data';
 import { useMe } from '@handline/app-react';
 import type { AgentView } from '@handline/client';
 import { motion } from 'framer-motion';
@@ -79,6 +79,7 @@ export type Pick = {
  *  with that tool's mark; its chat says what to connect. */
 function AgentRow({ agent, ...row }: { agent: Merged } & Omit<ComponentProps<typeof Row>, 'mark' | 'dim' | 'menu'>) {
   const me = useMe();
+  const moving = !!useRead('workspaces.list', {}).data?.workspaces.find((w) => w.key === agent.workspace)?.moving;
   const act = markActOf(agent, me);
   const dim = useRest(act, agent.cache_until) === 'asleep';
   const tool = agent.needs_login?.vendor;
@@ -89,6 +90,7 @@ function AgentRow({ agent, ...row }: { agent: Merged } & Omit<ComponentProps<typ
   ) : (
     <ActivityIcon act={act} cacheUntil={agent.cache_until} />
   );
+  if (moving) return <Row {...row} menu={false} trail="waits" dim />;
   return <Row {...row} menu={false} mark={mark} dim={dim || !!tool} />;
 }
 

@@ -163,7 +163,7 @@ export function StandingModal({ children }: { children: ReactNode }) {
   );
 }
 
-const widths = { sm: 'max-w-sm', md: 'max-w-md', lg: 'max-w-lg', xl: 'max-w-2xl', wide: 'max-w-5xl' };
+const widths = { sm: 'max-w-sm', md: 'max-w-md', lg: 'max-w-lg', xl: 'max-w-2xl', wide: 'max-w-5xl', window: 'max-w-xl' };
 
 /** The one modal frame: title, optional description, body, footer actions, close button. */
 export function ModalFrame({
@@ -182,6 +182,9 @@ export function ModalFrame({
   footer?: ReactNode;
   children?: ReactNode;
 }) {
+  // The window size has more room around its content: it is read, not filled in.
+  const roomy = size === 'window';
+  const side = roomy ? 'px-7' : 'px-4';
   // On a phone-sized window every modal fills it.
   if (useNarrow())
     return (
@@ -208,7 +211,7 @@ export function ModalFrame({
     <DialogPopup
       className={`flex max-h-full w-full flex-col rounded-md border border-border bg-bg text-fg shadow-popover outline-none transition duration-150 data-[ending-style]:scale-95 data-[ending-style]:opacity-0 data-[starting-style]:scale-95 data-[starting-style]:opacity-0 ${widths[size]}`}
     >
-      <div className="flex items-start gap-2 px-4 pt-4">
+      <div className={`flex items-start gap-2 ${side} ${roomy ? 'pt-6' : 'pt-4'}`}>
         <div className="flex flex-1 flex-col gap-1">
           <Dialog.Title className="text-base font-semibold">{title}</Dialog.Title>
           {description && <Dialog.Description className="text-sm text-muted">{description}</Dialog.Description>}
@@ -220,8 +223,8 @@ export function ModalFrame({
         )}
       </div>
       {/* The body scrolls with its bar showing, its padding inside it, so it scrolls to the frame's edge. */}
-      {children && <ScrollFade className={`scrollbar-auto min-h-0 px-4 pt-3 text-sm ${footer ? '' : 'pb-4'}`}>{children}</ScrollFade>}
-      {footer && <div className="flex flex-wrap justify-end gap-2 p-4">{footer}</div>}
+      {children && <ScrollFade className={`scrollbar-auto min-h-0 pt-3 text-sm ${side} ${footer ? '' : 'pb-4'}`}>{children}</ScrollFade>}
+      {footer && <div className={`flex flex-wrap justify-end gap-2 ${roomy ? 'px-7 pt-7 pb-6' : 'p-4'}`}>{footer}</div>}
       {!footer && !children && <div className="h-4" />}
     </DialogPopup>
   );

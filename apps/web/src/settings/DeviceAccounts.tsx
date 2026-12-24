@@ -15,6 +15,7 @@ import {
 } from '@handline/app-data';
 import { Ellipsis, ExternalLink, KeyRound, LogOut, Plus } from 'lucide-react';
 import { useLost } from '#src/connection/lost.ts';
+import { useLitLoginNeeds } from '#src/settings/data/litDevice.ts';
 import { openSettings } from '#src/settings/open.ts';
 import { isSpare, type DeviceRow } from '#src/settings/data/devices.ts';
 import { Button } from '#src/ui/Button.tsx';
@@ -31,9 +32,13 @@ export function LoginNeeds({ row }: { row: DeviceRow }) {
   const rows = useRequests().turn.flatMap((p) =>
     p.login_need && p.login_need.machine === row.node?.id ? [{ ...p, need: p.login_need }] : [],
   );
+  const lit = useLitLoginNeeds(row.id);
   if (rows.length === 0) return null;
   return (
-    <div className="flex flex-col divide-y divide-border border-y border-border">
+    <div
+      data-login-needs
+      className={`flex flex-col divide-y divide-border border-y border-border transition-colors duration-700 ${lit ? 'bg-warning/15' : ''}`}
+    >
       {rows.map((p) => (
         <NeedLine key={p.id} need={p.need} agents={p.agents?.length ?? 0} />
       ))}

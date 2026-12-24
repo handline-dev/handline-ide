@@ -105,8 +105,11 @@ export function Section({
   marks,
   around,
   add,
+  under,
   children,
 }: {
+  /** Drawn under the heading, before the rows (a move's bar). */
+  under?: ReactNode;
   /** Always shown at the heading's right: the section's most common action (New agent). */
   add?: ReactNode;
   /** Wraps the heading: a right-click menu of what the section names. */
@@ -189,6 +192,7 @@ export function Section({
         />
       )}
       {around ? around(heading) : heading}
+      {under}
       {/* Its rows open and close in the flow, so the sections below move with them. */}
       <AnimatePresence initial={false}>
         {(!folded || shows) && (
