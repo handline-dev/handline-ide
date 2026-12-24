@@ -29,7 +29,7 @@ export function AccountPage() {
     <SettingsPage keep="settings-account" title="Account">
       <div className="flex items-center gap-3">
         <PersonFace name={p.display_name} you here={p.here} />
-        <span className="flex min-w-0 flex-1 flex-col">
+        <span className="flex min-w-0 flex-col">
           <span className="flex items-center gap-1 text-sm font-medium text-fg">
             <span className="truncate">{p.display_name}</span>
             <IconButton label="Edit name and look" onClick={edit}>
@@ -58,6 +58,7 @@ export function AccountPage() {
             </MenuItem>
           </Menu>
         )}
+        <span className="flex-1" />
       </div>
       {p.account && (
         <div className="flex flex-col">

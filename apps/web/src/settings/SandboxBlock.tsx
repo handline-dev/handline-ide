@@ -46,15 +46,16 @@ export function Sandbox({ agent }: { agent: string }) {
               <li key={a.line} className="flex items-center gap-3 border-t border-border px-2 py-2 first:border-t-0">
                 <Icon size={14} className="shrink-0 text-muted" aria-hidden />
                 {a.kind === 'cert' ? (
-                  <span className="min-w-0 flex-1 truncate text-sm text-fg">{words(a)}</span>
+                  <span className="min-w-0 truncate text-sm text-fg">{words(a)}</span>
                 ) : (
-                  <code className="min-w-0 flex-1 truncate font-mono text-sm text-fg">{words(a)}</code>
+                  <code className="min-w-0 truncate font-mono text-sm text-fg">{words(a)}</code>
                 )}
                 {word && <span className="shrink-0 text-xs text-muted">{word}</span>}
                 <span className="shrink-0 text-xs text-muted">allowed {day(`${a.day}T00:00`)}</span>
                 <IconButton label={`Stop allowing ${words(a)}`} disabled={set.isPending} onClick={() => remove(a)}>
                   <X size={14} />
                 </IconButton>
+                <span className="flex-1" />
               </li>
             );
           })}

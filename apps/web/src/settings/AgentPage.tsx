@@ -54,7 +54,7 @@ export function Lessons({ agent, founder = false }: { agent: string; founder?: b
             const drop = () => remove.mutate({ id: l.id });
             return (
               <li key={l.id} className="group flex items-center gap-3 border-t border-border px-2 py-2 first:border-t-0 hover:bg-hover/30">
-                <span className="flex min-w-0 flex-1 flex-col">
+                <span className="flex min-w-0 flex-col">
                   <span className="text-sm text-fg">{l.text}</span>
                   <span className="text-xs text-muted">
                     {l.task != null && <Linked text={founder ? `T${l.task}` : `Sent back on T${l.task}`} />}
@@ -69,6 +69,7 @@ export function Lessons({ agent, founder = false }: { agent: string; founder?: b
                 >
                   <Trash2 size={14} />
                 </IconButton>
+                <span className="flex-1" />
               </li>
             );
           })}

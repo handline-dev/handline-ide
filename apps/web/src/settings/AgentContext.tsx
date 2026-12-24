@@ -97,7 +97,7 @@ export function Memory({ agent }: { agent: string }) {
                 key={n.file}
                 className="group flex items-center gap-3 border-t border-border px-2 py-2 first:border-t-0 hover:bg-hover/30"
               >
-                <span className="flex min-w-0 flex-1 flex-col">
+                <span className="flex min-w-0 flex-col">
                   <span className="text-sm text-fg">{n.name}</span>
                   <span className="line-clamp-2 text-xs text-muted">{n.description || n.body}</span>
                 </span>
@@ -108,6 +108,7 @@ export function Memory({ agent }: { agent: string }) {
                 >
                   <Trash2 size={14} />
                 </IconButton>
+                <span className="flex-1" />
               </li>
             );
           })}

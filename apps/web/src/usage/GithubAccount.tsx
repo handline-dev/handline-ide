@@ -54,7 +54,7 @@ function GithubLine({ machine, name, login }: { machine: string; name: string; l
         <GitHubMark />
       </span>
       <span className={`w-48 shrink-0 truncate ${login ? 'text-fg' : 'text-muted'}`}>{login ?? '—'}</span>
-      <span className="flex min-w-0 flex-1 items-center gap-1.5 truncate text-muted">
+      <span className="flex min-w-0 items-center gap-1.5 truncate text-muted">
         <Laptop size={14} className="shrink-0" />
         {name}
       </span>
@@ -67,6 +67,7 @@ function GithubLine({ machine, name, login }: { machine: string; name: string; l
           Connect
         </Button>
       )}
+      <span className="flex-1" />
     </li>
   );
 }

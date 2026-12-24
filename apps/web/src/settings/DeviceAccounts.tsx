@@ -143,7 +143,6 @@ function AccountLine({
       <ToolLogo tool={a.vendor} size={14} brand />
       <span className="truncate text-sm text-fg">{a.label}</span>
       {plan && <span className="shrink-0 text-xs text-muted capitalize">{plan}</span>}
-      <span className="flex-1" />
       {running ? (
         <span className="flex items-center gap-2 text-sm text-muted">
           <Spinner />
