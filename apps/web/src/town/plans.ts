@@ -1,5 +1,5 @@
-// The roads, by how many large buildings the city has (the HQ counts): a street, a ring, or two rings sharing a straight. A road never
-// ends in the grass: it closes on itself or ends in a roundabout. Every position is in tiles.
+// The roads, by how many large buildings the city has (the HQ counts): one straight street, and from four large buildings on square blocks
+// with straight cross streets. Every road runs out through the lawn to the forest. Every position is in tiles.
 import { BIG_DEPTH, HQ, type Area, type City, type HouseSpot, type Item, type Plan, type Ring } from '#src/town/city.ts';
 
 export const HQ_WIDTH = 6;
@@ -149,9 +149,23 @@ function ringsLayout(big: Item[], small: Item[], count: 1 | 2): Layout {
   for (const r of rings)
     for (let lx = r.x + 10; lx < r.x + r.w - 8; lx += 12) lamps.push({ x: lx, y: r.y + BAND + 0.3 }, { x: lx, y: bottom - BAND + 0.3 });
   const squares = pavings.map((p) => ({ x: p.mid, y: p.promenade.y + 1 }));
+  const W = right + MARGIN;
+  const r0 = rings[0];
+  const P = 1.5;
+  const hr = (y: number) => ({ road: { x: -12, y, w: W + 24, h: ROAD }, band: { x: -12, y: y - P, w: W + 24, h: ROAD + 2 * P } });
+  const top = { road: hr(r0.y + OUTER).road, band: { x: -12, y: r0.y, w: W + 24, h: OUTER + ROAD + P } };
+  const low = hr(r0.y + r0.h - OUTER - ROAD);
+  const cross: { road: Area; band: Area }[] = [];
+  const xs = [r0.x + OUTER, ...rings.map((r) => r.x + r.w - OUTER - ROAD)];
+  for (const x of xs)
+    cross.push({
+      road: { x, y: r0.y + OUTER, w: ROAD, h: r0.h - 2 * OUTER },
+      band: { x: x - P, y: r0.y + OUTER, w: ROAD + 2 * P, h: r0.h - 2 * OUTER },
+    });
   const plan: Plan = {
-    kind: count === 1 ? 'ring' : 'eight',
-    rings,
+    kind: 'street',
+    street: { ...top, extra: [low, ...cross] },
+    rings: [],
     rounds: [],
     zebras,
     paved: pavings.flatMap((p) => p.laid),
@@ -208,11 +222,12 @@ function streetLayout(big: Item[], small: Item[]): Layout {
     return at;
   });
   const east = Math.max(west + 2 * clear + row.span, hx + clear);
-  const { spots, lamps } = rowAt({ big, row, left: west + clear + Math.floor((east - west - 2 * clear - row.span) / 2), crossing: 8 });
-  const road = { x: west, y: 8, w: east - west, h: ROAD };
-  const band = { x: west, y: TOP, w: east - west, h: 6 };
+  const { spots, lamps } = rowAt({ big, row, left: west - 3, crossing: 8 });
+  const W = east + 7;
+  const road = { x: -12, y: 8, w: W + 24, h: ROAD };
+  const band = { x: -12, y: TOP, w: W + 24, h: 6 };
   const zebras = centres.map((cx) => ({ x: cx - 1, y: 8, w: 2, h: ROAD }));
-  const spine: Area[] = [{ x: west + 1, y: TOP, w: east - west - 2, h: 2 }, { x: west + 1, y: 11, w: east - west - 2, h: 1 }, ...zebras];
+  const spine: Area[] = [{ x: 0, y: TOP, w: W, h: 2 }, { x: 0, y: 11, w: W, h: 1 }, ...zebras];
   const paved: Area[] = [];
   const fires: { x: number; y: number }[] = [];
   let site: Area = { x: -20, y: -20, w: SITE_WIDTH, h: SMALL };
@@ -226,10 +241,12 @@ function streetLayout(big: Item[], small: Item[]): Layout {
       else site = { x, y: 14, w, h: SMALL };
     }
   });
+  const sq = { x: east + 1, y: 14 };
+  paved.push({ x: sq.x - 5, y: 12, w: 10, h: 6 });
   const bottom = 22;
   spine.push(...paved);
-  for (let lx = west + 8; lx < east - 4; lx += 10) lamps.push({ x: lx, y: 11.5 });
-  const rounds = [west, east].map((x, i) => ({ x, y: 9.5, r: ROUND_R, island: i ? ('clock' as const) : ('fountain' as const) }));
+  for (let lx = 6; lx < sq.x - 7; lx += 10) lamps.push({ x: lx, y: 11.5 });
+  const rounds: Plan['rounds'] = [];
   const plan: Plan = {
     kind: 'street',
     rings: [],
@@ -238,13 +255,13 @@ function streetLayout(big: Item[], small: Item[]): Layout {
     zebras,
     paved,
     promenades: [],
-    squares: [],
+    squares: [sq],
     fires,
-    keepOut: [band, ...rounds.map((r) => ({ x: r.x - r.r, y: r.y - r.r, w: 2 * r.r, h: 2 * r.r }))],
+    keepOut: [band],
     lamps,
     cars: 0,
   };
-  return { spots, city: { w: east + 7, h: bottom + 7, site, spine, fountains: [], fire: { x: -9, y: -9 }, plan } };
+  return { spots, city: { w: W, h: bottom + 7, site, spine, fountains: [{ ...sq, r: FOUNTAIN_R }], fire: { x: -9, y: -9 }, plan } };
 }
 
 /** The roads for these houses and where each of theirs stands on them; `working` is how many agents are at work, as many as there are cars. */

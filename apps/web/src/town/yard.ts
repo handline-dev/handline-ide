@@ -45,8 +45,8 @@ const LOW = ['grass', 'grass_large', 'flower_yellowA', 'grass', 'flower_redA', '
 /** A number from a spot, the same every time, so a piece keeps its colour as the office is drawn again. */
 const hash = (x: number, z: number) => Math.abs(Math.sin(x * 12.9898 + z * 78.233) * 43758.5453) % 1;
 
-/** `room` with its grounds, `yard` set so the picture takes them in. */
-export function yardOf<R extends Room>(room: R): R {
+/** `room` with its grounds, `yard` set so the picture takes them in; nothing stands on `clear`, the roads running out through it, in metres. */
+export function yardOf<R extends Room>(room: R, clear: { x: number; z: number; w: number; d: number }[] = []): R {
   const { blocks, put } = pen();
   const { w, d } = room;
   // The same office always gets the same grounds: a random walk seeded by its size.
@@ -59,7 +59,8 @@ export function yardOf<R extends Room>(room: R): R {
       const inside = x > -gap && x < w + gap && z > -gap && z < d + gap;
       // Nothing tall before the front wall, where it would stand over the room.
       const out = x < -REACH || x > w + REACH || z < -REACH || z > d + REACH;
-      if (inside || out || (!front && z > d - 0.5)) continue;
+      const onRoad = clear.some((c) => x > c.x && x < c.x + c.w && z > c.z && z < c.z + c.d);
+      if (inside || out || onRoad || (!front && z > d - 0.5)) continue;
       if (placed.some(([px, pz, r]) => Math.hypot(px - x, pz - z) < r + room)) continue;
       placed.push([x, z, room]);
       return [x, z];

@@ -75,7 +75,7 @@ export type Plan = {
   /** The road loops: one for a ring, two side by side for an eight. */
   rings: Ring[];
   /** The street: its road, and the pavement band round it. */
-  street?: { road: Area; band: Area };
+  street?: { road: Area; band: Area; extra?: { road: Area; band: Area }[] };
   /** Roundabouts: centre, the radius of the road's outer edge, and what stands on the island. */
   rounds: { x: number; y: number; r: number; island: 'fountain' | 'clock' }[];
   zebras: Area[];

@@ -55,17 +55,21 @@ describe('the roads', () => {
     expect([kindOf(0, 3), kindOf(2, 3), kindOf(3, 3), kindOf(7, 3), kindOf(8, 3), kindOf(11, 3)]).toEqual([
       'street',
       'street',
-      'ring',
-      'ring',
-      'eight',
-      'eight',
+      'street',
+      'street',
+      'street',
+      'street',
     ]);
   });
 
-  it('close on themselves or end in a roundabout, never in the grass', () => {
-    expect(cityOf(housesOf([2, 3])).plan.rounds).toHaveLength(2);
-    expect(cityOf(housesOf([4, 3])).plan.rings).toHaveLength(1);
-    expect(cityOf(housesOf([9, 3])).plan.rings).toHaveLength(2);
+  it('run straight out through the lawn to the forest, with no ring or roundabout', () => {
+    for (const bigs of [2, 4, 9]) {
+      const { plan, w } = cityOf(housesOf([bigs, 3]));
+      expect([plan.rings.length, plan.rounds.length]).toEqual([0, 0]);
+      expect(plan.street!.road.x).toBeLessThan(0);
+      expect(plan.street!.road.x + plan.street!.road.w).toBeGreaterThan(w);
+    }
+    expect(cityOf(housesOf([4, 3])).plan.street!.extra).toHaveLength(3);
   });
 
   it('keep every house off them and give every door a way onto the paving', () => {

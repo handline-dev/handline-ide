@@ -135,9 +135,16 @@ function ringsGround(put: Put, { rings, cars }: Plan, h: Helpers) {
 
 function streetGround(put: Put, plan: Plan, h: Helpers) {
   const { road, band } = plan.street!;
-  rect(put, band, { top: T_PAVE, look: PAVE });
-  rect(put, road, { top: T_KERB, look: STONE });
-  rect(put, { ...road, y: road.y + EDGE, h: road.h - 2 * EDGE }, { top: T_ROAD, look: ASPHALT });
+  const extra = plan.street!.extra ?? [];
+  for (const e of [{ road, band }, ...extra]) rect(put, e.band, { top: T_PAVE, look: PAVE });
+  for (const e of [{ road, band }, ...extra]) rect(put, e.road, { top: T_KERB, look: STONE });
+  for (const e of [{ road, band }, ...extra]) {
+    const v = e.road.h > e.road.w;
+    rect(put, v ? { ...e.road, x: e.road.x + EDGE, w: e.road.w - 2 * EDGE } : { ...e.road, y: e.road.y + EDGE, h: e.road.h - 2 * EDGE }, {
+      top: T_ROAD,
+      look: ASPHALT,
+    });
+  }
   const cz = (road.y + road.h / 2) * U;
   const far = (x: number) => plan.rounds.some((r) => Math.abs(x - r.x * U) < (r.r + 0.6) * U);
   for (let x = (road.x + 2) * U; x < (road.x + road.w - 2) * U; x += 1.2)
@@ -150,12 +157,12 @@ function streetGround(put: Put, plan: Plan, h: Helpers) {
     disc(put, { ...r, r: isle }, { top: T_LAWN, look: r.island === 'fountain' ? PAVE : LAWN });
   }
   // The cars: one on the way round each roundabout, the rest spread along the street in its two lanes.
-  const rm = ((plan.rounds[0].r + 2.7) / 2) * U;
+  const rm = (((plan.rounds[0]?.r ?? 5) + 2.7) / 2) * U;
   plan.rounds.forEach((r, i) => {
     const a = (i * Math.PI) / 2 - Math.PI / 2;
     carOn({ h, put }, { x: r.x * U + rm * Math.cos(a), z: r.y * U + rm * Math.sin(a), tx: -Math.sin(a), tz: Math.cos(a) }, { i: i + 1 });
   });
-  const along = Math.max(1, plan.cars - 2);
+  const along = Math.max(1, plan.cars);
   for (let i = 0; i < along; i++) {
     const x = (road.x + 8 + ((road.w - 16) * (i + 0.5)) / along) * U;
     carOn({ h, put }, { x, z: (road.y + (i % 2 ? 0.8 : 2.3)) * U, tx: 1, tz: 0 }, { i, back: i % 2 === 1 });

@@ -9,7 +9,7 @@ import { groundOf, PACE } from '#src/town/ground.ts';
 import type { Box } from '#src/town/people.ts';
 import { DOOR, type Block } from '#src/town/room.ts';
 import { footprints, metaOf } from '#src/town/scene3d.ts';
-import { cityRoom, type CityRoom, type Door, type Live } from '#src/town/street.ts';
+import { cityRoom, U, type CityRoom, type Door, type Live } from '#src/town/street.ts';
 import { floorOf, nearestFree } from '#src/town/walk.ts';
 import { viewOf, type View } from '#src/town/view.ts';
 import { yardOf } from '#src/town/yard.ts';
@@ -65,7 +65,10 @@ export function useCity(city: City, live: Live): Town {
 }
 
 function townOf(city: City, live: Live): Town {
-  const built = yardOf(cityRoom(city, live));
+  const { street } = city.plan;
+  const roads = street ? [street, ...(street.extra ?? [])] : [];
+  const clear = roads.map(({ band: b }) => ({ x: b.x * U, z: b.y * U, w: b.w * U, d: b.h * U }));
+  const built = yardOf(cityRoom(city, live), clear);
   const room: CityRoom = { ...built, eyes: [0, built.w] };
   const { meta } = metaOf(room.blocks);
   const solid = footprints(room.blocks);
