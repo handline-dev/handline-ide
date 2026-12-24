@@ -6,6 +6,7 @@ const { getDefaultConfig } = require('expo/metro-config');
 const root = path.resolve(__dirname, '../..');
 const config = getDefaultConfig(__dirname);
 config.watchFolders = [root];
+config.resolver.assetExts = [...config.resolver.assetExts, 'html']; // the Town page is a bundled asset
 config.resolver.nodeModulesPaths = [path.resolve(__dirname, 'node_modules'), path.resolve(root, 'node_modules')];
 const single = new Set(['react', 'react-native', '@tanstack/react-query']);
 const base = config.resolver.resolveRequest;

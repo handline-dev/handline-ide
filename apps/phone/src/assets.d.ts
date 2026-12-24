@@ -6,3 +6,7 @@ declare module '*.png' {
 interface NodeRequire {
   context(folder: string, deep: boolean, names: RegExp): { (name: string): number; keys(): string[] };
 }
+declare module '*.html' {
+  const asset: number;
+  export default asset;
+}
