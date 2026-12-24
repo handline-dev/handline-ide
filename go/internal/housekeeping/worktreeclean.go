@@ -21,7 +21,9 @@ const (
 
 // WorktreeClean removes, on this machine, the worktrees nobody needs that hold nothing worktreeprune.WhyKept would keep (uncommitted or
 // untracked files, commits not landed, a lock, another agent working there): the folder and the row of one whose holder agent is gone,
-// and only the folder of an idle temp's, which the pool makes again at the same path when the temp wakes. A pinned folder stays.
+// and only the folder of an idle temp's, which the pool makes again at the same path when the temp wakes; and the folder and the row of
+// one nobody holds (an adopted side worktree) unused for TempIdle. A branch counts as landed also when the task board says so
+// (worktreeprune.Landings). A pinned folder stays.
 type WorktreeClean struct {
 	Log     func(string)
 	checked int64
@@ -37,11 +39,15 @@ func (c *WorktreeClean) Check(q db.Q, now int64) error {
 	if err != nil {
 		return err
 	}
+	record, err := worktreeprune.LoadLandings(q)
+	if err != nil {
+		return err
+	}
 	for _, s := range spares {
 		if gitrun.Elsewhere(s.Path) {
 			continue
 		}
-		if err := c.clean(q, s); err != nil {
+		if err := c.clean(q, s, record); err != nil {
 			return err
 		}
 	}
@@ -49,7 +55,7 @@ func (c *WorktreeClean) Check(q db.Q, now int64) error {
 }
 
 // clean removes s's folder when nothing keeps it, and the row of a gone holder's.
-func (c *WorktreeClean) clean(q db.Q, s team.SpareWorktree) error {
+func (c *WorktreeClean) clean(q db.Q, s team.SpareWorktree, record *worktreeprune.Landings) error {
 	if _, err := os.Stat(s.Path); os.IsNotExist(err) {
 		if !s.Gone {
 			return nil
@@ -66,7 +72,7 @@ func (c *WorktreeClean) clean(q db.Q, s team.SpareWorktree) error {
 	if err != nil {
 		return err
 	}
-	why := worktreeprune.WhyKept(wt, others, "")
+	why := worktreeprune.WhyKeptBy(wt, others, "", record)
 	if why == worktreeprune.OnNoBranch {
 		why = worktreeprune.DetachedWork(s.Path)
 	}
@@ -87,6 +93,10 @@ func (c *WorktreeClean) clean(q db.Q, s team.SpareWorktree) error {
 func (c *WorktreeClean) forget(q db.Q, s team.SpareWorktree) error {
 	if err := worktreepool.Forget(q, s.Path); err != nil {
 		return err
+	}
+	if s.Holder == "" {
+		c.Log(fmt.Sprintf("worktree clean: removed %s, nobody holds it", s.Path))
+		return nil
 	}
 	c.Log(fmt.Sprintf("worktree clean: removed %s, its agent is gone", s.Path))
 	return nil

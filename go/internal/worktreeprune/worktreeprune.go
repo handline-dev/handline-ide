@@ -123,6 +123,11 @@ func recorded(q db.Q, query sqltext.SQL, each func(agent, path string), args ...
 // WhyKept is why the worktree stays, "" when it may be removed. agents are the paths agents work in (AgentWorktrees), here the
 // worktree this runs from ("" for none).
 func WhyKept(wt Worktree, agents map[string]bool, here string) string {
+	return WhyKeptBy(wt, agents, here, nil)
+}
+
+// WhyKeptBy is WhyKept that also counts a branch as landed when the task board says so (Landings; nil for none).
+func WhyKeptBy(wt Worktree, agents map[string]bool, here string, record *Landings) string {
 	path := Real(wt.Path)
 	switch {
 	case wt.Bare || wt.Prunable:
@@ -140,7 +145,7 @@ func WhyKept(wt Worktree, agents map[string]bool, here string) string {
 	if wt.Branch == base.Branch {
 		return base.Branch
 	}
-	if !Landed(base, wt.Path, "refs/heads/"+wt.Branch) {
+	if !Landed(base, wt.Path, "refs/heads/"+wt.Branch) && !record.Has(base, wt.Path, headOf(wt.Path)) {
 		return wt.Branch + notMerged + base.Branch
 	}
 	if st := gitrun.Run(wt.Path, "status", "--porcelain"); st.RC != 0 || strings.TrimSpace(st.Stdout) != "" {

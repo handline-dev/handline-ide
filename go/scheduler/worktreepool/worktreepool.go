@@ -396,8 +396,8 @@ func Pin(q db.Q, desk, who string) error {
 }
 
 // Adopt makes every worktree of repo under its worktree folders a desk, as it is (no rename: a session may resume in it). One an agent
-// records as its worktree is held by that agent, and its branch becomes the agent's; one no agent records (the founder's own, a retired
-// agent's) is pinned to the founder, who lets it go with hl desk unpin. repo is on the machine of agent's project.
+// records as its worktree is held by that agent, and its branch becomes the agent's; one no agent records (a side worktree, a retired
+// agent's) has no holder and no pin, so the worktree clean removes it once it is done with. Only hl desk pin keeps a folder for the founder. repo is on the machine of agent's project.
 func (p *Pool) Adopt(agent, repo string) (added int, err error) {
 	w, why := p.disk(agent)
 	if why != "" {
@@ -425,12 +425,9 @@ func (p *Pool) Adopt(agent, repo string) (added int, err error) {
 		if err := w.err(); err != nil {
 			return added, err
 		}
-		holder, pin := owners[path], ""
-		if holder == "" {
-			pin = Founder
-		}
-		res, err := p.DB.Exec("INSERT INTO worktree_folders(path, repo, holder, last_agent, last_used, pinned_to) VALUES(?,?,?,?,?,?) "+
-			"ON CONFLICT(path) DO NOTHING", path, repo, nullStr(holder), nullStr(holder), p.now(), nullStr(pin))
+		holder := owners[path]
+		res, err := p.DB.Exec("INSERT INTO worktree_folders(path, repo, holder, last_agent, last_used) VALUES(?,?,?,?,?) "+
+			"ON CONFLICT(path) DO NOTHING", path, repo, nullStr(holder), nullStr(holder), p.now())
 		if err != nil {
 			return added, err
 		}

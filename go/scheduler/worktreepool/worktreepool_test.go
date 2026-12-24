@@ -235,8 +235,8 @@ func TestAdoptKeepsTheOldFoldersAsTheyAreHeldByTheirAgents(t *testing.T) {
 		r.db.QueryRow("SELECT pinned_to FROM worktree_folders WHERE path = ?", path).Scan(&p)
 		return p.String
 	}
-	if pin(mine) != Founder || pin(old) != "" {
-		t.Fatalf("pins: unrecorded %q, held %q", pin(mine), pin(old))
+	if pin(mine) != "" || pin(old) != "" || r.holder(mine) != "" {
+		t.Fatalf("an unrecorded folder is neither held nor pinned: pins %q and %q, holder %q", pin(mine), pin(old), r.holder(mine))
 	}
 	if got := r.take("bob"); got.Path == mine {
 		t.Fatalf("bob was given someone's folder: %+v", got)

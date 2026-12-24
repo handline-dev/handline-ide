@@ -52,7 +52,7 @@ func TestTheWorktreeCleanRemovesOnlyWhatNobodyNeeds(t *testing.T) {
 	add := func(name, holder, pin string) {
 		wts[name] = filepath.Join(root, name)
 		git(main, "worktree", "add", "-q", "-b", name, wts[name])
-		storetest.Exec(t, q, "INSERT INTO worktree_folders(path, repo, holder, pinned_to) VALUES(?, ?, ?, NULLIF(?, ''))", wts[name], main, holder, pin)
+		storetest.Exec(t, q, "INSERT INTO worktree_folders(path, repo, holder, pinned_to) VALUES(?, ?, NULLIF(?, ''), NULLIF(?, ''))", wts[name], main, holder, pin)
 	}
 	add("gone-landed", "a99", "")
 	add("gone-rebased", "a99", "")
@@ -66,6 +66,47 @@ func TestTheWorktreeCleanRemovesOnlyWhatNobodyNeeds(t *testing.T) {
 	add("temp-hired", "a4", "")
 	add("temp-open", "a6", "")
 	add("own-agent", "a1", "")
+	add("free-idle", "", "")
+	add("free-recent", "", "")
+	add("free-pinned", "", "founder")
+	add("free-ahead", "", "")
+	add("free-folded", "", "")
+	add("free-folded-partly", "", "")
+	add("free-discarded", "", "")
+	add("free-open", "", "")
+	storetest.Exec(t, q, "UPDATE worktree_folders SET last_used = ? WHERE holder IS NULL AND path NOT LIKE '%free-recent'", now-2*TempIdle)
+	storetest.Exec(t, q, "UPDATE worktree_folders SET last_used = ? WHERE path LIKE '%free-recent'", now-3600)
+	// a task's branch the lander folded: its work is on main under other content, with the same author, date and subject
+	const when = "2020-01-02T03:04:05Z"
+	branchWork := func(name, file string) string {
+		write(filepath.Join(wts[name], file), "branch")
+		git(wts[name], "add", file)
+		git(wts[name], "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--date", when, "-m", "work of "+name)
+		return git(wts[name], "rev-parse", "HEAD")
+	}
+	foldOnMain := func(name, file string) {
+		write(filepath.Join(main, file), "folded")
+		git(main, "add", file)
+		git(main, "commit", "-q", "--date", when, "-m", "work of "+name)
+	}
+	task := func(id int, name, tip string, evidence, discarded string, commits ...string) {
+		storetest.Exec(t, q, "INSERT INTO tasks(id, title, owner, opened_by, created_at, done_evidence, discarded_by) VALUES(?, 't', 'core', 'core', 0, NULLIF(?, ''), NULLIF(?, ''))", id, evidence, discarded)
+		storetest.Exec(t, q, "INSERT INTO task_branches(task_id, repo, branch, tip, at) VALUES(?, ?, ?, ?, 0)", id, main, name, tip)
+		for _, sha := range commits {
+			storetest.Exec(t, q, "INSERT INTO task_change_commits(task_id, sha, author_date, author_email, subject) VALUES(?, ?, ?, 't@t', ?)",
+				id, sha, 1577934245, "work of "+name)
+		}
+	}
+	sha := branchWork("free-folded", "fo.txt")
+	foldOnMain("free-folded", "fo.txt")
+	task(1, "free-folded", sha, "landed", "", sha)
+	sha = branchWork("free-folded-partly", "fp.txt")
+	task(2, "free-folded-partly", sha, "landed", "", sha, "0000000000000000000000000000000000000000")
+	sha = branchWork("free-discarded", "di.txt")
+	task(3, "free-discarded", sha, "", "core")
+	sha = branchWork("free-open", "op.txt")
+	task(4, "free-open", sha, "", "", sha)
+	branchWork("free-ahead", "ah.txt")
 	write(filepath.Join(wts["gone-rebased"], "f.txt"), "x")
 	git(wts["gone-rebased"], "add", "f.txt")
 	git(wts["gone-rebased"], "commit", "-q", "-m", "work")
@@ -86,7 +127,9 @@ func TestTheWorktreeCleanRemovesOnlyWhatNobodyNeeds(t *testing.T) {
 		"gone-landed": {false, false}, "gone-rebased": {false, false}, "gone-missing": {false, false},
 		"gone-ahead": {true, true}, "gone-untracked": {true, true}, "gone-pinned": {true, true}, "gone-locked": {true, true},
 		"gone-worked-in": {true, true}, "temp-idle": {false, true}, "temp-recent": {true, true}, "temp-hired": {true, true}, "temp-open": {true, true},
-		"own-agent": {true, true},
+		"own-agent": {true, true}, "free-idle": {false, false}, "free-recent": {true, true}, "free-pinned": {true, true},
+		"free-ahead": {true, true}, "free-folded": {false, false}, "free-folded-partly": {true, true}, "free-discarded": {false, false},
+		"free-open": {true, true},
 	} {
 		path := filepath.Join(root, name)
 		_, err := os.Stat(path)
