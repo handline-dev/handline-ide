@@ -3,6 +3,8 @@
 import { useEffect, useEffectEvent, useState, type RefObject } from 'react';
 import { pannedTo } from '#src/town/arrangePan.ts';
 import { notMine, type Founder } from '#src/town/founder.tsx';
+import type { Crowd } from '#src/town/crowd.ts';
+import { following, useFollowing } from '#src/town/following.ts';
 import { cancelFrame, requestFrame } from '#src/town/frames.ts';
 import type { Pair } from '#src/town/zoom.ts';
 import { pastSlop } from '#src/ui/dragSlop.ts';
@@ -10,10 +12,17 @@ import { pastSlop } from '#src/ui/dragSlop.ts';
 type Ground = Parameters<typeof pannedTo>[0]['ground'];
 
 /** The floor point the view holds while looked away from the founder (null on the founder), and who follows it. */
-export type Look = { hold: () => Pair | null; subscribe: (l: () => void) => () => void };
+export type Look = {
+  hold: () => Pair | null;
+  subscribe: (l: () => void) => () => void;
+  /** The view follows the floor point `at` gives, easing after it, till the founder moves or drags the view; null stops it. */
+  follow: (at: (() => Pair | null) | null, over?: () => void) => void;
+};
 
 /** How long the view takes to come most of the way back to the founder, in seconds. */
 const BACK_S = 0.07;
+/** How long the view takes to come most of the way to what it follows, in seconds. */
+const CHASE_S = 0.35;
 /** Nearer the founder than this, in metres (under a screen pixel), the view is back on it. */
 const BACK_NEAR = 0.02;
 
@@ -24,13 +33,27 @@ export function backStep(hold: Pair, me: Pair, dt: number): Pair | null {
   return Math.hypot(me[0] - next[0], me[1] - next[1]) < BACK_NEAR ? null : next;
 }
 
+/** Where the view chasing `goal` from `from` is `dt` seconds on. */
+export function chaseStep(from: Pair, goal: Pair, dt: number): Pair {
+  const k = 1 - Math.exp(-dt / CHASE_S);
+  return [from[0] + (goal[0] - from[0]) * k, from[1] + (goal[1] - from[1]) * k];
+}
+
 /** Presses on these are theirs: a sign, a button, a window over the town. */
 const OWN_PRESS = 'button, a, [role="button"], [role="menu"], [data-no-walk]';
 
 /** The view's hold, the founder at `me()`. */
 function lookOf(me: () => Pair | null) {
   const all = new Set<() => void>();
-  const s = { hold: null as Pair | null, from: null as Pair | null, frame: 0, last: 0 };
+  const s = {
+    hold: null as Pair | null,
+    from: null as Pair | null,
+    frame: 0,
+    last: 0,
+    goal: null as (() => Pair | null) | null,
+    over: null as (() => void) | null,
+    left: null as Pair | null,
+  };
   const put = (hold: Pair | null) => {
     if (hold === s.hold) return;
     s.hold = hold;
@@ -39,6 +62,19 @@ function lookOf(me: () => Pair | null) {
   const still = () => {
     cancelFrame(s.frame);
     s.frame = 0;
+    s.goal = null;
+    const over = s.over;
+    s.over = null;
+    over?.();
+  };
+  const chase = (now: number) => {
+    const goal = s.goal?.();
+    if (!goal) return void (s.frame = 0);
+    const from = s.hold ?? me() ?? goal;
+    const dt = Math.min(0.1, Math.max(0, (now - s.last) / 1000));
+    s.last = now;
+    put(chaseStep(from, goal, dt));
+    s.frame = requestFrame(chase);
   };
   const tick = (now: number) => {
     s.frame = 0;
@@ -51,6 +87,23 @@ function lookOf(me: () => Pair | null) {
   };
   const look: Look = {
     hold: () => s.hold,
+    follow: (at, over) => {
+      if (at) s.over = null;
+      still();
+      s.over = over ?? null;
+      s.from = null;
+      if (!at) {
+        if (s.hold) {
+          s.last = performance.now();
+          s.frame = requestFrame(tick);
+        }
+        return;
+      }
+      s.goal = at;
+      s.left = me();
+      s.last = performance.now();
+      s.frame = requestFrame(chase);
+    },
     subscribe: (l) => {
       all.add(l);
       return () => void all.delete(l);
@@ -72,6 +125,8 @@ function lookOf(me: () => Pair | null) {
     /** The founder moved off where it stood when let go: the view glides back to it. */
     heard: () => {
       const at = me();
+      // The founder walked off while the view followed someone: the view comes back.
+      if (s.goal && s.left && at && (at[0] !== s.left[0] || at[1] !== s.left[1])) return look.follow(null);
       if (!s.hold || !s.from || s.frame || (at && at[0] === s.from[0] && at[1] === s.from[1])) return;
       s.from = null;
       s.last = performance.now();
@@ -166,4 +221,16 @@ export function useLookAround({
     };
   }, [pane, founder, on, l]);
   return l.look;
+}
+
+/** Points `look` at the person followed, walking (`crowd`) or at their seat, till the founder moves or drags the view. */
+export function useFollowView(look: Look, crowd: Crowd) {
+  const followed = useFollowing();
+  useEffect(() => {
+    if (!followed) return look.follow(null);
+    look.follow(
+      () => crowd.get().get(followed)?.at ?? crowd.stage()?.seats.get(followed)?.at ?? null,
+      () => following.set(null),
+    );
+  }, [followed, look, crowd]);
 }

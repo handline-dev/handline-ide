@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { backStep } from '#src/town/lookAround.ts';
+import { backStep, chaseStep } from '#src/town/lookAround.ts';
 import type { Pair } from '#src/town/zoom.ts';
 
 describe('backStep', () => {
@@ -24,5 +24,20 @@ describe('backStep', () => {
       frames++;
     }
     expect(frames).toBeLessThan(42);
+  });
+});
+
+describe('chaseStep', () => {
+  it('moves the view part of the way to what it follows each frame', () => {
+    const [x, z] = chaseStep([0, 0], [10, 4], 1 / 60);
+    expect(x).toBeGreaterThan(0);
+    expect(x).toBeLessThan(10);
+    expect(z / x).toBeCloseTo(0.4);
+  });
+
+  it('keeps up with someone walking away', () => {
+    let hold: Pair = [0, 0];
+    for (let frame = 0; frame < 600; frame++) hold = chaseStep(hold, [frame / 60, 0], 1 / 60);
+    expect(10 - hold[0]).toBeLessThan(1);
   });
 });

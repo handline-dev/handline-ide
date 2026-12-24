@@ -57,7 +57,7 @@ import type { Office as KeptOffice } from '@handline/client';
 import { useHello } from '@handline/app-react';
 import { pressOf, useArrange, useArrangeKeys, type Held } from '#src/town/useArrange.ts';
 import { usePan } from '#src/town/arrangePan.ts';
-import { useLookAround } from '#src/town/lookAround.ts';
+import { useFollowView, useLookAround } from '#src/town/lookAround.ts';
 import { useSize } from '#src/ui/useSize.ts';
 
 /** No piece off from where it is drawn. */
@@ -268,12 +268,10 @@ function InRoom({
   );
   const founder = useWalker(walk, kept, (at, dir, me) => {
     // A key pushing into the founder's own chair sits it down there, in from the square it stands on.
-    const { mine } = drawn.cast;
-    const tile = drawn.ground.tile;
+    const [{ mine }, { tile }] = [drawn.cast, drawn.ground];
     if (mine && tile && pushesInto({ tile, at, dir, seat: mine.seat })) return me.sit(mine.seat, at, mine.down ? 'down' : 'up');
-    const [[x, z], [, dz]] = [at, dir];
-    const entry = drawn.ground.entry;
-    if (!swing && dz > 0 && Math.abs(x - entry[0]) < 0.35 && z >= entry[1] - 0.01) setSwing({ way: 'open', from: [x, z], out: true });
+    const [[x, z], [, dz], [ex, ez]] = [at, dir, drawn.ground.entry];
+    if (!swing && dz > 0 && Math.abs(x - ex) < 0.35 && z >= ez - 0.01) setSwing({ way: 'open', from: [x, z], out: true });
   });
   useTownKeys(null, { find: openPalette, toggle: () => spot === undefined && toggle(), step: (dir) => spot === undefined && step(dir) });
   // In an example office what is lit is brought up close, and the tour's camera eases from stop to stop (tourView.ts).
@@ -295,6 +293,8 @@ function InRoom({
     on: !editing && !demo,
     view: () => ({ ground: drawn.ground, scale, size: [drawn.plan.frame.w, drawn.plan.frame.d] }),
   });
+  // A person followed (following.ts): the view eases after it, walking or at its seat, till the founder moves or drags the view.
+  useFollowView(look, crowd);
   // Fit: the whole room in the pane round what the view holds, the founder or, arranged, the floor point it was moved to.
   const fitAll = () => {
     const at = hold ?? look.hold() ?? founder.get()?.at ?? drawn.ground.entry;
