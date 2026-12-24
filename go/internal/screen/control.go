@@ -49,11 +49,10 @@ func (g *grants) has(agent string, w Window) bool {
 	return slices.Contains(g.held[agent], grant{w.Bundle, w.PID})
 }
 
-// EndControl ends agent's one-off control grants.
+// EndControl ends agent's control of its window, as its turn ends: its one-off grants, and the watches of the window.
 func (e *Env) EndControl(agent string) {
-	e.grants.mu.Lock()
-	defer e.grants.mu.Unlock()
-	delete(e.grants.held, agent)
+	e.Revoke(agent)
+	e.endWatches(agent)
 }
 
 // AllowControl is nil when agent may click, type and press keys in w: refused for an app that is never driven, allowed by an always

@@ -481,11 +481,13 @@ func (d *Daemon) nodesChanged() {
 // screenEnv is the one Env of hl screen: the grants it keeps for an agent's turn are told its end (hooks.Recorder.TurnEnded).
 func (d *Daemon) screenEnv() *screen.Env {
 	d.screenOnce.Do(func() {
-		d.screenControl = &screen.Env{DB: d.db, Home: d.cfg.Home, Helper: &d.helper, Captured: d.screens.Captured, Ask: d.askCapture,
+		d.screenControl = &screen.Env{DB: d.db, Home: d.cfg.Home, Helper: &d.helper, Captured: func(agent, app, title string) { d.screens.Captured(agent, app, title) }, Ask: d.askCapture,
 			Emit: func(topic, typ string, data map[string]any) error {
 				_, err := d.hub.Append(stream.Entry{Topic: topic, Type: typ, Data: data})
 				return err
-			}}
+			},
+			Held:  func(agent string) string { return d.screens.HolderOf(agent, screenpipe.Window) },
+			Acted: func(agent, act string, box map[string]any) { d.screens.Acted(agent, act, box) }}
 	})
 	return d.screenControl
 }

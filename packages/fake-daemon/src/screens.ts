@@ -45,8 +45,7 @@ export class FakeScreens {
   }): unknown {
     const agent = String(p.agent);
     const source = String(p.source);
-    const closing = method === 'screen.close' && source === 'window'; // a window has no pictures: only a close names it
-    if (source !== 'browser' && source !== 'sim' && !closing) throw badRequest('source is browser or sim', 'source');
+    if (source !== 'browser' && source !== 'sim' && source !== 'window') throw badRequest('source is browser, sim or window', 'source');
     const key = `${agent}/${source}`;
     const holder = () => this.holders.get(key) ?? { kind: 'agent' as const, name: agent, since: null };
     const tell = () => this.send(key, 'screen_holder', { agent, source, holder: holder() });

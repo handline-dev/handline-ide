@@ -2,10 +2,12 @@ package daemon
 
 import (
 	"database/sql"
+	"errors"
 	"sync"
 
 	"github.com/handline/handline/go/agentctl/term"
 	"github.com/handline/handline/go/internal/browser"
+	"github.com/handline/handline/go/internal/screen"
 	"github.com/handline/handline/go/internal/screenpipe"
 	"github.com/handline/handline/go/internal/sim"
 	"github.com/handline/handline/go/internal/webtab"
@@ -40,9 +42,11 @@ func (d *Daemon) screenHub() *screenpipe.Hub {
 		}
 		return own(agent, source)
 	}
-	h.Open = screenpipe.ByKind(map[string]screenpipe.Opener{"browser": pages, sim.Source: sim.Opener(d.cfg.Home)})
+	windows := windowOpener(d.screenEnv())
+	h.Open = screenpipe.ByKind(map[string]screenpipe.Opener{"browser": pages, sim.Source: sim.Opener(d.cfg.Home), screenpipe.Window: windows})
 	h.Shut = shutter(d.cfg.Home, d.webtabs.Release)
-	h.Own = screenpipe.ByKind(map[string]screenpipe.Opener{"browser": own, sim.Source: sim.Opener(d.cfg.Home)})
+	h.Own = screenpipe.ByKind(map[string]screenpipe.Opener{"browser": own, sim.Source: sim.Opener(d.cfg.Home), screenpipe.Window: windows})
+	h.Revoke = func(agent string) { d.screenEnv().Revoke(agent) }
 	h.WebTab = func(agent string) string { return d.webtabs.Tab(agent) }
 	h.WebTabOn = func(agent string) string { return d.webtabs.TabOn(agent) }
 	h.About = d.screenAbout
@@ -146,3 +150,45 @@ func (d *Daemon) pageGivenBack(agent, name string) {
 		d.cfg.Log("  screen: giving %s its page tasks back: %v", agent, err)
 	}
 }
+
+// windowOpener is the native window an agent controls, as pictures; an agent that controls none has no window to watch.
+func windowOpener(env *screen.Env) screenpipe.Opener {
+	return func(agent, _ string) (screenpipe.Source, error) { return &windowSource{env: env, agent: agent}, nil }
+}
+
+// windowSource is an agent's controlled window (hl screen) as pictures. A person takes it over to end the agent's control of it, and
+// types and clicks in the app itself: it takes no input here.
+type windowSource struct {
+	env   *screen.Env
+	agent string
+
+	mu   sync.Mutex
+	stop func()
+}
+
+func (s *windowSource) Start(frame func(screenpipe.Frame), ended func()) error {
+	stop, err := s.env.Watch(s.agent, func(jpeg []byte, width, height int) {
+		frame(screenpipe.Frame{JPEG: jpeg, Width: width, Height: height})
+	}, ended)
+	if err != nil {
+		return err
+	}
+	s.mu.Lock()
+	s.stop = stop
+	s.mu.Unlock()
+	return nil
+}
+
+func (s *windowSource) Stop() {
+	s.mu.Lock()
+	stop := s.stop
+	s.stop = nil
+	s.mu.Unlock()
+	if stop != nil {
+		stop()
+	}
+}
+
+func (s *windowSource) Input(screenpipe.Input) error { return errors.New("a window is used in its own app") }
+
+func (s *windowSource) Release() error { return nil }

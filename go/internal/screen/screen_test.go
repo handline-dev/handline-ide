@@ -75,6 +75,8 @@ type fakeHelper struct {
 	// tree is the tree text the helper reads now; an act changes it to treeAfter.
 	tree, treeAfter string
 	noop            bool
+	// frame is the box an act answers for its element.
+	frame map[string]any
 }
 
 func (f *fakeHelper) Call(method string, params map[string]any) (json.RawMessage, error) {
@@ -119,6 +121,9 @@ func (f *fakeHelper) Call(method string, params map[string]any) (json.RawMessage
 			verification = map[string]any{"state": "unverified", "reason": "suspected_noop"}
 		}
 		reply["action"] = map[string]any{"delivery": "background", "verification": verification}
+		if f.frame != nil {
+			reply["action"].(map[string]any)["elementFrame"] = f.frame
+		}
 		fallthrough
 	case "getAppState":
 		reply["snapshot"] = map[string]any{"window": map[string]any{"id": 7, "x": 10, "y": 20, "width": 400, "height": 300}, "treeText": f.tree, "elementCount": 3}

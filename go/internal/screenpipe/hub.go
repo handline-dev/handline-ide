@@ -43,6 +43,8 @@ type Hub struct {
 	TabHolder func(agent, name string, view *View)
 	// Look is told each act on a web tab's page, the reading kinds too, with the target's box or nil for the whole page; nil tells no one.
 	Look func(agent, kind string, box any)
+	// Revoke ends an agent's control of the native window a person took over (hl screen); nil ends none.
+	Revoke func(agent string)
 	// About is what the agent's source shows, as AgentView.screens names it: a browser's url and title, a device's platform, device,
 	// udid and app. It is asked off the hub's lock, each time a view is worked out, so it answers from memory; nil adds nothing.
 	About func(agent, source string) map[string]any
@@ -428,4 +430,22 @@ func (h *Hub) Windows() []string {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	return slices.Collect(maps.Keys(h.windows))
+}
+
+// HolderOf is the person who holds agent's source, "" for none. The agent is being turned away by it, so it is told when they give it back.
+func (h *Hub) HolderOf(agent, source string) string {
+	if h == nil {
+		return ""
+	}
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.init()
+	held := h.heldLocked(key{agent, source})
+	for _, hd := range held {
+		hd.refused = true
+	}
+	if len(held) == 0 {
+		return ""
+	}
+	return held[0].name
 }

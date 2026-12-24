@@ -104,6 +104,12 @@ type state struct {
 	} `json:"screenshotStatus"`
 	Action struct {
 		Delivery     string `json:"delivery"`
+		ElementFrame *struct {
+			X      float64 `json:"x"`
+			Y      float64 `json:"y"`
+			Width  float64 `json:"width"`
+			Height float64 `json:"height"`
+		} `json:"elementFrame"`
 		Verification struct {
 			State  string `json:"state"`
 			Reason string `json:"reason"`
@@ -192,6 +198,7 @@ func (e *Env) keep(agent string, w Window, method string, params map[string]any,
 		return s, "", rpc.Refused("could not keep the picture: "+err.Error(), "", "")
 	}
 	e.seen.set(agent, w.ID, look{scale: cmp.Or(s.Screenshot.Scale, 1), width: s.Snapshot.Window.Width, height: s.Snapshot.Window.Height, tree: s.Snapshot.Tree})
+	e.pushPicture(agent, w, data)
 	return s, path, nil
 }
 

@@ -128,6 +128,11 @@ func (e *Env) control(c *rpc.Conn, p map[string]any) (any, error) {
 			err = rpc.Refused("the key "+fmt.Sprint(a.params["key"])+" is never pressed: "+why, "", "")
 		}
 	}
+	if err == nil && e.Held != nil {
+		if who := e.Held(t.agent); who != "" {
+			err = rpc.Refused(who+" has the window: it is theirs until they give it back", "input_holder", "")
+		}
+	}
 	if err == nil {
 		ctx, cancel := c.WaitContext()
 		defer cancel()
@@ -136,6 +141,10 @@ func (e *Env) control(c *rpc.Conn, p map[string]any) (any, error) {
 	if err != nil {
 		refused(w, a, err)
 		return nil, err
+	}
+	e.drive(t.agent, w)
+	if e.Captured != nil {
+		e.Captured(t.agent, w.App, w.Title)
 	}
 	was, _ := e.seen.get(t.agent, w.ID) // the tree the agent's element numbers come from, never a fresh read that could renumber them
 	a.params["app"], a.params["windowId"], a.params["screenshotScale"] = appOf(w.PID), w.ID, 1
@@ -155,6 +164,23 @@ func (e *Env) control(c *rpc.Conn, p map[string]any) (any, error) {
 	if _, ok := a.params["x"]; ok {
 		out["point"] = map[string]any{"x": p["x"], "y": p["y"]}
 	}
+	if e.Acted != nil {
+		e.Acted(t.agent, a.name, actedBox(after, p, a))
+	}
 	e.acts.put(t.agent+"/"+t.ask, out)
 	return out, nil
+}
+
+// actedBox is the box an act pointed at in the window picture: the element's frame, else a point as a box one pixel across; nil for an
+// act with no target (typing, a key).
+func actedBox(after state, p map[string]any, a *act) map[string]any {
+	if f := after.Action.ElementFrame; f != nil {
+		return map[string]any{"x": f.X, "y": f.Y, "width": f.Width, "height": f.Height}
+	}
+	if _, ok := a.params["x"]; ok {
+		x, _ := number(p["x"])
+		y, _ := number(p["y"])
+		return map[string]any{"x": x, "y": y, "width": 1.0, "height": 1.0}
+	}
+	return nil
 }

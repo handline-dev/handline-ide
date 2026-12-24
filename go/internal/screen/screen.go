@@ -82,9 +82,17 @@ type Env struct {
 	// Emit puts an event on a topic: screen.always_changed once the always list changes. Nil emits nothing.
 	Emit func(topic, typ string, data map[string]any) error
 
+	// Held is who holds agent's window against it now (a person's Take over), "" for none; nil is none. A held window is not driven.
+	Held func(agent string) string
+	// Acted is told each act of control with its target's box in window-picture pixels, nil for the whole window; nil tells no one.
+	Acted func(agent, act string, box map[string]any)
+	// Refresh is how often a watched window is pictured while idle; 0 is DefaultRefresh.
+	Refresh time.Duration
+
 	grants grants
 	seen   seen
 	acts   done
+	window windowOf
 }
 
 func (e *Env) run(name string, args ...string) ([]byte, error) {

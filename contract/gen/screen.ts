@@ -2,7 +2,7 @@
 /* eslint-disable */
 import type { Accepted, AgentRef, RequestId, Role, Topic, Who, WriteKind } from './core.ts';
 
-/** A kind of screen an agent can have open: its browser (hl browser), the iOS Simulator it booted last (hl sim), which takes a press and release as a tap or a swipe and typed keys and text as typing, or the window it captured last (hl screen), which is named in the agent view only and has no pictures to watch. Later kinds arrive on the same methods. */
+/** A kind of screen an agent can have open: its browser (hl browser), the iOS Simulator it booted last (hl sim), which takes a press and release as a tap or a swipe and typed keys and text as typing, or the window it captured last (hl screen), which is named in the agent view and, while the agent controls it (an Allow until Stop, or an app always allowed), has pictures to watch: one with each act and one every few seconds while it idles. A window takes no screen.input: screen.take on it is a Take over that ends the agent's control at once, so its next act asks again, or is refused while the person holds the window. Later kinds arrive on the same methods. */
 export type ScreenSource = "browser" | "sim" | "window";
 
 export type ScreenFrame = {

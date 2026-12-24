@@ -33,8 +33,8 @@ func noSource(k key) error {
 // keyOf is the agent and source a call names; an agent's own call names only the source.
 func keyOf(c *rpc.Conn, params map[string]any, own bool) (key, error) {
 	source, _ := params["source"].(string)
-	if !slices.Contains(Sources, source) {
-		return key{}, rpc.BadParam(fmt.Sprintf("source is one of %v", Sources), "source")
+	if !slices.Contains(Sources, source) && source != Window {
+		return key{}, rpc.BadParam(fmt.Sprintf("source is one of %v or %s", Sources, Window), "source")
 	}
 	if own {
 		if c.Caller.Kind != "agent" {
@@ -228,6 +228,9 @@ func (h *Hub) take(c *rpc.Conn, params map[string]any) (any, error) {
 		h.idleLocked(hk, k, mine, idle)
 	}
 	h.mu.Unlock()
+	if k.source == Window && h.Revoke != nil {
+		h.Revoke(k.agent) // the person has the window: the agent's control of it ends at once, and is asked for again
+	}
 	h.holderChanged(hk)
 	return map[string]any{"accepted": true, "said": "you have " + addr.Ref(k.agent) + "'s " + pageWord(k.source), "holder": h.holder(k)}, nil
 }
@@ -328,13 +331,33 @@ func (h *Hub) act(c *rpc.Conn, params map[string]any) (any, error) {
 		h.Look(k.agent, kind, box)
 	}
 	if slices.Contains(acting, kind) && (box != nil || !slices.Contains(boxed[k.source], kind)) {
-		notice := watchNotice{"screen_action", map[string]any{"source": k.source, "act": kind, "box": box,
-			"at": h.now().UTC().Format("2006-01-02T15:04:05Z")}}
-		if to := h.stage(k, notice); len(to) > 0 {
-			h.inOrder(k, func() { notify(to, notice) })
-		}
+		h.showAct(k, kind, box)
 	}
 	return map[string]any{"accepted": true, "said": "go on"}, nil
+}
+
+// showAct tells k's watchers of an act of the agent, with its target's box or nil for the whole source.
+func (h *Hub) showAct(k key, kind string, box any) {
+	notice := watchNotice{"screen_action", map[string]any{"source": k.source, "act": kind, "box": box,
+		"at": h.now().UTC().Format("2006-01-02T15:04:05Z")}}
+	if to := h.stage(k, notice); len(to) > 0 {
+		h.inOrder(k, func() { notify(to, notice) })
+	}
+}
+
+// Acted is an act of an agent's control of a native window (hl screen click, type, key, scroll), with its target's box in the window's
+// picture pixels or nil: the window is in use, and its watchers see the act as they see a browser's.
+func (h *Hub) Acted(agent, kind string, box map[string]any) {
+	if h == nil {
+		return
+	}
+	k := key{agent, Window}
+	h.use(k)
+	if box == nil { // a nil map must not become a box that is not nil
+		h.showAct(k, kind, nil)
+		return
+	}
+	h.showAct(k, kind, box)
 }
 
 func boxParam(v any) (any, error) {
