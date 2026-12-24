@@ -187,7 +187,7 @@ function Requests({ all, routed }: { all: AllRequests; routed: string | null }) 
         style={split ? { width: fitList(listWidth, boxWidth) } : undefined}
       >
         <ScrollFade keep={town ? undefined : 'requests'} fadeTop={false} className={`min-h-0 flex-1 ${selectionRoom(n)}`}>
-          <div className="flex flex-col gap-6 pb-4 text-sm">
+          <div className="flex flex-col gap-3 pb-4 text-sm">
             {r.failed && <LoadFailed what="Requests" retry={r.retry} className="px-2" />}
             {!r.loaded && !r.failed && <ListLoading label="Loading requests" />}
             {r.loaded && (

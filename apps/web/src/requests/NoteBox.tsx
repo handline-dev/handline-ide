@@ -19,7 +19,7 @@ export function NoteBox({
   return (
     <div className="flex shrink-0 items-end gap-2 border-t border-border px-4 py-3">
       {write ? (
-        <div className="flex min-w-0 flex-1 rounded-lg border border-border bg-bg px-3 py-1.5 focus-within:border-accent">
+        <div className="flex min-w-0 flex-1 rounded-lg border border-border bg-bg px-3 py-0.5 focus-within:border-accent">
           <textarea
             ref={box}
             value={words}

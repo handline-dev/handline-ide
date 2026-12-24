@@ -171,6 +171,9 @@ function Line({
     if (onPick && !e.metaKey && !e.ctrlKey && !e.altKey) return onPick();
     open.onClick(e);
   };
+  // The hover buttons sit over the row's right end: what is there (the time, the chip) steps aside while they show.
+  const covered = !!((trailing && !peek) || (opens && !picking && !peek));
+  const aside = covered ? 'group-hover/line:invisible group-focus-within/line:invisible' : '';
   const line = (
     // The check box sits beside the row's button, not inside it: a box in a button is no box to the keyboard.
     <div
@@ -214,16 +217,16 @@ function Line({
                 {who && !answers && <span className="shrink-0 text-muted">{who}</span>}
                 {asks && <span className="shrink-0 text-waiting">· {asks}</span>}
                 {wait && (
-                  <span className="ml-auto flex shrink-0 items-center gap-1.5 self-center pl-3 text-xs text-muted tabular-nums">
+                  <span className={`ml-auto flex shrink-0 items-center gap-1.5 self-center pl-3 text-xs text-muted tabular-nums ${aside}`}>
                     {mark && <UnreadDot label="New" />}
                     {wait}
                   </span>
                 )}
-                {word && <span className={`flex shrink-0 items-center ${wait ? '' : 'ml-auto pl-3'}`}>{word}</span>}
+                {word && <span className={`flex shrink-0 items-center ${wait ? '' : 'ml-auto pl-3'} ${aside}`}>{word}</span>}
               </span>
               {/* The answers sit over the row's bottom-right: the text keeps their room. */}
               {answers ? (
-                <span className="flex min-h-7 min-w-0 items-center gap-1.5 pr-40 pl-6.5">
+                <span className="flex min-h-7 min-w-0 items-center gap-1.5 pr-44 pl-6.5">
                   {who && <span className="shrink-0 text-fg">{who}</span>}
                   {who && meta && <span className="shrink-0 text-muted">·</span>}
                   {meta && <span className="truncate text-muted">{meta}</span>}
@@ -256,7 +259,7 @@ function Line({
       {answers && <span className="absolute right-2 bottom-2 flex items-center gap-2">{answers}</span>}
       {/* In a popover there is no hover to find them by: the answers stay in view, beside the text. */}
       {peek && trailing && <span className="flex shrink-0 items-center pr-1.5">{trailing}</span>}
-      {((trailing && !peek) || (opens && !picking && !peek)) && (
+      {covered && (
         <span className="absolute top-1.5 right-1.5 hidden items-center gap-1 rounded-md bg-surface group-hover/line:flex group-focus-within/line:flex">
           {trailing}
           {opens && !picking && !peek && (

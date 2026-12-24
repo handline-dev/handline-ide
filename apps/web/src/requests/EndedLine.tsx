@@ -33,7 +33,9 @@ export function EndedLine({ r, chosen, fresh, onPick }: { r: EndedRequest; chose
             <Ago at={r.at} />
           </span>
         </span>
-        <span className="truncate text-muted">{r.line ? `${word} · ${r.line}` : word}</span>
+        <span className="truncate text-muted">
+          {r.line ? `${word} · ${r.line.replace(/\b[0-9a-f]{40}\b/g, (sha) => sha.slice(0, 8))}` : word}
+        </span>
       </span>
     </button>
   );

@@ -129,7 +129,7 @@ export function ProposalAnswers({
     );
   const moving = !!listed?.move;
   const deny = (
-    <Button disabled={off} busy={asked === 'reject'} onClick={() => void answer('reject')}>
+    <Button icon={<X />} disabled={off} busy={asked === 'reject'} onClick={() => void answer('reject')}>
       {moving ? "Don't move" : note?.words ? 'Deny with note' : 'Deny'}
     </Button>
   );
@@ -140,7 +140,8 @@ export function ProposalAnswers({
       busy={asked === 'approve'}
       title={changed ? 'Changed · open it first' : noPlace ? 'No place to hang it' : listed && !unread ? undefined : 'Reading the proposal'}
       onClick={() => void answer('approve')}
-      {...(moving ? { variant: 'primary' as const, icon: <ArrowRight /> } : { icon: listed?.kind === 'run' ? <Play /> : <Check /> })}
+      variant="primary"
+      icon={moving ? <ArrowRight /> : listed?.kind === 'run' ? <Play /> : <Check />}
     >
       {note?.words ? `${verb} with note` : verb}
     </Button>

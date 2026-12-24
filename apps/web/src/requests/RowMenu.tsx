@@ -242,13 +242,13 @@ export function BulkButtons() {
         </Menu>
       )}
       {b.giveBack && (
-        <Button variant="ghost" disabled={lost} {...hint('giveBack')} onClick={b.giveBack.run}>
+        <Button disabled={lost} {...hint('giveBack')} onClick={b.giveBack.run}>
           <Undo2 size={14} />
           {b.giveBack.label}
         </Button>
       )}
       {b.deny && (
-        <Button variant="ghost" disabled={lost || b.deny.off} {...hint('deny')} onClick={b.deny.run}>
+        <Button disabled={lost || b.deny.off} {...hint('deny')} onClick={b.deny.run}>
           <X size={14} />
           {b.deny.label}
         </Button>
