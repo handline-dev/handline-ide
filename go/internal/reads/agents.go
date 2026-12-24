@@ -615,6 +615,10 @@ func promptOf(name string, r row) map[string]any {
 	}
 	if app, ok := detail["app"].(map[string]any); ok && p["source"] == "capture" {
 		p["app"] = map[string]any{"bundle": app["bundle"], "name": app["name"]}
+		p["grant"] = "capture"
+		if detail["kind"] == "control" {
+			p["grant"] = "control"
+		}
 	}
 	return p
 }

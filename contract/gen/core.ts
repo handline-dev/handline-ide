@@ -138,6 +138,8 @@ export type Prompt = {
     bundle: string;
     name: string;
   };
+  /** What a capture prompt asks for: capture (see the app's window) or control (see it and click, type and press keys in it); Always allow keeps the same kind. Only with source capture. */
+  grant?: "capture" | "control";
 };
 
 /** What an agent or task is doing and why (x-status). */
@@ -1469,6 +1471,8 @@ export interface CoreMethods {
       bundle: string;
       /** The app's name when it was allowed. */
       name: string;
+      /** capture: agents may capture its windows; control: they may also drive it. */
+      kind: "capture" | "control";
       since: Timestamp;
     }[];
   } };

@@ -369,7 +369,7 @@ func TestAlwaysAllowIsForEveryAgentUntilTakenOff(t *testing.T) {
 		t.Fatalf("asks %d, captures %d, emitted %v", len(*asks), captures(*ran), emitted)
 	}
 	got, err := e.always(&rpc.Conn{}, nil)
-	if apps := got.(map[string]any)["apps"].([]map[string]any); err != nil || len(apps) != 1 || apps[0]["bundle"] != "com.apple.finder" || apps[0]["name"] != "Finder" {
+	if apps := got.(map[string]any)["apps"].([]map[string]any); err != nil || len(apps) != 1 || apps[0]["bundle"] != "com.apple.finder" || apps[0]["name"] != "Finder" || apps[0]["kind"] != KindCapture {
 		t.Fatalf("always %v %v", got, err)
 	}
 	l, err := e.list(&rpc.Conn{}, map[string]any{"agent": "a2"})

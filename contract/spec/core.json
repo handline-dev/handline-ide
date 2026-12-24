@@ -1609,6 +1609,14 @@
        "name"
       ],
       "description": "The app a capture asks for; only with source capture."
+     },
+     "grant": {
+      "type": "string",
+      "enum": [
+       "capture",
+       "control"
+      ],
+      "description": "What a capture prompt asks for: capture (see the app's window) or control (see it and click, type and press keys in it); Always allow keeps the same kind. Only with source capture."
      }
     },
     "required": [
@@ -7516,6 +7524,14 @@
           "type": "string",
           "description": "The app's name when it was allowed."
          },
+         "kind": {
+          "type": "string",
+          "enum": [
+           "capture",
+           "control"
+          ],
+          "description": "capture: agents may capture its windows; control: they may also drive it."
+         },
          "since": {
           "$ref": "#/components/schemas/Timestamp"
          }
@@ -7523,6 +7539,7 @@
         "required": [
          "bundle",
          "name",
+         "kind",
          "since"
         ]
        }

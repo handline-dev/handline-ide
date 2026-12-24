@@ -65,7 +65,10 @@ export class FakeCaptures {
   answered(prompt: Prompt | null | undefined, p: Record<string, unknown>, role: Role): void {
     const app = prompt?.source === 'capture' && prompt.id === p.prompt ? prompt.app : undefined;
     if (!app?.bundle || p.choice !== 'always' || role !== 'owner') return;
-    this.apps = [{ bundle: app.bundle, name: app.name, since: this.iso() }, ...this.apps.filter((a) => a.bundle !== app.bundle)];
+    this.apps = [
+      { bundle: app.bundle, name: app.name, kind: prompt?.grant ?? 'capture', since: this.iso() },
+      ...this.apps.filter((a) => a.bundle !== app.bundle),
+    ];
     this.changed();
   }
 }

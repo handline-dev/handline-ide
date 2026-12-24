@@ -120,7 +120,7 @@ export const REQUEST_SEEDS: Record<string, Seed> = {
       ...s.fx.view,
       needs_you: { kind: 'permission', since: s.prompt.since, title: 'Waiting for your OK', text: 'Capture Safari', source: 'capture' },
     };
-    d.captures.seed({ bundle: 'com.apple.finder', name: 'Finder', since: new Date(Date.now() - 86400e3).toISOString() });
+    d.captures.seed({ bundle: 'com.apple.finder', name: 'Finder', kind: 'capture', since: new Date(Date.now() - 86400e3).toISOString() });
   },
 
   /** Three agents each stand on a prompt in Requests: a command with its reason, a file read with none, and a question. */
