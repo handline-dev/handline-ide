@@ -20,6 +20,7 @@ import {
 } from '@handline/app-data';
 import { useNow } from '@handline/app-react';
 import type { Prompt, Proposal, RequestsViewRow } from '@handline/client';
+import { useAskNotices } from '#src/notices.ts';
 import { EndedBar, GoneBar, PROPOSAL_ICON } from '#src/requests/EndedBar.tsx';
 import { MAC_ROW, MacItem } from '#src/requests/MacAsk.tsx';
 import { firstWorktrees, ProposalAsk, ProposalBar } from '#src/requests/ProposalAsk.tsx';
@@ -35,6 +36,7 @@ const proposalKey = (p: Proposal) => `turn:proposal:${p.id}`;
 /** A notice can open another request over this one: each row is a screen of its own. */
 export const Item = ({ route }: StaticScreenProps<{ row: string }>) => {
   const { row } = route.params;
+  useAskNotices();
   return row.startsWith(MAC_ROW) ? <MacItem key={row} row={row} /> : <RequestItem key={row} row={row} />;
 };
 

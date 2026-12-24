@@ -6,7 +6,6 @@ import { Board } from '#src/shell/Board.tsx';
 import { Navigator } from '#src/shell/Navigator.tsx';
 import { nav } from '#src/shell/nav.ts';
 import { clusters } from '#src/shell/session.ts';
-import { Link } from '#link';
 import { useNoticeTaps } from '#src/notices.ts';
 import { inviteLinkOf, isPairingLink } from '#src/pairingLink.ts';
 import { phonePort } from '#src/port.ts';
@@ -74,9 +73,6 @@ function Root() {
   };
   useRemoved();
   useEffect(() => void clusters.read(), []);
-  const joined = !!list?.some((c) => c.picked);
-  // Asked once, after the first join, when a notice means something; iOS remembers the answer.
-  useEffect(() => void (joined && Link.askNotices().catch(() => undefined)), [joined]);
   if (!list) {
     const again = () => {
       setReading(true);

@@ -62,3 +62,8 @@ export function useNoticeTaps(): () => void {
   }, []);
   return openWaiting;
 }
+
+/** Asks iOS for notices when a request is opened, the first time a notice means something; iOS remembers the answer. */
+export function useAskNotices(): void {
+  useEffect(() => void Link.askNotices().catch(() => undefined), []);
+}
