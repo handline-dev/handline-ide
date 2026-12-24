@@ -31,6 +31,8 @@ export interface Patch {
   /** After a refusal: true if this write handled its own failure (and the snapshot is not put back). */
   fail?: (c: WriteCtx, p: never, e: unknown) => boolean;
   /** What the error line's Try again sends in place of the refused params; null when there is nothing left to send. */
+  /** The error line has no Try again: this call is one step of a longer action, and the person does the action again. */
+  noRetry?: boolean;
   again?: (c: WriteCtx, p: never) => object | null;
 }
 

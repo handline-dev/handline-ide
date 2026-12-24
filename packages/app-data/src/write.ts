@@ -10,6 +10,7 @@ import { qk, reads, type Key, type NOT_QUERIES, type ReadMethod } from '#src/rea
 import { AT_ONCE, NOT_FOR_STRUCTURED, type NOT_FROM_UI, type PAIRING } from '#src/write-lists.ts';
 import { writes } from '#src/writes.ts';
 import { holdReads, refetchFree, reread } from '#src/reread.ts';
+import { isRefused } from '#src/errors.ts';
 import { olderCall, tellOlder } from '#src/older.ts';
 import { writeKey, type WriteCtx, type WriteSpec } from '#src/write-spec.ts';
 
@@ -75,10 +76,19 @@ export function useWrite<M extends WriteMethod>(method: M, target?: string, opts
       const side = olderCall(e, store.client.hello);
       if (side) tellOlder({ side, client: store.client, what: spec.label });
       else if (!opts.inline && !spec.asks?.(e, ctx(mine?.row))) {
-        store.reportError(spec.label, e, () => {
-          const next = spec.again ? spec.again(ctx(mine?.row), p as never) : p;
-          if (next) again.current(next as CallParams<M>);
-        });
+        // A refusal says the same again, so Try again is for a failure that may pass (a lost reply, a busy daemon), or a write that
+        // has its own way to send again; a write that is part of a longer action has none.
+        const offer = !spec.noRetry && (spec.again || !isRefused(e));
+        store.reportError(
+          spec.label,
+          e,
+          offer
+            ? () => {
+                const next = spec.again ? spec.again(ctx(mine?.row), p as never) : p;
+                if (next) again.current(next as CallParams<M>);
+              }
+            : undefined,
+        );
       }
     },
     onSuccess: async (r, p, mine) => {
@@ -100,7 +110,9 @@ export function useWrite<M extends WriteMethod>(method: M, target?: string, opts
   const { mutateAsync: run } = mutation;
   const mutateAsync = useCallback(
     (p: CallParams<M>, o?: Parameters<typeof run>[1]): Promise<Methods[M]['result']> => {
-      const key = `${daemon}\n${method}\n${JSON.stringify(p)}`;
+      // A press's `request_id` is made fresh at each press, so it says nothing about whether this is the same press.
+      const { request_id: _id, ...same } = p as { request_id?: string };
+      const key = `${daemon}\n${method}\n${JSON.stringify(same)}`;
       const first = method === 'chat.send' ? undefined : flights.current.get(key);
       if (first) return first as Promise<Methods[M]['result']>;
       const call = run(store.client.pressed?.(method, p) ?? p, o);

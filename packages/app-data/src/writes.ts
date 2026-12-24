@@ -418,9 +418,25 @@ export const patches: Record<string, Patch> = {
   },
 };
 
+/** Writes that are one step of what the person did, not all of it: the login window, the draft, the sheet or the tab that followed the
+ *  call is gone, so the same call again would do nothing they can see. Their error line has no Try again; the person does the action again. */
+const PART_OF_AN_ACTION = [
+  'account.login',
+  'github.connect',
+  'attachment.put',
+  'attachment.folder',
+  'folder.clone',
+  'workspace.create',
+  'device.pair',
+  'person.invite',
+  'person.remove',
+  'shell.open',
+  'task.comment.add',
+];
+
 /** Every write the app makes: the spec's kind and label with the patch registered under the method's name. */
 export const writes: Record<string, WriteSpec> = Object.fromEntries(
   Object.entries(APP_WRITES as Record<string, { kind: WriteKind; label: string } | false>).flatMap(([m, facts]) =>
-    facts ? [[m, { ...facts, ...patches[m] }]] : [],
+    facts ? [[m, { ...facts, ...(PART_OF_AN_ACTION.includes(m) ? { noRetry: true } : {}), ...patches[m] }]] : [],
   ),
 );
