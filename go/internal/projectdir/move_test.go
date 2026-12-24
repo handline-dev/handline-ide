@@ -181,6 +181,39 @@ func TestAFailedCopyLeavesTheSourceAsItWasAndNothingOnTheTarget(t *testing.T) {
 	}
 }
 
+// A file the source cannot read is a failed move that says which file, not a move that waits for ever on the stream it broke.
+func TestAFileTheSourceCannotReadFailsTheMoveInsteadOfHangingIt(t *testing.T) {
+	repo, _ := project(t)
+	locked := filepath.Join(repo, "locked.txt")
+	write(t, map[string]string{locked: "x\n"})
+	if err := os.Chmod(locked, 0); err != nil {
+		t.Fatal(err)
+	}
+	if f, err := os.Open(locked); err == nil { // a user who may read it anyway (root) cannot make the failure
+		f.Close()
+		t.Skip("the file is readable")
+	}
+	done := make(chan error, 1)
+	go func() {
+		_, err := Carry(Here{Label: "Mac mini"}, &recorder{}, []string{repo})
+		done <- err
+	}()
+	select {
+	case err := <-done:
+		if err == nil || !strings.Contains(err.Error(), "locked.txt") {
+			t.Fatalf("err %v", err)
+		}
+	case <-time.After(20 * time.Second):
+		t.Fatal("the move hangs on a file it cannot read")
+	}
+	streamsMu.Lock()
+	n := len(streams)
+	streamsMu.Unlock()
+	if n != 0 {
+		t.Fatalf("%d streams left under way", n)
+	}
+}
+
 func TestADamagedCopyIsNotPutInPlace(t *testing.T) {
 	repo, wt := project(t)
 	rec := &recorder{}

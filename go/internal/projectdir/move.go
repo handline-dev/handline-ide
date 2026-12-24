@@ -295,19 +295,6 @@ func placedOf(id string) int64 {
 	return 0
 }
 
-// seqOf takes p's seq as the master's own machine passes it (an int) or as a link decodes it (a json.Number).
-func seqOf(s *stream, p map[string]any) error {
-	n, ok := rpc.AsInt(p["seq"])
-	if i, isInt := p["seq"].(int); isInt {
-		n, ok = int64(i), true
-	}
-	if !ok || n != s.next {
-		return refuse("seq", "seq is %d, the next piece", s.next)
-	}
-	s.next++
-	return nil
-}
-
 func readNext(id, machine string, p map[string]any) (map[string]any, error) {
 	s, err := streamOf(id, machine)
 	if err != nil {
@@ -315,15 +302,17 @@ func readNext(id, machine string, p map[string]any) (map[string]any, error) {
 	}
 	defer touched(s)
 	s.mu.Lock()
-	defer s.mu.Unlock()
 	if s.pack == nil {
+		s.mu.Unlock()
 		return nil, refuse("op", "move %s is not packed here", id)
 	}
 	if err := seqOf(s, p); err != nil {
+		s.mu.Unlock()
 		return nil, err
 	}
 	buf := make([]byte, Chunk)
 	n, err := io.ReadFull(s.pack.r, buf)
+	s.mu.Unlock() // abort takes the stream's lock itself
 	switch {
 	case err == nil:
 		return map[string]any{"data": base64.StdEncoding.EncodeToString(buf[:n])}, nil
