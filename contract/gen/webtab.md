@@ -8,6 +8,7 @@ A method marked write takes a required `request_id`. Framing, roles, errors and 
 | `webtab.set` | owner | yes | `tab`, `url`, `title`, `endpoint`, `can_back?`, `can_forward?`, `loading?`, `open?`, `user?`, `request_id` | `Accepted` | `refused`, `bad_request` | role | not from the app |
 | `webtab.drop` | owner | yes | `tab`, `closed?`, `request_id` | `Accepted` | `refused`, `bad_request` | role | not from the app |
 | `webtab.serve` | owner | yes | `stop?`, `readies?`, `used?`, `request_id` | `Accepted` | `refused`, `bad_request` | role | not from the app |
+| `webtab.view` | owner | yes | `stop?`, `width?`, `height?`, `touch?`, `used?`, `request_id` | `Accepted` | `refused`, `bad_request` | role | not from the app |
 | `webtab.open` | agent | yes | `url?`, `request_id` | `{tab, endpoint, machine, moved}` | `refused`, `bad_request` | role, state, input_holder, web_tab_away, web_tab_closed | not from the app |
 | `webtab.use` | agent | yes | `tab`, `request_id` | `{tab, endpoint}` | `refused`, `bad_request`, `not_found` | role, state, input_holder, web_tab_away | not from the app |
 | `webtab.mine` | agent |  | none | `{tab, endpoint, machine, moved}` | `refused`, `bad_request` | role, input_holder, web_tab_away, web_tab_closed | not cached |
@@ -31,6 +32,10 @@ The desktop app tells the daemon a web tab is gone. From the app on this machine
 ### `webtab.serve`
 
 The desktop app says this connection opens and closes web tabs for agents (webtab_open, webtab_close), is told who uses each (webtab_user) and when to dial back for a page's socket (webtab_dial), or with stop that it no longer does. From the app on this machine, or on another of the owner's own devices over a direct door; an agent, another person's device and the relay are refused. Until a connection has said it, webtab.open is refused and an agent's hl browser uses its own browser. Several apps serve at once: an agent's new page is asked of the app used last (used), none used yet of this machine's app, then the app that said it last; an app that tells no tab within 3 s is passed over, the last one asked having the whole wait. It lasts while that connection does; a network connection that answers no ping for 10 s counts as gone. Each tab's notices go to the app that told it. A tab the same device's app tells again (webtab.set) within 15 s of its connection ending is that app's again, under the same endpoint; one it does not tell goes. Keeps no reply and leaves no event. Which agent uses which tab is kept in memory only: a daemon that starts again knows none, and the app forgets them when its connection drops.
+
+### `webtab.view`
+
+A device of the owner's that only watches and takes over pages (the phone) says its view and when it was last used, without serving tabs. From the owner's own device over a direct door; an agent, another person's device, the app on this machine (it serves, webtab.serve) and the relay are refused. The device never serves tabs. Where the device is the one used last, newer than the app an agent's new page would open on, that page is still made on the app used last but laid out at this view (webtab_open carries it) and the device is told (webtab_page). A device on the relay is never the one used last. It starts the ping that counts the connection as gone after 10 s, which ends a hold it took (screen.take). Keeps no reply and leaves no event.
 
 ### `webtab.open`
 

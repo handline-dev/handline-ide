@@ -38,6 +38,19 @@ export interface WebtabMethods {
   used?: number;
   request_id: RequestId;
 }; result: Accepted };
+  "webtab.view": { params: {
+  /** True: this connection no longer counts as used. */
+  stop?: boolean;
+  /** The width of the device's view in CSS px, 100 to 8000; required with height unless stop. */
+  width?: number;
+  /** The height of the device's view in CSS px, 100 to 8000. */
+  height?: number;
+  /** The device is a touch device. */
+  touch?: boolean;
+  /** When the person last pressed or typed in this device's app, in unix ms; said again when it changes. */
+  used?: number;
+  request_id: RequestId;
+}; result: Accepted };
   "webtab.open": { params: {
   /** The http(s) address the agent goes to next over the endpoint: the page is in the session it loads in. Absent: the page as it is, a new one blank. */
   url?: string;
@@ -132,6 +145,7 @@ export const WEBTAB_METHODS: { [K in keyof WebtabMethods]: { role: Role; callers
   "webtab.set": { role: "owner", callers: null, write: true, since: 1 },
   "webtab.drop": { role: "owner", callers: null, write: true, since: 1 },
   "webtab.serve": { role: "owner", callers: null, write: true, since: 1 },
+  "webtab.view": { role: "owner", callers: null, write: true, since: 1 },
   "webtab.open": { role: "agent", callers: null, write: true, since: 1 },
   "webtab.use": { role: "agent", callers: null, write: true, since: 1 },
   "webtab.mine": { role: "agent", callers: null, write: false, since: 1 },
@@ -152,10 +166,11 @@ export const WEBTAB_APP_CACHE: { [K in "webtab.mine" | "webtab.list"]: { resourc
 };
 
 /** x-app-write of each write (x-app in core.json). */
-export const WEBTAB_APP_WRITES: { [K in "webtab.set" | "webtab.drop" | "webtab.serve" | "webtab.open" | "webtab.use" | "webtab.release" | "webtab.close" | "webtab.frame" | "webtab.passkey" | "webtab.held" | "webtab.continue" | "webtab.here"]: { kind: WriteKind; label: string } | false } = {
+export const WEBTAB_APP_WRITES: { [K in "webtab.set" | "webtab.drop" | "webtab.serve" | "webtab.view" | "webtab.open" | "webtab.use" | "webtab.release" | "webtab.close" | "webtab.frame" | "webtab.passkey" | "webtab.held" | "webtab.continue" | "webtab.here"]: { kind: WriteKind; label: string } | false } = {
   "webtab.set": false,
   "webtab.drop": false,
   "webtab.serve": false,
+  "webtab.view": false,
   "webtab.open": false,
   "webtab.use": false,
   "webtab.release": false,

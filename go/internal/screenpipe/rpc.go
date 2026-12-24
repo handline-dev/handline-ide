@@ -191,6 +191,10 @@ func (h *Hub) take(c *rpc.Conn, params map[string]any) (any, error) {
 		return nil, err
 	}
 	force, _ := params["force"].(bool)
+	view, err := ViewOf(params)
+	if err != nil {
+		return nil, err
+	}
 	if h.watching(c, k) == nil {
 		return nil, rpc.Refused("attach the "+k.source+" first", "state", "")
 	}
@@ -202,6 +206,9 @@ func (h *Hub) take(c *rpc.Conn, params map[string]any) (any, error) {
 	switch {
 	case hd != nil && hd.name == name:
 		hd.last = h.now()
+		if hk.source == "webtab" && view != nil && (hd.view == nil || *hd.view != *view) { // the holder's screen turned
+			hd.view = view
+		}
 	case hd != nil && !force:
 		h.mu.Unlock()
 		return nil, rpc.Refused(addr.Ref(hd.name)+" has the "+pageWord(k.source), "input_holder", "")
@@ -212,6 +219,9 @@ func (h *Hub) take(c *rpc.Conn, params map[string]any) (any, error) {
 		}
 		now := h.now()
 		mine := &hold{kind: callerKind(c), name: name, person: c.Caller.Key, since: now, refused: refused, watched: true, last: now}
+		if hk.source == "webtab" { // another source does not resize
+			mine.view = view
+		}
 		h.holds[hk] = mine
 		h.idleLocked(hk, k, mine, idle)
 	}

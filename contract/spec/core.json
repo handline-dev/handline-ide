@@ -929,6 +929,26 @@
      "node": {
       "type": "string",
       "description": "The node of the runner the agent runs on, whose localhost the page loads; absent for an agent on the master."
+     },
+     "view": {
+      "type": "object",
+      "description": "Absent unless the phone the person used last asked to see agent's pages: lay the new page out at this size, as a touch device when touch, and keep it so until the agent's page is held and given back (webtab_holder) or the person picks another size.",
+      "properties": {
+       "width": {
+        "type": "integer"
+       },
+       "height": {
+        "type": "integer"
+       },
+       "touch": {
+        "type": "boolean"
+       }
+      },
+      "required": [
+       "width",
+       "height",
+       "touch"
+      ]
      }
     },
     "required": [
@@ -1089,6 +1109,26 @@
         "type": "null"
        }
       ]
+     },
+     "view": {
+      "type": "object",
+      "description": "Present only when a device took the page with a view (screen.take width, height, touch): lay the tab out at this size, as a touch device when touch, while it is held; when name is null go back to the size the tab had before. A holder that took it without a view sets none.",
+      "properties": {
+       "width": {
+        "type": "integer"
+       },
+       "height": {
+        "type": "integer"
+       },
+       "touch": {
+        "type": "boolean"
+       }
+      },
+      "required": [
+       "width",
+       "height",
+       "touch"
+      ]
      }
     },
     "required": [
@@ -1096,7 +1136,7 @@
      "name"
     ]
    },
-   "note": "To the app that told the tab: who holds the page of the agent using the tab now (the person pressing or typing there, or a Take over in a watch), null once it is given back (the person goes back to anything else in the app, the page loads another address after they typed into a password field, or Give back in a watch). The agent is paused while it is held."
+   "note": "To the app that told the tab: who holds the page of the agent using the tab now (the person pressing or typing there, or a Take over in a watch), null once it is given back (the person goes back to anything else in the app, the page loads another address after they typed into a password field, or Give back in a watch). The agent is paused while it is held. A holder from a phone's watch carries its view."
   },
   "webtab_dial": {
    "params": {
@@ -1115,6 +1155,24 @@
     ]
    },
    "note": "To the app on another machine that told the tab: an agent opened its page's socket on this machine. Open a WebSocket to this daemon's door at /webtab?back=<dial> with the device's token in Authorization: Bearer, within 10 s, and join it to the page's own socket, one text frame each way per message."
+  },
+  "webtab_page": {
+   "params": {
+    "type": "object",
+    "properties": {
+     "agent": {
+      "type": "string"
+     },
+     "tab": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "agent",
+     "tab"
+    ]
+   },
+   "note": "To a device that said its view (webtab.view) and was used last: a page was opened for agent at its view's size on the owner's app, which serves it. The device shows the page's row and takes it with screen.take as any other. Not sent for a page the agent already had."
   }
  },
  "x-terminal": "Format `text` sends plain text rows (frame notices). Format `styled` sends the same rows and frames with each row's style runs (Row.spans), for a host that has no byte stream or a client that cannot run a terminal emulator (below). Format `bytes` (below) sends the pane's own escape-coded output, which carries the colour. One poller per terminal, at most ~5 reads a second however many clients; it stops when the last client leaves. The input holders are a list (TerminalSnapshot.holders, AgentView.input_holders) with a `holder` notice on change; a holder that has not typed for 10 minutes loses the hold.",

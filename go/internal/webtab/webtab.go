@@ -14,6 +14,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/handline/handline/go/internal/screenpipe"
 	"github.com/handline/handline/go/protocol/rpc"
 )
 
@@ -71,20 +72,22 @@ type Tabs struct {
 
 	mu      sync.Mutex
 	tabs    map[string]Tab
-	seen    map[*rpc.Conn]bool   // the connections whose close drops their tabs
-	hosts   map[*rpc.Conn]*host  // the apps' connections that open and close tabs (webtab.serve)
-	served  int                  // the serves counted, which orders apps never used
-	users   map[string]string    // tab -> the agent that uses it
-	nodes   map[string]string    // agent -> the runner it ran on when it was given a tab, "" for this machine
-	byAgent map[string]string    // tab -> the agent it was opened for
-	pending map[string]bool      // the tabs given to their agent but not yet new and emptied: no endpoint of theirs is answered
-	taken   map[string]bool      // the tabs a person took from the agent using them, until Continue (webtab.held)
-	shut    map[string]bool      // the agents whose web tab the person closed, until they open or pick one, or let go
-	outbox  map[*rpc.Conn]*queue // what each app is yet to be told, in order
-	watches map[string]*watch    // agent -> the watch of the tab it uses
-	holders map[string]string    // tab -> who took it last (Holder), told again to a window that comes back while it is taken
-	waiting map[string]waiting   // a webtab_open's open -> the webtab.open that waits for its tab
-	opening map[string]bool      // the agents whose webtab.open waits
+	seen    map[*rpc.Conn]bool         // the connections whose close drops their tabs
+	hosts   map[*rpc.Conn]*host        // the apps' connections that open and close tabs (webtab.serve)
+	served  int                        // the serves counted, which orders apps never used
+	users   map[string]string          // tab -> the agent that uses it
+	nodes   map[string]string          // agent -> the runner it ran on when it was given a tab, "" for this machine
+	byAgent map[string]string          // tab -> the agent it was opened for
+	pending map[string]bool            // the tabs given to their agent but not yet new and emptied: no endpoint of theirs is answered
+	taken   map[string]bool            // the tabs a person took from the agent using them, until Continue (webtab.held)
+	shut    map[string]bool            // the agents whose web tab the person closed, until they open or pick one, or let go
+	outbox  map[*rpc.Conn]*queue       // what each app is yet to be told, in order
+	watches map[string]*watch          // agent -> the watch of the tab it uses
+	views   map[string]screenpipe.View // tab -> the size of the holder's view, while the holder has one
+	phones  map[*rpc.Conn]*phone       // the devices that said their view without serving tabs (webtab.view)
+	holders map[string]string          // tab -> who took it last (Holder), told again to a window that comes back while it is taken
+	waiting map[string]waiting         // a webtab_open's open -> the webtab.open that waits for its tab
+	opening map[string]bool            // the agents whose webtab.open waits
 	opens   int
 	moved   map[string]string // agent -> the machine its page moved to by a person's Open here, until its next call is told
 	door    door
@@ -106,7 +109,7 @@ type waiting struct {
 // New is an empty set of tabs.
 func New() *Tabs {
 	return &Tabs{tabs: map[string]Tab{}, seen: map[*rpc.Conn]bool{}, users: map[string]string{}, nodes: map[string]string{}, byAgent: map[string]string{}, pending: map[string]bool{}, taken: map[string]bool{}, shut: map[string]bool{},
-		watches: map[string]*watch{}, holders: map[string]string{}, waiting: map[string]waiting{}, opening: map[string]bool{}, hosts: map[*rpc.Conn]*host{},
+		watches: map[string]*watch{}, holders: map[string]string{}, views: map[string]screenpipe.View{}, phones: map[*rpc.Conn]*phone{}, waiting: map[string]waiting{}, opening: map[string]bool{}, hosts: map[*rpc.Conn]*host{},
 		outbox: map[*rpc.Conn]*queue{},
 		moved:  map[string]string{}, changed: make(chan struct{})}
 }
@@ -288,6 +291,7 @@ func (t *Tabs) forget(id string) string {
 	delete(t.byAgent, id)
 	delete(t.pending, id)
 	delete(t.taken, id)
+	delete(t.views, id)
 	t.door.drop(id)
 	t.broadcast()
 	return user

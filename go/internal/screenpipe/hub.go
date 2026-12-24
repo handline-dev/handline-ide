@@ -40,7 +40,7 @@ type Hub struct {
 	Own Opener
 	// TabHolder is told who holds the agent's web tab now, "" when nobody does: the app shows the same holder and pauses the page; nil
 	// tells no one.
-	TabHolder func(agent, name string)
+	TabHolder func(agent, name string, view *View)
 	// Look is told each act on a web tab's page, the reading kinds too, with the target's box or nil for the whole page; nil tells no one.
 	Look func(agent, kind string, box any)
 	// About is what the agent's source shows, as AgentView.screens names it: a browser's url and title, a device's platform, device,
@@ -127,6 +127,7 @@ type key struct{ agent, source string }
 // which its holder's leaving gives back. person is who took it, "" when only their name is known; last is their latest input, and
 // stopIdle stops the wait that gives it back once they stop.
 type hold struct {
+	view       *View // the holder's view, set for a web tab taken with one
 	kind, name string
 	person     string
 	since      time.Time

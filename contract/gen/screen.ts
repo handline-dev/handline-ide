@@ -84,6 +84,12 @@ export interface ScreenMethods {
   source: ScreenSource;
   /** Take it from the person or device holding it instead of being refused; the screen_holder notice tells them. */
   force?: boolean;
+  /** The width of the holder's view in CSS px, 100 to 8000; given with height. Only an agent's browser that is the app's web tab is laid out at it while held; any other source ignores it. Watching without taking sends none. */
+  width?: number;
+  /** The height of the holder's view in CSS px, 100 to 8000; given with width. */
+  height?: number;
+  /** The holder's view is a touch device (the page gets its mobile layout and touch events). */
+  touch?: boolean;
   request_id: RequestId;
 }; result: Accepted & {
     holder: ScreenHolder;

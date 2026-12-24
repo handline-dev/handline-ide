@@ -219,6 +219,82 @@
    "description": "From the app on this machine, or on another of the owner's own devices over a direct door; an agent, another person's device and the relay are refused. Until a connection has said it, webtab.open is refused and an agent's hl browser uses its own browser. Several apps serve at once: an agent's new page is asked of the app used last (used), none used yet of this machine's app, then the app that said it last; an app that tells no tab within 3 s is passed over, the last one asked having the whole wait. It lasts while that connection does; a network connection that answers no ping for 10 s counts as gone. Each tab's notices go to the app that told it. A tab the same device's app tells again (webtab.set) within 15 s of its connection ending is that app's again, under the same endpoint; one it does not tell goes. Keeps no reply and leaves no event. Which agent uses which tab is kept in memory only: a daemon that starts again knows none, and the app forgets them when its connection drops."
   },
   {
+   "name": "webtab.view",
+   "summary": "A device of the owner's that only watches and takes over pages (the phone) says its view and when it was last used, without serving tabs.",
+   "paramStructure": "by-name",
+   "params": [
+    {
+     "name": "stop",
+     "required": false,
+     "schema": {
+      "type": "boolean",
+      "description": "True: this connection no longer counts as used."
+     }
+    },
+    {
+     "name": "width",
+     "required": false,
+     "schema": {
+      "type": "integer",
+      "description": "The width of the device's view in CSS px, 100 to 8000; required with height unless stop."
+     }
+    },
+    {
+     "name": "height",
+     "required": false,
+     "schema": {
+      "type": "integer",
+      "description": "The height of the device's view in CSS px, 100 to 8000."
+     }
+    },
+    {
+     "name": "touch",
+     "required": false,
+     "schema": {
+      "type": "boolean",
+      "description": "The device is a touch device."
+     }
+    },
+    {
+     "name": "used",
+     "required": false,
+     "schema": {
+      "type": "integer",
+      "description": "When the person last pressed or typed in this device's app, in unix ms; said again when it changes."
+     }
+    },
+    {
+     "name": "request_id",
+     "required": true,
+     "schema": {
+      "$ref": "#/components/schemas/RequestId"
+     }
+    }
+   ],
+   "result": {
+    "name": "result",
+    "schema": {
+     "$ref": "#/components/schemas/Accepted"
+    }
+   },
+   "x-role": "owner",
+   "x-write": true,
+   "x-app-write": false,
+   "x-since": 1,
+   "errors": [
+    {
+     "$ref": "#/components/errors/refused"
+    },
+    {
+     "$ref": "#/components/errors/bad_request"
+    }
+   ],
+   "x-gates": [
+    "role"
+   ],
+   "description": "From the owner's own device over a direct door; an agent, another person's device, the app on this machine (it serves, webtab.serve) and the relay are refused. The device never serves tabs. Where the device is the one used last, newer than the app an agent's new page would open on, that page is still made on the app used last but laid out at this view (webtab_open carries it) and the device is told (webtab_page). A device on the relay is never the one used last. It starts the ping that counts the connection as gone after 10 s, which ends a hold it took (screen.take). Keeps no reply and leaves no event."
+  },
+  {
    "name": "webtab.open",
    "summary": "An agent asks for a web tab of its own: the tab it uses, else a new one the app opens beside its chat.",
    "paramStructure": "by-name",

@@ -95,11 +95,11 @@ func TestATabIsPicturedOnlyWhileWatched(t *testing.T) {
 	if n := w.notice("webtab_input"); n["tab"] != "t1" || n["event"].(map[string]any)["text"] != "hi" {
 		t.Fatalf("input: %v", n)
 	}
-	tabs.Holder(ann, "Ron")
-	if n := w.notice("webtab_holder"); n["tab"] != "t1" || n["name"] != "Ron" {
+	tabs.Holder(ann, "Sam", nil)
+	if n := w.notice("webtab_holder"); n["tab"] != "t1" || n["name"] != "Sam" {
 		t.Fatalf("holder: %v", n)
 	}
-	tabs.Holder(ann, "")
+	tabs.Holder(ann, "", nil)
 	if n := w.notice("webtab_holder"); n["name"] != nil {
 		t.Fatalf("holder ended: %v", n)
 	}
@@ -120,11 +120,11 @@ func TestATabIsPicturedOnlyWhileWatched(t *testing.T) {
 
 	use("u2", 3)
 	watch()
-	tabs.Holder(ann, "Ron")
+	tabs.Holder(ann, "Sam", nil)
 	w.notice("webtab_holder")
 	result(t, w.call("webtab.serve", `"request_id":"s8"`)) // a window that came back
 	w.notice("webtab_user")
-	if n := w.notice("webtab_holder"); n["name"] != "Ron" {
+	if n := w.notice("webtab_holder"); n["name"] != "Sam" {
 		t.Fatalf("a window that came back is not told who holds the tab: %v", n)
 	}
 	w.notice("webtab_watch")

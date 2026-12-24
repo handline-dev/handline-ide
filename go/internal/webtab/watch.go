@@ -107,7 +107,7 @@ func canMove(tab Tab, ev screenpipe.Input) error {
 
 // Holder is told who holds agent's page now, "" for nobody: the app pauses the tab and shows the same holder. A hold that ends here
 // ends as webtab.continue's does.
-func (t *Tabs) Holder(agent, name string) {
+func (t *Tabs) Holder(agent, name string, view *screenpipe.View) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	tab := t.mineLocked(agent)
@@ -117,11 +117,16 @@ func (t *Tabs) Holder(agent, name string) {
 	if name != "" {
 		t.taken[tab] = true
 		t.holders[tab] = name
+		delete(t.views, tab)
+		if view != nil {
+			t.views[tab] = *view
+		}
 	} else if t.taken[tab] {
 		delete(t.taken, tab)
 		delete(t.pending, tab)
+		delete(t.views, tab)
 	}
-	t.tellTabLocked(tab, "webtab_holder", map[string]any{"tab": tab, "name": orNil(name)})
+	t.tellTabLocked(tab, "webtab_holder", holderTold(tab, name, view))
 }
 
 // frame is webtab.frame: the app's picture of a watched tab, passed to its watch. One for a tab nobody watches now is dropped.

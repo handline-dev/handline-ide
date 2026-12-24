@@ -510,12 +510,12 @@ func (h *Hub) holderChanged(k key) {
 		if h.TabHolder != nil {
 			h.tabMu.Lock() // one at a time, each reading the hold as it is now: the last told is the latest
 			h.mu.Lock()
-			name := ""
+			name, view := "", (*View)(nil)
 			if hd := h.holds[k]; hd != nil {
-				name = hd.name
+				name, view = hd.name, hd.view
 			}
 			h.mu.Unlock()
-			h.TabHolder(k.agent, name)
+			h.TabHolder(k.agent, name, view)
 			h.tabMu.Unlock()
 		}
 		k.source = "browser"

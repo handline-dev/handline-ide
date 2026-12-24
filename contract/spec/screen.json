@@ -344,6 +344,30 @@
      }
     },
     {
+     "name": "width",
+     "required": false,
+     "schema": {
+      "type": "integer",
+      "description": "The width of the holder's view in CSS px, 100 to 8000; given with height. Only an agent's browser that is the app's web tab is laid out at it while held; any other source ignores it. Watching without taking sends none."
+     }
+    },
+    {
+     "name": "height",
+     "required": false,
+     "schema": {
+      "type": "integer",
+      "description": "The height of the holder's view in CSS px, 100 to 8000; given with width."
+     }
+    },
+    {
+     "name": "touch",
+     "required": false,
+     "schema": {
+      "type": "boolean",
+      "description": "The holder's view is a touch device (the page gets its mobile layout and touch events)."
+     }
+    },
+    {
      "name": "request_id",
      "required": true,
      "schema": {
@@ -392,7 +416,7 @@
     "input_holder",
     "state"
    ],
-   "description": "Only a connection that watches the source takes it (else refused, gate state). Taking one you hold already is accepted. The hold is kept in the daemon's memory: a daemon that starts again holds nothing. It ends when its holder gives it back (screen.release) or no longer watches the source, or when the source goes away. An agent's browser that is the app's web tab is held as the tab: the same hold as the person pressing or typing in it in the app, shown to the app (webtab_holder), which pauses the agent there too; a hold taken in the app is given back by the same person here."
+   "description": "Only a connection that watches the source takes it (else refused, gate state). Taking one you hold already is accepted. The hold is kept in the daemon's memory: a daemon that starts again holds nothing. It ends when its holder gives it back (screen.release) or no longer watches the source, or when the source goes away. An agent's browser that is the app's web tab is held as the tab: the same hold as the person pressing or typing in it in the app, shown to the app (webtab_holder), which pauses the agent there too; a hold taken in the app is given back by the same person here. With width and height the web tab is laid out at the holder's view while they hold it (webtab_holder carries it), and goes back to its own size when the hold ends, as it does when the holder's device goes away; a take again with another size follows it. Half a size or one out of bounds is refused, bad_request."
   },
   {
    "name": "screen.release",

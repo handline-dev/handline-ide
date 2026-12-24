@@ -744,7 +744,7 @@ func TestAWebTabHasOneHolderInTheAppAndInAWatch(t *testing.T) {
 	w := newWorld(t)
 	var told []string
 	w.hub.WebTab = func(agent string) string { return map[string]string{"a1": "t1"}[agent] }
-	w.hub.TabHolder = func(agent, name string) { w.mu.Lock(); told = append(told, agent+":"+name); w.mu.Unlock() }
+	w.hub.TabHolder = func(agent, name string, _ *View) { w.mu.Lock(); told = append(told, agent+":"+name); w.mu.Unlock() }
 	w.openTab()
 	toldNow := func() string { w.mu.Lock(); defer w.mu.Unlock(); return strings.Join(told, "|") }
 	a, p := dial(t, w.agent, ""), dial(t, w.founder, "founder")
@@ -909,5 +909,61 @@ func TestTheOwnBrowserStaysOpenAcrossItsWebTab(t *testing.T) {
 	setTab("")
 	if got := w.hub.Sources("a1"); len(got) != 1 {
 		t.Fatalf("own browser's screens after the tab: %v", got)
+	}
+}
+
+// A take of the agent's web tab carries the holder's view to the app with the hold, a take again follows a turned screen, a half size or
+// one out of bounds is refused, another source ignores the view, and the holder going away ends the hold as it ends one without a view.
+func TestATakeCarriesTheHoldersViewAndItsEndGivesTheTabBack(t *testing.T) {
+	w := newWorld(t)
+	var told []string
+	w.hub.WebTab = func(agent string) string { return map[string]string{"a1": "t1"}[agent] }
+	w.hub.TabHolder = func(agent, name string, view *View) {
+		w.mu.Lock()
+		defer w.mu.Unlock()
+		if view == nil {
+			told = append(told, agent+":"+name+":none")
+			return
+		}
+		told = append(told, fmt.Sprintf("%s:%s:%dx%d:%v", agent, name, view.Width, view.Height, view.Touch))
+	}
+	w.openTab()
+	toldNow := func() []string { w.mu.Lock(); defer w.mu.Unlock(); return append([]string(nil), told...) }
+	p := dial(t, w.founder, "founder")
+	result(t, p.call("screen.attach", page))
+	for _, bad := range []string{`"width":390`, `"height":844`, `"width":50,"height":844`, `"width":390,"height":9000`, `"width":390.5,"height":844`} {
+		if got := refusal(p.call("screen.take", page+","+bad+req())); got == "" {
+			t.Errorf("a take with %s was accepted", bad)
+		}
+	}
+	if len(toldNow()) != 0 {
+		t.Fatalf("a refused take told the app: %v", toldNow())
+	}
+	result(t, p.call("screen.take", page+`,"width":390,"height":844,"touch":true`+req()))
+	me := w.hub.HeldTab("a1")
+	if got := toldNow(); len(got) != 1 || got[0] != "a1:"+me+":390x844:true" {
+		t.Fatalf("the app was told %v", got)
+	}
+	result(t, p.call("screen.take", page+`,"width":844,"height":390,"touch":true`+req())) // the phone turned
+	if got := toldNow(); len(got) != 2 || got[1] != "a1:"+me+":844x390:true" {
+		t.Fatalf("a take at a turned screen told %v", got)
+	}
+	p.cl.Close() // the device goes away
+	deadline := time.Now().Add(5 * time.Second)
+	for len(toldNow()) < 3 && time.Now().Before(deadline) {
+		time.Sleep(10 * time.Millisecond)
+	}
+	if got := toldNow(); len(got) != 3 || got[2] != "a1::none" {
+		t.Fatalf("the hold's end told %v", got)
+	}
+	if w.hub.HeldTab("a1") != "" {
+		t.Fatal("the tab stays held after its holder went away")
+	}
+	// a person's take with no view in a watch lays out nothing
+	q := dial(t, w.founder, "founder")
+	result(t, q.call("screen.attach", page))
+	result(t, q.call("screen.take", page+req()))
+	if got := toldNow(); got[len(got)-1] != "a1:"+w.hub.HeldTab("a1")+":none" {
+		t.Fatalf("a take without a view told %v", got)
 	}
 }

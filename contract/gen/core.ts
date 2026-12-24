@@ -1809,6 +1809,12 @@ export interface Notifications {
   url: string;
   /** The node of the runner the agent runs on, whose localhost the page loads; absent for an agent on the master. */
   node?: string;
+  /** Absent unless the phone the person used last asked to see agent's pages: lay the new page out at this size, as a touch device when touch, and keep it so until the agent's page is held and given back (webtab_holder) or the person picks another size. */
+  view?: {
+    width: number;
+    height: number;
+    touch: boolean;
+  };
 };
   webtab_go: {
   open: string;
@@ -1842,10 +1848,20 @@ export interface Notifications {
   webtab_holder: {
   tab: string;
   name: string | null;
+  /** Present only when a device took the page with a view (screen.take width, height, touch): lay the tab out at this size, as a touch device when touch, while it is held; when name is null go back to the size the tab had before. A holder that took it without a view sets none. */
+  view?: {
+    width: number;
+    height: number;
+    touch: boolean;
+  };
 };
   webtab_dial: {
   tab: string;
   dial: string;
+};
+  webtab_page: {
+  agent: string;
+  tab: string;
 };
 }
 

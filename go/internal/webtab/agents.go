@@ -7,6 +7,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/handline/handline/go/internal/screenpipe"
 	"github.com/handline/handline/go/kit/addr"
 	"github.com/handline/handline/go/kit/paths"
 	"github.com/handline/handline/go/protocol/rpc"
@@ -192,6 +193,7 @@ func (t *Tabs) gave(agent, tab string) {
 }
 
 func (t *Tabs) registerAgents(s *rpc.Server) {
+	s.Register("webtab.view", rpc.Method{Unkept: true, OwnEvent: true, Handler: t.viewCall})
 	s.Register("webtab.serve", rpc.Method{Unkept: true, OwnEvent: true, Handler: t.serve})
 	s.Register("webtab.frame", rpc.Method{Unkept: true, OwnEvent: true, Handler: t.frame})
 	s.Register("webtab.passkey", rpc.Method{Unkept: true, OwnEvent: true, Handler: t.passkey})
@@ -394,6 +396,11 @@ func (t *Tabs) open(c *rpc.Conn, p map[string]any) (any, error) {
 		return nil, refusedState("a web tab is already being opened for you")
 	}
 	t.opening[agent] = true
+	asker, phoneView := t.usedPhoneLocked(cands) // the page starts at the size of the phone the person used last
+	var view *screenpipe.View
+	if asker != nil {
+		view = &phoneView
+	}
 	t.mu.Unlock()
 	defer func() {
 		t.mu.Lock()
@@ -406,7 +413,7 @@ func (t *Tabs) open(c *rpc.Conn, p map[string]any) (any, error) {
 		if i == len(cands)-1 {
 			wait = t.wait()
 		}
-		if tab, err = t.ask(c, conn, agent, node, address, wait); err == nil || isDone(c) {
+		if tab, err = t.ask(c, conn, agent, node, address, wait, view); err == nil || isDone(c) {
 			break
 		}
 	}
@@ -425,6 +432,7 @@ func (t *Tabs) open(c *rpc.Conn, p map[string]any) (any, error) {
 			}
 			t.gave(agent, tab)
 			t.letGo(old, agent)
+			t.tellPhone(asker, agent, tab)
 			return t.answer(agent, tab, endpoint)
 		}
 	}
@@ -529,7 +537,7 @@ func (t *Tabs) letGo(old, agent string) {
 
 // ask has the app on conn open a tab for agent at address, and waits up to wait for it to tell the tab: its id. node is the runner the
 // agent runs on, whose localhost the page loads, "" for this machine.
-func (t *Tabs) ask(c, conn *rpc.Conn, agent, node, address string, wait time.Duration) (string, error) {
+func (t *Tabs) ask(c, conn *rpc.Conn, agent, node, address string, wait time.Duration, view *screenpipe.View) (string, error) {
 	t.mu.Lock()
 	t.opens++
 	id := fmt.Sprintf("o%d", t.opens)
@@ -538,6 +546,9 @@ func (t *Tabs) ask(c, conn *rpc.Conn, agent, node, address string, wait time.Dur
 	ask := map[string]any{"open": id, "agent": agent, "url": address}
 	if node != "" {
 		ask["node"] = node
+	}
+	if view != nil {
+		ask["view"] = map[string]any{"width": view.Width, "height": view.Height, "touch": view.Touch}
 	}
 	t.tellToLocked(conn, "webtab_open", ask)
 	t.mu.Unlock()
@@ -795,6 +806,7 @@ func (t *Tabs) held(c *rpc.Conn, p map[string]any) (any, error) {
 	user := t.users[tab]
 	if user != "" {
 		t.taken[tab] = true
+		delete(t.views, tab) // a hold from the app lays nothing out
 	}
 	t.mu.Unlock()
 	if user != "" && t.Hooks.Hold != nil {

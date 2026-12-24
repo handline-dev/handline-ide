@@ -5,6 +5,7 @@ import (
 	"sort"
 	"time"
 
+	"github.com/handline/handline/go/internal/screenpipe"
 	"github.com/handline/handline/go/protocol/rpc"
 )
 
@@ -136,7 +137,11 @@ func (t *Tabs) retellLocked(id string) {
 	}
 	t.tellUserLocked(id, a)
 	if t.taken[id] && t.holders[id] != "" {
-		t.tellTabLocked(id, "webtab_holder", map[string]any{"tab": id, "name": t.holders[id]})
+		var view *screenpipe.View
+		if v, ok := t.views[id]; ok {
+			view = &v
+		}
+		t.tellTabLocked(id, "webtab_holder", holderTold(id, t.holders[id], view))
 	}
 	if w := t.watches[a]; w != nil && w.tab == id && t.screenServedLocked(id) {
 		t.tellTabLocked(id, "webtab_watch", map[string]any{"tab": id, "on": true})
