@@ -70,7 +70,13 @@ export function NetworkBar({ state, top, retry }: { state: Exclude<NetworkState,
         {state === 'relay' && <Info size={16} color={theme.ink} />}
         {state === 'offline' && at && <Txt kind="meta" style={white}>{`as of ${at}`}</Txt>}
         {state === 'lost' && (
-          <Pressable accessibilityRole="button" accessibilityLabel="Retry" hitSlop={10} disabled={trying} onPress={tryAgain}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Retry"
+            hitSlop={{ top: 12, bottom: 12, left: 16, right: 16 }}
+            disabled={trying}
+            onPress={tryAgain}
+          >
             {trying ? (
               <ActivityIndicator size="small" color="#fff" />
             ) : (

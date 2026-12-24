@@ -146,7 +146,15 @@ function Line({ t }: { t: Task }) {
 const s = StyleSheet.create({
   list: { paddingHorizontal: SIDE, paddingBottom: 32 },
   head: { paddingTop: 16, paddingBottom: 4 },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 8 },
+  row: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingVertical: 8,
+    minHeight: 44,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: 'rgba(128,128,128,0.35)',
+  },
   fill: { flex: 1 },
   badge: {
     position: 'absolute',
