@@ -61,6 +61,7 @@ type Failure struct {
 	Error, Details string
 	LoginFolder    string
 	LoginNode      string
+	Transcript     string // the session's transcript, which names the config directory it was started on
 }
 
 // RunnerLogin is a login refusal witnessed on a runner.
@@ -100,6 +101,7 @@ func LastFailure(q db.Q, agent, acct string) (f Failure, ok bool, err error) {
 	f.Details, _ = data["error_details"].(string)
 	f.LoginFolder, _ = data["runner_login_folder"].(string)
 	f.LoginNode, _ = data["runner_login_node"].(string)
+	f.Transcript, _ = data["transcript_path"].(string)
 	if !f.RunnerLogin() {
 		worked, err := sinceWorked(q, acct)
 		if err != nil {

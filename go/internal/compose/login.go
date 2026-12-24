@@ -10,10 +10,13 @@ import (
 	"github.com/handline/handline/go/data/states"
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/internal/nodes"
+	"github.com/handline/handline/go/kit/textsafe"
 	"github.com/handline/handline/go/scheduler/tick"
 	"github.com/handline/handline/go/taskboard/handoff"
 	"github.com/handline/handline/go/taskboard/supervisor"
 )
+
+const supersededDetail = "its session runs on a login that a later one replaced; restarting it"
 
 // loginLifted is the cursor holding the id of the failed turn a lift has passed. That turn stays the agent's last event
 // until it is prompted again, and without this it would stall the account a second time.
@@ -49,10 +52,65 @@ func (l loginRecovery) failure(q db.Q, agent, acct string) (handoff.Failure, boo
 	return failure, true
 }
 
+// superseded is whether f is a local session's login refusal on a config directory a later login replaced: it says nothing about the
+// account's login, and only a restart of that session gets it past it.
+func (l loginRecovery) superseded(agent, acct string, f handoff.Failure) bool {
+	return f.LoginNode == "" && !l.onRunner(agent) && (&team.Stall{Error: f.Error}).LoginExpired() && team.SupersededLogin(l.accounts.Home, acct, f.Transcript)
+}
+
+// onRunner is whether agent's session is on another machine, whose logins this one's directories say nothing about.
+func (l loginRecovery) onRunner(agent string) bool {
+	if l.nodes == nil {
+		return false
+	}
+	node, err := l.nodes.SessionNode(agent)
+	return err != nil || node != ""
+}
+
+// onSupersededLogin is whether the session agent runs on acct was started on a config directory a later login replaced.
+func (l loginRecovery) onSupersededLogin(q db.Q, agent, acct string) bool {
+	if l.onRunner(agent) {
+		return false
+	}
+	var latest int64
+	transcript := ""
+	for _, kind := range []string{"SessionStart", "Stop", "StopFailure"} {
+		id, payload, ok, err := db.LastEvent(q, agent, kind)
+		if err != nil {
+			return false
+		}
+		if ok && id > latest {
+			latest = id
+			transcript, _ = payload["transcript_path"].(string)
+		}
+	}
+	// Only a path under acct's own directories can be superseded, so a session of another account says nothing here.
+	return team.SupersededLogin(l.accounts.Home, acct, transcript)
+}
+
+// relogin marks an agent stalled whose last turn was refused on a replaced login, once per refusal: the lift restarts it.
+func (l loginRecovery) relogin(q db.Q, agent, acct string) bool {
+	f, ok := l.failure(q, agent, acct)
+	if !ok || !l.superseded(agent, acct, f) {
+		return false
+	}
+	if cursor, err := db.Cursor(q, loginLifted(agent)); err != nil || f.ID <= cursor {
+		return false
+	}
+	_, _, err := db.Stop(q, agent, db.Cause{Kind: verdict.StuckLogin, What: supersededDetail})
+	return err == nil
+}
+
+// withRelogin is ports that also take a session left on a replaced login.
+func (l loginRecovery) withRelogin(ports tick.Login) tick.Login {
+	ports.Relogin = l.relogin
+	return ports
+}
+
 // lifted is whether a lift has passed a failure on acct: the agent's lift cursor or a login since on its device.
 func (l loginRecovery) lifted(q db.Q, agent, acct string, f handoff.Failure) bool {
 	cursor, _ := db.Cursor(q, loginLifted(agent))
-	if f.ID <= cursor {
+	if f.ID <= cursor || l.superseded(agent, acct, f) {
 		return true
 	}
 	if f.RunnerLogin() {
@@ -136,9 +194,68 @@ func refusedOn(q db.Q, home, agent, acct string) string {
 	return model
 }
 
+// restartStale restarts agent, whose session runs on a login a later one replaced; false when the restart is refused, which is said
+// on the agent for the next pass to try again.
+func restartStale(q db.Q, agent string, row *db.AgentState, facts map[string]string, restart func(string) (bool, string), actions *[]string) bool {
+	ok, why := restart(agent)
+	if ok {
+		return true
+	}
+	// Said on the agent, since nothing else would: a close is refused while, for one, work runs behind the prompt.
+	detail := textsafe.Cut("its session runs on a login that a later one replaced, and it could not be restarted yet: "+why, 300)
+	if row.Detail.String != detail {
+		_, _, _ = db.Stop(q, agent, db.Cause{Kind: verdict.StuckLogin, What: detail, Facts: facts})
+		*actions = append(*actions, fmt.Sprintf("%s: %s", agent, detail))
+	}
+	return false
+}
+
+// passFailure moves the agent's lift cursor past failure id: a successful turn on a local account can end the stall while this agent's own
+// failed turn still needs to resume, which is asked first. False leaves the stall for the next pass.
+func (l loginRecovery) passFailure(q db.Q, agent, acct string, id int64, mayResume bool, failure handoff.Failure, failed bool, resume func(db.Q, string) bool) bool {
+	ownFailure := (failed || failure.LoginNode == "") && failure.ID == id && failure.Error != "" &&
+		(&team.Stall{Error: failure.Error}).LoginExpired()
+	// Claude is the vendor whose hooks report an authentication failure on StopFailure.
+	if mayResume && ownFailure && team.AccountVendor(l.accounts.Home, acct) == team.DefaultVendor && !resume(q, agent) {
+		return false
+	}
+	return db.SetCursor(q, loginLifted(agent), id) == nil
+}
+
+// finishLift ends the stall of an agent whose account is usable again; a restart has put one in the state of its new session, and only one
+// still shown stalled is moved.
+func finishLift(q db.Q, agent, acct string, closed bool, actions *[]string) {
+	if acct == "" {
+		acct = "its account"
+	}
+	if closed {
+		// No session to end the stop: its next try is due now, and only a start that took ends it.
+		if err := db.RetryNow(q, agent, acct+" is usable again; tried again"); err == nil {
+			*actions = append(*actions, fmt.Sprintf("%s: STALLED -> QUEUED (%s usable again)", agent, acct))
+		}
+		return
+	}
+	now, err := db.GetAgentState(q, agent)
+	if err != nil || now == nil {
+		return
+	}
+	stalled := now.State == states.Stalled
+	if _, err := db.Started(q, agent); err != nil { // its login is back and its session runs: the stop is over
+		return
+	}
+	if !stalled {
+		*actions = append(*actions, fmt.Sprintf("%s: restarted on the new login of %s", agent, acct))
+		return
+	}
+	if err := db.SetAgentState(q, agent, states.Idle, 0, acct+" is usable again; the stall is lifted"); err != nil {
+		return
+	}
+	*actions = append(*actions, fmt.Sprintf("%s: STALLED -> IDLE (%s usable again)", agent, acct))
+}
+
 // liftLogin releases an agent stalled with its account once the account's stall ends. One held because its account cannot run its
 // model is released once that ends or another account has room for it (roomFor), and the tick moves it there.
-func (l loginRecovery) lift(roomFor func(q db.Q, agent, acct string) bool, resume func(db.Q, string) bool) func(db.Q, string, *db.AgentState, *[]string) {
+func (l loginRecovery) lift(roomFor func(q db.Q, agent, acct string) bool, resume func(db.Q, string) bool, restart func(string) (bool, string)) func(db.Q, string, *db.AgentState, *[]string) {
 	accounts := l.accounts
 	return func(q db.Q, agent string, row *db.AgentState, actions *[]string) {
 		if row.State != states.Stalled || verdict.ParseStuckKind(row.StopKind.String) != verdict.StuckLogin {
@@ -162,35 +279,15 @@ func (l loginRecovery) lift(roomFor func(q db.Q, agent, acct string) bool, resum
 		if err != nil {
 			return
 		}
-		if failureID > cursor {
-			// A successful turn on a local account can end the stall, while this agent's own failed turn still needs to resume.
-			ownFailure := (failed || failure.LoginNode == "") && failure.ID == failureID && failure.Error != "" &&
-				(&team.Stall{Error: failure.Error}).LoginExpired()
-			// Claude is the vendor whose hooks report an authentication failure on StopFailure.
-			if resume != nil && ownFailure && team.AccountVendor(accounts.Home, acct) == team.DefaultVendor && !resume(q, agent) {
-				return
-			}
-			if err := db.SetCursor(q, loginLifted(agent), failureID); err != nil {
-				return
-			}
-		}
-		if acct == "" {
-			acct = "its account"
-		}
-		if row.ClosedAt.Valid && row.ClosedAt.Int64 != 0 {
-			// No session to end the stop: its next try is due now, and only a start that took ends it.
-			if err := db.RetryNow(q, agent, acct+" is usable again; tried again"); err != nil {
-				return
-			}
-			*actions = append(*actions, fmt.Sprintf("%s: STALLED -> QUEUED (%s usable again)", agent, acct))
+		// Typing at a session on a replaced login would only be refused again: it is restarted instead, and the restart's own first
+		// prompt tells it to retry. A restart that is refused leaves the stall for the next pass.
+		stale := restart != nil && facts["login_node"] == "" && acct != "" && l.onSupersededLogin(q, agent, acct)
+		if stale && !restartStale(q, agent, row, facts, restart, actions) {
 			return
 		}
-		if err := db.SetAgentState(q, agent, states.Idle, 0, acct+" is usable again; the stall is lifted"); err != nil {
+		if failureID > cursor && !l.passFailure(q, agent, acct, failureID, !stale && resume != nil, failure, failed, resume) {
 			return
 		}
-		if _, err := db.Started(q, agent); err != nil { // its login is back and its session runs: the stop is over
-			return
-		}
-		*actions = append(*actions, fmt.Sprintf("%s: STALLED -> IDLE (%s usable again)", agent, acct))
+		finishLift(q, agent, acct, row.ClosedAt.Valid && row.ClosedAt.Int64 != 0, actions)
 	}
 }

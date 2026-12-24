@@ -531,6 +531,7 @@ func (m *Manager) Compact(agent string, st SessionStatus, by string) (ok bool, s
 type RestartOpts struct {
 	Fresh, Force bool
 	Person       bool // a person asked: subagents running past the turn do not refuse it
+	ColdByPolicy bool // once the prompt cache has expired, start as any cold wake does instead of insisting on the resume
 	By           string
 	Applying     []string
 	Cause        string
@@ -564,7 +565,7 @@ func (m *Manager) RestartAgent(agent string, st SessionStatus, o RestartOpts) (o
 	if why := m.restartHeld(agent); live && why != "" {
 		return false, why, nil
 	}
-	restart := &owedRestart{By: o.By, Fresh: o.Fresh, Cause: o.Cause, Applying: o.Applying}
+	restart := &owedRestart{By: o.By, Fresh: o.Fresh, Cause: o.Cause, Applying: o.Applying, ColdByPolicy: o.ColdByPolicy}
 	ending := m.stillEnding(agent) // the close keeps the restart for when that session is gone, whatever the row says
 	if live || o.Fresh || ending {
 		c := CloseOpts{Force: o.Force, StopSubagents: o.Person, Discard: o.Fresh, restart: restart}

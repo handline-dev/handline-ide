@@ -42,6 +42,9 @@ type Login struct {
 	// Stall stalls the account and records the event for it, stamped at (the second of the failure, so a login made since ends it);
 	// false when the account is already stalled (the first sighting stands).
 	Stall func(q db.Q, agent, acct, errType, why string, at int64) bool
+	// Relogin takes an agent whose turn was refused because its session still runs on a login a later one replaced; false for any
+	// other.
+	Relogin func(q db.Q, agent, acct string) bool
 	// Ended is why the account's month cycle is over, "" while it is not: its agents leave it as they leave a stalled one.
 	Ended func(acct string) string
 	// Paused is why the founder paused the account, "" while it is not: its agents leave it as they leave an ended one.
@@ -60,6 +63,10 @@ func (t *Tick) loginExpired(agent string, row *db.AgentState, acct string, actio
 		return false
 	}
 	why, errType, stalled := l.Stalled(t.Q, acct)
+	if !stalled && l.Relogin != nil && !t.Host.MidTurn(agent) && l.Relogin(t.Q, agent, acct) {
+		*actions = append(*actions, fmt.Sprintf("%s: STALLED, its session is on a replaced login of %s", agent, acct))
+		return true
+	}
 	ended, paused := "", ""
 	if !stalled && l.Ended != nil {
 		ended = l.Ended(acct)

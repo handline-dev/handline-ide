@@ -118,7 +118,7 @@ func TestRunnerLoginRecoveryUsesAFreshHeartbeatForTheFailedFolder(t *testing.T) 
 	}
 	logins := loginRecovery{accounts: accounts, nodes: registry}
 	ports := logins.ports(nil, nil)
-	lift := logins.lift(func(db.Q, string, string) bool { return false }, nil)
+	lift := logins.lift(func(db.Q, string, string) bool { return false }, nil, nil)
 	now := time.Now()
 	beat := func(wire int, failed bool) {
 		registry.Hear("runner", runner.Beat{Wire: wire, Accounts: []runner.BeatAccount{
@@ -185,7 +185,7 @@ func TestTheReconcilerReleasesAStalledAgentOnceAStopLiftsTheStall(t *testing.T) 
 	if _, err := d.Exec("UPDATE agent_state SET account = 'acct' WHERE agent = 'a'"); err != nil {
 		t.Fatal(err)
 	}
-	lift := (loginRecovery{accounts: accounts}).lift(func(db.Q, string, string) bool { return false }, nil)
+	lift := (loginRecovery{accounts: accounts}).lift(func(db.Q, string, string) bool { return false }, nil, nil)
 	var actions []string
 	row, _ := db.GetAgentState(d, "a")
 	if lift(d, "a", row, &actions); len(actions) != 0 {
@@ -223,7 +223,7 @@ func TestLoginLiftRetriesAnUnsentResumeAndDoesNotPromptOtherAgents(t *testing.T)
 		}
 		attempts++
 		return attempts > 1
-	})
+	}, nil)
 	try := func(agent, want string) {
 		t.Helper()
 		row, err := db.GetAgentState(board, agent)
@@ -273,7 +273,7 @@ func TestAnAgentHeldOnAModelItsAccountRefusesIsLiftedOnlyWhenItCanGoOn(t *testin
 		t.Fatalf("%q", got)
 	}
 	room := false
-	lift := (loginRecovery{accounts: accounts}).lift(func(db.Q, string, string) bool { return room }, nil)
+	lift := (loginRecovery{accounts: accounts}).lift(func(db.Q, string, string) bool { return room }, nil, nil)
 	var actions []string
 	if lift(d, "a", row, &actions); len(actions) != 0 {
 		t.Fatalf("lifted while refused with nowhere to go: %v", actions)

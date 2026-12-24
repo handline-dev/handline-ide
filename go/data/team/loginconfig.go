@@ -191,3 +191,17 @@ func CurrentLoginForLaunch(home, vendor, config string) string {
 	}
 	return config
 }
+
+// SupersededLogin is whether transcript was written by a session of account that was started on a config directory a later login
+// replaced. A running session keeps the directory it was started with, so no login made since reaches it: only a restart does. A path
+// outside the account's own directories says nothing.
+func SupersededLogin(home, account, transcript string) bool {
+	active, err := AccountConfigDir(home, account)
+	if err != nil || transcript == "" {
+		return false
+	}
+	accountDir := paths.AccountDir(home, account)
+	under := func(dir string) bool { return strings.HasPrefix(transcript, dir+string(filepath.Separator)) }
+	own := under(filepath.Join(accountDir, ConfigDirName(AccountVendor(home, account)))) || under(filepath.Join(accountDir, "logins"))
+	return own && !under(active)
+}

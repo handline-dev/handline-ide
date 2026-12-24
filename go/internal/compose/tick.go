@@ -83,6 +83,21 @@ func (p *Parts) Tick(cfg Config, tc TickConfig) *Tick {
 	}
 	agents := func() []string { return p.tickAgents(tc.Terminals) }
 	logins := loginRecovery{accounts: team.Accounts{Home: home}, nodes: cfg.Nodes}
+	restartOnNewLogin := func(agent string) (bool, string) {
+		m := lc.Manager
+		st := m.Status.ReadForAgent(agent, m.Agents.CurrentAccount(m.Q, agent))
+		ok, said, err := m.RestartAgent(agent, st, lifecycle.RestartOpts{By: "the daemon, after a new login", Cause: "restart", ColdByPolicy: true})
+		if err != nil {
+			said = err.Error()
+		}
+		if ok && err == nil {
+			return true, said
+		}
+		cfg.Log("  %s: restarting it on the new login: %s", agent, said)
+		// Closed and not started again: the restart is owed, and the wake that pays it needs an agent that is not stalled.
+		row, err := db.GetAgentState(m.Q, agent)
+		return err == nil && row != nil && row.ClosedAt.Valid && row.ClosedAt.Int64 != 0, said
+	}
 	reconciler := &lifecycle.Reconciler{Q: q, Log: logLine, Ports: lifecycle.ReconcilerPorts{
 		Agents:     agents,
 		Registered: func() ([]string, error) { return paths.ReadAgents(home) },
@@ -108,7 +123,7 @@ func (p *Parts) Tick(cfg Config, tc TickConfig) *Tick {
 				cfg.Log("  %s: telling it its login works again: %v", agent, err)
 			}
 			return sent
-		}),
+		}, restartOnNewLogin),
 		MachineUp:        machineUp(cfg),
 		StillDrawn:       func(string) bool { return false },
 		ResumableSession: func(q db.Q, agent string) string { return p.resumableSession(q, agent, tu) },
@@ -134,7 +149,7 @@ func (p *Parts) Tick(cfg Config, tc TickConfig) *Tick {
 		Messaging: tickMessaging{env: env},
 		Lifecycle: tickLifecycle{m: lc.Manager},
 		Handoff:   tickHandoff{ho: lc.Handoff, mv: lc.Mover},
-		Login:     logins.ports(uenv.EndedWhy, uenv.PausedWhy),
+		Login:     logins.withRelogin(logins.ports(uenv.EndedWhy, uenv.PausedWhy)),
 		Reconcile: tickReconciler{r: reconciler},
 		Sweeps: tick.Sweeps{
 			BlockedSweep:    func(db.Q, int64) {},            // dialogs on a screen: this tick reads none

@@ -477,7 +477,8 @@ func (m *Manager) wakeClosed(agent string, row *db.AgentState, wt string, o Wake
 		restartFresh, _ = owed["fresh"].(bool)
 		by, _ := owed["by"].(string)
 		oc, _ := owed["cause"].(string)
-		force, warm = true, !restartFresh
+		cold, _ := owed["cold_by_policy"].(bool)
+		force, warm = true, !restartFresh && (!cold || !m.cacheExpiredAt(agent, row.ResumeSession.String, m.now()))
 		if restartedBy == "" {
 			restartedBy = by
 		}
