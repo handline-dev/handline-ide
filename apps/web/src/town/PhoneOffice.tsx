@@ -89,6 +89,7 @@ function Room({ scene, house, crowd, office, drawn, onAgent }: RoomProps) {
         size={[pw, ph]}
         scale={scale}
         still
+        paneCanvas
         focus={focus}
       >
         {pw > 0 && (

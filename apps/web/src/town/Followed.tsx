@@ -52,6 +52,9 @@ export function Followed(props: {
   still?: boolean;
   /** With `still`, the picture pixel held in the pane's middle instead. */
   focus?: Pair | null;
+  /** With `still`, the canvas covers the pane only and is drawn again as the view moves, instead of covering the whole picture: a view
+   *  that is dragged and zoomed would otherwise hold a canvas as big as the picture (past what a phone's web view can keep). */
+  paneCanvas?: boolean;
   /** Where the camera stands across, in metres, as it moves. */
   onEye?: (eye: number) => void;
   /** A floor point the view follows instead of the founder: the room's middle while it is arranged. */
@@ -60,7 +63,7 @@ export function Followed(props: {
   look?: Look;
   children: ReactNode;
 }) {
-  const { pane, founder, room, scale, look, still = false } = props;
+  const { pane, founder, room, scale, look, still = false, paneCanvas = false } = props;
   const [pw, ph] = props.size;
   const [placing] = useState(placingOf);
   const box = useRef<HTMLDivElement>(null);
@@ -81,7 +84,7 @@ export function Followed(props: {
       const on = { room: now, pane: [pw, ph] as Pair, scale };
       const p = still ? placementOf({ ...on, me, still: { focus: at } }) : placementOf({ ...on, me });
       if (!still && box.current) box.current.style.transform = transformOf(p);
-      placing.put({ ...p, pane: still ? null : [pw, ph] });
+      placing.put({ ...p, pane: still && !paneCanvas ? null : [pw, ph] });
       // The room is drawn from the place nearest where the camera stands.
       if (!still) heard(p.eye);
     };
@@ -89,7 +92,7 @@ export function Followed(props: {
     if (still) return;
     const offs = [founder.subscribe(place), ...(follow ? [follow(place)] : []), ...(look ? [look.subscribe(place)] : [])];
     return () => offs.forEach((off) => off());
-  }, [placing, founder, room, follow, look, pw, ph, scale, still, fx, fy, hx, hz]);
+  }, [placing, founder, room, follow, look, pw, ph, scale, still, paneCanvas, fx, fy, hx, hz]);
   const evening = useEvening();
   const lawn = lawnAt(evening, EVENING_YARD);
   const pinScroll = (e: UIEvent<HTMLDivElement>) => {
