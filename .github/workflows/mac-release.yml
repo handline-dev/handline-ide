@@ -240,7 +240,8 @@ jobs:
             security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$keychain_password" "$keychain" > /dev/null
             security list-keychains -d user -s "$keychain" $(security list-keychains -d user | tr -d '"')
             security find-identity -v -p codesigning "$keychain"
-            identity="$(security find-identity -p codesigning "$keychain" | sed -n 's/.*"\(Developer ID Application: .*\)"/\1/p' | head -1)"
+            # The name without its "Developer ID Application: " prefix: electron-builder refuses a CSC_NAME that carries it.
+            identity="$(security find-identity -p codesigning "$keychain" | sed -n 's/.*"Developer ID Application: \(.*\)"/\1/p' | head -1)"
             : "${identity:?no Developer ID Application identity in the signing certificate}"
             export CSC_KEYCHAIN="$keychain" CSC_NAME="$identity"
             unset CSC_LINK CSC_KEY_PASSWORD keychain_password
