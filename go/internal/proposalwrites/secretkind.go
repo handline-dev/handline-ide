@@ -206,8 +206,15 @@ func (e *Env) secretSaveMethod(c *rpc.Conn, params map[string]any) (any, error) 
 	secretSaveMu.Lock()
 	defer secretSaveMu.Unlock()
 	// Read again under the lock: a second answer waiting here finds the first one's approval and writes nothing.
-	if now, why := e.open(prop.id()); why != "" || (now.str("state") != "proposed" && now.str("state") != "approved") || now.subject() != subject {
-		return nil, e.refusal("proposal_settled", fmt.Sprintf("proposal %s was answered or changed meanwhile", prop.id()), prop)
+	now, why := e.open(prop.id())
+	if why != "" {
+		return nil, e.settledEnd(prop, prop.str("state"), "approved")
+	}
+	if st := now.str("state"); st != "proposed" && st != "approved" {
+		return nil, e.settledEnd(now, st, "approved")
+	}
+	if now.subject() != subject {
+		return nil, e.refusal("proposal_changed", fmt.Sprintf("proposal %s changed after you read it: read it again", prop.id()), prop)
 	}
 	target, kept, err := e.secretPlace(prop)
 	if r := (*placeRefusal)(nil); errors.As(err, &r) {
@@ -269,7 +276,7 @@ func (e *Env) secretAnswered(c *rpc.Conn, params map[string]any) (*Prop, string,
 		if view != nil {
 			state = fmt.Sprint(view["state"])
 		}
-		return nil, "", e.refusal("proposal_settled", fmt.Sprintf("proposal %s is already %s", prop.id(), state), prop)
+		return nil, "", e.settledEnd(prop, state, "approved")
 	}
 	subject, _ := params["subject"].(string)
 	if subject == "" {

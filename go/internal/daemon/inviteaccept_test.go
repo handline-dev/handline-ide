@@ -191,6 +191,9 @@ func cancelAcceptedInvite(t *testing.T, d *Daemon, server *accounttest.Server, o
 	if result := rpcAs(owner, "person.remove", `{"person":"`+person+`","request_id":"cancel"}`); result["result"] == nil {
 		t.Fatalf("cancel accepted invite: %v", result)
 	}
+	if again := rpcAs(owner, "person.remove", `{"person":"`+person+`","request_id":"cancel-again"}`); gate(again) != "settled" {
+		t.Fatalf("removing a person already removed is settled: %v", again)
+	}
 	grant, _ := accountsrv.Load(d.cfg.Home)
 	until(t, "the account server to remove the device-less membership", func() bool {
 		members, err := accountsrv.New(server.URL).Members(grant.Key)

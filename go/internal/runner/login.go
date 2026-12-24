@@ -143,6 +143,8 @@ func loginAnswer(err error) (any, error) {
 		return nil, rpc.NotFoundError(err.Error())
 	case errors.Is(err, weblogin.ErrBadCode):
 		return nil, rpc.BadRequestError(err.Error(), "code", rpc.InvalidParams)
+	case errors.Is(err, weblogin.ErrEnded):
+		return nil, rpc.Refused(err.Error(), "state", "")
 	case errors.As(err, &no):
 		return nil, rpc.Refused(no.Reason, "state", "")
 	}

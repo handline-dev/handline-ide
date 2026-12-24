@@ -118,6 +118,30 @@ func (r *rig) code(m map[string]any) string {
 	return e["data"].(map[string]any)["code"].(string)
 }
 
+// The end a settled refusal says: the one the call asked for, or another.
+const (
+	askedEnd = true
+	otherEnd = false
+)
+
+// isSettled is whether m is the settled refusal of end outcome, the one asked for when same.
+func isSettled(r *rig, m map[string]any, outcome string, same bool) bool {
+	r.t.Helper()
+	o, s := r.settled(m)
+	return o == outcome && s == same
+}
+
+// settled is the end a settled refusal says: its outcome and whether it is the end asked for.
+func (r *rig) settled(m map[string]any) (outcome string, same bool) {
+	r.t.Helper()
+	data, _ := m["error"].(map[string]any)["data"].(map[string]any)
+	end, ok := data["settled"].(map[string]any)
+	if data["gate"] != "settled" || !ok {
+		r.t.Fatalf("not a settled refusal: %v", m)
+	}
+	return end["outcome"].(string), end["same"].(bool)
+}
+
 func (r *rig) file(parts ...string) string {
 	b, _ := os.ReadFile(filepath.Join(append([]string{r.home}, parts...)...))
 	return string(b)

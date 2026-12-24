@@ -6,8 +6,8 @@ A method marked write takes a required `request_id`. Framing, roles, errors and 
 | Method | Role | Write | Params | Result | Errors | Gates | App |
 |---|---|---|---|---|---|---|---|
 | `proposal.propose` | agent | yes | `kind`, `args`, `why?`, `request_id` | `Accepted & {proposal}` | `refused`, `bad_request` |  | not from the app |
-| `proposal.withdraw` | agent | yes | `proposal`, `request_id` | `Accepted` | `refused`, `not_found` | proposal_settled | decided: withdraw |
-| `proposal.secret_save` | owner (only owner) | yes | `proposal`, `subject`, `values`, `request_id` | `Accepted` | `refused`, `not_found`, `bad_request` | role, state, proposal_changed, proposal_settled | decided: save secrets |
+| `proposal.withdraw` | agent | yes | `proposal`, `request_id` | `Accepted` | `refused`, `not_found` | settled | decided: withdraw |
+| `proposal.secret_save` | owner (only owner) | yes | `proposal`, `subject`, `values`, `request_id` | `Accepted` | `refused`, `not_found`, `bad_request` | role, state, proposal_changed, settled | decided: save secrets |
 | `people.list` | agent |  | none | `{people}` | `bad_request` |  | `people`, fed by people |
 | `presence.office` | member | yes | `workspace`, `request_id` | `Accepted` | `refused`, `bad_request`, `not_found` | role | not from the app |
 | `person.invite` | owner | yes | `role?`, `request_id` | `{accepted, person, link, expires_at}` | `refused`, `not_found`, `bad_request` | own_name, signin | decided: invite |
@@ -15,7 +15,7 @@ A method marked write takes a required `request_id`. Framing, roles, errors and 
 | `person.set_look` | member | yes | `look`, `request_id` | `{accepted}` | `refused`, `not_found`, `bad_request` |  | decided: set look |
 | `person.join` | anonymous | yes | `name?`, `email?`, `look?`, `device_name`, `kind?`, `node?`, `machine?`, `request_id` | `{accepted, person, handle, token, device, node, relay}` | `refused`, `bad_request` | invite, approval | not from the app |
 | `person.set_role` | owner | yes | `person`, `role`, `request_id` | `Accepted` | `refused`, `not_found`, `bad_request` |  | decided: change role |
-| `person.remove` | owner | yes | `person`, `request_id` | `Accepted` | `refused`, `not_found`, `bad_request` |  | decided: remove |
+| `person.remove` | owner | yes | `person`, `request_id` | `Accepted` | `refused`, `not_found`, `bad_request` | settled | decided: remove |
 | `person.leave` | member | yes | `request_id` | `Accepted` | `refused`, `not_found`, `bad_request` |  | decided: leave |
 | `github.list` | member |  | none | `{connections, login}` | `bad_request` |  | `github`, fed by people |
 | `github.connect` | member | yes | `machine?`, `request_id` | `Accepted & {login_id, state, url, device_code}` | `refused` | role, state | decided: connect GitHub |
@@ -24,14 +24,14 @@ A method marked write takes a required `request_id`. Framing, roles, errors and 
 | `workspaces.list` | agent |  | none | `{workspaces}` | `bad_request` |  | `workspaces`, fed by workspaces |
 | `workspace.create` | member | yes | `name?`, `folder?`, `folders?`, `setups?`, `machine?`, `account?`, `role?`, `base?`, `carry?`, `request_id` | `OperationStarted` | `refused`, `not_found`, `bad_request` | role, state | decided: create workspace |
 | `workspace.set` | owner | yes | `workspace`, `name?`, `add_folder?`, `remove_folder?`, `request_id` | `Accepted` | `refused`, `not_found`, `bad_request` | state | authored: rename workspace |
-| `workspace.delete` | owner | yes | `workspace`, `worktree?`, `request_id` | `Accepted` | `refused`, `not_found`, `bad_request` | state, dirty, worktree | decided: delete workspace |
+| `workspace.delete` | owner | yes | `workspace`, `worktree?`, `request_id` | `Accepted` | `refused`, `not_found`, `bad_request` | state, dirty, worktree, settled | decided: delete workspace |
 | `workspace.move` | owner | yes | `workspace`, `machine`, `request_id` | `Accepted` | `refused`, `not_found`, `bad_request` | state | decided: move workspace |
 | `workspace.move.cancel` | owner | yes | `workspace`, `request_id` | `Accepted` | `refused`, `not_found`, `bad_request` | state | decided: cancel workspace move |
 | `workspace.rules` | agent |  | `workspace?`, `agent?` | `{rules, text_bytes, limit_bytes}` | `not_found`, `bad_request` |  | not cached |
 | `team.get` | agent |  | none | `{agents, people, workspaces}` |  |  | `team`, snapshot |
 | `proposal.list` | agent |  | `state?` | `{proposals} & ReadCursor` | `bad_request` |  | `proposals`, fed by proposals |
-| `proposal.decide` | owner | yes | `proposal`, `decision`, `note?`, `subject?`, `worktrees?`, `hang_place?`, `request_id` | `Accepted` | `refused`, `not_found`, `bad_request` | proposal_changed, proposal_settled | decided: decide |
-| `proposal.apply_now` | owner | yes | `proposal`, `request_id` | `Accepted` | `refused`, `not_found` | proposal_settled | decided: apply now |
+| `proposal.decide` | owner | yes | `proposal`, `decision`, `note?`, `subject?`, `worktrees?`, `hang_place?`, `request_id` | `Accepted` | `refused`, `not_found`, `bad_request` | proposal_changed, settled | decided: decide |
+| `proposal.apply_now` | owner | yes | `proposal`, `request_id` | `Accepted` | `refused`, `not_found` | settled | decided: apply now |
 | `proposal.stop` | owner | yes | `proposal`, `request_id` | `Accepted` | `refused`, `not_found` |  | decided: stop |
 | `teams.change` | agent | yes | `workspace`, `op`, `said?`, `request_id` | `{change, said, team}` | `bad_request`, `not_found`, `refused` |  | authored: change the teams |
 | `teams.undo` | agent | yes | `workspace`, `change`, `said?`, `request_id` | `{change, said}` | `bad_request`, `not_found`, `refused` |  | decided: undo a team change |
@@ -48,7 +48,7 @@ Take back an undecided proposal, or one still applying (held for a running turn:
 
 ### `proposal.secret_save`
 
-Answer a secret proposal: each added name is kept at the asked scope and mode as secret.set keeps it, each removed name is deleted as secret.remove does, and each moved name changes mode as secret.mode does, all or none, and the proposal is approved; the agent is told only what was done to which names. values carries the added names only: one not kept there yet needs a value (bad_request names it); an empty value leaves one kept as it is; a name not added is bad_request. A moved name no longer kept is refused, gate state. Deny is proposal.decide's reject. Refused with gate proposal_changed or proposal_settled, carrying the proposal as it is. The write keeps no reply for a retry: a retry is judged again, and finds the proposal settled.
+Answer a secret proposal: each added name is kept at the asked scope and mode as secret.set keeps it, each removed name is deleted as secret.remove does, and each moved name changes mode as secret.mode does, all or none, and the proposal is approved; the agent is told only what was done to which names. values carries the added names only: one not kept there yet needs a value (bad_request names it); an empty value leaves one kept as it is; a name not added is bad_request. A moved name no longer kept is refused, gate state. Deny is proposal.decide's reject. Refused with gate proposal_changed or settled, carrying the proposal as it is. The write keeps no reply for a retry: a retry is judged again, and finds the proposal settled.
 
 ### `people.list`
 
@@ -80,7 +80,7 @@ Make a person an owner or a member. The owner decides (trust, settings, people, 
 
 ### `person.remove`
 
-Remove a person: their devices are revoked, their machines leave and they leave the cluster at the account server. Every device of theirs is revoked as device.revoke does (connections closed at once, a lent machine leaves, its agents' sessions there taken back), the codes made for them stop working, and they can no longer log in; the account server ends their membership, devices and open invites. Each AI account kept for them is logged out of every machine with the vendor's own logout and removed, in the background; one a machine may still hold (offline, not heard from since the daemon started, or it did not log it out) stays, kept for them, so no one else's agent uses it, and is tried again while the daemon runs and at its next start. A machine of theirs leaves with them, and keeps its own login. Each turn they held on an open task goes to the owner who removed them, to decide; the task keeps its person. The person stays in people.list as removed, so their past words, tasks and comments still name them. The founder (p1) and the last owner cannot be removed (gate `last_owner`).
+Remove a person: their devices are revoked, their machines leave and they leave the cluster at the account server. A person already removed, or never there, is refused, gate settled (removed, the end asked for). Every device of theirs is revoked as device.revoke does (connections closed at once, a lent machine leaves, its agents' sessions there taken back), the codes made for them stop working, and they can no longer log in; the account server ends their membership, devices and open invites. Each AI account kept for them is logged out of every machine with the vendor's own logout and removed, in the background; one a machine may still hold (offline, not heard from since the daemon started, or it did not log it out) stays, kept for them, so no one else's agent uses it, and is tried again while the daemon runs and at its next start. A machine of theirs leaves with them, and keeps its own login. Each turn they held on an open task goes to the owner who removed them, to decide; the task keeps its person. The person stays in people.list as removed, so their past words, tasks and comments still name them. The founder (p1) and the last owner cannot be removed (gate `last_owner`).
 
 ### `person.leave`
 
@@ -116,7 +116,7 @@ Rename a workspace, add a folder to it or take one away. Its icon, tint and sess
 
 ### `workspace.delete`
 
-Delete a workspace: each of its agents is retired as agent.retire retires one, its lead last, and the workspace goes with its last agent. The project folder is never touched. An agent with a session running is handled as agent.retire handles one: a session at its prompt is closed at once, and a turn running is waited for to end (a turn is never cut), up to 10 minutes; one still in a turn then refuses the call (gate state) and nothing is deleted. Nothing is done when any agent has an agent of another workspace under it (gate state), a worktree holds work with no worktree answer (gate dirty, every agent's in worktrees), or a worktree cannot go (gate worktree). While it runs, agent.create and the session methods in the workspace are refused (gate state), all but session.stop and session.interrupt, which only end a session or a turn, and it is refused while one of them is under way. Git or the disk failing part way puts back every retire before it, but not a worktree already removed; the call is refused (gate state) naming the step. Owner only.
+Delete a workspace: each of its agents is retired as agent.retire retires one, its lead last, and the workspace goes with its last agent. The project folder is never touched. An agent with a session running is handled as agent.retire handles one: a session at its prompt is closed at once, and a turn running is waited for to end (a turn is never cut), up to 10 minutes; one still in a turn then refuses the call (gate state) and nothing is deleted. Nothing is done when any agent has an agent of another workspace under it (gate state), a worktree holds work with no worktree answer (gate dirty, every agent's in worktrees), or a worktree cannot go (gate worktree). While it runs, agent.create and the session methods in the workspace are refused (gate state), all but session.stop and session.interrupt, which only end a session or a turn, and it is refused while one of them is under way. Git or the disk failing part way puts back every retire before it, but not a worktree already removed; the call is refused (gate state) naming the step. Owner only. A workspace already gone is refused, gate settled (removed, the end asked for).
 
 ### `workspace.move`
 
@@ -140,11 +140,11 @@ proposals with their diff: what waits for the founder, and what settled recently
 
 ### `proposal.decide`
 
-Approve or reject a proposal. An approve whose apply is refused leaves the proposal open with `error`, nothing changed, and the call is refused with the same sentence; approving it again applies it again. The call answers only with the outcome. Approving a change to an agent with a session running holds it (the proposal turns applying) and the call waits until those turns end and the change is applied, then answers what was done, or the refusal; other calls on the connection are answered meanwhile. Past 10 minutes the held change is dropped (withdrawn), nothing is changed and the call is refused (gate state). Refused with gate proposal_changed or proposal_settled, carrying the proposal as it is; an applying proposal is refused proposal_settled. A secret proposal is approved only by proposal.secret_save: an approve here is refused (gate state); a reject denies it. Only the recipient can approve or reject a preferences proposal. Other owners receive not_found.
+Approve or reject a proposal. An approve whose apply is refused leaves the proposal open with `error`, nothing changed, and the call is refused with the same sentence; approving it again applies it again. The call answers only with the outcome. Approving a change to an agent with a session running holds it (the proposal turns applying) and the call waits until those turns end and the change is applied, then answers what was done, or the refusal; other calls on the connection are answered meanwhile. Past 10 minutes the held change is dropped (withdrawn), nothing is changed and the call is refused (gate state). Refused with gate proposal_changed or settled, carrying the proposal as it is; an applying proposal is refused settled. A secret proposal is approved only by proposal.secret_save: an approve here is refused (gate state); a reject denies it. Only the recipient can approve or reject a preferences proposal. Other owners receive not_found.
 
 ### `proposal.apply_now`
 
-Apply a waiting proposal now: for an applying proposal, interrupt the turn of each agent in `waiting_on` (as session.interrupt does), then close the session, apply the change and restart the renamed agent at the next tick, without waiting for the turn to end. The call answers once the change is applied, with what was done, or the refusal; past 10 minutes the held change is dropped (withdrawn) and the call is refused (gate state). Refused with gate proposal_settled, carrying the proposal as it is, unless the proposal is applying. Works for every kind a running session can hold: rename, retire, context, link, settings.
+Apply a waiting proposal now: for an applying proposal, interrupt the turn of each agent in `waiting_on` (as session.interrupt does), then close the session, apply the change and restart the renamed agent at the next tick, without waiting for the turn to end. The call answers once the change is applied, with what was done, or the refusal; past 10 minutes the held change is dropped (withdrawn) and the call is refused (gate state). Refused with gate settled, carrying the proposal as it is, unless the proposal is applying. Works for every kind a running session can hold: rename, retire, context, link, settings.
 
 ### `proposal.stop`
 

@@ -11,7 +11,7 @@ import (
 )
 
 // prompt.answer: a person's answer to a question an agent's call is waiting on. An answer names the prompt by its id, the row's
-// fingerprint, and reaches that row alone. A row already answered or gone is refused as prompt_settled, with how it ended.
+// fingerprint, and reaches that row alone. A row already answered or gone is refused as settled, with how it ended.
 
 // Register adds prompt.answer and permission.ask. An answer may wait for its row's call (takeBack), so neither holds up the
 // connection's other calls.
@@ -71,7 +71,7 @@ func (e *Env) answer(c *rpc.Conn, params map[string]any) (any, error) {
 		return nil, err
 	}
 	for try := 0; ; try++ {
-		block, err := e.awaited(c, name, prompt)
+		block, err := e.awaited(c, name, prompt, choice)
 		if err != nil {
 			return nil, err
 		}
@@ -91,7 +91,7 @@ func (e *Env) answer(c *rpc.Conn, params map[string]any) (any, error) {
 		}
 		pick.By, _ = c.Caller.Info["name"].(string)
 		pick.Who = c.Caller.Actor()
-		res, err, again := e.deliver(block, pick)
+		res, err, again := e.deliver(block, pick, choice)
 		if !again || try > 0 {
 			return res, err
 		}
@@ -100,7 +100,7 @@ func (e *Env) answer(c *rpc.Conn, params map[string]any) (any, error) {
 
 // deliver hands pick to the call waiting on block. again is that the call went meanwhile and left the row open for the call that asks
 // again (a Chat reader dropped): the answer waits for that one as for any row no call has yet.
-func (e *Env) deliver(block *Block, pick Choice) (res any, err error, again bool) {
+func (e *Env) deliver(block *Block, pick Choice, choice any) (res any, err error, again bool) {
 	e.answering.Lock()
 	defer e.answering.Unlock()
 	ok, said := e.Answer(block.ID, pick)
@@ -112,7 +112,7 @@ func (e *Env) deliver(block *Block, pick Choice) (res any, err error, again bool
 	case err != nil:
 		return nil, err, false
 	case now != nil && now.Settled():
-		return nil, settledError(now), false
+		return nil, settledError(now, choice), false
 	case now != nil && !now.GoneAt.Valid && now.Waits():
 		return nil, rpc.Refused(said, "", ""), true
 	}
@@ -121,9 +121,9 @@ func (e *Env) deliver(block *Block, pick Choice) (res any, err error, again bool
 
 // awaited is agent's row named prompt once a call waits on it. A row open with no call yet (this daemon just started, and the call
 // that asks again has not taken it back) is waited for, TakeBack at most; a row no call takes back by then closes as Withdrawn. A row
-// answered or gone is the prompt_settled refusal, one whose call's hour ran out is refused (its terminal answers it), and one never raised
+// answered or gone is the settled refusal, one whose call's hour ran out is refused (its terminal answers it), and one never raised
 // is not_found.
-func (e *Env) awaited(c *rpc.Conn, agent, prompt string) (*Block, error) {
+func (e *Env) awaited(c *rpc.Conn, agent, prompt string, choice any) (*Block, error) {
 	wait := e.TakeBack
 	if wait == 0 {
 		wait = StaleS * time.Second
@@ -137,7 +137,7 @@ func (e *Env) awaited(c *rpc.Conn, agent, prompt string) (*Block, error) {
 		case b == nil:
 			return nil, rpc.NotFoundError("no prompt " + prompt + " of " + addr.Ref(agent))
 		case b.Settled():
-			return nil, settledError(b)
+			return nil, settledError(b, choice)
 		case !b.Answerable:
 			return nil, rpc.Refused(addr.Ref(agent)+": its call no longer waits - answer it in its terminal", "", "")
 		case !b.Waits() || e.hooks.waiting(b.ID):

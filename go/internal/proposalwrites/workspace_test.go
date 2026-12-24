@@ -119,6 +119,10 @@ func TestWorkspaceDeleteRetiresEveryAgentLeadLastAndLeavesTheProjectFolder(t *te
 	if again, _ := r.call("workspace.delete", `{"workspace":"bob","request_id":"d1"}`)["result"].(map[string]any); again == nil || again["replayed"] != true {
 		t.Fatalf("a retry is the stored reply: %v", again)
 	}
+	gone := r.call("workspace.delete", `{"workspace":"bob","request_id":"d2"}`)
+	if data, _ := gone["error"].(map[string]any)["data"].(map[string]any); data["gate"] != "settled" || data["reason"] != "no workspace bob here; nothing to remove" {
+		t.Fatalf("a workspace already gone is settled: %v", gone)
+	}
 }
 
 // A session at its prompt is closed and the workspace deleted; one in a turn is waited for, never cut.

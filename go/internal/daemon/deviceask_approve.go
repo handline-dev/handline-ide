@@ -157,13 +157,15 @@ func (d *Daemon) decideDeviceAsk(connection *rpc.Conn, params map[string]any) (a
 		return nil, rpc.BadRequestError("approve is true or false", "approve", rpc.InvalidParams)
 	}
 	id, _ := params["ask"].(string)
-	ask, err := d.deviceAsks.claim(person, id, approve)
+	by, device := d.askDeciderNames(connection, person)
+	ask, err := d.deviceAsks.claim(person, id, approve, by, device)
 	if err != nil {
 		return nil, err
 	}
 	if approve {
 		if err := d.approveDeviceAsk(connection, ask); err != nil {
 			d.deviceAsks.mu.Lock()
+			ask.by, ask.device = "", "" // nobody settled it: it ended on the failed approval
 			d.deviceAsks.finish(ask, "ended", nil)
 			d.deviceAsks.mu.Unlock()
 			return nil, err
@@ -172,21 +174,53 @@ func (d *Daemon) decideDeviceAsk(connection *rpc.Conn, params map[string]any) (a
 	return map[string]any{"accepted": true}, nil
 }
 
-func (asks *deviceAsks) claim(person, id string, approve bool) (*deviceAsk, error) {
+// askDeciderNames are the person's name and the name of the device a decision comes from, for the row that says who settled the ask.
+func (d *Daemon) askDeciderNames(connection *rpc.Conn, person string) (by, device string) {
+	if kind, id, ok := actor.Parse(person); ok && kind == actor.Person {
+		by, _, _ = team.Named(d.db, id)
+	}
+	if id, _ := connection.Caller.Info["device"].(string); id != "" && d.dev != nil {
+		if paired, err := d.dev.Devices(); err == nil {
+			for _, p := range paired {
+				if p.ID == id {
+					return by, p.Name
+				}
+			}
+		}
+		return by, ""
+	}
+	return by, d.ownName()
+}
+
+// claim is the open ask a decision names, taken for it. An ask already decided, ended or expired is the settled refusal, saying how it
+// ended and who settled it when the row kept that; one this person never had is the generic refusal.
+func (asks *deviceAsks) claim(person, id string, approve bool, by, device string) (*deviceAsk, error) {
 	asks.mu.Lock()
 	defer asks.mu.Unlock()
 	ask := asks.people[person]
-	if ask == nil || ask.id != id || ask.code == "" || ask.busy {
-		return nil, askRefused()
-	}
-	if !asks.now().Before(ask.expires) {
+	if ask != nil && ask.id == id && ask.code != "" && !ask.busy && !asks.now().Before(ask.expires) {
 		asks.finish(ask, "expired", nil)
+		ask = nil
+	}
+	if ask == nil || ask.id != id || ask.code == "" || ask.busy {
+		for _, row := range asks.recent(person, asks.now()) {
+			if row.ID == id {
+				asked := "refused"
+				if approve {
+					asked = "approved"
+				}
+				return nil, rpc.SettledRefusal(rpc.Settled{Outcome: row.State, Same: row.State == asked,
+					By: row.by, Device: row.device, At: row.At.Unix()})
+			}
+		}
 		return nil, askRefused()
 	}
 	if !approve {
+		ask.by, ask.device = by, device
 		asks.finish(ask, "refused", nil)
 	} else {
 		ask.busy = true
+		ask.by, ask.device = by, device
 	}
 	return ask, nil
 }

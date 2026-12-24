@@ -1,6 +1,7 @@
 package devices
 
 import (
+	"errors"
 	"reflect"
 	"slices"
 	"strings"
@@ -129,6 +130,18 @@ func TestEachWriteFollowsTheControlsTheRowGives(t *testing.T) {
 					t.Errorf("%s, %s on %s: %v", who, control, id, err)
 				}
 			}
+		}
+	}
+}
+
+// A revoke of a device that is not there is settled, removed: the end it asks for already holds.
+func TestRevokeOfAGoneDeviceIsSettledNotNotFound(t *testing.T) {
+	_, s := controlRig(t)
+	for _, c := range callers {
+		_, err := call(s, "device.revoke", c, map[string]any{"device": "no-such-device"})
+		var e *rpc.Error
+		if !errors.As(err, &e) || e.Data["gate"] != "settled" || e.Data["settled"].(map[string]any)["same"] != true {
+			t.Fatalf("%v", err)
 		}
 	}
 }

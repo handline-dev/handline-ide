@@ -313,7 +313,7 @@ func (e *Env) accountLoginCancel(c *rpc.Conn, p map[string]any) (any, error) {
 	}
 	l, _ := e.Logins.ByID(id)
 	if err := e.Logins.Cancel(id); err != nil {
-		return nil, notFound("login", id, "no such login: "+id)
+		return nil, rpc.SettledRefusal(rpc.Settled{Outcome: "ended", Same: true}) // not kept any more: it ended, which is what cancel asks
 	}
 	name := e.accountLabel(l.Account) // before the removal takes its row
 	if !e.Logins.Settle(id) || !e.dropUnused(l.Account) {
@@ -368,8 +368,8 @@ func (e *Env) accountLoginCode(c *rpc.Conn, p map[string]any) (any, error) {
 	err := e.Logins.SendCode(id, code)
 	var no *weblogin.Refusal
 	switch {
-	case errors.Is(err, weblogin.ErrUnknown):
-		return nil, notFound("login", id, "no such login: "+id)
+	case errors.Is(err, weblogin.ErrUnknown), errors.Is(err, weblogin.ErrEnded):
+		return nil, rpc.SettledRefusal(rpc.Settled{Outcome: "ended"})
 	case errors.Is(err, weblogin.ErrBadCode):
 		return nil, rpc.BadParam("code is one line of text", "code")
 	case errors.As(err, &no):

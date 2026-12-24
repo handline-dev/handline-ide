@@ -27,8 +27,8 @@ func settledAs(t *testing.T, err error, label, by any) {
 	t.Helper()
 	re := refusal(t, err, "refused")
 	p, _ := re.Data["prompt"].(map[string]any)
-	if re.Data["gate"] != "prompt_settled" || p["answer_label"] != label || p["answer_by"] != by {
-		t.Fatalf("want prompt_settled ending %v by %v: %v", label, by, re.Data)
+	if re.Data["gate"] != "settled" || p["answer_label"] != label || p["answer_by"] != by {
+		t.Fatalf("want settled ending %v by %v: %v", label, by, re.Data)
 	}
 }
 

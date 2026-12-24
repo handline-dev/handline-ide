@@ -197,8 +197,9 @@ func (e *Env) vendorOf(agent string) string {
 	return team.DefaultVendor
 }
 
-// settledError is the refusal for an answer to row b, answered or gone: nothing was sent, and the prompt carries how it ended.
-func settledError(b *Block) *rpc.Error {
+// settledError is the refusal for an answer to row b, answered or gone: nothing was sent, and the prompt carries how it ended. choice is
+// what the call asked for; the end is the same one when the row's label says so.
+func settledError(b *Block, choice any) *rpc.Error {
 	label, by := any(nil), any(nil)
 	if b.Label.Valid {
 		label = b.Label.String
@@ -206,11 +207,28 @@ func settledError(b *Block) *rpc.Error {
 	if b.By.Valid && b.By.String != "" {
 		by = b.By.String
 	}
-	ended := "has ended"
-	if label != nil {
-		ended = "ended: " + b.Label.String
+	end := rpc.Settled{Outcome: "ended"}
+	if b.Label.Valid && b.Label.String != "" {
+		end.Outcome = strings.ToLower(b.Label.String)
 	}
-	err := rpc.Refused("this prompt "+ended+"; nothing was sent", "prompt_settled", "")
+	if b.By.Valid {
+		end.By = b.By.String
+	}
+	switch {
+	case b.AnsweredAt.Valid:
+		end.At = b.AnsweredAt.Int64
+	case b.GoneAt.Valid:
+		end.At = b.GoneAt.Int64
+	}
+	switch choice {
+	case "allow":
+		end.Same = strings.HasPrefix(end.Outcome, "allowed")
+	case "always":
+		end.Same = end.Outcome == "allowed always"
+	case "deny":
+		end.Same = end.Outcome == "denied"
+	}
+	err := rpc.SettledRefusal(end)
 	err.Data["prompt"] = map[string]any{"id": b.Fingerprint, "answer_label": label, "answer_by": by}
 	return err
 }

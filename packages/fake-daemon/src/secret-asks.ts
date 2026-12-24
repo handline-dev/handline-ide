@@ -3,7 +3,7 @@
 // proposal.decide denies one, and approves only one that gives no value (it moves or deletes kept ones), as its save.
 import type { Proposal } from '@handline/contract';
 import { viewerOf } from '#src/conn.ts';
-import { badRequest, Failure, refused } from '#src/errors.ts';
+import { badRequest, Failure, refused, settled } from '#src/errors.ts';
 import type { Call } from '#src/handlers.ts';
 import { identOf } from '#src/names.ts';
 import type { Session } from '#src/session.ts';
@@ -87,7 +87,7 @@ export const SECRET_ASK_HANDLERS: Record<string, (h: Call) => unknown> = {
     const prop = book.find(p.proposal, viewerOf(c));
     if (prop.kind !== 'secret' || !prop.secret)
       throw refused({ gate: 'state', reason: `proposal ${prop.id} asks for no secrets: decide it with proposal.decide` });
-    if (prop.state !== 'open') throw gate('proposal_settled', `proposal ${prop.id} is already ${prop.state}`, prop);
+    if (prop.state !== 'open') throw settled({ outcome: prop.state, same: prop.state === 'approved' }, { proposal: prop });
     if (typeof p.subject !== 'string' || !p.subject) throw badRequest('subject is the digest proposal.list showed', 'subject');
     if (p.subject !== prop.subject) throw gate('proposal_changed', `proposal ${prop.id} changed after you read it: read it again`, prop);
     const given = valuesOf(prop, p.values);

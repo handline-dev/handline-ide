@@ -333,7 +333,7 @@
   {
    "name": "devices.a_paired_device_may_manage_devices",
    "spec": "device.revoke",
-   "about": "A paired device is the founder: devices.list and device.pair succeed for it, and device.revoke passes the role gate (an unknown device is not_found, not refused).",
+   "about": "A paired device is the founder: devices.list and device.pair succeed for it, and device.revoke passes the role gate (an unknown device is settled, not a role refusal).",
    "as": "unpaired",
    "with": {
     "admin": "founder"
@@ -474,9 +474,14 @@
       }
      },
      "error": {
-      "code": -32001,
+      "code": -32002,
       "data": {
-       "code": "not_found"
+       "code": "refused",
+       "gate": "settled",
+       "settled": {
+        "outcome": "removed",
+        "same": true
+       }
       }
      }
     },
@@ -770,9 +775,9 @@
    ]
   },
   {
-   "name": "devices.revoke_unknown_is_not_found",
+   "name": "devices.revoke_unknown_is_settled",
    "spec": "device.revoke",
-   "about": "A device that is not paired is not_found.",
+   "about": "A device that is not paired is already removed, which is what a revoke asks: refused, gate settled, same true.",
    "as": "founder",
    "steps": [
     {
@@ -801,9 +806,14 @@
       }
      },
      "error": {
-      "code": -32001,
+      "code": -32002,
       "data": {
-       "code": "not_found"
+       "code": "refused",
+       "gate": "settled",
+       "settled": {
+        "outcome": "removed",
+        "same": true
+       }
       }
      }
     }

@@ -2,7 +2,7 @@
 // first segment of its agents' keys (names.ts); a rename or a folder is kept here by segment, so keys never change.
 import type { Actor, Repo, Topic, Workspace } from '@handline/contract';
 import { textRefusal } from '#src/agentcontext.ts';
-import { Failure, invalidParams, refused } from '#src/errors.ts';
+import { Failure, invalidParams, orSettledGone, refused } from '#src/errors.ts';
 import { identOf, PEOPLE, PLAIN_NAMES, segment, workspaceKey, workspacesOf } from '#src/names.ts';
 import { carryOf } from '#src/wscarry.ts';
 import type { Session } from '#src/session.ts';
@@ -444,7 +444,7 @@ export class FakeWorkspaces {
   /** workspace.delete: every agent retired, its open session closed, the lead last, or nothing at all. One with a turn running is held until
    * proposal.apply_now or proposal.withdraw ends it. */
   private remove(p: Record<string, unknown>, ok: Ok, actor: Actor) {
-    const { seg, ws } = this.find(p.workspace);
+    const { seg, ws } = orSettledGone('workspace', p.workspace, () => this.find(p.workspace));
     if (p.worktree !== undefined && p.worktree !== 'save' && p.worktree !== 'force')
       throw invalidParams('worktree is save or force', 'worktree');
     const agents = this.agentsOf(seg);

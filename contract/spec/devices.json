@@ -1115,9 +1115,10 @@
     }
    ],
    "x-gates": [
-    "device_ask"
+    "device_ask",
+    "settled"
    ],
-   "description": "Only the same person's paired device can decide its ask. The main computer counts for its signed-in owner. Approval requires the applicant to remain connected, eligible and unchanged. A settled or expired ask cannot be decided again."
+   "description": "Only the same person's paired device can decide its ask. The main computer counts for its signed-in owner. Approval requires the applicant to remain connected, eligible and unchanged. An ask already decided, ended or expired is refused, gate settled, saying how it ended and, when a person decided it, who and on which device; the same is true when that is what this call asked for."
   },
   {
    "name": "devices.list",
@@ -1791,7 +1792,10 @@
      "$ref": "#/components/errors/not_found"
     }
    ],
-   "description": "Cancels the device's token. Its open connections and terminal attaches are closed at once, its next call is refused (gate `unpaired`), and a device.revoked event is sent on the devices topic. Revoking a device that is not paired is not_found. A member revokes only their own devices (gate `person`)."
+   "x-gates": [
+    "settled"
+   ],
+   "description": "A device that is not there is refused, gate settled (removed, the end asked for): nothing to remove. Cancels the device's token. Its open connections and terminal attaches are closed at once, its next call is refused (gate `unpaired`), and a device.revoked event is sent on the devices topic. Revoking a device that is not paired is not_found. A member revokes only their own devices (gate `person`)."
   },
   {
    "name": "device.update",

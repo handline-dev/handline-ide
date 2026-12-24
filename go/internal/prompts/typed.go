@@ -19,7 +19,7 @@ func (e *Env) AnswerTyped(agent, text, by, who string) (int64, error) {
 		return 0, nil
 	}
 	pick.By, pick.Who = by, who
-	if _, err, _ := e.deliver(b, pick); err != nil {
+	if _, err, _ := e.deliver(b, pick, nil); err != nil {
 		var refused *rpc.Error
 		if errors.As(err, &refused) { // the call went or the row settled meanwhile: the words go as a message
 			return 0, nil

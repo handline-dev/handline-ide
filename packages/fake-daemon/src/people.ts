@@ -3,7 +3,7 @@
 import { createHash } from 'node:crypto';
 import { LOOKS, type Person } from '@handline/contract';
 import type { Conn } from '#src/conn.ts';
-import { badRequest, invalidParams, refused } from '#src/errors.ts';
+import { badRequest, invalidParams, refused, settledGone } from '#src/errors.ts';
 import { PERSON_LOOK_RULE, personLookIn } from '#src/looks.ts';
 import { OWNER, PEOPLE } from '#src/names.ts';
 import { EMAIL } from '#src/signin.ts';
@@ -240,7 +240,7 @@ export class FakePeople {
       }
       case 'person.set_role': {
         const who = this.find(String(p.person));
-        if (!who) throw refused({ gate: 'person', reason: 'no such person' });
+        if (!who) throw settledGone('person', p.person);
         who.role = p.role === 'owner' ? 'owner' : 'member';
         return { accepted: true, said: 'Saved.' };
       }

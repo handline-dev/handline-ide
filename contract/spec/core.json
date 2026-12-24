@@ -46,8 +46,7 @@
   "device": "device.push_token: the connection is no paired device (the local socket, an agent), so it has no row to keep a push token on.",
   "pairing_code": "device.redeem: the code is wrong, expired or already used. The reply does not say which.",
   "proposal_changed": "proposal.decide: the proposal changed after the caller read it (its `subject` is no longer the one handed in). Checked after the settled check. Nothing was done; the refusal's `proposal` is the proposal as it is now, to be read and decided again.",
-  "proposal_settled": "proposal.decide, proposal.withdraw: the proposal is already approved, rejected or withdrawn, so there is nothing to decide or take back. The refusal's `proposal` is the proposal as it is now.",
-  "prompt_settled": "prompt.answer: the prompt was already answered or is gone, so nothing was sent. The refusal's `prompt` says how it ended.",
+  "settled": "A write whose end already holds, or that a later write made moot, so there is nothing to do and the call is no failure: proposal.decide, proposal.withdraw and proposal.apply_now of a proposal already decided, applied or taken back; prompt.answer of a prompt already answered or gone; device.ask_decide of an approval already decided, ended or expired; device.revoke, person.remove, workspace.delete and account.remove of what is not there (settled removed, the end asked for); account.login_cancel and account.login_code of a login that ended. Nothing was done. data.settled is {outcome, same, by, device, at}: outcome is the end as it holds now (approved, rejected, withdrawn, removed, ended, expired, allowed, denied...), same is true when it is the end this call asked for, by, device and at say who settled it, on which device and when, null where the daemon does not know. The reason is the whole sentence to show as it is (\"Already approved on iPhone by Alex\"). A proposal's refusal also carries `proposal` and a prompt's `prompt`, as they are now.",
   "confirm": "chat.cancel: the message was delivered, so cancelling needs confirm true. data.plan says what it would do.",
   "limit": "attachment.put: the file or the unsent total is over its limit, or too many uploads are open (x-attachments).",
   "listing": "inbox.queue: the caller may not list that agent's messages. Only the agent itself and the founder may.",
@@ -1465,7 +1464,7 @@
      },
      "proposal": {
       "$ref": "#/components/schemas/Proposal",
-      "description": "With gates proposal_changed and proposal_settled: the proposal as it is now."
+      "description": "With gate settled or proposal_changed: the proposal as it is now."
      },
      "prompt": {
       "type": "object",
@@ -1501,7 +1500,61 @@
        "answer_label",
        "answer_by"
       ],
-      "description": "With gate prompt_settled: the prompt, as it ended."
+      "description": "With gate settled: the prompt, as it ended."
+     },
+     "settled": {
+      "type": "object",
+      "properties": {
+       "outcome": {
+        "type": "string",
+        "description": "The end as it holds now: approved, rejected, withdrawn, removed, ended, expired, allowed, denied... (open set)."
+       },
+       "same": {
+        "type": "boolean",
+        "description": "True when it is the end this call asked for."
+       },
+       "by": {
+        "oneOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "description": "Who settled it; null when the daemon does not know."
+       },
+       "device": {
+        "oneOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "description": "The device it was settled on; null when not known."
+       },
+       "at": {
+        "oneOf": [
+         {
+          "type": "integer"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "description": "When, in Unix seconds; null when not known."
+       }
+      },
+      "required": [
+       "outcome",
+       "same",
+       "by",
+       "device",
+       "at"
+      ],
+      "description": "With gate settled: the end that already holds."
      },
      "plan": {
       "type": "string",

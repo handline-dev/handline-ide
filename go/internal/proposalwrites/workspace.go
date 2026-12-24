@@ -196,7 +196,10 @@ func (e *Env) refuseRename(w workspaceAt) error {
 // refusal is checked for all of them. The project folder is never touched.
 func (e *Env) workspaceDelete(c *rpc.Conn, params map[string]any) (any, error) {
 	w, err := e.workspaceOf(params)
-	if err != nil {
+	if rpc.IsNotFound(err) {
+		who, _ := params["workspace"].(string)
+		return nil, rpc.SettledGone("workspace", who)
+	} else if err != nil {
 		return nil, err
 	}
 	if err := e.refuseWhileMoving(w, "delete"); err != nil {

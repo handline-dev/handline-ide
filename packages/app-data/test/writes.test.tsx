@@ -481,7 +481,7 @@ describe('writes', () => {
     const current = { id: 'p2', agent: 'a', kind: 'permission', lines: [], options: [] };
     const ended = { id: 'p1', answer_label: 'Allowed', answer_by: 'laptop' };
     const stub = stubClient(() => {
-      throw new RpcError('refused', 'this prompt ended', { code: 'refused', gate: 'prompt_settled', prompt: ended });
+      throw new RpcError('refused', 'this prompt ended', { code: 'refused', gate: 'settled', prompt: ended });
     });
     const w = probe(() => useWrite('prompt.answer', 'a'));
     const store = openStore(stub);

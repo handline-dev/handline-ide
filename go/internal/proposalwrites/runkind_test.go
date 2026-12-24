@@ -143,7 +143,7 @@ func TestTheFoundersApproveRunsTheCommandOnce(t *testing.T) {
 	if run := r.e.ProposalView(pid)["run"].(map[string]any); run["state"] != "running" || run["terminal"] != "%9" {
 		t.Fatalf("%v", run)
 	}
-	if m := r.decide(n, "approve", subject, "d2"); gate(m) != "proposal_settled" || len(f.started) != 1 {
+	if m := r.decide(n, "approve", subject, "d2"); gate(m) != "settled" || len(f.started) != 1 {
 		t.Fatalf("approved twice: %v %q", m, f.started)
 	}
 	if m := r.call("proposal.stop", fmt.Sprintf(`{"proposal":%d,"request_id":"s1"}`, n)); m["result"] == nil || !slices.Equal(f.closed, []string{"%9"}) {

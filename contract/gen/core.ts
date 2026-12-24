@@ -63,15 +63,28 @@ export type RefusalData = {
   at?: number;
   /** The command or step that fixes it, when there is one. */
   hint?: string;
-  /** With gates proposal_changed and proposal_settled: the proposal as it is now. */
+  /** With gate settled or proposal_changed: the proposal as it is now. */
   proposal?: Proposal;
-  /** With gate prompt_settled: the prompt, as it ended. */
+  /** With gate settled: the prompt, as it ended. */
   prompt?: {
     id: string;
     /** How it ended, as the chat's prompt item says it: Allowed, Allowed always, Denied, Answered, Cancelled or Withdrawn (open set); null when the daemon kept none. */
     answer_label: string | null;
     /** Who answered; null when no person did. */
     answer_by: string | null;
+  };
+  /** With gate settled: the end that already holds. */
+  settled?: {
+    /** The end as it holds now: approved, rejected, withdrawn, removed, ended, expired, allowed, denied... (open set). */
+    outcome: string;
+    /** True when it is the end this call asked for. */
+    same: boolean;
+    /** Who settled it; null when the daemon does not know. */
+    by: string | null;
+    /** The device it was settled on; null when not known. */
+    device: string | null;
+    /** When, in Unix seconds; null when not known. */
+    at: number | null;
   };
   /** With gate confirm: what the call would do and who is told. */
   plan?: string;

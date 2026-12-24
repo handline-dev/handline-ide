@@ -108,8 +108,8 @@ func TestACodexLoginAnswersItsDeviceCodeOnlyToItsStarterAndTakesNoCode(t *testin
 func TestAccountLoginCancelIsIdempotentAndKnowsItsIds(t *testing.T) {
 	r := loginRig(t)
 	id := r.result(r.one("account.login", `{"account":"main","request_id":"c1"}`))["login_id"].(string)
-	if r.code(r.one("account.login_cancel", `{"login_id":"login_nope","request_id":"c2"}`)) != "not_found" {
-		t.Fatal("an id never issued is not found")
+	if m := r.one("account.login_cancel", `{"login_id":"login_nope","request_id":"c2"}`); !isSettled(r, m, "ended", askedEnd) {
+		t.Fatalf("an id never issued has ended, which is what a cancel asks: %v", m)
 	}
 	if r.code(r.one("account.login_cancel", `{"request_id":"c3"}`)) != "bad_request" {
 		t.Fatal("login_id is required")
@@ -180,8 +180,8 @@ func TestAccountLoginCodeIsWriteOnly(t *testing.T) {
 	Register(s, r.e)
 	r.srv = s
 	id := r.result(r.one("account.login", `{"account":"main","request_id":"k1"}`))["login_id"].(string)
-	if r.code(r.one("account.login_code", `{"login_id":"login_nope","code":"`+plantedCode+`","request_id":"k2"}`)) != "not_found" {
-		t.Fatal("an id never issued is not found")
+	if m := r.one("account.login_code", `{"login_id":"login_nope","code":"`+plantedCode+`","request_id":"k2"}`); !isSettled(r, m, "ended", otherEnd) {
+		t.Fatalf("a code for an id never issued: %v", m)
 	}
 	if r.code(r.one("account.login_code", `{"login_id":"`+id+`","request_id":"k3"}`)) != "bad_request" {
 		t.Fatal("code is required")

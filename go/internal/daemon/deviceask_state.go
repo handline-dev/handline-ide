@@ -32,6 +32,7 @@ type deviceAsk struct {
 	retire                                              []string
 	done                                                chan struct{}
 	result                                              map[string]any
+	by, device                                          string // who decided it and on which device, once one has
 }
 
 func (ask *deviceAsk) noticeID() string { return "device_ask:" + ask.id }
@@ -43,6 +44,8 @@ type deviceAskRow struct {
 	State string    `json:"state"`
 	At    time.Time `json:"at"`
 	Code  string    `json:"code,omitempty"`
+
+	by, device string // who settled it and on which device, when a person did
 }
 
 type deviceAsks struct {
@@ -146,15 +149,18 @@ func (asks *deviceAsks) finish(ask *deviceAsk, state string, grant map[string]an
 	}
 	if ask.code != "" {
 		at := asks.now()
-		rowState := state
+		rowState, by, device := state, ask.by, ask.device
+		if state != "approved" && state != "refused" {
+			by, device = "", "" // nobody settled it: it ended or ran out
+		}
 		if state == "expired" || state == "ended" && !at.Before(ask.expires) {
-			at, rowState = ask.expires, "ended"
+			at, rowState, by, device = ask.expires, "ended", "", "" // nobody settled it
 		}
 		for person := range asks.settled {
 			asks.recent(person, at)
 		}
 		rows := append(asks.settled[ask.person], deviceAskRow{
-			ID: ask.id, Name: ask.pairing.Name, Email: ask.email, State: rowState, At: at.UTC(),
+			ID: ask.id, Name: ask.pairing.Name, Email: ask.email, State: rowState, At: at.UTC(), by: by, device: device,
 		})
 		if len(rows) > deviceAskHistoryLimit {
 			rows = slices.Delete(rows, 0, len(rows)-deviceAskHistoryLimit)

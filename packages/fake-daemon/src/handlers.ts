@@ -1,6 +1,6 @@
 // The methods that act on a session, its input and its terminal, one function each.
 import type { Actor, Caller, Methods, Notifications, Role, Timestamp } from '@handline/contract';
-import { badRequest, Failure, invalidParams, refused } from '#src/errors.ts';
+import { badRequest, Failure, invalidParams, refused, settled } from '#src/errors.ts';
 import type { Script } from '#src/script.ts';
 import { coded, snapshotOf } from '#src/bytes.ts';
 import { withStructured } from '#src/structured-controls.ts';
@@ -221,8 +221,10 @@ const BASE: Record<string, (h: Call) => unknown> = {
     if (!ended && (!open || open === s.prompt)) script.gate(s, c); // one a seed put in the inbox needs no session
     if (!open) {
       if (!ended) throw new Failure('not_found', `no prompt ${String(p.prompt)}`, { what: 'prompt' });
-      const reason = `this prompt ended: ${ended.answer_label}; nothing was sent`;
-      throw refused({ gate: 'prompt_settled', reason, data: { prompt: { id: p.prompt, ...ended } } });
+      const label = String(ended.answer_label ?? '').toLowerCase();
+      const by = typeof ended.answer_by === 'string' ? ended.answer_by : undefined;
+      const same = p.choice === 'allow' ? label.startsWith('allowed') : p.choice === 'deny' ? label === 'denied' : false;
+      throw settled({ outcome: label || 'ended', same, by }, { prompt: { id: p.prompt, ...ended } });
     }
     const keys = open.options.map((o) => o.key);
     const text = (p.choice as { text?: unknown } | null)?.text;

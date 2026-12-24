@@ -9,7 +9,7 @@ A method marked write takes a required `request_id`. Framing, roles, errors and 
 | `device.ask_reveal` | anonymous | yes | `ask`, `challenge`, `nonce`, `request_id` | `Accepted` | `refused` | device_ask | not from the app |
 | `device.ask_wait` | anonymous |  | `ask` | `{state, grant} \| {state}` | `refused` | device_ask | not cached |
 | `device.asks` | member |  | none | `{asks}` |  |  | `device_asks`, fed by device_asks |
-| `device.ask_decide` | member | yes | `ask`, `approve`, `request_id` | `Accepted` | `refused` | device_ask | decided: answer device approval |
+| `device.ask_decide` | member | yes | `ask`, `approve`, `request_id` | `Accepted` | `refused` | device_ask, settled | decided: answer device approval |
 | `devices.list` | member |  | none | `{devices, push_platforms}` |  |  | `devices`, fed by devices |
 | `device.pair` | member | yes | `name?`, `ttl_s?`, `host?`, `request_id` | `Accepted & {code, pairing, expires_at, expires_in_s, fingerprint, web_link, relay}` | `refused` | network | decided: pair |
 | `device.redeem` | anonymous | yes | `code`, `name`, `kind?`, `node?`, `machine?`, `replaces?`, `enc_pub?`, `request_id` | `Accepted & {token, device, node, login_owner, relay}` | `refused` | pairing_code, attempt_limit, already_joined | not from the app |
@@ -18,7 +18,7 @@ A method marked write takes a required `request_id`. Framing, roles, errors and 
 | `signin.cancel` | owner | yes | `request_id` | `{accepted, replayed}` |  |  | decided: cancel sign-in |
 | `signin.out` | owner | yes | `request_id` | `Accepted` |  |  | decided: sign out |
 | `device.relay` | member | yes | `enc_pub`, `renew?`, `request_id` | `{relay}` | `refused`, `not_found` | device | not from the app |
-| `device.revoke` | member | yes | `device`, `request_id` | `Accepted` | `refused`, `not_found` |  | decided: revoke |
+| `device.revoke` | member | yes | `device`, `request_id` | `Accepted` | `refused`, `not_found` | settled | decided: revoke |
 | `device.update` | agent | yes | `device`, `request_id` | `Accepted` | `refused`, `not_found` | person, kind, build, app | decided: update |
 | `app.state` | owner |  | `version`, `ready?`, `channel?`, `own?`, `update?` | `object` | `refused`, `bad_request` | app | not cached |
 | `device.make_master` | owner | yes | `device`, `request_id` | `Accepted` | `refused`, `not_found` | network, person, kind, node, copy, device, door, state, board | decided: make master |
@@ -60,7 +60,7 @@ Read this person's waiting and recently decided Mac approvals. Only the person's
 
 ### `device.ask_decide`
 
-Approve or refuse the Mac after comparing the number. Only the same person's paired device can decide its ask. The main computer counts for its signed-in owner. Approval requires the applicant to remain connected, eligible and unchanged. A settled or expired ask cannot be decided again.
+Approve or refuse the Mac after comparing the number. Only the same person's paired device can decide its ask. The main computer counts for its signed-in owner. Approval requires the applicant to remain connected, eligible and unchanged. An ask already decided, ended or expired is refused, gate settled, saying how it ended and, when a person decided it, who and on which device; the same is true when that is what this call asked for.
 
 ### `devices.list`
 
@@ -96,7 +96,7 @@ A paired device's own call for its place on the relay. A device paired before it
 
 ### `device.revoke`
 
-Cancel a device and close its connections at once. Cancels the device's token. Its open connections and terminal attaches are closed at once, its next call is refused (gate `unpaired`), and a device.revoked event is sent on the devices topic. Revoking a device that is not paired is not_found. A member revokes only their own devices (gate `person`).
+Cancel a device and close its connections at once. A device that is not there is refused, gate settled (removed, the end asked for): nothing to remove. Cancels the device's token. Its open connections and terminal attaches are closed at once, its next call is refused (gate `unpaired`), and a device.revoked event is sent on the devices topic. Revoking a device that is not paired is not_found. A member revokes only their own devices (gate `person`).
 
 ### `device.update`
 

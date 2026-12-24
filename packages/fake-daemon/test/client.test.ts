@@ -175,9 +175,7 @@ test('an answer to a prompt that ended sends nothing and says how it ended', asy
   await assert.rejects(
     client.answerPrompt(A, p1.id, '1'),
     (e: RpcError) =>
-      e.code === 'refused' &&
-      e.data!.gate === 'prompt_settled' &&
-      (e.data!.prompt as { answer_label: string }).answer_label === 'Withdrawn',
+      e.code === 'refused' && e.data!.gate === 'settled' && (e.data!.prompt as { answer_label: string }).answer_label === 'Withdrawn',
   );
   await assert.rejects(client.answerPrompt(A, 'never-raised', '1'), (e: RpcError) => e.code === 'not_found');
   assert.equal(daemon.sessions.get(A)!.received.length, before);
@@ -207,7 +205,7 @@ test('an answered prompt ends with the label the daemon gives that answer', asyn
     assert.equal(s.state, 'idle');
     await assert.rejects(client.answerPrompt(W, id, choice), (e: RpcError) => {
       assert.deepEqual(e.data!.prompt, { id, answer_label: label, answer_by: 'web-test' });
-      return e.gate === 'prompt_settled';
+      return e.gate === 'settled';
     });
   }
   client.close();

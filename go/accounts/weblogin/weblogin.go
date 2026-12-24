@@ -293,6 +293,9 @@ func (m *Manager) changed(account string, l Login) {
 // ErrUnknown is a login id this daemon never issued.
 var ErrUnknown = errors.New("no such login")
 
+// ErrEnded is a login that ended already (done, failed or cancelled): a code has nowhere to go.
+var ErrEnded = errors.New("the login has ended")
+
 // Cancel kills the login's process group. A login that already ended is left as it is.
 func (m *Manager) Cancel(id string) error {
 	m.mu.Lock()
@@ -324,6 +327,10 @@ func (m *Manager) SendCode(id, code string) error {
 	if r == nil {
 		m.mu.Unlock()
 		return ErrUnknown
+	}
+	if !r.active() {
+		m.mu.Unlock()
+		return ErrEnded
 	}
 	if r.givesCode { // the person types the code at the URL; nothing comes back
 		m.mu.Unlock()

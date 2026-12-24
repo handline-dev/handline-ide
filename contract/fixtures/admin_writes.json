@@ -318,9 +318,9 @@
    ]
   },
   {
-   "name": "account.login_cancel.unknown_login_is_not_found",
+   "name": "account.login_cancel.unknown_login_is_settled",
    "spec": "account.login_cancel",
-   "about": "A login id the daemon never issued is not_found.",
+   "about": "A login id the daemon does not keep has ended, which is what a cancel asks: refused, gate settled, same true.",
    "as": "founder",
    "steps": [
     {
@@ -347,10 +347,14 @@
       }
      },
      "error": {
-      "code": -32001,
+      "code": -32002,
       "data": {
-       "code": "not_found",
-       "what": "login"
+       "code": "refused",
+       "gate": "settled",
+       "settled": {
+        "outcome": "ended",
+        "same": true
+       }
       }
      }
     }
@@ -395,9 +399,9 @@
    ]
   },
   {
-   "name": "account.login_code.unknown_login_is_not_found",
+   "name": "account.login_code.unknown_login_is_settled",
    "spec": "account.login_code",
-   "about": "A login id the daemon never issued is not_found; the code is not echoed in the error.",
+   "about": "A code for a login id the daemon does not keep: refused, gate settled, ended, same false, nothing handed on.",
    "as": "founder",
    "steps": [
     {
@@ -425,10 +429,14 @@
       }
      },
      "error": {
-      "code": -32001,
+      "code": -32002,
       "data": {
-       "code": "not_found",
-       "what": "login"
+       "code": "refused",
+       "gate": "settled",
+       "settled": {
+        "outcome": "ended",
+        "same": false
+       }
       }
      }
     }
@@ -474,9 +482,9 @@
    ]
   },
   {
-   "name": "account.remove.unknown_account_is_not_found",
+   "name": "account.remove.unknown_account_is_settled",
    "spec": "account.remove",
-   "about": "An account the home does not have is not_found, a dry run included; nothing is changed.",
+   "about": "An account that is not there is already removed, which is what the call asks: refused, gate settled, same true.",
    "as": "founder",
    "steps": [
     {
@@ -504,10 +512,14 @@
       }
      },
      "error": {
-      "code": -32001,
+      "code": -32002,
       "data": {
-       "code": "not_found",
-       "what": "account"
+       "code": "refused",
+       "gate": "settled",
+       "settled": {
+        "outcome": "removed",
+        "same": true
+       }
       }
      }
     }

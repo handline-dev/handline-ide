@@ -69,7 +69,7 @@ export interface Session {
   prompt: Prompt | null;
   /** Its newest row of macOS permission windows with one still up (AgentDetail.macos_ask). */
   macosAsk?: MacAsk;
-  /** How each prompt that closed ended, by its id: what prompt.answer's prompt_settled refusal carries. */
+  /** How each prompt that closed ended, by its id: what prompt.answer's settled refusal carries. */
   ended?: Record<string, { answer_label: string; answer_by: string | null }>;
   structured?: boolean; // played as a structured session by the transcript
   queue: (() => void)[]; // the scripted turn, one step per tick

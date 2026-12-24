@@ -55,6 +55,12 @@ func NotFoundError(message string) *Error {
 	return &Error{RPCCode: NotFound, Code: "not_found", Message: message}
 }
 
+// IsNotFound reports a not_found error, including through wrappers.
+func IsNotFound(err error) bool {
+	var rpcErr *Error
+	return errors.As(err, &rpcErr) && rpcErr.Code == "not_found"
+}
+
 // Refused is fail-closed: a refusal carries the reason, the gate that said no and a hint when one helps.
 func Refused(reason, gate, hint string) *Error {
 	d := map[string]any{"reason": reason}
@@ -65,6 +71,50 @@ func Refused(reason, gate, hint string) *Error {
 		d["hint"] = hint
 	}
 	return &Error{RPCCode: RefusedCode, Code: "refused", Message: reason, Data: d}
+}
+
+// Settled is the end a write found already holding, or a later write made moot (contract: gate settled). By, Device and At say who
+// settled it, on which device and when, where the daemon's records know it; they are left empty otherwise.
+type Settled struct {
+	Outcome string // the end as it holds now: approved, rejected, removed, ended, withdrawn, answered...
+	Same    bool   // it is the end this call asked for
+	By      string
+	Device  string
+	At      int64 // Unix seconds, 0 when unknown
+}
+
+// SettledRefusal is the one refusal for a write whose end already holds: gate settled, data.settled the end, the reason the whole
+// sentence a screen shows as is ("Already approved on iPhone by Alex").
+func SettledRefusal(s Settled) *Error {
+	reason := "Already " + s.Outcome
+	if s.Device != "" {
+		reason += " on " + s.Device
+	}
+	if s.By != "" {
+		reason += " by " + s.By
+	}
+	return settledError(reason, s)
+}
+
+// SettledGone is the settled refusal of removing what is not there: removed, the very end asked for, nobody to name.
+func SettledGone(kind, name string) *Error {
+	return settledError("no "+kind+" "+name+" here; nothing to remove", Settled{Outcome: "removed", Same: true})
+}
+
+func settledError(reason string, s Settled) *Error {
+	e := Refused(reason, "settled", "")
+	end := map[string]any{"outcome": s.Outcome, "same": s.Same, "by": nil, "device": nil, "at": nil}
+	if s.By != "" {
+		end["by"] = s.By
+	}
+	if s.Device != "" {
+		end["device"] = s.Device
+	}
+	if s.At != 0 {
+		end["at"] = s.At
+	}
+	e.Data["settled"] = end
+	return e
 }
 
 // BadParam is a call whose parameter field is missing or wrong: a bad request with the invalid-params code.

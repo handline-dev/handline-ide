@@ -1,7 +1,7 @@
 // proposals and the team: proposal.list, proposal.decide, proposal.apply_now, proposal.withdraw, team.get. Tests put proposals in with `script.proposals.raise`.
 import type { Actor, HangPlace, Proposal } from '@handline/contract';
 import { AGENTS } from '#src/fixtures.ts';
-import { badRequest, Failure, invalidParams, refused } from '#src/errors.ts';
+import { badRequest, Failure, invalidParams, refused, settled } from '#src/errors.ts';
 import { Later, viewerOf } from '#src/conn.ts';
 import type { Call } from '#src/handlers.ts';
 import type { Host } from '#src/script.ts';
@@ -259,6 +259,9 @@ function nameOf(s: Session): { name: string; workspace: string } {
 }
 
 const gate = (g: string, msg: string, proposal: Proposal) => new Failure('refused', msg, { reason: msg, gate: g, proposal });
+/** As the daemon: the proposal stands at its state, and `asked` is the end the call wanted (an approve of an applying one is the same end). */
+const settledAt = (prop: Proposal, asked: string) =>
+  settled({ outcome: prop.state, same: prop.state === asked || (asked === 'approved' && prop.state === 'applying') }, { proposal: prop });
 
 /** As the daemon: `worktrees` answers save or force for agents a retire step names, else bad_request on the field. */
 function checkWorktrees(w: unknown, prop: Proposal) {
@@ -318,7 +321,7 @@ export const PROPOSAL_HANDLERS: Record<string, (h: Call) => unknown> = {
     if (p.subject != null && typeof p.subject !== 'string') throw badRequest('subject is the digest proposal.list showed', 'subject');
     const prop = book.find(p.proposal, viewerOf(c));
     if (p.decision === 'approve' && !p.subject) throw badRequest('an approve names the subject proposal.list showed', 'subject');
-    if (!WAITING.has(prop.state)) throw gate('proposal_settled', `the proposal is already ${prop.state}`, prop);
+    if (!WAITING.has(prop.state)) throw settledAt(prop, p.decision === 'approve' ? 'approved' : 'rejected');
     if (p.decision === 'approve') refuseApprove(prop);
     if (p.decision === 'approve' && prop.kind === 'secret')
       return SECRET_ASK_HANDLERS['proposal.secret_save']({ ...h, p: { proposal: p.proposal, subject: p.subject, values: {} } });
@@ -347,7 +350,7 @@ export const PROPOSAL_HANDLERS: Record<string, (h: Call) => unknown> = {
   'proposal.apply_now': (h) => {
     const { c, p, script } = h;
     const prop = script.proposals.find(p.proposal, viewerOf(c));
-    if (prop.state !== 'applying') throw gate('proposal_settled', `the proposal is ${prop.state}, not waiting to be applied`, prop);
+    if (prop.state !== 'applying') throw settledAt(prop, 'applied');
     script.proposals.ended(prop, { applied: true });
     return script.accepted('Applied.');
   },
@@ -382,7 +385,7 @@ export const PROPOSAL_HANDLERS: Record<string, (h: Call) => unknown> = {
     if (prop.kind === 'preferences' && c.role !== 'owner' && c.caller.key !== prop.requested_by)
       throw refused({ gate: 'role', reason: 'Only the owner may withdraw this preferences proposal.' });
     if (prop.state === 'applying') script.proposals.ended(prop, { applied: false });
-    else if (!WAITING.has(prop.state)) throw gate('proposal_settled', `the proposal is already ${prop.state}`, prop);
+    else if (!WAITING.has(prop.state)) throw settledAt(prop, 'withdrawn');
     else script.proposals.settle({ p: prop, state: 'withdrawn' });
     script.proposals.endRunTurn(prop);
     return script.accepted('Withdrawn.');

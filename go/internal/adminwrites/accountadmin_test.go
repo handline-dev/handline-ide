@@ -156,7 +156,7 @@ func TestAccountRemoveLogsOutDeletesTheFolderAndForgetsItOnTheAgents(t *testing.
 	if account != nil || resume != nil || polls != 0 {
 		t.Fatalf("account %v resume %v polls %d", account, resume, polls)
 	}
-	if m := r.one("account.remove", `{"account":"main","confirm":"main","request_id":"rm2"}`); r.code(m) != "not_found" {
+	if m := r.one("account.remove", `{"account":"main","confirm":"main","request_id":"rm2"}`); !isSettled(r, m, "removed", askedEnd) {
 		t.Fatalf("a retry after the removal: %v", m)
 	}
 }

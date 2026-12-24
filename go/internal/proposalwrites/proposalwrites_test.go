@@ -413,11 +413,13 @@ func TestRejectIsRecordedOnceAndAFixedProposalIsRefusedAgain(t *testing.T) {
 		t.Fatalf("a retry repeats nothing: %v", again)
 	}
 	settled := r.decide(id, "reject", "", "d2")
-	if gate(settled) != "proposal_settled" {
+	if gate(settled) != "settled" {
 		t.Fatalf("a settled proposal is refused: %v", settled)
 	}
 	if e := settled["error"].(map[string]any)["data"].(map[string]any); e["proposal"] == nil {
 		t.Fatal("the refusal carries the proposal as it is")
+	} else if end, _ := e["settled"].(map[string]any); end["outcome"] != "rejected" || end["same"] != true || end["at"] == nil {
+		t.Fatalf("a repeated reject is the end asked for, rejected: %v", end)
 	}
 }
 
@@ -441,7 +443,7 @@ func TestApproveNeedsTheSubjectTheFounderReadAndAppliesIt(t *testing.T) {
 	if !strings.Contains(r.rosterText(), "  carol: {}") || r.state("aaaa0002") != "applied" {
 		t.Fatalf("carol is registered and the proposal applied:\n%s", r.rosterText())
 	}
-	if gate(r.decide(id, "approve", p.subject(), "a3")) != "proposal_settled" {
+	if gate(r.decide(id, "approve", p.subject(), "a3")) != "settled" {
 		t.Fatal("applied is settled")
 	}
 }
@@ -575,7 +577,7 @@ func TestRetireArchivesTheFolderAndRenameMovesTheNameAndItsRows(t *testing.T) {
 	if r.state("aaaa0005") != "applying" || !strings.Contains(r.rosterText(), "  bob: {}") {
 		t.Fatalf("nothing changes while bob's turn runs: %s", r.state("aaaa0005"))
 	}
-	if m := r.decide(id, "approve", p.subject(), "e2"); gate(m) != "proposal_settled" {
+	if m := r.decide(id, "approve", p.subject(), "e2"); gate(m) != "settled" {
 		t.Fatalf("an applying proposal is not decided again: %v", m)
 	}
 	// a sandboxed agent's caches, with a read-only folder as Go's module cache keeps them
@@ -889,7 +891,8 @@ func TestWithdrawOfASettledOrUnknownProposalIsRefusedWithTheProposalAsItIs(t *te
 	m := r.callAs("alice", "proposal.withdraw", fmt.Sprintf(`{"proposal":%d,"request_id":"w1"}`, id))
 	e, _ := m["error"].(map[string]any)
 	d, _ := e["data"].(map[string]any)
-	if d["gate"] != "proposal_settled" || d["proposal"] == nil || r.state("aaaa0020") != "rejected" {
+	if end, _ := d["settled"].(map[string]any); d["gate"] != "settled" || d["proposal"] == nil || r.state("aaaa0020") != "rejected" ||
+		end["outcome"] != "rejected" || end["same"] != false {
 		t.Fatalf("%v", m)
 	}
 	if m := r.callAs("alice", "proposal.withdraw", `{"proposal":999999,"request_id":"w2"}`); m["error"].(map[string]any)["data"].(map[string]any)["code"] != "not_found" {
@@ -1464,7 +1467,7 @@ func TestApplyNowInterruptsTheBusyTurnAndAppliesTheChange(t *testing.T) {
 	t.Parallel()
 	r := newRig(t)
 	p, id := r.propose("aaaa000e", "kind", "retire", "agent", "bob")
-	if m := r.call("proposal.apply_now", fmt.Sprintf(`{"proposal":%d,"request_id":"an0"}`, id)); gate(m) != "proposal_settled" {
+	if m := r.call("proposal.apply_now", fmt.Sprintf(`{"proposal":%d,"request_id":"an0"}`, id)); gate(m) != "settled" {
 		t.Fatalf("an open proposal is refused: %v", m)
 	}
 	r.setLive("bob", true)

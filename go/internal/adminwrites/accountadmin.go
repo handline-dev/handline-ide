@@ -136,7 +136,10 @@ func (e *Env) toldWith(acct string, ask bool) []string {
 
 func (e *Env) accountRemove(c *rpc.Conn, p map[string]any) (any, error) {
 	acct, err := e.accountNamed(p)
-	if err != nil {
+	if rpc.IsNotFound(err) {
+		name, _ := p["account"].(string)
+		return nil, rpc.SettledGone("account", name)
+	} else if err != nil {
 		return nil, err
 	}
 	if me := member(c); me != "" {

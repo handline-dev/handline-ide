@@ -15,6 +15,7 @@ import (
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/internal/office"
 	"github.com/handline/handline/go/internal/settingsreg"
+	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/kit/actor"
 	"github.com/handline/handline/go/kit/jsontext"
 	"github.com/handline/handline/go/kit/owners"
@@ -280,7 +281,7 @@ func (e *Env) applyNowMethod(c *rpc.Conn, params map[string]any) (any, error) {
 	}
 	if st := prop.str("state"); st != applying {
 		finish("ROLLBACK")
-		return nil, e.refusal("proposal_settled", fmt.Sprintf("proposal %s is %s, not waiting to be applied", prop.id(), st), prop)
+		return nil, e.settledEnd(prop, st, "applied")
 	}
 	if prop.str("apply_now") == "" {
 		prop.set("apply_now", time.Now().Unix())
@@ -345,7 +346,7 @@ func (e *Env) withdrawMethod(c *rpc.Conn, params map[string]any) (any, error) {
 	st := prop.str("state")
 	if st != "proposed" && st != "approved" && st != applying {
 		finish("ROLLBACK")
-		return nil, e.refusal("proposal_settled", fmt.Sprintf("proposal %s is already %s - nothing to withdraw", prop.id(), st), prop)
+		return nil, e.settledEnd(prop, st, "withdrawn")
 	}
 	for _, k := range []string{"waiting_on", "waiting_since", "apply_now", "apply_now_esc"} {
 		prop.pop(k)
@@ -645,6 +646,21 @@ func (e *Env) refusal(gate, why string, p *Prop) *rpc.Error {
 	return err
 }
 
+// settledEnd is the settled refusal of a call that asked for the end asked (approved, rejected, withdrawn, applied) of a proposal that
+// stands at state: the proposal as it is rides along. A held or applied change is an approval that holds, so it is the end an approve asked.
+func (e *Env) settledEnd(p *Prop, state, asked string) *rpc.Error {
+	end := rpc.Settled{Outcome: state, Same: state == asked || asked == "approved" && (state == applying || state == "applied")}
+	if at, err := strconv.ParseInt(p.str("decided"), 10, 64); err == nil {
+		end.At = at
+	}
+	if kind, id, ok := actor.Parse(p.str("decided_by")); ok && kind == actor.Person {
+		end.By, _, _ = team.Named(e.DB, id)
+	}
+	err := rpc.SettledRefusal(end)
+	err.Data["proposal"] = e.ProposalView(p.id())
+	return err
+}
+
 func (e *Env) decideMethod(c *rpc.Conn, params map[string]any) (any, error) {
 	bad := func(message, field string) error { return rpc.BadRequestError(message, field, rpc.InvalidParams) }
 	decision, _ := params["decision"].(string)
@@ -675,7 +691,7 @@ func (e *Env) decideMethod(c *rpc.Conn, params map[string]any) (any, error) {
 		if shown == "" {
 			shown = prop.str("state")
 		}
-		return nil, e.refusal("proposal_settled", fmt.Sprintf("proposal %s is already %s", prop.id(), shown), prop)
+		return nil, e.settledEnd(prop, shown, map[string]string{"approve": "approved", "reject": "rejected"}[decision])
 	}
 	if decision == "approve" && prop.kind() == "secret" {
 		if len(prop.secretAsk().adds) == 0 { // only deletes and moves: no value to give, so an Allow answers it

@@ -233,8 +233,13 @@ func TestDeviceAskKeepsAMembersRegistrationAndRoutesOnlyToTheirDevices(t *testin
 		t.Fatalf("expected approval time before %v: %v", expires, approved)
 	}
 	checkAskRow(t, approved, started["ask"], "approved", settledAt)
-	if len(askRows(t, owner)) != 0 || gate(decideAsk(t, member, started["ask"], refuseAsk)) != "device_ask" {
-		t.Fatal("settled ask leaked to the owner or could be decided again")
+	decided := decideAsk(t, member, started["ask"], approveAsk)["error"].(map[string]any)["data"].(map[string]any)["settled"].(map[string]any)
+	if decided["outcome"] != "approved" || decided["same"] != true || decided["device"] == nil || decided["by"] == nil {
+		t.Fatalf("an ask approved on a phone says on which device and by whom: %v", decided)
+	}
+	if len(askRows(t, owner)) != 0 || gate(decideAsk(t, member, started["ask"], refuseAsk)) != "settled" ||
+		gate(decideAsk(t, owner, started["ask"], refuseAsk)) != "device_ask" {
+		t.Fatal("settled ask leaked to the owner, or could be decided again without saying it was settled")
 	}
 	if err := connection.ws.Close(); err != nil {
 		t.Fatal(err)
@@ -484,8 +489,19 @@ func TestDeviceAskEndsWhenRefusedOrDisconnected(t *testing.T) {
 		}
 		checkAskRow(t, row, expected.id, expected.state, at)
 	}
-	if gate(decideAsk(t, owner, started["ask"], approveAsk)) != "device_ask" || len(server.Devices()) != 2 {
+	if gate(decideAsk(t, owner, started["ask"], approveAsk)) != "settled" || len(server.Devices()) != 2 {
 		t.Fatal("a disconnected ask registered an owner grant")
+	}
+	// An ask already refused is settled: refusing it again is the end asked for, approving it is not.
+	for _, again := range []struct {
+		approve bool
+		same    bool
+	}{{refuseAsk, true}, {approveAsk, false}} {
+		end := decideAsk(t, owner, refusedID, again.approve)["error"].(map[string]any)["data"].(map[string]any)
+		settled, _ := end["settled"].(map[string]any)
+		if end["gate"] != "settled" || settled["outcome"] != "refused" || settled["same"] != again.same || settled["at"] == nil {
+			t.Fatalf("a decision on a refused ask (approve %v): %v", again.approve, end)
+		}
 	}
 }
 
@@ -525,7 +541,7 @@ func TestDeviceAskStateLimitsStartsAndExpires(t *testing.T) {
 	}
 	last.code = "123456"
 	now = now.Add(deviceAskTTL)
-	if _, err := asks.claim(last.person, last.id, approveAsk); err == nil || last.result["state"] != "expired" {
+	if _, err := asks.claim(last.person, last.id, approveAsk, "", ""); err == nil || last.result["state"] != "expired" {
 		t.Fatalf("expired approval: %v, %v", last.result, err)
 	}
 	asks.disconnect(last)

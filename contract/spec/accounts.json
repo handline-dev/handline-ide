@@ -2211,9 +2211,10 @@
      "$ref": "#/components/errors/not_found"
     }
    ],
-   "description": "Idempotent: a login already ended answers accepted. An id the daemon never issued is not_found. The login's whole process group is killed, since the CLI ignores SIGTERM for a second. A member may cancel only a login of an account kept for them (gate `role`). An account account.add made that was never logged in since, and is logged in on no machine, is removed with its cancelled login, as account.remove does, so a cancelled Add leaves no account behind; the reply names it in account_removed. Only the daemon's memory knows an account was never logged in, so after a restart nothing is removed.",
+   "description": "Idempotent: a login already ended answers accepted. An id the daemon does not keep (never issued, or lost in a restart) has ended too, which is what a cancel asks: it is refused, gate settled (ended, same true). The login's whole process group is killed, since the CLI ignores SIGTERM for a second. A member may cancel only a login of an account kept for them (gate `role`). An account account.add made that was never logged in since, and is logged in on no machine, is removed with its cancelled login, as account.remove does, so a cancelled Add leaves no account behind; the reply names it in account_removed. Only the daemon's memory knows an account was never logged in, so after a restart nothing is removed.",
    "x-gates": [
-    "role"
+    "role",
+    "settled"
    ]
   },
   {
@@ -2269,10 +2270,11 @@
      "$ref": "#/components/errors/bad_request"
     }
    ],
-   "description": "The code is never echoed back, never in an event, a log or the request record. Refused with gate `state` when the login is not waiting for a code. An id the daemon never issued is not_found. A codex login never waits for a code, so it is always refused there. A login on another machine gets the code there, passed on and kept nowhere on the way. A member may send a code only to a login of an account kept for them (gate `role`).",
+   "description": "The code is never echoed back, never in an event, a log or the request record. Refused with gate `state` when the login is not waiting for a code. A login that ended, or an id the daemon does not keep, is refused, gate settled (ended, same false): the code was not handed on. A codex login never waits for a code, so it is always refused there. A login on another machine gets the code there, passed on and kept nowhere on the way. A member may send a code only to a login of an account kept for them (gate `role`).",
    "x-gates": [
     "role",
-    "state"
+    "state",
+    "settled"
    ]
   },
   {
@@ -2702,7 +2704,7 @@
     "label": "remove"
    },
    "x-since": 1,
-   "description": "The sequence of `hl account remove`: refused (gate `state`) while an agent is on the account or when claude's logout fails. The account's directory is moved aside, never deleted. A machine the app logged it in on logs it out too, after the reply; one that is offline does once it is back. A dry run writes nothing and records nothing. An owner removes any account; a member only one kept for them (gate `role`).",
+   "description": "An account already gone is refused, gate settled (removed, the end asked for). The sequence of `hl account remove`: refused (gate `state`) while an agent is on the account or when claude's logout fails. The account's directory is moved aside, never deleted. A machine the app logged it in on logs it out too, after the reply; one that is offline does once it is back. A dry run writes nothing and records nothing. An owner removes any account; a member only one kept for them (gate `role`).",
    "errors": [
     {
      "$ref": "#/components/errors/refused"
@@ -2716,7 +2718,8 @@
    ],
    "x-gates": [
     "role",
-    "state"
+    "state",
+    "settled"
    ]
   },
   {

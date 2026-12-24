@@ -43,7 +43,7 @@ test('a wrong code ends the login failed with a reason; a second login is refuse
   const late = await client
     .call('account.login_code', { login_id: first.login_id, code: GOOD_LOGIN_CODE, request_id: 'm4' })
     .catch((e: RpcError) => e);
-  assert.equal((late as RpcError).data?.gate, 'state');
+  assert.equal((late as RpcError).data?.gate, 'settled');
   const second = (await client.call('account.login', { account: 'gamma', request_id: 'm5' })) as unknown as Login;
   await client.call('account.login_cancel', { login_id: second.login_id, request_id: 'm6' });
   await client.call('account.login_cancel', { login_id: second.login_id, request_id: 'm7' });
@@ -97,7 +97,7 @@ test('a login code is kept in no request record: the same request_id is judged a
   const again = (await client
     .call('account.login_code', { login_id: login.login_id, code: GOOD_LOGIN_CODE, request_id: 'k2' })
     .catch((e: RpcError) => e)) as RpcError;
-  assert.equal(again.data?.gate, 'state');
+  assert.equal(again.data?.gate, 'settled');
   client.close();
 });
 

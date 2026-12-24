@@ -545,7 +545,7 @@
   {
    "name": "account.login.a_code_after_the_end_is_refused",
    "spec": "account.login",
-   "about": "A code for a login that has ended is refused (gate state). Needs --var login_account (an account with no login running), login_code (the code the daemon takes as right) and login_wrong_code (one it refuses).",
+   "about": "A code for a login that has ended is refused (gate settled, ended, same false). Needs --var login_account (an account with no login running), login_code (the code the daemon takes as right) and login_wrong_code (one it refuses).",
    "as": "founder",
    "steps": [
     {
@@ -650,7 +650,11 @@
       "code": -32002,
       "data": {
        "code": "refused",
-       "gate": "state"
+       "gate": "settled",
+       "settled": {
+        "outcome": "ended",
+        "same": false
+       }
       }
      }
     }

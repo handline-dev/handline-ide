@@ -9,13 +9,13 @@ A method marked write takes a required `request_id`. Framing, roles, errors and 
 | `account.read_usage` | owner | yes | `account`, `request_id` | `Accepted` | `refused`, `not_found`, `bad_request` | state | decided: read usage |
 | `account.add` | member | yes | `account?`, `vendor?`, `request_id` | `Accepted & {account, placement_ask}` | `refused`, `bad_request` | role, state | decided: add account |
 | `account.login` | member | yes | `account`, `machine?`, `request_id` | `Accepted & {login_id, state, url, browser_opened, device_code}` | `refused`, `not_found` | role, state | decided: log in |
-| `account.login_cancel` | member | yes | `login_id`, `request_id` | `Accepted & {account_removed}` | `refused`, `not_found` | role | decided: cancel login |
-| `account.login_code` | member | yes | `login_id`, `code`, `request_id` | `Accepted` | `refused`, `not_found`, `bad_request` | role, state | decided: send code |
+| `account.login_cancel` | member | yes | `login_id`, `request_id` | `Accepted & {account_removed}` | `refused`, `not_found` | role, settled | decided: cancel login |
+| `account.login_code` | member | yes | `login_id`, `code`, `request_id` | `Accepted` | `refused`, `not_found`, `bad_request` | role, state, settled | decided: send code |
 | `accounts.discover` | owner |  | none | `{found}` | `refused` |  | not cached |
 | `account.adopt` | owner | yes | `vendor`, `source`, `account?`, `request_id` | `Accepted & {account}` | `refused`, `not_found`, `bad_request` | role, state | decided: use this login |
 | `setup.scan` | owner |  | none | `{kinds, recent_asks}` | `refused` |  | not cached |
 | `setup.bring` | owner | yes | `items`, `request_id` | `Accepted & {brought, keys}` | `refused`, `bad_request` | role | decided: bring your setup |
-| `account.remove` | member | yes | `account`, `dry_run?`, `confirm?`, `request_id` | `Accepted & {would_remove, plan}` | `refused`, `not_found`, `bad_request` | role, state | decided: remove |
+| `account.remove` | member | yes | `account`, `dry_run?`, `confirm?`, `request_id` | `Accepted & {would_remove, plan}` | `refused`, `not_found`, `bad_request` | role, state, settled | decided: remove |
 | `account.logout` | member | yes | `account`, `machine?`, `request_id` | `Accepted` | `refused`, `not_found`, `bad_request` | role, state | decided: log out |
 | `stats.get` | member |  | `window` | `Stats` | `bad_request` |  | `stats`, snapshot |
 | `spend.week` | agent (only agent, owner) |  | none | `SpendWeek` |  |  | `spend_week`, snapshot |
@@ -41,11 +41,11 @@ Start a login on the account; answers the login id, the URL to open and, for cod
 
 ### `account.login_cancel`
 
-Stop a login in progress. Idempotent: a login already ended answers accepted. An id the daemon never issued is not_found. The login's whole process group is killed, since the CLI ignores SIGTERM for a second. A member may cancel only a login of an account kept for them (gate `role`). An account account.add made that was never logged in since, and is logged in on no machine, is removed with its cancelled login, as account.remove does, so a cancelled Add leaves no account behind; the reply names it in account_removed. Only the daemon's memory knows an account was never logged in, so after a restart nothing is removed.
+Stop a login in progress. Idempotent: a login already ended answers accepted. An id the daemon does not keep (never issued, or lost in a restart) has ended too, which is what a cancel asks: it is refused, gate settled (ended, same true). The login's whole process group is killed, since the CLI ignores SIGTERM for a second. A member may cancel only a login of an account kept for them (gate `role`). An account account.add made that was never logged in since, and is logged in on no machine, is removed with its cancelled login, as account.remove does, so a cancelled Add leaves no account behind; the reply names it in account_removed. Only the daemon's memory knows an account was never logged in, so after a restart nothing is removed.
 
 ### `account.login_code`
 
-Hand the one-time code from the authorize page to a login waiting for it. The code is never echoed back, never in an event, a log or the request record. Refused with gate `state` when the login is not waiting for a code. An id the daemon never issued is not_found. A codex login never waits for a code, so it is always refused there. A login on another machine gets the code there, passed on and kept nowhere on the way. A member may send a code only to a login of an account kept for them (gate `role`).
+Hand the one-time code from the authorize page to a login waiting for it. The code is never echoed back, never in an event, a log or the request record. Refused with gate `state` when the login is not waiting for a code. A login that ended, or an id the daemon does not keep, is refused, gate settled (ended, same false): the code was not handed on. A codex login never waits for a code, so it is always refused there. A login on another machine gets the code there, passed on and kept nowhere on the way. A member may send a code only to a login of an account kept for them (gate `role`).
 
 ### `accounts.discover`
 
@@ -65,7 +65,7 @@ Copy the picked items of setup.scan into Handline's shared folder, which every a
 
 ### `account.remove`
 
-Log an account out and take it off the roster; dry_run names what would happen. The sequence of `hl account remove`: refused (gate `state`) while an agent is on the account or when claude's logout fails. The account's directory is moved aside, never deleted. A machine the app logged it in on logs it out too, after the reply; one that is offline does once it is back. A dry run writes nothing and records nothing. An owner removes any account; a member only one kept for them (gate `role`).
+Log an account out and take it off the roster; dry_run names what would happen. An account already gone is refused, gate settled (removed, the end asked for). The sequence of `hl account remove`: refused (gate `state`) while an agent is on the account or when claude's logout fails. The account's directory is moved aside, never deleted. A machine the app logged it in on logs it out too, after the reply; one that is offline does once it is back. A dry run writes nothing and records nothing. An owner removes any account; a member only one kept for them (gate `role`).
 
 ### `account.logout`
 

@@ -32,7 +32,7 @@ test('a secret ask is answered with its values: a missing one is refused, an app
   const now = (await list()).find((p) => p.id === ask.id);
   assert.equal(now?.state, 'approved');
   assert.ok(now?.secret?.names.every((n) => n.kept_at));
-  await assert.rejects(save({ ASC_KEY_ID: 'again' }), (e: RpcError) => e.gate === 'proposal_settled');
+  await assert.rejects(save({ ASC_KEY_ID: 'again' }), (e: RpcError) => e.gate === 'settled');
   await client.call('proposal.secret_save', {
     proposal: partly.id,
     subject: partly.subject,

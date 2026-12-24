@@ -286,7 +286,9 @@ func (e *Env) takeOut(c *rpc.Conn, id int64, turnsTo string) (any, error) {
 	// none behind. A retry that finds the write kept revokes them again (Refresh).
 	res, err := c.Effect(func(tx *sql.Tx) (map[string]any, error) {
 		was, err := current(tx, id)
-		if err != nil {
+		if rpc.IsNotFound(err) {
+			return nil, rpc.SettledGone("person", key)
+		} else if err != nil {
 			return nil, err
 		}
 		if was == "owner" {

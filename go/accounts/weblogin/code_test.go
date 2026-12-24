@@ -77,7 +77,7 @@ func TestASecondCodeAnUnknownLoginAndABadCodeAreRefused(t *testing.T) {
 		t.Fatal(err)
 	}
 	r.settles("main", Cancelled)
-	if err := r.m.SendCode(l.ID, "late"); !errors.As(err, &no) {
+	if err := r.m.SendCode(l.ID, "late"); !errors.Is(err, ErrEnded) {
 		t.Fatalf("a code for an ended login: %v", err)
 	}
 }

@@ -163,7 +163,7 @@
       "code": -32002,
       "data": {
        "code": "refused",
-       "gate": "proposal_settled"
+       "gate": "settled"
       }
      },
      "within_s": 5

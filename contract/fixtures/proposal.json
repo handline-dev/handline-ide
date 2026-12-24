@@ -217,7 +217,7 @@
   {
    "name": "proposal.decide.a_settled_proposal_is_refused_with_it",
    "spec": "proposal.decide",
-   "about": "A decision on a proposal already rejected is refused, gate proposal_settled, and the refusal holds the proposal as it is; the settled check comes before the changed check. Needs --var proposal_seeded=1.",
+   "about": "A decision on a proposal already rejected is refused, gate settled (rejected, same false), and the refusal holds the proposal as it is; the settled check comes before the changed check. Needs --var proposal_seeded=1.",
    "as": "founder",
    "steps": [
     {
@@ -269,7 +269,11 @@
       "code": -32002,
       "data": {
        "code": "refused",
-       "gate": "proposal_settled",
+       "gate": "settled",
+       "settled": {
+        "outcome": "rejected",
+        "same": false
+       },
        "proposal": {
         "state": "rejected"
        }

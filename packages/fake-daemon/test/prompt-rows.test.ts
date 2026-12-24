@@ -71,10 +71,7 @@ test('a prompt the fixtures put in the inbox is answered as a session’s own, o
   assert.deepEqual(await rows(), [FIRST]);
   await client.answerPrompt(BUILD, 'pr1', 'allow');
   assert.deepEqual(await rows(), []);
-  await assert.rejects(
-    client.answerPrompt(BUILD, 'pr1', 'allow'),
-    (e: RpcError) => e.gate === 'prompt_settled' && /Allowed/.test(e.message),
-  );
+  await assert.rejects(client.answerPrompt(BUILD, 'pr1', 'allow'), (e: RpcError) => e.gate === 'settled' && /Allowed/i.test(e.message));
   client.close();
 });
 

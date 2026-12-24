@@ -144,10 +144,12 @@ func Register(s *rpc.Server, m *Manager, emit Emit) {
 			return nil, rpc.BadRequestError("device is a string", "device", rpc.InvalidParams)
 		}
 		if m == nil {
-			return nil, rpc.NotFoundError("no such device: " + id)
+			return nil, rpc.SettledGone("device", id)
 		}
 		d, err := m.controlled(c, id, Remove, "a member revokes only their own devices")
-		if err != nil {
+		if rpc.IsNotFound(err) {
+			return nil, rpc.SettledGone("device", id)
+		} else if err != nil {
 			return nil, err
 		}
 		remover := PersonOf(c)
@@ -159,7 +161,7 @@ func Register(s *rpc.Server, m *Manager, emit Emit) {
 			return nil, err
 		}
 		if !found {
-			return nil, rpc.NotFoundError("no such device: " + id)
+			return nil, rpc.SettledGone("device", id)
 		}
 		emit("device.revoked", map[string]any{"device": d.ID}, c.Caller.ActorInfo(), "device "+d.ID+" revoked")
 		return map[string]any{"accepted": true}, nil

@@ -2,7 +2,7 @@
 import type { Device } from '@handline/contract';
 import type { Conn } from '#src/conn.ts';
 import type { CoreHost } from '#src/core.ts';
-import { Failure, badRequest, invalidParams, refused } from '#src/errors.ts';
+import { Failure, badRequest, invalidParams, orSettledGone, refused } from '#src/errors.ts';
 import type { Lent } from '#src/lentnode.ts';
 import { OWNER } from '#src/names.ts';
 type Accepted = (said: string) => unknown;
@@ -91,7 +91,7 @@ export function revokeDevice(daemon: Pick<CoreHost, 'admin' | 'conns' | 'people'
   if (connection.role !== 'owner' && paired.person !== person)
     throw refused({ gate: 'person', reason: 'a member revokes only their own devices' });
   const name = daemon.people.list().people.find((row) => row.key === person)?.display_name ?? '';
-  daemon.admin.revoke(device, { person, name });
+  orSettledGone('device', device, () => daemon.admin.revoke(device, { person, name }));
   daemon.emit('devices', 'device.revoked', { data: { device } });
   endDeviceConnections(daemon.conns, device, connection);
 }

@@ -1288,12 +1288,12 @@
     }
    ],
    "x-gates": [
-    "proposal_settled"
+    "settled"
    ]
   },
   {
    "name": "proposal.secret_save",
-   "summary": "Answer a secret proposal: each added name is kept at the asked scope and mode as secret.set keeps it, each removed name is deleted as secret.remove does, and each moved name changes mode as secret.mode does, all or none, and the proposal is approved; the agent is told only what was done to which names. values carries the added names only: one not kept there yet needs a value (bad_request names it); an empty value leaves one kept as it is; a name not added is bad_request. A moved name no longer kept is refused, gate state. Deny is proposal.decide's reject. Refused with gate proposal_changed or proposal_settled, carrying the proposal as it is.",
+   "summary": "Answer a secret proposal: each added name is kept at the asked scope and mode as secret.set keeps it, each removed name is deleted as secret.remove does, and each moved name changes mode as secret.mode does, all or none, and the proposal is approved; the agent is told only what was done to which names. values carries the added names only: one not kept there yet needs a value (bad_request names it); an empty value leaves one kept as it is; a name not added is bad_request. A moved name no longer kept is refused, gate state. Deny is proposal.decide's reject. Refused with gate proposal_changed or settled, carrying the proposal as it is.",
    "paramStructure": "by-name",
    "params": [
     {
@@ -1359,7 +1359,7 @@
     "role",
     "state",
     "proposal_changed",
-    "proposal_settled"
+    "settled"
    ],
    "x-callers": [
     "owner"
@@ -1894,7 +1894,10 @@
      "$ref": "#/components/errors/bad_request"
     }
    ],
-   "description": "Every device of theirs is revoked as device.revoke does (connections closed at once, a lent machine leaves, its agents' sessions there taken back), the codes made for them stop working, and they can no longer log in; the account server ends their membership, devices and open invites. Each AI account kept for them is logged out of every machine with the vendor's own logout and removed, in the background; one a machine may still hold (offline, not heard from since the daemon started, or it did not log it out) stays, kept for them, so no one else's agent uses it, and is tried again while the daemon runs and at its next start. A machine of theirs leaves with them, and keeps its own login. Each turn they held on an open task goes to the owner who removed them, to decide; the task keeps its person. The person stays in people.list as removed, so their past words, tasks and comments still name them. The founder (p1) and the last owner cannot be removed (gate `last_owner`)."
+   "description": "A person already removed, or never there, is refused, gate settled (removed, the end asked for). Every device of theirs is revoked as device.revoke does (connections closed at once, a lent machine leaves, its agents' sessions there taken back), the codes made for them stop working, and they can no longer log in; the account server ends their membership, devices and open invites. Each AI account kept for them is logged out of every machine with the vendor's own logout and removed, in the background; one a machine may still hold (offline, not heard from since the daemon started, or it did not log it out) stays, kept for them, so no one else's agent uses it, and is tried again while the daemon runs and at its next start. A machine of theirs leaves with them, and keeps its own login. Each turn they held on an open task goes to the owner who removed them, to decide; the task keeps its person. The person stays in people.list as removed, so their past words, tasks and comments still name them. The founder (p1) and the last owner cannot be removed (gate `last_owner`).",
+   "x-gates": [
+    "settled"
+   ]
   },
   {
    "name": "person.leave",
@@ -2480,7 +2483,7 @@
   },
   {
    "name": "workspace.delete",
-   "summary": "Delete a workspace: each of its agents is retired as agent.retire retires one, its lead last, and the workspace goes with its last agent. The project folder is never touched. An agent with a session running is handled as agent.retire handles one: a session at its prompt is closed at once, and a turn running is waited for to end (a turn is never cut), up to 10 minutes; one still in a turn then refuses the call (gate state) and nothing is deleted. Nothing is done when any agent has an agent of another workspace under it (gate state), a worktree holds work with no worktree answer (gate dirty, every agent's in worktrees), or a worktree cannot go (gate worktree). While it runs, agent.create and the session methods in the workspace are refused (gate state), all but session.stop and session.interrupt, which only end a session or a turn, and it is refused while one of them is under way. Git or the disk failing part way puts back every retire before it, but not a worktree already removed; the call is refused (gate state) naming the step. Owner only.",
+   "summary": "Delete a workspace: each of its agents is retired as agent.retire retires one, its lead last, and the workspace goes with its last agent. The project folder is never touched. An agent with a session running is handled as agent.retire handles one: a session at its prompt is closed at once, and a turn running is waited for to end (a turn is never cut), up to 10 minutes; one still in a turn then refuses the call (gate state) and nothing is deleted. Nothing is done when any agent has an agent of another workspace under it (gate state), a worktree holds work with no worktree answer (gate dirty, every agent's in worktrees), or a worktree cannot go (gate worktree). While it runs, agent.create and the session methods in the workspace are refused (gate state), all but session.stop and session.interrupt, which only end a session or a turn, and it is refused while one of them is under way. Git or the disk failing part way puts back every retire before it, but not a worktree already removed; the call is refused (gate state) naming the step. Owner only. A workspace already gone is refused, gate settled (removed, the end asked for).",
    "paramStructure": "by-name",
    "params": [
     {
@@ -2539,7 +2542,8 @@
    "x-gates": [
     "state",
     "dirty",
-    "worktree"
+    "worktree",
+    "settled"
    ]
   },
   {
@@ -2849,7 +2853,7 @@
   },
   {
    "name": "proposal.decide",
-   "summary": "Approve or reject a proposal. An approve whose apply is refused leaves the proposal open with `error`, nothing changed, and the call is refused with the same sentence; approving it again applies it again. The call answers only with the outcome. Approving a change to an agent with a session running holds it (the proposal turns applying) and the call waits until those turns end and the change is applied, then answers what was done, or the refusal; other calls on the connection are answered meanwhile. Past 10 minutes the held change is dropped (withdrawn), nothing is changed and the call is refused (gate state). Refused with gate proposal_changed or proposal_settled, carrying the proposal as it is; an applying proposal is refused proposal_settled. A secret proposal is approved only by proposal.secret_save: an approve here is refused (gate state); a reject denies it. Only the recipient can approve or reject a preferences proposal. Other owners receive not_found.",
+   "summary": "Approve or reject a proposal. An approve whose apply is refused leaves the proposal open with `error`, nothing changed, and the call is refused with the same sentence; approving it again applies it again. The call answers only with the outcome. Approving a change to an agent with a session running holds it (the proposal turns applying) and the call waits until those turns end and the change is applied, then answers what was done, or the refusal; other calls on the connection are answered meanwhile. Past 10 minutes the held change is dropped (withdrawn), nothing is changed and the call is refused (gate state). Refused with gate proposal_changed or settled, carrying the proposal as it is; an applying proposal is refused settled. A secret proposal is approved only by proposal.secret_save: an approve here is refused (gate state); a reject denies it. Only the recipient can approve or reject a preferences proposal. Other owners receive not_found.",
    "paramStructure": "by-name",
    "params": [
     {
@@ -2942,12 +2946,12 @@
    ],
    "x-gates": [
     "proposal_changed",
-    "proposal_settled"
+    "settled"
    ]
   },
   {
    "name": "proposal.apply_now",
-   "summary": "Apply a waiting proposal now: for an applying proposal, interrupt the turn of each agent in `waiting_on` (as session.interrupt does), then close the session, apply the change and restart the renamed agent at the next tick, without waiting for the turn to end. The call answers once the change is applied, with what was done, or the refusal; past 10 minutes the held change is dropped (withdrawn) and the call is refused (gate state). Refused with gate proposal_settled, carrying the proposal as it is, unless the proposal is applying. Works for every kind a running session can hold: rename, retire, context, link, settings.",
+   "summary": "Apply a waiting proposal now: for an applying proposal, interrupt the turn of each agent in `waiting_on` (as session.interrupt does), then close the session, apply the change and restart the renamed agent at the next tick, without waiting for the turn to end. The call answers once the change is applied, with what was done, or the refusal; past 10 minutes the held change is dropped (withdrawn) and the call is refused (gate state). Refused with gate settled, carrying the proposal as it is, unless the proposal is applying. Works for every kind a running session can hold: rename, retire, context, link, settings.",
    "paramStructure": "by-name",
    "params": [
     {
@@ -2987,7 +2991,7 @@
     }
    ],
    "x-gates": [
-    "proposal_settled"
+    "settled"
    ]
   },
   {

@@ -28,7 +28,7 @@ test('the proposal-held seed lists an applying proposal with waiting_on and one 
   assert.equal(proposals.find((p) => p.requested_by === 'human')?.state, 'open');
   await assert.rejects(
     client.call('proposal.decide', { proposal: applying.id, decision: 'approve', subject: applying.subject }),
-    (e: RpcError) => e.gate === 'proposal_settled',
+    (e: RpcError) => e.gate === 'settled',
   );
   client.close();
 });

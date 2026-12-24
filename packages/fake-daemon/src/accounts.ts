@@ -1,6 +1,6 @@
 // The fake daemon's accounts: gauges, who is on each, and the settings the page edits, on the accounts topic.
 import type { Account, Methods, Person, Timestamp } from '@handline/contract';
-import { Failure, invalidParams } from '#src/errors.ts';
+import { Failure, invalidParams, orSettled, orSettledGone, settled } from '#src/errors.ts';
 import { usageRows } from '#src/account-usage.ts';
 import { OWNER } from '#src/names.ts';
 import { loginPage } from '#src/login-page.ts';
@@ -362,7 +362,8 @@ export class FakeAccounts {
   private giveCode(p: Record<string, unknown>): void {
     // The code 'ended-code' finds the login gone, as the daemon answers once it ran out its time or restarted.
     if (p.code === 'ended-code') this.logins.get(String(p.login_id))!.login = null;
-    const r = this.login(p.login_id);
+    const r = orSettled({ outcome: 'ended', same: false }, () => this.login(p.login_id));
+    if (!['waiting', 'code_sent'].includes(r.login!.state)) throw settled({ outcome: 'ended', same: false });
     if (typeof p.code !== 'string' || !p.code) throw invalidParams('a code is needed', 'code');
     if (r.login!.state !== 'waiting' || r.vendor === 'codex')
       throw new Failure('refused', 'the login is not waiting for a code', { reason: 'not_waiting', gate: 'state' });
@@ -373,7 +374,7 @@ export class FakeAccounts {
 
   /** Idempotent: a login that has ended stays as it ended. An account added and never logged in goes with it: its name is returned. */
   private cancelLogin(p: Record<string, unknown>): string | undefined {
-    const r = this.login(p.login_id);
+    const r = orSettled({ outcome: 'ended', same: true }, () => this.login(p.login_id));
     if (r.login!.state === 'waiting' || r.login!.state === 'code_sent')
       this.setLogin({ r, login_id: String(p.login_id), state: 'cancelled' });
     if (!this.unused.delete(r.name)) return undefined;
@@ -385,7 +386,7 @@ export class FakeAccounts {
 
   /** The sequence of `hl account remove`: refused while an agent is on the account; a dry run says so and changes nothing; else `confirm` is the name. */
   private remove(p: Record<string, unknown>, accepted: (said: string, extra?: object) => unknown): unknown {
-    const r = this.find(p.account);
+    const r = orSettledGone('account', p.account, () => this.find(p.account));
     const on = this.agentsOn(r.name);
     const plan = on.length
       ? [`refused: ${on.join(', ')} still on ${r.name}`]
