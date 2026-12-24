@@ -293,7 +293,7 @@ function Confirm({
           <HeldFooter p={wait.proposal} stopText={held.stopText} cancelText={cancelText} close={() => close(false)} />
         ) : (
           <>
-            <Button disabled={call.busy} onClick={() => close(false)}>
+            <Button disabled={call.busy && !wait.unheld} onClick={() => close(false)}>
               {cancelText}
             </Button>
             <Button

@@ -3,7 +3,7 @@
 import type { Proposal } from '@handline/client';
 import { unlessSettled, useNameOf, usePending, useRead, useWrite } from '@handline/app-data';
 import { CircleStop, Hourglass } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useLost } from '#src/connection/lost.ts';
 import { Button } from '#src/ui/Button.tsx';
 import { toastFailed } from '#src/ui/toastFailed.ts';
@@ -13,7 +13,7 @@ export type Held = { agents: string[]; stopText: string };
 
 /** The applying proposal this call holds while `busy`: one that waits only on `agents` and was not applying when the call began. */
 export function useHeldChange(held: Held | undefined, busy: boolean) {
-  const list = useRead('proposal.list', {}, { enabled: !!held }).data?.proposals;
+  const list = useRead('proposal.list', {}, { enabled: !!held, refetchMs: () => (busy && held ? 1000 : false) }).data?.proposals;
   const [before, setBefore] = useState<ReadonlySet<number>>(new Set());
   const applying = (list ?? []).filter((p) => p.state === 'applying');
   const proposal =
@@ -25,7 +25,21 @@ export function useHeldChange(held: Held | undefined, busy: boolean) {
     setBefore(new Set(applying.map((p) => p.id)));
     return run();
   };
-  return { proposal, track };
+  const unheld = useUnheld(!!held && busy && !proposal);
+  return { proposal, track, unheld };
+}
+
+/** Whether a held call has found no hold for a while: the window may then be left, the call still waiting. */
+export function useUnheld(looking: boolean) {
+  const [late, setLate] = useState(false);
+  useEffect(() => {
+    const timer = looking ? setTimeout(() => setLate(true), 8000) : undefined;
+    return () => {
+      clearTimeout(timer);
+      setLate(false);
+    };
+  }, [looking]);
+  return looking && late;
 }
 
 export function HeldLine({ p }: { p: Proposal }) {
