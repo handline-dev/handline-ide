@@ -1,16 +1,17 @@
 import { SpaceCluster, opensIn, spaceOf, tabIn } from '#src/connection/clusters.tsx';
+import { openFrom, type Context } from '#src/layout/openFrom.ts';
 import { useTabKeys } from '#src/layout/tabKeys.ts';
 import { useShortcut } from '#src/ui/shortcut.ts';
 import { useFloor } from '#src/ui/layers.tsx';
 import { useAgents, useTagOf, useWrite } from '@handline/app-data';
 import { helperLabel, joinedLabel } from '#src/layout/tabTitles.tsx';
-import { PaneAgent, PaneFocused, setShownWorkspace, TabClose, ShownTabs, type How, type Made } from '#src/layout/openTab.tsx';
+import { PaneAgent, PaneFocused, setShownWorkspace, TabClose, ShownTabs, type How } from '#src/layout/openTab.tsx';
 import { useDropTarget } from '#src/ui/dropTarget.tsx';
 import { useCallback, useContext, useEffect, useRef, useState, type DragEvent, type ReactNode } from 'react';
 import { TabBody } from '#src/layout/TabBody.tsx';
 import { newTabKinds } from '#src/layout/newTabKinds.ts';
 import { agentKind, choices, iconOf, labelOf, ownedBy, sameNames, shellHandle, shellOf, withAgent } from '#src/layout/kinds.tsx';
-import { canSplit, canStep, isOpen, panes, whereTo, withRoom, type Action, type Node, type Pane, type Target } from '#src/layout/tree.ts';
+import { canSplit, canStep, isOpen, panes, type Action, type Node, type Pane, type Target } from '#src/layout/tree.ts';
 import { EmptyTab } from '#src/layout/EmptyTab.tsx';
 import { isTabDrag, nearBar, readTabDrag, slotAt, startTabDrag, showSlot, DROP_AREA } from '#src/ui/dnd.tsx';
 import { SplitButton, SplitView, gripIn } from '#src/layout/paneChrome.tsx';
@@ -18,14 +19,14 @@ import { dotOf } from '#src/layout/TabDot.tsx';
 import { isWebTab, useWebTabCloses, useWebTabReveal } from '#src/layout/webTabsHere.tsx';
 import { TabHold } from '#src/layout/TabHold.tsx';
 import { useWebTitles, webLabel } from '#src/tools/webTitles.ts';
-import { agentOf, askedIn, carryIn, isLiveTab } from '#src/layout/screenLayout.ts';
+import { agentOf, askedIn, carryIn } from '#src/layout/screenLayout.ts';
 import { TabBar } from '#src/ui/Tabs.tsx';
 import { previewLook } from '#src/layout/previewTab.tsx';
 import { focusPane, landingOf, paneOf, type Landing } from '#src/layout/landFocus.ts';
 import { PANE_BAR, PANE_BODY, PaneGrip, paneZone, showPaneZone, type GripProps } from '#src/layout/paneGrip.tsx';
-import { fitsOnScreen, paneMin, useWindowMin } from '#src/layout/paneMin.ts';
+import { paneMin, useWindowMin } from '#src/layout/paneMin.ts';
 import { useSize } from '#src/ui/useSize.ts';
-import { askedOf, isTab } from '#src/layout/webFrom.ts';
+import { isTab } from '#src/layout/webFrom.ts';
 import { toastFailed } from '#src/ui/toastFailed.ts';
 import { MoveBack, topRightPane, useWindowMoves } from '#src/layout/windows.tsx';
 import { WindowNumber } from '#src/ui/KeyCap.tsx';
@@ -42,7 +43,6 @@ export type IconFor = (opens: string | undefined) => ReactNode | undefined;
 const useNamesHere = (agent: string | null) => useTagOf(useAgents().data?.agents.find((a) => a.key === agent)?.workspace);
 
 /** `agent`: the agent's key with its cluster (`@c/bob`), the one an agent's kind asked for bare is opened naming. */
-type Context = { root: Node; agent: string | null; dispatch: Dispatch; nameOf: (key: string) => string; focus: (pane: string) => void };
 
 /** Applies a drop of any tab source (a tab moving, or a thing to open) at `to`. Something already open
  * here is not opened twice: its tab comes up, and a toast says why. */
@@ -61,37 +61,6 @@ function dropTo(e: DragEvent, to: Target, { root, agent, dispatch, nameOf }: Con
   }
   if (isOpen(root, asked)) return dispatch({ type: 'show', ...asked, title: labelOf(opens, nameOf) });
   dispatch({ type: 'open', ...asked, title: labelOf(opens, nameOf), to });
-}
-
-/** Opens `opens` from pane `from`, where `how` asks (whereTo). Something already open is brought up where it is, not opened twice.
- * An agent's kind asked for bare (the chat's Agent terminal button) is opened naming the agent it was asked from: a tab that named
- * none would draw with whichever agent the focused tab shows, and once it is the focused tab itself, with none, and go blank. */
-export function openFrom(
-  { root, agent, dispatch, nameOf, focus }: Context,
-  { from, bare, how = 'here', made = {} }: { from: string; bare: string; how?: How; made?: Made },
-) {
-  const opens = carryIn(bare, agent);
-  const title = labelOf(opens, nameOf);
-  const { id, from: by } = made;
-  const asked = id ? askedOf({ id, opens, from: by }) : by === undefined ? askedIn(opens, agent) : { opens, from: by };
-  // Open already (and asked for here, or an agent's one screen): its pane takes the focus. Else beside or below opens a new pane there.
-  const at =
-    how === 'here' || how === 'tab' || ownedBy(opens)?.kind === 'screen'
-      ? (panes(root).find((p) => p.tabs.some((t) => t.id === id)) ?? panes(root).find((p) => p.tabs.some((t) => isTab(t, asked))))
-      : undefined;
-  if (at) {
-    dispatch({ type: 'show', ...asked, title, id });
-    return focus(at.id);
-  }
-  // A plain click takes the shown tab there, as a browser's does, unless that tab or the target is live (isLiveTab) or pinned.
-  const p = panes(root).find((x) => x.id === from);
-  const shown = p?.tabs.find((t) => t.id === p.active);
-  const replaceable = !!shown && shown.closable !== false && !isLiveTab(shown.opens) && !isLiveTab(opens);
-  if (how === 'here' && !id && replaceable) {
-    dispatch({ type: 'navigate', pane: from, ...asked, title });
-    return focus(from);
-  }
-  dispatch({ type: 'open', ...asked, title, to: withRoom(whereTo(root, from, how), fitsOnScreen), ...(id ? { id } : {}) });
 }
 
 /** One pane: its tab bar (a drop there inserts at the line) and its body (a drop at an edge splits there,

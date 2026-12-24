@@ -498,7 +498,7 @@ describe("an agent's own tab", () => {
   });
 
   it('is opened naming the agent it was asked from, so focusing it never leaves it with no agent to draw', async () => {
-    const { openFrom } = await import('#src/Workspace.tsx');
+    const { openFrom } = await import('#src/layout/openFrom.ts');
     const root = initialChat();
     const pane = only(root).id;
     const sent: Action[] = [];

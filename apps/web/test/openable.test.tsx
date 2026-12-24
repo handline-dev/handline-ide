@@ -5,7 +5,7 @@ import { howIn, PaneAgent, PaneOpen, setShownWorkspace, type How } from '#src/la
 import { openItems } from '#src/layout/openItems.ts';
 import { useOpenable } from '#src/layout/openable.tsx';
 import { initial, panes, reduce, whereTo, type Action } from '#src/layout/tree.ts';
-import { openFrom } from '#src/Workspace.tsx';
+import { openFrom } from '#src/layout/openFrom.ts';
 import { HOLD, useSpringOpen } from '#src/ui/springOpen.ts';
 import { openSettings, settingsOpen } from '#src/settings/open.ts';
 import { readFileSync } from 'node:fs';

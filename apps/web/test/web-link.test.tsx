@@ -53,7 +53,8 @@ vi.mock('@handline/app-react', async (original) => ({
 import { agentOf } from '#src/layout/screenLayout.ts';
 import { closedBy, initial, panes, reduce, reopen, type Action, type Node } from '#src/layout/tree.ts';
 import { WebPages } from '#src/tools/webPages.tsx';
-import { openFrom, Workspace } from '#src/Workspace.tsx';
+import { Workspace } from '#src/Workspace.tsx';
+import { openFrom } from '#src/layout/openFrom.ts';
 
 const LOCAL = 'http://localhost:8731/';
 const DOCS = 'https://example.com/docs';
