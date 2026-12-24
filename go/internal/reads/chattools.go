@@ -66,6 +66,9 @@ func (e *Env) toolItems(agent string, tools []transcript.Tool, turn bool) ([]map
 		if t.Diff != nil {
 			item["added"], item["removed"] = t.Added, t.Removed
 		}
+		if t.Failed && !t.Thinking {
+			item["failed"] = true
+		}
 		if !t.Thinking && run.running(t) {
 			item["running"] = true
 		}
@@ -140,6 +143,9 @@ func stepItem(t transcript.Tool) map[string]any {
 		if t.Dropped > 0 {
 			item["dropped_lines"] = t.Dropped
 		}
+	}
+	if t.Failed {
+		item["failed"] = true
 	}
 	if t.Diff != nil {
 		item["diff"], item["added"], item["removed"] = t.Diff, t.Added, t.Removed

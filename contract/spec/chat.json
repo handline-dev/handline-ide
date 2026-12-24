@@ -415,6 +415,10 @@
       "type": "integer",
       "description": "For kind tool: how many lines its output has as the store holds it; for kind thinking: how many lines its text has. Absent when there is none: then chat.step has nothing more to show for it but a diff (see `added`) or the whole `text`."
      },
+     "failed": {
+      "type": "boolean",
+      "description": "For kind tool: true when the call's result came back as an error (a Bash call that exited non-zero, a refused command, a tool that errored). Absent when the call succeeded or has no result yet."
+     },
      "dropped_lines": {
       "type": "integer",
       "description": "For kind tool or bash: how many lines the store cut from the end of the output (it keeps the start). 0 or absent when nothing was cut."

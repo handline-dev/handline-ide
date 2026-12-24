@@ -114,6 +114,7 @@ type Tool struct {
 	Text       string
 	Desc       string // the call's own one-line description (Bash's `description`), when it gave one
 	Output     *string
+	Failed     bool // the result came back as an error
 	Dropped    int64
 	UseID      string
 	Background bool // the call asked to run in the background
@@ -229,6 +230,7 @@ func Tools(db *sql.DB, agent string, w ToolWindow, findParent parentLookup) ([]T
 			Result struct {
 				ID      string         `json:"tool_use_id"`
 				Text    string         `json:"text"`
+				OK      *bool          `json:"ok"`
 				Cut     bool           `json:"truncated"`
 				Dropped int64          `json:"dropped_lines"`
 				Diff    map[string]any `json:"diff"`
@@ -240,6 +242,7 @@ func Tools(db *sql.DB, agent string, w ToolWindow, findParent parentLookup) ([]T
 		if i, ok := byUse[b.Result.ID]; ok && out[i].Output == nil {
 			text := b.Result.Text
 			out[i].Output, out[i].Dropped = &text, b.Result.Dropped
+			out[i].Failed = b.Result.OK != nil && !*b.Result.OK
 			out[i].Diff, out[i].Added, out[i].Removed = b.Result.Diff, b.Result.Added, b.Result.Removed
 			if b.Result.Cut && out[i].Dropped < 1 {
 				out[i].Dropped = 1 // a row written before the count was kept: a cut output never reads as whole

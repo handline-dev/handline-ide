@@ -9,6 +9,7 @@ import (
 
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/team/teamtest"
+	"github.com/handline/handline/go/internal/transcript"
 	"github.com/handline/handline/go/protocol/rpc"
 )
 
@@ -167,5 +168,31 @@ func TestACallWhoseHeavyRunRanOnALentMacNamesIt(t *testing.T) {
 		[2]string{"tool_use", `{"tool_use":{"id":"u3","tool":"Bash","input":{"command":"ls"}}}`})
 	if len(items) != 3 || items[0]["ran_on"] != "Air" || items[1]["ran_on"] != nil || items[2]["ran_on"] != nil {
 		t.Fatalf("%v", items)
+	}
+}
+
+// A call whose result came back as an error says so in the folded read and in chat.step; a call that succeeded, or has no result, does not.
+func TestACallThatFailedSaysSo(t *testing.T) {
+	t.Parallel()
+	e := testEnv(t)
+	addAgent(t, e, "bob", "")
+	bob := teamtest.Key(t, e.Home, "bob")
+	items := steps(t, e, bob,
+		[2]string{"tool_use", `{"tool_use":{"id":"f1","tool":"Bash","input":{"command":"hl bad"}}}`},
+		[2]string{"tool_result", `{"tool_result":{"tool_use_id":"f1","ok":false,"text":"refused"}}`},
+		[2]string{"tool_use", `{"tool_use":{"id":"f2","tool":"Bash","input":{"command":"ls"}}}`},
+		[2]string{"tool_result", `{"tool_result":{"tool_use_id":"f2","ok":true,"text":"a"}}`},
+		[2]string{"tool_use", `{"tool_use":{"id":"f3","tool":"Bash","input":{"command":"old"}}}`},
+		[2]string{"tool_result", `{"tool_result":{"tool_use_id":"f3","text":"no ok kept"}}`},
+	)
+	if len(items) != 3 || items[0]["failed"] != true || items[1]["failed"] != nil || items[2]["failed"] != nil {
+		t.Fatalf("only the call with ok false fails: %v", items)
+	}
+}
+
+func TestAStepOfAFailedCallSaysSo(t *testing.T) {
+	t.Parallel()
+	if stepItem(transcript.Tool{Name: "Bash", Failed: true})["failed"] != true || stepItem(transcript.Tool{Name: "Bash"})["failed"] != nil {
+		t.Fatal("chat.step carries failed for a failed call only")
 	}
 }

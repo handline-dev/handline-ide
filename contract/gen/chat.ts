@@ -107,6 +107,8 @@ export type TranscriptItem = {
   output?: string;
   /** For kind tool: how many lines its output has as the store holds it; for kind thinking: how many lines its text has. Absent when there is none: then chat.step has nothing more to show for it but a diff (see `added`) or the whole `text`. */
   lines?: number;
+  /** For kind tool: true when the call's result came back as an error (a Bash call that exited non-zero, a refused command, a tool that errored). Absent when the call succeeded or has no result yet. */
+  failed?: boolean;
   /** For kind tool or bash: how many lines the store cut from the end of the output (it keeps the start). 0 or absent when nothing was cut. */
   dropped_lines?: number;
   /** For kind tool or thinking: the id of the tool item whose call started the subagent that made this step. Absent for the agent's own steps. A subagent's own text is no item: the calling item's `output` (chat.step) is its final word. */
