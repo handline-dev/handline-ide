@@ -4,7 +4,7 @@ import { checkedKeys, promptHead } from '@handline/app-core/shared';
 import { useAgentDetail, useAgents, usePromptAnswer } from '@handline/app-data';
 import type { Prompt } from '@handline/client';
 import { AnimatePresence, motion } from 'framer-motion';
-import { Check, MessageCircleQuestion, ShieldAlert, SquareTerminal } from 'lucide-react';
+import { Check, MessageCircleQuestion, ShieldAlert, SquareTerminal, TriangleAlert } from 'lucide-react';
 import { useLost } from '#src/connection/lost.ts';
 import { withAgent } from '#src/layout/kinds.tsx';
 import { useOpenable } from '#src/layout/openable.tsx';
@@ -15,6 +15,7 @@ import { Unfold } from '#src/ui/Grow.tsx';
 import { Refs } from '#src/ui/refs.tsx';
 import { PermissionChoices } from '#src/chat/PermissionChoices.tsx';
 import { AppIcon } from '#src/ui/AppIcon.tsx';
+import { openGrantWindow, useMacGrants } from '#src/settings/data/macGrants.ts';
 
 /** At the end of a chat whose agent waits on a prompt: answer it here, Allow or Deny, or a question's choices. */
 export function PromptCard({ agent }: { agent: string }) {
@@ -83,6 +84,9 @@ export function PromptBox({
   const title = permission || a.question ? head.title : 'The agent asks';
   // A capture's command is its title, "Capture Safari", which the title says with the app's icon; its reason goes under it.
   const capture = p.source === 'capture' && !!p.app;
+  const control = capture && p.grant === 'control';
+  const grants = useMacGrants();
+  const needsAccessibility = control && !ended && grants.asked.includes('accessibility') && !grants.on.accessibility;
   // A permission's reason is its title; what it wants to do goes under it.
   const under = permission && p.reason && !capture ? head.verb : null;
   const [whole, setWhole] = useState(commandWhole);
@@ -151,7 +155,7 @@ export function PromptBox({
         <div className="flex min-w-0 flex-1 flex-col gap-1">
           {capture && p.app ? (
             <p className="flex items-center gap-1.5 text-fg">
-              Capture <AppIcon bundle={p.app.bundle} /> {p.app.name}
+              {control ? 'Control' : 'Capture'} <AppIcon bundle={p.app.bundle} /> {p.app.name}
             </p>
           ) : (
             <p className="text-fg">{under ? <Refs text={title} /> : title}</p>
@@ -188,6 +192,15 @@ export function PromptBox({
       {/* Room for a focused button's ring, which the fold would cut. */}
       <div className="-mx-1 -mb-1">
         <Unfold open={!ended} className="flex flex-col gap-3 px-1 pt-3 pb-1 empty:hidden">
+          {needsAccessibility && (
+            <div className="flex items-center gap-2 rounded-md bg-surface px-2.5 py-1.5 text-muted">
+              <TriangleAlert size={14} className="shrink-0 text-warning-text" />
+              <span className="min-w-0 flex-1 text-fg">Needs Accessibility</span>
+              <button type="button" onClick={() => void openGrantWindow('accessibility')} className="shrink-0 text-accent hover:underline">
+                Open
+              </button>
+            </div>
+          )}
           {shown}
         </Unfold>
       </div>

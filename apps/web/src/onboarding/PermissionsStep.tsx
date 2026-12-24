@@ -1,15 +1,17 @@
 // The first run's Mac permissions: a row per grant Settings > Permissions lists, Allow all walks them in turn, then Continue.
-import { ArrowRight, Bell, Check, Monitor, ShieldCheck } from 'lucide-react';
+import { ArrowRight, Bell, Check, Monitor, MousePointerClick, ShieldCheck } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { StepHead } from '#src/onboarding/FirstRun.tsx';
-import { askGrant, GRANT_WORDS, GRANTS, type Grant, useGrantWalk, useMacGrants } from '#src/settings/data/macGrants.ts';
+import { askGrant, GRANT_WORDS, type Grant, useGrantWalk, useMacGrants } from '#src/settings/data/macGrants.ts';
 import { Button } from '#src/ui/Button.tsx';
 import { Spinner } from '#src/ui/Loading.tsx';
 import { toastFailed } from '#src/ui/toastFailed.ts';
 
-const ICONS: Record<Grant, ReactNode> = { notifications: <Bell size={16} />, screen: <Monitor size={16} /> };
-// eslint-disable-next-line handline/copy -- the owner-approved words
-const TURN_ON = 'Turn on Handline in the list that opened';
+const ICONS: Record<Grant, ReactNode> = {
+  notifications: <Bell size={16} />,
+  screen: <Monitor size={16} />,
+  accessibility: <MousePointerClick size={16} />,
+};
 const COUNT = ['None', 'One', 'Two', 'Three', 'Four'];
 
 export function PermissionsStep({ next }: { next: () => void }) {
@@ -25,10 +27,10 @@ export function PermissionsStep({ next }: { next: () => void }) {
       <StepHead
         // eslint-disable-next-line handline/copy -- the owner-approved words
         title="Let your team work on this Mac"
-        line={`${COUNT[GRANTS.length] ?? GRANTS.length} Mac permissions, asked once`}
+        line={`${COUNT[grants.asked.length] ?? grants.asked.length} Mac permissions, asked once`}
       />
       <div className="flex w-full flex-col gap-2">
-        {GRANTS.map((g) => (
+        {grants.asked.map((g) => (
           <GrantRow key={g} grant={g} grants={grants} pending={pending(g)} walking={!!walk} />
         ))}
       </div>
@@ -48,12 +50,9 @@ export function PermissionsStep({ next }: { next: () => void }) {
         )}
         {!allOn &&
           (walk && pending(walk.at) ? (
-            <p className="text-xs text-muted">
-              {TURN_ON} ·{' '}
-              <button type="button" onClick={skip} className="font-medium text-fg hover:underline">
-                Skip
-              </button>
-            </p>
+            <Button variant="ghost" onClick={skip}>
+              Skip
+            </Button>
           ) : (
             <Button variant="ghost" disabled={!!walk} onClick={skip}>
               Not now

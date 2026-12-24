@@ -1,13 +1,13 @@
-// Settings > Agent defaults > Screen capture: the apps always allowed, each taken off by its ×, and how many captures agents took this week.
+// Settings > Agent defaults > Mac apps: the apps always allowed, each taken off by its ×, and how many captures agents took this week.
 import { useRead, useWrite } from '@handline/app-data';
-import { X } from 'lucide-react';
+import { Eye, MousePointer2, X } from 'lucide-react';
 import { Row } from '#src/settings/RegistryRow.tsx';
 import { AppIcon } from '#src/ui/AppIcon.tsx';
 
 export function ScreenCapture({ show }: { show: () => void }) {
   return (
     <section className="flex flex-col">
-      <h2 className="pb-1 text-xs font-medium text-muted">Screen capture</h2>
+      <h2 className="pb-1 text-xs font-medium text-muted">Mac apps</h2>
       <AlwaysAllowed />
       <Captures show={show} />
     </section>
@@ -27,6 +27,10 @@ function AlwaysAllowed() {
           <li key={a.bundle} className="flex min-h-8 items-center gap-2">
             <AppIcon bundle={a.bundle} />
             <span className="min-w-0 flex-1 truncate text-fg">{a.name}</span>
+            <span className="flex shrink-0 items-center gap-1 text-xs text-muted">
+              {a.kind === 'control' ? <MousePointer2 size={14} /> : <Eye size={14} />}
+              {a.kind === 'control' ? 'Control' : 'Capture'}
+            </span>
             <button
               type="button"
               aria-label={`Remove ${a.name}`}

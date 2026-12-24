@@ -123,6 +123,27 @@ export const REQUEST_SEEDS: Record<string, Seed> = {
     d.captures.seed({ bundle: 'com.apple.finder', name: 'Finder', kind: 'capture', since: new Date(Date.now() - 86400e3).toISOString() });
   },
 
+  /** The same agent asks to control Safari; Finder is always allowed to capture and TextEdit to control. */
+  'control-ask': (d) => {
+    REQUEST_SEEDS['capture-ask']?.(d);
+    const s = d.sessions.get('handline.term-build'); // local-ref-ok: a fixture agent
+    if (!s?.prompt) return;
+    s.prompt = {
+      ...s.prompt,
+      tool: 'Screen control',
+      command: 'Control Safari',
+      lines: ['Control Safari', 'com.apple.Safari', s.prompt.reason ?? ''],
+      options: s.prompt.options.map((o) => (o.key === 'allow' ? { ...o, label: 'Allow until Stop' } : o)),
+      grant: 'control',
+    };
+    d.captures.seed({
+      bundle: 'com.apple.TextEdit',
+      name: 'TextEdit',
+      kind: 'control',
+      since: new Date(Date.now() - 2 * 86400e3).toISOString(),
+    });
+  },
+
   /** Three agents each stand on a prompt in Requests: a command with its reason, a file read with none, and a question. */
   'prompt-asks': (d) => {
     const since = new Date(Date.now() - 4 * 60_000).toISOString();

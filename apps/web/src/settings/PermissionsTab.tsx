@@ -1,10 +1,10 @@
 // Settings > Permissions: this Mac's grants the app asks for, each On or Off with its own button, and Allow all while two or more are off,
-// which asks for each in turn (Notifications in the app, then Screen Recording in System Settings, read again on the way back).
+// which asks for each in turn (Notifications in the app, then Screen Recording and Accessibility in the helper's window, read again on the way back).
 import { Check, ShieldCheck, X } from 'lucide-react';
 import { useState } from 'react';
 import { Row, Section } from '#src/settings/RegistryRow.tsx';
 import { SettingsPage } from '#src/settings/SettingsPage.tsx';
-import { askGrant, GRANT_WORDS, type Grant, useGrantWalk, useMacGrants } from '#src/settings/data/macGrants.ts';
+import { askGrant, GRANT_WORDS, GRANTS_LISTED, type Grant, useGrantWalk, useMacGrants } from '#src/settings/data/macGrants.ts';
 import { Button } from '#src/ui/Button.tsx';
 import { Spinner } from '#src/ui/Loading.tsx';
 import { toastFailed } from '#src/ui/toastFailed.ts';
@@ -28,7 +28,7 @@ export function PermissionsTab() {
   return (
     <SettingsPage keep="settings-permissions" title="Permissions" action={action}>
       <Section title="This Mac">
-        {(['screen', 'notifications'] as const).map((g) => (
+        {GRANTS_LISTED.filter((g) => grants.asked.includes(g)).map((g) => (
           <GrantRow key={g} grant={g} grants={grants} pending={walk?.at === g && !grants.asksInApp(g)} walking={!!walk} />
         ))}
       </Section>
@@ -66,13 +66,14 @@ function GrantRow({ grant, grants, pending, walking }: { grant: Grant; grants: G
               </span>
             )}
             <Button busy={busy} disabled={walking} onClick={press}>
-              {grant === 'screen' ? 'Open' : 'Allow'}
+              {grant === 'notifications' ? 'Allow' : 'Open'}
             </Button>
           </span>
         )
       }
     >
-      <span className="text-muted">{pending ? 'Turn Handline on in System Settings' : GRANT_WORDS[grant].for}</span>
+      {/* eslint-disable-next-line handline/copy -- the owner-approved words */}
+      <span className="text-muted">{pending ? 'Turn on Handline Computer Use in System Settings' : GRANT_WORDS[grant].for}</span>
     </Row>
   );
 }

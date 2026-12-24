@@ -1,5 +1,5 @@
-// This Mac's grants the app asks for, as macOS says them: Screen Recording (the Mac app's shell reads it) and Notifications (the page's
-// own permission). One read shared by every screen, read again when the window comes back to the front. Nothing off the Mac app.
+// This Mac's grants the app asks for, as macOS says them: Screen Recording and Accessibility (the Mac app's shell reads them, as the
+// helper holds them) and Notifications (the page's own permission). One read shared by every screen, read again when the window comes back to the front. Nothing off the Mac app.
 import { useEffect, useRef, useState } from 'react';
 import { toast } from '#src/ui/toast.tsx';
 import { toastFailed } from '#src/ui/toastFailed.ts';
@@ -7,17 +7,19 @@ import { useOnboarding } from '#src/onboarding/data/progress.ts';
 import { createStore } from '#src/persist/store.ts';
 import { shell } from '#src/shell.ts';
 
-export type Grant = 'notifications' | 'screen';
-/** The order Allow all walks them: the in-app ask first, then the one that opens System Settings. */
-export const GRANTS: readonly Grant[] = ['notifications', 'screen'];
+export type Grant = 'notifications' | 'screen' | 'accessibility';
+/** The order Allow all walks them: the in-app ask first, then the ones that open the helper's window. */
+export const GRANTS: readonly Grant[] = ['notifications', 'screen', 'accessibility'];
+/** The order Settings lists them. */
+export const GRANTS_LISTED: readonly Grant[] = ['screen', 'accessibility', 'notifications'];
 
-/** Screen Recording: undefined until read, or where the shell reads none (not the Mac app, not a Mac). */
-const screen = createStore<boolean | undefined>(undefined);
+/** What the shell reads: undefined until read, or where it reads none (not the Mac app, not a Mac). A key missing is a grant it cannot read. */
+const access = createStore<{ screen?: boolean; accessibility?: boolean } | undefined>(undefined);
 
 export async function readScreen(): Promise<void> {
   try {
     const r = await shell()?.macAccess?.();
-    if (r?.ok) screen.set(r.access.screen);
+    if (r?.ok) access.set(r.access.screen === undefined ? undefined : r.access);
   } catch {
     // An unread grant keeps the last answer; the next focus reads again.
   }
@@ -34,14 +36,21 @@ function watch() {
 /** Each grant on or off, and the ones off in Allow all's order; `shown` is false where the app has no grants to ask (not the Mac app). */
 export function useMacGrants() {
   useEffect(watch, []);
-  const screenOn = screen.useValue();
+  const read = access.useValue();
   const { notify, askNotify } = useOnboarding();
-  const on: Record<Grant, boolean> = { screen: screenOn === true, notifications: notify === 'granted' };
-  const shown = screenOn !== undefined;
+  const on: Record<Grant, boolean> = {
+    screen: read?.screen === true,
+    accessibility: read?.accessibility === true,
+    notifications: notify === 'granted',
+  };
+  const shown = read !== undefined;
+  /** The grants this build can ask: Accessibility only where the helper reports it. */
+  const asked = GRANTS.filter((g) => g !== 'accessibility' || read?.accessibility !== undefined);
   return {
     shown,
     on,
-    missing: shown ? GRANTS.filter((g) => !on[g]) : [],
+    asked,
+    missing: shown ? asked.filter((g) => !on[g]) : [],
     /** Whether the page can still ask for it in the app (not asked yet), with no System Settings. */
     asksInApp: (g: Grant) => g === 'notifications' && notify === 'default',
     askNotify,
@@ -57,7 +66,19 @@ export const openPane = (g: Grant) => shell()?.fixMacAccess?.({ access: g }) ?? 
 
 /** Whether a grant is on now, read outside render (a step of Allow all whose grant came on meanwhile is skipped). */
 export const isOnNow = (g: Grant) =>
-  g === 'screen' ? screen.get() === true : typeof Notification !== 'undefined' && Notification.permission === 'granted';
+  g === 'screen' || g === 'accessibility'
+    ? access.get()?.[g] === true
+    : typeof Notification !== 'undefined' && Notification.permission === 'granted';
+
+/** Opens the helper's window on one grant, from a card (a refusal is a toast). */
+export async function openGrantWindow(g: Grant) {
+  try {
+    const refused = refusal(await openPane(g));
+    if (refused) toast(`Not opened: ${refused}`, { tone: 'warning' });
+  } catch (e) {
+    toastFailed('Not opened', e);
+  }
+}
 
 /** Resolves when the window is in front again, as after System Settings. */
 export const nextFocus = () => new Promise<void>((done) => window.addEventListener('focus', () => done(), { once: true }));
@@ -67,6 +88,8 @@ export const GRANT_WORDS: Record<Grant, { word: string; for: string }> = {
   // eslint-disable-next-line handline/copy -- the owner-approved words
   notifications: { word: 'Notifications', for: 'You hear when an agent needs you' },
   screen: { word: 'Screen Recording', for: 'Agents can see app windows' },
+  // eslint-disable-next-line handline/copy -- the owner-approved words
+  accessibility: { word: 'Accessibility', for: 'Agents can click and type in apps you allow' },
 };
 
 type Grants = ReturnType<typeof useMacGrants>;
