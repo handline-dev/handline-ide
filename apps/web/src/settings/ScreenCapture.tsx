@@ -26,11 +26,12 @@ function AlwaysAllowed() {
         {apps.map((a) => (
           <li key={a.bundle} className="flex min-h-8 items-center gap-2">
             <AppIcon bundle={a.bundle} />
-            <span className="min-w-0 flex-1 truncate text-fg">{a.name}</span>
+            <span className="min-w-0 truncate text-fg">{a.name}</span>
             <span className="flex shrink-0 items-center gap-1 text-xs text-muted">
               {a.kind === 'control' ? <MousePointer2 size={14} /> : <Eye size={14} />}
               {a.kind === 'control' ? 'Control' : 'Capture'}
             </span>
+            <span className="flex-1" />
             <button
               type="button"
               aria-label={`Remove ${a.name}`}
