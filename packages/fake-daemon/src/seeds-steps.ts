@@ -151,13 +151,17 @@ export const STEP_SEEDS: Record<string, (d: FakeDaemon) => void> = {
     open(58, [1740, 'Chat: group rows inside one part'], { to: UI });
     step(57, 'git log --oneline -5');
     say(40, 'How is the paging going?');
-    step(39, 'hl task show');
+    step(39, 'hl task show T1740'); // local-ref-ok: a fake step
+    step(38.5, 'hl task comment T1740 add "Rows keep their ids"'); // local-ref-ok: a fake step
+    step(38.4, 'hl say human "Opened four tasks"'); // local-ref-ok: a fake step
+    step(38.3, 'hl say lander "Ready soon"'); // local-ref-ok: a fake step
     comment(38, 1740, 'The rows must not change when an older page lands.');
     open(37, [1741, 'Chat: the scroll keeps one line by its id'], { to: UI });
     open(36, [1742, 'Chat: drop the held skeleton'], { to: UI });
     open(35, [1743, 'Chat: reply words come with the line'], { to: UI });
     say(20, 'Land it when it is green.');
-    step(19, 'git fetch');
+    step(19, 'git fetch'); // local-ref-ok: a fake step
+    step(18.5, 'hl task handoff T1740 lander "Green"'); // local-ref-ok: a fake step
     open(18, [1740, 'Chat: group rows inside one part'], { to: LANDER, handed: true });
   },
 };
