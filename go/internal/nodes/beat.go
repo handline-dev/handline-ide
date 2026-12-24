@@ -682,6 +682,9 @@ func (r *Registry) heartbeat(c *rpc.Conn, p map[string]any) (any, error) {
 		if reply["doors"], err = Doors(r.DB, r.Home); err != nil {
 			return nil, err
 		}
+		if reply["copy_holders"], err = r.CopyHolders(); err != nil {
+			return nil, err
+		}
 	}
 	if reply["build"] != nil || appHanded {
 		r.handOver(node)

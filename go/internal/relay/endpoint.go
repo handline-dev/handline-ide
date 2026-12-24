@@ -66,6 +66,19 @@ func (e *Endpoint) Serve(l *Link) {
 	}()
 }
 
+// Owners is the owner machines on the relay now, by their id there.
+func (e *Endpoint) Owners() map[string]bool {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	out := map[string]bool{}
+	for dev, role := range e.peers {
+		if role == RoleOwner {
+			out[dev] = true
+		}
+	}
+	return out
+}
+
 // Down is whether the endpoint's link has ended.
 func (e *Endpoint) Down() bool {
 	e.mu.Lock()

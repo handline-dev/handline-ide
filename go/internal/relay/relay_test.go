@@ -262,3 +262,23 @@ func TestHTTPAndAWebSocketRunOverTheRelay(t *testing.T) {
 		t.Fatalf("got %q, %v", m, err)
 	}
 }
+
+func TestProbeSeesAMasterAnsweringAndNoneAfterItLeaves(t *testing.T) {
+	r := newFakeRelay(t)
+	mk := keypair(t)
+	stop := master(t, r, "m1", mk)
+	d := dialer(r, "d1", mk.Public)
+	d.Key = keypair(t)
+	t.Cleanup(d.Close)
+	owners, answered, err := d.Probe(context.Background(), 5*time.Second)
+	if err != nil || !answered || !owners["m1"] {
+		t.Fatalf("master up: %v %v %v", owners, answered, err)
+	}
+	stop()
+	d2 := dialer(r, "d2", mk.Public)
+	d2.Key = keypair(t)
+	t.Cleanup(d2.Close)
+	if _, answered, err := d2.Probe(context.Background(), 500*time.Millisecond); err != nil || answered {
+		t.Fatalf("master gone: %v %v", answered, err)
+	}
+}

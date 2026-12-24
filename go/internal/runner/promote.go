@@ -91,7 +91,13 @@ func (r *Runner) doors() []NodeDoor {
 
 // lookForMaster asks each of the owner's other machines at once at its door, pinned to its fingerprint, who is master there, and
 // obeys the highest one not below the master obeyed now. Only a master listens, so only a master answers.
-func (r *Runner) lookForMaster() { r.masterAnswers(r.otherDoors(), nil) }
+func (r *Runner) lookForMaster() bool {
+	if r.masterAnswers(r.otherDoors(), nil) {
+		r.sawMaster()
+		return true
+	}
+	return false
+}
 
 // otherDoors is the doors of the owner's other machines.
 func (r *Runner) otherDoors() []hlclient.Door {

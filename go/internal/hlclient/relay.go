@@ -204,3 +204,20 @@ func EncPub(home string) (string, error) {
 	}
 	return relay.EncodeKey(k.Public), nil
 }
+
+// RelayView is what home's place on the relay shows of the owner's machines.
+type RelayView struct {
+	Owners   map[string]bool // the owner machines on the relay now, by their id there
+	Answered bool            // a machine on it answered as the master
+}
+
+// ProbeRelay looks at the relay from home: who is on it, and whether a master answers there within wait. An error is a relay that was
+// not reached, or one home has no place on, which says nothing of the master.
+func ProbeRelay(home string, wait time.Duration) (RelayView, error) {
+	d, err := RelayDialer(home)
+	if err != nil {
+		return RelayView{}, err
+	}
+	owners, answered, err := d.Probe(context.Background(), wait)
+	return RelayView{Owners: owners, Answered: answered}, err
+}

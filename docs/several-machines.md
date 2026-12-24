@@ -150,6 +150,12 @@ app attaches to a runner's terminal through the main computer, which relays the 
   main computer reachable, it stops its writes, waits until the copy has them all and hands over, losing nothing. Without it,
   the runner restores its copy and starts as the main computer; up to the last minute of writes is lost. Either way the
   **main computer number** goes up by one.
+- **Taking over by itself:** a machine takes over with no one asking when all of these hold: the main computer has not been seen for
+  two minutes; the relay, reached from this machine, shows no main computer answering (a laptop that lost its own network cannot reach
+  the relay either, so it never makes itself the main computer); and this machine keeps a copy, is on the relay, and holds the freshest copy
+  among the machines on it that keep one, the highest machine id on a tie. Each machine reads the list of copy holders the main computer's
+  last heartbeat gave it, so all name the same one (two lists a heartbeat apart may name two; the higher machine id then stays master and the other sets its board aside, losing at most that minute); it reads the relay again just before it takes over. A main computer that was only cut
+  off asks the owner's machines each heartbeat (and at once after a long pause), finds the higher number and joins it as a runner.
 - **One main computer:** runners and apps obey only the highest main computer number they have seen. A runner whose link drops asks
   each of the owner's machines in its node table and joins the main computer with the highest number. An old main computer that comes
   back learns the higher number, becomes a runner with its own device, and sets its board aside unchanged.

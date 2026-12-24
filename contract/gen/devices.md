@@ -30,7 +30,7 @@ A method marked write takes a required `request_id`. Framing, roles, errors and 
 | `node.turn` | member |  | `agent`, `view` | `object` | `refused`, `bad_request` | node, not_on_node | not cached |
 | `node.macos_ask` | member |  | `row` | `object` | `refused`, `bad_request` | node, not_on_node | not cached |
 | `node.transcript` | member |  | `agent`, `session`, `at`, `rows` | `object` | `refused`, `bad_request` | node, not_on_node | not cached |
-| `node.heartbeat` | member |  | `version`, `wire?`, `min_wire?`, `platform?`, `boot?`, `load?`, `sessions?`, `accounts?`, `has?`, `battery?`, `laptop?`, `idle_s?`, `door?`, `set_aside?`, `build_refused?`, `origins?`, `app?`, `jobs?` | `{stop, doors, login_owner, promotion_logins, build, folders, forget_jobs, cluster, app_update}` | `refused`, `bad_request` | node | not cached |
+| `node.heartbeat` | member |  | `version`, `wire?`, `min_wire?`, `platform?`, `boot?`, `load?`, `sessions?`, `accounts?`, `has?`, `battery?`, `laptop?`, `idle_s?`, `door?`, `set_aside?`, `build_refused?`, `origins?`, `app?`, `jobs?` | `{stop, doors, copy_holders, login_owner, promotion_logins, build, folders, forget_jobs, cluster, app_update}` | `refused`, `bad_request` | node | not cached |
 | `node.tokens` | member |  | `account`, `calls` | `object` | `refused`, `bad_request` | node | not cached |
 | `node.copy.pull` | member |  | `snapshot?`, `upto?`, `parts?` | `{send, more}` | `refused` | node, owner, copy | not cached |
 | `node.build.read` | member |  | `name`, `offset` | `{data}` | `refused`, `bad_request` | node, build | not cached |
@@ -160,7 +160,7 @@ A runner reads a piece of a file of the master's own build. Only on a runner's l
 
 ### `node.promote`
 
-Make this machine the master: "Make this Mac the master". On one of the owner's machines that joined, at its own socket (the founder at its terminal, `hl node promote`). No machine takes over by itself. With the master reached, it hands over (node.handover). Without it, this machine restores its copy of the board. Either way the copy becomes this machine's board, the master number goes up by one, and once the answer is sent the daemon starts again as master: the other runners find it by asking the owner's machines (node.heartbeat's doors) and join it with their own device tokens, and the old master, when it is back, sets its board aside and joins it as a runner. Gate `door`: it has no network door (handlined -listen); gate `copy`: it keeps no copy of the board yet.
+Make this machine the master: "Make this Mac the master". On one of the owner's machines that joined, at its own socket (the founder at its terminal, `hl node promote`), and by itself on the machine that holds the freshest copy when the master has not been seen for two minutes and the relay shows none answering. With the master reached, it hands over (node.handover). Without it, this machine restores its copy of the board. Either way the copy becomes this machine's board, the master number goes up by one, and once the answer is sent the daemon starts again as master: the other runners find it by asking the owner's machines (node.heartbeat's doors) and join it with their own device tokens, and the old master, when it is back, sets its board aside and joins it as a runner. Gate `door`: it has no network door (handlined -listen); gate `copy`: it keeps no copy of the board yet.
 
 ### `node.handover`
 

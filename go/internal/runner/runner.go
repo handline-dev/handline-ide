@@ -116,6 +116,8 @@ type Config struct {
 	// Listen is the daemon's -listen: its port is where this Mac's apps reach the master over the relay (relaydoor.go).
 	Listen string
 	Waits  Waits
+	// RelayProbe is what the relay shows of the owner's machines, within the wait it is given; nil asks the relay itself.
+	RelayProbe func(wait time.Duration) (hlclient.RelayView, error)
 	// Punch is how the direct path to a master on another network is found (holepunch): the zero value a real machine's.
 	Punch holepunch.Settings
 }
@@ -124,8 +126,8 @@ type Config struct {
 // how long after a direct link ended only the direct door is dialled (DirectFirst), how often a relayed runner asks the direct
 // doors (AskDirectEvery), how often one with no place on the relay asks for it (AskPlaceEvery), and how long asking xcode-select or simctl
 // what the machine has may take (ProbeWait). Forward is the deadline override for forwarding to older masters, and Sample how often its
-// processes are read (procload.Every).
-type Waits struct{ Beat, DirectFirst, AskDirect, AskPlace, Probe, Forward, Sample time.Duration }
+// processes are read (procload.Every). MasterGone is how long the master goes unseen before this machine may take over (MasterGoneAfter).
+type Waits struct{ Beat, DirectFirst, AskDirect, AskPlace, Probe, Forward, Sample, MasterGone time.Duration }
 
 // Runner is one runner daemon.
 type Runner struct {
@@ -153,6 +155,9 @@ type Runner struct {
 
 	forwardCancel bool          // the link's master supports caller cancellation (under mu)
 	linkReady     chan struct{} // closed when a new link is published (under mu)
+
+	seenAt       time.Time // when the master was last reached (under mu)
+	takeoverSaid string    // why this machine last said it does not take over; only keepLinked's goroutine reads it
 
 	mu          sync.Mutex
 	removal     *doorRemoval                          // the master refused this pairing with removal facts
@@ -291,7 +296,7 @@ func Start(cfg Config) (*Runner, error) {
 	}
 	r := &Runner{cfg: cfg, author: accountsrv.AuthorWatch{Home: cfg.Home}, sessions: map[string]session{}, sent: map[string]map[string]homefiles.Stamp{},
 		pushers: map[string]*pusher{}, pushFail: map[string]pushFailure{}, sessionless: map[string]time.Time{}, rescuing: map[string]bool{}, rescueFails: map[string]int{}, stop: make(chan struct{}), changed: map[string]bool{}, turnSent: make(chan struct{}, 1),
-		beatNow: make(chan struct{}, 1), promoted: make(chan struct{}),
+		beatNow: make(chan struct{}, 1), promoted: make(chan struct{}), seenAt: time.Now(),
 		refusedBuild: map[string]string{}, again: make(chan struct{}), left: make(chan struct{}), meters: meters{home: cfg.AccountsHome, meter: cfg.Meter}}
 	r.drops = drops.New(protected.RootFor(cfg.Home))
 	r.sweepDrops() // the windows of what is left from before this start are gone or ended
@@ -467,7 +472,9 @@ func (r *Runner) keepLinked() {
 			if rpc.IsUnpaired(err) {
 				hlclient.LetRelayGo(r.cfg.Home) // dial the replacement pairing with its own grant
 			}
-			r.lookForMaster() // it may have moved
+			if !r.lookForMaster() { // it may have moved
+				r.takeOverUnseen()
+			}
 		}
 		r.cfg.Log("runner: the link to the main computer at %s ended: %v; again in %s", r.master().Addr, err, wait)
 		select {
@@ -778,6 +785,7 @@ func (r *Runner) linkOnce(m joined.Master) (up bool, err error) {
 	err = <-ended
 	close(over)
 	r.mu.Lock()
+	r.seenAt = time.Now() // reached until the link ended
 	r.link, r.relayed, r.onPath = nil, false, nil
 	r.forwardCancel = false
 	if !relayed {

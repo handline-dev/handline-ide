@@ -6,6 +6,7 @@ import (
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/internal/boardcopy"
+	"github.com/handline/handline/go/internal/runner"
 	"github.com/handline/handline/go/kit/actor"
 	"github.com/handline/handline/go/kit/joined"
 	"github.com/handline/handline/go/protocol/rpc"
@@ -108,4 +109,37 @@ func (r *Registry) copyState(node string, now time.Time) map[string]any {
 		}
 	}
 	return row
+}
+
+// CopyHolders is the owner's machines that keep a copy of the board with what each last held, as a heartbeat tells them: the one among
+// them that takes over from a master gone is named from this list (runner.Successor). A machine whose copy holds nothing yet is left out.
+func (r *Registry) CopyHolders() ([]runner.CopyHolder, error) {
+	ids, err := team.NodesKeepingCopy(r.DB, joined.NodeIDOf(r.Home))
+	if err != nil {
+		return nil, err
+	}
+	out := []runner.CopyHolder{}
+	for _, id := range ids {
+		if owner, err := r.ownerNode(id); err != nil {
+			return nil, err
+		} else if !owner || r.Copy == nil {
+			continue
+		}
+		r.Copy.mu.Lock()
+		upto := r.Copy.upto[id]
+		r.Copy.mu.Unlock()
+		if upto == 0 {
+			continue
+		}
+		device, err := team.NodeDevice(r.DB, id)
+		if err != nil {
+			return nil, err
+		}
+		relayID, err := db.AccountDevice(r.DB, device)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, runner.CopyHolder{Node: id, Relay: relayID, Upto: upto})
+	}
+	return out, nil
 }

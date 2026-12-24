@@ -70,6 +70,11 @@ func (r *Runner) SendBeat() error {
 	if doors, ok := got["doors"]; ok {
 		r.keepDoors(doors)
 	}
+	if holders, ok := got["copy_holders"]; ok {
+		r.keepHolders(holders)
+	} else {
+		os.Remove(HoldersFile(r.cfg.Home)) // a master that lists none: a list from an earlier one names no one
+	}
 	r.keepAppUpdate(got["app_update"])
 	r.keepCluster(got["cluster"])
 	if key, _ := got["login_owner"].(string); key != "" {

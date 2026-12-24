@@ -24,3 +24,10 @@ func NodesKeepingCopy(q db.Q, self string) ([]string, error) {
 
 // scanNodeID reads a row of one machine id.
 func scanNodeID(rs *sql.Rows) (id string, err error) { return id, rs.Scan(&id) }
+
+// NodeDevice is the device node signed in with, or an empty string when it has none.
+func NodeDevice(q db.Q, node string) (string, error) {
+	var device sql.NullString
+	err := q.QueryRow("SELECT device FROM nodes WHERE id = ?", node).Scan(&device)
+	return device.String, err
+}

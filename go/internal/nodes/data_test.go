@@ -126,3 +126,20 @@ func TestEachStateOfAMachinesCopy(t *testing.T) {
 		t.Errorf("not linked: %v", row)
 	}
 }
+
+// A heartbeat tells the owner's machines the copy holders: those that keep a copy and hold something, with what each held last.
+func TestCopyHoldersListTheMachinesKeepingACopyThatHoldSomething(t *testing.T) {
+	r := ownersRegistry(t)
+	if got, err := r.CopyHolders(); err != nil || len(got) != 0 {
+		t.Fatalf("before a pull: %v %v", got, err)
+	}
+	r.Copy.pulled("n1", 42)
+	got, err := r.CopyHolders()
+	if err != nil || len(got) != 1 || got[0].Node != "n1" || got[0].Upto != 42 {
+		t.Fatalf("holders %v %v", got, err)
+	}
+	storetest.Exec(t, r.DB, "UPDATE nodes SET keep_copy = 0 WHERE id = 'n1'")
+	if got, err := r.CopyHolders(); err != nil || len(got) != 0 {
+		t.Fatalf("off, still listed: %v %v", got, err)
+	}
+}

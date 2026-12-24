@@ -47,6 +47,29 @@ func (d *Dialer) DialContext(ctx context.Context, _, _ string) (net.Conn, error)
 	return stream, err
 }
 
+// Probe says what the relay shows now: the owner machines on it (by their id there) and whether one of them answers as the master, which
+// only a machine serving the master's door does. wait bounds the wait for an answer. An error is a relay that could not be reached or
+// a link that ended meanwhile: it says nothing of the master.
+func (d *Dialer) Probe(ctx context.Context, wait time.Duration) (owners map[string]bool, answered bool, err error) {
+	keys := d.Keys()
+	if len(keys) == 0 {
+		return nil, false, errors.New("relay: the main computer's key is not known here")
+	}
+	ep, err := d.endpoint()
+	if err != nil {
+		return nil, false, err
+	}
+	ctx, cancel := context.WithTimeout(ctx, wait)
+	defer cancel()
+	d.connect.Lock()
+	_, err = ep.Connect(ctx, keys)
+	d.connect.Unlock()
+	if err != nil && !errors.Is(err, ErrNoMaster) {
+		return nil, false, err
+	}
+	return ep.Owners(), err == nil, nil
+}
+
 func (d *Dialer) endpoint() (*Endpoint, error) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
