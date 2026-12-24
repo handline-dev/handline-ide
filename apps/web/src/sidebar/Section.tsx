@@ -144,7 +144,7 @@ export function Section({
   // Its buttons show while the pointer is on the heading or one has focus; their room is kept, so nothing moves.
   const heading = (
     <div className="group @container flex h-7 items-center justify-between gap-2 px-2">
-      <h2 className="flex min-w-20 items-center gap-1.5 text-xs font-medium text-muted">
+      <h2 className="flex min-w-20 flex-1 items-center gap-1.5 text-xs font-medium text-muted">
         {icon}
         {opens ? (
           <TitleLink opens={opens} title={title} ownMenu={!!around} placing={placing} onOpen={onOpen} />
