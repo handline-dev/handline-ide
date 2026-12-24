@@ -120,7 +120,7 @@ function Notices() {
             {(['waiting', 'replies'] as const).map((k) => (
               <Line
                 key={k}
-                label={k === 'waiting' ? 'Your turn' : 'Chat replies'}
+                label={k === 'waiting' ? 'Requests' : 'Chat replies'}
                 end={
                   <Switch
                     value={mine?.[k] ?? true}

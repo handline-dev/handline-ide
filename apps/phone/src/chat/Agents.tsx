@@ -207,7 +207,7 @@ function Row({
   const act = useActivity(a);
   const said = a.last_to_founder;
   const resting = act === 'resting' || act === 'asleep';
-  const doing = act === 'working' ? (a.doing?.text ?? (a.task && `T${a.task.id}`)) : null;
+  const doing = act === 'working' ? a.doing?.text : null;
   const line = resting && said ? previewText(dir, said.text) : [ACTIVITY_WORD[act], doing].filter(Boolean).join(' · ');
   const at = resting && said ? said.at : a.state_since;
   const unread = !!a.founder_unread;

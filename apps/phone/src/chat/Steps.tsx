@@ -56,7 +56,7 @@ export const LiveLine = ({ live }: { live: Working }) => (
   <View style={s.line}>
     <ActivityIndicator size="small" />
     <Txt kind="sub" tone="muted">
-      Working
+      {live.line ? `Working · ${live.line}` : 'Working'}
     </Txt>
     <Minutes live={live} />
   </View>

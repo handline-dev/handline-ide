@@ -2,8 +2,8 @@ import { useNavigation } from '@react-navigation/native';
 import { KeyRound } from 'lucide-react-native';
 import Animated, { FadeIn, FadeOut, LayoutAnimationConfig, LinearTransition } from 'react-native-reanimated';
 import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
-import { askerName, changeRows, foldTurn, GROUP_LABEL, turnKey, waitingMark } from '@handline/app-core/requests';
-import { agoOrDate, findImageRefs, plainRefs, promptHead, previewText, YOUR_TURN } from '@handline/app-core/shared';
+import { askerName, foldTurn, GROUP_LABEL, turnKey, waitingMark } from '@handline/app-core/requests';
+import { agoOrDate, count, findImageRefs, promptHead, previewText, YOUR_TURN } from '@handline/app-core/shared';
 import {
   agentsWait,
   showMoreDecided,
@@ -25,7 +25,7 @@ import { picturesOf } from '#src/task/taskPictures.ts';
 import { Face } from '#src/ui/Face.tsx';
 import { Thumbs } from '#src/ui/Pictures.tsx';
 import { Waiting } from '#src/ui/Screen.tsx';
-import { SIDE, useTheme, wash, type Theme } from '#src/ui/theme.ts';
+import { SIDE, useTheme } from '#src/ui/theme.ts';
 import { Txt } from '#src/ui/Txt.tsx';
 
 type Listed =
@@ -104,36 +104,15 @@ export function useRowWords(): (p: RequestsViewRow) => { title: string; line: st
   };
 }
 
-/** Each mark's colour: the word says which it is. */
-const markLook = (mark: string, t: Theme): { ink: string; ground: string } => {
-  if (mark === 'Approve') return { ink: t.link, ground: t.accentWash };
-  const ink = mark === 'Run' ? t.ok : t.wait;
-  return { ink, ground: wash(ink) };
-};
-
-/** The line of a folded row: how many it is for, then what the first of them changes. */
-function useGroupLine(rows: RequestsViewRow[]): string {
-  const dir = useDirectory();
-  const nameOf = useNameOf();
-  const agents = rows.filter((p) => dir.agents.some((a) => a.key === p.agent)).length;
-  const others = [...new Set(rows.filter((p) => !dir.agents.some((a) => a.key === p.agent)).map((p) => nameOf(p.agent ?? '')))];
-  const x = rows[0]?.proposal;
-  const c = x && changeRows(plainRefs(dir, x.diff), x.kind)[0];
-  const change = c && ('text' in c ? c.text : `${c.what} → ${c.to}`);
-  return [[agents ? `${agents} agents` : '', ...others].filter(Boolean).join(', '), change].filter(Boolean).join(' · ');
-}
-
 function Row({ p, group }: { p: RequestsViewRow; group?: { kind: string; rows: RequestsViewRow[] } }) {
   const nav = useNavigation();
   const theme = useTheme();
   const nameOf = useNameOf();
   const now = useNow();
   const words = useRowWords()(p);
-  const groupLine = useGroupLine(group?.rows ?? []);
   const title = group ? (GROUP_LABEL[group.kind] ?? group.kind) : words.title;
-  const line = group ? groupLine : words.line;
+  const line = group ? count(group.rows.length, 'change') : words.line;
   const mark = waitingMark(p);
-  const look = markLook(mark, theme);
   const asker = askerName(p, { proposal: p.proposal, nameOf });
   const who = p.proposal?.requested_by ?? p.agent;
   const open = () => {
@@ -167,15 +146,9 @@ function Row({ p, group }: { p: RequestsViewRow; group?: { kind: string; rows: R
               {` · ${agoOrDate(p.last_at, now)}`}
             </Txt>
           </View>
-          <View style={[s.mark, { backgroundColor: look.ground }]}>
-            <Txt kind="meta" bold style={{ color: look.ink }}>
-              {mark}
-            </Txt>
-          </View>
         </View>
         <Txt kind="head" numberOfLines={p.prompt ? 2 : 1}>
           {title}
-          {group && <Txt tone="muted">{`  ${group.rows.length}`}</Txt>}
         </Txt>
         {!!line && (
           <Txt kind="sub" tone="muted" numberOfLines={1}>
@@ -254,7 +227,6 @@ const s = StyleSheet.create({
   meta: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   byline: { flexShrink: 1, flexDirection: 'row' },
   shrink: { flexShrink: 1 },
-  mark: { borderRadius: 6, paddingHorizontal: 7, paddingVertical: 1 },
   more: { paddingVertical: 16 },
   pictures: { paddingTop: 6 },
   key: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
