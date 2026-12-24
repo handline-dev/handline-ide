@@ -66,6 +66,37 @@ func TestPeopleAndWorkspacesAreListedByKey(t *testing.T) {
 }
 
 // A workspace carries its teams in their order and an agent its team, a seat its agent's; neither says a word of teams without one.
+// A workspace carries the last move that is not dismissed, running or ended, with what is said of it, until the next one begins.
+func TestAWorkspaceCarriesItsLastMoveUntilItIsDismissed(t *testing.T) {
+	t.Parallel()
+	e := testEnv(t)
+	run(t, e, "INSERT INTO workspaces(id, name, folder, created_at, machine) VALUES(5, 'shop', '/p', 0, 'm1')")
+	last := func() map[string]any {
+		t.Helper()
+		v, err := e.workspacesList(nil, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		b, _ := json.Marshal(v)
+		var out struct{ Workspaces []map[string]any }
+		_ = json.Unmarshal(b, &out)
+		a, _ := out.Workspaces[0]["last_action"].(map[string]any)
+		return a
+	}
+	if last() != nil {
+		t.Fatalf("a move before any: %v", last())
+	}
+	run(t, e, `INSERT INTO actions(id, kind, subject, state, stage, said, started_at, ended_at) VALUES(1, 'move', 'w5', 'failed', 'send', 'The move to Mac mini stopped at send, so shop stays on MacBook Air: no room left on the disk', 10, 20)`)
+	got := last()
+	if got["state"] != "failed" || got["stage"] != "send" || got["ended_at"] != float64(20) || got["said"] == "" {
+		t.Fatalf("%v", got)
+	}
+	run(t, e, "UPDATE actions SET dismissed_at = 30")
+	if last() != nil {
+		t.Fatalf("a dismissed move is still shown: %v", last())
+	}
+}
+
 func TestAWorkspaceCarriesItsTeamsAndAnAgentItsTeam(t *testing.T) {
 	t.Parallel()
 	e := testEnv(t)

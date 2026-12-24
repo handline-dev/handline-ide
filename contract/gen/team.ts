@@ -309,6 +309,21 @@ export type Workspace = {
     /** In stage wait, the names of the agents still in a turn; empty otherwise. */
     waiting: string[];
   };
+  /** The last action of kind move of this workspace that is not dismissed, running or ended; absent before the first and once it is dismissed. It stays until the next move of the workspace begins, so a screen can say how the last move ended after the window that showed it is closed. said is the whole reason a failed one ended, as the person reads it. */
+  last_action?: {
+    id: number;
+    /** The kind of action: move. */
+    kind: string;
+    state: "running" | "done" | "failed" | "cancelled";
+    /** The stage it reached: for a move wait, clone, send, place, then done. */
+    stage: string;
+    /** What happened, as the person reads it; empty while it runs. */
+    said: string;
+    /** Unix seconds. */
+    started_at: number;
+    /** Unix seconds; absent while it runs. */
+    ended_at?: number;
+  };
 };
 
 /** A kept rule in force for a workspace (docs/design/people-workspaces.md "Workspace rules"): its value, and whether the workspace or the machine default sets it. */

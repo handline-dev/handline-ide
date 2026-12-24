@@ -23,7 +23,7 @@ type Names struct {
 // The Names topics.
 func People() *Names { return &Names{Topic: "people", tables: []string{"people"}} }
 func Workspaces() *Names {
-	return &Names{Topic: "workspaces", tables: []string{"workspaces", "teams", "team_changes", "workspace_carries"}, Extra: movestate.Default.Generation}
+	return &Names{Topic: "workspaces", tables: []string{"workspaces", "teams", "team_changes", "workspace_carries", "actions"}, Extra: movestate.Default.Generation}
 }
 
 // Nodes is node.status's topic: its devices, and what keeps an agent off its workspace's machine (its vendor, the workspace's machine).

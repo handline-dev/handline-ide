@@ -1,0 +1,80 @@
+package actions
+
+import (
+	"errors"
+	"testing"
+
+	"github.com/handline/handline/go/kit/storetest"
+)
+
+func TestAnActionRunsOnceAtATimeForASubjectAndAResendAnswersItsRow(t *testing.T) {
+	q := storetest.Open(t)
+	row, created, err := Begin(q, "move", "w1", "req-1", "wait", map[string]any{"to": "n2"}, 10)
+	if err != nil || !created || row.State != Running || row.Stage != "wait" || row.Facts["to"] != "n2" {
+		t.Fatalf("%+v %v %v", row, created, err)
+	}
+	again, created, err := Begin(q, "move", "w1", "req-1", "wait", nil, 11)
+	if err != nil || created || again.ID != row.ID {
+		t.Fatalf("a resend: %+v %v %v", again, created, err)
+	}
+	other, created, err := Begin(q, "move", "w1", "req-2", "wait", nil, 12)
+	if !errors.Is(err, ErrRunning) || created || other.ID != row.ID {
+		t.Fatalf("a second one for the subject: %+v %v %v", other, created, err)
+	}
+	if _, created, err := Begin(q, "move", "w2", "", "wait", nil, 12); err != nil || !created {
+		t.Fatalf("another subject: %v %v", created, err)
+	}
+	if err := Stage(q, row.ID, "send"); err != nil {
+		t.Fatal(err)
+	}
+	if ended, err := End(q, row.ID, Failed, "The move stopped.", 20); err != nil || !ended {
+		t.Fatal(ended, err)
+	}
+	if ended, err := End(q, row.ID, Done, "no", 30); err != nil || ended { // a closed action stays as it ended
+		t.Fatal(ended, err)
+	}
+	got, _ := Get(q, row.ID)
+	if got.State != Failed || got.Said != "The move stopped." || got.Stage != "send" || got.EndedAt != 20 {
+		t.Fatalf("%+v", got)
+	}
+}
+
+func TestTheLastActionShownIsTheNewestUntilItIsDismissed(t *testing.T) {
+	q := storetest.Open(t)
+	row, _, _ := Begin(q, "move", "w1", "req-1", "wait", nil, 10)
+	_, _ = End(q, row.ID, Failed, "The move stopped.", 20)
+	// Once it ended, the subject may begin again; the last one shown is the newest until it is dismissed.
+	next, created, err := Begin(q, "move", "w1", "req-3", "wait", nil, 40)
+	if err != nil || !created || next.ID == row.ID {
+		t.Fatalf("%+v %v %v", next, created, err)
+	}
+	if last, found, _ := Last(q, "move", "w1"); !found || last.ID != next.ID {
+		t.Fatalf("last %+v", last)
+	}
+	if err := Dismiss(q, next.ID, 41); err != nil { // a running one cannot be dismissed
+		t.Fatal(err)
+	}
+	if last, _, _ := Last(q, "move", "w1"); last.ID != next.ID {
+		t.Fatalf("a running action was dismissed: %+v", last)
+	}
+	_, _ = End(q, next.ID, Done, "moved", 50)
+	_ = Dismiss(q, next.ID, 51)
+	if last, found, _ := Last(q, "move", "w1"); !found || last.ID != row.ID {
+		t.Fatalf("after the dismissal the older one shows: %+v", last)
+	}
+}
+
+func TestARestartEndsWhatRunsExceptTheKindsThatCarryOn(t *testing.T) {
+	q := storetest.Open(t)
+	update, _, _ := Begin(q, "update", "n1", "", "download", nil, 1)
+	move, _, _ := Begin(q, "move", "w1", "", "send", nil, 1)
+	if err := FailRunning(q, 5, "move"); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := Get(q, update.ID); got.State != Failed || got.Said != "Handline restarted during update." || got.EndedAt != 5 {
+		t.Fatalf("%+v", got)
+	}
+	if got, _ := Get(q, move.ID); got.State != Running {
+		t.Fatalf("a move was ended here: %+v", got)
+	}
+}

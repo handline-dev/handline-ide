@@ -52,6 +52,9 @@ type Watch struct {
 	Copying func(total int64)
 	// Carried is called with the bytes carried so far, after each piece.
 	Carried func(done int64)
+	// Made is called with the paths the target has made, or may have made, at its own machine: each clone as it is made, and the
+	// folders and worktrees it is about to put in place; so whoever keeps a move's record can take them away if the move ends.
+	Made func(paths []string)
 	// Placing is called when the target starts putting the copy in place: total is the worktrees it makes again.
 	Placing func(total int)
 	// Placed is called with the worktrees made so far, about once a second while the target puts the copy in place.
@@ -180,8 +183,10 @@ func cloneEach(to Remote, m Manifest, w *Watch) (cloned []string, err error) {
 		switch {
 		case err == nil:
 			cloned = append(cloned, r.Folder)
+			made(w, r.Folder)
 		case !IsRefusal(err):
 			cloned = append(cloned, r.Folder) // it may have been made after all: the move removes it
+			made(w, r.Folder)
 			return cloned, at(movestate.Clone, fmt.Errorf("the clone of %s on %s was not answered: %w", r.Folder, to.Name(), err))
 		}
 		if w.Cloned != nil {
@@ -216,9 +221,19 @@ func countOf(v any) int64 {
 	return n
 }
 
+// made tells w a path the target has made.
+func made(w *Watch, path string) {
+	if w.Made != nil {
+		w.Made([]string{path})
+	}
+}
+
 // watchPlacing tells w how far the target has put the copy in place, until the function it answers is called. A target that cannot say
 // (a runner on an older Handline refuses the op) leaves the count at zero.
 func watchPlacing(to Remote, id string, m Manifest, w *Watch) (stop func()) {
+	if w.Made != nil {
+		w.Made(m.Paths())
+	}
 	made := 0
 	for _, wt := range m.Worktrees {
 		if !wt.Inside {

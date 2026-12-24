@@ -10,10 +10,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/data/actions"
 	"github.com/handline/handline/go/internal/movestate"
 	"github.com/handline/handline/go/internal/nodes"
 	"github.com/handline/handline/go/internal/projectdir"
+	"github.com/handline/handline/go/kit/actor"
 	"github.com/handline/handline/go/kit/sqltext"
 	"github.com/handline/handline/go/kit/store"
 	"github.com/handline/handline/go/kit/storetest"
@@ -218,9 +219,9 @@ func TestAMoveHoldsNewTurnsWaitsForTheTurnUnderWayLetsEachSessionGoThenCopiesAnd
 	if !r.mini.did("pack") || !r.air.did("unpacked") || r.mini.did("remove") {
 		t.Fatalf("mini %v air %v", r.mini.ops, r.air.ops)
 	}
-	names, _ := db.MetaNames(r.m.DB, movedPrefix)
-	if len(names) != 1 || names[0] != "workspace_moved:1:m0" {
-		t.Fatalf("kept %v", names)
+	old := oldCopies(t, r.m)
+	if len(old) != 1 || factsOf(old[0]).From != "m0" || factsOf(old[0]).To != "r1" || old[0].Subject != "w1" || old[0].Stage != "done" || old[0].Said == "" {
+		t.Fatalf("kept %+v", old)
 	}
 }
 
@@ -248,8 +249,8 @@ func TestAFailedCopyLeavesTheProjectWhereItWasAndSaysWhy(t *testing.T) {
 	if r.machineOf(t) != "m0" || !r.air.did("abort") || !r.mini.did("abort") || len(r.held) != 0 {
 		t.Fatalf("machine %s air %v mini %v", r.machineOf(t), r.air.ops, r.mini.ops)
 	}
-	if names, _ := db.MetaNames(r.m.DB, movedPrefix); len(names) != 0 {
-		t.Fatalf("kept %v", names)
+	if old := oldCopies(t, r.m); len(old) != 0 {
+		t.Fatalf("kept %+v", old)
 	}
 	if strings.Contains(strings.Join(r.events, ","), "forget") {
 		t.Fatalf("a conversation was dropped for a move that did not happen: %v", r.events)
@@ -278,24 +279,105 @@ func TestAMoveFromOrToAMachineOffOrOfflineIsRefusedWithWords(t *testing.T) {
 	}
 }
 
-func TestTheOldFoldersGoOnlyOnceASessionStartedOnTheNewMachine(t *testing.T) {
+func TestTheOldFoldersGoAtTheNextSweepOnceTheMachineIsSet(t *testing.T) {
 	r := rig(t)
 	if _, err := r.m.Move("shop", "r1"); err != nil {
 		t.Fatal(err)
 	}
-	storetest.Exec(t, r.m.DB, "INSERT INTO agent_state(agent, state, updated, node, terminal) VALUES('a1', 'IDLE', 1, 'm0', '')")
-	if err := r.m.Sweep(); err != nil || r.mini.did("remove") {
-		t.Fatalf("removed before a session started there: %v", err)
-	}
-	storetest.Exec(t, r.m.DB, "UPDATE agent_state SET node = 'r1', terminal = 'r1:%3' WHERE agent = 'a1'")
 	if err := r.m.Sweep(); err != nil {
 		t.Fatal(err)
 	}
-	if strings.Join(r.mini.gone, ",") != "/w/shop" || strings.Join(r.mini.kept, ",") != "/w/shop/data" {
+	if strings.Join(r.mini.gone, ",") != "/w/shop,/w/shop.worktrees.noindex/bob-1" || strings.Join(r.mini.kept, ",") != "/w/shop/data" {
 		t.Fatalf("removed %v, keeping %v", r.mini.gone, r.mini.kept)
 	}
-	if names, _ := db.MetaNames(r.m.DB, movedPrefix); len(names) != 0 {
-		t.Fatalf("kept %v", names)
+	if old := oldCopies(t, r.m); len(old) != 0 {
+		t.Fatalf("kept %+v", old)
+	}
+	if err := r.m.Sweep(); err != nil || len(r.mini.gone) != 2 {
+		t.Fatalf("removed again: %v %v", err, r.mini.gone)
+	}
+}
+
+func TestAProjectMovedBackKeepsItsOldCopy(t *testing.T) {
+	r := rig(t)
+	if _, err := r.m.Move("shop", "r1"); err != nil {
+		t.Fatal(err)
+	}
+	storetest.Exec(t, r.m.DB, "UPDATE workspaces SET machine = 'm0' WHERE id = 1")
+	if err := r.m.Sweep(); err != nil || r.mini.did("remove") {
+		t.Fatalf("removed the folders of a project that is back: %v", err)
+	}
+	if old := oldCopies(t, r.m); len(old) != 0 {
+		t.Fatalf("kept %+v", old)
+	}
+}
+
+func TestAMoveThatHasNoMoverIsRolledBackAndClosedWithAWordThatIsTrue(t *testing.T) {
+	r := rig(t)
+	// A move the daemon began and died under: its record is open, and it had made the folder on the target.
+	storetest.Exec(t, r.m.DB, `INSERT INTO actions(kind, subject, state, stage, facts, started_at)
+		VALUES('move', 'w1', 'running', 'send', '{"from":"m0","to":"r1","made_on_target":["/w/shop"]}', 1)`)
+	if err := r.m.Sweep(); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Join(r.air.gone, ",") != "/w/shop" || r.machineOf(t) != "m0" {
+		t.Fatalf("removed on the target %v, machine %s", r.air.gone, r.machineOf(t))
+	}
+	row := lastMove(t, r.m, 1)
+	if row.State != actions.Failed || len(factsOf(row).Made) != 0 || row.Said != "The move to MacBook Air stopped when the daemon restarted, so shop stays on Mac mini." {
+		t.Fatalf("%+v", row)
+	}
+	// An unreachable target is tried again at the next pass: the move ended at once, and its cleanup stays pending.
+	storetest.Exec(t, r.m.DB, `INSERT INTO actions(kind, subject, state, stage, facts, started_at)
+		VALUES('move', 'w1', 'running', 'clone', '{"from":"m0","to":"r2","made_on_target":["/w/shop"]}', 1)`)
+	if err := r.m.Sweep(); err != nil {
+		t.Fatal(err)
+	}
+	if running, _ := actions.Of(r.m.DB, kind, actions.Running); len(running) != 0 {
+		t.Fatalf("a move with no mover still runs: %+v", running)
+	}
+	pending, _ := actions.Of(r.m.DB, kind, actions.Failed)
+	var waiting []actions.Row
+	for _, p := range pending {
+		if factsOf(p).Cleanup {
+			waiting = append(waiting, p)
+		}
+	}
+	if len(waiting) != 1 || factsOf(waiting[0]).To != "r2" || len(factsOf(waiting[0]).Made) != 1 {
+		t.Fatalf("pending %+v", waiting)
+	}
+}
+
+func TestWhatADeadMoveMadeIsKeptWhenTheProjectIsOnThatMachineNow(t *testing.T) {
+	r := rig(t)
+	storetest.Exec(t, r.m.DB, `INSERT INTO actions(kind, subject, state, stage, facts, started_at)
+		VALUES('move', 'w1', 'running', 'place', '{"from":"m0","to":"r1","made_on_target":["/w/shop"]}', 1)`)
+	storetest.Exec(t, r.m.DB, "UPDATE workspaces SET machine = 'r1' WHERE id = 1") // a later move put the project there
+	if err := r.m.Sweep(); err != nil {
+		t.Fatal(err)
+	}
+	if len(r.air.gone) != 0 {
+		t.Fatalf("the project that arrived since was removed: %v", r.air.gone)
+	}
+	row := lastMove(t, r.m, 1)
+	if row.State != actions.Failed || factsOf(row).Cleanup || len(factsOf(row).Made) != 0 {
+		t.Fatalf("%+v", row)
+	}
+}
+
+func TestAMoveThatFailsIsClosedWithItsReasonAndLeavesNothingForTheSweep(t *testing.T) {
+	r := rig(t)
+	r.air.fail = "write"
+	if _, err := r.m.Move("shop", "r1"); err == nil {
+		t.Fatal("no failure")
+	}
+	row := lastMove(t, r.m, 1)
+	if row.State != actions.Failed || !strings.Contains(row.Said, "The move to MacBook Air stopped") || len(factsOf(row).Made) != 0 {
+		t.Fatalf("%+v", row)
+	}
+	gone := len(r.air.gone)
+	if err := r.m.Sweep(); err != nil || len(r.air.gone) != gone {
+		t.Fatalf("a sweep removed more on the target after the move cleaned up: %v %v", err, r.air.gone)
 	}
 }
 
@@ -413,8 +495,8 @@ func TestAMoveThatFailsAtAStageSaysWhichAndKeepsTheProjectAndTheClonesGo(t *test
 			if !slices.Contains(r.air.gone, "/w/shop") {
 				t.Fatalf("removed on the target: %v", r.air.gone)
 			}
-			if names, _ := db.MetaNames(r.m.DB, movedPrefix); len(names) != 0 {
-				t.Fatalf("kept %v", names)
+			if old := oldCopies(t, r.m); len(old) != 0 {
+				t.Fatalf("kept %+v", old)
 			}
 		})
 	}
@@ -518,4 +600,29 @@ func TestAMoveThatWaitsNamesWhatHoldsEachAgent(t *testing.T) {
 	if _, err := r.m.Move("shop", "r1"); err == nil || !strings.Contains(err.Error(), "bob still waiting for its 2 subagents after") {
 		t.Fatalf("err %v", err)
 	}
+}
+
+// oldCopies are the moves done whose old copy is still on the machine it left.
+func oldCopies(t *testing.T, m *Mover) (out []actions.Row) {
+	t.Helper()
+	done, err := actions.Of(m.DB, kind, actions.Done)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, row := range done {
+		if f := factsOf(row); f.OldRemovedAt == 0 && len(f.OldCopy) > 0 {
+			out = append(out, row)
+		}
+	}
+	return out
+}
+
+// lastMove is the newest move action of workspace ws.
+func lastMove(t *testing.T, m *Mover, ws int64) actions.Row {
+	t.Helper()
+	row, found, err := actions.Last(m.DB, kind, actor.Key(actor.Workspace, ws))
+	if err != nil || !found {
+		t.Fatalf("no move action of workspace %d: %v", ws, err)
+	}
+	return row
 }

@@ -10,6 +10,7 @@ import (
 	"sort"
 	"time"
 
+	"github.com/handline/handline/go/data/actions"
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/internal/accountsrv"
@@ -292,6 +293,11 @@ func (e *Env) workspacesList(c *rpc.Conn, params map[string]any) (any, error) {
 		if v, ok := movestate.Default.Get(id); ok {
 			ws["moving"] = movingOf(v)
 		}
+		if last, found, err := actions.Last(e.DB, "move", actor.Key(actor.Workspace, id)); err != nil {
+			return nil, err
+		} else if found {
+			ws["last_action"] = lastActionOf(last)
+		}
 		if tint.Valid {
 			ws["tint"] = tint.Int64
 		}
@@ -305,6 +311,15 @@ func (e *Env) workspacesList(c *rpc.Conn, params map[string]any) (any, error) {
 		out = append(out, ws)
 	}
 	return map[string]any{"workspaces": out}, rs.Err()
+}
+
+// lastActionOf is an action as a list gives its subject's last one: what it is, how it stands and, once it ended, what is said of it.
+func lastActionOf(a actions.Row) map[string]any {
+	out := map[string]any{"id": a.ID, "kind": a.Kind, "state": a.State, "stage": a.Stage, "said": a.Said, "started_at": a.StartedAt}
+	if a.EndedAt != 0 {
+		out["ended_at"] = a.EndedAt
+	}
+	return out
 }
 
 // movingOf is a move under way as workspaces.list gives it: its stage, when the stage began (unix seconds) and its counts; waiting is

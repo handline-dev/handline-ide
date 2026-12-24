@@ -48,6 +48,9 @@ function offlineSaid({ ws, from, to, remote }: { ws: Workspace; from: MoveSide; 
   );
 }
 
+/** A workspace's last move as workspaces.list gives it. */
+type LastAction = NonNullable<Workspace['last_action']>;
+
 /** A move under way as workspaces.list gives it. */
 export type Moving = NonNullable<Workspace['moving']>;
 
@@ -87,15 +90,25 @@ export class HeldMoves {
 
   private readonly changed: () => void;
 
+  /** The last move of each workspace, as workspaces.list's last_action tells it until the next move begins. */
+  private last = new Map<string, LastAction>();
+  private nextId = 1;
+
   constructor(changed: () => void) {
     this.changed = changed;
   }
 
   /** w with its move under way, when one is held. */
-  mark = (w: Workspace): Workspace => (this.held.has(w.key) ? { ...w, moving: this.held.get(w.key) } : w);
+  mark = (w: Workspace): Workspace => {
+    const last = this.last.get(w.key);
+    const marked = last ? { ...w, last_action: last } : w;
+    return this.held.has(w.key) ? { ...marked, moving: this.held.get(w.key) } : marked;
+  };
 
   /** Shows the move of workspace key to machine as under way for a while, one stage after another, then gone. */
-  hold(key: string, machine: string, undo: () => void) {
+  hold(key: string, machine: string, { undo, said }: { undo: () => void; said: string }) {
+    const began = Math.floor(Date.now() / 1000);
+    this.last.set(key, { id: this.nextId++, kind: 'move', state: 'running', stage: 'wait', said: '', started_at: began });
     const steps = moveSteps(machine, Math.floor(Date.now() / 1000));
     const timers: NodeJS.Timeout[] = [];
     const at = (ms: number, run: () => void) => timers.push(setTimeout(run, ms).unref());
@@ -109,6 +122,7 @@ export class HeldMoves {
       this.held.delete(key);
       this.timers.delete(key);
       this.undo.delete(key);
+      this.last.set(key, { ...this.last.get(key)!, state: 'done', stage: 'done', said, ended_at: Math.floor(Date.now() / 1000) });
       this.changed();
     });
     this.timers.set(key, timers);
@@ -127,6 +141,12 @@ export class HeldMoves {
     this.timers.get(key)?.forEach(clearTimeout);
     this.timers.delete(key);
     this.held.delete(key);
+    this.last.set(key, {
+      ...this.last.get(key)!,
+      state: 'cancelled',
+      said: `The move of ${ws} was cancelled, so it stays where it was.`,
+      ended_at: Math.floor(Date.now() / 1000),
+    });
     this.undo.get(key)?.();
     this.undo.delete(key);
     this.changed();

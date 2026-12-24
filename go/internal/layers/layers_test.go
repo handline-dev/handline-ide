@@ -131,6 +131,7 @@ var layer = map[string]int{
 	"accountsrv/accounttest":  1,
 	"taskboard/ownercomments": 1,
 	// L2 db
+	"data/actions":      2,
 	"data/db":           2,
 	"transcript":        2,
 	"data/lessons":      2,

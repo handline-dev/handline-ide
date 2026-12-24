@@ -437,7 +437,7 @@ export class FakeWorkspaces {
     const before = this.machines.get(seg);
     const put = (node?: string) => (!node || node === SELF_NODE ? this.machines.delete(seg) : this.machines.set(seg, node));
     put(p.machine);
-    this.moves.hold(workspaceKey(seg), p.machine, () => put(before));
+    this.moves.hold(workspaceKey(seg), p.machine, { undo: () => put(before), said });
     return ok(said);
   }
 

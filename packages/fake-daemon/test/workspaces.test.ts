@@ -616,6 +616,10 @@ test('workspace.move.cancel ends a move in its wait stage and puts the workspace
   assert.deepEqual(await cancel(), { accepted: true });
   const back = await named(client, 'handline');
   assert.deepEqual([back.machine, back.moving], ['m-fake', undefined]);
+  assert.deepEqual(
+    [back.last_action?.state, back.last_action?.said],
+    ['cancelled', 'The move of handline was cancelled, so it stays where it was.'],
+  );
   await assert.rejects(cancel(), why('handline is not moving.'));
   await client.call('workspace.move', { workspace: 'handline', machine: 'n-d-mini', request_id: 'mv-past' });
   await new Promise((r) => setTimeout(r, 2700)); // the wait stage is held 2.5 s

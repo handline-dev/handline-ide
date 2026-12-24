@@ -59,14 +59,6 @@ func AgentsOfWorkspace(q db.Q, id int64) ([]string, error) {
 	return agentKeys(q, "SELECT id FROM agents WHERE workspace = ? ORDER BY id", id)
 }
 
-// SessionOpenOn is whether an agent of workspace id has a terminal open on node now.
-func SessionOpenOn(q db.Q, id int64, node string) (bool, error) {
-	var open bool
-	err := q.QueryRow(`SELECT EXISTS (SELECT 1 FROM agent_state s JOIN agents a ON s.agent = 'a' || a.id
-		WHERE a.workspace = ? AND s.node = ? AND COALESCE(s.terminal, '') != '')`, id, node).Scan(&open)
-	return open, err
-}
-
 // NodeOn is whether node's switch is On; found false when no machine has that id.
 func NodeOn(q db.Q, node string) (on, found bool, err error) {
 	err = q.QueryRow("SELECT working FROM nodes WHERE id = ?", node).Scan(&on)

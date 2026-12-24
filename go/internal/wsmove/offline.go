@@ -25,7 +25,7 @@ const cloneWait = projectdir.CloneWait
 // is refused, as its only copy is on from. Once cloned, the workspace's machine is set and its agents' sessions on from are taken
 // back, each task in progress given a comment naming its branch's last pushed commit; their next sessions start on to. Nothing on from
 // is removed: when it comes back, its sessions of w stop and their unpushed work goes to rescue branches, as a reclaim's do.
-func (m *Mover) moveOffline(w team.MovingWorkspace, from, to, fromName, toName string) (string, error) {
+func (m *Mover) moveOffline(w team.MovingWorkspace, from, to, fromName, toName string) (said string, err error) {
 	if err := m.cannotTake(to, toName, w.Name); err != nil {
 		return "", err
 	}
@@ -51,10 +51,15 @@ func (m *Mover) moveOffline(w team.MovingWorkspace, from, to, fromName, toName s
 	if err != nil {
 		return "", err
 	}
-	if !m.begin(w.ID, to) {
+	begun, err := m.begin(w.ID, from, to)
+	if err != nil {
+		return "", err
+	}
+	if !begun {
 		return "", rpc.Refused(w.Name+" is moving already.", "state", "")
 	}
 	defer m.end(w.ID)
+	defer func() { m.closeRecord(w.ID, err) }()
 	key := actor.Key(actor.Workspace, w.ID)
 	m.Hold(key, fmt.Sprintf("%s is moving to %s", w.Name, toName))
 	defer m.Unhold(key)
@@ -78,6 +83,9 @@ func (m *Mover) moveOffline(w team.MovingWorkspace, from, to, fromName, toName s
 			continue
 		}
 		if _, err := dst.Project("clone", map[string]any{"url": url, "path": f}, cloneWait); err != nil {
+			if !projectdir.IsRefusal(err) {
+				m.made(w.ID, []string{f}) // unanswered: it may have been made after all
+			}
 			if len(cloned) > 0 {
 				_, _ = dst.Project("remove", map[string]any{"paths": cloned}, projectdir.PieceWait)
 			}
@@ -85,9 +93,11 @@ func (m *Mover) moveOffline(w team.MovingWorkspace, from, to, fromName, toName s
 			return "", rpc.Refused(fmt.Sprintf("The clone on %s failed, so %s stays on %s: %v", toName, w.Name, fromName, err), "state", "")
 		}
 		cloned = append(cloned, f)
+		m.made(w.ID, []string{f})
 		m.board().Count(w.ID, int64(len(cloned)), toClone)
 	}
-	if err := team.SetWorkspaceMachine(m.DB, w.ID, to); err != nil {
+	// Nothing on from is removed: its work not pushed is there, and goes to rescue branches when it is back.
+	if err := m.commit(w.ID, to, nil, nil, fmt.Sprintf("%s moved to %s from its remote.", w.Name, toName)); err != nil {
 		_, _ = dst.Project("remove", map[string]any{"paths": cloned}, projectdir.PieceWait)
 		return "", err
 	}
@@ -112,7 +122,7 @@ func (m *Mover) moveOffline(w team.MovingWorkspace, from, to, fromName, toName s
 		}
 	}
 	m.log("wsmove: %s: moved to %s from its remote", w.Name, toName)
-	said := fmt.Sprintf("%s moved to %s from its remote: its agents' next sessions start there from their handoffs and their branches' last pushed commits. Work not pushed from %s stays there.",
+	said = fmt.Sprintf("%s moved to %s from its remote: its agents' next sessions start there from their handoffs and their branches' last pushed commits. Work not pushed from %s stays there.",
 		w.Name, toName, fromName)
 	said += late
 	if len(left) > 0 {

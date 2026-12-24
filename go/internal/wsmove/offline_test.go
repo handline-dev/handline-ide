@@ -61,8 +61,8 @@ func TestAMoveOffAnOfflineMachineWaitsOnNoTurnClonesTheRemoteTakesTheSessionsBac
 	if !strings.Contains(said, "Work not pushed from MacBook Air stays there.") || !strings.Contains(said, "/w/notes has no remote, so it stays on MacBook Air.") {
 		t.Fatalf("said %q", said)
 	}
-	if names, _ := db.MetaNames(r.m.DB, movedPrefix); len(names) != 0 || r.air.did("remove") {
-		t.Fatalf("the folder on the offline machine is to be removed: %v", names)
+	if err := r.m.Sweep(); err != nil || r.air.did("remove") {
+		t.Fatalf("the folder on the offline machine was removed: %v", err)
 	}
 }
 

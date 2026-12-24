@@ -1,0 +1,201 @@
+// Package actions keeps the outcome of each long action as one record: a move now, an update, a login or a start later. It is the only
+// writer of the actions table. A kind runs once at a time for a subject, and a resend of the same request answers the row it began.
+package actions
+
+import (
+	"database/sql"
+	"encoding/json"
+	"errors"
+
+	"github.com/handline/handline/go/data/db"
+)
+
+// States of an action.
+const (
+	Running   = "running"
+	Done      = "done"
+	Failed    = "failed"
+	Cancelled = "cancelled"
+)
+
+// Row is one action.
+type Row struct {
+	ID            int64
+	Kind, Subject string
+	RequestID     string
+	State, Stage  string
+	Said          string
+	Facts         map[string]any
+	StartedAt     int64
+	EndedAt       int64 // 0 while it runs
+	DismissedAt   int64 // 0 while it is shown
+}
+
+// ErrRunning is returned by Begin when the kind already runs for the subject; the row answered with it is the one running.
+var ErrRunning = errors.New("the action is running already")
+
+const columns = "id, kind, subject, request_id, state, stage, said, facts, started_at, COALESCE(ended_at, 0), COALESCE(dismissed_at, 0)"
+
+func scan(r interface{ Scan(...any) error }) (Row, error) {
+	var a Row
+	var facts string
+	if err := r.Scan(&a.ID, &a.Kind, &a.Subject, &a.RequestID, &a.State, &a.Stage, &a.Said, &facts, &a.StartedAt, &a.EndedAt, &a.DismissedAt); err != nil {
+		return a, err
+	}
+	_ = json.Unmarshal([]byte(facts), &a.Facts)
+	return a, nil
+}
+
+// Begin starts an action of kind for subject at stage with its facts. A resend of requestID (not "") answers the row it began, created
+// false; a kind already running for the subject answers that row with ErrRunning.
+func Begin(q db.Q, kind, subject, requestID, stage string, facts map[string]any, now int64) (row Row, created bool, err error) {
+	if requestID != "" {
+		row, err = scan(q.QueryRow("SELECT "+columns+" FROM actions WHERE kind = ? AND request_id = ?", kind, requestID))
+		if err == nil {
+			return row, false, nil
+		}
+		if !errors.Is(err, sql.ErrNoRows) {
+			return row, false, err
+		}
+	}
+	row, err = scan(q.QueryRow("SELECT "+columns+" FROM actions WHERE kind = ? AND subject = ? AND state = 'running'", kind, subject))
+	if err == nil {
+		return row, false, ErrRunning
+	}
+	if !errors.Is(err, sql.ErrNoRows) {
+		return row, false, err
+	}
+	b, _ := json.Marshal(nonNil(facts))
+	res, err := q.Exec("INSERT INTO actions(kind, subject, request_id, state, stage, facts, started_at) VALUES(?, ?, ?, 'running', ?, ?, ?)",
+		kind, subject, requestID, stage, string(b), now)
+	if err != nil {
+		return row, false, err
+	}
+	id, err := res.LastInsertId()
+	if err != nil {
+		return row, false, err
+	}
+	row, err = Get(q, id)
+	return row, true, err
+}
+
+func nonNil(m map[string]any) map[string]any {
+	if m == nil {
+		return map[string]any{}
+	}
+	return m
+}
+
+// Get is action id; sql.ErrNoRows when there is none.
+func Get(q db.Q, id int64) (Row, error) {
+	return scan(q.QueryRow("SELECT "+columns+" FROM actions WHERE id = ?", id))
+}
+
+// Stage records the stage a running action has reached.
+func Stage(q db.Q, id int64, stage string) error {
+	_, err := q.Exec("UPDATE actions SET stage = ? WHERE id = ? AND state = 'running'", stage, id)
+	return err
+}
+
+// SetFacts replaces action id's facts.
+func SetFacts(q db.Q, id int64, facts map[string]any) error {
+	b, _ := json.Marshal(nonNil(facts))
+	_, err := q.Exec("UPDATE actions SET facts = ? WHERE id = ?", string(b), id)
+	return err
+}
+
+// End closes action id as state (Done, Failed or Cancelled) with what is said of it, as the person reads it. A closed action stays as it
+// ended: only a running one is closed here.
+func End(q db.Q, id int64, state, said string, now int64) (ended bool, err error) {
+	res, err := q.Exec("UPDATE actions SET state = ?, said = ?, ended_at = ? WHERE id = ? AND state = 'running'", state, said, now, id)
+	if err != nil {
+		return false, err
+	}
+	n, err := res.RowsAffected()
+	return n > 0, err
+}
+
+// Dismiss hides a finished action from the screen that shows its subject.
+func Dismiss(q db.Q, id, now int64) error {
+	_, err := q.Exec("UPDATE actions SET dismissed_at = ? WHERE id = ? AND state != 'running'", now, id)
+	return err
+}
+
+// Of are the actions of kind, oldest first, in one of states (all when none is given).
+func Of(q db.Q, kind string, states ...string) ([]Row, error) {
+	rs, err := q.Query("SELECT "+columns+" FROM actions WHERE kind = ? ORDER BY id", kind)
+	if err != nil {
+		return nil, err
+	}
+	defer rs.Close()
+	var out []Row
+	for rs.Next() {
+		a, err := scan(rs)
+		if err != nil {
+			return nil, err
+		}
+		if len(states) == 0 || contains(states, a.State) {
+			out = append(out, a)
+		}
+	}
+	return out, rs.Err()
+}
+
+// Last is the newest action of kind for subject that is not dismissed: what its screen shows until the next Begin or a Dismiss.
+func Last(q db.Q, kind, subject string) (Row, bool, error) {
+	row, err := scan(q.QueryRow("SELECT "+columns+" FROM actions WHERE kind = ? AND subject = ? AND dismissed_at IS NULL ORDER BY id DESC LIMIT 1", kind, subject))
+	if errors.Is(err, sql.ErrNoRows) {
+		return row, false, nil
+	}
+	return row, err == nil, err
+}
+
+// FailRunning ends every action still running, but those of the kinds that carry on across a restart, as failed with what Handline
+// says of it; for the daemon to call as it starts, when no action can be running.
+func FailRunning(q db.Q, now int64, except ...string) error {
+	todo, err := running(q)
+	if err != nil {
+		return err
+	}
+	for _, p := range todo {
+		if contains(except, p.kind) {
+			continue
+		}
+		if _, err := End(q, p.id, Failed, "Handline restarted during "+p.kind+".", now); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func contains(l []string, s string) bool {
+	for _, x := range l {
+		if x == s {
+			return true
+		}
+	}
+	return false
+}
+
+type pending struct {
+	id   int64
+	kind string
+}
+
+// running are the actions in the running state, read whole before any is changed.
+func running(q db.Q) ([]pending, error) {
+	rows, err := q.Query("SELECT id, kind FROM actions WHERE state = 'running'")
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var todo []pending
+	for rows.Next() {
+		var p pending
+		if err := rows.Scan(&p.id, &p.kind); err != nil {
+			return nil, err
+		}
+		todo = append(todo, p)
+	}
+	return todo, rows.Err()
+}

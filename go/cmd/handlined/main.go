@@ -213,6 +213,7 @@ func main() {
 			if err := compose.RetryStartStalls(db, log.Printf); err != nil {
 				log.Printf("clearing the start and wake stalls to try again: %v", err)
 			}
+			compose.EndActionsOfTheLastDaemon(db, log.Printf)
 			ccfg.DB, ccfg.Nodes = db, runners
 			env.Ports = parts.SupervisorPorts(parts.Lifecycle(ccfg, compose.LifecycleConfig{Env: env}))
 			parts.SettlePeerSends(env.Ports.Agents)
