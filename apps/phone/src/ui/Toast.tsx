@@ -44,7 +44,7 @@ export function WithToast({ children }: { children: ReactNode }) {
           { transform: [{ translateY: shown.interpolate({ inputRange: [0, 1], outputRange: [12, 0] }) }] },
         ]}
       >
-        <Text style={s.words} numberOfLines={2}>
+        <Text style={s.words} numberOfLines={1}>
           {drawn?.label}
         </Text>
         {toast?.undo && (

@@ -74,10 +74,13 @@ export function ToastHost() {
               animate={{ opacity: 1, y: 0, scale: 1 }}
               exit={{ opacity: 0, y: 12 }}
               transition={spring}
-              className="pointer-events-auto flex w-fit max-w-full items-start gap-2 rounded-lg border border-border bg-bg p-3 text-sm text-fg shadow-popover"
+              className="pointer-events-auto flex w-fit max-w-full items-center gap-2 rounded-lg border border-border bg-bg p-3 text-sm text-fg shadow-popover"
             >
-              <span className="mt-0.5 shrink-0">{t.icon ?? icons[t.tone]}</span>
-              <span className="flex-1">{typeof t.message === 'string' ? write(t.message) : t.message}</span>
+              <span className="shrink-0">{t.icon ?? icons[t.tone]}</span>
+              {/* One line, never two: a long reason ends in an ellipsis, whole on hover. */}
+              <span className="min-w-0 flex-1 truncate" title={typeof t.message === 'string' ? write(t.message) : undefined}>
+                {typeof t.message === 'string' ? write(t.message) : t.message}
+              </span>
               {t.action && (
                 <button
                   type="button"
