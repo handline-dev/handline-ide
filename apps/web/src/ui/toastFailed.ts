@@ -16,7 +16,7 @@ export class Refused extends Error {
   }
 }
 
-/** A failed action as one warning line: a daemon's or the shell's reason is written for people and kept; a dropped connection or a code error is not. */
+/** A failed action as one warning that stays until dismissed: a daemon's or the shell's reason is written for people and kept; a dropped connection or a code error is not. */
 export function failedLine(what: string, e: unknown): string {
   if (typeof e === 'string') return `${what}: ${e || 'no answer from Handline'}`; // useKeyed's refusal, already a sentence
   if (e instanceof Refused) return `${what}: ${e.message || 'no answer from Handline'}`;
@@ -34,4 +34,5 @@ export function failureOf(e: unknown): { line: string; details?: string } {
   return { line, ...(raw && raw !== line ? { details: raw } : {}) };
 }
 
-export const toastFailed = (what: string, e: unknown, o: { ms?: number } = {}) => toast(failedLine(what, e), { tone: 'warning', ...o });
+export const toastFailed = (what: string, e: unknown, o: { ms?: number } = {}) =>
+  toast(failedLine(what, e), { tone: 'warning', ms: null, ...o });

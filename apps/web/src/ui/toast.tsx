@@ -1,10 +1,13 @@
 import { AnimatePresence, motion } from 'framer-motion';
 import { createStore, listeners } from '#src/persist/store.ts';
-import { CircleAlert, Info, RotateCw, X } from 'lucide-react';
+import { CircleAlert, Copy, Info, RotateCw, X } from 'lucide-react';
 import { useEffect, useSyncExternalStore, type ReactNode } from 'react';
 import { useStore } from '@handline/app-react';
 import { spring } from '#src/motion.ts';
+import { copy } from '#src/ui/copy.ts';
+import { Button } from '#src/ui/Button.tsx';
 import { IconButton } from '#src/ui/IconButton.tsx';
+import { ModalFrame, openModal } from '#src/ui/modal.tsx';
 import { useRefs } from '#src/ui/refs.tsx';
 
 /** Toasts: `toast('...')` from anywhere; one <ToastHost /> at the root draws them at the bottom center.
@@ -31,6 +34,41 @@ export function toast(
   set([...entries, { id, message, tone, action, icon }]);
   if (ms !== null) setTimeout(() => dismiss(id), ms);
   return () => dismiss(id);
+}
+
+/** The toast's one line: a failure's gist, a success whole. */
+const shownOf = (t: Entry, write: (text: string) => string): ReactNode => {
+  if (typeof t.message !== 'string') return t.message;
+  return t.tone === 'warning' ? gistOf(write(t.message)) : write(t.message);
+};
+
+/** The reason after the gist, for the window under Details. */
+const restOf = (reason: string): string => {
+  const at = reason.indexOf(': ');
+  return at > 0 && at < 80 ? reason.slice(at + 2) : reason;
+};
+
+/** What did not happen: the words before the reason's first colon, else its first sentence. */
+export const gistOf = (reason: string): string => {
+  const cut = /^(?<gist>[^:]{3,80}):\s/.exec(reason)?.groups?.gist;
+  return cut ?? /^[^.!?]*/.exec(reason)?.[0] ?? reason;
+};
+
+/** The whole reason of a failure, in a window it can be read and copied from. */
+function showReason(reason: string) {
+  void openModal<void>((close) => (
+    <ModalFrame
+      title={gistOf(reason)}
+      onClose={() => close()}
+      footer={
+        <Button icon={<Copy />} onClick={() => void copy(reason, 'the reason')}>
+          Copy
+        </Button>
+      }
+    >
+      <p className="break-words whitespace-pre-wrap select-text">{restOf(reason)}</p>
+    </ModalFrame>
+  ));
 }
 
 const icons: Record<Tone, ReactNode> = {
@@ -62,6 +100,12 @@ export function ToastHost() {
     >
       <AnimatePresence initial={false}>
         {list.map((t) => {
+          const failure = t.tone === 'warning' && typeof t.message === 'string';
+          const showDetails = () => {
+            dismiss(t.id);
+            const reason = String(t.message);
+            showReason(write(reason));
+          };
           const runAction = () => {
             dismiss(t.id);
             t.action?.run();
@@ -74,13 +118,25 @@ export function ToastHost() {
               animate={{ opacity: 1, y: 0, scale: 1 }}
               exit={{ opacity: 0, y: 12 }}
               transition={spring}
-              className="pointer-events-auto flex w-fit max-w-full items-center gap-2 rounded-lg border border-border bg-bg p-3 text-sm text-fg shadow-popover"
+              className={`pointer-events-auto flex w-fit max-w-full gap-2 rounded-lg border border-border bg-bg p-3 text-sm text-fg shadow-popover ${failure ? 'items-start' : 'items-center'}`}
             >
-              <span className="shrink-0">{t.icon ?? icons[t.tone]}</span>
-              {/* One line, never two: a long reason ends in an ellipsis, whole on hover. */}
-              <span className="min-w-0 flex-1 truncate" title={typeof t.message === 'string' ? write(t.message) : undefined}>
-                {typeof t.message === 'string' ? write(t.message) : t.message}
+              <span className="shrink-0 py-0.5">{t.icon ?? icons[t.tone]}</span>
+              {/* One line: a failure says only what did not happen; its whole reason is behind Details. */}
+              <span
+                className="min-w-0 flex-1 truncate py-0.5"
+                title={!failure && typeof t.message === 'string' ? write(t.message) : undefined}
+              >
+                {shownOf(t, write)}
               </span>
+              {failure && (
+                <button
+                  type="button"
+                  className="flex shrink-0 items-center gap-1 py-0.5 font-medium text-accent hover:underline [&_svg]:size-3.5"
+                  onClick={showDetails}
+                >
+                  Details
+                </button>
+              )}
               {t.action && (
                 <button
                   type="button"
