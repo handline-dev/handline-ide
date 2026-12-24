@@ -28,27 +28,25 @@ export function Blockers({ row, q }: { row: DeviceRow; q: Devices }) {
         const Icon = passesByItself(b) ? Clock : TriangleAlert;
         const tool = toolToInstall(b, row);
         return (
-          <div
-            key={`${b.kind}:${b.text}:${b.detail ?? ''}:${b.account ?? ''}:${b.cause ?? ''}:${b.workspace ?? ''}`}
-            data-blocker={b.kind}
-            className="flex flex-col border-b border-border py-1.5 text-sm"
-          >
-            <div className="flex min-h-7 items-center gap-3">
-              <Icon size={14} className={`shrink-0 ${passesByItself(b) ? 'text-muted' : 'text-warning-text'}`} />
-              <div className="flex min-w-0 flex-1 flex-col gap-x-4 @lg:flex-row @lg:items-center">
-                <span className="flex min-w-0 flex-1 flex-col">
-                  <span>{b.text}</span>
-                  {b.detail && <span className="text-xs text-muted">{b.detail}</span>}
-                </span>
-                {stopsAll(b, row) ? <span className="shrink-0 font-medium">All agents</span> : <Stopped agents={b.agents ?? []} />}
+          <div key={`${b.kind}:${b.text}:${b.detail ?? ''}:${b.account ?? ''}:${b.cause ?? ''}:${b.workspace ?? ''}`} className="grow-in">
+            <div data-blocker={b.kind} className="flex flex-col border-b border-border py-1.5 text-sm">
+              <div className="flex min-h-7 items-center gap-3">
+                <Icon size={14} className={`shrink-0 ${passesByItself(b) ? 'text-muted' : 'text-warning-text'}`} />
+                <div className="flex min-w-0 flex-1 flex-col gap-x-4 @lg:flex-row @lg:items-center">
+                  <span className="flex min-w-0 flex-1 flex-col">
+                    <span>{b.text}</span>
+                    {b.detail && <span className="text-xs text-muted">{b.detail}</span>}
+                  </span>
+                  {stopsAll(b, row) ? <span className="shrink-0 font-medium">All agents</span> : <Stopped agents={b.agents ?? []} />}
+                </div>
+                <Fix b={b} row={row} q={q} />
               </div>
-              <Fix b={b} row={row} q={q} />
+              {tool && (
+                <div className="pl-6.5">
+                  <Installing tool={tool} />
+                </div>
+              )}
             </div>
-            {tool && (
-              <div className="pl-6.5">
-                <Installing tool={tool} />
-              </div>
-            )}
           </div>
         );
       })}

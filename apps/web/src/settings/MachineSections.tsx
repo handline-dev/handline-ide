@@ -28,7 +28,11 @@ export function MachineSections({ row, q }: { row: DeviceRow; q: ReturnType<type
   return (
     <>
       <DeviceResources node={row.node} disk={m.resources?.machine} row={row} q={q} />
-      {m.startHold && <p className="text-xs text-muted">Starts are paused: {m.startHold}</p>}
+      {m.startHold && !row.blockers.some((b) => b.kind === 'load') && (
+        <div className="grow-in">
+          <p className="text-xs text-muted">Starts are paused: {m.startHold}</p>
+        </div>
+      )}
       <DeviceAgents
         row={row}
         use={use}
