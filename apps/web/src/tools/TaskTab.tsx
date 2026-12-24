@@ -27,7 +27,8 @@ import { look, STATE, TaskState, type Lookable } from '#src/ui/taskLook.tsx';
 import { useRef, useState, type ReactNode } from 'react';
 import { JumpDown } from '#src/ui/JumpDown.tsx';
 import { TaskAlongside, useSeat } from '#src/tools/TaskAlongside.tsx';
-import { FilesOf } from '#src/layout/openTab.tsx';
+import { FilesOf, useOpenTab } from '#src/layout/openTab.tsx';
+import { useWebTabBeside } from '#src/chat/WebBeside.tsx';
 import { taskOf } from '#src/layout/kinds.tsx';
 import { useOpenable } from '#src/layout/openable.tsx';
 import { Linked, Markdown } from '#src/ui/Markdown.tsx';
@@ -75,7 +76,12 @@ export function TaskTab(props: TaskProps) {
 function TaskFiles({ id, children }: { id: number; children: ReactNode }) {
   const t = useRead('task.get', { task: id }).data;
   const agents = useRead('agents.list', {}).data?.agents;
-  return <FilesOf.Provider value={t && agents ? filesAgent(t, agents) : null}>{children}</FilesOf.Provider>;
+  const agent = t && agents ? filesAgent(t, agents) : null;
+  // The page its agent kept for the person goes beside the task, as beside the chat.
+  // eslint-disable-next-line no-restricted-syntax -- no click: the kept page is laid by itself
+  const openTab = useOpenTab();
+  useWebTabBeside(agent ?? '', openTab);
+  return <FilesOf.Provider value={agent}>{children}</FilesOf.Provider>;
 }
 
 type TaskProps = {
