@@ -206,6 +206,17 @@ func TestRunnerTurnLoginFailureRecoversInTheSameTerminal(t *testing.T) {
 		state, _ := db.GetAgentState(board, "a91")
 		return state != nil && state.State == states.Stalled && state.StallKind.String == "login"
 	})
+	// The stop reads the same in the stored agent view the app shows, not only in the row.
+	viewOf := func() (state, status string) {
+		if err := board.QueryRow("SELECT COALESCE(json_extract(view, '$.state'), ''), COALESCE(json_extract(view, '$.status.text'), '') FROM agent_view WHERE agent = 'a91'").Scan(&state, &status); err != nil {
+			return "", "" // no row yet
+		}
+		return state, status
+	}
+	waitFor(t, "the stalled login to show in the agent's stored view", func() bool {
+		state, status := viewOf()
+		return state == "stalled" && strings.HasPrefix(status, "stalled until someone unstalls it")
+	})
 	waitFor(t, "the runner's login refusal to reach the master", func() bool {
 		return strings.Contains(fmt.Sprint(blockersOf(cluster, remoteNode)), "Claude login refused")
 	})
@@ -255,6 +266,10 @@ func TestRunnerTurnLoginFailureRecoversInTheSameTerminal(t *testing.T) {
 	}
 	loginAgain("task")
 	fileAppears("work-resumed")
+	waitFor(t, "the stored view to stop saying stalled once the login came back", func() bool {
+		state, _ := viewOf()
+		return state != "" && state != "stalled"
+	})
 	fileAppears("ready-for-direct-prompt")
 	typeDirectLoginTestPrompt(t, master, term.RunnerHandle(remoteNode, original))
 	waitFor(t, "the direct prompt to stall without a task", func() bool {
