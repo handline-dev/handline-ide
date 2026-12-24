@@ -91,6 +91,12 @@ export function useOfficeZoom(pane: RefObject<HTMLElement | null>, shownAt: (zoo
 
 const keepFocus = (e: MouseEvent) => e.preventDefault();
 
+/** How much of the pane's left and right an open window covers (Followed centres the camera on what is left). */
+export function useCovers(): [number, number] {
+  const { leftCover, rightCover } = useTownShown();
+  return [leftCover, rightCover];
+}
+
 /** The zoom at the bottom's middle: − and + while each still changes what is shown (`can`), how near it is shown, and Fit, which shows
  *  the whole place. */
 export function ZoomPill({

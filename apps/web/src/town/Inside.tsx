@@ -35,7 +35,7 @@ import { NearWindow } from '#src/town/NearWindow.tsx';
 import { facingTo, nearOf, pushesInto, squareOf, thingsOf } from '#src/town/near.ts';
 import { useLayout } from '#src/town/layout.ts';
 import { hasMeeting } from '#src/town/plan.ts';
-import { FloorCursor, useFloorCursor, useOfficeZoom, useScreenRatio, ZoomPill } from '#src/town/officeView.tsx';
+import { FloorCursor, useFloorCursor, useCovers, useOfficeZoom, useScreenRatio, ZoomPill } from '#src/town/officeView.tsx';
 import { OfficeDoor, OfficePicture } from '#src/town/OfficePicture.tsx';
 import { useTourView } from '#src/town/tourView.ts';
 import { Spotlight } from '#src/town/Spotlight.tsx';
@@ -255,6 +255,7 @@ function InRoom({
   const within = (s: number) => wholePixels(s, screen, 'within');
   const shownAt = (z: number) => (room ? within(fit * z) : wholePixels(fit * z, screen, 'nearest'));
   const { shown, step, to, toggle, can } = useOfficeZoom(pane, shownAt);
+  const covers = useCovers();
   const cursor = useFloorCursor(() => office.shown()?.ground ?? drawn.ground);
   // The door, open into the room as the founder comes in, shuts once it is through; walking down into it pushes it open out, toward the
   // viewer, and then goes back out to the city. One of the people (`crowd`) coming or going holds it open while in the doorway.
@@ -367,6 +368,7 @@ function InRoom({
           newest={{ room: () => roomOf(office.shown() ?? drawn), follow: office.subscribe }}
           hold={hold}
           look={look}
+          covers={covers}
           size={[pw, ph]}
           scale={scale}
           still={demo}

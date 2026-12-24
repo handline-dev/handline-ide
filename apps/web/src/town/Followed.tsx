@@ -6,6 +6,7 @@ import type { Look } from '#src/town/lookAround.ts';
 import { useEvening } from '#src/town/daylight.ts';
 import { EVENING_YARD, lawnAt } from '#src/town/palette.ts';
 import { placementOf, type Placement, type Room } from '#src/town/pan.ts';
+import { cancelFrame, requestFrame } from '#src/town/frames.ts';
 import type { Pair } from '#src/town/zoom.ts';
 
 /** Where the room is placed, in a pane `pane` big; null for a room held still, which glides between places. */
@@ -34,6 +35,28 @@ function placingOf() {
   };
 }
 
+/** How much of the pane's left and right edges an open window covers, eased as the window comes and goes, so the camera centres on what is
+ *  left beside it without the view jumping; `moved` is called at each step. */
+function useCovered(target: Pair, moved: () => void) {
+  const now = useRef<Pair>(target);
+  const heard = useEffectEvent(moved);
+  const [left, right] = target;
+  useLayoutEffect(() => {
+    let id = 0;
+    const step = () => {
+      const [l, r] = now.current;
+      const next: Pair = [l + (left - l) * 0.3, r + (right - r) * 0.3];
+      const done = Math.abs(left - next[0]) < 0.5 && Math.abs(right - next[1]) < 0.5;
+      now.current = done ? [left, right] : next;
+      heard();
+      if (!done) id = requestFrame(step);
+    };
+    id = requestFrame(step);
+    return () => cancelFrame(id);
+  }, [left, right]);
+  return now;
+}
+
 /** The room's placing, for what is drawn in it. */
 export const RoomPlacing = createContext<Placing | null>(null);
 
@@ -55,6 +78,8 @@ export function Followed(props: {
   /** With `still`, the canvas covers the pane only and is drawn again as the view moves, instead of covering the whole picture: a view
    *  that is dragged and zoomed would otherwise hold a canvas as big as the picture (past what a phone's web view can keep). */
   paneCanvas?: boolean;
+  /** How much of the pane's left and right an open window covers: the camera centres on what is left. */
+  covers?: Pair;
   /** Where the camera stands across, in metres, as it moves. */
   onEye?: (eye: number) => void;
   /** A floor point the view follows instead of the founder: the room's middle while it is arranged. */
@@ -66,6 +91,8 @@ export function Followed(props: {
   const { pane, founder, room, scale, look, still = false, paneCanvas = false } = props;
   const [pw, ph] = props.size;
   const [placing] = useState(placingOf);
+  const placeAgain = useRef<() => void>(() => {});
+  const covered = useCovered(still ? [0, 0] : (props.covers ?? [0, 0]), () => placeAgain.current());
   const box = useRef<HTMLDivElement>(null);
   const heard = useEffectEvent((eye: number) => props.onEye?.(eye));
   const roomNow = useEffectEvent(() => props.newest?.room() ?? room);
@@ -81,18 +108,22 @@ export function Followed(props: {
       const me: Pair | null = hx !== undefined && hz !== undefined ? [hx, hz] : (look?.hold() ?? founder.get()?.at ?? null);
       const at: Pair | null = fx === undefined || fy === undefined ? null : [fx, fy];
       const now = roomNow() ?? room;
-      const on = { room: now, pane: [pw, ph] as Pair, scale };
-      const p = still ? placementOf({ ...on, me, still: { focus: at } }) : placementOf({ ...on, me });
+      const [l, r] = covered.current;
+      const on = { room: now, pane: [pw - l - r, ph] as Pair, scale };
+      const placed = still ? placementOf({ ...on, me, still: { focus: at } }) : placementOf({ ...on, me });
+      // Centred on what an open window leaves.
+      const p = { ...placed, at: [placed.at[0] + l, placed.at[1]] as Pair };
       if (!still && box.current) box.current.style.transform = transformOf(p);
       placing.put({ ...p, pane: still && !paneCanvas ? null : [pw, ph] });
       // The room is drawn from the place nearest where the camera stands.
       if (!still) heard(p.eye);
     };
     place();
+    placeAgain.current = place;
     if (still) return;
     const offs = [founder.subscribe(place), ...(follow ? [follow(place)] : []), ...(look ? [look.subscribe(place)] : [])];
     return () => offs.forEach((off) => off());
-  }, [placing, founder, room, follow, look, pw, ph, scale, still, paneCanvas, fx, fy, hx, hz]);
+  }, [placing, founder, room, follow, look, pw, ph, scale, still, paneCanvas, covered, fx, fy, hx, hz]);
   const evening = useEvening();
   const lawn = lawnAt(evening, EVENING_YARD);
   const pinScroll = (e: UIEvent<HTMLDivElement>) => {

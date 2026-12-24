@@ -133,7 +133,7 @@ function PersonTarget({
           collisionPadding={8}
           className={`z-50 ${takes ? 'pointer-events-auto' : 'pointer-events-none'}`}
         >
-          <P.Popup className={`${floatingSurface} p-1`}>
+          <P.Popup className={`${floatingSurface} p-1 ${used ? 'transition-none' : ''}`}>
             <PersonCard
               person={person}
               look={face}

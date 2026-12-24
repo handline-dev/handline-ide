@@ -5,7 +5,7 @@
 export type Placed<T> = { item: T; x: number; y: number; text: string; lead?: number; tail?: string };
 
 /** How much of a name's height its second line drops. */
-const LINE = 1.15;
+const LINE = 1.35;
 /** The space kept between two names on a line, as a share of the font. */
 const GAP = 0.5;
 
