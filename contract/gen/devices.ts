@@ -449,6 +449,8 @@ export interface DevicesMethods {
   has?: { [key: string]: unknown };
   /** The machine runs on its battery now. */
   battery?: boolean;
+  /** The network is a phone's or counted: the machine takes no new work and no copy. */
+  metered?: boolean;
   /** The machine has a battery at all: a heavy run goes to it only when no lent desktop qualifies. */
   laptop?: boolean;
   /** Seconds since a person last used its keyboard or pointer; absent when not read. A Mac lent When idle takes heavy runs only past 5 minutes of it. */

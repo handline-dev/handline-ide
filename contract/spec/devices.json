@@ -2513,6 +2513,14 @@
      }
     },
     {
+     "name": "metered",
+     "required": false,
+     "schema": {
+      "type": "boolean",
+      "description": "The network is a phone's or counted: the machine takes no new work and no copy."
+     }
+    },
+    {
      "name": "laptop",
      "required": false,
      "schema": {
