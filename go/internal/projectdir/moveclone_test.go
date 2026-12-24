@@ -241,3 +241,23 @@ func TestAnOverlayedFileReplacesAFolderTheCheckoutMade(t *testing.T) {
 		t.Fatal("the file did not take the folder's place")
 	}
 }
+
+func TestAClonedWorktreeWithNothingToCarryArrivesOnItsBranch(t *testing.T) {
+	repo, wt, remote := withRemote(t)
+	git(t, wt, "reset", "-q", "--hard")
+	git(t, wt, "clean", "-fdq")
+	rec := &cloneRec{remote: remote}
+	if _, err := CarryWatched(Here{Label: "Mac mini"}, rec, []string{repo}, &Watch{}); err != nil {
+		t.Fatal(err)
+	}
+	head := strings.TrimSpace(git(t, wt, "rev-parse", "HEAD"))
+	os.RemoveAll(repo)
+	os.RemoveAll(filepath.Dir(wt))
+	git(t, filepath.Dir(repo), "clone", "-q", remote, repo)
+	if err := rec.replay(); err != nil {
+		t.Fatal(err)
+	}
+	if strings.TrimSpace(git(t, wt, "rev-parse", "HEAD")) != head || git(t, wt, "branch", "--show-current") != "ann\n" {
+		t.Fatal("the clean worktree is not on its branch at its commit")
+	}
+}

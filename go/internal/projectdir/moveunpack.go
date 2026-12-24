@@ -317,7 +317,11 @@ func removeAll(dir string, files []string) error {
 }
 
 // overlay moves each file under staged to the same place under dest, over what is there, but those under the folder skip of staged.
+// A staged folder that was never made is one with nothing to carry (a clean cloned worktree sends no file).
 func overlay(staged, dest, skip string) error {
+	if _, err := os.Lstat(staged); os.IsNotExist(err) {
+		return nil
+	}
 	return filepath.WalkDir(staged, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
