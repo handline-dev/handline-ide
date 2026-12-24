@@ -33,7 +33,7 @@ const (
 )
 
 var proposalKinds = map[string]bool{"add": true, "retire": true, "rename": true,
-	"team": true, "settings": true, "context": true, "schedule": true, "bundle": true, "run": true, "sandbox": true, "rules": true, "secret": true, "hang": true,
+	"team": true, "settings": true, "context": true, "schedule": true, "bundle": true, "run": true, "sandbox": true, "rules": true, "secret": true, "hang": true, "call": true,
 	rulesfold.ReviewKind: true}
 
 // proposalState is the wire word for a proposal file's state: "proposed" waits for the founder, and so does "approved", an approval whose

@@ -1316,6 +1316,7 @@
    },
    "x-role": "owner",
    "x-write": true,
+   "x-asks": "Offer the {layout} office to workspace {workspace}",
    "x-app-write": {
     "kind": "decided",
     "label": "keep the office as drawn"

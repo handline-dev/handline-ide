@@ -36,9 +36,12 @@ export type Actor = {
   device?: string;
 };
 
-/** Every write's result. A refusal is the `refused` error, never an accepted:false result. */
+/** Every write's result. A refusal is the `refused` error; accepted is false only for a call kept as a proposal (x-asks). */
 export type Accepted = {
-  accepted: true;
+  /** True when the write was made. False only when an agent's call on a method with x-asks was kept as a proposal for the owner, which proposal names. */
+  accepted: boolean;
+  /** With accepted false, the proposal the owner decides: the write is made when they approve it. */
+  proposal?: number;
   /** One sentence for a person. */
   said: string;
   /** True when this is the stored reply to a retried request_id; the action was not repeated. */

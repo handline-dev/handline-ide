@@ -217,6 +217,32 @@ def check_set_methods(spec: dict) -> None:
                          "a write that is no setting goes in NOT_SETTINGS in contract/generate.py with its reason")
 
 
+def check_asks(spec: dict) -> None:
+    """x-asks is the label of a write an agent may ask for, which the daemon turns into a card for the founder: a template over the
+    method's params, `[...]` a part kept only when its params are given. Outside a `[...]` only required params."""
+    bad = []
+    for m in spec["methods"]:
+        text = m.get("x-asks")
+        if text is None:
+            continue
+        names = {p["name"]: p["required"] for p in m["params"] if p["name"] != "request_id"}
+        if not isinstance(text, str) or not text.strip():
+            bad.append(f"{m['name']}: x-asks is a label")
+        elif not m["x-write"] or m["x-role"] in ("agent", "anonymous"):
+            bad.append(f"{m['name']}: x-asks is for a write an agent's role cannot make")
+        elif re.search(r"\[[^\]]*\[|\][^\[]*\]", text):
+            bad.append(f"{m['name']}: x-asks brackets do not nest")
+        else:
+            plain = re.sub(r"\[[^\]]*\]", "", text)
+            for word in re.findall(r"\{([^{}]*)\}", text):
+                if word not in names:
+                    bad.append(f"{m['name']}: x-asks names {word}, which is no param")
+                elif not names[word] and word in re.findall(r"\{([^{}]*)\}", plain):
+                    bad.append(f"{m['name']}: x-asks names optional {word} outside [...]")
+    if bad:
+        raise SystemExit("contract/spec: " + "; ".join(bad))
+
+
 def gen_group_ts(group: str, part: dict, owner: dict[str, str], spec: dict) -> str:
     """One group's types, its Methods interface and its method table; core also carries the protocol-wide ones."""
     out = []
@@ -465,7 +491,7 @@ def gen_go(spec: dict) -> str:
         callers = "[]string{" + ", ".join(map(q, m["x-callers"])) + "}" if m.get("x-callers") else "nil"
         res = m["result"]["schema"]
         result = ref_name(res["$ref"]) if "$ref" in res else ""
-        o.append(f"\t{{Name: {q(m['name'])}, Role: {q(m['x-role'])}, Write: {q(m['x-write'])}, Since: {m['x-since']}, Callers: {callers}, "
+        o.append(f"\t{{Name: {q(m['name'])}, Role: {q(m['x-role'])}, Write: {q(m['x-write'])}, Since: {m['x-since']}, Callers: {callers}, Asks: {q(m.get('x-asks', ''))}, "
                  f"Params: []SpecParam{{{ps}}}, Result: {q(result)}}},")
     o += ["}", ""]
     o += ["// LookPeople are the people the agents are drawn as (x-looks), in look order: each one's head and its clothes' colours.",
@@ -509,6 +535,7 @@ def outputs() -> dict[Path, str]:
     spec = join(groups)
     check_app(spec)
     check_set_methods(spec)
+    check_asks(spec)
     owner = {name: g for g, p in groups.items() for name in p.get("components", {}).get("schemas", {})}
     out = {HERE / "protocol.ts": gen_index_ts(groups), HERE / "protocol.md": gen_md(spec, groups), GO_TABLE: gen_go(spec),
            GO_OFFICE: gen_office_go(spec)}

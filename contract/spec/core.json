@@ -29,7 +29,7 @@
    "member",
    "owner"
   ],
-  "rule": "x-role on a method is the lowest role that may call it. Roles are proven, not assumed. owner: the connection said hello with the founder key and it matches (a Unix-socket peer being the same user proves nothing, because agents run as that user). agent: the peer pid verifies against a recorded session. member: a paired device of a person with role member (person.invite, person.join, person.set_role). A paired device acts with its person's role, so the owner's local callers and devices are owner. Anything else is anonymous: on the Unix socket it may call only hello and device.redeem; on the network listener it is unpaired and may call only device.redeem, and person.join through the relay (see Framing, network). A call below its role is refused, gate `role`. terminal.input acts at a shell prompt as it does anywhere in the pane: only a paired device can connect to the network listener and an unpaired caller gets no data, so a shell is within what a paired device may reach."
+  "rule": "x-role on a method is the lowest role that may call it. Roles are proven, not assumed. owner: the connection said hello with the founder key and it matches (a Unix-socket peer being the same user proves nothing, because agents run as that user). agent: the peer pid verifies against a recorded session. member: a paired device of a person with role member (person.invite, person.join, person.set_role). A paired device acts with its person's role, so the owner's local callers and devices are owner. Anything else is anonymous: on the Unix socket it may call only hello and device.redeem; on the network listener it is unpaired and may call only device.redeem, and person.join through the relay (see Framing, network). A call below its role is refused, gate `role`. terminal.input acts at a shell prompt as it does anywhere in the pane: only a paired device can connect to the network listener and an unpaired caller gets no data, so a shell is within what a paired device may reach. x-asks on a write is the label (a template over its params; `[...]` is kept only when its params are given) of a call an agent may make though its role is below the method's: the daemon checks the params as it would for the owner, keeps the call as a proposal of kind call for the owner and answers `{accepted: false, proposal, said}`; the owner's Approve makes the call as the owner and the agent is told how it went. A retry of the same call while its proposal is open names that one."
  },
  "x-gates": {
   "role": "Caller's role is agent: a person-at-the-terminal method.",
@@ -64,7 +64,7 @@
   "lease_order": "lease.take: no lease is free, and the agent holds a hold, or the calling process runs under a lease of a kind after the asked one in the order port, then the shared runs by name; nothing waits and nothing ran.",
   "lease_wait": "lease.take: no lease is free, so the agent's current task now waits on a gate task for one and comes back by itself when a lease is reserved for it; hl use exits 75 and nothing ran.",
   "not_git": "The folder is in no git checkout: a workspace's folder is one. The owner makes it one (git init) or chooses another folder.",
-  "founder": "A setting change asked by an agent with no comment of the founder's that orders it: the agent asks with `hl propose settings`.",
+  "founder": "A setting change asked by an agent with no comment of the founder's that orders it: proposal.propose settings with that comment, from the task it is on.",
   "web_tab_away": "webtab.open, webtab.use, webtab.mine: the app the agent's web tab is on is gone and may come back, or (webtab.open) did not ready the tab for the address in time. The reason names its machine.",
   "web_tab_closed": "webtab.open, webtab.mine: the person closed the agent's web tab. webtab.open opens a new one."
  },
@@ -1285,7 +1285,12 @@
     "type": "object",
     "properties": {
      "accepted": {
-      "const": true
+      "type": "boolean",
+      "description": "True when the write was made. False only when an agent's call on a method with x-asks was kept as a proposal for the owner, which proposal names."
+     },
+     "proposal": {
+      "type": "integer",
+      "description": "With accepted false, the proposal the owner decides: the write is made when they approve it."
      },
      "said": {
       "type": "string",
@@ -1301,7 +1306,7 @@
      "said"
     ],
     "additionalProperties": true,
-    "description": "Every write's result. A refusal is the `refused` error, never an accepted:false result."
+    "description": "Every write's result. A refusal is the `refused` error; accepted is false only for a call kept as a proposal (x-asks)."
    },
    "RefusalData": {
     "type": "object",
@@ -4634,6 +4639,7 @@
    },
    "x-role": "owner",
    "x-write": true,
+   "x-asks": "Pause the daemon[ until {until}]",
    "x-app-write": {
     "kind": "authored",
     "label": "pause new work"
@@ -4670,6 +4676,7 @@
    },
    "x-role": "owner",
    "x-write": true,
+   "x-asks": "Resume the daemon",
    "x-app-write": {
     "kind": "authored",
     "label": "resume new work"
@@ -6662,7 +6669,7 @@
   },
   {
    "name": "setting.set",
-   "summary": "Change one setting at one scope, or reset it to its default there, as settings.list lists it; the change is recorded with who made it. A setting changes only with the founder's consent: an agent's call is always refused with gate founder, saying \"ask: hl propose settings <key>=<value> [--agent|--workspace|--device|--account <name>]\" (for a reset, --reset <key>); that proposal names any setting at any scope, and the founder's Allow, or the founder's comment it names, sets it through this call, as the founder. The founder changes any. Each value is checked by its setting's one check, which a settings proposal and a bundle's settings step call too; settings.list publishes its kind, choices and bounds, and the refusal says why. A workspace's icon, tint and session_mode are kept on its row (workspaces.list shows them). A machine's on, cpu_limit_pct and lend are kept on its node row, set only by the person whose machine it is and the agents that work for them, refused with gate person otherwise; on false starts nothing new there while what runs finishes, and a device.changed event is sent. lend (idle, always or never: when the machine takes heavy runs from the main machine) defaults to idle on the owner's machine and never on another person's; its changed_by in settings.list names who set it. The cluster's sharing (always, busy or never, default busy) is when the main machine's heavy runs go to a lent machine. A member calls it only for on, cpu_limit_pct and lend, and their own account_split, refused with gate role otherwise. A person's account_split (`person`: their key; auto or manual, default manual) is how the agents that run on their accounts are placed: auto places each start on the account with room and moves an agent off an account near its wall; manual keeps each on the account it is on, where it waits at its wall for the reset (a person's own move still goes). It is set only by that person, refused with gate person otherwise, and no settings proposal names it; setting it sends account.changed for each of their accounts, whose placement_ask it ends. A device's update_channel is its Mac app's own: the call asks the app (app.set_channel on this machine, a lent Mac's heartbeat answer) and answers once it uses the channel; reset is its build's own channel; refused, gate `app`, when no Mac app that reads updates is open there (a reset too), it closes or answers another channel, a later pick replaces this one, or a lent Mac's does not take it in 45 s. A key no setting has is bad_request with data unknown \"setting\" (field key), so a client tells an older daemon from a bad value. An agent's model names its tool (agent.options tool_models): a model of another tool moves the agent to that tool in the same write, with its effort kept when the model takes it, else the tool's default effort; the restart that applies it is a fresh start on the new tool. A model of no known tool, or of a tool the agent has no account it may run on (agent.options tools), is refused with the reason. On a helper (a seat of an agent, its temp) a model, an effort or a tool is the helper's own: it takes its agent's three as they are and changes only itself, and its agent is untouched; a helper reused for a new task runs its agent's again. Every other setting of a helper but its look is its agent's.",
+   "summary": "Change one setting at one scope, or reset it to its default there, as settings.list lists it; the change is recorded with who made it. A setting changes only with the founder's consent: an agent's call is not made, it opens a settings proposal for the founder and is answered {accepted: false, proposal, said} (refused, gate proposal, when it changes nothing or the value is bad); the founder's Allow sets it through this call, as the founder. `hl propose settings` asks for the same, and its --comment names the founder's comment on the agent's task that orders it, which applies it at once. The founder changes any. Each value is checked by its setting's one check, which a settings proposal and a bundle's settings step call too; settings.list publishes its kind, choices and bounds, and the refusal says why. A workspace's icon, tint and session_mode are kept on its row (workspaces.list shows them). A machine's on, cpu_limit_pct and lend are kept on its node row, set only by the person whose machine it is and the agents that work for them, refused with gate person otherwise; on false starts nothing new there while what runs finishes, and a device.changed event is sent. lend (idle, always or never: when the machine takes heavy runs from the main machine) defaults to idle on the owner's machine and never on another person's; its changed_by in settings.list names who set it. The cluster's sharing (always, busy or never, default busy) is when the main machine's heavy runs go to a lent machine. A member calls it only for on, cpu_limit_pct and lend, and their own account_split, refused with gate role otherwise. A person's account_split (`person`: their key; auto or manual, default manual) is how the agents that run on their accounts are placed: auto places each start on the account with room and moves an agent off an account near its wall; manual keeps each on the account it is on, where it waits at its wall for the reset (a person's own move still goes). It is set only by that person, refused with gate person otherwise, and no settings proposal names it; setting it sends account.changed for each of their accounts, whose placement_ask it ends. A device's update_channel is its Mac app's own: the call asks the app (app.set_channel on this machine, a lent Mac's heartbeat answer) and answers once it uses the channel; reset is its build's own channel; refused, gate `app`, when no Mac app that reads updates is open there (a reset too), it closes or answers another channel, a later pick replaces this one, or a lent Mac's does not take it in 45 s. A key no setting has is bad_request with data unknown \"setting\" (field key), so a client tells an older daemon from a bad value. An agent's model names its tool (agent.options tool_models): a model of another tool moves the agent to that tool in the same write, with its effort kept when the model takes it, else the tool's default effort; the restart that applies it is a fresh start on the new tool. A model of no known tool, or of a tool the agent has no account it may run on (agent.options tools), is refused with the reason. On a helper (a seat of an agent, its temp) a model, an effort or a tool is the helper's own: it takes its agent's three as they are and changes only itself, and its agent is untouched; a helper reused for a new task runs its agent's again. Every other setting of a helper but its look is its agent's.",
    "paramStructure": "by-name",
    "params": [
     {
@@ -7973,6 +7980,7 @@
    },
    "x-role": "owner",
    "x-write": true,
+   "x-asks": "Stop always allowing the screen of {bundle}",
    "x-app-write": {
     "kind": "authored",
     "label": "remove always-allowed app"

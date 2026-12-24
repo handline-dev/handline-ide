@@ -72,9 +72,8 @@ func TestSettingSetOfAWorkspaceRuleRefusesWhatIsNoRuleAndWhoIsNotTheOwner(t *tes
 			t.Errorf("%s: %v", c.params, m)
 		}
 	}
-	if m := r.callAs("bob", "setting.set", `{"workspace":"bob","key":"agent_cap","value":1,"request_id":"b9"}`); m["error"] == nil {
-		t.Fatalf("an agent may not set a rule, its own workspace's either: %v", m)
-	}
+	// an agent's rule is asked of the owner, never set
+	asked(t, r.callAs("bob", "setting.set", `{"workspace":"bob","key":"agent_cap","value":1,"request_id":"b9"}`))
 	var n int
 	r.db.QueryRow("SELECT COUNT(*) FROM workspace_settings").Scan(&n)
 	if n != 0 {

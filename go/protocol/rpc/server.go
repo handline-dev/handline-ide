@@ -119,7 +119,11 @@ type Server struct {
 	SameNetworkOnly func(method string) bool
 	// SessionGate, when set, is the seat of agent whose session caller (its actor key) acts in, or why it may not: a Session method's
 	// agent param becomes that seat.
-	SessionGate  func(caller, agent string) (string, error)
+	SessionGate func(caller, agent string) (string, error)
+	// Ask keeps an agent's call of a method with x-asks for the owner to decide, params without request_id, and answers the agent
+	// (the reply is {accepted: false, proposal, said}). nil refuses such a call as any call below the method's role.
+	Ask          func(c *Conn, method, label string, params map[string]any) (any, error)
+	askChecks    map[string]func(*Conn, map[string]any) error
 	capabilities []func() map[string]any
 	methods      map[string]Method
 	order        []string
@@ -160,6 +164,8 @@ type SpecMethod struct {
 	Callers    []string
 	Params     []SpecParam
 	Result     string // the spec's schema of the result; "" when the spec writes it inline
+	// Asks is the spec's x-asks: the label template of a write an agent's role may not make, which Server.Ask keeps for the owner.
+	Asks string
 }
 
 // SpecParam is one param: Type is the Go value a handler gets for it (numbers as json.Number), any for a union. Who is a param that
@@ -800,9 +806,22 @@ func (c *Conn) route(msg any) (routed, error) {
 	if !found {
 		return routed{}, BadRequestError("no such method: "+name, "method", NoSuchMethod)
 	}
+	asks := ""
 	if !c.Caller.Allows(m.Role) {
-		c.logRefusal(name, m.Role)
-		return routed{}, Refused(fmt.Sprintf("%s is for a %s or above; this caller is %s", name, m.Role, c.Caller.Role), "role", "")
+		sp, _ := Spec(name)
+		if sp.Asks == "" || c.Caller.Role != "agent" || !m.Write || c.srv.Ask == nil {
+			c.logRefusal(name, m.Role)
+			return routed{}, Refused(fmt.Sprintf("%s is for a %s or above; this caller is %s", name, m.Role, c.Caller.Role), "role", "")
+		}
+		if err := checkAsked(sp, params); err != nil {
+			return routed{}, err
+		}
+		if check := c.srv.askChecks[name]; check != nil {
+			if err := check(c, params); err != nil {
+				return routed{}, err
+			}
+		}
+		asks = askLabel(sp.Asks, params) // in the agent's own words, before they become keys
 	}
 	if c.Door == RelayDoor && c.srv.SameNetworkOnly != nil && c.srv.SameNetworkOnly(name) {
 		return routed{}, Refused(SameNetworkOnly, "relay", "")
@@ -815,6 +834,9 @@ func (c *Conn) route(msg any) (routed, error) {
 		return routed{}, err
 	}
 	delete(params, askedAgent)
+	if asks != "" {
+		m = c.srv.asked(name, asks, m)
+	}
 	if agent, _ := params["agent"].(string); m.Session && c.srv.SessionGate != nil && agent != "" {
 		seat, err := c.srv.SessionGate(c.Caller.Actor(), agent)
 		if err != nil {

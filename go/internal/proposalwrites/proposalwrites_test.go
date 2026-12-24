@@ -810,10 +810,8 @@ func errOf(t *testing.T, res map[string]any) map[string]any {
 func TestAnAgentsChangeOfAnAgentsFieldsTakesTheOwnersOK(t *testing.T) {
 	t.Parallel()
 	r := newRig(t)
-	for i, c := range [][2]string{{"alice", `{"effort":"high","context_k":"120"}`}, {"bob", `{"effort":"low","mode":"plan"}`}, {"alice", `{"sandbox":"off"}`}} {
-		if d := errOf(t, r.setFields("alice", c[0], c[1], fmt.Sprintf("ag%d", i))); d["code"] != "refused" || d["gate"] != "founder" {
-			t.Errorf("%s of %s: an agent changed it on its own: %v", c[1], c[0], d)
-		}
+	for i, c := range [][2]string{{"alice", `{"effort":"high","context_k":"120"}`}, {"bob", `{"effort":"low","mode":"plan"}`}, {"alice", `{"sandbox":"on"}`}} {
+		asked(t, r.setFields("alice", c[0], c[1], fmt.Sprintf("ag%d", i))) // asked of the owner, not changed
 	}
 	if strings.Contains(r.settingsText("bob"), "effort: low") {
 		t.Fatalf("a refused change was written:\n%s", r.settingsText("bob"))

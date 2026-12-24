@@ -62,11 +62,24 @@ func (e *Env) workspaceOf(params map[string]any) (workspaceAt, error) {
 // workspaceSet is workspace.set: a workspace's name, or a folder added to it or taken from it. Its agents keep their keys, folders and
 // sessions; a folder one of them works in is not taken. Its icon, tint and session mode are settings (setting.set).
 func (e *Env) workspaceSet(c *rpc.Conn, params map[string]any) (any, error) {
-	w, err := e.workspaceOf(params)
+	w, name, add, remove, err := e.workspaceSetParams(params)
 	if err != nil {
 		return nil, err
 	}
-	var name, add, remove string
+	if name != "" && name != w.name {
+		if err := e.refuseRename(w); err != nil {
+			return nil, err
+		}
+	}
+	return e.workspaceSetEffect(c, w, name, add, remove)
+}
+
+// workspaceSetParams is the workspace workspace.set names and what it changes, as far as the call alone says: an agent's ask is judged on
+// it too, so a folder that is not there is refused to the agent, not to the owner.
+func (e *Env) workspaceSetParams(params map[string]any) (w workspaceAt, name, add, remove string, err error) {
+	if w, err = e.workspaceOf(params); err != nil {
+		return
+	}
 	for _, f := range []struct {
 		k string
 		v *string
@@ -76,27 +89,31 @@ func (e *Env) workspaceSet(c *rpc.Conn, params map[string]any) (any, error) {
 		}
 		s, ok := params[f.k].(string)
 		if !ok || strings.TrimSpace(s) == "" {
-			return nil, rpc.BadRequestError(f.k+" is a non-empty string", f.k, rpc.InvalidParams)
+			err = rpc.BadRequestError(f.k+" is a non-empty string", f.k, rpc.InvalidParams)
+			return
 		}
 		*f.v = s
 	}
 	if name == "" && add == "" && remove == "" {
-		return nil, rpc.BadRequestError("name, add_folder or remove_folder says what changes", "name", rpc.InvalidParams)
+		err = rpc.BadRequestError("name, add_folder or remove_folder says what changes", "name", rpc.InvalidParams)
+		return
 	}
 	if add != "" { // git is asked here, outside the write's transaction
-		kept, _, err := team.Folder(add)
-		if team.IsRefusal(err) {
-			return nil, rpc.Refused(err.Error(), "state", "")
-		} else if err != nil {
-			return nil, err
+		kept, _, ferr := team.Folder(add)
+		if team.IsRefusal(ferr) {
+			err = rpc.Refused(ferr.Error(), "state", "")
+			return
+		} else if ferr != nil {
+			err = ferr
+			return
 		}
 		add = kept
 	}
-	if name != "" && name != w.name {
-		if err := e.refuseRename(w); err != nil {
-			return nil, err
-		}
-	}
+	return
+}
+
+// workspaceSetEffect writes what workspace.set was asked for, in one transaction.
+func (e *Env) workspaceSetEffect(c *rpc.Conn, w workspaceAt, name, add, remove string) (any, error) {
 	return c.Effect(func(tx *sql.Tx) (map[string]any, error) {
 		r := team.NewRosterOn(tx, e.Home)
 		var said []string

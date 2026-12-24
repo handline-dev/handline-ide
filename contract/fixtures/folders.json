@@ -1,9 +1,9 @@
 {
  "fixtures": [
   {
-   "name": "folder.clone.an_agent_session_is_refused_by_role",
+   "name": "folder.clone.an_agent_session_asks_the_owner",
    "spec": "folder.clone",
-   "about": "An owner's write: a call from an agent session is refused, gate role.",
+   "about": "An owner's write an agent may ask for: the call is kept as a proposal for the owner, accepted false, and nothing is cloned.",
    "as": "agent",
    "steps": [
     {
@@ -30,12 +30,8 @@
        "request_id": "conf-fc-1"
       }
      },
-     "error": {
-      "code": -32002,
-      "data": {
-       "code": "refused",
-       "gate": "role"
-      }
+     "result": {
+      "accepted": false
      }
     }
    ]

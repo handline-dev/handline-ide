@@ -242,6 +242,9 @@ func (f flat) title() string {
 	if f.text("kind") == "team" { // the kind that makes a workspace
 		return "workspace " + f.text("agent")
 	}
+	if f.text("kind") == "call" { // an agent's call of a write it may not make: the card says what it does
+		return f.text("set.label")
+	}
 	return f.text("kind") + " " + addr.Ref(f.text("agent"))
 }
 
@@ -369,7 +372,7 @@ func changeLines(it flat) []string {
 		}
 		return []string{fmt.Sprintf("run in %s%s, with its output told to %s: %s", cwd, given, addr.Ref(agent), command)}
 	}
-	return []string{kind + " " + addr.Ref(agent)}
+	return []string{cmp.Or(it.text("set.label"), kind+" "+addr.Ref(agent))} // a call's card says what the call does
 }
 
 // diff is what approving does, in words, one change per line (the spec's Proposal.diff; not a unified diff): the changes of a bundle in the

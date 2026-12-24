@@ -30,7 +30,7 @@ import (
 var proposable = []string{"add", "retire", "rename", "team", "context", "settings", "schedule", "run", "sandbox", "rules", "secret"}
 
 // alone are the kinds no bundle holds.
-var alone = []string{"run", "sandbox", "rules", "secret", "hang"}
+var alone = []string{"run", "sandbox", "rules", "secret", "hang", "call"}
 
 // maxSteps bounds a team diff.
 const maxSteps = 40

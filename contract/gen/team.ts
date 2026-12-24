@@ -14,7 +14,7 @@ export type TeamAgent = {
 
 export type Proposal = {
   id: number;
-  /** What the proposal is about, as the card heads it `<kind> <agent>`: the key of its subject whenever the subject exists. An agent's key for context, retire, run, schedule, secret and settings; the person's key for preferences; the workspace's key for rules. Text only where there is no entity yet: the new agent's name for add, the new workspace's name for team, `machine` for rules about the machine, `<N> changes` for a bundle. */
+  /** What the proposal is about, as the card heads it `<kind> <agent>`: the key of its subject whenever the subject exists. An agent's key for context, retire, run, schedule, secret, settings and call (the agent that asked); the person's key for preferences; the workspace's key for rules. Text only where there is no entity yet: the new agent's name for add, the new workspace's name for team, `machine` for rules about the machine, `<N> changes` for a bundle. */
   agent: AgentRef | PersonRef | WorkspaceRef;
   /** One line, the card's head: `<kind> <agent>`; a bundle's is `bundle <N> changes`. Text from agents' names; draw as text. */
   title: string;
@@ -68,7 +68,7 @@ export type Proposal = {
     /** The step's kind, as Proposal.kind words it. */
     kind: string;
     /** The step's subject as the proposal names it, as Proposal.agent does: an agent's name, or for team the name it sets. */
-    agent: string;
+    agent: AgentRef | PersonRef | WorkspaceRef;
     /** This step's lines of Proposal.diff. */
     diff: string;
     /** Context only: the instruction it replaces, role, base or rules. */
@@ -84,7 +84,7 @@ export type Proposal = {
     /** Add only: the agent's job in one line, what the person gains by it, as the bundle's change gave it (`job`). Text from an agent: draw as plain text. Absent when none was given. */
     job?: string;
   }[];
-  /** What the proposal does: add, retire, rename, team, settings, context, schedule, sandbox (one entry for the agent's sandbox_allow; diff says it in plain words, `reach pypi.org`), rules (kept rules of the workspace whose key `agent` is, or of the machine default when it is `machine`), run (a shell command the founder runs with the approve) or bundle (several changes decided once). Never a bundle's step: hang (a thing the agent wants to hang in its workspace's office, raised by office.change) or preferences (a review of proposed changes to the recipient's kept preferences). An open set: a client draws a word it does not know as text. */
+  /** What the proposal does: add, retire, rename, team, settings, context, schedule, sandbox (one entry for the agent's sandbox_allow; diff says it in plain words, `reach pypi.org`), rules (kept rules of the workspace whose key `agent` is, or of the machine default when it is `machine`), run (a shell command the founder runs with the approve), call (an agent's call of a write its role may not make, made as the owner with the approve: x-asks) or bundle (several changes decided once). Never a bundle's step: hang (a thing the agent wants to hang in its workspace's office, raised by office.change) or preferences (a review of proposed changes to the recipient's kept preferences). An open set: a client draws a word it does not know as text. */
   kind?: string;
   /** Kind run only: the command and, once the approve started it, its run. The run's output goes to the proposing agent: a card says so before the press. Its last rows stay here too, as output, for the person who ran it. */
   run?: {

@@ -41,6 +41,17 @@ func (r *rig) item(key, scope, name string) settingsreg.Item {
 	return it
 }
 
+// asked is the answer to an agent's change: nothing is made, a proposal waits for the owner, and its id is returned.
+func asked(t *testing.T, res map[string]any) string {
+	t.Helper()
+	m, _ := res["result"].(map[string]any)
+	n, _ := m["proposal"].(float64)
+	if m == nil || m["accepted"] != false || n == 0 || !strings.HasPrefix(fmt.Sprint(m["said"]), "Waiting for the owner: ") {
+		t.Fatalf("not asked: %v", res)
+	}
+	return fmt.Sprintf("%08x", int64(n))
+}
+
 func accepted(t *testing.T, res map[string]any) {
 	t.Helper()
 	if m, _ := res["result"].(map[string]any); m["accepted"] != true {
@@ -236,16 +247,20 @@ func TestAnAgentsChangeOfAnySettingTakesTheOwnersOK(t *testing.T) {
 		`"key":"sandbox_allow","agent":"bob","value":"2026-01-02 host pypi.org"`, `"key":"push_sound","value":false`,
 		`"key":"effort","agent":"alice","value":"high"`, `"key":"icon","workspace":"bob","value":"rocket"`, `"key":"env.TOKEN","value":"x"`}
 	for i, p := range changes {
-		d := errOf(t, r.settingSet("alice", p, fmt.Sprintf("a%d", i)))
-		if d["code"] != "refused" || d["gate"] != "founder" || !strings.Contains(fmt.Sprint(d["reason"]), "only with the owner's OK") {
-			t.Errorf("%s: an agent changed a setting on its own: %v", p, d)
+		res := r.settingSet("alice", p, fmt.Sprintf("a%d", i))
+		if strings.Contains(p, `"key":"sandbox_allow"`) { // one entry of an agent's list is asked by its own spelling
+			if d := errOf(t, res); !strings.Contains(fmt.Sprint(d["reason"]), "hl propose sandbox <kind>") {
+				t.Errorf("%s: the ask: %v", p, d)
+			}
+			continue
 		}
-	}
-	for i, c := range [][2]string{{`"key":"icon","workspace":"bob","value":"rocket"`, "ask: hl propose settings icon=<value> --workspace bob --why"},
-		{`"key":"review_required","reset":true`, "ask: hl propose settings --reset review_required --why"},
-		{`"key":"sandbox_allow","agent":"bob","value":"2026-01-02 host pypi.org"`, "ask: hl propose sandbox <kind>"}} {
-		if d := errOf(t, r.settingSet("alice", c[0], fmt.Sprintf("ask%d", i))); !strings.Contains(fmt.Sprint(d["reason"]), c[1]) {
-			t.Errorf("%s: the ask: %v", c[0], d)
+		e, _ := res["error"].(map[string]any)
+		if d, _ := e["data"].(map[string]any); d != nil && d["gate"] == "proposal" && strings.Contains(fmt.Sprint(d["reason"]), "already so") {
+			continue // asked for what is so already: nothing to ask
+		}
+		pid := asked(t, res)
+		if v := r.e.ProposalView(pid); v["state"] != "open" || v["kind"] != "settings" {
+			t.Errorf("%s: the card: %v", p, v)
 		}
 	}
 	if it := r.item("sandbox", settingsreg.Agent, "bob"); it.Differs {
@@ -257,11 +272,8 @@ func TestAnAgentsChangeOfAnySettingTakesTheOwnersOK(t *testing.T) {
 	if it := r.item("sandbox", settingsreg.Agent, "bob"); it.Value != true || it.ChangedBy != actor.OwnerKey {
 		t.Fatalf("the owner's change: %+v", it)
 	}
-	if d := errOf(t, r.settingSet("alice", `"key":"effort","agent":"alice","value":"high"`, "own")); !strings.Contains(fmt.Sprint(d["reason"]), "--agent alice/lead") {
-		t.Errorf("the ask names the agent by name: %v", d)
-	}
-	if d := errOf(t, r.settingSet("alice", `"key":"dev_mode","value":true`, "cl")); !strings.Contains(fmt.Sprint(d["reason"]), "dev_mode=<value> --why") {
-		t.Errorf("a cluster value's ask names no scope: %v", d)
+	if v := r.e.ProposalView(asked(t, r.settingSet("alice", `"key":"dev_mode","value":true`, "cl"))); v["diff"] != "dev_mode: off -> on" {
+		t.Errorf("a cluster value's card: %v", v)
 	}
 }
 
@@ -303,9 +315,7 @@ func TestAnOwnersCommentApprovesOneSettingsProposalOnce(t *testing.T) {
 	if _, err := r.db.Exec("UPDATE tasks SET done_at = NULL WHERE id = ?", tid); err != nil {
 		t.Fatal(err)
 	}
-	if d := errOf(t, r.settingSet("alice", fmt.Sprintf(`"key":"sandbox","agent":"bob","value":false,"comment":%d`, theirs), "c5")); d["gate"] != "founder" {
-		t.Errorf("setting.set took a comment from an agent: %v", d)
-	}
+	asked(t, r.settingSet("alice", fmt.Sprintf(`"key":"sandbox","agent":"bob","value":false,"comment":%d`, theirs), "c5")) // asked, not approved by it
 	m := ask(theirs, "c6")
 	res, _ := m["result"].(map[string]any)
 	if res == nil || !strings.Contains(fmt.Sprint(res["said"]), "applied") {
@@ -370,9 +380,7 @@ func TestAnEnvironmentVariableTakesItsNarrowestValueAndResetFallsBackToTheWiderO
 	if err := r.db.QueryRow("SELECT name FROM workspaces WHERE id = ?", ws).Scan(&wsName); err != nil {
 		t.Fatal(err)
 	}
-	if m := r.settingSet("alice", `"key":"env.PORT","value":"1"`, "e0"); m["error"] == nil {
-		t.Fatalf("an agent set a variable without the founder's OK: %v", m)
-	}
+	asked(t, r.settingSet("alice", `"key":"env.PORT","value":"1"`, "e0")) // not set without the founder's OK
 	accepted(t, r.settingSet("", `"key":"env.PORT","value":"1"`, "e1"))
 	accepted(t, r.settingSet("", `"key":"env.NODE_ENV","value":"production"`, "e2"))
 	accepted(t, r.settingSet("", fmt.Sprintf(`"key":"env.PORT","workspace":%q,"value":"2"`, wsName), "e3"))
@@ -592,12 +600,7 @@ func TestSettingSetSwitchesAMachineAndSetsItsCPULimit(t *testing.T) {
 	}
 	for i, p := range []string{`"key":"on","device":"n2","value":true`, `"key":"on","device":"n2","reset":true`,
 		`"key":"cpu_limit_pct","device":"n2","value":75`, `"key":"cpu_limit_pct","device":"n2","value":50`, `"key":"cpu_limit_pct","device":"n2","reset":true`} {
-		if d := errOf(t, r.settingSet("alice", p, fmt.Sprintf("w%d", i))); d["gate"] != "founder" {
-			t.Errorf("%s: %v", p, d)
-		}
-	}
-	if d := errOf(t, r.settingSet("alice", `"key":"on","device":"n2","value":false`, "w9")); !strings.Contains(fmt.Sprint(d["reason"]), "on=<value> --device n2 --why") {
-		t.Errorf("the ask names the machine: %v", d)
+		asked(t, r.settingSet("alice", p, fmt.Sprintf("w%d", i)))
 	}
 	if d := errOf(t, r.settingSet("alice", `"key":"cpu_limit_pct","device":"n2","value":40`, "b1")); d["code"] != "bad_request" {
 		t.Errorf("a limit it does not take: %v", d)
@@ -689,16 +692,10 @@ func TestAnAccountsValuesAreSettingsTheOwnerSets(t *testing.T) {
 			t.Errorf("accepted %s", bad)
 		}
 	}
-	if res := r.settingSet("alice", `"key":"paused","account":"main","value":true`, "a4a"); !strings.Contains(fmt.Sprint(res["error"]), "--account main --why") {
-		t.Fatalf("an agent paused an account: %v", res)
-	}
+	asked(t, r.settingSet("alice", `"key":"paused","account":"main","value":true`, "a4a"))
 	accepted(t, r.settingSet("", `"key":"paused","account":"main","value":true`, "a4"))
-	if res := r.settingSet("alice", `"key":"paused","account":"main","value":false`, "a5"); !strings.Contains(fmt.Sprint(res["error"]), "only with the owner's OK") {
-		t.Fatalf("an agent resumed an account: %v", res)
-	}
-	if res := r.settingSet("alice", `"key":"paused","account":"main","reset":true`, "a5b"); !strings.Contains(fmt.Sprint(res["error"]), "only with the owner's OK") {
-		t.Fatalf("an agent resumed an account by a reset: %v", res)
-	}
+	asked(t, r.settingSet("alice", `"key":"paused","account":"main","value":false`, "a5"))
+	asked(t, r.settingSet("alice", `"key":"paused","account":"main","reset":true`, "a5b"))
 	accepted(t, r.settingSet("", `"key":"paused","account":"main","reset":true`, "a6"))
 	accepted(t, r.settingSet("", `"key":"label","account":"main","reset":true`, "a7"))
 	accepted(t, r.settingSet("", `"key":"plan_fee","account":"main","reset":true`, "a8"))
@@ -714,17 +711,12 @@ func TestAnAgentsChangeIsAskedAsTheRefusalSaysAndSetByTheFoundersAllow(t *testin
 	t.Parallel()
 	r := newRig(t)
 	accepted(t, r.settingSet("", `"key":"sandbox","agent":"bob","value":true`, "f0"))
-	d := errOf(t, r.settingSet("alice", `"key":"sandbox","agent":"bob","value":false`, "w0"))
-	if msg := fmt.Sprint(d["reason"]); !strings.Contains(msg, "hl propose settings sandbox=<value> --agent bob/lead") {
-		t.Fatalf("the refusal's advice: %v", d)
+	pid := asked(t, r.settingSet("alice", `"key":"sandbox","agent":"bob","value":false`, "w0"))
+	var n int64
+	if _, err := fmt.Sscanf(pid, "%x", &n); err != nil {
+		t.Fatal(err)
 	}
-	m := r.callAs("alice", "proposal.propose", `{"kind":"settings","args":{"agent":"bob","sets":{"sandbox":"off"}},"why":"w","request_id":"p0"}`)
-	res, _ := m["result"].(map[string]any)
-	if res == nil {
-		t.Fatalf("not raised: %v", m)
-	}
-	n, _ := res["proposal"].(float64)
-	v := r.e.ProposalView(fmt.Sprintf("%08x", int64(n)))
+	v := r.e.ProposalView(pid)
 	if v["diff"] != "sandbox: on -> off" {
 		t.Fatalf("the card reads %q", v["diff"])
 	}

@@ -83,6 +83,15 @@ func Register(s *rpc.Server, e *Env) {
 	e.srv = s
 	s.Register("proposal.decide", rpc.Method{Waits: true, Handler: e.decideMethod})
 	s.Register("setting.set", rpc.Method{Waits: true, Handler: e.settingSetMethod}) // a device's value waits for its Mac app
+	s.Ask = e.askCall
+	s.CheckAsk("workspace.set", func(_ *rpc.Conn, params map[string]any) error {
+		_, _, _, _, err := e.workspaceSetParams(params)
+		return err
+	})
+	s.CheckAsk("workspace.delete", func(_ *rpc.Conn, params map[string]any) error {
+		_, err := e.workspaceOf(params)
+		return err
+	})
 	s.Register("proposal.propose", rpc.Method{Handler: e.proposeMethod})
 	s.Register("proposal.apply_now", rpc.Method{Waits: true, Handler: e.applyNowMethod})
 	s.Register("proposal.withdraw", rpc.Method{Waits: true, Handler: e.withdrawMethod}) // behind a held change, which may be closing a session
@@ -508,6 +517,13 @@ func (e *Env) apply(pid string, founder rpc.Caller, note string, tell bool) (boo
 	}
 	if prop.kind() == "secret" { // its values were kept by the owner's answer (proposal.secret_save)
 		ok, said, err := e.secretsSaved(prop)
+		if err != nil {
+			return false, "", err
+		}
+		return e.record(prop, ok, said, note, tell)
+	}
+	if prop.kind() == "call" { // the call an agent asked for, made as the owner
+		ok, said, err := e.applyCall(prop, founder)
 		if err != nil {
 			return false, "", err
 		}

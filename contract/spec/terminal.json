@@ -846,6 +846,7 @@
    },
    "x-role": "owner",
    "x-write": true,
+   "x-asks": "Install {tool}",
    "x-app-write": {
     "kind": "uncached",
     "label": "install tool"

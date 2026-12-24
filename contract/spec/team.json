@@ -31,7 +31,7 @@
      },
      "agent": {
       "type": "string",
-      "description": "What the proposal is about, as the card heads it `<kind> <agent>`: the key of its subject whenever the subject exists. An agent's key for context, retire, run, schedule, secret and settings; the person's key for preferences; the workspace's key for rules. Text only where there is no entity yet: the new agent's name for add, the new workspace's name for team, `machine` for rules about the machine, `<N> changes` for a bundle.",
+      "description": "What the proposal is about, as the card heads it `<kind> <agent>`: the key of its subject whenever the subject exists. An agent's key for context, retire, run, schedule, secret, settings and call (the agent that asked); the person's key for preferences; the workspace's key for rules. Text only where there is no entity yet: the new agent's name for add, the new workspace's name for team, `machine` for rules about the machine, `<N> changes` for a bundle.",
       "x-ref": [
        "agent",
        "person",
@@ -187,7 +187,12 @@
         },
         "agent": {
          "type": "string",
-         "description": "The step's subject as the proposal names it, as Proposal.agent does: an agent's name, or for team the name it sets."
+         "description": "The step's subject as the proposal names it, as Proposal.agent does: an agent's name, or for team the name it sets.",
+         "x-ref": [
+          "agent",
+          "person",
+          "workspace"
+         ]
         },
         "diff": {
          "type": "string",
@@ -234,7 +239,7 @@
      },
      "kind": {
       "type": "string",
-      "description": "What the proposal does: add, retire, rename, team, settings, context, schedule, sandbox (one entry for the agent's sandbox_allow; diff says it in plain words, `reach pypi.org`), rules (kept rules of the workspace whose key `agent` is, or of the machine default when it is `machine`), run (a shell command the founder runs with the approve) or bundle (several changes decided once). Never a bundle's step: hang (a thing the agent wants to hang in its workspace's office, raised by office.change) or preferences (a review of proposed changes to the recipient's kept preferences). An open set: a client draws a word it does not know as text."
+      "description": "What the proposal does: add, retire, rename, team, settings, context, schedule, sandbox (one entry for the agent's sandbox_allow; diff says it in plain words, `reach pypi.org`), rules (kept rules of the workspace whose key `agent` is, or of the machine default when it is `machine`), run (a shell command the founder runs with the approve), call (an agent's call of a write its role may not make, made as the owner with the approve: x-asks) or bundle (several changes decided once). Never a bundle's step: hang (a thing the agent wants to hang in its workspace's office, raised by office.change) or preferences (a review of proposed changes to the recipient's kept preferences). An open set: a client draws a word it does not know as text."
      },
      "run": {
       "type": "object",
@@ -1461,6 +1466,7 @@
    },
    "x-role": "owner",
    "x-write": true,
+   "x-asks": "Invite a person[ as {role}]",
    "x-app-write": {
     "kind": "decided",
     "label": "invite"
@@ -1776,6 +1782,7 @@
    },
    "x-role": "owner",
    "x-write": true,
+   "x-asks": "Make {person} a {role}",
    "x-app-write": {
     "kind": "decided",
     "label": "change role"
@@ -1823,6 +1830,7 @@
    },
    "x-role": "owner",
    "x-write": true,
+   "x-asks": "Remove person {person}",
    "x-app-write": {
     "kind": "decided",
     "label": "remove"
@@ -2142,6 +2150,7 @@
    },
    "x-role": "member",
    "x-write": true,
+   "x-asks": "Disconnect GitHub login {login} on {machine}",
    "x-app-write": {
     "kind": "decided",
     "label": "disconnect GitHub"
@@ -2400,6 +2409,7 @@
    },
    "x-role": "owner",
    "x-write": true,
+   "x-asks": "Change workspace {workspace}[: rename it to {name}][; add folder {add_folder}][; take away folder {remove_folder}]",
    "x-app-write": {
     "kind": "authored",
     "label": "rename workspace"
@@ -2462,6 +2472,7 @@
    },
    "x-role": "owner",
    "x-write": true,
+   "x-asks": "Delete workspace {workspace}",
    "x-app-write": {
     "kind": "decided",
     "label": "delete workspace"
@@ -2586,6 +2597,7 @@
    },
    "x-role": "owner",
    "x-write": true,
+   "x-asks": "Move workspace {workspace} to {machine}",
    "x-app-write": {
     "kind": "decided",
     "label": "move workspace"

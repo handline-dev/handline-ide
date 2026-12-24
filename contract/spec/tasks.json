@@ -6421,6 +6421,7 @@
    },
    "x-role": "owner",
    "x-write": true,
+   "x-asks": "Remove lesson {id}",
    "x-app-write": {
     "kind": "authored",
     "label": "remove a lesson"

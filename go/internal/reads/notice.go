@@ -39,7 +39,7 @@ var needVerb = map[string]string{NeedApproval: "Approve", NeedDecision: "Decide"
 // What a proposal of each kind asks to allow; a kind not here is "a change".
 var allowWhat = map[string]string{"run": "a command", "rules": "a rules change", "context": "a prompt change", "team": "a new workspace",
 	"add": "a team change", "retire": "a team change", "rename": "a team change", "settings": "a settings change",
-	"schedule": "a schedule", "sandbox": "a sandbox change", "secret": "secrets", "hang": "a thing to hang"}
+	"schedule": "a schedule", "sandbox": "a sandbox change", "secret": "secrets", "hang": "a thing to hang", "call": "a change"}
 
 var (
 	noticeFence = regexp.MustCompile("(?s)```.*?(```|$)")

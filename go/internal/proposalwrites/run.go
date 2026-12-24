@@ -186,7 +186,7 @@ func (s *snapshot) drop() { os.RemoveAll(s.dir) }
 func namesOf(items []*Prop) map[string]bool {
 	out := map[string]bool{}
 	for _, it := range items {
-		if it.kind() == "rules" || it.kind() == "hang" {
+		if it.kind() == "rules" || it.kind() == "hang" || it.kind() == "call" {
 			continue // a workspace's, not an agent's: what it changes is the transaction's
 		}
 		out[it.str("agent")] = true

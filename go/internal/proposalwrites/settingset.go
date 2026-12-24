@@ -13,7 +13,6 @@ import (
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/internal/settingsreg"
-	"github.com/handline/handline/go/kit/paths"
 	"github.com/handline/handline/go/protocol/devices"
 	"github.com/handline/handline/go/protocol/rpc"
 	"github.com/handline/handline/go/scheduler/sysres"
@@ -69,8 +68,8 @@ func (e *Env) settingSetMethod(c *rpc.Conn, p map[string]any) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	if err := e.consented(c, d, cur, name, reset); err != nil {
-		return nil, err
+	if c.Caller.Role == "agent" {
+		return e.askSetting(c, p, d, value, reset)
 	}
 	if d.Store() == "app" && cur.Value == nil {
 		machine, _ := db.NodeName(e.DB, target, sysres.MachineName())
@@ -88,30 +87,35 @@ func (e *Env) settingSetMethod(c *rpc.Conn, p map[string]any) (any, error) {
 	return e.settingWrite(c, rid, d, scope, name, target, cur, value)
 }
 
-// consented refuses an agent's change: it asks with a settings proposal, which the owner's Allow, or their comment it names, applies. A
-// person's own change (an owner's, or a member's own machine) is theirs to make.
-func (e *Env) consented(c *rpc.Conn, d settingsreg.Def, cur settingsreg.Item, name string, reset bool) error {
-	if c.Caller.Role != "agent" {
-		return nil
+// askSetting is an agent's change: it is not made, and the call opens a settings proposal, which the owner's Allow applies (or their
+// comment it names, by `hl propose settings --comment`). A person's own change (an owner's, or a member's own machine) is theirs to make.
+func (e *Env) askSetting(c *rpc.Conn, p map[string]any, d settingsreg.Def, value any, reset bool) (any, error) {
+	args := map[string]any{}
+	for k, v := range p {
+		switch k {
+		case "key", "value", "reset", "request_id":
+		default:
+			args[k] = v
+		}
 	}
-	const orComment = " (--comment <id> names the owner's comment on your task that orders it)"
-	if d.Key == "sandbox_allow" {
-		return rpc.Refused("a setting changes only with the owner's OK; ask: hl propose sandbox <kind> [<value>] --why \"...\""+orComment, "founder", "")
-	}
-	ask := "hl propose settings " + d.Key + "=<value>"
+	why := "Set " + d.Key + " to " + settingsreg.TextOf(value)
 	if reset {
-		ask = "hl propose settings --reset " + d.Key
+		args["resets"] = []any{d.Key}
+		why = "Put " + d.Key + " back to its default"
+	} else {
+		args["sets"] = map[string]any{d.Key: settingsreg.TextOf(value)}
 	}
-	if cur.Scope != settingsreg.Cluster {
-		if name == "" {
-			name = cur.Target // a device named by none: this machine's node id
-		}
-		if ws, n, err := paths.AgentNamed(e.DB, name); err == nil && n != "" && cur.Scope == settingsreg.Agent { // a key: hl takes the name
-			name = ws + "/" + n
-		}
-		ask += " --" + cur.Scope + " " + cmp.Or(name, "<name>")
+	prop, problem, err := e.settingsDraft(c.Caller.Actor(), args, why, nil)
+	if err != nil {
+		return nil, err
 	}
-	return rpc.Refused(fmt.Sprintf("a setting changes only with the owner's OK; ask: %s --why \"...\"%s", ask, orComment), "founder", "")
+	if problem != "" {
+		return refuse("%s", problem)
+	}
+	if err := e.writeDown(c, prop); err != nil {
+		return nil, err
+	}
+	return e.askedReply(c, prop, why)
 }
 
 // settingWrite writes value (nil: back to the default) where d is kept, through the write that keeps it.

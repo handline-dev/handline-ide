@@ -514,9 +514,9 @@
    ]
   },
   {
-   "name": "account.remove.is_refused_to_an_agent_session",
+   "name": "account.remove.an_agent_session_asks_the_owner",
    "spec": "account.remove",
-   "about": "Below the method's role: refused, gate role, nothing removed.",
+   "about": "Below the method's role but asked for: kept as a proposal for the owner, accepted false, nothing removed.",
    "as": "agent",
    "steps": [
     {
@@ -542,12 +542,8 @@
        "request_id": "conf-w2-12"
       }
      },
-     "error": {
-      "code": -32002,
-      "data": {
-       "code": "refused",
-       "gate": "role"
-      }
+     "result": {
+      "accepted": false
      }
     }
    ]

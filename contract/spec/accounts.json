@@ -2696,6 +2696,7 @@
    },
    "x-role": "member",
    "x-write": true,
+   "x-asks": "Remove account @{account}",
    "x-app-write": {
     "kind": "decided",
     "label": "remove"
