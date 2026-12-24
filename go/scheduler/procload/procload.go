@@ -128,6 +128,8 @@ type Tracker struct {
 	Disk func(path string) (free, total int64, err error)
 	// Kill sends SIGTERM to a process for StopServer; nil does it for real.
 	Kill func(pid int) error
+	// Group is the process group a process leads, 0 when it leads none or cannot be read; nil asks the system.
+	Group func(pid int) int
 	// Self is the daemon's process; 0 is this one.
 	Self int
 	// Interval is how often Run samples; zero is Every. A test shortens it.

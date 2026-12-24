@@ -21,6 +21,7 @@ func (c *fakeChat) Idle(string) (bool, bool) {
 }
 func (c *fakeChat) Background(string) (string, bool) { return c.running, c.state != "" }
 func (c *fakeChat) AtLimit(string) bool              { return c.limit }
+func (c *fakeChat) StopTask(string, string) error { return nil }
 func (c *fakeChat) StopBackground(_ string, ids []string) (int, error) {
 	c.stops++
 	return 1 + len(ids), nil

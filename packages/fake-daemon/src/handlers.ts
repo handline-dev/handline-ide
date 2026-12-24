@@ -1,5 +1,5 @@
 // The methods that act on a session, its input and its terminal, one function each.
-import type { Actor, Caller, Notifications, Role, Timestamp } from '@handline/contract';
+import type { Actor, Caller, Methods, Notifications, Role, Timestamp } from '@handline/contract';
 import { badRequest, Failure, invalidParams, refused } from '#src/errors.ts';
 import type { Script } from '#src/script.ts';
 import { coded, snapshotOf } from '#src/bytes.ts';
@@ -182,8 +182,8 @@ const BASE: Record<string, (h: Call) => unknown> = {
     const s = agent();
     const job = listedJobs(s).find((j) => j.id === p.job);
     if (!job) throw new Failure('not_found', `<@${s.fx.name}> runs no background job ${String(p.job)}`);
-    if (job.type !== 'shell') throw new Failure('refused', `${job.name} is no shell: only agent.jobs.stop stops it`, { gate: 'type' });
-    s.jobs = listedJobs(s).filter((j) => j !== job);
+    if (!job.stoppable) throw new Failure('refused', `${job.name} cannot be stopped alone: agent.jobs.stop stops all`, { gate: 'state' });
+    s.jobs = listedJobs(s).filter((j) => j.id !== job.id);
     return script.accepted(`<@${s.fx.name}>: ${job.name} stopped`);
   },
   'agent.server.stop': ({ p, script, agent }) => {
@@ -381,13 +381,16 @@ const BASE: Record<string, (h: Call) => unknown> = {
 export const HANDLERS = withStructured(BASE);
 
 /** agent.jobs as the daemon reads it: the view's background list, what the chip counts, unless a test or a stop set them. */
-function listedJobs(s: Session): NonNullable<Session['jobs']> {
-  if (s.jobs) return s.jobs;
+function listedJobs(s: Session): Methods['agent.jobs']['result']['jobs'] {
+  if (s.jobs) return s.jobs.map((j) => ({ command: null, stoppable: j.type === 'shell', server: null, ...j }));
   return (s.fx.view?.background ?? []).map((j) => ({
     id: j.id ?? '',
     type: j.kind,
     name: j.label,
     started: Math.floor(Date.parse(j.since) / 1000),
     output: j.kind === 'shell' ? [] : null,
+    command: null,
+    stoppable: j.kind !== 'subagent' && j.id !== undefined,
+    server: j.server ?? null,
   }));
 }

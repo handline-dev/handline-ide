@@ -4,15 +4,19 @@ import (
 	"cmp"
 	"slices"
 	"sort"
+	"strings"
 	"time"
 
+	"github.com/handline/handline/go/agentctl/agent/claudecode/turns"
 	"github.com/handline/handline/go/agentctl/term"
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/states"
 	"github.com/handline/handline/go/data/team"
+	"github.com/handline/handline/go/data/workrows"
 	"github.com/handline/handline/go/internal/agentview"
 	"github.com/handline/handline/go/internal/nodes"
 	"github.com/handline/handline/go/internal/prompts"
+	"github.com/handline/handline/go/internal/sessionrpc"
 	"github.com/handline/handline/go/kit/paths"
 	"github.com/handline/handline/go/scheduler/lifecycle"
 	"github.com/handline/handline/go/scheduler/procload"
@@ -113,7 +117,8 @@ func (p *Parts) agentView(cfg Config, terminals bool, tu tickUsage) *agentview.E
 		LimitDialogOwned: func(agent string) bool {
 			return p.limitDialogOwned(agent, tu, nowOf(cfg.Now)().Unix())
 		},
-		Jobs: func(agent string, now int64) []agentview.Job { return p.backgroundJobs(home, agent, now) },
+		Jobs:       func(agent string, now int64) []agentview.Job { return p.backgroundJobs(home, agent, now) },
+		ServerJobs: p.serverJobs,
 		Subagents: func(agent string, now int64) string {
 			if n := lc.Env.SubagentsRunning(agent, now); n > 0 {
 				return supervisor.Subagents(n)
@@ -147,10 +152,26 @@ func (p *Parts) backgroundJobs(home, agent string, now int64) []agentview.Job {
 			jobs = append(jobs, agentview.Job{Kind: "shell", ID: j.Job, Label: j.Label(), Since: j.Started})
 		}
 	}
+	var running []turns.Job // what its last Stop listed: the ids of its subagents and monitors
+	if p.turns != nil {
+		running = p.turns.Running(agent)
+	}
+	from, _ := workrows.BgJobsSince(p.db, agent)
 	subs, _ := db.RunningSubagents(p.db, agent, time.Unix(now, 0))
 	for _, s := range subs {
 		fg := !s.Background
-		jobs = append(jobs, agentview.Job{Kind: "subagent", Label: s.Label(), Since: s.At, Foreground: &fg})
+		job := agentview.Job{Kind: "subagent", Label: s.Label(), Since: s.At, Foreground: &fg}
+		if i := slices.IndexFunc(running, func(r turns.Job) bool { return r.Type == "subagent" && r.Name == "subagent: "+job.Label }); i >= 0 {
+			job.ID = running[i].ID // the call names no id: a listed subagent of the same description is the one
+			running = slices.Delete(running, i, i+1)
+		}
+		jobs = append(jobs, job)
+	}
+	for _, r := range running {
+		if r.Type == "monitor" && r.ID != "" {
+			jobs = append(jobs, agentview.Job{Kind: "monitor", ID: r.ID, Label: session.CutLine(strings.TrimPrefix(r.Name, "monitor: "), session.CommandWidth),
+				Since: db.BgJobStarted(p.db, agent, from, r.ID)})
+		}
 	}
 	sort.SliceStable(jobs, func(i, j int) bool { return jobs[i].Since < jobs[j].Since })
 	return jobs
@@ -243,4 +264,26 @@ func awayOf(n *nodes.Registry) func(agent string) (string, int64) {
 		machine, since := n.Away(agent)
 		return machine, since.Unix()
 	}
+}
+
+// serverJobs is agentview.Env.ServerJobs: which listed shell job runs each server, read from the agent's terminal's processes.
+func (p *Parts) serverJobs(agent string, jobs []agentview.Job, servers []procload.Server) map[int]string {
+	handle, err := db.Terminal(p.db, agent)
+	if err != nil || handle == "" {
+		return nil
+	}
+	var shells []sessionrpc.RunningJob
+	for _, j := range jobs {
+		if j.Kind == "shell" && j.ID != "" {
+			shells = append(shells, sessionrpc.RunningJob{ID: j.ID, Type: j.Kind, Name: j.Label})
+		}
+	}
+	pids := map[int]int{}
+	for _, s := range servers {
+		pids[s.Port] = s.PID
+	}
+	if len(shells) == 0 {
+		return nil
+	}
+	return sessionrpc.ServerJobs(p.db, agent, p.panePid(handle), shells, pids)
 }

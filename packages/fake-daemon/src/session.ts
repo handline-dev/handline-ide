@@ -78,7 +78,9 @@ export interface Session {
   strip?: Partial<Methods['agent.strip']['result']>; // what a test sets over the numbers agent.strip answers
   handle?: string; // a shell shell.open started: its terminal handle, with no agent session behind it
   received: { kind: 'text' | 'key'; value: string; actor: string }[]; // what reached the terminal
-  jobs?: Methods['agent.jobs']['result']['jobs']; // agent.jobs's, a test sets them; none by default
+  // agent.jobs's, a test sets them; none by default. command, stoppable and server are what a shell has unless a test says.
+  jobs?: (Omit<Methods['agent.jobs']['result']['jobs'][number], 'command' | 'stoppable' | 'server'> &
+    Partial<Pick<Methods['agent.jobs']['result']['jobs'][number], 'command' | 'stoppable' | 'server'>>)[];
   renamed?: string; // the name agent.rename gave it; its key stays
   run?: TerminalRun; // the command run this window was opened for; none for a plain shell or an agent's terminal
 }

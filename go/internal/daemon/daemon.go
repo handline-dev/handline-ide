@@ -74,6 +74,7 @@ import (
 	"github.com/handline/handline/go/scheduler/runs"
 	"github.com/handline/handline/go/scheduler/schedules"
 	"github.com/handline/handline/go/taskboard/attachments"
+	"github.com/handline/handline/go/taskboard/handoff"
 	"github.com/handline/handline/go/taskboard/landok"
 	"github.com/handline/handline/go/taskboard/supervisor"
 	"github.com/handline/handline/go/taskboard/taskwrites"
@@ -588,6 +589,17 @@ func (d *Daemon) typing() *sessionrpc.Env {
 	t.Chat = chatterm.New(d.cfg.Home, t, d.cfg.ChatPort, func(h string) string { a, _ := dbpkg.AgentOfTerminal(d.db, h); return a }, nil)
 	env := &sessionrpc.Env{DB: d.db, Home: d.cfg.Home, Holds: d.holds, Term: t, Marker: d.tchan.Marker,
 		Wall: func(agent string) string { why, _ := d.env().WallReason(d.db, agent, nil); return why }}
+	env.Transcript = func(agent string) string {
+		row, err := dbpkg.GetAgentState(d.db, agent)
+		if err != nil || row == nil {
+			return ""
+		}
+		session := row.ResumeSession.String
+		if session == "" {
+			session, _ = dbpkg.LiveChatSession(d.db, agent)
+		}
+		return (&handoff.Env{Home: d.cfg.Home}).FindTranscript(session, row.Account.String)
+	}
 	if d.cfg.Turns != nil {
 		t.Turns = d.cfg.Turns
 		env.Turns = d.cfg.Turns

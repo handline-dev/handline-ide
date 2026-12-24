@@ -66,6 +66,8 @@ type Env struct {
 	Turns TurnEnder
 	// Running is the background work the agent's last Stop listed (turns.Tracker.Running); nil lists none.
 	Running func(agent string) []RunningJob
+	// Transcript is the path of the transcript of the agent's session, "" when there is none; nil finds none.
+	Transcript func(agent string) string
 	// Marker tells whoever watches the agent's terminal that a control call happened (termchan.Env.Marker); nil tells no one.
 	Marker func(agent, kind string, actor map[string]any, text string)
 	Now    func() time.Time

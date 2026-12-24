@@ -1354,7 +1354,7 @@
      },
      "id": {
       "type": "string",
-      "description": "A shell's job id, the one agent.job.stop takes; absent for other work and for a shell whose id was not recorded."
+      "description": "The id the work is stopped by (agent.job.stop): a shell's job id, a monitor's task id, a subagent's agent id; absent for work whose id was not recorded or told apart."
      },
      "label": {
       "type": "string",
@@ -1368,6 +1368,12 @@
      "foreground": {
       "type": "boolean",
       "description": "Subagents only: true while the agent's turn waits on it, false when it runs in the background."
+     },
+     "server": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 65535,
+      "description": "The port of the AgentServer this shell runs (its process is in the shell's process group). The server's row is where it shows and stops, so a view that counts running work leaves it out; absent when it runs none."
      }
     },
     "required": [
@@ -1406,6 +1412,10 @@
      "page": {
       "type": "boolean",
       "description": "The listener answered GET / over loopback with a 2xx or 3xx status and text/html when it appeared."
+     },
+     "job": {
+      "type": "string",
+      "description": "The id of the listed shell job whose process group holds this server's process (BackgroundJob.server is its port); absent when no job does."
      }
     },
     "required": [
@@ -1424,7 +1434,7 @@
     "properties": {
      "id": {
       "type": "string",
-      "description": "A shell's job id, the one agent.job.stop takes; \"\" for other work and for a shell whose id was not recorded."
+      "description": "BackgroundJob.id; \"\" for work whose id was not recorded or told apart."
      },
      "type": {
       "type": "string",
@@ -1464,6 +1474,32 @@
        }
       ],
       "description": "A shell's last 5 output lines that are not blank, each at most 200 characters; [] when its output file cannot be read; null for a job that is no shell."
+     },
+     "command": {
+      "oneOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "The full command, read on demand from the session's transcript and never stored (BackgroundJob.label is cut and stored): a shell's or monitor's command, a subagent's prompt's first line; null when the transcript does not name it."
+     },
+     "stoppable": {
+      "type": "boolean",
+      "description": "Whether agent.job.stop can end it now: a shell whose output file is recorded, a monitor, a subagent of a Chat session that has an id. A subagent of a terminal session is not: Claude Code's terminal has no verified key that stops one."
+     },
+     "server": {
+      "oneOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "BackgroundJob.server."
      }
     },
     "required": [
@@ -1471,7 +1507,10 @@
      "type",
      "name",
      "started",
-     "output"
+     "output",
+     "command",
+     "stoppable",
+     "server"
     ],
     "additionalProperties": false
    },
@@ -3062,12 +3101,12 @@
      "$ref": "#/components/errors/not_found"
     }
    ],
-   "description": "Read on demand (it reads each shell's output file): the same work AgentView.background lists, during a turn too, less a shell whose output nothing writes any more (stopped, or ended since).",
+   "description": "Read on demand (it reads each shell's output file and the session's transcript): the same work AgentView.background lists, during a turn too, less a shell whose output nothing writes any more (stopped, or ended since). A job that runs a server has server set; the server's row shows it.",
    "x-gates": []
   },
   {
    "name": "agent.job.stop",
-   "summary": "Stop one background shell of the agent's, during a turn too. On another person's agent it acts on the caller's own seat of it (a person's own, or for an agent the seat of the person it acts for), which serves them on their accounts.",
+   "summary": "Stop one piece of the agent's background work, during a turn too. On another person's agent it acts on the caller's own seat of it (a person's own, or for an agent the seat of the person it acts for), which serves them on their accounts.",
    "paramStructure": "by-name",
    "params": [
     {
@@ -3124,7 +3163,7 @@
     "terminal_lock",
     "input_holder"
    ],
-   "description": "Sends SIGTERM to the background shell's process group: the group of its own, under the agent's CLI, whose processes write the job's output file (fd 1 or 2). Never the CLI's group, one shared with what is above it, or the daemon's. Refused, gate type, for a job that is no shell (agent.jobs.stop stops those), and gate state when its output file is not recorded, its terminal's processes cannot be read on this machine, or no such group writes the file (it may have ended). terminal_lock and input_holder as session.interrupt."
+   "description": "Ends one job agent.jobs lists. A shell: SIGTERM to its process group (the group of its own, under the agent's CLI, whose processes write its output file, fd 1 or 2). A monitor, whose output no file holds: SIGTERM to the one group of its own under the CLI whose process has the monitor's command in its command line. Never the CLI's group, one shared with what is above it, or the daemon's. A subagent of a Chat session: asked on its stream by its id. Refused, gate state, for a shell whose output file is not recorded, a monitor whose command is not in the transcript or whose process is not found (it may have ended) or is not the only one, a subagent with no id, a subagent of a terminal session (no key stops one; agent.jobs.stop stops all), and when its terminal's processes cannot be read on this machine. terminal_lock and input_holder as session.interrupt."
   },
   {
    "name": "agent.jobs.stop",
@@ -3238,7 +3277,7 @@
     "role",
     "state"
    ],
-   "description": "Sends SIGTERM to the process (or processes) the machine's last read of its sockets lists as the agent's server on that port, if it is still the very process that listened (same pid and start). Never another program's on the port, and never the agent's session. not_found when the agent lists no server on the port (it may have ended), and when its machine is offline gate state. The agent's view drops the server once the machine reads its sockets again: at once on this machine, within a heartbeat on another."
+   "description": "Sends SIGTERM to the process (or processes) the machine's last read of its sockets lists as the agent's server on that port, if it is still the very process that listened (same pid and start), and to its whole process group when it leads one, so its workers go with it. Never another program's on the port, and never the agent's session. not_found when the agent lists no server on the port (it may have ended), and when its machine is offline gate state. The agent's view drops the server once the machine reads its sockets again: at once on this machine, within a heartbeat on another."
   },
   {
    "name": "session.interrupt",

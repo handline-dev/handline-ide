@@ -96,6 +96,14 @@ func (c chatTerm) StopBackground(handle string, ids []string) (int, error) {
 	return p.StopBackground(c.agent(handle), ids)
 }
 
+func (c chatTerm) StopTask(handle, id string) error {
+	p := c.stream()
+	if p == nil {
+		return errors.New("the session's stream is not read yet")
+	}
+	return p.StopTask(c.agent(handle), id)
+}
+
 func (c chatTerm) agent(handle string) string {
 	if _, _, ok := term.OnRunner(handle); ok {
 		if c.onRunner == nil {

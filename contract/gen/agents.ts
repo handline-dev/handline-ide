@@ -361,7 +361,7 @@ export type AccessChanged = {
 export type BackgroundJob = {
   /** shell: a command run in the background; monitor: a Monitor tool watch; subagent: an Agent tool call. */
   kind: "shell" | "monitor" | "subagent";
-  /** A shell's job id, the one agent.job.stop takes; absent for other work and for a shell whose id was not recorded. */
+  /** The id the work is stopped by (agent.job.stop): a shell's job id, a monitor's task id, a subagent's agent id; absent for work whose id was not recorded or told apart. */
   id?: string;
   /** What it is, in at most 100 characters: the call's description, else a shell's command, else, for a subagent, its subagent_type. */
   label: string;
@@ -369,6 +369,8 @@ export type BackgroundJob = {
   since: Timestamp;
   /** Subagents only: true while the agent's turn waits on it, false when it runs in the background. */
   foreground?: boolean;
+  /** The port of the AgentServer this shell runs (its process is in the shell's process group). The server's row is where it shows and stops, so a view that counts running work leaves it out; absent when it runs none. */
+  server?: number;
 };
 
 /** One TCP port a process of an agent listens on. */
@@ -384,11 +386,13 @@ export type AgentServer = {
   since: Timestamp;
   /** The listener answered GET / over loopback with a 2xx or 3xx status and text/html when it appeared. */
   page: boolean;
+  /** The id of the listed shell job whose process group holds this server's process (BackgroundJob.server is its port); absent when no job does. */
+  job?: string;
 };
 
 /** One piece of work behind the agent's prompt, as its view lists it (AgentView.background). */
 export type AgentJob = {
-  /** A shell's job id, the one agent.job.stop takes; "" for other work and for a shell whose id was not recorded. */
+  /** BackgroundJob.id; "" for work whose id was not recorded or told apart. */
   id: string;
   /** BackgroundJob.kind. */
   type: "shell" | "monitor" | "subagent";
@@ -398,6 +402,12 @@ export type AgentJob = {
   started: number | null;
   /** A shell's last 5 output lines that are not blank, each at most 200 characters; [] when its output file cannot be read; null for a job that is no shell. */
   output: string[] | null;
+  /** The full command, read on demand from the session's transcript and never stored (BackgroundJob.label is cut and stored): a shell's or monitor's command, a subagent's prompt's first line; null when the transcript does not name it. */
+  command: string | null;
+  /** Whether agent.job.stop can end it now: a shell whose output file is recorded, a monitor, a subagent of a Chat session that has an id. A subagent of a terminal session is not: Claude Code's terminal has no verified key that stops one. */
+  stoppable: boolean;
+  /** BackgroundJob.server. */
+  server: number | null;
 };
 
 /** An exact Bash command the founder always allows an agent (x-access), kept where no agent can write it: each fresh session of the agent, and of its temps, starts with it allowed. */

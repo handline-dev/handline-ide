@@ -661,6 +661,22 @@ func (p *Port) Limit(a string) agent.Limit {
 	return p.peek(a).limit
 }
 
+// StopTask asks the session to stop the one piece of background work id; an error when its stream lists work and not that.
+func (p *Port) StopTask(a, id string) error {
+	c := p.Chat(a)
+	if c == nil {
+		return errors.New(a + " does not run in Chat mode")
+	}
+	if tasks, known := p.Background(a); known && !slices.ContainsFunc(tasks, func(t agent.Task) bool { return t.ID == id }) {
+		return errors.New("its stream does not list " + id + " (it may have ended)")
+	}
+	line := c.StopTaskLine(fmt.Sprintf("hl_stop_%d", time.Now().UnixNano()), id)
+	if len(line) == 0 {
+		return errors.New("this session cannot stop one piece of its background work")
+	}
+	return p.write(p.Socket(a), line)
+}
+
 // StopBackground asks the session to stop each piece of background work it listed, or while it has listed none, each of ids; n is how
 // many were asked.
 func (p *Port) StopBackground(a string, ids []string) (n int, err error) {

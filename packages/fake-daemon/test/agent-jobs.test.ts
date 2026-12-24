@@ -5,14 +5,14 @@ import { setup } from '#src/helpers.ts';
 
 const A = 'handline.term-build';
 
-test('agent.jobs lists what a test set; a shell stops alone, another job only with all of them', async () => {
+test('agent.jobs lists what a test set; a job that is stoppable stops alone, another only with all of them', async () => {
   const { client, daemon } = setup();
   await client.start();
   await client.startSession(A);
   const s = daemon.sessions.get(A)!;
   s.jobs = [
     { id: 'b1', type: 'shell', name: 'shell: build', started: 10, output: ['ok'] },
-    { id: 'a1', type: 'monitor', name: 'watch', started: null, output: null },
+    { id: 'a1', type: 'subagent', name: 'review', started: null, output: null },
   ];
   const listed = await client.call('agent.jobs', { agent: A });
   assert.deepEqual(
@@ -22,7 +22,7 @@ test('agent.jobs lists what a test set; a shell stops alone, another job only wi
   assert.equal(listed.stop_all, true);
   await assert.rejects(
     client.call('agent.job.stop', { agent: A, job: 'a1', request_id: 'aj-1' }),
-    (e: RpcError) => e.code === 'refused' && e.gate === 'type',
+    (e: RpcError) => e.code === 'refused' && e.gate === 'state',
   );
   await client.call('agent.job.stop', { agent: A, job: 'b1', request_id: 'aj-2' });
   assert.deepEqual(

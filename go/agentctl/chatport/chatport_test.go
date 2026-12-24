@@ -311,6 +311,12 @@ func TestTheStreamSaysTheTurnTheBackgroundWorkAndTheLimit(t *testing.T) {
 	if l := p.Limit("a"); !l.Blocked || l.Window != "five_hour" || l.ResetsAt != 99 {
 		t.Fatal(l)
 	}
+	if err := p.StopTask("a", "nothing-of-its-own"); err == nil {
+		t.Fatal("asked to stop a piece its stream does not list")
+	}
+	if err := p.StopTask("a", tasks[1].ID); err != nil {
+		t.Fatal(err)
+	}
 	if n, err := p.StopBackground("a", []string{"from-hooks"}); n != 2 || err != nil {
 		t.Fatal(n, err)
 	}

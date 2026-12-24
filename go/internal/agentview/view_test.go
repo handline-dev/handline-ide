@@ -779,6 +779,35 @@ func TestAnAgentsViewListsTheServersItsProcessesListenOn(t *testing.T) {
 	}
 }
 
+func TestAServerIsShownOnceAndMarksTheJobThatRunsIt(t *testing.T) {
+	r := newRig(t, "web")
+	r.state(t, "web", states.Idle, "")
+	r.env.Servers = func(string) []procload.Server {
+		return []procload.Server{{PID: 7, Port: 5173, Addr: "127.0.0.1", Command: "node vite", Since: 4000}, {PID: 8, Port: 9000, Addr: "::1", Command: "x", Since: 4000}}
+	}
+	r.env.Jobs = func(string, int64) []Job {
+		return []Job{{Kind: "shell", ID: "b1", Label: "npm run dev", Since: 3000}, {Kind: "shell", ID: "b2", Label: "sleep 9", Since: 3001}}
+	}
+	r.env.ServerJobs = func(_ string, jobs []Job, servers []procload.Server) map[int]string {
+		if len(jobs) != 2 || len(servers) != 2 {
+			t.Fatalf("jobs %v servers %v", jobs, servers)
+		}
+		return map[int]string{5173: "b1"}
+	}
+	if err := r.env.Refresh(); err != nil {
+		t.Fatal(err)
+	}
+	v := r.stored(t, "web")
+	servers, _ := json.Marshal(v["servers"])
+	jobs, _ := json.Marshal(v["background"])
+	if !strings.Contains(string(servers), `"job":"b1"`) || strings.Count(string(servers), `"job"`) != 1 {
+		t.Fatalf("servers %s", servers)
+	}
+	if !strings.Contains(string(jobs), `"id":"b1","kind":"shell","label":"npm run dev","server":5173`) || strings.Count(string(jobs), `"server"`) != 1 {
+		t.Fatalf("jobs %s", jobs)
+	}
+}
+
 func TestAnAgentsViewListsItsOpenScreensAndWhetherEachIsInUse(t *testing.T) {
 	r := newRig(t, "web", "none")
 	r.state(t, "web", states.Idle, "")

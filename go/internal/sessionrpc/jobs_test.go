@@ -104,7 +104,7 @@ func TestAgentJobsListsTheViewsWorkWithAShellsLastLines(t *testing.T) {
 // The job's group is the nearest one of its own, under the agent's CLI, among the processes holding its output: never the CLI's,
 // which reads that file too, never one shared with what is above it.
 func TestTheJobsGroupIsItsOwnBelowTheCLI(t *testing.T) {
-	procs := []proc{{1, 0, 1, 0}, {10, 1, 10, 0}, {20, 10, 20, 0}, {21, 20, 20, 0}, {30, 10, 10, 0}, {40, 99, 40, 0}}
+	procs := []proc{{1, 0, 1, 0, ""}, {10, 1, 10, 0, ""}, {20, 10, 20, 0, ""}, {21, 20, 20, 0, ""}, {30, 10, 10, 0, ""}, {40, 99, 40, 0, ""}}
 	for _, c := range []struct {
 		open []int
 		want int
@@ -150,8 +150,108 @@ func TestStopOneShellEndsItAndNothingAbove(t *testing.T) {
 		t.Fatalf("an ended job: %v", res)
 	}
 	viewLists(t, r, `[{"kind":"monitor","id":"m1","label":"watch","since":"1970-01-01T00:01:00Z"}]`)
-	if g := refused(c.call("agent.job.stop", map[string]any{"agent": "ann", "job": "m1", "request_id": rid("s3")})); g != "type" {
-		t.Fatalf("no shell: gate %q", g)
+	if g := refused(c.call("agent.job.stop", map[string]any{"agent": "ann", "job": "m1", "request_id": rid("s3")})); g != "state" {
+		t.Fatalf("a monitor whose command is not in the transcript: gate %q", g)
+	}
+}
+
+// transcriptOf writes a session transcript of the lines and has the env read it.
+func transcriptOf(t *testing.T, r *rig, lines ...string) {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "session.jsonl")
+	if err := os.WriteFile(path, []byte(strings.Join(lines, "\n")+"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	r.e.Transcript = func(string) string { return path }
+}
+
+const monitorCall = `{"type":"assistant","message":{"content":[{"type":"tool_use","id":"toolu_m","name":"Monitor","input":{"command":"%s","description":"watch"}}]}}`
+const monitorResult = `{"type":"user","timestamp":"1970-01-01T00:01:30.000Z","message":{"content":[{"tool_use_id":"toolu_m","type":"tool_result"}]},"toolUseResult":{"taskId":"m1"}}`
+const subagentResult = `{"type":"user","timestamp":"1970-01-01T00:01:40.000Z","message":{"content":[{"tool_use_id":"toolu_a","type":"tool_result"}]},"toolUseResult":{"agentId":"a1","prompt":"Review the diff\nand report"}}`
+
+// agent.jobs gives each row its full command from the transcript, never stored, whether it can be stopped, and the server it runs.
+func TestAgentJobsGivesTheCommandFromTheTranscriptAndWhatCanBeStopped(t *testing.T) {
+	r, _, c := jobsRig(t, nil)
+	transcriptOf(t, r, fmt.Sprintf(monitorCall, "tail -f x | grep ERR"), monitorResult, subagentResult)
+	viewLists(t, r, `[{"kind":"monitor","id":"m1","label":"watch","since":"1970-01-01T00:01:00Z"},`+
+		`{"kind":"subagent","id":"a1","label":"review","since":"1970-01-01T00:01:10Z"},`+
+		`{"kind":"subagent","label":"other","since":"1970-01-01T00:01:20Z"}]`)
+	rows := result(t, c.call("agent.jobs", map[string]any{"agent": "ann"}))["jobs"].([]any)
+	mon, sub, none := rows[0].(map[string]any), rows[1].(map[string]any), rows[2].(map[string]any)
+	if mon["command"] != "tail -f x | grep ERR" || mon["stoppable"] != true || mon["started"] != float64(90) {
+		t.Fatalf("monitor: %v", mon)
+	}
+	if sub["command"] != "Review the diff" || sub["stoppable"] != false || none["command"] != nil || none["stoppable"] != false {
+		t.Fatalf("subagents (a terminal session stops none): %v %v", sub, none)
+	}
+	r.e.Term.Chat = &headlessChat{}
+	rows = result(t, c.call("agent.jobs", map[string]any{"agent": "ann"}))["jobs"].([]any)
+	if rows[1].(map[string]any)["stoppable"] != true || rows[2].(map[string]any)["stoppable"] != false {
+		t.Fatalf("a Chat session stops the one with an id: %v", rows)
+	}
+}
+
+// A Chat session's subagent is stopped by its id on the stream; a terminal's is refused, with nothing typed.
+func TestStopASubagentByItsIDOnAChatStreamAndRefuseItInATerminal(t *testing.T) {
+	r, h, c := jobsRig(t, nil)
+	viewLists(t, r, `[{"kind":"subagent","id":"a1","label":"review","since":"1970-01-01T00:01:10Z"}]`)
+	if g := refused(c.call("agent.job.stop", map[string]any{"agent": "ann", "job": "a1", "request_id": rid("sa1")})); g != "state" || len(h.sent) != 0 {
+		t.Fatalf("terminal: gate %q, sent %q", g, h.sent)
+	}
+	chat := &headlessChat{}
+	r.e.Term.Chat = chat
+	result(t, c.call("agent.job.stop", map[string]any{"agent": "ann", "job": "a1", "request_id": rid("sa2")}))
+	if chat.task != "a1" || chat.stops != 0 {
+		t.Fatalf("task %q, stops %d", chat.task, chat.stops)
+	}
+}
+
+// A monitor's process has no output file: its group is the one under the CLI whose command line holds its command.
+func TestStopAMonitorEndsTheGroupWhoseCommandLineHoldsItsCommand(t *testing.T) {
+	command := fmt.Sprintf(": hl-monitor-%d; sleep 300", os.Getpid())
+	cli := start(t, "python3", "-c", fmt.Sprintf(`import subprocess, time; subprocess.Popen(["sh", "-c", "eval '" + %q + "'"], start_new_session=True); time.sleep(300)`, command))
+	r, _, c := jobsRig(t, nil)
+	transcriptOf(t, r, fmt.Sprintf(monitorCall, command), monitorResult)
+	viewLists(t, r, `[{"kind":"monitor","id":"m1","label":"watch","since":"1970-01-01T00:01:00Z"}]`)
+	for end := time.Now().Add(5 * time.Second); ; time.Sleep(20 * time.Millisecond) {
+		if procs, err := processTable(); err == nil {
+			if _, err := monitorGroup(procs, os.Getpid(), command); err == nil {
+				break
+			}
+		}
+		if time.Now().After(end) {
+			t.Fatal("the monitor never started")
+		}
+	}
+	result(t, c.call("agent.job.stop", map[string]any{"agent": "ann", "job": "m1", "request_id": rid("m-stop")}))
+	for end := time.Now().Add(5 * time.Second); ; time.Sleep(20 * time.Millisecond) {
+		procs, _ := processTable()
+		if _, err := monitorGroup(procs, os.Getpid(), command); err != nil {
+			break
+		}
+		if time.Now().After(end) {
+			t.Fatal("the monitor still runs")
+		}
+	}
+	if err := cli.Process.Signal(syscall.Signal(0)); err != nil {
+		t.Fatalf("the CLI above it was stopped too: %v", err)
+	}
+}
+
+// Two groups with the command, or one at the CLI's level, are not told apart: refused rather than end another's.
+func TestMonitorGroupRefusesWhatItCannotTellApart(t *testing.T) {
+	procs := []proc{{1, 0, 1, 0, "zsh"}, {10, 1, 10, 0, "claude"}, {20, 10, 20, 0, "sh -c eval 'watch it'"}, {30, 10, 30, 0, "sh -c eval 'watch it'"}, {40, 10, 40, 0, "sh -c eval 'watch it now'"}, {50, 20, 20, 0, "sleep"}}
+	if _, err := monitorGroup(procs, 1, "watch it"); err == nil {
+		t.Fatal("two groups ran the command")
+	}
+	if g, err := monitorGroup(procs[:3], 1, "watch it"); g != 20 || err != nil {
+		t.Fatalf("group %d, %v", g, err)
+	}
+	if _, err := monitorGroup(procs, 1, "nothing like it"); err == nil {
+		t.Fatal("no process holds it")
+	}
+	if g, err := monitorGroup([]proc{{1, 0, 1, 0, ""}, {10, 1, 10, 0, "echo 'it''s' fine"}, {20, 10, 20, 0, "sh -c eval 'echo '\\''it'\\''s'\\'' fine' < /dev/null"}}, 1, "echo 'it's' fine"); g != 20 || err != nil {
+		t.Fatalf("quotes: group %d, %v", g, err)
 	}
 }
 
@@ -181,8 +281,33 @@ time.sleep(300)`
 	if got := JobsCPU(r.e.DB, r.ann, 0, jobs); len(got) != 0 {
 		t.Fatalf("no terminal to look under: %v", got)
 	}
-	if got := groupCPU([]proc{{1, 0, 1, 5}, {2, 1, 2, 1.5}, {3, 2, 2, 2}}, 2); got != 3.5 {
+	if got := groupCPU([]proc{{1, 0, 1, 5, ""}, {2, 1, 2, 1.5, ""}, {3, 2, 2, 2, ""}}, 2); got != 3.5 {
 		t.Fatalf("group sum %v", got)
+	}
+}
+
+// A server whose process is in a listed shell's group is that job's: it shows once, as a server; one outside every group is no job's.
+func TestServerJobsNamesTheShellWhoseGroupHoldsTheServersProcess(t *testing.T) {
+	out := filepath.Join(t.TempDir(), "b1.output")
+	if err := os.WriteFile(out, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	start(t, "python3", "-c", fmt.Sprintf(`import subprocess, time; subprocess.Popen(["sleep", "300"], stdout=open(%q, "a"), start_new_session=True); time.sleep(300)`, out))
+	outside := start(t, "sleep", "300")
+	r, _, _ := jobsRig(t, nil)
+	started(r, "b1", out)
+	jobs := []RunningJob{{ID: "b1", Type: "shell", Name: "shell: dev"}}
+	for end := time.Now().Add(5 * time.Second); ; time.Sleep(20 * time.Millisecond) {
+		if open, _ := holders([]string{out}); len(open[out]) > 0 {
+			got := ServerJobs(r.e.DB, r.ann, os.Getpid(), jobs, map[int]int{5173: open[out][0], 9000: outside.Process.Pid})
+			if len(got) != 1 || got[5173] != "b1" {
+				t.Fatalf("got %v", got)
+			}
+			return
+		}
+		if time.Now().After(end) {
+			t.Fatal("the job never started")
+		}
 	}
 }
 
@@ -214,6 +339,7 @@ type headlessChat struct {
 	running       string
 	turn          bool
 	ids           []string
+	task          string
 }
 
 func (c *headlessChat) Headless(string) bool             { return true }
@@ -233,6 +359,7 @@ func (c *headlessChat) state(string) verdict.State {
 	}
 	return verdict.Idle
 }
+func (c *headlessChat) StopTask(_, id string) error { c.task = id; return nil }
 func (c *headlessChat) StopBackground(_ string, ids []string) (int, error) {
 	c.stops++
 	c.ids = ids

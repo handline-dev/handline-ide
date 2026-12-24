@@ -19,6 +19,8 @@ type Chat interface {
 	AtLimit(handle string) bool
 	// ids are the pieces the hooks listed, asked too while the stream has not listed its own (after a daemon restart).
 	StopBackground(handle string, ids []string) (n int, err error)
+	// StopTask asks it to stop the one piece of work id.
+	StopTask(handle, id string) error
 }
 
 // ErrHeadless is the answer to a key sent to a headless session.
@@ -43,6 +45,14 @@ func (t *Term) StopBackground(handle string, ids []string) (int, error) {
 		return 0, errors.New("the session runs in a terminal")
 	}
 	return t.Chat.StopBackground(handle, ids)
+}
+
+// StopTask stops one piece of the background work of a headless session on its stream.
+func (t *Term) StopTask(handle, id string) error {
+	if !t.headless(handle) {
+		return errors.New("the session runs in a terminal")
+	}
+	return t.Chat.StopTask(handle, id)
 }
 
 // streamIdle is a headless session's turn as its stream says, polled until idle or timeout.

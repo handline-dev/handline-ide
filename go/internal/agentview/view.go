@@ -111,6 +111,8 @@ type Env struct {
 	Jobs func(agent string, now int64) []Job
 	// Servers is the TCP servers agent's processes listen on, lowest port first (AgentView.servers). Nil is none.
 	Servers func(agent string) []procload.Server
+	// ServerJobs is which listed job runs each server, by port: the job whose process group holds the server's process. Nil is none.
+	ServerJobs func(agent string, jobs []Job, servers []procload.Server) map[int]string
 	// Screens is the agent's open screen sources and whether each is in use (AgentView.screens). Nil is none.
 	Screens func(agent string) []any
 	// SwitchOffer is the card offering a waiting agent the closest account, nil for none. It stands only when no other need does. Nil is never.
@@ -133,6 +135,7 @@ type Job struct {
 	Kind, ID, Label string
 	Since           int64
 	Foreground      *bool
+	Server          int // the port of the server it runs, 0 for none: the server's row is where it shows
 }
 
 func (e *Env) jobs(agent string, now int64) []Job {
@@ -142,10 +145,14 @@ func (e *Env) jobs(agent string, now int64) []Job {
 	return e.Jobs(agent, now)
 }
 
-func serversView(servers []procload.Server) []any {
+func serversView(servers []procload.Server, jobOf map[int]string) []any {
 	out := []any{}
 	for _, s := range servers {
-		out = append(out, map[string]any{"port": s.Port, "address": s.Addr, "command": s.Command, "pid": s.PID, "since": stamp(s.Since), "page": s.Page})
+		m := map[string]any{"port": s.Port, "address": s.Addr, "command": s.Command, "pid": s.PID, "since": stamp(s.Since), "page": s.Page}
+		if id := jobOf[s.Port]; id != "" {
+			m["job"] = id
+		}
+		out = append(out, m)
 	}
 	return out
 }
@@ -159,6 +166,9 @@ func jobsView(jobs []Job) []any {
 		}
 		if j.Foreground != nil {
 			m["foreground"] = *j.Foreground
+		}
+		if j.Server > 0 {
+			m["server"] = j.Server
 		}
 		out = append(out, m)
 	}
@@ -174,11 +184,24 @@ func jobsText(jobs []Job) string {
 	return strings.Join(labels, " · ")
 }
 
-func (e *Env) servers(agent string) []any {
+// servers is agent's servers for its view, and marks each job that runs one with its port.
+func (e *Env) servers(agent string, jobs []Job) []any {
 	if e.Servers == nil {
 		return []any{}
 	}
-	return serversView(e.Servers(agent))
+	listed := e.Servers(agent)
+	var jobOf map[int]string
+	if e.ServerJobs != nil && len(jobs) > 0 && len(listed) > 0 {
+		jobOf = e.ServerJobs(agent, jobs, listed)
+		for i := range jobs {
+			for port, id := range jobOf {
+				if id != "" && id == jobs[i].ID && (jobs[i].Server == 0 || port < jobs[i].Server) { // of several, the lowest port
+					jobs[i].Server = port
+				}
+			}
+		}
+	}
+	return serversView(listed, jobOf)
 }
 
 func (e *Env) heldOn(agent string) any {
@@ -558,6 +581,7 @@ func (e *Env) Compute(agent string) (view map[string]any, err error) {
 			st.Text = "waiting for " + st.Text
 		}
 	}
+	servers := e.servers(agent, jobs) // before the jobs are listed: it marks the ones that run a server
 	seatWait, loginNeed := e.loginStatus(agent, row)
 	return map[string]any{
 		"name": agent, "role": e.roleLine(agent), "model": model, "effort": effort, "running": must(e.runningView(agent, model, effort)),
@@ -567,7 +591,7 @@ func (e *Env) Compute(agent string) (view map[string]any, err error) {
 		"would_wake":            row != nil && must(e.WouldWake(row)),
 		"account":               account, "task": task, "cache_until": cache, "ctx_pct": ctx,
 		"has_dialog": word == "DIALOG", "needs_you": needsView(needs), "handoff": handoff, "doing": doing,
-		"account_switch": must(e.switchView(row, now)), "pending_move": must(e.pendingMove(row, now)), "status": st.Map(), "background": jobsView(jobs), "servers": e.servers(agent),
+		"account_switch": must(e.switchView(row, now)), "pending_move": must(e.pendingMove(row, now)), "status": st.Map(), "background": jobsView(jobs), "servers": servers,
 		"screens": e.screens(agent), "held_on": e.heldOn(agent), "seat_wait": seatWait, "needs_login": loginNeed,
 		"model_refused_on": e.modelRefusedOn(agent), "needs_github": e.githubNeed(agent),
 	}, nil
