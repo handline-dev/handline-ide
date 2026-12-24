@@ -157,7 +157,7 @@ export function PersonWaitsCard({ person }: { person: string }) {
   const p = useRead('people.list', {}).data?.people.find((x) => x.key === person);
   if (!p) return null;
   return (
-    <div className="flex w-64 flex-col text-sm">
+    <div className="flex w-max max-w-64 min-w-44 flex-col text-sm">
       <div className="flex flex-col gap-0.5 px-2 py-1.5">
         <span className="flex min-w-0 items-center gap-1.5">
           {p.here && <HereDot />}

@@ -23,9 +23,11 @@ export function Tour({ onDone }: { onDone: () => void }) {
           <div className="h-1 flex-1 overflow-hidden rounded-full bg-hover">
             <div className="h-full bg-accent transition-all" style={{ width: `${((at + 1) / STOPS.length) * 100}%` }} />
           </div>
-          <Button variant="ghost" size="sm" onClick={onDone}>
-            Skip tour
-          </Button>
+          {!last && (
+            <Button variant="ghost" size="sm" onClick={onDone}>
+              Skip tour
+            </Button>
+          )}
         </div>
         <div className="my-auto flex flex-col gap-6">
           <div className="flex min-h-28 flex-col gap-2">
@@ -37,11 +39,9 @@ export function Tour({ onDone }: { onDone: () => void }) {
             ))}
           </div>
           <div className="flex gap-2">
-            {at > 0 && (
-              <Button variant="ghost" icon={<ArrowLeft />} size="lg" onClick={back}>
-                Back
-              </Button>
-            )}
+            <Button variant="ghost" icon={<ArrowLeft />} size="lg" className="flex-1" disabled={at === 0} onClick={back}>
+              Back
+            </Button>
             <Button variant="primary" icon={last ? <Check /> : <ArrowRight />} iconEnd={!last} size="lg" className="flex-1" onClick={next}>
               {last ? 'Done' : 'Next'}
             </Button>

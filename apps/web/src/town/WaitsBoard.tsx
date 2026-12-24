@@ -32,6 +32,26 @@ function fit(text: string, { size, weight, room }: { size: number; weight: numbe
   return cutTo(most, lo);
 }
 
+/** `text` cut in the middle, its start and its end kept, to fit `room`: for rows whose starts read the same. */
+function fitMiddle(text: string, { size, weight, room }: { size: number; weight: number; room: number }): string {
+  if (widthOf(text, size, weight) <= room) return text;
+  const letters = [...text.trim()];
+  const made = (keep: number) => {
+    const head = Math.ceil(keep / 2);
+    return `${letters.slice(0, head).join('').trimEnd()}…${letters
+      .slice(letters.length - (keep - head))
+      .join('')
+      .trimStart()}`;
+  };
+  let [lo, hi] = [2, letters.length - 1];
+  while (lo < hi) {
+    const mid = Math.ceil((lo + hi) / 2);
+    if (widthOf(made(mid), size, weight) <= room) lo = mid;
+    else hi = mid - 1;
+  }
+  return made(lo);
+}
+
 /** The Requests tab's Your turn rows, every cluster's, each named as that tab names it; null until this Mac's have been read, or when
  *  they did not load, so the screen stays dark rather than saying nothing waits. */
 function useWaits(): Waits | null {
@@ -114,6 +134,12 @@ export function WaitsBoard({ box, scale, onOpen }: { box: Box; scale: number; on
   // The titles line up after the widest task number shown, when any is.
   const leads = waits.top.map((t) => t.lead).filter(Boolean);
   const leadW = leads.length ? Math.max(...leads.map((l) => widthOf(l, font, 600))) + u * 0.6 : 0;
+  const cutting = { size: font, weight: 600, room: box.w - 2 * pad - leadW };
+  // Rows cut to the same start would read alike: those are cut in the middle, where they differ.
+  const cut = waits.top.map((t) => `${t.lead}|${fit(t.title, cutting)}`);
+  const titles = waits.top.map((t, i) =>
+    cut.indexOf(cut[i]) !== i || cut.lastIndexOf(cut[i]) !== i ? fitMiddle(t.title, cutting) : fit(t.title, cutting),
+  );
   return (
     <Frame box={box} u={u} plate={false} scale={scale} onOpen={onOpen}>
       <Head waits={waits} u={u} pad={pad} />
@@ -123,7 +149,7 @@ export function WaitsBoard({ box, scale, onOpen }: { box: Box; scale: number; on
             {t.lead}
           </text>
           <text x={leadW} fontSize={font} fontWeight={600} fill={SIGN_INK}>
-            {fit(t.title, { size: font, weight: 600, room: box.w - 2 * pad - leadW })}
+            {titles[i]}
           </text>
         </g>
       ))}

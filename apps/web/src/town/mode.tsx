@@ -14,6 +14,7 @@ import '#src/town/placesKept.ts';
 import type { Proposal } from '@handline/client';
 import { lazy } from 'react';
 import { useInTown } from '#src/layout/appMode.ts';
+import { BarArrows, BarFrame } from '#src/town/barShape.tsx';
 import { StillLoading } from '#src/town/StillLoading.tsx';
 import { Boundary, brokenView } from '#src/ui/Boundary.tsx';
 import { useLayer } from '#src/ui/layers.tsx';
@@ -58,8 +59,14 @@ function Full() {
 /** While Town's chunk loads on the first switch: a turning mark, not a blank page. */
 function Opening() {
   return (
-    <div className="flex flex-1 items-center justify-center text-muted">
-      <Spinner size={24} label="Opening Town" />
+    <div className="flex min-h-0 flex-1 flex-col">
+      {/* The bar as the town draws it, so it does not appear when the town does. */}
+      <BarFrame>
+        <BarArrows back={{ can: false, go: () => {} }} forward={{ can: false, go: () => {} }} />
+      </BarFrame>
+      <div className="flex flex-1 items-center justify-center text-muted">
+        <Spinner size={24} label="Opening Town" />
+      </div>
     </div>
   );
 }

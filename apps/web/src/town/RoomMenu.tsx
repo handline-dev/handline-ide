@@ -7,6 +7,7 @@ import { usePersisted } from '#src/persist/kv.ts';
 import { aimSettingsWindow } from '#src/settings/open.ts';
 import { DENSITIES, type Density } from '#src/town/fit.ts';
 import { Menu, MenuItem, MenuSeparator } from '#src/ui/Menu.tsx';
+import { ScrollFade } from '#src/ui/ScrollFade.tsx';
 import { useNarrow } from '#src/ui/narrow.ts';
 import { useTownShown } from '#src/town/Windows.tsx';
 import { useWorkspaceActions } from '#src/workspace/WorkspaceMenu.tsx';
@@ -116,8 +117,9 @@ export function RoomMenu({
       }
     >
       {list.length > 0 && (
-        // However many offices there are, the menu keeps to the window and its actions stay in reach.
-        <div className="max-h-72 overflow-y-auto">
+        // However many offices there are, the menu keeps to the window and its actions stay in reach; it ends on half a row, fading, so
+        // more below shows.
+        <ScrollFade className="max-h-66">
           {list.map((o) => {
             const here = o.key === offices?.here;
             return (
@@ -125,7 +127,7 @@ export function RoomMenu({
                 key={o.key}
                 icon={<Building2 size={14} />}
                 checked={here}
-                end={here ? undefined : String(o.people)}
+                end={String(o.people)}
                 onClick={here ? undefined : () => offices?.go(o.key)}
               >
                 {o.name}
@@ -133,7 +135,7 @@ export function RoomMenu({
               </MenuItem>
             );
           })}
-        </div>
+        </ScrollFade>
       )}
       {list.length > 0 && <MenuSeparator />}
       <OfficeItems team={team} {...actions} />
