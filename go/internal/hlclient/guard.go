@@ -21,6 +21,9 @@ func LiveRefusal(home string) string {
 	if allow, _ := paths.Getenv("ALLOW_LIVE"); allow == "1" {
 		return ""
 	}
+	if exe, err := os.Executable(); err == nil && isKeptBuild(exe, home) {
+		return ""
+	}
 	here, installed := checkouts()
 	if installed == "" || here == installed {
 		return ""
@@ -48,4 +51,10 @@ func checkouts() (here, installed string) {
 		installed = filepath.Dir(filepath.Dir(paths.Resolved(bin)))
 	}
 	return here, installed
+}
+
+// isKeptBuild is whether exe is the hl of the build a runner of this home took from its master (<home>/build/hl): the daemon's own
+// binary, which launches agents by name, not a checkout run by hand. It lives in the home itself, so no checkout is installed beside it.
+func isKeptBuild(exe, home string) bool {
+	return paths.Resolved(exe) == filepath.Join(paths.Resolved(home), "build", "hl") // runner.BuildDir, which this package cannot import
 }
