@@ -14,13 +14,15 @@ import { withCamera } from '#src/join/joining.ts';
 import { LEAVING } from '#src/join/words.ts';
 import { Group, Label, Line } from '#src/settings/Group.tsx';
 import { SheetHead } from '#src/ui/SheetHead.tsx';
+import { SkeletonBar } from '#src/ui/Skeleton.tsx';
 import { SIDE, useTheme } from '#src/ui/theme.ts';
 
 /** The clusters this phone joined: which one it shows, another to join, and the way out. */
 export function Settings() {
   const nav = useNavigation<SettingsNav>();
   const me = useMe();
-  const mine = useRead('people.list', {}).data?.people.find((p) => p.key === me);
+  const people = useRead('people.list', {});
+  const mine = people.data?.people.find((p) => p.key === me);
   const theme = useTheme();
   const { list } = useSyncExternalStore(clusters.subscribe, clusters.snapshot);
   const [busy, setBusy] = useState('');
@@ -50,7 +52,7 @@ export function Settings() {
         <Group>
           <Line
             label={mine?.display_name ?? 'You'}
-            sub={mine?.account?.email}
+            sub={mine ? mine.account?.email : people.isPending ? NBSP : undefined}
             end={<ChevronRight size={16} color={theme.hint} />}
             onPress={() => nav.navigate('You')}
             last
@@ -59,6 +61,7 @@ export function Settings() {
         <View>
           <Label text="CLUSTER" />
           <Group>
+            {!list && <Hold lines={1} />}
             {list?.map((c) => (
               <Line
                 key={c.id}
@@ -72,6 +75,22 @@ export function Settings() {
             <Line label="Join a cluster" tone="link" onPress={join} last />
           </Group>
         </View>
+        {!list && (
+          <>
+            <Group>
+              <Hold lines={2} />
+            </Group>
+            <View>
+              <Label text="NOTIFICATIONS" />
+              <Group>
+                <Hold lines={2} />
+              </Group>
+            </View>
+            <Group>
+              <Hold lines={1} />
+            </Group>
+          </>
+        )}
         {picked && (
           <Group>
             {(['People', 'Devices'] as const).map((to) => (
@@ -99,6 +118,21 @@ export function Settings() {
         )}
       </ScrollView>
     </View>
+  );
+}
+
+const NBSP = '\u00a0';
+
+/** Lines' places until the list of clusters is read: bars as tall as the lines that follow, so what is below does not move. */
+function Hold({ lines }: { lines: number }) {
+  return (
+    <>
+      {Array.from({ length: lines }, (_, i) => (
+        <View key={i} style={s.hold}>
+          <SkeletonBar width={i % 2 ? '35%' : '50%'} />
+        </View>
+      ))}
+    </>
   );
 }
 
@@ -163,5 +197,6 @@ async function leaveIt(c: Cluster): Promise<void> {
 const s = StyleSheet.create({
   sheet: { flex: 1, paddingHorizontal: SIDE },
   groups: { gap: 28, paddingTop: 12, paddingBottom: 32 },
+  hold: { minHeight: 52, justifyContent: 'center', paddingLeft: 16 },
   switch: { alignSelf: 'center' }, // React Native's Switch sets flex-start on itself, over the row's alignItems
 });

@@ -1,9 +1,10 @@
 import { useHeaderHeight } from '@react-navigation/elements';
 import { useEffect, useState, type ReactNode } from 'react';
-import { ActivityIndicator, Keyboard, KeyboardAvoidingView, StyleSheet, View, type LayoutChangeEvent } from 'react-native';
+import { Keyboard, KeyboardAvoidingView, StyleSheet, View, type LayoutChangeEvent } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ICON_SPEC } from '@handline/app-ui';
 import { TextButton } from '#src/ui/Button.tsx';
+import { SkeletonRows } from '#src/ui/Skeleton.tsx';
 import { usePushedDown } from '#src/ui/NetworkBar.tsx';
 import { useTheme } from '#src/ui/theme.ts';
 import { useBottomBar } from '#src/ui/Toast.tsx';
@@ -45,18 +46,13 @@ export function Screen({ children, bar }: { children: ReactNode; bar?: ReactNode
   );
 }
 
-/** A read's place until it is there: turning, or why not with Retry. */
+/** A read's place until it is there: grey rows, or why not with Retry. */
 export function Waiting({ failed, retry }: { failed: boolean; retry: () => void }) {
+  if (!failed) return <SkeletonRows />;
   return (
     <View style={s.middle}>
-      {failed ? (
-        <>
-          <Txt tone="muted">Did not load</Txt>
-          <TextButton label={ICON_SPEC.retry[1]} onPress={retry} />
-        </>
-      ) : (
-        <ActivityIndicator />
-      )}
+      <Txt tone="muted">Did not load</Txt>
+      <TextButton label={ICON_SPEC.retry[1]} onPress={retry} />
     </View>
   );
 }
