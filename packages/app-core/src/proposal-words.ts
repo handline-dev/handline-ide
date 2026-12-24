@@ -23,10 +23,23 @@ const PHRASE: Record<string, (who: string) => string> = {
   sandbox: (who) => `Widen ${who}'s sandbox`,
   rules: (who) => (who === 'machine' ? "Change this device's default rules" : `Change ${who}'s rules`),
   run: () => 'Run a command',
+  call: (who) => `Make a change for ${who}`,
 };
 
 /** Every step kind the contract names (Proposal.kind), bundle aside; each has a PHRASE and a MANY. */
-export const PROPOSAL_KINDS = ['add', 'retire', 'rename', 'team', 'settings', 'context', 'schedule', 'sandbox', 'rules', 'run'] as const;
+export const PROPOSAL_KINDS = [
+  'add',
+  'retire',
+  'rename',
+  'team',
+  'settings',
+  'context',
+  'schedule',
+  'sandbox',
+  'rules',
+  'run',
+  'call',
+] as const;
 
 /** Up to three names, then how many more: "bite, routine, soma and 4 more". */
 const names = (who: string[]) =>
@@ -44,6 +57,7 @@ export const MANY: Record<string, (who: string[]) => string> = {
   sandbox: (who) => `Widen ${who.length} sandboxes`,
   rules: (who) => `Change ${who.length} sets of rules`,
   run: (who) => `Run ${who.length} commands`,
+  call: (who) => `Make ${who.length} changes`,
 };
 
 export { PHRASE };
