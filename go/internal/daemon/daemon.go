@@ -478,7 +478,7 @@ func (d *Daemon) nodesChanged() {
 
 // askCapture raises an agent's ask to capture an app's window as a prompt and waits for a person's answer.
 func (d *Daemon) askCapture(ctx context.Context, agent, key string, a screen.Ask) (screen.Answer, bool, error) {
-	dec, answered, err := d.prompts.AskCapture(ctx, agent, key, prompts.Capture{Bundle: a.Bundle, Name: a.Name, Why: a.Why, Keep: a.Keep})
+	dec, answered, err := d.prompts.AskCapture(ctx, agent, key, prompts.Capture{Kind: a.Kind, Bundle: a.Bundle, Name: a.Name, Why: a.Why, Keep: a.Keep})
 	return screen.Answer{Allow: dec.Allow, Note: dec.Note}, answered, err
 }
 

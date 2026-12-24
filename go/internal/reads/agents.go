@@ -502,7 +502,11 @@ func optionsOf(kind string, answerable bool, detail map[string]any) []any {
 			return []any{}
 		}
 		if detail["source"] == "capture" { // hl screen asks for an app (prompts.AskCapture)
-			out := []any{map[string]any{"key": "allow", "label": "Allow once", "answer": "yes", "highlighted": false}}
+			once := "Allow once"
+			if detail["kind"] == "control" { // a control grant lasts until the agent's Stop (screen.Env.AllowControl)
+				once = "Allow until Stop"
+			}
+			out := []any{map[string]any{"key": "allow", "label": once, "answer": "yes", "highlighted": false}}
 			if detail["offer_always"] == true {
 				app, _ := detail["app"].(map[string]any)
 				name, _ := app["name"].(string)

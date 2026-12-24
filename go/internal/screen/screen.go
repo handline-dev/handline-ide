@@ -49,6 +49,8 @@ type Window struct {
 // Ask is an agent's ask to capture a window of one app: the app by its bundle id and its name, and why. Keep, which an Always allow runs
 // before the capture goes on, keeps the app allowed for every agent; nil offers no Always allow (an app with no bundle id).
 type Ask struct {
+	// Kind is KindCapture or KindControl; "" asks for capture.
+	Kind              string
 	Bundle, Name, Why string
 	Keep              func() error
 }
@@ -79,6 +81,8 @@ type Env struct {
 	Ask func(ctx context.Context, agent, key string, a Ask) (Answer, bool, error)
 	// Emit puts an event on a topic: screen.always_changed once the always list changes. Nil emits nothing.
 	Emit func(topic, typ string, data map[string]any) error
+
+	grants grants
 }
 
 func (e *Env) run(name string, args ...string) ([]byte, error) {
@@ -209,34 +213,35 @@ const WhyFlag = `say what the capture is for: hl screen shot --app <name> --why 
 
 // allowed is whether agent may capture w: an app always allowed, or a person's answer to the ask raised for it, which ask keys. A refusal
 // is worded for the agent, with the person's note when there is one.
-func (e *Env) allowed(ctx context.Context, agent, ask, why string, w Window) error {
+func (e *Env) allowed(ctx context.Context, agent, ask, why, kind string, w Window) (asked bool, err error) {
 	apps, _ := Always(e.Home)
-	if app, kept := alwaysOf(apps, w.Bundle); kept && e.satisfies(w.PID, app.Bundle, app.Signer) {
-		return nil
+	if app, kept := alwaysOf(apps, w.Bundle); kept && covers(app.Kind, kind) && e.satisfies(w.PID, app.Bundle, app.Signer) {
+		return false, nil
 	}
+	what := cmp.Or(kind, KindCapture)
 	if e.Ask == nil {
-		return rpc.Refused("nobody can be asked to allow a capture of "+w.App, "", "")
+		return false, rpc.Refused("nobody can be asked to allow a "+what+" of "+w.App, "", "")
 	}
-	c := Ask{Bundle: w.Bundle, Name: w.App, Why: why}
+	c := Ask{Kind: kind, Bundle: w.Bundle, Name: w.App, Why: why}
 	if signer := e.signerOf(w.PID, w.Bundle); signer != "" {
 		c.Keep = func() error {
-			return e.keepAlways(AlwaysApp{Bundle: w.Bundle, Name: w.App, Signer: signer, Since: e.now().Unix()})
+			return e.keepAlways(AlwaysApp{Kind: kind, Bundle: w.Bundle, Name: w.App, Signer: signer, Since: e.now().Unix()})
 		}
 	}
 	d, answered, err := e.Ask(ctx, agent, ask, c)
 	switch {
 	case err != nil:
-		return err
+		return true, err
 	case !answered:
-		return rpc.Refused("nobody answered the ask to capture "+w.App+"; nothing was captured", "", "")
+		return true, rpc.Refused("nobody answered the ask to "+what+" "+w.App+"; nothing was done", "", "")
 	case !d.Allow:
-		msg := "the capture of " + w.App + " was not allowed"
+		msg := "the " + what + " of " + w.App + " was not allowed"
 		if d.Note != "" {
 			msg += ": " + d.Note
 		}
-		return rpc.Refused(msg, "", "")
+		return true, rpc.Refused(msg, "", "")
 	}
-	return nil
+	return true, nil
 }
 
 // keepAlways puts app on the always list and says so.
@@ -311,7 +316,7 @@ func (e *Env) shot(c *rpc.Conn, p map[string]any) (any, error) {
 	}
 	ctx, cancel := c.WaitContext()
 	defer cancel()
-	if err := e.allowed(ctx, agent, ask, why, *w); err != nil {
+	if _, err := e.allowed(ctx, agent, ask, why, KindCapture, *w); err != nil {
 		var re *rpc.Error
 		reason := err.Error()
 		if errors.As(err, &re) {

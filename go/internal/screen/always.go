@@ -20,6 +20,8 @@ import (
 // screen.list. Bundle is the app's bundle id and Signer who signed it, "apple" or a developer team id: a process is the app only when
 // its code signature satisfies the two, as any app can name itself with another's bundle id. Name is how it showed then.
 type AlwaysApp struct {
+	// Kind is KindControl for an app agents may drive too; "" or KindCapture lets them capture only.
+	Kind   string `json:"kind,omitempty"`
 	Bundle string `json:"bundle"`
 	Signer string `json:"signer"`
 	Name   string `json:"name"`
@@ -62,6 +64,9 @@ func allowAlways(home string, app AlwaysApp) error {
 	apps, err := Always(home)
 	if err != nil {
 		return err
+	}
+	if old, kept := alwaysOf(apps, app.Bundle); kept && covers(old.Kind, app.Kind) && old.Signer == app.Signer {
+		return nil // a capture answer never takes a control one down
 	}
 	apps = slices.DeleteFunc(apps, func(a AlwaysApp) bool { return a.Bundle == app.Bundle })
 	return saveAlways(home, append(apps, app))
@@ -141,7 +146,7 @@ func (e *Env) signerOf(pid int64, bundle string) string {
 }
 
 func (a AlwaysApp) view() map[string]any {
-	return map[string]any{"bundle": a.Bundle, "name": a.Name, "since": time.Unix(a.Since, 0).UTC().Format(time.RFC3339)}
+	return map[string]any{"kind": cmp.Or(a.Kind, KindCapture), "bundle": a.Bundle, "name": a.Name, "since": time.Unix(a.Since, 0).UTC().Format(time.RFC3339)}
 }
 
 // iconScript writes an app's icon, by its bundle id (the first argument), as base64 PNG at 64 points; nothing for an app this Mac does
