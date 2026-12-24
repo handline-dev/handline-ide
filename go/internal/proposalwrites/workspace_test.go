@@ -457,3 +457,34 @@ func TestAHeldChangeWhoseCallerLeftSaysSo(t *testing.T) {
 		t.Fatalf("%s", told)
 	}
 }
+
+// A workspace being moved takes no new folder, loses none and is not deleted until the move ends: the move read its folders at its start.
+func TestWorkspaceFoldersAndDeleteAreRefusedWhileItMoves(t *testing.T) {
+	t.Parallel()
+	r := newRig(t)
+	bob, kid := bobWithKid(t, r)
+	moving := true
+	r.e.Moving = func(int64) bool { return moving }
+	more := t.TempDir()
+	for _, call := range []string{
+		`{"workspace":"bob","add_folder":"` + more + `","request_id":"m1"}`,
+		`{"workspace":"bob","remove_folder":"` + more + `","request_id":"m2"}`,
+	} {
+		if m := r.call("workspace.set", call); gate(m) != "state" || !strings.Contains(refusalOf(m), "bob is moving to another machine") {
+			t.Fatalf("%s: %v", call, m)
+		}
+	}
+	if m := r.call("workspace.delete", `{"workspace":"bob","worktree":"save","request_id":"m3"}`); gate(m) != "state" || !strings.Contains(refusalOf(m), "bob is moving to another machine: delete it once the move has ended") {
+		t.Fatalf("%v", m)
+	}
+	if m := r.call("workspace.set", `{"workspace":"bob","name":"robert","request_id":"m4"}`); m["error"] != nil {
+		t.Fatalf("a rename touches no folder: %v", m)
+	}
+	if everyone := paths.ListAgents(r.home); !slices.Contains(everyone, bob) || !slices.Contains(everyone, kid) {
+		t.Fatalf("nothing was deleted: %v", everyone)
+	}
+	moving = false
+	if m := r.call("workspace.set", `{"workspace":"robert","add_folder":"`+more+`","request_id":"m5"}`); m["result"] == nil {
+		t.Fatalf("after the move: %v", m)
+	}
+}

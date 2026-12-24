@@ -2,6 +2,7 @@ package compose
 
 import (
 	"context"
+	"strings"
 	"time"
 
 	"github.com/handline/handline/go/data/db"
@@ -32,7 +33,7 @@ func (p *Parts) wsMover(cfg Config) *wsmove.Mover {
 			return
 		}
 		p.mover = &wsmove.Mover{DB: p.db, Self: reg.Self, Here: here{reg}, State: reg.State, VersionWhy: reg.VersionWhy, Hold: h.Hold, Unhold: h.Unhold,
-			Machine: reg.Project, Board: movestate.Default, Now: cfg.Now, Log: cfg.Log,
+			Machine: reg.Project, Board: movestate.Default, AgentWait: reg.WaitFor, Now: cfg.Now, Log: cfg.Log,
 			Reclaim: func(node, why string, agents []string, pushed func(task int64) string) error {
 				_, err := reg.ReclaimOf(node, why, agents, pushed)
 				return err
@@ -42,7 +43,7 @@ func (p *Parts) wsMover(cfg Config) *wsmove.Mover {
 				if !ok || p.LC == nil {
 					return wsmove.Sessions{}, false
 				}
-				return wsmove.Sessions{Alive: held.Alive, Idle: held.Idle, Close: held.Close, LetGo: func(agent string) (bool, string) {
+				return wsmove.Sessions{Alive: held.Alive, Idle: held.Idle, Close: held.Close, Blocker: p.moveBlocker, LetGo: func(agent string) (bool, string) {
 					ok, said, err := p.LC.Manager.LetGo(agent)
 					if err != nil {
 						return false, err.Error()
@@ -112,4 +113,21 @@ func (p *Parts) cancelWorkspaceMove(cfg Config) func(ws string) error {
 		return nil
 	}
 	return m.Cancel
+}
+
+// moveBlocker is what holds a session that is not at its prompt, as a move's wait says it: a prompt waiting for a person's answer, its
+// subagents or background work, else a turn.
+func (p *Parts) moveBlocker(agent string) string {
+	if n := p.needsYou()(agent); n != nil && n.Kind == "permission" {
+		return "waiting for your OK on a permission prompt"
+	} else if n != nil && n.Kind == "question" {
+		return "waiting for your answer to its question"
+	}
+	if p.LC != nil {
+		if why := p.LC.Env.SubagentWait(agent, time.Now().Unix()); why != "" {
+			_, subagents, _ := strings.Cut(why, " waits for ")
+			return "waiting for " + subagents
+		}
+	}
+	return "in a turn"
 }

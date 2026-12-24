@@ -21,7 +21,6 @@ import (
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/internal/movestate"
 	"github.com/handline/handline/go/internal/nodes"
-	"github.com/handline/handline/go/internal/outcome"
 	"github.com/handline/handline/go/internal/projectdir"
 	"github.com/handline/handline/go/kit/actor"
 	"github.com/handline/handline/go/kit/paths"
@@ -33,8 +32,11 @@ import (
 type Sessions struct {
 	Alive func(agent string) bool
 	// Idle is whether the session is at its prompt: no turn running and no dialog open.
-	Idle  func(agent string) bool
-	Close func(agent string) (ok bool, said string)
+	Idle func(agent string) bool
+	// Blocker is what holds a session that is not idle, in words ("running its 2 subagents", "waiting for your answer to a permission
+	// prompt"); "" or nil reads as a turn.
+	Blocker func(agent string) string
+	Close   func(agent string) (ok bool, said string)
 	// LetGo closes a closed agent's terminal on the machine its last session ran on (lifecycle.Manager.LetGo).
 	LetGo func(agent string) (ok bool, said string)
 	// Forget drops the conversation a closed agent would resume, once its project moved: its next session starts from its handoff
@@ -53,6 +55,9 @@ type Mover struct {
 	State   func(node string) nodes.State
 	// VersionWhy is why a machine takes no session for its Handline version (nodes.Registry.VersionWhy), "" when it does; nil is never.
 	VersionWhy func(node string) string
+	// AgentWait is why agent's next session cannot start on node (no login for any of its accounts there, its CLI missing: nodes.Registry.WaitFor),
+	// "" when it can; nil asks nothing.
+	AgentWait func(agent, node string) string
 	// Reclaim takes back node's sessions of agents (their keys), why it was, giving each one's task in progress a comment that ends
 	// with pushed's sentence for that task (nodes.Registry.ReclaimOf).
 	Reclaim func(node, why string, agents []string, pushed func(task int64) string) error
@@ -144,6 +149,9 @@ func (m *Mover) Move(ws, to string) (said string, err error) {
 		return "", rpc.Refused(w.Name+" is moving already.", "state", "")
 	}
 	defer m.end(w.ID)
+	if err := m.preflight(w, to, toName, src, dst, folders); err != nil {
+		return "", err
+	}
 	key := actor.Key(actor.Workspace, w.ID)
 	m.Hold(key, fmt.Sprintf("%s is moving to %s", w.Name, toName))
 	defer m.Unhold(key)
@@ -232,68 +240,6 @@ func (m *Mover) commit(ws int64, to, name, rec string) error {
 		return err
 	}
 	return tx.Commit()
-}
-
-// letGo waits until no agent of w has a turn running, closing each session at its prompt and letting each agent go from the machine
-// its last session ran on; past the wait it refuses, naming those still in a turn.
-func (m *Mover) letGo(w team.MovingWorkspace) error {
-	agents, err := m.agentsOf(w.ID)
-	if err != nil {
-		return err
-	}
-	wait, poll := m.Wait, m.Poll
-	if wait == 0 {
-		wait = outcome.Limit
-	}
-	if poll == 0 {
-		poll = time.Second
-	}
-	deadline := m.now().Add(wait)
-	all := int64(len(agents))
-	for {
-		if m.board().Cancelled(w.ID) {
-			return m.cancelled(w.Name)
-		}
-		s, ok := m.Sessions()
-		if !ok {
-			return rpc.Refused("the daemon is still starting: move "+w.Name+" again in a moment.", "state", "")
-		}
-		var busy []string
-		for _, a := range agents {
-			if s.Alive(a) {
-				if !s.Idle(a) {
-					busy = append(busy, a)
-					continue
-				}
-				if ok, said := s.Close(a); !ok {
-					m.log("wsmove: %s: %s not closed yet: %s", w.Name, a, said)
-					busy = append(busy, a)
-					continue
-				}
-			}
-			if ok, said := s.LetGo(a); !ok {
-				m.log("wsmove: %s: %s not let go yet: %s", w.Name, a, said)
-				busy = append(busy, a)
-			}
-		}
-		names := make([]string, len(busy))
-		for i, a := range busy {
-			names[i] = m.agentName(a)
-		}
-		m.board().Waiting(w.ID, all-int64(len(busy)), all, names)
-		if len(busy) == 0 {
-			return nil
-		}
-		if m.board().Cancelled(w.ID) {
-			return m.cancelled(w.Name)
-		}
-		if !m.now().Before(deadline) {
-			return rpc.Refused(fmt.Sprintf("%s still in a turn after %s, so %s did not move; move it again once that ends.",
-				strings.Join(names, ", "), minutes(wait), w.Name), "state", "")
-		}
-		agents = busy
-		time.Sleep(poll)
-	}
 }
 
 // Sweep removes the folders each move left on its old machine once a session of the project has started on its machine now; an old

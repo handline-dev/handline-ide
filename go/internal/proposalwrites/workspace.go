@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"github.com/handline/handline/go/internal/movestate"
 	"strings"
 
 	"github.com/handline/handline/go/data/team"
@@ -71,7 +72,25 @@ func (e *Env) workspaceSet(c *rpc.Conn, params map[string]any) (any, error) {
 			return nil, err
 		}
 	}
+	if add != "" || remove != "" {
+		if err := e.refuseWhileMoving(w, "change the folders of"); err != nil {
+			return nil, err
+		}
+	}
 	return e.workspaceSetEffect(c, w, name, add, remove)
+}
+
+// refuseWhileMoving refuses a write to workspace w's folders or its life while a move of it is under way: the move reads its folders once, at
+// its start, and sets its machine at its end.
+func (e *Env) refuseWhileMoving(w workspaceAt, what string) error {
+	moving := e.Moving
+	if moving == nil {
+		moving = func(ws int64) bool { _, under := movestate.Default.Get(ws); return under }
+	}
+	if moving(w.id) {
+		return rpc.Refused(fmt.Sprintf("%s is moving to another machine: %s it once the move has ended.", w.name, what), "state", "")
+	}
+	return nil
 }
 
 // workspaceSetParams is the workspace workspace.set names and what it changes, as far as the call alone says: an agent's ask is judged on
@@ -178,6 +197,9 @@ func (e *Env) refuseRename(w workspaceAt) error {
 func (e *Env) workspaceDelete(c *rpc.Conn, params map[string]any) (any, error) {
 	w, err := e.workspaceOf(params)
 	if err != nil {
+		return nil, err
+	}
+	if err := e.refuseWhileMoving(w, "delete"); err != nil {
 		return nil, err
 	}
 	choice, _ := params["worktree"].(string)

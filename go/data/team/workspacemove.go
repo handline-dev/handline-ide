@@ -3,6 +3,7 @@ package team
 import (
 	"database/sql"
 	"errors"
+	"fmt"
 
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/kit/actor"
@@ -41,8 +42,16 @@ func WorkspaceMachine(q db.Q, id int64) (machine string, found bool, err error) 
 
 // SetWorkspaceMachine sets workspace id's machine.
 func SetWorkspaceMachine(q db.Q, id int64, machine string) error {
-	_, err := q.Exec("UPDATE workspaces SET machine = ? WHERE id = ?", machine, id)
-	return err
+	res, err := q.Exec("UPDATE workspaces SET machine = ? WHERE id = ?", machine, id)
+	if err != nil {
+		return err
+	}
+	if n, err := res.RowsAffected(); err != nil {
+		return err
+	} else if n != 1 {
+		return fmt.Errorf("workspace %d is gone", id)
+	}
+	return nil
 }
 
 // AgentsOfWorkspace are the keys of workspace id's agents, oldest first.

@@ -115,6 +115,8 @@ type rigged struct {
 	sessions map[string]*session
 	held     map[string]string
 	events   []string
+	// blockers say why a busy session is, by agent.
+	blockers map[string]string
 }
 
 // rig is the master m0 (Mac mini) with shop and its agents a1 and a2 on it, and the runner r1 (MacBook Air), both On and online.
@@ -134,10 +136,11 @@ func rig(t *testing.T) *rigged {
 		storetest.Exec(t, d, q)
 	}
 	r := &rigged{mini: &machine{name: "Mac mini"}, air: &machine{name: "MacBook Air"}, held: map[string]string{},
-		sessions: map[string]*session{"a1": {alive: true}, "a2": {}}}
+		sessions: map[string]*session{"a1": {alive: true}, "a2": {}}, blockers: map[string]string{}}
 	var mu sync.Mutex
 	ports := Sessions{
-		Alive: func(a string) bool { mu.Lock(); defer mu.Unlock(); return r.sessions[a].alive },
+		Blocker: func(a string) string { return r.blockers[a] },
+		Alive:   func(a string) bool { mu.Lock(); defer mu.Unlock(); return r.sessions[a].alive },
 		Idle: func(a string) bool {
 			mu.Lock()
 			defer mu.Unlock()
@@ -323,10 +326,10 @@ func TestAMoveReportsEachStageWithItsTrueCountsAndIsGoneBeforeAndAfter(t *testin
 	if strings.Join(waiting, ",") != ":0/0,bob:1/2" {
 		t.Fatalf("waiting %v", waiting)
 	}
-	if got := strings.Join(r.mini.seen, ","); got != "plan:wait:2/2,pack:send:0/0,read:send:0/3" {
+	if got := strings.Join(r.mini.seen, ","); got != "plan:wait:0/0,plan:wait:2/2,pack:send:0/0,read:send:0/3" {
 		t.Fatalf("source saw %s", got)
 	}
-	if got := strings.Join(r.air.seen, ","); got != "unpack:send:0/3,write:send:0/3,unpacked:place:0/1" {
+	if got := strings.Join(r.air.seen, ","); got != "fit:wait:0/0,unpack:send:0/3,write:send:0/3,unpacked:place:0/1" {
 		t.Fatalf("target saw %s", got)
 	}
 }
@@ -362,10 +365,10 @@ func TestAFolderWithARemoteIsClonedOnTheTargetAndOnlyWhatTheRemoteLacksIsSent(t 
 	if got := strings.Join(r.air.clones, ","); got != "https://example.com/shop.git /w/shop" {
 		t.Fatalf("cloned %s", got)
 	}
-	if got := strings.Join(r.air.seen, ","); got != "clone:clone:0/1,have:clone:1/1,unpack:send:0/3,write:send:0/3,unpacked:place:0/1" {
+	if got := strings.Join(r.air.seen, ","); got != "fit:wait:0/0,clone:clone:0/1,have:clone:1/1,unpack:send:0/3,write:send:0/3,unpacked:place:0/1" {
 		t.Fatalf("target saw %s", got)
 	}
-	if got := strings.Join(r.mini.seen, ","); got != "plan:wait:2/2,pack:send:0/0,read:send:0/3" {
+	if got := strings.Join(r.mini.seen, ","); got != "plan:wait:0/0,plan:wait:2/2,pack:send:0/0,read:send:0/3" {
 		t.Fatalf("source saw %s", got)
 	}
 	if got := strings.Join(clonedOf(r.mini.packed), ","); got != "/w/shop" {
@@ -452,6 +455,67 @@ func TestAMoveThatLeftWaitCannotBeCancelled(t *testing.T) {
 		t.Fatal("leave refused")
 	}
 	if err := r.m.Cancel("shop"); err == nil || !strings.Contains(err.Error(), "can no longer be cancelled") {
+		t.Fatalf("err %v", err)
+	}
+}
+
+// Every check a move can make is made before the first agent is held or stopped: a refusal there costs the project nothing.
+func TestAMoveThatCannotGoIsRefusedBeforeAnyAgentIsHeldOrStopped(t *testing.T) {
+	for _, c := range []struct {
+		name, want string
+		set        func(r *rigged)
+	}{
+		{"the source cannot plan it", "Mac mini could not pack it: no room left on the disk", func(r *rigged) { r.mini.fail = "plan" }},
+		{"the target cannot take it", "MacBook Air cannot take it: no room left on the disk", func(r *rigged) { r.air.fail = "fit" }},
+		{"an agent cannot start there", "ann could not start on MacBook Air: none of its accounts can start there", func(r *rigged) {
+			r.m.AgentWait = func(agent, node string) string {
+				if agent == "a2" && node == "r1" {
+					return "none of its accounts can start there"
+				}
+				return ""
+			}
+		}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			r := rig(t)
+			c.set(r)
+			_, err := r.m.Move("shop", "r1")
+			if err == nil || !strings.Contains(err.Error(), c.want) || !strings.Contains(err.Error(), "so shop did not move and nothing was stopped") {
+				t.Fatalf("err %v", err)
+			}
+			if len(r.events) != 0 || r.machineOf(t) != "m0" || r.mini.did("pack") || r.air.did("unpack") {
+				t.Fatalf("something was held, stopped or sent: %v mini %v air %v", r.events, r.mini.ops, r.air.ops)
+			}
+			if _, moving := r.m.board().Get(1); moving {
+				t.Fatal("the board still says shop moves")
+			}
+		})
+	}
+}
+
+// The target is asked with what the source planned, which asked for its size.
+func TestThePreflightAsksTheTargetToFitWhatTheSourcePlanned(t *testing.T) {
+	r := rig(t)
+	if _, err := r.m.Move("shop", "r1"); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Join(r.mini.ops[:2], ",") != "plan,plan" || r.air.ops[0] != "fit" {
+		t.Fatalf("mini %v air %v", r.mini.ops, r.air.ops)
+	}
+}
+
+// What holds a session names itself in the refusal: a turn, a prompt waiting for a person, background work.
+func TestAMoveThatWaitsNamesWhatHoldsEachAgent(t *testing.T) {
+	r := rig(t)
+	r.m.Wait = 20 * time.Millisecond
+	r.sessions["a1"].busy = 1 << 30
+	r.blockers["a1"] = "waiting for your OK on a permission prompt"
+	_, err := r.m.Move("shop", "r1")
+	if err == nil || !strings.Contains(err.Error(), "bob still waiting for your OK on a permission prompt after 0 seconds") {
+		t.Fatalf("err %v", err)
+	}
+	r.blockers["a1"] = "waiting for its 2 subagents"
+	if _, err := r.m.Move("shop", "r1"); err == nil || !strings.Contains(err.Error(), "bob still waiting for its 2 subagents after") {
 		t.Fatalf("err %v", err)
 	}
 }

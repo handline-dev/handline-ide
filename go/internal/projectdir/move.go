@@ -113,7 +113,7 @@ func (m Manifest) Paths() []string {
 }
 
 // Ops are the runner.project ops of a move.
-var Ops = []string{"plan", "have", "pack", "read", "unpack", "write", "unpacked", "status", "abort", "remove"}
+var Ops = []string{"plan", "fit", "have", "pack", "read", "unpack", "write", "unpacked", "status", "abort", "remove"}
 
 var idPattern = regexp.MustCompile(`^[A-Z2-7]{26}$`)
 
@@ -198,7 +198,7 @@ func Serve(op string, p map[string]any) (map[string]any, error) {
 	if machine == "" {
 		return nil, refuse("machine", "machine is the runner's own name as the main computer knows it")
 	}
-	if op != "remove" && op != "plan" && op != "have" && !idPattern.MatchString(id) {
+	if op != "remove" && op != "plan" && op != "fit" && op != "have" && !idPattern.MatchString(id) {
 		return nil, refuse("id", "id is a move's id, as NewID makes it")
 	}
 	switch op {
@@ -207,11 +207,9 @@ func Serve(op string, p map[string]any) (map[string]any, error) {
 		if err != nil {
 			return nil, err
 		}
-		m, err := plan(folders, machine, nil)
-		if err != nil {
-			return nil, err
-		}
-		return map[string]any{"manifest": m}, nil
+		return servePlan(p, folders, machine)
+	case "fit":
+		return serveFit(p, machine)
 	case "have":
 		list, err := strs(p, "paths")
 		if err != nil {
