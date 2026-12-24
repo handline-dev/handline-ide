@@ -33,7 +33,7 @@ export function openMoveWindow(ws: string) {
 }
 
 /** Opens workspace ws's Move window; null while no other machine that runs agents is switched On, and no move runs to look at. */
-function useOpenMove(ws: string): (() => void) | null {
+export function useOpenMove(ws: string): (() => void) | null {
   const w = useRead('workspaces.list', {}).data?.workspaces.find((x) => x.key === ws);
   const others = useDevices().rows.filter((r) => r.runner && r.node && r.on && r.node.id !== w?.machine);
   if (!w || (!others.length && !w.moving)) return null;

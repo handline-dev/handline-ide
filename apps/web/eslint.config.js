@@ -62,6 +62,8 @@ const town = unit(import.meta.dirname, {
     'NewWorkspace.tsx',
     'workspace/NameStep.tsx',
     'workspace/WorkspaceMenu.tsx',
+    // a moving workspace's card reopens its move window
+    'workspace/MoveTo.tsx',
     'NewAgent.tsx',
     'AgentMenu.tsx',
     'newTeam.ts',

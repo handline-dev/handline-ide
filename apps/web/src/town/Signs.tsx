@@ -11,6 +11,8 @@ import { useMenuAt } from '#src/town/CityMenu.tsx';
 import type { Box } from '#src/town/people.ts';
 import { badgeWidth, platesOf, tagFont, type Measure, type Plate, type Post } from '#src/town/signs.ts';
 import type { Door } from '#src/town/street.ts';
+import { MoveCard } from '#src/town/MoveCard.tsx';
+import type { MoveStatus } from '#src/town/moveStatus.ts';
 
 /** What the city shows of a building besides its windows: its name, a line under it or in its tooltip, and its counts. `action`: it is
  *  something to do, not a team; `short`: what it reads where there is no room for its name. */
@@ -30,6 +32,8 @@ export type Sign = {
   dim?: boolean;
   /** What the building opens dragged onto a tab bar or a half of the town, when not its page. */
   drags?: string;
+  /** Its workspace is moving to another machine: the card shown in place of its name and counts, the building dimmed. */
+  moving?: MoveStatus;
 };
 /** Whether a key pressed on a building goes there, as a click does: Enter or Space, kept from the page. */
 function pressed(e: KeyboardEvent): boolean {
@@ -119,8 +123,8 @@ export function Signs({
           width={house.w + 2}
           height={house.h + 2}
           rx={2}
-          fill={s.dim ? 'var(--bg)' : 'transparent'}
-          fillOpacity={0.6}
+          fill={s.dim || s.moving ? 'var(--bg)' : 'transparent'}
+          fillOpacity={s.dim ? 0.6 : 0.4}
           stroke="transparent"
           strokeWidth={1.5 / Math.min(1, scale)}
           className="group-hover:stroke-accent group-focus-visible:stroke-accent"
@@ -128,7 +132,11 @@ export function Signs({
         {drags && <DragSpot box={house} opens={drags} title={s.name} />}
         {plate && (
           <g opacity={s.dim ? 0.4 : undefined}>
-            <Board plate={plate} marks={marksOf(s)} action={!!s.action} />
+            {s.moving ? (
+              <MoveCard ws={d.key} name={s.name} plate={plate} status={s.moving} />
+            ) : (
+              <Board plate={plate} marks={marksOf(s)} action={!!s.action} />
+            )}
             {s.place && <Place plate={plate} text={s.place} />}
           </g>
         )}

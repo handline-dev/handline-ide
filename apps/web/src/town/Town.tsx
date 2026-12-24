@@ -37,6 +37,7 @@ import { opensIn, spaceOf, splitSpace } from '#src/connection/clusters.tsx';
 import { TellOffice } from '#src/connection/TellOffice.tsx';
 import { Tour } from '#src/town/Tour.tsx';
 import { TourNote } from '#src/town/TourNote.tsx';
+import { useMoveStatuses } from '#src/town/moveStatus.ts';
 import { GetStarted } from '#src/onboarding/GetStarted.tsx';
 
 /** The longest the city stays over an office gone into, waiting for its room to be drawn. */
@@ -162,6 +163,7 @@ export function TownTab() {
   // A workspace picked in the IDE: the city opens before its building.
   const [sought] = useState(whereabouts.sought);
   useEffect(() => whereabouts.found(), []);
+  const moves = useMoveStatuses();
   const signs = useMemo(() => {
     const out: Record<string, Sign> = {
       [HQ]: {
@@ -186,10 +188,11 @@ export function TownTab() {
         decisions: h.turn,
         more: lot ? Math.max(0, h.people.length - seatsOf(lot.w)) : 0,
         dim: !!from && !from.online,
+        moving: moves.get(h.key),
       };
     }
     return out;
-  }, [houses, away, city]);
+  }, [houses, away, city, moves]);
 
   const lookAround = () => {
     setToured(true);

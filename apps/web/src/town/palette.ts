@@ -86,3 +86,12 @@ export const WALL_TOP: RGB = [96, 70, 58];
 export const ROOM_CSS = { floor: css(KIND_COLOUR.floor), wall: css(KIND_COLOUR.wall), edge: css(WALL_TOP) };
 /** Surfaces drawn at their own colour whatever the sun does: walls and what is set in them. */
 export const LIT_KINDS: Kind[] = ['wall', 'side', 'glass', 'frame', 'door', 'lit'];
+
+/** The card a moving workspace shows (MoveCard.tsx, OfficeMove.tsx): dark in light and dark, its name and its quieter lines, its edge and bar track. */
+export const MOVE_CARD = css([21, 21, 28]);
+export const MOVE_INK = css([244, 242, 238]);
+export const MOVE_QUIET = css([169, 166, 176]);
+// eslint-disable-next-line no-restricted-syntax -- drawn art keeps its own colours in light and dark, not the theme's roles
+export const MOVE_EDGE = 'rgb(255 255 255 / 0.14)';
+// eslint-disable-next-line no-restricted-syntax -- drawn art keeps its own colours in light and dark, not the theme's roles
+export const MOVE_TRACK = 'rgb(255 255 255 / 0.2)';

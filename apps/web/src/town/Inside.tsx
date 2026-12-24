@@ -1,6 +1,7 @@
 // A workspace's office: a 3D room as pixel art (room.ts, fit.ts, scene3d.ts, people.ts), the view following the founder (founder.tsx).
 // A click on a person, a desk or its papers opens its chat or tasks; on the floor it walks there. Standing beside one opens the same in the
 // nearby window; the empty desk hires. Targets.tsx lays the clickables over the picture; Escape never leaves.
+import { OfficeMove } from '#src/town/OfficeMove.tsx';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { spaceOf, useCluster } from '#src/connection/clusters.tsx';
 import { HereWord } from '#src/connection/ClusterWord.tsx';
@@ -438,6 +439,7 @@ function InRoom({
             </FloorMenu>
           )}
         </Followed>
+        {!house.hq && <OfficeMove ws={house.key} />}
         {spot === undefined && <ZoomPill can={can} step={step} percent={(scale / shownAt(1)) * 100} onFit={fitAll} />}
         {!demo && !open && <NearWindow founder={founder} things={things} looks={stageLooks(drawn.stage)} again={hanging.again} />}
         {here.asked && <HangHere key={here.asked.id} here={here} asked={here.asked} pane={[pw, ph]} />}
