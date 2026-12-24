@@ -127,7 +127,7 @@ export function MoveSteps({ run, moving, failed }: { run?: MoveRun; moving?: Mov
               state="failed"
               count={c && c.total > 0 ? `stopped at ${countText(stage, c, { over: false })}` : 'stopped'}
             >
-              <p className="text-sm text-danger">{run?.reason}</p>
+              <p className="text-sm text-danger select-text">{run?.reason}</p>
             </Step>
           );
         const wait = stage === 'wait' && state === 'now';

@@ -2,11 +2,15 @@
 // keeps each stage's count and says how a move ended when its window is closed.
 import { useRead } from '@handline/app-data';
 import type { Workspace } from '@handline/client';
+import { CircleAlert } from 'lucide-react';
 import { useEffect } from 'react';
 import { Spinner } from '#src/ui/Loading.tsx';
 import { toast } from '#src/ui/toast.tsx';
 import { openMoveWindow } from '#src/workspace/MoveTo.tsx';
 import { clearRun, moveRunOf, moveWindowOpen, noteMoving, percentOf, useMoveRun } from '#src/workspace/moveRun.ts';
+
+/** Workspaces whose failed move has its toast up. */
+const told = new Set<string>();
 
 /** The moves under way, from the workspace list. */
 function useMoves(): Workspace[] {
@@ -20,9 +24,28 @@ export function useMoveWatch() {
     for (const w of all ?? []) {
       if (w.moving) noteMoving(w.key, w.moving);
       const run = moveRunOf(w.key);
+      if (!run) told.delete(w.key);
       if (!run || w.moving || run.phase === 'running' || moveWindowOpen(w.key)) continue;
-      toast(run.phase === 'done' ? `${run.name} moved to ${run.toName}` : `${run.name} did not move`);
-      clearRun(w.key);
+      if (run.phase === 'done') {
+        toast(`${run.name} moved to ${run.toName}`);
+        clearRun(w.key);
+      } else if (!told.has(w.key)) {
+        // The reason stays in the run for its window; Details opens it, and closing that window clears the run.
+        told.add(w.key);
+        const key = w.key;
+        toast(`${run.name} did not move`, {
+          tone: 'warning',
+          ms: null,
+          action: {
+            label: 'Details',
+            icon: <CircleAlert size={14} />,
+            run: () => {
+              told.delete(key);
+              openMoveWindow(key);
+            },
+          },
+        });
+      }
     }
   }, [all]);
 }

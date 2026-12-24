@@ -368,6 +368,8 @@ export const patches: Record<string, Patch> = {
   // A worktree that holds work is refused until the person answers; the screen asks, so no error line is raised.
   'agent.retire': { asks: askedDirty },
   'workspace.delete': { asks: askedDirty },
+  // A refused move is said in its own window, whole; a toast would cut it.
+  'workspace.move': { asks: () => true },
   // An answer to a prompt that has ended: its card goes.
   'prompt.answer': {
     kept: true,
