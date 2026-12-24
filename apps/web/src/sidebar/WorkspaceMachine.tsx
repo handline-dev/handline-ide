@@ -1,5 +1,5 @@
-// A workspace heading's machine when it is Off or offline (in a cluster of two or more), the state before its short name in the
-// warning colour, so a cut name keeps the state. It takes only the room the title leaves.
+// A workspace heading's machine when it is Off or offline (in a cluster of two or more): the state word in the warning colour, whole;
+// the machine's name is its tooltip.
 import { useRead } from '@handline/app-data';
 import { TriangleAlert } from 'lucide-react';
 import { PlaceWord } from '#src/connection/PlaceWord.tsx';
@@ -13,12 +13,8 @@ export function WorkspaceMachine({ machine }: { machine: string }) {
   if (!down) return null;
   const short = n.name.split('.')[0] || n.name;
   return (
-    <PlaceWord
-      icon={TriangleAlert}
-      name={`${down} · ${short}`}
-      warn
-      className="flex-1 basis-0 justify-end"
-      iconClass="hidden @[12rem]:block"
-    />
+    <span title={`${down} · ${short}`} className="flex shrink-0">
+      <PlaceWord icon={TriangleAlert} name={down} warn className="shrink-0" />
+    </span>
   );
 }

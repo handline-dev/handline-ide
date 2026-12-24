@@ -109,10 +109,11 @@ function MoveWindow({ ws, close }: { ws: string; close: Close<void> }) {
       >
         <div className="min-h-64">
           <MoveSteps run={run} failed />
-          <p className="pt-6 pl-7 text-muted">{stays}</p>
+          <p className="pt-2 pl-7 text-muted">{stays}</p>
         </div>
       </ModalFrame>
     );
+  const canCancel = !w.moving || w.moving.stage === 'wait';
   if (w.moving || run?.phase === 'running')
     return (
       <ModalFrame
@@ -120,13 +121,12 @@ function MoveWindow({ ws, close }: { ws: string; close: Close<void> }) {
         title={`Moving ${name} to ${toName}`}
         onClose={() => close()}
         footer={
-          !w.moving || w.moving.stage === 'wait' ? (
-            <Button icon={<X />} busy={cancel.isPending} onClick={() => cancel.mutate({ workspace: ws })}>
+          <div className="flex w-full items-center justify-between gap-4">
+            <span className="text-sm text-muted">{canCancel ? '' : 'Agents wait until it is done'}</span>
+            <Button icon={<X />} disabled={!canCancel} busy={cancel.isPending} onClick={() => cancel.mutate({ workspace: ws })}>
               Cancel move
             </Button>
-          ) : (
-            <p className="mr-auto text-sm text-muted">Agents wait until it is done</p>
-          )
+          </div>
         }
       >
         <div className="min-h-64">
@@ -160,7 +160,7 @@ function MoveWindow({ ws, close }: { ws: string; close: Close<void> }) {
       footer={
         <div className="flex w-full items-center justify-between gap-4">
           <span className="text-sm text-muted">{`${agents.length} ${agents.length === 1 ? 'agent' : 'agents'} · ${folders} ${folders === 1 ? 'folder' : 'folders'}`}</span>
-          <Button variant="primary" icon={<ArrowRight />} disabled={!to} onClick={go}>
+          <Button variant="primary" icon={<ArrowRight />} className="min-w-44" disabled={!to} onClick={go}>
             {to ? `Move to ${to.name}` : 'Move'}
           </Button>
         </div>

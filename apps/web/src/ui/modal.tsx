@@ -163,7 +163,7 @@ export function StandingModal({ children }: { children: ReactNode }) {
   );
 }
 
-const widths = { sm: 'max-w-sm', md: 'max-w-md', lg: 'max-w-lg', xl: 'max-w-2xl', wide: 'max-w-5xl', window: 'max-w-xl' };
+const widths = { sm: 'max-w-sm', md: 'max-w-md', lg: 'max-w-lg', xl: 'max-w-2xl', wide: 'max-w-5xl', window: 'h-112 max-w-xl' };
 
 /** The one modal frame: title, optional description, body, footer actions, close button. */
 export function ModalFrame({

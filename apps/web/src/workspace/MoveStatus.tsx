@@ -93,12 +93,12 @@ export function MovingWord({ ws }: { ws: Workspace }) {
   );
 }
 
-/** The thin bar under a moving workspace's heading. */
+/** The thin bar on a moving workspace heading's bottom edge; it adds no height, so the rows below keep their place. */
 export function MovingBar({ ws }: { ws: Workspace }) {
   const pct = ws.moving ? percentOf(ws.moving) : null;
   if (pct === null) return null;
   return (
-    <div className="mx-2 mb-1 h-0.5 overflow-hidden rounded-full bg-border">
+    <div className="mx-2 -my-px h-0.5 overflow-hidden rounded-full bg-border">
       <div className="h-full bg-accent" style={{ width: `${pct}%` }} />
     </div>
   );

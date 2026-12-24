@@ -74,23 +74,28 @@ function Step({
       <span className="flex h-5 items-center">
         <Mark state={state} />
       </span>
-      <div className="flex min-w-0 flex-1 flex-col gap-2">
+      <div className="flex min-w-0 flex-1 flex-col gap-1.5">
         <div className={`flex items-center justify-between gap-3 ${state === 'next' ? 'text-muted' : 'text-fg'}`}>
           <span>{LABEL[stage]}</span>
-          {count && <span className="shrink-0 text-xs text-muted tabular-nums">{count}</span>}
+          {count && <span className="shrink-0 text-right text-xs text-muted tabular-nums">{count}</span>}
         </div>
-        {bar !== undefined && (
-          <div
-            className="h-2 overflow-hidden rounded-full bg-border"
-            role="progressbar"
-            aria-valuenow={bar}
-            aria-valuemin={0}
-            aria-valuemax={100}
-          >
-            <div className="h-full rounded-full bg-accent" style={{ width: `${bar}%` }} />
+        {/* Every stage keeps this line, so a stage taking the bar or the sub-line moves nothing below it. */}
+        {state !== 'failed' && (
+          <div className="flex h-8 flex-col gap-2">
+            {bar !== undefined && (
+              <div
+                className="h-2 shrink-0 overflow-hidden rounded-full bg-border"
+                role="progressbar"
+                aria-valuenow={bar}
+                aria-valuemin={0}
+                aria-valuemax={100}
+              >
+                <div className="h-full rounded-full bg-accent" style={{ width: `${bar}%` }} />
+              </div>
+            )}
+            {sub && <p className="text-xs text-muted">{sub}</p>}
           </div>
         )}
-        {sub && <p className="text-xs text-muted">{sub}</p>}
         {children}
       </div>
     </li>
@@ -112,7 +117,7 @@ export function MoveSteps({ run, moving, failed }: { run?: MoveRun; moving?: Mov
   const known = run?.seen ?? {};
   const countOf = (stage: Stage): Count | undefined => (moving?.stage === stage ? moving : known[stage]);
   return (
-    <ul className="flex flex-col gap-5 pb-1">
+    <ul className="flex flex-col gap-4 pb-1">
       {STAGES.map((stage, i) => {
         const c = countOf(stage);
         // A stage the move passed without a count had nothing to do, when this window saw the move from its start.
