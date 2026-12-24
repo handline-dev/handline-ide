@@ -120,7 +120,7 @@ describe('modal', () => {
     expect(dialogs()).toHaveLength(1);
     expect(toast).not.toHaveBeenCalled();
     expect(document.querySelector('[role=alert]')?.textContent).toContain('taken');
-    await act(async () => button('Cancel').click());
+    await act(async () => (document.querySelector('button[aria-label="Close"]') as HTMLButtonElement).click());
     expect(await p).toBeUndefined();
   });
 

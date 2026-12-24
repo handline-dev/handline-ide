@@ -2,16 +2,18 @@ import { Dialog } from '@base-ui/react/dialog';
 import { listeners } from '#src/persist/store.ts';
 import { ArrowLeft, Check, X } from 'lucide-react';
 import { KeptScope, kept } from '@handline/app-react';
-import { useRef, useSyncExternalStore, type ReactNode, type RefObject } from 'react';
+import { motion } from 'framer-motion';
+import { useState, useRef, useSyncExternalStore, type ReactNode, type RefObject } from 'react';
 import { dismissesBy, useLayer } from '#src/ui/layers.tsx';
 import { Button, useAction } from '#src/ui/Button.tsx';
 import { IconButton } from '#src/ui/IconButton.tsx';
 import { DialogPopup, Scrim } from '#src/ui/Scrim.tsx';
-import { PromptBody } from '#src/ui/PromptBody.tsx';
 import { type Failure, FailureCard } from '#src/ui/FailureCard.tsx';
 import { ScrollFade } from '#src/ui/ScrollFade.tsx';
 import { useNarrow } from '#src/ui/narrow.ts';
+import { useSize } from '#src/ui/useSize.ts';
 import { guarded } from '#src/ui/guard.ts';
+import { PromptDialog } from '#src/ui/PromptDialog.tsx';
 import { HeldFooter, HeldLine, useHeldChange, type Held } from '#src/ui/HeldWait.tsx';
 
 /** A modal is an entry of the closing stack that covers the window: nothing under it moves the window. Esc, Cmd-W and Back dismiss it;
@@ -212,7 +214,7 @@ export function ModalFrame({
         </div>
         <ScrollFade className="scrollbar-auto min-h-0 flex-1 px-4 pt-3 pb-4 text-sm">
           {description && <Dialog.Description className="pb-3 text-sm text-muted">{description}</Dialog.Description>}
-          {children}
+          <Steady>{children}</Steady>
         </ScrollFade>
         {failed}
         {footer && <div className="flex gap-2 border-t border-border p-4 [&>*]:flex-1 [&>*]:justify-center">{footer}</div>}
@@ -234,11 +236,29 @@ export function ModalFrame({
         )}
       </div>
       {/* The body scrolls with its bar showing, its padding inside it, so it scrolls to the frame's edge. */}
-      {children && <ScrollFade className={`scrollbar-auto min-h-0 pt-3 text-sm ${side} ${footer ? '' : 'pb-4'}`}>{children}</ScrollFade>}
+      {children && (
+        <ScrollFade className={`scrollbar-auto min-h-0 pt-3 text-sm ${side} ${footer ? '' : 'pb-4'}`}>
+          <Steady>{children}</Steady>
+        </ScrollFade>
+      )}
       {failed}
       {footer && <div className={`flex flex-wrap justify-end gap-2 ${roomy ? 'px-7 pt-7 pb-6' : 'p-4'}`}>{footer}</div>}
       {!footer && !children && <div className="h-4" />}
     </DialogPopup>
+  );
+}
+
+/** The body of a dialog: a line that comes or goes (a hint, an error, a held line) or a step that is taller grows or shrinks the dialog
+ * smoothly from its fixed top, never jumping. */
+function Steady({ children }: { children: ReactNode }) {
+  const [inner, setInner] = useState<HTMLDivElement | null>(null);
+  const height = useSize<HTMLDivElement, number | 'auto'>(inner, (el) => el.offsetHeight, 'auto');
+  return (
+    <motion.div animate={{ height }} initial={false} transition={{ duration: 0.2 }} className="-m-1 overflow-hidden">
+      <div ref={setInner} className="p-1">
+        {children}
+      </div>
+    </motion.div>
   );
 }
 
@@ -310,6 +330,7 @@ function Confirm({
       description={message}
       size="sm"
       error={call.error}
+      onClose={() => close(false)}
       footer={
         held && wait.proposal ? (
           <HeldFooter
@@ -355,6 +376,7 @@ export function alert({
       title={title}
       description={message}
       size="sm"
+      onClose={() => close()}
       footer={
         <Button variant="primary" icon={<Check />} autoFocus onClick={() => close()}>
           {okText}
@@ -395,21 +417,7 @@ export function prompt({
 }): Promise<string | undefined> {
   const g = guarded(run);
   return openModal<string>(
-    (close) => (
-      <ModalFrame title={title} description={message} size={long ? 'xl' : 'sm'}>
-        <PromptBody
-          initial={initial}
-          placeholder={placeholder}
-          submitText={submitText}
-          close={close}
-          long={long}
-          run={g.run}
-          icon={icon}
-          shape={shape}
-          check={check}
-        />
-      </ModalFrame>
-    ),
+    (close) => <PromptDialog {...{ title, message, initial, placeholder, submitText, close, long, icon, shape, check }} run={g.run} />,
     g.options,
   );
 }

@@ -1,8 +1,7 @@
 import { useAgentOptions, useDirectory, useNewAgentForm, useOperation, useRead } from '@handline/app-data';
 import type { Workspace } from '@handline/client';
 import { Check, Eye, Plus } from 'lucide-react';
-import { useState, type ChangeEvent, type SubmitEvent } from 'react';
-import { FailureCard } from '#src/ui/FailureCard.tsx';
+import { useId, useState, type ChangeEvent, type SubmitEvent } from 'react';
 import { failureOf } from '#src/ui/toastFailed.ts';
 import { Button } from '#src/ui/Button.tsx';
 import { Field, Input } from '#src/ui/Field.tsx';
@@ -56,7 +55,7 @@ function Folders({ wsKey, picked, pick }: { wsKey: string; picked: string; pick:
   );
 }
 
-function Form({ ws, close }: { ws: Workspace; close: Close<string> }) {
+function NewAgentDialog({ ws, close }: { ws: Workspace; close: Close<string> }) {
   const [started, setStarted] = useState<{ operation: string; name: string } | null>(null);
   const { f, set, ready, send, create } = useNewAgentForm(ws.key, (operation, name) => setStarted({ operation, name }));
   const defaultName = useAgentOptions().data?.default_names?.[ws.key] ?? '';
@@ -66,39 +65,45 @@ function Form({ ws, close }: { ws: Workspace; close: Close<string> }) {
     set('name', e.target.value);
   };
   const nameError = f.name.trim() && inUse ? `${f.name.trim()} is in use` : undefined;
-  if (started) return <Progress {...started} workspace={ws.key} close={close} />;
+  const formId = useId();
   const submitAgent = (e: SubmitEvent<HTMLFormElement>) => {
     e.preventDefault();
     send();
   };
   return (
-    <form className="flex flex-col gap-3 pb-4" onSubmit={submitAgent}>
-      {/* Each empty field gets the daemon's pick, shown as its placeholder. */}
-      <Field label="Name" error={nameError}>
-        <Input autoFocus value={f.name} onChange={typeName} aria-invalid={!!nameError || undefined} placeholder={defaultName} />
-      </Field>
-      <Field label="Role">
-        <Input value={f.role} onChange={(e) => set('role', e.target.value)} placeholder="Anything in this workspace" />
-      </Field>
-      <Field label="Folder">
-        <Folders wsKey={ws.key} picked={f.folder} pick={(p) => set('folder', p)} />
-      </Field>
-      {!!create.error && <FailureCard failure={failureOf(create.error)} />}
-      <div className="flex justify-end gap-2 pt-1">
-        <Button onClick={() => close()}>Cancel</Button>
-        <Button type="submit" variant="primary" icon={<Plus />} disabled={!ready || !!nameError} busy={create.isPending}>
-          Create
-        </Button>
-      </div>
-    </form>
+    <ModalFrame
+      title={`New agent in ${ws.name}`}
+      onClose={() => close()}
+      error={create.error ? failureOf(create.error) : undefined}
+      footer={
+        started ? undefined : (
+          <Button form={formId} type="submit" variant="primary" icon={<Plus />} disabled={!ready || !!nameError} busy={create.isPending}>
+            Create
+          </Button>
+        )
+      }
+    >
+      {started ? (
+        <Progress {...started} workspace={ws.key} close={close} />
+      ) : (
+        <form id={formId} className="flex flex-col gap-3" onSubmit={submitAgent}>
+          {/* Each empty field gets the daemon's pick, shown as its placeholder. */}
+          <Field label="Name" error={nameError}>
+            <Input autoFocus value={f.name} onChange={typeName} aria-invalid={!!nameError || undefined} placeholder={defaultName} />
+          </Field>
+          <Field label="Role">
+            <Input value={f.role} onChange={(e) => set('role', e.target.value)} placeholder="Anything in this workspace" />
+          </Field>
+          <Field label="Folder">
+            <Folders wsKey={ws.key} picked={f.folder} pick={(p) => set('folder', p)} />
+          </Field>
+        </form>
+      )}
+    </ModalFrame>
   );
 }
 
 /** The new-agent dialog for a workspace; resolves the new agent's key once it is created, or undefined. */
 export function newAgent(ws: Workspace) {
-  return openModal<string>((close) => (
-    <ModalFrame title={`New agent in ${ws.name}`}>
-      <Form ws={ws} close={close} />
-    </ModalFrame>
-  ));
+  return openModal<string>((close) => <NewAgentDialog ws={ws} close={close} />);
 }

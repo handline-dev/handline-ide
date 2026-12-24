@@ -23,7 +23,7 @@ export function Menu({
     <M.Root>
       <M.Trigger render={trigger} />
       <M.Portal>
-        <M.Positioner side={side} align={align} anchor={anchor} sideOffset={4} collisionPadding={8} className="z-50">
+        <M.Positioner side={side} align={align} anchor={anchor} sideOffset={4} collisionPadding={8} className="z-60">
           <M.Popup className={`${floatingSurface} min-w-40 p-1`}>{children}</M.Popup>
         </M.Positioner>
       </M.Portal>
@@ -48,7 +48,7 @@ export function MenuAt({
   return (
     <M.Root open={open} onOpenChange={onOpenChange}>
       <M.Portal>
-        <M.Positioner side="bottom" align={align} anchor={anchor} sideOffset={4} collisionPadding={8} className="z-50">
+        <M.Positioner side="bottom" align={align} anchor={anchor} sideOffset={4} collisionPadding={8} className="z-60">
           <M.Popup className={`${floatingSurface} min-w-40 p-1`}>{children}</M.Popup>
         </M.Positioner>
       </M.Portal>
@@ -62,7 +62,7 @@ export function ContextMenu({ items, disabled, children }: { items: ReactNode; d
     <CM.Root disabled={disabled}>
       <CM.Trigger className="contents">{children}</CM.Trigger>
       <CM.Portal>
-        <CM.Positioner collisionPadding={8} className="z-50">
+        <CM.Positioner collisionPadding={8} className="z-60">
           <CM.Popup className={`${floatingSurface} min-w-40 p-1`}>{items}</CM.Popup>
         </CM.Positioner>
       </CM.Portal>
@@ -127,7 +127,7 @@ export function SubMenu({
         <ChevronRight size={14} className="text-muted" />
       </M.SubmenuTrigger>
       <M.Portal>
-        <M.Positioner side="right" align="start" sideOffset={2} collisionPadding={8} className="z-50">
+        <M.Positioner side="right" align="start" sideOffset={2} collisionPadding={8} className="z-60">
           <M.Popup className={`${floatingSurface} min-w-40 p-1`}>{children}</M.Popup>
         </M.Positioner>
       </M.Portal>
