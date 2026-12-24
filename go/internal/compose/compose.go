@@ -53,6 +53,8 @@ type Config struct {
 	Machine func() *sysres.Machine
 	// Servers is the TCP servers an agent's processes listen on (procload.Tracker.ServersOf); nil is none.
 	Servers func(agent string) []procload.Server
+	// StopServer ends an agent's server here (procload.Tracker.StopServer); nil serves no agent.server.stop for a session here.
+	StopServer func(agent string, port int) (int, error)
 	// Screens is an agent's open screen sources (screenpipe.Hub.Sources); nil is none.
 	Screens func(agent string) []any
 	// Gone is told an agent the tick's held retire removed (webtab.Tabs.Gone); nil tells nobody.

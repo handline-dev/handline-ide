@@ -1,8 +1,10 @@
 package nodes
 
 import (
+	"errors"
 	"slices"
 
+	"github.com/handline/handline/go/protocol/rpc"
 	"github.com/handline/handline/go/scheduler/procload"
 )
 
@@ -21,3 +23,27 @@ func (r *Registry) ServersOf(agent string) []procload.Server {
 	}
 	return nil
 }
+
+// StopServer has the runner on node end agent's server on port (runner.server.stop) and says how many processes it ended:
+// procload.ErrNoServer when the runner lists none, ErrOffline when it cannot be reached.
+func (r *Registry) StopServer(node, agent string, port int) (int, error) {
+	if !r.State(node).Up {
+		return 0, ErrOffline
+	}
+	got, err := r.Call(node, "runner.server.stop", map[string]any{"agent": agent, "port": port})
+	var refusal *rpc.Error
+	if errors.As(err, &refusal) && refusal.Code == "not_found" {
+		return 0, procload.ErrNoServer
+	}
+	if err != nil {
+		return 0, err
+	}
+	if n, ok := rpc.AsInt(got["stopped"]); ok {
+		return int(n), nil
+	}
+	n, _ := got["stopped"].(float64)
+	return int(n), nil
+}
+
+// ErrOffline is a machine that cannot be reached now.
+var ErrOffline = errors.New("the machine the agent's session is on is offline")

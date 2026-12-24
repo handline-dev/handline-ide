@@ -186,6 +186,15 @@ const BASE: Record<string, (h: Call) => unknown> = {
     s.jobs = listedJobs(s).filter((j) => j !== job);
     return script.accepted(`<@${s.fx.name}>: ${job.name} stopped`);
   },
+  'agent.server.stop': ({ p, script, agent }) => {
+    const s = agent();
+    const servers = s.fx.view?.servers ?? [];
+    if (!servers.some((server) => server.port === p.port)) {
+      throw new Failure('not_found', `<@${s.fx.name}> lists no server on port ${String(p.port)} (it may have ended)`);
+    }
+    s.fx.view = { ...s.fx.view, servers: servers.filter((server) => server.port !== p.port) };
+    return script.accepted(`<@${s.fx.name}>: server on port ${String(p.port)} stopped`);
+  },
   'agent.jobs.stop': (h) => {
     const { c, actor, script, agent } = h;
     const s = agent();

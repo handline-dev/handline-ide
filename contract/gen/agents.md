@@ -25,6 +25,7 @@ A method marked write takes a required `request_id`. Framing, roles, errors and 
 | `agent.jobs` | member |  | `agent` | `{jobs, stop_all}` | `not_found` |  | `agent_jobs`, fed by agents |
 | `agent.job.stop` | member | yes | `agent`, `job`, `request_id` | `Accepted` | `refused`, `not_found`, `bad_request` | role, type, state, terminal_lock, input_holder | uncached: stop job |
 | `agent.jobs.stop` | member | yes | `agent`, `request_id` | `Accepted` | `refused`, `not_found`, `bad_request` | role, state, screen_blocker, wall, terminal_lock, input_holder | uncached: stop all jobs |
+| `agent.server.stop` | member | yes | `agent`, `port`, `request_id` | `Accepted` | `refused`, `not_found`, `bad_request` | role, state | uncached: stop server |
 | `session.interrupt` | member | yes | `agent`, `request_id` | `Accepted` | `refused`, `not_found` | role, terminal_lock, input_holder | decided: interrupt |
 | `session.launch_prepare` | anonymous |  | `agent`, `cwd`, `extra?`, `force?`, `prompt_file?`, `account?`, `why?`, `by?`, `env?`, `binary?`, `hl_exe?`, `handle?`, `worktree_id?` | `{argv, env, warnings, hold}` | `refused`, `not_found` | role, state | not cached |
 | `session.adopt` | agent |  | `pid` | `{pid, agent}` | `refused`, `bad_request` | role, state | not cached |
@@ -124,6 +125,10 @@ Stop one background shell of the agent's, during a turn too. On another person's
 ### `agent.jobs.stop`
 
 Stop all of the agent's background work. On another person's agent it acts on the caller's own seat of it (a person's own, or for an agent the seat of the person it acts for), which serves them on their accounts. Presses Ctrl+X Ctrl+K twice in the agent's terminal: Claude Code stops its background work on the second, its confirm. A Chat agent is asked on its stream to stop each piece of work its session lists, and nothing is typed. Refused, gate state, while nothing runs (unclaimed, Ctrl+K would cut the person's draft) or the pane is a plain shell; gate screen_blocker with a dialog open; gate wall at the usage wall; terminal_lock and input_holder as session.interrupt.
+
+### `agent.server.stop`
+
+Stop a server of the agent's: the process listening on a port that AgentView.servers lists, on the machine the agent's session is on. On another person's agent it acts on the caller's own seat of it. Sends SIGTERM to the process (or processes) the machine's last read of its sockets lists as the agent's server on that port, if it is still the very process that listened (same pid and start). Never another program's on the port, and never the agent's session. not_found when the agent lists no server on the port (it may have ended), and when its machine is offline gate state. The agent's view drops the server once the machine reads its sockets again: at once on this machine, within a heartbeat on another.
 
 ### `session.interrupt`
 

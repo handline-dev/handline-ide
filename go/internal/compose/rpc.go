@@ -31,6 +31,7 @@ func (p *Parts) SessionRPC(cfg Config) *sessionrpc.Env {
 		env.Machine = cfg.Nodes.Project
 		env.LeadLogins.Runners = cfg.Nodes.LoggedIn
 	}
+	env.StopServer = stopServer(cfg)
 	env.MoveWorkspace = p.moveWorkspace(cfg)
 	env.ContinueChat = p.continueChat(cfg, c, env)
 	return env
@@ -315,4 +316,25 @@ func (p *Parts) UsableTools(agent string) []string {
 		return nil
 	}
 	return p.LC.Launch.UsableTools(agent)
+}
+
+// stopServer is agent.server.stop's reach: a session on a runner is asked there (runner.server.stop), one here ends its own server.
+func stopServer(cfg Config) func(agent string, port int) (int, error) {
+	if cfg.StopServer == nil {
+		return nil
+	}
+	return func(agent string, port int) (int, error) {
+		if cfg.Nodes != nil {
+			if node, err := cfg.Nodes.SessionNode(agent); err != nil {
+				return 0, err
+			} else if node != "" && node != cfg.Nodes.Self {
+				n, err := cfg.Nodes.StopServer(node, agent, port)
+				if errors.Is(err, nodes.ErrOffline) {
+					err = sessionrpc.ErrServerMachineOffline
+				}
+				return n, err
+			}
+		}
+		return cfg.StopServer(agent, port)
+	}
 }

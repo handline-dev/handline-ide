@@ -658,6 +658,11 @@ export interface AgentsMethods {
   agent: Who;
   request_id: RequestId;
 }; result: Accepted };
+  "agent.server.stop": { params: {
+  agent: Who;
+  port: number;
+  request_id: RequestId;
+}; result: Accepted };
   "session.interrupt": { params: {
   agent: Who;
   request_id: RequestId;
@@ -907,6 +912,7 @@ export const AGENTS_METHODS: { [K in keyof AgentsMethods]: { role: Role; callers
   "agent.jobs": { role: "member", callers: null, write: false, since: 1 },
   "agent.job.stop": { role: "member", callers: null, write: true, since: 1 },
   "agent.jobs.stop": { role: "member", callers: null, write: true, since: 1 },
+  "agent.server.stop": { role: "member", callers: null, write: true, since: 1 },
   "session.interrupt": { role: "member", callers: null, write: true, since: 1 },
   "session.launch_prepare": { role: "anonymous", callers: null, write: false, since: 1 },
   "session.adopt": { role: "agent", callers: null, write: false, since: 1 },
@@ -947,7 +953,7 @@ export const AGENTS_APP_CACHE: { [K in "agents.list" | "agent.get" | "agent.opti
 };
 
 /** x-app-write of each write (x-app in core.json). */
-export const AGENTS_APP_WRITES: { [K in "agent.move" | "agent.move_cancel" | "agent.move_now" | "agent.switch_now" | "agent.unstall" | "agent.force_start" | "agent.retire" | "agent.rename" | "agent.create" | "session.start" | "session.stop" | "session.restart" | "session.compact" | "session.park" | "agent.job.stop" | "agent.jobs.stop" | "session.interrupt" | "prompt.answer" | "input.take" | "input.release" | "say" | "access.grant" | "access.rule_remove" | "agent.context.set" | "agent.memory.remove"]: { kind: WriteKind; label: string } | false } = {
+export const AGENTS_APP_WRITES: { [K in "agent.move" | "agent.move_cancel" | "agent.move_now" | "agent.switch_now" | "agent.unstall" | "agent.force_start" | "agent.retire" | "agent.rename" | "agent.create" | "session.start" | "session.stop" | "session.restart" | "session.compact" | "session.park" | "agent.job.stop" | "agent.jobs.stop" | "agent.server.stop" | "session.interrupt" | "prompt.answer" | "input.take" | "input.release" | "say" | "access.grant" | "access.rule_remove" | "agent.context.set" | "agent.memory.remove"]: { kind: WriteKind; label: string } | false } = {
   "agent.move": {"kind": "decided", "label": "move"},
   "agent.move_cancel": {"kind": "decided", "label": "cancel move"},
   "agent.move_now": {"kind": "decided", "label": "move now"},
@@ -964,6 +970,7 @@ export const AGENTS_APP_WRITES: { [K in "agent.move" | "agent.move_cancel" | "ag
   "session.park": {"kind": "decided", "label": "park"},
   "agent.job.stop": {"kind": "uncached", "label": "stop job"},
   "agent.jobs.stop": {"kind": "uncached", "label": "stop all jobs"},
+  "agent.server.stop": {"kind": "uncached", "label": "stop server"},
   "session.interrupt": {"kind": "decided", "label": "interrupt"},
   "prompt.answer": {"kind": "decided", "label": "answer"},
   "input.take": {"kind": "decided", "label": "take control"},

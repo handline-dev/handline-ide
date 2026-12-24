@@ -183,6 +183,45 @@ func (t *Tracker) ServersOf(agent string) []Server {
 	return append([]Server(nil), t.servers[agent]...)
 }
 
+// ErrNoServer is the error StopServer gives for a port the agent has no listed server on.
+var ErrNoServer = errors.New("no server of the agent listens on that port")
+
+// StopServer ends the processes of agent's listed servers on port with SIGTERM, those the last read of the sockets and the process table
+// still show as the very process that listened (same pid and start), and gives how many it ended. A process that ended since is
+// none: ErrNoServer when no listed server is left to end. Kill is the signal sender; nil is unix.Kill. It then reads the sockets again, so the
+// list no longer holds what ended.
+func (t *Tracker) StopServer(agent string, port int, wait time.Duration) (int, error) {
+	t.mu.Lock()
+	live := make(map[int]Proc, len(t.cur))
+	for _, p := range t.cur {
+		live[p.PID] = p
+	}
+	var pids []int
+	for _, s := range t.servers[agent] {
+		if p, ok := live[s.PID]; s.Port == port && ok && !p.Gone && p.Start == s.Since && p.Agent == agent && !slices.Contains(pids, s.PID) {
+			pids = append(pids, s.PID)
+		}
+	}
+	kill := t.Kill
+	t.mu.Unlock()
+	if len(pids) == 0 {
+		return 0, ErrNoServer
+	}
+	if kill == nil {
+		kill = func(pid int) error { return unix.Kill(pid, unix.SIGTERM) }
+	}
+	n := 0
+	for _, pid := range pids {
+		if err := kill(pid); err == nil {
+			n++
+		} else if !errors.Is(err, unix.ESRCH) {
+			return n, err
+		}
+	}
+	t.Relisten(wait)
+	return n, nil
+}
+
 // ServerOn is the server an agent's process listens on at port as of the last read of the sockets, and whose it is: of several, the
 // one whose address a client opens first, then the lowest agent and pid, so one port gives one answer.
 func (t *Tracker) ServerOn(port int) (agent string, s Server, ok bool) {

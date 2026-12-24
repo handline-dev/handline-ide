@@ -41,3 +41,24 @@ test('agent.jobs lists what a test set; a shell stops alone, another job only wi
   );
   client.close();
 });
+
+test('agent.server.stop drops the listed server on that port from the agent view, and refuses one not listed', async () => {
+  const { client, daemon } = setup();
+  await client.start();
+  await client.startSession(A);
+  daemon.sessions.get(A)!.fx.view = {
+    servers: [
+      { port: 5173, address: '127.0.0.1', command: 'vite', pid: 1, since: new Date().toISOString(), page: true },
+      { port: 8080, address: '0.0.0.0', command: 'http.server', pid: 2, since: new Date().toISOString(), page: true },
+    ],
+  };
+  await client.call('agent.server.stop', { agent: A, port: 5173, request_id: 'as-1' });
+  assert.deepEqual(
+    daemon.sessions.get(A)!.fx.view?.servers?.map((s) => s.port),
+    [8080],
+  );
+  await assert.rejects(
+    client.call('agent.server.stop', { agent: A, port: 5173, request_id: 'as-2' }),
+    (e: RpcError) => e.code === 'not_found',
+  );
+});

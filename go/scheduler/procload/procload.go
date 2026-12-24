@@ -126,6 +126,8 @@ type Tracker struct {
 	PageProbe func(Server) bool
 	// Disk is the free and total bytes of the volume holding a path; nil is statfs.
 	Disk func(path string) (free, total int64, err error)
+	// Kill sends SIGTERM to a process for StopServer; nil does it for real.
+	Kill func(pid int) error
 	// Self is the daemon's process; 0 is this one.
 	Self int
 	// Interval is how often Run samples; zero is Every. A test shortens it.

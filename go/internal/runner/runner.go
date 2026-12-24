@@ -843,6 +843,19 @@ func (r *Runner) serve(method string, p map[string]any) (any, error) {
 			return nil, rpc.Refused("could not type into "+str("handle")+": "+why, "terminal", "")
 		}
 		return map[string]any{"accepted": true}, nil
+	case "runner.server.stop":
+		port, ok := rpc.AsInt(p["port"])
+		if !ok || port < 1 || port > 65535 {
+			return nil, rpc.BadRequestError("port is a number from 1 to 65535", "port", rpc.InvalidParams)
+		}
+		n, err := r.procs.StopServer(str("agent"), int(port), 3*time.Second)
+		if errors.Is(err, procload.ErrNoServer) {
+			return nil, rpc.NotFoundError(fmt.Sprintf("%s lists no server on port %d here", str("agent"), port))
+		}
+		if err != nil {
+			return nil, err
+		}
+		return map[string]any{"stopped": n}, nil
 	case "runner.screen":
 		rows := 50
 		if n, ok := rpc.AsInt(p["rows"]); ok && n > 0 {

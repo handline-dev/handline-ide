@@ -15,6 +15,7 @@ import (
 	"strconv"
 	"strings"
 	"syscall"
+	"time"
 
 	"github.com/handline/handline/go/agentctl/agent/claudecode/turns"
 	"github.com/handline/handline/go/data/homeinit"
@@ -97,6 +98,7 @@ func fromParts(cfg *daemon.Config, parts *compose.Parts, ccfg *compose.Config) {
 func shareLoad(cfg *daemon.Config, ccfg *compose.Config) {
 	cfg.Load = &procload.Tracker{Home: ccfg.Home, Log: func(s string) { log.Print(s) }}
 	ccfg.Servers, ccfg.Machine = cfg.Load.ServersOf, cfg.Load.LatestMachine
+	ccfg.StopServer = func(agent string, port int) (int, error) { return cfg.Load.StopServer(agent, port, 3*time.Second) }
 	cfg.Screens = &screenpipe.Hub{}
 	ccfg.Screens = cfg.Screens.Sources
 	cfg.WebTabs = webtab.New()

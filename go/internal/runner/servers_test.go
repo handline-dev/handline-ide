@@ -105,3 +105,39 @@ func TestPortOpenRefusesAPortNoAgentServes(t *testing.T) {
 		t.Fatalf("a call naming no machine was served: %v", err)
 	}
 }
+
+// runner.server.stop ends the agent's own listed server on a port and says so; a port it lists none on, or another agent's, is not_found.
+func TestServerStopEndsOnlyTheAgentsServer(t *testing.T) {
+	home := t.TempDir()
+	r, err := Start(Config{Home: home, Term: &fakeTerm{}, Tokens: &fakeTokens{kept: map[string]int{}}, Auth: fakeAuth{}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.Close()
+	r.sessions = map[string]session{"bob": {Handle: "%1", Pid: 5}}
+	rows := []procload.Raw{
+		{PID: 5, PPID: 1, Start: 1, Cmd: "zsh"},
+		{PID: 6, PPID: 5, Start: 1, Cmd: "claude"},
+		{PID: 7, PPID: 6, Start: 2, Cmd: "zsh -c npm run dev"},
+		{PID: 8, PPID: 7, Start: 2, Cmd: "node vite"},
+	}
+	var killed []int
+	r.procs = &procload.Tracker{Home: home, Panes: r.panes, Kill: func(pid int) error { killed = append(killed, pid); return nil },
+		PageProbe: func(procload.Server) bool { return true },
+		Table:     func() ([]procload.Raw, error) { return rows, nil },
+		EnvOf:     func(pid int) (procload.ProcEnv, bool) { return procload.ProcEnv{Agent: "bob", Home: home}, pid == 8 },
+		Machine:   func() (sysres.Machine, error) { return sysres.Machine{}, nil },
+		Disk:      func(string) (int64, int64, error) { return 0, 0, nil },
+		Listen:    func() ([]procload.Listener, error) { return []procload.Listener{{PID: 8, Addr: "127.0.0.1", Port: 5173}}, nil }}
+	if err := r.procs.Sample(1000); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := r.serve("runner.server.stop", map[string]any{"agent": "bob", "port": json.Number("5173")}); err != nil || len(killed) != 1 || killed[0] != 8 {
+		t.Fatalf("got %v, %v; killed %v", got, err, killed)
+	}
+	for _, p := range []map[string]any{{"agent": "carl", "port": json.Number("5173")}, {"agent": "bob", "port": json.Number("80")}} {
+		if _, err := r.serve("runner.server.stop", p); err == nil || !strings.Contains(err.Error(), "lists no server") {
+			t.Fatalf("%v: %v", p, err)
+		}
+	}
+}

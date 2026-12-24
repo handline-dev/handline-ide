@@ -276,3 +276,35 @@ func TestRelistenReadsAtTheNextSample(t *testing.T) {
 		t.Fatal("no sample ran, yet it was read")
 	}
 }
+
+func TestStopServerEndsOnlyTheAgentsListedServer(t *testing.T) {
+	rows := []Raw{
+		{PID: 100, PPID: 1, Start: 1, Cmd: "-zsh"},
+		{PID: 104, PPID: 100, Start: 5, Cmd: "node dev-server.js"},
+		{PID: 105, PPID: 100, Start: 6, Cmd: "node other.js"},
+		{PID: 200, PPID: 1, Start: 1, Cmd: "unrelated"},
+	}
+	tr := tracker(&rows, map[int]string{}, map[string]int{"alice": 100})
+	tr.Listen = func() ([]Listener, error) {
+		return []Listener{{104, "127.0.0.1", 5173}, {104, "::1", 5173}, {105, "127.0.0.1", 6000}, {200, "0.0.0.0", 80}}, nil
+	}
+	var killed []int
+	tr.Kill = func(pid int) error { killed = append(killed, pid); return nil }
+	if err := tr.Sample(1000); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := tr.StopServer("alice", 5173, time.Millisecond); err != nil || n != 1 || !reflect.DeepEqual(killed, []int{104}) {
+		t.Fatalf("stopped %d, killed %v, err %v", n, killed, err)
+	}
+	for _, c := range []struct {
+		agent string
+		port  int
+	}{{"alice", 80}, {"bob", 5173}, {"alice", 9}} {
+		if _, err := tr.StopServer(c.agent, c.port, time.Millisecond); !errors.Is(err, ErrNoServer) {
+			t.Fatalf("%v: err %v, want ErrNoServer", c, err)
+		}
+	}
+	if !reflect.DeepEqual(killed, []int{104}) {
+		t.Fatalf("killed %v beyond the one", killed)
+	}
+}
