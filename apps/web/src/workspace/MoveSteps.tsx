@@ -130,6 +130,7 @@ export function MoveSteps({ run, moving, failed }: { run?: MoveRun; moving?: Mov
               <p className="text-sm text-danger select-text">{run?.reason}</p>
             </Step>
           );
+        const share = c && c.total > 0 ? Math.min(100, (c.done / c.total) * 100) : 0;
         const wait = stage === 'wait' && state === 'now';
         const names = wait ? (moving?.waiting ?? []) : [];
         return (
@@ -138,7 +139,7 @@ export function MoveSteps({ run, moving, failed }: { run?: MoveRun; moving?: Mov
             stage={stage}
             state={state}
             count={state === 'next' ? undefined : countText(stage, c, { over: state === 'over' })}
-            bar={state === 'now' && c && c.total > 0 ? Math.min(100, (c.done / c.total) * 100) : undefined}
+            bar={state === 'now' ? share : undefined}
             sub={state === 'now' ? subOf(stage, names) : undefined}
           />
         );

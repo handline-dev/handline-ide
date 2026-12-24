@@ -107,15 +107,15 @@ export function Folders({ wsKey }: { wsKey: string }) {
     agents.filter((a) => a.workspace === wsKey && (a.folder ?? (isDefault ? path : null)) === path);
   if (!ws) return null;
   return (
-    <div className="flex flex-col text-sm">
+    <div className="flex flex-col divide-y divide-border text-sm">
       {ws.folders.map((d) => {
         const here = workingIn(d.path, d.default);
         const remove = () => set.mutate({ workspace: ws.key, remove_folder: d.path });
         const repo = repos.find((r) => r.path === d.path);
         const open = editing === d.path;
         return (
-          <div key={d.path} className="flex flex-col border-b border-border">
-            <div title={d.path} className="group flex min-h-11 items-center gap-2 py-1.5">
+          <div key={d.path} className="flex flex-col">
+            <div title={d.path} className="group flex min-h-11 items-center gap-2 py-1.5 pr-2 pl-4">
               <FolderName folder={d} />
               <span className="min-w-0 flex-1 truncate text-right text-xs text-muted">{here.map((a) => nameOf(a.key)).join(', ')}</span>
               {repo && (
@@ -146,7 +146,7 @@ export function Folders({ wsKey }: { wsKey: string }) {
             </div>
             {repo && (
               <Unfold open={open}>
-                <div className="flex flex-col gap-3 pb-3">
+                <div className="flex flex-col gap-3 px-4 pb-3">
                   <ProjectSetup repo={repo} close={() => setEditing(null)} />
                   <ProjectWorktrees repo={repo} />
                 </div>
@@ -155,7 +155,7 @@ export function Folders({ wsKey }: { wsKey: string }) {
           </div>
         );
       })}
-      <AddFolder wsKey={ws.key} row="min-h-11 border-b border-border focus-visible:text-fg" />
+      <AddFolder wsKey={ws.key} row="min-h-11 px-4 focus-visible:text-fg" />
     </div>
   );
 }

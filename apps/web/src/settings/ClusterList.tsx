@@ -1,6 +1,6 @@
 // Settings > Devices: the devices as one list with their load, this Mac first: agents working of all, CPU and memory as a bar and a
 // percent (amber with a warning mark over 80%), and Update when it is behind. A row opens its page.
-import { ChevronRight, Download, RefreshCw, TriangleAlert } from 'lucide-react';
+import { ChevronRight, Crown, Download, RefreshCw, TriangleAlert } from 'lucide-react';
 import { type MouseEvent, useState } from 'react';
 import { useNameOf } from '@handline/app-data';
 import { ago, clockOrDay } from '@handline/app-core/shared';
@@ -8,7 +8,6 @@ import type { UpdateMachine } from '#src/settings/data/clusterUpdate.ts';
 import { hasUpdate, othersDevice, type DeviceRow } from '#src/settings/data/devices.ts';
 import { KIND_ICON, KIND_WORD, refused } from '#src/settings/DeviceControls.tsx';
 import { Button } from '#src/ui/Button.tsx';
-import { MachineMarks } from '#src/settings/MachineItem.tsx';
 import { AfterMainBox, DeviceUpdate } from '#src/settings/DeviceUpdate.tsx';
 import { shell } from '#src/shell.ts';
 import { updateReady, useShellUpdate } from '#src/sidebar/UpdateButton.tsx';
@@ -18,13 +17,12 @@ const GRID = 'flex items-center gap-2';
 
 export function ClusterHead() {
   return (
-    <div className={`${GRID} border-b border-border pb-2 text-xs text-muted`}>
+    <div className={`${GRID} border-b border-border px-4 py-2 text-xs text-muted`}>
       <span className="min-w-0 flex-1">Device</span>
-      <span className="hidden w-24 shrink-0 @2xl:block">Owner</span>
       <span className="w-28 shrink-0">Agents</span>
       <span className="w-20 shrink-0">CPU</span>
       <span className="w-20 shrink-0">Memory</span>
-      <span className="w-42 shrink-0" />
+      <span className="w-40 shrink-0" />
     </div>
   );
 }
@@ -71,6 +69,14 @@ export function ClusterRow({
   const restart = r.here && updateReady(shellUpdate);
   const live = r.online;
   const nameOf = useNameOf();
+  const seen = r.since ? `Seen ${ago(r.since)}` : 'Never seen';
+  const notes = [
+    r.person ? nameOf(r.person) : null,
+    r.here ? 'this Mac' : null,
+    !on && !r.runner ? seen : null,
+    r.runner && on && r.on === false ? 'off' : null,
+    !r.runner && on ? 'controls only' : null,
+  ].filter((x): x is string => !!x);
   const held = !r.mayUpdate ? `Only ${r.person ? nameOf(r.person) : 'the owner'} can update it` : `Updates once ${r.name} is back online`;
   return (
     <div
@@ -79,19 +85,24 @@ export function ClusterRow({
       tabIndex={0}
       onClick={open}
       onKeyDown={(e) => e.key === 'Enter' && e.target === e.currentTarget && open()}
-      className={`${GRID} min-h-12 cursor-default border-b border-border text-sm transition-colors duration-700 hover:bg-hover/30 ${busy ? 'opacity-50' : ''} ${lit ? 'bg-selected' : ''}`}
+      className={`${GRID} min-h-14 cursor-default border-b border-border px-4 text-sm last:border-b-0 transition-colors duration-700 hover:bg-hover/30 ${busy ? 'opacity-50' : ''} ${lit ? 'bg-selected' : ''}`}
     >
-      <span className="min-w-0 flex-1 flex min-w-0 items-center gap-2">
+      <span className="flex min-w-0 flex-1 items-center gap-2">
         <Icon size={16} role="img" aria-label={KIND_WORD[r.kind ?? 'desktop']} className="shrink-0 text-muted" />
-        <span className="truncate text-fg" title={n?.version ? `${r.name} · ${n.version.split('+')[0]}` : r.name}>
-          {r.name}
+        <span className="flex min-w-0 flex-col">
+          <span className="flex min-w-0 items-center gap-1.5">
+            <span className="truncate text-fg" title={n?.version ? `${r.name} · ${n.version.split('+')[0]}` : r.name}>
+              {r.name}
+            </span>
+            {r.master && (
+              <Crown size={14} role="img" aria-label="Main" className="shrink-0 text-fg">
+                <title>Main</title>
+              </Crown>
+            )}
+          </span>
+          <span className="truncate text-xs text-muted">{notes.join(' · ')}</span>
         </span>
-        <MachineMarks r={r} />
-        {!on && !r.runner && <span className="shrink-0 text-muted">{r.since ? `Seen ${ago(r.since)}` : 'Never seen'}</span>}
-        {r.runner && on && r.on === false && <span className="shrink-0 text-muted">off</span>}
-        {!r.runner && on && <span className="shrink-0 text-muted">controls only</span>}
       </span>
-      <span className="hidden w-24 shrink-0 truncate text-muted @2xl:block">{r.person ? nameOf(r.person) : '—'}</span>
       <span className="w-28 shrink-0 whitespace-nowrap tabular-nums text-fg">
         {live && n?.agents ? (
           `${n.agents.working} working / ${n.agents.total}`
@@ -106,7 +117,7 @@ export function ClusterRow({
       </span>
       <span className="w-20 shrink-0">{live && n?.cpu_pct != null ? <Bar pct={n.cpu_pct} label="CPU" /> : dash}</span>
       <span className="w-20 shrink-0">{live && n?.mem_pct != null ? <Bar pct={n.mem_pct} label="Memory" /> : dash}</span>
-      <span className="flex w-42 shrink-0 items-center justify-end gap-2">
+      <span className="flex w-40 shrink-0 items-center justify-end gap-2">
         <DeviceUpdate row={r} offer={behind || restart} machine={machine}>
           {behind && !restart && (!r.mayUpdate || !on) ? (
             <span title={held} onClick={(e) => e.stopPropagation()}>

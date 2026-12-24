@@ -67,7 +67,7 @@ export function ProjectWorktrees({ repo }: { repo: Repo }) {
     );
   };
   return (
-    <section className="flex flex-col gap-3 border-t border-border pt-3 pb-1 pl-6" aria-label={`Worktrees of ${repo.name}`}>
+    <section className="flex flex-col gap-3 border-t border-border pt-3 pb-1" aria-label={`Worktrees of ${repo.name}`}>
       <div>
         <h3 className="text-sm font-medium text-fg">Worktrees</h3>
       </div>

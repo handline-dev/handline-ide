@@ -59,8 +59,8 @@ function ItemRow({
   );
   const row = 'flex min-h-11 min-w-0 flex-1 items-center gap-2 text-left text-sm';
   return (
-    <div className="border-b border-border first:border-t">
-      <div className={`flex items-center gap-2 ${open ? 'bg-surface' : ''}`}>
+    <div className="border-b border-border last:border-b-0">
+      <div className={`flex items-center gap-2 pr-4 pl-4 ${open ? 'bg-surface' : ''}`}>
         {folds ? (
           <button
             {...keep}
@@ -109,7 +109,7 @@ export function DataTab() {
           <div className="-mt-2 flex min-h-8 items-center">
             <Verdict tone={tone} words={words} />
           </div>
-          <div className="flex flex-col">
+          <div className="flex flex-col overflow-hidden rounded-xl border border-border bg-bg">
             {items.map((item) => (
               <ItemRow
                 key={item.key}

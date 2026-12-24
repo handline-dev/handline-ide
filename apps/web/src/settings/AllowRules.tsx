@@ -13,11 +13,11 @@ export function AllowRules({ agent }: { agent: string }) {
   if (!rules.length) return null;
   return (
     <Block title="Always allowed" note="Run without asking">
-      <ul className="-mx-2 flex flex-col">
+      <ul className="flex flex-col">
         {rules.map((r) => {
           const removeRule = () => remove.mutate({ agent, rule: r.rule, request_id: uuid() });
           return (
-            <li key={r.rule} className="flex items-center gap-3 border-t border-border px-2 py-2 first:border-t-0">
+            <li key={r.rule} className="flex items-center gap-3 border-t border-border px-4 py-2.5 first:border-t-0">
               <code className="min-w-0 truncate font-mono text-sm text-fg">{ruleText(r.rule)}</code>
               <span className="shrink-0 text-xs text-muted">{day(r.at)}</span>
               <IconButton label={`Stop always allowing ${ruleText(r.rule)}`} disabled={remove.isPending} onClick={removeRule}>

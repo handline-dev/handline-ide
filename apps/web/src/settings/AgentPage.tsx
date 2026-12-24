@@ -49,11 +49,14 @@ export function Lessons({ agent, founder = false }: { agent: string; founder?: b
     <Block title={founder ? `Your preferences · ${items.length}` : `What it learned · ${count(items.length, 'lesson')}`}>
       {lessons.data && !items.length && <p className="text-sm text-muted">{founder ? 'None yet' : 'None yet · one per Send back'}</p>}
       {!!shown.length && (
-        <ul className="-mx-2 flex flex-col">
+        <ul className="flex flex-col">
           {shown.map((l) => {
             const drop = () => remove.mutate({ id: l.id });
             return (
-              <li key={l.id} className="group flex items-center gap-3 border-t border-border px-2 py-2 first:border-t-0 hover:bg-hover/30">
+              <li
+                key={l.id}
+                className="group flex items-center gap-3 border-t border-border px-4 py-2.5 first:border-t-0 hover:bg-hover/30"
+              >
                 <span className="flex min-w-0 flex-col">
                   <span className="text-sm text-fg">{l.text}</span>
                   <span className="text-xs text-muted">

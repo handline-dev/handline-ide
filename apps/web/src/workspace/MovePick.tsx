@@ -82,7 +82,7 @@ export function MovePick({
   pick: (id: string) => void;
 }) {
   return (
-    <div role="radiogroup" aria-label="Move to" className="flex flex-col gap-1">
+    <div role="radiogroup" aria-label="Move to" className="flex min-h-64 flex-col gap-1">
       <p className="pb-1 text-sm text-muted">Move to</p>
       {rows.map((r) => (
         <MachineRow

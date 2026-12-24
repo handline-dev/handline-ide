@@ -39,14 +39,14 @@ export function Schedules({ agent }: { agent?: string }) {
   const count = schedules.length ? ` · ${schedules.length}` : '';
   return (
     <Block title={`${agent ? 'Schedules' : 'Scheduled messages'}${count}`} note={schedules.length ? zoneNote(zone) : undefined}>
-      {!schedules.length && !unreadable.length && <p className="text-sm text-muted">None yet</p>}
+      {!schedules.length && !unreadable.length && <p className="px-4 py-2.5 text-sm text-muted">None yet</p>}
       {unreadable.map((u) => (
         <p key={u.agent} title={u.why} className="text-xs text-warning-text">
           {nameOf(u.agent)}&apos;s schedules unreadable · none sent
         </p>
       ))}
       {!!schedules.length && (
-        <ul className="-mx-2 flex flex-col">
+        <ul className="flex flex-col">
           {schedules.map((s) => (
             <Row key={`${s.agent}:${s.id}`} s={s} named={!agent} />
           ))}
@@ -65,7 +65,7 @@ function Row({ s, named }: { s: Schedule; named: boolean }) {
   const now = useNow();
   const last = s.fires[0];
   return (
-    <li className="flex flex-wrap items-start gap-x-6 gap-y-2 border-t border-border px-2 py-2.5 first:border-t-0">
+    <li className="flex flex-wrap items-start gap-x-6 gap-y-2 border-t border-border px-4 py-2.5 first:border-t-0">
       {/* The face stays beside the words however narrow the row is. */}
       <div className="flex min-w-0 flex-1 basis-56 items-start gap-3">
         {named && <Mark who={s.agent} />}

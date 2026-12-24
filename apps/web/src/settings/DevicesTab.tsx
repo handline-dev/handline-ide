@@ -129,7 +129,7 @@ export function DevicesTab({ open, setOpen, close }: { open: string; setOpen: (d
     <Row key={r.id} r={r} q={q} open={() => setOpen(r.id)} machine={step?.machines.find((m) => m.id === r.id)} />
   );
   const list = (items: DeviceRow[]) => (
-    <div className="flex flex-col">
+    <div className="flex flex-col overflow-hidden rounded-xl border border-border bg-bg">
       <ClusterHead />
       {items.map(row)}
     </div>
@@ -175,7 +175,7 @@ export function DevicesTab({ open, setOpen, close }: { open: string; setOpen: (d
       <div className="@container">{list(recent)}</div>
       {old.length > 0 && (
         <div className="flex flex-col gap-2">
-          <div className="flex items-center gap-3 text-sm">
+          <div className="flex items-center gap-3 px-1 text-sm">
             <button
               type="button"
               {...keep}

@@ -40,10 +40,10 @@ export function Role({ agent }: { agent: string }) {
   };
   return (
     <Block title="Who it is" note="From its next start">
-      <ul className="-mx-2 flex flex-col">
+      <ul className="flex flex-col">
         {(['role', 'base'] as const).map((part) => (
           <li key={part} className="border-t border-border first:border-t-0">
-            <div className="flex items-start gap-3 px-2 py-2">
+            <div className="flex items-start gap-3 px-4 py-2.5">
               <span className="flex min-w-0 flex-1 flex-col">
                 <span className="text-sm text-fg">{TITLE[part]}</span>
                 {open !== part && (
@@ -87,15 +87,15 @@ export function Memory({ agent }: { agent: string }) {
   if (!notes) return null;
   return (
     <Block title={`Memory · ${notes.length}`}>
-      {!notes.length && <p className="text-sm text-muted">None yet</p>}
+      {!notes.length && <p className="px-4 py-2.5 text-sm text-muted">None yet</p>}
       {!!notes.length && (
-        <ul className="-mx-2 flex flex-col">
+        <ul className="flex flex-col">
           {notes.map((n) => {
             const removeFile = () => remove.mutate({ agent, name: n.file });
             return (
               <li
                 key={n.file}
-                className="group flex items-center gap-3 border-t border-border px-2 py-2 first:border-t-0 hover:bg-hover/30"
+                className="group flex items-center gap-3 border-t border-border px-4 py-2.5 first:border-t-0 hover:bg-hover/30"
               >
                 <span className="flex min-w-0 flex-col">
                   <span className="text-sm text-fg">{n.name}</span>

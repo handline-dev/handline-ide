@@ -81,7 +81,7 @@ export function DeviceAccounts({ row }: { row: DeviceRow }) {
           />
         )}
       </div>
-      {shown.length === 0 && <p className="text-sm text-muted">None</p>}
+      {shown.length === 0 && <p className="px-4 py-2.5 text-sm text-muted">None</p>}
       {shown.length > 0 && (
         <div className="flex flex-col divide-y divide-border border-y border-border">
           {shown.map((a) => (

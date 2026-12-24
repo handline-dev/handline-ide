@@ -107,8 +107,10 @@ function MoveWindow({ ws, close }: { ws: string; close: Close<void> }) {
           </Button>
         }
       >
-        <MoveSteps run={run} failed />
-        <p className="pt-6 pl-7 text-muted">{stays}</p>
+        <div className="min-h-64">
+          <MoveSteps run={run} failed />
+          <p className="pt-6 pl-7 text-muted">{stays}</p>
+        </div>
       </ModalFrame>
     );
   if (w.moving || run?.phase === 'running')
@@ -127,7 +129,9 @@ function MoveWindow({ ws, close }: { ws: string; close: Close<void> }) {
           )
         }
       >
-        <MoveSteps run={run} moving={w.moving} />
+        <div className="min-h-64">
+          <MoveSteps run={run} moving={w.moving} />
+        </div>
       </ModalFrame>
     );
   if (run?.phase === 'done')
@@ -142,7 +146,9 @@ function MoveWindow({ ws, close }: { ws: string; close: Close<void> }) {
           </Button>
         }
       >
-        <MoveDone ws={ws} run={run} close={() => close()} />
+        <div className="min-h-64">
+          <MoveDone ws={ws} run={run} close={() => close()} />
+        </div>
       </ModalFrame>
     );
   const folders = w.folders.length;

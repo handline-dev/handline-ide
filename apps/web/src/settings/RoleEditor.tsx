@@ -52,7 +52,7 @@ export function RoleEditor({
       transition={spring}
       className="overflow-hidden"
     >
-      <form className="flex flex-col gap-2 px-2 pt-1 pb-3" onSubmit={saveRole}>
+      <form className="flex flex-col gap-2 px-4 pt-1 pb-3" onSubmit={saveRole}>
         <textarea autoFocus value={value} onChange={(ev) => setValue(ev.target.value)} onKeyDown={saveOrCloseOnKey} className={BOX} />
         <div className="flex justify-end gap-2">
           <Button onClick={cancel}>Cancel</Button>

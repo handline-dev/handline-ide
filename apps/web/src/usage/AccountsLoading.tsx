@@ -27,9 +27,13 @@ export function AccountsLoading({ groups }: { groups: { vendor: string; rows: nu
     <div className="@container flex flex-col" aria-busy="true" aria-label="Loading">
       {groups.map((g) => (
         <Fragment key={g.vendor}>
-          {groups.length > 1 && <ToolHeading vendor={g.vendor} />}
+          {groups.length > 1 && (
+            <div className="px-4">
+              <ToolHeading vendor={g.vendor} />
+            </div>
+          )}
           {Array.from({ length: g.rows }, (_, i) => (
-            <div key={i} className="border-b border-border">
+            <div key={i} className="border-b border-border px-4">
               <div className="flex animate-pulse flex-col gap-2 py-3 @md:flex-row @md:items-center @md:gap-x-6">
                 <div className="@container min-w-0 flex-1 pr-16 @md:pr-0">
                   <div className="flex min-w-0 flex-1 flex-col gap-3 @md:flex-row @md:items-center @md:gap-6">

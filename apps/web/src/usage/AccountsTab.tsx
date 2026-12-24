@@ -59,7 +59,11 @@ export function AccountCards({ accounts, cards }: { accounts: Account[]; cards: 
     <>
       {tools.map((t) => (
         <Fragment key={t.vendor}>
-          {tools.length > 1 && <ToolHeading vendor={t.vendor} />}
+          {tools.length > 1 && (
+            <div className="px-4">
+              <ToolHeading vendor={t.vendor} />
+            </div>
+          )}
           {t.accounts.map((a) => (
             <Card
               key={a.name}
@@ -250,7 +254,7 @@ export function AccountActions({ account: a, out }: { account: Account; out: boo
           {a.paused ? <Play size={13} /> : <Pause size={13} />}
           {a.paused ? 'Continue' : 'Stop new agents'}
         </Button>
-        <Button variant="ghost" className="text-danger" onClick={() => void removeAccount(a)}>
+        <Button className="text-danger" onClick={() => void removeAccount(a)}>
           <Trash2 size={13} />
           Remove
         </Button>

@@ -15,7 +15,7 @@ import { openSettings } from '#src/settings/open.ts';
 /** One ruled line under an open row: its icon and name, then what it says, then what can be pressed. */
 function Line({ icon, name, children, end }: { icon: ReactNode; name: ReactNode; children?: ReactNode; end?: ReactNode }) {
   return (
-    <div className="flex min-h-10 items-center gap-2 border-t border-border pl-14 text-sm">
+    <div className="flex min-h-10 items-center gap-2 border-t border-border pr-4 pl-18 text-sm">
       <span className="flex size-3.5 shrink-0 items-center justify-center text-muted">{icon}</span>
       <span className="flex w-36 shrink-0 items-center gap-1.5 truncate text-fg">{name}</span>
       <span className="flex min-w-0 flex-1 items-center gap-1.5 text-muted">{children}</span>
@@ -75,7 +75,7 @@ export function ChatsPanel({
         </Line>
       ))}
       {others.length > 0 && (
-        <div className="flex min-h-10 items-center border-t border-border pl-14 text-sm">
+        <div className="flex min-h-10 items-center border-t border-border pr-4 pl-18 text-sm">
           <Menu
             trigger={
               <button

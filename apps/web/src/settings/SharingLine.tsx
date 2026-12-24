@@ -23,7 +23,7 @@ export function SharingLine() {
   if (!main || !rows.some((r) => !r.master && r.runner && r.node)) return null;
   const picked = (policy?.value ?? policy?.default ?? 'busy') as Policy;
   return (
-    <div className="flex items-center gap-3 text-sm">
+    <div className="flex items-center gap-3 rounded-xl border border-border bg-bg px-4 py-2.5 text-sm">
       <span className="text-fg">Share heavy runs from {main.name}</span>
       <span className="text-muted">·</span>
       {owner ? (
