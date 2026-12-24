@@ -336,7 +336,7 @@ jobs:
                 ' <<< "$files" >/dev/null || continue
                 index="$(jq --arg channel "$channel" --arg version "${candidate#v}" '.[$channel] = $version' <<< "$index")" || return 1
                 break
-              done < <(jq -r --arg channel "$channel" -f tools/release-index.jq <<< "$releases")
+              done < <(jq -r --arg channel "$channel" -f "$GITHUB_WORKSPACE/tools/release-index.jq" <<< "$releases")
             done
             jq -e --arg channel "$CHANNEL" 'has($channel)' <<< "$index" >/dev/null || return 1
             content="$(printf '%s\n' "$index" | base64 | tr -d '\n')" || return 1
