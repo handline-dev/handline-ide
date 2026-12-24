@@ -22,8 +22,10 @@ import { SLAB } from '#src/town/room.ts';
 import { paceFrames } from '#src/town/frames.ts';
 import { arrangedOf, frameOf, houseOf, personAt, PHONE_ZOOM, type Scene } from '#src/town/phoneScene.ts';
 import type { Founder } from '#src/town/founder.tsx';
+import type { Pair } from '#src/town/zoom.ts';
 import type { Off } from '#src/town/laid.ts';
 import { useSize } from '#src/ui/useSize.ts';
+import { usePhoneLook } from '#src/town/phoneLook.ts';
 
 /** How often the people's frames may step a second: a small office needs no more, and a phone's battery is spared. */
 const FPS = 10;
@@ -66,11 +68,14 @@ function Room({ scene, house, crowd, office, drawn, onAgent }: RoomProps) {
   const [pw, ph] = useSize(pane, (el) => [el.clientWidth, el.clientHeight] as const, [0, 0] as const);
   usePlaced(crowd, drawn.stage);
   const screen = useScreenRatio();
-  const scale = wholePixels(OFFICE_SCALE * PHONE_ZOOM, screen, 'nearest');
-  const focus = pw > 0 && ph > 0 ? frameOf(drawn.shape, [pw, ph], scale) : null;
+  const { zoom, pan, moved } = usePhoneLook(pane, OFFICE_SCALE * PHONE_ZOOM);
+  const scale = wholePixels(OFFICE_SCALE * PHONE_ZOOM * zoom, screen, 'nearest');
+  const framed = pw > 0 && ph > 0 ? frameOf(drawn.shape, [pw, ph], scale) : null;
+  const focus: Pair | null = framed && [framed[0] + pan[0], framed[1] + pan[1]];
   const seeThrough = useSeeThrough(office, NOBODY, crowd);
   const kinds = useMemo(() => new Map(house.people.map((p) => [p.key, screenKind(p.motion, { page: !!p.pages?.length })])), [house.people]);
   const tapped = (at: [number, number]) => {
+    if (moved.current) return;
     const now = office.shown() ?? drawn;
     const key = personAt({ figures: now.cast.figures, movers: crowd.get(), ground: now.ground, at });
     if (key) onAgent(key);

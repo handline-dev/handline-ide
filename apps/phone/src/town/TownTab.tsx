@@ -2,8 +2,8 @@ import { useNavigation } from '@react-navigation/native';
 import { ChevronDown } from 'lucide-react-native';
 import { MenuView } from '@expo/ui/community/menu';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useMemo, useRef, useState } from 'react';
-import { StyleSheet, View, type GestureResponderEvent } from 'react-native';
+import { useMemo, useState } from 'react';
+import { StyleSheet, View } from 'react-native';
 import { activityOf, queuedBehind } from '@handline/app-core/shared';
 import { useAgents, useDirectory } from '@handline/app-data';
 import type { AgentView } from '@handline/client';
@@ -25,7 +25,7 @@ export function ordered<W extends { key: string }>(workspaces: readonly W[], age
   return [...workspaces.filter((w) => waiting.has(w.key)), ...workspaces.filter((w) => !waiting.has(w.key))];
 }
 
-/** The third tab: one workspace's office under its name, a swipe away from the next, and a pull-up sheet of its agents over the scene. */
+/** The third tab: one workspace's office under its name, and a pull-up sheet of its agents over the scene. */
 export function TownTab() {
   const nav = useNavigation();
   const theme = useTheme();
@@ -43,16 +43,6 @@ export function TownTab() {
     [everyone, workspace],
   );
   const open = (agent: string) => nav.getParent()?.navigate('Chat', { agent });
-  const from = useRef<{ pageX: number; pageY: number } | null>(null);
-  const swipe = (e: GestureResponderEvent) => {
-    const start = from.current;
-    if (!start) return;
-    const dx = e.nativeEvent.pageX - start.pageX;
-    const dy = e.nativeEvent.pageY - start.pageY;
-    if (Math.abs(dx) < 60 || Math.abs(dx) < 2 * Math.abs(dy)) return;
-    const next = workspaces[Math.min(workspaces.length - 1, Math.max(0, index + (dx < 0 ? 1 : -1)))];
-    if (next) setKey(next.key);
-  };
   if (!workspace) return null;
   return (
     <View style={[s.page, { backgroundColor: theme.bg }]}>
@@ -78,13 +68,8 @@ export function TownTab() {
           <Me />
         </View>
       </View>
-      {/* A sideways swipe over the scene changes the workspace; a tap goes on to the page. */}
-      <View
-        style={s.body}
-        onLayout={(e) => setHeight(e.nativeEvent.layout.height)}
-        onTouchStartCapture={(e) => (from.current = e.nativeEvent)}
-        onTouchEndCapture={swipe}
-      >
+      {/* A drag over the scene looks round it and a pinch zooms it (the page's); the workspace is changed from its name. */}
+      <View style={s.body} onLayout={(e) => setHeight(e.nativeEvent.layout.height)}>
         <Town workspace={workspace.key} onAgent={open} />
         {height > 0 && <TownSheet agents={cards} height={height} onOpen={open} />}
       </View>
