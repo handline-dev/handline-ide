@@ -39,6 +39,7 @@ import { toBottom } from '#src/tools/TaskTurn.ts';
 import { useTurnJumps } from '#src/tools/turnJumps.ts';
 import { showHistory, type Version } from '#src/tools/TaskDiff.tsx';
 import { CommentBox } from '#src/tools/TaskComment.tsx';
+import { TaskScreen } from '#src/tools/TaskScreen.tsx';
 import { ChangeSize } from '#src/tools/TaskCode.tsx';
 import { PlanStrip } from '#src/tools/PlanStrip.tsx';
 import { CoversOfParent } from '#src/tools/coversWord.tsx';
@@ -295,6 +296,7 @@ function TaskPage({ id, request, back }: TaskProps) {
             </ScrollFade>
             <JumpDown box={scroller} aim={TURN_AIM} />
           </div>
+          <TaskScreen agent={t.acting ?? t.to} />
           {box}
         </QuoteTo.Provider>
       </MarkReply.Provider>

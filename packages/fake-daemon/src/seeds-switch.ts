@@ -1,5 +1,6 @@
 // Seeds for an account switch under way: each phase the working line draws, and the offer when no account has room.
 import type { FakeDaemon } from '#src/daemon.ts';
+import { SCREEN_LOGIN_SEEDS } from '#src/seeds-screen-login.ts';
 
 type Seed = (d: FakeDaemon) => void;
 
@@ -19,6 +20,7 @@ function switching(
 }
 
 export const SWITCH_SEEDS: Record<string, Seed> = {
+  ...SCREEN_LOGIN_SEEDS,
   /** The architect's account switch at each phase: what the working line draws from limit to the new session. */
   'switch-saving': (d) => switching(d, { phase: 'saving', to: null, waits: 'background: xcodebuild test' }),
   /** A due compact that has waited 34 minutes for the architect's turn to end. */

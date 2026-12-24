@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { useScreen } from '@handline/app-data';
 import type { AgentScreen } from '@handline/client';
-import { Maximize2, Minimize2, SquareArrowOutUpRight } from 'lucide-react';
+import { KeyRound, Maximize2, Minimize2, SquareArrowOutUpRight } from 'lucide-react';
 import { useOpenable } from '#src/layout/openable.tsx';
 import { usePersisted } from '#src/persist/kv.ts';
 import { screenName } from '#src/chat/agent/ScreenJump.tsx';
@@ -12,6 +12,7 @@ import { ScreenFrameView } from '#src/tools/ScreenFrameView.tsx';
 import { ScreenMarks } from '#src/tools/ScreenMarks.tsx';
 import { actWord, AgentHold } from '#src/ui/AgentHold.tsx';
 import { Ago } from '#src/ui/Ago.tsx';
+import { Button } from '#src/ui/Button.tsx';
 import { IconButton } from '#src/ui/IconButton.tsx';
 import { useScreens } from '#src/tools/ScreenTab.tsx';
 
@@ -31,18 +32,26 @@ export function ScreenRow({ agent, screen }: { agent: string; screen: AgentScree
   const { frame, action } = watched;
   const act = actWord(action?.kind);
   const since = useActedAt(action?.n);
+  const login = screen.needs === 'login';
   const head = (
     <div className="flex min-w-0 flex-1 flex-col">
       <span className="truncate text-sm">{screenName(screen)}</span>
-      <span className="truncate text-xs text-muted">
-        {act}
-        {since && ' · '}
-        {since && <Ago at={since} />}
+      <span className={`flex items-center gap-1 truncate text-xs ${login ? 'font-medium text-warning-text' : 'text-muted'}`}>
+        {login && <KeyRound size={12} aria-hidden />}
+        {/* eslint-disable-next-line handline/copy -- the owner-approved words */}
+        {login ? 'Needs you: log in' : act}
+        {!login && since && ' · '}
+        {!login && since && <Ago at={since} />}
       </span>
     </div>
   );
   const buttons = (
     <span className="flex shrink-0 items-center gap-1">
+      {login && (
+        <Button size="sm" variant="secondary" icon={<SquareArrowOutUpRight />} {...tab}>
+          Open
+        </Button>
+      )}
       <IconButton label={big ? 'Shrink' : 'Enlarge'} onClick={() => setBig(!big)}>
         {big ? <Minimize2 size={14} /> : <Maximize2 size={14} />}
       </IconButton>

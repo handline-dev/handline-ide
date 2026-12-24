@@ -34,7 +34,7 @@ const notInRule = () =>
   }) as const;
 
 /** The ones `all` leaves out: each is a board of its own. */
-export const DEVICE_BY_NAME = ['cluster3', 'owner-update', 'device-asks'];
+export const DEVICE_BY_NAME = ['cluster3', 'owner-update', 'device-asks', 'screen-login'];
 
 export const DEVICE_SEED_EXCLUSIONS = Object.keys(LOGIN_SEEDS);
 
