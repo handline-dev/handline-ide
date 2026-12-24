@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { RpcError } from '@handline/client';
-import type { Event, ForYouOpened, Notice } from '@handline/contract';
+import type { AgentRef, Event, ForYouOpened, Notice } from '@handline/contract';
 import { AGENTS } from '#src/fixtures.ts';
 import { applySeeds } from '#src/seeds.ts';
 import { second, setup, until } from '#src/helpers.ts';
@@ -91,7 +91,7 @@ test('decided context changes keep the text in force at the time', async () => {
   });
   await client.call('proposal.decide', { proposal: first.id, decision: 'approve', subject: first.subject });
   await client.call('proposal.decide', { proposal: rejected.id, decision: 'reject' });
-  await client.call('agent.context.set', { agent: role.agent, role: 'Later role' });
+  await client.call('agent.context.set', { agent: role.agent as AgentRef, role: 'Later role' });
   const decided = await list();
   assert.equal(decided.find((p) => p.id === first.id)?.changes?.[0].before, role.before);
   assert.equal(decided.find((p) => p.id === rejected.id)?.changes?.[0].before, role.after);
