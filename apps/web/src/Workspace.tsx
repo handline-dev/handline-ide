@@ -183,7 +183,7 @@ function PaneView({
           />
         )}
         {lead}
-        <div ref={bar} className="relative min-w-0 flex-1 [&>[role=tablist]]:border-b-0" {...onBar.handlers}>
+        <div ref={bar} className="relative min-w-0 flex-1 [&>div]:border-b-0" {...onBar.handlers}>
           <TabBar
             tabs={pane.tabs.map((t, i) => ({
               ...t,

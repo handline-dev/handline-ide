@@ -61,13 +61,13 @@ export function Tab({
   // The shown tab is always in view of a bar that scrolls.
   const el = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    if (active) el.current?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+    if (active) el.current?.scrollIntoView?.({ block: 'nearest', inline: 'center' });
   }, [active]);
   const look = picked
     ? 'bg-accent/12 text-fg ring-1 ring-accent/45 ring-inset'
     : active
       ? 'bg-hover text-fg'
-      : 'text-muted hover:bg-hover hover:text-fg';
+      : 'text-muted hover:bg-hover/50 hover:text-fg';
   const closeTab = (e: MouseEvent<HTMLButtonElement>) => {
     e.stopPropagation();
     onClose();
@@ -80,9 +80,7 @@ export function Tab({
       onDragStart={draggable ? onDragStart : undefined}
       onDragEnd={onDragEnd}
       onClick={onPress ?? onSelect}
-      className={`group relative flex h-7 select-none max-w-48 min-w-20 shrink-0 cursor-default items-center gap-1 rounded-md text-sm ${
-        closable ? 'pr-1.5 pl-3' : 'px-2.5'
-      } ${look} ${faded ? 'opacity-35' : ''}`}
+      className={`group relative flex h-7 select-none w-40 shrink-0 cursor-default items-center gap-1 rounded-md text-sm px-3 ${look} ${faded ? 'opacity-35' : ''}`}
     >
       <button
         type="button"
@@ -96,7 +94,7 @@ export function Tab({
       {tab.mark}
       {tab.dot}
       {closable && (
-        <span className={active ? '' : 'invisible group-hover:visible'}>
+        <span className="invisible absolute inset-y-0 right-1 grid place-items-center group-focus-within:visible group-hover:visible">
           <IconButton size="sm" label={`Close ${tab.title}`} onClick={closeTab}>
             <X size={12} />
           </IconButton>
