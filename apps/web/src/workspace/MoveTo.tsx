@@ -107,11 +107,11 @@ function MoveWindow({
       <div role="radiogroup" aria-label="Device" className="flex flex-col">
         <div className="flex border-b border-border pb-2 text-xs text-muted">
           <div className={`${COLS} min-w-0 flex-1`}>
-            <span className="min-w-0 flex-1 pl-1">Device</span>
+            <span className="w-4 shrink-0" />
+            <span className="min-w-0 flex-1">Device</span>
             <span className="w-32 shrink-0">Agents</span>
             <span className="w-24 shrink-0">CPU</span>
             <span className="w-24 shrink-0">Memory</span>
-            <span className="w-12 shrink-0" />
           </div>
           <span className="w-7 shrink-0" />
         </div>
@@ -168,7 +168,7 @@ function MachineRow({
   const dim = can || here ? '' : 'opacity-50';
   const dash = <span className="text-muted">—</span>;
   return (
-    <div className="flex items-center border-b border-border">
+    <div className={`flex items-center border-b border-border ${on ? 'bg-selected' : ''}`}>
       <button
         type="button"
         role="radio"
@@ -176,9 +176,15 @@ function MachineRow({
         disabled={disabled || !can}
         onClick={pick}
         data-machine={r.id}
-        className={`${COLS} min-h-14 min-w-0 flex-1 text-left text-sm outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-inset ${on ? 'bg-selected' : can && !disabled ? 'hover:bg-hover/30' : ''}`}
+        className={`${COLS} min-h-14 min-w-0 flex-1 text-left text-sm outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-inset ${can && !disabled && !on ? 'hover:bg-hover/30' : ''}`}
       >
-        <span className={`flex min-w-0 flex-1 flex-col gap-0.5 pl-1 ${dim}`}>
+        <span
+          aria-hidden
+          className={`ml-1 flex size-4 shrink-0 items-center justify-center rounded-full border ${on ? 'border-accent bg-accent text-accent-fg' : 'border-border'} ${can ? '' : 'opacity-50'}`}
+        >
+          {on && <Check size={12} />}
+        </span>
+        <span className={`flex min-w-0 flex-1 flex-col gap-0.5 ${dim}`}>
           <span className="flex min-w-0 items-center gap-2">
             <Icon size={16} role="img" aria-label={KIND_WORD[r.kind ?? 'mac']} className="shrink-0 text-muted" />
             <span className="truncate font-medium text-fg">{r.name}</span>
@@ -199,9 +205,6 @@ function MachineRow({
         </span>
         <span className={`w-24 shrink-0 ${dim}`}>{live && n?.cpu_pct != null ? <Bar pct={n.cpu_pct} label="CPU" /> : dash}</span>
         <span className={`w-24 shrink-0 ${dim}`}>{live && n?.mem_pct != null ? <Bar pct={n.mem_pct} label="Memory" /> : dash}</span>
-        <span className="flex w-12 shrink-0 justify-end pr-1">
-          <Check size={16} className={`text-accent ${on ? '' : 'invisible'}`} aria-hidden />
-        </span>
       </button>
       <IconButton label={`${r.name} settings`} disabled={disabled} onClick={settings}>
         <Settings size={16} />
