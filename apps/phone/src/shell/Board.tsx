@@ -10,6 +10,7 @@ import type { Cluster } from '#src/clusters.ts';
 import { KeptAnswers, type AnswerStore, type KeptAnswer } from '#src/keptAnswers.ts';
 import { phonePort } from '#src/port.ts';
 import { ClusterId } from '#src/shell/clusterId.ts';
+import { TellsView } from '#src/shell/PhoneView.tsx';
 import { WithNetworkBar } from '#src/ui/NetworkBar.tsx';
 import { WithToast } from '#src/ui/Toast.tsx';
 import { notice } from '#src/ui/toasts.ts';
@@ -61,7 +62,9 @@ export function Board({ cluster, children }: { cluster: Cluster; children: React
       <DataProvider daemonId={cluster.id}>
         <WithNetworkBar cluster={cluster.id} retry={() => store.client.retryNow()}>
           <ClusterId.Provider value={cluster.id}>
-            <WithToast>{children}</WithToast>
+            <WithToast>
+              <TellsView>{children}</TellsView>
+            </WithToast>
           </ClusterId.Provider>
         </WithNetworkBar>
       </DataProvider>

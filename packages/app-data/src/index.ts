@@ -19,6 +19,7 @@ export * from '#src/thumbnail.ts';
 export * from '#src/screen-picture.ts';
 export * from '#src/screen-live.ts';
 export * from '#src/office-shown.ts';
+export * from '#src/phone-view.ts';
 export * from '#src/image-drafts.ts';
 export * from '#src/kept.ts';
 export * from '#src/doc-calls.ts';

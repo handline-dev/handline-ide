@@ -27,8 +27,16 @@ export function stubClient(reply: Reply = () => ({})) {
   const gaps = new Set<() => void>();
   const states = new Set<(s: string) => void>();
   const resumes = new Set<(r: { from: number | undefined; replayed: boolean }) => void>();
+  const webTabs = new Set<(n: { kind: string; [k: string]: unknown }) => void>();
   const stub = {
     state: 'open',
+    webTab: {
+      add: (f: (n: { kind: string; [k: string]: unknown }) => void) => {
+        webTabs.add(f);
+        return () => webTabs.delete(f);
+      },
+      emit: (n: { kind: string; [k: string]: unknown }) => webTabs.forEach((f) => f(n)),
+    },
     hello: null,
     calls,
     reply,

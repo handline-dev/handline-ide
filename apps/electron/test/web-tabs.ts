@@ -88,6 +88,7 @@ export function setup() {
     },
   });
   const remade = { ...page, id: 5 } as TabPage; // the page the window makes in its place
+  const views: unknown[] = []; // each view a device laid a tab out at (null: let go), and how it came
   const tabs = new WebTabs(ORIGIN, {
     page: (id) => (id === 3 ? page : id === 5 ? remade : null),
     host: () => host,
@@ -120,12 +121,14 @@ export function setup() {
       forwarded.push(n.kind);
       notices.push(n);
     },
+    view: (tab, view, by) => void views.push([tab, view, by]),
     scale: () => 1,
     clip: async () => ({ text: '', html: '' }),
   });
   const told = () => calls.map(([m, p]) => [m, p.tab, p.url, p.title, p.endpoint]);
   return {
     tabs,
+    views,
     s,
     emit,
     calls,

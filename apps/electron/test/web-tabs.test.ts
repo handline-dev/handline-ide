@@ -512,3 +512,26 @@ test("a new-tab link an agent pressed loads in its own page, shown or not; a per
   assert.deepEqual(t.notices.slice(-1), [{ kind: 'webtab_open_link', tab: 'w1', url: 'https://example.com/b' }], 'the person took it');
   assert.equal(t.moves.length, 1);
 });
+
+test("a device's hold with a view lays the tab out at it, and its end lets go", async () => {
+  const t = setup();
+  await t.tabs.show(caller, { tab: 'w1', id: 3 });
+  const view = { width: 393, height: 852, touch: true };
+  t.tabs.notice({ kind: 'webtab_holder', tab: 'w1', name: 'Sam', view });
+  t.tabs.notice({ kind: 'webtab_holder', tab: 'w1', name: null });
+  t.tabs.notice({ kind: 'webtab_holder', tab: 'w1', name: 'Ann' });
+  assert.deepEqual(t.views, [
+    ['w1', view, 'hold'],
+    ['w1', null, 'hold'],
+    ['w1', null, 'hold'],
+  ]);
+});
+
+test('a page opened at a phone view is laid out at it once its tab shows', async () => {
+  const t = setup();
+  const view = { width: 393, height: 852, touch: true };
+  t.tabs.notice({ kind: 'webtab_open', open: 'o1', agent: 'gp.ann', url: 'https://example.com/', view });
+  assert.deepEqual(t.views, []);
+  await t.tabs.show(caller, { tab: 'w1', id: 3, open: 'o1' });
+  assert.deepEqual(t.views, [['w1', view, 'open']]);
+});

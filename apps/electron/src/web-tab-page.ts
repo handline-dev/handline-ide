@@ -3,6 +3,7 @@ import type { ShellWebTabNotice } from '@handline/app-core/shared';
 import type { WebSocket } from 'ws';
 import type { Clip } from '#src/devtools-input.ts';
 import type { EndpointPage } from '#src/web-endpoint.ts';
+import type { View, ViewBy } from '#src/web-size.ts';
 import type { HoldPage } from '#src/web-hold.ts';
 import type { WatchPage } from '#src/web-watch.ts';
 
@@ -53,6 +54,8 @@ export interface WebTabsDeps {
   forward(notice: ShellWebTabNotice): void;
   /** The page that shows a tab now, or null once the tab has none. */
   shown?(tab: string, page: TabPage | null): void;
+  /** A device's view of the tab: laid out at it (by: held by the device, or the page opened at it), or (null) back to the size it had. */
+  view?(tab: string, view: View | null, by: ViewBy): void;
   /** Device pixels per unit of the page's input: the scale factor of the display its window is on. */
   scale(page: TabPage): number;
   clip: Clip;

@@ -42,6 +42,8 @@ export class WebTabs {
   private ending = new Set<string>();
   /** The held tabs with a password field the person typed into: their page navigating ends the hold, the form gone with it. */
   private typed = new Set<string>();
+  /** The view each agent's ask for a page named (webtab_open view): the tab that answers it is laid out so. */
+  private asked = new Map<string, NonNullable<Extract<WebTabNotice, { kind: 'webtab_open' }>['view']>>();
   private serving = false;
   /** When the person last pressed or typed in this app (0: not yet), and when that was last told. */
   private usedAt = 0;
@@ -170,10 +172,14 @@ export class WebTabs {
   /** A daemon notice: the driving agent is kept (a change serves the page anew), and every notice goes on to the window. */
   notice(n: WebTabNotice): void {
     if (n.kind === 'webtab_dial') return void this.dialBack(n.tab, n.dial);
-    if (n.kind === 'webtab_open') return this.d.forward({ ...n, node: n.node ?? this.d.node() });
+    if (n.kind === 'webtab_open') {
+      if (n.view) this.asked.set(n.open, n.view);
+      return this.d.forward({ ...n, node: n.node ?? this.d.node() });
+    }
     if (n.kind === 'webtab_go') return void this.go({ ...n, node: n.node ?? this.d.node() });
     if (n.kind === 'webtab_close') this.endRemake(n.tab);
     if (n.kind === 'webtab_watch' || n.kind === 'webtab_input') return void this.watches.ask(n, this.tabs.get(n.tab)?.page);
+    if (n.kind === 'webtab_holder') this.d.view?.(n.tab, n.name && n.view ? n.view : null, 'hold');
     if (n.kind === 'webtab_holder' && !n.name) this.unhold(n.tab);
     if (n.kind === 'webtab_holder' && n.name && this.users.has(n.tab) && !this.holds.has(n.tab)) {
       this.holds.add(n.tab); // taken in a watch: paused here as by the person's own click
@@ -314,6 +320,11 @@ export class WebTabs {
       ...(typeof here === 'string' && here ? { here } : {}),
     });
     this.d.shown?.(tab, page);
+    const view = typeof ask === 'string' ? this.asked.get(ask) : undefined;
+    if (view) {
+      this.asked.delete(ask as string);
+      this.d.view?.(tab, view, 'open');
+    }
     this.watches.shows(tab, page);
     this.tell(tab);
     this.tellMachine(tab);

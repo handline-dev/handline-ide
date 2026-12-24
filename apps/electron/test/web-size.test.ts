@@ -164,3 +164,52 @@ test('a popup that opened only to download is closed; a page or a tab that downl
   assert.equal(onlyDownloading(page('window', 'https://x/f.zip', { back: true }), item), false);
   assert.equal(onlyDownloading(page('webview', 'https://x/f.zip'), item), false);
 });
+
+const PHONE = { width: 393, height: 852, touch: true };
+
+test('a held page is laid out as a phone, and its own size comes back when the hold ends', async () => {
+  const sizes = new TabSizes({ leases: new DebugLeases() });
+  const { page, s } = fakePage();
+  await sizes.set('t', { size: { width: 800, height: 600 } });
+  await sizes.show('t', page);
+  s.sent.length = 0;
+  await sizes.view('t', PHONE, 'hold');
+  assert.deepEqual(s.sent, ['Emulation.setDeviceMetricsOverride 393', 'Emulation.setTouchEmulationEnabled']);
+  s.sent.length = 0;
+  await sizes.release('t');
+  assert.deepEqual(s.sent, ['Emulation.setDeviceMetricsOverride 800', 'Emulation.setTouchEmulationEnabled']);
+});
+
+test('a pick made during a hold is the size after it, and the hold stays', async () => {
+  const sizes = new TabSizes({ leases: new DebugLeases() });
+  const { page, s } = fakePage();
+  await sizes.show('t', page);
+  await sizes.view('t', PHONE, 'hold');
+  s.sent.length = 0;
+  await sizes.set('t', { size: { width: 1000, height: 700 } });
+  assert.deepEqual(s.sent, [], 'the phone layout stays');
+  await sizes.release('t');
+  assert.equal(s.sent[0], 'Emulation.setDeviceMetricsOverride 1000');
+});
+
+test('a hold on a tab that had no size of its own ends in the pane size', async () => {
+  const sizes = new TabSizes({ leases: new DebugLeases() });
+  const { page, s } = fakePage();
+  await sizes.show('t', page);
+  await sizes.view('t', PHONE, 'hold');
+  s.sent.length = 0;
+  await sizes.release('t');
+  assert.equal(s.attached, false);
+});
+
+test('a page opened at a view loses it to the first size the person picks', async () => {
+  const sizes = new TabSizes({ leases: new DebugLeases() });
+  const { page, s } = fakePage();
+  await sizes.view('t', PHONE, 'open');
+  await sizes.show('t', page);
+  assert.equal(s.sent[0], 'Emulation.setDeviceMetricsOverride 393');
+  await sizes.set('t', { size: { width: 1000, height: 700 } });
+  assert.ok(s.sent.includes('Emulation.setDeviceMetricsOverride 1000'));
+  await sizes.release('t');
+  assert.equal(s.sent.at(-1), 'Emulation.setTouchEmulationEnabled');
+});

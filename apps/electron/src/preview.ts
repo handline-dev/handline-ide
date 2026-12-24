@@ -124,6 +124,13 @@ async function setSize({
   return { ok: true };
 }
 
+/** The scale factor of the display a page's window is on. */
+function scaleOf(page: unknown): number {
+  const host = hostOf(page as WebContents);
+  const win = host && BrowserWindow.fromWebContents(host);
+  return win ? screen.getDisplayMatching(win.getBounds()).scaleFactor : screen.getPrimaryDisplay().scaleFactor;
+}
+
 /** The page's menu, over the window that shows it. */
 function popup(page: WebContents, items: Item[]): void {
   const template = items.map((i) =>
@@ -289,15 +296,12 @@ export function handlePreview(origin: string, client: DaemonClient, doors: DoorD
     told: (page, on) => own.told(page.id, { away: !!on && all.away(on.cluster, on.node) }),
     forward,
     clip,
+    view: (tab, view, by) => void (view ? sizes.view(tab, view, by) : sizes.release(tab)),
     shown: (tab, page) => {
       void sizes.show(tab, page as WebContents | null);
       chrome.shown(tab, page as WebContents | null);
     },
-    scale: (page) => {
-      const host = hostOf(page);
-      const win = host && BrowserWindow.fromWebContents(host);
-      return win ? screen.getDisplayMatching(win.getBounds()).scaleFactor : screen.getPrimaryDisplay().scaleFactor;
-    },
+    scale: scaleOf,
   });
   ipcMain.handle(CHANNELS.webTabSize, (e, arg) => setSize({ e, origin, sizes, arg }));
   const save = saveInto(
