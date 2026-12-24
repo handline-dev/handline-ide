@@ -44,6 +44,14 @@ class ReleaseNotesTest(unittest.TestCase):
         return subprocess.run([sys.executable, "tools/release_notes.py", *args], cwd=self.repo, env=self.env, input=stdin,
                               capture_output=True, text=True)
 
+    def test_repo_links_each_line_to_its_commits(self):
+        self.commit("a", "Release-note: new: A button.")
+        self.commit("b", "Release-note: new: A button.", "Release-note: fixed: A read.")
+        sha = {s: self.git("rev-parse", f"HEAD~{n}").strip() for n, s in ((1, "a"), (0, "b"))}
+        out = self.tool("--repo", "https://github.com/o/r/", "start..HEAD").stdout
+        link = lambda s: f"[`{sha[s][:7]}`](https://github.com/o/r/commit/{sha[s]})"
+        self.assertEqual(out, f"## New\n\n- A button. {link('b')} {link('a')}\n\n## Fixed\n\n- A read. {link('b')}\n")
+
     def test_groups_in_order_newest_first_without_what_no_user_sees(self):
         self.commit("a", "Release-note: fixed: Old fix.")
         self.commit("b", "Release-note: new: A button.", "Release-note: fixed: Said twice.")

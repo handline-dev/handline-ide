@@ -2,6 +2,7 @@
 """The release notes of a Mac release, from the line each commit carries for the person who uses the app.
 
   tools/release_notes.py RANGE                   the notes of the commits in RANGE, grouped by kind, newest first
+  --repo URL                                     (with any of these) ends each line with a link to the commit it came from, under URL
   tools/release_notes.py --stable PREVIOUS RANGE the same for a Stable: the highlights on stdin (one per line) first, then each
                                                  kind closed under "Everything since PREVIOUS"
   tools/release_notes.py --check RANGE           refuse the commits in RANGE whose message has no usable line
@@ -73,20 +74,26 @@ def problems(message: str) -> list[str]:
 
 
 def messages(rng: str) -> list[tuple[str, str]]:
-    """(short sha, message) of each commit in the range but merges, newest first."""
-    log = git("log", "--no-merges", "--format=%x01%h%n%B", rng)
+    """(sha, message) of each commit in the range but merges, newest first."""
+    log = git("log", "--no-merges", "--format=%x01%H%n%B", rng)
     return [(c.partition("\n")[0], c.partition("\n")[2]) for c in log.split("\x01")[1:]]
 
 
-def grouped(rng: str) -> dict[str, list[str]]:
+def grouped(rng: str, repo: str = "") -> dict[str, list[str]]:
     """The sentences of each kind that has any, in KINDS' order; a sentence told twice counts once, and one that cannot be
-    published is left out, so a commit that got past the checks never stops a release."""
+    published is left out, so a commit that got past the checks never stops a release. With `repo`, a sentence ends with a link to
+    each commit that said it."""
     kinds: dict[str, str] = {}
-    for _, message in messages(rng):
+    shas: dict[str, list[str]] = {}
+    for sha, message in messages(rng):
         for v in trailers(message):
             if (note := NOTE.fullmatch(v)) and not wrong(v):
                 kinds.setdefault(note[2], note[1])
-    groups = {title: [s for s, k in kinds.items() if k == kind] for kind, title in KINDS.items()}
+                if sha not in shas.setdefault(note[2], []):
+                    shas[note[2]].append(sha)
+    def line(sentence: str) -> str:
+        return sentence + "".join(f" [`{sha[:7]}`]({repo}/commit/{sha})" for sha in shas[sentence]) if repo else sentence
+    groups = {title: [line(s) for s, k in kinds.items() if k == kind] for kind, title in KINDS.items()}
     return {title: notes for title, notes in groups.items() if notes}
 
 
@@ -94,13 +101,13 @@ def bullets(lines: list[str]) -> str:
     return "\n".join(f"- {line}" for line in lines)
 
 
-def notes(rng: str) -> str:
-    return "\n\n".join(f"## {title}\n\n{bullets(lines)}" for title, lines in grouped(rng).items())
+def notes(rng: str, repo: str = "") -> str:
+    return "\n\n".join(f"## {title}\n\n{bullets(lines)}" for title, lines in grouped(rng, repo).items())
 
 
-def stable_notes(rng: str, previous: str, highlights: str) -> str:
+def stable_notes(rng: str, previous: str, highlights: str, repo: str = "") -> str:
     parts = ["## Highlights", bullets([h.strip() for h in highlights.splitlines() if h.strip()])]
-    if groups := grouped(rng):
+    if groups := grouped(rng, repo):
         parts.append(f"## Everything since {previous}" if previous else "## Everything")
         parts += [f"<details>\n<summary><b>{title} · {len(lines)}</b></summary>\n\n{bullets(lines)}\n\n</details>"
                   for title, lines in groups.items()]
@@ -119,13 +126,15 @@ def main(argv: list[str]) -> int:
     mode.add_argument("--stable", metavar="PREVIOUS")
     mode.add_argument("--check", action="store_true")
     mode.add_argument("--message", action="store_true")
+    p.add_argument("--repo", default="", help="the repository's web address, to link each line to its commit")
     p.add_argument("target")
     a = p.parse_args(argv)
     if a.message:
         return refuse([f"release-note: {p}" for p in problems(Path(a.target).read_text(encoding="utf-8"))])
     if a.check:
-        return refuse([f"release-note: commit {sha}: {p}" for sha, message in messages(a.target) for p in problems(message)])
-    print(notes(a.target) if a.stable is None else stable_notes(a.target, a.stable, sys.stdin.read()))
+        return refuse([f"release-note: commit {sha[:7]}: {p}" for sha, message in messages(a.target) for p in problems(message)])
+    repo = a.repo.rstrip("/")
+    print(notes(a.target, repo) if a.stable is None else stable_notes(a.target, a.stable, sys.stdin.read(), repo))
     return 0
 
 
