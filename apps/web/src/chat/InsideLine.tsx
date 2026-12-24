@@ -7,6 +7,7 @@ import { ListChecks, RotateCw } from 'lucide-react';
 import { compactionLabel } from '@handline/app-core/chat';
 import { taskOfId } from '#src/layout/kinds.tsx';
 import { useOpenable } from '#src/layout/openable.tsx';
+import { usePreview } from '#src/ui/refs.tsx';
 
 export function RestartRow({ s }: { s: NonNullable<TranscriptItem['session']> }) {
   return (
@@ -25,11 +26,12 @@ export function RestartRow({ s }: { s: NonNullable<TranscriptItem['session']> })
 
 export function TaskRow({ e }: { e: TaskEvent }) {
   const open = useOpenable(taskOfId(e.id));
+  const preview = usePreview();
   return (
     <button type="button" {...open} className="flex min-w-0 items-center gap-2 py-0.5 text-left text-muted hover:text-fg">
       <ListChecks size={12} className="shrink-0" />
       <span className="shrink-0">{e.id}</span>
-      <span className="min-w-0 truncate text-fg">{e.detail || e.title}</span>
+      <span className="min-w-0 truncate text-fg">{preview(e.detail || e.title)}</span>
     </button>
   );
 }

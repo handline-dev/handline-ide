@@ -15,8 +15,8 @@ import {
 import { Pressable, StyleSheet, View } from 'react-native';
 import { answeredQuestion, compactionLabel, type ChatRow, type TaskCard } from '@handline/app-core/chat';
 import { accountLabel } from '@handline/app-core/usage';
-import { isPerson, promptHead, runCommand, runOutcome } from '@handline/app-core/shared';
-import { useAccounts, useNameOf, type useChatRows } from '@handline/app-data';
+import { isPerson, previewText, promptHead, runCommand, runOutcome } from '@handline/app-core/shared';
+import { useAccounts, useDirectory, useNameOf, type useChatRows } from '@handline/app-data';
 import type { Proposal, TranscriptItem, Working } from '@handline/client';
 import { Aside, Message, Output } from '#src/chat/Said.tsx';
 import type { ComponentProps } from 'react';
@@ -150,13 +150,15 @@ function Asked({ p }: { p: Proposal }) {
 function Tasks({ card, tasks }: { card: TaskCard; tasks: Lines['tasks'] }) {
   const nav = useNavigation();
   const theme = useTheme();
+  const dir = useDirectory();
   const last = new Map(card.events.map((e) => [e.id, e]));
   return (
     <View style={[s.card, { borderColor: theme.line }]}>
       {[...last.values()].map((e) => {
         const id = Number(e.id.slice(1));
         const task = tasks.find((t) => t.id === id);
-        const title = task?.title ?? e.title;
+        const title = previewText(dir, task?.title ?? e.title);
+        const line = previewText(dir, e.said ?? e.detail);
         return (
           <Pressable
             key={e.id}
@@ -169,9 +171,9 @@ function Tasks({ card, tasks }: { card: TaskCard; tasks: Lines['tasks'] }) {
               <Txt kind="sub" bold numberOfLines={1}>
                 {[e.id, title].filter(Boolean).join('  ')}
               </Txt>
-              {!!(e.said ?? e.detail) && (
+              {!!line && (
                 <Txt kind="meta" tone="muted" numberOfLines={2}>
-                  {e.said ?? e.detail}
+                  {line}
                 </Txt>
               )}
             </View>

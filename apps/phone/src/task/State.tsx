@@ -9,14 +9,15 @@ import { useMe } from '@handline/app-react';
 import type { TaskDetail } from '@handline/client';
 import { TaskFacts } from '#src/task/TaskFacts.tsx';
 import { Face } from '#src/ui/Face.tsx';
+import { Spinning } from '#src/ui/Spinning.tsx';
 import { useTheme, wash } from '#src/ui/theme.ts';
 import { Txt } from '#src/ui/Txt.tsx';
 
-const MARK: Record<string, { icon: LucideIcon; tone: 'run' | 'wait' | 'block' | 'muted' }> = {
+const MARK: Record<string, { icon: LucideIcon; tone: 'run' | 'wait' | 'block' | 'muted'; turns?: true }> = {
   draft: { icon: CircleDot, tone: 'muted' },
   queued: { icon: Layers, tone: 'muted' },
   pending: { icon: Hourglass, tone: 'muted' },
-  doing: { icon: LoaderCircle, tone: 'run' },
+  doing: { icon: LoaderCircle, tone: 'run', turns: true },
   waiting: { icon: Hand, tone: 'wait' },
   later: { icon: Clock, tone: 'muted' },
   blocked: { icon: Hourglass, tone: 'muted' },
@@ -30,7 +31,8 @@ export function StateMark({ t, size = 18 }: { t: Parameters<typeof stateKey>[0];
   const me = useMe();
   const theme = useTheme();
   const mark = MARK[stateKey(t, me)] ?? MARK.queued;
-  return <mark.icon size={size} color={theme[mark.tone]} strokeWidth={2.5} />;
+  const icon = <mark.icon size={size} color={theme[mark.tone]} strokeWidth={2.5} />;
+  return mark.turns ? <Spinning>{icon}</Spinning> : icon;
 }
 
 export function State({ t, who }: { t: TaskDetail; who: string | null }) {
@@ -48,7 +50,13 @@ export function State({ t, who }: { t: TaskDetail; who: string | null }) {
     <View style={s.col}>
       <View style={s.line}>
         <View style={[s.pill, { backgroundColor: wash(colour) }]}>
-          <mark.icon size={14} color={colour} strokeWidth={3} />
+          {mark.turns ? (
+            <Spinning>
+              <mark.icon size={14} color={colour} strokeWidth={3} />
+            </Spinning>
+          ) : (
+            <mark.icon size={14} color={colour} strokeWidth={3} />
+          )}
           <Txt kind="sub" bold style={{ color: colour }}>
             {STATE_WORD[key] ?? t.state}
           </Txt>
