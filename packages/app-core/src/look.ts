@@ -61,12 +61,21 @@ export function underHat(head: Uint8ClampedArray, hat: Uint8ClampedArray, { widt
   }
 }
 
-/** Colours swapped for others in `d`, the bytes of a picture's pixels (red, green, blue and alpha in turn), in place; a clear pixel is left. */
+/** How far a channel may be from a colour's own and still count as it: a browser that guards against fingerprinting nudges the colours
+ *  a canvas gives back by a step or two, and a pixel it nudged would otherwise stay in the key colour, a dot in a sweater or a face. */
+const NUDGE = 3;
+
+/** Colours swapped for others in `d`, the bytes of a picture's pixels (red, green, blue and alpha in turn), in place; a clear pixel is left,
+ *  and a colour within NUDGE of one swapped counts as it. */
 export function swapColours(d: Uint8Array | Uint8ClampedArray, colours: Swaps): void {
   const swap = new Map(colours);
+  const keys = [...swap].map(([from, to]) => ({ r: from >> 16, g: (from >> 8) & 0xff, b: from & 0xff, to }));
   for (let i = 0; i < d.length; i += 4) {
     if (!d[i + 3]) continue;
-    const to = swap.get((d[i] << 16) | (d[i + 1] << 8) | d[i + 2]);
+    const [r, g, b] = [d[i], d[i + 1], d[i + 2]];
+    const to =
+      swap.get((r << 16) | (g << 8) | b) ??
+      keys.find((k) => Math.abs(k.r - r) <= NUDGE && Math.abs(k.g - g) <= NUDGE && Math.abs(k.b - b) <= NUDGE)?.to;
     if (to === undefined) continue;
     [d[i], d[i + 1], d[i + 2]] = [to >> 16, (to >> 8) & 0xff, to & 0xff];
   }

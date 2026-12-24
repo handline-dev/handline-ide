@@ -59,6 +59,12 @@ test('colours are swapped in the pixels that have them, never in a clear one, an
   assert.deepEqual([...px], [0xaa, 0xbb, 0xcc, 255, 1, 2, 3, 0, 9, 9, 9, 128]);
 });
 
+test('a colour a browser nudged a step or two is swapped as the colour it was, one further off is left', () => {
+  const px = Uint8ClampedArray.from([0x56, 0x8e, 0xa3, 255, 0x59, 0x8d, 0xa4, 255, 0x5c, 0x8d, 0xa4, 255]);
+  swapColours(px, [[0x568da4, 0xaabbcc]]);
+  assert.deepEqual([...px], [0xaa, 0xbb, 0xcc, 255, 0xaa, 0xbb, 0xcc, 255, 0x5c, 0x8d, 0xa4, 255]);
+});
+
 test("the founder's own figure keeps the clothes it is drawn in, and changes only the one picked", () => {
   assert.deepEqual(ownColoursOf(OWN), { jacket: [], trousers: [] });
   const { jacket, trousers } = ownColoursOf({ ...OWN, top: 'green' });
