@@ -20,6 +20,7 @@ import { Attach } from '#src/chat/Attach.tsx';
 import { Group } from '#src/requests/Group.tsx';
 import { Item } from '#src/requests/Item.tsx';
 import { SettingsStack } from '#src/settings/SettingsStack.tsx';
+import { ChangesScreen } from '#src/task/ChangesScreen.tsx';
 import { FileScreen } from '#src/task/FileScreen.tsx';
 import { RunPlanScreen } from '#src/task/RunPlanScreen.tsx';
 import { Task } from '#src/task/Task.tsx';
@@ -83,6 +84,12 @@ export function Navigator({ joined, ready }: { joined: boolean; ready: () => voi
             />
             <Stack.Screen name="Task" getId={({ params }) => String(params.task)} component={Task} options={{ title: '' }} />
             <Stack.Screen name="RunPlan" component={RunPlanScreen} options={{ headerShown: false, presentation: 'modal' }} />
+            <Stack.Screen
+              name="Changes"
+              getId={({ params }) => String(params.task)}
+              component={ChangesScreen}
+              options={{ title: 'Changes' }}
+            />
             <Stack.Screen
               name="File"
               getId={({ params: p }) => `${p.task ?? p.agent}:${p.path}`}

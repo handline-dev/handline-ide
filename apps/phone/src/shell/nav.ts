@@ -26,6 +26,7 @@ export type Screens = {
   /** The Run window of a story's drafts. */
   RunPlan: { task: number };
   /** A file's change in `task`, or the file itself as `agent` has it. */
+  Changes: { task: number };
   File: { path: string; task?: number; agent?: string };
   /** An agent's localhost page, by its address. */
   Page: { agent: string; url: string };

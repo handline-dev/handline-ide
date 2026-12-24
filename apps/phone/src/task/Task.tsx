@@ -60,7 +60,7 @@ function Whole({ t }: { t: TaskDetail }) {
           onScroll={title.scrolled}
           scrollEventThrottle={32}
           data={shown}
-          keyExtractor={(x) => (x.part === 'thread' ? `${x.item.kind}${x.item.comment ?? ''}${x.item.at}${x.n}` : changeKey(x))}
+          keyExtractor={(x) => (x.part === 'thread' ? `${x.item.kind}${x.item.comment ?? ''}${x.item.at}${x.n}` : changeKey())}
           keyboardDismissMode="on-drag"
           keyboardShouldPersistTaps="handled"
           ListHeaderComponent={
