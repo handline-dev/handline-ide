@@ -1,10 +1,11 @@
 // The first run's Welcome (join a team or start on my own) and Town or IDE.
-import { ArrowRight, ChevronRight, Laptop, UserPlus } from 'lucide-react';
+import { ArrowRight, ChevronRight, Laptop, Link2, UserPlus } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { appMode, setAppMode, type AppMode } from '#src/layout/appMode.ts';
 import { pickPath, useFirstRun, type FirstPath } from '#src/onboarding/data/firstRun.ts';
 import { StepHead, TownPicture } from '#src/onboarding/FirstRun.tsx';
 import { useMacGrants } from '#src/settings/data/macGrants.ts';
+import { joinWithLink } from '#src/connection/join.tsx';
 import { shell } from '#src/shell.ts';
 import { Button } from '#src/ui/Button.tsx';
 
@@ -38,6 +39,16 @@ export function WelcomeStep() {
           </button>
         ))}
       </div>
+      {shell()?.joinCluster && (
+        <button
+          type="button"
+          onClick={() => void joinWithLink()}
+          className="flex items-center gap-1.5 text-sm text-muted hover:text-fg hover:underline"
+        >
+          <Link2 size={14} />
+          Join a cluster
+        </button>
+      )}
     </div>
   );
 }

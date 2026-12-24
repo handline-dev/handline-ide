@@ -11,14 +11,15 @@ import { prompt } from '#src/ui/modal.tsx';
 import { toastFailed } from '#src/ui/toastFailed.ts';
 import { ListLoading, Spinner } from '#src/ui/Loading.tsx';
 import { blocksTurnOn } from '@handline/app-core/devices';
-import { Check, ChevronRight, Download, LogOut, Pencil, Plus } from 'lucide-react';
+import { Check, ChevronRight, Download, Link2, LogOut, Pencil, Plus } from 'lucide-react';
 import { useState } from 'react';
 import { DevicePage } from '#src/settings/DevicePage.tsx';
 import { askRename, confirmOff, confirmRevoke, refused } from '#src/settings/DeviceControls.tsx';
 import { SharingLine } from '#src/settings/SharingLine.tsx';
 import { openPairSheet } from '#src/settings/PairSheet.tsx';
 import { SettingsPage } from '#src/settings/SettingsPage.tsx';
-import { leaveCluster } from '#src/connection/join.tsx';
+import { joinWithLink, leaveCluster } from '#src/connection/join.tsx';
+import { shell } from '#src/shell.ts';
 import { useCluster, useClusterName, useOwnJoined } from '#src/connection/clusters.tsx';
 import { useLitDevice } from '#src/settings/data/litDevice.ts';
 import { type ClusterUpdateStep, type UpdateMachine, useClusterUpdate } from '#src/settings/data/clusterUpdate.ts';
@@ -142,6 +143,11 @@ export function DevicesTab({ open, setOpen, close }: { open: string; setOpen: (d
           {joinedId !== null && (
             <Button icon={<LogOut />} onClick={(e) => void leaveCluster(e.currentTarget, joinedId, clusterName)}>
               Leave
+            </Button>
+          )}
+          {shell()?.joinCluster && (
+            <Button icon={<Link2 />} onClick={() => void joinWithLink()}>
+              Join a cluster
             </Button>
           )}
           <Button variant="primary" icon={<Plus />} onClick={() => void openPairSheet()}>

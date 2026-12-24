@@ -2,14 +2,15 @@ import { countdown } from '@handline/app-core/shared';
 // Connect a device: one link (the code is in it) on the address the daemon picks (Tailscale first), its QR and expiry. A Wi-Fi link gets
 // no QR: only another Mac's app, which pins the certificate, can open it. Once the device appears the sheet closes, says so and lights its row.
 import qrcode from 'qrcode-generator';
-import { Check, Copy, RotateCw } from 'lucide-react';
+import { Check, Copy, Download, Laptop, Link2, RotateCw, Smartphone } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { useMasterSignIn } from '#src/settings/data/signIn.ts';
 import { useDevices } from '#src/settings/data/devices.ts';
+import { DOWNLOAD } from '#src/connection/pairing.ts';
 import { usePair, type Pairing } from '#src/settings/data/pair.ts';
 import { PairSignIn, PairSignInFooter } from '#src/settings/PairSignIn.tsx';
 import { Button } from '#src/ui/Button.tsx';
-import { Spinner } from '#src/ui/Loading.tsx';
+import { Segmented } from '#src/ui/Segmented.tsx';
 import { useCopy } from '#src/ui/copy.ts';
 import { usePeople } from '#src/settings/data/people.ts';
 import { lightDevice } from '#src/settings/data/litDevice.ts';
@@ -40,6 +41,7 @@ function Qr({ text }: { text: string }) {
 function Invite({ invite, left, renew }: { invite: Pairing; left: number; renew: (() => void) | null }) {
   // A self-made certificate's fingerprint marks a Wi-Fi link: a Mac app pins it, a browser could not tell it from a fake.
   const wifi = invite.fingerprint !== '';
+  const { copied, copy } = useCopy();
   return (
     <div className="relative">
       <div className={`flex flex-wrap items-start gap-5 ${renew ? 'pointer-events-none opacity-30' : ''}`} aria-hidden={!!renew}>
@@ -50,6 +52,15 @@ function Invite({ invite, left, renew }: { invite: Pairing; left: number; renew:
           <Secret value={invite.link} name="the link">
             <code className="text-xs [overflow-wrap:anywhere]">{invite.link}</code>
           </Secret>
+          <Button
+            size="sm"
+            variant="secondary"
+            icon={copied ? <Check /> : <Copy />}
+            onClick={() => copy(invite.link, 'Link')}
+            className="self-start"
+          >
+            Copy link
+          </Button>
           <span className={`text-xs text-muted ${renew ? 'invisible' : ''}`}>
             Valid for <b className="tabular-nums text-fg">{countdown(left)}</b>
           </span>
@@ -58,9 +69,9 @@ function Invite({ invite, left, renew }: { invite: Pairing; left: number; renew:
       {renew && (
         <div className="absolute inset-0 grid place-items-center">
           <div role="status" className="flex flex-col items-center gap-2 rounded-lg border border-border bg-bg px-5 py-3">
-            <span className="text-sm font-medium">Expired</span>
+            <span className="text-sm font-medium">Link expired</span>
             <Button variant="primary" icon={<RotateCw />} onClick={renew}>
-              New code
+              New link
             </Button>
           </div>
         </div>
@@ -69,45 +80,40 @@ function Invite({ invite, left, renew }: { invite: Pairing; left: number; renew:
   );
 }
 
-const DOWNLOAD = 'https://handline.dev/download';
 /** What a device with no screen runs to sign in and ask for approval. */
 const COMMAND = 'hl device app-account';
 
-/** The three steps of adding one's own device, and that the sheet waits for it. */
+/** The three steps of adding one's own device; each step's own button sits under its text. */
 function Steps({ email }: { email: string | undefined }) {
-  const { copied, copy } = useCopy();
-  const row = 'flex items-center gap-3 border-b border-border py-2.5 text-sm';
+  const row = 'flex gap-3 border-b border-border py-2.5 text-sm last:border-b-0';
   return (
     <div className="flex flex-col">
       <div className={row}>
-        <span className="text-muted tabular-nums">1</span>
-        <span className="flex-1">Get Handline on it</span>
-        <a className="text-accent hover:underline" href={DOWNLOAD} target="_blank" rel="noreferrer">
-          {'handline.dev/download' /* local-ref-ok: the product's own address */}
-        </a>
+        <span className="w-3 text-muted tabular-nums">1</span>
+        <div className="flex flex-col items-start gap-2">
+          <span>Get Handline on it</span>
+          <Button size="sm" variant="secondary" icon={<Download />} onClick={() => window.open(DOWNLOAD, '_blank', 'noopener')}>
+            Download
+          </Button>
+        </div>
       </div>
       <div className={row}>
-        <span className="text-muted tabular-nums">2</span>
-        <span className="flex-1">Sign in there</span>
-        {email && <span className="text-muted">{email}</span>}
+        <span className="w-3 text-muted tabular-nums">2</span>
+        <div className="flex flex-col gap-1">
+          <span>Sign in there</span>
+          <span className="text-muted">{email ?? 'Same account as here'}</span>
+        </div>
       </div>
       <div className={row}>
-        <span className="text-muted tabular-nums">3</span>
-        <span className="flex-1">Approve here or on iPhone</span>
-      </div>
-      <div className="flex items-center gap-2 pt-3 text-sm text-muted" role="status">
-        <Spinner size={14} />
-        Waiting for the device
-      </div>
-      <div className="flex items-center gap-2 pt-1 text-xs text-muted">
-        No screen on it?
-        <Button size="sm" variant="ghost" icon={copied ? <Check /> : <Copy />} onClick={() => copy(COMMAND, 'Command')}>
-          Copy a command
-        </Button>
+        <span className="w-3 text-muted tabular-nums">3</span>
+        <span>Approve here or on iPhone</span>
       </div>
     </div>
   );
 }
+
+type Path = 'computer' | 'iphone';
+const PATHS: readonly Path[] = ['computer', 'iphone'];
 
 function Sheet({ close }: { close: () => void }) {
   const pair = usePair();
@@ -116,6 +122,7 @@ function Sheet({ close }: { close: () => void }) {
   const [known] = useState(() => new Set(devices.rows.filter((d) => !d.master).map((d) => d.id)));
   const [invite, setInvite] = useState<Pairing | null>(null);
   const [left, setLeft] = useState(0);
+  const [path, setPath] = useState<Path>('computer');
 
   // The time left is set with the invite, so a new code never renders a frame as expired.
   const make = () =>
@@ -156,36 +163,55 @@ function Sheet({ close }: { close: () => void }) {
   }, [joinedId]); // eslint-disable-line react-hooks/exhaustive-deps -- once per device that joins
 
   const expired = invite !== null && left === 0;
-  const footer = (
-    <div className="flex w-full justify-end gap-2">
-      {invite || !pair.error ? (
-        <Button {...(expired ? { variant: 'secondary' as const } : { variant: 'primary' as const, icon: <Check /> })} onClick={close}>
-          Done
-        </Button>
-      ) : (
-        <Button variant="primary" icon={<RotateCw />} onClick={make} busy={pair.pending}>
-          New code
-        </Button>
-      )}
+  const failed = !invite && !!pair.error;
+  const { copied, copy } = useCopy();
+  const joinLink = invite && !pair.error && !expired ? invite.link : null;
+  const footer = failed ? (
+    <Button variant="primary" icon={<RotateCw />} onClick={make} busy={pair.pending}>
+      New code
+    </Button>
+  ) : path === 'computer' ? (
+    <>
+      <Button variant="secondary" icon={<Copy />} onClick={() => copy(COMMAND, 'Command')}>
+        Copy command
+      </Button>
+      <Button
+        variant="primary"
+        icon={copied ? <Check /> : <Link2 />}
+        disabled={!joinLink}
+        onClick={() => joinLink && copy(joinLink, 'Link')}
+      >
+        Copy join link
+      </Button>
+    </>
+  ) : null;
+  const iphone =
+    invite && !pair.error ? (
+      <Invite invite={invite} left={left} renew={expired && !pair.pending ? make : null} />
+    ) : (
+      <div className="flex min-h-10 items-center text-sm text-muted">{pair.error ? 'No code for the iPhone' : 'Making a code…'}</div>
+    );
+  const shown = (
+    <div className="flex flex-col gap-4">
+      <Segmented
+        value={path}
+        options={PATHS}
+        // eslint-disable-next-line handline/copy -- the owner-approved words
+        word={(p) => (p === 'computer' ? 'Computer' : 'iPhone')}
+        icon={(p) => (p === 'computer' ? <Laptop size={14} /> : <Smartphone size={14} />)}
+        onChange={setPath}
+        label="Device"
+      />
+      <div className="min-h-52">{path === 'computer' ? <Steps email={email} /> : iphone}</div>
     </div>
   );
-  const shown =
-    invite && !pair.error ? (
-      <div className="flex flex-col gap-4">
-        <Steps email={email} />
-        <div className="flex flex-col gap-2 border-t border-border pt-3">
-          <span className="text-xs font-medium text-muted">iPhone</span>
-          <Invite invite={invite} left={left} renew={expired && !pair.pending ? make : null} />
-        </div>
-      </div>
-    ) : (
-      <div className="flex flex-col gap-4">
-        <Steps email={email} />
-        <div className="flex min-h-10 items-center text-sm text-muted">{pair.error ? 'No code for the iPhone' : 'Making a code…'}</div>
-      </div>
-    );
   return (
-    <ModalFrame title="Add my device" size="lg" footer={asking ? <PairSignInFooter skip={() => setLocal(true)} /> : footer}>
+    <ModalFrame
+      title="Connect a device"
+      size="lg"
+      onClose={close}
+      footer={asking ? <PairSignInFooter skip={() => setLocal(true)} /> : footer}
+    >
       {asking ? (
         <PairSignIn
           code={signin.code}

@@ -1,15 +1,15 @@
 // Pairing this browser: the code from `hl device pair`, or a link from Settings › Devices › Connect a device (`#pair=<code>`), whose page
-// first offers the Handline app, which opens the same link as handline://, or this browser, which pairs by itself.
+// first opens the Handline app (handline://), then offers the download, and last this browser, which pairs by itself.
 import { useKept } from '@handline/app-react';
-import { type Invite, invite as inviteOf } from '@handline/app-core/devices';
+import { invite as inviteOf } from '@handline/app-core/devices';
 import type { KV } from '@handline/app-core/shared';
 import { webSocketTransport } from '@handline/client';
 import { useEffect, useState, type SubmitEvent } from 'react';
-import { appLink, deviceName, pairWith } from '#src/connection/pairing.ts';
+import { deviceName, pairWith } from '#src/connection/pairing.ts';
+import { PairLanding } from '#src/connection/PairLanding.tsx';
 import { Button } from '#src/ui/Button.tsx';
 import { toastFailed } from '#src/ui/toastFailed.ts';
-import { ChoiceCards } from '#src/ui/ChoiceCards.tsx';
-import { AppWindow, Globe, Link } from 'lucide-react';
+import { Link } from 'lucide-react';
 
 export function Pair({
   url,
@@ -27,25 +27,8 @@ export function Pair({
     if (invite) history.replaceState(history.state, '', location.pathname + location.search); // the code is not left in the address bar
   }, [invite]);
   const [here, setHere] = useState(false);
-  if (invite && !here) return <Landing invite={invite} onBrowser={() => setHere(true)} />;
+  if (invite && !here) return <PairLanding invite={invite} onBrowser={() => setHere(true)} />;
   return <PairForm url={url} storage={storage} lost={lost} onPaired={onPaired} invite={invite?.code ?? null} />;
-}
-
-/** The link's page: open it in the Handline app, or use it in this browser. */
-function Landing({ invite, onBrowser }: { invite: Invite; onBrowser: () => void }) {
-  return (
-    <div className="mx-auto mt-32 flex max-w-md flex-col gap-4 px-4 text-sm text-fg">
-      <h1 className="text-lg font-semibold">Open this link in</h1>
-      <ChoiceCards
-        label="Open this link in"
-        onPick={(v) => (v === 'app' ? (location.href = appLink(location.host, invite)) : onBrowser())}
-        cards={[
-          { value: 'app', icon: AppWindow, label: 'The Handline app' },
-          { value: 'browser', icon: Globe, label: 'This browser' },
-        ]}
-      />
-    </div>
-  );
 }
 
 function PairForm({

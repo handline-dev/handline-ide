@@ -78,6 +78,9 @@ export function loadToken(store: KV | null, url: string): string | null {
 }
 
 /** The link Open in the Handline app opens: the same listener (`host` is host:port) and code, for the Mac app. */
+/** Where a device gets Handline. */
+export const DOWNLOAD = 'https://handline.dev/download';
+
 export const appLink = (host: string, i: Invite): string => buildPairLink({ host, code: i.code, fp: i.fp });
 
 /** What the device list calls this browser: the browser on the system, so the person can tell which one to revoke. */

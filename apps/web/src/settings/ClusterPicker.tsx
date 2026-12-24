@@ -40,7 +40,7 @@ export function ClusterPicker({ value, onChange }: { value: string; onChange: (c
           <>
             <MenuSeparator />
             <MenuItem icon={<Link2 size={14} />} onClick={() => void joinWithLink()}>
-              Join with a link
+              Join a cluster
             </MenuItem>
           </>
         )}
