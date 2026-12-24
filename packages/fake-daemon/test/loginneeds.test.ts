@@ -25,54 +25,6 @@ test('login fixtures show a remote need, a pin, and Add account on separate Requ
   assert.equal((await client.call('agent.get', { agent: 'studio' })).needs_login?.machine, RUNNER_NODE);
 });
 
-test('the move fixture previews logins for both tools before the workspace moves', async () => {
-  const { daemon, client } = setup();
-  applySeeds(daemon, ['move-login-needs']);
-  await client.start();
-  const { needs } = await client.call('workspace.move.login_needs', { workspace: 'studio', machine: RUNNER_NODE });
-  assert.deepEqual(
-    needs.map((row) => [row.login_need.vendor, row.agent_count]),
-    [
-      ['claude', 1],
-      ['codex', 1],
-    ],
-  );
-  client.close();
-});
-
-test('move login needs intersect the effective accounts rule with an agent pin', async (t) => {
-  const { daemon, client } = setup();
-  applySeeds(daemon, ['move-login-needs']);
-  const claude = daemon.sessions.get('studio')!;
-  await client.start();
-  t.after(() => client.close());
-  const setAccounts = (value: string[] | null, workspace?: string) => daemon.rules.put({ workspace, key: 'accounts', value });
-  const choices = async () => {
-    const { needs } = await client.call('workspace.move.login_needs', { workspace: 'studio', machine: RUNNER_NODE });
-    return needs.map(({ login_need }) => [login_need.vendor, login_need.accounts]);
-  };
-
-  await setAccounts(['sigma']);
-  assert.deepEqual(await choices(), [['codex', ['sigma']]]);
-
-  await setAccounts(['alpha', 'beta'], 'studio');
-  assert.deepEqual(await choices(), [['claude', ['alpha', 'beta']]]);
-  claude.settings.account = 'beta';
-  assert.deepEqual(await choices(), [['claude', ['beta']]]);
-
-  await setAccounts(['alpha'], 'studio');
-  assert.deepEqual(await choices(), []);
-
-  await setAccounts([], 'studio');
-  assert.deepEqual(await choices(), [
-    ['claude', ['beta']],
-    ['codex', ['sigma']],
-  ]);
-
-  await setAccounts(null, 'studio');
-  assert.deepEqual(await choices(), [['codex', ['sigma']]]);
-});
-
 for (const resume of ['live', 'replay'] as const) {
   test(`login-needed reads and ${resume} patches use the viewing person`, async (t) => {
     const { daemon, client: owner, net } = setup();

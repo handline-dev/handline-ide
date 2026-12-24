@@ -1,10 +1,8 @@
 // The AI logins a device misses for the agents that have to run there, as the daemon names them (LoginNeed): what a card, a Requests row
 // or a move shows of one, and the start of its login.
-import type { Account, AgentView, CallParams, Methods, Node } from '@handline/client';
+import type { Account, AgentView, Methods, Node } from '@handline/client';
 import { loginRunning } from '@handline/app-core/usage';
-import { useMe, useStore } from '@handline/app-react';
-import { useQuery } from '@tanstack/react-query';
-import { useData } from '#src/provider.ts';
+import { useMe } from '@handline/app-react';
 import { useAccounts, useAgents, useRead } from '#src/read.ts';
 import { useWrite } from '#src/write.ts';
 
@@ -100,23 +98,6 @@ export function useLoginStart() {
       return { account: name, started: await login.mutateAsync({ account: name, machine }) };
     },
   };
-}
-
-type MoveParams = CallParams<'workspace.move.login_needs'>;
-
-/** The logins `workspace`'s agents would miss on `machine`, read as a device is picked to move to and again on `refetch`; not kept. */
-export function useMoveLoginNeeds(workspace: string, machine: string | undefined) {
-  const store = useStore();
-  const { daemon } = useData();
-  const params: MoveParams = { workspace, machine: machine ?? '' };
-  return useQuery({
-    queryKey: [daemon, 'workspace.move.login_needs', params],
-    queryFn: () => store.client.call('workspace.move.login_needs', params),
-    enabled: !!machine,
-    gcTime: 0,
-    retry: false,
-    select: (r) => r.needs,
-  });
 }
 
 /** The person's own accounts of the list: the ones they may log in. */

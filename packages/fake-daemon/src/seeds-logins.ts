@@ -8,7 +8,6 @@ import { RUNNER_NODE, SELF_NODE } from '#src/usage.ts';
 const REMOTE = 'studio';
 const PINNED = 'studio.review';
 const NO_ACCOUNT = 'studio.notes';
-const CODEX = 'studio.code';
 
 function addAgents(d: FakeDaemon, agents: string[]) {
   for (const name of agents) d.sessions.set(name, newSession({ ...AGENTS[0], name, task: null, session: null }, d.iso()));
@@ -44,14 +43,5 @@ export const LOGIN_SEEDS: Record<string, (d: FakeDaemon) => void> = {
     const s = d.sessions.get(NO_ACCOUNT)!;
     s.state = 'idle';
     s.fx.view = { ...s.fx.view, needs_login: { machine: RUNNER_NODE, vendor: 'claude', accounts: [], tool_missing: true } };
-  },
-  'move-login-needs': (d) => {
-    d.accounts.usageMoved('beta', { machines: [SELF_NODE] });
-    d.admin.lend({ id: 'd-studio', name: 'Studio', kind: 'mac', on: true });
-    addAgents(d, [REMOTE, CODEX]);
-    d.accounts.add({ name: 'sigma', vendor: 'codex', machines: [SELF_NODE] });
-    const codex = d.sessions.get(CODEX)!;
-    codex.settings.vendor = 'codex';
-    codex.fx.account = 'sigma';
   },
 };

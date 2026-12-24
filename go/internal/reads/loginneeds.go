@@ -10,7 +10,6 @@ import (
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/kit/actor"
 	"github.com/handline/handline/go/kit/sqltext"
-	"github.com/handline/handline/go/protocol/rpc"
 )
 
 type loginKey struct {
@@ -25,35 +24,6 @@ type loginGroup struct {
 	current   map[string]int
 	preferred map[string]int
 	eligible  map[string]int
-}
-
-func (e *Env) moveLoginNeeds(c *rpc.Conn, params map[string]any) (any, error) {
-	workspace, _ := params["workspace"].(string)
-	if strings.TrimSpace(workspace) == "" {
-		return nil, rpc.BadParam("workspace is a workspace's key or name", "workspace")
-	}
-	target, _ := params["machine"].(string)
-	if strings.TrimSpace(target) == "" {
-		return nil, rpc.BadParam("machine is a machine's node id", "machine")
-	}
-	out := []map[string]any{}
-	ws, found, err := team.WorkspaceToMove(e.DB, workspace)
-	if err != nil {
-		return nil, err
-	}
-	if !found {
-		return nil, rpc.NotFoundError("workspace not found")
-	}
-	if ws.Machine != target && viewer(c) != "" {
-		groups, err := e.loginGroups(viewer(c), target, ws.ID)
-		if err != nil {
-			return nil, err
-		}
-		for _, group := range groups {
-			out = append(out, map[string]any{"login_need": group.LoginNeed, "agent_count": len(group.agents)})
-		}
-	}
-	return map[string]any{"needs": out}, nil
 }
 
 // loginGroups reads only the viewer's agents. A move considers prospective starts, while Requests considers live held work.

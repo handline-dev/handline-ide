@@ -1,4 +1,3 @@
-import { workspaceMoveLoginNeeds } from '#src/loginneeds.ts';
 // Which area of the fake daemon answers a method: the first module that owns it. A new method goes in its area's file and, if it is a new
 // area, in the list here; daemon.ts is not touched.
 import { dayReport, requestsView } from '#src/requestsview.ts';
@@ -287,7 +286,6 @@ const AREAS: Area[] = [
   settingOrLook,
   ({ d, method, p }) => (d.schedules.owns(method) ? { value: d.schedules.call(p) } : null),
   ({ d, c, method, p }) => (method === 'requests.view' ? { value: requestsView(d, p, viewerOf(c)) } : null),
-  ({ d, c, method, p }) => (method === 'workspace.move.login_needs' ? { value: workspaceMoveLoginNeeds(d, p, c.caller.key) } : null),
   ({ d, method }) => (method === 'report.day' ? { value: dayReport(d) } : null),
   ({ d, method, p }) => (method === 'report.numbers' ? { value: reportNumbers(d, p) } : null),
   ({ d, method, p, ok }) => (d.requests.owns(method) ? { value: d.requests.call(method, p, ok) } : null),
