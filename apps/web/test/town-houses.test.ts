@@ -16,14 +16,13 @@ describe('houses by team size', () => {
     expect([0, 1, 2, 3, 5, 6, 12].map(shapeOf)).toEqual(['cottage', 'cottage', 'cottage', 'cottage', 'cottage', 'building', 'building']);
   });
 
-  it('builds each with a door and a sign, the building with an awning and the cottage with two windows', () => {
+  it('builds each with a door and a sign, the cottage with two windows', () => {
     const six: Activity[] = Array(6).fill('working');
     const room = cityRoom(cityOf([house('t', ['working']), house('c', ['working', 'working', 'asleep']), house('b', six)]));
     for (const key of ['t', 'c', 'b']) {
       expect(room.blocks.some((b) => b.tag === `door:${key}`)).toBe(true);
       expect(room.blocks.some((b) => b.tag === `sign:${key}`)).toBe(true);
     }
-    expect(room.blocks.filter((b) => b.part === 'awning').length).toBeGreaterThan(0);
     expect(room.blocks.filter((b) => b.part?.startsWith('win:c:'))).toHaveLength(8);
   });
 });

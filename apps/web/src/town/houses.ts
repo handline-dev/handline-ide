@@ -1,5 +1,5 @@
 // What a workspace's house looks like by the size of its team (street.ts calls these): a cottage with a pitched roof for a small team,
-// and for six agents or more the building, warmer for its awning, window boxes and roof garden.
+// and for six agents or more the building, warmer for its window boxes and roof garden.
 import { BIG_TEAM, type Lot } from '#src/town/city.ts';
 import { STOPPED_GLOW } from '#src/town/palette.ts';
 import { DOOR, type Put } from '#src/town/room.ts';
@@ -58,18 +58,6 @@ export function flowerBox(put: Put, { cx, y, front, part }: { cx: number; y: num
     colour: [84, 150, 70],
     top: [236, 190, 70],
   });
-}
-
-/** A shop awning over the ground floor from x0 to x1, striped red and cream, reaching out over the pavement. */
-export function awning(put: Put, { x0, x1, front }: { x0: number; x1: number; front: number }) {
-  const n = Math.max(2, Math.round((x1 - x0) / 0.3));
-  const w = (x1 - x0) / n;
-  for (let i = 0; i < n; i++) {
-    const colour: RGB = i % 2 === 0 ? [200, 68, 60] : [244, 236, 220];
-    const [a, b] = [x0 + i * w, x0 + (i + 1) * w];
-    put({ from: [a, 0.76, front], to: [b, 0.8, front + 0.2], kind: 'side', colour, part: 'awning' });
-    put({ from: [a, 0.69, front + 0.2], to: [b, 0.8, front + 0.24], kind: 'side', colour, part: 'awning' });
-  }
 }
 
 /** A garden on a roof at height `top` between x0 and x1, z0 and z1: grass, a hedge along the back and two round shrubs. */

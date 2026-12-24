@@ -7,7 +7,7 @@ import { SCREEN_DARK, STOPPED_GLOW } from '#src/town/palette.ts';
 import { DOOR, pen, SQUARE, type Kind, type Put, type Room } from '#src/town/room.ts';
 import { buildSite } from '#src/town/site.ts';
 import { hollowed } from '#src/town/doorway.ts';
-import { awning, cottage, flowerBox, roofGarden, shapeOf } from '#src/town/houses.ts';
+import { cottage, flowerBox, roofGarden, shapeOf } from '#src/town/houses.ts';
 import { STREET_LIGHT } from '#src/town/nightLight.ts';
 import { planDeco, planGround } from '#src/town/roadsArt.ts';
 
@@ -150,7 +150,6 @@ function building({ put, lot, front }: { put: Put; lot: Lot; front: number }) {
   const door = `${DOOR}:${lot.key}`;
   put({ from: [mid - 0.25, 0, front + 0.01], to: [mid + 0.25, 0.76, front + 0.04], kind: 'door', colour: [150, 100, 64], tag: door });
   put({ from: [mid - 0.18, 0.36, front + 0.04], to: [mid + 0.18, 0.68, front + 0.05], kind: 'win', colour: [120, 150, 176], tag: door });
-  awning(put, { x0: x0 + 0.15, x1: x1 - 0.15, front });
   put({ from: [mid - 0.7, 0.86, front], to: [mid + 0.7, 1.04, front + 0.06], kind: 'side', colour: DARK, tag: `sign:${lot.key}` });
 }
 
