@@ -29,18 +29,21 @@ export function ProjectWorktrees({ repo }: { repo: Repo }) {
     .sort((a, b) => agentName(a)!.localeCompare(agentName(b)!, undefined, { numeric: true }));
   const removed = all.filter((d) => agentName(d) == null).sort((a, b) => b.last_used - a.last_used);
   const total = all.reduce((n, d) => n + (d.size_bytes ?? 0), 0);
+  const keptNote = (d: Desk) => !d.holder && !d.pinned_to && !!d.kept_why;
   const state = (d: Desk) => {
     if (d.holder) return <span className="text-fg">{d.task != null ? <Linked text={`T${d.task}`} /> : ''}</span>;
     if (d.pinned_to === 'removing') return <span className="text-muted">Removing</span>;
     if (d.pinned_to) return <span className="text-muted">Kept for {d.pinned_to === 'founder' ? 'you' : nameOf(d.pinned_to)}</span>;
-    return <span className="text-muted">{agoOrDate(new Date(d.last_used * 1000).toISOString())}</span>;
+    const ago = agoOrDate(new Date(d.last_used * 1000).toISOString());
+    return <span className="text-muted">{keptNote(d) ? `${ago} · Kept because ${d.kept_why}` : ago}</span>;
   };
+  const titleOf = (d: Desk) => (keptNote(d) ? `${d.path}\nKept because ${d.kept_why}` : d.path);
   const row = (d: Desk) => {
     const pinned = !!d.pinned_to && d.pinned_to !== 'removing';
     const flip = () => pin.mutate(pinned ? { desk: d.path } : { desk: d.path, to: me });
     const name = agentName(d);
     return (
-      <li key={d.path} className="flex items-center gap-3 border-b border-border px-3 py-2 text-sm last:border-b-0" title={d.path}>
+      <li key={d.path} className="flex items-center gap-3 border-b border-border px-3 py-2 text-sm last:border-b-0" title={titleOf(d)}>
         <span className="flex w-36 shrink-0 items-center gap-1.5 truncate">
           <span className="flex w-1.5 shrink-0">
             {d.holder && <span className="size-1.5 rounded-full bg-success" aria-label="in use" />}
