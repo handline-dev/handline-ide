@@ -208,8 +208,7 @@ export class FakeWorkspaces {
       case 'workspace.move':
         return this.move(p, ok);
       case 'workspace.move.cancel':
-        // The fake moves at once, so no move is ever waiting to be cancelled.
-        throw refused({ gate: 'state', reason: `${this.find(p.workspace).ws.name} is not moving.` });
+        return ((f) => this.moves.cancel(workspaceKey(f.seg), f.ws.name))(this.find(p.workspace)); // back on the machine it was on
       default:
         return this.remove(p, ok, actor);
     }
@@ -435,10 +434,10 @@ export class FakeWorkspaces {
     if (typeof p.machine !== 'string' || !p.machine) throw invalidParams("machine is a machine's node id", 'machine');
     const { from, to } = moveSides((node) => this.host.admin.moveSide(node), ws, [this.machineOf(seg), p.machine]);
     const said = movedSaid({ ws, from, to, remote: (f) => this.host.admin.worktrees.repos.some((r) => r.path === f) });
-    if (p.machine === SELF_NODE) this.machines.delete(seg);
-    else this.machines.set(seg, p.machine);
-    this.moves.hold(workspaceKey(seg), p.machine);
-    this.changed();
+    const before = this.machines.get(seg);
+    const put = (node?: string) => (!node || node === SELF_NODE ? this.machines.delete(seg) : this.machines.set(seg, node));
+    put(p.machine);
+    this.moves.hold(workspaceKey(seg), p.machine, () => put(before));
     return ok(said);
   }
 

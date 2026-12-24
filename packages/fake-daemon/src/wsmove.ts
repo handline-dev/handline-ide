@@ -81,6 +81,10 @@ export function moveSteps(to: string, since: number): Moving[] {
 export class HeldMoves {
   private held = new Map<string, Moving>();
 
+  private timers = new Map<string, NodeJS.Timeout[]>();
+
+  private undo = new Map<string, () => void>();
+
   private readonly changed: () => void;
 
   constructor(changed: () => void) {
@@ -91,9 +95,10 @@ export class HeldMoves {
   mark = (w: Workspace): Workspace => (this.held.has(w.key) ? { ...w, moving: this.held.get(w.key) } : w);
 
   /** Shows the move of workspace key to machine as under way for a while, one stage after another, then gone. */
-  hold(key: string, machine: string) {
+  hold(key: string, machine: string, undo: () => void) {
     const steps = moveSteps(machine, Math.floor(Date.now() / 1000));
-    const at = (ms: number, run: () => void) => setTimeout(run, ms).unref();
+    const timers: NodeJS.Timeout[] = [];
+    const at = (ms: number, run: () => void) => timers.push(setTimeout(run, ms).unref());
     steps.forEach((step, i) =>
       at(i * MOVE_STAGE_MS, () => {
         this.held.set(key, step);
@@ -102,8 +107,29 @@ export class HeldMoves {
     );
     at(steps.length * MOVE_STAGE_MS, () => {
       this.held.delete(key);
+      this.timers.delete(key);
+      this.undo.delete(key);
       this.changed();
     });
+    this.timers.set(key, timers);
+    this.undo.set(key, undo);
     this.held.set(key, steps[0]);
+    this.changed();
+  }
+
+  /** workspace.move.cancel as the daemon answers it: a move still waiting for its agents ends and the machine it was on is put back; one past that
+   * is refused, and none under way is refused. ws names the workspace in the refusal. */
+  cancel(key: string, ws: string) {
+    const now = this.held.get(key);
+    if (!now) throw refused({ gate: 'state', reason: `${ws} is not moving.` });
+    if (now.stage !== 'wait')
+      throw refused({ gate: 'state', reason: `${ws} is past waiting for its agents, so its move can no longer be cancelled.` });
+    this.timers.get(key)?.forEach(clearTimeout);
+    this.timers.delete(key);
+    this.held.delete(key);
+    this.undo.get(key)?.();
+    this.undo.delete(key);
+    this.changed();
+    return { accepted: true };
   }
 }
