@@ -278,6 +278,13 @@ jobs:
             nightly) title="Handline $VERSION (Nightly)"; kind=(--prerelease --latest=false); keep="$KEEP_NIGHTLY" ;;
             *) title="Handline $VERSION"; kind=(--latest); keep="" ;;
           esac
+          # An app reads its channel's file on the newest release of its channel or a more stable one (tools/release-index.jq): this build
+          # carries a copy of its file under the name of each less stable channel, so those apps find it there too.
+          if [ "$CHANNEL" = stable ]; then name=latest; else name="$CHANNEL"; fi
+          case "$CHANNEL" in stable) also="nightly canary" ;; nightly) also="canary" ;; *) also="" ;; esac
+          for other in $also; do
+            for file in "$name-mac.yml" "$name-x64-mac.yml"; do cp "$file" "${file/$name/$other}"; done
+          done
           gh release create "$tag" Handline-*-mac.zip Handline-*.dmg Handline-*.blockmap ./*-mac.yml \
             --repo "$R" --verify-tag --title "$title" --notes-file "$RUNNER_TEMP/release.md" "${kind[@]}"
 
@@ -309,13 +316,7 @@ jobs:
                 ' <<< "$files" >/dev/null || continue
                 index="$(jq --arg channel "$channel" --arg version "${candidate#v}" '.[$channel] = $version' <<< "$index")" || return 1
                 break
-              done < <(jq -r --arg channel "$channel" '
-                map(select(.isDraft == false and (.tagName | test("^v[0-9]+[.][0-9]+[.][0-9]+$"))))
-                | sort_by(.publishedAt) | reverse | .[]
-                | select(if $channel == "stable" then .isLatest else
-                    (.name | endswith(if $channel == "canary" then " (Canary)" else " (Nightly)" end)) end)
-                | .tagName
-              ' <<< "$releases")
+              done < <(jq -r --arg channel "$channel" -f tools/release-index.jq <<< "$releases")
             done
             jq -e --arg channel "$CHANNEL" 'has($channel)' <<< "$index" >/dev/null || return 1
             content="$(printf '%s\n' "$index" | base64 | tr -d '\n')" || return 1
