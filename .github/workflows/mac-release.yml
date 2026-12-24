@@ -3,7 +3,7 @@
 # a text that says what changed since the channel's last build, by kind (tools/release_notes.py).
 # N is one above the highest v0.1.* tag, so it never goes back. Canary and Nightly are pre-releases, the oldest
 # pruned past KEEP_CANARY and KEEP_NIGHTLY; Stable is marked Latest and kept.
-#   a push to main (not one that changes only the iPhone app, the site, docs or root notes) builds: the Nightly when the last one is 20 hours old, else the Canary, and not when the channel's last build already has that commit (a manual
+#   a push to main (not one that changes only the iPhone app, the site, docs, root notes, tests or Python dev tools) builds: the Nightly when the last one is 20 hours old, else the Canary, and not when the channel's last build already has that commit (a manual
 #   run always builds the channel and commit it names; GitHub's own cron never ran in this repository). A Canary younger than CANARY_GAP_SECONDS makes the
 #   push wait out the gap, then build the newest main. One run goes per channel and one waits, a newer push replacing the one waiting.
 #   stable  by hand: the newest Nightly's commit built again under the next N, with the highlights its text opens with:
@@ -19,6 +19,18 @@ on:
       - apps/site/**
       - docs/**
       - '*.md'
+      # Tests and dev tools: no test file is compiled into handlined or hl, bundled by Electron (its files are dist and assets only) or
+      # embedded (no go:embed names testdata or a test file); the Python tools run checks and this workflow's own text steps, which a
+      # later build reads fresh. tools/build-*.sh and tools/notices.mjs are not named here: the build reads them.
+      - '**/*_test.go'
+      - '**/testdata/**'
+      - apps/*/test/**
+      - packages/*/test/**
+      - tests/**
+      - '**/*.test.ts'
+      - '**/*.test.tsx'
+      - tools/*.py
+      - contract/test_*.py
   workflow_dispatch:
     inputs:
       channel:
