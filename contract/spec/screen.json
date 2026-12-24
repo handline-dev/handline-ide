@@ -544,6 +544,137 @@
    "description": "It answers once the screen is gone. browser: the agent's own browser closes, and the app's web tab it drives is let go of, closed when it was opened for it (webtab_close). sim: every device the agent booted shuts down, a device that was running before the agent's session began only let go of. window: it is forgotten; nothing shuts. A runner's agent's browser and devices close on the runner. Watchers are told screen_ended, a hold of it ends, and agent.changed drops it from AgentView.screens. One that is not open is accepted too. The agent's next hl browser or hl sim boot starts it again. While a person or device other than the caller holds it, it is refused, gate input_holder; one that could not be shut down is refused, gate state."
   },
   {
+   "name": "screen.stop",
+   "summary": "Stop an agent's use of one of its sources, or undo that within a few seconds.",
+   "paramStructure": "by-name",
+   "params": [
+    {
+     "name": "agent",
+     "required": true,
+     "schema": {
+      "$ref": "#/components/schemas/Who"
+     }
+    },
+    {
+     "name": "source",
+     "required": true,
+     "schema": {
+      "$ref": "#/components/schemas/ScreenSource"
+     }
+    },
+    {
+     "name": "undo",
+     "required": false,
+     "schema": {
+      "type": "boolean",
+      "description": "True: give the source back, within 10 s of the stop."
+     }
+    },
+    {
+     "name": "request_id",
+     "required": true,
+     "schema": {
+      "$ref": "#/components/schemas/RequestId"
+     }
+    }
+   ],
+   "result": {
+    "name": "result",
+    "schema": {
+     "$ref": "#/components/schemas/Accepted"
+    }
+   },
+   "x-role": "member",
+   "x-write": true,
+   "x-app-write": {
+    "kind": "decided",
+    "label": "stop"
+   },
+   "x-since": 1,
+   "errors": [
+    {
+     "$ref": "#/components/errors/refused"
+    },
+    {
+     "$ref": "#/components/errors/bad_request"
+    }
+   ],
+   "x-gates": [
+    "role",
+    "state"
+   ],
+   "description": "Owner-side: an agent and the relay are refused, like screen.close. One place decides it for every source. The agent's screen.act on it is refused, gate stopped, \"the owner stopped your use of this tab\" (simulator, window), until undo, or its next task; a login it waited for (screen.need) is ended. An agent's browser that is the app's web tab: the tab stays open and becomes the person's (webtab_user with no agent), and its webtab.mine and webtab.use are refused, gate stopped; its own webtab.open of a new page ends the stop and shows a new source. A hold of the person's stays. Watchers are told screen_stopped and AgentView.screens carries stopped. Stopping what is stopped already is accepted. With undo: nothing stopped there, or past 10 s, is refused, gate state; otherwise the agent has it back as it was (a web tab is given again when nobody else took it). The stop is kept in the daemon's memory only."
+  },
+  {
+   "name": "screen.need",
+   "summary": "An agent says its page needs a person's login and waits until they are done (hl browser login).",
+   "paramStructure": "by-name",
+   "params": [
+    {
+     "name": "source",
+     "required": true,
+     "schema": {
+      "$ref": "#/components/schemas/ScreenSource"
+     }
+    },
+    {
+     "name": "for",
+     "required": false,
+     "schema": {
+      "type": "string",
+      "description": "What the login is for, in the agent's words; at most 200 characters."
+     }
+    },
+    {
+     "name": "request_id",
+     "required": true,
+     "schema": {
+      "$ref": "#/components/schemas/RequestId"
+     }
+    }
+   ],
+   "result": {
+    "name": "result",
+    "schema": {
+     "allOf": [
+      {
+       "$ref": "#/components/schemas/Accepted"
+      },
+      {
+       "type": "object",
+       "properties": {
+        "done": {
+         "type": "boolean",
+         "description": "True: a person held the page and gave it back. False: the wait ran out and the need is kept; call again."
+        }
+       },
+       "required": [
+        "done"
+       ]
+      }
+     ]
+    }
+   },
+   "x-role": "agent",
+   "x-write": false,
+   "x-app-cache": false,
+   "x-since": 1,
+   "errors": [
+    {
+     "$ref": "#/components/errors/refused"
+    },
+    {
+     "$ref": "#/components/errors/bad_request"
+    }
+   ],
+   "x-gates": [
+    "role",
+    "state",
+    "stopped"
+   ],
+   "description": "The agent's own call on its own source. It marks the source as needing a login (AgentView.screens needs, the notice screen_needs) and, while it waits, the source counts as in use. It answers done once a person has held the page (screen.take, a press in the app's web tab) and given it back (screen.release, webtab.continue, their idle give-back); a hold already there when it is called counts. After 5 minutes it answers done false and keeps the mark, so the agent calls again. A stop (gate stopped) or a close (gate state) ends it. The agent is never given what the person typed: a password field's pause stays as it is. Refused, gate state, when the source is not open."
+  },
+  {
    "name": "screen.input",
    "summary": "A mouse, wheel, key, text or nav event into the source, from its holder only. On another person's agent it acts on the caller's own seat of it (a person's own, or for an agent the seat of the person it acts for), which serves them on their accounts.",
    "paramStructure": "by-name",
@@ -686,9 +817,10 @@
    ],
    "x-gates": [
     "role",
-    "input_holder"
+    "input_holder",
+    "stopped"
    ],
-   "description": "The caller is the agent itself. While a person or device holds the source every kind is refused, gate input_holder, with `<holder> has the page` (a device: `has the device`). Otherwise the source counts as open (close: no longer open) and as in use until 20 s after the agent's last call, which AgentView.screens carries. What the agent types is never sent, only the kind and the box. When the agent drives the app's web tab, every kind, the reading ones too, is also told to the app as webtab_look. Each call also reads again what the source shows (AgentView.screens' url, title, device and app) and sends agent.changed when it moved; hl sends a read after a verb that changes it without a page of its own telling (a tab switch, a boot, a launch)."
+   "description": "The caller is the agent itself. While a person or device holds the source every kind is refused, gate input_holder, with `<holder> has the page` (a device: `has the device`). Otherwise the source counts as open (close: no longer open) and as in use until 20 s after the agent's last call, which AgentView.screens carries. What the agent types is never sent, only the kind and the box. When the agent drives the app's web tab, every kind, the reading ones too, is also told to the app as webtab_look. Each call also reads again what the source shows (AgentView.screens' url, title, device and app) and sends agent.changed when it moved; hl sends a read after a verb that changes it without a page of its own telling (a tab switch, a boot, a launch). Refused, gate stopped, while the owner has stopped the agent's use of the source (screen.stop), the open of a new page of its own browser excepted."
   },
   {
    "name": "screen.status",

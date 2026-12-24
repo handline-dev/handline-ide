@@ -16,5 +16,5 @@ With the app running on your machine, a web tab beside your chat that the person
 - `upload e8 file.pdf` and `download e6 [dir]` use paths inside your worktree.
 - A dialog the page opens is answered at once and printed; `dialog accept [reply]` or `dialog dismiss` (the default) sets the answer.
 - `console` shows the page's logs and errors, `network` what it loaded; `eval "document.title"` runs a script; `shot out.png [--page] [--full]` saves a PNG at 1x (`--page` the whole page, `--full` at device pixels for small text).
-- A page that needs a person to sign in: ask on your task with `hl task comment T<n> add "<what to sign in to>" --turn human --page`, end your turn, and read the page when the turn comes back.
+- A page that needs a person to sign in: `login "<what to sign in to>"` shows it on your page and waits until they have signed in and given the page back (it says `still waiting` after a few minutes: run it again); you never get their password. If the owner stopped your use of the tab, every verb says so: `open <url>` opens a new one.
 - `close` lets go of the web tab (closing it if it was opened for you), or closes your Chrome.

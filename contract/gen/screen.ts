@@ -106,6 +106,22 @@ export interface ScreenMethods {
   source: ScreenSource;
   request_id: RequestId;
 }; result: Accepted };
+  "screen.stop": { params: {
+  agent: Who;
+  source: ScreenSource;
+  /** True: give the source back, within 10 s of the stop. */
+  undo?: boolean;
+  request_id: RequestId;
+}; result: Accepted };
+  "screen.need": { params: {
+  source: ScreenSource;
+  /** What the login is for, in the agent's words; at most 200 characters. */
+  for?: string;
+  request_id: RequestId;
+}; result: Accepted & {
+    /** True: a person held the page and gave it back. False: the wait ran out and the need is kept; call again. */
+    done: boolean;
+  } };
   "screen.input": { params: {
   agent: Who;
   source: ScreenSource;
@@ -136,23 +152,27 @@ export const SCREEN_METHODS: { [K in keyof ScreenMethods]: { role: Role; callers
   "screen.take": { role: "member", callers: null, write: true, since: 1 },
   "screen.release": { role: "member", callers: null, write: true, since: 1 },
   "screen.close": { role: "member", callers: null, write: true, since: 1 },
+  "screen.stop": { role: "member", callers: null, write: true, since: 1 },
+  "screen.need": { role: "agent", callers: null, write: false, since: 1 },
   "screen.input": { role: "member", callers: null, write: true, since: 1 },
   "screen.act": { role: "agent", callers: null, write: false, since: 1 },
   "screen.status": { role: "agent", callers: null, write: false, since: 1 },
 };
 
 /** x-app-cache of each read (x-app in core.json). */
-export const SCREEN_APP_CACHE: { [K in "screen.attach" | "screen.detach" | "screen.act" | "screen.status"]: { resource: string; id?: string; feed: Topic | null } | false } = {
+export const SCREEN_APP_CACHE: { [K in "screen.attach" | "screen.detach" | "screen.need" | "screen.act" | "screen.status"]: { resource: string; id?: string; feed: Topic | null } | false } = {
   "screen.attach": false,
   "screen.detach": false,
+  "screen.need": false,
   "screen.act": false,
   "screen.status": false,
 };
 
 /** x-app-write of each write (x-app in core.json). */
-export const SCREEN_APP_WRITES: { [K in "screen.take" | "screen.release" | "screen.close" | "screen.input"]: { kind: WriteKind; label: string } | false } = {
+export const SCREEN_APP_WRITES: { [K in "screen.take" | "screen.release" | "screen.close" | "screen.stop" | "screen.input"]: { kind: WriteKind; label: string } | false } = {
   "screen.take": {"kind": "decided", "label": "take over"},
   "screen.release": {"kind": "decided", "label": "give back"},
   "screen.close": {"kind": "decided", "label": "close"},
+  "screen.stop": {"kind": "decided", "label": "stop"},
   "screen.input": {"kind": "uncached", "label": "key"},
 };

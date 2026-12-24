@@ -506,6 +506,7 @@ func (h *Hub) holder(k key) map[string]any {
 }
 
 func (h *Hub) holderChanged(k key) {
+	h.settleNeed(k)
 	if k.source == "webtab" { // told as its browser's holder
 		if h.TabHolder != nil {
 			h.tabMu.Lock() // one at a time, each reading the hold as it is now: the last told is the latest

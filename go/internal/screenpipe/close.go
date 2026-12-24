@@ -26,21 +26,24 @@ const (
 	sourceGone = true  // ended: the source went away
 )
 
+// namedKey is the agent and source an owner's call names: a window too, which is no source of its own.
+func namedKey(c *rpc.Conn, params map[string]any) (key, error) {
+	if params["source"] != Window {
+		return keyOf(c, params, namedAgent)
+	}
+	agent, _ := params["agent"].(string)
+	if agent == "" {
+		return key{}, rpc.BadParam("agent is a name", "agent")
+	}
+	return key{agent, Window}, nil
+}
+
 // closeCall is a person closing an agent's source (screen.close): it shuts down where the agent runs, its watchers are told, a hold of
 // it ends, and it leaves the agent's view.
 func (h *Hub) closeCall(c *rpc.Conn, params map[string]any) (any, error) {
-	var k key
-	if params["source"] == Window {
-		agent, _ := params["agent"].(string)
-		if agent == "" {
-			return nil, rpc.BadParam("agent is a name", "agent")
-		}
-		k = key{agent, Window}
-	} else {
-		var err error
-		if k, err = keyOf(c, params, namedAgent); err != nil {
-			return nil, err
-		}
+	k, err := namedKey(c, params)
+	if err != nil {
+		return nil, err
 	}
 	h.mu.Lock()
 	h.init()
@@ -49,6 +52,7 @@ func (h *Hub) closeCall(c *rpc.Conn, params map[string]any) (any, error) {
 	if i := slices.IndexFunc(held, func(hd *hold) bool { return hd.name != HolderName(c) }); i >= 0 {
 		return nil, rpc.Refused(held[i].name+" has the "+pageWord(k.source), "input_holder", "")
 	}
+	h.endNeedOf(k, "closed") // before the hold's end, which would read as the person being done
 	if k.source != Window {
 		if err := h.shut(k); err != nil {
 			return nil, rpc.Refused(addr.Ref(k.agent)+"'s "+k.source+" could not be closed: "+err.Error(), "state", "")

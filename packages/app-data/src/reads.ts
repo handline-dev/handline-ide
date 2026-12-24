@@ -61,10 +61,11 @@ export const NOT_QUERIES = [
   'terminal.attach',
   'terminal.history',
   'terminal.detach',
-  // An agent's screen source is a stream like the terminal; screen.act is hl browser's own check before each verb, screen.status its list.
+  // An agent's screen source is a stream like the terminal; screen.act is hl browser's own check before each verb, screen.need its wait for a login, screen.status its list.
   'screen.attach',
   'screen.detach',
   'screen.act',
+  'screen.need',
   'screen.status',
   // An agent's hl browser reads the web tab it drives and the app's web tabs.
   'webtab.mine',

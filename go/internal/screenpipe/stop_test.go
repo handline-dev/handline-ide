@@ -1,0 +1,178 @@
+package screenpipe
+
+import (
+	"strings"
+	"testing"
+	"time"
+)
+
+func stopGate(r map[string]any) any {
+	e, _ := r["error"].(map[string]any)
+	d, _ := e["data"].(map[string]any)
+	return d["gate"]
+}
+
+func rowOf(h *Hub, source string) map[string]any {
+	for _, r := range h.Sources("a1") {
+		if row := r.(map[string]any); row["source"] == source {
+			return row
+		}
+	}
+	return nil
+}
+
+// An agent's web tab is in use as long as it has the tab, not 20 s after its last action; its own browser keeps the 20 s rule.
+func TestAWebTabIsInUseWhileTheAgentHasIt(t *testing.T) {
+	w := newWorld(t)
+	tab := "t1"
+	w.hub.WebTab = func(string) string { return tab }
+	w.openTab()
+	if row := rowOf(w.hub, "browser"); row == nil || row["in_use"] != true {
+		t.Fatalf("a web tab the agent has, no action yet: %v", row)
+	}
+	tab = ""
+	a := dial(t, w.agent, "")
+	result(t, a.call("screen.act", `"source":"browser","kind":"read"`))
+	w.hub.Now = func() time.Time { return time.Now().Add(time.Hour) }
+	if row := rowOf(w.hub, "browser"); row["in_use"] != false {
+		t.Fatalf("an own browser long after its last action: %v", row)
+	}
+}
+
+// A login need marks the source, keeps it in use, and is answered done once a person held the page and gave it back; one whose wait
+// ran out is kept and says so; a stop ends it.
+func TestALoginNeedWaitsForAPersonsHoldToEnd(t *testing.T) {
+	w := newWorld(t)
+	a, p := dial(t, w.agent, ""), dial(t, w.founder, "founder")
+	result(t, a.call("screen.act", `"source":"browser","kind":"read"`))
+	result(t, p.call("screen.attach", page))
+	waiting := func() chan map[string]any {
+		c, id := make(chan map[string]any, 1), req()
+		go func() { c <- a.call("screen.need", `"source":"browser","for":"sign in to the bank"`+id) }()
+		deadline := time.Now().Add(5 * time.Second)
+		for rowOf(w.hub, "browser")["needs"] == nil && time.Now().Before(deadline) {
+			time.Sleep(5 * time.Millisecond)
+		}
+		return c
+	}
+	done := waiting()
+	row := rowOf(w.hub, "browser")
+	if row["needs"] != "login" || row["needs_for"] != "sign in to the bank" || row["in_use"] != true {
+		t.Fatalf("the row of a source that needs a login: %v", row)
+	}
+	if n := p.notice("screen_needs", 0); n == nil {
+		t.Fatal("the watcher was not told")
+	}
+	select {
+	case r := <-done:
+		t.Fatalf("answered before a person came: %v", r)
+	case <-time.After(100 * time.Millisecond):
+	}
+	result(t, p.call("screen.take", page+req()))
+	select {
+	case r := <-done:
+		t.Fatalf("answered while the person holds the page: %v", r)
+	case <-time.After(100 * time.Millisecond):
+	}
+	p.giveBack(page)
+	if r := result(t, <-done); r["done"] != true {
+		t.Fatalf("after the person gave it back: %v", r)
+	}
+	if rowOf(w.hub, "browser")["needs"] != nil {
+		t.Fatal("the need stays after it was answered")
+	}
+
+	w.hub.NeedWait = 50 * time.Millisecond
+	if r := result(t, <-func() chan map[string]any { return waiting() }()); r["done"] != false {
+		t.Fatalf("a wait that ran out: %v", r)
+	}
+	if rowOf(w.hub, "browser")["needs"] != "login" {
+		t.Fatal("the mark went with the wait's end")
+	}
+	w.hub.NeedWait = time.Minute
+	done = waiting()
+	result(t, p.call("screen.stop", `"agent":"a1","source":"browser"`+req()))
+	if got := stopGate(<-done); got != StoppedGate {
+		t.Fatalf("a stop did not end the wait: %v", got)
+	}
+	if rowOf(w.hub, "browser")["needs"] != nil {
+		t.Fatal("a stop left the need")
+	}
+}
+
+// A stop refuses the agent's next act on each kind of source, can be undone within its window, and ends with the agent's next task.
+func TestAStopRefusesTheNextActAndUndoGivesItBack(t *testing.T) {
+	w := newWorld(t)
+	stopped := map[string]int{}
+	w.hub.StopTab = func(string) { stopped["stop"]++ }
+	w.hub.UnstopTab = func(string) { stopped["undo"]++ }
+	a, p := dial(t, w.agent, ""), dial(t, w.founder, "founder")
+	now := time.Now()
+	w.hub.Now = func() time.Time { return now }
+	for _, source := range []string{"browser", "sim"} {
+		result(t, a.call("screen.act", `"source":"`+source+`","kind":"read"`))
+		result(t, p.call("screen.stop", `"agent":"a1","source":"`+source+`"`+req()))
+		if got := refusal(a.call("screen.act", `"source":"`+source+`","kind":"read"`)); !strings.Contains(got, "the owner stopped your use of this") {
+			t.Errorf("%s: act after a stop: %q", source, got)
+		}
+		if rowOf(w.hub, source)["stopped"] == nil {
+			t.Errorf("%s: the row does not say it is stopped", source)
+		}
+		result(t, p.call("screen.stop", `"agent":"a1","source":"`+source+`","undo":true`+req()))
+		result(t, a.call("screen.act", `"source":"`+source+`","kind":"read"`))
+		if rowOf(w.hub, source)["stopped"] != nil {
+			t.Errorf("%s: undone but still stopped", source)
+		}
+	}
+	if got := refusal(p.call("screen.stop", `"agent":"a1","source":"sim","undo":true`+req())); got == "" {
+		t.Error("an undo of nothing was accepted")
+	}
+	result(t, p.call("screen.stop", `"agent":"a1","source":"sim"`+req()))
+	now = now.Add(time.Minute)
+	if got := refusal(p.call("screen.stop", `"agent":"a1","source":"sim","undo":true`+req())); !strings.Contains(got, "too late") {
+		t.Errorf("an undo past its window: %q", got)
+	}
+	if refusal(a.call("screen.act", `"source":"sim","kind":"read"`)) == "" {
+		t.Error("the stop ended with its window")
+	}
+	w.hub.Unstop("a1") // the agent's next task
+	result(t, a.call("screen.act", `"source":"sim","kind":"read"`))
+	w.hub.Captured("a1", "Notes", "n")
+	result(t, p.call("screen.stop", `"agent":"a1","source":"window"`+req()))
+	if rowOf(w.hub, "window")["stopped"] == nil {
+		t.Error("a window's row does not say it is stopped")
+	}
+	if stopped["stop"] != 1 || stopped["undo"] != 1 {
+		t.Errorf("the web tab was told %v", stopped)
+	}
+	if got := refusal(a.call("screen.stop", `"agent":"a1","source":"sim"`+req())); got == "" {
+		t.Error("an agent stopped its own use")
+	}
+}
+
+// A need ends with its web tab or its page closed, and the watchers are told; a stop of a source the agent has not is refused.
+func TestALoginNeedEndsWithItsPageAndAStopNeedsAPage(t *testing.T) {
+	w := newWorld(t)
+	a, p := dial(t, w.agent, ""), dial(t, w.founder, "founder")
+	if got := refusal(p.call("screen.stop", `"agent":"a1","source":"browser"`+req())); got == "" {
+		t.Fatal("a stop of a browser the agent has not was accepted")
+	}
+	result(t, a.call("screen.act", `"source":"browser","kind":"read"`))
+	result(t, p.call("screen.attach", page))
+	done, id := make(chan map[string]any, 1), req()
+	go func() { done <- a.call("screen.need", `"source":"browser","for":"sign in"`+id) }()
+	deadline := time.Now().Add(5 * time.Second)
+	for rowOf(w.hub, "browser")["needs"] == nil && time.Now().Before(deadline) {
+		time.Sleep(5 * time.Millisecond)
+	}
+	w.hub.TabGone("a1")
+	if got := refusal(<-done); !strings.Contains(got, "was closed") {
+		t.Fatalf("a need of a page that went: %q", got)
+	}
+	if n := p.notice("screen_needs", 1); n == nil {
+		t.Fatal("the watcher was not told the need is over")
+	}
+	if rowOf(w.hub, "browser")["needs"] != nil {
+		t.Fatal("the need stays after its page went")
+	}
+}

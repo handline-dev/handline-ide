@@ -52,6 +52,11 @@ type Hub struct {
 	IdleGiveBack func(agent string) time.Duration
 	// GaveBack is told the person whose hold of the agent's page (its browser or its web tab) ended, off the caller; nil tells no one.
 	GaveBack func(agent, name string)
+	// StopTab and UnstopTab are told the owner stopped the agent's use of its web tab, and took the stop back: the tab stays open and
+	// becomes the person's, or the agent has it again. nil tell no one.
+	StopTab, UnstopTab func(agent string)
+	// Undo is how long a stop can be undone, 0 is DefaultUndo; NeedWait is how long a login need's call waits, 0 is DefaultNeedWait.
+	Undo, NeedWait time.Duration
 	// InUse is how long a source is in use after an agent's action; 0 is DefaultInUse.
 	InUse time.Duration
 	// Now and After are the clock: After runs f once d has passed, and gives back what stops it. nil is the real one.
@@ -66,6 +71,8 @@ type Hub struct {
 	told    map[key]map[string]any // what About said each source showed when the view was last worked out
 	windows map[string]*window
 	timers  map[key]func()
+	stops   map[key]time.Time // the sources whose use by their agent the owner stopped, and when
+	needs   map[key]*need     // the browsers whose agent waits for a person's login
 	conns   map[*rpc.Conn]map[key]bool
 
 	// tabMu keeps TabHolder's calls in the order of the holds they tell.
@@ -164,6 +171,7 @@ func (h *Hub) init() {
 		h.chans, h.holds, h.used, h.open = map[key]*channel{}, map[key]*hold{}, map[key]time.Time{}, map[key]bool{}
 		h.timers, h.conns = map[key]func(){}, map[*rpc.Conn]map[key]bool{}
 		h.told, h.windows = map[key]map[string]any{}, map[string]*window{}
+		h.stops, h.needs = map[key]time.Time{}, map[key]*need{}
 	}
 }
 
@@ -339,6 +347,7 @@ func (h *Hub) closed(k key) {
 		delete(h.windows, k.agent)
 	}
 	h.mu.Unlock()
+	h.endNeedOf(k, "closed")
 	if was {
 		h.changed(k.agent)
 	}
@@ -363,64 +372,6 @@ func (h *Hub) use(k key) {
 func (h *Hub) inUseLocked(k key) bool {
 	at, ok := h.used[k]
 	return ok && h.now().Before(at.Add(h.inUse()))
-}
-
-// Sources is the agent's open sources, whether each is in use and what each shows (AgentView.screens).
-func (h *Hub) Sources(agent string) []any {
-	out := []any{}
-	if h == nil {
-		return out
-	}
-	h.mu.Lock()
-	h.init()
-	rows := []map[string]any{}
-	for _, s := range Sources {
-		k := key{agent, s}
-		tab := ""
-		if s == "browser" && h.WebTab != nil {
-			tab = h.WebTab(agent)
-		}
-		if h.open[k] || tab != "" { // a browser has a page while its own runs or it drives a web tab
-			row := map[string]any{"source": s, "in_use": h.inUseLocked(k)}
-			if held := h.heldLocked(k); len(held) > 0 {
-				row["holder"] = held[0].shown()
-			}
-			if tab != "" {
-				row["web_tab"] = tab
-				if h.WebTabOn != nil {
-					if on := h.WebTabOn(agent); on != "" {
-						row["machine"] = on
-					}
-				}
-			}
-			if ch := h.chans[k]; ch != nil {
-				ch.mu.Lock()
-				if ch.passkey {
-					row["passkey_pending"] = true
-				}
-				ch.mu.Unlock()
-			}
-			rows = append(rows, row)
-		}
-	}
-	if w := h.windows[agent]; w != nil {
-		rows = append(rows, map[string]any{"source": Window, "in_use": h.inUseLocked(key{agent, Window}), "app": w.app, "title": w.title})
-	}
-	h.mu.Unlock()
-	for _, row := range rows {
-		s, _ := row["source"].(string)
-		if s != Window {
-			about := h.about(agent, s)
-			h.mu.Lock()
-			h.told[key{agent, s}] = about
-			h.mu.Unlock()
-			for f, v := range about {
-				row[f] = v
-			}
-		}
-		out = append(out, row)
-	}
-	return out
 }
 
 // about is what About says agent's source shows, nil when nothing is known.

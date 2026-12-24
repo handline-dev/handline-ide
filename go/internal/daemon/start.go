@@ -357,6 +357,7 @@ func (d *Daemon) wireHooks() {
 				cfg.Log("carry: %s's turn: %v", agent, err)
 			}
 		}
+		d.screens.Unstop(agent) // an owner's stop of its screens lasts until its next task
 		// A hold lasts the turn; a session's end also ends the commands' leases its hl use processes did not give back, and lets go of
 		// its web tabs.
 		if kind == "SessionEnd" {

@@ -781,19 +781,44 @@
        {
         "type": "object",
         "properties": {
-         "model": {"type": "string", "description": "The model the running session was launched with, `default` when the launch named none."},
-         "effort": {"type": "string", "description": "The effort the running session was launched with, `default` when the launch named none."},
-         "since": {"type": "string", "description": "When that session was launched, a timestamp. Absent when the record does not say."},
+         "model": {
+          "type": "string",
+          "description": "The model the running session was launched with, `default` when the launch named none."
+         },
+         "effort": {
+          "type": "string",
+          "description": "The effort the running session was launched with, `default` when the launch named none."
+         },
+         "since": {
+          "type": "string",
+          "description": "When that session was launched, a timestamp. Absent when the record does not say."
+         },
          "switches": {
           "type": "object",
           "properties": {
-           "model": {"type": "string", "enum": ["turn_end", "next_start"]},
-           "effort": {"type": "string", "enum": ["turn_end", "next_start"]}
+           "model": {
+            "type": "string",
+            "enum": [
+             "turn_end",
+             "next_start"
+            ]
+           },
+           "effort": {
+            "type": "string",
+            "enum": [
+             "turn_end",
+             "next_start"
+            ]
+           }
           },
           "description": "For each of model and effort that the settings now name otherwise, when the new one reaches the session: turn_end is a restart when its turn ends, after its handoff note; next_start is its next fresh start. A key that is not there runs as configured."
          }
         },
-        "required": ["model", "effort", "switches"]
+        "required": [
+         "model",
+         "effort",
+         "switches"
+        ]
        },
        {
         "type": "null"
@@ -1627,6 +1652,21 @@
      "holder": {
       "$ref": "#/components/schemas/ScreenHolder",
       "description": "The person or device that holds it (screen.take, or a press in the app's web tab the agent drives), while the agent waits; absent while the agent drives it. A change is an agent.changed."
+     },
+     "needs": {
+      "type": "string",
+      "enum": [
+       "login"
+      ],
+      "description": "For source browser: login while its agent waits for a person to log in on the page (hl browser login); absent otherwise. A change is an agent.changed."
+     },
+     "needs_for": {
+      "type": "string",
+      "description": "What the login is for, in the agent's words; present with needs."
+     },
+     "stopped": {
+      "type": "string",
+      "description": "When the owner stopped the agent's use of this source (UTC, ISO 8601); absent otherwise. The row stays while it is stopped, a web tab with no web_tab. An agent's browser that is the app's web tab is in_use as long as the agent has the tab, not only 20 s after its last action."
      }
     },
     "required": [

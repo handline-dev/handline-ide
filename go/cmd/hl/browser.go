@@ -64,6 +64,9 @@ func browserCmd(c *hlclient.Client, args []string) (int, bool) {
 		}
 		return 0, true
 	}
+	if verb == "login" {
+		return browserLogin(c, rest)
+	}
 	if verb == "list" {
 		if len(rest) != 0 {
 			return wrongArgs("list takes nothing")
@@ -79,7 +82,7 @@ func browserCmd(c *hlclient.Client, args []string) (int, bool) {
 	}
 	v, known := browserVerbs[verb]
 	if !known {
-		names := append(slices.Sorted(maps.Keys(browserVerbs)), "close", "list")
+		names := append(slices.Sorted(maps.Keys(browserVerbs)), "close", "list", "login")
 		return wrongArgs("%s is not one of %s", verb, strings.Join(names, ", "))
 	}
 	p, ok := parse(rest, v.valued, v.flags, nil)

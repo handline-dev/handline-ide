@@ -18,6 +18,8 @@ func (h *Hub) Register(s *rpc.Server) {
 	s.Register("screen.take", rpc.Method{Session: true, Handler: h.take})
 	s.Register("screen.release", rpc.Method{Session: true, Handler: h.releaseCall})
 	s.Register("screen.close", rpc.Method{Session: true, Handler: h.closeCall})
+	s.Register("screen.stop", rpc.Method{Session: true, Handler: h.stopCall})
+	s.Register("screen.need", rpc.Method{Waits: true, Handler: h.needCall})
 	s.Register("screen.act", rpc.Method{Handler: h.act})
 	s.Register("screen.status", rpc.Method{Read: true, Handler: h.status})
 }
@@ -297,6 +299,13 @@ func (h *Hub) act(c *rpc.Conn, params map[string]any) (any, error) {
 	}
 	h.mu.Lock()
 	h.init()
+	if kind == "open" && k.source == "browser" && h.tabOf(k) == "" { // a new page of its own is the agent's to use
+		delete(h.stops, k)
+	}
+	if err := h.stoppedLocked(k); err != nil {
+		h.mu.Unlock()
+		return nil, err
+	}
 	held := h.heldLocked(k)
 	for _, hd := range held {
 		hd.refused = true

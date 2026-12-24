@@ -1863,6 +1863,19 @@ export interface Notifications {
   agent: string;
   tab: string;
 };
+  screen_stopped: {
+  agent: string;
+  source: ScreenSource;
+  /** When the owner stopped the agent's use of the source (UTC, ISO 8601), null once it has it back. */
+  stopped: string | null;
+};
+  screen_needs: {
+  agent: string;
+  source: ScreenSource;
+  needs: "login" | null;
+  /** What the login is for, in the agent's words; absent with needs null. */
+  for?: string;
+};
 }
 
 /** The state words the daemon sends; an open set, so a client keeps a fallback. */

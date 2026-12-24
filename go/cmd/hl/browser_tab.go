@@ -16,7 +16,7 @@ import (
 // and its own browser is no way round it. Any other failure is no web tab.
 func held(err error) error {
 	var refused *hlclient.RPCError
-	if errors.As(err, &refused) && (refused.Data["gate"] == "input_holder" || refused.Data["gate"] == webtab.ErrAwayGate || closedByPerson(err)) {
+	if errors.As(err, &refused) && (refused.Data["gate"] == "input_holder" || refused.Data["gate"] == webtab.ErrAwayGate || refused.Data["gate"] == webtab.StoppedGate || closedByPerson(err)) {
 		return err
 	}
 	return nil

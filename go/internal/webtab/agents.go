@@ -28,6 +28,12 @@ type Hooks struct {
 	Unhold   func(agent string)
 	// Empty empties the password fields a person typed into on the page at endpoint: before an agent is given a page that was not its own.
 	Empty func(endpoint string) error
+	// Stopped is whether the owner stopped the agent's use of its web tab: its calls on a tab are refused until it opens a new one
+	// (Reopened tells that it did).
+	Stopped  func(agent string) bool
+	Reopened func(agent string)
+	// Gone is told the agent whose web tab went away: the app dropped it, closed or not.
+	Gone func(agent string)
 	// Held is the person who holds the agent's page, "" for none, the agent being turned away by it: it is given no endpoint then.
 	Held func(agent string) string
 	// Changed is told an agent whose web tab changed, so its view follows.
@@ -375,6 +381,9 @@ func (t *Tabs) open(c *rpc.Conn, p map[string]any) (any, error) {
 		address = blank
 	}
 	t.reopen(agent)
+	if t.Hooks.Reopened != nil {
+		t.Hooks.Reopened(agent) // a new page is the agent's to use again
+	}
 	old, endpoint, has := t.Mine(agent)
 	t.mu.Lock()
 	cur, here := t.tabs[old], t.hereLocked()
@@ -509,6 +518,42 @@ func (t *Tabs) goTo(c *rpc.Conn, agent, node, tab, address string) (any, error) 
 	}
 }
 
+// StoppedGate is the gate of the refusal an agent hears for a web tab its owner stopped it using.
+const StoppedGate = screenpipe.StoppedGate
+
+func (t *Tabs) stoppedErr(agent string) error {
+	if t.Hooks.Stopped != nil && t.Hooks.Stopped(agent) {
+		return rpc.Refused("the owner stopped your use of this tab: hl browser open <url> opens a new one", StoppedGate, "")
+	}
+	return nil
+}
+
+// Stop ends agent's use of its web tab at its owner's word: the tab stays open and becomes the person's. Unstop gives it back.
+func (t *Tabs) Stop(agent string) {
+	t.mu.Lock()
+	tab := t.mineLocked(agent)
+	if tab != "" {
+		t.stopTab[agent] = tab
+	}
+	t.mu.Unlock()
+	if tab != "" {
+		_, _, _ = t.assign(tab, "", evenIfUsed)
+	}
+}
+
+// Unstop gives agent the tab Stop took from it, when it is still there and nobody uses it.
+func (t *Tabs) Unstop(agent string) {
+	t.mu.Lock()
+	tab := t.stopTab[agent]
+	delete(t.stopTab, agent)
+	_, there := t.tabs[tab]
+	free := there && t.users[tab] == ""
+	t.mu.Unlock()
+	if free {
+		_, _, _ = t.assign(tab, agent, unlessUsed)
+	}
+}
+
 func errShut() error {
 	return rpc.Refused("the person closed your web tab: hl browser open <url> opens a new one", ErrClosedGate, "")
 }
@@ -592,6 +637,9 @@ func (t *Tabs) opened(c, conn *rpc.Conn, got chan string, wait time.Duration) (s
 
 func (t *Tabs) use(c *rpc.Conn, p map[string]any) (any, error) {
 	agent, err := t.unheld(c)
+	if err == nil {
+		err = t.stoppedErr(agent)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -635,6 +683,9 @@ func (t *Tabs) use(c *rpc.Conn, p map[string]any) (any, error) {
 
 func (t *Tabs) mine(c *rpc.Conn, _ map[string]any) (any, error) {
 	agent, err := t.unheld(c)
+	if err == nil {
+		err = t.stoppedErr(agent)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -698,6 +749,7 @@ func (t *Tabs) Release(agent string) {
 func (t *Tabs) Gone(agent string) {
 	t.mu.Lock()
 	delete(t.shut, agent)
+	delete(t.stopTab, agent)
 	delete(t.moved, agent)
 	for id, a := range t.byAgent {
 		if a == agent && t.users[id] != agent {

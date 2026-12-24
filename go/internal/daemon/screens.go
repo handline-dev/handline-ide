@@ -51,6 +51,7 @@ func (d *Daemon) screenHub() *screenpipe.Hub {
 		d.pokePage(agent)
 	}
 	h.TabHolder = func(agent, name string, view *screenpipe.View) { d.webtabs.Holder(agent, name, view) }
+	h.StopTab, h.UnstopTab = d.webtabs.Stop, d.webtabs.Unstop
 	h.Log = d.cfg.Log
 	h.GaveBack = d.pageGivenBack
 	if d.nodes != nil {

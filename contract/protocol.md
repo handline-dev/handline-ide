@@ -74,6 +74,7 @@ Every error is a JSON-RPC error whose `data.code` is the stable string. A refusa
 | `founder` | A setting change asked by an agent with no comment of the founder's that orders it: proposal.propose settings with that comment, from the task it is on. |
 | `web_tab_away` | webtab.open, webtab.use, webtab.mine: the app the agent's web tab is on is gone and may come back, or (webtab.open) did not ready the tab for the address in time. The reason names its machine. |
 | `web_tab_closed` | webtab.open, webtab.mine: the person closed the agent's web tab. webtab.open opens a new one. |
+| `stopped` | screen.act, screen.need, webtab.mine, webtab.use: the owner stopped the agent's use of this source (screen.stop). Until its next task, an undo, or (a browser) a page it opens itself, hl says so and does not use its own browser instead. |
 
 ## App cache and writes
 
@@ -97,7 +98,7 @@ One file per group, generated from `spec/<group>.json`; field types are in `prot
 - [devices](gen/devices.md): 36 methods
 - [office](gen/office.md): 7 methods
 - [repos](gen/repos.md): 17 methods
-- [screen](gen/screen.md): 8 methods
+- [screen](gen/screen.md): 10 methods
 - [tasks](gen/tasks.md): 36 methods
 - [team](gen/team.md): 32 methods
 - [terminal](gen/terminal.md): 9 methods
@@ -299,6 +300,8 @@ Every agent (AgentView.status) and every task (Task.status) carries one status: 
 - `webtab_holder`: To the app that told the tab: who holds the page of the agent using the tab now (the person pressing or typing there, or a Take over in a watch), null once it is given back (the person goes back to anything else in the app, the page loads another address after they typed into a password field, or Give back in a watch). The agent is paused while it is held. A holder from a phone's watch carries its view. Params: `{   tab: string;   name: string | null;   /** Present only when a device took the page with a view (screen.take width, height, touch): lay the tab out at this size, as a touch device when touch, while it is held; when name is null go back to the size the tab had before. A holder that took it without a view sets none. */   view?: {     width: number;     height: number;     touch: boolean;   }; }`
 - `webtab_dial`: To the app on another machine that told the tab: an agent opened its page's socket on this machine. Open a WebSocket to this daemon's door at /webtab?back=<dial> with the device's token in Authorization: Bearer, within 10 s, and join it to the page's own socket, one text frame each way per message. Params: `{   tab: string;   dial: string; }`
 - `webtab_page`: To a device that said its view (webtab.view) and was used last: a page was opened for agent at its view's size on the owner's app, which serves it. The device shows the page's row and takes it with screen.take as any other. Not sent for a page the agent already had. Params: `{   agent: string;   tab: string; }`
+- `screen_stopped`: The owner stopped an agent's use of a watched source, or took the stop back (screen.stop, within its undo, or the agent's next task). AgentView.screens carries the same time as stopped. Params: `{   agent: string;   source: ScreenSource;   /** When the owner stopped the agent's use of the source (UTC, ISO 8601), null once it has it back. */   stopped: string | null; }`
+- `screen_needs`: A watched source's agent waits for a person's login (screen.need), or no longer does: the person gave the page back, or it was stopped or closed. AgentView.screens carries it as needs and needs_for. Params: `{   agent: string;   source: ScreenSource;   needs: "login" | null;   /** What the login is for, in the agent's words; absent with needs null. */   for?: string; }`
 
 ## Terminal channel
 

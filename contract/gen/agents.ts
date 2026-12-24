@@ -468,6 +468,12 @@ export type AgentScreen = {
   passkey_pending?: boolean;
   /** The person or device that holds it (screen.take, or a press in the app's web tab the agent drives), while the agent waits; absent while the agent drives it. A change is an agent.changed. */
   holder?: ScreenHolder;
+  /** For source browser: login while its agent waits for a person to log in on the page (hl browser login); absent otherwise. A change is an agent.changed. */
+  needs?: "login";
+  /** What the login is for, in the agent's words; present with needs. */
+  needs_for?: string;
+  /** When the owner stopped the agent's use of this source (UTC, ISO 8601); absent otherwise. The row stays while it is stopped, a web tab with no web_tab. An agent's browser that is the app's web tab is in_use as long as the agent has the tab, not only 20 s after its last action. */
+  stopped?: string;
 };
 
 /** What agent.get adds to an agent's row (AgentView): its worktree, session, terminal, open prompt and settings. */

@@ -89,6 +89,7 @@ type Tabs struct {
 	waiting map[string]waiting         // a webtab_open's open -> the webtab.open that waits for its tab
 	opening map[string]bool            // the agents whose webtab.open waits
 	opens   int
+	stopTab map[string]string // agent -> the tab the owner stopped its use of, for the undo
 	moved   map[string]string // agent -> the machine its page moved to by a person's Open here, until its next call is told
 	door    door
 	changed chan struct{} // closed and made anew on each set
@@ -111,7 +112,7 @@ func New() *Tabs {
 	return &Tabs{tabs: map[string]Tab{}, seen: map[*rpc.Conn]bool{}, users: map[string]string{}, nodes: map[string]string{}, byAgent: map[string]string{}, pending: map[string]bool{}, taken: map[string]bool{}, shut: map[string]bool{},
 		watches: map[string]*watch{}, holders: map[string]string{}, views: map[string]screenpipe.View{}, phones: map[*rpc.Conn]*phone{}, waiting: map[string]waiting{}, opening: map[string]bool{}, hosts: map[*rpc.Conn]*host{},
 		outbox: map[*rpc.Conn]*queue{},
-		moved:  map[string]string{}, changed: make(chan struct{})}
+		moved:  map[string]string{}, stopTab: map[string]string{}, changed: make(chan struct{})}
 }
 
 // tokenPath is the endpoint's path: the token the app made, 32 bytes in hex.
@@ -280,6 +281,9 @@ func (t *Tabs) drop(c *rpc.Conn, p map[string]any) (any, error) {
 	}
 	t.mu.Unlock()
 	t.left(user)
+	if user != "" && t.Hooks.Gone != nil {
+		t.Hooks.Gone(user)
+	}
 	return map[string]any{"accepted": true, "said": "web tab dropped"}, nil
 }
 

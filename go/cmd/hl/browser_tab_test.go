@@ -151,3 +151,28 @@ func TestBrowserSaysWhereThePageIs(t *testing.T) {
 		t.Errorf("tab after a move: %d %q", code, out)
 	}
 }
+
+// A web tab the owner stopped the agent using, and a screen it stopped, are told plainly and go to no browser of the agent's own; login
+// waits for the person and says whether they are done or it still waits.
+func TestBrowserSaysTheOwnerStoppedItAndWaitsForALogin(t *testing.T) {
+	r := newRig(t)
+	r.daemon(map[string]string{"webtab.mine": "error[stopped]:the owner stopped your use of this tab"})
+	if out, errs, code := r.run(asAgent, "browser", "read"); code != 1 || out != "" || !strings.Contains(errs, "the owner stopped your use of this tab") {
+		t.Errorf("a stopped tab: %d %q %q", code, out, errs)
+	}
+	r = newRig(t)
+	r.daemon(map[string]string{"screen.need": `{"accepted":true,"done":true}`})
+	if out, _, code := r.run(asAgent, "browser", "login", "sign in"); code != 0 || !strings.Contains(out, "the person is done") {
+		t.Errorf("login done: %d %q", code, out)
+	}
+	r = newRig(t)
+	r.daemon(map[string]string{"screen.need": `{"accepted":true,"done":false}`})
+	if out, _, code := r.run(asAgent, "browser", "login", "sign in"); code != 0 || !strings.Contains(out, "still waiting") {
+		t.Errorf("login waits: %d %q", code, out)
+	}
+	r = newRig(t)
+	r.daemon(map[string]string{"screen.need": "error[stopped]:the owner stopped your use of this tab"})
+	if _, errs, code := r.run(asAgent, "browser", "login", "sign in"); code != 1 || !strings.Contains(errs, "the owner stopped your use of this tab") {
+		t.Errorf("login stopped: %d %q", code, errs)
+	}
+}

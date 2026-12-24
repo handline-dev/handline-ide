@@ -125,10 +125,13 @@ func (d *Daemon) wireTerminals() {
 		Continue: func(agent, endpoint string) error {
 			return d.screens.GiveBackTab(agent, func() error { return browser.EmptyTyped(endpoint) })
 		},
-		Unhold:  func(agent string) { _ = d.screens.GiveBackTab(agent, nil) },
-		Empty:   browser.EmptyTyped,
-		Held:    func(agent string) string { return d.screens.HeldTab(agent) },
-		Machine: d.ownName,
+		Unhold:   func(agent string) { _ = d.screens.GiveBackTab(agent, nil) },
+		Empty:    browser.EmptyTyped,
+		Held:     func(agent string) string { return d.screens.HeldTab(agent) },
+		Stopped:  func(agent string) bool { return d.screens.Stopped(agent) },
+		Gone:     func(agent string) { d.screens.TabGone(agent) },
+		Reopened: func(agent string) { d.screens.Reopened(agent) },
+		Machine:  d.ownName,
 		Owner: func() string {
 			k, _ := actor.Owner(d.db)
 			return k
