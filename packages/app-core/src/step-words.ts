@@ -36,6 +36,63 @@ const PAST: Record<string, string> = {
   stopped: 'Stopped a background job',
   wrote: 'Wrote',
 };
+/** An `hl` call as what it did. `say human` is the message itself, so it is `quiet`: no row and no count. `fold` is how the folded line
+ *  counts it: the same phrase when it differs per call, a shared noun when calls add up ("handed 2 tasks"). */
+export interface HlWords {
+  line: string;
+  quiet: boolean;
+  fold: { kind: string; noun?: string; line: string };
+}
+
+const task = (c: string) => /\bT(?<n>\d+)\b/.exec(c)?.groups?.n;
+const after = (c: string, flag: string) => new RegExp(`${flag}[= ]+(?<v>\\S+)`).exec(c)?.groups?.v;
+
+/** The words for a Bash step that runs `hl`, else null. */
+export function hlWords(command: string | undefined): HlWords | null {
+  const c = (command ?? '').trim();
+  const m = /^hl\s+(?<sub>[a-z-]+)(?:\s+(?<sub2>[a-z-]+))?/.exec(c);
+  if (!m?.groups) return null;
+  const { sub, sub2 } = m.groups;
+  const n = task(c);
+  const plain = (line: string, kind = line) => ({ line, quiet: false, fold: { kind, line: line.charAt(0).toLowerCase() + line.slice(1) } });
+  const counted = (line: string, kind: string, verb: string) => ({
+    line,
+    quiet: false,
+    fold: { kind, noun: 'task', line: verb },
+  });
+  if (sub === 'say') {
+    const to = /^hl\s+say\s+(?:--\S+\s+)*(?<to>[^\s-]\S*)/.exec(c)?.groups?.to ?? '';
+    if (to === 'human') return { ...plain('Told you'), quiet: true };
+    return plain(`Told ${to}`.trim());
+  }
+  if (sub === 'inbox') return plain('Checked the inbox');
+  if (sub === 'progress') {
+    const [done, of] = [after(c, '--done'), after(c, '--of')];
+    return plain(done && of ? `Noted progress ${done} of ${of}` : 'Noted progress');
+  }
+  if (sub === 'propose') {
+    const what = sub2 === 'run' ? 'Asked you to run a command' : sub2 === 'context' ? 'Proposed a rules change' : 'Proposed a setting';
+    return plain(what);
+  }
+  if (sub === 'task' && sub2) {
+    if (sub2 === 'new') return counted(`Opened a task for ${after(c, '--assign') ?? 'someone'}`, 'new', 'opened');
+    if (sub2 === 'comment' && n) return plain(`Commented on T${n}`);
+    if (sub2 === 'show' && n) return plain(`Read T${n}`);
+    if (sub2 === 'done' && n) return counted(`Finished T${n}`, 'done', 'finished');
+    if (sub2 === 'handoff' && n) {
+      const to = /\bT\d+\s+(?<to>[^\s-]\S*)/.exec(c)?.groups?.to;
+      return counted(`Handed T${n}${to ? ` to ${to}` : ''}`, 'handoff', 'handed');
+    }
+  }
+  return plain(`Ran hl ${sub}${sub2 && !sub2.startsWith('-') ? ` ${sub2}` : ''}`.trim());
+}
+
+/** A Bash step that runs `hl`. */
+export const isHlStep = (i: TranscriptItem) => i.kind === 'tool' && i.tool === 'Bash' && !!hlWords(i.text);
+
+/** A step to draw no row for: the agent's own `hl say human`. */
+export const quietSay = (i: TranscriptItem) => i.kind === 'tool' && i.tool === 'Bash' && !!hlWords(i.text)?.quiet;
+
 const file = (t: string) => t.split('/').at(-1) ?? t;
 /** A step as a reader says it, when its call gave no description: the file's own name, not its path; a search's words in quotes; a
  *  tool with no verb by its name in words ("Tool search"). */
@@ -56,6 +113,8 @@ export function stepLine(i: TranscriptItem): string {
     case 'Skill':
       return `Used the ${t} skill`;
     case 'Bash': {
+      const hl = hlWords(t);
+      if (hl) return hl.line;
       const a = askedOf(i);
       return a ? `${a.ran ? 'Ran' : 'Not run'} ${t} · ${a.word}` : `Ran ${t}`;
     }
@@ -92,14 +151,22 @@ const SAY: Record<string, (n: number) => string> = {
 /** "Ran 3 commands, read 2 files": each verb once, in the order it first came. Thinking and the agent's text are not counted. */
 export function stepsLine(items: TranscriptItem[]): string {
   const n = new Map<string, number>();
+  const hl = new Map<string, { n: number; w: HlWords }>();
   for (const i of items) {
-    if (i.kind !== 'tool' || askedOf(i)?.ran === false) continue;
+    if (i.kind !== 'tool' || askedOf(i)?.ran === false || quietSay(i)) continue;
+    const w = i.tool === 'Bash' ? hlWords(i.text) : null;
+    if (w) {
+      const key = w.fold.noun ? w.fold.kind : w.line;
+      hl.set(key, { n: (hl.get(key)?.n ?? 0) + 1, w });
+      continue;
+    }
     const k = VERB[i.tool ?? ''] ?? i.tool ?? 'tool';
     n.set(k, (n.get(k) ?? 0) + 1);
   }
   const notRun = items.filter((i) => askedOf(i)?.ran === false).length;
   const said = [...n].map(([k, c]) => SAY[k]?.(c) ?? `used ${k}${c > 1 ? ` ${c} times` : ''}`);
-  const s = [...said, ...(notRun ? [`${notRun} not run`] : [])].join(', ') || 'thought';
+  const hlSaid = [...hl.values()].map(({ n: c, w }) => (w.fold.noun ? `${w.fold.line} ${count(c, w.fold.noun)}` : w.fold.line));
+  const s = [...hlSaid, ...said, ...(notRun ? [`${notRun} not run`] : [])].join(', ') || 'thought';
   return s.charAt(0).toUpperCase() + s.slice(1);
 }
 

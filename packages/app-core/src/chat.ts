@@ -2,6 +2,7 @@
 // Fetching and keeping the conversation current is the apps' shared query layer (@handline/app-data).
 import type { ChatMessage, Proposal, TranscriptItem } from '@handline/client';
 import { withoutMarks } from '#src/marks.ts';
+import { isHlStep, quietSay } from '#src/step-words.ts';
 
 export type TimelineEntry =
   | { kind: 'message'; at: string; id: number; message: ChatMessage }
@@ -86,7 +87,10 @@ const recorded = (e: TimelineEntry) => e.kind === 'item' && (isToolStep(e.item) 
 /** The entries with each run of tool steps and agent text taken in as one TurnRecord: the chat keeps what the agent said to people. */
 export function foldTurns(entries: TimelineEntry[]): (TimelineEntry | TurnRecord)[] {
   const out: (TimelineEntry | TurnRecord)[] = [];
-  for (const e of entries) {
+  for (const raw of entries) {
+    // The agent's say to the person is that message already: no step. Other hl calls read by their words, not the call's description.
+    if (raw.kind === 'item' && quietSay(raw.item)) continue;
+    const e = raw.kind === 'item' && isHlStep(raw.item) ? { ...raw, item: { ...raw.item, description: '' } } : raw;
     if (!recorded(e) || e.kind !== 'item') {
       out.push(e);
       continue;

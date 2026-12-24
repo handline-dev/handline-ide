@@ -75,20 +75,27 @@ function Minutes({ live }: { live: Working }) {
 }
 
 function Step({ i }: { i: TranscriptItem }) {
+  const [shown, show] = useState(false);
   if (i.kind === 'reply') return <Markdown text={i.text ?? ''} />;
   const asked = i.kind === 'prompt';
   const words = asked ? `Asked to ${toolVerb(i.prompt?.tool)}${i.answer ? ` · ${i.answer.label}` : ''}` : stepLine(i);
+  const hl = i.tool === 'Bash' && !!i.text;
   return (
-    <View>
+    <Pressable disabled={!hl} onPress={() => show(!shown)}>
       <Txt kind="meta" tone="muted" numberOfLines={3}>
         {i.kind === 'thinking' ? 'Thought' : words}
       </Txt>
+      {hl && shown && (
+        <Txt kind="meta" style={s.mono}>
+          {i.text}
+        </Txt>
+      )}
       {asked && i.prompt?.command && (
         <Txt kind="meta" style={s.mono} numberOfLines={3}>
           {i.prompt.command}
         </Txt>
       )}
-    </View>
+    </Pressable>
   );
 }
 
