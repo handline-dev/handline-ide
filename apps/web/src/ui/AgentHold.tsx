@@ -7,8 +7,8 @@ import { Ago } from '#src/ui/Ago.tsx';
 import { AgentLink, Mark } from '#src/ui/Face.tsx';
 
 /** `you`: the person here took it; `person`: someone else has it; `password`: the agent stopped for the person's password; `login`: the
- *  agent waits for the person to log in on the page; `stopped`: the person took it back, with Undo for a moment. */
-export type Holder = { kind: 'agent' | 'you' | 'password' | 'login' | 'stopped' } | { kind: 'person'; name: string };
+ *  agent waits for the person to log in on the page; `device`: the person's iPhone has it, taken back with Take back; `stopped`: the person took it back, with Undo for a moment. */
+export type Holder = { kind: 'agent' | 'you' | 'password' | 'login' | 'stopped' | 'device' } | { kind: 'person'; name: string };
 
 /** `act`: what the agent does now ("clicking Pay"); `idle`: no act for a while, since `since` when known. */
 export function AgentHold({
@@ -57,6 +57,7 @@ export function AgentHold({
 function Label({ agent, holder, act, idle, onTake, onGiveBack, onStop, onUndo }: Parameters<typeof AgentHold>[0] & { holder: Holder }) {
   const name = useNameOf()(agent);
   const warn = holder.kind === 'password' || holder.kind === 'login';
+  const takable = holder.kind === 'agent' || holder.kind === 'person' || holder.kind === 'device';
   const stoppable = onStop && (holder.kind === 'agent' || holder.kind === 'login');
   return (
     <span
@@ -113,14 +114,22 @@ function Label({ agent, holder, act, idle, onTake, onGiveBack, onStop, onUndo }:
           <span className="text-muted">using it</span>
         </>
       )}
-      {(holder.kind === 'agent' || holder.kind === 'person') && onTake && (
+      {holder.kind === 'device' && (
+        <>
+          <Hand size={12} aria-hidden />
+          <span className="font-medium text-fg">On iPhone</span>
+          <span className="text-muted">{name} waits</span>
+        </>
+      )}
+      {takable && onTake && (
         <button
           type="button"
           onClick={onTake}
           className="flex h-5 items-center gap-1 rounded-full bg-accent px-2 font-medium text-accent-fg hover:opacity-90"
         >
           <Hand size={12} aria-hidden />
-          Take over
+          {/* eslint-disable-next-line handline/copy -- the owner-approved words */}
+          {holder.kind === 'device' ? 'Take back' : 'Take over'}
         </button>
       )}
       {stoppable && (

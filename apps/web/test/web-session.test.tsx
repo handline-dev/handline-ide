@@ -42,6 +42,8 @@ const shell = vi.hoisted(() => {
   Element.prototype.checkVisibility = () => true; // happy-dom has none
   return s;
 });
+// No daemon here: no page is held by a phone.
+vi.mock('#src/tools/phoneHold.ts', () => ({ useHeldByPhone: () => false }));
 import { dropWebPages, WebPages, WebSlot, webPage } from '#src/tools/webPages.tsx';
 
 it("makes an agent's page blank in the session its address loads in, anew when told to, and by the person's address after", async () => {

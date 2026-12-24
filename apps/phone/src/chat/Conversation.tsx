@@ -20,6 +20,7 @@ import type { Prompt } from '@handline/client';
 import { DropZone } from '#link';
 import { TasksButton } from '#src/chat/AgentTasks.tsx';
 import { dropInto } from '#src/chat/pictures.ts';
+import { BrowserRow } from '#src/browser/BrowserRow.tsx';
 import { Composer } from '#src/chat/Composer.tsx';
 import { EarlierTasks } from '#src/chat/EarlierTasks.tsx';
 import { Row, rowKey } from '#src/chat/Row.tsx';
@@ -141,6 +142,7 @@ function Talk({ agent, foot, answer, placeholder }: { agent: string; foot?: Reac
         bar={
           <>
             {answer}
+            <BrowserRow agent={agent} />
             {box}
           </>
         }

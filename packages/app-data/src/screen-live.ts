@@ -1,6 +1,7 @@
 // One agent's screen source, watched (screen.attach until unmounted): its newest frame, who holds it, whether the agent uses it, and its last action.
 import { useEffect, useState } from 'react';
 import { useStore } from '@handline/app-react';
+import { newOperationId } from '#src/send-ops.ts';
 import {
   SAME_NETWORK_ONLY,
   type ScreenBox,
@@ -67,11 +68,11 @@ export function useScreen(agent: string, source: ScreenSource | null): Watched {
 export function useScreenInput(agent: string, source: ScreenSource) {
   const store = useStore();
   return (event: ScreenInput) =>
-    void store.client.call('screen.input', { agent, source, event, request_id: crypto.randomUUID() }).catch(() => {});
+    void store.client.call('screen.input', { agent, source, event, request_id: newOperationId() }).catch(() => {});
 }
 
 /** screen.input as a promise, for a press whose refusal its button shows. */
 export function useScreenPress(agent: string, source: ScreenSource) {
   const store = useStore();
-  return (event: ScreenInput) => store.client.call('screen.input', { agent, source, event, request_id: crypto.randomUUID() });
+  return (event: ScreenInput) => store.client.call('screen.input', { agent, source, event, request_id: newOperationId() });
 }

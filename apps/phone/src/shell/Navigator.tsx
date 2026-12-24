@@ -15,6 +15,7 @@ import { Scan } from '#src/join/Scan.tsx';
 import { RunScreen } from '#src/terminal/RunScreen.tsx';
 import { RelaySheet } from '#src/shell/RelaySheet.tsx';
 import { Login } from '#src/login/Login.tsx';
+import { BrowserScreen } from '#src/browser/BrowserScreen.tsx';
 import { PageScreen } from '#src/page/PageScreen.tsx';
 import { Attach } from '#src/chat/Attach.tsx';
 import { Group } from '#src/requests/Group.tsx';
@@ -81,6 +82,12 @@ export function Navigator({ joined, ready }: { joined: boolean; ready: () => voi
               getId={({ params }) => `${params.agent}:${params.url}`}
               component={PageScreen}
               options={{ title: '' }}
+            />
+            <Stack.Screen
+              name="Browser"
+              getId={({ params }) => params.agent}
+              component={BrowserScreen}
+              options={{ headerShown: false, presentation: 'fullScreenModal', statusBarStyle: 'light' }}
             />
             <Stack.Screen name="Task" getId={({ params }) => String(params.task)} component={Task} options={{ title: '' }} />
             <Stack.Screen name="RunPlan" component={RunPlanScreen} options={{ headerShown: false, presentation: 'modal' }} />

@@ -6,6 +6,7 @@ import { useStore } from '@handline/app-react';
 import { useSyncExternalStore } from 'react';
 import { ownedBy } from '#src/layout/kinds.tsx';
 import { isWebTab } from '#src/layout/webTabsHere.tsx';
+import { useHeldByPhone } from '#src/tools/phoneHold.ts';
 import { IDLE_MS, webAgents } from '#src/tools/webAgents.ts';
 import { TabHoldMark, useIdleSince, type TabHoldState } from '#src/ui/AgentHold.tsx';
 
@@ -19,7 +20,9 @@ export function TabHold({ tab, opens, agent }: { tab: string; opens: string | un
 
 function WebHold({ tab }: { tab: string }) {
   const d = useSyncExternalStore(webAgents.subscribe, () => webAgents.get().tabs[tab]);
+  const onPhone = useHeldByPhone(d?.agent, tab);
   const idle = useIdleSince(d?.look?.at ?? null, IDLE_MS);
+  if (onPhone) return <span className="shrink-0 text-xs text-muted">· on iPhone</span>;
   return <TabHoldMark state={!d?.agent ? null : d.held ? 'waits' : idle ? 'idle' : 'agent'} />;
 }
 

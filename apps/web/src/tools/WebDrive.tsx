@@ -1,10 +1,12 @@
 // What a web tab shows over its page while an agent holds it: who uses it (AgentHold), the agent's cursor where it last pressed or
 // typed, and the outline of what it looks at. Drawn in the page's marks layer, which takes no click but the label's.
-import { useNameOf } from '@handline/app-data';
+import { useNameOf, useWrite } from '@handline/app-data';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { IDLE_MS, LOOK_MS, webAgents, type Driven, type Look } from '#src/tools/webAgents.ts';
 import { actWord, AgentHold, useIdleSince } from '#src/ui/AgentHold.tsx';
 import { useStopUse } from '#src/tools/useStopUse.ts';
+import { useHeldByPhone } from '#src/tools/phoneHold.ts';
+import { uuid } from '#src/ui/uuid.ts';
 
 /** Acts that press or type move the cursor there; typing also outlines the field. Others outline the target for a while. */
 const PRESS = new Set(['click', 'drag', 'tap', 'upload', 'download']);
@@ -14,10 +16,24 @@ type At = { box: Box; at: number; press: boolean };
 
 export function WebDrive({ tab }: { tab: string }) {
   const d = useSyncExternalStore(webAgents.subscribe, () => webAgents.get().tabs[tab]);
+  const onPhone = useHeldByPhone(d?.agent, tab);
   if (!d?.agent) return null;
+  if (onPhone) return <OnPhone agent={d.agent} />;
   // A press anywhere in the window outside the page gives a held page back: Give back is one such press.
   if (d.held) return <AgentHold agent={d.agent} holder={{ kind: 'you' }} onGiveBack={() => {}} />;
   return <Driving key={d.agent} d={d} agent={d.agent} />;
+}
+
+/** The iPhone holds the page: Take back is screen.take without a view, which returns the tab to its size here. */
+function OnPhone({ agent }: { agent: string }) {
+  const take = useWrite('screen.take', agent);
+  return (
+    <AgentHold
+      agent={agent}
+      holder={{ kind: 'device' }}
+      onTake={() => void take.mutateAsync({ agent, source: 'browser', force: true, request_id: uuid() })}
+    />
+  );
 }
 
 /** One agent's marks: a new agent starts with no cursor. */

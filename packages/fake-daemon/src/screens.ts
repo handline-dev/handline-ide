@@ -63,7 +63,7 @@ export class FakeScreens {
       return {};
     }
     if (method === 'screen.take') {
-      this.holders.set(key, { kind: 'person', name: who, since: this.iso() });
+      this.holders.set(key, { kind: c.caller.kind === 'device' ? 'device' : 'person', name: who, since: this.iso() });
       tell();
       return ok(`you have <@${agent}>'s ${source}`, { holder: holder() });
     }

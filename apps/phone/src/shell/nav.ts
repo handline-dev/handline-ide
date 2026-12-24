@@ -30,6 +30,8 @@ export type Screens = {
   File: { path: string; task?: number; agent?: string };
   /** An agent's localhost page, by its address. */
   Page: { agent: string; url: string };
+  /** An agent's browser page, full screen. */
+  Browser: { agent: string };
   Pictures: { ids: string[]; at: number };
   Settings: undefined;
   Scan: undefined;
