@@ -8,7 +8,7 @@ export function TourNote({ teams, onLook, onClose }: { teams: number; onLook: ()
     // Over the zoom at the bottom.
     <div className="absolute bottom-14 left-1/2 z-10 flex -translate-x-1/2 items-center gap-2 rounded-lg border border-border bg-bg py-1 pr-1 pl-3 shadow-popover">
       <span className="text-sm">{teams === 1 ? 'Your workspace is here' : `Your ${teams} workspaces are here`}</span>
-      <Button onClick={onLook}>Look around</Button>
+      <Button onClick={onLook}>Take the tour</Button>
       <IconButton label="Close" onClick={onClose}>
         <X size={16} />
       </IconButton>

@@ -20,12 +20,11 @@ import { Globes } from '#src/town/Globes.tsx';
 import { stageLooks, useCrowd, usePlaced, useToDesks, type Crowd } from '#src/town/crowd.ts';
 import { useErrands } from '#src/town/errands.ts';
 import { useWithOthers } from '#src/town/others.ts';
-import { fitAround, litFrame, roomFit } from '#src/town/pan.ts';
+import { fitAround, roomFit } from '#src/town/pan.ts';
 import { wholePixels } from '#src/town/gl.ts';
 import { Followed } from '#src/town/Followed.tsx';
 import { useTownKeys } from '#src/town/camera.tsx';
 import { openPalette } from '#src/palette/store.ts';
-import type { Pair } from '#src/town/zoom.ts';
 import { OfficeItems, RoomMenu, useDensity, type OfficeActions, type Offices } from '#src/town/RoomMenu.tsx';
 import type { Density } from '#src/town/fit.ts';
 import { InBar } from '#src/town/TownBar.tsx';
@@ -37,8 +36,9 @@ import { useLayout } from '#src/town/layout.ts';
 import { hasMeeting } from '#src/town/plan.ts';
 import { FloorCursor, useFloorCursor, useOfficeZoom, useScreenRatio, ZoomPill } from '#src/town/officeView.tsx';
 import { OfficeDoor, OfficePicture } from '#src/town/OfficePicture.tsx';
-import { Spotlight, useSpot } from '#src/town/Spotlight.tsx';
-import { SPOT_PAD, type SpotKeys } from '#src/town/lit.ts';
+import { useTourView } from '#src/town/tourView.ts';
+import { Spotlight } from '#src/town/Spotlight.tsx';
+import type { SpotKeys } from '#src/town/lit.ts';
 import { OfficeNow } from '#src/town/spots.ts';
 import { holdsDrawn, useArrangeAsked, useKeptOffice, useOfferOffice } from '#src/town/officeKept.ts';
 import { offOf, type Off } from '#src/town/laid.ts';
@@ -275,13 +275,9 @@ function InRoom({
     const entry = drawn.ground.entry;
     if (!swing && dz > 0 && Math.abs(x - entry[0]) < 0.35 && z >= entry[1] - 0.01) setSwing({ way: 'open', from: [x, z], out: true });
   });
-  const lit = useSpot({ drawn, spot });
-  // In an example office, what is lit is brought up close, the view kept inside the walls.
-  const near = room && lit ? litFrame({ shape: drawn.shape, lit, pane: [pw, ph], fit, pad: SPOT_PAD, shown: within }) : null;
-  // No zoom by a key while a lit stop is framed, as its ZoomPill is away.
-  useTownKeys(null, { find: openPalette, toggle: () => !near && toggle(), step: (dir) => !near && step(dir) });
-  // A lit stop is framed as litFrame says, whatever the office zoom: zoomed, the walls and the lit box would not hold.
-  const scale = near ? near.scale : shown;
+  useTownKeys(null, { find: openPalette, toggle: () => spot === undefined && toggle(), step: (dir) => spot === undefined && step(dir) });
+  // In an example office what is lit is brought up close, and the tour's camera eases from stop to stop (tourView.ts).
+  const { scale, ...view } = useTourView({ drawn, spot, shown, still: room && { fit, mid: room.mid, pane: [pw, ph], within } }, demo);
   // Arranged, the founder does not walk: a drag on the bare floor moves the view.
   const { hold, press } = usePan({
     pane,
@@ -305,7 +301,6 @@ function InRoom({
     const all = fitAround(drawn.shape, drawn.ground.toPixel(at[0], 0, at[1]), [pw, ph]);
     if (pw > 0) to(within(all) / fit);
   };
-  const focus: Pair | null = near?.mid ?? room?.mid ?? null;
   // Come in by the door, the founder faces into the room, the view on the founder from the start (Followed); once the room is on screen it
   // walks in through the doorway and the door shuts behind it.
   useEffect(() => {
@@ -374,7 +369,7 @@ function InRoom({
           size={[pw, ph]}
           scale={scale}
           still={demo}
-          focus={focus}
+          focus={view.mid}
           onEye={(eye) => office.go(stopOf(drawn, eye))}
         >
           {pw > 0 && (
@@ -420,7 +415,7 @@ function InRoom({
                     <Layer drawn={drawn} scale={scale}>
                       <Bubbles drawn={drawn} crowd={crowd} />
                       <Marks drawn={drawn} crowd={crowd} people={marked} scale={scale} cheers={cheers} />
-                      {lit && spot && <Spotlight spot={spot} w={drawn.w} h={drawn.h} />}
+                      {(view.spot || view.from) && <Spotlight view={view} w={drawn.w} h={drawn.h} />}
                     </Layer>
                     {a && editing && <ArrangeLayers a={a} layout={editing.layout} drawn={drawn} scale={scale} />}
                     {!editing && idle && <PickedOutline held={idle} a={arranging} drawn={drawn} scale={scale} />}
@@ -443,7 +438,7 @@ function InRoom({
             </FloorMenu>
           )}
         </Followed>
-        {!near && <ZoomPill can={can} step={step} percent={(scale / shownAt(1)) * 100} onFit={fitAll} />}
+        {spot === undefined && <ZoomPill can={can} step={step} percent={(scale / shownAt(1)) * 100} onFit={fitAll} />}
         {!demo && !open && <NearWindow founder={founder} things={things} looks={stageLooks(drawn.stage)} again={hanging.again} />}
         {here.asked && <HangHere key={here.asked.id} here={here} asked={here.asked} pane={[pw, ph]} />}
         {held && history && (

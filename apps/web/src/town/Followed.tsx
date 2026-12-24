@@ -70,7 +70,7 @@ export function Followed(props: {
   const focus = props.focus ?? null;
   const [fx, fy] = focus ?? [];
   const [hx, hz] = props.hold ?? [];
-  // An example office stands still: React places it, so its glide starts from where it was drawn.
+  // An example office stands still: React places it.
   const held = still && room && pw > 0 ? placementOf({ me: null, room, pane: [pw, ph], scale, still: { focus } }) : null;
   useLayoutEffect(() => {
     if (!room || pw <= 0) return;
@@ -115,9 +115,8 @@ export function Followed(props: {
           style={{
             width: room.w * scale,
             height: room.h * scale,
-            // An example office glides between what it shows; a walked one follows the founder at once.
+            // An example office is placed by React as its view eases (tourView.ts); a walked one follows the founder at once.
             transform: held ? transformOf(held) : undefined,
-            transition: still ? 'transform 400ms, width 400ms, height 400ms' : undefined,
           }}
         >
           <RoomPlacing value={placing}>{props.children}</RoomPlacing>

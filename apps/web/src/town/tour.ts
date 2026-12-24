@@ -61,14 +61,15 @@ export const DEMO_HOUSE: House = {
  *  is a line, or several. */
 export type Stop = { title: string; text: string | readonly string[]; spot: SpotKeys | null };
 
+/* eslint-disable handline/copy -- the tour explains in sentences by the founder's word */
 export const STOPS: Stop[] = [
-  { title: 'A demo office', text: 'Example people, not yours', spot: null },
-  { title: 'Working', text: 'builder works · bar shows steps', spot: `${DEMO}:builder` },
-  { title: 'Your turn', text: 'writer waits · click to answer', spot: `${DEMO}:writer` },
+  { title: 'Each person is an AI agent with a job', text: 'An example, not your team', spot: null },
+  { title: 'builder is on a task', text: 'The bar shows its steps: 2 of 5', spot: `${DEMO}:builder` },
+  { title: 'writer waits for your answer', text: 'Click a person with a hand to answer', spot: `${DEMO}:writer` },
   {
-    title: 'Asleep',
-    text: ['Sofa: scout · slower first reply', 'Desk, chair turned: tester · ready'],
+    title: 'Resting',
+    text: ['On the sofa: idle, a slower first reply', 'At the desk, chair turned: idle, answers at once'],
     spot: [`${DEMO}:scout`, `${DEMO}:tester`],
   },
-  { title: 'Your desk', text: 'Your turn lands here', spot: 'mine' },
+  { title: 'Questions from your team land here', text: 'And on the bell at the bottom right', spot: 'mine' },
 ];
