@@ -45,7 +45,7 @@ import (
 func (d *Daemon) wirePrompts() {
 	cfg, db := d.cfg, d.db
 	d.logins = newLogins(cfg)
-	d.ghLogins = &ghlogin.Manager{Home: cfg.Home, Log: cfg.Log, Changed: func(string) { d.githubChanged() }}
+	d.ghLogins = &ghlogin.Manager{Home: cfg.Home, Log: cfg.Log, Changed: func(string) { d.githubChanged() }, Connected: d.githubConnected}
 	d.prompts = prompts.New(db, cfg.Home)
 	d.prompts.Changed = cfg.PromptChanged
 	d.prompts.Started, d.prompts.Stopping = d.started, d.stop

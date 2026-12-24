@@ -50,9 +50,9 @@ func (e *Env) agentEventFor(person string, ev *stream.Event, name string) *strea
 		return nil
 	}
 	updatedServers := defaultServerPages(view)
-	private := view["needs_login"] != nil && name == *ev.Agent && (person == "" || view["owner"] != person)
+	private := (view["needs_login"] != nil || view["needs_github"] != nil) && name == *ev.Agent && (person == "" || view["owner"] != person)
 	if private {
-		view["needs_login"] = nil
+		hideOwnerOnly(view)
 	}
 	if person == "" || person == e.person() {
 		if private || updatedServers {

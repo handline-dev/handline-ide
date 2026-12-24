@@ -69,6 +69,8 @@ type Manager struct {
 	GH string
 	// Changed is told the person whose login moved; nil tells no one.
 	Changed func(person string)
+	// Connected is told a login that ended done: the person and the node it ran on ("" for this machine); nil tells no one.
+	Connected func(person, machine string)
 	// Log is told each login's end in one line, never its page or code; nil logs nothing.
 	Log func(format string, args ...any)
 	// Self is this machine's node id; Remote runs the logins asked for on another machine (nil refuses them), asked how each is
@@ -227,6 +229,7 @@ func (m *Manager) finish(r *run, cmd *exec.Cmd, bin, dir string) {
 		switch {
 		case kept:
 			m.log("github: the login of %s ended done", r.Person)
+			m.connected(r.Person, "")
 			m.changed(r.Person)
 		case werr != nil:
 			m.log("github: the account of %s's login was not kept: %v", r.Person, werr)
@@ -303,6 +306,12 @@ func (m *Manager) reasonOf(r *run, or string) string {
 		return r.Reason
 	}
 	return or
+}
+
+func (m *Manager) connected(person, machine string) {
+	if m.Connected != nil {
+		m.Connected(person, machine)
+	}
 }
 
 func (m *Manager) changed(person string) {

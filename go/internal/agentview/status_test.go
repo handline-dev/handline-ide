@@ -381,3 +381,24 @@ func TestAClosedAgentWhoseMovedWakeIsHeldShowsTheHold(t *testing.T) {
 		t.Fatalf("held: handoff %v, status %v", h, s)
 	}
 }
+
+// An agent whose push GitHub refused says on which machine and for which repository (needs_github), and says it no more once cleared.
+func TestARefusedPushIsInTheAgentsView(t *testing.T) {
+	r := newRig(t, "harbor")
+	r.state(t, "harbor", states.Idle, "")
+	if err := db.NoteGitHubRefused(r.env.Q, "harbor", "node-1", "acme/widgets", 1); err != nil {
+		t.Fatal(err)
+	}
+	r.env.RefreshOne("harbor")
+	want := map[string]any{"machine": "node-1", "machine_name": "node-1", "repo": "acme/widgets"}
+	if got := r.stored(t, "harbor")["needs_github"]; !reflect.DeepEqual(got, want) {
+		t.Fatalf("needs_github %v, want %v", got, want)
+	}
+	if err := db.ClearGitHubRefusal(r.env.Q, "harbor"); err != nil {
+		t.Fatal(err)
+	}
+	r.env.RefreshOne("harbor")
+	if got := r.stored(t, "harbor")["needs_github"]; got != nil {
+		t.Fatalf("needs_github %v after clearing", got)
+	}
+}

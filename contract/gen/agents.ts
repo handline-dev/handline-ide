@@ -213,6 +213,8 @@ export type AgentView = {
   seat_wait?: ("machine_off" | "no_account" | "not_allowed") | null;
   /** The login that would let the agent start on its workspace's machine. Null when a login alone would not help or the reader does not own the agent or seat. May be absent on older daemons. */
   needs_login?: LoginNeed | null;
+  /** Set when a git push of the agent's was refused by GitHub for credentials or permission, read from the push's own result: the machine and repository. Cleared when a later push of that repository there is accepted, or its person connects GitHub on that machine. Null for none and when the reader does not own the agent. May be absent on older daemons. */
+  needs_github?: GitHubNeed | null;
   /** The id of its team in its workspace (Workspace.teams); a seat's is its agent's. Absent when it is in none. */
   team?: number;
 };
@@ -505,6 +507,15 @@ export type AgentDetailChanged = {
   /** The agent's key. */
   key: AgentRef;
 } & AgentDetailExtra;
+
+export type GitHubNeed = {
+  /** The node id of the machine the push was refused on: where github.connect connects. */
+  machine: NodeRef;
+  /** That machine's name. */
+  machine_name: string;
+  /** The repository the push was to, as owner/name. */
+  repo: string;
+};
 
 export interface AgentsMethods {
   "agents.list": { params: {

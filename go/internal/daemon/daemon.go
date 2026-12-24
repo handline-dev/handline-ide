@@ -57,8 +57,10 @@ import (
 	"github.com/handline/handline/go/internal/traffic"
 	"github.com/handline/handline/go/internal/webtab"
 	"github.com/handline/handline/go/kit/actor"
+	"github.com/handline/handline/go/kit/addr"
 	"github.com/handline/handline/go/kit/joined"
 	"github.com/handline/handline/go/kit/lock"
+	"github.com/handline/handline/go/kit/paths"
 	"github.com/handline/handline/go/kit/peer"
 	"github.com/handline/handline/go/kit/protected"
 	"github.com/handline/handline/go/kit/store"
@@ -441,6 +443,29 @@ func (d *Daemon) phoneDevice(id string) bool {
 func (d *Daemon) githubChanged() {
 	if _, err := d.hub.Append(stream.Entry{Topic: "people", Type: "people.changed", Data: map[string]any{}}); err != nil {
 		d.cfg.Log("  stream: people.changed: %v", err)
+	}
+}
+
+// githubConnected forgets the pushes GitHub refused for person's agents on machine ("" for this one): they can push there now.
+func (d *Daemon) githubConnected(person, machine string) {
+	if machine == "" {
+		machine = joined.NodeIDOf(d.cfg.Home)
+	}
+	agents, err := dbpkg.GitHubRefusedOn(d.db, machine)
+	if err != nil {
+		d.cfg.Log("  github: refusals on %s not read: %v", machine, err)
+		return
+	}
+	for _, agent := range agents {
+		key, err := paths.AgentKeyIn(d.db, agent)
+		if err != nil {
+			continue
+		}
+		if owner, err := addr.OwnerOf(d.db, key); err == nil && owner == person {
+			if err := dbpkg.ClearGitHubRefusal(d.db, agent); err != nil {
+				d.cfg.Log("  github: refusal of %s not cleared: %v", agent, err)
+			}
+		}
 	}
 }
 

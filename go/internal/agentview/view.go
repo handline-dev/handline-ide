@@ -20,6 +20,7 @@ import (
 	"github.com/handline/handline/go/kit/textsafe"
 	"github.com/handline/handline/go/kit/timefmt"
 	"github.com/handline/handline/go/scheduler/procload"
+	"github.com/handline/handline/go/scheduler/sysres"
 	"github.com/handline/handline/go/scheduler/worktreepaths"
 )
 
@@ -568,8 +569,25 @@ func (e *Env) Compute(agent string) (view map[string]any, err error) {
 		"has_dialog": word == "DIALOG", "needs_you": needsView(needs), "handoff": handoff, "doing": doing,
 		"account_switch": must(e.switchView(row, now)), "pending_move": must(e.pendingMove(row, now)), "status": st.Map(), "background": jobsView(jobs), "servers": e.servers(agent),
 		"screens": e.screens(agent), "held_on": e.heldOn(agent), "seat_wait": seatWait, "needs_login": loginNeed,
-		"model_refused_on": e.modelRefusedOn(agent),
+		"model_refused_on": e.modelRefusedOn(agent), "needs_github": e.githubNeed(agent),
 	}, nil
+}
+
+// githubNeed is AgentView.needs_github: the machine and repository its last push was refused on, nil for none.
+func (e *Env) githubNeed(agent string) any {
+	r, ok, err := db.GitHubRefusalOf(e.Q, agent)
+	if err != nil {
+		e.logf("agent view: " + agent + "'s GitHub refusal not read: " + err.Error())
+		return nil
+	}
+	if !ok {
+		return nil
+	}
+	name, err := db.NodeName(e.Q, r.Node, sysres.MachineName())
+	if err != nil || name == "" {
+		name = r.Node
+	}
+	return map[string]any{"machine": r.Node, "machine_name": name, "repo": r.Repo}
 }
 
 // modelRefusedOn is AgentView.model_refused_on: the accounts agent's model cannot run on without usage credits, by name. One that cannot

@@ -12,6 +12,7 @@ import (
 
 	"github.com/handline/handline/go/agentctl/agent/claudecode/turns"
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/kit/joined"
 	"github.com/handline/handline/go/kit/sqltext"
 	"github.com/handline/handline/go/kit/storetest"
 	"github.com/handline/handline/go/protocol/rpc"
@@ -525,4 +526,42 @@ func TestOnlyAStopEndsTheFailureStreak(t *testing.T) {
 			t.Fatalf("%s: streak %d, want %d", c.kind, row.Failures, c.want)
 		}
 	}
+}
+
+// A push GitHub refused is kept for the agent and its machine, a push of that repository accepted after it clears it, and an older one
+// does not.
+func TestAGitHubRefusalIsKeptAndAnAcceptedPushClearsIt(t *testing.T) {
+	h := testRecorder(t)
+	if err := os.WriteFile(joined.NodeIDFile(h.Home), []byte("n1\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	post := func(rid, outcome, repo string, at int64) {
+		t.Helper()
+		raw := map[string]any{"tool_name": "Bash", GitHubPush: map[string]any{"outcome": outcome, "repo": repo}}
+		if err := Apply(h.DB, h.Home, "w", "PostToolUse", raw, rid, at); err != nil {
+			t.Fatal(err)
+		}
+	}
+	kept := func(step string) {
+		t.Helper()
+		r, found, err := db.GitHubRefusalOf(h.DB, "w")
+		if err != nil || !found || r.Repo != "acme/widgets" || r.Node != "n1" {
+			t.Fatalf("%s: %+v %v %v", step, r, found, err)
+		}
+	}
+	gone := func(step string) {
+		t.Helper()
+		if r, found, err := db.GitHubRefusalOf(h.DB, "w"); err != nil || found {
+			t.Fatalf("%s: %+v %v", step, r, err)
+		}
+	}
+	now := time.Now().Unix()
+	post("a", "refused", "acme/widgets", now-30)
+	kept("refused")
+	post("b", "done", "acme/other", now-20)
+	kept("another repository accepted")
+	post("c", "done", "acme/widgets", now-40)
+	kept("older accepted push")
+	post("d", "done", "acme/widgets", now-10)
+	gone("accepted")
 }

@@ -204,6 +204,9 @@ func apply(tx *sql.Tx, home, agent, event string, raw map[string]any, at int64, 
 		if err := noteSimulator(tx, agent, raw, at); err != nil {
 			return err
 		}
+		if err := noteGitHubPush(tx, home, agent, raw, at); err != nil {
+			return err
+		}
 	}
 	if answers[event] && !late {
 		clearNotified(home, agent)

@@ -117,6 +117,7 @@ func (m *Manager) follow(r *run) {
 			m.mu.Unlock()
 			if done {
 				m.log("github: the login of %s on %s ended done", r.Person, r.Machine)
+				m.connected(r.Person, r.Machine)
 				m.changed(r.Person)
 			}
 			return

@@ -81,8 +81,15 @@ func hook(c *hlclient.Client, args []string) (int, bool) {
 			env.ClearWaitFor(agent, name, input)
 		}
 		in, _ := input.(map[string]any)
-		if command, _ := in["command"].(string); tool == "Bash" && session.BootsSimulator(command) {
+		command, _ := in["command"].(string)
+		if tool == "Bash" && session.BootsSimulator(command) {
 			raw[hooks.Simulator] = true
+		}
+		if tool == "Bash" {
+			cwd, _ := raw["cwd"].(string)
+			if outcome, repo := session.PushResult(event, command, cwd, raw, originGit); outcome != "" {
+				raw[hooks.GitHubPush] = map[string]any{"outcome": outcome, "repo": repo}
+			}
 		}
 		record(c, agent, event, raw)
 		tellUseCall(c, agent, tool, input, raw, callEnded)
@@ -414,4 +421,15 @@ func daemonBack(c *hlclient.Client, end time.Time) bool {
 			return true
 		}
 	}
+}
+
+// originGit is the output of `git -C dir args...`, "" when it fails.
+func originGit(dir string, args ...string) string {
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	out, err := exec.CommandContext(ctx, "git", append([]string{"-C", dir}, args...)...).Output()
+	if err != nil {
+		return ""
+	}
+	return string(out)
 }
