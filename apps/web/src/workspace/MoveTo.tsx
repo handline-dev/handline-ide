@@ -2,7 +2,7 @@
 // one picked, shows each stage as the daemon reports it, then where the agents are, or why the move stopped. Closed, the move goes on:
 // the workspace's row and the status bar show it and open the window again.
 import { classify, sentence, useAgents, useRead, useWrite } from '@handline/app-data';
-import { ArrowRight, Laptop, RotateCw } from 'lucide-react';
+import { ArrowRight, Laptop, RotateCw, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { openOnScreen } from '#src/layout/openTab.tsx';
 import { workspaceOf } from '#src/layout/kinds.tsx';
@@ -57,6 +57,7 @@ function MoveWindow({ ws, close }: { ws: string; close: Close<void> }) {
   const devices = useDevices().rows;
   const agents = (useAgents().data?.agents ?? []).filter((a) => a.workspace === ws);
   const move = useWrite('workspace.move');
+  const cancel = useWrite('workspace.move.cancel');
   const from = w?.machine ?? null;
   const all = devices.filter((r) => r.runner && r.node && (r.on || r.node.id === from));
   const free = pickable(all).filter((r) => !r.behind && r.node?.id !== from);
@@ -75,7 +76,9 @@ function MoveWindow({ ws, close }: { ws: string; close: Close<void> }) {
   const name = w.name;
   const failed = (e: unknown) => {
     const said = sentence(classify(e));
-    endRun(ws, 'failed', reasonOf(said));
+    // A move he cancelled is not a failure: nothing to show but the picker again.
+    if (/was cancelled/.test(said)) clearRun(ws);
+    else endRun(ws, 'failed', reasonOf(said));
   };
   const go = () => {
     if (!to) return;
@@ -115,7 +118,13 @@ function MoveWindow({ ws, close }: { ws: string; close: Close<void> }) {
         title={`Moving ${name} to ${toName}`}
         onClose={() => close()}
         footer={
-          w.moving && w.moving.stage !== 'wait' ? <p className="mr-auto text-sm text-muted">Agents wait until it is done</p> : undefined
+          !w.moving || w.moving.stage === 'wait' ? (
+            <Button icon={<X />} busy={cancel.isPending} onClick={() => cancel.mutate({ workspace: ws })}>
+              Cancel move
+            </Button>
+          ) : (
+            <p className="mr-auto text-sm text-muted">Agents wait until it is done</p>
+          )
         }
       >
         <MoveSteps run={run} moving={w.moving} />
