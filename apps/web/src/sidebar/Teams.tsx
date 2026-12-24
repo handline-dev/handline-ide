@@ -34,6 +34,22 @@ const useLit = (ws: string): number | 'none' | null =>
 /** The team heading being dragged to reorder the teams. */
 const teamDrag: { current: { ws: string; team: number } | null } = { current: null };
 
+/** The row being given a new team's name, in the workspace it is in: started from a drop on New team or from the row's menu. */
+let naming: { ws: string; agent: string } | null = null;
+const nameHeard = new Set<() => void>();
+export const askTeamName = (ws: string, agent: string | null) => {
+  naming = agent ? { ws, agent } : null;
+  for (const f of nameHeard) f();
+};
+const useNaming = (ws: string): string | null =>
+  useSyncExternalStore(
+    (f) => {
+      nameHeard.add(f);
+      return () => nameHeard.delete(f);
+    },
+    () => (naming?.ws === ws ? naming.agent : null),
+  );
+
 const inScope = (ws: string) => drag.current?.scope === ws;
 
 /** Sends changes to `ws`'s teams; a row moved to a team goes where `names` says in the person's order. */
@@ -231,7 +247,8 @@ export function TeamRows({ ws, agents, pick, onMove }: { ws: Workspace; agents: 
   const { nav, toggleFold } = useNav();
   const dragging = useDragging() === ws.key;
   const on = useLit(ws.key);
-  const [naming, setNaming] = useState<string | null>(null);
+  const naming = useNaming(ws.key);
+  const setNaming = (agent: string | null) => askTeamName(ws.key, agent);
   const { send, move, last } = useTeamMoves(ws.key, onMove);
   const groups = byTeam(
     ws,

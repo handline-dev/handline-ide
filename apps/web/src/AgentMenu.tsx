@@ -4,6 +4,7 @@ import { classify, sentence, useAgentDetail, useNameOf, useNav, useRead, useReti
 import type { AgentView } from '@handline/client';
 import { Copy, GitBranch, MessageCircle, Pencil, Pin, PinOff, Settings, Shirt, SquareArrowOutUpRight, Trash2 } from 'lucide-react';
 import { use, type ReactNode } from 'react';
+import { MoveToTeam } from '#src/sidebar/MoveToTeam.tsx';
 import { OpenInMenu, useOpenInApps } from '#src/AgentOpenIn.tsx';
 import { choose } from '#src/ui/choose.tsx';
 import { OpenItems, useOpenable } from '#src/layout/openable.tsx';
@@ -49,6 +50,7 @@ export function AgentMenu({
   const word = nameOf(name);
   // A lead with others in its workspace hands it to the daemon's next_lead.
   const led = useRead('workspaces.list', {}).data?.workspaces.find((w) => w.lead === name && w.next_lead);
+  const workspace = useRead('workspaces.list', {}).data?.workspaces.find((w) => w.key === agent.workspace);
   const { nav, togglePin } = useNav();
   const pinned = nav.pins.includes(name);
   const detail = useAgentDetail(name).data;
@@ -153,6 +155,7 @@ export function AgentMenu({
         </MenuItem>
       )}
       {settingsItem}
+      <MoveToTeam agent={agent} workspace={workspace} />
       <MenuItem icon={pinned ? <PinOff size={14} /> : <Pin size={14} />} onClick={() => togglePin(name)}>
         {pinned ? 'Unpin' : 'Pin to top'}
       </MenuItem>
