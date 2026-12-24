@@ -2,6 +2,7 @@ import { Disclosure, STUCK, useKeepPlace } from '#src/ui/Disclosure.tsx';
 import { StepAgent, StepBody, opens } from '#src/chat/StepBody.tsx';
 import type { TurnRecord as Turn } from '@handline/app-core/shared';
 import type { TranscriptItem } from '@handline/client';
+import { AnsweredPermission } from '#src/chat/AnsweredPermission.tsx';
 import { askedOf, recordLine, runningWords, toolVerb } from '@handline/app-core/chat';
 import { RunRows } from '#src/chat/RunRows.tsx';
 import { commandGist, clockTime } from '@handline/app-core/shared';
@@ -71,6 +72,7 @@ export function TurnRecord({ agent, r: all, fade, live }: { agent: string; r: Tu
  *  the command, with what it does in plain words when its first word says so. The agent's text as it wrote it. */
 export function Step({ i }: { i: TranscriptItem }) {
   if (i.kind === 'reply') return <div className="min-w-0 text-sm text-muted">{i.text && <Markdown text={i.text} />}</div>;
+  if (i.kind === 'prompt' && !i.open && i.answer && i.prompt?.kind === 'permission') return <AnsweredPermission i={i} />;
   if (i.kind === 'prompt') {
     const command = i.prompt?.command ?? null;
     const gist = commandGist(command);

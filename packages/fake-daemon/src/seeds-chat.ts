@@ -7,6 +7,7 @@ import { task } from '#src/seedkit.ts';
 import { newSession } from '#src/session.ts';
 import { STEP_SEEDS } from '#src/seeds-steps.ts';
 import { SEAT_SEEDS } from '#src/seeds-seats.ts';
+import { answeredCaptures } from '#src/seeds-captures.ts';
 import { MACOS_SEEDS } from '#src/seeds-macos.ts';
 import { TAKEOVER_SEEDS } from '#src/seeds-takeover.ts';
 import { OWNER } from '#src/names.ts';
@@ -357,6 +358,7 @@ export const CHAT_SEEDS: Record<string, Seed> = {
       },
       answer: { label: 'Withdrawn', by: '', at: iso(-20) },
     });
+    answeredCaptures(d, { agent: ARCH, at: iso(-19) });
     d.chat.seed(ARCH, {
       from: ME,
       to: ARCH,
