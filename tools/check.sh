@@ -39,7 +39,7 @@ while IFS= read -r path; do
     esac
 done <<< "$changed"
 apps=no
-case "$kind" in go) grep -qE '^(apps|web|packages)/|^(package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml|turbo\.json|contract/package\.json|contract/protocol\.ts|contract/settings\.gen\.ts|contract/gen/.*\.ts)$' <<< "$changed" && apps=turbo || apps=app-data ;; esac
+case "$kind" in go) grep -qE '^(apps|web|packages)/|^(package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml|turbo\.json|contract/package\.json|contract/protocol\.ts|contract/settings\.gen\.ts|contract/gen/.*\.ts|contract/generate\.py)$|^contract/spec/' <<< "$changed" && apps=turbo || apps=app-data ;; esac
 # A push to main runs the Go groups always and the apps only when they changed: that warms the caches a pull request reads. Its Go
 # tests still cover only the modules the push reaches, against the commit before it.
 if [ "${GITHUB_EVENT_NAME:-}" = push ]; then kind=go; [ "$apps" = turbo ] || apps=no; fi
@@ -82,7 +82,10 @@ group_apps() {
     [ "$apps" = no ] || needs_node app || return 1
     if [ "$apps" = turbo ]; then
         local r=0
-        heavy pnpm turbo test typecheck lint --continue || r=1
+        # On the 4-vCPU runner turbo's default of ten tasks at once starved vitest's worker link; two at a time keep the web suite near its quiet time.
+        local concurrency=()
+        [ -z "${GITHUB_ACTIONS:-}" ] || concurrency=(--concurrency=2)
+        heavy pnpm turbo test typecheck lint --continue "${concurrency[@]}" || r=1
         # a local run with no group already ran dupes.sh in the quick checks
         if [ -n "$group" ] || [ -n "${GITHUB_ACTIONS:-}" ] || [ -n "${CHECK_ALL:-}" ] || [ "$kind" != go ]; then tools/dupes.sh || r=1; fi
         return "$r"
