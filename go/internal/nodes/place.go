@@ -25,6 +25,7 @@ type Lent struct {
 	Up         bool // linked and heard from now
 	On         bool // its person's switch
 	Same       bool // it runs the main computer's version, on its wire
+	Relayed    bool // its link to the main computer is the relay, whose bytes are counted
 	Beat       runner.Beat
 	Lend       string // its lend in force (Registry.LendOf)
 	Running    bool   // a heavy run of the main computer's runs there now
@@ -42,6 +43,10 @@ func (l Lent) Why() string {
 		return "turned off"
 	case !l.Same:
 		return "not on the main computer's version"
+	case l.Relayed:
+		return "on the relay"
+	case b.Metered:
+		return "on phone data"
 	case l.Running:
 		return "running another"
 	case b.Battery:
@@ -105,7 +110,7 @@ func (r *Registry) lent() ([]Lent, error) {
 		r.mu.Lock()
 		running := r.lentNow[node] > 0
 		r.mu.Unlock()
-		out = append(out, Lent{Node: node, Name: r.NodeName(node), Up: r.State(node).Up, On: on, Lend: lend, Beat: b, Running: running,
+		out = append(out, Lent{Node: node, Name: r.NodeName(node), Up: r.State(node).Up, On: on, Lend: lend, Beat: b, Running: running, Relayed: r.relayed(node),
 			Same: b.Version != "" && (r.Version == "" || b.Version == r.Version) && runner.Compatible(b.Wire, b.MinWire)})
 	}
 	return out, nil

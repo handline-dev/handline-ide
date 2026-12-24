@@ -24,8 +24,9 @@ type Beat struct {
 	Sessions     []BeatSession `json:"sessions"`
 	Accounts     []BeatAccount `json:"accounts"`
 	Has          Has           `json:"has"`
-	Battery      bool          `json:"battery"`          // the machine runs on its battery now
-	Laptop       bool          `json:"laptop,omitempty"` // the machine has a battery at all
+	Battery      bool          `json:"battery"`           // the machine runs on its battery now
+	Metered      bool          `json:"metered,omitempty"` // the network is a phone's or counted: no new work, no copy
+	Laptop       bool          `json:"laptop,omitempty"`  // the machine has a battery at all
 	// IdleS is the seconds since a person last used the machine's keyboard or pointer, nil when not read.
 	IdleS *int64 `json:"idle_s,omitempty"`
 	// Door is where this machine would serve as master (its -listen and certificate), nil when it has no network door.

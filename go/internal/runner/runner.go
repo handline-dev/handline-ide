@@ -103,6 +103,8 @@ type Config struct {
 	Accounts func() []string
 	// Battery is whether the machine runs on its battery now, which each heartbeat says; nil reads the Mac's power source.
 	Battery func() bool
+	// Metered is whether the machine's network is a phone's or counted (OnMeteredLink), which each heartbeat says; nil reads the Mac's.
+	Metered func() bool
 	// Laptop is whether the machine has a battery at all; nil reads the Mac's once. InputIdle is the seconds since a person last used its
 	// keyboard or pointer, false when not read; nil reads the Mac's. Each heartbeat says both, for the master's placing of heavy runs.
 	Laptop    func() bool
@@ -202,6 +204,7 @@ type Runner struct {
 	copy        boardcopy.Mirror // this machine's copy of the board as Pull keeps it (under pulling)
 	leading     bool             // node.promote makes this machine the master: no pull writes into the copy (under pulling)
 	promoting   atomic.Bool
+	metered     atomic.Bool // the network was a phone's or counted at the last heartbeat: Pull waits
 	promoted    chan struct{}
 	promoteOnce sync.Once
 	// fetching is set while the master's build is fetched (takeBuild); refusedBuild is why each version's build was refused (under
@@ -275,6 +278,9 @@ func Start(cfg Config) (*Runner, error) {
 	}
 	if cfg.Battery == nil {
 		cfg.Battery = OnBattery
+	}
+	if cfg.Metered == nil {
+		cfg.Metered = OnMeteredLink
 	}
 	if cfg.Laptop == nil { // a machine does not change: read once
 		laptop := HasBattery()
@@ -1720,7 +1726,7 @@ func (r *Runner) Pull() error {
 	r.copy.Dir = dir
 	for {
 		l, relayed := r.linkedHow()
-		if l == nil || relayed || r.leading {
+		if l == nil || relayed || r.metered.Load() || r.leading {
 			return nil
 		}
 		at, err := r.copy.At()
@@ -1737,7 +1743,7 @@ func (r *Runner) Pull() error {
 			r.copy.Forget()
 			return os.RemoveAll(dir)
 		}
-		if errors.As(err, &refused) && refused.Data["gate"] == "relay" { // the link went over the relay meanwhile
+		if errors.As(err, &refused) && (refused.Data["gate"] == "relay" || refused.Data["gate"] == "cellular") { // the link went over the relay, or onto phone data, meanwhile
 			return nil
 		}
 		if err != nil {

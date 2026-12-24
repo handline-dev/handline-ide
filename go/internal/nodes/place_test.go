@@ -69,6 +69,8 @@ func TestLentQualifies(t *testing.T) {
 		{"off", "turned off", func(l *Lent) { l.On = false }},
 		{"another version", "not on the main computer's version", func(l *Lent) { l.Same = false }},
 		{"running one", "running another", func(l *Lent) { l.Running = true }},
+		{"on the relay", "on the relay", func(l *Lent) { l.Relayed = true }},
+		{"on phone data", "on phone data", func(l *Lent) { l.Beat.Metered = true }},
 		{"on battery", "on battery", func(l *Lent) { l.Beat.Battery = true }},
 		{"at the CPU ceiling", "busy", func(l *Lent) { cpu := float64(LentCPUMax); l.Beat.Load.CPU = &cpu }},
 		{"no CPU reading", "busy", func(l *Lent) { l.Beat.Load.CPU = nil }},
@@ -152,5 +154,23 @@ func run(t *testing.T, r *Registry, q sqltext.SQL) {
 	t.Helper()
 	if _, err := r.DB.Exec(string(q)); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// A lent Mac on the relay or on phone data takes no new heavy run, and takes one again once its link is direct and not metered.
+func TestPlaceSkipsARelayedOrMeteredMacAndResumes(t *testing.T) {
+	const mainBusy = true
+	l := ready("mini", 10)
+	l.Relayed = true
+	if got := Place(config.ShareAlways, mainBusy, []Lent{l}); got != "" {
+		t.Fatalf("on the relay: %q", got)
+	}
+	l.Relayed, l.Beat.Metered = false, true
+	if got := Place(config.ShareAlways, mainBusy, []Lent{l}); got != "" {
+		t.Fatalf("on phone data: %q", got)
+	}
+	l.Beat.Metered = false
+	if got := Place(config.ShareAlways, mainBusy, []Lent{l}); got != "mini" {
+		t.Fatalf("direct and not metered again: %q", got)
 	}
 }

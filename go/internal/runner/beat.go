@@ -203,6 +203,8 @@ func (r *Runner) Beat() map[string]any {
 	}
 	b.App = appOf(r.cfg.Home)
 	b.Laptop = r.cfg.Laptop()
+	b.Metered = r.cfg.Metered()
+	r.metered.Store(b.Metered)
 	if idle, ok := r.cfg.InputIdle(); ok {
 		b.IdleS = &idle
 	}

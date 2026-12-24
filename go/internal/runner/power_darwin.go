@@ -55,3 +55,20 @@ func InputIdle() (int64, bool) {
 	ns, err := strconv.ParseInt(string(m[1]), 10, 64)
 	return ns / 1e9, err == nil
 }
+
+// OnMeteredLink is whether the Mac's main network is a phone's or counted otherwise: its interface carries the system's expensive
+// or constrained mark (ifconfig -v), which is what Network.framework's path reports. False when it could not be read.
+func OnMeteredLink() bool {
+	ctx, cancel := context.WithTimeout(context.Background(), probeLimit)
+	defer cancel()
+	nwi, err := exec.CommandContext(ctx, "scutil", "--nwi").Output()
+	if err != nil {
+		return false
+	}
+	name := primaryInterface(string(nwi))
+	if name == "" {
+		return false
+	}
+	out, err := exec.CommandContext(ctx, "ifconfig", "-v", name).Output()
+	return err == nil && flaggedMetered(string(out))
+}

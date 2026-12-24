@@ -414,6 +414,14 @@ func (r *Registry) Direct(node string) bool {
 	return l != nil && l.Door != rpc.RelayDoor
 }
 
+// relayed says whether node's link reaches this master over the relay.
+func (r *Registry) relayed(node string) bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	l := r.links[node]
+	return l != nil && l.Door == rpc.RelayDoor
+}
+
 // Runner is the master's hand on node: the calls that drive it. An error when node has no link now.
 func (r *Registry) Runner(node string) (*Runner, error) {
 	r.mu.Lock()

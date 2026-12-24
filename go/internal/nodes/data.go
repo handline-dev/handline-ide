@@ -50,7 +50,7 @@ func (r *Registry) keepCopy(_ *rpc.Conn, p map[string]any) (any, error) {
 
 // dataStatus is data.status: where the board is held. chats is the main computer first, then each owner's machine that keeps a
 // copy. A machine whose copy last held all of the master's more than the copy's retention ago has stopped: it will start over from a
-// snapshot. One on the relay is paused, as the daemon pulls nothing there. Workspaces are listed with no folders yet.
+// snapshot. One on the relay is paused, as the daemon pulls nothing there, nor on phone data (why cellular). Workspaces are listed with no folders yet.
 func (r *Registry) dataStatus(_ *rpc.Conn, _ map[string]any) (any, error) {
 	self := joined.NodeIDOf(r.Home)
 	chats := []any{map[string]any{"node": self, "main": true, "state": "live"}}
@@ -90,6 +90,8 @@ func (r *Registry) copyState(node string, now time.Time) map[string]any {
 	r.mu.Lock()
 	l := r.links[node]
 	r.mu.Unlock()
+	b, _, _ := r.Heard(node)
+	metered := b.Metered
 	var since any
 	lag := now.Sub(at)
 	if held {
@@ -100,6 +102,8 @@ func (r *Registry) copyState(node string, now time.Time) map[string]any {
 		row["state"], row["since"] = "stopped", since
 	case l != nil && l.Door == rpc.RelayDoor:
 		row["state"], row["since"], row["why"] = "paused", since, "relay"
+	case metered:
+		row["state"], row["since"], row["why"] = "paused", since, "cellular"
 	case held && int64(lag.Seconds()) < levelWithin:
 		row["state"] = "live"
 	default:

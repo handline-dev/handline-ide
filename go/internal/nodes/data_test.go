@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/handline/handline/go/internal/boardcopy"
+	"github.com/handline/handline/go/internal/runner"
 	"github.com/handline/handline/go/kit/owners"
 	"github.com/handline/handline/go/kit/protected"
 	"github.com/handline/handline/go/kit/storetest"
@@ -90,19 +91,21 @@ func TestEachStateOfAMachinesCopy(t *testing.T) {
 	r := ownersRegistry(t)
 	now := time.Now()
 	for _, c := range []struct {
-		name   string
-		held   time.Duration // how long ago it last held all; 0 for never
-		door   string
-		state  string
-		behind bool
-		why    string
+		name    string
+		held    time.Duration // how long ago it last held all; 0 for never
+		door    string
+		state   string
+		behind  bool
+		why     string
+		metered bool
 	}{
-		{"level", time.Second, "10.0.0.2", "live", false, ""},
-		{"behind", 40 * time.Second, "10.0.0.2", "behind", true, ""},
-		{"never caught up", 0, "10.0.0.2", "behind", false, ""},
-		{"relay", 40 * time.Second, rpc.RelayDoor, "paused", false, "relay"},
-		{"stopped", boardcopy.Keep + time.Minute, "10.0.0.2", "stopped", false, ""},
-		{"stopped over the relay", boardcopy.Keep + time.Minute, rpc.RelayDoor, "stopped", false, ""},
+		{"level", time.Second, "10.0.0.2", "live", false, "", false},
+		{"behind", 40 * time.Second, "10.0.0.2", "behind", true, "", false},
+		{"never caught up", 0, "10.0.0.2", "behind", false, "", false},
+		{"relay", 40 * time.Second, rpc.RelayDoor, "paused", false, "relay", false},
+		{"phone data", 40 * time.Second, "10.0.0.2", "paused", false, "cellular", true},
+		{"stopped", boardcopy.Keep + time.Minute, "10.0.0.2", "stopped", false, "", false},
+		{"stopped over the relay", boardcopy.Keep + time.Minute, rpc.RelayDoor, "stopped", false, "", false},
 	} {
 		if c.held > 0 {
 			at := now.Add(-c.held)
@@ -111,6 +114,7 @@ func TestEachStateOfAMachinesCopy(t *testing.T) {
 			r.Copy.set("n1", nil)
 		}
 		r.links["n1"] = &rpc.Conn{Door: c.door}
+		r.beats["n1"] = heard{at: now, beat: runner.Beat{Metered: c.metered}}
 		row := r.copyState("n1", now)
 		_, hasBehind := row["behind_s"]
 		if row["state"] != c.state || hasBehind != c.behind || (row["why"] != nil && row["why"] != c.why) || (c.why != "" && row["why"] != c.why) {
@@ -124,6 +128,22 @@ func TestEachStateOfAMachinesCopy(t *testing.T) {
 	r.Copy.set("n1", nil)
 	if row := r.copyState("n1", now); row["state"] != "behind" {
 		t.Errorf("not linked: %v", row)
+	}
+}
+
+// On phone data a pull is refused, and the copy resumes with no one's word once the machine says it is not metered again.
+func TestCopyPullWaitsOnPhoneDataAndResumes(t *testing.T) {
+	r := ownersRegistry(t)
+	link := &rpc.Conn{Door: "10.0.0.2"}
+	r.links["n1"] = link
+	var refused *rpc.Error
+	r.beats["n1"] = heard{at: time.Now(), beat: runner.Beat{Metered: true}}
+	if _, err := r.copyPull(link, map[string]any{}); !errors.As(err, &refused) || refused.Data["gate"] != "cellular" {
+		t.Fatalf("on phone data a pull is answered %v", err)
+	}
+	r.beats["n1"] = heard{at: time.Now(), beat: runner.Beat{}}
+	if _, err := r.copyPull(link, map[string]any{}); errors.As(err, &refused) && refused.Data["gate"] == "cellular" {
+		t.Fatalf("off phone data a pull is still refused: %v", err)
 	}
 }
 
