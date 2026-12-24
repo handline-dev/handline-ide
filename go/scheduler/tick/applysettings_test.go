@@ -395,6 +395,7 @@ func TestARestartThatCannotGoHoldsNoMessages(t *testing.T) {
 		"restart failed":               func(tk *Tick, w *world) { w.idle, w.restartOK, w.restartSaid = true, false, "busy" },
 		"neither mid-turn nor at rest": func(tk *Tick, w *world) { setState(t, tk, "a", states.Parked, 0) },
 		"session gone":                 func(tk *Tick, w *world) { w.alive["a"] = false },
+		"no session id yet":            func(tk *Tick, w *world) { w.idle, w.status.SessionID = true, "" },
 	} {
 		tk, w, a := settled(t)
 		byPerson(t, tk)

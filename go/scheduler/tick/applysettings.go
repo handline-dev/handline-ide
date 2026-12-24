@@ -167,7 +167,9 @@ func (a *ApplySettings) apply(t *Tick, agent string, now int64) {
 	}
 	st := t.Usage.ReadForAgent(agent, a.Ports.CurrentAccount(t.Q, agent))
 	if st.SessionID == "" {
-		waits()
+		// A Chat session opens its conversation with the first message, so until one arrives it has no id: waiting for it would hold
+		// that message back for good. The settings wait for the next fresh start instead.
+		check(db.SetSettingsOwed(t.Q, agent, names, now, restartGivenUp))
 		return
 	}
 	if why := t.Lifecycle.CannotStart(agent); why != "" { // asked before the note, which would be written for nothing
