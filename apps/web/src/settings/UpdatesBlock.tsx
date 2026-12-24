@@ -7,7 +7,9 @@ import {
   type UpdateChannel as Channel,
 } from '@handline/app-core/shared';
 import { useRead } from '@handline/app-data';
-import { Download, RefreshCw } from 'lucide-react';
+import { ArrowUpRight, Download, RefreshCw } from 'lucide-react';
+import { useState } from 'react';
+import { toast } from '#src/ui/toast.tsx';
 import { Block, Setting } from '#src/settings/Meter.tsx';
 import { useUpdateAct } from '#src/sidebar/UpdateButton.tsx';
 import { shell } from '#src/shell.ts';
@@ -17,7 +19,6 @@ import { useUpdateOffer } from '#src/settings/useUpdateOffer.ts';
 import { wholeLabel } from '#src/sidebar/UpdateSteps.tsx';
 import { Button } from '#src/ui/Button.tsx';
 import { Spinner } from '#src/ui/Loading.tsx';
-import { OutLink } from '#src/ui/OutLink.tsx';
 import { Segmented } from '#src/ui/Segmented.tsx';
 import { Toggle } from '#src/ui/Toggle.tsx';
 import { choicesOf, useSettingItem } from '#src/settings/data/settingItem.ts';
@@ -71,68 +72,91 @@ export function UpdatesBlock() {
   const failed = u?.phase === 'failed';
   const restartLabel = offered(u) ? 'Update' : 'Restart to update';
   const actLabel = ready ? restartLabel : u?.fix === 'move' ? 'Move' : 'Try again';
+  const notes = app?.repo ? releasesPage(app.repo, channel) : null;
+  const status = !ready && !failed && step ? 'Updating…' : !ready && !failed && offer ? offer.text : line(u);
+  const actions = (
+    <>
+      {(ready || failed) && (
+        <Button
+          variant="primary"
+          icon={<RefreshCw />}
+          busy={busy !== null && busy !== 'details'}
+          onClick={() => act(ready ? 'restart' : 'retry')}
+        >
+          {actLabel}
+        </Button>
+      )}
+      {!ready && !failed && (offer || step) && (
+        <Button variant="primary" icon={step ? <Spinner /> : <Download />} busy={!!step} progress={step?.fraction} onClick={offer?.press}>
+          {step ? (
+            <span className="tabular-nums">{step.total > 1 ? `Updating ${step.done}/${step.total}` : wholeLabel(step, step.fraction)}</span>
+          ) : (
+            offer?.label
+          )}
+        </Button>
+      )}
+      {failed && !u?.fix && (
+        <Button busy={busy === 'details'} onClick={() => act('details')}>
+          Details
+        </Button>
+      )}
+    </>
+  );
   return (
-    <Block title="Updates">
-      <Setting
-        title={`Handline ${version}${channel ? ` · ${WORD[channel]}` : ''}`}
-        note={app?.source ? shortSource(app.source) : undefined}
-      >
-        {app?.repo ? <OutLink href={releasesPage(app.repo, channel)}>Release notes</OutLink> : null}
-      </Setting>
-      {(channel || following) && (
-        <>
-          {channel && (
-            <Setting title="Channel" note="Nightly: daily · Canary: every 30 min">
-              <Segmented
-                label={channelSetting?.label ?? ''}
-                value={channel}
-                options={channels}
-                word={(c) => WORD[c] ?? c}
-                onChange={pick}
-              />
-            </Setting>
+    <Block title="Updates" icon={<RefreshCw size={16} />}>
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3 px-4 py-4">
+        <div className="flex min-w-0 flex-col gap-0.5">
+          <span className="text-lg font-semibold text-fg">
+            Handline {version}
+            {channel ? ` · ${WORD[channel]}` : ''}
+          </span>
+          <span className="text-sm text-muted">{status}</span>
+          {app?.source && <span className="truncate text-xs text-muted">{shortSource(app.source)}</span>}
+        </div>
+        <div className="flex items-center gap-2">
+          {actions}
+          <CheckNow />
+          {notes && (
+            <Button icon={<ArrowUpRight />} onClick={() => window.open(notes, '_blank', 'noreferrer')}>
+              Release notes
+            </Button>
           )}
-          {channel && (
-            <Setting title="Download updates in advance">
-              <Toggle label="Download updates in advance" on={app?.ahead === true} onChange={setAhead} />
-            </Setting>
-          )}
-          <Setting title={!ready && !failed && step ? 'Updating…' : !ready && !failed && offer ? offer.text : line(u)}>
-            {(ready || failed) && (
-              <Button
-                variant="primary"
-                icon={<RefreshCw />}
-                busy={busy !== null && busy !== 'details'}
-                onClick={() => act(ready ? 'restart' : 'retry')}
-              >
-                {actLabel}
-              </Button>
-            )}
-            {!ready && !failed && (offer || step) && (
-              <Button
-                variant="primary"
-                icon={step ? <Spinner /> : <Download />}
-                busy={!!step}
-                progress={step?.fraction}
-                onClick={offer?.press}
-              >
-                {step ? (
-                  <span className="tabular-nums">
-                    {step.total > 1 ? `Updating ${step.done}/${step.total}` : wholeLabel(step, step.fraction)}
-                  </span>
-                ) : (
-                  offer?.label
-                )}
-              </Button>
-            )}
-            {failed && !u?.fix && (
-              <Button busy={busy === 'details'} onClick={() => act('details')}>
-                Details
-              </Button>
-            )}
-          </Setting>
-        </>
+        </div>
+      </div>
+      {channel && (
+        <Setting title="Channel" note="Nightly: daily · Canary: every 30 min">
+          <Segmented label={channelSetting?.label ?? ''} value={channel} options={channels} word={(c) => WORD[c] ?? c} onChange={pick} />
+        </Setting>
+      )}
+      {channel && (
+        <Setting title="Download updates in advance">
+          <Toggle label="Download updates in advance" on={app?.ahead === true} onChange={setAhead} />
+        </Setting>
       )}
     </Block>
+  );
+}
+
+const LOOKED = { none: 'No newer version', failed: "Couldn't check for updates" };
+
+/** Looks for a newer version now; one that is found shows in the row above, one not found or a failed look is a toast. */
+function CheckNow() {
+  const [looking, setLooking] = useState(false);
+  if (!shell()?.checkUpdate) return null;
+  const look = () => {
+    setLooking(true);
+    void shell()
+      ?.checkUpdate?.()
+      .then((r) => {
+        const found = r?.ok ? r.found : 'failed';
+        if (found === 'none' || found === 'failed') toast(LOOKED[found]);
+      })
+      .catch(() => toast(LOOKED.failed))
+      .finally(() => setLooking(false));
+  };
+  return (
+    <Button icon={<RefreshCw />} busy={looking} onClick={look}>
+      Check for updates
+    </Button>
   );
 }

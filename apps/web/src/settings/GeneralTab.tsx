@@ -1,9 +1,9 @@
-// Settings > General: this app's version and updates, where new projects go, and the least size of a pane.
+/* eslint-disable handline/copy -- the owner-approved Settings design's words */
+// Settings > General: this app's version and updates, and where new projects go.
+import { FolderOpen } from 'lucide-react';
 import { Block, Setting } from '#src/settings/Meter.tsx';
 import { SettingsPage } from '#src/settings/SettingsPage.tsx';
 import { UpdatesBlock } from '#src/settings/UpdatesBlock.tsx';
-import { NumberStepper } from '#src/ui/NumberStepper.tsx';
-import { paneMin, setPaneMin } from '#src/layout/paneMin.ts';
 import { Button, useAction } from '#src/ui/Button.tsx';
 import { tilde } from '#src/format/path.ts';
 import { useProjectsFolder } from '#src/workspace/projectsFolder.ts';
@@ -14,10 +14,13 @@ function ProjectsFolder() {
   const shown = tilde(p.folder);
   const changing = useAction();
   return (
-    <Block title="Workspaces">
+    <Block title="Workspaces" icon={<FolderOpen size={16} />}>
       <Setting title={p.label}>
         <div className="flex min-w-0 items-center gap-2">
-          <span className="min-w-0 truncate text-sm text-muted" title={p.folder}>
+          <span
+            className="min-w-0 truncate rounded-md border border-border bg-surface px-2 py-1 font-mono text-sm text-fg"
+            title={p.folder}
+          >
             {shown}
           </span>
           {p.changed && <Button onClick={p.reset}>Reset</Button>}
@@ -31,31 +34,10 @@ function ProjectsFolder() {
 }
 
 export function GeneralTab() {
-  const min = paneMin.useValue();
   return (
-    <SettingsPage keep="settings-general" title="General">
+    <SettingsPage keep="settings-general" title="General" about="This app's version and where new workspaces go.">
       <UpdatesBlock />
       <ProjectsFolder />
-      <Block title="Panes">
-        <Setting title="Minimum width">
-          <NumberStepper
-            label="Minimum pane width"
-            value={min.w}
-            max={2000}
-            zeroWord="Off"
-            onCommit={(w) => setPaneMin({ ...paneMin.get(), w })}
-          />
-        </Setting>
-        <Setting title="Minimum height">
-          <NumberStepper
-            label="Minimum pane height"
-            value={min.h}
-            max={2000}
-            zeroWord="Off"
-            onCommit={(h) => setPaneMin({ ...paneMin.get(), h })}
-          />
-        </Setting>
-      </Block>
     </SettingsPage>
   );
 }

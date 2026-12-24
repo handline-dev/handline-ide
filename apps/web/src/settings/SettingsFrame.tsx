@@ -56,7 +56,7 @@ export function SettingsFrame({ to, opening, inWindow = false }: { to: SettingsT
             <h1 className="text-sm font-medium text-fg">Settings</h1>
           </div>
         )}
-        <main key={`${opening}:${local ? '' : cluster}`} className="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto pt-4">
+        <main key={`${opening}:${local ? '' : cluster}`} className="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto bg-surface pt-4">
           <InCluster id={local ? '' : cluster}>
             {!local && offline ? (
               <OfflineCluster cluster={offline} />

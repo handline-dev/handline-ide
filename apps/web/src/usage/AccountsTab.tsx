@@ -1,3 +1,4 @@
+/* eslint-disable handline/copy -- the owner-approved Settings design's words */
 import { useSetOne } from '#src/settings/data/setOne.ts';
 import { LoadFailed } from '#src/ui/LoadFailed.tsx';
 import { Unfold } from '#src/ui/Grow.tsx';
@@ -15,7 +16,7 @@ import { loginRunning } from '@handline/app-core/usage';
 import { olderCall, useAccounts, useAccountUsage, useWrite } from '@handline/app-data';
 import { useHello, useMe } from '@handline/app-react';
 import { toastFailed } from '#src/ui/toastFailed.ts';
-import { ChevronDown, ChevronRight, Pause, Play, Plus, RotateCw, Trash2 } from 'lucide-react';
+import { ChevronDown, ChevronRight, Pause, Play, Plus, RotateCw, Split, Trash2 } from 'lucide-react';
 import { Fragment, useEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import { Button } from '#src/ui/Button.tsx';
 import { Menu, MenuItem } from '#src/ui/Menu.tsx';
@@ -23,7 +24,7 @@ import { useAccountSteps } from '#src/usage/LoginSteps.tsx';
 import { useInstall, useMissing } from '#src/install/install.tsx';
 import { ToolLogo } from '#src/ui/ToolLogo.tsx';
 import { ToolHeading } from '#src/usage/ToolMark.tsx';
-import { Page } from '#src/ui/Page.tsx';
+import { Section } from '#src/settings/RegistryRow.tsx';
 import { ScrollFade } from '#src/ui/ScrollFade.tsx';
 import { usePersisted } from '#src/persist/kv.ts';
 import { RowsLoading } from '#src/usage/UsageViews.tsx';
@@ -85,23 +86,30 @@ export function AccountsTab({ focus }: { focus?: string }) {
   const cards = useOpenCards(accounts, focus);
   return (
     <ScrollFade keep="accounts" className="min-h-0 flex-1">
-      <Page>
-        <div className="flex flex-col gap-4 pb-8 pt-3">
+      <div className="mx-auto w-full max-w-180 px-4">
+        <div className="flex flex-col gap-6 pb-8 pt-3">
           <div className="flex items-end justify-between gap-4">
-            <h1 className="text-xl font-semibold text-fg">AI accounts</h1>
+            <div className="flex flex-col gap-1">
+              <h1 className="text-2xl font-semibold text-fg">AI accounts</h1>
+              <p className="text-sm text-muted">The Claude and Codex plans your agents work on.</p>
+            </div>
             <ClaudeNotice />
             <span className="flex-1" />
             <AddAccount onAdded={cards.openAdded} />
           </div>
-          <div className="flex flex-col border-t border-border">
+          <div className="flex flex-col divide-y divide-border rounded-xl border border-border bg-bg">
             {q.isPending && <RowsLoading rows={6} />}
             {q.isError && <LoadFailed what="Accounts" retry={q.refetch} error={q.error} busy={q.isFetching} />}
             {q.isSuccess && !accounts.length && <p className="px-4 py-3 text-sm text-muted">No AI accounts yet</p>}
             <AccountCards accounts={accounts} cards={cards} />
           </div>
-          {accounts.length > 1 && <PlacementSetting />}
+          {accounts.length > 1 && (
+            <Section title="Placing agents" icon={<Split size={16} />}>
+              <PlacementSetting />
+            </Section>
+          )}
         </div>
-      </Page>
+      </div>
     </ScrollFade>
   );
 }

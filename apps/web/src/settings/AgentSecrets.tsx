@@ -1,6 +1,7 @@
+/* eslint-disable handline/copy -- the owner-approved Settings design's words */
 // An agent's or a workspace's secrets: each by name with when it was set and Edit (a new value, or Hide from agent switched); a value is pasted in or read from a file and saved, never shown back.
 import { useRead, useWrite } from '@handline/app-data';
-import { Check, EyeOff, Trash2 } from 'lucide-react';
+import { Check, EyeOff, Lock, Plus, Trash2 } from 'lucide-react';
 import { useKept } from '@handline/app-react';
 import { useState, type ReactNode } from 'react';
 import { Row, Section } from '#src/settings/RegistryRow.tsx';
@@ -13,7 +14,12 @@ import { SecretValue } from '#src/ui/SecretValue.tsx';
 
 const NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
 
-const named = (name: ReactNode) => <span className="block truncate font-mono">{name}</span>;
+const named = (name: ReactNode) => (
+  <span className="flex items-center gap-2">
+    <Lock size={14} className="shrink-0 text-muted" aria-hidden />
+    <span className="block truncate font-mono">{name}</span>
+  </span>
+);
 
 const keyOf = (s: { name: string; runs_only: boolean }) => `${s.runs_only ? 'run.' : ''}${s.name}`;
 
@@ -29,7 +35,11 @@ export function Secrets({ owner }: { owner: SecretOwner }) {
   if (!list) return null;
   const own = list.filter((s) => s.scope === scopeOf(owner));
   return (
-    <Section title="Secrets">
+    <Section
+      title="Secrets"
+      icon={<Lock size={16} />}
+      about="Values agents get as environment variables. Saved values are never shown again."
+    >
       <div className="@container">
         {own.map((s) =>
           replacing === keyOf(s) ? (
@@ -80,7 +90,7 @@ function Saved({ owner, secret: s, replace }: { owner: SecretOwner; secret: Secr
       label={named(s.name)}
       end={
         <span className="flex items-center gap-1">
-          <Button onClick={replace}>Edit</Button>
+          <Button onClick={replace}>Replace</Button>
           <IconButton label={`Remove ${s.name}`} className="size-7 rounded-md" onClick={() => setAsking(true)}>
             <Trash2 size={14} />
           </IconButton>
@@ -110,6 +120,7 @@ function Paste({
   done,
   cancelable = false,
   runsOnly = false,
+  fresh = false,
 }: {
   owner: SecretOwner;
   /** Which row's draft this is: the secret it replaces, or new. */
@@ -118,6 +129,8 @@ function Paste({
   done?: () => void;
   cancelable?: boolean;
   runsOnly?: boolean;
+  /** Lays out as the New secret form: the Value box titled, the button reading Add secret, in a grid its parent makes. */
+  fresh?: boolean;
 }) {
   const set = useWrite('secret.set');
   const mode = useWrite('secret.mode');
@@ -142,56 +155,85 @@ function Paste({
     // A refusal is reported, and the list put back, by the write layer itself.
     if (moved) mode.mutate({ ...owner, name, runs_only: runs }, { onSuccess: leave });
   };
+  const box = (
+    <SecretValue
+      name={name}
+      input={{ value, file }}
+      set={(v) => {
+        setValue(v.value);
+        setFile(v.file);
+      }}
+      placeholder={editing ? 'Keep current value' : fresh ? 'Paste the value' : 'Paste value'}
+      onKeyDown={(e) => (e.key === 'Escape' ? leave() : e.key === 'Enter' && !e.nativeEvent.isComposing && save())}
+      className="flex-1 basis-full @[520px]:basis-auto"
+    />
+  );
+  const hide = (
+    <label className="flex shrink-0 items-center gap-1.5 text-sm">
+      <input type="checkbox" checked={runs} onChange={(e) => setRuns(e.target.checked)} />
+      Hide from agent
+    </label>
+  );
+  const button = (
+    <Button
+      variant="primary"
+      icon={fresh ? <Plus /> : <Check />}
+      busy={set.isPending || mode.isPending}
+      disabled={!(value || moved) || !NAME.test(name)}
+      onClick={save}
+    >
+      {fresh ? 'Add secret' : 'Save'}
+    </Button>
+  );
+  if (fresh)
+    return (
+      <>
+        <div className="flex flex-col gap-1 @[520px]:col-span-2">
+          <span className="text-sm text-fg">Value</span>
+          {box}
+        </div>
+        <div className="flex flex-wrap items-center gap-3 @[520px]:col-span-3">
+          {hide}
+          <span className="min-w-0 flex-1 text-xs text-muted">Only the commands it runs get the value, never its chat</span>
+          {button}
+        </div>
+      </>
+    );
   return (
     <>
-      <SecretValue
-        name={name}
-        input={{ value, file }}
-        set={(v) => {
-          setValue(v.value);
-          setFile(v.file);
-        }}
-        placeholder={editing ? 'Keep current value' : 'Paste value'}
-        onKeyDown={(e) => (e.key === 'Escape' ? leave() : e.key === 'Enter' && !e.nativeEvent.isComposing && save())}
-        className="flex-1 basis-full @[520px]:basis-auto"
-      />
-      <label className="flex shrink-0 items-center gap-1.5 text-sm">
-        <input type="checkbox" checked={runs} onChange={(e) => setRuns(e.target.checked)} />
-        Hide from agent
-      </label>
+      {box}
+      {hide}
       <span className="ml-auto flex shrink-0 items-center gap-2">
         {done && name && cancelable && (
           <Button variant="ghost" onClick={leave}>
             Cancel
           </Button>
         )}
-        <Button
-          variant="primary"
-          icon={<Check />}
-          busy={set.isPending || mode.isPending}
-          disabled={!(value || moved) || !NAME.test(name)}
-          onClick={save}
-        >
-          Save
-        </Button>
+        {button}
       </span>
     </>
   );
 }
 
-/** A new secret: its name typed in the label's place, then its value; narrower than 520px the name, the value and the rest stack. */
+/** A new secret: a titled Name and a titled Value side by side, then Hide from agent and Add secret; stacked when narrow. */
 function NewSecret({ owner }: { owner: SecretOwner }) {
   const [name, setName, dropName] = useKept(`secret:${ownerKey(owner)}:new:name`, '');
   return (
-    <div className="flex min-h-11 flex-wrap items-center gap-2 border-b border-border py-1.5 text-sm @[520px]:flex-nowrap @[520px]:gap-4">
-      <input
-        aria-label="Secret name"
-        placeholder="Add secret"
-        value={name}
-        onChange={(e) => setName(e.target.value.toUpperCase().replace(/[^A-Z0-9_]/g, ''))}
-        className={`${control} basis-full font-mono @[520px]:w-52 @[520px]:shrink-0 @[520px]:basis-auto @[520px]:border-transparent @[520px]:bg-transparent @[520px]:px-0`}
-      />
-      <Paste owner={owner} slot="new" name={name} done={dropName} />
+    <div className="flex flex-col gap-3 px-4 py-4 text-sm">
+      <span className="font-medium text-fg">New secret</span>
+      <div className="grid gap-3 @[520px]:grid-cols-3">
+        <label className="flex flex-col gap-1">
+          <span className="text-sm text-fg">Name</span>
+          <input
+            aria-label="Secret name"
+            placeholder="e.g. GITHUB_TOKEN"
+            value={name}
+            onChange={(e) => setName(e.target.value.toUpperCase().replace(/[^A-Z0-9_]/g, ''))}
+            className={`${control} font-mono`}
+          />
+        </label>
+        <Paste owner={owner} slot="new" name={name} done={dropName} fresh />
+      </div>
     </div>
   );
 }

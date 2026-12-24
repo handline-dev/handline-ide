@@ -1,10 +1,10 @@
+/* eslint-disable handline/copy -- the owner-approved Settings design's words */
 // Settings > You > Account: your face, name (the pencil edits it and your look), the Handline account you signed in with, and Sign out
 // (an owner) or Leave (a member, in its menu); signed out, Not signed in and a small Sign in.
 import { Ellipsis, LogOut, Pencil } from 'lucide-react';
 import { IconButton } from '#src/ui/IconButton.tsx';
 import { Menu, MenuItem } from '#src/ui/Menu.tsx';
 import { Button } from '#src/ui/Button.tsx';
-import { Row } from '#src/settings/RegistryRow.tsx';
 import { SettingsPage } from '#src/settings/SettingsPage.tsx';
 import { PersonFace } from '#src/settings/PersonFace.tsx';
 import { SignIn, useLeave, useSignOut } from '#src/settings/AccountParts.tsx';
@@ -26,21 +26,32 @@ export function AccountPage() {
     void editLook({ title: 'Name and look', look, founder: true, save: setLook, name: { value: p.display_name, save: w.rename } });
   const provider = p.account?.provider;
   return (
-    <SettingsPage keep="settings-account" title="Account">
-      <div className="flex items-center gap-3">
+    <SettingsPage keep="settings-account" title="Account" about="Who you are in this cluster and where your agents push code.">
+      <div className="flex items-center gap-4">
         <PersonFace name={p.display_name} you here={p.here} />
-        <span className="flex min-w-0 flex-col">
-          <span className="flex items-center gap-1 text-sm font-medium text-fg">
+        <span className="flex min-w-0 flex-1 flex-col gap-1">
+          <span className="flex items-center gap-1 text-lg font-semibold text-fg">
             <span className="truncate">{p.display_name}</span>
             <IconButton label="Edit name and look" onClick={edit}>
               <Pencil size={14} />
             </IconButton>
           </span>
-          <span className="truncate text-xs text-muted">{p.account?.email ?? 'Not signed in'}</span>
+          <span className="flex min-w-0 items-center gap-1.5 text-sm text-muted">
+            {p.account ? (
+              <>
+                <span className="inline-flex size-3.5 shrink-0">{provider === 'github' ? <GitHubMark /> : <GoogleMark />}</span>
+                <span className="truncate">
+                  Signed in with {provider === 'github' ? 'GitHub' : 'Google'} · {p.account.email}
+                </span>
+              </>
+            ) : (
+              'Not signed in'
+            )}
+          </span>
         </span>
         {owner && !p.account && <SignIn />}
         {owner && p.account && (
-          <Button size="sm" icon={<LogOut />} onClick={signOut}>
+          <Button icon={<LogOut />} onClick={signOut}>
             Sign out
           </Button>
         )}
@@ -58,16 +69,7 @@ export function AccountPage() {
             </MenuItem>
           </Menu>
         )}
-        <span className="flex-1" />
       </div>
-      {p.account && (
-        <div className="flex flex-col">
-          <Row label="Handline sign-in">
-            <span className="inline-flex size-3.5 shrink-0">{provider === 'github' ? <GitHubMark /> : <GoogleMark />}</span>
-            <span className="truncate text-fg">{p.account.email}</span>
-          </Row>
-        </div>
-      )}
       <YourGithub />
     </SettingsPage>
   );

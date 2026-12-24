@@ -84,9 +84,9 @@ describe('Settings > Notifications', () => {
     await act(async () => (sw[5] as HTMLElement).click());
     expect(set).toHaveBeenCalledWith({ key: 'push_sound', value: false });
   });
-  it('offers to allow the browser, and sends no test before it is allowed', async () => {
+  it('offers to allow the browser and has no test button', async () => {
     await mount(<NotificationsTab />);
     expect(el.textContent).toContain('Allow notifications');
-    expect([...el.querySelectorAll('button')].find((b) => b.textContent === 'Send')?.disabled).toBe(true);
+    expect([...el.querySelectorAll('button')].some((b) => b.textContent === 'Send')).toBe(false);
   });
 });

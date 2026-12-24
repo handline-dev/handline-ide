@@ -11,41 +11,46 @@ import { Toggle } from '#src/ui/Toggle.tsx';
 
 export type SettingItem = NonNullable<ReadResult<'settings.list'>['data']>['settings'][number];
 
-const LABEL = 'w-52 shrink-0 text-sm text-fg';
-
-/** A row's frame: label, middle, end; `id` lets Cmd-K scroll to it. */
+/** A row's frame: its name (and a muted line under it) at the left, its control and end at the right; `id` lets Cmd-K scroll to it. */
 export function Row({
   id,
   label,
+  note,
   children,
   end,
   lit,
 }: {
   id?: string;
   label: ReactNode;
+  note?: ReactNode;
   children: ReactNode;
   end?: ReactNode;
   lit?: boolean;
 }) {
   return (
-    <div
-      id={id}
-      className={`flex min-h-11 items-center gap-4 border-b border-border py-1.5 transition-colors duration-700 ${lit ? 'bg-selected' : ''}`}
-    >
-      <span className={LABEL}>{label}</span>
-      <div className="flex min-w-0 items-center gap-2 text-sm">{children}</div>
+    <div id={id} className={`flex min-h-11 items-center gap-4 px-4 py-2.5 transition-colors duration-700 ${lit ? 'bg-selected' : ''}`}>
+      <div className="min-w-0 flex-1 text-sm text-fg">
+        {label}
+        {note && <p className="text-xs text-muted">{note}</p>}
+      </div>
+      <div className="flex min-w-0 items-center justify-end gap-2 text-sm">{children}</div>
       {end && <div className="flex shrink-0 items-center text-sm">{end}</div>}
-      <span className="flex-1" />
     </div>
   );
 }
 
-/** A titled group of rows. */
-export function Section({ title, children }: { title: string; children: ReactNode }) {
+/** A titled group of rows: its icon and title above a white card, its rows split by thin lines; `about` is one line under the title. */
+export function Section({ title, icon, about, children }: { title: string; icon?: ReactNode; about?: ReactNode; children: ReactNode }) {
   return (
-    <section className="flex flex-col">
-      <h2 className="pb-1 text-xs font-medium text-muted">{title}</h2>
-      {children}
+    <section className="flex flex-col gap-2">
+      <div className="flex flex-col gap-0.5 px-1">
+        <h2 className="flex items-center gap-2 text-base font-semibold text-fg">
+          {icon && <span className="text-muted">{icon}</span>}
+          {title}
+        </h2>
+        {about && <p className="text-sm text-muted">{about}</p>}
+      </div>
+      <div className="flex flex-col divide-y divide-border rounded-xl border border-border bg-bg">{children}</div>
     </section>
   );
 }
@@ -73,8 +78,11 @@ export function RegistryRow({
   lit,
   agent,
   workspace,
+  words,
 }: {
   s: SettingItem;
+  /** The page's own name and one line for the row, where the registry's label is too short to say what it does. */
+  words?: { label: string; note: string };
   choices?: string[];
   lit?: boolean;
   agent?: string;
@@ -100,7 +108,7 @@ export function RegistryRow({
     ) : undefined;
   return (
     <>
-      <Row id={rowId(s.key)} label={<span title={EFFECT[s.effect]}>{s.label}</span>} end={end} lit={lit}>
+      <Row id={rowId(s.key)} label={<span title={EFFECT[s.effect]}>{words?.label ?? s.label}</span>} note={words?.note} end={end} lit={lit}>
         <Control s={s} choices={choices} agent={agent} busy={set.isPending} put={put} />
       </Row>
       {open && <Differ keys={differ} agents={s.scopes.includes('agent')} />}
@@ -130,8 +138,9 @@ function Control({
   const list = s.kind === 'choice' ? (s.choices ?? []).map(String) : choices;
   if (list) {
     return (
-      <div className="w-40">
-        <Select aria-label={s.label} value={now} disabled={busy} onChange={(e) => put(e.target.value)}>
+      <div className="relative w-40">
+        <ChevronDown size={14} className="pointer-events-none absolute top-1/2 right-2 -translate-y-1/2 text-muted" aria-hidden />
+        <Select aria-label={s.label} className="appearance-none pr-7" value={now} disabled={busy} onChange={(e) => put(e.target.value)}>
           {[...new Set([now, ...list])].map((v) => (
             <option key={v} value={v}>
               {v && s.key === 'effort' ? effortLabel(v) : v || 'None'}
@@ -212,7 +221,7 @@ function Typed({ s, busy, put }: { s: SettingItem; busy: boolean; put: (v: unkno
 function Differ({ keys, agents }: { keys: string[]; agents: boolean }) {
   const nameOf = useNameOf();
   return (
-    <ul className="flex flex-wrap gap-x-4 gap-y-1 border-b border-border py-2 pl-56 text-sm text-fg">
+    <ul className="flex flex-wrap gap-x-4 gap-y-1 px-4 py-2 text-sm text-fg">
       {keys.map((k) => (
         <li key={k} className="flex items-center gap-1.5">
           {agents && <Mark who={k} />}

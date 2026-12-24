@@ -1,10 +1,11 @@
+/* eslint-disable handline/copy -- the owner-approved Settings design's words */
 // Settings > Agent defaults: this week's spend, then the registry's settings an owner changes (surface) by group, as flat rows, then the
 // owner's preferences. The rest are set through hl or an agent.
 import { day, usd } from '@handline/app-core/shared';
 import { useRead } from '@handline/app-data';
-import { CircleDollarSign } from 'lucide-react';
-import { useEffect, useState } from 'react';
-import { RegistryRow, Row, rowId, type SettingItem } from '#src/settings/RegistryRow.tsx';
+import { CircleDollarSign, Cpu, Eye, Shrink } from 'lucide-react';
+import { useEffect, useState, type ReactNode } from 'react';
+import { RegistryRow, rowId, Section, type SettingItem } from '#src/settings/RegistryRow.tsx';
 import { SettingsPage } from '#src/settings/SettingsPage.tsx';
 import { ScreenCapture } from '#src/settings/ScreenCapture.tsx';
 import { Lessons } from '#src/settings/AgentPage.tsx';
@@ -14,6 +15,23 @@ import { UsePolicy } from '#src/usage/UsePolicy.tsx';
 
 const SERIES = ['bg-series-1', 'bg-series-2', 'bg-series-3', 'bg-series-4', 'bg-series-5', 'bg-series-6'];
 
+/** How the page names a registry group and the rows of one that need a plain line. */
+const GROUP: Record<string, { title: string; icon: ReactNode; about?: string }> = {
+  'Runs on': { title: 'Runs on', icon: <Cpu size={16} /> },
+  Review: { title: 'Before work lands', icon: <Eye size={16} />, about: 'Checks an agent must pass before its change goes to main' },
+  Compaction: { title: 'Compaction', icon: <Shrink size={16} /> },
+};
+const WORDS: Record<string, { label: string; note: string }> = {
+  review_required: {
+    label: 'Another agent reviews it',
+    note: "A task that changed code can't close until a second agent has read the change.",
+  },
+  summary_required: {
+    label: 'A summary written for you',
+    note: 'Work sent to land must say how it was, why it changed and how it is now, so you can check it in one read.',
+  },
+};
+
 export const isAgentDefault = (s: SettingItem) => !!s.surface;
 
 export function AgentDefaults({ lit, showCaptures }: { lit?: string; showCaptures: () => void }) {
@@ -22,19 +40,22 @@ export function AgentDefaults({ lit, showCaptures }: { lit?: string; showCapture
   const me = useMe();
   const groups = [...new Set(list.filter(isAgentDefault).map((s) => s.group))];
   return (
-    <SettingsPage keep="settings-agent-defaults" title="Agent defaults">
+    <SettingsPage
+      keep="settings-agent-defaults"
+      title="Agent defaults"
+      about="What every agent starts with. A workspace or an agent can set its own."
+    >
       <ThisWeek />
       <UsePolicy />
       {groups.map((g) => {
         const rows = list.filter((s) => s.group === g && isAgentDefault(s));
         if (!rows.length) return null;
         return (
-          <section key={g} className="flex flex-col">
-            <h2 className="pb-1 text-xs font-medium text-muted">{g}</h2>
+          <Section key={g} title={GROUP[g]?.title ?? g} icon={GROUP[g]?.icon} about={GROUP[g]?.about}>
             {rows.map((s) => (
-              <RegistryRow key={s.key} s={s} lit={shown === s.key} />
+              <RegistryRow key={s.key} s={s} lit={shown === s.key} words={WORDS[s.key]} />
             ))}
-          </section>
+          </Section>
         );
       })}
       <Secrets owner={{}} />
@@ -61,35 +82,32 @@ function ThisWeek() {
   const w = useRead('spend.week', {}).data;
   if (!w) return null;
   return (
-    <section className="flex flex-col">
-      <h2 className="pb-1 text-xs font-medium text-muted">This week</h2>
-      <Row
-        label={
-          <span className="flex items-center gap-2">
-            <CircleDollarSign size={14} className="text-muted" />
-            Spend
-          </span>
-        }
-        end={<span className="text-muted">{day(new Date(w.since * 1000).toISOString())} – today</span>}
-      >
-        <span className="font-semibold tabular-nums text-fg">{usd(w.usd)}</span>
-        <span className="text-muted">at list prices</span>
-      </Row>
-      {w.by_model.length > 0 && (
-        <Row label="By model">
-          <div className="flex h-2 w-48 shrink-0 overflow-hidden rounded-full bg-border">
-            {w.by_model.map((m, i) => (
-              <span key={m.model} className={SERIES[i % SERIES.length]} style={{ width: `${m.share * 100}%` }} />
-            ))}
-          </div>
-          {w.by_model.map((m, i) => (
-            <span key={m.model} className="flex items-center gap-1 tabular-nums">
-              <span className={`size-2 rounded-sm ${SERIES[i % SERIES.length]}`} />
-              {m.model} {Math.round(m.share * 100)}%
-            </span>
-          ))}
-        </Row>
-      )}
-    </section>
+    <Section title="Spend" icon={<CircleDollarSign size={16} />}>
+      <div className="flex flex-col gap-3 px-4 py-4">
+        <div className="flex items-baseline gap-3">
+          <span className="text-3xl font-semibold tabular-nums text-fg">{usd(w.usd)}</span>
+          <span className="text-sm text-muted">this week at list prices · {day(new Date(w.since * 1000).toISOString())} – today</span>
+        </div>
+        {w.by_model.length > 0 && (
+          <>
+            <div className="flex h-2 w-full overflow-hidden rounded-full bg-border">
+              {w.by_model.map((m, i) => (
+                <span key={m.model} className={SERIES[i % SERIES.length]} style={{ width: `${m.share * 100}%` }} />
+              ))}
+            </div>
+            <div className="flex flex-wrap gap-x-5 gap-y-1 text-sm">
+              {w.by_model.map((m, i) => (
+                <span key={m.model} className="flex items-center gap-1.5 tabular-nums">
+                  <span className={`size-2 rounded-full ${SERIES[i % SERIES.length]}`} />
+                  <span className="text-fg">{m.model}</span>
+                  <span className="text-fg">{Math.round(m.share * 100)}%</span>
+                  <span className="text-muted">{usd(m.usd)}</span>
+                </span>
+              ))}
+            </div>
+          </>
+        )}
+      </div>
+    </Section>
   );
 }

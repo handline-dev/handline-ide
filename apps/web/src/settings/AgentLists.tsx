@@ -73,7 +73,7 @@ function Shown({
         <span className="text-muted tabular-nums">{what}</span>
       </Row>
       <Unfold open={open}>
-        <pre className="max-h-96 overflow-auto border-b border-border py-2 text-xs whitespace-pre-wrap text-fg">{children}</pre>
+        <pre className="max-h-96 overflow-auto px-4 py-2 text-xs whitespace-pre-wrap text-fg">{children}</pre>
       </Unfold>
     </>
   );

@@ -1,7 +1,8 @@
+/* eslint-disable handline/copy -- the owner-approved Settings design's words */
 // Settings > Permissions: this Mac's grants the app asks for, each On or Off with its own button, and Allow all while two or more are off,
 // which asks for each in turn (Notifications in the app, then Screen Recording and Accessibility in the helper's window, read again on the way back).
-import { Check, ShieldCheck, X } from 'lucide-react';
-import { useState } from 'react';
+import { Bell, Check, Monitor, MousePointerClick, ShieldCheck, X } from 'lucide-react';
+import { useState, type ReactNode } from 'react';
 import { Row, Section } from '#src/settings/RegistryRow.tsx';
 import { SettingsPage } from '#src/settings/SettingsPage.tsx';
 import { askGrant, GRANT_WORDS, GRANTS_LISTED, type Grant, useGrantWalk, useMacGrants } from '#src/settings/data/macGrants.ts';
@@ -10,6 +11,12 @@ import { Spinner } from '#src/ui/Loading.tsx';
 import { toastFailed } from '#src/ui/toastFailed.ts';
 
 type Grants = ReturnType<typeof useMacGrants>;
+
+const ICON: Record<Grant, ReactNode> = {
+  screen: <Monitor size={16} />,
+  accessibility: <MousePointerClick size={16} />,
+  notifications: <Bell size={16} />,
+};
 
 export function PermissionsTab() {
   const grants = useMacGrants();
@@ -26,8 +33,8 @@ export function PermissionsTab() {
     )
   );
   return (
-    <SettingsPage keep="settings-permissions" title="Permissions" action={action}>
-      <Section title="This Mac">
+    <SettingsPage keep="settings-permissions" title="Permissions" about="What this Mac lets Handline do for your agents." action={action}>
+      <Section title="This Mac" icon={<ShieldCheck size={16} />}>
         {GRANTS_LISTED.filter((g) => grants.asked.includes(g)).map((g) => (
           <GrantRow key={g} grant={g} grants={grants} pending={walk?.at === g && !grants.asksInApp(g)} walking={!!walk} />
         ))}
@@ -48,7 +55,12 @@ function GrantRow({ grant, grants, pending, walking }: { grant: Grant; grants: G
   };
   return (
     <Row
-      label={GRANT_WORDS[grant].word}
+      label={
+        <span className="flex items-center gap-2">
+          <span className="text-muted">{ICON[grant]}</span>
+          {GRANT_WORDS[grant].word}
+        </span>
+      }
       end={
         on ? (
           <span className="flex items-center gap-1 text-success">
@@ -72,7 +84,7 @@ function GrantRow({ grant, grants, pending, walking }: { grant: Grant; grants: G
         )
       }
     >
-      {/* eslint-disable-next-line handline/copy -- the owner-approved words */}
+      {}
       <span className="text-muted">{pending ? 'Turn on Handline Computer Use in System Settings' : GRANT_WORDS[grant].for}</span>
     </Row>
   );

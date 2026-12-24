@@ -46,7 +46,7 @@ function OpensOne({ task, className, label, children }: { task: number; classNam
 }
 
 /** A row per task: its state's square, number and title; a click opens it. */
-function TaskRows({ ids }: { ids: number[] }) {
+export function TaskRows({ ids }: { ids: number[] }) {
   const read = useTasks({ ids }).data?.items;
   return (
     <div className="flex max-h-80 flex-col overflow-y-auto">

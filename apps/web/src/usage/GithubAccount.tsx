@@ -1,8 +1,10 @@
-// The person's own GitHub: People's Your GitHub rows, one a device, and a device page's Connect GitHub.
+/* eslint-disable handline/copy -- the owner-approved Settings design's words */
+// The person's own GitHub: Account's Where agents push code rows, one a device, and a device page's Connect GitHub.
 import { useGithub, useRead, useWrite } from '@handline/app-data';
 import { useMe } from '@handline/app-react';
-import { Laptop, Trash2 } from 'lucide-react';
+import { GitBranch, Laptop, Trash2 } from 'lucide-react';
 import { useMachines } from '#src/connection/PlaceWord.tsx';
+import { Section } from '#src/settings/RegistryRow.tsx';
 import { GitHubMark } from '#src/settings/SignInButtons.tsx';
 import { Button } from '#src/ui/Button.tsx';
 import { confirmAt } from '#src/ui/confirmAt.tsx';
@@ -49,40 +51,47 @@ function GithubLine({ machine, name, login }: { machine: string; name: string; l
       run: () => disconnect.mutateAsync({ login: gh, machine }),
     });
   return (
-    <li className="flex items-center gap-3 border-b border-border py-2.5 text-sm">
-      <span className="size-4 shrink-0 text-muted">
-        <GitHubMark />
-      </span>
-      <span className={`w-48 shrink-0 truncate ${login ? 'text-fg' : 'text-muted'}`}>{login ?? '—'}</span>
-      <span className="flex min-w-0 items-center gap-1.5 truncate text-muted">
-        <Laptop size={14} className="shrink-0" />
-        {name}
+    <li className="flex items-center gap-3 py-2.5 pr-4 pl-11 text-sm">
+      <Laptop size={14} className="shrink-0 text-muted" />
+      <span className="flex min-w-0 flex-1 flex-col">
+        <span className="truncate text-fg">{name}</span>
+        <span className="truncate text-xs text-muted">{login ? 'Signed in' : "Not signed in · agents there can't push"}</span>
       </span>
       {login ? (
-        <Button size="sm" variant="ghost" className="text-danger" icon={<Trash2 />} onClick={(e) => remove(e.currentTarget, login)}>
-          Remove
+        <Button size="sm" variant="ghost" onClick={(e) => remove(e.currentTarget, login)}>
+          Sign out
         </Button>
       ) : (
-        <Button size="sm" icon={<GitHubMark />} busy={busy} onClick={() => void start()}>
-          Connect
+        <Button size="sm" busy={busy} onClick={() => void start()}>
+          Sign in
         </Button>
       )}
-      <span className="flex-1" />
     </li>
   );
 }
 
-/** People > Your GitHub: a row for each device of theirs, with the GitHub it is logged in to there. */
+/** Account > Where agents push code: a row for each device of theirs, with the GitHub it is logged in to there. */
 export function YourGithub() {
   const me = useMe();
   const nodes = (useRead('node.status', {}).data?.nodes ?? []).filter((n) => n.person === me);
   const machines = useMachines();
   const links = (useGithub().data?.connections ?? []).filter((c) => c.person === me);
   if (!nodes.length) return null;
+  const login = links[0]?.login;
   return (
-    <section className="flex flex-col gap-2 pt-8">
-      <h2 className="text-base font-semibold text-fg">Your GitHub</h2>
-      <ul className="border-t border-border">
+    <Section
+      title="Where agents push code"
+      icon={<GitBranch size={16} />}
+      about="Agents push branches and open pull requests with this sign-in. Each device signs in on its own."
+    >
+      <div className="flex items-center gap-2 px-4 py-3 text-sm font-medium text-fg">
+        <span className="size-4 shrink-0">
+          <GitHubMark />
+        </span>
+        GitHub
+        {login && <span className="font-normal text-muted">{login}</span>}
+      </div>
+      <ul className="divide-y divide-border border-t border-border">
         {nodes.map((n) => (
           <GithubLine
             key={n.id}
@@ -92,6 +101,6 @@ export function YourGithub() {
           />
         ))}
       </ul>
-    </section>
+    </Section>
   );
 }

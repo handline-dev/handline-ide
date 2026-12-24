@@ -39,11 +39,11 @@ export function Sandbox({ agent }: { agent: string }) {
         {on && !allowed.length && <span className="text-muted">Package registries only</span>}
       </Row>
       {allowed.length > 0 && (
-        <ul className={`-mx-2 flex flex-col border-t border-border ${on ? '' : 'opacity-60'}`}>
+        <ul className={`flex flex-col ${on ? '' : 'opacity-60'}`}>
           {allowed.map((a) => {
             const { icon: Icon, word } = KIND[a.kind];
             return (
-              <li key={a.line} className="flex items-center gap-3 border-t border-border px-2 py-2 first:border-t-0">
+              <li key={a.line} className="flex items-center gap-3 px-4 py-2">
                 <Icon size={14} className="shrink-0 text-muted" aria-hidden />
                 {a.kind === 'cert' ? (
                   <span className="min-w-0 truncate text-sm text-fg">{words(a)}</span>
