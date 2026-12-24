@@ -93,6 +93,16 @@ func proposalPropose(c *hlclient.Client, kind string, args []string) (int, bool)
 		return 1, true
 	}
 	c.NoteVerbChain([]string{"propose", kind})
+	if kind == "workspace" {
+		if got, err := c.Call("workspaces.list", nil); err == nil {
+			for _, w := range list(got, "workspaces") {
+				if str(w, "name") == p.pos[0] || str(w, "key") == p.pos[0] {
+					fmt.Printf("workspace %s exists: to give it a folder, `hl workspace add-folder %s <path>`; to add an agent, `hl propose add %s/<name> --why \"<why>\"`\n", p.pos[0], p.pos[0], p.pos[0])
+					return 1, true
+				}
+			}
+		}
+	}
 	hargs := map[string]any{"name": p.pos[0]}
 	params := map[string]any{"kind": wireKind(kind), "why": why, "args": hargs}
 	if want == 2 {

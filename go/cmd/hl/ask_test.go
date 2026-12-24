@@ -187,6 +187,7 @@ func TestRenameAndWorkspaceGoThroughTheDaemon(t *testing.T) {
 	}
 	want := []string{
 		`proposal.propose {"args":{"name":"a.one","to":"a.uno"},"kind":"rename","why":"w"}`,
+		`workspaces.list {}`,
 		`proposal.propose {"args":{"members":["sea","air"],"name":"zed","repo":"/r","repos":{"zed":"/r","zed/sea":"/s"}},"kind":"team","why":"w"}`,
 	}
 	if got := sent(calls()); !reflect.DeepEqual(got, want) {

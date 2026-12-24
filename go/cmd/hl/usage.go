@@ -104,9 +104,9 @@ var usages = map[string][2]string{
 	"launch":           {launchUsage, `hl launch shop/sea`},
 	"device":           {`hl device pair [--name N] | hl device join <link> | hl device leave | hl device update <device> | hl device rename <device> "<name>"`, `hl device rename dev_1a2b3c "Studio Mac"`},
 	"node":             {`hl node promote (run on one of the owner's machines that joined: it becomes the main computer)`, `hl node promote`},
-	"workspace":        {`hl workspace <new|rename|delete> ... (the founder's; an agent proposes one)`, `hl workspace new shop --folder ~/code/shop`},
+	"workspace":        {`hl workspace <new|rename|delete|add-folder|remove-folder|move> ... (an agent's change the owner must OK is a card: the call says "Waiting for the owner" and its card)`, `hl workspace new shop --folder ~/code/shop`},
 	"workspace new":    {`hl workspace new [<name>] [--folder PATH] (default: this folder's git checkout; no name: the folder's)`, `hl workspace new shop --folder ~/code/shop`},
-	"workspace rename": {`hl workspace rename <workspace> --to <new name>`, `hl workspace rename shop --to store`},
+	"workspace rename": {`hl workspace rename <workspace> <new name>`, `hl workspace rename shop store`},
 	"workspace delete": {`hl workspace delete <workspace> [--worktree save|force] (retires its agents, lead last; the project folder stays)`, `hl workspace delete shop --worktree save`},
 	"dev":              {`hl dev cluster up|down|status [--runners N] [--worktree PATH]`, `hl dev cluster up --runners 2`},
 	"dev cluster":      {`hl dev cluster up|down|status [--runners N] [--worktree PATH]`, `hl dev cluster up --runners 2`},
@@ -136,4 +136,10 @@ func usageOf(verb string, args []string) ([2]string, bool) {
 	}
 	u, ok := usages[verb]
 	return u, ok
+}
+
+// deskUsages are desk's two verbs that change a setting, which usageOf finds under their own names.
+var deskUsages = map[string][2]string{
+	"desk pin":   {`hl desk pin <desk> <agent|founder>`, `hl desk pin lead-3f9a2c founder`},
+	"desk unpin": {`hl desk unpin <desk>`, `hl desk unpin lead-3f9a2c`},
 }

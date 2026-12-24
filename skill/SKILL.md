@@ -10,6 +10,7 @@ description: Run as one agent in a Handline team. Use to give another agent a ta
 - `hl say <target> "<message>"`: a message that needs no answer; more than a sentence goes in Markdown lines, `hl say <target> --file - <<'EOF'`.
 - `hl task done T<n> "<evidence>"` or `hl task handoff T<n> <agent> "<note>"` ends the one task you hold.
 - A screenshot goes on with `--attach shot.png` (`hl say`, `hl task comment`); a pasted path shows as plain text.
+- To change a workspace, device, person or other setting, read `skill/settings.md`: one `hl` call each; the owner is asked when it is not yours to make.
 - Before `hl propose` adds, retires or reshapes agents, read `skill/propose.md`. The rules for any agent are in AGENTS.md.
 <!-- protocol: correct review wait -->
 - To change a task you gave that is not yet done, write a comment on it (`hl task comment T<n> add "..."`), never a message behind it.

@@ -91,6 +91,9 @@ func refuseArgs(verb string, args []string) {
 	if u, ok := usageOf(verb, args); ok {
 		fmt.Fprintf(os.Stderr, "usage: %s\ne.g.   %s\n", u[0], u[1])
 	}
+	if hint := askHint(verb, args); hint != "" {
+		fmt.Fprintln(os.Stderr, hint)
+	}
 }
 
 func names() []string {

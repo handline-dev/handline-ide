@@ -34,9 +34,6 @@ func device(c *hlclient.Client, args []string) (int, bool) {
 	if len(args) == 2 && args[0] == "update" {
 		return updateDevice(c, args[1]), true
 	}
-	if len(args) == 3 && args[0] == "rename" {
-		return renameDevice(c, args[1], args[2]), true
-	}
 	if len(args) == 1 && args[0] == "leave" {
 		return leaveMembership(c.Home), true
 	}

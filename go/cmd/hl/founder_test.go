@@ -34,7 +34,7 @@ func TestDevicePairGoesThroughTheDaemonAndNothingElseIsADeviceVerb(t *testing.T)
 	if code != 0 || out != "code: 123456   (one time, expires 2026-10-17T10:05:00Z)\nlink: http://mac.tail1.ts.net:7443/#pair=123456\n" {
 		t.Errorf("pair: %q %d", out, code)
 	}
-	for _, args := range [][]string{{"device", "list"}, {"device", "revoke", "dev_1"}, {"device", "pair", "--host", "1.2.3.4"}} {
+	for _, args := range [][]string{{"device", "list"}, {"device", "pair", "--host", "1.2.3.4"}} {
 		if _, _, code := r.run(nil, args...); code != 2 {
 			t.Errorf("%v: %d", args, code)
 		}
@@ -58,14 +58,14 @@ func TestDevicePairShowsTheDaemonsRefusal(t *testing.T) {
 func TestDeviceRenameGoesThroughTheDaemon(t *testing.T) {
 	r := founderRig(t)
 	calls := r.daemon(map[string]string{"device.rename": `{"accepted":true}`})
-	if out, _, code := r.run(nil, "device", "rename", "dev_1", "Studio Mac"); code != 0 || out != "renamed: dev_1 is Studio Mac\n" {
+	if out, _, code := r.run(nil, "device", "rename", "dev_1", "Studio Mac"); code != 0 || out != "Done\n" {
 		t.Errorf("rename: %q %d", out, code)
 	}
 	if got := sent(calls()); !reflect.DeepEqual(got, []string{`device.rename {"device":"dev_1","name":"Studio Mac"}`}) {
 		t.Fatalf("calls %v", got)
 	}
 	r.daemon(map[string]string{"device.rename": "error:Another device is called Studio Mac"})
-	if _, errs, code := r.run(nil, "device", "rename", "dev_2", "Studio Mac"); code != 1 || !strings.Contains(errs, "Another device is called Studio Mac") {
-		t.Fatalf("%q %d", errs, code)
+	if out, _, code := r.run(nil, "device", "rename", "dev_2", "Studio Mac"); code != 1 || !strings.Contains(out, "Another device is called Studio Mac") {
+		t.Fatalf("%q %d", out, code)
 	}
 }

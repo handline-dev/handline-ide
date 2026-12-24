@@ -32,6 +32,11 @@ def tables():
             subs.setdefault(verb, set()).add(sub)
         for alt in re.findall(r"[a-z-]+(?:\|[a-z-]+)+", form):
             subs.setdefault(verb, set()).update(alt.split("|"))
+    # The setting calls are a table in asks.go, wrapped in front of their noun's own command.
+    for noun, verb in re.findall(r'^\t\{noun: "([a-z]+)", verb: "([a-z-]+)"', read("go/cmd/hl/asks.go"), re.M):
+        verbs.add(noun)
+        if noun in subs:
+            subs[noun].add(verb)
     return verbs, subs
 
 
