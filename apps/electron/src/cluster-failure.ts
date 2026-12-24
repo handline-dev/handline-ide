@@ -13,6 +13,7 @@ export const clusterMessages = {
   unreachable: 'Main computer unavailable',
   invalidInvite: 'Invite no longer valid',
   alreadyJoined: 'Already in this cluster',
+  notALink: 'Not a connect link',
 };
 
 const reasons: Partial<Record<string, string>> = {
@@ -51,9 +52,10 @@ export function clusterFailure(error: unknown, fallback: string): string {
   if (Object.hasOwn(reasons, line)) return reasons[line] ?? fallback;
   if (line.startsWith('This Mac is already in ')) return clusterMessages.alreadyJoined;
   if (/^account server: invalid_invite \(\d{3}\)$/.test(line)) return clusterMessages.invalidInvite;
+  if (/^not a (?:pairing|invite) link|^(?:the|this) pairing link /.test(line)) return clusterMessages.notALink;
   if (
     lines.includes('join refused: the main computer does not answer') ||
-    /^(?:cannot reach the main computer (?:over the relay|at )|the cluster has no owner machine on the relay:)/.test(line)
+    /^(?:cannot reach the main computer|the cluster has no owner machine on the relay:)/.test(line)
   )
     return clusterMessages.unreachable;
   return fallback;

@@ -79,6 +79,11 @@ function LinkKind({ link }: { link: string }) {
 }
 
 const FAILED_LINE = "Couldn't add this Mac. The link may have expired."; // copy-ok: the agreed design's error line
+// What the shell says for a join that failed for another reason than an expired link (cluster-failure.ts), each with its own line.
+const FAILED_LINES: Record<string, string> = {
+  'Not a connect link': "That isn't a connect link.", // copy-ok: one line per failure, the agreed card
+  'Main computer unavailable': "Couldn't reach the other Mac.", // copy-ok: one line per failure, the agreed card
+};
 
 /** A join that failed: a soft red card above the buttons; Details shows the raw message. */
 function JoinError({ line, details }: { line: string; details: string }) {
@@ -165,7 +170,7 @@ function JoinFlow({ link: given, close }: { link: string; close: () => void }) {
                 />
               </span>
               <LinkKind link={link} />
-              {failure !== null && <JoinError line={FAILED_LINE} details={failure} />}
+              {failure !== null && <JoinError line={FAILED_LINES[failure] ?? FAILED_LINE} details={failure} />}
             </form>
           ),
           next: {
