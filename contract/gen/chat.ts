@@ -179,7 +179,7 @@ export type TranscriptItem = {
     id: string;
     started: Timestamp;
     handoff: string | null;
-    /** Why the conversation began. Words the daemon writes: `launch` (first start of a spawned agent), `start` (work arrived for a closed agent), `wake` (a closed agent woken), `restart`, `fresh close` (the old conversation was closed and not resumed; the one word with a space), `move` (to another account), `handoff` (folded into a handoff), and, where the daemon knows it, `context_full`, `settings_applied`, `crash_recovery`, `idle_close`. Open set: a client draws a word it does not know as text. Absent from a daemon that does not serve it. */
+    /** Why the conversation began. Words the daemon writes: `launch` (first start of a spawned agent), `start` (work arrived for a closed agent), `wake` (a closed agent woken), `restart`, `fresh close` (the old conversation was closed and not resumed; the one word with a space), `move` (to another account), `handoff` (folded into a handoff), `chat_continued` (the agent took over a chat of the person's), and, where the daemon knows it, `context_full`, `settings_applied`, `crash_recovery`, `idle_close`. Open set: a client draws a word it does not know as text. Absent from a daemon that does not serve it. */
     cause?: string;
     /** The session went on with the same conversation (a restart, not a new conversation). Absent means false. */
     resumed?: boolean;
@@ -189,6 +189,17 @@ export type TranscriptItem = {
     changed_lines?: LineChange[];
     /** On a resumed start (resumed true): the handoff note the agent wrote in the record its close took; null when the record holds none. Absent on a new conversation, whose handoff is in `handoff`, and from a daemon that does not serve it. */
     handoff_note?: string | null;
+    /** On a start whose cause is `chat_continued` (the agent took over one of the person's own chats, chats.continue): which chat. Absent on any other start, and when the daemon no longer holds the takeover's event. */
+    takeover?: {
+      /** The id of the chat taken over, as chats.list gives it. */
+      chat: string;
+      /** The tool the chat was had in: `claude` or `codex`; empty when the chat could not be read. */
+      tool: string;
+      /** The chat's title; empty when the chat could not be read. */
+      title: string;
+      /** A handoff note was written from the chat; false means the agent starts from the commands that read it. */
+      note: boolean;
+    };
   };
   /** For kind bash: a person's ! line as it ran, without the !. */
   command?: string;

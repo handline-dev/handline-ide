@@ -14,6 +14,7 @@ import (
 
 	"github.com/handline/handline/go/agentctl/delivery"
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/internal/chatcontinue"
 	"github.com/handline/handline/go/internal/cmdruns"
 	"github.com/handline/handline/go/internal/temps"
 	"github.com/handline/handline/go/internal/transcript"
@@ -403,23 +404,43 @@ func editNotes(p map[string]any) []string {
 // chatStarts are the session starts a chat marks, of the session_starts rows where says, oldest first: each that began a conversation, and
 // a resume that restarted it or changed its settings (a resume that only woke a closed session is no event in the chat).
 func chatStarts(db *sql.DB, where sqltext.SQL, args ...any) ([]row, error) {
-	return query(db, "SELECT id, agent, ts, session_id, cause, resumed, changed, changed_lines, text FROM session_starts WHERE (resumed = 0 OR cause IN ('restart', 'settings_applied', 'move') OR changed != '') AND "+where+" ORDER BY id", args...)
+	starts, err := query(db, "SELECT id, agent, ts, session_id, cause, resumed, changed, changed_lines, text FROM session_starts WHERE (resumed = 0 OR cause IN ('restart', 'settings_applied', 'move') OR changed != '') AND "+where+" ORDER BY id", args...)
+	if err != nil {
+		return nil, err
+	}
+	for _, s := range starts {
+		if s.str("cause") != chatcontinue.EventKind {
+			continue
+		}
+		// The takeover is the agent's newest chat_continued event at or before the start: the event is written before the restart that makes the start.
+		ev, err := queryOne(db, "SELECT payload FROM events WHERE agent = ? AND kind = ? AND ts <= ? ORDER BY id DESC LIMIT 1", s.str("agent"), chatcontinue.EventKind, s.i("ts"))
+		if err != nil {
+			return nil, err
+		}
+		if ev != nil {
+			s["takeover"] = decodeObject(ev.str("payload"))
+		}
+	}
+	return starts, nil
 }
 
 // sessionFields are what a chat says of a session start. A resume's line offers no handoff: it is the same conversation, not one started
 // from the note. It says instead what the agent wrote in the record its close took (handoff_note), null for nothing.
 func sessionFields(s row) map[string]any {
-	resumed, text := s.i("resumed") != 0, s.str("text")
+	resumed, started := s.i("resumed") != 0, s.str("text")
 	m := map[string]any{"cause": s.str("cause"), "handoff": nil, "resumed": resumed, "changed": s.str("changed")}
-	if !resumed && text != "" {
-		m["handoff"] = text
+	if !resumed && started != "" {
+		m["handoff"] = started
 	}
 	if resumed {
 		var note any
-		if n := handoff.NoteOf(text); n != "" {
+		if n := handoff.NoteOf(started); n != "" {
 			note = n
 		}
 		m["handoff_note"] = note
+	}
+	if p, ok := s["takeover"].(map[string]any); ok {
+		m["takeover"] = map[string]any{"chat": text(p["chat"]), "tool": text(p["tool"]), "title": text(p["title"]), "note": p["outcome"] == "note"}
 	}
 	var lines []any
 	if json.Unmarshal([]byte(s.str("changed_lines")), &lines) == nil && len(lines) > 0 {

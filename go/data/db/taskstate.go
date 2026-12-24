@@ -300,7 +300,7 @@ func WaitingTasks(q Q, agent string) ([]WaitingTask, error) {
 		}
 		var after int64
 		if !sent {
-			if after, err = ResetAfter(q, t.ID); err != nil {
+			if after, err = resetAfter(q, t.ID); err != nil {
 				return nil, err
 			}
 			delivered := false
@@ -321,8 +321,8 @@ func WaitingTasks(q Q, agent string) ([]WaitingTask, error) {
 	return out, nil
 }
 
-// ResetAfter is the highest request id a reset event on the task has covered.
-func ResetAfter(q Q, tid int64) (int64, error) {
+// resetAfter is the highest request id a reset event on the task has covered.
+func resetAfter(q Q, tid int64) (int64, error) {
 	args := make([]any, 0, len(resetEvents)+1)
 	for _, k := range resetEvents {
 		args = append(args, k)

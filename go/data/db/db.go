@@ -37,6 +37,12 @@ func AddEvent(q Q, agent, kind string, payload ...KV) (int64, error) {
 	return addEvent(q, agent, "", kind, "", 0, payload)
 }
 
+// DeleteEvent takes back the event id, one its writer made a moment ago and finds it was not to stand.
+func DeleteEvent(q Q, id int64) error {
+	_, err := q.Exec("DELETE FROM events WHERE id = ?", id)
+	return err
+}
+
 // AddEventFor is AddEvent with the account the event belongs to.
 func AddEventFor(q Q, agent, account, kind string, payload ...KV) (int64, error) {
 	return addEvent(q, agent, account, kind, "", 0, payload)

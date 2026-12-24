@@ -118,7 +118,7 @@ func TestWaitsAndTheCurrentTask(t *testing.T) {
 	if n, _ := NewestRequest(q); n != rid {
 		t.Fatal(n)
 	}
-	if n, _ := ResetAfter(q, cur); n != 0 {
+	if n, _ := resetAfter(q, cur); n != 0 {
 		t.Fatal(n)
 	}
 }

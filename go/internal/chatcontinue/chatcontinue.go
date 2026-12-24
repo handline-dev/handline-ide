@@ -19,7 +19,8 @@ import (
 )
 
 const (
-	// EventKind is the event a takeover leaves on the agent: {chat, outcome}, outcome being "note" or "fallback".
+	// EventKind is the event a takeover leaves on the agent: {chat, outcome, tool, title}, outcome being "note" or "fallback". It is also the
+	// cause the restart's session start is recorded with, which is how a chat finds the takeover it began with.
 	EventKind = "chat_continued"
 	// InputMax is the most of the chat the note is written from, in characters of its condensed form, newest pages first.
 	InputMax = 60000
@@ -106,12 +107,21 @@ func (e *Env) Continue(agent, id, machine string, person bool) (res Result, ok b
 		res.Said = "no note could be made (" + take.Why + "); it starts from the chat's read commands"
 	}
 	restart := func() (bool, string) {
+		// The event is written before the restart: the session it starts is recorded as soon as it is up, and the chat finds its takeover by
+		// the event's time. A refused restart takes it back.
+		evID, evErr := db.AddEvent(e.DB, agent, EventKind, db.KV{K: "chat", V: take.ID}, db.KV{K: "outcome", V: outcome},
+			db.KV{K: "tool", V: take.Tool}, db.KV{K: "title", V: take.Title})
+		if evErr != nil && e.Log != nil {
+			e.Log("  %s: the takeover of chat %s was not recorded: %v", agent, take.ID, evErr)
+		}
 		ok, said, err := e.Restart(agent, person)
 		if err == nil && ok {
-			if _, evErr := db.AddEvent(e.DB, agent, EventKind, db.KV{K: "chat", V: take.ID}, db.KV{K: "outcome", V: outcome}); evErr != nil && e.Log != nil {
-				e.Log("  %s: the takeover of chat %s was not recorded: %v", agent, take.ID, evErr)
-			}
 			return true, said
+		}
+		if evErr == nil {
+			if delErr := db.DeleteEvent(e.DB, evID); delErr != nil && e.Log != nil {
+				e.Log("  %s: the takeover of chat %s was not taken back: %v", agent, take.ID, delErr)
+			}
 		}
 		e.restore(agent, record, previous)
 		if err != nil {

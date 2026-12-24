@@ -55,8 +55,7 @@ func (p *Parts) continueChat(cfg Config, c controls, env *sessionrpc.Env) func(s
 				return folds.Model(person)
 			},
 			Restart: func(agent string, person bool) (bool, string, error) {
-				const fresh, force = true, true
-				return c.Restart(sessionrpc.Call{Person: person, By: call.By}, agent, fresh, force)
+				return c.lc.Manager.RestartAgent(agent, c.status(agent), lifecycle.RestartOpts{Fresh: true, Force: true, Person: person, By: call.By, Cause: chatcontinue.EventKind})
 			},
 			Later: func(fn func()) { go fn() }}
 		_, ok, said, err := take.Continue(agent, chat, machine, call.Person)
