@@ -6,7 +6,10 @@
 #   a push to main (not one that changes only the iPhone app, the site, docs, root notes, tests or Python dev tools) builds: the Nightly when the last one is 20 hours old, else the Canary, and not when the channel's last build already has that commit (a manual
 #   run always builds the channel and commit it names; GitHub's own cron never ran in this repository). A Canary younger than CANARY_GAP_SECONDS makes the
 #   push wait out the gap, then build the newest main. One run goes per channel and one waits, a newer push replacing the one waiting.
-#   stable  by hand: the newest Nightly's commit built again under the next N, with the highlights its text opens with:
+#   stable  the newest Nightly's commit built again under the next N. Only a Stable waits for the founder's approval (the stable-approval environment);
+#           the signing secrets are in mac-signing, which asks nobody. A push that cuts a Nightly starts one when the newest Stable is STABLE_EVERY_DAYS
+#           old or more and no open issue carries the label release-hold; it is cut from the Nightly before that one, which Macs have run for a day. Its
+#           highlights are the `Release-note: new:` lines since the last Stable. By hand, with the highlights typed instead:
 #           gh workflow run mac-release.yml -f channel=stable -f highlights="$(cat <file, one per line>)"
 name: mac-release
 
@@ -42,7 +45,7 @@ on:
         description: Commit on main to build for canary or nightly (default main)
         default: main
       highlights:
-        description: What a Stable is about, one highlight per line (required for stable)
+        description: What a Stable is about, one highlight per line (default for stable - the new lines of its release notes)
 
 concurrency:
   group: mac-release-${{ inputs.channel || 'canary' }}
@@ -52,6 +55,7 @@ env:
   KEEP_CANARY: 20
   CANARY_GAP_SECONDS: 3600
   KEEP_NIGHTLY: 30
+  STABLE_EVERY_DAYS: 7
 
 permissions:
   contents: read
@@ -62,6 +66,8 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write # the version's tag is made here, so two channels building at once never take the same number
+      actions: write # a push that cuts a Nightly starts the Stable that is due
+      issues: read # the release-hold label
     outputs:
       build: ${{ steps.p.outputs.build }}
       channel: ${{ steps.p.outputs.channel }}
@@ -73,7 +79,6 @@ jobs:
         name: Pick the channel, and build only when the pushed commit is not the channel's last build (a manual run always builds)
         env:
           GH_TOKEN: ${{ github.token }}
-          HIGHLIGHTS: ${{ inputs.highlights }}
           BUILD_CHANNEL: ${{ inputs.channel }}
           BUILD_REF: ${{ inputs.ref }}
           REQUIRE_SIGNING: ${{ github.repository == 'handline-dev/handline-ide' }}
@@ -112,7 +117,6 @@ jobs:
           top="$(git ls-remote --tags "https://github.com/$R" 'v0.1.*' | sed -n 's|.*refs/tags/v0\.1\.\([0-9][0-9]*\)$|\1|p' | sort -n | tail -1)"
           version="0.1.$(( ${top:-0} + 1 ))"
           if [ "$channel" = stable ]; then
-            [ -n "${HIGHLIGHTS//[[:space:]]/}" ] || { echo "a Stable needs its highlights: -f highlights=<one per line>"; exit 1; }
             ref="$(commit_of "$(newest nightly | cut -d' ' -f1)")"
             [ -n "$ref" ] || { echo "there is no Nightly to make Stable from"; exit 1; }
           elif [ "${{ github.event_name }}" = push ]; then
@@ -137,9 +141,30 @@ jobs:
             done
           fi
           { echo "build=$build"; echo "channel=$channel"; echo "ref=$ref"; echo "version=$version"; echo "prev=$prev"; } >> "$GITHUB_OUTPUT"
-  app:
+          # A Nightly being cut on a push: a Stable is due when the newest one is STABLE_EVERY_DAYS old or more (or there is none), nothing holds it,
+          # and no manual run is waiting or running already (the Stable waits for the founder, and a later Nightly must not start another).
+          # It is cut from the newest published Nightly, which is still the one before this one.
+          if [ "$build" = true ] && [ "$channel" = nightly ] && [ "${{ github.event_name }}" = push ]; then
+            stable="$(newest stable | cut -d' ' -f2)"
+            if [ -z "$stable" ] || [ $(( $(date +%s) - $(date -d "$stable" +%s) )) -ge $(( STABLE_EVERY_DAYS * 86400 )) ]; then
+              held="$(gh issue list --repo "$R" --label release-hold --state open --json number -q length)"
+              open="$(gh run list --repo "$R" --workflow mac-release.yml --event workflow_dispatch --limit 20 --json status -q '[.[]|select(.status != "completed")]|length')"
+              if [ "${held:-0}" -eq 0 ] && [ "${open:-0}" -eq 0 ] && [ -n "$(newest nightly)" ]; then
+                gh workflow run mac-release.yml --repo "$R" --ref main -f channel=stable
+              else echo "a Stable is due, but held ($held open release-hold issues) or one is under way ($open manual runs)"; fi
+            fi
+          fi
+  # Only a Stable waits for the founder: this job holds no secret and its environment asks him; the signing secrets stay in mac-signing, which asks nobody.
+  approve:
     needs: plan
-    if: needs.plan.outputs.build == 'true'
+    if: needs.plan.outputs.build == 'true' && needs.plan.outputs.channel == 'stable'
+    environment: stable-approval
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "Stable ${{ needs.plan.outputs.version }} approved"
+  app:
+    needs: [plan, approve]
+    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.build == 'true' && (needs.approve.result == 'success' || needs.approve.result == 'skipped') }}
     environment: mac-signing
     # macos-latest, not a pinned image: macos-15 arm64 capacity was short, so runs waited and were cancelled.
     runs-on: macos-latest
@@ -175,6 +200,11 @@ jobs:
             range="$prev..HEAD"
             # By commit: a tag goes with its release when that is pruned.
             built="$built · follows [${PREV#v}]($repo/releases/tag/$PREV) · [Changes since ${PREV#v}]($repo/compare/$prev...$head)"
+          fi
+          if [ "$CHANNEL" = stable ] && [ -z "${HIGHLIGHTS//[[:space:]]/}" ]; then
+            # Not typed: the new things of the range, once each, the first eight.
+            HIGHLIGHTS="$(git log --format=%B "$range" | sed -n 's/^[Rr]elease-note:[[:space:]]*new:[[:space:]]*//p' | awk '!seen[$0]++' | head -8)"
+            [ -n "$HIGHLIGHTS" ] || HIGHLIGHTS="Fixes and improvements since ${PREV#v}"
           fi
           if [ "$CHANNEL" = stable ]; then notes="$(tools/release_notes.py --repo "$repo" --stable "${PREV#v}" "$range" <<< "$HIGHLIGHTS")"
           else notes="$(tools/release_notes.py --repo "$repo" "$range")"; fi
@@ -368,3 +398,18 @@ jobs:
           n="$(gh issue list --state open --search "\"$title\" in:title" --json number,title -q "[.[]|select(.title==\"$title\")][0].number // empty")"
           body="The Mac build failed on $GITHUB_REF_NAME ($GITHUB_EVENT_NAME): $RUN"
           if [ -n "$n" ]; then gh issue comment "$n" --body "$body"; else gh issue create --title "$title" --body "$body"; fi
+  # A build that published nothing frees its number: the tag the plan job made goes, unless a release was made at it before the run failed.
+  free-number:
+    needs: [plan, approve, app]
+    if: ${{ always() && needs.plan.result == 'success' && needs.plan.outputs.build == 'true' && needs.app.result != 'success' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.plan.outputs.version }}
+        run: |
+          R="$GITHUB_REPOSITORY"
+          if gh release view "v$VERSION" --repo "$R" >/dev/null 2>&1; then echo "v$VERSION has a release: its tag stays"; exit 0; fi
+          gh api -X DELETE "repos/$R/git/refs/tags/v$VERSION"
