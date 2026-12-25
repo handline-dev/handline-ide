@@ -19,9 +19,11 @@ func tempAtWork(tid sqltext.SQL) sqltext.SQL {
 }
 
 // seatAsked is the person comments told to agent ?1 since it last hired a temp for their task, on tasks a temp of ?1 is at work on, each
-// the newest such on its task, with no comment of ?1 on that task after it.
-var seatAsked = "SELECT m.task_id, m.id FROM task_comments m JOIN comment_tells c ON c.comment_id = m.id AND c.reader = ?1 " +
-	"WHERE m.author GLOB 'p[0-9]*' AND " + tempAtWork("m.task_id") + " " +
+// the newest such on its task, with no comment of ?1 on that task after it. It starts from the temps' tasks (CROSS JOIN keeps SQLite to
+// that order): every agent has few, and from the comments it read each one a person ever wrote and the agent's hires for each.
+const seatAsked sqltext.SQL = "SELECT m.task_id, m.id FROM (SELECT DISTINCT s.hired_for AS task_id FROM agents s WHERE s.hired_from = ?1) t " +
+	"CROSS JOIN task_comments m ON m.task_id = t.task_id JOIN comment_tells c ON c.comment_id = m.id AND c.reader = ?1 " +
+	"WHERE m.author GLOB 'p[0-9]*' " +
 	"AND m.created_at >= (SELECT MAX(e.ts) FROM events e WHERE e.agent = ?1 AND e.kind = '" + HiredEventKind + "' " +
 	"AND CASE WHEN json_valid(e.payload) THEN json_extract(e.payload, '$.task_id') END = m.task_id) " +
 	"AND m.id = (SELECT MAX(n.id) FROM task_comments n JOIN comment_tells d ON d.comment_id = n.id AND d.reader = ?1 " +
@@ -35,11 +37,13 @@ func SeatAskOpen(q Q, agent string, tid int64) (bool, error) {
 	return n > 0, err
 }
 
+const unansweredSeatAskSQL = "SELECT task_id, id FROM (" + seatAsked + ") w WHERE NOT EXISTS (SELECT 1 FROM events e WHERE e.dedup_key = ?2 || w.id) " +
+	"ORDER BY id DESC LIMIT 1"
+
 // UnansweredSeatAsk is the newest person comment waiting for agent's answer on a task its temp is at work on, whose events carry no
 // dedup key prefix||comment yet: its task and comment, 0 and 0 for none.
 func UnansweredSeatAsk(q Q, agent, prefix string) (tid, mid int64, err error) {
-	err = q.QueryRow(string("SELECT task_id, id FROM ("+seatAsked+") w WHERE NOT EXISTS (SELECT 1 FROM events e WHERE e.dedup_key = ?2 || w.id) "+
-		"ORDER BY id DESC LIMIT 1"), agent, prefix).Scan(&tid, &mid)
+	err = q.QueryRow(string(unansweredSeatAskSQL), agent, prefix).Scan(&tid, &mid)
 	if errors.Is(err, sql.ErrNoRows) {
 		return 0, 0, nil
 	}
