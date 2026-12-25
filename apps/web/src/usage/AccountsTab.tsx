@@ -328,6 +328,12 @@ export function Login({
     );
   return (
     <div className="flex flex-wrap items-center gap-2 text-sm">
+      {a.login_state === 'needs_login' && (
+        <span className="flex items-center gap-1.5 text-fg">
+          <span aria-hidden className="size-1.5 rounded-full bg-warning" />
+          Logged out
+        </span>
+      )}
       <Button busy={login.isPending} onClick={() => login.mutate({ account: a.name })}>
         {a.login_state === 'ok' ? 'Log in again' : 'Log in'}
       </Button>

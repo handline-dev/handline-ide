@@ -68,35 +68,24 @@ export function AccountFacts({
     onRename?.();
   };
   return (
-    <div
-      className={`group/account flex min-w-0 flex-1 flex-col gap-3 @md:flex-row @md:items-center @md:gap-6 ${a.paused ? 'opacity-60' : ''}`}
-    >
+    <div className={`group/account flex min-w-0 flex-1 flex-col gap-3 @md:flex-row @md:items-center @md:gap-6 `}>
       <div className="flex min-w-0 flex-col @md:w-40 @md:shrink-0 @4xl:w-48">
-        <span className="flex items-center gap-1.5 text-sm font-medium text-fg">
+        <span className="flex items-start gap-1.5 text-sm font-medium text-fg">
           {!grouped && (
-            <span title={look.name}>
+            <span title={look.name} className="mt-0.5 shrink-0">
               <ToolMark vendor={a.vendor} />
             </span>
           )}
-          <span className="truncate">{a.label}</span>
-          {onRename && (
-            <IconButton
-              label={`Rename ${a.label}`}
-              size="sm"
-              className="opacity-0 group-hover/account:opacity-100 focus-visible:opacity-100"
-              onClick={rename}
-            >
-              <Pencil size={12} />
-            </IconButton>
-          )}
-          {plan && <span className="shrink-0 rounded border border-border px-1 text-xs font-normal text-muted capitalize">{plan}</span>}
-          {bars && credits?.chip && (
-            <span title={credits.text} className="shrink-0 rounded bg-warning/15 px-1 text-xs font-normal text-warning-text tabular-nums">
-              {credits.chip}
-            </span>
-          )}
-          {out && <span className="shrink-0 rounded-full bg-warning/15 px-2 text-xs font-normal text-warning-text">Logged out</span>}
-          {a.paused && <span className="shrink-0 rounded-full bg-fg px-2 text-xs font-normal text-bg">Paused</span>}
+          <span className="min-w-0 break-words">
+            {a.label}
+            {onRename && (
+              <span className="ml-1 hidden align-middle group-hover/account:inline-flex focus-within:inline-flex">
+                <IconButton label={`Rename ${a.label}`} size="sm" onClick={rename}>
+                  <Pencil size={12} />
+                </IconButton>
+              </span>
+            )}
+          </span>
         </span>
         {bars && (
           <span className="flex min-w-0 gap-1 text-xs text-muted">
@@ -104,7 +93,17 @@ export function AccountFacts({
             {ends && <span className="shrink-0">{`${a.email ? '· ' : ''}ends ${ends}`}</span>}
           </span>
         )}
-        {bars && chips && <MachineChips ids={a.machines ?? []} />}
+        {(plan || (bars && credits?.chip) || (bars && chips && (a.machines ?? []).length > 0)) && (
+          <span className="mt-1 flex min-w-0 flex-wrap items-center gap-1">
+            {plan && <span className="shrink-0 rounded border border-border px-1 text-xs font-normal text-muted capitalize">{plan}</span>}
+            {bars && credits?.chip && (
+              <span title={credits.text} className="shrink-0 rounded bg-warning/15 px-1 text-xs font-normal text-warning-text tabular-nums">
+                {credits.chip}
+              </span>
+            )}
+            {bars && chips && <MachineChips ids={a.machines ?? []} bare />}
+          </span>
+        )}
         {note}
       </div>
       {/* One grid for every row, whatever it holds, so the columns line up from row to row. */}
@@ -175,10 +174,28 @@ function AgentsBar({ account: a, held }: { account: Account; held: boolean }) {
           )}
         </span>
         {a.agents.length > 0 && (
-          <span className="truncate whitespace-nowrap text-fg tabular-nums">{a.paused ? 'moves next turn' : `${working} working`}</span>
+          <span className="truncate whitespace-nowrap text-fg tabular-nums">{a.paused ? <PausedMark /> : `${working} working`}</span>
         )}
       </div>
-      {a.agents.length ? <AgentStack ordered={ordered} /> : <span className="text-xs text-muted">{a.paused ? 'paused' : 'No agents'}</span>}
+      {a.agents.length ? (
+        <AgentStack ordered={ordered} />
+      ) : a.paused ? (
+        <span className="flex items-center gap-1.5 text-xs text-fg">
+          <span aria-hidden className="size-1.5 rounded-full bg-muted" />
+          Paused
+        </span>
+      ) : (
+        <span className="text-xs text-muted">No agents</span>
+      )}
     </div>
+  );
+}
+
+function PausedMark() {
+  return (
+    <span className="inline-flex items-center gap-1.5 text-xs text-fg">
+      <span aria-hidden className="size-1.5 rounded-full bg-muted" />
+      Paused
+    </span>
   );
 }

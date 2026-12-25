@@ -4,15 +4,15 @@ import type { MouseEvent } from 'react';
 import { useMachines } from '#src/connection/PlaceWord.tsx';
 import { openSettings } from '#src/settings/open.ts';
 
-export function MachineChips({ ids }: { ids: readonly string[] }) {
+export function MachineChips({ ids, bare }: { ids: readonly string[]; bare?: boolean }) {
   const m = useMachines();
   if (!m.many || !ids.length) return null;
   const go = (e: MouseEvent, id: string) => {
     e.stopPropagation();
     openSettings({ section: 'devices', device: id });
   };
-  return (
-    <span className="mt-1 flex min-w-0 flex-wrap items-center gap-1">
+  const chips = (
+    <>
       {ids.map((id) => (
         <button
           key={id}
@@ -24,6 +24,7 @@ export function MachineChips({ ids }: { ids: readonly string[] }) {
           <span className="truncate">{m.name(id)}</span>
         </button>
       ))}
-    </span>
+    </>
   );
+  return bare ? chips : <span className="mt-1 flex min-w-0 flex-wrap items-center gap-1">{chips}</span>;
 }

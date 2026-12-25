@@ -164,7 +164,7 @@ function AccountRows({ marked, word }: { marked: string | null; word?: ReactNode
                     note={<NotPicked why={notPicked.get(a.name)} needsLogin={a.login_state === 'needs_login'} />}
                   />
                 </div>
-                <div className="absolute top-3 right-0 flex @md:static">
+                <div className="absolute top-3 right-0 flex justify-end @md:static @md:min-w-26">
                   {word}
                   {a.login_state === 'needs_login' ? (
                     <Login account={a} bare />
