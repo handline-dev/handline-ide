@@ -2,6 +2,18 @@
 
 **Build your company out of agents.**
 
+Handline is a Mac app that runs your Claude Code and Codex agents as one team. Drop in now and then
+and make the calls. It keeps working while you're away, and a correction given once reaches every
+agent.
+
+**[Download for Mac](https://handline.dev)** (Apple silicon and Intel) · [Start guide](https://handline.dev/start) · [All builds](https://github.com/handline-dev/handline-ide/releases)
+
+- Free software. It runs Claude Code or Codex on your own plan and sells no model usage.
+- One computer needs no Handline account.
+- Something broke? Tell us in [Issues](https://github.com/handline-dev/handline-ide/issues).
+
+<a href="https://handline.dev"><img src="https://handline.dev/town-poster.jpg" width="720" alt="The Town, an office where each agent has a desk, beside the lead's chat: asked to add Apple Pay to checkout, the lead splits the work three ways and reports it ready for review"></a>
+
 A founder hires people to get time back. One person can make only so many good decisions in a day,
 and a company exists so that most of the work, and most of the small decisions, happen without them.
 
@@ -92,7 +104,7 @@ waits on you.
 - The Town: every agent at its desk, so you see who is working and who waits for you.
 - Orders by pointing at the screen, and the result reviewed inside the task.
 - What you tell an agent about how you work, kept and given to every agent at its next start.
-- New work held while the computer is short of memory, with what is slowing it down shown.
+- New agent starts held while a computer is at the CPU limit you set, with its CPU and memory use shown.
 - An agent done with a long conversation starts fresh from a short note of where it was.
 - Command windows in the same app, next to the agents.
 - Several computers joined into one, with the work spread across them.
