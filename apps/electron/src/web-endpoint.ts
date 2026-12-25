@@ -48,8 +48,8 @@ const DOMAINS = new Set([
   'Inspector',
   'Network',
 ]);
-/** Methods of those domains that still reach past the page: cookies of any site, the shared cache, a fetch with the session's
- * credentials, downloads into any folder, closing or raising the tab. */
+/** Methods of those domains that still reach past the page: cookies and kept sessions of any site, the shared cache, a fetch with the
+ * session's credentials, request interception, downloads into any folder, closing or raising the tab; under their old names too. */
 const REFUSED_METHODS = new Set([
   'Network.getCookies',
   'Network.getAllCookies',
@@ -60,10 +60,16 @@ const REFUSED_METHODS = new Set([
   'Network.clearBrowserCache',
   'Network.loadNetworkResource',
   'Network.setCookieControls',
+  'Network.setRequestInterception', // its events carry the raw Set-Cookie headers, as the held ones do
+  'Network.enableDeviceBoundSessions',
+  'Network.deleteDeviceBoundSession',
+  'Page.getCookies',
+  'Page.deleteCookie',
   'Page.close',
   'Page.crash',
   'Page.setDownloadBehavior',
   'Page.bringToFront',
+  'Page.addScriptToEvaluateOnLoad', // the old name of ADD_SCRIPT: its scripts would stay when the agent lets the page go
   'Input.imeSetComposition', // would break off the letters the person composes in the page
 ]);
 /** Events not passed on: the raw Cookie and Set-Cookie headers, HttpOnly ones included, and the frames web-frame.ts attaches to. */

@@ -165,6 +165,12 @@ test('the page is driven over its websocket; what reaches past it is refused and
     'DOMStorage.getDOMStorageItems',
     'Page.close',
     'Input.imeSetComposition',
+    'Page.getCookies',
+    'Page.deleteCookie',
+    'Network.setRequestInterception',
+    'Network.enableDeviceBoundSessions',
+    'Network.deleteDeviceBoundSession',
+    'Page.addScriptToEvaluateOnLoad',
   ])
     assert.match((await c.call(m)).error?.message ?? '', /reaches past this page/, m);
   assert.match((await c.call('Page.navigate', { url: 'file:///etc/passwd' })).error?.message ?? '', /http\(s\) addresses only/);
