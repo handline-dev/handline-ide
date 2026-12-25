@@ -17,7 +17,7 @@ Each move is one row of `actions` (kind `move`, subject the workspace's key), wr
 | `failed` | It stopped, `said` says why as the person reads it. `made_on_target` is what is still to take away. |
 | `cancelled` | The owner cancelled it (`hl workspace cancel-move`, `workspace.move.cancel`) before the commit. What it made on the target is taken away, as for `failed`. |
 
-`workspaces.list` carries the last row of a workspace that is not dismissed as `last_action`.
+`workspaces.list` carries the last row of a workspace that is not dismissed as `last_action`; `action.dismiss` hides a finished one.
 
 ## Stages
 
@@ -46,9 +46,30 @@ worktree is staged beside the path it is made at, on that path's volume.
 - After the commit the sweep removes `old_copy` from the old machine except `old_keep`, once the workspace is not on that machine. A
   project moved back keeps its copy. A new move into a machine first removes the old copies it left there.
 
-## Not built yet
+## The call, the board and the hold
 
-The stage board and the placement hold are still in memory (a restart forgets them); `workspace.move` answers when the move ends, not
-at once, and a resend does not return the row; "on the master" is still written two ways in `workspaces.machine`; a runner does not
-reap staging folders no row names; a failed move's refusals before the first stage are not stored; there is no call to dismiss a
-`last_action`.
+`workspace.move` begins the move and answers at once with its row (`action`, as `last_action` has it); the move runs on in the
+daemon. A resend of the same `request_id` answers that row and begins nothing. A refusal before the first stage (a machine Off or
+offline, the target on another version, the target already the machine, no folder) is stored on a row that has failed, with its reason
+in `said`, and is answered like any row; an unknown workspace or machine, or a workspace that moves already, has no row and is the error
+alone. `wait: true` answers once the move has ended instead, as the call once did (the app's Move window asks for it until it follows the
+row). `hl workspace move` reads the row until it ends.
+
+What a move is, and at which stage and since when, is its running row (`stage`, `stage_at`): `workspaces.list` `moving` and the refusal
+of a folder change or a delete while it moves read the row. The counts (bytes carried, worktrees made, who is still in a turn) are the
+daemon process's own, only for the stage it has counted, and 0 otherwise. Nothing of a move outlives its process: a running row with no
+mover in this process is ended by the first sweep, so there is no hold to rebuild at start-up (the placement hold is in memory, and
+empty then).
+
+## Temporary folders
+
+A move's temporary folders (`.<name>.moving-<pid>-*` where the target stages what arrives, `.<name>.clone-<pid>-*` where git clones,
+`handline-move-<pid>-*` for the bundles) carry the pid of the process that made them. The sweep asks every machine that is up, at most
+every stream idle time, to remove those that are older than that and whose process is gone (`reap`). It looks beside the project paths
+of the workspaces that do not move now and beside what moves made or left; what a running move names is left alone, as is any whose
+process is alive.
+
+## One form for the master
+
+`workspaces.machine` is always a node id. A workspace made before the machine was set, which its readers took to be on the main
+computer, was given that computer's node id by a migration, and nothing reads it as empty any more.

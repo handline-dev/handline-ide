@@ -41,6 +41,8 @@ type machine struct {
 	seen  []string
 	// onOp, when set, is called as op begins, before it answers.
 	onOp map[string]func()
+	// reaped is the folders the last reap was given.
+	reaped []string
 }
 
 func (f *machine) Name() string { return f.name }
@@ -71,6 +73,9 @@ func (f *machine) Project(op string, p map[string]any, _ time.Duration) (map[str
 		return map[string]any{"bytes": 3, "manifest": man}, nil
 	case "status":
 		return map[string]any{"made": 0, "placing": false}, nil
+	case "reap":
+		f.reaped, _ = p["dirs"].([]string)
+		return map[string]any{"removed": []any{}}, nil
 	case "have":
 		return map[string]any{"have": map[string][]string{"/w/shop": {"abc"}}}, nil
 	case "read":

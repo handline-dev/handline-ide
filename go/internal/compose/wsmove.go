@@ -2,9 +2,13 @@ package compose
 
 import (
 	"context"
+	"database/sql"
+	"errors"
+	"strconv"
 	"strings"
 	"time"
 
+	"github.com/handline/handline/go/data/actions"
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/team"
 
@@ -12,6 +16,7 @@ import (
 	"github.com/handline/handline/go/internal/nodes"
 	"github.com/handline/handline/go/internal/projectdir"
 	"github.com/handline/handline/go/internal/wsmove"
+	"github.com/handline/handline/go/protocol/rpc"
 )
 
 // wsHolder is the placer's hold on a workspace's agents (placement.Placer.Hold).
@@ -59,13 +64,46 @@ func (p *Parts) wsMover(cfg Config) *wsmove.Mover {
 	return p.mover
 }
 
-// moveWorkspace is workspace.move's port; nil when nothing can be moved.
-func (p *Parts) moveWorkspace(cfg Config) func(ws, machine string) (string, error) {
+// startMove is workspace.move's port; nil when nothing can be moved.
+func (p *Parts) startMove(cfg Config) func(ws, machine, requestID string) (map[string]any, func() (string, error), error) {
 	m := p.wsMover(cfg)
 	if m == nil {
 		return nil
 	}
-	return m.Move
+	return func(ws, machine, requestID string) (map[string]any, func() (string, error), error) {
+		row, ended, err := m.Start(ws, machine, requestID)
+		if row.ID == 0 {
+			return nil, nil, err
+		}
+		var end func() (string, error)
+		if ended != nil {
+			end = func() (string, error) { done := <-ended; return done.Said, done.Err }
+		}
+		return row.Listed(), end, err
+	}
+}
+
+// dismissAction is action.dismiss's port: a finished action is hidden from the screen that shows its subject.
+func (p *Parts) dismissAction(cfg Config) func(id int64) error {
+	return func(id int64) error {
+		row, err := actions.Get(p.db, id)
+		if errors.Is(err, sql.ErrNoRows) {
+			nf := rpc.NotFoundError("no action " + strconv.FormatInt(id, 10))
+			nf.Data = map[string]any{"what": "action", "name": strconv.FormatInt(id, 10)}
+			return nf
+		}
+		if err != nil {
+			return err
+		}
+		if row.State == actions.Running {
+			return rpc.Refused("The action is still running: it can be hidden once it has ended.", "state", "")
+		}
+		now := time.Now
+		if cfg.Now != nil {
+			now = cfg.Now
+		}
+		return actions.Dismiss(p.db, id, now().Unix())
+	}
 }
 
 // here is the master's own machine as a move reaches it.
@@ -96,14 +134,14 @@ const originsEvery = 5 * 60
 
 // keepOwnOrigins keeps what each folder of the workspaces on this machine (self) is cloned from and how many of its branches are only here.
 func keepOwnOrigins(q db.Q, self string) error {
-	folders, err := team.FoldersOn(q, self, team.MastersOwn)
+	folders, err := team.FoldersOn(q, self)
 	if err != nil || len(folders) == 0 {
 		return err
 	}
-	if err := team.KeepOrigins(q, self, team.MastersOwn, projectdir.Origins(folders)); err != nil {
+	if err := team.KeepOrigins(q, self, projectdir.Origins(folders)); err != nil {
 		return err
 	}
-	return team.KeepUnpushed(q, self, team.MastersOwn, projectdir.UnpushedOf(folders))
+	return team.KeepUnpushed(q, self, projectdir.UnpushedOf(folders))
 }
 
 // cancelWorkspaceMove is workspace.move.cancel's port; nil when nothing can be moved.

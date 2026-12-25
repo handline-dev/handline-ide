@@ -10,7 +10,7 @@ import (
 	"github.com/handline/handline/go/kit/sqltext"
 )
 
-// MovingWorkspace is a workspace as a move to another machine reads it: its machine ("" for none named) and its folders' columns.
+// MovingWorkspace is a workspace as a move to another machine reads it: its machine and its folders' columns.
 type MovingWorkspace struct {
 	ID                   int64
 	Name, Machine        string
@@ -68,7 +68,7 @@ func NodeOn(q db.Q, node string) (on, found bool, err error) {
 	return on, err == nil, err
 }
 
-// WorkspacesOn is how many workspaces name machine node; the master's own also holds those that name none, which this does not count.
+// WorkspacesOn is how many workspaces are on machine node.
 func WorkspacesOn(q db.Q, node string) (int, error) {
 	var n int
 	err := q.QueryRow("SELECT COUNT(*) FROM workspaces WHERE machine = ?", node).Scan(&n)
@@ -81,9 +81,29 @@ type HeldWorkspace struct {
 	Machine string
 }
 
-// HeldWorkspaces is each workspace and its machine, self for one with none named.
-func HeldWorkspaces(q db.Q, self string) ([]HeldWorkspace, error) {
-	return db.Collect[HeldWorkspace](q.Query("SELECT id, COALESCE(NULLIF(machine, ''), ?) FROM workspaces ORDER BY id", self))(func(rs *sql.Rows) (w HeldWorkspace, err error) {
+// HeldWorkspaces is each workspace and its machine.
+func HeldWorkspaces(q db.Q) ([]HeldWorkspace, error) {
+	return db.Collect[HeldWorkspace](q.Query("SELECT id, COALESCE(machine, '') FROM workspaces ORDER BY id"))(func(rs *sql.Rows) (w HeldWorkspace, err error) {
 		return w, rs.Scan(&w.ID, &w.Machine)
+	})
+}
+
+// FolderRow is a workspace's id and its folders' columns.
+type FolderRow struct {
+	ID                   int64
+	Folder, AddedFolders string
+}
+
+// FolderColumns are every workspace's folders' columns, whatever machine it is on.
+func FolderColumns(q db.Q) ([]FolderRow, error) {
+	return db.Collect[FolderRow](q.Query("SELECT id, folder, added_folders FROM workspaces ORDER BY id"))(func(rs *sql.Rows) (w FolderRow, err error) {
+		return w, rs.Scan(&w.ID, &w.Folder, &w.AddedFolders)
+	})
+}
+
+// NodeIDs are the node ids of the machines of the cluster.
+func NodeIDs(q db.Q) ([]string, error) {
+	return db.Collect[string](q.Query("SELECT id FROM nodes ORDER BY id"))(func(rs *sql.Rows) (id string, err error) {
+		return id, rs.Scan(&id)
 	})
 }

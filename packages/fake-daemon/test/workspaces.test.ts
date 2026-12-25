@@ -419,7 +419,7 @@ test('workspace.move: an unknown machine is not_found; a target on another versi
   daemon.admin.lend({ id: 'd-air', name: 'Air', kind: 'mac', on: false });
   daemon.admin.lend({ id: 'd-studio', name: 'Studio', kind: 'mac', on: true, connected: false });
   const move = (workspace: string, machine: string) =>
-    client.call('workspace.move', { workspace, machine, request_id: `mv-${workspace}-${machine}` });
+    client.call('workspace.move', { workspace, machine, wait: true, request_id: `mv-${workspace}-${machine}` });
   const why = (reason: string) => (e: RpcError) => e.code === 'refused' && e.gate === 'state' && e.message === reason;
   await assert.rejects(
     move('handline', 'n-nope'),
@@ -481,7 +481,7 @@ test('workspace.move off a machine offline over a minute takes it from its remot
   daemon.admin.lend({ id: 'd-mba', name: 'MacBook Air', kind: 'mac', on: true, connected: false, lent: { online: false, last_seen: ago } });
   daemon.admin.lend({ id: 'd-studio', name: 'Studio', kind: 'mac', on: true, connected: false });
   const move = (workspace: string, machine: string, n: string) =>
-    client.call('workspace.move', { workspace, machine, request_id: `mo-${n}` });
+    client.call('workspace.move', { workspace, machine, wait: true, request_id: `mo-${n}` });
   daemon.spaces.putOn('handline', 'n-d-mba');
   await assert.rejects(
     move('handline', 'n-d-studio', '1'),

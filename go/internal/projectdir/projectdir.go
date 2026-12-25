@@ -211,7 +211,7 @@ func Clone(ctx context.Context, src, path string) error {
 	}
 	// git clones into a folder of its own beside path, renamed to path when done: a failure removes only that, and a rename onto a
 	// folder another call filled meanwhile fails instead of mixing the two.
-	tmp, err := os.MkdirTemp(filepath.Dir(path), "."+filepath.Base(path)+".clone-")
+	tmp, err := os.MkdirTemp(filepath.Dir(path), tempName("."+filepath.Base(path), cloneMark))
 	if err != nil {
 		return refuse("", "%v", err)
 	}

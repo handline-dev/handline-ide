@@ -16,7 +16,6 @@ import (
 	"github.com/handline/handline/go/internal/accountsrv"
 	"github.com/handline/handline/go/internal/movestate"
 	"github.com/handline/handline/go/kit/actor"
-	"github.com/handline/handline/go/kit/joined"
 	"github.com/handline/handline/go/protocol/rpc"
 )
 
@@ -240,20 +239,24 @@ func (e *Env) mainAccount() (string, accountsrv.Account, error) {
 }
 
 // workspacesList is workspaces.list: every workspace, by key, with its lead's key, the key of the agent that would lead it once the lead
-// goes (team.NextLead), its folders, the default first, its teams in their order, and the machine it runs on (a node id; the master's when none is kept).
+// goes (team.NextLead), its folders, the default first, its teams in their order, and the machine it runs on (a node id).
 func (e *Env) workspacesList(c *rpc.Conn, params map[string]any) (any, error) {
 	teams, err := team.AllGroups(e.DB)
 	if err != nil {
 		return nil, err
 	}
 	rs, err := e.DB.QueryContext(context.Background(), `SELECT w.id, w.name, w.folder, w.added_folders, w.lead, w.session_mode, w.icon, w.tint,
-		COALESCE(NULLIF(w.machine, ''), ?), (SELECT MIN(a.id) FROM agents a WHERE a.workspace = w.id AND a.hired_from IS NULL AND (w.lead IS NULL OR a.id != w.lead))
-		FROM workspaces w ORDER BY w.id`, joined.NodeIDOf(e.Home))
+		COALESCE(w.machine, ''), (SELECT MIN(a.id) FROM agents a WHERE a.workspace = w.id AND a.hired_from IS NULL AND (w.lead IS NULL OR a.id != w.lead))
+		FROM workspaces w ORDER BY w.id`)
 	if err != nil {
 		return nil, err
 	}
 	defer rs.Close()
 	bringing, err := e.bringingIn()
+	if err != nil {
+		return nil, err
+	}
+	moving, err := e.movesRunning()
 	if err != nil {
 		return nil, err
 	}
@@ -290,8 +293,9 @@ func (e *Env) workspacesList(c *rpc.Conn, params map[string]any) (any, error) {
 		if bringing[id] {
 			ws["bringing_in"] = true
 		}
-		if v, ok := movestate.Default.Get(id); ok {
-			ws["moving"] = movingOf(v)
+		if run, ok := moving[actor.Key(actor.Workspace, id)]; ok {
+			v, _ := movestate.Default.Get(id)
+			ws["moving"] = movingOf(run, v)
 		}
 		if err := e.withLastAction(ws, actor.Key(actor.Workspace, id), actions.KindMove); err != nil {
 			return nil, err
@@ -311,14 +315,33 @@ func (e *Env) workspacesList(c *rpc.Conn, params map[string]any) (any, error) {
 	return map[string]any{"workspaces": out}, rs.Err()
 }
 
-// movingOf is a move under way as workspaces.list gives it: its stage, when the stage began (unix seconds) and its counts; waiting is
-// who is still in a turn.
-func movingOf(v movestate.View) map[string]any {
-	waiting := v.Waiting
+// movesRunning are the moves under way, by their workspace's key: a move is under way as long as its action runs.
+func (e *Env) movesRunning() (map[string]actions.Row, error) {
+	rows, err := actions.Of(e.DB, "move", actions.Running)
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[string]actions.Row, len(rows))
+	for _, r := range rows {
+		out[r.Subject] = r
+	}
+	return out, nil
+}
+
+// movingOf is a move under way as workspaces.list gives it: its stage and when the stage began (unix seconds), as its action says them,
+// and its counts, which only the process running it knows (zero when this process does not, or has not reached the stage); waiting is who
+// is still in a turn.
+func movingOf(run actions.Row, v movestate.View) map[string]any {
+	to, _ := run.Facts["to"].(string)
+	counts := v
+	if v.Stage != run.Stage {
+		counts = movestate.View{}
+	}
+	waiting := counts.Waiting
 	if waiting == nil {
 		waiting = []string{}
 	}
-	return map[string]any{"stage": v.Stage, "to": v.To, "since": v.Since.Unix(), "done": v.Done, "total": v.Total, "waiting": waiting}
+	return map[string]any{"stage": run.Stage, "to": to, "since": run.StageAt, "done": counts.Done, "total": counts.Total, "waiting": waiting}
 }
 
 // bringingIn is the workspaces whose lead is still on its first turn after a carry: workspace.create's carry names chats, and the lead's

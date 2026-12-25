@@ -165,7 +165,7 @@ func (e *Env) viewCtx() (*viewCtx, error) {
 	}
 	// An agent's machine is where its workspace is, so a move shows at once; its own session's machine (agent_state.node) says it
 	// only for an agent with no workspace or one on the master. An agent that never ran has none.
-	nodes, nodeErr := query(e.DB, `SELECT s.agent, COALESCE(NULLIF(w.machine, ''), s.node) AS node FROM agent_state s
+	nodes, nodeErr := query(e.DB, `SELECT s.agent, COALESCE(w.machine, s.node) AS node FROM agent_state s
 		LEFT JOIN agents a ON s.agent = 'a' || a.id LEFT JOIN workspaces w ON w.id = a.workspace WHERE COALESCE(s.node, '') != ''`)
 	for _, r := range nodes {
 		x.nodes[r.str("agent")] = r.str("node")

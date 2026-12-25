@@ -89,7 +89,7 @@ func startUnpack(id string, m Manifest) error {
 			u.clean()
 			return refuse("", "%s could not be made: %v", filepath.Dir(f), err)
 		}
-		s, err := os.MkdirTemp(filepath.Dir(f), "."+filepath.Base(f)+".moving-")
+		s, err := os.MkdirTemp(filepath.Dir(f), tempName("."+filepath.Base(f), stagedMark))
 		if err != nil {
 			u.clean()
 			return refuse("", "%v", err)
@@ -101,7 +101,7 @@ func startUnpack(id string, m Manifest) error {
 		if w.Inside {
 			continue
 		}
-		s, err := os.MkdirTemp(existingAbove(w.Path), "."+filepath.Base(w.Path)+".moving-")
+		s, err := os.MkdirTemp(existingAbove(w.Path), tempName("."+filepath.Base(w.Path), stagedMark))
 		if err != nil {
 			u.clean()
 			return refuse("", "%v", err)

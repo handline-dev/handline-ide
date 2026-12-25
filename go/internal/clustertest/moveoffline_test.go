@@ -77,7 +77,7 @@ func TestAMoveOffAStoppedRunnerClonesTheRemoteAndTakesItsSessionsBack(t *testing
 	var got map[string]any
 	deadline := time.Now().Add(100 * time.Second)
 	for i := 0; ; i++ {
-		got, err = c.Master.Call("workspace.move", map[string]any{"workspace": "shop", "machine": master, "request_id": fmt.Sprintf("move-off-%d", i)})
+		got, err = c.Master.Call("workspace.move", map[string]any{"workspace": "shop", "machine": master, "wait": true, "request_id": fmt.Sprintf("move-off-%d", i)})
 		if err == nil || time.Now().After(deadline) || !strings.Contains(err.Error(), "offline") || strings.Contains(err.Error(), "remote") {
 			break
 		}

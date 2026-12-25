@@ -237,7 +237,7 @@ func (r *Roster) workspaceID(ws string) (int64, error) {
 	return id, nil
 }
 
-// createWorkspace makes workspace name's row on folder on machine (a node id, "" for none named): kept as Folder keeps it when local, as
+// createWorkspace makes workspace name's row on folder on machine (a node id): kept as Folder keeps it when local, as
 // given when another machine resolved it. A folder inside another workspace's, or holding one, is refused: a folder is one workspace's.
 // An empty folder is a workspace with none yet.
 func createWorkspace(q db.Q, name, folder, machine string, local bool) (int64, string, error) {
@@ -258,7 +258,7 @@ func createWorkspace(q db.Q, name, folder, machine string, local bool) (int64, s
 		}
 		folder = kept
 	}
-	res, err := q.Exec("INSERT INTO workspaces(name, folder, session_mode, created_at, machine) VALUES(?, ?, 'chat', ?, NULLIF(?, ''))",
+	res, err := q.Exec("INSERT INTO workspaces(name, folder, session_mode, created_at, machine) VALUES(?, ?, 'chat', ?, ?)",
 		name, folder, time.Now().Unix(), machine)
 	if err != nil {
 		return 0, "", err

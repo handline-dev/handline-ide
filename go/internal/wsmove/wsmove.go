@@ -78,8 +78,9 @@ type Mover struct {
 
 	// live is, by workspace, the record of each move this process is running: an open record not named here has no mover, and the
 	// sweep takes what it made on the target away.
-	liveMu sync.Mutex
-	live   map[int64]int64
+	liveMu   sync.Mutex
+	live     map[int64]int64
+	reapedAt time.Time // when the machines were last asked to reap what moves left
 }
 
 // stoppedAt is " at <stage>" when err says the stage a move stopped at.
@@ -98,10 +99,11 @@ func (m *Mover) Move(ws, to string) (said string, err error) {
 	if err != nil {
 		return "", err
 	}
+	return m.move(w, to, start{})
+}
+
+func (m *Mover) move(w team.MovingWorkspace, to string, s start) (said string, err error) {
 	from := w.Machine
-	if from == "" {
-		from = m.Self
-	}
 	toName, err := m.nodeName(to)
 	if err != nil {
 		return "", err
@@ -112,7 +114,7 @@ func (m *Mover) Move(ws, to string) (said string, err error) {
 	}
 	if st := m.state(from); !st.Up && m.State != nil {
 		if st.Away(m.now()) {
-			return m.moveOffline(w, from, to, fromName, toName)
+			return m.moveOffline(w, from, to, fromName, toName, s)
 		}
 		return "", rpc.Refused(fromName+" went offline under a minute ago: move "+w.Name+" again in a minute, or when it is back.", "state", "")
 	}
@@ -137,7 +139,7 @@ func (m *Mover) Move(ws, to string) (said string, err error) {
 	if len(folders) == 0 || slices.ContainsFunc(folders, func(f string) bool { return !filepath.IsAbs(f) }) {
 		return "", rpc.Refused(w.Name+" has no folder to move.", "state", "")
 	}
-	begun, err := m.begin(w.ID, from, to)
+	begun, err := m.begin(w.ID, from, to, s)
 	if err != nil {
 		return "", err
 	}

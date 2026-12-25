@@ -878,7 +878,7 @@
      },
      "moving": {
       "type": "object",
-      "description": "Present while workspace.move of it is under way on the main computer, absent before and after: the stage it is in, when that stage began and how far it is. Held in memory only; a restart of the daemon ends the move. workspaces' topic announces a stage at once and a count at most once a second.",
+      "description": "Present while a move of it runs (its last_action is running), absent before and after: the stage it is in and when that stage began, as the action keeps them, and how far it is. The counts are known only to the daemon process running the move: they are 0 for a stage this process has not counted. A restart of the daemon ends the move (its action ends failed). workspaces' topic announces a stage at once and a count at most once a second.",
       "properties": {
        "stage": {
         "type": "string",
@@ -2556,7 +2556,7 @@
   },
   {
    "name": "workspace.move",
-   "summary": "Move a workspace's project to another machine of the cluster: its agents' new turns are held, the call waits until none of them has a turn running (a turn is never cut), up to 10 minutes, closes each session at its prompt and lets it go from that machine, copies the project's folders with their worktrees and the worktrees' uncommitted changes to the same paths on the target, and sets the workspace's machine (workspaces.list machine). Its agents' next sessions start there, fresh from their handoffs; its old folders are removed once the first of them has started. Answered once it moved, or refused with why, the project then left where it was: the project's machine or the target set to Off or offline, the target on another Handline version than the master's, the target already its machine, a path already there on the target, an agent still in a turn past the wait, or the copy failing. Git-ignored files of the worktrees (build output, installed packages) are not carried; the folders themselves are, whole. Owner only.",
+   "summary": "Begin moving a workspace's project to another machine of the cluster, and answer at once with the move's action (the same row as workspaces.list last_action, state running; a resend of the same request_id answers that row and begins nothing). The move runs on in the daemon: its agents' new turns are held, it waits until none of them has a turn running (a turn is never cut), up to 10 minutes, closes each session at its prompt and lets it go from that machine, copies the project's folders with their worktrees and the worktrees' uncommitted changes to the same paths on the target, and sets the workspace's machine (workspaces.list machine). Its agents' next sessions start there, fresh from their handoffs; its old folders are removed once the workspace is no longer on the old machine. How it went is the action: its state ends done, failed (with said, the reason as the person reads it) or cancelled. A refusal before the first stage (the project's machine or the target set to Off or offline, the target on another Handline version than the master's, the target already its machine, no folder to move) is stored on an action that has already failed and is answered like any other; an unknown workspace or machine, or a workspace that moves already, is the error alone. With wait true the call is answered only once the move ended, as it was before: with the move's sentence, or the refusal as the error. Git-ignored files of the worktrees (build output, installed packages) are not carried; the folders themselves are, whole. Owner only.",
    "paramStructure": "by-name",
    "params": [
     {
@@ -2576,6 +2576,14 @@
      }
     },
     {
+     "name": "wait",
+     "required": false,
+     "schema": {
+      "type": "boolean",
+      "description": "True answers only once the move has ended, as the call did before it answered at once; a refusal is then the error. Default false."
+     }
+    },
+    {
      "name": "request_id",
      "required": true,
      "schema": {
@@ -2586,7 +2594,52 @@
    "result": {
     "name": "result",
     "schema": {
-     "$ref": "#/components/schemas/Accepted"
+     "type": "object",
+     "properties": {
+      "accepted": {
+       "type": "boolean",
+       "description": "True: the move began, or was refused and stored (see action.state)."
+      },
+      "said": {
+       "type": "string",
+       "description": "One sentence for a person: the move's sentence once it ended with wait, else what its action says now."
+      },
+      "action": {
+       "type": "object",
+       "description": "The move's action, as workspaces.list last_action has it.",
+       "properties": {
+       "id": {
+        "type": "integer"
+       },
+       "kind": {
+        "type": "string",
+        "description": "move."
+       },
+       "state": {
+        "type": "string",
+        "enum": ["running", "done", "failed", "cancelled"]
+       },
+       "stage": {
+        "type": "string"
+       },
+       "said": {
+        "type": "string",
+        "description": "What happened, as the person reads it; empty while it runs."
+       },
+       "started_at": {
+        "type": "integer",
+        "description": "Unix seconds."
+       },
+       "ended_at": {
+        "type": "integer",
+        "description": "Unix seconds; absent while it runs."
+       }
+      },
+       "required": ["id", "kind", "state", "stage", "said", "started_at"]
+      }
+     },
+     "required": ["accepted", "said", "action"],
+     "additionalProperties": true
     }
    },
    "x-role": "owner",
@@ -2645,6 +2698,56 @@
    "x-app-write": {
     "kind": "decided",
     "label": "cancel workspace move"
+   },
+   "x-since": 1,
+   "errors": [
+    {
+     "$ref": "#/components/errors/refused"
+    },
+    {
+     "$ref": "#/components/errors/not_found"
+    },
+    {
+     "$ref": "#/components/errors/bad_request"
+    }
+   ],
+   "x-gates": [
+    "state"
+   ]
+  },
+  {
+   "name": "action.dismiss",
+   "summary": "Hide a finished action (done, failed or cancelled) from the screen that shows it: it no longer comes as last_action, and the one before it, if any, does. Refused while the action still runs. Owner only.",
+   "paramStructure": "by-name",
+   "params": [
+    {
+     "name": "action",
+     "required": true,
+     "schema": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "The action's id, as last_action gives it. An unknown one is not_found, what action."
+     }
+    },
+    {
+     "name": "request_id",
+     "required": true,
+     "schema": {
+      "$ref": "#/components/schemas/RequestId"
+     }
+    }
+   ],
+   "result": {
+    "name": "result",
+    "schema": {
+     "$ref": "#/components/schemas/Accepted"
+    }
+   },
+   "x-role": "owner",
+   "x-write": true,
+   "x-app-write": {
+    "kind": "decided",
+    "label": "dismiss action"
    },
    "x-since": 1,
    "errors": [

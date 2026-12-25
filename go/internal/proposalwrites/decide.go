@@ -13,9 +13,9 @@ import (
 	"github.com/handline/handline/go/kit/addr"
 
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/internal/office"
 	"github.com/handline/handline/go/internal/settingsreg"
-	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/kit/actor"
 	"github.com/handline/handline/go/kit/jsontext"
 	"github.com/handline/handline/go/kit/owners"
@@ -40,7 +40,7 @@ type Env struct {
 	Log  func(format string, args ...any)
 	// ProposalView is the Proposal proposal.list shows for the stored proposal with this id (reads.Env.ProposalView), nil for one it never lists.
 	ProposalView func(pid string) map[string]any
-	// Moving is whether workspace ws (its id) is being moved to another machine; nil asks the daemon's move board (movestate.Default).
+	// Moving is whether workspace ws (its id) is being moved to another machine; nil asks the move's action.
 	Moving func(ws int64) bool
 	// Wait is how long a call that answers with its outcome waits for a held change to be applied; 0 is outcome.Limit.
 	Wait time.Duration

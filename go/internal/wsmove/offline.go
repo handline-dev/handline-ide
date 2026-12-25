@@ -25,7 +25,7 @@ const cloneWait = projectdir.CloneWait
 // is refused, as its only copy is on from. Once cloned, the workspace's machine is set and its agents' sessions on from are taken
 // back, each task in progress given a comment naming its branch's last pushed commit; their next sessions start on to. Nothing on from
 // is removed: when it comes back, its sessions of w stop and their unpushed work goes to rescue branches, as a reclaim's do.
-func (m *Mover) moveOffline(w team.MovingWorkspace, from, to, fromName, toName string) (said string, err error) {
+func (m *Mover) moveOffline(w team.MovingWorkspace, from, to, fromName, toName string, s start) (said string, err error) {
 	if err := m.cannotTake(to, toName, w.Name); err != nil {
 		return "", err
 	}
@@ -51,7 +51,7 @@ func (m *Mover) moveOffline(w team.MovingWorkspace, from, to, fromName, toName s
 	if err != nil {
 		return "", err
 	}
-	begun, err := m.begin(w.ID, from, to)
+	begun, err := m.begin(w.ID, from, to, s)
 	if err != nil {
 		return "", err
 	}
@@ -64,43 +64,9 @@ func (m *Mover) moveOffline(w team.MovingWorkspace, from, to, fromName, toName s
 	m.Hold(key, fmt.Sprintf("%s is moving to %s", w.Name, toName))
 	defer m.Unhold(key)
 	m.log("wsmove: %s: moving from %s, offline, to %s from its remote", w.Name, fromName, toName)
-	var cloned, left []string
-	var toClone int64
-	for _, f := range folders {
-		if origins[f] != "" {
-			toClone++
-		}
-	}
-	if m.board().Cancelled(w.ID) {
-		return "", m.cancelled(w.Name)
-	}
-	m.stage(w.ID, movestate.Clone)
-	m.board().Count(w.ID, 0, toClone)
-	for _, f := range folders {
-		url := origins[f]
-		if url == "" {
-			left = append(left, f)
-			continue
-		}
-		if m.board().Cancelled(w.ID) {
-			if len(cloned) > 0 {
-				_, _ = dst.Project("remove", map[string]any{"paths": cloned}, projectdir.PieceWait)
-			}
-			return "", m.cancelled(w.Name)
-		}
-		if _, err := dst.Project("clone", map[string]any{"url": url, "path": f}, cloneWait); err != nil {
-			if !projectdir.IsRefusal(err) {
-				m.made(w.ID, []string{f}) // unanswered: it may have been made after all
-			}
-			if len(cloned) > 0 {
-				_, _ = dst.Project("remove", map[string]any{"paths": cloned}, projectdir.PieceWait)
-			}
-			m.log("wsmove: %s: the clone of %s failed: %v", w.Name, f, err)
-			return "", rpc.Refused(fmt.Sprintf("The clone on %s failed, so %s stays on %s: %v", toName, w.Name, fromName, err), "state", "")
-		}
-		cloned = append(cloned, f)
-		m.made(w.ID, []string{f})
-		m.board().Count(w.ID, int64(len(cloned)), toClone)
+	cloned, left, err := m.cloneEach(w, dst, folders, origins, fromName, toName)
+	if err != nil {
+		return "", err
 	}
 	if !m.board().Leave(w.ID) {
 		if len(cloned) > 0 {
@@ -141,6 +107,50 @@ func (m *Mover) moveOffline(w team.MovingWorkspace, from, to, fromName, toName s
 		said += fmt.Sprintf(" %s has no remote, so it stays on %s.", strings.Join(left, ", "), fromName)
 	}
 	return said, nil
+}
+
+// cloneEach clones each of w's folders that has a remote on dst, counting on the board and stopping at a cancel; what it cloned is removed
+// again when it stops short. left is the folders with no remote, which stay behind.
+func (m *Mover) cloneEach(w team.MovingWorkspace, dst projectdir.Remote, folders []string, origins map[string]string, fromName, toName string) (cloned, left []string, err error) {
+	var toClone int64
+	for _, f := range folders {
+		if origins[f] != "" {
+			toClone++
+		}
+	}
+	if m.board().Cancelled(w.ID) {
+		return nil, nil, m.cancelled(w.Name)
+	}
+	m.stage(w.ID, movestate.Clone)
+	m.board().Count(w.ID, 0, toClone)
+	undo := func() {
+		if len(cloned) > 0 {
+			_, _ = dst.Project("remove", map[string]any{"paths": cloned}, projectdir.PieceWait)
+		}
+	}
+	for _, f := range folders {
+		url := origins[f]
+		if url == "" {
+			left = append(left, f)
+			continue
+		}
+		if m.board().Cancelled(w.ID) {
+			undo()
+			return nil, nil, m.cancelled(w.Name)
+		}
+		if _, err := dst.Project("clone", map[string]any{"url": url, "path": f}, cloneWait); err != nil {
+			if !projectdir.IsRefusal(err) {
+				m.made(w.ID, []string{f}) // unanswered: it may have been made after all
+			}
+			undo()
+			m.log("wsmove: %s: the clone of %s failed: %v", w.Name, f, err)
+			return nil, nil, rpc.Refused(fmt.Sprintf("The clone on %s failed, so %s stays on %s: %v", toName, w.Name, fromName, err), "state", "")
+		}
+		cloned = append(cloned, f)
+		m.made(w.ID, []string{f})
+		m.board().Count(w.ID, int64(len(cloned)), toClone)
+	}
+	return cloned, left, nil
 }
 
 // pushedOn is, for a task, what the remotes of the workspace's folders (urls, main folder first) hold of its recorded change now

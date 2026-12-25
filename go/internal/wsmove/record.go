@@ -10,6 +10,7 @@ import (
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/internal/movestate"
 	"github.com/handline/handline/go/kit/actor"
+	"github.com/handline/handline/go/protocol/rpc"
 )
 
 // kind is the kind of action a move is.
@@ -62,7 +63,7 @@ func (f facts) withMade(paths []string) facts {
 
 // begin starts ws's move from one machine to another in its first stage and records it; false when one is under way. The mover is
 // marked live before the row exists, so a sweep never takes a move being begun for one that lost its mover.
-func (m *Mover) begin(ws int64, from, to string) (bool, error) {
+func (m *Mover) begin(ws int64, from, to string, s start) (bool, error) {
 	if !m.board().Begin(ws, to, m.now()) {
 		return false, nil
 	}
@@ -72,7 +73,7 @@ func (m *Mover) begin(ws int64, from, to string) (bool, error) {
 	}
 	m.live[ws] = beginning
 	m.liveMu.Unlock()
-	row, created, err := actions.Begin(m.DB, kind, actor.Key(actor.Workspace, ws), "", movestate.Wait, facts{From: from, To: to}.asMap(), m.now().Unix())
+	row, created, err := actions.Begin(m.DB, kind, actor.Key(actor.Workspace, ws), s.requestID, movestate.Wait, facts{From: from, To: to}.asMap(), m.now().Unix())
 	if err != nil || !created {
 		m.liveMu.Lock()
 		delete(m.live, ws)
@@ -86,7 +87,16 @@ func (m *Mover) begin(ws int64, from, to string) (bool, error) {
 	m.liveMu.Lock()
 	m.live[ws] = row.ID
 	m.liveMu.Unlock()
+	if s.began != nil {
+		s.began(row)
+	}
 	return true, nil
+}
+
+// start is how a move was asked: the request it answers, and what to tell its asker once the move has a row.
+type start struct {
+	requestID string
+	began     func(actions.Row)
 }
 
 // beginning marks a workspace whose move is being recorded.
@@ -127,6 +137,10 @@ func (m *Mover) closeRecord(ws int64, why error) {
 	said := "The move stopped."
 	if why != nil {
 		said = why.Error()
+		var refusal *rpc.Error
+		if errors.As(why, &refusal) {
+			said = refusal.Message
+		}
 	}
 	row, err := actions.Get(m.DB, id)
 	if err == nil {
@@ -145,7 +159,7 @@ func (m *Mover) closeRecord(ws int64, why error) {
 func (m *Mover) stage(ws int64, stage string) {
 	m.board().Stage(ws, stage, m.now())
 	if id := m.recordOf(ws); id != 0 {
-		if err := actions.Stage(m.DB, id, stage); err != nil {
+		if err := actions.Stage(m.DB, id, stage, m.now().Unix()); err != nil {
 			m.log("wsmove: a move's stage not recorded: %v", err)
 		}
 	}
@@ -186,7 +200,7 @@ func (m *Mover) commit(ws int64, to string, oldCopy, keep []string, said string)
 	if err := actions.SetFacts(tx, id, f.asMap()); err != nil {
 		return err
 	}
-	if err := actions.Stage(tx, id, "done"); err != nil {
+	if err := actions.Stage(tx, id, "done", m.now().Unix()); err != nil {
 		return err
 	}
 	if ended, err := actions.End(tx, id, actions.Done, said, m.now().Unix()); err != nil {

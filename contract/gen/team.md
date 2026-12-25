@@ -25,8 +25,9 @@ A method marked write takes a required `request_id`. Framing, roles, errors and 
 | `workspace.create` | member | yes | `name?`, `folder?`, `folders?`, `setups?`, `machine?`, `account?`, `role?`, `base?`, `carry?`, `request_id` | `OperationStarted` | `refused`, `not_found`, `bad_request` | role, state | decided: create workspace |
 | `workspace.set` | owner | yes | `workspace`, `name?`, `add_folder?`, `remove_folder?`, `request_id` | `Accepted` | `refused`, `not_found`, `bad_request` | state | authored: rename workspace |
 | `workspace.delete` | owner | yes | `workspace`, `worktree?`, `request_id` | `Accepted` | `refused`, `not_found`, `bad_request` | state, dirty, worktree, settled | decided: delete workspace |
-| `workspace.move` | owner | yes | `workspace`, `machine`, `request_id` | `Accepted` | `refused`, `not_found`, `bad_request` | state | decided: move workspace |
+| `workspace.move` | owner | yes | `workspace`, `machine`, `wait?`, `request_id` | `{accepted, said, action}` | `refused`, `not_found`, `bad_request` | state | decided: move workspace |
 | `workspace.move.cancel` | owner | yes | `workspace`, `request_id` | `Accepted` | `refused`, `not_found`, `bad_request` | state | decided: cancel workspace move |
+| `action.dismiss` | owner | yes | `action`, `request_id` | `Accepted` | `refused`, `not_found`, `bad_request` | state | decided: dismiss action |
 | `workspace.rules` | agent |  | `workspace?`, `agent?` | `{rules, text_bytes, limit_bytes}` | `not_found`, `bad_request` |  | not cached |
 | `team.get` | agent |  | none | `{agents, people, workspaces}` |  |  | `team`, snapshot |
 | `proposal.list` | agent |  | `state?` | `{proposals} & ReadCursor` | `bad_request` |  | `proposals`, fed by proposals |
@@ -120,11 +121,15 @@ Delete a workspace: each of its agents is retired as agent.retire retires one, i
 
 ### `workspace.move`
 
-Move a workspace's project to another machine of the cluster: its agents' new turns are held, the call waits until none of them has a turn running (a turn is never cut), up to 10 minutes, closes each session at its prompt and lets it go from that machine, copies the project's folders with their worktrees and the worktrees' uncommitted changes to the same paths on the target, and sets the workspace's machine (workspaces.list machine). Its agents' next sessions start there, fresh from their handoffs; its old folders are removed once the first of them has started. Answered once it moved, or refused with why, the project then left where it was: the project's machine or the target set to Off or offline, the target on another Handline version than the master's, the target already its machine, a path already there on the target, an agent still in a turn past the wait, or the copy failing. Git-ignored files of the worktrees (build output, installed packages) are not carried; the folders themselves are, whole. Owner only.
+Begin moving a workspace's project to another machine of the cluster, and answer at once with the move's action (the same row as workspaces.list last_action, state running; a resend of the same request_id answers that row and begins nothing). The move runs on in the daemon: its agents' new turns are held, it waits until none of them has a turn running (a turn is never cut), up to 10 minutes, closes each session at its prompt and lets it go from that machine, copies the project's folders with their worktrees and the worktrees' uncommitted changes to the same paths on the target, and sets the workspace's machine (workspaces.list machine). Its agents' next sessions start there, fresh from their handoffs; its old folders are removed once the workspace is no longer on the old machine. How it went is the action: its state ends done, failed (with said, the reason as the person reads it) or cancelled. A refusal before the first stage (the project's machine or the target set to Off or offline, the target on another Handline version than the master's, the target already its machine, no folder to move) is stored on an action that has already failed and is answered like any other; an unknown workspace or machine, or a workspace that moves already, is the error alone. With wait true the call is answered only once the move ended, as it was before: with the move's sentence, or the refusal as the error. Git-ignored files of the worktrees (build output, installed packages) are not carried; the folders themselves are, whole. Owner only.
 
 ### `workspace.move.cancel`
 
 Cancel a workspace's move at whatever stage it is in (wait, clone, send or place): the move stops at its next step or piece, gives both machines up (the target takes away what it made), and the workspace.move call answers refused; the workspace stays on its machine, its agents may start again, and the move's last_action ends cancelled. Refused once the move has committed (it is done and cannot be undone), or when the workspace is not moving. Owner only.
+
+### `action.dismiss`
+
+Hide a finished action (done, failed or cancelled) from the screen that shows it: it no longer comes as last_action, and the one before it, if any, does. Refused while the action still runs. Owner only.
 
 ### `workspace.rules`
 

@@ -87,7 +87,7 @@ func (e *Env) nodeStatus(c *rpc.Conn, _ map[string]any) (any, error) {
 	if c != nil {
 		owner, reader = c.Caller.Role == "owner", devices.PersonOf(c)
 	}
-	held, err := workspacesByNode(e.DB, self)
+	held, err := workspacesByNode(e.DB)
 	if err != nil {
 		return nil, err
 	}
@@ -169,9 +169,9 @@ func (e *Env) nodeStatus(c *rpc.Conn, _ map[string]any) (any, error) {
 	return out, rs.Err()
 }
 
-// workspacesByNode is how many workspaces are on each machine, by node id, the master's own (self) holding those with none named.
-func workspacesByNode(db *sql.DB, self string) (map[string]int, error) {
-	rs, err := db.QueryContext(context.Background(), "SELECT COALESCE(NULLIF(machine, ''), ?), COUNT(*) FROM workspaces GROUP BY 1", self)
+// workspacesByNode is how many workspaces are on each machine, by node id.
+func workspacesByNode(db *sql.DB) (map[string]int, error) {
+	rs, err := db.QueryContext(context.Background(), "SELECT COALESCE(machine, ''), COUNT(*) FROM workspaces GROUP BY 1")
 	if err != nil {
 		return nil, err
 	}

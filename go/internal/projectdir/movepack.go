@@ -63,7 +63,7 @@ func (c *carrying) prepare(m Manifest, have map[string][]string) error {
 	c.bundles, c.refs = map[string]string{}, map[string]string{}
 	for i, f := range m.Cloned() {
 		if c.tmp == "" {
-			tmp, err := os.MkdirTemp("", "handline-move-")
+			tmp, err := os.MkdirTemp("", tempName("", bundleMark))
 			if err != nil {
 				return err
 			}

@@ -27,8 +27,8 @@ import (
 // Chunk bounds the bytes one read or write carries, under the link's message limit once in base64.
 const Chunk = 512 << 10
 
-// streamIdle is how long a stream waits for its next call before it is given up and what it staged removed.
-const streamIdle = 5 * time.Minute
+// StreamIdle is how long a stream waits for its next call before it is given up and what it staged removed.
+const StreamIdle = 5 * time.Minute
 
 // IgnoredFolderLimit is the size over which a git-ignored folder is not carried: what it holds (dependencies, build output) is made
 // again where the project goes, and a dataset or weights that cannot be stays where it is.
@@ -112,7 +112,7 @@ func (m Manifest) Paths() []string {
 }
 
 // Ops are the runner.project ops of a move.
-var Ops = []string{"plan", "fit", "have", "pack", "read", "unpack", "write", "unpacked", "status", "abort", "remove"}
+var Ops = []string{"plan", "fit", "have", "pack", "read", "unpack", "write", "unpacked", "status", "abort", "remove", "reap"}
 
 var idPattern = regexp.MustCompile(`^[A-Z2-7]{26}$`)
 
@@ -141,12 +141,12 @@ func streamOf(id, machine string) (*stream, error) {
 	if s == nil {
 		return nil, refuse("", "no move %s under way on %s: it ended or was given up", id, machine)
 	}
-	s.timer.Reset(streamIdle)
+	s.timer.Reset(StreamIdle)
 	return s, nil
 }
 
 // touched starts s's idle wait again once a call on it ended: the time a call waited is no idle time.
-func touched(s *stream) { s.timer.Reset(streamIdle) }
+func touched(s *stream) { s.timer.Reset(StreamIdle) }
 
 func addStream(id string, s *stream) error {
 	streamsMu.Lock()
@@ -154,7 +154,7 @@ func addStream(id string, s *stream) error {
 	if streams[id] != nil {
 		return refuse("", "move %s is under way already", id)
 	}
-	s.timer = time.AfterFunc(streamIdle, func() { abort(id) })
+	s.timer = time.AfterFunc(StreamIdle, func() { abort(id) })
 	streams[id] = s
 	return nil
 }
@@ -197,7 +197,7 @@ func Serve(op string, p map[string]any) (map[string]any, error) {
 	if machine == "" {
 		return nil, refuse("machine", "machine is the runner's own name as the main computer knows it")
 	}
-	if op != "remove" && op != "plan" && op != "fit" && op != "have" && !idPattern.MatchString(id) {
+	if op != "remove" && op != "reap" && op != "plan" && op != "fit" && op != "have" && !idPattern.MatchString(id) {
 		return nil, refuse("id", "id is a move's id, as NewID makes it")
 	}
 	switch op {
@@ -253,6 +253,15 @@ func Serve(op string, p map[string]any) (map[string]any, error) {
 		cancelPlacing(id)
 		abort(id)
 		return map[string]any{"accepted": true}, nil
+	case "reap":
+		var dirs []string // none is fine: the machine's own bundles are looked for anyway
+		if given, has := p["dirs"]; has {
+			var err error
+			if dirs, err = reapDirs(given); err != nil {
+				return nil, err
+			}
+		}
+		return map[string]any{"removed": Reap(dirs, StreamIdle, time.Now())}, nil
 	case "remove":
 		list, err := strs(p, "paths")
 		if err != nil {

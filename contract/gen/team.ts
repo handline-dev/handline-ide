@@ -296,7 +296,7 @@ export type Workspace = {
   teams?: WorkspaceTeam[];
   /** Present and true from workspace.create with a carry until its lead's first turn ends with a Stop, or one hour after the call when it does not: a failed turn (StopFailure) or a session's end (SessionEnd) leaves the carry for the lead's next launch to give again, so it ends neither. The lead is reading what it carried, and the app shows its New team card loading. Absent otherwise. workspaces' topic announces both changes. */
   bringing_in?: boolean;
-  /** Present while workspace.move of it is under way on the main computer, absent before and after: the stage it is in, when that stage began and how far it is. Held in memory only; a restart of the daemon ends the move. workspaces' topic announces a stage at once and a count at most once a second. */
+  /** Present while a move of it runs (its last_action is running), absent before and after: the stage it is in and when that stage began, as the action keeps them, and how far it is. The counts are known only to the daemon process running the move: they are 0 for a stage this process has not counted. A restart of the daemon ends the move (its action ends failed). workspaces' topic announces a stage at once and a count at most once a second. */
   moving?: {
     /** In this order; a stage with nothing to do is left out. wait: its agents' turns end (done of total agents let go, waiting names those still in a turn). clone: the target clones each folder that has a remote from it, done of total folders (left out when no folder has one). send: what the remote lacks goes over the link (the commits it does not have, changed and ignored files, whole folders with no remote), done of total bytes (total is 0 until known; done is never over total). place: the target puts it in place, done of total worktrees made (a target on an older Handline does not say: done stays 0). A move off an offline machine has only clone, done of total folders. */
     stage: "wait" | "clone" | "send" | "place";
@@ -587,11 +587,38 @@ export interface TeamMethods {
   workspace: string;
   /** The machine it moves to: a node id, as node.status lists them. An unknown one is not_found, what machine. */
   machine: string;
+  /** True answers only once the move has ended, as the call did before it answered at once; a refusal is then the error. Default false. */
+  wait?: boolean;
   request_id: RequestId;
-}; result: Accepted };
+}; result: {
+    /** True: the move began, or was refused and stored (see action.state). */
+    accepted: boolean;
+    /** One sentence for a person: the move's sentence once it ended with wait, else what its action says now. */
+    said: string;
+    /** The move's action, as workspaces.list last_action has it. */
+    action: {
+      id: number;
+      /** move. */
+      kind: string;
+      state: "running" | "done" | "failed" | "cancelled";
+      stage: string;
+      /** What happened, as the person reads it; empty while it runs. */
+      said: string;
+      /** Unix seconds. */
+      started_at: number;
+      /** Unix seconds; absent while it runs. */
+      ended_at?: number;
+    };
+    [key: string]: unknown;
+  } };
   "workspace.move.cancel": { params: {
   /** The workspace's key (w3) or its name, as workspaces.list gives them. An unknown one is not_found, what workspace. */
   workspace: string;
+  request_id: RequestId;
+}; result: Accepted };
+  "action.dismiss": { params: {
+  /** The action's id, as last_action gives it. An unknown one is not_found, what action. */
+  action: number;
   request_id: RequestId;
 }; result: Accepted };
   "workspace.rules": { params: {
@@ -718,6 +745,7 @@ export const TEAM_METHODS: { [K in keyof TeamMethods]: { role: Role; callers: Ro
   "workspace.delete": { role: "owner", callers: null, write: true, since: 1 },
   "workspace.move": { role: "owner", callers: null, write: true, since: 1 },
   "workspace.move.cancel": { role: "owner", callers: null, write: true, since: 1 },
+  "action.dismiss": { role: "owner", callers: null, write: true, since: 1 },
   "workspace.rules": { role: "agent", callers: null, write: false, since: 1 },
   "team.get": { role: "agent", callers: null, write: false, since: 1 },
   "proposal.list": { role: "agent", callers: null, write: false, since: 1 },
@@ -743,7 +771,7 @@ export const TEAM_APP_CACHE: { [K in "people.list" | "github.list" | "workspaces
 };
 
 /** x-app-write of each write (x-app in core.json). */
-export const TEAM_APP_WRITES: { [K in "proposal.propose" | "proposal.withdraw" | "proposal.secret_save" | "presence.office" | "person.invite" | "person.rename" | "person.set_look" | "person.join" | "person.set_role" | "person.remove" | "person.leave" | "github.connect" | "github.connect_cancel" | "github.disconnect" | "workspace.create" | "workspace.set" | "workspace.delete" | "workspace.move" | "workspace.move.cancel" | "proposal.decide" | "proposal.apply_now" | "proposal.stop" | "teams.change" | "teams.undo"]: { kind: WriteKind; label: string } | false } = {
+export const TEAM_APP_WRITES: { [K in "proposal.propose" | "proposal.withdraw" | "proposal.secret_save" | "presence.office" | "person.invite" | "person.rename" | "person.set_look" | "person.join" | "person.set_role" | "person.remove" | "person.leave" | "github.connect" | "github.connect_cancel" | "github.disconnect" | "workspace.create" | "workspace.set" | "workspace.delete" | "workspace.move" | "workspace.move.cancel" | "action.dismiss" | "proposal.decide" | "proposal.apply_now" | "proposal.stop" | "teams.change" | "teams.undo"]: { kind: WriteKind; label: string } | false } = {
   "proposal.propose": false,
   "proposal.withdraw": {"kind": "decided", "label": "withdraw"},
   "proposal.secret_save": {"kind": "decided", "label": "save secrets"},
@@ -763,6 +791,7 @@ export const TEAM_APP_WRITES: { [K in "proposal.propose" | "proposal.withdraw" |
   "workspace.delete": {"kind": "decided", "label": "delete workspace"},
   "workspace.move": {"kind": "decided", "label": "move workspace"},
   "workspace.move.cancel": {"kind": "decided", "label": "cancel workspace move"},
+  "action.dismiss": {"kind": "decided", "label": "dismiss action"},
   "proposal.decide": {"kind": "decided", "label": "decide"},
   "proposal.apply_now": {"kind": "decided", "label": "apply now"},
   "proposal.stop": {"kind": "decided", "label": "stop"},

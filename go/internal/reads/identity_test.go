@@ -7,9 +7,11 @@ import (
 	"path/filepath"
 	"reflect"
 	"testing"
+	"time"
 
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/team/teamtest"
+	"github.com/handline/handline/go/internal/movestate"
 	"github.com/handline/handline/go/kit/joined"
 	"github.com/handline/handline/go/protocol/rpc"
 )
@@ -34,12 +36,12 @@ func TestPeopleAndWorkspacesAreListedByKey(t *testing.T) {
 		b, _ := json.Marshal(v)
 		return string(b)
 	}
-	run(t, e, "INSERT INTO workspaces(id, name, folder, created_at, icon, tint) VALUES(6, 'lab', '', 0, 'rocket', 0)")
+	run(t, e, "INSERT INTO workspaces(id, name, folder, created_at, icon, tint, machine) VALUES(6, 'lab', '', 0, 'rocket', 0, 'm0')")
 	ws := got(func() (any, error) { return e.workspacesList(nil, nil) })
 	// next_lead: the oldest agent there but the lead, who leads it once the lead is retired
 	want := `{"key":"w5","lead":"a7","next_lead":"a9","name":"shop","folder":"/p","added_folders":["/q"],` +
 		`"folders":[{"path":"/p","name":"p","git":false,"default":true},{"path":"/q","name":"q","git":false,"default":false}],"session_mode":"terminal","machine":"m1"}`
-	// icon and tint only while set, a tint of 0 included; a workspace that keeps no machine is on the master's
+	// icon and tint only while set, a tint of 0 included
 	lab := `{"key":"w6","lead":null,"next_lead":null,"name":"lab","folder":"","added_folders":[],"folders":[],"session_mode":"terminal","icon":"rocket","tint":0,` +
 		`"machine":"m0"}`
 	if !sameJSON(ws, `{"workspaces":[`+want+`,`+lab+`]}`) {
@@ -268,4 +270,52 @@ func TestPeopleListGivesEachPersonTheToolsTheyAreLoggedInTo(t *testing.T) {
 	if want := map[any]any{"p1": "[]", "p2": "[claude]", "p3": "[claude codex]"}; !reflect.DeepEqual(tools, want) {
 		t.Errorf("tools %v, want %v", tools, want)
 	}
+}
+
+// A move is under way as long as its action runs: the stage and its time are the action's, the counts the process's, and a board entry
+// with no running action shows nothing.
+func TestAWorkspaceIsMovingAsLongAsItsMoveActionRuns(t *testing.T) {
+	e := testEnv(t)
+	run(t, e, "INSERT INTO workspaces(id, name, folder, created_at, machine) VALUES(5, 'shop', '/p', 0, 'm1'), (6, 'blog', '/b', 0, 'm1')")
+	run(t, e, "INSERT INTO actions(kind, subject, state, stage, facts, started_at, stage_at) VALUES('move', 'w5', 'running', 'send', '{\"from\":\"m1\",\"to\":\"m2\"}', 100, 130)")
+	moving := func(ws string) any {
+		v, err := e.workspacesList(nil, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, w := range v.(map[string]any)["workspaces"].([]any) {
+			if w.(map[string]any)["name"] == ws {
+				return w.(map[string]any)["moving"]
+			}
+		}
+		t.Fatalf("no %s", ws)
+		return nil
+	}
+	if got := moving("shop"); !sameJSON(mustJSON(t, got), `{"stage":"send","to":"m2","since":130,"done":0,"total":0,"waiting":[]}`) {
+		t.Fatalf("no counts known here: %s", mustJSON(t, got))
+	}
+	movestate.Default.Begin(5, "m2", time.Unix(100, 0))
+	movestate.Default.Stage(5, movestate.Send, time.Unix(130, 0))
+	movestate.Default.Count(5, 3, 9)
+	movestate.Default.Begin(6, "m2", time.Unix(100, 0))
+	t.Cleanup(func() { movestate.Default.End(5); movestate.Default.End(6) })
+	if got := moving("shop"); !sameJSON(mustJSON(t, got), `{"stage":"send","to":"m2","since":130,"done":3,"total":9,"waiting":[]}`) {
+		t.Fatalf("counts of this process: %s", mustJSON(t, got))
+	}
+	if got := moving("blog"); got != nil {
+		t.Fatalf("a board entry with no running action: %v", got)
+	}
+	run(t, e, "UPDATE actions SET state = 'failed', ended_at = 140")
+	if got := moving("shop"); got != nil {
+		t.Fatalf("an ended move still moving: %v", got)
+	}
+}
+
+func mustJSON(t *testing.T, v any) string {
+	t.Helper()
+	b, err := json.Marshal(v)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
 }

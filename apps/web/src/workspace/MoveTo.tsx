@@ -84,7 +84,8 @@ function MoveWindow({ ws, close }: { ws: string; close: Close<void> }) {
     if (!to) return;
     const machine = to.node?.id ?? to.id;
     beginRun(ws, { name, fromName, to: machine, toName: to.name, device: to.id, agents: agents.length });
-    move.mutateAsync({ workspace: ws, machine }).then(
+    // wait: the window ends its run when the call does, until the move's own row drives it
+    move.mutateAsync({ workspace: ws, machine, wait: true }).then(
       () => endRun(ws, 'done'),
       (e: unknown) => failed(e),
     );

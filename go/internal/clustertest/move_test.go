@@ -71,7 +71,7 @@ func TestAMoveRunsOverTheLinkAndARefusalLeavesTheProjectWhereItWas(t *testing.T)
 	if moving() {
 		t.Fatal("workspaces.list says a move is under way before one began")
 	}
-	_, err = c.Master.Call("workspace.move", map[string]any{"workspace": "shop", "machine": runner, "request_id": "move-1"})
+	_, err = c.Master.Call("workspace.move", map[string]any{"workspace": "shop", "machine": runner, "wait": true, "request_id": "move-1"})
 	if err == nil || !strings.Contains(err.Error(), "cannot take it") || !strings.Contains(err.Error(), repo+" is there already") {
 		t.Fatalf("err %v", err)
 	}

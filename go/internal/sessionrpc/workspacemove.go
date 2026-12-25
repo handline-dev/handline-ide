@@ -7,7 +7,8 @@ import (
 	"github.com/handline/handline/go/protocol/rpc"
 )
 
-// workspaceMove is workspace.move: the project moves to another machine of the cluster, answered once it moved or was refused (MoveWorkspace).
+// workspaceMove is workspace.move: the project's move to another machine of the cluster begins and its action is answered at once (StartMove),
+// or, with wait, the call is answered once it moved or was refused.
 func (e *Env) workspaceMove(c *rpc.Conn, params map[string]any) (any, error) {
 	ws, _ := params["workspace"].(string)
 	if strings.TrimSpace(ws) == "" {
@@ -17,11 +18,25 @@ func (e *Env) workspaceMove(c *rpc.Conn, params map[string]any) (any, error) {
 	if strings.TrimSpace(to) == "" {
 		return nil, rpc.BadParam("machine is a machine's node id, as node.status lists them", "machine")
 	}
-	said, err := e.MoveWorkspace(ws, to)
-	if err != nil {
-		return nil, err
+	requestID, _ := params["request_id"].(string)
+	action, end, err := e.StartMove(ws, to, requestID)
+	if wait, _ := params["wait"].(bool); wait || action == nil {
+		if err != nil {
+			return nil, err
+		}
+		answer := map[string]any{"accepted": true, "action": action, "said": saidOf(action)}
+		if wait && end != nil {
+			said, err := end()
+			if err != nil {
+				return nil, err
+			}
+			answer["said"] = said
+		}
+		return c.Effect(func(*sql.Tx) (map[string]any, error) { return answer, nil })
 	}
-	return c.Effect(func(*sql.Tx) (map[string]any, error) { return map[string]any{"accepted": true, "said": said}, nil })
+	return c.Effect(func(*sql.Tx) (map[string]any, error) {
+		return map[string]any{"accepted": true, "action": action, "said": saidOf(action)}, nil
+	})
 }
 
 // workspaceMoveCancel is workspace.move.cancel: a move not yet committed ends with the project where it was.
@@ -34,4 +49,37 @@ func (e *Env) workspaceMoveCancel(c *rpc.Conn, params map[string]any) (any, erro
 		return nil, err
 	}
 	return c.Effect(func(*sql.Tx) (map[string]any, error) { return map[string]any{"accepted": true}, nil })
+}
+
+// actionDismiss is action.dismiss: a finished action no longer shows as its subject's last action.
+func (e *Env) actionDismiss(c *rpc.Conn, params map[string]any) (any, error) {
+	id, ok := rpc.AsInt(params["action"])
+	if !ok || id < 1 {
+		return nil, rpc.BadParam("action is an action's id, as last_action gives it", "action")
+	}
+	if err := e.DismissAction(id); err != nil {
+		return nil, err
+	}
+	return c.Effect(func(*sql.Tx) (map[string]any, error) { return map[string]any{"accepted": true}, nil })
+}
+
+// saidOf is the sentence an answer that names a move's action carries: what the action says, once it has ended, else that it began.
+func saidOf(action map[string]any) string {
+	if said, _ := action["said"].(string); said != "" {
+		return said
+	}
+	return "The move has begun."
+}
+
+// registerMoves serves workspace.move, workspace.move.cancel and action.dismiss, each when its port is there.
+func (e *Env) registerMoves(s *rpc.Server) {
+	if e.StartMove != nil {
+		s.Register("workspace.move", rpc.Method{Waits: true, Handler: e.workspaceMove})
+	}
+	if e.CancelWorkspaceMove != nil {
+		s.Register("workspace.move.cancel", rpc.Method{Handler: e.workspaceMoveCancel})
+	}
+	if e.DismissAction != nil {
+		s.Register("action.dismiss", rpc.Method{Handler: e.actionDismiss})
+	}
 }

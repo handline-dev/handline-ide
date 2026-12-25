@@ -24,6 +24,8 @@ type askVerb struct {
 	example    string
 	conv       map[string]func(string) (any, bool)                                              // a param that is not a string
 	prep       func(c *hlclient.Client, params map[string]any) (cleanup func(), problem string) // runs before the call
+	// after follows what an accepted call began (its answer names an action) to its end: it prints what happens and answers how it ended.
+	after func(c *hlclient.Client, params map[string]any, got map[string]any) (ok bool, said string)
 	// follow reads how a call the daemon never answered ended, from the record the write made; found is false when there is none.
 	follow func(c *hlclient.Client, params map[string]any, since time.Time) (ok bool, said string, found bool)
 }
@@ -49,7 +51,7 @@ var askVerbs = []askVerb{
 	{noun: "workspace", verb: "remove-folder", method: "workspace.set", pos: []string{"workspace", "remove_folder"}, paths: []string{"remove_folder"},
 		form: "<workspace> <path>", example: "hl workspace remove-folder shop ~/code/shop-api"},
 	{noun: "workspace", verb: "move", method: "workspace.move", pos: []string{"workspace", "machine"},
-		form: "<workspace> <machine name or node id>", example: "hl workspace move shop 'Studio Mac'", prep: prepareMove, follow: followMove},
+		form: "<workspace> <machine name or node id>", example: "hl workspace move shop 'Studio Mac'", prep: prepareMove, after: afterMove, follow: followMove},
 	{noun: "workspace", verb: "cancel-move", method: "workspace.move.cancel", pos: []string{"workspace"},
 		form: "<workspace>", example: "hl workspace cancel-move shop"},
 	{noun: "device", verb: "rename", method: "device.rename", pos: []string{"device", "name"},
@@ -208,6 +210,11 @@ func askCall(c *hlclient.Client, noun string, args []string) (code int, ok, matc
 		c.NoteVerbChain([]string{noun, v.verb})
 		since := time.Now()
 		done, text, got, unanswered := c.WrittenOrUnanswered(v.method, params)
+		if action, began := got["action"].(map[string]any); done && began && v.after != nil {
+			if _, kept := got["said"]; !kept { // a call that waited for the move has its end already
+				done, text = v.after(c, params, action)
+			}
+		}
 		if unanswered && v.follow != nil {
 			if ok, said, found := v.follow(c, params, since); found {
 				done, text, got = ok, said, nil

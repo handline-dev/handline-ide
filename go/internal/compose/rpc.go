@@ -32,7 +32,8 @@ func (p *Parts) SessionRPC(cfg Config) *sessionrpc.Env {
 		env.LeadLogins.Runners = cfg.Nodes.LoggedIn
 	}
 	env.StopServer = stopServer(cfg)
-	env.MoveWorkspace = p.moveWorkspace(cfg)
+	env.StartMove = p.startMove(cfg)
+	env.DismissAction = p.dismissAction(cfg)
 	env.CancelWorkspaceMove = p.cancelWorkspaceMove(cfg)
 	env.ContinueChat = p.continueChat(cfg, c, env)
 	return env

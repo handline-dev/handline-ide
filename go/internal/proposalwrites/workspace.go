@@ -6,9 +6,9 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"github.com/handline/handline/go/internal/movestate"
 	"strings"
 
+	"github.com/handline/handline/go/data/actions"
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/internal/worktreeprune"
 	"github.com/handline/handline/go/kit/actor"
@@ -80,12 +80,18 @@ func (e *Env) workspaceSet(c *rpc.Conn, params map[string]any) (any, error) {
 	return e.workspaceSetEffect(c, w, name, add, remove)
 }
 
+// moveRuns is whether workspace ws has a move whose action is running: a move is under way as long as its action says so.
+func (e *Env) moveRuns(ws int64) bool {
+	_, found, err := actions.RunningOf(e.DB, "move", actor.Key(actor.Workspace, ws))
+	return found || err != nil // a board that cannot be read does not let a folder change under a move
+}
+
 // refuseWhileMoving refuses a write to workspace w's folders or its life while a move of it is under way: the move reads its folders once, at
 // its start, and sets its machine at its end.
 func (e *Env) refuseWhileMoving(w workspaceAt, what string) error {
 	moving := e.Moving
 	if moving == nil {
-		moving = func(ws int64) bool { _, under := movestate.Default.Get(ws); return under }
+		moving = e.moveRuns
 	}
 	if moving(w.id) {
 		return rpc.Refused(fmt.Sprintf("%s is moving to another machine: %s it once the move has ended.", w.name, what), "state", "")

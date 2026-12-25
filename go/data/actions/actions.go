@@ -40,6 +40,7 @@ type Row struct {
 	Said          string
 	Facts         map[string]any
 	StartedAt     int64
+	StageAt       int64 // when Stage began
 	EndedAt       int64 // 0 while it runs
 	DismissedAt   int64 // 0 while it is shown
 }
@@ -56,12 +57,12 @@ func (a Row) Listed() map[string]any {
 // ErrRunning is returned by Begin when the kind already runs for the subject; the row answered with it is the one running.
 var ErrRunning = errors.New("the action is running already")
 
-const columns = "id, kind, subject, request_id, state, stage, said, facts, started_at, COALESCE(ended_at, 0), COALESCE(dismissed_at, 0)"
+const columns = "id, kind, subject, request_id, state, stage, said, facts, started_at, stage_at, COALESCE(ended_at, 0), COALESCE(dismissed_at, 0)"
 
 func scan(r interface{ Scan(...any) error }) (Row, error) {
 	var a Row
 	var facts string
-	if err := r.Scan(&a.ID, &a.Kind, &a.Subject, &a.RequestID, &a.State, &a.Stage, &a.Said, &facts, &a.StartedAt, &a.EndedAt, &a.DismissedAt); err != nil {
+	if err := r.Scan(&a.ID, &a.Kind, &a.Subject, &a.RequestID, &a.State, &a.Stage, &a.Said, &facts, &a.StartedAt, &a.StageAt, &a.EndedAt, &a.DismissedAt); err != nil {
 		return a, err
 	}
 	_ = json.Unmarshal([]byte(facts), &a.Facts)
@@ -88,8 +89,8 @@ func Begin(q db.Q, kind, subject, requestID, stage string, facts map[string]any,
 		return row, false, err
 	}
 	b, _ := json.Marshal(nonNil(facts))
-	res, err := q.Exec("INSERT INTO actions(kind, subject, request_id, state, stage, facts, started_at) VALUES(?, ?, ?, 'running', ?, ?, ?)",
-		kind, subject, requestID, stage, string(b), now)
+	res, err := q.Exec("INSERT INTO actions(kind, subject, request_id, state, stage, facts, started_at, stage_at) VALUES(?, ?, ?, 'running', ?, ?, ?, ?)",
+		kind, subject, requestID, stage, string(b), now, now)
 	if err != nil {
 		return row, false, err
 	}
@@ -113,9 +114,9 @@ func Get(q db.Q, id int64) (Row, error) {
 	return scan(q.QueryRow("SELECT "+columns+" FROM actions WHERE id = ?", id))
 }
 
-// Stage records the stage a running action has reached.
-func Stage(q db.Q, id int64, stage string) error {
-	_, err := q.Exec("UPDATE actions SET stage = ? WHERE id = ? AND state = 'running'", stage, id)
+// Stage records the stage a running action has reached, and when.
+func Stage(q db.Q, id int64, stage string, now int64) error {
+	_, err := q.Exec("UPDATE actions SET stage = ?, stage_at = ? WHERE id = ? AND state = 'running'", stage, now, id)
 	return err
 }
 
@@ -141,6 +142,25 @@ func End(q db.Q, id int64, state, said string, now int64) (ended bool, err error
 func Dismiss(q db.Q, id, now int64) error {
 	_, err := q.Exec("UPDATE actions SET dismissed_at = ? WHERE id = ? AND state != 'running'", now, id)
 	return err
+}
+
+// ByRequest is the action a write with requestID began, found false when none did.
+func ByRequest(q db.Q, kind, requestID string) (Row, bool, error) {
+	return one(q.QueryRow("SELECT "+columns+" FROM actions WHERE kind = ? AND request_id = ?", kind, requestID))
+}
+
+// RunningOf is the action of kind that runs for subject, found false when none does.
+func RunningOf(q db.Q, kind, subject string) (Row, bool, error) {
+	return one(q.QueryRow("SELECT "+columns+" FROM actions WHERE kind = ? AND subject = ? AND state = 'running'", kind, subject))
+}
+
+// one is the row a lookup found, found false when it matched none.
+func one(r interface{ Scan(...any) error }) (Row, bool, error) {
+	row, err := scan(r)
+	if errors.Is(err, sql.ErrNoRows) {
+		return row, false, nil
+	}
+	return row, err == nil, err
 }
 
 // Of are the actions of kind, oldest first, in one of states (all when none is given).

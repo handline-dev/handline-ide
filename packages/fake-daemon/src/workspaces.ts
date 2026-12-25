@@ -14,7 +14,7 @@ import type { FakeProposals } from '#src/proposals.ts';
 import { SELF_NODE } from '#src/usage.ts';
 import { hiredFrom } from '#src/tempview.ts';
 import type { FakeTeams } from '#src/teams.ts';
-import { HeldMoves, movedSaid, moveSides } from '#src/wsmove.ts';
+import { HeldMoves, moveSides } from '#src/wsmove.ts';
 import { createFolders, folderTop, gitFoldersOf, holdsHome, HOME, nested } from '#src/wsfolders.ts';
 import { newWorkspaceLead, optionalLeadAccount } from '#src/workspace-lead.ts';
 
@@ -34,7 +34,7 @@ interface Host {
 }
 type Ok = (said: string, extra?: object) => object;
 
-const METHODS = /^(workspaces\.list|workspace\.(create|set|delete|move|move\.cancel))$/;
+const METHODS = /^(workspaces\.list|workspace\.(create|set|delete|move|move\.cancel)|action\.dismiss)$/;
 const NAME = /^[a-z][a-z0-9-]{0,31}$/;
 /** Folders that are there but in no git checkout: taken as plain folders (git false). Any other unknown folder is not_found. */
 const PLAIN_FOLDERS = [`${HOME}/Documents/recipe-site`, `${HOME}/Documents/notes`];
@@ -207,6 +207,8 @@ export class FakeWorkspaces {
         return this.set(p, ok);
       case 'workspace.move':
         return this.move(p, ok);
+      case 'action.dismiss':
+        return this.moves.dismiss(p.action, ok);
       case 'workspace.move.cancel':
         return ((f) => this.moves.cancel(workspaceKey(f.seg), f.ws.name))(this.find(p.workspace)); // back on the machine it was on
       default:
@@ -433,12 +435,9 @@ export class FakeWorkspaces {
     const { seg, ws } = this.find(p.workspace);
     if (typeof p.machine !== 'string' || !p.machine) throw invalidParams("machine is a machine's node id", 'machine');
     const { from, to } = moveSides((node) => this.host.admin.moveSide(node), ws, [this.machineOf(seg), p.machine]);
-    const said = movedSaid({ ws, from, to, remote: (f) => this.host.admin.worktrees.repos.some((r) => r.path === f) });
-    const before = this.machines.get(seg);
-    const put = (node?: string) => (!node || node === SELF_NODE ? this.machines.delete(seg) : this.machines.set(seg, node));
-    put(p.machine);
-    this.moves.hold(workspaceKey(seg), p.machine, { undo: () => put(before), said });
-    return ok(said);
+    const at = { ws, from, to, machines: this.machines, seg, repos: this.host.admin.worktrees.repos };
+    const { action, said } = this.moves.begin(workspaceKey(seg), { machine: p.machine, wait: p.wait === true }, at);
+    return ok(said, { action });
   }
 
   /** workspace.delete: every agent retired, its open session closed, the lead last, or nothing at all. One with a turn running is held until

@@ -7,7 +7,6 @@ import (
 
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/kit/actor"
-	"github.com/handline/handline/go/kit/joined"
 	"github.com/handline/handline/go/taskboard/watch"
 )
 
@@ -77,8 +76,7 @@ type dataRow struct {
 }
 
 func (e *Env) workspaceRows() ([]dataRow, error) {
-	rs, err := e.DB.QueryContext(context.Background(), `SELECT id, folder, added_folders, COALESCE(NULLIF(machine, ''), ?) FROM workspaces ORDER BY id`,
-		joined.NodeIDOf(e.Home))
+	rs, err := e.DB.QueryContext(context.Background(), `SELECT id, folder, added_folders, COALESCE(machine, '') FROM workspaces ORDER BY id`)
 	if err != nil {
 		return nil, err
 	}

@@ -8,18 +8,9 @@ import (
 	"github.com/handline/handline/go/kit/sqltext"
 )
 
-// Whose is whose machine a node is to FoldersOn and KeepOrigins: the master's own also holds the workspaces named on no machine.
-type Whose bool
-
-const (
-	Lent       Whose = false
-	MastersOwn Whose = true
-)
-
-// FoldersOn are the folders (main and added) of the workspaces on machine node, the master's own also holding those with none
-// named: the folders whose origins that machine reports.
-func FoldersOn(q db.Q, node string, whose Whose) ([]string, error) {
-	ws, err := originRows(q, node, whose)
+// FoldersOn are the folders (main and added) of the workspaces on machine node: the folders whose origins that machine reports.
+func FoldersOn(q db.Q, node string) ([]string, error) {
+	ws, err := originRows(q, node)
 	if err != nil {
 		return nil, err
 	}
@@ -32,19 +23,19 @@ func FoldersOn(q db.Q, node string, whose Whose) ([]string, error) {
 
 // KeepOrigins keeps what machine node says each of its workspaces' folders is cloned from (got, by folder; "" for none): a folder
 // got does not name keeps what was kept, and a folder no longer the workspace's is dropped. A row is written only when it changes.
-func KeepOrigins(q db.Q, node string, whose Whose, got map[string]string) error {
-	return keepByFolder(q, node, whose, "origins", got, func(w originRow) map[string]string { return w.origins })
+func KeepOrigins(q db.Q, node string, got map[string]string) error {
+	return keepByFolder(q, node, "origins", got, func(w originRow) map[string]string { return w.origins })
 }
 
 // KeepUnpushed keeps how many branches of each of node's workspaces' folders are only there (got, by folder), as KeepOrigins keeps
 // origins; a count of 0 is not kept.
-func KeepUnpushed(q db.Q, node string, whose Whose, got map[string]int) error {
-	return keepByFolder(q, node, whose, "unpushed", got, func(w originRow) map[string]int { return w.unpushed })
+func KeepUnpushed(q db.Q, node string, got map[string]int) error {
+	return keepByFolder(q, node, "unpushed", got, func(w originRow) map[string]int { return w.unpushed })
 }
 
 // keepByFolder keeps got, by folder, in column of each workspace on node: the zero value is not kept.
-func keepByFolder[V comparable](q db.Q, node string, whose Whose, column sqltext.SQL, got map[string]V, kept func(originRow) map[string]V) error {
-	ws, err := originRows(q, node, whose)
+func keepByFolder[V comparable](q db.Q, node string, column sqltext.SQL, got map[string]V, kept func(originRow) map[string]V) error {
+	ws, err := originRows(q, node)
 	if err != nil {
 		return err
 	}
@@ -102,9 +93,8 @@ type originRow struct {
 	unpushed map[string]int
 }
 
-func originRows(q db.Q, node string, whose Whose) ([]originRow, error) {
-	rs, err := q.Query("SELECT id, folder, added_folders, origins, unpushed FROM workspaces WHERE machine = ? OR (? AND COALESCE(machine, '') = '')",
-		node, whose)
+func originRows(q db.Q, node string) ([]originRow, error) {
+	rs, err := q.Query("SELECT id, folder, added_folders, origins, unpushed FROM workspaces WHERE machine = ?", node)
 	if err != nil {
 		return nil, err
 	}

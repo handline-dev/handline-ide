@@ -24,8 +24,17 @@ func TestAnActionRunsOnceAtATimeForASubjectAndAResendAnswersItsRow(t *testing.T)
 	if _, created, err := Begin(q, "move", "w2", "", "wait", nil, 12); err != nil || !created {
 		t.Fatalf("another subject: %v %v", created, err)
 	}
-	if err := Stage(q, row.ID, "send"); err != nil {
+	if err := Stage(q, row.ID, "send", 15); err != nil {
 		t.Fatal(err)
+	}
+	if got, found, err := RunningOf(q, "move", "w1"); err != nil || !found || got.Stage != "send" || got.StageAt != 15 || got.StartedAt != 10 {
+		t.Fatalf("the running one: %+v %v %v", got, found, err)
+	}
+	if got, found, err := ByRequest(q, "move", "req-1"); err != nil || !found || got.ID != row.ID {
+		t.Fatalf("by request: %+v %v %v", got, found, err)
+	}
+	if _, found, _ := ByRequest(q, "move", "req-9"); found {
+		t.Fatal("a request that began nothing found a row")
 	}
 	if ended, err := End(q, row.ID, Failed, "The move stopped.", 20); err != nil || !ended {
 		t.Fatal(ended, err)

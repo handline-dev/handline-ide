@@ -3,14 +3,13 @@ package main
 import (
 	"fmt"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/handline/handline/go/internal/hlclient"
 	"github.com/handline/handline/go/kit/textsafe"
 )
 
-// moveWatchEvery is how often a founder's `hl workspace move` reads the workspace's stage while the move runs.
+// moveWatchEvery is how often `hl workspace move` reads the workspace's stage while the move runs.
 const moveWatchEvery = time.Second
 
 // resolveMachine is the node id a machine word names: a node id as it is, or a machine's name as the app shows it (letter case aside).
@@ -42,8 +41,7 @@ func resolveMachine(c *hlclient.Client, word string) (string, string) {
 	return word, fmt.Sprintf("%s. The machines are: %s", why, strings.Join(named, ", "))
 }
 
-// prepareMove is what `hl workspace move` does before the call: the machine by its name, and a watch that prints each stage of the move
-// as the workspace row says it, until the call ends. An agent's call makes a card at once and ends before any stage.
+// prepareMove is what `hl workspace move` does before the call: the machine by its name.
 func prepareMove(c *hlclient.Client, params map[string]any) (func(), string) {
 	machine, _ := params["machine"].(string)
 	id, problem := resolveMachine(c, machine)
@@ -51,39 +49,37 @@ func prepareMove(c *hlclient.Client, params map[string]any) (func(), string) {
 		return nil, problem
 	}
 	params["machine"] = id
+	return func() {}, ""
+}
+
+// afterMove follows the move the call began to its end, printing each stage as the workspace row says it, and answers how its action
+// ended. The call answers at once, so the move's own row is the only place that says how it went.
+func afterMove(c *hlclient.Client, params map[string]any, action map[string]any) (bool, string) {
 	workspace, _ := params["workspace"].(string)
-	stop, done := make(chan struct{}), make(chan struct{})
-	var once sync.Once
-	go func() {
-		defer close(done)
-		last := ""
-		for {
-			select {
-			case <-stop:
-				return
-			case <-time.After(moveWatchEvery):
-			}
-			got, err := c.Call("workspaces.list", nil)
-			if err != nil {
+	id := num(action, "id")
+	last, began, gone := "", time.Now(), 0
+	for {
+		got, err := c.Call("workspaces.list", nil)
+		for _, w := range list(got, "workspaces") {
+			if err != nil || str(w, "key") != workspace && str(w, "name") != workspace {
 				continue
 			}
-			for _, w := range list(got, "workspaces") {
-				if str(w, "key") != workspace && str(w, "name") != workspace {
-					continue
+			row, ok := w["last_action"].(map[string]any)
+			if ok && num(row, "id") == id {
+				gone = 0
+				if state := str(row, "state"); state != "running" {
+					return state == "done", str(row, "said")
 				}
-				if m, ok := w["moving"].(map[string]any); ok { // an obj is a map[string]any
-					if text := stageLine(m); text != last {
-						last = text
-						fmt.Println(text)
-					}
-				}
+			} else if gone++; gone > 3 { // the row was dismissed, or replaced: nothing more to read
+				return false, "the move's record is gone: look at the workspace to see where it ended"
 			}
+			last = printStage(w, last)
 		}
-	}()
-	return func() {
-		once.Do(func() { close(stop) })
-		<-done
-	}, ""
+		if time.Since(began) > moveFollowLimit {
+			return false, "the move is still running: look at the workspace to see where it ends"
+		}
+		time.Sleep(moveWatchEvery)
+	}
 }
 
 // stageLine is a move's stage and its true count in words: `wait: agents 3 of 5 (still in a turn: bob)`, `send: 1.2 of 4.0 GB`.
@@ -154,4 +150,17 @@ func lastMove(c *hlclient.Client, workspace string, since time.Time) (obj, bool)
 		}
 	}
 	return nil, false
+}
+
+// printStage prints the stage line of a moving workspace when it is not the one last printed, and returns the line now last.
+func printStage(w map[string]any, last string) string {
+	m, ok := w["moving"].(map[string]any) // an obj is a map[string]any
+	if !ok {
+		return last
+	}
+	if text := stageLine(m); text != last {
+		fmt.Println(text)
+		return text
+	}
+	return last
 }

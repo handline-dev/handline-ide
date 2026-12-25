@@ -133,7 +133,7 @@ func (d *Daemon) settleUpdates(now time.Time) error {
 		}
 		if state == "" {
 			if f := d.nodeFacts(node); f.Updating != nil && f.Updating.Phase != row.Stage {
-				if err := actions.Stage(d.db, row.ID, f.Updating.Phase); err != nil {
+				if err := actions.Stage(d.db, row.ID, f.Updating.Phase, now.Unix()); err != nil {
 					return err
 				}
 				d.nodesChanged()

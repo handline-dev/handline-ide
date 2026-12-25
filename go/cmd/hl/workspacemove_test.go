@@ -98,3 +98,24 @@ func TestAMoveHlStoppedWaitingForIsFollowedToItsEnd(t *testing.T) {
 		t.Error("an earlier move read as this one")
 	}
 }
+
+// A move's call answers at once with its action; hl follows that row to its end and says how it ended.
+func TestAMoveHlBeganIsFollowedByItsActionToItsEnd(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		name, last string
+		ok         bool
+		said       string
+	}{
+		{"done", `{"id":7,"state":"done","said":"shop moved to Studio Mac","started_at":1000000}`, true, "shop moved to Studio Mac"},
+		{"failed", `{"id":7,"state":"failed","said":"Studio Mac is offline","started_at":1000000}`, false, "Studio Mac is offline"},
+		{"cancelled", `{"id":7,"state":"cancelled","said":"The move of shop was cancelled, so it stays where it was.","started_at":1000000}`, false,
+			"The move of shop was cancelled, so it stays where it was."},
+	} {
+		listed := `{"workspaces":[{"key":"other","name":"other"},{"key":"w1","name":"shop","last_action":` + c.last + `}]}`
+		ok, said := afterMove(listClient(listed), map[string]any{"workspace": "shop"}, map[string]any{"id": float64(7)})
+		if ok != c.ok || said != c.said {
+			t.Errorf("%s: %v %q", c.name, ok, said)
+		}
+	}
+}

@@ -85,9 +85,10 @@ type Env struct {
 	LeadLogins team.Logins
 	// Machine is another machine of the cluster as a workspace is made there, or why it cannot be reached; nil reaches none.
 	Machine func(node string) (projectdir.Remote, error)
-	// MoveWorkspace moves a workspace (its key or name) to a machine (its node id) and says what it did, or refuses; nil serves no
-	// workspace.move.
-	MoveWorkspace func(ws, machine string) (said string, err error)
+	// StartMove begins a move and answers its action at once, end waiting for its end; a refusal kept on an action has both. nil: no workspace.move.
+	StartMove func(ws, machine, requestID string) (action map[string]any, end func() (said string, err error), err error)
+	// DismissAction hides a finished action; nil serves no action.dismiss.
+	DismissAction func(id int64) error
 	// CancelWorkspaceMove ends a workspace's move (its key or name) still waiting for its agents, or refuses; nil serves no workspace.move.cancel.
 	CancelWorkspaceMove func(ws string) error
 	Emit                func(topic, typ string, data any, agent string)
@@ -143,12 +144,7 @@ func Register(s *rpc.Server, e *Env) {
 			return e.createOutcome(reply)
 		}})
 	}
-	if e.MoveWorkspace != nil {
-		s.Register("workspace.move", rpc.Method{Waits: true, Handler: e.workspaceMove})
-	}
-	if e.CancelWorkspaceMove != nil {
-		s.Register("workspace.move.cancel", rpc.Method{Handler: e.workspaceMoveCancel})
-	}
+	e.registerMoves(s)
 	if e.Move != nil {
 		s.Register("agent.move", rpc.Method{Waits: true, Handler: e.move})
 	}

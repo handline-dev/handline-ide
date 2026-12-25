@@ -2,8 +2,9 @@
 // a target on another Handline version, is refused and the workspace stays where it was, except a lent machine offline for over a
 // minute, which it leaves from its remote.
 import type { Workspace } from '@handline/contract';
-import { Failure, refused } from '#src/errors.ts';
+import { Failure, invalidParams, refused } from '#src/errors.ts';
 import type { MoveSide } from '#src/reach.ts';
+import { SELF_NODE } from '#src/usage.ts';
 
 /** The two sides of moving ws off machine on to machine: an unknown target is not_found, and the machine it is on already refused. */
 export function moveSides(moveSide: (node: string) => MoveSide | undefined, ws: Workspace, [on, machine]: [string, string]) {
@@ -47,6 +48,10 @@ function offlineSaid({ ws, from, to, remote }: { ws: Workspace; from: MoveSide; 
     (left.length ? ` ${left.join(', ')} has no remote, so it stays on ${from.name}.` : '')
   );
 }
+
+/** What a move is of and to: the workspace (its segment, and the machines map that says where each is), both sides, and the repos that
+ * have a remote to clone from. */
+type Moved = { ws: Workspace; from: MoveSide; to: MoveSide; machines: Map<string, string>; seg: string; repos: { path: string }[] };
 
 /** A workspace's last move as workspaces.list gives it. */
 type LastAction = NonNullable<Workspace['last_action']>;
@@ -106,9 +111,10 @@ export class HeldMoves {
   };
 
   /** Shows the move of workspace key to machine as under way for a while, one stage after another, then gone. */
-  hold(key: string, machine: string, { undo, said }: { undo: () => void; said: string }) {
+  hold(key: string, machine: string, { undo, said }: { undo: () => void; said: string }): LastAction {
     const began = Math.floor(Date.now() / 1000);
-    this.last.set(key, { id: this.nextId++, kind: 'move', state: 'running', stage: 'wait', said: '', started_at: began });
+    const action: LastAction = { id: this.nextId++, kind: 'move', state: 'running', stage: 'wait', said: '', started_at: began };
+    this.last.set(key, action);
     const steps = moveSteps(machine, Math.floor(Date.now() / 1000));
     const timers: NodeJS.Timeout[] = [];
     const at = (ms: number, run: () => void) => timers.push(setTimeout(run, ms).unref());
@@ -129,6 +135,45 @@ export class HeldMoves {
     this.undo.set(key, undo);
     this.held.set(key, steps[0]);
     this.changed();
+    return action;
+  }
+
+  /** Begins the move of workspace key to machine: the workspace (its segment) is put on the machine at once, and back when the move is cancelled; a refusal movedSaid
+   * throws is, unless wait, stored as the move's failed action and answered as it. It answers the action and what is said. */
+  begin(key: string, ask: { machine: string; wait: boolean }, at: Moved) {
+    let said: string;
+    try {
+      said = movedSaid({ ...at, remote: (f) => at.repos.some((r) => r.path === f) });
+    } catch (e) {
+      if (ask.wait || !(e instanceof Failure) || e.code !== 'refused') throw e;
+      const action = this.refused(key, e.message);
+      return { action, said: action.said };
+    }
+    const before = at.machines.get(at.seg);
+    const set = (node?: string) => (!node || node === SELF_NODE ? at.machines.delete(at.seg) : at.machines.set(at.seg, node));
+    set(ask.machine);
+    return { action: this.hold(key, ask.machine, { undo: () => set(before), said }), said };
+  }
+
+  /** A refusal before the first stage, stored as the move's action that has failed. */
+  private refused(key: string, said: string): LastAction {
+    const now = Math.floor(Date.now() / 1000);
+    const action: LastAction = { id: this.nextId++, kind: 'move', state: 'failed', stage: '', said, started_at: now, ended_at: now };
+    this.last.set(key, action);
+    this.changed();
+    return action;
+  }
+
+  /** action.dismiss as the daemon answers it: a finished action no longer shows as its workspace's last one. */
+  dismiss(id: unknown, ok: (said: string) => object) {
+    if (typeof id !== 'number' || !Number.isInteger(id) || id < 1) throw invalidParams("action is an action's id", 'action');
+    const found = [...this.last].find(([, a]) => a.id === id);
+    if (!found) throw new Failure('not_found', `no action ${id}`, { what: 'action', name: String(id) });
+    if (found[1].state === 'running')
+      throw refused({ gate: 'state', reason: 'The action is still running: it can be hidden once it has ended.' });
+    this.last.delete(found[0]);
+    this.changed();
+    return ok('Done.');
   }
 
   /** workspace.move.cancel as the daemon answers it: a move at any stage ends and the machine it was on is put back; none under way is

@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/handline/handline/go/data/actions"
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/data/team/teamtest"
 	"github.com/handline/handline/go/internal/settingsreg"
@@ -490,5 +491,31 @@ func TestWorkspaceFoldersAndDeleteAreRefusedWhileItMoves(t *testing.T) {
 	moving = false
 	if m := r.call("workspace.set", `{"workspace":"robert","add_folder":"`+more+`","request_id":"m5"}`); m["result"] == nil {
 		t.Fatalf("after the move: %v", m)
+	}
+}
+
+// With no board of its own, a workspace is moving while its move's action runs: that is the record, not a process's memory.
+func TestAWorkspaceWithARunningMoveActionTakesNoNewFolder(t *testing.T) {
+	t.Parallel()
+	r := newRig(t)
+	bobWithKid(t, r)
+	more := t.TempDir()
+	call := `{"workspace":"bob","add_folder":"` + more + `","request_id":"m1"}`
+	var ws int64
+	if err := r.e.DB.QueryRow("SELECT id FROM workspaces WHERE name = 'bob'").Scan(&ws); err != nil {
+		t.Fatal(err)
+	}
+	row, _, err := actions.Begin(r.e.DB, "move", actor.Key(actor.Workspace, ws), "", "wait", nil, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if m := r.call("workspace.set", call); gate(m) != "state" || !strings.Contains(refusalOf(m), "bob is moving to another machine") {
+		t.Fatalf("%v", m)
+	}
+	if _, err := actions.End(r.e.DB, row.ID, actions.Failed, "The move stopped.", 2); err != nil {
+		t.Fatal(err)
+	}
+	if m := r.call("workspace.set", call); m["error"] != nil {
+		t.Fatalf("a move that ended holds nothing: %v", m)
 	}
 }

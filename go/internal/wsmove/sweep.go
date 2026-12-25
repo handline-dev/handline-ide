@@ -18,7 +18,11 @@ func (m *Mover) Sweep() error {
 	if err := m.rollBack(); err != nil {
 		return err
 	}
-	return m.sweepOldCopies("")
+	if err := m.sweepOldCopies(""); err != nil {
+		return err
+	}
+	m.reapTemps()
+	return nil
 }
 
 // rollBack ends each move that has no mover (its daemon died under it) as failed at once, so the workspace may move again, and takes

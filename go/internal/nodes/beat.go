@@ -144,12 +144,12 @@ func (r *Registry) loginReported(node, acct, folder string, failureID int64, fai
 // keepFolderReads keeps what b says of its folders: what each is cloned from, and how many of its branches are only there.
 func (r *Registry) keepFolderReads(node string, b runner.Beat) {
 	if b.Origins != nil {
-		if err := team.KeepOrigins(r.DB, node, team.Lent, b.Origins); err != nil {
+		if err := team.KeepOrigins(r.DB, node, b.Origins); err != nil {
 			r.log("nodes: %s: its folders' origins not kept: %v", node, err)
 		}
 	}
 	if b.Unpushed != nil {
-		if err := team.KeepUnpushed(r.DB, node, team.Lent, b.Unpushed); err != nil {
+		if err := team.KeepUnpushed(r.DB, node, b.Unpushed); err != nil {
 			r.log("nodes: %s: its folders' unpushed branches not kept: %v", node, err)
 		}
 	}
@@ -657,7 +657,7 @@ func (r *Registry) heartbeat(c *rpc.Conn, p map[string]any) (any, error) {
 		reply["forget_jobs"] = gone
 	}
 	r.keepFolderReads(node, b)
-	if folders, err := team.FoldersOn(r.DB, node, team.Lent); err != nil {
+	if folders, err := team.FoldersOn(r.DB, node); err != nil {
 		r.log("nodes: %s: its folders not read: %v", node, err)
 	} else {
 		reply["folders"] = folders

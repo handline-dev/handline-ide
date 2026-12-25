@@ -66,7 +66,7 @@ func (r *Registry) dataStatus(_ *rpc.Conn, _ map[string]any) (any, error) {
 			chats = append(chats, r.copyState(id, now))
 		}
 	}
-	held, err := team.HeldWorkspaces(r.DB, self)
+	held, err := team.HeldWorkspaces(r.DB)
 	if err != nil {
 		return nil, err
 	}

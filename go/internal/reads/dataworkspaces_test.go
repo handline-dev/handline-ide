@@ -31,22 +31,22 @@ func TestDataWorkspacesFromWhatMachinesReported(t *testing.T) {
 	e := testEnv(t)
 	self := joined.NodeIDOf(e.Home)
 	for _, q := range []sqltext.SQL{
-		"INSERT INTO workspaces(id, name, folder, added_folders, created_at, machine) VALUES(1, 'shop', '/w/shop', '[\"/w/docs\"]', 1, NULL), (2, 'blog', '/w/blog', '[]', 1, 'n2')",
+		"INSERT INTO workspaces(id, name, folder, added_folders, created_at, machine) VALUES(1, 'shop', '/w/shop', '[\"/w/docs\"]', 1, ?), (2, 'blog', '/w/blog', '[]', 1, 'n2')",
 	} {
-		if _, err := e.DB.Exec(string(q)); err != nil {
+		if _, err := e.DB.Exec(string(q), self); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if err := team.KeepOrigins(e.DB, self, team.MastersOwn, map[string]string{"/w/shop": "git@github.com:acme/shop.git", "/w/docs": ""}); err != nil {
+	if err := team.KeepOrigins(e.DB, self, map[string]string{"/w/shop": "git@github.com:acme/shop.git", "/w/docs": ""}); err != nil {
 		t.Fatal(err)
 	}
-	if err := team.KeepUnpushed(e.DB, self, team.MastersOwn, map[string]int{"/w/shop": 4, "/w/docs": 2}); err != nil {
+	if err := team.KeepUnpushed(e.DB, self, map[string]int{"/w/shop": 4, "/w/docs": 2}); err != nil {
 		t.Fatal(err)
 	}
-	if err := team.KeepOrigins(e.DB, "n2", team.Lent, map[string]string{"/w/blog": "https://github.com/acme/blog"}); err != nil {
+	if err := team.KeepOrigins(e.DB, "n2", map[string]string{"/w/blog": "https://github.com/acme/blog"}); err != nil {
 		t.Fatal(err)
 	}
-	if err := team.KeepUnpushed(e.DB, "n2", team.Lent, map[string]int{"/w/blog": 1}); err != nil {
+	if err := team.KeepUnpushed(e.DB, "n2", map[string]int{"/w/blog": 1}); err != nil {
 		t.Fatal(err)
 	}
 	got, err := e.DataWorkspaces()
