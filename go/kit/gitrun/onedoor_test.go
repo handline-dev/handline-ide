@@ -53,7 +53,7 @@ func TestGitStartsThroughTheAgentHelper(t *testing.T) {
 	if r := Run(t.TempDir(), "--version"); r.RC != 0 || !strings.HasPrefix(r.Stdout, "git version") {
 		t.Fatalf("%+v", r)
 	}
-	if b, _ := os.ReadFile(started); string(b) != "git --version\n" {
+	if b, _ := os.ReadFile(started); string(b) != "git -c core.fsmonitor=false --version\n" {
 		t.Fatalf("started %q", b)
 	}
 }
