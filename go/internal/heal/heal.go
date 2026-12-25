@@ -41,6 +41,9 @@ type Ports interface {
 	NeedsPerson(agent string) bool
 	// LoadHeld is why the start gate (the pause, then the agent's machine) holds the agent's waiting work, "" when it does not: a hold is the reason, not trouble.
 	LoadHeld(agent string) string
+	// WakeWalled is whether an account (its 5h or weekly wall, no free slot) or the workspace's cap holds back the wake of the agent's waiting work: the wake
+	// comes by itself when the account has room, so it is the reason a message waits, not trouble.
+	WakeWalled(q db.Q, agent string, row *db.AgentState) bool
 	// Interrupt presses Esc on the agent's terminal.
 	Interrupt(agent string) (ok bool, why string)
 	// Push delivers request rid to the agent now, starting or waking it as delivery does.
@@ -106,6 +109,9 @@ func (h *Healer) stuck(q db.Q, agent string, now int64) (*trouble, error) {
 	}
 	held := ""
 	if len(waiting) > 0 {
+		if h.Ports.WakeWalled(q, agent, row) {
+			return nil, nil
+		}
 		held = h.Ports.LoadHeld(agent)
 	}
 	for _, r := range waiting {

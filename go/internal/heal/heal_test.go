@@ -25,13 +25,15 @@ func openDB(t *testing.T) db.Q {
 type fakePorts struct {
 	person    bool
 	held      string
+	walled    bool
 	did       []string
 	onRestart func()
 }
 
-func (f *fakePorts) Agents() []string        { return []string{"a"} }
-func (f *fakePorts) NeedsPerson(string) bool { return f.person }
-func (f *fakePorts) LoadHeld(string) string  { return f.held }
+func (f *fakePorts) Agents() []string                             { return []string{"a"} }
+func (f *fakePorts) NeedsPerson(string) bool                      { return f.person }
+func (f *fakePorts) LoadHeld(string) string                       { return f.held }
+func (f *fakePorts) WakeWalled(db.Q, string, *db.AgentState) bool { return f.walled }
 func (f *fakePorts) Interrupt(agent string) (bool, string) {
 	f.did = append(f.did, "interrupt")
 	return true, ""
@@ -347,5 +349,28 @@ func TestAnAgentStoppedOnItsAccountIsNotLadderedForAnUndeliveredMessage(t *testi
 		if got := strings.Join(f.did, ","); got != c.want {
 			t.Errorf("%s stop: steps %q, want %q", c.kind, got, c.want)
 		}
+	}
+}
+
+// An agent closed as idle that gets work while every account is at its wall waits for the window; the ladder would throw its conversation away.
+func TestAMessageWaitingOnTheAccountWallIsNotStuck(t *testing.T) {
+	q := openDB(t)
+	now := time.Now().Unix()
+	must(t, db.SetAgentState(q, "a", states.Idle, 0, ""))
+	for _, from := range []string{"b", actor.OwnerKey} {
+		msg, err := db.AddRequest(q, db.NewRequest{Requester: from, Target: "a", Body: "hello", Kind: "say"})
+		must(t, err)
+		_, err = q.Exec("UPDATE requests SET ts = ? WHERE id = ?", now-30*60, msg)
+		must(t, err)
+	}
+	f := &fakePorts{walled: true}
+	sweepFor(t, inline(f), q, now, 20*StepWaitS)
+	if len(f.did) != 0 {
+		t.Fatalf("an agent waiting on its account was healed: %v", f.did)
+	}
+	f.walled = false
+	must(t, inline(f).Sweep(q, now))
+	if strings.Join(f.did, ",") != "push" {
+		t.Fatalf("with room on an account the message is pushed as before: %v", f.did)
 	}
 }

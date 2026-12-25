@@ -53,6 +53,10 @@ func (h healPorts) Push(q db.Q, agent string, rid int64) string { return h.lc.En
 
 func (h healPorts) LoadHeld(agent string) string { return h.lc.Gate.Held(agent) }
 
+func (h healPorts) WakeWalled(q db.Q, agent string, row *db.AgentState) bool {
+	return h.lc.walledWake(q, agent, row) != nil
+}
+
 // Restart takes a RUNNING agent out of its turn without waiting for it (RestartHung); one between turns is restarted as a person's
 // restart is.
 func (h healPorts) Restart(agent string, fresh bool) (bool, string, error) {

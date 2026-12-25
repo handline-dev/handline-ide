@@ -126,10 +126,7 @@ func (p *Parts) agentView(cfg Config, terminals bool, tu tickUsage) *agentview.E
 			return ""
 		},
 		Walled: func(agent string, row *db.AgentState) *agentview.Wall {
-			if yes, err := lc.Manager.WouldWake(row); err != nil || !yes {
-				return nil
-			}
-			w := lc.Launch.WakeWait(q, agent, row)
+			w := lc.walledWake(q, agent, row)
 			if w == nil {
 				return nil
 			}
@@ -140,6 +137,15 @@ func (p *Parts) agentView(cfg Config, terminals bool, tu tickUsage) *agentview.E
 			return out
 		},
 	}
+}
+
+// walledWake is what holds back a wake of agent that is due, nil when nothing does or nothing would wake it: the one test the view and the
+// healer share.
+func (lc *Lifecycle) walledWake(q db.Q, agent string, row *db.AgentState) *lifecycle.WakeWait {
+	if yes, err := lc.Manager.WouldWake(row); err != nil || !yes {
+		return nil
+	}
+	return lc.Launch.WakeWait(q, agent, row)
 }
 
 // backgroundJobs is what runs behind agent's prompt, oldest first: its background shells while its footer reports work (the last as many
