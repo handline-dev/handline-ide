@@ -34,6 +34,13 @@ describe('the office from a scene', () => {
     expect(house.people.map((p) => p.key)).toEqual(['a1']);
   });
 
+  it('sits a resting agent at its desk while a temp lent from it is at work, as the app’s Town does', () => {
+    const temp = { ...agent('a1-temp', 'w1'), hired_from: 'a1', state: 'running', task: { id: 'T1', title: 't' } } as unknown as AgentView;
+    const house = houseOf(scene({ agents: [agent('a1', 'w1'), temp] }));
+    expect(house.people.map((p) => p.key)).toEqual(['a1']);
+    expect(house.people[0].activity).toBe('working');
+  });
+
   it('waits for the office to be read, then draws the layout the daemon keeps, or the town’s own when nobody arranged it', () => {
     const layout = { v: 1 } as unknown as NonNullable<Office['layout']>;
     expect(arrangedOf(null)).toBeUndefined();

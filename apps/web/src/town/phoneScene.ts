@@ -55,11 +55,12 @@ export function heardOf(raw: unknown): ToPage | null {
   };
 }
 
-/** The workspace's house as the town has it: its agents, as many as are read; none of the founder's turn, which the page does not show. */
+/** The workspace's house as the town has it: its agents, as many as are read, the temps lent from them beside them as the app's Town has
+ *  them (a resting agent with a temp at work sits at its desk); none of the founder's turn, which the page does not show. */
 export function houseOf({ workspace, agents }: Scene, now = Date.now()): House {
   const row = { key: workspace, name: workspace, lead: null } as unknown as Workspace;
   const mine = agents.filter((a) => a.workspace === workspace);
-  return townOf({ workspaces: [row], agents: mine, turn: [], counts: {}, now }).houses[0];
+  return townOf({ workspaces: [row], agents: mine.filter((a) => !a.hired_from), seats: mine, turn: [], counts: {}, now }).houses[0];
 }
 
 /** The layout the daemon keeps for what the office is drawn from: undefined until it is read (nothing is drawn fitted first), null when
