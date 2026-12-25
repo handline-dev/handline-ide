@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/handline/handline/go/agentctl/delivery"
+	"github.com/handline/handline/go/agentctl/term"
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/states"
 	"github.com/handline/handline/go/kit/addr"
@@ -69,7 +70,16 @@ func (e *Env) WaitForSession(agent string, timeoutS int, prompt string) bool {
 	deadline := e.nowT().Add(time.Duration(timeoutS) * time.Second)
 	for {
 		sessions, ok := e.Observer.LiveSessions()
-		if ok && sessions[agent] && !(prompt != "" && fileExists(prompt)) {
+		up := ok && sessions[agent]
+		if !up {
+			// A runner's session is not in this machine's process table: its own screen says whether it is up.
+			if h := must(db.Terminal(e.DB, agent)); h != "" {
+				if _, _, onRunner := term.OnRunner(h); onRunner {
+					up = e.SessionStillDrawn(h)
+				}
+			}
+		}
+		if up && (prompt == "" || !fileExists(prompt)) {
 			return true
 		}
 		if !e.nowT().Before(deadline) {

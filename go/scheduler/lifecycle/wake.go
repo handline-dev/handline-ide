@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/handline/handline/go/accounts/usage"
+	"github.com/handline/handline/go/agentctl/term"
 	"github.com/handline/handline/go/agentctl/verdict"
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/states"
@@ -772,6 +773,14 @@ func (m *Manager) launchClosed(agent string, row *db.AgentState, wt, session str
 	for i := 0; i < len(attempts); i++ {
 		resume := attempts[i]
 		handle := must(db.Terminal(m.Q, agent))
+		// A launch on a runner is never seen in this machine's process table, so one that did start can read as one that did not. Its
+		// session drawn in the agent's own recorded pane there is the agent's own: nothing else is started in that pane.
+		if _, _, onRunner := term.OnRunner(handle); onRunner && c.move == nil && c.movedTo == "" && c.restartedBy == "" && m.Delivery.SessionStillDrawn(handle) {
+			m.Log("  %s: its session is already running on the runner; no second launch", agent)
+			check(db.ClearClosed(m.Q, agent))
+			ok, waiting.given = true, false
+			break
+		}
 		// Checked fresh before every send, not only after one fails: the closed branch has no lock on the world outside Handline, and a session
 		// can come up here between the first attempt's check and the second's, or before either has run at all. taken still holds the
 		// previous attempt's own verdict here: a session already live now is that attempt's own come up late, not foreign, if that attempt's

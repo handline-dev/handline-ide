@@ -24,6 +24,7 @@ type fakeDelivery struct {
 	idle        int64
 	waitingMsg  string
 	tookPrompt  bool
+	drawn       bool // SessionStillDrawn's answer
 	told        []string // the session each waiting message was recorded as told to
 	givenBack   int      // waiting messages given back by a wake no session took them in
 	head        *db.Request
@@ -50,7 +51,7 @@ func (f *fakeDelivery) EffectiveHead(db.Q, string) (*db.Request, error) {
 func (f *fakeDelivery) HeadTaskBlocked(q db.Q, agent string, head *db.Request) (bool, error) {
 	return db.HeadTaskBlocked(q, agent, head)
 }
-func (f *fakeDelivery) SessionStillDrawn(string) bool             { return false }
+func (f *fakeDelivery) SessionStillDrawn(string) bool             { return f.drawn }
 func (f *fakeDelivery) SessionChanged(db.Q, string) (bool, error) { return false, nil }
 func (f *fakeDelivery) ForgottenResolve(db.Q, string, *db.AgentState, int64) (*supervisor.Forgotten, error) {
 	return nil, nil

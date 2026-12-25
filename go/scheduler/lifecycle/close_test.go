@@ -678,3 +678,19 @@ func TestCacheUntilIsWhenTheWakeStopsResuming(t *testing.T) {
 		t.Fatalf("no transcript: last activity and the warm window, %d %v %v", until, ok, err)
 	}
 }
+
+// A launch on a runner is never seen in this machine's process table, so a session that did start reads as one that did not; the next
+// wake finds it drawn in the agent's own pane there and takes it, where it used to refuse over it for ever.
+func TestAWakeTakesASessionAlreadyDrawnInItsRunnerPane(t *testing.T) {
+	m, d, tm := newManager(t)
+	d.waitingMsg, d.drawn, tm.launchOK = "work", true, true
+	sp := m.Spawn.(*fakeSpawn)
+	check(db.SetTerminal(m.Q, "a", "node1:%3", "/wt"))
+	check(db.SetClosed(m.Q, "a", "sess-1"))
+	if ok, said, _ := m.WakeAgent("a", WakeOpts{Force: true}); !ok || len(sp.startedIn) != 0 || len(tm.relaunched) != 0 {
+		t.Fatalf("%v %q, started %v, typed %v", ok, said, sp.startedIn, tm.relaunched)
+	}
+	if row, _ := db.GetAgentState(m.Q, "a"); isClosed(row) {
+		t.Fatal("still closed")
+	}
+}
