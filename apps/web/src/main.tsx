@@ -2,6 +2,7 @@ import { NewMacAsk } from '#src/connection/NewMacAsk.tsx';
 import { OlderBuild } from '#src/connection/OlderBuild.tsx';
 import { useWindowKeys } from '#src/ui/windows.ts';
 import { useShortcut } from '#src/ui/shortcut.ts';
+import { useLayer } from '#src/ui/layers.tsx';
 import { setAgentGo, setAgentsGo, setPageGo } from '#src/layout/openTab.tsx';
 import { AnimatePresence, motion } from 'framer-motion';
 import { useEffect, useRef, useState } from 'react';
@@ -46,13 +47,35 @@ import { ShellNotes } from '#src/connection/ShellNotes.tsx';
 import { givePort, useDirectory, useDirectoryReady } from '@handline/app-data';
 import { webPort } from '#src/port.ts';
 
+function useNarrow(onWide: () => void) {
+  const [narrow, setNarrow] = useState(() => window.innerWidth < 720);
+  useEffect(() => {
+    const on = () => {
+      const now = window.innerWidth < 720;
+      setNarrow(now);
+      if (!now) onWide();
+    };
+    window.addEventListener('resize', on);
+    return () => window.removeEventListener('resize', on);
+  }, [onWide]);
+  return narrow;
+}
+
 const clampWidth = (px: number) => Math.min(sidebarWidth.max, Math.max(sidebarWidth.min, px));
 
 function App() {
   // An extra window holds only moved tabs: no sidebar, no town, no status bar.
   const extra = isExtraWindow();
-  const [sidebar, setOpen] = useState(true);
+  // Under 720 px the sidebar hides by itself and opens over the content; the wide-window choice is kept apart.
+  const [peek, setPeek] = useState(false);
+  const narrow = useNarrow(() => setPeek(false));
+  const [wideOpen, setWideOpen] = useState(true);
+  const sidebar = narrow ? peek : wideOpen;
+  const setOpen = (next: boolean | ((o: boolean) => boolean)) => (narrow ? setPeek : setWideOpen)(next);
   const open = sidebar && !extra;
+  const pushed = open && !narrow;
+  // The sidebar opened over a narrow window is a layer: Esc and the outside click close it.
+  useLayer({ on: narrow && peek, close: () => setPeek(false) });
   // In Town mode the town covers the app with tab bars of its own, which then take the keys.
   const town = useInTown() && !extra;
   const [width, setWidth] = useState(sidebarWidth.initial);
@@ -86,6 +109,15 @@ function App() {
   }, [gone, selectPage]);
   // Settings covers the app instead of taking a tab.
   const goPage = (kind: string, title: string) => (kind === 'preferences' ? openSettings() : selectPage(kind, title));
+  const afterPick = () => narrow && setPeek(false);
+  const pickPage = (kind: string, title: string) => {
+    goPage(kind, title);
+    afterPick();
+  };
+  const pickAgent = (...args: Parameters<typeof select>) => {
+    select(...args);
+    afterPick();
+  };
   setPageGo(goPage);
   setAgentGo(select);
   // The menu, the tray and a clicked notice open what they name once the app (and the town, a child of it) is up.
@@ -108,12 +140,13 @@ function App() {
       <div className="flex h-full flex-col">
         {/* Under the town while it shows: out of Tab's way, so the keys go through the town's own things, and not drawn: the town
             gets the graphics memory, and a piece of the town the page could not keep drawn shows nothing of the IDE through it. */}
-        <div ref={root} inert={town} className={`flex min-h-0 flex-1 ${town ? 'invisible' : ''}`}>
+        <div ref={root} inert={town} className={`relative flex min-h-0 flex-1 ${town ? 'invisible' : ''}`}>
+          {narrow && open && <div className="fixed inset-0 z-30" onMouseDown={() => setPeek(false)} />}
           <motion.div
             initial={false}
             animate={{ width: open ? width : 0 }}
             transition={dragging ? instant : spring}
-            className="flex shrink-0 flex-col overflow-hidden bg-surface"
+            className={`flex flex-col overflow-hidden bg-surface ${narrow ? 'absolute inset-y-0 left-0 z-30 border-r border-border' : 'shrink-0'}`}
           >
             <div className="app-drag shrink-0" style={{ height: 'max(40px, calc(var(--controls-top, 6px) + 34px))' }} />
             {!extra && (
@@ -122,12 +155,12 @@ function App() {
                 ready={ready}
                 onScreen={onScreen}
                 here={agent ?? page ?? undefined}
-                onSelectPage={goPage}
-                onSelectAgent={select}
+                onSelectPage={pickPage}
+                onSelectAgent={pickAgent}
               />
             )}
           </motion.div>
-          {open && (
+          {pushed && (
             <Splitter
               axis="x"
               container={root}
@@ -155,7 +188,7 @@ function App() {
                         <div className="shrink-0" style={{ width: 'calc(8px + var(--lights-w, 0px))' }} />
                       ) : (
                         <AnimatePresence initial={false}>
-                          {!open && !extra && (
+                          {!pushed && !extra && (
                             <motion.div
                               key="lead"
                               initial={{ width: 0 }}
