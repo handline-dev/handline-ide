@@ -26,8 +26,16 @@ func (r *rig) dialFrom(transport string, pid int, agent string) *conn {
 	return c
 }
 
+// dialOwner is a connection of process pid on the local socket that said hello with the founder key.
+func (r *rig) dialOwner(pid int) *conn {
+	c := r.dialAs("local", pid)
+	result(r.t, c.call("hello", map[string]any{"client": "t/1", "protocol": 1, "key": "key"}))
+	return c
+}
+
 func TestALaunchIsPreparedForAProcessOnTheLocalSocketWithItsOwnPid(t *testing.T) {
 	r := newRig(t)
+	r.e.InOwnPane = func(agent, handle string, pid int) bool { return agent == r.ann && handle == "%3" && pid == 4242 }
 	var got LaunchRequest
 	r.e.Launch = func(req LaunchRequest) (LaunchResult, error) {
 		got = req
@@ -54,7 +62,7 @@ func TestALaunchIsNotPreparedOffTheLocalSocketForAStrangerOrWithBadInput(t *test
 	if g := refused(r.dialFrom("local", 4242, teamtest.Key(t, r.e.Home, "ann")).call("session.launch_prepare", ok)); g != "role" {
 		t.Errorf("from an agent's session: gate %q", g)
 	}
-	c := r.dialAs("local", 4242)
+	c := r.dialOwner(4242)
 	if c.call("session.launch_prepare", map[string]any{"agent": "nobody", "cwd": "/w"})["error"] == nil {
 		t.Error("an agent off the roster is served")
 	}
@@ -66,8 +74,51 @@ func TestALaunchIsNotPreparedOffTheLocalSocketForAStrangerOrWithBadInput(t *test
 	}
 }
 
+// Without the founder key, a launch is prepared only for a process in the pane the daemon opened for the agent it names: here ann's is
+// %3, whose tree holds process 4242, and bob's is %4.
+func TestALaunchWithoutTheFounderKeyIsPreparedOnlyInThePaneOpenedForTheAgent(t *testing.T) {
+	r := newRig(t)
+	prepared := 0
+	r.e.Launch = func(LaunchRequest) (LaunchResult, error) {
+		prepared++
+		return LaunchResult{Argv: []string{"/bin/claude"}, Env: []string{"SECRET=s"}}, nil
+	}
+	r.e.InOwnPane = func(agent, handle string, pid int) bool { return agent == r.ann && handle == "%3" && pid == 4242 }
+	for why, c := range map[string]struct {
+		pid    int
+		handle any
+	}{
+		"no pane named":                  {4242, nil},
+		"an empty pane":                  {4242, ""},
+		"another agent's pane":           {4242, "%4"},
+		"a process outside the pane":     {5151, "%3"},
+		"a pane the daemon did not open": {4242, "%9"},
+	} {
+		params := map[string]any{"agent": "ann", "cwd": "/w"}
+		if c.handle != nil {
+			params["handle"] = c.handle
+		}
+		m := r.dialAs("local", c.pid).call("session.launch_prepare", params)
+		if refused(m) != "role" || m["result"] != nil || prepared != 0 {
+			t.Errorf("%s: %v, prepared %d", why, m, prepared)
+		}
+	}
+	if res := result(t, r.dialAs("local", 4242).call("session.launch_prepare", map[string]any{"agent": "ann", "cwd": "/w", "handle": "%3"})); prepared != 1 || res["argv"] == nil {
+		t.Fatalf("the pane's own launch: %v, prepared %d", res, prepared)
+	}
+	// The owner at a terminal launches by hand, in a pane of no agent's too.
+	if res := result(t, r.dialOwner(5151).call("session.launch_prepare", map[string]any{"agent": "ann", "cwd": "/w"})); prepared != 2 || res["argv"] == nil {
+		t.Fatalf("the owner's launch: %v, prepared %d", res, prepared)
+	}
+	r.e.InOwnPane = nil // no pane is known: only the owner is served
+	if m := r.dialAs("local", 4242).call("session.launch_prepare", map[string]any{"agent": "ann", "cwd": "/w", "handle": "%3"}); refused(m) != "role" || prepared != 2 {
+		t.Errorf("with no pane known: %v, prepared %d", m, prepared)
+	}
+}
+
 func TestARefusedLaunchKeepsItsWords(t *testing.T) {
 	r := newRig(t)
+	r.e.InOwnPane = func(string, string, int) bool { return true }
 	r.e.Launch = func(LaunchRequest) (LaunchResult, error) {
 		return LaunchResult{}, &LaunchRefusal{Msg: "account 'a' is not logged in."}
 	}

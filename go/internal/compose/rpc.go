@@ -25,7 +25,7 @@ func (p *Parts) SessionRPC(cfg Config) *sessionrpc.Env {
 	c := controls{p: p, lc: p.LC}
 	env := &sessionrpc.Env{DB: p.db, Home: cfg.Home, Controls: c, Move: c.forceMove, SwitchNow: c.viaMover((*lifecycle.Mover).SwitchNow),
 		MoveNow: c.moveNow, CancelMove: c.cancelMove, Now: cfg.Now, Roster: p.LC.roster,
-		ForceStart: c.ForceStart, Unpass: c.Unpass, StartOwed: c.StartOwed, StartFailed: p.LC.Env.FailedSince, Launch: p.LC.prepareLaunch, RefreshView: p.RefreshView,
+		ForceStart: c.ForceStart, Unpass: c.Unpass, StartOwed: c.StartOwed, StartFailed: p.LC.Env.FailedSince, Launch: p.LC.prepareLaunch, InOwnPane: p.LC.Launch.InOwnPane, RefreshView: p.RefreshView,
 		State: p.agentState, Jobs: sessiontoken.New(cfg.Home)}
 	if cfg.Nodes != nil {
 		env.Machine = cfg.Nodes.Project

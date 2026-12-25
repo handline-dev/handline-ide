@@ -34,7 +34,8 @@ type LaunchRefusal struct{ Msg string }
 func (r *LaunchRefusal) Error() string { return r.Msg }
 
 // launchPrepare is session.launch_prepare: the builds and records of `hl launch`, which then locks the worktree and execs what this
-// returns. Only the local socket serves it, for a process that is not yet any agent's session; the pid is the peer's own.
+// returns. Only the local socket serves it, for a process that is not yet any agent's session and runs in the terminal the daemon opened
+// for the agent, or holds the founder key; the pid is the peer's own.
 func (e *Env) launchPrepare(c *rpc.Conn, params map[string]any) (any, error) {
 	if c.Server().Transport != "local" || c.Pid <= 0 {
 		return nil, rpc.Refused("a launch is prepared on the local socket only", "role", "")
@@ -49,6 +50,11 @@ func (e *Env) launchPrepare(c *rpc.Conn, params map[string]any) (any, error) {
 	req.PID = c.Pid
 	if req.Agent, err = rpc.AgentNamed(e.Home, params); err != nil { // the roster is asked once the input is known to be well formed
 		return nil, err
+	}
+	// Without the founder key only the terminal the daemon opened for the agent launches it: any other process of this user, one that
+	// left an agent's session behind included, would be handed the agent's secrets and recorded as its session.
+	if c.Caller.Role != "owner" && (e.InOwnPane == nil || !e.InOwnPane(req.Agent, req.Handle, c.Pid)) {
+		return nil, rpc.Refused("a launch is prepared in the terminal the daemon opened for the agent", "role", "")
 	}
 	res, err := e.Launch(req)
 	if refused, ok := err.(*LaunchRefusal); ok {
