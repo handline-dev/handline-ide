@@ -114,7 +114,7 @@ func (e *Env) holderOf(c *rpc.Conn, agent, what string) error {
 // terminal is its owner's (watchRefusal), and a shell, which only the owner opens, is the owner's.
 func (e *Env) typeRefusal(c *rpc.Conn, handle, agent string) error {
 	if agent != "" {
-		return e.watchRefusal(c, agent)
+		return e.watchRefusal(c, handle, agent)
 	}
 	if e.shellOf(handle) != "" && !c.Caller.Allows("owner") {
 		return rpc.Refused("terminal "+handle+" is a shell, which only the owner types into", "role", "")

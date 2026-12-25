@@ -21,7 +21,7 @@ import (
 //
 // attach replies with the snapshot (the frame and one page of history) and then, once that reply is sent, the connection is pushed
 // frame, resize, marker and holder notices until it detaches or hangs up. Many connections watch one terminal with one poller, which
-// stops with the last of them. Who may resize is in hold.go; where the host cannot resize it says so (gate unsupported). A terminal account.login opened belongs to no agent: it can be watched, has no holder, and is not resized.
+// stops with the last of them. Who may resize is in hold.go; where the host cannot resize it says so (gate unsupported). A terminal account.login opened belongs to no agent: the owner can watch it, it has no holder, and is not resized.
 
 const (
 	DefaultHistory = 100
@@ -215,8 +215,8 @@ func (e *Env) resolveHandle(params map[string]any, check func(string) error) (ha
 	e.mu.Lock()
 	login := e.login[handle]
 	e.mu.Unlock()
-	// A pane no agent has (a login terminal, or one left behind after its agent moved on) can be watched while the host lists it;
-	// with no agent there is no input holder, so nothing can be typed into it.
+	// A pane no agent has (a login terminal, or one left behind after its agent moved on) can be watched, by the owner (watchRefusal),
+	// while the host lists it; with no agent there is no input holder, so nothing can be typed into it.
 	if !login {
 		if err := check(handle); err != nil {
 			return "", "", err
@@ -254,13 +254,17 @@ func (e *Env) checkLocalAttachHandle(handle string) error {
 	return notFound("no terminal "+handle, "terminal", handle)
 }
 
-// watchRefusal is why the caller of c may not watch agent's terminal, nil when it may (requestref.SessionRefusal); a terminal no agent
-// has is anyone's to watch.
-func (e *Env) watchRefusal(c *rpc.Conn, agent string) error {
-	if agent == "" {
-		return nil
+// watchRefusal is why the caller of c may not watch terminal handle of agent ("" for none), nil when it may: an agent's terminal is its
+// owner's (requestref.SessionRefusal), and one no agent has (a shell, a command window, a pane left behind) is the owner's, who alone
+// opens one.
+func (e *Env) watchRefusal(c *rpc.Conn, handle, agent string) error {
+	if agent != "" {
+		return requestref.SessionRefusal(e.DB, requestref.Viewer(c), agent)
 	}
-	return requestref.SessionRefusal(e.DB, requestref.Viewer(c), agent)
+	if !c.Caller.Allows("owner") {
+		return rpc.Refused("terminal "+handle+" is no agent's, which only the owner watches", "role", "")
+	}
+	return nil
 }
 
 // viewSeat is params with its agent turned into the seat of it the caller of c watches (requestref.ViewSeat): a person's own seat of
@@ -390,7 +394,7 @@ func (e *Env) attach(c *rpc.Conn, params map[string]any) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	if err := e.watchRefusal(c, agent); err != nil {
+	if err := e.watchRefusal(c, handle, agent); err != nil {
 		return nil, err
 	}
 	holders, err := e.holders(agent)
@@ -551,7 +555,7 @@ func (e *Env) history(c *rpc.Conn, params map[string]any) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	if err := e.watchRefusal(c, agent); err != nil {
+	if err := e.watchRefusal(c, handle, agent); err != nil {
 		return nil, err
 	}
 	if format == "bytes" {

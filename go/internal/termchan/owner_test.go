@@ -5,6 +5,7 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/handline/handline/go/agentctl/term"
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/protocol/rpc"
 )
@@ -55,5 +56,33 @@ func TestAnAgentsTerminalIsWatchedByItsOwnerOnly(t *testing.T) {
 	}
 	if _, err := r.e.resize(kim, map[string]any{"terminal": "%1", "cols": json.Number("100"), "rows": json.Number("30")}); gate(t, err) != "owner" {
 		t.Errorf("Kim resized ann's terminal: %v", err)
+	}
+}
+
+// A pane no agent has (a shell, a command window, one an agent left behind) is the owner's alone to watch: a member, as a person or from a
+// device, is refused its screen and its scrollback, in every format, and the owner still gets both.
+func TestAPaneNoAgentHasIsWatchedByTheOwnerOnly(t *testing.T) {
+	r := newRig(t)
+	r.e.Backend = func() term.Backend { return strayHost{r.h} }
+	owner := &rpc.Conn{Caller: rpc.Caller{Role: "owner", Kind: "person", Key: "p1", Info: map[string]any{"kind": "person", "key": "p1"}}}
+	page := func(format string) map[string]any {
+		return map[string]any{"terminal": "%9", "before": json.Number("100"), "limit": json.Number("10"), "format": format}
+	}
+	for _, format := range []string{"text", "styled", "bytes"} {
+		for who, c := range map[string]*rpc.Conn{"a member": person("kim"), "a member's device": device("kim-phone")} {
+			if _, err := r.e.attach(c, map[string]any{"terminal": "%9", "history": json.Number("50"), "format": format}); gate(t, err) != "role" {
+				t.Errorf("%s attached a pane no agent has (%s): %v", who, format, err)
+			}
+			if _, err := r.e.history(c, page(format)); gate(t, err) != "role" {
+				t.Errorf("%s read the scrollback of a pane no agent has (%s): %v", who, format, err)
+			}
+		}
+	}
+	got, err := r.e.attach(owner, map[string]any{"terminal": "%9"})
+	if err != nil || got.(map[string]any)["terminal"] != "%9" {
+		t.Fatalf("the owner attaches a pane no agent has: %v %v", got, err)
+	}
+	if _, err := r.e.history(owner, page("text")); err != nil {
+		t.Errorf("the owner reads its scrollback: %v", err)
 	}
 }
