@@ -69,12 +69,15 @@ export function PromptBox({
   agent,
   p,
   commandWhole = false,
+  titled = true,
   ended,
   footer,
 }: {
   agent: string;
   p: Prompt;
   commandWhole?: boolean;
+  /** False where a header above already says the title (Requests' detail). */
+  titled?: boolean;
   ended?: ReactNode;
   footer?: ReactNode;
 }) {
@@ -158,7 +161,7 @@ export function PromptBox({
               {control ? 'Control' : 'Capture'} <AppIcon bundle={p.app.bundle} /> {p.app.name}
             </p>
           ) : (
-            <p className="text-fg">{under ? <Refs text={title} /> : title}</p>
+            titled && <p className="text-fg">{under ? <Refs text={title} /> : title}</p>
           )}
           {under && <p className="text-muted">{under}</p>}
           {(!permission || capture) && p.reason && (

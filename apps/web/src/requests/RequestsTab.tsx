@@ -36,7 +36,9 @@ import { selectionRoom, WithSelectionBar } from '#src/ui/SelectionBar.tsx';
 const isProposal = (p: PendingRequest) => p.source === 'proposal' && !!p.id && p.task === null; // a run on a task shows its task
 /** An agent's permission ask or question with no task: the split view shows its card, answered there. */
 const promptOf = (p: PendingRequest): AskedPrompt | undefined =>
-  p.source === 'prompt' && p.task === null && p.agent && p.id ? { agent: p.agent, id: p.id, at: p.last_at } : undefined;
+  p.source === 'prompt' && p.task === null && p.agent && p.id
+    ? { agent: p.agent, id: p.id, at: p.last_at, title: p.title, ask: p.ask }
+    : undefined;
 
 /** `chosen`: the row key in the tab's address, or null. */
 export function RequestsTab({ chosen }: { chosen: string | null }) {
@@ -127,7 +129,7 @@ function Requests({ all, routed }: { all: AllRequests; routed: string | null }) 
   const folded = found < 0 ? putOff.find((x) => keyOf(x) === chosenKey) : undefined;
   const chosen: At | undefined = folded ?? (left ? undefined : showable[at]);
   const shown = chosen ? chosen.p.task : chosenProposal !== undefined ? null : chosenTask;
-  const shownPrompt = chosen ? promptOf(chosen.p) : chosenPrompt;
+  const shownPrompt = chosen ? promptOf(chosen.p) : chosenPrompt && { ...chosenPrompt, gone: true };
   const shownIn = chosen?.cluster ?? chosenCluster;
   // The row shown first counts as chosen, so it too stays when answered (set while rendering: it adjusts state, no effect).
   const first = showable[0];

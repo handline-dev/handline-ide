@@ -7,11 +7,11 @@ import { NoteBox } from '#src/requests/NoteBox.tsx';
 import { KindIcon, kindOf } from '#src/requests/KindIcon.tsx';
 import { ProposalAnswers } from '#src/requests/TurnQuick.tsx';
 import { ProposalSteps, useWorktreeAnswers, worktreesOf } from '#src/requests/ProposalSteps.tsx';
-import { agoOrDate, runOutcome, type RunOutcome } from '@handline/app-core/shared';
+import { runOutcome, type RunOutcome } from '@handline/app-core/shared';
 import { Check, Minus, X, type LucideIcon } from 'lucide-react';
 import { Ended } from '#src/ui/Ended.tsx';
 import { LinesLoading } from '#src/ui/Loading.tsx';
-import { Name } from '#src/ui/Face.tsx';
+import { DetailHeader } from '#src/requests/DetailHeader.tsx';
 import { SecretTags } from '#src/requests/SecretTags.tsx';
 import { ByComment, byComment } from '#src/requests/ByComment.tsx';
 
@@ -52,32 +52,22 @@ export function ProposalView({ id }: { id: number }) {
     <div className="flex h-full flex-col">
       <div className="min-h-0 flex-1 overflow-auto">
         <div className="mx-auto flex max-w-3xl flex-col gap-5 px-6 py-5 text-sm">
-          <div className="flex items-start gap-3">
-            <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-warning-text/10">
-              <KindIcon kind={kindOf(p)} />
-            </span>
-            <div className="min-w-0 flex-1">
-              <h1 className="flex flex-wrap items-center gap-2 text-lg leading-8 font-semibold text-fg">
-                {words.title(p)}
-                {p.state === 'open' && <SecretTags p={p} />}
-              </h1>
-              <p className="text-xs text-muted">
-                {p.requested_by && (
-                  <>
-                    <Name who={p.requested_by} /> asks ·{' '}
-                  </>
-                )}
-                {agoOrDate(p.created)}
-              </p>
-            </div>
-            {byComment(p) ? (
-              <span className="flex min-h-7 max-w-1/2 items-center text-xs">
-                <ByComment p={p} />
-              </span>
-            ) : (
-              end && <Ended icon={END_ICON[end.mark] ?? Minus} said={end.word} at={p.settled} />
-            )}
-          </div>
+          <DetailHeader
+            icon={<KindIcon kind={kindOf(p)} />}
+            title={words.title(p)}
+            tags={p.state === 'open' && <SecretTags p={p} />}
+            asker={p.requested_by}
+            at={p.created}
+            end={
+              byComment(p) ? (
+                <span className="flex min-h-7 max-w-1/2 items-center text-xs">
+                  <ByComment p={p} />
+                </span>
+              ) : (
+                end && <Ended icon={END_ICON[end.mark] ?? Minus} said={end.word} at={p.settled} />
+              )
+            }
+          />
           {p.reason && (
             <blockquote className="border-l-2 border-border pl-4 whitespace-pre-wrap text-fg">
               <Refs text={p.reason} />

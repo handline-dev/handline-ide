@@ -6,7 +6,8 @@ import { TabRoute } from '#src/layout/openTab.tsx';
 import { useKept } from '@handline/app-react';
 
 /** An agent's ask with no task: whose, which, and when it was asked. */
-export type AskedPrompt = { agent: string; id: string; at: string };
+/** `title` and `ask` are what the row says, so the detail shows the same; `gone` is set once the row has left Your turn. */
+export type AskedPrompt = { agent: string; id: string; at: string; title?: string; ask?: string | null; gone?: boolean };
 export type Chosen = {
   key: string;
   at: number;
