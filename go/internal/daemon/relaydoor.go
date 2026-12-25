@@ -13,6 +13,7 @@ import (
 	"github.com/handline/handline/go/internal/accountsrv"
 	"github.com/handline/handline/go/internal/relay"
 	"github.com/handline/handline/go/internal/traffic"
+	"github.com/handline/handline/go/kit/joined"
 	"github.com/handline/handline/go/protocol/devices"
 	"github.com/handline/handline/go/protocol/rpc"
 )
@@ -45,6 +46,7 @@ func (n *netDoors) startRelay() {
 		n.cfg.Log("relay: %v - the relay door stays closed", err)
 		return
 	}
+	n.d.keepOwnRegistration(k)
 	ln := relay.NewListener()
 	l := &networkListener{ln: ln, conns: map[net.Conn]struct{}{}, pages: &relayPages{changed: n.d.relayPagesChanged}}
 	up := websocket.Upgrader{CheckOrigin: n.pageOrigin}
@@ -154,7 +156,7 @@ func (d *Daemon) accountDevice(device string) string {
 
 // relayEnroll registers dv at the account server with its public key encPub, the first time, again when renew, or when the account
 // server no longer lists its registration, and answers what it keeps: the server, its id there, its key when made now, whether it is an
-// owner machine, and the owner machines' public keys.
+// owner machine, and the keys it may take as its master (masterKeys).
 func (d *Daemon) relayEnroll(dv devices.Device, encPub string, renew bool) (map[string]any, error) {
 	k, ok := accountsrv.Load(d.cfg.Home)
 	if !ok || !k.Owner {
@@ -187,7 +189,11 @@ func (d *Daemon) relayEnroll(dv devices.Device, encPub string, renew bool) (map[
 	} else {
 		out["device"] = acct
 	}
-	out["keys"] = ownerKeys(ds)
+	if keys, err := d.masterKeys(ds); err != nil { // its place is answered all the same: a key made now is not lost
+		d.cfg.Log("relay: the main computers' keys were not read for %s, which keeps the ones it has: %v", dv.Name, err)
+	} else {
+		out["keys"] = keys
+	}
 	return out, nil
 }
 
@@ -215,18 +221,75 @@ func (d *Daemon) register(c *accountsrv.Client, ownerKey string, dv devices.Devi
 	return id, key, owner, nil
 }
 
-// ownerKeys is the public key of every owner machine among ds, the ones a device may take as its master.
-func ownerKeys(ds []accountsrv.Device) []string {
-	keys := []string{}
-	for _, dv := range ds {
-		if dv.Owner && dv.EncPub != "" {
-			keys = append(keys, dv.EncPub)
-		}
+// keepOwnRegistration keeps this master's registration at the account server with its own device, as register keeps a joined machine's:
+// the board's copy carries it, so the master that takes over still knows this machine as the owner's (masterKeys).
+func (d *Daemon) keepOwnRegistration(k accountsrv.Kept) {
+	own, ok := joined.OwnOf(d.cfg.Home)
+	if !ok || k.Device == "" || d.accountDevice(own.Device) == k.Device {
+		return
 	}
-	return keys
+	if err := dbpkg.SetAccountDevice(d.db, own.Device, k.Device); err != nil {
+		d.cfg.Log("relay: this main computer's registration was not kept with its own device: %v", err)
+	}
 }
 
-// relayKeys is the owner machines' keys as the account server has them now, for this master to reach the next one over the relay as a
+// masterKeys is the public keys a device may take as its master: this master's own, and of ds, the account server's list, those of the
+// owner machines this master paired itself: a machine whose proved pairing is an owner's and whose registration is the one kept with it.
+// The account server makes an owner registration for any sign-in to the account and any caller with an owner key, so one this master
+// did not pair is left out, and logged once.
+func (d *Daemon) masterKeys(ds []accountsrv.Device) ([]string, error) {
+	own, err := accountsrv.StaticKey(d.cfg.Home)
+	if err != nil {
+		return nil, err
+	}
+	keys := []string{relay.EncodeKey(own.Public)}
+	paired, err := d.dev.Devices()
+	if err != nil {
+		return nil, err
+	}
+	known := map[string]bool{}
+	for _, dv := range paired {
+		if dv.Node == "" {
+			continue
+		}
+		person, proved, err := d.dev.PairedPerson(dv)
+		if err != nil {
+			return nil, err
+		}
+		if !proved || !d.dev.Owner(person) {
+			continue
+		}
+		acct, err := dbpkg.AccountDevice(d.db, dv.ID)
+		if err != nil {
+			return nil, err
+		}
+		if acct != "" {
+			known[acct] = true
+		}
+	}
+	var strangers []accountsrv.Device
+	for _, a := range ds {
+		if !a.Owner || a.EncPub == "" {
+			continue
+		}
+		if !known[a.ID] {
+			strangers = append(strangers, a)
+		} else if !slices.Contains(keys, a.EncPub) {
+			keys = append(keys, a.EncPub)
+		}
+	}
+	for _, a := range strangers {
+		if slices.Contains(keys, a.EncPub) { // an older registration of a machine it knows
+			continue
+		}
+		if _, said := d.strangers.LoadOrStore(a.ID, true); !said {
+			d.cfg.Log("relay: the account server lists owner machine %s, which this main computer did not pair: no device is told to take it as the main computer", a.ID)
+		}
+	}
+	return keys, nil
+}
+
+// relayKeys is the keys a device may take as its master now (masterKeys), for this master to reach the next one over the relay as a
 // runner before its first link asks for them (device.relay); nil when it is not signed in as an owner machine or the server does not
 // answer in time.
 func (d *Daemon) relayKeys() []string {
@@ -236,11 +299,14 @@ func (d *Daemon) relayKeys() []string {
 	}
 	c := accountsrv.New(k.Server)
 	ds, err := c.Devices(k.Key)
-	if err != nil {
-		d.cfg.Log("relay: the owner machines' keys were not kept for the next main computer: %v", err)
-		return nil
+	if err == nil {
+		var keys []string
+		if keys, err = d.masterKeys(ds); err == nil {
+			return keys
+		}
 	}
-	return ownerKeys(ds)
+	d.cfg.Log("relay: the owner machines' keys were not kept for the next main computer: %v", err)
+	return nil
 }
 
 // unenroll removes a revoked device at the account server, so its key buys no relay token after the one it holds expires. It

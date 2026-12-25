@@ -3,6 +3,7 @@ package daemon
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/url"
 	"slices"
@@ -12,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	dbpkg "github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/internal/accountsrv"
 	"github.com/handline/handline/go/internal/accountsrv/accounttest"
 	"github.com/handline/handline/go/internal/hlclient"
@@ -413,5 +415,132 @@ func TestAMasterThatStepsDownKeepsTheOwnerMachinesKeys(t *testing.T) {
 	mk, _ := accountsrv.StaticKey(d.cfg.Home)
 	if !ok || !slices.Equal(m.Keys, []string{relay.EncodeKey(mk.Public)}) {
 		t.Fatalf("kept %+v %v", m, ok)
+	}
+}
+
+// strangerOwner is an owner registration made at the account server with no word from the master: a sign-in to the account from a
+// desktop, as anyone who can sign in to it makes one. It answers the registration's id, its device key and its public key.
+func strangerOwner(t *testing.T, as *accounttest.Server) (id, deviceKey, pub string) {
+	t.Helper()
+	kp, err := relay.NewKeypair()
+	if err != nil {
+		t.Fatal(err)
+	}
+	pub = relay.EncodeKey(kp.Public)
+	g, err := accountsrv.New(as.URL).FinishSignIn("browser-code", "verifier", "desktop", pub, "")
+	if err != nil || !g.Device.Owner {
+		t.Fatalf("the stranger's sign-in: %+v %v", g, err)
+	}
+	return g.Device.ID, g.Device.Key, pub
+}
+
+// The keys a master gives its devices as a main computer to take are its own and those of the owner's machines it paired: an owner
+// registration made at the account server without it (a sign-in elsewhere, or a call with that sign-in's owner key) is in none of the
+// answers that carry them, and is logged once, by its id alone. A registration is not made the owner's by a member's machine or a phone
+// that names it.
+func TestOnlyTheOwnerMachinesAMasterPairedAreGivenAsMasters(t *testing.T) {
+	t.Parallel()
+	var mu sync.Mutex
+	var logged []string
+	d, as := startSignedIn(t, func(cfg *Config) {
+		cfg.Log = func(format string, args ...any) {
+			mu.Lock()
+			defer mu.Unlock()
+			logged = append(logged, fmt.Sprintf(format, args...))
+		}
+	})
+	dv, pub := joinedDevice(t, d) // the owner's server
+	const keepKey = false
+	own, _ := accountsrv.StaticKey(d.cfg.Home)
+	want := []string{relay.EncodeKey(own.Public), pub}
+	if got, err := d.relayEnroll(dv, pub, keepKey); err != nil || !slices.Equal(got["keys"].([]string), want) {
+		t.Fatalf("before any stranger: %v %v, want %v", got, err, want)
+	}
+
+	first, ownerKey, firstPub := strangerOwner(t, as)
+	secondPub := "c2Vjb25kLXN0cmFuZ2VyLWtleS0zMi1ieXRlcy1sb25nISE"
+	second, _, err := accountsrv.New(as.URL).AddDevice(ownerKey, "desktop", true, secondPub)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for range 2 { // the second pass says nothing again
+		got, err := d.relayEnroll(dv, pub, keepKey)
+		if err != nil || !slices.Equal(got["keys"].([]string), want) {
+			t.Fatalf("device.relay's keys with strangers listed: %v %v, want %v", got, err, want)
+		}
+		if got := d.relayKeys(); !slices.Equal(got, want) {
+			t.Fatalf("a join's and a step down's keys with strangers listed: %v, want %v", got, want)
+		}
+	}
+	registrations, err := accountsrv.New(as.URL).Devices(ownerKey)
+	if err != nil || len(registrations) != 4 {
+		t.Fatalf("the account server's list: %v %v", registrations, err)
+	}
+
+	// A member's machine and the owner's phone that name the stranger's registration prove nothing of it.
+	_, code := member(t, d, "Kim")
+	_, kims, err := redeem(d.dev, code, "kim-mac", "mac", "n-kim", "hw-kim")
+	if err != nil {
+		t.Fatal(err)
+	}
+	code, _ = pairCode(d.dev)
+	_, phone, err := redeem(d.dev, code, "phone", "ios", "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for device, registration := range map[string]string{kims.ID: first, phone.ID: second} {
+		if err := dbpkg.SetAccountDevice(d.db, device, registration); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got, err := d.masterKeys(registrations); err != nil || !slices.Equal(got, want) {
+		t.Fatalf("with a member's machine and a phone naming the strangers: %v %v, want %v", got, err, want)
+	}
+
+	mu.Lock()
+	said := slices.DeleteFunc(slices.Clone(logged), func(line string) bool { return !strings.Contains(line, "did not pair") })
+	mu.Unlock()
+	if len(said) != 2 || !strings.Contains(said[0]+said[1], "owner machine "+first+",") || !strings.Contains(said[0]+said[1], "owner machine "+second+",") {
+		t.Fatalf("each stranger said once: %q", said)
+	}
+	for _, line := range said {
+		if strings.Contains(line, firstPub) || strings.Contains(line, secondPub) || strings.Contains(line, ownerKey) {
+			t.Fatalf("the log carries a key: %q", line)
+		}
+	}
+
+	// A row of the board with no pairing record to prove it is no machine of the owner's, whatever it names.
+	if _, err := d.db.Exec("UPDATE devices SET token_hash = 'written-by-an-agent' WHERE id = ?", dv.ID); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := d.masterKeys(registrations); err != nil || !slices.Equal(got, want[:1]) {
+		t.Fatalf("with the server's row unproved: %v %v, want %v", got, err, want[:1])
+	}
+}
+
+// A master keeps its own registration with its own device, so the board's copy carries it: the master that takes over finds this
+// machine among the owner's as it finds any it paired.
+func TestAMasterKeepsItsRegistrationWithItsOwnDevice(t *testing.T) {
+	t.Parallel()
+	d, as := startSignedIn(t, func(cfg *Config) { cfg.BoardCopy = true })
+	if _, err := d.startSignIn("browser-code", "verifier"); err != nil {
+		t.Fatal(err)
+	}
+	own, ok := joined.OwnOf(d.cfg.Home)
+	k, signed := accountsrv.Load(d.cfg.Home)
+	if !ok || !signed || k.Device == "" || d.accountDevice(own.Device) != k.Device {
+		t.Fatalf("own device %+v %v, signed in as %q %v, kept %q", own.Device, ok, k.Device, signed, d.accountDevice(own.Device))
+	}
+	// Read as the next master reads it: the registration alone, with no key of this home.
+	registrations, err := accountsrv.New(as.URL).Devices(k.Key)
+	if err != nil || len(registrations) != 1 {
+		t.Fatalf("%v %v", registrations, err)
+	}
+	paired, err := d.dev.Devices()
+	if err != nil || len(paired) != 1 || paired[0].ID != own.Device || paired[0].Node == "" {
+		t.Fatalf("the master's own device: %+v %v", paired, err)
+	}
+	if person, proved, err := d.dev.PairedPerson(paired[0]); err != nil || !proved || !d.dev.Owner(person) {
+		t.Fatalf("its pairing: %q %v %v", person, proved, err)
 	}
 }
