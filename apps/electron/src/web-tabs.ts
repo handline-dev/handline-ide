@@ -125,6 +125,11 @@ export class WebTabs {
     return this.users.has(tab) && !this.mine.has(tab);
   }
 
+  /** The agent driving the tab and the node it runs on, as the daemon said. */
+  user(tab: string): { agent: string; node: string } | undefined {
+    return this.users.get(tab);
+  }
+
   /** A new-tab link pressed in the tab's page: an agent has one page at a time, so its own press loads there; a person's opens a tab. */
   link(tab: string, url: string): void {
     const page = this.elsewhere(tab) ? this.tabs.get(tab)?.page : undefined;

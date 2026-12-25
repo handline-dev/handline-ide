@@ -75,6 +75,11 @@ test('the page is served anew when the agent driving it changes, and a tab opene
   assert.deepEqual(sets, ['o1', null]);
   assert.equal(t.calls[0][0], 'webtab.serve');
   assert.deepEqual(t.forwarded, ['webtab_user', 'webtab_user']);
+  assert.deepEqual(t.tabs.user('w1'), { agent: 'gp.ann', node: 'mini' }, "an agent with no node runs on the master's");
+  t.tabs.notice({ kind: 'webtab_user', tab: 'w1', agent: 'gp.bo', node: 'air' });
+  assert.deepEqual([t.tabs.user('w1'), t.tabs.user('w2')], [{ agent: 'gp.bo', node: 'air' }, undefined]);
+  t.tabs.notice({ kind: 'webtab_user', tab: 'w1', agent: null });
+  assert.equal(t.tabs.user('w1'), undefined, 'a tab no agent drives has none');
 });
 
 test("the person's press or key on a driven page holds it once until they use the app elsewhere; a key marks the password field it lands in, whose page navigating ends the hold too", async () => {
