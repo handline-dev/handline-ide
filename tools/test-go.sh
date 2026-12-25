@@ -67,7 +67,9 @@ nested="agentctl kit protocol data accounts taskboard scheduler"
 run=()
 # The race build leaves the SQLite library (transpiled C, none of our code) without race and checkptr instrumentation: it
 # does most of the work in a test that opens a database, and instrumented it ran our heaviest packages 10 to 17 times slower.
-[ "${HANDLINE_GO_RACE:-}" = 1 ] && run=(-race "-gcflags=modernc.org/...=-race=false -d=checkptr=0")
+# The driver itself (modernc.org/sqlite, the later pattern wins) keeps race: it uses sync.Map, and the linker keeps one copy of that generic
+# code for the whole program. Its uninstrumented copy hid sync.Map's ordering from the detector: false races in encoding/json and crypto/tls.
+[ "${HANDLINE_GO_RACE:-}" = 1 ] && run=(-race "-gcflags=modernc.org/...=-race=false -d=checkptr=0" "-gcflags=modernc.org/sqlite=-d=checkptr=0")
 # A package's whole run, bounded where only a hang reaches: a loaded machine runs a slow package past go test's 10 minutes.
 run+=(-timeout 30m)
 # A local run (tools/checkgate.py sets CHECK_WIDTH) leaves the rest of the machine at least half the cores.
