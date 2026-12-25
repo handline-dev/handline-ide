@@ -192,14 +192,14 @@ func plan(folders []string, machine string, scan map[string]ignored) (Manifest, 
 	slices.SortFunc(m.Worktrees, func(a, b Worktree) int { return strings.Compare(a.Path, b.Path) })
 	for i := range m.Worktrees {
 		w := &m.Worktrees[i]
-		w.Inside = slices.ContainsFunc(folders, func(f string) bool { return within(w.Path, f) })
+		w.Inside = insideOne(w.Path, folders)
 		if w.Inside {
 			if r := m.Repo(w.Of); r != nil {
 				r.Origin = "" // its checkouts inside it would have no home in a clone
 			}
 			continue
 		}
-		if !slices.ContainsFunc(folders, func(f string) bool { return within(w.Path, f+".worktrees.noindex") || within(w.Path, f+".worktrees") }) {
+		if !besideOne(w.Path, folders) {
 			return m, refuse("", "%s is a worktree of this project outside its folders and their agents' worktrees: remove it first", w.Path)
 		}
 		del, err := deletedIn(w.Path)
