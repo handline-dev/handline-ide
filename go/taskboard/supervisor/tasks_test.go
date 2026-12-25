@@ -121,9 +121,6 @@ func TestAdvanceRecordsARefusedDeliveryOnceAndTellsItsOpener(t *testing.T) {
 	if told != 1 {
 		t.Fatalf("ops/carol opened it, so it is told once: %d", told)
 	}
-	if _, ok, _ := db.Meta(r.DB, fmt.Sprintf("notice_watch:%d", tid)); !ok {
-		t.Fatal("the founder hears if ops/carol does not move it in an hour")
-	}
 }
 
 func TestAdvanceClearsACurrentTaskThatHasNothingLeft(t *testing.T) {

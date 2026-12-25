@@ -42,35 +42,6 @@ func TestANoticeAboutAnAgentGoesToTheOpenerOfTheOldestTaskWaitingForIt(t *testin
 	}
 }
 
-func TestAWatchIsDueOnceAnHourOnAndOnlyWhenTheTaskHasNotMoved(t *testing.T) {
-	q := open(t)
-	if _, err := q.Exec("INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES(1, 'a', 'bob', 'amy', 1), (2, 'b', 'bob', 'amy', 1)"); err != nil {
-		t.Fatal(err)
-	}
-	for _, tid := range []int64{1, 2} {
-		if err := WatchNotice(q, tid, "amy", "stuck", 1000); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if err := WatchNotice(q, 1, "amy", "stuck", 2000); err != nil { // told again: the hour still counts from the first
-		t.Fatal(err)
-	}
-	// T2 moves within the hour: a comment.
-	if _, err := q.Exec("INSERT INTO task_comments(task_id, author, body, created_at) VALUES(2, 'amy', 'on it', 1500)"); err != nil {
-		t.Fatal(err)
-	}
-	if due, _ := DueNoticeWatches(q, 1000+NoticeWatchS-1); len(due) != 0 {
-		t.Fatalf("before the hour: %+v", due)
-	}
-	due, err := DueNoticeWatches(q, 1000+NoticeWatchS)
-	if err != nil || len(due) != 1 || due[0].Task != 1 || due[0].To != "amy" || due[0].Text != "stuck" {
-		t.Fatalf("T1 has not moved, T2 has: %+v %v", due, err)
-	}
-	if again, _ := DueNoticeWatches(q, 1000+2*NoticeWatchS); len(again) != 0 {
-		t.Fatalf("each watch is due once: %+v", again)
-	}
-}
-
 func TestATaskMovesByAnEventOrACommentFromTheSecondAfterButNotByTheBoardTelling(t *testing.T) {
 	q := open(t)
 	if _, err := q.Exec("INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES(1, 'a', 'bob', 'amy', 1)"); err != nil {

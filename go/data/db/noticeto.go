@@ -3,15 +3,9 @@ package db
 import (
 	"encoding/json"
 	"strconv"
-	"strings"
 
 	"github.com/handline/handline/go/kit/actor"
 )
-
-// NoticeWatchS is how long the one told about a task has to move it before the founder is told once.
-const NoticeWatchS = 3600
-
-const noticeWatchPrefix = "notice_watch:"
 
 // NoticeTo is who hears that task t went wrong: the agent that opened it, unless it is the agent the notice is about; else "", which the
 // board's notice routing (supervisor's NoticeTarget) turns into the workspace's contact or no one.
@@ -31,73 +25,6 @@ func AgentNoticeTo(q Q, agent string) (string, int64, error) {
 		return "", 0, err
 	}
 	return NoticeTo(tasks[0], agent), tasks[0].ID, nil
-}
-
-// NoticeWatch is a notice about a task whose receiver has NoticeWatchS to move the task.
-type NoticeWatch struct {
-	Task int64  `json:"-"`
-	To   string `json:"to"`
-	Text string `json:"text"`
-	At   int64  `json:"at"`
-}
-
-// WatchNotice keeps that to was told text about task tid at at, in place of an older watch on it. A watch already on to keeps its time,
-// so a notice told again within the hour does not put the founder's hour off.
-func WatchNotice(q Q, tid int64, to, text string, at int64) error {
-	key := noticeWatchPrefix + strconv.FormatInt(tid, 10)
-	prev, ok, err := Meta(q, key)
-	if err != nil {
-		return err
-	}
-	var old NoticeWatch
-	if ok && json.Unmarshal([]byte(prev), &old) == nil && old.To == to {
-		at = old.At
-	}
-	raw, err := json.Marshal(NoticeWatch{To: to, Text: text, At: at})
-	if err != nil {
-		return err
-	}
-	return SetMeta(q, key, string(raw))
-}
-
-// DueNoticeWatches takes out every watch NoticeWatchS old at now and answers those whose task has not moved since its notice: no event
-// about it and no comment on it from the next second on (what the notice itself wrote is in its own second).
-func DueNoticeWatches(q Q, now int64) ([]NoticeWatch, error) {
-	names, err := MetaNames(q, noticeWatchPrefix)
-	if err != nil {
-		return nil, err
-	}
-	var due []NoticeWatch
-	for _, name := range names {
-		raw, _, err := Meta(q, name)
-		if err != nil {
-			return nil, err
-		}
-		var w NoticeWatch
-		if json.Unmarshal([]byte(raw), &w) != nil {
-			if err := ClearMeta(q, name); err != nil {
-				return nil, err
-			}
-			continue
-		}
-		if now-w.At < NoticeWatchS {
-			continue
-		}
-		if err := ClearMeta(q, name); err != nil {
-			return nil, err
-		}
-		if w.Task, err = strconv.ParseInt(strings.TrimPrefix(name, noticeWatchPrefix), 10, 64); err != nil {
-			continue
-		}
-		moved, err := TaskMovedSince(q, w.Task, w.At)
-		if err != nil {
-			return nil, err
-		}
-		if !moved {
-			due = append(due, w)
-		}
-	}
-	return due, nil
 }
 
 // FounderNoticePrefix keys a notice the founder is to see as a warning: founder_notice:T<n> for one about a task,

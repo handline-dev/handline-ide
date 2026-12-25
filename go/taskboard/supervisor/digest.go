@@ -283,7 +283,7 @@ func (e *Env) takeBackStopped(q db.Q, agent string) {
 	}
 }
 
-// SweepNotices runs the notice passes in order: stopped sessions, the digests, the held comments and the notice watches.
+// SweepNotices runs the notice passes in order: stopped sessions, the digests, the held comments and the founder notices that are over.
 func (e *Env) SweepNotices(now int64) error {
 	if err := e.SweepStopped(now); err != nil {
 		return err
@@ -291,5 +291,5 @@ func (e *Env) SweepNotices(now int64) error {
 	if err := e.SweepDigests(now); err != nil {
 		return err
 	}
-	return e.SweepNoticeWatches(now)
+	return db.ClearOverFounderNotices(db.Q(e.DB))
 }

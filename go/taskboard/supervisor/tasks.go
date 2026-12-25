@@ -69,7 +69,6 @@ func (e *Env) tellRefusal(q db.Q, agent string, tid int64, msg string) {
 	text := fmt.Sprintf("T%d could not be delivered to %s and is waiting: %s", tid, addr.Ref(agent), msg)
 	rid := must(db.AddRequest(q, db.NewRequest{Requester: db.NoticeRequester, Target: to, Body: text, Kind: "say"}))
 	check(db.LinkRequest(q, tid, rid))
-	check(db.WatchNotice(q, tid, to, text, now))
 	e.Push(q, to, rid)
 }
 

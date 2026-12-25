@@ -1,8 +1,6 @@
 package supervisor
 
 import (
-	"encoding/json"
-	"fmt"
 	"testing"
 
 	"github.com/handline/handline/go/data/db"
@@ -10,7 +8,7 @@ import (
 	"github.com/handline/handline/go/kit/actor"
 )
 
-func TestANoticeIsToldToTheOpenerAndTheFounderHearsOnceIfTheTaskDoesNotMoveInAnHour(t *testing.T) {
+func TestANoticeIsToldToTheOpener(t *testing.T) {
 	r := newRig(t)
 	tid := r.newTask(r.k("bob"), r.k("alice"), "the job")
 	r.must(r.TellAbout(r.DB, r.k("alice"), r.k("bob"), tid, "bob looks stuck", "test", r.clock))
@@ -23,27 +21,6 @@ func TestANoticeIsToldToTheOpenerAndTheFounderHearsOnceIfTheTaskDoesNotMoveInAnH
 	r.DB.QueryRow("SELECT COUNT(*) FROM task_requests l JOIN requests q ON q.id = l.request_id WHERE l.task_id = ? AND q.body = 'bob looks stuck'", tid).Scan(&linked)
 	if linked != 1 {
 		t.Fatalf("the notice is linked to its task: %d", linked)
-	}
-	founder := func() (string, bool) {
-		raw, ok, err := db.Meta(r.DB, fmt.Sprintf("%sT%d", db.FounderNoticePrefix, tid))
-		r.must(err)
-		return raw, ok
-	}
-	r.must(r.SweepNoticeWatches(r.clock + db.NoticeWatchS - 1))
-	if _, ok := founder(); ok {
-		t.Fatal("told the founder before the hour")
-	}
-	r.must(r.SweepNotices(r.clock + db.NoticeWatchS)) // the tick's notice sweep runs it
-	raw, ok := founder()
-	var n db.FounderNotice
-	if !ok || json.Unmarshal([]byte(raw), &n) != nil || n.Agent != r.k("alice") || n.Task != tid ||
-		n.Text != fmt.Sprintf("T%d has not moved for 1h: the job", tid) {
-		t.Fatalf("the founder hears once alice let it sit: %q", raw)
-	}
-	r.must(db.ClearMeta(r.DB, fmt.Sprintf("%sT%d", db.FounderNoticePrefix, tid)))
-	r.must(r.SweepNoticeWatches(r.clock + 2*db.NoticeWatchS))
-	if _, ok := founder(); ok {
-		t.Fatal("the founder is told once")
 	}
 	// addressed to the founder or to an agent that is not registered, it goes to the workspace's contact; with none, an event keeps it
 	teamtest.Seed(t, r.home, "bob/carol")
