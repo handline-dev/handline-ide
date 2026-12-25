@@ -1,6 +1,7 @@
 // At the end of a chat whose agent asked the founder for something (a proposal: change a file or a setting): what it
 // asks, why, exactly what changes (the command, each change's lines, a file's text before and after), and Deny or Run here, the same
 // answers its Requests row gives. Once answered here, the card turns into how it ended.
+import { CARD_BLOCK } from '#src/chat/cardBlock.ts';
 import { Refs } from '#src/ui/refs.tsx';
 import { byCreated, groupSameChange } from '@handline/app-core/chat';
 import { secretVerb } from '@handline/app-core/requests';
@@ -130,7 +131,7 @@ function Card({ group, answered, title, left, toggle }: CardProps) {
     </div>
   );
   return (
-    <div data-proposal={p.id} className="my-2 flex flex-col rounded-lg border border-border p-3 text-sm">
+    <div data-proposal={p.id} className={`${CARD_BLOCK} flex flex-col rounded-lg border border-border p-3 text-sm`}>
       {end ? (
         <button type="button" aria-expanded={open} {...keep} onClick={() => setOpen(!open)} className="text-left">
           {head}

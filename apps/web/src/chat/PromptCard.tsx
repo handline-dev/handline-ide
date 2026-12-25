@@ -14,6 +14,7 @@ import { Button } from '#src/ui/Button.tsx';
 import { Unfold } from '#src/ui/Grow.tsx';
 import { Refs } from '#src/ui/refs.tsx';
 import { PermissionChoices } from '#src/chat/PermissionChoices.tsx';
+import { CARD_BLOCK } from '#src/chat/cardBlock.ts';
 import { AppIcon } from '#src/ui/AppIcon.tsx';
 import { openGrantWindow, useMacGrants } from '#src/settings/data/macGrants.ts';
 
@@ -152,7 +153,7 @@ export function PromptBox({
     );
   const iconLook = `mt-0.5 shrink-0 ${ended ? 'text-muted' : 'text-warning-text'}`;
   return (
-    <div className="mt-2 flex flex-col rounded-lg border border-border p-3 text-sm">
+    <div className={`${CARD_BLOCK} flex flex-col rounded-lg border border-border p-3 text-sm`}>
       <div className="flex gap-2.5">
         {permission ? <ShieldAlert size={16} className={iconLook} /> : <MessageCircleQuestion size={16} className={iconLook} />}
         <div className="flex min-w-0 flex-1 flex-col gap-1">

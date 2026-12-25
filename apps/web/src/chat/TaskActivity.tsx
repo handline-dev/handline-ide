@@ -1,3 +1,4 @@
+import { CARD_BLOCK } from '#src/chat/cardBlock.ts';
 import { useMe } from '@handline/app-react';
 import { MessageSquare } from 'lucide-react';
 import { AnimatePresence, motion } from 'framer-motion';
@@ -38,10 +39,9 @@ export function TaskActivity({ events, joined }: { events: TaskEvent[]; joined: 
   const before = new Set(drawn.before.split(','));
   const last = touched.map((t) => before.has(t.id)).lastIndexOf(true);
   return (
-    <div className={`flex w-full min-w-0 flex-col items-start ${joined.below ? '' : 'mb-2'}`}>
+    <div className={`${CARD_BLOCK} flex flex-col ${joined.above ? 'mt-0' : ''} ${joined.below ? 'mb-0' : ''}`}>
       <div
-        style={{ maxWidth: 'min(100%, 37.5rem)' }}
-        className={`overflow-hidden rounded-lg border border-border bg-bg text-sm ${joined.above || joined.below ? 'w-full' : ''} ${joined.above ? 'rounded-t-none border-t-0' : ''} ${joined.below ? 'rounded-b-none' : ''}`}
+        className={`overflow-hidden rounded-lg border border-border bg-bg text-sm ${joined.above ? 'rounded-t-none border-t-0' : ''} ${joined.below ? 'rounded-b-none' : ''}`}
       >
         <AnimatePresence initial={false}>
           {touched.map((t, i) => (

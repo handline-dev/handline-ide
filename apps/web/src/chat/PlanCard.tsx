@@ -1,5 +1,6 @@
 // The agent's plan of this turn as one card in its chat: the steps in order, done ones ticked and muted, the one in hand turning with its
 // time, the ones to come dashed. One card per plan: a later plan call of the turn changes this one in place.
+import { CARD_BLOCK } from '#src/chat/cardBlock.ts';
 import { agoOrDate } from '@handline/app-core/shared';
 import type { TranscriptItem } from '@handline/client';
 import { useNow } from '@handline/app-react';
@@ -23,7 +24,7 @@ export function PlanCard({ item }: { item: TranscriptItem }) {
   const now = useNow();
   const steps = item.steps ?? [];
   return (
-    <ol aria-label="Plan" className="mb-2 flex w-full flex-col gap-0.5 rounded-lg border border-border px-3 py-2 text-sm">
+    <ol aria-label="Plan" className={`${CARD_BLOCK} flex flex-col gap-0.5 rounded-lg border border-border px-3 py-2 text-sm`}>
       {steps.map((s, i) => (
         <li key={i} className={`flex min-h-6 items-center gap-2 ${s.status === 'in_progress' ? 'text-fg' : 'text-muted'}`}>
           <Mark status={s.status} />

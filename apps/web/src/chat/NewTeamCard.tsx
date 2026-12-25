@@ -7,12 +7,13 @@ import { useLost } from '#src/connection/lost.ts';
 import { vendorOf } from '#src/onboarding/vendors.tsx';
 import { Button } from '#src/ui/Button.tsx';
 import { Mark } from '#src/ui/Face.tsx';
+import { CARD_BLOCK } from '#src/chat/cardBlock.ts';
 import { Spinner } from '#src/ui/Loading.tsx';
 import { toast } from '#src/ui/toast.tsx';
 
 function Frame({ count, children }: { count?: number; children: React.ReactNode }) {
   return (
-    <div className="my-2 flex flex-col rounded-lg border border-border text-sm">
+    <div className={`${CARD_BLOCK} flex flex-col rounded-lg border border-border text-sm`}>
       <div className="flex items-center gap-2 px-3 py-2.5 font-medium text-fg">
         <Users size={16} />
         New team
