@@ -153,7 +153,7 @@ export interface TerminalMethods {
   request_id: RequestId;
 }; result: Accepted };
   "tools.install": { params: {
-  tool: "claude" | "codex" | "git";
+  tool: "claude" | "codex" | "git" | "gh";
   request_id: RequestId;
 }; result: ToolInstalling };
   "terminal.detach": { params: {

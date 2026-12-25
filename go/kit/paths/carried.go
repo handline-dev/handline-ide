@@ -28,3 +28,21 @@ func carriedPath(exe, path string) string {
 	}
 	return path + string(os.PathListSeparator) + dir
 }
+
+// ToolsBin is the folder tools.install puts a downloaded tool in (the GitHub tool), under the handline home, so no admin password is asked.
+func ToolsBin(home string) string { return filepath.Join(home, "tools", "bin") }
+
+// UseHomeTools puts ToolsBin last on PATH, so a tool already on PATH comes first and one installed later is found without a restart.
+func UseHomeTools(home string) {
+	dir := ToolsBin(home)
+	path := os.Getenv("PATH")
+	for _, d := range filepath.SplitList(path) {
+		if d == dir {
+			return
+		}
+	}
+	if path != "" {
+		dir = path + string(os.PathListSeparator) + dir
+	}
+	os.Setenv("PATH", dir)
+}

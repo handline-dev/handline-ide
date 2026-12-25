@@ -14,7 +14,7 @@ import (
 const installStamp = "(install)"
 
 // installable is the tools tools.install runs the fix of (the spec's enum).
-var installable = map[string]bool{"claude": true, "codex": true, "git": true}
+var installable = map[string]bool{"claude": true, "codex": true, "git": true, "gh": true}
 
 func installTag(tool string) string { return "install:" + tool }
 
@@ -27,7 +27,7 @@ const installerWait = "; i=0; until pgrep -qf \"$p\" || [ $i -ge 30 ]; do sleep 
 func (e *Env) toolsInstall(_ *rpc.Conn, params map[string]any) (any, error) {
 	tool, _ := params["tool"].(string)
 	if !installable[tool] {
-		return nil, rpc.BadParam("tool is claude, codex or git", "tool")
+		return nil, rpc.BadParam("tool is claude, codex, git or gh", "tool")
 	}
 	e.runStart.Lock() // one window per tool: two calls at once find the first one's
 	defer e.runStart.Unlock()
@@ -62,7 +62,11 @@ func (e *Env) toolsInstall(_ *rpc.Conn, params map[string]any) (any, error) {
 	if fix == "xcode-select --install" {
 		fix = "p='Install Command Line Developer Tools[.]app'; " + fix + installerWait
 	} else { // a fix ends 0 only when the tool came: a curl that failed into bash's pipe ends 0 too, and its window then closed on its error
-		fix = "set -o pipefail; " + fix + " && command -v " + tool + " >/dev/null"
+		proof := "command -v " + tool + " >/dev/null"
+		if tool == "gh" { // it landed when the installed binary answers for its version
+			proof = "gh --version >/dev/null"
+		}
+		fix = "set -o pipefail; " + fix + " && " + proof
 	}
 	cwd, _ := os.UserHomeDir() // none: the host's own default folder
 	const keepDone = false     // one that ends 0 closes: the tool came

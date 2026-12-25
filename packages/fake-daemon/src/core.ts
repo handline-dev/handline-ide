@@ -305,7 +305,8 @@ const INSTALL_FX = {
 /** tools.install: a window that prints the tool's fix and runs until `endInstall` ends it; a running one is answered again. */
 export function installTool(d: CoreHost, p: Record<string, unknown>): unknown {
   const tool = p.tool;
-  if (tool !== 'claude' && tool !== 'codex' && tool !== 'git') throw badRequest('tool is claude, codex or git', 'tool');
+  if (tool !== 'claude' && tool !== 'codex' && tool !== 'git' && tool !== 'gh')
+    throw badRequest('tool is claude, codex, git or gh', 'tool');
   const was = installOf(d, tool);
   if (was && !was.ended) return { tool, terminal: was.terminal, host: 'fake' };
   const vendor = d.admin.vendors.find((v) => v.binary === tool && !v.installed);

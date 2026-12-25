@@ -25,3 +25,14 @@ func TestCarriedPathPutsTheFolderLastOnlyWhereATmuxIs(t *testing.T) {
 		t.Fatalf("empty PATH = %q, want the folder", got)
 	}
 }
+
+// The home's tools folder comes last on PATH, once, so a gh already on PATH wins and one installed later is found at once.
+func TestUseHomeToolsPutsTheToolsFolderLast(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("PATH", "/usr/bin")
+	UseHomeTools(home)
+	UseHomeTools(home)
+	if got, want := os.Getenv("PATH"), "/usr/bin"+string(os.PathListSeparator)+ToolsBin(home); got != want {
+		t.Fatalf("PATH = %q, want %q", got, want)
+	}
+}

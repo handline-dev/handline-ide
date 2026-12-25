@@ -142,6 +142,7 @@ func main() {
 		log.Fatalf("handlined: %v", err)
 	}
 	_ = os.Unsetenv("HANDLINE_PROMOTED_ACCOUNTS_HOME")
+	paths.UseHomeTools(homeDir)
 	if m, ok := joined.Of(homeDir); ok && m.Version != version.Sha {
 		if kept := runner.KeptBuild(homeDir, m.Version); kept != "" && !sameFile(kept) { // the master's build it took
 			log.Printf("handlined: the main computer runs Handline %s, which this home keeps: starting on it", m.Version)

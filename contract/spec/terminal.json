@@ -827,7 +827,8 @@
       "enum": [
        "claude",
        "codex",
-       "git"
+       "git",
+       "gh"
       ]
      },
      "description": "A tool daemon.status names in missing_tools, or a vendors row's binary with installed false."

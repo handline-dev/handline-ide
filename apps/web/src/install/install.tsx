@@ -8,7 +8,7 @@ import { Working } from '#src/tools/Working.tsx';
 import { Button } from '#src/ui/Button.tsx';
 
 type Tool = CallParams<'tools.install'>['tool'];
-const TOOLS: readonly string[] = ['claude', 'codex', 'git'] satisfies Tool[];
+const TOOLS: readonly string[] = ['claude', 'codex', 'git', 'gh'] satisfies Tool[];
 /** Whether the daemon can install `tool` (tools.install). */
 export const canInstall = (tool: string): tool is Tool => TOOLS.includes(tool);
 

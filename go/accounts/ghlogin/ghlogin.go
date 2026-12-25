@@ -99,7 +99,7 @@ func (m *Manager) Start(person string) (Login, error) {
 	if bin == "" {
 		var err error
 		if bin, err = exec.LookPath("gh"); err != nil {
-			return Login{}, &Refusal{"gh is not installed where the daemon runs"}
+			return Login{}, &Refusal{"gh is not installed where the daemon runs: install it with the Install button, then connect GitHub again"}
 		}
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), MaxRun)
