@@ -30,15 +30,16 @@ type SignInPage struct {
 	once     sync.Once
 }
 
-// InviteSignInPage starts a sign-in with provider (google or github) at the account server of the invite link.
+// InviteSignInPage starts a sign-in with provider (google or github) at the account server of the invite link, which is Handline's or
+// one this phone is signed in at already: a link brings none in.
 func (c *Client) InviteSignInPage(link, provider string) (*SignInPage, error) {
 	in, _, err := readInvite(link)
 	if err != nil {
 		return nil, err
 	}
-	server := in.AccountServer
-	if server == "" {
-		server = accountsrv.Production
+	server, err := accountsrv.LinkServer(in.AccountServer, c.signedInAt()...)
+	if err != nil {
+		return nil, err
 	}
 	return startSignInPage(server, provider)
 }

@@ -152,6 +152,18 @@ func (c *Client) picked() (string, error) {
 	return "", err
 }
 
+// signedInAt is the account servers this phone's clusters are signed in at: the ones a link may name beside Handline's own.
+func (c *Client) signedInAt() []string {
+	list, _ := c.joined()
+	var at []string
+	for _, k := range list {
+		if kept, ok := accountsrv.Load(k.ID); ok {
+			at = append(at, kept.Server)
+		}
+	}
+	return at
+}
+
 // Clusters is the joined clusters as JSON: [{"id", "name", "picked"}], one of them picked. An error is a Keychain that cannot be read,
 // which says nothing of what was joined.
 func (c *Client) Clusters() (string, error) {
@@ -175,7 +187,7 @@ func (c *Client) Join(pairing, name string) (string, error) {
 	if err := c.edit(func(list []cluster) []cluster { return append(list, cluster{ID: id, Left: true}) }); err != nil {
 		return "", err
 	}
-	m, err := hlclient.Join(id, pairing, name, "ios", "", "")
+	m, err := hlclient.Join(id, pairing, name, "ios", "", "", c.signedInAt()...)
 	if err != nil {
 		return "", errors.Join(err, c.forgetListed(id))
 	}

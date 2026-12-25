@@ -2,7 +2,6 @@ package daemon
 
 import (
 	"cmp"
-	"os"
 	"sync"
 	"time"
 
@@ -133,7 +132,7 @@ func (d *Daemon) signInStatus() (map[string]any, <-chan struct{}) {
 
 // accountServer is where a sign-in goes: the daemon's AccountServer, else $HANDLINE_ACCOUNT_SERVER (a staging server), else Handline's.
 func (d *Daemon) accountServer() string {
-	return cmp.Or(d.cfg.AccountServer, os.Getenv("HANDLINE_ACCOUNT_SERVER"), accountsrv.Production)
+	return cmp.Or(d.cfg.AccountServer, accountsrv.Own())
 }
 
 // startSignIn signs this master in: with code, the one-time code a browser sign-in gave the app, and verifier, the PKCE verifier that

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net"
 	"net/http"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -131,18 +132,17 @@ func dialOver(d interface {
 }
 
 // joinOverRelay opens the master's /rpc over the relay for a join: the ticket buys a guest token, and the session is sealed to the
-// master's key the link names. close lets the relay go once the join is done.
-func joinOverRelay(home string, l Link) (ws *websocket.Conn, close func(), err error) {
+// master's key the link names. close lets the relay go once the join is done. The link's account server is one this install uses
+// already (accountsrv.LinkServer): home's, or one of known.
+func joinOverRelay(home string, l Link, known []string) (ws *websocket.Conn, close func(), err error) {
 	nk, err := relay.DecodeKey(l.MasterKey)
 	if err != nil {
 		return nil, nil, errors.New("the pairing link's key of the main computer (nk) is not a public key")
 	}
-	server := l.AccountServer
-	if server == "" {
-		server = accountsrv.Production
-	}
-	if err := accountsrv.Check(server); err != nil {
-		return nil, nil, err
+	kept, _ := accountsrv.Load(home)
+	server, err := accountsrv.LinkServer(l.AccountServer, slices.Concat(known, []string{kept.Server})...)
+	if err != nil {
+		return nil, nil, fmt.Errorf("the pairing link cannot be used: %w", err)
 	}
 	tok, err := accountsrv.New(server).Redeem(l.Ticket)
 	if err != nil {
