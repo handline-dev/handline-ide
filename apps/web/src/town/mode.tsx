@@ -48,7 +48,7 @@ function Full() {
   useLayer({ cover: 'drag' });
   return (
     // Under the menus and dialogs (z-50); its layer mark tells what is drawn in Town from the IDE under it.
-    <div data-layer-z={40} className="fixed inset-x-0 top-0 bottom-7 z-40 flex flex-col bg-bg">
+    <div data-layer-z={40} className="absolute inset-0 z-40 flex flex-col bg-bg">
       <Boundary loading={<Opening />} failed={brokenView('Town')}>
         <TownTab />
       </Boundary>

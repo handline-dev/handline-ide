@@ -138,86 +138,90 @@ function App() {
       {/* In Town, the town tells the office it is in. */}
       {!town && <TellOffice shown={officeOf(shown)} />}
       <div className="flex h-full flex-col">
-        {/* Under the town while it shows: out of Tab's way, so the keys go through the town's own things, and not drawn: the town
+        {/* The content area: every layer that covers the app (Town, Settings) is inside it and clipped by it, so none can reach the
+            status bar below, whatever the compositor does with it. */}
+        <div className="relative min-h-0 flex-1 overflow-hidden" style={{ contain: 'paint' }}>
+          {/* Under the town while it shows: out of Tab's way, so the keys go through the town's own things, and not drawn: the town
             gets the graphics memory, and a piece of the town the page could not keep drawn shows nothing of the IDE through it. */}
-        <div ref={root} inert={town} className={`relative flex min-h-0 flex-1 ${town ? 'invisible' : ''}`}>
-          {narrow && open && <div className="fixed inset-0 z-30" onMouseDown={() => setPeek(false)} />}
-          <motion.div
-            initial={false}
-            animate={{ width: open ? width : 0 }}
-            transition={dragging ? instant : spring}
-            className={`flex flex-col overflow-hidden bg-surface ${narrow ? 'absolute inset-y-0 left-0 z-30 border-r border-border' : 'shrink-0'}`}
-          >
-            <div className="app-drag shrink-0" style={{ height: 'max(40px, calc(var(--controls-top, 6px) + 34px))' }} />
-            {!extra && (
-              <Sidebar
-                width={width}
-                ready={ready}
-                onScreen={onScreen}
-                here={agent ?? page ?? undefined}
-                onSelectPage={pickPage}
-                onSelectAgent={pickAgent}
+          <div ref={root} inert={town} className={`relative flex h-full ${town ? 'invisible' : ''}`}>
+            {narrow && open && <div className="fixed inset-0 z-30" onMouseDown={() => setPeek(false)} />}
+            <motion.div
+              initial={false}
+              animate={{ width: open ? width : 0 }}
+              transition={dragging ? instant : spring}
+              className={`flex flex-col overflow-hidden bg-surface ${narrow ? 'absolute inset-y-0 left-0 z-30 border-r border-border' : 'shrink-0'}`}
+            >
+              <div className="app-drag shrink-0" style={{ height: 'max(40px, calc(var(--controls-top, 6px) + 34px))' }} />
+              {!extra && (
+                <Sidebar
+                  width={width}
+                  ready={ready}
+                  onScreen={onScreen}
+                  here={agent ?? page ?? undefined}
+                  onSelectPage={pickPage}
+                  onSelectAgent={pickAgent}
+                />
+              )}
+            </motion.div>
+            {pushed && (
+              <Splitter
+                axis="x"
+                container={root}
+                percent={((width - sidebarWidth.min) / (sidebarWidth.max - sidebarWidth.min)) * 100}
+                onMove={(o) => setWidth(clampWidth(o))}
+                onStep={(d) => setWidth((w) => clampWidth(w + d * 16))}
+                onDragging={setDragging}
+                label="Resize sidebar"
               />
             )}
-          </motion.div>
-          {pushed && (
-            <Splitter
-              axis="x"
-              container={root}
-              percent={((width - sidebarWidth.min) / (sidebarWidth.max - sidebarWidth.min)) * 100}
-              onMove={(o) => setWidth(clampWidth(o))}
-              onStep={(d) => setWidth((w) => clampWidth(w + d * 16))}
-              onDragging={setDragging}
-              label="Resize sidebar"
-            />
-          )}
-          {ready ? (
-            <InCluster key={here.cluster} id={here.cluster}>
-              <SpaceCluster.Provider value={here.cluster}>
-                <WindowMoves.Provider value>
-                  <Workspace
-                    root={layout}
-                    agent={agent === null ? null : here.agent}
-                    focus={focus}
-                    onFocus={setFocus}
-                    dispatch={dispatch}
-                    reopenClosed={reopenClosed}
-                    quiet={town}
-                    lead={
-                      extra ? (
-                        <div className="shrink-0" style={{ width: 'calc(8px + var(--lights-w, 0px))' }} />
-                      ) : (
-                        <AnimatePresence initial={false}>
-                          {!pushed && !extra && (
-                            <motion.div
-                              key="lead"
-                              initial={{ width: 0 }}
-                              animate={{ width: 'auto' }}
-                              exit={{ width: 0 }}
-                              transition={spring}
-                              className="shrink-0"
-                            >
-                              <div style={{ width: 'calc(104px + var(--lights-w, 0px))' }} />
-                            </motion.div>
-                          )}
-                        </AnimatePresence>
-                      )
-                    }
-                  />
-                </WindowMoves.Provider>
-              </SpaceCluster.Provider>
-            </InCluster>
-          ) : (
-            <MainSkeleton />
-          )}
+            {ready ? (
+              <InCluster key={here.cluster} id={here.cluster}>
+                <SpaceCluster.Provider value={here.cluster}>
+                  <WindowMoves.Provider value>
+                    <Workspace
+                      root={layout}
+                      agent={agent === null ? null : here.agent}
+                      focus={focus}
+                      onFocus={setFocus}
+                      dispatch={dispatch}
+                      reopenClosed={reopenClosed}
+                      quiet={town}
+                      lead={
+                        extra ? (
+                          <div className="shrink-0" style={{ width: 'calc(8px + var(--lights-w, 0px))' }} />
+                        ) : (
+                          <AnimatePresence initial={false}>
+                            {!pushed && !extra && (
+                              <motion.div
+                                key="lead"
+                                initial={{ width: 0 }}
+                                animate={{ width: 'auto' }}
+                                exit={{ width: 0 }}
+                                transition={spring}
+                                className="shrink-0"
+                              >
+                                <div style={{ width: 'calc(104px + var(--lights-w, 0px))' }} />
+                              </motion.div>
+                            )}
+                          </AnimatePresence>
+                        )
+                      }
+                    />
+                  </WindowMoves.Provider>
+                </SpaceCluster.Provider>
+              </InCluster>
+            ) : (
+              <MainSkeleton />
+            )}
+          </div>
+          {/* Settings after the town, which it covers when opened from there (the bottom bar, a person's card). */}
+          <TabId.Provider value="town">{!extra && <TownMode />}</TabId.Provider>
+          <TabId.Provider value="settings">
+            <Settings />
+          </TabId.Provider>
         </div>
         {!extra && <StatusRow />}
       </div>
-      {/* Settings after the town, which it covers when opened from there (the bottom bar, a person's card). */}
-      <TabId.Provider value="town">{!extra && <TownMode />}</TabId.Provider>
-      <TabId.Provider value="settings">
-        <Settings />
-      </TabId.Provider>
       <PaletteHost />
       {/* Fixed top-left; right of the Mac window buttons in the shell (shellInsets.ts). Last in the page: the shell
           takes the last region drawn where drag strips and this overlap. */}
