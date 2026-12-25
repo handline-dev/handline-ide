@@ -193,12 +193,14 @@ function Thumb({ a, small, onOpen }: { a: Shown; small: boolean; onOpen: () => v
   const { url, mime, size, failed, removed, gone } = useAttachmentUrl(a.id, { thumb: true });
   // A reference in a text names no type: one that reads back as another kind of file is drawn as a file.
   if (!a.video && !isPicture(mime)) return <FileChip id={a.id} name={a.name} mime={mime} bytes={size} />;
+  const missing = !!(failed || removed || gone);
   return (
     <button
       type="button"
       onClick={onOpen}
       title={a.name}
-      className={`relative max-w-full ${url ? '' : small ? 'w-20' : 'w-40'} ${small ? 'h-20' : 'h-40'} overflow-hidden rounded-lg border border-border bg-surface outline-none focus-visible:ring-2 focus-visible:ring-accent`}
+      aria-busy={!url && !missing}
+      className={`relative max-w-full ${url || missing ? '' : 'animate-pulse'} ${url ? '' : small ? 'w-20' : 'w-40'} ${small ? 'h-20' : 'h-40'} overflow-hidden rounded-lg border border-border bg-surface outline-none focus-visible:ring-2 focus-visible:ring-accent`}
     >
       {/* The picture's own shape at one height, its width kept between 80 and 320: a long one shows its top. In a column narrower
           than that the button clips it, from the right. */}
