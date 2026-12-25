@@ -17,8 +17,10 @@ import (
 
 	"github.com/gorilla/websocket"
 
+	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/internal/portpipe"
 	"github.com/handline/handline/go/internal/traffic"
+	"github.com/handline/handline/go/kit/sqltext"
 	"github.com/handline/handline/go/scheduler/procload"
 	"github.com/handline/handline/go/scheduler/sysres"
 )
@@ -297,6 +299,57 @@ func TestPortRefusesWithAStatusAndAReason(t *testing.T) {
 	}
 	if _, status, _ := openPort(d, token, self, mine, ""); status != 401 {
 		t.Fatalf("a revoked device: %d", status)
+	}
+}
+
+// boardAgents puts on d's board the owner's agent a91 and one of person's, a92, in one workspace.
+func boardAgents(t *testing.T, d *Daemon, person string) {
+	t.Helper()
+	for _, q := range []sqltext.SQL{"INSERT INTO workspaces(id, name, folder, created_at) VALUES(91, 'shop', '/nowhere/shop', 1)",
+		"INSERT INTO agents(id, workspace, name, owner, created_at) VALUES(91, 91, 'bob', 'p1', 1)"} {
+		if _, err := d.db.Exec(string(q)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := d.db.Exec("INSERT INTO agents(id, workspace, name, owner, created_at) VALUES(92, 91, 'kai', ?, 1)", person); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// A member's device opens only a server of an agent whose session is theirs: their own agent's and their seat's of another person's
+// agent, not that agent's own, nor one of an agent the board does not have. The owner's device opens each.
+func TestPortOpensOnlyAServerOfAnAgentWhoseSessionIsTheViewers(t *testing.T) {
+	d, m := startPort(t)
+	owner, _ := pair(t, d, "air")
+	kimKey, code := member(t, d, "Kim")
+	kim := joinAs(t, d, code, "kim-phone", "ios", "")["result"].(map[string]any)["token"].(string)
+	boardAgents(t, d, kimKey)
+	seat, err := team.SeatFor(d.db, "a91", kimKey, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ports := map[string]int{}
+	for i, agent := range []string{"a91", "a92", seat, "alice"} {
+		ports[agent] = m.serve(7000+i, procload.ProcEnv{Agent: agent, Home: d.cfg.Home}, listen(t))
+	}
+	for _, agent := range []string{"a92", seat} {
+		mustOpen(t, d, kim, ports[agent])
+	}
+	for _, agent := range []string{"a91", "alice"} {
+		ws, status, says := openPort(d, kim, d.nodes.Self, ports[agent], "")
+		if ws != nil {
+			ws.Close()
+		}
+		if status != 403 || says != fmt.Sprintf("refused: the server on port %d is an agent's whose session is another person's", ports[agent]) {
+			t.Errorf("Kim opening %s's server: %d %q", agent, status, says)
+		}
+	}
+	for agent, port := range ports {
+		if ws, status, says := openPort(d, owner, d.nodes.Self, port, ""); ws == nil {
+			t.Errorf("the owner opening %s's server: %d %q", agent, status, says)
+		} else {
+			ws.Close()
+		}
 	}
 }
 

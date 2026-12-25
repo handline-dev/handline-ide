@@ -20,20 +20,20 @@ const (
 	relisten = 2 * procload.Every
 )
 
-// Find is the address to dial for the server an agent of t's home listens on at port; on a miss the sockets are read again, so a
-// server started since the last read opens. shadowed is whether another process listens on port at that address or at the agent's
-// own, so the dial could reach it; one listening more generally is not: the agent's more specific socket answers. A program that
-// begins listening after the last read is not seen.
-func Find(t *procload.Tracker, port int) (target string, shadowed, ok bool) {
+// Find is the address to dial for the server an agent of t's home listens on at port, and that agent; on a miss the sockets are read
+// again, so a server started since the last read opens. shadowed is whether another process listens on port at that address or at the
+// agent's own, so the dial could reach it; one listening more generally is not: the agent's more specific socket answers. A program
+// that begins listening after the last read is not seen.
+func Find(t *procload.Tracker, port int) (agent, target string, shadowed, ok bool) {
 	if t == nil {
-		return "", false, false
+		return "", "", false, false
 	}
 	agent, s, ok := t.ServerOn(port)
 	if !ok && t.Relisten(relisten) {
 		agent, s, ok = t.ServerOn(port)
 	}
 	if !ok {
-		return "", false, false
+		return "", "", false, false
 	}
 	host := s.Addr
 	switch host {
@@ -48,7 +48,7 @@ func Find(t *procload.Tracker, port int) (target string, shadowed, ok bool) {
 			break
 		}
 	}
-	return net.JoinHostPort(host, strconv.Itoa(port)), shadowed, true
+	return agent, net.JoinHostPort(host, strconv.Itoa(port)), shadowed, true
 }
 
 // Meter is told each message a pipe carries over a WebSocket end: In of n bytes that end sent, Out of n bytes sent to it. A nil func

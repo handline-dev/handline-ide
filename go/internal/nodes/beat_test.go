@@ -516,6 +516,25 @@ func TestServersOfAreTheAgentsFromItsRunnersNewestHeartbeat(t *testing.T) {
 	}
 }
 
+// The agents a runner's newest heartbeat lists a server on a port for are each named, since the runner picks among them; a port it
+// lists for none, and a runner not heard, name none.
+func TestServerAgentsAreEachAgentTheHeartbeatListsOnThePort(t *testing.T) {
+	r := registry(t)
+	r.Self = "m0"
+	r.Hear("n1", runner.Beat{Sessions: []runner.BeatSession{
+		{Agent: "bob", Handle: "%1", Servers: []procload.Server{{PID: 30, Port: 3000}, {PID: 31, Port: 5173, Addr: "::1"}}},
+		{Agent: "carl", Handle: "%2", Servers: []procload.Server{{PID: 41, Port: 5173, Addr: "127.0.0.1"}}},
+	}}, time.Now())
+	for port, want := range map[int][]string{3000: {"bob"}, 5173: {"bob", "carl"}, 8080: nil} {
+		if got := r.ServerAgents("n1", port); !slices.Equal(got, want) {
+			t.Errorf("port %d: %v, want %v", port, got, want)
+		}
+	}
+	if got := r.ServerAgents("n2", 3000); len(got) != 0 {
+		t.Errorf("a runner not heard: %v", got)
+	}
+}
+
 // An agent's session is away while its runner is down, since its last heartbeat; up, or with no session on a
 // runner, it is not.
 func TestAnAgentIsAwayWhileItsSessionsMachineIsOffline(t *testing.T) {

@@ -14,6 +14,7 @@ import (
 	"github.com/handline/handline/go/internal/runner"
 	"github.com/handline/handline/go/internal/traffic"
 	"github.com/handline/handline/go/protocol/rpc"
+	"github.com/handline/handline/go/scheduler/procload"
 )
 
 // fakeRunner is a runner's link to d as node, whose runner.port.open is open; every other call of the master's is answered empty.
@@ -194,6 +195,52 @@ func TestPortRelayRefusesWithAStatusAndAReason(t *testing.T) {
 	defer d.backs.mu.Unlock()
 	if got := fmt.Sprint(len(d.backs.by)); got != "0" {
 		t.Fatalf("%s relays still wait", got)
+	}
+}
+
+// A member's device opens through a runner only a server its heartbeat lists for an agent whose session is theirs: one of the owner's
+// agent, one the runner lists for both, and one it lists for nobody are refused before the runner is asked. The owner's device asks
+// for any.
+func TestPortRelayAsksTheRunnerOnlyForAServerOfTheViewersOwnAgent(t *testing.T) {
+	t.Parallel()
+	d := startNet(t)
+	d.backs.wait = 200 * time.Millisecond
+	owner, _ := pair(t, d, "air")
+	kimKey, code := member(t, d, "Kim")
+	kim := joinAs(t, d, code, "kim-phone", "ios", "")["result"].(map[string]any)["token"].(string)
+	boardAgents(t, d, kimKey)
+	box := linkFakeRunner(t, d, "n-box", func(map[string]any) (any, error) { return map[string]any{"accepted": true}, nil })
+	d.nodes.Hear("n-box", runner.Beat{Sessions: []runner.BeatSession{
+		{Agent: "a91", Handle: "%1", Servers: []procload.Server{{PID: 30, Port: 5001}, {PID: 31, Port: 5003}}},
+		{Agent: "a92", Handle: "%2", Servers: []procload.Server{{PID: 40, Port: 5002}, {PID: 41, Port: 5003, Addr: "127.0.0.1"}}},
+	}}, time.Now())
+	for _, c := range []struct {
+		who, token string
+		port       int
+		status     int
+		says       string
+	}{
+		{"Kim", kim, 5001, 403, "refused: the server on port 5001 is an agent's whose session is another person's"},
+		{"Kim", kim, 5003, 403, "refused: the server on port 5003 is an agent's whose session is another person's"},
+		{"Kim", kim, 5004, 404, "refused: no agent's server listens on port 5004 on box"},
+		{"Kim", kim, 5002, 504, "box did not dial back"},
+		{"the owner", owner, 5001, 504, "box did not dial back"},
+		{"the owner", owner, 5004, 504, "box did not dial back"},
+	} {
+		ws, status, says := openPort(d, c.token, "n-box", c.port, "")
+		if ws != nil {
+			ws.Close()
+		}
+		if status != c.status || !strings.Contains(says, c.says) {
+			t.Errorf("%s, port %d: %d %q", c.who, c.port, status, says)
+		}
+		asked := len(box.asks)
+		for len(box.asks) > 0 {
+			<-box.asks
+		}
+		if want := c.status == 504; (asked == 1) != want {
+			t.Errorf("%s, port %d: the runner was asked %d times", c.who, c.port, asked)
+		}
 	}
 }
 
