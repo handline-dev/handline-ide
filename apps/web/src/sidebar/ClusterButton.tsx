@@ -1,18 +1,21 @@
 // The status bar's bottom-left: this device and its state; a click opens the device list, with the clusters this Mac joined below it.
-import { Laptop, Layers, MoreHorizontal, Network, TriangleAlert } from 'lucide-react';
+import { Laptop, Layers, MoreHorizontal, Network, Power, TriangleAlert } from 'lucide-react';
 import { useRef, useState, type RefObject } from 'react';
 import { InCluster, useClusterName, useJoined, useOnline, useOwnJoined, type Joined } from '#src/connection/clusters.tsx';
-import { useDevices, useStartsHeld } from '#src/settings/data/devices.ts';
+import { useDevices, useHold, useStartsHeld } from '#src/settings/data/devices.ts';
 import { openSettings } from '#src/settings/open.ts';
 import { DeviceList } from '#src/sidebar/DeviceList.tsx';
 import { Menu, MenuItem } from '#src/ui/Menu.tsx';
 import { leaveCluster as leave } from '#src/connection/join.tsx';
 import { Popover } from '#src/ui/Popover.tsx';
+import { Button } from '#src/ui/Button.tsx';
+import { refused } from '#src/settings/DeviceControls.tsx';
 
 /** `host` is this device's name; `dot` the status dot's colour while work can start here. */
 export function ClusterButton({ host, dot, bar }: { host: string; dot: string; bar: RefObject<HTMLDivElement | null> }) {
   const joined = useJoined();
   const held = useStartsHeld();
+  const hold = useHold();
   const here = useDevices().rows.find((r) => r.here);
   const [open, setOpen] = useState(false);
   const name = here?.name ?? host;
@@ -39,6 +42,21 @@ export function ClusterButton({ host, dot, bar }: { host: string; dot: string; b
   );
   return (
     <Popover side="top" align="start" corner={bar} open={open} onOpenChange={setOpen} trigger={chip}>
+      {held && (
+        <div className="mb-1 flex w-88 flex-col gap-2 border-b border-border px-2 pb-2 text-sm">
+          <span className="flex items-center gap-2 font-medium text-fg">
+            <Layers size={14} />
+            All devices off
+          </span>
+          {/* eslint-disable-next-line handline/copy -- the approved words */}
+          <span className="text-muted">No device of yours is on, so no agent can start. Turn one on to let them work.</span>
+          <div className="flex justify-end">
+            <Button size="sm" variant="primary" icon={<Power />} onClick={() => void hold(false).catch(refused)}>
+              Turn on this Mac
+            </Button>
+          </div>
+        </div>
+      )}
       <DeviceList close={() => setOpen(false)} />
       {(inOwn || joined.length > 0) && (
         <div className="mt-1 flex flex-col gap-0.5 border-t border-border pt-1">

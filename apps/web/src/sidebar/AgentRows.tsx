@@ -4,7 +4,6 @@ import { toolName, useNameOf, useRead } from '@handline/app-data';
 import { useMe } from '@handline/app-react';
 import type { AgentView } from '@handline/client';
 import { motion } from 'framer-motion';
-import { ListChecks, Server } from 'lucide-react';
 import { pageServersOf } from '#src/tools/pageServers.ts';
 import { useState, type ComponentProps, type DragEvent, type ReactNode } from 'react';
 import { AgentMenu } from '#src/AgentMenu.tsx';
@@ -19,7 +18,7 @@ import { RunsLine } from '#src/sidebar/RunsLine.tsx';
 import { BesideCount, BesideList, ScreenMark, type Merged } from '#src/sidebar/Beside.tsx';
 import { markOf, Row } from '#src/sidebar/Row.tsx';
 import { drag, endDrag, startDrag } from '#src/sidebar/Section.tsx';
-import { ActivityIcon } from '#src/ui/activityIcon.tsx';
+import { ActivityMark, QueuedMark, ServerMark } from '#src/sidebar/AgentMarks.tsx';
 import { DropArea } from '#src/ui/dropTarget.tsx';
 import { HoverCard } from '#src/ui/HoverCard.tsx';
 import { ToolLogo } from '#src/ui/ToolLogo.tsx';
@@ -81,14 +80,15 @@ function AgentRow({ agent, ...row }: { agent: Merged } & Omit<ComponentProps<typ
   const me = useMe();
   const moving = !!useRead('workspaces.list', {}).data?.workspaces.find((w) => w.key === agent.workspace)?.moving;
   const act = markActOf(agent, me);
-  const dim = useRest(act, agent.cache_until) === 'asleep';
+  const rested = useRest(act, agent.cache_until);
+  const dim = rested === 'asleep';
   const tool = agent.needs_login?.vendor;
   const mark = tool ? (
     <span className="text-muted" role="img" aria-label={`Needs your ${toolName(tool)} account`}>
       <ToolLogo tool={tool} size={14} />
     </span>
   ) : (
-    <ActivityIcon act={act} cacheUntil={agent.cache_until} />
+    <ActivityMark agent={agent} act={rested} />
   );
   if (moving) return <Row {...row} menu={false} trail="waits" dim />;
   return <Row {...row} menu={false} mark={mark} dim={dim || !!tool} />;
@@ -180,14 +180,9 @@ export function AgentRows({
                 // One line with its task counts: why it waits is in the hover card, but for a problem that needs the person.
                 trail={
                   <span className="flex items-center gap-1.5">
-                    {(queuedBehind(agent) ?? 0) > 0 && (
-                      <span className="flex items-center gap-0.5" title="tasks waiting">
-                        <ListChecks size={12} />
-                        {queuedBehind(agent)}
-                      </span>
-                    )}
+                    {(queuedBehind(agent) ?? 0) > 0 && <QueuedMark agent={agent} />}
                     {!!agent.beside?.length && <BesideCount n={agent.beside.length} />}
-                    {pageServersOf(agent).length > 0 && <Server size={12} className="text-muted" aria-label="runs a server" />}
+                    {pageServersOf(agent).length > 0 && <ServerMark agent={agent} />}
                     <ScreenMark agent={agent} />
                   </span>
                 }

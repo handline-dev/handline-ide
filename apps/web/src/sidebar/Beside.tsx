@@ -2,7 +2,8 @@
 import { withSeats } from '@handline/app-core/shared';
 import { useRead } from '@handline/app-data';
 import type { AgentView } from '@handline/client';
-import { Globe, Layers, Monitor } from 'lucide-react';
+import { Globe, Layers } from 'lucide-react';
+import { ScreenPopover } from '#src/sidebar/AgentMarks.tsx';
 import { useMemo, useSyncExternalStore } from 'react';
 import { hasWebTab, webAgents } from '#src/tools/webAgents.ts';
 import { AlongsideStrip, ownRunning } from '#src/chat/agent/AlongsideStrip.tsx';
@@ -53,12 +54,14 @@ export function ScreenMark({ agent }: { agent: AgentView }) {
   const screens = (agent.screens ?? []).filter((s) => s.source !== 'window');
   if (!screens.length) return null;
   if (screens.every((s) => s.web_tab || (web && s.source === 'browser')))
-    return (
-      <span className="inline-flex" title={held ? `Yours · ${agent.name} waits` : `${agent.name} is using a web page`}>
+    return held ? (
+      <span className="inline-flex" title={`Yours · ${agent.name} waits`}>
         <Globe size={12} className="text-accent" aria-label="using a web page" />
       </span>
+    ) : (
+      <ScreenPopover agent={agent} web />
     );
-  return <Monitor size={12} className="text-accent" aria-label="using its screen" />;
+  return <ScreenPopover agent={agent} web={false} />;
 }
 
 /** The hover card's list of the agent's own task and its sub-agents', a sub-agent's marked Sub, as the chat's Working alongside strip draws them. */
