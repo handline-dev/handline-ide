@@ -1,7 +1,11 @@
 import { useMutation, useMutationState, useQueryClient } from '@tanstack/react-query';
 import { useData } from '#src/provider.ts';
 import { qk } from '#src/reads.ts';
+import { noteSettled, settledOf, useSettled } from '#src/settled.ts';
 import { useWrite } from '#src/write.ts';
+
+/** The key a task's settled verdict is kept under. */
+export const settledKey = (daemon: string, task: number) => `${daemon}:task:${task}`;
 
 /** An answer to a Ready as it is pressed. */
 export interface Verdict {
@@ -47,13 +51,27 @@ export function useVerdict(task: number) {
       const params = { task, ready: v.ready };
       const words = note?.() ?? v.said;
       // A refusal (a newer result came) reads the task again too.
-      await (v.ok ? ok({ ...params, ...(words && { note: words }) }) : redo({ ...params, note: words })).finally(again);
+      try {
+        await (v.ok ? ok({ ...params, ...(words && { note: words }) }) : redo({ ...params, note: words })).finally(again);
+      } catch (e) {
+        // Its end already holds: said as the result it is, the words typed for it left where they were.
+        const settled = settledOf(e);
+        if (!settled) throw e;
+        noteSettled(settledKey(daemon, task), settled);
+        return false;
+      }
       return true;
     },
   });
   return {
     answer: async (v: Pressed) => (qc.isMutating({ mutationKey }) ? false : mutateAsync({ ...v, task })),
   };
+}
+
+/** The result of a verdict that was already settled elsewhere, for the task's page to say. */
+export function useSettledVerdict(task: number) {
+  const { daemon } = useData();
+  return useSettled(settledKey(daemon, task));
 }
 
 /** Every verdict on its way, by task. */

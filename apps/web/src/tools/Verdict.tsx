@@ -2,9 +2,17 @@
 import { isPerson } from '@handline/app-core/shared';
 import { SEND_BACK, lineCommentsText, redoLabel, verdictOf, verdictWord } from '@handline/app-core/tasks';
 import type { TaskDetail } from '@handline/client';
-import { openApproveNote, openSendBack, useNameOf, usePendingVerdicts, useVerdictPress } from '@handline/app-data';
+import {
+  openApproveNote,
+  openSendBack,
+  useNameOf,
+  usePendingVerdicts,
+  useSettledVerdict,
+  useVerdictPress,
+  type Settled,
+} from '@handline/app-data';
 import { useMe } from '@handline/app-react';
-import { Check, ChevronDown, Undo2 } from 'lucide-react';
+import { Check, ChevronDown, Minus, Undo2, X } from 'lucide-react';
 import { taskPlace, useLineDrafts } from '#src/changes/lineDrafts.ts';
 import { useLost } from '#src/connection/lost.ts';
 import { note } from '#src/tools/Review.tsx';
@@ -37,6 +45,7 @@ export function Verdict({
   const { keptNote, sendBack, approve } = useAnswer(t);
   const drafts = useLineDrafts(taskPlace(t.id));
   const pending = usePendingVerdicts().get(t.id);
+  const settled = useSettledVerdict(t.id);
   const n = drafts.list.length;
   const answered = verdictOf(t);
   const lost = useLost();
@@ -53,6 +62,7 @@ export function Verdict({
     stop: true,
     when: (e) => !e.isComposing && !typing(e.target) && !(e.target instanceof Element && e.target.closest(`[${OWN_SEND}]`)),
   });
+  if (settled) return <SettledLine settled={settled} />;
   if (pending) return <Given ok={pending.ok} at={pending.at} />;
   if (answered) return <Given {...answered} />;
   if (!t.review?.ready) return null;
@@ -130,6 +140,19 @@ function Given({ ok, at, by }: { ok: boolean; at: string; by?: string }) {
   return (
     <span className="shrink-0 whitespace-nowrap">
       <Ended icon={ok ? Check : Undo2} said={`${verdictWord(ok)}${who}`} at={at} />
+    </span>
+  );
+}
+
+const WENT = ['approved', 'answered', 'allowed'];
+const GONE = ['removed', 'ended', 'withdrawn', 'expired'];
+
+/** The answer that was already given elsewhere, in the buttons' place: the daemon's own sentence, shown as it is. */
+function SettledLine({ settled }: { settled: Settled }) {
+  const icon = WENT.includes(settled.outcome) ? Check : GONE.includes(settled.outcome) ? Minus : X;
+  return (
+    <span className="shrink-0 whitespace-nowrap">
+      <Ended icon={settled.same ? Check : icon} said={settled.reason} at={settled.at} ok={settled.same} />
     </span>
   );
 }

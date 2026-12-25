@@ -95,6 +95,12 @@ export const STORY_SEEDS: Record<string, Seed> = {
     }
   },
 
+  /** story-review, where the Ready task was approved on an iPhone before this press: Approve or Send back says so as a result. */
+  'story-settled': (d) => {
+    STORY_SEEDS['story-review'](d);
+    d.tasks.answerElsewhere(9411, { device: 'iPhone', by: 'Alex' });
+  },
+
   /** A story with three sub-tasks run: one Ready for you with before and after pictures and a video, one working again after a Redo, one
    *  its agent took your OK for from your comment. */
   'story-review': (d) => {

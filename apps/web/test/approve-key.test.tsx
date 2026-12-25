@@ -12,6 +12,7 @@ vi.mock('@handline/app-data', async (real) => ({
   usePendingVerdicts: () => new Map(),
   useUploadImage: () => async () => ({ id: 'x' }),
   useVerdictPress: () => press,
+  useSettledVerdict: () => undefined,
 }));
 vi.mock('#src/connection/lost.ts', () => ({ useLost: () => false }));
 

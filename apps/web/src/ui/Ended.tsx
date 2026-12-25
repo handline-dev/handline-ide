@@ -3,10 +3,10 @@ import { clockTime } from '@handline/app-core/shared';
 import type { LucideIcon } from 'lucide-react';
 import { Ago } from '#src/ui/Ago.tsx';
 
-export function Ended({ icon: Icon, said, at }: { icon: LucideIcon; said: string; at?: string | null }) {
+export function Ended({ icon: Icon, said, at, ok = false }: { icon: LucideIcon; said: string; at?: string | null; ok?: boolean }) {
   return (
     <span className="flex min-h-7 items-center gap-1 text-xs text-muted">
-      <Icon size={12} className="shrink-0" />
+      <Icon size={12} className={`shrink-0 ${ok ? 'text-success' : ''}`} />
       <span className="min-w-0 break-words">{said}</span>
       {at && (
         <>

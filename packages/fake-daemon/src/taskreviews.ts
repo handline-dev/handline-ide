@@ -15,9 +15,18 @@ export class TaskReviews extends TaskVerbs {
     this.readyFinishers.set(review, finisher);
   }
 
+  private readonly answeredElsewhere = new Map<number, { device: string; by: string }>();
+
+  /** Makes the next Approve or Send back of `task` find it already approved on `device` by `by`, as when another device answered first. */
+  answerElsewhere(task: number, who: { device: string; by: string }): void {
+    this.answeredElsewhere.set(task, who);
+  }
+
   private readyTask(p: Record<string, unknown>, want: 'approved' | 'sent_back'): Row & { review: ReadyReview } {
     if (!Number.isInteger(p.task)) throw invalidParams('task is a task number', 'task');
     const t = this.find(p.task);
+    const there = this.answeredElsewhere.get(t.id);
+    if (there) throw settled({ outcome: 'approved', same: want === 'approved', ...there });
     if (t.review && !t.review.ready && t.decided)
       throw settled({ outcome: t.decided.verdict === 'approved' ? 'approved' : 'sent back', same: t.decided.verdict === want });
     if (!t.review?.ready || t.state === 'done' || t.state === 'discarded')
