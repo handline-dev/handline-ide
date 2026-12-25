@@ -380,10 +380,10 @@ func remove(list, keep []string) int {
 func removeKeeping(p string, keep []string) bool {
 	var leads bool
 	for _, k := range keep {
-		if within(p, k) {
+		if Within(p, k) {
 			return true // p is a folder to keep, or inside one
 		}
-		if within(k, p) {
+		if Within(k, p) {
 			leads = true
 		}
 	}
@@ -420,8 +420,8 @@ func strs(p map[string]any, k string) ([]string, error) {
 	return out, nil
 }
 
-// within is whether path is dir or inside it.
-func within(path, dir string) bool {
+// Within is whether path is dir or inside it.
+func Within(path, dir string) bool {
 	rel, err := filepath.Rel(dir, path)
 	return err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
 }

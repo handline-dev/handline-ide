@@ -59,7 +59,7 @@ func withoutPlacing(list []string) []string {
 		held := false
 		for _, pl := range placing {
 			for _, q := range pl.paths {
-				held = held || within(p, q) || within(q, p)
+				held = held || Within(p, q) || Within(q, p)
 			}
 		}
 		if !held {
