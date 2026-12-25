@@ -27,6 +27,9 @@ import { AgentsHeading } from '#src/sidebar/AgentsHeading.tsx';
 import { drag, Section, takeRow } from '#src/sidebar/Section.tsx';
 import { useWorkspaceDrag } from '#src/sidebar/workspaceDrag.ts';
 import { DropArea } from '#src/ui/dropTarget.tsx';
+import { useFirstRunOpen } from '#src/onboarding/data/firstRun.ts';
+import { useOnboardingOpen } from '#src/onboarding/data/progress.ts';
+import { useTourStartOnce } from '#src/ui/marksTour.ts';
 import { AgentRows, type Pick } from '#src/sidebar/AgentRows.tsx';
 import { NoTeamDrop, TeamRows } from '#src/sidebar/Teams.tsx';
 import { WorkspaceMark } from '#src/workspace/WorkspaceMark.tsx';
@@ -61,6 +64,10 @@ export const sidebarWidth = { min: 180, max: 480, initial: 240 };
 /** The agents in sections: Pinned (when any are), then a flat list per workspace. */
 function Agents({ pick, onNew, joined }: { pick: Pick; onNew: (ws: Workspace) => void; joined?: Joined }) {
   const list = useAgents();
+  // The marks' tour starts by itself once, when the first run is over and the list shows.
+  const firstRun = useFirstRunOpen();
+  const onboarding = useOnboardingOpen();
+  useTourStartOnce({ ready: list.isSuccess && !firstRun && !onboarding });
   const { nav, change, togglePin, toggleFold } = useNav();
   // Another cluster's workspaces carry its name, and no Pinned of their own.
   const word = joined && <ClusterWord cluster={joined} />;

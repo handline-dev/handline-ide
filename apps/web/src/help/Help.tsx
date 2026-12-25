@@ -6,6 +6,7 @@ import type { ReactNode } from 'react';
 import { useShellInstalled } from '#src/shell-values.ts';
 import { Button } from '#src/ui/Button.tsx';
 import { MAC } from '#src/ui/keys.ts';
+import { startTour, useTourTotal } from '#src/ui/marksTour.ts';
 import { Page } from '#src/ui/Page.tsx';
 import { ScrollFade } from '#src/ui/ScrollFade.tsx';
 
@@ -79,10 +80,25 @@ function Links() {
 }
 
 export function Help() {
+  const total = useTourTotal();
+  // The tour of the marks on the agent rows, run again from here; none while no mark is on screen.
+  const tour: [ReactNode, ReactNode][] = total
+    ? [
+        [
+          <span className="font-medium">Row marks</span>,
+          <button type="button" onClick={startTour} className="text-accent">
+            {`Take the tour, ${total} ${total === 1 ? 'step' : 'steps'} ›`}
+          </button>,
+        ],
+      ]
+    : [];
   return (
     <ScrollFade keep="help" className="min-h-0 flex-1">
       <Page>
-        <Section title="Start" rows={START.map(([what, where]) => [<span className="font-medium">{what}</span>, where])} />
+        <Section
+          title="Start"
+          rows={[...START.map(([what, where]): [ReactNode, ReactNode] => [<span className="font-medium">{what}</span>, where]), ...tour]}
+        />
         <Section title="In the IDE" rows={APP} />
         <Section title="In a task" rows={TASK} />
         <Section title="In Requests" rows={REQUESTS} />

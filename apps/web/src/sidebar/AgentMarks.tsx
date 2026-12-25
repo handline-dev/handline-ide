@@ -13,6 +13,7 @@ import { useOpenTab } from '#src/layout/openTab.tsx';
 import { pageServersOf } from '#src/tools/pageServers.ts';
 import { ActivityIcon } from '#src/ui/activityIcon.tsx';
 import { MarkPopover, type MarkAction } from '#src/ui/MarkPopover.tsx';
+import type { TourKind } from '#src/ui/marksTour.ts';
 import { STATE } from '#src/ui/taskLook.tsx';
 import { onViewer } from '#src/ui/waitWords.ts';
 import { useShownWaits } from '#src/ui/WaitsOn.tsx';
@@ -32,6 +33,8 @@ function YourTurnLine({ agent, name }: { agent: AgentView; name: string }) {
     </>
   );
 }
+
+const TOUR_ACTS: Activity[] = ['working', 'resting', 'asleep', 'you', 'error'];
 
 const LINES: Partial<Record<Activity, (name: string) => string>> = {
   asleep: (name) => `${name}'s session is closed. It wakes when a task reaches it.`,
@@ -53,7 +56,12 @@ export function ActivityMark({ agent, act, mark }: { agent: AgentView; act: Acti
         ? { ...chat, label: 'Show why' }
         : chat;
   return (
-    <MarkPopover mark={mark ?? <ActivityIcon act={act} cacheUntil={agent.cache_until} />} name={ACTIVITY_WORD[act]} action={action}>
+    <MarkPopover
+      mark={mark ?? <ActivityIcon act={act} cacheUntil={agent.cache_until} />}
+      name={ACTIVITY_WORD[act]}
+      action={action}
+      tour={TOUR_ACTS.includes(act) ? (act as TourKind) : undefined}
+    >
       {act === 'you' ? (
         <YourTurnLine agent={agent} name={name} />
       ) : (
@@ -77,6 +85,7 @@ export function QueuedMark({ agent }: { agent: AgentView }) {
         </span>
       }
       name="Tasks queued"
+      tour="queued"
       action={{ label: 'Open its tasks', icon: <ListChecks />, run: () => open(withAgent('tasks', agent.key), 'here') }}
     >
       {name} has {n} {n === 1 ? 'task' : 'tasks'} queued behind the one it is on. It takes them one at a time.
@@ -89,7 +98,7 @@ export function ServerMark({ agent }: { agent: AgentView }) {
   const name = useNameOf()(agent.key);
   const n = pageServersOf(agent).length;
   return (
-    <MarkPopover mark={<Server size={12} className="text-muted" />} name="Server">
+    <MarkPopover mark={<Server size={12} className="text-muted" />} name="Server" tour="server">
       {name} runs {n} {n === 1 ? 'server' : 'servers'} for a page.
     </MarkPopover>
   );
@@ -99,11 +108,11 @@ export function ServerMark({ agent }: { agent: AgentView }) {
 export function ScreenPopover({ agent, web }: { agent: AgentView; web: boolean }) {
   const name = useNameOf()(agent.key);
   return web ? (
-    <MarkPopover mark={<Globe size={12} className="text-accent" />} name="Web page">
+    <MarkPopover mark={<Globe size={12} className="text-accent" />} name="Web page" tour="web">
       {name} is using a web page in a tab here.
     </MarkPopover>
   ) : (
-    <MarkPopover mark={<Monitor size={12} className="text-accent" />} name="Screen">
+    <MarkPopover mark={<Monitor size={12} className="text-accent" />} name="Screen" tour="screen">
       {name} has a screen open: a browser or a simulator.
     </MarkPopover>
   );
