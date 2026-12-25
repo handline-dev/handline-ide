@@ -139,7 +139,9 @@ func (l *Launcher) chooseAccount(node, agent string, resuming bool, account stri
 		if resuming && l.Ports.CurrentAccount(l.Q, agent) == "" {
 			return machine{}, "", refuse("%s has no recorded session to resume", agentName(l.Q, agent))
 		}
-		return machine{}, "", refuse("%s: %s", agentName(l.Q, agent), l.noRoom(m, agent))
+		r := refuse("%s: %s", agentName(l.Q, agent), l.noRoom(m, agent))
+		r.noAccount = true
+		return machine{}, "", r
 	}
 	return m, acct, nil
 }
@@ -578,7 +580,7 @@ func holdOn(q db.Q, agent, acct string, extra ...db.KV) error {
 func (l *Launcher) refused(agent string, err error) error {
 	var r *Refusal
 	if errors.As(err, &r) {
-		if _, aerr := db.AddEvent(l.Q, agent, LaunchRefusedKind, db.KV{K: "why", V: r.Msg}); aerr != nil {
+		if _, aerr := db.AddEvent(l.Q, agent, LaunchRefusedKind, db.KV{K: "why", V: r.Msg}, db.KV{K: "no_account", V: r.noAccount}); aerr != nil {
 			return aerr
 		}
 	}

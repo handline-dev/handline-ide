@@ -152,6 +152,15 @@ func (p *Parts) Tick(cfg Config, tc TickConfig) *Tick {
 			return 0
 		}
 	}
+	t.Login.NoRoomWake = lc.Launch.NoRoomWake
+	t.Login.Replacement = func(agent, exclude string) string {
+		var skip map[string]string
+		if exclude != "" {
+			skip = map[string]string{exclude: "is logged out"}
+		}
+		to, _ := lc.Launch.PlaceFit(agent, skip)
+		return to
+	}
 	t.View = view.RefreshOne
 	t.Hold = func() func() {
 		panes, procs := lc.term.Hold(), holdProcs()

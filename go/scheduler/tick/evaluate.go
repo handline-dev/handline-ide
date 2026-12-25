@@ -44,6 +44,7 @@ type Tick struct {
 	// Load is the machine's load average now, named on a slow tick; nil or 0 names none.
 	Load func() float64
 
+	recovered       bool // one account recovery per pass, so the next pick sees the new start's load
 	said, saidClose map[string]string
 	spans           []span // this tick's stages and what each took (timed)
 }
@@ -295,6 +296,7 @@ func (t *Tick) guarded(name string, f func() error) {
 
 // Run is one tick.
 func (t *Tick) Run() (Result, error) {
+	t.recovered = false
 	t.init()
 	began, cpu := time.Now(), processCPU()
 	defer func() { t.logSlow(time.Since(began), processCPU()-cpu) }()

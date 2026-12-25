@@ -178,3 +178,37 @@ func (l *Launcher) placedOff(by Asker) string {
 	}
 	return ""
 }
+
+func TestOnlyTheRefusalOfThisWakeSaysItWaitedForAnAccount(t *testing.T) {
+	l := pinRig(t, "a").l
+	add := func(kind, why string) {
+		t.Helper()
+		if _, err := db.AddEvent(l.Q, "ann", kind, db.KV{K: "why", V: why}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	add("launching", "")
+	add(LaunchRefusedKind, "@ann: no account can take one more agent (work: paused)")
+	add("wake_failed", "")
+	if !l.NoRoomWake("ann", 1) || l.NoRoomWake("ann", db.Now()+60) {
+		t.Fatal("the stop must include the refused wake")
+	}
+	add("launching", "")
+	add("wake_failed", "")
+	if l.NoRoomWake("ann", 1) {
+		t.Fatal("a past refusal retried a later failure")
+	}
+	add(LaunchRefusedKind, "cannot find the CLI")
+	add("wake_failed", "")
+	if l.NoRoomWake("ann", 1) {
+		t.Fatal("refused for another reason")
+	}
+	if err := l.refused("ann", &Refusal{Msg: "no compatible account", noAccount: true}); err == nil {
+		t.Fatal("lost the refusal")
+	}
+	add("wake_failed", "")
+	if !l.NoRoomWake("ann", 1) {
+		t.Fatal("the structured refusal should survive a wording change")
+	}
+
+}

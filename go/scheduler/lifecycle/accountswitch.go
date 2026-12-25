@@ -2,6 +2,7 @@ package lifecycle
 
 import (
 	"fmt"
+	"strings"
 
 	"github.com/handline/handline/go/agentctl/verdict"
 	"github.com/handline/handline/go/data/db"
@@ -12,6 +13,34 @@ import (
 
 // LaunchRefusedKind is the event of a launch the daemon refused, which says the account or the agent cannot start and that no session is coming.
 const LaunchRefusedKind = "launch_refused"
+
+const noRoomMessage = "no account can take one more agent"
+
+// NoRoomWake checks the launcher's refusal for the last wake. A screen can truncate it or still show an older command.
+func (l *Launcher) NoRoomWake(agent string, since int64) bool {
+	id, refusal, ok, err := db.LastEvent(l.Q, agent, LaunchRefusedKind)
+	if err != nil || !ok {
+		return false
+	}
+	why, _ := refusal["why"].(string)
+	blocked, marked := refusal["no_account"].(bool)
+	if !marked { // refusals recorded before the launcher identified this cause
+		blocked = strings.Contains(why, ": "+noRoomMessage)
+	}
+	if !blocked {
+		return false
+	}
+	start, _, err := db.LastActivityID(l.Q, agent, []string{"wake_reserved", "launching", "SessionStart"})
+	if err != nil || start >= id {
+		return false
+	}
+	failed, found, err := db.LastEventID(l.Q, agent, "wake_failed")
+	if err != nil || !found || failed <= id {
+		return false
+	}
+	at, _, err := db.LastEventTS(l.Q, agent, "wake_failed")
+	return err == nil && at >= since
+}
 
 // noteSwitch writes a step of the agent's account switch and shows it at once: the steps of a move pass inside one tick.
 func (m *Manager) noteSwitch(agent, cause, from, to, phase string) {

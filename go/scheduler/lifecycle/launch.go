@@ -153,11 +153,14 @@ type DevicesPort interface {
 }
 
 // Refusal is a launch that must not go ahead, in words for the person at the terminal.
-type Refusal struct{ Msg string }
+type Refusal struct {
+	Msg       string
+	noAccount bool
+}
 
 func (r *Refusal) Error() string { return r.Msg }
 
-func refuse(format string, a ...any) *Refusal { return &Refusal{fmt.Sprintf(format, a...)} }
+func refuse(format string, a ...any) *Refusal { return &Refusal{Msg: fmt.Sprintf(format, a...)} }
 
 // Launcher is hl launch, the execution layer. The launcher wrapper sets the account's config directory in the
 // environment before the vendor's binary starts, which the host preserves across hibernation and restore.
@@ -627,7 +630,7 @@ func (l *Launcher) PlaceFit(agent string, exclude map[string]string) (string, st
 		return "", why
 	}
 	if unfit := l.Ports.Usage.StartFit(acct, agent); unfit != "" {
-		return "", "no account can take one more agent (" + l.Ports.Usage.Label(acct) + ": " + unfit + ")"
+		return "", noRoomMessage + " (" + l.Ports.Usage.Label(acct) + ": " + unfit + ")"
 	}
 	return acct, ""
 }
@@ -831,7 +834,7 @@ func (l *Launcher) noRoom(m machine, agent string) string {
 		cmd, _ := l.Ports.Accounts.LoginCommand(named[0])
 		return fmt.Sprintf("no account is logged in. A human has to do this once (Handline never touches credentials):\n\n  %s\n", cmd)
 	}
-	why := "no account can take one more agent"
+	why := noRoomMessage
 	var each []string
 	for _, r := range l.Ports.Usage.PickReasons(l.mayStartOn(m, agent), agent) {
 		each = append(each, l.Ports.Usage.Label(r.Account)+": "+r.Why)

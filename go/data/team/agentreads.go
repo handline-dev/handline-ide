@@ -48,3 +48,11 @@ func AgentWorkspaceFolder(q db.Q, agent string) (string, error) {
 	err := q.QueryRow("SELECT w.folder FROM agents a JOIN workspaces w ON w.id = a.workspace WHERE a.id = ?", id).Scan(&folder)
 	return folder, err
 }
+
+// AccountWorkedAfter reports a turn on the destination after the refused wake. The event id disambiguates same-second turns.
+func AccountWorkedAfter(q db.Q, account string, since, failed int64) (bool, error) {
+	var worked bool
+	err := q.QueryRow("SELECT EXISTS(SELECT 1 FROM events WHERE account = ? AND kind IN ('Stop', 'UserPromptSubmit') AND ts >= ? AND id > ?)",
+		account, since, failed).Scan(&worked)
+	return worked, err
+}

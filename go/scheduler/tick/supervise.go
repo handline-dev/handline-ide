@@ -71,7 +71,9 @@ func (t *Tick) superviseable(a *agentTurn) bool {
 	}
 	if a.state == states.Stalled {
 		t.Handoff.SettleEnding(q, agent)
-		t.personUnstalled(q, agent, a.actions) // only a person clears this; the next tick starts it
+		if !t.personUnstalled(q, agent, a.actions) {
+			t.recoverAccount(a)
+		}
 		return false
 	}
 	if !states.Evaluated[a.state] {

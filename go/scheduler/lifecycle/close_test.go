@@ -2,7 +2,6 @@ package lifecycle
 
 import (
 	"errors"
-	"github.com/handline/handline/go/data/states/statestest"
 	"strings"
 	"testing"
 	"time"
@@ -10,6 +9,7 @@ import (
 	"github.com/handline/handline/go/agentctl/term"
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/states"
+	"github.com/handline/handline/go/data/states/statestest"
 	"github.com/handline/handline/go/kit/actor"
 )
 
@@ -693,5 +693,48 @@ func TestAWakeTakesASessionAlreadyDrawnInItsRunnerPane(t *testing.T) {
 	}
 	if row, _ := db.GetAgentState(m.Q, "a"); isClosed(row) {
 		t.Fatal("still closed")
+	}
+}
+
+func TestLoginRecoveryResumesWorkAlreadyDeliveredOnce(t *testing.T) {
+	m, _, _ := newManager(t)
+	q := m.Q
+	if err := db.SetTerminal(q, "a", "t1", "/wt"); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.SetClosed(q, "a", "session"); err != nil {
+		t.Fatal(err)
+	}
+	task := must(db.NewTask(q, "work", "a", "boss", 0, 2, "", 0, ""))
+	req := must(db.AddRequest(q, db.NewRequest{Requester: "boss", Target: "a", Body: "work", Kind: "task"}))
+	check(db.LinkRequest(q, task, req))
+	must(db.MarkDelivered(q, req))
+	check(db.MarkLanded(q, req))
+	const current = true
+	check(db.SetCurrentTask(q, "a", task, current))
+	check(statestest.Stalled(q, "a", "login", "waiting for an account", nil))
+	need := func(want string) {
+		t.Helper()
+		row, err := db.GetAgentState(q, "a")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got, _, err := m.StartOrWakeNeeded("a", row); err != nil || got != want {
+			t.Fatalf("start or wake = %q, want %q: %v", got, want, err)
+		}
+	}
+	need("")
+	check(db.RetryNow(q, "a", "another account is ready"))
+	need("wake")
+	if !must(m.WaitingFor("a")) {
+		t.Fatal("the launch gate refused to resume an interrupted task")
+	}
+	check(db.SetTerminal(q, "a", "", ""))
+	need("start")
+	check(db.SetTerminal(q, "a", "t1", "/wt"))
+	must(db.Started(q, "a"))
+	need("")
+	if must(m.WaitingFor("a")) {
+		t.Fatal("the recovered turn was counted twice")
 	}
 }

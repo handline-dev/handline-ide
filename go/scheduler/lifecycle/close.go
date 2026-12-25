@@ -206,6 +206,9 @@ func (m *Manager) ClosedWakeCause(agent string, row *db.AgentState) (c *WakeCaus
 	}
 	waiting := 0
 	inHand := must(db.CurrentTaskStillAsking(m.Q, agent))
+	if inHand && retryingLogin(row) {
+		return &WakeCause{"work", "a task interrupted by a refused login"}, nil
+	}
 	for _, r := range must(db.UndeliveredFor(m.Q, agent)) {
 		if must(m.Delivery.HeadTaskBlocked(m.Q, agent, r)) {
 			continue
@@ -244,6 +247,11 @@ func (m *Manager) keptWorktree(row *db.AgentState) string {
 	return path
 }
 
+// retryingLogin is an interrupted session released for another try. Its task may already have been delivered.
+func retryingLogin(row *db.AgentState) bool {
+	return row != nil && row.State == states.Queued && row.StopRetryAt.Valid && stoppedAs(row, verdict.StuckLogin)
+}
+
 // StartOrWakeNeeded is ("start" | "wake", what) when the daemon owes this agent a session; kind "" otherwise. The one decision the tick
 // and the daemon's start both act on: an agent with work waiting and no terminal is started, a closed one with a cause is woken.
 func (m *Manager) StartOrWakeNeeded(agent string, row *db.AgentState) (kind, what string, err error) {
@@ -255,7 +263,7 @@ func (m *Manager) StartOrWakeNeeded(agent string, row *db.AgentState) (kind, wha
 		return "", "", nil
 	}
 	if !m.hasSession(row) && !m.ResumableWithoutTerminal(row) {
-		if len(must(db.QueuedFor(m.Q, agent))) > 0 {
+		if len(must(db.QueuedFor(m.Q, agent))) > 0 || (retryingLogin(row) && must(db.CurrentTaskStillAsking(m.Q, agent))) {
 			return "start", "work waiting", nil
 		}
 		return "", "", nil
@@ -310,6 +318,9 @@ func (m *Manager) wallCutDue(agent string) bool {
 }
 
 func (m *Manager) waitingFor(agent string) bool {
+	if retryingLogin(must(db.GetAgentState(m.Q, agent))) && must(db.CurrentTaskStillAsking(m.Q, agent)) {
+		return true
+	}
 	return m.recordDue(agent) || m.wallCutDue(agent) ||
 		must(m.Delivery.EffectiveHead(m.Q, agent)) != nil ||
 		len(must(db.SendNowPending(m.Q, agent))) > 0

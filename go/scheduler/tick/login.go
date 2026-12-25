@@ -29,6 +29,10 @@ var passing = map[string]bool{"rate_limit": true, "server_error": true, "overloa
 // Login moves agents off an account that cannot be used, for every error that makes an account unusable: the CLI's own StopFailure
 // is the witness, so a structured session needs no terminal. A zero Login does nothing.
 type Login struct {
+	// Replacement picks a usable account with room for this agent, excluding its failed login if given.
+	Replacement func(agent, exclude string) string
+	// NoRoomWake reports a wake refused for lack of an account during this stop.
+	NoRoomWake func(agent string, since int64) bool
 	// Stalled is the account's stall: why, the error that stalled it, and whether it is there.
 	Stalled func(q db.Q, acct string) (why, errType string, ok bool)
 	// Failed is the StopFailure the agent's last turn ended on at acct that no lift has passed. Facts identify a device-local hold.
@@ -112,8 +116,7 @@ func (t *Tick) loginExpired(agent string, row *db.AgentState, acct string, actio
 		return false
 	}
 	if dest == "" {
-		// Nothing is waiting out a window here, so a retry loop would only fail again: the agent is shown as stopped, and the
-		// reconciler's lift releases it once the account's stall ends.
+		// The reconciler watches for this login to return. The tick watches for another account to take the agent.
 		name := t.Usage.Label(acct)
 		detail := fmt.Sprintf("%s on %s and %s (%s) - log %s in, or wake it, in the app's AI accounts page", word, name, loginStallWords, noMove, name)
 		if refused != "" {
