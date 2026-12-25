@@ -32,6 +32,7 @@ import { listenSocks } from '#src/port-socks.ts';
 import { OWN, PARTITION, WebMachines } from '#src/web-machines.ts';
 import { OwnGuard } from '#src/web-own.ts';
 import { keepSessionCookies } from '#src/web-cookies.ts';
+import { noClientCertificate } from '#src/web-cert.ts';
 import { doorOf, machineDeps, type DoorDeps } from '#src/web-doors.ts';
 import { openDoor } from '#src/port-tunnel.ts';
 
@@ -319,6 +320,7 @@ export function handlePreview(origin: string, client: DaemonClient, doors: DoorD
       save(e, item);
       if (page && onlyDownloading(page, item)) BrowserWindow.fromWebContents(page)?.close();
     });
+  noClientCertificate(app, (page) => page.session === session.defaultSession);
   const mine = session.fromPartition(PARTITION);
   noPermissions(mine);
   downloads(mine);
