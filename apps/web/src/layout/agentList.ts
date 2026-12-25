@@ -1,4 +1,4 @@
-import { type Activity, activityOf, type AgentLike, restartingLine, whyOf } from '@handline/app-core/shared';
+import { type Activity, activityOf, type AgentLike, restartingLine } from '@handline/app-core/shared';
 import { onViewer, type Waited } from '#src/ui/waitWords.ts';
 
 /** The sidebar's agents in the person's `order` (nav prefs); one not in it comes after, by name. */
@@ -17,7 +17,7 @@ export const restarting = (a: Pick<AgentLike, 'handoff'>): boolean => !!a.handof
 
 /** Why the agent's mark is not plain, in one line: a restart under way, else a start's status line, else the tasks it waits on, else the daemon's status line, else
  * its block's words; null while it works or rests. */
-export function holdLine(a: Parameters<typeof activityOf>[0] & Partial<Parameters<typeof whyOf>[0]>): string | null {
+export function holdLine(a: Parameters<typeof activityOf>[0] & { needs_you?: { source?: string; title?: string } | null }): string | null {
   // A restart says so from the setting's change until the new session is up, while its mark shows it working.
   if (a.handoff && restarting(a)) return restartingLine(a.handoff);
   const act = activityOf(a);
@@ -25,7 +25,7 @@ export function holdLine(a: Parameters<typeof activityOf>[0] & Partial<Parameter
   if (act !== 'you' && act !== 'held' && act !== 'error') return null;
   const tasks = a.status?.reason === 'task' ? a.status.tasks : [];
   if (tasks.length) return `Waiting on ${tasks.map((t) => `T${t}`).join(', ')}`;
-  const line = a.status?.text.trim() || whyOf({ wall_reason: a.wall_reason, state_detail: a.state_detail ?? '' });
+  const line = (a.needs_you?.source === 'daemon' ? a.needs_you.title?.trim() : '') || a.status?.text.trim();
   return line ? line[0].toUpperCase() + line.slice(1) : null;
 }
 
