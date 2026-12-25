@@ -87,6 +87,9 @@ export function Message({ m, mine, resend, ran }: { m: ChatMessage; mine: boolea
         <AlertCircle size={20} color={theme.block} accessibilityLabel="Not sent" />
         <View style={s.shrink}>{body}</View>
       </View>
+      <Txt kind="meta" tone="block">
+        {m.sending_reason ? `Not sent: ${m.sending_reason}` : 'Not sent'}
+      </Txt>
       <View style={s.resend}>
         <Small label="Retry" icon={RotateCw} onPress={() => resend.retry(m.id)} />
         <Small label="Discard" icon={Trash2} onPress={() => resend.discard(m.id)} />

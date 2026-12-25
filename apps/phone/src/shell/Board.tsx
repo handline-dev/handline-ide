@@ -1,5 +1,6 @@
 // One cluster: its own store and connection, for as long as it is the one shown.
 import { useEffect, useState, type ReactNode } from 'react';
+import { Alert } from 'react-native';
 import { Store } from '@handline/app-core/shared';
 import { DataProvider, isSettled, why } from '@handline/app-data';
 import { DaemonProvider } from '@handline/app-react';
@@ -14,6 +15,16 @@ import { TellsView } from '#src/shell/PhoneView.tsx';
 import { WithNetworkBar } from '#src/ui/NetworkBar.tsx';
 import { WithToast } from '#src/ui/Toast.tsx';
 import { notice } from '#src/ui/toasts.ts';
+
+/** A failed write: what could not be done as the title, the reason under it, Try again beside OK when the write can be repeated. */
+function sayFailed(text: string, retry?: () => void): void {
+  const at = text.indexOf(': ');
+  const [title, reason] = at < 0 ? ["Couldn't finish", text] : [text.slice(0, at), text.slice(at + 2)];
+  Alert.alert(title, reason, [
+    { text: 'OK', style: 'cancel' },
+    ...(retry ? [{ text: 'Try again', isPreferred: true, onPress: retry }] : []),
+  ]);
+}
 
 const storeOf = (cluster: string): AnswerStore => ({
   read: () => phonePort.kept.read<KeptAnswer[]>(answersOf(cluster), []),
@@ -50,7 +61,7 @@ export function Board({ cluster, children }: { cluster: Cluster; children: React
     const front = phonePort.onFront((active) => {
       if (active) store.resumeConnection();
     });
-    const told = store.onNotice((n) => n.level === 'fail' && notice(n.text));
+    const told = store.onNotice((n) => n.level === 'fail' && sayFailed(n.text, n.retry));
     return () => {
       path.remove();
       front();

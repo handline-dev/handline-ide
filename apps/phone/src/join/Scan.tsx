@@ -2,7 +2,7 @@
 import { useNavigation } from '@react-navigation/native';
 import { CameraView } from 'expo-camera';
 import { ChevronLeft, Link2 } from 'lucide-react-native';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { clusters } from '#src/shell/session.ts';
@@ -17,6 +17,8 @@ export function Scan() {
   const nav = useNavigation();
   const { top, bottom } = useSafeAreaInsets();
   const [joining, setJoining] = useState(false);
+  const [camera, setCamera] = useState(true); // false on a device with no camera
+  useEffect(() => void CameraView.isAvailableAsync().then(setCamera, () => setCamera(false)), []);
   const read = useRef(false); // the camera tells the same code many times
   const again = () => {
     read.current = false;
@@ -52,6 +54,8 @@ export function Scan() {
               <ActivityIndicator color="#ffffff" />
               <Text style={s.title}>Joining</Text>
             </View>
+          ) : !camera ? (
+            <Text style={s.hint}>Camera unavailable</Text>
           ) : (
             <Text style={s.hint}>{OPEN_ON_MAC}</Text>
           )}

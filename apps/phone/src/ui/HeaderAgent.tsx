@@ -22,7 +22,8 @@ export function HeaderAgent({
   const nameOf = useNameOf();
   const tagOf = useTagOf();
   const helper = !!who && tagOf(who) !== nameOf(who);
-  const act = useActivity(useAgents().data?.agents.find((a) => a.key === who));
+  const agent = useAgents().data?.agents.find((a) => a.key === who);
+  const act = useActivity(agent);
   const Wrap = open && who ? Pressable : View;
   return (
     <Wrap
@@ -48,7 +49,7 @@ export function HeaderAgent({
         </View>
         <View style={s.line}>
           <Txt kind="meta" tone="muted" numberOfLines={1}>
-            {line ?? ACTIVITY_WORD[act]}
+            {line ?? (agent ? ACTIVITY_WORD[act] : '\u00a0')}
           </Txt>
         </View>
       </View>

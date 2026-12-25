@@ -116,7 +116,11 @@ function useTitleScrolledOut() {
     },
     [bar],
   );
-  const scrolled = useCallback((e: NativeSyntheticEvent<NativeScrollEvent>) => setPast(e.nativeEvent.contentOffset.y > end.current), []);
+  // A page that fits the screen cannot scroll away its title: a swipe on it only bounces.
+  const scrolled = useCallback((e: NativeSyntheticEvent<NativeScrollEvent>) => {
+    const { contentOffset, contentSize, layoutMeasurement } = e.nativeEvent;
+    setPast(contentSize.height > layoutMeasurement.height && contentOffset.y > end.current);
+  }, []);
   return { past, laid, scrolled };
 }
 

@@ -1,6 +1,6 @@
 // Proposals of one kind waiting together: one screen to pick which to allow, and one answer for them all.
 import { useNavigation, type StaticScreenProps } from '@react-navigation/native';
-import { Check, Square, SquareCheck, X } from 'lucide-react-native';
+import { Check, Circle, CircleCheck, X } from 'lucide-react-native';
 import { useState, type ReactNode } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { askerName, changeRows, foldTurn, GROUP_LABEL, turnKey } from '@handline/app-core/requests';
@@ -198,7 +198,7 @@ function Line({ p, on, fresh, end, flip }: { p: RequestsViewRow; on: boolean; fr
   const dir = useDirectory();
   const nameOf = useNameOf();
   const grey = !on && !end;
-  let lead = on ? <SquareCheck size={22} color={theme.link} /> : <Square size={22} color={theme.muted} />;
+  let lead = on ? <CircleCheck size={22} color={theme.link} /> : <Circle size={22} color={theme.muted} />;
   if (end) lead = end.ok ? <Check size={20} color={theme.ok} /> : <X size={20} color={theme.block} />;
   const x = p.proposal;
   return (

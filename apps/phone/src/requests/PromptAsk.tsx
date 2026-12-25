@@ -4,8 +4,8 @@ import {
   ChevronRight,
   MessageSquare,
   ShieldCheck,
-  Square,
-  SquareCheck,
+  Circle,
+  CircleCheck,
   SquareTerminal,
   X,
   type LucideIcon,
@@ -154,7 +154,7 @@ function Choice({
 
 /** A box for one of several, a shield for a standing rule; none for an answer that goes at its press. */
 const iconOf = (o: PromptOption, { multi, picked }: { multi: boolean; picked: boolean }): LucideIcon | null => {
-  if (multi) return picked ? SquareCheck : Square;
+  if (multi) return picked ? CircleCheck : Circle;
   return standing(o) ? ShieldCheck : null;
 };
 

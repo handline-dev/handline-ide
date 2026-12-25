@@ -9,3 +9,4 @@ export const declineLater = (from: string) => `To join later, you'll need a new 
 export const INVITE_GONE = (from: string) => `It was used or has expired. Ask ${from} for a new one.`; // copy-ok: the agreed words
 export const inCluster = (cluster: string) => `This account is in ${cluster} already. To add this phone, scan the code on your Mac.`; // copy-ok: the agreed words
 export const offlineUntil = (cluster: string) => `${cluster} can't be joined until it's back online.`; // copy-ok: the agreed words
+export const MAC_OFFLINE = "Your Mac isn't online. Open Handline on it, then try again."; // copy-ok: the agreed words

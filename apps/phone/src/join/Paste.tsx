@@ -50,6 +50,11 @@ export function Paste({ route }: { route: { params?: { link?: string } } }) {
       <Txt kind="sub" tone="muted" style={s.words}>
         {COPY_ON_MAC}
       </Txt>
+      {!!link.trim() && !ready && (
+        <Txt kind="sub" tone="block" style={s.words}>
+          Not a Handline link
+        </Txt>
+      )}
       <View style={[s.field, { backgroundColor: theme.raised }]}>
         <TextInput
           accessibilityLabel="Link"
