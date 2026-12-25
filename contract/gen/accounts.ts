@@ -628,9 +628,9 @@ export const ACCOUNTS_METHODS: { [K in keyof AccountsMethods]: { role: Role; cal
   "account.remove": { role: "member", callers: null, write: true, since: 1 },
   "account.logout": { role: "member", callers: null, write: true, since: 1 },
   "stats.get": { role: "member", callers: null, write: false, since: 1 },
-  "spend.week": { role: "agent", callers: ["agent", "owner"], write: false, since: 1 },
-  "report.day": { role: "agent", callers: ["agent", "owner"], write: false, since: 1 },
-  "report.numbers": { role: "agent", callers: ["agent", "owner"], write: false, since: 1 },
+  "spend.week": { role: "agent", callers: ["agent", "member", "owner"], write: false, since: 1 },
+  "report.day": { role: "agent", callers: ["agent", "member", "owner"], write: false, since: 1 },
+  "report.numbers": { role: "agent", callers: ["agent", "member", "owner"], write: false, since: 1 },
   "stats.outlook": { role: "member", callers: null, write: false, since: 1 },
 };
 

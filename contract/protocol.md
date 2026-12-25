@@ -39,7 +39,7 @@ Every error is a JSON-RPC error whose `data.code` is the stable string. A refusa
 
 | Gate | Refuses when |
 |---|---|
-| `role` | Caller's role is agent: a person-at-the-terminal method. |
+| `role` | Caller's role is agent: a person-at-the-terminal method. Or the method's x-callers does not list the caller's role. |
 | `terminal_lock` | The agent's terminal lock, the one the tick holds. |
 | `input_holder` | Someone else holds the input. A daemon holder is a short hold, not a refusal. terminal.resize: under 80 by 24, whoever asks; with no holder, from a caller that has not attached the terminal. |
 | `wall` | The usage limit (wall_reason): typing would only spend quota. |
@@ -105,7 +105,7 @@ One file per group, generated from `spec/<group>.json`; field types are in `prot
 
 ## Who the caller is
 
-x-callers on a method, when present, lists the only roles that may call it, whatever the chain says. The agent-identity methods (hook.record, task.progress) act as the caller's OWN session, found by peer pid or session token as say already finds its sender: an `agent` argument that is not the caller's own name is refused (gate not_self),, and a member device cannot call them.
+x-callers on a method, when present, lists the only roles that may call it, whatever the chain says: any other role is refused before the method runs (gate role), and hello lists the method as not allowed. The agent-identity methods (hook.record, task.progress) act as the caller's OWN session, found by peer pid or session token as say already finds its sender: an `agent` argument that is not the caller's own name is refused (gate not_self),, and a member device cannot call them.
 
 - **Sender:** say and task.new carry no sender parameter: the daemon sets it. An agent's calls carry its key; the founder's and a device's carry their person's key.
 - **Ownership:** Methods that act on a task by id (edit, merge, discard, reopen, queue, draft) are anyone's: the task's opener and assignee are told, and its history keeps who did it. release, comment.edit and comment.delete keep their checks on who may; a refusal is `refused` with the reason. task.edit blocked_by and parent can make anyone's open task wait; once workspaces have real boundaries they are to be limited to the owner of the waiting task.
