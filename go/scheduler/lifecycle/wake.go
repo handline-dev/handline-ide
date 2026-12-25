@@ -155,6 +155,9 @@ func (m *Manager) WakePrompt(agent string, resumed bool, in WakePromptIn) (text 
 			parts = append(parts, m.whereToLook(agent))
 		}
 	}
+	if note := m.movedNote(agent); note != "" {
+		parts = append(parts, note)
+	}
 	if in.Waiting != "" {
 		parts = append(parts, "This is what woke you; take it first:\n\n"+in.Waiting)
 	}
