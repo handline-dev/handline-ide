@@ -359,7 +359,7 @@ export const PROPOSAL_HANDLERS: Record<string, (h: Call) => unknown> = {
     if (c.caller.key !== OWNER) throw refused({ gate: 'role', reason: "a proposal's command is the founder's to stop" });
     if (prop.kind !== 'run' || !prop.run)
       throw refused({ gate: 'state', reason: `proposal ${prop.id} is not a run: there is no command to stop` });
-    if (prop.run.state !== 'running') throw refused({ gate: 'state', reason: `the command of proposal ${prop.id} is not running` });
+    if (prop.run.state !== 'running') throw settled({ outcome: prop.run.state ?? 'ended', same: prop.run.state === 'stopped' });
     const { terminal } = prop.run;
     script.proposals.stop(prop, prop.run);
     return script.accepted(`proposal ${prop.id}: window ${terminal ?? ''} closed`);

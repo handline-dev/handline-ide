@@ -5,6 +5,7 @@ import (
 	"fmt"
 
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/kit/actor"
 	"github.com/handline/handline/go/kit/addr"
 	"github.com/handline/handline/go/kit/paths"
@@ -65,13 +66,36 @@ func readyRefusal(tid int64) string {
 	return fmt.Sprintf("T%d is Ready for you: answer it with Approve or Send back", tid)
 }
 
+// answeredRefusal is the settled refusal of an answer to a Ready task that already has one: approved or sent back, by the person who
+// answered it (no one for an automatic approval). The verdict keeps no device.
+func answeredRefusal(tx *sql.Tx, r *db.Review, want string) error {
+	end := rpc.Settled{Outcome: "approved", Same: r.Verdict == want, At: r.VerdictAt}
+	if r.Verdict == db.VerdictRedo {
+		end.Outcome = "sent back"
+	}
+	if kind, id, ok := actor.Parse(r.VerdictBy); ok && kind == actor.Person {
+		end.By, _, _ = team.Named(tx, id)
+	}
+	return rpc.SettledRefusal(end)
+}
+
 // readyTask is task tid's review, refused unless the task is Ready now and by may answer the founder's turn on it.
-func readyTask(tx *sql.Tx, tid int64, by string) (*db.Review, error) {
-	t, err := openTask(tx, tid)
+// A task already answered is settled: want is the verdict this call gives (db.VerdictOK or db.VerdictRedo).
+func readyTask(tx *sql.Tx, tid int64, by, want string) (*db.Review, error) {
+	r, err := db.TaskReview(tx, tid)
 	if err != nil {
 		return nil, err
 	}
-	r, err := db.TaskReview(tx, tid)
+	if r != nil && r.Answered {
+		if why, err := approveRefusal(tx, tid, by); err != nil || why != "" { // only who may answer is told how it was answered
+			if err != nil {
+				return nil, err
+			}
+			return nil, refusal(why)
+		}
+		return nil, answeredRefusal(tx, r, want)
+	}
+	t, err := openTask(tx, tid)
 	if err != nil {
 		return nil, err
 	}
@@ -130,7 +154,7 @@ func redoMethod(home string, tell Teller) func(*rpc.Conn, map[string]any) (any, 
 			}
 			skipped := r != nil
 			if !skipped {
-				if r, err = readyTask(tx, tid, me); err != nil {
+				if r, err = readyTask(tx, tid, me, db.VerdictRedo); err != nil {
 					return nil, err
 				}
 			}
@@ -338,7 +362,7 @@ func readyReview(tx *sql.Tx, tid int64, by string) (*db.Review, error) {
 	if ready, err := readyNow(tx, tid); err != nil || !ready {
 		return nil, err
 	}
-	return readyTask(tx, tid, by)
+	return readyTask(tx, tid, by, db.VerdictRedo)
 }
 
 // readyShown is the optional ready of task.ok and task.redo: the comment of the Ready the page showed; 0 when not given.

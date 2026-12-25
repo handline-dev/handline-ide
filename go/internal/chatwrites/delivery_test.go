@@ -341,7 +341,7 @@ func TestCancelOfAConfirmedMessageNeedsTheConfirmAndTellsTheAgentToStop(t *testi
 	if typed, why, err := r.env.NotifyCancelled(r.db, row, supervisor.CancelVerdict); !typed || err != nil || len(f.sent) != 2 || !strings.Contains(f.sent[1], "cancel") {
 		t.Fatalf("the agent is told to stop (the telling itself waits for a wired daemon): %v %q %v %q", typed, why, err, f.sent)
 	}
-	r.refusedWith(r.one(s, "chat.cancel", fmt.Sprintf(`{"request":%d,"confirm":true,"request_id":"c3"}`, rid)), "state")
+	r.settledAs(r.one(s, "chat.cancel", fmt.Sprintf(`{"request":%d,"confirm":true,"request_id":"c3"}`, rid)), "cancelled", settledSame)
 }
 
 func TestSendNowWritesAQueuedMessageAndRefusesAnyOther(t *testing.T) {

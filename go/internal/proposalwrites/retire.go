@@ -23,9 +23,7 @@ func (e *Env) retireMethod(c *rpc.Conn, params map[string]any) (any, error) {
 		return nil, rpc.BadRequestError("agent is an agent's name", "agent", rpc.InvalidParams)
 	}
 	if !slices.Contains(paths.ListAgents(e.Home), agent) {
-		err := rpc.NotFoundError("no such agent: " + agent)
-		err.Data = map[string]any{"what": "agent", "name": agent}
-		return nil, err
+		return nil, rpc.SettledGone("agent", agent) // retired already, here or on another device
 	}
 	live, ok := map[string]bool(nil), false
 	if e.Live != nil {

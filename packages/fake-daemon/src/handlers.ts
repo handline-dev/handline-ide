@@ -1,6 +1,6 @@
 // The methods that act on a session, its input and its terminal, one function each.
 import type { Actor, Caller, Methods, Notifications, Role, Timestamp } from '@handline/contract';
-import { badRequest, Failure, invalidParams, refused, settled } from '#src/errors.ts';
+import { badRequest, Failure, invalidParams, orSettledGone, refused, settled } from '#src/errors.ts';
 import type { Script } from '#src/script.ts';
 import { coded, snapshotOf } from '#src/bytes.ts';
 import { withStructured } from '#src/structured-controls.ts';
@@ -168,7 +168,8 @@ const BASE: Record<string, (h: Call) => unknown> = {
     script.setState(s, 'running', actor);
     return script.accepted(`<@${s.fx.name}>: started`);
   },
-  'agent.retire': ({ p, actor, script, agent }) => script.retire(agent(), actor, p.worktree as string | undefined),
+  'agent.retire': ({ p, actor, script, agent }) =>
+    script.retire(orSettledGone('agent', p.agent, agent), actor, p.worktree as string | undefined),
   'session.stop': (h) => {
     const { p, actor, script, agent } = h;
     return script.stopSession(agent(), p.mode, actor);

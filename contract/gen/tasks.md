@@ -35,8 +35,8 @@ A method marked write takes a required `request_id`. Framing, roles, errors and 
 | `task.discard` | agent | yes | `task?`, `tasks?`, `reason?`, `reasons?`, `request_id` | `Accepted` | `refused`, `not_found`, `bad_request` |  | authored: discard |
 | `task.board` | agent |  | `everyone?` | `{mine}` |  |  | `board`, fed by tasks |
 | `task.edit` | agent | yes | `task`, `owner?`, `reporter?`, `title?`, `body?`, `evidence?`, `time_box?`, `priority?`, `estimate?`, `blocked_by?`, `unblock?`, `parent?`, `no_parent?`, `request?`, `no_request?`, `add_tags?`, `remove_tags?`, `request_id`, `pr?`, `pr_repo?`, `lines?`, `covers?` | `Accepted` | `refused`, `not_found` |  | authored: edit |
-| `task.ok` | agent | yes | `task`, `comment?`, `note?`, `ready?`, `request_id` | `Accepted` | `refused`, `not_found`, `bad_request` |  | decided: Approve |
-| `task.redo` | member | yes | `task`, `note`, `to?`, `ready?`, `request_id` | `Accepted` | `refused`, `not_found`, `bad_request` |  | decided: Send back |
+| `task.ok` | agent | yes | `task`, `comment?`, `note?`, `ready?`, `request_id` | `Accepted` | `refused`, `not_found`, `bad_request` | settled | decided: Approve |
+| `task.redo` | member | yes | `task`, `note`, `to?`, `ready?`, `request_id` | `Accepted` | `refused`, `not_found`, `bad_request` | settled | decided: Send back |
 | `lesson.add` | agent (only agent) | yes | `text`, `task?`, `about?`, `said?`, `request_id` | `Accepted & {id}` | `refused`, `not_found`, `bad_request` |  | not from the app |
 | `lesson.merge` | agent (only agent) | yes | `ids`, `text`, `about?`, `said?`, `request_id` | `Accepted & {id}` | `refused`, `bad_request` |  | not from the app |
 | `lessons.list` | agent |  | `agent?`, `owner_rules?` | `{agent, items, bytes, cap}` |  |  | not cached |

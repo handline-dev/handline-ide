@@ -15,6 +15,7 @@ import (
 	"github.com/handline/handline/go/kit/addr"
 
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/internal/cmdruns"
 	"github.com/handline/handline/go/kit/paths"
 	"github.com/handline/handline/go/kit/textsafe"
@@ -434,6 +435,13 @@ func (w *writes) cancel(c *rpc.Conn, p map[string]any) (any, error) {
 		if _, err := w.e.ReopenConfirmed(tx, row); err != nil { // rolled back with the transaction when the confirm is missing
 			return nil, nil, err
 		}
+		if now, err := message(tx, rid); err != nil {
+			return nil, nil, err
+		} else if now.State != "queued" {
+			if end := w.settledCancel(now); end != nil {
+				return nil, nil, end
+			}
+		}
 		ok, plan, err := CancelPlan(tx, rid)
 		if err != nil {
 			return nil, nil, err
@@ -475,6 +483,25 @@ func (w *writes) cancel(c *rpc.Conn, p map[string]any) (any, error) {
 		after.Run()
 	}
 	return res, err
+}
+
+// settledCancel is the settled refusal of a cancel of a message that is not waiting any more: withdrawn or cancelled already is the end
+// the cancel asked for, by the person who sent it; one that went out was sent, and cannot be taken back.
+func (w *writes) settledCancel(row *db.Request) error {
+	end := rpc.Settled{Outcome: "sent", At: row.StateAt.Int64}
+	if row.State != "withdrawn" && row.State != "landed" && row.State != "done" && row.Reason.String != supervisor.CancelVerdict {
+		return nil // closed some other way (rejected, failed): CancelPlan says how
+	}
+	if row.State == "withdrawn" || row.Reason.String == supervisor.CancelVerdict { // a delivered one is closed with that verdict
+		end.Outcome, end.Same = "withdrawn", true
+		if row.State != "withdrawn" {
+			end.Outcome = "cancelled"
+		}
+		if kind, id, ok := actor.Parse(row.Requester); ok && kind == actor.Person {
+			end.By, _, _ = team.Named(w.e.DB, id)
+		}
+	}
+	return rpc.SettledRefusal(end)
 }
 
 func (w *writes) seen(c *rpc.Conn, p map[string]any) (any, error) {

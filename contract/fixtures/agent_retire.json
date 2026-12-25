@@ -1,9 +1,9 @@
 {
  "fixtures": [
   {
-   "name": "agent.retire.unknown_agent_is_not_found",
+   "name": "agent.retire.unknown_agent_is_settled",
    "spec": "agent.retire",
-   "about": "An agent the daemon does not have is not_found; nothing is retired.",
+   "about": "An agent the daemon does not have is already removed, which is what a retire asks: refused, gate settled, same true.",
    "as": "founder",
    "steps": [
     {
@@ -30,9 +30,14 @@
       }
      },
      "error": {
-      "code": -32001,
+      "code": -32002,
       "data": {
-       "code": "not_found"
+       "code": "refused",
+       "gate": "settled",
+       "settled": {
+        "outcome": "removed",
+        "same": true
+       }
       }
      }
     }
@@ -235,9 +240,14 @@
       }
      },
      "error": {
-      "code": -32001,
+      "code": -32002,
       "data": {
-       "code": "not_found"
+       "code": "refused",
+       "gate": "settled",
+       "settled": {
+        "outcome": "removed",
+        "same": true
+       }
       }
      }
     }
@@ -246,7 +256,7 @@
   {
    "name": "agent.retire.retires_and_the_agent_is_gone",
    "spec": "agent.retire",
-   "about": "A retired agent is accepted with a said line, a retry of the same request_id is replayed and retires nothing twice, and the agent is then not_found.",
+   "about": "A retired agent is accepted with a said line, a retry of the same request_id is replayed and retires nothing twice, and the agent is then settled as removed.",
    "as": "founder",
    "steps": [
     {
@@ -305,9 +315,14 @@
       }
      },
      "error": {
-      "code": -32001,
+      "code": -32002,
       "data": {
-       "code": "not_found"
+       "code": "refused",
+       "gate": "settled",
+       "settled": {
+        "outcome": "removed",
+        "same": true
+       }
       }
      }
     }

@@ -2596,7 +2596,8 @@
    "x-gates": [
     "state",
     "dirty",
-    "worktree"
+    "worktree",
+    "settled"
    ],
    "description": "Its turns on open tasks come off: the top one is sent back to the agent below it with the note `retired` (not counted as bounced), and one lower down just goes."
   },

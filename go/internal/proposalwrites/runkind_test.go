@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/handline/handline/go/agentctl/term"
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/internal/cmdruns"
 	"github.com/handline/handline/go/kit/gitrun"
@@ -538,5 +539,36 @@ func TestARunsFolderIsReadOnTheMachineItIsOnAtTheApprove(t *testing.T) {
 	r.decide(n, "approve", subject, "d2")
 	if len(f.started) != 1 || r.state(pid) != "applied" {
 		t.Fatalf("not started once the folder is back: %q %s", f.started, r.state(pid))
+	}
+}
+
+// A stop of a command that already ended is settled: stopped is the end it asked for; done is not, and the end holds when it ended.
+func TestAStopOfARunThatEndedIsSettled(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		name string
+		pane term.PaneRun
+		want string
+		same bool
+	}{{"stopped", term.PaneRun{}, "stopped", true}, {"done", term.PaneRun{Dead: true}, "done", false}} {
+		t.Run(c.name, func(t *testing.T) {
+			r, _, dir := runRig(t)
+			_, pid := r.proposeRun("alice", "alice", "ls", dir)
+			n, _ := hexNum(pid)
+			subject := r.e.ProposalView(pid)["subject"].(string)
+			r.decide(n, "approve", subject, "d1")
+			run, ok, err := cmdruns.OfProposalRun(r.e.DB, n)
+			if err != nil || !ok {
+				t.Fatalf("%v %v", ok, err)
+			}
+			if err := cmdruns.Replaced(r.e.DB, run, c.pane, 1000, nil); err != nil {
+				t.Fatal(err)
+			}
+			m := r.call("proposal.stop", fmt.Sprintf(`{"proposal":%d,"request_id":"s1"}`, n))
+			end, _ := m["error"].(map[string]any)["data"].(map[string]any)["settled"].(map[string]any)
+			if gate(m) != "settled" || end["outcome"] != c.want || end["same"] != c.same || end["at"] != float64(1000) {
+				t.Fatalf("stop of a run that ended: %v", m)
+			}
+		})
 	}
 }

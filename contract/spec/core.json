@@ -5723,6 +5723,9 @@
     "label": "remove a shared run"
    },
    "x-since": 1,
+   "x-gates": [
+    "settled"
+   ],
    "errors": [
     {
      "$ref": "#/components/errors/not_found"

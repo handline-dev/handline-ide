@@ -194,7 +194,10 @@ func (e *Env) stopMethod(c *rpc.Conn, params map[string]any) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	if !ok || r.State != "running" {
+	if ok && r.State != "running" { // it ended already: stopped by another device, or by itself
+		return nil, rpc.SettledRefusal(rpc.Settled{Outcome: r.State, Same: r.State == "stopped", At: r.Ended})
+	}
+	if !ok {
 		return nil, rpc.Refused(fmt.Sprintf("the command of proposal %s is not running", prop.id()), "state", "")
 	}
 	if e.Runs == nil {

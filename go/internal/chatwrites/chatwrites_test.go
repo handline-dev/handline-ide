@@ -408,6 +408,28 @@ func TestCancelNeedsAConfirmOnceDeliveredAndClosesAsRejected(t *testing.T) {
 		t.Fatalf("withdrawn: %s", state)
 	}
 	r.refusedWith(r.one(s, "chat.cancel", fmt.Sprintf(`{"request":%d,"request_id":"c4"}`, r.request("alice", "bob", "x"))), "state")
+	// a second cancel of what was withdrawn is the end it asked for; one of a message the agent resolved is not
+	r.settledAs(r.one(s, "chat.cancel", fmt.Sprintf(`{"request":%d,"request_id":"c5"}`, plain)), "withdrawn", settledSame)
+	sent := r.request("human", "bob", "went out")
+	if _, err := r.db.Exec("UPDATE requests SET state = 'done' WHERE id = ?", sent); err != nil {
+		t.Fatal(err)
+	}
+	r.settledAs(r.one(s, "chat.cancel", fmt.Sprintf(`{"request":%d,"request_id":"c6"}`, sent)), "sent", settledOther)
+}
+
+// settledAs checks a call was refused with the settled gate, ending at outcome, the end it asked for or not.
+const (
+	settledSame  = true // the end the call asked for
+	settledOther = false
+)
+
+func (r *rig) settledAs(m map[string]any, outcome string, same bool) {
+	r.t.Helper()
+	r.refusedWith(m, "settled")
+	end := m["error"].(map[string]any)["data"].(map[string]any)["settled"].(map[string]any)
+	if end["outcome"] != outcome || end["same"] != same {
+		r.t.Fatalf("want settled %s same=%v: %v", outcome, same, end)
+	}
 }
 
 func TestSeenMovesTheMarkAndReadsWhatIsBehindIt(t *testing.T) {

@@ -127,7 +127,7 @@ func TestTheOwnersValuesAreKeptAllOrNoneAndInNoRowEventOrReply(t *testing.T) {
 	if st := r.secretView(id)["state"]; st != "approved" {
 		t.Fatalf("the answer approved it: %v", st)
 	}
-	if again := r.saveSecrets(id, subject, `{"NEW":"y","FILE":"z"}`, "again"); again["error"] == nil || values()["NEW"] != value {
+	if again := r.saveSecrets(id, subject, `{"NEW":"y","FILE":"z"}`, "again"); gate(again) != "settled" || values()["NEW"] != value {
 		t.Fatalf("a settled ask answered again: %v", again)
 	}
 	r.e.Say.Wait()

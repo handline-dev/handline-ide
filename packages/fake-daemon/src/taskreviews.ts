@@ -1,6 +1,6 @@
 // The founder's verdict on a story's sub-task that is Ready (TaskDetail.review): Approve hands it to the land_by agent it waited for,
 // Send back returns it to its assignee with a note. The fake serves no agent's handoff, so a seed makes a task Ready.
-import { Failure, invalidParams } from '#src/errors.ts';
+import { Failure, invalidParams, settled } from '#src/errors.ts';
 import { TaskFailure, type Row } from '#src/taskstore.ts';
 import { TaskVerbs } from '#src/taskverbs.ts';
 import { agentOf } from '#src/tempview.ts';
@@ -15,9 +15,11 @@ export class TaskReviews extends TaskVerbs {
     this.readyFinishers.set(review, finisher);
   }
 
-  private readyTask(p: Record<string, unknown>): Row & { review: ReadyReview } {
+  private readyTask(p: Record<string, unknown>, want: 'approved' | 'sent_back'): Row & { review: ReadyReview } {
     if (!Number.isInteger(p.task)) throw invalidParams('task is a task number', 'task');
     const t = this.find(p.task);
+    if (t.review && !t.review.ready && t.decided)
+      throw settled({ outcome: t.decided.verdict === 'approved' ? 'approved' : 'sent back', same: t.decided.verdict === want });
     if (!t.review?.ready || t.state === 'done' || t.state === 'discarded')
       throw new TaskFailure(
         'refused',
@@ -31,7 +33,7 @@ export class TaskReviews extends TaskVerbs {
 
   ok(p: Record<string, unknown>, person: string): string {
     if (p.note != null && typeof p.note !== 'string') throw invalidParams('note is text', 'note');
-    const t = this.readyTask(p);
+    const t = this.readyTask(p, 'approved');
     const to = t.review.land_by;
     const note = p.note?.trim() ?? '';
     let answerComment: number | undefined;
@@ -61,7 +63,7 @@ export class TaskReviews extends TaskVerbs {
 
   redo(p: Record<string, unknown>, person: string): { said: string; comment: number } {
     if (typeof p.note !== 'string' || !p.note.trim()) throw invalidParams('a redo says what to change in note', 'note');
-    const t = this.readyTask(p);
+    const t = this.readyTask(p, 'sent_back');
     const pick = typeof p.to === 'string' && p.to && p.to !== t.to ? p.to : undefined;
     if (pick === t.review.land_by) throw new TaskFailure('refused', `T${t.id}: Approve hands it to ${pick}`);
     if (pick && /^p[1-9]\d*$/.test(pick)) throw invalidParams('to is an agent', 'to'); // a person key, as actor.IsPerson reads it

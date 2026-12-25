@@ -73,7 +73,7 @@ test('proposal.stop ends a running command stopped, and is refused once it is no
   assert.equal(s.daemon.proposals.find(70).run?.state, 'stopped');
   assert.deepEqual(await s.client.call('proposal.stop', { proposal: 70, request_id: 'p2' }).catch(fail), {
     code: 'refused',
-    gate: 'state',
+    gate: 'settled',
   });
   s.client.close();
 });

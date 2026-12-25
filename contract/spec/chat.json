@@ -1950,6 +1950,9 @@
     "label": "withdraw"
    },
    "x-since": 1,
+   "x-gates": [
+    "settled"
+   ],
    "errors": [
     {
      "$ref": "#/components/errors/refused"

@@ -131,7 +131,7 @@ func TestAgentsAndTheFounderSetAndRemoveRunsInBothScopes(t *testing.T) {
 		xcode["waiting"].([]any)[0].(map[string]any)["task"] != float64(4) {
 		t.Fatalf("xcode: %v", xcode)
 	}
-	if got := errText(run(dev, "run.remove", `"name":"xcode","scope":"workspace"`)); !strings.Contains(got, "has no shared run xcode") {
+	if got := errText(run(dev, "run.remove", `"name":"xcode","scope":"workspace"`)); !strings.Contains(got, "no shared run xcode here; nothing to remove") {
 		t.Fatalf("another workspace's run removed: %q", got)
 	}
 	if got := errText(run("", "run.remove", fmt.Sprintf(`"name":"xcode","scope":"workspace","workspace":"w%d"`, gp))); got != "" {

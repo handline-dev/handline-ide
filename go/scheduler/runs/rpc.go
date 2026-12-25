@@ -241,9 +241,7 @@ func remove(c *rpc.Conn, p map[string]any, book *Book) (any, error) {
 		r := Run{Name: name, Workspace: ws}
 		c.AfterReply(book.Changed)
 		if !gone {
-			nf := rpc.NotFoundError(fmt.Sprintf("%s has no shared run %s (hl use list)", where(r), name))
-			nf.Data = map[string]any{"what": "run", "name": name}
-			return nil, nf
+			return nil, rpc.SettledGone("shared run", name) // removed already, here or on another device
 		}
 		c.Server().Log("run: %s removed %s", c.Caller.Actor(), r.Key())
 		return said(fmt.Sprintf("%s no longer takes turns for %s", name, where(r))), nil

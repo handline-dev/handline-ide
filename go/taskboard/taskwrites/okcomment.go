@@ -45,7 +45,7 @@ func okMethod(home string, tell Teller) func(*rpc.Conn, map[string]any) (any, er
 			var r *db.Review
 			approver := me
 			if evidence == 0 {
-				r, err = readyTask(tx, tid, me)
+				r, err = readyTask(tx, tid, me, db.VerdictOK)
 			} else {
 				r, approver, err = readyFromComment(tx, tid, me, evidence)
 			}

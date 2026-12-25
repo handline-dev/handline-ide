@@ -39,6 +39,12 @@ type Review struct {
 	OKFrom int64
 	// By is who made the newest Ready: the agent that finished it.
 	By string
+	// Answered is whether a verdict came after the newest Ready, so it stands answered (a newer Ready makes it open again); Verdict,
+	// VerdictBy and VerdictAt are that newest verdict (VerdictOK or VerdictRedo, who gave it, Unix seconds).
+	Answered  bool
+	Verdict   string
+	VerdictBy string
+	VerdictAt int64
 	// Content and Tip are the change the newest Ready was made for (gitrun.Change: its id and the commit it ends at), "" when none was read;
 	// Judged and JudgedTip the same of the newest verdict, which holds only for that change.
 	Content, Tip, Judged, JudgedTip string
@@ -89,6 +95,7 @@ func TaskReview(q Q, tid int64) (*Review, error) {
 			r.Redo++
 		}
 		r.OK, r.Auto, newest = payloadStr(v.payload, "verdict") == VerdictOK, v.agent == AutoVerdictBy, v.id
+		r.Verdict, r.VerdictBy, r.VerdictAt = payloadStr(v.payload, "verdict"), v.agent, v.at
 		r.Judged, r.JudgedTip, r.OKFrom = payloadStr(v.payload, "content"), payloadStr(v.payload, "tip"), payloadNum(v.payload, "evidence")
 		switch {
 		case !r.OK:
@@ -97,6 +104,7 @@ func TaskReview(q Q, tid int64) (*Review, error) {
 			r.OwnerTip = r.JudgedTip
 		}
 	}
+	r.Answered = newest > last.id
 	if last.id > newest {
 		turns, err := Turns(q, tid)
 		if err != nil {

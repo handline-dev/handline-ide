@@ -72,7 +72,7 @@ func TestAgentRetireOfALeadMakesTheOldestOtherAgentTheLead(t *testing.T) {
 	if again == nil || again["replayed"] != true {
 		t.Fatalf("a retry is the stored reply: %v", again)
 	}
-	if msg := refusal(t, r.call("agent.retire", `{"agent":"`+kid+`","request_id":"r4"}`)); !strings.Contains(msg, "no such agent") {
+	if msg := refusal(t, r.call("agent.retire", `{"agent":"`+kid+`","request_id":"r4"}`)); !strings.Contains(msg, "no agent "+kid+" here; nothing to remove") {
 		t.Fatal(msg)
 	}
 }

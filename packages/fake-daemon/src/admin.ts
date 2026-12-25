@@ -15,7 +15,7 @@ import {
   type Timestamp,
   type Node,
 } from '@handline/contract';
-import { Failure, badRequest } from '#src/errors.ts';
+import { Failure, badRequest, settledGone } from '#src/errors.ts';
 import { moveSideIn, reachIn } from '#src/reach.ts';
 import { deviceCall } from '#src/devicecalls.ts';
 import { mayOf, type Asker } from '#src/devicemay.ts';
@@ -286,6 +286,7 @@ export class FakeAdmin {
       }
       case 'run.remove': {
         const scope = p.scope === 'workspace' ? String(p.workspace) : 'mac';
+        if (!this.runs.some((r) => r.name === p.name && r.scope === scope)) throw settledGone('shared run', p.name);
         this.runs = this.runs.filter((r) => !(r.name === p.name && r.scope === scope));
         return accepted('Removed.');
       }

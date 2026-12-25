@@ -58,7 +58,7 @@ test('Approve saves its note with images and sends it to the finisher only once'
     { from: 'sys', to: finisher, body: `T${task} approved by <@p1> (comment ${comment.id}): ${note}` },
   ]);
   assert.equal(reader.request, sent.mock.calls[0].result);
-  await assert.rejects(client.call('task.ok', { task, ready: ready.comment, note }), /not Ready/);
+  await assert.rejects(client.call('task.ok', { task, ready: ready.comment, note }), /Already approved/);
   assert.equal(sent.mock.callCount(), 1);
 
   await client.call('task.comment.edit', { task, comment: ready.comment, text: 'Updated finish.' });
