@@ -4419,7 +4419,7 @@
      "required": false,
      "schema": {
       "type": "string",
-      "description": "The repo whose main a sha is checked against."
+      "description": "The folder a sha or a commit is checked in: a folder of a workspace, a worktree the daemon made or the caller's own, or a folder inside one, which is asked in its place. Any other is bad_request with a sha or a commit, and passed over without."
      }
     },
     {

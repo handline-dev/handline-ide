@@ -20,6 +20,7 @@ func TestReviewRequiredHoldsADoneWithCommitsUntilAnotherAgentComments(t *testing
 	k := func(n string) string { return teamtest.Key(t, home, n) }
 	bob, rev, lead, lab := k("shop/bob"), k("shop/rev"), k("shop"), k("lab")
 	repo := t.TempDir()
+	knownFolder(t, home, repo)
 	git := gitIn(t, repo)
 	git("init", "-q", "-b", "main")
 	git("commit", "-q", "--allow-empty", "-m", "on main")

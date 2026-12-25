@@ -25,6 +25,7 @@ func TestDoneIsTheOwnersWithOneKindOfEvidenceAndTellsWhoWaited(t *testing.T) {
 	teamtest.Seed(t, home, "w", "boss")
 	homes.Store(db, home)
 	repo := t.TempDir()
+	knownFolder(t, home, repo)
 	git := gitIn(t, repo)
 	git("init", "-q", "-b", "main")
 	git("commit", "-q", "--allow-empty", "-m", "on main")

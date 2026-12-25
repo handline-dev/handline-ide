@@ -2,6 +2,7 @@ package team
 
 import (
 	"database/sql"
+	"path/filepath"
 
 	"github.com/handline/handline/go/data/db"
 )
@@ -49,6 +50,21 @@ func OpenFolders(q db.Q) ([]string, error) {
 		out = append(out, p)
 	}
 	return out, wts.Err()
+}
+
+// Holding is the one of folders that dir is or is inside, links followed, the innermost when they nest; "" when it is in none or is no
+// absolute path.
+func Holding(folders []string, dir string) string {
+	if !filepath.IsAbs(dir) {
+		return ""
+	}
+	at, best, depth := real(dir), "", 0
+	for _, f := range folders {
+		if r := real(f); filepath.IsAbs(r) && within(at, r) && len(r) > depth {
+			best, depth = f, len(r)
+		}
+	}
+	return best
 }
 
 // DeskRepositories returns the distinct repositories with desks in the worktree pool.
