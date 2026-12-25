@@ -13,7 +13,6 @@ export function UsageBar({
   w,
   span,
   age,
-  stacked,
   none,
   foot,
   tone: shownTone,
@@ -31,10 +30,9 @@ export function UsageBar({
   w: Window | null;
   span: number;
   age?: number | null;
-  stacked?: boolean;
 }) {
   const clock = useNow();
-  if (none) return <NoWindow name={name} word={none === true ? 'No limit' : none} stacked={stacked} />;
+  if (none) return <NoWindow name={name} word={none === true ? 'No limit' : none} />;
   const read = windowRead(w, age, clock);
   // No window open since the last one ended: nothing used yet, a known 0%.
   const pct = read.kind === 'pct' ? read.pct : read.kind === 'not-open' ? 0 : null;
@@ -48,21 +46,28 @@ export function UsageBar({
   // A stacked bar with no reading says so under it; one in a line has only its figure's place.
   const unread = read.kind === 'none';
   const now = left == null || pct == null ? null : Math.min(100, Math.max(0, (1 - left / span) * 100));
+  const footText = unread ? 'No reading yet' : (foot ?? (pct != null && resets ? `resets in ${resets}` : ''));
+  const figure = pct != null ? `${pct}%` : '–';
   return (
-    <div className={`flex flex-col gap-1 ${NARROW_LINE}`}>
-      <div className="flex justify-between gap-2 text-xs @max-md:contents">
-        <span className="shrink-0 text-muted @max-md:order-1">{name}</span>
-        <span className="truncate whitespace-nowrap text-fg tabular-nums @max-md:order-3">
+    <div className="flex flex-col gap-1">
+      <div className="flex min-h-4 items-baseline gap-2 text-xs">
+        <span className="shrink-0 text-muted">{name}</span>
+        <span className="shrink-0 whitespace-nowrap text-fg tabular-nums">
           {stale && (
             <span role="img" aria-label={stale} className="mr-1 inline-flex align-middle text-muted" title={stale}>
               <Clock size={12} aria-hidden />
             </span>
           )}
-          {pct != null ? `${pct}%` : read.kind === 'ended' ? '–' : !stacked && 'no reading'}
-          {!stacked && pct != null && resets && <span className="text-muted">{` · resets in ${resets}`}</span>}
+          {figure}
+        </span>
+        <span
+          className={`ml-auto min-w-0 truncate whitespace-nowrap ${high ? 'text-warning-text' : 'text-muted'}`}
+          title={typeof foot === 'string' ? foot : undefined}
+        >
+          {footText}
         </span>
       </div>
-      <div className={`relative h-1.5 rounded-full bg-border @max-md:order-2 ${stale ? 'bar-stale' : ''}`}>
+      <div className={`relative h-1.5 rounded-full bg-border ${stale ? 'bar-stale' : ''}`}>
         <div
           className={`h-full rounded-full ${tone === 'ok' && fill ? fill : toneFill(tone)} ${stale ? 'opacity-40' : ''}`}
           style={{ width: `${Math.min(100, pct ?? 0)}%` }}
@@ -75,30 +80,18 @@ export function UsageBar({
           />
         )}
       </div>
-      {stacked && (
-        <span
-          className={`min-h-4 truncate text-xs @max-md:order-4 @max-md:whitespace-nowrap ${high ? 'text-warning-text' : 'text-muted'}`}
-          title={typeof foot === 'string' ? foot : undefined}
-        >
-          {unread ? 'No reading yet' : (foot ?? (pct != null && resets ? `resets in ${resets}` : ''))}
-        </span>
-      )}
     </div>
   );
 }
 
-/** Narrow, a stacked bar is one line: its name, the bar, the figure and when it resets, so nothing is cut. */
-const NARROW_LINE = 'usage-line';
-
-function NoWindow({ name, word, stacked }: { name: string; word: string; stacked?: boolean }) {
+function NoWindow({ name, word }: { name: string; word: string }) {
   return (
-    <div className="flex flex-col gap-1 @max-md:hidden">
+    <div className="flex flex-col gap-1">
       <div className="flex justify-between gap-6 text-xs">
         <span className="text-muted">{name}</span>
         <span className="whitespace-nowrap text-muted">{word}</span>
       </div>
       <div className="h-1.5" />
-      {stacked && <span className="min-h-4" />}
     </div>
   );
 }

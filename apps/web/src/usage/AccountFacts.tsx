@@ -111,7 +111,6 @@ export function AccountFacts({
         <div className={`grid min-w-0 flex-1 gap-x-4 ${COLUMNS}`}>
           <div className="min-w-0">
             <UsageBar
-              stacked
               name={short.name}
               span={short.spanMs}
               w={short.w}
@@ -123,7 +122,6 @@ export function AccountFacts({
           </div>
           <div className="min-w-0">
             <UsageBar
-              stacked
               name={long.name}
               span={long.spanMs}
               w={long.w}

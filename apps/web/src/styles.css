@@ -530,15 +530,6 @@ body[data-layer='still'] .layer-drag {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 8rem;
   }
 }
-@container (max-width: 27.999rem) {
-  .usage-line {
-    display: grid;
-    grid-template-columns: 3.25rem minmax(0, 1fr) auto auto;
-    align-items: center;
-    column-gap: 0.5rem;
-    row-gap: 0;
-  }
-}
 .bar-stale {
   background-image: repeating-linear-gradient(135deg, transparent 0 3px, var(--color-bg) 3px 5px);
 }
