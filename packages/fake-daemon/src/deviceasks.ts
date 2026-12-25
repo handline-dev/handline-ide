@@ -2,7 +2,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import type { DeviceAsk, DeviceApprovalGrant } from '@handline/contract';
 import { Later, viewerOf, type Conn } from '#src/conn.ts';
 import type { FakeDaemon } from '#src/daemon.ts';
-import { badRequest, invalidParams, refused } from '#src/errors.ts';
+import { badRequest, invalidParams, refused, settled } from '#src/errors.ts';
 import { OWNER } from '#src/names.ts';
 import { EMAIL } from '#src/signin.ts';
 
@@ -218,9 +218,22 @@ export class FakeDeviceAsks {
     this.changed(person);
   }
 
+  /** An ask decided, ended or expired that the recent rows still hold is the settled refusal, saying how it ended; any other id is start again.
+   *  Who settled it and from which device is not kept here: those read as none. */
+  private settledRefusal(person: string, p: Record<string, unknown>) {
+    const row = this.recent(person, this.daemon.now().getTime()).find((r) => r.id === p.ask);
+    if (!row) return startAgain();
+    if (typeof p.approve !== 'boolean') return invalidParams('approve is true or false', 'approve');
+    return settled({
+      outcome: row.state,
+      same: row.state === (p.approve ? 'approved' : 'refused'),
+      at: Math.floor(Date.parse(row.at) / 1000),
+    });
+  }
+
   private decide(c: Conn, person: string, p: Record<string, unknown>) {
     const ask = this.active(person);
-    if (!ask || ask.id !== p.ask || !ask.code) throw startAgain();
+    if (!ask || ask.id !== p.ask || !ask.code) throw this.settledRefusal(person, p);
     if (typeof p.approve !== 'boolean') throw invalidParams('approve is true or false', 'approve');
     if (!p.approve) ask.finish({ state: 'refused' });
     else {

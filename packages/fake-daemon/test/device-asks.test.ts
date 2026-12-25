@@ -162,6 +162,24 @@ test('fake Mac approval is visible only to the person who can decide it', async 
   assert.deepEqual(await owner.call('device.asks', {}), {
     asks: [{ id: begun.ask, name: 'New Mac', email: 'owner@example.com', state: 'refused', at: daemon.iso() }],
   });
+  // Decided again, it is the settled refusal the live daemon gives; an id never seen stays start again.
+  const again = (ask: string, asked: 'approve' | 'refuse') =>
+    owner.call('device.ask_decide', { ask, approve: asked === 'approve' }).then(
+      () => assert.fail('decided twice'),
+      (e: { data: Record<string, unknown> }) => e.data,
+    );
+  const late = await again(begun.ask, 'approve');
+  assert.equal(late.gate, 'settled');
+  assert.equal(late.reason, 'Already refused');
+  assert.deepEqual(late.settled, {
+    outcome: 'refused',
+    same: false,
+    by: null,
+    device: null,
+    at: Math.floor(Date.parse(daemon.iso()) / 1000),
+  });
+  assert.deepEqual(((await again(begun.ask, 'refuse')).settled as { same: boolean }).same, true);
+  assert.equal((await again('never-seen', 'approve')).gate, 'device_ask');
   assert.deepEqual(await other.call('device.asks', {}), { asks: [] });
   assert.deepEqual(otherSaw, []);
 });
