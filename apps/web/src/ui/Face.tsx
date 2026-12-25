@@ -2,13 +2,13 @@
 // An agent's face carries its state as a dot at the bottom right; a person's has none.
 import { nameOf, ACTIVITY_WORD, activityOf, type Activity } from '@handline/app-core/shared';
 import type { AgentLook } from '@handline/client';
-import { useAgents, useDirectory, useNameOf, useOwnerOf } from '@handline/app-data';
+import { useAgents, useDirectory, useNameOf, useOwnerOf, useRead, type ReadResult } from '@handline/app-data';
 import { useRest } from '@handline/app-react';
 import { chatOf } from '#src/layout/kinds.tsx';
 import { useOpenable } from '#src/layout/openable.tsx';
 import { goAgent } from '#src/layout/openTab.tsx';
 import { spaceOf, useCluster } from '#src/connection/clusters.tsx';
-import { useMemo, type MouseEvent, type ReactNode } from 'react';
+import { useCallback, useMemo, type MouseEvent, type ReactNode } from 'react';
 import { Face as Figure, looksOf } from '#src/town/mode.tsx';
 import { HoverCard } from '#src/ui/HoverCard.tsx';
 import { useAccountLabel } from '#src/usage/AccountName.tsx';
@@ -24,18 +24,39 @@ const DOT: Record<Activity, string> = {
   you: 'bg-warning',
 };
 
+const looksCache = new WeakMap<object, ReturnType<typeof looksOf>>();
+
+/** What a face draws of an agent: its state and when its prompt cache ends, and its look. Taken from the list by a constant function
+ *  per key, so another agent's news, or this one's own unread count, redraws no face. Seats are not listed, as in useAgents. */
+function useFace(key: string) {
+  const pick = useCallback(
+    ({ agents }: NonNullable<ReadResult<'agents.list'>['data']>) => {
+      const agent = agents.find((a) => a.key === key && !a.hired_from);
+      if (!agent) return null;
+      let looks = looksCache.get(agents);
+      if (!looks) looksCache.set(agents, (looks = looksOf(agents)));
+      return { act: activityOf(agent), until: agent.cache_until, look: looks.get(key) };
+    },
+    [key],
+  );
+  return useRead('agents.list', {}, { select: pick }).data ?? null;
+}
+
 /** An agent's state, or null for a person (or an agent not listed). */
 function useActivity(key: string): Activity | null {
-  const agent = useAgents().data?.agents.find((a) => a.key === key);
-  const act = useRest(agent ? activityOf(agent) : 'asleep', agent?.cache_until);
-  return agent ? act : null;
+  const face = useFace(key);
+  const act = useRest(face?.act ?? 'asleep', face?.until);
+  return face ? act : null;
 }
+
+/** Whether `who` is an agent's own key: a person's, a seat's or a gone agent's is not. */
+const useIsAgent = (who: string) => useDirectory().agents.some((a) => a.key === who && !a.hired_from);
 
 /** An agent's face or name, or both: a click brings up its workspace, as its sidebar row does (Cmd opens its chat in a tab, a drag
  *  places it). Inside a clickable card it takes the click for itself. A person's is not a link. */
 export function AgentLink({ who: key, mine, className, children }: { who: string; mine: boolean; className: string; children: ReactNode }) {
   const who = useOwnerOf()(key);
-  const agent = useAgents().data?.agents.some((a) => a.key === who) ?? false;
+  const agent = useIsAgent(who);
   // Gone to in the cluster the face is drawn in: a joined one's agent key carries it.
   const cluster = useCluster();
   const open = useOpenable(agent && !mine ? chatOf(who) : null, { here: () => goAgent(spaceOf(cluster, who)) });
@@ -63,7 +84,7 @@ export function Mark({ who: key, mine = false, size = 24 }: { who: string; mine?
   const who = useOwnerOf()(key); // a seat draws as its agent
   const name = useNameOf()(who);
   const act = useActivity(who);
-  const look = useAgentLook()(who);
+  const look = useFace(who)?.look;
   const box = size === 16 ? 'size-4' : 'size-6';
   return (
     // Its own size, so a row that stretches its children (a comment's) does not move the dot down with it.
@@ -118,7 +139,7 @@ export function AgentCard({ who }: { who: string }) {
 /** `trigger` with the agent's card on hover or focus; a person's or an unknown agent's shows none. */
 export function AgentHover({ who: key, children }: { who: string; children: ReactNode }) {
   const who = useOwnerOf()(key);
-  const agent = useAgents().data?.agents.some((a) => a.key === who) ?? false;
+  const agent = useIsAgent(who);
   return (
     <HoverCard trigger={<span className="inline-flex min-w-0">{children}</span>} off={!agent} side="top">
       <AgentCard who={who} />

@@ -1,6 +1,6 @@
 // The read hooks: `useRead` is the one place a read becomes a query, and every named hook is a line over it.
-import { useCallback, useMemo } from 'react';
-import { keepPreviousData, useQuery, type UseQueryResult } from '@tanstack/react-query';
+import { createContext, createElement, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { keepPreviousData, matchQuery, useQuery, useQueryClient, type UseQueryResult } from '@tanstack/react-query';
 import { EMPTY_DIRECTORY, nameOf, ownerOf, type Directory } from '@handline/app-core/shared';
 import { useMe, useStore } from '@handline/app-react';
 import type { CallParams, InboxItem, Methods } from '@handline/client';
@@ -12,16 +12,23 @@ import { inWorkspaceOrder } from '#src/workspace-order.ts';
 
 export const SNAPSHOT_STALE_MS = 30_000;
 
-export type ReadResult<M extends ReadMethod> = UseQueryResult<Methods[M]['result']>;
+type Result<M extends ReadMethod> = Methods[M]['result'];
+export type ReadResult<M extends ReadMethod> = UseQueryResult<Result<M>>;
 
 /** A read as a query, run while the connection is open and the daemon lists the method; an event-fed read is never stale. With nothing
  * read yet and the connection lost it is a failed read. A changed filter shows loading; `keepRows` keeps the old rows where they stay
  * true (paging, a typed search). `refetchMs` reads it again on a clock; as a function of the last answer it can stop (false). */
-export function useRead<M extends ReadMethod>(
+export function useRead<M extends ReadMethod, T = Result<M>>(
   method: M,
   params: CallParams<M>,
-  opts: { enabled?: boolean; keepRows?: boolean; refetchMs?: number | ((last: Methods[M]['result'] | undefined) => number | false) } = {},
-): ReadResult<M> {
+  opts: {
+    enabled?: boolean;
+    keepRows?: boolean;
+    refetchMs?: number | ((last: Result<M> | undefined) => number | false);
+    /** A constant function: the view takes this part of the answer and draws again only when it changes. */
+    select?: (answer: Result<M>) => T;
+  } = {},
+): UseQueryResult<T> {
   const store = useStore();
   const { daemon } = useData();
   const { served, open } = useServes(method);
@@ -36,6 +43,7 @@ export function useRead<M extends ReadMethod>(
     staleTime: spec.feed ? Infinity : SNAPSHOT_STALE_MS,
     refetchInterval: typeof again === 'function' ? (q) => again(q.state.data) : again,
     placeholderData: opts.keepRows && !spec.id ? keepPreviousData : undefined,
+    select: opts.select,
   });
   return useOrLost(q, { wanted: served && wanted });
 }
@@ -59,15 +67,32 @@ export function useAgents(): ReadResult<'agents.list'> {
   return { ...q, data } as ReadResult<'agents.list'>;
 }
 
-/** The three lists every key is written out through (app-core names.ts); a list not read yet is empty, so its keys show as they are.
- *  The workspaces stand in the person's order, so a screen that lists them reads them here. */
-export function useDirectory(): Directory {
-  const agents = useRead('agents.list', {}).data?.agents; // seats too: nameOf writes a seat's key as its agent
-  const people = useRead('people.list', {}).data?.people;
-  const workspaces = useRead('workspaces.list', {}).data?.workspaces;
-  const order = usePrefs().data?.nav.workspace_order;
+const DIRECTORY_LISTS = ['agents.list', 'people.list', 'workspaces.list', 'prefs.get'] as const;
+
+const DirectoryContext = createContext<{ directory: Directory; want: () => void } | null>(null);
+
+/** What names are written from, so an agent's other news (its state, its unread) leaves the directory as it was. Seats too: nameOf
+ *  writes a seat's key as its agent. */
+const namesOf = ({ agents }: Result<'agents.list'>): Directory['agents'] =>
+  agents.map(({ key, name, workspace, hired_from }) => ({ key, name, workspace, hired_from }));
+
+/** The same of people: not who is here or how much waits on them. */
+const peopleOf = ({ people }: Result<'people.list'>): Directory['people'] =>
+  people.map(({ key, display_name, handle, removed }) => ({ key, display_name, handle, removed }));
+
+const orderOf = (prefs: Result<'prefs.get'>) => prefs.nav.workspace_order;
+
+/** Reads the directory once for every name drawn in `children`, from the first one drawn on. */
+export function DirectoryScope({ children }: { children?: ReactNode }) {
+  const [enabled, setEnabled] = useState(false);
+  const agents = useRead('agents.list', {}, { enabled, select: namesOf }).data;
+  const people = useRead('people.list', {}, { enabled, select: peopleOf }).data;
+  const workspaces = useRead('workspaces.list', {}, { enabled }).data?.workspaces;
+  const order = useRead('prefs.get', {}, { enabled, select: orderOf }).data;
+  const queries = useQueryClient();
+  const { daemon } = useData();
   const me = useMe();
-  return useMemo(
+  const directory = useMemo(
     () => ({
       agents: agents ?? EMPTY_DIRECTORY.agents,
       people: people ?? EMPTY_DIRECTORY.people,
@@ -76,6 +101,27 @@ export function useDirectory(): Directory {
     }),
     [agents, people, workspaces, order, me],
   );
+  const want = useCallback(() => {
+    setEnabled(true);
+    // A name drawn later reads a list that failed again, as each name did when it read the lists itself.
+    const keys = DIRECTORY_LISTS.map((method) => keyOf(daemon, method, {}));
+    void queries.refetchQueries({
+      type: 'active',
+      predicate: (q) => q.state.status === 'error' && keys.some((k) => matchQuery({ queryKey: k }, q)),
+    });
+  }, [queries, daemon]);
+  const value = useMemo(() => ({ directory, want }), [directory, want]);
+  return createElement(DirectoryContext.Provider, { value }, children);
+}
+
+/** The three lists every key is written out through (app-core names.ts); a list not read yet is empty, so its keys show as they are.
+ *  The workspaces stand in the person's order, so a screen that lists them reads them here. */
+export function useDirectory(): Directory {
+  const scope = useContext(DirectoryContext);
+  if (!scope) throw new Error('useDirectory needs a DataProvider above it');
+  const { directory, want } = scope;
+  useEffect(want, [want]);
+  return directory;
 }
 
 /** Whether the three lists every key is written out through have been read: until then a screen shows a skeleton, never a raw key. */

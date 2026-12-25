@@ -5,7 +5,7 @@ import type { AgentView, Person, Workspace } from '@handline/client';
 /** The three lists the app keeps cached: agents.list, people.list and workspaces.list. */
 export interface Directory {
   agents: readonly Pick<AgentView, 'key' | 'name' | 'workspace' | 'hired_from'>[];
-  people: readonly Person[];
+  people: readonly Pick<Person, 'key' | 'display_name' | 'handle' | 'removed'>[];
   workspaces: readonly Workspace[];
   /** The person reading: a mention of them in a sentence reads @You. */
   me?: string;

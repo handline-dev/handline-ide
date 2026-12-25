@@ -5,6 +5,7 @@ import { useSelected, useStore } from '@handline/app-react';
 import type { Topic } from '@handline/client';
 import { createBridge, resume, resync } from '#src/bridge.ts';
 import { placesHeld } from '#src/chat.ts';
+import { DirectoryScope } from '#src/read.ts';
 import { port } from '#src/port.ts';
 import { retryDelay, retryRead } from '#src/errors.ts';
 import { drainAttachmentDiscards } from '#src/attachment-drafts/discard.ts';
@@ -81,20 +82,17 @@ export function DataProvider(props: { daemonId: string; client?: QueryClient; ch
       queries.clear();
     };
   }, [store, queries, daemonId]);
-  return createElement(
-    QueryClientProvider,
-    { client: queries },
-    createElement(DataContext.Provider, { value: { daemon: daemonId } }, props.children),
-  );
+  return createElement(DataScope, { daemonId, client: queries }, props.children);
 }
 
 /** Makes a subtree read and write one daemon whose DataProvider is mounted elsewhere (another cluster's), with its own query client;
  * it sits inside that daemon's store (DaemonProvider with connect off). */
 export function DataScope(props: { daemonId: string; client: QueryClient; children?: ReactNode }) {
+  const named = createElement(DirectoryScope, null, props.children);
   return createElement(
     QueryClientProvider,
     { client: props.client },
-    createElement(DataContext.Provider, { value: { daemon: props.daemonId } }, props.children),
+    createElement(DataContext.Provider, { value: { daemon: props.daemonId } }, named),
   );
 }
 
