@@ -4,14 +4,15 @@ import { Alert, Linking, type AlertButton } from 'react-native';
 import { saidBy } from '#src/clusters.ts';
 import { CAMERA_OFF, CODE_GONE, MAC_OFFLINE } from '#src/join/words.ts';
 
-const OFFLINE = /no owner \w+ on the relay/; // Go's words for a Mac that is not on the relay
 const GONE = 'no longer valid'; // the daemon's words for a code used or past its time
+const OFFLINE = /no owner \w+ on the relay/; // Go's words for an owner's Mac that is not on the relay
 
 /** Says why a join failed; `again` tries another code. */
 export function sayFailed(e: unknown, again: { label: string; press: () => void }, cancel?: () => void): void {
   const said = saidBy(e);
-  const words = said.includes(GONE) ? CODE_GONE : OFFLINE.test(said) ? MAC_OFFLINE : said;
-  Alert.alert(OFFLINE.test(said) ? 'Mac is offline' : "Couldn't join", words, [
+  const title = OFFLINE.test(said) ? 'Your Mac is offline' : "Couldn't join";
+  const body = said.includes(GONE) ? CODE_GONE : OFFLINE.test(said) ? MAC_OFFLINE : said;
+  Alert.alert(title, body, [
     { text: 'Cancel', style: 'cancel', onPress: cancel },
     { text: again.label, isPreferred: true, onPress: again.press },
   ]);

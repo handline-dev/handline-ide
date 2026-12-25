@@ -34,6 +34,8 @@ export interface KeptCaller {
 export interface StoreNotice {
   level: 'ok' | 'fail';
   text: string;
+  /** The whole reason, for a place with room for it; `text` carries its first sentence only. */
+  reason?: string;
   retry?: () => void;
 }
 
@@ -189,7 +191,12 @@ export class Store {
     const reason = rpc ? (rpc.reason ?? rpc.message) : (e as Error).message;
     const hint = rpc?.hint && !isCommandLine(rpc.hint) ? ` (${rpc.hint})` : '';
     const said = `${firstSentence(reason)}${hint}`;
-    this.tell({ level: 'fail', text: `Couldn't ${what.charAt(0).toLowerCase()}${what.slice(1)}: ${said}`, retry });
+    this.tell({
+      level: 'fail',
+      text: `Couldn't ${what.charAt(0).toLowerCase()}${what.slice(1)}: ${said}`,
+      reason: `${reason}${hint}`,
+      retry,
+    });
   }
 
   setUnreachable(v: boolean): void {

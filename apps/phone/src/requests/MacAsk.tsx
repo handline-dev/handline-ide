@@ -5,14 +5,13 @@ import { Check, Clock, Laptop, X } from 'lucide-react-native';
 import { useLayoutEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { agoOrDate } from '@handline/app-core/shared';
-import { classify, sentence, useRead, useWrite } from '@handline/app-data';
+import { useRead, useWrite } from '@handline/app-data';
 import { useNow } from '@handline/app-react';
 import type { DeviceAsk } from '@handline/client';
 import { EndedBar, GoneBar } from '#src/requests/EndedBar.tsx';
 import { Button, TextButton } from '#src/ui/Button.tsx';
 import { Screen } from '#src/ui/Screen.tsx';
 import { SIDE, useTheme } from '#src/ui/theme.ts';
-import { notice } from '#src/ui/toasts.ts';
 import { Txt } from '#src/ui/Txt.tsx';
 
 export const MAC_ROW = 'device_ask:';
@@ -101,13 +100,7 @@ export function MacItem({ row }: { row: string }) {
   if (!kept) return <Screen>{read.data ? <GoneBar /> : null}</Screen>;
   const state = kept.state === 'waiting' && mine ? mine : kept.state;
   const answer = (approve: boolean) =>
-    decide.mutate(
-      { ask: kept.id, approve },
-      {
-        onSuccess: () => setMine(approve ? 'approved' : 'refused'),
-        onError: (e) => notice(`Did not answer: ${sentence(classify(e))}`),
-      },
-    );
+    decide.mutate({ ask: kept.id, approve }, { onSuccess: () => setMine(approve ? 'approved' : 'refused') });
   let bar = <AskBar busy={decide.isPending ? decide.variables?.approve : undefined} answer={answer} />;
   if (state !== 'waiting') bar = <Ended state={state} name={kept.name} />;
   else if (read.data && !listed) bar = <GoneBar />;

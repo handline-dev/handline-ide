@@ -16,20 +16,34 @@ import { WithNetworkBar } from '#src/ui/NetworkBar.tsx';
 import { WithToast } from '#src/ui/Toast.tsx';
 import { notice } from '#src/ui/toasts.ts';
 
-/** A failed write: what could not be done as the title, the reason under it, Try again beside OK when the write can be repeated. */
-function sayFailed(text: string, retry?: () => void): void {
-  const at = text.indexOf(': ');
-  const [title, reason] = at < 0 ? ["Couldn't finish", text] : [text.slice(0, at), text.slice(at + 2)];
-  Alert.alert(title, reason, [
-    { text: 'OK', style: 'cancel' },
-    ...(retry ? [{ text: 'Try again', isPreferred: true, onPress: retry }] : []),
-  ]);
-}
-
 const storeOf = (cluster: string): AnswerStore => ({
   read: () => phonePort.kept.read<KeptAnswer[]>(answersOf(cluster), []),
   write: (list) => phonePort.kept.write(answersOf(cluster), list.length ? list : undefined),
 });
+
+type StoreNotice = Parameters<Parameters<Store['onNotice']>[0]>[0];
+
+let open = false;
+/** A failed action as an alert: what it was, the whole reason, OK and Try again. One at a time, so the same failure is said once. */
+function tellFailure(n: StoreNotice): void {
+  if (open) return;
+  open = true;
+  const [title] = n.text.split(': ');
+  const close = () => void (open = false);
+  const buttons = [{ text: 'OK', style: 'cancel' as const, onPress: close }];
+  if (n.retry) {
+    const retry = n.retry;
+    buttons.push({
+      text: 'Try again',
+      style: 'cancel' as const,
+      onPress: () => {
+        close();
+        retry();
+      },
+    });
+  }
+  Alert.alert(title, n.reason ?? n.text, buttons, { onDismiss: close });
+}
 
 let ids = 0;
 const newId = () => `ios-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}-${++ids}`;
@@ -61,7 +75,7 @@ export function Board({ cluster, children }: { cluster: Cluster; children: React
     const front = phonePort.onFront((active) => {
       if (active) store.resumeConnection();
     });
-    const told = store.onNotice((n) => n.level === 'fail' && sayFailed(n.text, n.retry));
+    const told = store.onNotice((n) => n.level === 'fail' && tellFailure(n));
     return () => {
       path.remove();
       front();

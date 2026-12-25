@@ -5,7 +5,7 @@ import { useState, type ReactNode } from 'react';
 import { Pressable, StyleSheet, TextInput, View } from 'react-native';
 import { secretVerb } from '@handline/app-core/requests';
 import { day } from '@handline/app-core/shared';
-import { classify, secretOpen, secretValuesToSave, sentence, useProposalAnswer, useWrite } from '@handline/app-data';
+import { secretOpen, secretValuesToSave, useProposalAnswer, useWrite } from '@handline/app-data';
 import type { Proposal } from '@handline/client';
 import { Button } from '#src/ui/Button.tsx';
 import { Markdown } from '#src/ui/Markdown.tsx';
@@ -32,7 +32,7 @@ export function useSecretAsk(p: Proposal, title: string, answerable: boolean): {
   const send = () =>
     save.mutate(
       { proposal: p.id, subject: p.subject, values: secretValuesToSave(names, values, replacing) },
-      { onSuccess: () => setValues({}), onError: (e) => notice(`Did not save: ${sentence(classify(e))}`) },
+      { onSuccess: () => setValues({}) },
     );
   const deny = async () => {
     const r = await answer('reject');

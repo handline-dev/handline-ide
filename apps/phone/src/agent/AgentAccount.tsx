@@ -38,10 +38,7 @@ export function AgentAccount({ route }: StaticScreenProps<{ agent: string }>) {
   const tools = [...new Set(accounts.map((a) => a.vendor))];
   const ownTool = accounts.find((a) => a.name === now)?.vendor;
   const send = (account: Account, model?: string) =>
-    move.mutate(
-      { agent, account: account.name, ...(model && { model }) },
-      { onSuccess: () => nav.goBack(), onError: () => notice('Did not move') },
-    );
+    move.mutate({ agent, account: account.name, ...(model && { model }) }, { onSuccess: () => nav.goBack() });
   const pick = (a: Account) => {
     if (a.name === now) return;
     if (a.vendor === ownTool) return send(a);
