@@ -40,6 +40,45 @@ func TestRunHandsBackWhatGitSaid(t *testing.T) {
 	}
 }
 
+// A repository's config names a program as its file system monitor: git started plainly runs it on a status, git started here does not,
+// and says the same of the files.
+func TestARepositorysFsmonitorProgramIsNotRun(t *testing.T) {
+	dir := repo(t)
+	ran := filepath.Join(t.TempDir(), "ran")
+	script := filepath.Join(t.TempDir(), "monitor.sh")
+	if err := os.WriteFile(script, []byte("#!/bin/sh\ntouch '"+ran+"'\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	tgit(t, dir, "config", "core.fsmonitor", script)
+	if err := os.WriteFile(filepath.Join(dir, "new.txt"), []byte("x\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	plain := exec.Command("git", "status", "--porcelain")
+	plain.Dir = dir
+	if out, err := plain.Output(); err != nil || string(out) != "?? new.txt\n" {
+		t.Fatalf("git started plainly: %q %v", out, err)
+	}
+	if _, err := os.Stat(ran); err != nil {
+		t.Skipf("this git runs no fsmonitor program: %v", err)
+	}
+	if err := os.Remove(ran); err != nil {
+		t.Fatal(err)
+	}
+	for _, args := range [][]string{{"status", "--porcelain"}, {"--no-optional-locks", "status", "--porcelain"}, {"-c", "core.quotePath=false", "status", "--porcelain"}} {
+		if r := Run(dir, args...); r.RC != 0 || r.Stdout != "?? new.txt\n" {
+			t.Fatalf("%v: %+v", args, r)
+		}
+	}
+	tgit(t, dir, "add", "new.txt")
+	tgit(t, dir, "commit", "-q", "-m", "new")
+	if r := Run(dir, "diff", "--stat", "HEAD~1"); r.RC != 0 {
+		t.Fatalf("%+v", r)
+	}
+	if _, err := os.Stat(ran); err == nil {
+		t.Fatal("git started here ran the repository's fsmonitor program")
+	}
+}
+
 // tgit runs git in dir as a test author, and answers what it printed.
 func tgit(t *testing.T, dir string, args ...string) string {
 	t.Helper()

@@ -63,9 +63,10 @@ func RunTimeout(cwd string, limit time.Duration, args ...string) Result {
 
 // Command is git with args, to run here: the one way daemon code starts git. It starts through the agent helper (agentstart), since a
 // repository an agent can write runs its own code in git: hooks, filters, a credential helper. A stop asks the helper to end, which passes
-// it on to git; a caller may set its own.
+// it on to git; a caller may set its own. core.fsmonitor is off: a repository's config can name a program there, which git would run
+// here, outside any sandbox, on a read as plain as status.
 func Command(ctx context.Context, args ...string) *exec.Cmd {
-	argv := agentstart.Wrap(append([]string{"git"}, args...))
+	argv := agentstart.Wrap(append([]string{"git", "-c", "core.fsmonitor=false"}, args...))
 	cmd := exec.CommandContext(ctx, argv[0], argv[1:]...)
 	cmd.Cancel = func() error { return cmd.Process.Signal(syscall.SIGTERM) }
 	return cmd
