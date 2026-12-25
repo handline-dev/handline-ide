@@ -182,6 +182,13 @@ test('replacement, re-pairing and self-revocation only give a bare refusal for t
   await expectUnpaired(hello(pairedAgain.token));
 });
 
+test('a join again with the same registration is refused once its device has said hello', async (t) => {
+  const { join, hello } = await removalFixture(t);
+  const first = await join();
+  await hello(first.token);
+  await assert.rejects(join(), { code: 'refused', gate: 'approval', reason: /This device has joined already/ });
+});
+
 test('a member pairing by code clears a removed device it replaces', async (t) => {
   const { owner, pair, hello, seconds } = await removalFixture(t);
   const first = await pair('first-code');
@@ -305,8 +312,9 @@ for (const { kind, providerName, name, displayName, handle } of [
       [second.device],
     );
     if (kind === 'mac') {
-      const another = await connect().call<Joined>('person.join', { ...params, node: 'other-node', machine: 'other-machine' });
-      assert.notEqual(another.device, second.device);
+      await assert.rejects(connect().call('person.join', { ...params, node: 'other-node', machine: 'other-machine' }), {
+        gate: 'approval',
+      });
       assert.equal(daemon.pairing.knows(second.token), true);
     }
   });

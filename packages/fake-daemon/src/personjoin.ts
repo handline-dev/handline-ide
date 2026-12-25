@@ -22,6 +22,12 @@ export function joinPerson(daemon: CoreHost, connection: Conn, params: Record<st
       gate: 'approval',
       reason: 'This account already has a device here. Approve this one from it, or add it with a pairing code from it.',
     });
+  // A pairing that has said hello uses its token: the registration alone takes no new one. Only a join whose token never arrived is replaced.
+  if (previous?.heard)
+    throw refused({
+      gate: 'approval',
+      reason: 'This device has joined already. Add it again with a pairing code from a paired device, or remove it there and join again.',
+    });
 
   const applyProfile = daemon.people.prepareJoin(person, params);
   const returningMachine =

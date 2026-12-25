@@ -43,6 +43,8 @@ type PairedToken = {
   role?: Device['role'];
   approval?: { key: string; node: string; used: boolean };
   registration?: Registration;
+  /** Its token has come in a hello. */
+  heard?: boolean;
 };
 export type RemovalActor = { person: string; name: string };
 type Removal = { device: PairedToken; by: string; at: number };
@@ -174,6 +176,7 @@ export class FakePairing {
 
   hello(token: unknown) {
     const paired = typeof token === 'string' ? this.tokens.get(token) : undefined;
+    if (paired) paired.heard = true;
     if (paired?.approval) paired.approval.used = true;
     return paired;
   }
