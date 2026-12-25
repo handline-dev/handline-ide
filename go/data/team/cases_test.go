@@ -3,6 +3,7 @@ package team
 import (
 	"io/fs"
 	"os"
+	"strings"
 	"testing"
 )
 
@@ -33,6 +34,18 @@ func TestCasesListTheFixtureByNameTitleAndLineAndSkipTheReadme(t *testing.T) {
 	for _, c := range Cases() {
 		if c.Name == "README" {
 			t.Error("the shipped README is not a case")
+		}
+	}
+}
+
+func TestEveryShippedCaseHasATitleALineAndATeamTable(t *testing.T) {
+	got := Cases()
+	if len(got) < 4 {
+		t.Fatalf("the shipped cases include several small ones: %d", len(got))
+	}
+	for _, c := range got {
+		if c.Title == c.Name || c.Line == "" || !strings.Contains(c.Text, "## The team") {
+			t.Errorf("%s is not a whole case: %+v", c.Name, c.Title)
 		}
 	}
 }
