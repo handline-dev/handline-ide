@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"sort"
@@ -64,6 +65,15 @@ var changes = []struct {
 			t.Fatal(err)
 		}
 	}},
+	{"merge-in-progress", func(t *testing.T, repo, _ string) {
+		git(t, repo, "branch", "side")
+		git(t, repo, "checkout", "-q", "side")
+		write(t, map[string]string{filepath.Join(repo, "side.txt"): "side\n"})
+		git(t, repo, "add", "side.txt")
+		git(t, repo, "commit", "-q", "-m", "side")
+		git(t, repo, "checkout", "-q", "-")
+		git(t, repo, "merge", "--no-commit", "--no-ff", "side")
+	}},
 	{"relative-worktree", func(t *testing.T, repo, _ string) {
 		git(t, repo, "worktree", "add", "-q", "--relative-paths", "-b", "rel", filepath.Join(repo+".worktrees.noindex", "rel-1"))
 	}},
@@ -109,14 +119,7 @@ func reaches(base string, f fault) bool {
 }
 
 // knownFailing are the rows that fail today, by "base/change/fault", with the root cause of each.
-var knownFailing = map[string]string{
-	"whole/empty-folders/no-fault":       "C1: an empty folder of a desk is not carried",
-	"cloned/empty-folders/no-fault":      "C1: empty folders are not carried",
-	"cloned/submodule/no-fault":          "C1: the submodule's checkout is not carried",
-	"cloned/added-then-removed/no-fault": "C1: a file added and then removed fails the whole move",
-	"whole/relative-worktree/no-fault":   "C4: a worktree with a relative link is not found, so its desk is lost",
-	"cloned/relative-worktree/no-fault":  "C4: a worktree with a relative link is not found, so its desk is lost",
-}
+var knownFailing = map[string]string{}
 
 // call is one call a move made, kept for what the rows check of it.
 type call struct {
@@ -173,6 +176,8 @@ func gitState(t *testing.T, repo string) string {
 		fmt.Fprintf(&b, "== %s\nhead %s", dir, git(t, dir, "rev-parse", "HEAD"))
 		fmt.Fprintf(&b, "branch %s", git(t, dir, "rev-parse", "--abbrev-ref", "HEAD"))
 		fmt.Fprintf(&b, "status\n%s", git(t, dir, "status", "--porcelain=v1", "--untracked-files=all"))
+		merging, _ := exec.Command("git", "-C", dir, "rev-parse", "-q", "--verify", "MERGE_HEAD").Output()
+		fmt.Fprintf(&b, "merge head %s", merging)
 		fmt.Fprintf(&b, "diff %x\n", sha256.Sum256([]byte(git(t, dir, "diff", "HEAD", "--binary"))))
 		fmt.Fprintf(&b, "index %s", git(t, dir, "ls-files", "--stage"))
 		for _, f := range strings.Fields(git(t, dir, "ls-files", "-o", "--exclude-standard")) {

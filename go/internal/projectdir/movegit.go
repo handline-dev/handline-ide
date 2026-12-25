@@ -239,8 +239,25 @@ func repoOf(folder string) (Repo, ignored, error) {
 		if r.Staged, err = stagedIn(folder); err != nil {
 			return r, ign, err
 		}
+		if heldIn(folder, r.Staged) {
+			r.Origin, r.Deleted, r.Staged = "", nil, nil // its index holds what its working tree lacks: only a copy of its .git has it
+		}
 	}
 	return r, ign, nil
+}
+
+// heldIn is whether dir's index holds a file that its working tree lacks: staged, then removed. A clone made again stages the files
+// it finds, so that content (in no commit) would be lost.
+func heldIn(dir string, staged []string) bool {
+	for _, f := range staged {
+		if _, err := os.Lstat(filepath.Join(dir, f)); !os.IsNotExist(err) {
+			continue
+		}
+		if in, err := gitList(dir, "ls-files", "--", f); err == nil && len(in) > 0 {
+			return true
+		}
+	}
+	return false
 }
 
 // keepsOnlyFiles is whether folder's repository holds nothing the clone path would lose: no stash, and no repository of its own
@@ -248,6 +265,14 @@ func repoOf(folder string) (Repo, ignored, error) {
 func keepsOnlyFiles(folder string) bool {
 	if r := (gitrun.Local{}).Git(folder, gitRead, "rev-parse", "--verify", "-q", "refs/stash"); r.RC == 0 {
 		return false
+	}
+	// State a fresh clone and a short carry list would lose: submodules and their repositories, large files kept apart, a merge, a
+	// cherry-pick or a rebase under way.
+	for _, rel := range []string{".gitmodules", ".git/modules", ".git/lfs", ".git/MERGE_HEAD", ".git/CHERRY_PICK_HEAD", ".git/REVERT_HEAD",
+		".git/rebase-merge", ".git/rebase-apply"} {
+		if _, err := os.Lstat(filepath.Join(folder, rel)); err == nil {
+			return false
+		}
 	}
 	list, err := gitList(folder, "ls-files", "-o", "--exclude-standard")
 	return err == nil && !slices.ContainsFunc(list, func(e string) bool { return strings.HasSuffix(e, "/") && holdsRepo(filepath.Join(folder, e)) })

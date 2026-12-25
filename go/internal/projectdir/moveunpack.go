@@ -333,8 +333,8 @@ func overlay(staged, dest, skip string) error {
 		if skip != "" && rel == skip {
 			return fs.SkipDir
 		}
-		if d.IsDir() {
-			return nil
+		if d.IsDir() { // an empty folder of the working tree is carried too: git keeps none
+			return realDirs(dest, rel)
 		}
 		to := filepath.Join(dest, rel)
 		if err := realDirs(dest, filepath.Dir(rel)); err != nil {

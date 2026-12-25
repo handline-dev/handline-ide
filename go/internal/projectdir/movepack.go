@@ -214,6 +214,9 @@ func plan(folders []string, machine string, scan map[string]ignored) (Manifest, 
 		if r := m.Repo(w.Of); r != nil && w.Branch == "" {
 			r.Origin = "" // a commit no branch holds would not be in the bundle
 		}
+		if r := m.Repo(w.Of); r != nil && heldIn(w.Path, w.Staged) {
+			r.Origin = "" // its index holds a file its working tree lacks, which a clone made again would lose
+		}
 	}
 	return m, nil
 }
@@ -234,6 +237,9 @@ func worktreesOf(folder string) ([]Worktree, error) {
 			continue
 		}
 		dotgit := strings.TrimSpace(string(b))
+		if !filepath.IsAbs(dotgit) { // git 2.48 and later may write it relative to the folder of the file that holds it
+			dotgit = filepath.Join(folder, ".git", "worktrees", e.Name(), dotgit)
+		}
 		if !filepath.IsAbs(dotgit) || filepath.Base(dotgit) != ".git" {
 			continue
 		}
@@ -302,7 +308,7 @@ func writeAll(tw *tar.Writer, m Manifest, size *int64, c *carrying) error {
 		if err != nil {
 			return err
 		}
-		if err := writeFiles(tw, w.Path, root, changed, w.Deleted, size); err != nil {
+		if err := writeFiles(tw, w.Path, root, append(changed, emptyDirsIn(w.Path)...), w.Deleted, size); err != nil {
 			return err
 		}
 	}
@@ -330,7 +336,7 @@ func writeCloned(tw *tar.Writer, r Repo, root string, c *carrying, size *int64) 
 		return err
 	}
 	ign := c.scan[r.Folder]
-	if err := writeFiles(tw, r.Folder, root, append(changed, ign.files...), r.Deleted, size); err != nil {
+	if err := writeFiles(tw, r.Folder, root, append(append(changed, ign.files...), emptyDirsIn(r.Folder)...), r.Deleted, size); err != nil {
 		return err
 	}
 	for _, rel := range ign.carry {
@@ -339,6 +345,26 @@ func writeCloned(tw *tar.Writer, r Repo, root string, c *carrying, size *int64) 
 		}
 	}
 	return nil
+}
+
+// emptyDirsIn are the folders under dir with nothing in them, git keeps none of them: a clone or a worktree made again would lack them.
+// The folders of git itself and a nested repository's are left out.
+func emptyDirsIn(dir string) []string {
+	var out []string
+	_ = filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
+		if err != nil || !d.IsDir() {
+			return nil
+		}
+		if d.Name() == ".git" {
+			return fs.SkipDir
+		}
+		if entries, err := os.ReadDir(path); err == nil && len(entries) == 0 && path != dir {
+			rel, _ := filepath.Rel(dir, path)
+			out = append(out, filepath.ToSlash(rel))
+		}
+		return nil
+	})
+	return out
 }
 
 // writeFiles writes each of files of dir under root, but those in deleted.
