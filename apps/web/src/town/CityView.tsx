@@ -15,6 +15,7 @@ import { useByHq } from '#src/town/others.ts';
 import { PeopleByHq } from '#src/town/OtherPeople.tsx';
 import { Lawn } from '#src/town/Lawn.tsx';
 import { useEvening } from '#src/town/daylight.ts';
+import { Spinner } from '#src/ui/Loading.tsx';
 import { EVENING_OUT, lawnAt } from '#src/town/palette.ts';
 import { FounderName, useFounder, useWalker, type Founder } from '#src/town/founder.tsx';
 import type { Way } from '#src/town/door.tsx';
@@ -75,6 +76,13 @@ const pinScroll = (e: UIEvent<HTMLDivElement>) => {
   e.currentTarget.scrollLeft = 0;
   e.currentTarget.scrollTop = 0;
 };
+
+/** Over the city's pane until its first picture is drawn, so the lawn under it is not seen alone. */
+const CityOpening = () => (
+  <div className="absolute inset-0 z-30 flex items-center justify-center bg-bg text-muted">
+    <Spinner size={24} label="Opening Town" />
+  </div>
+);
 
 /** The lawn under the city's picture: it goes first. */
 function LawnUnder({
@@ -265,6 +273,8 @@ export function CityView({
   const others = useByHq(city, drawn.stops);
   const evening = useEvening();
   const lawn = lawnAt(evening, EVENING_OUT);
+  // The lawn is all there is to see till the city's first picture is drawn: a turning mark covers it, not a green flash.
+  const [shown, setShown] = useState(false);
   if (pw === 0) return <div ref={setPane} className="min-h-0 flex-1" />;
   /** What arriving before a building does: its door opens and the founder goes in; at the building site, the form that adds a team. */
   const arrive = (d: Door) => {
@@ -322,7 +332,9 @@ export function CityView({
         others={others}
         above={arranging}
         onAbove={setUp}
+        onShown={() => setShown(true)}
       />
+      {!shown && <CityOpening />}
       {!arranging && (
         <Placed camera={camera} from={from}>
           <svg

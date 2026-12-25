@@ -24,6 +24,7 @@ export function CityCanvas({
   others,
   above,
   onAbove,
+  onShown,
 }: {
   town: Town;
   drawn: Drawn;
@@ -39,13 +40,16 @@ export function CityCanvas({
   above: boolean;
   /** The camera is all the way up and still, with where the picture sits; null while it is not. */
   onAbove: (up: Rise | null) => void;
+  /** The first picture of the city is on the canvas. */
+  onShown: () => void;
 }) {
   const ref = useRef<HTMLCanvasElement>(null);
+  const shown = useEffectEvent(() => onShown());
   const [gl, setGl] = useState<CityGL | null>(null);
   // A graphics context the page took away is not given back: a new canvas gets a new one.
   const [life, setLife] = useState(0);
   useLayoutEffect(() => {
-    const made = ref.current && cityGLOf(ref.current, () => setLife((n) => n + 1));
+    const made = ref.current && cityGLOf(ref.current, () => setLife((n) => n + 1), shown);
     setGl(made);
     return () => made?.dispose();
   }, [life]);

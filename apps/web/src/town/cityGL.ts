@@ -56,8 +56,9 @@ type Built = {
   pitch: number | null;
 };
 
-/** The city on `canvas`; `lost` hears when the page takes its graphics context away, after which it draws nothing. */
-export function cityGLOf(canvas: HTMLCanvasElement, lost: () => void) {
+/** The city on `canvas`; `lost` hears when the page takes its graphics context away, after which it draws nothing; `shown` hears once,
+ *  when the first picture of the city is on the canvas. */
+export function cityGLOf(canvas: HTMLCanvasElement, lost: () => void, shown: () => void) {
   const renderer = rendererOf(1, 1, canvas);
   // three.js only draws the city into textures, which take it unconverted.
   renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
@@ -87,7 +88,7 @@ export function cityGLOf(canvas: HTMLCanvasElement, lost: () => void) {
     renderer.resetState();
     return { town, live, flags, s, view: null, eye: null, swing: null, evening: null, pitch: null };
   };
-  let [frame, gone, passes] = [0, false, false];
+  let [frame, gone, passes, seen] = [0, false, false, false];
   const onLost = () => {
     gone = true;
     lost();
@@ -147,6 +148,10 @@ export function cityGLOf(canvas: HTMLCanvasElement, lost: () => void) {
       [b.eye, b.swing, b.pitch] = [at, swing, pitch];
     }
     if (paint(b, look as CityLook)) schedule();
+    if (!seen) {
+      seen = true;
+      shown();
+    }
   }
   const drawSoon = soonOf(draw, () => gone);
   function schedule() {
