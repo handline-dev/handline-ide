@@ -2,7 +2,7 @@
 import { RpcError, type HangPlace, type Proposal } from '@handline/client';
 import { useState } from 'react';
 import { classify, isSettled, sentence } from '#src/errors.ts';
-import { useData } from '#src/provider.ts';
+import { useData } from '#src/data-context.ts';
 import { useProposals } from '#src/read.ts';
 import { usePending, useWrite } from '#src/write.ts';
 

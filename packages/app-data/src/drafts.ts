@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react';
 import { port } from '#src/port.ts';
-import { useData } from '#src/provider.ts';
+import { useData } from '#src/data-context.ts';
 
 const STORAGE = 'cluster-drafts';
 const draftKey = (daemon: string, box: string) => JSON.stringify([daemon, box]);

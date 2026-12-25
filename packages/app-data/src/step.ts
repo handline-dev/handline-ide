@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useStore } from '@handline/app-react';
 import type { TranscriptItem } from '@handline/client';
 import { useOrLost } from '#src/lost.ts';
-import { useData, useServes } from '#src/provider.ts';
+import { useData, useServes } from '#src/data-context.ts';
 import { keyOf } from '#src/reads.ts';
 
 /** The step whole while `open`, cached by its id; read again, showing the last answer meanwhile, once its item says it stopped or got output. */

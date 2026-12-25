@@ -17,17 +17,7 @@ export const MAX_PER_MESSAGE = 20;
 export const atMost = (what: 'files' | 'images'): string => `${MAX_PER_MESSAGE} ${what} at most`;
 export const IMAGE_TYPES: Attachment['mime'][] = ['image/png', 'image/jpeg', 'image/gif', 'image/webp'];
 
-const known = new Map<string, Attachment>();
-/** An uploaded image remembered by id, so the row a send shows at once can draw it before the daemon's own arrives. */
-export const rememberAttachment = (a: Attachment) => void known.set(a.id, a);
-export const forgetAttachment = (id: string) => void known.delete(id);
-/** Taken once, by the row a send shows: the daemon's own row carries the images from then on. */
-export const knownAttachments = (ids: string[] = []): Attachment[] =>
-  ids.flatMap((id) => {
-    const a = known.get(id);
-    known.delete(id);
-    return a ?? [];
-  });
+export { rememberAttachment, forgetAttachment, knownAttachments } from '#src/attachment-memory.ts';
 
 type Call = (method: string, params: Record<string, unknown>) => Promise<unknown>;
 type Mime = Attachment['mime'];

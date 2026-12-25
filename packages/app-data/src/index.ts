@@ -6,6 +6,7 @@ export * from '#src/last-read.ts';
 export * from '#src/step.ts';
 export * from '#src/errors.ts';
 export * from '#src/provider.ts';
+export { useData, useFeed, useServes } from '#src/data-context.ts';
 export * from '#src/read.ts';
 export * from '#src/reads.ts';
 export * from '#src/send-ops.ts';

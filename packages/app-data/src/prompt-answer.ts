@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { promptChoices, splitCancel } from '@handline/app-core/shared';
 import { useSelector } from '@handline/app-react';
 import type { CallParams, Prompt, PromptOption } from '@handline/client';
-import { useData } from '#src/provider.ts';
+import { useData } from '#src/data-context.ts';
 import { useNameOf } from '#src/read.ts';
 import { noteSettled, settledOf, useSettled } from '#src/settled.ts';
 import { useAnswered, usePending, useWrite } from '#src/write.ts';

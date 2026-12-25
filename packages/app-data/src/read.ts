@@ -5,7 +5,7 @@ import { EMPTY_DIRECTORY, nameOf, ownerOf, type Directory } from '@handline/app-
 import { useMe, useStore } from '@handline/app-react';
 import type { CallParams, InboxItem, Methods } from '@handline/client';
 import { useOrLost } from '#src/lost.ts';
-import { useData, useFeed, useServes } from '#src/provider.ts';
+import { useData, useFeed, useServes } from '#src/data-context.ts';
 import { keyOf, qk, reads, type ReadMethod, type ReadSpec } from '#src/reads.ts';
 import { useReading } from '#src/reading.ts';
 import { inWorkspaceOrder } from '#src/workspace-order.ts';

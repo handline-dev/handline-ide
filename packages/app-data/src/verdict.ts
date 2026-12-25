@@ -1,5 +1,5 @@
 import { useMutation, useMutationState, useQueryClient } from '@tanstack/react-query';
-import { useData } from '#src/provider.ts';
+import { useData } from '#src/data-context.ts';
 import { qk } from '#src/reads.ts';
 import { noteSettled, settledOf, useSettled } from '#src/settled.ts';
 import { useWrite } from '#src/write.ts';

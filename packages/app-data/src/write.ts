@@ -5,7 +5,7 @@ import { useMutation, useMutationState, useQueryClient, type QueryClient } from 
 import { useStore } from '@handline/app-react';
 import type { AgentDetail, AgentView, CallParams, MethodName, Methods } from '@handline/client';
 import { provisionalId, replace } from '#src/cache.ts';
-import { useData } from '#src/provider.ts';
+import { useData } from '#src/data-context.ts';
 import { qk, reads, type Key, type NOT_QUERIES, type ReadMethod } from '#src/reads.ts';
 import { AT_ONCE, NOT_FOR_STRUCTURED, type NOT_FROM_UI, type PAIRING } from '#src/write-lists.ts';
 import { writes } from '#src/writes.ts';

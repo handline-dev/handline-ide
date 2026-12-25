@@ -4,7 +4,7 @@ import { useCallback, useMemo, useSyncExternalStore } from 'react';
 import { replaceEqualDeep, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import type { CallParams, Methods } from '@handline/client';
 import { officeVersionAhead } from '#src/office-version.ts';
-import { useData } from '#src/provider.ts';
+import { useData } from '#src/data-context.ts';
 import { writeKey } from '#src/write-spec.ts';
 import { useWrite } from '#src/write.ts';
 

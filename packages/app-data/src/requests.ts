@@ -3,7 +3,7 @@ import { noNeeds, runOutcome, type ByNeed, type RunOutcome } from '@handline/app
 import { verdictWord } from '@handline/app-core/tasks';
 import type { LaterAt } from '@handline/app-core/shared';
 import type { Proposal, RequestsDecision, RequestsViewRow } from '@handline/client';
-import { useFeed } from '#src/provider.ts';
+import { useFeed } from '#src/data-context.ts';
 import { useRead } from '#src/read.ts';
 import { sharedValue } from '#src/shared-value.ts';
 import { usePendingVerdicts, type PendingVerdict } from '#src/verdict.ts';

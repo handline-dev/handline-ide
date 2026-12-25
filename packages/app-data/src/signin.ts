@@ -7,7 +7,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import { saidNo, why } from '#src/errors.ts';
 import { port } from '#src/port.ts';
-import { useData } from '#src/provider.ts';
+import { useData } from '#src/data-context.ts';
 import { useRead } from '#src/read.ts';
 import { keyOf } from '#src/reads.ts';
 import { useWrite } from '#src/write.ts';

@@ -1,7 +1,7 @@
 // An attached picture for an app with no Blob URLs: attachments.ts keeps object URLs, which React Native does not have.
 import { useQuery } from '@tanstack/react-query';
 import { useStore } from '@handline/app-react';
-import { useData } from '#src/provider.ts';
+import { useData } from '#src/data-context.ts';
 
 /** The attachment's small copy as a data URI. */
 export function useThumbnailUri(id: string) {

@@ -17,7 +17,7 @@ import type { ChatMessage, Task, TranscriptItem, Working } from '@handline/clien
 import { mapChat, NOT_WORKING, withTasks, type ChatPage, type ChatPages } from '#src/chat-events.ts';
 import { edit } from '#src/cache.ts';
 import { useOrLost } from '#src/lost.ts';
-import { useData, useFeed, useServes } from '#src/provider.ts';
+import { useData, useFeed, useServes } from '#src/data-context.ts';
 import { qk } from '#src/reads.ts';
 import { rememberAttachment } from '#src/attachments.ts';
 import {

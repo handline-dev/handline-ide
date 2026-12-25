@@ -1,19 +1,14 @@
 // The data layer's root: the query client, which daemon the keys belong to, and the event bridge that keeps the cache current.
-import { createContext, createElement, useContext, useEffect, useState, type ReactNode } from 'react';
+import { createElement, useEffect, useState, type ReactNode } from 'react';
 import { focusManager, QueryClient, QueryClientProvider, useQueryClient, type Query } from '@tanstack/react-query';
-import { useSelected, useStore } from '@handline/app-react';
-import type { Topic } from '@handline/client';
+import { useStore } from '@handline/app-react';
 import { createBridge, resume, resync } from '#src/bridge.ts';
 import { placesHeld } from '#src/chat.ts';
+import { DataContext } from '#src/data-context.ts';
 import { DirectoryScope } from '#src/read.ts';
 import { port } from '#src/port.ts';
 import { retryDelay, retryRead } from '#src/errors.ts';
 import { drainAttachmentDiscards } from '#src/attachment-drafts/discard.ts';
-
-interface Data {
-  daemon: string;
-}
-const DataContext = createContext<Data | null>(null);
 
 /** `networkMode: 'always'`: the connection is to a daemon, not the internet, and the client waits for `open` and sends a pending call again
  * after a reconnect itself. A write is never retried here; that would double the client's own resend. */
@@ -103,25 +98,3 @@ export function DataScope(props: { daemonId: string; client: QueryClient; childr
 
 /** The query cache of the daemon this subtree reads, to scope another subtree to it again. */
 export const useQueries = () => useQueryClient();
-
-export function useData(): Data {
-  const data = useContext(DataContext);
-  if (!data) throw new Error('useData needs a DataProvider above it');
-  return data;
-}
-
-/** Whether a view may read or write `method` now: the connection is open and the daemon lists the method for this caller. */
-export function useServes(method: string): { served: boolean; open: boolean } {
-  // Until hello has told us what the daemon lists, a view is loading, not "not served".
-  const served = useSelected((s) => s.served.size === 0 || s.can(method));
-  const open = useSelected((s) => s.conn === 'open');
-  return { served, open };
-}
-
-/** Streams a topic's events while a view that needs it is mounted (the client keeps a topic once asked for). */
-export function useFeed(topic: Topic | undefined, on = true): void {
-  const store = useStore();
-  useEffect(() => {
-    if (topic && on) void store.client.subscribe([topic]).catch(() => {});
-  }, [store, topic, on]);
-}

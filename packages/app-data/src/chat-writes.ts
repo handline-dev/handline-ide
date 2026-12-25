@@ -1,7 +1,7 @@
 // The chat writes as cache edits. A send shows its row at once and, if refused, keeps it as `failed` with its text, so nothing typed is lost;
 // a refused one is put back.
 import type { ChatMessage, Receipt } from '@handline/client';
-import { knownAttachments, rememberAttachment } from '#src/attachments.ts';
+import { knownAttachments, rememberAttachment } from '#src/attachment-memory.ts';
 import { isCommandLine } from '@handline/app-core/shared';
 import { classify, sentence } from '#src/errors.ts';
 import { edit, type Ctx } from '#src/cache.ts';

@@ -3,7 +3,7 @@ import { useRef } from 'react';
 import { addPin, movePin, navOf, toggleIn, togglePin } from '@handline/app-core/shared';
 import { useQueryClient } from '@tanstack/react-query';
 import type { NavPrefs, NavPrefsChanges, Prefs } from '@handline/client';
-import { useData } from '#src/provider.ts';
+import { useData } from '#src/data-context.ts';
 import { usePrefs } from '#src/read.ts';
 import { qk } from '#src/reads.ts';
 import { useWrite } from '#src/write.ts';

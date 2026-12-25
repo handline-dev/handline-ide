@@ -1,5 +1,5 @@
 import { useStore } from '@handline/app-react';
-import { useData } from '#src/provider.ts';
+import { useData } from '#src/data-context.ts';
 import { dropKept, keptDraft, setKeptDraft, type DraftKey } from '#src/kept-files.ts';
 import { newOperationId } from '#src/send-ops.ts';
 import { discardDrafts } from '#src/attachment-drafts/discard.ts';

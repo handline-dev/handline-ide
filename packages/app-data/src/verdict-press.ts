@@ -2,7 +2,7 @@
 import { verdictWord } from '@handline/app-core/tasks';
 import type { TaskDetail } from '@handline/client';
 import { isRefused } from '#src/errors.ts';
-import { useData } from '#src/provider.ts';
+import { useData } from '#src/data-context.ts';
 import { undoable } from '#src/undo.ts';
 import { useVerdict } from '#src/verdict.ts';
 

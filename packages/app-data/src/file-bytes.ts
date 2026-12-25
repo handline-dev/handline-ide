@@ -7,7 +7,7 @@ import { unbase64 } from '#src/attachments.ts';
 import { classify } from '#src/errors.ts';
 import { port, type FileData } from '#src/port.ts';
 import { useOrLost } from '#src/lost.ts';
-import { useData, useServes } from '#src/provider.ts';
+import { useData, useServes } from '#src/data-context.ts';
 
 /** A file by its path: `agent` is whose worktree a relative path is in, null for an absolute or ~/ one opened from nowhere of an agent's. */
 export type FileRef = { agent: string | null; path: string };
