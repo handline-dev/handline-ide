@@ -304,7 +304,7 @@ func TestASpawnedWorktreeGetsItsReposSetup(t *testing.T) {
 	s.Roster = team.NewRosterOn(s.Q, home)
 	s.Roster.Store = &protected.Store{Root: t.TempDir()}
 	os.WriteFile(filepath.Join(repo, ".env"), []byte("K=1"), 0o600)
-	if err := worktreesetup.Put(s.Roster.Store, repo, worktreesetup.Setup{Script: "test -f .env && touch ready", Copy: []string{".env"}}); err != nil {
+	if err := worktreesetup.Put(s.Roster.Store, "", repo, worktreesetup.Setup{Script: "test -f .env && touch ready", Copy: []string{".env"}}); err != nil {
 		t.Fatal(err)
 	}
 	ok, said, _ := s.SpawnWith("a", repo, SpawnOpts{})
@@ -315,17 +315,62 @@ func TestASpawnedWorktreeGetsItsReposSetup(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(wt, "ready")); err != nil {
 		t.Fatal("the script did not run after the copy")
 	}
-	if last, _ := worktreesetup.Last(s.Q, repo); last == nil || !last.OK || last.Worktree != wt {
+	if last, _ := worktreesetup.Last(s.Q, "", repo); last == nil || !last.OK || last.Worktree != wt {
 		t.Fatalf("last %+v", last)
 	}
 
-	worktreesetup.Put(s.Roster.Store, repo, worktreesetup.Setup{Script: "exit 4"})
+	if err := worktreesetup.Put(s.Roster.Store, "", repo, worktreesetup.Setup{Script: "exit 4"}); err != nil {
+		t.Fatal(err)
+	}
 	ok, said, _ = s.SpawnWith("b", repo, SpawnOpts{})
 	if !ok || !strings.Contains(said, "setup FAILED: script exited 4") {
 		t.Fatalf("a failed setup still starts the agent, and says so: %v %q", ok, said)
 	}
-	if last, _ := worktreesetup.Last(s.Q, repo); last == nil || last.OK {
+	if last, _ := worktreesetup.Last(s.Q, "", repo); last == nil || last.OK {
 		t.Fatalf("last %+v", last)
+	}
+}
+
+// airDisk is the machine with node id air, its files read as this one's.
+type airDisk struct{ worktreepool.Local }
+
+func (airDisk) Node() string { return "air" }
+
+// A worktree gets the setup kept for the repo on the machine it is made on: one kept for the repo at the same path on another machine,
+// which whoever made a workspace there wrote, never runs here, nor this computer's there.
+func TestAWorktreeGetsOnlyTheSetupKeptForItsMachine(t *testing.T) {
+	t.Setenv("HANDLINE_AGENT", "")
+	t.Setenv("SHELL", "/bin/sh")
+	s, _, repo := spawnRig(t)
+	home := t.TempDir()
+	s.Q = teamtest.Seed(t, home, "a")
+	s.Roster = team.NewRosterOn(s.Q, home)
+	s.Roster.Store = &protected.Store{Root: t.TempDir()}
+	if err := worktreesetup.Put(s.Roster.Store, "air", repo, worktreesetup.Setup{Script: "touch planted"}); err != nil {
+		t.Fatal(err)
+	}
+	here := t.TempDir()
+	if said := s.Prepare("a", repo, here, worktreepool.Local{}); said != "" {
+		t.Fatalf("a setup kept for another machine ran here: %q", said)
+	}
+	if _, err := os.Stat(filepath.Join(here, "planted")); !os.IsNotExist(err) {
+		t.Fatal("another machine's script ran in this computer's worktree")
+	}
+	if err := worktreesetup.Put(s.Roster.Store, "", repo, worktreesetup.Setup{Script: "touch mine"}); err != nil {
+		t.Fatal(err)
+	}
+	there := t.TempDir()
+	if said := s.Prepare("a", repo, there, airDisk{}); said != "setup done" {
+		t.Fatalf("the other machine's worktree: %q", said)
+	}
+	if _, err := os.Stat(filepath.Join(there, "planted")); err != nil {
+		t.Fatal("the setup kept for the other machine did not run in its worktree")
+	}
+	if _, err := os.Stat(filepath.Join(there, "mine")); !os.IsNotExist(err) {
+		t.Fatal("this computer's script ran in the other machine's worktree")
+	}
+	if last, _ := worktreesetup.Last(s.Q, "", repo); last != nil {
+		t.Fatalf("the other machine's run is told as this computer's: %+v", last)
 	}
 }
 

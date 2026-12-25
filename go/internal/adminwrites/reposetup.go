@@ -11,7 +11,8 @@ import (
 	"github.com/handline/handline/go/scheduler/worktreesetup"
 )
 
-// repo.set: a repo's worktree setup, what every worktree the daemon makes for it gets. An omitted field is kept, null clears it.
+// repo.set: the worktree setup of a repo on this computer, what every worktree the daemon makes for it here gets. An omitted field is
+// kept, null clears it.
 func (e *Env) repoSet(c *rpc.Conn, p map[string]any) (any, error) {
 	path, _ := p["path"].(string)
 	known := false
@@ -22,7 +23,7 @@ func (e *Env) repoSet(c *rpc.Conn, p map[string]any) (any, error) {
 		return nil, notFound("repo", path, fmt.Sprintf("%q is no repo an agent works in (repos.list)", path))
 	}
 	st := protected.New(e.Home)
-	s := worktreesetup.Get(st, path)
+	s := worktreesetup.Get(st, "", path)
 	var said []string
 	if v, in := p["script"]; in {
 		script, ok := v.(string)
@@ -50,7 +51,7 @@ func (e *Env) repoSet(c *rpc.Conn, p map[string]any) (any, error) {
 	if len(said) == 0 {
 		return nil, rpc.BadParam("name script or copy", "script")
 	}
-	if err := worktreesetup.Put(st, path, s); err != nil {
+	if err := worktreesetup.Put(st, "", path, s); err != nil {
 		var fe *worktreesetup.FieldError
 		if errors.As(err, &fe) {
 			return nil, rpc.BadParam(fe.Msg, fe.Field)

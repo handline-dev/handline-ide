@@ -395,11 +395,11 @@ func TestWorkspaceCreateKeepsItsFoldersAndTheirSetupsBeforeTheLeadStarts(t *test
 		t.Errorf("the workspace's folders as the lead starts: %v %v", fs, err)
 	}
 	st := protected.New(r.e.Home)
-	if got := worktreesetup.Get(st, repos[0]); got.Script != "pnpm install" {
+	if got := worktreesetup.Get(st, "", repos[0]); got.Script != "pnpm install" {
 		t.Errorf("the first folder's setup: %+v", got)
 	}
 	wt := t.TempDir() // the lead's first worktree in the third folder, set up as a spawn sets one up
-	worktreesetup.Run(repos[2], wt, worktreesetup.Get(st, repos[2]), time.Now(), time.Minute)
+	worktreesetup.Run(repos[2], wt, worktreesetup.Get(st, "", repos[2]), time.Now(), time.Minute)
 	if b, err := os.ReadFile(filepath.Join(wt, ".env")); err != nil || string(b) != "KEY=1\n" {
 		t.Errorf("the lead's worktree gets the copy: %q %v", b, err)
 	}

@@ -138,7 +138,7 @@ func (e *Env) workspaceCreate(c *rpc.Conn, params map[string]any) (any, error) {
 			return err
 		}
 		registered.Store(true)
-		if err := e.keepFolders(ws, extra, setups); err != nil {
+		if err := e.keepFolders(ws, machine, extra, setups); err != nil {
 			return fmt.Errorf("workspace %s was made, but it was not started: %w", name, err)
 		}
 		if err := e.leadTexts(name, texts, by); err != nil {

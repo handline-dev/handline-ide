@@ -97,7 +97,7 @@ func TestReposRecentServesTheUsersHomeLessTheKnownRepos(t *testing.T) {
 	mine := filepath.Join(home, "mine")
 	fakeRepo(t, mine, at, at)
 	saved := worktreesetup.Setup{Script: "make deps", Copy: []string{}}
-	if err := worktreesetup.Put(protected.New(e.Home), mine, saved); err != nil {
+	if err := worktreesetup.Put(protected.New(e.Home), "", mine, saved); err != nil {
 		t.Fatal(err)
 	}
 	known := filepath.Join(home, "taken")

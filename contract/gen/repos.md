@@ -37,7 +37,7 @@ One folder's Claude Code chats, newest first, at most 50, for the person to pick
 
 ### `repo.set`
 
-Set a repo's worktree setup (Repo.setup): the files copied into each new worktree and the script run there. Owner only. An omitted field is kept, null or empty clears it; naming neither is bad_request. Takes effect for worktrees made after it, never one already made. Kept in the protected store, which no agent can write.
+Set the worktree setup (Repo.setup) of a repo on this machine: the files copied into each new worktree and the script run there. Owner only. An omitted field is kept, null or empty clears it; naming neither is bad_request. Takes effect for worktrees made after it, never one already made. Kept in the protected store, which no agent can write.
 
 ### `folder.clone`
 

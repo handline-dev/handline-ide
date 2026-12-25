@@ -47,7 +47,7 @@ func (e *Env) reposRecent(_ *rpc.Conn, _ map[string]any) (any, error) {
 	out := []any{}
 	picked := 0
 	row := func(f sessionFolder) {
-		setup, saved := worktreesetup.Get(st, f.path), true
+		setup, saved := worktreesetup.Get(st, "", f.path), true
 		if setup.Empty() {
 			setup, saved = worktreesetup.Propose(f.path), false
 		}

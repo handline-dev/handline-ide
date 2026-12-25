@@ -86,6 +86,8 @@ func (d disk) MkdirAll(dir string) error {
 	return err
 }
 
+func (d disk) Node() string { return d.node }
+
 func (d disk) Running(pid int, started int64) bool {
 	got, err := d.call("runner.running", map[string]any{"pid": pid, "started": started}, CallWait)
 	if err != nil {

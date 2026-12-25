@@ -540,7 +540,7 @@ export interface TeamMethods {
   folder?: string;
   /** The workspace's other folders, in order, added as workspace.set add_folder adds one: each an absolute path (~ is the home folder), kept as the top of its git checkout or the plain folder itself, not made one. One that is not a folder is not_found, what folder; one that is, holds or sits in folder or another of folders is bad_request, field folders. They are added inside the operation, before the lead starts, so its session has them from the first. */
   folders?: string[];
-  /** A folder's worktree setup (repo.set's script and copy), keyed by its path: folder or one of folders, as given or as kept; any other key, or a value of the wrong shape, is bad_request, field setups. Kept inside the operation before the lead starts, so its first worktree gets it. Two keys for one folder, or a setup repo.set would refuse, is bad_request, field setups, naming the folder, before any operation starts. */
+  /** A folder's worktree setup (repo.set's script and copy), keyed by its path: folder or one of folders, as given or as kept; any other key, or a value of the wrong shape, is bad_request, field setups. Kept inside the operation before the lead starts, so its first worktree gets it, and kept for the workspace's machine alone: a repo at the same path on another machine does not get it. Two keys for one folder, or a setup repo.set would refuse, is bad_request, field setups, naming the folder, before any operation starts. */
   setups?: { [key: string]: {
     /** RepoSetup.script; trimmed. */
     script?: string;

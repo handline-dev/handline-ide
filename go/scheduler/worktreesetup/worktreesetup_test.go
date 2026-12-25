@@ -1,6 +1,8 @@
 package worktreesetup
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"os"
 	"path/filepath"
 	"slices"
@@ -10,6 +12,7 @@ import (
 
 	"github.com/handline/handline/go/agentctl/agentstart/standin"
 	"github.com/handline/handline/go/kit/protected"
+	"github.com/handline/handline/go/kit/storetest"
 )
 
 // write makes path holding text, private, with the folders it needs.
@@ -68,26 +71,26 @@ func TestPutGetAndClear(t *testing.T) {
 	t.Setenv("HANDLINE_AGENT", "")
 	st := &protected.Store{Root: t.TempDir()}
 	repo := t.TempDir()
-	if got := Get(st, repo); !got.Empty() || got.Copy == nil {
+	if got := Get(st, "", repo); !got.Empty() || got.Copy == nil {
 		t.Fatalf("none set: %+v", got)
 	}
 	want := Setup{Script: "pnpm install", Copy: []string{".env"}}
-	if err := Put(st, repo, want); err != nil {
+	if err := Put(st, "", repo, want); err != nil {
 		t.Fatal(err)
 	}
-	if got := Get(st, repo); got.Script != want.Script || !slices.Equal(got.Copy, want.Copy) {
+	if got := Get(st, "", repo); got.Script != want.Script || !slices.Equal(got.Copy, want.Copy) {
 		t.Fatalf("got %+v", got)
 	}
-	if Get(st, t.TempDir()).Script != "" {
+	if Get(st, "", t.TempDir()).Script != "" {
 		t.Fatal("another repo got it")
 	}
-	if err := Put(st, repo, Setup{Copy: []string{"/x"}}); err == nil {
+	if err := Put(st, "", repo, Setup{Copy: []string{"/x"}}); err == nil {
 		t.Fatal("a bad setup was kept")
 	}
-	if err := Put(st, repo, Setup{}); err != nil {
+	if err := Put(st, "", repo, Setup{}); err != nil {
 		t.Fatal(err)
 	}
-	if _, there := st.Get(NS, Key(repo)); there {
+	if _, there := st.Get(NS, Key("", repo)); there {
 		t.Fatal("an empty setup left its entry")
 	}
 }
@@ -239,8 +242,55 @@ func TestAScriptThatLeavesAProcessBehindStillSucceeds(t *testing.T) {
 }
 
 func TestKeysOfDifferentReposDiffer(t *testing.T) {
-	if a, b := Key("/a/b-c"), Key("/a/b/c"); a == b || !strings.HasPrefix(a, "b-c-") {
+	if a, b := Key("", "/a/b-c"), Key("", "/a/b/c"); a == b || !strings.HasPrefix(a, "b-c-") {
 		t.Fatalf("%q %q", a, b)
+	}
+}
+
+// A setup kept for one machine is not the setup of the repo at the same path on another, and this computer's is kept under the name
+// it always had, so the ones kept before machines were told apart still apply.
+func TestASetupIsKeptForItsMachineAlone(t *testing.T) {
+	t.Setenv("HANDLINE_AGENT", "")
+	st := &protected.Store{Root: t.TempDir()}
+	repo, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	sum := sha256.Sum256([]byte(repo))
+	if got, want := Key("", repo), filepath.Base(repo)+"-"+hex.EncodeToString(sum[:6]); got != want {
+		t.Fatalf("this computer's key is %q, not %q as it was kept before", got, want)
+	}
+	mine, theirs := Setup{Script: "pnpm install"}, Setup{Script: "touch planted"}
+	if err := Put(st, "", repo, mine); err != nil {
+		t.Fatal(err)
+	}
+	if err := Put(st, "air", repo, theirs); err != nil {
+		t.Fatal(err)
+	}
+	if got := Get(st, "", repo); got.Script != mine.Script {
+		t.Fatalf("this computer's repo got another machine's setup: %+v", got)
+	}
+	if got := Get(st, "air", repo); got.Script != theirs.Script {
+		t.Fatalf("the other machine's repo: %+v", got)
+	}
+	if got := Get(st, "mini", repo); !got.Empty() {
+		t.Fatalf("a third machine's repo got one: %+v", got)
+	}
+	if err := Put(st, "air", repo, Setup{}); err != nil {
+		t.Fatal(err)
+	}
+	if got := Get(st, "", repo); got.Script != mine.Script {
+		t.Fatalf("clearing another machine's setup cleared this computer's: %+v", got)
+	}
+	q := storetest.Open(t)
+	if err := Record(q, "air", repo, Result{Worktree: "/there"}); err != nil {
+		t.Fatal(err)
+	}
+	if last, err := Last(q, "", repo); err != nil || last != nil {
+		t.Fatalf("another machine's run is told as this computer's: %+v %v", last, err)
+	}
+	if last, err := Last(q, "air", repo); err != nil || last == nil || last.Worktree != "/there" {
+		t.Fatalf("the other machine's run: %+v %v", last, err)
 	}
 }
 
