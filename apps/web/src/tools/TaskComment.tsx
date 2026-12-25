@@ -23,7 +23,7 @@ import { namedUploads, type Hand } from '#src/tools/boxNote.ts';
 import { useAnswer } from '#src/tools/Verdict.tsx';
 import type { Attachments } from '#src/chat/attachments.tsx';
 import { Composer } from '#src/chat/Composer.tsx';
-import { WakeLine } from '#src/chat/agent/HoldBar.tsx';
+import { useHoldLine, WakeLine } from '#src/chat/agent/HoldBar.tsx';
 import type { Command } from '#src/chat/Suggest.tsx';
 import { AssignPicker } from '#src/tools/TaskFields.tsx';
 import { confirmAt } from '#src/ui/confirmAt.tsx';
@@ -151,6 +151,8 @@ export function CommentBox({
     .map((k) => `<@${k}>`)
     .join(' ');
   const served = useServes('task.comment.recipients').served;
+  // The line over the box takes its slot only while the holder wakes: an empty one would still cost the 8 px gap.
+  const waking = useHoldLine(t.to ?? '')?.act === 'waking';
   const told = useRead('task.comment.recipients', { task: t.id, text: named }, { enabled: served && !to, keepRows: true }).data?.recipients;
   // A seat reads as its agent, so an agent and its temp are one name here.
   const reach = [...new Set((!to && told ? told.map((r) => r.agent) : readers(to ?? t.to, sent, known)).map((k) => ownerOf(dir, k)))];
@@ -268,7 +270,7 @@ export function CommentBox({
             moded ? (
               modeRow
             ) : answering ? null : !picked ? (
-              t.to && <WakeLine agent={t.to} />
+              waking && t.to && <WakeLine agent={t.to} />
             ) : (
               <div role="status" className="flex min-w-0 items-center gap-1.5 text-xs text-muted">
                 <CornerDownRight size={14} className="shrink-0" />

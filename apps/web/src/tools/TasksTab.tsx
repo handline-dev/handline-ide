@@ -151,7 +151,7 @@ function Tasks({
             {(named ? NAMED : SHOWS.filter((x) => x.key !== 'all' || shared)).map((x) => (
               <Chip key={x.key} on={show === x.key} onClick={() => setShow(x.key)}>
                 {x.label}
-                {x.key === 'mine' && q?.data && here?.asked ? <span className="ml-1.5 text-accent">{mine}</span> : null}
+                {x.key === 'mine' && q?.data && here?.asked ? <span className="ml-1.5 text-accent tabular-nums">{mine}</span> : null}
               </Chip>
             ))}
             {agent && (

@@ -1,6 +1,8 @@
 import { markStarts } from '@handline/app-core/shared';
 import { useSuggest, type Command } from '#src/chat/Suggest.tsx';
 import { DropHint, DropOver } from '#src/ui/fileDrop.tsx';
+import { AnimatePresence } from 'framer-motion';
+import { Grow } from '#src/ui/Grow.tsx';
 import { ArrowUp, CornerDownLeft, Paperclip, Square, SquareTerminal, type LucideIcon } from 'lucide-react';
 import {
   useContext,
@@ -216,7 +218,7 @@ export function Composer({
       <DropHint shown={dropOver} />
       {!bash && suggest.menu}
       {/* Held to the box's width: a long line in it truncates instead of widening the page. */}
-      {above && <div className="min-w-0 overflow-hidden">{above}</div>}
+      <AboveSlot>{above}</AboveSlot>
       {attach.uploads.length + attach.folders.length + marked.length > 0 && (
         <div className="flex flex-wrap gap-2 pt-1">
           {marked.map((d, i) => (
@@ -333,5 +335,19 @@ function AttachButton({ onPick }: { onPick: Attachments['add'] }) {
       </button>
       <input ref={picker} type="file" multiple hidden onChange={picked} />
     </>
+  );
+}
+
+/** The strip over the message box: grows in when it arrives and out when it goes, so the chat moves with it. A node that draws
+ *  nothing (a falsy child) leaves no slot. Held to the box's width: a long line in it truncates instead of widening the page. */
+function AboveSlot({ children }: { children: ReactNode }) {
+  return (
+    <AnimatePresence initial={false}>
+      {children && (
+        <Grow key="above" className="min-w-0 overflow-hidden">
+          {children}
+        </Grow>
+      )}
+    </AnimatePresence>
   );
 }
