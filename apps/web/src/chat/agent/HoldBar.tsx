@@ -7,14 +7,12 @@ import { type Activity, activityOf } from '@handline/app-core/shared';
 import { holdLine, markActOf, restarting, waitsOf } from '#src/layout/agentList.ts';
 import { WaitsFoot } from '#src/chat/agent/WaitsList.tsx';
 import { useAskPins } from '#src/chat/agent/AskPins.tsx';
-import { useOpenable } from '#src/layout/openable.tsx';
 import { ActivityIcon } from '#src/ui/activityIcon.tsx';
 import { Dots } from '#src/chat/Dots.tsx';
 import { Linked } from '#src/ui/Markdown.tsx';
-import { SetGoingButton, useSetGoing } from '#src/chat/agent/SetGoing.tsx';
 
 /** Whether the agent's account needs a login: the card's Log in. One the daemon names (`needs_login`) has its own card over the message box. */
-function useNeedsLogin(a: Pick<AgentView, 'account' | 'needs_login'> | undefined, act: string | null) {
+export function useNeedsLogin(a: Pick<AgentView, 'account' | 'needs_login'> | undefined, act: string | null) {
   const accounts = useAccounts().data?.accounts;
   return act === 'error' && !a?.needs_login && accounts?.find((x) => x.name === a?.account)?.login_state === 'needs_login';
 }
@@ -33,7 +31,14 @@ export function useHoldLine(agent: string) {
   const act = a ? activityOf(a) : null;
   const login = useNeedsLogin(a, act);
   const asked = !!useAgentDetail(agent).data?.prompt; // the prompt card says it
-  const line = a && !restarting(a) && (act === 'waking' ? wakingLine(a, nameOf(agent)) : (loadLine(a) ?? holdLine(a) ?? jobsLine(a, act))); // a restart shows in the turn's row already
+  const line =
+    a &&
+    !restarting(a) &&
+    (a.status?.reason === 'retry'
+      ? null
+      : act === 'waking'
+        ? wakingLine(a, nameOf(agent))
+        : (loadLine(a) ?? holdLine(a) ?? jobsLine(a, act))); // a restart shows in the turn's row already
   const waits = a ? waitsOf(a) : null;
   const pinned = useAskPins(agent).length > 0;
   const asksLogin = login || !!a?.needs_login; // a card of its own
@@ -109,48 +114,6 @@ export function FootRow({
           {restart && <span className="min-w-0 truncate text-xs font-medium text-fg">{restart}</span>}
         </span>
       )}
-    </div>
-  );
-}
-
-/** At the chat's foot, beside the pause and prompt cards: a fault the daemon raised (or an account to log in to), why in full, and the
- * one button that gets the agent going. */
-export function HoldCard({ agent }: { agent: string }) {
-  const a = useAgents().data?.agents.find((x) => x.key === agent);
-  const terminal = useOpenable('shell');
-  const going = useSetGoing(agent);
-  // A switch offer is the switch card's (SwitchWait), drawn with its accounts; here it would show the same offer twice.
-  const need = a?.needs_you?.source === 'daemon' && a.needs_you.kind !== 'switch_offer' ? a.needs_you : null;
-  const act = a ? activityOf(a) : null;
-  const needsLogin = useNeedsLogin(a, act);
-  if (!a || !act || (!need && !needsLogin)) return null;
-  const button = going && going.go !== 'switch' && going.go !== 'wake' && (
-    <SetGoingButton agent={agent} going={going} terminal={terminal} />
-  );
-  return (
-    <div role="status" className="flex max-w-150 flex-col gap-3 rounded-lg border border-border p-3 text-sm">
-      <div className="flex gap-2.5">
-        <span className="mt-0.5 grid size-4 shrink-0 place-items-center">
-          <ActivityIcon act={act} />
-        </span>
-        <div className="flex min-w-0 flex-col gap-0.5 break-words">
-          <span className="font-medium">
-            <Linked text={need?.title ?? holdLine(a) ?? ''} />
-          </span>
-          {need?.text && (
-            <span className="text-muted">
-              <Linked text={need.text} />
-            </span>
-          )}
-          {need?.detail && (
-            <details className="mt-1 text-xs text-muted">
-              <summary className="w-fit cursor-pointer rounded-sm hover:text-fg">Details</summary>
-              <pre className="mt-1 font-mono [overflow-wrap:anywhere] whitespace-pre-wrap">{need.detail}</pre>
-            </details>
-          )}
-        </div>
-      </div>
-      {button && <div className="flex justify-end">{button}</div>}
     </div>
   );
 }

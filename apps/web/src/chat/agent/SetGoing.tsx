@@ -2,8 +2,8 @@
 import { setGoingOf, type SetGoing } from '@handline/app-core/agents';
 import { roomRows } from '@handline/app-core/usage';
 import { useAccounts, useAccountsThere, useAgents, usePending, useUnstall, useWrite } from '@handline/app-data';
-import { AlarmClock, ArrowRightLeft, RotateCw } from 'lucide-react';
-import type { ComponentProps } from 'react';
+import { AlarmClock, ArrowRightLeft, LogIn, RotateCw, SquareTerminal } from 'lucide-react';
+import type { ComponentProps, ReactNode } from 'react';
 import { activityOf } from '@handline/app-core/shared';
 import { useLost } from '#src/connection/lost.ts';
 import { openSettings } from '#src/settings/open.ts';
@@ -35,10 +35,13 @@ export function SetGoingButton({
   agent,
   going: { go, account, room },
   terminal,
+  primary = false,
 }: {
   agent: string;
   going: Going;
   terminal: ComponentProps<typeof Button>;
+  /** The button in its filled look, for the one thing a modal asks. */
+  primary?: boolean;
 }) {
   const label = useAccountLabel();
   const lost = useLost();
@@ -50,31 +53,39 @@ export function SetGoingButton({
   const unstalling = usePending('agent.unstall').some((w) => w.agent === agent);
   const starting = usePending('session.start').some((w) => w.agent === agent);
   const switching = usePending('agent.switch_now').some((w) => w.agent === agent);
+  const look = (icon: ReactNode) => (primary ? { variant: 'primary' as const, icon } : { icon });
   const call = (f: () => Promise<unknown>) => void f().catch((e: unknown) => toastFailed('Did not change', e));
   if (go === 'retry')
     return (
-      <Button busy={unstalling} disabled={lost} onClick={() => call(unstall)}>
-        <RotateCw size={14} />
+      <Button {...look(<RotateCw size={14} />)} busy={unstalling} disabled={lost} onClick={() => call(unstall)}>
         Try again
       </Button>
     );
   if (go === 'wake')
     return (
-      <Button busy={starting} disabled={lost} onClick={() => call(() => start.mutateAsync({ agent }))}>
-        <AlarmClock size={14} />
+      <Button {...look(<AlarmClock size={14} />)} busy={starting} disabled={lost} onClick={() => call(() => start.mutateAsync({ agent }))}>
         Wake
       </Button>
     );
   if (go === 'login')
-    return <Button onClick={() => openSettings({ section: 'accounts', account: a?.account ?? undefined })}>Log in</Button>;
-  if (go === 'terminal') return <Button {...terminal}>Open terminal</Button>;
+    return (
+      <Button {...look(<LogIn size={14} />)} onClick={() => openSettings({ section: 'accounts', account: a?.account ?? undefined })}>
+        Log in
+      </Button>
+    );
+  if (go === 'terminal')
+    return (
+      <Button {...look(<SquareTerminal size={14} />)} {...terminal}>
+        Open terminal
+      </Button>
+    );
   return (
     <Button
+      {...look(<ArrowRightLeft size={14} />)}
       busy={switching}
       disabled={lost}
       onClick={() => account && call(() => switchNow.mutateAsync({ agent, account, request_id: uuid() }))}
     >
-      <ArrowRightLeft size={14} />
       Use account {account && label(account)}
       {room !== null && ` · ${room}% left`}
     </Button>

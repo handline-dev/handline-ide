@@ -34,7 +34,8 @@ import { restarting } from '#src/layout/agentList.ts';
 import { ModelChip } from '#src/chat/agent/ModelChip.tsx';
 import { AgentSettingsButton } from '#src/chat/agent/AgentSettingsButton.tsx';
 import { StatusLine } from '#src/chat/agent/StatusLine.tsx';
-import { FootRow, HoldCard, useHoldLine } from '#src/chat/agent/HoldBar.tsx';
+import { StartLine } from '#src/chat/agent/StartLine.tsx';
+import { FootRow, useHoldLine } from '#src/chat/agent/HoldBar.tsx';
 import { AskPins } from '#src/chat/agent/AskPins.tsx';
 import { HeldCard } from '#src/chat/agent/HeldCard.tsx';
 import { PauseCard } from '#src/chat/PauseCard.tsx';
@@ -170,8 +171,6 @@ export function Chat({ agent }: { agent: string }) {
           loading
         )}
         <Page>
-          {/* Outside the stream's loading and failure, so its button is there whatever the chat shows. */}
-          <HoldCard agent={agent} />
           <SwitchWait agent={agent} />
           {row?.seat_wait && row.seat_wait !== 'no_account' ? (
             <SeatWait agent={row} wait={row.seat_wait} />
@@ -378,6 +377,7 @@ function Stream({
               unread={unread}
               cards={[
                 cards,
+                { at: view?.needs_you?.source === 'daemon' ? view.needs_you.since : null, node: <StartLine key="start" agent={agent} /> },
                 {
                   at: askedAt,
                   node: (
