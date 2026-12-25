@@ -580,9 +580,31 @@ func FounderPending(q Q, target string) ([]*Request, error) {
 		" AND state = 'queued' AND delivered_at IS NULL ORDER BY queue_order, id", target)
 }
 
-// RetireIfUndelivered moves a still-queued, undelivered request to a terminal state, atomically.
+// RetireIfUndelivered moves a still-queued, undelivered request to a terminal state, atomically. A notice is born landed, not queued:
+// a withdrawal of one that is still waiting (in no digest and in no delivery) is taken back the same way.
 func RetireIfUndelivered(q Q, rid int64, state, verdict string) (bool, error) {
-	return closeWhere(q, rid, state, verdict, " AND delivered_at IS NULL")
+	took, err := closeWhere(q, rid, state, verdict, " AND delivered_at IS NULL")
+	if took || err != nil || state != "withdrawn" {
+		return took, err
+	}
+	return withdrawUndeliveredNotice(q, rid, verdict)
+}
+
+func withdrawUndeliveredNotice(q Q, rid int64, verdict string) (bool, error) {
+	res, err := q.Exec("UPDATE requests SET state = 'withdrawn', state_at = ?, queue_order = NULL WHERE id = ? AND notice >= 1 AND state = 'landed' AND delivered_at IS NULL",
+		Now(), rid)
+	if err != nil {
+		return false, err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return false, nil
+	}
+	if verdict != "" {
+		if err := addReason(q, rid, verdict); err != nil {
+			return false, err
+		}
+	}
+	return true, RefreshSentOfRequest(q, rid)
 }
 
 // CloseIfQueued closes a request still open, delivered or not, atomically, keeping verdict as

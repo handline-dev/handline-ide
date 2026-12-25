@@ -3,7 +3,8 @@ package supervisor
 import (
 	"encoding/json"
 	"fmt"
-	"github.com/handline/handline/go/data/states/statestest"
+	"github.com/handline/handline/go/agentctl/verdict"
+	"github.com/handline/handline/go/data/team"
 	"os"
 	"path/filepath"
 	"strings"
@@ -352,27 +353,92 @@ func TestDigestTextCapsItsLines(t *testing.T) {
 	}
 }
 
-func TestStoppedAgentsAreToldToWhoeverWaitsOnThemOncePerSpell(t *testing.T) {
+// fatalNotices is how many "is FATAL" requests the board wrote to who, by state.
+func (r *rig) fatalNotices(who string) (total int) {
+	r.must(r.DB.QueryRow("SELECT COUNT(*) FROM requests WHERE target = ? AND requester = ? AND body LIKE '%is FATAL%'",
+		who, db.NoticeRequester).Scan(&total))
+	return total
+}
+
+func (r *rig) stoppedBob(kind string, tries int) {
+	for i := 0; i < tries; i++ {
+		_, _, err := db.Stop(r.DB, r.k("bob"), db.Cause{Kind: verdict.ParseStuckKind(kind), What: "starts failed 3 times"})
+		r.must(err)
+	}
+}
+
+func TestAStoppedAgentIsNoticedToWhoeverWaitsOnItOnlyOnceItNeedsAPersonAndOncePerSpell(t *testing.T) {
 	r := newRig(t)
 	r.agentUp(r.k("alice"))
 	r.agentUp(r.k("bob"))
-	r.newTask(r.k("bob"), r.k(("alice")), "bob's job")
-	r.must(statestest.Stalled(r.DB, r.k(("bob")), "start", "starts failed 3 times", nil))
+	r.newTask(r.k("bob"), r.k("alice"), "bob's job")
+	r.stoppedBob("start", verdict.MaxTries-1)
 	r.must(r.SweepStopped(r.clock))
-	if got := r.term.last(); !strings.Contains(r.named(got), "bob/lead is FATAL: 3 starts failed 3 times") {
-		t.Fatalf("%q", got)
+	if n := r.fatalNotices(r.k("alice")); n != 0 {
+		t.Fatalf("told while it still retries: %d", n)
 	}
-	r.term.typed = nil
+	r.stoppedBob("start", 1)
 	r.must(r.SweepStopped(r.clock + 1))
+	var notice int64
+	var said string
+	r.must(r.DB.QueryRow("SELECT notice, body FROM requests WHERE target = ? AND body LIKE '%is FATAL%'", r.k("alice")).Scan(&notice, &said))
+	if notice != 1 || !strings.Contains(said, "is FATAL: 3 starts failed 3 times") {
+		t.Fatalf("notice %d %q", notice, said)
+	}
 	if len(r.term.typed) != 0 {
+		t.Fatalf("a notice typed at once: %q", r.term.typed)
+	}
+	r.must(r.SweepStopped(r.clock + 2))
+	if n := r.fatalNotices(r.k("alice")); n != 1 {
 		t.Fatal("told twice in one spell")
 	}
-	db.SetAgentState(r.DB, r.k(("bob")), "IDLE", 0, "")
-	r.must(r.SweepStopped(r.clock + 2))
-	db.SetAgentState(r.DB, r.k(("bob")), "STALLED", 0, "gone wrong")
+	r.must(db.SetAgentState(r.DB, r.k("bob"), "IDLE", 0, ""))
 	r.must(r.SweepStopped(r.clock + 3))
-	if got := r.term.last(); !strings.Contains(r.named(got), "bob/lead is FATAL: gone wrong") {
-		t.Fatalf("a new spell is told afresh: %q", got)
+	if n := r.fatalNotices(r.k("alice")); n != 1 {
+		t.Fatalf("the notice is gone: %d", n)
+	}
+	r.stoppedBob("start", verdict.MaxTries)
+	r.must(r.SweepStopped(r.clock + 4))
+	if n := r.fatalNotices(r.k("alice")); n != 2 {
+		t.Fatalf("a new spell is told afresh: %d", n)
+	}
+}
+
+func TestAStopOnlyAPersonOrTheAccountEndsTellsNoOne(t *testing.T) {
+	r := newRig(t)
+	r.agentUp(r.k("alice"))
+	r.agentUp(r.k("bob"))
+	r.newTask(r.k("bob"), r.k("alice"), "bob's job")
+	r.stoppedBob("login", 1)
+	r.must(r.SweepStopped(r.clock))
+	if n := r.fatalNotices(r.k("alice")); n != 0 {
+		t.Fatalf("a login stop was told: %d", n)
+	}
+}
+
+func TestANoticeNotYetDeliveredIsTakenBackWhenTheAgentRunsAgainAndADeliveredOneIsLeft(t *testing.T) {
+	r := newRig(t)
+	r.agentUp(r.k("alice"))
+	r.agentUp(r.k("bob"))
+	r.newTask(r.k("bob"), r.k("alice"), "bob's job")
+	spell := func(how string, at int64) string {
+		r.stoppedBob("start", verdict.MaxTries)
+		r.must(r.SweepStopped(at))
+		if how == "delivered" {
+			_, err := r.DB.Exec("UPDATE requests SET delivered_at = 1 WHERE target = ? AND body LIKE '%is FATAL%' AND state = 'landed'", r.k("alice"))
+			r.must(err)
+		}
+		r.must(db.SetAgentState(r.DB, r.k("bob"), "IDLE", 0, ""))
+		r.must(r.SweepStopped(at + 1))
+		var state string
+		r.must(r.DB.QueryRow("SELECT state FROM requests WHERE target = ? AND body LIKE '%is FATAL%' ORDER BY id DESC LIMIT 1", r.k("alice")).Scan(&state))
+		return state
+	}
+	if state := spell("undelivered", r.clock); state != "withdrawn" {
+		t.Fatalf("an undelivered notice is %q", state)
+	}
+	if state := spell("delivered", r.clock+10); state != "landed" {
+		t.Fatalf("a delivered notice was taken back: %q", state)
 	}
 }
 
@@ -566,5 +632,22 @@ func TestASayTheWakePromptCarriesLandsOnceItsTranscriptShowsIt(t *testing.T) {
 	r.must(r.LandingSweep(r.DB, r.k("bob")))
 	if row, _ := db.GetRequest(r.DB, rid); row.State != db.Landed || !row.LandedAt.Valid {
 		t.Fatalf("%+v", row)
+	}
+}
+
+func TestAStoppedTempWithNoWorkIsNoticedToTheAgentItWasHiredFrom(t *testing.T) {
+	r := newRig(t)
+	r.agentUp(r.k("alice"))
+	seat, err := team.NewSeat(r.DB, r.k("alice"), r.clock)
+	r.must(err)
+	r.agentUp(seat)
+	r.must(db.SetAgentState(r.DB, seat, "IDLE", 0, ""))
+	for i := 0; i < verdict.MaxTries; i++ {
+		_, _, err := db.Stop(r.DB, seat, db.Cause{Kind: verdict.StuckStart, What: "starts failed 3 times"})
+		r.must(err)
+	}
+	r.must(r.SweepStopped(r.clock))
+	if n := r.fatalNotices(r.k("alice")); n != 1 {
+		t.Fatalf("the parent is not noticed: %d", n)
 	}
 }

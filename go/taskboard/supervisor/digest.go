@@ -3,14 +3,17 @@ package supervisor
 import (
 	"fmt"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
 
+	"github.com/handline/handline/go/agentctl/verdict"
 	"github.com/handline/handline/go/kit/addr"
 
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/states"
+	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/kit/actor"
 	"github.com/handline/handline/go/kit/textsafe"
 	"github.com/handline/handline/go/taskboard/attachments"
@@ -23,9 +26,12 @@ import (
 // prompt, if it has worked since they landed: an idle agent is not woken (a turn rereads its whole conversation), nor a closed one. A
 // notice that asks it to act (db.NoticeAsks: a held task's time box, a blocker) is typed at its prompt either way.
 
-// What goes wrong is not information. A task that ends FAIL, blocked or FATAL, and an agent the daemon finds FATAL or blocked, are told to the
-// agents waiting on them at once, as their own message, not held for a digest. Both are read as levels from the database each tick. So is a
-// done that leaves its assignee with nothing it can start: its reporter is told at once (tellAssigneeIdle).
+// What goes wrong is not information. A task that ends FAIL, blocked or FATAL is told to the agents waiting on it at once, as their own
+// message, not held for a digest. An agent the daemon finds stopped is the exception: it is told only once its stop needs a person (not
+// while it still reads "Retrying (n/3)", and not for a stop only a person or the account ends, which reaches the owner through its own
+// card), and as a notice that wakes no one; the notice is taken back if the agent runs again before it was delivered. All are read as
+// levels from the database each tick. So is a done that leaves its assignee with nothing it can start: its reporter is told at once
+// (tellAssigneeIdle).
 
 const (
 	DigestMaxLines = 20
@@ -212,14 +218,11 @@ func (e *Env) waitingOn(q db.Q, agent string) []string {
 	return out
 }
 
-func (e *Env) tellWaiting(q db.Q, agent, text, reason string) {
-	for _, who := range e.waitingOn(q, agent) {
-		e.tellNowSay(q, who, text, reason)
-		e.log("  %s: told at once that %s %s", who, agent, reason)
-	}
-}
+// stoppedTolds is the cursor under which the notice request rid, about agent's stop, is kept so the spell's end can take it back.
+func stoppedTolds(agent string) string { return "stopped_told:notice:" + agent + ":" }
 
-// SweepStopped: an agent that is FATAL is told once per spell to whoever waits on it; the mark ends with the spell.
+// SweepStopped: an agent whose stop needs a person is told once per spell, as a notice, to whoever waits on it; the mark ends with the
+// spell, and a notice not yet delivered by then is taken back.
 func (e *Env) SweepStopped(now int64) (err error) {
 	defer Catch(&err)
 	q := db.Q(e.DB)
@@ -236,18 +239,48 @@ func (e *Env) SweepStopped(now int64) (err error) {
 		r, in := stalled[agent]
 		if !in {
 			if must(db.Cursor(q, key)) != 0 {
+				e.takeBackStopped(q, agent)
 				check(db.SetCursor(q, key, 0))
 			}
 			continue
 		}
-		if must(db.Cursor(q, key)) != 0 {
+		// Retrying, or a stop only a person or the account ends: no one waiting can act on it.
+		if must(db.Cursor(q, key)) != 0 || !r.StopNeeded() || verdict.ParseStuckKind(r.StopKind.String).Immediate() {
 			continue
 		}
 		check(db.SetCursor(q, key, 1))
 		detail := textsafe.Cut(oneSpace(textsafe.Oneline(r.Detail.String)), 300)
-		e.tellWaiting(q, agent, fmt.Sprintf("%s is FATAL: %s", addr.Ref(agent), detail), "is FATAL")
+		text := fmt.Sprintf("%s is FATAL: %s", addr.Ref(agent), detail)
+		for _, who := range e.stoppedTold(q, agent) {
+			rid, err := e.Notice(q, who, text, "is FATAL")
+			check(err)
+			if rid != 0 {
+				check(db.SetCursor(q, stoppedTolds(agent)+strconv.FormatInt(rid, 10), rid))
+				e.log("  %s: noticed that %s is FATAL", who, agent)
+			}
+		}
 	}
 	return nil
+}
+
+// stoppedTold is who a stop of agent is told to: whoever waits on it, or, for a temp with no work in hand, the agent it was hired from, which
+// is the one that can look into it.
+func (e *Env) stoppedTold(q db.Q, agent string) []string {
+	if parent, isTemp := must(team.Temps(q))[agent]; isTemp && !must(team.Holds(q, agent)) {
+		return []string{parent}
+	}
+	return e.waitingOn(q, agent)
+}
+
+// takeBackStopped withdraws the notices about agent's stop that no one has been given yet, now that it runs again.
+func (e *Env) takeBackStopped(q db.Q, agent string) {
+	for name, rid := range must(db.CursorsWithPrefix(q, stoppedTolds(agent))) {
+		if rid == 0 {
+			continue
+		}
+		must(db.RetireIfUndelivered(q, rid, "withdrawn", "withdrawn: "+addr.Ref(agent)+" runs again"))
+		check(db.ClearCursor(q, name))
+	}
 }
 
 // SweepNotices runs the notice passes in order: stopped sessions, the digests, the held comments and the notice watches.

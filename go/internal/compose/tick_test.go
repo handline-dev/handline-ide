@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/handline/handline/go/accounts/usage"
+	"github.com/handline/handline/go/agentctl/verdict"
 	dbpkg "github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/states"
 	"github.com/handline/handline/go/data/team"
@@ -310,8 +311,10 @@ func TestTheTickRunsTheNoticeSweepAsALevelOfPersistedState(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if err := dbpkg.SetAgentState(d, alice, states.Stalled, 0, "boom"); err != nil {
-		t.Fatal(err)
+	for i := 0; i < verdict.MaxTries; i++ {
+		if _, _, err := dbpkg.Stop(d, alice, dbpkg.Cause{Kind: verdict.ParseStuckKind("start"), What: "boom"}); err != nil {
+			t.Fatal(err)
+		}
 	}
 	tick()
 	if v, _ := dbpkg.Cursor(d, key); v != 1 {
@@ -409,8 +412,10 @@ func TestTheNoticeSweepsRunInTheGoTick(t *testing.T) {
 	alice := teamtest.Key(t, p.home, "alice")
 	d := p.db
 	// alice is closed, so no digest is typed to her: the stopped sweep's mark says whether the sweeps ran
-	if err := dbpkg.SetAgentState(d, alice, "STALLED", 0, "gone wrong"); err != nil {
-		t.Fatal(err)
+	for i := 0; i < verdict.MaxTries; i++ {
+		if _, _, err := dbpkg.Stop(d, alice, dbpkg.Cause{Kind: verdict.ParseStuckKind("start"), What: "gone wrong"}); err != nil {
+			t.Fatal(err)
+		}
 	}
 	tk := p.Tick(cfgOf(p), TickConfig{})
 	for _, s := range tk.Tick.Passes {
