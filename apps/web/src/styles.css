@@ -525,9 +525,21 @@ body[data-layer='still'] .layer-drag {
 .usage-cols {
   grid-template-columns: minmax(0, 1fr);
 }
-@container (min-width: 28rem) {
+/* A gauge needs about 14rem for its name, figure and longest reset text on one line, so the columns come only where they fit. */
+@container (min-width: 36rem) {
+  .usage-cols {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+  .usage-cols > :nth-child(3) {
+    grid-column: 1 / -1;
+  }
+}
+@container (min-width: 58rem) {
   .usage-cols {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 8rem;
+  }
+  .usage-cols > :nth-child(3) {
+    grid-column: auto;
   }
 }
 .bar-stale {

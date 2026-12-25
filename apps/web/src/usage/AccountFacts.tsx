@@ -162,7 +162,7 @@ function AgentsBar({ account: a, held }: { account: Account; held: boolean }) {
   const { ordered, working } = useAccountAgents(a);
   return (
     <div className="flex flex-col gap-2">
-      <div className="flex justify-between gap-6 text-xs">
+      <div className="flex items-baseline gap-2 text-xs">
         <span className="flex shrink-0 items-center gap-1 text-muted">
           Agents
           {held && (

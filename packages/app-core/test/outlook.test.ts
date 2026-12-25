@@ -16,8 +16,8 @@ import {
 describe('unusedLine', () => {
   const at = '2026-11-30T09:00:00';
   it('says the loss in percent and plan money at the reset from 10% up', () => {
-    assert.equal(unusedLine({ at, unused_pct: 71.4, unused_usd: 3.281 }, '5d 7h'), '$3.28 unused at reset in 5d 7h');
-    assert.equal(unusedLine({ at, unused_pct: 10, unused_usd: null }, '5d 7h'), '10% unused at reset in 5d 7h');
+    assert.equal(unusedLine({ at, unused_pct: 71.4, unused_usd: 3.281 }, '5d 7h'), '$3.28 unused in 5d 7h');
+    assert.equal(unusedLine({ at, unused_pct: 10, unused_usd: null }, '5d 7h'), '10% unused in 5d 7h');
   });
   it('is quiet under 10% and with no guess', () => {
     assert.equal(unusedLine({ at, unused_pct: 9.9, unused_usd: 1 }, '1h'), null);

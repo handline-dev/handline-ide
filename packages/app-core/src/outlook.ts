@@ -67,12 +67,12 @@ export function unusedAtResets(o: Parameters<typeof unusedMarks>[0]): {
   return { marks, sum: sum ?? null };
 }
 
-/** An account row's line under its Week bar, "$3.28 unused at reset in 5d 7h", in percent with no plan money; `resetIn` is how long to
+/** An account row's line under its Week bar, "$3.28 unused in 5d 7h", in percent with no plan money; `resetIn` is how long to
  *  its reset in the bar's words. Null with no guess or one under UNUSED_SHOWN_PCT. */
 export function unusedLine(f: Forecast | null | undefined, resetIn: string | null): string | null {
   if (!f || f.unused_pct < UNUSED_SHOWN_PCT) return null;
   const lost = f.unused_usd === null ? `${Math.round(f.unused_pct)}%` : usd(f.unused_usd);
-  return `${lost} unused at reset${resetIn ? ` in ${resetIn}` : ''}`;
+  return `${lost} unused${resetIn ? ` in ${resetIn}` : ''}`;
 }
 
 /** Under this long to the stop, or from this much of the 5-hour window used, the stop time is red. */
