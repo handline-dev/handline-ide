@@ -4,6 +4,8 @@ import { useWrite } from '@handline/app-data';
 import { Gauge } from 'lucide-react';
 import { Section } from '#src/settings/RegistryRow.tsx';
 import { choicesOf, useSettingItem } from '#src/settings/data/settingItem.ts';
+import { Setting } from '#src/settings/Meter.tsx';
+import { Segmented } from '#src/ui/Segmented.tsx';
 
 /** Each choice's picture and words, by the value settings.list gives; the choices themselves and their order come from the list. */
 const LOOK: Record<string, { name: string; detail: string; line: string }> = {
@@ -19,6 +21,28 @@ function Graph({ line, on }: { line: string; on: boolean }) {
       <path d="M2 30 H46" className="stroke-border" strokeWidth="1" fill="none" />
       <path d={line} className={on ? 'stroke-accent' : 'stroke-muted'} strokeWidth="2" fill="none" strokeLinejoin="round" />
     </svg>
+  );
+}
+
+/** Under On pace: how far past an even weekly pace an account may run, in points of the week. */
+function RunAhead() {
+  const { item, value: raw, ready } = useSettingItem('pace_ahead_pts');
+  const save = useWrite('setting.set');
+  const value = typeof raw === 'string' ? raw : null;
+  if (!item || !value) return null;
+  return (
+    <div className="border-t border-border">
+      <Setting title="Run ahead of the week" note={`Up to ${value}% past an even pace, so a day off is not lost`}>
+        <Segmented
+          label={item.label}
+          value={value}
+          options={choicesOf(item)}
+          word={(c) => `${c}%`}
+          disabled={!ready || save.isPending}
+          onChange={(c) => save.mutate({ key: 'pace_ahead_pts', value: c })}
+        />
+      </Setting>
+    </div>
   );
 }
 
@@ -53,6 +77,7 @@ export function UsePolicy() {
           })}
         </div>
       </div>
+      {value === 'pace' && <RunAhead />}
     </Section>
   );
 }
