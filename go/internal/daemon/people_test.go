@@ -562,6 +562,55 @@ func TestFirstDeviceJoinCanRetryAfterPairingCommits(t *testing.T) {
 	}
 }
 
+// A registration whose device has said hello takes no new token: a caller on that device's relay session (a joined Mac passes local
+// connections into its own) would otherwise replace the device and be answered its token.
+func TestAJoinOnARegistrationInUseIsRefused(t *testing.T) {
+	t.Parallel()
+	for _, kind := range []string{"ios", "mac"} {
+		t.Run(kind, func(t *testing.T) {
+			daemon, accountServer := startSignedIn(t)
+			if _, err := daemon.startSignIn("browser-code", "verifier"); err != nil {
+				t.Fatal(err)
+			}
+			code, _ := pairCode(daemon.dev)
+			owner := helloAs(t, daemon, joinAs(t, daemon, code, "owner-phone", "ios", "")["result"].(map[string]any)["token"].(string))
+			invite, err := hlclient.ReadInvite(inviteLink(t, daemon, owner))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := hlclient.SignInInvite(t.TempDir(), invite, hlclient.SignIn{Code: "browser-code", Verifier: "verifier"}, kind); err != nil {
+				t.Fatal(err)
+			}
+			applicant := newAskApplicant(t, daemon, accountServer, "p2")
+			params := map[string]any{"name": "Mina", "device_name": "Mina's device", "kind": kind, "request_id": "first-join"}
+			if kind == "mac" {
+				params["node"] = "mina-node"
+				params["machine"] = "mina-machine"
+			}
+			joined, ok := askCall(t, applicant.dial(t), "person.join", params)["result"].(map[string]any)
+			if !ok {
+				t.Fatal("the first join was refused")
+			}
+			token := joined["token"].(string)
+			helloAs(t, daemon, token)
+			before, err := daemon.dev.Devices()
+			if err != nil {
+				t.Fatal(err)
+			}
+			params["request_id"] = "second-join"
+			reply := askCall(t, applicant.dial(t), "person.join", params)
+			if reply["result"] != nil || gate(reply) != "approval" ||
+				errText(reply) != "This device has joined already. Add it again with a pairing code from a paired device, or remove it there and join again." {
+				t.Fatalf("a join on a registration in use: %v", reply)
+			}
+			if after, err := daemon.dev.Devices(); err != nil || !reflect.DeepEqual(after, before) {
+				t.Fatalf("the refused join changed the paired devices: %v", err)
+			}
+			helloAs(t, daemon, token) // the device keeps its token
+		})
+	}
+}
+
 // Kim picks her own look: the founder's device that follows people hears of it and reads it in people.list; a look that is none is
 // refused with what a look is, a person param picks no one else's, and an empty look clears hers.
 func TestAPersonPicksTheirOwnLook(t *testing.T) {

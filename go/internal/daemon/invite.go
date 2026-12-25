@@ -185,19 +185,22 @@ func (d *Daemon) registerJoin(s *rpc.Server) {
 			return nil, err
 		}
 		person := signed.Person
-		was, err := team.JoinedDevice(d.db, peer, person) // the device this one joined as before: replaced, so one sign-in is one device
+		was, err := team.JoinedDevice(d.db, peer, person) // the device this one joined as before: replaced while unused, so one sign-in is one device
 		if err != nil {
 			return nil, err
 		}
-		if was == "" {
-			paired, err := d.dev.Devices()
-			if err != nil {
-				return nil, err
+		paired, err := d.dev.Devices()
+		if err != nil {
+			return nil, err
+		}
+		for _, device := range paired {
+			if was == "" && device.Person == person {
+				return nil, rpc.Refused("This account already has a device here. Approve this one from it, or add it with a pairing code from it.", "approval", "")
 			}
-			for _, device := range paired {
-				if device.Person == person {
-					return nil, rpc.Refused("This account already has a device here. Approve this one from it, or add it with a pairing code from it.", "approval", "")
-				}
+			// A pairing that has said hello uses its token: the registration alone, which anything on its relay session speaks for,
+			// takes no new one. Only a join whose token never arrived is replaced.
+			if device.ID == was && device.LastSeen != nil {
+				return nil, rpc.Refused("This device has joined already. Add it again with a pairing code from a paired device, or remove it there and join again.", "approval", "")
 			}
 		}
 		name, look, err := d.profileToGive(person, kind, p)
