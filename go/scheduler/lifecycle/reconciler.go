@@ -42,6 +42,7 @@ type ReconcilerPorts struct {
 	QueuedOrIdle     func(q db.Q, agent, why string) (string, error)                                // sets the agent queued or idle: the state it chose
 	RefreshView      func(q db.Q, agent string)                                                     // rewrites the agent's view
 	LiftLogin        func(q db.Q, agent string, row *db.AgentState, actions *[]string)              // releases an agent stalled with its account once the account's stall ends
+	MachineUp        func(node string) bool                                                         // whether a machine is up now; nil for none known to be down
 	StillDrawn       func(handle string) bool                                                       // whether the session is still on screen, asked without waiting
 	ResumableSession func(q db.Q, agent string) string                                              // the session id to remember for a closed agent
 	Resolve          func(id int64, why string) error                                               // closes a request as done, with no notice
@@ -104,6 +105,27 @@ func (r *Reconciler) Stop(agent string, c db.Cause) (row *db.AgentState, raised 
 		r.Ports.RefreshView(r.Q, agent)
 	}
 	return row, raised, err
+}
+
+// StopMachine is the stop fact that names the machine a start or wake failed on while it was down.
+const StopMachine = "machine"
+
+// retryWhenMachineIsBack makes the next try of a start or wake stop due now once the machine its facts name is up again. A stop that
+// names no machine, or whose machine is not back, keeps its backoff: only the event that was its cause moves it.
+func (r *Reconciler) retryWhenMachineIsBack(agent string, row *db.AgentState) error {
+	node := row.StopFactsMap()[StopMachine]
+	if node == "" || r.Ports.MachineUp == nil || !r.Ports.MachineUp(node) || !stoppedAs(row, verdict.StuckStart) && !stoppedAs(row, verdict.StuckWake) ||
+		row.StopRetryAt.Int64 <= r.now() && row.State != states.Stalled {
+		return nil
+	}
+	if err := db.RetryNow(r.Q, agent, "its machine is back; tried again"); err != nil {
+		return err
+	}
+	if _, err := db.AddEvent(r.Q, agent, "stall_retried", db.KV{K: "kind", V: row.StopKind.String}, db.KV{K: "machine", V: node}); err != nil {
+		return err
+	}
+	r.Ports.RefreshView(r.Q, agent)
+	return nil
 }
 
 // started is db.Started with the agent's view stored at once: a session was seen running, so the stop is over.
@@ -352,6 +374,9 @@ func (r *Reconciler) Sweep(actions *[]string) error {
 		o := seen[agent]
 		handle := row.Terminal.String
 		closed := row.ClosedAt.Valid && row.ClosedAt.Int64 != 0
+		if err := r.retryWhenMachineIsBack(agent, row); err != nil {
+			return err
+		}
 
 		// The house is gone: nothing may be delivered to it and nothing closed in it, and both key on having a terminal, so dropping
 		// the handle is the whole correction. The worktree stays: it is the only record of where this agent's work lives.
@@ -379,6 +404,10 @@ func (r *Reconciler) Sweep(actions *[]string) error {
 			r.Log("  " + said)
 			r.Ports.RefreshView(r.Q, agent)
 			continue
+		}
+
+		if closed && stalledAs(row, verdict.StuckLogin) {
+			r.Ports.LiftLogin(r.Q, agent, row, actions) // no session to see: the account working again is the retry
 		}
 
 		// Whether a session is running is only answerable about an agent whose terminal was just confirmed; without that, "no process"

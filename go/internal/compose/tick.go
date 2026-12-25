@@ -109,6 +109,7 @@ func (p *Parts) Tick(cfg Config, tc TickConfig) *Tick {
 			}
 			return sent
 		}),
+		MachineUp:        machineUp(cfg),
 		StillDrawn:       func(string) bool { return false },
 		ResumableSession: func(q db.Q, agent string) string { return p.resumableSession(q, agent, tu) },
 		Resolve: func(id int64, why string) error {

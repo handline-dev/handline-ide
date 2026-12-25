@@ -210,8 +210,8 @@ func main() {
 		fromParts(&cfg, parts, &ccfg)
 		cfg.OnOpen = func(db *sql.DB, env *supervisor.Env, runners *nodes.Registry) {
 			parts.Bind(db, env)
-			if err := compose.RetryStartStalls(db, log.Printf); err != nil {
-				log.Printf("clearing the start and wake stalls to try again: %v", err)
+			if err := compose.RetryStopsAtStart(db, log.Printf); err != nil {
+				log.Printf("trying the start and wake stops again: %v", err)
 			}
 			compose.EndActionsOfTheLastDaemon(db, log.Printf)
 			ccfg.DB, ccfg.Nodes = db, runners

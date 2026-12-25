@@ -274,7 +274,7 @@ func (m *Manager) StartForWork(agent string) (said string, err error) {
 		return fmt.Sprintf("%s: started for work waiting - %s", addr.Ref(agent), first), nil
 	}
 	m.Log("  %s: could not start for waiting work: %s", agent, first)
-	if stopped, raised := m.stop(agent, db.Cause{Kind: verdict.StuckStart, What: StartStall, Why: first}); raised {
+	if stopped, raised := m.stop(agent, db.Cause{Kind: verdict.StuckStart, What: StartStall, Why: first, Facts: m.machineDown(agent)}); raised {
 		m.Log("  %s: STALLED after %d failed starts", agent, stopped.StopTries)
 		if m.OnStartStall != nil {
 			m.OnStartStall(m.Q, agent, first)
@@ -971,7 +971,7 @@ func (m *Manager) wakeFailed(agent, session, why string, took, foreign bool) str
 	// Work arriving retries the wake every tick, so a launch that will never work is a loop that never ends and never says so.
 	// Launches that started nothing are not the wall - that was turned away above - and not a resume that can be dropped, which the
 	// fallback above already did. Stalled, it waits for a human, or for the sweep to see a session after all.
-	if stopped, raised := m.stop(agent, db.Cause{Kind: verdict.StuckWake, What: WakeStall, Why: why}); raised {
+	if stopped, raised := m.stop(agent, db.Cause{Kind: verdict.StuckWake, What: WakeStall, Why: why, Facts: m.machineDown(agent)}); raised {
 		m.Log("  %s: STALLED after %d failed wakes", agent, stopped.StopTries)
 	}
 	return why

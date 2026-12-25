@@ -29,7 +29,7 @@ func TestTheDaemonStartClearsStartAndWakeStallsOnly(t *testing.T) {
 		}
 	}
 	for range 2 { // a second start finds nothing left to clear
-		if err := RetryStartStalls(d, t.Logf); err != nil {
+		if err := RetryStopsAtStart(d, t.Logf); err != nil {
 			t.Fatal(err)
 		}
 	}

@@ -188,7 +188,6 @@ func TestStopCase1AStartFailsThenTheNextSucceeds(t *testing.T) {
 
 // Case 1, the tries: the model ends the record, its tries too, on the start that worked. Today the streak waits for the turn after it.
 func TestStopCase1TheTriesEndWithTheStartThatWorked(t *testing.T) {
-	t.Skip("unskipped by the build that gives each agent one stop record, written by one function and ended only by a start")
 	r := newStopRig(t)
 	r.failStarts(1, "launcher said no")
 	r.spawn.ok = true
@@ -236,7 +235,6 @@ func TestStopCase2ARestartByHandThatStartsEndsTheCard(t *testing.T) {
 // Case 2b: the hand restart fails too: the card stays, with 4 tries and the newest reason. Today the hand restart zeroes the streak, so one
 // failure reads as the first and no card shows.
 func TestStopCase2bARestartByHandThatFailsKeepsTheCardWithTheNewestReason(t *testing.T) {
-	t.Skip("unskipped by the build that gives each agent one stop record, written by one function and ended only by a start")
 	r := newStopRig(t)
 	r.stalled("launcher said no")
 	r.byHand()
@@ -247,12 +245,27 @@ func TestStopCase2bARestartByHandThatFailsKeepsTheCardWithTheNewestReason(t *tes
 	}
 }
 
+// machineRig puts the rig's workspace on machine "box", which is up or down as the test says: the manager and the reconciler read it.
+func (r *stopRig) machineRig() *bool {
+	r.t.Helper()
+	var workspace int64
+	if err := r.p.db.QueryRow("SELECT workspace FROM agents WHERE 'a' || id = ?", r.agent).Scan(&workspace); err != nil {
+		r.t.Fatal(err)
+	}
+	if err := team.SetWorkspaceMachine(r.p.db, workspace, "box"); err != nil {
+		r.t.Fatal(err)
+	}
+	up := new(bool)
+	r.p.LC.Manager.MachineUp = func(string) bool { return *up }
+	r.tk.Tick.Reconcile.(tickReconciler).r.Ports.MachineUp = func(string) bool { return *up }
+	return up
+}
+
 // Case 3: its machine goes offline mid-start, then comes back. The card names the machine being offline; once it is back the daemon retries
-// by itself and the start ends the card. Today a stalled start waits for a person (or the daemon's own restart): nothing sees the machine
-// come back.
+// by itself and the start ends the card. A stop whose machine is still down keeps its backoff.
 func TestStopCase3AMachineThatComesBackStartsTheAgentAgain(t *testing.T) {
-	t.Skip("unskipped by the build that turns each lift of a stop (machine back, login back, daemon start) into a retry now")
 	r := newStopRig(t)
+	up := r.machineRig()
 	if _, err := db.AddRequest(r.p.db, db.NewRequest{Requester: "p1", Target: r.agent, Body: "hello", Kind: "ask"}); err != nil {
 		t.Fatal(err)
 	}
@@ -262,7 +275,12 @@ func TestStopCase3AMachineThatComesBackStartsTheAgentAgain(t *testing.T) {
 		t.Fatalf("while it is offline: %v", s)
 	}
 	tried := r.spawn.calls[r.agent]
-	r.spawn.ok = true // the machine is back
+	r.tk.Tick.StartWaiting()
+	if r.spawn.calls[r.agent] != tried {
+		t.Fatalf("a retry came while the machine was still down: %d starts, %d before", r.spawn.calls[r.agent], tried)
+	}
+	*up = true // the machine is back
+	r.spawn.ok = true
 	r.tk.Tick.StartWaiting()
 	if r.spawn.calls[r.agent] != tried+1 {
 		t.Fatalf("no retry came by itself: %d starts, %d before", r.spawn.calls[r.agent], tried)
@@ -270,6 +288,23 @@ func TestStopCase3AMachineThatComesBackStartsTheAgentAgain(t *testing.T) {
 	r.up()
 	if s := r.look(); s.card() != "" || s.storedCard() != "" || s.row.State == states.Stalled {
 		t.Fatalf("%v", s)
+	}
+}
+
+// A machine coming back does not move a stop that did not name it: a start that failed with its machine up keeps its backoff.
+func TestAMachineComingBackLeavesAStopThatDidNotNameItAlone(t *testing.T) {
+	r := newStopRig(t)
+	up := r.machineRig()
+	*up = true
+	r.failStarts(1, "launcher said no") // one try: backing off, with the machine up
+	before := r.look().row
+	if !before.StopRetryAt.Valid || before.StopFactsMap()["machine"] != "" {
+		t.Fatalf("%v", before)
+	}
+	r.tk.Tick.Sweep()
+	after := r.look().row
+	if after.StopRetryAt.Int64 != before.StopRetryAt.Int64 {
+		t.Fatalf("the backoff moved: %d -> %d", before.StopRetryAt.Int64, after.StopRetryAt.Int64)
 	}
 }
 
@@ -338,7 +373,6 @@ func TestStopCase4ALoginThatComesBackLiftsARunningAgent(t *testing.T) {
 
 // Case 4, a closed agent: the sweep lifts a login stall only for a session that is alive, so a closed agent stays stalled after the login.
 func TestStopCase4ALoginThatComesBackLiftsAClosedAgentToo(t *testing.T) {
-	t.Skip("unskipped by the build that turns each lift of a stop (machine back, login back, daemon start) into a retry now")
 	r := loggedOutRig(t)
 	r.sessionEnds() // its session ended while the login was out
 	r.loggedIn()
@@ -350,10 +384,12 @@ func TestStopCase4ALoginThatComesBackLiftsAClosedAgentToo(t *testing.T) {
 // Case 5: the daemon restarts while a card is up. The card stays, one retry runs, and only a start ends it. Today the daemon's start clears a
 // start stall, so the card goes with nothing fixed.
 func TestStopCase5TheDaemonRestartKeepsTheCardAndRetriesOnce(t *testing.T) {
-	t.Skip("unskipped by the build that turns each lift of a stop (machine back, login back, daemon start) into a retry now")
 	r := newStopRig(t)
+	if _, err := db.AddRequest(r.p.db, db.NewRequest{Requester: "p1", Target: r.agent, Body: "hello", Kind: "ask"}); err != nil {
+		t.Fatal(err)
+	}
 	r.stalled("launcher said no")
-	if err := RetryStartStalls(r.p.db, t.Logf); err != nil {
+	if err := RetryStopsAtStart(r.p.db, t.Logf); err != nil {
 		t.Fatal(err)
 	}
 	if s := r.look(); s.card() != "start_failed" || s.storedCard() != "start_failed" {
@@ -369,7 +405,6 @@ func TestStopCase5TheDaemonRestartKeepsTheCardAndRetriesOnce(t *testing.T) {
 // Case 7: two failures in a row after a lift count from one. Today the lift the sweep makes when it sees the session leaves the streak at
 // three, so the next single failure raises the card at once.
 func TestStopCase7FailuresAfterALiftCountFromOne(t *testing.T) {
-	t.Skip("unskipped by the build that gives each agent one stop record, written by one function and ended only by a start")
 	r := newStopRig(t)
 	r.stalled("launcher said no")
 	r.up() // the session came up after all: the sweep lifts the stall
@@ -386,7 +421,6 @@ func TestStopCase7FailuresAfterALiftCountFromOne(t *testing.T) {
 // Case 8: a runner-hosted agent's start failed, then its forwarded SessionStart arrives: no card. The sweep lifts a start stall only for a
 // session with a process id of its own, which a runner's session does not give.
 func TestStopCase8ARunnerAgentsForwardedSessionStartEndsTheCard(t *testing.T) {
-	t.Skip("unskipped by the build that gives each agent one stop record, written by one function and ended only by a start")
 	r := newStopRig(t)
 	r.stalled("launcher said no")
 	if err := db.SetTerminal(r.p.db, r.agent, "box:%3", r.wt); err != nil {
@@ -454,7 +488,6 @@ func TestStopCase10APersonAnsweringTheDialogEndsTheCard(t *testing.T) {
 
 // Case 11: right after a stop is raised or ended, the stored agent_view already says so, without waiting for a tick.
 func TestStopCase11TheStoredViewFollowsEachStopAtOnce(t *testing.T) {
-	t.Skip("unskipped by the build that gives each agent one stop record, written by one function and ended only by a start")
 	r := newStopRig(t)
 	r.look() // the view the app holds before the stop
 	r.failStarts(verdict.MaxTries, "launcher said no")

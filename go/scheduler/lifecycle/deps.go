@@ -210,6 +210,9 @@ type Manager struct {
 	OnLaunch func(agent string)
 	// RefreshView stores the agent's view now, so a step that passes inside one tick is still seen; nil leaves it to the tick.
 	RefreshView func(agent string)
+	// MachineUp is whether a machine (a node id) is up now; nil takes every machine for up. A start or wake that fails while its workspace's
+	// machine is down names the machine in its stop, so the stop is tried again at once when the machine is back.
+	MachineUp func(node string) bool
 	// OnStartStall is told once, when starts for waiting work have failed often enough to stall the agent, with the last one's reason.
 	OnStartStall func(q db.Q, agent, why string)
 	// WhatChanged is what the next launch's settings change from the session before, as a person reads it ("model changed (opus-5-5 ->
@@ -244,6 +247,22 @@ type Manager struct {
 }
 
 // stop is db.Stop with the agent's view stored at once, so a screen shows the stop and its tries now, not at the next tick.
+// machineDown is the stop facts naming the machine of agent's workspace while that machine is down, nil when it is up or unknown.
+func (m *Manager) machineDown(agent string) map[string]string {
+	if m.MachineUp == nil {
+		return nil
+	}
+	id, ok, err := team.AgentWorkspace(m.Q, agent)
+	if err != nil || !ok {
+		return nil
+	}
+	node, _, err := team.WorkspaceMachine(m.Q, id)
+	if err != nil || node == "" || m.MachineUp(node) {
+		return nil
+	}
+	return map[string]string{StopMachine: node}
+}
+
 func (m *Manager) stop(agent string, c db.Cause) (row *db.AgentState, raised bool) {
 	row, raised = must2(db.Stop(m.Q, agent, c))
 	if m.RefreshView != nil {

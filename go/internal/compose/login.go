@@ -177,6 +177,14 @@ func (l loginRecovery) lift(roomFor func(q db.Q, agent, acct string) bool, resum
 		if acct == "" {
 			acct = "its account"
 		}
+		if row.ClosedAt.Valid && row.ClosedAt.Int64 != 0 {
+			// No session to end the stop: its next try is due now, and only a start that took ends it.
+			if err := db.RetryNow(q, agent, acct+" is usable again; tried again"); err != nil {
+				return
+			}
+			*actions = append(*actions, fmt.Sprintf("%s: STALLED -> QUEUED (%s usable again)", agent, acct))
+			return
+		}
 		if err := db.SetAgentState(q, agent, states.Idle, 0, acct+" is usable again; the stall is lifted"); err != nil {
 			return
 		}
