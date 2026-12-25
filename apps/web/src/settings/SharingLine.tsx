@@ -1,5 +1,6 @@
 // Sharing, in Devices: the one line at the bottom for when the main Mac's heavy runs go to a lent Mac, and on a device's page whether that
 // Mac lends itself; only its own person sets the lend, everyone else reads it.
+import { ChevronDown } from 'lucide-react';
 import { useRead } from '@handline/app-data';
 import { useHello } from '@handline/app-react';
 import { useDevices, type DeviceRow } from '#src/settings/data/devices.ts';
@@ -27,8 +28,10 @@ export function SharingLine() {
       <span className="text-fg">Share heavy runs from {main.name}</span>
       <span className="text-muted">·</span>
       {owner ? (
-        <div className="w-36">
+        <div className="relative w-36">
+          <ChevronDown size={14} className="pointer-events-none absolute top-1/2 right-2 -translate-y-1/2 text-muted" aria-hidden />
           <Select
+            className="appearance-none pr-7"
             aria-label="Share heavy runs"
             value={picked}
             disabled={!policy}
@@ -62,8 +65,10 @@ export function LendRow({ row }: { row: DeviceRow }) {
       label="Lend to the main Mac"
       end={
         row.mine ? (
-          <div className="w-32">
+          <div className="relative w-32">
+            <ChevronDown size={14} className="pointer-events-none absolute top-1/2 right-2 -translate-y-1/2 text-muted" aria-hidden />
             <Select
+              className="appearance-none pr-7"
               aria-label={`Lend ${row.name}`}
               value={value}
               disabled={!item}
