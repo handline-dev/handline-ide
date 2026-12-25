@@ -6,7 +6,7 @@ import { createStore } from '#src/persist/store.ts';
 export type Moving = NonNullable<Workspace['moving']>;
 export type Stage = Moving['stage'];
 /** The daemon's order; a stage with nothing to do is left out of a move. */
-export const STAGES: readonly Stage[] = ['wait', 'clone', 'send', 'place'];
+export const STAGES: readonly Stage[] = ['wait', 'stop', 'clone', 'send', 'place'];
 
 export type MoveRun = {
   name: string;

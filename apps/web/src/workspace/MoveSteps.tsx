@@ -30,6 +30,7 @@ function countText(stage: Stage, c: Count | undefined, { over }: { over: boolean
   const of = `${c.done} of ${c.total}`;
   switch (stage) {
     case 'wait':
+    case 'stop':
       return over ? `${c.total} of ${c.total}` : of;
     case 'clone':
       return over ? plural(c.total, 'folder') : `${of} ${c.total === 1 ? 'folder' : 'folders'}`;
