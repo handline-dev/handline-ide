@@ -15,14 +15,16 @@ import (
 )
 
 // Invite is a person invite link read (https://handline.dev/join/<ticket>#from=&cluster=&as=): its ticket, who invites, the cluster's
-// name and the account server ("" for Handline's own).
+// name and the account server ("" for Handline's own), which a sign-in uses only as accountsrv.LinkServer takes it.
 type Invite struct {
 	Ticket, From, Cluster, AccountServer string
 }
 
-// ReadInvite reads a person invite link; an error for anything else, a pairing link included.
+// ReadInvite reads a person invite link; an error for anything else, a pairing link included. The fragment is read as the invite page
+// reads it, decoded once, so the two see the same account server.
 func ReadInvite(link string) (Invite, error) {
-	u, err := url.Parse(strings.TrimSpace(link))
+	link = strings.TrimSpace(link)
+	u, err := url.Parse(link)
 	if err != nil || u.Scheme != "https" && u.Scheme != "http" {
 		return Invite{}, errors.New("not an invite link")
 	}
@@ -30,7 +32,8 @@ func ReadInvite(link string) (Invite, error) {
 	if !ok || ticket == "" || strings.Contains(ticket, "/") {
 		return Invite{}, errors.New("not an invite link: it is https://handline.dev/join/…")
 	}
-	q, _ := url.ParseQuery(u.Fragment)
+	_, fragment, _ := strings.Cut(link, "#") // as written: u.Fragment is decoded once already
+	q, _ := url.ParseQuery(fragment)
 	in := Invite{Ticket: ticket, From: q.Get("from"), Cluster: q.Get("cluster"), AccountServer: q.Get("as")}
 	if in.AccountServer != "" {
 		if err := accountsrv.Check(in.AccountServer); err != nil {
@@ -59,9 +62,9 @@ var ErrMainOffline = errors.New("the main computer does not answer")
 // JoinInvite signs home in at the account server with in's ticket, which makes this device the invited person's, and joins their
 // cluster over the relay as them (person.join), naming them on their first device. What it answers is kept in home's protected store as
 // Join keeps a join; the person's handle is answered too. A home signed in with an invite already and not joined joins with that
-// sign-in (the invite is spent).
-func JoinInvite(home string, in Invite, s SignIn, j Joining) (joined.Master, string, error) {
-	k, err := signInOnce(home, in, s, j.Kind)
+// sign-in (the invite is spent). known are the account servers this install is signed in at from its other homes.
+func JoinInvite(home string, in Invite, s SignIn, j Joining, known ...string) (joined.Master, string, error) {
+	k, err := signInOnce(home, in, s, j.Kind, known)
 	if err != nil {
 		return joined.Master{}, "", err
 	}
@@ -69,15 +72,16 @@ func JoinInvite(home string, in Invite, s SignIn, j Joining) (joined.Master, str
 }
 
 // SignInInvite is JoinInvite's sign-in alone, for a kind of device: the account's email, which the person's name is filled from before
-// they join. A home signed in with an invite already and not joined answers that sign-in's email.
-func SignInInvite(home string, in Invite, s SignIn, kind string) (string, error) {
-	k, err := signInOnce(home, in, s, kind)
+// they join. A home signed in with an invite already and not joined answers that sign-in's email. known as JoinInvite's.
+func SignInInvite(home string, in Invite, s SignIn, kind string, known ...string) (string, error) {
+	k, err := signInOnce(home, in, s, kind, known)
 	return k.Email, err
 }
 
 // signInOnce is home's invited sign-in: the one kept when there is one, else a new one with in's ticket, kept. A home signed in to a
-// cluster of its own, or joined already, is refused, so neither loses what it has.
-func signInOnce(home string, in Invite, s SignIn, kind string) (accountsrv.Kept, error) {
+// cluster of its own, or joined already, is refused, so neither loses what it has. A new sign-in goes to in's account server only when
+// this install uses it already: Handline's, or one of known.
+func signInOnce(home string, in Invite, s SignIn, kind string, known []string) (accountsrv.Kept, error) {
 	if protected.InAgentSession() { // before the invite is spent: its key could not be kept
 		return accountsrv.Kept{}, protected.ErrNotTheFounder
 	}
@@ -93,9 +97,9 @@ func signInOnce(home string, in Invite, s SignIn, kind string) (accountsrv.Kept,
 	if s.Code == "" {
 		return accountsrv.Kept{}, errors.New("Sign in first") //nolint:staticcheck // shown to the person as it is
 	}
-	server := in.AccountServer
-	if server == "" {
-		server = accountsrv.Production
+	server, err := accountsrv.LinkServer(in.AccountServer, known...)
+	if err != nil {
+		return accountsrv.Kept{}, err
 	}
 	key, err := accountsrv.StaticKey(home)
 	if err != nil {

@@ -23,8 +23,9 @@ import (
 // Join redeems a pairing link's code at the master it names, as this machine: name, kind (mac or server), node id and machine
 // (sysres.MachineID). The master's door is tried first, pinned to the link's fingerprint; when it cannot be reached and the link carries
 // the relay, the master is reached there, sealed to its key. What it answers is kept in home's protected store; a machine the master
-// knows already keeps the node it had there, which becomes home's node id.
-func Join(home, link, name, kind, node, machine string) (joined.Master, error) {
+// knows already keeps the node it had there, which becomes home's node id. known are the account servers this install is signed in at
+// from its other homes: the relay is taken at the link's only when it is one of them, home's own or Handline's (accountsrv.LinkServer).
+func Join(home, link, name, kind, node, machine string, known ...string) (joined.Master, error) {
 	if protected.InAgentSession() { // checked before the code is spent: its token could not be kept
 		return joined.Master{}, protected.ErrNotTheFounder
 	}
@@ -41,7 +42,7 @@ func Join(home, link, name, kind, node, machine string) (joined.Master, error) {
 	if ws == nil && l.Ticket != "" {
 		var done func()
 		var rerr error
-		if ws, done, rerr = joinOverRelay(home, l); rerr != nil {
+		if ws, done, rerr = joinOverRelay(home, l, known); rerr != nil {
 			if err == nil {
 				return joined.Master{}, rerr
 			}

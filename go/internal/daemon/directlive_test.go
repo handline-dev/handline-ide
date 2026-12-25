@@ -38,7 +38,8 @@ import (
 // One live run of the direct path between two networks, in two halves that meet in a mailbox: HANDLINE_LIVE_MAILBOX, a branch of a
 // GitHub repository as owner/repo@branch, which each half reads and writes with gh. TestLiveDirectPathMain is the main computer,
 // signed in to the account server HANDLINE_ACCOUNT_SERVER names; TestLiveDirectPathFar is a machine on another network that joins it
-// by a pairing link sealed to a key only it holds, so the branch never carries the link in the clear. Both need HANDLINE_LIVE=1. Each
+// by a pairing link sealed to a key only it holds, so the branch never carries the link in the clear. Both need HANDLINE_LIVE=1, and
+// the far half the same HANDLINE_ACCOUNT_SERVER when it is not Handline's own: a link brings no account server in. Each
 // run takes a fresh branch, since a file put there is never overwritten, and go test's -timeout 70m: the halves wait for each other.
 
 // The mailbox's messages, in the order they are put.

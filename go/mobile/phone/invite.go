@@ -34,7 +34,7 @@ func (c *Client) InviteSignIn(link, code, verifier string) (string, error) {
 		k, _ := accountsrv.Load(id)
 		return k.Email, nil
 	}
-	return hlclient.SignInInvite(id, in, hlclient.SignIn{Code: code, Verifier: verifier}, "ios")
+	return hlclient.SignInInvite(id, in, hlclient.SignIn{Code: code, Verifier: verifier}, "ios", c.signedInAt()...)
 }
 
 // InviteJoin joins the cluster of the invite link this phone signed in with, as the invited person named name, its device named device,

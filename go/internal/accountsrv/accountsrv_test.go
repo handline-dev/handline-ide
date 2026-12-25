@@ -179,3 +179,47 @@ func TestALoopbackCodeGoesWithItsVerifierAndALeaveTakenOrGoneIsDone(t *testing.T
 		}
 	}
 }
+
+// A link's account server is one this install uses already, in this install's own spelling of it: Handline's, the one it is set to,
+// one it is signed in at, or http on loopback, a test's. Any other, however it is written to look like one of those, is refused.
+func TestALinkBringsNoAccountServerIn(t *testing.T) {
+	t.Setenv("HANDLINE_ACCOUNT_SERVER", "https://staging.test/")
+	for as, want := range map[string]string{
+		"":                             Production,
+		Production:                     Production,
+		"https://API.handline.dev/":    Production,
+		"https://u:p@api.handline.dev": Production, // local-ref-ok: a host after userinfo
+		"https://staging.test":         "https://staging.test/",
+		"https://kept.test":            "https://kept.test",
+		"http://127.0.0.1:8787":        "http://127.0.0.1:8787",
+		"http://u@localhost:8787/#x":   "http://localhost:8787",
+		"http://[::1]:8787":            "http://[::1]:8787",
+	} {
+		if got, err := LinkServer(as, "", "https://kept.test"); err != nil || got != want {
+			t.Errorf("%q: %q %v, want %q", as, got, err, want)
+		}
+	}
+	for _, as := range []string{
+		"https://evil.example",
+		"https://api.handline.dev.evil.example",
+		"https://api.handline.dev@evil.example", // local-ref-ok: a host after userinfo
+		"https://evil.example#@api.handline.dev",
+		"https://evil.example/?https://api.handline.dev",
+		"https://api.handline.dev:8443",
+		"https://127.0.0.1:8787",
+		"https://kept.test.evil.example",
+		"http://evil.example",
+		"http://127.0.0.1.evil.example",
+		"http://127.0.0.1:80@evil.example", // local-ref-ok: a host after userinfo
+		"//evil.example",
+		"evil.example",
+	} {
+		if got, err := LinkServer(as, "", "https://kept.test"); err == nil {
+			t.Errorf("%q was taken as %q", as, got)
+		}
+	}
+	t.Setenv("HANDLINE_ACCOUNT_SERVER", "")
+	if got, err := LinkServer("https://staging.test"); err == nil {
+		t.Errorf("an account server no longer set was taken as %q", got)
+	}
+}

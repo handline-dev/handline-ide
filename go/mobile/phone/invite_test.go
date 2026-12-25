@@ -198,3 +198,54 @@ func mustQuery(u string) url.Values {
 	p, _ := url.Parse(u)
 	return p.Query()
 }
+
+// An invite link brings no account server in: the sign-in sheet opens at Handline's, or at the link's when a cluster of this phone is
+// signed in there already, and a link that names any other opens no sheet, however its as is written; nor does a pairing link's relay.
+func TestALinkBringsNoAccountServerToThePhone(t *testing.T) {
+	t.Setenv("HANDLINE_AGENT", "")
+	t.Setenv("HANDLINE_ACCOUNT_SERVER", "")
+	c, _ := newPhone()
+	const invite, team = "https://handline.dev/join/tk1#from=Sam&cluster=Team", "https://team.test"
+	page := func(link string) string {
+		t.Helper()
+		p, err := c.InviteSignInPage(link, "google")
+		if err != nil {
+			return err.Error()
+		}
+		p.Stop()
+		return p.URL()
+	}
+	theirs := []string{"&as=" + url.QueryEscape(team), "&as=" + team, "&%61s=" + team}
+	for _, as := range append(theirs, "&as=https%3A%2F%2Fapi.handline.dev.evil.example") {
+		if got := page(invite + as); !strings.Contains(got, "a link may not name an account server") {
+			t.Errorf("%s: %s", as, got)
+		}
+		if _, err := c.InviteSignIn(invite+as, "browser-code", "verifier"); err == nil || !strings.Contains(err.Error(), "a link may not name") {
+			t.Errorf("%s signed in: %v", as, err)
+		}
+	}
+	if _, err := c.Join("handline://pair?host=192.168.0.5%3A7443&code=X&nk="+strings.Repeat("A", 43)+"&tk=TK&as="+url.QueryEscape(team), "Phone"); err == nil ||
+		!strings.Contains(err.Error(), "a link may not name an account server") {
+		t.Errorf("a pairing link's relay: %v", err)
+	}
+	for _, as := range []string{"", "&%2561s=" + team, "%26as%3D" + team} {
+		if got := page(invite + as); !strings.HasPrefix(got, accountsrv.Production+"/v1/signin/google?") {
+			t.Errorf("%q: %s", as, got)
+		}
+	}
+	if err := c.edit(func(list []cluster) []cluster { return append(list, cluster{ID: "joined"}) }); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = c.forgetListed("joined") })
+	if err := accountsrv.Save("joined", accountsrv.Kept{Server: team, Device: "d", Key: "k"}); err != nil {
+		t.Fatal(err)
+	}
+	for _, as := range theirs {
+		if got := page(invite + as); !strings.HasPrefix(got, team+"/v1/signin/google?") {
+			t.Errorf("%s, signed in there: %s", as, got)
+		}
+	}
+	if got := page(invite + "&as=https%3A%2F%2Fevil.example"); !strings.Contains(got, "a link may not name an account server") {
+		t.Errorf("another server, signed in at one: %s", got)
+	}
+}

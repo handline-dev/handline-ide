@@ -4,6 +4,7 @@ package accountsrv
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
@@ -14,6 +15,8 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"os"
+	"slices"
 	"strings"
 	"time"
 )
@@ -63,6 +66,40 @@ func Check(base string) error {
 		return nil
 	}
 	return fmt.Errorf("an account server is reached over https: %q", base)
+}
+
+// Own is the account server this install signs in at: $HANDLINE_ACCOUNT_SERVER (a staging server), else Handline's.
+func Own() string { return cmp.Or(os.Getenv("HANDLINE_ACCOUNT_SERVER"), Production) }
+
+// LinkServer is the account server this install uses for a link whose as= is as: Handline's for none. A link never brings one in, so
+// as must be Handline's, Own or one of known (where this install is signed in), and the answer is this install's own spelling of it;
+// http on loopback, a test's, is taken as the link has it.
+func LinkServer(as string, known ...string) (string, error) {
+	if as == "" {
+		return Production, nil
+	}
+	if err := Check(as); err != nil {
+		return "", err
+	}
+	o := origin(as)
+	if strings.HasPrefix(o, "http://") { // loopback, by Check
+		return o, nil
+	}
+	for _, k := range slices.Concat([]string{Production, Own()}, known) {
+		if origin(k) == o {
+			return k, nil
+		}
+	}
+	return "", fmt.Errorf("a link may not name an account server this device does not use: %q", as)
+}
+
+// origin is base's scheme and host, as two addresses compare; "" for no address.
+func origin(base string) string {
+	u, err := url.Parse(base)
+	if err != nil || u.Host == "" {
+		return ""
+	}
+	return strings.ToLower(u.Scheme + "://" + u.Host)
 }
 
 func (c *Client) call(method, path, key string, body, out any) error {
