@@ -60,7 +60,11 @@ func (d *Daemon) askEligible(peer, publicKey, node string) (eligibleAsk, error) 
 	if len(approvers) == 0 {
 		return eligibleAsk{}, askRefused()
 	}
-	eligible := eligibleAsk{grant: grant, client: client, owner: ownerMac, person: person, email: registrations[index].Email, approvers: approvers, keys: ownerKeys(registrations)}
+	keys, err := d.masterKeys(registrations)
+	if err != nil {
+		return eligibleAsk{}, err
+	}
+	eligible := eligibleAsk{grant: grant, client: client, owner: ownerMac, person: person, email: registrations[index].Email, approvers: approvers, keys: keys}
 	err = d.askRecovery(&eligible, registrations, peer, publicKey, node)
 	return eligible, err
 }

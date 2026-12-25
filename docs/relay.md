@@ -59,7 +59,8 @@ main computer's door would (HTTP, `/rpc` as a WebSocket). The Go side is `go/int
 
 - **Keys:** every machine and app has a static X25519 key, kept in the protected store's `relay-keys` folder, which no
   agent session reads; the iPhone app keeps one per cluster in the Keychain. Its public key is `enc_pub` at the account server. The pairing link carries the main computer's public
-  key, and a joined device is given every owner machine's, so it reaches a main computer that moved with no new pairing.
+  key, and a joined device is given its main computer's and that of every owner machine the main computer paired (never one the
+  account server lists that it did not pair), so it reaches a main computer that moved with no new pairing.
 - **Session:** Noise `Noise_IK_25519_ChaChaPoly_SHA256`, prologue the ASCII bytes `handline relay v1`. The dialer is
   the initiator and knows the main computer's static key; only the device holding that key can answer, so the dialer needs to
   know no relay device id: it sends a hello sealed to each key it trusts to every `owner` peer on the relay. The main computer

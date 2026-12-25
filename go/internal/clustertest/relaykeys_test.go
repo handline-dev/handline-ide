@@ -1,0 +1,83 @@
+package clustertest
+
+import (
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/handline/handline/go/internal/accountsrv"
+	"github.com/handline/handline/go/internal/accountsrv/accounttest"
+	"github.com/handline/handline/go/internal/cluster"
+	"github.com/handline/handline/go/internal/relay"
+	"github.com/handline/handline/go/kit/joined"
+)
+
+// The master killed and taken over while signed in: the new master still gives its devices the old master's key, which the board's copy
+// says is the owner's machine, so they find the old one over the relay if it is made the main computer again. An owner registration
+// made at the account server with no word from a master is given by neither, and the old master back as a runner keeps the
+// registration it had.
+func TestAMasterThatTookOverStillGivesTheOldMastersKey(t *testing.T) {
+	t.Parallel()
+	server := accounttest.Start()
+	t.Cleanup(server.Close)
+	c := Start(t, Opts{Runners: 2, Env: []string{"HANDLINE_ACCOUNT_SERVER=" + server.URL}})
+	r1, r2 := c.Runners[0], c.Runners[1]
+	if _, err := c.Master.Call("signin.start", map[string]any{"code": "browser-code", "code_verifier": "verifier", "request_id": "signin"}); err != nil {
+		t.Fatal(err)
+	}
+	var old string
+	waitFor(t, "the master's registration", func() bool {
+		for _, d := range server.Devices() {
+			if d.Email != "" {
+				old = d.EncPub
+			}
+		}
+		return old != ""
+	})
+	kp, err := relay.NewKeypair()
+	if err != nil {
+		t.Fatal(err)
+	}
+	stranger := relay.EncodeKey(kp.Public)
+	if g, err := accountsrv.New(server.URL).FinishSignIn("browser-code", "verifier", "desktop", stranger, ""); err != nil || !g.Device.Owner {
+		t.Fatalf("the stranger's sign-in: %+v %v", g, err)
+	}
+	keys := func(n *cluster.Node) []string {
+		m, _ := n.Joined()
+		return m.Keys
+	}
+	ready(t, c, r1, r2)
+	waitFor(t, "the runners' places on the relay", func() bool { // asked each minute until the master is signed in
+		return len(keys(r1)) > 0 && len(keys(r2)) > 0
+	})
+	if slices.Contains(keys(r1), stranger) || slices.Contains(keys(r2), stranger) || keys(r2)[0] != old {
+		t.Fatalf("the master's keys: %v and %v, its own %s, a stranger's %s", keys(r1), keys(r2), old, stranger)
+	}
+	copied(t, c.Master, r1)
+	if err := c.Master.Kill(); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := r1.Hl("node", "promote"); err != nil || !strings.Contains(out, "(number 2), from its copy") {
+		t.Fatalf("promote: %v: %s", err, out)
+	}
+	waitFor(t, "runner1 as main computer number 2", func() bool { return isMaster(r1, joined.NodeIDOf(r1.Home), 2) })
+	waitFor(t, "runner2's keys from the new main computer", func() bool { got := keys(r2); return len(got) > 0 && got[0] != old })
+	if got := keys(r2); len(got) != 3 || !slices.Contains(got, old) || slices.Contains(got, stranger) {
+		t.Fatalf("the new main computer's keys: %v, the old one's %s, a stranger's %s", got, old, stranger)
+	}
+
+	if err := c.Master.Restart(); err != nil {
+		t.Fatal(err)
+	}
+	joinedAsRunner(t, r1, c.Master, 1)
+	waitFor(t, "the old main computer's keys from the new one", func() bool { got := keys(c.Master); return len(got) > 0 && got[0] != old })
+	registered := 0
+	for _, d := range server.Devices() {
+		if d.EncPub == old {
+			registered++
+		}
+	}
+	if got := keys(c.Master); registered != 1 || !slices.Contains(got, old) || slices.Contains(got, stranger) {
+		t.Fatalf("the old main computer back: %d registrations of it, keys %v", registered, got)
+	}
+}

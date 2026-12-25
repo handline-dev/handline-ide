@@ -195,6 +195,7 @@ type Daemon struct {
 	headless          func(agent, handle string) bool
 	tally             rpc.Tally     // the calls both servers answer, logged each minute (tallyLoop)
 	enrollMu          sync.Mutex    // one machine registers at the account server at a time (relayEnroll)
+	strangers         sync.Map      // the owner registrations this master did not pair, each logged once (masterKeys)
 	joinMu            sync.Mutex    // serializes joins and invite record changes
 	inviteWake        chan struct{} // a new invite to check
 	deviceAsks        *deviceAsks

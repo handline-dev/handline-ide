@@ -302,7 +302,7 @@ export interface DevicesMethods {
     node?: unknown;
     /** For a machine, the ownership key of its person's Handline sign-in, or an empty string when unknown. The runner compares it with the Mac's own key to choose which local AI login folders to use. */
     login_owner?: string;
-    /** The device's place on the relay, when the master is signed in at the account server; a machine (node) is answered one only when it joins over the relay: server, the account server; device, the device's id there; key, its device key, only when made now, which the device keeps where no agent reads it; owner, whether it is an owner machine; keys, the public keys (base64url X25519) of the cluster's owner machines, any of which the device takes as its master over the relay. */
+    /** The device's place on the relay, when the master is signed in at the account server; a machine (node) is answered one only when it joins over the relay: server, the account server; device, the device's id there; key, its device key, only when made now, which the device keeps where no agent reads it; owner, whether it is an owner machine; keys, the public keys (base64url X25519) of this master and of the owner machines it paired, any of which the device takes as its master over the relay; an owner registration the account server lists that this master did not pair is left out. */
     relay?: unknown;
   } };
   "device.redeem_failed": { params: {
@@ -355,7 +355,7 @@ export interface DevicesMethods {
   renew?: boolean;
   request_id: RequestId;
 }; result: {
-    /** The device's place on the relay, when the master is signed in at the account server: server, the account server; device, the device's id there; key, its device key, only when made now, which the device keeps where no agent reads it; owner, whether it is an owner machine; keys, the public keys (base64url X25519) of the cluster's owner machines, any of which the device takes as its master over the relay. */
+    /** The device's place on the relay, when the master is signed in at the account server: server, the account server; device, the device's id there; key, its device key, only when made now, which the device keeps where no agent reads it; owner, whether it is an owner machine; keys, the public keys (base64url X25519) of this master and of the owner machines it paired, any of which the device takes as its master over the relay; an owner registration the account server lists that this master did not pair is left out. */
     relay: unknown;
   } };
   "device.revoke": { params: {
