@@ -13,6 +13,7 @@ import { isMouse, mouseTo } from '#src/web-paint/frame-mouse.ts';
 import type { FrameLike } from '#src/web-paint/frames.ts';
 import { attachable } from '#src/web-address.ts';
 import { sizeOf, type Size } from '#src/web-size.ts';
+import { ownFiles } from '#src/web-agent-files.ts';
 
 type OnMessage = (...message: [event: unknown, method: string, params: unknown, sessionId?: string]) => void;
 /** The part of a page (Electron's WebContents) its endpoint uses. */
@@ -49,7 +50,8 @@ const DOMAINS = new Set([
   'Network',
 ]);
 /** Methods of those domains that still reach past the page: cookies and kept sessions of any site, the shared cache, a fetch with the
- * session's credentials, request interception, downloads into any folder, closing or raising the tab; under their old names too. */
+ * session's credentials, request interception, downloads into any folder, closing or raising the tab, the person's file chooser, where
+ * on this Mac a chosen file is; under their old names too. A file a command names is kept to the agent's own (web-agent-files.ts). */
 const REFUSED_METHODS = new Set([
   'Network.getCookies',
   'Network.getAllCookies',
@@ -69,7 +71,10 @@ const REFUSED_METHODS = new Set([
   'Page.crash',
   'Page.setDownloadBehavior',
   'Page.bringToFront',
+  'Page.setInterceptFileChooserDialog', // the app's, for the person's own chooser (web-paint/app.ts)
+  'Page.handleFileChooser',
   'Page.addScriptToEvaluateOnLoad', // the old name of ADD_SCRIPT: its scripts would stay when the agent lets the page go
+  'DOM.getFileInfo',
   'Input.imeSetComposition', // would break off the letters the person composes in the page
 ]);
 /** Events not passed on: the raw Cookie and Set-Cookie headers, HttpOnly ones included, and the frames web-frame.ts attaches to. */
@@ -158,6 +163,8 @@ export class PageEndpoints {
   private turnedOn = new WeakMap<EndpointPage, Set<string>>();
   /** What the page was refused, for its log (web-own.ts): told to the agent alone, never to the page. */
   private refusals?: (page: EndpointPage) => string[];
+  /** The folder the agent driving the page may give it files from; throws why it may give none (web-agent-files.ts). */
+  private files: (page: EndpointPage) => Promise<string>;
   constructor(
     d: {
       leases?: DebugLeases;
@@ -166,9 +173,11 @@ export class PageEndpoints {
       astray?: (page: EndpointPage, url: string) => Promise<string | null>;
       clip?: Clip;
       refusals?: (page: EndpointPage) => string[];
+      files?: (page: EndpointPage) => Promise<string>;
     } = {},
   ) {
     this.refusals = d.refusals;
+    this.files = d.files ?? (() => Promise.reject(new Error('this page takes no files')));
     this.astray = d.astray;
     this.leases = d.leases ?? appLeases;
     this.sized = d.sized;
@@ -406,11 +415,13 @@ export class PageEndpoints {
     if (stray) throw new Error(stray);
   }
 
-  private async run(s: Served, { method, params, check }: Asked): Promise<unknown> {
+  private async run(s: Served, { method, params: asked, check }: Asked): Promise<unknown> {
     const { page } = s;
-    const why = refusal(method, params);
+    const why = refusal(method, asked);
     if (why) throw new Error(why);
     if (page.isDestroyed()) throw new Error('the page is gone');
+    const params = await ownFiles(method, asked, () => this.files(page));
+    if (params !== asked) check(); // the page may have changed hands while its files were looked at
     if (this.sized && SIZE_METHODS.has(method)) return this.sized(page, agentSize(method, params));
     if (CONSOLE_ON.has(method)) this.turnedOn.set(page, (this.turnedOn.get(page) ?? new Set()).add(method.split('.')[0]));
     if (method === ADD_SCRIPT) return this.addScript(s, params);

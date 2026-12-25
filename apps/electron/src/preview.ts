@@ -23,6 +23,7 @@ import { handleWebPaint, hostOf, tabPage } from '#src/web-paint/app.ts';
 import { ElementPicker } from '#src/pick.ts';
 import { showable } from '#src/web-address.ts';
 import { PageEndpoints } from '#src/web-endpoint.ts';
+import { agentRoot, type RootDeps } from '#src/web-agent-files.ts';
 import { followFocus, followHost, type Outside } from '#src/web-hold.ts';
 import { WebTabs, type TabPage } from '#src/web-tabs.ts';
 import { onlyDownloading, openDownloads, saveInto, showDownload } from '#src/web-download.ts';
@@ -188,6 +189,12 @@ const masterSide = (client: DaemonClient, doors: DoorDeps) => ({
   node: () => masterOf(client.hello)?.node ?? '',
 });
 
+/** The folder an agent may give its page files from: its worktree as the shell's own daemon connection says it, never as the agent does. */
+const agentFiles = (client: DaemonClient, d: Pick<RootDeps<WebContents>, 'user' | 'away'>) => {
+  const root = agentRoot({ ...d, worktreeOf: async (agent) => (await client.call('agent.get', { agent })).worktree?.path ?? null });
+  return (page: unknown) => root(page as WebContents);
+};
+
 const clip = async () => {
   const items = await clipboard.read();
   const read = async (type: 'text/plain' | 'text/html') => {
@@ -263,6 +270,7 @@ export function handlePreview(origin: string, client: DaemonClient, doors: DoorD
     astray: (page, url) => tabs.astray(page, url),
     clip,
     refusals: (page) => own.refused(page.id),
+    files: agentFiles(client, { user: (page) => tabs.user(sizes.tabOf(page) ?? ''), away: (node) => all.away(OWN, node) }),
   });
   const own = new OwnGuard({ move: (id, url) => tabs.move(id, url) });
   ownGuard = own;

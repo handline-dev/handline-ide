@@ -1,7 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
+import fs from 'node:fs';
 import http from 'node:http';
+import os from 'node:os';
+import path from 'node:path';
 import { WebSocket } from 'ws';
 import { DebugLeases } from '#src/debug-lease.ts';
 import { OWN_DIALOGS, PageEndpoints, type EndpointPage } from '#src/web-endpoint.ts';
@@ -170,16 +173,21 @@ test('the page is driven over its websocket; what reaches past it is refused and
     'Network.setRequestInterception',
     'Network.enableDeviceBoundSessions',
     'Network.deleteDeviceBoundSession',
+    'Page.setInterceptFileChooserDialog',
+    'Page.handleFileChooser',
     'Page.addScriptToEvaluateOnLoad',
+    'DOM.getFileInfo',
   ])
     assert.match((await c.call(m)).error?.message ?? '', /reaches past this page/, m);
   assert.match((await c.call('Page.navigate', { url: 'file:///etc/passwd' })).error?.message ?? '', /http\(s\) addresses only/);
+  assert.match((await c.call('DOM.setFileInputFiles', { files: ['/etc/passwd'] })).error?.message ?? '', /takes no files/);
+  assert.equal((await c.call('DOM.setFileInputFiles', { files: [] })).error, undefined, 'emptying an input names no file');
   assert.match(
     (await c.call('Page.createIsolatedWorld', { frameId: 'F', grantUniveralAccess: true })).error?.message ?? '',
     /universal access/,
   );
   assert.deepEqual((await c.call('Page.navigate', { url: 'https://example.org/' })).result, { did: 'Page.navigate' });
-  assert.deepEqual(f.sent, ['Runtime.evaluate', 'Page.navigate']);
+  assert.deepEqual(f.sent, ['Runtime.evaluate', 'DOM.setFileInputFiles', 'Page.navigate']);
   const answer = new Promise((resolve) => c.ws.on('message', (d) => resolve(JSON.parse(d.toString()))));
   c.ws.send(JSON.stringify({ id: 99, method: 'Runtime.evaluate', params: {}, sessionId: 'S1' }));
   assert.match(JSON.stringify(await answer), /the page only/);
@@ -553,6 +561,46 @@ test('a command that takes the page to an address its agent may not go to is ref
     ['Page.navigate', 'Page.navigateToHistoryEntry'],
   );
   c.ws.close();
+});
+
+test("a file a command names goes to the page from its agent's own folder only, by its real path, and not once the page changed hands", async (t) => {
+  const made = fs.mkdtempSync(path.join(os.tmpdir(), 'hl-endpoint-'));
+  const dir = fs.realpathSync(made);
+  const look = { wait: Promise.resolve(), asked: () => {} };
+  const files = (p: EndpointPage) => {
+    look.asked();
+    return look.wait.then(() => path.join(dir, `wt${p.id}`));
+  };
+  const endpoints = new PageEndpoints({ leases: new DebugLeases(), files });
+  t.after(() => endpoints.stop());
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  fs.mkdirSync(path.join(dir, 'wt7'));
+  fs.writeFileSync(path.join(dir, 'wt7', 'a.txt'), 'a');
+  fs.writeFileSync(path.join(dir, 'secret.txt'), 's');
+  const f = fakePage();
+  const c = await connect(`${(await endpoints.serve(f.page)).replace('http', 'ws')}/devtools/page/page-7`);
+  const [own, other] = [path.join(dir, 'wt7', '.', 'a.txt'), path.join(dir, 'secret.txt')];
+  const drop = (files: string[]) => c.call('Input.dispatchDragEvent', { type: 'drop', x: 1, y: 1, data: { items: [], files } });
+  assert.equal((await c.call('DOM.setFileInputFiles', { objectId: 'o', files: [own] })).error, undefined);
+  assert.equal((await drop([own])).error, undefined);
+  assert.match(
+    (await c.call('DOM.setFileInputFiles', { objectId: 'o', files: [own, other] })).error?.message ?? '',
+    /not a file in your worktree/,
+  );
+  assert.match((await drop([other])).error?.message ?? '', /not a file in your worktree/);
+  assert.deepEqual(f.sent, ['DOM.setFileInputFiles', 'Input.dispatchDragEvent'], 'a refused file never reaches the page');
+  assert.deepEqual(f.input, [{ type: 'drop', x: 1, y: 1, data: { items: [], files: [path.join(dir, 'wt7', 'a.txt')] } }]);
+  let found = () => {};
+  look.wait = new Promise((r) => (found = r));
+  const asked = new Promise<void>((r) => (look.asked = r));
+  void c.call('DOM.setFileInputFiles', { objectId: 'o', files: [own] });
+  await asked;
+  endpoints.drop(f.page); // its next agent's now, served and connected anew
+  const next = await connect(`${(await endpoints.serve(f.page)).replace('http', 'ws')}/devtools/page/page-7`);
+  found();
+  await new Promise((r) => setTimeout(r, 50));
+  assert.equal(f.sent.length, 2, 'a file looked at while the page changed hands does not go to it');
+  next.ws.close();
 });
 
 test('what the page was refused comes with its log, before the answer and to the agent alone', async (t) => {
