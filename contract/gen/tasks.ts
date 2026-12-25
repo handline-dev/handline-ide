@@ -1034,7 +1034,7 @@ export interface TasksMethods {
   evidence?: string;
   /** A request where the result was already reported. */
   request?: RequestName;
-  /** The repo whose main a sha is checked against. */
+  /** The folder a sha or a commit is checked in: a folder of a workspace, a worktree the daemon made or the caller's own, or a folder inside one, which is asked in its place. Any other is bad_request with a sha or a commit, and passed over without. */
   repo?: string;
   /** Record evidence as words even if it looks like hex. */
   reason?: boolean;

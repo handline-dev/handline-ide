@@ -37,6 +37,7 @@ func baseRigDirect(t *testing.T) (done func(task int, evidence, repo, more strin
 	}
 	f := &fakeTeller{}
 	done = func(task int, evidence, repo, more string) map[string]any {
+		knownFolder(t, home, repo)
 		return call(t, writesServer("w", d, home, f), fmt.Sprintf(`{"jsonrpc":"2.0","id":2,"method":"task.done","params":{"task":%d,"request_id":"b%d-%s","evidence":%q,"repo":%q%s}}`,
 			task, task, evidence, evidence, repo, more))[0]
 	}

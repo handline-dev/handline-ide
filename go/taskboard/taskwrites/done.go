@@ -17,6 +17,7 @@ import (
 	"github.com/handline/handline/go/kit/paths"
 	"github.com/handline/handline/go/kit/textsafe"
 	"github.com/handline/handline/go/protocol/rpc"
+	"github.com/handline/handline/go/taskboard/handoff"
 	"github.com/handline/handline/go/taskboard/ownercomments"
 	"github.com/handline/handline/go/taskboard/requestref"
 	"github.com/handline/handline/go/taskboard/taskresult"
@@ -80,6 +81,11 @@ func doneMethod(home string, tell Teller, decide CardDecider) func(*rpc.Conn, ma
 				return nil, rpc.BadParam("repo is text", "repo")
 			}
 			repo = s
+		}
+		if typedIn := repo; repo != "" {
+			if repo = doneFolder(c.Server().DB, home, by, typedIn); repo == "" && (sha != "" || in.Commit != "") {
+				return nil, rpc.BadParam(fmt.Sprintf("a sha is checked in a folder of a workspace or an agent's worktree: %s is in none", typedIn), "repo")
+			}
 		}
 		var repos []string
 		switch {
@@ -230,6 +236,19 @@ func doneMethod(home string, tell Teller, decide CardDecider) func(*rpc.Conn, ma
 		}
 		return out, err
 	}
+}
+
+// doneFolder is the folder git is asked in for a done typed in dir: the workspace's folder, the pool's worktree or by's own worktree that
+// dir is or is inside; "" when it is in none. Git runs what a repository's config names, so it is asked in no folder a caller only names.
+func doneFolder(q db.Q, home, by, dir string) string {
+	var known []string
+	if r := team.NewRoster(home); r.DB != nil {
+		known, _ = team.OpenFolders(r.DB) // unread, none is known
+	}
+	if recorded, _ := db.RecordedWorktree(q, by); recorded != "" {
+		known = append(known, handoff.WorktreePath(recorded))
+	}
+	return team.Holding(known, dir)
 }
 
 // CardDecider ends a person's own decision task through its card while that card is still queued, so the asker is told their words.

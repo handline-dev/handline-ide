@@ -37,6 +37,7 @@ func newResultRig(t *testing.T) (home, repo, onMain, offMain string, done func(a
 	home = t.TempDir()
 	teamtest.Seed(t, home, "w", "boss")
 	repo = t.TempDir()
+	knownFolder(t, home, repo)
 	git := gitIn(t, repo)
 	git("init", "-q", "-b", "main")
 	git("commit", "-q", "--allow-empty", "-m", "on main")
