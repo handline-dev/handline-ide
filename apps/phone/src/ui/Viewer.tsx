@@ -4,12 +4,23 @@ import { Image } from 'expo-image';
 import * as Sharing from 'expo-sharing';
 import { Share, X } from 'lucide-react-native';
 import { useState } from 'react';
-import { ActivityIndicator, Animated, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import {
+  ActivityIndicator,
+  Animated,
+  type NativeScrollEvent,
+  type NativeSyntheticEvent,
+  ScrollView,
+  StyleSheet,
+  Text,
+  useWindowDimensions,
+  View,
+} from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAttachmentUrl, useThumbnailUri } from '@handline/app-data';
 import { notice } from '#src/ui/toasts.ts';
 import { RoundButton } from '#src/ui/Button.tsx';
 import { newPull, pullDown } from '#src/ui/pullDown.ts';
+import { useZoomTaps } from '#src/ui/zoomTaps.ts';
 
 const OVER = { ground: '#ffffff33', ink: '#ffffff', size: 44 };
 
@@ -22,6 +33,7 @@ export function Viewer({ route }: StaticScreenProps<{ ids: string[]; at: number 
   const { url } = useAttachmentUrl(ids[at], { thumb: false });
   const [pull] = useState(newPull);
   const [pulling, setPulling] = useState(false);
+  const [zoomed, setZoomed] = useState(false); // a zoomed picture is panned by the finger: no swipe to the next one
   const close = () => nav.isFocused() && nav.goBack(); // once: a second would close the screen under it
   return (
     <View style={s.fill}>
@@ -30,14 +42,16 @@ export function Viewer({ route }: StaticScreenProps<{ ids: string[]; at: number 
         style={pull.picture}
         horizontal
         pagingEnabled
-        scrollEnabled={!pulling}
+        scrollEnabled={!pulling && !zoomed}
         data={ids}
         initialScrollIndex={first}
         getItemLayout={(_, index) => ({ length: width, offset: width * index, index })}
         keyExtractor={(id, i) => `${i}${id}`}
         showsHorizontalScrollIndicator={false}
         onMomentumScrollEnd={(e) => setAt(Math.round(e.nativeEvent.contentOffset.x / width))}
-        renderItem={({ item }) => <Whole id={item} pull={pull.at} close={close} pulling={pulling} setPulling={setPulling} />}
+        renderItem={({ item }) => (
+          <Whole id={item} pull={pull.at} close={close} pulling={pulling} setPulling={setPulling} setZoomed={setZoomed} />
+        )}
       />
       <Animated.View style={[s.top, { top: top + 4 }, pull.buttons]} pointerEvents="box-none">
         <RoundButton label="Close" icon={X} onPress={close} {...OVER} />
@@ -53,30 +67,52 @@ export function Viewer({ route }: StaticScreenProps<{ ids: string[]; at: number 
 
 const share = (url: string) => void Sharing.shareAsync(url).catch((e: unknown) => notice(String(e)));
 
-type Pulled = { pull: Animated.ValueXY; close: () => void; pulling: boolean; setPulling: (on: boolean) => void };
+type Pulled = {
+  pull: Animated.ValueXY;
+  close: () => void;
+  pulling: boolean;
+  setPulling: (on: boolean) => void;
+  setZoomed: (on: boolean) => void;
+};
 
-function Whole({ id, pull, close, pulling, setPulling }: { id: string } & Pulled) {
+function Whole({ id, pull, close, pulling, setPulling, setZoomed }: { id: string } & Pulled) {
   const size = useWindowDimensions();
   const small = useThumbnailUri(id).data;
   const { url, failed, gone } = useAttachmentUrl(id, { thumb: false });
   const [touch] = useState(() => pullDown(pull, { close, pulling: setPulling }));
   const box = { width: size.width, height: size.height };
+  const { scroll, whole, onLoad, touches, setZoom } = useZoomTaps(size);
+  const onScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+    const zoom = e.nativeEvent.zoomScale ?? 1;
+    setZoom(zoom);
+    touch.zoomed(zoom);
+    setZoomed(zoom > 1.01);
+  };
   // The touches are the wrapper's: on the ScrollView they would also hear its own scrolls, and a zoomed picture would close.
   return (
     <View {...touch.panHandlers}>
       <ScrollView
+        ref={scroll}
         style={box}
-        contentContainerStyle={box}
+        contentContainerStyle={whole}
+        {...touches}
         maximumZoomScale={5}
         pinchGestureEnabled={!pulling}
         centerContent
         alwaysBounceVertical={false}
         scrollEventThrottle={16}
-        onScroll={(e) => touch.zoomed(e.nativeEvent.zoomScale ?? 1)}
+        onScroll={onScroll}
         showsHorizontalScrollIndicator={false}
         showsVerticalScrollIndicator={false}
       >
-        <Image source={url ?? small} placeholder={small} placeholderContentFit="contain" style={box} contentFit="contain" />
+        <Image
+          source={url ?? small}
+          placeholder={small}
+          placeholderContentFit="contain"
+          style={whole}
+          contentFit="contain"
+          onLoad={onLoad}
+        />
         {!url && (
           <View style={s.over} pointerEvents="none">
             {failed || gone ? <Text style={s.count}>Did not load</Text> : <ActivityIndicator color="#ffffff" />}
