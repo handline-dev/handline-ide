@@ -141,13 +141,13 @@ function Tasks({
     ? [{ title: 'Doing', items: items.filter((t) => !onHold(t, now)) }]
     : show === 'own' || show === 'holds'
       ? grouped(items)
-      : [{ title: '', items }];
+      : [{ title: show === 'draft' ? 'Drafts' : 'Closed', items }];
   const hold = requests ? items.filter((t) => onHold(t, now)) : [];
   return (
     <ScrollFade keep={`tasks:${agent ?? ''}`} className="min-h-0 flex-1">
       <Page>
         <div className="flex flex-col gap-5 py-4">
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex items-center gap-2 overflow-x-auto [scrollbar-width:none]">
             {(named ? NAMED : SHOWS.filter((x) => x.key !== 'all' || shared)).map((x) => (
               <Chip key={x.key} on={show === x.key} onClick={() => setShow(x.key)}>
                 {x.label}
@@ -229,7 +229,7 @@ function Chip({ on, onClick, children }: { on: boolean; onClick: () => void; chi
       type="button"
       aria-pressed={on}
       onClick={onClick}
-      className={`h-7 rounded-md px-2.5 text-sm ${on ? 'bg-selected text-fg' : 'text-muted hover:bg-hover/30'}`}
+      className={`h-7 shrink-0 whitespace-nowrap rounded-md px-2.5 text-sm ${on ? 'bg-selected text-fg' : 'text-muted hover:bg-hover/30'}`}
     >
       {children}
     </button>
@@ -314,7 +314,7 @@ function Row({
             <span className="mr-1 text-muted">T{t.id}</span>
             <span className={`font-medium ${t.state === 'discarded' ? 'text-muted line-through' : 'text-fg'}`}>{t.title}</span>
           </div>
-          <div className="truncate text-xs text-muted">
+          <div className="h-4 truncate text-xs leading-4 text-muted">
             {detail.filter(Boolean).map((d, i) => (
               <Fragment key={i}>
                 {i > 0 && ' · '}

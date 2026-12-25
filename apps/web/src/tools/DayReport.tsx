@@ -38,7 +38,7 @@ export function DayReport() {
       </div>
       <div className="rounded-lg border border-border px-3">
         <Line icon={<CircleCheck size={14} />} label="Finished">
-          <b>{r.finished} tasks</b>
+          <b className="whitespace-nowrap">{r.finished} tasks</b>
         </Line>
         <Line icon={<CircleDollarSign size={14} />} label="Spend">
           <b>{usd(r.usd)}</b>

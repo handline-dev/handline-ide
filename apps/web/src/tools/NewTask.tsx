@@ -15,6 +15,8 @@ import { NamePicker } from '#src/ui/NamePicker.tsx';
 
 const LIKELY = 6;
 const TITLE_MAX = 80;
+/** From this length the title shows how close it is to the limit. */
+const TITLE_NEAR = 60;
 
 /** The button on the Tasks tab's filter row; `agent` is the one the tab names, picked to start with. */
 export function NewTaskButton({ agent, onGiven }: { agent: string | null; onGiven: () => void }) {
@@ -42,9 +44,15 @@ function NewTask({ agent, here, close }: { agent: string | null; here?: string; 
   const give = useWrite('task.new');
   // Closed while the task is on its way, its files go with it: the next New task starts empty.
   const giving = useRef(false);
+  // Given: its fields empty only once the sheet has faded out and unmounted, not while it still shows.
+  const given = useRef(false);
   useEffect(
     () => () => {
       if (giving.current) attach.clear();
+      if (given.current) {
+        dropTitle();
+        dropDetails();
+      }
     },
     // clear is the same for the box whatever render it is from
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -62,8 +70,7 @@ function NewTask({ agent, here, close }: { agent: string | null; here?: string; 
       {
         onSuccess: () => {
           attach.clear();
-          dropTitle();
-          dropDetails();
+          given.current = true;
           close(true);
         },
         onSettled: () => {
@@ -99,9 +106,16 @@ function NewTask({ agent, here, close }: { agent: string | null; here?: string; 
           <span className="text-xs font-medium text-muted">To</span>
           <ToPicker to={to} here={here} onPick={setTo} />
         </div>
-        <Field label="Title">
-          <Input autoFocus value={title} maxLength={TITLE_MAX} onChange={(e) => setTitle(e.target.value)} />
-        </Field>
+        <div className="relative">
+          <Field label="Title">
+            <Input autoFocus value={title} maxLength={TITLE_MAX} onChange={(e) => setTitle(e.target.value)} />
+          </Field>
+          {title.length >= TITLE_NEAR && (
+            <span className="absolute top-0 right-0 text-xs text-muted tabular-nums">
+              {title.length}/{TITLE_MAX}
+            </span>
+          )}
+        </div>
         <Field label="Details">
           <textarea
             value={details}

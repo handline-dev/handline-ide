@@ -57,7 +57,7 @@ export function NamePicker({
   };
   return (
     <Popover open={shown} onOpenChange={toggleOpen} trigger={trigger}>
-      <div className="flex w-64 flex-col gap-1">
+      <div className="flex flex-col gap-1" style={{ width: 'max(16rem, calc(var(--anchor-width) - 1.5rem))' }}>
         {/* eslint-disable-next-line kept/use-kept -- a search box starts empty each time it opens */}
         <Input autoFocus placeholder={placeholder} value={find} onChange={filterNames} onKeyDown={chooseOnKey} />
         <ul role="listbox" aria-label={q ? 'Matches' : 'Likely'} className="flex flex-col">

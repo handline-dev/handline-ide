@@ -10,7 +10,7 @@ import { useLost } from '#src/connection/lost.ts';
 import { taskOf } from '#src/layout/kinds.tsx';
 import { useOpenable } from '#src/layout/openable.tsx';
 import { useKept } from '@handline/app-react';
-import { countIn, MOST_SUBTASKS, planHead, planRows, OPEN_UP_TO, type PlanRow } from '#src/tools/planRows.ts';
+import { MOST_SUBTASKS, planHead, planRows, OPEN_UP_TO, type PlanRow } from '#src/tools/planRows.ts';
 import { useRun } from '#src/tools/RunPlan.tsx';
 import { PlanGraph } from '#src/tools/PlanGraph.tsx';
 import { DoneLines, openLines } from '#src/tools/DoneLines.tsx';
@@ -21,13 +21,6 @@ import { Face, FaceName } from '#src/ui/Face.tsx';
 import { look } from '#src/ui/taskLook.tsx';
 
 const TONE = { merged: 'text-muted', you: 'text-warning-text', working: 'text-success', waiting: 'text-muted', draft: 'text-muted' };
-const BAR = [
-  ['merged', 'bg-muted'],
-  ['you', 'bg-warning'],
-  ['working', 'bg-success'],
-  ['waiting', 'bg-border'],
-  ['draft', 'bg-border'],
-] as const;
 /** A new tab shows the rows, not the graph. */
 const GRAPH_FIRST = false;
 
@@ -48,7 +41,6 @@ export function PlanStrip({ t }: { t: TaskDetail }) {
   if (!live.length) return null;
   const isOpen = shown ?? head.total <= OPEN_UP_TO;
   const drafts = live.filter((x) => x.state === 'draft');
-  const count = (g: string) => rows.reduce((n, r) => n + countIn(r, g), 0);
   const unshown = openLines(t);
   const coversOf = (id: number) => subOf.get(id)?.covers;
   const toggleGraph = () => {
@@ -68,10 +60,8 @@ export function PlanStrip({ t }: { t: TaskDetail }) {
           <ChevronRight size={14} className={`shrink-0 text-muted transition-transform ${isOpen ? 'rotate-90' : ''}`} />
           <span className="font-semibold">Plan</span>
           <span className="flex h-1.5 w-28 min-w-6 shrink gap-px overflow-hidden rounded-full bg-border/40">
-            {BAR.map(([g, tone]) => {
-              const n = count(g);
-              return n > 0 && <span key={g} className={tone} style={{ flex: n }} />;
-            })}
+            <span className="bg-success" style={{ flex: head.merged }} />
+            <span style={{ flex: Math.max(head.total - head.merged, 0) }} />
           </span>
           <span className="shrink-0 text-muted tabular-nums">
             {head.merged}/{head.total}

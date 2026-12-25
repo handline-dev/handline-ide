@@ -37,6 +37,7 @@ import { FieldList, Fields, WaitingOn } from '#src/tools/TaskFields.tsx';
 import { waitReason } from '#src/tools/waitReason.ts';
 import { TaskPull } from '#src/tools/TaskPull.tsx';
 import { toBottom } from '#src/tools/TaskTurn.ts';
+import { useKeepEnd } from '#src/tools/useKeepEnd.ts';
 import { useTurnJumps } from '#src/tools/turnJumps.ts';
 import { showHistory, type Version } from '#src/tools/TaskDiff.tsx';
 import { CommentBox } from '#src/tools/TaskComment.tsx';
@@ -112,6 +113,7 @@ function TaskPage({ id, request, back }: TaskProps) {
   // Opens at the top; only a reference that names the turn (a request-list click's mark) goes there, and a GO_TURN to an open tab again.
   const loaded = !!q.data;
   const typing = useTurnJumps(loaded, id);
+  useKeepEnd(scroller, loaded);
   const t = q.data;
   if (q.isError)
     return <LoadFailed what={`T${id}`} retry={q.refetch} error={q.error} busy={q.isFetching} layout="page" className="m-auto" />;
