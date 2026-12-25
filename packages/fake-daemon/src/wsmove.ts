@@ -75,7 +75,7 @@ export function moveSteps(to: string, since: number): Moving[] {
   });
   const bytes = 48_000_000;
   return [
-    at('wait', [1, 2], ['bob']),
+    at('wait', [1, 3], ['api', 'copy']),
     at('clone', [0, 1]),
     at('clone', [1, 1]),
     at('send', [0, bytes]),

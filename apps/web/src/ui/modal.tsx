@@ -242,7 +242,7 @@ export function ModalFrame({
         </ScrollFade>
       )}
       {failed}
-      {footer && <div className={`flex flex-wrap justify-end gap-2 ${roomy ? 'px-7 pt-7 pb-6' : 'p-4'}`}>{footer}</div>}
+      {footer && <div className={`flex flex-wrap justify-end gap-2 ${roomy ? 'px-7 pt-5 pb-6' : 'p-4'}`}>{footer}</div>}
       {!footer && !children && <div className="h-4" />}
     </DialogPopup>
   );

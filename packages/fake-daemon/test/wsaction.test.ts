@@ -51,7 +51,7 @@ test('workspace.move.now takes a waiting move to stop, then on; none under way i
   assert.deepEqual(await now(), { accepted: true });
   const stopping = await lastWorkspace(client);
   assert.deepEqual([stopping?.moving?.stage, stopping?.last_action?.stage, stopping?.last_action?.cancellable], ['stop', 'stop', true]);
-  assert.deepEqual(stopping?.last_action?.progress, { done: 1, of: 2 });
+  assert.deepEqual(stopping?.last_action?.progress, { done: 1, of: 3 });
   await assert.rejects(now(), (e: RpcError) => e.code === 'refused' && e.gate === 'settled');
   assert.deepEqual(await client.call('workspace.move.cancel', { workspace: 'handline', request_id: 'mv-now-cancel' }), { accepted: true });
   assert.equal((await lastWorkspace(client))?.last_action?.state, 'cancelled');

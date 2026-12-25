@@ -470,7 +470,7 @@ test('workspace.move holds the move open on workspaces.list: its stage and the m
   assert.equal((await named(client, 'handline')).moving, undefined);
   await client.call('workspace.move', { workspace: 'handline', machine: 'n-d-mini', request_id: 'mv-held' });
   const { moving } = await named(client, 'handline');
-  assert.deepEqual([moving?.stage, moving?.to, moving?.waiting], ['wait', 'n-d-mini', ['bob']]);
+  assert.deepEqual([moving?.stage, moving?.to, moving?.waiting], ['wait', 'n-d-mini', ['api', 'copy']]);
   client.close();
 });
 

@@ -1,6 +1,10 @@
 // The Move window while a move runs, and after one failed: its four stages from the start, the one under way with its true count and a bar.
 import { Check, CircleAlert } from 'lucide-react';
+import { AnimatePresence } from 'framer-motion';
 import type { ReactNode } from 'react';
+import { AgentStack } from '#src/usage/AgentStack.tsx';
+import { Button } from '#src/ui/Button.tsx';
+import { Grow } from '#src/ui/Grow.tsx';
 import { Spinner } from '#src/ui/Loading.tsx';
 import { STAGES, type MoveRun, type Moving, type Stage } from '#src/workspace/moveRun.ts';
 
@@ -82,44 +86,73 @@ function Step({
           {count && <span className="shrink-0 text-right text-xs text-muted tabular-nums">{count}</span>}
         </div>
         {/* The dialog grows and shrinks smoothly around a bar or sub-line that comes or goes. */}
-        {state !== 'failed' && (bar !== undefined || sub) && (
-          <div className="flex flex-col gap-2">
-            {bar !== undefined && (
-              <div
-                className="h-2 shrink-0 overflow-hidden rounded-full bg-border"
-                role="progressbar"
-                aria-valuenow={bar}
-                aria-valuemin={0}
-                aria-valuemax={100}
-              >
-                <div className="h-full rounded-full bg-accent" style={{ width: `${bar}%` }} />
-              </div>
-            )}
-            {sub && <p className="text-xs text-muted">{sub}</p>}
-          </div>
-        )}
+        <AnimatePresence initial={false}>
+          {state !== 'failed' && (bar !== undefined || sub) && (
+            <Grow key="under" appear={false} className="flex flex-col gap-2">
+              {bar !== undefined && (
+                <div
+                  className="h-2 shrink-0 overflow-hidden rounded-full bg-border"
+                  role="progressbar"
+                  aria-valuenow={bar}
+                  aria-valuemin={0}
+                  aria-valuemax={100}
+                >
+                  <div className="h-full rounded-full bg-accent" style={{ width: `${bar}%` }} />
+                </div>
+              )}
+              {sub && <div className="text-xs text-muted">{sub}</div>}
+            </Grow>
+          )}
+        </AnimatePresence>
         {children}
       </div>
     </li>
   );
 }
 
+/** Under the wait bar: the agents still in a turn as faces, and Move now at the line's end. */
+function WaitLine({ names, onMoveNow }: { names: string[]; onMoveNow?: { go: () => void; busy: boolean } }) {
+  if (!names.length) return undefined;
+  return (
+    <div className="flex items-center gap-2 px-1 py-1 text-sm">
+      <span className="flex shrink-0 pr-1">
+        <AgentStack ordered={names.map((key) => ({ key, sessions: 1, working: 1 }))} />
+      </span>
+      <span className="text-muted">{names.length} still working</span>
+      {onMoveNow && (
+        <Button size="sm" className="ml-auto" busy={onMoveNow.busy} onClick={onMoveNow.go}>
+          Move now
+        </Button>
+      )}
+    </div>
+  );
+}
+
 /** The line under the stage under way. */
-function subOf(stage: Stage, names: string[]): string | undefined {
+function subOf(stage: Stage, names: string[], onMoveNow?: { go: () => void; busy: boolean }): ReactNode {
   if (stage !== 'wait') return SUB[stage];
-  const who = names.length ? `${names.join(', ')} in a turn · ` : '';
-  return `${who}up to 10 min`;
+  return <WaitLine names={names} onMoveNow={onMoveNow} />;
 }
 
 /** The stages of a move to `run.toName`. `moving` is the daemon's field while it runs; absent once the move failed, when the run's last
  * stage is the one it stopped at. A stage the move never reached and one passed with no count are left out. */
-export function MoveSteps({ run, moving, failed }: { run?: MoveRun; moving?: Moving; failed?: boolean }) {
+export function MoveSteps({
+  run,
+  moving,
+  failed,
+  onMoveNow,
+}: {
+  run?: MoveRun;
+  moving?: Moving;
+  failed?: boolean;
+  onMoveNow?: { go: () => void; busy: boolean };
+}) {
   const here = failed ? (run?.at ?? 'wait') : (moving?.stage ?? 'wait');
   const at = STAGES.indexOf(here);
   const known = run?.seen ?? {};
   const countOf = (stage: Stage): Count | undefined => (moving?.stage === stage ? moving : known[stage]);
   return (
-    <ul className="flex flex-col gap-4 pb-1">
+    <ul className="flex flex-col gap-3 pb-1">
       {STAGES.map((stage, i) => {
         const c = countOf(stage);
         // A stage the move passed without a count had nothing to do, when this window saw the move from its start.
@@ -145,7 +178,7 @@ export function MoveSteps({ run, moving, failed }: { run?: MoveRun; moving?: Mov
             state={state}
             count={state === 'next' ? undefined : countText(stage, c, { over: state === 'over' })}
             bar={state === 'now' ? share : undefined}
-            sub={state === 'now' ? subOf(stage, names) : undefined}
+            sub={state === 'now' ? subOf(stage, names, onMoveNow) : undefined}
           />
         );
       })}

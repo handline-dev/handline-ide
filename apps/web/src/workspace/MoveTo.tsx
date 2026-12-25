@@ -71,6 +71,7 @@ function MoveWindow({ ws, close }: { ws: string; close: Close<void> }) {
   const agents = (useAgents().data?.agents ?? []).filter((a) => a.workspace === ws);
   const move = useWrite('workspace.move');
   const cancel = useWrite('workspace.move.cancel');
+  const moveNow = useWrite('workspace.move.now');
   const dismiss = useWrite('action.dismiss');
   const dismissing = useAction();
   const from = w?.machine ?? null;
@@ -177,7 +178,7 @@ function MoveWindow({ ws, close }: { ws: string; close: Close<void> }) {
         }
       >
         <div>
-          <MoveSteps run={run} moving={w.moving} />
+          <MoveSteps run={run} moving={w.moving} onMoveNow={{ go: () => moveNow.mutate({ workspace: ws }), busy: moveNow.isPending }} />
         </div>
       </ModalFrame>
     );

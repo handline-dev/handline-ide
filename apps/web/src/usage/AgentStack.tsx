@@ -32,7 +32,7 @@ export function AgentStack({ ordered }: { ordered: FoldedAgent[] }) {
       trigger={
         <div className="flex">
           {shown.map((f) => (
-            <span key={f.key} className={`relative -mr-1 rounded-full ring-2 ${f.working ? 'ring-accent' : 'ring-bg'}`}>
+            <span key={f.key} className={`relative -mr-1 flex rounded-full ring-2 ${f.working ? 'ring-accent' : 'ring-bg'}`}>
               <Mark who={f.key} />
               {f.sessions > 1 && (
                 <span className="absolute -top-2 -right-1.5 z-10 grid h-4 min-w-4 place-items-center rounded-full border border-bg bg-fg px-0.5 text-xs leading-none font-normal text-bg tabular-nums">
