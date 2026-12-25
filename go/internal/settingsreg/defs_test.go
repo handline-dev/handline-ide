@@ -114,6 +114,26 @@ func TestSurfaceSettings(t *testing.T) {
 	}
 }
 
+// An owner's comment approves a change of these only, none of which decides what a session may run, read or reach: a key joins them
+// by a choice made here, and a new setting or an environment variable is not one.
+func TestByCommentSettings(t *testing.T) {
+	var got []string
+	for _, d := range Defs {
+		if d.ByComment() {
+			got = append(got, d.Key)
+		}
+	}
+	want := []string{"model", "effort", "context_k", "default_model_codex", "default_effort_codex", "compact_at_task_end", "icon", "tint", "look"}
+	if !slices.Equal(got, want) || len(byComment) != len(want) {
+		t.Fatalf("by comment = %v of %v, want %v", got, byComment, want)
+	}
+	for _, key := range []string{"env.PATH", "sandbox", "sandbox_allow", "mode", "browser", "repo", team.RuleModeMax, team.RuleToolsDeny} {
+		if d, ok := Lookup(key); !ok || d.ByComment() {
+			t.Errorf("%s: by comment", key)
+		}
+	}
+}
+
 // A new agent's effort and a launch's are held to the effort setting's own check: its words, and every effort it takes.
 func TestEffortProblemIsTheEffortSettingsCheck(t *testing.T) {
 	d, _ := Lookup("effort")

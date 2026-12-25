@@ -258,6 +258,15 @@ func Lookup(key string) (Def, bool) {
 	return envDef(key)
 }
 
+// byComment are the settings an owner's comment on an agent's task may approve a proposal of: what an agent's work costs and how things
+// are drawn. Every other, an environment variable or a new one too, may decide what a session runs, reads or reaches or what the owner
+// is asked, so the owner decides it on the proposal itself.
+var byComment = []string{"model", "effort", "context_k", config.NewModel["codex"].Name, config.NewEffort["codex"].Name,
+	config.CompactAtTaskEnd.Name, "look", "icon", "tint"}
+
+// ByComment is whether an owner's comment may approve a proposal that changes d.
+func (d Def) ByComment() bool { return slices.Contains(byComment, d.Key) }
+
 // AgentConfigKeys are the config settings an agent's row may override, by key.
 func AgentConfigKeys() []string {
 	var out []string
