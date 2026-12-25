@@ -95,6 +95,24 @@ func TestLaunchArgvHoldsTheNetworkToTheSocketAndDomains(t *testing.T) {
 	}
 }
 
+// NoWriteDirs' folders are read-only in the profile as NoWrite's files are, a hidden one still denied, and a folder under one is not
+// added as a root the session may write.
+func TestLaunchArgvKeepsNoWriteDirsReadOnly(t *testing.T) {
+	exe := filepath.Join(t.TempDir(), "codex")
+	if err := os.WriteFile(exe, nil, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	stubVersions(t, map[string][3]int{exe: {0, 167, 2}})
+	got := (Driver{}).LaunchArgv(exe, agent.LaunchArgs{
+		NoWrite: []string{"/repo/.git/config"}, NoWriteDirs: []string{"/repo/.git/hooks", "/h/network"}, Hide: []string{"/h/network"},
+		AllowWrite: []string{"/repo/.git", "/repo/.git/hooks/sub"},
+	})
+	files := `permissions.handline.filesystem={"/h/network"="deny","/repo/.git/config"="read","/repo/.git/hooks"="read"}`
+	if !slices.Contains(got, files) || !slices.Contains(got, "/repo/.git") || slices.Contains(got, "/repo/.git/hooks/sub") {
+		t.Fatalf("%q", got)
+	}
+}
+
 // stubVersions answers versionOf from vs for the test, with nothing kept from before it.
 func stubVersions(t *testing.T, vs map[string][3]int) {
 	was := versionOf

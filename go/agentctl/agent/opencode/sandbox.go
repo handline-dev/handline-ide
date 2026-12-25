@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+
+	"github.com/handline/handline/go/agentctl/agent"
 )
 
 // deniedPrograms are what a session could use to reach the user's secrets or applications; deniedProgramDirs are the app's own programs
@@ -102,15 +104,8 @@ func SandboxProfile(paths SandboxPaths) (string, error) {
 // gitMetadataDenials are the writes a session may not make to the repository's own settings: its config, hooks and info, the per-worktree
 // config, and the links between a worktree and its repository (.git, gitdir, commondir). Its commits, refs and index stay writable.
 func gitMetadataDenials(paths SandboxPaths) string {
-	var literals, subpaths []string
-	literals = append(literals, filepath.Join(paths.Worktree, ".git"))
-	for _, dir := range []string{paths.GitDir, paths.CommonDir} {
-		if dir == "" {
-			continue
-		}
-		literals = append(literals, filepath.Join(dir, "config"), filepath.Join(dir, "config.worktree"), filepath.Join(dir, "commondir"), filepath.Join(dir, "gitdir"))
-		subpaths = append(subpaths, filepath.Join(dir, "hooks"), filepath.Join(dir, "info"))
-	}
+	files, subpaths := agent.GitMetadata(paths.GitDir, paths.CommonDir)
+	literals := append([]string{filepath.Join(paths.Worktree, ".git")}, files...)
 	var out strings.Builder
 	out.WriteString("(deny file-write*")
 	for _, path := range literals {

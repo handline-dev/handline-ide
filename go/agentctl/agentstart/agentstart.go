@@ -96,13 +96,16 @@ func reinstall() error {
 	return nil
 }
 
+// Dir is the folder of home the helper is installed in.
+func Dir(home string) string { return filepath.Join(home, "agent-start") }
+
 // Install puts the helper app carried in dir at home's agent-start folder and is its path there. A copy already there is kept while its
 // version and its program's bytes are the carried one's: the grants a person gave it hold for its exact bytes, and a program that
 // differs may be one an agent put there, which only the carried one tells from a rebuild. With none carried (a build the daemon took
 // from another machine) the copy installed before is used; with neither, ("", nil).
 func Install(dir, home string) (string, error) {
 	from := filepath.Join(dir, Bundle)
-	to := filepath.Join(home, "agent-start", Bundle)
+	to := filepath.Join(Dir(home), Bundle)
 	want, err := version(from)
 	if errors.Is(err, fs.ErrNotExist) {
 		if _, err := os.Stat(filepath.Join(to, exeInBundle)); err == nil {

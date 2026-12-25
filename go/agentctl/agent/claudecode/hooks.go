@@ -56,7 +56,7 @@ func (h Hooks) shared() string { return filepath.Join(h.Home, "shared", ".claude
 func (h Hooks) SkillsDir() string { return filepath.Join(h.shared(), "skills") }
 
 // Target is the shared settings file.
-func (h Hooks) Target() string { return filepath.Join(h.shared(), "settings.json") }
+func (h Hooks) Target() string { return agent.ClaudeSettings(h.Home) }
 
 // readObject is the settings file as an object, a new one when there is none; an error, changing nothing, when it is
 // there but not readable JSON or not an object, since it holds the founder's settings too.

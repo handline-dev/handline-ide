@@ -140,7 +140,7 @@ func (d Driver) LaunchArgv(exe string, o agent.LaunchArgs) []string {
 // An added workspace root grants a write at that path, which would win over a read rule
 // for the same path or an ancestor.
 func readOnlyRoot(dir string, o agent.LaunchArgs) bool {
-	for _, paths := range [][]string{o.NoWrite, o.DenyWrite} {
+	for _, paths := range [][]string{o.NoWrite, o.NoWriteDirs, o.DenyWrite} {
 		for _, path := range paths {
 			relative, err := filepath.Rel(path, dir)
 			if err == nil && relative != ".." && !strings.HasPrefix(relative, ".."+string(filepath.Separator)) {
@@ -168,7 +168,7 @@ func (d Driver) profileArgv(o agent.LaunchArgs) []string {
 			"-c", "permissions.handline.network.unix_sockets="+allow([]string{d.Socket}))
 	}
 	files := make(map[string]string)
-	for _, path := range append(slices.Clone(o.NoWrite), o.DenyWrite...) {
+	for _, path := range slices.Concat(o.NoWrite, o.NoWriteDirs, o.DenyWrite) {
 		files[path] = "read"
 	}
 	for _, path := range o.Hide {

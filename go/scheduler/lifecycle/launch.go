@@ -19,6 +19,8 @@ import (
 
 	"github.com/handline/handline/go/accounts/usage"
 	cli "github.com/handline/handline/go/agentctl/agent"
+	"github.com/handline/handline/go/agentctl/agent/codex"
+	"github.com/handline/handline/go/agentctl/agentstart"
 	"github.com/handline/handline/go/agentctl/verdict"
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/github"
@@ -1045,24 +1047,49 @@ func (l *Launcher) git(worktree string, args ...string) string {
 	return strings.TrimSpace(r.Stdout)
 }
 
-// launchGitPaths returns the worktree's git directory and the files git rewrites to move the repository's default branch, which a session may not
-// write though the sandbox lets it write .git for its own commits: the branch's ref, the packed refs, origin/HEAD, and their locks.
-// origin/HEAD is among them because it says which branch the default is: a session that repointed it would leave the real branch
-// unguarded here and unseen by the land guard, a done and a prune. A launch names it first (gitrun.NameOriginHead), and puts
-// followRemoteHEAD=never in the session's environment (leaveOriginHead) so the session's fetch does not try to write it and complain.
-func (l *Launcher) launchGitPaths(worktree string) (gitDir string, mainRefs []string) {
+// launchGitPaths returns the worktree's git directory, the files git rewrites to move the default branch (its ref, the packed refs,
+// origin/HEAD and their locks) and, as files and dirs, what git reads later outside the session (cli.GitMetadata): of the worktree's git
+// directory and the repository's, and a linked worktree's .git file. A session may not write them though the sandbox lets it write .git.
+// origin/HEAD is among the refs because a session that repointed it would leave the real branch unguarded and unseen by the land guard.
+// A launch names it first (gitrun.NameOriginHead) and sets followRemoteHEAD=never (leaveOriginHead) so the session's fetch need not write it.
+func (l *Launcher) launchGitPaths(worktree string) (gitDir string, mainRefs, files, dirs []string) {
 	if worktree == "" {
-		return "", nil
+		return "", nil, nil, nil
 	}
 	common, gitDir, found := strings.Cut(l.git(worktree, "rev-parse", "--path-format=absolute", "--git-common-dir", "--git-dir"), "\n")
 	if !found {
-		return "", nil
+		return "", nil, nil, nil
 	}
 	ref := filepath.Join(common, "refs", "heads", filepath.FromSlash(gitrun.DefaultBranch(worktree)))
 	packed := filepath.Join(common, "packed-refs")
 	head := filepath.Join(common, "refs", "remotes", "origin", "HEAD")
-	return gitDir, []string{ref, ref + ".lock", packed, packed + ".lock", head, head + ".lock"}
+	mainRefs = []string{ref, ref + ".lock", packed, packed + ".lock", head, head + ".lock"}
+	if gitDir == common {
+		files, dirs = cli.GitMetadata(gitDir)
+		return gitDir, mainRefs, files, dirs
+	}
+	files, dirs = cli.GitMetadata(gitDir, common)
+	return gitDir, mainRefs, append(files, filepath.Join(worktree, ".git")), dirs
 }
+
+// homeNoWrite are the files and folders of the home that the daemon, the app and hl trust and only they write. The home is every
+// session's to write, so each is named: one a session wrote would run a program outside its sandbox or be sent a key.
+func homeNoWrite(home string) (files, dirs []string) {
+	return []string{
+		paths.SocketFile(home), // the daemon binds it; a session only connects
+		// their hooks and MCP servers run outside the sandbox
+		cli.ClaudeSettings(home), codex.Hooks{Host: cli.Host{Home: home}}.Target(), paths.MCPConfig(home),
+		// where a device's token is sent: runner.DoorsFile, which this package cannot import, and the ports the app keeps
+		filepath.Join(home, "master-doors.json"), filepath.Join(home, "ports.json"),
+	}, []string{
+		agentstart.Dir(home), networkDir(home),
+		// runner.BuildDir and the folder a build is fetched into: the daemon starts again on the handlined there
+		filepath.Join(home, "build"), filepath.Join(home, "build.part"),
+	}
+}
+
+// networkDir is the folder of the LAN door's certificate and key (daemon.ensureLANCert), which every paired device pins.
+func networkDir(home string) string { return filepath.Join(home, "network") }
 
 // learnsAs is the agent a temp was hired from, whose lessons, memory folder and record it works with; agent itself for an agent of its own
 // or a person's seat (paths.LearnsAs).
@@ -1147,11 +1174,13 @@ type Transcripts interface {
 // Confined is what a session may not read or write beyond the sandbox's own limits.
 type Confined struct {
 	gitDir string
-	// Hide is what it may not read: other agents' transcripts and memories, the key folders and other people's GitHub folders. AskRead is the part of Hide, the
-	// transcripts and memories, whose Read tool asks the founder instead of refusing.
+	// Hide is what it may not read: other agents' transcripts and memories, the key folders, other people's GitHub folders and the LAN
+	// door's key. AskRead is the part of Hide, the transcripts and memories, whose Read tool asks the founder instead of refusing.
 	Hide, AskRead []string
-	// NoWrite is the files that move the main branch.
-	NoWrite []string
+	// NoWrite is the files it may not write: those that move the main branch (mainRefs says it has them), git's settings and the links of
+	// its worktree, and the home's files that only the daemon, the app and hl write. NoWriteDirs is the folders of the last two kinds.
+	NoWrite, NoWriteDirs []string
+	mainRefs             bool
 	// DenyWrite is the folders its commands may not write either: other people's GitHub folders.
 	DenyWrite []string
 	// Lifted is the founder's grants that took a transcript or memory folder out of Hide.
@@ -1182,7 +1211,11 @@ func (l *Launcher) Confinement(agent, worktree string, tr Transcripts, granted [
 		return c, err
 	}
 	c.Hide = append(append(append([]string{}, c.AskRead...), l.Tokens.HiddenFolders()...), others...)
-	c.gitDir, c.NoWrite = l.launchGitPaths(worktree)
+	c.Hide = append(c.Hide, networkDir(l.Home))
+	gitDir, refs, gitFiles, gitDirs := l.launchGitPaths(worktree)
+	homeFiles, homeDirs := homeNoWrite(l.Home)
+	c.gitDir, c.mainRefs = gitDir, len(refs) > 0
+	c.NoWrite, c.NoWriteDirs = slices.Concat(refs, gitFiles, homeFiles), slices.Concat(gitDirs, homeDirs)
 	c.DenyWrite = others
 	return c, nil
 }
