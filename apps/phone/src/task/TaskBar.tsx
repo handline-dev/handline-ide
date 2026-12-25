@@ -3,10 +3,11 @@ import { Check, MessageCircle, Play, Undo2 } from 'lucide-react-native';
 import { useState, type ReactNode } from 'react';
 import { Keyboard, StyleSheet, View } from 'react-native';
 import { foundersTurn, isChanging, openAsks, SEND_BACK, startsAfter, turnReply } from '@handline/app-core/tasks';
-import { useDraft, useNameOf, usePendingVerdicts, useVerdictPress, useWrite, why } from '@handline/app-data';
+import { useDraft, useNameOf, usePendingVerdicts, useSettledVerdict, useVerdictPress, useWrite, why } from '@handline/app-data';
 import { useMe } from '@handline/app-react';
 import type { TaskDetail } from '@handline/client';
 import { Composer } from '#src/chat/Composer.tsx';
+import { SettledBar } from '#src/requests/SettledBar.tsx';
 import { unanswered } from '#src/keptAnswers.ts';
 import { useStoryDrafts } from '#src/task/RunPlanScreen.tsx';
 import { Button, RoundButton } from '#src/ui/Button.tsx';
@@ -28,6 +29,9 @@ export function TaskBar({ t }: { t: TaskDetail }) {
   const draft = t.state === 'draft' || storyDrafts;
   const turn = !answered && foundersTurn(t, me) ? t.turns?.at(-1) : undefined;
   const close = () => setWriting(null);
+  // Its end already held elsewhere: said where the buttons were.
+  const settled = useSettledVerdict(t.id);
+  if (settled) return <SettledBar settled={settled} />;
   if (writing === 'back' && isReady) return <SendBackBox t={t} close={close} />;
   if (writing === 'approve' && isReady) return <ApproveBox t={t} close={close} />;
   if (writing || !(isReady || draft)) {

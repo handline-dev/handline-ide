@@ -1,4 +1,5 @@
 import { createContext, useContext, useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { Check } from 'lucide-react-native';
 import { Animated, Pressable, StyleSheet, Text, useAnimatedValue, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { motion } from '@handline/tokens';
@@ -25,7 +26,7 @@ export function WithToast({ children }: { children: ReactNode }) {
   const insets = useSafeAreaInsets();
   const line = toast ?? (refusal ? { label: refusal } : null);
   const [last, setLast] = useState(line);
-  if (line && line.label !== last?.label) setLast(line);
+  if (line && (line.label !== last?.label || line.check !== last?.check)) setLast(line);
   const shown = useAnimatedValue(0);
   const on = !!line;
   useEffect(() => {
@@ -44,6 +45,7 @@ export function WithToast({ children }: { children: ReactNode }) {
           { transform: [{ translateY: shown.interpolate({ inputRange: [0, 1], outputRange: [12, 0] }) }] },
         ]}
       >
+        {drawn && 'check' in drawn && drawn.check && <Check size={18} color="#6fcf97" />}
         <Text style={s.words} numberOfLines={1}>
           {drawn?.label}
         </Text>

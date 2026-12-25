@@ -5,10 +5,11 @@ import { Check, Clock, Laptop, X } from 'lucide-react-native';
 import { useLayoutEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { agoOrDate } from '@handline/app-core/shared';
-import { useRead, useWrite } from '@handline/app-data';
+import { settledOf, useRead, useWrite, type Settled } from '@handline/app-data';
 import { useNow } from '@handline/app-react';
 import type { DeviceAsk } from '@handline/client';
 import { EndedBar, GoneBar } from '#src/requests/EndedBar.tsx';
+import { SettledBar } from '#src/requests/SettledBar.tsx';
 import { Button, TextButton } from '#src/ui/Button.tsx';
 import { Screen } from '#src/ui/Screen.tsx';
 import { SIDE, useTheme } from '#src/ui/theme.ts';
@@ -93,6 +94,8 @@ export function MacItem({ row }: { row: string }) {
   const [kept, setKept] = useState(listed);
   if (listed && listed !== kept) setKept(listed);
   const [mine, setMine] = useState<State | null>(null);
+  // Answered on another device first: its own sentence, where the buttons were.
+  const [settled, setSettled] = useState<Settled | null>(null);
   const decide = useWrite('device.ask_decide');
   useLayoutEffect(() => {
     nav.setOptions({ headerTitle: '' });
@@ -100,9 +103,13 @@ export function MacItem({ row }: { row: string }) {
   if (!kept) return <Screen>{read.data ? <GoneBar /> : null}</Screen>;
   const state = kept.state === 'waiting' && mine ? mine : kept.state;
   const answer = (approve: boolean) =>
-    decide.mutate({ ask: kept.id, approve }, { onSuccess: () => setMine(approve ? 'approved' : 'refused') });
+    decide.mutate(
+      { ask: kept.id, approve },
+      { onSuccess: () => setMine(approve ? 'approved' : 'refused'), onError: (e) => setSettled(settledOf(e)) },
+    );
   let bar = <AskBar busy={decide.isPending ? decide.variables?.approve : undefined} answer={answer} />;
-  if (state !== 'waiting') bar = <Ended state={state} name={kept.name} />;
+  if (settled) bar = <SettledBar settled={settled} />;
+  else if (state !== 'waiting') bar = <Ended state={state} name={kept.name} />;
   else if (read.data && !listed) bar = <GoneBar />;
   const shown = state === 'ended' ? undefined : code;
   return (

@@ -4,7 +4,9 @@ import { useEffect, useState } from 'react';
 import { promptChoices, splitCancel } from '@handline/app-core/shared';
 import { useSelector } from '@handline/app-react';
 import type { CallParams, Prompt, PromptOption } from '@handline/client';
+import { useData } from '#src/provider.ts';
 import { useNameOf } from '#src/read.ts';
+import { noteSettled, settledOf, useSettled } from '#src/settled.ts';
 import { useAnswered, usePending, useWrite } from '#src/write.ts';
 
 /** A rule as the founder reads it: Claude Code's Bash(npm test) is the command, npm test. */
@@ -37,7 +39,16 @@ export function usePromptAnswered(agent: string, id: string): Choice | undefined
   return [...taken, ...sent].find((v) => v.agent === agent && v.prompt === id)?.choice;
 }
 
+const settledKey = (daemon: string, agent: string, id: string) => `${daemon}:prompt:${agent}:${id}`;
+
+/** What the daemon said of an answer from this app that came after the prompt had ended, or undefined. */
+export function usePromptSettled(agent: string, id: string) {
+  const { daemon } = useData();
+  return useSettled(settledKey(daemon, agent, id));
+}
+
 export function usePromptAnswer(agent: string, p: Prompt) {
+  const { daemon } = useData();
   const answer = useWrite('prompt.answer', agent);
   const sent = usePending('prompt.answer').find((v) => v.agent === agent && v.prompt === p.id);
   const rules = useSelector((s) => s.can('answer.add'));
@@ -53,7 +64,16 @@ export function usePromptAnswer(agent: string, p: Prompt) {
 
   const all = promptChoices(p, { rules });
   const { cancel, opts } = splitCancel(p, all);
-  const send = (choice: string | string[] | { text: string }) => answer.mutate({ agent, prompt: p.id, choice });
+  const send = (choice: string | string[] | { text: string }) =>
+    answer.mutate(
+      { agent, prompt: p.id, choice },
+      {
+        onError: (e) => {
+          const settled = settledOf(e);
+          if (settled) noteSettled(settledKey(daemon, agent, p.id), settled);
+        },
+      },
+    );
   const toggle = (key: string) => setPicked((l) => (l.includes(key) ? l.filter((k) => k !== key) : [...l, key]));
   const nameOf = useNameOf();
   /** What an option says: for a permission the terminal's own answers, Yes, Yes and not again for what the rule names, No. */

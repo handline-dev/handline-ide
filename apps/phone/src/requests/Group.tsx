@@ -7,8 +7,8 @@ import { askerName, changeRows, foldTurn, GROUP_LABEL, turnKey } from '@handline
 import { agoOrDate, plainRefs } from '@handline/app-core/shared';
 import {
   classify,
-  isSettled,
   sentence,
+  settledOf,
   useAnyUnread,
   useDirectory,
   useNameOf,
@@ -31,7 +31,8 @@ import { notice } from '#src/ui/toasts.ts';
 import { Txt } from '#src/ui/Txt.tsx';
 
 type Decision = 'approve' | 'reject';
-type End = { ok: true } | { ok: false; why: string };
+/** `settled`: it had ended already elsewhere, and this is what the daemon said of it. */
+type End = { ok: true; settled?: string } | { ok: false; why: string };
 type Ended = { decision: Decision; ends: Map<string, End> };
 
 /** The proposals of `kind` waiting now, as the list folds them. */
@@ -102,7 +103,8 @@ function Body(a: { kind: string; members: RequestsViewRow[]; opened: ReadonlySet
           });
           out.set(id, { ok: true });
         } catch (e) {
-          out.set(id, { ok: false, why: isSettled(e) ? 'Already answered' : sentence(classify(e)) || 'Try again' });
+          const already = settledOf(e);
+          out.set(id, already ? { ok: true, settled: already.reason } : { ok: false, why: sentence(classify(e)) || 'Try again' });
         }
       }),
     );
@@ -115,9 +117,17 @@ function Body(a: { kind: string; members: RequestsViewRow[]; opened: ReadonlySet
   const writing = held && (held.decision === 'reject' || !unread) ? held : null;
   let bar: ReactNode;
   if (ended) {
-    const ok = [...ended.ends.values()].filter((x) => x.ok).length;
+    const results = [...ended.ends.values()];
+    const already = results.filter((x) => x.ok && x.settled).length;
+    const ok = results.filter((x) => x.ok).length - already;
     const word = ended.decision === 'reject' ? 'denied' : run ? 'run' : 'allowed';
-    bar = <EndedBar icon={ended.decision === 'reject' ? X : Check} ok={ok > 0 && ended.decision === 'approve'} said={`${ok} ${word}`} />;
+    bar = (
+      <EndedBar
+        icon={ended.decision === 'reject' ? X : Check}
+        ok={ok > 0 && ended.decision === 'approve'}
+        said={[ok || !already ? `${ok} ${word}` : '', already ? `${already} already answered` : ''].filter(Boolean).join(' · ')}
+      />
+    );
   } else if (writing) {
     const approve = writing.decision === 'approve';
     bar = (
@@ -199,7 +209,7 @@ function Line({ p, on, fresh, end, flip }: { p: RequestsViewRow; on: boolean; fr
   const nameOf = useNameOf();
   const grey = !on && !end;
   let lead = on ? <CircleCheck size={22} color={theme.link} /> : <Circle size={22} color={theme.muted} />;
-  if (end) lead = end.ok ? <Check size={20} color={theme.ok} /> : <X size={20} color={theme.block} />;
+  if (end) lead = end.ok ? <Check size={20} color={end.settled ? theme.muted : theme.ok} /> : <X size={20} color={theme.block} />;
   const x = p.proposal;
   return (
     <Pressable
@@ -241,6 +251,11 @@ function Line({ p, on, fresh, end, flip }: { p: RequestsViewRow; on: boolean; fr
         {end && !end.ok && (
           <Txt kind="sub" tone="block" bold>
             {`Not allowed · ${end.why}`}
+          </Txt>
+        )}
+        {end?.ok && end.settled && (
+          <Txt kind="sub" tone="muted">
+            {end.settled}
           </Txt>
         )}
       </View>

@@ -1,6 +1,8 @@
 // What the app says in its one dark line above the bottom bar: an offer to undo, or a short notice. The newest replaces the one before.
 export interface Toast {
   label: string;
+  /** An end that holds already, said with a check before it. */
+  check?: boolean;
   undo?: () => void;
 }
 
@@ -33,7 +35,7 @@ export function hush(): void {
 }
 
 const NOTICE_MS = 5000;
-export function notice(label: string): void {
+export function notice(label: string, { check = false }: { check?: boolean } = {}): void {
   if (!label) return;
-  setTimeout(show({ label }), NOTICE_MS);
+  setTimeout(show({ label, ...(check && { check }) }), NOTICE_MS);
 }

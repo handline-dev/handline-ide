@@ -2,7 +2,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { Alert } from 'react-native';
 import { Store } from '@handline/app-core/shared';
-import { DataProvider, isSettled, why } from '@handline/app-data';
+import { DataProvider, settledOf, why } from '@handline/app-data';
 import { DaemonProvider } from '@handline/app-react';
 import { DaemonClient, type CallParams, type MethodName, type Methods } from '@handline/client';
 import { Link } from '#link';
@@ -59,7 +59,12 @@ class PhoneClient extends DaemonClient {
     this.abandon = (id) => this.kept.abandon(id);
     void this.kept.resend(
       (m, p) => super.call(m, p),
-      (e) => !isSettled(e) && notice(why(e)),
+      (e) => {
+        // Its end already held elsewhere: the daemon's sentence, as a result with a check.
+        const settled = settledOf(e);
+        if (settled) notice(settled.reason, { check: true });
+        else notice(why(e));
+      },
     );
   }
 

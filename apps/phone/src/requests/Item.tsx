@@ -12,16 +12,19 @@ import {
   useNameOf,
   usePromptAnswer,
   usePromptAnswered,
+  usePromptSettled,
   useProposalNote,
   useProposals,
   useProposalWords,
   useRequests,
   type Choice,
+  type Settled,
 } from '@handline/app-data';
 import { useNow } from '@handline/app-react';
 import type { Prompt, Proposal, RequestsViewRow } from '@handline/client';
 import { EndedBar, GoneBar, PROPOSAL_ICON } from '#src/requests/EndedBar.tsx';
 import { MAC_ROW, MacItem } from '#src/requests/MacAsk.tsx';
+import { SettledBar } from '#src/requests/SettledBar.tsx';
 import { firstWorktrees, ProposalAsk, ProposalBar } from '#src/requests/ProposalAsk.tsx';
 import { PromptAsk, PromptBar } from '#src/requests/PromptAsk.tsx';
 import { useSecretAsk } from '#src/requests/SecretAsk.tsx';
@@ -145,18 +148,20 @@ function PromptItem({ agent, id, gone }: { agent: string; id: string | null; gon
 function PromptWhole({ agent, p, gone }: { agent: string; p: Prompt; gone: boolean }) {
   const a = usePromptAnswer(agent, p);
   const given = usePromptAnswered(agent, p.id);
+  const settled = usePromptSettled(agent, p.id);
   // Its answer shows from the press; a refused one is none, and the buttons are back.
-  const ended = gone || given !== undefined;
+  const ended = gone || given !== undefined || !!settled;
   const name = useNameOf()(agent);
   const nav = useNavigation();
   return (
-    <Whole bar={ended ? <PromptEnded p={p} given={given} /> : <PromptBar p={p} a={a} name={name} />}>
+    <Whole bar={ended ? <PromptEnded p={p} given={given} settled={settled} /> : <PromptBar p={p} a={a} name={name} />}>
       <PromptAsk p={p} a={a} ended={ended ? { given } : undefined} chat={{ name, open: () => nav.navigate('Chat', { agent }) }} />
     </Whole>
   );
 }
 
-function PromptEnded({ p, given }: { p: Prompt; given: Choice | undefined }) {
+function PromptEnded({ p, given, settled }: { p: Prompt; given: Choice | undefined; settled?: Settled }) {
+  if (settled) return <SettledBar settled={settled} />;
   if (given === undefined) return <GoneBar />;
   const { yes, text } = answerSaid(p, given);
   return <EndedBar icon={yes === false ? X : Check} said={text} />;
