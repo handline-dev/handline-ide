@@ -21,6 +21,7 @@ import { ChevronDown, ChevronRight, Pause, Play, Plus, RotateCw, Split, Trash2 }
 import { Fragment, useEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import { Button } from '#src/ui/Button.tsx';
 import { Menu, MenuItem } from '#src/ui/Menu.tsx';
+import { pressedScope } from '#src/ui/modal.tsx';
 import { useAccountSteps } from '#src/usage/LoginSteps.tsx';
 import { useInstall, useMissing } from '#src/install/install.tsx';
 import { ToolLogo } from '#src/ui/ToolLogo.tsx';
@@ -306,9 +307,16 @@ export function Login({
   const login = useWrite('account.login', a.name);
   const cancel = useWrite('account.login_cancel', a.name, { inline: true });
   const startedRef = useRef(false);
+  // The cluster the login was started in: its window opens later, once the reply comes, when the last-pressed scope may be another.
+  const scope = useRef('');
+  const start = () => {
+    scope.current = pressedScope();
+    login.mutate({ account: a.name });
+  };
   useEffect(() => {
     if (!autoStart || startedRef.current) return;
     startedRef.current = true;
+    scope.current = pressedScope();
     login.mutate({ account: a.name });
     onStarted?.();
   }, [autoStart, onStarted, login, a.name]);
@@ -320,7 +328,7 @@ export function Login({
   });
   const started = login.data;
   useEffect(() => {
-    if (started?.url) void opened.current({ account: a.name, vendor: a.vendor, started });
+    if (started?.url) void opened.current({ account: a.name, vendor: a.vendor, started }, scope.current);
   }, [started, a.name, a.vendor]);
   const run = loginRunning(a);
   const id = a.login?.login_id ?? '';
@@ -342,7 +350,7 @@ export function Login({
           Logged out
         </span>
       )}
-      <Button busy={login.isPending} onClick={() => login.mutate({ account: a.name })}>
+      <Button busy={login.isPending} onClick={start}>
         {a.last_action?.state === 'failed' ? 'Try again' : a.login_state === 'ok' ? 'Log in again' : 'Log in'}
       </Button>
       {!bare && <AccountEmail account={a} before="as" />}
