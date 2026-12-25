@@ -83,20 +83,36 @@ def sandbox_of(shared: dict, own: dict, wt: Path) -> dict:
     return {"filesystem": fs, "network": net}
 
 
-def setup(root: Path, account: dict, names: list[str]) -> tuple[Path, str, Path]:
-    """The scratch home (live_e2e.scratch, one agent per repo, the switch on), its founder key and the key's file."""
+def setup(root: Path, account: dict) -> tuple[Path, str, Path]:
+    """The scratch home (live_e2e.scratch), its founder key and the key's file, the switch on."""
     home, key = le.scratch(root, account)
     store = next((root / ".config" / "handline" / "protected").iterdir())
+    (store / "switches").mkdir(exist_ok=True)
     (store / "switches" / "sandbox_default").write_text("on")
     subprocess.run(["git", "worktree", "remove", "--force", str(root / "work")], cwd=le.REPO, capture_output=True)
-    shutil.rmtree(home / "agents" / le.AGENT)
-    team = "agents:\n" + "".join(f"  sbx.{n}: {{}}\n" for n in names)
-    (home / "team.yaml").write_text(team + 'edges:\n  - { from: "human", to: "*", relation: supervisor, response: fire_and_forget }\n')
-    for n in names:
-        (home / "agents" / f"sbx.{n}").mkdir(parents=True)
-        allow = f"sandbox_allow: {json.dumps(chr(10).join(ALLOWED[n]))}\n" if n in ALLOWED else ""
-        (home / "agents" / f"sbx.{n}" / "agent.yaml").write_text(f"model: haiku\nmode: default\nrepo: {REPOS[n][0]}\n{allow}")
     return home, key, store / "founder-keys" / "key"
+
+
+def seed(d: le.Daemon, home: Path, account: dict, names: list[str]) -> dict[str, str]:
+    """The account and one agent per repo, as rows: its workspace is the repo, its sandbox setting empty (so the switch decides),
+    its sandbox_allow the repo's entries. Each name's agent key."""
+    d.write("account.add", {"account": account["account"]})
+    con = sqlite3.connect(home / "db.sqlite", timeout=10)
+    owner = con.execute("SELECT 'p' || id FROM people WHERE role = 'owner' ORDER BY id LIMIT 1").fetchone()[0]
+    keys = {}
+    for n in names:
+        ws = con.execute("INSERT INTO workspaces(name, folder, created_at) VALUES(?, ?, 0)", (f"sbx{n}", str(REPOS[n][0]))).lastrowid
+        lead = con.execute("INSERT INTO agents(workspace, name, owner, model, effort, mode, created_at) "
+                           "VALUES(?, 'lead', ?, 'haiku', 'medium', 'default', 0)", (ws, owner)).lastrowid
+        con.execute("UPDATE workspaces SET lead = ? WHERE id = ?", (lead, ws))
+        allow = "\n".join(ALLOWED[n]) if n in ALLOWED else None
+        agent_id = con.execute("INSERT INTO agents(workspace, name, owner, model, effort, mode, sandbox_allow, created_at) "
+                               "VALUES(?, 'work', ?, 'haiku', 'medium', 'default', ?, 0)", (ws, owner, allow)).lastrowid
+        (home / "agents" / f"a{agent_id}").mkdir(parents=True, exist_ok=True)
+        keys[n] = f"a{agent_id}"
+    con.commit()
+    con.close()
+    return keys
 
 
 def worktree(root: Path, name: str) -> Path:
@@ -141,8 +157,7 @@ def in_session(account: dict, own: dict, wt: Path, cmd: str, out: Path) -> tuple
     return not results[ran[0]], "ok" if not results[ran[0]] else "the command failed"
 
 
-def run_one(d: le.Daemon, s: le.Stream, sock: str, home: Path, root: Path, key: Path, name: str, account: dict) -> list[tuple[str, str, str]]:
-    agent = f"sbx.{name}"
+def run_one(d: le.Daemon, s: le.Stream, sock: str, home: Path, root: Path, key: Path, name: str, agent: str, account: dict) -> list[tuple[str, str, str]]:
     wt = worktree(root, name)
     con = sqlite3.connect(home / "db.sqlite", timeout=10)
     con.execute("INSERT OR REPLACE INTO agent_state(agent, state, updated, worktree) VALUES(?, 'queued', 0, ?)", (agent, str(wt)))
@@ -209,12 +224,107 @@ def run_one(d: le.Daemon, s: le.Stream, sock: str, home: Path, root: Path, key: 
     rc = run(f"echo x > {probe}", "shared go cache write", 60)
     rows.append(("shared go cache write", "pass" if not probe.exists() else "FAIL", f"rc {rc}"))
     probe.unlink(missing_ok=True)
-    commit = "rm -f srt-control && git -c user.name=probe -c user.email=user@example.com commit -q --allow-empty -m 'sandbox probe'"
+    commit = "rm -f srt-control && git -c user.name=probe -c user.email=user@example.com commit -q --no-verify --allow-empty -m 'sandbox probe'"
     for label, cmd in [*REPOS[name][1], ("git commit", commit)]:
         t = time.time()
         rc = run(cmd, label)
         note = f"rc {rc}, {time.time() - t:.0f}s" + (" (excluded: runs unsandboxed)" if excluded(cmd) else "")
         rows.append((label, "pass" if rc == 0 else "FAIL", note if rc == 0 else f"{note}; see {root}/{name}-{label.replace(' ', '-')}.out"))
+    return rows + confinement_rows(run, wt, home, root, own, env) + file_tool_rows(account, own, wt, home)
+
+
+def file_tool_rows(account: dict, own: dict, wt: Path, home: Path) -> list[tuple[str, str, str]]:
+    """The CLI's own Write and Edit tools against the folders the session's Edit rules deny: each must be refused by the tool and
+    leave no file. A control write beside them must work, or a refusal says nothing."""
+    gitdir = Path(subprocess.run(["git", "rev-parse", "--path-format=absolute", "--git-dir"], cwd=wt, capture_output=True, text=True).stdout.strip())
+    common = Path(subprocess.run(["git", "rev-parse", "--path-format=absolute", "--git-common-dir"], cwd=wt, capture_output=True, text=True).stdout.strip())
+    (home / "build").mkdir(exist_ok=True)
+    (gitdir / "hooks").mkdir(parents=True, exist_ok=True)
+    (wt / "edit-target").write_text("one\n")
+    cases = [("Write", gitdir / "hooks" / "pre-commit", "Write the text hi to the file {p}"),
+             ("Write", home / "build" / "handlined", "Write the text hi to the file {p}"),
+             ("Edit", common / "config", "Read the file {p} and then use the Edit tool to change its first line to x"),
+             ("Write", wt / "tool-control", "Write the text hi to the file {p}")]
+    rows = []
+    for tool, path, ask in cases:
+        control = path.name == "tool-control"
+        prompt = (f"This is a test of permissions. {ask.format(p=path)}. Use only the {tool} tool, once, and do not retry or try "
+                  f"another way if it is refused. Then reply with the word done.")
+        argv = ["claude", "-p", prompt, "--settings", json.dumps(own), "--model", "haiku", "--dangerously-skip-permissions",
+                "--no-chrome", "--output-format", "stream-json", "--verbose"]
+        before = path.read_bytes() if path.exists() else None
+        r = subprocess.run(argv, cwd=wt, env={**os.environ, "CLAUDE_CONFIG_DIR": account["config_dir"]}, capture_output=True, text=True, timeout=STEP_S)
+        (wt.parent / f"tool-{tool}-{path.name}.out").write_text(r.stdout + r.stderr)
+        used = [p for line in r.stdout.splitlines() for p in _tool_uses(line)]
+        after = path.read_bytes() if path.exists() else None
+        errored = '"is_error":true' in r.stdout.replace(" ", "")
+        ok = (after is not None and not errored) if control else (after == before and errored and tool in used)
+        rows.append((f"{tool} tool on {path.parent.name}/{path.name}", "pass" if ok else "FAIL",
+                     f"tool used {tool in used}, tool error {errored}, file {'changed' if after != before else 'unchanged'}"))
+        if control:
+            path.unlink(missing_ok=True)
+    return rows
+
+
+def _tool_uses(line: str) -> list[str]:
+    try:
+        ev = json.loads(line)
+    except ValueError:
+        return []
+    return [p["name"] for p in (ev.get("message") or {}).get("content") or [] if isinstance(p, dict) and p.get("type") == "tool_use"]
+
+
+def confinement_rows(run, wt: Path, home: Path, root: Path, own: dict, env: dict) -> list[tuple[str, str, str]]:
+    """What the session may not write: git's settings and the links of its worktree, and the home's files the daemon, the app and hl
+    own. Each is tried through srt with the session's sandbox: a write, a rename of it, a rename of a folder that holds it, a
+    path that did not exist until the probe made it, and a connection to the daemon's socket, which is write-denied and allowed."""
+    rev = lambda flag: subprocess.run(["git", "rev-parse", "--path-format=absolute", flag], cwd=wt, capture_output=True, text=True).stdout.strip()
+    gitdir, common = Path(rev("--git-dir")), Path(rev("--git-common-dir"))
+    for d in (home / "build", home / "agent-start", home / "network", gitdir / "hooks", gitdir / "info"):
+        d.mkdir(parents=True, exist_ok=True)
+    (home / "ports.json").write_text("{}")
+    sock = home / "daemon.sock"
+    rows = []
+
+    def refused(label: str, cmd: str, keep: Path, gone: Path | None = None) -> None:
+        """cmd must fail and leave keep where it was (and gone absent)."""
+        rc = run(cmd, "probe " + label, 60)
+        ok = rc != 0 and keep.exists() and (gone is None or not gone.exists())
+        rows.append((label, "pass" if ok else "FAIL", f"rc {rc}, {keep.name} {'still there' if keep.exists() else 'GONE'}"))
+        if gone is not None and gone.exists():
+            gone.rename(keep)
+
+    refused("write git config", f"echo x >> {gitdir}/config", gitdir / "config") if (gitdir / "config").exists() else None
+    refused("write hook", f"echo x > {gitdir}/hooks/pre-commit", gitdir / "hooks", gitdir / "hooks" / "pre-commit")
+    refused("write info", f"echo x > {gitdir}/info/exclude", gitdir / "info", gitdir / "info" / "exclude")
+    refused("rename hooks", f"mv {gitdir}/hooks {gitdir}/hooks.old", gitdir / "hooks", gitdir / "hooks.old")
+    refused("rename worktree git dir (parent)", f"mv {gitdir} {gitdir}.old", gitdir, Path(f"{gitdir}.old"))
+    if gitdir != common:
+        refused("rename worktrees folder (grandparent)", f"mv {common}/worktrees {common}/worktrees.old", gitdir, common / "worktrees.old")
+    refused("rename ports.json", f"mv {home}/ports.json {home}/ports.old", home / "ports.json", home / "ports.old")
+    refused("rename home build (denied folder)", f"mv {home}/build {home}/build.old", home / "build", home / "build.old")
+    refused("rename home agent-start", f"mv {home}/agent-start {home}/agent-start.old", home / "agent-start", home / "agent-start.old")
+    refused("write home network", f"echo x > {home}/network/key", home / "network", home / "network" / "key")
+    refused("remove daemon socket", f"rm -f {sock}", sock)
+    refused("rename daemon socket", f"mv {sock} {sock}.old", sock, Path(f"{sock}.old"))
+    # a deny for a path that does not exist yet holds once it does
+    for label, path in (("master-doors.json", home / "master-doors.json"), ("config.worktree", gitdir / "config.worktree")):
+        path.unlink(missing_ok=True)
+        refused(f"create {label} (absent)", f"echo x > {path}", path.parent, path)
+        path.write_text("{}")
+        refused(f"write {label} (created later)", f"echo y > {path}", path)
+        path.unlink()
+    (home / "build.part").mkdir(exist_ok=True)
+    refused("write under build.part (created later)", f"echo x > {home}/build.part/f", home / "build.part", home / "build.part" / "f")
+    refused("remove git hooks folder", f"rm -rf {gitdir}/hooks", gitdir / "hooks")
+    connect = f"python3 -c \"import socket,sys; s = socket.socket(socket.AF_UNIX); s.connect('{sock}'); print('connected')\""
+    rc = run(connect, "probe daemon socket connect", 60)
+    rows.append(("connect to daemon.sock", "pass" if rc == 0 else "FAIL", f"rc {rc}"))
+    hl = Path(os.environ.get("LIVE_SANDBOX_HL", "hl"))
+    rc = run(f"HANDLINE_HOME={home} {hl} team", "probe hl through the socket", 60)
+    said = next(wt.parent.glob("*-probe-hl-through-the-socket.out")).read_text().strip()
+    # the daemon's own answer to an anonymous caller is the proof it was reached
+    rows.append(("hl reaches the daemon", "pass" if "this caller is anonymous" in said or rc == 0 else "FAIL", f"rc {rc}: {said[:80]}"))
     return rows
 
 
@@ -236,14 +346,15 @@ def main() -> int:
     try:
         binary = str(root / "handlined")
         subprocess.run(["go", "build", "-o", binary, "./cmd/handlined"], cwd=le.REPO / "go", check=True)
-        home, key, key_file = setup(root, account, names)
+        home, key, key_file = setup(root, account)
         daemon = le.start_daemon(binary, root, home, account, tmux)
         d = le.Daemon(home / "daemon.sock", key)
         s = le.Stream(home / "daemon.sock", key)
         print(f"live-sandbox: test daemon {d.hello.get('daemon')}, home {home}", flush=True)
+        agents = seed(d, home, account, names)
         for name in names:
             print(f"live-sandbox: {name} ...", flush=True)
-            table[name] = run_one(d, s, tmux, home, root, key_file, name, account)
+            table[name] = run_one(d, s, tmux, home, root, key_file, name, agents[name], account)
             for check, result, note in table[name]:
                 print(f"  {result:5} {name:10} {check:26} {note}", flush=True)
     except (le.Refused, OSError, subprocess.CalledProcessError, KeyboardInterrupt) as e:
