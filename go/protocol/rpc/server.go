@@ -13,6 +13,7 @@ import (
 	"os"
 	"os/user"
 	"runtime/debug"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -46,7 +47,9 @@ type Transport interface {
 
 // Method is one entry of the method table. Role is the lowest role that may call it.
 type Method struct {
-	Role    string
+	Role string
+	// Callers, when set, is the only roles that may call it, whatever Role admits: a contract method's come from the spec (Register).
+	Callers []string
 	Handler func(c *Conn, params map[string]any) (any, error)
 	// Waits marks a method that may hold its call for a long time: it runs beside the connection's other calls
 	// and stops when the client hangs up (Conn.Done).
@@ -155,8 +158,7 @@ func NewServer(auth authority.Authority, sha string, schema int, transport strin
 	return s
 }
 
-// SpecMethod is one method as contract/spec defines it (methods_gen.go). Callers is its x-callers, which dispatch does not read: a
-// method that needs it checks the caller itself.
+// SpecMethod is one method as contract/spec defines it (methods_gen.go). Callers is its x-callers: the only roles dispatch lets call it.
 type SpecMethod struct {
 	Name, Role string
 	Write      bool
@@ -201,7 +203,7 @@ func HasAskKey(name string, params map[string]any) bool {
 	return false
 }
 
-// Register adds a method by name: a method of the contract takes its Role and Write from it, so a registration gives the handler and
+// Register adds a method by name: a method of the contract takes its Role, Callers and Write from it, so a registration gives the handler and
 // the flags the spec does not hold. A Role or Write that disagrees with the spec panics. A name the spec lacks keeps the Role it gives
 // (a test's method), and must give one; the conformance run fails a daemon that serves one.
 func (s *Server) Register(name string, m Method) {
@@ -209,7 +211,7 @@ func (s *Server) Register(name string, m Method) {
 		if (m.Role != "" && m.Role != sp.Role) || (m.Write && !sp.Write) || (sp.Write && m.Read) {
 			panic(fmt.Sprintf("rpc: %s is registered as role %q write %v read %v; contract/spec says role %q write %v", name, m.Role, m.Write, m.Read, sp.Role, sp.Write))
 		}
-		m.Role, m.Write = sp.Role, sp.Write
+		m.Role, m.Callers, m.Write = sp.Role, sp.Callers, sp.Write
 	} else if m.Role == "" {
 		panic("rpc: " + name + " is in no contract/spec and gives no Role, so anyone could call it")
 	}
@@ -824,6 +826,9 @@ func (c *Conn) route(msg any) (routed, error) {
 		}
 		asks = askLabel(sp.Asks, params) // in the agent's own words, before they become keys
 	}
+	if asks == "" && !m.calledBy(c.Caller.Role) { // an ask is made later, as the owner, and judged then
+		return routed{}, Refused(fmt.Sprintf("%s is for %s only; this caller is %s", name, strings.Join(m.Callers, " or "), c.Caller.Role), "role", "")
+	}
 	if c.Door == RelayDoor && c.srv.SameNetworkOnly != nil && c.srv.SameNetworkOnly(name) {
 		return routed{}, Refused(SameNetworkOnly, "relay", "")
 	}
@@ -886,6 +891,11 @@ func (c *Conn) route(msg any) (routed, error) {
 		}
 		return result, nil
 	}}, nil
+}
+
+// calledBy is whether role is one of the method's Callers; a method with none takes any role its Role admits.
+func (m Method) calledBy(role string) bool {
+	return m.Callers == nil || slices.Contains(m.Callers, role)
 }
 
 func preHello(name string) bool {
@@ -1156,7 +1166,7 @@ func (c *Conn) methodList() []map[string]any {
 	sort.Strings(own) // by name, so the list does not depend on the order the features registered in
 	for _, n := range own {
 		m := c.srv.methods[n]
-		out = append(out, map[string]any{"name": n, "since": 1, "role": m.Role, "allowed": c.Caller.Allows(m.Role)})
+		out = append(out, map[string]any{"name": n, "since": 1, "role": m.Role, "allowed": c.Caller.Allows(m.Role) && m.calledBy(c.Caller.Role)})
 	}
 	return out
 }

@@ -18,9 +18,9 @@ A method marked write takes a required `request_id`. Framing, roles, errors and 
 | `account.remove` | member | yes | `account`, `dry_run?`, `confirm?`, `request_id` | `Accepted & {would_remove, plan}` | `refused`, `not_found`, `bad_request` | role, state | decided: remove |
 | `account.logout` | member | yes | `account`, `machine?`, `request_id` | `Accepted` | `refused`, `not_found`, `bad_request` | role, state | decided: log out |
 | `stats.get` | member |  | `window` | `Stats` | `bad_request` |  | `stats`, snapshot |
-| `spend.week` | agent (only agent, owner) |  | none | `SpendWeek` |  |  | `spend_week`, snapshot |
-| `report.day` | agent (only agent, owner) |  | `day?` | `DayReport` | `bad_request` |  | `report_day`, snapshot |
-| `report.numbers` | agent (only agent, owner) |  | `days` | `ReportNumbers` | `bad_request` |  | `report_numbers`, snapshot |
+| `spend.week` | agent (only agent, member, owner) |  | none | `SpendWeek` |  |  | `spend_week`, snapshot |
+| `report.day` | agent (only agent, member, owner) |  | `day?` | `DayReport` | `bad_request` |  | `report_day`, snapshot |
+| `report.numbers` | agent (only agent, member, owner) |  | `days` | `ReportNumbers` | `bad_request` |  | `report_numbers`, snapshot |
 | `stats.outlook` | member |  | `range` | `Outlook` | `bad_request` |  | `outlook`, snapshot |
 
 ### `accounts.list`

@@ -30,9 +30,9 @@ A method marked write takes a required `request_id`. Framing, roles, errors and 
 | `subagent.start` | agent (only agent) | yes | `agent`, `session_id?`, `description?`, `subagent_type?`, `run_in_background?`, `defined?`, `request_id` | `{deny}` | `refused`, `bad_request` | not_self | not from the app |
 | `connection.addresses` | owner |  | none | `ConnectionAddresses` |  |  | `addresses`, snapshot |
 | `settings.get` | owner |  | `agent?` | `Settings` | `bad_request`, `not_found` |  | `settings`, snapshot |
-| `settings.list` | agent (only agent, owner) |  | `agent?`, `workspace?`, `device?`, `account?`, `person?` | `SettingsList` | `bad_request`, `not_found` |  | `settings_list`, snapshot |
+| `settings.list` | agent (only agent, member, owner) |  | `agent?`, `workspace?`, `device?`, `account?`, `person?` | `SettingsList` | `bad_request`, `not_found` |  | `settings_list`, snapshot |
 | `setting.set` | agent (only agent, member, owner) | yes | `key`, `agent?`, `workspace?`, `device?`, `account?`, `person?`, `value?`, `reset?`, `request_id` | `Accepted` | `refused`, `bad_request`, `not_found` | founder, app, role, person | authored: save setting |
-| `secrets.list` | agent (only agent, owner) |  | `agent?`, `workspace?` | `{secrets}` | `bad_request`, `not_found` |  | `secrets_list`, snapshot |
+| `secrets.list` | agent (only agent, member, owner) |  | `agent?`, `workspace?` | `{secrets}` | `bad_request`, `not_found` |  | `secrets_list`, snapshot |
 | `secret.set` | owner (only owner) | yes | `name`, `value`, `agent?`, `workspace?`, `runs_only?`, `request_id` | `Accepted` | `refused`, `bad_request`, `not_found` | role | decided: save secret |
 | `secret.remove` | owner (only owner) | yes | `name`, `agent?`, `workspace?`, `runs_only?`, `request_id` | `Accepted` | `refused`, `bad_request`, `not_found` | role | decided: remove secret |
 | `secret.mode` | owner (only owner) | yes | `name`, `agent?`, `workspace?`, `runs_only`, `request_id` | `Accepted` | `refused`, `bad_request`, `not_found` | role, state | authored: change secret mode |

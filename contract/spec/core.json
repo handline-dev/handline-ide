@@ -32,7 +32,7 @@
   "rule": "x-role on a method is the lowest role that may call it. Roles are proven, not assumed. owner: the connection said hello with the founder key and it matches (a Unix-socket peer being the same user proves nothing, because agents run as that user). agent: the peer pid verifies against a recorded session. member: a paired device of a person with role member (person.invite, person.join, person.set_role). A paired device acts with its person's role, so the owner's local callers and devices are owner. Anything else is anonymous: on the Unix socket it may call only hello and device.redeem; on the network listener it is unpaired and may call only device.redeem, and person.join through the relay (see Framing, network). A call below its role is refused, gate `role`. terminal.input acts at a shell prompt as it does anywhere in the pane: only a paired device can connect to the network listener and an unpaired caller gets no data, so a shell is within what a paired device may reach. x-asks on a write is the label (a template over its params; `[...]` is kept only when its params are given) of a call an agent may make though its role is below the method's: the daemon checks the params as it would for the owner, keeps the call as a proposal of kind call for the owner and answers `{accepted: false, proposal, said}`; the owner's Approve makes the call as the owner and the agent is told how it went. An agent may add `why` (text, at most 500 characters, no param of the method) to such a call: it is kept as the card's reason. A retry of the same call while its proposal is open names that one."
  },
  "x-gates": {
-  "role": "Caller's role is agent: a person-at-the-terminal method.",
+  "role": "Caller's role is agent: a person-at-the-terminal method. Or the method's x-callers does not list the caller's role.",
   "terminal_lock": "The agent's terminal lock, the one the tick holds.",
   "input_holder": "Someone else holds the input. A daemon holder is a short hold, not a refusal. terminal.resize: under 80 by 24, whoever asks; with no holder, from a caller that has not attached the terminal.",
   "wall": "The usage limit (wall_reason): typing would only spend quota.",
@@ -81,7 +81,7 @@
  },
  "x-note-topics": "The `accounts` topic's account.changed: the daemon looks at the accounts every 5 s while the topic has a subscriber, and for each whose row moved (usage, plan, windows, assignable and why, roster or anything else; not age_s, factors or the pace's line and rate) sends the Account as accounts.list {usage: true, roster: true} shows it, without email. A login's move, an added account and a setting send the Account without the usage and roster fields; a client keeps the ones it has. The `proposals` topic: proposal.raised: a proposal was raised (state open); one event per proposal, once. proposal.settled: a proposal left open or applying, or its apply was refused: it was decided, withdrawn, turned applying, or it is open again with a new `error`; sent for every outcome but a second refusal with the same sentence, which the caller hears in its refusal; the Proposal carries the new state, `settled` and `error`. The event's `agent` is the proposal's agent (null for a bundle, the recipient's person key for preferences), `title` its title, `target` {screen: proposals, id: the proposal's id as text}, and `data` {proposal: the Proposal without its changes}, so a client updates its list and its count at once, and reads proposal.list again for the changes of one it did not hold; a client that missed events refetches proposal.list. A preferences proposal's live and replayed events on proposals and for_you, and its waiting and decided rows in requests.view, are visible only to its recipient. What proposal.list serves, and in which order: see its description. An edit of a draft in place (the file is writable by its author) sends no event: a card learns of it from the refusal proposal_changed. The `notifications` topic's stall: `title` is `<agent>: <needs_you title>` when the agent's view has needs_you, else `<agent> stalled`; `data.title` and `data.text` are that needs_you's title and text, each absent when there is none. A `notifications` event about an agent carries `data.agent_name`, the agent's name as anyone reads it (absent when it has no name but its key), and each `<@key>` in its title and text is written out as @ and that key's name, so a client with no directory reads words; `<agent>` in a title is that name. A name is as anyone reads it (an agent whose name another workspace also uses as `workspace/name`, the owner as human) and as of when the event was sent. A `proposals` event's `title` is written out the same way; its `data.proposal` keeps the refs.",
  "x-identity": {
-  "rule": "x-callers on a method, when present, lists the only roles that may call it, whatever the chain says. The agent-identity methods (hook.record, task.progress) act as the caller's OWN session, found by peer pid or session token as say already finds its sender: an `agent` argument that is not the caller's own name is refused (gate not_self),, and a member device cannot call them.",
+  "rule": "x-callers on a method, when present, lists the only roles that may call it, whatever the chain says: any other role is refused before the method runs (gate role), and hello lists the method as not allowed. The agent-identity methods (hook.record, task.progress) act as the caller's OWN session, found by peer pid or session token as say already finds its sender: an `agent` argument that is not the caller's own name is refused (gate not_self),, and a member device cannot call them.",
   "sender": "say and task.new carry no sender parameter: the daemon sets it. An agent's calls carry its key; the founder's and a device's carry their person's key.",
   "ownership": "Methods that act on a task by id (edit, merge, discard, reopen, queue, draft) are anyone's: the task's opener and assignee are told, and its history keeps who did it. release, comment.edit and comment.delete keep their checks on who may; a refusal is `refused` with the reason. task.edit blocked_by and parent can make anyone's open task wait; once workspaces have real boundaries they are to be limited to the owner of the waiting task."
  },
@@ -6789,6 +6789,7 @@
    ],
    "x-callers": [
     "agent",
+    "member",
     "owner"
    ]
   },
@@ -6993,6 +6994,7 @@
    ],
    "x-callers": [
     "agent",
+    "member",
     "owner"
    ],
    "description": "A secret is put in only through the app (secret.set): an agent lists the names, and asks the founder for one it lacks."
