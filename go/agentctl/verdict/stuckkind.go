@@ -14,9 +14,11 @@ const (
 	StuckLogin  StuckKind = "login"  // its account cannot be used and no other can take it; the lift ends it when the account does
 	// StuckHandoff is a turn or a handoff that failed: it is retried like a start, and ends with the next start that takes.
 	StuckHandoff StuckKind = "handoff"
+	// StuckStuck is the healer out of steps: the agent stays hung or unreached after a retry, a restart and a relaunch.
+	StuckStuck StuckKind = "stuck"
 )
 
-var stuckKinds = map[StuckKind]bool{StuckTrust: true, StuckDialog: true, StuckStart: true, StuckWake: true, StuckLogin: true, StuckHandoff: true}
+var stuckKinds = map[StuckKind]bool{StuckTrust: true, StuckDialog: true, StuckStart: true, StuckWake: true, StuckLogin: true, StuckHandoff: true, StuckStuck: true}
 
 // ParseStuckKind is the kind a stored word names, StuckNone for none or a word it does not know.
 func ParseStuckKind(s string) StuckKind {
@@ -31,10 +33,10 @@ func (k StuckKind) NeedsPerson() bool {
 	return k == StuckTrust || k == StuckDialog
 }
 
-// Immediate is whether the stop needs a person at once, with no tries first: a dialog or trust prompt only a person answers, and a login
-// or credits stop that only the account's own return ends.
+// Immediate is whether the stop needs a person at once, with no tries first: a dialog or trust prompt only a person answers, a login
+// or credits stop that only the account's own return ends, and the healer's last rung, which is its own tries already.
 func (k StuckKind) Immediate() bool {
-	return k == StuckTrust || k == StuckDialog || k == StuckLogin
+	return k == StuckTrust || k == StuckDialog || k == StuckLogin || k == StuckStuck
 }
 
 // MaxTries is how many tries of one stop fail before a person is needed: below it the stop reads "Retrying (n/3)".

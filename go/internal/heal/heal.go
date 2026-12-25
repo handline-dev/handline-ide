@@ -146,8 +146,11 @@ func (h *Healer) heal(q db.Q, agent string, now int64) error {
 			return err
 		}
 	}
-	if step >= cardStep {
-		return nil // the card is up; it is not raised again while the trouble lasts
+	if step >= cardStep { // the card is up; it is not raised again while the stop lasts, but is when a turn ended it and the trouble is back
+		if row, err := db.GetAgentState(q, agent); err != nil || row != nil && row.StopKind.Valid {
+			return err
+		}
+		return h.raise(q, agent, t)
 	}
 	if at, err := db.Cursor(q, atKey(agent)); err != nil || (step > 0 && now-at < StepWaitS) {
 		return err
@@ -160,8 +163,7 @@ func (h *Healer) heal(q db.Q, agent string, now int64) error {
 		return err
 	}
 	if step == cardStep {
-		h.raise(agent, t)
-		return nil
+		return h.raise(q, agent, t)
 	}
 	h.start(agent, func() { h.try(q, agent, step, t) })
 	return nil
@@ -251,23 +253,11 @@ func (h *Healer) try(q db.Q, agent string, step int64, t *trouble) {
 	}
 }
 
-// raise is the last rung: nothing is raised as a task. The agent's view says it waits on the founder (CardUp) for as long as the trouble lasts.
-func (h *Healer) raise(agent string, t *trouble) {
+// raise is the last rung: nothing is raised as a task. The healer gives up through the stop record, which a start or a turn ends.
+func (h *Healer) raise(q db.Q, agent string, t *trouble) error {
 	h.logf("%s: still stuck after every step (%s); its card is up", agent, t.what)
-}
-
-// CardUp is whether the agent is stuck past every step, since when: the "waiting agent" card of My turn. It goes when the trouble does,
-// not after QuietS, and comes back if the trouble does before the ladder is forgotten.
-func CardUp(q db.Q, agent string) (since int64, up bool) {
-	step, err := db.Cursor(q, stepKey(agent))
-	if err != nil || step < cardStep {
-		return 0, false
-	}
-	if quiet, err := db.Cursor(q, quietKey(agent)); err != nil || quiet != 0 {
-		return 0, false
-	}
-	at, _ := db.Cursor(q, atKey(agent))
-	return at, true
+	_, _, err := db.Stop(q, agent, db.Cause{Kind: verdict.StuckStuck, What: "stuck after restarts", Why: t.what})
+	return err
 }
 
 // CardText is what the card says: the fix the daemon has run out of.

@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+
+	"github.com/handline/handline/go/agentctl/verdict"
 	"testing"
 	"unicode/utf8"
 
@@ -350,20 +352,18 @@ func TestADialogStallAndAnUnhealedAgentAreOneCardEachAndGoWhenTheirCauseDoes(t *
 		t.Fatalf("a Codex start-up dialog: %+v", n)
 	}
 	set("IDLE", "", "")
-	// The healer's ladder at its last rung, then the trouble ending.
-	for k, v := range map[string]int64{"heal:worker": 4, "heal_at:worker": 1800} {
-		if err := db.SetCursor(d, k, v); err != nil {
-			t.Fatal(err)
-		}
+	// The healer at its last rung stops the agent as "stuck"; a start or a turn ends the stop.
+	if _, _, err := db.Stop(d, "worker", db.Cause{Kind: verdict.StuckStuck, What: "stuck after restarts", Why: "its turn is hung"}); err != nil {
+		t.Fatal(err)
 	}
-	if n := needs("worker"); n == nil || n.Kind != "stuck" || n.Since != 1800 || n.Title != "Stuck after restarts" || strings.HasPrefix(n.Text, "stuck") {
+	if n := needs("worker"); n == nil || n.Kind != "stuck" || n.Since == 0 || n.Title != "Stuck after restarts" || strings.HasPrefix(n.Text, "stuck") || n.Detail != "its turn is hung" {
 		t.Fatalf("stuck past every step: %+v", n)
 	}
-	if err := db.SetCursor(d, "heal_quiet:worker", 1900); err != nil {
+	if _, err := db.Started(d, "worker"); err != nil {
 		t.Fatal(err)
 	}
 	if needs("worker") != nil {
-		t.Fatal("the card goes when the trouble does")
+		t.Fatal("the card goes when the stop ends")
 	}
 }
 

@@ -18,7 +18,7 @@ func TestRetryAfterDoublesFromAMinuteAndStopsAtAnHour(t *testing.T) {
 
 func TestAStopNeedsAPersonAtItsThirdTryOrAtOnceForTheKindsOnlyAPersonEnds(t *testing.T) {
 	for kind, want := range map[StuckKind][2]bool{StuckStart: {false, true}, StuckWake: {false, true}, StuckHandoff: {false, true},
-		StuckDialog: {true, true}, StuckTrust: {true, true}, StuckLogin: {true, true}} {
+		StuckDialog: {true, true}, StuckTrust: {true, true}, StuckLogin: {true, true}, StuckStuck: {true, true}} {
 		if got := [2]bool{kind.Needed(MaxTries - 1), kind.Needed(MaxTries)}; got != want {
 			t.Errorf("%s: %v, want %v", kind, got, want)
 		}

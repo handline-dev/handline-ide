@@ -85,10 +85,6 @@ func (p *Parts) needsYou() func(agent string) *agentview.NeedsYou {
 		if row.ClosedAt.Valid && row.ClosedAt.Int64 != 0 {
 			return nil
 		}
-		if since, up := heal.CardUp(q, agent); up {
-			return &agentview.NeedsYou{Kind: "stuck", Source: "daemon", Since: since, Title: "Stuck after restarts",
-				Text: strings.TrimPrefix(heal.CardText, "stuck: ")}
-		}
 		if n := captureNeed(q, agent); n != nil {
 			return n
 		}
@@ -207,6 +203,10 @@ func stallNeed(q db.Q, row *db.AgentState, vendor string, label func(acct string
 			ask = "a question"
 		}
 		return need("dialog", "Stuck at a start-up dialog", tool+" is asking "+ask+". Only you can answer it, in the terminal.")
+	case verdict.StuckStuck:
+		n := need("stuck", "Stuck after restarts", strings.TrimPrefix(heal.CardText, "stuck: "))
+		n.Detail = facts["why"]
+		return n
 	case verdict.StuckStart:
 		return failed("start_failed", "Won't start")
 	case verdict.StuckWake:

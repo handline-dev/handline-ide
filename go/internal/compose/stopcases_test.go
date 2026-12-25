@@ -6,7 +6,6 @@ import (
 	"github.com/handline/handline/go/agentctl/verdict"
 	"github.com/handline/handline/go/data/states/statestest"
 	"github.com/handline/handline/go/data/team"
-	"github.com/handline/handline/go/internal/heal"
 	"github.com/handline/handline/go/internal/hooks"
 	"os"
 	"path/filepath"
@@ -410,15 +409,13 @@ func TestStopCase8ARunnerAgentsForwardedSessionStartEndsTheCard(t *testing.T) {
 	}
 }
 
-// Case 9: the healer gives up (its card is up), then the agent runs a turn: the card is gone at the next sweep of the healer.
+// Case 9: the healer gives up through the stop record, then the agent runs a turn: the turn ends the card.
 func TestStopCase9ATurnAfterTheHealerGaveUpEndsItsCard(t *testing.T) {
 	r := newStopRig(t)
 	r.up()
 	now := time.Now().Unix()
-	for key, v := range map[string]int64{"heal:" + r.agent: 4, "heal_at:" + r.agent: now - 600} { // the card step, reached ten minutes ago
-		if err := db.SetCursor(r.p.db, key, v); err != nil {
-			t.Fatal(err)
-		}
+	if _, _, err := db.Stop(r.p.db, r.agent, db.Cause{Kind: verdict.StuckStuck, What: "stuck after restarts", Why: "its turn is hung"}); err != nil {
+		t.Fatal(err)
 	}
 	if s := r.look(); s.card() != "stuck" || s.storedCard() != "stuck" {
 		t.Fatalf("the healer's card is up: %v", s)
@@ -426,17 +423,7 @@ func TestStopCase9ATurnAfterTheHealerGaveUpEndsItsCard(t *testing.T) {
 	if err := hooks.Apply(r.p.db, r.p.home, r.agent, "UserPromptSubmit", map[string]any{}, "turn-1", now); err != nil {
 		t.Fatal(err)
 	}
-	if err := hooks.Apply(r.p.db, r.p.home, r.agent, "Stop", map[string]any{}, "turn-2", now); err != nil {
-		t.Fatal(err)
-	}
-	if s := r.look(); s.card() != "stuck" {
-		t.Fatalf("the turn alone does not end the healer's card: %v", s)
-	}
-	healer := &heal.Healer{Ports: healPorts{lc: r.p.LC, home: r.p.home, needs: r.p.needsYou()}, Go: func(f func()) { f() }}
-	if err := healer.Sweep(r.p.db, now); err != nil {
-		t.Fatal(err)
-	}
-	if s := r.look(); s.card() != "" || s.storedCard() != "" {
+	if s := r.look(); s.card() != "" || s.storedCard() != "" || s.row.State == states.Stalled {
 		t.Fatalf("%v", s)
 	}
 }

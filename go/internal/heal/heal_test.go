@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/handline/handline/go/agentctl/verdict"
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/states"
 	"github.com/handline/handline/go/kit/actor"
@@ -97,7 +98,7 @@ func TestHungAgentRecoversByRestart(t *testing.T) {
 	if strings.Join(f.did, ",") != "interrupt,restart" {
 		t.Fatalf("an interrupt that did not take is followed by a restart, and the restart ends it: %v", f.did)
 	}
-	if _, up := CardUp(q, "a"); up {
+	if cardUp(q) {
 		t.Fatal("a healed agent has no card")
 	}
 	if id, ok, _ := db.LastActivityID(q, "a", []string{"healed"}); !ok || id == 0 {
@@ -128,7 +129,7 @@ func TestAHangThatKeepsComingBackReachesTheCard(t *testing.T) {
 			t.Fatalf("hang %d: %v", i+1, f.did)
 		}
 	}
-	if _, up := CardUp(q, "a"); !up {
+	if !cardUp(q) {
 		t.Fatal("the third hang within QuietS puts the card up")
 	}
 }
@@ -206,19 +207,26 @@ func TestAgentThatStaysStuckHasOneCardAndNoTask(t *testing.T) {
 	if strings.Join(f.did, ",") != "interrupt,restart,relaunch" {
 		t.Fatalf("each step once, in order: %v", f.did)
 	}
-	if since, up := CardUp(q, "a"); !up || since == 0 {
-		t.Fatalf("the card is up while it stays stuck: %d %v", since, up)
+	if !cardUp(q) {
+		t.Fatal("the card is up while it stays stuck")
 	}
 	var tasks int
 	must(t, q.QueryRow("SELECT COUNT(*) FROM tasks WHERE title != 'the work'").Scan(&tasks))
 	if tasks != 0 {
 		t.Fatalf("no task is made for the founder: %d", tasks)
 	}
-	// The trouble ends: the card goes at once, not after QuietS.
+	// The trouble ends and a turn ends the stop: the card goes at once, and the trouble back raises it again.
 	must(t, db.SetAgentState(q, "a", states.Idle, 0, "well"))
+	if _, err := db.Started(q, "a"); err != nil {
+		t.Fatal(err)
+	}
+	if cardUp(q) {
+		t.Fatal("a turn ends the card")
+	}
+	hung(t, q, now+30*StepWaitS)
 	must(t, h.Sweep(q, now+30*StepWaitS))
-	if _, up := CardUp(q, "a"); up {
-		t.Fatal("the card goes when the trouble does")
+	if !cardUp(q) {
+		t.Fatal("the trouble back within the ladder raises the card again")
 	}
 }
 
@@ -312,4 +320,9 @@ func TestALongTurnOfToolCallsIsNotHungButASilentOneIs(t *testing.T) {
 	if len(f.did) == 0 || f.did[0] != "interrupt" {
 		t.Fatalf("a turn with nothing heard for 30 minutes was not retried: %v", f.did)
 	}
+}
+
+func cardUp(q db.Q) bool {
+	row, err := db.GetAgentState(q, "a")
+	return err == nil && row != nil && row.StopKind.String == string(verdict.StuckStuck)
 }
