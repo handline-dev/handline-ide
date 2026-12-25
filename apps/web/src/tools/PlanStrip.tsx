@@ -59,7 +59,7 @@ export function PlanStrip({ t }: { t: TaskDetail }) {
         >
           <ChevronRight size={14} className={`shrink-0 text-muted transition-transform ${isOpen ? 'rotate-90' : ''}`} />
           <span className="font-semibold">Plan</span>
-          <span className="flex h-1.5 w-28 min-w-6 shrink gap-px overflow-hidden rounded-full bg-border/40">
+          <span className="flex h-1.5 w-28 min-w-6 shrink gap-px overflow-hidden rounded-full bg-border">
             <span className="bg-success" style={{ flex: head.merged }} />
             <span style={{ flex: Math.max(head.total - head.merged, 0) }} />
           </span>
