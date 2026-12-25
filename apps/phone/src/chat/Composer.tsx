@@ -1,4 +1,5 @@
-import { ArrowUp, Plus, RotateCw, Square, X } from 'lucide-react-native';
+import { bytesText } from '@handline/app-core/shared';
+import { ArrowUp, File, Plus, RotateCw, Square, X } from 'lucide-react-native';
 import { useNavigation } from '@react-navigation/native';
 import { useEffect, type ReactNode } from 'react';
 import { ActivityIndicator, Image, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
@@ -7,6 +8,7 @@ import { useDraft } from '@handline/app-data';
 import { tellTooMany, usePictures } from '#src/chat/pictures.ts';
 import { RoundButton } from '#src/ui/Button.tsx';
 import { typedInk, useTheme } from '#src/ui/theme.ts';
+import { Txt } from '#src/ui/Txt.tsx';
 
 interface Props {
   /** Whose unsent words and pictures it holds: an agent's key, or `task:<id>`. */
@@ -128,9 +130,23 @@ export function Composer(p: Props) {
 type Draft = ReturnType<typeof usePictures>['drafts'][number];
 
 function Picture({ draft, retry, remove }: { draft: Draft; retry: () => void; remove: () => void }) {
+  const theme = useTheme();
+  const isPicture = draft.mime.startsWith('image/');
   return (
     <View>
-      <Image source={{ uri: draft.preview }} style={[s.picture, !draft.attachment && s.going]} accessibilityLabel={draft.name} />
+      {isPicture ? (
+        <Image source={{ uri: draft.preview }} style={[s.picture, !draft.attachment && s.going]} accessibilityLabel={draft.name} />
+      ) : (
+        <View style={[s.file, { backgroundColor: theme.raised }, !draft.attachment && s.going]} accessibilityLabel={draft.name}>
+          <File size={18} color={theme.muted} />
+          <Txt kind="sub" numberOfLines={1} ellipsizeMode="middle">
+            {draft.name}
+          </Txt>
+          <Txt kind="sub" tone="muted">
+            {bytesText(draft.size)}
+          </Txt>
+        </View>
+      )}
       {!draft.attachment && (
         <View style={s.over} pointerEvents="box-none">
           {draft.error ? (
@@ -169,6 +185,7 @@ const s = StyleSheet.create({
   },
   pictures: { gap: 10, paddingTop: 10, paddingRight: 8 },
   picture: { width: 64, height: 64, borderRadius: 10 },
+  file: { width: 150, height: 64, borderRadius: 10, padding: 8, justifyContent: 'space-between' },
   going: { opacity: 0.5 },
   over: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center' },
   remove: {

@@ -11,7 +11,7 @@ import { notice } from '#src/ui/toasts.ts';
 const restored = new Set<string>();
 type Added = ImageSource & { blob: File };
 
-/** Where a picture comes from: the camera, the photo picker, or the Files app. */
+/** Where a picture or file comes from: the camera, the photo picker, or the Files app. */
 export type Way = 'camera' | 'photos' | 'files';
 
 async function picked(room: number, how: Way): Promise<ImagePicker.ImagePickerAsset[]> {
@@ -30,8 +30,10 @@ async function picked(room: number, how: Way): Promise<ImagePicker.ImagePickerAs
     return (await ImagePicker.launchCameraAsync(options)).assets ?? [];
   }
   if (how === 'files') {
-    const { assets } = await DocumentPicker.getDocumentAsync({ type: 'image/*', multiple: true, copyToCacheDirectory: true });
-    return (assets ?? []).slice(0, room).map((a) => ({ uri: a.uri, fileName: a.name, mimeType: a.mimeType, width: 0, height: 0 }));
+    const { assets } = await DocumentPicker.getDocumentAsync({ type: '*/*', multiple: true, copyToCacheDirectory: true });
+    return (assets ?? [])
+      .slice(0, room)
+      .map((a) => ({ uri: a.uri, fileName: a.name, mimeType: a.mimeType ?? 'application/octet-stream', width: 0, height: 0 }));
   }
   const many = { ...options, allowsMultipleSelection: true, selectionLimit: room, orderedSelection: true };
   return (await ImagePicker.launchImageLibraryAsync(many)).assets ?? [];
@@ -51,12 +53,12 @@ export const pickInto = (name: string, how: Way) => pickers.get(name)?.(how);
 export const dropInto = (name: string, files: DroppedFile[]) => takers.get(name)?.(files);
 
 /** Says that a message carries too many pictures. */
-export const tellTooMany = () => notice(atMost('images'));
+export const tellTooMany = () => notice(atMost('files'));
 
 /** The pictures persisted for this composer and cluster. */
 export function usePictures(name: string) {
   const box = `${useData().daemon}/${name}`;
-  const up = useImageDrafts({ agent: box, box, onRefused: notice });
+  const up = useImageDrafts({ agent: box, box, anyFile: true, onRefused: notice });
   const ownership = useDraftOwnership(box);
   const { daemon } = useData();
   useEffect(() => {

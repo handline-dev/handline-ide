@@ -2,6 +2,7 @@ import * as Sharing from 'expo-sharing';
 import { Folder, Paperclip } from 'lucide-react-native';
 import { useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
+import { bytesText } from '@handline/app-core/shared';
 import { useReadAttachment, why } from '@handline/app-data';
 import { cacheFile } from '#src/port.ts';
 import { SoundLink } from '#src/ui/SoundLink.tsx';
@@ -13,6 +14,7 @@ export interface Attached {
   id: string;
   name: string;
   mime: string;
+  size?: number;
 }
 
 /** Attached files that are no picture: each opens iOS's share sheet, which also looks inside; a sound plays in place. */
@@ -63,6 +65,11 @@ function FileLink({ f }: { f: Attached }) {
       <Txt kind="sub" tone="link" numberOfLines={1} style={s.name}>
         {f.name}
       </Txt>
+      {f.size !== undefined && (
+        <Txt kind="sub" tone="muted">
+          {bytesText(f.size)}
+        </Txt>
+      )}
     </Pressable>
   );
 }

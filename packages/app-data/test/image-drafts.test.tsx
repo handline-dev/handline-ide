@@ -16,6 +16,18 @@ PNG.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 describe('giving back an attachment draft', () => {
   const note = { blob: new File(['x'], 'notes.txt', { type: 'text/plain' }), name: 'notes.txt', mime: 'text/plain', preview: '' };
 
+  it('keeps a non-image file with its type and size, so a screen can draw it as a file row', async () => {
+    const { client } = setup();
+    const store = new Store(client);
+    await store.start();
+    const box = probe(() => useImageDrafts({ box: 'file-row', anyFile: true }));
+    await mount(store, box.node);
+    act(() => void box.get().add([note]));
+    expect(box.get().drafts[0]).toMatchObject({ name: 'notes.txt', mime: 'text/plain', size: 1 });
+    await until(() => box.get().drafts[0]?.attachment, 'the upload');
+    expect(box.get().drafts[0].attachment).toMatchObject({ name: 'notes.txt', mime: 'text/plain' });
+  });
+
   it('gives back the key even if the first put has not answered', async () => {
     const { client, daemon } = setup();
     const store = new Store(client);

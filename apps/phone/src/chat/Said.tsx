@@ -56,7 +56,7 @@ export function Message({ m, mine, resend, ran }: { m: ChatMessage; mine: boolea
           <Thumbs ids={pictures} width={120} />
         </View>
       )}
-      <FileLinks files={files} />
+      <FileLinks files={files.map((f) => ({ ...f, size: f.bytes }))} />
       {ran && <Output of={ran} />}
       {!mine && !!text && <ListenPill id={`message:${m.id}`} />}
       {mine && !failed && <Ticks level={level} />}

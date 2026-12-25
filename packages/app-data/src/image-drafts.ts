@@ -26,6 +26,8 @@ export interface ImageSource {
 export interface ImageDraft {
   key: number;
   name: string;
+  mime: string;
+  size: number;
   preview: string;
   /** 0..1 while sending. */
   progress: number;
@@ -112,7 +114,9 @@ export function useImageDrafts({
             files: [{ path: src.name, file: src.blob instanceof File ? src.blob : new File([src.blob], src.name, { type: src.mime }) }],
           });
       live.set(key, { signal: { aborted: false }, src, entry: entry || undefined });
-      held.set((s) => ({ drafts: [...s.drafts, { key, name: src.name, preview: src.preview, progress: 0 }] }));
+      held.set((s) => ({
+        drafts: [...s.drafts, { key, name: src.name, mime: src.mime, size: src.blob.size, preview: src.preview, progress: 0 }],
+      }));
       void start(key);
     }
     return keys;
