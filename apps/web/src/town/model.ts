@@ -131,11 +131,14 @@ export function townOf({
   const lent = new Map<string, AgentView[]>();
   for (const s of seats) if (s.hired_from) lent.set(s.hired_from, [...(lent.get(s.hired_from) ?? []), s]);
   const personAt = (a: AgentView, team: string): Person => {
-    const helpers = withSeats(a, lent.get(a.key) ?? []).beside.map((s) => {
-      // Named as its agent with its own number, as its tab is (useTagOf), on its tag, card and windows alike.
-      const tag = nameOf({ ...EMPTY_DIRECTORY, agents: [a, s], numbered: true }, s.key, a.workspace);
-      return { ...personOf(s, now, team), helper: true, ...(tag !== a.name ? { name: tag } : {}) };
-    });
+    // Only a temp at work sits at a laptop; one held at the usage limit is not drawn working.
+    const helpers = withSeats(a, lent.get(a.key) ?? [])
+      .beside.map((s) => {
+        // Named as its agent with its own number, as its tab is (useTagOf), on its tag, card and windows alike.
+        const tag = nameOf({ ...EMPTY_DIRECTORY, agents: [a, s], numbered: true }, s.key, a.workspace);
+        return { ...personOf(s, now, team), helper: true, ...(tag !== a.name ? { name: tag } : {}) };
+      })
+      .filter((h) => h.activity === 'working' || h.activity === 'waking');
     const own = personOf(a, now, team);
     if (!helpers.length) return own;
     // At rest while its temps work, it works with them.

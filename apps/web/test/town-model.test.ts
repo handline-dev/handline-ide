@@ -131,6 +131,25 @@ describe('townOf', () => {
     expect([a.activity, a.motion, a.helpers?.map((h) => h.key)]).toEqual(['working', 'running', ['a-2']]);
     expect([a.helper, a.helpers?.map((h) => h.helper)]).toEqual([undefined, [true]]);
   });
+
+  it('does not seat a temp held at the usage limit at a laptop, nor lift its resting agent to working', () => {
+    const held = {
+      ...agent({ key: 'a-2', name: 'a-2', workspace: '' }),
+      hired_from: 'a',
+      state: 'idle',
+      task: { id: 7 },
+      status: { state: 'waiting', reason: 'wall', text: '', until: null, since: '', tasks: [] },
+    } as unknown as AgentView;
+    const t = townOf({
+      workspaces: [ws('w', 'core', null)],
+      agents: [agent({ key: 'a', name: 'a', workspace: 'w' })],
+      turn: [],
+      counts: {},
+      seats: [held],
+    });
+    const [a] = t.houses[0].people;
+    expect([a.activity, a.helpers]).toEqual(['resting', undefined]);
+  });
 });
 
 describe('newestOf', () => {
