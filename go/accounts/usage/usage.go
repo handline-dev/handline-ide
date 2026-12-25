@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/handline/handline/go/data/config"
+	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/kit/paths"
 )
 
@@ -55,6 +56,12 @@ func (c Config) LabelOf(acct string) string {
 		return s
 	}
 	return acct
+}
+
+// NameOf is LabelOf for a sentence: with the account's tool after it when another account of a different tool has the same label.
+func (c Config) NameOf(acct string) string {
+	tool, _ := c[toolMarkPrefix+acct].(string)
+	return team.WithTool(c.LabelOf(acct), tool)
 }
 
 // Paused is whether the founder paused the account (the account's paused setting): no new agent goes on it, and its agents leave it.

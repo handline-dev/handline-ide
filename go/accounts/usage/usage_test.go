@@ -51,4 +51,14 @@ func TestLabelsAndEnd(t *testing.T) {
 	}
 }
 
+func TestNameOfCarriesTheToolOnlyWhereAMarkIsSet(t *testing.T) {
+	c := Config{"label_a": "eha", "toolmark_a": "Codex"}
+	if c.NameOf("a") != "eha (Codex)" || c.LabelOf("a") != "eha" {
+		t.Fatalf("%q %q", c.NameOf("a"), c.LabelOf("a"))
+	}
+	if c.NameOf("b") != "b" {
+		t.Fatalf("an unmarked account keeps its label: %q", c.NameOf("b"))
+	}
+}
+
 func itoa(n int) string { b, _ := json.Marshal(n); return string(b) }

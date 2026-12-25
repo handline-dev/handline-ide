@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/kit/actor"
 	"github.com/handline/handline/go/kit/paths"
 	"github.com/handline/handline/go/kit/sqltext"
@@ -21,6 +22,9 @@ var AccountKeys = []struct {
 	{"label_", "label"}, {"paused_", "paused"},
 	{"usage_recover_", "usage_recover"}, {"month_cycle_", "month_cycle"}, {"sub_end_", "sub_end"}, {"plan_fee_", "plan_fee"},
 }
+
+// toolMarkPrefix keys, in Config, the tool of an account whose label another account of a different tool shares.
+const toolMarkPrefix = "toolmark_"
 
 // AccountSetting is the account and column a per-account Config key is held in; acct is "" for any other key.
 func AccountSetting(k string) (acct, col string) {
@@ -57,10 +61,18 @@ func withAccountRows(home string, m Config) (Config, error) {
 	if err != nil {
 		return m, err
 	}
+	labels := map[string]string{}
 	for name, set := range rows {
+		labels[name] = name
 		for col, v := range set {
 			m[prefixOf(col)+name] = v
 		}
+		if l, ok := set["label"].(string); ok && strings.TrimSpace(l) != "" {
+			labels[name] = l
+		}
+	}
+	for acct, tool := range team.ToolMarks(labels, func(a string) string { return team.AccountVendor(home, a) }) {
+		m[toolMarkPrefix+acct] = tool
 	}
 	return m, nil
 }

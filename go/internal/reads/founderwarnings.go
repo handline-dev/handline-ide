@@ -198,7 +198,7 @@ func (e *Env) loginWarnings() ([]founderWarning, error) {
 	for _, a := range accts {
 		need, hasNeed := needs[a]
 		room, hasRoom := rooms[a]
-		title, since, worse := accountTrouble(team.AccountLabel(e.DB, a), need, hasNeed, room), need.Since, need.Unusable
+		title, since, worse := accountTrouble(team.AccountName(e.DB, e.Home, a), need, hasNeed, room), need.Since, need.Unusable
 		if !hasNeed {
 			since = room.Since
 		}

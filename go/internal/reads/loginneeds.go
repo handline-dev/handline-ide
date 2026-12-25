@@ -100,7 +100,7 @@ func (e *Env) loginRequestRows() ([]map[string]any, error) {
 	for _, group := range groups {
 		title := "Log in to " + group.Vendor
 		if group.key.pin != "" {
-			title = "Log in to " + team.AccountLabel(e.DB, group.key.pin)
+			title = "Log in to " + team.AccountName(e.DB, e.Home, group.key.pin)
 		}
 		row := pendingRow(nil, title, "decide", []int64{}, unread{}, ts(group.last))
 		row["source"], row["need"] = "login", NeedDecision

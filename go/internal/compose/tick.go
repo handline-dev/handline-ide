@@ -442,7 +442,7 @@ func (t tickUsage) AccountReading(q db.Q, agent string) (tick.AccountReading, bo
 	return tick.AccountReading{Account: r.Account, Source: r.Source}, true
 }
 
-func (t tickUsage) Label(acct string) string { return t.u.LabelOf(acct) }
+func (t tickUsage) Label(acct string) string { return t.u.NameOf(acct) }
 
 func (t tickUsage) ReadForAgent(agent, acct string) tick.Status {
 	st := statusOf(t.u.ReadForAgent(agent, acct))

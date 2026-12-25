@@ -128,7 +128,7 @@ func (l Logins) LogOut(acct string) error {
 func (l Logins) LogOutOn(node, acct string) error {
 	name := l.R.nodeName(node)
 	if !l.R.State(node).Up {
-		return &weblogin.Refusal{Reason: name + " is offline: log " + team.AccountLabel(l.R.DB, acct) + " out there once it is back"}
+		return &weblogin.Refusal{Reason: name + " is offline: log " + team.AccountName(l.R.DB, l.R.Home, acct) + " out there once it is back"}
 	}
 	folders, heard, err := l.R.foldersOf(node, acct)
 	switch {
@@ -137,7 +137,7 @@ func (l Logins) LogOutOn(node, acct string) error {
 	case !heard:
 		return &weblogin.Refusal{Reason: name + " has not been heard from yet: try again in a moment"}
 	case !slices.Contains(l.R.LoggedIn()[acct], node): // a folder its heartbeat does not name logged in is gone, or holds no login yet
-		return &weblogin.Refusal{Reason: team.AccountLabel(l.R.DB, acct) + " is not logged in on " + name}
+		return &weblogin.Refusal{Reason: team.AccountName(l.R.DB, l.R.Home, acct) + " is not logged in on " + name}
 	}
 	for _, folder := range folders {
 		left, err := l.R.logOutFolder(node, folder)
@@ -145,7 +145,7 @@ func (l Logins) LogOutOn(node, acct string) error {
 			return loginErr(name, err)
 		}
 		if left {
-			return &weblogin.Refusal{Reason: team.AccountLabel(l.R.DB, acct) + " is logged in on " + name + " by a login of its own: log it out there"}
+			return &weblogin.Refusal{Reason: team.AccountName(l.R.DB, l.R.Home, acct) + " is logged in on " + name + " by a login of its own: log it out there"}
 		}
 	}
 	return nil

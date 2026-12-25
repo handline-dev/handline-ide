@@ -313,7 +313,7 @@ func (l *LiveChat) Events(ids []int64) ([]ChatLine, error) {
 		return nil, err
 	}
 	var out []ChatLine
-	label := func(a string) string { return team.AccountLabel(l.e.DB, a) }
+	label := func(a string) string { return team.AccountName(l.e.DB, l.e.Home, a) }
 	for _, ev := range evs {
 		it, agent, ok := eventLineOf(ev, label)
 		switch {

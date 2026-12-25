@@ -125,8 +125,8 @@ func (u *UsageAdapter) Standing(acct, agent string) usage.Standing {
 	return u.Env.Standing(acct, agent, loads[acct])
 }
 
-// Label is the account's name as a person sees it.
-func (u *UsageAdapter) Label(acct string) string { return u.Env.LabelOf(acct) }
+// Label is the account's name as a person or an agent reads it in a sentence: its tool follows it when another account has its label.
+func (u *UsageAdapter) Label(acct string) string { return u.Env.NameOf(acct) }
 
 // ManualSplit is whether the person whose accounts agent runs on has anything but account_split auto: manual, none of their own, or one
 // that cannot be read, which keeps the agent where it is.

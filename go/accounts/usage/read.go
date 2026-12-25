@@ -39,6 +39,9 @@ func (e *Env) now() float64 {
 // LabelOf is the account's name as a person sees it (Config.LabelOf).
 func (e *Env) LabelOf(acct string) string { return e.config().LabelOf(acct) }
 
+// NameOf is the account's name in a sentence a person or an agent reads (Config.NameOf).
+func (e *Env) NameOf(acct string) string { return e.config().NameOf(acct) }
+
 // CurrentConfig is config.yaml as the readers see it.
 func (e *Env) CurrentConfig() Config { return e.config() }
 

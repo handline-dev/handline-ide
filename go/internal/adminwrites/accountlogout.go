@@ -12,8 +12,8 @@ import (
 	"github.com/handline/handline/go/scheduler/sysres"
 )
 
-// accountLabel is the name the account is shown by: its label, else its key.
-func (e *Env) accountLabel(acct string) string { return team.AccountLabel(e.DB, acct) }
+// accountLabel is the name the account is shown by in a sentence: its label, else its key, with its tool when another account shares the label.
+func (e *Env) accountLabel(acct string) string { return team.AccountName(e.DB, e.Home, acct) }
 
 // agentRefs is the agents keys as tokens each reader sees written out as the agent's name.
 func agentRefs(keys []string) string {

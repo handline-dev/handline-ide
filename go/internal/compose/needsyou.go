@@ -234,7 +234,7 @@ func (p *Parts) accountLabel(acct string) string {
 	if p.LC == nil || p.LC.usage == nil {
 		return acct
 	}
-	return p.LC.usage.LabelOf(acct)
+	return p.LC.usage.NameOf(acct)
 }
 
 // onNode finds the runner a launcher's reason names: "node <id> is not linked".

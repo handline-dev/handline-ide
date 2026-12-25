@@ -197,7 +197,7 @@ func (e *Env) itemsIn(agent string, from, to int64, turn bool) ([]map[string]any
 	if err != nil {
 		return nil, err
 	}
-	label := func(a string) string { return team.AccountLabel(e.DB, a) }
+	label := func(a string) string { return team.AccountName(e.DB, e.Home, a) }
 	for _, ev := range evs {
 		if item, of, ok := eventLineOf(ev, label); ok && of == agent {
 			items = append(items, item)

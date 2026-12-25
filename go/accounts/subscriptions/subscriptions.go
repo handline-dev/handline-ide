@@ -135,7 +135,7 @@ func (e *Env) SweepEndings() error {
 		if err != nil {
 			return err
 		}
-		name := cfg.LabelOf(acct)
+		name := cfg.NameOf(acct)
 		rid, err := e.Asker.RaiseDecision(e.DB, opener, fmt.Sprintf(
 			"%s subscription ends %s\n\n"+
 				"Account %s's one-month subscription ends %s (its last usable day), in "+
