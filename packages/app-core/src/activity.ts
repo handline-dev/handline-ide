@@ -2,7 +2,9 @@
 import { dotOf } from '#src/model.ts';
 
 export type DotFacts = Parameters<typeof dotOf>[0];
-export type AgentLike = { key: string; name: string; state: string } & Partial<Omit<DotFacts, 'state'>>;
+export type AgentLike = { key: string; name: string; state: string } & Partial<Omit<DotFacts, 'state'>> & {
+    needs_you?: { kind: string } | null;
+  };
 
 /** Which mark the agent shows, from the daemon's status: working, waking (starting or restarting), asleep, you (a person must answer),
  * held (a wait by design), error (a real fault), or resting. */
@@ -18,11 +20,12 @@ export const ACTIVITY_WORD: Record<Activity, string> = {
   working: 'Working',
   you: 'Your turn',
 };
-export function activityOf(a: Pick<AgentLike, keyof DotFacts>): Activity {
+export function activityOf(a: Pick<AgentLike, keyof DotFacts | 'needs_you'>): Activity {
   // From the rail dot, which reads AgentView.status first: background work at the prompt is working only while the agent owes something.
   const dot = dotOf({ ...a, has_dialog: a.has_dialog ?? false });
   if (dot === 'running') return 'working';
-  if (dot === 'waking') return 'waking';
+  // A start that waits on a person (no account can run its model) is their turn, not a start.
+  if (dot === 'waking') return a.needs_you ? 'you' : 'waking';
   if (dot === 'parked' || dot === 'none') return 'asleep';
   if (dot === 'waiting') return 'you';
   // A wait on other tasks is a rest with the hourglass, not a hold.
