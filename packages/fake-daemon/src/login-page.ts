@@ -15,9 +15,9 @@ export function loginPage({ vendor, login_id, remote }: { vendor?: string; login
 export function loginAction(before: LastAction | undefined, state: string, reason?: string): LastAction {
   const at = Math.floor(Date.now() / 1000);
   const running = state === 'waiting' || state === 'code_sent';
-  if (running && before?.state === 'running') return { ...before, stage: state };
+  if (running && before?.state === 'running') return before;
   const began = before?.state === 'running' ? before : { id: (before?.id ?? 0) + 1, started_at: at };
-  if (running) return { ...began, kind: 'login', state: 'running', stage: state, said: '' };
+  if (running) return { ...began, kind: 'login', state: 'running', stage: 'waiting', said: '' };
   const ended = { done: 'Logged in.', failed: reason ?? 'The login failed.', cancelled: 'The login was cancelled.' }[state] ?? '';
   return {
     ...began,

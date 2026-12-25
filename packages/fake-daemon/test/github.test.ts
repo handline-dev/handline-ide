@@ -63,3 +63,13 @@ test('github.disconnect: forgets the caller’s connection on that machine alone
   assert.throws(() => disconnect('m-1'), { code: 'not_found' });
   assert.throws(() => disconnect('m-3'), { code: 'refused' });
 });
+
+test('github.list keeps the login row’s start between reads', async () => {
+  const g = new FakeGithub({ emit: () => {}, admin });
+  g.loginMs = 10_000;
+  g.call('github.connect', {}, by);
+  const read = () => (g.call('github.list', {}, by) as { last_action: { started_at: number; stage: string } }).last_action;
+  const first = read();
+  await new Promise((r) => setTimeout(r, 1100));
+  assert.deepEqual([read().started_at, read().stage], [first.started_at, 'waiting']);
+});

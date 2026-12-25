@@ -11,7 +11,7 @@ type Host = {
 };
 
 /** The caller's GitHub connection as github.list's last_action tells it: running while the login waits, then how it ended. */
-function connectionOf(l: Login): LastAction {
+function connectionOf(l: Login, at: { started: number; ended?: number }): LastAction {
   const state = l.state === 'waiting' ? 'running' : l.state;
   const said = {
     waiting: '',
@@ -19,21 +19,22 @@ function connectionOf(l: Login): LastAction {
     failed: 'The GitHub login failed.',
     cancelled: 'The GitHub login was cancelled.',
   }[l.state];
-  const at = Math.floor(Date.now() / 1000);
   return {
     id: Number(l.login_id.replace(/\D/g, '')),
     kind: 'github',
     state,
     stage: 'waiting',
     said,
-    started_at: at,
-    ...(state !== 'running' && { ended_at: at }),
+    started_at: at.started,
+    ...(at.ended !== undefined && { ended_at: at.ended }),
   };
 }
 
 export class FakeGithub {
   connections: { person: string; login: string; name: string; machine: string }[] = [];
   private logins = new Map<string, Login>();
+  /** When each login was first seen waiting and first seen ended: the row keeps its times, a read does not move them. */
+  private seen = new Map<string, { started: number; ended?: number }>();
   /** Who started each login, the ended ones too. */
   private startedBy = new Map<string, string>();
   loginMs = 3000;
@@ -44,6 +45,14 @@ export class FakeGithub {
     this.host = host;
   }
 
+  private timesOf(l: Login) {
+    const now = Math.floor(Date.now() / 1000);
+    const t = this.seen.get(l.login_id) ?? { started: now };
+    if (l.state !== 'waiting' && t.ended === undefined) t.ended = now;
+    this.seen.set(l.login_id, t);
+    return t;
+  }
+
   call(method: string, p: Record<string, unknown>, by: { caller: string; ok: (said: string, extra?: object) => object }): unknown {
     const { caller, ok } = by;
     switch (method) {
@@ -51,7 +60,7 @@ export class FakeGithub {
         const login = this.logins.get(caller);
         return {
           connections: this.connections.map((c) => ({ ...c, machine_name: this.host.admin.nodeName(c.machine) })),
-          ...(login ? { login: { ...login }, last_action: connectionOf(login) } : {}),
+          ...(login ? { login: { ...login }, last_action: connectionOf(login, this.timesOf(login)) } : {}),
         };
       }
       case 'github.connect':

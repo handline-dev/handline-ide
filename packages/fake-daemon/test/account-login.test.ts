@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { type Event, type RpcError } from '@handline/client';
 import { setup } from '#src/helpers.ts';
 import { GOOD_LOGIN_CODE } from '#src/accounts.ts';
-import { DEVICE_CODE } from '#src/login-page.ts';
+import { DEVICE_CODE, loginAction } from '#src/login-page.ts';
 import { RUNNER_NODE } from '#src/usage.ts';
 
 type Login = { login_id: string; state: string; url: string };
@@ -179,4 +179,10 @@ test('a logout of one machine leaves the account logged in on the other', async 
   const again = await client.call('account.logout', { account: 'beta', machine: RUNNER_NODE, request_id: 'o2' }).catch((e: RpcError) => e);
   assert.equal((again as RpcError).data?.gate, 'state');
   client.close();
+});
+
+test('a running login stays at stage waiting when its code is sent, as the live daemon keeps it', () => {
+  const running = loginAction(undefined, 'waiting');
+  assert.deepEqual([running.state, running.stage], ['running', 'waiting']);
+  assert.deepEqual(loginAction(running, 'code_sent'), running);
 });
