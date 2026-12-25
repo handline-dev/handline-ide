@@ -26,7 +26,9 @@ export type Screens = {
   /** The Run window of a story's drafts. */
   RunPlan: { task: number };
   /** A file's change in `task`, or the file itself as `agent` has it. */
-  Changes: { task: number };
+  Changes: { task: number; at?: number; stamp?: number };
+  /** The sheet of a change's files, to jump to one; `current` is the file at the top of the diff. */
+  ChangeFiles: { task: number; files: { path: string; added: number; deleted: number }[]; current: number };
   File: { path: string; task?: number; agent?: string };
   /** An agent's localhost page, by its address. */
   Page: { agent: string; url: string };
