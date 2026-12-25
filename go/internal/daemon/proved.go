@@ -69,3 +69,15 @@ func fillProved(db *sql.DB, kept devices.Kept) error {
 	}
 	return errors.Join(errs...)
 }
+
+// startSandboxOn turns the install-wide sandbox default on for an install that has no board yet, unless the founder's switch already
+// says something. An install that had a board before keeps what it had: it is the only place a new install is told from an old one.
+func startSandboxOn(kept interface {
+	Get(namespace, name string) (string, bool)
+	Put(namespace, name, value string) error
+}) error {
+	if _, set := kept.Get("switches", "sandbox_default"); set {
+		return nil
+	}
+	return kept.Put("switches", "sandbox_default", "on")
+}

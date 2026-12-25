@@ -319,6 +319,16 @@ func (l *Launcher) launchArgs(site *Site, m machine, drv cli.Agent, agent string
 		allowed = team.SandboxAllowancesOf(b.cfg)
 		allowWrite = append(l.SandboxAllowWrite(agent), allowed.Writes...)
 		allowDomains, cacheDir = team.SandboxDomains(b.cfg), l.SandboxCacheDir(agent)
+		for _, h := range l.remoteHosts(cwd) {
+			if !slices.Contains(allowDomains, h) {
+				allowDomains = append(allowDomains, h)
+			}
+			// The GitHub tool is built with Go, and on macOS fails its certificate check in the sandbox without this. Codex reads the same
+			// flag as open network on its old versions, so only Claude gets it from the remote.
+			if h == "github.com" && drv.Name() != codex.Vendor {
+				allowed.Cert = true
+			}
+		}
 		if drv.Name() == codex.Vendor {
 			confined.Hide = append(confined.Hide, l.codexRolloutDirs(m)...)
 		}

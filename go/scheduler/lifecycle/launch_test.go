@@ -856,6 +856,7 @@ func (v argsVendors) ForAgent(string) (cli.Agent, error) { return v.d, nil }
 // the package registries are open with no setting.
 func TestBuildHandsTheDriverTheAgentsSandboxAllowancesOnlyWhenSandboxed(t *testing.T) {
 	r := newLaunchRig(t)
+	const force = false
 	var got cli.LaunchArgs
 	r.l.Ports.Vendors = argsVendors{fakeVendors{"claude"}, argsDriver{fakeDriver{vendor: "claude"}, &got}}
 	for _, c := range []struct {
@@ -879,7 +880,9 @@ func TestBuildHandsTheDriverTheAgentsSandboxAllowancesOnlyWhenSandboxed(t *testi
 			t.Fatal(err)
 		}
 		got = cli.LaunchArgs{}
-		if _, _, err := r.build("ann", nil, false, "main"); err != nil {
+		site := r.site()
+		site.Cwd = gitRepo(t, "")
+		if _, _, err := r.l.Build(site, "ann", nil, force, "main"); err != nil {
 			t.Fatal(err)
 		}
 		if !c.check() || got.SandboxOff == c.sandbox {

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"net"
 	"os"
 	"slices"
@@ -140,6 +141,9 @@ func openBoard(cfg Config) (*sql.DB, *store.Serving, error) {
 	if err := PutBoardBack(cfg.Home, cfg.DBFile, cfg.Log); err != nil {
 		return nil, nil, fmt.Errorf("put back the board set aside for a main computer: %w", err)
 	}
+	// After the put-back, which restores an old install's board: only a home with no board at all is new.
+	_, statErr := os.Stat(cfg.DBFile)
+	newInstall := errors.Is(statErr, fs.ErrNotExist)
 	db, serving, err := serveBoard(cfg.DBFile)
 	if err != nil {
 		return nil, serving, err
@@ -156,6 +160,11 @@ func openBoard(cfg Config) (*sql.DB, *store.Serving, error) {
 	if err := applyPromotion(db, cfg.Home, joined.NodeIDOf(cfg.Home), time.Now()); err != nil {
 		db.Close()
 		return nil, serving, fmt.Errorf("take over as the main computer: %w", err)
+	}
+	if newInstall {
+		if err := startSandboxOn(protected.New(cfg.Home)); err != nil {
+			cfg.Log("sandbox: a new install's agents start unconfined because the default was not kept: %v", err)
+		}
 	}
 	if err := keepFounder(db, protected.New(cfg.Home)); err != nil {
 		cfg.Log("founder key: whose it is was not kept, so its calls act as the first person until a start keeps it: %v", err)
