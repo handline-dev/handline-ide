@@ -3,7 +3,7 @@ import { useFeed, useRead } from '@handline/app-data';
 import { useMe } from '@handline/app-react';
 import type { Scene } from '#src/town/bridge.ts';
 
-/** What the Town page draws for `workspace`: its office as kept, its agents and the people's looks; one object per change. */
+/** What the Town page draws for `workspace`: its office as kept, its agents, lent temps included (the page seats an agent by them), and the people's looks; one object per change. */
 export function useScene(workspace: string): Scene {
   useFeed('office');
   const me = useMe();
@@ -15,7 +15,7 @@ export function useScene(workspace: string): Scene {
       workspace,
       me: me ?? '',
       office,
-      agents: (agents ?? []).filter((a) => a.workspace === workspace && !a.hired_from),
+      agents: (agents ?? []).filter((a) => a.workspace === workspace),
       people: people ?? [],
     }),
     [workspace, me, office, agents, people],
