@@ -778,9 +778,53 @@ func sameOrigin(r *http.Request) bool {
 	return err == nil && u.Host == r.Host
 }
 
-// pageOrigin is sameOrigin, or a page an owner's machine served (its door in the node table): a browser that opened the master there
-// follows it here once the master moves (Make master), with the same device token.
+// servesHost says whether hostport, a request's Host, names this machine: an IP literal or localhost, a host or MagicDNS name a door
+// serves (the name's first label too, as the tailnet resolves it), -advertise, or a name of the certificate the doors present. A browser
+// that reaches a door under another name was led here by that name's DNS, and its page is that name's, not this door's.
+func (n *netDoors) servesHost(hostport string) bool {
+	host := hostport
+	if h, _, err := net.SplitHostPort(hostport); err == nil {
+		host = h
+	}
+	host = strings.TrimSuffix(strings.Trim(host, "[]"), ".")
+	if host == "" {
+		return false
+	}
+	if net.ParseIP(host) != nil || strings.EqualFold(host, "localhost") {
+		return true
+	}
+	adv, _, _ := net.SplitHostPort(n.cfg.Advertise)
+	names := []string{adv}
+	n.mu.Lock()
+	for _, a := range n.served {
+		names = append(names, a.Host)
+	}
+	for _, name := range n.magicDNS {
+		label, _, _ := strings.Cut(name, ".")
+		names = append(names, name, label)
+	}
+	src := n.src
+	n.mu.Unlock()
+	if slices.ContainsFunc(names, func(name string) bool { return strings.EqualFold(name, host) }) {
+		return true
+	}
+	if src == nil {
+		return false
+	}
+	c, err := src.get()
+	return err == nil && c.Leaf != nil && c.Leaf.VerifyHostname(host) == nil
+}
+
+// pageOrigin lets a call without an Origin through (a native client). A browser's is taken only at a host of this machine (servesHost),
+// from the page this door served (sameOrigin) or one an owner's machine served (its door in the node table): a browser that opened the
+// master there follows it here once the master moves (Make master), with the same device token.
 func (n *netDoors) pageOrigin(r *http.Request) bool {
+	if r.Header.Get("Origin") == "" {
+		return true
+	}
+	if !n.servesHost(r.Host) {
+		return false
+	}
 	if sameOrigin(r) {
 		return true
 	}

@@ -491,6 +491,73 @@ func TestAPageOfAnOwnersMachineIsLetIn(t *testing.T) {
 	}
 }
 
+// A browser is taken only at a host of this machine. A page that reached a door under a name of its own, whose DNS answered this
+// machine's address, is refused though its Origin is that same name, on the plain loopback door and on a TLS one, at /rpc and /port. A
+// native client, which sends no Origin, is taken under any name.
+func TestAPageUnderANameThatIsNotThisMachinesIsRefused(t *testing.T) {
+	t.Parallel()
+	const asBrowser, asNative = true, false
+	dialer := websocket.Dialer{TLSClientConfig: &tls.Config{InsecureSkipVerify: true}}
+	for _, door := range []struct{ ws, page, addr string }{{"ws", "http", networkAddr(startPlain(t, ""))}, {"wss", "https", networkAddr(startNet(t))}} {
+		_, port, _ := net.SplitHostPort(door.addr)
+		dial := func(path, host string, browser bool) (bool, int) {
+			h := http.Header{"Host": {host}}
+			if browser {
+				h.Set("Origin", door.page+"://"+host)
+			}
+			ws, resp, err := dialer.Dial(door.ws+"://"+door.addr+path, h)
+			if ws != nil {
+				ws.Close()
+			}
+			status := 0
+			if resp != nil {
+				status = resp.StatusCode
+				resp.Body.Close()
+			}
+			return err == nil, status
+		}
+		for host, want := range map[string]bool{door.addr: true, "localhost:" + port: true, "rebind.example.com:" + port: false, "rebind.example.com": false} {
+			if ok, status := dial("/rpc", host, asBrowser); ok != want {
+				t.Errorf("%s: a page at %q let in %v (%d), want %v", door.page, host, ok, status, want)
+			}
+			wantPort := map[bool]int{true: http.StatusUnauthorized, false: http.StatusForbidden}[want] // no token: past the origin, 401
+			if _, status := dial("/port?node=n&port=3000", host, asBrowser); status != wantPort {
+				t.Errorf("%s: /port for a page at %q answered %d, want %d", door.page, host, status, wantPort)
+			}
+		}
+		if ok, status := dial("/rpc", "rebind.example.com:"+port, asNative); !ok {
+			t.Errorf("%s: a native client under another name was refused (%d)", door.page, status)
+		}
+	}
+}
+
+// The names a door takes a browser at: an IP or localhost, a host served, the MagicDNS name and its first label, -advertise, and what the
+// doors' certificate names; none that only contains or ends in one of them.
+func TestTheHostsOfThisMachineABrowserIsTakenAt(t *testing.T) {
+	t.Parallel()
+	crt, key, err := ensureLANCert(t.TempDir(), []netAddress{{Host: "box.example.net"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	n := &netDoors{cfg: Config{Advertise: "door.example.org:7443"}, src: &certSource{certFile: crt, keyFile: key},
+		served:   []netAddress{{Host: "100.64.0.1", Kind: kindTailscale}, {Host: "mac.local", Kind: kindMDNS}},
+		magicDNS: map[string]string{"100.64.0.1": "mac.tail1234.ts.net"}}
+	for host, want := range map[string]bool{
+		"127.0.0.1:7443": true, "[::1]:7443": true, "192.168.1.7": true, "localhost:7443": true, "LOCALHOST": true,
+		"mac.tail1234.ts.net:7443": true, "Mac.Tail1234.ts.net.:7443": true, "mac:7443": true, "mac.local:7443": true,
+		"door.example.org:8443": true, "box.example.net:7443": true,
+		"": false, ":7443": false, "rebind.example.com:7443": false, "mac.tail1234.ts.net.example.com:7443": false,
+		"other.tail1234.ts.net:7443": false, "tail1234.ts.net": false, "example.org": false, "localhost.example.com": false,
+	} {
+		if got := n.servesHost(host); got != want {
+			t.Errorf("host %q: %v, want %v", host, got, want)
+		}
+	}
+	if bare := (&netDoors{}); bare.servesHost("box.example.net:7443") || bare.servesHost("") || !bare.servesHost("127.0.0.1:7443") {
+		t.Error("doors with no name of their own take only an IP or localhost")
+	}
+}
+
 // networkAddr is where the door a pairing names by default is bound; "" with no door open.
 func networkAddr(d *Daemon) string {
 	if l := defaultDoor(d); l != nil {
