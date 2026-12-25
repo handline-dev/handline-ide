@@ -31,6 +31,9 @@ type Delivery interface {
 	Trigger(q db.Q, agent string, row *db.AgentState, account string) (Trigger, error)
 }
 
+// scopedDelivery is a Delivery that can answer a read of many agents from one reading of what it shares between them.
+type scopedDelivery interface{ Scoped() Delivery }
+
 // Trigger is the tick's verdict on an agent. When its triggers do not apply, Fired is false and Reason is the walled wake that holds it,
 // "" for none.
 type Trigger struct {

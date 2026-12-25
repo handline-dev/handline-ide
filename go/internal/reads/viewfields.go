@@ -147,6 +147,8 @@ type viewCtx struct {
 	ids    map[string]Ident
 	states map[string]*db.AgentState
 	nodes  map[string]string
+	// delivery answers the lifecycle's side of every agent in this read: its shared readings (the accounts' load) are taken once for all.
+	delivery Delivery
 	// taskWaits is taskWaits, read at the first status line.
 	taskWaits map[string][]any
 }
@@ -158,7 +160,10 @@ func (e *Env) viewCtx() (*viewCtx, error) {
 	roster := team.NewRoster(e.Home).Remembering()
 	roster.Models = sync.OnceValue(func() map[string][]agent.Model { return team.ToolModels(e.Home) })
 	x := &viewCtx{viewFields: f, roster: roster, team: t, ids: ids, states: map[string]*db.AgentState{},
-		nodes: map[string]string{}}
+		nodes: map[string]string{}, delivery: e.Delivery}
+	if sd, ok := e.Delivery.(scopedDelivery); ok {
+		x.delivery = sd.Scoped()
+	}
 	states, stErr := db.AllAgentStates(e.DB)
 	for _, s := range states {
 		x.states[s.Agent] = s
@@ -214,7 +219,7 @@ func (e *Env) addFields(name string, view map[string]any, x *viewCtx) error {
 			view["session_mode_now"] = mode
 		}
 	}
-	if e.Delivery == nil {
+	if x.delivery == nil {
 		// No lifecycle here to say: the wall and fire the stored view holds stand.
 		for _, k := range []string{"wall", "fire"} {
 			if _, has := view[k]; !has {
@@ -225,11 +230,11 @@ func (e *Env) addFields(name string, view map[string]any, x *viewCtx) error {
 	}
 	view["wall"], view["fire"] = nil, nil
 	if row != nil {
-		if err := e.addWall(name, view, row); err != nil {
+		if err := e.addWall(x.delivery, name, view, row); err != nil {
 			return err
 		}
 		if account, _ := view["account"].(string); account != "" && cfgErr == nil && len(cfg) > 0 {
-			if t, err := e.Delivery.Trigger(e.DB, name, row, account); err != nil {
+			if t, err := x.delivery.Trigger(e.DB, name, row, account); err != nil {
 				return err
 			} else if t.Fired {
 				view["fire"] = t.Kind
@@ -240,8 +245,8 @@ func (e *Env) addFields(name string, view map[string]any, x *viewCtx) error {
 }
 
 // addWall puts what holds back a wake that is due on a view.
-func (e *Env) addWall(name string, view map[string]any, row *db.AgentState) error {
-	w, err := e.Delivery.Wall(e.DB, name, row)
+func (e *Env) addWall(d Delivery, name string, view map[string]any, row *db.AgentState) error {
+	w, err := d.Wall(e.DB, name, row)
 	if err != nil || w == nil {
 		return err
 	}

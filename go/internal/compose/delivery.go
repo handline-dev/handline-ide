@@ -11,12 +11,32 @@ import (
 // queueReasons is reads.Delivery over the lifecycle the parts hold: the three things a queued chat line's reason needs that the database does
 // not. It holds no state of its own. Before Lifecycle has built the lifecycle it knows nothing and says so (no wall, no wake cause, no full
 // account).
-type queueReasons struct{ p *Parts }
+type queueReasons struct {
+	p *Parts
+	// launch, when set, answers the wake waits in place of the lifecycle's own launcher (Scoped).
+	launch *lifecycle.Launcher
+}
 
 var _ reads.Delivery = queueReasons{}
 
 // Delivery is the reads' view of why a queued line waits (daemon.Config.Delivery).
-func (p *Parts) Delivery() reads.Delivery { return queueReasons{p} }
+func (p *Parts) Delivery() reads.Delivery { return queueReasons{p: p} }
+
+// Scoped is the delivery for one read that asks about many agents: its launcher reads the accounts' load once for all of them.
+func (d queueReasons) Scoped() reads.Delivery {
+	if d.p.LC == nil || d.p.LC.Launch == nil {
+		return d
+	}
+	return queueReasons{p: d.p, launch: d.p.LC.Launch.Reading()}
+}
+
+// launcher is the one the wake waits are asked of: the scoped one when there is one.
+func (d queueReasons) launcher() *lifecycle.Launcher {
+	if d.launch != nil {
+		return d.launch
+	}
+	return d.p.LC.Launch
+}
 
 // WallReason is why typing at the agent would only spend quota: the supervisor's own answer.
 func (d queueReasons) WallReason(q db.Q, agent string, row *db.AgentState) (string, error) {
@@ -73,7 +93,7 @@ func (d queueReasons) Wall(q db.Q, agent string, row *db.AgentState) (*reads.Wal
 	if yes, err := d.p.LC.Manager.WouldWake(row); err != nil || !yes {
 		return nil, err
 	}
-	w := d.p.LC.Launch.WakeWait(q, agent, row)
+	w := d.launcher().WakeWait(q, agent, row)
 	if w == nil || w.Workspace != "" { // a workspace's cap is no account's wall: the queue reason says it
 		return nil, nil
 	}
@@ -112,7 +132,7 @@ func (d queueReasons) WakeWaitReason(q db.Q, agent string, row *db.AgentState) (
 	if yes, err := d.p.LC.Manager.WouldWake(row); err != nil || !yes {
 		return "", err
 	}
-	return d.p.LC.Launch.WakeWaitReason(q, agent, row), nil
+	return d.launcher().WakeWaitReason(q, agent, row), nil
 }
 
 // Trigger is what the policy tick would decide: the same reading, context limit and Evaluate it judges by. For an agent whose triggers do

@@ -2,6 +2,7 @@ package lifecycle
 
 import (
 	"math"
+	"sync"
 
 	"github.com/handline/handline/go/accounts/usage"
 	"github.com/handline/handline/go/agentctl/verdict"
@@ -14,6 +15,38 @@ import (
 type UsageAdapter struct {
 	Env *usage.Env
 	Q   db.Q
+	// snap, when set, is the one reading of every account's load this adapter answers from, instead of reading the board for each ask.
+	snap *loadSnap
+}
+
+// loadSnap is a lazily taken usage.LoadSnapshot; a read that cannot be taken is returned each time, not kept.
+type loadSnap struct {
+	mu sync.Mutex
+	s  *usage.LoadSnapshot
+}
+
+// loads is ReadAll for one ask: from the snapshot of a scoped adapter, else a fresh reading.
+func (u *UsageAdapter) loads(exclude string) (map[string]*usage.Load, error) {
+	if u.snap == nil {
+		return u.Env.ReadAll(u.Q, exclude)
+	}
+	u.snap.mu.Lock()
+	if u.snap.s == nil {
+		s, err := u.Env.SnapshotLoads(u.Q)
+		if err != nil {
+			u.snap.mu.Unlock()
+			return nil, err
+		}
+		u.snap.s = s
+	}
+	s := u.snap.s
+	u.snap.mu.Unlock()
+	return s.Without(exclude)
+}
+
+// Scoped is this adapter answering every load from one reading taken at its first ask: for a read that asks about many agents.
+func (u *UsageAdapter) Scoped() *UsageAdapter {
+	return &UsageAdapter{Env: u.Env, Q: u.Q, snap: &loadSnap{}}
 }
 
 var _ UsagePort = (*UsageAdapter)(nil)
@@ -50,7 +83,7 @@ func (u *UsageAdapter) PickBeside(candidates []string, agent string) string {
 }
 
 func (u *UsageAdapter) pick(candidates []string, agent, exclude string) string {
-	loads, err := u.Env.ReadAll(u.Q, exclude)
+	loads, err := u.loads(exclude)
 	if err != nil {
 		return ""
 	}
@@ -69,7 +102,7 @@ func (u *UsageAdapter) NotFor(acct, vendor string) bool { return u.Env.NotFor(ac
 
 // PickReasons is the pick's reasons with no live refresh: a display must not cost a network call. A load that cannot be read gives none.
 func (u *UsageAdapter) PickReasons(candidates []string, agent string) []usage.Reason {
-	loads, err := u.Env.ReadAll(u.Q, agent)
+	loads, err := u.loads(agent)
 	if err != nil {
 		return nil
 	}
@@ -85,7 +118,7 @@ func (u *UsageAdapter) Admit(acct, agent, vendor string) verdict.Admission {
 // Standing is usage's standing of the account for agent's start, agent's own load left out; a load that cannot be read tells neither
 // a gap nor a runway.
 func (u *UsageAdapter) Standing(acct, agent string) usage.Standing {
-	loads, err := u.Env.ReadAll(u.Q, agent)
+	loads, err := u.loads(agent)
 	if err != nil {
 		return usage.Standing{RunwayS: math.Inf(1)}
 	}
@@ -107,7 +140,7 @@ func (u *UsageAdapter) Headroom(acct string) (float64, bool) { return u.Env.Head
 
 // StartFit is usage's start test of the account for agent; a load that cannot be read fits nothing.
 func (u *UsageAdapter) StartFit(acct, agent string) string {
-	loads, err := u.Env.ReadAll(u.Q, agent)
+	loads, err := u.loads(agent)
 	if err != nil {
 		return "its load cannot be read: " + err.Error()
 	}

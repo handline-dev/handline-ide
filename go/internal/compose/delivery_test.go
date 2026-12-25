@@ -256,7 +256,7 @@ func TestAWakeHeldByItsWorkspacesCapIsACapAndNoAccountsWall(t *testing.T) {
 	if w, err := (lifecycleStarter{m: lc.Manager}).AccountWait(d, alice); err != nil || w != "full" {
 		t.Fatalf("%q %v", w, err)
 	}
-	if w, err := (queueReasons{p}).Wall(d, alice, row); err != nil || w != nil {
+	if w, err := (queueReasons{p: p}).Wall(d, alice, row); err != nil || w != nil {
 		t.Fatalf("%+v %v", w, err)
 	}
 	if got, err := p.Delivery().Trigger(d, alice, row, "a1"); err != nil || !strings.HasPrefix(got.Reason, "waiting for a slot in workspace alice") {

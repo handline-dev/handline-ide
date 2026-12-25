@@ -183,6 +183,18 @@ type Launcher struct {
 	placeMu sync.Mutex
 }
 
+// Reading is the launcher for a read that asks about many agents in a row (agents.list): the same answers, the usage loads read once for
+// all of them. It holds no placement lock and is not for starting anything.
+func (l *Launcher) Reading() *Launcher {
+	u, ok := l.Ports.Usage.(*UsageAdapter)
+	if !ok {
+		return l
+	}
+	r := &Launcher{Q: l.Q, Home: l.Home, Roster: l.Roster, Ports: l.Ports, Now: l.Now, Tokens: l.Tokens, FounderTyped: l.FounderTyped}
+	r.Ports.Usage = u.Scoped()
+	return r
+}
+
 // machine is the machine an account is chosen on: a runner (node) with the config dir of each board account logged in there, or this
 // machine (node ""). logins, when set, is which accounts may start on this machine, read before; else each is asked now.
 type machine struct {

@@ -1,6 +1,7 @@
 package lifecycle
 
 import (
+	"database/sql"
 	"encoding/json"
 	"math"
 	"os"
@@ -205,5 +206,48 @@ func TestTheUsageAdapterCarriesTheWeekLineOfTheUsagePolicy(t *testing.T) {
 	env.Config = func() usage.Config { return usage.Config{config.UsagePolicy.Name: config.PolicyFast} }
 	if got := u.ReadAs("a", "x").WeekLine; got != states.WeekWallPct {
 		t.Fatalf("fast runs the week to its limit: %d", got)
+	}
+}
+
+// countingQ counts the reads a Q is asked.
+type countingQ struct {
+	db.Q
+	queries int
+}
+
+func (c *countingQ) Query(query string, args ...any) (*sql.Rows, error) {
+	c.queries++
+	return c.Q.Query(query, args...) //nolint:gocritic
+}
+
+func (c *countingQ) QueryRow(query string, args ...any) *sql.Row {
+	c.queries++
+	return c.Q.QueryRow(query, args...) //nolint:gocritic
+}
+
+func TestAScopedUsageAdapterReadsEveryAccountsLoadOnceForAllItsAgents(t *testing.T) {
+	env := usageHome(t, map[string]map[string]any{"soon": liveAccount(50, 10, 3600)})
+	base := openDB(t)
+	if err := db.SetAgentState(base, "w1", states.Running, 0, ""); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.SetAccount(base, "w1", "soon", ""); err != nil {
+		t.Fatal(err)
+	}
+	asks := func(u *UsageAdapter, q *countingQ) int {
+		for _, a := range []string{"w1", "idle1", "idle2", "idle3", "idle4"} {
+			u.StartFit("soon", a)
+		}
+		return q.queries
+	}
+	each := &countingQ{Q: base}
+	perAsk := asks(&UsageAdapter{Env: env, Q: each}, each)
+	scopedQ := &countingQ{Q: base}
+	scoped := (&UsageAdapter{Env: env, Q: scopedQ}).Scoped()
+	got := asks(scoped, scopedQ)
+	once := &countingQ{Q: base}
+	(&UsageAdapter{Env: env, Q: once}).Scoped().StartFit("soon", "idle1")
+	if got != once.queries || got >= perAsk {
+		t.Fatalf("scoped asks read %d times, one ask reads %d, unscoped asks read %d", got, once.queries, perAsk)
 	}
 }

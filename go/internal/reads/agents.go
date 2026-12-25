@@ -227,10 +227,10 @@ func (e *Env) addStatusLine(x *viewCtx, name string, view map[string]any) error 
 	if w := x.taskWaits[name]; w != nil {
 		view["task_waits"] = w
 	}
-	if e.Delivery == nil {
+	if x.delivery == nil {
 		return nil
 	}
-	why, err := e.Delivery.WakeWaitReason(e.DB, name, row)
+	why, err := x.delivery.WakeWaitReason(e.DB, name, row)
 	if why != "" {
 		view["wake_wait_reason"] = why
 	}

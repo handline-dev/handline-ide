@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"math"
 	"sort"
+	"sync"
 
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/team"
@@ -269,6 +270,29 @@ func (e *Env) ActiveAgents(q db.Q, exclude string) (map[string]int, error) {
 // ReadAll is every account's load: the agents working on it (WorkingByAccount) at their costs, and what the starts placed on it after
 // its reading cost; exclude leaves one agent out of the counts, the burn and the starts, the one being placed.
 func (e *Env) ReadAll(q db.Q, exclude string) (map[string]*Load, error) {
+	snap, err := e.SnapshotLoads(q)
+	if err != nil {
+		return nil, err
+	}
+	return snap.Without(exclude)
+}
+
+// LoadSnapshot is what ReadAll reads from the board once: who works on which account and what each costs. A read that asks about many
+// agents in a row (agents.list) takes one snapshot and asks Without for each, instead of reading the board again for every agent.
+type LoadSnapshot struct {
+	e     *Env
+	q     db.Q
+	by    map[string][]Worker
+	costs *Costs
+	// working is the agents counted in by: leaving out any other changes nothing.
+	working map[string]bool
+
+	mu  sync.Mutex
+	all map[string]*Load // Without("")
+}
+
+// SnapshotLoads reads the working agents and their costs now.
+func (e *Env) SnapshotLoads(q db.Q) (*LoadSnapshot, error) {
 	by, err := e.WorkingByAccount(q)
 	if err != nil {
 		return nil, err
@@ -277,6 +301,27 @@ func (e *Env) ReadAll(q db.Q, exclude string) (map[string]*Load, error) {
 	if err != nil {
 		return nil, err
 	}
+	s := &LoadSnapshot{e: e, q: q, by: by, costs: costs, working: map[string]bool{}}
+	for _, ws := range by {
+		for _, w := range ws {
+			s.working[w.Agent] = true
+		}
+	}
+	return s, nil
+}
+
+// Without is every account's load with exclude left out of the counts, the burn and the starts. An agent that is not working is in
+// none of them, so for it the one shared answer is returned: callers do not change what they get.
+func (s *LoadSnapshot) Without(exclude string) (map[string]*Load, error) {
+	if !s.working[exclude] {
+		exclude = ""
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if exclude == "" && s.all != nil {
+		return s.all, nil
+	}
+	e, q, by, costs := s.e, s.q, s.by, s.costs
 	out := map[string]*Load{}
 	for _, a := range paths.ListAccounts(e.Home) {
 		var on []string
@@ -302,6 +347,9 @@ func (e *Env) ReadAll(q db.Q, exclude string) (map[string]*Load, error) {
 			l.Burn = &b
 		}
 		out[a] = l
+	}
+	if exclude == "" {
+		s.all = out
 	}
 	return out, nil
 }
