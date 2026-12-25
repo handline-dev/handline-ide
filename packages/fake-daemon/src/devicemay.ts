@@ -31,7 +31,7 @@ export function mayOf(d: Device, a: Asker, machine: boolean): Control[] {
   return CONTROLS.filter(([c, method]) => has[c] && mayCall(a.role, METHODS[method].role) && allows(c)).map(([c]) => c);
 }
 
-/** devices.list: each device with what its caller may do on it and its machine's last update or make-main, and the last pairing. */
+/** devices.list: each device with what its caller may do on it and its machine's last update or make-main, and, for the owner only, the last pairing. */
 export function deviceList(
   of: { devices: Device[]; lent: Map<string, { node: string }>; at: Timestamp; asker: Asker },
   updates: FakeNodeUpdate,
@@ -43,6 +43,6 @@ export function deviceList(
       may: mayOf(d, of.asker, !!d.master || of.lent.has(d.id)),
       ...updates.lastActionOn(d.id === 'd-master' ? MASTER_NODE : of.lent.get(d.id)?.node),
     })),
-    ...pairing.listed(),
+    ...(of.asker.role === 'owner' ? pairing.listed() : {}),
   };
 }
