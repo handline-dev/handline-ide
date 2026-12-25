@@ -171,7 +171,12 @@ func (s *MemStore) SetEncPub(id, encPub string) error {
 }
 
 func (s *MemStore) SetNotices(id string, n Notices) (bool, error) {
-	return s.change(id, func(d *Device) { d.Notices = n }), nil
+	return s.change(id, func(d *Device) { n.ToldUntil = d.Notices.ToldUntil; d.Notices = n }), nil
+}
+
+func (s *MemStore) SetToldUntil(id string, until int64) error {
+	s.change(id, func(d *Device) { d.Notices.ToldUntil = max(d.Notices.ToldUntil, until) })
+	return nil
 }
 
 func (s *MemStore) DropPush(id, token string) error {

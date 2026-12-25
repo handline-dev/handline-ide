@@ -5,6 +5,8 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"strconv"
+	"strings"
 
 	"github.com/handline/handline/go/kit/actor"
 	"github.com/handline/handline/go/protocol/devices"
@@ -63,7 +65,7 @@ func (s DeviceStore) AddReplacing(d devices.Device, tokenHash, replaces string) 
 	// Only another plain device of the same person goes: a machine's (a nodes row, the master's own among them) never does.
 	var accountDevice string
 	if replaces != "" && replaces != d.ID {
-		if _, err := tx.ExecContext(context.Background(), `UPDATE devices SET (notice_waiting, notice_replies) = (SELECT notice_waiting, notice_replies FROM devices WHERE id = ?)
+		if _, err := tx.ExecContext(context.Background(), `UPDATE devices SET (`+noticeColumns+`) = (SELECT `+noticeColumns+` FROM devices WHERE id = ?)
 			WHERE id = ? AND EXISTS (SELECT 1 FROM devices WHERE id = ? AND person = ?)`, replaces, d.ID, replaces, person); err != nil {
 			return false, err
 		}
@@ -160,7 +162,8 @@ func (s DeviceStore) Rejoin(d devices.Device, tokenHash, self string) (devices.D
 // deviceColumns is a device with its node's id and switch, from devices LEFT JOIN nodes.
 const deviceColumns = "d.id, d.name, d.created, d.last_seen, d.push_platform, d.push_token, d.push_sandbox, COALESCE(d.address, ''), " +
 	"COALESCE(d.kind, ''), COALESCE(d.client, ''), d.person, COALESCE(n.id, ''), COALESCE(n.working, 0), " +
-	"COALESCE((SELECT role FROM people WHERE 'p' || people.id = d.person), ''), COALESCE(d.enc_pub, ''), d.token_hash, d.notice_waiting, d.notice_replies"
+	"COALESCE((SELECT role FROM people WHERE 'p' || people.id = d.person), ''), COALESCE(d.enc_pub, ''), d.token_hash, d.notice_replies, d.notice_level, d.notice_kinds, d.notice_every, d.notice_quiet_days, d.notice_quiet_on, " +
+	"d.notice_quiet_from, d.notice_quiet_to, d.notice_tz, d.notice_told_until"
 
 const deviceFrom = " FROM devices d LEFT JOIN nodes n ON n.device = d.id"
 
@@ -168,9 +171,18 @@ func scanDevice(r scanner) (devices.Device, error) {
 	var d devices.Device
 	var seen, sandbox sql.NullInt64
 	var platform, token sql.NullString
+	var kinds, days string
+	n := &d.Notices
 	if err := r.Scan(&d.ID, &d.Name, &d.Created, &seen, &platform, &token, &sandbox, &d.Address, &d.Kind, &d.Client, &d.Person, &d.Node, &d.On, &d.Role,
-		&d.EncPub, &d.TokenHash, &d.Notices.Waiting, &d.Notices.Replies); err != nil {
+		&d.EncPub, &d.TokenHash, &n.Replies, &n.Level, &kinds, &n.Every, &days, &n.QuietHours.On, &n.QuietHours.From, &n.QuietHours.To, &n.TZ,
+		&n.ToldUntil); err != nil {
 		return devices.Device{}, err
+	}
+	n.Kinds = splitList(kinds)
+	for _, day := range splitList(days) {
+		if v, err := strconv.Atoi(day); err == nil {
+			n.QuietDays = append(n.QuietDays, v)
+		}
 	}
 	if seen.Valid {
 		d.LastSeen = &seen.Int64
@@ -318,13 +330,36 @@ func (s DeviceStore) SetEncPub(id, encPub string) error {
 	return err
 }
 
+// noticeColumns are a device's notice settings, all but the time it has been told up to.
+const noticeColumns = "notice_replies, notice_level, notice_kinds, notice_every, notice_quiet_days, notice_quiet_on, notice_quiet_from, notice_quiet_to, notice_tz"
+
+func splitList(s string) []string {
+	if s == "" {
+		return nil
+	}
+	return strings.Split(s, ",")
+}
+
+// SetNotices keeps the phone's notice settings; the time it has been told up to is SetToldUntil's.
 func (s DeviceStore) SetNotices(id string, n devices.Notices) (bool, error) {
-	r, err := s.DB.ExecContext(context.Background(), "UPDATE devices SET notice_waiting = ?, notice_replies = ? WHERE id = ?", n.Waiting, n.Replies, id)
+	days := make([]string, len(n.QuietDays))
+	for i, d := range n.QuietDays {
+		days[i] = strconv.Itoa(d)
+	}
+	r, err := s.DB.ExecContext(context.Background(), "UPDATE devices SET notice_replies = ?, notice_level = ?, notice_kinds = ?, notice_every = ?, "+
+		"notice_quiet_days = ?, notice_quiet_on = ?, notice_quiet_from = ?, notice_quiet_to = ?, notice_tz = ? WHERE id = ?",
+		n.Replies, n.Level, strings.Join(n.Kinds, ","), n.Every, strings.Join(days, ","), n.QuietHours.On, n.QuietHours.From, n.QuietHours.To, n.TZ, id)
 	if err != nil {
 		return false, err
 	}
 	k, err := r.RowsAffected()
 	return k > 0, err
+}
+
+// SetToldUntil moves the time up to which the phone has been told, never back.
+func (s DeviceStore) SetToldUntil(id string, until int64) error {
+	_, err := s.DB.ExecContext(context.Background(), "UPDATE devices SET notice_told_until = ? WHERE id = ? AND notice_told_until < ?", until, id, until)
+	return err
 }
 
 func (s DeviceStore) DropPush(id, token string) error {

@@ -146,7 +146,8 @@ func TestANoticeIsSealedForThePhoneAlone(t *testing.T) {
 func TestEachPhoneGetsWhatItsSwitchesSay(t *testing.T) {
 	r := newRig(t)
 	reply := Note{Title: "bob", Body: "Done.", Data: map[string]string{"kind": "chat", "id": "a7"}, ID: "chat:a7", Reply: true}
-	for id, on := range map[string]devices.Notices{"both": {Waiting: true, Replies: true}, "replies": {Replies: true}, "waiting": {Waiting: true}} {
+	for id, on := range map[string]devices.Notices{"both": {Level: devices.LevelNeedsMe, Replies: true}, "replies": {Level: devices.LevelNothing, Replies: true},
+		"waiting": {Level: devices.LevelNeedsMe}} {
 		r.phone(t, id, "")
 		if ok, err := r.store.SetNotices(id, on); !ok || err != nil {
 			t.Fatal(ok, err)
@@ -187,7 +188,7 @@ func TestDeviceAskNoticePreservesBadgeAndWithdrawsOnlyFromRecipients(t *testing.
 	r.phone(t, "waiting-off", "")
 	r.phone(t, "ineligible", "")
 	r.phone(t, "other-person", "p2")
-	if ok, err := r.store.SetNotices("waiting-off", devices.Notices{}); !ok || err != nil {
+	if ok, err := r.store.SetNotices("waiting-off", devices.Notices{Level: devices.LevelNothing}); !ok || err != nil {
 		t.Fatal(ok, err)
 	}
 	delivery := NewDelivery([]string{"a", "waiting-off", "other-person"})
@@ -207,7 +208,7 @@ func TestDeviceAskNoticePreservesBadgeAndWithdrawsOnlyFromRecipients(t *testing.
 	if content, err := r.open(t, sealInfo+"hash-a", got[0]); err != nil || !reflect.DeepEqual(content, want) {
 		t.Fatalf("opened: %v, error: %v", content, err)
 	}
-	if ok, err := r.store.SetNotices("a", devices.Notices{}); !ok || err != nil {
+	if ok, err := r.store.SetNotices("a", devices.Notices{Level: devices.LevelNothing}); !ok || err != nil {
 		t.Fatal(ok, err)
 	}
 	withdraw := r.notify(t, Note{Withdraw: shown.ID, Person: shown.Person, Silent: true, KeepBadge: true, Delivery: delivery})
@@ -339,5 +340,86 @@ func TestANoteWaitsForTheAccountServer(t *testing.T) {
 	r.srv.RefusePush.Store(&refuse)
 	if got := r.notify(t, n); len(got) != 3 || sent != 1 {
 		t.Fatalf("%d tries, sent %d", len(got), sent)
+	}
+}
+
+// A phone gets a shown notice only when its level lets the kind through and its schedule does not hold it; else the icon's number
+// follows alone. A batch goes as it is, and a number of 0 takes the batch notice down with the notice it withdraws.
+func TestAPhoneHoldsAndFiltersByItsSchedule(t *testing.T) {
+	r := newRig(t)
+	noon := time.Date(2026, 12, 26, 12, 20, 0, 0, time.UTC).Unix()
+	for id, on := range map[string]devices.Notices{
+		"needs":   {Level: devices.LevelNeedsMe, TZ: "UTC"},
+		"custom":  {Level: devices.LevelCustom, Kinds: []string{"done"}, TZ: "UTC"},
+		"hourly":  {Level: devices.LevelEverything, Every: 60, TZ: "UTC"},
+		"quiet":   {Level: devices.LevelEverything, TZ: "UTC", QuietHours: devices.QuietHours{On: true, From: "12:00", To: "13:00"}},
+		"nothing": {Level: devices.LevelNothing},
+	} {
+		r.phone(t, id, "")
+		if ok, err := r.store.SetNotices(id, on); !ok || err != nil {
+			t.Fatal(ok, err)
+		}
+	}
+	got := func(n Note) map[string]string {
+		out := map[string]string{}
+		for _, p := range r.notify(t, n) {
+			what := "silent"
+			if p["silent"] == false {
+				what = "shown"
+			}
+			id := strings.TrimPrefix(p["token"].(string), "token-")
+			out[id] = strings.TrimSpace(out[id] + " " + what)
+		}
+		return out
+	}
+	decide := open
+	decide.At = noon
+	done := open
+	done.Data = map[string]string{"kind": "task", "id": "7", "ask": "done"}
+	done.At = noon
+	want := map[string]map[string]string{
+		"decide": {"needs": "shown", "custom": "silent", "hourly": "silent", "quiet": "silent", "nothing": "silent"},
+		"done":   {"needs": "silent", "custom": "shown", "hourly": "silent", "quiet": "silent", "nothing": "silent"},
+	}
+	for name, n := range map[string]Note{"decide": decide, "done": done} {
+		if g := got(n); !reflect.DeepEqual(g, want[name]) {
+			t.Errorf("%s: %v, want %v", name, g, want[name])
+		}
+	}
+	batch := Note{Title: "2 waiting", Body: "2 Decide", ID: devices.BatchID, Data: map[string]string{"kind": "requests"}, Batch: true, Badge: 2,
+		Delivery: NewDelivery([]string{"hourly"}), At: noon}
+	if g := got(batch); !reflect.DeepEqual(g, map[string]string{"hourly": "shown"}) {
+		t.Errorf("a batch goes to its phone: %v", g)
+	}
+	// nothing waits any more: the batch notice is withdrawn from every phone that may have it, after the number
+	count := map[string]int{}
+	var withBadge int
+	for _, p := range r.notify(t, Note{Badge: 0, Silent: true, Withdraw: "task:7"}) {
+		count[p["token"].(string)]++
+		if p["badge"] != nil {
+			withBadge++
+		}
+	}
+	if want := map[string]int{"token-needs": 2, "token-custom": 2, "token-hourly": 2, "token-quiet": 2, "token-nothing": 1}; !reflect.DeepEqual(count, want) || withBadge != 5 {
+		t.Fatalf("%v with a number %d", count, withBadge)
+	}
+}
+
+// A batch that reached no phone is not marked as told, so what it held goes out again; one that was pushed is.
+func TestABatchIsToldOnlyOnceItWasPushed(t *testing.T) {
+	r := newRig(t)
+	r.phone(t, "a", "")
+	signedIn := r.account
+	calls := 0
+	batch := Note{Title: "1 waiting", Body: "1 Decide", ID: devices.BatchID, Batch: true, Delivery: NewDelivery([]string{"a"}), Sent: func() error { calls++; return nil }}
+	r.account = func() (accountsrv.Kept, bool) { return accountsrv.Kept{}, false }
+	r.notify(t, batch)
+	if calls != 0 {
+		t.Fatal("told while signed out")
+	}
+	r.account = signedIn
+	r.notify(t, batch)
+	if calls != 1 {
+		t.Fatalf("told %d times", calls)
 	}
 }

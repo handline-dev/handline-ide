@@ -3,6 +3,7 @@ package push
 import (
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/handline/handline/go/data/stream"
 )
@@ -22,7 +23,11 @@ func ForYouNote(e stream.Entry) (Note, bool) {
 			return Note{Badge: count, Silent: true, Person: e.Agent}, true
 		}
 		it, _ := data["item"].(map[string]any)
-		return shown(notice, map[string]string{"kind": fmt.Sprint(it["kind"]), "id": fmt.Sprint(it["id"])}, count, e.Agent), true
+		n := shown(notice, map[string]string{"kind": fmt.Sprint(it["kind"]), "id": fmt.Sprint(it["id"])}, count, e.Agent)
+		if at, err := time.Parse(time.RFC3339, fmt.Sprint(it["since"])); err == nil {
+			n.At = at.Unix() // the time a phone's schedule holds it by, as the batch of what it held reads it
+		}
+		return n, true
 	case "for_you.notice":
 		if notice == nil {
 			return Note{}, false

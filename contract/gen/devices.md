@@ -25,7 +25,7 @@ A method marked write takes a required `request_id`. Framing, roles, errors and 
 | `device.make_master` | owner | yes | `device`, `request_id` | `Accepted` | `refused`, `not_found` | network, person, kind, node, copy, device, door, state, board | decided: make master |
 | `device.rename` | owner | yes | `device`, `name`, `request_id` | `Accepted` | `bad_request`, `refused`, `not_found` | network, name | authored: rename |
 | `device.push_token` | member | yes | `platform`, `token`, `sandbox?`, `request_id` | `Accepted` | `refused`, `not_found` | device | not from the app |
-| `device.notices` | member | yes | `waiting?`, `replies?`, `request_id` | `Accepted` | `bad_request`, `refused`, `not_found` | device | authored: save |
+| `device.notices` | member | yes | `level?`, `kinds?`, `every?`, `quiet_days?`, `quiet_hours?`, `tz?`, `waiting?`, `replies?`, `request_id` | `{accepted, held}` | `bad_request`, `refused`, `not_found` | device | authored: save |
 | `node.status` | agent |  | none | `{master, nodes, cluster, newest}` |  |  | `nodes`, fed by nodes |
 | `node.forward` | member |  | `agent`, `method`, `params?`, `client?`, `cwd?` | `object` | `refused` | node, not_on_node, method | not cached |
 | `node.turn` | member |  | `agent`, `view` | `object` | `refused`, `bad_request` | node, not_on_node | not cached |
@@ -125,7 +125,7 @@ A paired device gives the push token its OS gave it. Called by the paired device
 
 ### `device.notices`
 
-A paired phone turns its own two notice switches. Called by the paired phone itself, with one switch or both; devices.list shows them (`notices`). They are this phone's alone: the Mac's notices and the push_* settings stay as they are, and a kind off there goes to no phone either. A connection that is no paired device is refused, gate `device`. Sends device.changed.
+A paired phone sets its own notices: level, batching, quiet days and hours. Called by the paired phone itself, with any of its settings; devices.list shows them (`notices`). They are this phone's alone: the Mac's notices stay as they are, and a kind the daemon's push_* settings have off goes to no phone either. A phone holds what its schedule says: the batch is what is still open for its person and opened since it was last told, plus tasks done since, sent as one notice with the id batch (title `<n> waiting`, body each kind's count) and taken down when nothing waits. The schedule is one rule, checked against contract/notice-schedule.json. A connection that is no paired device is refused, gate `device`. Sends device.changed.
 
 ### `node.status`
 

@@ -28,6 +28,8 @@ type Note struct {
 	Quiet       bool         // shown with no sound
 	Person      string       // whose devices it goes to: the person the item waits on; "" is every device
 	Reply       bool         // of an agent's chat message, under the phone's own switch for those and not in the icon's number
+	Batch       bool         // the one notice that stands for what a phone held: sent to the phone it is addressed to as it is
+	At          int64        // when the item opened (unix seconds), which a phone's schedule holds it by; Put gives now when 0
 	Delivery    *Delivery    // limits delivery and scopes a withdrawal to phones that received the notice
 	Sent        func() error // called once n has gone to every phone it is for, or cannot; nil is nothing to do
 }
@@ -64,6 +66,7 @@ type Sender struct {
 	account func() (accountsrv.Kept, bool)
 	notes   chan Note
 	retry   time.Duration // between tries while the account server does not answer
+	now     func() time.Time
 	Log     func(format string, args ...any)
 	Owner   func() (string, error) // the install's owner, whose a device with no person is; nil is the first owner
 }
@@ -73,7 +76,7 @@ const queued = 256
 
 // New is a sender to store's phones as the owner machine account names; account is false while this master is not signed in as one.
 func New(store devices.Store, account func() (accountsrv.Kept, bool)) *Sender {
-	return &Sender{store: store, account: account, notes: make(chan Note, queued), retry: 15 * time.Second}
+	return &Sender{store: store, account: account, notes: make(chan Note, queued), retry: 15 * time.Second, now: time.Now}
 }
 
 // Platforms is the platforms a notice can be sent to now: none while this master is not signed in.
@@ -86,6 +89,9 @@ func (s *Sender) Platforms() []string {
 
 // Put leaves n for Run. It never waits: with the queue full n is logged and dropped, so a slow account server does not hold the caller.
 func (s *Sender) Put(n Note) {
+	if n.At == 0 {
+		n.At = s.now().Unix()
+	}
 	select {
 	case s.notes <- n:
 	default:
@@ -122,6 +128,7 @@ func (s *Sender) Notify(stop <-chan struct{}, n Note) error {
 		}
 	}
 	account := sync.OnceValues(s.account)
+	failed := false // a batch was not pushed to a phone it is for: what it holds is told again
 	for _, d := range ds {
 		if d.Push == nil || d.EncPub == "" || n.Person != "" && personOf(d, owner) != n.Person {
 			continue
@@ -135,6 +142,7 @@ func (s *Sender) Notify(stop <-chan struct{}, n Note) error {
 		}
 		k, ok := account()
 		if !ok {
+			failed = true
 			break
 		}
 		p, err := toPhone.sealedFor(d)
@@ -144,6 +152,13 @@ func (s *Sender) Notify(stop <-chan struct{}, n Note) error {
 				return nil
 			}
 		}
+		if err == nil && n.countGone() && d.Notices.Level != devices.LevelNothing {
+			// Nothing waits any more: the batch notice of what the phone held goes too.
+			if p, err = (Note{Silent: true, KeepBadge: true, Withdraw: devices.BatchID}).sealedFor(d); err == nil {
+				_, err = s.push(stop, k, p, d.Name)
+			}
+		}
+		failed = failed || err != nil
 		switch {
 		case accountsrv.Is(err, "gone"):
 			if err := s.store.DropPush(d.ID, d.Push.Token); err != nil {
@@ -156,7 +171,7 @@ func (s *Sender) Notify(stop <-chan struct{}, n Note) error {
 			n.Delivery.delivered.Store(d.ID, true)
 		}
 	}
-	if n.Sent != nil {
+	if n.Sent != nil && (!n.Batch || !failed) {
 		return n.Sent()
 	}
 	return nil
@@ -186,20 +201,26 @@ func (s *Sender) push(stop <-chan struct{}, k accountsrv.Kept, p accountsrv.Push
 	}
 }
 
-// under is n as a phone with the switches on gets it: with what waits off, the icon's number still follows; false is nothing to send.
+// under is n as a phone's notice settings have it, and false when it is nothing to send. A silent note goes as it is. A shown one goes
+// only when the phone's level lets its kind through and the phone does not hold it for a batch (its schedule, by when it opened); else
+// the icon's number alone follows. An agent's chat message is under the phone's own switch for those, held the same way.
 func (n Note) under(on devices.Notices) (Note, bool) {
+	at := time.Unix(n.At, 0)
 	switch {
-	case n.Silent:
+	case n.Silent || n.Batch:
 		return n, true
 	case n.Reply:
-		return n, on.Replies
+		return n, on.Replies && !on.Held(at)
 	case n.KeepBadge:
-		return n, on.Waiting
-	case !on.Waiting:
+		return n, on.Level != devices.LevelNothing
+	case !on.Allows(n.Data["ask"]) || on.Held(at):
 		return Note{Badge: n.Badge, Silent: true}, true
 	}
 	return n, true
 }
+
+// countGone is whether n tells that nothing waits any more: a badge of 0.
+func (n Note) countGone() bool { return n.Silent && n.Badge == 0 && !n.Reply && !n.KeepBadge }
 
 // personOf is whose a device is: "" is owner's.
 func personOf(d devices.Device, owner string) string {

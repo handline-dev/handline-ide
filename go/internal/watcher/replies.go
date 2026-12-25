@@ -96,7 +96,7 @@ func (w *Replies) scan(person string) error {
 		}
 		title, body, quiet := r.ReplyNotice(m)
 		w.tell(prefix+agent, m.ID, push.Note{Title: title, Body: body, Data: map[string]string{"kind": "chat", "id": agent},
-			ID: replyNoticeID(agent), Quiet: quiet}, person)
+			ID: replyNoticeID(agent), Quiet: quiet, At: m.At}, person)
 	}
 	return nil
 }

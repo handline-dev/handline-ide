@@ -69,15 +69,17 @@ export const rowWrites: Record<string, Patch> = {
   'device.notices': {
     touches: (d) => [qk.resource(d, 'devices.list')],
     patch: (c, p) => {
-      const given = as<{ waiting?: boolean; replies?: boolean }>(p);
+      const all = as<NonNullable<Device['notices']>>(p);
+      const given = Object.fromEntries(
+        ['waiting', 'replies', 'level', 'kinds', 'every', 'quiet_days', 'quiet_hours', 'tz']
+          .filter((k) => k in all)
+          .map((k) => [k, all[k as keyof typeof all]]),
+      );
       editList<Device>({
         c,
         key: qk.resource(c.d, 'devices.list'),
         name: 'devices',
-        row: (x) =>
-          x.current && x.notices
-            ? { ...x, notices: { waiting: given.waiting ?? x.notices.waiting, replies: given.replies ?? x.notices.replies } }
-            : x,
+        row: (x) => (x.current && x.notices ? { ...x, notices: { ...x.notices, ...given } } : x),
       });
     },
   },

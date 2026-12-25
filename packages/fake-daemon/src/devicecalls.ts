@@ -19,6 +19,8 @@ export type DeviceHost = {
   updateMaster: () => void;
 };
 
+const LEVELS = ['everything', 'needs_me', 'nothing', 'custom'];
+
 /** device.update, device.make_master, device.rename, device.notices and device.push_token (`device` is the caller's own). */
 export function deviceCall(host: DeviceHost, method: string, p: Record<string, unknown>): unknown {
   const { accepted } = host;
@@ -62,13 +64,24 @@ export function deviceCall(host: DeviceHost, method: string, p: Record<string, u
     case 'device.notices': {
       if (!p.device)
         throw refused({ gate: 'device', reason: "device.notices is a paired device's own call: this connection is no device" });
-      for (const k of ['waiting', 'replies']) if (k in p && typeof p[k] !== 'boolean') throw badRequest(`${k} is true or false`, k);
-      const { waiting, replies } = p as { waiting?: boolean; replies?: boolean };
-      if (waiting === undefined && replies === undefined) throw badRequest('give waiting, replies or both', 'waiting');
+      const bool = ['waiting', 'replies'] as const;
+      for (const k of bool) if (k in p && typeof p[k] !== 'boolean') throw badRequest(`${k} is true or false`, k);
+      if ('level' in p && !LEVELS.includes(p.level as string))
+        throw badRequest('level is everything, needs_me, nothing or custom', 'level');
+      if ('every' in p && ![0, 30, 45, 60, 120, 180].includes(p.every as number))
+        throw badRequest('every is 0, 30, 45, 60, 120 or 180 minutes', 'every');
+      if ('tz' in p && (typeof p.tz !== 'string' || !p.tz)) throw badRequest('tz is an IANA time zone name', 'tz');
+      const given = ['waiting', 'replies', 'level', 'kinds', 'every', 'quiet_days', 'quiet_hours', 'tz'].filter((k) => k in p);
+      if (!given.length) throw badRequest('give level, kinds, every, quiet_days, quiet_hours, tz or replies', 'level');
       const dev = host.devices.find((d) => d.id === p.device);
       if (!dev) throw new Failure('not_found', `no such device: ${String(p.device)}`, { what: 'device' });
-      dev.notices = { waiting: waiting ?? dev.notices?.waiting ?? true, replies: replies ?? dev.notices?.replies ?? true };
-      return accepted('Saved.');
+      const now = dev.notices ?? { waiting: true, replies: true };
+      const next = { ...now, ...Object.fromEntries(given.map((k) => [k, p[k]])) };
+      // The old switch of a phone that sends no level: off is nothing, on is needs me; a level says the switch.
+      if (typeof p.waiting === 'boolean' && p.level === undefined) next.level = p.waiting ? 'needs_me' : 'nothing';
+      next.waiting = (next.level ?? 'needs_me') !== 'nothing';
+      dev.notices = next;
+      return Object.assign({}, accepted('Saved.'), { held: 0 });
     }
     case 'device.push_token': {
       if (!p.device)

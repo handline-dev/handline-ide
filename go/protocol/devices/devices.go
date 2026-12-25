@@ -56,10 +56,17 @@ type Device struct {
 	Notices   Notices
 }
 
-// Notices is which notices a phone is sent, its own two switches.
+// Notices is which notices a phone is sent and when, all its own: the level, a period it holds them for, quiet days and hours, in its own time
+// zone (schedule.go), and whether an agent's chat message they have not read is told.
 type Notices struct {
-	Waiting bool // what waits for its person
-	Replies bool // an agent's chat message they have not read
+	Replies    bool
+	Level      string   // LevelNeedsMe when unset
+	Kinds      []string // the kinds of LevelCustom
+	Every      int      // minutes a notice is held for a batch; 0 is right away
+	QuietDays  []int    // weekdays, Sunday 0
+	QuietHours QuietHours
+	TZ         string // the phone's IANA zone
+	ToldUntil  int64  // the time up to which the phone has been told (unix seconds)
 }
 
 // alreadyJoined refuses a join of a machine the master has already, by the name it gave itself, so whoever reads it knows which machine is meant.
@@ -104,7 +111,8 @@ type Store interface {
 	SetPush(id string, p Push) (bool, error)
 	DropPush(id, token string) error // only while token is still the device's: a newer one it gave since stays
 	SetEncPub(id, encPub string) error
-	SetNotices(id string, n Notices) (bool, error)
+	SetNotices(id string, n Notices) (bool, error) // not ToldUntil
+	SetToldUntil(id string, until int64) error     // never back
 }
 
 type code struct {
@@ -147,6 +155,8 @@ type Manager struct {
 	MakeMaster func(id string) error
 	// BeforeRevoke, when set, is told of a device about to be revoked, while its machine's node row is still there.
 	BeforeRevoke func(id string)
+	// Held, when set, is how many notices are kept for phone d's batch now.
+	Held func(d Device) (int, error)
 	// PushPlatforms is the platforms a notice can be sent to now; nil or none is push off.
 	PushPlatforms func() []string
 	// DefaultHost is the host a pairing names when it names none, Handline's pick. The daemon sets it.
@@ -467,7 +477,7 @@ func (m *Manager) redeem(r Redeeming) (token string, d Device, pairing string, r
 	token = "hld_" + random(32)
 	d = Device{ID: "dev_" + random(6), Name: r.Name, Created: now.Unix(), Address: live.host, Kind: r.Kind, Person: live.person, Node: r.Node,
 		Machine: r.Machine, EncPub: r.EncPub, AccountDevice: r.AccountDevice, RecoverDevice: r.RecoverDevice,
-		Notices: Notices{Waiting: true, Replies: true}}
+		Notices: Notices{Replies: true, Level: LevelNeedsMe, Kinds: slices.Clone(NoticeKinds), QuietHours: DefaultQuietHours}}
 	d.On = r.Node != "" // a machine joins On
 	if r.Node != "" && r.Node == m.Self {
 		return "", Device{}, "", false, alreadyJoined(r.Name)
@@ -712,29 +722,77 @@ func (m *Manager) SetMachine(node string, a Asker, n NodeSet, actor map[string]a
 // SetPush keeps the push token a device gave, in place of any it gave before. false when it is not paired.
 func (m *Manager) SetPush(id string, p Push) (bool, error) { return m.store.SetPush(id, p) }
 
-// SetNotices turns the phone's own switches: waiting and replies, nil for one left as it is. It is told as device.changed.
-func (m *Manager) SetNotices(id string, waiting, replies *bool, actor map[string]any, emit Emit) error {
+// NoticePatch is what a phone changes of its notices; nil is left as it is.
+type NoticePatch struct {
+	Replies    *bool
+	Level      *string
+	Kinds      *[]string
+	Every      *int
+	QuietDays  *[]int
+	QuietHours *QuietHours
+	TZ         *string
+}
+
+// SetNotices changes the phone's own notice settings. It is told as device.changed; the reply is the phone's row with how many notices it
+// holds now (Held).
+func (m *Manager) SetNotices(id string, p NoticePatch, actor map[string]any, emit Emit) (map[string]any, error) {
 	d, found, err := m.device(id)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if found {
-		if waiting != nil {
-			d.Notices.Waiting = *waiting
+		before := d.Notices
+		n := &d.Notices
+		if n.Level == "" {
+			n.Level = LevelNeedsMe
 		}
-		if replies != nil {
-			d.Notices.Replies = *replies
+		if p.Replies != nil {
+			n.Replies = *p.Replies
+		}
+		if p.Level != nil {
+			n.Level = *p.Level
+		}
+		if p.Kinds != nil {
+			n.Kinds = *p.Kinds
+		}
+		if p.Every != nil {
+			n.Every = *p.Every
+		}
+		if p.QuietDays != nil {
+			n.QuietDays = *p.QuietDays
+		}
+		if p.QuietHours != nil {
+			n.QuietHours = *p.QuietHours
+		}
+		if p.TZ != nil {
+			n.TZ = *p.TZ
 		}
 		found, err = m.store.SetNotices(d.ID, d.Notices)
+		// What waited while the phone was told at once is not held for it now: its batch starts at this change.
+		if err == nil && found && n.Holds() && (!before.Holds() || (before.Every == 0) != (n.Every == 0) || before.Level == LevelNothing) {
+			err = m.store.SetToldUntil(d.ID, m.now().Unix())
+			n.ToldUntil = max(n.ToldUntil, m.now().Unix())
+		}
 	}
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if !found {
-		return rpc.NotFoundError("no such device: " + id)
+		return nil, rpc.NotFoundError("no such device: " + id)
 	}
 	emit("device.changed", m.Row(d), actor, d.Name+"'s notices changed")
-	return nil
+	return m.WithHeld(d, map[string]any{}), nil
+}
+
+// WithHeld adds to out the notices the phone holds now (held), which the database says, and returns it.
+func (m *Manager) WithHeld(d Device, out map[string]any) map[string]any {
+	out["held"] = 0
+	if m.Held != nil && d.Notices.Holds() {
+		if n, err := m.Held(d); err == nil {
+			out["held"] = n
+		}
+	}
+	return out
 }
 
 // List is the paired devices, each with whether it has a connection open; self, the caller's own device ("" for none), is current.
@@ -758,6 +816,9 @@ func (m *Manager) List(self, person string, asker *Asker) ([]map[string]any, err
 		out = append(out, r)
 	}
 	m.mu.Unlock()
+	for i, d := range kept {
+		m.WithHeld(d, out[i]["notices"].(map[string]any))
+	}
 	if m.LastAction != nil {
 		for i, d := range kept {
 			if last := m.LastAction(d.ID); last != nil {
@@ -801,7 +862,32 @@ func (m *Manager) row(d Device) map[string]any {
 	return map[string]any{"id": d.ID, "name": d.Name, "role": role, "person": orNil(d.Person),
 		"created": time.Unix(d.Created, 0).UTC().Format("2006-01-02T15:04:05Z"), "last_seen": seen, "connected": len(m.conns[d.ID]) > 0,
 		"push": d.Push != nil, "kind": orNil(d.Kind), "client": orNil(d.Client), "current": false,
-		"notices": map[string]any{"waiting": d.Notices.Waiting, "replies": d.Notices.Replies}, "master": m.Self != "" && d.Node == m.Self}
+		"notices": m.noticesRow(d.Notices), "master": m.Self != "" && d.Node == m.Self}
+}
+
+// noticesRow is a phone's notice settings as devices.list shows them. waiting is the old switch of what waits, kept for a phone app that
+// reads it: on unless the level is nothing.
+func (m *Manager) noticesRow(n Notices) map[string]any {
+	if n.Level == "" {
+		n.Level = LevelNeedsMe
+	}
+	next := any(nil)
+	if now := m.now(); n.Holds() && n.Level != LevelNothing {
+		next = n.ShownAt(now).Unix()
+		if !n.Held(now) {
+			next = nil
+		}
+	}
+	return map[string]any{"waiting": n.Level != LevelNothing, "replies": n.Replies, "level": n.Level, "kinds": nonNil(n.Kinds),
+		"every": n.Every, "quiet_days": nonNil(n.QuietDays), "quiet_hours": map[string]any{"on": n.QuietHours.On, "from": n.QuietHours.From,
+			"to": n.QuietHours.To}, "tz": n.TZ, "next_at": next}
+}
+
+func nonNil[T any](s []T) []T {
+	if s == nil {
+		return []T{}
+	}
+	return s
 }
 
 func orNil(s string) any {

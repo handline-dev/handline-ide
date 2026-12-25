@@ -3,6 +3,8 @@ package db
 import (
 	"fmt"
 	"path/filepath"
+	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -66,7 +68,8 @@ func TestAPushTokenIsKeptOnTheRowAndGoesWithIt(t *testing.T) {
 
 // A phone's public key is kept from its pairing and replaced by a later one; its notice switches are on until it turns one off.
 func TestAPhonesKeyAndNoticeSwitchesAreKept(t *testing.T) {
-	m := devices.New(DeviceStore{DB: storetest.Open(t)})
+	store := DeviceStore{DB: storetest.Open(t)}
+	m := devices.New(store)
 	code, _, _, _, _ := m.PairOn(devices.DefaultTTL, "", "")
 	token, d, _, _, err := m.RedeemReplacing(devices.Redeeming{Code: code, Name: "phone", Kind: "ios", EncPub: "K1"})
 	if err != nil {
@@ -76,7 +79,7 @@ func TestAPhonesKeyAndNoticeSwitchesAreKept(t *testing.T) {
 		got, _ := m.ByToken(token)
 		return got
 	}
-	if got := kept(); got.EncPub != "K1" || got.TokenHash == "" || got.Notices != (devices.Notices{Waiting: true, Replies: true}) || d.Notices != got.Notices {
+	if got := kept(); got.EncPub != "K1" || got.TokenHash == "" || !reflect.DeepEqual(got.Notices, defaultNotices) || !reflect.DeepEqual(d.Notices, got.Notices) {
 		t.Fatalf("%+v", got)
 	}
 	s := DeviceStore{DB: storetest.Open(t)}
@@ -86,16 +89,28 @@ func TestAPhonesKeyAndNoticeSwitchesAreKept(t *testing.T) {
 	off := false
 	told := 0
 	emit := func(string, map[string]any, map[string]any, string) { told++ }
-	if err := m.SetNotices(d.ID, nil, &off, nil, emit); err != nil {
+	every, days, zone := 60, []int{0, 6}, "Asia/Seoul"
+	hours := devices.QuietHours{On: true, From: "23:00", To: "07:30"}
+	level, kinds := devices.LevelCustom, []string{"decide", "done"}
+	if _, err := m.SetNotices(d.ID, devices.NoticePatch{Replies: &off, Level: &level, Kinds: &kinds, Every: &every, QuietDays: &days, QuietHours: &hours, TZ: &zone}, nil, emit); err != nil {
 		t.Fatal(err)
 	}
-	if got := kept(); got.Notices != (devices.Notices{Waiting: true}) || got.EncPub != "K1" || told != 1 {
+	chosen := devices.Notices{Replies: false, Level: level, Kinds: kinds, Every: 60, QuietDays: days, QuietHours: hours, TZ: zone}
+	// A phone that held nothing and now holds is told up to this change: what was open before it was not held for it.
+	if got := kept(); !reflect.DeepEqual(got.Notices, withTold(chosen, got.Notices.ToldUntil)) || got.Notices.ToldUntil == 0 || got.EncPub != "K1" || told != 1 {
 		t.Fatalf("%+v told %d", got, told)
+	}
+	until := kept().Notices.ToldUntil
+	if err := store.SetToldUntil(d.ID, until-5); err != nil || kept().Notices.ToldUntil != until {
+		t.Fatalf("the time it was told up to went back: %d %v", kept().Notices.ToldUntil, err)
+	}
+	if err := store.SetToldUntil(d.ID, until+5); err != nil || kept().Notices.ToldUntil != until+5 {
+		t.Fatalf("told up to %d %v", kept().Notices.ToldUntil, err)
 	}
 	code, _, _, _, _ = m.PairOn(devices.DefaultTTL, "", "")
 	var replaced bool
 	token, _, _, replaced, err = m.RedeemReplacing(devices.Redeeming{Code: code, Name: "phone", Kind: "ios", EncPub: "K2", Replaces: d.ID})
-	if got := kept(); err != nil || !replaced || got.Notices != (devices.Notices{Waiting: true}) || got.EncPub != "K2" {
+	if got := kept(); err != nil || !replaced || !reflect.DeepEqual(got.Notices, withTold(chosen, 0)) || got.EncPub != "K2" {
 		t.Fatalf("paired again: %+v %v %v", got, replaced, err)
 	}
 }
@@ -359,4 +374,11 @@ func TestLendIsSetByTheMachinesOwnPersonOnly(t *testing.T) {
 	if err := m.SetMachine("n_m", devices.Asker{Person: "p2", Role: "member"}, devices.NodeSet{Lend: &none}, nil, nil); err != nil || lend() != nil {
 		t.Fatalf("back to the default: %v %v", err, lend())
 	}
+}
+
+var defaultNotices = devices.Notices{Replies: true, Level: devices.LevelNeedsMe, Kinds: slices.Clone(devices.NoticeKinds), QuietHours: devices.DefaultQuietHours}
+
+func withTold(n devices.Notices, until int64) devices.Notices {
+	n.ToldUntil = until
+	return n
 }

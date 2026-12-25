@@ -212,13 +212,87 @@
      },
      "notices": {
       "type": "object",
-      "description": "Which notices the device is sent as a phone, its own two switches (device.notices), both on until it turns one off: waiting, what waits for its person and a finished task; replies, an agent's chat message they have not read. Absent on a daemon that does not serve it.",
+      "description": "The phone's own notice settings (device.notices) and how they stand now; each has a default until the phone sets it. level: which kinds are sent (everything; needs_me, all but done; nothing; custom, the kinds listed). every: minutes a notice is held for one batch notice, 0 for right away. quiet_days and quiet_hours (in tz, the phone's IANA zone) hold notices until they end. next_at: when a notice opening now would be shown (unix seconds), null when it goes at once. held: how many notices are kept for the next batch. waiting is the older switch of what waits, true unless the level is nothing, kept for a phone app that reads it. Absent on a daemon that does not serve it. The settings after replies are absent on a daemon older than they are.",
       "properties": {
        "waiting": {
         "type": "boolean"
        },
        "replies": {
         "type": "boolean"
+       },
+       "level": {
+        "type": "string",
+        "enum": [
+         "everything",
+         "needs_me",
+         "nothing",
+         "custom"
+        ]
+       },
+       "kinds": {
+        "type": "array",
+        "items": {
+         "type": "string",
+         "enum": [
+          "allow",
+          "decide",
+          "review",
+          "by_hand",
+          "done"
+         ]
+        }
+       },
+       "every": {
+        "type": "integer",
+        "enum": [
+         0,
+         30,
+         45,
+         60,
+         120,
+         180
+        ]
+       },
+       "quiet_days": {
+        "type": "array",
+        "items": {
+         "type": "integer",
+         "minimum": 0,
+         "maximum": 6
+        }
+       },
+       "quiet_hours": {
+        "type": "object",
+        "properties": {
+         "on": {
+          "type": "boolean"
+         },
+         "from": {
+          "type": "string",
+          "description": "HH:MM"
+         },
+         "to": {
+          "type": "string",
+          "description": "HH:MM"
+         }
+        },
+        "required": [
+         "on",
+         "from",
+         "to"
+        ]
+       },
+       "tz": {
+        "type": "string"
+       },
+       "next_at": {
+        "type": [
+         "integer",
+         "null"
+        ]
+       },
+       "held": {
+        "type": "integer"
        }
       },
       "required": [
@@ -2157,16 +2231,111 @@
   },
   {
    "name": "device.notices",
-   "summary": "A paired phone turns its own two notice switches.",
+   "summary": "A paired phone sets its own notices: level, batching, quiet days and hours.",
    "paramStructure": "by-name",
    "params": [
+    {
+     "name": "level",
+     "required": false,
+     "schema": {
+      "type": "string",
+      "enum": [
+       "everything",
+       "needs_me",
+       "nothing",
+       "custom"
+      ]
+     },
+     "description": "Which kinds are sent: everything, needs_me (all but done; the default), nothing, or custom (the kinds given)."
+    },
+    {
+     "name": "kinds",
+     "required": false,
+     "schema": {
+      "type": "array",
+      "items": {
+       "type": "string",
+       "enum": [
+        "allow",
+        "decide",
+        "review",
+        "by_hand",
+        "done"
+       ]
+      }
+     },
+     "description": "The kinds of level custom."
+    },
+    {
+     "name": "every",
+     "required": false,
+     "schema": {
+      "type": "integer",
+      "enum": [
+       0,
+       30,
+       45,
+       60,
+       120,
+       180
+      ]
+     },
+     "description": "Minutes a notice is held for one batch notice that replaces the one before; the batch comes at a whole multiple of it since local midnight. 0 is right away."
+    },
+    {
+     "name": "quiet_days",
+     "required": false,
+     "schema": {
+      "type": "array",
+      "items": {
+       "type": "integer",
+       "minimum": 0,
+       "maximum": 6
+      }
+     },
+     "description": "Weekdays with no notices, Sunday 0."
+    },
+    {
+     "name": "quiet_hours",
+     "required": false,
+     "schema": {
+      "type": "object",
+      "properties": {
+       "on": {
+        "type": "boolean"
+       },
+       "from": {
+        "type": "string",
+        "description": "HH:MM"
+       },
+       "to": {
+        "type": "string",
+        "description": "HH:MM"
+       }
+      },
+      "required": [
+       "on",
+       "from",
+       "to"
+      ]
+     },
+     "description": "A window of the day with no notices; it wraps midnight when from is after to, and is never quiet when they are equal."
+    },
+    {
+     "name": "tz",
+     "required": false,
+     "schema": {
+      "type": "string"
+     },
+     "description": "The phone's IANA time zone, which every time above is in. Send it with each set."
+    },
     {
      "name": "waiting",
      "required": false,
      "schema": {
       "type": "boolean"
      },
-     "description": "What waits for its person, and a finished task. Off, the icon's number still follows."
+     "description": "The older switch, for a phone app that sends no level: false is level nothing, true is needs_me. Ignored when a level is sent."
     },
     {
      "name": "replies",
@@ -2174,7 +2343,7 @@
      "schema": {
       "type": "boolean"
      },
-     "description": "An agent's chat message its person has not read 30 seconds after it came: one notice for each agent, taken back once the chat is read."
+     "description": "An agent's chat message its person has not read 30 seconds after it came: one notice for each agent, taken back once the chat is read. Held like the rest, and counted in a batch as Reply."
     },
     {
      "name": "request_id",
@@ -2187,7 +2356,20 @@
    "result": {
     "name": "result",
     "schema": {
-     "$ref": "#/components/schemas/Accepted"
+     "type": "object",
+     "properties": {
+      "accepted": {
+       "type": "boolean"
+      },
+      "held": {
+       "type": "integer",
+       "description": "How many notices are kept for the phone's next batch now."
+      }
+     },
+     "required": [
+      "accepted",
+      "held"
+     ]
     }
    },
    "x-role": "member",
@@ -2211,7 +2393,7 @@
    "x-gates": [
     "device"
    ],
-   "description": "Called by the paired phone itself, with one switch or both; devices.list shows them (`notices`). They are this phone's alone: the Mac's notices and the push_* settings stay as they are, and a kind off there goes to no phone either. A connection that is no paired device is refused, gate `device`. Sends device.changed."
+   "description": "Called by the paired phone itself, with any of its settings; devices.list shows them (`notices`). They are this phone's alone: the Mac's notices stay as they are, and a kind the daemon's push_* settings have off goes to no phone either. A phone holds what its schedule says: the batch is what is still open for its person and opened since it was last told, plus tasks done since, sent as one notice with the id batch (title `<n> waiting`, body each kind's count) and taken down when nothing waits. The schedule is one rule, checked against contract/notice-schedule.json. A connection that is no paired device is refused, gate `device`. Sends device.changed."
   },
   {
    "name": "node.status",

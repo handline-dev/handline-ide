@@ -56,10 +56,24 @@ export type Device = {
   master?: boolean;
   /** In devices.list only: the controls the caller may use on this device. A device is its own person's and their agents' (one paired before people had keys is the first owner's); any owner and their agents also update the main computer, and an owner removes any device but the main computer. Absent in events and on a daemon that does not serve it. */
   may?: ("update" | "switch" | "rename" | "make_main" | "remove")[];
-  /** Which notices the device is sent as a phone, its own two switches (device.notices), both on until it turns one off: waiting, what waits for its person and a finished task; replies, an agent's chat message they have not read. Absent on a daemon that does not serve it. */
+  /** The phone's own notice settings (device.notices) and how they stand now; each has a default until the phone sets it. level: which kinds are sent (everything; needs_me, all but done; nothing; custom, the kinds listed). every: minutes a notice is held for one batch notice, 0 for right away. quiet_days and quiet_hours (in tz, the phone's IANA zone) hold notices until they end. next_at: when a notice opening now would be shown (unix seconds), null when it goes at once. held: how many notices are kept for the next batch. waiting is the older switch of what waits, true unless the level is nothing, kept for a phone app that reads it. Absent on a daemon that does not serve it. The settings after replies are absent on a daemon older than they are. */
   notices?: {
     waiting: boolean;
     replies: boolean;
+    level?: "everything" | "needs_me" | "nothing" | "custom";
+    kinds?: ("allow" | "decide" | "review" | "by_hand" | "done")[];
+    every?: 0 | 30 | 45 | 60 | 120 | 180;
+    quiet_days?: number[];
+    quiet_hours?: {
+      on: boolean;
+      /** HH:MM */
+      from: string;
+      /** HH:MM */
+      to: string;
+    };
+    tz?: string;
+    next_at?: unknown;
+    held?: number;
   };
 };
 
@@ -395,10 +409,26 @@ export interface DevicesMethods {
   request_id: RequestId;
 }; result: Accepted };
   "device.notices": { params: {
+  level?: "everything" | "needs_me" | "nothing" | "custom";
+  kinds?: ("allow" | "decide" | "review" | "by_hand" | "done")[];
+  every?: 0 | 30 | 45 | 60 | 120 | 180;
+  quiet_days?: number[];
+  quiet_hours?: {
+    on: boolean;
+    /** HH:MM */
+    from: string;
+    /** HH:MM */
+    to: string;
+  };
+  tz?: string;
   waiting?: boolean;
   replies?: boolean;
   request_id: RequestId;
-}; result: Accepted };
+}; result: {
+    accepted: boolean;
+    /** How many notices are kept for the phone's next batch now. */
+    held: number;
+  } };
   "node.status": { params: { [key: string]: unknown }; result: {
     /** The master's node id and its number. */
     master: {
