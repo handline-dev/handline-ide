@@ -34,7 +34,7 @@ func TestAForwardedPermissionWaitsForTheOwnerAndClosesWhenTheHookGoes(t *testing
 	}
 	wait := func(what string, ready func() bool) {
 		t.Helper()
-		for until := time.Now().Add(5 * time.Second); time.Now().Before(until); time.Sleep(20 * time.Millisecond) {
+		for until := time.Now().Add(hangWait); time.Now().Before(until); time.Sleep(20 * time.Millisecond) {
 			if ready() {
 				return
 			}

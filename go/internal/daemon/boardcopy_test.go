@@ -115,11 +115,19 @@ func TestTheOwnersRunnerKeepsACopyOfTheBoardAndAnotherPersonsNone(t *testing.T) 
 			t.Fatal("Kim's runner never linked")
 		}
 	}
-	if err := kims.Pull(); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := os.Stat(boardcopy.Dir(kimHome)); !os.IsNotExist(err) {
-		t.Fatalf("Kim's runner keeps a copy: %v", err)
+	// The master sees the runner's hello before the runner holds its end of the link, and a pull with no link takes nothing: pull
+	// until one is refused.
+	for end := time.Now().Add(hangWait); ; time.Sleep(50 * time.Millisecond) {
+		if err := kims.Pull(); err != nil {
+			t.Fatal(err)
+		}
+		_, err := os.Stat(boardcopy.Dir(kimHome))
+		if os.IsNotExist(err) {
+			break
+		}
+		if time.Now().After(end) {
+			t.Fatalf("Kim's runner keeps a copy: %v", err)
+		}
 	}
 	if c := master.nodes.CopyOf(kimNode); c != nil {
 		t.Fatalf("node.status shows a copy on Kim's runner: %v", c)
