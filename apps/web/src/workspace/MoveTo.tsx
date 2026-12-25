@@ -113,7 +113,6 @@ function MoveWindow({ ws, close }: { ws: string; close: Close<void> }) {
         </div>
       </ModalFrame>
     );
-  const canCancel = !w.moving || w.moving.stage === 'wait';
   if (w.moving || run?.phase === 'running')
     return (
       <ModalFrame
@@ -121,9 +120,8 @@ function MoveWindow({ ws, close }: { ws: string; close: Close<void> }) {
         title={`Moving ${name} to ${toName}`}
         onClose={() => close()}
         footer={
-          <div className="flex w-full items-center justify-between gap-4">
-            <span className="text-sm text-muted">{canCancel ? '' : 'Agents wait until it is done'}</span>
-            <Button icon={<X />} disabled={!canCancel} busy={cancel.isPending} onClick={() => cancel.mutate({ workspace: ws })}>
+          <div className="flex w-full items-center justify-end gap-4">
+            <Button icon={<X />} busy={cancel.isPending} onClick={() => cancel.mutate({ workspace: ws })}>
               Cancel move
             </Button>
           </div>
