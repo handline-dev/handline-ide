@@ -4,7 +4,6 @@ import { MenuView } from '@expo/ui/community/menu';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useMemo, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
-import { activityOf, queuedBehind } from '@handline/app-core/shared';
 import { useAgents, useDirectory } from '@handline/app-data';
 import type { AgentView } from '@handline/client';
 import { Me } from '#src/shell/Me.tsx';
@@ -13,10 +12,10 @@ import { TownSheet, spoke } from '#src/town/TownSheet.tsx';
 import { SIDE, useTheme } from '#src/ui/theme.ts';
 import { Txt } from '#src/ui/Txt.tsx';
 
-/** Your turn first, then the most tasks waiting behind, then by name. */
+/** Newest message to the person first, as the time on each row says; those who never wrote go last, by name. */
 export function strip(agents: readonly AgentView[]): AgentView[] {
-  const rank = (a: AgentView) => Number(activityOf(a) === 'you');
-  return [...agents].sort((x, y) => rank(y) - rank(x) || (queuedBehind(y) ?? 0) - (queuedBehind(x) ?? 0) || x.name.localeCompare(y.name));
+  const at = (a: AgentView) => (a.last_to_founder ? Date.parse(a.last_to_founder.at) : 0);
+  return [...agents].sort((x, y) => at(y) - at(x) || x.name.localeCompare(y.name));
 }
 
 /** The workspaces with someone who spoke to the person first, then as the directory keeps them. */

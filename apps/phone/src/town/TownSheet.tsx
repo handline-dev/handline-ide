@@ -57,9 +57,13 @@ export function TownSheet({ agents, height, onOpen }: { agents: readonly AgentVi
               accessibilityRole="button"
               accessibilityLabel={[a.name, line, unread && 'unread', waiting > 0 && `${waiting} tasks waiting`].filter(Boolean).join(', ')}
               onPress={() => onOpen(a.key)}
-              style={({ pressed }) => [s.row, { borderColor: theme.line }, pressed && { backgroundColor: theme.press }]}
+              style={({ pressed }) => [
+                s.row,
+                { borderColor: theme.line },
+                unread && { backgroundColor: theme.accentWash },
+                pressed && { backgroundColor: theme.press },
+              ]}
             >
-              <View style={[s.dot, unread && { backgroundColor: theme.accent }]} />
               <Face who={a.key} size={40} />
               <View style={s.words}>
                 <Txt bold={unread} numberOfLines={1}>
@@ -105,10 +109,9 @@ const s = StyleSheet.create({
     alignItems: 'center',
     gap: 10,
     paddingRight: SIDE,
-    paddingLeft: 6,
+    paddingLeft: SIDE,
     borderBottomWidth: StyleSheet.hairlineWidth,
   },
-  dot: { width: 8, height: 8, borderRadius: 4 },
   words: { flex: 1 },
   end: { alignItems: 'flex-end', gap: 2 },
   waiting: { flexDirection: 'row', alignItems: 'center', gap: 3 },
