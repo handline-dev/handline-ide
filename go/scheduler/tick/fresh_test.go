@@ -622,17 +622,17 @@ func TestFreshAfterATaskInALongSessionAPersonTalkedWith(t *testing.T) {
 		want       bool
 	}{
 		{name: "agent work only", taken: true, onlyAgents: true, want: true},
-		{name: "earlier chat below threshold", used: states.ResumeMaxContext - 1, taken: true},
-		{name: "earlier chat at threshold", used: states.ResumeMaxContext, taken: true, want: true},
+		{name: "earlier chat below threshold", used: states.CarryMaxContext - 1, taken: true},
+		{name: "earlier chat at threshold", used: states.CarryMaxContext, taken: true, want: true},
 		{name: "unknown context", taken: true},
-		{name: "unknown task start", used: states.ResumeMaxContext},
-		{name: "chat while working", used: states.ResumeMaxContext, taken: true, speak: func(t *testing.T, tk *Tick) {
+		{name: "unknown task start", used: states.CarryMaxContext},
+		{name: "chat while working", used: states.CarryMaxContext, taken: true, speak: func(t *testing.T, tk *Tick) {
 			said(t, tk, actor.OwnerKey, 4_000)
 		}},
-		{name: "comment while working", used: states.ResumeMaxContext, taken: true, speak: func(t *testing.T, tk *Tick) {
+		{name: "comment while working", used: states.CarryMaxContext, taken: true, speak: func(t *testing.T, tk *Tick) {
 			commented(t, tk, actor.OwnerKey, 4_000)
 		}},
-		{name: "chat before retaking the task", used: states.ResumeMaxContext, taken: true, retaken: true, want: true, speak: func(t *testing.T, tk *Tick) {
+		{name: "chat before retaking the task", used: states.CarryMaxContext, taken: true, retaken: true, want: true, speak: func(t *testing.T, tk *Tick) {
 			said(t, tk, actor.OwnerKey, 4_000)
 		}},
 	} {
@@ -660,7 +660,7 @@ func TestFreshAfterATaskInALongSessionAPersonTalkedWith(t *testing.T) {
 				world.status.TrustedCtxUsed = &scenario.used
 			}
 			queued(t, tk, "a", taskOf(t, tk, "a", 0, 0))
-			largeContext := func() bool { return scenario.used >= states.ResumeMaxContext }
+			largeContext := func() bool { return scenario.used >= states.CarryMaxContext }
 			if held, err := freshHeldWithContext(tk, largeContext); err != nil || held != scenario.want {
 				t.Fatalf("delivery held %v (%v), want %v", held, err, scenario.want)
 			}
@@ -695,7 +695,7 @@ func TestHumanChatReleasesATaskHeldBehindWorkInALongSession(t *testing.T) {
 	if _, err := tk.Q.Exec("UPDATE tasks SET done_evidence = 'ok', done_at = 9000 WHERE id = ?", previous); err != nil {
 		t.Fatal(err)
 	}
-	used := states.ResumeMaxContext
+	used := states.CarryMaxContext
 	world.status.TrustedCtxUsed = &used
 	if supervise(tk, "a"); world.did("handoff a task_done") {
 		t.Fatalf("the tick still handed off after the chat: %v", world.calls)

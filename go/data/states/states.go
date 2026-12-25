@@ -51,8 +51,13 @@ const (
 	CompactAskedKind = "compact_asked"
 	// FreshTaskKind marks a fresh session after a finished task.
 	FreshTaskKind = "task_done"
-	// ResumeMaxContext is the context size at which a cold resume costs more than a fresh start.
-	ResumeMaxContext = 120_000
+	// ResumeMaxContext is the most context a cold resume is worth, measured over the next 10 to 60 calls in token cost: a resume past
+	// an hour of idle reads its whole context again at about 3 to 4 times the price of a fresh start's reading of the handoff, and the two cost
+	// the same at about 50k; with the note's own turn it is about 55k, rounded to 60k.
+	ResumeMaxContext = 60_000
+	// CarryMaxContext is the most context worth carrying into an unrelated next task with no gap: the session that goes on costs the
+	// same as a fresh start at about 80k over a task's median 40 calls (116k over 10, 67k over 60).
+	CarryMaxContext = 80_000
 )
 
 // WeekLine is line, the percent of its week at which an account is left for another, or MoveBeforeWeekPct when none was given.

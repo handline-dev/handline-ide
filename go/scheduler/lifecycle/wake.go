@@ -608,8 +608,8 @@ func (m *Manager) moveFailed(agent, to, why string) {
 	m.Log("  %s: the move to %s did not happen - %s", agent, to, why)
 }
 
-// ResumeMaxContext is the most context a resume the prompt cache cannot serve is worth: its first turn reads it all again once, still
-// quicker back to work than a fresh start finding its way from the handoff. Past it, a fresh start with the handoff.
+// ResumeMaxContext is the most context a resume the prompt cache cannot serve is worth: its turns read it all again, which costs less than
+// a fresh start finding its way from the handoff only below it (states.ResumeMaxContext says how it was measured). Past it, a fresh start.
 const ResumeMaxContext = states.ResumeMaxContext
 
 // carried is the session a wake past the cache, or a move, resumes: "" when its context is past ResumeMaxContext (handoff.StartsFresh).

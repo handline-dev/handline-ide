@@ -18,6 +18,7 @@ import (
 	"github.com/handline/handline/go/agentctl/term"
 	"github.com/handline/handline/go/data/agenthost"
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/data/states"
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/internal/chatterm"
 	"github.com/handline/handline/go/internal/claudetrust"
@@ -220,7 +221,7 @@ func (p *Parts) Lifecycle(cfg Config, lc LifecycleConfig) *Lifecycle {
 			tu := tickUsage{p: p, u: uenv, roster: roster}
 			reading, _ := tu.AccountReading(q, agent)
 			st := tu.ReadForAgent(agent, reading.Account)
-			return st.TrustedCtxUsed != nil && *st.TrustedCtxUsed >= lifecycle.ResumeMaxContext
+			return st.TrustedCtxUsed != nil && *st.TrustedCtxUsed >= states.CarryMaxContext
 		})
 	}
 	lc.Env.ActNow = p.ActNow
