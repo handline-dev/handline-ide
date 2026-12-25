@@ -193,6 +193,7 @@ var Defs = []Def{
 	cfg(config.NetworkAddresses.Key, "Network addresses", "Cluster", only),
 	cfg(config.KeepAwake.Key, "Keep awake", "Cluster", only),
 	cfg(config.DevMode.Key, "Dev mode", "Cluster", only),
+	cfg(config.ReadDeadline.Key, "Read deadline", "Cluster", only),
 	// Notifications: one switch per notice kind (reads.NoticeKinds)
 	push(config.PushAllow, "Allow"),
 	push(config.PushDecide, "Decide"),

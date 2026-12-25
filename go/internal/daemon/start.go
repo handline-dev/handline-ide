@@ -144,6 +144,7 @@ func openBoard(cfg Config) (*sql.DB, *store.Serving, error) {
 	if err != nil {
 		return nil, serving, err
 	}
+	guardReads(db, cfg)
 	if err := ensureOwner(db, ownerName); err != nil {
 		db.Close()
 		return nil, serving, err

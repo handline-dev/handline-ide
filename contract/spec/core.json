@@ -2796,6 +2796,18 @@
       "default": "pace",
       "description": "The cluster's usage policy: whether extra hands (a subagent, a seat that takes a task while its agent is busy) start while an account is over its pace for the week. pace, the default: a subagent starts only while its agent's account is behind or ahead of its pace line, and a seat only while some account it may run on is; else the agent does the work itself. fast: they start until an account's limit. Neither holds an agent's own work, a person's message, or a subagent of a defined type (one with a definition file), and neither decides which account anything runs on. An unknown pace holds nothing."
      },
+     "read_deadline": {
+      "type": "string",
+      "enum": [
+       "off",
+       "10s",
+       "30s",
+       "1m",
+       "5m"
+      ],
+      "default": "off",
+      "description": "Cancel a read of the daemon's board that runs past this long, and log it with its statement: off, the default, or 10s, 30s, 1m, 5m. A read that runs for minutes keeps the board's log from being checkpointed and slows every read. A read already returning rows is ended at its next row. Re-read every 10 seconds, without a restart."
+     },
      "keep_awake": {
       "type": "string",
       "enum": [
@@ -2985,6 +2997,24 @@
        }
       ],
       "description": "The cluster's usage policy: whether extra hands (a subagent, a seat that takes a task while its agent is busy) start while an account is over its pace for the week. pace, the default: a subagent starts only while its agent's account is behind or ahead of its pace line, and a seat only while some account it may run on is; else the agent does the work itself. fast: they start until an account's limit. Neither holds an agent's own work, a person's message, or a subagent of a defined type (one with a definition file), and neither decides which account anything runs on. An unknown pace holds nothing. null removes the key (back to the default)."
+     },
+     "read_deadline": {
+      "oneOf": [
+       {
+        "type": "string",
+        "enum": [
+         "off",
+         "10s",
+         "30s",
+         "1m",
+         "5m"
+        ]
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Cancel a read of the daemon's board that runs past this long, and log it with its statement: off, the default, or 10s, 30s, 1m, 5m. A read that runs for minutes keeps the board's log from being checkpointed and slows every read. A read already returning rows is ended at its next row. Re-read every 10 seconds, without a restart. null removes the key (back to the default)."
      },
      "keep_awake": {
       "oneOf": [

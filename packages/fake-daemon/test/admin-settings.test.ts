@@ -12,6 +12,7 @@ const KEYS = [
   'push_done',
   'push_by_hand',
   'push_sound',
+  'read_deadline',
   'compact_at_task_end',
   'usage_policy',
   'cluster_name',

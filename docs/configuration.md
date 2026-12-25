@@ -86,6 +86,7 @@ agent" can also be set on one agent's row (the app's agent settings), which then
 | `compact_at_task_end` | off | Once the context passes the compact line, nothing more is typed into a running turn (it goes to the fresh session), and a task in progress closes before the compact runs. Per agent too. |
 | `usage_policy` | pace | Whether extra hands (a subagent, a temp) start while an account is over its pace for the week: more than 10 points ahead of a line that ends at 98%. `pace`: they do not, and the agent does the work itself. `fast`: they start until the account's limit. An agent's own work and a subagent with a definition file always go. |
 | `keep_awake` | off | `on` keeps the Mac awake while the daemon runs, `working` only while an agent is mid-turn. |
+| `read_deadline` | off | `10s`, `30s`, `1m` or `5m` cancels a read of the daemon's board that runs past it and logs the statement to `daemon.log`; a read already returning rows ends at its next row. Re-read every 10 seconds. |
 | `dev_mode` | off | Developer switches in the app. |
 | `push_allow`, `push_decide`, `push_review`, `push_done`, `push_by_hand` | on | Whether the founder gets a notification of each kind (see Notifications below). |
 | `push_sound` | on | Whether a notification plays a sound; off, every one is silent. |

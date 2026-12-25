@@ -17,7 +17,7 @@ import (
 	"syscall"
 	"time"
 
-	_ "modernc.org/sqlite" // pure Go: the build needs no C toolchain
+	"modernc.org/sqlite" // pure Go: the build needs no C toolchain
 
 	"github.com/handline/handline/go/kit/sqltext"
 )
@@ -162,10 +162,9 @@ func open(path string, serving bool) (*sql.DB, error) {
 			return nil, err
 		}
 	}
-	db, err := sql.Open("sqlite", dsn(path))
-	if err != nil {
-		return nil, err
-	}
+	g := &guard{}
+	db := sql.OpenDB(guardedConnector{drv: &sqlite.Driver{}, dsn: dsn(path), g: g})
+	register(db, g)
 	db.SetMaxIdleConns(maxIdle)
 	db.SetConnMaxIdleTime(idleFor)
 	if err := bringUp(db, path, lock != nil, server); err != nil {

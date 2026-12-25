@@ -15,6 +15,9 @@ const (
 	SplitAuto   = "auto"
 	SplitManual = "manual"
 
+	// ReadsNoDeadline is the value of ReadDeadline that sets none; any other is a time.ParseDuration text.
+	ReadsNoDeadline = "off"
+
 	PolicyPace = "pace"
 	PolicyFast = "fast"
 
@@ -78,6 +81,9 @@ var (
 	// Sharing is when a heavy run of the main machine's goes to a lent machine: whenever one is free, only while the main machine is
 	// busy, or never.
 	Sharing = Word{Key{Name: "sharing", Kind: Choice, Choices: []string{ShareAlways, ShareBusy, ShareNever}, Default: ShareBusy}}
+	// ReadDeadline is how long a read of the daemon's board may run before it is cancelled and logged with its statement. A read that
+	// runs for minutes keeps the WAL from being checkpointed, and every read then slows. Off by default.
+	ReadDeadline = choice("read_deadline", ReadsNoDeadline, "10s", "30s", "1m", "5m")
 	// DevMode: the daemon restarts itself when its own code changed.
 	DevMode = flag("dev_mode", off)
 	// RecentAsks: the lead's first task may read the first line of the person's recent asks to their own Claude Code and Codex, a consent
