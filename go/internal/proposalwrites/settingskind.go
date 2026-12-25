@@ -36,9 +36,6 @@ func (e *Env) settingsDraft(by string, args map[string]any, why string, entry *t
 	if err != nil {
 		return nil, err.Error(), nil
 	}
-	if scope == settingsreg.Person {
-		return nil, "a person's account_split is theirs alone to set: no one asks for it for them", nil
-	}
 	if n := argStr(args, "name"); n != "" && scope == settingsreg.Cluster { // the agent, as a team diff's step names it
 		scope, name = settingsreg.Agent, n
 	}
@@ -306,8 +303,10 @@ func (e *Env) applySettings(prop *Prop, founder rpc.Caller) (bool, string, error
 		text, _ := out["said"].(string)
 		said = append(said, text)
 	}
-	if err := e.byProposer(prop, scope, target); err != nil {
-		return false, "", err
+	if scope != settingsreg.Person { // a person's own answer made the change: setting.set kept them as who changed it
+		if err := e.byProposer(prop, scope, target); err != nil {
+			return false, "", err
+		}
 	}
 	return true, strings.Join(said, "; "), nil
 }

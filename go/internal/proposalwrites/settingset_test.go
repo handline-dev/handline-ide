@@ -696,8 +696,11 @@ func TestAPersonsAccountSplitIsSetOnlyByThem(t *testing.T) {
 	if d := errOf(t, r.settingSet("", `"key":"account_split","person":"p2","value":"auto"`, "s2")); d["gate"] != "person" {
 		t.Fatalf("the owner set another person's: %v", d)
 	}
-	if d := errOf(t, r.settingSet("alice", `"key":"account_split","person":"`+actor.OwnerKey+`","value":"manual"`, "s3")); d["gate"] != "person" {
-		t.Fatalf("an agent set it: %v", d)
+	if pid := asked(t, r.settingSet("alice", `"key":"account_split","person":"`+actor.OwnerKey+`","value":"manual"`, "s3")); pid == "" {
+		t.Fatal("an agent's ask raised no proposal")
+	}
+	if it := r.item("account_split", settingsreg.Person, actor.OwnerKey); it.Value != "auto" {
+		t.Fatalf("an agent set it: %+v", it)
 	}
 	if d := errOf(t, r.settingSet("", `"key":"account_split","person":"`+actor.OwnerKey+`","value":"sometimes"`, "s4")); d["code"] != "bad_request" {
 		t.Fatalf("a value it does not take: %v", d)
@@ -932,5 +935,39 @@ func TestAModelChangeSaysTheRunningSessionSwitchesAtTheTurnEnd(t *testing.T) {
 	r.setLive("alice", noSession)
 	if got := said(`"key":"model","agent":"alice","value":"claude-fable-5-2"`, "m3"); strings.Contains(got, "running session") {
 		t.Errorf("no session running: %q", got)
+	}
+}
+
+// An agent asks for a person's account_split (default manual) as a proposal only that person's Allow applies, and it is recorded as theirs.
+func TestAnAgentsAskForAccountSplitIsAnsweredOnlyByThePerson(t *testing.T) {
+	t.Parallel()
+	r := newRig(t)
+	if _, err := r.db.Exec("INSERT INTO people(id, display_name, role, created_at) VALUES(2, 'Mina', 'member', 0)"); err != nil {
+		t.Fatal(err)
+	}
+	ask := func(person, value, rid string) (string, int64) {
+		pid := asked(t, r.settingSet("alice", `"key":"account_split","person":"`+person+`","value":"`+value+`"`, rid))
+		var n int64
+		if _, err := fmt.Sscanf(pid, "%x", &n); err != nil {
+			t.Fatal(err)
+		}
+		return pid, n
+	}
+	pid, n := ask("p2", "auto", "q1")
+	if it := r.item("account_split", settingsreg.Person, "p2"); it.Value != "manual" {
+		t.Fatalf("set before anyone answered: %+v", it)
+	}
+	if out := r.decide(n, "approve", fmt.Sprint(r.e.ProposalView(pid)["subject"]), "q2"); out["result"] != nil {
+		t.Fatalf("the owner answered another person's: %v", out)
+	}
+	if it := r.item("account_split", settingsreg.Person, "p2"); it.Value != "manual" {
+		t.Fatalf("another's answer set it: %+v", it)
+	}
+	pid, n = ask(actor.OwnerKey, "auto", "q3")
+	if out := r.decide(n, "approve", fmt.Sprint(r.e.ProposalView(pid)["subject"]), "q4"); out["result"] == nil {
+		t.Fatalf("the person's own Allow: %v", out)
+	}
+	if it := r.item("account_split", settingsreg.Person, actor.OwnerKey); it.Value != "auto" || it.ChangedBy != actor.OwnerKey || it.ChangedAt == 0 {
+		t.Fatalf("not recorded as theirs: %+v", it)
 	}
 }

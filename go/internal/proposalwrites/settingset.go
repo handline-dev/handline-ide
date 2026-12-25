@@ -56,7 +56,7 @@ func (e *Env) settingSetMethod(c *rpc.Conn, p map[string]any) (any, error) {
 			return nil, bad(why, d.RefusalField(scope, value))
 		}
 	}
-	if scope == settingsreg.Person && devices.PersonOf(c) != name {
+	if scope == settingsreg.Person && c.Caller.Role != "agent" && devices.PersonOf(c) != name { // an agent only asks: the person answers
 		return nil, rpc.Refused("account_split is set only by the person whose accounts it places", "person", "")
 	}
 	src := e.Settings

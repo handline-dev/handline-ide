@@ -421,6 +421,10 @@ func (e *Env) decide(pid, call string, who rpc.Caller, note, subject string, wor
 		finish("ROLLBACK")
 		return false, "only the owner whose preferences are changing can decide", nil
 	}
+	if prop.kind() == "settings" && prop.str("scope") == settingsreg.Person && prop.str("name") != who.Actor() {
+		finish("ROLLBACK")
+		return false, "a person's account_split is theirs alone: only they can answer it", nil
+	}
 	if call == "approved" && subject != prop.subject() {
 		finish("ROLLBACK")
 		return false, fmt.Sprintf("proposal %s changed after you read it - read it again before approving", pid), nil
