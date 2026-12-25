@@ -176,6 +176,20 @@ describe('modal', () => {
     expect(remove).toHaveBeenCalledWith('abort', expect.any(Function));
   });
 
+  it('a modal opened after an await draws in the scope named, not the one pressed last', async () => {
+    const drawn: string[] = [];
+    m.scopeModals((scope, node) => {
+      drawn.push(scope);
+      return node;
+    });
+    m.pressedIn('cluster-a');
+    const named = m.pressedScope();
+    m.pressedIn('');
+    await act(async () => void m.openModal(() => <m.ModalFrame title="T" />, { scope: named }));
+    await flush();
+    expect(drawn.at(-1)).toBe('cluster-a');
+  });
+
   it('stacked: Escape closes only the top modal', async () => {
     let settledA = false;
     let b!: Promise<unknown>;

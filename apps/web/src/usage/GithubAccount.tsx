@@ -10,6 +10,7 @@ import { Button } from '#src/ui/Button.tsx';
 import { DidntLine } from '#src/ui/DidntLine.tsx';
 import { confirmAt } from '#src/ui/confirmAt.tsx';
 import { InstallButton, Installing, useMissing } from '#src/install/install.tsx';
+import { pressedScope } from '#src/ui/modal.tsx';
 import { useGithubSteps } from '#src/usage/LoginSteps.tsx';
 
 /** Starts the person's GitHub login and opens its page and code in the login window. One left waiting (its dialog went with a closed
@@ -20,9 +21,11 @@ export function useConnectGithub({ machine }: { machine?: string } = {}) {
   const cancel = useWrite('github.connect_cancel');
   const openSteps = useGithubSteps();
   const start = async () => {
+    // The cluster the press was in: the window opens after the replies, when the last-pressed scope may be another.
+    const scope = pressedScope();
     try {
       if (waiting?.state === 'waiting') await cancel.mutateAsync({ login_id: waiting.login_id });
-      openSteps({ started: await connect.mutateAsync(machine ? { machine } : {}), machine });
+      openSteps({ started: await connect.mutateAsync(machine ? { machine } : {}), machine, scope });
     } catch {
       // The write has told the refusal.
     }

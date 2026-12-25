@@ -126,9 +126,9 @@ export function useLoginSteps() {
 /** The window of a GitHub connection that github.connect started: it closes once github.list says the login ended. */
 export function useGithubSteps() {
   const openPage = useOpenPage();
-  return ({ started, machine }: { started: Started; machine?: string }) => {
+  return ({ started, machine, scope }: { started: Started; machine?: string; scope?: string }) => {
     openPage(started);
-    void openModal<true>((close) => <GithubSteps started={started} machine={machine} close={close} />);
+    void openModal<true>((close) => <GithubSteps started={started} machine={machine} close={close} />, { scope });
   };
 }
 
