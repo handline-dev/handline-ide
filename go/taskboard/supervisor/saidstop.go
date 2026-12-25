@@ -53,6 +53,10 @@ func (e *Env) SweepSaidAndStopped() (err error) {
 	return nil
 }
 
+// saidToAPersonSQL is whether an agent wrote a say to a person between two times. The + keeps SQLite off the index on requester and target:
+// the turn's few messages are read by their time, not all the agent ever wrote to a person.
+var saidToAPersonSQL = "SELECT EXISTS(SELECT 1 FROM requests WHERE requester = ? AND " + actor.PersonSQL("+target") + " AND kind = 'say' AND ts BETWEEN ? AND ?)"
+
 // saidThenStopped is the id of agent's Stop when its last turn ended with one and wrote a say to a person.
 func (e *Env) saidThenStopped(q db.Q, agent string) (int64, bool) {
 	var id, at int64
@@ -69,7 +73,6 @@ func (e *Env) saidThenStopped(q db.Q, agent string) (int64, bool) {
 	var from int64
 	check(q.QueryRow("SELECT COALESCE(MAX(ts), 0) FROM events WHERE agent = ? AND kind = 'UserPromptSubmit' AND id < ?", agent, id).Scan(&from))
 	var said bool
-	check(q.QueryRow(string("SELECT EXISTS(SELECT 1 FROM requests WHERE requester = ? AND "+actor.PersonSQL("target")+" AND kind = 'say' AND ts BETWEEN ? AND ?)"),
-		agent, from, at).Scan(&said))
+	check(q.QueryRow(string(saidToAPersonSQL), agent, from, at).Scan(&said))
 	return id, said
 }
