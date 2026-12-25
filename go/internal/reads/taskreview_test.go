@@ -55,4 +55,8 @@ func TestATaskGetCarriesItsReview(t *testing.T) {
 	if s := get(2)["review"].(map[string]any)["summary"].(map[string]any); s["why"] != "" || s["now"] != "is" {
 		t.Fatalf("a Ready made before finishes told why reads why \"\": %v", s)
 	}
+	must(db.AddReady(e.DB, 2, "bob", "bob", 9, db.PullAsk{Kind: "merge", Repo: "o/r", Number: 7, Head: "abc"}.Fields()...))
+	if p, _ := get(2)["review"].(map[string]any)["pull"].(map[string]any); fmt.Sprint(p) != fmt.Sprint(map[string]any{"kind": "merge", "repo": "o/r", "number": int64(7), "head": "abc"}) {
+		t.Fatalf("a pull request's ask: %v", p)
+	}
 }

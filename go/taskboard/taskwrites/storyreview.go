@@ -242,6 +242,9 @@ func sendBack(tx *sql.Tx, home string, tell Teller, tid int64, me, note string, 
 	if err := db.AddVerdict(tx, tid, me, db.VerdictRedo, comment); err != nil {
 		return nil, "", err
 	}
+	if err := endMergeGate(tx, home, tid, r); err != nil {
+		return nil, "", err
+	}
 	in := redoIn{tx: tx, home: home, tell: tell, tid: tid, me: me, note: note, comment: comment, r: r, skipped: skipped}
 	if pick == "" {
 		return in.toFinisher()

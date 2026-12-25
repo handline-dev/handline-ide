@@ -35,11 +35,16 @@ func okMethod(home string, tell Teller) func(*rpc.Conn, map[string]any) (any, er
 		if err != nil {
 			return nil, err
 		}
+		merge, err := mergeBefore(c, tid, me, evidence, shown)
+		if err != nil {
+			return nil, err
+		}
 		var (
 			h        Handover
 			asked    *Asked
 			comment  int64
 			delivery told
+			fixTold  told
 		)
 		out, err := c.Effect(func(tx *sql.Tx) (map[string]any, error) {
 			var r *db.Review
@@ -71,7 +76,17 @@ func okMethod(home string, tell Teller) func(*rpc.Conn, map[string]any) (any, er
 			if err := db.AddVerdict(tx, tid, approver, db.VerdictOK, comment, okFields(r, me, evidence)...); err != nil {
 				return nil, err
 			}
+			if merge != nil { // merged above, at the head they were shown: the task's gate closes it when it sees the merge
+				return accepted(fmt.Sprintf("T%d is approved: pull request %d of %s is merged at %s; the task closes with its merge commit", tid, merge.Number, merge.Repo,
+					shortID(merge.Head)), nil), nil
+			}
 			note := okNote(r, approver, evidence) + result + r.Delivery
+			if r.Pull != nil && r.Pull.Kind == AskFix { // the task is its agent's again with the turn off: it is told, not handed
+				if fixTold, err = tellFix(tx, tid, r.By, note); err != nil {
+					return nil, err
+				}
+				return accepted(fmt.Sprintf("T%d is approved: %s is told to fix its pull request", tid, addr.Ref(r.By)), nil), nil
+			}
 			if h, asked, err = confirmedHandOff(tx, tell, tid, me, r.LandBy, note, note, paths.ListAgents(home), teamRouted); err != nil {
 				return nil, err
 			}
@@ -83,13 +98,18 @@ func okMethod(home string, tell Teller) func(*rpc.Conn, map[string]any) (any, er
 		if err != nil {
 			return nil, err
 		}
-		h.After = asked.After
 		if comment != 0 && c.Caller.Role == "owner" {
 			keepOwners(c.Server().DB, home, tid, comment, me, out)
 		}
-		tell.HandedOver(h)
+		if asked != nil { // a merge hands the task to no one
+			h.After = asked.After
+			tell.HandedOver(h)
+		}
 		if comment != 0 {
 			tell.Notified([]told{delivery})
+		}
+		if fixTold.RID != 0 {
+			tell.Notified([]told{fixTold})
 		}
 		return out, nil
 	}

@@ -92,6 +92,18 @@ func (s *Sweep) Pass(ctx context.Context, now int64) error {
 		} else {
 			why := ""
 			evidence, result, why = s.read(ctx, vendors[w.Vendor], tid, w)
+			if w.Closes != 0 && result == string(watch.Failed) {
+				asked, waits := s.askFailure(ctx, vendors, tid, w, evidence)
+				if asked {
+					delete(s.gone, tid)
+					continue
+				}
+				if waits {
+					result = ""
+				}
+			} else if w.Closes != 0 && result == "" && why == "" {
+				s.askMerge(ctx, vendors, tid, w)
+			}
 			if result == string(watch.Passed) && w.Closes != 0 {
 				if c, err = s.closingOf(tid, w, evidence); err != nil {
 					s.logf("  T%d: %v", tid, err)

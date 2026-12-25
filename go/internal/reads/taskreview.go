@@ -21,5 +21,8 @@ func (e *Env) reviewOf(tid int64) (any, error) {
 	if r.Summary != "" {
 		out["summary"] = map[string]any{"line": r.Summary, "before": r.Before, "why": r.Why, "now": r.Now}
 	}
+	if r.Pull != nil {
+		out["pull"] = map[string]any{"kind": r.Pull.Kind, "repo": r.Pull.Repo, "number": r.Pull.Number, "head": r.Pull.Head}
+	}
 	return out, nil
 }

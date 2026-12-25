@@ -95,3 +95,11 @@ func SetWatchError(q Q, tid int64, why string) error {
 	_, err := q.Exec("UPDATE tasks SET watch_error = NULLIF(?, '') WHERE id = ?", why, tid)
 	return err
 }
+
+// FailedCIGates is how many gates that closed task tid on pull request target ended failed on its CI: the tries an agent has had at it.
+func FailedCIGates(q Q, tid int64, target string) (int, error) {
+	var n int
+	err := q.QueryRow("SELECT COUNT(*) FROM tasks WHERE owner = ? AND watch_closes = ? AND watch_target = ? AND watch_result = 'failed' "+
+		"AND done_evidence GLOB 'ci failed*'", Gate, tid, target).Scan(&n)
+	return n, err
+}

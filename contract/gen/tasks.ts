@@ -234,6 +234,17 @@ export type TaskDetail = Task & {
         /** How it is now, in a line. */
         now: string;
       };
+      /** What the newest Ready asks about a pull request its task's gate watches; absent when it is not about one. */
+      pull?: {
+        /** merge: Approve merges the pull request at head. fix: Approve hands the task back to its agent to fix it. */
+        kind: string;
+        /** The repository, owner/name. */
+        repo: string;
+        /** The pull request's number. */
+        number: number;
+        /** The commit the ask was made at: a merge is made at this one and no other. */
+        head: string;
+      };
     } | null;
     /** The lines of this task it covers, by number; present when this task has `lines`. */
     covers?: number[];
@@ -340,6 +351,17 @@ export type TaskDetail = Task & {
       why?: string;
       /** How it is now, in a line. */
       now: string;
+    };
+    /** What the newest Ready asks about a pull request its task's gate watches; absent when it is not about one. */
+    pull?: {
+      /** merge: Approve merges the pull request at head. fix: Approve hands the task back to its agent to fix it. */
+      kind: string;
+      /** The repository, owner/name. */
+      repo: string;
+      /** The pull request's number. */
+      number: number;
+      /** The commit the ask was made at: a merge is made at this one and no other. */
+      head: string;
     };
   } | null;
   /** The task's done lines by number, each with the sub-tasks that cover it; absent when it has none. */

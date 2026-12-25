@@ -58,6 +58,27 @@ type Review struct {
 	// Summary, Before, Why and Now are what changes for the founder as the newest Ready's finish told it, "" when it told none; Why is
 	// also "" on a Ready made before finishes told it.
 	Summary, Before, Why, Now string
+	// Pull is what the newest Ready asks about a pull request the task's gate watches, nil for a Ready that is not about one.
+	Pull *PullAsk
+}
+
+// PullAsk is a Ready about a pull request: its kind (taskwrites.AskMerge or AskFix), the repository and number, and the head commit the ask was made for.
+type PullAsk struct {
+	Kind, Repo, Head string
+	Number           int64
+}
+
+// The Ready event's keys of a pull request's ask.
+const (
+	readyPullKind   = "pull_ask"
+	readyPullRepo   = "pull_repo"
+	readyPullNumber = "pull_number"
+	readyPullHead   = "pull_head"
+)
+
+// Fields are what a Ready about a pull request keeps (AddReady's more).
+func (a PullAsk) Fields() []KV {
+	return []KV{{readyPullKind, a.Kind}, {readyPullRepo, a.Repo}, {readyPullNumber, a.Number}, {readyPullHead, a.Head}}
 }
 
 // The Ready event's keys of what changes for the founder.
@@ -85,6 +106,10 @@ func TaskReview(q Q, tid int64) (*Review, error) {
 		Request: payloadStr(last.payload, "request"), FreshEyes: payloadStr(last.payload, "fresh_eyes"),
 		Delivery: payloadStr(last.payload, "delivery"), Summary: payloadStr(last.payload, readySummary),
 		Before: payloadStr(last.payload, readyBefore), Why: payloadStr(last.payload, readyWhy), Now: payloadStr(last.payload, readyNow)}
+	if kind := payloadStr(last.payload, readyPullKind); kind != "" {
+		r.Pull = &PullAsk{Kind: kind, Repo: payloadStr(last.payload, readyPullRepo), Number: payloadNum(last.payload, readyPullNumber),
+			Head: payloadStr(last.payload, readyPullHead)}
+	}
 	verdicts, err := taskEvents(q, VerdictKind, tid)
 	if err != nil {
 		return nil, err

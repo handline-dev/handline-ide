@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 )
@@ -50,6 +51,18 @@ type Pull struct {
 	// when it shows none; it does not say that changes are requested now, which is Review). Both are zero when the read did not ask
 	// (a branch's lookup does not).
 	HeadAt, ChangesAt time.Time
+	// MergeState is the host's own word for whether it can merge now (GitHub's mergeStateStatus, lower case: "clean", "blocked",
+	// "behind", "dirty", "unstable", "has_hooks", "draft"); "" when the read did not ask or the host says none.
+	MergeState string
+	// ChangesBy and ChangesText are the login and the words of the newest request for changes the read shows ("" when none). The words
+	// are another person's: they are shown, and handed to an agent only as quoted data.
+	ChangesBy, ChangesText string
+}
+
+// CanMerge is whether the host says this pull request can be merged now: open, not a draft, every required check and review satisfied
+// (its merge state is clean) and nobody's request for changes standing.
+func (p *Pull) CanMerge() bool {
+	return p.State == PullOpen && !p.Draft && p.MergeState == "clean" && p.Review != ReviewChanges
 }
 
 // Failed names the checks that stand failed: the latest run of each has finished and is not ok.
@@ -76,22 +89,23 @@ func (p *Pull) Count(state string) int {
 
 // The fields a read asks gh for. A branch's lookup lists up to ten pull requests, so it leaves out their commits and reviews.
 const (
-	branchPullFields = "number,url,state,isDraft,baseRefName,headRefOid,mergeCommit,reviewDecision,statusCheckRollup"
+	branchPullFields = "number,url,state,isDraft,baseRefName,headRefOid,mergeCommit,reviewDecision,statusCheckRollup,mergeStateStatus"
 	pullFields       = branchPullFields + ",commits,latestReviews,reviews"
 )
 
 // ghPull is one pull request as `gh pr view --json` and `gh pr list --json` print it.
 type ghPull struct {
-	Number         int64
-	URL            string
-	State          string
-	IsDraft        bool
-	BaseRefName    string
-	HeadRefOid     string
-	MergeCommit    *struct{ Oid string }
-	ReviewDecision string
-	Rollup         Rollup `json:"statusCheckRollup"`
-	Commits        []struct{ CommittedDate time.Time }
+	Number           int64
+	URL              string
+	State            string
+	IsDraft          bool
+	BaseRefName      string
+	HeadRefOid       string
+	MergeCommit      *struct{ Oid string }
+	ReviewDecision   string
+	MergeStateStatus string
+	Rollup           Rollup `json:"statusCheckRollup"`
+	Commits          []struct{ CommittedDate time.Time }
 	// Reviews: only what each decided and when is taken, never who wrote it. LatestReviews is each reviewer's newest review of any
 	// kind, so a reviewer who asked for changes and then left a plain comment shows there as the comment; Reviews has them all.
 	LatestReviews, Reviews []ghReview
@@ -100,11 +114,13 @@ type ghPull struct {
 type ghReview struct {
 	State       string
 	SubmittedAt time.Time
+	Body        string
+	Author      struct{ Login string }
 }
 
 func (g ghPull) pull(repo string) *Pull {
 	p := &Pull{Repo: repo, Number: g.Number, URL: g.URL, State: PullOpen, Draft: g.IsDraft, Base: g.BaseRefName, HeadSha: g.HeadRefOid,
-		Checks: g.Rollup.Checks()}
+		Checks: g.Rollup.Checks(), MergeState: strings.ToLower(g.MergeStateStatus)}
 	switch g.State {
 	case "MERGED":
 		p.State = PullMerged
@@ -129,7 +145,7 @@ func (g ghPull) pull(repo string) *Pull {
 	// (Review), never this: a request an approval has since replaced is still in the list.
 	for _, r := range append(append([]ghReview{}, g.LatestReviews...), g.Reviews...) {
 		if r.State == "CHANGES_REQUESTED" && r.SubmittedAt.After(p.ChangesAt) {
-			p.ChangesAt = r.SubmittedAt
+			p.ChangesAt, p.ChangesBy, p.ChangesText = r.SubmittedAt, r.Author.Login, r.Body
 		}
 	}
 	return p

@@ -1012,7 +1012,8 @@
                   "now"
                  ],
                  "description": "What changes for the founder, as the agent's finish to the land_by agent told it (task.handoff summary, before, why and now) on the newest Ready; absent when that Ready had none."
-                }
+                },
+                "pull": {"type": "object", "properties": {"kind": {"type": "string", "description": "merge: Approve merges the pull request at head. fix: Approve hands the task back to its agent to fix it."}, "repo": {"type": "string", "description": "The repository, owner/name."}, "number": {"type": "integer", "description": "The pull request's number."}, "head": {"type": "string", "description": "The commit the ask was made at: a merge is made at this one and no other."}}, "required": ["kind", "repo", "number", "head"], "description": "What the newest Ready asks about a pull request its task's gate watches; absent when it is not about one."}
                },
                "required": [
                 "ready",
@@ -1373,7 +1374,8 @@
              "now"
             ],
             "description": "What changes for the founder, as the agent's finish to the land_by agent told it (task.handoff summary, before, why and now) on the newest Ready; absent when that Ready had none."
-           }
+           },
+           "pull": {"type": "object", "properties": {"kind": {"type": "string", "description": "merge: Approve merges the pull request at head. fix: Approve hands the task back to its agent to fix it."}, "repo": {"type": "string", "description": "The repository, owner/name."}, "number": {"type": "integer", "description": "The pull request's number."}, "head": {"type": "string", "description": "The commit the ask was made at: a merge is made at this one and no other."}}, "required": ["kind", "repo", "number", "head"], "description": "What the newest Ready asks about a pull request its task's gate watches; absent when it is not about one."}
           },
           "required": [
            "ready",

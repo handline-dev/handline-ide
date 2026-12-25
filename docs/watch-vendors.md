@@ -128,7 +128,7 @@ two minutes after it went stale.
 | | |
 |---|---|
 | target | `owner/name#N`, e.g. `handline-dev/handline#418`; neither part is `.` or `..`, which are steps of a path and no name (`task.edit`'s `pr_repo` is held to the same). GitHub numbers PRs and issues together: `ci`, `closed` and `landed` read `#N` as a PR, and `done` reads it as an issue. A number of the other kind reads as gone. `hl task wait T<n> --pr 418` is `github:<this checkout's origin>#418`. |
-| a PR's read | `gh pr view N -R owner/name --json number,url,state,isDraft,baseRefName,headRefOid,mergeCommit,reviewDecision,statusCheckRollup,commits,latestReviews,reviews`. Only the latest run of each check (the one that started last) counts: a run that was cancelled or failed and run again is superseded. A check run is waiting until its status is `COMPLETED`, and ok when it concludes `SUCCESS`, `NEUTRAL` or `SKIPPED`. A commit status is waiting while `PENDING` or `EXPECTED`, and ok when `SUCCESS`. A finished check that is not ok stands failed. |
+| a PR's read | `gh pr view N -R owner/name --json number,url,state,isDraft,baseRefName,headRefOid,mergeCommit,reviewDecision,statusCheckRollup,mergeStateStatus,commits,latestReviews,reviews`. Only the latest run of each check (the one that started last) counts: a run that was cancelled or failed and run again is superseded. A check run is waiting until its status is `COMPLETED`, and ok when it concludes `SUCCESS`, `NEUTRAL` or `SKIPPED`. A commit status is waiting while `PENDING` or `EXPECTED`, and ok when `SUCCESS`. A finished check that is not ok stands failed. |
 | until `ci` (PR) | Once nothing waits: all ok is passed (`ci passed`); anything else is failed (`ci failed: <names>`). A PR that is merged or closed while a check still waits is failed (`closed before CI`). A PR with no checks is waiting until 10 minutes after its head commit or the gate's start, whichever is later, then passed (`no CI on this PR`). |
 | until `closed` (PR) | `MERGED` is passed (`merged <sha>`). `CLOSED` is failed (`closed unmerged`). `OPEN` is waiting, whatever its checks say. |
 | until `landed` (PR) | `MERGED` is passed (`merged <sha>`). It fails as soon as the PR needs its holder: `CLOSED` (`closed unmerged`); a check standing failed, even while others run (`ci failed: <names>`); a reviewer asking for changes after the gate started (`changes requested`). A request for changes made before the gate started waits: GitHub keeps that decision until the reviewer looks again, so a second wait after the fix would otherwise fail at once. Whether changes are requested is `reviewDecision` alone; when it was asked is the newest `CHANGES_REQUESTED` review in `latestReviews` or `reviews` (a reviewer who asked and then left a plain comment shows in `latestReviews` as the comment). When the decision says changes requested and neither list shows such a review, it counts as asked now and the gate fails, so a task is not left waiting on a pull request that cannot land. The shape of these two lists (`state`, `submittedAt`) is taken from gh's documentation and recorded output, and is not verified against a live `gh`. Checks running, a review not given, an approval not merged yet and a draft all wait. |
@@ -137,3 +137,22 @@ two minutes after it went stale.
 | cost | One gh call (one GraphQL query) per gate per read: 60 an hour per gate, of the 5000 an hour GitHub allows. A card or a branch's verdict of the same pull request adds none within the minute. |
 | failures | `Could not resolve to a ...` or HTTP 404: gone (a deleted target, or a repo this login cannot see). Anything else (network, 5xx, rate limit, logged out) is a read that failed. |
 | a PR this login cannot see | GitHub answers a pull request the login may not see the same as one that is not there, so it reads as gone: the gate fails after 3 such reads (about 3 minutes) with `gone: <what gh said>`, and the task goes back to its holder, who can tell from that line. This is the case of an agent on a runner that opened the pull request under the runner's own gh login, in a repo the main computer's login cannot see: gh runs only on the main computer. Give the main computer's login access to the repo; nothing else makes the wait work. |
+
+## A pull request that is asked to the owner (GitHub)
+
+A gate that closes its task on a pull request's merge also puts three things before the owner, each a Ready on the task (its
+`pull_ask`, `pull_repo`, `pull_number` and `pull_head`), with the owner's turn on top:
+
+- **Merge:** while the gate waits, a pull request the host says can merge (`mergeStateStatus` CLEAN, open, not a draft, no changes
+  requested) is asked at its head commit. Approve makes the daemon merge it with `gh pr merge --match-head-commit <that head>`
+  (squash, else a merge commit, else rebase, as the repository allows), as this machine's gh login: no agent merges. A push after
+  the ask makes the host refuse the merge; the Approve is refused with the host's words, the task stays Ready, and the next look
+  asks again at the new head. Approve answers; the gate then sees the merge and closes the task with the merge commit as before.
+  Send back ends the gate and returns the task to its agent. Where the branch needs an approving review from a second person, the
+  host reports it as not clean, so it is not asked until that review is given.
+- **CI that keeps failing:** red CI goes back to the agent, three gates in a row on one pull request; the fourth failure is asked
+  (Approve sends it back for another try).
+- **Changes requested or a close:** never an automatic fix. A review that asks for changes is asked only when its author may write
+  to the repository (`gh api repos/<repo>/collaborators/<login>/permission` says write, maintain or admin); any other review waits
+  as a request made before the gate did. The review text goes to the agent in the Ready's comment as quoted lines under a line that
+  says it is data, cut at 4000 characters. A pull request closed unmerged is asked the same way.
