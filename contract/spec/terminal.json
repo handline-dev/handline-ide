@@ -440,15 +440,16 @@
     }
    ],
    "x-gates": [
+    "role",
     "owner",
     "unsupported",
     "state"
    ],
-   "description": "A connection has at most one attach per terminal and format: attaching a terminal and format the connection already watches replaces that attach, accepted and never refused (no notice of the old one follows the reply; the reply is a fresh snapshot, and the new attach's counter starts at its seq). An attach in the other format is independent, with its own counter. A client that wants more than one view of one terminal and format shares one attach. With agent, a person attaches the terminal of their own seat of another person's agent, not_found (terminal) while they have no seat of it; an agent that has no terminal, a structured agent among them, is not_found (terminal). With terminal, the terminal of another person's agent or seat is refused (gate owner), and a handle no agent has is watched while the host lists it (it has no input holder, so terminal.input and terminal.resize refuse it); one confirmed missing by its host is not_found (what terminal). If its host cannot confirm what is open, the attach is refused with gate state."
+   "description": "A connection has at most one attach per terminal and format: attaching a terminal and format the connection already watches replaces that attach, accepted and never refused (no notice of the old one follows the reply; the reply is a fresh snapshot, and the new attach's counter starts at its seq). An attach in the other format is independent, with its own counter. A client that wants more than one view of one terminal and format shares one attach. With agent, a person attaches the terminal of their own seat of another person's agent, not_found (terminal) while they have no seat of it; an agent that has no terminal, a structured agent among them, is not_found (terminal). With terminal, the terminal of another person's agent or seat is refused (gate owner), and a handle no agent has (a shell, a command window, a pane an agent left behind) is watched only by the owner (gate role), while the host lists it (it has no input holder, so terminal.input and terminal.resize refuse it); one confirmed missing by its host is not_found (what terminal). If its host cannot confirm what is open, the attach is refused with gate state."
   },
   {
    "name": "terminal.history",
-   "summary": "Page scrollback; absolute line indexes.",
+   "summary": "Page scrollback; absolute line indexes. Refused for the terminals terminal.attach refuses: another person's agent's or seat's (gate owner), and one no agent has for anyone but the owner (gate role).",
    "paramStructure": "by-name",
    "params": [
     {
@@ -515,6 +516,7 @@
     }
    ],
    "x-gates": [
+    "role",
     "owner",
     "unsupported"
    ]
