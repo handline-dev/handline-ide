@@ -6,6 +6,7 @@ import (
 
 	"github.com/handline/handline/go/accounts/usage"
 	"github.com/handline/handline/go/agentctl/term"
+	"github.com/handline/handline/go/agentctl/verdict"
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/scheduler/pause"
@@ -261,6 +262,29 @@ func (m *Manager) machineDown(agent string) map[string]string {
 		return nil
 	}
 	return map[string]string{StopMachine: node}
+}
+
+// NoAccountCause is the stop fact of a start or wake refused for want of an account that can run the agent.
+const NoAccountCause = "no_account"
+
+// refusedForAccount is whether the launch just tried was refused for want of an account (launch_refused with no_account, within the minute).
+func (m *Manager) refusedForAccount(agent string) bool {
+	at, ok, err := db.LastEventTS(m.Q, agent, LaunchRefusedKind)
+	if err != nil || !ok || m.now()-at > 60 {
+		return false
+	}
+	_, payload, ok, err := db.LastEvent(m.Q, agent, LaunchRefusedKind)
+	refused, _ := payload["no_account"].(bool)
+	return err == nil && ok && refused
+}
+
+// failedCause is the stop cause of a start or wake (kind, what) that failed for why: the account's, as the login stop, when the launch was
+// refused for want of one, so the account's return lifts it; else the failure's own kind, naming the machine when that was down.
+func (m *Manager) failedCause(agent string, kind verdict.StuckKind, what, why string) db.Cause {
+	if m.refusedForAccount(agent) {
+		return db.Cause{Kind: verdict.StuckLogin, What: clip300(why), Facts: map[string]string{"cause": NoAccountCause, "why": why}}
+	}
+	return db.Cause{Kind: kind, What: what, Why: why, Facts: m.machineDown(agent)}
 }
 
 func (m *Manager) stop(agent string, c db.Cause) (row *db.AgentState, raised bool) {

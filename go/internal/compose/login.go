@@ -11,6 +11,7 @@ import (
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/internal/nodes"
 	"github.com/handline/handline/go/kit/textsafe"
+	"github.com/handline/handline/go/scheduler/lifecycle"
 	"github.com/handline/handline/go/scheduler/tick"
 	"github.com/handline/handline/go/taskboard/handoff"
 	"github.com/handline/handline/go/taskboard/supervisor"
@@ -266,6 +267,9 @@ func (l loginRecovery) lift(roomFor func(q db.Q, agent, acct string) bool, resum
 			return
 		}
 		facts := row.StopFactsMap()
+		if facts["cause"] == lifecycle.NoAccountCause && !roomFor(q, agent, "") {
+			return // no account can take it yet
+		}
 		failure, failed := l.failure(q, agent, acct)
 		failureID := failure.ID
 		if node := facts["login_node"]; node != "" {

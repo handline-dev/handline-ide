@@ -91,3 +91,23 @@ func TestAHandoffTimingOutLeavesAStallAlreadyRaised(t *testing.T) {
 		t.Fatalf("%+v", row)
 	}
 }
+
+// A wake refused for want of an account is the account's stop (login), stalled at once with that cause, so the account's return lifts it;
+// one that failed for another reason, is still a wake stop.
+func TestAWakeRefusedForWantOfAnAccountIsTheLoginStop(t *testing.T) {
+	m, _, _ := newManager(t)
+	ok(t, db.SetClosed(m.Q, "a", "sess-1"))
+	if _, err := db.AddEvent(m.Q, "a", LaunchRefusedKind, db.KV{K: "why", V: "no account can take one more agent"}, db.KV{K: "no_account", V: true}); err != nil {
+		t.Fatal(err)
+	}
+	m.wakeFailed("a", "sess-1", "no account can take one more agent", tookNoRecord, notForeign)
+	row, _ := db.GetAgentState(m.Q, "a")
+	if row.State != states.Stalled || row.StopKind.String != string(verdict.StuckLogin) || row.StopFactsMap()["cause"] != NoAccountCause {
+		t.Fatalf("%+v", row)
+	}
+	m2, _, _ := newManager(t)
+	m2.wakeFailed("b", "", "no session came up", tookNoRecord, notForeign)
+	if row, _ := db.GetAgentState(m2.Q, "b"); row.StopKind.String != string(verdict.StuckWake) {
+		t.Fatalf("a failure with no refusal is still a wake stop: %+v", row)
+	}
+}

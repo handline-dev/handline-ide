@@ -197,10 +197,14 @@ func (l *Launcher) mayRun(site *Site, m machine, agent, acct string, force bool)
 	p := l.Ports
 	if !l.loggedInOn(m, acct) {
 		if site.Node != "" {
-			return refuse("account '%s' is not logged in%s.\nA human logs in there once (Handline never touches credentials).", p.Usage.Label(acct), l.onRunner(site.Node))
+			r := refuse("account '%s' is not logged in%s.\nA human logs in there once (Handline never touches credentials).", p.Usage.Label(acct), l.onRunner(site.Node))
+			r.noAccount = true
+			return r
 		}
 		login, _ := p.Accounts.LoginCommand(acct)
-		return refuse("account '%s' is not logged in.\nA human has to do this once (Handline never touches credentials):\n\n  %s\n", p.Usage.Label(acct), login)
+		r := refuse("account '%s' is not logged in.\nA human has to do this once (Handline never touches credentials):\n\n  %s\n", p.Usage.Label(acct), login)
+		r.noAccount = true
+		return r
 	}
 	if w := p.Usage.Wall(acct, agent); w != nil && !force {
 		reset := "None"

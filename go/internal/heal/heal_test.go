@@ -9,6 +9,7 @@ import (
 	"github.com/handline/handline/go/agentctl/verdict"
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/states"
+	"github.com/handline/handline/go/data/states/statestest"
 	"github.com/handline/handline/go/kit/actor"
 	"github.com/handline/handline/go/kit/storetest"
 )
@@ -325,4 +326,26 @@ func TestALongTurnOfToolCallsIsNotHungButASilentOneIs(t *testing.T) {
 func cardUp(q db.Q) bool {
 	row, err := db.GetAgentState(q, "a")
 	return err == nil && row != nil && row.StopKind.String == string(verdict.StuckStuck)
+}
+
+// A stop only an account or a person ends is the stop model's: an undelivered message to an agent stopped on its login gets no step, while
+// one stopped on a start still does.
+func TestAnAgentStoppedOnItsAccountIsNotLadderedForAnUndeliveredMessage(t *testing.T) {
+	for _, c := range []struct {
+		kind verdict.StuckKind
+		want string
+	}{{verdict.StuckLogin, ""}, {verdict.StuckStart, "push"}} {
+		q := openDB(t)
+		now := time.Now().Unix()
+		must(t, statestest.Stalled(q, "a", string(c.kind), "stopped", nil))
+		msg, err := db.AddRequest(q, db.NewRequest{Requester: "b", Target: "a", Body: "hello", Kind: "say"})
+		must(t, err)
+		_, err = q.Exec("UPDATE requests SET ts = ? WHERE id = ?", now-15*60, msg)
+		must(t, err)
+		f := &fakePorts{}
+		must(t, inline(f).Sweep(q, now))
+		if got := strings.Join(f.did, ","); got != c.want {
+			t.Errorf("%s stop: steps %q, want %q", c.kind, got, c.want)
+		}
+	}
 }

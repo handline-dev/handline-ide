@@ -78,6 +78,11 @@ func (h *Healer) stuck(q db.Q, agent string, now int64) (*trouble, error) {
 		return nil, err
 	}
 	closed := row.ClosedAt.Valid && row.ClosedAt.Int64 != 0
+	// A stop only a person or an account ends (login, credits, trust, dialog) is the stop model's: its lift starts the agent and delivers
+	// what waits, and a restart cannot help an agent whose account is gone.
+	if row.State == states.Stalled && verdict.ParseStuckKind(row.StopKind.String).Immediate() {
+		return nil, nil
+	}
 	switch row.State {
 	case states.Running:
 		last, _, err := db.LastActivity(q, agent)
