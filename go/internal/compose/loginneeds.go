@@ -56,7 +56,7 @@ func (p *Parts) expiredLogin(cfg Config, agent string, row *db.AgentState) bool 
 	}
 	if cfg.Nodes != nil {
 		if node := cfg.Nodes.DeviceOf(agent); node != "" {
-			facts := row.StallFacts()
+			facts := row.StopFactsMap()
 			failureID, err := strconv.ParseInt(facts["failure_event"], 10, 64)
 			return facts["login_node"] == node && err == nil && failureID > 0 &&
 				cfg.Nodes.AccountLoginFailed(node, account, facts["login_folder"], failureID)
@@ -69,7 +69,7 @@ func (p *Parts) expiredLogin(cfg Config, agent string, row *db.AgentState) bool 
 func (p *Parts) loginStart(cfg Config, agent string, row *db.AgentState) (required string, eligible bool, err error) {
 	if row != nil {
 		switch {
-		case row.State == states.Stalled && verdict.ParseStuckKind(row.StallKind.String) == verdict.StuckLogin:
+		case row.State == states.Stalled && verdict.ParseStuckKind(row.StopKind.String) == verdict.StuckLogin:
 			required = row.Account.String
 			if !p.expiredLogin(cfg, agent, row) {
 				return "", false, nil

@@ -9,7 +9,7 @@ import (
 
 // personUnstalled clears agent's stall, as agent.unstall does, when a person has written to it (a message, or a comment the daemon
 // forwards) since it stalled: the person writing is the try again. Each request clears at most once, and stalling again moves the cursor
-// past all written before, so three more failures stall it for good; an agent's message or comment never clears it.
+// past all written before, and the stop record keeps its tries; an agent's message or comment never clears it.
 func (t *Tick) personUnstalled(q db.Q, agent string, actions *[]string) bool {
 	key := db.UnstallCursor(agent)
 	seen := must(db.Cursor(q, key))
@@ -26,7 +26,7 @@ func (t *Tick) personUnstalled(q db.Q, agent string, actions *[]string) bool {
 	if by == nil {
 		return false
 	}
-	check(db.ClearStall(q, agent, "cleared by a message from "+who))
+	check(db.RetryNow(q, agent, "cleared by a message from "+who))
 	check(db.SetCursor(q, key, by.ID))
 	must(db.AddEvent(q, agent, "stall_retried", db.KV{K: "by", V: who}, db.KV{K: "request", V: by.ID}))
 	*actions = append(*actions, fmt.Sprintf("%s: STALLED -> QUEUED (a message from %s)", agent, who))

@@ -145,6 +145,7 @@ var layer = map[string]int{
 	"taskboard/msgtest": 2,
 	// L3 model
 	"data/states":             3,
+	"data/states/statestest":  3,
 	"data/asideboard":         3,
 	"data/workrows":           3,
 	"runner":                  3,
@@ -407,7 +408,7 @@ func TestNoDecisionReadsTheWordsOfAStateDetail(t *testing.T) {
 		}
 		for i, ln := range strings.Split(string(src), "\n") {
 			if detailTest.MatchString(ln) {
-				bad = append(bad, fmt.Sprintf("%s:%d tests the words of a detail: keep the fact in a column (stall_kind) and read that", rel, i+1))
+				bad = append(bad, fmt.Sprintf("%s:%d tests the words of a detail: keep the fact in a column (stop_kind) and read that", rel, i+1))
 			}
 		}
 		return nil

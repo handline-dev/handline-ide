@@ -204,7 +204,7 @@ func TestRunnerTurnLoginFailureRecoversInTheSameTerminal(t *testing.T) {
 	put(t, filepath.Join(root, "fail-login"), "", 0o600)
 	waitFor(t, "the login failure to stall the live terminal", func() bool {
 		state, _ := db.GetAgentState(board, "a91")
-		return state != nil && state.State == states.Stalled && state.StallKind.String == "login"
+		return state != nil && state.State == states.Stalled && state.StopKind.String == "login"
 	})
 	// The stop reads the same in the stored agent view the app shows, not only in the row.
 	viewOf := func() (state, status string) {
@@ -274,7 +274,7 @@ func TestRunnerTurnLoginFailureRecoversInTheSameTerminal(t *testing.T) {
 	typeDirectLoginTestPrompt(t, master, term.RunnerHandle(remoteNode, original))
 	waitFor(t, "the direct prompt to stall without a task", func() bool {
 		state, _ := db.GetAgentState(board, "a91")
-		return state != nil && state.State == states.Stalled && state.StallKind.String == "login" && !state.CurrentTask.Valid
+		return state != nil && state.State == states.Stalled && state.StopKind.String == "login" && !state.CurrentTask.Valid
 	})
 	loginAgain("direct")
 	fileAppears("direct-resumed")

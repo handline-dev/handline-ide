@@ -141,14 +141,14 @@ func refusedOn(q db.Q, home, agent, acct string) string {
 func (l loginRecovery) lift(roomFor func(q db.Q, agent, acct string) bool, resume func(db.Q, string) bool) func(db.Q, string, *db.AgentState, *[]string) {
 	accounts := l.accounts
 	return func(q db.Q, agent string, row *db.AgentState, actions *[]string) {
-		if row.State != states.Stalled || verdict.ParseStuckKind(row.StallKind.String) != verdict.StuckLogin {
+		if row.State != states.Stalled || verdict.ParseStuckKind(row.StopKind.String) != verdict.StuckLogin {
 			return
 		}
 		acct, _ := team.CurrentAccount(q, agent)
 		if acct != "" && (stalled(q, accounts, acct) != nil || refusedOn(q, accounts.Home, agent, acct) != "" && !roomFor(q, agent, acct)) {
 			return
 		}
-		facts := row.StallFacts()
+		facts := row.StopFactsMap()
 		failure, failed := l.failure(q, agent, acct)
 		failureID := failure.ID
 		if node := facts["login_node"]; node != "" {
@@ -178,6 +178,9 @@ func (l loginRecovery) lift(roomFor func(q db.Q, agent, acct string) bool, resum
 			acct = "its account"
 		}
 		if err := db.SetAgentState(q, agent, states.Idle, 0, acct+" is usable again; the stall is lifted"); err != nil {
+			return
+		}
+		if _, err := db.Started(q, agent); err != nil { // its login is back and its session runs: the stop is over
 			return
 		}
 		*actions = append(*actions, fmt.Sprintf("%s: STALLED -> IDLE (%s usable again)", agent, acct))

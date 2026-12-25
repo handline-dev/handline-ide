@@ -81,15 +81,6 @@ func TestEveryWriterChangesItsRow(t *testing.T) {
 	if got, _ := NotifiedSession(q, "a"); got != "s9" {
 		t.Fatal(got)
 	}
-	if _, err := CountFailure(q, "a"); err != nil {
-		t.Fatal(err)
-	}
-	if err := ResetFailures(q, "a"); err != nil {
-		t.Fatal(err)
-	}
-	if s, _ := GetAgentState(q, "a"); s.Failures != 0 {
-		t.Fatal(s.Failures)
-	}
 
 	tid := seedTask(t, q, "b", "a")
 	if ok, _ := SetTaskQueued(q, tid, "a"); !ok {

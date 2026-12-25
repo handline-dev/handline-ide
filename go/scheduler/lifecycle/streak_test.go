@@ -1,6 +1,7 @@
 package lifecycle
 
 import (
+	"github.com/handline/handline/go/data/states/statestest"
 	"testing"
 
 	"github.com/handline/handline/go/agentctl/verdict"
@@ -21,14 +22,14 @@ func TestAHandoffFailingWithItsSessionUpStallsAtThree(t *testing.T) {
 	alive := map[string]session.Observed{"a": {TerminalAlive: ptr(true), SessionSeen: true, SessionPID: ptr(7)}}
 	r, _ := newRec(t, alive)
 	ok(t, db.SetTerminal(r.Q, "a", "t1", "/wt"))
-	for i := 1; i <= states.MaxFailures; i++ {
+	for i := 1; i <= verdict.MaxTries; i++ {
 		if _, err := r.Q.Exec("INSERT INTO handoff(id, agent, trigger_kind, step, deadline, state, updated) VALUES(?,'a','context','requested',4000,'in_flight',1)", i); err != nil {
 			t.Fatal(err)
 		}
 		if _, err := r.ExpireHandoffs(); err != nil {
 			t.Fatal(err)
 		}
-		if i < states.MaxFailures {
+		if i < verdict.MaxTries {
 			ok(t, db.SetAgentState(r.Q, "a", states.Idle, 0, "")) // the retry is due
 			var acts []string
 			if err := r.Sweep(&acts); err != nil {
@@ -36,7 +37,7 @@ func TestAHandoffFailingWithItsSessionUpStallsAtThree(t *testing.T) {
 			}
 		}
 	}
-	if row, _ := db.GetAgentState(r.Q, "a"); row.State != states.Stalled || row.Failures != states.MaxFailures {
+	if row, _ := db.GetAgentState(r.Q, "a"); row.State != states.Stalled || row.StopTries != verdict.MaxTries {
 		t.Fatalf("%+v", row)
 	}
 }
@@ -45,14 +46,14 @@ func TestAHandoffFailingWithItsSessionUpStallsAtThree(t *testing.T) {
 func TestALaunchThatAlwaysFailsAfterAGoodRecordStallsAtThree(t *testing.T) {
 	m, _, _ := newManager(t)
 	ok(t, db.SetTerminal(m.Q, "a", "t1", "/wt"))
-	for range states.MaxFailures {
+	for range verdict.MaxTries {
 		ok(t, db.SetClosed(m.Q, "a", "sess-1"))
 		if _, moved := m.moveElsewhere("a", "sess-1", "beta", "a wall"); !moved {
 			t.Fatal("the record was not taken")
 		}
 		m.wakeFailed("a", "sess-1", "no session came up", tookNoRecord, notForeign)
 	}
-	if row, _ := db.GetAgentState(m.Q, "a"); row.State != states.Stalled || row.StallKind.String != string(verdict.StuckWake) {
+	if row, _ := db.GetAgentState(m.Q, "a"); row.State != states.Stalled || row.StopKind.String != string(verdict.StuckWake) {
 		t.Fatalf("%+v", row)
 	}
 }
@@ -71,7 +72,7 @@ func TestAGoodWakeBetweenFailedOnesStillStallsAtThree(t *testing.T) {
 		t.Fatalf("%v %q %v", ok, said, err)
 	}
 	m.wakeFailed("a", "", "no session came up", tookNoRecord, notForeign)
-	if row, _ := db.GetAgentState(m.Q, "a"); row.State != states.Stalled || row.Failures != states.MaxFailures {
+	if row, _ := db.GetAgentState(m.Q, "a"); row.State != states.Stalled || row.StopTries != verdict.MaxTries {
 		t.Fatalf("%+v", row)
 	}
 }
@@ -79,14 +80,14 @@ func TestAGoodWakeBetweenFailedOnesStillStallsAtThree(t *testing.T) {
 // A handoff that times out for an agent stalled already leaves the stall as it is.
 func TestAHandoffTimingOutLeavesAStallAlreadyRaised(t *testing.T) {
 	r, _ := newRec(t, nil)
-	ok(t, db.SetStalled(r.Q, "a", string(verdict.StuckTrust), TrustStall, nil))
+	ok(t, statestest.Stalled(r.Q, "a", string(verdict.StuckTrust), TrustStall, nil))
 	if _, err := r.Q.Exec("INSERT INTO handoff(id, agent, trigger_kind, step, deadline, state, updated) VALUES('h','a','x','requested',4000,'in_flight',1)"); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := r.ExpireHandoffs(); err != nil {
 		t.Fatal(err)
 	}
-	if row, _ := db.GetAgentState(r.Q, "a"); row.State != states.Stalled || row.StallKind.String != string(verdict.StuckTrust) {
+	if row, _ := db.GetAgentState(r.Q, "a"); row.State != states.Stalled || row.StopKind.String != string(verdict.StuckTrust) {
 		t.Fatalf("%+v", row)
 	}
 }

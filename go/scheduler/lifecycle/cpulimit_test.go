@@ -79,7 +79,7 @@ func TestAWakeThatStartsNothingGivesItsMessageBack(t *testing.T) {
 	}
 	var failed int
 	_ = m.Q.QueryRow("SELECT COUNT(*) FROM events WHERE agent = 'a' AND kind = 'wake_failed'").Scan(&failed)
-	if row, _ := db.GetAgentState(m.Q, "a"); failed != 0 || row.Failures != 0 {
+	if row, _ := db.GetAgentState(m.Q, "a"); failed != 0 || row.StopTries != 0 {
 		t.Fatalf("a hold counted as failed: %d, %+v", failed, row)
 	}
 	sp.refuse = func(string) string { return "the terminal did not open" }

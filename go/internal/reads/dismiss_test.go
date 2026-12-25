@@ -98,7 +98,7 @@ func TestExistingBillingDismissalStillMatchesAnAccountWithNoRoom(t *testing.T) {
 	e := testEnv(t)
 	addAgent(t, e, "worker", "")
 	run(t, e, "INSERT INTO accounts(name, owner, created_at, folder) VALUES('alpha', 'p1', 0, 'alpha')")
-	run(t, e, "INSERT INTO agent_state(agent, state, updated, account, terminal, stall_kind) VALUES(?, 'STALLED', 1, 'alpha', 'pane', 'login')",
+	run(t, e, "INSERT INTO agent_state(agent, state, updated, account, terminal, stop_kind) VALUES(?, 'STALLED', 1, 'alpha', 'pane', 'login')",
 		teamtest.Key(t, e.Home, "worker"))
 	if err := db.SetNoRoom(e.DB, "alpha", db.NoRoom{Since: 110, Kind: "login", Room: "no other account"}); err != nil {
 		t.Fatal(err)

@@ -3,6 +3,7 @@ package hooks
 import (
 	"database/sql"
 	"encoding/json"
+	"github.com/handline/handline/go/agentctl/verdict"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -508,22 +509,30 @@ func TestATurnEndedOnAnErrorLeavesTheAgentIdleAndSettled(t *testing.T) {
 	}
 }
 
-// Only a turn that ended with Stop ends the failure streak: a turn that ended on an error or a session that ended is no proof it works.
-func TestOnlyAStopEndsTheFailureStreak(t *testing.T) {
+// Only the bound session's SessionStart, UserPromptSubmit and Stop end the stop record, its tries too: a turn that ended on an error, a
+// session that ended and a subagent's Stop are no proof the agent runs.
+func TestOnlyASessionThatRunsEndsTheStopRecord(t *testing.T) {
 	h := testRecorder(t)
 	now := time.Now().Unix()
 	for i, c := range []struct {
-		kind string
-		want int64
-	}{{"StopFailure", 1}, {"SessionEnd", 2}, {"Stop", 0}} {
-		if _, err := db.CountFailure(h.DB, "w"); err != nil {
+		kind  string
+		raw   map[string]any
+		ended bool
+	}{{"StopFailure", nil, false}, {"SessionEnd", nil, false}, {"SubagentStop", nil, false}, {"Stop", map[string]any{"agent_id": "sub"}, false},
+		{"Stop", nil, true}, {"UserPromptSubmit", nil, true}, {"SessionStart", nil, true}} {
+		if _, _, err := db.Stop(h.DB, "w", db.Cause{Kind: verdict.StuckStart, What: "starts failed", Why: "no"}); err != nil {
 			t.Fatal(err)
 		}
-		if err := Apply(h.DB, h.Home, "w", c.kind, map[string]any{}, strconv.Itoa(i), now+int64(i)); err != nil {
+		raw := map[string]any{}
+		for k, v := range c.raw {
+			raw[k] = v
+		}
+		if err := Apply(h.DB, h.Home, "w", c.kind, raw, strconv.Itoa(i), now+int64(i)); err != nil {
 			t.Fatal(err)
 		}
-		if row, _ := db.GetAgentState(h.DB, "w"); row.Failures != c.want {
-			t.Fatalf("%s: streak %d, want %d", c.kind, row.Failures, c.want)
+		row, _ := db.GetAgentState(h.DB, "w")
+		if ended := !row.StopKind.Valid && row.StopTries == 0; ended != c.ended {
+			t.Fatalf("%s %v: ended %v, want %v (tries %d)", c.kind, c.raw, ended, c.ended, row.StopTries)
 		}
 	}
 }

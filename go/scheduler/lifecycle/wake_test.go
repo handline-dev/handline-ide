@@ -2,6 +2,7 @@ package lifecycle
 
 import (
 	"errors"
+	"github.com/handline/handline/go/agentctl/verdict"
 	"os"
 	"path/filepath"
 	"slices"
@@ -27,12 +28,12 @@ func TestStartForWorkHeldByNoMachineOnIsNoFailedStart(t *testing.T) {
 	m.Spawn.(*fakeSpawn).said = pause.MachineHeld("Mac mini is set to Off")
 	m.Agents = fakeAgents{repo: "/repo"}
 	sayTo(t, m.Q, "a", "x")
-	for range states.MaxFailures + 1 {
+	for range verdict.MaxTries + 1 {
 		if said, err := m.StartForWork("a"); err != nil || !strings.HasPrefix(said, "a: waits - "+pause.MachineHeld("Mac mini is set to Off")) {
 			t.Fatalf("%q %v", said, err)
 		}
 	}
-	if row, _ := db.GetAgentState(m.Q, "a"); row != nil && (row.Failures != 0 || row.State == states.Stalled) {
+	if row, _ := db.GetAgentState(m.Q, "a"); row != nil && (row.StopTries != 0 || row.State == states.Stalled) {
 		t.Fatalf("%+v", row)
 	}
 }
@@ -59,7 +60,7 @@ func TestStartForWorkNeedsARepoARoomAndCountsFailuresUntilItStalls(t *testing.T)
 	}
 	m.StartForWork("a")
 	row, _ := db.GetAgentState(m.Q, "a")
-	if row.State != states.Stalled || row.Failures != states.MaxFailures {
+	if row.State != states.Stalled || row.StopTries != verdict.MaxTries {
 		t.Fatalf("three failed starts stall it: %+v", row)
 	}
 	if said, _ := m.StartForWork("a"); !strings.Contains(said, "not started again - 3 attempts have failed") {
@@ -128,31 +129,30 @@ func TestStartForWorkThatCannotTryTheStartIsNotCountedAgainstTheAgent(t *testing
 	m.Agents = fakeAgents{repo: "/repo"}
 	sayTo(t, m.Q, "a", "x")
 	m.Spawn.(*fakeSpawn).err = syscall.EMFILE
-	for i := 0; i < states.MaxFailures+1; i++ {
+	for i := 0; i < verdict.MaxTries+1; i++ {
 		if _, err := m.StartForWork("a"); !errors.Is(err, syscall.EMFILE) {
 			t.Fatalf("the shortage is returned: %v", err)
 		}
 	}
 	row, _ := db.GetAgentState(m.Q, "a")
-	if row != nil && (row.State == states.Stalled || row.Failures != 0) {
+	if row != nil && (row.State == states.Stalled || row.StopTries != 0) {
 		t.Fatalf("a descriptor shortage must not count or stall: %+v", row)
 	}
 }
 
-func TestAFreshStartLeavesTheStreakToItsTurn(t *testing.T) {
+// A start only spawns: the stop record's tries end when a session is seen running (db.Started), not when the spawn returned.
+func TestAFreshStartLeavesTheTriesToTheSessionSeen(t *testing.T) {
 	m, _, _ := newManager(t)
 	sp := m.Spawn.(*fakeSpawn)
 	m.Agents = fakeAgents{repo: "/repo"}
 	sayTo(t, m.Q, "a", "x")
-	for i := 0; i < states.MaxFailures; i++ {
-		countFailures(t, m.Q, 1)
-	}
+	countFailures(t, m.Q, verdict.MaxTries-1)
 	sp.ok = true
 	if said, _ := m.StartForWork("a"); !strings.HasPrefix(said, "a: started for work waiting") {
 		t.Fatalf("%q", said)
 	}
-	if row, _ := db.GetAgentState(m.Q, "a"); row.Failures != states.MaxFailures {
-		t.Fatalf("a start ended the streak: %+v", row)
+	if row, _ := db.GetAgentState(m.Q, "a"); row.StopTries != verdict.MaxTries-1 {
+		t.Fatalf("a start that only spawned ended the stop: %+v", row)
 	}
 }
 
@@ -891,7 +891,7 @@ func TestASlowStartOpensOneTerminalWhoeverElseAsksMeanwhile(t *testing.T) {
 		t.Fatalf("a start after the first opened its terminal: %q", said)
 	}
 	row, _ := db.GetAgentState(m.Q, "a")
-	if len(sp.opened) != 1 || row.State == states.Stalled || row.Failures != 1 {
+	if len(sp.opened) != 1 || row.State == states.Stalled || row.StopTries != 1 {
 		t.Fatalf("one terminal and no stall: %v %+v", sp.opened, row)
 	}
 }
@@ -925,8 +925,8 @@ func TestTheLoadHoldsTheDaemonsOwnStartsButNotAPersons(t *testing.T) {
 	if ok, said, _ := m.WakeAgent("b", WakeOpts{}); ok || !strings.Contains(said, "held: machine load") {
 		t.Fatalf("the daemon's wake went past the load: %v %q", ok, said)
 	}
-	if row, _ := db.GetAgentState(m.Q, "b"); row.Failures != 0 {
-		t.Fatalf("a held wake counted as a failure: %d", row.Failures)
+	if row, _ := db.GetAgentState(m.Q, "b"); row.StopTries != 0 {
+		t.Fatalf("a held wake counted as a failure: %d", row.StopTries)
 	}
 	for _, o := range []WakeOpts{{Person: true}, {Force: true}} {
 		if _, said, _ := m.WakeAgent("b", o); strings.Contains(said, "held: machine load") {
@@ -1197,7 +1197,7 @@ func TestAWakeHeldByNoMachineOnDropsItsSlot(t *testing.T) {
 	var dropped, failed int
 	_ = m.Q.QueryRow("SELECT COUNT(*) FILTER (WHERE kind = 'wake_dropped'), COUNT(*) FILTER (WHERE kind = 'wake_failed') FROM events WHERE agent = 'a'").
 		Scan(&dropped, &failed)
-	if row, _ := db.GetAgentState(m.Q, "a"); dropped != 1 || failed != 0 || row.Failures != 0 {
+	if row, _ := db.GetAgentState(m.Q, "a"); dropped != 1 || failed != 0 || row.StopTries != 0 {
 		t.Fatalf("dropped %d, failed %d, %+v", dropped, failed, row)
 	}
 }
@@ -1215,14 +1215,14 @@ func TestAWakeRefusedForCPULoadWaits(t *testing.T) {
 	sp.said = busy
 	_ = db.SetTerminal(m.Q, "a", "", "/wt")
 	_ = db.SetClosed(m.Q, "a", "sess-1")
-	for i := range states.MaxFailures + 1 {
+	for i := range verdict.MaxTries + 1 {
 		if ok, said, _ := m.wake("a", WakeOpts{Force: true, Person: true}); ok || said != busy || len(sp.startedIn) != i+1 || len(passed) != i+1 {
 			t.Fatalf("%v %q, starts %d, passed %d", ok, said, len(sp.startedIn), len(passed))
 		}
 	}
 	var failed int
 	_ = m.Q.QueryRow("SELECT COUNT(*) FROM events WHERE agent = 'a' AND kind = 'wake_failed'").Scan(&failed)
-	if row, _ := db.GetAgentState(m.Q, "a"); failed != 0 || row.Failures != 0 || row.State == states.Stalled {
+	if row, _ := db.GetAgentState(m.Q, "a"); failed != 0 || row.StopTries != 0 || row.State == states.Stalled {
 		t.Fatalf("failed %d, %+v", failed, row)
 	}
 	n := len(passed)
@@ -1427,7 +1427,7 @@ func TestHoldsIsTheStartsDecisionAndAMachineHoldsAFoundersMessage(t *testing.T) 
 func countFailures(t *testing.T, q db.Q, n int) {
 	t.Helper()
 	for range n {
-		if _, err := db.CountFailure(q, "a"); err != nil {
+		if _, _, err := db.Stop(q, "a", db.Cause{Kind: verdict.StuckWake, What: WakeStall, Why: "no session"}); err != nil {
 			t.Fatal(err)
 		}
 	}

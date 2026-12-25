@@ -185,7 +185,7 @@ func (m *Manager) whereToLook(agent string) string {
 const StartCause = "start"
 
 // StartForWork gives an agent somewhere to run, because work is waiting for it. Counted against the same streak a failed wake is: a repo
-// that will never check out would otherwise be retried every tick for ever. At states.MaxFailures it stalls and says so.
+// that will never check out would otherwise be retried every tick for ever. At verdict.MaxTries it stalls and says so.
 func (m *Manager) StartForWork(agent string) (said string, err error) {
 	defer catch(&err)
 	row := must(db.GetAgentState(m.Q, agent))
@@ -227,8 +227,8 @@ func (m *Manager) StartForWork(agent string) (said string, err error) {
 	if row = must(db.GetAgentState(m.Q, agent)); m.hasSession(row) || m.ResumableWithoutTerminal(row) {
 		return addr.Ref(agent) + ": started already - not starting twice", nil
 	}
-	if row != nil && row.State == states.Stalled && row.Failures >= states.MaxFailures {
-		return fmt.Sprintf("%s: not started again - %d attempts have failed", addr.Ref(agent), row.Failures), nil
+	if row != nil && row.State == states.Stalled && row.StopTries >= verdict.MaxTries {
+		return fmt.Sprintf("%s: not started again - %d attempts have failed", addr.Ref(agent), row.StopTries), nil
 	}
 	// Its own worktree, with its branch checked out (Desks). Without a pool: the worktree its row records while it is there, else
 	// a spawn, which says why it cannot start.
@@ -274,8 +274,8 @@ func (m *Manager) StartForWork(agent string) (said string, err error) {
 		return fmt.Sprintf("%s: started for work waiting - %s", addr.Ref(agent), first), nil
 	}
 	m.Log("  %s: could not start for waiting work: %s", agent, first)
-	if n, stalled := must2(states.Fail(m.Q, agent, verdict.StuckStart, StartStall, first)); stalled {
-		m.Log("  %s: STALLED after %d failed starts", agent, n)
+	if stopped, raised := m.stop(agent, db.Cause{Kind: verdict.StuckStart, What: StartStall, Why: first}); raised {
+		m.Log("  %s: STALLED after %d failed starts", agent, stopped.StopTries)
 		if m.OnStartStall != nil {
 			m.OnStartStall(m.Q, agent, first)
 		}
@@ -559,7 +559,7 @@ func (m *Manager) moveElsewhere(agent, session, to, why string) (kept string, mo
 	if len(missing) > 0 {
 		gap := "could not read " + strings.Join(missing, ", ")
 		check(db.AdvanceHandoff(m.Q, hid, "released", "degraded", clip300(gap)))
-		_ = must(db.CountFailure(m.Q, agent))
+		m.stop(agent, db.Cause{Kind: verdict.StuckHandoff, What: HandoffStall, Why: gap})
 		m.Log("  %s: handoff degraded (%s); keeping the resume id", agent, gap)
 		must(db.AddEvent(m.Q, agent, usage.HoldDroppedKind, db.KV{K: "why", V: gap}))
 		return "", false
@@ -972,8 +972,8 @@ func (m *Manager) wakeFailed(agent, session, why string, took, foreign bool) str
 	// Work arriving retries the wake every tick, so a launch that will never work is a loop that never ends and never says so.
 	// Launches that started nothing are not the wall - that was turned away above - and not a resume that can be dropped, which the
 	// fallback above already did. Stalled, it waits for a human, or for the sweep to see a session after all.
-	if n, stalled := must2(states.Fail(m.Q, agent, verdict.StuckWake, WakeStall, why)); stalled {
-		m.Log("  %s: STALLED after %d failed wakes", agent, n)
+	if stopped, raised := m.stop(agent, db.Cause{Kind: verdict.StuckWake, What: WakeStall, Why: why}); raised {
+		m.Log("  %s: STALLED after %d failed wakes", agent, stopped.StopTries)
 	}
 	return why
 }

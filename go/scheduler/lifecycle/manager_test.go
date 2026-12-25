@@ -2,6 +2,7 @@ package lifecycle
 
 import (
 	"fmt"
+	"github.com/handline/handline/go/agentctl/verdict"
 	"math"
 	"os"
 	"path/filepath"
@@ -342,7 +343,7 @@ func TestAClosedAgentIsWokenByResumingItsSessionAndTheStreakWaitsForItsTurn(t *t
 		t.Fatalf("%v", tm.relaunched)
 	}
 	row, _ := db.GetAgentState(m.Q, "a")
-	if isClosed(row) || row.Failures != 2 {
+	if isClosed(row) || row.StopTries != 2 {
 		t.Fatalf("%+v", row)
 	}
 	if _, ok, _ := db.LastEventID(m.Q, "a", "wake"); !ok {
@@ -396,7 +397,7 @@ func TestThreeWakesThatStartNothingStallTheAgent(t *testing.T) {
 	db.SetTerminal(m.Q, "a", "t1", "/wt")
 	db.SetClosed(m.Q, "a", "sess-1")
 	db.AddEvent(m.Q, "a", "Stop")
-	for i := 0; i < states.MaxFailures; i++ {
+	for i := 0; i < verdict.MaxTries; i++ {
 		if ok, _, err := m.WakeAgent("a", WakeOpts{Force: true}); ok || err != nil {
 			t.Fatalf("round %d: %v %v", i, ok, err)
 		}
@@ -485,10 +486,10 @@ func TestARestartOwedIsFinishedByTheNextWakeAndBacksOff(t *testing.T) {
 	db.AddEvent(m.Q, "a", "wake_failed", db.KV{K: "why", V: "boom"})
 	countFailures(t, m.Q, 1)
 	row, _ = db.GetAgentState(m.Q, "a")
-	if w, _ := m.RestartRetryWait("a", row, m.now()); w <= 0 || w > WakeBackoffS[0] {
+	if w, _ := m.RestartRetryWait("a", row, m.now()); w <= 0 || w > int64(verdict.StuckWake.RetryAfter(1).Seconds()) {
 		t.Fatalf("wait %d", w)
 	}
-	if note, _ := m.RestartRetryNote("a", row); note != "down, retry 2/3: boom" {
+	if note, _ := m.RestartRetryNote("a", row); note != "Retrying (1/3): no session" {
 		t.Fatalf("%q", note)
 	}
 	db.AddEvent(m.Q, "a", "wake")

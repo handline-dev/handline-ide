@@ -77,7 +77,7 @@ func (p *Parts) needsYou() func(agent string) *agentview.NeedsYou {
 		// The daemon's own record of an agent waiting on a person: a start-up dialog it will not answer, a dialog it cannot get past, an
 		// agent it could not heal. One card for the event, and it goes when the dialog closes or the trouble does. A closed agent has it
 		// too: its starts for waiting work are what failed.
-		if row.State == states.Stalled {
+		if row.StopNeeded() {
 			if n := stallNeed(q, row, agentVendor(agent), p.accountLabel); n != nil {
 				return n
 			}
@@ -179,22 +179,22 @@ func answeredAt(q db.Q, agent string) int64 {
 // stalled row's detail, so the two paths that raise a dialog stall (the launch's and the sender's) say the same thing. nil for a stall it has no card for.
 func stallNeed(q db.Q, row *db.AgentState, vendor string, label func(acct string) string) *agentview.NeedsYou {
 	need := func(kind, title, text string) *agentview.NeedsYou {
-		return &agentview.NeedsYou{Kind: kind, Source: "daemon", Since: row.Updated, Title: title, Text: text}
+		return &agentview.NeedsYou{Kind: kind, Source: "daemon", Since: row.StopSince.Int64, Title: title, Text: text}
 	}
 	// A start that failed says so in plain words; the launcher's own reason goes beside it, for a Details fold.
 	failed := func(kind, title string) *agentview.NeedsYou {
-		why := row.StallFacts()["why"]
+		why := row.StopFactsMap()["why"]
 		n := need(kind, title, startFailedText(q, why))
 		n.Detail = why
 		return n
 	}
-	facts := row.StallFacts()
+	facts := row.StopFactsMap()
 	tool := "The agent tool"
 	account, _ := cli.Lookup(vendor)
 	if models, ok := account.(cli.ModelLister); ok {
 		tool = models.Title()
 	}
-	switch verdict.ParseStuckKind(row.StallKind.String) {
+	switch verdict.ParseStuckKind(row.StopKind.String) {
 	case verdict.StuckTrust:
 		folder := facts["folder"]
 		if folder == "" {
@@ -244,7 +244,7 @@ func startFailedText(q db.Q, why string) string {
 		}
 	}
 	switch {
-	case strings.Contains(why, "is not linked to this main computer"), strings.Contains(why, "is not linked to this master"): // the second: a stall kept from before the wording changed
+	case strings.Contains(why, "is not linked to this main computer"):
 		return fmt.Sprintf("Could not start: %s is offline.", machine)
 	case strings.Contains(why, "no server running"), strings.Contains(why, "is not alive"):
 		return "Could not start: its terminal is gone."

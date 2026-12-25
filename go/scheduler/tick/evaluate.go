@@ -190,12 +190,11 @@ func (t *Tick) handOff(agent string, trig Trigger, dest string, actions *[]strin
 	}
 	*actions = append(*actions, fmt.Sprintf("%s: handoff (%s)%s", agent, trig.Kind, suffix))
 
-	// 8.6: raise to the founder only after repeated automatic recovery failed. A handoff that went well is no failure to stall on.
-	if !ok {
-		if n, stalled := must2(states.StallIfDue(q, agent, "", "failures in a row", "the last a handoff that degraded")); stalled {
-			*actions = append(*actions, fmt.Sprintf("%s: STALLED after %d failures", agent, n))
-			t.logf("  %s: STALLED - needs a human", agent)
-		}
+	// 8.6: raise to the founder only after repeated automatic recovery failed. A handoff that went well is no failure to stall on; the
+	// failure that did not clear was written as a try of the agent's stop (Mover.park), which stalls it at the third.
+	if row := must(db.GetAgentState(q, agent)); !ok && row != nil && row.State == states.Stalled {
+		*actions = append(*actions, fmt.Sprintf("%s: STALLED after %d failures", agent, row.StopTries))
+		t.logf("  %s: STALLED - needs a human", agent)
 	}
 	// A handoff parks the agent with its wake already due: start the new session now, not at the next poll.
 	if fresh := must(db.GetAgentState(q, agent)); fresh != nil && fresh.State == states.Parked && fresh.WakeAt.Valid &&

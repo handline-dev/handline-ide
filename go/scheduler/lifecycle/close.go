@@ -4,6 +4,7 @@ import (
 	"fmt"
 
 	"github.com/handline/handline/go/agentctl/term"
+	"github.com/handline/handline/go/agentctl/verdict"
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/states"
 	"github.com/handline/handline/go/kit/addr"
@@ -462,44 +463,35 @@ func must3[A, B, C any](a A, b B, c C, err error) (A, B, C) {
 	return a, b, c
 }
 
-// RestartRetryWait is the seconds before the next try of a restart owed, after wakes that failed: 0 when none has.
+// RestartRetryWait is the seconds before the next try of a restart owed, as its stop record's backoff says: 0 when it has none or the
+// try is due.
 func (m *Manager) RestartRetryWait(agent string, row *db.AgentState, now int64) (wait int64, err error) {
-	defer catch(&err)
-	if row == nil || row.Failures == 0 {
+	if row == nil || !row.StopKind.Valid || !row.StopRetryAt.Valid {
 		return 0, nil
 	}
-	last, ok := must2(db.LastEventTS(m.Q, agent, "wake_failed"))
-	if !ok {
-		return 0, nil
-	}
-	i := int(row.Failures)
-	if i > len(WakeBackoffS) {
-		i = len(WakeBackoffS)
-	}
-	return max(0, last+WakeBackoffS[i-1]-now), nil
+	return max(0, row.StopRetryAt.Int64-now), nil
 }
 
-// RestartRetryNote is what a screen says beside a closed agent whose restart is owed: that it is under way, or that it is down, why, and
-// which try is next. "" when no restart is owed.
+// RestartRetryNote is what a screen says beside an agent that is not running and is being started again: that a restart is under way, or
+// that it is retrying after a try that failed, why, and which try it is. "" when it has neither. A stop that asks for a person has its card
+// instead.
 func (m *Manager) RestartRetryNote(agent string, row *db.AgentState) (note string, err error) {
 	defer catch(&err)
-	if m.restartOwed(agent, row) == nil {
+	if row == nil {
 		return "", nil
 	}
-	failed := row.Failures
-	id, payload, ok := must3(db.LastEvent(m.Q, agent, "wake_failed"))
-	owedID, _ := must2(db.LastEventID(m.Q, agent, RestartOwedKind))
-	if !ok || id < owedID {
+	retrying := stoppedAs(row, verdict.StuckStart) || stoppedAs(row, verdict.StuckWake)
+	if retrying && !row.StopNeeded() {
+		why := row.StopFactsMap()["why"]
+		if why == "" {
+			why = "it did not start"
+		}
+		return fmt.Sprintf("Retrying (%d/%d): %s", row.StopTries, verdict.MaxTries, why), nil
+	}
+	if m.restartOwed(agent, row) != nil {
 		return "restarting", nil
 	}
-	why, _ := payload["why"].(string)
-	if why == "" {
-		why = "it did not start"
-	}
-	if failed != 0 {
-		return fmt.Sprintf("down, retry %d/%d: %s", min(failed+1, states.MaxFailures), states.MaxFailures, why), nil
-	}
-	return fmt.Sprintf("down: %s, retrying", why), nil
+	return "", nil
 }
 
 // Compact is session.compact: the handoff a full context runs, asked for by a person. It writes the ask and returns; the tick fires it

@@ -1,6 +1,7 @@
 package tick
 
 import (
+	"github.com/handline/handline/go/data/states/statestest"
 	"testing"
 
 	"github.com/handline/handline/go/data/db"
@@ -9,7 +10,7 @@ import (
 
 func stalled(t *testing.T, tk *Tick, agent string) {
 	t.Helper()
-	if err := db.SetStalled(tk.Q, agent, "start", "3 starts failed", nil); err != nil {
+	if err := statestest.Stalled(tk.Q, agent, "start", "3 starts failed", nil); err != nil {
 		t.Fatal(err)
 	}
 }

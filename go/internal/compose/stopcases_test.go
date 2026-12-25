@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"github.com/handline/handline/go/agentctl/verdict"
+	"github.com/handline/handline/go/data/states/statestest"
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/internal/heal"
 	"github.com/handline/handline/go/internal/hooks"
@@ -121,7 +122,7 @@ func viewMap(t *testing.T, raw string) map[string]any {
 }
 
 func (s snap) String() string {
-	return fmt.Sprintf("state %s kind %q tries %d card %q stored card %q status %q", s.row.State, s.row.StallKind.String, s.row.Failures, s.card(), s.storedCard(), s.status)
+	return fmt.Sprintf("state %s kind %q tries %d card %q stored card %q status %q", s.row.State, s.row.StopKind.String, s.row.StopTries, s.card(), s.storedCard(), s.status)
 }
 
 func (s snap) card() string {
@@ -174,7 +175,7 @@ func TestStopCase1AStartFailsThenTheNextSucceeds(t *testing.T) {
 	r := newStopRig(t)
 	r.failStarts(1, "launcher said no")
 	s := r.look()
-	if s.row.Failures != 1 || s.row.State == states.Stalled || s.card() != "" || s.storedCard() != "" {
+	if s.row.StopTries != 1 || s.row.State == states.Stalled || s.card() != "" || s.storedCard() != "" {
 		t.Fatalf("one failed start is a try, not a card: %v", s)
 	}
 	r.spawn.ok = true
@@ -194,15 +195,15 @@ func TestStopCase1TheTriesEndWithTheStartThatWorked(t *testing.T) {
 	r.spawn.ok = true
 	r.start()
 	r.up()
-	if s := r.look(); s.row.Failures != 0 {
-		t.Fatalf("tries left after the start: %d", s.row.Failures)
+	if s := r.look(); s.row.StopTries != 0 {
+		t.Fatalf("tries left after the start: %d", s.row.StopTries)
 	}
 }
 
 // stalled is three failed starts: the card says the start failed, with the launcher's reason beside it.
 func (r *stopRig) stalled(why string) {
 	r.t.Helper()
-	r.failStarts(states.MaxFailures, why)
+	r.failStarts(verdict.MaxTries, why)
 	s := r.look()
 	if s.row.State != states.Stalled || s.card() != "start_failed" || s.storedCard() != "start_failed" || s.need.Detail != why {
 		r.t.Fatalf("three failed starts stall it with a card: %v", s)
@@ -215,7 +216,7 @@ func (r *stopRig) stalled(why string) {
 // byHand is what a person's restart does first: the stall is cleared as agent.unstall clears it.
 func (r *stopRig) byHand() {
 	r.t.Helper()
-	if err := db.ClearStall(r.p.db, r.agent, "cleared by a human"); err != nil {
+	if err := db.RetryNow(r.p.db, r.agent, "cleared by a human"); err != nil {
 		r.t.Fatal(err)
 	}
 }
@@ -228,7 +229,7 @@ func TestStopCase2ARestartByHandThatStartsEndsTheCard(t *testing.T) {
 	r.spawn.ok = true
 	r.start()
 	r.up()
-	if s := r.look(); s.row.State == states.Stalled || s.card() != "" || s.storedCard() != "" || s.row.StallKind.Valid {
+	if s := r.look(); s.row.State == states.Stalled || s.card() != "" || s.storedCard() != "" || s.row.StopKind.Valid {
 		t.Fatalf("%v", s)
 	}
 }
@@ -242,7 +243,7 @@ func TestStopCase2bARestartByHandThatFailsKeepsTheCardWithTheNewestReason(t *tes
 	r.byHand()
 	r.failStarts(1, "launcher said no again")
 	s := r.look()
-	if s.row.Failures != states.MaxFailures+1 || s.card() != "start_failed" || s.need.Detail != "launcher said no again" || s.storedCard() != "start_failed" {
+	if s.row.StopTries != verdict.MaxTries+1 || s.card() != "start_failed" || s.need.Detail != "launcher said no again" || s.storedCard() != "start_failed" {
 		t.Fatalf("%v", s)
 	}
 }
@@ -256,7 +257,7 @@ func TestStopCase3AMachineThatComesBackStartsTheAgentAgain(t *testing.T) {
 	if _, err := db.AddRequest(r.p.db, db.NewRequest{Requester: "p1", Target: r.agent, Body: "hello", Kind: "ask"}); err != nil {
 		t.Fatal(err)
 	}
-	r.failStarts(states.MaxFailures, "node 3a4b5c6d7e8f is not linked to this main computer")
+	r.failStarts(verdict.MaxTries, "node 3a4b5c6d7e8f is not linked to this main computer")
 	s := r.look()
 	if s.card() != "start_failed" || s.need.Text != "Could not start: its machine is offline." || s.storedCard() != "start_failed" {
 		t.Fatalf("while it is offline: %v", s)
@@ -286,10 +287,10 @@ func loggedOutRig(t *testing.T) *stopRig {
 	if _, err := (team.Accounts{Home: r.p.home}).StallAccount("a1", "authentication_failed", "turn failed", time.Now().Add(-time.Minute)); err != nil {
 		t.Fatal(err)
 	}
-	if err := db.SetStalled(r.p.db, r.agent, string(verdict.StuckLogin), "log in, or wake it, in the app's AI accounts page", nil); err != nil {
+	if err := statestest.Stalled(r.p.db, r.agent, string(verdict.StuckLogin), "log in, or wake it, in the app's AI accounts page", nil); err != nil {
 		t.Fatal(err)
 	}
-	if s := r.look(); s.row.State != states.Stalled || s.row.StallKind.String != string(verdict.StuckLogin) {
+	if s := r.look(); s.row.State != states.Stalled || s.row.StopKind.String != string(verdict.StuckLogin) {
 		t.Fatalf("the login is out: %v", s)
 	}
 	return r
@@ -378,8 +379,8 @@ func TestStopCase7FailuresAfterALiftCountFromOne(t *testing.T) {
 	}
 	r.sessionEnds() // and it went again
 	r.failStarts(1, "launcher said no")
-	if s := r.look(); s.row.Failures != 1 || s.card() != "" || s.storedCard() != "" {
-		t.Fatalf("one failure after a lift is the first try: failures %d card %q", s.row.Failures, s.card())
+	if s := r.look(); s.row.StopTries != 1 || s.card() != "" || s.storedCard() != "" {
+		t.Fatalf("one failure after a lift is the first try: failures %d card %q", s.row.StopTries, s.card())
 	}
 }
 
@@ -449,7 +450,7 @@ func TestStopCase10APersonAnsweringTheDialogEndsTheCard(t *testing.T) {
 		t.Run(string(kind), func(t *testing.T) {
 			r := newStopRig(t)
 			r.up()
-			if err := db.SetStalled(r.p.db, r.agent, string(kind), "waiting on a person", facts); err != nil {
+			if err := statestest.Stalled(r.p.db, r.agent, string(kind), "waiting on a person", facts); err != nil {
 				t.Fatal(err)
 			}
 			if s := r.look(); s.card() != string(kind) || s.storedCard() != string(kind) {
@@ -469,7 +470,7 @@ func TestStopCase11TheStoredViewFollowsEachStopAtOnce(t *testing.T) {
 	t.Skip("unskipped by the build that gives each agent one stop record, written by one function and ended only by a start")
 	r := newStopRig(t)
 	r.look() // the view the app holds before the stop
-	r.failStarts(states.MaxFailures, "launcher said no")
+	r.failStarts(verdict.MaxTries, "launcher said no")
 	if s := r.read(); s.storedCard() != "start_failed" {
 		t.Fatalf("the stop is not in the stored view yet: %v", s)
 	}

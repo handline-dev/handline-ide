@@ -134,7 +134,7 @@ func TestAWaitFileDoesNotOutliveItsSession(t *testing.T) {
 		t.Fatal("a running row at its prompt")
 	}
 	d.Exec("DELETE FROM agent_state")
-	d.Exec("INSERT INTO agent_state(agent, state, updated, closed_at, stall_kind) VALUES('worker', 'STALLED', 1, 2000, 'start')")
+	_, _ = d.Exec("INSERT INTO agent_state(agent, state, updated, closed_at, stop_kind, stop_tries) VALUES('worker', 'STALLED', 1, 2000, 'start', 3)")
 	if n := needs("worker"); n == nil || n.Kind != "start_failed" {
 		t.Fatalf("a closed agent whose starts for waiting work failed has the stall card: %+v", n)
 	}
@@ -278,7 +278,7 @@ func TestADialogStallAndAnUnhealedAgentAreOneCardEachAndGoWhenTheirCauseDoes(t *
 			b, _ := json.Marshal(map[string]string{args[0]: args[1]})
 			js = string(b)
 		}
-		if _, err := d.Exec("UPDATE agent_state SET state = ?, stall_kind = NULLIF(?, ''), detail = ?, stall_args = ?, updated = 1700 WHERE agent = 'worker'", state, kind, detail, js); err != nil {
+		if _, err := d.Exec("UPDATE agent_state SET state = ?, stop_kind = NULLIF(?, ''), detail = ?, stop_facts = ?, stop_since = 1700, stop_tries = 3, updated = 1700 WHERE agent = 'worker'", state, kind, detail, js); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -295,8 +295,8 @@ func TestADialogStallAndAnUnhealedAgentAreOneCardEachAndGoWhenTheirCauseDoes(t *
 	if n := needs("worker"); n != nil {
 		t.Fatalf("an expired login has its own warning, not this card: %+v", n)
 	}
-	if _, err := d.Exec(`UPDATE agent_state SET state = 'STALLED', stall_kind = 'login', detail = 'cannot run fable without usage credits on acct', ` +
-		`stall_args = '{"cause":"credits","model":"fable","account":"acct","why":"no account can take one more agent"}', updated = 1700 WHERE agent = 'worker'`); err != nil {
+	if _, err := d.Exec(`UPDATE agent_state SET state = 'STALLED', stop_kind = 'login', detail = 'cannot run fable without usage credits on acct', ` +
+		`stop_facts = '{"cause":"credits","model":"fable","account":"acct","why":"no account can take one more agent"}', updated = 1700 WHERE agent = 'worker'`); err != nil {
 		t.Fatal(err)
 	}
 	if n := needs("worker"); n == nil || n.Kind != "credits" || n.Source != "daemon" || n.Title != "Its model can't run on any account" ||
@@ -319,7 +319,6 @@ func TestADialogStallAndAnUnhealedAgentAreOneCardEachAndGoWhenTheirCauseDoes(t *
 		"could not type into %1: no server running on /private/tmp/tmux-501/handline-85e06073":                              "Could not start: its terminal is gone.",
 		"the terminal did not open":                                 "Could not start: the terminal did not open.",
 		"node 0123456789abcdef is not linked to this main computer": "Could not start: its machine is offline.",
-		"node 0123456789abcdef is not linked to this master":        "Could not start: its machine is offline.",
 	} {
 		set("STALLED", "wake", "3 "+lifecycle.WakeStall+": "+why, "why", why)
 		if n := needs("worker"); n == nil || n.Kind != "no_session" || n.Title != "Woke but didn't start" || n.Text != text || n.Detail != why {
@@ -338,13 +337,13 @@ func TestADialogStallAndAnUnhealedAgentAreOneCardEachAndGoWhenTheirCauseDoes(t *
 	}
 	writeVendor(t, home, "coder", "codex")
 	coder := teamtest.Key(t, home, "coder")
-	if _, err := d.Exec("INSERT INTO agent_state(agent, state, stall_kind, detail, updated) VALUES(?, 'STALLED', 'trust', '', 1700)", coder); err != nil {
+	if _, err := d.Exec("INSERT INTO agent_state(agent, state, stop_kind, detail, updated) VALUES(?, 'STALLED', 'trust', '', 1700)", coder); err != nil {
 		t.Fatal(err)
 	}
 	if n := needs(coder); n == nil || n.Text != "Codex is asking whether to trust the files in its folder. Only you can answer it, in the terminal." {
 		t.Fatalf("a Codex trust stall: %+v", n)
 	}
-	if _, err := d.Exec("UPDATE agent_state SET stall_kind = 'dialog' WHERE agent = ?", coder); err != nil {
+	if _, err := d.Exec("UPDATE agent_state SET stop_kind = 'dialog' WHERE agent = ?", coder); err != nil {
 		t.Fatal(err)
 	}
 	if n := needs(coder); n == nil || n.Text != "Codex is asking a question. Only you can answer it, in the terminal." {

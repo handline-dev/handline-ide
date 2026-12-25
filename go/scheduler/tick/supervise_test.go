@@ -1,6 +1,7 @@
 package tick
 
 import (
+	"github.com/handline/handline/go/agentctl/verdict"
 	"strings"
 	"testing"
 
@@ -326,8 +327,8 @@ func TestAnIdleAgentPastMoveBeforePctIsHandedOffBeforeItsWorkIsDelivered(t *test
 func TestAFiredTriggerHandsTheAgentOffAndDegradedOnesCountTowardsAStall(t *testing.T) {
 	atTheThreshold := func(tk *Tick) {
 		t.Helper()
-		if _, err := tk.Q.Exec("INSERT INTO agent_state(agent, state, updated, failures) VALUES('a', 'IDLE', 1, ?) "+
-			"ON CONFLICT(agent) DO UPDATE SET failures = excluded.failures", states.MaxFailures); err != nil {
+		if _, err := tk.Q.Exec("INSERT INTO agent_state(agent, state, updated, stop_kind, stop_tries) VALUES('a', 'IDLE', 1, 'handoff', ?) "+
+			"ON CONFLICT(agent) DO UPDATE SET stop_kind = excluded.stop_kind, stop_tries = excluded.stop_tries", verdict.MaxTries-1); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -345,6 +346,11 @@ func TestAFiredTriggerHandsTheAgentOffAndDegradedOnesCountTowardsAStall(t *testi
 	tk, w = newWorld(t)
 	w.status = Status{TrustedCtxUsed: &over}
 	w.performOK = false
+	w.onHandoff = func() { // the handoff counts its failure as a try of the stop, as the Mover does
+		if _, _, err := db.Stop(tk.Q, "a", db.Cause{Kind: verdict.StuckHandoff, What: "failures in a row", Why: "the last a handoff that degraded"}); err != nil {
+			t.Fatal(err)
+		}
+	}
 	atTheThreshold(tk)
 	actions = supervise(tk, "a")
 	if !has(actions, "a: handoff (context) -> degraded") || !has(actions, "STALLED after 3 failures") {

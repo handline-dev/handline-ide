@@ -188,14 +188,14 @@ func TestARefusalNamesItsGateFromItsWords(t *testing.T) {
 
 func TestUnstallClearsTheStall(t *testing.T) {
 	r := newRig(t)
-	if _, err := r.e.DB.Exec("UPDATE agent_state SET state = 'STALLED', failures = 3 WHERE agent = ?", r.ann); err != nil {
+	if _, err := r.e.DB.Exec("UPDATE agent_state SET state = 'STALLED', stop_kind = 'start', stop_tries = 3 WHERE agent = ?", r.ann); err != nil {
 		t.Fatal(err)
 	}
 	if cleared, said, err := r.e.Unstall(r.ann); err != nil || !cleared || said != addr.Ref(r.ann)+": STALLED -> QUEUED" || len(r.ctl.calls) != 0 {
 		t.Fatalf("%v %q %v %v", cleared, said, err, r.ctl.calls)
 	}
 	row, _ := db.GetAgentState(r.e.DB, r.ann)
-	if row.State != "QUEUED" || row.Failures != 0 {
+	if row.State != "QUEUED" || row.StopTries != 3 || !row.StopRetryAt.Valid {
 		t.Fatalf("%+v", row)
 	}
 }
@@ -347,7 +347,7 @@ func (r *rig) dialHas(c *conn, method string) bool {
 // seedStall puts ann (by its key, ann) in state with its counters up.
 func seedStall(t *testing.T, d *sql.DB, ann, state string) {
 	t.Helper()
-	if _, err := d.Exec("UPDATE agent_state SET state = ?, detail = 'x', failures = 3 WHERE agent = ?", state, ann); err != nil {
+	if _, err := d.Exec("UPDATE agent_state SET state = ?, detail = 'x', stop_kind = 'start', stop_tries = 3 WHERE agent = ?", state, ann); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -361,8 +361,8 @@ func TestUnstallOfAnAgentThatIsNotStalledIsRefused(t *testing.T) {
 	}
 }
 
-// Unstall leaves the agent queued with the human's word as detail and its three failure counters at 0.
-func TestUnstallLeavesTheAgentQueuedWithItsCountersCleared(t *testing.T) {
+// Unstall leaves the agent queued with the human's word as detail, its stop record as it was and its next try due now: only a start ends it.
+func TestUnstallLeavesTheAgentQueuedWithItsStopAndARetryDueNow(t *testing.T) {
 	r := newRig(t)
 	seedStall(t, r.e.DB, r.ann, "STALLED")
 	var refreshed []string
@@ -376,11 +376,11 @@ func TestUnstallLeavesTheAgentQueuedWithItsCountersCleared(t *testing.T) {
 	}
 	var state, detail string
 	var failed int
-	const q = "SELECT state, detail, failures FROM agent_state WHERE agent = ?"
+	const q = "SELECT state, detail, stop_tries FROM agent_state WHERE agent = ?"
 	if err := r.e.DB.QueryRow(q, r.ann).Scan(&state, &detail, &failed); err != nil {
 		t.Fatal(err)
 	}
-	if state != "QUEUED" || detail != "cleared by a human" || failed != 0 {
+	if state != "QUEUED" || detail != "cleared by a human" || failed != 3 {
 		t.Fatalf("%s %q %d", state, detail, failed)
 	}
 }
@@ -395,10 +395,10 @@ func TestAgentUnstallClearsAStallForTheFounderAndRefusesAnAgentThatIsNotStalled(
 	if refused(m) != "state" || m["error"].(map[string]any)["message"] != addr.Ref(r.ann)+": not STALLED (RUNNING)" {
 		t.Fatalf("%v", m)
 	}
-	r.e.DB.Exec("UPDATE agent_state SET state = 'STALLED' WHERE agent = ?", r.ann)
+	_, _ = r.e.DB.Exec("UPDATE agent_state SET state = 'STALLED', stop_kind = 'start', stop_tries = 3 WHERE agent = ?", r.ann)
 	got := result(t, c.call("agent.unstall", map[string]any{"agent": "ann", "request_id": rid("u2")}))
 	row, _ := db.GetAgentState(r.e.DB, r.ann)
-	if got["said"] != addr.Ref(r.ann)+": STALLED -> QUEUED" || row.State != "QUEUED" || row.Failures != 0 {
+	if got["said"] != addr.Ref(r.ann)+": STALLED -> QUEUED" || row.State != "QUEUED" || row.StopTries != 3 || !row.StopRetryAt.Valid {
 		t.Fatalf("%v %+v", got, row)
 	}
 	if m := c.call("agent.unstall", map[string]any{"agent": "nobody", "request_id": rid("u3")}); m["error"].(map[string]any)["data"].(map[string]any)["code"] != "not_found" {

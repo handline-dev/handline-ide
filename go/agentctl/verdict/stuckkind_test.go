@@ -1,28 +1,26 @@
 package verdict
 
-import "testing"
+import (
+	"testing"
+	"time"
+)
 
-func TestStuckKindParsesStoredWordsAndFoldsWhoAnswers(t *testing.T) {
-	for _, c := range []struct {
-		word   string
-		want   StuckKind
-		person bool
-	}{
-		{"", StuckNone, false},
-		{"trust", StuckTrust, true},
-		{"dialog", StuckDialog, true},
-		{"start", StuckStart, false},
-		{"wake", StuckWake, false},
-		{"login", StuckLogin, false},
-		{"hung", StuckNone, false},
-		{"Trust", StuckNone, false},
-	} {
-		got := ParseStuckKind(c.word)
-		if got != c.want || got.NeedsPerson() != c.person {
-			t.Errorf("%q: %q person %v", c.word, got, got.NeedsPerson())
+func TestRetryAfterDoublesFromAMinuteAndStopsAtAnHour(t *testing.T) {
+	for tries, want := range map[int]time.Duration{-1: 0, 0: 0, 1: time.Minute, 2: 2 * time.Minute, 3: 4 * time.Minute, 7: time.Hour, 80: time.Hour} {
+		if got := StuckStart.RetryAfter(tries); got != want {
+			t.Errorf("RetryAfter(%d) = %v, want %v", tries, got, want)
 		}
-		if got != StuckNone && string(got) != c.word {
-			t.Errorf("%q does not round-trip: %q", c.word, got)
+	}
+	if got := StuckDialog.RetryAfter(3); got != 0 {
+		t.Errorf("a stop a person ends has no retry on a clock: %v", got)
+	}
+}
+
+func TestAStopNeedsAPersonAtItsThirdTryOrAtOnceForTheKindsOnlyAPersonEnds(t *testing.T) {
+	for kind, want := range map[StuckKind][2]bool{StuckStart: {false, true}, StuckWake: {false, true}, StuckHandoff: {false, true},
+		StuckDialog: {true, true}, StuckTrust: {true, true}, StuckLogin: {true, true}} {
+		if got := [2]bool{kind.Needed(MaxTries - 1), kind.Needed(MaxTries)}; got != want {
+			t.Errorf("%s: %v, want %v", kind, got, want)
 		}
 	}
 }

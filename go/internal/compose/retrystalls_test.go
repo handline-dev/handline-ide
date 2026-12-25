@@ -1,6 +1,7 @@
 package compose
 
 import (
+	"github.com/handline/handline/go/data/states/statestest"
 	"path/filepath"
 	"testing"
 
@@ -20,10 +21,10 @@ func TestTheDaemonStartClearsStartAndWakeStallsOnly(t *testing.T) {
 	kinds := map[string]verdict.StuckKind{"s": verdict.StuckStart, "w": verdict.StuckWake, "l": verdict.StuckLogin,
 		"t": verdict.StuckTrust, "dl": verdict.StuckDialog}
 	for agent, kind := range kinds {
-		if err := db.SetStalled(d, agent, string(kind), "stalled: "+string(kind), nil); err != nil {
+		if err := statestest.Stalled(d, agent, string(kind), "stalled: "+string(kind), nil); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := d.Exec("UPDATE agent_state SET failures = 3 WHERE agent = ?", agent); err != nil {
+		if _, err := d.Exec("UPDATE agent_state SET stop_tries = 3 WHERE agent = ?", agent); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -42,16 +43,17 @@ func TestTheDaemonStartClearsStartAndWakeStallsOnly(t *testing.T) {
 			t.Fatal(err)
 		}
 		if kind == verdict.StuckStart || kind == verdict.StuckWake {
-			if row.State != states.Queued || row.StallKind.Valid || row.Failures != 0 {
-				t.Errorf("%s: not cleared: %s %q failed %d", agent, row.State, row.StallKind.String, row.Failures)
+			// The stop stays, its next try due now: only a start that took ends it.
+			if row.State != states.Queued || row.StopKind.String != string(kind) || row.StopTries != 3 || !row.StopRetryAt.Valid {
+				t.Errorf("%s: not set to retry: %s %q failed %d retry %v", agent, row.State, row.StopKind.String, row.StopTries, row.StopRetryAt)
 			}
-			if !evented || payload["kind"] != string(kind) || payload["detail"] != "stalled: "+string(kind) {
+			if !evented || payload["kind"] != string(kind) || payload["detail"] != "3 stalled: "+string(kind) {
 				t.Errorf("%s: event %v %v", agent, evented, payload)
 			}
 			continue
 		}
-		if row.State != states.Stalled || row.StallKind.String != string(kind) || row.Failures != 3 || evented {
-			t.Errorf("%s: touched: %s %q failed %d event %v", agent, row.State, row.StallKind.String, row.Failures, evented)
+		if row.State != states.Stalled || row.StopKind.String != string(kind) || row.StopTries != 3 || evented {
+			t.Errorf("%s: touched: %s %q failed %d event %v", agent, row.State, row.StopKind.String, row.StopTries, evented)
 		}
 	}
 	var n int

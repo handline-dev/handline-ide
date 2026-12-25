@@ -134,7 +134,7 @@ func TestAStallNamesTheErrorAndBothWaysOut(t *testing.T) {
 	w.movePlan, w.labels = "", map[string]string{"acct": "Work"}
 	actions := supervise(tk, "a")
 	row, _ := db.GetAgentState(tk.Q, "a")
-	if !has(actions, "a: STALLED, account_on_hold on Work") || verdict.ParseStuckKind(row.StallKind.String) != verdict.StuckLogin ||
+	if !has(actions, "a: STALLED, account_on_hold on Work") || verdict.ParseStuckKind(row.StopKind.String) != verdict.StuckLogin ||
 		!strings.HasPrefix(row.Detail.String, "account_on_hold on Work and ") || !strings.Contains(row.Detail.String, "log Work in, or wake it") {
 		t.Fatalf("%v %+v", actions, row)
 	}
@@ -305,7 +305,7 @@ func TestWithNoAccountThatCanRunItsModelTheAgentIsHeldWithThatReasonNotParked(t 
 		!has(actions, "a: STALLED, cannot run m without usage credits on acct") || len(noRooms(t, tk)) != 0 {
 		t.Fatalf("%v %v %+v %v", w.calls, actions, row, noRooms(t, tk))
 	}
-	if f := row.StallFacts(); f["cause"] != CreditsStall || f["model"] != "m" || f["account"] != "acct" || f["why"] != w.noMove {
+	if f := row.StopFactsMap(); f["cause"] != CreditsStall || f["model"] != "m" || f["account"] != "acct" || f["why"] != w.noMove {
 		t.Fatalf("the hold keeps no facts for its card: %v", f)
 	}
 }

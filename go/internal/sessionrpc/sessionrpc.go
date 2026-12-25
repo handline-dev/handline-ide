@@ -276,10 +276,10 @@ func (e *Env) Unstall(agent string) (cleared bool, said string, err error) {
 		}
 		return false, fmt.Sprintf("%s: not STALLED (%s)", addr.Ref(agent), state), nil
 	}
-	if err := db.ClearStall(e.DB, agent, "cleared by a human"); err != nil {
+	if err := db.RetryNow(e.DB, agent, "cleared by a human"); err != nil {
 		return false, "", err
 	}
-	if e.RefreshView != nil { // the card goes now, not at the next tick's view
+	if e.RefreshView != nil { // the retry shows now, not at the next tick's view
 		e.RefreshView(agent)
 	}
 	return true, addr.Ref(agent) + ": STALLED -> QUEUED", nil

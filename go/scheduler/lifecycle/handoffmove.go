@@ -133,7 +133,7 @@ func (v *Mover) recordHandoff(agent, hid string) bool {
 	}
 	why := "could not read " + strings.Join(missing, ", ")
 	check(db.AdvanceHandoff(m.Q, hid, "recorded", "degraded", clip300(why)))
-	_ = must(db.CountFailure(m.Q, agent))
+	m.stop(agent, db.Cause{Kind: verdict.StuckHandoff, What: HandoffStall, Why: why})
 	v.log("  %s: handoff degraded (%s)", agent, why)
 	return false
 }
@@ -719,6 +719,7 @@ func (v *Mover) park(agent string, t HandoffTrigger, hid string, ok, cleared, re
 	acct, source, have := v.E.Reading(m.Q, agent)
 	shortRetry := !have || source == "assumed" || t.Kind == "forced" || retrySoon
 	var wake int64
+	var failed bool // a handoff that did not clear counts as a try of the stop, written once the park is
 	switch {
 	case shortRetry:
 		wake = now + states.AssumedAccountRecheckS
@@ -728,24 +729,29 @@ func (v *Mover) park(agent string, t HandoffTrigger, hid string, ok, cleared, re
 	default:
 		// Not a wall: the context is handled by the close, but the wake is still what hands the agent its record back.
 		wake = now
-		if !cleared {
-			_ = must(db.CountFailure(m.Q, agent))
-		}
+		failed = !cleared
 	}
 	label, reason := t.Kind, parkReason(t.Kind, shortRetry)
 	if reason == verdict.ParkMoving {
 		label = states.MovingMark
 	}
-	if fresh := must(db.GetAgentState(m.Q, agent)); fresh != nil && fresh.Failures > 0 {
-		if back := now + int64(states.BackoffFor(int(fresh.Failures)).Seconds()); back > wake {
+	if fresh := must(db.GetAgentState(m.Q, agent)); fresh != nil {
+		tries := fresh.StopTries
+		if failed {
+			tries++
+		}
+		if back := now + int64(verdict.StuckHandoff.RetryAfter(int(tries)).Seconds()); tries > 0 && back > wake {
 			wake = back
-			v.log("  %s: backing off %ds after %d failure(s)", agent, back-now, fresh.Failures)
+			v.log("  %s: backing off %ds after %d failure(s)", agent, back-now, tries)
 		}
 	}
 	if hid != "" {
 		check(db.AdvanceHandoff(m.Q, hid, "released", ifTrue(ok, "done")+ifTrue(!ok, "degraded"), ""))
 	}
 	check(db.SetParked(m.Q, agent, states.Parked, wake, string(reason), fmt.Sprintf("%s; wakes at %s", label, timefmt.Stamp(wake, timefmt.Clock))))
+	if failed { // after the park, so the stall it may raise is not written over
+		m.stop(agent, db.Cause{Kind: verdict.StuckHandoff, What: HandoffStall, Why: "the last a handoff that degraded"})
+	}
 	v.parkedSwitch(agent, t.Kind, acct, reason, wake)
 	var acctV, srcV any
 	if have {

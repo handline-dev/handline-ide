@@ -2,6 +2,8 @@ package lifecycle
 
 import (
 	"errors"
+	"github.com/handline/handline/go/agentctl/verdict"
+	"github.com/handline/handline/go/data/states/statestest"
 	"io/fs"
 	"path/filepath"
 	"slices"
@@ -53,7 +55,7 @@ func TestAHandoffPastItsDeadlineDegradesItsAgent(t *testing.T) {
 		t.Fatalf("%v %v", acts, err)
 	}
 	row, _ := db.GetAgentState(r.Q, "a")
-	if row.State != states.Degraded || row.WakeAt.Int64 != 5000+states.DegradedRetryS || row.Failures != 1 {
+	if row.State != states.Degraded || row.WakeAt.Int64 != 5000+states.DegradedRetryS || row.StopTries != 1 {
 		t.Fatalf("%+v", row)
 	}
 	if left, _ := db.InFlightHandoffs(r.Q); len(left) != 0 {
@@ -64,7 +66,7 @@ func TestAHandoffPastItsDeadlineDegradesItsAgent(t *testing.T) {
 // The handoff that times out at the end of a failure streak stalls the agent instead of degrading it once more.
 func TestAHandoffTimingOutAtTheEndOfTheStreakStalls(t *testing.T) {
 	r, _ := newRec(t, nil)
-	countFailures(t, r.Q, states.MaxFailures-1)
+	countFailures(t, r.Q, verdict.MaxTries-1)
 	if _, err := r.Q.Exec("INSERT INTO handoff(id, agent, trigger_kind, step, deadline, state, updated) VALUES('h','a','x','requested',4000,'in_flight',1)"); err != nil {
 		t.Fatal(err)
 	}
@@ -169,14 +171,14 @@ func TestAHandoffThatCannotBeResumedCountsAgainstItsAgentUntilItStalls(t *testin
 	r.Ports.ResumeHandoff = func(db.Q, db.HandoffRow) error { return &ConfigError{errors.New("agent.yaml unreadable")} }
 	db.StartHandoff(r.Q, "h1", "a", "", "idle", 0)
 	var acts []string
-	for i := 0; i < states.MaxFailures; i++ {
+	for i := 0; i < verdict.MaxTries; i++ {
 		var err error
 		if acts, err = r.Reconcile(); err != nil {
 			t.Fatal(err)
 		}
 	}
 	row, _ := db.GetAgentState(r.Q, "a")
-	if row.State != states.Stalled || row.Failures != states.MaxFailures || !strings.Contains(row.Detail.String, "could not resume handoff from step 'requested'") {
+	if row.State != states.Stalled || row.StopTries != verdict.MaxTries || !strings.Contains(row.Detail.String, "could not resume handoff from step 'requested'") {
 		t.Fatalf("%+v %v", row, acts)
 	}
 }
@@ -187,7 +189,7 @@ func TestASweepLiftsAStallWhoseScreenIsAnswered(t *testing.T) {
 	r.Ports.Term = reconTerm{promptGone: true}
 	r.Ports.LiftLogin = func(db.Q, string, *db.AgentState, *[]string) {}
 	db.SetTerminal(r.Q, "a", "t1", "/wt")
-	db.SetStalled(r.Q, "a", "trust", "a's terminal is showing claude's "+TrustStall, nil)
+	_ = statestest.Stalled(r.Q, "a", "trust", "a's terminal is showing claude's "+TrustStall, nil)
 	var acts []string
 	if err := r.Sweep(&acts); err != nil {
 		t.Fatal(err)
@@ -196,7 +198,7 @@ func TestASweepLiftsAStallWhoseScreenIsAnswered(t *testing.T) {
 		t.Fatalf("%+v %v", row, acts)
 	}
 	// A dialog stall waits for the dialog to go.
-	db.SetStalled(r.Q, "a", "dialog", "a's terminal is showing a "+DialogStall, nil)
+	_ = statestest.Stalled(r.Q, "a", "dialog", "a's terminal is showing a "+DialogStall, nil)
 	r.Ports.Term = reconTerm{blocker: &term.Blocker{Kind: term.Modal}}
 	if err := r.Sweep(&acts); err != nil {
 		t.Fatal(err)
@@ -247,18 +249,18 @@ func TestAGoodWakeBetweenFailuresDoesNotEndTheStreak(t *testing.T) {
 	db.SetTerminal(m.Q, "a", "t1", "/wt")
 	db.SetClosed(m.Q, "a", "sess-1")
 	var acts []string
-	for i := 0; i < states.MaxFailures; i++ {
+	for i := 0; i < verdict.MaxTries; i++ {
 		if err := r.StallAgent("a", &acts, errors.New("resume failed"), "resume"); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if row, _ := db.GetAgentState(m.Q, "a"); row.Failures != states.MaxFailures {
+	if row, _ := db.GetAgentState(m.Q, "a"); row.StopTries != verdict.MaxTries {
 		t.Fatalf("%+v", row)
 	}
 	if ok, said, err := m.WakeAgent("a", WakeOpts{Force: true}); err != nil || !ok {
 		t.Fatalf("%v %q %v", ok, said, err)
 	}
-	if row, _ := db.GetAgentState(m.Q, "a"); row.Failures != states.MaxFailures {
+	if row, _ := db.GetAgentState(m.Q, "a"); row.StopTries != verdict.MaxTries {
 		t.Fatalf("the wake ended the streak: %+v", row)
 	}
 }
@@ -269,12 +271,12 @@ func TestADescriptorShortageIsNotCountedAgainstTheAgent(t *testing.T) {
 		return &fs.PathError{Op: "open", Path: "agent.yaml", Err: syscall.EMFILE}
 	}
 	db.StartHandoff(r.Q, "h1", "a", "", "idle", 0)
-	for i := 0; i < states.MaxFailures+1; i++ {
+	for i := 0; i < verdict.MaxTries+1; i++ {
 		if _, err := r.Reconcile(); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if row, _ := db.GetAgentState(r.Q, "a"); row != nil && (row.State == states.Stalled || row.Failures != 0) {
+	if row, _ := db.GetAgentState(r.Q, "a"); row != nil && (row.State == states.Stalled || row.StopTries != 0) {
 		t.Fatalf("%+v", row)
 	}
 	if n := strings.Count(strings.Join(*logs, "\n"), "out of file descriptors"); n != 1 {
@@ -289,7 +291,7 @@ func TestOnlyAnAgentsOwnFailureStallsItAndTheDaemonsPropagates(t *testing.T) {
 	if _, err := r.Reconcile(); err == nil {
 		t.Fatal("a failed statement was counted against the agent")
 	}
-	if row, _ := db.GetAgentState(r.Q, "a"); row != nil && row.Failures != 0 {
+	if row, _ := db.GetAgentState(r.Q, "a"); row != nil && row.StopTries != 0 {
 		t.Fatalf("%+v", row)
 	}
 	// A wake that fails on the agent's own config counts against it; any other error ends the pass.
@@ -305,7 +307,7 @@ func TestOnlyAnAgentsOwnFailureStallsItAndTheDaemonsPropagates(t *testing.T) {
 	if err != nil || !strings.Contains(strings.Join(acts, "|"), "w: could not wake at reconciliation: bad yaml") {
 		t.Fatalf("%v %v", acts, err)
 	}
-	if row, _ := db.GetAgentState(r.Q, "w"); row.Failures != 1 {
+	if row, _ := db.GetAgentState(r.Q, "w"); row.StopTries != 1 {
 		t.Fatalf("%+v", row)
 	}
 	r.Ports.WakeAgent = func(db.Q, string) (bool, string, error) { return false, "", errors.New("database is locked") }
@@ -370,22 +372,22 @@ func TestASessionRunningLiftsAWakeStallWhateverTheStreak(t *testing.T) {
 	r.Ports.LiftLogin = func(db.Q, string, *db.AgentState, *[]string) {}
 	db.SetTerminal(r.Q, "a", "t1", "/wt")
 	for kind, detail := range map[string]string{"start": "3 " + StartStall + ": a: started in /wt", "wake": "3 " + WakeStall + ": no session"} {
-		db.SetStalled(r.Q, "a", kind, detail, nil)
+		_ = statestest.Stalled(r.Q, "a", kind, detail, nil)
 		var acts []string
 		if err := r.Sweep(&acts); err != nil {
 			t.Fatal(err)
 		}
-		if row, _ := db.GetAgentState(r.Q, "a"); row.State != states.Idle || !slices.ContainsFunc(acts, func(a string) bool { return strings.Contains(a, "STALLED -> IDLE") }) {
+		if row, _ := db.GetAgentState(r.Q, "a"); row.State != states.Idle || !slices.ContainsFunc(acts, func(a string) bool { return strings.Contains(a, "the stop is over") }) {
 			t.Fatalf("%q: %+v %v", detail, row, acts)
 		}
 	}
-	// A late session lifts the stall and leaves the streak to its first turn.
+	// A session seen running ends the stop below its stall too, its tries with it.
 	countFailures(t, r.Q, 2)
 	var acts []string
 	if err := r.Sweep(&acts); err != nil {
 		t.Fatal(err)
 	}
-	if row, _ := db.GetAgentState(r.Q, "a"); row.Failures != 2 {
+	if row, _ := db.GetAgentState(r.Q, "a"); row.StopTries != 0 || row.StopKind.Valid {
 		t.Fatalf("%+v", row)
 	}
 }
@@ -420,7 +422,7 @@ func TestARunningSessionDoesNotEndTheStreak(t *testing.T) {
 	r, _ := newRec(t, alive)
 	db.SetTerminal(r.Q, "a", "t1", "/wt")
 	var acts []string
-	for i := 0; i < states.MaxFailures; i++ {
+	for i := 0; i < verdict.MaxTries; i++ {
 		if err := r.StallAgent("a", &acts, errors.New("resume failed"), "resume"); err != nil {
 			t.Fatal(err)
 		}
@@ -429,7 +431,7 @@ func TestARunningSessionDoesNotEndTheStreak(t *testing.T) {
 	if err := r.Sweep(&acts); err != nil {
 		t.Fatal(err)
 	}
-	if row, _ := db.GetAgentState(r.Q, "a"); row.Failures != states.MaxFailures {
+	if row, _ := db.GetAgentState(r.Q, "a"); row.StopTries != verdict.MaxTries {
 		t.Fatalf("the running session ended the streak: %+v", row)
 	}
 }

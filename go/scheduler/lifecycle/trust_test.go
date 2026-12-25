@@ -71,8 +71,8 @@ func TestATrustScreenAfterTheLaunchIsLoggedAndRaisedOnce(t *testing.T) {
 	if len(r.logs) == 0 || !strings.Contains(r.logs[0], "folder-trust dialog showed") {
 		t.Fatalf("logs %v", r.logs)
 	}
-	if row, _ := db.GetAgentState(r.m.Q, "a"); row.State != states.Stalled || row.StallFacts()["folder"] == "" {
-		t.Fatalf("state %q, the folder is kept as a fact: %v", row.State, row.StallFacts())
+	if row, _ := db.GetAgentState(r.m.Q, "a"); row.State != states.Stalled || row.StopFactsMap()["folder"] == "" {
+		t.Fatalf("state %q, the folder is kept as a fact: %v", row.State, row.StopFactsMap())
 	}
 	if ok, _ := r.m.startupScreens("a", "t1"); ok || len(r.ag.decisions) != 1 {
 		t.Fatalf("raised again: %v", r.ag.decisions)
@@ -99,7 +99,7 @@ func TestAStartupDialogNoTableRowAnswersIsLeftToThePersonWithNoTask(t *testing.T
 	if ok || len(r.ag.decisions) != 0 || !strings.Contains(why, DialogStall) {
 		t.Fatalf("%v %q decisions=%v", ok, why, r.ag.decisions)
 	}
-	if row, _ := db.GetAgentState(r.m.Q, "a"); row.State != states.Stalled || !strings.Contains(row.Detail.String, DialogStall) || row.StallFacts()["ask"] != "Trust these servers?" {
+	if row, _ := db.GetAgentState(r.m.Q, "a"); row.State != states.Stalled || !strings.Contains(row.Detail.String, DialogStall) || row.StopFactsMap()["ask"] != "Trust these servers?" {
 		t.Fatalf("stalled with the dialog's words, and what it asks kept as a fact: %+v", row)
 	}
 	if ok, _ := r.m.startupScreens("a", "t1"); ok || len(r.ag.decisions) != 0 {
@@ -121,7 +121,7 @@ func TestALaunchThatStopsAtTheTrustScreenIsRaisedNotRetried(t *testing.T) {
 	if len(r.tm.relaunched) != 1 {
 		t.Fatalf("no second launch line typed into the trust screen: %v", r.tm.relaunched)
 	}
-	if row, _ := db.GetAgentState(r.m.Q, "a"); row.State != states.Stalled || row.Failures != 0 {
+	if row, _ := db.GetAgentState(r.m.Q, "a"); row.State != states.Stalled || row.StopTries != 0 {
 		t.Fatalf("stalled on the trust screen, not a failed wake: %+v", row)
 	}
 }

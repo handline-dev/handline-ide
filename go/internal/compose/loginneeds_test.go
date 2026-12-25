@@ -1,6 +1,7 @@
 package compose
 
 import (
+	"github.com/handline/handline/go/data/states/statestest"
 	"reflect"
 	"slices"
 	"strconv"
@@ -72,11 +73,11 @@ func TestDeviceLoginNeedsFollowHeldWorkAndPreviewAnEmptyTarget(t *testing.T) {
 	if rows := readRows("p2", "turn"); len(rows) != 0 {
 		t.Fatalf("another person got %v", rows)
 	}
-	write("INSERT INTO agent_state(agent, state, updated, terminal, account, stall_kind) VALUES(?, 'STALLED', 100, 'pane', 'primary', 'trust')", bob)
+	write("INSERT INTO agent_state(agent, state, updated, terminal, account, stop_kind) VALUES(?, 'STALLED', 100, 'pane', 'primary', 'trust')", bob)
 	if rows := readRows("p1", "turn"); len(rows) != 0 {
 		t.Fatalf("a non-login stall raised a login request: %v", rows)
 	}
-	write("UPDATE agent_state SET stall_kind = ? WHERE agent = ?", string(verdict.StuckLogin), bob)
+	write("UPDATE agent_state SET stop_kind = ? WHERE agent = ?", string(verdict.StuckLogin), bob)
 	beatAccount := runner.BeatAccount{Name: "primary", Email: "alpha@example.com", Dir: "accounts/primary/.claude"}
 	hear(beatAccount)
 	if err := db.SetNoRoom(p.db, "primary", db.NoRoom{Since: 100, Kind: "login", Room: "no other account"}); err != nil {
@@ -95,7 +96,7 @@ func TestDeviceLoginNeedsFollowHeldWorkAndPreviewAnEmptyTarget(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := db.SetStalled(p.db, bob, string(verdict.StuckLogin), "login failed", map[string]string{
+	if err := statestest.Stalled(p.db, bob, string(verdict.StuckLogin), "login failed", map[string]string{
 		"login_node": "runner", "login_folder": "primary", "failure_event": strconv.FormatInt(failureID, 10),
 	}); err != nil {
 		t.Fatal(err)
@@ -155,7 +156,7 @@ func TestALocalFailedPromptNeedsLoginEvenWithNoPendingDelivery(t *testing.T) {
 	for _, name := range []string{"alice", "bob"} {
 		teamtest.Set(t, home, name, "account", "primary")
 		agent := teamtest.Key(t, home, name)
-		if _, err := p.db.Exec("INSERT INTO agent_state(agent, state, updated, terminal, account, stall_kind) VALUES(?, 'STALLED', ?, ?, 'primary', ?)",
+		if _, err := p.db.Exec("INSERT INTO agent_state(agent, state, updated, terminal, account, stop_kind) VALUES(?, 'STALLED', ?, ?, 'primary', ?)",
 			agent, now.Unix(), name+"-pane", string(verdict.StuckLogin)); err != nil {
 			t.Fatal(err)
 		}

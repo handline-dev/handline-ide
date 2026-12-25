@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
+	"github.com/handline/handline/go/agentctl/verdict"
 	"github.com/handline/handline/go/internal/placement"
 	"os"
 	"path/filepath"
@@ -17,7 +18,6 @@ import (
 	"github.com/handline/handline/go/agentctl/term"
 	"github.com/handline/handline/go/data/agenthost"
 	"github.com/handline/handline/go/data/db"
-	"github.com/handline/handline/go/data/states"
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/internal/chatterm"
 	"github.com/handline/handline/go/internal/claudetrust"
@@ -307,7 +307,7 @@ func tellOpener(env *supervisor.Env, log func(string, ...any), q db.Q, agent, te
 func tellOpenerOfStall(env *supervisor.Env, log func(string, ...any)) func(db.Q, string, string) {
 	return func(q db.Q, agent, why string) {
 		tellOpener(env, log, q, agent, fmt.Sprintf("%s is STALLED: %d starts for the work waiting for it failed. The last said: %s. "+
-			"Fix that (often its workspace folder), then clear the stall in the app.", addr.Ref(agent), states.MaxFailures, why), "start_stall")
+			"Fix that (often its workspace folder), then clear the stall in the app.", addr.Ref(agent), verdict.MaxTries, why), "start_stall")
 	}
 }
 
@@ -656,14 +656,10 @@ func (h *handoffPort) MovePlan(_ db.Q, agent, kind string, starting bool) (strin
 // BackingOff is whether agent's handoff backs off: a handoff that keeps degrading is not retried every tick.
 func (h *handoffPort) BackingOff(q db.Q, agent string) bool {
 	row, err := db.GetAgentState(q, agent)
-	if err != nil || row == nil || row.Failures == 0 {
+	if err != nil || row == nil || !row.StopKind.Valid || !row.StopRetryAt.Valid {
 		return false
 	}
-	var last sql.NullInt64
-	if q.QueryRow("SELECT MAX(updated) FROM handoff WHERE agent = ?", agent).Scan(&last) != nil || !last.Valid {
-		return false
-	}
-	return h.now().Unix() < last.Int64+int64(states.BackoffFor(int(row.Failures)).Seconds())
+	return h.now().Unix() < row.StopRetryAt.Int64
 }
 
 func (h *handoffPort) AnsweredTurn(_ db.Q, agent string) bool {

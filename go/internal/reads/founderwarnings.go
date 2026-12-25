@@ -148,7 +148,7 @@ func (e *Env) keepAccountStallRooms(rooms map[string]db.NoRoom, needs map[string
 	}
 	stalls, err := query(e.DB, `SELECT DISTINCT s.account FROM agent_state s JOIN agents a ON s.agent = 'a' || a.id
 		JOIN accounts kept ON kept.name = s.account AND kept.owner = a.owner
-		WHERE a.owner = ? AND a.enabled = 1 AND s.state = 'STALLED' AND s.stall_kind = ?`, e.person(), string(verdict.StuckLogin))
+		WHERE a.owner = ? AND a.enabled = 1 AND s.state = 'STALLED' AND s.stop_kind = ?`, e.person(), string(verdict.StuckLogin))
 	if err != nil {
 		return err
 	}

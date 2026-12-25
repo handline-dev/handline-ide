@@ -18,7 +18,7 @@
   "internal/chatwrites/inbox.go": {"reads": 1, "writes": 0},
   "internal/cmdruns/bang.go": {"reads": 1, "writes": 0},
   "internal/cmdruns/cmdruns.go": {"reads": 2, "writes": 0},
-  "internal/compose/lifecycle.go": {"reads": 2, "writes": 0},
+  "internal/compose/lifecycle.go": {"reads": 1, "writes": 0},
   "internal/compose/login.go": {"reads": 1, "writes": 0},
   "internal/compose/needsyou.go": {"reads": 2, "writes": 0},
   "internal/daemon/appshell.go": {"reads": 1, "writes": 0},

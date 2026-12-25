@@ -2,6 +2,7 @@ package compose
 
 import (
 	"database/sql"
+	"github.com/handline/handline/go/data/states/statestest"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -134,7 +135,7 @@ func TestRunnerLoginRecoveryUsesAFreshHeartbeatForTheFailedFolder(t *testing.T) 
 	if !ok || kind != "authentication_failed" || facts["login_node"] != "runner" || !accounts.MayStart("acct") {
 		t.Fatal("runner login failure should still be pending and leave the local account usable")
 	}
-	if err := db.SetStalled(board, "a", string(verdict.StuckLogin), "login expired on runner", facts); err != nil {
+	if err := statestest.Stalled(board, "a", string(verdict.StuckLogin), "login expired on runner", facts); err != nil {
 		t.Fatal(err)
 	}
 	row, err := db.GetAgentState(board, "a")
@@ -178,7 +179,7 @@ func TestTheReconcilerReleasesAStalledAgentOnceAStopLiftsTheStall(t *testing.T) 
 	now := time.Now().Unix()
 	addEvent(t, d, now-10, "a", "StopFailure", `{"error": "account_on_hold"}`)
 	p.Stall(d, "a", "acct", "account_on_hold", "held", now-10)
-	if err := db.SetStalled(d, "a", string(verdict.StuckLogin), "account_on_hold on acct and no other account can take it (none) - hl login acct", nil); err != nil {
+	if err := statestest.Stalled(d, "a", string(verdict.StuckLogin), "account_on_hold on acct and no other account can take it (none) - hl login acct", nil); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := d.Exec("UPDATE agent_state SET account = 'acct' WHERE agent = 'a'"); err != nil {
@@ -208,7 +209,7 @@ func TestLoginLiftRetriesAnUnsentResumeAndDoesNotPromptOtherAgents(t *testing.T)
 	}
 	addEvent(t, board, now, "other", "Stop", `{}`)
 	for _, agent := range []string{"failed", "idle"} {
-		if err := db.SetStalled(board, agent, string(verdict.StuckLogin), "login failed", nil); err != nil {
+		if err := statestest.Stalled(board, agent, string(verdict.StuckLogin), "login failed", nil); err != nil {
 			t.Fatal(err)
 		}
 		if _, err := board.Exec("UPDATE agent_state SET account = 'acct' WHERE agent = ?", agent); err != nil {
@@ -257,7 +258,7 @@ func TestAnAgentHeldOnAModelItsAccountRefusesIsLiftedOnlyWhenItCanGoOn(t *testin
 	}
 	hold := func() *db.AgentState {
 		t.Helper()
-		if err := db.SetStalled(d, "a", string(verdict.StuckLogin), "cannot run m1 without usage credits on acct", nil); err != nil {
+		if err := statestest.Stalled(d, "a", string(verdict.StuckLogin), "cannot run m1 without usage credits on acct", nil); err != nil {
 			t.Fatal(err)
 		}
 		row, _ := db.GetAgentState(d, "a")

@@ -243,6 +243,15 @@ type Manager struct {
 	Sleep func(time.Duration)
 }
 
+// stop is db.Stop with the agent's view stored at once, so a screen shows the stop and its tries now, not at the next tick.
+func (m *Manager) stop(agent string, c db.Cause) (row *db.AgentState, raised bool) {
+	row, raised = must2(db.Stop(m.Q, agent, c))
+	if m.RefreshView != nil {
+		m.RefreshView(agent)
+	}
+	return row, raised
+}
+
 func (m *Manager) now() int64 {
 	if m.Now != nil {
 		return m.Now()

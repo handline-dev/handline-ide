@@ -2,8 +2,6 @@
 package states
 
 import (
-	"time"
-
 	"github.com/handline/handline/go/agentctl/verdict"
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/rowstate"
@@ -90,19 +88,5 @@ const (
 	PromptCacheS        = 3600
 	ResumeWarmS         = PromptCacheS - 300
 	HandoffDeadlineS    = 90
-	BackoffBaseS        = 60
-	BackoffMaxS         = 3600
 	MinHandoffIntervalS = 120
 )
-
-// BackoffFor is backoff_for: seconds to wait before retrying after a streak of failures.
-func BackoffFor(streak int) time.Duration {
-	if streak <= 0 {
-		return 0
-	}
-	s := BackoffBaseS << (streak - 1)
-	if streak > 20 || s > BackoffMaxS {
-		s = BackoffMaxS
-	}
-	return time.Duration(s) * time.Second
-}

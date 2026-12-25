@@ -58,7 +58,7 @@ func (m *Manager) raiseDialogStall(agent string, seen *term.Blocker) string {
 		return row.Detail.String
 	}
 	why := fmt.Sprintf("%s's terminal is showing a %s only a person answers%s%s", agent, DialogStall, dialogUntyped, seen.Reason())
-	check(db.SetStalled(m.Q, agent, string(verdict.StuckDialog), clip300(why), map[string]string{"ask": dialogAsk(seen)}))
+	m.stop(agent, db.Cause{Kind: verdict.StuckDialog, What: clip300(why), Facts: map[string]string{"ask": dialogAsk(seen)}})
 	m.Log("  %s: %s", agent, why)
 	return why
 }
@@ -86,7 +86,7 @@ func (m *Manager) raiseTrustPrompt(agent, shown, recorded string) (bool, string)
 	why := fmt.Sprintf("%s's terminal is showing %s's %s for %s (account %s, recorded worktree %s) - nothing was typed into it",
 		addr.Ref(agent), m.Agents.VendorName(agent), TrustStall, shown, acct, recorded)
 	check(m.Agents.RaiseDecision(m.Q, agent, TrustDecision+" "+why, why))
-	check(db.SetStalled(m.Q, agent, string(verdict.StuckTrust), clip300(why), map[string]string{"folder": shown}))
+	m.stop(agent, db.Cause{Kind: verdict.StuckTrust, What: clip300(why), Facts: map[string]string{"folder": shown}})
 	m.Log("  %s: %s", agent, why)
 	return false, why
 }

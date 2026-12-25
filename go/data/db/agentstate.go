@@ -14,19 +14,20 @@ type AgentState struct {
 	WakeAt, ClosedAt, CurrentTask                      sql.NullInt64
 	Detail, Terminal, Worktree, Account, ResumeSession sql.NullString
 	Handoff, AccountSource, LaunchParts                sql.NullString
-	NotifiedSession, StallKind, ParkReason, StallArgs  sql.NullString
-	Updated, Failures                                  int64
+	NotifiedSession, ParkReason, StopKind, StopFacts   sql.NullString
+	StopSince, StopRetryAt                             sql.NullInt64
+	Updated, StopTries                                 int64
 }
 
-const stateCols = "agent, state, wake_at, detail, updated, failures, terminal, worktree, " +
-	"account, closed_at, resume_session, handoff, account_source, launch_parts, notified_session, current_task, stall_kind, park_reason, stall_args"
+const stateCols = "agent, state, wake_at, detail, updated, stop_tries, terminal, worktree, " +
+	"account, closed_at, resume_session, handoff, account_source, launch_parts, notified_session, current_task, park_reason, stop_kind, stop_since, stop_retry_at, stop_facts"
 
 type scanner interface{ Scan(...any) error }
 
 func scanState(r scanner) (*AgentState, error) {
 	s := &AgentState{}
-	err := r.Scan(&s.Agent, &s.State, &s.WakeAt, &s.Detail, &s.Updated, &s.Failures, &s.Terminal, &s.Worktree, &s.Account, &s.ClosedAt, &s.ResumeSession, &s.Handoff, &s.AccountSource, &s.LaunchParts,
-		&s.NotifiedSession, &s.CurrentTask, &s.StallKind, &s.ParkReason, &s.StallArgs)
+	err := r.Scan(&s.Agent, &s.State, &s.WakeAt, &s.Detail, &s.Updated, &s.StopTries, &s.Terminal, &s.Worktree, &s.Account, &s.ClosedAt, &s.ResumeSession, &s.Handoff, &s.AccountSource, &s.LaunchParts,
+		&s.NotifiedSession, &s.CurrentTask, &s.ParkReason, &s.StopKind, &s.StopSince, &s.StopRetryAt, &s.StopFacts)
 	return s, err
 }
 
@@ -104,15 +105,15 @@ func CurrentTask(q Q, agent string) (int64, bool, error) {
 	return n.Int64, n.Valid, err
 }
 
-// SetAgentState writes the agent's state; wakeAt 0 and detail "" write NULL. It clears the stall kind and the park reason: SetStalled and
-// SetParked are the ones that keep one.
+// SetAgentState writes the agent's state; wakeAt 0 and detail "" write NULL. It clears the park reason (SetParked is the one that keeps
+// one) and leaves the stop record as it is: db.Stop writes that and db.Started ends it.
 func SetAgentState(q Q, agent, state string, wakeAt int64, detail string) error {
 	return SetParked(q, agent, state, wakeAt, "", detail)
 }
 
 // SetParked is SetAgentState with why the daemon parked or queued the agent (a verdict.ParkReason word) beside its detail.
 func SetParked(q Q, agent, state string, wakeAt int64, reason, detail string) error {
-	_, err := q.Exec("INSERT INTO agent_state(agent, state, wake_at, detail, updated, park_reason) VALUES(?,?,?,?,?,?) ON CONFLICT(agent) DO UPDATE SET state=excluded.state, wake_at=excluded.wake_at, detail=excluded.detail, updated=excluded.updated, stall_kind=NULL, stall_args=NULL, park_reason=excluded.park_reason",
+	_, err := q.Exec("INSERT INTO agent_state(agent, state, wake_at, detail, updated, park_reason) VALUES(?,?,?,?,?,?) ON CONFLICT(agent) DO UPDATE SET state=excluded.state, wake_at=excluded.wake_at, detail=excluded.detail, updated=excluded.updated, park_reason=excluded.park_reason",
 		agent, state, nullInt(wakeAt, wakeAt != 0), nullStr(detail), Now(), nullStr(reason))
 	if err == nil && state == "STALLED" {
 		err = stallSeen(q, agent)
@@ -130,45 +131,28 @@ func stallSeen(q Q, agent string) error {
 	return err
 }
 
-// SetStalled writes STALLED with the kind of the stall (a verdict.StuckKind word) beside its detail, and the facts the card shows (the
-// folder, what the dialog asked, why) as args, so no screen cuts them out of the detail's words.
-func SetStalled(q Q, agent, kind, detail string, args map[string]string) error {
-	var js any
-	if len(args) > 0 {
-		b, err := json.Marshal(args)
-		if err != nil {
-			return err
-		}
-		js = string(b)
-	}
-	_, err := q.Exec("INSERT INTO agent_state(agent, state, wake_at, detail, updated, stall_kind, stall_args) VALUES(?,'STALLED',NULL,?,?,?,?) ON CONFLICT(agent) DO UPDATE SET state=excluded.state, wake_at=NULL, detail=excluded.detail, updated=excluded.updated, stall_kind=excluded.stall_kind, stall_args=excluded.stall_args, park_reason=NULL",
-		agent, nullStr(detail), Now(), nullStr(kind), js)
-	if err == nil {
-		err = stallSeen(q, agent)
-	}
-	return err
-}
-
-// ClearStall puts an agent back in the queue with detail as its word and its failure counters at 0.
-func ClearStall(q Q, agent, detail string) error {
+// RetryNow puts a stopped agent back in the queue with detail as its word and its next try due now. The stop record stays: only a start that
+// took ends it (db.Started), and a try that fails adds to it.
+func RetryNow(q Q, agent, detail string) error {
 	if err := SetAgentState(q, agent, "QUEUED", 0, detail); err != nil {
 		return err
 	}
-	return ResetFailures(q, agent)
+	_, err := q.Exec("UPDATE agent_state SET stop_retry_at = ? WHERE agent = ? AND stop_kind IS NOT NULL", Now(), agent)
+	return err
 }
 
-// StallFacts are the facts the stall was raised with, empty when it was raised without any (or before they were kept).
-func (s *AgentState) StallFacts() map[string]string {
+// StopFactsMap is the facts the stop was raised with, empty when it was raised without any.
+func (s *AgentState) StopFactsMap() map[string]string {
 	out := map[string]string{}
-	if s != nil && s.StallArgs.Valid {
-		_ = json.Unmarshal([]byte(s.StallArgs.String), &out)
+	if s != nil && s.StopFacts.Valid {
+		_ = json.Unmarshal([]byte(s.StopFacts.String), &out)
 	}
 	return out
 }
 
 // SetStateUnlessRunning writes the agent's state unless it is RUNNING, true only when this call wrote it.
 func SetStateUnlessRunning(q Q, agent, state, detail string) (bool, error) {
-	res, err := q.Exec("UPDATE agent_state SET state = ?, wake_at = NULL, detail = ?, updated = ?, stall_kind = NULL, stall_args = NULL, park_reason = NULL WHERE agent = ? AND state != 'RUNNING'",
+	res, err := q.Exec("UPDATE agent_state SET state = ?, wake_at = NULL, detail = ?, updated = ?, park_reason = NULL WHERE agent = ? AND state != 'RUNNING'",
 		state, nullStr(detail), Now(), agent)
 	if err != nil {
 		return false, err
@@ -301,20 +285,6 @@ func ClearClosed(q Q, agent string) error {
 		return err
 	}
 	_, err = q.Exec("UPDATE agent_state SET closed_at = NULL, resume_session = NULL, updated = ? WHERE agent = ?", Now(), agent)
-	return err
-}
-
-// CountFailure adds one to the agent's streak of its own failures and returns the streak.
-func CountFailure(q Q, agent string) (int64, error) {
-	var n int64
-	err := q.QueryRow("INSERT INTO agent_state(agent, state, updated, failures) VALUES(?,?,?,1) ON CONFLICT(agent) DO UPDATE SET failures = agent_state.failures + 1, updated = excluded.updated RETURNING failures",
-		agent, "IDLE", Now()).Scan(&n)
-	return n, err
-}
-
-// ResetFailures ends the agent's failure streak.
-func ResetFailures(q Q, agent string) error {
-	_, err := q.Exec("UPDATE agent_state SET failures = 0 WHERE agent = ?", agent)
 	return err
 }
 

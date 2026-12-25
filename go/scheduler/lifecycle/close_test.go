@@ -2,6 +2,7 @@ package lifecycle
 
 import (
 	"errors"
+	"github.com/handline/handline/go/data/states/statestest"
 	"strings"
 	"testing"
 	"time"
@@ -155,7 +156,7 @@ func restartOutlives(t *testing.T, name string, stopped, hung, fresh bool, resum
 	run.survives = true
 	check(db.SetTerminal(m.Q, "a", "t1", "/wt"))
 	st := SessionStatus{SessionID: "sess-1"}
-	check(db.SetStalled(m.Q, "a", "", "stuck", nil))
+	check(statestest.Stalled(m.Q, "a", "", "stuck", nil))
 	if stopped {
 		m.Sleep = func(time.Duration) { panic(errors.New("the daemon stopped")) }
 	}

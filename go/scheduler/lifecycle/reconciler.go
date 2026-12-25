@@ -23,6 +23,7 @@ const (
 	DialogStall   = "start-up dialog"
 	StartStall    = "starts for waiting work failed"
 	WakeStall     = "wakes started no session"
+	HandoffStall  = "failures in a row"
 )
 
 // TrustStallPrefixes are what the decisions a trust stall raised start with.
@@ -96,6 +97,24 @@ func (r *Reconciler) now() int64 {
 	return time.Now().Unix()
 }
 
+// Stop is db.Stop with the agent's view stored at once, so a screen shows the stop and its tries now, not at the next tick.
+func (r *Reconciler) Stop(agent string, c db.Cause) (row *db.AgentState, raised bool, err error) {
+	row, raised, err = db.Stop(r.Q, agent, c)
+	if err == nil {
+		r.Ports.RefreshView(r.Q, agent)
+	}
+	return row, raised, err
+}
+
+// started is db.Started with the agent's view stored at once: a session was seen running, so the stop is over.
+func (r *Reconciler) started(agent string) error {
+	ended, err := db.Started(r.Q, agent)
+	if err == nil && ended {
+		r.Ports.RefreshView(r.Q, agent)
+	}
+	return err
+}
+
 func (r *Reconciler) logf(format string, a ...any) { r.Log(fmt.Sprintf(format, a...)) }
 
 // ExpireHandoffs fails any handoff past its deadline. It runs every tick: checked only at startup, a handoff that wedged while the
@@ -115,13 +134,13 @@ func (r *Reconciler) ExpireHandoffs() ([]string, error) {
 			return actions, err
 		}
 		why := fmt.Sprintf("handoff timed out at step '%s'", h.Step)
-		n, stalled, err := states.Fail(r.Q, h.Agent, "", "failures in a row", why)
+		stopped, _, err := r.Stop(h.Agent, db.Cause{Kind: verdict.StuckHandoff, What: HandoffStall, Why: why})
 		if err != nil {
 			return actions, err
 		}
-		if stalled {
-			actions = append(actions, fmt.Sprintf("%s: %s -> STALLED after %d failures", h.Agent, why, n))
-			r.logf("  %s: %s -> STALLED after %d failures", h.Agent, why, n)
+		if stopped.StopNeeded() {
+			actions = append(actions, fmt.Sprintf("%s: %s -> STALLED after %d failures", h.Agent, why, stopped.StopTries))
+			r.logf("  %s: %s -> STALLED after %d failures", h.Agent, why, stopped.StopTries)
 			continue
 		}
 		if row, err := db.GetAgentState(r.Q, h.Agent); err != nil || (row != nil && row.State == states.Stalled) {
@@ -139,7 +158,7 @@ func (r *Reconciler) ExpireHandoffs() ([]string, error) {
 	return actions, nil
 }
 
-// stallAgent counts one agent's own failure against it and stalls it once the streak reaches states.MaxFailures, rather than let it
+// stallAgent counts one agent's own failure against it and stalls it once the streak reaches verdict.MaxTries, rather than let it
 // wedge every other agent behind it. What counts as the agent's own is the caller's decision.
 func (r *Reconciler) stallAgent(agent string, actions *[]string, cause error, where string) error {
 	if isExhaustion(cause) {
@@ -149,9 +168,9 @@ func (r *Reconciler) stallAgent(agent string, actions *[]string, cause error, wh
 	}
 	*actions = append(*actions, fmt.Sprintf("%s: %s: %v", agent, where, cause))
 	r.logf("  %s: %s: %v", agent, where, cause)
-	n, stalled, err := states.Fail(r.Q, agent, "", "failed attempts", fmt.Sprintf("%s: %v", where, cause))
-	if stalled {
-		r.logf("  %s: STALLED after %d failed attempts", agent, n)
+	stopped, raised, err := r.Stop(agent, db.Cause{Kind: verdict.StuckHandoff, What: "failed attempts", Why: fmt.Sprintf("%s: %v", where, cause)})
+	if raised {
+		r.logf("  %s: STALLED after %d failed attempts", agent, stopped.StopTries)
 	}
 	return err
 }
@@ -291,6 +310,9 @@ func (r *Reconciler) closeStall(agent string, actions *[]string, prefixes []stri
 	if err := db.SetAgentState(r.Q, agent, states.Idle, 0, "the "+what+" is answered; the stall is lifted"); err != nil {
 		return err
 	}
+	if err := r.started(agent); err != nil {
+		return err
+	}
 	*actions = append(*actions, fmt.Sprintf("%s: STALLED -> IDLE (its %s is answered)", agent, what))
 	r.logf("  %s: its %s is answered; the stall is lifted", agent, what)
 	return nil
@@ -399,14 +421,13 @@ func (r *Reconciler) Sweep(actions *[]string) error {
 			}
 		}
 
-		// A session running is a start that took, however late: a stall the starts raised is lifted. The failure streak stays until a
-		// turn of its own ends with Stop, so a failure before then stalls it again at once.
-		if alive && (stalledAs(row, verdict.StuckStart) || stalledAs(row, verdict.StuckWake)) {
-			if err := db.SetAgentState(r.Q, agent, states.Idle, 0, "a session is running; the wake stall is lifted"); err != nil {
+		// A session running is a start that took, however late: the stop the starts raised ends, its tries too.
+		if alive && (stoppedAs(row, verdict.StuckStart) || stoppedAs(row, verdict.StuckWake)) {
+			if err := r.started(agent); err != nil {
 				return err
 			}
-			*actions = append(*actions, agent+": STALLED -> IDLE (it is running after all)")
-			r.logf("  %s: a session is running; STALLED lifted", agent)
+			*actions = append(*actions, agent+": the stop is over (it is running after all)")
+			r.logf("  %s: a session is running; the stop is over", agent)
 			if row, err = db.GetAgentState(r.Q, agent); err != nil {
 				return err
 			}
@@ -556,5 +577,10 @@ func (r *Reconciler) dropUnregistered(actions *[]string) error {
 
 // stalledAs is whether the row is stalled, and for this kind of stall.
 func stalledAs(row *db.AgentState, k verdict.StuckKind) bool {
-	return row != nil && row.State == states.Stalled && verdict.ParseStuckKind(row.StallKind.String) == k
+	return row != nil && row.State == states.Stalled && stoppedAs(row, k)
+}
+
+// stoppedAs is whether the row's stop record is of this kind, whatever state it is in.
+func stoppedAs(row *db.AgentState, k verdict.StuckKind) bool {
+	return row != nil && verdict.ParseStuckKind(row.StopKind.String) == k
 }

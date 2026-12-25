@@ -9,7 +9,7 @@ import (
 )
 
 // RetryStartStalls runs once as the daemon opens: each agent stalled because its starts or wakes failed is cleared as agent.unstall
-// clears it, so a fault the restart fixed is tried again. Three more failures stall it again, so this never loops.
+// clears it, so a fault the restart fixed is tried again. The record keeps its tries, so one more failure stalls it again.
 func RetryStartStalls(d *sql.DB, logf func(string, ...any)) error {
 	rows, err := db.AllAgentStates(d)
 	if err != nil {
@@ -19,12 +19,12 @@ func RetryStartStalls(d *sql.DB, logf func(string, ...any)) error {
 		if row.State != states.Stalled {
 			continue
 		}
-		kind := verdict.ParseStuckKind(row.StallKind.String)
+		kind := verdict.ParseStuckKind(row.StopKind.String)
 		if kind != verdict.StuckStart && kind != verdict.StuckWake {
 			continue
 		}
 		err := inTx(d, func(q db.Q) error {
-			if err := db.ClearStall(q, row.Agent, "cleared as the daemon started, to try again"); err != nil {
+			if err := db.RetryNow(q, row.Agent, "cleared as the daemon started, to try again"); err != nil {
 				return err
 			}
 			_, err := db.AddEvent(q, row.Agent, "stall_retried", db.KV{K: "kind", V: string(kind)}, db.KV{K: "detail", V: row.Detail.String})
