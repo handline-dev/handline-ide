@@ -81,9 +81,9 @@ function Step({
           <span>{LABEL[stage]}</span>
           {count && <span className="shrink-0 text-right text-xs text-muted tabular-nums">{count}</span>}
         </div>
-        {/* Every stage keeps this line, so a stage taking the bar or the sub-line moves nothing below it. */}
-        {state !== 'failed' && (
-          <div className="flex h-8 flex-col gap-2">
+        {/* The dialog grows and shrinks smoothly around a bar or sub-line that comes or goes. */}
+        {state !== 'failed' && (bar !== undefined || sub) && (
+          <div className="flex flex-col gap-2">
             {bar !== undefined && (
               <div
                 className="h-2 shrink-0 overflow-hidden rounded-full bg-border"
@@ -133,9 +133,7 @@ export function MoveSteps({ run, moving, failed }: { run?: MoveRun; moving?: Mov
               stage={stage}
               state="failed"
               count={c && c.total > 0 ? `stopped at ${countText(stage, c, { over: false })}` : 'stopped'}
-            >
-              <p className="text-sm text-danger select-text">{run?.reason}</p>
-            </Step>
+            />
           );
         const share = c && c.total > 0 ? Math.min(100, (c.done / c.total) * 100) : 0;
         const wait = stage === 'wait' && state === 'now';

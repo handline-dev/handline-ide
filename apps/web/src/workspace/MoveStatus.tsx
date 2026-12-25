@@ -93,6 +93,31 @@ export function MovingWord({ ws }: { ws: Workspace }) {
   );
 }
 
+/** A failed move's last record, held on the workspace until its next try: undismissed, failed, and not running. */
+export const failedMove = (ws: Workspace) =>
+  !ws.moving && ws.last_action?.kind === 'move' && ws.last_action.state === 'failed' ? ws.last_action : undefined;
+
+/** At the workspace heading's right: a red ! for a move that did not finish; pressing opens the Move window on it. */
+export function MoveFailedMark({ ws }: { ws: Workspace }) {
+  if (!failedMove(ws)) return null;
+  return (
+    <button type="button" onClick={() => openMoveWindow(ws.key)} className="shrink-0 text-danger" aria-label="Didn't move">
+      <CircleAlert size={14} />
+    </button>
+  );
+}
+
+/** Under the heading, the failed move's short reason; pressing opens the Move window. */
+export function MoveFailedLine({ ws }: { ws: Workspace }) {
+  const failed = failedMove(ws);
+  if (!failed) return null;
+  return (
+    <button type="button" onClick={() => openMoveWindow(ws.key)} className="block w-full truncate px-4 pb-1 text-left text-xs text-muted">
+      {`Didn't move · ${failed.said}`}
+    </button>
+  );
+}
+
 /** The thin bar on a moving workspace heading's bottom edge; it adds no height, so the rows below keep their place. */
 export function MovingBar({ ws }: { ws: Workspace }) {
   const pct = ws.moving ? percentOf(ws.moving) : null;

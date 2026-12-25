@@ -8,14 +8,17 @@ import { openOnScreen } from '#src/layout/openTab.tsx';
 import { workspaceOf } from '#src/layout/kinds.tsx';
 import { useDevices } from '#src/settings/data/devices.ts';
 import { pickable } from '#src/settings/MachineItem.tsx';
-import { Button } from '#src/ui/Button.tsx';
+import { Button, useAction } from '#src/ui/Button.tsx';
 import { MenuItem } from '#src/ui/Menu.tsx';
 import { ModalFrame, openModal, type Close } from '#src/ui/modal.tsx';
 import { MoveDone } from '#src/workspace/MoveDone.tsx';
 import { MovePick } from '#src/workspace/MovePick.tsx';
+import { failedMove } from '#src/workspace/MoveStatus.tsx';
 import { MoveSteps } from '#src/workspace/MoveSteps.tsx';
 import {
   beginRun,
+  STAGES,
+  type MoveRun,
   clearRun,
   endRun,
   moveRunOf,
@@ -25,6 +28,15 @@ import {
   windowClosed,
   windowOpened,
 } from '#src/workspace/moveRun.ts';
+
+/** What the failed window says stayed as it was; where the move began is known only to the window that began it. */
+function staysLine(name: string, run?: MoveRun): string {
+  if (!run) return `${name} stays where it was and its agents kept working.`; // copy-ok: the agreed failure line
+  return `${name} stays on ${run.fromName} and its agents kept working. Nothing was left on ${run.toName}.`; // copy-ok: the agreed failure line
+}
+
+/** A reason's first sentence, for the card's one plain line. */
+const firstLine = (said: string) => said.match(/^.*?[.!?](?=\s|$)/)?.[0] ?? said;
 
 /** Opens workspace ws's Move window, or the one open already. */
 export function openMoveWindow(ws: string) {
@@ -53,11 +65,14 @@ export function MoveTo({ ws }: { ws: string }) {
 
 function MoveWindow({ ws, close }: { ws: string; close: Close<void> }) {
   const w = useRead('workspaces.list', {}).data?.workspaces.find((x) => x.key === ws);
-  const run = useMoveRun(ws);
+  const live = useMoveRun(ws);
+  const [retry, setRetry] = useState(false);
   const devices = useDevices().rows;
   const agents = (useAgents().data?.agents ?? []).filter((a) => a.workspace === ws);
   const move = useWrite('workspace.move');
   const cancel = useWrite('workspace.move.cancel');
+  const dismiss = useWrite('action.dismiss');
+  const dismissing = useAction();
   const from = w?.machine ?? null;
   const all = devices.filter((r) => r.runner && r.node && (r.on || r.node.id === from));
   const free = pickable(all).filter((r) => !r.behind && r.node?.id !== from);
@@ -74,6 +89,25 @@ function MoveWindow({ ws, close }: { ws: string; close: Close<void> }) {
   }, [ws]);
   if (!w) return null;
   const name = w.name;
+  // A failed move the daemon still holds (this window was closed, or opened after a restart) reads as the run that stopped.
+  const held = failedMove(w);
+  const stage = STAGES.find((s) => s === held?.stage);
+  const run: MoveRun | undefined =
+    live ??
+    (held && !retry
+      ? {
+          name,
+          fromName: 'where it was',
+          to: '',
+          toName: 'another device',
+          device: '',
+          agents: 0,
+          phase: 'failed',
+          reason: held.said,
+          seen: {},
+          at: stage,
+        }
+      : undefined);
   const failed = (e: unknown) => {
     const said = sentence(classify(e));
     // A move he cancelled is not a failure: nothing to show but the picker again.
@@ -90,27 +124,41 @@ function MoveWindow({ ws, close }: { ws: string; close: Close<void> }) {
       (e: unknown) => failed(e),
     );
   };
-  const stays = run ? `${name} stays on ${run.fromName}. Nothing was left on ${run.toName}.` : ''; // copy-ok: the agreed failure line
+  const stays = run ? staysLine(name, live ? run : undefined) : '';
   const openHome = () => {
     close();
     openOnScreen(workspaceOf(ws));
   };
   const toName = run?.toName ?? devices.find((r) => r.node?.id === w.moving?.to)?.name ?? 'another device';
+  const dismissIt = () =>
+    void dismissing.go(async () => {
+      if (held) await dismiss.mutateAsync({ action: held.id });
+      clearRun(ws);
+      close();
+    });
   if (run?.phase === 'failed')
     return (
       <ModalFrame
         size="window"
-        title={`${name} did not move`}
+        title={`${name} didn't move`}
         onClose={() => close()}
+        error={{ line: firstLine(run.reason ?? ''), details: run.reason }}
         footer={
-          <Button variant="primary" icon={<RotateCw />} onClick={() => clearRun(ws)}>
-            Try again
-          </Button>
+          <div className="flex w-full items-center justify-end gap-2">
+            {held && (
+              <Button icon={<X />} busy={dismissing.busy} onClick={dismissIt}>
+                Dismiss
+              </Button>
+            )}
+            <Button variant="primary" icon={<RotateCw />} onClick={() => (live ? clearRun(ws) : setRetry(true))}>
+              Try again
+            </Button>
+          </div>
         }
       >
-        <div className="min-h-64">
+        <div>
           <MoveSteps run={run} failed />
-          <p className="pt-2 pl-7 text-muted">{stays}</p>
+          <p className="py-2 pl-7 text-muted">{stays}</p>
         </div>
       </ModalFrame>
     );
@@ -128,7 +176,7 @@ function MoveWindow({ ws, close }: { ws: string; close: Close<void> }) {
           </div>
         }
       >
-        <div className="min-h-64">
+        <div>
           <MoveSteps run={run} moving={w.moving} />
         </div>
       </ModalFrame>
@@ -145,7 +193,7 @@ function MoveWindow({ ws, close }: { ws: string; close: Close<void> }) {
           </Button>
         }
       >
-        <div className="min-h-64">
+        <div>
           <MoveDone ws={ws} run={run} close={() => close()} />
         </div>
       </ModalFrame>

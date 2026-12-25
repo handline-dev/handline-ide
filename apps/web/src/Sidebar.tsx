@@ -34,7 +34,7 @@ import { AgentRows, type Pick } from '#src/sidebar/AgentRows.tsx';
 import { NoTeamDrop, TeamRows } from '#src/sidebar/Teams.tsx';
 import { WorkspaceMark } from '#src/workspace/WorkspaceMark.tsx';
 import { seekInTown } from '#src/town/mode.tsx';
-import { MovingBar, MovingWord } from '#src/workspace/MoveStatus.tsx';
+import { failedMove, MoveFailedLine, MoveFailedMark, MovingBar, MovingWord } from '#src/workspace/MoveStatus.tsx';
 import { WorkspaceMachine } from '#src/sidebar/WorkspaceMachine.tsx';
 import { GetStarted } from '#src/onboarding/GetStarted.tsx';
 import { IconButton } from '#src/ui/IconButton.tsx';
@@ -128,9 +128,16 @@ function Agents({ pick, onNew, joined }: { pick: Pick; onNew: (ws: Workspace) =>
                 placing={workspace && !joined ? placing(key) : undefined}
                 word={
                   word ||
-                  (workspace && (workspace.moving ? <MovingWord ws={workspace} /> : <WorkspaceMachine machine={workspace.machine} />))
+                  (workspace &&
+                    (workspace.moving ? (
+                      <MovingWord ws={workspace} />
+                    ) : failedMove(workspace) ? (
+                      <MoveFailedMark ws={workspace} />
+                    ) : (
+                      <WorkspaceMachine machine={workspace.machine} />
+                    )))
                 }
-                under={workspace?.moving ? <MovingBar ws={workspace} /> : undefined}
+                under={workspace?.moving ? <MovingBar ws={workspace} /> : workspace ? <MoveFailedLine ws={workspace} /> : undefined}
                 folded={folded}
                 shows={!!filter}
                 // Open, its rows show each mark already: the marks stand only for a folded or filtered list.

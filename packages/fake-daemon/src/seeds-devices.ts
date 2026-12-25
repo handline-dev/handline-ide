@@ -34,7 +34,7 @@ const notInRule = () =>
   }) as const;
 
 /** The ones `all` leaves out: each is a board of its own. */
-export const DEVICE_BY_NAME = ['cluster3', 'owner-update', 'device-asks', 'screen-login'];
+export const DEVICE_BY_NAME = ['cluster3', 'owner-update', 'device-asks', 'screen-login', 'move-fails'];
 
 export const DEVICE_SEED_EXCLUSIONS = Object.keys(LOGIN_SEEDS);
 
@@ -92,6 +92,10 @@ export const DEVICE_SEEDS: Record<string, Seed> = {
     d.admin.lend({ id: 'd-air', name: 'Air', kind: 'mac', on: false });
     siteOn(d, RUNNER_NODE, ['site', 'site.docs']);
     holdPlaced(d);
+  },
+  /** The site workspace's move stopped at the clone: its row and its Move window say so until the next try. */
+  'move-fails': (d) => {
+    d.spaces.moves.failWith(identOf('site').workspace, { stage: 'clone', said: 'MacBook Air already has a folder at ~/work/site.' });
   },
   /** The page is the owner's on a MacBook Pro away from the main computer, which has a release to take: an Air with an agent at work, a
    *  Studio offline. */
