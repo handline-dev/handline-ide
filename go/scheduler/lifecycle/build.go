@@ -681,6 +681,27 @@ func (l *Launcher) refuseOthersPane(site *Site, agent string) error {
 	return nil
 }
 
+// InOwnPane is whether process pid runs in the terminal the daemon opened for agent: the pane is stamped for exactly that agent, and pid
+// is the pane's process or descends from it, by the kernel's word. What a caller says of itself proves neither.
+func (l *Launcher) InOwnPane(agent, handle string, pid int) bool {
+	if agent == "" || handle == "" || l.Tokens == nil || l.Ports.PaneAgent == nil || l.Ports.PanePid == nil ||
+		l.Ports.PaneAgent(handle) != agent {
+		return false
+	}
+	pane := l.Ports.PanePid(handle)
+	for depth := 0; depth < 64 && pane > 1 && pid > 1; depth++ { // a process whose parent is gone hangs under pid 1, not the pane
+		if pid == pane {
+			return true
+		}
+		p, ok := l.Tokens.Lookup(pid)
+		if !ok {
+			return false
+		}
+		pid = p.PPid
+	}
+	return false
+}
+
 // handLaunchPrompt starts the first turn of a fresh session a person launched: without one it sits at an empty prompt, and the daemon
 // types nothing to an agent whose task is already in hand.
 func (l *Launcher) handLaunchPrompt(agent string) (string, error) {

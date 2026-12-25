@@ -175,6 +175,7 @@ func (p *Parts) Lifecycle(cfg Config, lc LifecycleConfig) *Lifecycle {
 		}
 		return ""
 	}
+	launcher.Ports.PanePid = tm.PanePid
 	waiting := func(q db.Q, agent string) bool {
 		head, err := lc.Env.EffectiveHead(q, agent)
 		if err != nil || head != nil {

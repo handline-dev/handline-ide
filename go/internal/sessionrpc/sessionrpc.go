@@ -115,6 +115,9 @@ type Env struct {
 	// Launch is the launch hl launch execs, built and recorded here; nil serves no session.launch_prepare. A launch that must not go ahead
 	// is a *LaunchRefusal.
 	Launch func(LaunchRequest) (LaunchResult, error)
+	// InOwnPane is whether process pid runs in the terminal the daemon opened for agent (lifecycle.Launcher.InOwnPane); nil: only the
+	// owner is served session.launch_prepare.
+	InOwnPane func(agent, handle string, pid int) bool
 	// Jobs records the detached jobs an agent's session hands its proof to; nil serves no session.adopt.
 	Jobs *sessiontoken.Tokens
 	// StopServer ends agent's listed server on port, on the machine its session is on, and gives how many processes it ended:

@@ -132,6 +132,8 @@ type LaunchPorts struct {
 	Routing func() *team.Team
 	// PaneAgent is the agent the daemon stamped the pane with ("" for a pane it did not open for an agent); nil: no pane is stamped.
 	PaneAgent func(handle string) string
+	// PanePid is the pid of the process the pane runs, 0 when that cannot be told; nil: no pane's process is known.
+	PanePid func(handle string) int
 	// Warn is told why something about the agent's launch could not be read or made; nil drops it.
 	Warn func(agent, why string)
 	// OwnLogins is whether each account may start on this machine by its login, as last looked at: StartsOn is asked of every agent at

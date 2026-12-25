@@ -28,6 +28,7 @@ import (
 	"github.com/handline/handline/go/kit/actor"
 	"github.com/handline/handline/go/kit/addr"
 	"github.com/handline/handline/go/kit/paths"
+	"github.com/handline/handline/go/kit/peer"
 	"github.com/handline/handline/go/kit/testfiles"
 	"github.com/handline/handline/go/kit/yamlcompat"
 	"github.com/handline/handline/go/protocol/sessiontoken"
@@ -309,6 +310,52 @@ func TestALaunchFromAPaneStampedForAnotherAgentIsRefused(t *testing.T) {
 		if err := r.prepare("ann", nil, false, "", "main", "", ""); err != nil || r.execd == nil {
 			t.Fatalf("stamp %q: %v", own, err)
 		}
+	}
+}
+
+// The pane the daemon opened for ann runs process 100; hl launch typed there is 200 under it. Only a process in that tree, asking for
+// ann and naming that pane, is in her own pane.
+func TestOnlyAProcessUnderThePaneOpenedForTheAgentIsInItsOwnPane(t *testing.T) {
+	r := newLaunchRig(t)
+	parent := map[int]int{100: 50, 200: 100, 300: 200, 400: 1, 500: 60, 600: 50, 700: 700}
+	r.l.Tokens = &sessiontoken.Tokens{Lookup: func(pid int) (peer.Proc, bool) {
+		pp, ok := parent[pid]
+		return peer.Proc{PPid: pp}, ok
+	}}
+	stamps := map[string]string{"%1": "ann", "%2": "bob", "%3": "", "%4": "ann"}
+	pids := map[string]int{"%1": 100, "%2": 600, "%3": 100} // %4: the host cannot say what it runs
+	r.l.Ports.PaneAgent = func(h string) string { return stamps[h] }
+	r.l.Ports.PanePid = func(h string) int { return pids[h] }
+	for _, c := range []struct {
+		why, agent, handle string
+		pid                int
+		want               bool
+	}{
+		{"hl launch typed in her pane", "ann", "%1", 200, true},
+		{"a process further down that tree", "ann", "%1", 300, true},
+		{"the pane's own process", "ann", "%1", 100, true},
+		{"no pane named", "ann", "", 200, false},
+		{"another agent's pane", "ann", "%2", 600, false},
+		{"her pane named for another agent", "bob", "%1", 200, false},
+		{"a pane stamped for no agent", "ann", "%3", 200, false},
+		{"a pane no process is known for", "ann", "%4", 200, false},
+		{"a process whose parent is gone", "ann", "%1", 400, false},
+		{"a process under another tree", "ann", "%1", 500, false},
+		{"a process the kernel does not know", "ann", "%1", 999, false},
+		{"a process that is its own parent", "ann", "%1", 700, false},
+		{"no agent named", "", "%3", 200, false},
+	} {
+		if got := r.l.InOwnPane(c.agent, c.handle, c.pid); got != c.want {
+			t.Errorf("%s: %v", c.why, got)
+		}
+	}
+	r.l.Ports.PanePid = nil
+	if r.l.InOwnPane("ann", "%1", 200) {
+		t.Error("in her pane though no pane's process is known")
+	}
+	r.l.Ports.PaneAgent, r.l.Ports.PanePid = nil, func(h string) int { return pids[h] }
+	if r.l.InOwnPane("ann", "%1", 200) {
+		t.Error("in her pane though no pane is stamped")
 	}
 }
 
