@@ -32,8 +32,12 @@ func (m *Manager) wakeAccount(agent string, row *db.AgentState, session string, 
 		// A person moved it while it was closed: the session goes with it (carried) and the handoff record is the fallback.
 		to, _ := owed["to"].(string)
 		by, _ := owed["by"].(string)
+		trigger, promptWhy, byWords := "forced", "You were moved", " (moved by "+agentName(m.Q, by)+")"
+		if owed["trigger"] == "login" { // the daemon's own recovery off a blocked login, not a person's move
+			trigger, promptWhy, byWords = "login", "Your login expired", ""
+		}
 		if v := m.Launch.CanChoose(agent, to); !v.OK {
-			return landing{}, fmt.Sprintf("%s %s - waiting to start %s there (moved by %s)", m.name(to), v.Why, agentName(m.Q, agent), agentName(m.Q, by))
+			return landing{}, fmt.Sprintf("%s %s - waiting to start %s there%s", m.name(to), v.Why, agentName(m.Q, agent), byWords)
 		}
 		if session != "" {
 			m.recordUnlessKept(agent, session, "moved with no handoff")
@@ -42,7 +46,7 @@ func (m *Manager) wakeAccount(agent string, row *db.AgentState, session string, 
 		if kept == "" {
 			check(db.ForgetResume(m.Q, agent))
 		}
-		return landing{to, kept, &wakeMove{own, "forced", m.moveReason("forced", own), "You were moved"}}, ""
+		return landing{to, kept, &wakeMove{own, trigger, m.moveReason(trigger, own), promptWhy}}, ""
 	}
 	if session == "" {
 		if w := m.Launch.WakeWait(m.Q, agent, row); w != nil {

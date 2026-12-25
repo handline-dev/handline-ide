@@ -50,7 +50,7 @@ const (
 	// TypingElsewhere is what a refusal says when the terminal lock is held by whoever is typing.
 	TypingElsewhere = "someone else is typing at this agent"
 	RestartOwedKind = "restart_owed"
-	MoveOwedKind    = "move_owed"
+	MoveOwedKind    = states.MoveOwedKind
 	IdleCloseKind   = "idle_close"
 	Unconfirmed     = "the process table could not be confirmed just now"
 	StillEndingWhy  = "not started - its last session is still running past its closed terminal"

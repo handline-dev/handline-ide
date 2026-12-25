@@ -50,16 +50,20 @@ func (t *Tick) recoverAccount(a *agentTurn) {
 		if running := t.Host.RunningAccount(agent); running != "" && running != exclude {
 			return
 		}
-		t.recovered = true
 		why := fmt.Sprintf("%s on %s", team.StallWord(code), t.Usage.Label(exclude))
-		t.handOff(agent, Trigger{true, "login", why}, to, a.actions)
+		// A handoff that degraded must not spend the pass's one recovery on an agent that keeps failing.
+		t.recovered = t.handOff(agent, Trigger{true, "login", why}, to, a.actions)
 		return
 	}
 	if kind == verdict.StuckWake && !workedAfterRefusal(q, agent, to, row.StopSince.Int64) {
 		return
 	}
-	t.recovered = true
+	if closedAt(row) {
+		// The wake resumes on the account the row records, the blocked one: owe it the move to the room found.
+		must(db.AddEvent(q, agent, states.MoveOwedKind, db.KV{K: "to", V: to}, db.KV{K: "trigger", V: "login"}))
+	}
 	check(db.RetryNow(q, agent, "a compatible account has room again"))
+	t.recovered = true
 	a.act("%s: STALLED -> QUEUED (an account has room again)", agent)
 }
 

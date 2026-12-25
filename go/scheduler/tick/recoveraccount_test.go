@@ -55,6 +55,21 @@ func TestAnotherLoginRecoversOneAgentAtATimeWhileTheOldAccountStaysBlocked(t *te
 	}
 }
 
+func TestAFailedAccountHandoffDoesNotSpendThePassesRecovery(t *testing.T) {
+	tk, w, _ := loginWorld(t, accountHeld, turnFailed)
+	if err := db.SetAccount(tk.Q, "a", "acct", "recorded"); err != nil {
+		t.Fatal(err)
+	}
+	w.alive["a"] = true
+	supervise(tk, "a")
+	tk.Login.Replacement = func(string, string) string { return "other" }
+	w.performOK = false
+	supervise(tk, "a")
+	if !w.did("handoff a login other") || tk.recovered {
+		t.Fatalf("recovered %t after a handoff that did not take: %v", tk.recovered, w.calls)
+	}
+}
+
 func TestAccountRecoveryLeavesDeviceAndModelHoldsAlone(t *testing.T) {
 	tk, _, _ := loginWorld(t, accountHeld, turnFailed)
 	tk.Login.Replacement = func(string, string) string {
@@ -136,6 +151,11 @@ func TestARefusedLoginWithNoSessionReturnsToTheStartPath(t *testing.T) {
 		supervise(tk, "a")
 		if stateOf(t, tk, "a") != states.Queued || w.did("handoff a") {
 			t.Fatalf("closed %t: %v", closed, w.calls)
+		}
+		// A closed agent's wake resumes on its recorded (blocked) account unless the move to the room found is owed to it.
+		_, owed, found, err := db.LastEvent(tk.Q, "a", states.MoveOwedKind)
+		if err != nil || found != closed || (closed && owed["to"] != "other") {
+			t.Fatalf("closed %t: owed move %v %v %v", closed, owed, found, err)
 		}
 	}
 }

@@ -38,6 +38,8 @@ const (
 	ByHandMark = "by hand"
 	// EarlyUsageTrigger is a handoff short of the wall, at MoveBeforePct: a move to an account with room, never a wait for a reset.
 	EarlyUsageTrigger = "usage_early"
+	// MoveOwedKind is the event that makes a closed agent's next wake start on the account it names.
+	MoveOwedKind = "move_owed"
 	// MoveBeforePct is the percent of its account's 5-hour window at which an idle agent with work waiting moves to an account with room
 	// before it reaches the wall, and past which a new start goes elsewhere when another account fits; MoveBeforeWeekPct is its week's
 	// under the pace usage policy (WeekLine).

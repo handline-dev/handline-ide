@@ -182,7 +182,7 @@ func compactAsked(q db.Q, agent string) string {
 
 // handOff performs the handoff trig fired, to dest when it is set, stalls an agent whose recovery keeps failing, and starts the next
 // session at once when the park's wake is already due.
-func (t *Tick) handOff(agent string, trig Trigger, dest string, actions *[]string) {
+func (t *Tick) handOff(agent string, trig Trigger, dest string, actions *[]string) bool {
 	q := t.Q
 	ok := t.Handoff.PerformHandoff(q, agent, trig, dest)
 	suffix := ""
@@ -202,6 +202,7 @@ func (t *Tick) handOff(agent string, trig Trigger, dest string, actions *[]strin
 		fresh.WakeAt.Int64 != 0 && fresh.WakeAt.Int64 <= t.Now() {
 		t.supervise(agent, t.Now(), actions, true)
 	}
+	return ok
 }
 
 // earlyTrigger fires once the agent's account is at states.MoveBeforePct of its 5-hour window or its week line (states.WeekLine), and
