@@ -2,7 +2,7 @@
 /* eslint-disable */
 import type { AgentLook, OperationStarted } from './agents.ts';
 import type { Attachment } from './chat.ts';
-import type { Accepted, AgentRef, NodeRef, PersonRef, ReadCursor, RequestId, Role, Timestamp, Topic, Who, WorkspaceRef, WriteKind } from './core.ts';
+import type { Accepted, AgentRef, LastAction, NodeRef, PersonRef, ReadCursor, RequestId, Role, Timestamp, Topic, Who, WorkspaceRef, WriteKind } from './core.ts';
 
 export type TeamAgent = {
   /** The agent's key (a17). */
@@ -309,21 +309,8 @@ export type Workspace = {
     /** In stage wait, the names of the agents still in a turn; empty otherwise. */
     waiting: string[];
   };
-  /** The last action of kind move of this workspace that is not dismissed, running or ended; absent before the first and once it is dismissed. It stays until the next move of the workspace begins, so a screen can say how the last move ended after the window that showed it is closed. said is the whole reason a failed one ended, as the person reads it. */
-  last_action?: {
-    id: number;
-    /** The kind of action: move. */
-    kind: string;
-    state: "running" | "done" | "failed" | "cancelled";
-    /** The stage it reached: for a move wait, clone, send, place, then done. */
-    stage: string;
-    /** What happened, as the person reads it; empty while it runs. */
-    said: string;
-    /** Unix seconds. */
-    started_at: number;
-    /** Unix seconds; absent while it runs. */
-    ended_at?: number;
-  };
+  /** The last move of this workspace (kind move) that is not dismissed. */
+  last_action?: LastAction;
 };
 
 /** A kept rule in force for a workspace (docs/design/people-workspaces.md "Workspace rules"): its value, and whether the workspace or the machine default sets it. */
@@ -509,6 +496,8 @@ export interface TeamMethods {
       /** The machine's name (its device's); the node id when the cluster knows no such node. */
       machine_name: string;
     }[];
+    /** The caller's last GitHub connection (kind github) that is not dismissed: it says how the connection ended after a restart of Handline, which login (a login of memory) does not. */
+    last_action?: LastAction;
     /** The caller's latest GitHub login since the daemon started; absent when there is none. */
     login?: {
       login_id: string;

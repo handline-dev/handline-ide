@@ -291,16 +291,31 @@ func Telling(tail func(handle string, rows int) []string) Ended {
 			if err != nil {
 				return err
 			}
-			if who != "" {
+			// a run stopped has no rows here: what its window showed was kept as it was closed (KeepOutput), and stays
+			if b, ok := ParseBlock(r.Block); r.Exit != nil && (who != "" || ok && b.Owner == ByProposal) {
 				r.Output = kept(rows)
-				return nil
 			}
-			if b, ok := ParseBlock(r.Block); ok && b.Owner == ByProposal {
-				r.Output = kept(rows)
+			if who != "" {
+				return nil
 			}
 			return Tell(tx, *r, rows[max(len(rows)-TailRows, 0):])
 		}
 	}
+}
+
+// KeepOutput keeps the last rows of running run r's window on its row, masked, before the window is closed on purpose: a run stopped has
+// no exit status and its window is gone, so what it had shown is kept now or lost. A run that ended meanwhile is left as it is.
+func KeepOutput(d *sql.DB, r Run, rows []string, now int64) error {
+	r.Output = kept(secrets.Masked(rows, r.Secrets, r.Started))
+	enc, _ := json.Marshal(r)
+	_, err := replaceRunning(d, r, enc, now)
+	return err
+}
+
+// replaceRunning writes enc as r's row if the row is still the running run r was read as.
+func replaceRunning(q db.Q, r Run, enc []byte, now int64) (bool, error) {
+	return db.ReplaceMetaIfAt(q, now, prefix+r.Block, string(enc),
+		db.KV{K: "state", V: "running"}, db.KV{K: "started", V: r.Started}, db.KV{K: "terminal", V: r.Terminal})
 }
 
 // end writes r's end, with what ended adds, if its row is still the running run r was read as. ended is called before Begin: the store
@@ -321,8 +336,7 @@ func end(d *sql.DB, r Run, now int64, ended Ended) error {
 		}
 	}
 	enc, _ := json.Marshal(r)
-	replaced, err := db.ReplaceMetaIfAt(tx, now, prefix+r.Block, string(enc),
-		db.KV{K: "state", V: "running"}, db.KV{K: "started", V: r.Started}, db.KV{K: "terminal", V: r.Terminal})
+	replaced, err := replaceRunning(tx, r, enc, now)
 	if err != nil || !replaced {
 		return err // started again since it was read (another window, maybe in the same second): that run is not over, and nothing is told
 	}

@@ -2137,6 +2137,10 @@
                }
               ],
               "description": "The machine its last session opened on, a node id node.status lists; null before its first session. Its next session starts on its workspace's machine (workspaces.list machine)."
+             },
+             "last_action": {
+              "$ref": "#/components/schemas/LastAction",
+              "description": "The newer of the agent's start (kind agent_start: a start that failed after agent.create was accepted says why here) and its last takeover of a chat (kind continue_chat) that is not dismissed."
              }
             },
             "required": [

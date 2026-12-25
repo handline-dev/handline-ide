@@ -638,6 +638,22 @@ export type Prefs = {
   nav: NavPrefs;
 };
 
+/** The last long action of a subject that is not dismissed, running or ended, in the list that subject's screen reads: a workspace's move, an agent's start or takeover of a chat, an account's login, a person's GitHub connection. Absent before the first and once it is dismissed. It stays until the next action of its kind for the subject begins, so a screen can say how it ended after the window that began it is closed. A restart of Handline ends one still running as failed, saying so. said is the whole reason a failed one ended, as the person reads it. */
+export type LastAction = {
+  id: number;
+  /** move: a workspace's move to another machine. agent_start: a new agent's first start (agent.create), kept on the agent. continue_chat: an agent taking over a person's own chat, kept on the agent. login: an account's login (account.login). github: a person's GitHub connection (github.connect). */
+  kind: "move" | "agent_start" | "continue_chat" | "login" | "github";
+  state: "running" | "done" | "failed" | "cancelled";
+  /** The stage it reached: for a move wait, clone, send, place, then done; for an agent start, start; for a takeover, note; for a login or a GitHub connection, waiting. */
+  stage: string;
+  /** What happened, as the person reads it; empty while it runs. */
+  said: string;
+  /** Unix seconds. */
+  started_at: number;
+  /** Unix seconds; absent while it runs. */
+  ended_at?: number;
+};
+
 export type ReadCursor = {
   /** The newest stream cursor when this read began. An event above it may be in the answer already (applying it again changes nothing); none at or below it is missing. A client drops the events at or below it for this answer. */
   cursor: number;

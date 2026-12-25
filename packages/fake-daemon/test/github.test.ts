@@ -15,10 +15,12 @@ test('github.connect waits, then connects the caller and says people.changed at 
   assert.ok(started.device_code);
   assert.throws(() => g.call('github.connect', {}, by), { code: 'refused' });
   await new Promise((r) => setTimeout(r, 20));
-  assert.deepEqual(g.call('github.list', {}, by), {
+  const { last_action: last, ...listed } = g.call('github.list', {}, by) as { last_action: { kind: string; state: string; said: string } };
+  assert.deepEqual(listed, {
     connections: [{ person: 'p2', login: 'octo-fake', name: 'Octo Fake', machine: SELF_NODE, machine_name: 'Mac mini' }],
     login: { login_id: started.login_id, state: 'done', machine: SELF_NODE, account: 'octo-fake' },
   });
+  assert.deepEqual([last.kind, last.state, last.said], ['github', 'done', 'GitHub is connected.']);
   g.loginMs = 10_000;
   const again = g.call('github.connect', {}, by) as { login_id: string };
   g.call('github.connect_cancel', { login_id: again.login_id }, by);

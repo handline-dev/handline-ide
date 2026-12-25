@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"strings"
 
 	"github.com/handline/handline/go/data/db"
 )
@@ -16,6 +17,15 @@ const (
 	Done      = "done"
 	Failed    = "failed"
 	Cancelled = "cancelled"
+)
+
+// Kinds of action; a subject is what the action is about, and the list a screen reads gives its last one.
+const (
+	KindMove         = "move"          // a workspace's move to another machine; subject the workspace's key
+	KindAgentStart   = "agent_start"   // a new agent's first start; subject the agent's key
+	KindContinueChat = "continue_chat" // an agent taking over a person's own chat; subject the agent's key
+	KindLogin        = "login"         // an account's login; subject the account's name
+	KindGitHub       = "github"        // a person's GitHub connection; subject the person's key
 )
 
 // Row is one action.
@@ -29,6 +39,15 @@ type Row struct {
 	StartedAt     int64
 	EndedAt       int64 // 0 while it runs
 	DismissedAt   int64 // 0 while it is shown
+}
+
+// Listed is the action as a list gives its subject's last one: what it is, how it stands and, once it ended, what is said of it.
+func (a Row) Listed() map[string]any {
+	out := map[string]any{"id": a.ID, "kind": a.Kind, "state": a.State, "stage": a.Stage, "said": a.Said, "started_at": a.StartedAt}
+	if a.EndedAt != 0 {
+		out["ended_at"] = a.EndedAt
+	}
+	return out
 }
 
 // ErrRunning is returned by Begin when the kind already runs for the subject; the row answered with it is the one running.
@@ -143,11 +162,37 @@ func Of(q db.Q, kind string, states ...string) ([]Row, error) {
 
 // Last is the newest action of kind for subject that is not dismissed: what its screen shows until the next Begin or a Dismiss.
 func Last(q db.Q, kind, subject string) (Row, bool, error) {
-	row, err := scan(q.QueryRow("SELECT "+columns+" FROM actions WHERE kind = ? AND subject = ? AND dismissed_at IS NULL ORDER BY id DESC LIMIT 1", kind, subject))
+	return maybe(scan(q.QueryRow("SELECT "+columns+" FROM actions WHERE kind = ? AND subject = ? AND dismissed_at IS NULL ORDER BY id DESC LIMIT 1", kind, subject)))
+}
+
+// maybe is a scanned row as an answer that may be none: no row is not an error.
+func maybe(row Row, err error) (Row, bool, error) {
 	if errors.Is(err, sql.ErrNoRows) {
 		return row, false, nil
 	}
 	return row, err == nil, err
+}
+
+// RunningFor is the action of kind running for subject; false when none runs.
+func RunningFor(q db.Q, kind, subject string) (Row, bool, error) {
+	return maybe(scan(q.QueryRow("SELECT "+columns+" FROM actions WHERE kind = ? AND subject = ? AND state = 'running'", kind, subject)))
+}
+
+// LastOf is the newest action for subject of any of kinds that is not dismissed: for a subject whose screen shows the latest of several
+// kinds, as an agent's does of its start and of a takeover of a chat.
+func LastOf(q db.Q, subject string, kinds ...string) (Row, bool, error) {
+	var best Row
+	var found bool
+	for _, kind := range kinds {
+		row, ok, err := Last(q, kind, subject)
+		if err != nil {
+			return best, false, err
+		}
+		if ok && (!found || row.ID > best.ID) {
+			best, found = row, true
+		}
+	}
+	return best, found, nil
 }
 
 // FailRunning ends every action still running, but those of the kinds that carry on across a restart, as failed with what Handline
@@ -161,7 +206,7 @@ func FailRunning(q db.Q, now int64, except ...string) error {
 		if contains(except, p.kind) {
 			continue
 		}
-		if _, err := End(q, p.id, Failed, "Handline restarted during "+p.kind+".", now); err != nil {
+		if _, err := End(q, p.id, Failed, "Handline restarted during "+strings.ReplaceAll(p.kind, "_", " ")+".", now); err != nil {
 			return err
 		}
 	}

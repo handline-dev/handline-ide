@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/handline/handline/go/data/actions"
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/internal/outcome"
 	"github.com/handline/handline/go/internal/settingsreg"
@@ -258,9 +259,11 @@ func (e *Env) createOutcome(reply map[string]any) error {
 
 func (e *Env) runCreate(op, name, repo, base string, register func() error, call Call) {
 	step := stepRegister
+	var began int64
 	defer operations.End(op)
 	defer func() {
 		if r := recover(); r != nil { // whatever stopped it is the operation's message, never a dead goroutine
+			e.endAction(began, actions.Failed, fmt.Sprintf("Starting %s failed: %v", name, r))
 			e.progress(op, map[string]any{"state": "failed", "message": fmt.Sprintf("%s failed: %v", step, r),
 				"result": map[string]any{"agent": name, "registered": step == stepStart}})
 		}
@@ -283,16 +286,20 @@ func (e *Env) runCreate(op, name, repo, base string, register func() error, call
 			"result": map[string]any{"agent": name, "registered": true}})
 		return
 	}
+	began = e.beginAction(actions.KindAgentStart, key, stepStart)
 	ok, said, err := e.Controls.Start(call, key, repo, base)
 	said = strings.TrimSpace(said)
 	switch {
 	case err != nil:
+		e.endAction(began, actions.Failed, fmt.Sprintf("Starting %s failed: %v", name, err))
 		e.progress(op, map[string]any{"state": "failed", "message": fmt.Sprintf("%s failed: %v", step, err),
 			"result": map[string]any{"agent": name, "registered": true}})
 	case !ok:
+		e.endAction(began, actions.Failed, fmt.Sprintf("%s is registered; starting it failed: %s", name, said))
 		e.progress(op, map[string]any{"state": "failed", "message": fmt.Sprintf("%s is registered; starting it failed: %s", name, said),
 			"result": map[string]any{"agent": name, "registered": true}})
 	default:
+		e.endAction(began, actions.Done, said)
 		e.progress(op, map[string]any{"state": "done", "step": nil, "steps_done": createSteps, "message": said,
 			"result": map[string]any{"agent": name, "registered": true}})
 	}

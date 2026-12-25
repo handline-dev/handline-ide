@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/handline/handline/go/accounts/usage"
+	"github.com/handline/handline/go/data/actions"
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/kit/joined"
@@ -334,6 +335,7 @@ func (v *accountView) of(a string) map[string]any {
 	if l := e.loginOf(a); l != nil {
 		acct["login"] = l
 	}
+	_ = e.withLastAction(acct, a, actions.KindLogin) // how its last login ended, kept after the window that ran it is closed; unread, the row has none
 	acct["stalled"] = stallOf(team.Accounts{Home: e.Home}.Stalled(a))
 	acct["person"], acct["placement_ask"] = nil, false
 	if h, ok := v.holders[a]; ok {

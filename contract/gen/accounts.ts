@@ -1,6 +1,6 @@
 // Generated from contract/spec/ by contract/generate.py; do not edit.
 /* eslint-disable */
-import type { Accepted, AccountRef, AgentRef, NodeRef, PersonRef, ReadCursor, RequestId, Role, Timestamp, Topic, Who, WriteKind } from './core.ts';
+import type { Accepted, AccountRef, AgentRef, LastAction, NodeRef, PersonRef, ReadCursor, RequestId, Role, Timestamp, Topic, Who, WriteKind } from './core.ts';
 
 export type Window = {
   used_pct: number;
@@ -102,6 +102,8 @@ export type Account = {
     /** The daemon's reason in words, as `hl status` prints it. An ended account that is logged in with a fresh reading adds that its end day may be out of date. */
     text: string;
   } | null;
+  /** The account's last login (kind login) that is not dismissed: how it ended, with why, after the window that ran it is closed or Handline restarted during it. */
+  last_action?: LastAction;
   /** Set while the account is STALLED: a turn on it ended on an error that says the account itself cannot be used (a refused login, an org that disallows it, a hold or billing problem), or on one error the daemon does not name four times with no good turn between. No agent is placed on it; a login or a good turn there ends it. null while it is usable. Absent from a daemon that does not send it. */
   stalled?: {
     /** The line a row shows beside STALLED, as an agent's stall does: `login expired` for authentication_failed, else the error itself. */

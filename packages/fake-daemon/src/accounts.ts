@@ -3,7 +3,7 @@ import type { Account, Methods, Person, Timestamp } from '@handline/contract';
 import { Failure, invalidParams, orSettled, orSettledGone, settled } from '#src/errors.ts';
 import { usageRows } from '#src/account-usage.ts';
 import { OWNER } from '#src/names.ts';
-import { loginPage } from '#src/login-page.ts';
+import { loginMove, loginPage } from '#src/login-page.ts';
 import { FakePlacement } from '#src/placement.ts';
 import { FIVE_S, paceOf, withOutlook, withWeekOutlook } from '#src/pace-outlook.ts';
 import { RUNNER_NODE, SELF_NODE, weekRunsOutAt } from '#src/usage.ts';
@@ -345,7 +345,7 @@ export class FakeAccounts {
     reason?: string;
     machine?: string;
   }): void {
-    r.login = { login_id, state, ...(machine ? { machine } : {}), ...(reason ? { reason } : {}) };
+    Object.assign(r, loginMove(r, { login_id, state, ...(machine ? { machine } : {}), ...(reason ? { reason } : {}) }));
     if (state === 'done') this.unused.delete(r.name);
     if (state === 'done' && !machine) r.login_state = 'ok';
     if (state === 'done' && machine && !r.machines.includes(machine)) r.machines.push(machine);

@@ -40,6 +40,8 @@ test('a wrong code ends the login failed with a reason; a second login is refuse
   const row = () => daemon.accounts.list().accounts.find((a) => a.name === 'gamma')!;
   assert.deepEqual([row().login?.state, row().login_state], ['failed', 'needs_login']);
   assert.equal(typeof row().login?.reason, 'string');
+  // the row keeps how it ended with why, for the screen to say once the window is closed
+  assert.deepEqual([row().last_action?.kind, row().last_action?.state, row().last_action?.said], ['login', 'failed', row().login?.reason]);
   const late = await client
     .call('account.login_code', { login_id: first.login_id, code: GOOD_LOGIN_CODE, request_id: 'm4' })
     .catch((e: RpcError) => e);

@@ -10,6 +10,7 @@ import (
 	"github.com/handline/handline/go/accounts/usage"
 	"github.com/handline/handline/go/accounts/usagepoll"
 	"github.com/handline/handline/go/accounts/weblogin"
+	"github.com/handline/handline/go/data/actions"
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/internal/settingsreg"
 	"github.com/handline/handline/go/kit/actor"
@@ -271,13 +272,25 @@ func (e *Env) accountLogin(c *rpc.Conn, p map[string]any) (any, error) {
 	if err := e.mayLogInOn(c, node); err != nil {
 		return nil, err
 	}
+	// The action is begun before the login runs, so a login that ends at once finds it to end; the daemon ends it as the login moves.
+	began, created, beginErr := actions.Begin(e.DB, actions.KindLogin, acct, "", weblogin.Waiting, map[string]any{"machine": node}, time.Now().Unix())
+	endBegun := func(why string) {
+		if beginErr == nil && created {
+			_, _ = actions.End(e.DB, began.ID, actions.Failed, why, time.Now().Unix())
+		}
+	}
 	l, err := e.Logins.StartOn(acct, node)
 	var no *weblogin.Refusal
 	if errors.As(err, &no) {
+		endBegun(no.Reason)
 		return nil, refused(no.Reason, "state")
 	}
 	if err != nil {
+		endBegun("The login could not be started.")
 		return nil, refused("the login could not be started", "")
+	}
+	if beginErr == nil && created {
+		_ = actions.SetFacts(e.DB, began.ID, map[string]any{"machine": node, "login_id": l.ID})
 	}
 	return wrote(c, "login started on "+e.accountLabel(acct), map[string]any{"login_id": l.ID, "state": l.State})
 }

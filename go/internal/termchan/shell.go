@@ -427,6 +427,9 @@ func (e *Env) CloseRun(r cmdruns.Run) error {
 	if win.Tag != r.Tag() {
 		return rpc.Refused("window "+handle+" is no longer this command's", "state", "")
 	}
+	if err := cmdruns.KeepOutput(e.DB, r, e.Tail(handle, cmdruns.OutputRows), cmdruns.Now()); err != nil {
+		return err
+	}
 	if ok, why := h.CloseTerminal(handle, true); !ok {
 		return rpc.Refused("window "+handle+" was not closed: "+why, "state", "")
 	}

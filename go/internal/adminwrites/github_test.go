@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/handline/handline/go/accounts/ghlogin"
+	"github.com/handline/handline/go/data/actions"
 	"github.com/handline/handline/go/data/github"
 	"github.com/handline/handline/go/kit/sqltext"
 	"github.com/handline/handline/go/protocol/rpc"
@@ -49,6 +50,9 @@ func TestAPersonConnectsTheirOwnGitHub(t *testing.T) {
 	}
 	if got := res.(map[string]any); got["login"].(map[string]any)["state"] != ghlogin.Waiting || len(got["connections"].([]map[string]any)) != 0 {
 		t.Fatalf("Kim's list: %v", got)
+	}
+	if last, _ := res.(map[string]any)["last_action"].(map[string]any); last["state"] != "running" || last["kind"] != actions.KindGitHub {
+		t.Fatalf("the list carries the connection as running, beside the login: %v", res)
 	}
 	_, _ = r.e.githubConnectCancel(kim, map[string]any{"login_id": l.ID, "request_id": "c2"})
 	if l := r.e.GitHub.Of("p2"); l.State != ghlogin.Cancelled {

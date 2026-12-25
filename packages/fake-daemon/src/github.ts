@@ -1,5 +1,5 @@
 // A person's own GitHub (github.list, github.connect, github.connect_cancel, github.disconnect): the device login ends by itself, connected as the caller.
-import type { Topic } from '@handline/contract';
+import type { LastAction, Topic } from '@handline/contract';
 import { DEVICE_CODE } from '#src/login-page.ts';
 import { Failure, refused } from '#src/errors.ts';
 import { SELF_NODE } from '#src/usage.ts';
@@ -9,6 +9,27 @@ type Host = {
   emit(topic: Topic, type: string, f?: { data?: Record<string, unknown> }): void;
   admin: { githubConnected(node: string, person: string): boolean; nodeName(node: string): string };
 };
+
+/** The caller's GitHub connection as github.list's last_action tells it: running while the login waits, then how it ended. */
+function connectionOf(l: Login): LastAction {
+  const state = l.state === 'waiting' ? 'running' : l.state;
+  const said = {
+    waiting: '',
+    done: 'GitHub is connected.',
+    failed: 'The GitHub login failed.',
+    cancelled: 'The GitHub login was cancelled.',
+  }[l.state];
+  const at = Math.floor(Date.now() / 1000);
+  return {
+    id: Number(l.login_id.replace(/\D/g, '')),
+    kind: 'github',
+    state,
+    stage: 'waiting',
+    said,
+    started_at: at,
+    ...(state !== 'running' && { ended_at: at }),
+  };
+}
 
 export class FakeGithub {
   connections: { person: string; login: string; name: string; machine: string }[] = [];
@@ -30,7 +51,7 @@ export class FakeGithub {
         const login = this.logins.get(caller);
         return {
           connections: this.connections.map((c) => ({ ...c, machine_name: this.host.admin.nodeName(c.machine) })),
-          ...(login ? { login: { ...login } } : {}),
+          ...(login ? { login: { ...login }, last_action: connectionOf(login) } : {}),
         };
       }
       case 'github.connect':

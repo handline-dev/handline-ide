@@ -406,3 +406,33 @@ func TestARunsSecretsAreMaskedInWhatItTellsAndKeeps(t *testing.T) {
 		}
 	}
 }
+
+// A run proposal the person stops keeps what its window showed, masked, as its window is closed: it has no exit status to read it by, and
+// its window is gone when the run is settled as stopped.
+func TestAStoppedProposalRunKeepsTheOutputItHadShown(t *testing.T) {
+	q, err := storetest.OpenAt(t, filepath.Join(t.TempDir(), "db.sqlite"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer q.Close()
+	key := filepath.Join(t.TempDir(), "run.cluster.TOKEN")
+	value := "-----BEGIN TEST KEY-----\nMIGTAgEAMBMGByqGSM49AgEGCCqGSM49\n-----END TEST KEY-----"
+	if err := os.WriteFile(key, []byte(value+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	started := time.Now().Unix()
+	r, _ := StartWith(q, ProposalBlock(11), "%2", "bob", "pnpm install", started, map[string]string{"TOKEN": key})
+	if err := KeepOutput(q, r, []string{"Progress: 40/200", "+ echo MIGTAgEAMBMGByqGSM49AgEGCCqGSM49"}, started+5); err != nil {
+		t.Fatal(err)
+	}
+	if err := Settle(q, answer(map[string]term.PaneRun{}), started+9, Telling(func(string, int) []string { return []string{"read after it ended"} })); err != nil {
+		t.Fatal(err)
+	}
+	got, _, err := OfProposalRun(q, 11)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.State != "stopped" || got.Exit != nil || got.Output != "Progress: 40/200\n+ echo [secret TOKEN]" {
+		t.Fatalf("stopped, no exit, and what its window had shown: %+v", got)
+	}
+}

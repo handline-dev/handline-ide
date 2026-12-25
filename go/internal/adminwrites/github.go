@@ -5,8 +5,10 @@ import (
 	"errors"
 	"maps"
 	"slices"
+	"time"
 
 	"github.com/handline/handline/go/accounts/ghlogin"
+	"github.com/handline/handline/go/data/actions"
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/github"
 	"github.com/handline/handline/go/data/team"
@@ -43,12 +45,24 @@ func (e *Env) githubConnect(c *rpc.Conn, p map[string]any) (any, error) {
 	if err := e.mayLogInOn(c, node); err != nil {
 		return nil, err
 	}
+	// Begun before the login runs, so one that ends at once finds the action to end; the daemon ends it as the login moves.
+	began, created, beginErr := actions.Begin(e.DB, actions.KindGitHub, me, "", ghlogin.Waiting, map[string]any{"machine": node}, time.Now().Unix())
+	endBegun := func(why string) {
+		if beginErr == nil && created {
+			_, _ = actions.End(e.DB, began.ID, actions.Failed, why, time.Now().Unix())
+		}
+	}
 	l, err := e.GitHub.StartOn(me, node)
 	if no, ok := errors.AsType[*ghlogin.Refusal](err); ok {
+		endBegun(no.Reason)
 		return nil, refused(no.Reason, "state")
 	}
 	if err != nil {
+		endBegun("The GitHub login could not be started.")
 		return nil, refused("the GitHub login could not be started", "")
+	}
+	if beginErr == nil && created {
+		_ = actions.SetFacts(e.DB, began.ID, map[string]any{"machine": node, "login_id": l.ID})
 	}
 	return wrote(c, "GitHub login started", map[string]any{"login_id": l.ID, "state": l.State})
 }
@@ -157,6 +171,11 @@ func (e *Env) githubList(c *rpc.Conn, _ map[string]any) (any, error) {
 			login["account"] = l.Account
 		}
 		res["login"] = login
+	}
+	if last, found, err := actions.Last(e.DB, actions.KindGitHub, devices.PersonOf(c)); err != nil {
+		return nil, err
+	} else if found {
+		res["last_action"] = last.Listed()
 	}
 	return res, nil
 }

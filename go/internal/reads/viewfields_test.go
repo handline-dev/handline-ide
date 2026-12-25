@@ -282,3 +282,23 @@ func TestAgentRowsOfAnUnreadableRosterIsAnError(t *testing.T) {
 		t.Fatalf("no error, %d rows", len(rows))
 	}
 }
+
+// An agent carries the newest of its start and a takeover of a chat, with how it ended, and the agents topic watches the table that holds it.
+func TestAnAgentCarriesTheLastOfItsStartAndItsChatTakeover(t *testing.T) {
+	t.Parallel()
+	e := testEnv(t)
+	addAgent(t, e, "bob", "")
+	bob := teamtest.Key(t, e.Home, "bob")
+	run(t, e, `INSERT INTO agent_view(agent, view, updated) VALUES(?, ?, 0)`, bob, `{"name":"`+bob+`","state":"idle"}`)
+	if v := viewOfAgent(t, e, bob); v["last_action"] != nil {
+		t.Fatalf("an agent before any: %v", v["last_action"])
+	}
+	run(t, e, `INSERT INTO actions(id, kind, subject, state, stage, said, started_at, ended_at) VALUES(1, 'agent_start', ?, 'failed', 'start', 'ann/bob is registered; starting it failed: diverged', 10, 11)`, bob)
+	if a, _ := viewOfAgent(t, e, bob)["last_action"].(map[string]any); a["kind"] != "agent_start" || a["state"] != "failed" || a["said"] == "" {
+		t.Fatalf("how its start ended, once the window is closed: %v", a)
+	}
+	run(t, e, `INSERT INTO actions(id, kind, subject, state, stage, started_at) VALUES(2, 'continue_chat', ?, 'running', 'note', 20)`, bob)
+	if a, _ := viewOfAgent(t, e, bob)["last_action"].(map[string]any); a["kind"] != "continue_chat" || a["state"] != "running" {
+		t.Fatalf("the newer takeover replaces the start: %v", a)
+	}
+}

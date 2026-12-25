@@ -26,6 +26,7 @@ import { chatMethod } from '#src/chatcall.ts';
 import { answerQuestion } from '#src/chatanswer.ts';
 import { search } from '#src/search.ts';
 import { HANDLERS } from '#src/handlers.ts';
+import { takeOver } from '#src/takeover.ts';
 import { Script } from '#src/script.ts';
 import { scriptHost } from '#src/scripthost.ts';
 import { checkParams } from '#src/params.ts';
@@ -414,6 +415,7 @@ export class FakeDaemon {
         attachments: this.uploads,
         tasks: (ids) => this.tasks.list({ ids }).items,
       });
+    if (method === 'chats.continue') return ok(takeOver({ s: agent(), p, script: this.script, actor }));
     const owned = moduleCall({ d: this, c, method, p, ok });
     if (owned) return owned.value;
     const handler = HANDLERS[method];

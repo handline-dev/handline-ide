@@ -10,7 +10,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/handline/handline/go/accounts/ghlogin"
 	"github.com/handline/handline/go/accounts/weblogin"
+	"github.com/handline/handline/go/data/actions"
 	"github.com/handline/handline/go/data/stream"
 	"github.com/handline/handline/go/data/team/teamtest"
 	"github.com/handline/handline/go/kit/storetest"
@@ -288,4 +290,72 @@ func TestAnAccountAddedAndEachMoveOfItsLoginIsToldForItsSeats(t *testing.T) {
 		t.Fatal(err)
 	}
 	next("cancelled")
+}
+
+// The login an account's action was begun for ends with it: done, or failed with why, and the row the accounts topic sends holds it.
+func TestALoginsActionEndsWithTheLoginAndTheAccountRowSaysHow(t *testing.T) {
+	release := filepath.Join(t.TempDir(), "release")
+	d := loginDaemon(t, "echo https://claude.example/authorize?x=1\nwhile [ ! -e '"+release+"' ]; do sleep 0.02; done\ntouch \"$CLAUDE_CONFIG_DIR/.credentials.json\"\n")
+	t.Setenv("SANDBOX_RUNTIME", "")
+	t.Cleanup(func() { _ = os.WriteFile(release, nil, 0o644) })
+	row, _, err := actions.Begin(d.db, actions.KindLogin, "main", "", "waiting", nil, time.Now().Unix())
+	if err != nil {
+		t.Fatal(err)
+	}
+	l, err := d.logins.Start("main")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := actions.Get(d.db, row.ID); got.State != actions.Running {
+		t.Fatalf("running while it waits: %+v", got)
+	}
+	if err := os.WriteFile(release, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	awaitStates(t, d, 2)
+	if got, _ := actions.Get(d.db, row.ID); got.State != actions.Done || got.Said != "Logged in." {
+		t.Fatalf("done with the login: %+v", got)
+	}
+	d.endLoginAction("main", weblogin.Login{ID: l.ID, State: weblogin.Failed, Reason: "late"}) // no action runs: the one that ended stays done
+	if got, _ := actions.Get(d.db, row.ID); got.State != actions.Done {
+		t.Fatalf("an ended action stays as it ended: %+v", got)
+	}
+	second, _, _ := actions.Begin(d.db, actions.KindLogin, "main", "", "waiting", nil, time.Now().Unix())
+	d.endLoginAction("main", weblogin.Login{ID: "login-9", State: weblogin.Failed, Reason: "the browser sign-in timed out"})
+	if got, _ := actions.Get(d.db, second.ID); got.State != actions.Failed || got.Said != "the browser sign-in timed out" {
+		t.Fatalf("failed with why, as the person reads it: %+v", got)
+	}
+	d.endLoginAction("nobody", weblogin.Login{State: weblogin.Waiting}) // a login that has not ended ends nothing
+}
+
+// A GitHub connection ends with its login: the action is closed once the login is done, with why when it failed.
+func TestAGitHubConnectionsActionEndsWithItsLogin(t *testing.T) {
+	d := loginDaemon(t, "")
+	t.Setenv("HOME", t.TempDir()) // the stand-in gh waits here for an authorization that never comes
+	bin, err := filepath.Abs("../../accounts/ghlogin/testdata/gh")
+	if err != nil {
+		t.Fatal(err)
+	}
+	d.ghLogins = &ghlogin.Manager{Home: d.cfg.Home, GH: bin}
+	t.Cleanup(d.ghLogins.Close)
+	row, _, err := actions.Begin(d.db, actions.KindGitHub, "p2", "", "waiting", nil, time.Now().Unix())
+	if err != nil {
+		t.Fatal(err)
+	}
+	d.endGitHubAction("p2") // no login of theirs yet: nothing ends
+	l, err := d.ghLogins.Start("p2")
+	if err != nil {
+		t.Fatal(err)
+	}
+	d.endGitHubAction("p2") // it waits: nothing ends
+	if got, _ := actions.Get(d.db, row.ID); got.State != actions.Running {
+		t.Fatalf("%+v", got)
+	}
+	if err := d.ghLogins.Cancel(l.ID); err != nil {
+		t.Fatal(err)
+	}
+	d.endGitHubAction("p2")
+	if got, _ := actions.Get(d.db, row.ID); got.State != actions.Cancelled || got.Said != "The GitHub login was cancelled." {
+		t.Fatalf("%+v", got)
+	}
 }

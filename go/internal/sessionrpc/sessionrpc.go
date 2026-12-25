@@ -13,6 +13,7 @@ import (
 
 	"github.com/handline/handline/go/agentctl/term"
 	"github.com/handline/handline/go/agentctl/verdict"
+	"github.com/handline/handline/go/data/actions"
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/states"
 	"github.com/handline/handline/go/data/team"
@@ -324,7 +325,18 @@ func (e *Env) continueChat(c *rpc.Conn, params map[string]any) (any, error) {
 	}
 	machine, _ := params["machine"].(string)
 	return e.run(c, "chats.continue", params, func(call Call, agent string) (map[string]any, error) {
-		return done(e.ContinueChat(call, agent, chat, machine))
+		began := e.beginAction(actions.KindContinueChat, agent, "note")
+		defer e.endAction(began, actions.Failed, "Taking over the chat stopped before it ended.") // a panic leaves it no longer running
+		ok, said, err := e.ContinueChat(call, agent, chat, machine)
+		switch {
+		case err != nil:
+			e.endAction(began, actions.Failed, "Taking over the chat failed: "+err.Error())
+		case !ok:
+			e.endAction(began, actions.Failed, said)
+		default:
+			e.endAction(began, actions.Done, said)
+		}
+		return done(ok, said, err)
 	})
 }
 

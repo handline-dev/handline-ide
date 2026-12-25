@@ -1,6 +1,6 @@
 // The fake daemon's workroom: agent.create, a long-running operation that registers an agent, makes its worktree and starts it,
 // reported on the operations topic.
-import type { AgentOptions, Operation, Repo, Timestamp } from '@handline/contract';
+import type { AgentOptions, LastAction, Operation, Repo, Timestamp } from '@handline/contract';
 import { AGENTS, type AgentFixture } from '#src/fixtures.ts';
 import { Failure, invalidParams, refused } from '#src/errors.ts';
 import { assignLooks } from '#src/looks.ts';
@@ -203,12 +203,25 @@ export class FakeWork {
     report({ steps_done: 2, step: STEPS[2] });
     await this.wait();
     const failure = this.failStart.get(fx.name);
-    if (failure) return report({ state: 'failed', message: failure, result: { agent: madeName(fx.name), registered: true } });
-    const up = newSession({ ...s.fx, state: 'idle', session: `s-${fx.name}` }, this.now());
+    if (failure) {
+      // the agent stays registered, and its row says why its start failed once the window that began it is closed
+      s.fx.lastAction = this.started(failure, 'failed');
+      this.host.emit('agents', 'agent.changed', { agent: fx.name, data: view(s, this.host.tasks) });
+      return report({ state: 'failed', message: failure, result: { agent: madeName(fx.name), registered: true } });
+    }
+    const up = newSession({ ...s.fx, state: 'idle', session: `s-${fx.name}`, lastAction: this.started('Started.', 'done') }, this.now());
     up.settings = retry ? s.settings : { ...up.settings, look: s.settings.look };
     this.host.sessions.set(fx.name, up);
     this.host.emit('agents', 'agent.changed', { agent: fx.name, data: view(up, this.host.tasks) });
     report({ state: 'done', steps_done: 3, step: null, message: null, result: { agent: madeName(fx.name), registered: true } });
+  }
+
+  private actions = 0;
+
+  /** The agent_start action of an agent that ended `state`: agents.list's last_action. */
+  private started(said: string, state: 'done' | 'failed'): LastAction {
+    const at = Math.floor(Date.parse(this.now()) / 1000);
+    return { id: ++this.actions, kind: 'agent_start', state, stage: 'start', said, started_at: at, ended_at: at };
   }
 
   /** The worktree the operation made: a row of worktrees.list. */

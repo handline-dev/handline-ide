@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/handline/handline/go/agentctl/term"
+	"github.com/handline/handline/go/data/actions"
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/internal/inputhold"
@@ -172,6 +173,9 @@ func (e *Env) listRow(n string, stored map[string]json.RawMessage, x *viewCtx, s
 	v["folder"] = nil // the folder of its workspace it works in, as RepoOf
 	if cfg, _ := x.roster.Read(n); cfg["repo"] != nil {
 		v["folder"] = cfg["repo"]
+	}
+	if err := e.withLastAction(v, n, actions.KindAgentStart, actions.KindContinueChat); err != nil { // how its start ended, kept after the window that began it is closed
+		return nil, err
 	}
 	v["node"] = nil // the machine its last session opened on (package placement), nil before its first session
 	if node := x.nodes[n]; node != "" {

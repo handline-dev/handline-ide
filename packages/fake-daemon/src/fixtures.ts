@@ -1,4 +1,4 @@
-import type { AgentView } from '@handline/contract';
+import type { AgentView, LastAction } from '@handline/contract';
 import type { FakeChat } from '#src/chat.ts';
 import type { FakeInbox } from '#src/inbox.ts';
 
@@ -17,6 +17,8 @@ export interface AgentFixture {
   repo?: string | null;
   session: string | null;
   wall?: boolean;
+  /** The agent's last start or takeover of a chat, as agents.list's last_action tells it. */
+  lastAction?: LastAction;
   /** AgentView fields the agent_view_fields and agent_view_fire conformance fixtures pin, served as they are. */
   view?: Partial<
     Pick<

@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/handline/handline/go/accounts/weblogin"
+	"github.com/handline/handline/go/data/actions"
 	"github.com/handline/handline/go/data/team/teamtest"
 	"github.com/handline/handline/go/kit/paths"
 	"github.com/handline/handline/go/kit/sqltext"
@@ -228,5 +229,22 @@ func TestCancellingTheFirstLoginOfAnAddedAccountRemovesIt(t *testing.T) {
 		if !slices.Contains(paths.ListAccounts(r.home), acct) {
 			t.Fatalf("%s is gone", acct)
 		}
+	}
+}
+
+// A login is kept as an action of its account from the moment it starts, with the login's id, and a login that is refused ends it
+// failed with the refusal's words, so the account's row says how its last login went once the window is closed.
+func TestAccountLoginIsKeptAsARunningActionAndARefusalEndsItFailed(t *testing.T) {
+	r := loginRig(t)
+	id := r.result(r.one("account.login", `{"account":"main","request_id":"a1"}`))["login_id"].(string)
+	row, found, err := actions.Last(r.e.DB, actions.KindLogin, "main")
+	if err != nil || !found || row.State != actions.Running || row.Facts["login_id"] != id {
+		t.Fatalf("running, with the login's id: %+v %v %v", row, found, err)
+	}
+	if r.code(r.one("account.login", `{"account":"main","request_id":"a2"}`)) != "refused" {
+		t.Fatal("a second login on the account is refused")
+	}
+	if again, _, _ := actions.Last(r.e.DB, actions.KindLogin, "main"); again.ID != row.ID || again.State != actions.Running {
+		t.Fatalf("the refused one does not end the running one: %+v", again)
 	}
 }

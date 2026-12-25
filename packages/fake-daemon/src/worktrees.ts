@@ -11,7 +11,7 @@ import { badCopy, badScript, type SetupIn } from '#src/wsfolders.ts';
 
 /** The methods this answers. */
 const WORKTREES =
-  /^(repos\.list|repos\.recent|repos\.chats|chats\.list|chats\.continue|repo\.set|folder\.clone|worktrees\.list|worktree\.diff|worktree\.remove|files\.list|file\.read|file\.write|file\.get|desks\.list|desk\.pin)$/;
+  /^(repos\.list|repos\.recent|repos\.chats|chats\.list|repo\.set|folder\.clone|worktrees\.list|worktree\.diff|worktree\.remove|files\.list|file\.read|file\.write|file\.get|desks\.list|desk\.pin)$/;
 
 const REPOS: Repo[] = [
   {
@@ -293,8 +293,6 @@ export class FakeWorktrees {
         return { chats: (CHATS[p.path] ?? []).map((c) => ({ ...c })) };
       case 'chats.list':
         return { chats: (OWN_CHATS[String(p.folder)] ?? []).map((c) => ({ ...c })) };
-      case 'chats.continue':
-        return { accepted: true, said: 'Taking it over' };
       case 'repo.set': {
         const repo = this.known().find((r) => r.path === p.path);
         if (!repo)

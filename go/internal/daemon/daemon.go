@@ -2,6 +2,7 @@
 package daemon
 
 import (
+	"cmp"
 	"context"
 	"crypto/rand"
 	"database/sql"
@@ -20,6 +21,7 @@ import (
 	_ "github.com/handline/handline/go/agentctl/agent/vendors"
 	"github.com/handline/handline/go/agentctl/chatport"
 	"github.com/handline/handline/go/agentctl/term"
+	"github.com/handline/handline/go/data/actions"
 	"github.com/handline/handline/go/data/agenthost"
 	dbpkg "github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/github"
@@ -368,8 +370,35 @@ func (d *Daemon) loginMoved(account string, login weblogin.Login) {
 		default:
 		}
 	}
+	d.endLoginAction(account, login)
 	d.accountChanged(account, login)
 	d.seatsFollow(account)
+}
+
+// endLoginAction closes the action a login of account is kept as when the login ended, with why it failed as the person reads it, before
+// the accounts topic says the account changed so the row it sends holds how the login ended.
+func (d *Daemon) endLoginAction(account string, login weblogin.Login) {
+	var state, said string
+	switch login.State {
+	case weblogin.Done:
+		state, said = actions.Done, "Logged in."
+	case weblogin.Failed:
+		state, said = actions.Failed, cmp.Or(login.Reason, "The login failed.")
+	case weblogin.Cancelled:
+		state, said = actions.Cancelled, "The login was cancelled."
+	default:
+		return
+	}
+	row, running, err := actions.RunningFor(d.db, actions.KindLogin, account)
+	if id, named := row.Facts["login_id"].(string); named && id != login.ID {
+		return // a late move of an earlier login: the one that runs now is not over
+	}
+	if err == nil && running {
+		_, err = actions.End(d.db, row.ID, state, said, time.Now().Unix())
+	}
+	if err != nil {
+		d.cfg.Log("  login: how the login of %s ended was not kept: %v", account, err)
+	}
 }
 
 // accountChanged says an account changed (its web login moved) on the accounts topic, as accounts.list shows the account with the login in
@@ -446,6 +475,32 @@ func (d *Daemon) phoneDevice(id string) bool {
 func (d *Daemon) githubChanged() {
 	if _, err := d.hub.Append(stream.Entry{Topic: "people", Type: "people.changed", Data: map[string]any{}}); err != nil {
 		d.cfg.Log("  stream: people.changed: %v", err)
+	}
+}
+
+// endGitHubAction closes the action person's GitHub login is kept as once the login ended, with why it failed as the person reads it.
+func (d *Daemon) endGitHubAction(person string) {
+	l := d.ghLogins.Of(person)
+	if l == nil {
+		return
+	}
+	var state, said string
+	switch l.State {
+	case ghlogin.Done:
+		state, said = actions.Done, "GitHub is connected."
+	case ghlogin.Failed:
+		state, said = actions.Failed, cmp.Or(l.Reason, "The GitHub login failed.")
+	case ghlogin.Cancelled:
+		state, said = actions.Cancelled, "The GitHub login was cancelled."
+	default:
+		return
+	}
+	row, running, err := actions.RunningFor(d.db, actions.KindGitHub, person)
+	if err == nil && running {
+		_, err = actions.End(d.db, row.ID, state, said, time.Now().Unix())
+	}
+	if err != nil {
+		d.cfg.Log("  github: how the login of %s ended was not kept: %v", person, err)
 	}
 }
 

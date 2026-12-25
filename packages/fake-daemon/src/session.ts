@@ -189,6 +189,7 @@ export function view(s: Session, tasks: TaskCounter, defaults?: EffortDefaults):
     needs_login: null,
     ...(lookOf(s) !== null && { look: lookOf(s)! }),
     session_mode_now: !s.open ? null : s.structured ? 'chat' : 'terminal',
+    ...(s.fx.lastAction && { last_action: s.fx.lastAction }),
     ...s.fx.view,
   };
 }

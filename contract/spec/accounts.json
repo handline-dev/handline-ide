@@ -411,6 +411,10 @@
       ],
       "description": "Only with accounts.list `usage: true`. Why the daemon's pick for its vendor would not choose it now; null while it is a candidate. When the pick chooses none, a start may still fall back to a refused account. assign_reason says whether one more agent may start on it; not_picked says why the pick passes it over. A client shows not_picked."
      },
+     "last_action": {
+      "$ref": "#/components/schemas/LastAction",
+      "description": "The account's last login (kind login) that is not dismissed: how it ended, with why, after the window that ran it is closed or Handline restarted during it."
+     },
      "stalled": {
       "oneOf": [
        {

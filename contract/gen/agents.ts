@@ -1,6 +1,6 @@
 // Generated from contract/spec/ by contract/generate.py; do not edit.
 /* eslint-disable */
-import type { Accepted, AccountRef, AgentRef, InputHolder, Later, MacAsk, NodeRef, PersonRef, Prompt, ReadCursor, Repo, RequestId, RequestName, RequestRef, Role, Status, Timestamp, Topic, Who, WorkspaceRef, WriteKind } from './core.ts';
+import type { Accepted, AccountRef, AgentRef, InputHolder, LastAction, Later, MacAsk, NodeRef, PersonRef, Prompt, ReadCursor, Repo, RequestId, RequestName, RequestRef, Role, Status, Timestamp, Topic, Who, WorkspaceRef, WriteKind } from './core.ts';
 import type { ScreenHolder, ScreenSource } from './screen.ts';
 
 export type LoginNeed = {
@@ -557,6 +557,8 @@ export interface AgentsMethods {
       folder: string | null;
       /** The machine its last session opened on, a node id node.status lists; null before its first session. Its next session starts on its workspace's machine (workspaces.list machine). */
       node: NodeRef | null;
+      /** The newer of the agent's start (kind agent_start: a start that failed after agent.create was accepted says why here) and its last takeover of a chat (kind continue_chat) that is not dismissed. */
+      last_action?: LastAction;
     })[];
   } & ReadCursor };
   "agent.get": { params: {

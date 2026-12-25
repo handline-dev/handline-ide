@@ -911,38 +911,8 @@
       "required": ["stage", "to", "since", "done", "total", "waiting"]
      },
      "last_action": {
-      "type": "object",
-      "description": "The last action of kind move of this workspace that is not dismissed, running or ended; absent before the first and once it is dismissed. It stays until the next move of the workspace begins, so a screen can say how the last move ended after the window that showed it is closed. said is the whole reason a failed one ended, as the person reads it.",
-      "properties": {
-       "id": {
-        "type": "integer"
-       },
-       "kind": {
-        "type": "string",
-        "description": "The kind of action: move."
-       },
-       "state": {
-        "type": "string",
-        "enum": ["running", "done", "failed", "cancelled"]
-       },
-       "stage": {
-        "type": "string",
-        "description": "The stage it reached: for a move wait, clone, send, place, then done."
-       },
-       "said": {
-        "type": "string",
-        "description": "What happened, as the person reads it; empty while it runs."
-       },
-       "started_at": {
-        "type": "integer",
-        "description": "Unix seconds."
-       },
-       "ended_at": {
-        "type": "integer",
-        "description": "Unix seconds; absent while it runs."
-       }
-      },
-      "required": ["id", "kind", "state", "stage", "said", "started_at"]
+      "$ref": "#/components/schemas/LastAction",
+      "description": "The last move of this workspace (kind move) that is not dismissed."
      }
     },
     "required": [
@@ -2018,6 +1988,10 @@
          "machine_name"
         ]
        }
+      },
+      "last_action": {
+       "$ref": "#/components/schemas/LastAction",
+       "description": "The caller's last GitHub connection (kind github) that is not dismissed: it says how the connection ended after a restart of Handline, which login (a login of memory) does not."
       },
       "login": {
        "type": "object",

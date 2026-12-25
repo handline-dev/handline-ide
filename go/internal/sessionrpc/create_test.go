@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/handline/handline/go/data/actions"
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/data/team/teamtest"
@@ -69,6 +70,16 @@ func startedByKey(t *testing.T, r *rig, name, repo string) {
 	}
 }
 
+// lastStart is the start kept for agent name.
+func lastStart(t *testing.T, r *rig, name string) actions.Row {
+	t.Helper()
+	row, found, err := actions.Last(r.e.DB, actions.KindAgentStart, paths.AgentKey(r.e.Home, name))
+	if err != nil || !found {
+		t.Fatalf("no start kept for %s: %v", name, err)
+	}
+	return row
+}
+
 // annIn gives workspace ann a git checkout as its folder, the one its new agents work in.
 func annIn(t *testing.T, r *rig) string {
 	t.Helper()
@@ -102,6 +113,9 @@ func TestCreateRegistersAndStartsAndTellsEachStep(t *testing.T) {
 	if res := last["result"].(map[string]any); res["agent"] != "ann/new" || res["registered"] != true || last["agent"] != "ann/new" {
 		t.Fatalf("%v", last)
 	}
+	if a := lastStart(t, r, "ann/new"); a.State != actions.Done || a.Said != "done" {
+		t.Fatalf("the start is kept as done on the agent: %+v", a)
+	}
 	again := result(t, c.call("agent.create", map[string]any{"workspace": "ann", "name": "new", "role": "worker", "effort": "high", "request_id": rid("c1")}))
 	if again["replayed"] != true || again["operation"] != op || len(r.ctl.calls) != 1 {
 		t.Fatalf("a retry starts nothing twice: %v %v", again, r.ctl.calls)
@@ -124,6 +138,9 @@ func TestCreateWhoseStartFailsIsRefusedAndLeavesTheAgentRegistered(t *testing.T)
 	}
 	if _, err := team.NewRoster(r.e.Home).Read("ann/solo"); err != nil {
 		t.Fatalf("nothing is cleaned up: %v", err)
+	}
+	if a := lastStart(t, r, "ann/solo"); a.State != actions.Failed || a.Said != "ann/solo is registered; starting it failed: diverged" {
+		t.Fatalf("the start is kept as failed with why on the agent, for the list to show once the window is closed: %+v", a)
 	}
 	again := c.call("agent.create", map[string]any{"workspace": "ann", "name": "solo", "role": "worker", "request_id": rid("c2")})
 	if e2, _ := again["error"].(map[string]any); e2 == nil || e2["message"] != e["message"] || len(r.ctl.calls) != 1 {

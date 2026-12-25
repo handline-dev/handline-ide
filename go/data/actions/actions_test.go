@@ -78,3 +78,42 @@ func TestARestartEndsWhatRunsExceptTheKindsThatCarryOn(t *testing.T) {
 		t.Fatalf("a move was ended here: %+v", got)
 	}
 }
+
+// A restart says the kind in the person's words: a kind with an underscore reads as two words.
+func TestARestartNamesTheKindInWords(t *testing.T) {
+	q := storetest.Open(t)
+	start, _, _ := Begin(q, KindAgentStart, "a1", "", "start", nil, 1)
+	login, _, _ := Begin(q, KindLogin, "main", "", "waiting", nil, 1)
+	if err := FailRunning(q, 5); err != nil {
+		t.Fatal(err)
+	}
+	for id, want := range map[int64]string{start.ID: "Handline restarted during agent start.", login.ID: "Handline restarted during login."} {
+		if got, _ := Get(q, id); got.State != Failed || got.Said != want {
+			t.Fatalf("%+v, want %q", got, want)
+		}
+	}
+}
+
+// The last of several kinds of a subject is the newest of them; a dismissed one is not shown, and a kind of another subject is not its.
+func TestTheLastOfSeveralKindsIsTheNewestNotDismissed(t *testing.T) {
+	q := storetest.Open(t)
+	start, _, _ := Begin(q, KindAgentStart, "a1", "", "start", nil, 1)
+	_, _ = End(q, start.ID, Done, "up", 2)
+	take, _, _ := Begin(q, KindContinueChat, "a1", "", "note", nil, 3)
+	_, _, _ = Begin(q, KindContinueChat, "a2", "", "note", nil, 4)
+	got, found, err := LastOf(q, "a1", KindAgentStart, KindContinueChat)
+	if err != nil || !found || got.ID != take.ID {
+		t.Fatalf("%+v %v %v", got, found, err)
+	}
+	if err := Dismiss(q, take.ID, 9); err != nil { // running: not dismissed
+		t.Fatal(err)
+	}
+	_, _ = End(q, take.ID, Failed, "no", 5)
+	_ = Dismiss(q, take.ID, 9)
+	if got, _, _ := LastOf(q, "a1", KindAgentStart, KindContinueChat); got.ID != start.ID {
+		t.Fatalf("a dismissed takeover leaves the start: %+v", got)
+	}
+	if _, found, _ := LastOf(q, "a3", KindAgentStart); found {
+		t.Fatal("another subject's")
+	}
+}
