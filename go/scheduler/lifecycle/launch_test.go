@@ -1419,7 +1419,7 @@ func TestAGrantLiftsTheHideOfAnotherAgentsMemoryButNeverOfTheKeyFolders(t *testi
 		t.Fatalf("%v %v", memories, err)
 	}
 	bob, cy := memories[0], memories[1]
-	keys := r.l.Tokens.HiddenFolders()
+	keys := append(r.l.Tokens.HiddenFolders(), filepath.Join(r.l.Home, "network")) // the LAN door's key is hidden as they are
 
 	c, err := r.l.Confinement("ann", "", drv, nil)
 	if err != nil || !slices.Equal(c.AskRead, memories) || !slices.Equal(c.Hide, append(slices.Clone(memories), keys...)) || c.Lifted != nil {

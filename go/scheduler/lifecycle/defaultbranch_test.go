@@ -90,11 +90,18 @@ func TestALaunchReadsTheRepositorysDefaultBranchAndDoesNotRenameIt(t *testing.T)
 			t.Errorf("%s: the lander may push to %q", c.why, got.LandPush)
 		}
 		// the default branch's ref, the packed refs and origin/HEAD, which says which branch that is, each with its lock; main's ref is
-		// not among them where main is not the default
+		// not among them where main is not the default. After them, git's own settings and the home's files only the daemon writes.
 		real, _ := filepath.EvalSymlinks(clone)
 		var want []string
 		for _, p := range []string{"refs/heads/" + c.def, "packed-refs", "refs/remotes/origin/HEAD"} {
 			want = append(want, filepath.Join(real, ".git", p), filepath.Join(real, ".git", p+".lock"))
+		}
+		for _, p := range []string{"config", "config.worktree", "commondir", "gitdir"} {
+			want = append(want, filepath.Join(real, ".git", p))
+		}
+		homeFiles, homeDirs := homeDenied(r.l.Home)
+		for _, p := range homeFiles {
+			want = append(want, realFile(p))
 		}
 		var noWrite []string
 		for _, p := range got.NoWrite {
@@ -102,6 +109,10 @@ func TestALaunchReadsTheRepositorysDefaultBranchAndDoesNotRenameIt(t *testing.T)
 		}
 		if !slices.Equal(noWrite, want) {
 			t.Errorf("%s: the files a session may not write are %v, want %v", c.why, noWrite, want)
+		}
+		wantDirs := append([]string{filepath.Join(real, ".git", "hooks"), filepath.Join(real, ".git", "info")}, homeDirs...)
+		if !slices.Equal(got.NoWriteDirs, wantDirs) {
+			t.Errorf("%s: the folders a session may not write are %v, want %v", c.why, got.NoWriteDirs, wantDirs)
 		}
 		fetchesWithout(t, c.why, clone, c.def, noWrite, gitEnv)
 	}

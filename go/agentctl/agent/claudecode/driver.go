@@ -145,7 +145,7 @@ func (Driver) LaunchArgv(exe string, o agent.LaunchArgs) []string {
 	if o.CacheDir != "" {
 		writable = append(writable, o.CacheDir)
 	}
-	denyWrite := append(append([]string{}, o.NoWrite...), o.DenyWrite...)
+	denyWrite := slices.Concat(o.NoWrite, o.NoWriteDirs, o.DenyWrite)
 	if len(o.Hide) > 0 || len(denyWrite) > 0 || len(writable) > 0 || len(o.AllowDomains) > 0 {
 		fs := NewObject()
 		if len(o.Hide) > 0 {
@@ -195,6 +195,9 @@ func (Driver) LaunchArgv(exe string, o agent.LaunchArgs) []string {
 	}
 	for _, p := range o.NoWrite {
 		deny = append(deny, "Edit(/"+p+")") // Claude Code matches only Edit rules for the file tools, and they cover Write
+	}
+	for _, p := range o.NoWriteDirs {
+		deny = append(deny, "Edit(/"+strings.TrimRight(p, "/")+"/**)")
 	}
 	var allow []string
 	for _, p := range o.ReadAllow {

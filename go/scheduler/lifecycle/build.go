@@ -347,7 +347,7 @@ func (l *Launcher) launchArgs(site *Site, m machine, drv cli.Agent, agent string
 		MCPArgs:       append(b.mcpArg, mcp...),
 		BinaryVersion: b.version, GitDir: confined.gitDir,
 		Preamble: b.preamble, Hide: confined.Hide, AskRead: confined.AskRead,
-		NoWrite: confined.NoWrite, DenyWrite: confined.DenyWrite,
+		NoWrite: confined.NoWrite, NoWriteDirs: confined.NoWriteDirs, DenyWrite: confined.DenyWrite,
 		MemoryDir: b.memoryDir, Trusted: trusted, Chrome: team.Chrome(b.cfg),
 		SandboxOff:  !sandboxed,
 		ReadAllow:   append([]string{filepath.Join(l.Home, "attachments")}, granted...),
@@ -435,7 +435,7 @@ func (l *Launcher) launchEnv(site *Site, m machine, drv cli.Agent, agent, acct s
 	if site.Node == "" {
 		guardElectron(env)
 	}
-	if site.Node == "" && len(confined.NoWrite) > 0 {
+	if site.Node == "" && confined.mainRefs {
 		leaveOriginHead(env) // only where origin/HEAD is among the files the session may not write (MainRefFiles)
 	}
 	seat, err := l.githubSeat(agent, site.Node)
