@@ -11,12 +11,13 @@ import { ownShare, updatingLabel, useShellUpdate } from '#src/sidebar/UpdateButt
 const FADE_MS = 700;
 
 /** Whether `row` is updating: its Update is on its way, node.status says so, or this Mac's own app is at its update. */
-export function useDeviceUpdating(row: DeviceRow): { on: boolean; share: number | undefined } {
+export function useDeviceUpdating(row: DeviceRow): { on: boolean; share: number | undefined; restarting: boolean } {
   const sent = usePending('device.update').some((p) => p.device === row.id);
   const shellUpdate = useShellUpdate();
   const own = row.here && shellUpdate?.phase === 'preparing';
   const node = row.node?.updating;
-  return { on: own || !!node || sent, share: own ? ownShare(shellUpdate) : node?.fraction };
+  const restarting = own && shellUpdate?.step === 'Restarting';
+  return { on: own || !!node || sent, share: own ? ownShare(shellUpdate) : node?.fraction, restarting };
 }
 
 const BOX = 'inline-flex h-7 shrink-0 items-center justify-center gap-2 rounded-md border px-3 text-sm font-medium [&>svg]:size-3.5';
@@ -83,7 +84,9 @@ export function DeviceUpdate({
       className={`transition-opacity duration-700 ${leaving ? 'opacity-0' : ''}`}
       onClick={(e) => e.stopPropagation()}
     >
-      <span className="min-w-24 text-center tabular-nums">{machine?.done && !on ? 'Updated' : updatingLabel('Updating', share)}</span>
+      <span className="min-w-24 text-center tabular-nums">
+        {machine?.done && !on ? 'Updated' : own.restarting ? 'Restarting' : updatingLabel('Updating', share)}
+      </span>
     </Button>
   );
 }
