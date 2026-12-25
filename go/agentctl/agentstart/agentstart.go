@@ -20,8 +20,9 @@ const Bundle = "Handline Agent.app"
 
 const exeInBundle = "Contents/MacOS/agent-start"
 
-// inUse is the helper Wrap starts through: where it was installed from and to, and the hash of its program as installed, which every
-// start checks, so a program put in its place (the home is every agent's to write) is not started as the helper.
+// inUse is the helper Wrap starts through: where it was installed from and to, and the hash of the carried one's program, which every
+// start checks the installed one against, so a program put in its place (the home is every agent's to write) is not started as the
+// helper. With none carried it is the hash of the one installed when Use ran.
 var inUse struct {
 	sync.Mutex
 	carried, home, app string
@@ -38,7 +39,10 @@ func Use(dir, home string) (string, error) {
 	if app == "" || err != nil {
 		return "", err
 	}
-	sum, err := hash(app)
+	sum, err := hash(filepath.Join(dir, Bundle))
+	if errors.Is(err, fs.ErrNotExist) {
+		sum, err = hash(app)
+	}
 	if err != nil {
 		return "", err
 	}
@@ -60,8 +64,8 @@ func App() string {
 	return inUse.app
 }
 
-// Wrap is argv started through the helper when one is in use, else argv itself. A helper whose program is no longer the one installed
-// is copied again from the one carried first.
+// Wrap is argv started through the helper when one is in use, else argv itself. A helper whose program is not the carried one's is
+// copied again from the one carried first.
 func Wrap(argv []string) []string {
 	inUse.Lock()
 	defer inUse.Unlock()
@@ -78,21 +82,24 @@ func Wrap(argv []string) []string {
 
 func reinstall() error {
 	from := filepath.Join(inUse.carried, Bundle)
-	if _, err := os.Stat(from); err != nil {
+	want, err := hash(from)
+	if err != nil {
 		return err
 	}
 	if err := copyIn(from, inUse.app); err != nil {
 		return err
 	}
-	sum, err := hash(inUse.app)
-	inUse.sum = sum
-	return err
+	if have, err := hash(inUse.app); err != nil || have != want {
+		return fmt.Errorf("%s is not the helper copied to it", inUse.app)
+	}
+	inUse.sum = want
+	return nil
 }
 
 // Install puts the helper app carried in dir at home's agent-start folder and is its path there. A copy already there is kept while its
-// version is the carried one: the grants a person gave it hold for its exact bytes, which a rebuild of the same source keeps but an app
-// update's new toolchain may not. With none carried (a build the daemon took from another machine) the copy installed before is used;
-// with neither, ("", nil).
+// version and its program's bytes are the carried one's: the grants a person gave it hold for its exact bytes, and a program that
+// differs may be one an agent put there, which only the carried one tells from a rebuild. With none carried (a build the daemon took
+// from another machine) the copy installed before is used; with neither, ("", nil).
 func Install(dir, home string) (string, error) {
 	from := filepath.Join(dir, Bundle)
 	to := filepath.Join(home, "agent-start", Bundle)
@@ -107,7 +114,11 @@ func Install(dir, home string) (string, error) {
 		return "", err
 	}
 	if have, err := version(to); err == nil && have == want {
-		if _, err := os.Stat(filepath.Join(to, exeInBundle)); err == nil {
+		carried, err := hash(from)
+		if err != nil {
+			return "", err
+		}
+		if kept, err := hash(to); err == nil && kept == carried {
 			return to, nil
 		}
 	}

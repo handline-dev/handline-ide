@@ -31,7 +31,7 @@ func installed(t *testing.T, at string) string {
 	return string(b)
 }
 
-func TestTheInstalledHelperIsReplacedOnlyWhenItsVersionChanges(t *testing.T) {
+func TestTheInstalledHelperIsKeptOnlyWhileItIsTheCarriedOne(t *testing.T) {
 	carried, home := t.TempDir(), t.TempDir()
 	if at, err := Install(carried, home); at != "" || err != nil {
 		t.Fatalf("nothing carried installs nothing: %q %v", at, err)
@@ -44,9 +44,27 @@ func TestTheInstalledHelperIsReplacedOnlyWhenItsVersionChanges(t *testing.T) {
 	if fi, err := os.Stat(filepath.Join(at, exeInBundle)); err != nil || fi.Mode()&0o100 == 0 {
 		t.Fatalf("the program is not executable: %v %v", fi, err)
 	}
-	helper(t, carried, "aaa", "rebuilt")
+	kept := filepath.Join(at, "kept") // a copy made again would not have it
+	if err := os.WriteFile(kept, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	helper(t, carried, "aaa", "one")
 	if at, err = Install(carried, home); err != nil || installed(t, at) != "one" {
-		t.Fatalf("the same version is kept as it is, so its grants hold: %q %v", installed(t, at), err)
+		t.Fatalf("the same helper: %q %v", installed(t, at), err)
+	}
+	if _, err := os.Stat(kept); err != nil {
+		t.Fatalf("the same version with the same bytes is kept as it is, so its grants hold: %v", err)
+	}
+	helper(t, carried, "aaa", "rebuilt")
+	if at, err = Install(carried, home); err != nil || installed(t, at) != "rebuilt" {
+		t.Fatalf("a program that is not the carried one's is replaced, its version the same or not: %q %v", installed(t, at), err)
+	}
+	helper(t, carried, "bbb", "rebuilt")
+	if at, err = Install(carried, home); err != nil {
+		t.Fatal(err)
+	}
+	if v, err := version(at); v != "bbb" || err != nil {
+		t.Fatalf("a new version replaces it, its program the same or not: %q %v", v, err)
 	}
 	helper(t, carried, "bbb", "two")
 	if at, err = Install(carried, home); err != nil || installed(t, at) != "two" {
@@ -57,6 +75,28 @@ func TestTheInstalledHelperIsReplacedOnlyWhenItsVersionChanges(t *testing.T) {
 	}
 	if at, err = Install(carried, home); err != nil || installed(t, at) != "two" {
 		t.Fatalf("a copy missing its program is installed again: %v", err)
+	}
+}
+
+// An agent may write the home the helper is installed in: a program it put in the helper's place while the daemon was down, the
+// version beside it left as it was, is not the one the next daemon starts programs through.
+func TestAProgramPutInTheHelpersPlaceIsNotTakenForItAtTheNextStart(t *testing.T) {
+	carried, home := t.TempDir(), t.TempDir()
+	helper(t, carried, "aaa", "one")
+	at, err := Use(carried, home)
+	t.Cleanup(Stop)
+	if err != nil || at == "" {
+		t.Fatalf("in use: %q %v", at, err)
+	}
+	Stop()
+	if err := os.WriteFile(filepath.Join(at, exeInBundle), []byte("put in its place"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if at2, err := Use(carried, home); at2 != at || err != nil || installed(t, at) != "one" {
+		t.Fatalf("the next start: %q %v, installed %q", at2, err, installed(t, at))
+	}
+	if got := Wrap([]string{"git"}); got[0] != filepath.Join(at, exeInBundle) || installed(t, at) != "one" {
+		t.Fatalf("started through %q, installed %q", got, installed(t, at))
 	}
 }
 
