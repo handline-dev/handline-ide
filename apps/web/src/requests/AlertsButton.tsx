@@ -1,4 +1,6 @@
 import { BellRing } from 'lucide-react';
+import { Spinner } from '#src/ui/Loading.tsx';
+import { RunningSection, useRunningActions } from '#src/requests/RunningActions.tsx';
 import { InCluster } from '#src/connection/clusters.tsx';
 import { Popover } from '#src/ui/Popover.tsx';
 import { useState, type RefObject } from 'react';
@@ -18,6 +20,7 @@ export function AlertsButton({ bar }: { bar: RefObject<HTMLDivElement | null> })
   const rows = all.flatMap((a) => a.data.alerts.map((p) => ({ cluster: a.cluster, p, key: `${a.cluster}/${p.source}:${p.id ?? p.task}` })));
   const byCluster = new Map(all.map((a) => [a.cluster, a.data.alerts.flatMap((p) => clearable(p) ?? [])]));
   const count = rows.length + (down ? 1 : 0);
+  const running = useRunningActions();
   return (
     <Popover
       side="top"
@@ -27,12 +30,17 @@ export function AlertsButton({ bar }: { bar: RefObject<HTMLDivElement | null> })
       onOpenChange={setShown}
       trigger={
         <button type="button" className={`flex w-8 items-center gap-1 ${count ? 'text-fg' : 'text-muted'}`} aria-label={`Alerts, ${count}`}>
-          <BellRing size={14} className={down ? 'text-danger' : count ? 'text-warning-text' : ''} />
-          <span className="tabular-nums">{count}</span>
+          {running.length ? (
+            <Spinner size={14} className="text-accent" label="Running" />
+          ) : (
+            <BellRing size={14} className={down ? 'text-danger' : count ? 'text-warning-text' : ''} />
+          )}
+          {(count > 0 || !running.length) && <span className="tabular-nums">{count}</span>}
         </button>
       }
     >
       <div className="flex w-80 flex-col text-sm">
+        <RunningSection rows={running} onOpened={() => setShown(false)} />
         <div className="flex items-center justify-between pr-1 pl-2">
           <p className="py-1 text-xs font-medium text-muted">Alerts</p>
           <ClearAlerts byCluster={byCluster} />

@@ -1,4 +1,4 @@
-// A move under way, outside its window: the status bar's item, the workspace row's spinner with its percent and bar, and the watch that
+// A move under way, outside its window: the workspace row's spinner with its percent and bar, and the watch that
 // keeps each stage's count and says how a move ended when its window is closed.
 import { useRead } from '@handline/app-data';
 import type { Workspace } from '@handline/client';
@@ -11,11 +11,6 @@ import { clearRun, moveRunOf, moveWindowOpen, noteMoving, percentOf, useMoveRun 
 
 /** Workspaces whose failed move has its toast up. */
 const told = new Set<string>();
-
-/** The moves under way, from the workspace list. */
-function useMoves(): Workspace[] {
-  return (useRead('workspaces.list', {}).data?.workspaces ?? []).filter((w) => w.moving);
-}
 
 /** Records the stage counts of this app's moves, and toasts the end of one whose window is closed. */
 export function useMoveWatch() {
@@ -48,32 +43,6 @@ export function useMoveWatch() {
       }
     }
   }, [all]);
-}
-
-/** The status bar's item: the move's name, its bar and percent; pressing it opens the window. */
-export function MoveItem() {
-  useMoveWatch();
-  const w = useMoves()[0];
-  if (!w?.moving) return null;
-  const pct = percentOf(w.moving);
-  return (
-    <button
-      type="button"
-      onClick={() => openMoveWindow(w.key)}
-      className="flex h-5 items-center gap-2 rounded-md border border-border px-2 tabular-nums"
-    >
-      <Spinner size={12} className="text-accent" />
-      {`Moving ${w.name}`}
-      {pct !== null && (
-        <>
-          <span className="h-1 w-16 overflow-hidden rounded-full bg-border">
-            <span className="block h-full bg-accent" style={{ width: `${pct}%` }} />
-          </span>
-          <span className="text-fg">{pct}%</span>
-        </>
-      )}
-    </button>
-  );
 }
 
 /** At the workspace heading's right: a spinner and the percent, pressing opens the window. */

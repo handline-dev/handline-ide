@@ -10,7 +10,7 @@ import { useRef, useState, type RefObject } from 'react';
 import type { KeepAwake } from '#src/settings/data/machine.ts';
 import { Popover } from '#src/ui/Popover.tsx';
 import { LoadButton } from '#src/sidebar/LoadButton.tsx';
-import { MoveItem } from '#src/workspace/MoveStatus.tsx';
+import { useMoveWatch } from '#src/workspace/MoveStatus.tsx';
 import { ServersButton } from '#src/sidebar/ServersButton.tsx';
 import { BackgroundButton } from '#src/sidebar/BackgroundButton.tsx';
 import { ModeSwitch } from '#src/sidebar/ModeSwitch.tsx';
@@ -46,6 +46,7 @@ const heldLine = (awake: KeepAwake, held: boolean | null): string =>
 const DOT: Record<Level, string> = { ok: 'bg-muted', held: 'bg-danger', down: 'bg-danger' };
 
 export function StatusRow() {
+  useMoveWatch();
   const s = useStatusRow();
   const busy = s.pending !== null;
   const bar = useRef<HTMLDivElement>(null);
@@ -113,7 +114,6 @@ export function StatusRow() {
         <span className="flex-1" />
         <Reason level={s.level} text={s.text} kind={s.kind} machine={s.machine} />
       </span>
-      <MoveItem />
       <ServersButton bar={bar} />
       <BackgroundButton bar={bar} />
       <LoadButton bar={bar} />
