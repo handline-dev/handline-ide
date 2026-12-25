@@ -497,7 +497,7 @@ func stepBack(t *testing.T, p string) {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	for _, q := range []sqltext.SQL{"ALTER TABLE actions DROP COLUMN stage_at"} {
+	for _, q := range []sqltext.SQL{"DROP INDEX requests_requester_target"} {
 		if _, err := db.Exec(string(q)); err != nil {
 			t.Fatal(err)
 		}

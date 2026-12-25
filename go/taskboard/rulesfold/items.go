@@ -250,13 +250,17 @@ func readComments(q db.Q, person string, after int64) ([]Item, error) {
 		})
 }
 
+// chatSQL looks up the newest answer once per message, so that lookup must seek one pair of people (requests_requester_target), never walk
+// all a target ever sent.
+const chatSQL = `SELECT r.id, r.ts, COALESCE(r.ref, ''), r.target, r.body,
+	COALESCE((SELECT p.body FROM requests p WHERE p.id = r.parent_id),
+		(SELECT a.body FROM requests a WHERE a.requester = r.target AND a.target = r.requester AND a.id < r.id ORDER BY a.id DESC LIMIT 1), '')
+	FROM requests r WHERE r.requester = ? AND r.kind = 'say' AND r.id > ? ORDER BY r.id LIMIT ?`
+
 // readChat are the chat messages person typed after row, each with the message it answered: its parent, or else the newest one its
 // target sent the person before it. A message longer than maxChat is pasted, and read as nothing.
 func readChat(q db.Q, person string, after int64) ([]Item, error) {
-	return db.Collect[Item](q.Query(`SELECT r.id, r.ts, COALESCE(r.ref, ''), r.target, r.body,
-		COALESCE((SELECT p.body FROM requests p WHERE p.id = r.parent_id),
-			(SELECT a.body FROM requests a WHERE a.requester = r.target AND a.target = r.requester AND a.id < r.id ORDER BY a.id DESC LIMIT 1), '')
-		FROM requests r WHERE r.requester = ? AND r.kind = 'say' AND r.id > ? ORDER BY r.id LIMIT ?`, person, after, rowsPerQuery))(
+	return db.Collect[Item](q.Query(chatSQL, person, after, rowsPerQuery))(
 		func(rows *sql.Rows) (it Item, err error) {
 			var ref, body, answered string
 			err = rows.Scan(&it.row, &it.at, &ref, &it.target, &body, &answered)

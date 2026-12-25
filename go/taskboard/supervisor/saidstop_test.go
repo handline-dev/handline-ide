@@ -71,3 +71,22 @@ func TestTheSaidStopNoticeDoesNotTellAnAgentToHandTheTaskToTheFounder(t *testing
 		t.Fatalf("the notice must point at the founder's turn: %s", text)
 	}
 }
+
+// This is read for each agent at rest every tick: by the turn's time, not through every message the agent ever wrote to a person.
+func TestWhatATurnSaidIsReadByItsTime(t *testing.T) {
+	r := newRig(t)
+	rows, err := r.DB.Query(string("EXPLAIN QUERY PLAN "+saidToAPersonSQL), "a1", 1, 2)
+	r.must(err)
+	defer rows.Close()
+	var plan string
+	for rows.Next() {
+		var id, parent, unused int
+		var detail string
+		r.must(rows.Scan(&id, &parent, &unused, &detail))
+		plan += detail + "\n"
+	}
+	r.must(rows.Err())
+	if !strings.Contains(plan, "requests_requester (requester=? AND ts>? AND ts<?)") {
+		t.Fatalf("not by the time:\n%s", plan)
+	}
+}
