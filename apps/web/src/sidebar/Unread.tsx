@@ -33,7 +33,7 @@ export function UnreadButton() {
   );
 }
 
-/** The unread view: the agents that wrote to the founder, newest first, as workspace/agent; one read here stays until the view is
+/** The unread view: the agents that wrote to the founder, newest first, as `agent · workspace`; one read here stays until the view is
  * left. Esc, like a second click, goes back. */
 export function UnreadList({ shown, here, onSelect }: { shown: string[]; here?: string; onSelect: (name: string) => void }) {
   const { change } = useNav();

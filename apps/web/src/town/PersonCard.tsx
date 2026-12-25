@@ -99,7 +99,7 @@ export function PersonCard({
         <div className="flex min-w-0 flex-col">
           <span className="flex min-w-0 items-baseline gap-1.5">
             <span className="truncate font-medium">{p.name}</span>
-            {p.team && <span className="truncate text-xs text-muted">{p.team}</span>}
+            {p.team && p.team !== p.name && <span className="truncate text-xs text-muted">{p.team}</span>}
           </span>
           {p.role && <span className="line-clamp-2 text-xs text-muted">{p.role}</span>}
         </div>

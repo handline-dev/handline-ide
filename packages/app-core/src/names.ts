@@ -24,7 +24,7 @@ function agentWord(d: Directory, a: Pick<AgentView, 'key' | 'name' | 'workspace'
   if (a.workspace === here) return a.name;
   const ws = d.workspaces.find((w) => w.key === a.workspace);
   const twin = d.agents.some((x) => x.key !== a.key && x.name === a.name);
-  return twin && ws ? `${ws.name}/${a.name}` : a.name;
+  return twin && ws ? `${a.name} · ${ws.name}` : a.name;
 }
 
 /** What the screens show for a key: an agent's word (read from workspace `here` when the view is one workspace's), a person's display
@@ -91,6 +91,9 @@ export function toRefs(d: Directory, text: string): string {
     const ws = d.workspaces.find((w) => w.key === a.workspace);
     if (ws) keys.set(`${ws.name}/${a.name}`, a.key);
   }
+  // The word the screens write for a twin (`name · workspace`) has spaces: it is read first, longest first.
+  const spoken = [...keys].filter(([w]) => w.includes(' · ')).sort((x, y) => y[0].length - x[0].length);
+  for (const [w, k] of spoken) text = text.split(`@${w}`).join(`<@${k}>`);
   return text.replace(/(^|[^A-Za-z0-9_.@</~-])@([A-Za-z0-9][A-Za-z0-9_./-]*)/g, (m, pre: string, word: string) => {
     const w = word.replace(/[./-]+$/, ''); // a sentence's full stop is not part of the name
     const k = keys.get(w);

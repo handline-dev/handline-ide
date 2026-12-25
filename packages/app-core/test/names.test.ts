@@ -52,7 +52,7 @@ const dir: Directory = {
 test('a key reads as an agent by its name, or workspace/name when two share it, a person by display name', () => {
   assert.deepEqual(
     ['a1', 'a2', 'a3', 'a4', 'a5', 'p1', 'w2', 'sys', 'a99'].map((k) => nameOf(dir, k)),
-    ['shop/lead', 'shop/designer', 'site/lead', 'site/designer', 'auditor', 'Sam', 'site', 'task-board', 'a removed agent'],
+    ['lead · shop', 'designer · shop', 'lead · site', 'designer · site', 'auditor', 'Sam', 'site', 'task-board', 'a removed agent'],
   );
 });
 
@@ -77,7 +77,7 @@ test("a seat's tag is its agent with its own number as a chip; a seat not named 
 test('inside its own workspace an agent reads by its name alone', () => {
   assert.deepEqual(
     ['a1', 'a2', 'a3'].map((k) => nameOf(dir, k, 'w1')),
-    ['lead', 'designer', 'site/lead'],
+    ['lead', 'designer', 'lead · site'],
   );
 });
 
@@ -123,6 +123,6 @@ test('a key no list holds is never shown raw, and plain text names without @', (
 test('a bare key inside daemon text reads as its name, and only a key the lists hold', () => {
   assert.equal(renderRefs(dir, 'Stalled: 3 starts for a5 failed'), 'Stalled: 3 starts for auditor failed');
   assert.equal(renderRefs(dir, 'held by @a5, see p1'), 'held by auditor, see Sam');
-  assert.equal(plainRefs(dir, 'retire <@a5> after a1'), 'retire auditor after shop/lead');
+  assert.equal(plainRefs(dir, 'retire <@a5> after a1'), 'retire auditor after lead · shop');
   assert.equal(renderRefs(dir, 'a99 and file a5.txt and x/a5 stay'), 'a99 and file a5.txt and x/a5 stay');
 });

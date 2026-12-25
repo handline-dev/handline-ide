@@ -91,7 +91,7 @@ describe("a person's card", () => {
 
   it('says what it runs on and how full its context is, as far as known', () => {
     expect(kindOf({ ...person({ key: 'a', activity: 'working' }), model: 'sonnet', effort: 'high', ctx: 24.6 })).toBe(
-      'sonnet · high · Context 25%',
+      'sonnet · High · Context 25%',
     );
     expect(kindOf({ ...person({ key: 'a', activity: 'working' }), model: 'opus', effort: null, ctx: null })).toBe('opus');
     expect(kindOf({ ...person({ key: 'a', activity: 'working' }), ctx: 0 })).toBe('Context 0%');
