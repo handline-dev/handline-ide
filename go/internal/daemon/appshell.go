@@ -240,6 +240,9 @@ func (d *Daemon) updateDevice(device string) error {
 		answer = updateAccepted
 	}
 	d.updates.end(node, hold, answer)
+	if err == nil {
+		d.beginUpdateAction(node, daemon, app)
+	}
 	d.nodesChanged()
 	if err == nil { // a hold that runs out says so, as nothing else may tell the master's own row
 		time.AfterFunc(updateHoldFor, func() {

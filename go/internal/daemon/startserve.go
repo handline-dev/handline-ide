@@ -11,6 +11,7 @@ import (
 
 	"github.com/handline/handline/go/accounts/ghlogin"
 	"github.com/handline/handline/go/agentctl/term"
+	"github.com/handline/handline/go/data/actions"
 	"github.com/handline/handline/go/data/agenthost"
 	dbpkg "github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/stream"
@@ -195,6 +196,7 @@ func (d *Daemon) wireDevices() {
 	d.dev.Update, d.dev.Renamed = d.updateDevice, d.nodesChanged
 	d.dev.Switched = func(string) { d.pauseChanged(true) } // a machine switched On lets what no device On held go at once
 	d.dev.MakeMaster = d.makeMaster
+	d.wirePairActions()
 	d.dev.WorksFor, d.dev.FirstOwner = d.worksFor, d.firstOwner
 	d.dev.LoginOwnerOf = d.nodes.LoginOwnerOf
 	d.dev.PushPlatforms = d.push.Platforms
@@ -217,8 +219,28 @@ func (d *Daemon) makeMaster(device string) error {
 	if _, _, _, err := d.canHandOver(node); err != nil { // the runner would only find it out after answering
 		return err
 	}
-	_, err = d.nodes.Call(node, "runner.promote", nil)
-	return err
+	row, _, err := actions.Begin(d.db, actions.KindMakeMain, node, "", "taking over", map[string]any{"from": d.nodes.Self}, time.Now().Unix())
+	if err != nil && !errors.Is(err, actions.ErrRunning) {
+		return err
+	}
+	if errors.Is(err, actions.ErrRunning) {
+		return rpc.Refused("a machine is being made the main computer already", "state", "")
+	}
+	// The row ends here when the machine refuses; made the main computer it carries the row, running, in the copy of the board it
+	// takes over from, and ends it as done as it starts (applyPromotion).
+	if _, err := d.nodes.Call(node, "runner.promote", nil); err != nil {
+		var refused *rpc.Error
+		if !errors.As(err, &refused) { // not answered: it may have taken over, and the board it carries says so; the sweep ends the row if not
+			return err
+		}
+		said := d.nodeLabel(node) + " could not take over as the main computer: " + devices.RefusalOf(err)
+		if _, endErr := actions.End(d.db, row.ID, actions.Failed, said, time.Now().Unix()); endErr != nil {
+			d.cfg.Log("make main: the failure of %s was not recorded: %v", node, endErr)
+		}
+		d.nodesChanged()
+		return err
+	}
+	return nil
 }
 
 // wireStream makes the stream hub, the process tracker and the local server.
@@ -348,6 +370,8 @@ func (d *Daemon) runLoops() {
 	go d.dropsSweepLoop()
 	d.wg.Add(1)
 	go d.tallyLoop()
+	d.wg.Add(1)
+	go d.updateActionsLoop()
 	d.wg.Add(1)
 	go d.devicesLoop()
 	d.wg.Add(1)

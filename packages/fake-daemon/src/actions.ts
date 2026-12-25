@@ -1,0 +1,62 @@
+// The fake daemon's long actions as the daemon keeps them (the `actions` table): each is begun, may be staged, and ends done or failed
+// with the whole reason; a list carries its subject's newest one that is not dismissed.
+import type { LastAction } from '@handline/contract';
+
+export class FakeActions {
+  private rows: { row: LastAction; subject: string }[] = [];
+  private nextId = 1;
+  private now: () => number;
+
+  /** now is unix seconds. */
+  constructor(now: () => number = () => Math.floor(Date.now() / 1000)) {
+    this.now = now;
+  }
+
+  /** Begins an action of `kind` for `subject`; the one already running for it is answered instead, as the daemon's Begin does. */
+  begin(kind: LastAction['kind'], subject: string, stage: string): LastAction {
+    const running = this.running(kind, subject);
+    if (running) return running;
+    const row: LastAction = { id: this.nextId++, kind, state: 'running', stage, said: '', started_at: this.now() };
+    this.rows.push({ row, subject });
+    return row;
+  }
+
+  running(kind: LastAction['kind'], subject: string): LastAction | undefined {
+    return this.rows.find((r) => r.subject === subject && r.row.kind === kind && r.row.state === 'running')?.row;
+  }
+
+  /** Records the stage a running action reached. */
+  stage(kind: LastAction['kind'], subject: string, stage: string): void {
+    const row = this.running(kind, subject);
+    if (row) row.stage = stage;
+  }
+
+  /** Ends the running action of `kind` for `subject`; false when none runs. */
+  end(kind: LastAction['kind'], subject: string, outcome: { state: 'done' | 'failed'; said: string }): boolean {
+    const row = this.running(kind, subject);
+    if (!row) return false;
+    row.state = outcome.state;
+    row.said = outcome.said;
+    row.ended_at = this.now();
+    return true;
+  }
+
+  /** The newest action of any of `kinds` for `subject`, as a list carries it. */
+  last(subject: string, ...kinds: LastAction['kind'][]): LastAction | undefined {
+    const mine = this.rows.filter((r) => r.subject === subject && kinds.includes(r.row.kind));
+    const row = mine.at(-1)?.row;
+    return row && { ...row };
+  }
+
+  /** The newest action of `kind`, whatever its subject. */
+  newest(kind: LastAction['kind']): LastAction | undefined {
+    const row = this.rows.filter((r) => r.row.kind === kind).at(-1)?.row;
+    return row && { ...row };
+  }
+}
+
+/** A row's last_action: its machine's newest update or make-main, none when it has none. */
+export function lastActionOn(actions: FakeActions, node: string | undefined): { last_action?: LastAction } {
+  const last = node === undefined ? undefined : actions.last(node, 'update', 'make_main');
+  return last ? { last_action: last } : {};
+}

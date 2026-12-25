@@ -1,10 +1,13 @@
 package devices
 
 import (
+	"errors"
 	"regexp"
+	"strings"
 	"sync"
 	"time"
 
+	"github.com/handline/handline/go/kit/textsafe"
 	"github.com/handline/handline/go/protocol/rpc"
 )
 
@@ -81,6 +84,9 @@ func Register(s *rpc.Server, m *Manager, emit Emit) {
 		} else if !ok {
 			return nil, off()
 		}
+		if m.PairBegan != nil {
+			m.PairBegan(pairing, expires)
+		}
 		link, relayed := m.relayLink(code, WebLink(door, code))
 		return map[string]any{"accepted": true, "code": code, "pairing": pairing, "expires_at": expires.UTC().Format("2006-01-02T15:04:05Z"),
 			"expires_in_s": int64(ttl / time.Second), "fingerprint": door.Fingerprint, "web_link": link, "relay": relayed}, nil
@@ -106,6 +112,7 @@ func Register(s *rpc.Server, m *Manager, emit Emit) {
 		}
 		replaces, _ := p["replaces"].(string)
 		pub, _ := p["enc_pub"].(string)
+		asked := m.PairingOf(code)
 		token, d, pairing, replaced, err := m.RedeemReplacing(Redeeming{Code: code, Name: name, Kind: kind, Node: node, Machine: machine,
 			Remote: c.Remote, Door: c.Door, Replaces: replaces, EncPub: pub, CloseOld: func(closeAll func()) {
 				closeOnce := sync.OnceFunc(closeAll)
@@ -113,7 +120,13 @@ func Register(s *rpc.Server, m *Manager, emit Emit) {
 				c.OnClose(closeOnce) // the answer could not be sent: the old token is dead either way
 			}})
 		if err != nil {
+			if asked != "" && m.PairingOf(code) == "" && m.PairFailed != nil { // the code was spent on a refusal: nothing more comes of it
+				m.PairFailed(asked, "The main computer refused "+textsafe.Clip(textsafe.Oneline(name), 60)+": "+RefusalOf(err))
+			}
 			return nil, err
+		}
+		if pairing != "" && m.PairJoined != nil {
+			m.PairJoined(pairing, textsafe.Clip(textsafe.Oneline(name), 60)+" joined.")
 		}
 		if replaced {
 			emit("device.revoked", map[string]any{"device": replaces}, nil, "device "+replaces+" replaced by "+d.ID)
@@ -137,6 +150,27 @@ func Register(s *rpc.Server, m *Manager, emit Emit) {
 			res["relay"] = r
 		}
 		return res, nil
+	}})
+	s.Register("device.redeem_failed", rpc.Method{Unkept: true, Handler: func(c *rpc.Conn, p map[string]any) (any, error) {
+		code, ok := p["code"].(string)
+		if !ok {
+			return nil, rpc.BadRequestError("code is a string", "code", rpc.InvalidParams)
+		}
+		reason, ok := p["reason"].(string)
+		if !ok || strings.TrimSpace(reason) == "" {
+			return nil, rpc.BadRequestError("reason is why the device could not join, a string", "reason", rpc.InvalidParams)
+		}
+		if m == nil {
+			return nil, pairingRefused()
+		}
+		pairing, err := m.GiveUp(code, c.Remote, c.Door)
+		if err != nil {
+			return nil, err
+		}
+		if m.PairFailed != nil {
+			m.PairFailed(pairing, "The device could not join: "+textsafe.Clip(textsafe.Oneline(reason), 300))
+		}
+		return map[string]any{"accepted": true}, nil
 	}})
 	s.Register("device.revoke", rpc.Method{Handler: func(c *rpc.Conn, p map[string]any) (any, error) {
 		id, ok := p["device"].(string)
@@ -236,6 +270,24 @@ func Register(s *rpc.Server, m *Manager, emit Emit) {
 				platforms = m.PushPlatforms()
 			}
 		}
-		return map[string]any{"devices": list, "push_platforms": platforms}, nil
+		out := map[string]any{"devices": list, "push_platforms": platforms}
+		if m != nil && m.LastPairing != nil && c.Caller.Role == "owner" { // a pairing's text names a device: only an owner reads it
+			if last := m.LastPairing(); last != nil {
+				out["last_pairing"] = last
+			}
+		}
+		return out, nil
 	}})
+}
+
+// RefusalOf is a refusal's own reason as the person reads it, else what err says.
+func RefusalOf(err error) string {
+	var e *rpc.Error
+	if errors.As(err, &e) {
+		if reason, _ := e.Data["reason"].(string); reason != "" {
+			return reason
+		}
+		return e.Message
+	}
+	return err.Error()
 }

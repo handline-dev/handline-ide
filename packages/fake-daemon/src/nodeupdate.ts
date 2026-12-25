@@ -1,10 +1,11 @@
 // The fake daemon's Updates (device.update): a lent machine starts again on the master's build a while later; the master goes to its newest
 // release in steps, and then its owner's Macs with no agent at work follow by themselves.
-import type { AppUpdating, Node } from '@handline/contract';
+import type { AppUpdating, LastAction, Node } from '@handline/contract';
 import type { Conn } from '#src/conn.ts';
 import { newestOf } from '#src/deviceload.ts';
 import { invalidParams, refused } from '#src/errors.ts';
-import { MASTER_VERSION, type Lent } from '#src/lentnode.ts';
+import { FakeActions, lastActionOn } from '#src/actions.ts';
+import { MASTER_NODE, MASTER_VERSION, type Lent } from '#src/lentnode.ts';
 import { OWNER } from '#src/names.ts';
 
 const STEPS = 5;
@@ -34,9 +35,15 @@ export class FakeNodeUpdate {
   private hold: MasterHold | null = null;
   private app: { conn: Conn; version: string; update: AppUpdating | null } | null = null;
   private changed: () => void;
+  /** The update actions of the machines, by node id. */
+  readonly actions: FakeActions;
+  /** The name people know a machine by, for what an action says of it. */
+  private nameOf: (node: string) => string;
 
-  constructor(changed: () => void) {
+  constructor(changed: () => void, nameOf: (node: string) => string = (n) => n, actions: FakeActions = new FakeActions()) {
     this.changed = changed;
+    this.nameOf = nameOf;
+    this.actions = actions;
   }
 
   /** device.update of a lent node: refused while it is offline, on the master's build or starting again; else it starts again on it. */
@@ -46,6 +53,7 @@ export class FakeNodeUpdate {
       throw refused({ gate: 'build', reason: "it already runs the main computer's build" });
     if (this.waits.has(n.node)) throw refused({ gate: 'build', reason: "it is starting again on the main computer's build" });
     this.waits.set(n.node, () => (n.row = { ...n.row, version: this.master }));
+    this.actions.begin('update', n.node, 'preparing');
     setTimeout(() => this.back(n.node), this.restartMs).unref();
     this.changed();
   }
@@ -57,10 +65,15 @@ export class FakeNodeUpdate {
     if (this.hold) return;
     const expires = setTimeout(() => {
       this.hold = null;
-      if (!this.app?.update) this.changed();
+      this.actions.end('update', MASTER_NODE, {
+        state: 'failed',
+        said: `mac did not come back on the new version within ${HOLD_MS / 60_000} minutes.`,
+      });
+      this.changed();
     }, HOLD_MS).unref();
     const hold: MasterHold = { appVersion: this.app?.version, fraction: 0, expires };
     this.hold = hold;
+    this.actions.begin('update', MASTER_NODE, 'preparing');
     const step = (n: number) => {
       if (this.hold !== hold || hold.reportedBy) return;
       hold.fraction = n / STEPS;
@@ -68,6 +81,7 @@ export class FakeNodeUpdate {
         clearTimeout(hold.expires);
         this.hold = null;
         this.master = to;
+        this.actions.end('update', MASTER_NODE, { state: 'done', said: `mac updated to ${to}.` });
         this.follow(rows(), lent);
       } else setTimeout(() => step(n + 1), this.restartMs / STEPS).unref();
       this.changed();
@@ -95,7 +109,12 @@ export class FakeNodeUpdate {
       if ((hold.appVersion && hold.appVersion !== version) || (!update && hold.reportedBy === version)) {
         clearTimeout(hold.expires);
         this.hold = null;
-      } else if (update) hold.reportedBy = version;
+        if (!(hold.appVersion && hold.appVersion !== version))
+          this.actions.end('update', MASTER_NODE, { state: 'failed', said: `mac stopped updating and still runs ${version}.` });
+      } else if (update) {
+        hold.reportedBy = version;
+        this.actions.stage('update', MASTER_NODE, update.phase);
+      }
     }
     const after = this.masterUpdating();
     if (before?.phase !== after?.phase || before?.fraction !== after?.fraction) this.changed();
@@ -121,12 +140,31 @@ export class FakeNodeUpdate {
     return this.waits.has(node) ? { phase: 'preparing' } : null;
   }
 
+  /** A row's last_action: this machine's newest update or make-main, none when it has none. */
+  lastActionOn(node: string | undefined): { last_action?: LastAction } {
+    return lastActionOn(this.actions, node);
+  }
+
+  /** device.make_master of a lent machine: the fake keeps its master, so the action ends failed as the daemon's does when none took over. */
+  makeMain(node: string): void {
+    this.actions.begin('make_main', node, 'taking over');
+    setTimeout(() => {
+      this.actions.end('make_main', node, {
+        state: 'failed',
+        said: `${this.nameOf(node)} did not take over as the main computer, so this one stays it.`,
+      });
+      this.changed();
+    }, this.restartMs).unref();
+    this.changed();
+  }
+
   /** `node` runs the master's build again: at restartMs, or at once from a test. */
   back(node: string): void {
     const arrive = this.waits.get(node);
     if (!arrive) return;
     this.waits.delete(node);
     arrive();
+    this.actions.end('update', node, { state: 'done', said: `${this.nameOf(node)} updated to ${this.master}.` });
     this.changed();
   }
 }

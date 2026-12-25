@@ -169,6 +169,15 @@ type Manager struct {
 	WorksFor func(agent string) (person string, owner bool, err error)
 	// FirstOwner, when set, is the first owner's key ("" when it cannot be read), whose a device paired before people had keys is.
 	FirstOwner func() string
+	// PairBegan, when set, is told of each code device.pair made (its pairing id and when it expires); PairJoined of a device that joined
+	// with it, PairFailed of how it ended before its code ran out otherwise (why, as a person reads it).
+	PairBegan  func(pairing string, expires time.Time)
+	PairJoined func(pairing string, said string)
+	PairFailed func(pairing string, why string)
+	// LastAction, when set, is the last action of a device's machine (an update or a make-main) as a list gives it; LastPairing the
+	// last pairing's. nil gives none.
+	LastAction  func(device string) map[string]any
+	LastPairing func() map[string]any
 	// LoginOwnerOf names the Handline account that owns a paired machine's AI logins.
 	LoginOwnerOf func(node string) (key string, known bool)
 }
@@ -258,6 +267,43 @@ func (m *Manager) PairAt(ttl time.Duration, door Door, person string) (c string,
 	expires = m.now().Add(ttl)
 	m.codes[hashOf(c)] = &code{id: pairing, expires: expires, host: hostOf(door.Addr), ips: door.IPs, person: person}
 	return c, expires, pairing
+}
+
+// PairingOf is the id of the pairing the live code c belongs to, "" when it is no live code: a read, which counts for nothing.
+func (m *Manager) PairingOf(c string) string {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if live, ok := m.codes[hashOf(strings.ToUpper(strings.TrimSpace(c)))]; ok && m.now().Before(live.expires) {
+		return live.id
+	}
+	return ""
+}
+
+// GiveUp ends the pairing of live code c, for a device that said it could not use it: the code is dropped, so a new one is made. It
+// is held to what redeeming c is: a host locked out, a code made for another door, a code that is none (a wrong try from remote) are all
+// refused. It answers the pairing's id.
+func (m *Manager) GiveUp(c, remote, door string) (string, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	now := m.now()
+	if until, locked := m.lockedTill[remote]; locked {
+		if now.Before(until) {
+			return "", rpc.Refused("too many wrong pairing codes from this address", "attempt_limit", "")
+		}
+		delete(m.lockedTill, remote)
+	}
+	h := hashOf(strings.ToUpper(strings.TrimSpace(c)))
+	live, ok := m.codes[h]
+	if ok && !now.Before(live.expires) {
+		delete(m.codes, h)
+		ok = false
+	}
+	if !ok || door != "" && len(live.ips) > 0 && !slices.Contains(live.ips, door) {
+		m.wrongTry(remote, now)
+		return "", pairingRefused()
+	}
+	delete(m.codes, h)
+	return live.id, nil
 }
 
 func (m *Manager) dropCode(c string) {
@@ -712,6 +758,13 @@ func (m *Manager) List(self, person string, asker *Asker) ([]map[string]any, err
 		out = append(out, r)
 	}
 	m.mu.Unlock()
+	if m.LastAction != nil {
+		for i, d := range kept {
+			if last := m.LastAction(d.ID); last != nil {
+				out[i]["last_action"] = last
+			}
+		}
+	}
 	for i, d := range kept {
 		if asker != nil {
 			out[i]["may"] = m.may(*asker, d)

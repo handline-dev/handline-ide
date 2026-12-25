@@ -525,7 +525,7 @@ func (c *Conn) admit(raw []byte) (admission, *Error) {
 	if msg, err := decode(raw); err == nil {
 		if obj, ok := msg.(map[string]any); ok && obj["jsonrpc"] == "2.0" {
 			switch obj["method"] {
-			case "device.redeem":
+			case "device.redeem", "device.redeem_failed":
 				return let, nil
 			case "person.join", "device.ask", "device.ask_reveal", "device.ask_wait":
 				if c.Door == RelayDoor {
@@ -890,7 +890,7 @@ func (c *Conn) route(msg any) (routed, error) {
 
 func preHello(name string) bool {
 	switch name {
-	case "hello", "device.redeem", "person.join", "device.ask", "device.ask_reveal", "device.ask_wait":
+	case "hello", "device.redeem", "device.redeem_failed", "person.join", "device.ask", "device.ask_reveal", "device.ask_wait":
 		return true
 	default:
 		return false

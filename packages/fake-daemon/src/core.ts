@@ -118,7 +118,11 @@ function nodeStatus(d: CoreHost) {
   };
   const lent = d.admin.lentNodes(at);
   const newest = newestOf(lent, d.admin.nodeUpdate.master);
-  const nodes = [{ ...mine, update_to: newest || null, updating: d.admin.nodeUpdate.masterUpdating() }, ...lent];
+  const last = d.admin.nodeUpdate.actions.last(MASTER_NODE, 'update', 'make_main');
+  const nodes = [
+    { ...mine, update_to: newest || null, updating: d.admin.nodeUpdate.masterUpdating(), ...(last ? { last_action: last } : {}) },
+    ...lent,
+  ];
   return {
     master: { id: own.id, number: 1 },
     nodes,
@@ -260,6 +264,8 @@ export function coreCall({
       });
     case 'device.redeem':
       return ok('Paired.', redeemDevice(d, p, c));
+    case 'device.redeem_failed':
+      return ok('Noted.', d.pairing.giveUp(p.code, p.reason));
     case 'app.state':
       return appState(d, c, p);
     case 'node.promote': // a runner's own method: a master has none

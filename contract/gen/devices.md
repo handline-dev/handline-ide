@@ -10,9 +10,10 @@ A method marked write takes a required `request_id`. Framing, roles, errors and 
 | `device.ask_wait` | anonymous |  | `ask` | `{state, grant} \| {state}` | `refused` | device_ask | not cached |
 | `device.asks` | member |  | none | `{asks}` |  |  | `device_asks`, fed by device_asks |
 | `device.ask_decide` | member | yes | `ask`, `approve`, `request_id` | `Accepted` | `refused` | device_ask, settled | decided: answer device approval |
-| `devices.list` | member |  | none | `{devices, push_platforms}` |  |  | `devices`, fed by devices |
+| `devices.list` | member |  | none | `{devices, last_pairing, push_platforms}` |  |  | `devices`, fed by devices |
 | `device.pair` | member | yes | `name?`, `ttl_s?`, `host?`, `request_id` | `Accepted & {code, pairing, expires_at, expires_in_s, fingerprint, web_link, relay}` | `refused` | network | decided: pair |
 | `device.redeem` | anonymous | yes | `code`, `name`, `kind?`, `node?`, `machine?`, `replaces?`, `enc_pub?`, `request_id` | `Accepted & {token, device, node, login_owner, relay}` | `refused` | pairing_code, attempt_limit, already_joined | not from the app |
+| `device.redeem_failed` | anonymous | yes | `code`, `reason`, `request_id` | `Accepted` | `refused` | pairing_code, attempt_limit | not from the app |
 | `signin.status` | owner |  | `wait_s?` | `{signed_in, email, owner, pending, error}` |  |  | `signin`, snapshot |
 | `signin.start` | owner | yes | `code?`, `code_verifier?`, `request_id` | `{signed_in, email, owner, pending, error}` | `refused` | signin | decided: sign in |
 | `signin.cancel` | owner | yes | `request_id` | `{accepted, replayed}` |  |  | decided: cancel sign-in |
@@ -73,6 +74,10 @@ Make a one-time pairing code. Founder only. The code is single use and expires: 
 ### `device.redeem`
 
 Trade a pairing code for a device token. An unpaired network caller may redeem a pairing code. A code that is wrong, expired, already used or brought through another door than the one it was made for (a Tailscale code on the Wi-Fi address) is refused, gate `pairing_code`, without saying which, with words a person reads ("This link is no longer valid: make a new one on the other Mac (Connect a device)"), which the app shows as they are; too many wrong tries are refused, gate `attempt_limit`. A code redeems once: the token is in this one reply and never again, and the daemon keeps only its hash. `name` is how the device is listed. It is not replayed by request_id either: a retry runs again, and a code that was redeemed stays used, so the retry is refused. The wrong-code count for a redeem over the local socket is kept under the host '' (the empty string), since it has no address. A mac or a server of the code's person that joined before (the same node id, or the same machine) joins again: it keeps its device id and node, its device takes the new token, name and address, its old token's connections close, and it is On. A node id this master has as another person's machine, or as its own, is refused, gate `already_joined`. The device is the person's who made the code (device.pair). device.paired names the pairing the code was made by (Device.pairing).
+
+### `device.redeem_failed`
+
+Tell the main computer that a device could not use its pairing code, and why. An unpaired network caller that holds a live pairing code and could not use it (the app is too old, the link was for another network): the pairing ends failed with the reason, last_pairing says so, and the code is dropped, so a new one is made. A code that is not live is refused as device.redeem refuses it, and counts as a wrong try.
 
 ### `signin.status`
 

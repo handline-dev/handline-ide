@@ -18,7 +18,7 @@ import {
 import { Failure, badRequest, settledGone } from '#src/errors.ts';
 import { moveSideIn, reachIn } from '#src/reach.ts';
 import { deviceCall } from '#src/devicecalls.ts';
-import { mayOf, type Asker } from '#src/devicemay.ts';
+import { deviceList, type Asker } from '#src/devicemay.ts';
 import { AGENTS, statsOf } from '#src/usage.ts';
 import { FakeWorktrees } from '#src/worktrees.ts';
 import { FakePrefs, type PrefsHost } from '#src/prefs.ts';
@@ -129,7 +129,7 @@ export class FakeAdmin {
       (m) => this.reach(m),
     );
     this.prefs = new FakePrefs(host, now);
-    this.nodeUpdate = new FakeNodeUpdate(() => host.emit('nodes', 'nodes.changed', { data: {} }));
+    this.nodeUpdate = new FakeNodeUpdate(() => host.emit('nodes', 'nodes.changed', { data: {} }), this.nodeName);
   }
 
   /** Whether the daemon lists this method. */
@@ -189,6 +189,7 @@ export class FakeAdmin {
           version,
           update_to: version === this.nodeUpdate.master ? null : this.nodeUpdate.master,
           updating: this.nodeUpdate.updating(n.node),
+          ...this.nodeUpdate.lastActionOn(n.node),
         },
       ];
     });
@@ -291,12 +292,11 @@ export class FakeAdmin {
         return accepted('Removed.');
       }
       case 'devices.list':
-        return {
-          devices: [masterDevice(this.now()), ...this.devices].map((d) => ({
-            ...d,
-            may: mayOf(d, p.asker as Asker, !!d.master || this.lent.has(d.id)),
-          })),
-        };
+        return deviceList(
+          { devices: this.devices, lent: this.lent, at: this.now(), asker: p.asker as Asker },
+          this.nodeUpdate,
+          this.pairing,
+        );
       case 'answer.add':
         this.add(p);
         return accepted('Added.');
@@ -342,7 +342,7 @@ export class FakeAdmin {
         devices: this.devices,
         lent: this.lent,
         accepted,
-        update: (n) => this.nodeUpdate.start(n),
+        update: this.nodeUpdate,
         updateMaster: () => this.nodeUpdate.startMaster(() => this.lentNodes(this.now()) as unknown as Node[], this.lent),
       },
       method,

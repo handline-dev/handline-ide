@@ -1,7 +1,11 @@
 // devices.list's may: the controls the caller may use on each device, as the live daemon works them out.
-import { METHODS, type Device, type Role } from '@handline/contract';
+import { METHODS, type Device, type Role, type Timestamp } from '@handline/contract';
 import { mayCall } from '#src/core.ts';
+import { masterDevice } from '#src/deviceload.ts';
+import { MASTER_NODE } from '#src/lentnode.ts';
 import { OWNER } from '#src/names.ts';
+import type { FakeNodeUpdate } from '#src/nodeupdate.ts';
+import type { FakePairing } from '#src/pairing.ts';
 
 type Control = NonNullable<Device['may']>[number];
 
@@ -25,4 +29,20 @@ export function mayOf(d: Device, a: Asker, machine: boolean): Control[] {
   const owner = a.role === 'owner' || (a.role === 'agent' && a.person === OWNER);
   const allows = (c: Control) => mine || (c === 'update' && owner && main) || (c === 'remove' && owner);
   return CONTROLS.filter(([c, method]) => has[c] && mayCall(a.role, METHODS[method].role) && allows(c)).map(([c]) => c);
+}
+
+/** devices.list: each device with what its caller may do on it and its machine's last update or make-main, and the last pairing. */
+export function deviceList(
+  of: { devices: Device[]; lent: Map<string, { node: string }>; at: Timestamp; asker: Asker },
+  updates: FakeNodeUpdate,
+  pairing: FakePairing,
+) {
+  return {
+    devices: [masterDevice(of.at), ...of.devices].map((d) => ({
+      ...d,
+      may: mayOf(d, of.asker, !!d.master || of.lent.has(d.id)),
+      ...updates.lastActionOn(d.id === 'd-master' ? MASTER_NODE : of.lent.get(d.id)?.node),
+    })),
+    ...pairing.listed(),
+  };
 }

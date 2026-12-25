@@ -7,7 +7,14 @@ export const NOT_FOR_STRUCTURED = ['input.take', 'input.release'] as const;
 export const AT_ONCE: ReadonlySet<string> = new Set(['session.interrupt']);
 
 /** Pairing calls before hello, plus the paired device's push token from the OS. */
-export const PAIRING = ['device.redeem', 'person.join', 'device.ask', 'device.ask_reveal', 'device.push_token'] as const;
+export const PAIRING = [
+  'device.redeem',
+  'device.redeem_failed',
+  'person.join',
+  'device.ask',
+  'device.ask_reveal',
+  'device.push_token',
+] as const;
 
 /** Agent commands: an agent sends these, the UI never does. Guard test 2 reads this list. */
 export const NOT_FROM_UI = [

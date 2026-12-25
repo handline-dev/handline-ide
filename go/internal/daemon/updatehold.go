@@ -68,6 +68,13 @@ func (h *updateHolds) end(node string, hold *updateHold, answer updateAnswer) {
 	}
 }
 
+// holds is whether node is held as updating now.
+func (h *updateHolds) holds(node string) bool {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return h.held[node] != nil
+}
+
 // appReported tracks reports on arrival, even when nobody asks for node.status during the update.
 // A missing app version means no app was heard, as when it quits to install.
 func (h *updateHolds) appReported(node, version string, report *runner.AppUpdating) {

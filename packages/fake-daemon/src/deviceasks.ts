@@ -15,13 +15,13 @@ export const sampleMainKey = Buffer.alloc(32, 1);
 const sampleNewKey = Buffer.alloc(32, 2);
 
 const isJoiningAsk = (c: Conn, method: string) => c.network && !c.paired && c.door === 'relay' && joiningMethods.has(method);
-export const mayCallBeforeHello = (c: Conn, method: string) =>
-  method === 'device.redeem' || method === 'person.join' || isJoiningAsk(c, method);
+const redeems = (method: string) => method === 'device.redeem' || method === 'device.redeem_failed';
+export const mayCallBeforeHello = (c: Conn, method: string) => redeems(method) || method === 'person.join' || isJoiningAsk(c, method);
 export const isDeviceAsk = (method: string) => joiningMethods.has(method) || method === 'device.asks' || method === 'device.ask_decide';
 export function admitPairing(connection: Conn, method: string, knownToken: boolean): boolean {
   if (!connection.network || connection.paired) return true;
   return (
-    method === 'device.redeem' ||
+    redeems(method) ||
     (method === 'hello' && knownToken) ||
     (method === 'person.join' && connection.door === 'relay') ||
     isJoiningAsk(connection, method)
@@ -67,6 +67,7 @@ export class FakeDeviceAsks {
 
   constructor(daemon: FakeDaemon) {
     this.daemon = daemon;
+    daemon.pairing.changed = () => daemon.emit('devices', 'device.pairing_changed', {});
   }
 
   seed(): void {

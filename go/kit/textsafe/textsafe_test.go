@@ -46,3 +46,12 @@ func TestHasUnsafe(t *testing.T) {
 		}
 	}
 }
+
+func TestClipCutsByCharacters(t *testing.T) {
+	if got := Clip("가나다라", 2); got != "가나…" {
+		t.Fatalf("%q", got)
+	}
+	if got := Clip("가나", 2); got != "가나" {
+		t.Fatalf("%q", got)
+	}
+}

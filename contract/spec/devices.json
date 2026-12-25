@@ -103,6 +103,10 @@
    "Device": {
     "type": "object",
     "properties": {
+     "last_action": {
+      "$ref": "#/components/schemas/LastAction",
+      "description": "As node.status's for the machine this device is; absent for a device that is no machine or has none."
+     },
      "id": {
       "type": "string"
      },
@@ -588,6 +592,10 @@
        }
       ],
       "description": "Its Mac app's update in progress, null when none runs. The app's own report when it gives one (app.state's update on the master's own, node.heartbeat's app.update on another); else phase preparing with no fraction, from the moment device.update is asked until the machine is heard on another daemon or app version than it ran (an app not heard, as one quitting to install, is none). That hold also ends when the app reports an update in progress and then reports none on the same version, when the Update is refused and no other Update of the machine was accepted, or 20 minutes pass. A report counts only while the machine is online."
+     },
+     "last_action": {
+      "$ref": "#/components/schemas/LastAction",
+      "description": "The machine's last Update (kind update) or make-main (make_main) that is not dismissed; absent before the first. An update ends done when the machine is heard on another version, and failed, with why, when its app stopped updating, or it did not come back in 20 minutes; a make-main ends done on the machine that took over, and failed when it refused or did not take over."
      },
      "copy": {
       "oneOf": [
@@ -1136,7 +1144,11 @@
         "$ref": "#/components/schemas/Device"
        }
       },
-      "push_platforms": {
+      "last_pairing": {
+        "$ref": "#/components/schemas/LastAction",
+        "description": "The last pairing (kind pair) that is not dismissed: a code device.pair made, running while it waits for a device, done when one joined, failed with why when the device or the main computer refused it or the code ran out. device.pairing_changed says it changed."
+       },
+       "push_platforms": {
        "type": "array",
        "items": {
         "type": "string",
@@ -1412,6 +1424,55 @@
     "already_joined"
    ],
    "description": "An unpaired network caller may redeem a pairing code. A code that is wrong, expired, already used or brought through another door than the one it was made for (a Tailscale code on the Wi-Fi address) is refused, gate `pairing_code`, without saying which, with words a person reads (\"This link is no longer valid: make a new one on the other Mac (Connect a device)\"), which the app shows as they are; too many wrong tries are refused, gate `attempt_limit`. A code redeems once: the token is in this one reply and never again, and the daemon keeps only its hash. `name` is how the device is listed. It is not replayed by request_id either: a retry runs again, and a code that was redeemed stays used, so the retry is refused. The wrong-code count for a redeem over the local socket is kept under the host '' (the empty string), since it has no address. A mac or a server of the code's person that joined before (the same node id, or the same machine) joins again: it keeps its device id and node, its device takes the new token, name and address, its old token's connections close, and it is On. A node id this master has as another person's machine, or as its own, is refused, gate `already_joined`. The device is the person's who made the code (device.pair). device.paired names the pairing the code was made by (Device.pairing)."
+  },
+  {
+   "name": "device.redeem_failed",
+   "summary": "Tell the main computer that a device could not use its pairing code, and why.",
+   "paramStructure": "by-name",
+   "params": [
+    {
+     "name": "code",
+     "required": true,
+     "schema": {
+      "type": "string"
+     }
+    },
+    {
+     "name": "reason",
+     "required": true,
+     "schema": {
+      "type": "string",
+      "description": "Why the device could not join, as a person reads it; cut to 300 characters."
+     }
+    },
+    {
+     "name": "request_id",
+     "required": true,
+     "schema": {
+      "$ref": "#/components/schemas/RequestId"
+     }
+    }
+   ],
+   "result": {
+    "name": "result",
+    "schema": {
+     "$ref": "#/components/schemas/Accepted"
+    }
+   },
+   "x-role": "anonymous",
+   "x-write": true,
+   "x-app-write": false,
+   "x-since": 1,
+   "errors": [
+    {
+     "$ref": "#/components/errors/refused"
+    }
+   ],
+   "x-gates": [
+    "pairing_code",
+    "attempt_limit"
+   ],
+   "description": "An unpaired network caller that holds a live pairing code and could not use it (the app is too old, the link was for another network): the pairing ends failed with the reason, last_pairing says so, and the code is dropped, so a new one is made. A code that is not live is refused as device.redeem refuses it, and counts as a wrong try."
   },
   {
    "name": "signin.status",

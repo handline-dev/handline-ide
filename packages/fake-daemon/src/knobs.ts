@@ -1,7 +1,7 @@
 import { refused, type Failure } from '#src/errors.ts';
 
 // Calls that belong to the connection, not to a view: never delayed or refused, so a test can still connect.
-const HANDSHAKE = new Set(['hello', 'subscribe', 'unsubscribe', 'whoami', 'device.redeem']);
+const HANDSHAKE = new Set(['hello', 'subscribe', 'unsubscribe', 'whoami', 'device.redeem', 'device.redeem_failed']);
 
 /** Test controls: how long the daemon takes to answer, and calls it refuses. */
 export class Knobs {

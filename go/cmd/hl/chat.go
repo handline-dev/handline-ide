@@ -52,14 +52,7 @@ func chat(c *hlclient.Client, args []string) (int, bool) {
 		if t, err := time.Parse(time.RFC3339, when); err == nil {
 			when = timefmt.Stamp(t.Unix(), "01-02 15:04")
 		}
-		fmt.Printf("%s  %s  %s → %s: %s\n", str(m, "ref"), when, str(m, "from"), str(m, "to"), textsafe.Oneline(clipRunes(str(m, "body"), 160)))
+		fmt.Printf("%s  %s  %s → %s: %s\n", str(m, "ref"), when, str(m, "from"), str(m, "to"), textsafe.Oneline(textsafe.Clip(str(m, "body"), 160)))
 	}
 	return 0, true
-}
-
-func clipRunes(s string, n int) string {
-	if r := []rune(s); len(r) > n {
-		return string(r[:n]) + "…"
-	}
-	return s
 }

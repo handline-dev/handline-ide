@@ -1,0 +1,187 @@
+package daemon
+
+import (
+	"errors"
+	"fmt"
+	"sync"
+	"time"
+
+	"github.com/handline/handline/go/data/actions"
+	dbpkg "github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/internal/runner"
+)
+
+// updateActionsEvery is how often the master looks at the updates it started and has not seen end.
+const updateActionsEvery = 10 * time.Second
+
+// updateStoppedGrace is how long a machine lost from the held ones may still be heard on its new version, which an app that finished
+// installing reports a moment after it stops saying it is updating.
+const updateStoppedGrace = time.Minute
+
+// updateRows are the update actions this process started while the machine was held as updating: only these can say the machine
+// stopped updating, as a hold lost with a restart says nothing. A row maps to when its machine was first seen not held, zero while held.
+type updateRows struct {
+	mu   sync.Mutex
+	seen map[int64]time.Time
+}
+
+func (u *updateRows) add(id int64) {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	if u.seen == nil {
+		u.seen = map[int64]time.Time{}
+	}
+	u.seen[id] = time.Time{}
+}
+
+func (u *updateRows) has(id int64) bool {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	_, ok := u.seen[id]
+	return ok
+}
+
+// stoppedFor is how long row id's machine has not been held (0 while it is, and the first time it is seen not to be).
+func (u *updateRows) stoppedFor(id int64, held bool, now time.Time) time.Duration {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	since := u.seen[id]
+	switch {
+	case held:
+		u.seen[id] = time.Time{}
+		return 0
+	case since.IsZero():
+		u.seen[id] = now
+		return 0
+	}
+	return now.Sub(since)
+}
+
+func (u *updateRows) drop(id int64) {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	delete(u.seen, id)
+}
+
+// nodeLabel is the name people know node by, for what an action says of it.
+func (d *Daemon) nodeLabel(node string) string {
+	name, err := dbpkg.NodeName(d.db, node, d.ownName())
+	if err != nil || name == "" {
+		return "the machine"
+	}
+	return name
+}
+
+// beginUpdateAction records an Update of node that was accepted, as an action that runs until the machine is heard on another version, or
+// it is seen to have stopped. A machine already updating keeps its action.
+func (d *Daemon) beginUpdateAction(node, daemon, app string) {
+	row, created, err := actions.Begin(d.db, actions.KindUpdate, node, "", "preparing", map[string]any{"from_daemon": daemon, "from_app": app}, time.Now().Unix())
+	if err != nil && !errors.Is(err, actions.ErrRunning) {
+		d.cfg.Log("update: the update of %s was not recorded: %v", node, err)
+		return
+	}
+	if created {
+		d.updateRows.add(row.ID)
+	}
+}
+
+// updateActionsLoop settles the update actions on a tick: a level check, as an update outlives the call that asked it and the daemon
+// that ran it.
+func (d *Daemon) updateActionsLoop() {
+	defer d.wg.Done()
+	t := time.NewTicker(updateActionsEvery)
+	defer t.Stop()
+	for {
+		select {
+		case <-d.stop:
+			return
+		case <-t.C:
+		}
+		if err := d.settleUpdates(time.Now()); err != nil {
+			d.cfg.Log("update: the updates under way were not settled: %v", err)
+		}
+	}
+}
+
+// settleUpdates ends each running update action whose machine was heard on another version (done), or that was seen to stop or did not
+// come back in time (failed with why), and says which stage the others are in.
+func (d *Daemon) settleUpdates(now time.Time) error {
+	d.endOldPairings(now)
+	if err := d.settleMakeMain(now); err != nil {
+		return err
+	}
+	rows, err := actions.Of(d.db, actions.KindUpdate, actions.Running)
+	if err != nil {
+		return err
+	}
+	for _, row := range rows {
+		node := row.Subject
+		daemon, app := d.versionsOn(node)
+		name := d.nodeLabel(node)
+		fromDaemon, _ := row.Facts["from_daemon"].(string)
+		fromApp, _ := row.Facts["from_app"].(string)
+		var state, said string
+		switch {
+		case versionMoved(fromDaemon, daemon):
+			state, said = actions.Done, fmt.Sprintf("%s updated to %s.", name, daemon)
+		case versionMoved(fromApp, app):
+			state, said = actions.Done, fmt.Sprintf("%s updated to %s.", name, app)
+		case now.Sub(time.Unix(row.StartedAt, 0)) >= updateHoldFor:
+			state, said = actions.Failed, fmt.Sprintf("%s did not come back on the new version within %d minutes.", name, int(updateHoldFor/time.Minute))
+		case d.updateRows.has(row.ID) && d.updateRows.stoppedFor(row.ID, d.updates.holds(node), now) >= updateStoppedGrace:
+			state, said = actions.Failed, fmt.Sprintf("%s stopped updating and still runs %s.", name, orVersion(daemon, app))
+		}
+		if state == "" {
+			if f := d.nodeFacts(node); f.Updating != nil && f.Updating.Phase != row.Stage {
+				if err := actions.Stage(d.db, row.ID, f.Updating.Phase); err != nil {
+					return err
+				}
+				d.nodesChanged()
+			}
+			continue
+		}
+		if _, err := actions.End(d.db, row.ID, state, said, now.Unix()); err != nil {
+			return err
+		}
+		d.updateRows.drop(row.ID)
+		d.nodesChanged()
+	}
+	return nil
+}
+
+// versionMoved is whether a machine ran was and is heard on another version now; a version not known on either side moved nothing.
+func versionMoved(was, is string) bool { return was != "" && is != "" && was != is }
+
+// orVersion is the first version that is known.
+func orVersion(versions ...string) string {
+	for _, v := range versions {
+		if v != "" {
+			return v
+		}
+	}
+	return "its old version"
+}
+
+// makeMainWait is how long a make-main action may run on a master that is still the master: a machine that took over has this master
+// hand over and step down within runner.HandoverWait twice over.
+const makeMainWait = 3 * runner.HandoverWait
+
+// settleMakeMain ends a make-main action this daemon still runs as failed once the handover had time to finish: it is still the main
+// computer, so the other machine did not take over.
+func (d *Daemon) settleMakeMain(now time.Time) error {
+	rows, err := actions.Of(d.db, actions.KindMakeMain, actions.Running)
+	if err != nil {
+		return err
+	}
+	for _, row := range rows {
+		if now.Sub(time.Unix(row.StartedAt, 0)) < makeMainWait {
+			continue
+		}
+		said := d.nodeLabel(row.Subject) + " did not take over as the main computer, so this one stays it."
+		if _, err := actions.End(d.db, row.ID, actions.Failed, said, now.Unix()); err != nil {
+			return err
+		}
+		d.nodesChanged()
+	}
+	return nil
+}

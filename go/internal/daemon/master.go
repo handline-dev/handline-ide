@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/handline/handline/go/agentctl/term"
+	"github.com/handline/handline/go/data/actions"
 	dbpkg "github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/internal/hlclient"
 	"github.com/handline/handline/go/internal/runner"
@@ -226,6 +227,9 @@ func applyPromotion(db *sql.DB, home, self string, now time.Time) error {
 	if _, err := tx.Exec("DELETE FROM node_sessions WHERE node = ?", self); err != nil {
 		return err
 	}
+	if err := endMakeMain(tx, self, p.From, now); err != nil {
+		return err
+	}
 	if err := tx.Commit(); err != nil {
 		return err
 	}
@@ -356,4 +360,26 @@ func (d *Daemon) handover(c *rpc.Conn, _ map[string]any) (any, error) {
 	c.AfterReply(func() { d.becomeRunner(m) })
 	d.cfg.Log("master: handing over to %s as the main computer, number %d", node, number)
 	return map[string]any{"number": number}, nil
+}
+
+// endMakeMain ends the make-main action the old master (from) began, which this board's copy carries as running: this machine is the main
+// computer now.
+func endMakeMain(q dbpkg.Q, self, from string, now time.Time) error {
+	rows, err := actions.Of(q, actions.KindMakeMain, actions.Running)
+	if err != nil {
+		return err
+	}
+	name, err := dbpkg.NodeName(q, self, sysres.MachineName())
+	if err != nil || name == "" {
+		name = "The new main computer"
+	}
+	for _, row := range rows {
+		if was, _ := row.Facts["from"].(string); from != "" && was != "" && was != from { // another handover's, left running on a board
+			continue
+		}
+		if _, err := actions.End(q, row.ID, actions.Done, name+" is the main computer now.", now.Unix()); err != nil {
+			return err
+		}
+	}
+	return nil
 }

@@ -188,7 +188,7 @@ func TestAnUnpairedConnectionReadsNothingForAnyMethodOfTheSpec(t *testing.T) {
 	c := dialNet(t, d)
 	names := []string{"hello", "no.such.method", ""}
 	for _, m := range spec.Methods {
-		if m.Name != "device.redeem" {
+		if m.Name != "device.redeem" && m.Name != "device.redeem_failed" {
 			names = append(names, m.Name)
 		}
 	}
@@ -205,6 +205,23 @@ func TestAnUnpairedConnectionReadsNothingForAnyMethodOfTheSpec(t *testing.T) {
 		if r := c.ask(junk); !reflect.DeepEqual(r["error"], unpaired) {
 			t.Fatalf("%s: %v", junk, r)
 		}
+	}
+}
+
+// A device that cannot use its code says so before it has a token: the code is dropped, and one that is none is refused as a wrong one.
+func TestAnUnpairedDeviceGivesUpItsCodeAndNoOtherIsLetThrough(t *testing.T) {
+	t.Parallel()
+	d := startNet(t)
+	code, _ := pairCode(d.dev)
+	c := dialNet(t, d)
+	if r := c.ask(`{"jsonrpc":"2.0","id":1,"method":"device.redeem_failed","params":{"code":"WRONG-CODE","reason":"too old","request_id":"f1"}}`); r["error"] == nil {
+		t.Fatalf("a wrong code: %v", r)
+	}
+	if r := c.ask(`{"jsonrpc":"2.0","id":2,"method":"device.redeem_failed","params":{"code":"` + code + `","reason":"too old","request_id":"f2"}}`); r["result"] == nil {
+		t.Fatalf("its own code: %v", r)
+	}
+	if r := c.ask(`{"jsonrpc":"2.0","id":3,"method":"device.redeem","params":{"code":"` + code + `","name":"phone","request_id":"r1"}}`); r["error"] == nil {
+		t.Fatalf("the code lived on: %v", r)
 	}
 }
 

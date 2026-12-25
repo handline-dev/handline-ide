@@ -13,6 +13,7 @@ export const TEXT_CAPS = { terminal_format: ['text'], terminal_hosts: { fake: ['
 export const UNKEPT = new Set([
   'device.pair',
   'device.redeem',
+  'device.redeem_failed',
   'person.join',
   'device.ask',
   'device.ask_reveal',

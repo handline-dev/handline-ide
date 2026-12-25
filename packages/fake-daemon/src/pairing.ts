@@ -2,10 +2,11 @@
 // for a token through that door, and connection.addresses says which doors listen, as the daemon does: a host listens while a live code or
 // a device paired through it names it, so with neither only loopback (never listed) does.
 import crypto from 'node:crypto';
-import type { Device, NetworkAddress, Timestamp } from '@handline/contract';
+import type { Device, LastAction, NetworkAddress, Timestamp } from '@handline/contract';
 import { OWNER } from '#src/names.ts';
 import { badRequest, Failure, invalidParams, refused } from '#src/errors.ts';
 import { FakeSignIn } from '#src/signin.ts';
+import { FakeActions } from '#src/actions.ts';
 
 /** The fake's self-made certificate's fingerprint. */
 const FAKE_FP = 'f'.repeat(64);
@@ -71,10 +72,48 @@ export class FakePairing {
 
   private now: () => Date;
   readonly signin: FakeSignIn;
+  /** The pairings, each a long action of its code. */
+  private readonly actions: FakeActions;
+  /** Told when a pairing began or ended (device.pairing_changed). */
+  changed: () => void = () => {};
 
   constructor(now: () => Date) {
     this.now = now;
     this.signin = new FakeSignIn(now);
+    this.actions = new FakeActions(() => Math.floor(this.now().getTime() / 1000));
+  }
+
+  /** The last pairing, as devices.list carries it: a code that ran out unused has ended failed. */
+  lastPairing() {
+    const now = this.now().getTime();
+    for (const [, c] of this.codes) {
+      if (c.expires <= now) this.actions.end('pair', c.pairing, { state: 'failed', said: 'No device used the code before it ran out.' });
+    }
+    return this.actions.newest('pair');
+  }
+
+  /** devices.list's last_pairing, none before the first. */
+  listed(): { last_pairing?: LastAction } {
+    const last = this.lastPairing();
+    return last ? { last_pairing: last } : {};
+  }
+
+  /** device.redeem_failed: the device could not use its live code, which is dropped; a code that is none is refused as a wrong one. */
+  giveUp(code: unknown, reason: unknown): Record<string, never> {
+    if (typeof code !== 'string') throw badRequest('code is a string', 'code');
+    if (typeof reason !== 'string' || !reason.trim()) throw badRequest('reason is why the device could not join, a string', 'reason');
+    const key = code.trim().toUpperCase();
+    const c = this.codes.get(key);
+    if (!c || c.expires <= this.now().getTime())
+      throw refused({ gate: 'pairing_code', reason: 'This link is no longer valid: make a new one on the other Mac (Connect a device)' });
+    this.codes.delete(key);
+    const line = reason.replace(/\s+/g, ' ').trim();
+    this.actions.end('pair', c.pairing, {
+      state: 'failed',
+      said: `The device could not join: ${line.length > 300 ? line.slice(0, 300) + '…' : line}`,
+    });
+    this.changed();
+    return {};
   }
 
   /** A one-time code on no door, for a test or a dev link: it redeems through any. */
@@ -106,6 +145,8 @@ export class FakePairing {
       role,
     };
     this.codes.set(code, c);
+    this.actions.begin('pair', c.pairing, 'waiting');
+    this.changed();
     return { code, ...c };
   }
 
@@ -263,6 +304,8 @@ export class FakePairing {
     if (!c || c.expires <= this.now().getTime() || (door && c.ip && door !== c.ip))
       throw refused({ gate: 'pairing_code', reason: 'This link is no longer valid: make a new one on the other Mac (Connect a device)' });
     this.codes.delete(key);
+    this.actions.end('pair', c.pairing, { state: 'done', said: `${p.name} joined.` });
+    this.changed();
     const token = 'hld_' + crypto.randomBytes(32).toString('hex');
     const person = approval?.person ?? c.person;
     const machine = requestedNode && typeof p.machine === 'string' && /^[A-Za-z0-9_-]{1,64}$/.test(p.machine) ? p.machine : '';

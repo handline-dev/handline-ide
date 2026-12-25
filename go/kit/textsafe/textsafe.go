@@ -128,3 +128,11 @@ func Cut(s string, n int) string {
 	}
 	return s
 }
+
+// Clip is value cut to n characters, with an ellipsis when it was cut.
+func Clip(value string, n int) string {
+	if r := []rune(value); len(r) > n {
+		return string(r[:n]) + "…"
+	}
+	return value
+}

@@ -4,6 +4,7 @@ import type { Conn } from '#src/conn.ts';
 import type { CoreHost } from '#src/core.ts';
 import { Failure, badRequest, invalidParams, orSettledGone, refused } from '#src/errors.ts';
 import type { Lent } from '#src/lentnode.ts';
+import type { FakeNodeUpdate } from '#src/nodeupdate.ts';
 import { OWNER } from '#src/names.ts';
 type Accepted = (said: string) => unknown;
 
@@ -12,8 +13,8 @@ export type DeviceHost = {
   devices: Device[];
   lent: Map<string, { node: string; row: Lent }>;
   accepted: Accepted;
-  /** device.update of the lent machine. */
-  update: (n: { node: string; row: Lent }) => void;
+  /** The machines' updates: device.update of a lent machine, and the action device.make_master of it begins. */
+  update: Pick<FakeNodeUpdate, 'start' | 'makeMain'>;
   /** device.update of the master's own. */
   updateMaster: () => void;
 };
@@ -31,7 +32,7 @@ export function deviceCall(host: DeviceHost, method: string, p: Record<string, u
       if (!n) throw badRequest('no such device', 'device');
       const dev = host.devices.find((d) => d.id === p.device);
       if (dev?.person !== OWNER) throw refused({ gate: 'person', reason: 'only its own person updates it' });
-      host.update(n);
+      host.update.start(n);
       return accepted('Updating.');
     }
     case 'device.make_master': {
@@ -41,6 +42,7 @@ export function deviceCall(host: DeviceHost, method: string, p: Record<string, u
       if (dev?.person !== OWNER) throw refused({ gate: 'person', reason: 'only the person whose device it is makes it the main computer' });
       if (n.row.online === false) throw refused({ gate: 'node', reason: 'it is not linked to this main computer now' });
       // The fake keeps its master: a move is the daemon's, tested in clustertest.
+      host.update.makeMain(n.node);
       return accepted('Taking over.');
     }
     case 'device.rename': {

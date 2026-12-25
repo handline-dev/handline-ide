@@ -26,6 +26,9 @@ const (
 	KindContinueChat = "continue_chat" // an agent taking over a person's own chat; subject the agent's key
 	KindLogin        = "login"         // an account's login; subject the account's name
 	KindGitHub       = "github"        // a person's GitHub connection; subject the person's key
+	KindUpdate       = "update"        // a machine's node id
+	KindMakeMain     = "make_main"     // the node id of the machine that takes over
+	KindPair         = "pair"          // a pairing's id, as device.pair answers it
 )
 
 // Row is one action.

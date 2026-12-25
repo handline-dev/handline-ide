@@ -1,6 +1,6 @@
 // Generated from contract/spec/ by contract/generate.py; do not edit.
 /* eslint-disable */
-import type { Accepted, AccountRef, AgentRef, Cluster, NodeRef, PersonRef, RequestId, Role, Timestamp, Topic, WorkspaceRef, WriteKind } from './core.ts';
+import type { Accepted, AccountRef, AgentRef, Cluster, LastAction, NodeRef, PersonRef, RequestId, Role, Timestamp, Topic, WorkspaceRef, WriteKind } from './core.ts';
 
 export type DeviceApprovalGrant = {
   accepted: true;
@@ -31,6 +31,8 @@ export type DeviceAsk = {
 };
 
 export type Device = {
+  /** As node.status's for the machine this device is; absent for a device that is no machine or has none. */
+  last_action?: LastAction;
   id: string;
   name: string;
   /** The role of the device's person, which it acts with. */
@@ -148,6 +150,8 @@ export type Node = {
   update_to?: string | null;
   /** Its Mac app's update in progress, null when none runs. The app's own report when it gives one (app.state's update on the master's own, node.heartbeat's app.update on another); else phase preparing with no fraction, from the moment device.update is asked until the machine is heard on another daemon or app version than it ran (an app not heard, as one quitting to install, is none). That hold also ends when the app reports an update in progress and then reports none on the same version, when the Update is refused and no other Update of the machine was accepted, or 20 minutes pass. A report counts only while the machine is online. */
   updating: AppUpdating | null;
+  /** The machine's last Update (kind update) or make-main (make_main) that is not dismissed; absent before the first. An update ends done when the machine is heard on another version, and failed, with why, when its app stopped updating, or it did not come back in 20 minutes; a make-main ends done on the machine that took over, and failed when it refused or did not take over. */
+  last_action?: LastAction;
   /** Its copy of the board: when it last held all of the master's; null for a machine that keeps none (another person's, or one that has not pulled). Not on the master's own row. */
   copy?: {
     matched_at: Timestamp;
@@ -254,6 +258,8 @@ export interface DevicesMethods {
 }; result: Accepted };
   "devices.list": { params: { [key: string]: unknown }; result: {
     devices: Device[];
+    /** The last pairing (kind pair) that is not dismissed: a code device.pair made, running while it waits for a device, done when one joined, failed with why when the device or the main computer refused it or the code ran out. device.pairing_changed says it changed. */
+    last_pairing?: LastAction;
     /** The platforms a notice can be sent to now: apns while this master is signed in at the account server, which sends them. Empty is push off: no device is sent a notice, whatever token it gave. */
     push_platforms: "apns"[];
   } };
@@ -299,6 +305,12 @@ export interface DevicesMethods {
     /** The device's place on the relay, when the master is signed in at the account server; a machine (node) is answered one only when it joins over the relay: server, the account server; device, the device's id there; key, its device key, only when made now, which the device keeps where no agent reads it; owner, whether it is an owner machine; keys, the public keys (base64url X25519) of the cluster's owner machines, any of which the device takes as its master over the relay. */
     relay?: unknown;
   } };
+  "device.redeem_failed": { params: {
+  code: string;
+  /** Why the device could not join, as a person reads it; cut to 300 characters. */
+  reason: string;
+  request_id: RequestId;
+}; result: Accepted };
   "signin.status": { params: {
   wait_s?: number;
 }; result: {
@@ -597,6 +609,7 @@ export const DEVICES_METHODS: { [K in keyof DevicesMethods]: { role: Role; calle
   "devices.list": { role: "member", callers: null, write: false, since: 1 },
   "device.pair": { role: "member", callers: null, write: true, since: 1 },
   "device.redeem": { role: "anonymous", callers: null, write: true, since: 1 },
+  "device.redeem_failed": { role: "anonymous", callers: null, write: true, since: 1 },
   "signin.status": { role: "owner", callers: null, write: false, since: 1 },
   "signin.start": { role: "owner", callers: null, write: true, since: 1 },
   "signin.cancel": { role: "owner", callers: null, write: true, since: 1 },
@@ -652,12 +665,13 @@ export const DEVICES_APP_CACHE: { [K in "device.ask_wait" | "device.asks" | "dev
 };
 
 /** x-app-write of each write (x-app in core.json). */
-export const DEVICES_APP_WRITES: { [K in "device.ask" | "device.ask_reveal" | "device.ask_decide" | "device.pair" | "device.redeem" | "signin.start" | "signin.cancel" | "signin.out" | "device.relay" | "device.revoke" | "device.update" | "device.make_master" | "device.rename" | "device.push_token" | "device.notices" | "data.keep_copy"]: { kind: WriteKind; label: string } | false } = {
+export const DEVICES_APP_WRITES: { [K in "device.ask" | "device.ask_reveal" | "device.ask_decide" | "device.pair" | "device.redeem" | "device.redeem_failed" | "signin.start" | "signin.cancel" | "signin.out" | "device.relay" | "device.revoke" | "device.update" | "device.make_master" | "device.rename" | "device.push_token" | "device.notices" | "data.keep_copy"]: { kind: WriteKind; label: string } | false } = {
   "device.ask": false,
   "device.ask_reveal": false,
   "device.ask_decide": {"kind": "decided", "label": "answer device approval"},
   "device.pair": {"kind": "decided", "label": "pair"},
   "device.redeem": false,
+  "device.redeem_failed": false,
   "signin.start": {"kind": "decided", "label": "sign in"},
   "signin.cancel": {"kind": "decided", "label": "cancel sign-in"},
   "signin.out": {"kind": "decided", "label": "sign out"},

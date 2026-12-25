@@ -94,7 +94,7 @@ One file per group, generated from `spec/<group>.json`; field types are in `prot
 - [agents](gen/agents.md): 40 methods
 - [chat](gen/chat.md): 22 methods
 - [chats](gen/chats.md): 4 methods
-- [devices](gen/devices.md): 36 methods
+- [devices](gen/devices.md): 37 methods
 - [office](gen/office.md): 7 methods
 - [repos](gen/repos.md): 17 methods
 - [screen](gen/screen.md): 10 methods
@@ -193,7 +193,7 @@ The `accounts` topic's account.changed: the daemon looks at the accounts every 5
 | `tasks` | `task.changed` (Task), `attachment.removed` (AttachmentRemoved) | `tasks.list` |
 | `chat` | `chat.line` (ChatLine), `chat.line_removed` (ChatLineRemoved), `chat.working` (Working), `attachment.removed` (AttachmentRemoved) | `chat.page` |
 | `operations` | `operation.progress` (Operation) | `operation.get` |
-| `devices` | `device.paired` (Device), `device.changed` (Device), `device.revoked` ({device}) | `devices.list` |
+| `devices` | `device.paired` (Device), `device.changed` (Device), `device.revoked` ({device}), `device.pairing_changed` ({}) | `devices.list` |
 | `device_asks` | `device.ask_changed` ({}) | `device.asks` |
 | `proposals` | `proposal.raised` ({proposal}), `proposal.settled` ({proposal}) | `proposal.list` |
 | `prefs` | `prefs.changed` (Prefs) | `prefs.get` |

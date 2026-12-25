@@ -247,3 +247,31 @@ func TestAReadErrorIsNotAnUnknownToken(t *testing.T) {
 		t.Errorf("Login: %v %v", ok, err)
 	}
 }
+
+// A device giving up its code is held to what redeeming it is: a host locked out is refused whatever code it sends, and a code that is
+// none counts as a wrong try.
+func TestGivingUpACodeIsHeldToTheLockoutAndTheWrongTryCount(t *testing.T) {
+	m := New(NewMemStore())
+	now := time.Now()
+	m.now = func() time.Time { return now }
+	for i := 0; i < 5; i++ {
+		_, _, _ = redeem(m, "WRONG", "p", "", "", "10.0.0.1")
+	}
+	code, _ := pair(m, time.Minute)
+	if _, err := m.GiveUp(code, "10.0.0.1", ""); gateOf(t, err) != "attempt_limit" {
+		t.Fatalf("a locked host: %v", err)
+	}
+	if m.PairingOf(code) == "" {
+		t.Fatal("a locked host dropped a code")
+	}
+	id, err := m.GiveUp(code, "10.0.0.2", "")
+	if err != nil || id == "" || m.PairingOf(code) != "" {
+		t.Fatalf("the code of its own: %q %v", id, err)
+	}
+	for i := 0; i < 5; i++ {
+		_, _ = m.GiveUp("WRONG", "10.0.0.3", "")
+	}
+	if _, err := m.GiveUp("WRONG", "10.0.0.3", ""); gateOf(t, err) != "attempt_limit" {
+		t.Fatalf("wrong tries from a host: %v", err)
+	}
+}

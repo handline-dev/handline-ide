@@ -6,6 +6,7 @@ import (
 	"math"
 	"time"
 
+	"github.com/handline/handline/go/data/actions"
 	"github.com/handline/handline/go/internal/settingsreg"
 	"github.com/handline/handline/go/kit/actor"
 	"github.com/handline/handline/go/kit/joined"
@@ -135,6 +136,9 @@ func (e *Env) nodeStatus(c *rpc.Conn, _ map[string]any) (any, error) {
 			row["online"] = f.Online
 		}
 		f.on(row, owner || reader != "" && reader == who)
+		if err := e.withLastAction(row, id, actions.KindUpdate, actions.KindMakeMain); err != nil {
+			return nil, err
+		}
 		if door.String != "" {
 			row["door"] = map[string]any{"addr": door.String, "fp": fp}
 		}
