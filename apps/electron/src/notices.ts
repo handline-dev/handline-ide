@@ -1,4 +1,5 @@
 import type { Event } from '@handline/client';
+import { KINDS, type NoticeKind } from '#src/notices/schedule.ts';
 
 /** The daemon's notice, shown as written, and where a click on it goes. */
 export interface Notice {
@@ -6,6 +7,8 @@ export interface Notice {
   title: string;
   body: string;
   silent: boolean;
+  /** What the notice asks of the person (the daemon's switch it is under); null when it says none. */
+  kind: NoticeKind | null;
   target: { screen: string; id: string } | null;
 }
 
@@ -28,7 +31,14 @@ export function noticeOf(e: Event): Notice | null {
   const title = str(n?.title);
   if (!n || !id || !title) return null;
   const item = e.data.item as { agent?: unknown } | undefined;
-  return { id, title, body: str(n.body) ?? '', silent: n.silent === true, target: targetOf(id, str(item?.agent) ?? e.agent) };
+  return {
+    id,
+    title,
+    body: str(n.body) ?? '',
+    silent: n.silent === true,
+    kind: KINDS.find((k) => k === n.kind) ?? null,
+    target: targetOf(id, str(item?.agent) ?? e.agent),
+  };
 }
 
 /** The notice id a for_you.closed event takes down, or null. */

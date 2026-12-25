@@ -9,8 +9,7 @@ import { setMinSize } from '#src/window-min.ts';
 import type { DaemonClient } from '@handline/client';
 import { drawsTray, inBackground } from '#src/background.ts';
 import { setMenu } from '#src/menu.ts';
-import { Desk } from '#src/desk.ts';
-import { deskPorts } from '#src/desk-app.ts';
+import { deskPorts, startDesk } from '#src/desk-app.ts';
 import { liveOf, openTo } from '#src/live-window.ts';
 import { ownRelay, shellClient } from '#src/shell-client.ts';
 import { pageBoard, pageUrl } from '#src/page-board.ts';
@@ -28,7 +27,6 @@ import { createWindow } from '#src/app-window.ts';
 import type { Follower } from '#src/follow.ts';
 import { SettingsFile, type Link } from '#src/mode.ts';
 import { Doors, serveOwnDaemon, trustFingerprints } from '#src/masters.ts';
-import { untilUp } from '#src/clusters.ts';
 import { serveClusters } from '#src/clusters-app.ts';
 import { serveAppState } from '#src/app-state.ts';
 import { ownDaemon, readFounderKey, type Own } from '#src/own.ts';
@@ -453,17 +451,14 @@ if (!app.requestSingleInstanceLock({ background })) {
     app.on('quit', () => clearInterval(checking));
     lookRelease = startReleases({ origin, flow, idle: idleOf(composer), channel, follow, release, settings, current });
 
-    const desk = new Desk(client, deskPorts({ own, background, open: (nav) => void openTo(openWindow, live, nav) }), () =>
-      clusters.masters(),
-    );
-    // The client reconnects once it has been up; a daemon that is down at launch is retried here.
-    void (async () => {
-      await untilUp(() => client.start());
-      watchVersion(client, own.link);
-      await untilUp(() => desk.start());
-      joinedChanged = () => desk.sync();
-      desk.sync();
-    })();
+    startDesk({
+      client,
+      ports: deskPorts({ own, background, open: (nav) => void openTo(openWindow, live, nav) }),
+      masters: () => clusters.masters(),
+      notices: { origin, settings, tell: (v) => tellEvery(live(), CHANNELS.notices, v) },
+      up: () => watchVersion(client, own.link),
+      joins: (sync) => (joinedChanged = sync),
+    });
     countWorking(client, own);
   });
 }

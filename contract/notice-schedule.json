@@ -1,0 +1,30 @@
+{
+  "about": "One rule for when a notice is shown on a device, read by the Mac shell's tests (apps/electron/test/notices.test.ts) and any other implementation. Times are UTC instants; tz is the device's zone; quiet_days are weekdays in that zone, Sunday 0.",
+  "levels": [
+    { "level": "everything", "allowed": ["allow", "decide", "review", "by_hand", "done"] },
+    { "level": "needs_me", "allowed": ["allow", "decide", "review", "by_hand"] },
+    { "level": "nothing", "allowed": [] },
+    { "level": "custom", "kinds": ["decide", "done"], "allowed": ["decide", "done"] }
+  ],
+  "shown": [
+    { "name": "45-minute slot before midnight", "settings": { "every": 45 }, "tz": "UTC", "t": "2026-12-26T23:10:00Z", "want_shown_at": "2026-12-26T23:15:00Z" },
+    { "name": "a notice on a slot waits for the next one", "settings": { "every": 45 }, "tz": "UTC", "t": "2026-12-26T23:15:00Z", "want_shown_at": "2026-12-27T00:00:00Z" },
+    { "name": "45-minute slots restart at local midnight", "settings": { "every": 45 }, "tz": "UTC", "t": "2026-12-26T23:50:00Z", "want_shown_at": "2026-12-27T00:00:00Z" },
+    { "name": "right away outside quiet hours", "settings": { "every": 0, "quiet_hours": { "on": true, "from": "22:00", "to": "08:00" } }, "tz": "UTC", "t": "2026-12-26T12:00:30Z", "want_shown_at": "2026-12-26T12:00:30Z" },
+    { "name": "right away inside a quiet window that wraps midnight", "settings": { "every": 0, "quiet_hours": { "on": true, "from": "22:00", "to": "08:00" } }, "tz": "UTC", "t": "2026-12-26T23:30:00Z", "want_shown_at": "2026-12-27T08:00:00Z" },
+    { "name": "the end of quiet hours is not quiet", "settings": { "every": 0, "quiet_hours": { "on": true, "from": "22:00", "to": "08:00" } }, "tz": "UTC", "t": "2026-12-27T08:00:00Z", "want_shown_at": "2026-12-27T08:00:00Z" },
+    { "name": "from equal to is never quiet", "settings": { "every": 0, "quiet_hours": { "on": true, "from": "10:00", "to": "10:00" } }, "tz": "UTC", "t": "2026-12-26T10:00:00Z", "want_shown_at": "2026-12-26T10:00:00Z" },
+    { "name": "quiet hours off keep their times unused", "settings": { "every": 0, "quiet_hours": { "on": false, "from": "22:00", "to": "08:00" } }, "tz": "UTC", "t": "2026-12-26T23:30:00Z", "want_shown_at": "2026-12-26T23:30:00Z" },
+    { "name": "a slot inside quiet hours goes to the quiet end, not to a slot", "settings": { "every": 45, "quiet_hours": { "on": true, "from": "22:00", "to": "08:20" } }, "tz": "UTC", "t": "2026-12-26T21:50:00Z", "want_shown_at": "2026-12-27T08:20:00Z" },
+    { "name": "a quiet Sunday followed by quiet hours ends Monday 08:00", "settings": { "every": 0, "quiet_days": [0], "quiet_hours": { "on": true, "from": "22:00", "to": "08:00" } }, "tz": "UTC", "t": "2026-12-27T10:00:00Z", "want_shown_at": "2026-12-28T08:00:00Z" },
+    { "name": "a quiet Saturday night runs into a quiet Sunday", "settings": { "every": 0, "quiet_days": [0], "quiet_hours": { "on": true, "from": "22:00", "to": "08:00" } }, "tz": "UTC", "t": "2026-12-26T23:00:00Z", "want_shown_at": "2026-12-28T08:00:00Z" },
+    { "name": "quiet hours are the device's local time", "settings": { "every": 0, "quiet_hours": { "on": true, "from": "22:00", "to": "08:00" } }, "tz": "Asia/Seoul", "t": "2026-12-26T14:00:00Z", "want_shown_at": "2026-12-26T23:00:00Z" },
+    { "name": "slots follow the local clock across the spring change", "settings": { "every": 120 }, "tz": "America/New_York", "t": "2027-03-14T06:30:00Z", "want_shown_at": "2027-03-14T08:00:00Z" },
+    { "name": "slots follow the local clock across the autumn change", "settings": { "every": 120 }, "tz": "America/New_York", "t": "2027-11-07T05:30:00Z", "want_shown_at": "2027-11-07T07:00:00Z" }
+  ],
+  "batches": [
+    { "counts": { "allow": 0, "decide": 2, "review": 0, "by_hand": 0, "done": 1 }, "title": "3 waiting", "body": "2 Decide · 1 Done" },
+    { "counts": { "allow": 1, "decide": 0, "review": 0, "by_hand": 0, "done": 0 }, "title": "1 waiting", "body": "1 Allow" },
+    { "counts": { "allow": 1, "decide": 1, "review": 1, "by_hand": 1, "done": 1 }, "title": "5 waiting", "body": "1 Allow · 1 Decide · 1 Review · 1 By hand · 1 Done" }
+  ]
+}

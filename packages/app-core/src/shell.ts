@@ -172,6 +172,24 @@ export interface ShellDaemon {
   pathTimedOut?: boolean;
 }
 
+/** What this Mac does with the daemon's notices (the keys the Notifications screen binds to): the kinds its level lets through, how often
+ * a batch of them is shown (0 = right away, else every that many minutes on the clock), and the days and hours with none; all in this Mac's
+ * time zone. `custom` lets through `notice_kinds`. */
+export interface ShellNoticeSettings {
+  notice_level: 'everything' | 'needs_me' | 'nothing' | 'custom';
+  notice_kinds: ('allow' | 'decide' | 'review' | 'by_hand' | 'done')[];
+  notice_every: 0 | 30 | 45 | 60 | 120 | 180;
+  /** Weekdays with no notices, Sunday 0. */
+  notice_quiet_days: number[];
+  notice_quiet_hours: { on: boolean; from: string; to: string };
+}
+
+/** The settings and where the held notices stand: when the next batch shows (an ISO time; null when the level lets nothing through) and
+ * how many are waiting for it. */
+export interface ShellNotices extends ShellNoticeSettings {
+  notice_next: { next_at: string | null; waiting: number };
+}
+
 /** What a window's page is told of the tabs: its id, whether it is the main window, the tabs an extra window holds, and the tabs held
  * by extra windows (the main window's page leaves them out). */
 export interface ShellWindowView {
@@ -368,6 +386,10 @@ export interface ShellApi {
   /** Downloads a found update before Update is pressed, or not; on, it looks at once. */
   setDownloadAhead?(on: boolean): Promise<{ ok: true } | Fail<'bad_request'>>;
   setUpdateChannel?(channel: UpdateChannel): Promise<{ ok: true } | Fail<'bad_request'>>;
+  /** This Mac's notice settings and the next batch; each key of `set` is changed, the rest kept (a value not allowed is refused). `onNotices` is called now and on every change. */
+  notices?(): Promise<({ ok: true } & ShellNotices) | Fail<'bad_request'>>;
+  setNotices?(set: Partial<ShellNoticeSettings>): Promise<({ ok: true } & ShellNotices) | Fail<'bad_request'>>;
+  onNotices?(cb: (v: ShellNotices) => void): () => void;
   /** The app's own daemon: its state now, its last state and every change, and a Start that brings it up again (a no-op while it starts or runs). */
   daemon?(): Promise<({ ok: true } & ShellDaemon) | Fail<'bad_request'>>;
   onDaemon?(cb: (v: ShellDaemon) => void): () => void;

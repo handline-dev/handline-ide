@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import { isAccountTeamId } from '#src/account-team.ts';
 import path from 'node:path';
 import { mismatch } from '@handline/app-core/shared';
+import { noticeSettingsOf, type NoticeSettings } from '#src/notices/schedule.ts';
 import { isChannel, type UpdateChannel } from '#src/update-channel.ts';
 import {
   buildPairLink,
@@ -63,6 +64,8 @@ export interface Settings {
   /** The clusters this Mac joined (clusters.ts): each engine's home is named by its id; the name is the one its master last gave. */
   clusters?: KeptCluster[];
   pendingAccountTeams?: string[];
+  /** What this Mac does with the daemon's notices (notices/schedule.ts), kept only once the person changed one. */
+  notices?: NoticeSettings;
 }
 
 export interface KeptCluster {
@@ -119,6 +122,7 @@ export class SettingsFile {
       ...(doors ? { doors } : {}),
       ...(clusters?.length ? { clusters } : {}),
       ...(pending.length ? { pendingAccountTeams: pending } : {}),
+      ...(kept.notices && typeof kept.notices === 'object' ? { notices: noticeSettingsOf(kept.notices) } : {}),
     };
   }
   write(s: Settings): void {

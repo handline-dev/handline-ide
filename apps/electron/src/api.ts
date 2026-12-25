@@ -7,6 +7,7 @@ type ShellWindowView = Parameters<Parameters<ShellWindows['onView']>[0]>[0];
 import type { WebPaintNotice } from '#src/web-paint/types.ts';
 import type { ShellVoice, ShellVoiceEvent } from '@handline/app-core/voice';
 import { CHANNELS } from '#src/bridge.ts';
+import type { NoticesView } from '#src/notices/schedule.ts';
 import { runs } from '#src/runs.ts';
 
 export interface Ipc {
@@ -108,6 +109,7 @@ export function makeApi(ipc: Ipc, { zoom = () => 1, token = null, pathOf = () =>
     keepDoors: (doors) => call(CHANNELS.keepDoors, doors),
     note: (line) => call(CHANNELS.note, line),
     onDaemon: daemon.on,
+    ...noticesApi(ipc, call),
     cli: () => call(CHANNELS.cli),
     linkCli: () => call(CHANNELS.linkCli),
     clusters: () => call(CHANNELS.clusters),
@@ -143,6 +145,15 @@ export function makeApi(ipc: Ipc, { zoom = () => 1, token = null, pathOf = () =>
       };
     },
   };
+}
+
+/** window.handline's notice settings of this Mac: read, changed, and told on every change. */
+function noticesApi(ipc: Ipc, call: ReturnType<typeof invoker>): Pick<ShellApi, 'notices' | 'setNotices' | 'onNotices'> {
+  const view = kept<NoticesView>(ipc, CHANNELS.notices, async () => {
+    const v = await call<{ ok: boolean } & NoticesView>(CHANNELS.notices);
+    return v.ok ? v : null;
+  });
+  return { notices: () => call(CHANNELS.notices), setNotices: (set) => call(CHANNELS.setNotices, set), onNotices: view.on };
 }
 
 function accountApi(

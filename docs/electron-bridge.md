@@ -21,8 +21,12 @@ which the preload and the page both import.
 - `apps/web/src/shell.ts` holds the page's only reads of `window.handline`; views go through it. In a plain browser each
   call is absent and the page does without it.
 - The page tells the shell what only it knows: the least window size its panes fit in (`minSize`) and the mode it is in (`appMode`, null before the first screen's pick), which View's IDE and Town check. The shell tells the page where to go (`onNavigate`, from a notice's click or a
-  `handline://` link) and sends its state as it changes (`onUpdate`, `onDaemon`, `onClusters`, `onToken`, `onFullScreen`);
+  `handline://` link) and sends its state as it changes (`onUpdate`, `onDaemon`, `onClusters`, `onNotices`, `onToken`, `onFullScreen`);
   each listener gets the last value at once.
+- The notices this Mac shows are the shell's to filter, hold and batch (`apps/electron/src/desk.ts`, `notices/hold.ts`; the rule is
+  `contract/notice-schedule.json`): the daemons send every notice with its kind. `notices()` reads this Mac's settings
+  (`notice_level`, `notice_kinds`, `notice_every`, `notice_quiet_days`, `notice_quiet_hours`) and `notice_next` (`next_at`, `waiting`);
+  `setNotices(change)` changes the keys it holds, a value the rule does not know is refused, and answers the new view.
 
 ## The Web tab's page
 

@@ -1,4 +1,6 @@
 import type { DaemonClient, Event } from '@handline/client';
+import { NoticeHold, type Batch, type HoldClock } from '#src/notices/hold.ts';
+import type { NoticeSettings } from '#src/notices/schedule.ts';
 import { badgeText, noticeOf, withdrawOf, type Notice } from '#src/notices.ts';
 
 /** The count of the founder's turn an event says: an item's opening or closing carries it, and a change its Requests counts; null when it
@@ -43,10 +45,38 @@ export class Desk {
   private told = new WeakMap<Feed, number>();
   /** The newest refresh: an older one that answers later sets no badge. */
   private asked = 0;
+  /** What this Mac says about its notices; none: every notice is shown at once. */
+  private hold: NoticeHold | null = null;
   constructor(client: Feed, ports: Ports, masters: () => Feed[] = () => []) {
     this.client = client;
     this.ports = ports;
     this.masters = masters;
+  }
+
+  /** From here the notices follow this Mac's own settings: the kinds its level lets through, held for the next slot of its clock. */
+  holdNotices(notices: { settings: () => NoticeSettings; changed?: () => void; clock?: HoldClock; tz?: () => string }): void {
+    this.hold = new NoticeHold({
+      ...notices,
+      release: (b) => this.releaseBatch(b),
+      dropped: (ids) => ids.forEach((id) => this.shown.delete(id)),
+    });
+  }
+
+  /** The notice settings changed, or the Mac woke: what is held waits for its new time. */
+  noticesChanged(): void {
+    this.hold?.rearm();
+  }
+
+  /** When the next batch shows and how many wait for it. */
+  noticeNext(): { next_at: string | null; waiting: number } {
+    return this.hold?.next() ?? { next_at: null, waiting: 0 };
+  }
+
+  /** The held notices go out as one, in place of the last batch; with a window in front they are not shown, as a notice then is not. */
+  private releaseBatch(b: Batch): void {
+    if (this.ports.front()) return;
+    const n: Notice = { id: 'batch', title: b.title, body: b.body, silent: false, kind: null, target: { screen: 'requests', id: '' } };
+    this.ports.notify(n, { click: () => this.ports.open(n), gone: () => undefined });
   }
 
   /** Safe to call again after it threw: the handlers are added once, the subscription is asked for again. */
@@ -96,6 +126,7 @@ export class Desk {
   stop(): void {
     for (const f of this.off) f();
     this.off = [];
+    this.hold?.stop();
   }
 
   async refresh(): Promise<void> {
@@ -108,6 +139,7 @@ export class Desk {
   private show(): void {
     const all = [this.client, ...this.masters()].reduce((sum, x) => sum + (x.state === 'closed' ? 0 : (this.counts.get(x) ?? 0)), 0);
     this.ports.setBadge(badgeText(all), all);
+    if (all === 0 && this.hold) this.ports.withdraw('batch');
   }
 
   /** A daemon's count as its event says it; a read of it sent before keeps it. */
@@ -140,13 +172,19 @@ export class Desk {
       else this.tally(f, n);
     }
     const gone = withdrawOf(e);
-    if (gone !== null && this.shown.delete(`${board}|${gone}`)) this.ports.withdraw(`${board}|${gone}`);
+    if (gone !== null) {
+      this.hold?.withdraw(`${board}|${gone}`);
+      if (this.shown.delete(`${board}|${gone}`)) this.ports.withdraw(`${board}|${gone}`);
+    }
     const got = noticeOf(e);
     if (!got) return;
     const n: Notice = { ...got, id: `${board}|${got.id}`, target: board === 'own' ? got.target : null };
     const says = `${n.title}\n${n.body}`;
     if (this.shown.get(n.id) === says || this.ports.front()) return;
+    const verdict = this.hold?.admit(n.id, n.kind) ?? 'now';
+    if (verdict === 'drop') return;
     this.shown.set(n.id, says);
+    if (verdict === 'held') return;
     this.ports.notify(n, {
       click: () => this.ports.open(n),
       gone: () => {
