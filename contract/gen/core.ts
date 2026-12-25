@@ -648,7 +648,7 @@ export type LastAction = {
   /** move: a workspace's move to another machine. agent_start: a new agent's first start (agent.create), kept on the agent. continue_chat: an agent taking over a person's own chat, kept on the agent. login: an account's login (account.login). github: a person's GitHub connection (github.connect). update: a machine's Update (device.update). make_main: a machine taking over as the main computer (device.make_master). pair: a pairing code's life (device.pair). */
   kind: "move" | "agent_start" | "continue_chat" | "login" | "github" | "update" | "make_main" | "pair";
   state: "running" | "done" | "failed" | "cancelled";
-  /** The stage it reached: for a move wait, clone, send, place, then done; for an agent start, start; for a takeover, note; for a login or a GitHub connection, waiting. */
+  /** The stage it reached: for a move wait (stop when told Move now), clone, send, place, then done; for an agent start, start; for a takeover, note; for a login or a GitHub connection, waiting. */
   stage: string;
   /** What happened, as the person reads it; empty while it runs. */
   said: string;

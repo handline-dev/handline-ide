@@ -882,8 +882,8 @@
       "properties": {
        "stage": {
         "type": "string",
-        "enum": ["wait", "clone", "send", "place"],
-        "description": "In this order; a stage with nothing to do is left out. wait: its agents' turns end (done of total agents let go, waiting names those still in a turn). clone: the target clones each folder that has a remote from it, done of total folders (left out when no folder has one). send: what the remote lacks goes over the link (the commits it does not have, changed and ignored files, whole folders with no remote), done of total bytes (total is 0 until known; done is never over total). place: the target puts it in place, done of total worktrees made (a target on an older Handline does not say: done stays 0). A move off an offline machine has only clone, done of total folders."
+        "enum": ["wait", "stop", "clone", "send", "place"],
+        "description": "In this order; a stage with nothing to do is left out. wait: its agents' turns end (done of total agents let go, waiting names those still in a turn). stop: the owner told the move to go on now (workspace.move.now): the turns still running are stopped and each agent writes its handoff note before it is let go; counted as wait. clone: the target clones each folder that has a remote from it, done of total folders (left out when no folder has one). send: what the remote lacks goes over the link (the commits it does not have, changed and ignored files, whole folders with no remote), done of total bytes (total is 0 until known; done is never over total). place: the target puts it in place, done of total worktrees made (a target on an older Handline does not say: done stays 0). A move off an offline machine has only clone, done of total folders."
        },
        "to": {
         "type": "string",
@@ -2713,6 +2713,57 @@
    ],
    "x-gates": [
     "state"
+   ]
+  },
+  {
+   "name": "workspace.move.now",
+   "summary": "Tell a workspace's move that is waiting for its agents' turns to end to go on now: each agent still in a turn is stopped as session.interrupt stops it, asked for its handoff note (the ask is never waited on for more than 5 minutes), then its session is closed at the prompt and let go, and the move goes on to copy the project. While this runs the move's stage is stop (done of total agents let go) and it is still cancellable: a workspace.move.cancel or action.cancel then ends the move cancelled, the workspace stays on its machine, and the agents it had stopped are started again there, their next session reading the note they wrote. Refused (gate state) when the workspace is not moving. Settled when the move is already stopping its agents (same true) or went on past waiting for them. Owner only.",
+   "paramStructure": "by-name",
+   "params": [
+    {
+     "name": "workspace",
+     "required": true,
+     "schema": {
+      "type": "string",
+      "description": "The workspace's key (w3) or its name, as workspaces.list gives them. An unknown one is not_found, what workspace."
+     }
+    },
+    {
+     "name": "request_id",
+     "required": true,
+     "schema": {
+      "$ref": "#/components/schemas/RequestId"
+     }
+    }
+   ],
+   "result": {
+    "name": "result",
+    "schema": {
+     "$ref": "#/components/schemas/Accepted"
+    }
+   },
+   "x-role": "owner",
+   "x-write": true,
+   "x-asks": "Move workspace {workspace} now, stopping its agents' turns",
+   "x-app-write": {
+    "kind": "decided",
+    "label": "move workspace now"
+   },
+   "x-since": 1,
+   "errors": [
+    {
+     "$ref": "#/components/errors/refused"
+    },
+    {
+     "$ref": "#/components/errors/not_found"
+    },
+    {
+     "$ref": "#/components/errors/bad_request"
+    }
+   ],
+   "x-gates": [
+    "state",
+    "settled"
    ]
   },
   {

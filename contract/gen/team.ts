@@ -298,8 +298,8 @@ export type Workspace = {
   bringing_in?: boolean;
   /** Present while a move of it runs (its last_action is running), absent before and after: the stage it is in and when that stage began, as the action keeps them, and how far it is. The counts are known only to the daemon process running the move: they are 0 for a stage this process has not counted. A restart of the daemon ends the move (its action ends failed). workspaces' topic announces a stage at once and a count at most once a second. */
   moving?: {
-    /** In this order; a stage with nothing to do is left out. wait: its agents' turns end (done of total agents let go, waiting names those still in a turn). clone: the target clones each folder that has a remote from it, done of total folders (left out when no folder has one). send: what the remote lacks goes over the link (the commits it does not have, changed and ignored files, whole folders with no remote), done of total bytes (total is 0 until known; done is never over total). place: the target puts it in place, done of total worktrees made (a target on an older Handline does not say: done stays 0). A move off an offline machine has only clone, done of total folders. */
-    stage: "wait" | "clone" | "send" | "place";
+    /** In this order; a stage with nothing to do is left out. wait: its agents' turns end (done of total agents let go, waiting names those still in a turn). stop: the owner told the move to go on now (workspace.move.now): the turns still running are stopped and each agent writes its handoff note before it is let go; counted as wait. clone: the target clones each folder that has a remote from it, done of total folders (left out when no folder has one). send: what the remote lacks goes over the link (the commits it does not have, changed and ignored files, whole folders with no remote), done of total bytes (total is 0 until known; done is never over total). place: the target puts it in place, done of total worktrees made (a target on an older Handline does not say: done stays 0). A move off an offline machine has only clone, done of total folders. */
+    stage: "wait" | "stop" | "clone" | "send" | "place";
     /** The node id of the machine it moves to, from the start of the move. */
     to: NodeRef;
     /** When the stage began, unix seconds. */
@@ -616,6 +616,11 @@ export interface TeamMethods {
   workspace: string;
   request_id: RequestId;
 }; result: Accepted };
+  "workspace.move.now": { params: {
+  /** The workspace's key (w3) or its name, as workspaces.list gives them. An unknown one is not_found, what workspace. */
+  workspace: string;
+  request_id: RequestId;
+}; result: Accepted };
   "action.dismiss": { params: {
   /** The action's id, as last_action gives it. An unknown one is not_found, what action. */
   action: number;
@@ -750,6 +755,7 @@ export const TEAM_METHODS: { [K in keyof TeamMethods]: { role: Role; callers: Ro
   "workspace.delete": { role: "owner", callers: null, write: true, since: 1 },
   "workspace.move": { role: "owner", callers: null, write: true, since: 1 },
   "workspace.move.cancel": { role: "owner", callers: null, write: true, since: 1 },
+  "workspace.move.now": { role: "owner", callers: null, write: true, since: 1 },
   "action.dismiss": { role: "owner", callers: null, write: true, since: 1 },
   "action.cancel": { role: "member", callers: null, write: true, since: 1 },
   "workspace.rules": { role: "agent", callers: null, write: false, since: 1 },
@@ -777,7 +783,7 @@ export const TEAM_APP_CACHE: { [K in "people.list" | "github.list" | "workspaces
 };
 
 /** x-app-write of each write (x-app in core.json). */
-export const TEAM_APP_WRITES: { [K in "proposal.propose" | "proposal.withdraw" | "proposal.secret_save" | "presence.office" | "person.invite" | "person.rename" | "person.set_look" | "person.join" | "person.set_role" | "person.remove" | "person.leave" | "github.connect" | "github.connect_cancel" | "github.disconnect" | "workspace.create" | "workspace.set" | "workspace.delete" | "workspace.move" | "workspace.move.cancel" | "action.dismiss" | "action.cancel" | "proposal.decide" | "proposal.apply_now" | "proposal.stop" | "teams.change" | "teams.undo"]: { kind: WriteKind; label: string } | false } = {
+export const TEAM_APP_WRITES: { [K in "proposal.propose" | "proposal.withdraw" | "proposal.secret_save" | "presence.office" | "person.invite" | "person.rename" | "person.set_look" | "person.join" | "person.set_role" | "person.remove" | "person.leave" | "github.connect" | "github.connect_cancel" | "github.disconnect" | "workspace.create" | "workspace.set" | "workspace.delete" | "workspace.move" | "workspace.move.cancel" | "workspace.move.now" | "action.dismiss" | "action.cancel" | "proposal.decide" | "proposal.apply_now" | "proposal.stop" | "teams.change" | "teams.undo"]: { kind: WriteKind; label: string } | false } = {
   "proposal.propose": false,
   "proposal.withdraw": {"kind": "decided", "label": "withdraw"},
   "proposal.secret_save": {"kind": "decided", "label": "save secrets"},
@@ -797,6 +803,7 @@ export const TEAM_APP_WRITES: { [K in "proposal.propose" | "proposal.withdraw" |
   "workspace.delete": {"kind": "decided", "label": "delete workspace"},
   "workspace.move": {"kind": "decided", "label": "move workspace"},
   "workspace.move.cancel": {"kind": "decided", "label": "cancel workspace move"},
+  "workspace.move.now": {"kind": "decided", "label": "move workspace now"},
   "action.dismiss": {"kind": "decided", "label": "dismiss action"},
   "action.cancel": {"kind": "decided", "label": "cancel"},
   "proposal.decide": {"kind": "decided", "label": "decide"},

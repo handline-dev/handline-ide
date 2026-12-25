@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/handline/handline/go/data/team"
+	"github.com/handline/handline/go/internal/movestate"
 	"github.com/handline/handline/go/internal/outcome"
 	"github.com/handline/handline/go/internal/projectdir"
 	"github.com/handline/handline/go/protocol/rpc"
@@ -48,6 +49,7 @@ func (m *Mover) letGo(w team.MovingWorkspace) error {
 	}
 	deadline := m.now().Add(wait)
 	all := int64(len(agents))
+	var stop *stopping // set once the owner said Move now
 	for {
 		if m.board().Cancelled(w.ID) {
 			return m.cancelled(w.Name)
@@ -56,13 +58,26 @@ func (m *Mover) letGo(w team.MovingWorkspace) error {
 		if !ok {
 			return rpc.Refused("the daemon is still starting: move "+w.Name+" again in a moment.", "state", "")
 		}
+		if stop == nil && m.nowAsked(w.ID) {
+			stop = newStopping()
+			m.stage(w.ID, movestate.Stop)
+			deadline = m.now().Add(wait)
+		}
 		var busy []string
 		var blocked []string // each blocker as it is: a turn, background work, a prompt waiting for a person
 		for _, a := range agents {
 			if s.Alive(a) {
 				if !s.Idle(a) {
+					if stop != nil {
+						m.stopTurn(w.Name, w.ID, a, stop)
+					}
 					busy = append(busy, a)
 					blocked = append(blocked, m.agentName(a)+" still "+m.blocker(s, a))
+					continue
+				}
+				if stop != nil && !stop.pressed[a].IsZero() && m.noteDue(s, a, stop) {
+					busy = append(busy, a)
+					blocked = append(blocked, m.agentName(a)+" is writing its handoff note")
 					continue
 				}
 				if ok, said := s.Close(a); !ok {
@@ -70,6 +85,9 @@ func (m *Mover) letGo(w team.MovingWorkspace) error {
 					busy = append(busy, a)
 					blocked = append(blocked, m.agentName(a)+" is not closed yet: "+said)
 					continue
+				}
+				if stop != nil && !stop.pressed[a].IsZero() {
+					m.closedForMove(w.ID, a)
 				}
 			}
 			if ok, said := s.LetGo(a); !ok {

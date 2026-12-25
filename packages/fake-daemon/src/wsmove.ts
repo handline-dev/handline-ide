@@ -2,7 +2,7 @@
 // a target on another Handline version, is refused and the workspace stays where it was, except a lent machine offline for over a
 // minute, which it leaves from its remote.
 import type { Workspace } from '@handline/contract';
-import { Failure, invalidParams, refused } from '#src/errors.ts';
+import { Failure, invalidParams, refused, settled } from '#src/errors.ts';
 import { nextActionId, type ActionSource, type Canceller } from '#src/actioncancel.ts';
 import type { MoveSide } from '#src/reach.ts';
 import { SELF_NODE } from '#src/usage.ts';
@@ -105,6 +105,8 @@ export class HeldMoves implements ActionSource {
 
   private undo = new Map<string, () => void>();
 
+  private said = new Map<string, string>();
+
   private readonly changed: () => void;
 
   /** The last move of each workspace, as workspaces.list's last_action tells it until the next move begins. */
@@ -152,7 +154,16 @@ export class HeldMoves implements ActionSource {
       cancellable: true,
     };
     this.last.set(key, action);
-    const steps = moveSteps(machine, Math.floor(Date.now() / 1000));
+    this.undo.set(key, undo);
+    this.said.set(key, said);
+    const since = Math.floor(Date.now() / 1000);
+    this.run(key, moveSteps(machine, since));
+    return action;
+  }
+
+  /** Shows steps one after another from now, the first at once, then the move done. */
+  private run(key: string, steps: Moving[]) {
+    this.timers.get(key)?.forEach(clearTimeout);
     const timers: NodeJS.Timeout[] = [];
     const at = (ms: number, run: () => void) => timers.push(setTimeout(run, ms).unref());
     steps.forEach((step, i) =>
@@ -166,14 +177,34 @@ export class HeldMoves implements ActionSource {
       this.held.delete(key);
       this.timers.delete(key);
       this.undo.delete(key);
-      this.last.set(key, ended(this.last.get(key)!, { state: 'done', stage: 'done', said }));
+      this.last.set(key, ended(this.last.get(key)!, { state: 'done', stage: 'done', said: this.said.get(key) ?? '' }));
       this.changed();
     });
     this.timers.set(key, timers);
-    this.undo.set(key, undo);
     this.held.set(key, steps[0]);
     this.changed();
-    return action;
+  }
+
+  /** workspace.move.now or workspace.move.cancel of the move of workspace key, named ws. */
+  call(method: string, key: string, ws: string) {
+    return method === 'workspace.move.now' ? this.moveNow(key, ws) : this.cancel(key, ws);
+  }
+
+  /** workspace.move.now as the daemon answers it: a move waiting for its agents' turns goes to stage stop (the turns are stopped and the
+   * notes written), then on to the rest; none under way is refused, one already stopping or past the wait is settled. ws names the
+   * workspace in the refusal. */
+  moveNow(key: string, ws: string) {
+    const now = this.held.get(key);
+    if (!now) throw refused({ gate: 'state', reason: `${ws} is not moving.` });
+    if (now.stage !== 'wait')
+      throw settled({
+        outcome: now.stage === 'stop' ? `stopping the agents of ${ws}` : `past waiting for the agents of ${ws}`,
+        same: now.stage === 'stop',
+      });
+    const stop: Moving = { ...now, stage: 'stop' };
+    this.run(key, [stop, ...moveSteps(now.to, now.since).slice(1)]);
+    this.last.set(key, { ...this.last.get(key)!, stage: 'stop', ...progressOf(stop) });
+    return { accepted: true };
   }
 
   /** Begins the move of workspace key to machine: the workspace (its segment) is put on the machine at once, and back when the move is cancelled; a refusal movedSaid

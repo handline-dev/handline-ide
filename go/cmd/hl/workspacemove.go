@@ -92,7 +92,7 @@ func stageLine(m obj) string {
 	case stage == "send":
 		count = fmt.Sprintf("%.1f of %.1f GB", float64(done)/1e9, float64(total)/1e9)
 	default:
-		unit := map[string]string{"wait": "agents", "clone": "folders", "place": "worktrees"}[stage]
+		unit := map[string]string{"wait": "agents", "stop": "agents", "clone": "folders", "place": "worktrees"}[stage]
 		count = strings.TrimSpace(fmt.Sprintf("%s %d of %d", unit, done, total))
 	}
 	var names []string

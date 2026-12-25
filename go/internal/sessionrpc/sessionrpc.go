@@ -91,7 +91,10 @@ type Env struct {
 	DismissAction func(id int64) error
 	// CancelWorkspaceMove ends a workspace's move (its key or name) still waiting for its agents, or refuses; nil serves no workspace.move.cancel.
 	CancelWorkspaceMove func(ws string) error
-	Emit                func(topic, typ string, data any, agent string)
+	// MoveWorkspaceNow tells a workspace's move (its key or name) waiting for its agents' turns to stop them instead, ending each turn
+	// through interrupt, or refuses; nil serves no workspace.move.now.
+	MoveWorkspaceNow func(ws string, interrupt func(agent string) error) error
+	Emit             func(topic, typ string, data any, agent string)
 	// Move moves the agent's session to another account now, a closed agent's next wake there, one mid-turn's when the turn
 	// ends; model ("" none) is the model it runs there, which another tool's account needs. nil serves no agent.move.
 	Move func(call Call, agent, account, model string) (ok bool, said string, err error)

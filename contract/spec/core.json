@@ -3664,7 +3664,7 @@
      },
      "stage": {
       "type": "string",
-      "description": "The stage it reached: for a move wait, clone, send, place, then done; for an agent start, start; for a takeover, note; for a login or a GitHub connection, waiting."
+      "description": "The stage it reached: for a move wait (stop when told Move now), clone, send, place, then done; for an agent start, start; for a takeover, note; for a login or a GitHub connection, waiting."
      },
      "said": {
       "type": "string",

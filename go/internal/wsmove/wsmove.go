@@ -35,6 +35,11 @@ type Sessions struct {
 	// prompt"); "" or nil reads as a turn.
 	Blocker func(agent string) string
 	Close   func(agent string) (ok bool, said string)
+	// Note asks the agent, at its prompt, for its handoff note, once, and is whether the move should wait for it: the ask is out and the
+	// note not in (handoff Env.Hold, kind move), never for longer than the ask is waited on; nil asks none.
+	Note func(agent string) bool
+	// Wake starts a closed agent's session again (lifecycle WakeAgent); nil wakes none.
+	Wake func(agent string) (ok bool, said string)
 	// LetGo closes a closed agent's terminal on the machine its last session ran on (lifecycle.Manager.LetGo).
 	LetGo func(agent string) (ok bool, said string)
 	// Forget drops the conversation a closed agent would resume, once its project moved: its next session starts from its handoff
@@ -83,6 +88,10 @@ type Mover struct {
 	reapedAt time.Time // when the machines were last asked to reap what moves left
 	// countedAt is, by workspace, when the record last took a count of the stage the move is in: the record is written once a second at most.
 	countedAt map[int64]time.Time
+	// interrupts is, by workspace, how a move told Move now ends a turn (the call that told it), and stopped the agents whose turns it
+	// ended and sessions it closed, which it starts again if it ends short of its commit.
+	interrupts map[int64]func(agent string) error
+	stopped    map[int64][]string
 }
 
 // stoppedAt is " at <stage>" when err says the stage a move stopped at.
@@ -155,6 +164,13 @@ func (m *Mover) move(w team.MovingWorkspace, to string, s start) (said string, e
 	}
 	key := actor.Key(actor.Workspace, w.ID)
 	m.Hold(key, fmt.Sprintf("%s is moving to %s", w.Name, toName))
+	defer func() { // after Unhold: the agents this move stopped start again when it ends short of its commit
+		if err != nil {
+			m.wakeStopped(w.ID, w.Name)
+		} else {
+			m.forgetStopped(w.ID)
+		}
+	}()
 	defer m.Unhold(key)
 	m.log("wsmove: %s: moving from %s to %s", w.Name, fromName, toName)
 	m.sweepFrom(to) // an old copy of another move still on the target holds paths this one needs
@@ -183,6 +199,7 @@ func (m *Mover) move(w team.MovingWorkspace, to string, s start) (said string, e
 		_, _ = dst.Project("remove", map[string]any{"paths": man.Paths()}, projectdir.PieceWait)
 		return "", err
 	}
+	m.forgetStopped(w.ID) // committed: nothing it stopped is woken on the old machine
 	if s, ok := m.Sessions(); ok {
 		agents, err := m.agentsOf(w.ID)
 		if err != nil {

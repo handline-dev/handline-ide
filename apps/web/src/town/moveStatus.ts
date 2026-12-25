@@ -21,6 +21,11 @@ const STAGES: Record<Moving['stage'], { short: string; long: (m: Moving) => stri
     long: () => 'Waiting for agents',
     count: (m) => `${m.done} of ${m.total}`,
   },
+  stop: {
+    short: 'Stopping agents',
+    long: () => 'Stopping agents and writing handoffs',
+    count: (m) => `${m.done} of ${m.total}`,
+  },
   clone: {
     short: 'Cloning',
     long: () => 'Cloning from GitHub',

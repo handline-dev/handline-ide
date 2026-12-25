@@ -176,6 +176,16 @@ func SetFacts(q db.Q, id int64, facts map[string]any) error {
 	return err
 }
 
+// MarkWhile sets the fact key of a running action to true, only while it is at stage; false when it is not.
+func MarkWhile(q db.Q, id int64, stage, key string) (bool, error) {
+	res, err := q.Exec("UPDATE actions SET facts = json_set(facts, '$.'||?, json('true')) WHERE id = ? AND state = 'running' AND stage = ?", key, id, stage)
+	if err != nil {
+		return false, err
+	}
+	n, err := res.RowsAffected()
+	return n > 0, err
+}
+
 // End closes action id as state (Done, Failed or Cancelled) with what is said of it, as the person reads it. A closed action stays as it
 // ended: only a running one is closed here.
 func End(q db.Q, id int64, state, said string, now int64) (ended bool, err error) {

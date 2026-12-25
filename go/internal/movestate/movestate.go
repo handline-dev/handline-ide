@@ -11,6 +11,7 @@ import (
 // The stages of a move, in order; a stage that has nothing to do (no folder with a remote to clone) is left out.
 const (
 	Wait  = "wait"  // its agents' turns end; done of total agents let go, Waiting names those still in a turn
+	Stop  = "stop"  // the owner said Move now: the turns still running are stopped and handoff notes written; counted as Wait
 	Clone = "clone" // the target clones each folder from its remote; folders cloned of folders to clone
 	Send  = "send"  // what the remote lacks goes over the link: bytes carried of bytes to carry (total is 0 until known)
 	Place = "place" // the target puts what arrived in place; worktrees made of worktrees to make

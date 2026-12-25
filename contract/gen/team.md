@@ -27,6 +27,7 @@ A method marked write takes a required `request_id`. Framing, roles, errors and 
 | `workspace.delete` | owner | yes | `workspace`, `worktree?`, `request_id` | `Accepted` | `refused`, `not_found`, `bad_request` | state, dirty, worktree, settled | decided: delete workspace |
 | `workspace.move` | owner | yes | `workspace`, `machine`, `wait?`, `request_id` | `{accepted, said, action}` | `refused`, `not_found`, `bad_request` | state | decided: move workspace |
 | `workspace.move.cancel` | owner | yes | `workspace`, `request_id` | `Accepted` | `refused`, `not_found`, `bad_request` | state | decided: cancel workspace move |
+| `workspace.move.now` | owner | yes | `workspace`, `request_id` | `Accepted` | `refused`, `not_found`, `bad_request` | state, settled | decided: move workspace now |
 | `action.dismiss` | owner | yes | `action`, `request_id` | `Accepted` | `refused`, `not_found`, `bad_request` | state | decided: dismiss action |
 | `action.cancel` | member | yes | `id`, `request_id` | `Accepted` | `refused`, `not_found`, `bad_request` | state, role, settled | decided: cancel |
 | `workspace.rules` | agent |  | `workspace?`, `agent?` | `{rules, text_bytes, limit_bytes}` | `not_found`, `bad_request` |  | not cached |
@@ -127,6 +128,10 @@ Begin moving a workspace's project to another machine of the cluster, and answer
 ### `workspace.move.cancel`
 
 Cancel a workspace's move at whatever stage it is in (wait, clone, send or place): the move stops at its next step or piece, gives both machines up (the target takes away what it made), and the workspace.move call answers refused; the workspace stays on its machine, its agents may start again, and the move's last_action ends cancelled. Refused once the move has committed (it is done and cannot be undone), or when the workspace is not moving. Owner only.
+
+### `workspace.move.now`
+
+Tell a workspace's move that is waiting for its agents' turns to end to go on now: each agent still in a turn is stopped as session.interrupt stops it, asked for its handoff note (the ask is never waited on for more than 5 minutes), then its session is closed at the prompt and let go, and the move goes on to copy the project. While this runs the move's stage is stop (done of total agents let go) and it is still cancellable: a workspace.move.cancel or action.cancel then ends the move cancelled, the workspace stays on its machine, and the agents it had stopped are started again there, their next session reading the note they wrote. Refused (gate state) when the workspace is not moving. Settled when the move is already stopping its agents (same true) or went on past waiting for them. Owner only.
 
 ### `action.dismiss`
 

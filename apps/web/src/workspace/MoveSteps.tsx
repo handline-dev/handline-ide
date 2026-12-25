@@ -8,6 +8,7 @@ type Count = { done: number; total: number };
 
 const LABEL: Record<Stage, string> = {
   wait: 'Wait for agents',
+  stop: 'Stop agents and write handoffs',
   clone: 'Clone from GitHub', // copy-ok: the agreed stage name
   send: 'Send local changes',
   place: 'Put in place',

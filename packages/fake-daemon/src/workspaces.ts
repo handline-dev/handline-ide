@@ -34,7 +34,7 @@ interface Host {
 }
 type Ok = (said: string, extra?: object) => object;
 
-const METHODS = /^(workspaces\.list|workspace\.(create|set|delete|move|move\.cancel)|action\.dismiss)$/;
+const METHODS = /^(workspaces\.list|workspace\.(create|set|delete|move|move\.now|move\.cancel)|action\.dismiss)$/;
 const NAME = /^[a-z][a-z0-9-]{0,31}$/;
 /** Folders that are there but in no git checkout: taken as plain folders (git false). Any other unknown folder is not_found. */
 const PLAIN_FOLDERS = [`${HOME}/Documents/recipe-site`, `${HOME}/Documents/notes`];
@@ -209,8 +209,9 @@ export class FakeWorkspaces {
         return this.move(p, ok);
       case 'action.dismiss':
         return this.moves.dismiss(p.action, ok);
-      case 'workspace.move.cancel':
-        return ((f) => this.moves.cancel(workspaceKey(f.seg), f.ws.name))(this.find(p.workspace)); // back on the machine it was on
+      case 'workspace.move.now':
+      case 'workspace.move.cancel': // a cancel puts the workspace back on the machine it was on
+        return ((f) => this.moves.call(method, workspaceKey(f.seg), f.ws.name))(this.find(p.workspace));
       default:
         return this.remove(p, ok, actor);
     }

@@ -48,17 +48,21 @@ func (p *Parts) wsMover(cfg Config) *wsmove.Mover {
 				if !ok || p.LC == nil {
 					return wsmove.Sessions{}, false
 				}
-				return wsmove.Sessions{Alive: held.Alive, Idle: held.Idle, Close: held.Close, Blocker: p.moveBlocker, LetGo: func(agent string) (bool, string) {
-					ok, said, err := p.LC.Manager.LetGo(agent)
-					if err != nil {
-						return false, err.Error()
-					}
-					return ok, said
-				}, Forget: func(agent string) {
-					if err := p.LC.Manager.ForgetConversation(agent); err != nil {
-						cfg.Log("wsmove: %s: its conversation was not let go: %v", agent, err)
-					}
-				}}, true
+				return wsmove.Sessions{Alive: held.Alive, Idle: held.Idle, Close: held.Close, Blocker: p.moveBlocker, Wake: held.Start,
+					Note: func(agent string) bool {
+						hold, _ := p.LC.Handoff.Hold(agent, "move", time.Now().Unix())
+						return hold
+					}, LetGo: func(agent string) (bool, string) {
+						ok, said, err := p.LC.Manager.LetGo(agent)
+						if err != nil {
+							return false, err.Error()
+						}
+						return ok, said
+					}, Forget: func(agent string) {
+						if err := p.LC.Manager.ForgetConversation(agent); err != nil {
+							cfg.Log("wsmove: %s: its conversation was not let go: %v", agent, err)
+						}
+					}}, true
 			}}
 	})
 	return p.mover
@@ -151,6 +155,15 @@ func (p *Parts) cancelWorkspaceMove(cfg Config) func(ws string) error {
 		return nil
 	}
 	return m.Cancel
+}
+
+// moveWorkspaceNow is workspace.move.now's port; nil when nothing can be moved.
+func (p *Parts) moveWorkspaceNow(cfg Config) func(ws string, interrupt func(agent string) error) error {
+	m := p.wsMover(cfg)
+	if m == nil {
+		return nil
+	}
+	return m.MoveNow
 }
 
 // moveBlocker is what holds a session that is not at its prompt, as a move's wait says it: a prompt waiting for a person's answer, its

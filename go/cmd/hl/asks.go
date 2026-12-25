@@ -54,6 +54,8 @@ var askVerbs = []askVerb{
 		form: "<workspace> <machine name or node id>", example: "hl workspace move shop 'Studio Mac'", prep: prepareMove, after: afterMove, follow: followMove},
 	{noun: "workspace", verb: "cancel-move", method: "workspace.move.cancel", pos: []string{"workspace"},
 		form: "<workspace>", example: "hl workspace cancel-move shop"},
+	{noun: "workspace", verb: "move-now", method: "workspace.move.now", pos: []string{"workspace"},
+		form: "<workspace>", example: "hl workspace move-now shop"},
 	{noun: "device", verb: "rename", method: "device.rename", pos: []string{"device", "name"},
 		form: `<device> "<name>"`, example: `hl device rename dev_1a2b3c "Studio Mac"`},
 	{noun: "device", verb: "revoke", method: "device.revoke", pos: []string{"device"},

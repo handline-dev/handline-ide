@@ -35,6 +35,7 @@ func (p *Parts) SessionRPC(cfg Config) *sessionrpc.Env {
 	env.StartMove = p.startMove(cfg)
 	env.DismissAction = p.dismissAction(cfg)
 	env.CancelWorkspaceMove = p.cancelWorkspaceMove(cfg)
+	env.MoveWorkspaceNow = p.moveWorkspaceNow(cfg)
 	env.ContinueChat = p.continueChat(cfg, c, env)
 	return env
 }

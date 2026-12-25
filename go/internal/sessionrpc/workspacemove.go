@@ -52,6 +52,22 @@ func (e *Env) workspaceMoveCancel(c *rpc.Conn, params map[string]any) (any, erro
 	return c.Effect(func(*sql.Tx) (map[string]any, error) { return map[string]any{"accepted": true}, nil })
 }
 
+// workspaceMoveNow is workspace.move.now: a move waiting for its agents' turns stops the turns still running, each agent writes its handoff
+// note, and the move goes on. A turn is stopped as agent.move_now stops one, in the caller's name.
+func (e *Env) workspaceMoveNow(c *rpc.Conn, params map[string]any) (any, error) {
+	ws, _ := params["workspace"].(string)
+	if strings.TrimSpace(ws) == "" {
+		return nil, rpc.BadParam("workspace is a workspace's key or name", "workspace")
+	}
+	if e.InterruptTerminal == nil {
+		return nil, rpc.Refused("There is no terminal to stop the turns in.", "state", "")
+	}
+	if err := e.MoveWorkspaceNow(ws, func(agent string) error { return e.InterruptTerminal(c, agent) }); err != nil {
+		return nil, err
+	}
+	return c.Effect(func(*sql.Tx) (map[string]any, error) { return map[string]any{"accepted": true}, nil })
+}
+
 // actionDismiss is action.dismiss: a finished action no longer shows as its subject's last action.
 func (e *Env) actionDismiss(c *rpc.Conn, params map[string]any) (any, error) {
 	id, ok := rpc.AsInt(params["action"])
@@ -72,13 +88,16 @@ func saidOf(action map[string]any) string {
 	return "The move has begun."
 }
 
-// registerMoves serves workspace.move, workspace.move.cancel and action.dismiss, each when its port is there.
+// registerMoves serves workspace.move, workspace.move.cancel, workspace.move.now and action.dismiss, each when its port is there.
 func (e *Env) registerMoves(s *rpc.Server) {
 	if e.StartMove != nil {
 		s.Register("workspace.move", rpc.Method{Waits: true, Handler: e.workspaceMove})
 	}
 	if e.CancelWorkspaceMove != nil {
 		s.Register("workspace.move.cancel", rpc.Method{Handler: e.workspaceMoveCancel})
+	}
+	if e.MoveWorkspaceNow != nil {
+		s.Register("workspace.move.now", rpc.Method{Handler: e.workspaceMoveNow})
 	}
 	if e.DismissAction != nil {
 		s.Register("action.dismiss", rpc.Method{Handler: e.actionDismiss})

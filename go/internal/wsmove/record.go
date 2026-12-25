@@ -28,6 +28,8 @@ type facts struct {
 	OldRemovedAt int64    `json:"old_removed_at,omitempty"`
 	// Cleanup is set when a move ended with no mover and had made something on its target: the sweep takes Made away, as long as it is set.
 	Cleanup bool `json:"cleanup_pending,omitempty"`
+	// Now is set when the owner told the move to go on without waiting for its agents' turns (Move now): letGo reads it from the record.
+	Now bool `json:"now,omitempty"`
 }
 
 func factsOf(row actions.Row) facts {
@@ -128,6 +130,7 @@ func (m *Mover) closeRecord(ws int64, why error) {
 	id := m.live[ws]
 	delete(m.live, ws)
 	delete(m.countedAt, ws)
+	delete(m.interrupts, ws)
 	m.liveMu.Unlock()
 	if id <= 0 {
 		return
