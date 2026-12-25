@@ -328,6 +328,8 @@ func (l *Launcher) launchArgs(site *Site, m machine, drv cli.Agent, agent string
 			if h == "github.com" && drv.Name() != codex.Vendor {
 				allowed.Cert = true
 			}
+			// A confined session cannot resolve a host for ssh, so its git reaches github.com over https, where the GitHub tool's credential helper signs in when the person has connected GitHub.
+			confined.githubOverHTTPS = confined.githubOverHTTPS || h == "github.com"
 		}
 		if drv.Name() == codex.Vendor {
 			confined.Hide = append(confined.Hide, l.codexRolloutDirs(m)...)
@@ -459,9 +461,28 @@ func (l *Launcher) launchEnv(site *Site, m machine, drv cli.Agent, agent, acct s
 		return nil, err
 	}
 	withGitHubSeat(l.Home, env, seat)
+	if confined.githubOverHTTPS {
+		githubOverHTTPS(env)
+	}
 	setGitMaintenanceConfig(env, "maintenance.auto", "false")
 	setGitMaintenanceConfig(env, "gc.auto", "0")
 	return env, nil
+}
+
+// githubOverHTTPS makes the session's git read both ssh forms of a github.com address as https, through its environment and never the
+// repository's config, so a repository cloned over ssh still fetches and pushes in the sandbox, where ssh cannot resolve the host.
+func githubOverHTTPS(env map[string]string) {
+	for _, prefix := range []string{"git@github.com:", "ssh://git@github.com/"} {
+		const key = "url.https://github.com/.insteadOf"
+		have := false
+		n, _ := gitConfigs(env)
+		for i := range n {
+			have = have || env[fmt.Sprintf("GIT_CONFIG_KEY_%d", i)] == key && env[fmt.Sprintf("GIT_CONFIG_VALUE_%d", i)] == prefix
+		}
+		if !have {
+			appendGitConfig(env, key, prefix)
+		}
+	}
 }
 
 // leaveOriginHead tells the session's git, through its environment and never the repository's config, not to touch origin/HEAD when

@@ -1181,6 +1181,8 @@ type Confined struct {
 	// its worktree, and the home's files that only the daemon, the app and hl write. NoWriteDirs is the folders of the last two kinds.
 	NoWrite, NoWriteDirs []string
 	mainRefs             bool
+	// githubOverHTTPS: the session is confined and its repository has a github.com remote, whose ssh address its git reaches over https.
+	githubOverHTTPS bool
 	// DenyWrite is the folders its commands may not write either: other people's GitHub folders.
 	DenyWrite []string
 	// Lifted is the founder's grants that took a transcript or memory folder out of Hide.
