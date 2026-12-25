@@ -331,6 +331,6 @@ describe('send as one operation with a receipt', () => {
     await until(() => rows('hurry')[0]?.receipt?.state === 'queued', 'queued');
     act(() => v.get().act.sendNow(rows('hurry')[0].id));
     await until(() => rows('hurry')[0]?.receipt?.state === 'sent', 'sent');
-    expect(rows('hurry')[0].landing).toBe('typed');
+    await until(() => rows('hurry')[0]?.landing === 'typed', 'typed'); // its own event, which may land a frame after the receipt's
   });
 });

@@ -69,7 +69,7 @@ export function useAgents(): ReadResult<'agents.list'> {
 
 const DIRECTORY_LISTS = ['agents.list', 'people.list', 'workspaces.list', 'prefs.get'] as const;
 
-const DirectoryContext = createContext<{ directory: Directory; want: () => void } | null>(null);
+const DirectoryContext = createContext<{ directory: Directory; ready: boolean; want: () => void } | null>(null);
 
 /** What names are written from, so an agent's other news (its state, its unread) leaves the directory as it was. Seats too: nameOf
  *  writes a seat's key as its agent. */
@@ -85,9 +85,13 @@ const orderOf = (prefs: Result<'prefs.get'>) => prefs.nav.workspace_order;
 /** Reads the directory once for every name drawn in `children`, from the first one drawn on. */
 export function DirectoryScope({ children }: { children?: ReactNode }) {
   const [enabled, setEnabled] = useState(false);
-  const agents = useRead('agents.list', {}, { enabled, select: namesOf }).data;
-  const people = useRead('people.list', {}, { enabled, select: peopleOf }).data;
-  const workspaces = useRead('workspaces.list', {}, { enabled }).data?.workspaces;
+  const agentsRead = useRead('agents.list', {}, { enabled, select: namesOf });
+  const peopleRead = useRead('people.list', {}, { enabled, select: peopleOf });
+  const workspacesRead = useRead('workspaces.list', {}, { enabled });
+  const agents = agentsRead.data;
+  const people = peopleRead.data;
+  const workspaces = workspacesRead.data?.workspaces;
+  const ready = agentsRead.isSuccess && peopleRead.isSuccess && workspacesRead.isSuccess;
   const order = useRead('prefs.get', {}, { enabled, select: orderOf }).data;
   const queries = useQueryClient();
   const { daemon } = useData();
@@ -110,7 +114,7 @@ export function DirectoryScope({ children }: { children?: ReactNode }) {
       predicate: (q) => q.state.status === 'error' && keys.some((k) => matchQuery({ queryKey: k }, q)),
     });
   }, [queries, daemon]);
-  const value = useMemo(() => ({ directory, want }), [directory, want]);
+  const value = useMemo(() => ({ directory, ready, want }), [directory, ready, want]);
   return createElement(DirectoryContext.Provider, { value }, children);
 }
 
@@ -126,10 +130,11 @@ export function useDirectory(): Directory {
 
 /** Whether the three lists every key is written out through have been read: until then a screen shows a skeleton, never a raw key. */
 export function useDirectoryReady(): boolean {
-  const agents = useRead('agents.list', {}).isSuccess;
-  const people = useRead('people.list', {}).isSuccess;
-  const workspaces = useRead('workspaces.list', {}).isSuccess;
-  return agents && people && workspaces;
+  const scope = useContext(DirectoryContext);
+  if (!scope) throw new Error('useDirectoryReady needs a DataProvider above it');
+  const { ready, want } = scope;
+  useEffect(want, [want]);
+  return ready;
 }
 
 /** nameOf over the directory: what a screen shows for a key; `here`, a workspace key, when the screen is that workspace's. */

@@ -503,4 +503,29 @@ describe('the bridge', () => {
     await Promise.resolve();
     expect(qc.getQueryData<{ agents: { state: string }[] }>(qk.agents(D))!.agents[0].state).toBe('two');
   });
+
+  it('holds events that follow a batch within a frame and applies them together at its end', async () => {
+    vi.useFakeTimers();
+    try {
+      qc.setQueryData(qk.agents(D), { agents: [agent('a')] });
+      const bridge = createBridge(qc, D, { me: () => 'me', patches: () => true });
+      const state = () => qc.getQueryData<{ agents: { state: string }[] }>(qk.agents(D))!.agents[0].state;
+      const one = agent('a', 'one');
+      const two = agent('a', 'two');
+      const three = agent('a', 'three');
+      bridge.push(ev('agent.changed', one));
+      await Promise.resolve();
+      expect(state()).toBe('one');
+      vi.advanceTimersByTime(4);
+      bridge.push(ev('agent.changed', two));
+      vi.advanceTimersByTime(4);
+      bridge.push(ev('agent.changed', three));
+      await Promise.resolve();
+      expect(state()).toBe('one');
+      vi.advanceTimersByTime(8);
+      expect(state()).toBe('three');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

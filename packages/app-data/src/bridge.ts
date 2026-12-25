@@ -302,22 +302,46 @@ export function resume(qc: QueryClient, d: string, { held, replayed }: { held: R
   }
 }
 
-/** Collects events and applies them together in a microtask, as the store batches detail reloads. `patches`: whether the daemon's hello
+/** Events landing closer than this to the last batch wait for its end: a burst is applied once per frame, so the screen draws once for it. */
+const BATCH_MS = 16;
+
+/** Collects events and applies them together once per frame (the first after a quiet moment at once, in a microtask). `patches`: whether the daemon's hello
  *  says capabilities.patches. */
 export function createBridge(qc: QueryClient, d: string, of: { me: () => string; patches: () => boolean }) {
   const { me, patches } = of;
   let queue: WireEvent[] = [];
+  let lastAt = -Infinity;
+  let waiting = false;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let closed = false;
   const flush = () => {
+    if (closed) return;
+    clearTimeout(timer);
+    timer = undefined;
+    waiting = false;
+    lastAt = Date.now();
     const batch = queue;
     queue = [];
     const rereads = !patches();
     for (const e of batch) applyEvent({ qc, d, me: me(), author: me(), now: e.at, rereads }, e);
   };
   return {
+    // The first event after a quiet moment applies at once; ones that follow within a frame wait for its end.
     push(e: WireEvent) {
+      if (closed) return;
       queue.push(e);
-      if (queue.length === 1) queueMicrotask(flush);
+      if (waiting) return;
+      waiting = true;
+      const left = lastAt + BATCH_MS - Date.now();
+      if (left > 0) timer = setTimeout(flush, left);
+      else queueMicrotask(() => timer === undefined && flush()); // a flush made by hand meanwhile may have left a timer for a later batch
     },
     flush,
+    /** The provider is gone: what waits is dropped, and nothing more is applied to a cleared cache. */
+    dispose() {
+      closed = true;
+      clearTimeout(timer);
+      queue = [];
+    },
   };
 }

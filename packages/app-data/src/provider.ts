@@ -67,8 +67,12 @@ export function DataProvider(props: { daemonId: string; client?: QueryClient; ch
     const offs = [
       drainAttachmentDiscards(store, daemonId),
       store.client.onEvent((e) => bridge.push(e)),
-      store.client.onGap(() => resync(queries, daemonId)),
+      store.client.onGap(() => {
+        bridge.flush(); // what came before the gap lands before the reads it asks for
+        resync(queries, daemonId);
+      }),
       store.client.onResume((r) => {
+        bridge.flush();
         resume(queries, daemonId, { held: placesHeld(queries), replayed: r.replayed });
         retryMoment(queries);
       }),
@@ -79,6 +83,7 @@ export function DataProvider(props: { daemonId: string; client?: QueryClient; ch
     ];
     return () => {
       for (const off of offs) off();
+      bridge.dispose();
       queries.clear();
     };
   }, [store, queries, daemonId]);
