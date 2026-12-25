@@ -2,6 +2,7 @@ package usage
 
 import (
 	"math"
+	"strconv"
 
 	"github.com/handline/handline/go/data/config"
 	"github.com/handline/handline/go/data/states"
@@ -34,11 +35,8 @@ func Headroom(st *AccountStatus, now int64) (float64, bool) {
 	return most, true
 }
 
-// The pace line: it ends at PaceTarget percent of the week, and up to PaceAheadPts points ahead of it is still on it.
-const (
-	PaceTarget   = 98
-	PaceAheadPts = 10
-)
+// The pace line: it ends at PaceTarget percent of the week, and up to the pace_ahead_pts setting's points ahead of it is still on it.
+const PaceTarget = 98
 
 // The pace states (Account.pace.state).
 const (
@@ -57,8 +55,8 @@ type Pace struct {
 
 // PaceOf is the account's pace now, judged on its last weekly reading, which holds until its reset even when stale; nil with no reading
 // or no reset. The week runs from its reset less 7 days to its end: the reset, or the subscription end when that comes first. The line
-// is PaceTarget times the share of that week passed.
-func PaceOf(st *AccountStatus, now float64) *Pace {
+// is PaceTarget times the share of that week passed, and aheadPts is how far ahead of it still counts as ahead.
+func PaceOf(st *AccountStatus, now float64, aheadPts int) *Pace {
 	used := st.Long.Pct
 	if used == nil || st.Long.Reset == 0 || float64(st.Long.Reset) <= now {
 		return nil
@@ -78,7 +76,7 @@ func PaceOf(st *AccountStatus, now float64) *Pace {
 	switch {
 	case ahead <= 0:
 		p.State = PaceBehind
-	case ahead <= PaceAheadPts:
+	case ahead <= float64(aheadPts):
 		p.State = PaceAhead
 	default:
 		p.State = PaceOver
@@ -87,7 +85,13 @@ func PaceOf(st *AccountStatus, now float64) *Pace {
 }
 
 // PaceNow is the account's pace now.
-func (e *Env) PaceNow(acct string) *Pace { return PaceOf(e.Read(acct), e.now()) }
+func (e *Env) PaceNow(acct string) *Pace {
+	ahead, err := strconv.Atoi(config.PaceAheadPts.In(e.config()))
+	if err != nil {
+		ahead, _ = strconv.Atoi(config.DefaultPaceAheadPts)
+	}
+	return PaceOf(e.Read(acct), e.now(), ahead)
+}
 
 // WeekLineOf is the percent of an account's week at which agents move off it under the usage policy: fast runs the week to its limit
 // (states.WeekWallPct), pace keeps the last of it (states.MoveBeforeWeekPct).

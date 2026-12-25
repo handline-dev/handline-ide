@@ -15,6 +15,7 @@ const KEYS = [
   'read_deadline',
   'compact_at_task_end',
   'usage_policy',
+  'pace_ahead_pts',
   'cluster_name',
   'network_addresses',
   'keep_awake',

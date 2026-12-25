@@ -116,7 +116,7 @@ export type Account = {
   } | null;
   /** Only with accounts.list `usage: true`. The account's weekly pace: its line ends at 98% of the week. Under the pace usage policy an account over it starts no extra hands (a subagent, a seat); it holds no agent's own start. Judged on its last weekly reading, which is kept until its weekly reset even when it is stale. null when it has no weekly reading or its reset is not known. */
   pace?: {
-    /** behind: used_pct is at or under line_pct. ahead: over the line by at most 10 points. over: further ahead, where the pace usage policy (usage_policy) starts no subagent or seat on it. */
+    /** behind: used_pct is at or under line_pct. ahead: over the line by at most the pace_ahead_pts setting's points (10 by default). over: further ahead, where the pace usage policy (usage_policy) starts no subagent or seat on it. */
     state: "behind" | "ahead" | "over";
     /** Where the line is now: 98 x (now - start) / (end - start), where start is its weekly reset less 7 days and end is that reset or the subscription end, whichever comes first. */
     line_pct: number;

@@ -18,6 +18,9 @@ const (
 	// ReadsNoDeadline is the value of ReadDeadline that sets none; any other is a time.ParseDuration text.
 	ReadsNoDeadline = "off"
 
+	// DefaultPaceAheadPts is PaceAheadPts's value when none is set.
+	DefaultPaceAheadPts = "10"
+
 	PolicyPace = "pace"
 	PolicyFast = "fast"
 
@@ -74,6 +77,10 @@ var (
 	// agents move off an account short of its weekly limit; PolicyFast starts them until an account's limit, and runs its week to the
 	// limit before agents move off it, since what is left at its reset is lost. Neither holds an agent's own work.
 	UsagePolicy = choice("usage_policy", PolicyPace, PolicyFast)
+	// PaceAheadPts is how many points of the week an account may run ahead of its pace line under PolicyPace and still be ahead, not over
+	// (read as a number): a person may lose a day of work, and what is spent early is drawn from later. Fast has no
+	// weekly line.
+	PaceAheadPts = Word{Key{Name: "pace_ahead_pts", Kind: Choice, Choices: []string{"0", "10", "20", "30"}, Default: DefaultPaceAheadPts}}
 	// NetworkAddresses are the hosts the network listener serves (connection.addresses); unset serves -listen, and an empty list none.
 	NetworkAddresses = Words{Key{Name: "network_addresses", Kind: List, Check: HostNames}}
 	// KeepAwake is when the machine is kept from idle sleep: never, while the daemon runs, or while an agent is mid-turn.

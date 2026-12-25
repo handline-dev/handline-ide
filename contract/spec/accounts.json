@@ -462,7 +462,7 @@
            "ahead",
            "over"
           ],
-          "description": "behind: used_pct is at or under line_pct. ahead: over the line by at most 10 points. over: further ahead, where the pace usage policy (usage_policy) starts no subagent or seat on it."
+          "description": "behind: used_pct is at or under line_pct. ahead: over the line by at most the pace_ahead_pts setting's points (10 by default). over: further ahead, where the pace usage policy (usage_policy) starts no subagent or seat on it."
          },
          "line_pct": {
           "type": "number",

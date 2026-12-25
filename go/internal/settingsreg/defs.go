@@ -185,6 +185,7 @@ var Defs = []Def{
 	{Key: AccountSplitKey, Label: "Place agents on the account with room", Group: "Accounts", Scopes: []string{Person}, Kind: Choice,
 		Choices: team.AccountSplits, Default: config.SplitManual, store: storePerson},
 	cfg(config.UsagePolicy.Key, "Use accounts", "Accounts", only),
+	cfg(config.PaceAheadPts.Key, "Weekly run-ahead", "Accounts", only),
 	rule(team.RuleAccounts, "Accounts", "Accounts", List),
 	// Load
 	rule(team.RuleAgentCap, "Agents at once in the workspace", "Load", Int),

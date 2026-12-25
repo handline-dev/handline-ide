@@ -2,6 +2,7 @@ package usage
 
 import (
 	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/handline/handline/go/data/team/teamtest"
@@ -70,6 +71,44 @@ func TestThePaceStateIsWhereTheWeekStandsAgainstItsLine(t *testing.T) {
 	}
 }
 
+func TestTheRunAheadSettingMovesWhereAheadBecomesOver(t *testing.T) {
+	home := t.TempDir()
+	e := testEnv(home, clock)
+	if err := os.MkdirAll(teamtest.AccountDir(t, home, "a"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	write := func(text string) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(home, "config.yaml"), []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	weekAt(t, home, "a", 59) // the line is at 49: ten points ahead
+	for _, c := range []struct {
+		config string
+		state  string
+	}{{"", PaceAhead}, {"pace_ahead_pts: \"10\"\n", PaceAhead}, {"pace_ahead_pts: \"0\"\n", PaceOver}, {"pace_ahead_pts: \"20\"\n", PaceAhead}} {
+		write(c.config)
+		if p := e.PaceNow("a"); p == nil || p.State != c.state {
+			t.Fatalf("config %q: pace %+v, want %s", c.config, p, c.state)
+		}
+	}
+	weekAt(t, home, "a", 62) // thirteen points ahead: a value the setting does not take falls back to the default of 10
+	for _, c := range []string{"pace_ahead_pts: \"15\"\n", "pace_ahead_pts: 20\n", ""} {
+		write(c)
+		if p := e.PaceNow("a"); p == nil || p.State != PaceOver {
+			t.Fatalf("config %q: pace %+v, want over", c, p)
+		}
+	}
+	weekAt(t, home, "a", 79) // thirty points ahead
+	for pts, state := range map[string]string{"20": PaceOver, "30": PaceAhead} {
+		write("pace_ahead_pts: \"" + pts + "\"\n")
+		if p := e.PaceNow("a"); p == nil || p.State != state {
+			t.Fatalf("%s points: pace %+v, want %s", pts, p, state)
+		}
+	}
+}
+
 func TestAnAccountsRateEndsAtTheTarget(t *testing.T) {
 	home := t.TempDir()
 	e := testEnv(home, clock)
@@ -102,11 +141,11 @@ func TestAnAccountsRateEndsAtTheTarget(t *testing.T) {
 func TestAWeekPastItsResetOrItsSubscriptionsEndIsPacedAsSuch(t *testing.T) {
 	now, used := float64(clock), 60
 	st := &AccountStatus{AsOf: &now, Long: AcctWindow{Minutes: 10080, Pct: &used, Reset: int64(now) - 10}}
-	if p := PaceOf(st, now); p != nil {
+	if p := PaceOf(st, now, 10); p != nil {
 		t.Errorf("a reading whose reset has passed: %+v, want none", p)
 	}
 	st.Long.Reset, st.SubEnd = int64(now)+86400, now-3600
-	if p := PaceOf(st, now); p == nil || p.Line != 98 || p.RateH != 0 {
+	if p := PaceOf(st, now, 10); p == nil || p.Line != 98 || p.RateH != 0 {
 		t.Errorf("past its subscription's end the line is at the target: %+v", p)
 	}
 }

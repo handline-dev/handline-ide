@@ -75,6 +75,7 @@ const seed = (): Item[] => [
   row('push_by_hand'),
   row('push_sound'),
   row('usage_policy'),
+  row('pace_ahead_pts'),
   row('keep_awake'),
   row('projects_folder', DEFAULTS.projects_folder),
   row('sharing'),

@@ -429,6 +429,8 @@ export type SettingsValues = {
   usage_policy?: "pace" | "fast";
   /** Cancel a read of the daemon's board that runs past this long, and log it with its statement: off, the default, or 10s, 30s, 1m, 5m. A read that runs for minutes keeps the board's log from being checkpointed and slows every read. A read already returning rows is ended at its next row. Re-read every 10 seconds, without a restart. */
   read_deadline?: "off" | "10s" | "30s" | "1m" | "5m";
+  /** Under the pace usage policy, how many points of the week an account may run ahead of its pace line and still count as ahead, not over (a person may lose a day of work, and what is spent early is drawn from later). Beyond it the account is over its pace. Fast has no weekly line, so it is not read there. */
+  pace_ahead_pts?: "0" | "10" | "20" | "30";
   /** Keep the machine from idle sleep: off; on (held while the daemon runs); working (held while an agent is mid-turn, released when the last one stops). The daemon holds macOS caffeinate -i; closing the lid still sleeps. Applied at the next tick, without a restart. */
   keep_awake?: "off" | "on" | "working";
   /** When a heavy run of the main machine's goes to a lent machine (each lends by its lend setting): always, whenever one is free; busy, only while the main machine is busy; never. Nothing acts on it yet. */
@@ -473,6 +475,8 @@ export type SettingsChanges = {
   usage_policy?: ("pace" | "fast") | null;
   /** Cancel a read of the daemon's board that runs past this long, and log it with its statement: off, the default, or 10s, 30s, 1m, 5m. A read that runs for minutes keeps the board's log from being checkpointed and slows every read. A read already returning rows is ended at its next row. Re-read every 10 seconds, without a restart. null removes the key (back to the default). */
   read_deadline?: ("off" | "10s" | "30s" | "1m" | "5m") | null;
+  /** How many points of the week an account may run ahead of its pace line under the pace usage policy and still count as ahead (0, 10, 20 or 30; the default is 10). null removes the key (back to the default). */
+  pace_ahead_pts?: ("0" | "10" | "20" | "30") | null;
   /** Keep the machine from idle sleep: off; on (held while the daemon runs); working (held while an agent is mid-turn, released when the last one stops). The daemon holds macOS caffeinate -i; closing the lid still sleeps. Applied at the next tick, without a restart. null removes the key (back to the default). */
   keep_awake?: ("off" | "on" | "working") | null;
   /** When a heavy run of the main machine's goes to a lent machine (each lends by its lend setting): always, whenever one is free; busy, only while the main machine is busy; never. Nothing acts on it yet. null removes the key (back to the default). */

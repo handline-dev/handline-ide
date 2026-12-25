@@ -12,6 +12,7 @@ export const DEFAULTS: Settings['values'] = {
   push_sound: SETTINGS.push_sound.default,
   compact_at_task_end: SETTINGS.compact_at_task_end.default,
   usage_policy: SETTINGS.usage_policy.default,
+  pace_ahead_pts: SETTINGS.pace_ahead_pts.default,
   cluster_name: 'Blue Harbor',
   network_addresses: SETTINGS.network_addresses.default,
   keep_awake: SETTINGS.keep_awake.default,

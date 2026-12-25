@@ -40,6 +40,7 @@ export const SETTINGS = {
   "repo": { label: "Repository", group: "Sessions", scopes: ["agent"], kind: "text", default: null, effect: "next_session" },
   "account_split": { label: "Place agents on the account with room", group: "Accounts", scopes: ["person"], kind: "choice", choices: ["auto","manual"], default: "manual", effect: "none" },
   "usage_policy": { label: "Use accounts", group: "Accounts", scopes: ["cluster"], kind: "choice", choices: ["pace","fast"], default: "pace", effect: "none" },
+  "pace_ahead_pts": { label: "Weekly run-ahead", group: "Accounts", scopes: ["cluster"], kind: "choice", choices: ["0","10","20","30"], default: "10", effect: "none" },
   "accounts": { label: "Accounts", group: "Accounts", scopes: ["cluster","workspace"], kind: "list", default: null, effect: "told" },
   "agent_cap": { label: "Agents at once in the workspace", group: "Load", scopes: ["cluster","workspace"], kind: "int", min: 0, default: null, effect: "told" },
   "cluster_name": { label: "Name", group: "Cluster", scopes: ["cluster"], kind: "text", default: null, effect: "none" },
