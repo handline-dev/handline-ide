@@ -429,11 +429,13 @@ func TestARefusedFoundersCallIsLoggedWithWhatItsHelloSaid(t *testing.T) {
 	}
 }
 
-func TestAHelloNoteIsHandedToTheServerOnTheLocalSocketOnly(t *testing.T) {
+// A hello's note is kept on the local socket only, and only as the proven caller's own: one an anonymous caller or the owner sends
+// under an agent's name, or an agent sends under another's, is dropped.
+func TestAHelloNoteIsKeptOnlyForTheProvenAgentItNamesOnTheLocalSocket(t *testing.T) {
 	var got []string
-	run := func(transport string, line string) {
+	run := func(transport string, auth fakeAuth, line string) {
 		cl, sv := net.Pipe()
-		srv := NewServer(fakeAuth{}, "abc1234", 7, transport, func(string, ...any) {})
+		srv := NewServer(auth, "abc1234", 7, transport, func(string, ...any) {})
 		srv.Note = func(agent, kind string, argv []string, chain string) {
 			got = append(got, fmt.Sprint(agent, "|", kind, "|", argv, "|", chain))
 		}
@@ -445,12 +447,15 @@ func TestAHelloNoteIsHandedToTheServerOnTheLocalSocketOnly(t *testing.T) {
 		<-done
 	}
 	hello := func(note string) string {
-		return `{"jsonrpc":"2.0","id":1,"method":"hello","params":{"client":"hl","protocol":1,"note":` + note + `}}`
+		return `{"jsonrpc":"2.0","id":1,"method":"hello","params":{"client":"hl","protocol":1,"key":"k","note":` + note + `}}`
 	}
-	run("local", hello(`{"agent":"a.one","kind":"verb_chain","argv":["task","done","x","y"],"chain":"zsh:1 > claude:2"}`))
-	run("local", hello(`{"agent":"a/one","kind":"verb_chain"}`))
-	run("local", hello(`{"agent":"a.one","kind":"anything else"}`))
-	run("network", hello(`{"agent":"a.one","kind":"verb_chain"}`))
+	one := fakeAuth{agent: "a.one", key: "k"}
+	run("local", one, hello(`{"agent":"a.one","kind":"verb_chain","argv":["task","done","x","y"],"chain":"zsh:1 > claude:2"}`))
+	run("local", one, hello(`{"agent":"a.one","kind":"anything else"}`))
+	run("local", one, hello(`{"agent":"a.two","kind":"verb_chain"}`))
+	run("local", fakeAuth{}, hello(`{"agent":"a.one","kind":"verb_chain"}`))
+	run("local", fakeAuth{key: "k"}, hello(`{"agent":"a.one","kind":"nested_claude_refused"}`))
+	run("network", one, hello(`{"agent":"a.one","kind":"verb_chain"}`))
 	if want := "a.one|verb_chain|[task done x]|zsh:1 > claude:2"; len(got) != 1 || got[0] != want {
 		t.Fatalf("noted %q, want only %q", got, want)
 	}
