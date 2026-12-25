@@ -215,7 +215,8 @@ func proposalSettings(c *hlclient.Client, args []string) (int, bool) {
 }
 
 // commentArg puts --comment, the owner's comment on a task the asking agent holds that orders the change, in hargs: the daemon applies
-// the ask at once as approved by it. It says what is wrong with it, or "".
+// the ask at once as approved by it when it changes only what a comment may approve, and raises any other for the owner. It says what is
+// wrong with it, or "".
 func commentArg(p parsed, hargs map[string]any) string {
 	v, given := p.opt("--comment")
 	if !given {

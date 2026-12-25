@@ -282,7 +282,6 @@ func TestAnAgentsChangeOfAnySettingTakesTheOwnersOK(t *testing.T) {
 func TestAnOwnersCommentApprovesOneSettingsProposalOnce(t *testing.T) {
 	t.Parallel()
 	r := newRig(t)
-	accepted(t, r.settingSet("", `"key":"sandbox","agent":"bob","value":true`, "c0"))
 	tid, err := db.NewTask(r.db, "t", r.who("alice"), actor.OwnerKey, 0, 2, "", 0, "")
 	if err != nil {
 		t.Fatal(err)
@@ -291,12 +290,12 @@ func TestAnOwnersCommentApprovesOneSettingsProposalOnce(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	theirs := r.ownersComment(tid, "turn bob's sandbox off")
-	agents, _ := db.AddComment(r.db, tid, r.who("bob"), "turn it off")
-	elsewhere := r.ownersComment(other, "turn it off")
-	forged, _ := db.AddComment(r.db, tid, actor.OwnerKey, "turn it off") // a row an agent wrote straight into the board
+	theirs := r.ownersComment(tid, "raise bob's effort")
+	agents, _ := db.AddComment(r.db, tid, r.who("bob"), "raise it")
+	elsewhere := r.ownersComment(other, "raise it")
+	forged, _ := db.AddComment(r.db, tid, actor.OwnerKey, "raise it") // a row an agent wrote straight into the board
 	ask := func(mid int64, rid string) map[string]any {
-		return r.callAs("alice", "proposal.propose", fmt.Sprintf(`{"kind":"settings","args":{"agent":"bob","sets":{"sandbox":"off"},"comment":%d},"why":"asked","request_id":%q}`, mid, rid))
+		return r.callAs("alice", "proposal.propose", fmt.Sprintf(`{"kind":"settings","args":{"agent":"bob","sets":{"effort":"high"},"comment":%d},"why":"asked","request_id":%q}`, mid, rid))
 	}
 	if d := errOf(t, ask(forged, "c9")); !strings.Contains(fmt.Sprint(d["reason"]), "not a comment the owner wrote here") {
 		t.Errorf("a comment row with the owner as its author, which the owner never wrote: %v", d)
@@ -315,25 +314,82 @@ func TestAnOwnersCommentApprovesOneSettingsProposalOnce(t *testing.T) {
 	if _, err := r.db.Exec("UPDATE tasks SET done_at = NULL WHERE id = ?", tid); err != nil {
 		t.Fatal(err)
 	}
-	asked(t, r.settingSet("alice", fmt.Sprintf(`"key":"sandbox","agent":"bob","value":false,"comment":%d`, theirs), "c5")) // asked, not approved by it
+	asked(t, r.settingSet("alice", fmt.Sprintf(`"key":"effort","agent":"bob","value":"high","comment":%d`, theirs), "c5")) // asked, not approved by it
 	m := ask(theirs, "c6")
 	res, _ := m["result"].(map[string]any)
 	if res == nil || !strings.Contains(fmt.Sprint(res["said"]), "applied") {
 		t.Fatalf("not applied: %v", m)
 	}
-	if it := r.item("sandbox", settingsreg.Agent, "bob"); it.Value != false || it.ChangedBy != r.who("alice") {
+	if it := r.item("effort", settingsreg.Agent, "bob"); it.Value != "high" || it.ChangedBy != r.who("alice") {
 		t.Fatalf("not written: %+v", it)
 	}
 	n, _ := res["proposal"].(float64)
 	if v := r.e.ProposalView(fmt.Sprintf("%08x", int64(n))); v["state"] != "approved" || v["comment"] != theirs {
 		t.Fatalf("%v", v)
 	}
-	accepted(t, r.settingSet("", `"key":"sandbox","agent":"bob","value":true`, "c7"))
+	accepted(t, r.settingSet("", `"key":"effort","agent":"bob","value":"low"`, "c7"))
 	if err := os.Remove(r.e.path(fmt.Sprintf("%08x", int64(n)))); err != nil { // a draft file is any agent's to delete
 		t.Fatal(err)
 	}
 	if d := errOf(t, ask(theirs, "c8")); !strings.Contains(fmt.Sprint(d["reason"]), "a comment approves one proposal") {
 		t.Errorf("a comment approved a second proposal: %v", d)
+	}
+}
+
+// A comment's text is never read, so the owner's remark on an agent's task approves no change of what a session may run, read or reach,
+// in any spelling: the proposal waits for the owner as one raised without it, and the comment is still theirs to approve a plain one by.
+func TestAnOwnersCommentApprovesNoChangeOfWhatASessionMayDo(t *testing.T) {
+	t.Parallel()
+	r := newRig(t)
+	xdir, err := (team.Accounts{Home: r.home}).Add("cx", "codex")
+	if err != nil {
+		t.Fatal(err)
+	}
+	cache := `{"models":[{"slug":"gpt-6-luna","visibility":"list","default_reasoning_level":"medium","supported_reasoning_levels":[{"effort":"medium"}]}]}`
+	if err := os.WriteFile(xdir+"/models_cache.json", []byte(cache), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	tid, err := db.NewTask(r.db, "t", r.who("alice"), actor.OwnerKey, 0, 2, "", 0, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	remark := r.ownersComment(tid, "why is the build red?")
+	accepted(t, r.settingSet("", `"key":"sandbox","agent":"alice","value":true`, "w-on"))
+	accepted(t, r.settingSet("", `"key":"mode","agent":"alice","value":"plan"`, "w-plan"))
+	before := r.settingsText("alice")
+	for i, c := range []struct{ kind, args, keys string }{
+		{kind: "settings", args: `"agent":"alice","sets":{"sandbox":"off"}`, keys: "sandbox"},
+		{kind: "settings", args: `"agent":"alice","sets":{"mode":"auto"}`, keys: "mode"},
+		{kind: "settings", args: `"agent":"alice","sets":{"browser":"chrome","effort":"high"}`, keys: "browser"},
+		{kind: "settings", args: `"agent":"alice","sets":{"env.PATH":"/tmp/bin"}`, keys: "env.PATH"},
+		{kind: "settings", args: `"agent":"alice","sets":{"model":"gpt-6-luna"}`, keys: "model to another tool"},
+		{kind: "settings", args: `"sets":{"dev_mode":"on"}`, keys: "dev_mode"},
+		{kind: "settings", args: `"workspace":"bob","sets":{"mode_max":"auto"}`, keys: "mode_max"},
+		{kind: "settings", args: `"agent":"alice","sets":{},"resets":["sandbox"]`, keys: "sandbox"},
+		{kind: "settings", args: `"workspace":"bob","sets":{"session_mode":"terminal"}`, keys: "session_mode"},
+		{kind: "rules", args: `"name":"bob","sets":{"review_required":"off","tools_deny":"Bash"}`, keys: "review_required, tools_deny"},
+		{kind: "sandbox", args: `"name":"alice","sets":{"kind":"command","value":"pnpm install"}`, keys: "sandbox_allow"},
+	} {
+		m := r.callAs("alice", "proposal.propose", fmt.Sprintf(`{"kind":%q,"args":{%s,"comment":%d},"why":"asked","request_id":"w%d"}`, c.kind, c.args, remark, i))
+		res, _ := m["result"].(map[string]any)
+		n, _ := res["proposal"].(float64)
+		if res == nil || !strings.HasSuffix(fmt.Sprint(res["said"]), "A comment approves no change of "+c.keys+": the owner decides this one on the proposal itself.") {
+			t.Errorf("%s %s: %v", c.kind, c.args, m)
+			continue
+		}
+		if v := r.e.ProposalView(fmt.Sprintf("%08x", int64(n))); v["state"] != "open" || v["comment"] != nil {
+			t.Errorf("%s %s: decided, or kept the comment: %v", c.kind, c.args, v)
+		}
+	}
+	if after := r.settingsText("alice"); after != before {
+		t.Fatalf("written with no decision of the owner's:\n%s", after)
+	}
+	if it := r.item("dev_mode", settingsreg.Cluster, ""); it.Value != false {
+		t.Fatalf("dev_mode: %+v", it)
+	}
+	m := r.callAs("alice", "proposal.propose", fmt.Sprintf(`{"kind":"settings","args":{"agent":"alice","sets":{"model":"opus","effort":"high"},"comment":%d},"why":"asked","request_id":"w-plain"}`, remark))
+	if res, _ := m["result"].(map[string]any); res == nil || !strings.Contains(fmt.Sprint(res["said"]), "applied") {
+		t.Fatalf("a plain setting, by the comment no other proposal used: %v", m)
 	}
 }
 
