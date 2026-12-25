@@ -257,7 +257,9 @@ test('an attached file opens from a read-only copy under its own name, inside a 
 test('an attached file that can run is neither opened nor revealed, and the page is told so before it asks', async () => {
   const { o, opened } = attached();
   const api = makeApi({ invoke: async () => ({ ok: false }), on: () => undefined });
-  for (const name of ['setup.sh', 'Setup.COMMAND', 'page.html', 'logo.svg', 'a.csv.app', 'disk.img', 'Main.class', 'saved.webarchive']) {
+  const runs = ['setup.sh', 'Setup.COMMAND', 'page.html', 'logo.svg', 'a.csv.app', 'disk.img', 'Main.class', 'saved.webarchive'];
+  const mounts = ['share.afploc', 'share.smbloc', 'site.ftploc', 'disk.nfsloc', 'any.inetloc', 'repo.code-workspace'];
+  for (const name of [...runs, ...mounts]) {
     assert.equal((await o.openFile(top, { name, bytes })).ok, false, name);
     assert.equal(api.opensFile!(name), false, name);
   }

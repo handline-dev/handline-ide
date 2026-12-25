@@ -5,7 +5,7 @@ const RUNS = new Set(
   (
     'app command tool terminal workflow action scpt scptd applescript osax sh bash zsh fish csh tcsh ksh pl rb py pyw pyc tcl js mjs jse class jar jnlp exe bat cmd com scr ps1 vbs vbe wsf wsh hta cpl msc run appimage desktop ' +
     'pkg mpkg ipa dmg iso img cdr dvdr udif toast sparseimage sparsebundle msi msp msix appx appinstaller deb rpm flatpakref snap reg pif mobileconfig configprofile provisionprofile crx safariextz settingcontent-ms appref-ms ' +
-    'lnk url webloc inetloc fileloc vncloc scf shortcut ' +
+    'lnk url webloc inetloc fileloc vncloc afploc smbloc ftploc nfsloc scf shortcut code-workspace ' +
     'html htm shtml shtm xhtml xht mht mhtml webarchive svg ' +
     'prefpane saver qlgenerator plugin bundle'
   ).split(' '),
