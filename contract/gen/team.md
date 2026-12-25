@@ -124,7 +124,7 @@ Move a workspace's project to another machine of the cluster: its agents' new tu
 
 ### `workspace.move.cancel`
 
-Cancel a workspace's move while it waits for its agents' turns to end (stage wait): the workspace.move call then answers refused, the workspace stays on its machine, its agents may start again and moving is gone from workspaces.list. Refused once the move has begun to carry the project (any stage after wait), or when the workspace is not moving. Owner only.
+Cancel a workspace's move at whatever stage it is in (wait, clone, send or place): the move stops at its next step or piece, gives both machines up (the target takes away what it made), and the workspace.move call answers refused; the workspace stays on its machine, its agents may start again, and the move's last_action ends cancelled. Refused once the move has committed (it is done and cannot be undone), or when the workspace is not moving. Owner only.
 
 ### `workspace.rules`
 

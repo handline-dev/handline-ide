@@ -39,6 +39,8 @@ type machine struct {
 	// board, when set, has each op note the stage the move is in as it is called: "<op>:<stage>:<done>/<total>".
 	board *movestate.Board
 	seen  []string
+	// onOp, when set, is called as op begins, before it answers.
+	onOp map[string]func()
 }
 
 func (f *machine) Name() string { return f.name }
@@ -47,6 +49,9 @@ func (f *machine) Project(op string, p map[string]any, _ time.Duration) (map[str
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.ops = append(f.ops, op)
+	if hook := f.onOp[op]; hook != nil {
+		hook()
+	}
 	if op == f.fail {
 		return nil, errors.New("no room left on the disk")
 	}
@@ -64,6 +69,8 @@ func (f *machine) Project(op string, p map[string]any, _ time.Duration) (map[str
 		f.packed = p
 		man.Repos[0].Cloned = slices.Contains(clonedOf(p), "/w/shop")
 		return map[string]any{"bytes": 3, "manifest": man}, nil
+	case "status":
+		return map[string]any{"made": 0, "placing": false}, nil
 	case "have":
 		return map[string]any{"have": map[string][]string{"/w/shop": {"abc"}}}, nil
 	case "read":
@@ -526,6 +533,39 @@ func TestAMoveCancelledWhileItWaitsLeavesTheProjectAndTheBoardClean(t *testing.T
 	}
 	if _, ok := r.m.board().Get(1); ok || r.machineOf(t) != "m0" || r.mini.did("pack") || len(r.held) != 0 {
 		t.Fatal("the move left something behind")
+	}
+}
+
+// A cancel at any stage after the wait stops the move at its next step, gives both machines up and leaves the project where it was.
+func TestAMoveCancelledWhileItIsSentOrPlacedLeavesTheProjectWhereItWas(t *testing.T) {
+	for _, c := range []struct {
+		stage string
+		set   func(r *rigged, cancel func())
+	}{
+		{"send", func(r *rigged, cancel func()) { r.mini.onOp = map[string]func(){"read": cancel} }},
+		{"place", func(r *rigged, cancel func()) { r.air.onOp = map[string]func(){"unpacked": cancel} }},
+	} {
+		t.Run(c.stage, func(t *testing.T) {
+			r := rig(t)
+			c.set(r, func() {
+				if err := r.m.Cancel("shop"); err != nil {
+					t.Error(err)
+				}
+			})
+			if _, err := r.m.Move("shop", "r1"); err == nil || !strings.Contains(err.Error(), "was cancelled") {
+				t.Fatalf("err %v", err)
+			}
+			if r.machineOf(t) != "m0" || len(r.held) != 0 || r.mini.did("remove") {
+				t.Fatalf("machine %s, mini %v", r.machineOf(t), r.mini.ops)
+			}
+			if !r.air.did("abort") && !r.mini.did("abort") && !slices.Contains(r.air.gone, "/w/shop") {
+				t.Fatalf("nothing was given up: air %v", r.air.ops)
+			}
+			row, found, err := actions.Last(r.m.DB, kind, actor.Key(actor.Workspace, 1))
+			if err != nil || !found || row.State != actions.Cancelled {
+				t.Fatalf("%+v %v %v", row, found, err)
+			}
+		})
 	}
 }
 

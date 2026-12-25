@@ -71,7 +71,7 @@ func (m *Mover) moveOffline(w team.MovingWorkspace, from, to, fromName, toName s
 			toClone++
 		}
 	}
-	if !m.board().Leave(w.ID) {
+	if m.board().Cancelled(w.ID) {
 		return "", m.cancelled(w.Name)
 	}
 	m.stage(w.ID, movestate.Clone)
@@ -81,6 +81,12 @@ func (m *Mover) moveOffline(w team.MovingWorkspace, from, to, fromName, toName s
 		if url == "" {
 			left = append(left, f)
 			continue
+		}
+		if m.board().Cancelled(w.ID) {
+			if len(cloned) > 0 {
+				_, _ = dst.Project("remove", map[string]any{"paths": cloned}, projectdir.PieceWait)
+			}
+			return "", m.cancelled(w.Name)
 		}
 		if _, err := dst.Project("clone", map[string]any{"url": url, "path": f}, cloneWait); err != nil {
 			if !projectdir.IsRefusal(err) {
@@ -95,6 +101,12 @@ func (m *Mover) moveOffline(w team.MovingWorkspace, from, to, fromName, toName s
 		cloned = append(cloned, f)
 		m.made(w.ID, []string{f})
 		m.board().Count(w.ID, int64(len(cloned)), toClone)
+	}
+	if !m.board().Leave(w.ID) {
+		if len(cloned) > 0 {
+			_, _ = dst.Project("remove", map[string]any{"paths": cloned}, projectdir.PieceWait)
+		}
+		return "", m.cancelled(w.Name)
 	}
 	// Nothing on from is removed: its work not pushed is there, and goes to rescue branches when it is back.
 	if err := m.commit(w.ID, to, nil, nil, fmt.Sprintf("%s moved to %s from its remote.", w.Name, toName)); err != nil {

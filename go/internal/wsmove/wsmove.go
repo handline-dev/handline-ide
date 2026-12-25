@@ -157,13 +157,20 @@ func (m *Mover) Move(ws, to string) (said string, err error) {
 	if err := m.letGo(w); err != nil {
 		return "", err
 	}
-	if !m.board().Leave(w.ID) {
+	if m.board().Cancelled(w.ID) {
 		return "", m.cancelled(w.Name)
 	}
 	man, err := projectdir.CarryWatched(src, dst, folders, m.watch(w.ID))
 	if err != nil {
+		if m.board().Cancelled(w.ID) {
+			return "", m.cancelled(w.Name)
+		}
 		m.log("wsmove: %s: the move failed: %v", w.Name, err)
 		return "", rpc.Refused(fmt.Sprintf("The move to %s stopped%s, so %s stays on %s: %v", toName, stoppedAt(err), w.Name, fromName, err), "state", "")
+	}
+	if !m.board().Leave(w.ID) { // cancelled while it was put in place: what it made on the target goes
+		_, _ = dst.Project("remove", map[string]any{"paths": man.Paths()}, projectdir.PieceWait)
+		return "", m.cancelled(w.Name)
 	}
 	// The old copy is the folders and the worktrees outside them, but the ignored folders left out of the copy: they were not carried.
 	said = fmt.Sprintf("%s moved to %s: its agents' next sessions start there from their handoffs, and its folder on %s is removed.",
@@ -185,13 +192,14 @@ func (m *Mover) Move(ws, to string) (said string, err error) {
 	return said, nil
 }
 
-// cancelled is the refusal of a move its asker cancelled while it waited: nothing was carried, so the project is where it was.
+// cancelled is the refusal of a move its asker cancelled: what it made on the target is taken away, so the project is where it was.
 func (m *Mover) cancelled(name string) error {
 	return rpc.Refused("The move of "+name+" was cancelled, so it stays where it was.", "state", "")
 }
 
-// Cancel ends the move of workspace ws (its key or name) while it waits for its agents' turns to end: the move answers refused, the
-// workspace stays on its machine, and its agents are let start again. Refused once the move has begun to carry the project.
+// Cancel ends the move of workspace ws (its key or name), at whatever stage it is in: the move stops at its next step or piece, gives
+// both machines up (the target takes away what it made), answers refused, and the workspace stays on its machine, its agents let start again.
+// Refused once the move has committed.
 func (m *Mover) Cancel(ws string) error {
 	w, err := m.workspaceOf(ws)
 	if err != nil {
@@ -201,7 +209,7 @@ func (m *Mover) Cancel(ws string) error {
 		return rpc.Refused(w.Name+" is not moving.", "state", "")
 	}
 	if !m.board().Cancel(w.ID) {
-		return rpc.Refused(w.Name+" is past waiting for its agents, so its move can no longer be cancelled.", "state", "")
+		return rpc.Refused("The move of "+w.Name+" is done, so it can no longer be cancelled.", "state", "")
 	}
 	return nil
 }
@@ -210,12 +218,13 @@ func (m *Mover) Cancel(ws string) error {
 func (m *Mover) watch(ws int64) *projectdir.Watch {
 	var total, worktrees, clones int64
 	return &projectdir.Watch{
-		Made:    func(paths []string) { m.made(ws, paths) },
-		Cloning: func(n int) { m.stage(ws, movestate.Clone); m.board().Count(ws, 0, int64(n)); clones = int64(n) },
-		Cloned:  func(done int) { m.board().Count(ws, int64(done), clones) },
-		Packing: func() { m.stage(ws, movestate.Send) },
-		Copying: func(n int64) { total = n; m.board().Count(ws, 0, n) },
-		Carried: func(done int64) { m.board().Count(ws, done, total) },
+		Cancelled: func() bool { return m.board().Cancelled(ws) },
+		Made:      func(paths []string) { m.made(ws, paths) },
+		Cloning:   func(n int) { m.stage(ws, movestate.Clone); m.board().Count(ws, 0, int64(n)); clones = int64(n) },
+		Cloned:    func(done int) { m.board().Count(ws, int64(done), clones) },
+		Packing:   func() { m.stage(ws, movestate.Send) },
+		Copying:   func(n int64) { total = n; m.board().Count(ws, 0, n) },
+		Carried:   func(done int64) { m.board().Count(ws, done, total) },
 		Placing: func(n int) {
 			worktrees = int64(n)
 			m.stage(ws, movestate.Place)

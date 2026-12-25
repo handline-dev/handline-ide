@@ -3,6 +3,7 @@ package projectdir
 import (
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 	"sync"
@@ -38,6 +39,9 @@ type StageError struct {
 func (e *StageError) Error() string { return e.Err.Error() }
 func (e *StageError) Unwrap() error { return e.Err }
 
+// ErrCancelled is why a Carry stopped when its Watch said the move was cancelled.
+var ErrCancelled = errors.New("the move was cancelled")
+
 func at(stage string, err error) error { return &StageError{Stage: stage, Err: err} }
 
 // Watch is told how a Carry goes; each call is optional.
@@ -57,9 +61,18 @@ type Watch struct {
 	Made func(paths []string)
 	// Placing is called when the target starts putting the copy in place: total is the worktrees it makes again.
 	Placing func(total int)
+	// Cancelled is asked between the steps of a Carry and before each piece, and every PlaceEvery while the target puts the copy in
+	// place; once it says true the Carry gives both sides up and answers ErrCancelled.
+	Cancelled func() bool
+	// Settle is how long a Carry waits for a target that was asked to give up its placing to say it has ended, before it leaves
+	// what is there alone; 0 is SettleWait.
+	Settle time.Duration
 	// Placed is called with the worktrees made so far, about once a second while the target puts the copy in place.
 	Placed func(done int)
 }
+
+// SettleWait is how long the master waits for a placing it asked to stop: one worktree's checkout may still be running.
+const SettleWait = checkoutLimit + time.Minute
 
 // PlaceEvery is how often a Carry asks the target how far it has put the copy in place.
 const PlaceEvery = time.Second
@@ -73,6 +86,10 @@ func CarryWatched(from, to Remote, folders []string, w *Watch) (m Manifest, err 
 		w = &Watch{}
 	}
 	id := NewID()
+	stopped := func() bool { return w.Cancelled != nil && w.Cancelled() }
+	if stopped() {
+		return m, at(movestate.Clone, ErrCancelled)
+	}
 	planned, err := from.Project("plan", map[string]any{"folders": folders}, PackWait)
 	if err != nil {
 		return m, fmt.Errorf("%s could not pack it: %w", from.Name(), err)
@@ -80,7 +97,7 @@ func CarryWatched(from, to Remote, folders []string, w *Watch) (m Manifest, err 
 	if err := decode(planned["manifest"], &m); err != nil || len(m.Folders) == 0 {
 		return m, fmt.Errorf("%s answered no manifest", from.Name())
 	}
-	cloned, err := cloneEach(to, m, w)
+	cloned, err := cloneEach(to, m, w, stopped)
 	defer func() {
 		if err != nil && len(cloned) > 0 { // what the move cloned is of no use where the project did not come
 			_, _ = to.Project("remove", map[string]any{"paths": cloned}, PieceWait)
@@ -88,6 +105,9 @@ func CarryWatched(from, to Remote, folders []string, w *Watch) (m Manifest, err 
 	}()
 	if err != nil {
 		return m, err
+	}
+	if stopped() {
+		return m, at(movestate.Clone, ErrCancelled)
 	}
 	pack := map[string]any{"id": id, "folders": folders}
 	if len(cloned) > 0 {
@@ -123,6 +143,9 @@ func CarryWatched(from, to Remote, folders []string, w *Watch) (m Manifest, err 
 		return m, at(stage, err)
 	}
 	for seq := 0; ; seq++ {
+		if stopped() {
+			return giveUp(movestate.Send, ErrCancelled)
+		}
 		piece, err := from.Project("read", map[string]any{"id": id, "seq": seq}, PieceWait)
 		if err != nil {
 			return giveUp(movestate.Send, fmt.Errorf("reading it on %s failed: %w", from.Name(), err))
@@ -147,13 +170,56 @@ func CarryWatched(from, to Remote, folders []string, w *Watch) (m Manifest, err 
 			_, err := to.Project("unpacked", map[string]any{"id": id, "sha256": sum}, UnpackedWait)
 			stopWatching()
 			if err != nil {
-				if !IsRefusal(err) { // unanswered: it may have put the copy in place after all, which the project does not use
-					_, _ = to.Project("remove", map[string]any{"paths": m.Paths()}, PieceWait)
-				}
+				err = placeFailed(to, id, m, w, err, stopped)
 				return giveUp(movestate.Place, fmt.Errorf("%s could not put it in place: %w", to.Name(), err))
 			}
 			return m, nil
 		}
+	}
+}
+
+// placeFailed is why the copy was not put in place: the target's refusal as it was; a call it did not answer, after the placing was asked
+// to stop and ended, so what it made is removed (else left for the move's record, and said); or the cancel that stopped it.
+func placeFailed(to Remote, id string, m Manifest, w *Watch, err error, stopped func() bool) error {
+	if !IsRefusal(err) {
+		if settle(to, id, w) { // it ended, and took away what it had made; what is left of the paths is of no use
+			_, _ = to.Project("remove", map[string]any{"paths": m.Paths()}, PieceWait)
+		} else {
+			err = fmt.Errorf("%w (it did not say its placing had ended, so what it made at %s is left for the move's record to take away)", err, strings.Join(m.Paths(), ", "))
+		}
+	}
+	if stopped() {
+		return ErrCancelled
+	}
+	return err
+}
+
+// settle asks the target to give up the placing of move id and waits until it says none is under way: nothing is removed under a
+// placing, so a path it may still make is left alone when it does not end in time. True when it ended (or never began).
+func settle(to Remote, id string, w *Watch) bool {
+	wait := w.Settle
+	if wait == 0 {
+		wait = SettleWait
+	}
+	deadline := time.Now().Add(wait)
+	for {
+		_, aborted := to.Project("abort", map[string]any{"id": id}, abortWait) // asked again each time: a lost one must not leave a late placing
+		got, err := to.Project("status", map[string]any{"id": id}, PieceWait)
+		if err == nil && aborted == nil {
+			under, said := got["placing"].(bool) // a target that does not say cannot be taken at its word
+			if !said {
+				return false
+			}
+			if !under {
+				return true
+			}
+		} else if err != nil && IsRefusal(err) {
+			return false // a target that does not know the op cannot say
+		}
+		if !time.Now().Before(deadline) {
+			return false
+		}
+		time.Sleep(min(PlaceEvery, time.Until(deadline)))
 	}
 }
 
@@ -165,7 +231,7 @@ func decode(v any, out any) error {
 
 // cloneEach clones on to each folder of m that has a remote, at its path, and answers those it cloned. A clone the target refuses
 // (it cannot reach the remote, or the path is taken) leaves its folder to be sent whole; one that was not answered fails the move.
-func cloneEach(to Remote, m Manifest, w *Watch) (cloned []string, err error) {
+func cloneEach(to Remote, m Manifest, w *Watch, stopped func() bool) (cloned []string, err error) {
 	var todo []Repo
 	for _, r := range m.Repos {
 		if r.Origin != "" {
@@ -179,6 +245,9 @@ func cloneEach(to Remote, m Manifest, w *Watch) (cloned []string, err error) {
 		w.Cloning(len(todo))
 	}
 	for i, r := range todo {
+		if stopped() {
+			return cloned, at(movestate.Clone, ErrCancelled)
+		}
 		_, err := to.Project("clone", map[string]any{"url": r.Origin, "path": r.Folder}, CloneWait)
 		switch {
 		case err == nil:
@@ -243,7 +312,7 @@ func watchPlacing(to Remote, id string, m Manifest, w *Watch) (stop func()) {
 	if w.Placing != nil {
 		w.Placing(made)
 	}
-	if w.Placed == nil {
+	if w.Placed == nil && w.Cancelled == nil {
 		return func() {}
 	}
 	quit := make(chan struct{})
@@ -255,6 +324,13 @@ func watchPlacing(to Remote, id string, m Manifest, w *Watch) (stop func()) {
 			case <-quit:
 				return
 			case <-time.After(PlaceEvery):
+			}
+			if w.Cancelled != nil && w.Cancelled() {
+				_, _ = to.Project("abort", map[string]any{"id": id}, abortWait) // it stops between two worktrees and takes away what it made
+				return
+			}
+			if w.Placed == nil {
+				continue
 			}
 			got, err := to.Project("status", map[string]any{"id": id}, PieceWait)
 			if err != nil {

@@ -15,8 +15,6 @@ import (
 	"strings"
 	"sync/atomic"
 	"time"
-
-	"github.com/handline/handline/go/kit/gitrun"
 )
 
 // checkoutLimit bounds the git checkout that makes one worktree's files again.
@@ -28,13 +26,20 @@ type unpacking struct {
 	w      *io.PipeWriter
 	h      hash.Hash
 	staged []string // by folder, the staging folder beside it
-	ended  chan struct{}
-	err    error         // how the read ended, once ended is closed
-	made   []string      // what finish put in place, removed again when it fails
-	placed *atomic.Int64 // worktrees made again so far, which "status" tells the master
+	// wstaged is, by worktree (those outside the folders), the staging folder beside the path the worktree is made at: on its own volume,
+	// so putting it in place is a rename.
+	wstaged   map[int]string
+	finishing atomic.Bool // finish has begun: an abort now stops the placing, and finish takes the staging away itself
+	placement *placement  // set when finish begins, so a placing can be asked to stop and be counted
+	ended     chan struct{}
+	err       error    // how the read ended, once ended is closed
+	made      []string // what finish put in place, removed again when it fails
 }
 
 func (u *unpacking) stop() {
+	if u.finishing.Load() {
+		return
+	}
 	u.w.CloseWithError(errors.New("the move was given up"))
 	<-u.ended
 	u.clean()
@@ -44,7 +49,15 @@ func (u *unpacking) clean() {
 	for _, s := range u.staged {
 		os.RemoveAll(s)
 	}
+	for _, s := range u.wstaged {
+		os.RemoveAll(s)
+	}
 }
+
+// given up is whether the master asked the placing to stop.
+func (u *unpacking) givenUp() bool { return u.placement != nil && u.placement.cancelled.Load() }
+
+var errGivenUp = errors.New("the move was given up")
 
 // startUnpack checks that every path the manifest makes is free on this machine and its folder can be made, stages a folder beside each,
 // and starts reading the stream into them.
@@ -70,7 +83,7 @@ func startUnpack(id string, m Manifest) error {
 			return refuse("manifest", "%s is not a clean absolute path", w.Path)
 		}
 	}
-	u := &unpacking{m: m, h: sha256.New(), ended: make(chan struct{}), placed: new(atomic.Int64)}
+	u := &unpacking{m: m, h: sha256.New(), ended: make(chan struct{})}
 	for _, f := range m.Folders {
 		if err := os.MkdirAll(filepath.Dir(f), 0o755); err != nil {
 			u.clean()
@@ -82,6 +95,18 @@ func startUnpack(id string, m Manifest) error {
 			return refuse("", "%v", err)
 		}
 		u.staged = append(u.staged, s)
+	}
+	u.wstaged = map[int]string{}
+	for j, w := range m.Worktrees {
+		if w.Inside {
+			continue
+		}
+		s, err := os.MkdirTemp(existingAbove(w.Path), "."+filepath.Base(w.Path)+".moving-")
+		if err != nil {
+			u.clean()
+			return refuse("", "%v", err)
+		}
+		u.wstaged[j] = s
 	}
 	r, w := io.Pipe()
 	u.w = w
@@ -101,7 +126,7 @@ func startUnpack(id string, m Manifest) error {
 	return nil
 }
 
-// root is where entry name goes: a folder's under its staging folder's f, a worktree's under the first staging folder's w/<j>.
+// root is where entry name goes: a folder's under its staging folder's f, a worktree's under its own staging folder.
 func (u *unpacking) root(name string) (dir, rel string, err error) {
 	parts := strings.SplitN(strings.TrimSuffix(name, "/"), "/", 3)
 	if len(parts) < 2 {
@@ -114,7 +139,7 @@ func (u *unpacking) root(name string) (dir, rel string, err error) {
 	case parts[0] == "f" && n >= 0 && n < len(u.staged):
 		dir = filepath.Join(u.staged[n], "f")
 	case parts[0] == "w" && n >= 0 && n < len(u.m.Worktrees) && !u.m.Worktrees[n].Inside:
-		dir = filepath.Join(u.staged[0], "w", parts[1])
+		dir = u.wstaged[n]
 	default:
 		return "", "", fmt.Errorf("the stream holds %q, no folder's or worktree's", name)
 	}
@@ -229,6 +254,9 @@ func (u *unpacking) finish(sum string) error {
 
 func (u *unpacking) place() error {
 	for i, f := range u.m.Folders {
+		if u.givenUp() {
+			return errGivenUp
+		}
 		if r := u.m.Repo(f); r != nil && r.Cloned {
 			if err := u.onClone(i, *r); err != nil {
 				return fmt.Errorf("%s: %w", f, err)
@@ -247,135 +275,13 @@ func (u *unpacking) place() error {
 		if w.Inside {
 			continue
 		}
+		if u.givenUp() {
+			return errGivenUp
+		}
 		if err := u.worktree(j, w); err != nil {
 			return fmt.Errorf("worktree %s: %w", w.Path, err)
 		}
-		u.placed.Add(1)
-	}
-	return nil
-}
-
-// worktree makes worktree j again: its folder, from its repository's clone or from its .git file and the files of its index checked out,
-// then the files its working tree changed over them, and the ones it removed removed.
-func (u *unpacking) worktree(j int, w Worktree) error {
-	staged := filepath.Join(u.staged[0], "w", strconv.Itoa(j))
-	top := w.Path
-	for {
-		up := filepath.Dir(top)
-		if _, err := os.Lstat(up); err == nil || up == top {
-			break
-		}
-		top = up
-	}
-	if _, err := os.Lstat(w.Path); !os.IsNotExist(err) {
-		return fmt.Errorf("%s was made here while the copy came", w.Path)
-	}
-	u.made = append(u.made, top)
-	if err := u.makeCheckout(w, staged); err != nil {
-		return err
-	}
-	if err := overlay(staged, w.Path, ""); err != nil {
-		return err
-	}
-	if err := removeAll(w.Path, w.Deleted); err != nil {
-		return err
-	}
-	if r := u.m.Repo(w.Of); r != nil && r.Cloned { // a copied .git carries its own index
-		return stageAll(w.Path, w.Staged)
-	}
-	return nil
-}
-
-// makeCheckout makes worktree w's folder: from its repository's clone when it was cloned, else from its .git file and its index.
-func (u *unpacking) makeCheckout(w Worktree, staged string) error {
-	if r := u.m.Repo(w.Of); r != nil && r.Cloned {
-		return addWorktree(w)
-	}
-	if err := os.MkdirAll(w.Path, 0o755); err != nil {
-		return err
-	}
-	if err := os.Rename(filepath.Join(staged, ".git"), filepath.Join(w.Path, ".git")); err != nil {
-		return err
-	}
-	if r := (gitrun.Local{}).Git(w.Path, checkoutLimit, "checkout-index", "--all", "--force"); r.RC != 0 {
-		return fmt.Errorf("git checkout-index: %s", strings.TrimSpace(r.Stderr))
-	}
-	return nil
-}
-
-// removeAll removes each of files, relative to dir, that is there.
-func removeAll(dir string, files []string) error {
-	for _, rel := range files {
-		if !filepath.IsLocal(rel) {
-			continue
-		}
-		if err := os.Remove(filepath.Join(dir, rel)); err != nil && !os.IsNotExist(err) {
-			return err
-		}
-	}
-	return nil
-}
-
-// overlay moves each file under staged to the same place under dest, over what is there, but those under the folder skip of staged.
-// A staged folder that was never made is one with nothing to carry (a clean cloned worktree sends no file).
-func overlay(staged, dest, skip string) error {
-	if _, err := os.Lstat(staged); os.IsNotExist(err) {
-		return nil
-	}
-	return filepath.WalkDir(staged, func(path string, d fs.DirEntry, err error) error {
-		if err != nil {
-			return err
-		}
-		rel, err := filepath.Rel(staged, path)
-		if err != nil {
-			return err
-		}
-		if skip != "" && rel == skip {
-			return fs.SkipDir
-		}
-		if d.IsDir() { // an empty folder of the working tree is carried too: git keeps none
-			return realDirs(dest, rel)
-		}
-		to := filepath.Join(dest, rel)
-		if err := realDirs(dest, filepath.Dir(rel)); err != nil {
-			return err
-		}
-		if fi, err := os.Lstat(to); err == nil && fi.IsDir() { // the checkout made a folder where the working tree has a file
-			if err := os.RemoveAll(to); err != nil {
-				return err
-			}
-		} else if err == nil {
-			if err := os.Remove(to); err != nil {
-				return err
-			}
-		}
-		return os.Rename(path, to)
-	})
-}
-
-// realDirs makes rel a folder under root, each step a real folder: a link or a file the checkout put where the working tree has a
-// folder is replaced, so nothing is written through a link outside the worktree.
-func realDirs(root, rel string) error {
-	if rel == "." {
-		return nil
-	}
-	cur := root
-	for _, p := range strings.Split(rel, string(filepath.Separator)) {
-		cur = filepath.Join(cur, p)
-		fi, err := os.Lstat(cur)
-		if err == nil && fi.IsDir() {
-			continue
-		}
-		if err == nil {
-			if err := os.Remove(cur); err != nil {
-				return err
-			}
-		} else if !os.IsNotExist(err) {
-			return err
-		}
-		if err := os.Mkdir(cur, 0o755); err != nil {
-			return err
-		}
+		u.placement.made.Add(1)
 	}
 	return nil
 }

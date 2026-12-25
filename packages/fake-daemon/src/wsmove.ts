@@ -131,13 +131,11 @@ export class HeldMoves {
     this.changed();
   }
 
-  /** workspace.move.cancel as the daemon answers it: a move still waiting for its agents ends and the machine it was on is put back; one past that
-   * is refused, and none under way is refused. ws names the workspace in the refusal. */
+  /** workspace.move.cancel as the daemon answers it: a move at any stage ends and the machine it was on is put back; none under way is
+   * refused. ws names the workspace in the refusal. */
   cancel(key: string, ws: string) {
     const now = this.held.get(key);
     if (!now) throw refused({ gate: 'state', reason: `${ws} is not moving.` });
-    if (now.stage !== 'wait')
-      throw refused({ gate: 'state', reason: `${ws} is past waiting for its agents, so its move can no longer be cancelled.` });
     this.timers.get(key)?.forEach(clearTimeout);
     this.timers.delete(key);
     this.held.delete(key);

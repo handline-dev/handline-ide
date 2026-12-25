@@ -120,6 +120,10 @@ func (m *Mover) closeRecord(ws int64, why error) {
 	if id <= 0 {
 		return
 	}
+	state := actions.Failed
+	if why != nil && m.board().Cancelled(ws) { // closeRecord runs before the board lets the move go
+		state = actions.Cancelled
+	}
 	said := "The move stopped."
 	if why != nil {
 		said = why.Error()
@@ -131,7 +135,7 @@ func (m *Mover) closeRecord(ws int64, why error) {
 		err = actions.SetFacts(m.DB, id, f.asMap())
 	}
 	if err == nil {
-		_, err = actions.End(m.DB, id, actions.Failed, said, m.now().Unix())
+		_, err = actions.End(m.DB, id, state, said, m.now().Unix())
 	}
 	if err != nil {
 		m.log("wsmove: a move's action not closed: %v", err)

@@ -604,7 +604,7 @@ test('repos.chats lists a folder’s chats, and workspace.create with a carry is
   client.close();
 });
 
-test('workspace.move.cancel ends a move in its wait stage and puts the workspace back; none under way or one past waiting is refused', async () => {
+test('workspace.move.cancel ends a move at any stage and puts the workspace back; none under way is refused', async () => {
   const { client, daemon } = setup();
   await client.start();
   daemon.admin.lend({ id: 'd-mini', name: 'Mini', kind: 'mac', on: true });
@@ -624,6 +624,7 @@ test('workspace.move.cancel ends a move in its wait stage and puts the workspace
   await client.call('workspace.move', { workspace: 'handline', machine: 'n-d-mini', request_id: 'mv-past' });
   await new Promise((r) => setTimeout(r, 2700)); // the wait stage is held 2.5 s
   assert.equal((await named(client, 'handline')).moving?.stage, 'clone');
-  await assert.rejects(cancel(), why('handline is past waiting for its agents, so its move can no longer be cancelled.'));
+  assert.deepEqual(await cancel(), { accepted: true });
+  assert.equal((await named(client, 'handline')).moving, undefined);
   client.close();
 });

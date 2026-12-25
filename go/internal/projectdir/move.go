@@ -13,7 +13,6 @@ import (
 	"regexp"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"time"
 
 	"github.com/handline/handline/go/kit/paths"
@@ -122,7 +121,8 @@ func NewID() string { return rand.Text() }
 
 // stream is one side of a move under way on this machine.
 type stream struct {
-	mu    sync.Mutex
+	rw    sync.Mutex // one read or write at a time, in the order of their seq: held while a piece moves, never by abort
+	mu    sync.Mutex // guards next
 	timer *time.Timer
 	next  int64 // the seq the next read or write carries
 	pack  *packing
@@ -169,8 +169,7 @@ func abort(id string) {
 		return
 	}
 	s.timer.Stop()
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	// The stream's calls may be blocked on a read or a write: giving up ends them, so this takes none of their locks.
 	if s.pack != nil {
 		s.pack.stop()
 	}
@@ -248,8 +247,10 @@ func Serve(op string, p map[string]any) (map[string]any, error) {
 		sum, _ := p["sha256"].(string)
 		return finishUnpack(id, sum, machine)
 	case "status":
-		return map[string]any{"made": placedOf(id)}, nil
+		made, under := placedOf(id)
+		return map[string]any{"made": made, "placing": under}, nil
 	case "abort":
+		cancelPlacing(id)
 		abort(id)
 		return map[string]any{"accepted": true}, nil
 	case "remove":
@@ -263,37 +264,9 @@ func Serve(op string, p map[string]any) (map[string]any, error) {
 				return nil, err
 			}
 		}
-		return map[string]any{"removed": remove(list, keep)}, nil
+		return map[string]any{"removed": remove(withoutPlacing(list), keep)}, nil
 	}
 	return nil, refuse("op", "op is %s, not %s", strings.Join(Ops, ", "), op)
-}
-
-// placing is, by move id, how many worktrees the target has made again while it puts the copy in place, which the master asks of it
-// ("status") since "unpacked" does not answer until all are.
-var (
-	placingMu sync.Mutex
-	placing   = map[string]*atomic.Int64{}
-)
-
-// startPlacing keeps n as id's count until the function it answers is called.
-func startPlacing(id string, n *atomic.Int64) (done func()) {
-	placingMu.Lock()
-	placing[id] = n
-	placingMu.Unlock()
-	return func() {
-		placingMu.Lock()
-		delete(placing, id)
-		placingMu.Unlock()
-	}
-}
-
-func placedOf(id string) int64 {
-	placingMu.Lock()
-	defer placingMu.Unlock()
-	if n := placing[id]; n != nil {
-		return n.Load()
-	}
-	return 0
 }
 
 func readNext(id, machine string, p map[string]any) (map[string]any, error) {
@@ -302,18 +275,16 @@ func readNext(id, machine string, p map[string]any) (map[string]any, error) {
 		return nil, err
 	}
 	defer touched(s)
-	s.mu.Lock()
+	s.rw.Lock()
+	defer s.rw.Unlock()
 	if s.pack == nil {
-		s.mu.Unlock()
 		return nil, refuse("op", "move %s is not packed here", id)
 	}
-	if err := seqOf(s, p); err != nil {
-		s.mu.Unlock()
+	if err := s.seq(p); err != nil {
 		return nil, err
 	}
 	buf := make([]byte, Chunk)
-	n, err := io.ReadFull(s.pack.r, buf)
-	s.mu.Unlock() // abort takes the stream's lock itself
+	n, err := io.ReadFull(s.pack.r, buf) // blocks on the source's work: an abort ends it by closing the stream, so no lock of its own is held
 	switch {
 	case err == nil:
 		return map[string]any{"data": base64.StdEncoding.EncodeToString(buf[:n])}, nil
@@ -332,23 +303,19 @@ func writeNext(id, machine string, p map[string]any) (map[string]any, error) {
 		return nil, err
 	}
 	defer touched(s)
-	s.mu.Lock()
+	s.rw.Lock()
+	defer s.rw.Unlock()
 	if s.un == nil {
-		s.mu.Unlock()
 		return nil, refuse("op", "move %s is not unpacked here", id)
 	}
-	if err := seqOf(s, p); err != nil {
-		s.mu.Unlock()
+	if err := s.seq(p); err != nil {
 		return nil, err
 	}
 	data, err := base64.StdEncoding.DecodeString(fmt.Sprint(p["data"]))
 	if err != nil {
-		s.mu.Unlock()
 		return nil, refuse("data", "data is base64")
 	}
-	_, err = s.un.w.Write(data)
-	s.mu.Unlock()
-	if err != nil {
+	if _, err = s.un.w.Write(data); err != nil { // blocks while the target reads: an abort ends it
 		abort(id)
 		return nil, err
 	}
@@ -360,13 +327,16 @@ func finishUnpack(id, sum, machine string) (map[string]any, error) {
 	if err != nil {
 		return nil, err
 	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	s.rw.Lock()
+	defer s.rw.Unlock()
 	if s.un == nil {
 		return nil, refuse("op", "move %s is not unpacked here", id)
 	}
+	s.un.finishing.Store(true) // an abort from here on stops the placing, not the staging the placing reads
+	pl, done := startPlacing(id, s.un.m.Paths())
+	defer done()
 	drop(id)
-	defer startPlacing(id, s.un.placed)()
+	s.un.placement = pl
 	if err := s.un.finish(sum); err != nil {
 		return nil, err
 	}

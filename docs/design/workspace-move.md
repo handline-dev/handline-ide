@@ -15,7 +15,7 @@ Each move is one row of `actions` (kind `move`, subject the workspace's key), wr
 | `running` | A mover runs it, or the daemon that ran it died: a running row whose workspace has no live mover in this process is rolled back by the next sweep. |
 | `done` | The machine was set in the same transaction that closed the row. Its old copy is removed by the sweep. |
 | `failed` | It stopped, `said` says why as the person reads it. `made_on_target` is what is still to take away. |
-| `cancelled` | Reserved; a cancel today ends as `failed`. |
+| `cancelled` | The owner cancelled it (`hl workspace cancel-move`, `workspace.move.cancel`) before the commit. What it made on the target is taken away, as for `failed`. |
 
 `workspaces.list` carries the last row of a workspace that is not dismissed as `last_action`.
 
@@ -25,6 +25,15 @@ Each move is one row of `actions` (kind `move`, subject the workspace's key), wr
 over), `place` (the target puts it in place), then the commit. Each stage is written to the row as it begins. A move off a machine that
 has been offline for a minute has only `clone`, from the remote, and leaves nothing to remove: work not pushed from the old machine is
 still there.
+
+## Cancel and give up
+
+A cancel works at every stage until the commit: the mover looks for it between steps, before each piece and every second while the
+target puts the copy in place, then sends `abort` to both machines. The target's placing stops between two worktrees and takes away
+what it made. A placing is never removed under: the target's `remove` skips every path a placing is making, and a master whose
+`unpacked` call is not answered asks the target to abort and waits until `status` says no placing is under way before it removes
+anything. Calls that block on a machine (a clone, a pack) end when that machine answers, so a cancel waits for the call in flight. Each
+worktree is staged beside the path it is made at, on that path's volume.
 
 ## What is true when
 

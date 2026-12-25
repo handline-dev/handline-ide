@@ -33,9 +33,9 @@ type entry struct {
 	View
 	bumped time.Time
 	dirty  bool // a count changed since the generation last moved
-	// cancelled is a Cancel asked while the move was still waiting for its agents.
+	// cancelled is a Cancel asked before the move committed.
 	cancelled bool
-	left      bool // the wait is over and the move carries on: it can no longer be cancelled
+	left      bool // the move has committed: it can no longer be cancelled
 }
 
 // Board holds the moves under way by workspace id. The zero value is ready.
@@ -101,8 +101,8 @@ func (b *Board) ask(ws int64, f func(e *entry) bool) bool {
 	return e != nil && f(e)
 }
 
-// Cancel asks ws's move to stop; true while it still waits for its agents, the only time it can end with nothing carried: once Leave
-// has said the move goes on, Cancel says no.
+// Cancel asks ws's move to stop, at whatever stage it is in; true unless the move has reached its commit (Leave), after which it is
+// done and cannot be undone.
 func (b *Board) Cancel(ws int64) bool {
 	return b.ask(ws, func(e *entry) bool {
 		e.cancelled = !e.left
@@ -110,13 +110,12 @@ func (b *Board) Cancel(ws int64) bool {
 	})
 }
 
-// Cancelled says whether ws's move was cancelled while it waited.
+// Cancelled says whether ws's move was cancelled.
 func (b *Board) Cancelled(ws int64) bool {
 	return b.ask(ws, func(e *entry) bool { return e.cancelled })
 }
 
-// Leave says ws's move is done waiting and goes on to carry the project; false when it was cancelled first. A Cancel and a Leave cannot
-// both succeed.
+// Leave says ws's move has all it needs and commits; false when it was cancelled first. A Cancel and a Leave cannot both succeed.
 func (b *Board) Leave(ws int64) bool {
 	return b.ask(ws, func(e *entry) bool {
 		e.left = !e.cancelled
