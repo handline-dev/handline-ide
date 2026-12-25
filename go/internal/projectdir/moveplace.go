@@ -67,10 +67,11 @@ func (u *unpacking) makeCheckout(w Worktree, staged string) error {
 	return nil
 }
 
-// removeAll removes each of files, relative to dir, that is there.
+// removeAll removes each of files, relative to dir, that is there; one behind a link is not in dir, and stays.
 func removeAll(dir string, files []string) error {
 	for _, rel := range files {
-		if !filepath.IsLocal(rel) {
+		rel = filepath.Clean(rel)
+		if !filepath.IsLocal(rel) || realParents(dir, rel) != nil {
 			continue
 		}
 		if err := os.Remove(filepath.Join(dir, rel)); err != nil && !os.IsNotExist(err) {

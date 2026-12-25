@@ -97,6 +97,9 @@ func CarryWatched(from, to Remote, folders []string, w *Watch) (m Manifest, err 
 	if err := decode(planned["manifest"], &m); err != nil || len(m.Folders) == 0 {
 		return m, fmt.Errorf("%s answered no manifest", from.Name())
 	}
+	if err := m.checkAsked(folders, nil); err != nil {
+		return m, fmt.Errorf("%s answered a manifest that is not this move's: %w", from.Name(), err)
+	}
 	cloned, err := cloneEach(to, m, w, stopped)
 	defer func() {
 		if err != nil && len(cloned) > 0 { // what the move cloned is of no use where the project did not come
@@ -124,16 +127,22 @@ func CarryWatched(from, to Remote, folders []string, w *Watch) (m Manifest, err 
 	if err != nil {
 		return m, at(movestate.Send, fmt.Errorf("%s could not pack it: %w", from.Name(), err))
 	}
+	m = Manifest{} // read whole: nothing of the plan's stays where this one leaves a field out
 	if err := decode(got["manifest"], &m); err != nil || len(m.Folders) == 0 {
 		_, _ = from.Project("abort", map[string]any{"id": id}, abortWait)
 		return m, at(movestate.Send, fmt.Errorf("%s answered no manifest", from.Name()))
+	}
+	if err := m.checkAsked(folders, cloned); err != nil {
+		_, _ = from.Project("abort", map[string]any{"id": id}, abortWait)
+		return m, at(movestate.Send, fmt.Errorf("%s answered a manifest that is not this move's: %w", from.Name(), err))
 	}
 	total := countOf(got["bytes"])
 	if w.Copying != nil {
 		w.Copying(total)
 	}
 	var carried int64
-	if _, err := to.Project("unpack", map[string]any{"id": id, "manifest": got["manifest"]}, PieceWait); err != nil {
+	// The target is given the manifest as it was checked, never the source's own words.
+	if _, err := to.Project("unpack", map[string]any{"id": id, "manifest": m}, PieceWait); err != nil {
 		_, _ = from.Project("abort", map[string]any{"id": id}, abortWait)
 		return m, at(movestate.Send, fmt.Errorf("%s cannot take it: %w", to.Name(), err))
 	}

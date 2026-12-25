@@ -10,6 +10,7 @@ import (
 	"io"
 	"io/fs"
 	"os"
+	"path"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -144,7 +145,7 @@ func (u *unpacking) root(name string) (dir, rel string, err error) {
 		return "", "", fmt.Errorf("the stream holds %q, no folder's or worktree's", name)
 	}
 	if len(parts) == 3 {
-		rel = parts[2]
+		rel = path.Clean(parts[2]) // as it is written: x/../link would pass the check of the folders on the way unseen
 	}
 	if rel == "." {
 		rel = ""
@@ -174,6 +175,9 @@ func (u *unpacking) read(r io.Reader) error {
 			return err
 		}
 		path := filepath.Join(dir, rel)
+		if path == dir && h.Typeflag != tar.TypeDir { // a file would be put at the folder's path, and a link written through
+			return fmt.Errorf("the stream holds %q, a folder's own entry that is no folder", h.Name)
+		}
 		mode := fs.FileMode(h.Mode) & fs.ModePerm
 		switch h.Typeflag {
 		case tar.TypeDir:
