@@ -179,6 +179,9 @@ func (e *Env) own(c *rpc.Conn, p map[string]any) (string, error) {
 	if agent == "" {
 		return "", rpc.BadRequestError("agent is a name", "agent", rpc.InvalidParams)
 	}
+	if agent == "." || agent == ".." || strings.ContainsAny(agent, "/\\\x00") { // it names the agent's folder under shots
+		return "", rpc.BadRequestError("agent is not a name this daemon keeps files for", "agent", rpc.InvalidParams)
+	}
 	return agent, c.RequireSelf(agent)
 }
 
