@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { decode } from 'fast-png';
 import { describe, expect, it } from 'vitest';
 import { coloursOf, PEOPLE } from '@handline/app-core/look';
-import { drawFace, headName, type Pixels } from '#src/ui/drawFace.ts';
+import { drawFace, drawOwnFace, headName, type Pixels } from '#src/ui/drawFace.ts';
 
 // The Mac app's own pictures, which the build copies here.
 const picture = (name: string) =>
@@ -46,5 +46,16 @@ describe('a face', () => {
     }
     runs.delete(3); // half a pixel at the left, where the head's middle is between two
     expect([...runs]).toEqual([0]);
+  });
+});
+
+describe("a person's own figure", () => {
+  it('is a square face, and its jacket takes the look colours', () => {
+    const sheet = decode(readFileSync(`${import.meta.dirname}/../../web/public/town/founder.png`)) as unknown as Pixels;
+    const face = drawOwnFace({ head: 'own', top: 'navy', bottom: 'charcoal' }, sheet);
+    expect(face.width).toBe(face.height);
+    expect(coloursIn(face).size).toBeGreaterThan(5);
+    const red = drawOwnFace({ head: 'own', top: 'red', bottom: 'charcoal' }, sheet);
+    expect(Buffer.compare(Buffer.from(red.data), Buffer.from(face.data))).not.toBe(0);
   });
 });

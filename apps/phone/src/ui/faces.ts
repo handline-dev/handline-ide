@@ -4,7 +4,7 @@ import { File } from 'expo-file-system';
 import { decode, encode } from 'fast-png';
 import { KINDS, lookKey } from '@handline/app-core/look';
 import type { AgentLook } from '@handline/client';
-import { drawFace, headName, type Pixels } from '#src/ui/drawFace.ts';
+import { drawFace, drawOwnFace, headName, isOwn, type Pixels } from '#src/ui/drawFace.ts';
 
 const DEEP = true;
 const files = require.context('../../assets/people', DEEP, /\.png$/);
@@ -23,6 +23,12 @@ function sheet(name: string): Promise<Pixels> {
   return p;
 }
 
+async function plain(look: AgentLook): Promise<Pixels> {
+  const kind = look.kind && KINDS.includes(look.kind) ? `${look.kind}/` : '';
+  const [body, heads] = await Promise.all([sheet(`body/${kind}walk-front`), sheet(`heads/${headName(look)}`)]);
+  return drawFace(look, { body, heads });
+}
+
 const made = new Map<string, string>();
 const making = new Map<string, Promise<string>>();
 
@@ -34,9 +40,8 @@ export function faceOf(look: AgentLook): Promise<string> {
   let p = making.get(key);
   if (!p) {
     p = (async () => {
-      const kind = look.kind && KINDS.includes(look.kind) ? `${look.kind}/` : '';
-      const [body, heads] = await Promise.all([sheet(`body/${kind}walk-front`), sheet(`heads/${headName(look)}`)]);
-      const png = encode({ ...drawFace(look, { body, heads }), channels: 4, depth: 8 });
+      const pixels = isOwn(look) ? drawOwnFace(look, await sheet('founder')) : await plain(look);
+      const png = encode({ ...pixels, channels: 4, depth: 8 });
       let text = '';
       for (let i = 0; i < png.length; i += 8192) text += String.fromCharCode(...png.subarray(i, i + 8192));
       const uri = `data:image/png;base64,${btoa(text)}`;

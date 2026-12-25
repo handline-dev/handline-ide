@@ -10,6 +10,7 @@ mkdirSync(people, { recursive: true });
 cpSync(join(town, 'agents/heads'), join(people, 'heads'), { recursive: true });
 for (const kind of ['', 'tee', 'shirt', 'hoodie', 'jacket'])
   cpSync(join(town, 'agents/body', kind, 'walk-front.png'), join(people, 'body', kind, 'walk-front.png'));
+copyFileSync(join(town, 'founder.png'), join(people, 'founder.png'));
 
 // The look-only Town page, built from the Mac app's sources as one html file the app's web view loads.
 execFileSync('pnpm', ['--dir', join(import.meta.dirname, '../web'), 'build:phone'], { stdio: 'inherit' });

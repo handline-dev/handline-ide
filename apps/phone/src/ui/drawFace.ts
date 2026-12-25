@@ -1,6 +1,6 @@
 // An agent's head as pixels, put together from the pictures Town draws its people with: the body in the look's colours, its head on the
 // neck, cut to the square round the head and each pixel enlarged whole.
-import { coloursOf, faceSquare, headOf, PEOPLE, POSES, swapColours } from '@handline/app-core/look';
+import { coloursOf, faceSquare, headOf, OWN, ownColoursOf, PEOPLE, POSES, swapColours } from '@handline/app-core/look';
 import type { AgentLook } from '@handline/client';
 
 /** A picture as four bytes a pixel: red, green, blue, alpha. */
@@ -14,6 +14,13 @@ export interface Pixels {
 const CELL = { w: 48, h: 80 };
 /** How many times each pixel is drawn, so it stays square when the phone scales the picture to a face's size. */
 const UP = 6;
+
+/** The founder's own figure, drawn enlarged this many times in its sheet, and the square round its head in a cell (its hair to its chin). */
+const OWN_UP = 3;
+const OWN_HEAD: [number, number, number] = [10, 19, 31];
+
+/** Whether `look` is the figure a person drew themselves, which has a sheet of its own and no head to put on a body. */
+export const isOwn = (look: AgentLook): boolean => look.head === OWN.head;
 
 export const headName = (look: AgentLook): string => PEOPLE[headOf(look)].head;
 
@@ -36,6 +43,18 @@ export function drawFace(look: AgentLook, { body, heads }: { body: Pixels; heads
   over(cell, dressed, { x: 0, down: 0 });
   over(cell, heads, { x: face * CELL.w, down: top });
   return cut(cell, faceSquare(look, { whole: true }));
+}
+
+/** A person's own figure's face: its standing cell, taken down to the cell's pixel size, in the look's jacket colours. */
+export function drawOwnFace(look: AgentLook, sheet: Pixels): Pixels {
+  const cell: Pixels = { width: CELL.w, height: CELL.h, data: new Uint8Array(CELL.w * CELL.h * 4) };
+  for (let y = 0; y < CELL.h; y++)
+    for (let x = 0; x < CELL.w; x++) {
+      const a = (y * OWN_UP * sheet.width + x * OWN_UP) * 4;
+      cell.data.set(sheet.data.subarray(a, a + 4), (y * CELL.w + x) * 4);
+    }
+  swapColours(cell.data, ownColoursOf(look).jacket);
+  return cut(cell, OWN_HEAD);
 }
 
 function cut(from: Pixels, [left, top, side]: [number, number, number]): Pixels {
