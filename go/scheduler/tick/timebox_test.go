@@ -611,6 +611,26 @@ func TestATaskStillHeldAfterTheAskIsHandedOn(t *testing.T) {
 	}
 }
 
+// A holder whose session is open and idle (a resumed session that answered a left-over prompt and stopped) has no close to show, yet is asked.
+func TestAnIdleHolderOfADoingTaskWithNothingPendingIsAsked(t *testing.T) {
+	tk, _, b, p := timebox(t)
+	tid := newTask(t, tk, "a", "boss", 100)
+	p.doing[tid] = true
+	const asCurrent = true
+	check(db.SetCurrentTask(tk.Q, "a", tid, asCurrent))
+	check(db.SetAgentState(tk.Q, "a", states.Idle, 0, ""))
+	_, err := tk.Q.Exec("UPDATE agent_state SET closed_at = NULL, updated = ? WHERE agent = 'a'", int64(1000))
+	check(err)
+	check(b.Sweep(tk, 1000+IdleHeldS-1))
+	if len(p.said) != 0 {
+		t.Fatalf("asked before it stayed idle long enough: %v", p.said)
+	}
+	check(b.Sweep(tk, 1000+IdleHeldS))
+	if len(p.said) != 1 {
+		t.Fatalf("an idle holder is asked: %v", p.said)
+	}
+}
+
 // landHeldAsk has tid's held ask land in its agent's transcript at at.
 func landHeldAsk(tk *Tick, tid, at int64) {
 	rid := must(db.Cursor(tk.Q, heldAskPrefix+strconv.FormatInt(tid, 10)))

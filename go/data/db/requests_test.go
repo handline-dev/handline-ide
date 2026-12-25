@@ -67,6 +67,21 @@ func TestDeliveryThenLandingMovesARequestOutOfTheQueue(t *testing.T) {
 	}
 }
 
+// A retyped request clears its marks; the CLI can still land it from a prompt it queued mid-turn, with no delivery stamping them again.
+func TestARetypedRequestThatLandsReadsAsDelivered(t *testing.T) {
+	q := open(t)
+	rid := ask(t, q, "a", "b", "hi", "ask")
+	_, err := MarkDelivered(q, rid)
+	must(t, err)
+	must(t, MarkTyped(q, rid, "s1"))
+	must(t, OweAgain(q, rid))
+	must(t, MarkSeenLanded(q, rid))
+	r, _ := GetRequest(q, rid)
+	if r.State != "landed" || !r.DeliveredAt.Valid {
+		t.Fatalf("landed with no delivered_at: %+v", r)
+	}
+}
+
 // The CLI's echo can land a request before the send records its typing: the typing is still recorded, once.
 func TestATypingRecordedAfterTheLandingIsKeptOnce(t *testing.T) {
 	q := open(t)

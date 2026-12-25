@@ -25,6 +25,9 @@ const (
 	NoticeRetryS = 60
 	// HandOffRetryS: a handoff the daemon was refused is not tried again for this long, per task.
 	HandOffRetryS = 600
+	// IdleHeldS: an agent idle this long, its session open, holding a doing task that waits on nothing, with nothing pending for it, is asked
+	// to act on it as if its session had closed.
+	IdleHeldS = 300
 )
 
 // Forgotten is what an agent holds when it looks like a resolve nobody wrote, with the questions timebox asks about its head: an idle agent whose current head request nobody
@@ -450,7 +453,8 @@ func (b *Timebox) SweepHeldTaskAfterClose(t *Tick, now int64) {
 	b.settleHeldAsks(t)
 	for _, agent := range t.Host.Agents() {
 		row := must(db.GetAgentState(t.Q, agent))
-		if row == nil || !row.ClosedAt.Valid || row.ClosedAt.Int64 == 0 {
+		stopped, closed := stoppedAt(t, row, now)
+		if stopped == 0 {
 			continue
 		}
 		tid, has := must2(db.CurrentTask(t.Q, agent))
@@ -464,7 +468,7 @@ func (b *Timebox) SweepHeldTaskAfterClose(t *Tick, now int64) {
 			continue // the ask is not given yet
 		}
 		// closed again since the ask: if the session the ask woke did something on the task, the ask is answered, and a later close asks anew
-		if asked != 0 && row.ClosedAt.Int64 > asked && b.workedSince(t, agent, tid, asked) {
+		if asked != 0 && closed && stopped > asked && b.workedSince(t, agent, tid, asked) {
 			check(db.ClearCursor(t.Q, key))
 			asked = 0
 		}
@@ -478,7 +482,7 @@ func (b *Timebox) SweepHeldTaskAfterClose(t *Tick, now int64) {
 			t.logf("  %s: closed holding doing T%d - asked to act on it", agent, tid)
 			continue
 		}
-		if row.ClosedAt.Int64 <= asked {
+		if stopped <= asked {
 			continue
 		}
 		to := task.AnswersTo()
@@ -506,6 +510,23 @@ func (b *Timebox) SweepHeldTaskAfterClose(t *Tick, now int64) {
 		}
 		t.logf("  %s: still holding T%d after being asked - handed to %s", agent, tid, to)
 	}
+}
+
+// stoppedAt is when the agent stopped working with nothing more coming to it, 0 while it works or is waited for: when its session closed,
+// or, level-triggered, when it went idle with its session open (a resumed session answers a prompt left pending and stops, and has no
+// close to show for it) and has stayed idle for IdleHeldS with nothing typed pending for it. closed tells which: an idle stop never asks
+// anew after work, or an agent waiting on a peer would be asked every few minutes; it is asked once, and handed on if it does nothing.
+func stoppedAt(t *Tick, row *db.AgentState, now int64) (at int64, closed bool) {
+	if row == nil {
+		return 0, false
+	}
+	if row.ClosedAt.Valid && row.ClosedAt.Int64 != 0 {
+		return row.ClosedAt.Int64, true
+	}
+	if row.State != states.Idle || row.Updated == 0 || now-row.Updated < IdleHeldS || len(must(db.UndeliveredFor(t.Q, row.Agent))) > 0 {
+		return 0, false
+	}
+	return row.Updated, false
 }
 
 // workedSince: the agent did something on the task since the stamp - a comment, or beyond the ask's own turn (one prompt, one stop) any turn

@@ -510,6 +510,17 @@ func MarkLanded(q Q, rid int64) error {
 	return settleSendLedger(q, rid)
 }
 
+// MarkSeenLanded is MarkLanded for a request whose text was seen in the session's transcript. Seen is handed over, whichever path saw it: a
+// retype clears delivered_at, and a prompt the CLI queued mid-turn lands without the delivery stamping it again. A notice waits for its
+// digest, so its delivered_at stays its own. typed_at is left to a late MarkTyped, which also records the session.
+func MarkSeenLanded(q Q, rid int64) error {
+	if err := MarkLanded(q, rid); err != nil {
+		return err
+	}
+	_, err := q.Exec(string("UPDATE requests SET delivered_at = COALESCE(delivered_at, ?) WHERE id = ? AND COALESCE(notice, 0) = 0 AND NOT "+actor.PersonSQL("target")), Now(), rid)
+	return err
+}
+
 // settleSendLedger drops the send ledger entry of each message that carried rid once every request it carried has landed, been read or
 // left the queue: the message's fate is known, and an entry kept until its session ends only makes that end report it as unknown.
 func settleSendLedger(q Q, rid int64) error {

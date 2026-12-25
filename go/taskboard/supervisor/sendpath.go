@@ -204,7 +204,7 @@ func (e *Env) SessionConfirmed(q db.Q, agent, op string) (err error) {
 		if row == nil || row.LandedAt.Valid {
 			continue
 		}
-		check(db.MarkLanded(q, rid))
+		check(db.MarkSeenLanded(q, rid))
 		must(db.AddEvent(q, agent, "landed", db.KV{K: "request_id", V: rid}))
 	}
 	return nil

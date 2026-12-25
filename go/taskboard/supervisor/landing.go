@@ -240,7 +240,7 @@ func (e *Env) LandingSweep(q db.Q, agent string) (err error) {
 			}
 		}
 		if shown {
-			check(db.MarkLanded(q, r.ID))
+			check(db.MarkSeenLanded(q, r.ID))
 			must(db.AddEvent(q, agent, "landed", db.KV{K: "request_id", V: r.ID}, db.KV{K: "after_s", V: now - r.TypedAt.Int64}))
 			e.log("  %s: request %d is in its transcript", agent, r.ID)
 			continue

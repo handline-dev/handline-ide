@@ -163,7 +163,7 @@ func (e *Env) taskReason(q db.Q, t *db.Task, now int64) (why, cause string, able
 		why, cause, able = e.ownerWait(q, agent, req, now)
 		return why, cause, able, true
 	}
-	if req.DeliveredAt.Valid && req.DeliveredAt.Int64 != 0 {
+	if (req.DeliveredAt.Valid && req.DeliveredAt.Int64 != 0) || req.LandedAt.Valid { // landed is delivered, whichever path marked it
 		return "", "", false, false
 	}
 	if head := e.effectiveHead(q, agent); head != nil && head.ID != req.ID {

@@ -18,6 +18,20 @@ import (
 // carolLeadsBob registers carol beside bob.
 func (r *rig) carolLeadsBob() { r.register("carol") }
 
+// A request the CLI landed with its marks cleared (marked landed by a path that stamped none) is delivered: the task does not read as ready to send.
+func TestALandedRequestWithNoDeliveryMarkIsNotAWait(t *testing.T) {
+	r := newRig(t)
+	r.carolLeadsBob()
+	r.agentUp(r.k("bob"))
+	rid := r.task(r.k("bob"), r.k("alice"), "first")
+	_, err := r.DB.Exec("UPDATE requests SET state = 'landed', landed_at = ?, delivered_at = NULL, typed_at = NULL WHERE id = ?", r.clock, rid)
+	r.must(err)
+	r.must(r.SweepHolds(r.clock))
+	if raw, _, _ := db.Meta(r.DB, "taskhold:1"); raw != "" {
+		t.Fatalf("a landed request still reads as a wait: %s", raw)
+	}
+}
+
 func TestSweepHoldsRecordsWhyEachTaskWaitsAndWarnsOnceWhenNothingIsInTheWay(t *testing.T) {
 	r := newRig(t)
 	r.carolLeadsBob()
