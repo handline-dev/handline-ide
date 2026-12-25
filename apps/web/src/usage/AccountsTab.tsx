@@ -296,7 +296,7 @@ export function Login({
   bare?: boolean;
 }) {
   const login = useWrite('account.login', a.name);
-  const cancel = useWrite('account.login_cancel', a.name);
+  const cancel = useWrite('account.login_cancel', a.name, { inline: true });
   const startedRef = useRef(false);
   useEffect(() => {
     if (!autoStart || startedRef.current) return;

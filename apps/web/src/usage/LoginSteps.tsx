@@ -1,11 +1,12 @@
 // Every login in one window (LoginWindow.tsx), wherever it is asked for: Claude's, Codex's and GitHub's, from the page it opens to its end.
 import { useKept } from '@handline/app-react';
-import { useAccounts, useGithub, useLoginStart, useRead, useWrite, why, type LoginAim } from '@handline/app-data';
+import { useAccounts, useGithub, useLoginStart, useRead, useWrite, type LoginAim } from '@handline/app-data';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useMachines, useOnMaster } from '#src/connection/PlaceWord.tsx';
 import { vendorOf } from '#src/onboarding/vendors.tsx';
 import { openModal, pressedScope, type Close } from '#src/ui/modal.tsx';
 import { LoginWindow, type ModalSize } from '#src/usage/LoginWindow.tsx';
+import { failureFor, loginEnded } from '#src/usage/loginFailure.ts';
 import { PlacementAsk } from '#src/usage/Placement.tsx';
 
 type Started = { url: string; login_id: string; device_code?: string; browser_opened?: boolean };
@@ -76,7 +77,7 @@ export function useLoginSteps() {
     onFailed: (reason?: string) => void;
     end: (e: 'done' | 'cancelled') => void;
   } | null>(null);
-  const cancelStarted = useWrite('account.login_cancel');
+  const cancelStarted = useWrite('account.login_cancel', undefined, { inline: true });
   const stop = useRef(false);
   const stopped = () => stop.current;
   const run = async (aim: LoginAim, look: InPlace): Promise<{ account: string; end: LoginEnd }> => {
@@ -210,8 +211,8 @@ function AccountSteps({
   onDone,
   onFailed,
 }: AccountLogin & { close: Close<true>; onDone?: () => void; onFailed?: (reason?: string) => void }) {
-  const sendCode = useWrite('account.login_code', account);
-  const cancel = useWrite('account.login_cancel', account);
+  const sendCode = useWrite('account.login_code', account, { inline: true });
+  const cancel = useWrite('account.login_cancel', account, { inline: true });
   const start = useWrite('account.login', account);
   const restart = async () => {
     const next = await start.mutateAsync({ account, machine });
@@ -243,6 +244,10 @@ function AccountSteps({
   useEffect(() => end.current.onFailed?.(reason), [reason]);
   const device = useRead('node.status', {}).data?.nodes.find((n) => n.id === machine);
   const [code, setCode] = useKept(`login:code:${started.login_id}`, '');
+  const ended = loginEnded(sendCode.error);
+  useEffect(() => {
+    if (ended) setCode('');
+  }, [ended, setCode]);
   if (ask) return <PlacementAsk title={title} account={account} close={() => close(true)} />;
   const offline = device && !device.online ? device.name : undefined;
   const window = {
@@ -252,9 +257,10 @@ function AccountSteps({
     url: started.url,
     who: row?.email ?? undefined,
     offline,
-    failed,
+    failed: failed || ended,
+    ended,
     again,
-    error: failed ? `Login failed: ${reason}` : why(sendCode.error),
+    failure: failureFor({ ended, failed, reason, error: sendCode.error }),
     close: () => close(),
   };
   if (started.device_code) return <LoginWindow {...window} code={started.device_code} />;
@@ -269,7 +275,7 @@ function AccountSteps({
 }
 
 function GithubSteps({ started: first, machine, close }: { started: Started; machine?: string; close: Close<true> }) {
-  const cancel = useWrite('github.connect_cancel');
+  const cancel = useWrite('github.connect_cancel', undefined, { inline: true });
   const connect = useWrite('github.connect');
   const { started, again } = useRestart(first, {
     start: () => connect.mutateAsync(machine ? { machine } : {}),
@@ -283,7 +289,7 @@ function GithubSteps({ started: first, machine, close }: { started: Started; mac
       title={`Connect GitHub${useOnDevice(machine)}`}
       url={started.url}
       failed={failed}
-      error={failed ? `Login failed: ${login.reason ?? ''}` : undefined}
+      failure={failureFor({ ended: false, failed, reason: login?.reason, error: undefined })}
       again={again}
       close={() => close()}
       code={started.device_code ?? ''}

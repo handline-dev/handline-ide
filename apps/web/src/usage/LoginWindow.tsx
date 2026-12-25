@@ -6,6 +6,7 @@ import { Button } from '#src/ui/Button.tsx';
 import { useCopy } from '#src/ui/copy.ts';
 import { Input } from '#src/ui/Field.tsx';
 import { Spinner } from '#src/ui/Loading.tsx';
+import type { Failure } from '#src/ui/FailureCard.tsx';
 import { ModalFrame } from '#src/ui/modal.tsx';
 
 // eslint-disable-next-line handline/copy -- the owner-approved words
@@ -38,14 +39,17 @@ type Props = {
   who?: string;
   /** The device's name while it is offline: the login waits for it. */
   offline?: string;
-  error?: string;
+  /** What went wrong, in the soft red card above the buttons. */
+  failure?: Failure;
   /** Over with no login: only a new one goes on. */
   failed: boolean;
+  /** The daemon no longer knows the login: its time ran out or Handline restarted. */
+  ended?: boolean;
   again: { busy: boolean; start: () => void };
   close: () => void;
 } & ({ code: string; paste?: undefined } | { paste: Paste; code?: undefined });
 
-export function LoginWindow({ title, count, size, url, who, offline, error, failed, again, close, code, paste }: Props) {
+export function LoginWindow({ title, count, size, url, who, offline, failure, failed, ended, again, close, code, paste }: Props) {
   const page = <PageLink url={url} who={who} dead={failed} />;
   const said = (
     <>
@@ -55,7 +59,6 @@ export function LoginWindow({ title, count, size, url, who, offline, error, fail
           {offline} is offline
         </p>
       )}
-      {error && <p className="text-sm wrap-anywhere text-danger">{error}</p>}
     </>
   );
   return (
@@ -71,12 +74,13 @@ export function LoginWindow({ title, count, size, url, who, offline, error, fail
         )
       }
       size={size}
+      error={failure}
       footer={
         failed ? (
           <>
             <Button onClick={close}>Close</Button>
             <Button variant="primary" icon={<RotateCw />} busy={again.busy} onClick={again.start}>
-              {paste ? 'Try again' : 'Get a new code'}
+              {ended ? 'Start again' : paste ? 'Try again' : 'Get a new code'}
             </Button>
           </>
         ) : (

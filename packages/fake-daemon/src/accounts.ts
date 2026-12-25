@@ -354,12 +354,14 @@ export class FakeAccounts {
   }
   private login(id: unknown): Account {
     const r = this.logins.get(String(id));
-    if (!r || r.login?.login_id !== id) throw new Failure('not_found', `no login ${String(id)}`, { what: 'login' });
+    if (!r || r.login?.login_id !== id) throw new Failure('not_found', `no such login: ${String(id)}`, { what: 'login' });
     return r;
   }
 
   /** The code goes to a login that waits for it; the login ends at once, done for the right code and failed with a reason for any other. */
   private giveCode(p: Record<string, unknown>): void {
+    // The code 'ended-code' finds the login gone, as the daemon answers once it ran out its time or restarted.
+    if (p.code === 'ended-code') this.logins.get(String(p.login_id))!.login = null;
     const r = this.login(p.login_id);
     if (typeof p.code !== 'string' || !p.code) throw invalidParams('a code is needed', 'code');
     if (r.login!.state !== 'waiting' || r.vendor === 'codex')
