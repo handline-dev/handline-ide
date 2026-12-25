@@ -112,3 +112,46 @@ func stageLine(m obj) string {
 	}
 	return out
 }
+
+// moveFollowLimit is how long hl follows a move whose call the daemon never answered; moveStartWait is how long it looks for the
+// move's record before it takes it that the call was lost before the move began.
+const (
+	moveFollowLimit = 2 * time.Hour
+	moveStartWait   = 30 * time.Second
+)
+
+// followMove is a move's end, read from the workspace's last action once hl gave up waiting for the call: the move goes on in the
+// daemon, so it waits for the record to end and gives what it said (found is false when no move began since the call).
+func followMove(c *hlclient.Client, params map[string]any, since time.Time) (bool, string, bool) {
+	workspace, _ := params["workspace"].(string)
+	began, seen := time.Now(), false
+	for time.Since(began) < moveFollowLimit {
+		if last, ok := lastMove(c, workspace, since); ok {
+			seen = true
+			if str(last, "state") != "running" {
+				return str(last, "state") == "done", str(last, "said"), true
+			}
+		} else if !seen && time.Since(began) > moveStartWait {
+			return false, "", false
+		}
+		time.Sleep(moveWatchEvery)
+	}
+	return false, "", false
+}
+
+// lastMove is the last action of the workspace's move when it began at or after since (a second's slack for the daemon's clock).
+func lastMove(c *hlclient.Client, workspace string, since time.Time) (obj, bool) {
+	got, err := c.Call("workspaces.list", nil)
+	if err != nil {
+		return nil, false
+	}
+	for _, w := range list(got, "workspaces") {
+		if str(w, "key") != workspace && str(w, "name") != workspace {
+			continue
+		}
+		if last, ok := w["last_action"].(map[string]any); ok && int64(num(last, "started_at")) >= since.Unix()-1 {
+			return last, true
+		}
+	}
+	return nil, false
+}

@@ -393,6 +393,13 @@ func (c *Client) Write(method string, params map[string]any) (bool, string) {
 
 // Written is Write, and the whole result beside the words (nil when refused or not made).
 func (c *Client) Written(method string, params map[string]any) (bool, string, map[string]any) {
+	ok, said, got, _ := c.WrittenOrUnanswered(method, params)
+	return ok, said, got
+}
+
+// WrittenOrUnanswered is Written, and whether the daemon never answered, so the write may have been made: a caller that can read
+// the write's end from a record follows it instead of reporting it not known.
+func (c *Client) WrittenOrUnanswered(method string, params map[string]any) (ok bool, said string, got map[string]any, unanswered bool) {
 	p := map[string]any{"request_id": newID()}
 	for k, v := range params {
 		p[k] = v
@@ -402,14 +409,14 @@ func (c *Client) Written(method string, params map[string]any) (bool, string, ma
 	var refused *RPCError
 	switch {
 	case errors.As(err, &down):
-		return false, "daemon not running, nothing done: " + down.Error(), nil
+		return false, "daemon not running, nothing done: " + down.Error(), nil, false
 	case errors.As(err, &refused):
-		return false, refused.Error(), nil
+		return false, refused.Error(), nil, false
 	case err != nil:
-		return false, "the daemon did not answer, so it is not known whether this was done: " + err.Error(), nil
+		return false, "the daemon did not answer, so it is not known whether this was done: " + err.Error(), nil, true
 	}
-	said, _ := got["said"].(string)
-	return true, said, got
+	said, _ = got["said"].(string)
+	return true, said, got, false
 }
 
 func newID() string {

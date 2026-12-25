@@ -1,9 +1,15 @@
 package main
 
 import (
+	"bufio"
+	"fmt"
+	"net"
 	"reflect"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/handline/handline/go/internal/hlclient"
 )
 
 func TestAMovesStageIsPrintedWithItsTrueCount(t *testing.T) {
@@ -41,5 +47,54 @@ func TestAMoveNamesItsMachineByNameAndSendsTheReason(t *testing.T) {
 	}
 	if _, errs, code := r.run(asAgent, "workspace", "move", "shop", "nowhere"); code == 0 || !strings.Contains(errs, "no machine called nowhere") {
 		t.Errorf("an unknown name: %d %q", code, errs)
+	}
+}
+
+// A daemon whose every call answers hello and then the workspaces list given.
+func listClient(listed string) *hlclient.Client {
+	return &hlclient.Client{Home: "/h", Dial: func() (net.Conn, error) {
+		here, there := net.Pipe()
+		go func() {
+			defer there.Close()
+			in := bufio.NewReader(there)
+			for id := 1; ; id++ {
+				if _, err := in.ReadString('\n'); err != nil {
+					return
+				}
+				body := "{}"
+				if id%2 == 0 {
+					body = listed
+				}
+				if _, err := fmt.Fprintf(there, `{"id":%d,"result":%s}`+"\n", id, body); err != nil {
+					return
+				}
+			}
+		}()
+		return here, nil
+	}}
+}
+
+func TestAMoveHlStoppedWaitingForIsFollowedToItsEnd(t *testing.T) {
+	t.Parallel()
+	since := time.Unix(1_000_000, 0)
+	for _, c := range []struct {
+		name, last string
+		ok         bool
+		said       string
+		found      bool
+	}{
+		{"done", `{"state":"done","said":"Moved shop to Studio Mac","started_at":1000000}`, true, "Moved shop to Studio Mac", true},
+		{"failed", `{"state":"failed","said":"Studio Mac is offline","started_at":1000001}`, false, "Studio Mac is offline", true},
+	} {
+		listed := `{"workspaces":[{"key":"other","name":"other"},{"key":"shop","name":"shop","last_action":` + c.last + `}]}`
+		ok, said, found := followMove(listClient(listed), map[string]any{"workspace": "shop"}, since)
+		if ok != c.ok || said != c.said || found != c.found {
+			t.Errorf("%s: %v %q %v", c.name, ok, said, found)
+		}
+	}
+	// the last move is an older one: the call began no move
+	old := `{"workspaces":[{"key":"shop","name":"shop","last_action":{"state":"done","said":"old","started_at":999000}}]}`
+	if _, found := lastMove(listClient(old), "shop", since); found {
+		t.Error("an earlier move read as this one")
 	}
 }

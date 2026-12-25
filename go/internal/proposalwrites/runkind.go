@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"maps"
-	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -15,6 +14,7 @@ import (
 	"github.com/handline/handline/go/internal/cmdruns"
 	"github.com/handline/handline/go/kit/actor"
 	"github.com/handline/handline/go/kit/addr"
+	"github.com/handline/handline/go/kit/gitrun"
 	"github.com/handline/handline/go/kit/jsontext"
 	"github.com/handline/handline/go/protocol/rpc"
 	"github.com/handline/handline/go/scheduler/worktreepaths"
@@ -59,7 +59,7 @@ func (e *Env) draftRun(asker, agent string, args map[string]any, prop *Prop) str
 		cwd = filepath.Join(wt, cwd)
 	}
 	cwd = filepath.Clean(cwd)
-	if st, err := os.Stat(cwd); err != nil || !st.IsDir() {
+	if !gitrun.IsDir(cwd) { // on the machine the folder is on now, which a move changes
 		return fmt.Sprintf("cwd %s is not a folder", cwd)
 	}
 	open := 0
@@ -152,7 +152,7 @@ func (e *Env) startRun(prop *Prop) (bool, string, error) {
 		return false, "this daemon cannot run commands (no terminal host)", nil
 	}
 	command, cwd := prop.runCommand()
-	if st, err := os.Stat(cwd); err != nil || !st.IsDir() {
+	if !gitrun.IsDir(cwd) { // read at the approve, on the machine the workspace is on then: a move since the proposal changed it
 		return false, fmt.Sprintf("cwd %s is not a folder any more", cwd), nil
 	}
 	files, why, err := e.runFiles(prop)

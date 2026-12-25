@@ -395,3 +395,18 @@ func TestAgentIsTheSessionThisProcessDescendsFrom(t *testing.T) {
 		t.Errorf("no HANDLINE_AGENT: %q", got)
 	}
 }
+
+func TestOnlyAHangUpIsAnUnansweredWrite(t *testing.T) {
+	_, to := serve(t, func(m map[string]any) string {
+		if m["method"] == "hello" {
+			return ok(m, `{}`)
+		}
+		return hangUp
+	})
+	if done, _, _, unanswered := client(to).WrittenOrUnanswered("x", nil); done || !unanswered {
+		t.Fatalf("a hang-up: %v %v", done, unanswered)
+	}
+	if done, _, _, unanswered := client(func() (net.Conn, error) { return nil, errNoDaemon }).WrittenOrUnanswered("x", nil); done || unanswered {
+		t.Fatalf("no daemon: %v %v", done, unanswered)
+	}
+}

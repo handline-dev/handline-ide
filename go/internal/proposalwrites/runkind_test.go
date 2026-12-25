@@ -12,6 +12,7 @@ import (
 
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/internal/cmdruns"
+	"github.com/handline/handline/go/kit/gitrun"
 	"github.com/handline/handline/go/kit/sqltext"
 	"github.com/handline/handline/go/protocol/rpc"
 )
@@ -499,5 +500,43 @@ func TestARunGetsOnlyTheSecretsForRunsItNames(t *testing.T) {
 	n, _ := hexNum(pid)
 	if m := r.decide(n, "approve", r.e.ProposalView(pid)["subject"].(string), "d9"); !strings.Contains(fmt.Sprint(m), "not kept for the runs of") || len(f.files) != 2 {
 		t.Fatalf("a run started without its secret: %v %v", m, f.files)
+	}
+}
+
+// awayMachine is another machine whose folders are under /away: it has the folders in has.
+type awayMachine struct{ has map[string]bool }
+
+func (a *awayMachine) Git(string, time.Duration, ...string) gitrun.Result { return gitrun.Result{} }
+func (a *awayMachine) IsDir(p string) (bool, error)                       { return a.has[p], nil }
+
+// A run's folder is read on the machine the workspace is on when it is raised and when it is approved: the old copy a move leaves on
+// the master is not the folder, and one gone from the new machine is said so.
+func TestARunsFolderIsReadOnTheMachineItIsOnAtTheApprove(t *testing.T) {
+	r, f, _ := runRig(t)
+	away := &awayMachine{has: map[string]bool{"/away/shop": true}}
+	defer gitrun.Place(func(dir string) (gitrun.Machine, error) {
+		if strings.HasPrefix(dir, "/away") {
+			return away, nil
+		}
+		return nil, nil
+	})()
+	if m, pid := r.proposeRun("alice", "alice", "ls", "/away/gone"); pid != "" || !strings.Contains(fmt.Sprint(m), "is not a folder") {
+		t.Fatalf("a folder the machine lacks: %v", m)
+	}
+	_, pid := r.proposeRun("alice", "alice", "ls", "/away/shop")
+	if pid == "" {
+		t.Fatal("a folder on the other machine was refused")
+	}
+	away.has["/away/shop"] = false
+	n, _ := hexNum(pid)
+	subject := r.e.ProposalView(pid)["subject"].(string)
+	r.decide(n, "approve", subject, "d1")
+	if len(f.started) != 0 || r.state(pid) == "applied" {
+		t.Fatalf("started in a folder the machine lost: %q %s", f.started, r.state(pid))
+	}
+	away.has["/away/shop"] = true
+	r.decide(n, "approve", subject, "d2")
+	if len(f.started) != 1 || r.state(pid) != "applied" {
+		t.Fatalf("not started once the folder is back: %q %s", f.started, r.state(pid))
 	}
 }
