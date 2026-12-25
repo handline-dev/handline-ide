@@ -190,6 +190,13 @@ export const markedText = (draft: string, pictures: readonly (readonly Mark[])[]
 
 export const MARK_COLOR = '#e5322d';
 
+/** Where a mark's number goes: at the top left outside its corner, or just inside the corner when the picture's edge leaves no room
+ * there, so the number is always on the picture. */
+export function numberAt(corner: Point, size: number, width: number): Point {
+  if (corner.x >= size && corner.y >= size) return { x: corner.x - size, y: corner.y - size };
+  return { x: corner.x + width * 1.5, y: corner.y + width * 1.5 };
+}
+
 /** The drawn shapes of the kept marks (all of them with `all`, for the screen while a memo is still empty), for `exportAnnotated` and
  * `shapesToSvg`: a ring, a box or the loop, each with its number at the top left. */
 export function marksToShapes(
@@ -215,7 +222,7 @@ export function marksToShapes(
         ...base,
         id: id + 1,
         kind: 'text',
-        at: { x: Math.max(0, from.x - size), y: Math.max(0, from.y - size) },
+        at: numberAt(from, size, width),
         text: String(skip + i + 1),
         size,
       },

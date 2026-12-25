@@ -31,6 +31,7 @@ import { LoginCard } from '#src/login/LoginCard.tsx';
 import { ServerRow } from '#src/page/ServerRow.tsx';
 import { PromptAsk, PromptBar } from '#src/requests/PromptAsk.tsx';
 import { HeaderAgent } from '#src/ui/HeaderAgent.tsx';
+import { SendBox } from '#src/marks/held.ts';
 import { FilesOf } from '#src/ui/Markdown.tsx';
 import { Screen, Waiting } from '#src/ui/Screen.tsx';
 import { SIDE } from '#src/ui/theme.ts';
@@ -147,67 +148,69 @@ function Talk({ agent, foot, answer, placeholder }: { agent: string; foot?: Reac
           </>
         }
       >
-        <FilesOf.Provider value={files}>
-          <ServerRow agent={agent} />
-          {chat.status === 'ready' ? (
-            <FlashList
-              ref={list}
-              style={s.list}
-              data={rows}
-              extraData={live}
-              contentContainerStyle={s.content}
-              keyboardDismissMode="interactive"
-              keyboardShouldPersistTaps="handled"
-              maintainVisibleContentPosition={{ startRenderingFromBottom: true, autoscrollToBottomThreshold: 0.2 }}
-              keyExtractor={rowKey}
-              getItemType={(r) => ('events' in r ? 'card' : r.kind)}
-              renderItem={({ item, index }) => (
-                <>
-                  {index === unreadAt && <UnreadLine />}
-                  <View style={s.row}>
-                    <Row
-                      r={item}
-                      lines={lines}
-                      live={item === liveRow ? live : undefined}
-                      resend={{ retry, discard, sendNow, cancel }}
-                      typed={typed}
-                    />
-                  </View>
-                </>
-              )}
-              onStartReached={() => chat.hasOlder && !chat.olderFailed && chat.loadOlder()}
-              onScrollBeginDrag={() => (byHand.current = true)}
-              scrollEventThrottle={64}
-              onScroll={scrolled}
-              ListHeaderComponent={
-                <>
-                  {chat.loadingOlder && <ActivityIndicator style={s.older} />}
-                  {lines.earlier && <EarlierTasks n={lines.earlier.count} open={opened} toggle={() => setOpened((o) => !o)} />}
-                </>
-              }
-              ListEmptyComponent={
-                !live && !foot ? (
-                  <Txt tone="muted" style={s.none}>
-                    No messages yet
-                  </Txt>
-                ) : null
-              }
-              ListFooterComponent={
-                <>
-                  {live && !liveRow && !foot && (
+        <SendBox.Provider value={agent}>
+          <FilesOf.Provider value={files}>
+            <ServerRow agent={agent} />
+            {chat.status === 'ready' ? (
+              <FlashList
+                ref={list}
+                style={s.list}
+                data={rows}
+                extraData={live}
+                contentContainerStyle={s.content}
+                keyboardDismissMode="interactive"
+                keyboardShouldPersistTaps="handled"
+                maintainVisibleContentPosition={{ startRenderingFromBottom: true, autoscrollToBottomThreshold: 0.2 }}
+                keyExtractor={rowKey}
+                getItemType={(r) => ('events' in r ? 'card' : r.kind)}
+                renderItem={({ item, index }) => (
+                  <>
+                    {index === unreadAt && <UnreadLine />}
                     <View style={s.row}>
-                      <LiveLine live={live} />
+                      <Row
+                        r={item}
+                        lines={lines}
+                        live={item === liveRow ? live : undefined}
+                        resend={{ retry, discard, sendNow, cancel }}
+                        typed={typed}
+                      />
                     </View>
-                  )}
-                  {foot}
-                </>
-              }
-            />
-          ) : (
-            <Waiting failed={chat.status === 'error'} retry={chat.refetch} />
-          )}
-          {chat.status === 'ready' && above && <LatestPill onPress={down} />}
-        </FilesOf.Provider>
+                  </>
+                )}
+                onStartReached={() => chat.hasOlder && !chat.olderFailed && chat.loadOlder()}
+                onScrollBeginDrag={() => (byHand.current = true)}
+                scrollEventThrottle={64}
+                onScroll={scrolled}
+                ListHeaderComponent={
+                  <>
+                    {chat.loadingOlder && <ActivityIndicator style={s.older} />}
+                    {lines.earlier && <EarlierTasks n={lines.earlier.count} open={opened} toggle={() => setOpened((o) => !o)} />}
+                  </>
+                }
+                ListEmptyComponent={
+                  !live && !foot ? (
+                    <Txt tone="muted" style={s.none}>
+                      No messages yet
+                    </Txt>
+                  ) : null
+                }
+                ListFooterComponent={
+                  <>
+                    {live && !liveRow && !foot && (
+                      <View style={s.row}>
+                        <LiveLine live={live} />
+                      </View>
+                    )}
+                    {foot}
+                  </>
+                }
+              />
+            ) : (
+              <Waiting failed={chat.status === 'error'} retry={chat.refetch} />
+            )}
+            {chat.status === 'ready' && above && <LatestPill onPress={down} />}
+          </FilesOf.Provider>
+        </SendBox.Provider>
       </Screen>
     </DropZone>
   );

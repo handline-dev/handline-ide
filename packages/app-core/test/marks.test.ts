@@ -9,6 +9,7 @@ import {
   markStarts,
   marksReducer,
   marksToShapes,
+  numberAt,
   seedMarks,
   type MarksAction,
   withoutMarks,
@@ -207,4 +208,10 @@ test('withoutMarks drops a marks block, fenced or flattened, and keeps the numbe
   assert.equal(withoutMarks(`Fix it\n\n1. a ] b\n${block}`), 'Fix it\n\n1. a ] b');
   assert.equal(withoutMarks(`1. a ] b ${block.replace(/\n/g, ' ')} after`), '1. a ] b after');
   assert.equal(withoutMarks('```ts\nx\n```'), '```ts\nx\n```');
+});
+
+test('a mark number sits outside the corner, and just inside it when the picture edge leaves no room', () => {
+  assert.deepEqual(numberAt({ x: 100, y: 100 }, 14, 2), { x: 86, y: 86 });
+  assert.deepEqual(numberAt({ x: 100, y: 5 }, 14, 2), { x: 103, y: 8 });
+  assert.deepEqual(numberAt({ x: 3, y: 50 }, 14, 2), { x: 6, y: 53 });
 });

@@ -16,6 +16,7 @@ import { State } from '#src/task/State.tsx';
 import { TaskBar } from '#src/task/TaskBar.tsx';
 import { threadOf, type Asked, type ThreadItem } from '#src/task/thread.ts';
 import { Face } from '#src/ui/Face.tsx';
+import { SendBox } from '#src/marks/held.ts';
 import { FilesOf, Markdown } from '#src/ui/Markdown.tsx';
 import { Screen, Waiting } from '#src/ui/Screen.tsx';
 import { SIDE, useTheme } from '#src/ui/theme.ts';
@@ -53,33 +54,35 @@ function Whole({ t }: { t: TaskDetail }) {
   const ended = t.state === 'done' || t.state === 'discarded';
   return (
     <Screen bar={!ended && <TaskBar t={t} />}>
-      <FilesOf.Provider value={files}>
-        <FlatList
-          ref={list}
-          onContentSizeChange={grown}
-          onScroll={title.scrolled}
-          scrollEventThrottle={32}
-          data={shown}
-          keyExtractor={(x) => (x.part === 'thread' ? `${x.item.kind}${x.item.comment ?? ''}${x.item.at}${x.n}` : changeKey())}
-          keyboardDismissMode="on-drag"
-          keyboardShouldPersistTaps="handled"
-          ListHeaderComponent={
-            asked ? (
-              <AskHead t={t} asked={asked} onTitle={title.laid} earlier={earlier.length > 0 && { open, toggle: () => setOpen(!open) }} />
-            ) : (
-              <Head t={t} onTitle={title.laid} />
-            )
-          }
-          renderItem={({ item }) =>
-            item.part === 'thread' ? (
-              <Activity i={item.item} asks={item.item === run} brief={item.item === earlier[0]} />
-            ) : (
-              <ChangeRow i={item} />
-            )
-          }
-          contentContainerStyle={s.end}
-        />
-      </FilesOf.Provider>
+      <SendBox.Provider value={`task:${t.id}`}>
+        <FilesOf.Provider value={files}>
+          <FlatList
+            ref={list}
+            onContentSizeChange={grown}
+            onScroll={title.scrolled}
+            scrollEventThrottle={32}
+            data={shown}
+            keyExtractor={(x) => (x.part === 'thread' ? `${x.item.kind}${x.item.comment ?? ''}${x.item.at}${x.n}` : changeKey())}
+            keyboardDismissMode="on-drag"
+            keyboardShouldPersistTaps="handled"
+            ListHeaderComponent={
+              asked ? (
+                <AskHead t={t} asked={asked} onTitle={title.laid} earlier={earlier.length > 0 && { open, toggle: () => setOpen(!open) }} />
+              ) : (
+                <Head t={t} onTitle={title.laid} />
+              )
+            }
+            renderItem={({ item }) =>
+              item.part === 'thread' ? (
+                <Activity i={item.item} asks={item.item === run} brief={item.item === earlier[0]} />
+              ) : (
+                <ChangeRow i={item} />
+              )
+            }
+            contentContainerStyle={s.end}
+          />
+        </FilesOf.Provider>
+      </SendBox.Provider>
     </Screen>
   );
 }

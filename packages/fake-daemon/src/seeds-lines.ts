@@ -8,6 +8,7 @@ import { OWNER } from '#src/names.ts';
 const ARCH = 'handline.architect'; // local-ref-ok
 const AUD = 'handline.auditor'; // local-ref-ok
 const TERM = 'handline.term-build'; // local-ref-ok
+const UI = 'handline.ui'; // local-ref-ok
 const ME = OWNER;
 const TEST_FILE = 'go/internal/chat/search_test.go';
 
@@ -94,4 +95,9 @@ export const LINE_SEEDS: Record<string, (d: FakeDaemon) => void> = {
   'story-lines': (d) => seedStory(d, { story: 9420, allDone: false }),
   /** Every sub-task done, one line still open. */
   'story-lines-done': (d) => seedStory(d, { story: 9430, allDone: true }),
+  /** A reply with a picture in it, which opens in the viewer. */
+  'chat-picture': (d) => {
+    const shot = d.uploads.add('screen.jpg', AFTER_JPG, 'image/jpeg');
+    d.chat.seed(UI, { from: UI, to: ME, body: `Here is the screen now:\n\n![screen](attachment:${shot.id})` });
+  },
 };

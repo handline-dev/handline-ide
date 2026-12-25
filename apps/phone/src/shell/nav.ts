@@ -34,7 +34,8 @@ export type Screens = {
   Page: { agent: string; url: string };
   /** An agent's browser page, full screen. */
   Browser: { agent: string };
-  Pictures: { ids: string[]; at: number };
+  /** `box`: the message box a picture marked up here goes to, when the screen it was opened from has one. */
+  Pictures: { ids: string[]; at: number; box?: string };
   Settings: undefined;
   Scan: undefined;
   Paste: { link?: string } | undefined;

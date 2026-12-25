@@ -1,8 +1,9 @@
 import { useNavigation } from '@react-navigation/native';
 import { Image } from 'expo-image';
-import { useState } from 'react';
+import { useContext, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { useThumbnailUri } from '@handline/app-data';
+import { SendBox } from '#src/marks/held.ts';
 import { SIDE, useTheme } from '#src/ui/theme.ts';
 import { Txt } from '#src/ui/Txt.tsx';
 
@@ -29,6 +30,7 @@ export function Thumb({ id, fit = 'cover' }: { id: string; fit?: 'cover' | 'cont
 export function Thumbs({ ids, show = ids.length, width = 72 }: { ids: string[]; show?: number; width?: number }) {
   const nav = useNavigation();
   const theme = useTheme();
+  const box = useContext(SendBox) ?? undefined;
   if (!ids.length) return null;
   return (
     <View style={s.row}>
@@ -37,7 +39,7 @@ export function Thumbs({ ids, show = ids.length, width = 72 }: { ids: string[]; 
           key={`${at}${id}`}
           accessibilityRole="imagebutton"
           accessibilityLabel={`Picture ${at + 1} of ${ids.length}`}
-          onPress={() => nav.navigate('Pictures', { ids, at })}
+          onPress={() => nav.navigate('Pictures', { ids, at, box })}
           style={[s.thumb, { width, height: width * 0.72, borderColor: theme.lineStrong }]}
         >
           <Thumb id={id} />
@@ -51,6 +53,7 @@ export function Thumbs({ ids, show = ids.length, width = 72 }: { ids: string[]; 
 export function Pager({ ids }: { ids: string[] }) {
   const nav = useNavigation();
   const theme = useTheme();
+  const box = useContext(SendBox) ?? undefined;
   const width = useWindowDimensions().width - SIDE * 2;
   const [at, setAt] = useState(0);
   const turned = (x: number) => {
@@ -72,7 +75,7 @@ export function Pager({ ids }: { ids: string[] }) {
             key={`${i}${id}`}
             accessibilityRole="imagebutton"
             accessibilityLabel={`Picture ${i + 1} of ${ids.length}`}
-            onPress={() => nav.navigate('Pictures', { ids, at: i })}
+            onPress={() => nav.navigate('Pictures', { ids, at: i, box })}
             style={{ width, height: width * 0.72 }}
           >
             <Thumb id={id} fit="contain" />

@@ -1,11 +1,15 @@
-import { bytesText } from '@handline/app-core/shared';
+import { bytesText, keptMarks, markStarts } from '@handline/app-core/shared';
 import { ArrowUp, File, Plus, RotateCw, Square, X } from 'lucide-react-native';
 import { useNavigation } from '@react-navigation/native';
-import { useEffect, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { ActivityIndicator, Image, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import Animated, { FadeIn, FadeOut, LinearTransition } from 'react-native-reanimated';
 import { useDraft } from '@handline/app-data';
 import { tellTooMany, usePictures } from '#src/chat/pictures.ts';
+import { useBakeMarked } from '#src/marks/Baker.tsx';
+import { clearMarked, dropMarked, useMarked, type Marked } from '#src/marks/held.ts';
+import { notice } from '#src/ui/toasts.ts';
+import { Thumb } from '#src/ui/Pictures.tsx';
 import { RoundButton } from '#src/ui/Button.tsx';
 import { typedInk, useTheme } from '#src/ui/theme.ts';
 import { Txt } from '#src/ui/Txt.tsx';
@@ -54,18 +58,42 @@ export function Composer(p: Props) {
     if (initial && !text) setText(initial);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-  const empty = !text.trim() && !pictures.drafts.length;
-  const disabled = (empty && !mayBeEmpty) || pictures.busy;
-  const press = () => {
+  const marked = useMarked(box);
+  const { bake, node: baker } = useBakeMarked();
+  const [baking, setBaking] = useState(false);
+  const empty = !text.trim() && !pictures.drafts.length && !marked.length;
+  const disabled = (empty && !mayBeEmpty) || pictures.busy || baking;
+  const send = async () => {
     if (pictures.over) return tellTooMany();
-    onSend(text.trim(), pictures.ids);
+    let words = text.trim();
+    let ids = pictures.ids;
+    if (marked.length) {
+      setBaking(true);
+      try {
+        const baked = await bake(words, marked);
+        words = baked.text;
+        ids = [...baked.ids, ...ids];
+      } catch (e) {
+        notice(e instanceof Error ? e.message : String(e));
+        return;
+      } finally {
+        setBaking(false);
+      }
+      clearMarked(box);
+    }
+    onSend(words, ids);
     setText('');
     pictures.clear();
   };
+  const press = () => void send();
   const add = withPictures && <RoundButton label="Add a picture" icon={Plus} size={36} onPress={() => nav.navigate('Attach', { box })} />;
-  const strip = pictures.drafts.length > 0 && (
+  const starts = markStarts(marked.map((m) => m.marks));
+  const strip = (pictures.drafts.length > 0 || marked.length > 0) && (
     <Animated.View entering={FadeIn} exiting={FadeOut}>
       <ScrollView horizontal keyboardShouldPersistTaps="always" contentContainerStyle={s.pictures}>
+        {marked.map((m, i) => (
+          <MarkedChip key={m.id} box={box} picture={m} from={starts[i]} />
+        ))}
         {pictures.drafts.map((d) => (
           <Animated.View key={d.key} entering={FadeIn} exiting={FadeOut} layout={LinearTransition}>
             <Picture draft={d} retry={() => pictures.retry(d.key)} remove={() => pictures.remove(d.key)} />
@@ -89,6 +117,7 @@ export function Composer(p: Props) {
   return (
     <View style={[s.bar, { borderColor: theme.line, backgroundColor: theme.bg }, flush && s.flush]}>
       {above}
+      {baker}
       {sendAs ? (
         <>
           {strip}
@@ -123,6 +152,39 @@ export function Composer(p: Props) {
           </View>
         </View>
       )}
+    </View>
+  );
+}
+
+/** A picture marked up for this message: its small copy, how many notes it carries; a tap opens it with its marks. */
+function MarkedChip({ box, picture, from }: { box: string; picture: Marked; from: number }) {
+  const nav = useNavigation();
+  const theme = useTheme();
+  const n = keptMarks(picture.marks).length;
+  return (
+    <View>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Edit the notes on this picture"
+        onPress={() => nav.navigate('Pictures', { ids: [picture.id], at: 0, box })}
+        style={[s.picture, s.chip, { borderColor: theme.lineStrong }]}
+      >
+        <Thumb id={picture.id} />
+      </Pressable>
+      <View style={[s.count, { backgroundColor: theme.accent }]} pointerEvents="none">
+        <Txt kind="meta" style={{ color: theme.accentInk }}>
+          {n > 1 ? `${from + 1}–${from + n}` : String(from + 1)}
+        </Txt>
+      </View>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Remove the marked picture"
+        hitSlop={10}
+        onPress={() => dropMarked(box, picture.id)}
+        style={s.remove}
+      >
+        <X size={14} color="#ffffff" />
+      </Pressable>
     </View>
   );
 }
@@ -185,6 +247,18 @@ const s = StyleSheet.create({
   },
   pictures: { gap: 10, paddingTop: 10, paddingRight: 8 },
   picture: { width: 64, height: 64, borderRadius: 10 },
+  chip: { overflow: 'hidden', borderWidth: StyleSheet.hairlineWidth },
+  count: {
+    position: 'absolute',
+    left: 4,
+    bottom: 4,
+    minWidth: 20,
+    height: 20,
+    borderRadius: 10,
+    paddingHorizontal: 5,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   file: { width: 150, height: 64, borderRadius: 10, padding: 8, justifyContent: 'space-between' },
   going: { opacity: 0.5 },
   over: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center' },

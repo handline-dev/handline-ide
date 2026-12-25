@@ -90,7 +90,15 @@ export function noteMark(s: Extract<Shape, { kind: 'note' }>): { outline: Point[
 
 export type SvgElement =
   | { type: 'path'; d: string; stroke: string; strokeWidth: number }
-  | { type: 'text'; x: number; y: number; fontSize: number; fill: string; text: string };
+  | {
+      type: 'text';
+      x: number;
+      y: number;
+      /** `y` plus the capital height: where an SVG's text puts its baseline. */ baseline: number;
+      fontSize: number;
+      fill: string;
+      text: string;
+    };
 
 const CAP_HEIGHT = 0.7;
 const num = (n: number) => String(Math.round(n * 100) / 100);
@@ -105,13 +113,29 @@ export function shapesToSvg(shapes: readonly Shape[], width: number, height: num
       const m = noteMark(s);
       return [
         { type: 'path', d: poly(m.outline), stroke: s.color, strokeWidth: s.width },
-        { type: 'text', x: m.label.x, y: m.label.y, fontSize: Number(num(m.size / CAP_HEIGHT)), fill: s.color, text: String(++n) },
+        {
+          type: 'text',
+          x: m.label.x,
+          y: m.label.y,
+          baseline: m.label.y + m.size,
+          fontSize: Number(num(m.size / CAP_HEIGHT)),
+          fill: s.color,
+          text: String(++n),
+        },
       ];
     }
     // The raster's size is the capital height; a font's capitals are about 0.7 of its size, and the raster draws capitals only.
     if (s.kind === 'text')
       return [
-        { type: 'text', x: s.at.x, y: s.at.y, fontSize: Number(num(s.size / CAP_HEIGHT)), fill: s.color, text: s.text.toUpperCase() },
+        {
+          type: 'text',
+          x: s.at.x,
+          y: s.at.y,
+          baseline: s.at.y + s.size,
+          fontSize: Number(num(s.size / CAP_HEIGHT)),
+          fill: s.color,
+          text: s.text.toUpperCase(),
+        },
       ];
     let d: string;
     if (s.kind === 'pen') d = s.points.length === 1 ? poly([s.points[0], s.points[0]]) : poly(s.points);
