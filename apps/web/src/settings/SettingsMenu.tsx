@@ -79,7 +79,12 @@ export function SettingsMenu({ section, ws, agent, go, cluster, setCluster, inWi
           {onboarding.doneCount}/{onboarding.total}
         </span>
       )}
-      {s === 'permissions' && grants.missing.length > 0 && <span aria-label="Some off" className="size-1.5 rounded-full bg-danger" />}
+      {s === 'permissions' && (
+        <span
+          aria-label={grants.missing.length > 0 ? 'Some off' : undefined}
+          className={`size-1.5 rounded-full ${grants.missing.length > 0 ? 'bg-danger' : ''}`}
+        />
+      )}
     </button>
   );
   return (
@@ -102,7 +107,7 @@ export function SettingsMenu({ section, ws, agent, go, cluster, setCluster, inWi
       <div className={HEAD}>This app</div>
       {item('general')}
       {item('notifications')}
-      {grants.shown && item('permissions')}
+      {(grants.shown || grants.reading) && item('permissions')}
       {onboarding.loaded && (!onboarding.allDone || onboarding.bringShown) && item('onboarding')}
       <div className="mt-3 border-t border-border pt-3" />
       <ClusterPicker value={cluster} onChange={setCluster} />

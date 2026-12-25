@@ -55,6 +55,7 @@ function GrantRow({ grant, grants, pending, walking }: { grant: Grant; grants: G
   };
   return (
     <Row
+      note={pending ? 'Turn on Handline Computer Use in System Settings' : GRANT_WORDS[grant].for}
       label={
         <span className="flex items-center gap-2">
           <span className="text-muted">{ICON[grant]}</span>
@@ -62,30 +63,29 @@ function GrantRow({ grant, grants, pending, walking }: { grant: Grant; grants: G
         </span>
       }
       end={
-        on ? (
-          <span className="flex items-center gap-1 text-success">
-            <Check size={14} />
-            On
-          </span>
-        ) : (
-          <span className="flex items-center gap-3">
-            {pending ? (
-              <Spinner className="text-muted" />
-            ) : (
-              <span className="flex items-center gap-1 text-danger">
-                <X size={14} />
-                Off
-              </span>
-            )}
+        <span className="flex flex-col items-end gap-2">
+          {on ? (
+            <span className="flex items-center gap-1 text-success">
+              <Check size={14} />
+              On
+            </span>
+          ) : pending ? (
+            <Spinner className="text-muted" />
+          ) : (
+            <span className="flex items-center gap-1 text-danger">
+              <X size={14} />
+              Off
+            </span>
+          )}
+          {!on && (
             <Button busy={busy} disabled={walking} onClick={press}>
               {grant === 'notifications' ? 'Allow' : 'Open System Settings'}
             </Button>
-          </span>
-        )
+          )}
+        </span>
       }
     >
-      {}
-      <span className="text-muted">{pending ? 'Turn on Handline Computer Use in System Settings' : GRANT_WORDS[grant].for}</span>
+      {null}
     </Row>
   );
 }

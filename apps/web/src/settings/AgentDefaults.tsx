@@ -11,6 +11,7 @@ import { ScreenCapture } from '#src/settings/ScreenCapture.tsx';
 import { Lessons } from '#src/settings/AgentPage.tsx';
 import { Secrets } from '#src/settings/AgentSecrets.tsx';
 import { useMe } from '@handline/app-react';
+import { ListLoading } from '#src/ui/Loading.tsx';
 import { UsePolicy } from '#src/usage/UsePolicy.tsx';
 
 const SERIES = ['bg-series-1', 'bg-series-2', 'bg-series-3', 'bg-series-4', 'bg-series-5', 'bg-series-6'];
@@ -35,7 +36,8 @@ const WORDS: Record<string, { label: string; note: string }> = {
 export const isAgentDefault = (s: SettingItem) => !!s.surface;
 
 export function AgentDefaults({ lit, showCaptures }: { lit?: string; showCaptures: () => void }) {
-  const list = useRead('settings.list', {}).data?.settings ?? [];
+  const listRead = useRead('settings.list', {});
+  const list = listRead.data?.settings ?? [];
   const shown = useLit(lit);
   const me = useMe();
   const groups = [...new Set(list.filter(isAgentDefault).map((s) => s.group))];
@@ -47,6 +49,7 @@ export function AgentDefaults({ lit, showCaptures }: { lit?: string; showCapture
     >
       <ThisWeek />
       <UsePolicy />
+      {!listRead.data && <SettingsLoading />}
       {groups.map((g) => {
         const rows = list.filter((s) => s.group === g && isAgentDefault(s));
         if (!rows.length) return null;
@@ -80,7 +83,7 @@ function useLit(key: string | undefined) {
 
 function ThisWeek() {
   const w = useRead('spend.week', {}).data;
-  if (!w) return null;
+  if (!w) return <SpendLoading />;
   return (
     <Section title="Spend" icon={<CircleDollarSign size={16} />}>
       <div className="flex flex-col gap-3 px-4 py-4">
@@ -108,6 +111,30 @@ function ThisWeek() {
           </>
         )}
       </div>
+    </Section>
+  );
+}
+
+/** The Spend card's size while it is read: the total line and the model bar, so the cards below stay put. */
+function SpendLoading() {
+  return (
+    <Section title="Spend" icon={<CircleDollarSign size={16} />}>
+      <div aria-busy="true" aria-label="Loading" className="flex animate-pulse flex-col gap-3 px-4 py-4 motion-reduce:animate-none">
+        <div className="flex h-9 items-center">
+          <span className="h-6 w-28 rounded-sm bg-border" />
+        </div>
+        <span className="h-2 w-full rounded-full bg-border" />
+        <span className="h-5 w-2/3 rounded-sm bg-border/60" />
+      </div>
+    </Section>
+  );
+}
+
+/** The registry groups' place while settings.list is read. */
+function SettingsLoading() {
+  return (
+    <Section title="Settings" icon={<Cpu size={16} />}>
+      <ListLoading rows={4} />
     </Section>
   );
 }

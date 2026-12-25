@@ -16,12 +16,17 @@ export const GRANTS_LISTED: readonly Grant[] = ['screen', 'accessibility', 'noti
 /** What the shell reads: undefined until read, or where it reads none (not the Mac app, not a Mac). A key missing is a grant it cannot read. */
 const access = createStore<{ screen?: boolean; accessibility?: boolean } | undefined>(undefined);
 
+/** Whether the first read has answered (even with nothing to ask). */
+const settled = createStore(false);
+
 export async function readScreen(): Promise<void> {
   try {
     const r = await shell()?.macAccess?.();
     if (r?.ok) access.set(r.access.screen === undefined ? undefined : r.access);
   } catch {
     // An unread grant keeps the last answer; the next focus reads again.
+  } finally {
+    settled.set(true);
   }
 }
 
@@ -44,10 +49,14 @@ export function useMacGrants() {
     notifications: notify === 'granted',
   };
   const shown = read !== undefined;
+  const firstReadDone = settled.useValue();
+  /** The Mac app has grants but the first read is still out: the menu holds the row's place so nothing below it moves. */
+  const reading = !firstReadDone && !!shell()?.macAccess;
   /** The grants this build can ask: Accessibility only where the helper reports it. */
   const asked = GRANTS.filter((g) => g !== 'accessibility' || read?.accessibility !== undefined);
   return {
     shown,
+    reading,
     on,
     asked,
     missing: shown ? asked.filter((g) => !on[g]) : [],
