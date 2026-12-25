@@ -1,7 +1,7 @@
 // Package wsmove moves a project to another machine of the cluster (workspace.move): its agents' new turns are held, the move waits until
 // none has a turn running and lets each session go, and puts the project's folders with their worktrees and uncommitted changes at the
 // same paths there: a folder with a remote is cloned from it and only what the remote lacks is sent, any other is sent whole, and sets the workspace's machine, so its agents' next sessions start there from their handoffs. The old folders are
-// removed once the first of those sessions has started (Sweep).
+// removed once the workspace is on its new machine (Sweep).
 package wsmove
 
 import (

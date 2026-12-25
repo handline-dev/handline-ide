@@ -24,7 +24,7 @@ export function movedSaid({ ws, from, to, remote }: { ws: Workspace; from: MoveS
     });
   if (from.down) throw refused({ gate: 'state', reason: `${from.down}: move ${ws.name} when it is back.` });
   cannotTake(to, ws);
-  return `${ws.name} moved to ${to.name}: its agents' next sessions start there from their handoffs, and its folder on ${from.name} is removed once the first has started.`;
+  return `${ws.name} moved to ${to.name}: its agents' next sessions start there from their handoffs, and its folder on ${from.name} is removed.`;
 }
 
 /** Refuses a target that is down, or on a Handline version the workspace's agents would wait for. */

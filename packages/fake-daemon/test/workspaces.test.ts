@@ -445,7 +445,7 @@ test('workspace.move: an unknown machine is not_found; a target on another versi
   daemon.spaces.putOn('handline', 'n-d-mini');
   assert.equal(
     (await move('handline', 'm-fake')).said,
-    "handline moved to mac: its agents' next sessions start there from their handoffs, and its folder on Mini is removed once the first has started.",
+    "handline moved to mac: its agents' next sessions start there from their handoffs, and its folder on Mini is removed.",
   );
   assert.equal((await named(client, 'handline')).machine, 'm-fake');
   client.close();
