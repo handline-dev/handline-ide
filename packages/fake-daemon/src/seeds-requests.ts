@@ -144,6 +144,24 @@ export const REQUEST_SEEDS: Record<string, Seed> = {
     });
   },
 
+  /** term-build's permission card with a task card drawn right under it in its chat. */
+  'card-under-prompt': (d) => {
+    REQUEST_SEEDS['control-ask']?.(d);
+    d.tasks.seed({ id: 1890, from: 'handline.lander', to: 'handline.term-build', title: 'Recovery on another account', state: 'doing' }); // local-ref-ok: fixture agents
+    d.chat.seed('handline.term-build', {
+      // local-ref-ok: a fixture agent
+      // local-ref-ok: a fixture agent
+      // local-ref-ok: fixture agents
+      from: 'handline.lander', // local-ref-ok: fixture agents
+      to: 'handline.term-build', // local-ref-ok: fixture agents
+      kind: 'task',
+      tasks: [{ id: 1890, title: 'Recovery on another account' }],
+      body: 'Handed to you: Recovery on another account',
+      at: new Date().toISOString(),
+      landing: 'delivered',
+    });
+  },
+
   /** Three agents each stand on a prompt in Requests: a command with its reason, a file read with none, and a question. */
   'prompt-asks': (d) => {
     const since = new Date(Date.now() - 4 * 60_000).toISOString();
