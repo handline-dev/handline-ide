@@ -911,6 +911,44 @@ func TestBuildHandsTheDriverTheGrants(t *testing.T) {
 	}
 }
 
+const notForced = false
+
+// A sandbox entry allowed once goes into the next fresh session, and the resumes of it, and into no session after that.
+func TestBuildHandsTheDriverASandboxEntryAllowedOnceToOneSession(t *testing.T) {
+	r := newLaunchRig(t)
+	var got cli.LaunchArgs
+	r.l.Ports.Vendors = argsVendors{fakeVendors{"claude"}, argsDriver{fakeDriver{vendor: "claude"}, &got}}
+	if err := r.l.Roster.SetKeys("ann", []yamlcompat.Pair{{Key: "sandbox", Val: true}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := access.PutSandboxOnce(r.l.Q, "ann", "host", "expo.dev", time.Unix(1, 0)); err != nil {
+		t.Fatal(err)
+	}
+	reaches := func(resuming bool) bool {
+		t.Helper()
+		var extra []string
+		if resuming {
+			extra = []string{"--resume", "s1"}
+		}
+		if _, _, err := r.build("ann", extra, notForced, "main"); err != nil {
+			t.Fatal(err)
+		}
+		return slices.Contains(got.AllowDomains, "expo.dev")
+	}
+	if !reaches(false) {
+		t.Fatal("the next fresh session did not take it")
+	}
+	if _, err := r.l.Q.Exec("INSERT INTO session_starts(agent, ts, cause, resumed, text, prompt) VALUES('ann', 1, 'wake', 0, '', '')"); err != nil {
+		t.Fatal(err)
+	}
+	if !reaches(true) {
+		t.Fatal("a resume of the session that took it lost it")
+	}
+	if reaches(false) {
+		t.Fatal("a later fresh session still has it")
+	}
+}
+
 // The founder's always-allowed rules go to the driver with every launch.
 func TestBuildHandsTheDriverTheAlwaysAllowedRules(t *testing.T) {
 	r := newLaunchRig(t)

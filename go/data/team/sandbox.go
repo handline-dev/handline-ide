@@ -164,11 +164,14 @@ func sandboxEntriesOf(text string) []SandboxEntry {
 	return out
 }
 
-// SandboxEntries are the entries of the agent's sandbox_allow; none until the founder allows one.
-func SandboxEntries(cfg Config) []SandboxEntry {
+// SandboxText is the agent's sandbox_allow text, "" for none.
+func SandboxText(cfg Config) string {
 	v, _ := cfg["sandbox_allow"].(string)
-	return sandboxEntriesOf(v)
+	return v
 }
+
+// SandboxEntries are the entries of the agent's sandbox_allow; none until the founder allows one.
+func SandboxEntries(cfg Config) []SandboxEntry { return sandboxEntriesOf(SandboxText(cfg)) }
 
 // SandboxAllowText is the list as sandbox_allow keeps it, one entry per line.
 func SandboxAllowText(entries []SandboxEntry) string {

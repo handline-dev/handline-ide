@@ -91,7 +91,7 @@ One file per group, generated from `spec/<group>.json`; field types are in `prot
 
 - [core](gen/core.md): 42 methods
 - [accounts](gen/accounts.md): 17 methods
-- [agents](gen/agents.md): 40 methods
+- [agents](gen/agents.md): 42 methods
 - [chat](gen/chat.md): 22 methods
 - [chats](gen/chats.md): 4 methods
 - [devices](gen/devices.md): 37 methods
@@ -185,7 +185,7 @@ The `accounts` topic's account.changed: the daemon looks at the accounts every 5
 |---|---|---|
 | `status` | `status.changed` (DaemonStatus) | `daemon.status` |
 | `accounts` | `account.changed` (Account) | `accounts.list` |
-| `agents` | `agent.changed` (AgentView), `agent.detail` (AgentDetailChanged), `agent.removed` ({key}), `access.changed` (AccessChanged), `screen.always_changed` ({}) | `agents.list` |
+| `agents` | `agent.changed` (AgentView), `agent.detail` (AgentDetailChanged), `agent.removed` ({key}), `access.changed` (AccessChanged), `screen.always_changed` ({}), `sandbox.always_changed` ({}) | `agents.list` |
 | `people` | `people.changed` ({}) | `people.list` |
 | `workspaces` | `workspaces.changed` ({}) | `workspaces.list` |
 | `nodes` | `nodes.changed` ({}) | `node.status` |

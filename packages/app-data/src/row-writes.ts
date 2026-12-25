@@ -134,6 +134,18 @@ export const rowWrites: Record<string, Patch> = {
       });
     },
   },
+  'sandbox.always_remove': {
+    touches: (d, p) => [[...qk.resource(d, 'sandbox.always'), as<{ workspace: string }>(p).workspace]],
+    patch: (c, p) => {
+      const { workspace, kind, value } = as<{ workspace: string; kind: string; value: string }>(p);
+      editList<{ kind: string; value: string }>({
+        c,
+        key: [...qk.resource(c.d, 'sandbox.always'), workspace],
+        name: 'entries',
+        row: (x) => (x.kind === kind && x.value === value ? null : x),
+      });
+    },
+  },
   'warning.dismiss': {
     touches: (d) => [qk.resource(d, 'requests.view')],
     patch: (c, p) => {

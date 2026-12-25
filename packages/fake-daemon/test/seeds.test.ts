@@ -105,7 +105,7 @@ test('inbox-terminal and proposals come through the ordinary methods', async () 
   const raised = proposals.slice(1);
   assert.deepEqual(
     raised.map((p) => p.kind),
-    ['add', 'settings', 'retire', 'run', 'run', 'run', 'run', 'run', 'run', 'sandbox', 'rules'],
+    ['add', 'settings', 'retire', 'run', 'run', 'run', 'run', 'run', 'run', 'settings', 'rules'],
   );
   assert.equal(raised[0].asked?.team, 'Builders');
   assert.equal(raised[1].asked?.sets?.model, 'opus');

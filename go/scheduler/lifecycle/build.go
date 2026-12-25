@@ -316,9 +316,13 @@ func (l *Launcher) launchArgs(site *Site, m machine, drv cli.Agent, agent string
 	var cacheDir string
 	var allowed team.SandboxAllowances
 	if sandboxed {
-		allowed = team.SandboxAllowancesOf(b.cfg)
+		cfg, err := l.withSandboxGrants(agent, b.cfg, resuming)
+		if err != nil {
+			return nil, confined, err
+		}
+		allowed = team.SandboxAllowancesOf(cfg)
 		allowWrite = append(l.SandboxAllowWrite(agent), allowed.Writes...)
-		allowDomains, cacheDir = team.SandboxDomains(b.cfg), l.SandboxCacheDir(agent)
+		allowDomains, cacheDir = team.SandboxDomains(cfg), l.SandboxCacheDir(agent)
 		for _, h := range l.remoteHosts(cwd) {
 			if !slices.Contains(allowDomains, h) {
 				allowDomains = append(allowDomains, h)

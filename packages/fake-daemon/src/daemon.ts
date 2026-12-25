@@ -48,6 +48,7 @@ import { coreCall, daemonStatus, endInstall, hello, mayCall } from '#src/core.ts
 import { moduleCall } from '#src/modules.ts';
 import { FakeScreens } from '#src/screens.ts';
 import { FakeCaptures } from '#src/screen.ts';
+import { FakeSandboxAlways } from '#src/sandbox-always.ts';
 import { FakeWebTabs } from '#src/webtabs.ts';
 import { FakeDocs } from '#src/docs.ts';
 import { admitPairing, FakeDeviceAsks, isDeviceAsk, mayCallBeforeHello } from '#src/deviceasks.ts';
@@ -101,10 +102,9 @@ export class FakeDaemon {
     () => this.iso(),
   );
   /** The apps a person always allows agents to capture. */
-  readonly captures = new FakeCaptures(
-    () => this.emit('agents', 'screen.always_changed'),
-    () => this.iso(),
-  );
+  readonly captures = new FakeCaptures(this);
+  /** What a person always allows agents beyond their sandbox, by workspace. */
+  readonly sandboxAlways = new FakeSandboxAlways(this);
   /** The app's web tabs: a seed's demo agent asks for one and drives it. */
   readonly webTabs = new FakeWebTabs((c, m, p) => this.notify(c, m, p));
   /** The shared documents doc.open loads from the worktrees' files. */

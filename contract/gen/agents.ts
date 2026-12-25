@@ -832,6 +832,29 @@ export interface AgentsMethods {
     /** A session that started with the rule keeps it until the agent's next fresh session. */
     applies_from: "next_session";
   } };
+  "sandbox.always": { params: {
+  /** The workspace's key (w3) or name. */
+  workspace: string;
+}; result: {
+    entries: {
+      /** host: a host it may reach; command: a command that runs outside the sandbox; write: a folder it may write; cert: the macOS certificate check Go-built tools need (no value). */
+      kind: "host" | "command" | "write" | "cert";
+      /** The host, command or folder; empty for cert. Text from an agent's ask; draw as text. */
+      value: string;
+      since: Timestamp;
+    }[];
+  } };
+  "sandbox.always_remove": { params: {
+  /** The workspace's key (w3) or name. */
+  workspace: string;
+  kind: "host" | "command" | "write" | "cert";
+  /** The entry's value as sandbox.always gives it; empty for cert. */
+  value: string;
+  request_id: RequestId;
+}; result: Accepted & {
+    /** false when the list had no such entry. */
+    removed: boolean;
+  } };
   "agent.context": { params: {
   agent: Who;
 }; result: {
@@ -939,6 +962,8 @@ export const AGENTS_METHODS: { [K in keyof AgentsMethods]: { role: Role; callers
   "access.grant": { role: "owner", callers: null, write: true, since: 1 },
   "access.list": { role: "owner", callers: null, write: false, since: 1 },
   "access.rule_remove": { role: "owner", callers: null, write: true, since: 1 },
+  "sandbox.always": { role: "member", callers: null, write: false, since: 1 },
+  "sandbox.always_remove": { role: "owner", callers: null, write: true, since: 1 },
   "agent.context": { role: "member", callers: null, write: false, since: 1 },
   "agent.context.set": { role: "owner", callers: null, write: true, since: 1 },
   "agent.memory": { role: "owner", callers: null, write: false, since: 1 },
@@ -947,7 +972,7 @@ export const AGENTS_METHODS: { [K in keyof AgentsMethods]: { role: Role; callers
 };
 
 /** x-app-cache of each read (x-app in core.json). */
-export const AGENTS_APP_CACHE: { [K in "agents.list" | "agent.get" | "agent.options" | "agent.jobs" | "session.launch_prepare" | "session.adopt" | "prompt.list" | "permission.ask" | "agent.strip" | "progress.get" | "access.list" | "agent.context" | "agent.memory" | "schedules.list"]: { resource: string; id?: string; feed: Topic | null } | false } = {
+export const AGENTS_APP_CACHE: { [K in "agents.list" | "agent.get" | "agent.options" | "agent.jobs" | "session.launch_prepare" | "session.adopt" | "prompt.list" | "permission.ask" | "agent.strip" | "progress.get" | "access.list" | "sandbox.always" | "agent.context" | "agent.memory" | "schedules.list"]: { resource: string; id?: string; feed: Topic | null } | false } = {
   "agents.list": {"resource": "agents", "feed": "agents"},
   "agent.get": {"resource": "agent", "id": "agent", "feed": "agents"},
   "agent.options": {"resource": "agent-options", "feed": null},
@@ -959,13 +984,14 @@ export const AGENTS_APP_CACHE: { [K in "agents.list" | "agent.get" | "agent.opti
   "agent.strip": {"resource": "strip", "id": "agent", "feed": "agents"},
   "progress.get": false,
   "access.list": {"resource": "access", "id": "agent", "feed": "agents"},
+  "sandbox.always": {"resource": "sandbox-always", "id": "workspace", "feed": "agents"},
   "agent.context": false,
   "agent.memory": false,
   "schedules.list": {"resource": "schedules", "feed": null},
 };
 
 /** x-app-write of each write (x-app in core.json). */
-export const AGENTS_APP_WRITES: { [K in "agent.move" | "agent.move_cancel" | "agent.move_now" | "agent.switch_now" | "agent.unstall" | "agent.force_start" | "agent.retire" | "agent.rename" | "agent.create" | "session.start" | "session.stop" | "session.restart" | "session.compact" | "session.park" | "agent.job.stop" | "agent.jobs.stop" | "agent.server.stop" | "session.interrupt" | "prompt.answer" | "input.take" | "input.release" | "say" | "access.grant" | "access.rule_remove" | "agent.context.set" | "agent.memory.remove"]: { kind: WriteKind; label: string } | false } = {
+export const AGENTS_APP_WRITES: { [K in "agent.move" | "agent.move_cancel" | "agent.move_now" | "agent.switch_now" | "agent.unstall" | "agent.force_start" | "agent.retire" | "agent.rename" | "agent.create" | "session.start" | "session.stop" | "session.restart" | "session.compact" | "session.park" | "agent.job.stop" | "agent.jobs.stop" | "agent.server.stop" | "session.interrupt" | "prompt.answer" | "input.take" | "input.release" | "say" | "access.grant" | "access.rule_remove" | "sandbox.always_remove" | "agent.context.set" | "agent.memory.remove"]: { kind: WriteKind; label: string } | false } = {
   "agent.move": {"kind": "decided", "label": "move"},
   "agent.move_cancel": {"kind": "decided", "label": "cancel move"},
   "agent.move_now": {"kind": "decided", "label": "move now"},
@@ -990,6 +1016,7 @@ export const AGENTS_APP_WRITES: { [K in "agent.move" | "agent.move_cancel" | "ag
   "say": false,
   "access.grant": {"kind": "decided", "label": "allow access"},
   "access.rule_remove": {"kind": "authored", "label": "remove always-allowed rule"},
+  "sandbox.always_remove": {"kind": "authored", "label": "remove always-allowed sandbox entry"},
   "agent.context.set": {"kind": "decided", "label": "change an agent's role or standing context"},
   "agent.memory.remove": {"kind": "authored", "label": "remove a memory note"},
 };

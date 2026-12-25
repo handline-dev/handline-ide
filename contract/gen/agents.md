@@ -40,6 +40,8 @@ A method marked write takes a required `request_id`. Framing, roles, errors and 
 | `access.grant` | owner | yes | `agent`, `path`, `scope`, `request_id` | `Accepted & {grant, applies_from}` | `refused`, `not_found`, `bad_request` | role | decided: allow access |
 | `access.list` | owner |  | `agent` | `{grants, rules}` | `refused`, `not_found` | role | `access` by agent, fed by agents |
 | `access.rule_remove` | owner | yes | `agent`, `rule`, `request_id` | `Accepted & {removed, applies_from}` | `refused`, `not_found`, `bad_request` | role | authored: remove always-allowed rule |
+| `sandbox.always` | member |  | `workspace` | `{entries}` | `not_found`, `bad_request` |  | `sandbox-always` by workspace, fed by agents |
+| `sandbox.always_remove` | owner | yes | `workspace`, `kind`, `value`, `request_id` | `Accepted & {removed}` | `refused`, `not_found`, `bad_request` | role | authored: remove always-allowed sandbox entry |
 | `agent.context` | member |  | `agent` | `{agent, role, base}` | `not_found` |  | not cached |
 | `agent.context.set` | owner | yes | `agent`, `role?`, `base?`, `request_id` | `Accepted` | `not_found`, `bad_request` |  | decided: change an agent's role or standing context |
 | `agent.memory` | owner |  | `agent` | `{agent, notes}` | `not_found` |  | not cached |
@@ -185,6 +187,14 @@ The paths the founder granted an agent, and the tool rules they always allow it,
 ### `access.rule_remove`
 
 The founder takes back a tool rule they always allow an agent. See x-access. A rule never kept is accepted with removed false, so a retried tap is no error. An empty rule is bad_request, field rule; an unknown agent is not_found, what agent. An agent or member caller is refused, gate role. Emits access.changed.
+
+### `sandbox.always`
+
+What a person answered Always allow for in a sandbox ask (hl propose sandbox), newest first: every agent of the workspace may do it, as its sessions start. Kept in the protected store, which no agent can write. An unknown workspace is not_found, what workspace. A session that started with an entry keeps it until the agent's next fresh session after the entry is removed.
+
+### `sandbox.always_remove`
+
+A person takes an entry off a workspace's always list: the next sandbox ask for it is asked again. An entry not on the list is accepted with removed false, so a retried tap is no error. An unknown workspace is not_found, what workspace. An agent or member caller is refused, gate role. Emits sandbox.always_changed on the agents topic when the list changed.
 
 ### `agent.context`
 

@@ -24,6 +24,7 @@ import { accountValue } from '#src/account-values.ts';
 import type { FakeRequests } from '#src/requests.ts';
 import type { FakeSchedules } from '#src/schedules.ts';
 import { screenCall, type FakeCaptures } from '#src/screen.ts';
+import type { FakeSandboxAlways } from '#src/sandbox-always.ts';
 import { checkConfig, regKnows, settingsRegCall } from '#src/settingsreg.ts';
 import { isAgentField, refuseAgentSetting, setAgentField } from '#src/settings.ts';
 import { keeperOf } from '#src/tempview.ts';
@@ -62,6 +63,7 @@ export interface ModuleHost extends Pick<CoreHost, 'conns' | 'people'> {
   readonly schedules: FakeSchedules;
   readonly screens: FakeScreens;
   readonly captures: FakeCaptures;
+  readonly sandboxAlways: FakeSandboxAlways;
   readonly webTabs: FakeWebTabs;
   readonly docs: FakeDocs;
   readonly requests: FakeRequests;
@@ -298,6 +300,7 @@ const AREAS: Area[] = [
   ({ d, c, method, p }) => (d.docs.owns(method) ? { value: d.docs.call(method, p, c) } : null),
   ({ d, method }) => screenCall(method, d.iso()),
   ({ d, method, p, ok }) => (d.captures.owns(method) ? { value: d.captures.call(method, p, ok) } : null),
+  ({ d, method, p, ok }) => (d.sandboxAlways.owns(method) ? { value: d.sandboxAlways.call(method, p, ok) } : null),
   ({ d, c, method, p }) => {
     // An owner's always on a capture prompt keeps its app; the answer itself is the session's (handlers.ts).
     if (method === 'prompt.answer') d.captures.answered(d.sessions.get(String(p.agent))?.prompt, p, c.role);

@@ -246,7 +246,7 @@ func (e *Env) secretSaveMethod(c *rpc.Conn, params map[string]any) (any, error) 
 		return nil, err
 	}
 	const tellProposer = true
-	done, said, err := e.decide(prop.id(), "approved", c.Caller, "", subject, nil, nil, tellProposer)
+	done, said, err := e.decide(prop.id(), "approved", c.Caller, "", subject, nil, nil, "", tellProposer)
 	if err != nil || !done {
 		if uerr := undo(); uerr != nil {
 			e.logf("proposal %s: the values of %s could not all be put back: %v", prop.id(), strings.Join(slices.Sorted(maps.Keys(given)), ", "), uerr)

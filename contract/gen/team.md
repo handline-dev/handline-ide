@@ -33,7 +33,7 @@ A method marked write takes a required `request_id`. Framing, roles, errors and 
 | `workspace.rules` | agent |  | `workspace?`, `agent?` | `{rules, text_bytes, limit_bytes}` | `not_found`, `bad_request` |  | not cached |
 | `team.get` | agent |  | none | `{agents, people, workspaces}` |  |  | `team`, snapshot |
 | `proposal.list` | agent |  | `state?` | `{proposals} & ReadCursor` | `bad_request` |  | `proposals`, fed by proposals |
-| `proposal.decide` | owner | yes | `proposal`, `decision`, `note?`, `images?`, `subject?`, `worktrees?`, `hang_place?`, `request_id` | `Accepted` | `refused`, `not_found`, `bad_request` | proposal_changed, settled | decided: decide |
+| `proposal.decide` | owner | yes | `proposal`, `decision`, `note?`, `images?`, `subject?`, `worktrees?`, `grant?`, `hang_place?`, `request_id` | `Accepted` | `refused`, `not_found`, `bad_request` | proposal_changed, settled | decided: decide |
 | `proposal.apply_now` | owner | yes | `proposal`, `request_id` | `Accepted` | `refused`, `not_found` | settled | decided: apply now |
 | `proposal.stop` | owner | yes | `proposal`, `request_id` | `Accepted` | `refused`, `not_found` | settled | decided: stop |
 | `teams.change` | agent | yes | `workspace`, `op`, `said?`, `request_id` | `{change, said, team}` | `bad_request`, `not_found`, `refused` |  | authored: change the teams |
@@ -43,7 +43,7 @@ A method marked write takes a required `request_id`. Framing, roles, errors and 
 
 ### `proposal.propose`
 
-Propose a roster change; the founder decides (hl propose add, retire, rename, workspace (kind team), settings, context, schedule, sandbox (one entry the founder's approve adds to the agent's sandbox_allow, keeping the rest; never in a bundle), rules (kept rules of a workspace or the machine default; never in a bundle); sandbox and rules draft kind settings, applied as any settings proposal is, run (a shell command the founder's approve runs in a terminal window; at most 5 open per agent, the sixth refused), secret (names of secrets the asking agent lacks, for itself or its workspace; the owner answers with the values through proposal.secret_save, never in the proposal; never in a bundle), and bundle (kind bundle): args.changes lists several changes decided once and applied together or not at all).
+Propose a roster change; the founder decides (hl propose add, retire, rename, workspace (kind team), settings, context, schedule, sandbox (one entry the founder's approve allows once for the agent's next session, or always for its whole workspace (proposal.decide grant); never in a bundle), rules (kept rules of a workspace or the machine default; never in a bundle); sandbox and rules draft kind settings, applied as any settings proposal is, run (a shell command the founder's approve runs in a terminal window; at most 5 open per agent, the sixth refused), secret (names of secrets the asking agent lacks, for itself or its workspace; the owner answers with the values through proposal.secret_save, never in the proposal; never in a bundle), and bundle (kind bundle): args.changes lists several changes decided once and applied together or not at all).
 
 ### `proposal.withdraw`
 

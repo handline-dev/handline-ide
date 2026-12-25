@@ -132,6 +132,29 @@
       "type": "integer",
       "description": "The task its asking agent was doing when it asked, on any kind; task.get's timeline shows a run proposal there as a run row. Absent when the agent was doing none, or the founder asked."
      },
+     "sandbox": {
+      "type": "object",
+      "description": "Set on a sandbox ask (`hl propose sandbox`): the one entry it asks for. Its approve names a `grant` (once or always); nothing else does. Absent on every other proposal. Text from an agent; draw as text.",
+      "properties": {
+       "kind": {
+        "type": "string",
+        "enum": [
+         "host",
+         "command",
+         "write",
+         "cert"
+        ]
+       },
+       "value": {
+        "type": "string",
+        "description": "Empty for cert."
+       }
+      },
+      "required": [
+       "kind",
+       "value"
+      ]
+     },
      "asked": {
       "type": "object",
       "description": "The fields the proposal asks for (vendor, model, effort, team, repo, to, then each `set <key>`). Every value is text from an agent (same rule as `reason`); optional, and a key it did not ask for is absent. Absent for kind bundle: its `diff` carries the changes. members, repos, relation, response and context texts are in `diff` only.",
@@ -581,7 +604,7 @@
       "additionalProperties": {
        "type": "string"
       },
-      "description": "settings: setting keys as settings.list names them, each value as text, at the scope of agent, workspace, device or account (none: the cluster); a key no setting has whose name a secret could have is refused, pointing to hl propose secret. context: whole new texts keyed `role`, `base` or `rules`; empty text or control characters other than tab and newline is bad_request. sandbox: `kind` (host, command, write or cert) and `value` (empty for cert), checked as setting.set checks an entry of sandbox_allow; one the agent has already is bad_request. rules: kept rule keys, each value as text (a list with commas, true or false), empty to put it back to the wider scope's; what setting.set would refuse is refused. rules and sandbox draft a settings proposal: rules at the workspace (the machine default at the cluster), sandbox the one entry its Allow adds to the asking agent's sandbox_allow (a temp's or a person's seat's at its agent), keeping the rest."
+      "description": "settings: setting keys as settings.list names them, each value as text, at the scope of agent, workspace, device or account (none: the cluster); a key no setting has whose name a secret could have is refused, pointing to hl propose secret. context: whole new texts keyed `role`, `base` or `rules`; empty text or control characters other than tab and newline is bad_request. sandbox: `kind` (host, command, write or cert) and `value` (empty for cert), checked as setting.set checks an entry of sandbox_allow; one the agent has already is bad_request. rules: kept rule keys, each value as text (a list with commas, true or false), empty to put it back to the wider scope's; what setting.set would refuse is refused. rules and sandbox draft a settings proposal: rules at the workspace (the machine default at the cluster), sandbox the one entry its Allow allows, once for the asking agent's next session or always for its workspace (proposal.decide grant)."
      },
      "resets": {
       "type": "array",
@@ -1237,7 +1260,7 @@
  "methods": [
   {
    "name": "proposal.propose",
-   "summary": "Propose a roster change; the founder decides (hl propose add, retire, rename, workspace (kind team), settings, context, schedule, sandbox (one entry the founder's approve adds to the agent's sandbox_allow, keeping the rest; never in a bundle), rules (kept rules of a workspace or the machine default; never in a bundle); sandbox and rules draft kind settings, applied as any settings proposal is, run (a shell command the founder's approve runs in a terminal window; at most 5 open per agent, the sixth refused), secret (names of secrets the asking agent lacks, for itself or its workspace; the owner answers with the values through proposal.secret_save, never in the proposal; never in a bundle), and bundle (kind bundle): args.changes lists several changes decided once and applied together or not at all).",
+   "summary": "Propose a roster change; the founder decides (hl propose add, retire, rename, workspace (kind team), settings, context, schedule, sandbox (one entry the founder's approve allows once for the agent's next session, or always for its whole workspace (proposal.decide grant); never in a bundle), rules (kept rules of a workspace or the machine default; never in a bundle); sandbox and rules draft kind settings, applied as any settings proposal is, run (a shell command the founder's approve runs in a terminal window; at most 5 open per agent, the sixth refused), secret (names of secrets the asking agent lacks, for itself or its workspace; the owner answers with the values through proposal.secret_save, never in the proposal; never in a bundle), and bundle (kind bundle): args.changes lists several changes decided once and applied together or not at all).",
    "paramStructure": "by-name",
    "params": [
     {
@@ -3195,6 +3218,18 @@
       }
      },
      "description": "The founder's answer for a retire step whose worktree holds work (its change's `worktree`), keyed by the change's `agent`: save or force. A step not named goes as save. Naming no retire step of the proposal is bad_request. Kept with the decision, where no agent can write it; a value in the proposal file is not read."
+    },
+    {
+     "name": "grant",
+     "required": false,
+     "schema": {
+      "type": "string",
+      "enum": [
+       "once",
+       "always"
+      ]
+     },
+     "description": "Required for the approve of a sandbox ask (a proposal whose `sandbox` is set), and refused anywhere else. once: the asking agent's next fresh session, and the resumes of it, may do it; a session after that asks again. always: every agent of the asking agent's workspace may do it from its next session, until a person takes it off (sandbox.always_remove). The asking agent starts again at its next idle moment to take it. Not for a reject: a deny names no grant."
     },
     {
      "name": "hang_place",

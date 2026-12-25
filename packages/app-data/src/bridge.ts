@@ -95,6 +95,7 @@ const rules: Record<string, Rule> = {
   // Every agent's: a temp's sessions start with the rules of the agent it was hired from, and the event names one of them.
   'access.changed': ({ qc, d }) => reread(qc, { queryKey: qk.resource(d, 'access.list') }),
   'screen.always_changed': ({ qc, d }) => reread(qc, { queryKey: qk.resource(d, 'screen.always') }),
+  'sandbox.always_changed': ({ qc, d }) => reread(qc, { queryKey: qk.resource(d, 'sandbox.always') }),
   // Each cached list takes the task in place, out or in by its own filter; only a list the patch cannot judge is read again.
   'task.changed': ({ qc, d }, e) => {
     const t = data<Task>(e);

@@ -19,6 +19,8 @@ export interface Host {
   /** Hangs what an allowed hang proposal asked for in its office: why it cannot, or null. */
   hang(p: Proposal, place?: HangPlace): string | null;
   previewHang(p: Proposal): Proposal;
+  /** Puts what a sandbox ask asked for on the list of the workspace its agent is in. */
+  keepSandboxAlways(agent: string, entry: NonNullable<Proposal['sandbox']>): void;
   /** The tasks, and the turn a run proposal on one is, which its answer takes off. */
   tasks: TaskCounter & Pick<FakeTasks, 'endRunTurn'>;
   sessions(): Map<string, Session>;

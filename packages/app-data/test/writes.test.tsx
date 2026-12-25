@@ -99,6 +99,7 @@ const workspaceSeed: [Key, unknown][] = [
 const teamSeed: [Key, unknown][] = [...workspaceSeed, [qk.agents(D), { agents: [{ key: 'a', workspace: 'w1' }] }]];
 
 /** [method, params, the cache it starts from, whether the cache must differ at once]. A verb the daemon decides leaves it as it was. */
+const SB = [...qk.resource(D, 'sandbox.always'), 'w'] as const;
 const AUTHORED: [string, object, [Key, unknown][], boolean][] = [
   ['chat.send', { agent: 'a', body: 'hello' }, chatSeed, true],
   ['task.new', { owner: 'a', title: 'new', body: '', time_box: '1h' }, taskSeed, true],
@@ -185,6 +186,7 @@ const AUTHORED: [string, object, [Key, unknown][], boolean][] = [
   ['lesson.remove', { id: 1 }, [[qk.lessons(D, 'a'), { items: [{ id: 1 }, { id: 2 }] }]], true],
   ['agent.memory.remove', { agent: 'a', name: 'x.md' }, [[qk.memory(D, 'a'), { notes: [{ file: 'x.md' }] }]], true],
   ['screen.always_remove', { bundle: 'com.a' }, [[qk.resource(D, 'screen.always'), { apps: [{ bundle: 'com.a' }] }]], true],
+  ['sandbox.always_remove', { workspace: 'w', kind: 'cert', value: '' }, [[SB, { entries: [{ kind: 'cert', value: '' }] }]], true],
   [
     'warning.dismiss',
     { id: 'disk' },

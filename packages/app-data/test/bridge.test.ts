@@ -119,6 +119,14 @@ describe('agents', () => {
   });
 });
 
+describe('sandbox always list', () => {
+  it('sandbox.always_changed reads the always-allowed sandbox entries again', () => {
+    qc.setQueryData(keyOf(D, 'sandbox.always', { workspace: 'w1' }), { entries: [] });
+    apply('sandbox.always_changed', {});
+    expect(stale(keyOf(D, 'sandbox.always', { workspace: 'w1' }))).toBe(true);
+  });
+});
+
 describe('tasks and inbox', () => {
   const task = (id: number, state = 'queued') => ({ id, title: `t${id}`, state });
   const ids = (key: readonly unknown[]) => qc.getQueryData<{ items: { id: number }[] }>(key as never)!.items.map((t) => t.id);

@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/kit/actor"
 	"github.com/handline/handline/go/kit/paths"
 	"github.com/handline/handline/go/kit/textsafe"
 	"github.com/handline/handline/go/protocol/rpc"
@@ -19,6 +20,7 @@ type Emit func(topic, typ string, data map[string]any) error
 // Register adds access.grant, access.list and access.rule_remove. live gives the agent's running session a folder at once and says whether it
 // did (nil never does); a grant it did not give applies from the next session.
 func Register(srv *rpc.Server, home string, emit Emit, live func(agent, dir string) bool) {
+	registerSandbox(srv, home, emit)
 	srv.Register("access.grant", rpc.Method{Waits: true, Handler: func(c *rpc.Conn, p map[string]any) (any, error) {
 		agent, path, err := agentPath(home, p)
 		if err != nil {
@@ -177,4 +179,61 @@ func ownRules(q db.Q, home, agent string) ([]Rule, error) {
 		return nil, err
 	}
 	return Rules(home, owner)
+}
+
+// registerSandbox adds sandbox.always and sandbox.always_remove: a workspace's always list of sandbox allowances.
+func registerSandbox(srv *rpc.Server, home string, emit Emit) {
+	srv.Register("sandbox.always", rpc.Method{Read: true, Handler: func(c *rpc.Conn, p map[string]any) (any, error) {
+		ws, err := workspaceNamed(c.Server().DB, p)
+		if err != nil {
+			return nil, err
+		}
+		es, err := SandboxAlways(home, ws)
+		if err != nil {
+			return nil, err
+		}
+		out := make([]map[string]any, len(es))
+		for i, e := range es {
+			out[i] = map[string]any{"kind": e.Kind, "value": e.Value, "since": time.Unix(e.At, 0).UTC().Format(time.RFC3339)}
+		}
+		return map[string]any{"entries": out}, nil
+	}})
+	srv.Register("sandbox.always_remove", rpc.Method{Handler: func(c *rpc.Conn, p map[string]any) (any, error) {
+		ws, err := workspaceNamed(c.Server().DB, p)
+		if err != nil {
+			return nil, err
+		}
+		kind, _ := p["kind"].(string)
+		value, _ := p["value"].(string)
+		if kind == "" {
+			return nil, rpc.BadRequestError("kind is the entry's kind as sandbox.always gives it", "kind", rpc.InvalidParams)
+		}
+		removed := false
+		out, err := c.Effect(func(*sql.Tx) (map[string]any, error) {
+			removed, err = RemoveSandboxAlways(home, ws, kind, value)
+			return map[string]any{"accepted": true, "removed": removed}, err
+		})
+		if err == nil && removed && emit != nil {
+			err = emit("agents", "sandbox.always_changed", map[string]any{"workspace": ws})
+		}
+		return out, err
+	}})
+}
+
+// workspaceNamed is the key of the workspace p's workspace param names, a key or a name.
+func workspaceNamed(q db.Q, p map[string]any) (string, error) {
+	name, _ := p["workspace"].(string)
+	if kind, _, ok := actor.Parse(name); ok && kind == actor.Workspace {
+		return name, nil
+	}
+	key, err := paths.WorkspaceKeyIn(q, name)
+	if err != nil {
+		return "", err
+	}
+	if key == "" {
+		e := rpc.NotFoundError("no such workspace: " + name)
+		e.Data = map[string]any{"what": "workspace", "name": name}
+		return "", e
+	}
+	return key, nil
 }

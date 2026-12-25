@@ -2,7 +2,6 @@ package proposalwrites
 
 import (
 	"strings"
-	"time"
 
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/internal/settingsreg"
@@ -73,10 +72,4 @@ func (e *Env) sandboxAsSettings(by string, args map[string]any) (map[string]any,
 		return nil, nil, why, nil
 	}
 	return map[string]any{settingsreg.Agent: target}, &team.SandboxEntry{Kind: sets["kind"], Value: sets["value"]}, "", nil
-}
-
-// withEntry is the sandbox_allow list text with entry added on the day of the Allow, and whether it was not there yet.
-func withEntry(list any, entry team.SandboxEntry) (string, bool) {
-	text, _ := list.(string)
-	return team.WithSandboxEntry(text, entry.Kind, entry.Value, time.Now())
 }

@@ -79,6 +79,8 @@ var askVerbs = []askVerb{
 		form: `<agent> "<rule>" (the rule as the agent's access list gives it)`, example: `hl access remove-rule ui "Bash(git push:*)"`},
 	{noun: "screen", verb: "stop-allowing", method: "screen.always_remove", pos: []string{"bundle"},
 		form: "<app bundle id>", example: "hl screen stop-allowing com.apple.finder"},
+	{noun: "sandbox", verb: "stop-allowing", method: "sandbox.always_remove", pos: []string{"workspace", "kind", "value"},
+		form: `<workspace w<n>> <host|command|write|cert> "<value>" ("" for cert)`, example: "hl sandbox stop-allowing w3 host pypi.org"},
 	{noun: "agent", verb: "forget", method: "agent.memory.remove", pos: []string{"agent", "name"},
 		form: "<agent> <note name or file>", example: "hl agent forget ui old-layout-note"},
 	{noun: "lesson", verb: "remove", method: "lesson.remove", pos: []string{"id"}, conv: map[string]func(string) (any, bool){"id": integerParam},

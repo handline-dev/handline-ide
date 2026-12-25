@@ -71,6 +71,8 @@ type Env struct {
 	// Turns puts the owner's turn a run proposal on its agent's task is, and takes it off with the proposal's answer; nil leaves every
 	// run proposal its own ask.
 	Turns RunTurner
+	// Emit puts an event on a topic (the agents topic's sandbox.always_changed); nil emits nothing.
+	Emit func(topic, typ string, data map[string]any) error
 	// srv runs a settings proposal's setting.set calls as the founder (Register sets it).
 	srv *rpc.Server
 }
@@ -114,7 +116,7 @@ const decisionsNS = "proposal-decisions"
 
 // recordDecision keeps the founder's answer where no agent can write it; `call` is "approved" or "rejected" and subject what it was decided
 // on. worktrees is their answer, save or force, for each retire step's agent whose worktree holds work (answered reads it).
-func (e *Env) recordDecision(pid, call, subject string, worktrees map[string]string, hangPlace map[string]any) error {
+func (e *Env) recordDecision(pid, call, subject string, worktrees map[string]string, hangPlace map[string]any, grant string) error {
 	m := map[string]any{"task": 0, "call": call, "subject": subject, "at": time.Now().Unix()}
 	if len(worktrees) > 0 {
 		said := map[string]any{}
@@ -125,6 +127,9 @@ func (e *Env) recordDecision(pid, call, subject string, worktrees map[string]str
 	}
 	if hangPlace != nil {
 		m["hang_place"] = hangPlace
+	}
+	if grant != "" {
+		m["grant"] = grant
 	}
 	const sortKeys, ascii = true, true
 	return protected.New(e.Home).Put(decisionsNS, pid, jsontext.Spaced(m, sortKeys, ascii))
@@ -373,11 +378,23 @@ func (e *Env) withdrawMethod(c *rpc.Conn, params map[string]any) (any, error) {
 	})
 }
 
+// recipientOnly is why who may not decide prop, for a proposal only one person answers: a review of someone's preferences, or a person's
+// own account placement.
+func recipientOnly(prop *Prop, who rpc.Caller) string {
+	switch {
+	case prop.kind() == rulesfold.ReviewKind && prop.str("agent") != who.Actor():
+		return "only the owner whose preferences are changing can decide"
+	case prop.kind() == "settings" && prop.str("scope") == settingsreg.Person && prop.str("name") != who.Actor():
+		return "a person's account_split is theirs alone: only they can answer it"
+	}
+	return ""
+}
+
 // decide is the founder's decision on a proposal: call is "approved" or "rejected", worktrees their answer per retire step (answered). An
 // approve is applied now and the proposer told the outcome; a reject is recorded and told. The decision is recorded in the protected store,
 // where no agent can write it, and apply acts on that record alone. An approve needs the card's digest the founder read, so an edit made
 // after it was shown is never approved unseen.
-func (e *Env) decide(pid, call string, who rpc.Caller, note, subject string, worktrees map[string]string, hangPlace map[string]any, tell bool) (bool, string, error) {
+func (e *Env) decide(pid, call string, who rpc.Caller, note, subject string, worktrees map[string]string, hangPlace map[string]any, grant string, tell bool) (bool, string, error) {
 	if call != "approved" && call != "rejected" {
 		return false, "decide `approved` or `rejected`", nil
 	}
@@ -417,13 +434,9 @@ func (e *Env) decide(pid, call string, who rpc.Caller, note, subject string, wor
 		finish("ROLLBACK")
 		return false, fmt.Sprintf("proposal %s is already %s", pid, st), nil
 	}
-	if prop.kind() == rulesfold.ReviewKind && prop.str("agent") != who.Actor() {
+	if why := recipientOnly(prop, who); why != "" {
 		finish("ROLLBACK")
-		return false, "only the owner whose preferences are changing can decide", nil
-	}
-	if prop.kind() == "settings" && prop.str("scope") == settingsreg.Person && prop.str("name") != who.Actor() {
-		finish("ROLLBACK")
-		return false, "a person's account_split is theirs alone: only they can answer it", nil
+		return false, why, nil
 	}
 	if call == "approved" && subject != prop.subject() {
 		finish("ROLLBACK")
@@ -436,7 +449,7 @@ func (e *Env) decide(pid, call string, who rpc.Caller, note, subject string, wor
 		}
 		return false, fmt.Sprintf("the command of proposal %s was started already: it runs once; propose it again to run it again", pid), nil
 	}
-	if err := e.recordDecision(pid, call, prop.subject(), worktrees, hangPlace); err != nil {
+	if err := e.recordDecision(pid, call, prop.subject(), worktrees, hangPlace, grant); err != nil {
 		finish("ROLLBACK")
 		return false, err.Error(), nil
 	}
@@ -585,7 +598,7 @@ func (e *Env) record(prop *Prop, ok bool, said, note string, tell bool) (bool, s
 	prop.pop("apply_now_esc")
 	if !ok {
 		// The approval goes with the refusal: only the founder's next Allow applies it.
-		if err := e.recordDecision(pid, "refused", prop.subject(), nil, nil); err != nil {
+		if err := e.recordDecision(pid, "refused", prop.subject(), nil, nil, ""); err != nil {
 			return false, "", err
 		}
 		prop.set("state", "proposed")
@@ -714,6 +727,10 @@ func (e *Env) decideMethod(c *rpc.Conn, params map[string]any) (any, error) {
 	if err != nil {
 		return nil, err
 	}
+	grant, err := checkedGrant(params["grant"], decision, prop)
+	if err != nil {
+		return nil, err
+	}
 	call := "rejected"
 	if decision == "approve" {
 		call = "approved"
@@ -724,7 +741,7 @@ func (e *Env) decideMethod(c *rpc.Conn, params map[string]any) (any, error) {
 	got, stop := e.await(prop.id())
 	defer stop()
 	const tellProposer = true
-	done, said, err := e.decide(prop.id(), call, c.Caller, note, subject, worktrees, hangPlace, tellProposer)
+	done, said, err := e.decide(prop.id(), call, c.Caller, note, subject, worktrees, hangPlace, grant, tellProposer)
 	if err != nil {
 		return nil, err
 	}

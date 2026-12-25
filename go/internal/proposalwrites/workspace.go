@@ -283,7 +283,7 @@ func (e *Env) workspaceDelete(c *rpc.Conn, params map[string]any) (any, error) {
 	if len(running) > 0 {
 		// Held as the founder's approved change, as agent.retire holds one: SweepHeld closes each session at its prompt and deletes the
 		// workspace once none runs.
-		if err := e.recordDecision(prop.id(), "approved", prop.subject(), answerAll(w.agents, choice), nil); err != nil {
+		if err := e.recordDecision(prop.id(), "approved", prop.subject(), answerAll(w.agents, choice), nil, ""); err != nil {
 			return nil, err
 		}
 		got, done := e.await(prop.id())

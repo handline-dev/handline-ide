@@ -64,6 +64,12 @@ export type Proposal = {
   comment?: number;
   /** The task its asking agent was doing when it asked, on any kind; task.get's timeline shows a run proposal there as a run row. Absent when the agent was doing none, or the founder asked. */
   task?: number;
+  /** Set on a sandbox ask (`hl propose sandbox`): the one entry it asks for. Its approve names a `grant` (once or always); nothing else does. Absent on every other proposal. Text from an agent; draw as text. */
+  sandbox?: {
+    kind: "host" | "command" | "write" | "cert";
+    /** Empty for cert. */
+    value: string;
+  };
   /** The fields the proposal asks for (vendor, model, effort, team, repo, to, then each `set <key>`). Every value is text from an agent (same rule as `reason`); optional, and a key it did not ask for is absent. Absent for kind bundle: its `diff` carries the changes. members, repos, relation, response and context texts are in `diff` only. */
   asked?: {
     vendor?: string;
@@ -240,7 +246,7 @@ export type ProposalArgs = {
   members?: string[];
   /** team: repo by member. */
   repos?: { [key: string]: string };
-  /** settings: setting keys as settings.list names them, each value as text, at the scope of agent, workspace, device or account (none: the cluster); a key no setting has whose name a secret could have is refused, pointing to hl propose secret. context: whole new texts keyed `role`, `base` or `rules`; empty text or control characters other than tab and newline is bad_request. sandbox: `kind` (host, command, write or cert) and `value` (empty for cert), checked as setting.set checks an entry of sandbox_allow; one the agent has already is bad_request. rules: kept rule keys, each value as text (a list with commas, true or false), empty to put it back to the wider scope's; what setting.set would refuse is refused. rules and sandbox draft a settings proposal: rules at the workspace (the machine default at the cluster), sandbox the one entry its Allow adds to the asking agent's sandbox_allow (a temp's or a person's seat's at its agent), keeping the rest. */
+  /** settings: setting keys as settings.list names them, each value as text, at the scope of agent, workspace, device or account (none: the cluster); a key no setting has whose name a secret could have is refused, pointing to hl propose secret. context: whole new texts keyed `role`, `base` or `rules`; empty text or control characters other than tab and newline is bad_request. sandbox: `kind` (host, command, write or cert) and `value` (empty for cert), checked as setting.set checks an entry of sandbox_allow; one the agent has already is bad_request. rules: kept rule keys, each value as text (a list with commas, true or false), empty to put it back to the wider scope's; what setting.set would refuse is refused. rules and sandbox draft a settings proposal: rules at the workspace (the machine default at the cluster), sandbox the one entry its Allow allows, once for the asking agent's next session or always for its workspace (proposal.decide grant). */
   sets?: { [key: string]: string };
   /** settings: keys to put back to their default at the scope, so the wider scope's value applies; the card shows the default each falls back to. A key in sets too, one with no default (repo, cluster_name) or one at its default already is refused. */
   resets?: string[];
@@ -724,6 +730,7 @@ export interface TeamMethods {
   images?: AttachmentId[];
   subject?: string;
   worktrees?: { [key: string]: "save" | "force" };
+  grant?: "once" | "always";
   hang_place?: HangPlace;
   request_id: RequestId;
 }; result: Accepted };

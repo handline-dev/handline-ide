@@ -260,6 +260,9 @@ func (e *Env) applySettings(prop *Prop, founder rpc.Caller) (bool, string, error
 	if e.srv == nil {
 		return false, "this daemon sets no settings by a proposal", nil
 	}
+	if isSandboxAsk(prop) {
+		return e.applySandbox(prop)
+	}
 	scope, name := prop.str("scope"), prop.str("name")
 	target, err := e.Settings.Target(scope, name)
 	var nf *settingsreg.NotFound
@@ -348,21 +351,6 @@ func (e *Env) settingCalls(prop *Prop, scope, target string) ([]map[string]any, 
 		}
 		calls = append(calls, map[string]any{"key": k, "reset": true})
 	}
-	if prop.has(addSandbox) {
-		kind, value, _ := strings.Cut(prop.str(addSandbox), " ")
-		entry := team.SandboxEntry{Kind: kind, Value: value}
-		if why := team.SandboxEntryProblem(kind, value); why != "" || scope != settingsreg.Agent {
-			return nil, stale("sandbox_allow"), nil
-		}
-		d, _ := settingsreg.Lookup("sandbox_allow")
-		cur, err := e.Settings.Current(d, scope, target)
-		if err != nil {
-			return nil, "", err
-		}
-		if next, added := withEntry(cur.Value, entry); added {
-			calls = append(calls, map[string]any{"key": "sandbox_allow", "value": next})
-		}
-	}
 	return calls, "", nil
 }
 
@@ -391,9 +379,6 @@ func (e *Env) byProposer(prop *Prop, scope, target string) error {
 	keys := sortedKeys(prop.resets())
 	for _, kv := range prop.setPairs() {
 		keys = append(keys, kv[0])
-	}
-	if prop.has(addSandbox) {
-		keys = append(keys, "sandbox_allow")
 	}
 	for _, k := range keys {
 		if err := settingsreg.Record(tx, scope, target, k, by, now); err != nil {

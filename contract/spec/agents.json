@@ -4393,6 +4393,167 @@
    "description": "See x-access. A rule never kept is accepted with removed false, so a retried tap is no error. An empty rule is bad_request, field rule; an unknown agent is not_found, what agent. An agent or member caller is refused, gate role. Emits access.changed."
   },
   {
+   "name": "sandbox.always",
+   "summary": "What a person answered Always allow for in a sandbox ask (hl propose sandbox), newest first: every agent of the workspace may do it, as its sessions start. Kept in the protected store, which no agent can write.",
+   "paramStructure": "by-name",
+   "params": [
+    {
+     "name": "workspace",
+     "required": true,
+     "schema": {
+      "type": "string",
+      "description": "The workspace's key (w3) or name."
+     }
+    }
+   ],
+   "result": {
+    "name": "result",
+    "schema": {
+     "type": "object",
+     "properties": {
+      "entries": {
+       "type": "array",
+       "items": {
+        "type": "object",
+        "properties": {
+         "kind": {
+          "type": "string",
+          "enum": [
+           "host",
+           "command",
+           "write",
+           "cert"
+          ],
+          "description": "host: a host it may reach; command: a command that runs outside the sandbox; write: a folder it may write; cert: the macOS certificate check Go-built tools need (no value)."
+         },
+         "value": {
+          "type": "string",
+          "description": "The host, command or folder; empty for cert. Text from an agent's ask; draw as text."
+         },
+         "since": {
+          "$ref": "#/components/schemas/Timestamp"
+         }
+        },
+        "required": [
+         "kind",
+         "value",
+         "since"
+        ]
+       }
+      }
+     },
+     "required": [
+      "entries"
+     ]
+    }
+   },
+   "x-role": "member",
+   "x-write": false,
+   "x-app-cache": {
+    "resource": "sandbox-always",
+    "id": "workspace",
+    "feed": "agents"
+   },
+   "x-since": 1,
+   "errors": [
+    {
+     "$ref": "#/components/errors/not_found"
+    },
+    {
+     "$ref": "#/components/errors/bad_request"
+    }
+   ],
+   "description": "An unknown workspace is not_found, what workspace. A session that started with an entry keeps it until the agent's next fresh session after the entry is removed."
+  },
+  {
+   "name": "sandbox.always_remove",
+   "summary": "A person takes an entry off a workspace's always list: the next sandbox ask for it is asked again.",
+   "paramStructure": "by-name",
+   "params": [
+    {
+     "name": "workspace",
+     "required": true,
+     "schema": {
+      "type": "string",
+      "description": "The workspace's key (w3) or name."
+     }
+    },
+    {
+     "name": "kind",
+     "required": true,
+     "schema": {
+      "type": "string",
+      "enum": [
+       "host",
+       "command",
+       "write",
+       "cert"
+      ]
+     }
+    },
+    {
+     "name": "value",
+     "required": true,
+     "schema": {
+      "type": "string",
+      "description": "The entry's value as sandbox.always gives it; empty for cert."
+     }
+    },
+    {
+     "name": "request_id",
+     "required": true,
+     "schema": {
+      "$ref": "#/components/schemas/RequestId"
+     }
+    }
+   ],
+   "result": {
+    "name": "result",
+    "schema": {
+     "allOf": [
+      {
+       "$ref": "#/components/schemas/Accepted"
+      },
+      {
+       "type": "object",
+       "properties": {
+        "removed": {
+         "type": "boolean",
+         "description": "false when the list had no such entry."
+        }
+       },
+       "required": [
+        "removed"
+       ]
+      }
+     ]
+    }
+   },
+   "x-role": "owner",
+   "x-write": true,
+   "x-asks": "Stop always allowing {kind} {value} in workspace {workspace}",
+   "x-app-write": {
+    "kind": "authored",
+    "label": "remove always-allowed sandbox entry"
+   },
+   "x-since": 1,
+   "errors": [
+    {
+     "$ref": "#/components/errors/refused"
+    },
+    {
+     "$ref": "#/components/errors/not_found"
+    },
+    {
+     "$ref": "#/components/errors/bad_request"
+    }
+   ],
+   "x-gates": [
+    "role"
+   ],
+   "description": "An entry not on the list is accepted with removed false, so a retried tap is no error. An unknown workspace is not_found, what workspace. An agent or member caller is refused, gate role. Emits sandbox.always_changed on the agents topic when the list changed."
+  },
+  {
    "name": "agent.context",
    "summary": "An agent's role and standing context as its launch carries them: the version of each in force, with who wrote it and when. A temp's are the agent's it was hired from.",
    "paramStructure": "by-name",

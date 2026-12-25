@@ -419,7 +419,7 @@ func (e *Env) raisedAs(c *rpc.Conn, prop *Prop, said string, approver *rpc.Calle
 		// The founder's own change is applied at once: the gate stops an agent changing the roster on its own, and asking the founder to approve
 		// what they just typed is ceremony. It goes through decide, so the approval is on record as any other's; a failed apply stays listed.
 		const tellProposer = false
-		done, applied, err := e.decide(prop.id(), "approved", who, "", prop.subject(), nil, nil, tellProposer)
+		done, applied, err := e.decide(prop.id(), "approved", who, "", prop.subject(), nil, nil, "", tellProposer)
 		if err != nil {
 			return nil, err
 		}

@@ -1658,6 +1658,10 @@ func (l *Launcher) partsOf(agent string, texts map[string]string, rules []string
 	sandbox := h("")
 	if !l.Roster.SandboxOn(agent, cfg) {
 		sandbox = SandboxOffPart
+	} else if granted, err := l.withSandboxGrants(agent, cfg, resumedSession); err != nil {
+		return nil, err
+	} else if text, own := team.SandboxText(granted), team.SandboxText(cfg); text != own {
+		sandbox = h(text) // what the next fresh session may do beyond the sandbox: a change a person made restarts it to take it
 	}
 	vendor, _, _ := team.Parts(cfg)
 	return map[string]string{

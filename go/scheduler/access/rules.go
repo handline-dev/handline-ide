@@ -41,26 +41,34 @@ func RuleOwner(q db.Q, agent string) (string, error) {
 }
 
 // Rules is the agent's always-allowed rules, newest first.
-func Rules(home, agent string) ([]Rule, error) {
-	v, ok := protected.New(home).Get(rulesNS, agent)
-	if !ok || v == "" {
-		return []Rule{}, nil
-	}
-	var rs []Rule
-	return rs, json.Unmarshal([]byte(v), &rs)
-}
+func Rules(home, agent string) ([]Rule, error) { return readList[Rule](home, rulesNS, agent) }
 
 func saveRules(home, agent string, rs []Rule) error {
-	st := protected.New(home)
-	if len(rs) == 0 {
-		return st.Delete(rulesNS, agent)
+	return writeList(home, rulesNS, agent, rs, func(r Rule) int64 { return r.At })
+}
+
+// readList is the list kept in the protected store under ns and key; empty for none.
+func readList[T any](home, ns, key string) ([]T, error) {
+	v, ok := protected.New(home).Get(ns, key)
+	if !ok || v == "" {
+		return []T{}, nil
 	}
-	sort.SliceStable(rs, func(i, j int) bool { return rs[i].At > rs[j].At })
-	b, err := json.Marshal(rs)
+	var out []T
+	return out, json.Unmarshal([]byte(v), &out)
+}
+
+// writeList keeps list newest first (by at) under ns and key, or drops the entry when it is empty.
+func writeList[T any](home, ns, key string, list []T, at func(T) int64) error {
+	st := protected.New(home)
+	if len(list) == 0 {
+		return st.Delete(ns, key)
+	}
+	sort.SliceStable(list, func(i, j int) bool { return at(list[i]) > at(list[j]) })
+	b, err := json.Marshal(list)
 	if err != nil {
 		return err
 	}
-	return st.Put(rulesNS, agent, string(b))
+	return st.Put(ns, key, string(b))
 }
 
 // rulesMu orders the read and write of a rules entry: an agent and its temps share one, and two answers at once must both stay.

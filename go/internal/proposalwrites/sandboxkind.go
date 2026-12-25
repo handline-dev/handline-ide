@@ -28,15 +28,10 @@ func (e *Env) sandboxAskProblem(agent string, sets map[string]string) string {
 	if err != nil {
 		return err.Error()
 	}
-	if _, added := team.WithSandboxEntry(sandboxText(cfg), kind, value, time.Now()); !added {
+	if _, added := team.WithSandboxEntry(team.SandboxText(cfg), kind, value, time.Now()); !added {
 		return fmt.Sprintf("%s may already %s", addr.Ref(agent), team.SandboxEntry{Kind: kind, Value: value}.Phrase())
 	}
 	return ""
-}
-
-func sandboxText(cfg team.Config) string {
-	v, _ := cfg["sandbox_allow"].(string)
-	return v
 }
 
 // doSandbox adds the asked entry to the agent's list, and for a temp to the list of the agent it was hired from too, which its next
@@ -65,7 +60,7 @@ func (e *Env) doSandbox(p step) (bool, string, error) {
 		if err != nil {
 			return false, "", err
 		}
-		next, added := team.WithSandboxEntry(sandboxText(cfg), v["kind"], v["value"], time.Now())
+		next, added := team.WithSandboxEntry(team.SandboxText(cfg), v["kind"], v["value"], time.Now())
 		if !added {
 			continue
 		}

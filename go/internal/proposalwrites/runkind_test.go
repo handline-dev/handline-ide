@@ -11,11 +11,15 @@ import (
 	"time"
 
 	"github.com/handline/handline/go/agentctl/term"
+	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/internal/cmdruns"
 	"github.com/handline/handline/go/kit/gitrun"
+	"github.com/handline/handline/go/kit/owners"
+	"github.com/handline/handline/go/kit/protected"
 	"github.com/handline/handline/go/kit/sqltext"
 	"github.com/handline/handline/go/protocol/rpc"
+	"github.com/handline/handline/go/scheduler/access"
 )
 
 // fakeRuns opens no window: a start records the run as termchan does, under handle %9; fail makes the next start fail.
@@ -295,15 +299,61 @@ func TestAnAgentAsksForOneSandboxEntryAndTheFounderApprovesIt(t *testing.T) {
 	if strings.Contains(r.settingsText("alice"), "pnpm install") {
 		t.Fatal("written before the founder decided")
 	}
-	if d := r.decide(int64(n), "approve", fmt.Sprint(v["subject"]), "ps-d"); d["result"] == nil {
+	subject := fmt.Sprint(v["subject"])
+	if d := r.call("proposal.decide", fmt.Sprintf(`{"proposal":%d,"decision":"approve","subject":%q,"request_id":"ps-none"}`, int64(n), subject)); d["error"] == nil {
+		t.Fatalf("a sandbox ask was answered with no once or always: %v", d)
+	}
+	if d := r.call("proposal.decide", fmt.Sprintf(`{"proposal":%d,"decision":"approve","grant":"forever","subject":%q,"request_id":"ps-bad"}`, int64(n), subject)); d["error"] == nil {
+		t.Fatalf("a grant that is neither once nor always was taken: %v", d)
+	}
+	if d := r.call("proposal.decide", fmt.Sprintf(`{"proposal":%d,"decision":"approve","grant":"always","subject":%q,"request_id":"ps-d"}`, int64(n), subject)); d["result"] == nil {
 		t.Fatalf("%v", d)
 	}
 	cfg, err := team.NewRoster(r.e.Home).Read("alice")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := team.SandboxAllowText(team.SandboxEntries(cfg)); got != "2026-11-01 cert\n"+time.Now().Format(time.DateOnly)+" command pnpm install" {
-		t.Fatalf("the ask added one and kept the rest: %q", got)
+	if got := team.SandboxAllowText(team.SandboxEntries(cfg)); got != "2026-11-01 cert" {
+		t.Fatalf("an always allows the whole workspace, so the agent's own list stays as it was: %q", got)
+	}
+	ws, err := access.WorkspaceOf(r.e.DB, r.who("alice"))
+	if err != nil || ws == "" {
+		t.Fatalf("%q %v", ws, err)
+	}
+	if es, err := access.SandboxAlways(r.e.Home, ws); err != nil || len(es) != 1 || es[0].Kind != "command" || es[0].Value != "pnpm install" {
+		t.Fatalf("the workspace's always list: %v %v", es, err)
+	}
+	if by, _, _ := db.Meta(r.e.DB, db.SettingsByMeta(r.who("alice"))); by == "" {
+		t.Fatal("the asking agent was not set to start again with it")
+	}
+}
+
+// Allow once keeps the entry for the asking agent's next fresh session only, on no list.
+func TestASandboxAskAllowedOnceIsKeptForOneSessionOnly(t *testing.T) {
+	t.Parallel()
+	r := newRig(t)
+	m := r.callAs("alice", "proposal.propose", `{"kind":"sandbox","args":{"name":"alice","sets":{"kind":"host","value":"pypi.org"}},"why":"a one-off install","request_id":"po-1"}`)
+	n, _ := m["result"].(map[string]any)["proposal"].(float64)
+	subject := fmt.Sprint(r.e.ProposalView(fmt.Sprintf("%08x", int64(n)))["subject"])
+	if d := r.call("proposal.decide", fmt.Sprintf(`{"proposal":%d,"decision":"approve","grant":"once","subject":%q,"request_id":"po-d"}`, int64(n), subject)); d["result"] == nil {
+		t.Fatalf("%v", d)
+	}
+	alice := r.who("alice")
+	ws, _ := access.WorkspaceOf(r.e.DB, alice)
+	if es, _ := access.SandboxAlways(r.e.Home, ws); len(es) != 0 {
+		t.Fatalf("an Allow once reached the always list: %v", es)
+	}
+	if es, err := access.SandboxOnceForLaunch(r.e.DB, alice, fresh); err != nil || len(es) != 1 || es[0].Value != "pypi.org" {
+		t.Fatalf("the next fresh session does not take it: %v %v", es, err)
+	}
+	if _, err := r.e.DB.Exec("INSERT INTO session_starts(agent, ts, session_id, prompt, text, cause, resumed) VALUES(?, 1, 's', '', '', 'wake', 0)", alice); err != nil {
+		t.Fatal(err)
+	}
+	if es, _ := access.SandboxOnceForLaunch(r.e.DB, alice, resumed); len(es) != 1 {
+		t.Fatalf("a resume of the session that took it lost it: %v", es)
+	}
+	if es, _ := access.SandboxOnceForLaunch(r.e.DB, alice, fresh); len(es) != 0 {
+		t.Fatalf("a new fresh session still has it: %v", es)
 	}
 }
 
@@ -572,3 +622,32 @@ func TestAStopOfARunThatEndedIsSettled(t *testing.T) {
 		})
 	}
 }
+
+// An approve that chose neither once nor always (the daemon's own path for an owner's OK on a comment) does not widen the workspace.
+func TestASandboxAskApprovedWithNoChoiceIsNotApplied(t *testing.T) {
+	t.Parallel()
+	r := newRig(t)
+	m := r.callAs("alice", "proposal.propose", `{"kind":"sandbox","args":{"name":"alice","sets":{"kind":"host","value":"pypi.org"}},"why":"x","request_id":"pn-1"}`)
+	n, _ := m["result"].(map[string]any)["proposal"].(float64)
+	pid := fmt.Sprintf("%08x", int64(n))
+	v := r.e.ProposalView(pid)
+	if _, err := r.db.Exec("INSERT INTO people(id, display_name, role, created_at) VALUES(3, 'Lee', 'owner', 0)"); err != nil {
+		t.Fatal(err)
+	}
+	if err := owners.Keep(protected.New(r.e.Home), "p3", "owner"); err != nil {
+		t.Fatal(err)
+	}
+	owner := rpc.Caller{Kind: "device", Key: "p3", Person: "p3", Role: "owner", Info: map[string]any{"device": "d3"}}
+	if ok, said, err := r.e.decide(pid, "approved", owner, "", fmt.Sprint(v["subject"]), nil, nil, "", tellNobody); ok || err != nil || !strings.Contains(said, "once or always") {
+		t.Fatalf("%v %q %v", ok, said, err)
+	}
+	ws, _ := access.WorkspaceOf(r.e.DB, r.who("alice"))
+	if es, _ := access.SandboxAlways(r.e.Home, ws); len(es) != 0 {
+		t.Fatalf("an unchosen approve reached the always list: %v", es)
+	}
+}
+
+const (
+	fresh   = false
+	resumed = true
+)

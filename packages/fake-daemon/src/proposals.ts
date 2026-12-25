@@ -141,8 +141,12 @@ export class FakeProposals {
     if (!this.endRunTurn(p, withApprovalNote(text, note))) this.tellProposer(p, `applied: ${said}`, note);
   }
   /** Makes what approving `p` changes, as far as the fake does: why it cannot be made, or null. */
-  apply(p: Proposal, place?: HangPlace): string | null {
-    return this.failApply.get(p.id) ?? (p.kind === 'hang' ? this.host.hang(p, place) : null);
+  apply(p: Proposal, place?: HangPlace, grant?: 'once' | 'always'): string | null {
+    const failed = this.failApply.get(p.id);
+    if (failed !== undefined) return failed;
+    // Always goes on the workspace's list; once is the asking agent's next session alone, on no list.
+    if (p.sandbox && grant === 'always' && p.requested_by) this.host.keepSandboxAlways(p.requested_by, p.sandbox);
+    return p.kind === 'hang' ? this.host.hang(p, place) : null;
   }
   view(p: Proposal): Proposal {
     if (p.kind === 'hang') return this.host.previewHang(p);
@@ -315,6 +319,17 @@ function checkedHangPlace(value: unknown, decision: string, kind: Proposal['kind
   throw invalidParams('hang_place is a piece or a stand and square shown for this hang approval', 'hang_place');
 }
 
+/** proposal.decide's grant: once or always, required for the approve of a sandbox ask and refused anywhere else. */
+function checkedGrant(value: unknown, decision: unknown, prop: Proposal): 'once' | 'always' | undefined {
+  const ask = decision === 'approve' && prop.sandbox !== undefined;
+  if (value === undefined || value === null) {
+    if (ask) throw invalidParams('a sandbox ask is allowed once or always: name grant', 'grant');
+    return undefined;
+  }
+  if (ask && (value === 'once' || value === 'always')) return value;
+  throw invalidParams('grant is once or always, for the approve of a sandbox ask', 'grant');
+}
+
 export const PROPOSAL_HANDLERS: Record<string, (h: Call) => unknown> = {
   'proposal.list': ({ c, p: { state }, script: { proposals, sessions } }) => {
     if (state !== undefined && typeof state !== 'string') throw invalidParams('state is text', 'state');
@@ -347,6 +362,7 @@ export const PROPOSAL_HANDLERS: Record<string, (h: Call) => unknown> = {
     if (p.decision === 'approve' && p.subject !== prop.subject)
       throw gate('proposal_changed', `proposal ${prop.id} changed after you read it: read it again before approving`, book.view(prop));
     const hangPlace = checkedHangPlace(p.hang_place, p.decision, prop.kind);
+    const grant = checkedGrant(p.grant, p.decision, prop);
     const note = p.note?.trim().replace(/\n/g, ' ');
     if (p.decision === 'skip') {
       book.settle({ p: prop, state: 'skipped' });
@@ -354,7 +370,7 @@ export const PROPOSAL_HANDLERS: Record<string, (h: Call) => unknown> = {
       book.settle({ p: prop, state: 'rejected', error: null, note, images: p.images as string[] | undefined });
       book.endRunTurn(prop);
     } else {
-      const why = book.apply(prop, hangPlace);
+      const why = book.apply(prop, hangPlace, grant);
       if (why !== null) {
         // As the daemon: nothing changed, so the proposal is open again with the sentence, and the call is refused with it.
         book.notApplied(prop, why);

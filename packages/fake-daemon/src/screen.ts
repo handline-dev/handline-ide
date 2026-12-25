@@ -1,5 +1,5 @@
 // The fake daemon's screen captures: screen.history and screen.picture over two fixed rows, and the apps always allowed (FakeCaptures).
-import type { Methods, Prompt, Role } from '@handline/contract';
+import type { Methods, Prompt, Role, Timestamp, Topic } from '@handline/contract';
 import { invalidParams } from '#src/errors.ts';
 
 /** A 1 px PNG. */
@@ -30,18 +30,25 @@ export function screenCall(method: string, at: string): { value: unknown } | nul
   return null;
 }
 
+/** What the list reads of the daemon: its events and its clock. */
+interface Host {
+  emit(topic: Topic, type: string): void;
+  iso(): Timestamp;
+}
+
 type AlwaysApp = Methods['screen.always']['result']['apps'][number];
 type Ok = (said: string, extra?: object) => object;
 
 /** The apps always allowed, screen.icon by bundle id, and an Always allow answered on a capture prompt keeping its app. */
 export class FakeCaptures {
   private apps: AlwaysApp[] = [];
-  private readonly changed: () => void;
-  private readonly iso: () => string;
-  constructor(changed: () => void, iso: () => string) {
-    this.changed = changed;
-    this.iso = iso;
+  private readonly host: Host;
+  constructor(host: Host) {
+    this.host = host;
   }
+
+  private changed = () => this.host.emit('agents', 'screen.always_changed');
+  private iso = () => this.host.iso();
 
   owns = (method: string) => /^screen\.(icon|always|always_remove)$/.test(method);
 

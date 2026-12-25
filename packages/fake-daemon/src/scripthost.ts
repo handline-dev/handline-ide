@@ -1,11 +1,15 @@
 // What the scripted sessions reach of the daemon that hosts them: its clock, its events and the connections watching a terminal.
-import type { Actor, Timestamp, Topic } from '@handline/contract';
+import type { Actor, Proposal, Timestamp, Topic } from '@handline/contract';
 import type { FakeAdmin } from '#src/admin.ts';
 import type { FakeChat } from '#src/chat.ts';
 import type { Conn } from '#src/conn.ts';
 import type { Host } from '#src/scriptcore.ts';
+import { identOf } from '#src/names.ts';
 import { tid, type Session } from '#src/session.ts';
+import { hiredFrom } from '#src/tempview.ts';
 import { watcherNotice } from '#src/watchers.ts';
+
+type SandboxKind = NonNullable<Proposal['sandbox']>['kind'];
 
 interface Hub {
   readonly sessions: Map<string, Session>;
@@ -13,6 +17,7 @@ interface Hub {
   readonly chat: FakeChat;
   readonly tasks: Host['tasks'];
   readonly context: Host['context'];
+  readonly sandboxAlways: { keep(workspace: string, kind: SandboxKind, value: string): void };
   readonly offices: { hangAllowed: Host['hang']; hangPreview: Host['previewHang'] };
   readonly admin: Pick<FakeAdmin, 'settings'>;
   iso(): Timestamp;
@@ -27,6 +32,7 @@ export const scriptHost = (d: Hub): Host => ({
   context: d.context,
   hang: (p, place) => d.offices.hangAllowed(p, place),
   previewHang: (p) => d.offices.hangPreview(p),
+  keepSandboxAlways: (agent, { kind, value }) => d.sandboxAlways.keep(identOf(agent, hiredFrom(d.sessions, agent)).workspace, kind, value),
   emit: (topic, type, f) => d.emit(topic, type, f),
   sessions: () => d.sessions,
   moved: (s, from) => d.chat.stateMoved(s.fx.name, from, s.state),

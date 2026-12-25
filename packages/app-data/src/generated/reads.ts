@@ -29,6 +29,7 @@ export const reads = {
   "prompt.list": { resource: "prompts", id: "agent", feed: "for_you" },
   "agent.strip": { resource: "strip", id: "agent", feed: "agents" },
   "access.list": { resource: "access", id: "agent", feed: "agents" },
+  "sandbox.always": { resource: "sandbox-always", id: "workspace", feed: "agents" },
   "schedules.list": { resource: "schedules" },
   "chat.transcript": { resource: "chat-transcript", id: "agent", feed: "chat" },
   "chat.page": { resource: "chat-page", id: "agent", feed: "chat" },

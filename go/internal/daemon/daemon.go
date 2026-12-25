@@ -356,7 +356,11 @@ func (d *Daemon) proposalEnv() *proposalwrites.Env {
 	rd := &reads.Env{DB: d.db, Home: d.cfg.Home, MacApps: d.macApp}
 	h := &proposalwrites.Env{DB: d.db, Home: d.cfg.Home, Say: env, Log: d.cfg.Log, ProposalView: rd.ProposalView,
 		Settings: rd.SettingsSource(), ClusterSet: d.adminEnv().SettingsSet, AccountSet: d.adminEnv().AccountWrite,
-		AccountChanged: d.accountRowChanged, SetAppChannel: d.setAppChannel, SetNode: d.setNode, Gone: d.webtabs.Gone, Held: d.cfg.Held, Tools: d.cfg.Tools}
+		AccountChanged: d.accountRowChanged, SetAppChannel: d.setAppChannel, SetNode: d.setNode, Gone: d.webtabs.Gone, Held: d.cfg.Held, Tools: d.cfg.Tools,
+		Emit: func(topic, typ string, data map[string]any) error {
+			_, err := d.hub.Append(stream.Entry{Topic: topic, Type: typ, Data: data})
+			return err
+		}}
 	if d.tchan != nil {
 		h.Runs = d.tchan
 	}

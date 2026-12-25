@@ -1,8 +1,10 @@
 // Seeds for the proposals.
 import { MOVE_ASK_SEEDS } from '#src/seeds-move-ask.ts';
 import { PULL_REQUEST_SEEDS } from '#src/seeds-pull-requests.ts';
+import { COMMENT_PROPOSAL_SEEDS } from '#src/seeds-proposal-comment.ts';
 import type { Proposal } from '@handline/contract';
 import type { FakeDaemon } from '#src/daemon.ts';
+import { identOf } from '#src/names.ts';
 import { newSession } from '#src/session.ts';
 import { keepSecret } from '#src/settingsreg.ts';
 import { seedEndedRuns } from '#src/runwindows.ts';
@@ -16,6 +18,7 @@ const CLIENT = 'handline.client'; // local-ref-ok: a fixture agent name
 export const PROPOSAL_SEEDS: Record<string, Seed> = {
   ...MOVE_ASK_SEEDS,
   ...PULL_REQUEST_SEEDS,
+  ...COMMENT_PROPOSAL_SEEDS,
   /** Proposals: a new agent (team, model), a setting change old -> new, one to reject, a command to run (one asked on a task), and a sandbox ask. */
   proposals: (d) => {
     const book = d.script.proposals;
@@ -100,13 +103,17 @@ export const PROPOSAL_SEEDS: Record<string, Seed> = {
     seedEndedRuns(d, ARCH);
     book.raise({
       id: 909,
-      kind: 'sandbox',
+      kind: 'settings',
       agent: AUD,
-      title: `sandbox ${AUD}`,
+      title: `settings ${AUD}`,
       diff: 'reach pypi.org',
-      asked: { sets: { kind: 'host', value: 'pypi.org' } },
+      sandbox: { kind: 'host', value: 'pypi.org' },
+      requested_by: AUD,
       reason: 'The audit tests install their Python linters from PyPI.',
     });
+    // Answered Always allow before: the workspace's list, as Settings shows it.
+    d.sandboxAlways.keep(identOf(AUD).workspace, 'write', '~/.cargo');
+    d.sandboxAlways.keep(identOf(AUD).workspace, 'host', 'docs.python.org');
     const ws = d.spaces.list()[0].key;
     book.raise({
       id: 913,
@@ -385,38 +392,6 @@ export const PROPOSAL_SEEDS: Record<string, Seed> = {
       reason: `The push needs the keychain, which only you can unlock; <@${AUD}> waits on it.`,
       state: 'approved',
       settled: new Date().toISOString(),
-    });
-  },
-
-  /** Settings proposals an agent applied by naming the owner's comment: an effort reset and a sandbox entry; and one sandbox ask still open. */
-  'proposal-by-comment': (d) => {
-    const book = d.script.proposals;
-    d.tasks.seed({ id: 9310, from: 'human', to: ARCH, title: 'Speed up the design reviews', state: 'doing' });
-    const comment = d.tasks.comment({
-      p: { task: 9310, text: 'Put the effort back to the default and let it run pnpm install outside the sandbox.' },
-      op: 'add',
-      person: 'human',
-    });
-    book.raise({
-      id: 940,
-      kind: 'settings',
-      agent: ARCH,
-      title: `settings ${ARCH}`,
-      diff: 'effort: high -> default medium',
-      asked: { resets: { effort: 'medium' } },
-      reason: 'You asked for it on the task.',
-      task: 9310,
-      comment,
-      state: 'approved',
-      settled: new Date().toISOString(),
-    });
-    book.raise({
-      id: 942,
-      kind: 'settings',
-      agent: ARCH,
-      title: `settings ${ARCH}`,
-      diff: 'run pnpm install outside the sandbox',
-      reason: 'The build installs.',
     });
   },
 };
