@@ -10,8 +10,9 @@ export const floatingSurface =
 
 /** The point from a floating panel to what opened it, the same on every one that points. */
 export function PopoverArrow() {
+  // A square turned 45 degrees with the two borders that meet at its tip, which points at what opened the panel.
   return (
-    <P.Arrow className="-bottom-1.25 size-2.5 rotate-45 border-r border-b border-border bg-bg data-[side=bottom]:-top-1.25 data-[side=bottom]:rotate-225" />
+    <P.Arrow className="-bottom-1.25 size-2.5 rotate-45 border-r border-b border-border bg-bg data-[side=bottom]:-top-1.25 data-[side=bottom]:border-t data-[side=bottom]:border-r-0 data-[side=bottom]:border-b-0 data-[side=bottom]:border-l data-[side=left]:-right-1.25 data-[side=left]:bottom-auto data-[side=left]:border-t data-[side=left]:border-b-0 data-[side=right]:-left-1.25 data-[side=right]:bottom-auto data-[side=right]:border-r-0 data-[side=right]:border-l" />
   );
 }
 
