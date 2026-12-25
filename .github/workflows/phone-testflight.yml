@@ -93,6 +93,7 @@ jobs:
           DIST_CERT_PASSWORD: ${{ secrets.DIST_CERT_PASSWORD }}
           PROFILE_APP: ${{ secrets.PROFILE_APP }}
           PROFILE_NOTICE: ${{ secrets.PROFILE_NOTICE }}
+          PROFILE_SHARE: ${{ secrets.PROFILE_SHARE }}
           APPLE_API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
           APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
           APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}

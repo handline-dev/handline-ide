@@ -1,0 +1,8 @@
+{
+  "type": "share",
+  "name": "Share",
+  "displayName": "Handline",
+  "deploymentTarget": "17.0",
+  "frameworks": ["Security", "SwiftUI", "UniformTypeIdentifiers"],
+  "entitlements": { "keychain-access-groups": ["$(AppIdentifierPrefix)dev.handline.shared"] }
+}

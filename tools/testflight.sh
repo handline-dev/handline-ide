@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Builds the iPhone app on this Mac and uploads it to App Store Connect, where it shows in TestFlight once Apple has processed it.
 #   tools/testflight.sh <apple team id>  Automatic signing with ASC_KEY_P8 (raw), ASC_KEY_ID and ASC_ISSUER_ID (Admin).
-#   tools/testflight.sh --manual         Manual signing with DIST_CERT_P12, PROFILE_APP and PROFILE_NOTICE (base64),
+#   tools/testflight.sh --manual         Manual signing with DIST_CERT_P12, PROFILE_APP, PROFILE_NOTICE and PROFILE_SHARE (base64),
 #                                       DIST_CERT_PASSWORD and APPLE_API_KEY_P8 (raw), APPLE_API_KEY_ID and APPLE_API_ISSUER (Developer).
 set -euo pipefail
 set +x
@@ -18,6 +18,7 @@ if [[ $team == --manual ]]; then
   cert_password=${DIST_CERT_PASSWORD:?DIST_CERT_PASSWORD is not set}
   profile_app_data=${PROFILE_APP:?PROFILE_APP is not set}
   profile_notice_data=${PROFILE_NOTICE:?PROFILE_NOTICE is not set}
+  profile_share_data=${PROFILE_SHARE:?PROFILE_SHARE is not set}
 else
   [[ $team =~ ^[A-Z0-9]{10}$ ]] || { echo "not an Apple team id" >&2; exit 2; }
   api_p8=${ASC_KEY_P8:?ASC_KEY_P8 is not set}
@@ -26,7 +27,7 @@ else
 fi
 # xcodebuild records the environment of script phases. Keep all supplied signing and upload inputs out of child processes' environments.
 unset ASC_KEY_P8 ASC_KEY_ID ASC_ISSUER_ID APPLE_API_KEY_P8 APPLE_API_KEY_ID APPLE_API_ISSUER
-unset DIST_CERT_P12 DIST_CERT_PASSWORD PROFILE_APP PROFILE_NOTICE
+unset DIST_CERT_P12 DIST_CERT_PASSWORD PROFILE_APP PROFILE_NOTICE PROFILE_SHARE
 [[ $api_id =~ ^[A-Za-z0-9]+$ ]] || { echo "invalid App Store Connect key ID" >&2; exit 2; }
 
 root="$(cd "$(dirname "$0")/.." && pwd)"
@@ -76,20 +77,26 @@ set_up_manual_signing() {
   printf '%s' "$cert_data" | base64 -D >"$work/distribution.p12"
   printf '%s' "$profile_app_data" | base64 -D >"$work/app.mobileprovision"
   printf '%s' "$profile_notice_data" | base64 -D >"$work/notice.mobileprovision"
-  unset cert_data profile_app_data profile_notice_data
+  printf '%s' "$profile_share_data" | base64 -D >"$work/share.mobileprovision"
+  unset cert_data profile_app_data profile_notice_data profile_share_data
   read_profile app
   read_profile notice
+  read_profile share
   team="$(profile_field app TeamIdentifier:0)"
-  [[ $team =~ ^[A-Z0-9]{10}$ && $team == "$(profile_field notice TeamIdentifier:0)" ]] ||
+  [[ $team =~ ^[A-Z0-9]{10}$ && $team == "$(profile_field notice TeamIdentifier:0)" && $team == "$(profile_field share TeamIdentifier:0)" ]] ||
     { echo "the provisioning profiles need the same Apple team" >&2; exit 2; }
   app_profile="$(profile_field app UUID)"
   notice_profile="$(profile_field notice UUID)"
+  share_profile="$(profile_field share UUID)"
   app_identifier="$(profile_field app Entitlements:application-identifier)"
   notice_identifier="$(profile_field notice Entitlements:application-identifier)"
+  share_identifier="$(profile_field share Entitlements:application-identifier)"
   app_bundle="${app_identifier#*.}"
   notice_bundle="${notice_identifier#*.}"
+  share_bundle="${share_identifier#*.}"
   install_profile app "$app_profile"
   install_profile notice "$notice_profile"
+  install_profile share "$share_profile"
 
   local existing
   existing="$(security list-keychains -d user)"
@@ -112,13 +119,13 @@ set_up_manual_signing() {
 configure_manual_targets() {
   local project="$phone/ios/Handline.xcodeproj/project.pbxproj"
   plutil -convert json -o "$work/project.json" "$project"
-  node - "$work/project.json" "$team" "$app_bundle" "$app_profile" "$notice_bundle" "$notice_profile" "$work/export.json" <<'EOF'
+  node - "$work/project.json" "$team" "$app_bundle" "$app_profile" "$notice_bundle" "$notice_profile" "$share_bundle" "$share_profile" "$work/export.json" <<'EOF'
 const fs = require('node:fs');
-const [projectPath, team, appBundle, appProfile, noticeBundle, noticeProfile, exportPath] = process.argv.slice(2);
+const [projectPath, team, appBundle, appProfile, noticeBundle, noticeProfile, shareBundle, shareProfile, exportPath] = process.argv.slice(2);
 const project = JSON.parse(fs.readFileSync(projectPath, 'utf8'));
 const objects = project.objects;
 const projectObject = objects[project.rootObject];
-const profiles = { [appBundle]: appProfile, [noticeBundle]: noticeProfile };
+const profiles = { [appBundle]: appProfile, [noticeBundle]: noticeProfile, [shareBundle]: shareProfile };
 const matched = new Set();
 for (const targetId of projectObject.targets) {
   const target = objects[targetId];
@@ -140,7 +147,7 @@ for (const targetId of projectObject.targets) {
     settings.PROVISIONING_PROFILE_SPECIFIER = profile;
   }
 }
-if (matched.size !== 2) throw new Error('The profiles must match the iPhone app and notice extension targets.');
+if (matched.size !== 3) throw new Error('The profiles must match the iPhone app, notice extension and share extension targets.');
 fs.writeFileSync(projectPath, JSON.stringify(project));
 fs.writeFileSync(exportPath, JSON.stringify({
   method: 'app-store-connect',
@@ -162,7 +169,7 @@ build="$(date -u +%Y%m%d%H%M%S)"
 
 pnpm --dir "$phone" run go
 CI=1 pnpm --dir "$phone" run prebuild
-# Prebuild writes the app's build number as a literal; the notice extension takes CURRENT_PROJECT_VERSION, and the two must match.
+# Prebuild writes the app's build number as a literal; the extensions take CURRENT_PROJECT_VERSION, and all must match.
 /usr/libexec/PlistBuddy -c "Set :CFBundleVersion $build" "$phone/ios/Handline/Info.plist"
 
 if "$manual"; then
