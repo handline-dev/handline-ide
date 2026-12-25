@@ -401,7 +401,7 @@ function Activity({
             <RunAsk key={keyOf(i)} p={i.proposal} who={i.who} at={i.at} turn={isOpen(i)} />
           ) : i.kind === 'comment' ? (
             <CommentRow
-              key={keyOf(i)}
+              key={i.comment != null ? `c${i.comment}` : keyOf(i)}
               i={versionsOf(i).length > 1 ? { ...i, edited: true } : i}
               fresh={fresh(i)}
               turn={isOpen(i)}

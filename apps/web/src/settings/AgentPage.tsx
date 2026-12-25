@@ -3,7 +3,7 @@
 import { Linked } from '#src/ui/Markdown.tsx';
 import { count, day } from '@handline/app-core/shared';
 import type { ReactNode } from 'react';
-import { useLessons, useWrite } from '@handline/app-data';
+import { undoable, useLessons, useWrite } from '@handline/app-data';
 import { ChevronDown, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { Block } from '#src/settings/Meter.tsx';
@@ -43,6 +43,9 @@ export function Lessons({ agent, founder = false }: { agent: string; founder?: b
   const lessons = useLessons(agent);
   const remove = useWrite('lesson.remove');
   const [all, setAll] = useState(false);
+  // A removal waits a few seconds for an Undo with its row where it was, so the rows below do not move under the pointer.
+  const [held, setHeld] = useState<number[]>([]);
+  const release = (id: number) => setHeld((h) => h.filter((x) => x !== id));
   const items = lessons.data?.items ?? [];
   const shown = all ? items : items.slice(0, SHOWN);
   return (
@@ -51,13 +54,19 @@ export function Lessons({ agent, founder = false }: { agent: string; founder?: b
       {!!shown.length && (
         <ul className="flex flex-col">
           {shown.map((l) => {
-            const drop = () => remove.mutate({ id: l.id });
+            const going = held.includes(l.id);
+            const drop = () => {
+              setHeld((h) => [...h, l.id]);
+              void undoable(founder ? 'Remove preference' : 'Remove lesson').then((sent) =>
+                sent ? remove.mutate({ id: l.id }, { onError: () => release(l.id) }) : release(l.id),
+              );
+            };
             return (
               <li
                 key={l.id}
                 className="group flex items-center gap-3 border-t border-border px-4 py-2.5 first:border-t-0 hover:bg-hover/30"
               >
-                <span className="flex min-w-0 flex-col">
+                <span className={`flex min-w-0 flex-1 flex-col ${going ? 'line-through opacity-50' : ''}`}>
                   <span className="text-sm text-fg">{l.text}</span>
                   <span className="text-xs text-muted">
                     {l.task != null && <Linked text={founder ? `T${l.task}` : `Sent back on T${l.task}`} />}
@@ -68,6 +77,7 @@ export function Lessons({ agent, founder = false }: { agent: string; founder?: b
                 <IconButton
                   label={founder ? 'Remove this preference' : 'Remove this lesson'}
                   className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
+                  disabled={going}
                   onClick={drop}
                 >
                   <Trash2 size={14} />

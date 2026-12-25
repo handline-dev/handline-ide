@@ -208,6 +208,8 @@ export function CommentRow({
   const told = mine ? [...new Set(toldOf(i, me).map((k) => ownerOf(dir, k)))] : [];
   const to = toYou ? ['you'] : i.to && !mine ? [i.to] : told;
   const [editing, setEditing] = useState(false);
+  // What was typed when the daemon refused it: the box opens again on it, so the words are not lost.
+  const [refused, setRefused] = useState<string | null>(null);
   const edit = useWrite('task.comment.edit');
   const del = useWrite('task.comment.delete');
   const own = ownComment(i, { mine, task });
@@ -223,7 +225,17 @@ export function CommentRow({
     });
   const save = (text: string) => {
     setEditing(false);
-    if (own && text.trim() && text !== i.note) edit.mutate({ task: own.task, comment: own.comment, text });
+    setRefused(null);
+    if (own && text.trim() && text !== i.note) {
+      edit.mutateAsync({ task: own.task, comment: own.comment, text }).catch(() => {
+        setRefused(text);
+        setEditing(true);
+      });
+    }
+  };
+  const stopEditing = () => {
+    setRefused(null);
+    setEditing(false);
   };
   const text = i.to
     ? addressText(i.note, [i.to])
@@ -284,7 +296,7 @@ export function CommentRow({
           </span>
           {i.replyTo != null && <Reference text={quoted} onClick={() => showComment(i.replyTo!)} />}
           {editing ? (
-            <EditBox text={i.note} onSave={save} onCancel={() => setEditing(false)} />
+            <EditBox text={refused ?? i.note} onSave={save} onCancel={stopEditing} />
           ) : (
             <div className="flex min-w-0 flex-col gap-1">
               {summary && <SummaryLines summary={summary} lead={lead} />}

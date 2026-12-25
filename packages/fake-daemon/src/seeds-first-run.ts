@@ -72,6 +72,7 @@ const PIECES: Record<string, Seed> = {
       gate: 'state',
       reason: 'repository not found: check the address, or sign in to GitHub if it is private',
     }),
+  'edit-refused': (d) => d.knobs.refuse({ method: 'task.comment.edit', gate: 'state', reason: 'the task is closed to edits' }),
   /** Copy from GitHub never ends: the copying state stays to be seen. */
   'clone-running': (d) => void d.knobs.hold('folder.clone'),
 };
