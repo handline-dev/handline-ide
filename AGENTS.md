@@ -44,10 +44,10 @@ True for any agent, whatever tool runs it. Your name is in `$HANDLINE_AGENT`.
 
 ## Repositories
 
-- `handline-dev/handline-ide`: the working repo. Clean history, no old PRs.
+- `handline-dev/handline-ide`: the working repo. Clean history, no old PRs. It is public, by the founder's choice: write nothing in it that you would not show a stranger (rule 6).
 - `handline-dev/handline-legacy` and `handline-dev/handline-old3`: archives. Read only; do not push there.
 - `handline-dev/handline-old`: private archive of the old history and PRs. Read only.
-- `handline-dev/handline`: the tidy public repo, opened by the founder after the improvements. Nothing is made public before then.
+- `handline-dev/handline`: the tidy public repo, opened by the founder after the improvements. Nothing else new is made public before then.
 - The iPhone app lives in `apps/phone`. Its README covers the TestFlight workflow and local builds.
 
 ## Hard rules
