@@ -209,7 +209,18 @@ function actionCancel({ d, c, method, p, ok }: Call): { value: unknown } | null 
   return { value: cancelAction([d.spaces.moves, accountActions(d.accounts), githubOf(d)], p, { role: c.role, caller: c.caller.key, ok }) };
 }
 
+/** action.dismiss of an update or make-main result; a move's is the workspaces module's. */
+function actionDismiss({ d, method, p, ok }: Call): { value: unknown } | null {
+  if (method !== 'action.dismiss' || typeof p.action !== 'number') return null;
+  const seen = d.admin.nodeUpdate.actions.dismiss(p.action);
+  if (seen === 'none') return null;
+  if (seen === 'running') throw refused({ gate: 'state', reason: 'The action is still running: it can be hidden once it has ended.' });
+  d.emit('nodes', 'nodes.changed', { data: {} });
+  return { value: ok('Done.') };
+}
+
 const AREAS: Area[] = [
+  actionDismiss,
   actionCancel,
   github,
   ({ d, method, p, ok }) => (method.startsWith('data.') ? { value: dataCopiesOf(d).call(method, p, ok) } : null),

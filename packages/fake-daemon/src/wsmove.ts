@@ -111,8 +111,6 @@ export class HeldMoves implements ActionSource {
 
   /** The last move of each workspace, as workspaces.list's last_action tells it until the next move begins. */
   private last = new Map<string, LastAction>();
-
-  private nextId = 1;
   /** The name of each workspace key's move, for what its cancel says. */
   private names = new Map<string, string>();
 
@@ -259,7 +257,7 @@ export class HeldMoves implements ActionSource {
   /** A move that stopped at `stage` for `said`, as the daemon holds it until the next try (for a seed). */
   failWith(key: string, { stage, said }: { stage: string; said: string }) {
     const now = Math.floor(Date.now() / 1000);
-    this.last.set(key, { id: this.nextId++, kind: 'move', state: 'failed', stage, said, started_at: now - 30, ended_at: now });
+    this.last.set(key, { id: nextActionId(), kind: 'move', state: 'failed', stage, said, started_at: now - 30, ended_at: now });
     this.changed();
   }
 

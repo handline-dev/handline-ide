@@ -371,7 +371,9 @@ export const patches: Record<string, Patch> = {
   // A refused move is said in its own window, whole; a toast would cut it.
   'workspace.move': { asks: () => true },
   // A dismissed result leaves the list that carried it as last_action.
-  'action.dismiss': { confirm: (d) => [qk.resource(d, 'workspaces.list'), qk.agents(d)] },
+  'action.dismiss': {
+    confirm: (d) => [qk.resource(d, 'workspaces.list'), qk.resource(d, 'node.status'), qk.resource(d, 'devices.list'), qk.agents(d)],
+  },
   // An answer to a prompt that has ended: its card goes.
   'prompt.answer': {
     kept: true,

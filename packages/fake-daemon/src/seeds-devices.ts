@@ -34,7 +34,7 @@ const notInRule = () =>
   }) as const;
 
 /** The ones `all` leaves out: each is a board of its own. */
-export const DEVICE_BY_NAME = ['cluster3', 'owner-update', 'device-asks', 'screen-login', 'move-fails'];
+export const DEVICE_BY_NAME = ['cluster3', 'owner-update', 'device-asks', 'screen-login', 'move-fails', 'device-fails'];
 
 export const DEVICE_SEED_EXCLUSIONS = Object.keys(LOGIN_SEEDS);
 
@@ -92,6 +92,18 @@ export const DEVICE_SEEDS: Record<string, Seed> = {
     d.admin.lend({ id: 'd-air', name: 'Air', kind: 'mac', on: false });
     siteOn(d, RUNNER_NODE, ['site', 'site.docs']);
     holdPlaced(d);
+  },
+  /** An Air whose update stopped (disk full) and a Pro that did not become main, each kept on its machine until dismissed. */
+  'device-fails': (d) => {
+    DEVICE_SEEDS.cluster3?.(d);
+    const { actions } = d.admin.nodeUpdate;
+    actions.begin('update', 'n-d-air', 'preparing');
+    actions.end('update', 'n-d-air', {
+      state: 'failed',
+      said: 'disk full',
+    });
+    actions.begin('make_main', 'n-d-pro', 'asked');
+    actions.end('make_main', 'n-d-pro', { state: 'failed', said: 'it went offline' });
   },
   /** The site workspace's move stopped at the clone: its row and its Move window say so until the next try. */
   'move-fails': (d) => {

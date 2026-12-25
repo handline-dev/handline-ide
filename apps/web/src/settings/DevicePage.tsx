@@ -11,6 +11,7 @@ import { useCluster } from '#src/connection/clusters.tsx';
 import { KIND_ICON, KIND_WORD, OnSwitch, StateWord, askRename, confirmRevoke, refused } from '#src/settings/DeviceControls.tsx';
 import { Blockers } from '#src/settings/DeviceNotes.tsx';
 import { CopyLink } from '#src/settings/DataPanels.tsx';
+import { DeviceFailedCard } from '#src/settings/DeviceResult.tsx';
 import { DeviceUpdate } from '#src/settings/DeviceUpdate.tsx';
 import { LendRow } from '#src/settings/SharingLine.tsx';
 import { PersonMark } from '#src/settings/MachineItem.tsx';
@@ -179,6 +180,7 @@ export function DevicePage({ row, q, back }: { row: DeviceRow; q: Devices; back:
               )}
             </span>
           </div>
+          <DeviceFailedCard row={row} q={q} />
           {appHere(row) && <ServiceLines row={row} />}
           <Blockers row={row} q={q} />
           <LoginNeeds row={row} />

@@ -1,10 +1,10 @@
 // The fake daemon's long actions as the daemon keeps them (the `actions` table): each is begun, may be staged, and ends done or failed
 // with the whole reason; a list carries its subject's newest one that is not dismissed.
 import type { LastAction } from '@handline/contract';
+import { nextActionId } from '#src/actioncancel.ts';
 
 export class FakeActions {
-  private rows: { row: LastAction; subject: string }[] = [];
-  private nextId = 1;
+  private rows: { row: LastAction; subject: string; dismissed?: boolean }[] = [];
   private now: () => number;
 
   /** now is unix seconds. */
@@ -16,7 +16,7 @@ export class FakeActions {
   begin(kind: LastAction['kind'], subject: string, stage: string): LastAction {
     const running = this.running(kind, subject);
     if (running) return running;
-    const row: LastAction = { id: this.nextId++, kind, state: 'running', stage, said: '', started_at: this.now() };
+    const row: LastAction = { id: nextActionId(), kind, state: 'running', stage, said: '', started_at: this.now() };
     this.rows.push({ row, subject });
     return row;
   }
@@ -51,9 +51,18 @@ export class FakeActions {
 
   /** The newest action of any of `kinds` for `subject`, as a list carries it. */
   last(subject: string, ...kinds: LastAction['kind'][]): LastAction | undefined {
-    const mine = this.rows.filter((r) => r.subject === subject && kinds.includes(r.row.kind));
+    const mine = this.rows.filter((r) => r.subject === subject && kinds.includes(r.row.kind) && !r.dismissed);
     const row = mine.at(-1)?.row;
     return row && { ...row };
+  }
+
+  /** action.dismiss: an ended action no longer shows as its subject's last one; 'running' for one still under way, 'none' for no such id. */
+  dismiss(id: number): 'done' | 'running' | 'none' {
+    const found = this.rows.find((r) => r.row.id === id);
+    if (!found) return 'none';
+    if (found.row.state === 'running') return 'running';
+    found.dismissed = true;
+    return 'done';
   }
 
   /** The newest action of `kind`, whatever its subject. */

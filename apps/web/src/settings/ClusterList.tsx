@@ -1,6 +1,6 @@
 // Settings > Devices: the devices as one list with their load, this Mac first: agents working of all, CPU and memory as a bar and a
 // percent (amber with a warning mark over 80%), and Update when it is behind. A row opens its page.
-import { ChevronRight, Crown, Download, RefreshCw, TriangleAlert } from 'lucide-react';
+import { ChevronRight, Crown, Download, RefreshCw, RotateCw, TriangleAlert } from 'lucide-react';
 import { type MouseEvent, useState } from 'react';
 import { useNameOf } from '@handline/app-data';
 import { ago, clockOrDay } from '@handline/app-core/shared';
@@ -8,6 +8,7 @@ import type { UpdateMachine } from '#src/settings/data/clusterUpdate.ts';
 import { hasUpdate, othersDevice, type DeviceRow } from '#src/settings/data/devices.ts';
 import { KIND_ICON, KIND_WORD, refused } from '#src/settings/DeviceControls.tsx';
 import { Button } from '#src/ui/Button.tsx';
+import { DeviceFailedLine, failedOn } from '#src/settings/DeviceResult.tsx';
 import { AfterMainBox, DeviceUpdate } from '#src/settings/DeviceUpdate.tsx';
 import { shell } from '#src/shell.ts';
 import { updateReady, useShellUpdate } from '#src/sidebar/UpdateButton.tsx';
@@ -64,6 +65,8 @@ export function ClusterRow({
     void (shell()?.updateAct?.('restart') ?? Promise.resolve()).catch(refused).finally(() => setRestarting(false));
   };
   const behind = hasUpdate(r) && r.may.includes('update');
+  const failedUpdate = failedOn(r)?.kind === 'update';
+  const retry = failedUpdate && r.mayUpdate && r.online;
   // This Mac's app has its update downloaded: the row restarts into it, as the status bar does.
   const shellUpdate = useShellUpdate();
   const restart = r.here && updateReady(shellUpdate);
@@ -100,7 +103,7 @@ export function ClusterRow({
               </Crown>
             )}
           </span>
-          <span className="truncate text-xs text-muted">{notes.join(' · ')}</span>
+          {failedOn(r) ? <DeviceFailedLine row={r} /> : <span className="truncate text-xs text-muted">{notes.join(' · ')}</span>}
         </span>
       </span>
       <span className="w-28 shrink-0 whitespace-nowrap tabular-nums text-fg">
@@ -118,16 +121,21 @@ export function ClusterRow({
       <span className="w-20 shrink-0">{live && n?.cpu_pct != null ? <Bar pct={n.cpu_pct} label="CPU" /> : dash}</span>
       <span className="w-20 shrink-0">{live && n?.mem_pct != null ? <Bar pct={n.mem_pct} label="Memory" /> : dash}</span>
       <span className="flex w-40 shrink-0 items-center justify-end gap-2">
-        <DeviceUpdate row={r} offer={behind || restart} machine={machine}>
+        <DeviceUpdate row={r} offer={behind || restart || retry} machine={machine}>
           {behind && !restart && (!r.mayUpdate || !on) ? (
             <span title={held} onClick={(e) => e.stopPropagation()}>
               <Button icon={<Download />} disabled>
                 Update
               </Button>
             </span>
-          ) : behind || restart ? (
-            <Button icon={restart ? <RefreshCw /> : <Download />} disabled={busy} busy={restarting} onClick={press}>
-              {restart ? 'Restart' : 'Update'}
+          ) : behind || restart || retry ? (
+            <Button
+              icon={restart ? <RefreshCw /> : failedUpdate ? <RotateCw /> : <Download />}
+              disabled={busy}
+              busy={restarting}
+              onClick={press}
+            >
+              {restart ? 'Restart' : failedUpdate ? 'Try again' : 'Update'}
             </Button>
           ) : othersDevice(r) && r.behind ? (
             <span className="flex items-center gap-1 text-warning-text">

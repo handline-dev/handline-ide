@@ -1,11 +1,11 @@
 import { ChevronRight, CircleAlert } from 'lucide-react';
-import { useState } from 'react';
+import { type ReactNode, useState } from 'react';
 
 /** A failure as a dialog or pane says it: one plain line, Details beside it for the raw reason. */
 export type Failure = { line: string; details?: string };
 
 /** A soft red card above a dialog's buttons: the refusal of the action it started, keeping what was typed; no toast says it again. */
-export function FailureCard({ failure }: { failure: Failure }) {
+export function FailureCard({ failure, actions }: { failure: Failure; actions?: ReactNode }) {
   const [open, setOpen] = useState(false);
   const more = failure.details && failure.details !== failure.line ? failure.details : undefined;
   return (
@@ -20,6 +20,7 @@ export function FailureCard({ failure }: { failure: Failure }) {
             <ChevronRight size={12} className={open ? 'rotate-90' : ''} />
           </button>
         )}
+        {actions && <span className="flex shrink-0 gap-2">{actions}</span>}
       </span>
       {open && more && <span className="break-words pl-6 text-xs text-muted">{more}</span>}
     </div>
