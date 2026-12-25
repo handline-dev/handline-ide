@@ -15,7 +15,7 @@ import (
 	"github.com/handline/handline/go/taskboard/rulesfold"
 )
 
-// The notice kinds: what the founder is asked to do. Each has its switch (noticeSwitch).
+// The notice kinds: what the founder is asked to do. Every notice carries its kind; each device decides which it shows.
 const (
 	NoticeAllow  = "allow"
 	NoticeDecide = "decide"
@@ -25,10 +25,7 @@ const (
 	noticeMost   = 180
 )
 
-// NoticeKinds is every notice kind, in the order the settings list them.
-var NoticeKinds = []string{NoticeAllow, NoticeDecide, NoticeReview, NoticeDone, NoticeByHand}
-
-// noticeOfNeed is the switch a notice of each need is under.
+// noticeOfNeed is the kind of the notice of each need.
 var noticeOfNeed = map[string]string{NeedPermission: NoticeAllow, NeedProposal: NoticeAllow, NeedDecision: NoticeDecide, NeedQuestion: NoticeDecide,
 	NeedApproval: NoticeReview, NeedAlert: NoticeByHand, NeedNote: NoticeByHand}
 
@@ -50,10 +47,6 @@ var (
 	noticeTrim  = "()[]{}<>,.;:!?\"'"
 )
 
-// noticeSwitch is the setting that switches notices of each kind on and off.
-var noticeSwitch = map[string]config.Flag{NoticeAllow: config.PushAllow, NoticeDecide: config.PushDecide, NoticeReview: config.PushReview,
-	NoticeDone: config.PushDone, NoticeByHand: config.PushByHand}
-
 // NoticeID is the id of the notice of For you item it: one per task, so a newer notice of a task takes the older one's place.
 func (e *Env) NoticeID(it map[string]any) (string, error) {
 	kind, id := fmt.Sprint(it["kind"]), fmt.Sprint(it["id"])
@@ -66,15 +59,14 @@ func (e *Env) NoticeID(it map[string]any) (string, error) {
 	return kind + ":" + id, nil
 }
 
-// Notice is the notice of For you item it for the person the reads are for: {id, kind, title, body, silent}; nil when its kind is
-// switched off.
+// Notice is the notice of For you item it for the person the reads are for: {id, kind, title, body, silent}; nil when its need has no kind.
 func (e *Env) Notice(it map[string]any) (map[string]any, error) {
 	need := fmt.Sprint(it["need"])
 	kind := noticeOfNeed[need]
 	if it["kind"] == KindMacAsk { // an alert, but what it tells of is a permission
 		kind = NoticeAllow
 	}
-	if kind == "" || (it["kind"] != "proposal" && !e.noticeOn(kind)) {
+	if kind == "" {
 		return nil, nil
 	}
 	id, err := e.NoticeID(it)
@@ -117,11 +109,8 @@ func (e *Env) Notice(it map[string]any) (map[string]any, error) {
 	return e.notice(id, kind, verb, where, body), nil
 }
 
-// DoneNotice is the notice that task tid is done: silent, by the agent that owns it; nil when done notices are switched off.
+// DoneNotice is the notice that task tid is done: silent, by the agent that owns it.
 func (e *Env) DoneNotice(tid int64) (map[string]any, error) {
-	if !e.noticeOn(NoticeDone) {
-		return nil, nil
-	}
 	where, body, err := e.taskNotice(tid, "")
 	if err != nil {
 		return nil, err
@@ -154,7 +143,7 @@ func (e *Env) DoneFor(tid int64) (string, error) {
 func (e *Env) DoneStands(id string) (bool, error) {
 	t, ok := strings.CutPrefix(id, "task:")
 	tid, err := strconv.ParseInt(t, 10, 64)
-	if !ok || err != nil || !e.noticeOn(NoticeDone) {
+	if !ok || err != nil {
 		return false, nil
 	}
 	done, err := queryOne(e.DB, "SELECT 1 AS n FROM tasks WHERE id = ? AND done_at IS NOT NULL", tid)
@@ -172,10 +161,6 @@ func (e *Env) notice(id, kind, verb, where, body string) map[string]any {
 	}
 	silent := kind == NoticeDone || !config.PushSound.Of(e.Home)
 	return map[string]any{"id": id, "kind": kind, "title": title, "body": noticeLine(body), "silent": silent}
-}
-
-func (e *Env) noticeOn(kind string) bool {
-	return e.Home == "" || noticeSwitch[kind].Of(e.Home)
 }
 
 // taskNotice is where task tid is (its agent's workspace, by name) and "<agent>: <title>", the agent being agent or else the task's owner.
@@ -224,9 +209,6 @@ func (e *Env) proposalNotice(id, kind, wire string) (map[string]any, error) {
 	}
 	if found != nil && found.text("kind") == rulesfold.ReviewKind {
 		kind = NoticeReview
-	}
-	if !e.noticeOn(kind) {
-		return nil, nil
 	}
 	if found == nil {
 		return e.notice(id, kind, "Allow a change", "", ""), nil

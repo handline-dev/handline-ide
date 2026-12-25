@@ -21,7 +21,7 @@ vi.mock('@handline/app-data', () => ({
   useRead: (method: string) =>
     method === 'settings.list'
       ? ok({
-          settings: ['push_allow', 'push_decide', 'push_review', 'push_done', 'push_by_hand', 'push_sound'].map((key) => ({
+          settings: ['push_sound'].map((key) => ({
             key,
             label: key,
             group: 'Notifications',
@@ -75,13 +75,11 @@ describe('Settings > Onboarding', () => {
 });
 
 describe('Settings > Notifications', () => {
-  it('turns one kind off for every device, the others and the sound staying on by default', async () => {
+  it('turns the sound off, on by default', async () => {
     await mount(<NotificationsTab />);
     const sw = [...el.querySelectorAll('[role=switch]')];
-    expect(sw.map((s) => s.getAttribute('aria-checked'))).toEqual(['true', 'true', 'true', 'true', 'true', 'true']);
-    await act(async () => (sw[2] as HTMLElement).click());
-    expect(set).toHaveBeenCalledWith({ key: 'push_review', value: false });
-    await act(async () => (sw[5] as HTMLElement).click());
+    expect(sw.map((s) => s.getAttribute('aria-checked'))).toEqual(['true']);
+    await act(async () => (sw[0] as HTMLElement).click());
     expect(set).toHaveBeenCalledWith({ key: 'push_sound', value: false });
   });
   it('offers to allow the browser and has no test button', async () => {

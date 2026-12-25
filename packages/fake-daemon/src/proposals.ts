@@ -76,7 +76,7 @@ export class FakeProposals {
         kind: 'proposal',
         id,
         item,
-        ...(notice && (notice.kind !== 'review' || this.host.reviewNotices()) && { notice }),
+        ...(notice && { notice }),
         // After startup, carryRequests fills in the count from Requests.
         ...(seedNoticeCount !== undefined && { count: seedNoticeCount }),
       },

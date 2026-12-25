@@ -195,12 +195,7 @@ var Defs = []Def{
 	cfg(config.KeepAwake.Key, "Keep awake", "Cluster", only),
 	cfg(config.DevMode.Key, "Dev mode", "Cluster", only),
 	cfg(config.ReadDeadline.Key, "Read deadline", "Cluster", only),
-	// Notifications: one switch per notice kind (reads.NoticeKinds)
-	push(config.PushAllow, "Allow"),
-	push(config.PushDecide, "Decide"),
-	push(config.PushReview, "Review"),
-	push(config.PushDone, "Done"),
-	push(config.PushByHand, "Do by hand"),
+	// Notifications
 	push(config.PushSound, "Sound"),
 	// Workspace: how it is drawn
 	{Key: "icon", Label: "Icon", Group: "Workspace", Scopes: ws, Kind: Text, Default: "", store: storeWS},

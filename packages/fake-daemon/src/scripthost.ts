@@ -27,7 +27,6 @@ export const scriptHost = (d: Hub): Host => ({
   context: d.context,
   hang: (p, place) => d.offices.hangAllowed(p, place),
   previewHang: (p) => d.offices.hangPreview(p),
-  reviewNotices: () => d.admin.settings().values.push_review !== false,
   emit: (topic, type, f) => d.emit(topic, type, f),
   sessions: () => d.sessions,
   moved: (s, from) => d.chat.stateMoved(s.fx.name, from, s.state),

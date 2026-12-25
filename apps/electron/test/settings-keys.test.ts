@@ -16,8 +16,8 @@ test('the notice and keep-awake changes the Settings page writes pass the shell 
     },
   });
   const changes: { key: (typeof PAGE_SETTINGS)[number]; value?: unknown; reset?: true }[] = [
-    { key: 'push_done', value: false },
-    { key: 'push_done', reset: true },
+    { key: 'push_sound', value: false },
+    { key: 'push_sound', reset: true },
     { key: 'keep_awake', value: 'on' },
   ];
   for (const c of changes) assert.deepEqual(await s.set(window, c), { ok: true, result: { accepted: true } }, JSON.stringify(c));

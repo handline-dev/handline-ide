@@ -25,7 +25,7 @@ func TestASettingOutsideItsValuesReadsAsItsDefault(t *testing.T) {
 			t.Errorf("%s %v: %q, want %q", c.w.Name, c.v, got, c.want)
 		}
 	}
-	if !PushDone.In(nil) || !PushDone.In(map[string]any{"push_done": "no"}) || PushDone.In(map[string]any{"push_done": false}) || DevMode.In(nil) {
+	if !PushSound.In(nil) || !PushSound.In(map[string]any{"push_sound": "no"}) || PushSound.In(map[string]any{"push_sound": false}) || DevMode.In(nil) {
 		t.Error("a switch is its default until set")
 	}
 }

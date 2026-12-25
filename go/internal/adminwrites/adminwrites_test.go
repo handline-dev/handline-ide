@@ -172,14 +172,14 @@ func (r *rig) account(acct string) map[string]any {
 
 func TestSettingsSetWritesEveryKeyOrNoneAndClearsOnNull(t *testing.T) {
 	r := newRig(t)
-	if err := os.WriteFile(filepath.Join(r.home, "config.yaml"), []byte("push_done: true\ndev_mode: true\n"), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(r.home, "config.yaml"), []byte("push_sound: true\ndev_mode: true\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	res := r.result(r.one("config.set", `{"changes":{"usage_policy":"fast","dev_mode":null},"request_id":"t1"}`))
 	if res["said"] != "dev_mode cleared, usage_policy set" {
 		t.Fatalf("%v", res)
 	}
-	if got := r.file("config.yaml"); !strings.Contains(got, "push_done: true") || !strings.Contains(got, "usage_policy: fast") || strings.Contains(got, "dev_mode") {
+	if got := r.file("config.yaml"); !strings.Contains(got, "push_sound: true") || !strings.Contains(got, "usage_policy: fast") || strings.Contains(got, "dev_mode") {
 		t.Fatalf("the other settings stay: %q", got)
 	}
 	before := r.file("config.yaml")
@@ -210,7 +210,7 @@ func TestTheOldLeaseAndLoadLimitsAreRefused(t *testing.T) {
 }
 
 func TestEveryPushSwitchIsAFounderFlagForTheWholeTeam(t *testing.T) {
-	for _, key := range []string{"push_allow", "push_decide", "push_review", "push_done", "push_by_hand", "push_sound"} {
+	for _, key := range []string{"push_sound"} {
 		r := newRig(t)
 		r.result(r.one("config.set", `{"changes":{"`+key+`":false},"request_id":"p1"}`))
 		if !strings.Contains(r.file("config.yaml"), key+": false") {

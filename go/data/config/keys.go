@@ -99,11 +99,6 @@ var (
 	// ProjectsFolder is the folder a new workspace's or a clone's folder is made in when none is given.
 	ProjectsFolder = text("projects_folder", Folder, nil)
 
-	// The phone notifications, one switch per notice kind, and whether one that is not silent by its kind plays a sound.
-	PushAllow  = flag("push_allow", on)
-	PushDecide = flag("push_decide", on)
-	PushReview = flag("push_review", on)
-	PushDone   = flag("push_done", on)
-	PushByHand = flag("push_by_hand", on)
-	PushSound  = flag("push_sound", on)
+	// PushSound: whether a notice that is not silent by its kind plays a sound.
+	PushSound = flag("push_sound", on)
 )

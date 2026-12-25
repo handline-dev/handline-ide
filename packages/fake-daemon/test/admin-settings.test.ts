@@ -6,11 +6,6 @@ import { setup, until } from '#src/helpers.ts';
 const KEYS = [
   'dev_mode',
   'projects_folder',
-  'push_allow',
-  'push_decide',
-  'push_review',
-  'push_done',
-  'push_by_hand',
   'push_sound',
   'read_deadline',
   'compact_at_task_end',
@@ -33,9 +28,9 @@ test('settings.get serves every SettingsValues key, a setting reads back, and nu
   const first = await client.call('settings.get', {});
   assert.deepEqual(Object.keys(first.values).sort(), [...KEYS].sort());
   await client.call('setting.set', { key: 'usage_policy', value: 'fast', request_id: 'l1-a' });
-  await client.call('setting.set', { key: 'push_done', value: false, request_id: 'l1-a2' });
+  await client.call('setting.set', { key: 'push_sound', value: false, request_id: 'l1-a2' });
   const set = await client.call('settings.get', {});
-  assert.deepEqual([set.values.usage_policy, set.values.push_done], ['fast', false]);
+  assert.deepEqual([set.values.usage_policy, set.values.push_sound], ['fast', false]);
   await client.call('setting.set', { key: 'usage_policy', reset: true, request_id: 'l1-b' });
   assert.equal((await client.call('settings.get', {})).values.usage_policy, 'pace');
   assert.deepEqual([first.values.keep_awake], ['off']);

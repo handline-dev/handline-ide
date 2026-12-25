@@ -274,12 +274,12 @@ test('settings: only get and set with checked arguments reach the daemon, and on
   assert.equal((await s.get(top, undefined)).ok, true);
   assert.equal((await s.get(top, { agent: 'a.b' })).ok, true);
   assert.equal((await s.set(top, { key: 'keep_awake', value: 'on', agent: 'a.b' })).ok, true);
-  assert.equal((await s.set(top, { key: 'push_done', reset: true })).ok, true);
+  assert.equal((await s.set(top, { key: 'push_sound', reset: true })).ok, true);
   assert.deepEqual(calls, [
     ['get', undefined],
     ['get', 'a.b'],
     ['set', { key: 'keep_awake', value: 'on', agent: 'a.b' }],
-    ['set', { key: 'push_done', reset: true }],
+    ['set', { key: 'push_sound', reset: true }],
   ]);
 });
 

@@ -413,16 +413,6 @@ export type RequestId = string;
 export type SettingsValues = {
   /** The daemon restarts itself when its own code changed (hl dev-mode). */
   dev_mode?: boolean;
-  /** Whether the daemon writes a notice of kind `allow` (Allow: an open proposal, a permission prompt or a macOS permission window) for the founder's devices, desktop and phone (Notice). */
-  push_allow?: boolean;
-  /** Whether the daemon writes a notice of kind `decide` (Decide: a turn on the person that is not a Ready, or a prompt that is not a permission) for the founder's devices, desktop and phone (Notice). */
-  push_decide?: boolean;
-  /** Whether the daemon writes a notice of kind `review` (Review: a Ready waiting for an OK) for the founder's devices, desktop and phone (Notice). */
-  push_review?: boolean;
-  /** Whether the daemon writes a notice of kind `done` (Done: a task the person asked for, or a story, finished (never a sub-task); always silent) for the founder's devices, desktop and phone (Notice). */
-  push_done?: boolean;
-  /** Whether the daemon writes a notice of kind `by_hand` (Do by hand: something the machine needs (a login, low disk)) for the founder's devices, desktop and phone (Notice). */
-  push_by_hand?: boolean;
   /** Whether a notice plays the system sound; off, every Notice is silent. The shell that raises notices reads this. */
   push_sound?: boolean;
   /** The cluster's usage policy: whether extra hands (a subagent, a seat that takes a task while its agent is busy) start while an account is over its pace for the week. pace, the default: a subagent starts only while its agent's account is behind or ahead of its pace line, and a seat only while some account it may run on is; else the agent does the work itself. fast: they start until an account's limit. Neither holds an agent's own work, a person's message, or a subagent of a defined type (one with a definition file), and neither decides which account anything runs on. An unknown pace holds nothing. */
@@ -459,16 +449,6 @@ export type SettingsValues = {
 export type SettingsChanges = {
   /** The daemon restarts itself when its own code changed (hl dev-mode). null removes the key (back to the default). */
   dev_mode?: boolean | null;
-  /** Whether the daemon writes a notice of kind `allow` (Allow: an open proposal, a permission prompt or a macOS permission window) for the founder's devices, desktop and phone (Notice). null removes the key (back to the default). */
-  push_allow?: boolean | null;
-  /** Whether the daemon writes a notice of kind `decide` (Decide: a turn on the person that is not a Ready, or a prompt that is not a permission) for the founder's devices, desktop and phone (Notice). null removes the key (back to the default). */
-  push_decide?: boolean | null;
-  /** Whether the daemon writes a notice of kind `review` (Review: a Ready waiting for an OK) for the founder's devices, desktop and phone (Notice). null removes the key (back to the default). */
-  push_review?: boolean | null;
-  /** Whether the daemon writes a notice of kind `done` (Done: a task the person asked for, or a story, finished (never a sub-task); always silent) for the founder's devices, desktop and phone (Notice). null removes the key (back to the default). */
-  push_done?: boolean | null;
-  /** Whether the daemon writes a notice of kind `by_hand` (Do by hand: something the machine needs (a login, low disk)) for the founder's devices, desktop and phone (Notice). null removes the key (back to the default). */
-  push_by_hand?: boolean | null;
   /** Whether a notice plays the system sound; off, every Notice is silent. The shell that raises notices reads this. null removes the key (back to the default). */
   push_sound?: boolean | null;
   /** The cluster's usage policy: whether extra hands (a subagent, a seat that takes a task while its agent is busy) start while an account is over its pace for the week. pace, the default: a subagent starts only while its agent's account is behind or ahead of its pace line, and a seat only while some account it may run on is; else the agent does the work itself. fast: they start until an account's limit. Neither holds an agent's own work, a person's message, or a subagent of a defined type (one with a definition file), and neither decides which account anything runs on. An unknown pace holds nothing. null removes the key (back to the default). */

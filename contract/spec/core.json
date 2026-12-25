@@ -2757,31 +2757,6 @@
       "default": false,
       "description": "The daemon restarts itself when its own code changed (hl dev-mode)."
      },
-     "push_allow": {
-      "type": "boolean",
-      "default": true,
-      "description": "Whether the daemon writes a notice of kind `allow` (Allow: an open proposal, a permission prompt or a macOS permission window) for the founder's devices, desktop and phone (Notice)."
-     },
-     "push_decide": {
-      "type": "boolean",
-      "default": true,
-      "description": "Whether the daemon writes a notice of kind `decide` (Decide: a turn on the person that is not a Ready, or a prompt that is not a permission) for the founder's devices, desktop and phone (Notice)."
-     },
-     "push_review": {
-      "type": "boolean",
-      "default": true,
-      "description": "Whether the daemon writes a notice of kind `review` (Review: a Ready waiting for an OK) for the founder's devices, desktop and phone (Notice)."
-     },
-     "push_done": {
-      "type": "boolean",
-      "default": true,
-      "description": "Whether the daemon writes a notice of kind `done` (Done: a task the person asked for, or a story, finished (never a sub-task); always silent) for the founder's devices, desktop and phone (Notice)."
-     },
-     "push_by_hand": {
-      "type": "boolean",
-      "default": true,
-      "description": "Whether the daemon writes a notice of kind `by_hand` (Do by hand: something the machine needs (a login, low disk)) for the founder's devices, desktop and phone (Notice)."
-     },
      "push_sound": {
       "type": "boolean",
       "default": true,
@@ -2927,61 +2902,6 @@
        }
       ],
       "description": "The daemon restarts itself when its own code changed (hl dev-mode). null removes the key (back to the default)."
-     },
-     "push_allow": {
-      "oneOf": [
-       {
-        "type": "boolean"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "description": "Whether the daemon writes a notice of kind `allow` (Allow: an open proposal, a permission prompt or a macOS permission window) for the founder's devices, desktop and phone (Notice). null removes the key (back to the default)."
-     },
-     "push_decide": {
-      "oneOf": [
-       {
-        "type": "boolean"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "description": "Whether the daemon writes a notice of kind `decide` (Decide: a turn on the person that is not a Ready, or a prompt that is not a permission) for the founder's devices, desktop and phone (Notice). null removes the key (back to the default)."
-     },
-     "push_review": {
-      "oneOf": [
-       {
-        "type": "boolean"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "description": "Whether the daemon writes a notice of kind `review` (Review: a Ready waiting for an OK) for the founder's devices, desktop and phone (Notice). null removes the key (back to the default)."
-     },
-     "push_done": {
-      "oneOf": [
-       {
-        "type": "boolean"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "description": "Whether the daemon writes a notice of kind `done` (Done: a task the person asked for, or a story, finished (never a sub-task); always silent) for the founder's devices, desktop and phone (Notice). null removes the key (back to the default)."
-     },
-     "push_by_hand": {
-      "oneOf": [
-       {
-        "type": "boolean"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "description": "Whether the daemon writes a notice of kind `by_hand` (Do by hand: something the machine needs (a login, low disk)) for the founder's devices, desktop and phone (Notice). null removes the key (back to the default)."
      },
      "push_sound": {
       "oneOf": [

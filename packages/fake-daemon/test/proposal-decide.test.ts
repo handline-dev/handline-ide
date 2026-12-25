@@ -5,7 +5,6 @@ import type { AgentRef, Event, ForYouOpened, Notice } from '@handline/contract';
 import { AGENTS } from '#src/fixtures.ts';
 import { applySeeds } from '#src/seeds.ts';
 import { second, setup, until } from '#src/helpers.ts';
-import { OWNER } from '#src/names.ts';
 
 test('proposal.decide refuses an approve without the subject proposal.list showed, as the daemon does, and takes a reject with no note', async () => {
   const { client, daemon } = setup();
@@ -244,21 +243,4 @@ test('only the recipient can review a preferences proposal, including on stream 
   await Promise.all(replay.map((client) => client.call('subscribe', { topics: [...topics], since })));
   await until(() => seen.length === 6, 'replayed preference review events');
   assert.equal(outside.length, 0);
-});
-
-test('disabling review notifications keeps the preferences card and leaves other proposal notices on', async (t) => {
-  const { client, daemon } = setup();
-  t.after(() => client.close());
-  const seen: Event[] = [];
-  client.onEvent((event) => seen.push(event));
-  await client.start();
-  await client.subscribe(['for_you']);
-  await client.call('setting.set', { key: 'push_review', value: false });
-  const review = daemon.raiseProposal({ id: 401, kind: 'preferences', agent: OWNER, title: 'Review', diff: 'Replace two preferences.' });
-  const ordinary = daemon.raiseProposal({ id: 402, kind: 'run', title: 'Check the build', diff: 'Run the tests.' });
-  await until(() => seen.filter((event) => event.type === 'for_you.opened').length === 2, 'both request rows');
-  const opened = (id: number) => seen.map((event) => event.data as ForYouOpened).find((data) => data.item?.id === String(id));
-  assert.equal(opened(review.id)?.notice, undefined);
-  assert.equal(opened(ordinary.id)?.notice?.kind, 'allow');
-  assert.ok((await client.call('proposal.list', {})).proposals.some(({ id }) => id === review.id));
 });

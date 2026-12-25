@@ -8,7 +8,6 @@ import (
 	"testing"
 
 	"github.com/handline/handline/go/data/db"
-	"github.com/handline/handline/go/internal/settingsreg"
 	"github.com/handline/handline/go/kit/paths"
 	"github.com/handline/handline/go/kit/sqltext"
 	"github.com/handline/handline/go/scheduler/sysres"
@@ -94,23 +93,13 @@ func TestProposalNoticeLeavesOutTheSubjectWhenItsIDIsAmbiguous(t *testing.T) {
 	}
 }
 
-func TestPreferencesProposalUsesTheReviewNoticeSetting(t *testing.T) {
+func TestPreferencesProposalIsAReviewNotice(t *testing.T) {
 	t.Parallel()
 	e := testEnv(t)
 	putProposal(t, e, "0000000b", "id: \"0000000b\"\nkind: preferences\nagent: "+e.person()+"\nstate: proposed\n")
 	item := forYouItem("proposal", "11", 0, "", "preferences", NeedProposal, nil)
-	settings := paths.ConfigFile(e.Home)
-	if err := os.WriteFile(settings, []byte("push_allow: false\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
 	if got := notice(t, e, item); got["kind"] != NoticeReview || got["title"] != "Review your preferences" || got["subject"] != nil {
 		t.Fatalf("preferences review notice: %v", got)
-	}
-	if err := os.WriteFile(settings, []byte("push_review: false\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	if got := notice(t, e, item); got != nil {
-		t.Fatalf("preferences review is off: %v", got)
 	}
 }
 
@@ -190,29 +179,23 @@ func TestNoticeLineDropsCommandsPathsShasAndTaskNumbers(t *testing.T) {
 	}
 }
 
-// A kind switched off has no notice and the others stay; sound off makes every notice silent.
-func TestNoticeOfASwitchedOffKindIsNoneAndSoundOffIsSilent(t *testing.T) {
+// Every kind has its notice, and sound off makes every notice silent.
+func TestNoticeOfEveryKindStandsAndSoundOffIsSilent(t *testing.T) {
 	t.Parallel()
 	e := testEnv(t)
 	seedNotices(t, e)
 	review, decide := forYouItem("task", "10806", 10806, "a8", "x", NeedApproval, nil), forYouItem("task", "10788", 10788, "a67", "x", NeedDecision, nil)
-	if err := os.WriteFile(paths.ConfigFile(e.Home), []byte("push_review: false\npush_done: false\npush_sound: false\n"), 0o644); err != nil {
+	if err := os.WriteFile(paths.ConfigFile(e.Home), []byte("push_sound: false\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if n := notice(t, e, review); n != nil {
-		t.Errorf("review is off: %v", n)
+	if n := notice(t, e, review); n == nil || n["kind"] != NoticeReview {
+		t.Errorf("review stays: %v", n)
 	}
-	if n, err := e.DoneNotice(10806); n != nil || err != nil {
-		t.Errorf("done is off: %v %v", n, err)
+	if n, err := e.DoneNotice(10806); n == nil || err != nil || n["silent"] != true {
+		t.Errorf("done stays: %v %v", n, err)
 	}
 	if n := notice(t, e, decide); n == nil || n["silent"] != true {
 		t.Errorf("decide stays, silent: %v", n)
-	}
-	vals := settingsreg.ClusterValues(e.Home, e.DB)
-	for _, k := range NoticeKinds {
-		if want := k != NoticeReview && k != NoticeDone; vals[noticeSwitch[k].Name] != want {
-			t.Errorf("setting %s: %v", noticeSwitch[k].Name, vals[noticeSwitch[k].Name])
-		}
 	}
 }
 

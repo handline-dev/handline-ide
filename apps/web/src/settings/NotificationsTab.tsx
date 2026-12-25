@@ -11,9 +11,6 @@ import { SettingsPage } from '#src/settings/SettingsPage.tsx';
 import { Button } from '#src/ui/Button.tsx';
 import { Toggle } from '#src/ui/Toggle.tsx';
 
-/** The settings that say when a notice is raised; the others are how notices come (Sound). */
-const EVENTS = new Set(['push_allow', 'push_decide', 'push_review', 'push_done', 'push_by_hand']);
-
 type Switch = {
   k: { key: string; title: string; note?: string };
   on: boolean;
@@ -28,11 +25,6 @@ const SWITCH = ({ k, on, busy, set }: Switch) => (
 
 /** When each one comes, in a line under its name. */
 const WHEN: Record<string, string> = {
-  push_allow: 'When an agent asks to run something it needs your yes for',
-  push_decide: 'When an agent needs you to choose before it goes on',
-  push_review: 'When work is ready for you to look at',
-  push_done: 'When an agent finishes the task it was on',
-  push_by_hand: 'When an agent needs something only you can do',
   push_sound: 'A sound plays with each notice',
 };
 
@@ -50,7 +42,7 @@ export function NotificationsTab() {
       set: (on) => save.mutate({ key: s.key, value: on }),
     });
   return (
-    <SettingsPage keep="settings-notifications" title="Notifications" about="Which events raise a notice, for every device.">
+    <SettingsPage keep="settings-notifications" title="Notifications" about="How notices come.">
       {o.notify === 'denied' && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-bg px-4 py-3">
           <span className="flex items-center gap-2 text-sm text-fg">
@@ -73,11 +65,8 @@ export function NotificationsTab() {
           </Button>
         </div>
       )}
-      <Block title="Tell me when" icon={<Bell size={16} />}>
-        {rows.filter((s) => EVENTS.has(s.key)).map(row)}
-      </Block>
       <Block title="How" icon={<Volume2 size={16} />}>
-        {rows.filter((s) => !EVENTS.has(s.key)).map(row)}
+        {rows.map(row)}
       </Block>
     </SettingsPage>
   );

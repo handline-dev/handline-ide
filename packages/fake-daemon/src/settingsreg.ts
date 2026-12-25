@@ -68,11 +68,6 @@ const seed = (): Item[] => [
   row('update_channel'),
   row('cpu_limit_pct'),
   // the cluster's settings the owner's own screens draw (Notifications, AI accounts, keep awake, General)
-  row('push_allow'),
-  row('push_decide'),
-  row('push_review'),
-  row('push_done'),
-  row('push_by_hand'),
   row('push_sound'),
   row('usage_policy'),
   row('pace_ahead_pts'),

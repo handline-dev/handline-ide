@@ -37,11 +37,6 @@ export type WebSize = { width: number; height: number };
 
 /** The settings the Settings page and the status bar's resource area edit, the only keys the shell sets on its behalf (the other daemon settings are not the page's to change). */
 export const PAGE_SETTINGS = [
-  'push_allow',
-  'push_decide',
-  'push_review',
-  'push_done',
-  'push_by_hand',
   'push_sound',
   // the status bar's resource area
   'keep_awake',

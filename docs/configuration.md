@@ -88,7 +88,6 @@ agent" can also be set on one agent's row (the app's agent settings), which then
 | `keep_awake` | off | `on` keeps the Mac awake while the daemon runs, `working` only while an agent is mid-turn. |
 | `read_deadline` | off | `10s`, `30s`, `1m` or `5m` cancels a read of the daemon's board that runs past it and logs the statement to `daemon.log`; a read already returning rows ends at its next row. Re-read every 10 seconds. |
 | `dev_mode` | off | Developer switches in the app. |
-| `push_allow`, `push_decide`, `push_review`, `push_done`, `push_by_hand` | on | Whether the founder gets a notification of each kind (see Notifications below). |
 | `push_sound` | on | Whether a notification plays a sound; off, every one is silent. |
 
 ## Notifications
@@ -105,7 +104,7 @@ founder can act on. Its title is what to do and where; its body is `<agent>: <ta
 | `by_hand` | something the machine needs: an account to log in, low disk | `Do by hand · <machine>`, with the daemon's own line as the body |
 
 A body is one line of plain words, cut near 180 characters, with names written out and no command, path, key, sha or
-task number. A proposal with no task says why it asks. One notification stands per task: a newer one takes the older
+task number. The daemon sends every kind; each device decides which it shows. A proposal with no task says why it asks. One notification stands per task: a newer one takes the older
 one's place, and once the item is answered, closed or deferred the notification is withdrawn. Nothing else notifies: not
 a stall, a settled proposal, a sub-task's done, or a finish that lands on its own approval.
 
