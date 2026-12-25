@@ -1236,7 +1236,7 @@ func hello(c *Conn, params map[string]any) (any, error) {
 		}
 	}
 	if note, ok := params["note"].(map[string]any); ok && c.srv.Note != nil && c.srv.Transport == "local" {
-		c.srv.noteVerb(note)
+		c.noteVerb(note)
 	}
 	// Logged once the caller is known, and quoted: an unproven caller's words do not shape the log.
 	if build, _ := params["client_build"].(string); build != "" && build != c.srv.Sha && !c.buildNoted && c.Caller.Role != "anonymous" {
@@ -1264,12 +1264,14 @@ func whoami(c *Conn, _ map[string]any) (any, error) {
 	return map[string]any{"caller": c.Caller.Info, "role": c.Caller.Role, "methods": c.methodList()}, nil
 }
 
-// noteVerb hands a hello's note to Note: a record of a command's verb or of a refused nested session, for the agent it names.
-func (s *Server) noteVerb(note map[string]any) {
+// noteVerb hands a hello's note to Note: a record of a command's verb or of a refused nested session, kept only for the proven caller
+// itself. A note from anyone else, or naming another agent, is dropped.
+func (c *Conn) noteVerb(note map[string]any) {
 	agent, _ := note["agent"].(string)
 	kind, _ := note["kind"].(string)
 	chain, _ := note["chain"].(string)
-	if agent == "" || len(agent) > 64 || strings.ContainsAny(agent, "/\\\x00") || (kind != "verb_chain" && kind != "nested_claude_refused") {
+	if c.Caller.Kind != "agent" || agent == "" || len(agent) > 64 || (kind != "verb_chain" && kind != "nested_claude_refused") ||
+		c.srv.AgentCaller(agent).Key != c.Caller.Key {
 		return
 	}
 	var argv []string
@@ -1285,5 +1287,5 @@ func (s *Server) noteVerb(note map[string]any) {
 	if len(chain) > 400 {
 		chain = chain[:400]
 	}
-	s.Note(agent, kind, argv, chain)
+	c.srv.Note(c.Caller.Key, kind, argv, chain)
 }
