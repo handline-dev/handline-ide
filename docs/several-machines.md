@@ -212,11 +212,13 @@ workspace's machine (`workspaces.list` `machine`); `node.promote`; the main comp
   binary frames carrying one TCP connection to a server an agent listens on, so a page an agent serves on `localhost`
   opens on any device of the cluster. Bytes are copied both ways as they come, with no buffer past each write, and either
   end closing closes both.
-- **Who may open what:** any live paired device of the cluster, its token in `Authorization: Bearer <token>` (the main computer's
+- **Who may open what:** a live paired device of the cluster, its token in `Authorization: Bearer <token>` (the main computer's
   own Mac uses the device token its app paired for itself); a browser page of another origin is refused, as on `/rpc`,
   except one an owner's machine served at its door (the main computer it opened, before the main computer moved here), and so is
   any page that reached the door under a host that is not this machine's (an IP, `localhost`, a host or Tailscale name it serves,
   `-advertise`, a name of its certificate): another name's DNS led it here.
+  An owner's device opens any agent's server; another person's only one of an agent whose session is theirs (their own agent,
+  or their seat of another person's), as its terminal is, and on a runner only one its heartbeat lists for such an agent.
   Only a port an agent's process of the main computer's home listens on opens: one under its terminal, one whose `HANDLINE_HOME`
   is that home, or one that descends from a session it recorded. An agent's name alone proves nothing, so a machine lent
   to a cluster opens only that cluster's agents' servers, never another cluster's, its own person's or any other port. A
@@ -230,7 +232,8 @@ workspace's machine (`workspaces.list` `machine`); `node.promote`; the main comp
   frame by frame. Only the runner the id was asked of takes it, once; a back-dial that does not come within 10 s refuses
   the viewer. The link itself carries no bytes of it, since its terminal stream may drop bytes for a lagging client.
 - **Refusals** are an HTTP status and a one-line reason before the upgrade: 401 no live device token, 403 another
-  origin than this door's or an owner's machine's, or a host that is not this machine's (or, on a back-dial, a token not that runner's), 404 no agent's server on that port, a machine not in the
+  origin than this door's or an owner's machine's, a host that is not this machine's, a server of an agent whose session is another person's (or, on a
+  back-dial, a token not that runner's), 404 no agent's server on that port, a machine not in the
   cluster, or a back-dial id nobody waits for, 409 another program on that port and address, 502 nothing answers at the
   port, 503 the runner is offline, 504 no back-dial in time.
 

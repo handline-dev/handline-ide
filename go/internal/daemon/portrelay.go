@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"sync"
 	"time"
 
@@ -89,8 +90,9 @@ func (b *portBacks) waitFor() time.Duration {
 }
 
 // relayPort opens port on runner node for the viewer: the runner is asked (runner.port.open) to dial its agent's server and dial back
-// with its id, and the two WebSockets are joined.
-func (n *netDoors) relayPort(l *networkListener, up *websocket.Upgrader, w http.ResponseWriter, r *http.Request, token, node string, port int) {
+// with its id, and the two WebSockets are joined. A viewer who is no owner ("" is one) opens only a server the runner's heartbeat
+// lists for an agent whose session is theirs: the runner picks among the servers on a port, so every agent it lists there must be.
+func (n *netDoors) relayPort(l *networkListener, up *websocket.Upgrader, w http.ResponseWriter, r *http.Request, token, viewer, node string, port int) {
 	name, ok := n.d.machineName(node)
 	if !ok {
 		http.Error(w, fmt.Sprintf("refused: machine %q is not in this cluster", node), http.StatusNotFound)
@@ -103,6 +105,17 @@ func (n *netDoors) relayPort(l *networkListener, up *websocket.Upgrader, w http.
 	if !n.d.nodes.Direct(node) && !n.d.relayPagesAvailable() {
 		http.Error(w, rpc.SameNetworkOnly, http.StatusForbidden)
 		return
+	}
+	if viewer != "" {
+		agents := n.d.nodes.ServerAgents(node, port)
+		if len(agents) == 0 {
+			http.Error(w, fmt.Sprintf("refused: no agent's server listens on port %d on %s", port, name), http.StatusNotFound)
+			return
+		}
+		if slices.ContainsFunc(agents, func(agent string) bool { return !n.d.seesServer(viewer, agent) }) {
+			http.Error(w, fmt.Sprintf(othersServer, port), http.StatusForbidden)
+			return
+		}
 	}
 	backs := &n.d.backs
 	id, wait := backs.add(node)

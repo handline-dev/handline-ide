@@ -12,11 +12,14 @@ import (
 
 	"github.com/handline/handline/go/internal/portpipe"
 	"github.com/handline/handline/go/internal/traffic"
+	"github.com/handline/handline/go/kit/paths"
+	"github.com/handline/handline/go/taskboard/requestref"
 )
 
 // servePort is the door's /port?node=<id>&port=<n>: one WebSocket of binary frames carrying one TCP connection to a server an agent
-// listens on, for a live paired device: one of this home's on the master's own machine, else through that runner (relayPort). A
-// runner dials /port?back=<id> to carry its end. Every refusal is an HTTP status and a one-line reason before the upgrade.
+// listens on, for a live paired device: one of this home's on the master's own machine, else through that runner (relayPort). An
+// owner's device opens any agent's; another person's only a server of an agent whose session is theirs (seesServer). A runner dials
+// /port?back=<id> to carry its end. Every refusal is an HTTP status and a one-line reason before the upgrade.
 func (n *netDoors) servePort(l *networkListener, up *websocket.Upgrader, w http.ResponseWriter, r *http.Request) {
 	token, ok := n.deviceToken(w, r)
 	if !ok {
@@ -32,13 +35,22 @@ func (n *netDoors) servePort(l *networkListener, up *websocket.Upgrader, w http.
 		http.Error(w, "refused: port must be a number from 1 to 65535", http.StatusBadRequest)
 		return
 	}
-	if node := q.Get("node"); node != n.d.nodes.Self {
-		n.relayPort(l, up, w, r, token, node, port)
+	viewer, ok := n.d.portViewer(token)
+	if !ok {
+		http.Error(w, "refused: no live paired device's token in Authorization: Bearer", http.StatusUnauthorized)
 		return
 	}
-	target, shadowed, ok := portpipe.Find(n.d.load, port)
+	if node := q.Get("node"); node != n.d.nodes.Self {
+		n.relayPort(l, up, w, r, token, viewer, node, port)
+		return
+	}
+	agent, target, shadowed, ok := portpipe.Find(n.d.load, port)
 	if !ok {
 		http.Error(w, fmt.Sprintf("refused: no agent's server listens on port %d", port), http.StatusNotFound)
+		return
+	}
+	if viewer != "" && !n.d.seesServer(viewer, agent) {
+		http.Error(w, fmt.Sprintf(othersServer, port), http.StatusForbidden)
 		return
 	}
 	if shadowed {
@@ -61,6 +73,26 @@ func (n *netDoors) servePort(l *networkListener, up *websocket.Upgrader, w http.
 		defer leave()
 		portpipe.Splice(ws, tcp, closeBoth, n.d.traffic.Pipe(n.d.portDevice(token)))
 	}
+}
+
+// othersServer refuses a person the server of an agent whose session is not theirs.
+const othersServer = "refused: the server on port %d is an agent's whose session is another person's"
+
+// portViewer is the person token's device is, "" for an owner, whom nothing here limits (a device with no person is the first
+// owner's); false when the token is no device's.
+func (d *Daemon) portViewer(token string) (person string, ok bool) {
+	dev, ok := d.dev.ByToken(token)
+	if !ok || dev.Person == "" || d.dev.Owner(dev.Person) {
+		return "", ok
+	}
+	return dev.Person, true
+}
+
+// seesServer is whether person may open a server of agent: only of an agent whose session is theirs (requestref.SessionRefusal), as
+// its terminal is. An agent the board does not have is nobody's.
+func (d *Daemon) seesServer(person, agent string) bool {
+	key, err := paths.AgentKeyIn(d.db, agent)
+	return err == nil && key != "" && requestref.SessionRefusal(d.db, person, key) == nil
 }
 
 // deviceToken is the live paired device's token a door request carries in Authorization: Bearer; false once it is refused.

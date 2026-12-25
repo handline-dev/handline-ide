@@ -24,6 +24,18 @@ func (r *Registry) ServersOf(agent string) []procload.Server {
 	return nil
 }
 
+// ServerAgents is each agent the runner node's newest heartbeat lists a server on port for; none when it lists none, or was not heard.
+func (r *Registry) ServerAgents(node string, port int) []string {
+	b, _, _ := r.Heard(node)
+	var out []string
+	for _, s := range b.Sessions {
+		if slices.ContainsFunc(s.Servers, func(srv procload.Server) bool { return srv.Port == port }) {
+			out = append(out, s.Agent)
+		}
+	}
+	return out
+}
+
 // StopServer has the runner on node end agent's server on port (runner.server.stop) and says how many processes it ended:
 // procload.ErrNoServer when the runner lists none, ErrOffline when it cannot be reached.
 func (r *Registry) StopServer(node, agent string, port int) (int, error) {

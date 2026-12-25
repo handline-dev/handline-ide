@@ -26,7 +26,7 @@ func (r *Runner) portOpen(p map[string]any, dial func(string, http.Header) (*web
 	if machine == "" {
 		return nil, rpc.BadRequestError("machine is the runner's own name as the main computer knows it", "machine", rpc.InvalidParams)
 	}
-	target, shadowed, ok := portpipe.Find(r.procs, int(port))
+	_, target, shadowed, ok := portpipe.Find(r.procs, int(port))
 	if !ok {
 		return nil, rpc.NotFoundError(fmt.Sprintf("no agent's server listens on port %d on %s", port, machine))
 	}
