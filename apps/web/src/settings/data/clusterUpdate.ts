@@ -65,11 +65,22 @@ export function clusterUpdateStep(
     // One level with the main takes its version by itself: it waits for the main, and is done once it runs the main's new version.
     if (!now && followedIds.includes(r.id)) {
       const done = !afterMain(r, rows) && !!mainVersion && r.node?.version === mainVersion;
-      return [{ id: r.id, name: r.name, here: r.here, done, share: done ? 1 : undefined, ...(done ? {} : { wait: 'main' as const }) }];
+      return [
+        {
+          id: r.id,
+          name: r.name,
+          here: r.here,
+          main: r.master,
+          kind: r.kind,
+          done,
+          share: done ? 1 : undefined,
+          ...(done ? {} : { wait: 'main' as const }),
+        },
+      ];
     }
     // One that left the update still behind (refused, or it gave up) did not get there: it is not counted.
     if (!now && (!seenIds.includes(r.id) || hasUpdate(r))) return [];
-    return [{ id: r.id, name: r.name, here: r.here, done: !now, share: now ? updating.get(r.id) : 1 }];
+    return [{ id: r.id, name: r.name, here: r.here, main: r.master, kind: r.kind, done: !now, share: now ? updating.get(r.id) : 1 }];
   });
   const done = machines.filter((m) => m.done).length;
   const fraction = machines.reduce((sum, m) => sum + (m.share ?? 0), 0) / machines.length;

@@ -1,11 +1,12 @@
 // The desktop shell's update, its own place in the status bar: a click opens a popover with what changed, Skip this version and Update, its
 // progress, Try again after a failure.
 import type { ShellUpdate } from '@handline/app-core/shared';
-import { Check, LoaderCircle, RefreshCw, TriangleAlert } from 'lucide-react';
+import { Check, ChevronRight, LoaderCircle, RefreshCw, TriangleAlert } from 'lucide-react';
 import { useEffect, useState, type RefObject } from 'react';
 import { Button } from '#src/ui/Button.tsx';
 import { OutLink } from '#src/ui/OutLink.tsx';
 import { Popover } from '#src/ui/Popover.tsx';
+import { openSettings } from '#src/settings/open.ts';
 import { shell } from '#src/shell.ts';
 import { UpdateMark } from '#src/ui/UpdateMark.tsx';
 import { toast } from '#src/ui/toast.tsx';
@@ -13,7 +14,7 @@ import { useShellUpdateValue } from '#src/shell-values.ts';
 import { type ClusterUpdateStep, useClusterUpdate } from '#src/settings/data/clusterUpdate.ts';
 import { useOwnerUpdate } from '#src/settings/data/ownerUpdate.ts';
 import { OwnerOfferPanel } from '#src/sidebar/OwnerOffer.tsx';
-import { UpdateSteps, wholeLabel } from '#src/sidebar/UpdateSteps.tsx';
+import { UpdateSteps, UpdateTitle, wholeLabel } from '#src/sidebar/UpdateSteps.tsx';
 
 /** The version a restart's toast was shown for, once per page. */
 let toldUpdated = '';
@@ -91,6 +92,7 @@ export function UpdateRow({ u, share, step }: { u: ShellUpdate; share: number | 
         )
       )}
       {busy && step && step.total > 1 && <UpdateSteps step={step} />}
+
       {!busy && u.fix !== 'move' && <WhatChanged page={u.page} />}
       <div className="flex gap-1.5">
         {ready && (
@@ -206,8 +208,19 @@ export function UpdateButton({ bar }: { bar: RefObject<HTMLDivElement | null> })
         ) : (
           step && (
             <div className="flex w-72 flex-col gap-2.5 p-1">
-              <h2 className="text-base font-semibold">{wholeLabel(step, share)}</h2>
+              <UpdateTitle step={step} version={u?.version} />
               <UpdateSteps step={step} />
+              <div className="flex items-center justify-between text-sm">
+                <button
+                  type="button"
+                  className="flex items-center gap-1 text-accent hover:underline"
+                  onClick={() => openSettings({ section: 'devices' })}
+                >
+                  Devices
+                  <ChevronRight size={14} aria-hidden />
+                </button>
+                <WhatChanged page={u?.page} />
+              </div>
             </div>
           )
         ))}

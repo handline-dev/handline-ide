@@ -21,6 +21,8 @@ import { useSelected } from '@handline/app-react';
 import { useMasterName } from '#src/connection/master.tsx';
 import { clockOrDay } from '@handline/app-core/shared';
 import { useOpenable } from '#src/layout/openable.tsx';
+import { useMainUpdating } from '#src/connection/mainUpdating.ts';
+import { Spinner } from '#src/ui/Loading.tsx';
 
 /** Each keep_awake choice's words; the choices and their order come from settings.list. */
 const AWAKE: Record<KeepAwake, { label: string; line: string }> = {
@@ -53,6 +55,22 @@ export function StatusRow() {
   const wait = s.accountWait;
   const pace = usePace();
   const warn = wait !== null || pace?.ahead === true;
+  const updating = useMainUpdating();
+  if (gone && updating)
+    return (
+      <div ref={bar} className="@container flex h-7 shrink-0 items-center gap-3 border-t border-border bg-surface px-3 text-xs text-muted">
+        <span role="status" className="flex min-w-0 items-center gap-2">
+          <Spinner size={12} className="shrink-0" />
+          <span className="shrink-0 font-medium text-fg">{`${updating.name} is updating`}</span>
+          {updating.heardAt && (
+            <span className="truncate">{`Showing what it was at ${clockOrDay(new Date(updating.heardAt).toISOString())}`}</span>
+          )}
+        </span>
+        <span className="flex-1" />
+        <UpdateButton bar={bar} />
+        <AlertsButton bar={bar} />
+      </div>
+    );
   if (gone)
     return (
       <div ref={bar} className="@container flex h-7 shrink-0 items-center gap-3 bg-warning px-3 text-xs text-warning-fg">
