@@ -77,11 +77,17 @@ describe('the camera on the room', () => {
   const shape = { top: 0, bottom: 400, side: () => [0, 600] } as unknown as Parameters<typeof frameOf>[0];
 
   it('holds a room wider than the view by its top left corner', () => {
-    expect(frameOf(shape, [300, 300], 1)).toEqual([150 - 10, 150 - 10]);
+    expect(frameOf(shape, [300, 300], { scale: 1 })).toEqual([150 - 10, 150 - 10]);
+  });
+
+  it('holds a pixel asked for as near as the walls let it be', () => {
+    expect(frameOf(shape, [300, 300], { scale: 1, focus: [300, 200] })).toEqual([300, 200]);
+    expect(frameOf(shape, [300, 300], { scale: 1, focus: [0, 0] })).toEqual([140, 140]);
+    expect(frameOf(shape, [300, 300], { scale: 1, focus: [900, 900] })).toEqual([460, 260]);
   });
 
   it('centres a room that fits along an axis', () => {
-    expect(frameOf(shape, [800, 300], 1)).toEqual([300, 140]);
+    expect(frameOf(shape, [800, 300], { scale: 1 })).toEqual([300, 140]);
   });
 });
 

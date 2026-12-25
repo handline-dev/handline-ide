@@ -10,7 +10,20 @@ import { AHEAD, facingAlong, founderHead, founderPose, STANDING } from '#src/tow
 import { MY_CHAIR } from '#src/town/room.ts';
 import { standOf } from '#src/town/squares.ts';
 import { covered } from '#src/ui/layers.tsx';
-import { freeAt, heldStep, nearestFree, nearestTile, pathTo, reach, step, tilePath, type Floor, type Spot } from '#src/town/walk.ts';
+import {
+  freeAt,
+  heldStep,
+  nearestFree,
+  nearestTile,
+  lengthOf,
+  pathTo,
+  reach,
+  rushSpeed,
+  step,
+  tilePath,
+  type Floor,
+  type Spot,
+} from '#src/town/walk.ts';
 import { cancelFrame, requestFrame } from '#src/town/frames.ts';
 import { whereabouts } from '#src/town/whereabouts.ts';
 
@@ -312,9 +325,7 @@ function walkerOf() {
         emit();
         return then?.();
       }
-      let [far, from] = [0, s.me.at];
-      for (const p of path) [far, from] = [far + Math.hypot(p[0] - from[0], p[1] - from[1]), p];
-      s.plan = { path, then, speed: Math.max(s.ground.speed, far / RUSH_S) };
+      s.plan = { path, then, speed: rushSpeed(lengthOf(s.me.at, path), s.ground.speed, RUSH_S) };
       wake();
     },
     through: (path, then) => {

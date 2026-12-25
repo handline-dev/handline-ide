@@ -249,6 +249,17 @@ const RUN = 2;
 /** How far held keys take the founder in `dt` seconds at a walk of `speed`, twice as far running. */
 export const reach = (speed: number, dt: number, { running }: { running: boolean }) => speed * dt * (running ? RUN : 1);
 
+/** The speed that takes a walk of `far` metres in at most `within` seconds: `speed` itself while it is short enough to take longer, so a
+ *  far walk, in the city or a house, races there. */
+export const rushSpeed = (far: number, speed: number, within: number) => Math.max(speed, far / within);
+
+/** The length of the way from `from` through `path`. */
+export function lengthOf(from: Spot, path: readonly Spot[]): number {
+  let [far, at] = [0, from];
+  for (const p of path) [far, at] = [far + Math.hypot(p[0] - at[0], p[1] - at[1]), p];
+  return far;
+}
+
 /** One step of `dist` metres along (dx, dz) from `at`; blocked one way, it slides along the other. */
 export function step({ floor: f, at, dir: [dx, dz], dist }: { floor: Floor; at: Spot; dir: Spot; dist: number }): Spot {
   const len = Math.hypot(dx, dz) || 1;

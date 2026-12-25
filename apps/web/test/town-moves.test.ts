@@ -5,7 +5,7 @@ import { crowdOf, SPEED, stepped, toDesks, type Mover, type Stage } from '#src/t
 import type { House, Person } from '#src/town/model.ts';
 import { changesOf, desksOf, doorOf, routeOf, seatsOf, type Seat } from '#src/town/moves.ts';
 import { planOf } from '#src/town/plan.ts';
-import { freeAt, squaresOf, through, type Floor, type Spot } from '#src/town/walk.ts';
+import { freeAt, lengthOf, rushSpeed, squaresOf, through, type Floor, type Spot } from '#src/town/walk.ts';
 import { onSquare, SQUARE } from '#src/town/room.ts';
 import { fittedRoom } from '#src/town/fit.ts';
 import { withHelpers } from '#src/town/helpers.ts';
@@ -156,6 +156,19 @@ describe('a person whose place changes', () => {
     }
     expect(m.path).toEqual([]);
     expect(m.at).toEqual(route.at(-1));
+  });
+
+  it('hurries a walk too long to take a few seconds at its pace, and leaves a short one at it', () => {
+    const long: Spot[] = [
+      [0, 0],
+      [20, 0],
+      [20, 20],
+    ];
+    const far = lengthOf(long[0], long.slice(1));
+    expect(rushSpeed(far, SPEED, 4)).toBeCloseTo(10);
+    expect(rushSpeed(lengthOf([0, 0], [[3, 4]]), SPEED, 4)).toBe(SPEED);
+    const m: Mover = { at: [0, 0], path: [[40, 0]], facing: 'down', walked: 0, look: PEOPLE[0], name: 'a', leaving: false, speed: 10 };
+    expect(stepped(m, 0.1).at[0]).toBeCloseTo(1);
   });
 
   it('walks when its desk is laid out elsewhere, as when a teammate before it leaves the team', () => {

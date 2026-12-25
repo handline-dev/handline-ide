@@ -9,7 +9,7 @@ import { facingAlong, type Facing } from '#src/town/poses.ts';
 import { lookOf, looksOf } from '@handline/app-core/look';
 import { changesOf, routeOf, standingAt, type Door, type Seat } from '#src/town/moves.ts';
 import { crew, LIT } from '#src/town/room.ts';
-import { sameFloor, type Floor, type Spot } from '#src/town/walk.ts';
+import { lengthOf, rushSpeed, sameFloor, type Floor, type Spot } from '#src/town/walk.ts';
 import { facingTo } from '#src/town/near.ts';
 import { cancelFrame, requestFrame } from '#src/town/frames.ts';
 
@@ -34,6 +34,8 @@ export type Mover = {
   coming?: boolean;
   leaving: boolean;
   errand?: Errand;
+  /** Metres a second on this walk: SPEED, or more for a long one (HURRY_S). */
+  speed?: number;
 };
 /** What the crowd needs of an office's drawing: its seats, each person's desk, its door and floor, its people, and `layout`, which differs
  *  when it is laid out at another width or rolled into another arrangement, so nobody walks from where a seat stood before. */
@@ -69,6 +71,10 @@ export type Crowd = {
 
 /** Metres a second; a little slower than the founder. */
 export const SPEED = 2;
+/** The longest a walk takes, in seconds: a longer way is hurried, as the founder's walk to a building is in the city. */
+const HURRY_S = 4;
+/** `route` walked at SPEED, or faster when it is long. */
+const hurried = ([from, ...path]: readonly Spot[]) => rushSpeed(lengthOf(from, path), SPEED, HURRY_S);
 /** Longer than this between two frames (ms), the screen was not being drawn. */
 const UNSEEN_MS = 1000;
 /** Seconds one stands at a teammate's desk, the paper in hand, before it lies there, and then empty-handed before it goes on. */
@@ -86,7 +92,7 @@ const STILL = { at: [0, 0] as Spot, path: [], facing: 'down' as const, walked: 0
 
 /** A mover `dt` seconds on: along its turns, dropping each it reaches. */
 export function stepped(m: Mover, dt: number): Mover {
-  let [at, path, last, facing, left] = [m.at, m.path, m.last, m.facing, SPEED * dt];
+  let [at, path, last, facing, left] = [m.at, m.path, m.last, m.facing, (m.speed ?? SPEED) * dt];
   while (left > 0 && path.length) {
     const [tx, tz] = path[0];
     const [dx, dz] = [tx - at[0], tz - at[1]];
@@ -99,7 +105,7 @@ export function stepped(m: Mover, dt: number): Mover {
     at = [at[0] + (dx / far) * left, at[1] + (dz / far) * left];
     left = 0;
   }
-  return { ...m, at, path, last, facing, walked: m.walked + SPEED * dt - left };
+  return { ...m, at, path, last, facing, walked: m.walked + (m.speed ?? SPEED) * dt - left };
 }
 
 /** Where one taking a paper to `to` stops: at its desk, or at the table a temp sits at. Nowhere for one come from another office, or in
@@ -117,12 +123,20 @@ function headed({ s, key, m, from }: { s: Stage; key: string; m: Mover; from: Se
     // Beside the chair, never into it.
     const route = routeOf({ ...way, to: stopFor(s, to)! }).slice(0, -1);
     if (route.length) {
-      return { ...m, at: route[0], path: route.slice(1), last: undefined, leaving: false, errand: { papers, wait: HAND_OVER + LAID } };
+      return {
+        ...m,
+        at: route[0],
+        path: route.slice(1),
+        last: undefined,
+        leaving: false,
+        speed: hurried(route),
+        errand: { papers, wait: HAND_OVER + LAID },
+      };
     }
     papers = papers.filter((p) => p.to !== to);
   }
   const route = routeOf({ ...way, to: own });
-  return { ...m, at: route[0], path: route.slice(1), last: undefined, leaving: !own, errand: undefined };
+  return { ...m, at: route[0], path: route.slice(1), last: undefined, leaving: !own, speed: hurried(route), errand: undefined };
 }
 
 /** Mover `m` of `key` on `errand`, standing at the desk its paper is for: turned to it while it waits, then on its way again. */

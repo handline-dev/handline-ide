@@ -100,10 +100,22 @@ export const PHONE_ZOOM = 0.5;
 /** Picture pixels kept between the room's left and top walls and the view's edge. */
 const EDGE = 10;
 
-/** The picture pixel to hold in the middle of a view `pane` big (screen pixels) with the room `shape` drawn `scale` times as big: the room's
- *  top left corner a little in from the view's, as the room is wider than a phone; a room that fits along an axis is centred on it. */
-export function frameOf(shape: Shape, pane: Pair, scale: number): Pair {
+/** The picture pixel to hold in the middle of a view `pane` big (screen pixels) with the room `shape` drawn `scale` times as big. With no
+ *  `focus` the room's top left corner is a little in from the view's, as the room is wider than a phone; with one, that pixel as near as
+ *  the room lets it be, never showing past a wall. A room that fits along an axis is centred on it. */
+export function frameOf(shape: Shape, pane: Pair, { scale, focus }: { scale: number; focus?: Pair }): Pair {
   const r = roomBox(shape);
-  const along = (from: number, len: number, view: number) => (len + 2 * EDGE <= view ? from + len / 2 : from + view / 2 - EDGE);
-  return [along(r.x, r.w, pane[0] / scale), along(r.y, r.h, pane[1] / scale)];
+  const along = ({ from, len, at }: { from: number; len: number; at: number | undefined }, view: number) => {
+    if (len + 2 * EDGE <= view) return from + len / 2;
+    const [low, high] = [from + view / 2 - EDGE, from + len - view / 2 + EDGE];
+    return at === undefined ? low : Math.min(high, Math.max(low, at));
+  };
+  return [along({ from: r.x, len: r.w, at: focus?.[0] }, pane[0] / scale), along({ from: r.y, len: r.h, at: focus?.[1] }, pane[1] / scale)];
+}
+
+/** How far out a pinch goes: the whole room in the view, a little less near; never nearer than the framed size. */
+export function farthestOf(shape: Shape, pane: Pair, scale: number): number {
+  const r = roomBox(shape);
+  const whole = Math.min(pane[0] / (r.w + 2 * EDGE), pane[1] / (r.h + 2 * EDGE)) / scale;
+  return Math.min(1, Math.max(0.2, whole * 0.9));
 }

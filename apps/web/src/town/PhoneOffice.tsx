@@ -1,6 +1,6 @@
 // The phone's Town page: one office, look only, framed whole for a portrait screen (phoneMain.tsx hosts it). No founder, no walking in, no
 // window or menu: the host's scene is drawn as the app's office is (office.ts, Cast.tsx), a tap on a person names it back to the host.
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { OWN } from '@handline/app-core/look';
 import { Lawn } from '#src/town/Lawn.tsx';
 import { Layer } from '#src/town/Layer.tsx';
@@ -18,15 +18,18 @@ import { useEvening } from '#src/town/daylight.ts';
 import { EVENING_YARD, lawnAt } from '#src/town/palette.ts';
 import { SLAB } from '#src/town/room.ts';
 import { paceFrames } from '#src/town/frames.ts';
-import { arrangedOf, frameOf, houseOf, personAt, PHONE_ZOOM, type Scene } from '#src/town/phoneScene.ts';
+import { arrangedOf, farthestOf, frameOf, houseOf, personAt, PHONE_ZOOM, type Scene } from '#src/town/phoneScene.ts';
 import type { Founder } from '#src/town/founder.tsx';
 import type { Pair } from '#src/town/zoom.ts';
 import type { Off } from '#src/town/laid.ts';
 import { useSize } from '#src/ui/useSize.ts';
 import { usePhoneLook } from '#src/town/phoneLook.ts';
 
-/** How often the people's frames may step a second: a small office needs no more, and a phone's battery is spared. */
-const FPS = 10;
+/** How often the frames may step a second at rest (a screen's text, a door), while people walk, and while a finger moves the view (every
+ *  display frame): a small office needs no more at rest, and a phone's battery is spared. */
+const [REST_FPS, WALK_FPS, TOUCH_FPS, IDLE_FPS] = [10, 30, 0, 3];
+/** How long (ms) with no touch before the frames at rest drop to IDLE_FPS. */
+const IDLE_MS = 20_000;
 const NONE_OFF: Off = new Map();
 const NO_CHEERS = new Map<string, number>();
 /** Nobody of the founder's is drawn, and the camera follows nobody. */
@@ -34,9 +37,6 @@ const NOBODY = { get: () => null, subscribe: () => () => {} } as unknown as Foun
 
 /** The scene's office drawn in the page's whole size; `visible` false stops every frame; `onAgent` hears a tap on a person. */
 export function PhoneOffice({ scene, visible, onAgent }: { scene: Scene; visible: boolean; onAgent: (agent: string) => void }) {
-  useEffect(() => {
-    paceFrames({ fps: FPS, paused: !visible });
-  }, [visible]);
   const crowd = useCrowd();
   const base = useMemo(() => houseOf(scene), [scene.workspace, scene.agents]); // eslint-disable-line react-hooks/exhaustive-deps
   const house = useSteady(base);
@@ -48,27 +48,48 @@ export function PhoneOffice({ scene, visible, onAgent }: { scene: Scene; visible
   const lawn = lawnAt(evening, EVENING_YARD);
   return (
     <div className="flex h-dvh w-full flex-col overflow-hidden" style={{ backgroundColor: lawn }}>
-      {drawn && <Room scene={scene} house={house} crowd={crowd} office={office} drawn={drawn} onAgent={onAgent} />}
+      {drawn && <Room scene={scene} visible={visible} house={house} crowd={crowd} office={office} drawn={drawn} onAgent={onAgent} />}
     </div>
   );
 }
 
 type RoomProps = Pick<ReturnType<typeof useOffice>, 'office'> & {
   scene: Scene;
+  visible: boolean;
   house: ReturnType<typeof houseOf>;
   crowd: Crowd;
   drawn: Drawn;
   onAgent: (agent: string) => void;
 };
 
-function Room({ scene, house, crowd, office, drawn, onAgent }: RoomProps) {
+function Room({ scene, visible, house, crowd, office, drawn, onAgent }: RoomProps) {
   const pane = useRef<HTMLDivElement>(null);
   const [pw, ph] = useSize(pane, (el) => [el.clientWidth, el.clientHeight] as const, [0, 0] as const);
   usePlaced(crowd, drawn.stage);
-  const { zoom, pan, moved } = usePhoneLook(pane, OFFICE_SCALE * PHONE_ZOOM);
-  const scale = OFFICE_SCALE * PHONE_ZOOM * zoom;
-  const framed = pw > 0 && ph > 0 ? frameOf(drawn.shape, [pw, ph], scale) : null;
-  const focus: Pair | null = framed && [framed[0] + pan[0], framed[1] + pan[1]];
+  const [touched, setTouched] = useState(false);
+  const walking = useSyncExternalStore(crowd.subscribe, () => crowd.get().size > 0);
+  const [idle, setIdle] = useState(false);
+  useEffect(() => {
+    if (touched) return;
+    const timer = setTimeout(() => setIdle(true), IDLE_MS);
+    return () => clearTimeout(timer);
+  }, [touched]);
+  useEffect(() => {
+    paceFrames({ fps: touched ? TOUCH_FPS : walking ? WALK_FPS : idle ? IDLE_FPS : REST_FPS, paused: !visible });
+  }, [visible, touched, walking, idle]);
+  const base = OFFICE_SCALE * PHONE_ZOOM;
+  const framed = pw > 0 && ph > 0;
+  const { zoom, centre, moved } = usePhoneLook(pane, {
+    base,
+    farthest: framed ? farthestOf(drawn.shape, [pw, ph], base) : 1,
+    frame: (at, around) => (framed ? frameOf(drawn.shape, [pw, ph], { scale: at, focus: around ?? undefined }) : null),
+    touching: (on) => {
+      setTouched(on);
+      if (on) setIdle(false);
+    },
+  });
+  const scale = base * zoom;
+  const focus: Pair | null = framed ? frameOf(drawn.shape, [pw, ph], { scale, focus: centre ?? undefined }) : null;
   const seeThrough = useSeeThrough(office, NOBODY, crowd);
   const kinds = useMemo(() => new Map(house.people.map((p) => [p.key, screenKind(p.motion, { page: !!p.pages?.length })])), [house.people]);
   const tapped = (at: [number, number]) => {
