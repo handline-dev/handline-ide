@@ -5,7 +5,7 @@ import { Failure, refused } from '#src/errors.ts';
 import { SELF_NODE } from '#src/usage.ts';
 import { nextActionId, type ActionSource, type Canceller } from '#src/actioncancel.ts';
 
-type Login = { login_id: string; state: 'waiting' | 'done' | 'failed' | 'cancelled'; machine: string; account?: string };
+type Login = { login_id: string; state: 'waiting' | 'done' | 'failed' | 'cancelled'; machine: string; account?: string; reason?: string };
 type Host = {
   emit(topic: Topic, type: string, f?: { data?: Record<string, unknown> }): void;
   admin: { githubConnected(node: string, person: string): boolean; nodeName(node: string): string };
@@ -17,7 +17,7 @@ function connectionOf(l: Login, at: { id: number; started: number; ended?: numbe
   const said = {
     waiting: '',
     done: 'GitHub is connected.',
-    failed: 'The GitHub login failed.',
+    failed: l.reason ?? 'The GitHub login failed.',
     cancelled: 'The GitHub login was cancelled.',
   }[l.state];
   return {
@@ -40,6 +40,8 @@ export class FakeGithub implements ActionSource {
   /** Who started each login, the ended ones too. */
   private startedBy = new Map<string, string>();
   loginMs = 3000;
+  /** Set, the next connection ends failed with this instead of connecting. */
+  failWith: string | undefined;
 
   private readonly host: Host;
 
@@ -108,6 +110,10 @@ export class FakeGithub implements ActionSource {
     this.move(caller, { login_id, state: 'waiting', machine });
     const end = () => {
       if (this.logins.get(caller)?.login_id !== login_id || this.logins.get(caller)?.state !== 'waiting') return;
+      if (this.failWith) {
+        this.move(caller, { login_id, state: 'failed', machine, reason: this.failWith });
+        return;
+      }
       this.connections = [
         ...this.connections.filter((c) => c.person !== caller || c.machine !== machine),
         { person: caller, login: 'octo-fake', name: 'Octo Fake', machine },

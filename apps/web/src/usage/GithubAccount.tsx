@@ -2,11 +2,12 @@
 // The person's own GitHub: Account's Where agents push code rows, one a device, and a device page's Connect GitHub.
 import { useGithub, useRead, useWrite } from '@handline/app-data';
 import { useMe } from '@handline/app-react';
-import { GitBranch, Laptop, Trash2 } from 'lucide-react';
+import { GitBranch, Laptop, RotateCw, Trash2 } from 'lucide-react';
 import { useMachines } from '#src/connection/PlaceWord.tsx';
 import { Section } from '#src/settings/RegistryRow.tsx';
 import { GitHubMark } from '#src/settings/SignInButtons.tsx';
 import { Button } from '#src/ui/Button.tsx';
+import { DidntLine } from '#src/ui/DidntLine.tsx';
 import { confirmAt } from '#src/ui/confirmAt.tsx';
 import { useGithubSteps } from '#src/usage/LoginSteps.tsx';
 
@@ -70,12 +71,24 @@ function GithubLine({ machine, name, login }: { machine: string; name: string; l
   );
 }
 
+/** Beside GitHub's failed line: connects again on the main computer, as the last try did unless a device's own Sign in was used. */
+function TryAgain() {
+  const { start, busy } = useConnectGithub();
+  return (
+    <Button size="sm" icon={<RotateCw />} busy={busy} onClick={() => void start()}>
+      Try again
+    </Button>
+  );
+}
+
 /** Account > Where agents push code: a row for each device of theirs, with the GitHub it is logged in to there. */
 export function YourGithub() {
   const me = useMe();
   const nodes = (useRead('node.status', {}).data?.nodes ?? []).filter((n) => n.person === me);
   const machines = useMachines();
-  const links = (useGithub().data?.connections ?? []).filter((c) => c.person === me);
+  const github = useGithub().data;
+  const links = (github?.connections ?? []).filter((c) => c.person === me);
+  const failed = github?.last_action?.state === 'failed' ? github.last_action : undefined;
   if (!nodes.length) return null;
   const login = links[0]?.login;
   return (
@@ -84,12 +97,18 @@ export function YourGithub() {
       icon={<GitBranch size={16} />}
       about="Agents push branches and open pull requests with this sign-in. Each device signs in on its own."
     >
-      <div className="flex items-center gap-2 px-4 py-3 text-sm font-medium text-fg">
-        <span className="size-4 shrink-0">
-          <GitHubMark />
-        </span>
-        GitHub
-        {login && <span className="font-normal text-muted">{login}</span>}
+      <div className="flex items-center gap-3 px-4 py-3">
+        <div className="flex min-w-0 flex-1 flex-col">
+          <div className="flex items-center gap-2 text-sm font-medium text-fg">
+            <span className="size-4 shrink-0">
+              <GitHubMark />
+            </span>
+            GitHub
+            {login && <span className="font-normal text-muted">{login}</span>}
+          </div>
+          {failed && <DidntLine what="Didn't connect" said={failed.said} />}
+        </div>
+        {failed && <TryAgain />}
       </div>
       <ul className="divide-y divide-border border-t border-border">
         {nodes.map((n) => (

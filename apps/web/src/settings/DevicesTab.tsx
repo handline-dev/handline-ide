@@ -15,6 +15,7 @@ import { Check, ChevronRight, Download, Link2, LogOut, Pencil, Plus } from 'luci
 import { useState } from 'react';
 import { DevicePage } from '#src/settings/DevicePage.tsx';
 import { askRename, confirmOff, confirmRevoke, refused } from '#src/settings/DeviceControls.tsx';
+import { PairingFailed } from '#src/settings/PairingFailed.tsx';
 import { SharingLine } from '#src/settings/SharingLine.tsx';
 import { openPairSheet } from '#src/settings/PairSheet.tsx';
 import { SettingsPage } from '#src/settings/SettingsPage.tsx';
@@ -157,6 +158,7 @@ export function DevicesTab({ open, setOpen, close }: { open: string; setOpen: (d
       }
     >
       <div className="flex min-h-8 items-center justify-end gap-2">
+        <PairingFailed />
         {(q.updatable.length > 0 || step) && owner ? (
           <UpdateAll q={q} step={step} />
         ) : (

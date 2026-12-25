@@ -34,7 +34,7 @@ const notInRule = () =>
   }) as const;
 
 /** The ones `all` leaves out: each is a board of its own. */
-export const DEVICE_BY_NAME = ['cluster3', 'owner-update', 'device-asks', 'screen-login', 'move-fails', 'device-fails'];
+export const DEVICE_BY_NAME = ['cluster3', 'owner-update', 'device-asks', 'screen-login', 'move-fails', 'device-fails', 'action-fails'];
 
 export const DEVICE_SEED_EXCLUSIONS = Object.keys(LOGIN_SEEDS);
 
@@ -104,6 +104,12 @@ export const DEVICE_SEEDS: Record<string, Seed> = {
     });
     actions.begin('make_main', 'n-d-pro', 'asked');
     actions.end('make_main', 'n-d-pro', { state: 'failed', said: 'it went offline' });
+  },
+  /** A device that did not connect, a logged-out account to fail a login on (a wrong code), and a GitHub sign-in that fails. */
+  'action-fails': (d) => {
+    DEVICE_SEEDS.cluster3?.(d);
+    d.pairing.failedTry('The link was for another network.');
+    githubOf(d).failWith = 'GitHub refused the sign-in.';
   },
   /** The site workspace's move stopped at the clone: its row and its Move window say so until the next try. */
   'move-fails': (d) => {

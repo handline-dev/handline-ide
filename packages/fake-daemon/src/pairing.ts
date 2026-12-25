@@ -94,6 +94,12 @@ export class FakePairing {
     return this.actions.newest('pair');
   }
 
+  /** A pairing that has already failed, as a seed shows it. */
+  failedTry(said: string): void {
+    this.actions.begin('pair', `seed-${said}`, 'waiting');
+    this.actions.end('pair', `seed-${said}`, { state: 'failed', said });
+  }
+
   /** devices.list's last_pairing, none before the first. */
   listed(): { last_pairing?: LastAction } {
     const last = this.lastPairing();

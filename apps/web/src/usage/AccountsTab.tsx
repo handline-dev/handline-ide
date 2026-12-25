@@ -9,6 +9,7 @@ import { Spinner } from '#src/ui/Loading.tsx';
 import { ClaudeNotice } from '#src/settings/AiLogin.tsx';
 import { AccountFacts } from '#src/usage/AccountFacts.tsx';
 import { removeAccount, renameAccount } from '#src/usage/AccountParts.tsx';
+import { DidntLine } from '#src/ui/DidntLine.tsx';
 import { AccountEmail } from '#src/usage/AccountEmail.tsx';
 import type { Account } from '@handline/client';
 import { byTool } from '#src/usage/toolOutlook.ts';
@@ -28,7 +29,6 @@ import { Section } from '#src/settings/RegistryRow.tsx';
 import { ScrollFade } from '#src/ui/ScrollFade.tsx';
 import { usePersisted } from '#src/persist/kv.ts';
 import { RowsLoading } from '#src/usage/UsageViews.tsx';
-import { Refs } from '#src/ui/refs.tsx';
 import { PlacementSetting } from '#src/usage/Placement.tsx';
 
 /** The open cards of a list of accounts, kept across visits; `focus` opens one and scrolls to it, `openAdded` one just added, whose login
@@ -193,7 +193,15 @@ function Card({
           >
             <ChevronRight size={16} className={`transition-transform ${open ? 'rotate-90' : ''}`} />
           </button>
-          <AccountFacts account={a} grouped={grouped} plan={plan} bars={!out} chips={false} onRename={() => void renameAccount(a)} />
+          <AccountFacts
+            account={a}
+            grouped={grouped}
+            plan={plan}
+            bars={!out}
+            chips={false}
+            note={a.last_action?.state === 'failed' && <DidntLine what="Didn't log in" said={a.last_action.said} />}
+            onRename={() => void renameAccount(a)}
+          />
         </div>
         {out && (
           <NeedsTool tool={a.vendor}>
@@ -335,14 +343,9 @@ export function Login({
         </span>
       )}
       <Button busy={login.isPending} onClick={() => login.mutate({ account: a.name })}>
-        {a.login_state === 'ok' ? 'Log in again' : 'Log in'}
+        {a.last_action?.state === 'failed' ? 'Try again' : a.login_state === 'ok' ? 'Log in again' : 'Log in'}
       </Button>
       {!bare && <AccountEmail account={a} before="as" />}
-      {a.login?.state === 'failed' && (
-        <span className="text-danger">
-          Login failed: <Refs text={a.login.reason} />
-        </span>
-      )}
     </div>
   );
 }
