@@ -1,7 +1,7 @@
 import { AnimatePresence, motion } from 'framer-motion';
 import { createStore, listeners } from '#src/persist/store.ts';
 import { CircleAlert, Copy, Info, RotateCw, X } from 'lucide-react';
-import { useEffect, useSyncExternalStore, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useSyncExternalStore, type ReactNode } from 'react';
 import { useStore } from '@handline/app-react';
 import { spring } from '#src/motion.ts';
 import { copy } from '#src/ui/copy.ts';
@@ -89,14 +89,43 @@ export function ToastNames() {
   return null;
 }
 
+/** A field's own box: the field, widened to the card or bar around it (the first ancestors under 260 px tall). */
+function boxOf(field: HTMLElement): DOMRect {
+  let box = field;
+  while (box.parentElement && box.parentElement.getBoundingClientRect().height < 260) box = box.parentElement;
+  return box.getBoundingClientRect();
+}
+
+/** Puts the toasts the usual 40 px above the window's bottom, or just above a text field that sits in their place. */
+function useLift(count: number) {
+  const host = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (!count || !host.current) return;
+    // Behind an open window the pane's fields are not in play: the toasts keep their usual place.
+    const fieldsInPlay = !document.querySelector('[role="dialog"]');
+    const middle = window.innerWidth / 2;
+    const fields = [...document.querySelectorAll<HTMLElement>(fieldsInPlay ? 'textarea, [contenteditable="true"]' : 'none')].map((f) =>
+      boxOf(f),
+    );
+    const under = fields.filter(
+      (r) => r.width > 0 && r.left < middle + 288 && r.right > middle - 288 && r.bottom > window.innerHeight - 160,
+    );
+    const top = Math.min(...under.map((r) => r.top), Infinity);
+    host.current.style.bottom = `${top === Infinity ? 40 : window.innerHeight - top + 8}px`;
+  }, [count]);
+  return host;
+}
+
 export function ToastHost() {
   const list = useSyncExternalStore(subscribe, () => entries);
+  const host = useLift(list.length);
   const { write } = namer.useValue();
   return (
     <div
       role="status"
       aria-live="polite"
-      className="@container pointer-events-none fixed inset-x-0 bottom-10 z-50 mx-auto flex max-w-xl flex-col items-center gap-2"
+      ref={host}
+      className="@container pointer-events-none fixed inset-x-0 bottom-10 z-60 mx-auto flex max-w-xl flex-col items-center gap-2"
     >
       <AnimatePresence initial={false}>
         {list.map((t) => {
