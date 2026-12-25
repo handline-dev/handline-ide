@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/data/states"
 	"github.com/handline/handline/go/data/team/teamtest"
 	"github.com/handline/handline/go/kit/sqltext"
 	"github.com/handline/handline/go/kit/storetest"
@@ -45,6 +46,7 @@ type world struct {
 	now     int64
 	logs    []string
 	status  map[string][2]string
+	context int64 // what every transcript holds of context
 }
 
 func newWorld(t *testing.T) *world {
@@ -55,12 +57,13 @@ func newWorld(t *testing.T) *world {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { conn.Close() })
-	w := &world{t: t, now: 1_800_000_000, heads: fakeHeads{map[string]*db.Request{}}, telling: &fakeTelling{busy: map[string]bool{}}, status: map[string][2]string{}}
+	w := &world{t: t, now: 1_800_000_000, heads: fakeHeads{map[string]*db.Request{}}, telling: &fakeTelling{busy: map[string]bool{}}, status: map[string][2]string{}, context: states.ResumeMaxContext}
 	db.Now = func() int64 { return w.now }
 	t.Cleanup(func() { db.Now = func() int64 { return time.Now().Unix() } })
 	w.Env = &Env{DB: conn, Home: home, Heads: w.heads,
 		AgentSession: func(agent, account string) (string, string) { s := w.status[agent]; return s[0], s[1] },
 		Now:          func() time.Time { return time.Unix(w.now, 0) },
+		ContextUsed:  func(string) (int64, bool) { return w.context, w.context != 0 },
 		Note:         NoteEnv{Telling: w.telling, Log: func(f string, a ...any) { w.logs = append(w.logs, fmt.Sprintf(f, a...)) }}}
 	return w
 }

@@ -150,6 +150,10 @@ func (p *Parts) Lifecycle(cfg Config, lc LifecycleConfig) *Lifecycle {
 		AgentSession: func(agent, account string) (string, string) {
 			st := uenv.ReadForAgent(agent, account)
 			return st.SessionID, st.Transcript
+		},
+		ContextUsed: func(path string) (int64, bool) {
+			used, _, _, ok := sessionContext(path)
+			return used, ok
 		}}
 	ho.Note = handoff.NoteEnv{Telling: lc.Env, Log: cfg.Log}
 	tm := cfg.Term

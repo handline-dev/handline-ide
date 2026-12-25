@@ -611,10 +611,9 @@ func (m *Manager) moveFailed(agent, to, why string) {
 // quicker back to work than a fresh start finding its way from the handoff. Past it, a fresh start with the handoff.
 const ResumeMaxContext = states.ResumeMaxContext
 
-// carried is the session a wake past the cache, or a move, resumes: "" when its context is past ResumeMaxContext. An unread size is not
-// too big: a resume of a transcript that is not there fails, and the fresh start after it has the handoff.
+// carried is the session a wake past the cache, or a move, resumes: "" when its context is past ResumeMaxContext (handoff.StartsFresh).
 func (m *Manager) carried(agent, session string) string {
-	if used, ok := m.Handoff.ContextUsed(m.Q, agent, session); ok && used >= ResumeMaxContext {
+	if used, ok := m.Handoff.ContextUsed(m.Q, agent, session); handoff.StartsFresh(used, ok) {
 		return ""
 	}
 	return session

@@ -260,13 +260,15 @@ func (e *Env) Ask(agent, kind string) (bool, error) {
 	return false, db.SetMeta(e.DB, noteKindKey(agent), "")
 }
 
-// AtCacheEdge: an open, idle session whose cache is nearly spent is asked for its note, once.
-//
-// Only a cache with a life of an hour or more: at five minutes there is no warm moment worth a turn. Only once per stretch (Asked),
-// and only inside the last tenth of the life, which a session that was working never reaches, since each response restarts the
-// clock. A session that has since closed, or whose line cannot be typed now (a turn running, a dialog open, the wall), is simply
-// asked on a later tick while the window lasts; one the ask cannot reach is left to the facts. A closed session, one that is not
-// idle, and one at the usage wall are not asked. transcriptPath is the one the agent's status snapshot names.
+// StartsFresh is whether a cold wake of a session holding used tokens of context starts fresh with the handoff instead of resuming it. An
+// unread size is not too big: a resume of a transcript that is not there fails, and the fresh start after it has the handoff. The wake and the
+// ask at the cache's edge both decide by this, so a note is asked for only where a fresh start will read it.
+func StartsFresh(used int64, ok bool) bool { return ok && used >= states.ResumeMaxContext }
+
+// AtCacheEdge: an open, idle session whose hour-long cache is nearly spent (the last tenth of its life, which a working session never
+// reaches) is asked for its note, once per stretch, but only if its next cold wake starts fresh (StartsFresh): below that it resumes and
+// never reads a note. A session that cannot be typed to now is asked on a later tick; closed, busy and walled ones are not asked.
+// transcriptPath is the one the agent's status snapshot names.
 func (e *Env) AtCacheEdge(agent string, now int64, transcriptPath string) (bool, error) {
 	row, err := db.GetAgentState(e.DB, agent)
 	if err != nil || row == nil || row.ClosedAt.Valid && row.ClosedAt.Int64 != 0 || row.State != "IDLE" {
@@ -287,6 +289,12 @@ func (e *Env) AtCacheEdge(agent string, now int64, transcriptPath string) (bool,
 	}
 	elapsed := float64(now) - clock.At
 	if !(AskAt*float64(clock.TTL) <= elapsed && elapsed < float64(clock.TTL-AskMarginS)) {
+		return false, nil
+	}
+	if e.ContextUsed == nil {
+		return false, nil
+	}
+	if used, ok := e.ContextUsed(transcriptPath); !StartsFresh(used, ok) {
 		return false, nil
 	}
 	if idle, err := e.skipIdle(agent); err != nil || idle {

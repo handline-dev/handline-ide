@@ -445,3 +445,24 @@ func TestTheAskTypedNamesTheNotesPath(t *testing.T) {
 		t.Fatalf("typed %q, want %q", w.telling.typed, want)
 	}
 }
+
+func TestACacheEdgeAskIsMadeOnlyWhereTheNextColdWakeStartsFresh(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		used int64
+		want bool
+	}{
+		{"just below the line: a resume follows, no note is read", states.ResumeMaxContext - 1, false},
+		{"unread size: a resume follows", 0, false},
+		{"at the line: a fresh start follows", states.ResumeMaxContext, true},
+	} {
+		w := newWorld(t)
+		w.agent("a", "IDLE", "alpha", "")
+		w.telling.accept = true
+		w.context = c.used
+		p := w.longCache("a", "s1", int64(AskAt*LongTTLS))
+		if ok, err := w.AtCacheEdge("a", w.now, p); err != nil || ok != c.want {
+			t.Errorf("%s: asked %v %v", c.name, ok, err)
+		}
+	}
+}

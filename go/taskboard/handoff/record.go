@@ -40,6 +40,8 @@ type Env struct {
 	Now          func() time.Time
 	// Note is what asking for and reading the agent's own note needs.
 	Note NoteEnv
+	// ContextUsed is the context a transcript holds, ok false when it cannot be read; nil reads nothing, so no cold wake is known to start fresh.
+	ContextUsed func(transcriptPath string) (used int64, ok bool)
 	// Fetch brings the agent's files here from the runner its session is on, before its note is read; nil when every session runs here.
 	Fetch func(agent string) error
 }
