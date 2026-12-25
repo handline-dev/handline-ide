@@ -29,6 +29,7 @@ func (e *Env) registerGitHub(s *rpc.Server) {
 	for name, m := range methods {
 		s.Register(name, m)
 	}
+	e.cancelsAs(actions.KindGitHub, e.githubConnectCancel)
 }
 
 // githubConnect starts a GitHub device login of the caller's own, on the machine given (this one when none): a connection is a person's,
@@ -46,7 +47,7 @@ func (e *Env) githubConnect(c *rpc.Conn, p map[string]any) (any, error) {
 		return nil, err
 	}
 	// Begun before the login runs, so one that ends at once finds the action to end; the daemon ends it as the login moves.
-	began, created, beginErr := actions.Begin(e.DB, actions.KindGitHub, me, "", ghlogin.Waiting, map[string]any{"machine": node}, time.Now().Unix())
+	began, created, beginErr := actions.Begin(e.DB, actions.KindGitHub, me, "", ghlogin.Waiting, map[string]any{"machine": node}, time.Now().Unix(), actions.Cancellable())
 	endBegun := func(why string) {
 		if beginErr == nil && created {
 			_, _ = actions.End(e.DB, began.ID, actions.Failed, why, time.Now().Unix())

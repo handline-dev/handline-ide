@@ -273,7 +273,7 @@ func (e *Env) accountLogin(c *rpc.Conn, p map[string]any) (any, error) {
 		return nil, err
 	}
 	// The action is begun before the login runs, so a login that ends at once finds it to end; the daemon ends it as the login moves.
-	began, created, beginErr := actions.Begin(e.DB, actions.KindLogin, acct, "", weblogin.Waiting, map[string]any{"machine": node}, time.Now().Unix())
+	began, created, beginErr := actions.Begin(e.DB, actions.KindLogin, acct, "", weblogin.Waiting, map[string]any{"machine": node}, time.Now().Unix(), actions.Cancellable())
 	endBegun := func(why string) {
 		if beginErr == nil && created {
 			_, _ = actions.End(e.DB, began.ID, actions.Failed, why, time.Now().Unix())

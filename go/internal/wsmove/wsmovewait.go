@@ -83,6 +83,7 @@ func (m *Mover) letGo(w team.MovingWorkspace) error {
 			names[i] = m.agentName(a)
 		}
 		m.board().Waiting(w.ID, all-int64(len(busy)), all, names)
+		m.record(w.ID, all-int64(len(busy)), all)
 		if len(busy) == 0 {
 			return nil
 		}

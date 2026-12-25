@@ -198,6 +198,7 @@ var layer = map[string]int{
 	"macask":                  3,
 	// L4 domain writes and reads
 	"adminwrites":          4,
+	"actioncancel":         4,
 	"nodes":                4,
 	"placement":            4,
 	"wsmove":               4,

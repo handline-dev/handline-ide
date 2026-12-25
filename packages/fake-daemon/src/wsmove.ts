@@ -3,6 +3,7 @@
 // minute, which it leaves from its remote.
 import type { Workspace } from '@handline/contract';
 import { Failure, invalidParams, refused } from '#src/errors.ts';
+import { nextActionId, type ActionSource, type Canceller } from '#src/actioncancel.ts';
 import type { MoveSide } from '#src/reach.ts';
 import { SELF_NODE } from '#src/usage.ts';
 
@@ -85,8 +86,19 @@ export function moveSteps(to: string, since: number): Moving[] {
   ];
 }
 
+/** A move's step as its action says how far it has come: counted once its total is known. */
+function progressOf(step: Moving): Pick<LastAction, 'progress'> {
+  return step.total > 0 ? { progress: { done: step.done, of: step.total } } : {};
+}
+
+/** An action as it is once it ended: it counts no more and cannot be cancelled. */
+function ended(action: LastAction, end: Pick<LastAction, 'state' | 'said'> & { stage?: string }): LastAction {
+  const { progress: _counted, ...rest } = action;
+  return { ...rest, ...end, cancellable: false, ended_at: Math.floor(Date.now() / 1000) };
+}
+
 /** The moves held open, by workspace key: the daemon's move takes minutes, and a screen needs one to draw. */
-export class HeldMoves {
+export class HeldMoves implements ActionSource {
   private held = new Map<string, Moving>();
 
   private timers = new Map<string, NodeJS.Timeout[]>();
@@ -97,10 +109,26 @@ export class HeldMoves {
 
   /** The last move of each workspace, as workspaces.list's last_action tells it until the next move begins. */
   private last = new Map<string, LastAction>();
-  private nextId = 1;
+  /** The name of each workspace key's move, for what its cancel says. */
+  private names = new Map<string, string>();
 
   constructor(changed: () => void) {
     this.changed = changed;
+  }
+
+  /** The move whose last_action is id, with its own cancel: workspace.move.cancel, which only the owner calls. */
+
+  findAction(id: number, by: Canceller) {
+    const entry = [...this.last].find(([, a]) => a.id === id);
+    if (!entry) return undefined;
+    const [key, action] = entry;
+    return {
+      action,
+      cancel: () => {
+        if (by.role !== 'owner') throw refused({ gate: 'role', reason: 'Only an owner can cancel a move.' });
+        return this.cancel(key, this.names.get(key) ?? key);
+      },
+    };
   }
 
   /** w with its move under way, when one is held. */
@@ -111,9 +139,18 @@ export class HeldMoves {
   };
 
   /** Shows the move of workspace key to machine as under way for a while, one stage after another, then gone. */
-  hold(key: string, machine: string, { undo, said }: { undo: () => void; said: string }): LastAction {
+  hold(key: string, machine: string, { undo, said, name }: { undo: () => void; said: string; name: string }): LastAction {
+    this.names.set(key, name);
     const began = Math.floor(Date.now() / 1000);
-    const action: LastAction = { id: this.nextId++, kind: 'move', state: 'running', stage: 'wait', said: '', started_at: began };
+    const action: LastAction = {
+      id: nextActionId(),
+      kind: 'move',
+      state: 'running',
+      stage: 'wait',
+      said: '',
+      started_at: began,
+      cancellable: true,
+    };
     this.last.set(key, action);
     const steps = moveSteps(machine, Math.floor(Date.now() / 1000));
     const timers: NodeJS.Timeout[] = [];
@@ -121,6 +158,7 @@ export class HeldMoves {
     steps.forEach((step, i) =>
       at(i * MOVE_STAGE_MS, () => {
         this.held.set(key, step);
+        this.last.set(key, { ...this.last.get(key)!, stage: step.stage, ...progressOf(step) });
         this.changed();
       }),
     );
@@ -128,7 +166,7 @@ export class HeldMoves {
       this.held.delete(key);
       this.timers.delete(key);
       this.undo.delete(key);
-      this.last.set(key, { ...this.last.get(key)!, state: 'done', stage: 'done', said, ended_at: Math.floor(Date.now() / 1000) });
+      this.last.set(key, ended(this.last.get(key)!, { state: 'done', stage: 'done', said }));
       this.changed();
     });
     this.timers.set(key, timers);
@@ -152,13 +190,22 @@ export class HeldMoves {
     const before = at.machines.get(at.seg);
     const set = (node?: string) => (!node || node === SELF_NODE ? at.machines.delete(at.seg) : at.machines.set(at.seg, node));
     set(ask.machine);
-    return { action: this.hold(key, ask.machine, { undo: () => set(before), said }), said };
+    return { action: this.hold(key, ask.machine, { undo: () => set(before), said, name: at.ws.name }), said };
   }
 
   /** A refusal before the first stage, stored as the move's action that has failed. */
   private refused(key: string, said: string): LastAction {
     const now = Math.floor(Date.now() / 1000);
-    const action: LastAction = { id: this.nextId++, kind: 'move', state: 'failed', stage: '', said, started_at: now, ended_at: now };
+    const action: LastAction = {
+      id: nextActionId(),
+      kind: 'move',
+      state: 'failed',
+      stage: '',
+      said,
+      started_at: now,
+      ended_at: now,
+      cancellable: false,
+    };
     this.last.set(key, action);
     this.changed();
     return action;
@@ -184,12 +231,10 @@ export class HeldMoves {
     this.timers.get(key)?.forEach(clearTimeout);
     this.timers.delete(key);
     this.held.delete(key);
-    this.last.set(key, {
-      ...this.last.get(key)!,
-      state: 'cancelled',
-      said: `The move of ${ws} was cancelled, so it stays where it was.`,
-      ended_at: Math.floor(Date.now() / 1000),
-    });
+    this.last.set(
+      key,
+      ended(this.last.get(key)!, { state: 'cancelled', said: `The move of ${ws} was cancelled, so it stays where it was.` }),
+    );
     this.undo.get(key)?.();
     this.undo.delete(key);
     this.changed();

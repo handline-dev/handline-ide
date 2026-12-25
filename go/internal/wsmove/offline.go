@@ -68,7 +68,7 @@ func (m *Mover) moveOffline(w team.MovingWorkspace, from, to, fromName, toName s
 	if err != nil {
 		return "", err
 	}
-	if !m.board().Leave(w.ID) {
+	if !m.leave(w.ID) {
 		if len(cloned) > 0 {
 			_, _ = dst.Project("remove", map[string]any{"paths": cloned}, projectdir.PieceWait)
 		}
@@ -112,6 +112,7 @@ func (m *Mover) moveOffline(w team.MovingWorkspace, from, to, fromName, toName s
 // cloneEach clones each of w's folders that has a remote on dst, counting on the board and stopping at a cancel; what it cloned is removed
 // again when it stops short. left is the folders with no remote, which stay behind.
 func (m *Mover) cloneEach(w team.MovingWorkspace, dst projectdir.Remote, folders []string, origins map[string]string, fromName, toName string) (cloned, left []string, err error) {
+
 	var toClone int64
 	for _, f := range folders {
 		if origins[f] != "" {
@@ -122,7 +123,7 @@ func (m *Mover) cloneEach(w team.MovingWorkspace, dst projectdir.Remote, folders
 		return nil, nil, m.cancelled(w.Name)
 	}
 	m.stage(w.ID, movestate.Clone)
-	m.board().Count(w.ID, 0, toClone)
+	m.count(w.ID, 0, toClone)
 	undo := func() {
 		if len(cloned) > 0 {
 			_, _ = dst.Project("remove", map[string]any{"paths": cloned}, projectdir.PieceWait)
@@ -148,7 +149,7 @@ func (m *Mover) cloneEach(w team.MovingWorkspace, dst projectdir.Remote, folders
 		}
 		cloned = append(cloned, f)
 		m.made(w.ID, []string{f})
-		m.board().Count(w.ID, int64(len(cloned)), toClone)
+		m.count(w.ID, int64(len(cloned)), toClone)
 	}
 	return cloned, left, nil
 }

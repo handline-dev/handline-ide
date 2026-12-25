@@ -2766,6 +2766,57 @@
    ]
   },
   {
+   "name": "action.cancel",
+   "summary": "Cancel a long action that is running and cancellable, whatever its kind: the LastAction `id` that workspaces.list, accounts.list, github.list or agents.list gives. It does what the kind's own cancel does (a move: workspace.move.cancel; a login: account.login_cancel; a GitHub connection: github.connect_cancel), under that cancel's own rules for who may call it, and the action ends cancelled with `said`. Refused (gate `state`) with a plain reason when the action is running but not cancellable (`cancellable` false: a move after it commits, a kind with no cancel). An action that already ended answers settled (outcome its end: cancelled with same true, else done or failed), and nothing is done. An id that is none is not_found, what action.",
+   "paramStructure": "by-name",
+   "params": [
+    {
+     "name": "id",
+     "required": true,
+     "schema": {
+      "type": "integer",
+      "description": "The action's id, LastAction.id."
+     }
+    },
+    {
+     "name": "request_id",
+     "required": true,
+     "schema": {
+      "$ref": "#/components/schemas/RequestId"
+     }
+    }
+   ],
+   "result": {
+    "name": "result",
+    "schema": {
+     "$ref": "#/components/schemas/Accepted"
+    }
+   },
+   "x-role": "member",
+   "x-write": true,
+   "x-app-write": {
+    "kind": "decided",
+    "label": "cancel"
+   },
+   "x-since": 1,
+   "errors": [
+    {
+     "$ref": "#/components/errors/refused"
+    },
+    {
+     "$ref": "#/components/errors/not_found"
+    },
+    {
+     "$ref": "#/components/errors/bad_request"
+    }
+   ],
+   "x-gates": [
+    "state",
+    "role",
+    "settled"
+   ]
+  },
+  {
    "name": "workspace.rules",
    "summary": "The kept rules in force for a workspace, its own beating the machine default's, or with no workspace the machine default's alone. A rule set to 0, empty or false is listed (it still beats the level below) with on false. A rule never set on either is not listed: it is off.",
    "paramStructure": "by-name",

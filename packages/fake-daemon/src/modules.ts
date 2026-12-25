@@ -41,6 +41,8 @@ import type { FakeRules } from '#src/workspacerules.ts';
 import type { FakeOffices } from '#src/office.ts';
 import type { FakeTeams } from '#src/teams.ts';
 import type { FakeSetup } from '#src/setup.ts';
+import { cancelAction } from '#src/actioncancel.ts';
+import { accountActions } from '#src/accountaction.ts';
 import { FakeGithub } from '#src/github.ts';
 
 /** What the areas need of the daemon that hosts them. */
@@ -201,7 +203,14 @@ function github({ d, c, method, p, ok }: Call): { value: unknown } | null {
   return { value: githubOf(d).call(method, p, { caller: c.caller.key, ok }) };
 }
 
+/** action.cancel: the action of any kind with this id, cancelled as its kind's own cancel does. */
+function actionCancel({ d, c, method, p, ok }: Call): { value: unknown } | null {
+  if (method !== 'action.cancel') return null;
+  return { value: cancelAction([d.spaces.moves, accountActions(d.accounts), githubOf(d)], p, { role: c.role, caller: c.caller.key, ok }) };
+}
+
 const AREAS: Area[] = [
+  actionCancel,
   github,
   ({ d, method, p, ok }) => (method.startsWith('data.') ? { value: dataCopiesOf(d).call(method, p, ok) } : null),
   personSetting,

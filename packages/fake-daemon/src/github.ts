@@ -3,6 +3,7 @@ import type { LastAction, Topic } from '@handline/contract';
 import { DEVICE_CODE } from '#src/login-page.ts';
 import { Failure, refused } from '#src/errors.ts';
 import { SELF_NODE } from '#src/usage.ts';
+import { nextActionId, type ActionSource, type Canceller } from '#src/actioncancel.ts';
 
 type Login = { login_id: string; state: 'waiting' | 'done' | 'failed' | 'cancelled'; machine: string; account?: string };
 type Host = {
@@ -11,7 +12,7 @@ type Host = {
 };
 
 /** The caller's GitHub connection as github.list's last_action tells it: running while the login waits, then how it ended. */
-function connectionOf(l: Login, at: { started: number; ended?: number }): LastAction {
+function connectionOf(l: Login, at: { id: number; started: number; ended?: number }): LastAction {
   const state = l.state === 'waiting' ? 'running' : l.state;
   const said = {
     waiting: '',
@@ -20,21 +21,22 @@ function connectionOf(l: Login, at: { started: number; ended?: number }): LastAc
     cancelled: 'The GitHub login was cancelled.',
   }[l.state];
   return {
-    id: Number(l.login_id.replace(/\D/g, '')),
+    id: at.id,
     kind: 'github',
     state,
     stage: 'waiting',
     said,
+    cancellable: state === 'running',
     started_at: at.started,
     ...(at.ended !== undefined && { ended_at: at.ended }),
   };
 }
 
-export class FakeGithub {
+export class FakeGithub implements ActionSource {
   connections: { person: string; login: string; name: string; machine: string }[] = [];
   private logins = new Map<string, Login>();
   /** When each login was first seen waiting and first seen ended: the row keeps its times, a read does not move them. */
-  private seen = new Map<string, { started: number; ended?: number }>();
+  private seen = new Map<string, { id: number; started: number; ended?: number }>();
   /** Who started each login, the ended ones too. */
   private startedBy = new Map<string, string>();
   loginMs = 3000;
@@ -45,9 +47,17 @@ export class FakeGithub {
     this.host = host;
   }
 
+  /** The connection whose last_action is id, for action.cancel: its own cancel, as the caller makes it. */
+  findAction(id: number, by: Canceller) {
+    const login = [...this.logins.values()].find((l) => this.seen.get(l.login_id)?.id === id);
+    if (!login) return undefined;
+    const action = connectionOf(login, this.timesOf(login));
+    return { action, cancel: () => this.call('github.connect_cancel', { login_id: login.login_id }, by) };
+  }
+
   private timesOf(l: Login) {
     const now = Math.floor(Date.now() / 1000);
-    const t = this.seen.get(l.login_id) ?? { started: now };
+    const t = this.seen.get(l.login_id) ?? { id: nextActionId(), started: now };
     if (l.state !== 'waiting' && t.ended === undefined) t.ended = now;
     this.seen.set(l.login_id, t);
     return t;

@@ -671,3 +671,55 @@ func lastMove(t *testing.T, m *Mover, ws int64) actions.Row {
 	}
 	return row
 }
+
+// A move's record says, while it runs, that a cancel would undo it and how far it has come; at its point of no return it says the
+// first no more.
+func TestAMovesRecordCarriesItsProgressAndWhetherItCanBeCancelled(t *testing.T) {
+	r := rig(t)
+	key := actor.Key(actor.Workspace, 1)
+	var seen []actions.Row
+	look := func() {
+		if row, found, err := actions.RunningFor(r.m.DB, kind, key); err == nil && found {
+			seen = append(seen, row)
+		}
+	}
+	r.mini.onOp = map[string]func(){"read": look}
+	r.air.onOp = map[string]func(){"unpacked": look}
+	if _, err := r.m.Move("shop", "r1"); err != nil {
+		t.Fatal(err)
+	}
+	if len(seen) == 0 {
+		t.Fatal("the hooks never ran")
+	}
+	var counted bool
+	for _, row := range seen {
+		if !row.Cancellable {
+			t.Fatalf("a move before its commit is cancellable: %+v", row)
+		}
+		counted = counted || row.Progress != nil && row.Progress.Of > 0
+	}
+	if !counted {
+		t.Fatalf("no stage of the move counted: %+v", seen)
+	}
+	done, _, _ := actions.Last(r.m.DB, kind, key)
+	if done.State != actions.Done || done.Listed()["cancellable"] != false || done.Listed()["progress"] != nil {
+		t.Fatalf("an ended move is not cancellable and counts no more: %+v", done.Listed())
+	}
+}
+
+func TestAMoveThatLeftWaitIsNoLongerCancellableOnItsRecord(t *testing.T) {
+	r := rig(t)
+	if ok, err := r.m.begin(1, "m0", "r1", start{}); err != nil || !ok {
+		t.Fatal(ok, err)
+	}
+	row, _, _ := actions.RunningFor(r.m.DB, kind, actor.Key(actor.Workspace, 1))
+	if !row.Cancellable {
+		t.Fatalf("a move begins cancellable: %+v", row)
+	}
+	if !r.m.leave(1) {
+		t.Fatal("leave refused")
+	}
+	if row, _, _ = actions.RunningFor(r.m.DB, kind, actor.Key(actor.Workspace, 1)); row.Cancellable {
+		t.Fatalf("a move that committed is cancellable: %+v", row)
+	}
+}

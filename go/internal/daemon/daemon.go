@@ -27,6 +27,7 @@ import (
 	"github.com/handline/handline/go/data/github"
 	"github.com/handline/handline/go/data/stream"
 	"github.com/handline/handline/go/data/team"
+	"github.com/handline/handline/go/internal/actioncancel"
 	"github.com/handline/handline/go/internal/adminwrites"
 	"github.com/handline/handline/go/internal/boardcopy"
 	"github.com/handline/handline/go/internal/chats"
@@ -186,6 +187,10 @@ type Daemon struct {
 	pause  pauseClock         // the founder's pause of new work: its until tells the status topic
 	health healthWatch        // the health the status topic was last told
 	hclock *reads.HealthClock // since when health has had its level, for every server
+
+	// cancels is each kind of long action's own cancel, which action.cancel calls.
+	cancels actioncancel.Registry
+
 	// headless is whether a terminal runs a Chat session now, as agent.get tells it: for the agent rows' session_mode_now.
 	headless          func(agent, handle string) bool
 	tally             rpc.Tally     // the calls both servers answer, logged each minute (tallyLoop)
@@ -308,7 +313,7 @@ func (d *Daemon) teller() taskwrites.Teller {
 // adminEnv is what the founder's configuration writes run on.
 func (d *Daemon) adminEnv() *adminwrites.Env {
 	env := &adminwrites.Env{DB: d.db, Home: d.cfg.Home, Logins: d.logins, GitHub: d.ghLogins, Changed: d.accountAdded,
-		LocalLoggedOut: d.loginObservations.LoggedOut, NodesChanged: d.nodesChanged, Network: d.networkSetting()}
+		LocalLoggedOut: d.loginObservations.LoggedOut, NodesChanged: d.nodesChanged, Network: d.networkSetting(), Cancels: &d.cancels}
 	if d.nodes != nil {
 		env.Machine, env.GitHubOn, env.NodeLoggedIn = d.nodes.Project, d.nodes.GitHub, d.nodes.LoggedIn
 		logins := nodes.Logins{R: d.nodes}
@@ -614,6 +619,9 @@ func (d *Daemon) writeRegistrars() []func(*rpc.Server) {
 			if d.cfg.Session != nil {
 				env := d.cfg.Session()
 				env.Emit = d.operationEvent
+				if env.CancelWorkspaceMove != nil {
+					d.cancels.Add(actions.KindMove, env.CancelMoveAction)
+				}
 				typing := d.typing()
 				env.InterruptTerminal, env.Term = typing.PressEsc, typing.Term // Term: tells a Chat session by it
 				env.ReadChat = d.readChat
@@ -632,6 +640,7 @@ func (d *Daemon) writeRegistrars() []func(*rpc.Server) {
 			deskrpc.Register(s)
 		},
 		func(s *rpc.Server) { termchan.Register(s, d.tchan) },
+		func(s *rpc.Server) { actioncancel.Register(s, d.db, &d.cancels) },
 	}
 }
 

@@ -39,15 +39,25 @@ type Row struct {
 	State, Stage  string
 	Said          string
 	Facts         map[string]any
+	Progress      *Progress // nil when the action cannot count, or has not yet
+	Cancellable   bool      // a cancel now would undo it
 	StartedAt     int64
 	StageAt       int64 // when Stage began
 	EndedAt       int64 // 0 while it runs
 	DismissedAt   int64 // 0 while it is shown
 }
 
-// Listed is the action as a list gives its subject's last one: what it is, how it stands and, once it ended, what is said of it.
+// Progress is how far a running action has come: Done of Of, in the unit of its stage.
+type Progress struct{ Done, Of int64 }
+
+// Listed is the action as a list gives its subject's last one: what it is, how it stands, how far it has come and whether it can be
+// cancelled while it runs and, once it ended, what is said of it.
 func (a Row) Listed() map[string]any {
-	out := map[string]any{"id": a.ID, "kind": a.Kind, "state": a.State, "stage": a.Stage, "said": a.Said, "started_at": a.StartedAt}
+	out := map[string]any{"id": a.ID, "kind": a.Kind, "state": a.State, "stage": a.Stage, "said": a.Said, "started_at": a.StartedAt,
+		"cancellable": a.State == Running && a.Cancellable}
+	if a.State == Running && a.Progress != nil {
+		out["progress"] = map[string]any{"done": a.Progress.Done, "of": a.Progress.Of}
+	}
 	if a.EndedAt != 0 {
 		out["ended_at"] = a.EndedAt
 	}
@@ -57,21 +67,38 @@ func (a Row) Listed() map[string]any {
 // ErrRunning is returned by Begin when the kind already runs for the subject; the row answered with it is the one running.
 var ErrRunning = errors.New("the action is running already")
 
-const columns = "id, kind, subject, request_id, state, stage, said, facts, started_at, stage_at, COALESCE(ended_at, 0), COALESCE(dismissed_at, 0)"
+const columns = "id, kind, subject, request_id, state, stage, said, facts, started_at, stage_at, COALESCE(ended_at, 0), COALESCE(dismissed_at, 0), progress_done, progress_of, cancellable"
 
 func scan(r interface{ Scan(...any) error }) (Row, error) {
 	var a Row
 	var facts string
-	if err := r.Scan(&a.ID, &a.Kind, &a.Subject, &a.RequestID, &a.State, &a.Stage, &a.Said, &facts, &a.StartedAt, &a.StageAt, &a.EndedAt, &a.DismissedAt); err != nil {
+	var done, of sql.NullInt64
+	if err := r.Scan(&a.ID, &a.Kind, &a.Subject, &a.RequestID, &a.State, &a.Stage, &a.Said, &facts, &a.StartedAt, &a.StageAt, &a.EndedAt, &a.DismissedAt, &done, &of, &a.Cancellable); err != nil {
 		return a, err
+	}
+	if done.Valid && of.Valid {
+		a.Progress = &Progress{Done: done.Int64, Of: of.Int64}
 	}
 	_ = json.Unmarshal([]byte(facts), &a.Facts)
 	return a, nil
 }
 
+// Option is a way an action begins other than the default.
+type Option func(*began)
+
+type began struct{ cancellable bool }
+
+// Cancellable begins the action as one a cancel can undo, until the kind says it can no longer (SetCancellable); with no option it
+// begins as one that cannot be cancelled.
+func Cancellable() Option { return func(b *began) { b.cancellable = true } }
+
 // Begin starts an action of kind for subject at stage with its facts. A resend of requestID (not "") answers the row it began, created
 // false; a kind already running for the subject answers that row with ErrRunning.
-func Begin(q db.Q, kind, subject, requestID, stage string, facts map[string]any, now int64) (row Row, created bool, err error) {
+func Begin(q db.Q, kind, subject, requestID, stage string, facts map[string]any, now int64, opts ...Option) (row Row, created bool, err error) {
+	var how began
+	for _, o := range opts {
+		o(&how)
+	}
 	if requestID != "" {
 		row, err = scan(q.QueryRow("SELECT "+columns+" FROM actions WHERE kind = ? AND request_id = ?", kind, requestID))
 		if err == nil {
@@ -89,8 +116,8 @@ func Begin(q db.Q, kind, subject, requestID, stage string, facts map[string]any,
 		return row, false, err
 	}
 	b, _ := json.Marshal(nonNil(facts))
-	res, err := q.Exec("INSERT INTO actions(kind, subject, request_id, state, stage, facts, started_at, stage_at) VALUES(?, ?, ?, 'running', ?, ?, ?, ?)",
-		kind, subject, requestID, stage, string(b), now, now)
+	res, err := q.Exec("INSERT INTO actions(kind, subject, request_id, state, stage, facts, started_at, stage_at, cancellable) VALUES(?, ?, ?, 'running', ?, ?, ?, ?, ?)",
+		kind, subject, requestID, stage, string(b), now, now, how.cancellable)
 	if err != nil {
 		return row, false, err
 	}
@@ -114,9 +141,31 @@ func Get(q db.Q, id int64) (Row, error) {
 	return scan(q.QueryRow("SELECT "+columns+" FROM actions WHERE id = ?", id))
 }
 
-// Stage records the stage a running action has reached, and when.
+// Stage records the stage a running action has reached, and when; its counts start over, so it has no progress until Count says it.
 func Stage(q db.Q, id int64, stage string, now int64) error {
-	_, err := q.Exec("UPDATE actions SET stage = ?, stage_at = ? WHERE id = ? AND state = 'running'", stage, now, id)
+	_, err := q.Exec("UPDATE actions SET stage = ?, stage_at = ?, progress_done = NULL, progress_of = NULL WHERE id = ? AND state = 'running'", stage, now, id)
+	return err
+}
+
+// Count records how far a running action has come in its stage: done of of, which must be known (of above 0); done is held within it.
+func Count(q db.Q, id, done, of int64) error {
+	if of <= 0 {
+		return nil
+	}
+	done = min(max(done, 0), of)
+	_, err := q.Exec("UPDATE actions SET progress_done = ?, progress_of = ? WHERE id = ? AND state = 'running'", done, of, id)
+	return err
+}
+
+// Whether a cancel of a running action would undo it, as SetCancellable takes it.
+const (
+	CanCancel    = true
+	CannotCancel = false
+)
+
+// SetCancellable records whether a cancel of a running action would undo it now: false once it is past the point of no return.
+func SetCancellable(q db.Q, id int64, cancellable bool) error {
+	_, err := q.Exec("UPDATE actions SET cancellable = ? WHERE id = ? AND state = 'running'", cancellable, id)
 	return err
 }
 
@@ -130,7 +179,7 @@ func SetFacts(q db.Q, id int64, facts map[string]any) error {
 // End closes action id as state (Done, Failed or Cancelled) with what is said of it, as the person reads it. A closed action stays as it
 // ended: only a running one is closed here.
 func End(q db.Q, id int64, state, said string, now int64) (ended bool, err error) {
-	res, err := q.Exec("UPDATE actions SET state = ?, said = ?, ended_at = ? WHERE id = ? AND state = 'running'", state, said, now, id)
+	res, err := q.Exec("UPDATE actions SET state = ?, said = ?, ended_at = ?, cancellable = 0, progress_done = NULL, progress_of = NULL WHERE id = ? AND state = 'running'", state, said, now, id)
 	if err != nil {
 		return false, err
 	}

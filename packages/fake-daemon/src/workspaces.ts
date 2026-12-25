@@ -86,7 +86,7 @@ export class FakeWorkspaces {
   private tints = new Map<string, number>();
   /** The machine a workspace is on, by segment, when it is not the master's own. */
   private machines = new Map<string, string>();
-  private moves = new HeldMoves(() => this.changed());
+  readonly moves = new HeldMoves(() => this.changed());
   /** The folder each agent works in, when it is not its workspace's default. */
   private works = new Map<string, string>();
   /** Segments whose lead is being made: their name and folder are taken before the lead is registered. */

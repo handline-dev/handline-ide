@@ -10,7 +10,9 @@ import (
 
 	"github.com/handline/handline/go/accounts/ghlogin"
 	"github.com/handline/handline/go/accounts/weblogin"
+	"github.com/handline/handline/go/data/actions"
 	"github.com/handline/handline/go/data/github"
+	"github.com/handline/handline/go/internal/actioncancel"
 	"github.com/handline/handline/go/internal/projectdir"
 	"github.com/handline/handline/go/kit/paths"
 	"github.com/handline/handline/go/kit/yamlcompat"
@@ -50,6 +52,8 @@ type Env struct {
 	Network Network
 	// Machine is another machine of the cluster as its projects are made there, or why it cannot be reached; nil reaches none.
 	Machine func(node string) (projectdir.Remote, error)
+	// Cancels is where a login and a GitHub connection register their cancel for action.cancel; nil registers none.
+	Cancels *actioncancel.Registry
 }
 
 // Network is the network listener as a network_addresses change moves it.
@@ -79,8 +83,23 @@ func Register(s *rpc.Server, e *Env) {
 	if e.Logins != nil {
 		s.Register("account.login", rpc.Method{Handler: e.accountLogin, Fresh: e.freshLogin})
 		s.Register("account.login_cancel", rpc.Method{Handler: e.accountLoginCancel})
+		e.cancelsAs(actions.KindLogin, e.accountLoginCancel)
 		s.Register("account.login_code", rpc.Method{Unkept: true, Handler: e.accountLoginCode})
 	}
+}
+
+// cancelsAs has action.cancel cancel an action of kind through its own cancel method, handed the login the action began.
+func (e *Env) cancelsAs(kind string, cancel func(*rpc.Conn, map[string]any) (any, error)) {
+	if e.Cancels == nil {
+		return
+	}
+	e.Cancels.Add(kind, func(c *rpc.Conn, row actions.Row) (any, error) {
+		id, _ := row.Facts["login_id"].(string)
+		if id == "" {
+			return nil, refused("The login has not started yet.", "state")
+		}
+		return cancel(c, map[string]any{"login_id": id})
+	})
 }
 
 func notFound(what, name, message string) *rpc.Error {

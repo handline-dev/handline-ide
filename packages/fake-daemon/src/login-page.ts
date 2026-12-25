@@ -1,4 +1,5 @@
 import type { Account, LastAction } from '@handline/contract';
+import { nextActionId } from '#src/actioncancel.ts';
 
 /** The one-time code a fake codex login shows. */
 export const DEVICE_CODE = 'FAKE-1234';
@@ -16,8 +17,8 @@ export function loginAction(before: LastAction | undefined, state: string, reaso
   const at = Math.floor(Date.now() / 1000);
   const running = state === 'waiting' || state === 'code_sent';
   if (running && before?.state === 'running') return before;
-  const began = before?.state === 'running' ? before : { id: (before?.id ?? 0) + 1, started_at: at };
-  if (running) return { ...began, kind: 'login', state: 'running', stage: 'waiting', said: '' };
+  const began = before?.state === 'running' ? before : { id: nextActionId(), started_at: at };
+  if (running) return { ...began, kind: 'login', state: 'running', stage: 'waiting', said: '', cancellable: true };
   const ended = { done: 'Logged in.', failed: reason ?? 'The login failed.', cancelled: 'The login was cancelled.' }[state] ?? '';
   return {
     ...began,
@@ -25,6 +26,7 @@ export function loginAction(before: LastAction | undefined, state: string, reaso
     state: state === 'done' ? 'done' : state === 'cancelled' ? 'cancelled' : 'failed',
     stage: 'waiting',
     said: ended,
+    cancellable: false,
     ended_at: at,
   };
 }

@@ -489,7 +489,7 @@ func TestThePeopleThereAtTheStepKeepAccountSplitAuto(t *testing.T) {
 	wantText(t, db, "SELECT group_concat(id || ':' || COALESCE(account_split, '-'), ' ') FROM (SELECT * FROM people WHERE id >= 7 ORDER BY id)", "7:auto 8:auto 9:-")
 }
 
-// stepBack takes a board at the latest step back to before it, by undoing the latest step's column.
+// stepBack takes a board at the latest step back to before it, by undoing the latest step's columns.
 func stepBack(t *testing.T, p string) {
 	t.Helper()
 	db, err := sql.Open("sqlite", "file:"+p)
@@ -497,7 +497,7 @@ func stepBack(t *testing.T, p string) {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	for _, q := range []sqltext.SQL{"DROP INDEX requests_requester_target"} {
+	for _, q := range []sqltext.SQL{"ALTER TABLE actions DROP COLUMN progress_done", "ALTER TABLE actions DROP COLUMN progress_of", "ALTER TABLE actions DROP COLUMN cancellable"} {
 		if _, err := db.Exec(string(q)); err != nil {
 			t.Fatal(err)
 		}

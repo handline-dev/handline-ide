@@ -28,6 +28,7 @@ A method marked write takes a required `request_id`. Framing, roles, errors and 
 | `workspace.move` | owner | yes | `workspace`, `machine`, `wait?`, `request_id` | `{accepted, said, action}` | `refused`, `not_found`, `bad_request` | state | decided: move workspace |
 | `workspace.move.cancel` | owner | yes | `workspace`, `request_id` | `Accepted` | `refused`, `not_found`, `bad_request` | state | decided: cancel workspace move |
 | `action.dismiss` | owner | yes | `action`, `request_id` | `Accepted` | `refused`, `not_found`, `bad_request` | state | decided: dismiss action |
+| `action.cancel` | member | yes | `id`, `request_id` | `Accepted` | `refused`, `not_found`, `bad_request` | state, role, settled | decided: cancel |
 | `workspace.rules` | agent |  | `workspace?`, `agent?` | `{rules, text_bytes, limit_bytes}` | `not_found`, `bad_request` |  | not cached |
 | `team.get` | agent |  | none | `{agents, people, workspaces}` |  |  | `team`, snapshot |
 | `proposal.list` | agent |  | `state?` | `{proposals} & ReadCursor` | `bad_request` |  | `proposals`, fed by proposals |
@@ -130,6 +131,10 @@ Cancel a workspace's move at whatever stage it is in (wait, clone, send or place
 ### `action.dismiss`
 
 Hide a finished action (done, failed or cancelled) from the screen that shows it: it no longer comes as last_action, and the one before it, if any, does. Refused while the action still runs. Owner only.
+
+### `action.cancel`
+
+Cancel a long action that is running and cancellable, whatever its kind: the LastAction `id` that workspaces.list, accounts.list, github.list or agents.list gives. It does what the kind's own cancel does (a move: workspace.move.cancel; a login: account.login_cancel; a GitHub connection: github.connect_cancel), under that cancel's own rules for who may call it, and the action ends cancelled with `said`. Refused (gate `state`) with a plain reason when the action is running but not cancellable (`cancellable` false: a move after it commits, a kind with no cancel). An action that already ended answers settled (outcome its end: cancelled with same true, else done or failed), and nothing is done. An id that is none is not_found, what action.
 
 ### `workspace.rules`
 

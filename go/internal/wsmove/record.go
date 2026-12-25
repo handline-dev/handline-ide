@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"slices"
+	"time"
 
 	"github.com/handline/handline/go/data/actions"
 	"github.com/handline/handline/go/data/team"
@@ -73,7 +74,7 @@ func (m *Mover) begin(ws int64, from, to string, s start) (bool, error) {
 	}
 	m.live[ws] = beginning
 	m.liveMu.Unlock()
-	row, created, err := actions.Begin(m.DB, kind, actor.Key(actor.Workspace, ws), s.requestID, movestate.Wait, facts{From: from, To: to}.asMap(), m.now().Unix())
+	row, created, err := actions.Begin(m.DB, kind, actor.Key(actor.Workspace, ws), s.requestID, movestate.Wait, facts{From: from, To: to}.asMap(), m.now().Unix(), actions.Cancellable())
 	if err != nil || !created {
 		m.liveMu.Lock()
 		delete(m.live, ws)
@@ -126,6 +127,7 @@ func (m *Mover) closeRecord(ws int64, why error) {
 	m.liveMu.Lock()
 	id := m.live[ws]
 	delete(m.live, ws)
+	delete(m.countedAt, ws)
 	m.liveMu.Unlock()
 	if id <= 0 {
 		return
@@ -158,11 +160,57 @@ func (m *Mover) closeRecord(ws int64, why error) {
 
 func (m *Mover) stage(ws int64, stage string) {
 	m.board().Stage(ws, stage, m.now())
+	m.liveMu.Lock()
+	delete(m.countedAt, ws) // the stage's counts start over: its first one is recorded at once
+	m.liveMu.Unlock()
 	if id := m.recordOf(ws); id != 0 {
 		if err := actions.Stage(m.DB, id, stage, m.now().Unix()); err != nil {
 			m.log("wsmove: a move's stage not recorded: %v", err)
 		}
 	}
+}
+
+// count sets ws's counts in its stage on the board and the record.
+func (m *Mover) count(ws, done, total int64) {
+	m.board().Count(ws, done, total)
+	m.record(ws, done, total)
+}
+
+// record puts how far ws's move has come on its record: the first count of a stage and the end of one at once, the others once a
+// Spacing at most, as the board's generation moves; a count that cannot say its total yet is none.
+func (m *Mover) record(ws, done, total int64) {
+	id := m.recordOf(ws)
+	if id == 0 || total <= 0 {
+		return
+	}
+	now := m.now()
+	m.liveMu.Lock()
+	last, counted := m.countedAt[ws]
+	if counted && done < total && now.Sub(last) < movestate.Spacing {
+		m.liveMu.Unlock()
+		return
+	}
+	if m.countedAt == nil {
+		m.countedAt = map[int64]time.Time{}
+	}
+	m.countedAt[ws] = now
+	m.liveMu.Unlock()
+	if err := actions.Count(m.DB, id, done, total); err != nil {
+		m.log("wsmove: a move's progress not recorded: %v", err)
+	}
+}
+
+// leave is the board's Leave, the move's point of no return: once it holds, the record says a cancel can no longer undo the move.
+func (m *Mover) leave(ws int64) bool {
+	if !m.board().Leave(ws) {
+		return false
+	}
+	if id := m.recordOf(ws); id != 0 {
+		if err := actions.SetCancellable(m.DB, id, actions.CannotCancel); err != nil {
+			m.log("wsmove: a move's record not marked past its cancel: %v", err)
+		}
+	}
+	return true
 }
 
 // made records paths the move made on its target, before anything can fail that needs them gone.
@@ -213,6 +261,7 @@ func (m *Mover) commit(ws int64, to string, oldCopy, keep []string, said string)
 	}
 	m.liveMu.Lock()
 	delete(m.live, ws) // it is over: closing it as failed would be wrong
+	delete(m.countedAt, ws)
 	m.liveMu.Unlock()
 	return nil
 }

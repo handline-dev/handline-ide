@@ -638,7 +638,7 @@ export type Prefs = {
   nav: NavPrefs;
 };
 
-/** The last long action of a subject that is not dismissed, running or ended, in the list that subject's screen reads: a workspace's move, an agent's start or takeover of a chat, an account's login, a person's GitHub connection, a machine's update or take-over as main, a pairing. Absent before the first and once it is dismissed. It stays until the next action of its kind for the subject begins, so a screen can say how it ended after the window that began it is closed. A restart of Handline ends one still running as failed, saying so. said is the whole reason a failed one ended, as the person reads it. */
+/** The last long action of a subject that is not dismissed, running or ended (action.cancel cancels a running one that is cancellable), in the list that subject's screen reads: a workspace's move, an agent's start or takeover of a chat, an account's login, a person's GitHub connection, a machine's update or take-over as main, a pairing. Absent before the first and once it is dismissed. It stays until the next action of its kind for the subject begins, so a screen can say how it ended after the window that began it is closed. A restart of Handline ends one still running as failed, saying so. said is the whole reason a failed one ended, as the person reads it. */
 export type LastAction = {
   id: number;
   /** move: a workspace's move to another machine. agent_start: a new agent's first start (agent.create), kept on the agent. continue_chat: an agent taking over a person's own chat, kept on the agent. login: an account's login (account.login). github: a person's GitHub connection (github.connect). update: a machine's Update (device.update). make_main: a machine taking over as the main computer (device.make_master). pair: a pairing code's life (device.pair). */
@@ -652,6 +652,13 @@ export type LastAction = {
   started_at: number;
   /** Unix seconds; absent while it runs. */
   ended_at?: number;
+  /** How far a running action has come, when it can count: done of of, in the unit of its stage (a move's folders cloned, bytes sent, worktrees placed, agents let go). Absent for a kind or a stage that cannot count, and until the total is known; absent once it ended. Written by the daemon with the stage, never worked out by a screen. */
+  progress?: {
+    done: number;
+    of: number;
+  };
+  /** True while a running action can still be cancelled (action.cancel): a cancel now would undo it. False past its point of no return (a move after it commits to the target), for a kind that has no cancel, and once it ended. */
+  cancellable?: boolean;
 };
 
 export type ReadCursor = {

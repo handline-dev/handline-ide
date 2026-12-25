@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"strings"
 
+	"github.com/handline/handline/go/data/actions"
 	"github.com/handline/handline/go/protocol/rpc"
 )
 
@@ -82,4 +83,12 @@ func (e *Env) registerMoves(s *rpc.Server) {
 	if e.DismissAction != nil {
 		s.Register("action.dismiss", rpc.Method{Handler: e.actionDismiss})
 	}
+}
+
+// CancelMoveAction is action.cancel of a move: workspace.move.cancel, which only an owner may call, for the workspace the action is about.
+func (e *Env) CancelMoveAction(c *rpc.Conn, row actions.Row) (any, error) {
+	if c.Caller.Role != "owner" {
+		return nil, rpc.Refused("Only an owner can cancel a move.", "role", "")
+	}
+	return e.workspaceMoveCancel(c, map[string]any{"workspace": row.Subject})
 }

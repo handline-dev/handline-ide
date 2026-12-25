@@ -81,6 +81,8 @@ type Mover struct {
 	liveMu   sync.Mutex
 	live     map[int64]int64
 	reapedAt time.Time // when the machines were last asked to reap what moves left
+	// countedAt is, by workspace, when the record last took a count of the stage the move is in: the record is written once a second at most.
+	countedAt map[int64]time.Time
 }
 
 // stoppedAt is " at <stage>" when err says the stage a move stopped at.
@@ -170,7 +172,7 @@ func (m *Mover) move(w team.MovingWorkspace, to string, s start) (said string, e
 		m.log("wsmove: %s: the move failed: %v", w.Name, err)
 		return "", rpc.Refused(fmt.Sprintf("The move to %s stopped%s, so %s stays on %s: %v", toName, stoppedAt(err), w.Name, fromName, err), "state", "")
 	}
-	if !m.board().Leave(w.ID) { // cancelled while it was put in place: what it made on the target goes
+	if !m.leave(w.ID) { // cancelled while it was put in place: what it made on the target goes
 		_, _ = dst.Project("remove", map[string]any{"paths": man.Paths()}, projectdir.PieceWait)
 		return "", m.cancelled(w.Name)
 	}
@@ -222,17 +224,17 @@ func (m *Mover) watch(ws int64) *projectdir.Watch {
 	return &projectdir.Watch{
 		Cancelled: func() bool { return m.board().Cancelled(ws) },
 		Made:      func(paths []string) { m.made(ws, paths) },
-		Cloning:   func(n int) { m.stage(ws, movestate.Clone); m.board().Count(ws, 0, int64(n)); clones = int64(n) },
-		Cloned:    func(done int) { m.board().Count(ws, int64(done), clones) },
+		Cloning:   func(n int) { m.stage(ws, movestate.Clone); m.count(ws, 0, int64(n)); clones = int64(n) },
+		Cloned:    func(done int) { m.count(ws, int64(done), clones) },
 		Packing:   func() { m.stage(ws, movestate.Send) },
-		Copying:   func(n int64) { total = n; m.board().Count(ws, 0, n) },
-		Carried:   func(done int64) { m.board().Count(ws, done, total) },
+		Copying:   func(n int64) { total = n; m.count(ws, 0, n) },
+		Carried:   func(done int64) { m.count(ws, done, total) },
 		Placing: func(n int) {
 			worktrees = int64(n)
 			m.stage(ws, movestate.Place)
-			m.board().Count(ws, 0, worktrees)
+			m.count(ws, 0, worktrees)
 		},
-		Placed: func(done int) { m.board().Count(ws, int64(done), worktrees) },
+		Placed: func(done int) { m.count(ws, int64(done), worktrees) },
 	}
 }
 

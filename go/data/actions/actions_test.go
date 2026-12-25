@@ -126,3 +126,45 @@ func TestTheLastOfSeveralKindsIsTheNewestNotDismissed(t *testing.T) {
 		t.Fatal("another subject's")
 	}
 }
+
+func TestARunningActionCarriesItsProgressAndWhetherItCanBeCancelled(t *testing.T) {
+	q := storetest.Open(t)
+	row, _, _ := Begin(q, "move", "w1", "", "wait", nil, 10, Cancellable())
+	plain, _, _ := Begin(q, "agent_start", "a1", "", "start", nil, 10)
+	if !row.Cancellable || plain.Cancellable || row.Progress != nil || row.Listed()["progress"] != nil {
+		t.Fatalf("begin: %+v %+v", row, plain)
+	}
+	if err := Count(q, row.ID, 3, 0); err != nil { // no total yet: no progress
+		t.Fatal(err)
+	}
+	if got, _ := Get(q, row.ID); got.Progress != nil {
+		t.Fatalf("a count with no total: %+v", got.Progress)
+	}
+	if err := Count(q, row.ID, 99, 10); err != nil { // done is held within of
+		t.Fatal(err)
+	}
+	got, _ := Get(q, row.ID)
+	if got.Progress == nil || *got.Progress != (Progress{Done: 10, Of: 10}) {
+		t.Fatalf("%+v", got.Progress)
+	}
+	if listed := got.Listed(); listed["cancellable"] != true || listed["progress"].(map[string]any)["of"] != int64(10) {
+		t.Fatalf("%v", listed)
+	}
+	if err := Stage(q, row.ID, "send", 16); err != nil { // a stage's counts start over
+		t.Fatal(err)
+	}
+	if got, _ := Get(q, row.ID); got.Progress != nil || !got.Cancellable || got.Stage != "send" {
+		t.Fatalf("a new stage: %+v", got)
+	}
+	_ = Count(q, row.ID, 1, 2)
+	if err := SetCancellable(q, row.ID, CannotCancel); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := Get(q, row.ID); got.Cancellable || got.Progress == nil {
+		t.Fatalf("past the point of no return: %+v", got)
+	}
+	_, _ = End(q, row.ID, Cancelled, "The move was cancelled.", 20)
+	if got, _ := Get(q, row.ID); got.Progress != nil || got.Listed()["cancellable"] != false || got.Listed()["progress"] != nil {
+		t.Fatalf("an ended action counts no more: %+v", got.Listed())
+	}
+}

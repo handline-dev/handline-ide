@@ -46,7 +46,7 @@
   "device": "device.push_token: the connection is no paired device (the local socket, an agent), so it has no row to keep a push token on.",
   "pairing_code": "device.redeem: the code is wrong, expired or already used. The reply does not say which.",
   "proposal_changed": "proposal.decide: the proposal changed after the caller read it (its `subject` is no longer the one handed in). Checked after the settled check. Nothing was done; the refusal's `proposal` is the proposal as it is now, to be read and decided again.",
-  "settled": "A write whose end already holds, or that a later write made moot, so there is nothing to do and the call is no failure: proposal.decide, proposal.withdraw and proposal.apply_now of a proposal already decided, applied or taken back; prompt.answer of a prompt already answered or gone; device.ask_decide of an approval already decided, ended or expired; device.revoke, person.remove, workspace.delete and account.remove of what is not there (settled removed, the end asked for); account.login_cancel and account.login_code of a login that ended. Nothing was done. data.settled is {outcome, same, by, device, at}: outcome is the end as it holds now (approved, rejected, withdrawn, removed, ended, expired, allowed, denied...), same is true when it is the end this call asked for, by, device and at say who settled it, on which device and when, null where the daemon does not know. The reason is the whole sentence to show as it is (\"Already approved on iPhone by Alex\"). A proposal's refusal also carries `proposal` and a prompt's `prompt`, as they are now.",
+  "settled": "A write whose end already holds, or that a later write made moot, so there is nothing to do and the call is no failure: proposal.decide, proposal.withdraw and proposal.apply_now of a proposal already decided, applied or taken back; prompt.answer of a prompt already answered or gone; device.ask_decide of an approval already decided, ended or expired; action.cancel of an action that ended; device.revoke, person.remove, workspace.delete and account.remove of what is not there (settled removed, the end asked for); account.login_cancel and account.login_code of a login that ended. Nothing was done. data.settled is {outcome, same, by, device, at}: outcome is the end as it holds now (approved, rejected, withdrawn, removed, ended, expired, allowed, denied...), same is true when it is the end this call asked for, by, device and at say who settled it, on which device and when, null where the daemon does not know. The reason is the whole sentence to show as it is (\"Already approved on iPhone by Alex\"). A proposal's refusal also carries `proposal` and a prompt's `prompt`, as they are now.",
   "confirm": "chat.cancel: the message was delivered, so cancelling needs confirm true. data.plan says what it would do.",
   "limit": "attachment.put: the file or the unsent total is over its limit, or too many uploads are open (x-attachments).",
   "listing": "inbox.queue: the caller may not list that agent's messages. Only the agent itself and the founder may.",
@@ -3618,7 +3618,7 @@
    },
    "LastAction": {
     "type": "object",
-    "description": "The last long action of a subject that is not dismissed, running or ended, in the list that subject's screen reads: a workspace's move, an agent's start or takeover of a chat, an account's login, a person's GitHub connection, a machine's update or take-over as main, a pairing. Absent before the first and once it is dismissed. It stays until the next action of its kind for the subject begins, so a screen can say how it ended after the window that began it is closed. A restart of Handline ends one still running as failed, saying so. said is the whole reason a failed one ended, as the person reads it.",
+    "description": "The last long action of a subject that is not dismissed, running or ended (action.cancel cancels a running one that is cancellable), in the list that subject's screen reads: a workspace's move, an agent's start or takeover of a chat, an account's login, a person's GitHub connection, a machine's update or take-over as main, a pairing. Absent before the first and once it is dismissed. It stays until the next action of its kind for the subject begins, so a screen can say how it ended after the window that began it is closed. A restart of Handline ends one still running as failed, saying so. said is the whole reason a failed one ended, as the person reads it.",
     "properties": {
      "id": {
       "type": "integer"
@@ -3647,6 +3647,19 @@
      "ended_at": {
       "type": "integer",
       "description": "Unix seconds; absent while it runs."
+     },
+     "progress": {
+      "type": "object",
+      "description": "How far a running action has come, when it can count: done of of, in the unit of its stage (a move's folders cloned, bytes sent, worktrees placed, agents let go). Absent for a kind or a stage that cannot count, and until the total is known; absent once it ended. Written by the daemon with the stage, never worked out by a screen.",
+      "properties": {
+       "done": {"type": "integer"},
+       "of": {"type": "integer"}
+      },
+      "required": ["done", "of"]
+     },
+     "cancellable": {
+      "type": "boolean",
+      "description": "True while a running action can still be cancelled (action.cancel): a cancel now would undo it. False past its point of no return (a move after it commits to the target), for a kind that has no cancel, and once it ended."
      }
     },
     "required": ["id", "kind", "state", "stage", "said", "started_at"]
