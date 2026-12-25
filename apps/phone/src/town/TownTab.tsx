@@ -60,11 +60,6 @@ export function TownTab() {
           </View>
         </MenuView>
         <View style={s.end}>
-          {workspaces.length > 1 && (
-            <Txt tone="muted">
-              {index + 1} of {workspaces.length}
-            </Txt>
-          )}
           <Me />
         </View>
       </View>
