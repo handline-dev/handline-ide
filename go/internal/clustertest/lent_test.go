@@ -38,6 +38,9 @@ func TestALentRunGoesOverTheLinkAndComesBackOrGoesHomeWhenTheRunnerGoes(t *testi
 	put(t, filepath.Join(repo, "a.txt"), "uncommitted\n", 0o644)
 	put(t, filepath.Join(repo, ".env"), "test-only value\n", 0o644)
 	put(t, filepath.Join(repo, "draft.go"), "package draft\n", 0o644)
+	if _, err := q.Exec("INSERT INTO agent_state(agent, state, updated, worktree) VALUES('a91', 'IDLE', 1, ?)", repo); err != nil { // bob's own worktree
+		t.Fatal(err)
+	}
 
 	heard := make(chan struct{}, 1) // the run's first output: its command is running on the runner
 	run := func(argv ...any) (map[string]any, string, error) {

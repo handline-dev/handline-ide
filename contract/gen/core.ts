@@ -964,7 +964,7 @@ export interface CoreMethods {
   agent: Who;
   /** The machine: its node id or the name a person gave it, any space as a plain one and case ignored; one no machine of the cluster has is not_found, naming the cluster's machines, and nothing runs. Absent, the sharing policy places the run: under always a qualifying lent Mac when one is free; under busy one only while the main computer is busy (an ask waits for a lease, or its CPU is past 80%); under never, and when none qualifies, here. A lent Mac qualifies when it is online, On, on the main computer's version, plugged in, under 80% CPU with 2 GB free, runs no other such run, and its lend is always, or idle with no keyboard or pointer input for 5 minutes; a desktop goes before a laptop. */
   on?: string;
-  /** The absolute folder the command runs in, inside the session's worktree. */
+  /** The absolute folder the command runs in, inside the session's own worktree: the one the agent's row records or a desk it holds beside it, judged by where the folder really is. Any other folder is answered home, and nothing of it is read. */
   dir: string;
   argv: string[];
 }; result: {

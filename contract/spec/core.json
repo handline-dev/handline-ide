@@ -4956,7 +4956,7 @@
   {
    "name": "lease.run",
    "summary": "hl use runs its command on another machine of the cluster for a session on the main computer: the session's worktree as it is now (uncommitted and untracked files that git does not ignore as one commit on HEAD) goes to that machine's scratch clone of the repo, which receives what it lacks as an incremental git bundle and checks out exactly that commit, its branches named as the caller's repo names its default branch (local, origin's and origin/HEAD), installing the repo's packages with its own lockfile's frozen install when the lockfile changed since its last run. The command's output comes back as lease.run.output notices ({fd, data base64}) while it runs; once it ends, what it changed, added or removed in files git does not ignore is applied to the worktree, and ignored files stay there.",
-   "description": "When it cannot run there (the machine is not linked now or goes away mid-run, lacks the command or the installer on its login PATH, the command exits 127, or the caller's session is not on the main computer) the answer is home, one line saying why, and hl use runs the command here once. Each run is kept as a lent_run event: the machine, wall minutes, exit and any home. A caller that hangs up stops the run there. The caller's environment is not sent, since it holds the session's keys: a variable the command needs goes in argv (env NAME=value command). The one fact of the caller sent is the email its worktree commits as, which the command sees as HANDLINE_PUSH_IDENTITY. The caller hears lease.run.alive each minute while it runs, and keeps the call open with an empty line every 10 minutes. Each lent_run also names use, the tool call that ran this hl use: the oldest call lease.call told for the agent, not yet ended, whose command holds argv's words in order as whole words, taken so no other run names it.",
+   "description": "When it cannot run there (the machine is not linked now or goes away mid-run, lacks the command or the installer on its login PATH, the command exits 127, the caller's session is not on the main computer, or dir is outside the session's own worktree) the answer is home, one line saying why, and hl use runs the command here once. An agent runs only as itself (gate not_self). Each run is kept as a lent_run event: the machine, wall minutes, exit and any home. A caller that hangs up stops the run there. The caller's environment is not sent, since it holds the session's keys: a variable the command needs goes in argv (env NAME=value command). The one fact of the caller sent is the email its worktree commits as, which the command sees as HANDLINE_PUSH_IDENTITY. The caller hears lease.run.alive each minute while it runs, and keeps the call open with an empty line every 10 minutes. Each lent_run also names use, the tool call that ran this hl use: the oldest call lease.call told for the agent, not yet ended, whose command holds argv's words in order as whole words, taken so no other run names it.",
    "paramStructure": "by-name",
    "params": [
     {
@@ -4981,7 +4981,7 @@
      "schema": {
       "type": "string",
       "minLength": 1,
-      "description": "The absolute folder the command runs in, inside the session's worktree."
+      "description": "The absolute folder the command runs in, inside the session's own worktree: the one the agent's row records or a desk it holds beside it, judged by where the folder really is. Any other folder is answered home, and nothing of it is read."
      }
     },
     {
@@ -5049,7 +5049,13 @@
     },
     {
      "$ref": "#/components/errors/bad_request"
+    },
+    {
+     "$ref": "#/components/errors/refused"
     }
+   ],
+   "x-gates": [
+    "not_self"
    ]
   },
   {

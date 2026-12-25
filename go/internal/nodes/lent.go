@@ -17,6 +17,8 @@ import (
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/internal/lentrun"
 	"github.com/handline/handline/go/protocol/rpc"
+	"github.com/handline/handline/go/scheduler/worktreepaths"
+	"github.com/handline/handline/go/scheduler/worktreepool"
 )
 
 // leaseRun is lease.run: a command of a session here, run on another machine of the cluster at the session's worktree as it is now.
@@ -37,6 +39,9 @@ func (r *Registry) leaseRun(c *rpc.Conn, p map[string]any) (any, error) {
 	}
 	if agent == "" || !filepath.IsAbs(dir) || len(argv) == 0 || len(argv) != len(list) {
 		return nil, rpc.BadRequestError("lease.run takes an agent, an absolute dir and an argv", "argv", rpc.InvalidParams)
+	}
+	if err := c.RequireSelf(agent); err != nil {
+		return nil, err
 	}
 	use := r.callServed(agent, argv)
 	var node, name string
@@ -59,7 +64,7 @@ func (r *Registry) leaseRun(c *rpc.Conn, p map[string]any) (any, error) {
 		end = r.running(node)
 	}
 	began := time.Now()
-	out := r.runOn(c, node, name, dir, argv)
+	out := r.runOn(c, agent, node, name, dir, argv)
 	end()
 	minutes := math.Round(time.Since(began).Minutes()*10) / 10
 	home, _ := out["home"].(string)
@@ -112,8 +117,8 @@ func sameName(a, b string) bool {
 	return strings.EqualFold(strings.Join(strings.Fields(a), " "), strings.Join(strings.Fields(b), " "))
 }
 
-// runOn runs argv on node at dir's worktree as it is now: the answer's exit, files and changes, or its home.
-func (r *Registry) runOn(c *rpc.Conn, node, name, dir string, argv []string) map[string]any {
+// runOn runs argv on node at dir's worktree as it is now, which is agent's own: the answer's exit, files and changes, or its home.
+func (r *Registry) runOn(c *rpc.Conn, agent, node, name, dir string, argv []string) map[string]any {
 	homeAs := func(format string, a ...any) map[string]any {
 		return map[string]any{"home": "on " + name + ", " + fmt.Sprintf(format, a...)}
 	}
@@ -124,9 +129,16 @@ func (r *Registry) runOn(c *rpc.Conn, node, name, dir string, argv []string) map
 	if node == r.Self || elsewhere {
 		return homeAs("nothing runs for a session that is not on the main computer")
 	}
+	own, err := r.ownWorktree(agent, dir)
+	if err != nil {
+		return homeAs("nothing runs outside the session's own worktree: %v", err)
+	}
 	top, rel, err := lentrun.Top(dir)
 	if err != nil {
 		return homeAs("nothing runs outside a git worktree: %v", err)
+	}
+	if !under(top, own) { // a plain folder inside another checkout: that checkout is not the session's
+		return homeAs("nothing runs outside the session's own worktree: %s is in the checkout %s", dir, top)
 	}
 	project, err := lentrun.Project(top)
 	if err != nil {
@@ -179,6 +191,47 @@ func (r *Registry) runOn(c *rpc.Conn, node, name, dir string, argv []string) map
 		}
 	}
 	return out
+}
+
+// ownWorktree is the worktree of agent's that dir is in, links resolved: the one its row records or a desk it holds beside it. The run
+// reads that folder and writes into it, so a folder that is not the session's own is refused, by its real place.
+func (r *Registry) ownWorktree(agent, dir string) (string, error) {
+	real, err := filepath.EvalSymlinks(dir)
+	if err != nil {
+		return "", err
+	}
+	var own []string
+	row, err := db.GetAgentState(r.DB, agent)
+	if err != nil {
+		return "", err
+	}
+	if row != nil {
+		own = append(own, worktreepaths.RecordedPath(row.Worktree.String))
+	}
+	desks, err := worktreepool.List(r.DB, "")
+	if err != nil {
+		return "", err
+	}
+	for _, d := range desks {
+		if d.Holder == agent {
+			own = append(own, d.Path)
+		}
+	}
+	for _, path := range own {
+		if path == "" {
+			continue
+		}
+		if at, err := filepath.EvalSymlinks(path); err == nil && under(real, at) {
+			return at, nil
+		}
+	}
+	return "", fmt.Errorf("%s is not in it", dir)
+}
+
+// under is whether path is dir or inside it; both are real paths.
+func under(path, dir string) bool {
+	rel, err := filepath.Rel(dir, path)
+	return err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
 }
 
 // bringBack applies what node's run stream changed to the worktree at top: "" once done, else why not, naming where the patch is kept
