@@ -12,10 +12,10 @@ func TestTeamCasesListsEachCaseWithoutItsTextAndShowsOneByName(t *testing.T) {
 	got, err := e.teamCases(nil, map[string]any{})
 	noErr(t, err)
 	cases := got.(map[string]any)["cases"].([]any)
-	if len(cases) != 1 {
+	if len(cases) != 4 {
 		t.Fatalf("%v", cases)
 	}
-	c := cases[0].(map[string]any)
+	c := cases[1].(map[string]any)
 	if c["name"] != "product-team" || c["title"] != "One person's product, built by a team of agents" || c["line"] == "" || c["text"] != nil {
 		t.Fatalf("listed %v", c)
 	}
