@@ -419,7 +419,7 @@
   },
   {
    "name": "repo.set",
-   "summary": "Set a repo's worktree setup (Repo.setup): the files copied into each new worktree and the script run there. Owner only.",
+   "summary": "Set the worktree setup (Repo.setup) of a repo on this machine: the files copied into each new worktree and the script run there. Owner only.",
    "description": "An omitted field is kept, null or empty clears it; naming neither is bad_request. Takes effect for worktrees made after it, never one already made. Kept in the protected store, which no agent can write.",
    "paramStructure": "by-name",
    "params": [

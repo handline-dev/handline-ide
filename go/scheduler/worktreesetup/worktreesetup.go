@@ -56,14 +56,23 @@ func (s Setup) Empty() bool { return strings.TrimSpace(s.Script) == "" && len(s.
 
 var nonAlnum = regexp.MustCompile(`[^A-Za-z0-9]+`)
 
-// Key is the store's name for repo: its folder's name, then a hash of its resolved path, so two repos never share one.
-func Key(repo string) string {
-	if real, err := filepath.EvalSymlinks(repo); err == nil {
-		repo = real
+// Key is the store's name for repo on machine (a node id, "" for this computer): its folder's name, then a hash, so two repos never
+// share one. This computer's hash is of the resolved path, as its setups were always kept; another machine's is of the machine and
+// the path, and longer, so no path chosen there gives the key of a repo here or on a third machine.
+func Key(machine, repo string) string {
+	if machine == "" {
+		if real, err := filepath.EvalSymlinks(repo); err == nil {
+			repo = real
+		}
 	}
 	repo = filepath.Clean(repo)
-	sum := sha256.Sum256([]byte(repo))
-	return strings.Trim(nonAlnum.ReplaceAllString(filepath.Base(repo), "-"), "-") + "-" + hex.EncodeToString(sum[:6])
+	name := strings.Trim(nonAlnum.ReplaceAllString(filepath.Base(repo), "-"), "-")
+	if machine == "" {
+		sum := sha256.Sum256([]byte(repo))
+		return name + "-" + hex.EncodeToString(sum[:6])
+	}
+	sum := sha256.Sum256([]byte(machine + "\x00" + repo))
+	return name + "-" + hex.EncodeToString(sum[:16])
 }
 
 // FieldError is a setup Check refuses, naming its field: script or copy.
@@ -71,13 +80,13 @@ type FieldError struct{ Field, Msg string }
 
 func (e *FieldError) Error() string { return e.Msg }
 
-// Get is repo's setup; none, or one that cannot be read, asks for nothing.
-func Get(st *protected.Store, repo string) Setup {
+// Get is the setup of repo on machine (as Key takes it); none, or one that cannot be read, asks for nothing.
+func Get(st *protected.Store, machine, repo string) Setup {
 	var s Setup
 	if st == nil {
 		return s
 	}
-	if v, ok := st.Get(NS, Key(repo)); ok {
+	if v, ok := st.Get(NS, Key(machine, repo)); ok {
 		_ = json.Unmarshal([]byte(v), &s)
 	}
 	if s.Copy == nil {
@@ -86,19 +95,19 @@ func Get(st *protected.Store, repo string) Setup {
 	return s
 }
 
-// Put records repo's setup, after Check; an empty one removes it.
-func Put(st *protected.Store, repo string, s Setup) error {
+// Put records the setup of repo on machine, after Check; an empty one removes it.
+func Put(st *protected.Store, machine, repo string, s Setup) error {
 	if err := Check(s); err != nil {
 		return err
 	}
 	if s.Empty() {
-		return st.Delete(NS, Key(repo))
+		return st.Delete(NS, Key(machine, repo))
 	}
 	b, err := json.Marshal(s)
 	if err != nil {
 		return err
 	}
-	return st.Put(NS, Key(repo), string(b))
+	return st.Put(NS, Key(machine, repo), string(b))
 }
 
 // Check is why s cannot be kept: a script too long or holding a NUL, a copy entry that is not a relative path inside the repo, reaches
@@ -336,21 +345,21 @@ func copyFile(src, dst string, mode fs.FileMode) error {
 	return out.Close()
 }
 
-// lastKey is the meta name of repo's last result.
-func lastKey(repo string) string { return "repo_setup_last:" + Key(repo) }
+// lastKey is the meta name of the last result of repo on machine.
+func lastKey(machine, repo string) string { return "repo_setup_last:" + Key(machine, repo) }
 
-// Record keeps r as repo's last result.
-func Record(q db.Q, repo string, r Result) error {
+// Record keeps r as the last result of repo on machine.
+func Record(q db.Q, machine, repo string, r Result) error {
 	b, err := json.Marshal(r)
 	if err != nil {
 		return err
 	}
-	return db.SetMeta(q, lastKey(repo), string(b))
+	return db.SetMeta(q, lastKey(machine, repo), string(b))
 }
 
-// Last is repo's last result, nil when no setup ran there.
-func Last(q db.Q, repo string) (*Result, error) {
-	v, ok, err := db.Meta(q, lastKey(repo))
+// Last is the last result of repo on machine, nil when no setup ran there.
+func Last(q db.Q, machine, repo string) (*Result, error) {
+	v, ok, err := db.Meta(q, lastKey(machine, repo))
 	if err != nil || !ok || v == "" {
 		return nil, err
 	}

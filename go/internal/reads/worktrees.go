@@ -61,8 +61,8 @@ func (e *Env) repos() []any {
 	out := []any{}
 	st := protected.New(e.Home)
 	for _, p := range worktreeprune.Repos(e.Home) {
-		setup := worktreesetup.Get(st, p)
-		last, _ := worktreesetup.Last(e.DB, p) // a last run that cannot be read is shown as none
+		setup := worktreesetup.Get(st, "", p)
+		last, _ := worktreesetup.Last(e.DB, "", p) // a last run that cannot be read is shown as none
 		out = append(out, map[string]any{"name": filepath.Base(p), "path": p, "default_branch": gitrun.DefaultBranch(p),
 			"setup": map[string]any{"script": setup.Script, "copy": setup.Copy, "last": last}})
 	}

@@ -18,6 +18,8 @@ type Disk interface {
 	// machine did not answer.
 	Path(p string) (PathInfo, error)
 	MkdirAll(dir string) error
+	// Node is the machine's node id, "" for this one: a project's setup is kept for its machine (worktreesetup.Key).
+	Node() string
 	Setup(repo, wt string, s worktreesetup.Setup, now time.Time, limit time.Duration) worktreesetup.Result
 }
 
@@ -38,6 +40,8 @@ func (Local) Path(p string) (PathInfo, error) {
 }
 
 func (Local) MkdirAll(dir string) error { return os.MkdirAll(dir, 0o755) }
+
+func (Local) Node() string { return "" }
 
 func (Local) Setup(repo, wt string, s worktreesetup.Setup, now time.Time, limit time.Duration) worktreesetup.Result {
 	return worktreesetup.Run(repo, wt, s, now, limit)

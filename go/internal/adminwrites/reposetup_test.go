@@ -19,15 +19,15 @@ func TestRepoSetKeepsWhatIsNotNamedAndClearsNull(t *testing.T) {
 	st := protected.New(r.home)
 
 	r.result(r.one("repo.set", fmt.Sprintf(`{"path":%q,"script":" pnpm install ","copy":[".env"," config/*.local"],"request_id":"s1"}`, repo)))
-	if got := worktreesetup.Get(st, repo); got.Script != "pnpm install" || !slices.Equal(got.Copy, []string{".env", "config/*.local"}) {
+	if got := worktreesetup.Get(st, "", repo); got.Script != "pnpm install" || !slices.Equal(got.Copy, []string{".env", "config/*.local"}) {
 		t.Fatalf("set: %+v", got)
 	}
 	r.result(r.one("repo.set", fmt.Sprintf(`{"path":%q,"script":null,"request_id":"s2"}`, repo)))
-	if got := worktreesetup.Get(st, repo); got.Script != "" || len(got.Copy) != 2 {
+	if got := worktreesetup.Get(st, "", repo); got.Script != "" || len(got.Copy) != 2 {
 		t.Fatalf("script cleared, copy kept: %+v", got)
 	}
 	r.result(r.one("repo.set", fmt.Sprintf(`{"path":%q,"copy":[],"request_id":"s3"}`, repo)))
-	if _, there := st.Get(worktreesetup.NS, worktreesetup.Key(repo)); there {
+	if _, there := st.Get(worktreesetup.NS, worktreesetup.Key("", repo)); there {
 		t.Fatal("an empty setup is kept")
 	}
 }
@@ -56,7 +56,7 @@ func TestRepoSetRefusals(t *testing.T) {
 			}
 		}
 	}
-	if !worktreesetup.Get(protected.New(r.home), repo).Empty() {
+	if !worktreesetup.Get(protected.New(r.home), "", repo).Empty() {
 		t.Fatal("a refused call wrote")
 	}
 }
@@ -70,7 +70,7 @@ func TestRepoSetTakesAFolderAddedToAWorkspace(t *testing.T) {
 		t.Fatal(err)
 	}
 	r.result(r.one("repo.set", fmt.Sprintf(`{"path":%q,"copy":[".env"],"request_id":"a1"}`, added)))
-	if got := worktreesetup.Get(protected.New(r.home), added); !slices.Equal(got.Copy, []string{".env"}) {
+	if got := worktreesetup.Get(protected.New(r.home), "", added); !slices.Equal(got.Copy, []string{".env"}) {
 		t.Fatalf("the added folder's setup: %+v", got)
 	}
 }

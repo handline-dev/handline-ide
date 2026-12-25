@@ -206,20 +206,21 @@ func (s *Spawns) Trust(agent, folder string) {
 // path finds nothing, so an agent that still had its worktree was given a second one beside it.
 func (s *Spawns) WorktreePath(recorded string) string { return worktreepaths.WorktreePath(recorded) }
 
-// Prepare runs repo's worktree setup (worktreesetup) in wt, a worktree just made for agent, and is what to tell of it: "" when the repo
-// asks for nothing. A failed setup is told and recorded, never fatal: the agent starts in the worktree and can finish the setup itself.
+// Prepare runs repo's worktree setup (worktreesetup), the one kept for the machine d is, in wt, a worktree just made for agent there,
+// and is what to tell of it: "" when the repo asks for nothing. A failed setup is told and recorded, never fatal: the agent starts in
+// the worktree and can finish the setup itself.
 func (s *Spawns) Prepare(agent, repo, wt string, d worktreepool.Disk) string {
 	if s.Roster == nil {
 		return ""
 	}
-	setup := worktreesetup.Get(s.Roster.Store, repo)
+	setup := worktreesetup.Get(s.Roster.Store, d.Node(), repo)
 	if setup.Empty() {
 		return ""
 	}
 	r := d.Setup(repo, wt, setup, s.now(), worktreesetup.ScriptLimit)
 	said := r.Said()
 	_, evErr := db.AddEvent(s.Q, agent, "worktree_setup", db.KV{K: "worktree", V: wt}, db.KV{K: "ok", V: strconv.FormatBool(r.OK)}, db.KV{K: "said", V: said})
-	if err := errors.Join(worktreesetup.Record(s.Q, repo, r), evErr); err != nil {
+	if err := errors.Join(worktreesetup.Record(s.Q, d.Node(), repo, r), evErr); err != nil {
 		said += fmt.Sprintf(" (not recorded: %v)", err)
 	}
 	return said

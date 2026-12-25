@@ -107,8 +107,9 @@ func createSetups(p map[string]any, given map[string]string) (map[string]worktre
 	return out, nil
 }
 
-// keepFolders adds folders to workspace ws (its key) and keeps each setup, so the lead's first worktree gets them.
-func (e *Env) keepFolders(ws string, folders []string, setups map[string]worktreesetup.Setup) error {
+// keepFolders adds folders to workspace ws (its key) and keeps each setup for machine (the workspace's, "" for this one), so the lead's
+// first worktree gets them. A member names the paths of a workspace on their own machine, so a setup is never kept by its path alone.
+func (e *Env) keepFolders(ws, machine string, folders []string, setups map[string]worktreesetup.Setup) error {
 	for _, f := range folders {
 		if err := e.Roster.AddFolder(ws, f); err != nil {
 			return fmt.Errorf("folder %s was not added: %w", f, err)
@@ -116,7 +117,7 @@ func (e *Env) keepFolders(ws string, folders []string, setups map[string]worktre
 	}
 	st := protected.New(e.Home)
 	for _, path := range slices.Sorted(maps.Keys(setups)) {
-		if err := worktreesetup.Put(st, path, setups[path]); err != nil { // checked before the operation: only the store can fail here
+		if err := worktreesetup.Put(st, machine, path, setups[path]); err != nil { // checked before the operation: only the store can fail here
 			return fmt.Errorf("the setup of %s was not kept: %w", path, err)
 		}
 	}
