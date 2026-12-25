@@ -3,6 +3,7 @@ package daemon
 import (
 	"errors"
 	"fmt"
+	"math"
 	"sync"
 	"time"
 
@@ -132,11 +133,8 @@ func (d *Daemon) settleUpdates(now time.Time) error {
 			state, said = actions.Failed, fmt.Sprintf("%s stopped updating and still runs %s.", name, orVersion(daemon, app))
 		}
 		if state == "" {
-			if f := d.nodeFacts(node); f.Updating != nil && f.Updating.Phase != row.Stage {
-				if err := actions.Stage(d.db, row.ID, f.Updating.Phase, now.Unix()); err != nil {
-					return err
-				}
-				d.nodesChanged()
+			if err := d.countUpdate(row, now); err != nil {
+				return err
 			}
 			continue
 		}
@@ -144,6 +142,38 @@ func (d *Daemon) settleUpdates(now time.Time) error {
 			return err
 		}
 		d.updateRows.drop(row.ID)
+		d.nodesChanged()
+	}
+	return nil
+}
+
+// updatePercent is the unit an update's progress is counted in: its app's fraction, in whole percents.
+const updatePercent = 100
+
+// countUpdate follows what the machine's app says of its update onto the row: the phase it is in, and how far in it when it says (a phase
+// that gives no fraction counts nothing).
+func (d *Daemon) countUpdate(row actions.Row, now time.Time) error {
+	f := d.nodeFacts(row.Subject)
+	if f.Updating == nil {
+		return nil
+	}
+	changed := false
+	if f.Updating.Phase != row.Stage {
+		if err := actions.Stage(d.db, row.ID, f.Updating.Phase, now.Unix()); err != nil {
+			return err
+		}
+		changed = true
+	}
+	if fraction := f.Updating.Fraction; fraction != nil {
+		done := int64(math.Round(*fraction * updatePercent))
+		if changed || row.Progress == nil || row.Progress.Done != done {
+			if err := actions.Count(d.db, row.ID, done, updatePercent); err != nil {
+				return err
+			}
+			changed = true
+		}
+	}
+	if changed {
 		d.nodesChanged()
 	}
 	return nil

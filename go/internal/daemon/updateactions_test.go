@@ -66,6 +66,9 @@ func TestAnAcceptedUpdateIsAnActionThatEndsWithTheMachinesVersionOrAReason(t *te
 	if err := d.settleUpdates(time.Now()); err != nil || last().State != actions.Running || last().Stage != "downloading" {
 		t.Fatalf("downloading: %v %+v", err, last())
 	}
+	if p := last().Progress; p == nil || p.Done != 50 || p.Of != 100 {
+		t.Fatalf("a download at half counts 50 of 100: %+v", last().Progress)
+	}
 	state(`{"version":"0.43.0","ready":"0.44.0","channel":"stable"}`)
 	at := time.Now()
 	if err := d.settleUpdates(at); err != nil || last().State != actions.Running {

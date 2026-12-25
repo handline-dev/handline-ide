@@ -31,6 +31,13 @@ export class FakeActions {
     if (row) row.stage = stage;
   }
 
+  /** Records how far a running action has come in its stage: done of of. */
+  count(kind: LastAction['kind'], subject: string, progress: { done: number; of: number }): void {
+    const row = this.running(kind, subject);
+    const { done, of } = progress;
+    if (row && of > 0) row.progress = { done: Math.min(Math.max(done, 0), of), of };
+  }
+
   /** Ends the running action of `kind` for `subject`; false when none runs. */
   end(kind: LastAction['kind'], subject: string, outcome: { state: 'done' | 'failed'; said: string }): boolean {
     const row = this.running(kind, subject);
@@ -38,6 +45,7 @@ export class FakeActions {
     row.state = outcome.state;
     row.said = outcome.said;
     row.ended_at = this.now();
+    delete row.progress;
     return true;
   }
 

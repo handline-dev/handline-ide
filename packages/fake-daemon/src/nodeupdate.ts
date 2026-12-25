@@ -77,6 +77,7 @@ export class FakeNodeUpdate {
     const step = (n: number) => {
       if (this.hold !== hold || hold.reportedBy) return;
       hold.fraction = n / STEPS;
+      this.actions.count('update', MASTER_NODE, { done: n, of: STEPS });
       if (n === STEPS) {
         clearTimeout(hold.expires);
         this.hold = null;
