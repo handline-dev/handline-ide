@@ -5,6 +5,7 @@ import { promptChoices, splitCancel } from '@handline/app-core/shared';
 import { useSelector } from '@handline/app-react';
 import type { CallParams, Prompt, PromptOption } from '@handline/client';
 import { useData } from '#src/data-context.ts';
+import { port } from '#src/port.ts';
 import { useNameOf } from '#src/read.ts';
 import { noteSettled, settledOf, useSettled } from '#src/settled.ts';
 import { useAnswered, usePending, useWrite } from '#src/write.ts';
@@ -47,7 +48,8 @@ export function usePromptSettled(agent: string, id: string) {
   return useSettled(settledKey(daemon, agent, id));
 }
 
-export function usePromptAnswer(agent: string, p: Prompt) {
+/** `told`: the card says a settled answer itself, in one brief toast (the chat's; the Requests view says it in its own line). */
+export function usePromptAnswer(agent: string, p: Prompt, { told = false }: { told?: boolean } = {}) {
   const { daemon } = useData();
   const answer = useWrite('prompt.answer', agent);
   const sent = usePending('prompt.answer').find((v) => v.agent === agent && v.prompt === p.id);
@@ -64,8 +66,8 @@ export function usePromptAnswer(agent: string, p: Prompt) {
 
   const all = promptChoices(p, { rules });
   const { cancel, opts } = splitCancel(p, all);
-  const send = (choice: string | string[] | { text: string }) =>
-    answer.mutate(
+  const send = (choice: string | string[] | { text: string }) => {
+    const sent = answer.mutateAsync(
       { agent, prompt: p.id, choice },
       {
         onError: (e) => {
@@ -74,6 +76,11 @@ export function usePromptAnswer(agent: string, p: Prompt) {
         },
       },
     );
+    sent.catch((e: unknown) => {
+      const settled = settledOf(e);
+      if (told && settled) port().tellSettled?.(settled);
+    });
+  };
   const toggle = (key: string) => setPicked((l) => (l.includes(key) ? l.filter((k) => k !== key) : [...l, key]));
   const nameOf = useNameOf();
   /** What an option says: for a permission the terminal's own answers, Yes, Yes and not again for what the rule names, No. */

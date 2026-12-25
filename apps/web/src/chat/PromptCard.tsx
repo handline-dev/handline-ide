@@ -81,7 +81,7 @@ export function PromptBox({
   ended?: ReactNode;
   footer?: ReactNode;
 }) {
-  const a = usePromptAnswer(agent, p);
+  const a = usePromptAnswer(agent, p, { told: titled });
   const permission = p.kind === 'permission';
   const head = promptHead(p);
   const title = permission || a.question ? head.title : 'The agent asks';

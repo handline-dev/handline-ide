@@ -1,6 +1,6 @@
 // What the page gives the shared data layer in place of what a phone has (app-data's port.ts).
 import type { FileData, Port } from '@handline/app-data/port';
-import { Undo2 } from 'lucide-react';
+import { Check, Info, Undo2 } from 'lucide-react';
 import { createElement } from 'react';
 import { dropFile, fileKeys, getFile, putFile } from '#src/persist/files.ts';
 import { read, write } from '#src/persist/kv.ts';
@@ -34,5 +34,7 @@ export const webPort: Port = {
       ['focus', () => run(true)],
       ['blur', () => run(false)],
     ]),
+  tellSettled: ({ reason, same }) =>
+    toast(reason, { icon: createElement(same ? Check : Info, { size: 14, className: same ? 'text-success' : 'text-muted' }) }),
   offerUndo: ({ label, ms, undo }) => toast(label, { ms, action: { label: 'Undo', icon: createElement(Undo2), run: undo } }),
 };

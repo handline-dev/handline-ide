@@ -218,12 +218,13 @@ const BASE: Record<string, (h: Call) => unknown> = {
     const { c, p, actor, script, inbox, agent } = h;
     const s = agent();
     const open = promptsOf(s, inbox).find((x) => x.id === p.prompt);
-    const ended = open ? undefined : s.ended?.[String(p.prompt)];
+    const ended = s.ended?.[String(p.prompt)]; // one a seed ended on another device is still open here
     if (!ended && (!open || open === s.prompt)) script.gate(s, c); // one a seed put in the inbox needs no session
-    if (!open) {
+    if (!open || ended) {
       if (!ended) throw new Failure('not_found', `no prompt ${String(p.prompt)}`, { what: 'prompt' });
       const label = String(ended.answer_label ?? '').toLowerCase();
       const by = typeof ended.answer_by === 'string' ? ended.answer_by : undefined;
+      inbox.closePrompt(String(p.prompt)); // the daemon had already closed its ask when it ended
       const same = p.choice === 'allow' ? label.startsWith('allowed') : p.choice === 'deny' ? label === 'denied' : false;
       throw settled({ outcome: label || 'ended', same, by }, { prompt: { id: p.prompt, ...ended } });
     }

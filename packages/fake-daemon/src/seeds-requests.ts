@@ -193,6 +193,16 @@ export const REQUEST_SEEDS: Record<string, Seed> = {
     }
   },
 
+  /** prompt-asks, where the permission ask was answered on an iPhone before this app heard: Allow or Deny says so as a result. */
+  'prompt-settled': (d) => {
+    REQUEST_SEEDS['prompt-asks']?.(d);
+    const labels: Record<string, string> = { 'handline.term-build': 'Allowed', 'handline.architect': 'Answered' }; // local-ref-ok: fixture agents
+    for (const [agent, answer_label] of Object.entries(labels)) {
+      const s = d.sessions.get(agent);
+      if (s?.prompt) s.ended = { ...s.ended, [s.prompt.id]: { answer_label, answer_by: 'Alex on iPhone' } };
+    }
+  },
+
   /** Two prompts past their hour, which only their agents' terminals can answer: one with a command, one of another tool with only lines. */
   'prompt-past-hour': (d) => {
     const since = new Date(Date.now() - 2 * 3600e3).toISOString();

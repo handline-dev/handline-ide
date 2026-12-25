@@ -45,3 +45,6 @@ export const useSettled = (what: string): Settled | undefined =>
     },
     () => held.get(what),
   );
+
+/** The key a prompt's settled answer is kept under. */
+export const promptSettledKey = (daemon: string, agent: string, prompt: string) => `${daemon}:prompt:${agent}:${prompt}`;

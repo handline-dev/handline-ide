@@ -1,6 +1,15 @@
 // An agent's permission ask or question, read beside the Requests list: who asks, and the chat's own card to answer it. Answered, it stays
 // with how it ended.
-import { answerSaid, NO_LONGER_WAITING, useAgentDetail, useNameOf, usePromptAnswered } from '@handline/app-data';
+import {
+  answerSaid,
+  NO_LONGER_WAITING,
+  promptSettledKey,
+  useAgentDetail,
+  useData,
+  useNameOf,
+  usePromptAnswered,
+  useSettled,
+} from '@handline/app-data';
 import { promptHead } from '@handline/app-core/shared';
 import type { Prompt } from '@handline/client';
 import { Check, ChevronRight, Hand, MessageSquare, Minus, X } from 'lucide-react';
@@ -22,6 +31,8 @@ export function PromptView({ agent, id, at, title, ask, gone }: AskedPrompt) {
   const [kept, keep] = useKept<Prompt | null>(`prompt:${id}`, null);
   if (now && now !== kept) keep(now);
   const p = now ?? kept;
+  const { daemon } = useData();
+  const settled = useSettled(promptSettledKey(daemon, agent, id));
   return (
     <div className="h-full overflow-auto">
       <div className="mx-auto flex max-w-3xl flex-col gap-3 px-6 py-5 text-sm">
@@ -44,6 +55,7 @@ export function PromptView({ agent, id, at, title, ask, gone }: AskedPrompt) {
             p={p}
             commandWhole
             titled={false}
+            ended={settled ? <GoneLine agent={agent} id={id} /> : undefined}
             footer={
               <button
                 type="button"
@@ -59,7 +71,7 @@ export function PromptView({ agent, id, at, title, ask, gone }: AskedPrompt) {
             }
           />
         )}
-        {!p && detail && gone && <Ended icon={Minus} said={NO_LONGER_WAITING} />}
+        {!p && detail && gone && <GoneLine agent={agent} id={id} />}
         {!p && detail && (
           <button
             type="button"
@@ -78,7 +90,16 @@ export function PromptView({ agent, id, at, title, ask, gone }: AskedPrompt) {
 
 function HowEnded({ agent, p }: { agent: string; p: Prompt }) {
   const choice = usePromptAnswered(agent, p.id);
-  if (choice === undefined) return <Ended icon={Minus} said={NO_LONGER_WAITING} />;
+  if (choice === undefined) return <GoneLine agent={agent} id={p.id} />;
   const { yes, text } = answerSaid(p, choice);
   return <Ended icon={yes === false ? X : Check} said={text} />;
+}
+
+/** Ended without an answer from this app: the daemon's own sentence when it refused ours as settled, else the plain words. */
+function GoneLine({ agent, id }: { agent: string; id: string }) {
+  const { daemon } = useData();
+  const settled = useSettled(promptSettledKey(daemon, agent, id));
+  if (!settled) return <Ended icon={Minus} said={NO_LONGER_WAITING} />;
+  const icon = settled.same ? Check : /den|reject|cancel/i.test(settled.outcome) ? X : settled.outcome ? Check : Minus;
+  return <Ended icon={icon} said={settled.reason} ok={settled.same} at={settled.at} />;
 }

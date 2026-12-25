@@ -36,6 +36,8 @@ export interface Port {
   onLeave: (run: () => void) => () => void;
   /** Says when the person comes to the app (true) or looks elsewhere (false). */
   onFront: (run: (front: boolean) => void) => () => void;
+  /** Says once, briefly, how a press already ended elsewhere (the daemon's own sentence); `same`: it is the end the press asked for. Absent where the screen does not say it yet. */
+  tellSettled?: (said: { reason: string; same: boolean }) => void;
   /** Shows that a press can be taken back for `ms`; `undo` is its button. The returned call takes the offer away. */
   offerUndo: (offer: { label: string; ms: number; undo: () => void }) => () => void;
 }

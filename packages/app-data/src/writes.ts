@@ -24,6 +24,7 @@ import { accountAfter } from '#src/account-after.ts';
 import { accountLoginCancel, accountRemove } from '#src/account-remove.ts';
 import { chatWrites } from '#src/chat-writes.ts';
 import { classify, isRefused, isSettled } from '#src/errors.ts';
+import { noteSettled, promptSettledKey, settledOf } from '#src/settled.ts';
 import { viewAfterLater } from '#src/later-view.ts';
 import { APP_WRITES, RpcError, type WriteKind } from '@handline/client';
 import { officeVersion } from '#src/office-version.ts';
@@ -380,8 +381,11 @@ export const patches: Record<string, Patch> = {
     confirm: (d, p) => [qk.agent(d, as<{ agent: string }>(p).agent)],
     asks: isSettled,
     fail: (c, p, e) => {
-      if (!isSettled(e)) return false;
+      const said = settledOf(e);
+      if (!said) return false;
       const { agent, prompt } = as<{ agent: string; prompt: string }>(p);
+      // The card folds as after any answer; the Requests view says the reason where the buttons were, the chat in one brief toast.
+      noteSettled(promptSettledKey(c.d, agent, prompt), said);
       edit<List<'prompts', Prompt>>({
         qc: c.qc,
         key: qk.prompts(c.d, agent),
