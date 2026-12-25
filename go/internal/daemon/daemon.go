@@ -560,7 +560,7 @@ func (d *Daemon) writeRegistrars() []func(*rpc.Server) {
 				env.Emit = d.operationEvent
 				typing := d.typing()
 				env.InterruptTerminal, env.Term = typing.PressEsc, typing.Term // Term: tells a Chat session by it
-				env.ReadChat = d.readChat
+				env.ReadChat, env.ChatsRefusal = d.readChat, d.chatsRefusal
 				sessionrpc.Register(s, env)
 			}
 		},

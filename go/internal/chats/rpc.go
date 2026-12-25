@@ -23,14 +23,25 @@ type Env struct {
 	Self  string       // this machine's node id
 	// Machine is another machine of the cluster as it serves projects, or why it cannot be reached; nil reaches none.
 	Machine func(node string) (projectdir.Remote, error)
-	Now     func() time.Time
+	// May is why the caller may not read the chats kept on machine (a node id), nil when it may; a nil caller is the daemon's own read.
+	// Unset, every caller reads every machine's.
+	May func(c *rpc.Conn, machine string) error
+	Now func() time.Time
 }
 
 // Handler is the method name as a handler: on this machine or, when machine names another, on that one.
 func (e Env) Handler(name string) func(c *rpc.Conn, p map[string]any) (any, error) {
 	return func(c *rpc.Conn, p map[string]any) (any, error) {
 		machine, _ := p["machine"].(string)
-		if machine == "" || machine == e.Self {
+		if machine == "" {
+			machine = e.Self
+		}
+		if e.May != nil {
+			if err := e.May(c, machine); err != nil {
+				return nil, err
+			}
+		}
+		if machine == e.Self {
 			return Serve(name, p, e.Roots(), e.Now())
 		}
 		if e.Machine == nil {

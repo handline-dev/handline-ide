@@ -2,7 +2,7 @@
  "methods": [
   {
    "name": "chats.list",
-   "summary": "The person's own Claude Code and Codex chats on a machine, newest first, at most 50: id, tool, folder, first ask, last time, messages and branch. A chat the person's own login holds, never an agent's account folder; a chat a program ran with -p or the SDK, and one whose folder is gone, are left out. Read only.",
+   "summary": "The person's own Claude Code and Codex chats on a machine, newest first, at most 50: id, tool, folder, first ask, last time, messages and branch. A chat the person's own login holds, never an agent's account folder; a chat a program ran with -p or the SDK, and one whose folder is gone, are left out. Read only. They are the files of that machine's person: that person, an owner, and an agent of that person's read them, on this machine or another; anyone else is refused (gate owner).",
    "paramStructure": "by-name",
    "params": [
     {
@@ -94,16 +94,22 @@
    "errors": [
     {
      "$ref": "#/components/errors/bad_request"
+    },
+    {
+     "$ref": "#/components/errors/refused"
     }
    ],
    "x-role": "agent",
    "x-write": false,
    "x-app-cache": false,
-   "x-since": 1
+   "x-since": 1,
+   "x-gates": [
+    "owner"
+   ]
   },
   {
    "name": "chats.read",
-   "summary": "One page of a person's chat, condensed: what the person and the agent said in order and one line for each thing the agent ran, edited or read, with no tool output, thinking or system text. A page is about 3000 tokens; pages says how many there are. Read only.",
+   "summary": "One page of a person's chat, condensed: what the person and the agent said in order and one line for each thing the agent ran, edited or read, with no tool output, thinking or system text. A page is about 3000 tokens; pages says how many there are. Read only. Refused as chats.list refuses the machine's chats (gate owner).",
    "paramStructure": "by-name",
    "params": [
     {
@@ -182,16 +188,22 @@
    "errors": [
     {
      "$ref": "#/components/errors/bad_request"
+    },
+    {
+     "$ref": "#/components/errors/refused"
     }
    ],
    "x-role": "agent",
    "x-write": false,
    "x-app-cache": false,
-   "x-since": 1
+   "x-since": 1,
+   "x-gates": [
+    "owner"
+   ]
   },
   {
    "name": "chats.search",
-   "summary": "The condensed lines of a person's chats that hold every one of the words (any case), with the chat's id and the page the line is on; at most 30. Read only.",
+   "summary": "The condensed lines of a person's chats that hold every one of the words (any case), with the chat's id and the page the line is on; at most 30. Read only. Refused as chats.list refuses the machine's chats (gate owner).",
    "paramStructure": "by-name",
    "params": [
     {
@@ -285,17 +297,23 @@
    "errors": [
     {
      "$ref": "#/components/errors/bad_request"
+    },
+    {
+     "$ref": "#/components/errors/refused"
     }
    ],
    "x-role": "agent",
    "x-write": false,
    "x-app-cache": false,
-   "x-since": 1
+   "x-since": 1,
+   "x-gates": [
+    "owner"
+   ]
   },
   {
    "name": "chats.continue",
    "summary": "An agent takes over one of the person's own chats: a handoff note is written from it and the agent restarts fresh from that note.",
-   "description": "The note is written from the chat's condensed form (the newest pages, what chats.read gives) outside any session, on one of Handline's accounts, never on the person's own login. It ends with where the chat is and the command that reads it. When no note can be made (the writer failed, no account has room, or the chat holds too little text) the agent starts from a short record naming the chat, its folder and the read commands instead. The restart waits for a turn under way to end, as session.restart with force does; an agent asking for itself is restarted once its turn ends. Its work folder stays its own worktree. A chat id no chat has is refused (bad_request). The agent's event chat_continued records the chat and whether a note was made.",
+   "description": "The note is written from the chat's condensed form (the newest pages, what chats.read gives) outside any session, on one of Handline's accounts, never on the person's own login. It ends with where the chat is and the command that reads it. When no note can be made (the writer failed, no account has room, or the chat holds too little text) the agent starts from a short record naming the chat, its folder and the read commands instead. The restart waits for a turn under way to end, as session.restart with force does; an agent asking for itself is restarted once its turn ends. Its work folder stays its own worktree. A chat id no chat has is refused (bad_request), and so is a chat the caller may not read, as chats.list refuses its machine's (gate owner): the note is made from it. The agent's event chat_continued records the chat and whether a note was made.",
    "paramStructure": "by-name",
    "params": [
     {
@@ -354,6 +372,7 @@
    },
    "x-since": 1,
    "x-gates": [
+    "owner",
     "terminal_lock",
     "state"
    ]
