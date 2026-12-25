@@ -1,9 +1,18 @@
 import { useHeaderHeight } from '@react-navigation/elements';
-// A task whole, the same from wherever it is opened: what it asks the person on top, then what was said since, with its answers at the foot.
+// A task whole, the same from wherever it is opened: its title and where it stands, what changed, the earlier lines folded, what it asks the
+// person, then what was said since, with its answers at the foot.
 import { useNavigation, type StaticScreenProps } from '@react-navigation/native';
-import { ClipboardCheck, History } from 'lucide-react-native';
+import { ChevronDown, ChevronUp, ClipboardCheck } from 'lucide-react-native';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { FlatList, StyleSheet, View, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
+import {
+  FlatList,
+  Pressable,
+  StyleSheet,
+  View,
+  type LayoutChangeEvent,
+  type NativeScrollEvent,
+  type NativeSyntheticEvent,
+} from 'react-native';
 import { isPerson } from '@handline/app-core/shared';
 import { useNameOf, usePendingVerdicts, useTagOf, useTask, useTaskSeen } from '@handline/app-data';
 import { useMe } from '@handline/app-react';
@@ -11,7 +20,7 @@ import type { TaskDetail } from '@handline/client';
 import { Activity } from '#src/task/Activity.tsx';
 import { ChangeRow, changeKey, useChangeItems, type ChangeItem } from '#src/task/ChangesOpen.tsx';
 import { Ask, TaskTitle } from '#src/task/Ask.tsx';
-import { FoldRow, type Fold } from '#src/task/FoldRow.tsx';
+import { FoldRow } from '#src/task/FoldRow.tsx';
 import { State } from '#src/task/State.tsx';
 import { TaskBar } from '#src/task/TaskBar.tsx';
 import { threadOf, type Asked, type ThreadItem } from '#src/task/thread.ts';
@@ -40,15 +49,22 @@ function Whole({ t }: { t: TaskDetail }) {
   const nameOf = useNameOf();
   const pending = usePendingVerdicts().get(t.id);
   const files = useMemo(() => ({ task: t.id, agent: t.to }), [t.id, t.to]);
-  const { asked, run, earlier, since } = threadOf(t, { me, nameOf, pending });
+  const { asked, ask, run, earlier, since } = threadOf(t, { me, nameOf, pending });
   const [open, setOpen] = useState(false);
   const changes = useChangeItems(asked ? t.id : null);
+  // A result to approve keeps its whole block under the title; any other ask is a line of the thread, under the earlier ones.
+  const full = !!asked?.review;
   const shown: Shown[] = [
-    ...(open ? earlier : []).map((item, at) => ({ part: 'thread' as const, item, n: at - earlier.length })),
     ...changes,
-    ...since.map((item, n) => ({ part: 'thread' as const, item, n })),
+    ...(earlier.length ? [{ part: 'earlier' as const, open, count: earlier.length }] : []),
+    ...(open ? earlier : []).map((item, at) => ({ part: 'thread' as const, item, n: at - earlier.length })),
+    ...(ask && !full ? [{ part: 'thread' as const, item: ask, n: 0, ask: true }] : []),
+    ...since.map((item, n) => ({ part: 'thread' as const, item, n: n + 1 })),
   ];
   const { list, grown } = useOwnLineShown(since, me);
+  // The earlier lines open and close above the ask, which stays where it is on the screen: the list holds the first line from it
+  // on (the header is the list's first child).
+  const hold = 1 + shown.findIndex((x) => x.part === 'thread' && x.ask);
   const title = useTitleScrolledOut();
   useHeader(t, asked, title.past);
   const ended = t.state === 'done' || t.state === 'discarded';
@@ -60,21 +76,29 @@ function Whole({ t }: { t: TaskDetail }) {
             ref={list}
             onContentSizeChange={grown}
             onScroll={title.scrolled}
+            // The throttled scroll events can end short of where the list stopped.
+            onScrollEndDrag={title.scrolled}
+            onMomentumScrollEnd={title.scrolled}
+            maintainVisibleContentPosition={{ minIndexForVisible: Math.max(0, hold) }}
             scrollEventThrottle={32}
             data={shown}
-            keyExtractor={(x) => (x.part === 'thread' ? `${x.item.kind}${x.item.comment ?? ''}${x.item.at}${x.n}` : changeKey())}
+            keyExtractor={(x) =>
+              x.part === 'thread'
+                ? `${x.item.kind}${x.item.comment ?? ''}${x.item.at}${x.n}`
+                : x.part === 'earlier'
+                  ? 'earlier'
+                  : changeKey()
+            }
             keyboardDismissMode="on-drag"
             keyboardShouldPersistTaps="handled"
             ListHeaderComponent={
-              asked ? (
-                <AskHead t={t} asked={asked} onTitle={title.laid} earlier={earlier.length > 0 && { open, toggle: () => setOpen(!open) }} />
-              ) : (
-                <Head t={t} onTitle={title.laid} />
-              )
+              asked ? <AskHead t={t} asked={asked} full={full} onTitle={title.laid} /> : <Head t={t} onTitle={title.laid} />
             }
             renderItem={({ item }) =>
               item.part === 'thread' ? (
-                <Activity i={item.item} asks={item.item === run} brief={item.item === earlier[0]} />
+                <Activity i={item.item} asks={item.ask === true || item.item === run} brief={item.item === earlier[0]} />
+              ) : item.part === 'earlier' ? (
+                <EarlierLine open={item.open} toggle={() => setOpen(!open)} count={item.count} />
               ) : (
                 <ChangeRow i={item} />
               )
@@ -87,7 +111,8 @@ function Whole({ t }: { t: TaskDetail }) {
   );
 }
 
-type Shown = { part: 'thread'; item: ThreadItem; n: number } | ChangeItem;
+type Shown =
+  { part: 'thread'; item: ThreadItem; n: number; ask?: boolean } | { part: 'earlier'; open: boolean; count: number } | ChangeItem;
 
 /** What the person writes or decides here comes into view as it joins the thread. */
 function useOwnLineShown(since: ThreadItem[], me: string) {
@@ -108,22 +133,23 @@ function useOwnLineShown(since: ThreadItem[], me: string) {
   return { list, grown };
 }
 
-/** Whether the title row has scrolled under the bar, so the bar can carry the title. */
+/** Whether the title row has scrolled under the bar, so the bar can carry the title: its bottom edge on the screen against the bar's. */
 function useTitleScrolledOut() {
   const [past, setPast] = useState(false);
-  const end = useRef(Infinity);
+  const title = useRef<{ measureInWindow: (done: (...frame: number[]) => void) => void } | null>(null);
   const bar = useHeaderHeight();
-  const laid = useCallback(
-    (e: LayoutChangeEvent) => {
-      end.current = e.nativeEvent.layout.y + e.nativeEvent.layout.height - bar;
+  const laid = useCallback((e: LayoutChangeEvent) => {
+    title.current = e.currentTarget as unknown as typeof title.current;
+  }, []);
+  // A page that fits the screen cannot scroll away its title: a swipe on it only bounces.
+  const scrolled = useCallback(
+    (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+      const { contentSize, layoutMeasurement } = e.nativeEvent;
+      if (contentSize.height <= layoutMeasurement.height) return setPast(false);
+      title.current?.measureInWindow((...[, y, , height]) => setPast(y + height < bar));
     },
     [bar],
   );
-  // A page that fits the screen cannot scroll away its title: a swipe on it only bounces.
-  const scrolled = useCallback((e: NativeSyntheticEvent<NativeScrollEvent>) => {
-    const { contentOffset, contentSize, layoutMeasurement } = e.nativeEvent;
-    setPast(contentSize.height > layoutMeasurement.height && contentOffset.y > end.current);
-  }, []);
   return { past, laid, scrolled };
 }
 
@@ -169,17 +195,26 @@ function Head({ t, onTitle }: { t: TaskDetail; onTitle: (e: LayoutChangeEvent) =
   );
 }
 
-function AskHead({
-  t,
-  asked,
-  earlier,
-  onTitle,
-}: {
-  t: TaskDetail;
-  asked: Asked;
-  earlier: Fold | false;
-  onTitle: (e: LayoutChangeEvent) => void;
-}) {
+/** The earlier lines, folded: a quiet line that opens them upward, above the ask, which stays where it is. */
+function EarlierLine({ open, toggle, count }: { open: boolean; toggle: () => void; count: number }) {
+  const theme = useTheme();
+  const Mark = open ? ChevronDown : ChevronUp;
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityState={{ expanded: open }}
+      onPress={toggle}
+      style={({ pressed }) => [s.earlier, pressed && { backgroundColor: theme.press }]}
+    >
+      <Mark size={16} color={theme.muted} />
+      <Txt kind="sub" tone="muted">
+        {open ? 'Hide earlier' : `${count} earlier`}
+      </Txt>
+    </Pressable>
+  );
+}
+
+function AskHead({ t, asked, full, onTitle }: { t: TaskDetail; asked: Asked; full: boolean; onTitle: (e: LayoutChangeEvent) => void }) {
   const theme = useTheme();
   const nameOf = useNameOf();
   const [open, setOpen] = useState(false);
@@ -187,7 +222,7 @@ function AskHead({
   return (
     <>
       <View style={[s.head, s.ruled, { borderColor: theme.line }]}>
-        <Ask t={t} asked={asked} onTitle={onTitle} />
+        {full ? <Ask t={t} asked={asked} onTitle={onTitle} /> : <TaskTitle t={t} onLayout={onTitle} />}
         <State t={t} who={asked.who} />
       </View>
       {!!report && (
@@ -195,7 +230,6 @@ function AskHead({
           <Markdown text={report} pictures={false} />
         </FoldRow>
       )}
-      {earlier && <FoldRow icon={History} label="Earlier" {...earlier} />}
     </>
   );
 }
@@ -208,5 +242,5 @@ const s = StyleSheet.create({
   end: { paddingBottom: 24 },
   head: { paddingHorizontal: SIDE, paddingTop: 12, paddingBottom: 16, gap: 12 },
   ruled: { borderBottomWidth: StyleSheet.hairlineWidth },
-  fold: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 46, paddingHorizontal: SIDE },
+  earlier: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, minHeight: 44 },
 });

@@ -102,7 +102,18 @@ function decided(items: ActivityItem[], t: TaskDetail, { me, pending }: { me: st
   return next < 0 ? [...items, row] : [...items.slice(0, next), row, ...items.slice(next)];
 }
 
-/** What was said and done on the task, cut at its ask, which is in neither part. */
+/** The ask as a line of the thread, for one that is no comment of its own (a turn passed, a draft's brief). */
+const lineOf = (a: Asked): ThreadItem => ({
+  kind: 'comment',
+  at: a.at,
+  who: a.who,
+  line: '',
+  note: a.words,
+  comment: a.comment?.id ?? null,
+  edited: false,
+});
+
+/** What was said and done on the task, cut at its ask: the ask is a line of its own, between `earlier` and `since`. */
 export function threadOf(t: TaskDetail, { me, nameOf, pending }: Read & { pending?: PendingVerdict }) {
   const asked = askedOf(t, me);
   const { items: read, open } = withOpenTurn(activityOf({ comments: t.comments, timeline: t.timeline, me, nameOf }), t, { me, nameOf });
@@ -112,15 +123,16 @@ export function threadOf(t: TaskDetail, { me, nameOf, pending }: Read & { pendin
   // The daemon tells the delivery of the brief as a request of its own: the same line again.
   const again = items.findIndex((i) => i.line === first.line && near(i.at, first.at));
   const rest = items.filter((_, i) => i !== again);
-  if (!asked) return { asked, run, earlier: [], since: [{ ...first, note: '' }, ...rest] }; // its brief is above it
-  if (t.state === 'draft' && !asked.comment) return { asked, run, earlier: [], since: rest };
+  if (!asked) return { asked, ask: null, run, earlier: [], since: [{ ...first, note: '' }, ...rest] }; // its brief is above it
+  if (t.state === 'draft' && !asked.comment) return { asked, ask: lineOf(asked), run, earlier: [], since: rest };
   const own = (i: ThreadItem) => (asked.comment ? i.comment === asked.comment.id : i.turn === 'push' && i.at === asked.at);
   const at = rest.findIndex(own);
   const cut = at < 0 ? rest.filter((i) => Date.parse(i.at) <= Date.parse(asked.at)).length : at;
   // A command that still waits is never folded away.
   const before = rest.slice(0, cut).filter((i) => i !== run);
   const since = rest.slice(cut).filter((i) => !own(i) && i !== run);
-  return { asked, run, earlier: [first, ...before], since: run ? [run, ...since] : since };
+  const ask = at >= 0 && rest[at].kind === 'comment' ? rest[at] : lineOf(asked);
+  return { asked, ask, run, earlier: [first, ...before], since: run ? [run, ...since] : since };
 }
 
 /** An event's line cut at the names in it, which are drawn bold. */
