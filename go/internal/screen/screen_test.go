@@ -217,6 +217,45 @@ func TestShotSavesTheWindowAndLeavesOneEvent(t *testing.T) {
 	}
 }
 
+// An agent name that is a path is refused before anyone is asked or anything is captured: nothing is made outside the shots folder.
+func TestAnAgentNameThatIsAPathMakesNoFolderOutsideTheShotsFolder(t *testing.T) {
+	for _, name := range []string{"../../x", "..", ".", "a/b", `a\b`, "/tmp/x"} {
+		e, ran := env(t, granted)
+		asks := allowing(e, Answer{Allow: true})
+		calls := map[string]func() (any, error){
+			"shot": func() (any, error) { return shot(e, map[string]any{"agent": name, "app": "Finder"}) },
+			"see": func() (any, error) {
+				return e.see(&rpc.Conn{}, map[string]any{"agent": name, "app": "Finder", "why": "look", "ask": "k"})
+			},
+			"control": func() (any, error) {
+				return e.control(&rpc.Conn{}, map[string]any{"agent": name, "app": "Finder", "why": "try", "ask": "k", "action": "click", "x": json.Number("1"), "y": json.Number("1")})
+			},
+			"list": func() (any, error) { return e.list(&rpc.Conn{}, map[string]any{"agent": name}) },
+		}
+		for method, call := range calls {
+			var re *rpc.Error
+			if _, err := call(); !errors.As(err, &re) || re.Code != "bad_request" {
+				t.Errorf("%s as %q: %v, want bad_request", method, name, err)
+			}
+		}
+		if len(*ran) != 0 || len(*asks) != 0 {
+			t.Errorf("%q: the helper ran %v and %d asks were raised", name, *ran, len(*asks))
+		}
+		left, err := os.ReadDir(e.Home)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, f := range left {
+			if !strings.HasPrefix(f.Name(), "db.sqlite") {
+				t.Errorf("%q left %s in the home", name, f.Name())
+			}
+		}
+		if _, err := os.Stat(filepath.Join(filepath.Dir(e.Home), "x")); err == nil {
+			t.Errorf("%q made a folder beside the home", name)
+		}
+	}
+}
+
 func TestDeniedSaysWhereToAllowIt(t *testing.T) {
 	e, _ := env(t, notGranted)
 	e.Captured = func(string, string, string) { t.Error("a denied capture names no window") }
