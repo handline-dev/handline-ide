@@ -73,6 +73,9 @@ type Messaging interface {
 	TellUndelivered(q db.Q, agent string)
 }
 
+// WakePending is WakeAgent's reason when the wake has not ended: it is still going on, and a later call tells how it ended.
+const WakePending = "the wake is still going on"
+
 // Lifecycle is the session lifecycle as the tick calls it.
 type Lifecycle interface {
 	WaitingFor(q db.Q, agent string) bool

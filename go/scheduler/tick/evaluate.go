@@ -245,7 +245,7 @@ func (t *Tick) StartWaiting() []string {
 			case need != nil:
 				if ok, why := t.Lifecycle.WakeAgent(t.Q, agent); ok {
 					actions = append(actions, agent+": woken at start")
-				} else {
+				} else if why != WakePending {
 					actions = append(actions, fmt.Sprintf("%s: could not wake - %s", agent, why))
 				}
 			}

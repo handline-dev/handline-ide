@@ -120,7 +120,13 @@ func heldPorts(tk *tick.Tick, q db.Q, h healPorts) proposalwrites.HeldPorts {
 			acct, _ := team.CurrentAccount(q, a)
 			return tk.Lifecycle.CloseAgent(q, a, tk.Usage.ReadForAgent(a, acct))
 		},
-		Start: func(a string) (bool, string) { return tk.Lifecycle.WakeAgent(q, a) },
+		Start: func(a string) (bool, string) {
+			ok, why := tk.Lifecycle.WakeAgent(q, a)
+			if !ok && why == tick.WakePending {
+				return false, "" // still going on: held, looked at again next tick, not a failed start
+			}
+			return ok, why
+		},
 	}
 }
 

@@ -132,6 +132,9 @@ func (t *Tick) wakeDue(a *agentTurn) bool {
 			t.Delivery.NoteFailure(agent, "")
 		}
 	}
+	if !woke && why == WakePending {
+		return false
+	}
 	if restored && !woke {
 		t.Delivery.NoteFailure(agent, "could not be woken - "+why)
 		// For an agent whose session was closed, the deadline is the only thing that makes the wake due again: clearing it on a wake
@@ -200,6 +203,9 @@ func (t *Tick) startOrWakeForWork(a *agentTurn) {
 func (t *Tick) wakeForWork(a *agentTurn, what string) {
 	q, agent := t.Q, a.agent
 	ok, why := t.Lifecycle.WakeAgent(q, agent)
+	if !ok && why == WakePending {
+		return
+	}
 	if ok {
 		t.Delivery.NoteFailure(agent, "")
 		a.act("%s: woken for %s", agent, what)

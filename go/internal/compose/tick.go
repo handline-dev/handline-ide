@@ -147,7 +147,7 @@ func (p *Parts) Tick(cfg Config, tc TickConfig) *Tick {
 		Usage:     tu,
 		Delivery:  tickDelivery{env: env},
 		Messaging: tickMessaging{env: env},
-		Lifecycle: tickLifecycle{m: lc.Manager},
+		Lifecycle: &tickLifecycle{m: lc.Manager},
 		Handoff:   tickHandoff{ho: lc.Handoff, mv: lc.Mover},
 		Login:     logins.withRelogin(logins.ports(uenv.EndedWhy, uenv.PausedWhy)),
 		Reconcile: tickReconciler{r: reconciler},
@@ -555,73 +555,146 @@ func (m tickMessaging) TellUndelivered(q db.Q, agent string) { m.env.TellUndeliv
 
 // tickLifecycle is tick.Lifecycle over the lifecycle manager.
 type tickLifecycle struct {
-	m *lifecycle.Manager
+	m    *lifecycle.Manager
+	wait time.Duration                            // tickWakeWait unless a test sets it
+	wake func(agent string) (bool, string, error) // the manager's wake unless a test sets it
+
+	mu      sync.Mutex
+	running map[string]bool
+	failed  map[string]wakeResult
 }
 
 func sessionOf(st tick.Status) lifecycle.SessionStatus {
 	return lifecycle.SessionStatus{SessionID: st.SessionID}
 }
 
-func (l tickLifecycle) WaitingFor(_ db.Q, agent string) bool {
+func (l *tickLifecycle) WaitingFor(_ db.Q, agent string) bool {
 	ok, _ := l.m.WaitingFor(agent)
 	return ok
 }
-func (l tickLifecycle) ResumableWithoutTerminal(row *db.AgentState) bool {
+func (l *tickLifecycle) ResumableWithoutTerminal(row *db.AgentState) bool {
 	return l.m.ResumableWithoutTerminal(row)
 }
-func (l tickLifecycle) WakeAgent(_ db.Q, agent string) (bool, string) {
-	ok, said, err := l.m.WakeAgent(agent, lifecycle.WakeOpts{})
-	if err != nil {
-		return false, err.Error()
-	}
-	return ok, said
+
+// tickWakeWait is how long the tick waits for a wake it started: one that takes longer is settled in a later tick.
+const tickWakeWait = 500 * time.Millisecond
+
+// wakeResult is what a wake the tick started left behind.
+type wakeResult struct {
+	ok   bool
+	said string
 }
-func (l tickLifecycle) StartOrWakeNeeded(_ db.Q, agent string, row *db.AgentState) *tick.Need {
+
+// WakeAgent starts the agent's wake and waits only a moment for it. A wake can hold the tick for as long as a session takes to appear
+// (and a failed one for all of it), and every other agent is supervised by the same tick, so one that is still going on returns
+// tick.WakePending and a failed one is told by the tick that follows. A wake that worked is not kept: the session it brought up is
+// what the next tick sees.
+func (l *tickLifecycle) WakeAgent(_ db.Q, agent string) (bool, string) {
+	l.mu.Lock()
+	if l.running == nil {
+		l.running, l.failed = map[string]bool{}, map[string]wakeResult{}
+	}
+	if r, done := l.failed[agent]; done {
+		delete(l.failed, agent)
+		l.mu.Unlock()
+		return r.ok, r.said
+	}
+	if l.running[agent] {
+		l.mu.Unlock()
+		return false, tick.WakePending
+	}
+	l.running[agent] = true
+	l.mu.Unlock()
+	finished := make(chan struct{})
+	go func() {
+		defer close(finished)
+		defer func() {
+			if r := recover(); r != nil { // the tick's own guard is not on this goroutine: a panic here is the wake's failure
+				l.mu.Lock()
+				delete(l.running, agent)
+				l.failed[agent] = wakeResult{false, fmt.Sprint(r)}
+				l.mu.Unlock()
+			}
+		}()
+		wake := l.wake
+		if wake == nil {
+			wake = func(a string) (bool, string, error) { return l.m.WakeAgent(a, lifecycle.WakeOpts{}) }
+		}
+		ok, said, err := wake(agent)
+		if err != nil {
+			ok, said = false, err.Error()
+		}
+		l.mu.Lock()
+		delete(l.running, agent)
+		if !ok {
+			l.failed[agent] = wakeResult{ok, said}
+		}
+		l.mu.Unlock()
+	}()
+	wait := l.wait
+	if wait == 0 {
+		wait = tickWakeWait
+	}
+	select {
+	case <-finished:
+		l.mu.Lock()
+		r, failed := l.failed[agent]
+		delete(l.failed, agent) // told now
+		l.mu.Unlock()
+		if failed {
+			return false, r.said
+		}
+		return true, ""
+	case <-time.After(wait):
+		return false, tick.WakePending
+	}
+}
+func (l *tickLifecycle) StartOrWakeNeeded(_ db.Q, agent string, row *db.AgentState) *tick.Need {
 	kind, what, err := l.m.StartOrWakeNeeded(agent, row)
 	if err != nil || kind == "" {
 		return nil
 	}
 	return &tick.Need{Kind: kind, What: what}
 }
-func (l tickLifecycle) StartForWork(_ db.Q, agent string) string {
+func (l *tickLifecycle) StartForWork(_ db.Q, agent string) string {
 	said, err := l.m.StartForWork(agent)
 	if err != nil {
 		return addr.Ref(agent) + ": could not start for work: " + err.Error()
 	}
 	return said
 }
-func (l tickLifecycle) ColdBeforeSend(_ db.Q, agent string, row *db.AgentState, now int64, st tick.Status) *bool {
+func (l *tickLifecycle) ColdBeforeSend(_ db.Q, agent string, row *db.AgentState, now int64, st tick.Status) *bool {
 	tried, closed, err := l.m.ColdBeforeTyping(agent, row, now, sessionOf(st))
 	if err != nil || !tried {
 		return nil
 	}
 	return &closed
 }
-func (l tickLifecycle) ShouldClose(_ db.Q, agent, state string, row *db.AgentState, now int64, st tick.Status) bool {
+func (l *tickLifecycle) ShouldClose(_ db.Q, agent, state string, row *db.AgentState, now int64, st tick.Status) bool {
 	yes, _ := l.m.ShouldClose(agent, state, row, now, st.SessionID)
 	return yes
 }
-func (l tickLifecycle) CloseAgent(_ db.Q, agent string, st tick.Status) (bool, string) {
+func (l *tickLifecycle) CloseAgent(_ db.Q, agent string, st tick.Status) (bool, string) {
 	ok, said, err := l.m.CloseAgent(agent, sessionOf(st), lifecycle.CloseOpts{Idle: true})
 	if err != nil {
 		return false, err.Error()
 	}
 	return ok, said
 }
-func (l tickLifecycle) RestartAgent(_ db.Q, agent string, st tick.Status, by string, applying []string, cause string, fresh bool) (bool, string) {
+func (l *tickLifecycle) RestartAgent(_ db.Q, agent string, st tick.Status, by string, applying []string, cause string, fresh bool) (bool, string) {
 	ok, said, err := l.m.RestartAgent(agent, sessionOf(st), lifecycle.RestartOpts{Fresh: fresh, By: by, Applying: applying, Cause: cause})
 	if err != nil {
 		return false, err.Error()
 	}
 	return ok, said
 }
-func (l tickLifecycle) CannotStart(agent string) string {
+func (l *tickLifecycle) CannotStart(agent string) string {
 	if l.m.CannotStart == nil {
 		return ""
 	}
 	return l.m.CannotStart(agent)
 }
-func (l tickLifecycle) TriggersApply(row *db.AgentState) bool {
+func (l *tickLifecycle) TriggersApply(row *db.AgentState) bool {
 	return row != nil && lifecycle.TriggersApply(row)
 }
 
