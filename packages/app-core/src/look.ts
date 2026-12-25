@@ -24,8 +24,12 @@ export function lookFrom(key: string): AgentLook {
 
 /** What an agent is drawn as: the look its daemon keeps for it; with none yet, or one not known here (a joined cluster's on another version), a person by its key. */
 export function lookOf({ key, look }: { key: string; look?: AgentLook }): AgentLook {
-  return look && AT.has(look.head) ? look : PEOPLE[hashOf(key) % PEOPLE.length];
+  return look && drawable(look) ? look : PEOPLE[hashOf(key) % PEOPLE.length];
 }
+
+/** Whether `look` is one this app draws: a head of the people, or the founder's own figure, in a top and bottom colour known here. */
+export const drawable = ({ head, top, bottom }: AgentLook): boolean =>
+  (AT.has(head) || head === OWN.head) && Object.hasOwn(TOPS, top) && Object.hasOwn(BOTTOMS, bottom);
 
 /** Each agent's look by its key, as lookOf says. */
 export const looksOf = (agents: readonly { key: string; look?: AgentLook }[]): Map<string, AgentLook> =>

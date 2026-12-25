@@ -3,7 +3,7 @@
 import type { AgentLook } from '@handline/client';
 import { useRead, useWrite } from '@handline/app-data';
 import { useMe } from '@handline/app-react';
-import { BOTTOMS, KINDS, OWN, PEOPLE, SKINS, TOPS, lookKey } from '@handline/app-core/look';
+import { KINDS, OWN, SKINS, lookKey, lookOf } from '@handline/app-core/look';
 import { uuid } from '#src/ui/uuid.ts';
 
 /** A sheet of frames: its image, one cell's size and the whole size, in sheet pixels; `tall`, its figure's standing height there, when not
@@ -13,13 +13,11 @@ export type Sheet = { url: string; cell: readonly [number, number]; size: readon
 /** `down`: across its desk, facing the camera. */
 export type Sitting = { chair: string; head: number; seat: number; down?: boolean };
 
-const HEADS = new Set([OWN.head, ...PEOPLE.map((p) => p.head)]);
-
 /** What a person is drawn as: the look they keep, or their own figure while they keep none, or one this app does not draw. */
 export function lookIn(kept: AgentLook | undefined): AgentLook {
-  if (!kept) return OWN;
+  // lookOf hands back the very look it is given when this app draws it, else some other figure: then the person's own figure is drawn.
+  if (!kept || lookOf({ key: '', look: kept }) !== kept) return OWN;
   const { head, top, bottom, kind, skin } = kept;
-  if (!HEADS.has(head) || !Object.hasOwn(TOPS, top) || !Object.hasOwn(BOTTOMS, bottom)) return OWN;
   return dressedIn({ head, top, bottom }, { kind, skin });
 }
 
