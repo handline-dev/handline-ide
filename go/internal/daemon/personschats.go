@@ -7,9 +7,12 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/internal/chatcontinue"
 	"github.com/handline/handline/go/internal/chats"
 	"github.com/handline/handline/go/kit/joined"
+	"github.com/handline/handline/go/protocol/devices"
+	"github.com/handline/handline/go/protocol/rpc"
 )
 
 // personsChats is where this machine keeps the person's own Claude Code and Codex chats, never an agent's account folder.
@@ -20,11 +23,38 @@ func (d *Daemon) personsChats() chats.Roots {
 
 // chatsEnv is what the chat reads run on: this machine's chats, and the other machines of the cluster that hold some.
 func (d *Daemon) chatsEnv() chats.Env {
-	env := chats.Env{Roots: d.personsChats, Self: joined.NodeIDOf(d.cfg.Home), Now: time.Now}
+	env := chats.Env{Roots: d.personsChats, Self: joined.NodeIDOf(d.cfg.Home), May: d.chatsRefusal, Now: time.Now}
 	if d.nodes != nil {
 		env.Machine = d.nodes.Project
 	}
 	return env
+}
+
+// chatsRefusal is why the caller of c may not read the chats kept on machine ("" is this one), nil when it may. They are the files of
+// that machine's person, which a member must not reach by a call: an owner reads any machine's, anyone else only a machine of their
+// own, and an agent only those of the person it works for. A nil c is the daemon's own read.
+func (d *Daemon) chatsRefusal(c *rpc.Conn, machine string) error {
+	if c == nil || c.Caller.Allows("owner") {
+		return nil
+	}
+	person := devices.PersonOf(c)
+	if c.Caller.Kind == "agent" {
+		var err error
+		if person, _, err = d.worksFor(c.Caller.Key); err != nil {
+			return err
+		}
+	}
+	if machine == "" {
+		machine = joined.NodeIDOf(d.cfg.Home)
+	}
+	whose, err := team.MachinePerson(d.db, machine)
+	if err != nil {
+		return err
+	}
+	if person == "" || person != whose {
+		return rpc.Refused("the chats on that machine are its person's own: only they and an owner read them", "owner", "")
+	}
+	return nil
 }
 
 // readChat is a page of a chat as chats.read answers it, for the takeover of a chat.
