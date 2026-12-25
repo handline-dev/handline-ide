@@ -26,11 +26,19 @@ it('a Send back taken back keeps its words for the next one, and sends nothing',
   expect(stub.count('task.redo')).toBe(0);
 });
 
+it('a Send back taken back gives its words to what put them back', async () => {
+  const { v } = await screen();
+  const undone = vi.fn();
+  await act(async () => v.get().sendBack('smaller', { undone }));
+  await act(async () => offers[0].undo());
+  expect(undone).toHaveBeenCalledOnce();
+});
+
 it('once sent its words go, read as they are when it goes', async () => {
   const { stub, v } = await screen();
   let words = 'smaller';
   await act(async () => {
-    v.get().sendBack('smaller', () => words);
+    v.get().sendBack('smaller', { note: () => words });
     words = 'smaller, and blue';
   });
   await act(async () => leave());

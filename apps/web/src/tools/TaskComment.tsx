@@ -197,13 +197,14 @@ export function CommentBox({
   const send = (body: string, ids: string[] = []) => {
     if (backing) {
       const note = withImages(toRefs(dir, body), namedUploads(ids));
-      verdict.sendBack(note);
+      // Taken back, or already settled elsewhere: what was typed goes back into the reply box.
+      verdict.sendBack(note, { undone: () => setDraft((d) => d || body) });
       closeSendBack();
       return;
     }
     if (approving) {
       const note = withImages(toRefs(dir, body), namedUploads(ids));
-      if (note.trim()) verdict.approveWith(note);
+      if (note.trim()) verdict.approveWith(note, { undone: () => setDraft((d) => d || body) });
       else verdict.approve();
       closeSendBack();
       return;

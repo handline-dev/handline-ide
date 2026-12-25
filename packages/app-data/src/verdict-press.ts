@@ -39,12 +39,16 @@ export function useVerdictPress(
     );
     pressed?.();
   };
-  const sendBack = (words: string, note = () => words, then = () => {}) => {
+  const sendBack = (
+    words: string,
+    { note = () => words, then = () => {}, undone }: { note?: () => string; then?: () => void; undone?: () => void } = {},
+  ) => {
     notes.set(keyOf('back'), words); // until it is sent: an Undo or a refusal gives the words back
     press({
       ok: false,
       said: note(),
       note,
+      undone,
       then: () => {
         forget();
         then();

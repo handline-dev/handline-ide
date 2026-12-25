@@ -79,15 +79,14 @@ export function Verdict({
       const sent = drafts.now();
       // As they are when it goes: edited or sent as a comment while it was held.
       let last = sent;
-      sendBack(
-        lead,
-        () => {
+      sendBack(lead, {
+        note: () => {
           const now = drafts.now();
           last = now.length ? now : sent;
           return now.length || !lead ? lineCommentsText(last, { lead }) : lead;
         },
-        () => drafts.drop(last.map((c) => c.id)),
-      );
+        then: () => drafts.drop(last.map((c) => c.id)),
+      });
     });
   // In a title line, small, so the title keeps its room.
   const size = bare ? 'sm' : 'md';
