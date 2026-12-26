@@ -4,6 +4,7 @@
 import { Maximize, Minus, Plus } from 'lucide-react';
 import { useEffect, useMemo, useState, type MouseEvent, type RefObject } from 'react';
 import { glideOf } from '#src/town/glide.ts';
+import { wheelZoom } from '#src/town/camera.tsx';
 export { leantOf, useScreenRatio } from '#src/town/officeLean.ts';
 
 import { usePersisted } from '#src/persist/kv.ts';
@@ -62,10 +63,11 @@ export function useOfficeZoom(pane: RefObject<HTMLElement | null>, shownAt: (zoo
     const el = pane.current;
     if (!el) return;
     const wheel = (e: WheelEvent) => {
-      e.preventDefault();
+      const by = wheelZoom(e);
+      if (!by) return;
       glide.still(false);
       setMove(null);
-      setZoom((z) => zoomBy(z, Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.002))));
+      setZoom((z) => zoomBy(z, by));
     };
     el.addEventListener('wheel', wheel, { passive: false });
     return () => el.removeEventListener('wheel', wheel);

@@ -265,7 +265,10 @@ function walkerOf() {
     } else if (s.plan?.path.length) {
       const path = s.plan.path;
       // What a frame's move leaves past a corner goes on along the way: a rush passes several in a frame.
-      let [at, facing, walked, rest] = [m.at, m.facing, m.walked, (s.plan.speed ?? g.speed) * dt];
+      // A walk with its own speed (a rush) keeps it; the rest run twice as fast while Shift is down, in a house's squares as in the city.
+      const run = s.running && !s.plan.through;
+      const reached = s.plan.speed ? s.plan.speed * dt : reach(g.speed, dt, { running: run });
+      let [at, facing, walked, rest] = [m.at, m.facing, m.walked, reached];
       while (rest > 0 && path.length) {
         const [tx, tz] = path[0];
         const [dx, dz] = [tx - at[0], tz - at[1]];

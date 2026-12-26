@@ -134,16 +134,23 @@ export function useCamera({
   return { camera, level: can ? level : 1, scale: scaleAt(level, range), can, farthest: can && level === 0 };
 }
 
+/** How much one turn of the wheel zooms by (the city's and an office's alike), a pinch (a wheel with Ctrl) faster for its small steps; null,
+ *  with the page left to scroll, over a field or a list. Stops the page scrolling otherwise. */
+export function wheelZoom(e: WheelEvent): number | null {
+  if (notMine(e.target)) return null;
+  e.preventDefault();
+  const turned = e.deltaY * (e.deltaMode === WheelEvent.DOM_DELTA_LINE ? 16 : 1);
+  return Math.exp(-turned * (e.ctrlKey ? 0.01 : 0.002));
+}
+
 /** The wheel over `pane` zooms about the founder, a trackpad's pinch (a wheel with Ctrl) faster for its small steps; not over a field
  *  or a list in the pane, which scrolls. */
 export function useWheelZoom(pane: HTMLElement | null, camera: Camera) {
   useEffect(() => {
     if (!pane) return;
     const wheel = (e: WheelEvent) => {
-      if (notMine(e.target)) return;
-      e.preventDefault();
-      const turned = e.deltaY * (e.deltaMode === WheelEvent.DOM_DELTA_LINE ? 16 : 1);
-      camera.zoom(Math.exp(-turned * (e.ctrlKey ? 0.01 : 0.002)));
+      const by = wheelZoom(e);
+      if (by) camera.zoom(by);
     };
     pane.addEventListener('wheel', wheel, { passive: false });
     return () => pane.removeEventListener('wheel', wheel);

@@ -246,7 +246,7 @@ export function pathTo(f: Floor, from: Spot, to: Spot): Spot[] | null {
 
 /** How many times a walk's speed a run is. */
 const RUN = 2;
-/** How far held keys take the founder in `dt` seconds at a walk of `speed`, twice as far running. */
+/** How far a walk takes the founder in `dt` seconds at `speed`, twice as far running. */
 export const reach = (speed: number, dt: number, { running }: { running: boolean }) => speed * dt * (running ? RUN : 1);
 
 /** The speed that takes a walk of `far` metres in at most `within` seconds: `speed` itself while it is short enough to take longer, so a
