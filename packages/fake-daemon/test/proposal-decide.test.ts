@@ -245,37 +245,22 @@ test('only the recipient can review a preferences proposal, including on stream 
   assert.equal(outside.length, 0);
 });
 
-test('a pull request proposal is answered merge, send back with pictures, fix or skip, and skip leaves it for the agent to go on', async (t) => {
-  const { client, daemon } = setup();
-  t.after(() => client.close());
-  applySeeds(daemon, 'proposal-pull-requests');
-  await client.start();
-  const { proposals } = await client.call('proposal.list', {});
-  const byState = (state: string) => proposals.find((p) => p.pull_request?.state === state)!;
-  const [ready, failed, changes] = ['merge_ready', 'checks_failed', 'changes_requested'].map(byState);
-  assert.equal(failed.pull_request?.failure?.tries, 3);
-  assert.equal(changes.pull_request?.review?.comments.length, 3);
-  await client.call('proposal.decide', { proposal: ready.id, decision: 'reject', note: 'Badge is clipped', images: ['0123456789abcdef'] });
-  await assert.rejects(
-    client.call('proposal.decide', { proposal: failed.id, decision: 'reject', images: ['not-an-id'] }),
-    (e: RpcError) => e.code === 'bad_request',
-  );
-  await client.call('proposal.decide', { proposal: failed.id, decision: 'skip' });
-  await client.call('proposal.decide', { proposal: changes.id, decision: 'approve', subject: changes.subject });
-  const now = (await client.call('proposal.list', {})).proposals;
-  assert.deepEqual(now.find((p) => p.id === ready.id)?.images, ['0123456789abcdef']);
-  assert.equal(now.find((p) => p.id === failed.id)?.state, 'skipped');
-  assert.equal(now.find((p) => p.id === changes.id)?.state, 'approved');
-});
-
-test('skip is for a pull request alone', async (t) => {
+test('a rejection keeps the pictures sent with its note and refuses an id that is not one', async (t) => {
   const { client, daemon } = setup();
   t.after(() => client.close());
   applySeeds(daemon, 'proposals');
   await client.start();
   const { proposals } = await client.call('proposal.list', {});
   await assert.rejects(
-    client.call('proposal.decide', { proposal: proposals[0].id, decision: 'skip' }),
+    client.call('proposal.decide', { proposal: proposals[0].id, decision: 'reject', images: ['not-an-id'] }),
     (e: RpcError) => e.code === 'bad_request',
   );
+  await client.call('proposal.decide', {
+    proposal: proposals[0].id,
+    decision: 'reject',
+    note: 'Badge is clipped',
+    images: ['0123456789abcdef'],
+  });
+  const now = (await client.call('proposal.list', {})).proposals;
+  assert.deepEqual(now.find((p) => p.id === proposals[0].id)?.images, ['0123456789abcdef']);
 });

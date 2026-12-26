@@ -2,6 +2,7 @@ package taskwrites
 
 import (
 	"fmt"
+	"github.com/handline/handline/go/taskboard/attachments"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -124,5 +125,30 @@ func TestAnOwnersSendBackPassAndReleaseNotesAreKept(t *testing.T) {
 	}
 	if want := []string{"also allow example.com", "443 only", "no proxy"}; strings.Join(got, "|") != strings.Join(want, "|") {
 		t.Fatalf("kept %q, want %q", got, want)
+	}
+}
+
+func TestASendBackKeepsThePicturesSentWithItsNoteOnTheComment(t *testing.T) {
+	e := newScreenEnv(t)
+	e.task(1)
+	e.edit("apps/web/src/a.tsx", 0, 2, "badge")
+	e.commit(1)
+	if got := e.finish(1, noRecord); !strings.Contains(got, "is Ready for human") {
+		t.Fatal(got)
+	}
+	ready := e.review(1).Comment
+	if got := errText(e.as("", "task.redo", fmt.Sprintf(`"task":1,"note":"round it","images":["nope"],"ready":%d,`, ready))); got == "" {
+		t.Fatal("an id that is no upload was taken")
+	}
+	id := putImage(t, e.d, attachments.New(e.home))
+	if got := errText(e.as("", "task.redo", fmt.Sprintf(`"task":1,"note":"round it","images":[%q],"ready":%d,`, id, ready))); got != "" {
+		t.Fatal(got)
+	}
+	var body string
+	if err := e.d.QueryRow("SELECT body FROM task_comments WHERE body LIKE 'round it%'").Scan(&body); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(body, "![](attachment:"+id+")") {
+		t.Fatal(body)
 	}
 }

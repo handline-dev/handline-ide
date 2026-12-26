@@ -1341,6 +1341,7 @@ export interface TasksMethods {
   task: number;
   /** What to change. Markdown. */
   note: string;
+  images?: AttachmentId[];
   /** Give it to this agent instead of the one that finished it: that agent gets the task with the note and the finished branch and tip, and the one that finished it is told it was sent back. Refused for the land_by agent: Approve hands it there. */
   to?: Who;
   /** The comment of the Ready the page showed (TaskDetail.review.comment). When a newer result has replaced that Ready since, the call is refused, so a press never answers a result not seen. */

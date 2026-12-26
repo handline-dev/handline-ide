@@ -72,6 +72,8 @@ export class TaskReviews extends TaskVerbs {
 
   redo(p: Record<string, unknown>, person: string): { said: string; comment: number } {
     if (typeof p.note !== 'string' || !p.note.trim()) throw invalidParams('a redo says what to change in note', 'note');
+    if (p.images != null && !(Array.isArray(p.images) && p.images.length <= 8 && p.images.every((id) => /^[0-9a-f]{16}$/.test(String(id)))))
+      throw invalidParams('images are up to 8 attachment ids', 'images');
     const t = this.readyTask(p, 'sent_back');
     const pick = typeof p.to === 'string' && p.to && p.to !== t.to ? p.to : undefined;
     if (pick === t.review.land_by) throw new TaskFailure('refused', `T${t.id}: Approve hands it to ${pick}`);
@@ -81,7 +83,15 @@ export class TaskReviews extends TaskVerbs {
     const ask = this.readyAsk(t);
     this.change(t, { review: { ...t.review, ready: false, redo } });
     // The comment passes the turn back. Publish it as a verdict after the turn is off.
-    const comment = this.comment({ p: { task: t.id, text: p.note.trim() }, op: 'add', person, recordDecision: false });
+    const comment = this.comment({
+      p: {
+        task: t.id,
+        text: [p.note.trim(), ...((p.images as string[] | undefined) ?? []).map((id) => `![](attachment:${id})`)].join('\n'),
+      },
+      op: 'add',
+      person,
+      recordDecision: false,
+    });
     const decided = { at: this.now(), ...ask, answerComment: comment, verdict: 'sent_back' as const };
     this.change(t, { decided, ...(pick && { to: pick, acting: pick }) });
     if (!pick) return { said: `T${t.id} sent back to ${t.to} (${redo}×)`, comment };

@@ -343,8 +343,7 @@ export const PROPOSAL_HANDLERS: Record<string, (h: Call) => unknown> = {
   'proposal.decide': (h) => {
     const { c, p, script } = h;
     const book = script.proposals;
-    if (p.decision !== 'approve' && p.decision !== 'reject' && p.decision !== 'skip')
-      throw badRequest('decision is approve, reject or skip', 'decision');
+    if (p.decision !== 'approve' && p.decision !== 'reject') throw badRequest('decision is approve or reject', 'decision');
     if (p.note != null && typeof p.note !== 'string') throw badRequest('note is text', 'note');
     if (p.images != null && !(Array.isArray(p.images) && p.images.length <= 8 && p.images.every((id) => /^[0-9a-f]{16}$/.test(String(id)))))
       throw badRequest('images are up to 8 attachment ids', 'images');
@@ -352,9 +351,7 @@ export const PROPOSAL_HANDLERS: Record<string, (h: Call) => unknown> = {
     if (p.subject != null && typeof p.subject !== 'string') throw badRequest('subject is the digest proposal.list showed', 'subject');
     const prop = book.find(p.proposal, viewerOf(c));
     if (p.decision === 'approve' && !p.subject) throw badRequest('an approve names the subject proposal.list showed', 'subject');
-    if (p.decision === 'skip' && prop.kind !== 'pull_request') throw badRequest('only a pull request is skipped', 'decision');
-    if (!WAITING.has(prop.state))
-      throw settledAt(prop, { approve: 'approved', reject: 'rejected', skip: 'skipped' }[p.decision as string]!);
+    if (!WAITING.has(prop.state)) throw settledAt(prop, p.decision === 'approve' ? 'approved' : 'rejected');
     if (p.decision === 'approve') refuseApprove(prop);
     if (p.decision === 'approve' && prop.kind === 'secret')
       return SECRET_ASK_HANDLERS['proposal.secret_save']({ ...h, p: { proposal: p.proposal, subject: p.subject, values: {} } });
@@ -364,9 +361,7 @@ export const PROPOSAL_HANDLERS: Record<string, (h: Call) => unknown> = {
     const hangPlace = checkedHangPlace(p.hang_place, p.decision, prop.kind);
     const grant = checkedGrant(p.grant, p.decision, prop);
     const note = p.note?.trim().replace(/\n/g, ' ');
-    if (p.decision === 'skip') {
-      book.settle({ p: prop, state: 'skipped' });
-    } else if (p.decision === 'reject') {
+    if (p.decision === 'reject') {
       book.settle({ p: prop, state: 'rejected', error: null, note, images: p.images as string[] | undefined });
       book.endRunTurn(prop);
     } else {

@@ -10,6 +10,7 @@ import (
 	"github.com/handline/handline/go/kit/addr"
 	"github.com/handline/handline/go/kit/paths"
 	"github.com/handline/handline/go/protocol/rpc"
+	"github.com/handline/handline/go/taskboard/attachments"
 )
 
 // The founder's review of a story's sub-task: db.Review.
@@ -127,6 +128,9 @@ func redoMethod(home string, tell Teller) func(*rpc.Conn, map[string]any) (any, 
 		}
 		if note == "" {
 			return nil, rpc.BadParam("a redo says what to change in note", "note")
+		}
+		if note, err = withImages(p, note); err != nil {
+			return nil, err
 		}
 		pick, err := optText(p, "to")
 		if err != nil {
@@ -391,4 +395,29 @@ func staleReady(r *db.Review, shown int64) error {
 		return refusal("a newer result came: look again")
 	}
 	return nil
+}
+
+// maxSendBackImages is the pictures a Send back takes, as the contract says.
+const maxSendBackImages = 8
+
+// withImages is note with the pictures p's images names written after it as references, so the comment the note becomes names them as
+// any text does; claimImages then checks each is a finished upload.
+func withImages(p map[string]any, note string) (string, error) {
+	why := fmt.Sprintf("images is a list of at most %d attachment ids", maxSendBackImages)
+	v, ok := p["images"]
+	if !ok || v == nil {
+		return note, nil
+	}
+	list, ok := v.([]any)
+	if !ok || len(list) > maxSendBackImages {
+		return "", rpc.BadParam(why, "images")
+	}
+	for _, x := range list {
+		id, ok := x.(string)
+		if !ok || !attachments.ValidID(id) {
+			return "", rpc.BadParam(why, "images")
+		}
+		note += "\n\n![](attachment:" + id + ")"
+	}
+	return note, nil
 }

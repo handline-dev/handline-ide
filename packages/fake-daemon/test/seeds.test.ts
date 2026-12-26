@@ -91,6 +91,27 @@ test('Send back keeps the Ready finisher when the result comment is gone', async
   assert.deepEqual(requests.decided.find((row) => row.task?.id === task)?.task?.decided, back.decided);
 });
 
+test('Send back keeps the pictures sent with its note on the comment, and refuses an id that is not one', async (context) => {
+  const { client, daemon } = setup();
+  context.after(() => client.close());
+  applySeeds(daemon, 'story-review');
+  await client.start();
+  const task = 9411;
+  await assert.rejects(client.call('task.redo', { task, note: 'x', images: ['not-an-id'], request_id: 'redo-img-bad' }), /images/);
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
+  const put = await client.call('attachment.put', {
+    name: 'a.png',
+    mime: 'image/png',
+    bytes: png.length,
+    data: png.toString('base64'),
+    request_id: 'put-redo',
+  });
+  const id = put.attachment!.id;
+  await client.call('task.redo', { task, note: 'Make the badge round.', images: [id], request_id: 'redo-img' });
+  const back = await client.call('task.get', { task });
+  assert.ok(back.comments?.some((entry) => entry.text.includes(`![](attachment:${id})`)));
+});
+
 test('an unknown seed is refused with the known names', () => {
   assert.throws(() => applySeeds(new FakeDaemon(), 'nope'), /known: inbox-terminal/);
 });

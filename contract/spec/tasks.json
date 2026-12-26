@@ -6297,6 +6297,16 @@
      }
     },
     {
+     "name": "images",
+     "required": false,
+     "schema": {
+      "type": "array",
+      "items": {"$ref": "#/components/schemas/AttachmentId"},
+      "maxItems": 8
+     },
+     "description": "Pictures sent with the note, as the Send back popover takes them (clip, paste, drop): attachment ids from an upload the caller made. They are kept on the founder's comment the note becomes, as if the note named them. An id that is not the caller's upload is bad_request."
+    },
+    {
      "name": "to",
      "required": false,
      "schema": {
