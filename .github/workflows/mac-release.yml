@@ -124,7 +124,9 @@ jobs:
           fi
           # The channel's previous release, which this build's notes start after, none before its first.
           prev="$(newest "$channel" | cut -d' ' -f1)"
-          # Take the version by making its tag at the commit: a tag that exists already (another channel's build took it) moves on to the next.
+          # Take the version by making its tag, at this run's own commit: GitHub refuses the workflow's token a tag at a commit whose workflow files
+          # differ from the run's, which the Nightly a Stable is cut from usually does. The release step moves the tag to the commit built.
+          # A tag that exists already (another channel's build took it) moves on to the next.
           if [ "$build" = true ]; then
             ref="$(gh api "repos/$R/commits/$(jq -nr --arg ref "$ref" '$ref | @uri')" -q .sha)"
             # The environment checks the workflow ref. Also check the commit the job will execute.
@@ -135,16 +137,9 @@ jobs:
                 *) echo "Mac releases must build a commit on main"; exit 1 ;;
               esac
             fi
-            until made="$(gh api "repos/$R/git/refs" -f ref="refs/tags/v$version" -f sha="$ref" 2>&1)"; do
+            until made="$(gh api "repos/$R/git/refs" -f ref="refs/tags/v$version" -f sha="$GITHUB_SHA" 2>&1)"; do
               gh api "repos/$R/git/ref/tags/v$version" >/dev/null 2>&1 || {
                 echo "could not make the tag v$version: $made"
-                # Probe: does a tag at this run's own commit go through, and one at the commit to build?
-                for at in "$GITHUB_SHA" "$ref"; do
-                  if out="$(gh api "repos/$R/git/refs" -f ref="refs/tags/probe-$GITHUB_RUN_ID-${at:0:7}" -f sha="$at" 2>&1)"; then
-                    echo "probe $at: made"; gh api -X DELETE "repos/$R/git/refs/tags/probe-$GITHUB_RUN_ID-${at:0:7}" >/dev/null 2>&1 || true
-                  else echo "probe $at: $out"; fi
-                done
-                gh api "repos/$R/compare/$ref...$GITHUB_SHA" -q '[.files[].filename|select(startswith(".github/workflows/"))]' || true
                 exit 1
               }
               version="0.1.$(( ${version##*.} + 1 ))"
@@ -347,8 +342,17 @@ jobs:
           for other in $also; do
             for file in "$name-mac.yml" "$name-x64-mac.yml"; do cp "$file" "${file/$name/$other}"; done
           done
+          # The tag the plan job made is at the run's commit: when that is not the commit built, the release makes the tag again at the commit built.
+          # (--target is used only then: given a tag that exists, it would be ignored.)
+          built="$(git rev-parse HEAD)"
+          target=()
+          if [ "$(gh api "repos/$R/git/ref/tags/$tag" -q .object.sha)" != "$built" ]; then
+            gh api -X DELETE "repos/$R/git/refs/tags/$tag"
+            target=(--target "$built")
+          fi
           gh release create "$tag" Handline-*-mac.zip Handline-*.dmg Handline-*.blockmap ./*-mac.yml \
-            --repo "$R" --verify-tag --title "$title" --notes-file "$RUNNER_TEMP/release.md" "${kind[@]}"
+            --repo "$R" "${target[@]}" --title "$title" --notes-file "$RUNNER_TEMP/release.md" "${kind[@]}"
+          [ "$(gh api "repos/$R/git/ref/tags/$tag" -q .object.sha)" = "$built" ] || { echo "$tag is not at $built"; exit 1; }
 
           # Use a public raw file for update discovery. Keep the versioned release assets and Latest setting for older apps.
           branch=mac-release-index
