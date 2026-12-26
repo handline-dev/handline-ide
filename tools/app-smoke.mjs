@@ -85,6 +85,8 @@ try {
   // main moves by a push to github; the commit under test is its first main.
   const github = path.join(root, 'github.git');
   sh(root, 'git', ['init', '-q', '--bare', '-b', 'main', github]);
+  // The push would start a detached maintenance run that writes a commit graph while the clone below hardlinks objects.
+  sh(root, 'git', ['-C', github, 'config', 'receive.autogc', 'false']);
   sh(top, 'git', ['push', '-q', github, 'HEAD:refs/heads/main']);
   sh(root, 'git', ['clone', '-q', github, source]);
   sh(root, 'git', ['clone', '-q', source, checkout]);
