@@ -3,9 +3,11 @@ package hooks
 import (
 	"database/sql"
 	"errors"
+	"strings"
 	"time"
 
 	"github.com/handline/handline/go/agentctl/agent/claudecode/turns"
+	"github.com/handline/handline/go/data/fresheyes"
 	"github.com/handline/handline/go/protocol/rpc"
 )
 
@@ -22,6 +24,9 @@ type Recorder struct {
 	Background func(agent string, raw map[string]any)
 	// Subagent is asked before an Agent call of agent's session: why it may not start, or "" once its start is recorded.
 	Subagent func(agent, session string, call SubagentCall) (string, error)
+	// FreshEyes is told the start of a fresh-eyes subagent's Agent call (its tool_use_id and the content hash of each picture its prompt
+	// names) once the call may start; the answer of one that was started is kept from its PostToolUse.
+	FreshEyes func(agent, session, toolUseID string, pictures []string) error
 	// Limits reads the turns a CLI ends on a usage limit without a hook; nil reads none. On a runner the account it is asked about is
 	// "": the transcript's path names it.
 	Limits    LimitReader
@@ -81,6 +86,18 @@ func (h *Recorder) subagentStart(c *rpc.Conn, params map[string]any) (any, error
 		return nil, err
 	}
 	if why == "" {
+		if id, _ := params["tool_use_id"].(string); id != "" && m.Type == fresheyes.Type && h.FreshEyes != nil {
+			var sums []string
+			list, _ := params["pictures"].([]any)
+			for _, p := range list {
+				if sum, _ := p.(string); sum != "" {
+					sums = append(sums, sum)
+				}
+			}
+			if err := h.FreshEyes(agent, session, id, sums); err != nil && h.Log != nil { // the call goes on: it has no record
+				h.Log("%s: the fresh-eyes run was not kept: %v", agent, err)
+			}
+		}
 		return map[string]any{}, nil
 	}
 	if h.Log != nil {
@@ -148,6 +165,9 @@ func (h *Recorder) record(c *rpc.Conn, params map[string]any) (any, error) {
 	if kind == "PostToolUse" && h.Background != nil {
 		h.Background(agent, data)
 	}
+	if kind == "PostToolUse" && h.Forward == nil && h.DB != nil {
+		h.keepFreshEyesAnswer(agent, data)
+	}
 	if nudge != "" {
 		return map[string]any{"nudge": nudge}, nil
 	}
@@ -194,4 +214,53 @@ func (h *Recorder) here(agent string) bool {
 		h.Log("  hook: where %s runs is not known: %v", agent, err)
 	}
 	return err == nil && !elsewhere
+}
+
+// keepFreshEyesAnswer keeps the text a fresh-eyes subagent's Agent call answered, by its tool_use_id, on the run its start recorded; any
+// other tool call moves nothing. Only the text of the answer is kept, by allowlist: never the rest of the tool's response.
+func (h *Recorder) keepFreshEyesAnswer(agent string, raw map[string]any) {
+	if tool, _ := raw["tool_name"].(string); tool != "Agent" && tool != "Task" {
+		return
+	}
+	id, _ := raw["tool_use_id"].(string)
+	if id == "" {
+		return
+	}
+	// A background call's PostToolUse says only that it launched, and a failed one says why: neither is an answer.
+	if in, _ := raw["tool_input"].(map[string]any); in["run_in_background"] == true {
+		return
+	}
+	if resp, _ := raw["tool_response"].(map[string]any); resp["is_error"] == true {
+		return
+	}
+	if err := fresheyes.RecordAnswer(h.DB, agent, id, answerText(raw["tool_response"])); err != nil && h.Log != nil {
+		h.Log("%s: the fresh-eyes answer was not kept: %v", agent, err)
+	}
+}
+
+// answerText is the text of a subagent's answer as its tool_response carries it: a string, or an object whose content is text blocks
+// (or a string), or whose result or text is a string.
+func answerText(resp any) string {
+	switch t := resp.(type) {
+	case string:
+		return t
+	case []any:
+		var parts []string
+		for _, b := range t {
+			if s := answerText(b); s != "" {
+				parts = append(parts, s)
+			}
+		}
+		return strings.Join(parts, "\n")
+	case map[string]any:
+		if typ, _ := t["type"].(string); typ != "" && typ != "text" {
+			return ""
+		}
+		for _, k := range []string{"content", "result", "text"} {
+			if s := answerText(t[k]); s != "" {
+				return s
+			}
+		}
+	}
+	return ""
 }

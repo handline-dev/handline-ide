@@ -100,10 +100,6 @@ func handoffMethod(home string, tell Teller) func(*rpc.Conn, map[string]any) (an
 		if err != nil {
 			return nil, err
 		}
-		freshEyes, err := optText(p, "fresh_eyes")
-		if err != nil {
-			return nil, err
-		}
 		sum, err := summaryOf(p)
 		if err != nil {
 			return nil, err
@@ -141,7 +137,7 @@ func handoffMethod(home string, tell Teller) func(*rpc.Conn, map[string]any) (an
 		for i, f := range files {
 			attached[i] = finishFile{path: paths[i], name: f.Name, attachment: f.ID}
 		}
-		in := &handoffIn{home: home, tell: tell, tid: tid, me: me, to: to, said: said, screen: screen, sum: sum, freshEyes: freshEyes, files: files,
+		in := &handoffIn{home: home, tell: tell, tid: tid, me: me, to: to, said: said, screen: screen, sum: sum, files: files,
 			store: store, agents: agents}
 		var hold *laterHold
 		letGo := false
@@ -154,7 +150,10 @@ func handoffMethod(home string, tell Teller) func(*rpc.Conn, map[string]any) (an
 			if letGo, err = lettingGo(tx, me, tid); err != nil {
 				return nil, err
 			}
-			g, err := finishGate(tx, tid, me, to, screen, hasRecord(freshEyes, files))
+			if in.freshEyes, err = freshAnswer(tx, store, me, tid, files); err != nil {
+				return nil, err
+			}
+			g, err := finishGate(tx, tid, me, to, screen, in.freshEyes != "")
 			if err != nil {
 				return nil, err
 			}

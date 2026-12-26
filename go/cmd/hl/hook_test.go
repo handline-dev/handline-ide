@@ -1,6 +1,8 @@
 package main
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -544,5 +546,20 @@ func TestHookRefusesAWayRoundToAPermission(t *testing.T) {
 	out, _, _ := r.runIn(preToolUse("Bash", map[string]any{"command": "screencapture -x /tmp/a.png"}), asAgent, "hook", "PreToolUse")
 	if !strings.Contains(out, `"permissionDecision": "deny"`) || !strings.Contains(out, "hl screen shot") {
 		t.Fatalf("%q", out)
+	}
+}
+
+func TestPictureSumsHashThePicturesAPromptNames(t *testing.T) {
+	dir := t.TempDir()
+	one, two := filepath.Join(dir, "before.png"), filepath.Join(dir, "after.PNG")
+	for p, b := range map[string]string{one: "one", two: "two"} {
+		if err := os.WriteFile(p, []byte(b), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got := pictureSums("Look at " + one + " and (" + two + "), and " + one + " again, and /nowhere/x.png.")
+	h := func(s string) string { x := sha256.Sum256([]byte(s)); return hex.EncodeToString(x[:]) }
+	if len(got) != 2 || got[0] != h("one") || got[1] != h("two") {
+		t.Fatalf("%v", got)
 	}
 }

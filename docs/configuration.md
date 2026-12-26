@@ -124,7 +124,8 @@ A finish handed to the land_by agent whose change has screen work waits for an O
 whoever asked for it. The daemon reads the change from the task's newest branch in the repo, against its merge base, and
 keeps its patch-id. A fix, which only edits existing non-test files of the screen work in at most 150
 lines, goes on with an automatic approval when the finish carries its fresh-eyes record: the before and after pictures as
-files and the fresh-eyes answer verbatim (`hl task handoff ... --attach before.png --attach after.png --fresh-eyes FILE`).
+files (`hl task handoff ... --attach before.png --attach after.png`) and a run of the fresh-eyes subagent by the same agent, after the task
+was delivered, over exactly those pictures, which the daemon keeps from the agent's own session hooks.
 A fix goes on so only when every folder its change touches is
 known to the agent: a folder of a file changed by the commits of a task the agent (or a temp of it) finished that a person approved,
 the task being judged left out, the folders of its own approved change counted. A subfolder of a known folder is new, and an automatic

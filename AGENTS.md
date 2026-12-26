@@ -27,9 +27,10 @@ True for any agent, whatever tool runs it. Your name is in `$HANDLINE_AGENT`.
 - New work goes in Go. The Python package `handline/` is gone; Python stays only in `tools/` and `contract/` (dev and test harnesses).
 - A screen change takes a before and after picture of each screen it adds or changes (PC and phone
   where both change), taken from the tour step of that screen (run the step on main for the before and on the branch for the
-  after; a change to a screen adds or updates its step; the tours live in the private handline-tours repo), and runs the `ui-fresh-eyes` subagent with only those pictures, the request line, and whether a test app is running.
-  When its answer matches the request, save it verbatim to a file and hand the task to its land_by agent with the pictures and
-  that file (`hl task handoff T<own> <land_by> "<note>" --attach before.png --attach after.png --fresh-eyes answer.md --summary "<what changes for the founder>" --before "<how it was>" --why "<for a fix the cause found, else when the founder meets it and what it is for>" --now "<how it is now>"`,
+  after; a change to a screen adds or updates its step; the tours live in the private handline-tours repo), and runs the `ui-fresh-eyes` subagent with only those pictures (their absolute paths in the prompt: the daemon keeps the run from
+  your session's own hooks, by the pictures' content, and that run is the fresh-eyes record), the request line, and whether a test app is running.
+  When its answer matches the request, hand the task to its land_by agent with the pictures
+  (`hl task handoff T<own> <land_by> "<note>" --attach before.png --attach after.png --summary "<what changes for the founder>" --before "<how it was>" --why "<for a fix the cause found, else when the founder meets it and what it is for>" --now "<how it is now>"`,
   the last four one line each in the founder's language: their Ready leads with them, and a workspace with Summary needed on refuses the finish without them).
   The daemon reads the change from your branch: a small edit of existing screen files goes on with an automatic approval, anything
   else waits for the founder's Approve or Send back. An approval holds for its change and any later version whose screen lines are the same; edits of existing screen files within a fix's size over the founder's own approval take an automatic one; a new or deleted screen file, or more lines, asks again. Put the founder on the task

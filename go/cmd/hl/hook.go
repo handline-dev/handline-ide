@@ -194,6 +194,11 @@ func subagentStart(c *hlclient.Client, agent, tool string, raw map[string]any) s
 		typ, _ := in["subagent_type"].(string)
 		cwd, _ := raw["cwd"].(string)
 		params["defined"] = subagentDefined(typ, agentDefDirs(c.Home, os.Getenv("CLAUDE_CONFIG_DIR"), cwd))
+		if id, _ := raw["tool_use_id"].(string); id != "" && typ == "ui-fresh-eyes" {
+			prompt, _ := in["prompt"].(string)
+			params["tool_use_id"] = id
+			params["pictures"] = pictureSums(prompt)
+		}
 	}
 	res, err := quick.Call("subagent.start", params)
 	if err != nil {

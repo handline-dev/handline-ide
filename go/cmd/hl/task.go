@@ -2,7 +2,6 @@ package main
 
 import (
 	"fmt"
-	"os"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -398,14 +397,7 @@ func taskHandoff(c *hlclient.Client, args []string) (int, bool) {
 			params[k] = v
 		}
 	}
-	if path, given := p.opt("--fresh-eyes"); given { // the fresh-eyes answer, kept verbatim from its file
-		b, err := os.ReadFile(path)
-		if err != nil {
-			fmt.Printf("could not read %s: %v\n", path, err)
-			return 1, true
-		}
-		params["fresh_eyes"] = string(b)
-	}
+	// --fresh-eyes is accepted and ignored: the daemon keeps the fresh-eyes record from the session's own hooks.
 	return said(c.Write("task.handoff", params)), true
 }
 

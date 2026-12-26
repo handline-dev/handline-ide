@@ -1,6 +1,7 @@
 package taskwrites
 
 import (
+	"crypto/sha256"
 	"database/sql"
 	"encoding/json"
 	"fmt"
@@ -13,10 +14,12 @@ import (
 	"time"
 
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/data/fresheyes"
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/data/team/teamtest"
 	"github.com/handline/handline/go/kit/gitrun"
 	"github.com/handline/handline/go/kit/paths"
+	"github.com/handline/handline/go/taskboard/attachments"
 )
 
 // screenEnv is a worker and its lander in one workspace, with the worker's repo: main holds apps/web/src/a.tsx (100 lines),
@@ -130,7 +133,7 @@ func (e *screenEnv) edit(name string, from, to int, what string) {
 // task opens task id, the worker's, on a branch of its own from main.
 func (e *screenEnv) task(id int) {
 	e.t.Helper()
-	execArgs(e.t, e.d, "INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES(?, 'part', ?, 'gp', 1)", id, e.worker)
+	execArgs(e.t, e.d, "INSERT INTO tasks(id, title, owner, opened_by, created_at, delivered_at) VALUES(?, 'part', ?, 'gp', 1, 100)", id, e.worker)
 	e.git("checkout", "-q", "-b", fmt.Sprintf("t%d", id), "main")
 }
 
@@ -152,6 +155,32 @@ func (e *screenEnv) recordHead(id int) {
 	}
 }
 
+// picSum is the content hash of the worker's picture name.
+func (e *screenEnv) picSum(name string) string {
+	e.t.Helper()
+	b, err := os.ReadFile(filepath.Join(paths.AgentDir(e.home, "gp/worker"), name))
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	return fmt.Sprintf("%x", sha256.Sum256(b))
+}
+
+// eyesRun records agent's answered run of the fresh-eyes subagent at at, over the worker's pictures names.
+func (e *screenEnv) eyesRun(agent string, at int64, names ...string) {
+	e.t.Helper()
+	var sums []string
+	for _, n := range names {
+		sums = append(sums, e.picSum(n))
+	}
+	id := fmt.Sprintf("toolu_%s_%d_%d", agent, at, len(names))
+	if err := fresheyes.RecordStart(e.d, agent, "s", id, sums, at); err != nil {
+		e.t.Fatal(err)
+	}
+	if err := fresheyes.RecordAnswer(e.d, agent, id, "A first-time user finds the badge at once."); err != nil {
+		e.t.Fatal(err)
+	}
+}
+
 // What finish hands off with: the record or not.
 const (
 	withRecord = true
@@ -165,9 +194,9 @@ func (e *screenEnv) finish(id int, record bool) string {
 	extra := ""
 	if record {
 		dir := paths.AgentDir(e.home, "gp/worker")
-		b, _ := os.ReadFile(filepath.Join(dir, "eyes.md"))
 		files, _ := json.Marshal([]string{filepath.Join(dir, "before.png"), filepath.Join(dir, "after.png")})
-		extra = fmt.Sprintf(`"files":%s,"fresh_eyes":%q,`, files, b)
+		extra = fmt.Sprintf(`"files":%s,`, files)
+		e.eyesRun(e.worker, 200, "before.png", "after.png")
 	}
 	r := e.as(e.worker, "task.handoff", fmt.Sprintf(`"task":%d,"to":%q,"note":"built it",%s`, id, e.lander, extra))
 	if s := errText(r); s != "" {
@@ -183,6 +212,7 @@ func (e *screenEnv) back(id int) {
 	if got := errText(e.as(e.lander, "task.handoff", fmt.Sprintf(`"task":%d,"to":%q,"note":"one more change",`, id, e.worker))); got != "" {
 		e.t.Fatal(got)
 	}
+	execArgs(e.t, e.d, "UPDATE tasks SET delivered_at = 100 WHERE id = ?", id) // the worker's session has it again
 }
 
 func (e *screenEnv) review(id int) db.Review {
@@ -376,5 +406,49 @@ func TestAFinishWithNoTaskNumberRecordsItsBranch(t *testing.T) {
 	}
 	if ch, err := db.TaskChangeOf(e.d, 3); err != nil || ch == nil || ch.Branch != "worker-more" || ch.Tip != more {
 		t.Fatalf("the branch named: %+v %v", ch, err)
+	}
+}
+
+// A fresh-eyes record is the agent's own run of the subagent, after the task was delivered, over every picture the finish attaches: another
+// picture, an earlier run, another agent's run, or no run is none.
+func TestAFreshEyesRecordIsTheAgentsOwnRunOverTheAttachedPictures(t *testing.T) {
+	e := newScreenEnv(t)
+	e.task(1)
+	dir := paths.AgentDir(e.home, "gp/worker")
+	store := attachments.New(e.home)
+	const asAgent = false
+	files, err := store.AddFiles(e.d, e.home, e.worker, asAgent, []string{filepath.Join(dir, "before.png"), filepath.Join(dir, "after.png")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := func() string {
+		a, err := freshAnswer(e.d, store, e.worker, 1, files)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return a
+	}
+	if got() != "" {
+		t.Fatal("no run is a record")
+	}
+	e.eyesRun("gp/other", 200, "before.png", "after.png")
+	if got() != "" {
+		t.Fatal("another agent's run is a record")
+	}
+	e.eyesRun(e.worker, 50, "before.png", "after.png")
+	if got() != "" {
+		t.Fatal("a run before the task was delivered is a record")
+	}
+	e.eyesRun(e.worker, 200, "before.png")
+	if got() != "" {
+		t.Fatal("a run over one of the two pictures is a record")
+	}
+	e.eyesRun(e.worker, 201, "before.png", "eyes.md")
+	if got() != "" {
+		t.Fatal("a run over other pictures is a record")
+	}
+	e.eyesRun(e.worker, 202, "before.png", "after.png")
+	if got() == "" {
+		t.Fatal("a run of the agent's own over both pictures after delivery is no record")
 	}
 }

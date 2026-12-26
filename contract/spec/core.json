@@ -6716,6 +6716,25 @@
      "description": "True when the subagent's type has a definition file where the session runs (the account's or shared agents folder, or the repository's .claude/agents): such a subagent always starts."
     },
     {
+     "name": "tool_use_id",
+     "required": false,
+     "schema": {
+      "type": "string"
+     },
+     "description": "The Agent call's id, which its PostToolUse names: with pictures, it makes the call a fresh-eyes run whose answer is kept."
+    },
+    {
+     "name": "pictures",
+     "required": false,
+     "schema": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "description": "For a fresh-eyes subagent: the content hash of each picture its prompt names, which a finish's attached pictures are matched to."
+    },
+    {
      "name": "request_id",
      "required": true,
      "schema": {

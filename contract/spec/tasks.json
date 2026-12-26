@@ -984,7 +984,7 @@
                 },
                 "fresh_eyes": {
                  "type": "string",
-                 "description": "The fresh-eyes answer, verbatim, the newest Ready of a screen change came with; absent when none."
+                 "description": "The answer of the fresh-eyes subagent run the newest Ready of a screen change came with; absent when none."
                 },
                 "summary": {
                  "type": "object",
@@ -1346,7 +1346,7 @@
            },
            "fresh_eyes": {
             "type": "string",
-            "description": "The fresh-eyes answer, verbatim, the newest Ready of a screen change came with; absent when none."
+            "description": "The answer of the fresh-eyes subagent run the newest Ready of a screen change came with; absent when none."
            },
            "summary": {
             "type": "object",
@@ -4450,7 +4450,7 @@
      "required": false,
      "schema": {
       "type": "string",
-      "description": "A screen change finished to its land_by agent: the fresh-eyes answer, verbatim, on the before and after pictures given in files. With them it is the fresh-eyes record a fix to a screen (at most 150 lines, in folders the agent knows) goes on with, by an automatic approval; the daemon reads the change from the branch itself and adds the founder's request words."
+      "description": "Accepted and ignored: the fresh-eyes record is the agent's own run of the fresh-eyes subagent, kept from its session's hooks, over the before and after pictures given in files. To be removed."
      }
     },
     {

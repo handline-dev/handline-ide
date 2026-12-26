@@ -221,7 +221,7 @@ export type TaskDetail = Task & {
       ok_from?: number;
       /** The founder's own words of the request the task serves, oldest first, as the newest Ready kept them; absent when none. */
       request?: string;
-      /** The fresh-eyes answer, verbatim, the newest Ready of a screen change came with; absent when none. */
+      /** The answer of the fresh-eyes subagent run the newest Ready of a screen change came with; absent when none. */
       fresh_eyes?: string;
       /** What changes for the founder, as the agent's finish to the land_by agent told it (task.handoff summary, before, why and now) on the newest Ready; absent when that Ready had none. */
       summary?: {
@@ -339,7 +339,7 @@ export type TaskDetail = Task & {
     ok_from?: number;
     /** The founder's own words of the request the task serves, oldest first, as the newest Ready kept them; absent when none. */
     request?: string;
-    /** The fresh-eyes answer, verbatim, the newest Ready of a screen change came with; absent when none. */
+    /** The answer of the fresh-eyes subagent run the newest Ready of a screen change came with; absent when none. */
     fresh_eyes?: string;
     /** What changes for the founder, as the agent's finish to the land_by agent told it (task.handoff summary, before, why and now) on the newest Ready; absent when that Ready had none. */
     summary?: {
@@ -1090,7 +1090,7 @@ export interface TasksMethods {
   files?: string[];
   /** A finish handed to the land_by agent: the branch that is the task's change, when it is not the one checked out in the agent's worktree. The daemon reads the change from that branch (else the checked-out one): its commits off the default branch, less those recorded for another task, and records them as the task's. One that does not exist is refused; on any other handoff it is bad_request (field branch). */
   branch?: string;
-  /** A screen change finished to its land_by agent: the fresh-eyes answer, verbatim, on the before and after pictures given in files. With them it is the fresh-eyes record a fix to a screen (at most 150 lines, in folders the agent knows) goes on with, by an automatic approval; the daemon reads the change from the branch itself and adds the founder's request words. */
+  /** Accepted and ignored: the fresh-eyes record is the agent's own run of the fresh-eyes subagent, kept from its session's hooks, over the before and after pictures given in files. To be removed. */
   fresh_eyes?: string;
   /** A finish handed to the land_by agent: what changes for the founder, one line in their language, which their Ready leads with. Given with before, why and now, all four or none; refused on any other handoff and with a line break. Required where the workspace's rule summary_required is on. */
   summary?: string;

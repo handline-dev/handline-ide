@@ -3,7 +3,6 @@ package taskwrites
 import (
 	"encoding/json"
 	"fmt"
-	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -72,9 +71,9 @@ func TestAFinishsSummaryIsKeptOnEachReady(t *testing.T) {
 	e.edit("apps/web/src/a.tsx", 10, 12, "fix")
 	e.commit(3)
 	dir := paths.AgentDir(e.home, "gp/worker")
-	eyes, _ := os.ReadFile(filepath.Join(dir, "eyes.md"))
+	e.eyesRun(e.worker, 200, "before.png", "after.png")
 	files, _ := json.Marshal([]string{filepath.Join(dir, "before.png"), filepath.Join(dir, "after.png")})
-	if got := e.handoff(3, e.lander, fmt.Sprintf(`"files":%s,"fresh_eyes":%q,%s`, files, eyes, changed)); !strings.Contains(got, "automatic approval") {
+	if got := e.handoff(3, e.lander, fmt.Sprintf(`"files":%s,%s`, files, changed)); !strings.Contains(got, "automatic approval") {
 		t.Fatal(got)
 	}
 	if r := e.review(3); !r.OK || !r.Auto || summary(3) != want {

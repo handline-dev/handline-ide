@@ -16,6 +16,7 @@ import (
 	"github.com/handline/handline/go/accounts/usagepoll"
 	"github.com/handline/handline/go/agentctl/agent/codex"
 	dbpkg "github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/data/fresheyes"
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/internal/adminwrites"
 	"github.com/handline/handline/go/internal/boardcopy"
@@ -356,6 +357,9 @@ func (d *Daemon) wireHooks() {
 	d.hooks.Subagent = func(agent, session string, c hooks.SubagentCall) (string, error) {
 		m := dbpkg.SubagentMeta{Description: c.Description, Type: c.Type, Background: c.Background}
 		return (&usage.Env{Home: cfg.Home}).StartSubagent(db, agent, session, time.Now().Unix(), m, c.Defined)
+	}
+	d.hooks.FreshEyes = func(agent, session, toolUseID string, pictures []string) error {
+		return fresheyes.RecordStart(db, agent, session, toolUseID, pictures, time.Now().Unix())
 	}
 	d.hooks.TurnEnded = func(agent, kind string) {
 		proposalwrites.TurnEnded(agent)

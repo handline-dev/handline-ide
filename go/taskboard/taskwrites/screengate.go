@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/data/fresheyes"
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/kit/addr"
 	"github.com/handline/handline/go/kit/gitrun"
@@ -162,15 +163,42 @@ func readChange(q db.Q, home, agent string, tid int64, branch string) screenRead
 	return s
 }
 
-// hasRecord is whether a finish carries a fresh-eyes record: the answer, and at least two pictures (before and after).
-func hasRecord(freshEyes string, files []attachments.Info) bool {
-	pictures := 0
+// freshAnswer is the answer of the fresh-eyes record a finish carries, "" for none: a run by agent of the fresh-eyes subagent, recorded by
+// its session's hooks after task tid was delivered, whose pictures include every picture the finish attaches, at least two (before and
+// after). An agent's own words are never a record.
+func freshAnswer(q db.Q, store *attachments.Store, agent string, tid int64, files []attachments.Info) (string, error) {
+	var sums []string
 	for _, f := range files {
-		if strings.HasPrefix(f.Mime, "image/") {
-			pictures++
+		if !strings.HasPrefix(f.Mime, "image/") {
+			continue
+		}
+		sum, _, err := store.Sum(f.ID)
+		if err != nil {
+			return "", err
+		}
+		sums = append(sums, sum)
+	}
+	if len(sums) < 2 {
+		return "", nil
+	}
+	runs, err := fresheyes.Runs(q, agent, tid)
+	if err != nil {
+		return "", err
+	}
+	for _, r := range runs {
+		seen := map[string]bool{}
+		for _, p := range r.Pictures {
+			seen[p] = true
+		}
+		all := true
+		for _, s := range sums {
+			all = all && seen[s]
+		}
+		if all {
+			return r.Answer, nil
 		}
 	}
-	return strings.TrimSpace(freshEyes) != "" && pictures >= 2
+	return "", nil
 }
 
 // changeFields are what a Ready or a verdict keeps of the change it is for; none when no change was read.

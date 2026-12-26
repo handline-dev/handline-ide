@@ -1332,6 +1332,8 @@ export interface CoreMethods {
   subagent_type?: string;
   run_in_background?: boolean;
   defined?: boolean;
+  tool_use_id?: string;
+  pictures?: string[];
   request_id: RequestId;
 }; result: {
     /** Why the subagent may not start, in plain words; the hook denies the call with it. Absent when it may start, and then its start is recorded. */

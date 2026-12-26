@@ -497,10 +497,7 @@ func stepBack(t *testing.T, p string) {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	for _, q := range []sqltext.SQL{"ALTER TABLE devices ADD COLUMN notice_waiting INTEGER NOT NULL DEFAULT 1",
-		"ALTER TABLE devices DROP COLUMN notice_level", "ALTER TABLE devices DROP COLUMN notice_kinds", "ALTER TABLE devices DROP COLUMN notice_every",
-		"ALTER TABLE devices DROP COLUMN notice_quiet_days", "ALTER TABLE devices DROP COLUMN notice_quiet_on", "ALTER TABLE devices DROP COLUMN notice_quiet_from",
-		"ALTER TABLE devices DROP COLUMN notice_quiet_to", "ALTER TABLE devices DROP COLUMN notice_tz", "ALTER TABLE devices DROP COLUMN notice_told_until"} {
+	for _, q := range []sqltext.SQL{"DROP TABLE fresh_eyes_runs"} {
 		if _, err := db.Exec(string(q)); err != nil {
 			t.Fatal(err)
 		}

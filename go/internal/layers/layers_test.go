@@ -135,6 +135,7 @@ var layer = map[string]int{
 	"data/db":           2,
 	"transcript":        2,
 	"data/lessons":      2,
+	"data/fresheyes":    2,
 	"hooks":             2,
 	"cmdruns":           2,
 	"filerw":            2,

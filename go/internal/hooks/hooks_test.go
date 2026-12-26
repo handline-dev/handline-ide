@@ -13,6 +13,7 @@ import (
 
 	"github.com/handline/handline/go/agentctl/agent/claudecode/turns"
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/data/fresheyes"
 	"github.com/handline/handline/go/kit/joined"
 	"github.com/handline/handline/go/kit/sqltext"
 	"github.com/handline/handline/go/kit/storetest"
@@ -573,6 +574,46 @@ func TestAGitHubRefusalIsKeptAndAnAcceptedPushClearsIt(t *testing.T) {
 	kept("older accepted push")
 	post("d", "done", "acme/widgets", now-10)
 	gone("accepted")
+}
+
+// A fresh-eyes subagent's start keeps the pictures it was given, and its PostToolUse keeps its answer by tool_use_id; no other Agent call
+// or tool is kept.
+func TestAFreshEyesRunIsKeptFromItsStartAndItsPostToolUse(t *testing.T) {
+	h := testRecorder(t)
+	h.Subagent = func(_, _ string, _ SubagentCall) (string, error) { return "", nil }
+	if _, err := h.DB.Exec("INSERT INTO tasks(id, title, owner, opened_by, created_at, delivered_at) VALUES(1, 't', 'w', 'x', 1, 5)"); err != nil {
+		t.Fatal(err)
+	}
+	h.FreshEyes = func(agent, session, id string, pictures []string) error {
+		return fresheyes.RecordStart(h.DB, agent, session, id, pictures, 10)
+	}
+	start := func(typ, id string) {
+		t.Helper()
+		if _, err := h.subagentStart(&rpc.Conn{}, map[string]any{"agent": "w", "session_id": "s", "subagent_type": typ, "tool_use_id": id,
+			"pictures": []any{"aa", "bb"}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	start("ui-fresh-eyes", "toolu_1")
+	start("general-purpose", "toolu_2")
+	post := func(tool, id string, resp any) {
+		t.Helper()
+		if _, err := h.record(&rpc.Conn{}, map[string]any{"agent": "w", "kind": "PostToolUse", "at": json.Number("11"),
+			"data": map[string]any{"tool_name": tool, "tool_use_id": id, "tool_response": resp}, "request_id": "r" + tool + id}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	post("Bash", "toolu_1", "not the answer")
+	post("Agent", "toolu_2", "not a run")
+	post("Agent", "toolu_1", map[string]any{"is_error": true, "content": "failed"})
+	post("Agent", "toolu_1", map[string]any{"content": []any{map[string]any{"type": "text", "text": "It is clear."}}})
+	runs, err := fresheyes.Runs(h.DB, "w", 1)
+	if err != nil || len(runs) != 1 || runs[0].Answer != "It is clear." || strings.Join(runs[0].Pictures, ",") != "aa,bb" {
+		t.Fatalf("%+v %v", runs, err)
+	}
+	if n := count(t, h.DB, "SELECT COUNT(*) FROM fresh_eyes_runs"); n != 1 {
+		t.Fatalf("%d rows", n)
+	}
 }
 
 func TestAnAutoModeRefusalIsRecordedWithoutItsInput(t *testing.T) {
