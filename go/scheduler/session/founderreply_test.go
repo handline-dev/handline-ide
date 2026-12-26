@@ -108,7 +108,15 @@ func TestAFoundersUnansweredMessageHoldsTheStopOncePerMessage(t *testing.T) {
 	if out := stop(false); out != held(woke) {
 		t.Fatalf("a wake's message the sweep has yet to see land is this turn's by its typing: %s", out)
 	}
-	typed(113)
+	stopped(113)
+	late := typed(0)
+	exec("UPDATE requests SET typed_at = 114, landed_at = 130, state = 'landed' WHERE id = ?", late)
+	exec("INSERT INTO requests(requester, target, kind, body, ts, state) VALUES('a.one', ?, 'say', 'answer', 120, 'landed')", actor.OwnerKey)
+	stopped(125)
+	if out := stop(false); out != "" {
+		t.Fatalf("an answer made after the typing and before the landing counts: %s", out)
+	}
+	typed(135)
 	exec("DROP TABLE task_requests")
 	if out := stop(false); out != "" {
 		t.Fatalf("an error lets the stop through: %s", out)

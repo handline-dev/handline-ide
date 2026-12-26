@@ -27,7 +27,7 @@ func (e *Env) UnansweredFounder(agent string) (int64, error) {
 		"OR EXISTS (SELECT 1 FROM events d WHERE d.dedup_key = ?||r.id)) "+
 		"AND NOT EXISTS (SELECT 1 FROM task_requests l WHERE l.request_id = r.id) "+
 		"AND NOT EXISTS (SELECT 1 FROM tasks t WHERE t.from_request = r.id) "+
-		"AND NOT EXISTS (SELECT 1 FROM requests a WHERE a.requester = r.target AND a.target = r.requester AND a.ts >= "+arrivedAt+") "+
+		"AND NOT EXISTS (SELECT 1 FROM requests a WHERE a.requester = r.target AND a.target = r.requester AND a.ts >= "+typedAt+") "+
 		"AND NOT EXISTS (SELECT 1 FROM events e WHERE e.dedup_key = ?||r.id) "+
 		"ORDER BY r.id DESC LIMIT 1", agent, agent, founderDeferKey, founderNudgeKey).Scan(&rid)
 	if err == sql.ErrNoRows {
@@ -39,6 +39,10 @@ func (e *Env) UnansweredFounder(agent string) (int64, error) {
 // arrivedAt is when the message reached the session: its landing, or its typing while the sweep has yet to confirm it (a wake's prompt,
 // which the turn may answer and stop on first).
 const arrivedAt = "COALESCE(r.landed_at, r.typed_at)"
+
+// typedAt is the earliest moment the session could see the message: an answer made after it counts, though the sweep confirms the
+// landing later (a wake's prompt answered and stopped on before it lands).
+const typedAt = "COALESCE(r.typed_at, r.landed_at)"
 
 const founderNudgeKey, founderDeferKey = "founder_nudge:", "founder_nudge_deferred:"
 
