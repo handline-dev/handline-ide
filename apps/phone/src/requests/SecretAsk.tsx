@@ -5,7 +5,7 @@ import { useState, type ReactNode } from 'react';
 import { Pressable, StyleSheet, TextInput, View } from 'react-native';
 import { secretVerb } from '@handline/app-core/requests';
 import { day } from '@handline/app-core/shared';
-import { secretOpen, secretValuesToSave, useProposalAnswer, useWrite } from '@handline/app-data';
+import { secretOpen, secretValuesToSave, settledOf, useProposalAnswer, useWrite, type Settled } from '@handline/app-data';
 import type { Proposal } from '@handline/client';
 import { Button } from '#src/ui/Button.tsx';
 import { Markdown } from '#src/ui/Markdown.tsx';
@@ -17,11 +17,18 @@ type Ask = NonNullable<Proposal['secret']>;
 type Name = Ask['names'][number];
 
 /** The ask's body and its Deny and Save, which share the values typed; `answerable` off once it is answered. */
-export function useSecretAsk(p: Proposal, title: string, answerable: boolean): { body: ReactNode; bar: ReactNode } {
+export function useSecretAsk(
+  p: Proposal,
+  title: string,
+  answerable: boolean,
+): { body: ReactNode; bar: ReactNode; saved: { at: string } | null; elsewhere: Settled | null } {
   const theme = useTheme();
   const [values, setValues] = useState<Record<string, string>>({});
   const [replacing, setReplacing] = useState<Set<string>>(() => new Set());
   const save = useWrite('proposal.secret_save');
+  // Saved by this press, and when; or already ended elsewhere before it: the line that takes the buttons' place says so, and no field is left.
+  const [saved, setSaved] = useState<{ at: string } | null>(null);
+  const [elsewhere, setElsewhere] = useState<Settled | null>(null);
   const { asked, answer } = useProposalAnswer(p.id);
   const names = p.secret?.names ?? [];
   const open = (n: Name) => secretOpen(n, replacing);
@@ -32,7 +39,13 @@ export function useSecretAsk(p: Proposal, title: string, answerable: boolean): {
   const send = () =>
     save.mutate(
       { proposal: p.id, subject: p.subject, values: secretValuesToSave(names, values, replacing) },
-      { onSuccess: () => setValues({}) },
+      {
+        onSuccess: () => {
+          setValues({});
+          setSaved({ at: new Date().toISOString() });
+        },
+        onError: (e) => setElsewhere(settledOf(e)),
+      },
     );
   const deny = async () => {
     const r = await answer('reject');
@@ -54,7 +67,7 @@ export function useSecretAsk(p: Proposal, title: string, answerable: boolean): {
           <Txt tone="block">Delete</Txt>
         </View>
       );
-    if (!answerable || !open(n))
+    if (!answerable || saved || elsewhere || !open(n))
       return (
         <View style={s.end}>
           {n.kept_at && <Txt tone="muted">kept · {day(n.kept_at)}</Txt>}
@@ -107,21 +120,22 @@ export function useSecretAsk(p: Proposal, title: string, answerable: boolean): {
       </View>
     </View>
   );
-  const bar = answerable ? (
-    <View style={s.bar}>
-      <Button label="Deny" icon={X} busy={asked === 'reject'} disabled={busy} onPress={() => void deny()} style={s.fill} />
-      <Button
-        label={deletes ? 'Delete' : 'Save'}
-        icon={deletes ? Trash2 : Check}
-        tone={deletes ? 'danger' : 'primary'}
-        busy={save.isPending}
-        disabled={busy || !ready}
-        onPress={send}
-        style={s.fill}
-      />
-    </View>
-  ) : null;
-  return { body, bar };
+  const bar =
+    answerable && !saved && !elsewhere ? (
+      <View style={s.bar}>
+        <Button label="Deny" icon={X} busy={asked === 'reject'} disabled={busy} onPress={() => void deny()} style={s.fill} />
+        <Button
+          label={deletes ? 'Delete' : 'Save'}
+          icon={deletes ? Trash2 : Check}
+          tone={deletes ? 'danger' : 'primary'}
+          busy={save.isPending}
+          disabled={busy || !ready}
+          onPress={send}
+          style={s.fill}
+        />
+      </View>
+    ) : null;
+  return { body, bar, saved, elsewhere };
 }
 
 const s = StyleSheet.create({

@@ -128,9 +128,13 @@ function ProposalItem({ p, listed, gone }: Asked) {
 function SecretItem({ p, listed = p, gone }: Asked) {
   const words = useProposalWords();
   const end = listed.state === 'open' ? null : runOutcome(listed);
-  const { body, bar } = useSecretAsk(listed, words.title(listed), !end && !gone);
+  const { body, bar, saved, elsewhere } = useSecretAsk(listed, words.title(listed), !end && !gone);
   const done = listed.secret && secretVerb(listed.secret) === 'delete' ? 'Deleted' : 'Saved';
-  const ended = end ? <EndedBar icon={PROPOSAL_ICON[end.mark]} said={end.mark === 'ok' ? done : end.word} /> : gone && <GoneBar />;
+  let ended: ReactNode = gone && <GoneBar />;
+  if (saved) ended = <EndedBar icon={Check} ok said={done} at={saved.at} />;
+  else if (elsewhere) ended = <SettledBar settled={elsewhere} />;
+  else if (end)
+    ended = <EndedBar icon={PROPOSAL_ICON[end.mark]} said={end.mark === 'ok' ? done : end.word} at={listed.settled ?? undefined} />;
   return <Whole bar={bar ?? ended}>{body}</Whole>;
 }
 
