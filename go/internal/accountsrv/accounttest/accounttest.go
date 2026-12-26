@@ -85,40 +85,7 @@ func Start() *Server {
 			"verification_uri_complete": s.URL + "/device?code=TESTCODE", "expires_in": 900, "interval": 1})
 	})
 	mux.HandleFunc("POST /v1/signin/handoff/look", s.handoffLook)
-	mux.HandleFunc("POST /v1/signin/token", func(w http.ResponseWriter, r *http.Request) {
-		var b struct {
-			Handoff string `json:"handoff"`
-			App     bool   `json:"app"`
-			Cluster string `json:"cluster"`
-			Device  struct {
-				Kind   string `json:"kind"`
-				EncPub string `json:"enc_pub"`
-			} `json:"device"`
-			Invite   string `json:"invite"`
-			Code     string `json:"code"`
-			Verifier string `json:"code_verifier"`
-		}
-		_ = json.NewDecoder(r.Body).Decode(&b) // a body it cannot read leaves the fields empty
-		if b.App && b.Handoff != "" {
-			s.spendHandoff(w, b.Handoff, b.Cluster)
-			return
-		}
-		if b.Code != "" && b.Verifier == "" { // a loopback code is redeemed only with its PKCE verifier
-			reply(w, 400, map[string]any{"error": "invalid_grant"})
-			return
-		}
-		if b.Invite != "" {
-			s.invited(w, b.Invite, b.Device.Kind, b.Device.EncPub)
-			return
-		}
-		owner := b.Device.Kind == "desktop" // a desktop that signs in is an owner machine
-		d := s.add(b.Device.Kind, owner, b.Device.EncPub)
-		s.mu.Lock()
-		d.Email, d.Provider = "owner@example.com", "google"
-		s.mu.Unlock()
-		reply(w, 200, map[string]any{"account": map[string]any{"id": "acct1", "email": d.Email, "provider": d.Provider}, "cluster": "c1",
-			"device": map[string]any{"id": d.ID, "key": d.Key, "owner": d.Owner, "person": nil}})
-	})
+	mux.HandleFunc("POST /v1/signin/token", s.signinToken)
 	mux.HandleFunc("GET /v1/devices", s.auth(anyDevice, func(w http.ResponseWriter, r *http.Request, _ *Device) {
 		s.mu.Lock()
 		out := []map[string]any{}
