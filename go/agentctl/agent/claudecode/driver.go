@@ -266,6 +266,7 @@ func CacheEnv(dir string) [][2]string {
 var boardCommandRules = []string{
 	"Bash(hl task comment:*)",
 	"Bash(hl task done:*)",
+	"Bash(hl task handoff:*)",
 	"Bash(hl task new:*)",
 	"Bash(hl say:*)",
 	"Bash(hl progress:*)",

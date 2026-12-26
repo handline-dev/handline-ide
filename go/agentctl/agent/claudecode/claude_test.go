@@ -255,12 +255,12 @@ func TestAlwaysAllowedRulesAreInTheAllowList(t *testing.T) {
 func TestBoardCommandsAreAllowedAsNarrowPrefixes(t *testing.T) {
 	argv := (Driver{}).LaunchArgv("/bin/claude", agent.LaunchArgs{Effort: "high", Disallowed: "Task"})
 	s := argv[len(argv)-1]
-	for _, rule := range []string{"hl task comment", "hl task done", "hl task new", "hl say", "hl progress", "hl propose run"} {
+	for _, rule := range []string{"hl task comment", "hl task done", "hl task new", "hl say", "hl progress", "hl propose run", "hl task handoff"} {
 		if !strings.Contains(s, `"Bash(`+rule+`:*)"`) {
 			t.Fatalf("%s is not allowed: %s", rule, s)
 		}
 	}
-	for _, rule := range []string{"Bash(hl:*)", "Bash(hl *)", "hl task handoff", "hl use"} {
+	for _, rule := range []string{"Bash(hl:*)", "Bash(hl *)", "hl use"} {
 		if strings.Contains(s, rule) {
 			t.Fatalf("%s is allowed: %s", rule, s)
 		}
