@@ -15,6 +15,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/handline/handline/go/agentctl/agent"
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/internal/accountsrv"
 	"github.com/handline/handline/go/internal/projectdir"
@@ -550,11 +551,19 @@ type hasKept struct {
 	has Has
 }
 
-// InstalledCLIs is the agent CLIs on this machine's PATH.
+// InstalledCLIs is the agent CLIs this machine can launch: each vendor whose driver names a program that exists, the rule launchCLIs uses.
 func InstalledCLIs() []string {
 	out := []string{}
 	for _, v := range team.KnownVendors() {
-		if _, err := exec.LookPath(v); err == nil {
+		driver, ok := agent.New(v, agent.Host{})
+		if !ok {
+			continue
+		}
+		path := driver.Binary()
+		if !filepath.IsAbs(path) {
+			continue
+		}
+		if _, err := os.Stat(path); err == nil {
 			out = append(out, v)
 		}
 	}
