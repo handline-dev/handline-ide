@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { DATA_TOO_NEW_REASON } from '#src/owner.ts';
 import { statusLine, trayIcon, trayImageFile, trayMenu, type TrayActions, type TrayFollow, type TrayView } from '#src/tray.ts';
 
 const calls: string[] = [];
@@ -47,6 +48,8 @@ test('the status line: how many agents work, starting', () => {
   assert.equal(statusLine('running', v()), 'Handline · 1 agent working');
   assert.equal(statusLine('running', v({ working: null })), 'Handline');
   assert.equal(statusLine('starting', v()), 'Handline is starting…');
+  assert.equal(statusLine('failed', v()), 'Handline failed to start');
+  assert.equal(statusLine('failed', v({ reason: DATA_TOO_NEW_REASON })), 'Handline needs an update');
 });
 
 test('Open at login is a checkbox that turns the setting the other way', () => {

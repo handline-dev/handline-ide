@@ -2,10 +2,11 @@ import { expect, test } from 'vitest';
 import { failureOf, updateStep } from '#src/connection/failure.ts';
 
 test('a failed start reads as one plain line', () => {
-  const newer = failureOf(
-    'schema: db.sqlite is at schema version 133, newer than the 131 this code knows: update handline before using it',
-  );
-  expect(newer).toEqual({ newer: true, title: 'Handline needs an update', line: 'Data from a newer version' });
+  expect(failureOf('data-too-new')).toEqual({
+    newer: true,
+    title: 'Handline needs an update',
+    line: 'Your data was saved by a newer Handline. Update to open it.',
+  });
   expect(failureOf('Handline service silent for 2 minutes').line).toBe('Running, not responding');
   expect(
     failureOf(

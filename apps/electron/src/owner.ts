@@ -305,11 +305,18 @@ export class Owner {
   }
 }
 
+/** The exit code of a daemon whose data a newer build has migrated (handlined's ExitDatabaseNewer). */
+const DATA_TOO_NEW_EXIT = 75;
+/** The reason kept for that exit; the window and the tray read it as "only an update opens this" and draw their own words. The web
+ * app matches the same string (apps/web/src/connection/failure.ts). */
+export const DATA_TOO_NEW_REASON = 'data-too-new';
+
 /** Why a started daemon exited, from what it wrote to the log since it started: its own last line (a Go log line's prefix dropped), else
  * its exit code or signal. The app's own lines there are not the daemon's. */
 export function exitReason(logged: string, code: number | null, signal: string | null): string {
   const bare = `Handline service exited (${code !== null ? `code ${code}` : (signal ?? 'no code')})`;
   if (signal) return bare; // killed: its last line is not why
+  if (code === DATA_TOO_NEW_EXIT) return DATA_TOO_NEW_REASON; // read by its code, whatever it logged
   const lines = logged.split('\n');
   const panic = lines.find((l) => l.startsWith('panic: '));
   if (panic) return panic;

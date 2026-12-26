@@ -20,6 +20,7 @@ import {
   RESTART_WINDOW_MS,
   STOP_LIMIT_MS,
   WATCH_MS,
+  DATA_TOO_NEW_REASON,
   type Cmd,
 } from '#src/owner.ts';
 
@@ -335,6 +336,7 @@ test('exitReason: the daemon’s own last line, its time dropped and the app’s
   assert.equal(exitReason('', 2, null), 'Handline service exited (code 2)');
   assert.equal(exitReason('2026-11-25T06:40:20.000Z app: x\n', null, 'SIGKILL'), 'Handline service exited (SIGKILL)');
   assert.equal(exitReason('2026/01/01 00:00:00 handlined: listening\n', null, 'SIGKILL'), 'Handline service exited (SIGKILL)');
+  assert.equal(exitReason('2026/11/25 15:40:19 handlined: anything\n', 75, null), DATA_TOO_NEW_REASON);
   const panic = 'panic: nil map\n\ngoroutine 1 [running]:\nmain.main()\n\t/src/main.go:12 +0x1d\nexit status 2\n';
   assert.equal(exitReason(panic, 2, null), 'panic: nil map');
 });

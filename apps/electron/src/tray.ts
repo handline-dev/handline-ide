@@ -3,7 +3,7 @@ import { badgeText } from '#src/notices.ts';
 import type { FollowState } from '#src/follow.ts';
 import type { UpdatePhase } from '#src/update-flow.ts';
 import type { Link } from '#src/mode.ts';
-import type { DaemonState } from '#src/owner.ts';
+import { DATA_TOO_NEW_REASON, type DaemonState } from '#src/owner.ts';
 
 export interface TrayItem {
   label?: string;
@@ -50,6 +50,8 @@ export interface TrayFollow {
 
 /** What the tray shows besides the daemon's state. */
 export interface TrayView {
+  /** Why the daemon is failed, as the owner keeps it. */
+  reason?: string;
   /** The My turn count. */
   unread: number;
   /** Agents mid-turn, null while not known. */
@@ -72,7 +74,8 @@ const daemonDown = (state: DaemonState) => state !== 'running' && state !== 'sta
 const trouble = (state: DaemonState, v: Pick<TrayView, 'update'>) => daemonDown(state) || v.update?.phase === 'failed';
 
 /** The first line: what runs, or what is wrong, named. */
-export function statusLine(state: DaemonState, v: Pick<TrayView, 'working' | 'update'>): string {
+export function statusLine(state: DaemonState, v: Pick<TrayView, 'working' | 'update' | 'reason'>): string {
+  if (state === 'failed' && v.reason === DATA_TOO_NEW_REASON) return 'Handline needs an update';
   if (state === 'failed') return 'Handline failed to start';
   if (state === 'stopped') return 'Handline is stopped';
   if (v.update?.phase === 'failed') return 'Update failed · Try again';

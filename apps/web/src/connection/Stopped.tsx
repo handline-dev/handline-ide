@@ -75,25 +75,27 @@ export function Stopped({
       : { newer: false, title: "Can't connect", line: 'Not connected' };
   const start = daemon?.canStart ? () => void shell()?.startDaemon?.() : undefined;
   const retry = failed || stopped ? start : onRetry;
+  const updateFailed = looked === 'failed' || updateStep(u) === 'retry';
   return (
     <StandingModal>
       <ModalFrame
         title={said.title}
-        description={(updateStep(u) === 'look' && looked && LOOKED[looked]) || said.line}
+        description={(updateStep(u) === 'look' && looked === 'none' && NONE_NEWER) || said.line}
+        error={updateFailed ? { line: "The update didn't download." } : null} // copy-ok: the agreed design's sentence
         size="sm"
         footer={
           said.newer ? (
-            <UpdateNow u={u} onLooked={setLooked} />
+            <UpdateNow u={u} looked={looked} onLooked={setLooked} />
           ) : retry ? (
             <Button variant="primary" icon={failed || stopped ? <Play /> : <RotateCw />} autoFocus onClick={retry}>
               {stopped ? 'Start' : 'Try again'}
             </Button>
           ) : (
-            <UpdateNow u={u} onLooked={setLooked} />
+            <UpdateNow u={u} looked={looked} onLooked={setLooked} />
           )
         }
       >
-        <Details text={failed || stopped ? daemon.reason : text} />
+        {!said.newer && <Details text={failed || stopped ? daemon.reason : text} />}
       </ModalFrame>
     </StandingModal>
   );
@@ -137,11 +139,11 @@ function Removed({ cluster, who, when, onJoin }: { cluster: string; who?: string
 
 type Looked = 'none' | 'failed' | null;
 // Said in place of the line while no update is offered.
-const LOOKED = { none: 'No newer version', failed: "Couldn't check for updates" };
+const NONE_NEWER = 'No newer version is out yet. Your data is safe; check again later.'; // copy-ok: the agreed design's sentence
 
 /** The app's own update, as the update notice runs it: it looks for a newer version when none is offered yet, then installs it and
  * restarts, turning until then; `onLooked` says a look that found none or failed. */
-function UpdateNow({ u, onLooked }: { u: ShellUpdate | null; onLooked: (l: Looked) => void }) {
+function UpdateNow({ u, looked, onLooked }: { u: ShellUpdate | null; looked: Looked; onLooked: (l: Looked) => void }) {
   const [looking, setLooking] = useState(false);
   const step = updateStep(u);
   const act = (what: 'restart' | 'retry') =>
@@ -162,10 +164,16 @@ function UpdateNow({ u, onLooked }: { u: ShellUpdate | null; onLooked: (l: Looke
       .catch(() => onLooked('failed'))
       .finally(() => setLooking(false));
   };
+  const busy = looking || step === 'wait';
+  const again = looked === 'none' || looked === 'failed' || step === 'retry';
+  const icon = busy ? <Spinner /> : again ? <RotateCw /> : <Download />;
+  const label = busy ? 'Updating…' : looked === 'none' ? 'Check again' : again ? 'Try again' : 'Update';
   return (
-    <Button variant="primary" icon={<Download />} autoFocus busy={looking || step === 'wait'} onClick={press}>
-      Update
-    </Button>
+    <div className="flex w-full [&>*]:flex-1 [&>*]:justify-center">
+      <Button variant="primary" icon={icon} autoFocus disabled={busy} onClick={press}>
+        {label}
+      </Button>
+    </div>
   );
 }
 

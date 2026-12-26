@@ -1,15 +1,14 @@
-// What the alert says when the desktop app's daemon did not start; the daemon's own words go under Details.
+// What the alert says when the desktop app's daemon did not start; the daemon's own words stay in its log.
 import type { ShellUpdate } from '@handline/app-core/shared';
 
-/** The store's refusal of a home a newer build has migrated (go/kit/store): only an update helps. */
-const NEWER_DATA = /is at schema version \d+, newer than the \d+ this code knows/;
 const NO_VPN = /plain HTTP, which only a VPN interface address/;
 const NOT_ANSWERING = /silent for/;
 
 export type Failure = { newer: boolean; title: string; line: string };
 
 export function failureOf(reason: string): Failure {
-  if (NEWER_DATA.test(reason)) return { newer: true, title: 'Handline needs an update', line: 'Data from a newer version' };
+  if (reason === 'data-too-new' /* the app's reason for a daemon that exited on newer data (apps/electron/src/owner.ts) */)
+    return { newer: true, title: 'Handline needs an update', line: 'Your data was saved by a newer Handline. Update to open it.' }; // copy-ok: the agreed design's sentence
   if (NO_VPN.test(reason)) return { newer: false, title: 'Handline could not start', line: 'Tailscale is off' };
   const line = NOT_ANSWERING.test(reason) ? 'Running, not responding' : 'Quit while starting';
   return { newer: false, title: 'Handline could not start', line };
