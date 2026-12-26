@@ -50,3 +50,18 @@ test('a team link waits for the window and forwards only the cluster id and disp
   links.serve((route) => routes.push(route));
   assert.deepEqual(routes, [{ screen: 'account-team', id: `handline://team/${id}#name=Blue+Bay`, event: 'open-url' }]);
 });
+
+test('a team link keeps its sign-in code in the app and sends the page the team and its name only', async () => {
+  const { peekHandoff } = await import('#src/handoff-codes.ts');
+  const team = '54d1776b-335d-426a-a9f5-55aecc0b1ed6';
+  const code = 'a-one-time-code-of-enough-length';
+  const links = new OpenLinks(() => undefined);
+  const routes: unknown[] = [];
+  links.serve((route) => routes.push(route));
+  links.add(`handline://team/${team}#name=Solar%20Meadow&code=${code}`);
+  assert.deepEqual(routes, [{ screen: 'account-team', id: `handline://team/${team}#name=Solar+Meadow`, event: 'open-url' }]);
+  assert.equal(JSON.stringify(routes).includes(code), false);
+  assert.equal(peekHandoff(team), code);
+  links.add(`handline://team/${team}#name=X&code=short`); // not a code: ignored, the old one stays
+  assert.equal(peekHandoff(team), code);
+});

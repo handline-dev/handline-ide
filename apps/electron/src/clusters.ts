@@ -63,7 +63,7 @@ export interface ClusterDeps {
   own?: { join: OwnJoin; joined(): Joined | null; obeys(host: string, node: string): boolean; client(): Pick<MasterLink, 'call'> };
 }
 
-/** Where the engine of cluster `id` keeps its home: beside this Mac's own (~/.handline-clusters/<id>). */
+/** The id names the engine folder; new account engines use short names, while older homes retain their full id. */
 export const engineHome = (home: string, id: string): string => path.join(`${path.resolve(home)}-clusters`, id);
 
 interface Live {
@@ -124,6 +124,7 @@ export class Clusters {
       token: l.joined.master.token,
       reachable: l.link.state === 'open',
       master: !!l.joined.led,
+      ...(l.engine.state === 'failed' ? { engineFailed: l.engine.reason } : {}),
     }));
   }
 
@@ -395,7 +396,7 @@ export class Clusters {
 
   /** The cluster's name, as its master's hello gives it, kept for when it does not answer. */
   private learnName(id: string, link: MasterLink): void {
-    const name = (link.hello?.capabilities as { cluster_name?: unknown } | undefined)?.cluster_name;
+    const name = link.hello?.capabilities.cluster?.name;
     if (typeof name !== 'string' || !name) return;
     const kept = this.kept();
     if (kept.find((c) => c.id === id)?.name === name) return;

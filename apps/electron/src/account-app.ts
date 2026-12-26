@@ -4,6 +4,7 @@ import { promisify } from 'node:util';
 import { app, ipcMain, shell } from 'electron';
 import type { ShellCluster } from '@handline/app-core/shared';
 import { isAccountTeamId } from '#src/account-team.ts';
+import { dropHandoff, peekHandoff } from '#src/handoff-codes.ts';
 import { AppAccount, type AccountCommands, type AccountTeam } from '#src/account.ts';
 import { openWithApproval } from '#src/account-approval.ts';
 import { CHANNELS, fromWindow } from '#src/bridge.ts';
@@ -26,8 +27,10 @@ export function serveAccount(o: {
   const account = new AppAccount({
     file: o.file,
     session: () => call({ action: 'session' }),
-    browser: async (wait) =>
-      browserSignIn({ server: o.server, device: await computerName(), open: (url) => shell.openExternal(url), wait }),
+    browser: async (wait, invite) =>
+      browserSignIn({ server: o.server, device: await computerName(), open: (url) => shell.openExternal(url), wait, invite }),
+    look: (handoff, id) => call({ action: 'look', server: o.server, handoff, id }),
+    redeemHandoff: (handoff, id) => call({ action: 'signIn', server: o.server, handoff, id }),
     redeem: (code, verifier) => call({ action: 'signIn', server: o.server, code, verifier }),
     open: (id) => call({ action: 'open', id }),
     begin: ({ id, owner, show, signal }) => {
@@ -42,11 +45,18 @@ export function serveAccount(o: {
   const bad = { ok: false, code: 'bad_request' } as const;
   ipcMain.handle(CHANNELS.account, (event, request: unknown) => {
     if (!fromWindow(event, o.origin)) return bad;
-    const { action, id } = (request ?? {}) as { action?: unknown; id?: unknown };
+    const { action, id, invite } = (request ?? {}) as { action?: unknown; id?: unknown; invite?: unknown };
     if (action === 'open') return id === undefined || (typeof id === 'string' && isAccountTeamId(id)) ? commands.open(id) : bad;
+    if (action === 'handoffLook' || action === 'handoffJoin') {
+      if (typeof id !== 'string' || !isAccountTeamId(id)) return bad;
+      return action === 'handoffLook' ? commands.handoffLook(id) : commands.handoffJoin(id);
+    }
+    if (action === 'signIn') {
+      const ticket = typeof invite === 'string' && /^[A-Za-z0-9_-]{8,512}$/.test(invite) ? invite : undefined;
+      return invite === undefined || ticket ? commands.signIn(ticket) : bad;
+    }
     switch (action) {
       case 'session':
-      case 'signIn':
       case 'cancelSignIn':
       case 'signOut':
       case 'waitForApproval':
@@ -82,6 +92,8 @@ function callAccount<T>(hl: string, home: string, request: Record<string, string
   });
 }
 
+/** The code a test link carries to show the expired state. */
+export const FAKE_EXPIRED_CODE = 'expired-expired-expired';
 export const FAKE_ACCOUNT_TEAM = '54d1776b-335d-426a-a9f5-55aecc0b1ed6';
 
 export function fakeAccount(listed: () => ShellCluster[], keep: (cluster: ShellCluster) => void): AccountCommands {
@@ -91,7 +103,7 @@ export function fakeAccount(listed: () => ShellCluster[], keep: (cluster: ShellC
     provider: 'github',
     clusters: [{ id: FAKE_ACCOUNT_TEAM, owner: false, person: 'p1' }],
   };
-  return {
+  const commands: AccountCommands = {
     session: async () => ({ ok: true, account: signedIn ? account : null }),
     signIn: async () => {
       signedIn = true;
@@ -106,6 +118,22 @@ export function fakeAccount(listed: () => ShellCluster[], keep: (cluster: ShellC
       if (!existing) keep({ ...board, id, master: false });
       return { ok: true, status: !board.reachable ? 'offline' : existing ? 'already_joined' : 'ready', id };
     },
+    // The test app's links: `handline://team/<id>#name=<team>&code=<code>` with a code that is `expired` shows the expired state, any other
+    // code signs the member in as member@example.com, and a team with no code at all is `no_link`.
+    handoffLook: async (id) => {
+      const code = peekHandoff(id);
+      if (!code) return { ok: false, code: 'no_link' };
+      if (code === FAKE_EXPIRED_CODE) return { ok: false, code: 'expired' };
+      return { ok: true, email: account.email, provider: account.provider, team: 'Solar Meadow', role: 'member' };
+    },
+    handoffJoin: async (id) => {
+      const code = peekHandoff(id);
+      if (!code) return { ok: false, code: 'no_link' };
+      dropHandoff(id);
+      if (code === FAKE_EXPIRED_CODE) return { ok: false, code: 'expired' };
+      signedIn = true;
+      return commands.open(id);
+    },
     signOut: async () => {
       signedIn = false;
       return { ok: true };
@@ -113,4 +141,5 @@ export function fakeAccount(listed: () => ShellCluster[], keep: (cluster: ShellC
     waitForApproval: async () => ({ ok: false, code: 'cancelled' }),
     cancelApproval: async () => ({ ok: true }),
   };
+  return commands;
 }

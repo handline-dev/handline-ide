@@ -46,6 +46,8 @@ export async function browserSignIn(
     waitMs?: number;
     finishMs?: number;
     wait?: BrowserSignInWait;
+    /** An invite's ticket: the account page shows the team and accepts the invite as part of this sign-in. */
+    invite?: string;
   } & ({ provider: Provider } | { device: string }),
 ): Promise<BrowserSignIn> {
   const wait = o.wait ?? beginBrowserSignIn();
@@ -118,6 +120,7 @@ export async function browserSignIn(
       const back = `http://127.0.0.1:${(srv.address() as AddressInfo).port}${route}`;
       const q = new URLSearchParams({ redirect_uri: back, state, code_challenge: challenge, code_challenge_method: 'S256' });
       if ('device' in o) q.set('device', o.device);
+      if (o.invite) q.set('invite', o.invite);
       const path = 'provider' in o ? `/v1/signin/${o.provider}` : '/v1/signin';
       timer = setTimeout(() => fail(new Error('Sign-in timed out')), o.waitMs ?? WAIT_MS);
       Promise.resolve()

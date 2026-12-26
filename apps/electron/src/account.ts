@@ -1,16 +1,20 @@
 import type { ShellApi, ShellCluster } from '@handline/app-core/shared';
 import { beginBrowserSignIn, BrowserSignInCancelled, type BrowserSignIn, type BrowserSignInWait } from '#src/browser-signin.ts';
+import { dropHandoff, peekHandoff } from '#src/handoff-codes.ts';
 import type { SettingsFile } from '#src/mode.ts';
 
 export type AccountSession = Awaited<ReturnType<NonNullable<ShellApi['accountSession']>>>;
 export type AccountTeam = Awaited<ReturnType<NonNullable<ShellApi['accountOpenTeam']>>>;
 export type AccountApproval = Omit<Extract<AccountTeam, { status: 'approval' }>, 'ok' | 'status' | 'id'>;
+export type AccountHandoffLook = Awaited<ReturnType<NonNullable<ShellApi['accountHandoffLook']>>>;
 type AccountFailure = Extract<AccountSession, { ok: false }>;
 type SignOut = Awaited<ReturnType<NonNullable<ShellApi['accountSignOut']>>>;
 
 export interface AccountCommands {
   session(): Promise<AccountSession>;
-  signIn(): Promise<AccountSession>;
+  signIn(invite?: string): Promise<AccountSession>;
+  handoffLook(id: string): Promise<AccountHandoffLook>;
+  handoffJoin(id: string): Promise<AccountTeam>;
   cancelSignIn(): Promise<{ ok: true }>;
   open(id?: string): Promise<AccountTeam>;
   waitForApproval(): Promise<AccountTeam>;
@@ -22,7 +26,14 @@ interface AccountOptions {
   file: Pick<SettingsFile, 'read' | 'write'>;
   session: AccountCommands['session'];
   redeem: (code: string, verifier: string) => Promise<AccountSession>;
-  browser: (wait: BrowserSignInWait) => Promise<BrowserSignIn>;
+  browser: (wait: BrowserSignInWait, invite?: string) => Promise<BrowserSignIn>;
+  /** What `hl device app-account look` says of a sign-in code for a team: who it signs in, the team and the role. */
+  look: (
+    code: string,
+    id: string,
+  ) => Promise<{ ok: true; handoff: { email: string; provider?: string; team: string; role: string } } | AccountFailure>;
+  /** Signs in with the code (`hl device app-account signIn`, handoff). */
+  redeemHandoff: (code: string, id: string) => Promise<AccountSession>;
   open: AccountCommands['open'];
   begin?: (ask: { id: string; owner: boolean; show: (approval: AccountApproval) => void; signal: AbortSignal }) => Promise<AccountTeam>;
   signOut: AccountCommands['signOut'];
@@ -67,8 +78,34 @@ export class AppAccount implements AccountCommands {
     return result;
   }
 
-  signIn(): Promise<AccountSession> {
-    return (this.signingIn ??= this.startSignIn().finally(() => (this.signingIn = null)));
+  signIn(invite?: string): Promise<AccountSession> {
+    return (this.signingIn ??= this.startSignIn(invite).finally(() => (this.signingIn = null)));
+  }
+
+  /** Who the code the team's link brought would sign in. A code that ran out, was used, or is for another team is `expired`; nothing is spent. */
+  async handoffLook(id: string): Promise<AccountHandoffLook> {
+    const code = peekHandoff(id);
+    if (!code) return { ok: false, code: 'no_link' };
+    const answer = await this.opts.look(code, id).catch(unavailable);
+    if (answer.ok) return { ok: true, ...answer.handoff };
+    if (answer.code === 'signin_failed' || answer.code === 'no_team') {
+      dropHandoff(id);
+      return { ok: false, code: 'expired' };
+    }
+    return answer;
+  }
+
+  /** Spends the team's code to sign in, then opens the team: one sign-in for an invited person. */
+  async handoffJoin(id: string): Promise<AccountTeam> {
+    const code = peekHandoff(id);
+    if (!code) return { ok: false, code: 'no_link' };
+    const session = await this.serial(() => this.opts.redeemHandoff(code, id).catch(unavailable));
+    if (!session.ok) {
+      if (session.code === 'signin_failed') dropHandoff(id);
+      return session.code === 'signin_failed' ? { ok: false, code: 'expired' } : session;
+    }
+    dropHandoff(id);
+    return this.open(id);
   }
 
   async cancelSignIn(): Promise<{ ok: true }> {
@@ -76,7 +113,7 @@ export class AppAccount implements AccountCommands {
     return { ok: true };
   }
 
-  private async startSignIn(): Promise<AccountSession> {
+  private async startSignIn(invite?: string): Promise<AccountSession> {
     let wait: BrowserSignInWait;
     try {
       wait = beginBrowserSignIn();
@@ -84,20 +121,22 @@ export class AppAccount implements AccountCommands {
       return { ok: false, code: 'signin_failed' };
     }
     this.signInWait = wait;
-    return this.serial(() => this.signInNow(wait)).finally(() => {
+    const result = await this.serial(() => this.signInNow(wait, invite)).finally(() => {
       wait.done();
       this.signInWait = undefined;
     });
+    if (result.ok && result.joined) void this.open(result.joined); // the invite's team: the app keeps it and goes on
+    return result;
   }
 
-  private async signInNow(wait: BrowserSignInWait): Promise<AccountSession> {
+  private async signInNow(wait: BrowserSignInWait, invite?: string): Promise<AccountSession> {
     if (wait.signal.aborted) return { ok: false, code: 'cancelled' };
     const current = await this.readSession().catch(unavailable);
     if (wait.signal.aborted) return { ok: false, code: 'cancelled' };
-    if (!current.ok || current.account) return current;
+    if (!current.ok || (current.account && !invite)) return current;
     let browser: BrowserSignIn;
     try {
-      browser = await this.opts.browser(wait);
+      browser = await this.opts.browser(wait, invite);
     } catch (error) {
       return { ok: false, code: error instanceof BrowserSignInCancelled ? 'cancelled' : 'signin_failed' };
     }

@@ -2,6 +2,7 @@
 // and handline://open brings the app to the front.
 import { buildJoinLink, isTailscaleHost, parseJoinLink, parsePairLink } from '@handline/client';
 import { accountTeamLink } from '#src/account-team.ts';
+import { keepHandoff } from '#src/handoff-codes.ts';
 
 /** A pairing link, as the link page makes it: the link page is served only on a Tailscale name, so a link naming any other host came
  * from somewhere else (any web page can open a handline:// link) and is not for the app. */
@@ -39,6 +40,8 @@ export class OpenLinks {
   add(link: string): void {
     const front = link === 'handline://open' || link === 'handline://' || link === 'handline:///';
     const team = accountTeamLink(link);
+    // The code stays here: the page is sent the team and its name only.
+    if (team?.code) keepHandoff(team.id, team.code);
     const url = front
       ? null
       : team

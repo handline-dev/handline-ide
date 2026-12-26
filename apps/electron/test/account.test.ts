@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { ShellCluster } from '@handline/app-core/shared';
+import { keepHandoff, peekHandoff } from '#src/handoff-codes.ts';
 import { AppAccount, type AccountSession, type AccountTeam } from '#src/account.ts';
 import { beginBrowserSignIn, browserSignIn, BrowserSignInCancelled } from '#src/browser-signin.ts';
 import type { Settings } from '#src/mode.ts';
@@ -16,6 +17,8 @@ function app(deps: Partial<ConstructorParameters<typeof AppAccount>[0]> = {}) {
     session: async () => ({ ok: true, account: null }),
     browser: async () => ({ code: 'once', verifier: 'verifier', finish: () => {} }),
     redeem: async () => signedIn,
+    look: async () => ({ ok: true, handoff: { email: 'member@example.com', provider: 'google', team: 'Solar Meadow', role: 'member' } }),
+    redeemHandoff: async () => signedIn,
     open: async () => ({ ok: true, status: 'ready', id: TEAM }),
     signOut: async () => ({ ok: true }),
     listed: () => [],
@@ -195,6 +198,86 @@ test('Back cannot undo an approval whose join was already kept', async () => {
   finishAdopting();
   await cancelled;
   assert.deepEqual(await account.waitForApproval(), ready);
+});
+
+const CODE = 'a-one-time-code-of-enough-length';
+
+test('a team link keeps its code in the app: the page gets the team and name only, and a look spends nothing', async () => {
+  keepHandoff(TEAM, CODE);
+  const seen: string[] = [];
+  const { account } = app({
+    look: async (code, id) => {
+      seen.push(`${code} ${id}`);
+      return { ok: true, handoff: { email: 'a@example.com', provider: 'google', team: 'Solar Meadow', role: 'member' } };
+    },
+  });
+  assert.deepEqual(await account.handoffLook(TEAM), {
+    ok: true,
+    email: 'a@example.com',
+    provider: 'google',
+    team: 'Solar Meadow',
+    role: 'member',
+  });
+  assert.deepEqual(seen, [`${CODE} ${TEAM}`]);
+  assert.equal(peekHandoff(TEAM), CODE);
+});
+
+test('a team with no code is no_link, and a code the server refuses is expired and forgotten', async () => {
+  const none = app();
+  assert.deepEqual(await none.account.handoffLook('00000000-0000-4000-8000-000000000000'), { ok: false, code: 'no_link' });
+  keepHandoff(TEAM, CODE);
+  const { account } = app({ look: async () => ({ ok: false, code: 'signin_failed' }) });
+  assert.deepEqual(await account.handoffLook(TEAM), { ok: false, code: 'expired' });
+  assert.equal(peekHandoff(TEAM), null);
+  keepHandoff(TEAM, CODE);
+  const down = app({ look: async () => ({ ok: false, code: 'unavailable' }) });
+  assert.deepEqual(await down.account.handoffLook(TEAM), { ok: false, code: 'unavailable' });
+  assert.equal(peekHandoff(TEAM), CODE, 'a network failure keeps the code for another try');
+});
+
+test('Join spends the code once, signs in and opens that team; a used code is expired', async () => {
+  keepHandoff(TEAM, CODE);
+  const calls: string[] = [];
+  const { account } = app({
+    redeemHandoff: async (code, id) => {
+      calls.push(`spend ${code} ${id}`);
+      return calls.length === 1 ? signedIn : { ok: false, code: 'signin_failed' };
+    },
+    open: async (id) => {
+      calls.push(`open ${id}`);
+      return { ok: true, status: 'ready', id: id ?? TEAM };
+    },
+  });
+  assert.deepEqual(await account.handoffJoin(TEAM), { ok: true, status: 'ready', id: TEAM });
+  assert.deepEqual(calls, [`spend ${CODE} ${TEAM}`, `open ${TEAM}`]);
+  assert.equal(peekHandoff(TEAM), null);
+  assert.deepEqual(await account.handoffJoin(TEAM), { ok: false, code: 'no_link' });
+  keepHandoff(TEAM, CODE);
+  assert.deepEqual(await account.handoffJoin(TEAM), { ok: false, code: 'expired' });
+});
+
+test('a sign-in with an invite ticket goes to the browser with it, even when signed in, and opens the team the answer names', async () => {
+  const tickets: (string | undefined)[] = [];
+  const opened: (string | undefined)[] = [];
+  const { account } = app({
+    session: async () => signedIn,
+    browser: async (_wait, invite) => {
+      tickets.push(invite);
+      return { code: 'once', verifier: 'verifier', finish: () => {} };
+    },
+    redeem: async () => ({ ...signedIn, joined: TEAM }),
+    open: async (id) => {
+      opened.push(id);
+      return { ok: true, status: 'ready', id: id ?? TEAM };
+    },
+  });
+  const result = await account.signIn('a-ticket-value');
+  assert.equal(result.ok && result.joined, TEAM);
+  assert.deepEqual(tickets, ['a-ticket-value']);
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual(opened, [TEAM]);
+  assert.deepEqual((await account.signIn()).ok, true); // no ticket: an account already signed in is not sent to the browser again
+  assert.equal(tickets.length, 1);
 });
 
 test('opening with no team named prefers a team the account was invited to, else its own', async () => {

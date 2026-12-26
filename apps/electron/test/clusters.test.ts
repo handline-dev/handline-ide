@@ -113,7 +113,7 @@ function world() {
           l.state = s;
           if (s === 'open')
             l.hello = {
-              capabilities: { cluster_name: 'Blue Harbor', master: { node: 'n-master', number: 1 } },
+              capabilities: { cluster: { name: 'Blue Harbor', machines: 1 }, master: { node: 'n-master', number: 1 } },
             } as unknown as MasterLink['hello'];
           fns.forEach((f) => f(s));
         },
@@ -542,4 +542,24 @@ test('leaving a cluster joined by an invite takes the person out at its master a
   assert.deepEqual(w.links[0].calls, [['person.leave', { request_id: `leave-person-${got.id}` }]]);
   assert.deepEqual(w.membershipsLeft, [home]);
   assert.equal(fs.existsSync(home), false);
+});
+
+test('a kept full-id engine opens its original home at startup', async () => {
+  const w = world();
+  const id = '54d1776b-335d-426a-a9f5-55aecc0b1ed6';
+  const home = path.join(`${w.d.home}-clusters`, id);
+  await w.d.join(LINK, home);
+  w.d.file.write({ ...w.kept(), clusters: [{ id, name: 'Blue Harbor', port: 50101 }] });
+  await new Clusters(w.d).start();
+  assert.equal(w.engines[0]?.home, home);
+});
+
+test('a cluster whose engine failed to start carries the reason', async () => {
+  const w = world();
+  const c = new Clusters(w.d);
+  const got = await c.join({ link: LINK });
+  await settle();
+  assert.equal(c.list()[0].engineFailed, undefined);
+  Object.assign(w.engines[0], { state: 'failed', reason: 'bind: invalid argument' });
+  assert.equal(c.list().find((x) => x.id === got.id)?.engineFailed, 'bind: invalid argument');
 });

@@ -43,12 +43,19 @@ func OpenAppTeam(ctx context.Context, home string, key accountsrv.AppKey, id str
 		return "", nil
 	}
 	engines := home + "-clusters"
-	engine := filepath.Join(engines, clusterID)
+	fullEngine := filepath.Join(engines, clusterID)
+	if runningAppTeam(fullEngine) {
+		if !appTeamGrantOf(fullEngine, key.Server, clusterID, account) {
+			return "", ErrNoAppTeam
+		}
+		return clusterID, nil
+	}
+	engine := AppEngineHome(home, clusterID)
 	if runningAppTeam(engine) {
 		if !appTeamGrantOf(engine, key.Server, clusterID, account) {
 			return "", ErrNoAppTeam
 		}
-		return clusterID, nil
+		return filepath.Base(engine), nil
 	}
 	if existing := legacyAppEngine(engines, key.Server, clusterID, account); existing != "" {
 		return existing, nil
@@ -60,7 +67,13 @@ func OpenAppTeam(ctx context.Context, home string, key accountsrv.AppKey, id str
 		}
 	}
 	err = joinAppTeam(ctx, client, key, engine, cluster, device, account, show)
-	return clusterID, err
+	return filepath.Base(engine), err
+}
+
+// AppEngineHome is where the engine of an account team lives. Its name is the first 8 characters of the cluster id, as a link join's
+// engine is named: the runner's socket sits inside the home, and a unix socket path holds about 100 characters.
+func AppEngineHome(home, clusterID string) string {
+	return filepath.Join(home+"-clusters", clusterID[:8])
 }
 
 func runningAppTeam(home string) bool {

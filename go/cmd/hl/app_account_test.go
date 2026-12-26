@@ -5,13 +5,13 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
-	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
 
 	"github.com/handline/handline/go/internal/accountsrv"
 	"github.com/handline/handline/go/internal/accountsrv/accounttest"
+	"github.com/handline/handline/go/internal/hlclient"
 	"github.com/handline/handline/go/kit/joined"
 )
 
@@ -92,10 +92,10 @@ func TestAppAccountKeepsOneDeviceAcrossRetries(t *testing.T) {
 	if got := call(`{"action":"open"}`); got["code"] != "unavailable" {
 		t.Fatalf("temporarily unavailable registration: %v", got)
 	}
-	if got := call(`{"action":"open","id":"` + appTeamFixture + `"}`); got["status"] != "offline" || got["id"] != appTeamFixture {
+	if got := call(`{"action":"open","id":"` + appTeamFixture + `"}`); got["status"] != "offline" || got["id"] != appTeamFixture[:8] {
 		t.Fatalf("offline team: %v", got)
 	}
-	engine := filepath.Join(home+"-clusters", appTeamFixture)
+	engine := hlclient.AppEngineHome(home, appTeamFixture)
 	if grant, ok := accountsrv.Load(engine); !ok || grant.Device != "dev_fixture" {
 		t.Fatal("offline join lost its device grant")
 	}

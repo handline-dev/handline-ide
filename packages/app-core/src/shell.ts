@@ -119,6 +119,8 @@ export interface ShellCluster {
   token: string;
   reachable: boolean;
   master: boolean;
+  /** Why this Mac's engine for the cluster did not start; absent while it runs or has not failed. */
+  engineFailed?: string;
 }
 
 interface ShellAccount {
@@ -142,10 +144,17 @@ type AccountFailure = {
     | 'approval_refused'
     | 'approval_expired'
     | 'approval_ended'
-    | 'join_failed';
+    | 'join_failed'
+    /** The link's one-time code ran out or was used: sign in in the browser instead. */
+    | 'expired'
+    /** The app holds no sign-in code for that team (the page's link was not opened here). */
+    | 'no_link';
 };
 
-type AccountSession = { ok: true; account: ShellAccount | null } | AccountFailure;
+/** `joined` is the team an invite carried through the browser sign-in accepted. */
+type AccountSession = { ok: true; account: ShellAccount | null; joined?: string } | AccountFailure;
+/** Who a link's sign-in code would sign in and for which team, as the account server says it; nothing is spent. */
+type AccountHandoffLook = { ok: true; email: string; provider?: string; team: string; role: string } | AccountFailure;
 interface ShellAccountApproval {
   code: string;
   expiresAt: string;
@@ -400,7 +409,14 @@ export interface ShellApi {
   clusters?(): Promise<{ ok: true; clusters: ShellCluster[] } | Fail<'bad_request'>>;
   onClusters?(cb: (clusters: ShellCluster[]) => void): () => void;
   accountSession?(): Promise<AccountSession>;
-  accountSignIn?(): Promise<AccountSession>;
+  /** Signs in with the system browser. With an invite's ticket the browser also accepts that invite and the answer names `joined`, which
+   * the app then opens. */
+  accountSignIn?(invite?: string): Promise<AccountSession>;
+  /** Looks at the sign-in code the page's Open Handline link brought for this team (the app keeps it; the page never sees it): the email
+   * and team the server names, or `expired` / `no_link`. Spends nothing. */
+  accountHandoffLook?(id: string): Promise<AccountHandoffLook>;
+  /** Spends that code to sign in, then opens the team. `expired` when it ran out or was used. */
+  accountHandoffJoin?(id: string): Promise<AccountTeam>;
   /** Stops the account browser wait. The pending sign-in returns `cancelled`. */
   accountSignInCancel?(): Promise<{ ok: true } | Fail<'bad_request'>>;
   /** Opens the named team, or the account's newest membership, then its own team by default. */

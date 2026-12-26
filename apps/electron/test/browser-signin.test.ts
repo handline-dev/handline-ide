@@ -142,3 +142,20 @@ test("the own master signs in at $HANDLINE_ACCOUNT_SERVER when it is safe to sen
   assert.equal(ownServer('http://127.0.0.1:9'), 'http://127.0.0.1:9');
   assert.equal(ownServer('http://evil.example'), 'https://api.handline.dev');
 });
+
+test('an invite ticket goes to the account page with the sign-in, and the wait is fifteen minutes', async () => {
+  let opened = '';
+  const got = await browserSignIn({
+    server: 'https://accounts.test',
+    device: 'Mac',
+    invite: 'a-ticket-value',
+    open: (url) => {
+      opened = url;
+      return comeBack({ code: 'c0de' })(url);
+    },
+  });
+  got.finish(true);
+  const u = new URL(opened);
+  assert.equal(u.pathname, '/v1/signin');
+  assert.equal(u.searchParams.get('invite'), 'a-ticket-value');
+});

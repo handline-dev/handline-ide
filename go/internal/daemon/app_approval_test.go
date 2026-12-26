@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -76,13 +77,35 @@ func TestAppAccountLaterMemberOpensThroughDeviceApproval(t *testing.T) {
 	key := accountsrv.AppKey{Server: server.URL, Key: accounttest.AppKey("p2")}
 	name := hlclient.Joining{Kind: "mac", DeviceName: "First Mac"}
 	id, err := hlclient.OpenAppTeam(t.Context(), firstHome, key, "", name, engineHome, nil)
-	if err != nil || id != accounttest.AppCluster {
+	if err != nil || id != accounttest.AppCluster[:8] {
 		t.Fatalf("first member device: id=%q, err=%v", id, err)
 	}
 	if name, handle, err := team.Named(daemon.db, 2); err != nil || name != "Member" || handle != "member" {
 		t.Fatalf("member without a provider name: name=%q, handle=%q, err=%v", name, handle, err)
 	}
-	firstEngine := filepath.Join(firstHome+"-clusters", id)
+	firstEngine := hlclient.AppEngineHome(firstHome, id)
+	oldHome := t.TempDir()
+	fullEngine := filepath.Join(oldHome+"-clusters", accounttest.AppCluster)
+	grant, ok := accountsrv.Load(firstEngine)
+	if !ok {
+		t.Fatal("first engine has no account grant")
+	}
+	master, ok := joined.Of(firstEngine)
+	if !ok {
+		t.Fatal("first engine has no join")
+	}
+	if err := accountsrv.Save(fullEngine, grant); err != nil {
+		t.Fatal(err)
+	}
+	if err := joined.Keep(fullEngine, master); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := hlclient.OpenAppTeam(t.Context(), oldHome, key, accounttest.AppCluster, name, engineHome, nil); err != nil || got != accounttest.AppCluster {
+		t.Fatalf("reopen full-ID engine: id=%q, err=%v", got, err)
+	}
+	if _, err := os.Stat(hlclient.AppEngineHome(oldHome, accounttest.AppCluster)); !os.IsNotExist(err) {
+		t.Fatalf("reopen created another engine: %v", err)
+	}
 	first, ok := joined.Of(firstEngine)
 	if !ok {
 		t.Fatal("first device did not keep its grant")
@@ -90,7 +113,7 @@ func TestAppAccountLaterMemberOpensThroughDeviceApproval(t *testing.T) {
 	if err := joined.Forget(firstEngine); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := hlclient.OpenAppTeam(t.Context(), firstHome, key, id, name, engineHome, nil); err != nil {
+	if _, err := hlclient.OpenAppTeam(t.Context(), firstHome, key, accounttest.AppCluster, name, engineHome, nil); err != nil {
 		t.Fatalf("the same first device could not retry: %v", err)
 	}
 	first, ok = joined.Of(firstEngine)
@@ -104,7 +127,7 @@ func TestAppAccountLaterMemberOpensThroughDeviceApproval(t *testing.T) {
 		t.Fatalf("later member device: %v", err)
 	}
 	decideAppAccount(t, nextHome, key, engineHome, approver, approveAsk)
-	checkApprovedAppHome(t, daemon, filepath.Join(nextHome+"-clusters", id), memberGrant)
+	checkApprovedAppHome(t, daemon, hlclient.AppEngineHome(nextHome, id), memberGrant)
 }
 
 func TestAppAccountNamesTheFirstDeviceJoinWithOrWithoutAMembershipRead(t *testing.T) {
@@ -169,7 +192,7 @@ func TestAppAccountLaterMacOpensThroughMemberPhoneApproval(t *testing.T) {
 	approver := helloAs(t, daemon, phone.Token)
 	nextHome := t.TempDir()
 	key := accountsrv.AppKey{Server: server.URL, Key: accounttest.AppKey("p2")}
-	engine := filepath.Join(nextHome+"-clusters", accounttest.AppCluster)
+	engine := hlclient.AppEngineHome(nextHome, accounttest.AppCluster)
 	approval := decideAppAccount(t, nextHome, key, engineHome, approver, refuseAsk)
 	if len(approval.Approvers) != 1 || approval.Approvers[0] != (hlclient.AppApprover{Name: "Member Phone", Kind: "ios"}) {
 		t.Fatalf("the new Mac did not list the member phone as its only approver: %v", approval.Approvers)

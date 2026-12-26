@@ -162,6 +162,8 @@ function accountApi(
   ShellApi,
   | 'accountSession'
   | 'accountSignIn'
+  | 'accountHandoffLook'
+  | 'accountHandoffJoin'
   | 'accountSignInCancel'
   | 'accountOpenTeam'
   | 'accountSignOut'
@@ -171,7 +173,9 @@ function accountApi(
 > {
   return {
     accountSession: () => call(CHANNELS.account, { action: 'session' }),
-    accountSignIn: () => call(CHANNELS.account, { action: 'signIn' }),
+    accountSignIn: (invite) => call(CHANNELS.account, { action: 'signIn', invite }),
+    accountHandoffLook: (id) => call(CHANNELS.account, { action: 'handoffLook', id }),
+    accountHandoffJoin: (id) => call(CHANNELS.account, { action: 'handoffJoin', id }),
     accountSignInCancel: () => call(CHANNELS.account, { action: 'cancelSignIn' }),
     accountOpenTeam: (id) => call(CHANNELS.account, { action: 'open', id }),
     accountWaitForApproval: () => call(CHANNELS.account, { action: 'waitForApproval' }),

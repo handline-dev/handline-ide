@@ -28,6 +28,8 @@ const FAILED: Record<Failure, string> = {
   approval_expired: 'Approval expired',
   approval_ended: 'Approval ended',
   join_failed: 'The team did not open',
+  expired: 'This link expired', // copy-ok: the agreed design's expired line
+  no_link: 'The team did not open',
   bad_request: 'The team did not open',
 };
 
