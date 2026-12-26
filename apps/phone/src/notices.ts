@@ -45,7 +45,7 @@ function openWaiting(): void {
   }
   waiting = null;
   const to = screenOf(tap);
-  if (to) nav.navigate(...(to as [keyof Screens, never]));
+  if (to) (nav.navigate as (screen: keyof Screens, params?: object) => void)(to[0], to[1]);
 }
 
 /** Takes a pressed notice, whether it started the app or came while it ran; `ready` is called again when the screens are up. */

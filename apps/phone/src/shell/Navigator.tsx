@@ -25,6 +25,7 @@ import { ChangeFiles } from '#src/task/ChangeFiles.tsx';
 import { ChangesScreen } from '#src/task/ChangesScreen.tsx';
 import { FileScreen } from '#src/task/FileScreen.tsx';
 import { RunPlanScreen } from '#src/task/RunPlanScreen.tsx';
+import { AssignTo } from '#src/task/AssignTo.tsx';
 import { Task } from '#src/task/Task.tsx';
 import { useTheme } from '#src/ui/theme.ts';
 import { Viewer } from '#src/ui/Viewer.tsx';
@@ -117,6 +118,7 @@ export function Navigator({ joined, ready }: { joined: boolean; ready: () => voi
             <Stack.Screen name="Relay" component={RelaySheet} options={{ ...SHEET, sheetAllowedDetents: 'fitToContents' }} />
             <Stack.Screen name="ChangeFiles" component={ChangeFiles} options={{ ...SHEET, sheetAllowedDetents: [0.5, 1] }} />
             <Stack.Screen name="Attach" component={Attach} options={{ ...SHEET, sheetAllowedDetents: [0.2] }} />
+            <Stack.Screen name="AssignTo" component={AssignTo} options={{ ...SHEET, sheetAllowedDetents: [0.6, 1] }} />
             <Stack.Screen name="Login" component={Login} options={SHEET} />
             <Stack.Screen name="Settings" component={SettingsStack} options={{ headerShown: false, presentation: 'modal' }} />
           </>

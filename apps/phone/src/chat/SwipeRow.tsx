@@ -1,5 +1,5 @@
 import * as Haptics from 'expo-haptics';
-import { Pin, PinOff } from 'lucide-react-native';
+import { Pin, PinOff, type LucideIcon } from 'lucide-react-native';
 import { useLayoutEffect, useState, type ReactNode } from 'react';
 import { Animated, PanResponder, Pressable, StyleSheet, View } from 'react-native';
 import { useTheme } from '#src/ui/theme.ts';
@@ -48,18 +48,24 @@ class Swipe {
   });
 }
 
-/** A row that swipes left to show one orange Pin (Unpin on a pinned row) beside it; a full swipe does it at once. */
-export function SwipeRow({ pinned, onToggle, children }: { pinned: boolean; onToggle: () => void; children: ReactNode }) {
+/** A row that swipes left to show one coloured action beside it; a full swipe does it at once, a long press calls `onLongPress`. */
+export function ActionRow(p: {
+  word: string;
+  icon: LucideIcon;
+  ground: string;
+  onAct: () => void;
+  onLongPress?: () => void;
+  children: ReactNode;
+}) {
+  const { word, icon: Icon, ground, onAct, onLongPress, children } = p;
   const theme = useTheme();
   const [swipe] = useState(() => new Swipe());
   useLayoutEffect(() => {
-    swipe.use(onToggle);
+    swipe.use(onAct);
   });
-  const Icon = pinned ? PinOff : Pin;
-  const word = pinned ? 'Unpin' : 'Pin';
   return (
     <View>
-      <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={[s.under, { backgroundColor: theme.wait }]}>
+      <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={[s.under, { backgroundColor: ground }]}>
         <Pressable onPress={swipe.press} style={s.action}>
           <Icon size={20} color="#fff" />
           <Txt kind="meta" bold style={s.word}>
@@ -73,9 +79,25 @@ export function SwipeRow({ pinned, onToggle, children }: { pinned: boolean; onTo
         style={{ backgroundColor: theme.bg, transform: [{ translateX: swipe.x }] }}
         {...swipe.pan.panHandlers}
       >
-        {children}
+        {onLongPress ? (
+          <Pressable onLongPress={onLongPress} delayLongPress={400}>
+            {children}
+          </Pressable>
+        ) : (
+          children
+        )}
       </Animated.View>
     </View>
+  );
+}
+
+/** A chat row: swipes to show one orange Pin (Unpin on a pinned row). */
+export function SwipeRow({ pinned, onToggle, children }: { pinned: boolean; onToggle: () => void; children: ReactNode }) {
+  const theme = useTheme();
+  return (
+    <ActionRow word={pinned ? 'Unpin' : 'Pin'} icon={pinned ? PinOff : Pin} ground={theme.wait} onAct={onToggle}>
+      {children}
+    </ActionRow>
   );
 }
 

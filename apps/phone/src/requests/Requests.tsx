@@ -1,9 +1,9 @@
 import { useNavigation } from '@react-navigation/native';
-import { KeyRound } from 'lucide-react-native';
+import { Clock, KeyRound, Undo2 } from 'lucide-react-native';
 import Animated, { FadeIn, FadeOut, LayoutAnimationConfig, LinearTransition } from 'react-native-reanimated';
 import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 import { askerName, foldTurn, GROUP_LABEL, turnKey, waitingMark } from '@handline/app-core/requests';
-import { agoOrDate, count, findImageRefs, promptHead, previewText, YOUR_TURN } from '@handline/app-core/shared';
+import { agoOrDate, count, findImageRefs, laterWhen, promptHead, previewText, YOUR_TURN, type LaterAt } from '@handline/app-core/shared';
 import {
   agentsWait,
   showMoreDecided,
@@ -17,6 +17,8 @@ import {
 } from '@handline/app-data';
 import { useNow } from '@handline/app-react';
 import type { DeviceAsk, RequestsDecision, RequestsViewRow } from '@handline/client';
+import { ActionRow } from '#src/chat/SwipeRow.tsx';
+import { laterKeyOf, pressUntil, showLaterMenu, usePutOff } from '#src/requests/later.ts';
 import { AllAnswered } from '#src/requests/AllAnswered.tsx';
 import { MacDecidedRow, macKey, MacRow, useMacAsks } from '#src/requests/MacAsk.tsx';
 import { DecidedHeading, decidedKey, DecidedRow } from '#src/requests/Decided.tsx';
@@ -34,9 +36,12 @@ type Listed =
   | { macDecided: DeviceAsk }
   | { row: RequestsViewRow }
   | { decided: RequestsDecision }
+  | { off: RequestsViewRow; at: LaterAt }
+  | 'later'
   | 'heading';
 const keyOf = (x: Listed) => {
-  if (x === 'heading') return x;
+  if (x === 'heading' || x === 'later') return x;
+  if ('off' in x) return `later:${turnKey(x.off)}`;
   if ('group' in x) return `group:${x.group.kind}`;
   if ('mac' in x) return macKey(x.mac);
   if ('macDecided' in x) return macKey(x.macDecided);
@@ -57,6 +62,14 @@ export function Requests() {
     ...macs.settled.map((macDecided) => ({ macDecided })),
     ...r.decided.map((decided) => ({ decided })),
   ];
+  // Rows put off sit after the turn, before what was decided.
+  const first = listed.indexOf('heading');
+  listed.splice(
+    first < 0 ? listed.length : first,
+    0,
+    ...(r.later.length ? (['later'] as const) : []),
+    ...r.later.map((l) => ({ off: l.p, at: l.at })),
+  );
   return (
     <LayoutAnimationConfig skipEntering>
       <Animated.FlatList
@@ -81,6 +94,8 @@ export function Requests() {
 
 function rowOf(item: Listed) {
   if (item === 'heading') return <DecidedHeading />;
+  if (item === 'later') return <LaterHeading />;
+  if ('off' in item) return <Row p={item.off} off={item.at} />;
   if ('group' in item) return <Row p={item.group.rows[0]} group={item.group} />;
   if ('mac' in item) return <MacRow a={item.mac} />;
   if ('macDecided' in item) return <MacDecidedRow a={item.macDecided} />;
@@ -104,7 +119,18 @@ export function useRowWords(): (p: RequestsViewRow) => { title: string; line: st
   };
 }
 
-function Row({ p, group }: { p: RequestsViewRow; group?: { kind: string; rows: RequestsViewRow[] } }) {
+function LaterHeading() {
+  const theme = useTheme();
+  return (
+    <View style={[s.heading, { borderColor: theme.line }]} accessibilityRole="header">
+      <Txt kind="sub" bold>
+        Later
+      </Txt>
+    </View>
+  );
+}
+
+function Row({ p, group, off }: { p: RequestsViewRow; group?: { kind: string; rows: RequestsViewRow[] }; off?: LaterAt }) {
   const nav = useNavigation();
   const theme = useTheme();
   const nameOf = useNameOf();
@@ -115,14 +141,18 @@ function Row({ p, group }: { p: RequestsViewRow; group?: { kind: string; rows: R
   const mark = waitingMark(p);
   const asker = askerName(p, { proposal: p.proposal, nameOf });
   const who = p.proposal?.requested_by ?? p.agent;
+  const put = usePutOff();
+  const key = group ? null : laterKeyOf(p);
   const open = () => {
     if (group) nav.navigate('Group', { kind: group.kind });
     else if (p.source === 'proposal' || p.source === 'prompt' || p.task === null) nav.navigate('Item', { row: turnKey(p) });
     else nav.navigate('Task', { task: p.task });
   };
-  return (
+  const body = (
     <Pressable
       accessibilityRole="button"
+      onLongPress={key ? () => showLaterMenu({ off: !!off, put: (until) => put([key], until) }) : undefined}
+      delayLongPress={400}
       accessibilityLabel={`${mark === YOUR_TURN ? '' : `${mark}, `}${title}, ${asker}`}
       onPress={open}
       style={({ pressed }) => [s.row, { borderColor: theme.line }, pressed && { backgroundColor: theme.press }]}
@@ -143,7 +173,7 @@ function Row({ p, group }: { p: RequestsViewRow; group?: { kind: string; rows: R
               {asker}
             </Txt>
             <Txt kind="meta" tone="muted" numberOfLines={1}>
-              {` · ${agoOrDate(p.last_at, now)}`}
+              {off ? ` · until ${laterWhen(off, now.valueOf())}` : ` · ${agoOrDate(p.last_at, now)}`}
             </Txt>
           </View>
         </View>
@@ -158,6 +188,16 @@ function Row({ p, group }: { p: RequestsViewRow; group?: { kind: string; rows: R
         <RowPictures p={p} />
       </View>
     </Pressable>
+  );
+  if (!key) return body;
+  return off ? (
+    <ActionRow word="Now" icon={Undo2} ground={theme.muted} onAct={() => put([key], new Date(0).toISOString())}>
+      {body}
+    </ActionRow>
+  ) : (
+    <ActionRow word="Later" icon={Clock} ground={theme.muted} onAct={() => put([key], pressUntil())}>
+      {body}
+    </ActionRow>
   );
 }
 
@@ -228,6 +268,7 @@ const s = StyleSheet.create({
   byline: { flexShrink: 1, flexDirection: 'row' },
   shrink: { flexShrink: 1 },
   more: { paddingVertical: 16 },
+  heading: { paddingHorizontal: SIDE, paddingTop: 20, paddingBottom: 8, borderBottomWidth: StyleSheet.hairlineWidth },
   pictures: { paddingTop: 6 },
   key: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
   act: { paddingTop: 8, gap: 6 },

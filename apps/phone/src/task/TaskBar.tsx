@@ -9,6 +9,8 @@ import type { TaskDetail } from '@handline/client';
 import { Composer } from '#src/chat/Composer.tsx';
 import { SettledBar } from '#src/requests/SettledBar.tsx';
 import { unanswered } from '#src/keptAnswers.ts';
+import { AssignLine, MentionList, useReach } from '#src/task/CommentAssign.tsx';
+import { setAssignTo, useAssignTo } from '#src/task/assignTo.ts';
 import { useStoryDrafts } from '#src/task/RunPlanScreen.tsx';
 import { Button, RoundButton } from '#src/ui/Button.tsx';
 import { BoxHead, NoteBox, useWords } from '#src/ui/NoteBox.tsx';
@@ -137,7 +139,10 @@ function CommentBox(p: { t: TaskDetail; placeholder: string; above: ReactNode; a
   const me = useMe();
   const wordsOf = useWords();
   const box = `task:${t.id}`;
-  const [, setDraft] = useDraft(box);
+  const [typed, setDraft] = useDraft(box);
+  const to = useAssignTo(t.id);
+  const nameOf = useNameOf();
+  const reach = useReach(t, typed, to);
   const add = useWrite('task.comment.add', String(t.id));
   const read = useWrite('inbox.mark_read', String(t.id)); // goes after the comment
   const send = (text: string, ids: string[]) => {
@@ -145,14 +150,27 @@ function CommentBox(p: { t: TaskDetail; placeholder: string; above: ReactNode; a
     const answers = asked ? openAsks(t, me).map((r) => r.id) : [];
     const words = wordsOf(text, ids);
     // Refused, the box gets its words back; one with no answer yet is kept and goes again.
-    add.mutateAsync({ task: t.id, text: words }).catch((e: unknown) => {
-      if (!unanswered(e)) setDraft((d) => d || text);
+    const handed = to;
+    setAssignTo(t.id, null);
+    add.mutateAsync({ task: t.id, text: words, ...(handed ? { owner: handed } : {}) }).catch((e: unknown) => {
+      if (!unanswered(e)) {
+        setDraft((d) => d || text);
+        if (handed) setAssignTo(t.id, handed);
+      }
     });
     if (answers.length) read.mutate({ ids: answers });
     Keyboard.dismiss(); // the thread shows the new line, not the keyboard
     sent();
   };
-  return <Composer box={box} placeholder={placeholder} above={above} autoFocus={autoFocus} onSend={send} />;
+  const lines = (
+    <>
+      <MentionList t={t} text={typed} setText={setDraft} />
+      {above}
+      <AssignLine t={t} to={to} reach={reach} />
+    </>
+  );
+  const hint = to ? `Comment and assign to ${nameOf(to)}` : placeholder;
+  return <Composer box={box} placeholder={hint} above={lines} autoFocus={autoFocus} onSend={send} />;
 }
 
 const s = StyleSheet.create({

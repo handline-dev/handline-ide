@@ -22,6 +22,7 @@ import { ChangeRow, changeKey, useChangeItems, type ChangeItem } from '#src/task
 import { Ask, TaskTitle } from '#src/task/Ask.tsx';
 import { FoldRow } from '#src/task/FoldRow.tsx';
 import { State } from '#src/task/State.tsx';
+import { TaskMenu } from '#src/task/TaskMenu.tsx';
 import { TaskBar } from '#src/task/TaskBar.tsx';
 import { threadOf, type Asked, type ThreadItem } from '#src/task/thread.ts';
 import { Face } from '#src/ui/Face.tsx';
@@ -161,8 +162,9 @@ function useHeader(t: TaskDetail, asked: Asked | null, past: boolean) {
   useLayoutEffect(() => {
     nav.setOptions({
       headerTitle: () => (past ? <BarTitle title={title} who={who} /> : null),
+      headerRight: () => <TaskMenu t={t} />,
     }); // the stack's options, not typed by the list of screens
-  }, [nav, who, title, past]);
+  }, [nav, who, title, past, t]);
 }
 
 function BarTitle({ title, who }: { title: string; who: string | null }) {
