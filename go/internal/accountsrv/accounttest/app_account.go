@@ -1,6 +1,8 @@
 package accounttest
 
 import (
+	"crypto/rand"
+	"encoding/hex"
 	"encoding/json"
 	"net/http"
 	"strings"
@@ -98,5 +100,65 @@ func (s *Server) registerAppDevice(w http.ResponseWriter, r *http.Request) {
 	reply(w, 200, map[string]any{
 		"account": account, "cluster": AppCluster,
 		"device": map[string]any{"id": device.ID, "key": device.Key, "person": device.Person, "owner": false},
+	})
+}
+
+// Handoff is what a code minted by MintHandoff stands for.
+type Handoff struct {
+	Email, Provider, Team, Role string
+	spent                       bool
+}
+
+// MintHandoff makes a one-time invite-page code for the app sign-in of email into the team AppCluster, as the site does after a join.
+func (s *Server) MintHandoff(email, provider, team, role string) string {
+	raw := make([]byte, 32)
+	_, _ = rand.Read(raw)
+	code := hex.EncodeToString(raw)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.handoffs == nil {
+		s.handoffs = map[string]*Handoff{}
+	}
+	s.handoffs[code] = &Handoff{Email: email, Provider: provider, Team: team, Role: role}
+	return code
+}
+
+type handoffRequest struct {
+	Code    string `json:"code"`
+	Cluster string `json:"cluster"`
+}
+
+func (s *Server) handoffLook(w http.ResponseWriter, r *http.Request) {
+	var request handoffRequest
+	_ = json.NewDecoder(r.Body).Decode(&request)
+	s.mu.Lock()
+	h, ok := s.handoffs[request.Code]
+	valid := ok && !h.spent && request.Cluster == AppCluster
+	s.mu.Unlock()
+	if !valid {
+		reply(w, 400, map[string]any{"error": "invalid_grant"})
+		return
+	}
+	reply(w, 200, map[string]any{"email": h.Email, "provider": h.Provider, "team": h.Team, "role": h.Role})
+}
+
+// spendHandoff answers an app token request that carries a handoff code: once, for its team.
+func (s *Server) spendHandoff(w http.ResponseWriter, code, cluster string) {
+	s.mu.Lock()
+	h, ok := s.handoffs[code]
+	valid := ok && !h.spent && cluster == AppCluster
+	if valid {
+		h.spent = true
+	}
+	s.mu.Unlock()
+	if !valid {
+		reply(w, 400, map[string]any{"error": "invalid_grant"})
+		return
+	}
+	reply(w, 200, map[string]any{
+		"account":     map[string]any{"id": "account-handoff", "email": h.Email, "provider": h.Provider, "github": nil, "author": nil, "default_author": map[string]any{"name": h.Email, "email": h.Email}},
+		"clusters":    []map[string]any{{"id": AppCluster, "owner": false, "person": "handoff"}},
+		"account_key": AppKey("handoff"),
+		"joined":      AppCluster,
 	})
 }

@@ -16,6 +16,7 @@ import (
 
 type appAccountRequest struct {
 	Action, Server, Code, Verifier, ID string
+	Handoff                            string
 	Name, Email                        string
 	UseOwnHome                         bool
 }
@@ -72,6 +73,8 @@ func runAppAccount(home string, req appAccountRequest) map[string]any {
 		}
 		account, err := client.SetAuthor(key.Key, accountsrv.CommitAuthor{Name: strings.TrimSpace(req.Name), Email: strings.TrimSpace(req.Email)})
 		return appSessionAnswer(account, err)
+	case "look":
+		return appHandoffLook(req)
 	case "signIn":
 		return appAccountSignIn(home, req)
 	case "signOut":
@@ -116,14 +119,40 @@ func openAppAccount(ctx context.Context, home string, req appAccountRequest, sho
 }
 
 func appAccountSignIn(home string, req appAccountRequest) map[string]any {
-	if accountsrv.Check(req.Server) != nil || req.Code == "" || req.Verifier == "" {
+	if accountsrv.Check(req.Server) != nil {
 		return map[string]any{"ok": false, "code": "bad_request"}
 	}
-	account, key, err := accountsrv.New(req.Server).FinishAppSignIn(req.Code, req.Verifier)
+	var account accountsrv.AppAccount
+	var key accountsrv.AppKey
+	var err error
+	switch {
+	case req.Handoff != "" && req.ID != "" && req.Code == "" && req.Verifier == "":
+		account, key, err = accountsrv.New(req.Server).FinishAppHandoff(req.Handoff, req.ID)
+	case req.Code != "" && req.Verifier != "" && req.Handoff == "":
+		account, key, err = accountsrv.New(req.Server).FinishAppSignIn(req.Code, req.Verifier)
+	default:
+		return map[string]any{"ok": false, "code": "bad_request"}
+	}
 	if err != nil {
 		return appSessionAnswer(account, err)
 	}
 	return appSessionAnswer(account, accountsrv.SaveAppKey(home, key))
+}
+
+// appHandoffLook answers who a handoff code signs in and for which team, without spending it.
+func appHandoffLook(req appAccountRequest) map[string]any {
+	if accountsrv.Check(req.Server) != nil || req.Handoff == "" || req.ID == "" {
+		return map[string]any{"ok": false, "code": "bad_request"}
+	}
+	got, err := accountsrv.New(req.Server).LookHandoff(req.Handoff, req.ID)
+	if err != nil {
+		return appAccountFailure(err)
+	}
+	handoff := map[string]any{"email": got.Email, "provider": accountsrv.KnownProvider(got.Provider), "team": got.Team, "role": got.Role}
+	if got.Inviter != "" {
+		handoff["inviter"] = got.Inviter
+	}
+	return map[string]any{"ok": true, "handoff": handoff}
 }
 
 func appSessionAnswer(account accountsrv.AppAccount, err error) map[string]any {
@@ -136,7 +165,11 @@ func appSessionAnswer(account accountsrv.AppAccount, err error) map[string]any {
 			"clusters": account.Clusters, "github": account.Account.GitHub, "author": account.Account.Author,
 			"defaultAuthor": account.Account.DefaultAuthor}
 	}
-	return map[string]any{"ok": true, "account": visible}
+	answer := map[string]any{"ok": true, "account": visible}
+	if account.Joined != "" {
+		answer["joined"] = account.Joined
+	}
+	return answer
 }
 
 func appAccountFailure(err error) map[string]any {

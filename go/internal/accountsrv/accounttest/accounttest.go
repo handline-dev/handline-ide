@@ -44,13 +44,14 @@ type Server struct {
 	RefusePush atomic.Pointer[func(push map[string]any) (int, string)]
 	srv        *httptest.Server
 
-	mu      sync.Mutex
-	next    int
-	devices map[string]*Device // by id
-	tickets map[string]bool
-	invites map[string]string // person invite ticket -> person key
-	members map[string]member // person key -> accepted membership
-	pushes  []map[string]any
+	mu       sync.Mutex
+	next     int
+	devices  map[string]*Device // by id
+	tickets  map[string]bool
+	invites  map[string]string // person invite ticket -> person key
+	members  map[string]member // person key -> accepted membership
+	pushes   []map[string]any
+	handoffs map[string]*Handoff // invite-page code -> what it stands for
 }
 
 type member struct {
@@ -83,9 +84,13 @@ func Start() *Server {
 		reply(w, 200, map[string]any{"device_code": "dc", "user_code": "TESTCODE", "verification_uri": s.URL + "/device",
 			"verification_uri_complete": s.URL + "/device?code=TESTCODE", "expires_in": 900, "interval": 1})
 	})
+	mux.HandleFunc("POST /v1/signin/handoff/look", s.handoffLook)
 	mux.HandleFunc("POST /v1/signin/token", func(w http.ResponseWriter, r *http.Request) {
 		var b struct {
-			Device struct {
+			Handoff string `json:"handoff"`
+			App     bool   `json:"app"`
+			Cluster string `json:"cluster"`
+			Device  struct {
 				Kind   string `json:"kind"`
 				EncPub string `json:"enc_pub"`
 			} `json:"device"`
@@ -94,7 +99,11 @@ func Start() *Server {
 			Verifier string `json:"code_verifier"`
 		}
 		_ = json.NewDecoder(r.Body).Decode(&b) // a body it cannot read leaves the fields empty
-		if b.Code != "" && b.Verifier == "" {  // a loopback code is redeemed only with its PKCE verifier
+		if b.App && b.Handoff != "" {
+			s.spendHandoff(w, b.Handoff, b.Cluster)
+			return
+		}
+		if b.Code != "" && b.Verifier == "" { // a loopback code is redeemed only with its PKCE verifier
 			reply(w, 400, map[string]any{"error": "invalid_grant"})
 			return
 		}
@@ -154,20 +163,7 @@ func Start() *Server {
 		s.mu.Unlock()
 		reply(w, 201, map[string]any{"ticket": t, "expires_at": time.Now().Add(15 * time.Minute).Unix()})
 	}))
-	mux.HandleFunc("POST /v1/push", s.auth(ownerOnly, func(w http.ResponseWriter, r *http.Request, _ *Device) {
-		var p map[string]any
-		_ = json.NewDecoder(r.Body).Decode(&p) // a body it cannot read leaves the fields empty
-		s.mu.Lock()
-		s.pushes = append(s.pushes, p)
-		s.mu.Unlock()
-		if f := s.RefusePush.Load(); f != nil {
-			if status, code := (*f)(p); status != 0 {
-				reply(w, status, map[string]any{"error": code})
-				return
-			}
-		}
-		w.WriteHeader(204)
-	}))
+	mux.HandleFunc("POST /v1/push", s.auth(ownerOnly, s.push))
 	s.people(mux)
 	mux.HandleFunc("POST /v1/tickets/redeem", func(w http.ResponseWriter, r *http.Request) {
 		var b struct {
@@ -190,6 +186,21 @@ func Start() *Server {
 	s.srv = httptest.NewServer(s.withFailure(mux))
 	s.URL = s.srv.URL
 	return s
+}
+
+func (s *Server) push(w http.ResponseWriter, r *http.Request, _ *Device) {
+	var p map[string]any
+	_ = json.NewDecoder(r.Body).Decode(&p) // a body it cannot read leaves the fields empty
+	s.mu.Lock()
+	s.pushes = append(s.pushes, p)
+	s.mu.Unlock()
+	if f := s.RefusePush.Load(); f != nil {
+		if status, code := (*f)(p); status != 0 {
+			reply(w, status, map[string]any{"error": code})
+			return
+		}
+	}
+	w.WriteHeader(204)
 }
 
 func (s *Server) relayToken(w http.ResponseWriter, r *http.Request, d *Device) {

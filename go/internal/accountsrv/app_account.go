@@ -41,6 +41,8 @@ type AppAccount struct {
 		DefaultAuthor CommitAuthor  `json:"default_author"`
 	} `json:"account"`
 	Clusters []AppCluster `json:"clusters"`
+	// Joined is the team an invite ticket carried through the sign-in accepted; "" when none did.
+	Joined string `json:"joined,omitempty"`
 }
 
 // ProfileName fits a provider's profile name into the cluster's single-line display name.
@@ -78,12 +80,11 @@ func ForgetAppKey(home string) error {
 	return protected.New(home).Delete(NS, appKeyName)
 }
 
-func (c *Client) FinishAppSignIn(code, verifier string) (AppAccount, AppKey, error) {
+func (c *Client) finishApp(body map[string]any) (AppAccount, AppKey, error) {
 	var out struct {
 		AppAccount
 		Key string `json:"account_key"`
 	}
-	body := map[string]any{"code": code, "code_verifier": verifier, "app": true}
 	if err := c.call("POST", "/v1/signin/token", "", body, &out); err != nil {
 		return AppAccount{}, AppKey{}, err
 	}
@@ -92,6 +93,36 @@ func (c *Client) FinishAppSignIn(code, verifier string) (AppAccount, AppKey, err
 	}
 	out.preferMemberships()
 	return out.AppAccount, AppKey{Server: c.Base, Key: out.Key}, nil
+}
+
+// Handoff is what an invite page's one-time code stands for, read without spending it.
+type Handoff struct {
+	Email    string `json:"email"`
+	Provider string `json:"provider"`
+	Team     string `json:"team"`
+	Role     string `json:"role"`
+	Inviter  string `json:"inviter,omitempty"`
+}
+
+// LookHandoff reads who a handoff code signs in and for which team. The code is not spent.
+func (c *Client) LookHandoff(code, cluster string) (Handoff, error) {
+	var out Handoff
+	if err := c.call("POST", "/v1/signin/handoff/look", "", map[string]any{"code": code, "cluster": cluster}, &out); err != nil {
+		return Handoff{}, err
+	}
+	if out.Email == "" {
+		return Handoff{}, errors.New("account server: incomplete handoff")
+	}
+	return out, nil
+}
+
+// FinishAppHandoff spends a handoff code from the invite page for the app sign-in, as FinishAppSignIn does for a loopback code.
+func (c *Client) FinishAppHandoff(code, cluster string) (AppAccount, AppKey, error) {
+	return c.finishApp(map[string]any{"app": true, "handoff": code, "cluster": cluster})
+}
+
+func (c *Client) FinishAppSignIn(code, verifier string) (AppAccount, AppKey, error) {
+	return c.finishApp(map[string]any{"code": code, "code_verifier": verifier, "app": true})
 }
 
 func (c *Client) AppAccount(key string) (AppAccount, error) {
