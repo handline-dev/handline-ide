@@ -13,6 +13,7 @@ import {
 } from '@handline/app-core/shared';
 import { useAttachmentUrl, usePreloadOriginal } from '@handline/app-data';
 import { ChevronLeft, ChevronRight, Copy, Download, PenLine, SendHorizontal, Undo2, X } from 'lucide-react';
+import { SendTarget } from '#src/viewer/SendTarget.tsx';
 import { Button } from '#src/ui/Button.tsx';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -37,6 +38,7 @@ export function ImageViewer({
   onMarked,
   doneLabel = 'Add to message',
   sendBare = false,
+  sendTo,
   seed,
   from = 0,
   pen: penAtOpen = false,
@@ -45,10 +47,12 @@ export function ImageViewer({
   start?: number;
   onClose: () => void;
   /** Takes the marked pictures on Done (Cmd+Enter too); without it the viewer only shows. */
-  onMarked?: (marked: MarkedPicture[]) => void;
+  onMarked?: (marked: MarkedPicture[], to?: string) => void;
   doneLabel?: string;
   /** The done button shows with no mark too, and hands the pictures over as they are (a screenshot sent to the chat). */
   sendBare?: boolean;
+  /** The agent a sent picture goes to: the button names it and a chevron picks another, whom `onMarked` gets as `to`. */
+  sendTo?: string;
   /** Marks a picture already carries, to change: a seeded picture comes back on Done even with none left. */
   seed?: (Mark[] | undefined)[];
   /** Marks before these pictures in the message: the numbers continue from them. */
@@ -95,6 +99,7 @@ export function ImageViewer({
   // A picture goes as it is once it is here, and not over a mark still waiting for its words.
   const canFinish = changed || (sendBare && !!ready[at] && marks.marks.every((m) => m.text.trim()));
   const finishing = useRef(false);
+  const [picked, setPicked] = useState<string | null>(null);
 
   useEffect(() => {
     if (image.current) images.current[at] = image.current;
@@ -117,7 +122,7 @@ export function ImageViewer({
         const source = img && (await bake(img, [], 0));
         if (source) out.push({ picture: p, index: i, marks: [], source });
       }
-    onMarked?.(out);
+    onMarked?.(out, sendTo && (picked ?? sendTo));
     onClose();
   };
   const done = async () => {
@@ -258,16 +263,20 @@ export function ImageViewer({
                 {count(kept, 'comment')}
               </span>
             )}
-            <Button
-              variant="primary"
-              icon={<SendHorizontal />}
-              title={`${doneLabel} (⌘Enter)`}
-              disabled={!canFinish}
-              onClick={() => void done()}
-              className="h-8"
-            >
-              {doneLabel}
-            </Button>
+            {sendTo ? (
+              <SendTarget agent={sendTo} target={picked ?? sendTo} onTarget={setPicked} disabled={!canFinish} onSend={() => void done()} />
+            ) : (
+              <Button
+                variant="primary"
+                icon={<SendHorizontal />}
+                title={`${doneLabel} (⌘Enter)`}
+                disabled={!canFinish}
+                onClick={() => void done()}
+                className="h-8"
+              >
+                {doneLabel}
+              </Button>
+            )}
           </span>
         )}
       </div>

@@ -21,6 +21,7 @@ export function Popover({
   trigger,
   side = 'bottom',
   align = 'start',
+  over = false,
   open,
   onOpenChange,
   corner,
@@ -29,6 +30,8 @@ export function Popover({
   trigger: ReactElement;
   side?: Side;
   align?: Align;
+  /** Opens above a full-screen layer (the picture viewer), not under it. */
+  over?: boolean;
   /** Held by the caller, to close it from inside (a choice made). */
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
@@ -50,7 +53,7 @@ export function Popover({
           collisionPadding={8}
           // In the corner it never flips: at page zoom the bar ends a fraction of a pixel past the window, which would flip it to the left.
           collisionAvoidance={corner ? { side: 'none', align: 'shift', fallbackAxisSide: 'none' } : undefined}
-          className="z-50"
+          className={over ? 'z-60' : 'z-50'}
         >
           <P.Popup className={`${floatingSurface} text-sm`}>
             <div className={`p-3 ${corner ? 'max-h-(--available-height) overflow-y-auto' : ''}`}>{children}</div>

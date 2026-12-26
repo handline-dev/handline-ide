@@ -15,6 +15,8 @@ export function NamePicker({
   note,
   own,
   placeholder = 'Find someone',
+  side,
+  over,
   onPick,
 }: {
   trigger: ReactElement;
@@ -25,6 +27,8 @@ export function NamePicker({
   note?: (name: string) => string | undefined;
   own?: (name: string) => boolean;
   placeholder?: string;
+  side?: 'top' | 'bottom';
+  over?: boolean;
   onPick: (name: string) => void;
 }) {
   const [shown, setShown] = useState(false);
@@ -56,7 +60,7 @@ export function NamePicker({
     }
   };
   return (
-    <Popover open={shown} onOpenChange={toggleOpen} trigger={trigger}>
+    <Popover side={side} over={over} open={shown} onOpenChange={toggleOpen} trigger={trigger}>
       <div className="flex flex-col gap-1" style={{ width: 'max(16rem, calc(var(--anchor-width) - 1.5rem))' }}>
         {/* eslint-disable-next-line kept/use-kept -- a search box starts empty each time it opens */}
         <Input autoFocus placeholder={placeholder} value={find} onChange={filterNames} onKeyDown={chooseOnKey} />
