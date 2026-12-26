@@ -1,12 +1,11 @@
 // A login a device misses, the same everywhere it is asked for: the account (a menu when several would do) and Log in, Add account when
 // the person has none of that tool, and Cancel while one runs. Over the chat's message box it is a card.
-import { toolName, useLoginNeed, useWrite, type LoginNeed } from '@handline/app-data';
+import { useLoginNeed, useWrite, type LoginNeed } from '@handline/app-data';
 import type { Account } from '@handline/client';
 import { ChevronDown, KeyRound, Plus } from 'lucide-react';
 import { useState } from 'react';
 import { useLost } from '#src/connection/lost.ts';
 import { Button } from '#src/ui/Button.tsx';
-import { Spinner } from '#src/ui/Loading.tsx';
 import { Menu, MenuItem } from '#src/ui/Menu.tsx';
 import { ToolLogo } from '#src/ui/ToolLogo.tsx';
 import { useLoginWindow } from '#src/usage/LoginSteps.tsx';
@@ -90,27 +89,6 @@ export function LoginActions({ need, spread, connect }: { need: LoginNeed; sprea
       >
         {connect ? 'Connect' : need.accounts.length ? 'Log in' : 'Add account'}
       </Button>
-    </div>
-  );
-}
-
-/** Over the message box while a missing login of the person's own is what keeps the agent from starting, in the chat and in Town alike. */
-export function LoginCard({ need, agent }: { need: LoginNeed; agent: string }) {
-  const { title: logging, running, failed } = useLoginNeed(need);
-  const title = running ? logging : `${agent} needs your ${toolName(need.vendor)} account`;
-  const said = (
-    <div role="status" className="flex min-w-0 flex-1 gap-2.5">
-      <span className="grid h-lh w-4 shrink-0 place-items-center">{running ? <Spinner /> : <KeyRound size={14} />}</span>
-      <span className="flex min-w-0 flex-col gap-0.5 break-words">
-        <span className="font-medium">{title}</span>
-        {failed && <span className="text-danger">{failed}</span>}
-      </span>
-    </div>
-  );
-  return (
-    <div className={`mb-2 flex rounded-lg border border-border p-3 text-sm ${running ? 'items-center gap-3' : 'flex-col gap-2.5'}`}>
-      {said}
-      <LoginActions need={need} spread connect />
     </div>
   );
 }

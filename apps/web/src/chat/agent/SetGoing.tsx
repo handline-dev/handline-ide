@@ -30,6 +30,14 @@ export function useSetGoing(agent: string): Going | null {
   return go ? { go, account: spare?.name ?? null, room: spare?.room ?? null } : null;
 }
 
+/** The accounts a waiting agent could switch to, the one with the most room first (the rows a switch menu shows). */
+export function useSwitchRows(agent: string) {
+  const a = useAgents().data?.agents.find((x) => x.key === agent);
+  const there = useAccountsThere(agent, a?.account_switch?.from);
+  const offer = a?.needs_you?.kind === 'switch_offer' ? a.needs_you : null;
+  return a?.account_switch ? roomRows(there, a.account_switch.from, offer?.account) : [];
+}
+
 /** `terminal`: what opens the agent's terminal where this button is. A refusal is a toast: the card may be gone by the answer. */
 export function SetGoingButton({
   agent,

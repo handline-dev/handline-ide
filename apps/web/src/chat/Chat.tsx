@@ -27,7 +27,7 @@ import { write } from '#src/persist/kv.ts';
 import { useContext, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type ReactNode, type Ref } from 'react';
 import { ContextRing } from '#src/chat/agent/ContextRing.tsx';
 import { COMPACTING_WORDS, useCompacting, useCompactNow } from '#src/chat/agent/compaction.ts';
-import { PendingMove, SwitchWait, useSwitchLock } from '#src/chat/agent/AccountSwitch.tsx';
+import { useSwitchLock } from '#src/chat/agent/AccountSwitch.tsx';
 import type { Command } from '#src/chat/Suggest.tsx';
 import { PaneFocused, useOpenTab } from '#src/layout/openTab.tsx';
 import { restarting } from '#src/layout/agentList.ts';
@@ -36,8 +36,7 @@ import { AgentSettingsButton } from '#src/chat/agent/AgentSettingsButton.tsx';
 import { StatusLine } from '#src/chat/agent/StatusLine.tsx';
 import { StartLine } from '#src/chat/agent/StartLine.tsx';
 import { FootSlot } from '#src/chat/agent/FootSlot.tsx';
-import { HeldCard } from '#src/chat/agent/HeldCard.tsx';
-import { PauseCard } from '#src/chat/PauseCard.tsx';
+import { AgentBar } from '#src/chat/agent/AgentBar.tsx';
 import { useWebTabBeside } from '#src/chat/WebBeside.tsx';
 import { PromptCard } from '#src/chat/PromptCard.tsx';
 import { AnsweringLine, useOutOfView } from '#src/chat/AnsweringLine.tsx';
@@ -52,9 +51,6 @@ import { CornerDownRight, FoldVertical, Monitor, Square, SquareTerminal, X } fro
 import { ChatSkeleton } from '#src/chat/ChatSkeleton.tsx';
 import { Opening } from '#src/chat/Opening.tsx';
 import { Composer } from '#src/chat/Composer.tsx';
-import { ConnectStrip } from '#src/chat/ConnectStrip.tsx';
-import { SeatWait } from '#src/chat/agent/SeatWait.tsx';
-import { LoginCard } from '#src/usage/LoginNeed.tsx';
 import { AlongsideStrip, useAlongside } from '#src/chat/agent/AlongsideStrip.tsx';
 import { MarkReply } from '#src/chat/MessageImages.tsx';
 import { useChatScroll } from '#src/chat/useChatScroll.ts';
@@ -173,18 +169,11 @@ export function Chat({ agent }: { agent: string }) {
           loading
         )}
         <Page>
-          <SwitchWait agent={agent} />
           {row?.seat_wait && row.seat_wait !== 'no_account' ? (
-            <SeatWait agent={row} wait={row.seat_wait} />
+            <AgentBar agent={agent} />
           ) : (
             <>
               <FootSlot agent={agent} turnRunning={running && !turnRow} />
-              {row?.needs_login &&
-                (row.needs_login.accounts.length ? (
-                  <LoginCard need={row.needs_login} agent={tagOf(agent)} />
-                ) : (
-                  <ConnectStrip agent={agent} name={row.name} need={row.needs_login} />
-                ))}
               <div {...{ [TYPED]: '' }} className="contents">
                 <Composer
                   agent={agent}
@@ -268,7 +257,6 @@ function Stream({
   const [opened, setOpened] = useState(false);
   const shownLines = lines.earlier && !opened ? { ...lines, rows: rows.slice(lines.earlier.from) } : lines;
   const view = useAgents().data?.agents.find((a) => a.key === agent);
-  const heldOff = view?.held_on != null && view.held_on.silent_since !== null;
   // A compaction, a move or a restart under way takes the turn's row; a message sent meanwhile waits for the new session.
   const compacting = useCompacting(agent);
   const switching = useSwitchLock(agent);
@@ -394,10 +382,6 @@ function Stream({
             />
             <MacAskLine agent={agent} />
             <WindowCard agent={agent} />
-            {/* A move kept for the turn's end takes the foot's place: the move or the dots, never both. */}
-            {!!view?.pending_move && <PendingMove agent={agent} />}
-            {!view?.pending_move && heldOff && <HeldCard agent={agent} />}
-            <PauseCard agent={agent} />
           </Page>
         </div>
       </div>

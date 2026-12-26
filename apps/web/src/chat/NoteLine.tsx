@@ -14,6 +14,7 @@ export function NoteLine({
   time,
   details,
   quiet = false,
+  oneLine = false,
 }: {
   mark: ReactNode;
   title: ReactNode;
@@ -23,6 +24,8 @@ export function NoteLine({
   /** The modal Details opens: its title, what the daemon printed, and the one thing to do (the line's button in its filled look). */
   details?: { title: string; raw: string; action?: ReactNode } | null;
   quiet?: boolean;
+  /** The time and Details follow the title on its own line, with a dot between. */
+  oneLine?: boolean;
 }) {
   const showDetails = (d: NonNullable<typeof details>) =>
     void openModal((close) => (
@@ -55,23 +58,31 @@ export function NoteLine({
       <div className="flex min-w-0 items-center gap-2">
         <span className="grid size-4 shrink-0 place-items-center">{mark}</span>
         <span className={quiet ? '' : 'font-medium'}>{title}</span>
-        {time && <span className="text-xs text-muted">{time}</span>}
+        {time && <span className="text-xs text-muted">{oneLine ? `· ${time}` : time}</span>}
+        {oneLine && details && (
+          <>
+            <span aria-hidden className="text-xs text-muted">
+              ·
+            </span>
+            <DetailsButton onClick={() => showDetails(details)} />
+          </>
+        )}
       </div>
       {words && <span className="ml-6 min-w-0 text-muted [overflow-wrap:anywhere]">{words}</span>}
-      {(action || details) && (
+      {(action || (details && !oneLine)) && (
         <div className="ml-6 flex items-center gap-3">
           {action}
-          {details && (
-            <button
-              type="button"
-              onClick={() => showDetails(details)}
-              className="cursor-pointer rounded-sm text-xs text-muted hover:text-fg"
-            >
-              Details ›
-            </button>
-          )}
+          {details && !oneLine && <DetailsButton onClick={() => showDetails(details)} />}
         </div>
       )}
     </div>
+  );
+}
+
+function DetailsButton({ onClick }: { onClick: () => void }) {
+  return (
+    <button type="button" onClick={onClick} className="cursor-pointer rounded-sm text-xs text-muted hover:text-fg">
+      Details ›
+    </button>
   );
 }

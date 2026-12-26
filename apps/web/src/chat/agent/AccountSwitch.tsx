@@ -1,12 +1,10 @@
 import { SessionLine } from '#src/chat/SessionLine.tsx';
 import { Ring } from '#src/ui/Ring.tsx';
-import { Refs } from '#src/ui/refs.tsx';
-import { VERBS } from '@handline/app-core/chat';
-import { clockTime, clockOrDay } from '@handline/app-core/shared';
-import { labelSwitch, moveSteps, roomRows, stepWaited, switchWords, waitLine, type RoomRow } from '@handline/app-core/usage';
-import { useAccounts, useAccountsThere, useAgents, useVerbRun, useWrite } from '@handline/app-data';
+import { clockOrDay } from '@handline/app-core/shared';
+import { labelSwitch, moveSteps, stepWaited, switchWords, type RoomRow } from '@handline/app-core/usage';
+import { useAgents, useWrite } from '@handline/app-data';
 import type { TranscriptItem } from '@handline/client';
-import { ArrowLeftRight, ArrowRight, ArrowRightLeft, Check, ChevronDown, Clock, TriangleAlert } from 'lucide-react';
+import { ArrowLeftRight, ArrowRight, Check, ChevronDown } from 'lucide-react';
 import { Spinner } from '#src/ui/Loading.tsx';
 import { useNow } from '@handline/app-react';
 import { useRef } from 'react';
@@ -15,7 +13,6 @@ import { ModalFrame, openModal } from '#src/ui/modal.tsx';
 import { Button } from '#src/ui/Button.tsx';
 import { Menu, MenuItem } from '#src/ui/Menu.tsx';
 import { uuid } from '#src/ui/uuid.ts';
-import { openSettings } from '#src/settings/open.ts';
 import { AccountName, useAccountLabel } from '#src/usage/AccountName.tsx';
 
 const useSwitch = (agent: string) => useAgents().data?.agents.find((a) => a.key === agent);
@@ -59,51 +56,6 @@ export function MoveSteps({ agent }: { agent: string }) {
         </button>
       )}
     </span>
-  );
-}
-
-/** While the agent waits at its limit: one line with the wait and the account with the most room to switch to now, the others in its
- * menu by the room left in their tighter window; with no other account, the wait, the account's name opening its settings. */
-export function SwitchWait({ agent }: { agent: string }) {
-  const label = useAccountLabel();
-  const a = useSwitch(agent);
-  const accounts = useAccountsThere(agent, a?.account_switch?.from);
-  const switchNow = useWrite('agent.switch_now', agent);
-  const now = useNow();
-  const s = a?.account_switch;
-  if (s?.phase !== 'waiting') return null;
-  const offer = a?.needs_you?.kind === 'switch_offer' ? a.needs_you : null;
-  const rows = roomRows(accounts, s.from, offer?.account);
-  const go = (account: string) => switchNow.mutate({ agent, account, request_id: uuid() });
-  const best = rows.find((r) => !r.current);
-  const wait = waitLine(label(s.from), s.until, now);
-  const until = s.until ? `${label(s.from)} resets at ${clockTime(s.until)}` : undefined;
-  return (
-    <div className="mb-2 flex min-w-0 flex-col gap-2 text-sm">
-      {!best && (
-        <div role="status" className="flex min-h-7 min-w-0 items-center gap-2 px-1 text-muted" title={until}>
-          <Clock size={14} className="shrink-0 text-warning-text" />
-          <span className="min-w-0 truncate">
-            <button
-              type="button"
-              onClick={() => openSettings({ section: 'accounts', account: s.from })}
-              className="text-accent hover:underline"
-            >
-              {label(s.from)}
-            </button>
-            {s.until ? ` at its limit · resets ${clockTime(s.until)}` : ' at its limit'}
-          </span>
-        </div>
-      )}
-      {/* The wait is not the end: whenever another account is there, the line offers it. */}
-      {best && (
-        <div role="status" className="flex min-w-0 items-center gap-2 px-1" title={offer?.text ?? until}>
-          <Clock size={14} className="shrink-0 text-warning-text" />
-          <span className="min-w-0 flex-1 truncate text-muted">{offer?.title ?? wait}</span>
-          <SwitchPick rows={rows} pending={switchNow.isPending} go={go} />
-        </div>
-      )}
-    </div>
   );
 }
 
@@ -168,49 +120,6 @@ export function SwitchPick({ rows, pending, go }: { rows: RoomRow[]; pending: bo
   );
 }
 
-/** A person's move waiting to run, in the turn's row at the chat's foot: to which account and when, with Move now and Cancel while it
- * waits for the turn to end; once Move now stopped the turn, that it waits for the handoff note. */
-export function PendingMove({ agent }: { agent: string }) {
-  const label = useAccountLabel();
-  const m = useSwitch(agent)?.pending_move;
-  const now = useWrite('agent.move_now', agent);
-  const cancel = useWrite('agent.move_cancel', agent);
-  if (!m) return null;
-  const stopping = m.phase === 'stopping';
-  const busy = now.isPending || cancel.isPending;
-  const link = 'shrink-0 rounded px-1 hover:bg-hover disabled:opacity-50';
-  return (
-    <div role="status" className="flex h-5 min-w-0 items-center gap-2 text-xs text-muted">
-      <ArrowRightLeft size={12} className="shrink-0" />
-      <span className="min-w-0 truncate">
-        {stopping ? `Switching to account ${label(m.to)}…` : `Moves to ${label(m.to)} after this turn`}
-      </span>
-      {!stopping && (
-        <>
-          <button
-            type="button"
-            className={`${link} font-medium text-accent`}
-            disabled={busy}
-            aria-busy={now.isPending || undefined}
-            onClick={() => now.mutate({ agent, account: m.to, request_id: uuid() })}
-          >
-            Move now
-          </button>
-          <button
-            type="button"
-            className={`${link} text-fg`}
-            disabled={busy}
-            aria-busy={cancel.isPending || undefined}
-            onClick={() => cancel.mutate({ agent, request_id: uuid() })}
-          >
-            Cancel
-          </button>
-        </>
-      )}
-    </div>
-  );
-}
-
 /** The handoff note of the session a move started: the first such session before the next move. */
 export function moveNoteAfter(rows: readonly ({ item: TranscriptItem } | object)[], i: number): string | null | undefined {
   for (let j = i + 1; j < rows.length; j++) {
@@ -222,24 +131,19 @@ export function moveNoteAfter(rows: readonly ({ item: TranscriptItem } | object)
   return undefined;
 }
 
-/** A move in the chat: the account it landed on (and that it began without a handoff note when so), or a kept move that could not run. */
+/** A move in the chat: the account it landed on (and that it began without a handoff note when so); one that could not run is the bar's. */
 export function MoveLine({
-  agent,
   at,
   moved,
-  failed,
   note,
 }: {
-  agent: string;
   at: string;
   moved?: TranscriptItem['account_moved'];
-  failed?: TranscriptItem['move_failed'];
   /** The handoff note the session after the move started from: null when none was written, undefined when not loaded. */
   note?: string | null;
 }) {
   const label = useAccountLabel();
-  // A move that did not run is something to see to: a card, as the chat's other holds are; a move that ran is a line between rules.
-  if (!moved) return <MoveFailed agent={agent} at={at} failed={failed} />;
+  if (!moved) return null;
   const m = moved;
   const open = () =>
     void openModal((close) => (
@@ -271,33 +175,4 @@ export function MoveLine({
 function moveNote(m: NonNullable<TranscriptItem['account_moved']>): string {
   if (m.resumed) return ' · conversation kept';
   return m.note_written ? '' : ' · no handoff note';
-}
-
-/** A kept move that could not run, as a card that does not end there: the account with the most room to move to now, the others in its menu. */
-function MoveFailed({ agent, at, failed }: { agent: string; at: string; failed?: TranscriptItem['move_failed'] }) {
-  const a = useSwitch(agent);
-  const accounts = useAccounts().data?.accounts ?? [];
-  const label = useAccountLabel();
-  const run = useVerbRun(agent);
-  // At rest the agent has no account to tell its tool by; the one it did not move to has the same.
-  const tool = accounts.find((x) => x.name === failed?.to)?.vendor;
-  const there = useAccountsThere(agent, a?.account);
-  const rows = roomRows(tool ? there.filter((x) => x.vendor === tool) : there, a?.account ?? '');
-  const go = (account: string) => run(VERBS.move, account);
-  return (
-    <div role="status" title={clockTime(at)} className="my-3 flex items-start gap-2 rounded-lg bg-warning/10 px-3 py-2 text-sm">
-      <TriangleAlert size={16} className="mt-0.5 shrink-0 text-warning-text" />
-      <div className="flex min-w-0 flex-1 flex-col gap-2">
-        <div>
-          <div className="font-medium">{`Did not move to ${failed?.to ? label(failed.to) : ''}`}</div>
-          {failed?.reason && (
-            <div className="text-muted">
-              <Refs text={failed.reason} />
-            </div>
-          )}
-        </div>
-        <SwitchPick rows={rows} pending={false} go={go} />
-      </div>
-    </div>
-  );
 }

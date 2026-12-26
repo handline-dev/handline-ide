@@ -11,6 +11,7 @@ import { BangCard } from '#src/chat/BangCard.tsx';
 import { AgentNote } from '#src/chat/AgentNote.tsx';
 import { CompactionLine } from '#src/chat/CompactionLine.tsx';
 import { MoveLine } from '#src/chat/agent/AccountSwitch.tsx';
+import { StoppedLine } from '#src/chat/agent/StoppedLine.tsx';
 import { ToolMoveLine } from '#src/chat/agent/ToolMoveLine.tsx';
 import { Actions, CopyButton } from '#src/chat/MessageActions.tsx';
 import { useReadingOf } from '#src/chat/voice/Listen.tsx';
@@ -78,10 +79,18 @@ export function ChatLine({
         <CompactionLine at={e.at} {...e.item.session} />
       </motion.div>
     );
-  if (e.kind === 'item' && (e.item.account_moved || e.item.move_failed))
+  // A move that did not run is the bar over the message box, not a line here.
+  if (e.kind === 'item' && e.item.move_failed && !e.item.account_moved) return null;
+  if (e.kind === 'item' && e.item.stopped)
     return (
       <motion.div data-id={key} {...fade}>
-        <MoveLine agent={agent} at={e.at} moved={e.item.account_moved} failed={e.item.move_failed} note={moveNote} />
+        <StoppedLine agent={agent} stopped={e.item.stopped} />
+      </motion.div>
+    );
+  if (e.kind === 'item' && e.item.account_moved)
+    return (
+      <motion.div data-id={key} {...fade}>
+        <MoveLine at={e.at} moved={e.item.account_moved} note={moveNote} />
       </motion.div>
     );
   if (e.kind === 'item' && e.item.tool_moved)
