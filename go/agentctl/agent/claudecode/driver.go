@@ -199,7 +199,7 @@ func (Driver) LaunchArgv(exe string, o agent.LaunchArgs) []string {
 	for _, p := range o.NoWriteDirs {
 		deny = append(deny, "Edit(/"+strings.TrimRight(p, "/")+"/**)")
 	}
-	var allow []string
+	allow := append([]string{}, boardCommandRules...)
 	for _, p := range o.ReadAllow {
 		p = strings.TrimRight(p, "/")
 		allow = append(allow, "Read(/"+p+")", "Read(/"+p+"/**)") // a file outside the worktree asks, unless a rule allows it
@@ -259,4 +259,15 @@ func CacheEnv(dir string) [][2]string {
 		env[i] = [2]string{kv[0], dir + "/" + kv[1]}
 	}
 	return env
+}
+
+// boardCommandRules let every agent's board-only hl commands run without a classifier request. Each is a narrow prefix: never
+// Bash(hl:*), because hl use heavy -- <cmd> runs any command, and a compound command (a && b) still goes to the classifier.
+var boardCommandRules = []string{
+	"Bash(hl task comment:*)",
+	"Bash(hl task done:*)",
+	"Bash(hl task new:*)",
+	"Bash(hl say:*)",
+	"Bash(hl progress:*)",
+	"Bash(hl propose run:*)",
 }

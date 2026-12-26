@@ -215,7 +215,7 @@ func TestAnOldPermissionHookTimeoutIsPutRight(t *testing.T) {
 // A path the session may read is allowed as itself, for a granted file, and with everything under it, for a folder.
 func TestReadAllowAllowsThePathAndWhatIsUnderIt(t *testing.T) {
 	argv := (Driver{}).LaunchArgv("/bin/claude", agent.LaunchArgs{Effort: "high", Disallowed: "Task", ReadAllow: []string{"/h/attachments/", "/etc/hosts"}})
-	want := `"allow":["Read(//h/attachments)","Read(//h/attachments/**)","Read(//etc/hosts)","Read(//etc/hosts/**)"]`
+	want := `"Read(//h/attachments)","Read(//h/attachments/**)","Read(//etc/hosts)","Read(//etc/hosts/**)"]`
 	if s := argv[len(argv)-1]; !strings.Contains(strings.ReplaceAll(s, " ", ""), want) {
 		t.Fatalf("%s\nwant %s", s, want)
 	}
@@ -246,8 +246,24 @@ func TestLandPushAllowsOnlyTheExactPushCommand(t *testing.T) {
 // The founder's always-allowed rules start the session allowed.
 func TestAlwaysAllowedRulesAreInTheAllowList(t *testing.T) {
 	argv := (Driver{}).LaunchArgv("/bin/claude", agent.LaunchArgs{Effort: "high", Disallowed: "Task", AlwaysAllow: []string{"Bash(npm test)"}})
-	if s := argv[len(argv)-1]; !strings.Contains(s, `"allow": ["Bash(npm test)"]`) && !strings.Contains(s, `"allow":["Bash(npm test)"]`) {
+	if s := argv[len(argv)-1]; !strings.Contains(s, `"Bash(npm test)"`) {
 		t.Fatalf("%s", s)
+	}
+}
+
+// Every agent's board-only hl commands start allowed, each as a narrow prefix, and never the whole of hl.
+func TestBoardCommandsAreAllowedAsNarrowPrefixes(t *testing.T) {
+	argv := (Driver{}).LaunchArgv("/bin/claude", agent.LaunchArgs{Effort: "high", Disallowed: "Task"})
+	s := argv[len(argv)-1]
+	for _, rule := range []string{"hl task comment", "hl task done", "hl task new", "hl say", "hl progress", "hl propose run"} {
+		if !strings.Contains(s, `"Bash(`+rule+`:*)"`) {
+			t.Fatalf("%s is not allowed: %s", rule, s)
+		}
+	}
+	for _, rule := range []string{"Bash(hl:*)", "Bash(hl *)", "hl task handoff", "hl use"} {
+		if strings.Contains(s, rule) {
+			t.Fatalf("%s is allowed: %s", rule, s)
+		}
 	}
 }
 

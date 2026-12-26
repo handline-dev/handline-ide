@@ -25,7 +25,7 @@
     "high",
     "--no-chrome",
     "--settings",
-    "{\"sandbox\": {\"enabled\": true}, \"permissions\": {\"deny\": [\"Bash(go clean:*)\"]}}"
+    "{\"sandbox\": {\"enabled\": true}, \"permissions\": {\"allow\": [\"Bash(hl task comment:*)\", \"Bash(hl task done:*)\", \"Bash(hl task new:*)\", \"Bash(hl say:*)\", \"Bash(hl progress:*)\", \"Bash(hl propose run:*)\"], \"deny\": [\"Bash(go clean:*)\"]}}"
    ]
   },
   {
@@ -45,7 +45,7 @@
     "--append-system-prompt",
     "You are a.one.\nBe brief: é",
     "--settings",
-    "{\"sandbox\": {\"enabled\": true}, \"permissions\": {\"deny\": [\"Bash(go clean:*)\"]}, \"availableModels\": [\"haiku\", \"sonnet\", \"opus\"]}"
+    "{\"sandbox\": {\"enabled\": true}, \"permissions\": {\"allow\": [\"Bash(hl task comment:*)\", \"Bash(hl task done:*)\", \"Bash(hl task new:*)\", \"Bash(hl say:*)\", \"Bash(hl progress:*)\", \"Bash(hl propose run:*)\"], \"deny\": [\"Bash(go clean:*)\"]}, \"availableModels\": [\"haiku\", \"sonnet\", \"opus\"]}"
    ]
   },
   {
@@ -66,7 +66,7 @@
     "/m.json",
     "--strict-mcp-config",
     "--settings",
-    "{\"sandbox\": {\"enabled\": true}, \"permissions\": {\"deny\": [\"Bash(go clean:*)\"]}}"
+    "{\"sandbox\": {\"enabled\": true}, \"permissions\": {\"allow\": [\"Bash(hl task comment:*)\", \"Bash(hl task done:*)\", \"Bash(hl task new:*)\", \"Bash(hl say:*)\", \"Bash(hl progress:*)\", \"Bash(hl propose run:*)\"], \"deny\": [\"Bash(go clean:*)\"]}}"
    ]
   },
   {
@@ -87,7 +87,7 @@
     "high",
     "--no-chrome",
     "--settings",
-    "{\"autoMemoryDirectory\": \"/h/agents/a/memory\", \"sandbox\": {\"filesystem\": {\"denyRead\": [\"/h/tokens/\", \"/h/keys\"], \"denyWrite\": [\"/h/db.sqlite\"]}, \"enabled\": true}, \"permissions\": {\"deny\": [\"Bash(go clean:*)\", \"Read(//h/tokens/**)\", \"Read(//h/keys/**)\", \"Edit(//h/db.sqlite)\"]}}"
+    "{\"autoMemoryDirectory\": \"/h/agents/a/memory\", \"sandbox\": {\"filesystem\": {\"denyRead\": [\"/h/tokens/\", \"/h/keys\"], \"denyWrite\": [\"/h/db.sqlite\"]}, \"enabled\": true}, \"permissions\": {\"allow\": [\"Bash(hl task comment:*)\", \"Bash(hl task done:*)\", \"Bash(hl task new:*)\", \"Bash(hl say:*)\", \"Bash(hl progress:*)\", \"Bash(hl propose run:*)\"], \"deny\": [\"Bash(go clean:*)\", \"Read(//h/tokens/**)\", \"Read(//h/keys/**)\", \"Edit(//h/db.sqlite)\"]}}"
    ]
   },
   {
@@ -101,7 +101,7 @@
     "high",
     "--no-chrome",
     "--settings",
-    "{\"sandbox\": {\"enabled\": false}, \"permissions\": {\"deny\": [\"Bash(go clean:*)\"]}}"
+    "{\"sandbox\": {\"enabled\": false}, \"permissions\": {\"allow\": [\"Bash(hl task comment:*)\", \"Bash(hl task done:*)\", \"Bash(hl task new:*)\", \"Bash(hl say:*)\", \"Bash(hl progress:*)\", \"Bash(hl propose run:*)\"], \"deny\": [\"Bash(go clean:*)\"]}}"
    ]
   },
   {
@@ -118,7 +118,7 @@
     "high",
     "--no-chrome",
     "--settings",
-    "{\"sandbox\": {\"filesystem\": {\"denyRead\": [\"/x\"]}, \"enabled\": false}, \"permissions\": {\"deny\": [\"Bash(go clean:*)\", \"Read(//x/**)\"]}}"
+    "{\"sandbox\": {\"filesystem\": {\"denyRead\": [\"/x\"]}, \"enabled\": false}, \"permissions\": {\"allow\": [\"Bash(hl task comment:*)\", \"Bash(hl task done:*)\", \"Bash(hl task new:*)\", \"Bash(hl say:*)\", \"Bash(hl progress:*)\", \"Bash(hl propose run:*)\"], \"deny\": [\"Bash(go clean:*)\", \"Read(//x/**)\"]}}"
    ]
   },
   {
@@ -135,7 +135,7 @@
     "high",
     "--no-chrome",
     "--settings",
-    "{\"sandbox\": {\"enabled\": true}, \"permissions\": {\"deny\": [\"Bash(go clean:*)\"]}, \"autoMode\": {\"environment\": [\"$defaults\", \"Source control: github.com/acme\", \"\\\"quoted\\\"\"]}}"
+    "{\"sandbox\": {\"enabled\": true}, \"permissions\": {\"allow\": [\"Bash(hl task comment:*)\", \"Bash(hl task done:*)\", \"Bash(hl task new:*)\", \"Bash(hl say:*)\", \"Bash(hl progress:*)\", \"Bash(hl propose run:*)\"], \"deny\": [\"Bash(go clean:*)\"]}, \"autoMode\": {\"environment\": [\"$defaults\", \"Source control: github.com/acme\", \"\\\"quoted\\\"\"]}}"
    ]
   },
   {
@@ -151,7 +151,7 @@
     "high",
     "--no-chrome",
     "--settings",
-    "{\"sandbox\": {\"enabled\": true}, \"permissions\": {\"deny\": [\"Bash(go clean:*)\"]}}"
+    "{\"sandbox\": {\"enabled\": true}, \"permissions\": {\"allow\": [\"Bash(hl task comment:*)\", \"Bash(hl task done:*)\", \"Bash(hl task new:*)\", \"Bash(hl say:*)\", \"Bash(hl progress:*)\", \"Bash(hl propose run:*)\"], \"deny\": [\"Bash(go clean:*)\"]}}"
    ]
   },
   {
@@ -172,7 +172,7 @@
     "high",
     "--no-chrome",
     "--settings",
-    "{\"sandbox\": {\"filesystem\": {\"allowWrite\": [\"/r/.git\", \"/h/caches/a\"]}, \"network\": {\"allowedDomains\": [\"registry.npmjs.org\", \"expo.dev\"]}, \"enabled\": true}, \"env\": {\"GOCACHE\": \"/h/caches/a/go-build\", \"GOMODCACHE\": \"/h/caches/a/go-mod\", \"GOPATH\": \"/h/caches/a/go-path\", \"npm_config_cache\": \"/h/caches/a/npm\", \"npm_config_store_dir\": \"/h/caches/a/pnpm-store\", \"npm_config_cache_dir\": \"/h/caches/a/pnpm-cache\", \"npm_config_state_dir\": \"/h/caches/a/pnpm-state\", \"YARN_GLOBAL_FOLDER\": \"/h/caches/a/yarn\", \"BUN_INSTALL_CACHE_DIR\": \"/h/caches/a/bun\", \"DENO_DIR\": \"/h/caches/a/deno\", \"PIP_CACHE_DIR\": \"/h/caches/a/pip\", \"UV_CACHE_DIR\": \"/h/caches/a/uv\", \"POETRY_CACHE_DIR\": \"/h/caches/a/poetry\", \"CARGO_HOME\": \"/h/caches/a/cargo\", \"BUNDLE_USER_CACHE\": \"/h/caches/a/bundle\", \"COMPOSER_CACHE_DIR\": \"/h/caches/a/composer\", \"GRADLE_USER_HOME\": \"/h/caches/a/gradle\", \"NUGET_PACKAGES\": \"/h/caches/a/nuget\", \"PUB_CACHE\": \"/h/caches/a/pub\"}, \"permissions\": {\"deny\": [\"Bash(go clean:*)\"]}}"
+    "{\"sandbox\": {\"filesystem\": {\"allowWrite\": [\"/r/.git\", \"/h/caches/a\"]}, \"network\": {\"allowedDomains\": [\"registry.npmjs.org\", \"expo.dev\"]}, \"enabled\": true}, \"env\": {\"GOCACHE\": \"/h/caches/a/go-build\", \"GOMODCACHE\": \"/h/caches/a/go-mod\", \"GOPATH\": \"/h/caches/a/go-path\", \"npm_config_cache\": \"/h/caches/a/npm\", \"npm_config_store_dir\": \"/h/caches/a/pnpm-store\", \"npm_config_cache_dir\": \"/h/caches/a/pnpm-cache\", \"npm_config_state_dir\": \"/h/caches/a/pnpm-state\", \"YARN_GLOBAL_FOLDER\": \"/h/caches/a/yarn\", \"BUN_INSTALL_CACHE_DIR\": \"/h/caches/a/bun\", \"DENO_DIR\": \"/h/caches/a/deno\", \"PIP_CACHE_DIR\": \"/h/caches/a/pip\", \"UV_CACHE_DIR\": \"/h/caches/a/uv\", \"POETRY_CACHE_DIR\": \"/h/caches/a/poetry\", \"CARGO_HOME\": \"/h/caches/a/cargo\", \"BUNDLE_USER_CACHE\": \"/h/caches/a/bundle\", \"COMPOSER_CACHE_DIR\": \"/h/caches/a/composer\", \"GRADLE_USER_HOME\": \"/h/caches/a/gradle\", \"NUGET_PACKAGES\": \"/h/caches/a/nuget\", \"PUB_CACHE\": \"/h/caches/a/pub\"}, \"permissions\": {\"allow\": [\"Bash(hl task comment:*)\", \"Bash(hl task done:*)\", \"Bash(hl task new:*)\", \"Bash(hl say:*)\", \"Bash(hl progress:*)\", \"Bash(hl propose run:*)\"], \"deny\": [\"Bash(go clean:*)\"]}}"
    ]
   },
   {
@@ -191,7 +191,7 @@
     "high",
     "--no-chrome",
     "--settings",
-    "{\"sandbox\": {\"filesystem\": {\"allowWrite\": [\"/h/caches/a\"]}, \"enabled\": true, \"enableWeakerNetworkIsolation\": true, \"excludedCommands\": [\"pnpm install\", \"pnpm install --frozen-lockfile\"]}, \"env\": {\"GOCACHE\": \"/h/caches/a/go-build\", \"GOMODCACHE\": \"/h/caches/a/go-mod\", \"GOPATH\": \"/h/caches/a/go-path\", \"npm_config_cache\": \"/h/caches/a/npm\", \"npm_config_store_dir\": \"/h/caches/a/pnpm-store\", \"npm_config_cache_dir\": \"/h/caches/a/pnpm-cache\", \"npm_config_state_dir\": \"/h/caches/a/pnpm-state\", \"YARN_GLOBAL_FOLDER\": \"/h/caches/a/yarn\", \"BUN_INSTALL_CACHE_DIR\": \"/h/caches/a/bun\", \"DENO_DIR\": \"/h/caches/a/deno\", \"PIP_CACHE_DIR\": \"/h/caches/a/pip\", \"UV_CACHE_DIR\": \"/h/caches/a/uv\", \"POETRY_CACHE_DIR\": \"/h/caches/a/poetry\", \"CARGO_HOME\": \"/h/caches/a/cargo\", \"BUNDLE_USER_CACHE\": \"/h/caches/a/bundle\", \"COMPOSER_CACHE_DIR\": \"/h/caches/a/composer\", \"GRADLE_USER_HOME\": \"/h/caches/a/gradle\", \"NUGET_PACKAGES\": \"/h/caches/a/nuget\", \"PUB_CACHE\": \"/h/caches/a/pub\"}, \"permissions\": {\"deny\": [\"Bash(go clean:*)\"]}}"
+    "{\"sandbox\": {\"filesystem\": {\"allowWrite\": [\"/h/caches/a\"]}, \"enabled\": true, \"enableWeakerNetworkIsolation\": true, \"excludedCommands\": [\"pnpm install\", \"pnpm install --frozen-lockfile\"]}, \"env\": {\"GOCACHE\": \"/h/caches/a/go-build\", \"GOMODCACHE\": \"/h/caches/a/go-mod\", \"GOPATH\": \"/h/caches/a/go-path\", \"npm_config_cache\": \"/h/caches/a/npm\", \"npm_config_store_dir\": \"/h/caches/a/pnpm-store\", \"npm_config_cache_dir\": \"/h/caches/a/pnpm-cache\", \"npm_config_state_dir\": \"/h/caches/a/pnpm-state\", \"YARN_GLOBAL_FOLDER\": \"/h/caches/a/yarn\", \"BUN_INSTALL_CACHE_DIR\": \"/h/caches/a/bun\", \"DENO_DIR\": \"/h/caches/a/deno\", \"PIP_CACHE_DIR\": \"/h/caches/a/pip\", \"UV_CACHE_DIR\": \"/h/caches/a/uv\", \"POETRY_CACHE_DIR\": \"/h/caches/a/poetry\", \"CARGO_HOME\": \"/h/caches/a/cargo\", \"BUNDLE_USER_CACHE\": \"/h/caches/a/bundle\", \"COMPOSER_CACHE_DIR\": \"/h/caches/a/composer\", \"GRADLE_USER_HOME\": \"/h/caches/a/gradle\", \"NUGET_PACKAGES\": \"/h/caches/a/nuget\", \"PUB_CACHE\": \"/h/caches/a/pub\"}, \"permissions\": {\"allow\": [\"Bash(hl task comment:*)\", \"Bash(hl task done:*)\", \"Bash(hl task new:*)\", \"Bash(hl say:*)\", \"Bash(hl progress:*)\", \"Bash(hl propose run:*)\"], \"deny\": [\"Bash(go clean:*)\"]}}"
    ]
   },
   {
@@ -213,7 +213,7 @@
     "high",
     "--no-chrome",
     "--settings",
-    "{\"sandbox\": {\"filesystem\": {\"denyRead\": [\"/k\"], \"allowWrite\": [\"/r/.git\"]}, \"network\": {\"allowedDomains\": [\"sum.golang.org\"]}, \"enabled\": true}, \"permissions\": {\"deny\": [\"Bash(go clean:*)\", \"Read(//k/**)\"]}}"
+    "{\"sandbox\": {\"filesystem\": {\"denyRead\": [\"/k\"], \"allowWrite\": [\"/r/.git\"]}, \"network\": {\"allowedDomains\": [\"sum.golang.org\"]}, \"enabled\": true}, \"permissions\": {\"allow\": [\"Bash(hl task comment:*)\", \"Bash(hl task done:*)\", \"Bash(hl task new:*)\", \"Bash(hl say:*)\", \"Bash(hl progress:*)\", \"Bash(hl propose run:*)\"], \"deny\": [\"Bash(go clean:*)\", \"Read(//k/**)\"]}}"
    ]
   },
   {
@@ -244,7 +244,7 @@
     "--append-system-prompt",
     "p",
     "--settings",
-    "{\"autoMemoryDirectory\": \"/m\", \"sandbox\": {\"filesystem\": {\"denyRead\": [\"/a/\"], \"denyWrite\": [\"/b\"]}, \"enabled\": false}, \"permissions\": {\"deny\": [\"Bash(go clean:*)\", \"Read(//a/**)\", \"Edit(//b)\"]}, \"autoMode\": {\"environment\": [\"$defaults\", \"t\"]}, \"availableModels\": [\"haiku\", \"sonnet\"]}"
+    "{\"autoMemoryDirectory\": \"/m\", \"sandbox\": {\"filesystem\": {\"denyRead\": [\"/a/\"], \"denyWrite\": [\"/b\"]}, \"enabled\": false}, \"permissions\": {\"allow\": [\"Bash(hl task comment:*)\", \"Bash(hl task done:*)\", \"Bash(hl task new:*)\", \"Bash(hl say:*)\", \"Bash(hl progress:*)\", \"Bash(hl propose run:*)\"], \"deny\": [\"Bash(go clean:*)\", \"Read(//a/**)\", \"Edit(//b)\"]}, \"autoMode\": {\"environment\": [\"$defaults\", \"t\"]}, \"availableModels\": [\"haiku\", \"sonnet\"]}"
    ]
   }
  ],
