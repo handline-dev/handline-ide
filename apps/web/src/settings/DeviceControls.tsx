@@ -7,6 +7,7 @@ import { isPaired, type DeviceRow, type State } from '#src/settings/data/devices
 import { Toggle } from '#src/ui/Toggle.tsx';
 import { confirmAt } from '#src/ui/confirmAt.tsx';
 import { confirm, prompt } from '#src/ui/modal.tsx';
+import { countOne, newTally, toastSettledSummary } from '#src/ui/settledSummary.ts';
 import { toast } from '#src/ui/toast.tsx';
 import { failedLine, toastFailed } from '#src/ui/toastFailed.ts';
 
@@ -118,7 +119,9 @@ export function OnSwitch({
 /** Runs `write` on each row in turn, past any that fail, then says in one toast how many failed and why the first did. */
 export async function eachOf(rows: DeviceRow[], write: (r: DeviceRow) => Promise<unknown>, what: string) {
   const failed: unknown[] = [];
-  for (const r of rows) await write(r).catch((e: unknown) => failed.push(e));
+  const tally = newTally();
+  for (const r of rows) await countOne(tally, () => write(r)).catch((e: unknown) => failed.push(e));
+  if (rows.length > 1) toastSettledSummary(tally, what);
   if (!failed.length) return;
   // All failed: the caller says why where it was asked (the confirm, or a toast).
   if (failed.length === rows.length) throw failed[0];

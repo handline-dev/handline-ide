@@ -2,7 +2,7 @@
 // with its node (node.status: On or Off, online, what stops it).
 import { useSetOne } from '#src/settings/data/setOne.ts';
 import type { Device, Node, SettingValue } from '@handline/client';
-import { useAgents, usePending, useRead, useWrite, why } from '@handline/app-data';
+import { useAgents, usePending, useRead, isSettled, useWrite, why } from '@handline/app-data';
 import { passesByItself } from '@handline/app-core/devices';
 import { useHello, useThisDevice } from '@handline/app-react';
 import { useCluster } from '#src/connection/clusters.tsx';
@@ -203,7 +203,7 @@ const said = async <T>(call: () => Promise<T>): Promise<void> => {
   try {
     await call();
   } catch (e) {
-    throw why(e);
+    throw isSettled(e) ? e : why(e); // an end that already holds keeps its shape, so a bulk press can count it
   }
 };
 

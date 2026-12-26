@@ -10,7 +10,7 @@ import { qk, reads, type Key, type NOT_QUERIES, type ReadMethod } from '#src/rea
 import { AT_ONCE, NOT_FOR_STRUCTURED, type NOT_FROM_UI, type PAIRING } from '#src/write-lists.ts';
 import { writes } from '#src/writes.ts';
 import { holdReads, refetchFree, reread } from '#src/reread.ts';
-import { isRefused } from '#src/errors.ts';
+import { isRefused, isSettled } from '#src/errors.ts';
 import { olderCall, tellOlder } from '#src/older.ts';
 import { writeKey, type WriteCtx, type WriteSpec } from '#src/write-spec.ts';
 
@@ -75,7 +75,8 @@ export function useWrite<M extends WriteMethod>(method: M, target?: string, opts
       if (!handled) restore(qc, mine?.snapshot ?? []);
       const side = olderCall(e, store.client.hello);
       if (side) tellOlder({ side, client: store.client, what: spec.label });
-      else if (!opts.inline && !spec.asks?.(e, ctx(mine?.row))) {
+      // A press whose end already holds is a result the pressing screen says in its own place, not a failure.
+      else if (!opts.inline && !isSettled(e) && !spec.asks?.(e, ctx(mine?.row))) {
         // A refusal says the same again, so Try again is for a failure that may pass (a lost reply, a busy daemon), or a write that
         // has its own way to send again; a write that is part of a longer action has none.
         const offer = !spec.noRetry && (spec.again || !isRefused(e));

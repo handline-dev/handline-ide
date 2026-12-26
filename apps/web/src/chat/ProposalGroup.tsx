@@ -1,12 +1,13 @@
 // One settings change asked of several agents (groupSameChange): a row per agent with its old and new value, a box to leave it out,
 // and one Deny all and one Allow for the boxes still ticked.
 import { changeRows } from '@handline/app-core/requests';
-import { grantOf, sentence, classify, isSettled, useNameOf, usePending, useWrite } from '@handline/app-data';
+import { grantOf, sentence, classify, useNameOf, usePending, useWrite } from '@handline/app-data';
 import type { Proposal } from '@handline/client';
 import { ArrowRight, Check } from 'lucide-react';
 import { useState } from 'react';
 import { useLost } from '#src/connection/lost.ts';
 import { Button } from '#src/ui/Button.tsx';
+import { countOne, newTally, toastSettledSummary } from '#src/ui/settledSummary.ts';
 import { toast } from '#src/ui/toast.tsx';
 
 export function GroupRows({ group, left, toggle }: { group: Proposal[]; left: Set<number>; toggle: (id: number) => void }) {
@@ -48,15 +49,17 @@ export function GroupAnswers({ group, left }: { group: Proposal[]; left: Set<num
   const picked = group.filter((p) => !left.has(p.id));
   // All at once, so each is out from the press.
   const answer = (approve: boolean) => {
-    for (const p of approve ? picked : group)
-      decide
-        .mutateAsync(
+    const tally = newTally();
+    const asked = (approve ? picked : group).map((p) =>
+      countOne(tally, () =>
+        decide.mutateAsync(
           approve ? { proposal: p.id, decision: 'approve', subject: p.subject, ...grantOf(p) } : { proposal: p.id, decision: 'reject' },
-        )
-        .catch((e: unknown) => {
-          if (isSettled(e)) return; // its card shows how it ended
-          toast(`Couldn't answer ${nameOf(p.agent)}: ${sentence(classify(e)) || 'try again'}`, { tone: 'warning' });
-        });
+        ),
+      ).catch((e: unknown) => {
+        toast(`Couldn't answer ${nameOf(p.agent)}: ${sentence(classify(e)) || 'try again'}`, { tone: 'warning' });
+      }),
+    );
+    void Promise.all(asked).then(() => toastSettledSummary(tally, approve ? 'allowed' : 'denied'));
   };
   return (
     <>

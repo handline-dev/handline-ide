@@ -1,6 +1,6 @@
 // What a right-click on a row of Requests offers, and what can be done to several picked rows at once: put off, give back, allow or deny.
 import { bulkNames, bulkOf, laterKey, pickGroup, pickRange, type Picked } from '@handline/app-core/requests';
-import { grantOf, unlessSettled, useAnyUnread, useCardOnlyIds, useNameOf, usePending, useProposals, useWrite } from '@handline/app-data';
+import { grantOf, useAnyUnread, useCardOnlyIds, useNameOf, usePending, useProposals, useWrite } from '@handline/app-data';
 import type { PendingRequest, RequestsViewRow } from '@handline/client';
 import { Check, Clock, MessageSquare, Undo2, X } from 'lucide-react';
 import { createContext, useContext, useEffect, useRef, useState, type ComponentProps, type ReactNode } from 'react';
@@ -12,6 +12,7 @@ import { useKept } from '@handline/app-react';
 import { sayRefusal } from '#src/ui/refusal.tsx';
 import { Button } from '#src/ui/Button.tsx';
 import { ContextMenu, Menu, MenuItem, MenuSeparator, SubMenu } from '#src/ui/Menu.tsx';
+import { countOne, newTally, toastSettledSummary } from '#src/ui/settledSummary.ts';
 import { toast } from '#src/ui/toast.tsx';
 
 type Pick = {
@@ -133,25 +134,29 @@ export function useRowActions() {
   const decide = useWrite('proposal.decide');
   return {
     /** Each proposal answered; an Allow names the subject its row showed, as the row's own Allow does. */
-    answer: (on: { keys: string[]; proposal: number; p?: PendingRequest }[], decision: 'approve' | 'reject') =>
-      all(
+    answer: async (on: { keys: string[]; proposal: number; p?: PendingRequest }[], decision: 'approve' | 'reject') => {
+      const tally = newTally();
+      const failed = await all(
         decision === 'approve' ? 'allowed' : 'denied',
         on.map((x) => {
           const subject = viewRow(x.p)?.proposal?.subject;
           return {
             keys: x.keys,
             run: () =>
-              decide
-                .mutateAsync({
+              countOne(tally, () =>
+                decide.mutateAsync({
                   proposal: x.proposal,
                   decision,
                   ...(decision === 'approve' && subject ? { subject } : {}),
                   ...(decision === 'approve' ? grantOf(viewRow(x.p)?.proposal) : {}),
-                })
-                .catch(unlessSettled),
+                }),
+              ),
           };
         }),
-      ),
+      );
+      if (on.length > 1) toastSettledSummary(tally, decision === 'approve' ? 'allowed' : 'denied');
+      return failed;
+    },
     giveBack: (on: On[]) =>
       all(
         'given back',
