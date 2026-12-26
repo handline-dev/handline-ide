@@ -67,7 +67,8 @@ type rig struct {
 	e   *Env
 	ctl *controls
 	t   *testing.T
-	ann string // the key of the agent ann
+	ann string                                                                           // the key of the agent ann
+	ask func(c *rpc.Conn, method, label, why string, params map[string]any) (any, error) // keeps an agent's ask, nil: none
 }
 
 func newRig(t *testing.T) *rig {
@@ -102,6 +103,7 @@ type conn struct {
 func (r *rig) dial(agent bool) *conn {
 	srv := rpc.NewServer(auth{agent: map[bool]string{true: r.ann}[agent]}, "sha", 1, "local", func(string, ...any) {})
 	srv.DB, srv.Names = r.e.DB, teamtest.DB(r.t, r.e.Home)
+	srv.Ask = r.ask
 	Register(srv, r.e)
 	RegisterTyping(srv, r.e)
 	cl, sv := net.Pipe()
@@ -439,6 +441,45 @@ func TestAgentMoveIsAPersonsCallAndPassesTheAccountAndWhoAsked(t *testing.T) {
 	}
 	if m := r.dial(true).call("agent.move", map[string]any{"agent": "ann", "account": "b", "request_id": rid("m5")}); refused(m) != "role" || len(got) != 3 {
 		t.Fatalf("an agent's session moved an agent: %v %v", m, got)
+	}
+}
+
+// An agent's ask for a move is judged as the owner's call would be before it is kept: what the move would refuse is refused to the agent,
+// and a move that could run is kept for the owner, never made.
+func TestAnAgentsAskForAMoveIsRefusedWhatTheMoveWouldRefuseAndElseKept(t *testing.T) {
+	r := newRig(t)
+	moved := 0
+	r.e.Move = func(Call, string, string, string) (bool, string, error) { moved++; return true, "moved", nil }
+	var refusals []string
+	r.e.MoveRefusal = func(agent, account, model string) (string, error) {
+		refusals = append(refusals, agent+" "+account+" "+model)
+		if account == "nowhere" {
+			return "account 'nowhere' does not exist", nil
+		}
+		return "", nil
+	}
+	var kept []string
+	r.ask = func(_ *rpc.Conn, method, label, why string, params map[string]any) (any, error) {
+		kept = append(kept, method+"|"+label+"|"+why+"|"+fmt.Sprint(params["agent"], params["account"], params["model"]))
+		return map[string]any{"accepted": false, "proposal": 1, "said": "Waiting for the owner: " + label}, nil
+	}
+	agent := r.dial(true)
+	if m := agent.call("agent.move", map[string]any{"agent": "ann", "account": "nowhere", "request_id": rid("a1")}); refused(m) != "move" || len(kept) != 0 {
+		t.Fatalf("a move that cannot run was kept: %v %v", m, kept)
+	}
+	if m := agent.call("agent.move", map[string]any{"agent": "ann", "account": "b", "model": " ", "request_id": rid("a2")}); badField(m) != "model" || len(kept) != 0 {
+		t.Fatalf("a blank model was kept: %v %v", m, kept)
+	}
+	if m := agent.call("agent.move", map[string]any{"agent": "nobody", "account": "b", "request_id": rid("a3")}); m["error"] == nil || len(kept) != 0 {
+		t.Fatalf("an unknown agent was kept: %v %v", m, kept)
+	}
+	res := result(t, agent.call("agent.move", map[string]any{"agent": "ann", "account": "codex1", "model": "gpt-5", "why": "its plan is out", "request_id": rid("a4")}))
+	want := "agent.move|Move ann to codex1 on gpt-5|its plan is out|" + fmt.Sprint(r.ann, "codex1", "gpt-5")
+	if res["accepted"] != false || len(kept) != 1 || kept[0] != want || moved != 0 {
+		t.Fatalf("%v kept %v moved %d, want %q", res, kept, moved, want)
+	}
+	if len(refusals) != 2 || refusals[1] != r.ann+" codex1 gpt-5" {
+		t.Fatalf("the refusal was asked of the resolved agent: %v", refusals)
 	}
 }
 

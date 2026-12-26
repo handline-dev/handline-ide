@@ -21,3 +21,33 @@ func moveModel(params map[string]any, account string) (string, error) {
 	}
 	return strings.TrimSpace(model), nil
 }
+
+// askMove judges an agent's ask for a move as the owner's call would be, so the owner is never asked for one that cannot run.
+func (e *Env) askMove(c *rpc.Conn, params map[string]any) error {
+	account, _ := params["account"].(string)
+	if account == "" {
+		return rpc.BadParam("account is the account to move the agent to", "account")
+	}
+	model, err := moveModel(params, account)
+	if err != nil {
+		return err
+	}
+	resolved, err := c.ResolvedParams("agent.move", params)
+	if err != nil {
+		return err
+	}
+	agent, err := rpc.AgentNamed(e.Home, resolved)
+	if err != nil {
+		return err
+	}
+	if e.MoveRefusal != nil {
+		why, err := e.MoveRefusal(agent, account, model)
+		if err != nil {
+			return err
+		}
+		if why != "" {
+			return rpc.Refused(why, "move", "")
+		}
+	}
+	return nil
+}

@@ -38,6 +38,17 @@ func (v *Mover) ForceMove(agent, dest, model, by string) (ok bool, said string, 
 	return true, fmt.Sprintf("%s is mid-turn: it moves to %s when the turn ends (by %s)", addr.Ref(agent), m.name(dest), addr.Ref(by)), nil
 }
 
+// MoveRefusal is why ForceMove of the agent to dest (with model) would refuse now, "" when it would not, and nothing is changed.
+func (v *Mover) MoveRefusal(agent, dest, model string) (why string, err error) {
+	defer catch(&err)
+	m := v.M // no agent lock: it only reads, and ForceMove asks again under the lock when the owner approves
+	row := must(db.GetAgentState(m.Q, agent))
+	if why := v.livePhase(row); why != "" {
+		return why, nil
+	}
+	return v.moveRefused(agent, dest, model, row), nil
+}
+
 // MoveNow is agent.move_now: the agent's move, to dest or with dest "" the one it keeps, starts now. A turn under way is ended by stop,
 // under the agent's lock so it cannot hit the note's turn; RunPendingMove moves it once its handoff note is in. A turn stop cannot end
 // keeps the move for the turn's end, where it can still be cancelled. model is ForceMove's; with dest "" the kept move's model goes with it.

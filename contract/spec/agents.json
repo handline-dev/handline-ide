@@ -2395,8 +2395,9 @@
      "$ref": "#/components/schemas/Accepted"
     }
    },
-   "x-role": "agent",
+   "x-role": "member",
    "x-write": true,
+   "x-asks": "Move {agent} to {account}[ on {model}]",
    "x-app-write": {
     "kind": "decided",
     "label": "move"

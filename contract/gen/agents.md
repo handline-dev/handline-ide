@@ -8,7 +8,7 @@ A method marked write takes a required `request_id`. Framing, roles, errors and 
 | `agents.list` | agent |  | `status?` | `{agents} & ReadCursor` | `bad_request` |  | `agents`, fed by agents |
 | `agent.get` | agent |  | `agent` | `AgentDetail & ReadCursor` | `not_found` |  | `agent` by agent, fed by agents |
 | `agent.options` | member |  | `agent?` | `AgentOptions` |  |  | `agent-options`, snapshot |
-| `agent.move` | agent | yes | `agent`, `account`, `model?`, `request_id` | `Accepted` | `refused`, `not_found` |  | decided: move |
+| `agent.move` | member | yes | `agent`, `account`, `model?`, `request_id` | `Accepted` | `refused`, `not_found` |  | decided: move |
 | `agent.move_cancel` | owner | yes | `agent`, `request_id` | `Accepted` | `refused`, `not_found` |  | decided: cancel move |
 | `agent.move_now` | owner | yes | `agent`, `account?`, `model?`, `request_id` | `Accepted` | `refused`, `not_found` |  | decided: move now |
 | `agent.switch_now` | owner | yes | `agent`, `account?`, `request_id` | `Accepted` | `refused`, `not_found` |  | decided: switch |

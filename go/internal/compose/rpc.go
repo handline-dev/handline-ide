@@ -23,7 +23,7 @@ import (
 // SessionRPC is the env of the session methods over the lifecycle: session.start, wake, stop, restart, park and interrupt.
 func (p *Parts) SessionRPC(cfg Config) *sessionrpc.Env {
 	c := controls{p: p, lc: p.LC}
-	env := &sessionrpc.Env{DB: p.db, Home: cfg.Home, Controls: c, Move: c.forceMove, SwitchNow: c.viaMover((*lifecycle.Mover).SwitchNow),
+	env := &sessionrpc.Env{DB: p.db, Home: cfg.Home, Controls: c, Move: c.forceMove, MoveRefusal: c.moveRefusal, SwitchNow: c.viaMover((*lifecycle.Mover).SwitchNow),
 		MoveNow: c.moveNow, CancelMove: c.cancelMove, Now: cfg.Now, Roster: p.LC.roster,
 		ForceStart: c.ForceStart, Unpass: c.Unpass, StartOwed: c.StartOwed, StartFailed: p.LC.Env.FailedSince, Launch: p.LC.prepareLaunch, InOwnPane: p.LC.Launch.InOwnPane, RefreshView: p.RefreshView,
 		State: p.agentState, Jobs: sessiontoken.New(cfg.Home)}
@@ -278,6 +278,14 @@ func (c controls) forceMove(call sessionrpc.Call, agent, account, model string) 
 		return false, addr.Ref(agent) + ": the move is the handoff's, which this daemon has not built", nil
 	}
 	return c.lc.Mover.ForceMove(agent, account, model, call.By)
+}
+
+// moveRefusal is why agent.move would refuse now, for an agent's ask of it.
+func (c controls) moveRefusal(agent, account, model string) (string, error) {
+	if c.lc.Mover == nil {
+		return addr.Ref(agent) + ": the move is the handoff's, which this daemon has not built", nil
+	}
+	return c.lc.Mover.MoveRefusal(agent, account, model)
 }
 
 // moveNow is agent.move_now over the lifecycle's mover.

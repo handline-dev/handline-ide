@@ -89,6 +89,8 @@ var askVerbs = []askVerb{
 		form: "<account>", example: "hl account remove work-2"},
 	{noun: "folder", verb: "clone", method: "folder.clone", pos: []string{"url"}, opts: map[string]string{"--path": "path", "--machine": "machine"},
 		paths: []string{"path"}, form: "<url> [--path <folder>] [--machine <node id>]", example: "hl folder clone https://github.com/acme/shop.git --path ~/code/shop"},
+	{noun: "agent", verb: "move", method: "agent.move", pos: []string{"agent", "account"}, opts: map[string]string{"--model": "model"},
+		form: "<agent> <account> [--model <id>]", example: "hl agent move ui work-2 --model gpt-5"},
 	{noun: "tools", verb: "install", method: "tools.install", pos: []string{"tool"},
 		form: "<claude|codex|git>", example: "hl tools install git"},
 }

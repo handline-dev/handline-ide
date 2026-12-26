@@ -98,6 +98,9 @@ type Env struct {
 	// Move moves the agent's session to another account now, a closed agent's next wake there, one mid-turn's when the turn
 	// ends; model ("" none) is the model it runs there, which another tool's account needs. nil serves no agent.move.
 	Move func(call Call, agent, account, model string) (ok bool, said string, err error)
+	// MoveRefusal is why Move would refuse the agent's move to account (with model, as Move's), "" when it would not; an agent's ask for
+	// a move is refused for it before it is kept for the owner. nil refuses nothing.
+	MoveRefusal func(agent, account, model string) (string, error)
 	// MoveNow starts the agent's move, to account (with model, as Move's) or with "" the one it keeps, once its note is in; stop ends a
 	// turn under way. CancelMove drops the move it keeps. nil serves no agent.move_now, no agent.move_cancel.
 	MoveNow    func(call Call, agent, account, model string, stop func() error) (ok bool, said string, err error)
@@ -156,6 +159,7 @@ func Register(s *rpc.Server, e *Env) {
 	e.registerMoves(s)
 	if e.Move != nil {
 		s.Register("agent.move", rpc.Method{Waits: true, Handler: e.move})
+		s.CheckAsk("agent.move", e.askMove)
 	}
 	if e.MoveNow != nil {
 		s.Register("agent.move_now", rpc.Method{Waits: true, Handler: e.moveNow})
@@ -304,11 +308,9 @@ func (e *Env) restart(c *rpc.Conn, params map[string]any) (any, error) {
 	})
 }
 
-// move is agent.move. A forced move ends a session, which is the founder's call (a person's, from a terminal or the screen), not an agent's.
+// move is agent.move. A forced move ends a session, which is the founder's call (a person's, from a terminal or the screen): an
+// agent's call of it is kept as a proposal for the owner (x-asks), judged first by askMove.
 func (e *Env) move(c *rpc.Conn, params map[string]any) (any, error) {
-	if !c.Caller.Allows("member") {
-		return nil, rpc.Refused("a forced move ends a session: it is the owner's, from a terminal or the screen, not an agent's", "role", "")
-	}
 	account, _ := params["account"].(string)
 	if account == "" {
 		return nil, rpc.BadParam("account is the account to move the agent to", "account")

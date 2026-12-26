@@ -975,7 +975,7 @@ export const AGENTS_METHODS: { [K in keyof AgentsMethods]: { role: Role; callers
   "agents.list": { role: "agent", callers: null, write: false, since: 1 },
   "agent.get": { role: "agent", callers: null, write: false, since: 1 },
   "agent.options": { role: "member", callers: null, write: false, since: 1 },
-  "agent.move": { role: "agent", callers: null, write: true, since: 1 },
+  "agent.move": { role: "member", callers: null, write: true, since: 1 },
   "agent.move_cancel": { role: "owner", callers: null, write: true, since: 1 },
   "agent.move_now": { role: "owner", callers: null, write: true, since: 1 },
   "agent.switch_now": { role: "owner", callers: null, write: true, since: 1 },

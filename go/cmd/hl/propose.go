@@ -36,6 +36,9 @@ func propose(c *hlclient.Client, args []string) (int, bool) {
 		return proposalBundle(c, rest)
 	case "run":
 		return proposalRun(c, rest)
+	case "move":
+		code, ok, _ := askCall(c, "agent", append([]string{"move"}, rest...))
+		return code, ok
 	case "withdraw":
 		p, ok := parse(rest, nil, nil, nil)
 		if !ok || len(p.pos) != 1 {

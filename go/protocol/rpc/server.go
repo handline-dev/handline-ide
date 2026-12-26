@@ -1042,6 +1042,16 @@ func (c *Conn) resolveWho(method string, params map[string]any) error {
 	return failed
 }
 
+// ResolvedParams is a copy of params with each param that names an agent or device (a who param) given as its key, as the call of
+// method sees them, or why a name does not resolve for this caller.
+func (c *Conn) ResolvedParams(method string, params map[string]any) (map[string]any, error) {
+	out := make(map[string]any, len(params))
+	for k, v := range params {
+		out[k] = v
+	}
+	return out, c.resolveWho(method, out)
+}
+
 // Mentions is text as it is stored for this caller: each @word that resolves for it as <@key> (addr.Mentions).
 func (c *Conn) Mentions(text string) (string, error) { return c.MentionsOn(0, text) }
 
