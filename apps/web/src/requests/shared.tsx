@@ -2,6 +2,7 @@
 // Requests tab both read this one copy, so their numbers cannot drift apart.
 import { useStore } from '@handline/app-react';
 import { toast } from '#src/ui/toast.tsx';
+import { aboutOf, useWarningAction } from '#src/requests/warningAction.tsx';
 import { useRefs } from '#src/ui/refs.tsx';
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 import { Across, type Of } from '#src/connection/clusters.tsx';
@@ -45,13 +46,16 @@ export function RequestsAcross({ children }: { children: ReactNode }) {
 function NoticeToasts() {
   const { client } = useStore();
   const refs = useRefs();
+  const actionOf = useWarningAction();
   useEffect(
     () =>
       client.onEvent((e) => {
         if (e.type !== 'for_you.opened') return;
         const item = (e.data as { item?: { kind: string; id: string; title: string } }).item;
-        if (item?.kind === 'machine') toast(refs(item.title), { tone: 'warning' });
+        if (item?.kind === 'machine')
+          toast(refs(item.title), { tone: 'warning', action: actionOf(aboutOf(item.id, item.title)) ?? undefined });
       }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- actionOf is remade each render and reads only global stores
     [client, refs],
   );
   return null;

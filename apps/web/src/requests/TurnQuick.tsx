@@ -4,14 +4,14 @@ import { useNow } from '@handline/app-react';
 import type { HangPlace, PendingRequest, Proposal, RequestsViewRow } from '@handline/client';
 import { laterKey, laterPress, turnKey } from '@handline/app-core/requests';
 import { useState } from 'react';
-import { ArrowRight, Check, ChevronDown, Clock, Play, Settings, X } from 'lucide-react';
+import { ArrowRight, Check, ChevronDown, Clock, Play, X } from 'lucide-react';
 import { Menu, MenuItem } from '#src/ui/Menu.tsx';
 import { Popover } from '#src/ui/Popover.tsx';
 import { NotePopover } from '#src/requests/NotePopover.tsx';
 import { openMoveWindow } from '#src/workspace/MoveTo.tsx';
-import { openSettings } from '#src/settings/open.ts';
 import { useLost } from '#src/connection/lost.ts';
 import { useRowActions } from '#src/requests/RowMenu.tsx';
+import { useWarningAction } from '#src/requests/warningAction.tsx';
 import { Button } from '#src/ui/Button.tsx';
 import { IconButton } from '#src/ui/IconButton.tsx';
 import { toast } from '#src/ui/toast.tsx';
@@ -25,6 +25,7 @@ import { forgetAllowed, markAllowed } from '#src/chat/runAllowed.ts';
  *  changed since stays off on this row, so a changed proposal is opened and read before it is allowed. */
 export function TurnQuick({ p }: { p: PendingRequest }) {
   const act = useRowActions();
+  const actionOf = useWarningAction();
   const dismiss = useWrite('warning.dismiss');
   const puttingOff = usePending('prefs.set');
   const now = useNow();
@@ -38,16 +39,15 @@ export function TurnQuick({ p }: { p: PendingRequest }) {
   if (p.source === 'machine' && p.id) {
     const id = p.id;
     const w = p.warning;
-    // A login's answer is Settings > Accounts; the other warnings are dismissed.
-    if (w?.kind === 'login')
-      return (
-        <IconButton label="Open Settings" onClick={() => openSettings({ section: 'accounts', account: w.account ?? undefined })}>
-          <Settings size={14} />
-        </IconButton>
-      );
+    const warned = actionOf(w ?? { kind: '' });
     const dismissTurn = () => dismiss.mutate({ id });
     return (
       <>
+        {warned && (
+          <Button icon={warned.icon} onClick={warned.run}>
+            {warned.label}
+          </Button>
+        )}
         <IconButton label="Dismiss" disabled={lost} onClick={dismissTurn}>
           <X size={14} />
         </IconButton>
