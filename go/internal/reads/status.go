@@ -67,6 +67,9 @@ func (e *Env) StatusHealth(srv *rpc.Server) (map[string]any, Health, error) {
 		missing := e.missingTools(vendors)
 		e.withInstalls(vendors, missing)
 		out["vendors"] = vendors
+		if e.hasGitHubRemote() {
+			out["github_remote"] = true
+		}
 		if len(missing) > 0 {
 			out["missing_tools"] = missing
 		}

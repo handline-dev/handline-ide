@@ -270,6 +270,7 @@ export function statusReply({
   startsHeld = null,
   missing = [],
   vendors = [],
+  githubRemote = false,
   health = null,
   weeks,
   relayPages,
@@ -283,6 +284,7 @@ export function statusReply({
   startsHeld?: 'hold' | 'no_device_on' | null;
   missing?: readonly { tool: string; fix: string }[];
   vendors?: readonly { vendor: string; binary: string; installed: boolean; fix: string }[];
+  githubRemote?: boolean;
   health?: object | null;
   weeks: NonNullable<DaemonStatus['weeks']>;
   relayPages: boolean;
@@ -309,6 +311,7 @@ export function statusReply({
     starts_held: startsHeld,
     ...(health ? { health } : {}),
     ...(missing.length ? { missing_tools: [...missing] } : {}),
+    ...(githubRemote ? { github_remote: true } : {}),
     ...(vendors.length ? { vendors: vendors.map((v) => ({ ...v })) } : {}),
   };
 }

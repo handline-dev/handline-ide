@@ -351,6 +351,7 @@ export function daemonStatus(d: CoreHost) {
     startsHeld: d.admin.startsHeld(),
     missing: withInstall(d, missingTools(d)),
     vendors: withInstall(d, d.admin.vendors),
+    githubRemote: d.script.githubRemote,
     health: d.admin.health,
     weeks: weeksOf({ nowIso: d.iso(), ...seatsOf(d.accounts) }),
     relayPages: d.relayPages,

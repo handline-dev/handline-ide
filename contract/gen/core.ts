@@ -228,6 +228,8 @@ export type DaemonStatus = {
   needs_you?: MachineNeed[];
   /** The tools agents are run with (claude, git, tmux, and codex while an account or agent uses it) that this machine lacks, read at each call; absent when none is missing, when the daemon runs no agent side, and on a daemon that does not serve it. No agent can start while claude, git or tmux is missing, and no codex agent while codex is: a client shows each with its fix. */
   missing_tools?: MissingTool[];
+  /** True while a folder of any workspace has a remote on github.com, whether or not gh is installed or signed in; absent when none has, when the daemon runs no agent side, and on a daemon that does not serve it. */
+  github_remote?: boolean;
   /** Every vendor this daemon can run agents with, installed or not, for the first-run pick; a client offers only the vendors it supports; absent on a daemon that does not serve it. Unlike missing_tools it says nothing about need: codex is in missing_tools only while an account or agent uses it. */
   vendors?: VendorStatus[];
   /** Null when new work is not paused; absent on a daemon that does not serve it. */

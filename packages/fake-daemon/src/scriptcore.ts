@@ -49,6 +49,8 @@ export class ScriptCore {
   shellCount = 0;
   /** The install windows tools.install opened, by tool: DaemonStatus' install while its shell is open. */
   readonly installs = new Map<string, { terminal: string; ended: boolean }>();
+  /** DaemonStatus.github_remote: a workspace folder has a GitHub remote; a test or seed sets it. */
+  githubRemote = false;
   readonly proposals: FakeProposals;
   protected host: Host;
   get sessions() {

@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/handline/handline/go/protocol/rpc"
 )
 
 // repoWithRemote is a git repository whose origin is url.
@@ -58,5 +60,37 @@ func TestGitHubToolIsMissingOnlyWhereAGitHubRemoteNeedsIt(t *testing.T) {
 	tool(t, bin, "gh")
 	if got := ghRows(e); got != nil {
 		t.Fatalf("gh on PATH: %v", got)
+	}
+}
+
+// daemon.status says a GitHub remote exists whether or not gh is installed, so a client can tell "signed out" from "no GitHub remote".
+func TestStatusSaysAWorkspaceHasAGitHubRemoteWithGhInstalled(t *testing.T) {
+	bin := t.TempDir()
+	gitPath, err := exec.LookPath("git")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(gitPath, filepath.Join(bin, "git")); err != nil {
+		t.Fatal(err)
+	}
+	tool(t, bin, "gh")
+	t.Setenv("PATH", bin)
+	e := testEnv(t)
+	e.Claude = "claude"
+	has := func() bool {
+		out, err := e.Status(&rpc.Server{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, ok := out["github_remote"]
+		return ok
+	}
+	run(t, e, "INSERT INTO workspaces(id, name, folder, created_at) VALUES(1, 'lab', ?, 0)", repoWithRemote(t, "https://gitlab.com/a/b.git"))
+	if has() {
+		t.Fatal("a GitLab remote reads as GitHub")
+	}
+	run(t, e, "INSERT INTO workspaces(id, name, folder, created_at) VALUES(2, 'hub', ?, 0)", repoWithRemote(t, "https://github.com/a/b.git"))
+	if !has() {
+		t.Fatal("a GitHub remote with gh installed is not said")
 	}
 }
