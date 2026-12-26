@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // An agent runs, looks at and presses a separate test instance of this worktree's desktop app, never the user's window: it has its own
 // scratch home, data folder, free ports (never 9333) and a DevTools port only it knows. Clicks are the page's own (DevTools input).
-// Usage: app.mjs start [--fake [--cluster[=offline]] | --attach HOME ADDR] [--no-build] | shot [--out FILE] [--width W] [--full: device pixels]
+// Usage: app.mjs start [--fake [--cluster[=offline]] | --attach HOME ADDR] [--no-build] [--update VERSION: show an update ready] | shot [--out FILE] [--width W] [--full: device pixels]
 //   | click <css | x,y> | hover <css | x,y> | key "<Meta+Shift+t>" | drag <from> <to> (a press, moves, a release) | type "<text>" | text <css> | eval "<js>"
 //   | drag-check (clickable things on a drag area) | overflow [width ...] (what runs past the right edge; default 480 768 1280) | status | stop [--all]
 // --attach HOME ADDR: the app adopts the daemon already running on HOME and listening on ADDR (hl dev cluster's master), never stopping it.
@@ -165,7 +165,7 @@ const flag = (n) => rest.includes(n);
 const opt = (n) => (rest.includes(n) ? rest[rest.indexOf(n) + 1] : undefined);
 // Only the flags this tool knows are dropped, so an argument like "--foo" reaches click, type and eval.
 const positional = () =>
-  rest.filter((a, i) => !['--fake', '--no-build', '--all', '--out', '--width'].includes(a) && !['--out', '--width'].includes(rest[i - 1]));
+  rest.filter((a, i) => !['--fake', '--no-build', '--all', '--out', '--width', '--update'].includes(a) && !['--out', '--width', '--update'].includes(rest[i - 1]));
 if (os.platform() !== 'darwin') die('the desktop app is run on a Mac');
 
 const commands = {
@@ -253,6 +253,8 @@ const commands = {
         const user = path.join(path.dirname(attach), 'user');
         Object.assign(env, { HANDLINE_HOME: attach, HANDLINE_ATTACH: '1', HANDLINE_LISTEN: listen, HANDLINE_TEST_ROOT: user, HOME: user });
       }
+      // --update VERSION: the shell says an update to VERSION is downloaded and ready, so the Update popover can be looked at.
+      if (opt('--update')) env.HANDLINE_TEST_UPDATE = opt('--update');
       startApp(path.join(top, 'apps', 'electron'), env, s.log, appArgs);
       await until('the app window', 120_000, async () => {
         const pages = await (await fetch(`http://127.0.0.1:${s.debugPort}/json`)).json();

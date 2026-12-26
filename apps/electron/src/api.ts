@@ -48,7 +48,7 @@ export function makeApi(ipc: Ipc, { zoom = () => 1, token = null, pathOf = () =>
   });
   const call = invoker(ipc);
   // The shell sends the update state, the daemon's and the clusters' on every change; the last one is kept for a later listener.
-  const update = kept<ShellUpdate>(ipc, CHANNELS.update);
+  const update = keptAsked<ShellUpdate>(ipc, call, CHANNELS.update);
   const daemon = kept<ShellDaemon>(ipc, CHANNELS.daemon, async () => {
     const v = await call<{ ok: boolean } & ShellDaemon>(CHANNELS.daemon);
     return v.ok ? v : null;
@@ -242,6 +242,14 @@ function kept<T>(ipc: Ipc, channel: string, ask?: () => Promise<T | null>) {
       return () => void listeners.delete(cb);
     },
   };
+}
+
+/** `kept` whose first value, when none was sent yet, is what the shell answers when asked on the same channel. */
+function keptAsked<T>(ipc: Ipc, call: ReturnType<typeof invoker>, channel: string) {
+  return kept<T>(ipc, channel, async () => {
+    const v = await call<{ ok: boolean } & T>(channel);
+    return v.ok ? v : null;
+  });
 }
 
 /** A call on `ipc` that never throws: a failed invoke answers bad_request. */

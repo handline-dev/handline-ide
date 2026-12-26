@@ -98,6 +98,11 @@ function readyApp(): void {
 const windowOpen = () => !!win && !win.isDestroyed() && win.isVisible();
 /** Where an update is, for the notice, the tray and both sources of updates. */
 const flow = new UpdateFlow();
+// HANDLINE_TEST_UPDATE=<version> (tools/app.mjs start --update): a test instance shows that update downloaded and ready, to look at its popover.
+if (env('TEST_UPDATE')) {
+  flow.ready({ restart: () => undefined, version: env('TEST_UPDATE') });
+  flow.downloaded(env('TEST_UPDATE') ?? '');
+}
 
 /** The login shell's VISUAL, EDITOR and PATH, asked now; timedOut when it did not answer within 3 s (a Dock launch has neither). */
 function askLogin(): Promise<{ env: EditorEnv; timedOut: boolean }> {
