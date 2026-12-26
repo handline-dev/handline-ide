@@ -107,3 +107,18 @@ test('the slot shows one thing: a stop, then requests to the person, then a wait
   assert.equal(shown(null, { pins: false, turn: true }), 'turn');
   assert.equal(shown(null, { pins: false, turn: false }), null);
 });
+
+test('a limit with no switch time takes the reset the agent status carries', () => {
+  const a = view({
+    status: {
+      state: 'waiting',
+      reason: 'wall',
+      text: 'Usage limit',
+      until: '2026-12-27T14:00:00Z',
+      since: '2026-12-27T10:00:00Z',
+      tasks: [],
+    },
+    account_switch: { cause: 'usage', from: 'review', phase: 'waiting', to: null, until: null, since: '2026-12-27T10:00:00Z' },
+  });
+  assert.equal(agentBarOf(a, ctx)?.reason, 'resets 14:00');
+});

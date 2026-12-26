@@ -78,6 +78,10 @@ const bar = (tone: BarTone, kind: string, subject: string, over: Partial<AgentBa
   ...over,
 });
 
+/** When a limit resets: the switch's own time, else the one the agent's status carries, the same time its task rows read. */
+const resetOf = (a: AgentView, until: string | null | undefined) =>
+  until ?? (a.status?.reason === 'wall' ? (a.status.until ?? null) : null);
+
 /** The one bar to show, stops before waits; null when nothing stops or holds the agent. */
 export function agentBarOf(a: AgentView, c: BarContext): AgentBar | null {
   const act = activityOf(a);
@@ -151,7 +155,7 @@ function waitOf(a: AgentView, c: BarContext): AgentBar | null {
   const s = a.account_switch;
   if (s?.phase === 'waiting')
     return bar('wait', 'limit', `${c.account(s.from)} at its limit`, {
-      reason: s.until ? `resets ${c.clock(s.until)}` : null,
+      reason: resetOf(a, s.until) ? `resets ${c.clock(resetOf(a, s.until)!)}` : null,
       actions: c.spare ? ['switch'] : [],
     });
   if (a.held_on && a.held_on.silent_since !== null)

@@ -55,7 +55,8 @@ export function useAgentBar(agent: string) {
   const heldTask = a?.status?.reason === 'paused' ? (a.status.tasks[0] ?? null) : null;
   const pausedTitle = useTask(heldTask ?? 0, { enabled: heldTask !== null }).data?.title ?? null;
   if (!a) return { a, bar: null, rows: [], dismissMove: () => undefined };
-  const best = rows.find((r) => !r.current);
+  // A spare with no room left is no spare: only one with room, or not read yet.
+  const best = rows.find((r) => !r.current && r.room !== 0);
   const context: BarContext = {
     name: a.name,
     account: label,

@@ -95,7 +95,7 @@ const MARKED: {
   {
     name: inOffice('guide'),
     state: 'idle',
-    status: { state: 'waiting', reason: 'wall', text: 'Usage limit, back at 14:00' },
+    status: { state: 'waiting', reason: 'wall', text: 'Usage limit · resets 14:00' },
     task: { id: 9817, title: 'Write the pairing guide' },
     switches: true,
   },
@@ -161,7 +161,9 @@ export const TOWN_SEEDS: Record<string, Seed> = {
     const at = new Date().toISOString();
     for (const m of MARKED) {
       const wait = { cause: 'usage', from: base.account ?? 'beta', phase: 'waiting' as const, to: null, until: null, since: at };
-      const view = { status: { ...m.status, until: null, since: at, tasks: [] }, ...(m.switches ? { account_switch: wait } : {}) };
+      // The wall's reset sits on the status only: the bar reads it from there when the switch has none.
+      const reset = m.switches ? new Date(new Date().setHours(14, 0, 0, 0)).toISOString() : null;
+      const view = { status: { ...m.status, until: reset, since: at, tasks: [] }, ...(m.switches ? { account_switch: wait } : {}) };
       d.sessions.set(m.name, newSession({ ...base, name: m.name, state: m.state, wall: false, task: m.task ?? null, view }, at));
       d.structure(m.name);
       // A stalled start and a sleep leave a session to resume and none open, so Try again and Wake have one to start.
