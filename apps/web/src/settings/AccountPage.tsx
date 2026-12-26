@@ -26,7 +26,7 @@ export function AccountPage() {
     void editLook({ title: 'Name and look', look, founder: true, save: setLook, name: { value: p.display_name, save: w.rename } });
   const provider = p.account?.provider;
   return (
-    <SettingsPage keep="settings-account" title="Account" about="Who you are in this cluster and where your agents push code.">
+    <SettingsPage keep="settings-account" title="Account" about="Who you are in this team and where your agents push code.">
       <div className="flex items-center gap-4">
         <PersonFace name={p.display_name} you here={p.here} />
         <span className="flex min-w-0 flex-1 flex-col gap-1">

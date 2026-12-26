@@ -213,7 +213,7 @@ function ClusterName() {
   const owner = useHello()?.role === 'owner';
   const renaming = usePending('setting.set').some((p) => p.key === 'cluster_name');
   const rename = async () => {
-    const next = (await prompt({ title: 'Rename the cluster', initial: name, submitText: 'Rename' }))?.trim();
+    const next = (await prompt({ title: 'Rename the team', initial: name, submitText: 'Rename' }))?.trim();
     if (!next || next === name) return;
     await setOne.setAsync('cluster_name', next).catch((e: unknown) => toastFailed('It was not renamed', e));
   };
@@ -221,7 +221,7 @@ function ClusterName() {
     <span className="flex items-center gap-2">
       {name}
       {owner && (
-        <IconButton label="Rename the cluster" busy={renaming} onClick={() => void rename()}>
+        <IconButton label="Rename the team" busy={renaming} onClick={() => void rename()}>
           <Pencil size={14} />
         </IconButton>
       )}

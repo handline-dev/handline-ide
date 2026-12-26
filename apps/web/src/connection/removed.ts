@@ -7,8 +7,7 @@ export type ShellNote = Extract<Awaited<ReturnType<NonNullable<ShellApi['takeNot
 /** The day of a Unix-seconds time, as "Dec 22"; none for none. */
 export const dayOf = (at?: number) => (at ? day(new Date(at * 1000).toISOString()) : undefined);
 
-export const removedTitle = (cluster: string) =>
-  cluster ? `This Mac was removed from ${cluster}` : 'This Mac was removed from its cluster'; // copy-ok: a removal is explained in full sentences
+export const removedTitle = (cluster: string) => (cluster ? `This Mac was removed from ${cluster}` : 'This Mac was removed from its team'); // copy-ok: a removal is explained in full sentences
 
 /** "Mina removed it on Dec 22."; '' when the cluster did not say who. */
 export const removedBy = (who?: string, when?: string) => {
@@ -19,7 +18,7 @@ export const removedBy = (who?: string, when?: string) => {
 
 /** The alert's line: what goes on as before, and the work left here. */
 export function removedLine(n: Exclude<ShellNote, string>): string {
-  const on = n.own ? 'This Mac is back on its own board.' : 'Your other clusters still work as before.'; // copy-ok: a removal is explained in full sentences
+  const on = n.own ? 'This Mac is back on its own board.' : 'Your other teams still work as before.'; // copy-ok: a removal is explained in full sentences
   const kept = n.kept ? ` ${n.kept} ${n.kept === 1 ? 'worktree' : 'worktrees'} with unpushed work stayed on this Mac.` : ''; // copy-ok: as above
   return `${removedBy(n.by, dayOf(n.at))}${on}${kept}`;
 }

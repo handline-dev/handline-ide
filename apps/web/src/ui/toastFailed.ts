@@ -4,7 +4,7 @@ import { toast } from '#src/ui/toast.tsx';
 // The account server's codes that reach the shell's reasons as "account server: <code> (<status>)", in plain words.
 const SERVER_SAYS: Record<string, string> = {
   invalid_invite: 'Invite used or expired · ask its sender for a new one', // copy-ok: what to do next, as the phone says it
-  already_member: 'Already in that cluster',
+  already_member: 'Already in that team',
 };
 
 /** A refusal the desktop shell gave with its reason, which is written for people: failedLine keeps it. */

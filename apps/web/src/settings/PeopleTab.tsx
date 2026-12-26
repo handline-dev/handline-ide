@@ -22,7 +22,7 @@ export function PeopleTab() {
     <SettingsPage
       keep="settings-people"
       title="People"
-      about="Everyone in this cluster. Open a person to see their role, devices and accounts."
+      about="Everyone in this team. Open a person to see their role, devices and accounts."
       action={
         owner && (
           <Button variant="primary" icon={<UserPlus />} onClick={() => void openAddPerson({ named: !!mine?.handle })}>

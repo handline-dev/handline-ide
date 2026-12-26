@@ -9,7 +9,7 @@ test("a shell's refusal keeps its reason, and the account server's codes read in
   expect(failedLine('Not done', new Refused('account server: invalid_invite (400)'))).toBe(
     'Not done: Invite used or expired · ask its sender for a new one',
   );
-  expect(failedLine('Not done', new Refused('account server: already_member (409)'))).toBe('Not done: Already in that cluster');
+  expect(failedLine('Not done', new Refused('account server: already_member (409)'))).toBe('Not done: Already in that team');
   expect(failedLine('Not done', new TypeError('x is undefined'))).toBe('Not done: no answer from Handline');
 });
 

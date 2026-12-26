@@ -21,7 +21,7 @@ const macsWord = (n: number) => (n === 1 ? 'Their 1 Mac leaves' : n ? `Their ${n
 
 export function PersonPage({ p, owner, back }: { p: PersonRow; owner: boolean; back: () => void }) {
   const w = usePeopleWrites();
-  const cluster = useClusterName()?.name || 'the cluster';
+  const cluster = useClusterName()?.name || 'the team';
   const devices = (useRead('devices.list', {}).data?.devices ?? []).filter((d) => d.person === p.key);
   const theirs = (useAccounts().data?.accounts ?? []).filter((a) => a.person?.key === p.key);
   const cards = useOpenCards(theirs);

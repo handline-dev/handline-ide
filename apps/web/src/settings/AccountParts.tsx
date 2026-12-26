@@ -31,9 +31,9 @@ export function useSignOut(email: string) {
       message: (
         <ul className="list-disc pl-5">
           <li>{'Phones and devices on other networks disconnect' /* copy-ok: the approved design's words */}</li>
-          <li>{"People who joined by invite can't reach the cluster" /* copy-ok: the approved design's words */}</li>
+          <li>{"People who joined by invite can't reach the team" /* copy-ok: the approved design's words */}</li>
           <li>{'Agents, tasks and AI accounts keep running here' /* copy-ok: the approved design's words */}</li>
-          <li>{'Another account starts a new cluster online: devices join again' /* copy-ok: the approved design's words */}</li>
+          <li>{'Another account starts a new team online: devices join again' /* copy-ok: the approved design's words */}</li>
         </ul>
       ),
       confirmText: 'Sign out',
@@ -45,7 +45,7 @@ export function useSignOut(email: string) {
 
 export function useLeave() {
   const leave = useWrite('person.leave');
-  const cluster = useClusterName()?.name || 'the cluster';
+  const cluster = useClusterName()?.name || 'the team';
   return () =>
     void confirm({
       title: `Leave ${cluster}?`,

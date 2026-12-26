@@ -47,7 +47,7 @@ const kinds: Record<string, KindInfo> = {
   preferences: tab('Settings', SlidersHorizontal),
   help: tab('Help', CircleHelp),
   unread: tab('Unread', MessageSquareDot),
-  welcome: tab('Cluster', Network),
+  welcome: tab('Team', Network),
 };
 
 /** An agent's chat: `chat:<name>`. */

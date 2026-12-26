@@ -1,18 +1,18 @@
 // Only fixed copy crosses into a cluster failure reply. Child and RPC errors
 // can include local paths, commands or values from a user or server.
 export const clusterMessages = {
-  join: 'Could not join the cluster',
+  join: 'Could not join the team',
   signIn: 'Could not sign in',
-  leave: 'Could not leave the cluster',
+  leave: 'Could not leave the team',
   decline: 'Could not decline the invite',
   promote: 'Could not transfer the board',
   logout: 'Could not log out',
   joinTimeout: 'The main computer did not answer in time.', // copy-ok: short sentence requested for the Join toast
   signInTimeout: 'Sign-in timed out',
-  leaveTimeout: 'Leaving the cluster timed out',
+  leaveTimeout: 'Leaving the team timed out',
   unreachable: 'Main computer unavailable',
   invalidInvite: 'Invite no longer valid',
-  alreadyJoined: 'Already in this cluster',
+  alreadyJoined: 'Already in this team',
   notALink: 'Not a connect link',
 };
 
@@ -34,7 +34,7 @@ const reasons: Partial<Record<string, string>> = {
   'the sign-in expired: open the invite link again': 'Sign-in expired',
   'this device needs approval': 'Device approval needed',
   'this machine keeps no copy of the board': 'No board on this device',
-  'this Mac has not joined that cluster': 'Cluster missing on this Mac',
+  'this Mac has not joined that cluster': 'Team missing on this Mac',
   'This link is no longer valid: make a new one on the other Mac (Connect a device)': 'Connect link expired or used',
   'give the connect link, or the address and the code': 'Connect link or code needed',
 };

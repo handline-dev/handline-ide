@@ -19,9 +19,7 @@ export function PairSignIn({
 }) {
   return (
     <div className="flex flex-col gap-3">
-      <span className="text-sm text-muted">
-        {'Sign in to reach this cluster from any network' /* copy-ok: the approved design's words */}
-      </span>
+      <span className="text-sm text-muted">{'Sign in to reach this team from any network' /* copy-ok: the approved design's words */}</span>
       <SignInButtons code={code} url={url} signIn={signIn} waiting={waiting} onCancel={onCancel} />
     </div>
   );

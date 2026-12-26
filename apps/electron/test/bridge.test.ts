@@ -166,7 +166,7 @@ test('the page lists, joins, leaves and takes over clusters only from the window
   assert.deepEqual(await c.join(top, { address: 'a.ts.net', code: 'bad' }), {
     ok: false,
     code: 'cannot_join',
-    message: 'Could not join the cluster',
+    message: 'Could not join the team',
   });
   const INVITE = 'https://handline.dev/join/t1';
   assert.deepEqual(await c.join(top, { link: INVITE, name: 'Mina K' }), { ok: true, ...blue });
