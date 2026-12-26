@@ -135,8 +135,8 @@ jobs:
                 *) echo "Mac releases must build a commit on main"; exit 1 ;;
               esac
             fi
-            until gh api "repos/$R/git/refs" -f ref="refs/tags/v$version" -f sha="$ref" >/dev/null 2>&1; do
-              gh api "repos/$R/git/ref/tags/v$version" >/dev/null 2>&1 || { echo "could not make the tag v$version"; exit 1; }
+            until made="$(gh api "repos/$R/git/refs" -f ref="refs/tags/v$version" -f sha="$ref" 2>&1)"; do
+              gh api "repos/$R/git/ref/tags/v$version" >/dev/null 2>&1 || { echo "could not make the tag v$version: $made"; exit 1; }
               version="0.1.$(( ${version##*.} + 1 ))"
             done
           fi
