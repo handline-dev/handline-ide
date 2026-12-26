@@ -24,4 +24,5 @@ Switch on:
 
 - **Vite:** `HANDLINE_FAKE=1 HANDLINE_FAKE_SEEDS=proposals,tasks-200 vite`.
 - **serve.ts:** `node src/serve.ts --seed all`, or `HANDLINE_FAKE_SEEDS=all`.
+- **A bulk press where another device got to one item first:** the `settled-elsewhere` seed (by name only, not in `all`) makes the second `device.revoke` and the second `proposal.decide` refuse with the settled gate (`device` "iPhone"), so Remove all, Allow all and Deny all end "N done · 1 already done on iPhone". In a test: `daemon.knobs.settleSecondOn([...methods])`.
 - **A test:** `applySeeds(daemon, 'chat-actions')` from `src/seeds.ts`, before the client connects.

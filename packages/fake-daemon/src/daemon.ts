@@ -318,6 +318,7 @@ export class FakeDaemon {
       const no = c.helloed ? this.knobs.check(method) : undefined;
       if (no) throw no;
       const result = stamped(method, this.log.head, () => this.withReplay(c, method, params));
+      this.knobs.refuseIfSettledElsewhere(method, params);
       if (result instanceof Later) {
         result.done.then(
           (r) => this.reply(c, id, { result: r }),

@@ -91,3 +91,16 @@ test('a daemon started without chat does not list or serve the chat methods', as
   await assert.rejects(client.call('chat.page', { agent: ARCH }), (e: RpcError) => e.gate === 'unsupported');
   client.close();
 });
+
+test('settleSecondOn does the second call, then refuses it as settled on iPhone', async () => {
+  const { client, daemon } = setup();
+  await client.start();
+  daemon.knobs.settleSecondOn(['agent.get']);
+  await client.call('agent.get', { agent: ARCH });
+  await assert.rejects(
+    client.call('agent.get', { agent: ARCH }),
+    (e: RpcError) => e.code === 'refused' && e.gate === 'settled' && e.reason === 'Already rejected on iPhone',
+  );
+  await client.call('agent.get', { agent: ARCH });
+  client.close();
+});

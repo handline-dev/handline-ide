@@ -1,4 +1,4 @@
-import { refused, type Failure } from '#src/errors.ts';
+import { refused, settled, type Failure } from '#src/errors.ts';
 
 // Calls that belong to the connection, not to a view: never delayed or refused, so a test can still connect.
 const HANDSHAKE = new Set(['hello', 'subscribe', 'unsubscribe', 'whoami', 'device.redeem', 'device.redeem_failed']);
@@ -61,7 +61,22 @@ export class Knobs {
   held(method: string): Promise<void> | undefined {
     return this.holds.get(method);
   }
+  private elsewhere = new Map<string, number>();
+  /** The second call of each of these methods is done, then refused as settled on `device`: one item of a bulk press that another device got to first. */
+  settleSecondOn(methods: string[]): void {
+    for (const method of methods) this.elsewhere.set(method, 0);
+  }
+  /** Throws the settled refusal of the call another device is taken to have settled first: the second since `settleSecondOn`, once. */
+  refuseIfSettledElsewhere(method: string, params: Record<string, unknown>): void {
+    const seen = this.elsewhere.get(method);
+    if (seen === undefined) return;
+    this.elsewhere.set(method, seen + 1);
+    if (seen !== 1) return;
+    const outcome = method === 'device.revoke' ? 'removed' : params.decision === 'approve' ? 'approved' : 'rejected';
+    throw settled({ outcome, same: true, device: 'iPhone' });
+  }
   clear(): void {
+    this.elsewhere.clear();
     this.holds.clear();
     this.refusals.clear();
     this.unserved.clear();

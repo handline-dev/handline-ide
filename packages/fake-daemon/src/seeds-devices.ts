@@ -34,13 +34,27 @@ const notInRule = () =>
   }) as const;
 
 /** The ones `all` leaves out: each is a board of its own. */
-export const DEVICE_BY_NAME = ['cluster3', 'owner-update', 'device-asks', 'screen-login', 'move-fails', 'device-fails', 'action-fails'];
+export const DEVICE_BY_NAME = [
+  'cluster3',
+  'owner-update',
+  'device-asks',
+  'screen-login',
+  'move-fails',
+  'device-fails',
+  'action-fails',
+  'settled-elsewhere',
+];
 
 export const DEVICE_SEED_EXCLUSIONS = Object.keys(LOGIN_SEEDS);
 
 export const DEVICE_SEEDS: Record<string, Seed> = {
   ...LOGIN_SEEDS,
   'device-asks': (d) => d.deviceAsks.seed(),
+  /** The devices, with the second device.revoke and the second proposal.decide done and then refused as settled on iPhone: Remove all, Allow all and Deny all end "1 already ... on iPhone". */
+  'settled-elsewhere': (d) => {
+    DEVICE_SEEDS.devices?.(d);
+    d.knobs.settleSecondOn(['device.revoke', 'proposal.decide']);
+  },
   /** The devices, with a start the MacBook's CPU limit holds: the status bar's line names it. */
   'machine-hold': (d) => {
     DEVICE_SEEDS.devices(d);
