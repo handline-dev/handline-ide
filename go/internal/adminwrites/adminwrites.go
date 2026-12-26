@@ -23,7 +23,7 @@ import (
 type Env struct {
 	DB   *sql.DB
 	Home string
-	// Logins runs the web logins; nil serves neither account.login nor account.login_cancel.
+	// Logins runs the web logins; nil serves neither account.login nor its cancel (action.cancel).
 	Logins *weblogin.Manager
 	// GitHub runs the people's GitHub logins; nil serves no github methods.
 	GitHub *ghlogin.Manager
@@ -82,7 +82,6 @@ func Register(s *rpc.Server, e *Env) {
 	}
 	if e.Logins != nil {
 		s.Register("account.login", rpc.Method{Handler: e.accountLogin, Fresh: e.freshLogin})
-		s.Register("account.login_cancel", rpc.Method{Handler: e.accountLoginCancel})
 		e.cancelsAs(actions.KindLogin, e.accountLoginCancel)
 		s.Register("account.login_code", rpc.Method{Unkept: true, Handler: e.accountLoginCode})
 	}

@@ -17,7 +17,7 @@ import (
 var loginCalls = map[string]bool{"runner.login.start": true, "runner.login.code": true, "runner.login.cancel": true,
 	"runner.login.state": true, "runner.login.logout": true}
 
-// login serves a login call: the master's account.login, account.login_code and account.login_cancel for this machine, its asks of how
+// login serves a login call: the master's account.login, account.login_code and the cancel of its login for this machine, its asks of how
 // a login is, and the logout of an account removed there, or whose person was. The code is handed to the login and nowhere else.
 func (r *Runner) login(method string, p map[string]any) (any, error) {
 	str := func(k string) string { s, _ := p[k].(string); return s }

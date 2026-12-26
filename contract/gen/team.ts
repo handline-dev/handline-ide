@@ -533,10 +533,6 @@ export interface TeamMethods {
     /** The one-time code gh printed. Kept in memory for the login only: never in an event, a log or the kept reply a retry gets. */
     device_code: string;
   } };
-  "github.connect_cancel": { params: {
-  login_id: string;
-  request_id: RequestId;
-}; result: Accepted };
   "github.disconnect": { params: {
   login: string;
   machine: string;
@@ -623,11 +619,6 @@ export interface TeamMethods {
     };
     [key: string]: unknown;
   } };
-  "workspace.move.cancel": { params: {
-  /** The workspace's key (w3) or its name, as workspaces.list gives them. An unknown one is not_found, what workspace. */
-  workspace: string;
-  request_id: RequestId;
-}; result: Accepted };
   "workspace.move.now": { params: {
   /** The workspace's key (w3) or its name, as workspaces.list gives them. An unknown one is not_found, what workspace. */
   workspace: string;
@@ -761,14 +752,12 @@ export const TEAM_METHODS: { [K in keyof TeamMethods]: { role: Role; callers: Ro
   "person.leave": { role: "member", callers: null, write: true, since: 1 },
   "github.list": { role: "member", callers: null, write: false, since: 1 },
   "github.connect": { role: "member", callers: null, write: true, since: 1 },
-  "github.connect_cancel": { role: "member", callers: null, write: true, since: 1 },
   "github.disconnect": { role: "member", callers: null, write: true, since: 1 },
   "workspaces.list": { role: "agent", callers: null, write: false, since: 1 },
   "workspace.create": { role: "member", callers: null, write: true, since: 1 },
   "workspace.set": { role: "owner", callers: null, write: true, since: 1 },
   "workspace.delete": { role: "owner", callers: null, write: true, since: 1 },
   "workspace.move": { role: "owner", callers: null, write: true, since: 1 },
-  "workspace.move.cancel": { role: "owner", callers: null, write: true, since: 1 },
   "workspace.move.now": { role: "owner", callers: null, write: true, since: 1 },
   "action.dismiss": { role: "owner", callers: null, write: true, since: 1 },
   "action.cancel": { role: "member", callers: null, write: true, since: 1 },
@@ -797,7 +786,7 @@ export const TEAM_APP_CACHE: { [K in "people.list" | "github.list" | "workspaces
 };
 
 /** x-app-write of each write (x-app in core.json). */
-export const TEAM_APP_WRITES: { [K in "proposal.propose" | "proposal.withdraw" | "proposal.secret_save" | "presence.office" | "person.invite" | "person.rename" | "person.set_look" | "person.join" | "person.set_role" | "person.remove" | "person.leave" | "github.connect" | "github.connect_cancel" | "github.disconnect" | "workspace.create" | "workspace.set" | "workspace.delete" | "workspace.move" | "workspace.move.cancel" | "workspace.move.now" | "action.dismiss" | "action.cancel" | "proposal.decide" | "proposal.apply_now" | "proposal.stop" | "teams.change" | "teams.undo"]: { kind: WriteKind; label: string } | false } = {
+export const TEAM_APP_WRITES: { [K in "proposal.propose" | "proposal.withdraw" | "proposal.secret_save" | "presence.office" | "person.invite" | "person.rename" | "person.set_look" | "person.join" | "person.set_role" | "person.remove" | "person.leave" | "github.connect" | "github.disconnect" | "workspace.create" | "workspace.set" | "workspace.delete" | "workspace.move" | "workspace.move.now" | "action.dismiss" | "action.cancel" | "proposal.decide" | "proposal.apply_now" | "proposal.stop" | "teams.change" | "teams.undo"]: { kind: WriteKind; label: string } | false } = {
   "proposal.propose": false,
   "proposal.withdraw": {"kind": "decided", "label": "withdraw"},
   "proposal.secret_save": {"kind": "decided", "label": "save secrets"},
@@ -810,13 +799,11 @@ export const TEAM_APP_WRITES: { [K in "proposal.propose" | "proposal.withdraw" |
   "person.remove": {"kind": "decided", "label": "remove"},
   "person.leave": {"kind": "decided", "label": "leave"},
   "github.connect": {"kind": "decided", "label": "connect GitHub"},
-  "github.connect_cancel": {"kind": "decided", "label": "cancel GitHub login"},
   "github.disconnect": {"kind": "decided", "label": "disconnect GitHub"},
   "workspace.create": {"kind": "decided", "label": "create workspace"},
   "workspace.set": {"kind": "authored", "label": "rename workspace"},
   "workspace.delete": {"kind": "decided", "label": "delete workspace"},
   "workspace.move": {"kind": "decided", "label": "move workspace"},
-  "workspace.move.cancel": {"kind": "decided", "label": "cancel workspace move"},
   "workspace.move.now": {"kind": "decided", "label": "move workspace now"},
   "action.dismiss": {"kind": "decided", "label": "dismiss action"},
   "action.cancel": {"kind": "decided", "label": "cancel"},

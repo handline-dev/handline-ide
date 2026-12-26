@@ -15,7 +15,7 @@ Each move is one row of `actions` (kind `move`, subject the workspace's key), wr
 | `running` | A mover runs it, or the daemon that ran it died: a running row whose workspace has no live mover in this process is rolled back by the next sweep. |
 | `done` | The machine was set in the same transaction that closed the row. Its old copy is removed by the sweep. |
 | `failed` | It stopped, `said` says why as the person reads it. `made_on_target` is what is still to take away. |
-| `cancelled` | The owner cancelled it (`hl workspace cancel-move`, `workspace.move.cancel`) before the commit. What it made on the target is taken away, as for `failed`. |
+| `cancelled` | The owner cancelled it (`action.cancel` of the move's action) before the commit. What it made on the target is taken away, as for `failed`. |
 
 `workspaces.list` carries the last row of a workspace that is not dismissed as `last_action`; `action.dismiss` hides a finished one.
 

@@ -302,6 +302,11 @@
       "login_id": {
        "$save": "login_id"
       },
+      "action": {
+       "id": {
+        "$save": "action_id"
+       }
+      },
       "state": "waiting",
       "url": {
        "$type": "string"
@@ -334,9 +339,9 @@
      "send": {
       "jsonrpc": "2.0",
       "id": 4,
-      "method": "account.login_cancel",
+      "method": "action.cancel",
       "params": {
-       "login_id": "{{login_id}}",
+       "id": "{{action_id}}",
        "request_id": "conf-cx-3"
       }
      },

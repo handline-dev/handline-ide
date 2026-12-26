@@ -51,6 +51,11 @@
       "login_id": {
        "$save": "login_id"
       },
+      "action": {
+       "id": {
+        "$save": "action_id"
+       }
+      },
       "state": "waiting",
       "url": {
        "$type": "string"
@@ -209,6 +214,11 @@
       "login_id": {
        "$save": "login_id"
       },
+      "action": {
+       "id": {
+        "$save": "action_id"
+       }
+      },
       "state": "waiting",
       "url": {
        "$type": "string"
@@ -349,6 +359,11 @@
       "login_id": {
        "$save": "login_id"
       },
+      "action": {
+       "id": {
+        "$save": "action_id"
+       }
+      },
       "state": "waiting",
       "url": {
        "$type": "string"
@@ -381,9 +396,9 @@
      "send": {
       "jsonrpc": "2.0",
       "id": 4,
-      "method": "account.login_cancel",
+      "method": "action.cancel",
       "params": {
-       "login_id": "{{login_id}}",
+       "id": "{{action_id}}",
        "request_id": "conf-lg-6"
       }
      },
@@ -412,20 +427,6 @@
       }
      ],
      "notices_within_s": 5
-    },
-    {
-     "send": {
-      "jsonrpc": "2.0",
-      "id": 5,
-      "method": "account.login_cancel",
-      "params": {
-       "login_id": "{{login_id}}",
-       "request_id": "conf-lg-7"
-      }
-     },
-     "result": {
-      "accepted": true
-     }
     }
    ]
   },
@@ -480,6 +481,11 @@
       "login_id": {
        "$save": "login_id"
       },
+      "action": {
+       "id": {
+        "$save": "action_id"
+       }
+      },
       "state": "waiting",
       "url": {
        "$type": "string"
@@ -530,9 +536,9 @@
      "send": {
       "jsonrpc": "2.0",
       "id": 5,
-      "method": "account.login_cancel",
+      "method": "action.cancel",
       "params": {
-       "login_id": "{{login_id}}",
+       "id": "{{action_id}}",
        "request_id": "conf-lg-10"
       }
      },
@@ -593,6 +599,11 @@
       "login_id": {
        "$save": "login_id"
       },
+      "action": {
+       "id": {
+        "$save": "action_id"
+       }
+      },
       "state": "waiting",
       "url": {
        "$type": "string"
@@ -625,9 +636,9 @@
      "send": {
       "jsonrpc": "2.0",
       "id": 4,
-      "method": "account.login_cancel",
+      "method": "action.cancel",
       "params": {
-       "login_id": "{{login_id}}",
+       "id": "{{action_id}}",
        "request_id": "conf-lg-12"
       }
      },

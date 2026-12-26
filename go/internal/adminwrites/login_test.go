@@ -22,16 +22,13 @@ const loginURL = "https://claude.example/oauth/authorize?state=abc" // what test
 
 func loginRig(t *testing.T) *rig {
 	t.Helper()
-	r := newRig(t)
-	// checked in: a newly written executable's first exec can stall seconds on macOS
-	bin, err := filepath.Abs("testdata/claude-login")
-	if err != nil {
-		t.Fatal(err)
-	}
-	r.e.Logins = &weblogin.Manager{Home: r.home, Lookup: func(string) (string, error) { return bin, nil }}
-	t.Cleanup(r.e.Logins.Close)
-	Register(r.srv, r.e)
-	return r
+	return cancelRig(t)
+}
+
+// cancelLogin is action.cancel of the action a login answer carries.
+func (r *rig) cancelLogin(res map[string]any, rid string) map[string]any {
+	act, _ := res["action"].(map[string]any)
+	return r.result(r.one("action.cancel", fmt.Sprintf(`{"id":%v,"request_id":%q}`, act["id"], rid)))
 }
 
 func TestAccountLoginAnswersTheURLAndKeepsItOutOfTheRecord(t *testing.T) {
@@ -110,17 +107,11 @@ func TestACodexLoginAnswersItsDeviceCodeOnlyToItsStarterAndTakesNoCode(t *testin
 	}
 }
 
-func TestAccountLoginCancelIsIdempotentAndKnowsItsIds(t *testing.T) {
+func TestAccountLoginCancelIsIdempotent(t *testing.T) {
 	r := loginRig(t)
-	id := r.result(r.one("account.login", `{"account":"main","request_id":"c1"}`))["login_id"].(string)
-	if m := r.one("account.login_cancel", `{"login_id":"login_nope","request_id":"c2"}`); !isSettled(r, m, "ended", askedEnd) {
-		t.Fatalf("an id never issued has ended, which is what a cancel asks: %v", m)
-	}
-	if r.code(r.one("account.login_cancel", `{"request_id":"c3"}`)) != "bad_request" {
-		t.Fatal("login_id is required")
-	}
+	login := r.result(r.one("account.login", `{"account":"main","request_id":"c1"}`))
 	for _, rid := range []string{"c4", "c5"} {
-		if r.result(r.one("account.login_cancel", `{"login_id":"`+id+`","request_id":"`+rid+`"}`))["accepted"] != true {
+		if r.cancelLogin(login, rid)["accepted"] != true {
 			t.Fatal("cancel is accepted, twice")
 		}
 	}
@@ -218,16 +209,15 @@ func TestAccountLoginCodeIsWriteOnly(t *testing.T) {
 func TestCancellingTheFirstLoginOfAnAddedAccountRemovesIt(t *testing.T) {
 	r := loginRig(t)
 	r.result(r.one("account.add", `{"account":"spare","request_id":"a1"}`))
-	id := r.result(r.one("account.login", `{"account":"spare","request_id":"l1"}`))["login_id"].(string)
-	res := r.result(r.one("account.login_cancel", `{"login_id":"`+id+`","request_id":"c1"}`))
+	res := r.cancelLogin(r.result(r.one("account.login", `{"account":"spare","request_id":"l1"}`)), "c1")
 	if res["account_removed"] != "spare" || slices.Contains(paths.ListAccounts(r.home), "spare") {
 		t.Fatalf("a cancelled Add left its account: %v %v", res, paths.ListAccounts(r.home))
 	}
 	r.result(r.one("account.add", `{"account":"other","request_id":"a2"}`))
 	r.loggedIn("other") // logged in another way than a login the daemon ran
 	for i, acct := range []string{"main", "other"} {
-		id = r.result(r.one("account.login", fmt.Sprintf(`{"account":%q,"request_id":"l%d"}`, acct, i+2)))["login_id"].(string)
-		if res := r.result(r.one("account.login_cancel", fmt.Sprintf(`{"login_id":%q,"request_id":"c%d"}`, id, i+2))); res["account_removed"] != nil {
+		login := r.result(r.one("account.login", fmt.Sprintf(`{"account":%q,"request_id":"l%d"}`, acct, i+2)))
+		if res := r.cancelLogin(login, fmt.Sprintf("c%d", i+2)); res["account_removed"] != nil {
 			t.Fatalf("a cancel removed %s: %v", acct, res)
 		}
 		if !slices.Contains(paths.ListAccounts(r.home), acct) {

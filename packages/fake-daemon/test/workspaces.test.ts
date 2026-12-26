@@ -604,13 +604,13 @@ test('repos.chats lists a folder’s chats, and workspace.create with a carry is
   client.close();
 });
 
-test('workspace.move.cancel ends a move at any stage and puts the workspace back; none under way is refused', async () => {
+test('action.cancel ends a move at any stage and puts the workspace back; one that ended is settled', async () => {
   const { client, daemon } = setup();
   await client.start();
   daemon.admin.lend({ id: 'd-mini', name: 'Mini', kind: 'mac', on: true });
-  const cancel = () => client.call('workspace.move.cancel', { workspace: 'handline', request_id: `mv-cancel-${Math.random()}` });
-  const why = (reason: string) => (e: RpcError) => e.code === 'refused' && e.gate === 'state' && e.message === reason;
-  await assert.rejects(cancel(), why('handline is not moving.'));
+  const cancel = async () =>
+    client.call('action.cancel', { id: (await named(client, 'handline')).last_action!.id, request_id: `mv-cancel-${Math.random()}` });
+  const settled = (e: RpcError) => e.code === 'refused' && e.gate === 'settled';
   await client.call('workspace.move', { workspace: 'handline', machine: 'n-d-mini', request_id: 'mv-to-cancel' });
   assert.equal((await named(client, 'handline')).machine, 'n-d-mini');
   assert.deepEqual(await cancel(), { accepted: true });
@@ -620,7 +620,7 @@ test('workspace.move.cancel ends a move at any stage and puts the workspace back
     [back.last_action?.state, back.last_action?.said],
     ['cancelled', 'The move of handline was cancelled, so it stays where it was.'],
   );
-  await assert.rejects(cancel(), why('handline is not moving.'));
+  await assert.rejects(cancel(), settled);
   await client.call('workspace.move', { workspace: 'handline', machine: 'n-d-mini', request_id: 'mv-past' });
   await new Promise((r) => setTimeout(r, 2700)); // the wait stage is held 2.5 s
   assert.equal((await named(client, 'handline')).moving?.stage, 'clone');

@@ -28,7 +28,7 @@ test('github.connect waits, then connects the caller and says people.changed at 
   assert.deepEqual([last.kind, last.state, last.said], ['github', 'done', 'GitHub is connected.']);
   g.loginMs = 10_000;
   const again = g.call('github.connect', {}, by) as { login_id: string };
-  g.call('github.connect_cancel', { login_id: again.login_id }, by);
+  g.cancelConnection(again.login_id, by);
   assert.deepEqual((g.call('github.list', {}, by) as { login: unknown }).login, {
     login_id: again.login_id,
     state: 'cancelled',
@@ -37,10 +37,10 @@ test('github.connect waits, then connects the caller and says people.changed at 
   assert.deepEqual(told, ['people.changed', 'people.changed', 'people.changed', 'people.changed']);
 });
 
-test('github.connect_cancel: an unknown login is not found, another person’s is refused, and an ended one of the caller’s is accepted', () => {
+test('cancelling a GitHub connection: an unknown login is not found, another person’s is refused, and an ended one of the caller’s is accepted', () => {
   const g = new FakeGithub({ emit: () => {}, admin });
   const connect = () => (g.call('github.connect', {}, by) as { login_id: string }).login_id;
-  const cancel = (login_id: string, caller = 'p2') => g.call('github.connect_cancel', { login_id }, { caller, ok });
+  const cancel = (login_id: string, caller = 'p2') => g.cancelConnection(login_id, { caller, ok });
   const state = () => (g.call('github.list', {}, by) as { login: { state: string } }).login.state;
   assert.throws(() => cancel('gh-1'), { code: 'not_found', data: { code: 'not_found', what: 'login', name: 'gh-1' } });
   const first = connect();

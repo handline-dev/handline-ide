@@ -21,10 +21,9 @@ import (
 
 func (e *Env) registerGitHub(s *rpc.Server) {
 	methods := map[string]rpc.Method{
-		"github.connect":        {Handler: e.githubConnect, Fresh: e.freshGitHubLogin},
-		"github.connect_cancel": {Handler: e.githubConnectCancel},
-		"github.disconnect":     {Handler: e.githubDisconnect},
-		"github.list":           {Read: true, Handler: e.githubList},
+		"github.connect":    {Handler: e.githubConnect, Fresh: e.freshGitHubLogin},
+		"github.disconnect": {Handler: e.githubDisconnect},
+		"github.list":       {Read: true, Handler: e.githubList},
 	}
 	for name, m := range methods {
 		s.Register(name, m)

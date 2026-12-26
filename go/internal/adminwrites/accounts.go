@@ -319,7 +319,7 @@ func (e *Env) freshLogin(_ *rpc.Conn, reply map[string]any) error {
 	return nil
 }
 
-// account.login_cancel kills the login's process group. Cancelling a login that ended is accepted. An account added with its login still
+// accountLoginCancel (action.cancel of a login) kills the login's process group. Cancelling a login that ended is accepted. An account added with its login still
 // to come that was never logged in is removed with it (dropUnused), so a cancelled Add leaves no account behind.
 func (e *Env) accountLoginCancel(c *rpc.Conn, p map[string]any) (any, error) {
 	id, ok := p["login_id"].(string)

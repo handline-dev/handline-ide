@@ -19,7 +19,7 @@ test('a seat waits with no_account while the account added is not logged in, and
   const waiting = ['no_account', { machine, vendor: 'claude', accounts: [account] }];
   assert.deepEqual(await says(), waiting);
   const first = await client.call('account.login', { account, request_id: 'one' });
-  await client.call('account.login_cancel', { login_id: first.login_id, request_id: 'cancel' });
+  await client.call('action.cancel', { id: first.action?.id ?? 0, request_id: 'cancel' });
   assert.deepEqual(await says(), ['no_account', { machine, vendor: 'claude', accounts: [] }]);
   const again = await client.call('account.add', { vendor: 'claude', request_id: 'add2' });
   assert.deepEqual(await says(), ['no_account', { machine, vendor: 'claude', accounts: [again.account] }]);

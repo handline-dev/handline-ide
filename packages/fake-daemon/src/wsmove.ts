@@ -118,7 +118,7 @@ export class HeldMoves implements ActionSource {
     this.changed = changed;
   }
 
-  /** The move whose last_action is id, with its own cancel: workspace.move.cancel, which only the owner calls. */
+  /** The move whose last_action is id, with its own cancel, which only the owner may do. */
 
   findAction(id: number, by: Canceller) {
     const entry = [...this.last].find(([, a]) => a.id === id);
@@ -185,9 +185,9 @@ export class HeldMoves implements ActionSource {
     this.changed();
   }
 
-  /** workspace.move.now or workspace.move.cancel of the move of workspace key, named ws. */
-  call(method: string, key: string, ws: string) {
-    return method === 'workspace.move.now' ? this.moveNow(key, ws) : this.cancel(key, ws);
+  /** workspace.move.now of the move of workspace key, named ws. */
+  call(key: string, ws: string) {
+    return this.moveNow(key, ws);
   }
 
   /** workspace.move.now as the daemon answers it: a move waiting for its agents' turns goes to stage stop (the turns are stopped and the
@@ -261,7 +261,7 @@ export class HeldMoves implements ActionSource {
     this.changed();
   }
 
-  /** workspace.move.cancel as the daemon answers it: a move at any stage ends and the machine it was on is put back; none under way is
+  /** The cancel of a move as the daemon answers it (action.cancel): a move at any stage ends and the machine it was on is put back; none under way is
    * refused. ws names the workspace in the refusal. */
   cancel(key: string, ws: string) {
     const now = this.held.get(key);

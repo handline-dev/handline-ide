@@ -501,13 +501,6 @@ export interface AccountsMethods {
     /** Codex only: the one-time code the CLI printed, for the person to type at url. Absent for claude. Kept in memory for the login only: never in an event, a log, the login row or the kept reply a retry gets. */
     device_code?: string;
   } };
-  "account.login_cancel": { params: {
-  login_id: string;
-  request_id: RequestId;
-}; result: Accepted & {
-    /** The account removed with the login, as it had never been logged in; absent when none was. */
-    account_removed?: AccountRef;
-  } };
   "account.login_code": { params: {
   login_id: string;
   /** One-time; written to the CLI's stdin and nowhere else. */
@@ -621,7 +614,6 @@ export const ACCOUNTS_METHODS: { [K in keyof AccountsMethods]: { role: Role; cal
   "account.read_usage": { role: "owner", callers: null, write: true, since: 1 },
   "account.add": { role: "member", callers: null, write: true, since: 1 },
   "account.login": { role: "member", callers: null, write: true, since: 1 },
-  "account.login_cancel": { role: "member", callers: null, write: true, since: 1 },
   "account.login_code": { role: "member", callers: null, write: true, since: 1 },
   "accounts.discover": { role: "owner", callers: null, write: false, since: 1 },
   "account.adopt": { role: "owner", callers: null, write: true, since: 1 },
@@ -649,11 +641,10 @@ export const ACCOUNTS_APP_CACHE: { [K in "accounts.list" | "accounts.discover" |
 };
 
 /** x-app-write of each write (x-app in core.json). */
-export const ACCOUNTS_APP_WRITES: { [K in "account.read_usage" | "account.add" | "account.login" | "account.login_cancel" | "account.login_code" | "account.adopt" | "setup.bring" | "account.remove" | "account.logout"]: { kind: WriteKind; label: string } | false } = {
+export const ACCOUNTS_APP_WRITES: { [K in "account.read_usage" | "account.add" | "account.login" | "account.login_code" | "account.adopt" | "setup.bring" | "account.remove" | "account.logout"]: { kind: WriteKind; label: string } | false } = {
   "account.read_usage": {"kind": "decided", "label": "read usage"},
   "account.add": {"kind": "decided", "label": "add account"},
   "account.login": {"kind": "decided", "label": "log in"},
-  "account.login_cancel": {"kind": "decided", "label": "cancel login"},
   "account.login_code": {"kind": "decided", "label": "send code"},
   "account.adopt": {"kind": "decided", "label": "use this login"},
   "setup.bring": {"kind": "decided", "label": "bring your setup"},

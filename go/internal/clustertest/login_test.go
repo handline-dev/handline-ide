@@ -51,7 +51,7 @@ func TestLiveALoginOnARunnerRunsThereAndTheMasterGetsItsURL(t *testing.T) {
 	if l := login(); l["machine"] != node || l["state"] != "waiting" {
 		t.Fatalf("the accounts topic's login: %v", l)
 	}
-	if _, err := c.Master.Call("account.login_cancel", map[string]any{"login_id": got["login_id"], "request_id": "lv-cancel"}); err != nil {
+	if _, err := c.Master.Call("action.cancel", map[string]any{"id": got["action"].(map[string]any)["id"], "request_id": "lv-cancel"}); err != nil {
 		t.Fatal(err)
 	}
 	if l := login(); l["state"] != "cancelled" {

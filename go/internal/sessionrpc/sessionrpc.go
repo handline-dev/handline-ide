@@ -89,7 +89,7 @@ type Env struct {
 	StartMove func(ws, machine, requestID string) (action map[string]any, end func() (said string, err error), err error)
 	// DismissAction hides a finished action; nil serves no action.dismiss.
 	DismissAction func(id int64) error
-	// CancelWorkspaceMove ends a workspace's move (its key or name) still waiting for its agents, or refuses; nil serves no workspace.move.cancel.
+	// CancelWorkspaceMove ends a workspace's move (its key or name) still waiting for its agents, or refuses; nil cancels no move.
 	CancelWorkspaceMove func(ws string) error
 	// MoveWorkspaceNow tells a workspace's move (its key or name) waiting for its agents' turns to stop them instead, ending each turn
 	// through interrupt, or refuses; nil serves no workspace.move.now.

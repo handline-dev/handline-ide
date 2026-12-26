@@ -1,4 +1,4 @@
-// A person's own GitHub (github.list, github.connect, github.connect_cancel, github.disconnect): the device login ends by itself, connected as the caller.
+// A person's own GitHub (github.list, github.connect, github.disconnect): the device login ends by itself, connected as the caller.
 import type { LastAction, Topic } from '@handline/contract';
 import { DEVICE_CODE } from '#src/login-page.ts';
 import { Failure, refused } from '#src/errors.ts';
@@ -54,7 +54,7 @@ export class FakeGithub implements ActionSource {
     const login = [...this.logins.values()].find((l) => this.seen.get(l.login_id)?.id === id);
     if (!login) return undefined;
     const action = connectionOf(login, this.timesOf(login));
-    return { action, cancel: () => this.call('github.connect_cancel', { login_id: login.login_id }, by) };
+    return { action, cancel: () => this.cancelConnection(login.login_id, by) };
   }
 
   private timesOf(l: Login) {
@@ -63,6 +63,17 @@ export class FakeGithub implements ActionSource {
     if (l.state !== 'waiting' && t.ended === undefined) t.ended = now;
     this.seen.set(l.login_id, t);
     return t;
+  }
+
+  /** What action.cancel of a connection does: a login of the caller's own is stopped, one that ended is accepted. */
+  cancelConnection(login_id: string, { caller, ok }: { caller: string; ok: (said: string, extra?: object) => object }): unknown {
+    const id = String(login_id);
+    const person = this.startedBy.get(id);
+    if (!person) throw new Failure('not_found', `no such login: ${id}`, { what: 'login', name: id });
+    if (person !== caller) throw refused({ gate: 'role', reason: "this GitHub login is another person's" });
+    const l = this.logins.get(caller);
+    if (l?.login_id === id && l.state === 'waiting') this.move(caller, { ...l, state: 'cancelled' });
+    return ok('Cancelled.');
   }
 
   call(method: string, p: Record<string, unknown>, by: { caller: string; ok: (said: string, extra?: object) => object }): unknown {
@@ -77,15 +88,6 @@ export class FakeGithub implements ActionSource {
       }
       case 'github.connect':
         return this.connect({ caller, machine: typeof p.machine === 'string' ? p.machine : SELF_NODE, ok });
-      case 'github.connect_cancel': {
-        const id = String(p.login_id);
-        const person = this.startedBy.get(id);
-        if (!person) throw new Failure('not_found', `no such login: ${id}`, { what: 'login', name: id });
-        if (person !== caller) throw refused({ gate: 'role', reason: "this GitHub login is another person's" });
-        const l = this.logins.get(caller);
-        if (l?.login_id === id && l.state === 'waiting') this.move(caller, { ...l, state: 'cancelled' });
-        return ok('Cancelled.');
-      }
       case 'github.disconnect': {
         const name = String(p.login);
         const at = this.connections.filter((c) => c.login === name && c.machine === p.machine);

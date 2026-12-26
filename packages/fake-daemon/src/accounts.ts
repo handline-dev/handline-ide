@@ -206,12 +206,6 @@ export class FakeAccounts {
         return { found: this.found.map((f) => ({ ...f })) };
       case 'account.adopt':
         return this.adopt(p, accepted);
-      case 'account.login_cancel': {
-        const removed = this.cancelLogin(p);
-        return removed
-          ? accepted('Cancelled; the account was never logged in, so it is removed.', { account_removed: removed })
-          : accepted('Cancelled.');
-      }
       case 'account.remove':
         return this.remove(p, accepted);
       case 'account.logout':
@@ -222,6 +216,14 @@ export class FakeAccounts {
       default:
         throw new Failure('refused', `the fake daemon does not serve ${method}`, { reason: 'unsupported', gate: 'unsupported' });
     }
+  }
+
+  /** What action.cancel of a login does: the login ends cancelled, and an account never logged in that it was added for is removed. */
+  cancelLoginOf(p: Record<string, unknown>, accepted: (said: string, extra?: object) => unknown): unknown {
+    const removed = this.cancelLogin(p);
+    return removed
+      ? accepted('Cancelled; the account was never logged in, so it is removed.', { account_removed: removed })
+      : accepted('Cancelled.');
   }
 
   planFee(name: string): number | null {

@@ -21,7 +21,7 @@ test('workspace.move answers its action at once; a refusal before the first stag
     client.call('action.dismiss', { action: started.action.id, request_id: 'dm-run' }),
     (e: RpcError) => e.code === 'refused' && e.gate === 'state',
   );
-  assert.deepEqual((await client.call('workspace.move.cancel', { workspace: 'handline', request_id: 'mv-act-cancel' })).accepted, true);
+  assert.deepEqual((await client.call('action.cancel', { id: started.action.id, request_id: 'mv-act-cancel' })).accepted, true);
   const refusedMove = await client.call('workspace.move', { workspace: 'handline', machine: 'n-d-air', request_id: 'mv-no' });
   assert.deepEqual(
     [refusedMove.action.state, refusedMove.action.said],
@@ -53,7 +53,9 @@ test('workspace.move.now takes a waiting move to stop, then on; none under way i
   assert.deepEqual([stopping?.moving?.stage, stopping?.last_action?.stage, stopping?.last_action?.cancellable], ['stop', 'stop', true]);
   assert.deepEqual(stopping?.last_action?.progress, { done: 1, of: 3 });
   await assert.rejects(now(), (e: RpcError) => e.code === 'refused' && e.gate === 'settled');
-  assert.deepEqual(await client.call('workspace.move.cancel', { workspace: 'handline', request_id: 'mv-now-cancel' }), { accepted: true });
+  assert.deepEqual(await client.call('action.cancel', { id: stopping.last_action?.id ?? 0, request_id: 'mv-now-cancel' }), {
+    accepted: true,
+  });
   assert.equal((await lastWorkspace(client))?.last_action?.state, 'cancelled');
   client.close();
 });

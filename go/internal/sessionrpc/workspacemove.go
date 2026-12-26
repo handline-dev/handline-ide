@@ -40,7 +40,7 @@ func (e *Env) workspaceMove(c *rpc.Conn, params map[string]any) (any, error) {
 	})
 }
 
-// workspaceMoveCancel is workspace.move.cancel: a move not yet committed ends with the project where it was.
+// workspaceMoveCancel is the cancel of a move (action.cancel calls it): a move not yet committed ends with the project where it was.
 func (e *Env) workspaceMoveCancel(c *rpc.Conn, params map[string]any) (any, error) {
 	ws, _ := params["workspace"].(string)
 	if strings.TrimSpace(ws) == "" {
@@ -88,13 +88,10 @@ func saidOf(action map[string]any) string {
 	return "The move has begun."
 }
 
-// registerMoves serves workspace.move, workspace.move.cancel, workspace.move.now and action.dismiss, each when its port is there.
+// registerMoves serves workspace.move, workspace.move.now and action.dismiss, each when its port is there.
 func (e *Env) registerMoves(s *rpc.Server) {
 	if e.StartMove != nil {
 		s.Register("workspace.move", rpc.Method{Waits: true, Handler: e.workspaceMove})
-	}
-	if e.CancelWorkspaceMove != nil {
-		s.Register("workspace.move.cancel", rpc.Method{Handler: e.workspaceMoveCancel})
 	}
 	if e.MoveWorkspaceNow != nil {
 		s.Register("workspace.move.now", rpc.Method{Handler: e.workspaceMoveNow})
@@ -104,7 +101,7 @@ func (e *Env) registerMoves(s *rpc.Server) {
 	}
 }
 
-// CancelMoveAction is action.cancel of a move: workspace.move.cancel, which only an owner may call, for the workspace the action is about.
+// CancelMoveAction is action.cancel of a move, which only an owner may do, for the workspace the action is about.
 func (e *Env) CancelMoveAction(c *rpc.Conn, row actions.Row) (any, error) {
 	if c.Caller.Role != "owner" {
 		return nil, rpc.Refused("Only an owner can cancel a move.", "role", "")

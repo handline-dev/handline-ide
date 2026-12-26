@@ -49,7 +49,7 @@ func TestLiveAGitHubLoginOnARunnerRunsThere(t *testing.T) {
 	if l, _ := list()["login"].(map[string]any); l["machine"] != node || l["state"] != "waiting" {
 		t.Fatalf("the login: %v", l)
 	}
-	if _, err := c.Master.Call("github.connect_cancel", map[string]any{"login_id": got["login_id"], "request_id": "gh-cancel"}); err != nil {
+	if _, err := c.Master.Call("action.cancel", map[string]any{"id": got["action"].(map[string]any)["id"], "request_id": "gh-cancel"}); err != nil {
 		t.Fatal(err)
 	}
 	waitFor(t, "the login cancelled", func() bool { l, _ := list()["login"].(map[string]any); return l["state"] == "cancelled" })

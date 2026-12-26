@@ -42,7 +42,7 @@ test("a member adds an account and logs it in, and is refused another person's a
   assert.ok('email' in mine && !('email' in alpha), 'a member sees the email of their own accounts only');
   assert.ok(alpha.person, 'each account names the person it is kept for');
   await assert.rejects(member.call('account.remove', { account: 'alpha', confirm: 'alpha', request_id: 'r1' }), role);
-  await member.call('account.login_cancel', { login_id: login.login_id, request_id: 'c1' });
+  await member.call('action.cancel', { id: login.action?.id ?? 0, request_id: 'c1' });
   const after = await member.call('accounts.list', {});
   assert.ok(!after.accounts.some((a) => a.name === 'mine'), 'a cancelled Add leaves no account');
   member.close();

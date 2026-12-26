@@ -48,8 +48,7 @@ test('a wrong code ends the login failed with a reason; a second login is refuse
     .catch((e: RpcError) => e);
   assert.equal((late as RpcError).data?.gate, 'settled');
   const second = (await client.call('account.login', { account: 'gamma', request_id: 'm5' })) as unknown as Login;
-  await client.call('account.login_cancel', { login_id: second.login_id, request_id: 'm6' });
-  await client.call('account.login_cancel', { login_id: second.login_id, request_id: 'm7' });
+  await client.call('action.cancel', { id: (second as unknown as { action: { id: number } }).action.id, request_id: 'm6' });
   assert.equal(row().login?.state, 'cancelled');
   client.close();
 });
