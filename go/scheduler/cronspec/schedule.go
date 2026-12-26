@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/handline/handline/go/data/team"
 )
@@ -166,4 +167,20 @@ func Of(home, agent string) []Schedule {
 		return nil
 	}
 	return items
+}
+
+// RunsPerWeek is how many times a week the expression fires on average: its firings over a fixed 364 days, over 52. False when it does
+// not parse.
+func RunsPerWeek(expr string) (float64, bool) {
+	c, err := parseCron(expr)
+	if err != nil {
+		return 0, false
+	}
+	start := time.Date(2024, 1, 1, 0, 0, 0, 0, time.Local)
+	end := start.AddDate(0, 0, 364).Unix()
+	n := 0
+	for at, ok := c.nextAfter(start.Add(-time.Minute).Unix()); ok && at < end; at, ok = c.nextAfter(at) {
+		n++
+	}
+	return float64(n) / 52, true
 }

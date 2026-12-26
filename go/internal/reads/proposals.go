@@ -16,6 +16,7 @@ import (
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/internal/cmdruns"
+	"github.com/handline/handline/go/internal/teamcatalogue"
 	"github.com/handline/handline/go/kit/jsontext"
 	"github.com/handline/handline/go/kit/paths"
 	"github.com/handline/handline/go/kit/policy"
@@ -223,8 +224,8 @@ func (p proposal) asked() map[string]any {
 	return asked
 }
 
-// bundleCard puts on v what a bundle's card shows beside its changes: saw, the lines of what the lead saw, and follows, the case it
-// names (a case no longer shipped keeps its name for its title).
+// bundleCard puts on v what a bundle's card shows beside its changes: saw, the lines of what the lead saw, and follows, the team template
+// it names (one no longer shipped keeps its key for its title).
 func bundleCard(p proposal, v map[string]any) {
 	var saw []any
 	for i := 1; i <= 3; i++ {
@@ -235,15 +236,12 @@ func bundleCard(p proposal, v map[string]any) {
 	if len(saw) > 0 {
 		v["saw"] = saw
 	}
-	name := p.text("case")
+	name := p.text("template")
 	if name == "" {
 		return
 	}
-	title := name
-	if c, ok := team.CaseNamed(name); ok {
-		title = c.Title
-	}
-	v["follows"] = map[string]any{"name": name, "title": title}
+	c, ok := teamcatalogue.Shipped().Team(name)
+	v["follows"] = map[string]any{"name": name, "title": map[bool]string{true: c.Title, false: name}[ok]}
 }
 
 // changes is Proposal.changes: each step in apply order, a context step once per file with the text it sets and the version it compares to.

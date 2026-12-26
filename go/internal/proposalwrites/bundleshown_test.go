@@ -15,13 +15,13 @@ func TestABundleKeepsItsCaseSawAndJobsForTheCard(t *testing.T) {
 	r := newRig(t)
 	repo := testfiles.GitCheckout(t)
 	steps := fmt.Sprintf(`[{"kind":"add","name":"shop/web","repo":%q,"job":"Screens in shop-web"},{"kind":"context","name":"shop/web","sets":{"role":"r"}}]`, repo)
-	m := r.callAs("alice", "proposal.propose", fmt.Sprintf(`{"kind":"bundle","args":{"name":"2","case":"product-team","saw":["You ask for a review on most changes","Most asks: fixes in shop-web"],"changes":%s},"why":"w","request_id":"s1"}`, steps))
+	m := r.callAs("alice", "proposal.propose", fmt.Sprintf(`{"kind":"bundle","args":{"name":"2","template":"product-company","saw":["You ask for a review on most changes","Most asks: fixes in shop-web"],"changes":%s},"why":"w","request_id":"s1"}`, steps))
 	p, _ := r.raised(m)
 	v := r.e.ProposalView(p.id())
 	if want := []any{"You ask for a review on most changes", "Most asks: fixes in shop-web"}; !reflect.DeepEqual(v["saw"], want) {
 		t.Errorf("saw %v", v["saw"])
 	}
-	if want := map[string]any{"name": "product-team", "title": "One person's product, built by a team of agents"}; !reflect.DeepEqual(v["follows"], want) {
+	if want := map[string]any{"name": "product-company", "title": "Product company"}; !reflect.DeepEqual(v["follows"], want) {
 		t.Errorf("follows %v", v["follows"])
 	}
 	changes, _ := v["changes"].([]any)
@@ -35,7 +35,7 @@ func TestABundleKeepsItsCaseSawAndJobsForTheCard(t *testing.T) {
 		t.Errorf("the card's subject %v is not the proposal's %v", v["subject"], p.subject())
 	}
 	for i, c := range []struct{ args, want string }{
-		{`"case":"nope"`, `no team case "nope"`},
+		{`"template":"nope"`, `no team template "nope"`},
 		{`"saw":["one"]`, "saw is two or three lines"},
 		{`"saw":["one","two\nthree"]`, "saw line 2 is one line"},
 		{`"saw":["a","b","c","d"]`, "saw is two or three lines"},

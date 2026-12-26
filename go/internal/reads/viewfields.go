@@ -193,6 +193,10 @@ func (e *Env) addFields(name string, view map[string]any, x *viewCtx) error {
 			view["effort"] = x.roster.LaunchEffort(vendor, team.Config{"model": cfg["model"], "effort": effort})
 		}
 	}
+	view["template"] = nil
+	if t := agentTemplateView(x.ids[name], cfg); t != nil {
+		view["template"] = t
+	}
 	view["task_role"] = x.team.TaskRole(name)
 	view["task_count"] = x.taskCount[name]
 	view["last_to_founder"], view["founder_unread"], view["founder_seen"] = nil, x.founderUnread[name], x.founderSeen[name]

@@ -29,17 +29,13 @@ test('setup.scan lists by kind what can be brought, setup.bring brings the picke
   assert.equal((await client.call('setup.scan', {})).recent_asks, false);
 });
 
-test('team.cases lists each case without its text, gives the named one whole, and an unknown name is not_found', async () => {
+test('team.templates gives the whole catalogue: tags, teams with their plan and picture, and jobs', async () => {
   const { client } = setup();
   await client.start();
-  const { cases } = await client.call('team.cases', {});
-  assert.ok(cases.length >= 1 && cases.every((c) => c.name && c.title && c.line && c.text === undefined));
-  const one = (await client.call('team.cases', { name: 'two-repos' })).cases;
-  assert.deepEqual(
-    [one.length, one[0]?.title, one[0]?.text?.startsWith('# Two repos, one reviewer')],
-    [1, 'Two repos, one reviewer', true],
-  );
-  await assert.rejects(client.call('team.cases', { name: 'nope' }), (e: RpcError) => e.code === 'not_found');
+  const { tags, teams, jobs } = await client.call('team.templates', {});
+  assert.ok(tags.length > 0 && jobs.length > 0);
+  assert.ok(teams.every((t) => t.key && t.picture === t.key && t.agents[0]?.job === 'lead'));
+  assert.equal(teams.find((t) => t.key === 'solo-app')?.plan?.key, 'pro');
 });
 
 test("the proposal-team seed raises the lead's bundle with what it saw, the case it follows and each agent's job", async () => {
@@ -48,7 +44,7 @@ test("the proposal-team seed raises the lead's bundle with what it saw, the case
   await client.start();
   const p = (await client.call('proposal.list', {})).proposals.find((x) => x.kind === 'bundle')!;
   assert.equal(p.saw?.length, 3);
-  assert.deepEqual(p.follows, { name: 'two-repos', title: 'Two repos, one reviewer' });
+  assert.deepEqual(p.follows, { name: 'web-product', title: 'Web product' });
   assert.deepEqual(
     p.changes?.map((c) => c.job),
     ['Fixes and features in shop-api', 'Screens in shop-web', 'Reads each change · not its author · remembers your corrections'],

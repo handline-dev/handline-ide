@@ -378,9 +378,9 @@ func proposalSchedule(c *hlclient.Client, args []string) (int, bool) {
 }
 
 // proposalBundle raises several changes as one proposal, decided once: --file is a JSON list of changes, each {"kind", "name", ...}, its kind
-// the word after hl propose, an add's with its "job". --case names the team case it follows, each --saw a line of what the lead saw.
+// the word after hl propose, an add's with its "job". --template names the team template it follows, each --saw a line of what the lead saw.
 func proposalBundle(c *hlclient.Client, args []string) (int, bool) {
-	p, ok := parse(args, []string{"--why", "--file", "--case", "--saw"}, nil, nil)
+	p, ok := parse(args, []string{"--why", "--file", "--template", "--saw"}, nil, nil)
 	if !ok || len(p.pos) != 0 {
 		return 0, false
 	}
@@ -417,8 +417,8 @@ func proposalBundle(c *hlclient.Client, args []string) (int, bool) {
 	}
 	c.NoteVerbChain([]string{"propose", "bundle"})
 	bargs := map[string]any{"name": fmt.Sprintf("%d changes", len(changes)), "changes": changes}
-	if name, ok := p.opt("--case"); ok {
-		bargs["case"] = name
+	if name, ok := p.opt("--template"); ok {
+		bargs["template"] = name
 	}
 	if saw := p.each["--saw"]; len(saw) > 0 {
 		bargs["saw"] = saw

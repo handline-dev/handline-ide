@@ -9,8 +9,8 @@ import (
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/kit/owners"
 	"github.com/handline/handline/go/kit/protected"
-	"github.com/handline/handline/go/kit/storetest"
 	"github.com/handline/handline/go/kit/sqltext"
+	"github.com/handline/handline/go/kit/storetest"
 )
 
 // seedForYou makes one open item of every kind, and returns their (kind, id) keys.

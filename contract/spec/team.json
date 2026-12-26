@@ -475,18 +475,18 @@
       "properties": {
        "name": {
         "type": "string",
-        "description": "The case's name, which team.cases {name} opens."
+        "description": "The team template's key, which team.templates lists."
        },
        "title": {
         "type": "string",
-        "description": "The case's title, the link's words."
+        "description": "The team template's title, the link's words."
        }
       },
       "required": [
        "name",
        "title"
       ],
-      "description": "Bundle only: the team case the proposal follows (hl propose bundle --case), as team.cases names it. Absent when it names none."
+      "description": "Bundle only: the team template the proposal follows (hl propose bundle --template), as team.templates names it. Absent when it names none."
      }
     },
     "required": [
@@ -651,9 +651,9 @@
       ],
       "description": "secret: keep them for the asking agent (the default; a temp's are its agent's) or for its workspace."
      },
-     "case": {
+     "template": {
       "type": "string",
-      "description": "bundle: the name of the team case it follows, as team.cases lists it; an unknown one is refused. Shown as Proposal.follows."
+      "description": "bundle: the key of the team template it follows, as team.templates lists it; an unknown one is refused. Shown as Proposal.follows."
      },
      "saw": {
       "type": "array",
@@ -3436,73 +3436,325 @@
    "description": "An agent reads only its own workspace's (refused, gate not_self)."
   },
   {
-   "name": "team.cases",
-   "summary": "The team cases shipped with Handline: real teams, how each was built and grew, which a lead reads before it proposes agents and names in its proposal (Proposal.follows). With no name, every case by name, without its text; with a name, that case with its text. The same for every user: shipped as data, never written by a person or an agent.",
+   "name": "team.templates",
+   "summary": "The team templates shipped with Handline: whole teams to start from, each with its agents, their suggested schedules and the smallest plan that runs it, and the job templates they are built from. The same for every user: shipped as data, never written by a person or an agent. Small enough to arrive whole, so a client searches it itself.",
    "paramStructure": "by-name",
-   "params": [
-    {
-     "name": "name",
-     "required": false,
-     "schema": {
-      "type": "string",
-      "description": "A case's name, as the list gives it."
-     }
-    }
-   ],
+   "params": [],
    "result": {
     "name": "result",
     "schema": {
      "type": "object",
      "additionalProperties": false,
      "properties": {
-      "cases": {
+      "tags": {
        "type": "array",
        "items": {
         "type": "object",
         "additionalProperties": false,
         "properties": {
-         "name": {
-          "type": "string",
-          "description": "The case's name: its file's name, the word hl team cases and hl propose bundle --case take."
+         "key": {
+          "type": "string"
          },
-         "title": {
-          "type": "string",
-          "description": "The case's title, its first line."
+         "label": {
+          "type": "string"
          },
-         "line": {
+         "facet": {
           "type": "string",
-          "description": "One line on what it is, the paragraph under its title."
-         },
-         "text": {
-          "type": "string",
-          "description": "The whole case as Markdown; only when the call names it."
+          "enum": [
+           "make",
+           "work",
+           "size"
+          ],
+          "description": "make: what you make; work: the kind of work; size: the team's size."
          }
         },
         "required": [
-         "name",
+         "key",
+         "label",
+         "facet"
+        ]
+       }
+      },
+      "teams": {
+       "type": "array",
+       "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+         "key": {
+          "type": "string",
+          "description": "The team template's key: what agent.create takes as template and hl propose bundle --template."
+         },
+         "picture": {
+          "type": "string",
+          "description": "The key of its Town still: the same as key."
+         },
+         "title": {
+          "type": "string"
+         },
+         "line": {
+          "type": "string",
+          "description": "One line on what the team is."
+         },
+         "text": {
+          "type": "string",
+          "description": "How the team works and grows, as Markdown."
+         },
+         "tags": {
+          "type": "array",
+          "items": {
+           "type": "string"
+          },
+          "description": "Every tag: what it makes (written), the kinds of work its jobs do and its size (computed). Keys of `tags`."
+         },
+         "agents": {
+          "type": "array",
+          "items": {
+           "type": "object",
+           "additionalProperties": false,
+           "properties": {
+            "job": {
+             "type": "string",
+             "description": "The job's key."
+            },
+            "title": {
+             "type": "string",
+             "description": "The job's name."
+            },
+            "name": {
+             "type": "string",
+             "description": "A suggested plain name for the agent; empty for none."
+            },
+            "owns": {
+             "type": "string",
+             "description": "What it owns in this team: the team's own words when it writes them, else its job's."
+            },
+            "does": {
+             "type": "string",
+             "description": "The one line the empty chat's Does shows."
+            },
+            "does_not": {
+             "type": "string"
+            },
+            "work_from": {
+             "type": "string",
+             "enum": [
+              "lead",
+              "schedule",
+              "person"
+             ]
+            },
+            "schedules": {
+             "type": "array",
+             "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+               "id": {
+                "type": "string",
+                "description": "The Schedule id formula over cron and message: what schedule.adopt and AgentView.template.suggestions name it by."
+               },
+               "cron": {
+                "type": "string"
+               },
+               "sentence": {
+                "type": "string",
+                "description": "The cron in words, in the daemon machine's local time."
+               },
+               "message": {
+                "type": "string"
+               }
+              },
+              "required": [
+               "id",
+               "cron",
+               "sentence",
+               "message"
+              ]
+             },
+             "description": "The schedules it could run, at most two, all off at hire."
+            }
+           },
+           "required": [
+            "job",
+            "title",
+            "name",
+            "owns",
+            "does",
+            "does_not",
+            "work_from",
+            "schedules"
+           ]
+          },
+          "description": "In hire order; the first is the lead."
+         },
+         "plan": {
+          "oneOf": [
+           {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+             "vendor": {
+              "type": "string"
+             },
+             "key": {
+              "type": "string"
+             },
+             "name": {
+              "type": "string"
+             },
+             "usd_month": {
+              "type": "integer"
+             },
+             "load_pct": {
+              "type": "integer",
+              "description": "The team's weekly load as a share of that plan's week, rounded."
+             }
+            },
+            "required": [
+             "vendor",
+             "key",
+             "name",
+             "usd_month",
+             "load_pct"
+            ]
+           },
+           {
+            "type": "null"
+           }
+          ],
+          "description": "The smallest plan that runs the team, computed at load from its jobs and suggested schedules. Claude plans only; null when none is known."
+         },
+         "rules": {
+          "type": "object",
+          "additionalProperties": {
+           "type": "string"
+          },
+          "description": "Kept rules set when the team is made, by rule name; an agent value names an agent of the team. Absent for none."
+         }
+        },
+        "required": [
+         "key",
+         "picture",
          "title",
-         "line"
+         "line",
+         "text",
+         "tags",
+         "agents",
+         "plan"
+        ]
+       }
+      },
+      "jobs": {
+       "type": "array",
+       "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+         "key": {
+          "type": "string"
+         },
+         "title": {
+          "type": "string"
+         },
+         "does": {
+          "type": "string"
+         },
+         "work_from": {
+          "type": "string",
+          "enum": [
+           "lead",
+           "schedule",
+           "person"
+          ]
+         },
+         "owns": {
+          "type": "string"
+         },
+         "does_not": {
+          "type": "string"
+         },
+         "size": {
+          "type": "string",
+          "enum": [
+           "large",
+           "small"
+          ]
+         },
+         "effort": {
+          "type": "string"
+         },
+         "tags": {
+          "type": "array",
+          "items": {
+           "type": "string"
+          }
+         },
+         "schedules": {
+          "type": "array",
+          "items": {
+           "type": "object",
+           "additionalProperties": false,
+           "properties": {
+            "id": {
+             "type": "string",
+             "description": "The Schedule id formula over cron and message: what schedule.adopt and AgentView.template.suggestions name it by."
+            },
+            "cron": {
+             "type": "string"
+            },
+            "sentence": {
+             "type": "string",
+             "description": "The cron in words, in the daemon machine's local time."
+            },
+            "message": {
+             "type": "string"
+            }
+           },
+           "required": [
+            "id",
+            "cron",
+            "sentence",
+            "message"
+           ]
+          }
+         },
+         "role": {
+          "type": "string",
+          "description": "The role prompt an agent is hired with."
+         }
+        },
+        "required": [
+         "key",
+         "title",
+         "does",
+         "work_from",
+         "owns",
+         "does_not",
+         "size",
+         "effort",
+         "tags",
+         "schedules",
+         "role"
         ]
        }
       }
      },
      "required": [
-      "cases"
+      "tags",
+      "teams",
+      "jobs"
      ]
     }
    },
    "x-role": "agent",
    "x-write": false,
    "x-app-cache": {
-    "resource": "team-cases",
+    "resource": "team-templates",
     "feed": null
    },
    "x-since": 1,
-   "errors": [
-    {
-     "$ref": "#/components/errors/not_found"
-    }
-   ]
+   "errors": []
   }
  ]
 }

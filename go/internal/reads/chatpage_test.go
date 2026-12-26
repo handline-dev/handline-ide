@@ -11,8 +11,8 @@ import (
 	"testing"
 
 	"github.com/handline/handline/go/data/team/teamtest"
-	"github.com/handline/handline/go/protocol/rpc"
 	"github.com/handline/handline/go/kit/sqltext"
+	"github.com/handline/handline/go/protocol/rpc"
 )
 
 // pageRig is a chat of bob's: at writes a request of it, tool a step.

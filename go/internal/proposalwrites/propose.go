@@ -15,6 +15,7 @@ import (
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/internal/settingsreg"
+	"github.com/handline/handline/go/internal/teamcatalogue"
 	"github.com/handline/handline/go/kit/actor"
 	"github.com/handline/handline/go/kit/addr"
 	"github.com/handline/handline/go/kit/jsontext"
@@ -478,7 +479,7 @@ func (e *Env) proposeMethod(c *rpc.Conn, params map[string]any) (any, error) {
 }
 
 // proposeBundle is proposal.propose of kind bundle: a whole team diff, each step judged against the roster the steps before it leave, in the
-// order they are applied. args may name the team case it follows (case) and say what the lead saw (saw), and an add step its job.
+// order they are applied. args may name the team template it follows (template) and say what the lead saw (saw), and an add step its job.
 func (e *Env) proposeBundle(c *rpc.Conn, raw []any, why string, args map[string]any) (any, error) {
 	why = strings.TrimSpace(why)
 	if why == "" {
@@ -611,16 +612,16 @@ func shownLine(s string) bool {
 	return strings.TrimSpace(s) != "" && !strings.ContainsAny(s, "\r\n") && !textsafe.HasUnsafe(s) && utf8.RuneCountInString(s) <= maxShownLine
 }
 
-// bundleShown is what a bundle's card shows beside its changes, as the proposal keeps it: case, the team case it follows, which must be
+// bundleShown is what a bundle's card shows beside its changes, as the proposal keeps it: template, the team template it follows, which must be
 // shipped, and saw.1 to saw.3, the lines of what the lead saw, two or three when given. msg says why args cannot be kept.
 func bundleShown(args map[string]any) ([]yamlcompat.Pair, string) {
 	var out []yamlcompat.Pair
-	if v, has := args["case"]; has {
+	if v, has := args["template"]; has {
 		name, _ := v.(string)
-		if _, ok := team.CaseNamed(name); !ok {
-			return nil, fmt.Sprintf("no team case %q: hl team cases lists them", name)
+		if _, ok := teamcatalogue.Shipped().Team(name); !ok {
+			return nil, fmt.Sprintf("no team template %q: hl team templates lists them", name)
 		}
-		out = append(out, yamlcompat.Pair{Key: "case", Val: name})
+		out = append(out, yamlcompat.Pair{Key: "template", Val: name})
 	}
 	if v, has := args["saw"]; has {
 		lines, _ := v.([]any)

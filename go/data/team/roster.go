@@ -561,6 +561,8 @@ type RegisterOpts struct {
 	Machine string
 	// Owner is the person a new agent is kept for, "" for the install's owner: it runs only on accounts they added.
 	Owner string
+	// Template and Job are the keys of the team template and the job an agent is hired from, kept on a new agent; "" for none.
+	Template, Job string
 }
 
 func strp(s string) *string { return &s }
@@ -661,8 +663,8 @@ func (r *Roster) register(q db.Q, name string, o RegisterOpts, mcp string) (made
 			vendor = *o.Vendor
 		}
 		model, effort := NewAgentDefaults(r.Home, vendor)
-		res, err := q.Exec(`INSERT INTO agents(workspace, name, owner, model, effort, created_at)
-			VALUES(?, ?, ?, ?, ?, ?)`, at.ws, agent, owner, nilIf(model, ""), effort, now)
+		res, err := q.Exec(`INSERT INTO agents(workspace, name, owner, model, effort, template, job, created_at)
+			VALUES(?, ?, ?, ?, ?, ?, ?, ?)`, at.ws, agent, owner, nilIf(model, ""), effort, nilIf(o.Template, ""), nilIf(o.Job, ""), now)
 		if err != nil {
 			return 0, err
 		}

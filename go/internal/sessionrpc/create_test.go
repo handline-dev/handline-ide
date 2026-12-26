@@ -298,3 +298,20 @@ func TestCreateWithNoNameOrRoleTakesTheFirstFreePlainNameAndThePlainRole(t *test
 		}
 	}
 }
+
+// A hire from a team template keeps its two keys, takes the job's role and effort when none is typed, and refuses a job the team lacks.
+func TestCreateFromATemplateKeepsItsKeysAndTakesTheJobsRole(t *testing.T) {
+	r, _, c := createRig(t)
+	annIn(t, r)
+	if m := c.call("agent.create", map[string]any{"workspace": "ann", "name": "web", "template": "solo-app", "job": "designer", "request_id": rid("t0")}); m["error"] == nil {
+		t.Fatalf("solo-app has no designer: %v", m)
+	}
+	if m := c.call("agent.create", map[string]any{"workspace": "ann", "name": "web", "job": "builder", "request_id": rid("t1")}); m["error"] == nil {
+		t.Fatalf("a job needs its template: %v", m)
+	}
+	result(t, c.call("agent.create", map[string]any{"workspace": "ann", "name": "web", "template": "web-product", "job": "builder", "request_id": rid("t2")}))
+	var template, job, effort string
+	if err := r.e.DB.QueryRow("SELECT template, job, effort FROM agents WHERE name = 'web'").Scan(&template, &job, &effort); err != nil || template != "web-product" || job != "builder" || effort != "medium" {
+		t.Fatalf("%q %q %q %v", template, job, effort, err)
+	}
+}

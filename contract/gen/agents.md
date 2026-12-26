@@ -16,7 +16,7 @@ A method marked write takes a required `request_id`. Framing, roles, errors and 
 | `agent.force_start` | owner | yes | `agent`, `request_id` | `Accepted` | `refused`, `not_found` | state | decided: force start |
 | `agent.retire` | owner | yes | `agent`, `worktree?`, `request_id` | `Accepted` | `refused`, `not_found` | state, dirty, worktree, settled | decided: retire |
 | `agent.rename` | owner | yes | `agent`, `to`, `request_id` | `Accepted` | `not_found`, `refused`, `bad_request` | state | decided: rename an agent |
-| `agent.create` | member | yes | `name?`, `role?`, `workspace`, `folder?`, `base?`, `model?`, `effort?`, `account?`, `request_id` | `OperationStarted` | `refused`, `not_found`, `bad_request` | role, state | decided: create |
+| `agent.create` | member | yes | `name?`, `role?`, `workspace`, `folder?`, `base?`, `model?`, `effort?`, `template?`, `job?`, `account?`, `request_id` | `OperationStarted` | `refused`, `not_found`, `bad_request` | role, state | decided: create |
 | `session.start` | agent | yes | `agent`, `account?`, `repo?`, `base?`, `request_id` | `Accepted` | `refused`, `not_found` | terminal_lock, state | decided: start |
 | `session.stop` | agent | yes | `agent`, `mode`, `fresh?`, `request_id` | `Accepted` | `refused`, `not_found` | role, terminal_lock, state | decided: stop |
 | `session.restart` | agent | yes | `agent`, `fresh?`, `force?`, `request_id` | `Accepted` | `refused`, `not_found` | terminal_lock, state | decided: restart |
@@ -47,6 +47,7 @@ A method marked write takes a required `request_id`. Framing, roles, errors and 
 | `agent.memory` | owner |  | `agent` | `{agent, notes}` | `not_found` |  | not cached |
 | `agent.memory.remove` | owner | yes | `agent`, `name`, `request_id` | `Accepted` | `not_found`, `bad_request` |  | authored: remove a memory note |
 | `schedules.list` | member |  | `agent?` | `{schedules, unreadable, zone}` | `not_found`, `bad_request` |  | `schedules`, snapshot |
+| `schedule.adopt` | owner | yes | `agent`, `suggestion`, `request_id` | `{agent, suggestion}` | `not_found`, `refused` |  | decided: turn on schedule |
 
 ### `agents.list`
 
@@ -214,5 +215,9 @@ The founder removes one of an agent's memory notes: its file, and its line in ME
 
 ### `schedules.list`
 
-The recurring messages the daemon types at agents on a cron schedule: each with its agent, its cron in words, when it is sent next and the messages it was last sent as. With agent, that agent's only. Read-only: a schedule is added, changed or removed only by a schedule proposal the founder approves (proposal.propose). Not found (`not_found`, data.what `agent`): `agent` names no agent. No topic carries a schedule's change or its message being sent: a client reads again while it shows the list.
+The recurring messages the daemon types at agents on a cron schedule: each with its agent, its cron in words, when it is sent next and the messages it was last sent as. With agent, that agent's only. Read-only: a schedule is added, changed or removed only by a schedule proposal the founder approves (proposal.propose), or added by the founder's schedule.adopt of a suggestion its agent's team template makes. Not found (`not_found`, data.what `agent`): `agent` names no agent. No topic carries a schedule's change or its message being sent: a client reads again while it shows the list.
+
+### `schedule.adopt`
+
+Turn on one schedule that the agent's team template suggests for its job (AgentView.template.suggestions): it is added to the agent's schedules as it is written there. The founder's click is the approval, so it is no proposal. An agent that already has the schedule is answered the same and left as it is.
 

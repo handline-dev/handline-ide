@@ -1,0 +1,36 @@
+# The smallest subscription that runs a team, from a rule over the team's jobs and schedules. Claude plans only: OpenAI states no
+# multiples between its plans, so a Codex plan stays empty until two accounts are measured. Prices and limits are data a research check
+# refreshes; every plan needs its source and the day it was checked.
+rule:
+  tasks_per_agent_week: 20      # four a weekday
+  task_cost_usd: {large: 3.34, small: 1.20}   # list price of a finished task, measured
+  base_week_usd: 220            # what one Pro account holds in a week, list price
+  base_five_hours_usd: 19       # and in one five-hour window
+  fit: 0.75                     # a team fits a plan when its load is at most this share of it
+  windows_per_day: 2            # a working day spreads over this many five-hour windows
+  working_days: 5
+plans:
+  - vendor: claude
+    key: pro
+    name: Claude Pro
+    usd_month: 20
+    week_multiple: 1
+    five_hours_multiple: 1
+    source: https://support.claude.com/en/articles/8325606
+    checked: 2026-12-26
+  - vendor: claude
+    key: max
+    name: Claude Max
+    usd_month: 100
+    week_multiple: 5
+    five_hours_multiple: 5
+    source: https://support.claude.com/en/articles/11049741
+    checked: 2026-12-26
+  - vendor: claude
+    key: ultra
+    name: Claude Ultra
+    usd_month: 200
+    week_multiple: 10
+    five_hours_multiple: 0     # no five-hour limit
+    source: https://support.claude.com/en/articles/17728952
+    checked: 2026-12-26

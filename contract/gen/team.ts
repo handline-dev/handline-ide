@@ -172,11 +172,11 @@ export type Proposal = {
   };
   /** Bundle only: what the lead saw of how the person works that led to the proposal, two or three lines in the order given (hl propose bundle --saw). Text from an agent: draw as plain text. Absent when none was given. */
   saw?: string[];
-  /** Bundle only: the team case the proposal follows (hl propose bundle --case), as team.cases names it. Absent when it names none. */
+  /** Bundle only: the team template the proposal follows (hl propose bundle --template), as team.templates names it. Absent when it names none. */
   follows?: {
-    /** The case's name, which team.cases {name} opens. */
+    /** The team template's key, which team.templates lists. */
     name: string;
-    /** The case's title, the link's words. */
+    /** The team template's title, the link's words. */
     title: string;
   };
 };
@@ -233,8 +233,8 @@ export type ProposalArgs = {
   to_env?: string[];
   /** secret: keep them for the asking agent (the default; a temp's are its agent's) or for its workspace. */
   scope?: "agent" | "workspace";
-  /** bundle: the name of the team case it follows, as team.cases lists it; an unknown one is refused. Shown as Proposal.follows. */
-  case?: string;
+  /** bundle: the key of the team template it follows, as team.templates lists it; an unknown one is refused. Shown as Proposal.follows. */
+  template?: string;
   /** bundle: two or three lines of what the lead saw of how the person works, each one line of at most 120 characters, said as what the person does. Shown as Proposal.saw. */
   saw?: string[];
 };
@@ -720,19 +720,81 @@ export interface TeamMethods {
 }; result: {
     changes: TeamChange[];
   } };
-  "team.cases": { params: {
-  /** A case's name, as the list gives it. */
-  name?: string;
-}; result: {
-    cases: {
-      /** The case's name: its file's name, the word hl team cases and hl propose bundle --case take. */
-      name: string;
-      /** The case's title, its first line. */
+  "team.templates": { params: { [key: string]: unknown }; result: {
+    tags: {
+      key: string;
+      label: string;
+      /** make: what you make; work: the kind of work; size: the team's size. */
+      facet: "make" | "work" | "size";
+    }[];
+    teams: {
+      /** The team template's key: what agent.create takes as template and hl propose bundle --template. */
+      key: string;
+      /** The key of its Town still: the same as key. */
+      picture: string;
       title: string;
-      /** One line on what it is, the paragraph under its title. */
+      /** One line on what the team is. */
       line: string;
-      /** The whole case as Markdown; only when the call names it. */
-      text?: string;
+      /** How the team works and grows, as Markdown. */
+      text: string;
+      /** Every tag: what it makes (written), the kinds of work its jobs do and its size (computed). Keys of `tags`. */
+      tags: string[];
+      /** In hire order; the first is the lead. */
+      agents: {
+        /** The job's key. */
+        job: string;
+        /** The job's name. */
+        title: string;
+        /** A suggested plain name for the agent; empty for none. */
+        name: string;
+        /** What it owns in this team: the team's own words when it writes them, else its job's. */
+        owns: string;
+        /** The one line the empty chat's Does shows. */
+        does: string;
+        does_not: string;
+        work_from: "lead" | "schedule" | "person";
+        /** The schedules it could run, at most two, all off at hire. */
+        schedules: {
+          /** The Schedule id formula over cron and message: what schedule.adopt and AgentView.template.suggestions name it by. */
+          id: string;
+          cron: string;
+          /** The cron in words, in the daemon machine's local time. */
+          sentence: string;
+          message: string;
+        }[];
+      }[];
+      /** The smallest plan that runs the team, computed at load from its jobs and suggested schedules. Claude plans only; null when none is known. */
+      plan: {
+        vendor: string;
+        key: string;
+        name: string;
+        usd_month: number;
+        /** The team's weekly load as a share of that plan's week, rounded. */
+        load_pct: number;
+      } | null;
+      /** Kept rules set when the team is made, by rule name; an agent value names an agent of the team. Absent for none. */
+      rules?: { [key: string]: string };
+    }[];
+    jobs: {
+      key: string;
+      title: string;
+      does: string;
+      work_from: "lead" | "schedule" | "person";
+      owns: string;
+      does_not: string;
+      size: "large" | "small";
+      effort: string;
+      tags: string[];
+      schedules: {
+        /** The Schedule id formula over cron and message: what schedule.adopt and AgentView.template.suggestions name it by. */
+        id: string;
+        cron: string;
+        /** The cron in words, in the daemon machine's local time. */
+        sentence: string;
+        message: string;
+      }[];
+      /** The role prompt an agent is hired with. */
+      role: string;
     }[];
   } };
 }
@@ -770,11 +832,11 @@ export const TEAM_METHODS: { [K in keyof TeamMethods]: { role: Role; callers: Ro
   "teams.change": { role: "agent", callers: null, write: true, since: 1 },
   "teams.undo": { role: "agent", callers: null, write: true, since: 1 },
   "teams.changes": { role: "agent", callers: null, write: false, since: 1 },
-  "team.cases": { role: "agent", callers: null, write: false, since: 1 },
+  "team.templates": { role: "agent", callers: null, write: false, since: 1 },
 };
 
 /** x-app-cache of each read (x-app in core.json). */
-export const TEAM_APP_CACHE: { [K in "people.list" | "github.list" | "workspaces.list" | "workspace.rules" | "team.get" | "proposal.list" | "teams.changes" | "team.cases"]: { resource: string; id?: string; feed: Topic | null } | false } = {
+export const TEAM_APP_CACHE: { [K in "people.list" | "github.list" | "workspaces.list" | "workspace.rules" | "team.get" | "proposal.list" | "teams.changes" | "team.templates"]: { resource: string; id?: string; feed: Topic | null } | false } = {
   "people.list": {"resource": "people", "feed": "people"},
   "github.list": {"resource": "github", "feed": "people"},
   "workspaces.list": {"resource": "workspaces", "feed": "workspaces"},
@@ -782,7 +844,7 @@ export const TEAM_APP_CACHE: { [K in "people.list" | "github.list" | "workspaces
   "team.get": {"resource": "team", "feed": null},
   "proposal.list": {"resource": "proposals", "feed": "proposals"},
   "teams.changes": {"resource": "team-changes", "id": "workspace", "feed": "workspaces"},
-  "team.cases": {"resource": "team-cases", "feed": null},
+  "team.templates": {"resource": "team-templates", "feed": null},
 };
 
 /** x-app-write of each write (x-app in core.json). */

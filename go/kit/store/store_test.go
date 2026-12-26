@@ -497,7 +497,7 @@ func stepBack(t *testing.T, p string) {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	for _, q := range []sqltext.SQL{"DROP TABLE fresh_eyes_runs"} {
+	for _, q := range []sqltext.SQL{"ALTER TABLE agents DROP COLUMN template", "ALTER TABLE agents DROP COLUMN job"} {
 		if _, err := db.Exec(string(q)); err != nil {
 			t.Fatal(err)
 		}

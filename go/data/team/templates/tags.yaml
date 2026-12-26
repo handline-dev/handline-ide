@@ -1,0 +1,24 @@
+# The fixed tag vocabulary: three facets. A team template writes only "make" tags; "work" tags are the union of its jobs' tags and
+# "size" is computed from the agent count, both at load.
+make:
+  web: Web
+  ios: iPhone
+  android: Android
+  desktop: Desktop
+  backend: Backend
+  library: Library
+  content: Content
+  game: Game
+  data: Data
+work:
+  builds: Builds
+  design: Design
+  marketing: Marketing
+  research: Research
+  review: Review
+  support: Support
+  writing: Writing
+size:
+  solo: Solo
+  small-team: Small team
+  large-team: Large team

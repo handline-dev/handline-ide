@@ -37,7 +37,7 @@ A method marked write takes a required `request_id`. Framing, roles, errors and 
 | `teams.change` | agent | yes | `workspace`, `op`, `said?`, `request_id` | `{change, said, team}` | `bad_request`, `not_found`, `refused` |  | authored: change the teams |
 | `teams.undo` | agent | yes | `workspace`, `change`, `said?`, `request_id` | `{change, said}` | `bad_request`, `not_found`, `refused` |  | decided: undo a team change |
 | `teams.changes` | agent |  | `workspace`, `limit?` | `{changes}` | `not_found`, `refused` |  | `team-changes` by workspace, fed by workspaces |
-| `team.cases` | agent |  | `name?` | `{cases}` | `not_found` |  | `team-cases`, snapshot |
+| `team.templates` | agent |  | none | `{tags, teams, jobs}` |  |  | `team-templates`, snapshot |
 
 ### `proposal.propose`
 
@@ -167,7 +167,7 @@ Take back one change to a workspace's teams, if what it changed still stands as 
 
 The changes to a workspace's teams, newest first. An agent reads only its own workspace's (refused, gate not_self).
 
-### `team.cases`
+### `team.templates`
 
-The team cases shipped with Handline: real teams, how each was built and grew, which a lead reads before it proposes agents and names in its proposal (Proposal.follows). With no name, every case by name, without its text; with a name, that case with its text. The same for every user: shipped as data, never written by a person or an agent.
+The team templates shipped with Handline: whole teams to start from, each with its agents, their suggested schedules and the smallest plan that runs it, and the job templates they are built from. The same for every user: shipped as data, never written by a person or an agent. Small enough to arrive whole, so a client searches it itself.
 

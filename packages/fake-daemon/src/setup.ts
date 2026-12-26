@@ -1,11 +1,11 @@
-// The fake daemon's Bring your setup card (setup.scan, setup.bring) and the team cases a lead reads before proposing (team.cases),
-// as go/internal/adminwrites/setupadmin.go and go/internal/reads/teamcases.go answer them, over a made-up ~/.claude and ~/.codex.
+// The fake daemon's Bring your setup card (setup.scan, setup.bring) and the team templates a lead reads before proposing (team.templates),
+// as go/internal/adminwrites/setupadmin.go and go/internal/reads/teamtemplates.go answer them, over a made-up ~/.claude and ~/.codex.
 import type { Methods } from '@handline/contract';
-import { badRequest, Failure } from '#src/errors.ts';
+import { badRequest } from '#src/errors.ts';
 
 type Kind = Methods['setup.scan']['result']['kinds'][number];
 type Item = Kind['items'][number];
-type Case = Methods['team.cases']['result']['cases'][number] & { text: string };
+type Templates = Methods['team.templates']['result'];
 
 /** An item as the daemon finds it; `key` is what its id names when that is not the name (a file, a rule with its list, a hook's event and digest). */
 const item = (kind: Kind['kind'], name: string, more: Partial<Item> & { key?: string } = {}): Item & { kind: Kind['kind'] } => {
@@ -44,21 +44,77 @@ const FOUND = [
   item('hooks', 'prettier', { detail: 'PostToolUse', ticked: false, key: 'PostToolUse 3f9a1c0b7e22' }),
 ];
 
-/** By name, as the daemon lists them. */
-const CASES: Case[] = [
-  {
-    name: 'solo-builder',
-    title: 'One builder and a tester',
-    line: 'One repository, one agent that builds and one that writes the tests for it.',
-    text: '# One builder and a tester\n\nOne repository, one agent that builds and one that writes the tests for it.\n\n## The work\nA side project worked on in the evenings.',
-  },
-  {
-    name: 'two-repos',
-    title: 'Two repos, one reviewer',
-    line: 'Two repositories with daily fixes, and a reviewer that reads each change.',
-    text: '# Two repos, one reviewer\n\nTwo repositories with daily fixes, and a reviewer that reads each change.\n\n## The work\nA web app and its API, fixed every day.',
-  },
-];
+const schedule = {
+  id: '9756e76d02',
+  cron: '0 9 * * 1-5',
+  sentence: 'Every weekday at 09:00',
+  message: "Check last night's failed tests on main.",
+};
+const lead = {
+  job: 'lead',
+  title: 'Lead',
+  name: '',
+  owns: 'The front door: every request comes here',
+  does: 'Takes every request, splits it into tasks and hands each to whoever it fits.',
+  does_not: 'Build large things itself',
+  work_from: 'person' as const,
+  schedules: [],
+};
+const builder = {
+  job: 'builder',
+  title: 'Builder',
+  name: '',
+  owns: 'Changes in its part of the code',
+  does: 'Fixes and features in its part of the code, each one tested and reviewed before it lands.',
+  does_not: 'Decide what a screen should be',
+  work_from: 'lead' as const,
+  schedules: [schedule],
+};
+
+/** A small catalogue of the daemon's shape: two of its teams and their two jobs. */
+const TEMPLATES: Templates = {
+  tags: [
+    { key: 'web', label: 'Web', facet: 'make' },
+    { key: 'builds', label: 'Builds', facet: 'work' },
+    { key: 'solo', label: 'Solo', facet: 'size' },
+    { key: 'small-team', label: 'Small team', facet: 'size' },
+  ],
+  teams: [
+    {
+      key: 'solo-app',
+      picture: 'solo-app',
+      title: 'Solo app',
+      line: "One person's app, built by a lead and one builder. The smallest team that works.",
+      text: 'The default when nothing else fits.',
+      tags: ['web', 'builds', 'solo'],
+      agents: [lead, builder],
+      plan: { vendor: 'claude', key: 'pro', name: 'Claude Pro', usd_month: 20, load_pct: 62 },
+    },
+    {
+      key: 'web-product',
+      picture: 'web-product',
+      title: 'Web product',
+      line: 'A web app and the service behind it, built and shipped every day.',
+      text: 'A small web product with a site and a service behind it.',
+      tags: ['web', 'builds', 'small-team'],
+      agents: [lead, { ...builder, name: 'web' }, { ...builder, name: 'api' }],
+      plan: { vendor: 'claude', key: 'max', name: 'Claude Max', usd_month: 100, load_pct: 28 },
+    },
+  ],
+  jobs: [lead, builder].map((a) => ({
+    key: a.job,
+    title: a.title,
+    does: a.does,
+    work_from: a.work_from,
+    owns: a.owns,
+    does_not: a.does_not,
+    size: 'large' as const,
+    effort: 'medium',
+    tags: [],
+    schedules: a.schedules,
+    role: `You are the ${a.title.toLowerCase()}.`,
+  })),
+};
 
 const ITEMS_HINT = 'items is a list of the ids setup.scan answered';
 
@@ -73,10 +129,10 @@ export class FakeSetup {
     this.recentAsks = recentAsks;
   }
 
-  owns = (method: string): boolean => method === 'setup.scan' || method === 'setup.bring' || method === 'team.cases';
+  owns = (method: string): boolean => method === 'setup.scan' || method === 'setup.bring' || method === 'team.templates';
 
   call(method: string, p: Record<string, unknown>, ok: (said: string, extra?: object) => object): unknown {
-    if (method === 'team.cases') return cases(p);
+    if (method === 'team.templates') return TEMPLATES;
     if (method === 'setup.scan') return { kinds: this.scan(), recent_asks: this.recentAsks() };
     const ids = p.items;
     if (!Array.isArray(ids) || !ids.length || !ids.every((id) => typeof id === 'string' && id)) throw badRequest(ITEMS_HINT, 'items');
@@ -102,12 +158,4 @@ export class FakeSetup {
     }
     return kinds.filter((k) => k.count > 0); // a kind with nothing left to bring is left out, as the daemon does
   }
-}
-
-function cases(p: Record<string, unknown>): Methods['team.cases']['result'] {
-  if (p.name === undefined || p.name === null) return { cases: CASES.map(({ text: _, ...c }) => c) };
-  if (typeof p.name !== 'string') throw badRequest('name is a string', 'name');
-  const c = CASES.find((x) => x.name === p.name);
-  if (!c) throw new Failure('not_found', `no team case ${p.name}: hl team cases lists them`, { what: 'case', name: p.name });
-  return { cases: [{ ...c }] };
 }

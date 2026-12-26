@@ -91,7 +91,7 @@ One file per group, generated from `spec/<group>.json`; field types are in `prot
 
 - [core](gen/core.md): 42 methods
 - [accounts](gen/accounts.md): 16 methods
-- [agents](gen/agents.md): 42 methods
+- [agents](gen/agents.md): 43 methods
 - [chat](gen/chat.md): 22 methods
 - [chats](gen/chats.md): 4 methods
 - [devices](gen/devices.md): 37 methods
@@ -163,7 +163,7 @@ Every `hl` command an agent runs today and the method that serves it.
 | `hl team remove` | `teams.change` |
 | `hl team undo` | `teams.undo` |
 | `hl team history` | `teams.changes` |
-| `hl team cases` | `team.cases` |
+| `hl team templates` | `team.templates` |
 | `hl ps` | `agents.list` |
 | `hl account list` | `accounts.list` |
 | `hl task request` | `task.request` |

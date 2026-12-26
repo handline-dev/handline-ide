@@ -47,7 +47,9 @@ func TestPeopleAndWorkspacesAreListedByKey(t *testing.T) {
 	if !sameJSON(ws, `{"workspaces":[`+want+`,`+lab+`]}`) {
 		t.Errorf("workspaces.list %s", ws)
 	}
-	people := got(func() (any, error) { return e.peopleList(&rpc.Conn{Caller: rpc.Caller{Role: "agent", Kind: "agent", Key: "a7"}}, nil) })
+	people := got(func() (any, error) {
+		return e.peopleList(&rpc.Conn{Caller: rpc.Caller{Role: "agent", Kind: "agent", Key: "a7"}}, nil)
+	})
 	var p struct{ People []map[string]any }
 	json.Unmarshal([]byte(people), &p)
 	if len(p.People) == 0 || p.People[0]["key"] != "p1" || p.People[0]["role"] != "owner" || p.People[0]["handle"] != nil ||
@@ -57,7 +59,9 @@ func TestPeopleAndWorkspacesAreListedByKey(t *testing.T) {
 	// here and office are the tracker's; a removed person is never here
 	run(t, e, "INSERT INTO people(id, display_name, role, created_at, removed_at) VALUES(2, 'Mia', 'member', 0, 1)")
 	e.Presence = func(string) (bool, string) { return true, "w5" }
-	people = got(func() (any, error) { return e.peopleList(&rpc.Conn{Caller: rpc.Caller{Role: "agent", Kind: "agent", Key: "a7"}}, nil) })
+	people = got(func() (any, error) {
+		return e.peopleList(&rpc.Conn{Caller: rpc.Caller{Role: "agent", Kind: "agent", Key: "a7"}}, nil)
+	})
 	p.People = nil
 	if err := json.Unmarshal([]byte(people), &p); err != nil {
 		t.Fatal(err)

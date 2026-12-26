@@ -239,6 +239,30 @@ export type AgentView = {
   } | null;
   /** The id of its team in its workspace (Workspace.teams); a seat's is its agent's. Absent when it is in none. */
   team?: number;
+  /** What the agent was hired for, read from the shipped catalogue now. Null for an agent made by hand and for one whose template or job is no longer shipped. */
+  template?: {
+    /** The team template's key (team.templates). */
+    team: string;
+    /** The job's key. */
+    job: string;
+    /** The job's name. */
+    title: string;
+    /** One line on what the job does. */
+    does: string;
+    /** Who hands it work: write the sentence from it in the app's words. */
+    work_from: "lead" | "schedule" | "person";
+    /** The schedules its template suggests for it, off at hire. */
+    suggestions: {
+      /** The suggestion's id: the Schedule id formula over its cron and message. schedule.adopt takes it. */
+      id: string;
+      cron: string;
+      /** The cron in words, as Schedule.sentence. */
+      sentence: string;
+      message: string;
+      /** The agent has a schedule with this id now. */
+      on: boolean;
+    }[];
+  } | null;
 };
 
 /** An agent's look: a head on the body all agents share, the kind of top that body wears, the colours it wears, and its skin. An app that does not know a head or a colour draws another, a kind it does not know as the sweater, and a skin it does not know as the head's own. */
@@ -628,6 +652,10 @@ export interface AgentsMethods {
   base?: string;
   model?: string;
   effort?: "low" | "medium" | "high" | "xhigh" | "max";
+  /** With job: the team template's key (team.templates). The agent keeps the template and job keys; no text is copied but the job's role prompt, used when role is absent. */
+  template?: string;
+  /** With template: the job's key in that team. An absent effort is the job's. */
+  job?: string;
   /** Not served: bad_request, field account, never dropped. A new agent's account is chosen when it starts; a client offers no account picker until a daemon serves this. */
   account?: string;
   request_id: RequestId;
@@ -932,6 +960,15 @@ export interface AgentsMethods {
       offset_min: number;
     };
   } };
+  "schedule.adopt": { params: {
+  agent: Who;
+  /** A suggestion's id, as AgentView.template.suggestions gives it. */
+  suggestion: string;
+  request_id: RequestId;
+}; result: {
+    agent: AgentRef;
+    suggestion: string;
+  } };
 }
 
 export const AGENTS_METHODS: { [K in keyof AgentsMethods]: { role: Role; callers: Role[] | null; write: boolean; since: number } } = {
@@ -977,6 +1014,7 @@ export const AGENTS_METHODS: { [K in keyof AgentsMethods]: { role: Role; callers
   "agent.memory": { role: "owner", callers: null, write: false, since: 1 },
   "agent.memory.remove": { role: "owner", callers: null, write: true, since: 1 },
   "schedules.list": { role: "member", callers: null, write: false, since: 1 },
+  "schedule.adopt": { role: "owner", callers: null, write: true, since: 1 },
 };
 
 /** x-app-cache of each read (x-app in core.json). */
@@ -999,7 +1037,7 @@ export const AGENTS_APP_CACHE: { [K in "agents.list" | "agent.get" | "agent.opti
 };
 
 /** x-app-write of each write (x-app in core.json). */
-export const AGENTS_APP_WRITES: { [K in "agent.move" | "agent.move_cancel" | "agent.move_now" | "agent.switch_now" | "agent.unstall" | "agent.force_start" | "agent.retire" | "agent.rename" | "agent.create" | "session.start" | "session.stop" | "session.restart" | "session.compact" | "session.park" | "agent.job.stop" | "agent.jobs.stop" | "agent.server.stop" | "session.interrupt" | "prompt.answer" | "input.take" | "input.release" | "say" | "access.grant" | "access.rule_remove" | "sandbox.always_remove" | "agent.context.set" | "agent.memory.remove"]: { kind: WriteKind; label: string } | false } = {
+export const AGENTS_APP_WRITES: { [K in "agent.move" | "agent.move_cancel" | "agent.move_now" | "agent.switch_now" | "agent.unstall" | "agent.force_start" | "agent.retire" | "agent.rename" | "agent.create" | "session.start" | "session.stop" | "session.restart" | "session.compact" | "session.park" | "agent.job.stop" | "agent.jobs.stop" | "agent.server.stop" | "session.interrupt" | "prompt.answer" | "input.take" | "input.release" | "say" | "access.grant" | "access.rule_remove" | "sandbox.always_remove" | "agent.context.set" | "agent.memory.remove" | "schedule.adopt"]: { kind: WriteKind; label: string } | false } = {
   "agent.move": {"kind": "decided", "label": "move"},
   "agent.move_cancel": {"kind": "decided", "label": "cancel move"},
   "agent.move_now": {"kind": "decided", "label": "move now"},
@@ -1027,6 +1065,7 @@ export const AGENTS_APP_WRITES: { [K in "agent.move" | "agent.move_cancel" | "ag
   "sandbox.always_remove": {"kind": "authored", "label": "remove always-allowed sandbox entry"},
   "agent.context.set": {"kind": "decided", "label": "change an agent's role or standing context"},
   "agent.memory.remove": {"kind": "authored", "label": "remove a memory note"},
+  "schedule.adopt": {"kind": "decided", "label": "turn on schedule"},
 };
 
 /** The people the agents are drawn as, in look order: each one's head and the colours of its sweater (top) and trousers (bottom). A look is any of these heads with any of these tops and bottoms, or one of the `tops` nobody wears by default, on the sweater or one of the kinds of top, in the head's own skin or one of the skins. No kind is named as a skin is. The pictures and colours are the app's (tools/sprites/people.py); the daemon and the app read the names from here. */

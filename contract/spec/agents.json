@@ -918,6 +918,88 @@
      "team": {
       "type": "integer",
       "description": "The id of its team in its workspace (Workspace.teams); a seat's is its agent's. Absent when it is in none."
+     },
+     "template": {
+      "oneOf": [
+       {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+         "team": {
+          "type": "string",
+          "description": "The team template's key (team.templates)."
+         },
+         "job": {
+          "type": "string",
+          "description": "The job's key."
+         },
+         "title": {
+          "type": "string",
+          "description": "The job's name."
+         },
+         "does": {
+          "type": "string",
+          "description": "One line on what the job does."
+         },
+         "work_from": {
+          "type": "string",
+          "enum": [
+           "lead",
+           "schedule",
+           "person"
+          ],
+          "description": "Who hands it work: write the sentence from it in the app's words."
+         },
+         "suggestions": {
+          "type": "array",
+          "items": {
+           "type": "object",
+           "additionalProperties": false,
+           "properties": {
+            "id": {
+             "type": "string",
+             "description": "The suggestion's id: the Schedule id formula over its cron and message. schedule.adopt takes it."
+            },
+            "cron": {
+             "type": "string"
+            },
+            "sentence": {
+             "type": "string",
+             "description": "The cron in words, as Schedule.sentence."
+            },
+            "message": {
+             "type": "string"
+            },
+            "on": {
+             "type": "boolean",
+             "description": "The agent has a schedule with this id now."
+            }
+           },
+           "required": [
+            "id",
+            "cron",
+            "sentence",
+            "message",
+            "on"
+           ]
+          },
+          "description": "The schedules its template suggests for it, off at hire."
+         }
+        },
+        "required": [
+         "team",
+         "job",
+         "title",
+         "does",
+         "work_from",
+         "suggestions"
+        ]
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "What the agent was hired for, read from the shipped catalogue now. Null for an agent made by hand and for one whose template or job is no longer shipped."
      }
     },
     "required": [
@@ -2752,6 +2834,22 @@
        "xhigh",
        "max"
       ]
+     }
+    },
+    {
+     "name": "template",
+     "required": false,
+     "schema": {
+      "type": "string",
+      "description": "With job: the team template's key (team.templates). The agent keeps the template and job keys; no text is copied but the job's role prompt, used when role is absent."
+     }
+    },
+    {
+     "name": "job",
+     "required": false,
+     "schema": {
+      "type": "string",
+      "description": "With template: the job's key in that team. An absent effort is the job's."
      }
     },
     {
@@ -4957,7 +5055,71 @@
      "$ref": "#/components/errors/bad_request"
     }
    ],
-   "description": "Read-only: a schedule is added, changed or removed only by a schedule proposal the founder approves (proposal.propose). Not found (`not_found`, data.what `agent`): `agent` names no agent. No topic carries a schedule's change or its message being sent: a client reads again while it shows the list."
+   "description": "Read-only: a schedule is added, changed or removed only by a schedule proposal the founder approves (proposal.propose), or added by the founder's schedule.adopt of a suggestion its agent's team template makes. Not found (`not_found`, data.what `agent`): `agent` names no agent. No topic carries a schedule's change or its message being sent: a client reads again while it shows the list."
+  },
+  {
+   "name": "schedule.adopt",
+   "summary": "Turn on one schedule that the agent's team template suggests for its job (AgentView.template.suggestions): it is added to the agent's schedules as it is written there. The founder's click is the approval, so it is no proposal. An agent that already has the schedule is answered the same and left as it is.",
+   "paramStructure": "by-name",
+   "params": [
+    {
+     "name": "agent",
+     "required": true,
+     "schema": {
+      "$ref": "#/components/schemas/Who"
+     }
+    },
+    {
+     "name": "suggestion",
+     "required": true,
+     "schema": {
+      "type": "string",
+      "description": "A suggestion's id, as AgentView.template.suggestions gives it."
+     }
+    },
+    {
+     "name": "request_id",
+     "required": true,
+     "schema": {
+      "$ref": "#/components/schemas/RequestId"
+     }
+    }
+   ],
+   "result": {
+    "name": "result",
+    "schema": {
+     "type": "object",
+     "additionalProperties": false,
+     "properties": {
+      "agent": {
+       "type": "string",
+       "x-ref": "agent"
+      },
+      "suggestion": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "agent",
+      "suggestion"
+     ]
+    }
+   },
+   "x-role": "owner",
+   "x-write": true,
+   "x-app-write": {
+    "kind": "decided",
+    "label": "turn on schedule"
+   },
+   "x-since": 1,
+   "errors": [
+    {
+     "$ref": "#/components/errors/not_found"
+    },
+    {
+     "$ref": "#/components/errors/refused"
+    }
+   ]
   }
  ]
 }

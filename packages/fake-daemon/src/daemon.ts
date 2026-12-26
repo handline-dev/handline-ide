@@ -91,7 +91,7 @@ export class FakeDaemon {
   readonly offices: FakeOffices = new FakeOffices(this);
   /** The teams a workspace's agents are grouped in. */
   readonly teams: FakeTeams = new FakeTeams(this);
-  /** The Bring your setup card's scan and bring, and the team cases. */
+  /** The Bring your setup card's scan and bring, and the team templates. */
   readonly setup = new FakeSetup(() => this.admin.recentAsks());
   /** An agent's role, standing context and memory notes: agent.context and agent.memory, and the owner's writes to them. */
   readonly context = new FakeAgentContext(this);

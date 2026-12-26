@@ -55,12 +55,16 @@ func (e *Env) create(c *rpc.Conn, params map[string]any) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	if role == "" {
-		role = DefaultRole
-	}
 	effort, err := createText(params, "effort", false)
 	if err != nil {
 		return nil, err
+	}
+	templateKey, jobKey, role, effort, err := fromTemplate(params, role, effort)
+	if err != nil {
+		return nil, err
+	}
+	if role == "" {
+		role = DefaultRole
 	}
 	if effort != "" {
 		if why := settingsreg.EffortProblem(effort); why != "" {
@@ -97,7 +101,7 @@ func (e *Env) create(c *rpc.Conn, params map[string]any) (any, error) {
 		return nil, rpc.Refused(name+" is already an agent", "state", "")
 	}
 
-	opts := team.RegisterOpts{Role: role, Repo: repo}
+	opts := team.RegisterOpts{Role: role, Repo: repo, Template: templateKey, Job: jobKey}
 	if actor.IsPerson(c.Caller.Key) {
 		opts.Owner = c.Caller.Key
 	}

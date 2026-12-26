@@ -20,7 +20,7 @@ func TestSeatColumnsAreEveryAgentColumn(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	own := []string{"id", "name", "created_at", "hired_from", "hired_for", "team"}
+	own := []string{"id", "name", "created_at", "hired_from", "hired_for", "team", "template", "job"}
 	for _, col := range cols {
 		_, setting := settingColumn(col)
 		copied := slices.ContainsFunc(copiedAgentColumns, func(c sqltext.SQL) bool { return string(c) == col })

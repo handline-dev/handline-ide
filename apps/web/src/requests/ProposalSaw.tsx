@@ -1,4 +1,4 @@
-// A team proposal's grounds above its steps: what the lead saw of how the person works, and the team case it follows, which opens beside.
+// A team proposal's grounds above its steps: what the lead saw of how the person works, and the team template it follows, which opens beside.
 import { useRead } from '@handline/app-data';
 import type { Proposal } from '@handline/client';
 import { BookOpen } from 'lucide-react';
@@ -29,16 +29,15 @@ export function ProposalSaw({ p }: { p: Proposal }) {
   );
 }
 
-/** The case's link: a plain click opens its text beside, the app's other gestures as anywhere. */
+/** The team template's link: a plain click opens its text beside, the app's other gestures as anywhere. */
 function Follows({ name, title }: { name: string; title: string }) {
-  const cases = useRead('team.cases', { name }).data?.cases;
-  const text = cases?.[0]?.text;
+  const text = useRead('team.templates', {}).data?.teams.find((t) => t.key === name)?.text;
   const opens = textOf('case', name);
   const key = textKey(opens.slice(5));
   const keep = () => {
     if (text != null) write(key, text);
   };
-  // eslint-disable-next-line no-restricted-syntax -- the opener behind useOpenable's here: a plain click opens the case beside
+  // eslint-disable-next-line no-restricted-syntax -- the opener behind useOpenable's here: a plain click opens the template beside
   const openTab = useOpenTab();
   const beside = () => openTab(opens, 'side');
   const props = useOpenable(text == null ? null : opens, { focus: keep, here: beside });

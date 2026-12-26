@@ -130,10 +130,10 @@ func TestBundleSendsItsCaseAndEachSawLine(t *testing.T) {
 	if err := os.WriteFile(file, []byte(`[{"kind":"add","name":"shop/web","job":"Screens in shop-web"}]`), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if _, errs, code := r.run(asAgent, "propose", "bundle", "--file", file, "--why", "w", "--case", "two-repos", "--saw", "You fix, daily", "--saw", "Most asks: web"); code != 0 {
+	if _, errs, code := r.run(asAgent, "propose", "bundle", "--file", file, "--why", "w", "--template", "web-product", "--saw", "You fix, daily", "--saw", "Most asks: web"); code != 0 {
 		t.Fatalf("%d %q", code, errs)
 	}
-	want := []string{`proposal.propose {"args":{"case":"two-repos","changes":[{"job":"Screens in shop-web","kind":"add","name":"shop/web"}],"name":"1 changes","saw":["You fix, daily","Most asks: web"]},"kind":"bundle","why":"w"}`}
+	want := []string{`proposal.propose {"args":{"changes":[{"job":"Screens in shop-web","kind":"add","name":"shop/web"}],"name":"1 changes","saw":["You fix, daily","Most asks: web"],"template":"web-product"},"kind":"bundle","why":"w"}`}
 	if got := sent(calls()); !reflect.DeepEqual(got, want) {
 		t.Errorf("calls\n got  %v\n want %v", got, want)
 	}

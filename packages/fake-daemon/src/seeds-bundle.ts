@@ -19,7 +19,7 @@ export const BUNDLE_SEEDS: Record<string, (d: FakeDaemon) => void> = {
       changes,
       reason: 'Add api, web and reviewer',
       saw: ['You ask for a review on most changes', 'Most asks: fixes in shop-api', 'shop-api 23 sessions, shop-web 11 in 30 days'],
-      follows: { name: 'two-repos', title: 'Two repos, one reviewer' },
+      follows: { name: 'web-product', title: 'Web product' },
       requested_by: 'shop.lead',
     });
   },

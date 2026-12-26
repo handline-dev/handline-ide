@@ -24,13 +24,15 @@ import (
 // (0 for none; a seat's is its agent's), and its look (nil until the daemon gave it one).
 type Ident struct {
 	Name, Workspace, Owner, HiredFrom string
-	HiredFor, Team                    int64
-	Look                              *team.Look
+	// Template and Job are the keys of the team template and job the agent was hired from, "" for an agent made by hand.
+	Template, Job  string
+	HiredFor, Team int64
+	Look           *team.Look
 }
 
 // Idents is every agent's Ident by its key.
 func Idents(q db.Q) (map[string]Ident, error) {
-	rs, err := q.Query("SELECT id, name, workspace, owner, COALESCE(hired_from, ''), COALESCE(hired_for, 0), COALESCE(team, 0), look FROM agents")
+	rs, err := q.Query("SELECT id, name, workspace, owner, COALESCE(hired_from, ''), COALESCE(hired_for, 0), COALESCE(team, 0), look, COALESCE(template, ''), COALESCE(job, '') FROM agents")
 	if err != nil {
 		return nil, err
 	}
@@ -40,7 +42,7 @@ func Idents(q db.Q) (map[string]Ident, error) {
 		var id, ws int64
 		var it Ident
 		var look sql.NullString
-		if err := rs.Scan(&id, &it.Name, &ws, &it.Owner, &it.HiredFrom, &it.HiredFor, &it.Team, &look); err != nil {
+		if err := rs.Scan(&id, &it.Name, &ws, &it.Owner, &it.HiredFrom, &it.HiredFor, &it.Team, &look, &it.Template, &it.Job); err != nil {
 			return nil, err
 		}
 		if l, ok := team.ParseLook(look.String); ok {

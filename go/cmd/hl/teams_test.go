@@ -78,18 +78,16 @@ func TestTeamHistoryIsOneLineAChange(t *testing.T) {
 	}
 }
 
-func TestTeamCasesListsANameAndALineEachAndShowsOneWhole(t *testing.T) {
+func TestTeamTemplatesListsAKeyAndALineEachAndShowsOneWhole(t *testing.T) {
+	const reply = `{"teams":[{"key":"two-repos","title":"Two repos","line":"Two repos and a reviewer.","text":"Grow it later.","agents":[{"title":"Lead","does":"Takes every request."}]}]}`
 	r := newRig(t)
-	r.daemon(map[string]string{"team.cases": `{"cases":[{"name":"two-repos","title":"Two repos","line":"Two repos and a reviewer."}]}`})
-	if out, _, code := r.run(asAgent, "team", "cases"); code != 0 || out != "two-repos  Two repos and a reviewer.\n" {
+	r.daemon(map[string]string{"team.templates": reply})
+	if out, _, code := r.run(asAgent, "team", "templates"); code != 0 || out != "two-repos  (1 agents)  Two repos and a reviewer.\n" {
 		t.Fatalf("list: %d %q", code, out)
 	}
 	r = newRig(t)
-	calls := r.daemon(map[string]string{"team.cases": `{"cases":[{"name":"two-repos","title":"Two repos","line":"l","text":"# Two repos\n\nl"}]}`})
-	if out, _, code := r.run(asAgent, "team", "cases", "two-repos"); code != 0 || out != "# Two repos\n\nl\n" {
+	r.daemon(map[string]string{"team.templates": reply})
+	if out, _, code := r.run(asAgent, "team", "templates", "two-repos"); code != 0 || out != "# Two repos\n\nTwo repos and a reviewer.\n\n- Lead: Takes every request.\n\nGrow it later.\n" {
 		t.Fatalf("show: %d %q", code, out)
-	}
-	if got := sent(calls()); !slices.ContainsFunc(got, func(s string) bool { return strings.Contains(s, `team.cases {"name":"two-repos"}`) }) {
-		t.Errorf("%v", got)
 	}
 }

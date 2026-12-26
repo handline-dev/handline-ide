@@ -68,6 +68,7 @@ type Network interface {
 func Register(s *rpc.Server, e *Env) {
 	s.Register("folder.clone", rpc.Method{Waits: true, Handler: e.folderClone})
 	s.Register("repo.set", rpc.Method{Handler: e.repoSet})
+	s.Register("schedule.adopt", rpc.Method{Handler: e.scheduleAdopt})
 	s.Register("account.read_usage", rpc.Method{Handler: e.accountReadUsage})
 	s.Register("account.add", rpc.Method{Handler: e.accountAdd})
 	s.Register("accounts.discover", rpc.Method{Read: true, Handler: e.accountsDiscover})

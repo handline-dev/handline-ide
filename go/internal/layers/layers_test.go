@@ -155,6 +155,8 @@ var layer = map[string]int{
 	"data/github":             3,
 	"accounts/ghlogin":        3,
 	"data/team/teamtest":      3,
+	"data/team/templates":     3,
+	"teamcatalogue":           3,
 	"scheduler/agentload":     3,
 	"taskboard/attachments":   3,
 	"scheduler/cronspec":      3,

@@ -20,8 +20,8 @@ func teamCmd(c *hlclient.Client, args []string) (int, bool) {
 	if sub == "history" {
 		return teamHistory(c, rest)
 	}
-	if sub == "cases" {
-		return teamCases(c, rest)
+	if sub == "templates" {
+		return teamTemplates(c, rest)
 	}
 	least := map[string]int{"new": 2, "move": 2, "rename": 2, "remove": 1, "undo": 1}[sub]
 	p, ok := parse(rest, []string{"--workspace", "--say"}, nil, nil)
@@ -95,31 +95,40 @@ func teamID(c *hlclient.Client, workspace any, name string) (int64, bool) {
 	return 0, false
 }
 
-// teamCases lists the shipped team cases, a name and one line each, or prints the one named whole.
-func teamCases(c *hlclient.Client, args []string) (int, bool) {
+// teamTemplates lists the shipped team templates, a key, its agents and one line each, or prints the one named whole.
+func teamTemplates(c *hlclient.Client, args []string) (int, bool) {
 	p, ok := parse(args, nil, nil, nil)
 	if !ok || len(p.pos) > 1 {
 		return 0, false
 	}
-	params := map[string]any{}
-	if len(p.pos) == 1 {
-		params["name"] = p.pos[0]
-	}
-	got, err := c.Call("team.cases", params)
+	got, err := c.Call("team.templates", map[string]any{})
 	if err != nil {
 		fmt.Println(err)
 		return 1, true
 	}
-	cases := list(got, "cases")
-	if len(p.pos) == 1 && len(cases) == 1 {
-		fmt.Println(str(cases[0], "text"))
-		return 0, true
+	teams := list(got, "teams")
+	if len(p.pos) == 1 {
+		for _, t := range teams {
+			if str(t, "key") != p.pos[0] {
+				continue
+			}
+			fmt.Printf("# %s\n\n%s\n\n", textsafe.Oneline(str(t, "title")), textsafe.Oneline(str(t, "line")))
+			for _, a := range list(t, "agents") {
+				fmt.Printf("- %s: %s\n", textsafe.Oneline(str(a, "title")), textsafe.Oneline(str(a, "does")))
+			}
+			if text := str(t, "text"); text != "" {
+				fmt.Printf("\n%s\n", text)
+			}
+			return 0, true
+		}
+		fmt.Printf("no team template %s: hl team templates lists them\n", textsafe.Oneline(p.pos[0]))
+		return 1, true
 	}
-	if len(cases) == 0 {
-		fmt.Println("no team cases yet")
+	if len(teams) == 0 {
+		fmt.Println("no team templates")
 	}
-	for _, cs := range cases {
-		fmt.Printf("%s  %s\n", str(cs, "name"), textsafe.Oneline(str(cs, "line")))
+	for _, t := range teams {
+		fmt.Printf("%s  (%d agents)  %s\n", str(t, "key"), len(list(t, "agents")), textsafe.Oneline(str(t, "line")))
 	}
 	return 0, true
 }
