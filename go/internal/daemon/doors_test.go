@@ -156,6 +156,7 @@ func TestAFreshHomeListensOnLoopbackAloneUntilAPairAndReopensAPairedDoorAtStart(
 	}
 	d.dev.Revoke(box.ID)
 	pastRemovedDoorWindow(t, d)
+	_ = d.net.relisten() // the revoke's own relisten may have run before the window passed; the next tick is seconds away
 	if !closesSoon(t, d, "::1") {
 		t.Fatal("the -listen door stays open with no machine joined")
 	}
