@@ -21,6 +21,7 @@ import { RemoteWhere } from '#src/tools/RemoteWhere.tsx';
 import { IconButton } from '#src/ui/IconButton.tsx';
 import { actWord, AgentHold, type Holder } from '#src/ui/AgentHold.tsx';
 import { screenName } from '#src/chat/agent/ScreenJump.tsx';
+import { markScreenOpen } from '#src/tools/screenOpen.ts';
 import { useStopUse } from '#src/tools/useStopUse.ts';
 
 export const WORD: Record<ScreenSource, string> = { browser: 'Browser', sim: 'Simulator', window: 'Window' };
@@ -38,6 +39,7 @@ export function useScreens(agent: string) {
 }
 
 export function ScreenTab({ agent }: { agent: string }) {
+  useEffect(() => markScreenOpen(agent), [agent]);
   const screens = useScreens(agent);
   const pick = usePickedScreen(agent);
   // The one the agent uses now; with none in use, the one last opened from the chat.

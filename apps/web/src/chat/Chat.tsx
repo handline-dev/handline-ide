@@ -43,6 +43,7 @@ import { useWebTabBeside } from '#src/chat/WebBeside.tsx';
 import { PromptCard } from '#src/chat/PromptCard.tsx';
 import { AnsweringLine, useOutOfView } from '#src/chat/AnsweringLine.tsx';
 import { MacAskLine } from '#src/chat/MacAskLine.tsx';
+import { WindowCard } from '#src/chat/agent/WindowCard.tsx';
 import { useProposalCards } from '#src/chat/ProposalCard.tsx';
 import { takeToChat } from '#src/chat/toChat.ts';
 import { useAttachments } from '#src/chat/attachments.tsx';
@@ -389,6 +390,7 @@ function Stream({
               ]}
             />
             <MacAskLine agent={agent} />
+            <WindowCard agent={agent} />
             {/* The dots' row is always there, so turning them on or off does not move the chat. */}
             {/* A move kept for the turn's end takes the row, at its height: the move or the dots, never both. */}
             {!!view?.pending_move && <PendingMove agent={agent} />}
