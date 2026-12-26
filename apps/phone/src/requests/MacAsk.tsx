@@ -3,7 +3,6 @@
 import { useNavigation } from '@react-navigation/native';
 import { Check, Clock, Laptop, X } from 'lucide-react-native';
 import { useLayoutEffect, useState, useSyncExternalStore } from 'react';
-import { BoxSlot } from '#src/requests/OpenRequests.tsx';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { agoOrDate } from '@handline/app-core/shared';
 import { settledOf, useRead, useWrite, type Settled } from '@handline/app-data';
@@ -38,7 +37,7 @@ function MacIcon({ size = 40 }: { size?: number }) {
   );
 }
 
-export function MacRow({ a, slot }: { a: DeviceAsk; slot?: boolean }) {
+export function MacRow({ a }: { a: DeviceAsk }) {
   const nav = useNavigation();
   const theme = useTheme();
   const now = useNow();
@@ -50,7 +49,6 @@ export function MacRow({ a, slot }: { a: DeviceAsk; slot?: boolean }) {
       onPress={() => nav.navigate('Item', { row: macKey(a) })}
       style={({ pressed }) => [s.row, { borderColor: theme.line }, pressed && { backgroundColor: theme.press }]}
     >
-      {slot && <BoxSlot />}
       <MacIcon />
       <View style={s.words}>
         <View style={s.meta}>

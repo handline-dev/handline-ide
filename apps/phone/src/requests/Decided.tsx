@@ -57,17 +57,6 @@ function useRow(d: RequestsDecision): Row {
   return { who: null, title: warning?.title ?? '', line: 'Dismissed' };
 }
 
-export const DecidedHeading = () => {
-  const theme = useTheme();
-  return (
-    <View style={[s.heading, { borderColor: theme.line }]} accessibilityRole="header">
-      <Txt kind="sub" bold>
-        Decided
-      </Txt>
-    </View>
-  );
-};
-
 export function DecidedRow({ d }: { d: RequestsDecision }) {
   const theme = useTheme();
   const nameOf = useNameOf();
@@ -111,7 +100,6 @@ export function DecidedRow({ d }: { d: RequestsDecision }) {
 }
 
 const s = StyleSheet.create({
-  heading: { paddingHorizontal: SIDE, paddingTop: 24, paddingBottom: 8, borderBottomWidth: StyleSheet.hairlineWidth },
   row: { flexDirection: 'row', gap: 12, paddingHorizontal: SIDE, paddingVertical: 12, borderBottomWidth: StyleSheet.hairlineWidth },
   bell: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
   words: { flex: 1, gap: 2 },

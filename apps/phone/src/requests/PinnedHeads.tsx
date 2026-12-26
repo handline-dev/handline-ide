@@ -76,12 +76,10 @@ function useArrow(section: 'turn' | 'done', v: Scroll) {
 export function PinnedHeads({
   v,
   counts,
-  check,
   goTo,
 }: {
   v: Scroll;
   counts: { progress: number; turn: number; done: number };
-  check: (section: Section) => { on: boolean; toggle: () => void } | undefined;
   goTo: (section: Section) => void;
 }) {
   const progressPlace = useProgressPlace(v);
@@ -94,21 +92,15 @@ export function PinnedHeads({
     <View style={s.layer} pointerEvents="box-none">
       {counts.progress > 0 && (
         <Animated.View style={progressPlace}>
-          <SectionHead
-            section="progress"
-            count={counts.progress}
-            arrow={progressArrow}
-            check={check('progress')}
-            onPress={() => goTo('progress')}
-          />
+          <SectionHead section="progress" count={counts.progress} arrow={progressArrow} onPress={() => goTo('progress')} />
         </Animated.View>
       )}
       <Animated.View style={turnPlace}>
-        <SectionHead section="turn" count={counts.turn} arrow={turnArrow} check={check('turn')} onPress={() => goTo('turn')} />
+        <SectionHead section="turn" count={counts.turn} arrow={turnArrow} onPress={() => goTo('turn')} />
       </Animated.View>
       {counts.done > 0 && (
         <Animated.View style={donePlace}>
-          <SectionHead section="done" count={counts.done} arrow={doneArrow} check={check('done')} onPress={() => goTo('done')} />
+          <SectionHead section="done" count={counts.done} arrow={doneArrow} onPress={() => goTo('done')} />
         </Animated.View>
       )}
     </View>

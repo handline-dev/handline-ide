@@ -1,6 +1,6 @@
 // The person's own requests that are not on their turn (In progress), and those that ended and they have not opened (Done).
 import { useNavigation } from '@react-navigation/native';
-import { Circle, CircleCheck, X, Check } from 'lucide-react-native';
+import { X, Check } from 'lucide-react-native';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { agoOrDate, span } from '@handline/app-core/shared';
 import { useNameOf, useTasks } from '@handline/app-data';
@@ -29,10 +29,7 @@ function lineOf(r: OpenListed, nameOf: (who: string) => string, now: number): st
   return text ? (text.split(/[,;(]/)[0] ?? text).trim() : 'Up next';
 }
 
-/** `check`: the box that picks the row, there only while rows are being picked; a press then picks it instead of opening it. */
-export type Check = { on: boolean; toggle: () => void };
-
-export function OpenRowView({ r, check }: { r: OpenListed; check?: Check }) {
+export function OpenRowView({ r }: { r: OpenListed }) {
   const nav = useNavigation();
   const theme = useTheme();
   const nameOf = useNameOf();
@@ -43,10 +40,9 @@ export function OpenRowView({ r, check }: { r: OpenListed; check?: Check }) {
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={`${t.title}, ${line}`}
-      onPress={check ? check.toggle : () => nav.navigate('Task', { task: t.id })}
+      onPress={() => nav.navigate('Task', { task: t.id })}
       style={({ pressed }) => [s.row, { borderColor: theme.line }, pressed && { backgroundColor: theme.press }]}
     >
-      {check && <Box check={check} />}
       <View style={s.mark}>
         <StateMark t={t} size={20} />
       </View>
@@ -68,7 +64,7 @@ export function OpenRowView({ r, check }: { r: OpenListed; check?: Check }) {
 }
 
 /** A finished request the person has not opened: its mark, title, who ended it, the line it ended with, and the dot. */
-export function EndedRowView({ r, check }: { r: EndedRequest; check?: Check }) {
+export function EndedRowView({ r }: { r: EndedRequest }) {
   const nav = useNavigation();
   const theme = useTheme();
   const nameOf = useNameOf();
@@ -80,10 +76,9 @@ export function EndedRowView({ r, check }: { r: EndedRequest; check?: Check }) {
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={`${r.title}, ${line}`}
-      onPress={check ? check.toggle : () => nav.navigate('Task', { task: r.task })}
+      onPress={() => nav.navigate('Task', { task: r.task })}
       style={({ pressed }) => [s.row, { borderColor: theme.line }, pressed && { backgroundColor: theme.press }]}
     >
-      {check && <Box check={check} />}
       <View style={s.mark}>
         <Mark size={20} color={r.state === 'done' ? theme.ok : theme.muted} />
       </View>
@@ -103,16 +98,6 @@ export function EndedRowView({ r, check }: { r: EndedRequest; check?: Check }) {
       </View>
     </Pressable>
   );
-}
-
-/** The empty place of a box, on a row with none, so every row of a section starts at the same x. */
-export function BoxSlot() {
-  return <View style={{ width: 22 }} />;
-}
-
-export function Box({ check }: { check: Check }) {
-  const theme = useTheme();
-  return check.on ? <CircleCheck size={22} color={theme.accent} /> : <Circle size={22} color={theme.muted} />;
 }
 
 const s = StyleSheet.create({

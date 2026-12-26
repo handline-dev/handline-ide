@@ -3,14 +3,12 @@
 import { useSyncExternalStore } from 'react';
 
 export interface RequestsBar {
-  selecting: boolean;
-  toggleSelect: () => void;
   workspaces: readonly { key: string; name: string }[];
   workspace: string | null;
   pickWorkspace: (key: string | null) => void;
 }
 
-const idle: RequestsBar = { selecting: false, toggleSelect: () => {}, workspaces: [], workspace: null, pickWorkspace: () => {} };
+const idle: RequestsBar = { workspaces: [], workspace: null, pickWorkspace: () => {} };
 let now = idle;
 const listeners = new Set<() => void>();
 

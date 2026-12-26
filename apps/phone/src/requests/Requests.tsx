@@ -22,17 +22,17 @@ import { ActionRow } from '#src/chat/SwipeRow.tsx';
 import { laterKeyOf, pressUntil, showLaterMenu, usePutOff } from '#src/requests/later.ts';
 import { AllAnswered } from '#src/requests/AllAnswered.tsx';
 import { MacDecidedRow, macKey, MacRow, useMacAsks } from '#src/requests/MacAsk.tsx';
-import { DecidedHeading, decidedKey, DecidedRow } from '#src/requests/Decided.tsx';
-import { Box, BoxSlot, EndedRowView, OpenRowView, useOpenRequests, type Check } from '#src/requests/OpenRequests.tsx';
+import { decidedKey, DecidedRow } from '#src/requests/Decided.tsx';
+import { EndedRowView, OpenRowView, useOpenRequests } from '#src/requests/OpenRequests.tsx';
 import { Cell, Marked, ScrollingList } from '#src/requests/LineCell.tsx';
 import { PinnedHeads } from '#src/requests/PinnedHeads.tsx';
 import { setRequestsBar } from '#src/requests/requestsBar.ts';
 import { SectionHead, type Section } from '#src/requests/SectionHead.tsx';
 import { isMark, MARK, useSectionScroll, type Mark } from '#src/requests/useSectionScroll.ts';
-import { useSelect } from '#src/requests/useSelect.tsx';
 import type { OpenRow as OpenListed } from '#src/requests/openRequestRows.ts';
 import { CancelLogin, LoginButton } from '#src/login/LoginCard.tsx';
 import { picturesOf } from '#src/task/taskPictures.ts';
+import { Button } from '#src/ui/Button.tsx';
 import { Face } from '#src/ui/Face.tsx';
 import { Thumbs } from '#src/ui/Pictures.tsx';
 import { Waiting } from '#src/ui/Screen.tsx';
@@ -51,7 +51,7 @@ type Listed =
   | Mark
   | 'later'
   | 'allAnswered'
-  | 'heading';
+  | 'more';
 const keyOf = (x: Listed) => {
   if (typeof x === 'string') return x;
   if ('off' in x) return `later:${turnKey(x.off)}`;
@@ -84,33 +84,30 @@ export function Requests() {
       'one' in f ? { row: f.one.p } : { group: { kind: f.kind, rows: f.rows.map((x) => x.p) } },
     ),
   ];
+  const decidedCount = r.decided.length + macs.settled.length;
   const listed: Listed[] = [
-    ...(progress.length ? [MARK.progress, ...progress.map((open) => ({ open }))] : []),
+    ...(progress.length || decidedCount ? [MARK.progress] : []),
+    ...progress.map((open) => ({ open })),
+    ...macs.settled.map((macDecided) => ({ macDecided })),
+    ...r.decided.map((decided) => ({ decided })),
+    ...(r.decidedMore ? (['more'] as const) : []),
     MARK.turn,
     ...body,
     ...(ended.length ? [MARK.done, ...ended.map((e) => ({ ended: e }))] : []),
     MARK.end,
     ...(r.later.length ? (['later'] as const) : []),
     ...r.later.map((l) => ({ off: l.p, at: l.at })),
-    ...(r.decided.length || macs.settled.length ? (['heading'] as const) : []),
-    ...macs.settled.map((macDecided) => ({ macDecided })),
-    ...r.decided.map((decided) => ({ decided })),
   ];
   const { list, shared, onLayout, onScroll, leaveEntry, marked, goTo, near, onContent } = useSectionScroll(
     listed.indexOf(MARK.turn),
-    progress.length > 0,
+    progress.length + decidedCount > 0,
   );
-  const pickable = body.flatMap((x) => (typeof x === 'object' && 'row' in x && !x.row.login_need ? [laterKeyOf(x.row) ?? []] : [])).flat();
-  const pick = useSelect(progress, ended, pickable);
-  const { selecting, toggle } = pick;
   const workspaces = useMemo(() => dir.workspaces.map((w) => ({ key: w.key, name: w.name })), [dir.workspaces]);
-  const counts = { progress: progress.length, turn: turn.length + macs.waiting.length, done: ended.length };
+  const counts = { progress: progress.length + decidedCount, turn: turn.length + macs.waiting.length, done: ended.length };
   useEffect(() => {
-    setRequestsBar({ selecting, toggleSelect: toggle, workspaces, workspace, pickWorkspace: setWorkspace });
-  }, [selecting, toggle, workspaces, workspace]);
-  const head = (section: Section) => (
-    <SectionHead section={section} count={counts[section]} check={pick.sectionCheck(section)} onPress={() => goTo(section)} />
-  );
+    setRequestsBar({ workspaces, workspace, pickWorkspace: setWorkspace });
+  }, [workspaces, workspace]);
+  const head = (section: Section) => <SectionHead section={section} count={counts[section]} onPress={() => goTo(section)} />;
   const renderItem = ({ item }: { item: Listed }) => {
     if (item === MARK.progress) return head('progress');
     if (item === MARK.turn) return head('turn');
@@ -119,11 +116,11 @@ export function Requests() {
     return (
       <Animated.View entering={FadeIn} exiting={FadeOut}>
         {typeof item === 'object' && 'open' in item ? (
-          <OpenRowView r={item.open} check={pick.rowCheck(`t:${item.open.task.id}`)} />
+          <OpenRowView r={item.open} />
         ) : typeof item === 'object' && 'ended' in item ? (
-          <EndedRowView r={item.ended} check={pick.rowCheck(`d:${item.ended.task}`)} />
+          <EndedRowView r={item.ended} />
         ) : (
-          rowOf(item, pick.rowCheck, selecting)
+          rowOf(item)
         )}
       </Animated.View>
     );
@@ -149,31 +146,27 @@ export function Requests() {
             renderItem={renderItem}
             onScrollToIndexFailed={near}
             ListEmptyComponent={r.loaded ? undefined : <Waiting failed={r.failed} retry={() => void r.retry()} />}
-            onEndReached={r.decidedMore && !r.loadingMore ? showMoreDecided : undefined}
-            ListFooterComponent={r.loadingMore ? <ActivityIndicator style={s.more} /> : undefined}
           />
         </LayoutAnimationConfig>
-        <PinnedHeads v={shared} counts={counts} check={pick.sectionCheck} goTo={goTo} />
-        {pick.bar}
+        <PinnedHeads v={shared} counts={counts} goTo={goTo} />
       </View>
     </Marked.Provider>
   );
 }
 
-function rowOf(item: Listed, rowCheck: (key: string) => Check | undefined, selecting: boolean) {
+function rowOf(item: Listed) {
   if (isMark(item)) return null;
-  if (item === 'heading') return <DecidedHeading />;
+  if (item === 'more') return <ShowMore />;
   if (item === 'later') return <LaterHeading />;
   if (item === 'allAnswered') return <AllAnswered />;
   if ('off' in item) return <Row p={item.off} off={item.at} />;
-  if ('group' in item) return <Row p={item.group.rows[0]} group={item.group} slot={selecting} />;
-  if ('mac' in item) return <MacRow a={item.mac} slot={selecting} />;
+  if ('group' in item) return <Row p={item.group.rows[0]} group={item.group} />;
+  if ('mac' in item) return <MacRow a={item.mac} />;
   if ('macDecided' in item) return <MacDecidedRow a={item.macDecided} />;
   if ('open' in item || 'ended' in item) return null;
   if (!('row' in item)) return <DecidedRow d={item.decided} />;
-  if (item.row.login_need) return <LoginRow p={item.row} need={item.row.login_need} slot={selecting} />;
-  const key = laterKeyOf(item.row);
-  return <Row p={item.row} check={key ? rowCheck(`l:${key}`) : undefined} slot={selecting} />;
+  if (item.row.login_need) return <LoginRow p={item.row} need={item.row.login_need} />;
+  return <Row p={item.row} />;
 }
 
 /** A row's title and the line under it: a command by why it is asked, over the command. */
@@ -192,6 +185,12 @@ export function useRowWords(): (p: RequestsViewRow) => { title: string; line: st
   };
 }
 
+/** More of what was decided: ten at a time, under the last one. */
+function ShowMore() {
+  const r = useRequests();
+  return <View style={s.more}>{r.loadingMore ? <ActivityIndicator /> : <Button label="Show more" onPress={showMoreDecided} />}</View>;
+}
+
 function LaterHeading() {
   const theme = useTheme();
   return (
@@ -203,19 +202,7 @@ function LaterHeading() {
   );
 }
 
-function Row({
-  p,
-  group,
-  off,
-  check,
-  slot,
-}: {
-  p: RequestsViewRow;
-  group?: { kind: string; rows: RequestsViewRow[] };
-  off?: LaterAt;
-  check?: Check;
-  slot?: boolean;
-}) {
+function Row({ p, group, off }: { p: RequestsViewRow; group?: { kind: string; rows: RequestsViewRow[] }; off?: LaterAt }) {
   const nav = useNavigation();
   const theme = useTheme();
   const nameOf = useNameOf();
@@ -242,12 +229,6 @@ function Row({
       onPress={open}
       style={({ pressed }) => [s.row, { borderColor: theme.line }, pressed && { backgroundColor: theme.press }]}
     >
-      {check && (
-        <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: check.on }} hitSlop={8} onPress={check.toggle}>
-          <Box check={check} />
-        </Pressable>
-      )}
-      {!check && slot && <BoxSlot />}
       <Face who={p.proposal?.requested_by ?? p.agent ?? ''} size={40} />
       <View style={s.words}>
         <View style={s.meta}>
@@ -293,7 +274,7 @@ function Row({
 }
 
 /** A login agents wait for on a device. Its sheet opens from the row or its button: there is no page in between. */
-function LoginRow({ p, need, slot }: { p: RequestsViewRow; need: LoginNeed; slot?: boolean }) {
+function LoginRow({ p, need }: { p: RequestsViewRow; need: LoginNeed }) {
   const nav = useNavigation();
   const theme = useTheme();
   const { missing, accounts, running, failed, offline } = useLoginNeed(need);
@@ -305,7 +286,6 @@ function LoginRow({ p, need, slot }: { p: RequestsViewRow; need: LoginNeed; slot
       onPress={() => nav.navigate('Login', { need })}
       style={({ pressed }) => [s.row, { borderColor: theme.line }, pressed && { backgroundColor: theme.press }]}
     >
-      {slot && <BoxSlot />}
       <View style={[s.key, { backgroundColor: theme.raised }]}>
         <KeyRound size={18} color={theme.ink} />
       </View>
