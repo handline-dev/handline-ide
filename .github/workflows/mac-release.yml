@@ -433,7 +433,7 @@ jobs:
               # no-op update, so it is not offered over it.
               own="$(jq -r --arg channel "$channel" '
                 map(select(.isDraft == false and (.tagName | test("^v[0-9]+[.][0-9]+[.][0-9]+$")) and
-                  (if (.name | endswith(" (Canary)")) then "canary" elif (.name | endswith(" (Nightly)")) then "nightly" else "stable" end) == $channel)
+                  (if (.name | endswith(" (Canary)")) then "canary" elif (.name | endswith(" (Nightly)")) then "nightly" else "stable" end) == $channel))
                 | sort_by(.tagName | ltrimstr("v") | split(".") | map(tonumber)) | reverse | (.[0].tagName // empty)' <<< "$releases")" || return 1
               while read -r candidate; do
                 [ -n "$candidate" ] || continue
