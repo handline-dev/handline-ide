@@ -31,6 +31,7 @@ import (
 	"github.com/handline/handline/go/internal/webtab"
 	"github.com/handline/handline/go/kit/joined"
 	"github.com/handline/handline/go/kit/paths"
+	"github.com/handline/handline/go/kit/store"
 	"github.com/handline/handline/go/kit/version"
 	"github.com/handline/handline/go/protocol/sessiontoken"
 	"github.com/handline/handline/go/scheduler/procload"
@@ -104,6 +105,10 @@ func shareLoad(cfg *daemon.Config, ccfg *compose.Config) {
 	cfg.WebTabs = webtab.New()
 	ccfg.Gone = cfg.WebTabs.Gone
 }
+
+// ExitDatabaseNewer is the exit code of a daemon that found the database newer than it knows (a step that is not additive): the app
+// reads it to say "update the app" and mirrors this number. Nothing was changed.
+const ExitDatabaseNewer = 75
 
 func main() {
 	home := flag.String("home", "", "the handline home (required while the daemon is in development)")
@@ -248,6 +253,10 @@ func main() {
 	fds, netFDs := descriptors("serve-fds", *serveFDs), descriptors("serve-net-fds", *serveNetFDs)
 	d, err := daemon.Start(cfg)
 	if err != nil {
+		if errors.Is(err, store.ErrNewer) {
+			log.Printf("handlined: %v", err)
+			os.Exit(ExitDatabaseNewer)
+		}
 		log.Fatalf("handlined: %v", err)
 	}
 	for _, fd := range fds {

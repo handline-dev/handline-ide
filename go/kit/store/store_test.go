@@ -194,7 +194,7 @@ func TestADatabaseAnAdditiveStepAheadIsUsedAsItIs(t *testing.T) {
 func TestADatabaseAStepAheadThatIsNotAdditiveIsRefused(t *testing.T) {
 	p := filepath.Join(t.TempDir(), "db.sqlite")
 	stampFuture(t, p, 0)
-	if _, err := Open(p); !errors.Is(err, ErrSchema) || !strings.Contains(err.Error(), "newer") {
+	if _, err := Open(p); !errors.Is(err, ErrSchema) || !errors.Is(err, ErrNewer) || !strings.Contains(err.Error(), "newer") {
 		t.Fatalf("got %v", err)
 	}
 }

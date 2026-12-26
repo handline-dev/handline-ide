@@ -44,6 +44,10 @@ const (
 // ErrSchema means the database cannot be used by this code as it stands.
 var ErrSchema = errors.New("schema")
 
+// ErrNewer is the ErrSchema case where the database is ahead of this code by a step that is not additive: the fix is to update
+// handline, not to touch the board. An error that is ErrNewer is also ErrSchema.
+var ErrNewer = errors.New("database newer than this code")
+
 type migration struct {
 	version  int
 	name     string
@@ -219,8 +223,8 @@ func version(db *sql.DB) (int, error) {
 }
 
 func tooNew(path string, have, latest int) error {
-	return fmt.Errorf("%w: %s is at schema version %d, newer than the %d this code knows: update handline before using it",
-		ErrSchema, path, have, latest)
+	return fmt.Errorf("%w: %w: %s is at schema version %d, newer than the %d this code knows: update handline before using it",
+		ErrSchema, ErrNewer, path, have, latest)
 }
 
 func hasAdditiveColumn(q interface {

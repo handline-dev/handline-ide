@@ -3,9 +3,11 @@ package main
 import (
 	"bytes"
 	"context"
+	"errors"
 	"io"
 	"log"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -13,6 +15,7 @@ import (
 
 	"github.com/handline/handline/go/internal/compose"
 	"github.com/handline/handline/go/internal/daemon"
+	"github.com/handline/handline/go/kit/store"
 	"github.com/handline/handline/go/scheduler/procload"
 	"github.com/handline/handline/go/scheduler/sysres"
 )
@@ -116,5 +119,34 @@ func TestTheViewsAndTheDaemonShareOneLoadTracker(t *testing.T) {
 	}
 	if got := ccfg.Servers("alice"); len(got) != 1 || got[0].Port != 80 {
 		t.Fatalf("%+v", got)
+	}
+}
+
+func TestADatabaseNewerThanTheCodeExitsWithItsOwnCode(t *testing.T) {
+	if os.Getenv("HANDLINE_TEST_RUN_MAIN") == "1" {
+		os.Args = []string{"handlined", "-home", os.Getenv("HANDLINE_TEST_HOME")}
+		main()
+		return
+	}
+	home, err := os.MkdirTemp("", "hd")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.RemoveAll(home) })
+	db, err := store.Open(filepath.Join(home, "db.sqlite"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec("INSERT INTO schema_version(version, name, applied_at, additive) VALUES(?, 'ahead', 0, 0)",
+		store.LatestVersion()+1); err != nil {
+		t.Fatal(err)
+	}
+	db.Close()
+	cmd := exec.Command(os.Args[0], "-test.run=TestADatabaseNewerThanTheCodeExitsWithItsOwnCode")
+	cmd.Env = append(os.Environ(), "HANDLINE_TEST_RUN_MAIN=1", "HANDLINE_TEST_HOME="+home)
+	out, err := cmd.CombinedOutput()
+	var exit *exec.ExitError
+	if !errors.As(err, &exit) || exit.ExitCode() != ExitDatabaseNewer || !strings.Contains(string(out), "update handline") {
+		t.Fatalf("exit %v, output %s", err, out)
 	}
 }
