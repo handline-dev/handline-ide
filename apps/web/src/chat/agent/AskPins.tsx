@@ -18,9 +18,8 @@ export function useAskPins(agent: string): readonly Waited[] {
   return (a?.waits_on?.tasks ?? []).filter((t) => onViewer(t, me));
 }
 
-export function AskPins({ agent }: { agent: string }) {
-  const pins = useAskPins(agent);
-  if (!pins.length) return null;
+/** The pins as the foot's list, over the message box. */
+export function PinList({ pins }: { pins: readonly Waited[] }) {
   const more = pins.length - SHOWN;
   return (
     <ul aria-label="Your turn" className="-mb-2 mt-3 flex flex-col divide-y divide-border rounded-xl border border-border">

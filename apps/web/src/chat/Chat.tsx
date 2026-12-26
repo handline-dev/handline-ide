@@ -27,7 +27,7 @@ import { write } from '#src/persist/kv.ts';
 import { useContext, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type ReactNode, type Ref } from 'react';
 import { ContextRing } from '#src/chat/agent/ContextRing.tsx';
 import { COMPACTING_WORDS, useCompacting, useCompactNow } from '#src/chat/agent/compaction.ts';
-import { MoveSteps, PendingMove, SwitchWait, useSwitchLock } from '#src/chat/agent/AccountSwitch.tsx';
+import { PendingMove, SwitchWait, useSwitchLock } from '#src/chat/agent/AccountSwitch.tsx';
 import type { Command } from '#src/chat/Suggest.tsx';
 import { PaneFocused, useOpenTab } from '#src/layout/openTab.tsx';
 import { restarting } from '#src/layout/agentList.ts';
@@ -35,8 +35,7 @@ import { ModelChip } from '#src/chat/agent/ModelChip.tsx';
 import { AgentSettingsButton } from '#src/chat/agent/AgentSettingsButton.tsx';
 import { StatusLine } from '#src/chat/agent/StatusLine.tsx';
 import { StartLine } from '#src/chat/agent/StartLine.tsx';
-import { FootRow, useHoldLine } from '#src/chat/agent/HoldBar.tsx';
-import { AskPins } from '#src/chat/agent/AskPins.tsx';
+import { FootSlot } from '#src/chat/agent/FootSlot.tsx';
 import { HeldCard } from '#src/chat/agent/HeldCard.tsx';
 import { PauseCard } from '#src/chat/PauseCard.tsx';
 import { useWebTabBeside } from '#src/chat/WebBeside.tsx';
@@ -130,6 +129,8 @@ export function Chat({ agent }: { agent: string }) {
   const answers = asking && !reply && !attached;
   const tagOf = useTagOf();
   const [questionAway, setQuestionAway] = useState(false);
+  // The stream says whether the turn's own last row shows it running, so the foot's dots are not drawn twice.
+  const [turnRow, setTurnRow] = useState(false);
   const loading = (
     <Shell>
       <ChatSkeleton />
@@ -161,7 +162,7 @@ export function Chat({ agent }: { agent: string }) {
             )}
           >
             <MarkReply.Provider value={{ marked: attach.marked, label: 'Add to reply' }}>
-              <Stream ref={stream} agent={agent} onReply={(r) => setReply(r)} onQuestionAway={setQuestionAway} />
+              <Stream ref={stream} agent={agent} onReply={(r) => setReply(r)} onQuestionAway={setQuestionAway} onTurnRow={setTurnRow} />
             </MarkReply.Provider>
           </Boundary>
         ) : read.status === 'error' ? (
@@ -177,7 +178,7 @@ export function Chat({ agent }: { agent: string }) {
             <SeatWait agent={row} wait={row.seat_wait} />
           ) : (
             <>
-              <AskPins agent={agent} />
+              <FootSlot agent={agent} turnRunning={running && !turnRow} />
               {row?.needs_login &&
                 (row.needs_login.accounts.length ? (
                   <LoginCard need={row.needs_login} agent={tagOf(agent)} />
@@ -247,11 +248,14 @@ function Stream({
   agent,
   onReply,
   onQuestionAway,
+  onTurnRow,
   ref,
 }: {
   agent: string;
   onReply: (r: Reply) => void;
   onQuestionAway: (away: boolean) => void;
+  /** Whether the turn's own last row shows it running, so the foot's dots are not drawn twice. */
+  onTurnRow: (shown: boolean) => void;
   ref: Ref<StreamHandle>;
 }) {
   // The lines the daemon lists for this agent's chat.
@@ -270,13 +274,12 @@ function Stream({
   const switching = useSwitchLock(agent);
   const restart =
     (compacting ? COMPACTING_WORDS[compacting] : switching) ?? (view?.handoff && restarting(view) ? restartingLine(view.handoff) : null);
-  const busy = chat.working.turn_running || !!restart;
-  const hold = useHoldLine(agent);
   const now = useNow();
   // A running turn shows in its own last row (spinner and minutes); the foot keeps dots only until that row exists.
   const live = chat.working.turn_running && !restart ? turnMinutes(chat.working.since, now) : undefined;
   const tailRow = rows.at(-1);
   const liveInRow = !!live && !!tailRow && !('events' in tailRow) && tailRow.kind === 'record';
+  useEffect(() => onTurnRow(liveInRow), [liveInRow, onTurnRow]);
   const stream = useRef<HTMLDivElement>(null);
   const content = useRef<HTMLDivElement>(null);
   const fade = useScrollFade(stream);
@@ -391,18 +394,9 @@ function Stream({
             />
             <MacAskLine agent={agent} />
             <WindowCard agent={agent} />
-            {/* The dots' row is always there, so turning them on or off does not move the chat. */}
-            {/* A move kept for the turn's end takes the row, at its height: the move or the dots, never both. */}
+            {/* A move kept for the turn's end takes the foot's place: the move or the dots, never both. */}
             {!!view?.pending_move && <PendingMove agent={agent} />}
             {!view?.pending_move && heldOff && <HeldCard agent={agent} />}
-            {!view?.pending_move && !heldOff && (
-              <FootRow
-                busy={busy && !liveInRow}
-                hold={hold}
-                restart={restart}
-                move={!compacting && switching ? <MoveSteps agent={agent} /> : undefined}
-              />
-            )}
             <PauseCard agent={agent} />
           </Page>
         </div>
