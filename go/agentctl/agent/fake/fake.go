@@ -24,8 +24,13 @@ const (
 	Working = "fake working: "
 )
 
-// script is the fake CLI. $1 is the launch prompt, which it takes as a first message.
-const script = `turn() { printf 'fake working: %s\n' "$1"; case "$1" in "work "*) sleep "${1#work }";; esac; printf 'fake reply: %s\n' "$1"; }
+// script is the fake CLI. $1 is the launch prompt, which it takes as a first message. It keeps a session record, as Claude Code does,
+// in the config dir's sessions folder: the daemon takes a terminal agent's session to run only from that file (its directory, a live
+// process, and the status idle or busy around a turn).
+const script = `d="${HANDLINE_FAKE_CONFIG_DIR:-.}/sessions"; mkdir -p "$d"
+rec() { printf '{"cwd":"%s","sessionId":"fake-%s","status":"%s","updatedAt":%s000}' "$PWD" "$$" "$1" "$(date +%s)" > "$d/$$.json.tmp" && mv "$d/$$.json.tmp" "$d/$$.json"; }
+turn() { rec busy; printf 'fake working: %s\n' "$1"; case "$1" in "work "*) sleep "${1#work }";; esac; printf 'fake reply: %s\n' "$1"; rec idle; }
+rec idle
 [ -n "$1" ] && turn "$1"
 printf 'fake> '
 while IFS= read -r line; do turn "$line"; printf 'fake> '; done`
