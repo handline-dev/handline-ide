@@ -4446,14 +4446,6 @@
      }
     },
     {
-     "name": "fresh_eyes",
-     "required": false,
-     "schema": {
-      "type": "string",
-      "description": "Accepted and ignored: the fresh-eyes record is the agent's own run of the fresh-eyes subagent, kept from its session's hooks, over the before and after pictures given in files. To be removed."
-     }
-    },
-    {
      "name": "summary",
      "required": false,
      "schema": {

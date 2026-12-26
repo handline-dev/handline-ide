@@ -284,6 +284,7 @@ func TestARefusalSaysWhatIsWrongAndShowsTheForm(t *testing.T) {
 	}{
 		{[]string{"propose", "retire", "old.agent"}, []string{"(--why is missing", "usage: hl propose retire <agent> --why", "e.g.   hl propose retire"}},
 		{[]string{"task", "new", "-x", "1h", "t"}, []string{"(unknown option -x)", "usage: hl task new --assign"}},
+		{[]string{"task", "handoff", "T3", "b.two", "n", "--fresh-eyes", "a.md"}, []string{"(unknown option --fresh-eyes)"}},
 		{[]string{"task", "new", "--assign", "a", "-t", "soon", "t"}, []string{`(--timeout is a span like 30m or 2h, not "soon")`}},
 		{[]string{"task", "show", "12"}, []string{`("12" is not a task: T<n>)`, "usage: hl task show T<n>"}},
 		{[]string{"say", "bob", "two", "words"}, []string{"(too many words", "usage: hl say <target>"}},

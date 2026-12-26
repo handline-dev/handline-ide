@@ -1090,8 +1090,6 @@ export interface TasksMethods {
   files?: string[];
   /** A finish handed to the land_by agent: the branch that is the task's change, when it is not the one checked out in the agent's worktree. The daemon reads the change from that branch (else the checked-out one): its commits off the default branch, less those recorded for another task, and records them as the task's. One that does not exist is refused; on any other handoff it is bad_request (field branch). */
   branch?: string;
-  /** Accepted and ignored: the fresh-eyes record is the agent's own run of the fresh-eyes subagent, kept from its session's hooks, over the before and after pictures given in files. To be removed. */
-  fresh_eyes?: string;
   /** A finish handed to the land_by agent: what changes for the founder, one line in their language, which their Ready leads with. Given with before, why and now, all four or none; refused on any other handoff and with a line break. Required where the workspace's rule summary_required is on. */
   summary?: string;
   /** With summary: how it was, one line. */
