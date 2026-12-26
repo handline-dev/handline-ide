@@ -471,6 +471,9 @@ func (e *Env) decide(pid, call string, who rpc.Caller, note, subject string, wor
 	}
 	prop.set("decided", time.Now().Unix())
 	prop.set("decided_by", who.Actor())
+	if grant != "" {
+		prop.set("grant", grant) // how long a sandbox ask's entry was allowed, for the line its card keeps
+	}
 	if err := e.save(prop); err != nil {
 		finish("ROLLBACK")
 		return false, "", err

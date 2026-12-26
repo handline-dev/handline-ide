@@ -326,6 +326,9 @@ func TestAnAgentAsksForOneSandboxEntryAndTheFounderApprovesIt(t *testing.T) {
 	if by, _, _ := db.Meta(r.e.DB, db.SettingsByMeta(r.who("alice"))); by == "" {
 		t.Fatal("the asking agent was not set to start again with it")
 	}
+	if sb, _ := r.e.ProposalView(fmt.Sprintf("%08x", int64(n)))["sandbox"].(map[string]any); sb["grant"] != "always" {
+		t.Fatalf("the card does not say it was always allowed: %v", sb)
+	}
 }
 
 // Allow once keeps the entry for the asking agent's next fresh session only, on no list.
@@ -342,6 +345,9 @@ func TestASandboxAskAllowedOnceIsKeptForOneSessionOnly(t *testing.T) {
 	ws, _ := access.WorkspaceOf(r.e.DB, alice)
 	if es, _ := access.SandboxAlways(r.e.Home, ws); len(es) != 0 {
 		t.Fatalf("an Allow once reached the always list: %v", es)
+	}
+	if sb, _ := r.e.ProposalView(fmt.Sprintf("%08x", int64(n)))["sandbox"].(map[string]any); sb["grant"] != "once" {
+		t.Fatalf("the card does not say it was allowed once: %v", sb)
 	}
 	if es, err := access.SandboxOnceForLaunch(r.e.DB, alice, fresh); err != nil || len(es) != 1 || es[0].Value != "pypi.org" {
 		t.Fatalf("the next fresh session does not take it: %v %v", es, err)

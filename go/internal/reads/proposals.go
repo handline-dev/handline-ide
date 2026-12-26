@@ -172,7 +172,11 @@ func (e *Env) proposalViewOf(p proposal, details proposalDetails) map[string]any
 	}
 	if p.truthy("add.sandbox_allow") {
 		kind, value, _ := strings.Cut(p.text("add.sandbox_allow"), " ")
-		v["sandbox"] = map[string]any{"kind": kind, "value": value}
+		sandbox := map[string]any{"kind": kind, "value": value}
+		if g := p.text("grant"); g == "once" || g == "always" {
+			sandbox["grant"] = g
+		}
+		v["sandbox"] = sandbox
 	}
 	if asked := p.asked(); len(asked) > 0 && p.text("kind") != "bundle" {
 		v["asked"] = asked

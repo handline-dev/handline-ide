@@ -69,6 +69,8 @@ export type Proposal = {
     kind: "host" | "command" | "write" | "cert";
     /** Empty for cert. */
     value: string;
+    /** How the approve allowed it: once (the asking agent's next session) or always (the workspace's list). Absent until it is approved. */
+    grant?: "once" | "always";
   };
   /** The fields the proposal asks for (vendor, model, effort, team, repo, to, then each `set <key>`). Every value is text from an agent (same rule as `reason`); optional, and a key it did not ask for is absent. Absent for kind bundle: its `diff` carries the changes. members, repos, relation, response and context texts are in `diff` only. */
   asked?: {

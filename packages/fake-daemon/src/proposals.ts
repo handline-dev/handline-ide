@@ -373,6 +373,7 @@ export const PROPOSAL_HANDLERS: Record<string, (h: Call) => unknown> = {
         if (why === HANG_PLACE_CHANGED) throw gate('proposal_changed', why, book.view(prop));
         throw new Failure('refused', why, { reason: why });
       }
+      if (prop.sandbox && grant) prop.sandbox = { ...prop.sandbox, grant };
       book.approved(prop, note);
     }
     return script.accepted(prop.kind === 'preferences' && p.decision === 'approve' ? 'Preferences updated.' : 'Decided.');

@@ -178,7 +178,8 @@ function outcome(group: Proposal[]) {
   const allowed = group.filter((x) => x.state === 'approved').length;
   const ask = group[0].kind === 'secret' ? group[0].secret : undefined;
   const deleted = !!ask && secretVerb(ask) === 'delete';
-  const done = deleted ? 'deleted' : ask ? 'saved' : 'allowed';
+  const grant = group[0].sandbox?.grant;
+  const done = deleted ? 'deleted' : ask ? 'saved' : grant === 'once' ? 'allowed once' : grant === 'always' ? 'always allowed' : 'allowed';
   if (allowed) return { mark: 'ok', Icon: CircleCheck, tone: 'text-success', word: group.length > 1 ? `${done} ${allowed}` : done };
   const s = group[0].state;
   if (s === 'rejected') return { mark: 'denied', Icon: Ban, tone: 'text-muted', word: 'denied' };

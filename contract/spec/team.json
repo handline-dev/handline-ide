@@ -148,6 +148,14 @@
        "value": {
         "type": "string",
         "description": "Empty for cert."
+       },
+       "grant": {
+        "type": "string",
+        "enum": [
+         "once",
+         "always"
+        ],
+        "description": "How the approve allowed it: once (the asking agent's next session) or always (the workspace's list). Absent until it is approved."
        }
       },
       "required": [
