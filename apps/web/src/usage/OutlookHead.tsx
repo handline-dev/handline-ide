@@ -25,7 +25,7 @@ export function OutlookHead({ tools, range }: { tools: ToolView[]; range: ReactN
         {named.map((t) => (
           <ToolLine key={t.vendor} t={t} pace={paces.find((p) => p.vendor === t.vendor)?.pace ?? null} />
         ))}
-        {!tools.length && <strong className="h-7 text-xl font-semibold text-fg">No reading yet</strong>}
+        {!tools.length && <strong className="h-7 font-semibold text-fg">No reading yet</strong>}
         <NextLine tools={named} />
       </div>
       {range}
@@ -89,7 +89,7 @@ function ToolLine({ t, pace }: { t: ToolView; pace: Pace | null }) {
   const tone = pace?.tone === 'danger' ? 'text-danger' : pace?.tone === 'warn' ? 'text-warning-text' : 'text-success';
   return (
     <div className={TOOL}>
-      <strong className="flex h-7 min-w-0 items-center gap-2 text-xl font-semibold text-fg tabular-nums">
+      <strong className="flex h-7 min-w-0 items-center gap-2 font-semibold text-fg tabular-nums">
         <ToolMark vendor={t.vendor} size={16} />
         <span className="truncate">
           {lookOf(t.vendor).name}

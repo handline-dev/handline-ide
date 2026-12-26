@@ -30,7 +30,7 @@ export function WorkspaceTitle({ ws, name }: { ws: string; name: string }) {
       setTyped(null);
     }
   };
-  const text = 'h-9 min-w-0 rounded-md px-2 text-xl font-semibold';
+  const text = 'h-9 min-w-0 rounded-md px-2 font-semibold';
   return (
     <div className="flex items-center gap-3">
       <IconPicker

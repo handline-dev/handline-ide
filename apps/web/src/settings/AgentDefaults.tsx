@@ -85,7 +85,7 @@ function ThisWeek() {
     <Section title="Spend" icon={<CircleDollarSign size={16} />}>
       <div className="flex flex-col gap-3 px-4 py-4">
         <div className="flex items-baseline gap-3">
-          <span className="text-3xl font-semibold tabular-nums text-fg">{usd(w.usd)}</span>
+          <span className="font-semibold tabular-nums text-fg">{usd(w.usd)}</span>
           <span className="text-sm text-muted">this week at list prices · {day(new Date(w.since * 1000).toISOString())} – today</span>
         </div>
         {w.by_model.length > 0 && (

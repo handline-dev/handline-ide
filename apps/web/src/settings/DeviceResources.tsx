@@ -52,7 +52,7 @@ function Column({
         {limit && <span className="ml-auto">{limit}</span>}
       </span>
       <span className="flex flex-wrap items-baseline gap-x-1.5 tabular-nums">
-        <span className="text-xl font-semibold text-fg">{value}</span>
+        <span className="font-semibold text-fg">{value}</span>
         {of && <span className="text-sm text-muted">of {of}</span>}
       </span>
       <span className="flex">

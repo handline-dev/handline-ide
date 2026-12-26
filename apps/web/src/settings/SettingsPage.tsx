@@ -30,7 +30,7 @@ export function SettingsPage({
           {bar}
           <div className="flex items-end justify-between gap-4">
             <div className="flex flex-col gap-1">
-              {title && <h1 className="text-2xl font-semibold text-fg">{title}</h1>}
+              {title && <h1 className="font-semibold text-fg">{title}</h1>}
               {about && <p className="text-sm text-muted">{about}</p>}
             </div>
             {action}

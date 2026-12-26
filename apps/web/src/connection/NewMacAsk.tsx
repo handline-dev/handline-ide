@@ -43,7 +43,7 @@ function AskModal({ ask, close }: { ask: Ask; close: () => void }) {
         <span className="text-muted">
           {ask.name}, signed in as {ask.email}
         </span>
-        <span className="text-2xl font-medium tracking-widest tabular-nums">{ask.code?.replace(/^(\d{3})(\d+)$/, '$1 $2')}</span>
+        <span className="font-medium tracking-widest tabular-nums">{ask.code?.replace(/^(\d{3})(\d+)$/, '$1 $2')}</span>
       </div>
     </ModalFrame>
   );

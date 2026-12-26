@@ -70,7 +70,7 @@ function Bars({ of, at }: { of: number; at: number }) {
 export function StepHead({ title, line }: { title: ReactNode; line?: ReactNode }) {
   return (
     <div className="flex flex-col items-center gap-1 text-center">
-      <h1 className="text-xl font-semibold">{title}</h1>
+      <h1 className="font-semibold">{title}</h1>
       {line && <p className="text-sm text-muted">{line}</p>}
     </div>
   );

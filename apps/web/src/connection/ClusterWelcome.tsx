@@ -31,7 +31,7 @@ export function ClusterWelcome() {
   return (
     <div className="m-auto flex w-full max-w-lg flex-col gap-4 p-6">
       <div className="flex flex-col gap-1.5">
-        <h1 className="text-xl font-semibold text-fg">{name}</h1>
+        <h1 className="font-semibold text-fg">{name}</h1>
         <span className="flex items-center gap-2 text-sm text-muted">
           <span className="flex -space-x-1.5">
             {rows.map((p) => (

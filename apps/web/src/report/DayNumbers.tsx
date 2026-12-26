@@ -36,7 +36,7 @@ function Figure({ label, value, series, trend, title }: FigureProps) {
     <div className="flex min-w-0 flex-col gap-0.5" title={title}>
       <span className="text-xs text-muted">{label}</span>
       <span className="flex items-center gap-3">
-        <b className="text-2xl whitespace-nowrap tabular-nums">{value}</b>
+        <b className="whitespace-nowrap tabular-nums">{value}</b>
         <Spark series={series} />
       </span>
       <span className={`text-xs ${trend ? TONE[trend.tone] : 'text-muted'}`}>{trend ? `${trend.arrow} ${trend.words}` : '–'}</span>

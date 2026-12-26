@@ -95,7 +95,7 @@ export function AccountsTab({ focus }: { focus?: string }) {
         <div className="flex flex-col gap-6 pb-8 pt-3">
           <div className="flex items-end justify-between gap-4">
             <div className="flex flex-col gap-1">
-              <h1 className="text-2xl font-semibold text-fg">AI accounts</h1>
+              <h1 className="font-semibold text-fg">AI accounts</h1>
               <p className="text-sm text-muted">The Claude and Codex plans your agents work on.</p>
             </div>
             <ClaudeNotice />

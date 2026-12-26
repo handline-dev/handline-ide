@@ -185,7 +185,7 @@ function ApprovalPage({
       />
       {!none && (
         <>
-          <span className="text-3xl font-medium tracking-widest tabular-nums">{approval.code.replace(/^(\d{3})(\d+)$/, '$1 $2')}</span>
+          <span className="font-medium tracking-widest tabular-nums">{approval.code.replace(/^(\d{3})(\d+)$/, '$1 $2')}</span>
           <span role="status" className="flex items-center gap-2 text-sm text-muted">
             <Spinner size={12} />
             Waiting

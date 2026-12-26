@@ -24,6 +24,8 @@ const arbitraryValue = String.raw`(^|\s|:)-?(?!(group-|peer-)?(data|aria|has|sup
 // A page lives in a pane, so it sizes by the pane (an @container, then @sm: @md: ...), never the window (sm: md: ...).
 const viewport = String.raw`(^|\s)(sm|md|lg|xl|2xl):`;
 const viewportMessage = 'Size by the pane with container queries (@sm:, @md: ... under an @container), not the window.';
+// The type scale has four sizes (text-xs, text-sm, text-base, text-lg): text-xl and up are not defined, so they draw nothing.
+const undefinedTextSize = String.raw`(^|\s|:)text-(\d*xl)\b`;
 const message = 'Use a design token from src/styles.css (color role, text-*, rounded-*) or a component in src/ui.';
 // An element that opens a tab takes its click, drag and right-click from useOpenable (src/layout/openable.tsx), so every one of them
 // opens the same ways. This catches the usual slip, openTab or startTabDrag called in an element's own handler.
@@ -128,7 +130,7 @@ const rules = (part) => ({
           "JSXOpeningElement:has(> JSXAttribute[name.name='aria-expanded']):not(:has(> JSXSpreadAttribute[argument.name='keep'])):not(:has(> JSXAttribute[name.name='role']))",
         message: 'An expand button spreads {...keep} from useKeepPlace, or is Disclosure (src/ui/Disclosure.tsx).',
       },
-      ...[colorLiteral, paletteClass, arbitraryValue].flatMap((re) => [
+      ...[colorLiteral, paletteClass, arbitraryValue, undefinedTextSize].flatMap((re) => [
         { selector: `Literal[value=/${re}/]`, message },
         { selector: `TemplateElement[value.raw=/${re}/]`, message },
       ]),

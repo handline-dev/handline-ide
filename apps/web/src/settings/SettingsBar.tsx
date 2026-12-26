@@ -34,7 +34,7 @@ export function SettingsBar({
         </button>
       </span>
       <span className="flex w-full min-w-0 items-center gap-2">
-        <span className="flex min-w-0 flex-1 items-center gap-2 text-xl font-semibold text-fg">
+        <span className="flex min-w-0 flex-1 items-center gap-2 font-semibold text-fg">
           {icon}
           <span className="truncate">{title}</span>
           {rename}

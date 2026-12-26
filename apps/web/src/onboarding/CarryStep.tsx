@@ -65,7 +65,7 @@ export function CarryStep({ path, name, onBack, inWindow = false, onSkip, onGo, 
         </Button>
       )}
       <div className="flex flex-col items-center gap-1 text-center">
-        <h1 className="text-xl font-semibold">Carry on from Claude Code</h1>
+        <h1 className="font-semibold">Carry on from Claude Code</h1>
         <p className="text-sm text-muted">{name}</p>
       </div>
       <div className="flex flex-col border-y border-border">
