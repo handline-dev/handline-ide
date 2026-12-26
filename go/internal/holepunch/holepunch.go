@@ -17,6 +17,7 @@ import (
 	"fmt"
 	"math/big"
 	"net"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -49,6 +50,8 @@ type Settings struct {
 	Wait time.Duration
 	// NoAddress offers no address, so no path is found: a test of what is done without one.
 	NoAddress bool
+	// OnlyIPs, when set, offers only addresses in this list (a bench names the one address a machine may be reached on).
+	OnlyIPs []net.IP
 }
 
 func (s Settings) wait() time.Duration {
@@ -115,6 +118,9 @@ func Gather(set Settings) (*Side, error) {
 			urls = append(urls, u)
 		}
 		opts = append(opts, ice.WithUrls(urls), ice.WithInterfaceFilter(func(n string) bool { return !vpn(n) }))
+	}
+	if len(set.OnlyIPs) > 0 {
+		opts = append(opts, ice.WithIPFilter(func(ip net.IP) bool { return slices.ContainsFunc(set.OnlyIPs, ip.Equal) }))
 	}
 	a, err := ice.NewAgentWithOptions(opts...)
 	if err != nil {

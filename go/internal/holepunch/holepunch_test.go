@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"net"
 	"testing"
 	"time"
 )
@@ -111,4 +112,21 @@ func TestTheAcceptingSideRefusesACertificateOtherThanTheOfferedOne(t *testing.T)
 			t.Fatal("the dialer kept a path the other side refused")
 		}
 	}
+}
+
+func TestOnlyIPsOffersNoAddressOutsideTheList(t *testing.T) {
+	gather := func(only string) (*Side, error) {
+		set := local
+		set.OnlyIPs = []net.IP{net.ParseIP(only)}
+		return Gather(set)
+	}
+	if side, err := gather("10.9.9.9"); err == nil {
+		side.Close()
+		t.Fatal("an address outside the list was offered")
+	}
+	side, err := gather("127.0.0.1")
+	if err != nil {
+		t.Fatalf("the listed address was not offered: %v", err)
+	}
+	side.Close()
 }

@@ -110,6 +110,7 @@ quick_go() {
     local r=0
     group_golint || r=1
     tools/check-go-dupl.sh || r=1
+    tools/check-release-bench.sh || r=1
     gotest ./internal/layers || r=1
     return "$r"
 }

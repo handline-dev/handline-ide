@@ -118,7 +118,7 @@ func runRunner(home, accounts, dbFile, sock, claude, listen string, m joined.Mas
 	}
 	accounts = runner.LoginHome(home, accounts)
 	r, err := runner.Start(runner.Config{Home: home, AccountsHome: accounts, Socket: sock, Sha: version.Sha, Master: m, Term: tm, Log: log.Printf, Meter: runnerMeter(accounts, claude),
-		DBFile: dbFile, Door: door, Listen: listen, MacAsks: true})
+		DBFile: dbFile, Door: door, Listen: listen, MacAsks: true, Punch: daemon.BenchPunch()})
 	if err != nil {
 		log.Fatalf("handlined: runner: %v", err)
 	}
