@@ -76,7 +76,7 @@ export function UpdateRow({ u, share, step }: { u: ShellUpdate; share: number | 
   const move = failed && u.fix === 'move';
   const label = busy ? wholeLabel(step, share) : move ? 'Move' : failed ? 'Try again' : offer;
   return (
-    <div className="flex w-72 flex-col gap-2.5 p-1">
+    <div className="flex w-80 flex-col gap-2.5 p-1">
       <h2 className="text-base font-semibold">{ready ? 'Update ready' : busy ? `Updating to ${u.version}` : `Update to ${u.version}`}</h2>
       {failed ? (
         <p className="flex items-start gap-1.5 text-sm text-warning-text">
@@ -207,7 +207,7 @@ export function UpdateButton({ bar }: { bar: RefObject<HTMLDivElement | null> })
           <UpdateRow u={u} share={share} step={step} />
         ) : (
           step && (
-            <div className="flex w-72 flex-col gap-2.5 p-1">
+            <div className="flex w-80 flex-col gap-2.5 p-1">
               <UpdateTitle step={step} version={u?.version} />
               <UpdateSteps step={step} />
               <div className="flex items-center justify-between text-sm">

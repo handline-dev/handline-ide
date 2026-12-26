@@ -76,7 +76,7 @@ export function Button({
       aria-busy={busy || undefined}
       data-progress={filling || undefined}
       style={filling ? ({ ...style, '--progress': `${Math.round(Math.min(1, Math.max(0, progress)) * 100)}%` } as CSSProperties) : style}
-      className={`relative inline-flex shrink-0 items-center justify-center rounded-md font-medium outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:pointer-events-none ${busy ? '' : off} ${sizes[size]} ${variants[variant]} ${className}`}
+      className={`relative inline-flex shrink-0 items-center whitespace-nowrap justify-center rounded-md font-medium outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:pointer-events-none ${busy ? '' : off} ${sizes[size]} ${variants[variant]} ${className}`}
     >
       {spinning && !filling ? (
         <>
