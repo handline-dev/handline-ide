@@ -18,9 +18,9 @@ import (
 	"github.com/handline/handline/go/internal/heal"
 	"github.com/handline/handline/go/internal/hooks"
 	"github.com/handline/handline/go/internal/prompts"
+	"github.com/handline/handline/go/scheduler/lifecycle"
 	"github.com/handline/handline/go/scheduler/session"
 	"github.com/handline/handline/go/scheduler/sysres"
-	"github.com/handline/handline/go/scheduler/lifecycle"
 	"github.com/handline/handline/go/scheduler/tick"
 	"github.com/handline/handline/go/scheduler/worktreepaths"
 )
@@ -197,24 +197,24 @@ func stallNeed(q db.Q, row *db.AgentState, vendor string, label func(acct string
 		if folder == "" {
 			folder = "its folder"
 		}
-		return need("trust", "Waiting for folder trust", tool+" is asking whether to trust the files in "+folder+". Only you can answer it, in the terminal.")
+		return need("trust", verdict.StuckTrust.Title(), tool+" is asking whether to trust the files in "+folder+". Only you can answer it, in the terminal.")
 	case verdict.StuckDialog:
 		ask := facts["ask"]
 		if ask == "" {
 			ask = "a question"
 		}
-		return need("dialog", "Stuck at a start-up dialog", tool+" is asking "+ask+". Only you can answer it, in the terminal.")
+		return need("dialog", verdict.StuckDialog.Title(), tool+" is asking "+ask+". Only you can answer it, in the terminal.")
 	case verdict.StuckStuck:
-		n := need("stuck", "Stopped answering", strings.TrimPrefix(heal.CardText, "stuck: "))
+		n := need("stuck", verdict.StuckStuck.Title(), strings.TrimPrefix(heal.CardText, "stuck: "))
 		n.Detail = facts["why"]
 		return n
 	case verdict.StuckStart:
-		return failed("start_failed", "Won't start")
+		return failed("start_failed", verdict.StuckStart.Title())
 	case verdict.StuckWake:
-		return failed("no_session", "Woke but didn't start")
+		return failed("no_session", verdict.StuckWake.Title())
 	case verdict.StuckLogin:
 		if facts["cause"] == lifecycle.NoAccountCause {
-			n := need("credits", "No account can run it", "No account can take it now. It starts again by itself once one can.")
+			n := need("credits", verdict.StuckLogin.Title(), "No account can take it now. It starts again by itself once one can.")
 			n.Detail = facts["why"]
 			return n
 		}

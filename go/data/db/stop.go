@@ -122,6 +122,8 @@ func Started(q Q, agent string) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	_, err = AddEvent(q, agent, "stop_ended", KV{K: "kind", V: row.StopKind.String}, KV{K: "tries", V: row.StopTries})
+	// since and why are what the chat's record of a stop that asked for a person keeps once the row forgets them.
+	_, err = AddEvent(q, agent, "stop_ended", KV{K: "kind", V: row.StopKind.String}, KV{K: "tries", V: row.StopTries},
+		KV{K: "needed", V: row.StopNeeded()}, KV{K: "since", V: row.StopSince.Int64}, KV{K: "why", V: nullStr(row.StopFactsMap()["why"])})
 	return true, err
 }

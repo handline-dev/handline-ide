@@ -16,6 +16,7 @@ import (
 	"github.com/handline/handline/go/data/states"
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/internal/prompts"
+	"github.com/handline/handline/go/internal/reads"
 	"github.com/handline/handline/go/internal/status"
 	"github.com/handline/handline/go/kit/textsafe"
 	"github.com/handline/handline/go/kit/timefmt"
@@ -593,8 +594,17 @@ func (e *Env) Compute(agent string) (view map[string]any, err error) {
 		"has_dialog": word == "DIALOG", "needs_you": needsView(needs), "handoff": handoff, "doing": doing,
 		"account_switch": must(e.switchView(row, now)), "pending_move": must(e.pendingMove(row, now)), "status": st.Map(), "background": jobsView(jobs), "servers": servers,
 		"screens": e.screens(agent), "held_on": e.heldOn(agent), "seat_wait": seatWait, "needs_login": loginNeed,
-		"model_refused_on": e.modelRefusedOn(agent), "needs_github": e.githubNeed(agent),
+		"model_refused_on": e.modelRefusedOn(agent), "needs_github": e.githubNeed(agent), "move_failed": e.moveFailed(agent),
 	}, nil
+}
+
+// moveFailed is AgentView.move_failed: the newest move of agent that could not run, nil for none.
+func (e *Env) moveFailed(agent string) any {
+	m, err := reads.FailedMoveOf(e.Q, agent)
+	if err != nil {
+		e.logf("agent view: " + agent + "'s failed move not read: " + err.Error())
+	}
+	return m
 }
 
 // githubNeed is AgentView.needs_github: the machine and repository its last push was refused on, nil for none.

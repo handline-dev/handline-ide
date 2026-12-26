@@ -17,6 +17,7 @@ import { LINE_SEEDS } from '#src/seeds-lines.ts';
 import { TURN_SEEDS } from '#src/seeds-turns.ts';
 import { TOWN_BY_NAME, TOWN_SEEDS } from '#src/seeds-town.ts';
 import { PULL_SEEDS } from '#src/seeds-pulls.ts';
+import { STOP_SEEDS } from '#src/seeds-stop.ts';
 import { SWITCH_SEEDS } from '#src/seeds-switch.ts';
 import { OWNER as ME } from '#src/names.ts';
 
@@ -320,6 +321,7 @@ export const SEEDS: Record<string, Seed> = {
   },
 
   ...SWITCH_SEEDS,
+  ...STOP_SEEDS,
 
   /** The architect drives a phone simulator, its browser open beside it. */
   'screen-view-sim': (d) => {

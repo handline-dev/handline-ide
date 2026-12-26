@@ -229,6 +229,14 @@ export type AgentView = {
   needs_login?: LoginNeed | null;
   /** Set when a git push of the agent's was refused by GitHub for credentials or permission, read from the push's own result: the machine and repository. Cleared when a later push of that repository there is accepted, or its person connects GitHub on that machine. Null for none and when the reader does not own the agent. May be absent on older daemons. */
   needs_github?: GitHubNeed | null;
+  /** The newest move of the agent that could not run (the chat's move_failed line), for the bar over its message box. Cleared when a move lands or a new session starts. Null for none. May be absent on older daemons. */
+  move_failed?: {
+    /** The account it did not move to. */
+    to: AccountRef;
+    /** Why, in the daemon's words. */
+    reason: string;
+    at: Timestamp;
+  } | null;
   /** The id of its team in its workspace (Workspace.teams); a seat's is its agent's. Absent when it is in none. */
   team?: number;
 };

@@ -97,7 +97,7 @@ export type TranscriptItem = {
   /** Its time and its source's row, so it never changes. For kind reply it is also what chat.send takes as parent_item. A reply has one of two sources, told apart by the last digit of its number within the second: a structured session's text block (even; the same id on every read and in the live event's `item`) and the answer to a request (odd); each is the same on every read, and chat.page lists both. Source numbers within the second: 0 reply, 1 prompt, 2 task event, 3 tool call or thinking block (its number is its place in the agent's transcript rows), 4 session start (its number is the session_starts row), 5 bash command (its number is its place in the session's transcript). */
   id: number;
   at: Timestamp;
-  kind: "reply" | "tool" | "thinking" | "prompt" | "task_event" | "session" | "task_batch" | "bash" | "task_comment" | "account_moved" | "move_failed" | "tool_moved" | "concurrent_work" | "macos_answered" | "plan";
+  kind: "reply" | "tool" | "thinking" | "prompt" | "task_event" | "session" | "task_batch" | "bash" | "task_comment" | "account_moved" | "move_failed" | "tool_moved" | "concurrent_work" | "macos_answered" | "stopped" | "plan";
   /** For kind tool: what the call was asked (the command, else the path, pattern, address or description), in chat.page, chat.transcript, chat.locate and chat.line only its first line that is not blank, cut to 200 code points; chat.step gives it whole. For kind thinking: the summary of the agent's thinking, as the agent's session kept it, only in chat.step's answer. */
   text?: string;
   tool?: string;
@@ -276,6 +276,17 @@ export type TranscriptItem = {
     name: string;
     /** How it went, as MacAsk.asks state. */
     state: "allowed" | "denied" | "answered";
+  };
+  /** Kind stopped: the record in an agent's own chat of a stop that asked for a person (the needs_you cards Stopped answering, Won't start, Woke but didn't start, folder trust, a start-up dialog, no account can run it), written when the agent works again. While it lasts, needs_you says it. */
+  stopped?: {
+    /** The stop's kind: stuck, start, wake, trust, dialog or login. */
+    kind: string;
+    /** The words of the needs_you card it was. */
+    title: string;
+    since: Timestamp;
+    ended_at: Timestamp;
+    /** The daemon's own reason, for a Details fold; null for none. */
+    detail: string | null;
   };
   /** Only in chat.page, chat.locate and chat.line: the part of the chat the line is in, as the id of the request that begins it: a person's message to the agent or a task given to it (which the chat may not list itself), from when it was sent, also while it waits in the queue; one taken back before the agent had it begins none. 0 for the lines before any. A line in the second a part begins is in that part; what a person's ! line printed is in the line's. */
   part?: number;

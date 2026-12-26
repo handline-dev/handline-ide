@@ -402,3 +402,29 @@ func TestARefusedPushIsInTheAgentsView(t *testing.T) {
 		t.Fatalf("needs_github %v after clearing", got)
 	}
 }
+
+// A move that could not run is in the agent's view until a move lands or a session starts after it.
+func TestAFailedMoveIsInTheAgentsViewUntilSomethingNewHappens(t *testing.T) {
+	r := newRig(t, "harbor")
+	r.state(t, "harbor", states.Idle, "")
+	failed := func() any {
+		r.env.RefreshOne("harbor")
+		return r.stored(t, "harbor")["move_failed"]
+	}
+	if got := failed(); got != nil {
+		t.Fatalf("move_failed %v before any move", got)
+	}
+	if _, err := db.AddEvent(r.env.Q, "harbor", db.MoveFailedKind, db.KV{K: "to", V: "gamma"}, db.KV{K: "reason", V: "gamma is full"}); err != nil {
+		t.Fatal(err)
+	}
+	got, _ := failed().(map[string]any)
+	if got["to"] != "gamma" || got["reason"] != "gamma is full" || got["at"] == nil {
+		t.Fatalf("move_failed %v", got)
+	}
+	if _, err := db.AddEvent(r.env.Q, "harbor", "moved_account", db.KV{K: "to", V: "beta"}); err != nil {
+		t.Fatal(err)
+	}
+	if got := failed(); got != nil {
+		t.Fatalf("move_failed %v after a move landed", got)
+	}
+}

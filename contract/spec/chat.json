@@ -393,6 +393,7 @@
        "tool_moved",
        "concurrent_work",
        "macos_answered",
+       "stopped",
        "plan"
       ]
      },
@@ -996,6 +997,44 @@
       "required": [
        "name",
        "state"
+      ]
+     },
+     "stopped": {
+      "type": "object",
+      "description": "Kind stopped: the record in an agent's own chat of a stop that asked for a person (the needs_you cards Stopped answering, Won't start, Woke but didn't start, folder trust, a start-up dialog, no account can run it), written when the agent works again. While it lasts, needs_you says it.",
+      "properties": {
+       "kind": {
+        "type": "string",
+        "description": "The stop's kind: stuck, start, wake, trust, dialog or login."
+       },
+       "title": {
+        "type": "string",
+        "description": "The words of the needs_you card it was."
+       },
+       "since": {
+        "$ref": "#/components/schemas/Timestamp"
+       },
+       "ended_at": {
+        "$ref": "#/components/schemas/Timestamp"
+       },
+       "detail": {
+        "oneOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "description": "The daemon's own reason, for a Details fold; null for none."
+       }
+      },
+      "required": [
+       "kind",
+       "title",
+       "since",
+       "ended_at",
+       "detail"
       ]
      },
      "part": {

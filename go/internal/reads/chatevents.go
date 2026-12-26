@@ -3,6 +3,7 @@ package reads
 import (
 	"sort"
 
+	"github.com/handline/handline/go/agentctl/verdict"
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/states"
 	"github.com/handline/handline/go/data/team"
@@ -61,8 +62,8 @@ func taskCardKinds() []string {
 
 // ownKinds are the events the agent's own chat shows of itself: an account move that landed, a person's that could not run, a new
 // conversation on another tool, a seat of it hired for a task (concurrent work started) or let go once it is over (ended), and a macOS
-// permission window its command raised that is no longer up.
-var ownKinds = []string{"moved_account", db.MoveFailedKind, team.ToolMovedKind, temps.HiredEvent, temps.LeftEvent, db.MacAskAnswered}
+// permission window its command raised that is no longer up, and a stop that asked for a person once it is over.
+var ownKinds = []string{"moved_account", db.MoveFailedKind, team.ToolMovedKind, temps.HiredEvent, temps.LeftEvent, db.MacAskAnswered, "stop_ended"}
 
 // ownItemOf is an ownKinds event as a transcript item: account_moved (cause manual for a person's move, policy for the daemon's; an
 // event written before moves kept a reason reads one from its trigger), move_failed, tool_moved, concurrent_work or macos_answered; false
@@ -100,6 +101,17 @@ func ownItemOf(ev row, label func(string) string) (map[string]any, bool) {
 			work["phase"], work["ended"] = "ended", text(p["ended"])
 		}
 		return map[string]any{"id": id, "at": at, "kind": "concurrent_work", "concurrent_work": work}, true
+	case "stop_ended":
+		title := verdict.ParseStuckKind(text(p["kind"])).Title()
+		if needed, _ := p["needed"].(bool); !needed || title == "" {
+			return nil, false
+		}
+		var detail any
+		if why := text(p["why"]); why != "" {
+			detail = why
+		}
+		return map[string]any{"id": id, "at": at, "kind": "stopped", "stopped": map[string]any{"kind": text(p["kind"]), "title": title,
+			"since": ts(num(p["since"])), "ended_at": at, "detail": detail}}, true
 	case db.MacAskAnswered:
 		return map[string]any{"id": id, "at": at, "kind": "macos_answered", "macos_answered": map[string]any{"name": text(p["name"]), "state": text(p["state"])}}, true
 	}

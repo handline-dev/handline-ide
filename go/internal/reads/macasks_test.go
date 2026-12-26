@@ -80,3 +80,22 @@ func TestAMacOSWindowIsNewsOfItsAgentTaskAndMachineUntilItGoes(t *testing.T) {
 		t.Fatalf("the chat line: %v", line)
 	}
 }
+
+// A stop that asked for a person is a line of the chat once it ends, with when it began and ended; one that never asked is none.
+func TestAnEndedStopIsAChatLineOnlyWhenItAskedForAPerson(t *testing.T) {
+	line := func(payload string) (map[string]any, bool) {
+		return ownItemOf(row{"id": int64(1), "ts": int64(1000), "kind": "stop_ended", "payload": payload}, func(a string) string { return a })
+	}
+	got, ok := line(`{"kind":"stuck","needed":true,"since":400,"why":"no output"}`)
+	stopped, _ := got["stopped"].(map[string]any)
+	if !ok || got["kind"] != "stopped" || stopped["title"] != "Stopped answering" || stopped["since"] != ts(int64(400)) ||
+		stopped["ended_at"] != ts(int64(1000)) || stopped["detail"] != "no output" {
+		t.Fatalf("the line: %v", got)
+	}
+	if _, ok := line(`{"kind":"stuck","needed":false,"since":400}`); ok {
+		t.Fatal("a stop that never asked for a person is a line")
+	}
+	if _, ok := line(`{"kind":"handoff","needed":true,"since":400}`); ok {
+		t.Fatal("a stop with no card is a line")
+	}
+}

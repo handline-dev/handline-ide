@@ -39,6 +39,7 @@ export interface AgentFixture {
       | 'account_switch'
       | 'compact_waiting_since'
       | 'pending_move'
+      | 'move_failed'
       | 'status'
       | 'doing'
       | 'background'

@@ -28,6 +28,25 @@ func ParseStuckKind(s string) StuckKind {
 	return StuckNone
 }
 
+// Title is the words a person reads for a stop of this kind, "" for a kind that has no card of its own.
+func (k StuckKind) Title() string {
+	switch k {
+	case StuckTrust:
+		return "Waiting for folder trust"
+	case StuckDialog:
+		return "Stuck at a start-up dialog"
+	case StuckStart:
+		return "Won't start"
+	case StuckWake:
+		return "Woke but didn't start"
+	case StuckLogin:
+		return "No account can run it"
+	case StuckStuck:
+		return "Stopped answering"
+	}
+	return ""
+}
+
 // NeedsPerson is whether the stall waits on a person's answer in the terminal, as against one the daemon retries or gives up on.
 func (k StuckKind) NeedsPerson() bool {
 	return k == StuckTrust || k == StuckDialog
