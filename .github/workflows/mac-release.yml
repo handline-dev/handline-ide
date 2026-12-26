@@ -136,7 +136,17 @@ jobs:
               esac
             fi
             until made="$(gh api "repos/$R/git/refs" -f ref="refs/tags/v$version" -f sha="$ref" 2>&1)"; do
-              gh api "repos/$R/git/ref/tags/v$version" >/dev/null 2>&1 || { echo "could not make the tag v$version: $made"; exit 1; }
+              gh api "repos/$R/git/ref/tags/v$version" >/dev/null 2>&1 || {
+                echo "could not make the tag v$version: $made"
+                # Probe: does a tag at this run's own commit go through, and one at the commit to build?
+                for at in "$GITHUB_SHA" "$ref"; do
+                  if out="$(gh api "repos/$R/git/refs" -f ref="refs/tags/probe-$GITHUB_RUN_ID-${at:0:7}" -f sha="$at" 2>&1)"; then
+                    echo "probe $at: made"; gh api -X DELETE "repos/$R/git/refs/tags/probe-$GITHUB_RUN_ID-${at:0:7}" >/dev/null 2>&1 || true
+                  else echo "probe $at: $out"; fi
+                done
+                gh api "repos/$R/compare/$ref...$GITHUB_SHA" -q '[.files[].filename|select(startswith(".github/workflows/"))]' || true
+                exit 1
+              }
               version="0.1.$(( ${version##*.} + 1 ))"
             done
           fi
