@@ -74,6 +74,17 @@ class ReleaseNotesTest(unittest.TestCase):
                               "<details>\n<summary><b>Fixed · 1</b></summary>\n\n- Three.\n\n</details>\n")
         self.assertEqual(self.tool("--stable", "0.1.4", "HEAD..HEAD", stdin="Only.\n").stdout, "## Highlights\n\n- Only.\n")
 
+    def test_a_long_range_is_cut_to_fit_and_points_to_the_full_list(self):
+        sys.path.insert(0, str(ROOT / "tools"))
+        import release_notes
+        groups = {"New": [f"{n:05} {'x' * 90}" for n in range(1500)], "Fixed": ["Last."]}
+        kept, more = release_notes.fitted(groups, release_notes.TEXT_BUDGET, "https://x/compare/a...b")
+        self.assertLess(sum(len(line) + 3 for lines in kept.values() for line in lines), release_notes.TEXT_BUDGET)
+        self.assertEqual(kept["New"][:2], groups["New"][:2])
+        self.assertNotIn("Fixed", kept)
+        self.assertEqual(more, f"{1501 - len(kept['New'])} more changes are not listed here; see [the full list of changes](https://x/compare/a...b).")
+        self.assertEqual(release_notes.fitted({"New": ["A."]}, release_notes.TEXT_BUDGET, "u"), ({"New": ["A."]}, ""))
+
     def test_check_names_the_commits_without_a_usable_line(self):
         self.commit("Good", "Release-note: none")
         self.commit("fixup! Good")

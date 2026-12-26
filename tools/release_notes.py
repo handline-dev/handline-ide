@@ -24,6 +24,10 @@ import localrefs  # noqa: E402
 
 KINDS = {"new": "New", "faster": "Faster", "improved": "Improved", "fixed": "Fixed"}
 LIMIT = 100
+# The notes stay under this many characters (GitHub takes fewer than 125,000, and the release text adds its own lines); HEADING is
+# what a kind's heading costs.
+TEXT_BUDGET = 100_000
+HEADING = 200
 LINE = re.compile(r"^release-note[ \t]*:", re.IGNORECASE | re.MULTILINE)
 NOTE = re.compile(rf"({'|'.join(KINDS)}):\s*(\S.*)")
 # A commit git folds into another one, whose line is the one that stays.
@@ -101,16 +105,42 @@ def bullets(lines: list[str]) -> str:
     return "\n".join(f"- {line}" for line in lines)
 
 
-def notes(rng: str, repo: str = "") -> str:
-    return "\n\n".join(f"## {title}\n\n{bullets(lines)}" for title, lines in grouped(rng, repo).items())
+def fitted(groups: dict[str, list[str]], budget: int, compare: str) -> tuple[dict[str, list[str]], str]:
+    """The groups cut to `budget` characters, the first kinds first, and the closing line that sends the reader to `compare` for
+    the lines left out ("" when none was). GitHub refuses a release text of 125,000 characters or more."""
+    kept: dict[str, list[str]] = {}
+    left, omitted = budget, 0
+    for title, lines in groups.items():
+        left -= HEADING
+        take = []
+        for line in lines:
+            if left < len(line) + 3:
+                break
+            left -= len(line) + 3
+            take.append(line)
+        omitted += len(lines) - len(take)
+        if take:
+            kept[title] = take
+    if not omitted:
+        return kept, ""
+    rest = f"[the full list of changes]({compare})" if compare else "the commits"
+    return kept, f"{omitted} more changes are not listed here; see {rest}."
 
 
-def stable_notes(rng: str, previous: str, highlights: str, repo: str = "") -> str:
+def notes(rng: str, repo: str = "", compare: str = "") -> str:
+    groups, more = fitted(grouped(rng, repo), TEXT_BUDGET, compare)
+    return "\n\n".join([f"## {title}\n\n{bullets(lines)}" for title, lines in groups.items()] + ([more] if more else []))
+
+
+def stable_notes(rng: str, previous: str, highlights: str, repo: str = "", compare: str = "") -> str:
     parts = ["## Highlights", bullets([h.strip() for h in highlights.splitlines() if h.strip()])]
-    if groups := grouped(rng, repo):
+    groups, more = fitted(grouped(rng, repo), TEXT_BUDGET - len(parts[1]), compare)
+    if groups:
         parts.append(f"## Everything since {previous}" if previous else "## Everything")
         parts += [f"<details>\n<summary><b>{title} · {len(lines)}</b></summary>\n\n{bullets(lines)}\n\n</details>"
                   for title, lines in groups.items()]
+    if more:
+        parts.append(more)
     return "\n\n".join(parts)
 
 
@@ -126,6 +156,7 @@ def main(argv: list[str]) -> int:
     mode.add_argument("--stable", metavar="PREVIOUS")
     mode.add_argument("--check", action="store_true")
     mode.add_argument("--message", action="store_true")
+    p.add_argument("--compare", default="", help="the address of the full list of changes, for the lines left out of a long text")
     p.add_argument("--repo", default="", help="the repository's web address, to link each line to its commit")
     p.add_argument("target")
     a = p.parse_args(argv)
@@ -134,7 +165,7 @@ def main(argv: list[str]) -> int:
     if a.check:
         return refuse([f"release-note: commit {sha[:7]}: {p}" for sha, message in messages(a.target) for p in problems(message)])
     repo = a.repo.rstrip("/")
-    print(notes(a.target, repo) if a.stable is None else stable_notes(a.target, a.stable, sys.stdin.read(), repo))
+    print(notes(a.target, repo, a.compare) if a.stable is None else stable_notes(a.target, a.stable, sys.stdin.read(), repo, a.compare))
     return 0
 
 
