@@ -75,6 +75,9 @@ jobs:
       version: ${{ steps.p.outputs.version }}
       prev: ${{ steps.p.outputs.prev }}
     steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0 # the workflow's own tools, and the commits the notes list
       - id: p
         name: Pick the channel, and build only when the pushed commit is not the channel's last build (a manual run always builds)
         env:
@@ -159,6 +162,48 @@ jobs:
               else echo "a Stable is due, but held ($held open release-hold issues) or one is under way ($open manual runs)"; fi
             fi
           fi
+      - name: Write the release's text, before anyone is asked to approve
+        if: steps.p.outputs.build == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CHANNEL: ${{ steps.p.outputs.channel }}
+          VERSION: ${{ steps.p.outputs.version }}
+          PREV: ${{ steps.p.outputs.prev }}
+          REF: ${{ steps.p.outputs.ref }}
+          HIGHLIGHTS: ${{ inputs.highlights }}
+        run: |
+          repo="https://github.com/$GITHUB_REPOSITORY"
+          files="$repo/releases/download/v$VERSION/Handline-$VERSION"
+          links="[Apple silicon]($files-arm64.dmg) · [Intel]($files-x64.dmg)"
+          head="$REF"
+          prev=""
+          [ -z "$PREV" ] || prev="$(gh release view "$PREV" --repo "$GITHUB_REPOSITORY" --json body -q .body 2>/dev/null | sed -n 's/^Commit: //p' | head -1 || true)"
+          range="$head^!"
+          compare=""
+          built="Built from [\`${head:0:7}\`]($repo/commit/$head)"
+          if [ -n "$prev" ] && git merge-base --is-ancestor "$prev" "$head" 2>/dev/null; then
+            range="$prev..$head"
+            # By commit: a tag goes with its release when that is pruned.
+            compare="$repo/compare/$prev...$head"
+            built="$built · follows [${PREV#v}]($repo/releases/tag/$PREV) · [Changes since ${PREV#v}]($repo/compare/$prev...$head)"
+          fi
+          if [ "$CHANNEL" = stable ] && [ -z "${HIGHLIGHTS//[[:space:]]/}" ]; then
+            # Not typed: the new things of the range, once each, the first eight.
+            HIGHLIGHTS="$(git log --format=%B "$range" | sed -n 's/^[Rr]elease-note:[[:space:]]*new:[[:space:]]*//p' | awk '!seen[$0]++' | head -8)"
+            [ -n "$HIGHLIGHTS" ] || HIGHLIGHTS="Fixes and improvements since ${PREV#v}"
+          fi
+          if [ "$CHANNEL" = stable ]; then notes="$(tools/release_notes.py --repo "$repo" --compare "$compare" --stable "${PREV#v}" "$range" <<< "$HIGHLIGHTS")"
+          else notes="$(tools/release_notes.py --repo "$repo" --compare "$compare" "$range")"; fi
+          printf '%s\n\n%s\n\n%s\n\nCommit: %s\n' "$built" "$notes" "$links" "$head" > "$RUNNER_TEMP/release.md"
+          python3 tools/localrefs.py message --verbatim "$RUNNER_TEMP/release.md"
+          cat "$RUNNER_TEMP/release.md"
+          mkdir -p "$RUNNER_TEMP/release-text"
+          cp "$RUNNER_TEMP/release.md" tools/release-index.jq "$RUNNER_TEMP/release-text/"
+      - if: steps.p.outputs.build == 'true'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: release-text
+          path: ${{ runner.temp }}/release-text
   # Only a Stable waits for the founder: this job holds no secret and its environment asks him; the signing secrets stay in mac-signing, which asks nobody.
   approve:
     needs: plan
@@ -188,36 +233,10 @@ jobs:
         with:
           ref: ${{ needs.plan.outputs.ref }}
           fetch-depth: 0 # the release notes are the commits since the channel's last build
-      - name: Write the release's text
-        env:
-          GH_TOKEN: ${{ github.token }}
-          HIGHLIGHTS: ${{ inputs.highlights }}
-        run: |
-          repo="https://github.com/$GITHUB_REPOSITORY"
-          files="$repo/releases/download/v$VERSION/Handline-$VERSION"
-          links="[Apple silicon]($files-arm64.dmg) · [Intel]($files-x64.dmg)"
-          head="$(git rev-parse HEAD)"
-          prev=""
-          [ -z "$PREV" ] || prev="$(gh release view "$PREV" --repo "$GITHUB_REPOSITORY" --json body -q .body 2>/dev/null | sed -n 's/^Commit: //p' | head -1 || true)"
-          range=-1
-          compare=""
-          built="Built from [\`${head:0:7}\`]($repo/commit/$head)"
-          if [ -n "$prev" ] && git merge-base --is-ancestor "$prev" HEAD 2>/dev/null; then
-            range="$prev..HEAD"
-            # By commit: a tag goes with its release when that is pruned.
-            compare="$repo/compare/$prev...$head"
-            built="$built · follows [${PREV#v}]($repo/releases/tag/$PREV) · [Changes since ${PREV#v}]($repo/compare/$prev...$head)"
-          fi
-          if [ "$CHANNEL" = stable ] && [ -z "${HIGHLIGHTS//[[:space:]]/}" ]; then
-            # Not typed: the new things of the range, once each, the first eight.
-            HIGHLIGHTS="$(git log --format=%B "$range" | sed -n 's/^[Rr]elease-note:[[:space:]]*new:[[:space:]]*//p' | awk '!seen[$0]++' | head -8)"
-            [ -n "$HIGHLIGHTS" ] || HIGHLIGHTS="Fixes and improvements since ${PREV#v}"
-          fi
-          if [ "$CHANNEL" = stable ]; then notes="$(tools/release_notes.py --repo "$repo" --compare "$compare" --stable "${PREV#v}" "$range" <<< "$HIGHLIGHTS")"
-          else notes="$(tools/release_notes.py --repo "$repo" --compare "$compare" "$range")"; fi
-          printf '%s\n\n%s\n\n%s\n\nCommit: %s\n' "$built" "$notes" "$links" "$head" > "$RUNNER_TEMP/release.md"
-          python3 tools/localrefs.py message --verbatim "$RUNNER_TEMP/release.md"
-          cat "$RUNNER_TEMP/release.md"
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: release-text
+          path: ${{ runner.temp }}/release-text
       - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
@@ -351,7 +370,7 @@ jobs:
             target=(--target "$built")
           fi
           gh release create "$tag" Handline-*-mac.zip Handline-*.dmg Handline-*.blockmap ./*-mac.yml \
-            --repo "$R" "${target[@]}" --title "$title" --notes-file "$RUNNER_TEMP/release.md" "${kind[@]}"
+            --repo "$R" "${target[@]}" --title "$title" --notes-file "$RUNNER_TEMP/release-text/release.md" "${kind[@]}"
           [ "$(gh api "repos/$R/git/ref/tags/$tag" -q .object.sha)" = "$built" ] || { echo "$tag is not at $built"; exit 1; }
 
           # Use a public raw file for update discovery. Keep the versioned release assets and Latest setting for older apps.
@@ -382,7 +401,7 @@ jobs:
                 ' <<< "$files" >/dev/null || continue
                 index="$(jq --arg channel "$channel" --arg version "${candidate#v}" '.[$channel] = $version' <<< "$index")" || return 1
                 break
-              done < <(jq -r --arg channel "$channel" -f "$GITHUB_WORKSPACE/tools/release-index.jq" <<< "$releases")
+              done < <(jq -r --arg channel "$channel" -f "$RUNNER_TEMP/release-text/release-index.jq" <<< "$releases")
             done
             jq -e --arg channel "$CHANNEL" 'has($channel)' <<< "$index" >/dev/null || return 1
             content="$(printf '%s\n' "$index" | base64 | tr -d '\n')" || return 1
