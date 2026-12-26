@@ -303,10 +303,10 @@ export function CommentRow({
               <TaskQuotable on={!mine}>
                 {summary ? (
                   <AgentNotes who={i.who}>
-                    <Markdown text={text} />
+                    <Markdown text={text} author={i.who} />
                   </AgentNotes>
                 ) : (
-                  <Markdown text={text} lead={lead} />
+                  <Markdown text={text} lead={lead} author={i.who} />
                 )}
               </TaskQuotable>
             </div>

@@ -190,7 +190,7 @@ export function ChatLine({
                     <SentComments agent={agent} {...sentComments} />
                   ) : (
                     <CommandsOf.Provider value={commands}>
-                      <Markdown text={text} />
+                      <Markdown text={text} author={mine ? undefined : agent} />
                     </CommandsOf.Provider>
                   )}
                 </div>

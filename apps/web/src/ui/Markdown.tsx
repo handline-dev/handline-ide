@@ -2,6 +2,7 @@ import { CopyButton } from '#src/chat/MessageActions.tsx';
 import { MessageImages } from '#src/chat/MessageImages.tsx';
 import { attachmentOf, BANG_FROM, bangOf, commandOf, linkIn, linkParts, renderRefs } from '@handline/app-core/shared';
 import { useDirectory } from '@handline/app-data';
+import { isLoopbackUrl } from '@handline/client';
 import { CommandRunBar, CommandsOf, type CommandsOfValue } from '#src/chat/CommandBlock.tsx';
 import { marked, type Token, type Tokens } from 'marked';
 import { createContext, Fragment, useContext, type ReactNode, type MouseEvent, type KeyboardEvent, type DragEvent } from 'react';
@@ -18,7 +19,7 @@ const PARTLY = true;
  * text is ever run. Lists keep the numbers as written (1. 2. or 1) 2)), not renumbered. In text, a task (T1234), a web address
  * and a repo path (apps/web/src/main.tsx:12) open in a tab: a click here. A stored mention (<@key>) reads as @name. */
 /** `lead`: drawn at the start of the first paragraph, in its line (a comment's @mention of whom it went to). */
-export function Markdown({ text, lead }: { text: string; lead?: ReactNode }) {
+export function Markdown({ text, lead, author }: { text: string; lead?: ReactNode; author?: string }) {
   const directory = useDirectory();
   const tokens = marked.lexer(renderRefs(directory, text), { gfm: true, breaks: true });
   // In a chat line, every code fence is numbered in order (app-core commandOf), and each inline `! ` span from BANG_FROM: a command's
@@ -43,10 +44,18 @@ export function Markdown({ text, lead }: { text: string; lead?: ReactNode }) {
   }
   return (
     <Fences.Provider value={of && { of, n: fences }}>
-      <div className="flex flex-col gap-2 wrap-anywhere">{blocks(tokens, lead)}</div>
+      <WrittenBy.Provider value={author}>
+        <div className="flex flex-col gap-2 wrap-anywhere">{blocks(tokens, lead)}</div>
+      </WrittenBy.Provider>
     </Fences.Provider>
   );
 }
+
+/** The agent who wrote the text: a loopback link in it is that agent's machine's, not this one's. */
+const WrittenBy = createContext<string | undefined>(undefined);
+
+export const loopbackFrom = (opens: string, { author, isAgent }: { author: string | undefined; isAgent: boolean }) =>
+  author !== undefined && isAgent && opens.startsWith('web:') && isLoopbackUrl(opens.slice(4)) ? author : undefined;
 
 const Fences = createContext<{ of: NonNullable<CommandsOfValue>; n: ReadonlyMap<Token, { n: number; command: string | null }> } | null>(
   null,
@@ -310,7 +319,9 @@ export function Linked({ text }: { text: string }) {
 
 /** Text that opens a tab the app's way (openable.tsx). */
 function Opens({ opens, children }: { opens: string; children: ReactNode }) {
-  const open = useOpenable(opens);
+  const author = useContext(WrittenBy);
+  const directory = useDirectory();
+  const open = useOpenable(opens, { from: loopbackFrom(opens, { author, isAgent: directory.agents.some((a) => a.key === author) }) });
   const openLink = (e: MouseEvent<HTMLAnchorElement>) => {
     e.stopPropagation();
     // The href is for the browser's own link look and Copy; the app opens it. A click that ends a selection only selects.

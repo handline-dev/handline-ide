@@ -20,18 +20,21 @@ type Options = {
   focus?: () => void;
   /** In place of a plain open: the sidebar shows an agent's workspace; a row that opens no tab opens what it is about. */
   here?: () => void;
+  /** The agent the page is opened from, when that is not the one shown where it opens (a loopback link its agent wrote). */
+  from?: string;
   /** False for an element with its own right-click menu, which puts <OpenItems> at its top instead: never two menus. */
   menu?: boolean;
 };
 
 /** Opens `opens` the app's way, with the options' extras. */
-function useGo(opens: string | null, { onOpen, focus, here }: Options) {
+function useGo(opens: string | null, { onOpen, focus, here, from }: Options) {
   const openTab = useOpenTab();
   return (how: Gesture) => {
     focus?.();
     onOpen?.(how);
     if (here && (how === 'here' || !opens)) here();
-    else if (opens) openTab(opens, how);
+    else if (opens && from === undefined) openTab(opens, how);
+    else if (opens) openTab(opens, how, { from });
   };
 }
 

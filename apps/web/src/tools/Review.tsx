@@ -50,12 +50,12 @@ export function Result({ t, review }: { t: TaskDetail; review: NonNullable<TaskD
       {comment &&
         (review.summary ? (
           <AgentNotes who={comment.author}>
-            <Markdown text={comment.text} />
+            <Markdown text={comment.text} author={comment.author} />
           </AgentNotes>
         ) : (
           <div className="flex flex-col gap-1">
             <span className="text-xs text-muted">Changed from the plan</span>
-            <Markdown text={comment.text} />
+            <Markdown text={comment.text} author={comment.author} />
           </div>
         ))}
       {review.redo > 0 && <p className="text-xs text-muted">Sent back {review.redo === 1 ? 'once' : `${review.redo} times`}.</p>}
