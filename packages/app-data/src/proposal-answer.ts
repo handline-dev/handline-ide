@@ -72,10 +72,15 @@ export function useProposalAnswer(id: number, shownKind?: Proposal['kind'], opts
   const asked = usePending('proposal.decide').find((w) => w.proposal === id)?.decision;
   const noPlace = !!listed?.hang?.place_error;
   /** `worktrees`: the person's answer for each retire step whose worktree holds work. `place`: where the screen said a thing will hang.
-   * `note`: their words to the agent. */
+   * `note`: their words to the agent. `grant`: how long a sandbox ask's entry is allowed. */
   const answer = async (
     decision: Decision,
-    { worktrees = {}, place, note }: { worktrees?: Record<string, 'save' | 'force'>; place?: HangPlace; note?: string } = {},
+    {
+      worktrees = {},
+      place,
+      note,
+      grant,
+    }: { worktrees?: Record<string, 'save' | 'force'>; place?: HangPlace; note?: string; grant?: 'once' | 'always' } = {},
   ): Promise<AnswerEnd> => {
     if (reviewUnread || kindUnknown) return { end: 'refused', said: null, onStep: false };
     if (note !== undefined) notes.set(keyOf(decision), note); // until it is taken: a refusal gives the words back, an emptied box none
@@ -88,6 +93,7 @@ export function useProposalAnswer(id: number, shownKind?: Proposal['kind'], opts
         ...(allow && listed ? { subject, ...grantOf(listed) } : {}),
         ...(allow && Object.keys(worktrees).length ? { worktrees } : {}),
         ...(allow && place ? { hang_place: place } : {}),
+        ...(allow && grant && { grant }),
         ...(note && { note }),
       });
       notes.delete(keyOf(decision));

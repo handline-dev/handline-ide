@@ -6,6 +6,7 @@ import { useDraft, usePending, useProposalNote, useProposals, useProposalWords, 
 import { NoteBox } from '#src/requests/NoteBox.tsx';
 import { KindIcon, kindOf } from '#src/requests/KindIcon.tsx';
 import { ProposalAnswers } from '#src/requests/TurnQuick.tsx';
+import { SandboxCard } from '#src/requests/SandboxCard.tsx';
 import { ProposalSteps, useWorktreeAnswers, worktreesOf } from '#src/requests/ProposalSteps.tsx';
 import { runOutcome, type RunOutcome } from '@handline/app-core/shared';
 import { Check, Minus, X, type LucideIcon } from 'lucide-react';
@@ -37,6 +38,7 @@ export function ProposalView({ id }: { id: number }) {
     );
   if (!p) return <p className="m-auto text-sm text-muted">Proposal not found</p>;
   const asks = turn && p.state === 'open';
+  const sandbox = asks && p.sandbox ? { ...p, sandbox: p.sandbox } : null;
   const answerButtons = (
     <ProposalAnswers
       id={id}
@@ -68,7 +70,8 @@ export function ProposalView({ id }: { id: number }) {
               )
             }
           />
-          {p.reason && (
+          {sandbox && <SandboxCard p={sandbox} onRefused={setRefusal} />}
+          {!sandbox && p.reason && (
             <blockquote className="border-l-2 border-border pl-4 whitespace-pre-wrap text-fg">
               <Refs text={p.reason} />
             </blockquote>
@@ -81,10 +84,12 @@ export function ProposalView({ id }: { id: number }) {
               </p>
             </section>
           )}
-          <section className="flex flex-col gap-1">
-            <h2 className="text-xs font-medium text-muted">{p.kind === 'run' ? 'Command' : 'What happens'}</h2>
-            <ProposalSteps p={p} answers={answers} ended={p.state === 'approved' ? 'done' : p.state === 'open' ? undefined : 'not_run'} />
-          </section>
+          {!sandbox && (
+            <section className="flex flex-col gap-1">
+              <h2 className="text-xs font-medium text-muted">{p.kind === 'run' ? 'Command' : 'What happens'}</h2>
+              <ProposalSteps p={p} answers={answers} ended={p.state === 'approved' ? 'done' : p.state === 'open' ? undefined : 'not_run'} />
+            </section>
+          )}
         </div>
       </div>
       {asks && refusal && (
@@ -92,7 +97,9 @@ export function ProposalView({ id }: { id: number }) {
           <FailureCard failure={{ line: refusal }} />
         </div>
       )}
-      {asks && p.kind !== 'secret' && <NoteBox words={draft} write={note ? undefined : setDraft} off={answering} answers={answerButtons} />}
+      {asks && p.kind !== 'secret' && !sandbox && (
+        <NoteBox words={draft} write={note ? undefined : setDraft} off={answering} answers={answerButtons} />
+      )}
     </div>
   );
 }

@@ -104,7 +104,7 @@ export function ProposalAnswers({
   const answer = async (decision: 'approve' | 'reject') => {
     if (decision === 'approve' && listed?.kind === 'run') markAllowed(id);
     onRefused?.(null);
-    const r = await press(decision, { worktrees, place, note: note?.words });
+    const r = await press(decision, { worktrees, place, note: note?.words, grant: listed?.sandbox ? 'once' : undefined });
     if (r.end === 'taken') {
       if (decision === 'approve' && listed?.move) openMoved(listed.move.workspace);
       return note?.taken();
@@ -133,7 +133,7 @@ export function ProposalAnswers({
       {moving ? "Don't move" : note?.words ? 'Deny with note' : 'Deny'}
     </Button>
   );
-  const verb = moving ? 'Move' : listed?.kind === 'run' ? 'Run' : 'Allow';
+  const verb = moving ? 'Move' : listed?.kind === 'run' ? 'Run' : listed?.sandbox ? 'Allow once' : 'Allow';
   const run = (
     <Button
       disabled={off || !listed || cannotAllow}

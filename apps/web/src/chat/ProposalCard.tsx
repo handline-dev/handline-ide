@@ -21,6 +21,7 @@ import { ProposalSteps, useWorktreeAnswers, worktreesOf } from '#src/requests/Pr
 import { ProposalAnswers } from '#src/requests/TurnQuick.tsx';
 import { SecretTags } from '#src/requests/SecretTags.tsx';
 import { InRequests } from '#src/chat/InRequests.tsx';
+import { SandboxChoices, sandboxWords } from '#src/requests/SandboxChoices.tsx';
 import { ByComment, byComment } from '#src/requests/ByComment.tsx';
 
 /** The agent's proposal cards and when the newest was asked: the chat draws them there, so a line said after them comes below. `since`:
@@ -95,7 +96,7 @@ function Card({ group, answered, title, left, toggle }: CardProps) {
       </Swap>
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
         <p className="flex flex-wrap items-center gap-x-2 gap-y-1 font-medium text-fg">
-          {title}
+          {group.length === 1 && p.sandbox ? `${sandboxWords(p.sandbox).verb} ${sandboxWords(p.sandbox).value}`.trim() : title}
           {!end && <SecretTags p={p} />}
         </p>
         <AnimatePresence initial={false}>
@@ -142,14 +143,22 @@ function Card({ group, answered, title, left, toggle }: CardProps) {
       <AnimatePresence initial={false}>
         {!end && (
           <Grow key="ask" appear={false} className="flex flex-col gap-3 pt-2 pl-6.5">
-            {group.length > 1 ? <GroupRows group={group} left={left} toggle={toggle} /> : <ProposalSteps p={p} answers={answers} />}
-            <div className="flex justify-end gap-2 max-sm:*:flex-1">
-              {group.length > 1 ? (
-                <GroupAnswers group={group} left={left} />
-              ) : p.kind === 'secret' ? null : (
-                <ProposalAnswers id={p.id} kind={p.kind} worktrees={worktreesOf(p, answers)} refusalOnRow place={p.hang?.place} />
-              )}
-            </div>
+            {group.length > 1 ? (
+              <GroupRows group={group} left={left} toggle={toggle} />
+            ) : (
+              !p.sandbox && <ProposalSteps p={p} answers={answers} />
+            )}
+            {group.length === 1 && p.sandbox ? (
+              <SandboxChoices p={{ ...p, sandbox: p.sandbox }} />
+            ) : (
+              <div className="flex justify-end gap-2 max-sm:*:flex-1">
+                {group.length > 1 ? (
+                  <GroupAnswers group={group} left={left} />
+                ) : p.kind === 'secret' ? null : (
+                  <ProposalAnswers id={p.id} kind={p.kind} worktrees={worktreesOf(p, answers)} refusalOnRow place={p.hang?.place} />
+                )}
+              </div>
+            )}
           </Grow>
         )}
         {end && open && (

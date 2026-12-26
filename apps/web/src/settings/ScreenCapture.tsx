@@ -2,6 +2,7 @@
 import { useRead, useWrite } from '@handline/app-data';
 import { Eye, MousePointer2, X } from 'lucide-react';
 import { Row } from '#src/settings/RegistryRow.tsx';
+import { SandboxAlways } from '#src/settings/SandboxAlways.tsx';
 import { AppIcon } from '#src/ui/AppIcon.tsx';
 
 export function ScreenCapture({ show }: { show: () => void }) {
@@ -9,6 +10,7 @@ export function ScreenCapture({ show }: { show: () => void }) {
     <section className="flex flex-col">
       <h2 className="pb-1 text-xs font-medium text-muted">Mac apps</h2>
       <AlwaysAllowed />
+      <SandboxAlways />
       <Captures show={show} />
     </section>
   );
