@@ -20,10 +20,12 @@ export function lastSaidBy(entries: TimelineEntry[], me: string): number {
 }
 
 /** Each answered request that is no longer running and has a message of `me`'s after its end becomes a Bash step; the rest stay
- *  requests. */
+ *  requests. A run that failed stays its own line, never folded: its failure is the person's to see. */
 export function asksAsSteps(entries: TimelineEntry[], me: string): TimelineEntry[] {
   const last = lastSaidBy(entries, me);
-  return entries.map((e) => (e.kind === 'proposal' && last > Date.parse(endOf(e)) ? askAsStep(e) : e));
+  return entries.map((e) =>
+    e.kind === 'proposal' && last > Date.parse(endOf(e)) && runOutcome(e.proposal)?.mark !== 'fail' ? askAsStep(e) : e,
+  );
 }
 
 function askAsStep(e: Extract<TimelineEntry, { kind: 'proposal' }>): TimelineEntry {

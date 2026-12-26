@@ -10,6 +10,30 @@ const AUD = 'handline.auditor'; // local-ref-ok: a fixture agent name
 const CLIENT = 'handline.client'; // local-ref-ok: a fixture agent name
 
 export const RUN_ASK_SEEDS: Record<string, Seed> = {
+  /** A command the architect asked to run, allowed, that failed: its line in the architect's chat. */
+  'run-failed': (d) => {
+    d.script.proposals.raise({
+      id: 970,
+      kind: 'run',
+      agent: ARCH,
+      title: `run in /work, with its output told to <@${ARCH}>`,
+      diff: 'run: pnpm build\ncwd: /work',
+      run: {
+        command: 'pnpm build',
+        cwd: '/work',
+        risks: [],
+        secrets: [],
+        state: 'failed',
+        exit: 1,
+        output: '$ pnpm build\nsrc/app.ts:42 type error: string is not assignable to number',
+      },
+      requested_by: ARCH,
+      state: 'approved',
+      created: new Date(Date.now() - 600e3).toISOString(),
+      settled: new Date(Date.now() - 540e3).toISOString(),
+    });
+  },
+
   /** A run proposal is its task's one ask: one task waits on the founder's Allow of a run, one's run runs (listed, in no count), and one
    * holds a run and another agent's question, two asks on one row. */
   'run-asks': (d) => {

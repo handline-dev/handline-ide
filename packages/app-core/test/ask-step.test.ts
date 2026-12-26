@@ -26,14 +26,19 @@ const step = (at: string, kind: TranscriptItem['kind'] = 'tool'): TimelineEntry 
 const LATER = '2026-11-30T09:02:00Z';
 
 test('an ended request becomes a Bash step with how it ended once the person writes after its end', () => {
-  const [done] = asksAsSteps([ask(7, 'approved', { state: 'failed', exit: 65, output: 'boom' }), said(LATER, 'me')], 'me');
+  const [done] = asksAsSteps([ask(7, 'approved', { state: 'done', exit: 0, output: 'boom' }), said(LATER, 'me')], 'me');
   assert.equal(done.kind, 'item');
   if (done.kind !== 'item') return;
   assert.equal(done.item.tool, 'Bash');
   assert.equal(done.item.text, 'git merge x');
-  assert.deepEqual(askedOf(done.item), { ran: true, word: 'failed', output: 'boom', title: 'Exit code 65' });
+  assert.deepEqual(askedOf(done.item), { ran: true, word: 'you allowed', output: 'boom', title: undefined });
   const [gone] = asksAsSteps([ask(8, 'withdrawn'), said(LATER, 'me')], 'me');
   assert.deepEqual(gone.kind === 'item' && askedOf(gone.item), { ran: false, word: 'withdrawn', output: undefined, title: undefined });
+});
+
+test('a failed run stays its own line, never folded into a step', () => {
+  const failed = ask(11, 'approved', { state: 'failed', exit: 65, output: 'boom' });
+  assert.equal(asksAsSteps([failed, said(LATER, 'me')], 'me')[0].kind, 'proposal');
 });
 
 test('an ended request stays its card while only the agent goes on after it', () => {

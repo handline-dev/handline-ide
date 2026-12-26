@@ -1,13 +1,14 @@
 // A new lead's empty chat: the folder's most recent Claude Code and Codex chats, one press to hand one over; More… opens the whole list.
-import { useDirectory, useFolderChats, useNameOf, useWrite } from '@handline/app-data';
+import { useDirectory, useFolderChats, useNameOf, useWrite, why } from '@handline/app-data';
 import { agoOrDate } from '@handline/app-core/shared';
-import { ArrowRight } from 'lucide-react';
+import { ArrowRight, CircleAlert, RotateCw } from 'lucide-react';
 import { useState } from 'react';
 import { baseName } from '#src/format/path.ts';
 import { Input } from '#src/ui/Field.tsx';
 import { ModalFrame, openModal } from '#src/ui/modal.tsx';
 import { ToolLogo } from '#src/ui/ToolLogo.tsx';
-import { toastFailed } from '#src/ui/toastFailed.ts';
+import { NoteLine } from '#src/chat/NoteLine.tsx';
+import { Button } from '#src/ui/Button.tsx';
 
 const SHOWN = 3;
 
@@ -76,26 +77,42 @@ export function ContinueChat({ agent }: { agent: string }) {
   const read = useFolderChats(folder);
   const take = useWrite('chats.continue', agent);
   const [taken, setTaken] = useState(false);
+  const [failed, setFailed] = useState<{ chat: Chat; reason: string; at: string } | null>(null);
   const chats = read.data?.chats ?? [];
   if (taken || !chats.length) return null;
   const pick = (chat: Chat) => {
     setTaken(true);
+    setFailed(null);
     take.mutate(
       { agent, chat: chat.id },
       {
         onError: (e) => {
           setTaken(false);
-          toastFailed('Not taken over', e);
+          setFailed({ chat, reason: why(e), at: new Date().toISOString() });
         },
       },
     );
   };
+  const line = failed && (
+    <NoteLine
+      mark={<CircleAlert size={14} aria-hidden className="text-danger" />}
+      title="Didn't take over"
+      words={failed.reason}
+      time={agoOrDate(failed.at)}
+      action={
+        <Button size="sm" variant="ghost" icon={<RotateCw size={12} />} onClick={() => pick(failed.chat)}>
+          Try again
+        </Button>
+      }
+    />
+  );
   const more = () =>
     void openModal((close) => (
       <Picker chats={chats} folder={baseName(folder)} agent={nameOf(agent)} pick={pick} close={() => close(undefined)} />
     ));
   return (
     <section aria-label="Continue a chat" className="mt-4 flex w-full max-w-lg flex-col gap-1">
+      {line}
       <div className="flex items-center px-2 text-xs text-muted">
         <span className="flex-1 text-left">Continue a chat</span>
         <button type="button" onClick={more} className="flex items-center gap-1 hover:text-fg">

@@ -8,6 +8,7 @@ import { CopyButton } from '#src/chat/MessageActions.tsx';
 import { ProposalAnswers } from '#src/requests/TurnQuick.tsx';
 import { Ago } from '#src/ui/Ago.tsx';
 import { RunCard } from '#src/chat/RunCard.tsx';
+import { RunFailedLine } from '#src/chat/RunFailedLine.tsx';
 import { RunSecrets } from '#src/chat/RunSecrets.tsx';
 import { Face, Name } from '#src/ui/Face.tsx';
 import { InRequests } from '#src/chat/InRequests.tsx';
@@ -21,6 +22,7 @@ export function RunAsk({ p, who, at, turn }: { p: Proposal; who?: string; at: st
   const command = runCommand(p);
   const end = runOutcome(p);
   if (turn && !end) return <TurnRun p={p} who={who} at={at} command={command} />;
+  if (end?.mark === 'fail' && !who) return <RunFailedLine p={p} end={end} at={at} command={command} />;
   return (
     <div data-proposal={p.id} className="flex gap-2.5 pb-3">
       {who && <Face who={who} />}
