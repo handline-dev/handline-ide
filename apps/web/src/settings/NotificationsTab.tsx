@@ -1,5 +1,6 @@
 /* eslint-disable handline/copy -- the owner-approved Settings design's words */
 // Settings > Notifications: which events raise one and how (the daemon's settings, for every device).
+import type { ShellNoticeSettings } from '#src/settings/noticeTypes.ts';
 import { useWrite } from '@handline/app-data';
 import { useSettingList, valueOf } from '#src/settings/data/settingItem.ts';
 import type { SettingItem } from '#src/settings/RegistryRow.tsx';
@@ -9,6 +10,10 @@ import { useOnboarding } from '#src/onboarding/data/progress.ts';
 import { Block, Setting } from '#src/settings/Meter.tsx';
 import { SettingsPage } from '#src/settings/SettingsPage.tsx';
 import { Button } from '#src/ui/Button.tsx';
+import { NoticeLevel } from '#src/settings/NoticeLevel.tsx';
+import { NoticeWhen } from '#src/settings/NoticeWhen.tsx';
+import { useShellNotices } from '#src/shell-values.ts';
+import { shell } from '#src/shell.ts';
 import { Toggle } from '#src/ui/Toggle.tsx';
 
 type Switch = {
@@ -30,6 +35,8 @@ const WHEN: Record<string, string> = {
 
 export function NotificationsTab() {
   const o = useOnboarding();
+  const notices = useShellNotices();
+  const setNotices = (change: Partial<ShellNoticeSettings>) => void shell()?.setNotices?.(change);
   const { items, ready } = useSettingList();
   const save = useWrite('setting.set');
   const busy = !ready || save.isPending;
@@ -42,7 +49,7 @@ export function NotificationsTab() {
       set: (on) => save.mutate({ key: s.key, value: on }),
     });
   return (
-    <SettingsPage keep="settings-notifications" title="Notifications" about="How notices come.">
+    <SettingsPage keep="settings-notifications" title="Notifications" about="Which events raise a notice, and when.">
       {o.notify === 'denied' && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-bg px-4 py-3">
           <span className="flex items-center gap-2 text-sm text-fg">
@@ -64,6 +71,12 @@ export function NotificationsTab() {
             Allow notifications
           </Button>
         </div>
+      )}
+      {notices && (
+        <>
+          <NoticeLevel level={notices.notice_level} kinds={notices.notice_kinds} busy={false} set={setNotices} />
+          <NoticeWhen notices={notices} busy={false} set={setNotices} />
+        </>
       )}
       <Block title="How" icon={<Volume2 size={16} />}>
         {rows.map(row)}

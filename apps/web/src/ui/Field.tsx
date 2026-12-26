@@ -1,3 +1,4 @@
+import { ChevronDown } from 'lucide-react';
 import type { ComponentProps, ReactNode } from 'react';
 import { InfoTip } from '#src/ui/InfoTip.tsx';
 
@@ -40,6 +41,12 @@ export function Input({ className = '', ...props }: ComponentProps<'input'>) {
   return <input {...props} className={`${control} ${className}`} />;
 }
 
-export function Select({ className = '', ...props }: ComponentProps<'select'>) {
-  return <select {...props} className={`${control} ${className}`} />;
+/** A drop-down with its own arrow, kept off the box's edge; `wrap` sizes the whole control (full width by default). */
+export function Select({ className = '', wrap = 'w-full', ...props }: ComponentProps<'select'> & { wrap?: string }) {
+  return (
+    <span className={`relative block ${wrap}`}>
+      <ChevronDown size={14} className="pointer-events-none absolute top-1/2 right-2 -translate-y-1/2 text-muted" aria-hidden />
+      <select {...props} className={`${control} appearance-none pr-7 ${className}`} />
+    </span>
+  );
 }

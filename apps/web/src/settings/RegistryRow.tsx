@@ -138,16 +138,13 @@ function Control({
   const list = s.kind === 'choice' ? (s.choices ?? []).map(String) : choices;
   if (list) {
     return (
-      <div className="relative w-40">
-        <ChevronDown size={14} className="pointer-events-none absolute top-1/2 right-2 -translate-y-1/2 text-muted" aria-hidden />
-        <Select aria-label={s.label} className="appearance-none pr-7" value={now} disabled={busy} onChange={(e) => put(e.target.value)}>
-          {[...new Set([now, ...list])].map((v) => (
-            <option key={v} value={v}>
-              {v && s.key === 'effort' ? effortLabel(v) : v || 'None'}
-            </option>
-          ))}
-        </Select>
-      </div>
+      <Select aria-label={s.label} wrap="w-40" value={now} disabled={busy} onChange={(e) => put(e.target.value)}>
+        {[...new Set([now, ...list])].map((v) => (
+          <option key={v} value={v}>
+            {v && s.key === 'effort' ? effortLabel(v) : v || 'None'}
+          </option>
+        ))}
+      </Select>
     );
   }
   return <Typed s={s} busy={busy} put={put} />;

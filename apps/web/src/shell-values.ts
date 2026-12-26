@@ -2,6 +2,7 @@
 // store each, so a screen reads them through a hook and the shell is listened to or asked once, however many screens read it.
 import type { InstalledApp, ShellApi, ShellCluster, ShellDaemon, ShellUpdate } from '@handline/app-core/shared';
 import { useSyncExternalStore } from 'react';
+import type { ShellNotices } from '#src/settings/noticeTypes.ts';
 import { shell } from '#src/shell.ts';
 
 type Shell = Partial<ShellApi>;
@@ -97,3 +98,7 @@ export const useShellClusters = () => useSyncExternalStore(clusters.subscribe, c
 export const useShellBuild = () => useSyncExternalStore(build.subscribe, build.get);
 /** The installed app's version, channel and update address; undefined while asked, null outside the shell. */
 export const useShellInstalled = () => useSyncExternalStore(installed.subscribe, installed.get);
+
+const notices = pushed<ShellNotices>((s) => s.onNotices);
+/** This Mac's notice settings and the next batch, as the shell says them; null outside the shell or until it says. */
+export const useShellNotices = () => useSyncExternalStore(notices.subscribe, notices.get);
