@@ -38,6 +38,18 @@ test("a failure the person asked about reads as the gate's sentence, and a lost 
   client.close();
 });
 
+test('a refusal with gate update tells to update the app in one short line, the whole reason kept', async () => {
+  const { store, client } = await open();
+  const reason = 'This version of the app can no longer set notices. Update the app to use them.';
+  store.reportError('Set notices', new RpcError('refused', 'refused', { reason, gate: 'update' }));
+  assert.equal(store.error, 'Update the app to use this');
+  const heard: StoreNotice[] = [];
+  store.onNotice((n) => heard.push(n));
+  store.reportError('Set notices', new RpcError('refused', 'refused', { reason, gate: 'update' }));
+  assert.equal(heard[0]?.reason, reason);
+  client.close();
+});
+
 test('each notice reaches the listeners: a failure with its retry, and a result; a stopped listener hears no more', async () => {
   const { store, client } = await open();
   const heard: StoreNotice[] = [];

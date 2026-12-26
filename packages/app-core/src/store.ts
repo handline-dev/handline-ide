@@ -191,9 +191,11 @@ export class Store {
     const reason = rpc ? (rpc.reason ?? rpc.message) : (e as Error).message;
     const hint = rpc?.hint && !isCommandLine(rpc.hint) ? ` (${rpc.hint})` : '';
     const said = `${firstSentence(reason)}${hint}`;
+    // A refusal that says to update the app is one short line for the toast (the Mac cuts a longer one); the whole reason stays behind Details.
+    const update = rpc?.gate === 'update';
     this.tell({
       level: 'fail',
-      text: `Couldn't ${what.charAt(0).toLowerCase()}${what.slice(1)}: ${said}`,
+      text: update ? 'Update the app to use this' : `Couldn't ${what.charAt(0).toLowerCase()}${what.slice(1)}: ${said}`,
       reason: `${reason}${hint}`,
       retry,
     });

@@ -11,6 +11,7 @@ import (
 	"github.com/gorilla/websocket"
 
 	"github.com/handline/handline/go/kit/joined"
+	"github.com/handline/handline/go/protocol/rpc"
 )
 
 // answerWait bounds an answer given on a notice: iOS gives the app about 30 seconds in the background.
@@ -225,7 +226,7 @@ func (c *Client) session(id string, wait time.Duration, do func(caller) error) e
 			}
 			return readReply(ws, n, out)
 		}
-		if err := call("hello", map[string]any{"client": "phone", "protocol": 1, "token": m.Token}, nil); err != nil {
+		if err := call("hello", map[string]any{"client": "phone", "protocol": rpc.Protocol, "token": m.Token}, nil); err != nil {
 			done <- err
 			return
 		}

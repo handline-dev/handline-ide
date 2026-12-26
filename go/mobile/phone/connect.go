@@ -18,6 +18,7 @@ import (
 	"github.com/handline/handline/go/internal/accountsrv"
 	"github.com/handline/handline/go/internal/hlclient"
 	"github.com/handline/handline/go/kit/joined"
+	"github.com/handline/handline/go/protocol/rpc"
 )
 
 const (
@@ -377,7 +378,7 @@ func revokeSelf(ws *websocket.Conn, id string, m joined.Master, invited bool) (o
 		leave = map[string]any{"method": "person.leave", "params": map[string]any{"request_id": "leave-person-" + id}}
 	}
 	for i, call := range []map[string]any{
-		{"method": "hello", "params": map[string]any{"client": "phone", "protocol": 1, "token": m.Token}},
+		{"method": "hello", "params": map[string]any{"client": "phone", "protocol": rpc.Protocol, "token": m.Token}},
 		leave,
 	} {
 		call["jsonrpc"], call["id"] = "2.0", i+1

@@ -23,6 +23,7 @@ import (
 	"github.com/handline/handline/go/kit/paths"
 	"github.com/handline/handline/go/kit/protected"
 	"github.com/handline/handline/go/protocol/pairsock"
+	"github.com/handline/handline/go/protocol/rpc"
 )
 
 const (
@@ -310,7 +311,7 @@ func (c *Client) call(method string, params map[string]any, conn net.Conn, on fu
 		as = Name
 	}
 	_ = conn.SetDeadline(time.Now().Add(deadline))
-	hello := map[string]any{"client": as, "protocol": 1}
+	hello := map[string]any{"client": as, "protocol": rpc.Protocol}
 	if c.Key != "" {
 		hello["key"] = c.Key
 	}
