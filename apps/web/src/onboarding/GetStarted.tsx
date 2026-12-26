@@ -24,7 +24,7 @@ export function GetStarted() {
   const press: Record<ItemId, (() => void) | undefined> = {
     folder: () => setAppMode('ide'),
     ai: () => openSettings({ section: 'accounts' }),
-    github: () => openSettings({ section: 'accounts' }),
+    github: () => openSettings({ section: 'account' }),
     look: () => void editLook({ title: 'Your name and look', look, founder: true, save }),
   };
   return (
