@@ -2,10 +2,10 @@ import { useIsFocused, useNavigation, type StaticScreenProps } from '@react-navi
 import { FlashList, type FlashListRef } from '@shopify/flash-list';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ActivityIndicator, Keyboard, StyleSheet, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
+import { footShownOf } from '@handline/app-core/agents';
 import { drawsNothing, VERBS, type ChatRow } from '@handline/app-core/chat';
 import {
   useAgentDetail,
-  useAgents,
   useChat,
   useChatActions,
   useChatReadMarks,
@@ -21,13 +21,13 @@ import { DropZone } from '#link';
 import { TasksButton } from '#src/chat/AgentTasks.tsx';
 import { dropInto } from '#src/chat/pictures.ts';
 import { BrowserRow } from '#src/browser/BrowserRow.tsx';
+import { BarView, useAgentBar } from '#src/chat/AgentBar.tsx';
 import { Composer } from '#src/chat/Composer.tsx';
 import { EarlierTasks } from '#src/chat/EarlierTasks.tsx';
 import { Row, rowKey } from '#src/chat/Row.tsx';
 import { LatestPill } from '#src/chat/LatestPill.tsx';
 import { LiveLine } from '#src/chat/Steps.tsx';
 import { UnreadLine } from '#src/chat/UnreadLine.tsx';
-import { LoginCard } from '#src/login/LoginCard.tsx';
 import { ServerRow } from '#src/page/ServerRow.tsx';
 import { PromptAsk, PromptBar } from '#src/requests/PromptAsk.tsx';
 import { HeaderAgent } from '#src/ui/HeaderAgent.tsx';
@@ -55,9 +55,13 @@ export function Conversation({ route }: StaticScreenProps<{ agent: string }>) {
   const prompt = useAgentDetail(agent).data?.prompt;
   const a = usePromptAnswer(agent, prompt ?? NONE);
   const tag = useTagOf()(agent);
-  const need = useAgents().data?.agents.find((x) => x.key === agent)?.needs_login;
+  const state = useAgentBar(agent);
+  const live = useChat(agent).working.turn_running;
+  // One thing at a time over the box: a stop, else what asks the person, else a wait, else the turn.
+  const shown = footShownOf({ bar: state.bar, pins: !!prompt, turn: live });
+  const bar = <BarView agent={agent} state={state} />;
   // One chat whether a prompt stands or not, so its list keeps its place and its box the keyboard.
-  if (!prompt) return <Talk agent={agent} answer={need ? <LoginCard need={need} /> : undefined} />;
+  if (!prompt) return <Talk agent={agent} answer={state.bar ? bar : undefined} barUp={!!state.bar} />;
   const ask = (
     <View style={s.row}>
       <PromptAsk p={prompt} a={a} />
@@ -68,14 +72,34 @@ export function Conversation({ route }: StaticScreenProps<{ agent: string }>) {
       agent={agent}
       foot={ask}
       // A question's own words go in the chat's box, which answers it: the bar keeps Allow and Deny, and a several-choice Submit.
-      answer={prompt.kind === 'question' && !prompt.multi ? undefined : <PromptBar p={prompt} a={a} name={tag} />}
+      answer={
+        shown === 'stop' || shown === 'wait' ? (
+          bar
+        ) : prompt.kind === 'question' && !prompt.multi ? undefined : (
+          <PromptBar p={prompt} a={a} name={tag} />
+        )
+      }
+      barUp={shown === 'stop'}
       placeholder={prompt.kind === 'permission' ? undefined : `Answer ${tag}…`}
     />
   );
 }
 
 /** `answer`, the prompt's buttons or the login the agent waits for, stands above the box; `placeholder` names the box while it answers a question. */
-function Talk({ agent, foot, answer, placeholder }: { agent: string; foot?: ReactNode; answer?: ReactNode; placeholder?: string }) {
+function Talk({
+  agent,
+  foot,
+  answer,
+  placeholder,
+  barUp = false,
+}: {
+  agent: string;
+  foot?: ReactNode;
+  answer?: ReactNode;
+  placeholder?: string;
+  /** A bar stands over the box: the turn's own line stays away. */
+  barUp?: boolean;
+}) {
   const chat = useChat(agent);
   const lines = useChatRows({ ...chat, older: chat.hasOlder }, agent);
   const { send, retry, discard, sendNow, cancel } = useChatActions(agent);
@@ -108,6 +132,7 @@ function Talk({ agent, foot, answer, placeholder }: { agent: string; foot?: Reac
   const live = chat.working.turn_running ? chat.working : undefined;
   const last = rows.at(-1);
   const liveRow = live && last && 'kind' in last && last.kind === 'record' ? last : null;
+  const showLive = live && !liveRow && !foot && !barUp;
   // A chat with unread messages opens on its line, at the top of the view.
   const unreadAt = unread === null ? -1 : rows.findIndex((r) => !('events' in r) && r.kind === 'message' && r.id === unread);
   const landed = useRef<string | null>(null);
@@ -178,6 +203,7 @@ function Talk({ agent, foot, answer, placeholder }: { agent: string; foot?: Reac
                         live={item === liveRow ? live : undefined}
                         resend={{ retry, discard, sendNow, cancel }}
                         typed={typed}
+                        agent={agent}
                       />
                     </View>
                   </>
@@ -201,7 +227,7 @@ function Talk({ agent, foot, answer, placeholder }: { agent: string; foot?: Reac
                 }
                 ListFooterComponent={
                   <>
-                    {live && !liveRow && !foot && (
+                    {showLive && (
                       <View style={s.row}>
                         <LiveLine live={live} />
                       </View>

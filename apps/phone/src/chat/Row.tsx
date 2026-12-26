@@ -12,10 +12,10 @@ import {
   X,
   type LucideIcon,
 } from 'lucide-react-native';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Alert, Pressable, StyleSheet, View } from 'react-native';
 import { answeredQuestion, compactionLabel, type ChatRow, type TaskCard } from '@handline/app-core/chat';
 import { accountLabel } from '@handline/app-core/usage';
-import { isPerson, previewText, promptHead, runCommand, runOutcome } from '@handline/app-core/shared';
+import { clockTime, isPerson, previewText, promptHead, runCommand, runOutcome } from '@handline/app-core/shared';
 import { useAccounts, useDirectory, useNameOf, type useChatRows } from '@handline/app-data';
 import type { Proposal, TranscriptItem, Working } from '@handline/client';
 import { Aside, Message, Output } from '#src/chat/Said.tsx';
@@ -39,13 +39,14 @@ interface Props {
   resend: ComponentProps<typeof Message>['resend'];
   /** The prompt items a message of the person's answered: their words show once, as that message. */
   typed: ReadonlySet<number>;
+  agent: string;
 }
 
-export function Row({ r, lines, live, resend, typed }: Props) {
+export function Row({ r, lines, live, resend, typed, agent }: Props) {
   if ('events' in r) return <Tasks card={r} tasks={lines.tasks} />;
   if (r.kind === 'record') return <Steps r={r} live={live} />;
   if (r.kind === 'proposal') return <Asked p={r.proposal} />;
-  if (r.kind === 'item') return <Item i={r.item} typed={typed.has(r.item.id)} />;
+  if (r.kind === 'item') return <Item i={r.item} typed={typed.has(r.item.id)} agent={agent} />;
   const mine = isPerson(r.message.from, lines.me);
   if (!mine && !isPerson(r.message.to, lines.me)) return <Aside m={r.message} />;
   return <Message m={r.message} mine={mine} resend={resend} ran={lines.bash.get(r.message.id)} />;
@@ -58,14 +59,25 @@ const MAC_STATE: Record<NonNullable<TranscriptItem['macos_answered']>['state'], 
   denied: 'Denied',
 };
 
-function Item({ i, typed }: { i: TranscriptItem; typed: boolean }) {
+function Item({ i, typed, agent }: { i: TranscriptItem; typed: boolean; agent: string }) {
   const nameOf = useNameOf();
   const accounts = useAccounts().data?.accounts;
   if (i.steps?.length) return <PlanCard item={i} />;
+  if (i.stopped) {
+    const { title, since, ended_at: ended, detail } = i.stopped;
+    const what = `${nameOf(agent)} ${title.charAt(0).toLowerCase()}${title.slice(1)}`.trim();
+    return (
+      <Quiet
+        icon={CircleAlert}
+        text={`${what} · ${clockTime(since)}${ended ? ` · working again at ${clockTime(ended)}` : ''}${detail ? ' · Details ›' : ''}`}
+        onPress={detail ? () => Alert.alert(what, detail) : undefined}
+      />
+    );
+  }
   if (i.session) return <Quiet icon={i.session.resumed ? RotateCw : FoldVertical} text={compactionLabel(i.session)} />;
   if (i.account_moved) return <Quiet icon={ArrowLeftRight} text={`Moved to ${accountLabel(accounts, i.account_moved.to)}`} />;
-  if (i.move_failed)
-    return <Quiet icon={CircleAlert} text={`Did not move to ${accountLabel(accounts, i.move_failed.to)} · ${i.move_failed.reason}`} />;
+  // A move that did not run is the bar over the box, not a line here.
+  if (i.move_failed && !i.account_moved) return null;
   if (i.tool_moved) {
     const { to, by } = i.tool_moved;
     return <Quiet icon={ArrowLeftRight} text={[`Moved to ${to}`, by && nameOf(by)].filter(Boolean).join(' · ')} />;
@@ -105,18 +117,18 @@ function Answered({ i, typed }: { i: TranscriptItem; typed: boolean }) {
 }
 
 /** Something that happened to the conversation, in the middle between two hairlines. */
-function Quiet({ icon: Icon, text }: { icon: LucideIcon; text: string }) {
+function Quiet({ icon: Icon, text, onPress }: { icon: LucideIcon; text: string; onPress?: () => void }) {
   const theme = useTheme();
   const rule = <View style={[s.rule, { backgroundColor: theme.lineStrong }]} />;
   return (
-    <View style={s.quiet}>
+    <Pressable disabled={!onPress} onPress={onPress} style={s.quiet}>
       {rule}
       <Icon size={14} color={theme.muted} />
       <Txt kind="meta" tone="muted" numberOfLines={2} style={s.quietText}>
         {text}
       </Txt>
       {rule}
-    </View>
+    </Pressable>
   );
 }
 
