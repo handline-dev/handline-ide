@@ -48,7 +48,7 @@
      },
      "state": {
       "type": "string",
-      "description": "open: waits for the founder; with `error` set, the founder allowed it and its apply was refused, nothing was changed, and allowing it again (with other answers) applies it again. applying: approved by the founder and held until each agent in `waiting_on` ends its turn; the daemon then closes those sessions, applies the change and restarts each agent that stays; it turns approved once the change is applied (an agent that stays and does not start at once is `follow_up`, not a failure), or open again with `error` when the change itself is refused; `settled` stays null and the founder is offered no action meanwhile. approved: decided and applied. rejected. withdrawn: taken back by its author or the founder. An open set: a client draws a word it does not know as text, offers no action on it and does not count it. See proposal.list for the proposal file's own states."
+      "description": "open: waits for the founder; with `error` set, the founder allowed it and its apply was refused, nothing was changed, and allowing it again (with other answers) applies it again. applying: approved by the founder and held until each agent in `waiting_on` ends its turn; the daemon then closes those sessions, applies the change and restarts each agent that stays; it turns approved once the change is applied (an agent that stays and does not start at once is `follow_up`, not a failure), or open again with `error` when the change itself is refused; `settled` stays null and the founder is offered no action meanwhile. approved: decided and applied. rejected. skipped: a pull_request left open by the founder's skip. withdrawn: taken back by its author or the founder. An open set: a client draws a word it does not know as text, offers no action on it and does not count it. See proposal.list for the proposal file's own states."
      },
      "waiting_on": {
       "type": "array",
@@ -118,6 +118,11 @@
      "note": {
       "type": "string",
       "description": "The founder's note on the decision (why it was rejected, say), as proposal.decide took it. Absent when the founder gave none or it is still open."
+     },
+     "images": {
+      "type": "array",
+      "items": {"$ref": "#/components/schemas/AttachmentId"},
+      "description": "The pictures the founder sent with the note, as proposal.decide took them (attachment.get serves each). Absent when none."
      },
      "comment": {
       "type": "integer",
@@ -252,7 +257,7 @@
      },
      "kind": {
       "type": "string",
-      "description": "What the proposal does: add, retire, rename, team, settings, context, schedule, sandbox (one entry for the agent's sandbox_allow; diff says it in plain words, `reach pypi.org`), rules (kept rules of the workspace whose key `agent` is, or of the machine default when it is `machine`), run (a shell command the founder runs with the approve), call (an agent's call of a write its role may not make, made as the owner with the approve: x-asks) or bundle (several changes decided once). Never a bundle's step: hang (a thing the agent wants to hang in its workspace's office, raised by office.change) or preferences (a review of proposed changes to the recipient's kept preferences). An open set: a client draws a word it does not know as text."
+      "description": "What the proposal does: add, retire, rename, team, settings, context, schedule, sandbox (one entry for the agent's sandbox_allow; diff says it in plain words, `reach pypi.org`), rules (kept rules of the workspace whose key `agent` is, or of the machine default when it is `machine`), run (a shell command the founder runs with the approve), call (an agent's call of a write its role may not make, made as the owner with the approve: x-asks) or bundle (several changes decided once). pull_request (a pull request in the user's repository waiting on the founder, as `pull_request` says; never a bundle's step). Never a bundle's step: hang (a thing the agent wants to hang in its workspace's office, raised by office.change) or preferences (a review of proposed changes to the recipient's kept preferences). An open set: a client draws a word it does not know as text."
      },
      "run": {
       "type": "object",
@@ -365,6 +370,68 @@
        "scope",
        "names"
       ]
+     },
+     "pull_request": {
+      "type": "object",
+      "description": "Kind pull_request only: a pull request in a repository of the user, waiting for the founder, in one of three states. The answers: merge-ready is merged (decision approve) or sent back (reject, with a note and pictures); checks_failed and changes_requested are given to the agent to fix (approve) or sent back; skip (decision skip) leaves the pull request open and the proposal skipped. The proposal's `title` and `reason` carry the pull request's title and the agent's summary. Every text here is from GitHub or an agent: draw it as plain text.",
+      "properties": {
+       "state": {
+        "type": "string",
+        "enum": ["merge_ready", "checks_failed", "changes_requested"],
+        "description": "merge_ready: mergeable, checks passed. checks_failed: a check failed and the agent's fix tries are used up (`failure.tries` of `failure.max_tries`). changes_requested: a reviewer with write access asked for changes. An open set: draw a word you do not know as text and offer approve, reject and skip as for any proposal."
+       },
+       "number": {"type": "integer", "description": "The pull request's number in its repository."},
+       "repo": {"type": "string", "description": "The repository as owner/name."},
+       "branch": {"type": "string", "description": "The branch the pull request merges."},
+       "url": {"type": "string", "description": "The pull request's page, to open in a browser."},
+       "sha": {"type": "string", "description": "The head commit it stands at (40 hex characters); a client shows its first 7."},
+       "files": {"type": "integer", "description": "How many files it changes."},
+       "additions": {"type": "integer", "description": "Lines it adds."},
+       "deletions": {"type": "integer", "description": "Lines it removes."},
+       "checks": {
+        "type": "object",
+        "properties": {
+         "passed": {"type": "integer"},
+         "total": {"type": "integer"}
+        },
+        "required": ["passed", "total"],
+        "description": "The checks run on the head commit: how many passed of how many."
+       },
+       "failure": {
+        "type": "object",
+        "description": "checks_failed only: what kept failing.",
+        "properties": {
+         "check": {"type": "string", "description": "The failing check's name."},
+         "reason": {"type": "string", "description": "Why it fails, one line from its log."},
+         "tries": {"type": "integer", "description": "How many times the agent has tried to fix it."},
+         "max_tries": {"type": "integer", "description": "The most tries it gets (3)."}
+        },
+        "required": ["check", "reason", "tries", "max_tries"]
+       },
+       "review": {
+        "type": "object",
+        "description": "changes_requested only: the review asking for changes. Only a reviewer with write access to the repository is shown, so a stranger's comment never reaches the agent or this card.",
+        "properties": {
+         "by": {"type": "string", "description": "The reviewer's GitHub login."},
+         "at": {"$ref": "#/components/schemas/Timestamp"},
+         "comments": {
+          "type": "array",
+          "items": {
+           "type": "object",
+           "properties": {
+            "text": {"type": "string"},
+            "path": {"type": "string", "description": "The file it is on; absent for a comment on the whole pull request."},
+            "line": {"type": "integer", "description": "The line in that file; absent when it is not on a line."}
+           },
+           "required": ["text"]
+          },
+          "description": "Each comment of the review, in the order given."
+         }
+        },
+        "required": ["by", "at", "comments"]
+       }
+      },
+      "required": ["state", "number", "repo", "branch", "url", "sha", "files", "additions", "deletions", "checks"]
      },
      "hang": {
       "type": "object",
@@ -3083,9 +3150,11 @@
       "type": "string",
       "enum": [
        "approve",
-       "reject"
+       "reject",
+       "skip"
       ]
-     }
+     },
+     "description": "skip: kind pull_request only; the pull request stays open, the proposal ends skipped and nothing is told to the agent. On a pull_request, approve is merge (state merge_ready) or fix (checks_failed, changes_requested), and reject is send back."
     },
     {
      "name": "note",
@@ -3093,6 +3162,16 @@
      "schema": {
       "type": "string"
      }
+    },
+    {
+     "name": "images",
+     "required": false,
+     "schema": {
+      "type": "array",
+      "items": {"$ref": "#/components/schemas/AttachmentId"},
+      "maxItems": 8
+     },
+     "description": "Pictures sent with the note, as the Send back popover takes them (clip, paste, drop): attachment ids from an upload the caller made. The agent that asked gets them with the note. Kept on the proposal as `images`. An id that is not the caller's upload is bad_request."
     },
     {
      "name": "subject",

@@ -2,7 +2,7 @@
 /* eslint-disable */
 import type { AgentLook, OperationStarted } from './agents.ts';
 import type { Attachment } from './chat.ts';
-import type { Accepted, AgentRef, LastAction, NodeRef, PersonRef, ReadCursor, RequestId, Role, Timestamp, Topic, Who, WorkspaceRef, WriteKind } from './core.ts';
+import type { Accepted, AgentRef, AttachmentId, LastAction, NodeRef, PersonRef, ReadCursor, RequestId, Role, Timestamp, Topic, Who, WorkspaceRef, WriteKind } from './core.ts';
 
 export type TeamAgent = {
   /** The agent's key (a17). */
@@ -20,7 +20,7 @@ export type Proposal = {
   title: string;
   /** What approving does, in words, one change per line. Not a unified diff. */
   diff: string;
-  /** open: waits for the founder; with `error` set, the founder allowed it and its apply was refused, nothing was changed, and allowing it again (with other answers) applies it again. applying: approved by the founder and held until each agent in `waiting_on` ends its turn; the daemon then closes those sessions, applies the change and restarts each agent that stays; it turns approved once the change is applied (an agent that stays and does not start at once is `follow_up`, not a failure), or open again with `error` when the change itself is refused; `settled` stays null and the founder is offered no action meanwhile. approved: decided and applied. rejected. withdrawn: taken back by its author or the founder. An open set: a client draws a word it does not know as text, offers no action on it and does not count it. See proposal.list for the proposal file's own states. */
+  /** open: waits for the founder; with `error` set, the founder allowed it and its apply was refused, nothing was changed, and allowing it again (with other answers) applies it again. applying: approved by the founder and held until each agent in `waiting_on` ends its turn; the daemon then closes those sessions, applies the change and restarts each agent that stays; it turns approved once the change is applied (an agent that stays and does not start at once is `follow_up`, not a failure), or open again with `error` when the change itself is refused; `settled` stays null and the founder is offered no action meanwhile. approved: decided and applied. rejected. skipped: a pull_request left open by the founder's skip. withdrawn: taken back by its author or the founder. An open set: a client draws a word it does not know as text, offers no action on it and does not count it. See proposal.list for the proposal file's own states. */
   state: string;
   /** Set only while state is applying: the agents whose running turn the change waits on, by their names before the change. A card names them. */
   waiting_on?: Who[];
@@ -58,6 +58,8 @@ export type Proposal = {
   };
   /** The founder's note on the decision (why it was rejected, say), as proposal.decide took it. Absent when the founder gave none or it is still open. */
   note?: string;
+  /** The pictures the founder sent with the note, as proposal.decide took them (attachment.get serves each). Absent when none. */
+  images?: AttachmentId[];
   /** The owner's comment that approved it, when an agent named it as their OK (proposal.propose comment); absent for one the owner decided on its card. */
   comment?: number;
   /** The task its asking agent was doing when it asked, on any kind; task.get's timeline shows a run proposal there as a run row. Absent when the agent was doing none, or the founder asked. */
@@ -99,7 +101,7 @@ export type Proposal = {
     /** Add only: the agent's job in one line, what the person gains by it, as the bundle's change gave it (`job`). Text from an agent: draw as plain text. Absent when none was given. */
     job?: string;
   }[];
-  /** What the proposal does: add, retire, rename, team, settings, context, schedule, sandbox (one entry for the agent's sandbox_allow; diff says it in plain words, `reach pypi.org`), rules (kept rules of the workspace whose key `agent` is, or of the machine default when it is `machine`), run (a shell command the founder runs with the approve), call (an agent's call of a write its role may not make, made as the owner with the approve: x-asks) or bundle (several changes decided once). Never a bundle's step: hang (a thing the agent wants to hang in its workspace's office, raised by office.change) or preferences (a review of proposed changes to the recipient's kept preferences). An open set: a client draws a word it does not know as text. */
+  /** What the proposal does: add, retire, rename, team, settings, context, schedule, sandbox (one entry for the agent's sandbox_allow; diff says it in plain words, `reach pypi.org`), rules (kept rules of the workspace whose key `agent` is, or of the machine default when it is `machine`), run (a shell command the founder runs with the approve), call (an agent's call of a write its role may not make, made as the owner with the approve: x-asks) or bundle (several changes decided once). pull_request (a pull request in the user's repository waiting on the founder, as `pull_request` says; never a bundle's step). Never a bundle's step: hang (a thing the agent wants to hang in its workspace's office, raised by office.change) or preferences (a review of proposed changes to the recipient's kept preferences). An open set: a client draws a word it does not know as text. */
   kind?: string;
   /** Kind run only: the command and, once the approve started it, its run. The run's output goes to the proposing agent: a card says so before the press. Its last rows stay here too, as output, for the person who ran it. */
   run?: {
@@ -139,6 +141,57 @@ export type Proposal = {
       /** A mode change only: the mode it is kept in now. */
       from_runs_only?: boolean;
     }[];
+  };
+  /** Kind pull_request only: a pull request in a repository of the user, waiting for the founder, in one of three states. The answers: merge-ready is merged (decision approve) or sent back (reject, with a note and pictures); checks_failed and changes_requested are given to the agent to fix (approve) or sent back; skip (decision skip) leaves the pull request open and the proposal skipped. The proposal's `title` and `reason` carry the pull request's title and the agent's summary. Every text here is from GitHub or an agent: draw it as plain text. */
+  pull_request?: {
+    /** merge_ready: mergeable, checks passed. checks_failed: a check failed and the agent's fix tries are used up (`failure.tries` of `failure.max_tries`). changes_requested: a reviewer with write access asked for changes. An open set: draw a word you do not know as text and offer approve, reject and skip as for any proposal. */
+    state: "merge_ready" | "checks_failed" | "changes_requested";
+    /** The pull request's number in its repository. */
+    number: number;
+    /** The repository as owner/name. */
+    repo: string;
+    /** The branch the pull request merges. */
+    branch: string;
+    /** The pull request's page, to open in a browser. */
+    url: string;
+    /** The head commit it stands at (40 hex characters); a client shows its first 7. */
+    sha: string;
+    /** How many files it changes. */
+    files: number;
+    /** Lines it adds. */
+    additions: number;
+    /** Lines it removes. */
+    deletions: number;
+    /** The checks run on the head commit: how many passed of how many. */
+    checks: {
+      passed: number;
+      total: number;
+    };
+    /** checks_failed only: what kept failing. */
+    failure?: {
+      /** The failing check's name. */
+      check: string;
+      /** Why it fails, one line from its log. */
+      reason: string;
+      /** How many times the agent has tried to fix it. */
+      tries: number;
+      /** The most tries it gets (3). */
+      max_tries: number;
+    };
+    /** changes_requested only: the review asking for changes. Only a reviewer with write access to the repository is shown, so a stranger's comment never reaches the agent or this card. */
+    review?: {
+      /** The reviewer's GitHub login. */
+      by: string;
+      at: Timestamp;
+      /** Each comment of the review, in the order given. */
+      comments: {
+        text: string;
+        /** The file it is on; absent for a comment on the whole pull request. */
+        path?: string;
+        /** The line in that file; absent when it is not on a line. */
+        line?: number;
+      }[];
+    };
   };
   /** Kind hang only: what approving hangs in the workspace's office, by the agent, as an office.change hang op does. */
   hang?: {
@@ -666,8 +719,9 @@ export interface TeamMethods {
   } & ReadCursor };
   "proposal.decide": { params: {
   proposal: number;
-  decision: "approve" | "reject";
+  decision: "approve" | "reject" | "skip";
   note?: string;
+  images?: AttachmentId[];
   subject?: string;
   worktrees?: { [key: string]: "save" | "force" };
   hang_place?: HangPlace;
