@@ -1,6 +1,7 @@
 // Pull requests on tasks and branches, so a task's card and a branch's chip can be seen in each state.
 import type { TaskPR } from '@handline/contract';
 import type { FakeDaemon } from '#src/daemon.ts';
+import { PULL_ASK_SEEDS } from '#src/seeds-pull-asks.ts';
 
 const REPO = 'handline-dev/handline';
 
@@ -23,6 +24,7 @@ const pull = (number: number, over: Partial<TaskPR>): TaskPR => ({
 });
 
 export const PULL_SEEDS: Record<string, (d: FakeDaemon) => void> = {
+  ...PULL_ASK_SEEDS,
   /** The terminal pane task has an open pull request with two failed checks and changes asked for, whose merge closes it, and its
    * holder's branch shows it; the closed fixtures task has a merged one, on its holder's branch; the audit task names one this
    * daemon's gh cannot read. */

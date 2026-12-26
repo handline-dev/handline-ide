@@ -1,5 +1,6 @@
 // The fake daemon's requests: what the founder's unseen results count and task.request, which turns a message of theirs into one. A
 // test or a seed puts one in with `add`.
+import type { PullAsk } from '@handline/contract';
 import { Failure } from '#src/errors.ts';
 
 interface Host {
@@ -19,6 +20,8 @@ const METHODS = /^task\.request$/;
 
 export class FakeRequests {
   readonly rows: FakeRequest[] = [];
+  /** The pull request a task's Ready asks about, by task: RequestsViewRow.pull. */
+  readonly pulls = new Map<number, PullAsk>();
   private host: Host;
   private next = 9000;
 

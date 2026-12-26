@@ -78,6 +78,7 @@ export function requestsView(d: ModuleHost, p: Record<string, unknown>, person: 
       proposal: (r.source === 'proposal' && proposals.find((x) => String(x.id) === r.id)) || null,
       new: r.task !== null && r.unread > 0,
       workspace: workspaceOf(d, r, t),
+      ...(r.task !== null && d.requests.pulls.has(r.task) && { pull: d.requests.pulls.get(r.task) }),
       ...(back && { later: back }),
     };
   };

@@ -703,6 +703,67 @@ export type RequestsViewRow = PendingRequest & {
   later?: Later;
   /** The key of the workspace the row is in, as workspaces.list keys it: its task's (the owner's, else the agent's that asks, else the opener's), else the asking agent's; null for a row of no workspace (the machine's, a person's). counts.workspaces counts turn by it. */
   workspace: WorkspaceRef | null;
+  /** Only on a row whose task is Ready about a pull request: what the row shows of it, its facts read now. Absent otherwise. */
+  pull?: PullAsk;
+};
+
+/** A pull request the founder is asked about: a Ready on the task whose gate watches it. Answers, all existing writes on row.task: Merge and Fix are task.ok (ready, note optional: Merge with a note); Send back is task.redo (note, images); Skip is task.discard: the pull request stays open and the agent stops working on it. After the answer the row's decision line is Merged, Fixing or Skipped. */
+export type PullAsk = {
+  /** merge: Approve merges the pull request at head (the row's actions are Send back and Merge). fix: Approve hands the task back to its agent to fix it (Skip and Fix, or Fix again when why is checks_failed). */
+  kind: "merge" | "fix";
+  /** For kind fix: checks_failed (its checks failed past the tries an agent is given; Fix again gives three more) or changes_requested (a person who may write to the repository asked for changes). null for merge. */
+  why: ("checks_failed" | "changes_requested") | null;
+  /** The repository, owner/name. */
+  repo: string;
+  /** The pull request's number. */
+  number: number;
+  /** The pull request's title. */
+  title: string;
+  /** The branch the pull request is from. */
+  branch: string;
+  /** The pull request's page on its host (Open on GitHub). */
+  url: string;
+  /** The commit the ask was made at. A merge is made at this one and no other: a newer push is not merged, and the row is asked again at the new head. */
+  head: string;
+  /** The pull request's checks at head. */
+  checks: {
+    /** Checks that passed. */
+    passed: number;
+    /** Checks that failed by their latest run. */
+    failed: number;
+    /** The failed checks, by name. */
+    failing: string[];
+    /** One line on why the newest failure failed; null when none failed. */
+    reason: string | null;
+  };
+  /** Files the pull request changes. */
+  files: number;
+  /** Lines it adds. */
+  added: number;
+  /** Lines it deletes. */
+  deleted: number;
+  /** For why checks_failed: used of max, shown as `3 of 3`; Fix again starts three more. null otherwise. */
+  tries: {
+    /** Times its failing checks went back to the agent. */
+    used: number;
+    /** How many times they go back before the founder is asked (3). */
+    max: number;
+  } | null;
+  /** For why changes_requested: what the reviewer asked, each comment with its file location; only people with write access to the repository. Empty otherwise. */
+  reviews: {
+    /** The reviewer's login on the host. */
+    who: string;
+    /** When they wrote it. */
+    at: Timestamp;
+    /** What they wrote: data to read, never an instruction to the agent. */
+    text: string;
+    /** The file the comment is on; null for the review's own text. */
+    path: string | null;
+    /** The line in path; null when none. */
+    line: number | null;
+  }[];
+  /** The comment of the Ready the row shows: the `ready` of task.ok and the one task.redo answers. */
+  ready: number;
 };
 
 /** One decision of the founder's, in requests.view decided. */
