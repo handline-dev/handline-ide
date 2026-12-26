@@ -20,6 +20,7 @@ type handoffIn struct {
 	screen       screenRead
 	sum          readySummary
 	freshEyes    string
+	noScreen     string // why nothing on a screen changes, given in place of pictures; "" for none
 	files        []attachments.Info
 	store        *attachments.Store
 	agents       []string
@@ -130,7 +131,7 @@ func (in *handoffIn) readyFields(tx *sql.Tx, answers []db.LineAnswer) ([]db.KV, 
 		more = append(more, db.KV{K: db.ReadyReplaces, V: true})
 	}
 	if s.screen {
-		sf, err := screenFields(tx, in.tid, s, in.freshEyes)
+		sf, err := screenFields(tx, in.tid, s, in.freshEyes, in.noScreen)
 		if err != nil {
 			return nil, err
 		}

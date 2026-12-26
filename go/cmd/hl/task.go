@@ -346,7 +346,7 @@ func taskBegin(c *hlclient.Client, args []string) (int, bool) {
 }
 
 func taskHandoff(c *hlclient.Client, args []string) (int, bool) {
-	p, ok := parse(args, []string{"--file", "--attach", "--summary", "--before", "--why", "--now", "--answer", "--branch"}, nil, nil)
+	p, ok := parse(args, []string{"--file", "--attach", "--summary", "--before", "--why", "--now", "--answer", "--branch", "--no-screen"}, nil, nil)
 	if !ok || len(p.pos) < 2 || len(p.pos) > 3 {
 		return 0, false
 	}
@@ -396,6 +396,9 @@ func taskHandoff(c *hlclient.Client, args []string) (int, bool) {
 		if v, given := p.opt("--" + k); given {
 			params[k] = v
 		}
+	}
+	if v, given := p.opt("--no-screen"); given {
+		params["no_screen"] = v
 	}
 	return said(c.Write("task.handoff", params)), true
 }

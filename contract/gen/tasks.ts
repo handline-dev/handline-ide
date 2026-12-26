@@ -223,6 +223,8 @@ export type TaskDetail = Task & {
       request?: string;
       /** The answer of the fresh-eyes subagent run the newest Ready of a screen change came with; absent when none. */
       fresh_eyes?: string;
+      /** The line the newest Ready of a screen change gave in place of pictures, why nothing on a screen changes; absent when none. */
+      no_screen?: string;
       /** What changes for the founder, as the agent's finish to the land_by agent told it (task.handoff summary, before, why and now) on the newest Ready; absent when that Ready had none. */
       summary?: {
         /** What changes for the founder, in a line, in their language. */
@@ -341,6 +343,8 @@ export type TaskDetail = Task & {
     request?: string;
     /** The answer of the fresh-eyes subagent run the newest Ready of a screen change came with; absent when none. */
     fresh_eyes?: string;
+    /** The line the newest Ready of a screen change gave in place of pictures, why nothing on a screen changes; absent when none. */
+    no_screen?: string;
     /** What changes for the founder, as the agent's finish to the land_by agent told it (task.handoff summary, before, why and now) on the newest Ready; absent when that Ready had none. */
     summary?: {
       /** What changes for the founder, in a line, in their language. */
@@ -1098,6 +1102,8 @@ export interface TasksMethods {
   why?: string;
   /** With summary: how it is now, one line. */
   now?: string;
+  /** A finish handed to the land_by agent whose change counts as screen work but draws nothing: one line saying why nothing on a screen changes, in place of the before and after pictures. It is never an automatic approval: the Ready goes to the founder with the line. Refused with pictures attached, and with a line break. */
+  no_screen?: string;
   /** The done lines of its parent it answers (`--answer N=test:<name>` or `--answer N=picture:<file>`), only on a handoff to the land_by agent. Each line must be one it covers; a test one in a test file of its change (the branch the finish reads, as on branch) that the change adds or whose body it changes; a picture one of files. Else refused with why. Kept on the finish's event. */
   answers?: AnswerGiven[];
   request_id: RequestId;

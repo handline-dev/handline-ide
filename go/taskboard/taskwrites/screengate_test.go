@@ -433,6 +433,35 @@ func TestAScreenFinishNeedsTwoPictures(t *testing.T) {
 	}
 }
 
+// A finish of screen work that draws nothing says so with no_screen in place of pictures: it is never an automatic approval, the Ready
+// keeps the line, and the line with pictures is refused.
+func TestAScreenFinishThatDrawsNothingGivesItsReasonInPlaceOfPictures(t *testing.T) {
+	e := newScreenEnv(t)
+	e.task(1)
+	e.edit("apps/web/src/a.tsx", 0, 2, "badge")
+	e.commit(1)
+	handoff := func(extra string) map[string]any {
+		return e.as(e.worker, "task.handoff", fmt.Sprintf(`"task":1,"to":%q,"note":"built it",%s`, e.lander, extra))
+	}
+	if got := errText(handoff("")); !strings.Contains(got, "screen work needs a before and an after picture") || !strings.Contains(got, "--no-screen") {
+		t.Fatalf("neither pictures nor the line: %q", got)
+	}
+	if got := errText(handoff(`"no_screen":"a\nb",`)); !strings.Contains(got, "no_screen is one line") {
+		t.Fatalf("a line break: %q", got)
+	}
+	e.eyesRun(e.worker, 200, "before.png", "after.png")
+	if got := errText(handoff(`"no_screen":"the update compare draws nothing",` + e.pictures())); !strings.Contains(got, "give the pictures or the line, not both") {
+		t.Fatalf("the line with pictures: %q", got)
+	}
+	if got := errText(handoff(`"no_screen":"the update compare draws nothing",`)); got != "" {
+		t.Fatal(got)
+	}
+	r := e.review(1)
+	if !r.Ready || r.OK || r.Auto || r.NoScreen != "the update compare draws nothing" {
+		t.Fatalf("Ready for the founder with the line, no automatic approval: %+v", r)
+	}
+}
+
 // A fresh-eyes record is the agent's own run of the subagent, after the task was delivered, over every picture the finish attaches: another
 // picture, an earlier run, another agent's run, or no run is none.
 func TestAFreshEyesRecordIsTheAgentsOwnRunOverTheAttachedPictures(t *testing.T) {

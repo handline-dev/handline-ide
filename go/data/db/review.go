@@ -53,6 +53,8 @@ type Review struct {
 	OwnerTip string
 	// Request and FreshEyes are what the newest Ready of a screen change kept: the founder's words of the request and the fresh-eyes answer.
 	Request, FreshEyes string
+	// NoScreen is the line a finish of screen work gave in place of pictures, why nothing on a screen changes; "" when it gave none.
+	NoScreen string
 	// Delivery is what the land_by agent is told of the change the newest Ready was made for, after its result.
 	Delivery string
 	// Summary, Before, Why and Now are what changes for the founder as the newest Ready's finish told it, "" when it told none; Why is
@@ -103,7 +105,7 @@ func TaskReview(q Q, tid int64) (*Review, error) {
 	last := ready[len(ready)-1]
 	r := &Review{LandBy: payloadStr(last.payload, "land_by"), Comment: payloadNum(last.payload, "comment"), At: last.at, By: last.agent,
 		Content: payloadStr(last.payload, "content"), Tip: payloadStr(last.payload, "tip"),
-		Request: payloadStr(last.payload, "request"), FreshEyes: payloadStr(last.payload, "fresh_eyes"),
+		Request: payloadStr(last.payload, "request"), FreshEyes: payloadStr(last.payload, "fresh_eyes"), NoScreen: payloadStr(last.payload, "no_screen"),
 		Delivery: payloadStr(last.payload, "delivery"), Summary: payloadStr(last.payload, readySummary),
 		Before: payloadStr(last.payload, readyBefore), Why: payloadStr(last.payload, readyWhy), Now: payloadStr(last.payload, readyNow)}
 	if kind := payloadStr(last.payload, readyPullKind); kind != "" {

@@ -986,6 +986,10 @@
                  "type": "string",
                  "description": "The answer of the fresh-eyes subagent run the newest Ready of a screen change came with; absent when none."
                 },
+                "no_screen": {
+                 "type": "string",
+                 "description": "The line the newest Ready of a screen change gave in place of pictures, why nothing on a screen changes; absent when none."
+                },
                 "summary": {
                  "type": "object",
                  "properties": {
@@ -1347,6 +1351,10 @@
            "fresh_eyes": {
             "type": "string",
             "description": "The answer of the fresh-eyes subagent run the newest Ready of a screen change came with; absent when none."
+           },
+           "no_screen": {
+            "type": "string",
+            "description": "The line the newest Ready of a screen change gave in place of pictures, why nothing on a screen changes; absent when none."
            },
            "summary": {
             "type": "object",
@@ -4475,6 +4483,14 @@
      "schema": {
       "type": "string",
       "description": "With summary: how it is now, one line."
+     }
+    },
+    {
+     "name": "no_screen",
+     "required": false,
+     "schema": {
+      "type": "string",
+      "description": "A finish handed to the land_by agent whose change counts as screen work but draws nothing: one line saying why nothing on a screen changes, in place of the before and after pictures. It is never an automatic approval: the Ready goes to the founder with the line. Refused with pictures attached, and with a line break."
      }
     },
     {

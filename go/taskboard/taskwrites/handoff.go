@@ -104,6 +104,14 @@ func handoffMethod(home string, tell Teller) func(*rpc.Conn, map[string]any) (an
 		if err != nil {
 			return nil, err
 		}
+		noScreen, err := optText(p, "no_screen")
+		if err != nil {
+			return nil, err
+		}
+		noScreen = strings.TrimSpace(textsafe.Text(noScreen))
+		if strings.ContainsAny(noScreen, "\r\n") {
+			return nil, rpc.BadParam("no_screen is one line", "no_screen")
+		}
 		given, err := answersParam(p)
 		if err != nil {
 			return nil, err
@@ -137,7 +145,7 @@ func handoffMethod(home string, tell Teller) func(*rpc.Conn, map[string]any) (an
 		for i, f := range files {
 			attached[i] = finishFile{path: paths[i], name: f.Name, attachment: f.ID}
 		}
-		in := &handoffIn{home: home, tell: tell, tid: tid, me: me, to: to, said: said, screen: screen, sum: sum, files: files,
+		in := &handoffIn{home: home, tell: tell, tid: tid, me: me, to: to, said: said, screen: screen, noScreen: noScreen, sum: sum, files: files,
 			store: store, agents: agents}
 		var hold *laterHold
 		letGo := false
@@ -162,7 +170,7 @@ func handoffMethod(home string, tell Teller) func(*rpc.Conn, map[string]any) (an
 			if err != nil {
 				return nil, err
 			}
-			if err := picturesRefusal(tx, tid, to, screen, files); err != nil {
+			if err := picturesRefusal(tx, tid, to, screen, files, noScreen); err != nil {
 				return nil, err
 			}
 			in.out.gate = g

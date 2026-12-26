@@ -11,6 +11,7 @@ import (
 	"github.com/handline/handline/go/kit/addr"
 	"github.com/handline/handline/go/kit/gitrun"
 	"github.com/handline/handline/go/kit/paths"
+	"github.com/handline/handline/go/protocol/rpc"
 	"github.com/handline/handline/go/taskboard/attachments"
 	"github.com/handline/handline/go/taskboard/landok"
 )
@@ -202,9 +203,18 @@ func freshAnswer(q db.Q, store *attachments.Store, agent string, tid int64, file
 }
 
 // picturesRefusal is the refusal of a finish of screen work to the land_by agent that attaches fewer than two pictures, nil otherwise.
-func picturesRefusal(q db.Q, tid int64, to string, s screenRead, files []attachments.Info) error {
+func picturesRefusal(q db.Q, tid int64, to string, s screenRead, files []attachments.Info, noScreen string) error {
+	if noScreen != "" {
+		switch {
+		case !goesToLandBy(q, tid, to):
+			return rpc.BadParam("no_screen goes with a finish: the handoff to the land_by agent", "no_screen")
+		case imageCount(files) > 0:
+			return refusal("--no-screen says nothing on a screen changes, so it goes without pictures: give the pictures or the line, not both")
+		}
+		return nil
+	}
 	if s.screen && goesToLandBy(q, tid, to) && imageCount(files) < 2 {
-		return refusal("screen work needs a before and an after picture of the whole screen (--attach before.png --attach after.png)")
+		return refusal("screen work needs a before and an after picture of the whole screen (--attach before.png --attach after.png), or --no-screen \"<why nothing on a screen changes>\" when the change draws nothing")
 	}
 	return nil
 }
@@ -230,13 +240,13 @@ func changeFields(content, tip string) []db.KV {
 
 // screenFields are what a screen finish's Ready keeps: the record it came with, the founder's words of its request, and how it stood as a
 // fix.
-func screenFields(tx *sql.Tx, tid int64, s screenRead, freshEyes string) ([]db.KV, error) {
+func screenFields(tx *sql.Tx, tid int64, s screenRead, freshEyes, noScreen string) ([]db.KV, error) {
 	words, err := db.RequestWords(tx, tid)
 	if err != nil {
 		return nil, err
 	}
 	out := []db.KV{{K: "screen", V: true}, {K: "fix", V: s.fix}, {K: "lines", V: s.lines}}
-	for _, f := range [][2]string{{"not_fix", s.why}, {"fresh_eyes", strings.TrimSpace(freshEyes)}, {"request", words}, {"over", s.okTip}} {
+	for _, f := range [][2]string{{"not_fix", s.why}, {"fresh_eyes", strings.TrimSpace(freshEyes)}, {"no_screen", noScreen}, {"request", words}, {"over", s.okTip}} {
 		if f[1] != "" {
 			out = append(out, db.KV{K: f[0], V: f[1]})
 		}
