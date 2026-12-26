@@ -25,7 +25,7 @@ export function runParams(p: Record<string, unknown>): RunParams | undefined {
   return { command, block };
 }
 
-function exitOf(command: string): number | undefined {
+export function exitOf(command: string): number | undefined {
   const c = command.trim();
   if (c === 'true') return 0;
   if (c === 'false') return 1;
@@ -90,11 +90,14 @@ export function stopRun(chat: FakeChat, terminal: string): void {
 export const isCommand = (body: unknown): body is string =>
   typeof body === 'string' && body.trim().startsWith('!') && !/^!\[[^\]\n]*\]\(/.test(body.trim());
 
-/** The rows a fake `!` command prints, one per tick, before it ends with exit 0. */
-const COMMAND_ROWS = (command: string) => [`$ ${command}`, 'step 1 of 3', 'step 2 of 3', 'step 3 of 3', 'ok'];
+/** The rows a fake `!` command prints, one per tick, before it ends: with exit 0, or with the exit code of `false` or `exit N`, after an error line. */
+const COMMAND_ROWS = (command: string, exit: number) =>
+  exit === 0
+    ? [`$ ${command}`, 'step 1 of 3', 'step 2 of 3', 'step 3 of 3', 'ok']
+    : [`$ ${command}`, 'step 1 of 3', `error: ${command} failed`, `exit ${exit}`];
 
 /** A person's `!` message (chat.send): kept, never delivered, its command run at once in a window of its own beside the agent that prints
- * a few rows over the next ticks, then ends with exit 0 and keeps them as the run's output. */
+ * a few rows over the next ticks, then ends (exit 0, or the code `false` / `exit N` names) and keeps them as the run's output. */
 export function sendCommand({
   chat,
   script,
@@ -131,11 +134,12 @@ export function sendCommand({
   const run: CommandRun = { block: `${request}:1000`, terminal, started_at: now(), state: 'running' };
   window.run = windowRun(run);
   chat.change(m, { runs: [run] });
-  const rows = COMMAND_ROWS(command);
+  const exit = exitOf(command) ?? 0;
+  const rows = COMMAND_ROWS(command, exit);
   for (const r of rows) chat.later(() => script.write(window, r));
   chat.later(() => {
     if (m.runs?.[0]?.state !== 'running') return; // its window was closed first
-    const done: CommandRun = { ...run, state: 'done', exit: 0, seconds: rows.length, output: rows.join('\n') };
+    const done: CommandRun = { ...run, state: exit === 0 ? 'done' : 'failed', exit, seconds: rows.length, output: rows.join('\n') };
     chat.change(m, { runs: [done] });
     script.setRun(window, windowRun(done));
   });

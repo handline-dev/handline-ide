@@ -8,6 +8,7 @@ import { newSession } from '#src/session.ts';
 import { STEP_SEEDS } from '#src/seeds-steps.ts';
 import { SEAT_SEEDS } from '#src/seeds-seats.ts';
 import { answeredCaptures } from '#src/seeds-captures.ts';
+import { CARD_SEEDS } from '#src/seeds-chat-cards.ts';
 import { MACOS_SEEDS } from '#src/seeds-macos.ts';
 import { TAKEOVER_SEEDS } from '#src/seeds-takeover.ts';
 import { OWNER } from '#src/names.ts';
@@ -75,6 +76,7 @@ export const CHAT_SEEDS: Record<string, Seed> = {
   ...STEP_SEEDS,
   ...SEAT_SEEDS,
   ...MACOS_SEEDS,
+  ...CARD_SEEDS,
   ...TAKEOVER_SEEDS,
   /** handline.architect works with two tasks beside its own, done by its seats a7 (T9460, running) and a8 (T9458, done). */
   alongside: (d) => alongside(d, { waiting: false }),

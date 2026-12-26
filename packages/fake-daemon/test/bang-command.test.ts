@@ -30,3 +30,15 @@ test('a ! message with a task is that task, and one that names an image is refus
     (e: RpcError) => e.data?.field === 'attachments',
   );
 });
+
+test('a ! command that is `false` or `exit N` ends failed with that exit code and its output', async () => {
+  const { daemon, client } = setup();
+  await client.start();
+  const agent = [...daemon.sessions.keys()][0];
+  const sent = await client.call('chat.send', { agent, body: '!exit 2', request_id: 'f1' });
+  daemon.settle();
+  const ended = (await client.call('chat.page', { agent })).messages.find((m) => m.id === sent.request)?.runs?.[0];
+  assert.equal(ended?.state, 'failed');
+  assert.equal(ended?.exit, 2);
+  assert.match(ended?.output ?? '', /error: exit 2 failed/);
+});
