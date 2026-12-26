@@ -16,6 +16,7 @@ import {
   useProposals,
   useRequests,
   useWrite,
+  grantOf,
 } from '@handline/app-data';
 import { useNow } from '@handline/app-react';
 import type { RequestsViewRow } from '@handline/client';
@@ -99,6 +100,7 @@ function Body(a: { kind: string; members: RequestsViewRow[]; opened: ReadonlySet
             proposal: Number(id),
             decision,
             ...(decision === 'approve' ? { subject: subjects ? subjects.get(id) : subjectOf(p) } : {}),
+            ...(decision === 'approve' ? grantOf(p.proposal) : {}),
             ...(note && { note }),
           });
           out.set(id, { ok: true });

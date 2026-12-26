@@ -122,6 +122,8 @@ type requestRow struct {
 type proposalRead struct {
 	ID   int64  `json:"id"`
 	Kind string `json:"kind"`
+	// Sandbox is set on a sandbox ask, whose approve must name a grant.
+	Sandbox *struct{} `json:"sandbox"`
 }
 
 type promptRead struct {
@@ -159,7 +161,11 @@ func answerOf(row requestRow, subject string, allow bool, prompts func(agent str
 		if !allow {
 			return "proposal.decide", map[string]any{"proposal": row.Proposal.ID, "decision": "reject"}, nil
 		}
-		return "proposal.decide", map[string]any{"proposal": row.Proposal.ID, "decision": "approve", "subject": subject}, nil
+		approve := map[string]any{"proposal": row.Proposal.ID, "decision": "approve", "subject": subject}
+		if row.Proposal.Sandbox != nil {
+			approve["grant"] = "once" // the narrow one; Always allow is chosen on the card
+		}
+		return "proposal.decide", approve, nil
 	case "prompt":
 		if row.Agent == nil {
 			return "", nil, errGone

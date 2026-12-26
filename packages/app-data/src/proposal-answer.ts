@@ -85,7 +85,7 @@ export function useProposalAnswer(id: number, shownKind?: Proposal['kind'], opts
       await decide.mutateAsync({
         proposal: id,
         decision,
-        ...(allow && listed ? { subject } : {}),
+        ...(allow && listed ? { subject, ...grantOf(listed) } : {}),
         ...(allow && Object.keys(worktrees).length ? { worktrees } : {}),
         ...(allow && place ? { hang_place: place } : {}),
         ...(note && { note }),
@@ -115,3 +115,6 @@ export function useProposalAnswer(id: number, shownKind?: Proposal['kind'], opts
     keptNote: (decision: Decision) => notes.get(keyOf(decision)),
   };
 }
+
+/** What an Allow of `p` adds so the daemon takes it: a sandbox ask is refused without a grant. Allow alone is the narrow one, once. */
+export const grantOf = (p: { sandbox?: unknown } | null | undefined): { grant?: 'once' } => (p?.sandbox ? { grant: 'once' } : {});

@@ -129,3 +129,11 @@ func TestPreferencesProposalTakesNoAnswerFromANotice(t *testing.T) {
 		}
 	}
 }
+
+func TestAnswerOfSandboxAskNamesGrant(t *testing.T) {
+	row := requestRow{Source: "proposal", ID: "9", Proposal: &proposalRead{ID: 9, Kind: "sandbox", Sandbox: &struct{}{}}}
+	_, params, err := answerOf(row, "s", allow, nil)
+	if err != nil || params["grant"] != "once" {
+		t.Fatalf("params = %v, err = %v; want grant once", params, err)
+	}
+}
