@@ -5,8 +5,8 @@
 # one is always later code. The older v0.1.N tags parse as minor 1 (tools/release_version.py). Canary and Nightly are pre-releases, the oldest
 # pruned past KEEP_CANARY and KEEP_NIGHTLY; Stable is marked Latest and kept.
 #   a push to main (not one that changes only the iPhone app, the site, docs, root notes, tests or Python dev tools) builds: the Nightly when the last one is 20 hours old, else the Canary, and not when the channel's last build already has that commit (a manual
-#   run always builds the channel and commit it names; GitHub's own cron never ran in this repository). A Canary younger than CANARY_GAP_SECONDS makes the
-#   push wait out the gap, then build the newest main. One run goes per channel and one waits, a newer push replacing the one waiting.
+#   run always builds the channel and commit it names; GitHub's own cron never ran in this repository). One run goes per channel and one waits behind it, a newer
+#   push replacing the one waiting, so pushes during a build are batched into the next Canary without any run sleeping.
 #   stable  the newest Nightly's commit built again under the next N. Only a Stable waits for the founder's approval (the stable-approval environment);
 #           the signing secrets are in mac-signing, which asks nobody. A push that cuts a Nightly starts one when the newest Stable is STABLE_EVERY_DAYS
 #           old or more and no open issue carries the label release-hold; it is cut from the Nightly before that one, which Macs have run for a day. Its
@@ -54,7 +54,6 @@ concurrency:
 
 env:
   KEEP_CANARY: 20
-  CANARY_GAP_SECONDS: 3600
   KEEP_NIGHTLY: 30
   STABLE_EVERY_DAYS: 7
 
@@ -102,16 +101,6 @@ jobs:
             last="$(newest nightly | cut -d' ' -f2)"
             if [ -z "$last" ] || [ $(( $(date +%s) - $(date -d "$last" +%s) )) -ge 72000 ]; then channel=nightly; else channel=canary; fi
             ref="$GITHUB_SHA"
-            if [ "$channel" = canary ]; then
-              last="$(newest canary | cut -d' ' -f2)"
-              wait=0
-              [ -z "$last" ] || wait=$(( $(date -d "$last" +%s) + CANARY_GAP_SECONDS - $(date +%s) ))
-              if [ "$wait" -gt 0 ]; then
-                echo "the last Canary is under $CANARY_GAP_SECONDS seconds old: waiting $wait seconds, then building the newest main"
-                sleep "$wait"
-                ref="$(gh api "repos/$R/commits/main" -q .sha)"
-              fi
-            fi
           else
             channel="$BUILD_CHANNEL"
             ref="$BUILD_REF"

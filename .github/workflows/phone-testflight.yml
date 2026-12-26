@@ -5,6 +5,7 @@ on:
     branches: [main]
   workflow_dispatch:
 
+# One run builds and one waits behind it, a newer push replacing the one waiting: pushes during an upload are batched into the next one.
 concurrency:
   group: phone-testflight-${{ github.ref }}
   cancel-in-progress: false
@@ -13,14 +14,11 @@ permissions:
   contents: read
   deployments: read
 
-env:
-  TESTFLIGHT_GAP_SECONDS: 3600
-
 jobs:
   plan:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    timeout-minutes: 75
+    timeout-minutes: 15
     outputs:
       changed: ${{ steps.plan.outputs.changed }}
       ref: ${{ steps.plan.outputs.ref }}
@@ -36,27 +34,15 @@ jobs:
           go-version-file: go/go.mod
           cache-dependency-path: go/go.sum
       - id: plan
-        name: Check what the phone uses and batch changes since the last upload
+        name: Check what the phone uses since the last upload
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           baseline="$(bash tools/testflight-plan.sh last-upload)"
-          IFS=$'\t' read -r previous accepted <<< "$baseline"
-          newest_main() {
-            git fetch --no-tags origin main
-            git checkout --detach FETCH_HEAD
-          }
-          newest_main
+          IFS=$'\t' read -r previous _ <<< "$baseline"
+          git fetch --no-tags origin main
+          git checkout --detach FETCH_HEAD
           changed="$(bash tools/testflight-plan.sh has-changes "$previous")"
-          if [ "$changed" = true ] && [ -n "$accepted" ]; then
-            wait=$(( $(date -d "$accepted" +%s) + TESTFLIGHT_GAP_SECONDS - $(date +%s) ))
-            if [ "$wait" -gt 0 ]; then
-              echo "Waiting $wait seconds before selecting the newest main commit"
-              sleep "$wait"
-              newest_main
-              changed="$(bash tools/testflight-plan.sh has-changes "$previous")"
-            fi
-          fi
           if [ "$changed" = false ]; then echo "No changes to the phone app since the last upload"; fi
           { echo "changed=$changed"; echo "ref=$(git rev-parse HEAD)"; echo "baseline=$baseline"; } >> "$GITHUB_OUTPUT"
 
