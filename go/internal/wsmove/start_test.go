@@ -150,12 +150,14 @@ func TestTheSweepAsksEveryMachineToReapWhatMovesLeftNotOfteningThanTheIdleTime(t
 		t.Fatal("reaped again within the idle time")
 	}
 	// What a running move names is left alone.
+	// The clock moves before the move starts, not under it: the move's wait for its agents reads the same clock, and an hour passing
+	// under it would end it as timed out, with nothing running to leave alone.
 	r.sessions["a1"].busy = 1 << 30
+	now = now.Add(time.Hour)
 	_, ended, err := r.m.Start("shop", "r1", "")
 	if err != nil {
 		t.Fatal(err)
 	}
-	now = now.Add(time.Hour)
 	r.air.reaped = nil
 	_ = r.m.Sweep()
 	if dirs := r.air.reaped; len(dirs) != 1 || dirs[0] != "/b" {
