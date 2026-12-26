@@ -66,6 +66,8 @@ export function taskCall({
         const t = tasks.get(p, { agent });
         return agent ? { ...t, unread: 0, first_unread: null } : t;
       }
+      case 'settled.get':
+        return { settled: false, settled_since: null }; // an agent is always busy in the fake, so a held notice waits for its slot
       case 'lessons.list':
         return tasks.lessonsOf(typeof p.agent === 'string' && p.agent ? p.agent : person, p.owner_rules === true);
       case 'lesson.remove':

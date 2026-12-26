@@ -101,6 +101,22 @@ export function shownAt(s: NoticeSettings, tz: string, ms: number): number {
   return quietAt(s, m * MINUTE, tz) ? ms : m * MINUTE;
 }
 
+/** `shownAt` for a Mac that also shows what it holds once every agent has stopped: `calm` is the instant they had been still long enough
+ * (null for not yet), and a notice that opens before it is shown then, not at its slot, unless that time is quiet, when it waits for the
+ * quiet time to end as ever. A Mac that shows notices right away is unchanged. */
+export function shownAtCalm(s: NoticeSettings, tz: string, when: { opened: number; calm: number | null }): number {
+  const { opened: ms, calm } = when;
+  const shown = shownAt(s, tz, ms);
+  if (calm === null || s.notice_every === 0) return shown;
+  let at = Math.max(ms, calm);
+  if (quietAt(s, at, tz)) {
+    let m = Math.floor(at / MINUTE) + 1;
+    for (let i = 0; i < LOOK_MINUTES && quietAt(s, m * MINUTE, tz); i++) m++;
+    at = m * MINUTE;
+  }
+  return Math.min(at, shown);
+}
+
 const LABEL: Record<NoticeKind, string> = { allow: 'Allow', decide: 'Decide', review: 'Review', by_hand: 'By hand', done: 'Done' };
 
 /** The one notice that stands for everything held: "3 waiting", "2 Decide · 1 Done". */

@@ -185,6 +185,7 @@ const SERVED = new Set([
   'task.seen',
   'warning.dismiss',
   'lessons.list',
+  'settled.get',
   'lesson.remove',
   'access.list',
   'access.rule_remove',

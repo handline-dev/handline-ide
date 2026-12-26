@@ -1,5 +1,5 @@
 // The notices this Mac holds for its next batch (notices/schedule.ts says when): one timer to the earliest, one notice for the batch.
-import { allowedKinds, batchText, shownAt, type NoticeKind, type NoticeSettings } from '#src/notices/schedule.ts';
+import { allowedKinds, batchText, shownAt, shownAtCalm, type NoticeKind, type NoticeSettings } from '#src/notices/schedule.ts';
 
 /** What the hold needs of time; Electron's timers and the system clock outside the tests. */
 export interface HoldClock {
@@ -30,6 +30,8 @@ const LONGEST = 2 ** 30;
 interface Held {
   kind: NoticeKind;
   at: number;
+  /** The daemon the notice came from, whose stillness releases it early. */
+  board: string;
 }
 
 export class NoticeHold {
@@ -39,6 +41,7 @@ export class NoticeHold {
   private release: (batch: Batch) => void;
   private changed: () => void;
   private dropped: (ids: string[]) => void;
+  private calmOf: (boards: string[]) => number | null;
   private held = new Map<string, Held>();
   private cancel: (() => void) | null = null;
   constructor(o: {
@@ -51,6 +54,8 @@ export class NoticeHold {
     changed?: () => void;
     /** These held notices are not to be shown any more (the level no longer lets their kind through). */
     dropped?: (ids: string[]) => void;
+    /** When every one of these daemons had been still for long enough, in epoch milliseconds; null while one of them is not. */
+    calm?: (boards: string[]) => number | null;
   }) {
     this.settings = o.settings;
     this.tz = o.tz ?? (() => Intl.DateTimeFormat().resolvedOptions().timeZone);
@@ -58,10 +63,11 @@ export class NoticeHold {
     this.release = o.release;
     this.changed = o.changed ?? (() => undefined);
     this.dropped = o.dropped ?? (() => undefined);
+    this.calmOf = o.calm ?? (() => null);
   }
 
   /** What to do with a notice of `kind` that opens now: `drop` (the level lets none of its kind through), `now`, or `held` for the batch. */
-  admit(id: string, kind: NoticeKind | null): 'drop' | 'now' | 'held' {
+  admit(id: string, kind: NoticeKind | null, board = 'own'): 'drop' | 'now' | 'held' {
     this.held.delete(id);
     const s = this.settings();
     if (kind === null) return 'now';
@@ -74,7 +80,7 @@ export class NoticeHold {
       this.arm();
       return 'now';
     }
-    this.held.set(id, { kind, at: now });
+    this.held.set(id, { kind, at: now, board });
     this.arm();
     return 'held';
   }
@@ -107,8 +113,12 @@ export class NoticeHold {
     this.held.clear();
   }
 
+  /** When the batch is due for this notice: its slot, or the moment every daemon with a notice held has been still, whichever is first. */
   private dueOf(h: Held): number {
-    return shownAt(this.settings(), this.tz(), h.at);
+    return shownAtCalm(this.settings(), this.tz(), {
+      opened: h.at,
+      calm: this.calmOf([...new Set([...this.held.values()].map((x) => x.board))]),
+    });
   }
 
   /** Goes out with what is due, then waits for the earliest of the rest. */

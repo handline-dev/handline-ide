@@ -11,6 +11,10 @@ function turnOf(e: Event): number | null {
   return typeof n === 'number' ? n : null;
 }
 
+/** The daemon holds "every agent has stopped" back this long after they went still (settled.get), and says so only then; the instant the
+ * Mac may release a batch is the stillness's start plus it. */
+const SETTLED_AFTER_MS = 2 * 60_000;
+
 /** The part of the client the desk uses. */
 export type Feed = Pick<DaemonClient, 'onEvent' | 'onGap' | 'onState' | 'subscribe' | 'call' | 'state'>;
 
@@ -45,6 +49,10 @@ export class Desk {
   private told = new WeakMap<Feed, number>();
   /** The newest refresh: an older one that answers later sets no badge. */
   private asked = 0;
+  /** Each daemon's last answer to "has every agent stopped", by board: the instant they had been still long enough, in epoch milliseconds. */
+  private calm = new Map<string, number>();
+  /** How many times each board's daemon has said it: a read sent before one of them is older than it and is not taken. */
+  private said = new Map<string, number>();
   /** What this Mac says about its notices; none: every notice is shown at once. */
   private hold: NoticeHold | null = null;
   constructor(client: Feed, ports: Ports, masters: () => Feed[] = () => []) {
@@ -57,9 +65,41 @@ export class Desk {
   holdNotices(notices: { settings: () => NoticeSettings; changed?: () => void; clock?: HoldClock; tz?: () => string }): void {
     this.hold = new NoticeHold({
       ...notices,
+      calm: (boards) => this.calmOf(boards),
       release: (b) => this.releaseBatch(b),
       dropped: (ids) => ids.forEach((id) => this.shown.delete(id)),
     });
+  }
+
+  /** When every one of these boards' daemons had been still long enough; null while one is busy, not heard from, or too old to say. */
+  private calmOf(boards: string[]): number | null {
+    let at = 0;
+    for (const b of boards) {
+      const c = this.calm.get(b);
+      if (c === undefined) return null;
+      at = Math.max(at, c);
+    }
+    return boards.length > 0 ? at : null;
+  }
+
+  /** A daemon's answer to settled.get, or its for_you.settled event: what is held is placed again, for it may go out now or wait again. */
+  private settledBy(board: string, d: { settled?: unknown; settled_since?: unknown } | null): void {
+    const since = d?.settled === true && typeof d.settled_since === 'number' ? d.settled_since : null;
+    if (since === null) this.calm.delete(board);
+    else this.calm.set(board, since * 1000 + SETTLED_AFTER_MS);
+    this.said.set(board, (this.said.get(board) ?? 0) + 1);
+    this.hold?.rearm();
+  }
+
+  private async readSettled(f: Feed, board: string): Promise<void> {
+    if (!this.hold || f.state !== 'open') return; // nothing is held for a batch, so nothing waits on it
+    const told = this.said.get(board);
+    try {
+      const answer = await f.call('settled.get', {});
+      if (told === this.said.get(board)) this.settledBy(board, answer);
+    } catch {
+      this.calm.delete(board); // a daemon that does not know settled.get: its notices keep their slots
+    }
   }
 
   /** The notice settings changed, or the Mac woke: what is held waits for its new time. */
@@ -84,6 +124,7 @@ export class Desk {
     if (!this.off.length) this.listen();
     await this.client.subscribe(['for_you']);
     await this.refresh();
+    await this.readSettled(this.client, 'own');
   }
 
   private listen(): void {
@@ -92,15 +133,21 @@ export class Desk {
         if (e.topic === 'for_you') this.heardFor(e, 'own', this.client);
       }),
     );
-    this.off.push(...this.counted(this.client));
+    this.off.push(...this.counted(this.client, 'own'));
   }
 
   /** A daemon's count is read again on its for_you events, and on a reconnect or a dropped history, which can change it unseen. */
-  private counted(f: Feed): (() => void)[] {
+  private counted(f: Feed, board: string): (() => void)[] {
     return [
-      f.onGap(() => void this.refresh()),
+      f.onGap(() => {
+        void this.refresh();
+        void this.readSettled(f, board);
+      }),
       f.onState((s) => {
-        if (s === 'open') void this.refresh();
+        if (s === 'open') {
+          void this.refresh();
+          void this.readSettled(f, board);
+        } else this.settledBy(board, null);
       }),
     ];
   }
@@ -116,9 +163,10 @@ export class Desk {
         m.onEvent((e) => {
           if (e.topic === 'for_you') this.heardFor(e, board, m);
         }),
-        ...this.counted(m),
+        ...this.counted(m, board),
       );
       void m.subscribe(['for_you']).catch(() => undefined); // the client subscribes it again on each reconnect
+      void this.readSettled(m, board);
     }
     void this.refresh();
   }
@@ -166,6 +214,10 @@ export class Desk {
 
   /** `board` keys the notice ids; a master's notice opens only the window, since its numbers would open this Mac's items. */
   private heardFor(e: Event, board: string, f: Feed): void {
+    if (e.type === 'for_you.settled') {
+      this.settledBy(board, e.data);
+      return;
+    }
     if (e.type !== 'for_you.notice') {
       const n = turnOf(e);
       if (n === null) void this.refresh();
@@ -181,7 +233,7 @@ export class Desk {
     const n: Notice = { ...got, id: `${board}|${got.id}`, target: board === 'own' ? got.target : null };
     const says = `${n.title}\n${n.body}`;
     if (this.shown.get(n.id) === says || this.ports.front()) return;
-    const verdict = this.hold?.admit(n.id, n.kind) ?? 'now';
+    const verdict = this.hold?.admit(n.id, n.kind, board) ?? 'now';
     if (verdict === 'drop') return;
     this.shown.set(n.id, says);
     if (verdict === 'held') return;

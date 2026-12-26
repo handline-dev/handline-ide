@@ -53,7 +53,7 @@
     {"name": "a calm that comes after the slot changes nothing", "settings": {"every": 45}, "tz": "UTC", "t": "2026-12-26T12:10:00Z", "calm": "2026-12-26T12:50:00Z", "want_shown_at": "2026-12-26T12:45:00Z"},
     {"name": "no calm yet: the slot", "settings": {"every": 45}, "tz": "UTC", "t": "2026-12-26T12:10:00Z", "want_shown_at": "2026-12-26T12:45:00Z"},
     {"name": "quiet hours win over a calm", "settings": {"every": 45, "quiet_hours": {"on": true, "from": "22:00", "to": "08:00"}}, "tz": "UTC", "t": "2026-12-26T22:10:00Z", "calm": "2026-12-26T22:20:00Z", "want_shown_at": "2026-12-27T08:00:00Z"},
-    {"name": "a calm that ends inside quiet hours shows at their end", "settings": {"every": 120, "quiet_hours": {"on": true, "from": "22:00", "to": "08:00"}}, "tz": "UTC", "t": "2026-12-26T20:10:00Z", "calm": "2026-12-26T22:30:00Z", "want_shown_at": "2026-12-26T22:00:00Z"},
+    {"name": "a calm that ends inside quiet hours shows at their end", "settings": {"every": 120, "quiet_hours": {"on": true, "from": "22:00", "to": "08:00"}}, "tz": "UTC", "t": "2026-12-26T20:10:00Z", "calm": "2026-12-26T22:30:00Z", "want_shown_at": "2026-12-27T08:00:00Z"},
     {"name": "a quiet day wins over a calm", "settings": {"every": 45, "quiet_days": [0]}, "tz": "UTC", "t": "2026-12-27T10:00:00Z", "calm": "2026-12-27T10:05:00Z", "want_shown_at": "2026-12-28T00:00:00Z"},
     {"name": "right away stays right away", "settings": {"every": 0}, "tz": "UTC", "t": "2026-12-26T12:10:00Z", "calm": "2026-12-26T12:20:00Z", "want_shown_at": "2026-12-26T12:10:00Z"}
   ],
