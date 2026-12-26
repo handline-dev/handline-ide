@@ -62,6 +62,10 @@ export async function scratch(prefix) {
     // No window to the front, no dock icon; HANDLINE_BACKGROUND=0 from the caller shows it, for a person to try a build.
     HANDLINE_BACKGROUND: process.env.HANDLINE_BACKGROUND === '0' ? '0' : '1',
     HANDLINE_AGENT: '',
+    // The agent that starts the instance and its home: the daemon lists the instance's servers as that agent's, though the instance has a home
+    // of its own and, once its starter has exited, no agent above it.
+    HANDLINE_OWNER_AGENT: process.env.HANDLINE_AGENT ?? '',
+    HANDLINE_OWNER_HOME: process.env.HANDLINE_HOME ?? path.join(os.homedir(), '.handline'),
     TMPDIR: path.join(root, 'tmp') + '/',
   };
   fs.mkdirSync(env.TMPDIR, { recursive: true });

@@ -213,7 +213,7 @@ func TestOnlyThisHomesProcessesServe(t *testing.T) {
 		{PID: 11, PPID: 1, Start: 1, Cmd: "node other.js"}, // another home's alice
 		{PID: 12, PPID: 1, Start: 1, Cmd: "node bare.js"},  // a name alone
 	}
-	env := map[int]ProcEnv{10: {"alice", home + "/"}, 11: {"alice", t.TempDir()}, 12: {"alice", ""}}
+	env := map[int]ProcEnv{10: {Agent: "alice", Home: home + "/"}, 11: {Agent: "alice", Home: t.TempDir()}, 12: {Agent: "alice"}}
 	tr := tracker(&rows, nil, nil)
 	tr.Home = home
 	tr.EnvOf = func(pid int) (ProcEnv, bool) { e, ok := env[pid]; return e, ok }
@@ -306,5 +306,40 @@ func TestStopServerEndsOnlyTheAgentsListedServer(t *testing.T) {
 	}
 	if !reflect.DeepEqual(killed, []int{104}) {
 		t.Fatalf("killed %v beyond the one", killed)
+	}
+}
+
+// A test app an agent's tool starts has a scratch home and no agent of its own: it names the agent that started it and that agent's home,
+// and its server is that agent's once it is reparented, while the same name with another home's is nobody's.
+func TestAScratchProcessNamingItsOwnerServesForThatAgent(t *testing.T) {
+	home := t.TempDir()
+	scratch := t.TempDir()
+	rows := []Raw{
+		{PID: 10, PPID: 1, Start: 1, Cmd: "electron"},
+		{PID: 11, PPID: 1, Start: 1, Cmd: "electron other"},
+		{PID: 12, PPID: 1, Start: 1, Cmd: "electron nohome"},
+	}
+	env := map[int]ProcEnv{
+		10: {Home: scratch, OwnerAgent: "alice", OwnerHome: home + "/"},
+		11: {Home: scratch, OwnerAgent: "alice", OwnerHome: t.TempDir()},
+		12: {Home: scratch, OwnerAgent: "alice"},
+	}
+	tr := tracker(&rows, nil, nil)
+	tr.Home = home
+	tr.EnvOf = func(pid int) (ProcEnv, bool) { e, ok := env[pid]; return e, ok }
+	tr.Listen = func() ([]Listener, error) {
+		return []Listener{{10, "127.0.0.1", 3000}, {11, "127.0.0.1", 3001}, {12, "127.0.0.1", 3002}}, nil
+	}
+	if err := tr.Sample(1000); err != nil {
+		t.Fatal(err)
+	}
+	if got := tr.ServersOf("alice"); len(got) != 1 || got[0].Port != 3000 {
+		t.Fatalf("%+v", got)
+	}
+	v, _ := tr.View()
+	for _, pid := range []int{11, 12} {
+		if p := find(v, pid); p.Agent != "" {
+			t.Fatalf("a name without this home is no proof: %+v", p)
+		}
 	}
 }

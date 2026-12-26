@@ -25,6 +25,11 @@ import (
 const (
 	agentEnv = "HANDLINE_AGENT"
 	homeEnv  = "HANDLINE_HOME"
+	// ownerAgentEnv and ownerHomeEnv name the agent whose tool started a process of a scratch Handline (a test app, a scratch daemon)
+	// and the home that agent is of: the scratch process has a home of its own and no agent of its own, so these are what ties it to the
+	// agent that started it once nothing above it is that agent's.
+	ownerAgentEnv = "HANDLINE_OWNER_AGENT"
+	ownerHomeEnv  = "HANDLINE_OWNER_HOME"
 	// Every is how often the processes are sampled.
 	Every = 5 * time.Second
 	// Keep is how long the samples, and a process's last row once it ends, stay in memory.
@@ -65,6 +70,8 @@ type Proc struct {
 type ProcEnv struct {
 	Agent string // HANDLINE_AGENT
 	Home  string // HANDLINE_HOME
+	// OwnerAgent and OwnerHome are HANDLINE_OWNER_AGENT and HANDLINE_OWNER_HOME.
+	OwnerAgent, OwnerHome string
 }
 
 // owner is whose a process is and whether that is proven (Proc.Mine).
@@ -181,14 +188,25 @@ func (t *Tracker) agentOf(pid int) (owner, bool) {
 		read = t.EnvOf
 	}
 	env, ok := read(pid)
-	if env.Agent == "" {
+	if env.Agent == "" || env.Home != "" && t.Home != "" && !sameDir(env.Home, t.Home) {
+		// A scratch Handline's process names the agent that started it and that agent's home: this home's agent is then its owner.
+		if env.OwnerAgent != "" && env.OwnerHome != "" && t.Home != "" && sameDir(env.OwnerHome, t.Home) {
+			o := t.ownerNamed(pid, env.OwnerAgent)
+			o.mine = true
+			return o, ok
+		}
 		return owner{}, ok
 	}
-	if env.Home != "" && t.Home != "" && !sameDir(env.Home, t.Home) {
-		return owner{}, ok
-	}
-	o := owner{agent: env.Agent, via: ViaEnv, mine: env.Home != "" && t.Home != ""}
-	k := paths.AgentKey(t.Home, env.Agent)
+	o := t.ownerNamed(pid, env.Agent)
+	o.mine = o.mine || env.Home != "" && t.Home != ""
+	return o, ok
+}
+
+// ownerNamed is the owner of process pid, which names agent: the key of the agent, and proof when the process descends from one of its
+// sessions; the caller adds the proof a home gives.
+func (t *Tracker) ownerNamed(pid int, agent string) owner {
+	o := owner{agent: agent, via: ViaEnv}
+	k := paths.AgentKey(t.Home, agent)
 	if k != "" && t.descends(k, pid) {
 		o.mine = true
 	} else if s := t.sessionOf(pid); s != "" {
@@ -197,7 +215,7 @@ func (t *Tracker) agentOf(pid int) (owner, bool) {
 	if k != "" {
 		o.agent = k
 	}
-	return o, ok
+	return o
 }
 
 // sameDir is whether a and b name one directory. Only the path is compared: it runs under the lock, so it touches no disk.
