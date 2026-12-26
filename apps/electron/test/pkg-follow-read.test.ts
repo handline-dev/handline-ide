@@ -9,17 +9,17 @@ import { UpdateFlow } from '#src/update-flow.ts';
 const tick = () => new Promise((res) => setTimeout(res, 5));
 const ask = (version: string): MasterAsk => ({ version, install: '' });
 
-/** A real updater and Follow whose channel reads are held until `open` or `shut`; the app is at 0.1.40, its channel at 0.1.50. */
+/** A real updater and Follow whose channel reads are held until `open` or `shut`; the app is at 0.40.0, its channel at 0.50.0. */
 function heldReads(o: { auto?: boolean; ahead?: boolean } = {}) {
   const calls: string[] = [];
   const flow = new UpdateFlow(Date.now, () => () => undefined);
   let gate: { open: () => void; shut: () => void } | null = null;
   const ports: PkgPorts = {
-    current: () => '0.1.40',
+    current: () => '0.40.0',
     arch: () => 'arm64',
     text: async () => {
       await new Promise<void>((res, rej) => (gate = { open: res, shut: () => rej(new Error('ENOTFOUND')) }));
-      return 'version: 0.1.50\npath: Handline-0.1.50-mac.zip\nsha512: S0.1.50\n';
+      return 'version: 0.50.0\npath: Handline-0.50.0-mac.zip\nsha512: S0.1.50\n';
     },
     download: async (url) => {
       calls.push(`download ${url}`);
@@ -43,7 +43,7 @@ function heldReads(o: { auto?: boolean; ahead?: boolean } = {}) {
     aheadOn: () => o.ahead ?? false,
   });
   const f = new Follow({
-    current: '0.1.40',
+    current: '0.40.0',
     flow,
     install: (v) => {
       calls.push(`install ${v}`);
@@ -74,14 +74,14 @@ test("a channel Try again still reading when the master first asks leaves the ma
     r.open();
     await looked;
     await tick();
-    assert.deepEqual(r.shown(), ['failed', '0.1.50']);
+    assert.deepEqual(r.shown(), ['failed', '0.50.0']);
     r.ports.download = download;
     r.flow.act('retry');
     await tick();
-    r.f.take(ask('0.1.45'));
+    r.f.take(ask('0.45.0'));
     r[end]();
     await tick();
-    assert.deepEqual([r.calls, r.shown()], [[], ['ready', '0.1.45']], end);
+    assert.deepEqual([r.calls, r.shown()], [[], ['ready', '0.45.0']], end);
   }
 });
 
@@ -90,11 +90,11 @@ test('a look in Settings still reading when the master first asks finds nothing'
     const r = heldReads();
     const looked = r.u.lookNow();
     await tick();
-    r.f.take(ask('0.1.45'));
+    r.f.take(ask('0.45.0'));
     r[end]();
     assert.equal(await looked, 'none', end);
     await tick();
-    assert.deepEqual([r.calls, r.shown()], [[], ['ready', '0.1.45']]);
+    assert.deepEqual([r.calls, r.shown()], [[], ['ready', '0.45.0']]);
   }
 });
 
@@ -103,22 +103,22 @@ test('a check still reading, or asking whether the app is idle, when the master 
     const r = heldReads(o);
     const checked = r.u.check();
     await tick();
-    r.f.take(ask('0.1.45'));
+    r.f.take(ask('0.45.0'));
     r.open();
     await checked;
     await tick();
-    assert.deepEqual([r.calls, r.shown(), r.u.known], [[], ['ready', '0.1.45'], ''], JSON.stringify(o));
+    assert.deepEqual([r.calls, r.shown(), r.u.known], [[], ['ready', '0.45.0'], ''], JSON.stringify(o));
   }
   const r = heldReads();
   r.ports.idle = async () => {
-    r.f.take(ask('0.1.45'));
+    r.f.take(ask('0.45.0'));
     return true;
   };
   const checked = r.u.check();
   await tick();
   r.open();
   await checked;
-  assert.deepEqual([r.shown(), r.u.known], [['ready', '0.1.45'], '']);
+  assert.deepEqual([r.shown(), r.u.known], [['ready', '0.45.0'], '']);
 });
 
 test("a channel offer of the version the master asks for becomes the master's: its press installs the master's release, and one put off stays so", async () => {
@@ -129,10 +129,10 @@ test("a channel offer of the version the master asks for becomes the master's: i
     r.open();
     await checked;
     if (act === 'later') r.flow.act('later');
-    r.f.take(ask('0.1.50'));
-    assert.deepEqual(r.shown(), [act === 'later' ? 'later' : 'ready', '0.1.50']);
+    r.f.take(ask('0.50.0'));
+    assert.deepEqual(r.shown(), [act === 'later' ? 'later' : 'ready', '0.50.0']);
     r.flow.act('restart');
-    assert.deepEqual(r.calls, ['install 0.1.50']);
+    assert.deepEqual(r.calls, ['install 0.50.0']);
   }
 });
 
@@ -142,10 +142,10 @@ test('a check that fails while this app follows a master knows no channel versio
   await tick();
   r.open();
   await first;
-  assert.equal(r.u.known, '0.1.50');
+  assert.equal(r.u.known, '0.50.0');
   const second = r.u.check();
   await tick();
-  r.f.take(ask('0.1.45'));
+  r.f.take(ask('0.45.0'));
   r.shut();
   await second;
   assert.equal(r.u.known, '');

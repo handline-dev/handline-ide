@@ -6,6 +6,7 @@ import path from 'node:path';
 import {
   bundleName,
   installedThere,
+  isLaterCode,
   isNewer,
   misplaced,
   moveAtStart,
@@ -17,34 +18,34 @@ import {
 import { leftovers, STAGING, swapBundle } from '#src/swap.ts';
 import { UpdateFlow } from '#src/update-flow.ts';
 
-const YML = `version: 0.1.42
+const YML = `version: 0.42.0
 files:
-  - url: Handline-0.1.42-universal-mac.zip
+  - url: Handline-0.42.0-universal-mac.zip
     sha512: AAA==
     size: 1
-path: Handline-0.1.42-universal-mac.zip
+path: Handline-0.42.0-universal-mac.zip
 sha512: 'ZZZ=='
 releaseDate: '2026-10-31T13:44:34.790Z'
 `;
 
 test('latest-mac.yml: the version, the zip and its checksum from the top level', () => {
-  assert.deepEqual(parseLatest(YML), { version: '0.1.42', path: 'Handline-0.1.42-universal-mac.zip', sha512: 'ZZZ==' });
+  assert.deepEqual(parseLatest(YML), { version: '0.42.0', path: 'Handline-0.42.0-universal-mac.zip', sha512: 'ZZZ==' });
   assert.equal(parseLatest('version: 1.0.0\n'), null);
 });
 
 test('a later version is newer; a dev build is older than any release', () => {
-  assert.ok(isNewer('0.1.43', '0.1.42'));
-  assert.ok(isNewer('0.1.100', '0.1.99'));
-  assert.ok(!isNewer('0.1.42', '0.1.42'));
-  assert.ok(!isNewer('0.1.41', '0.1.42'));
-  assert.ok(isNewer('0.1.42', '0.0.0-dev'));
+  assert.ok(isNewer('0.43.0', '0.42.0'));
+  assert.ok(isNewer('0.100.0', '0.99.0'));
+  assert.ok(!isNewer('0.42.0', '0.42.0'));
+  assert.ok(!isNewer('0.41.0', '0.42.0'));
+  assert.ok(isNewer('0.42.0', '0.0.0-dev'));
   assert.ok(isNewer('0.0.0', '0.0.0-dev'));
 });
 
 type Rig = { current?: string; idle?: boolean; sum?: string; arch?: 'arm64' | 'x64'; misplaced?: boolean; moves?: boolean };
 function rigPorts(o: Rig = {}, calls: string[] = []): PkgPorts {
   return {
-    current: () => o.current ?? '0.1.41',
+    current: () => o.current ?? '0.41.0',
     arch: () => o.arch ?? 'arm64',
     text: async (url) => {
       calls.push(`text ${url}`);
@@ -135,13 +136,13 @@ test('the check reads only the yml; the button downloads, checks, unpacks, swaps
   await r.u.check();
   assert.deepEqual(r.calls, ['text https://example.org/dl/latest-mac.yml']);
   assert.equal(r.flow.view.phase, 'ready');
-  assert.equal(r.flow.view.version, '0.1.42');
+  assert.equal(r.flow.view.version, '0.42.0');
   await r.u.check(); // offered already: nothing is downloaded
   assert.ok(!r.calls.some((c) => c.startsWith('download')));
   r.flow.act('restart');
   await tick();
   assert.deepEqual(r.calls.slice(-3), [
-    'download https://example.org/dl/Handline-0.1.42-universal-mac.zip',
+    'download https://example.org/dl/Handline-0.42.0-universal-mac.zip',
     'stage',
     'swap /stage/Handline.app',
   ]);
@@ -203,7 +204,7 @@ test('a press while a check reads the release is not covered by that check’s o
   let gate: Promise<void> | null = null;
   let open: () => void = () => undefined;
   const swaps: string[] = [];
-  let version = '0.1.42';
+  let version = '0.42.0';
   const ports: PkgPorts = {
     ...rigPorts(),
     text: async () => `version: ${version}\npath: Handline-${version}-mac.zip\nsha512: ZZZ==\n`,
@@ -224,7 +225,7 @@ test('a press while a check reads the release is not covered by that check’s o
     find: async (base) => ({ base, file: 'latest-mac.yml' }),
   });
   await u.check();
-  version = '0.1.43';
+  version = '0.43.0';
   gate = new Promise((res) => (open = res));
   const second = u.check(); // a newer release: waits on idle()
   await tick();
@@ -237,7 +238,7 @@ test('a press while a check reads the release is not covered by that check’s o
 });
 
 test('the same version, a busy app or a failed fetch offers nothing, and nothing is downloaded', async () => {
-  const same = rig({ current: '0.1.42' });
+  const same = rig({ current: '0.42.0' });
   await same.u.check();
   assert.equal(same.flow.view.phase, 'idle');
   const busy = rig({ idle: false });
@@ -248,13 +249,13 @@ test('the same version, a busy app or a failed fetch offers nothing, and nothing
 
 test('a look a person asks for installs at once, busy app or skipped version; none at the same version; failed on a failed fetch', async () => {
   const busy = rig({ idle: false });
-  busy.flow.ready({ restart: () => undefined, version: '0.1.42' });
+  busy.flow.ready({ restart: () => undefined, version: '0.42.0' });
   busy.flow.act('skip');
   assert.equal(await busy.u.lookNow(), 'installing');
   assert.equal(await busy.u.lookNow(), 'installing');
   await new Promise((r) => setTimeout(r, 0));
   assert.equal(busy.calls.filter((c) => c.startsWith('swap')).length, 1);
-  assert.equal(await rig({ current: '0.1.42' }).u.lookNow(), 'none');
+  assert.equal(await rig({ current: '0.42.0' }).u.lookNow(), 'none');
   const down = new SelfUpdater({
     ports: rigPorts(),
     flow: new UpdateFlow(),
@@ -265,7 +266,7 @@ test('a look a person asks for installs at once, busy app or skipped version; no
   });
   assert.equal(await down.lookNow(), 'failed');
   const torn = new SelfUpdater({
-    ports: { ...rigPorts(), text: async () => 'version: 0.1.42\n' },
+    ports: { ...rigPorts(), text: async () => 'version: 0.42.0\n' },
     flow: new UpdateFlow(),
     where: () => ({ channel: 'https://example.org/dl/', switched: false }),
     find: async (base) => ({ base, file: 'latest-mac.yml' }),
@@ -316,7 +317,7 @@ test(
     const app = path.join(dir, 'src', 'Handline.app', 'Contents', 'MacOS');
     fs.mkdirSync(app, { recursive: true });
     fs.writeFileSync(path.join(app, 'Electron'), 'x');
-    const zip = path.join(dir, 'Handline-0.1.1-universal-mac.zip');
+    const zip = path.join(dir, 'Handline-0.1.0-universal-mac.zip');
     execFileSync('ditto', ['-ck', '--keepParent', path.join(dir, 'src', 'Handline.app'), zip]);
     const server = http.createServer((req, res) => {
       if (req.url === '/stall') {
@@ -353,11 +354,15 @@ test(
   },
 );
 
-test('on a channel the person switched to, any other version is offered, even a lower one; on the build’s own channel only a newer one', async () => {
+test('only later code is offered, on a switched channel as on the build’s own: an equal or lower minor never is', async () => {
   for (const [switched, current, offered] of [
-    [true, '0.1.50', true],
-    [true, '0.1.42', false],
-    [false, '0.1.50', false],
+    [true, '0.41.0', true],
+    [true, '0.50.0', false],
+    [true, '0.42.0', false],
+    [true, '0.42.1', false],
+    [false, '0.50.0', false],
+    [false, '0.41.0', true],
+    [false, '0.42.0', false],
   ] as const) {
     const flow = new UpdateFlow();
     await new SelfUpdater({
@@ -368,6 +373,14 @@ test('on a channel the person switched to, any other version is offered, even a 
     }).check();
     assert.equal(flow.view.phase === 'ready', offered, `${switched} ${current}`);
   }
+});
+
+test('isLaterCode: release numbers are 0.<main commit count>.<n>, so only a higher minor is later code', () => {
+  assert.ok(isLaterCode('0.1100.0', '0.1099.3'));
+  assert.ok(isLaterCode('0.1100.0', '0.1.903'));
+  assert.ok(!isLaterCode('0.1100.1', '0.1100.0'));
+  assert.ok(!isLaterCode('0.1.903', '0.1100.0'));
+  assert.ok(isLaterCode('0.5.0', '0.0.0-dev'));
 });
 
 const yml = (v: string) => `version: ${v}\npath: Handline-${v}-mac.zip\nsha512: S${v}\n`;
@@ -389,7 +402,7 @@ function moving(first: string) {
 }
 
 test('a zip gone at Try again: the retry reads the release again and installs the newer version', async () => {
-  const { s, ports } = moving('0.1.42');
+  const { s, ports } = moving('0.42.0');
   const swaps: string[] = [];
   ports.swapAndRestart = async (st) => void swaps.push(st);
   ports.sha512 = async () => 'bad';
@@ -405,19 +418,19 @@ test('a zip gone at Try again: the retry reads the release again and installs th
   await tick();
   assert.equal(flow.view.phase, 'failed');
   ports.sha512 = async (zip) => `S${/Handline-(?<v>.+)-mac\.zip/.exec(zip)?.groups?.v}`;
-  s.v = '0.1.43';
-  s.gone.add('Handline-0.1.42-mac.zip');
+  s.v = '0.43.0';
+  s.gone.add('Handline-0.42.0-mac.zip');
   flow.act('retry');
   await tick();
-  assert.deepEqual(s.calls.at(-1), 'https://e.org/Handline-0.1.43-mac.zip');
+  assert.deepEqual(s.calls.at(-1), 'https://e.org/Handline-0.43.0-mac.zip');
   assert.equal(swaps.length, 1);
 });
 
 test('a 404 mid-download reads the release once more and goes on with what it names', async () => {
-  const { s, ports } = moving('0.1.42');
-  s.gone.add('Handline-0.1.42-mac.zip');
+  const { s, ports } = moving('0.42.0');
+  s.gone.add('Handline-0.42.0-mac.zip');
   let reads = 0;
-  ports.text = async (url) => (url.endsWith('.json') ? '' : reads++ === 0 ? yml('0.1.42') : yml('0.1.43'));
+  ports.text = async (url) => (url.endsWith('.json') ? '' : reads++ === 0 ? yml('0.42.0') : yml('0.43.0'));
   const flow = new UpdateFlow(Date.now, () => () => undefined);
   await new SelfUpdater({
     ports,
@@ -427,12 +440,12 @@ test('a 404 mid-download reads the release once more and goes on with what it na
   }).check();
   flow.act('restart');
   await tick();
-  assert.deepEqual(s.calls, ['https://e.org/Handline-0.1.42-mac.zip', 'https://e.org/Handline-0.1.43-mac.zip']);
-  assert.equal(flow.view.version, '0.1.43');
+  assert.deepEqual(s.calls, ['https://e.org/Handline-0.42.0-mac.zip', 'https://e.org/Handline-0.43.0-mac.zip']);
+  assert.equal(flow.view.version, '0.43.0');
 });
 
 test('an offer is replaced by a newer release found by the next check', async () => {
-  const { s, ports } = moving('0.1.42');
+  const { s, ports } = moving('0.42.0');
   const flow = new UpdateFlow(Date.now, () => () => undefined);
   const u = new SelfUpdater({
     ports,
@@ -441,17 +454,17 @@ test('an offer is replaced by a newer release found by the next check', async ()
     find: async (base) => ({ base, file: 'latest-mac.yml' }),
   });
   await u.check();
-  assert.equal(flow.readyVersion, '0.1.42');
-  s.v = '0.1.43';
+  assert.equal(flow.readyVersion, '0.42.0');
+  s.v = '0.43.0';
   await u.check();
-  assert.equal(flow.readyVersion, '0.1.43');
+  assert.equal(flow.readyVersion, '0.43.0');
   assert.equal(s.calls.length, 0);
 });
 
 test('the go-in-at-once after a move lasts only the first check', async () => {
-  const r = rig({ current: '0.1.42' }, { auto: true }); // nothing newer at the first check
+  const r = rig({ current: '0.42.0' }, { auto: true }); // nothing newer at the first check
   await r.u.check();
-  (r.u as unknown as { ports: PkgPorts }).ports.current = () => '0.1.41';
+  (r.u as unknown as { ports: PkgPorts }).ports.current = () => '0.41.0';
   await r.u.check();
   assert.equal(r.flow.view.phase, 'ready');
   assert.ok(!r.calls.some((c) => c.startsWith('swap')));

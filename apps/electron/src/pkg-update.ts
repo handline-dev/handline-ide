@@ -41,6 +41,14 @@ export function isNewer(candidate: string, current: string): boolean {
   return current.includes('-') && !candidate.includes('-');
 }
 
+/** Whether `candidate` is built from later code than `current`: release numbers are 0.<main commit count>.<n>, so only a higher major or
+ * minor is later code; the same minor is the same code again (or a build of an older Stable cut), and is never offered. */
+export function isLaterCode(candidate: string, current: string): boolean {
+  const [a0 = 0, a1 = 0] = nums(candidate);
+  const [b0 = 0, b1 = 0] = nums(current);
+  return a0 !== b0 ? a0 > b0 : a1 > b1;
+}
+
 /** Whether the app runs from anywhere but /Applications, a translocated copy (opened from Downloads or a disk image) included. */
 export const misplaced = ({ inApplications, appPath }: { inApplications: boolean; appPath: string }): boolean =>
   !inApplications || appPath.includes('/AppTranslocation/');
@@ -160,7 +168,6 @@ export class SelfUpdater implements PkgUpdater {
     });
   }
   private base = () => (this.at?.base ?? '').replace(/\/+$/, '');
-  private switched = () => this.where().switched;
 
   /** Finds the channel's newest release. */
   private async locate(): Promise<Release | null> {
@@ -281,10 +288,10 @@ export class SelfUpdater implements PkgUpdater {
     return latest && this.isNext(latest) ? latest : null;
   }
 
-  /** Another channel's builds are not ordered with this one's (Canary's numbers run ahead of Stable's): any other version is the update. */
+  /** Only later code is the update, on a channel just switched to as on the one kept: a version's minor is its main commit count, so an
+   * equal or lower one is the same code or older, and is never installed. A Mac lent to a master takes the master's version by installVersion. */
   private isNext(latest: Latest): boolean {
-    const current = this.ports.current();
-    return this.switched() ? latest.version !== current : isNewer(latest.version, current);
+    return isLaterCode(latest.version, this.ports.current());
   }
 
   private offer(latest: Latest): void {

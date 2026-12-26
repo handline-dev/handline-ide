@@ -13,7 +13,7 @@ function rig(o: { on?: boolean; idle?: boolean; held?: boolean; misplaced?: bool
     idle: true,
     held: false,
     misplaced: false,
-    v: '0.1.42',
+    v: '0.42.0',
     base: 'https://e.org/a',
     badSum: false,
     swapFails: false,
@@ -22,7 +22,7 @@ function rig(o: { on?: boolean; idle?: boolean; held?: boolean; misplaced?: bool
   const calls: string[] = [];
   const opens: (() => void)[] = [];
   const ports: PkgPorts = {
-    current: () => '0.1.41',
+    current: () => '0.41.0',
     arch: () => 'arm64',
     text: async (url) => {
       const v = /\/v(?<v>[\d.]+)\//.exec(url)?.groups?.v ?? s.v;
@@ -75,11 +75,11 @@ test('on, a found update is downloaded while it stays offered, and the press onl
   await r.u.check();
   await tick();
   assert.deepEqual([r.flow.view.phase, r.flow.view.downloaded], ['ready', true]);
-  assert.deepEqual(r.calls, ['download https://e.org/a/0.1.42.zip', 'stage /tmp/0.1.42.zip']);
+  assert.deepEqual(r.calls, ['download https://e.org/a/0.42.0.zip', 'stage /tmp/0.42.0.zip']);
   await r.u.check();
   r.flow.act('restart');
   await tick();
-  assert.deepEqual(r.calls.slice(2), ['swap staged /tmp/0.1.42.zip']);
+  assert.deepEqual(r.calls.slice(2), ['swap staged /tmp/0.42.0.zip']);
 });
 
 test('turned on after the offer, the offered update is downloaded at the next check', async () => {
@@ -132,13 +132,13 @@ test('a newer release replaces the one downloaded', async () => {
   const r = rig();
   await r.u.check();
   await tick();
-  r.s.v = '0.1.43';
+  r.s.v = '0.43.0';
   await r.u.check();
   await tick();
-  assert.deepEqual([r.flow.view.version, r.flow.view.downloaded], ['0.1.43', true]);
+  assert.deepEqual([r.flow.view.version, r.flow.view.downloaded], ['0.43.0', true]);
   r.flow.act('restart');
   await tick();
-  assert.equal(r.calls.at(-1), 'swap staged /tmp/0.1.43.zip');
+  assert.equal(r.calls.at(-1), 'swap staged /tmp/0.43.0.zip');
 });
 
 test('what was downloaded from another channel is not installed, one still coming included', async () => {
@@ -153,7 +153,7 @@ test('what was downloaded from another channel is not installed, one still comin
     await tick();
     r.open();
     await tick();
-    assert.ok(r.calls.includes('download https://e.org/b/0.1.42.zip'), `held ${held}`);
+    assert.ok(r.calls.includes('download https://e.org/b/0.42.0.zip'), `held ${held}`);
     assert.equal(count(r.calls, 'stage'), held ? 1 : 2, 'a late one is dropped, not unpacked over the other');
     assert.equal(count(r.calls, 'swap'), 1);
   }
@@ -184,18 +184,18 @@ test('a press never installs an older release than the offered one: turned off s
     const r = rig({ held });
     await r.u.check();
     await tick();
-    r.s.v = '0.1.43';
+    r.s.v = '0.43.0';
     r.s.held = false;
     if (!held) r.s.on = false;
     await r.u.check();
-    assert.deepEqual([r.flow.view.version, r.flow.view.downloaded], ['0.1.43', false]);
+    assert.deepEqual([r.flow.view.version, r.flow.view.downloaded], ['0.43.0', false]);
     r.flow.act('restart');
     await tick();
     r.open();
     await tick();
     assert.deepEqual(
       r.calls.filter((c) => c.startsWith('swap')),
-      ['swap staged /tmp/0.1.43.zip'],
+      ['swap staged /tmp/0.43.0.zip'],
     );
   }
 });
@@ -215,15 +215,15 @@ test('a 404 in advance prepares the newer release, which the press installs', as
   const ports = (r.u as unknown as { ports: PkgPorts }).ports;
   const download = ports.download;
   ports.download = async (url, p) => {
-    if (!url.endsWith('0.1.42.zip')) return download(url, p);
-    r.s.v = '0.1.43';
+    if (!url.endsWith('0.42.0.zip')) return download(url, p);
+    r.s.v = '0.43.0';
     throw new Error('HTTP 404');
   };
   await r.u.check();
   await tick();
   r.flow.act('restart');
   await tick();
-  assert.deepEqual([count(r.calls, 'download'), r.calls.at(-1)], [1, 'swap staged /tmp/0.1.43.zip']);
+  assert.deepEqual([count(r.calls, 'download'), r.calls.at(-1)], [1, 'swap staged /tmp/0.43.0.zip']);
 });
 
 test('turning it off lets a prepared update go: its zip is removed and the press downloads again', async () => {
@@ -234,7 +234,7 @@ test('turning it off lets a prepared update go: its zip is removed and the press
   r.u.aheadOff();
   await tick();
   assert.equal(r.flow.view.downloaded, false);
-  assert.equal(count(r.calls, 'discard /tmp/0.1.42.zip'), 1);
+  assert.equal(count(r.calls, 'discard /tmp/0.42.0.zip'), 1);
 });
 
 test('turning it off mid-download removes what comes and stages nothing', async () => {
@@ -246,20 +246,20 @@ test('turning it off mid-download removes what comes and stages nothing', async 
   r.open();
   await tick();
   assert.equal(count(r.calls, 'stage'), 0);
-  assert.equal(count(r.calls, 'discard /tmp/0.1.42.zip'), 1);
+  assert.equal(count(r.calls, 'discard /tmp/0.42.0.zip'), 1);
   assert.equal(r.flow.view.downloaded, false);
 });
 
-/** The channel moves on from 0.1.42 to 0.1.43: its zip of 0.1.42 answers 404, once `gone` is called when `held`. */
+/** The channel moves on from 0.42.0 to 0.43.0: its zip of 0.42.0 answers 404, once `gone` is called when `held`. */
 function movedOn({ held = false } = {}) {
   const r = rig();
   const ports = (r.u as unknown as { ports: PkgPorts }).ports;
   const download = ports.download;
   let gone = () => undefined as void;
   ports.download = async (url, p) => {
-    if (url !== 'https://e.org/a/0.1.42.zip') return download(url, p);
+    if (url !== 'https://e.org/a/0.42.0.zip') return download(url, p);
     if (held) await new Promise<void>((res) => (gone = res));
-    r.s.v = '0.1.43';
+    r.s.v = '0.43.0';
     throw new Error('HTTP 404');
   };
   return { ...r, gone: () => gone() };
@@ -272,12 +272,12 @@ test('a version asked for by its number never takes a newer one the download in 
     await tick();
     const shown = new Set<string>();
     r.flow.onChange(() => r.flow.view.phase === 'preparing' && shown.add(r.flow.view.version));
-    assert.equal(await r.u.installVersion('0.1.42'), 'installing');
+    assert.equal(await r.u.installVersion('0.42.0'), 'installing');
     r.gone();
     await tick();
-    assert.equal(r.calls.at(-1), 'swap staged /tmp/0.1.42.zip', `held ${held}`);
-    assert.equal(count(r.calls, 'discard /tmp/0.1.43.zip'), 1, 'what it got is removed');
-    assert.deepEqual([...shown], ['0.1.42']);
+    assert.equal(r.calls.at(-1), 'swap staged /tmp/0.42.0.zip', `held ${held}`);
+    assert.equal(count(r.calls, 'discard /tmp/0.43.0.zip'), 1, 'what it got is removed');
+    assert.deepEqual([...shown], ['0.42.0']);
   }
 });
 
@@ -289,7 +289,7 @@ test('a press that takes the newer release the download in advance got names tha
     r.flow.act('restart');
     r.gone();
     await tick();
-    assert.deepEqual([r.flow.view.phase, r.flow.view.version], ['preparing', '0.1.43'], `held ${held}`);
-    assert.equal(await r.u.installVersion('0.1.43'), 'installing');
+    assert.deepEqual([r.flow.view.phase, r.flow.view.version], ['preparing', '0.43.0'], `held ${held}`);
+    assert.equal(await r.u.installVersion('0.43.0'), 'installing');
   }
 });
