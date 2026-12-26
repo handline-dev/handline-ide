@@ -7,6 +7,7 @@ export function DetailHeader({
   icon,
   title,
   tags,
+  actions,
   asker,
   at,
   end,
@@ -14,6 +15,8 @@ export function DetailHeader({
   icon: ReactNode;
   title: ReactNode;
   tags?: ReactNode;
+  /** The answers, on the title line at the right. */
+  actions?: ReactNode;
   asker?: string | null;
   at: string;
   end?: ReactNode;
@@ -35,6 +38,7 @@ export function DetailHeader({
           {agoOrDate(at)}
         </p>
       </div>
+      {actions && <div className="flex shrink-0 items-center gap-2">{actions}</div>}
       {end}
     </div>
   );

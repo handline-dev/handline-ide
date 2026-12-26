@@ -2,8 +2,7 @@
 import { useState } from 'react';
 import { FailureCard } from '#src/ui/FailureCard.tsx';
 import { Refs } from '#src/ui/refs.tsx';
-import { useDraft, usePending, useProposalNote, useProposals, useProposalWords, useRequests } from '@handline/app-data';
-import { NoteBox } from '#src/requests/NoteBox.tsx';
+import { useDraft, useProposalNote, useProposals, useProposalWords, useRequests } from '@handline/app-data';
 import { KindIcon, kindOf } from '#src/requests/KindIcon.tsx';
 import { ProposalAnswers } from '#src/requests/TurnQuick.tsx';
 import { SandboxCard } from '#src/requests/SandboxCard.tsx';
@@ -27,7 +26,6 @@ export function ProposalView({ id }: { id: number }) {
   const turn = useRequests().turn.find((x) => x.source === 'proposal' && x.id === String(id));
   const [draft, setDraft] = useDraft(`proposal:${id}`);
   const [refusal, setRefusal] = useState<string | null>(null);
-  const answering = usePending('proposal.decide').some((w) => w.proposal === id);
   const note = useProposalNote(p);
   const end = p && p.kind !== 'run' ? runOutcome(p) : null;
   if (!list.data)
@@ -45,9 +43,8 @@ export function ProposalView({ id }: { id: number }) {
       kind={p.kind}
       worktrees={worktreesOf(p, answers)}
       refusalOnRow
-      onRefused={setRefusal}
       place={p.hang?.place}
-      note={{ words: draft.trim(), taken: () => setDraft('') }}
+      withNote={note ? undefined : { agent: p.requested_by ?? 'the agent', words: draft, write: setDraft }}
     />
   );
   return (
@@ -58,6 +55,7 @@ export function ProposalView({ id }: { id: number }) {
             icon={<KindIcon kind={kindOf(p)} />}
             title={words.title(p)}
             tags={p.state === 'open' && <SecretTags p={p} />}
+            actions={asks && p.kind !== 'secret' ? answerButtons : undefined}
             asker={p.requested_by}
             at={p.created}
             end={
@@ -92,13 +90,10 @@ export function ProposalView({ id }: { id: number }) {
           )}
         </div>
       </div>
-      {asks && refusal && (
+      {sandbox && refusal && (
         <div className="mx-auto w-full max-w-3xl px-6 pb-2">
           <FailureCard failure={{ line: refusal }} />
         </div>
-      )}
-      {asks && p.kind !== 'secret' && !sandbox && (
-        <NoteBox words={draft} write={note ? undefined : setDraft} off={answering} answers={answerButtons} />
       )}
     </div>
   );

@@ -1,10 +1,11 @@
 // Proposals of one kind waiting together fold into one row of Your turn, answered at once: Deny all, Allow all (Run all for commands).
 import { Unfold } from '#src/ui/Grow.tsx';
-import { useAnyUnread, usePending } from '@handline/app-data';
+import { useAnyUnread, usePending, useWrite } from '@handline/app-data';
 import { GROUP_LABEL, turnKey } from '@handline/app-core/requests';
 import type { PendingRequest } from '@handline/client';
 import { Check, ChevronRight, Play, X } from 'lucide-react';
-import { type ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
+import type { RequestsViewRow } from '@handline/client';
 import { useLost } from '#src/connection/lost.ts';
 import { useRowActions } from '#src/requests/RowMenu.tsx';
 import { Button } from '#src/ui/Button.tsx';
@@ -22,6 +23,23 @@ export function GroupRow({ kind, rows, children }: { kind: string; rows: Pending
   const unread = useAnyUnread(rows.map((p) => Number(p.id)));
   const keep = useKeepPlace(open);
   const run = kind === 'run';
+  const pull = kind === 'pull';
+  const approve = useWrite('task.ok');
+  const [merging, setMerging] = useState(false);
+  const mergeAll = async () => {
+    setMerging(true);
+    try {
+      await Promise.allSettled(
+        rows.flatMap((p) =>
+          (p as RequestsViewRow).pull && p.task !== null
+            ? [approve.mutateAsync({ task: p.task, ready: (p as RequestsViewRow).pull!.ready })]
+            : [],
+        ),
+      );
+    } finally {
+      setMerging(false);
+    }
+  };
   const answer = (decision: 'approve' | 'reject') => {
     void act.answer(
       rows.map((p) => ({ keys: [turnKey(p)], proposal: Number(p.id), p })),
@@ -43,17 +61,25 @@ export function GroupRow({ kind, rows, children }: { kind: string; rows: Pending
           <span className="truncate font-medium text-fg">{GROUP_LABEL[kind] ?? kind}</span>
           <span className="shrink-0 rounded-full bg-hover px-1.5 text-xs text-muted tabular-nums">{rows.length}</span>
         </button>
-        <Button icon={<X />} busy={busy === 'reject'} disabled={!!busy || lost} onClick={() => answer('reject')}>
-          Deny all
-        </Button>
-        <Button
-          icon={run ? <Play /> : <Check />}
-          busy={busy === 'approve'}
-          disabled={!!busy || lost || unread}
-          onClick={() => answer('approve')}
-        >
-          Allow all
-        </Button>
+        {pull ? (
+          <Button variant="primary" icon={<Check />} busy={merging} disabled={merging || lost} onClick={() => void mergeAll()}>
+            Merge all
+          </Button>
+        ) : (
+          <>
+            <Button icon={<X />} busy={busy === 'reject'} disabled={!!busy || lost} onClick={() => answer('reject')}>
+              Deny all
+            </Button>
+            <Button
+              icon={run ? <Play /> : <Check />}
+              busy={busy === 'approve'}
+              disabled={!!busy || lost || unread}
+              onClick={() => answer('approve')}
+            >
+              Allow all
+            </Button>
+          </>
+        )}
       </div>
       <Unfold open={open} className="pl-6">
         {children}

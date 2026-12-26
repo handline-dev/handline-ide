@@ -26,6 +26,8 @@ type Pressed = Verdict & {
   confirm: () => Promise<boolean>;
   /** The note as it is when it goes, in place of `said`. */
   note?: () => string;
+  /** Pictures sent with a Send back: attachment ids of the caller's uploads. */
+  images?: readonly string[];
 };
 
 const verdictKey = (daemon: string) => ['verdict', daemon] as const;
@@ -46,13 +48,17 @@ export function useVerdict(task: number) {
     ]).catch(() => {});
   const { mutateAsync } = useMutation({
     mutationKey,
-    mutationFn: async ({ confirm, note, ...v }: Pressed & { task: number }) => {
+    mutationFn: async ({ confirm, note, images, ...v }: Pressed & { task: number }) => {
       if (!(await confirm())) return false;
       const params = { task, ready: v.ready };
       const words = note?.() ?? v.said;
       // A refusal (a newer result came) reads the task again too.
       try {
-        await (v.ok ? ok({ ...params, ...(words && { note: words }) }) : redo({ ...params, note: words })).finally(again);
+        await (
+          v.ok
+            ? ok({ ...params, ...(words && { note: words }) })
+            : redo({ ...params, note: words, ...(images?.length && { images: [...images] }) })
+        ).finally(again);
       } catch (e) {
         // Its end already holds: said as the result it is, the words typed for it left where they were.
         const settled = settledOf(e);

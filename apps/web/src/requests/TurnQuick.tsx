@@ -1,9 +1,13 @@
 // A Requests row's answers: a proposal's Allow or Deny, a warning's dismiss, or Later.
-import { useCardOnlyIds, usePending, useProposalAnswer, useRead, useWrite } from '@handline/app-data';
+import { useCardOnlyIds, useNameOf, usePending, useProposalAnswer, useRead, useWrite } from '@handline/app-data';
 import { useNow } from '@handline/app-react';
-import type { HangPlace, PendingRequest, Proposal } from '@handline/client';
+import type { HangPlace, PendingRequest, Proposal, RequestsViewRow } from '@handline/client';
 import { laterKey, laterPress, turnKey } from '@handline/app-core/requests';
-import { ArrowRight, Check, Clock, Play, Settings, X } from 'lucide-react';
+import { useState } from 'react';
+import { ArrowRight, Check, ChevronDown, Clock, Play, Settings, X } from 'lucide-react';
+import { Menu, MenuItem } from '#src/ui/Menu.tsx';
+import { Popover } from '#src/ui/Popover.tsx';
+import { NotePopover } from '#src/requests/NotePopover.tsx';
 import { openMoveWindow } from '#src/workspace/MoveTo.tsx';
 import { openSettings } from '#src/settings/open.ts';
 import { useLost } from '#src/connection/lost.ts';
@@ -13,6 +17,7 @@ import { IconButton } from '#src/ui/IconButton.tsx';
 import { toast } from '#src/ui/toast.tsx';
 import { RunMark } from '#src/chat/RunMark.tsx';
 import { StopRun } from '#src/chat/CommandBlock.tsx';
+import { PullAnswers } from '#src/requests/PullAnswers.tsx';
 import { forgetAllowed, markAllowed } from '#src/chat/runAllowed.ts';
 
 /** A proposal's Allow (Run for a command) or Deny; a daemon warning's dismiss, kept by the daemon while its cause
@@ -26,6 +31,9 @@ export function TurnQuick({ p }: { p: PendingRequest }) {
   const { until, date } = laterPress(now);
   const lost = useLost();
   const cardOnly = useCardOnlyIds();
+  const nameOf = useNameOf();
+  const pull = 'pull' in p ? (p as RequestsViewRow).pull : undefined;
+  if (pull && p.task !== null && p.agent) return <PullAnswers task={p.task} agent={nameOf(p.agent)} pull={pull} />;
   if (p.source === 'proposal' && p.id) return cardOnly.has(Number(p.id)) ? null : <ProposalAnswers id={Number(p.id)} />;
   if (p.source === 'machine' && p.id) {
     const id = p.id;
@@ -60,9 +68,9 @@ export function TurnQuick({ p }: { p: PendingRequest }) {
   );
 }
 
-/** A proposal's Deny and Allow; `runFirst` puts Allow before Deny, as under a command. `worktrees`: the founder's answer for each retire
- *  step whose worktree holds work. `refusalOnRow`: the steps are drawn beside the buttons, so a refused apply is said on its step row and
- *  not again in a toast. `place`: where the steps say a thing will hang. `note`: the words written on the page, which either answer takes. */
+/** A proposal's Deny and Allow (`runFirst`: Allow first). `worktrees`: the answer for each retire step whose worktree holds work.
+ *  `refusalOnRow`: steps beside the buttons say a refused apply themselves. `withNote`: on the detail, Deny opens a panel for words to
+ *  `agent`, and Allow has a chevron with the same panel. */
 export function ProposalAnswers({
   id,
   runFirst,
@@ -70,8 +78,7 @@ export function ProposalAnswers({
   worktrees,
   refusalOnRow,
   place,
-  note,
-  onRefused,
+  withNote,
 }: {
   id: number;
   runFirst?: boolean;
@@ -79,10 +86,10 @@ export function ProposalAnswers({
   worktrees?: Record<string, 'save' | 'force'>;
   refusalOnRow?: boolean;
   place?: HangPlace;
-  note?: { words: string; taken: () => void };
-  /** The pane draws a refusal itself, as a card above its buttons: it is told the line (null when a new press starts), and no toast says it. */
-  onRefused?: (line: string | null) => void;
+  withNote?: { agent: string; words: string; write: (v: string) => void };
 }) {
+  const [mode, setMode] = useState<'reject' | 'approve' | null>(null); // not kept: the note popover open under the button, closed when the person leaves
+  const [refusal, setRefusal] = useState<string | null>(null);
   const {
     listed,
     asked,
@@ -92,7 +99,7 @@ export function ProposalAnswers({
     reviewUnread,
     kindUnknown,
     answer: press,
-  } = useProposalAnswer(id, kind, { inline: !!onRefused });
+  } = useProposalAnswer(id, kind, { inline: !!withNote });
   const workspaces = useRead('workspaces.list', {}).data?.workspaces;
   // A move he allowed goes on in its window, at its progress.
   const openMoved = (name: string) => {
@@ -101,18 +108,19 @@ export function ProposalAnswers({
   };
   const off = useLost() || !!asked || reviewUnread || kindUnknown;
   const cannotAllow = changed || noPlace || unread;
-  const answer = async (decision: 'approve' | 'reject') => {
+  const answer = async (decision: 'approve' | 'reject', words?: string) => {
     if (decision === 'approve' && listed?.kind === 'run') markAllowed(id);
-    onRefused?.(null);
-    const r = await press(decision, { worktrees, place, note: note?.words, grant: listed?.sandbox ? 'once' : undefined });
+    setRefusal(null);
+    const r = await press(decision, { worktrees, place, note: words, grant: listed?.sandbox ? 'once' : undefined });
     if (r.end === 'taken') {
       if (decision === 'approve' && listed?.move) openMoved(listed.move.workspace);
-      return note?.taken();
+      setMode(null);
+      return withNote?.write('');
     }
     forgetAllowed(id);
     if (r.end === 'changed') toast('Proposal changed · open it first', { tone: 'warning' });
     else if (r.end === 'refused' && r.said && !(refusalOnRow && r.onStep)) {
-      if (onRefused) onRefused(r.said);
+      if (withNote && mode) setRefusal(r.said);
       else toast(`Did not answer: ${r.said}`, { tone: 'warning' });
     }
   };
@@ -128,23 +136,69 @@ export function ProposalAnswers({
       </span>
     );
   const moving = !!listed?.move;
-  const deny = (
-    <Button icon={<X />} disabled={off} busy={asked === 'reject'} onClick={() => void answer('reject')}>
-      {moving ? "Don't move" : note?.words ? 'Deny with note' : 'Deny'}
+  const denyWord = moving ? "Don't move" : 'Deny';
+  const denyButton = (
+    <Button icon={<X />} disabled={off} busy={asked === 'reject' && !mode} onClick={withNote ? undefined : () => void answer('reject')}>
+      {denyWord}
     </Button>
+  );
+  const toggle = (o: boolean) => {
+    setRefusal(null);
+    setMode(o ? (mode ?? 'reject') : null);
+  };
+  const sending = mode === 'approve' ? 'approve' : 'reject';
+  const deny = withNote ? (
+    <Popover side="bottom" align="end" open={mode !== null} onOpenChange={toggle} trigger={denyButton}>
+      <NotePopover
+        title={mode === 'approve' ? `Allow with a note to ${withNote.agent}` : `${denyWord} · note to ${withNote.agent}`}
+        icon={mode === 'approve' ? <Check /> : <X />}
+        go={mode === 'approve' ? 'Allow' : denyWord}
+        words={withNote.words}
+        write={withNote.write}
+        busy={asked === sending}
+        refusal={refusal}
+        disabled={off || (mode === 'approve' && (!listed || cannotAllow))}
+        onClose={() => setMode(null)}
+        onGo={() => void answer(sending, withNote.words.trim() || undefined)}
+      />
+    </Popover>
+  ) : (
+    denyButton
   );
   const verb = moving ? 'Move' : listed?.kind === 'run' ? 'Run' : listed?.sandbox ? 'Allow once' : 'Allow';
   const run = (
-    <Button
-      disabled={off || !listed || cannotAllow}
-      busy={asked === 'approve'}
-      title={changed ? 'Changed · open it first' : noPlace ? 'No place to hang it' : listed && !unread ? undefined : 'Reading the proposal'}
-      onClick={() => void answer('approve')}
-      variant="primary"
-      icon={moving ? <ArrowRight /> : listed?.kind === 'run' ? <Play /> : <Check />}
-    >
-      {note?.words ? `${verb} with note` : verb}
-    </Button>
+    <span className="flex items-center">
+      <Button
+        disabled={off || !listed || cannotAllow}
+        busy={asked === 'approve' && !mode}
+        className={withNote ? 'rounded-r-none' : undefined}
+        title={
+          changed ? 'Changed · open it first' : noPlace ? 'No place to hang it' : listed && !unread ? undefined : 'Reading the proposal'
+        }
+        onClick={() => void answer('approve')}
+        variant="primary"
+        icon={moving ? <ArrowRight /> : listed?.kind === 'run' ? <Play /> : <Check />}
+      >
+        {verb}
+      </Button>
+      {withNote && (
+        <Menu
+          align="end"
+          trigger={
+            <Button
+              variant="primary"
+              icon={<ChevronDown />}
+              disabled={off || !listed || cannotAllow}
+              aria-label={`${verb} with a note`}
+              title={`${verb} with a note`}
+              className="-ml-px rounded-l-none"
+            />
+          }
+        >
+          <MenuItem onClick={() => setMode('approve')}>{verb} with a note</MenuItem>
+        </Menu>
+      )}
+    </span>
   );
   return runFirst ? (
     <>

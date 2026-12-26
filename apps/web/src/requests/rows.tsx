@@ -2,26 +2,14 @@ import { UnreadDot } from '#src/ui/Dot.tsx';
 import { agentsWait, useLoginNeed, useNameOf, useProposalWords, useRead, useWrite, type LoginNeed } from '@handline/app-data';
 import type { PendingRequest, RequestsViewRow } from '@handline/client';
 import { askerName, pickGroup, turnRow, type Picked } from '@handline/app-core/requests';
-import type { HardDrive } from 'lucide-react';
-import {
-  AtSign,
-  KeyRound,
-  ListChecks,
-  Lightbulb,
-  MailWarning,
-  MessageCircleQuestion,
-  ShieldQuestion,
-  Signpost,
-  SquareArrowOutUpRight,
-  UserRound,
-} from 'lucide-react';
+import { KeyRound, SquareArrowOutUpRight } from 'lucide-react';
 import { motion } from 'framer-motion';
 import { useEffect, type MouseEvent, type ReactNode } from 'react';
 import { RowMenu, usePick, useRowBusy } from '#src/requests/RowMenu.tsx';
 import { TurnQuick } from '#src/requests/TurnQuick.tsx';
 import { IconButton } from '#src/ui/IconButton.tsx';
 import { toast } from '#src/ui/toast.tsx';
-import { agoOrDate, isPersonKey, promptHead, runOutcome } from '@handline/app-core/shared';
+import { agoOrDate, promptHead, runOutcome } from '@handline/app-core/shared';
 import { focusIn } from '#src/layout/focus.ts';
 import { chatOf, proposalOf, taskOf } from '#src/layout/kinds.tsx';
 import { useNewTab, useOpenable } from '#src/layout/openable.tsx';
@@ -30,7 +18,7 @@ import { openSettings } from '#src/settings/open.ts';
 import { useLost } from '#src/connection/lost.ts';
 import { useCluster } from '#src/connection/clusters.tsx';
 import { goToTurnOf } from '#src/tools/TaskTurn.ts';
-import { alertWords, WARN, WARN_WORD } from '#src/requests/warnings.ts';
+import { alertWords, WARN_WORD } from '#src/requests/warnings.ts';
 import { useAccountLabel } from '#src/usage/AccountName.tsx';
 import { usePreview, useRefs } from '#src/ui/refs.tsx';
 import { spring } from '#src/motion.ts';
@@ -39,36 +27,10 @@ import { OpenPage } from '#src/tools/OpenPage.tsx';
 import { LoginActions } from '#src/usage/LoginNeed.tsx';
 import { Spinner } from '#src/ui/Loading.tsx';
 import { PromptLine } from '#src/requests/PromptLine.tsx';
-import { KindIcon, kindOf } from '#src/requests/KindIcon.tsx';
+import { kindOf } from '#src/requests/KindIcon.tsx';
 import { AskLine, RunLine } from '#src/requests/RunLine.tsx';
-
-// @sort-keys
-const KIND: Record<PendingRequest['kind'], typeof HardDrive> = {
-  allow: ShieldQuestion,
-  ask: MessageCircleQuestion,
-  decide: Signpost,
-  warning: MailWarning,
-};
-
-/** What kind of thing waits on the founder, at a glance; the word in the grey line says it too. */
-function turnIcon(p: PendingRequest): ReactNode {
-  if (p.warning) {
-    const W = WARN[p.warning.kind];
-    return <W size={16} className="text-warning-text" />;
-  }
-  const K = p.source === 'proposal' ? Lightbulb : KIND[p.kind];
-  return <K size={16} className="text-muted" />;
-}
-
-/** In Requests, what a row is about: a task, an account, or the warning's own thing. */
-function subjectIcon(p: PendingRequest, kind?: string): ReactNode {
-  // Asked by another person, by naming you.
-  if (p.task !== null && p.kind !== 'warning' && isPersonKey(p.agent)) return <AtSign size={16} className="text-muted" />;
-  if (p.task !== null) return <ListChecks size={16} className="text-muted" />;
-  if (p.source === 'proposal') return <KindIcon kind={kind} />;
-  if (p.warning?.kind === 'login') return <UserRound size={16} className="text-warning-text" />;
-  return turnIcon(p);
-}
+import { subjectIcon, turnIcon } from '#src/requests/rowIcons.tsx';
+import { pullWords } from '#src/requests/PullAnswers.tsx';
 
 // @sort-keys
 const ASK: Record<PendingRequest['kind'], string> = {
@@ -226,7 +188,7 @@ function Line({
               </span>
               {/* The answers sit over the row's bottom-right: the text keeps their room. */}
               {answers ? (
-                <span className="flex min-h-7 min-w-0 items-center gap-1.5 pr-44 pl-6.5">
+                <span className="flex min-h-7 min-w-0 items-center gap-1.5 pr-52 pl-6.5">
                   {who && <span className="shrink-0 text-fg">{who}</span>}
                   {who && meta && <span className="shrink-0 text-muted">·</span>}
                   {meta && <span className="truncate text-muted">{meta}</span>}
@@ -300,7 +262,7 @@ export function turnOpens(p: PendingRequest, asker?: string | null): string | nu
 }
 
 /** In Requests' own list, a proposal's answers always show; the others' on hover. A turn's Open page shows in their place. */
-const answersShown = (p: PendingRequest) => p.source === 'proposal';
+const answersShown = (p: PendingRequest) => p.source === 'proposal' || 'pull' in p;
 
 type TurnLineProps = {
   /** The bar's Your turn popover: it notices, so no new-tab button. */
@@ -375,10 +337,12 @@ function AskedLine({ p, onOpened, until, full, onPick, chosen, word, peek }: Tur
   const asks = taskRun && p.ask && !runOutcome(taskRun) ? 2 : 1;
   const agentName = p.agent ? nameOf(p.agent) : undefined;
   const who = taskRun ? agentName : askerName(p, { proposal, nameOf });
+  const pull = pullWords(p);
   const prompt = 'prompt' in p ? (p as RequestsViewRow).prompt : undefined;
   const head = prompt ? promptHead(prompt) : undefined;
   const fullMeta = (): ReactNode => {
     if (taskRun) return '';
+    if (pull) return pull.meta;
     if (head) return <PromptLine head={head} />;
     if (proposal?.reason) return preview(proposal.reason);
     if (proposal?.run?.state === 'running') return '';
@@ -401,11 +365,12 @@ function AskedLine({ p, onOpened, until, full, onPick, chosen, word, peek }: Tur
       onPick={onPick}
       chosen={chosen}
       title={
-        proposal && !taskRun
+        pull?.title ||
+        (proposal && !taskRun
           ? words.title(proposal)
           : head
             ? refs(head.title)
-            : (peek && p.warning && alertWords(p.warning, nameOf, accountLabel)) || refs(p.title)
+            : (peek && p.warning && alertWords(p.warning, nameOf, accountLabel)) || refs(p.title))
       }
       icon={full ? subjectIcon(p, kindOf(proposal) ?? undefined) : turnIcon(p)}
       {...(full && {

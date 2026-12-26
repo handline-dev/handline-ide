@@ -4,6 +4,7 @@ import {
   CalendarClock,
   FileText,
   FolderPlus,
+  GitPullRequest,
   Globe,
   KeyRound,
   Lightbulb,
@@ -30,6 +31,7 @@ const KIND_ICON: Record<string, LucideIcon> = {
   secret: KeyRound,
   hang: Pin,
   move: Package,
+  pull: GitPullRequest,
 };
 
 /** The key the icon table reads for a proposal: a workspace move is a call, but has its own icon. */

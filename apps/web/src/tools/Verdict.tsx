@@ -47,6 +47,8 @@ export function Verdict({
   const pending = usePendingVerdicts().get(t.id);
   const settled = useSettledVerdict(t.id);
   const n = drafts.list.length;
+  // A pull request's Approve is what it does: merge it, or hand it back to be fixed.
+  const yes = t.review?.pull?.kind === 'merge' ? 'Merge' : t.review?.pull?.kind === 'fix' ? 'Fix' : 'Approve';
   const answered = verdictOf(t);
   const lost = useLost();
   const open = !!t.review?.ready && !answered && !pending;
@@ -113,7 +115,7 @@ export function Verdict({
           shortcut="task.approve"
           className="rounded-r-none"
         >
-          Approve
+          {yes}
           {main && <KeyCap id="task.approveMain" />}
         </Button>
         <Button
@@ -122,8 +124,8 @@ export function Verdict({
           icon={<ChevronDown />}
           disabled={lost}
           onClick={() => openApproveNote(t.id)}
-          aria-label="Approve with a note"
-          title="Approve with a note"
+          aria-label={`${yes} with a note`}
+          title={`${yes} with a note`}
           className="-ml-px rounded-l-none"
         />
       </span>
