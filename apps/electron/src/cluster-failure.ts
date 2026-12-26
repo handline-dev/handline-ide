@@ -21,7 +21,7 @@ const reasons: Partial<Record<string, string>> = {
   'Name needed': 'Name needed',
   'Not signed in': 'Not signed in',
   'Sign-in timed out': clusterMessages.signInTimeout,
-  'This Mac is already in that cluster': clusterMessages.alreadyJoined,
+  'This Mac is already in that team': clusterMessages.alreadyJoined,
   "This Mac is being made that cluster's main computer": 'Transfer in progress',
   "This Mac is that cluster's main computer already": 'Already the main computer',
   "This Mac is that cluster's main computer: make another of its devices main first": 'Make another device main first',
@@ -34,7 +34,7 @@ const reasons: Partial<Record<string, string>> = {
   'the sign-in expired: open the invite link again': 'Sign-in expired',
   'this device needs approval': 'Device approval needed',
   'this machine keeps no copy of the board': 'No board on this device',
-  'this Mac has not joined that cluster': 'Team missing on this Mac',
+  'this Mac has not joined that team': 'Team missing on this Mac',
   'This link is no longer valid: make a new one on the other Mac (Connect a device)': 'Connect link expired or used',
   'give the connect link, or the address and the code': 'Connect link or code needed',
 };

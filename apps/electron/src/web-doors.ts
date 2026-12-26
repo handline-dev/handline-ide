@@ -30,7 +30,7 @@ export async function doorOf(d: DoorDeps, cluster: string): Promise<PortDoor> {
     if (!m) throw new Error('The main computer does not answer');
     return { host: m.host, fp: m.fingerprint ?? '', token: joined.master.token };
   }
-  if (cluster !== OWN) throw new Error('this Mac has not joined that cluster');
+  if (cluster !== OWN) throw new Error('this Mac has not joined that team');
   const token = d.token();
   if (!d.listen || !token) throw new Error('this Mac is not connected to its own Handline service');
   return { host: `127.0.0.1:${d.listen.slice(d.listen.lastIndexOf(':') + 1)}`, fp: '', token };

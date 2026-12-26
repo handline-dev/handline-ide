@@ -230,7 +230,7 @@ export class Clusters {
       return this.clear(this.d.home);
     }
     const l = this.live.get(id);
-    if (!l) throw new Error('this Mac has not joined that cluster');
+    if (!l) throw new Error('this Mac has not joined that team');
     if (l.joined.led) throw new Error("This Mac is that cluster's main computer: make another of its devices main first");
     if (l.promoting) throw new Error("This Mac is being made that cluster's main computer");
     const name = this.list().find((c) => c.id === id)?.name || l.joined.master.host;
@@ -313,7 +313,7 @@ export class Clusters {
    * starts again as master. The connection follows by itself, as it follows any master that moves. */
   async promote(id: string): Promise<{ number: number; handed_over: boolean }> {
     const l = this.live.get(id);
-    if (!l) throw new Error('this Mac has not joined that cluster');
+    if (!l) throw new Error('this Mac has not joined that team');
     if (l.joined.led) throw new Error("This Mac is that cluster's main computer already");
     if (l.promoting) throw new Error("This Mac is being made that cluster's main computer");
     l.promoting = true;

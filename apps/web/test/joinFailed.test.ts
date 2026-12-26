@@ -5,7 +5,7 @@ const { Refused, failedLine } = await import('#src/ui/toastFailed.ts');
 const { inviteState } = await import('#src/settings/data/people.ts');
 
 test("a shell's refusal keeps its reason, and the account server's codes read in plain words", () => {
-  expect(failedLine('Not done', new Refused('This Mac is already in that cluster'))).toBe('Not done: This Mac is already in that cluster');
+  expect(failedLine('Not done', new Refused('This Mac is already in that team'))).toBe('Not done: This Mac is already in that team');
   expect(failedLine('Not done', new Refused('account server: invalid_invite (400)'))).toBe(
     'Not done: Invite used or expired · ask its sender for a new one',
   );
