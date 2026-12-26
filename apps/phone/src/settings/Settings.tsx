@@ -142,7 +142,10 @@ function Notices() {
   const mine = useRead('devices.list', {}).data?.devices.find((d) => d.current)?.notices;
   const save = useWrite('device.notices');
   const leave = useLeave();
-  const flip = (k: 'waiting' | 'replies') => mine && save.mutate({ [k]: !mine[k] });
+  // Requests is the level: off is nothing, on is needs_me (all but done).
+  const on = { requests: mine?.level !== 'nothing', replies: mine?.replies ?? true };
+  const flip = (k: 'requests' | 'replies') =>
+    mine && save.mutate(k === 'requests' ? { level: on.requests ? 'nothing' : 'needs_me' } : { replies: !on.replies });
   return (
     <View>
       <Label text="NOTIFICATIONS" />
@@ -153,18 +156,12 @@ function Notices() {
           <Line label="Off in iOS Settings" tone="link" onPress={() => void Linking.openSettings()} last />
         ) : (
           <>
-            {(['waiting', 'replies'] as const).map((k) => (
+            {(['requests', 'replies'] as const).map((k) => (
               <Line
                 key={k}
-                label={k === 'waiting' ? 'Requests' : 'Chat replies'}
+                label={k === 'requests' ? 'Requests' : 'Chat replies'}
                 end={
-                  <Switch
-                    value={mine?.[k] ?? true}
-                    disabled={!mine}
-                    onValueChange={() => flip(k)}
-                    trackColor={{ true: theme.ok }}
-                    style={s.switch}
-                  />
+                  <Switch value={on[k]} disabled={!mine} onValueChange={() => flip(k)} trackColor={{ true: theme.ok }} style={s.switch} />
                 }
                 onPress={() => flip(k)}
                 last={k === 'replies'}
