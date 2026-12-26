@@ -4,7 +4,16 @@ import { ChevronLeft } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { goPage } from '#src/layout/openTab.tsx';
 import { spaceOf } from '#src/connection/clusters.tsx';
-import { closeFirstRun, firstRunNow, goStep, nextOf, stepsOf, useFirstRun, type FirstStep } from '#src/onboarding/data/firstRun.ts';
+import {
+  closeFirstRun,
+  firstRunNow,
+  goStep,
+  nextOf,
+  stepsOf,
+  useBackHidden,
+  useFirstRun,
+  type FirstStep,
+} from '#src/onboarding/data/firstRun.ts';
 import { PermissionsStep } from '#src/onboarding/PermissionsStep.tsx';
 import { SignInStep } from '#src/onboarding/SignInStep.tsx';
 import { ViewStep, WelcomeStep } from '#src/onboarding/WelcomeSteps.tsx';
@@ -23,14 +32,15 @@ function Frame({ at }: { at: FirstStep }) {
   // The bars count the steps after Welcome, which shows none.
   const barred = steps.filter((s) => s !== 'welcome');
   const index = steps.indexOf(at);
-  const back = index > 0 ? () => goStep(steps[index - 1]) : null;
+  const approving = useBackHidden();
+  const back = index > 0 && !approving ? () => goStep(steps[index - 1]) : null;
   const next = () => {
     const to = nextOf(firstRunNow(), at);
     if (to) return goStep(to);
     // The sign-in step keeps the team it opened, landed on now.
     const { path, team } = firstRunNow();
     closeFirstRun();
-    if (path === 'invite' && team) goPage(spaceOf(team.id, 'welcome'), team.name);
+    if ((path === 'invite' || path === 'link') && team?.id) goPage(spaceOf(team.id, 'welcome'), team.name);
   };
   return (
     <div className="fixed inset-0 z-50 flex flex-col bg-bg text-fg">

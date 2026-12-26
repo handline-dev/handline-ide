@@ -4,10 +4,6 @@ import { useKept } from '@handline/app-react';
 import { useState, type ChangeEvent, type SubmitEvent } from 'react';
 import { shell } from '#src/shell.ts';
 import { ExternalLink, Laptop, Link2, LogOut, Mail } from 'lucide-react';
-import { HERE, lightDevice } from '#src/settings/data/litDevice.ts';
-import { openSettings } from '#src/settings/open.ts';
-import { spaceOf } from '#src/connection/clusters.tsx';
-import { goPage } from '#src/layout/openTab.tsx';
 import { toast } from '#src/ui/toast.tsx';
 import { Refused } from '#src/ui/toastFailed.ts';
 import { useAction } from '#src/ui/Button.tsx';
@@ -16,6 +12,8 @@ import { FailureCard } from '#src/ui/FailureCard.tsx';
 import { confirmAt } from '#src/ui/confirmAt.tsx';
 import { openModal } from '#src/ui/modal.tsx';
 import { StepModal } from '#src/ui/StepModal.tsx';
+import { openTeamLink } from '#src/onboarding/data/firstRun.ts';
+import { landJoined } from '#src/onboarding/landJoined.ts';
 
 /** Join with a link; `link` given (a link the app was opened with) is filled in, and joins only once the person presses Join. */
 export function joinWithLink(link?: string): Promise<void> {
@@ -35,8 +33,8 @@ const inviteOf = (link: string) => {
 /** Before a link is typed: the two kinds it takes, and where each comes from. */
 function WhichLink() {
   const kinds = [
-    { Icon: Laptop, name: 'Device link', from: 'From Connect a device on Main' },
-    { Icon: Mail, name: 'Invite link', from: 'From whoever invited you' },
+    { Icon: Laptop, name: 'Device link', from: 'From Connect a device on your other Mac' }, // copy-ok: the agreed design's words
+    { Icon: Mail, name: 'Invite link', from: 'From the person who invited you' },
   ];
   return (
     <ul className="flex flex-col gap-1.5 text-xs text-muted">
@@ -58,7 +56,7 @@ function LinkKind({ link }: { link: string }) {
     return (
       <span className="flex items-center gap-1.5 text-xs text-muted">
         <Laptop size={12} />
-        Adds this Mac to a cluster
+        Adds this Mac to a team
       </span>
     );
   const { cluster, role } = inviteOf(link);
@@ -84,19 +82,13 @@ const FAILED_LINE = "Couldn't add this Mac. The link may have expired."; // copy
 const FAILED_LINES: Record<string, string> = {
   'Not a connect link': "That isn't a connect link.", // copy-ok: one line per failure, the agreed card
   'Main computer unavailable': "Couldn't reach the other Mac.", // copy-ok: one line per failure, the agreed card
+  'The team did not open': 'The team did not open',
 };
 
 function JoinFlow({ link: given, close }: { link: string; close: () => void }) {
   const landOn = (c: { id: string; name: string }) => {
     close();
-    if (!c.id) {
-      // The own home's join loads the page again, and the shell says it on the new one.
-      openSettings({ section: 'devices', cluster: c.id });
-      lightDevice(HERE);
-      return;
-    }
-    toast(`Joined ${c.name}`);
-    goPage(spaceOf(c.id, 'welcome'), c.name);
+    landJoined(c);
   };
   const [link, setLink] = useKept('join:link', given);
   const [failure, setFailure] = useState<string | null>(null);
@@ -106,9 +98,26 @@ function JoinFlow({ link: given, close }: { link: string; close: () => void }) {
     const typed = link.trim();
     if (!typed) return;
     if (isInvite(typed)) {
-      window.open(typed, '_blank');
-      close();
-      toast('Opened the invite in your browser');
+      const ticket = typed.split('#')[0].split('/join/')[1];
+      void call.go(async () => {
+        const api = shell();
+        const s = await api?.accountSignIn?.(ticket);
+        if (!s?.ok) throw new Refused('Sign-in did not finish');
+        if (!s.joined) {
+          setFailure('The team did not open');
+          return;
+        }
+        const t = await api?.accountOpenTeam?.(s.joined);
+        if (!t?.ok) throw new Refused('The team did not open');
+        const team = { id: t.id, name: inviteOf(typed).cluster ?? 'Team' };
+        if (t.status === 'approval') {
+          close();
+          openTeamLink(team, { approval: t });
+          return;
+        }
+        if (t.status === 'offline') toast(`${team.name} offline`);
+        landOn(team);
+      });
       return;
     }
     setFailure(null);
@@ -156,7 +165,7 @@ function JoinFlow({ link: given, close }: { link: string; close: () => void }) {
             </form>
           ),
           next: {
-            label: invite ? 'Open in browser' : failure !== null ? 'Try again' : 'Join',
+            label: invite ? 'Sign in with browser' : failure !== null ? 'Try again' : 'Join',
             icon: invite ? <ExternalLink /> : undefined,
             onClick: join,
             disabled: !link.trim(),

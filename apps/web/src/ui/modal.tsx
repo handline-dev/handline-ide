@@ -257,7 +257,7 @@ function Steady({ children }: { children: ReactNode }) {
   const [inner, setInner] = useState<HTMLDivElement | null>(null);
   const height = useSize<HTMLDivElement, number | 'auto'>(inner, (el) => el.offsetHeight, 'auto');
   return (
-    <motion.div animate={{ height }} initial={false} transition={{ duration: 0.2 }} className="-m-1 overflow-hidden">
+    <motion.div animate={{ height }} initial={false} transition={{ duration: 0.2 }} className="-mx-1 -mt-1 overflow-hidden">
       <div ref={setInner} className="p-1">
         {children}
       </div>
