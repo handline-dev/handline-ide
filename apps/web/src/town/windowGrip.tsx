@@ -100,6 +100,9 @@ export function aimOf({
   return drop && halfOf(at.x) === there ? { swap: true } : null;
 }
 
+/** Whether a grip let go at `speed` is thrown up. */
+export const thrownUp = (speed: At) => thrownTo(speed) === 'up';
+
 /** Where a grip let go at `speed` throws its window: fast enough and mostly one way, sideways or up; null: it is let go where it is. */
 function thrownTo(speed: At): Side | 'up' | null {
   const [across, down] = [Math.abs(speed.x), Math.abs(speed.y)];

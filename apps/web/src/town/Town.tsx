@@ -1,5 +1,6 @@
 // The town over the whole app in Town mode (town/mode.tsx): a small city (CityView.tsx, city.ts). A workspace is a building, a window
 // per agent lit while it works, grey when idle; the founder's glass HQ holds decisions and pinned agents.
+import { UnfillBack } from '#src/town/UnfillBack.tsx';
 import { useEffect, useEffectEvent, useMemo, useRef, useState, type ReactNode } from 'react';
 import { saidNo, useAgents, useDirectory, useNav, usePrefs, useRead, useRequests } from '@handline/app-data';
 import { useNow } from '@handline/app-react';
@@ -257,17 +258,21 @@ export function TownTab() {
                   <div className={`flex min-h-0 min-w-0 flex-1 flex-col ${covered ? 'isolate' : ''}`}>
                     <InHouse house={house}>
                       {(own) => (
-                        <Inside
-                          key={house.key}
-                          house={own}
-                          cameIn={left === house.key}
-                          onBack={backToTown}
-                          offices={officesFrom(house.key)}
-                          arrange={toArrange === house.key}
-                          onArranging={() => setToArrange(null)}
-                          onArrangeCity={arrangeCity}
-                          onShown={() => setEntering(null)}
-                        />
+                        <UnfillBack back={backToTown}>
+                          {(back) => (
+                            <Inside
+                              key={house.key}
+                              house={own}
+                              cameIn={left === house.key}
+                              onBack={back}
+                              offices={officesFrom(house.key)}
+                              arrange={toArrange === house.key}
+                              onArranging={() => setToArrange(null)}
+                              onArrangeCity={arrangeCity}
+                              onShown={() => setEntering(null)}
+                            />
+                          )}
+                        </UnfillBack>
                       )}
                     </InHouse>
                   </div>

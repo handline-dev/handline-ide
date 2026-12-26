@@ -316,7 +316,7 @@ export function TownWindows({
     act({ type: 'place', what: { opens, title, id }, side });
   };
   const pinTo: NearMove['pinTo'] = ({ opens, title, pane, id }) => act({ type: 'show', opens, title, pane, id });
-  const placed = useNearAlign({ side: nearSide, width: nearWidth, narrow, coverOf, rect, pinTo });
+  const placed = useNearAlign({ side: nearSide, width: nearWidth, narrow, coverOf, rect, pinTo, act });
   const rightCover = narrow ? 0 : Math.max(coverOf('right'), nearUp ? placed.coverAt('right') : 0);
   const leftCover = narrow ? 0 : Math.max(coverOf('left'), nearUp ? placed.coverAt('left') : 0);
   const shown: Shown = {

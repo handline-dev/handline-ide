@@ -23,6 +23,7 @@ import { notMine, type Founder } from '#src/town/founder.tsx';
 import { nearOf, type Near } from '#src/town/near.ts';
 import { useLaidNear } from '#src/town/nearLaid.ts';
 import { useTownShown } from '#src/town/Windows.tsx';
+import { atTop, thrownUp } from '#src/town/windowGrip.tsx';
 
 /** What the founder is beside, kept as it walks; its person as `things` has it now. */
 export function useNear(founder: Founder, things: Near[]): Near | null {
@@ -173,18 +174,27 @@ export function NearWindow({
     setCarried(on);
     if (!on) setShift({ x: 0, y: 0 });
   };
+  // At the town's top edge, or thrown up, it is let go as a window of its own that has all the room: its tab is pinned and the Nearby is gone.
+  const topAt = (p: At) => {
+    const room = root.current?.closest('[data-drop-area]')?.getBoundingClientRect();
+    return !!room && atTop(p, room) ? room : null;
+  };
   const aim = (p: At) => {
     const bar = barAt(p);
     const end = endAt(p);
-    if (bar) showZone(bar, 'center');
+    const top = topAt(p);
+    if (top) showBox({ left: top.left, top: top.top, width: top.width, height: top.height });
+    else if (bar) showZone(bar, 'center');
     else if (end) showBox(nearMove.boxOf(end));
     else hideZone();
     return true;
   };
-  const dropped = (_d: unknown, p: At) => {
+  const dropped = (_d: unknown, p: At, speed: At) => {
     const bar = barAt(p)?.getAttribute(PANE_BAR);
     const end = endAt(p);
-    if (bar) nearMove.pinTo({ opens: picked?.opens ?? near.opens, title: shown.title, pane: bar, id: shown.id });
+    if ((topAt(p) || (thrownUp(speed) && !bar)) && endAt(p))
+      nearMove.fill({ opens: picked?.opens ?? near.opens, title: shown.title, id: shown.id });
+    else if (bar) nearMove.pinTo({ opens: picked?.opens ?? near.opens, title: shown.title, pane: bar, id: shown.id });
     else if (end) nearMove.set(end);
   };
   return (
