@@ -354,7 +354,7 @@ export class FakePairing {
       connected: false,
       push: false,
       kind,
-      notices: { waiting: true, replies: true },
+      notices: { replies: true },
     };
     return { token, device, pairing: c.pairing, node: node || null, replaced, rotated: previous?.id };
   }

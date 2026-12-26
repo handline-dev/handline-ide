@@ -128,7 +128,7 @@ test('a code is redeemed once for a token; with it hello makes the caller a devi
 
   await paired.call('device.notices', { replies: false, request_id: 'n1' });
   const row = (await paired.call('devices.list', {})).devices.find((d) => d.id === device);
-  assert.deepEqual(row?.notices, { waiting: true, replies: false });
+  assert.deepEqual(row?.notices, { replies: false });
   await assert.rejects(paired.call('device.notices', { request_id: 'n2' }), (e: RpcError) => e.code === 'bad_request');
   paired.close();
 });

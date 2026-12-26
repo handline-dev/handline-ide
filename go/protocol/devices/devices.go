@@ -865,8 +865,7 @@ func (m *Manager) row(d Device) map[string]any {
 		"notices": m.noticesRow(d.Notices), "master": m.Self != "" && d.Node == m.Self}
 }
 
-// noticesRow is a phone's notice settings as devices.list shows them. waiting is the old switch of what waits, kept for a phone app that
-// reads it: on unless the level is nothing.
+// noticesRow is a phone's notice settings as devices.list shows them.
 func (m *Manager) noticesRow(n Notices) map[string]any {
 	if n.Level == "" {
 		n.Level = LevelNeedsMe
@@ -878,7 +877,7 @@ func (m *Manager) noticesRow(n Notices) map[string]any {
 			next = nil
 		}
 	}
-	return map[string]any{"waiting": n.Level != LevelNothing, "replies": n.Replies, "level": n.Level, "kinds": nonNil(n.Kinds),
+	return map[string]any{"replies": n.Replies, "level": n.Level, "kinds": nonNil(n.Kinds),
 		"every": n.Every, "quiet_days": nonNil(n.QuietDays), "quiet_hours": map[string]any{"on": n.QuietHours.On, "from": n.QuietHours.From,
 			"to": n.QuietHours.To}, "tz": n.TZ, "next_at": next}
 }

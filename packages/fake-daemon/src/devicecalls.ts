@@ -64,22 +64,20 @@ export function deviceCall(host: DeviceHost, method: string, p: Record<string, u
     case 'device.notices': {
       if (!p.device)
         throw refused({ gate: 'device', reason: "device.notices is a paired device's own call: this connection is no device" });
-      const bool = ['waiting', 'replies'] as const;
-      for (const k of bool) if (k in p && typeof p[k] !== 'boolean') throw badRequest(`${k} is true or false`, k);
+      if ('waiting' in p)
+        throw refused({ gate: 'update', reason: 'This version of the app can no longer set notices. Update the app to use them.' });
+      if ('replies' in p && typeof p.replies !== 'boolean') throw badRequest('replies is true or false', 'replies');
       if ('level' in p && !LEVELS.includes(p.level as string))
         throw badRequest('level is everything, needs_me, nothing or custom', 'level');
       if ('every' in p && ![0, 30, 45, 60, 120, 180].includes(p.every as number))
         throw badRequest('every is 0, 30, 45, 60, 120 or 180 minutes', 'every');
       if ('tz' in p && (typeof p.tz !== 'string' || !p.tz)) throw badRequest('tz is an IANA time zone name', 'tz');
-      const given = ['waiting', 'replies', 'level', 'kinds', 'every', 'quiet_days', 'quiet_hours', 'tz'].filter((k) => k in p);
+      const given = ['replies', 'level', 'kinds', 'every', 'quiet_days', 'quiet_hours', 'tz'].filter((k) => k in p);
       if (!given.length) throw badRequest('give level, kinds, every, quiet_days, quiet_hours, tz or replies', 'level');
       const dev = host.devices.find((d) => d.id === p.device);
       if (!dev) throw new Failure('not_found', `no such device: ${String(p.device)}`, { what: 'device' });
-      const now = dev.notices ?? { waiting: true, replies: true };
+      const now = dev.notices ?? { replies: true };
       const next = { ...now, ...Object.fromEntries(given.map((k) => [k, p[k]])) };
-      // The old switch of a phone that sends no level: off is nothing, on is needs me; a level says the switch.
-      if (typeof p.waiting === 'boolean' && p.level === undefined) next.level = p.waiting ? 'needs_me' : 'nothing';
-      next.waiting = (next.level ?? 'needs_me') !== 'nothing';
       dev.notices = next;
       return Object.assign({}, accepted('Saved.'), { held: 0 });
     }

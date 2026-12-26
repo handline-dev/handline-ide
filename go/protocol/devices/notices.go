@@ -38,29 +38,23 @@ func noticePatch(p map[string]any) (NoticePatch, error) {
 	bad := func(msg, name string) (NoticePatch, error) {
 		return NoticePatch{}, rpc.BadRequestError(msg, name, rpc.InvalidParams)
 	}
+	if _, old := p["waiting"]; old {
+		return NoticePatch{}, rpc.Refused("This version of the app can no longer set notices. Update the app to use them.", "update", "Update the Handline app.")
+	}
 	given := 0
-	for _, k := range []string{"waiting", "replies", "level", "kinds", "every", "quiet_days", "quiet_hours", "tz"} {
+	for _, k := range []string{"replies", "level", "kinds", "every", "quiet_days", "quiet_hours", "tz"} {
 		v, has := p[k]
 		if !has {
 			continue
 		}
 		given++
 		switch k {
-		case "waiting", "replies":
+		case "replies":
 			on, ok := v.(bool)
 			if !ok {
 				return bad(k+" is true or false", k)
 			}
-			if k == "replies" {
-				out.Replies = &on
-			} else if _, level := p["level"]; !level {
-				// The old switch of a phone app that does not send a level: off is nothing, on is needs me.
-				l := LevelNeedsMe
-				if !on {
-					l = LevelNothing
-				}
-				out.Level = &l
-			}
+			out.Replies = &on
 		case "level":
 			l, _ := v.(string)
 			if !slices.Contains([]string{LevelEverything, LevelNeedsMe, LevelNothing, LevelCustom}, l) {

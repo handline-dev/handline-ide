@@ -168,7 +168,7 @@ const AUTHORED: [string, object, [Key, unknown][], boolean][] = [
   [
     'device.notices',
     { replies: false },
-    [[qk.resource(D, 'devices.list'), { devices: [{ id: 'd-1', current: true, notices: { waiting: true, replies: true } }] }]],
+    [[qk.resource(D, 'devices.list'), { devices: [{ id: 'd-1', current: true, notices: { replies: true } }] }]],
     true,
   ],
   ['workspace.set', { workspace: 'w1', name: 'new' }, workspaceSeed, true],

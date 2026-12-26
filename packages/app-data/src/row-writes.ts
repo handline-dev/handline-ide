@@ -71,7 +71,7 @@ export const rowWrites: Record<string, Patch> = {
     patch: (c, p) => {
       const all = as<NonNullable<Device['notices']>>(p);
       const given = Object.fromEntries(
-        ['waiting', 'replies', 'level', 'kinds', 'every', 'quiet_days', 'quiet_hours', 'tz']
+        ['replies', 'level', 'kinds', 'every', 'quiet_days', 'quiet_hours', 'tz']
           .filter((k) => k in all)
           .map((k) => [k, all[k as keyof typeof all]]),
       );

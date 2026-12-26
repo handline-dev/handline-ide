@@ -212,11 +212,8 @@
      },
      "notices": {
       "type": "object",
-      "description": "The phone's own notice settings (device.notices) and how they stand now; each has a default until the phone sets it. level: which kinds are sent (everything; needs_me, all but done; nothing; custom, the kinds listed). every: minutes a notice is held for one batch notice, 0 for right away. quiet_days and quiet_hours (in tz, the phone's IANA zone) hold notices until they end. next_at: when a notice opening now would be shown (unix seconds), null when it goes at once. held: how many notices are kept for the next batch. waiting is the older switch of what waits, true unless the level is nothing, kept for a phone app that reads it. Absent on a daemon that does not serve it. The settings after replies are absent on a daemon older than they are.",
+      "description": "The phone's own notice settings (device.notices) and how they stand now; each has a default until the phone sets it. level: which kinds are sent (everything; needs_me, all but done; nothing; custom, the kinds listed). every: minutes a notice is held for one batch notice, 0 for right away. quiet_days and quiet_hours (in tz, the phone's IANA zone) hold notices until they end. next_at: when a notice opening now would be shown (unix seconds), null when it goes at once. held: how many notices are kept for the next batch. Absent on a daemon that does not serve it. The settings after replies are absent on a daemon older than they are.",
       "properties": {
-       "waiting": {
-        "type": "boolean"
-       },
        "replies": {
         "type": "boolean"
        },
@@ -296,7 +293,6 @@
        }
       },
       "required": [
-       "waiting",
        "replies"
       ]
      }
@@ -2330,14 +2326,6 @@
      "description": "The phone's IANA time zone, which every time above is in. Send it with each set."
     },
     {
-     "name": "waiting",
-     "required": false,
-     "schema": {
-      "type": "boolean"
-     },
-     "description": "The older switch, for a phone app that sends no level: false is level nothing, true is needs_me. Ignored when a level is sent."
-    },
-    {
      "name": "replies",
      "required": false,
      "schema": {
@@ -2391,9 +2379,10 @@
     }
    ],
    "x-gates": [
-    "device"
+    "device",
+    "update"
    ],
-   "description": "Called by the paired phone itself, with any of its settings; devices.list shows them (`notices`). They are this phone's alone: the Mac's notices stay as they are, and a kind the daemon's push_* settings have off goes to no phone either. A phone holds what its schedule says: the batch is what is still open for its person and opened since it was last told, plus tasks done since, sent as one notice with the id batch (title `<n> waiting`, body each kind's count) and taken down when nothing waits. The schedule is one rule, checked against contract/notice-schedule.json. A connection that is no paired device is refused, gate `device`. Sends device.changed."
+   "description": "Called by the paired phone itself, with any of its settings; devices.list shows them (`notices`). They are this phone's alone: the Mac's notices stay as they are, and a kind the daemon's push_* settings have off goes to no phone either. A phone holds what its schedule says: the batch is what is still open for its person and opened since it was last told, plus tasks done since, sent as one notice with the id batch (title `<n> waiting`, body each kind's count) and taken down when nothing waits. The schedule is one rule, checked against contract/notice-schedule.json. A connection that is no paired device is refused, gate `device`. A call with the removed `waiting` switch is refused, gate `update`, with a plain reason telling the person to update the app to set notices; the app shows it as it is. Sends device.changed."
   },
   {
    "name": "node.status",

@@ -42,11 +42,10 @@ func TestAPhoneSetsItsOwnNotices(t *testing.T) {
 		check func(map[string]any) bool
 	}{
 		{map[string]any{"replies": false}, func(n map[string]any) bool {
-			return n["replies"] == false && n["level"] == LevelNeedsMe && n["waiting"] == true
+			return n["replies"] == false && n["level"] == LevelNeedsMe
 		}},
-		{map[string]any{"waiting": false}, func(n map[string]any) bool { return n["level"] == LevelNothing && n["waiting"] == false }},
-		{map[string]any{"waiting": true}, func(n map[string]any) bool { return n["level"] == LevelNeedsMe }},
-		{map[string]any{"level": "custom", "kinds": []any{"decide", "done", "decide"}, "waiting": false}, func(n map[string]any) bool {
+		{map[string]any{"level": "nothing"}, func(n map[string]any) bool { return n["level"] == LevelNothing }},
+		{map[string]any{"level": "custom", "kinds": []any{"decide", "done", "decide"}}, func(n map[string]any) bool {
 			return n["level"] == LevelCustom && reflect.DeepEqual(n["kinds"], []string{"decide", "done"})
 		}},
 		{map[string]any{"every": 45, "quiet_days": []any{float64(6), float64(0)}, "tz": "Asia/Seoul",
@@ -73,7 +72,8 @@ func TestAPhoneSetsItsOwnNotices(t *testing.T) {
 		"no device":     {"", "refused", map[string]any{"replies": false}},
 		"gone":          {"dev_gone", "not_found", map[string]any{"replies": false}},
 		"names none":    {d.ID, "bad_request", map[string]any{}},
-		"not boolean":   {d.ID, "bad_request", map[string]any{"waiting": "no"}},
+		"not boolean":   {d.ID, "bad_request", map[string]any{"replies": "no"}},
+		"old switch":    {d.ID, "refused", map[string]any{"waiting": false}},
 		"no such level": {d.ID, "bad_request", map[string]any{"level": "some"}},
 		"no such kind":  {d.ID, "bad_request", map[string]any{"kinds": []any{"alarm"}}},
 		"odd period":    {d.ID, "bad_request", map[string]any{"every": 50}},
