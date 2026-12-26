@@ -30,6 +30,9 @@ const (
 	RuleFoldRequired  = "fold_required"
 	RuleLandBy        = "land_by"
 	RuleLandCheck     = "land_check"
+	// RuleScreenCheckBy is the agent a finish with screen work goes to for a design check before it is Ready for the founder: it passes the
+	// finish on or sends it back to its maker. "" for no check.
+	RuleScreenCheckBy = "screen_check_by"
 	RuleOfficeArrange = "office_arrange"
 	RuleOfficeHang    = "office_hang"
 )
@@ -49,7 +52,7 @@ var ModeOrder = []string{"plan", "default", "acceptEdits", "auto"}
 
 // ruleOrder is the order rules are listed and rendered in.
 var ruleOrder = []string{RuleAccounts, RuleAgentCap, RuleToolsDeny, RuleModeMax, RuleReviewRequired, RuleSummaryRequired, RuleFoldRequired, RuleLandBy,
-	RuleLandCheck, RuleOfficeArrange, RuleOfficeHang}
+	RuleLandCheck, RuleScreenCheckBy, RuleOfficeArrange, RuleOfficeHang}
 
 // atNextStart are the rules a running session keeps until its next start.
 var atNextStart = []string{RuleToolsDeny, RuleModeMax}
@@ -113,7 +116,7 @@ func ParseRule(key string, v any) (any, error) {
 			}
 		}
 		return out, nil
-	case key == RuleLandBy || key == RuleLandCheck:
+	case key == RuleLandBy || key == RuleLandCheck || key == RuleScreenCheckBy:
 		s, ok := v.(string)
 		if !ok {
 			return nil, fmt.Errorf("%s is text, empty for no rule", key)
@@ -335,7 +338,7 @@ func (k *KeptBlocks) Block(name string) string {
 		return k.last[name]
 	}
 	for i, r := range rules {
-		if who, isText := r.Value.(string); isText && r.Key == RuleLandBy {
+		if who, isText := r.Value.(string); isText && (r.Key == RuleLandBy || r.Key == RuleScreenCheckBy) {
 			names := Landers(who)
 			for j, n := range names {
 				names[j] = addr.For(k.Q, "", n) // the agents read its names

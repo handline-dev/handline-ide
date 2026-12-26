@@ -304,7 +304,7 @@ func changeLines(it flat) []string {
 		keys, vals := it.sets()
 		out := make([]string, len(keys))
 		ref := func(k, v string) string { // land_by is kept as the agent's key
-			if k == team.RuleLandBy {
+			if k == team.RuleLandBy || k == team.RuleScreenCheckBy {
 				who, tail := strings.CutSuffix(v, team.FromMachine)
 				names := team.Landers(who)
 				for i, n := range names {

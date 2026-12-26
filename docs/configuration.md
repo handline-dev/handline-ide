@@ -153,6 +153,12 @@ The kept rule `land_by` may name several agents, comma-separated: each lands the
 them goes, once its change is read, to the one whose folder is in the change's repository, and a push to a repository's default branch is
 refused to every other agent, naming that lander. A repository none of them holds is open to each of them.
 
+A workspace's kept rule `screen_check_by` (Screen checked by), one agent and off unless set, puts a design check before the founder's Ready: a
+finish with screen work that would be Ready for the founder (not one that takes an automatic approval) is handed to that agent, with its
+files and the change's branch and tip, and no Ready is made while the check is open. The check agent passes it with its own handoff to the
+land_by agent (its note, and the finish's summary when it gives none, lead the Ready), or hands the task back to the agent that made it with a
+note and pictures; a newer finish asks the check again. A task the check agent finishes itself is not checked.
+
 A workspace's kept rule `fold_required` (Fold redone commits), off unless set, refuses a handoff to the land_by agent, and `hl land check`
 refuses a push, when a later commit of a task removes or rewrites lines an earlier commit of the same task added in the same range:
 the maker folds them (one commit per separate change) and hands off again, and the land_by agent hands such a task back. A commit is a

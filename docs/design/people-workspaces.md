@@ -88,6 +88,7 @@ every key through them. Routes and tab ids use keys, so open tabs survive a rena
 | `fold_required` | a handoff to the land_by agent, and a push, is refused while a later commit of a task rewrites or deletes lines an earlier commit of the same task added: its maker folds them |
 | `land_by` | the one agent that may push to a repo's default branch |
 | `land_check` | a command that must pass before such a push |
+| `screen_check_by` | one agent a finish with screen work goes to for a design check before it is Ready for the founder: it passes it on (its own finish to the land_by agent) or hands it back to its maker; empty: no check |
 
 The owner sets them (`setting.set`). An agent asks with `hl propose rules <workspace|machine> <key>=<value> ...`; the owner's
 approve sets every pair, or none.

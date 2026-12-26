@@ -165,6 +165,7 @@ var Defs = []Def{
 	rule(team.RuleFoldRequired, "Fold redone commits", "Review", Bool),
 	rule(team.RuleLandBy, "Merged by", "Review", Text),
 	rule(team.RuleLandCheck, "Merge check", "Review", Text),
+	rule(team.RuleScreenCheckBy, "Screen checked by", "Review", Text),
 	choice(rule(team.RuleOfficeArrange, "Who else arranges the office", "Town", Choice), team.OfficeArrangers...),
 	rule(team.RuleOfficeHang, "Team hangs things in the office", "Town", Bool),
 	// Claude Code

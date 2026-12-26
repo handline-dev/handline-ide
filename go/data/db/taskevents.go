@@ -52,6 +52,16 @@ func taskEvents(q Q, kind string, tid int64) ([]taskEvent, error) {
 	return out, rows.Err()
 }
 
+// LastTaskEvent is the newest event of kind about task tid: who wrote it and its payload; ok false when there is none.
+func LastTaskEvent(q Q, kind string, tid int64) (agent string, payload map[string]any, ok bool, err error) {
+	events, err := taskEvents(q, kind, tid)
+	if err != nil || len(events) == 0 {
+		return "", nil, false, err
+	}
+	last := events[len(events)-1]
+	return last.agent, last.payload, true, nil
+}
+
 func payloadStr(p map[string]any, k string) string {
 	s, _ := p[k].(string)
 	return s

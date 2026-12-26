@@ -97,6 +97,28 @@ func (in *handoffIn) toFounder(tx *sql.Tx, answers []db.LineAnswer) error {
 	return db.AddReady(tx, tid, in.me, g.landBy, comment, more...)
 }
 
+// toCheck hands a finish with screen work to checker, the workspace's screen_check_by agent, in place of the founder's Ready: it passes the
+// finish with its own handoff to the land_by agent, which makes the Ready, or hands the task back to its maker. The files go with the
+// delivery and the summary stays on the check, for the pass.
+func (in *handoffIn) toCheck(tx *sql.Tx, answers []db.LineAnswer, checker string) error {
+	g := in.out.gate
+	kept := []kv{}
+	for _, f := range append(db.AnswersKV(answers), in.sum.fields()...) {
+		kept = append(kept, kv{f.K, f.V})
+	}
+	note := fmt.Sprintf("Design check before the owner sees it: hand it to %s with your own note to pass it, or back to %s with a note and "+
+		"pictures to send it back.\n\n%s", addr.Ref(g.landBy), addr.Ref(in.me), in.note())
+	var err error
+	in.out.h, in.out.asked, err = handOff(tx, in.home, in.tell, in.tid, in.me, checker, note, in.agents, notSystem, kept...)
+	if err != nil || !in.out.asked.OK {
+		return err
+	}
+	if err := in.store.CarryAll(tx, in.out.h.RID, in.files); err != nil {
+		return err
+	}
+	return addScreenCheck(tx, in.tid, in.me, checkAsked, checker, in.sum.fields()...)
+}
+
 // readyFields are what a finish's Ready keeps: the lines it answers, the change and, for a screen finish, its record.
 func (in *handoffIn) readyFields(tx *sql.Tx, answers []db.LineAnswer) ([]db.KV, error) {
 	s := in.screen
@@ -172,6 +194,9 @@ func (in *handoffIn) answer() (map[string]any, error) {
 	msg := asked.Msg
 	if asked.Reask && !g.replace { // already on the founder's turn: it moved to this note, nothing is handed over
 		return accepted(fmt.Sprintf("T%d: %s", tid, msg), nil), nil
+	}
+	if g.check != "" {
+		return accepted(fmt.Sprintf("T%d goes to %s for a design check before it is Ready for the owner: %s", tid, addr.Ref(g.check), msg), nil), nil
 	}
 	switch g.kind {
 	case gateAuto:

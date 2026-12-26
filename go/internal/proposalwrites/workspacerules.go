@@ -103,7 +103,7 @@ func (e *Env) ruleValue(q db.Q, ws int64, key string, raw any) (value any, field
 				return nil, "value", fmt.Sprintf("no account %s (%s)", a, strings.Join(have, ", ")), nil
 			}
 		}
-	case key == team.RuleLandBy && value != "":
+	case (key == team.RuleLandBy || key == team.RuleScreenCheckBy) && value != "":
 		var keys []string
 		for _, who := range team.Landers(value.(string)) {
 			k, err := addr.Resolve(q, addr.Who{Workspace: ws}, who)
@@ -116,6 +116,9 @@ func (e *Env) ruleValue(q db.Q, ws int64, key string, raw any) (value any, field
 		}
 		if len(keys) == 0 {
 			return nil, "value", "no agent in " + value.(string), nil
+		}
+		if key == team.RuleScreenCheckBy && len(keys) > 1 {
+			return nil, "value", key + " names one agent", nil
 		}
 		value = strings.Join(keys, ",")
 	}

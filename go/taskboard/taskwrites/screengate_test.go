@@ -30,6 +30,7 @@ type screenEnv struct {
 	d              *sql.DB
 	home, repo     string
 	worker, lander string
+	checker        string // the screen_check_by agent when a test sets the rule
 	as             func(agent, method, params string) map[string]any
 	tell           *fakeTeller
 	commits        int // how many commits e.git made: each gets its own author date, the key a recorded commit is found by
@@ -40,9 +41,9 @@ const knownTask = 900
 
 func newScreenEnv(t *testing.T) *screenEnv {
 	home := t.TempDir()
-	d := teamtest.Seed(t, home, "gp", "gp/worker", "gp/lander")
+	d := teamtest.Seed(t, home, "gp", "gp/worker", "gp/lander", "gp/checker")
 	homes.Store(d, home)
-	e := &screenEnv{t: t, d: d, home: home, repo: t.TempDir(), worker: teamtest.Key(t, home, "gp/worker"), lander: teamtest.Key(t, home, "gp/lander")}
+	e := &screenEnv{t: t, d: d, home: home, repo: t.TempDir(), worker: teamtest.Key(t, home, "gp/worker"), lander: teamtest.Key(t, home, "gp/lander"), checker: teamtest.Key(t, home, "gp/checker")}
 	teamtest.Set(t, home, "gp/worker", "repo", e.repo)
 	gp, _, _ := team.WorkspaceID(d, "gp")
 	if err := team.SetRule(d, gp, team.RuleLandBy, e.lander, "p1", 1); err != nil {

@@ -33,6 +33,7 @@ const KINDS: Record<Key, { valid: (v: unknown) => boolean; kind: string; on: (v:
   summary_required: { valid: (v) => typeof v === 'boolean', kind: 'true or false', on: (v) => v === true },
   fold_required: { valid: (v) => typeof v === 'boolean', kind: 'true or false', on: (v) => v === true },
   land_by: { valid: (v) => typeof v === 'string', kind: "an agent's name or key (its key is kept)", on: (v) => v !== '' },
+  screen_check_by: { valid: (v) => typeof v === 'string', kind: "an agent's name or key (its key is kept)", on: (v) => v !== '' },
   land_check: { valid: (v) => typeof v === 'string', kind: 'a shell command', on: (v) => v !== '' },
   office_arrange: {
     valid: (v) => v === '' || ARRANGERS.includes(v as string),
@@ -117,7 +118,7 @@ export class FakeRules {
       const missing = (p.value as string[]).filter((a) => !known.has(a));
       if (missing.length) throw invalidParams(`no account ${missing.join(', ')}`, 'value');
     }
-    const value = key === 'land_by' && p.value !== '' ? this.agentKey(ws, p.value as string) : p.value;
+    const value = (key === 'land_by' || key === 'screen_check_by') && p.value !== '' ? this.agentKey(ws, p.value as string) : p.value;
     const rows = this.rows.get(ws) ?? new Map<Key, Row>();
     this.rows.set(ws, rows);
     rows.set(key, { value, set_by: actor.name, set_at: Math.floor(this.host.now().getTime() / 1000) });

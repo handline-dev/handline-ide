@@ -153,6 +153,11 @@ func handoffMethod(home string, tell Teller) func(*rpc.Conn, map[string]any) (an
 			if in.freshEyes, err = freshAnswer(tx, store, me, tid, files); err != nil {
 				return nil, err
 			}
+			chk, err := readCheckStep(tx, tid, me, to)
+			if err != nil {
+				return nil, err
+			}
+			in.sum = chk.summaryFor(sum)
 			g, err := finishGate(tx, tid, me, to, screen, in.freshEyes != "")
 			if err != nil {
 				return nil, err
@@ -162,17 +167,19 @@ func handoffMethod(home string, tell Teller) func(*rpc.Conn, map[string]any) (an
 				return nil, refusal(fmt.Sprintf("T%d goes to the owner before %s, so say in note what you did; they read it as its result",
 					tid, addr.Ref(g.landBy)))
 			}
-			if why, err := summaryRefusal(tx, tid, me, g.readies(), sum); err != nil || why != "" {
+			if why, err := summaryRefusal(tx, tid, me, g.readies(), in.sum); err != nil || why != "" {
 				return nil, refusalOr(why, err)
 			}
 			answers, why, err := checkAnswers(tx, tid, given, tests, attached)
 			if err != nil || why != "" {
 				return nil, refusalOr(why, err)
 			}
-			if len(files) > 0 && !toFounder && g.landBy == "" {
+			if len(files) > 0 && !toFounder && g.landBy == "" && !chk.sendsBack {
 				return nil, rpc.BadParam("files go with a note the owner reads, or with a finish: a handoff to the owner or to the land_by agent", "files")
 			}
 			switch {
+			case g.check != "":
+				err = in.toCheck(tx, answers, g.check)
 			case toFounder || g.readies():
 				err = in.toFounder(tx, answers)
 			default:
@@ -182,6 +189,9 @@ func handoffMethod(home string, tell Teller) func(*rpc.Conn, map[string]any) (an
 				if err == nil {
 					err = in.onward(tx, answers)
 				}
+			}
+			if err == nil {
+				err = chk.close(tx, g, in.out.asked)
 			}
 			if err != nil {
 				return nil, err
@@ -284,60 +294,6 @@ func handOn(tx *sql.Tx, tell Teller, t *task, by, to, note, told string, agents 
 			return moveTask(tx, tell, &h, note, more...)
 		}})
 	return h, asked, err
-}
-
-// givesToTop is whether by's handoff of task t to `to` gives it to the agent on its one turn, which t's owner or a person put there: a
-// turn meant as a handoff. A deeper stack, a person's turn or one whose pass runs something keeps the refusal.
-func givesToTop(tx *sql.Tx, t *task, by, to string) (bool, error) {
-	if to != t.Acting || to == t.Owner || actor.IsPerson(to) || by != t.Owner && !actor.IsPerson(by) || t.done() || t.DiscardedBy.String != "" {
-		return false, nil
-	}
-	turns, err := db.Turns(tx, t.ID)
-	if err != nil || len(turns) != 1 {
-		return false, err
-	}
-	u := turns[0]
-	return u.OnPass == "" && (u.By == t.Owner || actor.IsPerson(u.By)), nil
-}
-
-// giveToTop moves no delivery to the front, and its say is a plain one, not a notice.
-const (
-	notTypedNow = false
-	notNotice   = false
-)
-
-// notSystem is handOff's system for an agent's own handoff, which its team's edges are checked for; asSystem for the daemon's own.
-const (
-	notSystem = false
-	asSystem  = true
-)
-
-// giveToTop makes task t its top turn's agent's own: the turn goes and the owner waits on nothing. The agent already acts on it, so its
-// delivery is a say, not a task that stops what it does.
-func giveToTop(tx *sql.Tx, tell Teller, t *task, by, told string, more ...kv) (Handover, *Asked, error) {
-	h := Handover{Task: t.ID, By: by, From: t.Owner, To: t.Acting, Title: t.Title}
-	err := shiftTask(tx, tell, &h, "handed to "+h.To, notTypedNow, func() error {
-		if _, err := db.ClearTurns(tx, t.ID, by, ""); err != nil {
-			return err
-		}
-		if err := db.EditTask(tx, t.ID, by, db.TaskEdit{Owner: &h.To}); err != nil {
-			return err
-		}
-		return addEvent(tx, by, "task_handoff", append([]kv{{"task_id", t.ID}, {"from", h.From}, {"to", h.To}, {"note", told},
-			{"at", float64(time.Now().UnixNano()) / 1e9}}, more...)...)
-	})
-	if err != nil {
-		return h, nil, err
-	}
-	say := fmt.Sprintf("T%d handed to you by %s: %s\n\nIt is yours now, no longer a turn: there is nothing to pass back to %s.", t.ID, addr.Ref(by),
-		t.Title, addr.Ref(h.From))
-	if told != "" {
-		say += "\n\n" + told
-	}
-	if h.RID, err = addSay(tx, h.To, say, notNotice); err != nil {
-		return h, nil, err
-	}
-	return h, &Asked{OK: true, Msg: fmt.Sprintf("it already acts on T%d, which is its own now", t.ID)}, nil
 }
 
 // moveTask is what follows an allowed ask, in its transaction: the old owner's open requests close, the task changes hands (or, with turns

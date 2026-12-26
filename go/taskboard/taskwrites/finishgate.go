@@ -5,6 +5,7 @@ import (
 	"fmt"
 
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/kit/actor"
 	"github.com/handline/handline/go/kit/addr"
 )
@@ -31,6 +32,8 @@ type gate struct {
 	landBy  string
 	why     string
 	replace bool
+	// check is the agent the finish goes to for a design check before it is Ready for the founder (the workspace's screen_check_by), "" for none.
+	check string
 }
 
 // readies is whether the finish makes a Ready: for the founder, or with an automatic OK.
@@ -88,6 +91,14 @@ func finishGate(tx *sql.Tx, tid int64, by, to string, s screenRead, record bool)
 	g, err := dueGate(tx, tid, r, s, record)
 	if err != nil {
 		return gate{}, err
+	}
+	if g.kind == gateReady && s.screen {
+		if g.check, err = ruleOf(tx, tid, team.RuleScreenCheckBy); err != nil {
+			return gate{}, err
+		}
+		if g.check == by {
+			g.check = ""
+		}
 	}
 	if g.readies() && t.Acting != by {
 		return gate{}, refusal(fmt.Sprintf("T%d goes to the owner before %s: %s, who works it, finishes it", tid, addr.Ref(to), addr.Ref(t.Acting)))
