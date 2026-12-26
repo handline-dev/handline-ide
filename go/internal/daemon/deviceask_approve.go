@@ -135,6 +135,19 @@ func (d *Daemon) askApprovers(person, owner string) ([]askApprover, error) {
 	return approvers, nil
 }
 
+// reachableApprovers are the approvers a new Mac's request can reach now: this machine's own app, a phone (a notice reaches it with the app
+// closed) and a Mac or other device with the app connected. A device that is off, or an old install nobody opens, is left out, so the new
+// Mac never names an app that cannot answer; none left means no one can approve until an app is opened.
+func (d *Daemon) reachableApprovers(approvers []askApprover) []askApprover {
+	reachable := []askApprover{}
+	for _, approver := range approvers {
+		if approver.id == "" || approver.Kind == "ios" || d.dev.Live(approver.id) {
+			reachable = append(reachable, approver)
+		}
+	}
+	return reachable
+}
+
 func (d *Daemon) askDecider(connection *rpc.Conn) string {
 	person := devices.PersonOf(connection)
 	if d.dev == nil || connection.DeviceRevoked() || !d.askPersonActive(person) {

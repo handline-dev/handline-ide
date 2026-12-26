@@ -71,6 +71,7 @@ func (d *Daemon) deviceAsk(connection *rpc.Conn, params map[string]any) (any, er
 		pairing: devices.Redeeming{Name: name, Kind: kind, Node: node, Machine: machine, Remote: connection.Remote,
 			EncPub: connection.PeerKey, RecoverDevice: eligible.recoverDevice},
 	}
+	eligible.approvers = d.reachableApprovers(eligible.approvers)
 	for _, approver := range eligible.approvers {
 		if approver.Kind == "ios" && approver.id != "" {
 			ask.phones = append(ask.phones, approver.id)

@@ -8,6 +8,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"reflect"
+	"slices"
 	"testing"
 	"time"
 
@@ -617,5 +618,42 @@ func TestDeviceAskHistoryBounds(t *testing.T) {
 	rows = asks.rows("p1")
 	if len(rows) != 5 || rows[0].ID != open.id || rows[len(rows)-1].ID != settled[2] {
 		t.Fatalf("24 hour retention: %v", rows)
+	}
+}
+
+// A new Mac's request names only the apps that can answer it: the member's Mac that is running and their phone, not a Mac that is off.
+func TestDeviceAskNamesOnlyApproversThatCanAnswer(t *testing.T) {
+	t.Parallel()
+	daemon, server := startSignedIn(t)
+	owner := askOwner(t, daemon)
+	invite, err := hlclient.ReadInvite(inviteLink(t, daemon, owner))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := hlclient.JoinInvite(t.TempDir(), invite, hlclient.SignIn{Code: "browser-code", Verifier: "verifier"},
+		hlclient.Joining{Name: "Mina", DeviceName: "Mina's phone", Kind: "ios"}); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, mac := range []struct{ name, node string }{{"Mina's old Mac", "n-old"}, {"Mina's Mac", "n-live"}} {
+		token, _, _, err := daemon.dev.JoinAs("p2", devices.Redeeming{Name: mac.name, Kind: "mac", Node: mac.node})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if mac.node == "n-live" {
+			_ = helloAs(t, daemon, token) // stays connected until the daemon closes
+		}
+	}
+	app := newAskApplicant(t, daemon, server, "p2")
+	var nonce [32]byte
+	_, _ = rand.Read(nonce[:])
+	started := startDeviceAsk(t, app.dial(t), "new laptop", "new-member-node", nonce)
+	var names []string
+	for _, approver := range started["approvers"].([]any) {
+		names = append(names, approver.(map[string]any)["name"].(string))
+	}
+	slices.Sort(names)
+	if !slices.Equal(names, []string{"Mina's Mac", "Mina's phone"}) {
+		t.Fatalf("approvers named: %v", names)
 	}
 }
