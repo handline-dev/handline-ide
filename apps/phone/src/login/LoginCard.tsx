@@ -60,9 +60,13 @@ export function LoginButton({ need }: { need: LoginNeed }) {
 }
 
 export function CancelLogin({ account }: { account: Account }) {
-  const cancel = useWrite('account.login_cancel', account.name);
+  const cancel = useWrite('action.cancel', account.name);
   return (
-    <TextButton label="Cancel" disabled={cancel.isPending} onPress={() => cancel.mutate({ login_id: account.login?.login_id ?? '' })} />
+    <TextButton
+      label="Cancel"
+      disabled={cancel.isPending}
+      onPress={() => account.last_action && cancel.mutate({ id: account.last_action.id })}
+    />
   );
 }
 

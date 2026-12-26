@@ -16,15 +16,17 @@ import { useGithubSteps } from '#src/usage/LoginSteps.tsx';
 /** Starts the person's GitHub login and opens its page and code in the login window. One left waiting (its dialog went with a closed
  * window) is ended first, as the daemon takes one at a time. `machine` is the node to connect on, the master when left out. */
 export function useConnectGithub({ machine }: { machine?: string } = {}) {
-  const waiting = useGithub().data?.login;
+  const github = useGithub().data;
+  const waiting = github?.login;
   const connect = useWrite('github.connect');
-  const cancel = useWrite('github.connect_cancel');
+  const cancel = useWrite('action.cancel');
   const openSteps = useGithubSteps();
   const start = async () => {
     // The cluster the press was in: the window opens after the replies, when the last-pressed scope may be another.
     const scope = pressedScope();
     try {
-      if (waiting?.state === 'waiting') await cancel.mutateAsync({ login_id: waiting.login_id });
+      const action = github?.last_action;
+      if (waiting?.state === 'waiting' && action?.state === 'running') await cancel.mutateAsync({ id: action.id });
       openSteps({ started: await connect.mutateAsync(machine ? { machine } : {}), machine, scope });
     } catch {
       // The write has told the refusal.

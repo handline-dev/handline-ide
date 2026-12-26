@@ -4,12 +4,12 @@ import { Alert } from 'react-native';
 import { useAccounts, useLoginStart, useWrite, why, type LoginNeed } from '@handline/app-data';
 import { hush } from '#src/ui/toasts.ts';
 
-type Run = { account: string; id: string; url: string; code?: string };
+type Run = { account: string; id: string; action?: number; url: string; code?: string };
 
 /** `close` shuts the sheet: once the login is done, cancelled elsewhere, or given up after a failure. */
 export function useLogin({ vendor, machine, accounts }: LoginNeed, close: () => void) {
   const { start } = useLoginStart();
-  const cancel = useWrite('account.login_cancel');
+  const cancel = useWrite('action.cancel');
   const sending = useWrite('account.login_code');
   const [account, setAccount] = useState(accounts.at(0));
   const [run, setRun] = useState<Run>();
@@ -28,11 +28,11 @@ export function useLogin({ vendor, machine, accounts }: LoginNeed, close: () => 
     let on = name;
     try {
       const { account: ran, started } = await start({ account: name, vendor, machine }, (added) => (on = added));
-      if (mine !== turn.current) return cancel.mutate({ login_id: started.login_id });
+      if (mine !== turn.current) return started.action && cancel.mutate({ id: started.action.id });
       setAccount(ran);
       // One that ended before its answer came (a lost connection) has no page.
       if (!started.url) return failed('The login ended', ran);
-      setRun({ account: ran, id: started.login_id, url: started.url, code: started.device_code });
+      setRun({ account: ran, id: started.login_id, action: started.action?.id, url: started.url, code: started.device_code });
     } catch (e) {
       if (mine !== turn.current) return;
       hush(); // told here, not in a toast too
@@ -44,12 +44,12 @@ export function useLogin({ vendor, machine, accounts }: LoginNeed, close: () => 
       { text: 'Cancel', style: 'cancel', onPress: () => !gone.current && close() },
       { text: 'Try again', isPreferred: true, onPress: () => void begin(name) },
     ]);
-  const running = run && (state === undefined || state === 'waiting' || state === 'code_sent') ? run.id : undefined;
+  const running = run && (state === undefined || state === 'waiting' || state === 'code_sent') ? run : undefined;
 
   const end = () => {
     gone.current = true;
     turn.current++;
-    if (running) cancel.mutate({ login_id: running });
+    if (running?.action) cancel.mutate({ id: running.action });
   };
 
   const now = useRef({ begin, failed, close, end: () => {} });
@@ -80,7 +80,7 @@ export function useLogin({ vendor, machine, accounts }: LoginNeed, close: () => 
       // Let go of first: its end is ours, not one that closes the sheet.
       setAccount(name);
       setRun(undefined);
-      if (running) await cancel.mutateAsync({ login_id: running }).catch(() => undefined); // it ended already
+      if (running?.action) await cancel.mutateAsync({ id: running.action }).catch(() => undefined); // it ended already
       await begin(name);
     },
     /** A code that is not taken fails the login, which says so above; a refused call is told by its write. */

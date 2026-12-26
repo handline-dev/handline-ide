@@ -305,7 +305,7 @@ export function Login({
   bare?: boolean;
 }) {
   const login = useWrite('account.login', a.name);
-  const cancel = useWrite('account.login_cancel', a.name, { inline: true });
+  const cancel = useWrite('action.cancel', a.name, { inline: true });
   const startedRef = useRef(false);
   // The cluster the login was started in: its window opens later, once the reply comes, when the last-pressed scope may be another.
   const scope = useRef('');
@@ -331,13 +331,12 @@ export function Login({
     if (started?.url) void opened.current({ account: a.name, vendor: a.vendor, started }, scope.current);
   }, [started, a.name, a.vendor]);
   const run = loginRunning(a);
-  const id = a.login?.login_id ?? '';
   if (run)
     return (
       <p className="flex items-center gap-2 text-sm text-muted">
         <Spinner />
         Logging in
-        <Button variant="ghost" busy={cancel.isPending} onClick={() => cancel.mutate({ login_id: id })}>
+        <Button variant="ghost" busy={cancel.isPending} onClick={() => a.last_action && cancel.mutate({ id: a.last_action.id })}>
           Cancel
         </Button>
       </p>

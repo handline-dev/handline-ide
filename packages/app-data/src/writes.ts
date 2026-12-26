@@ -308,7 +308,7 @@ const askedDirty = (e: unknown) => {
 
 export const patches: Record<string, Patch> = {
   'account.remove': accountRemove,
-  'account.login_cancel': accountLoginCancel,
+  'action.cancel': accountLoginCancel,
   ...chatWrites,
   ...runWrites,
   ...rowWrites,

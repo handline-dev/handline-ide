@@ -78,7 +78,7 @@ function MoveWindow({ ws, close }: { ws: string; close: Close<void> }) {
   const devices = useDevices().rows;
   const agents = (useAgents().data?.agents ?? []).filter((a) => a.workspace === ws);
   const move = useWrite('workspace.move');
-  const cancel = useWrite('workspace.move.cancel');
+  const cancel = useWrite('action.cancel');
   const moveNow = useWrite('workspace.move.now');
   const dismiss = useWrite('action.dismiss');
   const dismissing = useAction();
@@ -137,8 +137,10 @@ function MoveWindow({ ws, close }: { ws: string; close: Close<void> }) {
     );
   };
   const cancelMove = () => {
+    const id = w?.last_action?.id;
+    if (id === undefined) return;
     setCancelling(true);
-    void cancelCall.go(() => cancel.mutateAsync({ workspace: ws })).then((sent) => !sent && setCancelling(false));
+    void cancelCall.go(() => cancel.mutateAsync({ id })).then((sent) => !sent && setCancelling(false));
   };
   const stays = run ? staysLine(name, live ? run : undefined) : '';
   const openHome = () => {

@@ -1,4 +1,4 @@
-import type { Account, Methods } from '@handline/client';
+import type { Account } from '@handline/client';
 import type { QueryClient } from '@tanstack/react-query';
 import { edit } from '#src/cache.ts';
 import { qk } from '#src/reads.ts';
@@ -22,7 +22,7 @@ export const accountRemove: Patch = {
 // Cancelling the first login of an account that was never logged in removes the account too, which the reply names.
 export const accountLoginCancel: Patch = {
   reconcile: (c, _p, result) => {
-    const removed = (result as Methods['account.login_cancel']['result'] | undefined)?.account_removed;
+    const removed = (result as { account_removed?: string } | undefined)?.account_removed;
     if (removed) drop(c.qc, c.d, removed);
   },
 };

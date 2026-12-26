@@ -57,9 +57,9 @@ export function AccountPick({
 }
 
 export function CancelLogin({ account }: { account: Account }) {
-  const cancel = useWrite('account.login_cancel', account.name);
+  const cancel = useWrite('action.cancel', account.name);
   return (
-    <Button busy={cancel.isPending} onClick={() => cancel.mutate({ login_id: account.login?.login_id ?? '' })}>
+    <Button busy={cancel.isPending} onClick={() => account.last_action && cancel.mutate({ id: account.last_action.id })}>
       Cancel
     </Button>
   );

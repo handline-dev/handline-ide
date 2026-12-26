@@ -9,7 +9,7 @@ import { LoginWindow, type ModalSize } from '#src/usage/LoginWindow.tsx';
 import { failureFor, loginEnded } from '#src/usage/loginFailure.ts';
 import { PlacementAsk } from '#src/usage/Placement.tsx';
 
-type Started = { url: string; login_id: string; device_code?: string; browser_opened?: boolean };
+type Started = { url: string; login_id: string; action?: { id: number }; device_code?: string; browser_opened?: boolean };
 
 /** `machine`: the node the login runs on, the daemon's own when left out; the title names it when it is another device. `go`: the blue
  *  button's words when more follows the login. `count`: which of several logins it is, "1 of 2". */
@@ -77,13 +77,13 @@ export function useLoginSteps() {
     onFailed: (reason?: string) => void;
     end: (e: 'done' | 'cancelled') => void;
   } | null>(null);
-  const cancelStarted = useWrite('account.login_cancel', undefined, { inline: true });
+  const cancelStarted = useWrite('action.cancel', undefined, { inline: true });
   const stop = useRef(false);
   const stopped = () => stop.current;
   const run = async (aim: LoginAim, look: InPlace): Promise<{ account: string; end: LoginEnd }> => {
     const { account, started } = await start(aim);
     if (stopped()) {
-      cancelStarted.mutate({ login_id: started.login_id });
+      if (started.action) cancelStarted.mutate({ id: started.action.id });
       return { account, end: 'cancelled' };
     }
     openPage(started);
@@ -173,7 +173,7 @@ function useOnDevice(machine?: string): string {
 }
 
 /** The login a window shows, and a new one in its place once it failed. One that starts after the window closed is ended at once. */
-function useRestart(first: Started, { start, cancel }: { start: () => Promise<Started>; cancel: (login_id: string) => void }) {
+function useRestart(first: Started, { start, cancel }: { start: () => Promise<Started>; cancel: (started: Started) => void }) {
   const [started, setStarted] = useState(first);
   const [busy, setBusy] = useState(false);
   const openPage = useOpenPage();
@@ -186,7 +186,7 @@ function useRestart(first: Started, { start, cancel }: { start: () => Promise<St
     setBusy(true);
     try {
       const next = await start();
-      if (closed.current) return cancel(next.login_id);
+      if (closed.current) return cancel(next);
       openPage(next);
       setStarted(next);
     } catch {
@@ -212,7 +212,7 @@ function AccountSteps({
   onFailed,
 }: AccountLogin & { close: Close<true>; onDone?: () => void; onFailed?: (reason?: string) => void }) {
   const sendCode = useWrite('account.login_code', account, { inline: true });
-  const cancel = useWrite('account.login_cancel', account, { inline: true });
+  const cancel = useWrite('action.cancel', account, { inline: true });
   const start = useWrite('account.login', account);
   const restart = async () => {
     const next = await start.mutateAsync({ account, machine });
@@ -221,7 +221,7 @@ function AccountSteps({
   };
   const { started, again } = useRestart(first, {
     start: restart,
-    cancel: (login_id) => cancel.mutate({ login_id }),
+    cancel: (next) => next.action && cancel.mutate({ id: next.action.id }),
   });
   const here = useOnMaster();
   const row = useAccounts().data?.accounts.find((x) => x.name === account);
@@ -231,7 +231,7 @@ function AccountSteps({
   const [asking, setAsking] = useState(false);
   const ask = asking || (login?.state === 'done' && !!row?.placement_ask);
   if (ask && !asking) setAsking(true);
-  useLoginEnd(login?.state, close, { cancel: () => cancel.mutate({ login_id: started.login_id }), stay: ask });
+  useLoginEnd(login?.state, close, { cancel: () => started.action && cancel.mutate({ id: started.action.id }), stay: ask });
   const end = useRef({ onDone, onFailed });
   useEffect(() => {
     end.current = { onDone, onFailed };
@@ -275,14 +275,14 @@ function AccountSteps({
 }
 
 function GithubSteps({ started: first, machine, close }: { started: Started; machine?: string; close: Close<true> }) {
-  const cancel = useWrite('github.connect_cancel', undefined, { inline: true });
+  const cancel = useWrite('action.cancel', undefined, { inline: true });
   const connect = useWrite('github.connect');
   const { started, again } = useRestart(first, {
     start: () => connect.mutateAsync(machine ? { machine } : {}),
-    cancel: (login_id) => cancel.mutate({ login_id }),
+    cancel: (next) => next.action && cancel.mutate({ id: next.action.id }),
   });
   const login = useOwnLogin(started, useGithub().data?.login ?? undefined);
-  useLoginEnd(login?.state, close, { cancel: () => cancel.mutate({ login_id: started.login_id }) });
+  useLoginEnd(login?.state, close, { cancel: () => started.action && cancel.mutate({ id: started.action.id }) });
   const failed = login?.state === 'failed';
   return (
     <LoginWindow

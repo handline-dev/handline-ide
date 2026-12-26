@@ -22,9 +22,9 @@ describe('removing an account', () => {
 
 describe('cancelling a first login', () => {
   it('takes out the account the reply says was removed with it', () => {
-    expect(run({ login_id: 'l1' }, accountLoginCancel, { accepted: true, account_removed: 'a' })).toEqual(['b']);
+    expect(run({ id: 1 }, accountLoginCancel, { accepted: true, account_removed: 'a' })).toEqual(['b']);
   });
   it('leaves the list alone when the account stays', () => {
-    expect(run({ login_id: 'l1' }, accountLoginCancel, { accepted: true })).toEqual(['a', 'b']);
+    expect(run({ id: 1 }, accountLoginCancel, { accepted: true })).toEqual(['a', 'b']);
   });
 });
