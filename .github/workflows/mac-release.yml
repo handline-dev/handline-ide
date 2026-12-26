@@ -393,6 +393,7 @@ jobs:
             gh api "repos/$R/git/refs" -f ref="refs/heads/$branch" -f sha="$GITHUB_SHA" >/dev/null ||
               gh api "repos/$R/git/ref/heads/$branch" >/dev/null
           fi
+          commit_of() { gh release view "$1" --repo "$R" --json body -q .body | sed -n 's/^Commit: //p' | head -1; }
           publish_index() {
             local index current content releases candidate files channel prefix
             local -a args
@@ -402,8 +403,23 @@ jobs:
             index='{}'
             for channel in stable nightly canary; do
               case "$channel" in stable) prefix=latest ;; *) prefix="$channel" ;; esac
+              # The commit of the channel's own newest release: a more stable build made from an older commit is never offered over it, even
+              # with a higher number (a Stable is cut from an earlier Nightly, so it can be numbered above a Canary built from newer code).
+              own="$(jq -r --arg channel "$channel" '
+                map(select(.isDraft == false and (.tagName | test("^v[0-9]+[.][0-9]+[.][0-9]+$")) and
+                  (if (.name | endswith(" (Canary)")) then "canary" elif (.name | endswith(" (Nightly)")) then "nightly" else "stable" end) == $channel)
+                | sort_by(.tagName | ltrimstr("v") | split(".") | map(tonumber)) | reverse | (.[0].tagName // empty)' <<< "$releases")" || return 1
+              own_commit=""
+              [ "$channel" = stable ] || [ -z "$own" ] || own_commit="$(commit_of "$own")" || return 1
               while read -r candidate; do
                 [ -n "$candidate" ] || continue
+                if [ -n "$own_commit" ] && [ "$candidate" != "$own" ]; then
+                  cand_commit="$(commit_of "$candidate")" || return 1
+                  if [ -n "$cand_commit" ]; then
+                    relation="$(gh api "repos/$R/compare/$cand_commit...$own_commit" -q .status)" || return 1
+                    if [ "$relation" = ahead ]; then echo "$candidate is older code than the $channel build $own: not offered to $channel"; continue; fi
+                  fi
+                fi
                 files="$(gh release view "$candidate" --repo "$R" --json assets --jq '[.assets[].name]')" || return 1
                 jq -e --arg p "$prefix" --arg v "${candidate#v}" '
                   . as $all | ["arm64", "x64"] | all(. as $arch |
