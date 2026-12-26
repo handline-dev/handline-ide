@@ -128,7 +128,7 @@ jobs:
           # The channel's previous release, which this build's notes start after, none before its first.
           prev="$(newest "$channel" | cut -d' ' -f1)"
           # Take the version by making its tag, at this run's own commit: GitHub refuses the workflow's token a tag at a commit whose workflow files
-          # differ from the run's, which the Nightly a Stable is cut from usually does. The release step moves the tag to the commit built.
+          # differ from the run's, which the Nightly a Stable is cut from usually does. The release is made at that tag, and its text names the commit built.
           # A tag that exists already (another channel's build took it) moves on to the next.
           if [ "$build" = true ]; then
             ref="$(gh api "repos/$R/commits/$(jq -nr --arg ref "$ref" '$ref | @uri')" -q .sha)"
@@ -381,17 +381,10 @@ jobs:
           for other in $also; do
             for file in "$name-mac.yml" "$name-x64-mac.yml"; do cp "$file" "${file/$name/$other}"; done
           done
-          # The tag the plan job made is at the run's commit: when that is not the commit built, the release makes the tag again at the commit built.
-          # (--target is used only then: given a tag that exists, it would be ignored.)
-          built="$(git rev-parse HEAD)"
-          target=()
-          if [ "$(gh api "repos/$R/git/ref/tags/$tag" -q .object.sha)" != "$built" ]; then
-            gh api -X DELETE "repos/$R/git/refs/tags/$tag"
-            target=(--target "$built")
-          fi
+          # The tag the plan job made stays where it is, at the run's own commit: GitHub refuses the workflow's token a tag at another commit whose
+          # workflow files differ, which a Stable cut from a Nightly usually is. The release's text names the commit built (its "Commit:" line).
           gh release create "$tag" Handline-*-mac.zip Handline-*.dmg Handline-*.blockmap ./*-mac.yml \
-            --repo "$R" "${target[@]}" --title "$title" --notes-file "$RUNNER_TEMP/release-text/release.md" "${kind[@]}"
-          [ "$(gh api "repos/$R/git/ref/tags/$tag" -q .object.sha)" = "$built" ] || { echo "$tag is not at $built"; exit 1; }
+            --repo "$R" --verify-tag --title "$title" --notes-file "$RUNNER_TEMP/release-text/release.md" "${kind[@]}"
 
           # Use a public raw file for update discovery. Keep the versioned release assets and Latest setting for older apps.
           branch=mac-release-index
