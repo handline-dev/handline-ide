@@ -356,7 +356,7 @@ func TestADialogStallAndAnUnhealedAgentAreOneCardEachAndGoWhenTheirCauseDoes(t *
 	if _, _, err := db.Stop(d, "worker", db.Cause{Kind: verdict.StuckStuck, What: "stuck after restarts", Why: "its turn is hung"}); err != nil {
 		t.Fatal(err)
 	}
-	if n := needs("worker"); n == nil || n.Kind != "stuck" || n.Since == 0 || n.Title != "Stuck after restarts" || strings.HasPrefix(n.Text, "stuck") || n.Detail != "its turn is hung" {
+	if n := needs("worker"); n == nil || n.Kind != "stuck" || n.Since == 0 || n.Title != "Stopped answering" || strings.HasPrefix(n.Text, "stuck") || n.Detail != "its turn is hung" {
 		t.Fatalf("stuck past every step: %+v", n)
 	}
 	if _, err := db.Started(d, "worker"); err != nil {

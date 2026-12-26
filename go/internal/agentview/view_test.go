@@ -831,7 +831,7 @@ func TestAnAgentsViewListsItsOpenScreensAndWhetherEachIsInUse(t *testing.T) {
 
 func TestTheLimitDialogTheDaemonHandlesIsNobodysToAnswer(t *testing.T) {
 	session := &NeedsYou{Kind: "usage", Source: "session", Since: 4000, Title: "Usage limit: choose what to do"}
-	daemon := &NeedsYou{Kind: "stuck", Source: "daemon", Since: 4000, Title: "Stuck after restarts"}
+	daemon := &NeedsYou{Kind: "stuck", Source: "daemon", Since: 4000, Title: "Stopped answering"}
 	for _, c := range []struct {
 		name         string
 		need         *NeedsYou

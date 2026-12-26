@@ -205,7 +205,7 @@ func stallNeed(q db.Q, row *db.AgentState, vendor string, label func(acct string
 		}
 		return need("dialog", "Stuck at a start-up dialog", tool+" is asking "+ask+". Only you can answer it, in the terminal.")
 	case verdict.StuckStuck:
-		n := need("stuck", "Stuck after restarts", strings.TrimPrefix(heal.CardText, "stuck: "))
+		n := need("stuck", "Stopped answering", strings.TrimPrefix(heal.CardText, "stuck: "))
 		n.Detail = facts["why"]
 		return n
 	case verdict.StuckStart:

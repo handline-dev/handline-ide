@@ -292,7 +292,7 @@ func (h *Healer) raise(q db.Q, agent string, t *trouble) error {
 }
 
 // CardText is what the card says: the fix the daemon has run out of.
-const CardText = "stuck: the daemon retried it, restarted it in a new terminal and relaunched it as a new conversation; open its terminal to see what holds it"
+const CardText = "stuck: 3 restarts didn't help"
 
 func (h *Healer) logf(format string, a ...any) {
 	if h.Log != nil {
