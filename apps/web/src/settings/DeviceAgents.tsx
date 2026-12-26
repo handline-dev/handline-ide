@@ -7,6 +7,7 @@ import { Processes } from '#src/settings/Processes.tsx';
 import { agentGroups, sumUse, type AgentRow, type Use } from '#src/settings/data/deviceAgents.ts';
 import type { Load } from '#src/settings/data/load.ts';
 import { isSpare, type DeviceRow } from '#src/settings/data/devices.ts';
+import { Block } from '#src/settings/Meter.tsx';
 import { WorkspaceTitle } from '#src/settings/WorkspaceTitle.tsx';
 import { Button } from '#src/ui/Button.tsx';
 import { Unfold } from '#src/ui/Grow.tsx';
@@ -29,18 +30,19 @@ export function DeviceAgents({ row, use, load, stop }: { row: DeviceRow; use?: R
   // Null for an offline device, or one whose agents the caller may not see.
   if (!row.node?.agents) return null;
   return (
-    <section className="flex flex-col gap-4">
-      <h2 className="flex items-center justify-between gap-4 text-xs font-medium text-muted tabular-nums">
-        <span>{keys.length > 0 ? `Agents · ${keys.length} running` : 'Agents'}</span>
-        {total && (
-          <span>
+    <Block
+      title={keys.length > 0 ? `Agents · ${keys.length} running` : 'Agents'}
+      action={
+        total && (
+          <span className="ml-auto text-xs font-normal text-muted tabular-nums">
             CPU {Math.round(total.cpu_pct)}% · {bytesText(total.rss_bytes)}
           </span>
-        )}
-      </h2>
+        )
+      }
+    >
       {groups.length > 0 && (
         <div
-          className="flex flex-col gap-4"
+          className="flex flex-col gap-4 px-4 py-3"
           onPointerEnter={() => setHeld(groups.flatMap((g) => g.rows.flatMap((r) => [r.key, ...r.helpers.map((h) => h.key)])))}
           onPointerLeave={() => setHeld(null)}
         >
@@ -64,8 +66,10 @@ export function DeviceAgents({ row, use, load, stop }: { row: DeviceRow; use?: R
           ))}
         </div>
       )}
-      {keys.length === 0 && <p className="text-sm text-muted">{isSpare(row) ? 'No workspace on this Mac' : 'No agents running'}</p>}
-    </section>
+      {keys.length === 0 && (
+        <p className="px-4 py-3 text-sm text-muted">{isSpare(row) ? 'No workspace on this Mac' : 'No agents running'}</p>
+      )}
+    </Block>
   );
 }
 

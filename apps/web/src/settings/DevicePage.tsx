@@ -20,8 +20,7 @@ import { canUpdate, othersDevice, type DeviceRow, type useDevices } from '#src/s
 import { Button } from '#src/ui/Button.tsx';
 import { IconButton } from '#src/ui/IconButton.tsx';
 import { Menu, MenuItem } from '#src/ui/Menu.tsx';
-import { Page } from '#src/ui/Page.tsx';
-import { ScrollFade } from '#src/ui/ScrollFade.tsx';
+import { SettingsPage } from '#src/settings/SettingsPage.tsx';
 
 type Devices = ReturnType<typeof useDevices>;
 
@@ -79,116 +78,116 @@ export function DevicePage({ row, q, back }: { row: DeviceRow; q: Devices; back:
   const cluster = useCluster();
   const version = row.node?.version?.split('+')[0];
   return (
-    <ScrollFade keep={`settings-device-${row.id}`} className="min-h-0 flex-1">
-      <Page>
-        <div className="flex flex-col gap-6 pb-8 pt-3">
-          <SettingsBar
-            title={row.name}
-            icon={<Icon size={16} className="shrink-0 text-muted" />}
-            rename={
-              renames &&
-              q.canRename(row) && (
-                <IconButton
-                  label={`Rename ${row.name}`}
-                  className="size-7 rounded-md"
-                  onClick={() => void askRename(row, (name) => q.rename(row, name))}
-                >
-                  <Pencil size={14} />
-                </IconButton>
-              )
-            }
-            back={back}
-            backTo="Devices"
-            end={
-              <>
-                {/* A reason of its version has the Update on its own row below. */}
-                {!row.blockers.some((b) => b.kind === 'version') && (
-                  <DeviceUpdate row={row} offer={canUpdate(row)}>
-                    {canUpdate(row) && (
-                      <Button disabled={q.pending !== null} onClick={() => void q.update(row).catch(refused)}>
-                        {row.appReady && !row.behind ? `Update to ${row.appReady}` : 'Update'}
-                      </Button>
-                    )}
-                  </DeviceUpdate>
-                )}
-                {row.runner && othersDevice(row) ? (
-                  <span className="flex items-center gap-1 text-sm text-muted">
-                    <StateWord row={row} />
-                  </span>
-                ) : (
-                  row.runner && (
-                    <label className="flex items-center gap-2 text-sm text-muted">
-                      Runs agents
-                      <OnSwitch
-                        row={row}
-                        busy={q.pending !== null}
-                        last={row.on === true && q.onCount === 1}
-                        setOn={(on) => q.setOn(row, { on })}
-                      />
-                    </label>
-                  )
-                )}
-                {(row.may.includes('make_main') || row.may.includes('remove')) && (
-                  <Menu
-                    side="bottom"
-                    align="end"
-                    trigger={
-                      <IconButton ref={more} label={`More for ${row.name}`} className="size-7 rounded-md">
-                        <Ellipsis size={16} />
-                      </IconButton>
-                    }
-                  >
-                    {row.may.includes('make_main') && (owner || (row.here && cluster)) && (
-                      <MenuItem
-                        disabled={q.pending !== null || row.state === 'offline' || !row.on}
-                        onClick={() => more.current && confirmMakeMaster(more.current, row.name, () => q.makeMaster(row))}
-                      >
-                        Make main…
-                      </MenuItem>
-                    )}
-                    {row.may.includes('remove') && (
-                      <MenuItem
-                        danger
-                        onClick={() => confirmRevoke({ anchor: more.current, rows: [row], revoke: (id) => q.revoke(id).then(back) })}
-                      >
-                        Remove…
-                      </MenuItem>
-                    )}
-                  </Menu>
-                )}
-              </>
-            }
-          />
-          <div className="-mt-4">
-            <span className="flex items-center gap-2 text-sm text-muted">
-              {row.kind && KIND_WORD[row.kind]}
-              {row.master && ' · Main'}
-              {version && <span>· {version}</span>}
-              {othersDevice(row) && row.person && (
-                <>
-                  <span>·</span>
-                  <PersonMark person={row.person} size={13} />
-                </>
+    <SettingsPage
+      keep={`settings-device-${row.id}`}
+      bar={
+        <SettingsBar
+          title={row.name}
+          icon={<Icon size={16} className="shrink-0 text-muted" />}
+          rename={
+            renames &&
+            q.canRename(row) && (
+              <IconButton
+                label={`Rename ${row.name}`}
+                className="size-7 rounded-md"
+                onClick={() => void askRename(row, (name) => q.rename(row, name))}
+              >
+                <Pencil size={14} />
+              </IconButton>
+            )
+          }
+          back={back}
+          backTo="Devices"
+          end={
+            <>
+              {/* A reason of its version has the Update on its own row below. */}
+              {!row.blockers.some((b) => b.kind === 'version') && (
+                <DeviceUpdate row={row} offer={canUpdate(row)}>
+                  {canUpdate(row) && (
+                    <Button disabled={q.pending !== null} onClick={() => void q.update(row).catch(refused)}>
+                      {row.appReady && !row.behind ? `Update to ${row.appReady}` : 'Update'}
+                    </Button>
+                  )}
+                </DeviceUpdate>
               )}
-              <CopyLink node={row.node?.id} />
-              {/* The switch says On or Off; only a state it cannot show is written. */}
-              {(row.state === 'offline' || row.state === 'starting') && !appHere(row) && (
-                <>
-                  <span>·</span>
+              {row.runner && othersDevice(row) ? (
+                <span className="flex items-center gap-1 text-sm text-muted">
                   <StateWord row={row} />
-                </>
+                </span>
+              ) : (
+                row.runner && (
+                  <label className="flex items-center gap-2 text-sm text-muted">
+                    Runs agents
+                    <OnSwitch
+                      row={row}
+                      busy={q.pending !== null}
+                      last={row.on === true && q.onCount === 1}
+                      setOn={(on) => q.setOn(row, { on })}
+                    />
+                  </label>
+                )
               )}
-            </span>
-          </div>
-          <DeviceFailedCard row={row} q={q} />
-          {appHere(row) && <ServiceLines row={row} />}
-          <Blockers row={row} q={q} />
-          <LoginNeeds row={row} />
-          <DeviceAccounts row={row} />
-          {row.master && <MachineSections row={row} q={q} />}
-          {!row.master && row.runner && <LentSections row={row} q={q} />}
-        </div>
-      </Page>
-    </ScrollFade>
+              {(row.may.includes('make_main') || row.may.includes('remove')) && (
+                <Menu
+                  side="bottom"
+                  align="end"
+                  trigger={
+                    <IconButton ref={more} label={`More for ${row.name}`} className="size-7 rounded-md">
+                      <Ellipsis size={16} />
+                    </IconButton>
+                  }
+                >
+                  {row.may.includes('make_main') && (owner || (row.here && cluster)) && (
+                    <MenuItem
+                      disabled={q.pending !== null || row.state === 'offline' || !row.on}
+                      onClick={() => more.current && confirmMakeMaster(more.current, row.name, () => q.makeMaster(row))}
+                    >
+                      Make main…
+                    </MenuItem>
+                  )}
+                  {row.may.includes('remove') && (
+                    <MenuItem
+                      danger
+                      onClick={() => confirmRevoke({ anchor: more.current, rows: [row], revoke: (id) => q.revoke(id).then(back) })}
+                    >
+                      Remove…
+                    </MenuItem>
+                  )}
+                </Menu>
+              )}
+            </>
+          }
+        />
+      }
+      about={
+        <span className="-mt-4 flex items-center gap-2 text-sm text-muted">
+          {row.kind && KIND_WORD[row.kind]}
+          {row.master && ' · Main'}
+          {version && <span>· {version}</span>}
+          {othersDevice(row) && row.person && (
+            <>
+              <span>·</span>
+              <PersonMark person={row.person} size={13} />
+            </>
+          )}
+          <CopyLink node={row.node?.id} />
+          {/* The switch says On or Off; only a state it cannot show is written. */}
+          {(row.state === 'offline' || row.state === 'starting') && !appHere(row) && (
+            <>
+              <span>·</span>
+              <StateWord row={row} />
+            </>
+          )}
+        </span>
+      }
+    >
+      <DeviceFailedCard row={row} q={q} />
+      {appHere(row) && <ServiceLines row={row} />}
+      <Blockers row={row} q={q} />
+      <LoginNeeds row={row} />
+      <DeviceAccounts row={row} />
+      {row.master && <MachineSections row={row} q={q} />}
+      {!row.master && row.runner && <LentSections row={row} q={q} />}
+    </SettingsPage>
   );
 }

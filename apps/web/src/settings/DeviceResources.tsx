@@ -7,6 +7,7 @@ import { hotTone } from '#src/settings/ClusterList.tsx';
 import type { Node } from '@handline/client';
 import { CpuMenu } from '#src/settings/CpuMenu.tsx';
 import type { DeviceRow, useDevices } from '#src/settings/data/devices.ts';
+import { Block } from '#src/settings/Meter.tsx';
 import { Bar, toneOf, type Tone } from '#src/ui/Meter.tsx';
 
 /** The disk line turns red under the 10 GB where the daemon raises a card. */
@@ -75,46 +76,53 @@ export function DeviceResources({
 }) {
   const cpu = node?.cpu_pct ?? null;
   const mem = node?.mem_pct ?? null;
-  if (cpu === null && mem === null && !disk) return <p className="text-sm text-muted">No reading</p>;
+  if (cpu === null && mem === null && !disk)
+    return (
+      <Block title="Load">
+        <p className="px-4 py-3 text-sm text-muted">No reading</p>
+      </Block>
+    );
   const used = disk ? disk.disk_total_bytes - disk.disk_free_bytes : 0;
   const diskShare = disk ? pct(used, disk.disk_total_bytes) : 0;
   const low = !!disk && disk.disk_free_bytes < LOW_DISK_BYTES;
   return (
-    <div className="grid grid-cols-3 gap-6">
-      {cpu !== null && (
-        <Column
-          icon={Cpu}
-          label="CPU"
-          value={`${cpu}%`}
-          of={node?.cores ? `${node.cores} cores` : null}
-          share={Math.min(100, cpu)}
-          tone={hotTone(cpu)}
-          mark={row.node?.cpu_limit_pct ?? undefined}
-          limit={row.may.includes('switch') && <LimitMenu row={row} q={q} />}
-        />
-      )}
-      {mem !== null && (
-        <Column
-          icon={MemoryStick}
-          label="Memory"
-          value={`${mem}%`}
-          of={node?.ram_total ? bytesText(node.ram_total) : null}
-          share={mem}
-          tone={hotTone(mem)}
-        />
-      )}
-      {disk && (
-        <Column
-          icon={HardDrive}
-          label="Disk"
-          value={bytesText(used)}
-          of={bytesText(disk.disk_total_bytes)}
-          share={diskShare}
-          tone={toneOf(diskShare, low)}
-          warning={low ? 'Disk low' : undefined}
-        />
-      )}
-    </div>
+    <Block title="Load">
+      <div className="grid grid-cols-3 gap-6 px-4 py-3">
+        {cpu !== null && (
+          <Column
+            icon={Cpu}
+            label="CPU"
+            value={`${cpu}%`}
+            of={node?.cores ? `${node.cores} cores` : null}
+            share={Math.min(100, cpu)}
+            tone={hotTone(cpu)}
+            mark={row.node?.cpu_limit_pct ?? undefined}
+            limit={row.may.includes('switch') && <LimitMenu row={row} q={q} />}
+          />
+        )}
+        {mem !== null && (
+          <Column
+            icon={MemoryStick}
+            label="Memory"
+            value={`${mem}%`}
+            of={node?.ram_total ? bytesText(node.ram_total) : null}
+            share={mem}
+            tone={hotTone(mem)}
+          />
+        )}
+        {disk && (
+          <Column
+            icon={HardDrive}
+            label="Disk"
+            value={bytesText(used)}
+            of={bytesText(disk.disk_total_bytes)}
+            share={diskShare}
+            tone={toneOf(diskShare, low)}
+            warning={low ? 'Disk low' : undefined}
+          />
+        )}
+      </div>
+    </Block>
   );
 }
 

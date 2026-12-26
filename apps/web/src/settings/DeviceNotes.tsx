@@ -5,6 +5,7 @@ import { useMe } from '@handline/app-react';
 import { ChevronRight, Clock, Download, RefreshCw, TriangleAlert } from 'lucide-react';
 import { useCluster } from '#src/connection/clusters.tsx';
 import { canInstall, InstallButton, Installing } from '#src/install/install.tsx';
+import { CpuWait } from '#src/settings/DeviceCpuWait.tsx';
 import { DeviceUpdate } from '#src/settings/DeviceUpdate.tsx';
 import { refused } from '#src/settings/DeviceControls.tsx';
 import { openSettings } from '#src/settings/open.ts';
@@ -23,13 +24,14 @@ export function Blockers({ row, q }: { row: DeviceRow; q: Devices }) {
   const blockers = row.blockers.filter((b) => b.kind !== 'login' || (b.all && !row.on));
   if (blockers.length === 0) return null;
   return (
-    <div className="@container flex flex-col border-t border-border">
+    <div className="@container flex flex-col divide-y divide-border rounded-xl border border-border bg-bg">
       {blockers.map((b) => {
+        if (b.kind === 'load' && b.agents?.length) return <CpuWait key="load" agents={b.agents} />;
         const Icon = passesByItself(b) ? Clock : TriangleAlert;
         const tool = toolToInstall(b, row);
         return (
           <div key={`${b.kind}:${b.text}:${b.detail ?? ''}:${b.account ?? ''}:${b.cause ?? ''}:${b.workspace ?? ''}`} className="grow-in">
-            <div data-blocker={b.kind} className="flex flex-col border-b border-border py-1.5 text-sm">
+            <div data-blocker={b.kind} className="flex flex-col px-4 py-1.5 text-sm">
               <div className="flex min-h-7 items-center gap-3">
                 <Icon size={14} className={`shrink-0 ${passesByItself(b) ? 'text-muted' : 'text-warning-text'}`} />
                 <div className="flex min-w-0 flex-1 flex-col gap-x-4 @lg:flex-row @lg:items-center">
