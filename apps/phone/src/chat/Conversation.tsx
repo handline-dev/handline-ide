@@ -86,9 +86,12 @@ function Talk({ agent, foot, answer, placeholder }: { agent: string; foot?: Reac
   const unread = useUnreadStart(agent, chat);
   const list = useRef<FlashListRef<ChatRow>>(null);
   const near = useRef(true);
+  // The list follows new content only while the person is at its end: its own autoscroll is off once they have scrolled up by hand.
+  const [following, setFollowing] = useState(true);
   const toEnd = () => void list.current?.scrollToEnd({ animated: true });
   const down = () => {
     near.current = true;
+    setFollowing(true);
     toEnd();
   };
   // Only the person's own scrolling moves their place: the keyboard makes the list shorter, and one read at its end stays there.
@@ -121,12 +124,14 @@ function Talk({ agent, foot, answer, placeholder }: { agent: string; foot?: Reac
   const post = (text: string, attachments: string[]) => {
     send(text, { attachments });
     near.current = true;
+    setFollowing(true);
     requestAnimationFrame(toEnd);
   };
   const scrolled = ({ nativeEvent: e }: NativeSyntheticEvent<NativeScrollEvent>) => {
     setAbove(e.contentSize.height - e.contentOffset.y - e.layoutMeasurement.height >= NEAR);
     if (!byHand.current) return;
     near.current = e.contentSize.height - e.contentOffset.y - e.layoutMeasurement.height < NEAR;
+    setFollowing(near.current);
     chat.holdPlace(!near.current);
   };
   const box = (
@@ -160,7 +165,7 @@ function Talk({ agent, foot, answer, placeholder }: { agent: string; foot?: Reac
                 contentContainerStyle={s.content}
                 keyboardDismissMode="interactive"
                 keyboardShouldPersistTaps="handled"
-                maintainVisibleContentPosition={{ startRenderingFromBottom: true, autoscrollToBottomThreshold: 0.2 }}
+                maintainVisibleContentPosition={{ startRenderingFromBottom: true, autoscrollToBottomThreshold: following ? 0.2 : -1 }}
                 keyExtractor={rowKey}
                 getItemType={(r) => ('events' in r ? 'card' : r.kind)}
                 renderItem={({ item, index }) => (
