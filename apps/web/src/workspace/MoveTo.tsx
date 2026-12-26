@@ -2,7 +2,7 @@
 // one picked, shows each stage as the daemon reports it, then where the agents are, or why the move stopped. Closed, the move goes on:
 // the workspace's row and the status bar show it and open the window again.
 import { classify, sentence, useAgents, useRead, useWrite } from '@handline/app-data';
-import { ArrowRight, Laptop, RotateCw, X } from 'lucide-react';
+import { ArrowRight, Ban, Laptop, RotateCw, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { openOnScreen } from '#src/layout/openTab.tsx';
 import { workspaceOf } from '#src/layout/kinds.tsx';
@@ -34,6 +34,9 @@ function staysLine(name: string, run?: MoveRun): string {
   if (!run) return `${name} stays where it was and its agents kept working.`; // copy-ok: the agreed failure line
   return `${name} stays on ${run.fromName} and its agents kept working. Nothing was left on ${run.toName}.`; // copy-ok: the agreed failure line
 }
+
+/** What the picker says after a cancelled move. */
+const cancelledLine = (name: string, machine: string) => `Move cancelled. ${name} stays on ${machine} and its agents are back at work.`; // copy-ok: the agreed cancelled line
 
 /** A reason's first sentence, for the card's one plain line. */
 const firstLine = (said: string) => said.match(/^.*?[.!?](?=\s|$)/)?.[0] ?? said;
@@ -67,6 +70,11 @@ function MoveWindow({ ws, close }: { ws: string; close: Close<void> }) {
   const w = useRead('workspaces.list', {}).data?.workspaces.find((x) => x.key === ws);
   const live = useMoveRun(ws);
   const [retry, setRetry] = useState(false);
+  // Set when this window's move was cancelled: the picker says so, with where the workspace stayed.
+  const [cancelled, setCancelled] = useState<string | null>(null);
+  // From the press until the move has stopped, the Cancel button reads Cancelling….
+  const [cancelling, setCancelling] = useState(false);
+  const cancelCall = useAction();
   const devices = useDevices().rows;
   const agents = (useAgents().data?.agents ?? []).filter((a) => a.workspace === ws);
   const move = useWrite('workspace.move');
@@ -112,8 +120,11 @@ function MoveWindow({ ws, close }: { ws: string; close: Close<void> }) {
   const failed = (e: unknown) => {
     const said = sentence(classify(e));
     // A move he cancelled is not a failure: nothing to show but the picker again.
-    if (/was cancelled/.test(said)) clearRun(ws);
-    else endRun(ws, 'failed', reasonOf(said));
+    if (/was cancelled/.test(said)) {
+      setCancelled(run?.fromName ?? fromName);
+      setCancelling(false);
+      clearRun(ws);
+    } else endRun(ws, 'failed', reasonOf(said));
   };
   const go = () => {
     if (!to) return;
@@ -124,6 +135,10 @@ function MoveWindow({ ws, close }: { ws: string; close: Close<void> }) {
       () => endRun(ws, 'done'),
       (e: unknown) => failed(e),
     );
+  };
+  const cancelMove = () => {
+    setCancelling(true);
+    void cancelCall.go(() => cancel.mutateAsync({ workspace: ws })).then((sent) => !sent && setCancelling(false));
   };
   const stays = run ? staysLine(name, live ? run : undefined) : '';
   const openHome = () => {
@@ -171,8 +186,8 @@ function MoveWindow({ ws, close }: { ws: string; close: Close<void> }) {
         onClose={() => close()}
         footer={
           <div className="flex w-full items-center justify-end gap-4">
-            <Button icon={<X />} busy={cancel.isPending} onClick={() => cancel.mutate({ workspace: ws })}>
-              Cancel move
+            <Button icon={<X />} busy={cancelling} onClick={cancelMove}>
+              {cancelling ? 'Cancelling…' : 'Cancel'}
             </Button>
           </div>
         }
@@ -214,6 +229,12 @@ function MoveWindow({ ws, close }: { ws: string; close: Close<void> }) {
         </div>
       }
     >
+      {cancelled && (
+        <p className="flex items-center gap-2 pb-3 text-sm text-muted">
+          <Ban size={14} className="shrink-0" />
+          {cancelledLine(name, cancelled)}
+        </p>
+      )}
       <MovePick rows={rows} from={from} free={free} picked={picked} workspace={name} pick={setPicked} />
     </ModalFrame>
   );

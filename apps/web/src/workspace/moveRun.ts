@@ -53,9 +53,13 @@ export const noteMoving = (ws: string, m: Moving) =>
 export const windowOpened = (ws: string) => windows.set([...windows.get(), ws]);
 export const windowClosed = (ws: string) => windows.set(windows.get().filter((w) => w !== ws));
 
-/** The stage's own true count as a share 0..100, or null while it has none (a spinner only). */
-export const percentOf = (m: Pick<Moving, 'done' | 'total'>): number | null =>
-  m.total > 0 ? Math.min(100, Math.floor((m.done / m.total) * 100)) : null;
+/** The move's overall progress 0..100: the stages are four equal parts (wait and stop count as one), and the one under way adds its own
+ * true count. A stage a move leaves out only moves it on at once, so the number never goes back. */
+const PART: Record<Stage, number> = { wait: 0, stop: 0, clone: 1, send: 2, place: 3 };
+export const percentOf = (m: Pick<Moving, 'done' | 'total' | 'stage'>): number => {
+  const share = m.total > 0 ? Math.min(1, m.done / m.total) : 0;
+  return Math.floor(((PART[m.stage] + share) / 4) * 100);
+};
 
 /** A refusal's last line: the reason after "so <workspace> stays on <machine>:". */
 export const reasonOf = (message: string): string => {

@@ -11,7 +11,7 @@ import { STAGES, type MoveRun, type Moving, type Stage } from '#src/workspace/mo
 type Count = { done: number; total: number };
 
 const LABEL: Record<Stage, string> = {
-  wait: 'Wait for agents',
+  wait: 'Wait for agents’ turns to end',
   stop: 'Stop agents and write handoffs',
   clone: 'Clone from GitHub', // copy-ok: the agreed stage name
   send: 'Send local changes',
@@ -114,15 +114,20 @@ function Step({
 function WaitLine({ names, onMoveNow }: { names: string[]; onMoveNow?: { go: () => void; busy: boolean } }) {
   if (!names.length) return undefined;
   return (
-    <div className="flex items-center gap-2 px-1 py-1 text-sm">
-      <span className="flex shrink-0 pr-1">
-        <AgentStack ordered={names.map((key) => ({ key, sessions: 1, working: 1 }))} />
-      </span>
-      <span className="text-muted">{names.length} still working</span>
+    <div className="flex flex-col gap-2 px-1 py-1 text-sm">
+      <div className="flex items-center gap-2">
+        <span className="flex shrink-0 pr-1">
+          <AgentStack ordered={names.map((key) => ({ key, sessions: 1, working: 1 }))} />
+        </span>
+        <span className="text-muted">{`Still working: ${names.join(', ')}`}</span>
+      </div>
       {onMoveNow && (
-        <Button size="sm" className="ml-auto" busy={onMoveNow.busy} onClick={onMoveNow.go}>
-          Move now
-        </Button>
+        <div className="flex items-center justify-between gap-3">
+          <span className="text-xs text-muted">They stop and write a handoff</span>
+          <Button size="sm" busy={onMoveNow.busy} onClick={onMoveNow.go}>
+            Move now
+          </Button>
+        </div>
       )}
     </div>
   );
