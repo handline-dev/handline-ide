@@ -176,3 +176,37 @@ func (r *batchRig) device(t *testing.T) devices.Device {
 	}
 	return ds[0]
 }
+
+// A phone that gathers its notices is told what it holds when every agent has been still for two minutes, not only at its next slot; a
+// phone with no period is not touched by it.
+func TestAGatheringPhoneIsToldWhenTheAgentsSettle(t *testing.T) {
+	r := newBatchRig(t, devices.Notices{Level: devices.LevelEverything, Every: 60}) // the slot is t0+800
+	still := int64(0)
+	r.Still = func() int64 { return still }
+	r.ask(t, 1, 10)
+	is(t, "an agent is busy", r.at(t, 20))
+	still = t0 + 30 // every agent went still at 30 s
+	if !r.Pending() {
+		t.Fatal("a settle is a change to look at")
+	}
+	is(t, "still for a minute", r.at(t, 90))
+	if !r.Pending() && r.due != t0+30+SettleAfter {
+		t.Fatalf("waits for %d", r.due)
+	}
+	is(t, "one second short", r.at(t, 30+SettleAfter-1))
+	is(t, "still for two minutes", r.at(t, 30+SettleAfter), "1 waiting | 1 Decide")
+	still = 0 // busy again: what opens now waits for the slot
+	r.ask(t, 2, 200)
+	is(t, "busy", r.at(t, 210))
+	is(t, "at the slot", r.at(t, 800), "1 waiting | 1 Decide")
+}
+
+// Quiet time wins over a settle.
+func TestASettleDoesNotBreakQuietHours(t *testing.T) {
+	n := devices.Notices{Level: devices.LevelEverything, Every: 60, QuietHours: devices.QuietHours{On: true, From: "13:00", To: "15:00"}}
+	r := newBatchRig(t, n) // t0 is 13:46, inside the quiet window that ends at 15:00 (t0+4400)
+	r.Still = func() int64 { return t0 }
+	r.ask(t, 1, 10)
+	is(t, "settled in quiet hours", r.at(t, 400))
+	is(t, "quiet ends", r.at(t, 4400), "1 waiting | 1 Decide")
+}

@@ -20,6 +20,7 @@ A method marked write takes a required `request_id`. Framing, roles, errors and 
 | `task.begin` | agent | yes | `title`, `body?`, `message`, `priority?`, `expects?`, `why?`, `request_id` | `Accepted & {task}` | `refused` |  | not from the app |
 | `task.start` | agent | yes | `task`, `request_id` | `Accepted` | `refused`, `not_found` |  | not from the app |
 | `task.seen` | member | yes | `task`, `upto?`, `request_id` | `Accepted` | `not_found`, `bad_request` |  | decided: mark seen |
+| `settled.get` | member |  | none | `{settled, settled_since}` |  |  | not cached |
 | `requests.view` | member |  | `decided_limit?` | `RequestsView & ReadCursor` |  |  | `requests-view`, fed by for_you |
 | `task.comment.add` | agent | yes | `task`, `text`, `now?`, `reply?`, `revises?`, `turn?`, `done?`, `owner?`, `later?`, `from?`, `page?`, `files?`, `request_id` | `Accepted & {comment}` | `refused`, `not_found`, `bad_request` |  | authored: add comment |
 | `task.comment.recipients` | agent |  | `task`, `text`, `now?` | `{recipients}` | `not_found`, `bad_request` |  | `comment-recipients`, fed by tasks |
@@ -101,6 +102,10 @@ Pick up a task as the caller's current one.
 ### `task.seen`
 
 Record that the founder has a task in front of them: its comments up to a number, and its result when it has ended. What it moves: the founder's read marker for the task (a named cursor, task_seen:<person>:<task>), which only goes forward. Task.unread and Task.first_unread count the comments above it. It never reads away something that is waiting for an answer (a question to the founder, a decision, a permission request): those end only by answering. A task with no marker counts from a floor set once when the daemon first ran this version, so comments from before it do not show as new. On a task that has ended it also marks the result seen, so it is no longer new in requests.view, whatever upto says; a task reopened and ended again is unseen again. A client calls it when the task page opens, and again when a new comment arrives while the page is open and in view. It sends the tasks feed event, so every device updates.
+
+### `settled.get`
+
+Whether every agent of the daemon has stopped, for a device that gathers its notices to show them then. An agent is busy while a turn runs or its session starts or restarts, while it is ready for a queued task, and while a request or message to it has not reached it. One waiting on a person, walled by a usage limit, paused or off is not busy. The daemon decides it, as one answer for all its agents. A change of the answer is a for_you.settled event, so a client reads this once and follows the event; the answer is read again on a reconnect.
 
 ### `requests.view`
 

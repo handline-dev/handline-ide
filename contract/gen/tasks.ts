@@ -1173,6 +1173,12 @@ export interface TasksMethods {
   upto?: number;
   request_id: RequestId;
 }; result: Accepted };
+  "settled.get": { params: { [key: string]: unknown }; result: {
+    /** No agent works or is about to, held for two minutes. */
+    settled: boolean;
+    /** When every agent went still, unix seconds; null while one is busy, or on a daemon that does not watch. */
+    settled_since: number | null;
+  } };
   "requests.view": { params: {
   decided_limit?: number;
 }; result: RequestsView & ReadCursor };
@@ -1413,6 +1419,7 @@ export const TASKS_METHODS: { [K in keyof TasksMethods]: { role: Role; callers: 
   "task.begin": { role: "agent", callers: null, write: true, since: 1 },
   "task.start": { role: "agent", callers: null, write: true, since: 1 },
   "task.seen": { role: "member", callers: null, write: true, since: 1 },
+  "settled.get": { role: "member", callers: null, write: false, since: 1 },
   "requests.view": { role: "member", callers: null, write: false, since: 1 },
   "task.comment.add": { role: "agent", callers: null, write: true, since: 1 },
   "task.comment.recipients": { role: "agent", callers: null, write: false, since: 1 },
@@ -1437,13 +1444,14 @@ export const TASKS_METHODS: { [K in keyof TasksMethods]: { role: Role; callers: 
 };
 
 /** x-app-cache of each read (x-app in core.json). */
-export const TASKS_APP_CACHE: { [K in "tasks.list" | "task.get" | "task.history" | "task.time" | "task.pr" | "task.changes" | "requests.view" | "task.comment.recipients" | "task.board" | "lessons.list"]: { resource: string; id?: string; feed: Topic | null } | false } = {
+export const TASKS_APP_CACHE: { [K in "tasks.list" | "task.get" | "task.history" | "task.time" | "task.pr" | "task.changes" | "settled.get" | "requests.view" | "task.comment.recipients" | "task.board" | "lessons.list"]: { resource: string; id?: string; feed: Topic | null } | false } = {
   "tasks.list": {"resource": "tasks", "feed": "tasks"},
   "task.get": {"resource": "task", "id": "task", "feed": "tasks"},
   "task.history": {"resource": "task-history", "id": "task", "feed": null},
   "task.time": {"resource": "task-time", "id": "task", "feed": "tasks"},
   "task.pr": {"resource": "task-pr", "id": "task", "feed": null},
   "task.changes": {"resource": "task-changes", "feed": null},
+  "settled.get": false,
   "requests.view": {"resource": "requests-view", "feed": "for_you"},
   "task.comment.recipients": {"resource": "comment-recipients", "feed": "tasks"},
   "task.board": {"resource": "board", "feed": "tasks"},

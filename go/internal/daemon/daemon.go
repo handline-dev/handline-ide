@@ -58,6 +58,7 @@ import (
 	"github.com/handline/handline/go/internal/teams"
 	"github.com/handline/handline/go/internal/termchan"
 	"github.com/handline/handline/go/internal/traffic"
+	"github.com/handline/handline/go/internal/watcher"
 	"github.com/handline/handline/go/internal/webtab"
 	"github.com/handline/handline/go/kit/actor"
 	"github.com/handline/handline/go/kit/addr"
@@ -193,11 +194,12 @@ type Daemon struct {
 
 	// headless is whether a terminal runs a Chat session now, as agent.get tells it: for the agent rows' session_mode_now.
 	headless          func(agent, handle string) bool
-	tally             rpc.Tally     // the calls both servers answer, logged each minute (tallyLoop)
-	enrollMu          sync.Mutex    // one machine registers at the account server at a time (relayEnroll)
-	strangers         sync.Map      // the owner registrations this master did not pair, each logged once (masterKeys)
-	joinMu            sync.Mutex    // serializes joins and invite record changes
-	inviteWake        chan struct{} // a new invite to check
+	settled           *watcher.Settled // nil without Watch
+	tally             rpc.Tally        // the calls both servers answer, logged each minute (tallyLoop)
+	enrollMu          sync.Mutex       // one machine registers at the account server at a time (relayEnroll)
+	strangers         sync.Map         // the owner registrations this master did not pair, each logged once (masterKeys)
+	joinMu            sync.Mutex       // serializes joins and invite record changes
+	inviteWake        chan struct{}    // a new invite to check
 	deviceAsks        *deviceAsks
 	traffic           traffic.Meter   // what the network doors carry to each kind of device, written each minute (tallyLoop)
 	views             reads.ViewCache // the agents' view fields, shared by every read of them
@@ -696,6 +698,9 @@ func (d *Daemon) readsEnv() reads.Env {
 	renv := reads.Env{RelayPages: d.relayPagesAvailable, DB: d.db, Home: d.cfg.Home, Started: d.started, Sha: version.Sha, Schema: store.LatestVersion(), Delivery: d.cfg.Delivery,
 		Context: d.cfg.Context, Claude: d.cfg.Claude, HealthClock: d.hclock, KeepAwake: d.cfg.KeepAwake, Headless: d.headless,
 		Views: &d.views, Weeks: &d.weeks, LoginObservations: &d.loginObservations, MacApps: d.macApp, Tools: d.cfg.Tools, LoginNeedFor: d.cfg.LoginNeedFor}
+	if d.settled != nil {
+		renv.Settled = d.settled.State
+	}
 	if d.presence != nil {
 		renv.Presence = d.presence.Here
 	}

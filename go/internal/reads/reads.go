@@ -35,6 +35,8 @@ const (
 
 // Env is what the methods read: the open database, the handline home, when this daemon started.
 type Env struct {
+	// Settled is when every agent went still and whether that has lasted long enough (watcher.Settled.State); nil is not settled.
+	Settled    func() (since int64, settled bool)
 	RelayPages func() bool
 	// AgentAway is why agent's work cannot go on while its machine cannot run it, in words of that machine ("MacBook Air is offline
 	// since 00:54"), "" when nothing does; nil is never.
@@ -168,6 +170,7 @@ func Register(s *rpc.Server, env Env) {
 	s.Register("agent.get", rpc.Method{Handler: e.asCaller((*Env).agentGet), Read: true})
 	s.Register("agent.strip", rpc.Method{Handler: e.agentStrip, Read: true})
 	s.Register("tasks.list", rpc.Method{Handler: e.asCaller((*Env).tasksList), Read: true})
+	s.Register("settled.get", rpc.Method{Handler: e.settledGet, Read: true})
 	s.Register("requests.view", rpc.Method{Handler: e.asCaller((*Env).requestsView), Read: true})
 	s.Register("task.get", rpc.Method{Handler: e.asCaller((*Env).taskGet), Read: true})
 	s.Register("task.board", rpc.Method{Handler: e.asCaller((*Env).taskBoard), Read: true})

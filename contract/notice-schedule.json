@@ -47,6 +47,16 @@
     {"name": "daylight saving starts: the slots after it are on the new clock", "settings": {"every": 180}, "tz": "America/New_York", "t": "2026-03-08T07:30:00Z", "want_shown_at": "2026-03-08T10:00:00Z"},
     {"name": "daylight saving starts: quiet hours are wall-clock hours", "settings": {"every": 0, "quiet_hours": {"on": true, "from": "22:00", "to": "08:00"}}, "tz": "America/New_York", "t": "2026-03-08T08:00:00Z", "want_shown_at": "2026-03-08T12:00:00Z"}
   ],
+  "calm": [
+    {"name": "a notice held for a slot is shown when the agents have been still for two minutes", "settings": {"every": 45}, "tz": "UTC", "t": "2026-12-26T12:10:00Z", "calm": "2026-12-26T12:20:00Z", "want_shown_at": "2026-12-26T12:20:00Z"},
+    {"name": "agents that went still before the notice opened show it at once", "settings": {"every": 45}, "tz": "UTC", "t": "2026-12-26T12:10:00Z", "calm": "2026-12-26T11:00:00Z", "want_shown_at": "2026-12-26T12:10:00Z"},
+    {"name": "a calm that comes after the slot changes nothing", "settings": {"every": 45}, "tz": "UTC", "t": "2026-12-26T12:10:00Z", "calm": "2026-12-26T12:50:00Z", "want_shown_at": "2026-12-26T12:45:00Z"},
+    {"name": "no calm yet: the slot", "settings": {"every": 45}, "tz": "UTC", "t": "2026-12-26T12:10:00Z", "want_shown_at": "2026-12-26T12:45:00Z"},
+    {"name": "quiet hours win over a calm", "settings": {"every": 45, "quiet_hours": {"on": true, "from": "22:00", "to": "08:00"}}, "tz": "UTC", "t": "2026-12-26T22:10:00Z", "calm": "2026-12-26T22:20:00Z", "want_shown_at": "2026-12-27T08:00:00Z"},
+    {"name": "a calm that ends inside quiet hours shows at their end", "settings": {"every": 120, "quiet_hours": {"on": true, "from": "22:00", "to": "08:00"}}, "tz": "UTC", "t": "2026-12-26T20:10:00Z", "calm": "2026-12-26T22:30:00Z", "want_shown_at": "2026-12-26T22:00:00Z"},
+    {"name": "a quiet day wins over a calm", "settings": {"every": 45, "quiet_days": [0]}, "tz": "UTC", "t": "2026-12-27T10:00:00Z", "calm": "2026-12-27T10:05:00Z", "want_shown_at": "2026-12-28T00:00:00Z"},
+    {"name": "right away stays right away", "settings": {"every": 0}, "tz": "UTC", "t": "2026-12-26T12:10:00Z", "calm": "2026-12-26T12:20:00Z", "want_shown_at": "2026-12-26T12:10:00Z"}
+  ],
   "batches": [
     {"counts": {"allow": 0, "decide": 2, "review": 0, "by_hand": 0, "done": 1}, "title": "3 waiting", "body": "2 Decide · 1 Done"},
     {"counts": {"allow": 1, "decide": 0, "review": 0, "by_hand": 0, "done": 0}, "title": "1 waiting", "body": "1 Allow"},

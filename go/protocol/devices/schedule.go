@@ -133,6 +133,27 @@ func (n Notices) ShownAt(t time.Time) time.Time {
 	return s
 }
 
+// ShownAtCalm is ShownAt for a phone that also shows what it holds once every agent has stopped: calm is when they had been still for
+// long enough (the zero time for not yet), and a notice that opens before it is shown then, not at its slot, unless that time is quiet,
+// when it waits for the quiet time to end as ever.
+func (n Notices) ShownAtCalm(t, calm time.Time) time.Time {
+	shown := n.ShownAt(t)
+	if calm.IsZero() || n.Every == 0 {
+		return shown
+	}
+	at, loc := t, n.zone()
+	if calm.After(at) {
+		at = calm
+	}
+	for i := 0; i < maxQuietMinutes && n.quietIn(at, loc); i++ {
+		at = at.Truncate(time.Minute).Add(time.Minute)
+	}
+	if at.Before(shown) {
+		return at
+	}
+	return shown
+}
+
 // Held is whether a notice that opens at t is kept for a batch.
 func (n Notices) Held(t time.Time) bool { return n.ShownAt(t).After(t) }
 

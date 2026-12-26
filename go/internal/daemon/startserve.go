@@ -291,7 +291,8 @@ func (d *Daemon) firstLook() *watcher.Watcher {
 	// The watcher's first look is a silent baseline, so it is taken before anything serves: else a client's write before it is in the
 	// baseline and never sent.
 	proposalSignature := watcher.ProposalSignature(cfg.Home)
-	batches := &watcher.Batches{Reads: &reads.Env{DB: db, Home: cfg.Home, LoginNeedFor: cfg.LoginNeedFor}, Devices: dbpkg.DeviceStore{DB: db}, Put: d.push.Put,
+	d.settled = &watcher.Settled{Reads: &reads.Env{DB: db, Home: cfg.Home, Delivery: cfg.Delivery, Headless: d.headless, Views: &d.views}}
+	batches := &watcher.Batches{Still: d.settled.Since, Reads: &reads.Env{DB: db, Home: cfg.Home, LoginNeedFor: cfg.LoginNeedFor}, Devices: dbpkg.DeviceStore{DB: db}, Put: d.push.Put,
 		Owner: func() (string, error) { return actor.Owner(db) }}
 	if d.dev != nil {
 		d.dev.Held = batches.Held
@@ -302,7 +303,7 @@ func (d *Daemon) firstLook() *watcher.Watcher {
 			&watcher.ForYou{Reads: &reads.Env{DB: db, Home: cfg.Home, LoginNeedFor: cfg.LoginNeedFor}}, &watcher.Prefs{}, &watcher.Office{},
 			&watcher.Chat{Panes: d.paneRuns, Tail: d.paneTail, Log: cfg.Log, RunChanged: d.runChanged},
 			&watcher.ChatLines{Reads: &reads.Env{DB: db, Home: cfg.Home, Delivery: cfg.Delivery, AgentAway: d.agentAway}},
-			&watcher.Replies{Reads: &reads.Env{DB: db, Home: cfg.Home}, Put: d.push.Put}, batches}}
+			&watcher.Replies{Reads: &reads.Env{DB: db, Home: cfg.Home}, Put: d.push.Put}, d.settled, batches}}
 	w.Scan()
 	return w
 }

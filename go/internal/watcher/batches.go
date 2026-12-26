@@ -23,9 +23,13 @@ type Batches struct {
 	Owner   func() (string, error) // the install's owner, whose a device with no person is
 	Put     func(push.Note)
 	Now     func() int64 // unix seconds; nil is the clock
-	due     int64        // when the next held notice is shown; 0 when none is held
-	mu      sync.Mutex   // guards put, which devices.list reads from another goroutine
-	put     map[string]putBatch
+	// Still is when the agents went still, 0 while one is busy; nil is busy always. A phone that gathers its notices (a period) is
+	// told what it holds SettleAfter seconds after that, not only at its next slot.
+	Still func() int64
+	calm  int64      // calmAt as the last scan took it
+	due   int64      // when the next held notice is shown; 0 when none is held
+	mu    sync.Mutex // guards put, which devices.list reads from another goroutine
+	put   map[string]putBatch
 }
 
 type putBatch struct{ until, at int64 }
@@ -38,7 +42,19 @@ func (*Batches) Tables() []string {
 }
 
 // Pending is whether a held notice has come due since the last look.
-func (w *Batches) Pending() bool { return w.due != 0 && w.now() >= w.due }
+func (w *Batches) Pending() bool { return (w.due != 0 && w.now() >= w.due) || w.calmAt() != w.calm }
+
+// calmAt is when the agents have been still for SettleAfter, a time to come while it has not lasted; 0 while one is busy.
+func (w *Batches) calmAt() int64 {
+	if w.Still == nil {
+		return 0
+	}
+	since := w.Still()
+	if since == 0 {
+		return 0
+	}
+	return since + SettleAfter
+}
 
 func (w *Batches) now() int64 {
 	if w.Now != nil {
@@ -49,6 +65,7 @@ func (w *Batches) now() int64 {
 
 func (w *Batches) Scan(_ *sql.DB, _ Emit) error {
 	w.due = 0
+	w.calm = w.calmAt()
 	ds, err := w.Devices.List()
 	if err != nil {
 		return err
@@ -90,12 +107,16 @@ func (w *Batches) held(d devices.Device, person string) (held []heldNotice, coun
 	if err != nil {
 		return nil, 0, err
 	}
+	var calm time.Time
+	if at := w.calmAt(); at > 0 {
+		calm = time.Unix(at, 0)
+	}
 	for _, o := range opened {
 		at := time.Unix(o.At, 0)
 		if (o.Kind == devices.ReplyKind && !d.Notices.Replies || o.Kind != devices.ReplyKind && !d.Notices.Allows(o.Kind)) || !d.Notices.Held(at) {
 			continue
 		}
-		held = append(held, heldNotice{d.Notices.ShownAt(at).Unix(), o.Kind})
+		held = append(held, heldNotice{d.Notices.ShownAtCalm(at, calm).Unix(), o.Kind})
 	}
 	return held, count, nil
 }

@@ -277,7 +277,8 @@
     "for_you.opened": "ForYouOpened",
     "for_you.closed": "ForYouClosed",
     "for_you.changed": "ForYouChanged",
-    "for_you.notice": "ForYouNotice"
+    "for_you.notice": "ForYouNotice",
+    "for_you.settled": "ForYouSettled"
    }
   },
   "office": {
@@ -3908,6 +3909,22 @@
     "required": [
      "requests"
     ],
+    "additionalProperties": false
+   },
+   "ForYouSettled": {
+    "type": "object",
+    "description": "The data of a for_you.settled event, sent when settled.get's answer changes: every agent went still or got busy again, or has now been still for two minutes. It changes nothing requests.view answers, and is the same for every person.",
+    "properties": {
+     "settled": {
+      "type": "boolean",
+      "description": "Every agent has been still for two minutes."
+     },
+     "settled_since": {
+      "oneOf": [{"type": "integer"}, {"type": "null"}],
+      "description": "When every agent went still, unix seconds; null while one is busy."
+     }
+    },
+    "required": ["settled", "settled_since"],
     "additionalProperties": false
    },
    "ForYouNotice": {

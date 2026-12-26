@@ -726,6 +726,14 @@ export type ForYouChanged = {
   requests: RequestsChange;
 };
 
+/** The data of a for_you.settled event, sent when settled.get's answer changes: every agent went still or got busy again, or has now been still for two minutes. It changes nothing requests.view answers, and is the same for every person. */
+export type ForYouSettled = {
+  /** Every agent has been still for two minutes. */
+  settled: boolean;
+  /** When every agent went still, unix seconds; null while one is busy. */
+  settled_since: number | null;
+};
+
 /** The data of a for_you.notice event: a notice with no item behind it, a done task (Notice.kind `done`). It changes nothing requests.view answers. */
 export type ForYouNotice = {
   notice: Notice;
