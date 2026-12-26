@@ -1,7 +1,8 @@
-# The Mac app on GitHub Releases: every build is its own release, tagged v0.1.N at its commit, with an Apple silicon and an Intel dmg and zip, the
+# The Mac app on GitHub Releases: every build is its own release, tagged v0.C.n at its commit, with an Apple silicon and an Intel dmg and zip, the
 # update file each architecture's app reads under its channel's name (canary-mac.yml and canary-x64-mac.yml, nightly-..., latest-... for Stable), and
 # a text that says what changed since the channel's last build, by kind (tools/release_notes.py).
-# N is one above the highest v0.1.* tag, so it never goes back. Canary and Nightly are pre-releases, the oldest
+# C is the built commit's count on main (first parent), n the build of that commit (0 the first), so the number carries code order: a higher
+# one is always later code. The older v0.1.N tags parse as minor 1 (tools/release_version.py). Canary and Nightly are pre-releases, the oldest
 # pruned past KEEP_CANARY and KEEP_NIGHTLY; Stable is marked Latest and kept.
 #   a push to main (not one that changes only the iPhone app, the site, docs, root notes, tests or Python dev tools) builds: the Nightly when the last one is 20 hours old, else the Canary, and not when the channel's last build already has that commit (a manual
 #   run always builds the channel and commit it names; GitHub's own cron never ran in this repository). A Canary younger than CANARY_GAP_SECONDS makes the
@@ -87,7 +88,7 @@ jobs:
           REQUIRE_SIGNING: ${{ github.repository == 'handline-dev/handline-ide' }}
         run: |
           R="$GITHUB_REPOSITORY"
-          # The newest published release of a channel, by its title: "Handline 0.1.N (Canary)", "(Nightly)", or "Handline 0.1.N" for Stable.
+          # The newest published release of a channel, by its title: "Handline 0.C.n (Canary)", "(Nightly)", or "Handline 0.C.n" for Stable.
           # Its time is publishedAt: createdAt is the tagged commit's date, which can be long before the build, and orders the list by it.
           newest() {
             case "$1" in canary) want=' (Canary)' ;; nightly) want=' (Nightly)' ;; *) want='' ;; esac
@@ -116,9 +117,6 @@ jobs:
             ref="$BUILD_REF"
           fi
           build=true
-          # The next version: one above the highest v0.1.* tag, 0.1.1 when there is none.
-          top="$(git ls-remote --tags "https://github.com/$R" 'v0.1.*' | sed -n 's|.*refs/tags/v0\.1\.\([0-9][0-9]*\)$|\1|p' | sort -n | tail -1)"
-          version="0.1.$(( ${top:-0} + 1 ))"
           if [ "$channel" = stable ]; then
             ref="$(commit_of "$(newest nightly | cut -d' ' -f1)")"
             [ -n "$ref" ] || { echo "there is no Nightly to make Stable from"; exit 1; }
@@ -140,12 +138,17 @@ jobs:
                 *) echo "Mac releases must build a commit on main"; exit 1 ;;
               esac
             fi
+            # The version carries the code's order: 0.<commit count on main>.<n>, n the build of this commit. A commit older than the newest
+            # release is refused, except for a Stable, which is cut from the Nightly before the newest. The count needs the commit's history, which a push later than this checkout may not be in.
+            git fetch -q origin main
+            count="$(git rev-list --count --first-parent "$ref")"
+            version="$(git ls-remote --tags "https://github.com/$R" 'v0.*' | sed -n 's|.*refs/tags/\(v0\.[0-9]*\.[0-9]*\)$|\1|p' | python3 tools/release_version.py "$count" "$([ "$channel" = stable ] && echo stable)")" || exit 1
             until made="$(gh api "repos/$R/git/refs" -f ref="refs/tags/v$version" -f sha="$GITHUB_SHA" 2>&1)"; do
               gh api "repos/$R/git/ref/tags/v$version" >/dev/null 2>&1 || {
                 echo "could not make the tag v$version: $made"
                 exit 1
               }
-              version="0.1.$(( ${version##*.} + 1 ))"
+              version="${version%.*}.$(( ${version##*.} + 1 ))"
             done
           fi
           { echo "build=$build"; echo "channel=$channel"; echo "ref=$ref"; echo "version=$version"; echo "prev=$prev"; } >> "$GITHUB_OUTPUT"
@@ -268,17 +271,18 @@ jobs:
         run: |
           R="$GITHUB_REPOSITORY"
           number="${VERSION##*.}"
+          prefix="${VERSION%.*}"
           for _ in $(seq 50); do
-            at="$(gh api "repos/$R/git/ref/tags/v0.1.$number" -q .object.sha 2>/dev/null || true)"
+            at="$(gh api "repos/$R/git/ref/tags/v$prefix.$number" -q .object.sha 2>/dev/null || true)"
             [ "$at" = "$GITHUB_SHA" ] && break
-            if [ -z "$at" ] && gh api "repos/$R/git/refs" -f ref="refs/tags/v0.1.$number" -f sha="$GITHUB_SHA" >/dev/null 2>&1; then break; fi
+            if [ -z "$at" ] && gh api "repos/$R/git/refs" -f ref="refs/tags/v$prefix.$number" -f sha="$GITHUB_SHA" >/dev/null 2>&1; then break; fi
             number=$(( number + 1 ))
           done
-          [ "$(gh api "repos/$R/git/ref/tags/v0.1.$number" -q .object.sha)" = "$GITHUB_SHA" ] || { echo "could not keep a tag for $VERSION"; exit 1; }
-          if [ "0.1.$number" != "$VERSION" ]; then
-            echo "v$VERSION is taken: this build is 0.1.$number"
-            sed -i '' "s|/v$VERSION/Handline-$VERSION|/v0.1.$number/Handline-0.1.$number|g" "$RUNNER_TEMP/release-text/release.md"
-            echo "VERSION=0.1.$number" >> "$GITHUB_ENV"
+          [ "$(gh api "repos/$R/git/ref/tags/v$prefix.$number" -q .object.sha)" = "$GITHUB_SHA" ] || { echo "could not keep a tag for $VERSION"; exit 1; }
+          if [ "$prefix.$number" != "$VERSION" ]; then
+            echo "v$VERSION is taken: this build is $prefix.$number"
+            sed -i '' "s|/v$VERSION/Handline-$VERSION|/v$prefix.$number/Handline-$prefix.$number|g" "$RUNNER_TEMP/release-text/release.md"
+            echo "VERSION=$prefix.$number" >> "$GITHUB_ENV"
           fi
       - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
@@ -416,7 +420,6 @@ jobs:
             gh api "repos/$R/git/refs" -f ref="refs/heads/$branch" -f sha="$GITHUB_SHA" >/dev/null ||
               gh api "repos/$R/git/ref/heads/$branch" >/dev/null
           fi
-          commit_of() { gh release view "$1" --repo "$R" --json body -q .body | sed -n 's/^Commit: //p' | head -1; }
           publish_index() {
             local index current content releases candidate files channel prefix
             local -a args
@@ -426,22 +429,16 @@ jobs:
             index='{}'
             for channel in stable nightly canary; do
               case "$channel" in stable) prefix=latest ;; *) prefix="$channel" ;; esac
-              # The commit of the channel's own newest release: a more stable build made from an older commit is never offered over it, even
-              # with a higher number (a Stable is cut from an earlier Nightly, so it can be numbered above a Canary built from newer code).
+              # The channel's own newest release: a more stable release with its minor is the same code (the minor is the commit count), a
+              # no-op update, so it is not offered over it.
               own="$(jq -r --arg channel "$channel" '
                 map(select(.isDraft == false and (.tagName | test("^v[0-9]+[.][0-9]+[.][0-9]+$")) and
                   (if (.name | endswith(" (Canary)")) then "canary" elif (.name | endswith(" (Nightly)")) then "nightly" else "stable" end) == $channel)
                 | sort_by(.tagName | ltrimstr("v") | split(".") | map(tonumber)) | reverse | (.[0].tagName // empty)' <<< "$releases")" || return 1
-              own_commit=""
-              [ "$channel" = stable ] || [ -z "$own" ] || own_commit="$(commit_of "$own")" || return 1
               while read -r candidate; do
                 [ -n "$candidate" ] || continue
-                if [ -n "$own_commit" ] && [ "$candidate" != "$own" ]; then
-                  cand_commit="$(commit_of "$candidate")" || return 1
-                  if [ -n "$cand_commit" ]; then
-                    relation="$(gh api "repos/$R/compare/$cand_commit...$own_commit" -q .status)" || return 1
-                    if [ "$relation" = ahead ]; then echo "$candidate is older code than the $channel build $own: not offered to $channel"; continue; fi
-                  fi
+                if [ -n "$own" ] && [ "$candidate" != "$own" ] && [ "$(cut -d. -f2 <<< "$candidate")" = "$(cut -d. -f2 <<< "$own")" ]; then
+                  echo "$candidate is the same code as the $channel build $own: not offered to $channel"; continue
                 fi
                 files="$(gh release view "$candidate" --repo "$R" --json assets --jq '[.assets[].name]')" || return 1
                 jq -e --arg p "$prefix" --arg v "${candidate#v}" '

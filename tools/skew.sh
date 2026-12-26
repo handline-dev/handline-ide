@@ -1,15 +1,15 @@
 #!/usr/bin/env bash
-# The skew check: this tree's master with a runner on the newest release (v0.1.*), as a cluster meets it after every release. It builds
+# The skew check: this tree's master with a runner on the newest release (v0.*), as a cluster meets it after every release. It builds
 # handlined and hl from that tag, reads its Wire and MinWire (go/internal/runner/wire.go; a release from before them speaks 0), and runs
 # the skew tests: the cluster works while the two wires meet, and shows the floor (no new session, an update) when they do not; and this
 # tree's Wire is not below the release's. A change that breaks the release's runners without raising MinWire fails here. The release's
 # handlined runs under this tree's cluster harness (its flags, env and log lines): a red that names none of the wire may come from there.
-# Usage: tools/skew.sh [<ref>]   (default: the newest v0.1.* tag)
+# Usage: tools/skew.sh [<ref>]   (default: the newest v0.* tag)
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 repo="$here/.."
-ref="${1:-$(git -C "$repo" for-each-ref --count=1 --sort=-v:refname --format='%(refname:short)' 'refs/tags/v0.1.*')}"
-[ -n "$ref" ] || { echo "tools/skew.sh: no v0.1.* tag to test against (fetch the tags)" >&2; exit 1; }
+ref="${1:-$(git -C "$repo" for-each-ref --count=1 --sort=-v:refname --format='%(refname:short)' 'refs/tags/v0.*')}"
+[ -n "$ref" ] || { echo "tools/skew.sh: no v0.* tag to test against (fetch the tags)" >&2; exit 1; }
 wire=0 min=0
 if src="$(git -C "$repo" show "$ref:go/internal/runner/wire.go" 2>/dev/null)"; then
     wire="$(sed -n 's/^const Wire = \([0-9][0-9]*\)$/\1/p' <<< "$src")" min="$(sed -n 's/^const MinWire = \([0-9][0-9]*\)$/\1/p' <<< "$src")"
