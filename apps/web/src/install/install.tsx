@@ -14,7 +14,7 @@ export const canInstall = (tool: string): tool is Tool => TOOLS.includes(tool);
 
 type Status = ReturnType<typeof useStatus>['data'];
 /** Every tool daemon.status lists missing (missing_tools, or its vendor not installed), with its install run if it has one. */
-const missingRows = (s: Status) => [
+export const missingRows = (s: Status) => [
   ...(s?.missing_tools ?? []),
   ...(s?.vendors ?? []).filter((v) => !v.installed && AI_VENDORS.includes(v.vendor)).map((v) => ({ ...v, tool: v.binary })),
 ];

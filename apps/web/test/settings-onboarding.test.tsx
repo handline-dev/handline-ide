@@ -14,6 +14,7 @@ vi.mock('@handline/app-data', () => ({
   useRepos: () => ok({ repos: Array.from({ length: machine.repos }, () => ({})) }),
   useAgents: () => ok({ agents: Array.from({ length: machine.agents }, () => ({})) }),
   useFoundLogins: () => ({ isLoading: false, data: [] }),
+  useGithub: () => ({ data: undefined }),
   useSetupScan: () => ({ isLoading: false, data: undefined }),
   useSettings: () => ok({ values: machine.push }),
   usePending: () => [],

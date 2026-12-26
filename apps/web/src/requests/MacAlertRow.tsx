@@ -40,11 +40,6 @@ function Words({ m }: { m: MacAsk }) {
           </span>
         </span>
         <span className="line-clamp-2 text-xs break-words text-muted">{names ? `${names} · ${where}` : where}</span>
-        {m.command && (
-          <code className="truncate font-mono text-xs text-muted" title={m.command}>
-            {m.command}
-          </code>
-        )}
       </span>
     </>
   );

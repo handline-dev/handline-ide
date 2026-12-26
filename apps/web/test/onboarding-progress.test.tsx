@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 vi.stubGlobal('Notification', { permission: 'default', requestPermission: async () => 'granted' });
 const ok = (data: unknown) => ({ isSuccess: true, isPending: false, data });
 const machine = { accounts: [] as object[], missing: [] as object[], repos: 0, agents: 0, look: false, joined: false };
-vi.mock('@handline/app-react', () => ({ useMe: () => 'me' }));
+vi.mock('@handline/app-react', async (real) => ({ ...(await real<object>()), useMe: () => 'me' }));
 vi.mock('#src/connection/clusters.tsx', () => ({ useJoined: () => (machine.joined ? [{}] : []), useOwnJoined: () => false }));
 vi.mock('@handline/app-data', () => ({
   useStatus: () => ok({ missing_tools: machine.missing, vendors: [] }),
@@ -15,6 +15,7 @@ vi.mock('@handline/app-data', () => ({
   useRepos: () => ok({ repos: Array.from({ length: machine.repos }, () => ({})) }),
   useAgents: () => ok({ agents: Array.from({ length: machine.agents }, () => ({})) }),
   useFoundLogins: () => ({ isLoading: false, data: [] }),
+  useGithub: () => ({ data: undefined }),
   useSetupScan: () => ({ isLoading: false, data: undefined }),
   useWrite: () => ({ mutateAsync: vi.fn() }),
 }));

@@ -5,6 +5,7 @@ import { Spinner } from '#src/ui/Loading.tsx';
 import { chatOf } from '#src/layout/kinds.tsx';
 import { useOpenable } from '#src/layout/openable.tsx';
 import { openSettings } from '#src/settings/open.ts';
+import { openInstall, toolLabel, useInstalls } from '#src/install/InstallModal.tsx';
 import { openMoveWindow } from '#src/workspace/MoveTo.tsx';
 import { percentOf } from '#src/workspace/moveRun.ts';
 
@@ -27,6 +28,13 @@ export function useRunningActions(): Running[] {
   const workspaces = useRead('workspaces.list', {}).data?.workspaces ?? [];
   const nodes = useRead('node.status', {}).data?.nodes ?? [];
   const agents = useAgents().data?.agents ?? [];
+  const installs = useInstalls().running.map((i): Running => ({
+    key: `install:${i.tool}`,
+    name: `Installing ${toolLabel(i.tool)}`,
+    percent: null,
+    stage: 'installing',
+    opens: { go: () => openInstall(i.tool) },
+  }));
   const moves = workspaces.flatMap((w): Running[] =>
     w.moving
       ? [
@@ -68,7 +76,7 @@ export function useRunningActions(): Running[] {
       },
     ];
   });
-  return [...moves, ...devices, ...chats];
+  return [...moves, ...devices, ...chats, ...installs];
 }
 
 const rowLook = 'flex min-h-8 w-full items-center gap-2 rounded-md px-2 text-left hover:bg-hover focus-visible:bg-hover';
