@@ -2,6 +2,7 @@
 import type { FakeDaemon } from '#src/daemon.ts';
 import { FOUNDER } from '#src/founder.ts';
 import { OWNER } from '#src/names.ts';
+import { rest, work } from '#src/seeds-demo.ts';
 
 type Seed = (d: FakeDaemon) => void;
 
@@ -74,6 +75,16 @@ export const TURN_SEEDS: Record<string, Seed> = {
         turns: [{ agent: FOUNDER, ask, comment: null, by: ARCH, since, on_pass: null, evidence: null, edited: null, earlier: [] }],
         acting: FOUNDER,
       });
+  },
+
+  /** Like agent-asks-pinned, and a message to its agent starts a turn that ends a few seconds later: the pins give way to the dots and come back. */
+  'agent-asks-pinned-run': (d) => {
+    TURN_SEEDS['agent-asks-pinned'](d);
+    d.chat.answers.set(SLEEPER, () => {
+      const s = d.session(SLEEPER);
+      work(d, s, { line: 'Read src/main.ts' });
+      setTimeout(() => rest(d, s), 4000);
+    });
   },
 
   /** A turn passed back and forth, each time with a comment: the architect asked, the founder answered, a note to the founder came
