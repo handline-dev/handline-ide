@@ -19,11 +19,11 @@ const GRID = 'flex items-center gap-2';
 export function ClusterHead() {
   return (
     <div className={`${GRID} border-b border-border px-4 py-2 text-xs text-muted`}>
-      <span className="min-w-0 flex-1">Device</span>
+      <span className="min-w-20 flex-1">Device</span>
       <span className="w-28 shrink-0">Agents</span>
-      <span className="w-20 shrink-0">CPU</span>
-      <span className="w-20 shrink-0">Memory</span>
-      <span className="w-40 shrink-0" />
+      <span className="hidden w-20 shrink-0 @lg:block">CPU</span>
+      <span className="hidden w-20 shrink-0 @xl:block">Memory</span>
+      <span className="w-40 min-w-6 shrink" />
     </div>
   );
 }
@@ -90,7 +90,7 @@ export function ClusterRow({
       onKeyDown={(e) => e.key === 'Enter' && e.target === e.currentTarget && open()}
       className={`${GRID} min-h-14 cursor-default border-b border-border px-4 text-sm last:border-b-0 transition-colors duration-700 hover:bg-hover/30 ${busy ? 'opacity-50' : ''} ${lit ? 'bg-selected' : ''}`}
     >
-      <span className="flex min-w-0 flex-1 items-center gap-2">
+      <span className="flex min-w-20 flex-1 items-center gap-2">
         <Icon size={16} role="img" aria-label={KIND_WORD[r.kind ?? 'desktop']} className="shrink-0 text-muted" />
         <span className="flex min-w-0 flex-col">
           <span className="flex min-w-0 items-center gap-1.5">
@@ -118,9 +118,9 @@ export function ClusterRow({
           dash
         )}
       </span>
-      <span className="w-20 shrink-0">{live && n?.cpu_pct != null ? <Bar pct={n.cpu_pct} label="CPU" /> : dash}</span>
-      <span className="w-20 shrink-0">{live && n?.mem_pct != null ? <Bar pct={n.mem_pct} label="Memory" /> : dash}</span>
-      <span className="flex w-40 shrink-0 items-center justify-end gap-2">
+      <span className="hidden w-20 shrink-0 @lg:block">{live && n?.cpu_pct != null ? <Bar pct={n.cpu_pct} label="CPU" /> : dash}</span>
+      <span className="hidden w-20 shrink-0 @xl:block">{live && n?.mem_pct != null ? <Bar pct={n.mem_pct} label="Memory" /> : dash}</span>
+      <span className="flex w-40 min-w-6 shrink items-center justify-end gap-2">
         <DeviceUpdate row={r} offer={behind || restart || retry} machine={machine}>
           {behind && !restart && (!r.mayUpdate || !on) ? (
             <span title={held} onClick={(e) => e.stopPropagation()}>

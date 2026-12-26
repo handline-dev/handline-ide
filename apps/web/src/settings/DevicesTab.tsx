@@ -130,7 +130,7 @@ export function DevicesTab({ open, setOpen, close }: { open: string; setOpen: (d
     <Row key={r.id} r={r} q={q} open={() => setOpen(r.id)} machine={step?.machines.find((m) => m.id === r.id)} />
   );
   const list = (items: DeviceRow[]) => (
-    <div className="flex flex-col overflow-hidden rounded-xl border border-border bg-bg">
+    <div className="@container flex flex-col overflow-hidden rounded-xl border border-border bg-bg">
       <ClusterHead />
       {items.map(row)}
     </div>
