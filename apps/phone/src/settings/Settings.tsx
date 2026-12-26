@@ -59,7 +59,7 @@ export function Settings() {
           />
         </Group>
         <View>
-          <Label text="CLUSTER" />
+          <Label text="TEAM" />
           <Group>
             {!list && <Hold lines={1} />}
             {list?.map((c) => (
@@ -72,7 +72,7 @@ export function Settings() {
                 last={false}
               />
             ))}
-            <Line label="Join a cluster" tone="link" onPress={join} last />
+            <Line label="Join a team" tone="link" onPress={join} last />
           </Group>
         </View>
         {!list && (
@@ -190,7 +190,7 @@ function useLeave(): NoticeLeave | undefined {
   return leave;
 }
 
-const nameOf = (c: Cluster) => c.name || 'Cluster';
+const nameOf = (c: Cluster) => c.name || 'Team';
 
 async function leaveIt(c: Cluster): Promise<void> {
   if (await clusters.leave(c.id)) return;

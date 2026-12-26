@@ -49,7 +49,7 @@ function useRemoved(): void {
   const { removed } = useSyncExternalStore(clusters.subscribe, clusters.snapshot);
   useEffect(() => {
     if (!removed) return;
-    Alert.alert(`Removed from ${removed.name || 'the cluster'}`, 'Off its list · new invite needed');
+    Alert.alert(`Removed from ${removed.name || 'the team'}`, 'Off its list · new invite needed');
     clusters.dismissRemoved();
   }, [removed]);
 }
