@@ -11,6 +11,7 @@ import { editLook, useLook, useSetLook } from '#src/town/mode.tsx';
 const LABEL: Record<ItemId, string> = {
   folder: 'Pick a folder',
   ai: 'Connect an AI tool',
+  github: 'Connect GitHub',
   look: 'Your name and look',
 };
 
@@ -23,6 +24,7 @@ export function GetStarted() {
   const press: Record<ItemId, (() => void) | undefined> = {
     folder: () => setAppMode('ide'),
     ai: () => openSettings({ section: 'accounts' }),
+    github: () => openSettings({ section: 'accounts' }),
     look: () => void editLook({ title: 'Your name and look', look, founder: true, save }),
   };
   return (

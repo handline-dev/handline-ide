@@ -4,6 +4,7 @@ import {
   useAccounts,
   useAgents,
   useFoundLogins,
+  useGithub,
   useMyAccounts,
   usePending,
   useRead,
@@ -15,6 +16,7 @@ import {
 import { useMe } from '@handline/app-react';
 import { useEffect, useSyncExternalStore } from 'react';
 import { useJoined, useOwnJoined } from '#src/connection/clusters.tsx';
+import { useMissing } from '#src/install/install.tsx';
 import { read, write } from '#src/persist/kv.ts';
 import { listeners } from '#src/persist/store.ts';
 import { aiRows, checklist, type Path } from '#src/onboarding/data/steps.ts';
@@ -82,6 +84,9 @@ export function useOnboarding() {
   const agents = useAgents();
   const me = useMe();
   const people = useRead('people.list', {});
+  const github = useGithub().data;
+  const signedIn = (github?.connections ?? []).some((c) => c.person === me);
+  const ghMissing = useMissing('gh') !== null;
   // Read until the step is passed; once passed nothing scans the person's folders again.
   const scan = useSetupScan({ enabled: !k.bringPassed });
   // Shown while the scan finds something to bring; a daemon that does not scan, or a scan that failed, leaves it out.
@@ -99,6 +104,7 @@ export function useOnboarding() {
       repos: repos.data?.repos.length ?? 0,
       agents: agents.data?.agents.length ?? 0,
       look: !!people.data?.people.find((p) => p.key === me)?.look,
+      github: status.data?.github_remote ? signedIn && !ghMissing : undefined,
     },
   });
   // The first run opens by itself once; an install that already has agents is not walked through it.

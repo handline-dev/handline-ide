@@ -8,12 +8,12 @@ const none: Facts = { connected: false, repos: 0, agents: 0, look: false };
 
 describe('checklist', () => {
   it('asks a folder only of someone on their own, first', () => {
-    expect(itemsOf('own')).toEqual(['folder', 'ai', 'look']);
-    expect(itemsOf('invite')).toEqual(['ai', 'look']);
+    expect(itemsOf('own')).toEqual(['folder', 'ai', 'github', 'look']);
+    expect(itemsOf('invite')).toEqual(['ai', 'github', 'look']);
   });
   it('reads each item from the machine: an empty start counts its lead as the folder', () => {
-    expect(itemsDone(none)).toEqual({ folder: false, ai: false, look: false });
-    expect(itemsDone({ connected: true, repos: 1, agents: 0, look: true })).toEqual({ folder: true, ai: true, look: true });
+    expect(itemsDone(none)).toEqual({ folder: false, ai: false, github: false, look: false });
+    expect(itemsDone({ connected: true, repos: 1, agents: 0, look: true })).toEqual({ folder: true, ai: true, github: false, look: true });
     expect(itemsDone({ ...none, agents: 1 }).folder).toBe(true);
   });
   it('counts what is done, and shows until hidden or finished', () => {
@@ -22,6 +22,15 @@ describe('checklist', () => {
     expect(checklist({ path: 'invite', hidden: true, facts: none }).shown).toBe(false);
     const all = checklist({ path: 'own', hidden: false, facts: { connected: true, repos: 1, agents: 1, look: true } });
     expect([all.doneCount, all.allDone, all.shown]).toEqual([3, true, false]);
+  });
+});
+
+describe('checklist GitHub item', () => {
+  it('is asked only with a GitHub remote, and done once gh is signed in', () => {
+    expect(checklist({ path: 'invite', hidden: false, facts: none }).total).toBe(2);
+    const open = checklist({ path: 'invite', hidden: false, facts: { ...none, github: false } });
+    expect(open.items.map((i) => i.id)).toEqual(['ai', 'github', 'look']);
+    expect(checklist({ path: 'invite', hidden: false, facts: { ...none, github: true } }).doneCount).toBe(1);
   });
 });
 

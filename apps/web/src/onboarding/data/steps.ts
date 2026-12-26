@@ -3,7 +3,7 @@ import type { Account, Methods, VendorStatus } from '@handline/client';
 
 /** invite: the person joined a team; own: a team on this Mac, which first needs its folder. */
 export type Path = 'invite' | 'own';
-export type ItemId = 'folder' | 'ai' | 'look';
+export type ItemId = 'folder' | 'ai' | 'github' | 'look';
 
 /** The tool every agent needs, whatever AI tool it runs; tmux comes with the app. */
 export const BASE_TOOLS: readonly string[] = ['git'];
@@ -15,16 +15,19 @@ export type Facts = {
   agents: number;
   /** The person keeps a look of their own. */
   look: boolean;
+  /** A workspace folder has a GitHub remote: whether gh is installed and signed in here. Absent without one, and the item is left out. */
+  github?: boolean;
 };
 
 /** The items of a path, in order: only someone on their own picks a folder. */
-export const itemsOf = (path: Path): ItemId[] => (path === 'own' ? ['folder', 'ai', 'look'] : ['ai', 'look']);
+export const itemsOf = (path: Path): ItemId[] => (path === 'own' ? ['folder', 'ai', 'github', 'look'] : ['ai', 'github', 'look']);
 
 export function itemsDone(f: Facts): Record<ItemId, boolean> {
   return {
     // An empty start has no folder, and the first workspace's folder may not be a repo yet: its lead is what Start leaves behind.
     folder: f.repos > 0 || f.agents > 0,
     ai: f.connected,
+    github: !!f.github,
     look: f.look,
   };
 }
@@ -32,7 +35,10 @@ export function itemsDone(f: Facts): Record<ItemId, boolean> {
 /** The checklist of a path: its items with done-ness, the count, and whether it shows (not hidden, not finished). */
 export function checklist({ path, facts, hidden }: { path: Path; facts: Facts; hidden: boolean }) {
   const done = itemsDone(facts);
-  const items = itemsOf(path).map((id) => ({ id, done: done[id] }));
+  // The GitHub item is asked only of someone whose folders have a GitHub remote.
+  const items = itemsOf(path)
+    .filter((id) => id !== 'github' || facts.github !== undefined)
+    .map((id) => ({ id, done: done[id] }));
   const doneCount = items.filter((i) => i.done).length;
   const allDone = doneCount === items.length;
   return { items, doneCount, total: items.length, allDone, shown: !hidden && !allDone };

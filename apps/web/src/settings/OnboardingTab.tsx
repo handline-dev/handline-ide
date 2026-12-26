@@ -11,9 +11,10 @@ import { Button } from '#src/ui/Button.tsx';
 const TITLE: Record<ItemId, string> = {
   folder: 'Pick a folder',
   ai: 'Connect an AI tool',
+  github: 'Connect GitHub',
   look: 'Your name and look',
 };
-const PAGE: Partial<Record<ItemId, Section>> = { ai: 'accounts' };
+const PAGE: Partial<Record<ItemId, Section>> = { ai: 'accounts', github: 'accounts' };
 
 export function OnboardingTab({ go }: { go: (s: Section) => void }) {
   const o = useOnboarding();

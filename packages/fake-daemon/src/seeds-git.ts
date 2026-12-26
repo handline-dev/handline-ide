@@ -7,6 +7,7 @@ import { endInstall, installTool } from '#src/core.ts';
 const missing = (d: FakeDaemon) => void (d.admin.missingTools = [{ tool: 'git', fix: 'xcode-select --install' }]);
 
 const noGh = (d: FakeDaemon) => {
+  d.script.githubRemote = true;
   d.admin.missingTools = [{ tool: 'gh', fix: 'brew install gh' }];
   githubOf(d).connections = githubOf(d).connections.filter((c) => c.machine !== SELF_NODE);
 };
