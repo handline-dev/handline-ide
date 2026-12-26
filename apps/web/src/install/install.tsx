@@ -45,10 +45,11 @@ export function InstallPoll() {
 }
 
 /** "Installing <tool>…" while its install runs, or that it did not install after one failed, its terminal a click away. */
-export function Installing({ tool }: { tool: string }) {
+export function Installing({ tool, fallback }: { tool: string; fallback?: string }) {
   const { running, failed, terminal } = useInstall(tool);
   if (running) return <Working label={`Installing ${tool}…`} terminal={terminal} />;
-  return failed ? <Working failed label={`${tool} not installed`} terminal={terminal} /> : null;
+  if (failed) return <Working failed label={`${tool} not installed`} terminal={terminal} />;
+  return fallback ? <span className="truncate text-xs text-muted">{fallback}</span> : null;
 }
 
 /** Install for `tool`, gone while its install runs. */

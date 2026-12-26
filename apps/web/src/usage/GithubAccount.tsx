@@ -2,13 +2,14 @@
 // The person's own GitHub: Account's Where agents push code rows, one a device, and a device page's Connect GitHub.
 import { useGithub, useRead, useWrite } from '@handline/app-data';
 import { useMe } from '@handline/app-react';
-import { GitBranch, Laptop, RotateCw, Trash2 } from 'lucide-react';
+import { Download, GitBranch, Laptop, RotateCw, Trash2 } from 'lucide-react';
 import { useMachines } from '#src/connection/PlaceWord.tsx';
 import { Section } from '#src/settings/RegistryRow.tsx';
 import { GitHubMark } from '#src/settings/SignInButtons.tsx';
 import { Button } from '#src/ui/Button.tsx';
 import { DidntLine } from '#src/ui/DidntLine.tsx';
 import { confirmAt } from '#src/ui/confirmAt.tsx';
+import { InstallButton, Installing, useMissing } from '#src/install/install.tsx';
 import { useGithubSteps } from '#src/usage/LoginSteps.tsx';
 
 /** Starts the person's GitHub login and opens its page and code in the login window. One left waiting (its dialog went with a closed
@@ -32,10 +33,28 @@ export function useConnectGithub({ machine }: { machine?: string } = {}) {
 /** Connects the person's GitHub on one device, from that device's page. */
 export function ConnectGithubButton({ machine }: { machine: string }) {
   const { start, busy } = useConnectGithub({ machine });
-  return (
+  const needsGh = useNeedsGh(machine);
+  return needsGh ? (
+    <InstallGh />
+  ) : (
     <Button icon={<GitHubMark />} busy={busy} onClick={() => void start()}>
       Connect GitHub
     </Button>
+  );
+}
+
+/** Whether `machine` is this Mac and lacks gh: only the daemon's own Mac can install it (tools.install). */
+function useNeedsGh(machine: string) {
+  const machines = useMachines();
+  return useMissing('gh') !== null && machines.self(machine);
+}
+
+/** Install gh, gone while it installs; its line is Installing. */
+function InstallGh() {
+  return (
+    <InstallButton tool="gh" size="sm" icon={<Download />}>
+      Install gh
+    </InstallButton>
   );
 }
 
@@ -43,6 +62,7 @@ export function ConnectGithubButton({ machine }: { machine: string }) {
 function GithubLine({ machine, name, login }: { machine: string; name: string; login: string | null }) {
   const { start, busy } = useConnectGithub({ machine });
   const disconnect = useWrite('github.disconnect');
+  const needsGh = useNeedsGh(machine);
   const remove = (anchor: HTMLElement, gh: string) =>
     void confirmAt(anchor, {
       title: `Remove ${gh} on ${name}?`,
@@ -56,12 +76,18 @@ function GithubLine({ machine, name, login }: { machine: string; name: string; l
       <Laptop size={14} className="shrink-0 text-muted" />
       <span className="flex min-w-0 flex-1 flex-col">
         <span className="truncate text-fg">{name}</span>
-        <span className="truncate text-xs text-muted">{login ? 'Signed in' : "Not signed in · agents there can't push"}</span>
+        {!login && needsGh ? (
+          <Installing tool="gh" fallback="Not signed in · needs gh, GitHub's command-line tool" />
+        ) : (
+          <span className="truncate text-xs text-muted">{login ? 'Signed in' : "Not signed in · agents there can't push"}</span>
+        )}
       </span>
       {login ? (
         <Button size="sm" variant="ghost" onClick={(e) => remove(e.currentTarget, login)}>
           Sign out
         </Button>
+      ) : needsGh ? (
+        <InstallGh />
       ) : (
         <Button size="sm" busy={busy} onClick={() => void start()}>
           Sign in

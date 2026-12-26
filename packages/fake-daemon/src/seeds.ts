@@ -5,7 +5,7 @@ import { CHAT_SEEDS, SEAT_BY_NAME } from '#src/seeds-chat.ts';
 import { CLUSTER_BY_NAME, CLUSTER_SEEDS } from '#src/seeds-clusters.ts';
 import { DEMO_SEEDS } from '#src/seeds-demo.ts';
 import { DEVICE_BY_NAME, DEVICE_SEED_EXCLUSIONS, DEVICE_SEEDS } from '#src/seeds-devices.ts';
-import { GIT_SEEDS } from '#src/seeds-git.ts';
+import { GIT_BY_NAME, GIT_SEEDS } from '#src/seeds-git.ts';
 import { LEARNING_SEEDS } from '#src/seeds-learning.ts';
 import { PROPOSAL_SEEDS } from '#src/seeds-proposals.ts';
 import { BUNDLE_SEEDS } from '#src/seeds-bundle.ts';
@@ -426,15 +426,13 @@ export const SEEDS: Record<string, Seed> = {
   ...PULL_SEEDS,
 };
 
-/** Seeds `all` leaves out, asked for by name: another cluster, and a machine without git. */
+/** Seeds `all` leaves out, asked for by name: another cluster, and a machine without git or gh. */
 export const BY_NAME = [
   'web-tab',
   'second-cluster',
   'empty-board',
   'fresh',
-  'no-git',
-  'installing-git',
-  'git-install-failed',
+  ...GIT_BY_NAME,
   ...DEVICE_BY_NAME,
   'sharing',
   'placement',
