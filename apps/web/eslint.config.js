@@ -245,6 +245,7 @@ const area = areas(import.meta.dirname, {
     'AgentOpenIn.tsx': ['agents'],
     'ui/taskLook.tsx': ['tasks'],
     'ui/refusal.tsx': ['requests'],
+    'requests/OpenRequests.tsx': ['tasks'],
     'palette/sections.tsx': ['chat'],
     'chat/Chat.tsx': ['agents'],
     'chat/ProposalCard.tsx': ['requests'],

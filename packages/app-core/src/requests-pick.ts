@@ -3,12 +3,14 @@ import type { PendingRequest } from '@handline/client';
 import { count } from '#src/count.ts';
 import { laterKey } from '#src/later.ts';
 
-/** A row the person picked: one of their turn. */
-export type Picked = { key: string; p?: PendingRequest };
+/** A row the person picked: one of their turn, or (`scope`) one of their open requests or of their finished ones, by its `task`. */
+export type Picked = { key: string; p?: PendingRequest; scope?: 'progress' | 'done'; task?: number };
 export const turnKey = (p: PendingRequest) => `turn:${p.source ?? ''}:${p.id ?? p.task ?? p.items[0]}`;
 export const turnRow = (p: PendingRequest): Picked => ({ key: turnKey(p), p });
-/** Which rows can be picked together: proposals (Allow or Deny) apart from everything else, so a pick holds one kind. */
-export const pickGroup = (x: Picked): 'proposal' | 'other' => (x.p?.source === 'proposal' && x.p.id ? 'proposal' : 'other');
+/** Which rows can be picked together: open requests (Discard), finished ones (Mark read) and proposals (Allow or Deny) each apart
+ * from everything else, so a pick holds one kind. */
+export const pickGroup = (x: Picked): 'proposal' | 'progress' | 'done' | 'other' =>
+  x.scope ?? (x.p?.source === 'proposal' && x.p.id ? 'proposal' : 'other');
 
 // @sort-keys
 const NOUN: Record<PendingRequest['kind'], string> = {
@@ -46,6 +48,8 @@ export function bulkOf(rows: Picked[], mine: ReadonlySet<number>, reviewed: Read
       const later = p ? laterKey(p) : null;
       return p && later ? [{ keys: [key], later, p }] : [];
     }),
+    discard: rows.flatMap((x) => (x.scope === 'progress' && x.task !== undefined ? [{ keys: [x.key], task: x.task }] : [])),
+    markRead: rows.flatMap((x) => (x.scope === 'done' && x.task !== undefined ? [{ keys: [x.key], task: x.task }] : [])),
     // `reviewed`: proposals only their open card decides (preferences), never answered from a list.
     answer: rows.flatMap((x) =>
       x.p && pickGroup(x) === 'proposal' && !reviewed.has(Number(x.p.id)) ? [{ keys: [x.key], proposal: Number(x.p.id), p: x.p }] : [],
@@ -58,6 +62,8 @@ export function bulkNames(b: ReturnType<typeof bulkOf>) {
   return {
     later: `Put ${turnsCounted(b.later.map((x) => x.p))} off`,
     giveBack: `Give ${count(rowsIn(b.giveBack), 'turn')} back`,
+    discard: `Discard ${b.discard.length}`,
+    markRead: `Mark ${b.markRead.length} read`,
     allow: `Allow ${b.answer.length}`,
     deny: `Deny ${b.answer.length}`,
   };

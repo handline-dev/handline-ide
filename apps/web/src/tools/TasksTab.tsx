@@ -39,7 +39,8 @@ const NAMED: typeof SHOWS = [{ key: 'holds', label: 'Open' }, ...SHOWS.slice(3)]
 
 /** A request nothing has moved for this long is on hold: folded under the ones in progress. */
 const HOLD_MS = 14 * 24 * 60 * 60 * 1000;
-const onHold = (t: Task, now: number) => t.state !== 'doing' && !t.turns?.length && now - Date.parse(t.delivered ?? t.created) > HOLD_MS;
+export const onHold = (t: Task, now: number) =>
+  t.state !== 'doing' && !t.turns?.length && now - Date.parse(t.delivered ?? t.created) > HOLD_MS;
 
 const isOpen = (s: Show) => s !== 'draft' && s !== 'closed';
 

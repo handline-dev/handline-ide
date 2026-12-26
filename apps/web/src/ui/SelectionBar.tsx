@@ -1,5 +1,6 @@
 import { X } from 'lucide-react';
 import type { CSSProperties, ReactNode, KeyboardEvent } from 'react';
+import { Button } from '#src/ui/Button.tsx';
 import { IconButton } from '#src/ui/IconButton.tsx';
 
 /** What a list's scroll area keeps free under its last row while the bar floats over it, so no row stays hidden behind it. */
@@ -10,6 +11,7 @@ export const selectionRoom = (count: number) => (count > 0 ? 'pb-24 scroll-pb-24
 export function WithSelectionBar({
   count,
   onClear,
+  onDone,
   actions,
   className = '',
   style,
@@ -17,6 +19,8 @@ export function WithSelectionBar({
 }: {
   count: number;
   onClear: () => void;
+  /** Where the list has a select mode: the bar ends it with Done, in place of the ×. */
+  onDone?: () => void;
   actions: ReactNode;
   className?: string;
   style?: CSSProperties;
@@ -40,9 +44,13 @@ export function WithSelectionBar({
             <span className="tabular-nums whitespace-nowrap text-fg">{`${count} selected`}</span>
             <span className="mx-1.5 h-4 w-px shrink-0 bg-border" />
             <div className="flex min-w-0 flex-wrap items-center justify-end gap-1">{actions}</div>
-            <IconButton label="Clear the selection (Esc)" onClick={onClear}>
-              <X size={14} />
-            </IconButton>
+            {onDone ? (
+              <Button onClick={onDone}>Done</Button>
+            ) : (
+              <IconButton label="Clear the selection (Esc)" onClick={onClear}>
+                <X size={14} />
+              </IconButton>
+            )}
           </div>
         </div>
       )}

@@ -2,7 +2,7 @@
 import { bulkNames, bulkOf, laterKey, pickGroup, pickRange, type Picked } from '@handline/app-core/requests';
 import { grantOf, useAnyUnread, useCardOnlyIds, useNameOf, usePending, useProposals, useWrite } from '@handline/app-data';
 import type { PendingRequest, RequestsViewRow } from '@handline/client';
-import { Check, Clock, MessageSquare, Undo2, X } from 'lucide-react';
+import { Check, CheckCheck, Clock, MessageSquare, Trash2, Undo2, X } from 'lucide-react';
 import { createContext, useContext, useEffect, useRef, useState, type ComponentProps, type ReactNode } from 'react';
 import { useLost } from '#src/connection/lost.ts';
 import { chatOf } from '#src/layout/kinds.tsx';
@@ -28,6 +28,9 @@ type Pick = {
   hint: ReadonlySet<string> | null;
   setHint: (keys: ReadonlySet<string> | null) => void;
   clear: () => void;
+  /** Select mode: the rows and the section headings show their boxes only while it is on; leaving it unpicks everything. */
+  selecting: boolean;
+  setSelecting: (on: boolean) => void;
   /** Drops the picked rows that are no longer listed. */
   keep: (keys: ReadonlySet<string>) => void;
 };
@@ -45,6 +48,7 @@ export function useRowBusy(): (x: Picked) => boolean {
   };
 }
 
+const NOT_SELECTING = false;
 const PickCtx = createContext<Pick | null>(null);
 
 /** Rows that are not picked with the rest (another cluster's): `off` leaves the pick on. */
@@ -56,6 +60,7 @@ export function NoPick({ off, children }: { off?: boolean; children: ReactNode }
 export function PickProvider({ children }: { children: ReactNode }) {
   // Kept with the tab, as its open row is: leaving Requests and coming back keeps what was checked.
   const [picked, setPicked] = useKept('picked', new Map<string, Picked>());
+  const [selecting, setSelecting] = useKept('selecting', NOT_SELECTING);
   const rowBusy = useRowBusy();
   const [hint, setHint] = useState<ReadonlySet<string> | null>(null);
   const list = useRef<HTMLDivElement>(null);
@@ -96,6 +101,11 @@ export function PickProvider({ children }: { children: ReactNode }) {
         return n;
       }),
     clear: () => setPicked(new Map()),
+    selecting,
+    setSelecting: (on) => {
+      setSelecting(on);
+      if (!on) setPicked(new Map());
+    },
     setHint,
     keep: (keys) => setPicked((m) => ([...m.keys()].every((k) => keys.has(k)) ? m : new Map([...m].filter(([k]) => keys.has(k))))),
   };
@@ -132,7 +142,21 @@ export function useRowActions() {
   };
   type On = { keys: string[]; task: number };
   const decide = useWrite('proposal.decide');
+  const discard = useWrite('task.discard');
+  const seen = useWrite('task.seen');
   return {
+    /** Each open request the person made is discarded. */
+    discard: (on: { keys: string[]; task: number }[]) =>
+      all(
+        'discarded',
+        on.map((x) => ({ keys: x.keys, run: () => discard.mutateAsync({ task: x.task }) })),
+      ),
+    /** Each finished request is marked read: it leaves Done. */
+    markRead: (on: { keys: string[]; task: number }[]) =>
+      all(
+        'marked read',
+        on.map((x) => ({ keys: x.keys, run: () => seen.mutateAsync({ task: x.task }) })),
+      ),
     /** Each proposal answered; an Allow names the subject its row showed, as the row's own Allow does. */
     answer: async (on: { keys: string[]; proposal: number; p?: PendingRequest }[], decision: 'approve' | 'reject') => {
       const tally = newTally();
@@ -188,6 +212,8 @@ function useBulk() {
   const then = (run: Promise<string[]>) => void run.then((failed) => pick?.keep(new Set(failed)));
   const keys = (on: { keys: string[] }[]) => on.flatMap((x) => x.keys);
   return {
+    discard: b.discard.length ? { label: name.discard, keys: keys(b.discard), run: () => then(act.discard(b.discard)) } : null,
+    markRead: b.markRead.length ? { label: name.markRead, keys: keys(b.markRead), run: () => then(act.markRead(b.markRead)) } : null,
     later: b.later.length ? { label: name.later, keys: keys(b.later), run: (until: string) => then(act.later(b.later, until)) } : null,
     giveBack: b.giveBack.length ? { label: name.giveBack, keys: keys(b.giveBack), run: () => then(act.giveBack(b.giveBack)) } : null,
     allow: b.answer.length
@@ -235,9 +261,20 @@ export function BulkButtons() {
     onFocus: () => setPointed(on),
     onBlur: () => setPointed(null),
   });
-  if (!b.later && !b.giveBack && !b.allow) return <span className="px-2 whitespace-nowrap text-muted">No shared action</span>;
+  const none = !b.later && !b.giveBack && !b.allow;
+  if (none && !b.discard && !b.markRead) return <span className="px-2 whitespace-nowrap text-muted">No shared action</span>;
   return (
     <>
+      {b.discard && (
+        <Button variant="primary" icon={<Trash2 />} disabled={lost} {...hint('discard')} onClick={b.discard.run}>
+          {b.discard.label}
+        </Button>
+      )}
+      {b.markRead && (
+        <Button variant="primary" icon={<CheckCheck />} disabled={lost} {...hint('markRead')} onClick={b.markRead.run}>
+          {b.markRead.label}
+        </Button>
+      )}
       {b.later && (
         <Menu
           side="top"

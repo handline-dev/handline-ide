@@ -1,11 +1,12 @@
 // Requests' list sections: a heading with a box that picks every row of it, over rows that open and close their height.
 import type { ReactNode } from 'react';
 import { pickAllState, pickGroup, type Picked } from '@handline/app-core/requests';
-import { ChevronRight } from 'lucide-react';
+import { ArrowDown, ArrowUp, ChevronRight } from 'lucide-react';
 import { GrowList } from '#src/ui/Grow.tsx';
 import { usePick } from '#src/requests/RowMenu.tsx';
 import { useKeepPlace } from '#src/ui/Disclosure.tsx';
 import { UnreadDot } from '#src/ui/Dot.tsx';
+import { PIN_STYLE, usePin, type PinName } from '#src/requests/listPlace.tsx';
 
 /** A section's rows: one that comes or goes opens or closes its height, and the rest move to their new places (a row whose time
  *  changed moves to its new place in the order). */
@@ -20,7 +21,7 @@ export function Rows({ children }: { children?: ReactNode }) {
 /** A section that folds to its heading, which then says `end` at its right, and a dot when a row in it is `fresh`. */
 type Fold = { open: boolean; setOpen: (open: boolean) => void; end?: string; fresh: boolean };
 
-/** A section of the list. Its title holds a box that picks every row of it, beside picks in other sections. */
+/** A section of the list. In select mode its title holds a box that picks every row of it, beside picks in other sections. */
 export function Section({
   title,
   rows,
@@ -28,6 +29,8 @@ export function Section({
   empty,
   action,
   fold,
+  pin,
+  icon,
   children,
 }: {
   title: string;
@@ -37,57 +40,92 @@ export function Section({
   empty: string;
   action?: ReactNode;
   fold?: Fold;
+  /** One of the three main sections: its header has the icon, an arrow toward its rows and a press that goes to its top, and Your
+   * turn and Done stick to the list's top or foot. */
+  pin?: PinName;
+  icon?: ReactNode;
   children?: ReactNode;
 }) {
   const pick = usePick();
+  const place = usePin();
   const keep = useKeepPlace(fold?.open);
   const open = !fold || fold.open;
   // The box stands for one kind: the kind picked, else the top row's.
   const kind = pick?.picked.values().next().value ?? rows[0];
   const ofKind = kind ? rows.filter((r) => pickGroup(r) === pickGroup(kind)) : rows;
   const all = pick ? pickAllState(ofKind, pick.picked) : 'none';
-  return (
-    <section className="flex flex-col">
-      {/* The section's name stays under the tab bar while its rows pass below it. */}
-      <h2 className="sticky top-0 z-20 flex min-h-9 items-center gap-2.5 border-b border-border bg-bg px-2 text-sm font-medium text-fg">
-        {fold && (
-          <button
-            type="button"
-            {...keep}
-            aria-expanded={open}
-            onClick={() => fold.setOpen(!open)}
-            className="flex min-h-9 min-w-0 flex-1 items-center gap-1.5 text-left"
-          >
-            <ChevronRight size={14} aria-hidden className={`shrink-0 text-muted transition-transform ${open ? 'rotate-90' : ''}`} />
-            {title}
+  const arrow = pin ? place.arrows[pin] : null;
+  const Arrow = arrow === 'down' ? ArrowDown : ArrowUp;
+  const head = (
+    // The section's name stays under the tab bar while its rows pass below it.
+    <h2
+      className={`flex min-h-9 items-center gap-2.5 border-b border-border bg-bg px-2 text-sm font-medium text-fg ${pin && PIN_STYLE[pin] ? 'sticky z-30' : pin ? '' : 'sticky z-20'}`}
+      style={pin ? PIN_STYLE[pin] : { top: 'var(--stick, 0px)' }}
+    >
+      {fold && (
+        <button
+          type="button"
+          {...keep}
+          aria-expanded={open}
+          onClick={() => fold.setOpen(!open)}
+          className="flex min-h-9 min-w-0 flex-1 items-center gap-1.5 text-left"
+        >
+          <ChevronRight size={14} aria-hidden className={`shrink-0 text-muted transition-transform ${open ? 'rotate-90' : ''}`} />
+          {title}
+          <span className="text-muted tabular-nums">{count}</span>
+          {!open && fold.fresh && <UnreadDot label="New" />}
+          {!open && fold.end && <span className="ml-auto text-xs font-normal text-muted tabular-nums">{fold.end}</span>}
+        </button>
+      )}
+      {pick?.selecting && open && rows.length > 0 && (
+        <input
+          type="checkbox"
+          aria-label={`Pick every row of ${title}`}
+          title={`Pick every row of ${title}`}
+          checked={all === 'all'}
+          ref={(box) => {
+            if (box) box.indeterminate = all === 'some';
+          }}
+          onChange={() => pick.pickAll(ofKind, all !== 'all')}
+          className="size-4 accent-accent"
+        />
+      )}
+      {!fold &&
+        (pin ? (
+          <button type="button" onClick={() => place.go(pin)} className="flex min-h-9 min-w-0 flex-1 items-center gap-2.5 text-left">
+            {icon}
+            <span>{title}</span>
             <span className="text-muted tabular-nums">{count}</span>
-            {!open && fold.fresh && <UnreadDot label="New" />}
-            {!open && fold.end && <span className="ml-auto text-xs font-normal text-muted tabular-nums">{fold.end}</span>}
+            {arrow && <Arrow size={14} aria-hidden className="ml-auto shrink-0 text-accent" />}
           </button>
-        )}
-        {pick && open && rows.length > 0 && (
-          <input
-            type="checkbox"
-            aria-label={`Pick every row of ${title}`}
-            title={`Pick every row of ${title}`}
-            checked={all === 'all'}
-            ref={(box) => {
-              if (box) box.indeterminate = all === 'some';
-            }}
-            onChange={() => pick.pickAll(ofKind, all !== 'all')}
-            className="size-4 accent-accent"
-          />
-        )}
-        {!fold && (
+        ) : (
           <>
             <span>{title}</span>
             <span className="flex-1 text-muted tabular-nums">{count > 0 ? count : ''}</span>
           </>
-        )}
-        {action}
-      </h2>
+        ))}
+      {action}
+    </h2>
+  );
+  const body = (
+    <>
       {open && <Rows>{children}</Rows>}
       {count === 0 && empty && <p className="px-2 py-3 text-muted">{empty}</p>}
+    </>
+  );
+  // A main section's header is a child of the whole list, so it can stick past the end of its own rows.
+  if (pin)
+    return (
+      <>
+        <div data-pin={pin} aria-hidden className="h-0" />
+        {head}
+        <div data-pin-rows={pin}>{body}</div>
+      </>
+    );
+  return (
+    <section className="flex flex-col">
+      {head}
+      {body}
     </section>
   );
 }

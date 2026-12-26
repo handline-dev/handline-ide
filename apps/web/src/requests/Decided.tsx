@@ -40,7 +40,10 @@ export function Decided({
   if (!items.length) return word ? null : <Section title="Decided" rows={[]} empty="Nothing decided" />;
   return (
     <section className="flex flex-col">
-      <h2 className="sticky top-0 z-20 flex min-h-9 items-center justify-between gap-2 border-b border-border bg-bg px-2 text-sm font-medium text-fg">
+      <h2
+        className="sticky z-20 flex min-h-9 items-center justify-between gap-2 border-b border-border bg-bg px-2 text-sm font-medium text-fg"
+        style={{ top: 'var(--stick, 0px)' }}
+      >
         <button type="button" {...keep} aria-expanded={open} onClick={() => setOpen(!open)} className="flex min-w-0 items-center gap-1.5">
           <ChevronRight size={14} aria-hidden className={`shrink-0 text-muted transition-transform ${open ? 'rotate-90' : ''}`} />
           Decided

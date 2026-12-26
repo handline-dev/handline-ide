@@ -6,6 +6,7 @@ import { useSize } from '#src/ui/useSize.ts';
 // finished are in Tasks (Asked by me). The bell's popover previews the turn and the finished.
 import { ListLoading } from '#src/ui/Loading.tsx';
 import { useEffect, useRef } from 'react';
+import { Hand, LoaderCircle } from 'lucide-react';
 import { useInTown } from '#src/layout/appMode.ts';
 import { useNow } from '@handline/app-react';
 import type { PendingRequest } from '@handline/client';
@@ -24,9 +25,12 @@ import { TurnLine } from '#src/requests/rows.tsx';
 import { GroupRow } from '#src/requests/GroupRow.tsx';
 import { useChosen, type AskedPrompt, type Chosen } from '#src/requests/chosen.ts';
 import { Decided } from '#src/requests/Decided.tsx';
-import { Ended } from '#src/requests/Ended.tsx';
+import { Done, type EndedAt } from '#src/requests/Done.tsx';
 import { BackToList } from '#src/requests/BackToList.tsx';
 import { Section } from '#src/requests/Sections.tsx';
+import { Line, useOpenRequests } from '#src/requests/OpenRequests.tsx';
+import { ListPlace } from '#src/requests/listPlace.tsx';
+import { TopRow, useWorkspaceFilter } from '#src/requests/TopRow.tsx';
 import { ScrollFade } from '#src/ui/ScrollFade.tsx';
 import { Splitter } from '#src/ui/Splitter.tsx';
 import { usePersisted } from '#src/persist/kv.ts';
@@ -82,13 +86,20 @@ function Requests({ all, routed }: { all: AllRequests; routed: string | null }) 
   const boxWidth = useSize(box, (el) => el.clientWidth, Infinity);
   const split = boxWidth >= 48 * parseFloat(getComputedStyle(document.documentElement).fontSize);
   const pick = usePick();
+  const requested = useOpenRequests(new Set(r.turn.flatMap((x) => (x.p.task === null ? [] : [x.p.task]))));
+  const { workspace, setWorkspace, inWorkspace, turnAgent } = useWorkspaceFilter(requested.agentOf);
+  const turn = r.turn.filter((x) => inWorkspace(turnAgent(x.p)));
+  const running = r.running.filter((x) => inWorkspace(turnAgent(x.p)));
+  const progress = requested.items.filter((t) => inWorkspace(t.to));
+  const ended: EndedAt[] = all.flatMap((a) => a.data.ended.filter((e) => inWorkspace(e.by)).map((e) => ({ r: e, cluster: a.cluster })));
   // Folded at start, as Decided is: what is put off is out of the way until it is back, the choice kept.
   const [laterOpen, setLaterOpen] = usePersisted('requests/later-open', SHUT_AT_FIRST);
-  const putOff = r.later.map((l) => l.x);
-  const next = laterNext(r.later.map((l) => l.at));
+  const laterShown = r.later.filter((l) => inWorkspace(turnAgent(l.x.p)));
+  const putOff = laterShown.map((l) => l.x);
+  const next = laterNext(laterShown.map((l) => l.at));
   const now = useNow();
   const mine = (xs: At[]) => xs.filter((x) => !x.cluster).map((x) => turnRow(x.p));
-  const rows = { turn: mine(r.turn), later: laterOpen ? mine(putOff) : [] };
+  const rows = { turn: mine(turn), later: laterOpen ? mine(putOff) : [] };
   // A picked row that leaves the list (answered, done elsewhere, or folded away) is not picked any more.
   const listed = Object.values(rows)
     .flat()
@@ -97,7 +108,7 @@ function Requests({ all, routed }: { all: AllRequests; routed: string | null }) 
   useEffect(() => pick?.keep(new Set(listed.split('|'))), [listed]); // eslint-disable-line react-hooks/exhaustive-deps
   const n = pick?.picked.size ?? 0;
   // The rows the split view shows (a task's, or a proposal), in list order: it steps through them.
-  const showable = [...r.turn, ...r.running, ...(laterOpen ? putOff : [])].filter(
+  const showable = [...turn, ...running, ...(laterOpen ? putOff : [])].filter(
     (x) => x.p.task !== null || isProposal(x.p) || !!promptOf(x.p),
   );
   const { chosen: held, choose: chooseRow, showFirst, adopt, unknown, open, close } = useChosen(routed);
@@ -174,6 +185,7 @@ function Requests({ all, routed }: { all: AllRequests; routed: string | null }) 
       </NoPick>
     </InCluster>
   );
+  const asked = (id: number) => chooseRow({ key: `requested:${id}`, at: lastAt, task: id, cluster: '' });
   const pickDecided = (cluster: string) => (id: number) =>
     click({ key: `${cluster}/decided:${id}`, task: id }, () =>
       chooseRow({ key: `${cluster}/decided:${id}`, at: lastAt, task: id, cluster }),
@@ -184,17 +196,46 @@ function Requests({ all, routed }: { all: AllRequests; routed: string | null }) 
       <WithSelectionBar
         count={n}
         onClear={() => pick?.clear()}
+        onDone={() => pick?.setSelecting(false)}
         actions={<BulkButtons />}
         className={`w-full shrink-0 ${alone ? 'hidden' : ''}`}
         style={split ? { width: fitList(listWidth, boxWidth) } : undefined}
       >
+        <TopRow workspace={workspace} setWorkspace={setWorkspace} />
         <ScrollFade keep={town ? undefined : 'requests'} fadeTop={false} className={`min-h-0 flex-1 ${selectionRoom(n)}`}>
-          <div className="flex flex-col gap-3 pb-4 text-sm">
+          <ListPlace always={town}>
+            {r.loaded && (
+              <Section
+                title="In progress"
+                pin="progress"
+                icon={<LoaderCircle size={14} aria-hidden className="spin-slow shrink-0 text-accent" />}
+                rows={progress.map((t) => ({ key: `progress:${t.id}`, scope: 'progress' as const, task: t.id }))}
+                count={progress.length}
+                empty=""
+              >
+                {progress.map((t) => (
+                  <Line
+                    key={t.id}
+                    t={t}
+                    held={requested.held.has(t.id)}
+                    painted={isPainted(chosenKey, `requested:${t.id}`)}
+                    onPick={() => click({ key: `requested:${t.id}`, task: t.id }, () => asked(t.id))}
+                  />
+                ))}
+              </Section>
+            )}
             {r.failed && <LoadFailed what="Requests" retry={r.retry} className="px-2" />}
             {!r.loaded && !r.failed && <ListLoading label="Loading requests" />}
             {r.loaded && (
-              <Section title={YOUR_TURN} rows={rows.turn} count={turnCount} empty={r.running.length ? '' : 'Nothing'}>
-                {foldTurn(r.turn).map((f) =>
+              <Section
+                title={YOUR_TURN}
+                pin="turn"
+                icon={<Hand size={14} aria-hidden className="shrink-0 text-waiting" />}
+                rows={rows.turn}
+                count={workspace ? turn.length : turnCount}
+                empty={running.length ? '' : 'Nothing'}
+              >
+                {foldTurn(turn).map((f) =>
                   'one' in f ? (
                     line(f.one)
                   ) : (
@@ -203,34 +244,36 @@ function Requests({ all, routed }: { all: AllRequests; routed: string | null }) 
                     </GroupRow>
                   ),
                 )}
-                {r.running.map((x) => line(x))}
+                {running.map((x) => line(x))}
               </Section>
             )}
             {r.loaded && (
+              <Done
+                items={ended}
+                painted={(cluster, id) => isPainted(chosenKey, `${cluster}/decided:${id}`)}
+                onPick={(cluster, id) => pickDecided(cluster)(id)}
+              />
+            )}
+            {r.loaded && (
               <>
-                {r.later.length > 0 && (
+                {laterShown.length > 0 && (
                   <Section
                     title="Later"
                     rows={rows.later}
-                    count={r.later.length}
+                    count={laterShown.length}
                     empty=""
                     fold={{
                       open: laterOpen,
                       setOpen: setLaterOpen,
                       end: next && `next ${laterWhen(next, now)}`,
-                      fresh: r.later.some(({ x }) => x.p.new),
+                      fresh: laterShown.some(({ x }) => x.p.new),
                     }}
                   >
-                    {r.later.map(({ x, at: back }) => line(x, 'until' in back ? `until ${laterWhen(back, now)}` : laterWhen(back, now)))}
+                    {laterShown.map(({ x, at: back }) => line(x, 'until' in back ? `until ${laterWhen(back, now)}` : laterWhen(back, now)))}
                   </Section>
                 )}
                 {all.map((a) => (
                   <InCluster key={a.cluster} id={a.cluster}>
-                    <Ended
-                      items={a.data.ended}
-                      painted={(id) => isPainted(chosenKey, `${a.cluster}/decided:${id}`)}
-                      onPick={pickDecided(a.cluster)}
-                    />
                     <Decided
                       items={a.data.decided}
                       more={a.data.decidedMore}
@@ -246,7 +289,7 @@ function Requests({ all, routed }: { all: AllRequests; routed: string | null }) 
                 ))}
               </>
             )}
-          </div>
+          </ListPlace>
         </ScrollFade>
       </WithSelectionBar>
       {/* The same handle as between panes and beside the sidebar. */}

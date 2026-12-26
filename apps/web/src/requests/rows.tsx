@@ -42,7 +42,6 @@ const ASK: Record<PendingRequest['kind'], string> = {
 
 // The box sits at the row's left: over the icon on hover, and while rows are picked in a gap that opens beside it.
 const BOX = 'absolute top-2 left-2 z-10';
-const BOX_HIDDEN = 'opacity-0 group-hover/line:opacity-100 focus-visible:opacity-100';
 
 /** One row. In Requests (not the Alerts popover) it can be picked: Shift+click, or its check box, over the icon on hover and left of it while
  * any row is picked, when a click picks more. A right-click opens its menu. A row dims while a write on it is on its way. */
@@ -108,7 +107,8 @@ function Line({
   else if (pick?.hint && picked) hinted = 'opacity-50';
   const rowBusy = useRowBusy();
   const busy = !!pick && rowBusy(row);
-  const picking = !!pick?.picked.size;
+  // Select mode shows every box and makes room for it; outside it there is none.
+  const picking = !!pick?.selecting;
   // While one kind is picked, the other kind dims: it cannot join this pick.
   const first = pick?.picked.values().next().value;
   const apart = !!first && pickGroup(first) !== pickGroup(row);
@@ -142,7 +142,7 @@ function Line({
       data-pick-key={pick ? row.key : undefined}
       className={`group/line relative flex ${lead !== undefined ? 'border-b border-border' : 'rounded-md'} ${chosen ? 'bg-selected' : 'hover:bg-hover/30'} ${hinted} ${look}`}
     >
-      {pick && (
+      {picking && (
         <input
           type="checkbox"
           aria-label={`Pick ${title}`}
@@ -150,7 +150,7 @@ function Line({
           onChange={() => undefined}
           // A Shift-click picks every row from the last one toggled to this one.
           onClick={togglePick}
-          className={`size-4 shrink-0 accent-accent ${BOX} ${picking ? '' : BOX_HIDDEN}`}
+          className={`size-4 shrink-0 accent-accent ${BOX}`}
         />
       )}
       {pick && <motion.span aria-hidden initial={false} animate={{ width: picking ? 24 : 0 }} transition={spring} className="shrink-0" />}
@@ -169,11 +169,7 @@ function Line({
             // A Requests row: the task number in the title's line, the text under both from the row's left edge.
             <span className="flex min-w-0 flex-1 flex-col gap-0.5">
               <span className="flex min-w-0 items-baseline gap-2">
-                <span
-                  className={`grid h-lh w-4 shrink-0 self-start place-items-center ${pick && !picking ? 'group-hover/line:invisible' : ''}`}
-                >
-                  {icon}
-                </span>
+                <span className={`grid h-lh w-4 shrink-0 self-start place-items-center `}>{icon}</span>
                 {lead && <span className="shrink-0 text-muted tabular-nums">{lead}</span>}
                 <span className="truncate font-medium text-fg">{title}</span>
                 {who && !answers && <span className="shrink-0 text-muted">{who}</span>}
@@ -199,9 +195,7 @@ function Line({
             </span>
           ) : (
             <>
-              <span
-                className={`relative mt-0.5 grid size-4 shrink-0 place-items-center ${pick && !picking ? 'group-hover/line:invisible' : ''}`}
-              >
+              <span className={`relative mt-0.5 grid size-4 shrink-0 place-items-center `}>
                 {icon}
                 {mark && <UnreadDot className="absolute -top-0.5 -right-0.5" />}
               </span>
