@@ -14,7 +14,7 @@ import (
 
 // Wanted are the hook events a launch keeps installed: the captured ones, the answers to a permission prompt, and the guard.
 var Wanted = []string{"SessionStart", "SessionEnd", "Stop", "StopFailure", "SubagentStop", "PostCompact", "UserPromptSubmit",
-	"PermissionRequest", "TeammateIdle", "PostToolUse", "PostToolUseFailure", "PreToolUse", "Notification"}
+	"PermissionRequest", "TeammateIdle", "PostToolUse", "PostToolUseFailure", "PreToolUse", "Notification", "PermissionDenied"}
 
 // longHooks are the events whose hook of ours runs longer than the 10 seconds every other one gets, and how long: a permission question
 // waits up to an hour for the founder (permission.ask), and a push waits for the workspace's land_check (cmd/hl landCheckLimit, 25

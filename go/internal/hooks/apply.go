@@ -25,7 +25,7 @@ const hookKeep = policy.HookKeep
 
 // captured are the hook events that are recorded. PostToolUse only notes activity, and the pre-tool guard already records subagent starts.
 var captured = set("SessionStart", "SessionEnd", "Stop", "StopFailure", "SubagentStop", "PostCompact", "UserPromptSubmit",
-	"PermissionRequest", "TeammateIdle", "Notification")
+	"PermissionRequest", "TeammateIdle", "Notification", "PermissionDenied")
 
 // answers say a permission prompt was answered or a tool ran: never an event, only agent_heard.
 var answers = set("PostToolUse", "PostToolUseFailure")
@@ -239,6 +239,7 @@ func apply(tx *sql.Tx, home, agent, event string, raw map[string]any, at int64, 
 			payload["error_code"] = verdict.CreditsRequired
 		}
 	}
+	notePermissionDenied(event, payload, raw)
 	if event == "PermissionRequest" {
 		payload["command"] = waitnote.Summary(raw["tool_input"])
 		// Observation only: what a permission hook is told. Key names, no values.

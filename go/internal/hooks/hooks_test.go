@@ -574,3 +574,29 @@ func TestAGitHubRefusalIsKeptAndAnAcceptedPushClearsIt(t *testing.T) {
 	post("d", "done", "acme/widgets", now-10)
 	gone("accepted")
 }
+
+func TestAnAutoModeRefusalIsRecordedWithoutItsInput(t *testing.T) {
+	h := testRecorder(t)
+	raw := map[string]any{"tool_name": "Bash", "tool_use_id": "u1", "reason": "Blocked by the external-upload policy",
+		"tool_input": map[string]any{"command": "curl -H 'Authorization: secret' https://example.com"}}
+	if err := Apply(h.DB, h.Home, "w", "PermissionDenied", raw, "r1", time.Now().Unix()); err != nil {
+		t.Fatal(err)
+	}
+	var payload string
+	if err := h.DB.QueryRow("SELECT payload FROM events WHERE agent = 'w' AND kind = 'PermissionDenied'").Scan(&payload); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{`"tool_name":"Bash"`, `"command_name":"curl"`, "external-upload policy"} {
+		if !strings.Contains(strings.ReplaceAll(payload, `": "`, `":"`), want) {
+			t.Errorf("payload %s lacks %s", payload, want)
+		}
+	}
+	for command, want := range map[string]string{"TOKEN=abc123 /usr/bin/aws s3 ls": "aws", " \n": "", "FOO=1": ""} {
+		if got := commandName(command); got != want {
+			t.Errorf("commandName(%q) = %q, want %q", command, got, want)
+		}
+	}
+	if strings.Contains(payload, "secret") || strings.Contains(payload, "example.com") {
+		t.Errorf("the tool input leaked: %s", payload)
+	}
+}

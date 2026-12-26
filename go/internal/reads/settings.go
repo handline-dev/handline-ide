@@ -18,7 +18,7 @@ import (
 
 // hooksWanted is the events our hook is installed for: claudecode.Wanted, which a test keeps equal.
 var hooksWanted = []string{"SessionStart", "SessionEnd", "Stop", "StopFailure", "SubagentStop", "PostCompact", "UserPromptSubmit",
-	"PermissionRequest", "TeammateIdle", "Notification", "PostToolUse", "PostToolUseFailure", "PreToolUse"}
+	"PermissionRequest", "TeammateIdle", "Notification", "PostToolUse", "PostToolUseFailure", "PreToolUse", "PermissionDenied"}
 
 // isOurHook is whether command is `<exe> hook <event>`, the exe being one of ours at any path.
 func isOurHook(command any, event string) bool {

@@ -14,7 +14,7 @@ import (
 // captured are the hook events recorded as they come (not TeammateIdle, which is no longer kept). Notification is
 // installed for permission_prompt only, and the daemon raises the needs-you card from it (-notification-needs-you).
 var captured = map[string]bool{"SessionStart": true, "SessionEnd": true, "Stop": true, "StopFailure": true, "SubagentStart": true, "SubagentStop": true,
-	"PostCompact": true, "UserPromptSubmit": true, "PermissionRequest": true, "Notification": true}
+	"PostCompact": true, "UserPromptSubmit": true, "PermissionRequest": true, "Notification": true, "PermissionDenied": true}
 
 // collected are the moments the session's own status snapshot is pulled again: they fire on a turn's edges and
 // carry the cwd the transcript is found under. SessionEnd is not one: a snapshot written as a session exits would call it fresh.
