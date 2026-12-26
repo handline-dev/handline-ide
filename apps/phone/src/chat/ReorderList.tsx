@@ -27,6 +27,7 @@ export function ReorderList<T extends { key: string }, S extends Slot<T>>({
   row,
   empty,
   top,
+  lead,
   onItems,
   onSlots,
   disabled,
@@ -37,7 +38,9 @@ export function ReorderList<T extends { key: string }, S extends Slot<T>>({
   empty: ReactNode;
   /** Above the slots, outside any drag. */
   top?: ReactNode;
-  onItems: (slot: string, keys: string[]) => void;
+  /** A slot above the others whose items reorder but which itself stays put (the pinned ones). */
+  lead?: S;
+  onItems: (slot: string, keys: string[], moved: string) => void;
   onSlots: (keys: string[]) => void;
   disabled?: boolean;
 }) {
@@ -47,15 +50,40 @@ export function ReorderList<T extends { key: string }, S extends Slot<T>>({
   const [touches] = useState(() => mover.pan.panHandlers);
   const [attach] = useState(() => mover.attach);
   useLayoutEffect(() => {
-    mover.use({ slots, onItems, onSlots, disabled });
+    mover.use({ slots, lead, onItems, onSlots, disabled });
   });
   const { dy, grip } = mover;
   const measure = (key: string) => (e: LayoutChangeEvent) => mover.size(key, e.nativeEvent.layout.height);
 
   const movingSlot = drag?.kind === 'slot';
+  const leadOpen = true;
+  const leadView = lead && (
+    <View>
+      {head(lead, grip({ kind: 'slot', key: lead.key }), leadOpen)}
+      {lead.items.map((item, i) => {
+        const mine = drag?.kind === 'item' && drag.key === item.key;
+        const same = drag?.kind === 'item' && drag.slot === lead.key;
+        const moved = same && !mine ? shift(i, mover.start, target) : 0;
+        return (
+          <Animated.View
+            key={item.key}
+            onLayout={measure(item.key)}
+            style={[
+              same && !mine && { opacity: 0.55 },
+              moved !== 0 && { transform: [{ translateY: moved * (mover.sizes.get(drag!.key) ?? 0) }] },
+              mine && liftedStyle(dy),
+            ]}
+          >
+            {row(item, lead, grip({ kind: 'item', slot: lead.key, key: item.key }))}
+          </Animated.View>
+        );
+      })}
+    </View>
+  );
+  const nothing = lead ? null : empty;
   const view =
     slots.length === 0
-      ? empty
+      ? nothing
       : slots.map((slot, si) => {
           const slotTitle = (
             <View onLayout={measure(`head:${slot.key}`)}>{head(slot, grip({ kind: 'slot', key: slot.key }), !movingSlot)}</View>
@@ -105,6 +133,7 @@ export function ReorderList<T extends { key: string }, S extends Slot<T>>({
         scrollEnabled={!drag}
       >
         {top}
+        {leadView}
         <View ref={attach}>{view}</View>
       </ScrollView>
     </View>
@@ -113,7 +142,8 @@ export function ReorderList<T extends { key: string }, S extends Slot<T>>({
 
 interface Props<S extends Slot<{ key: string }>> {
   slots: S[];
-  onItems: (slot: string, keys: string[]) => void;
+  lead?: S;
+  onItems: (slot: string, keys: string[], moved: string) => void;
   onSlots: (keys: string[]) => void;
   disabled?: boolean;
 }
@@ -140,10 +170,10 @@ class Mover {
   size = (key: string, high: number) => void this.sizes.set(key, high);
 
   private begin(next: Drag) {
-    const { slots } = this.props;
+    const { slots, lead } = this.props;
     this.start =
       next.kind === 'item'
-        ? (slotOf(slots, next.slot)?.items.findIndex((i) => i.key === next.key) ?? 0)
+        ? (slotOf(slots, next.slot, lead)?.items.findIndex((i) => i.key === next.key) ?? 0)
         : slots.findIndex((s) => s.key === next.key);
     this.target = this.start;
     this.aim(this.start);
@@ -160,12 +190,12 @@ class Mover {
     this.show(null);
     this.dy.setValue(0);
     if (!was) return;
-    const { slots, onItems, onSlots } = this.props;
-    const keys = (was.kind === 'item' ? (slotOf(slots, was.slot)?.items ?? []) : slots).map((i) => i.key);
+    const { slots, lead, onItems, onSlots } = this.props;
+    const keys = (was.kind === 'item' ? (slotOf(slots, was.slot, lead)?.items ?? []) : slots).map((i) => i.key);
     const from = keys.indexOf(was.key);
     if (from < 0 || from === this.target) return;
     keys.splice(this.target, 0, ...keys.splice(from, 1));
-    if (was.kind === 'item') onItems(was.slot, keys);
+    if (was.kind === 'item') onItems(was.slot, keys, was.key);
     else onSlots(keys);
   };
 
@@ -181,12 +211,12 @@ class Mover {
   private move(g: { dy: number; moveY: number }) {
     const was = this.drag;
     if (!was) return;
-    const { slots } = this.props;
+    const { slots, lead } = this.props;
     let next: number;
     if (was.kind === 'item') {
       const high = this.sizes.get(was.key) || 1;
       this.dy.setValue(g.dy);
-      next = clamp(Math.round(this.start + g.dy / high), (slotOf(slots, was.slot)?.items.length ?? 1) - 1);
+      next = clamp(Math.round(this.start + g.dy / high), (slotOf(slots, was.slot, lead)?.items.length ?? 1) - 1);
     } else {
       const high = this.sizes.get(`head:${was.key}`) || 1;
       // The header follows the finger from where it was folded to.
@@ -214,7 +244,8 @@ class Mover {
   });
 }
 
-const slotOf = <S extends { key: string }>(slots: S[], key: string) => slots.find((s) => s.key === key);
+const slotOf = <S extends { key: string }>(slots: S[], key: string, lead?: S) =>
+  lead?.key === key ? lead : slots.find((s) => s.key === key);
 
 /** Which way the item at `i` makes room, in whole rows, while the one that began at `from` is over `to`. */
 function shift(i: number, from: number, to: number): number {

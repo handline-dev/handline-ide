@@ -1,7 +1,7 @@
 import { useNavigation } from '@react-navigation/native';
-import { useLayoutEffect, useMemo, useState, type ReactNode } from 'react';
+import { useLayoutEffect, useMemo, useState } from 'react';
 import { ChevronDown, ChevronRight, ListChecks, Pin } from 'lucide-react-native';
-import { Pressable, SectionList, StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 import {
   ACTIVITY_WORD,
   activityOf,
@@ -28,11 +28,10 @@ export function Agents() {
   const nav = useNavigation();
   const read = useAgents();
   const dir = useDirectory();
-  const theme = useTheme();
   const now = useNow();
   const [find, setFind] = useState('');
   const order = useChatOrder();
-  const { nav: prefs, change, togglePin } = useNav();
+  const { nav: prefs, change, togglePin, movePin } = useNav();
   const [folded, setFolded] = useState<ReadonlySet<string>>(new Set());
   // A helper reads as its agent, which has its own row.
   const agents = useMemo(() => (read.data?.agents ?? []).filter((a) => !a.hired_from), [read.data]);
@@ -52,7 +51,7 @@ export function Agents() {
   const found = agents.filter((a) => a.name.toLowerCase().includes(want));
   const pinned = prefs.pins.flatMap((key) => found.filter((a) => a.key === key));
   const shown = found.filter((a) => !prefs.pins.includes(a.key));
-  const pinnedRows = pinned.map((a) => <Row key={a.key} a={a} team={a.workspace} pinned onTogglePin={() => togglePin(a.key)} />);
+  const lead = pinned.length ? { key: PINNED, title: '', unread: 0, items: pinned } : undefined;
   const toggle = (key: string) =>
     setFolded((was) => {
       const next = new Set(was);
@@ -66,6 +65,16 @@ export function Agents() {
   ) : (
     <Waiting failed={read.isError} retry={() => void read.refetch()} />
   );
+  const reorder = {
+    lead,
+    disabled: !!want,
+    empty,
+  };
+  const pinnedRow = (a: AgentView, grip: Grip) => <Row a={a} team={a.workspace} grip={grip} pinned onTogglePin={() => togglePin(a.key)} />;
+  const onItems = (slot: string, names: string[], moved: string) => {
+    if (slot === PINNED) movePin(moved, afterPrevious(prefs.pins, names, moved));
+    else change({ order: [...names, ...prefs.order.filter((n) => !names.includes(n))] });
+  };
   if (order === 'workspace') {
     const groups = byWorkspace(dir, shown).map((g) => {
       const key = g.workspace?.key ?? '';
@@ -76,48 +85,38 @@ export function Agents() {
     return (
       <ReorderList<AgentView, (typeof groups)[number]>
         slots={groups}
-        top={pinned.length > 0 && <PinnedHead>{pinnedRows}</PinnedHead>}
-        disabled={!!want}
-        empty={empty}
-        head={(g, grip, open) => (
-          <TeamHead title={g.title} unread={g.unread} grip={grip} open={open && !folded.has(g.key)} toggle={() => toggle(g.key)} />
-        )}
-        row={(a, _g, grip) => <Row a={a} grip={grip} pinned={false} onTogglePin={() => togglePin(a.key)} />}
-        onItems={(workspace, names) => change({ order: [...names, ...prefs.order.filter((n) => !names.includes(n))] })}
+        {...reorder}
+        head={(g, grip, open) =>
+          g.key === PINNED ? (
+            <PinnedTitle />
+          ) : (
+            <TeamHead title={g.title} unread={g.unread} grip={grip} open={open && !folded.has(g.key)} toggle={() => toggle(g.key)} />
+          )
+        }
+        row={(a, g, grip) =>
+          g.key === PINNED ? pinnedRow(a, grip) : <Row a={a} grip={grip} pinned={false} onTogglePin={() => togglePin(a.key)} />
+        }
+        onItems={onItems}
         onSlots={(keys) =>
           change({ workspace_order: [...keys.filter(Boolean), ...dir.workspaces.map((w) => w.key).filter((k) => !keys.includes(k))] })
         }
       />
     );
   }
-  const sections = [
-    ...(pinned.length ? [{ key: PINNED, title: 'Pinned', unread: 0, data: pinned, teamOf: (a: AgentView) => a.workspace }] : []),
-    ...newestFirst(shown, now, pinned.length > 0),
-  ];
+  const all = [...shown].sort(later(now));
+  const slots = all.length ? [{ key: '', title: pinned.length ? 'All' : '', unread: 0, items: all }] : [];
   return (
-    <SectionList
-      contentInsetAdjustmentBehavior="automatic"
-      keyboardDismissMode="on-drag"
-      keyboardShouldPersistTaps="handled"
-      style={{ backgroundColor: theme.bg }}
-      sections={sections}
-      stickySectionHeadersEnabled={false}
-      keyExtractor={(a) => a.key}
-      renderSectionHeader={({ section }) => (section.key === PINNED ? <PinnedTitle /> : section.title ? <AllTitle /> : null)}
-      renderItem={({ item, section }) => (
-        <Row a={item} team={section.teamOf(item)} pinned={section.key === PINNED} onTogglePin={() => togglePin(item.key)} />
-      )}
-      ListEmptyComponent={empty}
+    <ReorderList<AgentView, (typeof slots)[number]>
+      {...reorder}
+      slots={slots}
+      onItems={onItems}
+      onSlots={() => {}}
+      head={(g) => (g.key === PINNED ? <PinnedTitle /> : g.title ? <AllTitle /> : null)}
+      row={(a, g, grip) =>
+        g.key === PINNED ? pinnedRow(a, grip) : <Row a={a} team={a.workspace} pinned={false} onTogglePin={() => togglePin(a.key)} />
+      }
     />
   );
-}
-
-interface Group {
-  key: string;
-  title: string;
-  unread: number;
-  data: AgentView[];
-  teamOf: (a: AgentView) => string | undefined;
 }
 
 /** When an agent's row says it last spoke: what it said to the person, else since when it has been as it is. */
@@ -130,8 +129,10 @@ const later = (now: number) => (x: AgentView, y: AgentView) => Date.parse(lastAt
 
 const PINNED = 'pinned';
 
-function newestFirst(list: AgentView[], now: number, titled: boolean): Group[] {
-  return [{ key: '', title: titled ? 'All' : '', unread: 0, data: [...list].sort(later(now)), teamOf: (a) => a.workspace }];
+/** Where among all the pins (some may not be shown) the moved one goes: right after the shown pin now above it. */
+function afterPrevious(pins: readonly string[], shown: string[], moved: string): number {
+  const above = shown[shown.indexOf(moved) - 1];
+  return above === undefined ? 0 : pins.filter((k) => k !== moved).indexOf(above) + 1;
 }
 
 /** The agents as the person ordered them (the sidebar's order), the workspace's lead first, ties by name. */
@@ -158,15 +159,6 @@ function AllTitle() {
       <Txt kind="sub" tone="muted" bold>
         All
       </Txt>
-    </View>
-  );
-}
-
-function PinnedHead({ children }: { children: ReactNode }) {
-  return (
-    <View>
-      <PinnedTitle />
-      {children}
     </View>
   );
 }
