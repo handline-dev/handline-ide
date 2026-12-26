@@ -105,12 +105,12 @@ func (s *Server) registerAppDevice(w http.ResponseWriter, r *http.Request) {
 
 // Handoff is what a code minted by MintHandoff stands for.
 type Handoff struct {
-	Email, Provider, Team, Role string
-	spent                       bool
+	Email, Provider, Role string
+	spent                 bool
 }
 
-// MintHandoff makes a one-time invite-page code for the app sign-in of email into the team AppCluster, as the site does after a join.
-func (s *Server) MintHandoff(email, provider, team, role string) string {
+// MintHandoff makes a one-time invite-page code for the app sign-in of email into the cluster AppCluster, as the site does after a join.
+func (s *Server) MintHandoff(email, provider, role string) string {
 	raw := make([]byte, 32)
 	_, _ = rand.Read(raw)
 	code := hex.EncodeToString(raw)
@@ -119,7 +119,7 @@ func (s *Server) MintHandoff(email, provider, team, role string) string {
 	if s.handoffs == nil {
 		s.handoffs = map[string]*Handoff{}
 	}
-	s.handoffs[code] = &Handoff{Email: email, Provider: provider, Team: team, Role: role}
+	s.handoffs[code] = &Handoff{Email: email, Provider: provider, Role: role}
 	return code
 }
 
@@ -139,7 +139,7 @@ func (s *Server) handoffLook(w http.ResponseWriter, r *http.Request) {
 		reply(w, 400, map[string]any{"error": "invalid_grant"})
 		return
 	}
-	reply(w, 200, map[string]any{"email": h.Email, "provider": h.Provider, "team": h.Team, "role": h.Role})
+	reply(w, 200, map[string]any{"email": h.Email, "provider": h.Provider, "role": h.Role})
 }
 
 // spendHandoff answers an app token request that carries a handoff code: once, for its team.

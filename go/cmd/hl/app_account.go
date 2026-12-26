@@ -139,7 +139,7 @@ func appAccountSignIn(home string, req appAccountRequest) map[string]any {
 	return appSessionAnswer(account, accountsrv.SaveAppKey(home, key))
 }
 
-// appHandoffLook answers who a handoff code signs in and for which team, without spending it.
+// appHandoffLook answers who a handoff code signs in and for which cluster, without spending it.
 func appHandoffLook(req appAccountRequest) map[string]any {
 	if accountsrv.Check(req.Server) != nil || req.Handoff == "" || req.ID == "" {
 		return map[string]any{"ok": false, "code": "bad_request"}
@@ -148,7 +148,7 @@ func appHandoffLook(req appAccountRequest) map[string]any {
 	if err != nil {
 		return appAccountFailure(err)
 	}
-	handoff := map[string]any{"email": got.Email, "provider": accountsrv.KnownProvider(got.Provider), "team": got.Team, "role": got.Role}
+	handoff := map[string]any{"email": got.Email, "provider": accountsrv.KnownProvider(got.Provider), "role": got.Role}
 	if got.Inviter != "" {
 		handoff["inviter"] = got.Inviter
 	}

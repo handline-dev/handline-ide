@@ -182,14 +182,14 @@ func TestAppAccountSetsAndClearsTheCommitAuthor(t *testing.T) {
 
 func TestAppHandoffLookAnswersTheInviterWhenTheServerNamesOne(t *testing.T) {
 	for _, tc := range []struct{ served, inviter string }{
-		{`{"email":"m@example.com","provider":"github","team":"Shop","role":"member","inviter":"Kim"}`, "Kim"},
-		{`{"email":"m@example.com","provider":"github","team":"Shop","role":"member"}`, ""},
+		{`{"email":"m@example.com","provider":"github","role":"member","inviter":"Kim"}`, "Kim"},
+		{`{"email":"m@example.com","provider":"github","role":"member"}`, ""},
 	} {
 		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { _, _ = w.Write([]byte(tc.served)) }))
 		answer := appHandoffLook(appAccountRequest{Server: server.URL, Handoff: "code", ID: appTeamFixture})
 		server.Close()
 		handoff, _ := answer["handoff"].(map[string]any)
-		if answer["ok"] != true || handoff["team"] != "Shop" || handoff["role"] != "member" {
+		if answer["ok"] != true || handoff["team"] != nil || handoff["role"] != "member" {
 			t.Fatalf("answer %v", answer)
 		}
 		got, present := handoff["inviter"]

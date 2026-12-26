@@ -99,12 +99,11 @@ func (c *Client) finishApp(body map[string]any) (AppAccount, AppKey, error) {
 type Handoff struct {
 	Email    string `json:"email"`
 	Provider string `json:"provider"`
-	Team     string `json:"team"`
 	Role     string `json:"role"`
 	Inviter  string `json:"inviter,omitempty"`
 }
 
-// LookHandoff reads who a handoff code signs in and for which team. The code is not spent.
+// LookHandoff reads who a handoff code signs in. The code is not spent.
 func (c *Client) LookHandoff(code, cluster string) (Handoff, error) {
 	var out Handoff
 	if err := c.call("POST", "/v1/signin/handoff/look", "", map[string]any{"code": code, "cluster": cluster}, &out); err != nil {
