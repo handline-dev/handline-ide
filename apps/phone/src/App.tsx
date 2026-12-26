@@ -7,6 +7,7 @@ import { Navigator } from '#src/shell/Navigator.tsx';
 import { nav } from '#src/shell/nav.ts';
 import { clusters } from '#src/shell/session.ts';
 import { useNoticeTaps } from '#src/notices.ts';
+import { useNoticeZone } from '#src/settings/noticeSettings.ts';
 import { inviteLinkOf, isPairingLink } from '#src/pairingLink.ts';
 import { phonePort } from '#src/port.ts';
 import { TextButton } from '#src/ui/Button.tsx';
@@ -88,9 +89,16 @@ function Root() {
   if (!picked) return <Navigator key="none" joined={false} ready={ready} />;
   return (
     <Board key={picked.id} cluster={picked}>
+      <NoticeZone />
       <Navigator joined ready={ready} />
     </Board>
   );
+}
+
+/** Keeps the daemon told of this phone's time zone, for its quiet hours. */
+function NoticeZone() {
+  useNoticeZone();
+  return null;
 }
 
 const s = StyleSheet.create({ middle: { flex: 1, alignItems: 'center', justifyContent: 'center' } });
