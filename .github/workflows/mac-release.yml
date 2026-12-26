@@ -199,6 +199,29 @@ jobs:
           cat "$RUNNER_TEMP/release.md"
           mkdir -p "$RUNNER_TEMP/release-text"
           cp "$RUNNER_TEMP/release.md" tools/release-index.jq "$RUNNER_TEMP/release-text/"
+      # The run page the founder approves from: which Nightly this Stable is, its commit and when it was published, and the text it will carry.
+      - name: Say on the run page which Nightly is being approved
+        if: steps.p.outputs.build == 'true' && steps.p.outputs.channel == 'stable'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.p.outputs.version }}
+          REF: ${{ steps.p.outputs.ref }}
+        run: |
+          repo="https://github.com/$GITHUB_REPOSITORY"
+          nightly="$(gh release list --repo "$GITHUB_REPOSITORY" --limit 200 --json tagName,name,publishedAt \
+            -q 'map(select(.publishedAt != null and (.name | endswith(" (Nightly)"))))|sort_by(.publishedAt)|reverse|.[0]|[.tagName,.publishedAt]|@tsv')"
+          tag="$(cut -f1 <<< "$nightly")"
+          published="$(cut -f2 <<< "$nightly")"
+          {
+            echo "## Stable $VERSION = Nightly ${tag#v}"
+            echo
+            echo "- Commit: [\`${REF:0:7}\`]($repo/commit/$REF)"
+            echo "- Nightly published: $published"
+            echo
+            echo "### What it carries"
+            echo
+            cat "$RUNNER_TEMP/release.md"
+          } >> "$GITHUB_STEP_SUMMARY"
       - if: steps.p.outputs.build == 'true'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
