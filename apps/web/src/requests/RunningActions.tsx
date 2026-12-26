@@ -50,8 +50,9 @@ export function useRunningActions(): Running[] {
   );
   const devices = nodes.flatMap((n): Running[] => {
     const last = n.last_action;
-    if (last?.state !== 'running' || (last.kind !== 'update' && last.kind !== 'make_main')) return [];
-    const word = last.kind === 'update' ? 'Updating' : 'Making main';
+    // A running update is the status bar's Updating item, so it is not listed here too.
+    if (last?.state !== 'running' || last.kind !== 'make_main') return [];
+    const word = 'Making main';
     return [
       {
         key: `${last.kind}:${n.id}`,
