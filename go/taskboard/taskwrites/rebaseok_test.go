@@ -68,7 +68,7 @@ func TestHandoffFromAnotherWorktreeMustNameTheMovedBranch(t *testing.T) {
 		t.Fatalf("handoff naming a branch with no task commits: %q, holder %q", got, e.holder(1))
 	}
 	e.git("branch", "-f", "t1", tip)
-	result := e.as(e.worker, "task.handoff", params+fmt.Sprintf(`"note":%q,`, "rebased at "+tip))
+	result := e.as(e.worker, "task.handoff", params+e.pictures()+fmt.Sprintf(`"note":%q,`, "rebased at "+tip))
 	if got := errText(result); got != "" || e.holder(1) != e.lander || e.verdicts(1) != 1 {
 		t.Fatalf("handoff naming the moved branch: %q, holder %q, %d verdicts", got, e.holder(1), e.verdicts(1))
 	}

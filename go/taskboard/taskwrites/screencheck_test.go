@@ -1,6 +1,7 @@
 package taskwrites
 
 import (
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -21,10 +22,19 @@ func (e *screenEnv) checkOn() {
 	}
 }
 
-// checkerHands is the checker's handoff of task id to `to` with a note.
+// checkerHands is the checker's handoff of task id to `to` with a note and the two pictures a screen finish carries.
 func (e *screenEnv) checkerHands(id int, to string) string {
 	e.t.Helper()
-	r := e.as(e.checker, "task.handoff", fmt.Sprintf(`"task":%d,"to":%q,"note":"looked at it",`, id, to))
+	dir := paths.AgentDir(e.home, "gp/checker")
+	var files []string
+	for _, name := range []string{"before.png", "after.png"} {
+		files = append(files, filepath.Join(dir, name))
+		if err := os.WriteFile(files[len(files)-1], []byte("\x89PNG\r\n\x1a\n"+name), 0o600); err != nil {
+			e.t.Fatal(err)
+		}
+	}
+	list, _ := json.Marshal(files)
+	r := e.as(e.checker, "task.handoff", fmt.Sprintf(`"task":%d,"to":%q,"note":"looked at it","files":%s,`, id, to, list))
 	if s := errText(r); s != "" {
 		return s
 	}

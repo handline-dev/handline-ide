@@ -86,7 +86,7 @@ func TestAReplacementRecordsItsChangeAndReleasesTheOldCommits(t *testing.T) {
 			t.Fatalf("recorded change: %+v %v, want %s at %s", change, err, branch, tip)
 		}
 	}
-	params := fmt.Sprintf(`"task":1,"to":%q,"branch":"new-result",`, e.lander)
+	params := fmt.Sprintf(`"task":1,"to":%q,"branch":"new-result",`+e.pictures(), e.lander)
 	if got := errText(e.as(e.worker, "task.handoff", params)); !strings.Contains(got, "say in note what you did") {
 		t.Fatalf("replacement without a note: %q", got)
 	}

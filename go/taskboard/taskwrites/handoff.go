@@ -162,6 +162,9 @@ func handoffMethod(home string, tell Teller) func(*rpc.Conn, map[string]any) (an
 			if err != nil {
 				return nil, err
 			}
+			if err := picturesRefusal(tx, tid, to, screen, files); err != nil {
+				return nil, err
+			}
 			in.out.gate = g
 			if g.readies() && said == "" {
 				return nil, refusal(fmt.Sprintf("T%d goes to the owner before %s, so say in note what you did; they read it as its result",

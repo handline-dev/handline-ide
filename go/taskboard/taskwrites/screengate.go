@@ -201,6 +201,25 @@ func freshAnswer(q db.Q, store *attachments.Store, agent string, tid int64, file
 	return "", nil
 }
 
+// picturesRefusal is the refusal of a finish of screen work to the land_by agent that attaches fewer than two pictures, nil otherwise.
+func picturesRefusal(q db.Q, tid int64, to string, s screenRead, files []attachments.Info) error {
+	if s.screen && goesToLandBy(q, tid, to) && imageCount(files) < 2 {
+		return refusal("screen work needs a before and an after picture of the whole screen (--attach before.png --attach after.png)")
+	}
+	return nil
+}
+
+// imageCount is how many of files are pictures.
+func imageCount(files []attachments.Info) int {
+	n := 0
+	for _, f := range files {
+		if strings.HasPrefix(f.Mime, "image/") {
+			n++
+		}
+	}
+	return n
+}
+
 // changeFields are what a Ready or a verdict keeps of the change it is for; none when no change was read.
 func changeFields(content, tip string) []db.KV {
 	if content == "" {

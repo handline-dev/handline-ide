@@ -106,7 +106,7 @@ func (in *handoffIn) toCheck(tx *sql.Tx, answers []db.LineAnswer, checker string
 	for _, f := range append(db.AnswersKV(answers), in.sum.fields()...) {
 		kept = append(kept, kv{f.K, f.V})
 	}
-	note := fmt.Sprintf("Design check before the owner sees it: hand it to %s with your own note to pass it, or back to %s with a note and "+
+	note := fmt.Sprintf("Design check before the owner sees it: hand it to %s with your own note and the before and after pictures to pass it, or back to %s with a note and "+
 		"pictures to send it back.\n\n%s", addr.Ref(g.landBy), addr.Ref(in.me), in.note())
 	var err error
 	in.out.h, in.out.asked, err = handOff(tx, in.home, in.tell, in.tid, in.me, checker, note, in.agents, notSystem, kept...)

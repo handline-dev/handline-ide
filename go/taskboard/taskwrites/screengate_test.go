@@ -188,15 +188,19 @@ const (
 	noRecord   = false
 )
 
+// pictures is the handoff params naming the before and after pictures.
+func (e *screenEnv) pictures() string {
+	dir := paths.AgentDir(e.home, "gp/worker")
+	files, _ := json.Marshal([]string{filepath.Join(dir, "before.png"), filepath.Join(dir, "after.png")})
+	return fmt.Sprintf(`"files":%s,`, files)
+}
+
 // finish is the worker's handoff of task id to the lander: with the record (before and after pictures and the fresh-eyes answer) or
 // without; what the daemon said, or its refusal.
 func (e *screenEnv) finish(id int, record bool) string {
 	e.t.Helper()
-	extra := ""
+	extra := e.pictures()
 	if record {
-		dir := paths.AgentDir(e.home, "gp/worker")
-		files, _ := json.Marshal([]string{filepath.Join(dir, "before.png"), filepath.Join(dir, "after.png")})
-		extra = fmt.Sprintf(`"files":%s,`, files)
 		e.eyesRun(e.worker, 200, "before.png", "after.png")
 	}
 	r := e.as(e.worker, "task.handoff", fmt.Sprintf(`"task":%d,"to":%q,"note":"built it",%s`, id, e.lander, extra))
@@ -407,6 +411,25 @@ func TestAFinishWithNoTaskNumberRecordsItsBranch(t *testing.T) {
 	}
 	if ch, err := db.TaskChangeOf(e.d, 3); err != nil || ch == nil || ch.Branch != "worker-more" || ch.Tip != more {
 		t.Fatalf("the branch named: %+v %v", ch, err)
+	}
+}
+
+// A finish of screen work with fewer than two pictures is refused; two pass.
+func TestAScreenFinishNeedsTwoPictures(t *testing.T) {
+	e := newScreenEnv(t)
+	e.task(1)
+	e.edit("apps/web/src/a.tsx", 0, 2, "badge")
+	e.commit(1)
+	dir := paths.AgentDir(e.home, "gp/worker")
+	one, _ := json.Marshal([]string{filepath.Join(dir, "before.png")})
+	for _, files := range []string{"", fmt.Sprintf(`"files":%s,`, one)} {
+		r := e.as(e.worker, "task.handoff", fmt.Sprintf(`"task":1,"to":%q,"note":"built it",%s`, e.lander, files))
+		if got := errText(r); !strings.Contains(got, "screen work needs a before and an after picture of the whole screen") {
+			t.Fatalf("files %q: %q", files, got)
+		}
+	}
+	if got := e.finish(1, noRecord); strings.Contains(got, "screen work needs") {
+		t.Fatalf("two pictures: %q", got)
 	}
 }
 
