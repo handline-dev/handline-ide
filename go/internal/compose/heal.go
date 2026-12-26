@@ -1,6 +1,8 @@
 package compose
 
 import (
+	"strings"
+
 	"github.com/handline/handline/go/agentctl/term"
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/states"
@@ -54,8 +56,13 @@ func (h healPorts) Push(q db.Q, agent string, rid int64) string { return h.lc.En
 func (h healPorts) LoadHeld(agent string) string { return h.lc.Gate.Held(agent) }
 
 func (h healPorts) WakeWalled(q db.Q, agent string, row *db.AgentState) bool {
+	if yes, err := h.lc.Manager.WouldWake(row); err == nil && yes && h.lc.Manager.RunnerHeld(agent) {
+		return true
+	}
 	return h.lc.walledWake(q, agent, row) != nil
 }
+
+func (h healPorts) Refused(said string) bool { return strings.Contains(said, lifecycle.StillDrawn) }
 
 // Restart takes a RUNNING agent out of its turn without waiting for it (RestartHung); one between turns is restarted as a person's
 // restart is.

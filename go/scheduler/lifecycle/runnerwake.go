@@ -27,6 +27,18 @@ func (m *Manager) runnerWait(agent string) string {
 	return said
 }
 
+// RunnerHeld is whether a wake of agent waits for its runner Mac (runnerWait), asked without a log line: the healer's hold.
+func (m *Manager) RunnerHeld(agent string) bool {
+	if m.Runners == nil {
+		return false
+	}
+	node, _, ok := term.OnRunner(must(db.Terminal(m.Q, agent)))
+	return ok && m.Runners.WaitFor(agent, node) != ""
+}
+
+// StillDrawn is the refusal of a launch that finds a session drawn on the terminal's screen that the process table does not list.
+const StillDrawn = "the process table lists no session, but one is drawn on the terminal's screen; typed nothing"
+
 // dropGonePane forgets a runner terminal a launch found gone (its pane or the runner's tmux server), so the next attempt opens a new one
 // where placement puts it; the session stays placed on the runner, its conversation there.
 func (m *Manager) dropGonePane(agent, wt, why string) bool {

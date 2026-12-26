@@ -707,7 +707,7 @@ func (m *Manager) launchClosed(agent string, row *db.AgentState, wt, session str
 		// The table lists none. Its one failure that matters is a live session missing from it, so the screen is asked too: a launch line
 		// typed at a drawn session is a prompt to it.
 		if h := must(db.Terminal(m.Q, agent)); h != "" && m.Delivery.SessionStillDrawn(h) {
-			return true, "the process table lists no session, but one is drawn on the terminal's screen; typed nothing", true
+			return true, StillDrawn, true
 		}
 		return false, "", false
 	}

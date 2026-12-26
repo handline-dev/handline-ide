@@ -26,6 +26,7 @@ type fakePorts struct {
 	person    bool
 	held      string
 	walled    bool
+	refuse    bool // a restart is refused before it runs
 	did       []string
 	onRestart func()
 }
@@ -34,6 +35,7 @@ func (f *fakePorts) Agents() []string                             { return []str
 func (f *fakePorts) NeedsPerson(string) bool                      { return f.person }
 func (f *fakePorts) LoadHeld(string) string                       { return f.held }
 func (f *fakePorts) WakeWalled(db.Q, string, *db.AgentState) bool { return f.walled }
+func (f *fakePorts) Refused(said string) bool                     { return strings.Contains(said, "refused") }
 func (f *fakePorts) Interrupt(agent string) (bool, string) {
 	f.did = append(f.did, "interrupt")
 	return true, ""
@@ -47,6 +49,9 @@ func (f *fakePorts) Restart(agent string, fresh bool) (bool, string, error) {
 		f.did = append(f.did, "relaunch")
 	} else {
 		f.did = append(f.did, "restart")
+	}
+	if f.refuse {
+		return false, "refused: typed nothing", nil
 	}
 	if f.onRestart != nil {
 		f.onRestart()
@@ -372,5 +377,29 @@ func TestAMessageWaitingOnTheAccountWallIsNotStuck(t *testing.T) {
 	must(t, inline(f).Sweep(q, now))
 	if strings.Join(f.did, ",") != "push" {
 		t.Fatalf("with room on an account the message is pushed as before: %v", f.did)
+	}
+}
+
+// A step the wake refused before it ran (the runner Mac is offline, a session is drawn that cannot be typed over) is no try: however many
+// ticks it is refused for, the ladder stays where it was and the card does not go up.
+func TestAStepRefusedBeforeItRanIsNotCounted(t *testing.T) {
+	q := openDB(t)
+	now := time.Now().Unix()
+	hung(t, q, now)
+	f := &fakePorts{refuse: true}
+	h := inline(f)
+	must(t, db.SetCursor(q, stepKey("a"), retryStep)) // the retry is behind it
+	must(t, db.SetCursor(q, atKey("a"), now-StepWaitS))
+	sweepFor(t, h, q, now, 20*StepWaitS)
+	if cardUp(q) {
+		t.Fatal("refused steps put the card up")
+	}
+	if step, _ := db.Cursor(q, stepKey("a")); step != retryStep {
+		t.Fatalf("the ladder moved to step %d on refused steps", step)
+	}
+	f.refuse = false
+	must(t, h.Sweep(q, now+30*StepWaitS))
+	if step, _ := db.Cursor(q, stepKey("a")); step != restartStep {
+		t.Fatalf("once it can run the restart counts, at step %d", step)
 	}
 }
