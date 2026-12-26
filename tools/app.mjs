@@ -1,23 +1,24 @@
 #!/usr/bin/env node
-// An agent runs, looks at and presses a separate test instance of this worktree's desktop app, never the user's window: it has its own
-// scratch home, data folder, free ports (never 9333) and a DevTools port only it knows. Clicks are the page's own (DevTools input).
-// Usage: app.mjs start [--fake [--cluster[=offline]] | --attach HOME ADDR] [--no-build] [--update VERSION: show an update ready] | shot [--out FILE] [--width W] [--full: device pixels]
-//   | click <css | x,y> | hover <css | x,y> | key "<Meta+Shift+t>" | drag <from> <to> (a press, moves, a release) | type "<text>" | text <css> | eval "<js>"
-//   | drag-check (clickable things on a drag area) | overflow [width ...] (what runs past the right edge; default 480 768 1280) | status | stop [--all]
-// --attach HOME ADDR: the app adopts the daemon already running on HOME and listening on ADDR (hl dev cluster's master), never stopping it.
+// Runs a separate test app with its own scratch home, ports and DevTools connection.
+// Commands include start, stop, shot, click, type, text, eval, open-url and record start|stop.
+// --name starts a bench instance with its own browser; record films all named instances.
+// --bench-bin supplies a tagged daemon and --bench-addresses controls advertised addresses.
+// --attach HOME ADDR adopts an existing daemon without stopping it.
+//   | phone build | phone start --name PERSON [--app Handline.app] | phone stop --name PERSON (an iPhone simulator as that person's device)
 import { execFileSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { dispose, freePort, listening, scratch, startApp, until } from './app-instance.mjs';
+import { dispose, freePort, listening, scratch, sleep, startApp, until } from './app-instance.mjs';
 import { captureShot } from './app-shot.mjs';
+import { benchDaemonEnv, benchMachineId, connect, deliverLink, joinVideo, layout, nameOfStateFile, recordRun, screenArea, startBrowser, stateFileName } from './app-bench.mjs';
+import { buildPhoneApp, joinPhones, phoneEnd, phoneRecordStart, phoneRecordStop, phoneStart, phoneStateFile } from './app-phone.mjs';
 
 const top = path.resolve(import.meta.dirname, '..');
 const home = process.env.HANDLINE_HOME ?? path.join(os.homedir(), '.handline');
 const agent = process.env.HANDLINE_AGENT ?? '';
 /** One state file per instance: what `status` and `stop --all` read. */
 const stateDir = path.join(home, 'app-instances');
-const stateFile = path.join(stateDir, `${path.basename(top)}.json`);
 
 const die = (msg) => {
   console.error(`app.mjs: ${msg}`);
@@ -33,7 +34,7 @@ const readState = () => {
 const alive = (s) => s && listening(s.debugPort).length > 0;
 const need = () => {
   const s = readState();
-  if (!alive(s)) die('no test app is running for this worktree: node tools/app.mjs start');
+  if (!alive(s)) die('no test app is running for this worktree: node tools/app.mjs start' + (name ? ` --name ${name}` : ''));
   return s;
 };
 
@@ -163,12 +164,149 @@ const DRAG_CHECK = `(() => {
 const [verb, ...rest] = process.argv.slice(2);
 const flag = (n) => rest.includes(n);
 const opt = (n) => (rest.includes(n) ? rest[rest.indexOf(n) + 1] : undefined);
+const VALUED = ['--out', '--width', '--update', '--name', '--account-server', '--slot', '--bench-bin', '--bench-addresses', '--app'];
+/** The instance this call is for: the worktree's own, or the one `--name` names (every command takes it). */
+const name = opt('--name');
+let stateFile;
+try {
+  stateFile = path.join(stateDir, stateFileName(path.basename(top), name));
+} catch (e) {
+  die(e.message);
+}
 // Only the flags this tool knows are dropped, so an argument like "--foo" reaches click, type and eval.
-const positional = () =>
-  rest.filter((a, i) => !['--fake', '--no-build', '--all', '--out', '--width', '--update'].includes(a) && !['--out', '--width', '--update'].includes(rest[i - 1]));
+const positional = () => rest.filter((a, i) => !['--fake', '--no-build', '--all', ...VALUED].includes(a) && !VALUED.includes(rest[i - 1]));
 if (os.platform() !== 'darwin') die('the desktop app is run on a Mac');
 
+/** The column for a new named instance: the first not held by a running one of this worktree. */
+function benchSlot() {
+  const held = new Set();
+  for (const f of fs.existsSync(stateDir) ? fs.readdirSync(stateDir) : []) {
+    if (nameOfStateFile(path.basename(top), f) === undefined) continue;
+    try {
+      const s = JSON.parse(fs.readFileSync(path.join(stateDir, f), 'utf8'));
+      if (alive(s) && s.bench) held.add(s.bench.bounds[0]);
+    } catch {
+      /* a half-written file */
+    }
+  }
+  const [x, , w] = screenArea();
+  let slot = 0;
+  while (held.has(x + slot * Math.floor(w / 2))) slot++;
+  return slot;
+}
+/** The state files of the phones of this worktree. */
+function phoneFiles() {
+  const dir = path.join(stateDir, 'phones');
+  return (fs.existsSync(dir) ? fs.readdirSync(dir) : [])
+    .filter((f) => f.startsWith(`${path.basename(top)}--`))
+    .map((f) => path.join(dir, f));
+}
+function endPhones(files) {
+  for (const f of files) {
+    try {
+      phoneEnd(JSON.parse(fs.readFileSync(f, 'utf8')));
+    } catch {
+      /* a half-written file: only the file goes */
+    }
+    fs.rmSync(f, { force: true });
+  }
+}
+/** The running named instances of this worktree. */
+function benchStates() {
+  return (fs.existsSync(stateDir) ? fs.readdirSync(stateDir) : [])
+    .filter((f) => nameOfStateFile(path.basename(top), f) !== undefined)
+    .map((f) => JSON.parse(fs.readFileSync(path.join(stateDir, f), 'utf8')))
+    .filter(alive)
+    .sort((a, b) => a.bench.bounds[0] - b.bench.bounds[0]);
+}
+const recordFile = path.join(stateDir, `${path.basename(top)}.record.json`);
+
 const commands = {
+  /** Hands a handline:// link to the named instance, as its browser's navigation does. */
+  async 'open-url'() {
+    const s = need();
+    const [link] = positional();
+    if (!s.bench || !link?.startsWith('handline://')) die('usage: node tools/app.mjs open-url --name <person> <handline://link>');
+    await deliverLink(s, link);
+    console.log('delivered');
+  },
+  /** phone build | start | stop: an iPhone simulator of its own for the person --name names, with this checkout's phone app. */
+  async phone() {
+    const [what] = positional();
+    const derived = path.join(os.tmpdir(), `hl-bench-phone-${path.basename(top)}`);
+    const built = path.join(derived, 'Build/Products/Release-iphonesimulator/Handline.app');
+    if (what === 'build') console.log(buildPhoneApp(top, derived));
+    else if (what === 'start') {
+      if (!name) die('usage: node tools/app.mjs phone start --name <person> [--app Handline.app]');
+      const file = phoneStateFile(stateDir, path.basename(top), name);
+      if (fs.existsSync(file)) die(`${name}'s phone is running; node tools/app.mjs phone stop --name ${name} first`);
+      const app = opt('--app') ?? built;
+      if (!fs.existsSync(app)) die(`no phone app at ${app}: node tools/app.mjs phone build`);
+      const state = await phoneStart({ name, app, owner: agent });
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      fs.writeFileSync(file, JSON.stringify(state, null, 2));
+      console.log(`${name}'s phone: simulator ${state.udid}`);
+    } else if (what === 'stop') {
+      if (!name) die('usage: node tools/app.mjs phone stop --name <person>');
+      endPhones([phoneStateFile(stateDir, path.basename(top), name)]);
+    } else die('usage: node tools/app.mjs phone build | phone start --name <person> | phone stop --name <person>');
+  },
+  /** record start|stop --out FILE.mp4: one video of every named instance's windows and browsers, side by side. */
+  async record() {
+    const [what] = positional();
+    if (what === 'start') {
+      const states = benchStates();
+      if (!states.length) die('no named instance is running: node tools/app.mjs start --name <person>');
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hl-rec-'));
+      fs.writeFileSync(path.join(dir, 'states.json'), JSON.stringify(states));
+      const out = fs.openSync(path.join(dir, 'record.log'), 'a');
+      const child = spawn('node', [import.meta.filename, 'record-run', dir], { detached: true, stdio: ['ignore', out, out] });
+      child.unref();
+      const phones = [];
+      for (const file of phoneFiles()) {
+        const phone = JSON.parse(fs.readFileSync(file, 'utf8'));
+        phones.push({ name: phone.name, ...await phoneRecordStart(phone, dir) });
+      }
+      fs.writeFileSync(recordFile, JSON.stringify({ dir, pid: child.pid, phones }));
+      await sleep(1500);
+      try {
+        process.kill(child.pid, 0);
+      } catch {
+        die(`the recorder stopped: ${fs.readFileSync(path.join(dir, 'record.log'), 'utf8')}`);
+      }
+      console.log(`recording ${states.map((s) => s.name).join(', ')}`);
+    } else if (what === 'stop') {
+      const out = opt('--out');
+      if (!out) die('usage: node tools/app.mjs record stop --out FILE.mp4');
+      let rec;
+      try {
+        rec = JSON.parse(fs.readFileSync(recordFile, 'utf8'));
+      } catch {
+        die('no recording is running');
+      }
+      process.kill(rec.pid, 'SIGTERM');
+      await until('the recorder to finish', 30_000, () => fs.existsSync(path.join(rec.dir, 'meta.json')));
+      for (const phone of rec.phones ?? []) await phoneRecordStop(phone.pid, phone.name);
+      const meta = JSON.parse(fs.readFileSync(path.join(rec.dir, 'meta.json'), 'utf8'));
+      const gaps = meta.gaps.filter((gap) => gap.seconds > 3);
+      if (gaps.length) {
+        fs.rmSync(recordFile, { force: true });
+        die(`recording has capture gaps: ${gaps.map((gap) => `${gap.name} ${gap.window} ${gap.seconds.toFixed(2)}s`).join(', ')}; frames and record.log kept at ${rec.dir}`);
+      }
+      const macOut = rec.phones?.length ? path.join(rec.dir, 'mac.mp4') : path.resolve(out);
+      joinVideo(rec.dir, macOut);
+      if (rec.phones?.length) joinPhones(rec.dir, macOut, rec.phones, path.resolve(out), 856);
+      console.log(`recorded ${meta.seconds.toFixed(2)} seconds`);
+      fs.rmSync(rec.dir, { recursive: true, force: true });
+      fs.rmSync(recordFile, { force: true });
+      console.log(path.resolve(out));
+    } else die('usage: node tools/app.mjs record start | record stop --out FILE.mp4');
+  },
+  async 'record-run'() {
+    const dir = rest[0];
+    await recordRun(dir, JSON.parse(fs.readFileSync(path.join(dir, 'states.json'), 'utf8')));
+  },
+
   async start() {
     const old = readState();
     if (alive(old)) die(`already running (app ${listening(old.debugPort)[0]}); node tools/app.mjs stop first`);
@@ -178,9 +316,10 @@ const commands = {
       console.error('building the web app and the shell');
       sh('pnpm', ['--filter', '@handline/web', 'build']);
       sh('pnpm', ['--filter', '@handline/electron', 'build']);
-      if (!flag('--fake') && !flag('--attach')) sh('bash', ['tools/build-go.sh']);
+      if (!flag('--fake') && !flag('--attach') && !opt('--bench-bin')) sh('bash', ['tools/build-go.sh']);
     }
-    const s = await scratch('hl-app-');
+    if ((opt('--bench-bin') || opt('--bench-addresses') !== undefined) && !(name && opt('--bench-bin'))) die('--bench-bin DIR and --bench-addresses A,B go with --name');
+    const s = await scratch('hl-app-', name ? '/tmp' : undefined);
     fs.mkdirSync(stateDir, { recursive: true });
     const state = { ...s, top, owner: agent, pids: [], fake: flag('--fake') };
     fs.writeFileSync(stateFile, JSON.stringify(state, null, 2)); // before anything runs, so a failure below still finds it
@@ -255,6 +394,23 @@ const commands = {
       }
       // --update VERSION: the shell says an update to VERSION is downloaded and ready, so the Update popover can be looked at.
       if (opt('--update')) env.HANDLINE_TEST_UPDATE = opt('--update');
+      if (opt('--account-server')) env.HANDLINE_ACCOUNT_SERVER = opt('--account-server');
+      if (name) {
+        // A named instance is one person on the bench: windows in their own column, their own browser, their own link path.
+        const slot = Number(opt('--slot') ?? benchSlot());
+        const place = layout(screenArea(), slot);
+        const browser = await startBrowser(s.root, place.browser);
+        state.pids.push(browser.pid);
+        state.name = name;
+        state.bench = { name, browserPort: browser.port, bounds: place.app, linkPort: await freePort(), browserStrip: place.browserStrip };
+        fs.writeFileSync(stateFile, JSON.stringify(state, null, 2));
+        env.HANDLINE_TEST_BENCH = JSON.stringify(state.bench);
+        env.HANDLINE_MACHINE_ID = benchMachineId(path.basename(top), name);
+        // --bench-bin DIR: the daemon of tools/build-bench.sh in DIR, advertising only --bench-addresses (the app starts it from this env).
+        if (opt('--bench-bin')) Object.assign(env, benchDaemonEnv(opt('--bench-bin'), opt('--bench-addresses') ?? ''));
+        env.HANDLINE_BACKGROUND = '0';
+        await until('the browser', 30_000, async () => (await fetch(`http://127.0.0.1:${browser.port}/json`)).ok);
+      }
       startApp(path.join(top, 'apps', 'electron'), env, s.log, appArgs);
       await until('the app window', 120_000, async () => {
         const pages = await (await fetch(`http://127.0.0.1:${s.debugPort}/json`)).json();
@@ -329,7 +485,8 @@ const commands = {
     await mouse('mouseMoved', a, 0);
     await mouse('mousePressed', a, 1);
     const STEPS = 12;
-    for (let i = 1; i <= STEPS; i++) await mouse('mouseMoved', { x: a.x + ((b.x - a.x) * i) / STEPS, y: a.y + ((b.y - a.y) * i) / STEPS }, 1);
+    for (let i = 1; i <= STEPS; i++)
+      await mouse('mouseMoved', { x: a.x + ((b.x - a.x) * i) / STEPS, y: a.y + ((b.y - a.y) * i) / STEPS }, 1);
     await mouse('mouseReleased', b, 0);
     console.log(`dragged ${Math.round(a.x)},${Math.round(a.y)} to ${Math.round(b.x)},${Math.round(b.y)}`);
   },
@@ -396,6 +553,12 @@ const commands = {
         ? fs.readdirSync(stateDir).map((f) => path.join(stateDir, f))
         : []
       : [stateFile];
+    if (flag('--all')) {
+      fs.rmSync(recordFile, { force: true });
+      endPhones(phoneFiles().filter((file) => {
+        try { return JSON.parse(fs.readFileSync(file, 'utf8')).owner === agent; } catch { return false; }
+      }));
+    }
     let n = 0;
     for (const f of files) {
       let s;
@@ -404,7 +567,7 @@ const commands = {
       } catch {
         continue;
       }
-      if (flag('--all') && s.owner !== agent) continue;
+      if (!s.root || (flag('--all') && s.owner !== agent)) continue;
       end(s, f);
       n++;
     }

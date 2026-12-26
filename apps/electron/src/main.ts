@@ -35,6 +35,7 @@ import { askBeforeQuit, countWorking, loginLaunch, saveOpenAtLogin, trayFollow, 
 import { addressesChosen, addressNow, advertised, listenAddress, onTailnet, windowDaemon } from '#src/tailnet.ts';
 import { Cli, Connection, Settings, Update, CHANNELS } from '#src/bridge.ts';
 import { OpenLinks } from '#src/open-link.ts';
+import { benchFromEnv } from '#src/test-bench.ts';
 import { serveDir } from '#src/serve.ts';
 import { keepPorts } from '#src/ports.ts';
 import { buildId, UNSENT_PROBE, Updater } from '#src/update.ts';
@@ -332,6 +333,7 @@ if (!app.requestSingleInstanceLock({ background })) {
     links.add(url);
   });
   if (app.isPackaged) app.setAsDefaultProtocolClient('handline');
+  benchFromEnv(process.env, (link) => links.add(link)); // tools/app.mjs start --name: a bench instance's own browser and link path
   if (background) app.setActivationPolicy('accessory'); // no dock icon, and the app never becomes the active one
   const relaunched = relaunchedLook({ background, window: live });
   const showing = showings(relaunched, show, live);

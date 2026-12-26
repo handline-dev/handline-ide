@@ -108,3 +108,46 @@ console.log(JSON.stringify(calls.find(([m]) => m === 'Page.captureScreenshot')[1
 
 if __name__ == "__main__":
     unittest.main()
+
+
+@unittest.skipUnless(platform.system() == "Darwin", "app.mjs runs on a Mac")
+class BenchNames(unittest.TestCase):
+    """A named instance keeps a state file of its own, so two people of one worktree never meet."""
+
+    def run_js(self, js):
+        r = subprocess.run(
+            ["node", "--input-type=module", "-e", f"import * as b from '{pathlib.Path(__file__).with_name('app-bench.mjs')}'; {js}"],
+            capture_output=True,
+            text=True,
+        )
+        return r
+
+    def test_each_name_has_its_own_file_and_unnamed_keeps_the_old_one(self):
+        r = self.run_js("console.log(b.stateFileName('wt'), b.stateFileName('wt','Ana'), b.stateFileName('wt','Ben'))")
+        self.assertEqual(r.stdout.split(), ["wt.json", "wt--Ana.json", "wt--Ben.json"])
+
+    def test_a_name_that_could_climb_out_of_the_folder_is_refused(self):
+        r = self.run_js("b.stateFileName('wt','../x')")
+        self.assertNotEqual(r.returncode, 0)
+
+    def test_the_name_is_read_back_from_the_file(self):
+        r = self.run_js("console.log(b.nameOfStateFile('wt','wt--Ana.json'), b.nameOfStateFile('wt','wt.json'), b.nameOfStateFile('wt','wt.record.json'))")
+        self.assertEqual(r.stdout.split(), ["Ana", "undefined", "undefined"])
+
+    def test_the_bench_daemon_is_named_with_its_addresses(self):
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as d:
+            (pathlib.Path(d) / "handlined").write_text("")
+            r = self.run_js(f"console.log(JSON.stringify(b.benchDaemonEnv('{d}', '10.0.0.7,10.0.0.8')))")
+            self.assertIn(f'"HANDLINE_HANDLINED":"{d}/handlined"', r.stdout)
+            self.assertIn('"HANDLINE_BENCH_ADDRESSES":"10.0.0.7,10.0.0.8"', r.stdout)
+            r = self.run_js(f"console.log(b.benchDaemonEnv('{d}').HANDLINE_BENCH_ADDRESSES === '')")
+            self.assertEqual(r.stdout.strip(), "true")
+
+    def test_two_named_instances_are_two_machines(self):
+        r = self.run_js("console.log(b.benchMachineId('wt', 'Ana'), b.benchMachineId('wt', 'Ben'))")
+        self.assertEqual(r.stdout.split(), ["bench-wt-Ana", "bench-wt-Ben"])
+
+    def test_a_folder_without_a_daemon_is_refused(self):
+        self.assertNotEqual(self.run_js("b.benchDaemonEnv('/nonexistent')").returncode, 0)

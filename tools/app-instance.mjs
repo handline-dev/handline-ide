@@ -47,8 +47,8 @@ export const daemonsOf = (root) =>
     .map((l) => l.trim().split(/\s+/)[0]);
 
 /** A fresh scratch root with the three ports the app uses, and the environment that keeps the app off everything of the user's. */
-export async function scratch(prefix) {
-  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), prefix)));
+export async function scratch(prefix, directory = os.tmpdir()) {
+  const root = fs.realpathSync(fs.mkdtempSync(path.join(directory, prefix)));
   const [listenPort, webPort, debugPort] = [await freePort(), await freePort(), await freePort()];
   const home = path.join(root, 'home');
   const env = {
