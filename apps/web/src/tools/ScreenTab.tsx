@@ -1,7 +1,7 @@
 // An agent's screen (its browser, its simulator), live beside its chat: watch what it clicks and types; a press in it takes it over.
 import { useAgents, useNameOf, useScreen, useScreenPress, useWrite, why } from '@handline/app-data';
 import { useStore } from '@handline/app-react';
-import { SAME_NETWORK_ONLY, type ScreenInput, type ScreenSource } from '@handline/client';
+import { SAME_NETWORK_ONLY, type AgentScreen, type ScreenInput, type ScreenSource } from '@handline/client';
 import { Monitor, MonitorDown } from 'lucide-react';
 import { useEffect, useSyncExternalStore } from 'react';
 import { toast } from '#src/ui/toast.tsx';
@@ -20,18 +20,19 @@ import { useCanBringHere, useOpenHere } from '#src/tools/bringHere.ts';
 import { RemoteWhere } from '#src/tools/RemoteWhere.tsx';
 import { IconButton } from '#src/ui/IconButton.tsx';
 import { actWord, AgentHold, type Holder } from '#src/ui/AgentHold.tsx';
+import { screenName } from '#src/chat/agent/ScreenJump.tsx';
 import { useStopUse } from '#src/tools/useStopUse.ts';
 
 export const WORD: Record<ScreenSource, string> = { browser: 'Browser', sim: 'Simulator', window: 'Window' };
 
 /** The sources the agent has open, the one in use first. A browser it drives in a Web tab of this app shows there, not
- * here; one in the app on another Mac shows here; a window has no pictures. */
+ * here; one in the app on another Mac shows here. */
 export function useScreens(agent: string) {
   // An agent's browser in a Web tab here is that tab, not a picture: its row may lag (no web_tab yet).
   const web = useSyncExternalStore(webAgents.subscribe, () => hasWebTab(webAgents.get(), agent));
   const here = useWebTabsHere();
-  const list = (useAgents().data?.agents.find((a) => a.key === agent)?.screens ?? []).filter(
-    (s) => s.source !== 'window' && (s.web_tab ? !here.has(s.web_tab) : !(web && s.source === 'browser')),
+  const list = (useAgents().data?.agents.find((a) => a.key === agent)?.screens ?? []).filter((s) =>
+    s.web_tab ? !here.has(s.web_tab) : !(web && s.source === 'browser'),
   );
   return [...list].sort((a, b) => Number(b.in_use) - Number(a.in_use));
 }
@@ -56,7 +57,7 @@ export function ScreenTab({ agent }: { agent: string }) {
       agent={agent}
       source={source}
       inUse={!!screens.find((s) => s.source === source)?.in_use}
-      device={screens.find((s) => s.source === source)?.device ?? null}
+      device={windowName(screens.find((s) => s.source === source)) ?? screens.find((s) => s.source === source)?.device ?? null}
       platform={screens.find((s) => s.source === source)?.platform ?? null}
       passkey={!!screens.find((s) => s.source === source)?.passkey_pending}
       page={pageOf(screens.find((s) => s.source === source))}
@@ -157,13 +158,15 @@ function Source({
           holds={mine}
           take={takeIt}
           locked={other}
+          watchOnly={source === 'window'}
           hold={
             <AgentHold
               agent={agent}
               holder={shown}
               act={actWord(w.action?.kind)}
               idle={inUse ? null : {}}
-              onTake={() => void takeIt()}
+              onTake={source === 'window' ? undefined : () => void takeIt()}
+              stopWord={source === 'window'}
               onStop={stopUse.stop}
               onUndo={stopUse.undo}
             />
@@ -173,6 +176,9 @@ function Source({
     </div>
   );
 }
+
+/** A window's bar title: its app and its window, as the chat names it. */
+const windowName = (s: AgentScreen | undefined) => (s?.source === 'window' ? screenName(s) : null);
 
 type Page = { url: string; title: string | null; canBack: boolean; canForward: boolean; loading: boolean };
 

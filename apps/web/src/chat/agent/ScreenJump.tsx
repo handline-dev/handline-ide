@@ -119,7 +119,7 @@ function Opener({
             },
           }
         : tab;
-  if (screen.in_use && screen.source !== 'window') return <LiveChip agent={agent} screen={screen} className={className} tab={tab} />;
+  if (screen.in_use) return <LiveChip agent={agent} screen={screen} className={className} tab={tab} />;
   return (
     <span className="flex min-w-0 items-center gap-1">
       <button type="button" {...props} className={className} title={screen.url}>
@@ -146,6 +146,7 @@ function LiveChip({
   tab: ReturnType<typeof useOpenable>;
 }) {
   const { frame, action } = useScreen(agent, screen.source);
+  const SourceIcon = ICON[screen.source];
   const login = screen.needs === 'login';
   return (
     <button type="button" {...tab} className={`${className} ${login ? 'text-warning-text' : ''}`}>
@@ -157,7 +158,7 @@ function LiveChip({
           className="h-4 w-auto shrink-0 rounded-xs border border-border"
         />
       ) : (
-        <Smartphone size={13} className="shrink-0" />
+        <SourceIcon size={13} className="shrink-0" />
       )}
       <span className="max-w-40 truncate">{screenName(screen)}</span>
       <span className={`flex items-center gap-1 ${login ? 'font-medium' : 'text-muted'}`}>

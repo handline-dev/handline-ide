@@ -1,7 +1,7 @@
 // Who uses a tab an agent can hold (Web, Browser, Simulator, Window, Terminal), the one look on each: a turning edge inside the view
 // while the agent uses it, still and faint while it idles, none once anyone else has it; and one label at the bottom centre.
 import { useNameOf } from '@handline/app-data';
-import { Hand, KeyRound, Keyboard, Mouse, MousePointer2, Pause, Undo2, X } from 'lucide-react';
+import { Hand, KeyRound, Keyboard, Mouse, MousePointer2, Pause, Square, Undo2, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Ago } from '#src/ui/Ago.tsx';
 import { AgentLink, Mark } from '#src/ui/Face.tsx';
@@ -20,6 +20,7 @@ export function AgentHold({
   onGiveBack,
   onStop,
   onUndo,
+  stopWord = false,
 }: {
   agent: string;
   holder: Holder | null;
@@ -31,6 +32,8 @@ export function AgentHold({
   onStop?: () => void;
   /** Gives it back to the agent, while the pill says it stopped. */
   onUndo?: () => void;
+  /** The stop button says Stop, as a Mac app's pill does (it has no Take over), not a bare x. */
+  stopWord?: boolean;
 }) {
   if (!holder) return null;
   return (
@@ -48,13 +51,24 @@ export function AgentHold({
           onGiveBack={onGiveBack}
           onStop={onStop}
           onUndo={onUndo}
+          stopWord={stopWord}
         />
       </div>
     </div>
   );
 }
 
-function Label({ agent, holder, act, idle, onTake, onGiveBack, onStop, onUndo }: Parameters<typeof AgentHold>[0] & { holder: Holder }) {
+function Label({
+  agent,
+  holder,
+  act,
+  idle,
+  onTake,
+  onGiveBack,
+  onStop,
+  onUndo,
+  stopWord,
+}: Parameters<typeof AgentHold>[0] & { holder: Holder }) {
   const name = useNameOf()(agent);
   const warn = holder.kind === 'password' || holder.kind === 'login';
   const takable = holder.kind === 'agent' || holder.kind === 'person' || holder.kind === 'device';
@@ -137,9 +151,14 @@ function Label({ agent, holder, act, idle, onTake, onGiveBack, onStop, onUndo }:
           type="button"
           aria-label={`Stop ${name}`}
           onClick={onStop}
-          className="grid size-5 place-items-center rounded-full text-muted hover:bg-hover hover:text-fg"
+          className={
+            stopWord
+              ? 'flex h-5 items-center gap-1 rounded-full px-1.5 text-fg hover:bg-hover'
+              : 'grid size-5 place-items-center rounded-full text-muted hover:bg-hover hover:text-fg'
+          }
         >
-          <X size={12} aria-hidden />
+          {stopWord ? <Square size={10} fill="currentColor" aria-hidden /> : <X size={12} aria-hidden />}
+          {stopWord && 'Stop'}
         </button>
       )}
       {holder.kind === 'you' && onGiveBack && (

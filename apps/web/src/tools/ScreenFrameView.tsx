@@ -41,7 +41,7 @@ export function ScreenFrameView({
   locked?: boolean;
   /** Watch only (the chat's enlarged view): a press or key neither takes it nor goes in. */
   watchOnly?: boolean;
-  /** Who uses it (AgentHold), over the whole view. */
+  /** Who uses it (AgentHold), over the picture's own area, not the empty pane around it. */
   hold?: ReactNode;
 }) {
   const box = useRef<HTMLDivElement>(null);
@@ -182,7 +182,16 @@ export function ScreenFrameView({
         )}
         {frame && !holds && <ScreenMarks action={watched.action} fit={fit} />}
       </div>
-      {hold}
+      {hold && frame && (
+        <div className="pointer-events-none absolute inset-0 overflow-hidden">
+          <div
+            className="absolute"
+            style={{ left: fit.left, top: fit.top, width: frame.width * fit.scale, height: frame.height * fit.scale }}
+          >
+            {hold}
+          </div>
+        </div>
+      )}
       {frame && zoom.view.z > 1 && (
         <button
           type="button"
