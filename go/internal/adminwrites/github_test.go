@@ -75,6 +75,9 @@ func TestGitHubConnectKeepsNoCodeInItsRecord(t *testing.T) {
 	if res["device_code"] != "ABCD-1234" || res["url"] != "https://github.com/login/device" {
 		t.Fatalf("the reply: %v", res)
 	}
+	if act, _ := res["action"].(map[string]any); act["kind"] != "github" || act["state"] != "running" || act["id"] == nil {
+		t.Fatalf("the result names the started action: %v", res["action"])
+	}
 	var kept string
 	if err := r.e.DB.QueryRow("SELECT reply FROM rpc_replies WHERE request_id = 'g1'").Scan(&kept); err != nil || strings.Contains(kept, "ABCD") ||
 		strings.Contains(kept, "github.com/login") {

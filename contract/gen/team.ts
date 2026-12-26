@@ -524,6 +524,8 @@ export interface TeamMethods {
   machine?: string;
   request_id: RequestId;
 }; result: Accepted & {
+    /** The action this call began (kind github, state running, cancellable), as last_action lists it: its id is what action.cancel takes, so a client can cancel at once, before any list holds last_action. Absent when the action could not be recorded; login_id still names the login. */
+    action?: LastAction;
     login_id: string;
     state: "waiting";
     /** GitHub's device page, which the person opens and types device_code at. */

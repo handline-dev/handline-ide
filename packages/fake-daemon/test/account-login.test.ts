@@ -6,7 +6,7 @@ import { GOOD_LOGIN_CODE } from '#src/accounts.ts';
 import { DEVICE_CODE, loginAction } from '#src/login-page.ts';
 import { RUNNER_NODE } from '#src/usage.ts';
 
-type Login = { login_id: string; state: string; url: string };
+type Login = { login_id: string; state: string; url: string; action: { id: number; kind: string; state: string } };
 
 test('a login answers its id and URL, the code ends it done and the account is logged in', async () => {
   const { client, daemon } = setup();
@@ -16,6 +16,7 @@ test('a login answers its id and URL, the code ends it done and the account is l
   await client.subscribe(['accounts']);
   const r = (await client.call('account.login', { account: 'gamma', request_id: 'l1' })) as unknown as Login;
   assert.equal(r.state, 'waiting');
+  assert.deepEqual([r.action.kind, r.action.state], ['login', 'running']);
   assert.match(r.url, /^https:/);
   assert.equal(
     ((await client.call('accounts.list', {})).accounts as { name: string; login: { state: string } | null }[]).find(

@@ -11,8 +11,13 @@ test('github.connect waits, then connects the caller and says people.changed at 
   const told: string[] = [];
   const g = new FakeGithub({ emit: (_t, type) => void told.push(type), admin });
   g.loginMs = 5;
-  const started = g.call('github.connect', {}, by) as { login_id: string; device_code: string };
+  const started = g.call('github.connect', {}, by) as {
+    login_id: string;
+    device_code: string;
+    action: { id: number; kind: string; state: string };
+  };
   assert.ok(started.device_code);
+  assert.deepEqual([started.action.kind, started.action.state], ['github', 'running']);
   assert.throws(() => g.call('github.connect', {}, by), { code: 'refused' });
   await new Promise((r) => setTimeout(r, 20));
   const { last_action: last, ...listed } = g.call('github.list', {}, by) as { last_action: { kind: string; state: string; said: string } };

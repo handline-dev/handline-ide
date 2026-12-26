@@ -44,6 +44,10 @@ func TestAccountLoginAnswersTheURLAndKeepsItOutOfTheRecord(t *testing.T) {
 	if res["url"] != loginURL || res["state"] != "waiting" || id == "" || res["browser_opened"] != true {
 		t.Fatalf("%v", res)
 	}
+	act, _ := res["action"].(map[string]any)
+	if act["kind"] != "login" || act["state"] != "running" || act["cancellable"] != true || act["id"] == nil {
+		t.Fatalf("the result names the started action: %v", res["action"])
+	}
 	var kept string
 	if err := r.e.DB.QueryRow("SELECT result_json FROM write_effects WHERE request_id = 'l1'").Scan(&kept); err != nil || strings.Contains(kept, "claude.example") {
 		t.Fatalf("the request record keeps the URL: %q (%v)", kept, err)
@@ -52,7 +56,7 @@ func TestAccountLoginAnswersTheURLAndKeepsItOutOfTheRecord(t *testing.T) {
 		t.Fatalf("the kept reply holds the URL: %q (%v)", kept, err)
 	}
 	again := r.result(r.one("account.login", `{"account":"main","request_id":"l1"}`))
-	if again["replayed"] != true || again["login_id"] != id || again["url"] != loginURL {
+	if again["replayed"] != true || again["login_id"] != id || again["url"] != loginURL || fmt.Sprint(again["action"].(map[string]any)["id"]) != fmt.Sprint(act["id"]) {
 		t.Fatalf("a retry gets the same login and, while it waits, its URL: %v", again)
 	}
 	if r.code(r.one("account.login", `{"account":"main","request_id":"l2"}`)) != "refused" {

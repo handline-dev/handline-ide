@@ -122,7 +122,9 @@ export class FakeGithub implements ActionSource {
       if (this.host.admin.githubConnected(machine, caller)) this.host.emit('nodes', 'nodes.changed');
     };
     setTimeout(end, this.loginMs).unref();
-    return ok('Login started.', { login_id, state: 'waiting', url: 'https://github.com/login/device', device_code: DEVICE_CODE });
+    const started = this.logins.get(caller)!;
+    const action = connectionOf(started, this.timesOf(started));
+    return ok('Login started.', { login_id, state: 'waiting', url: 'https://github.com/login/device', device_code: DEVICE_CODE, action });
   }
 
   private move(caller: string, l: Login): void {

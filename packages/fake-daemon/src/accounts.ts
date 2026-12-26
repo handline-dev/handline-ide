@@ -329,7 +329,7 @@ export class FakeAccounts {
       setTimeout(end, this.deviceLoginMs).unref();
     }
     const page = loginPage({ vendor: r.vendor, login_id, remote: machine !== undefined });
-    return accepted('Login started.', { login_id, state: 'waiting', ...page });
+    return accepted('Login started.', { login_id, state: 'waiting', ...page, action: r.last_action });
   }
 
   private setLogin({

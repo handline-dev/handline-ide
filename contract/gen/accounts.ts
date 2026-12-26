@@ -490,6 +490,8 @@ export interface AccountsMethods {
   machine?: string;
   request_id: RequestId;
 }; result: Accepted & {
+    /** The action this call began (kind login, state running, cancellable), as last_action lists it: its id is what action.cancel takes, so a client can cancel at once, before any list holds last_action. Absent when the action could not be recorded; login_id still names the login. */
+    action?: LastAction;
     login_id: string;
     state: "waiting";
     /** Claude: the authorize URL the CLI printed; the person opens it and brings the code back with account.login_code. Codex: the device page; the person opens it and types device_code there, and nothing comes back. */

@@ -65,12 +65,17 @@ func (e *Env) githubConnect(c *rpc.Conn, p map[string]any) (any, error) {
 	if beginErr == nil && created {
 		_ = actions.SetFacts(e.DB, began.ID, map[string]any{"machine": node, "login_id": l.ID})
 	}
-	return wrote(c, "GitHub login started", map[string]any{"login_id": l.ID, "state": l.State})
+	res := map[string]any{"login_id": l.ID, "state": l.State}
+	if beginErr == nil {
+		res["action"] = began.Listed()
+	}
+	return wrote(c, "GitHub login started", res)
 }
 
 // freshGitHubLogin adds to github.connect's reply, once it is kept, the login's state as it is now and, while it waits, its page and
 // code: the kept reply never holds them.
 func (e *Env) freshGitHubLogin(_ *rpc.Conn, reply map[string]any) error {
+	e.freshAction(reply)
 	id, _ := reply["login_id"].(string)
 	if l, ok := e.GitHub.ByID(id); ok {
 		reply["state"] = l.State
@@ -179,4 +184,21 @@ func (e *Env) githubList(c *rpc.Conn, _ map[string]any) (any, error) {
 		res["last_action"] = last.Listed()
 	}
 	return res, nil
+}
+
+// freshAction replaces the action a kept reply holds with the row as it stands now, so a retry never reads a login as running that ended.
+func (e *Env) freshAction(reply map[string]any) {
+	started, _ := reply["action"].(map[string]any)
+	var id int64
+	switch v := started["id"].(type) { // a kept reply comes back from JSON as a float
+	case int64:
+		id = v
+	case float64:
+		id = int64(v)
+	default:
+		return
+	}
+	if row, err := actions.Get(e.DB, id); err == nil {
+		reply["action"] = row.Listed()
+	}
 }

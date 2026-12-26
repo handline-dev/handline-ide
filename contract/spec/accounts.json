@@ -2108,6 +2108,10 @@
       {
        "type": "object",
        "properties": {
+        "action": {
+         "$ref": "#/components/schemas/LastAction",
+         "description": "The action this call began (kind login, state running, cancellable), as last_action lists it: its id is what action.cancel takes, so a client can cancel at once, before any list holds last_action. Absent when the action could not be recorded; login_id still names the login."
+        },
         "login_id": {
          "type": "string"
         },

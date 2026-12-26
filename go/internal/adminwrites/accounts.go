@@ -292,12 +292,17 @@ func (e *Env) accountLogin(c *rpc.Conn, p map[string]any) (any, error) {
 	if beginErr == nil && created {
 		_ = actions.SetFacts(e.DB, began.ID, map[string]any{"machine": node, "login_id": l.ID})
 	}
-	return wrote(c, "login started on "+e.accountLabel(acct), map[string]any{"login_id": l.ID, "state": l.State})
+	res := map[string]any{"login_id": l.ID, "state": l.State}
+	if beginErr == nil {
+		res["action"] = began.Listed()
+	}
+	return wrote(c, "login started on "+e.accountLabel(acct), res)
 }
 
 // freshLogin adds to account.login's reply, once it is kept, the login's state as it is now and, while it waits, its URL (and device
 // code): the kept reply never holds them.
 func (e *Env) freshLogin(_ *rpc.Conn, reply map[string]any) error {
+	e.freshAction(reply)
 	id, _ := reply["login_id"].(string)
 	if l, ok := e.Logins.ByID(id); ok {
 		reply["state"] = l.State
