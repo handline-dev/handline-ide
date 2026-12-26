@@ -64,7 +64,8 @@ export function ProposalView({ id }: { id: number }) {
                   <ByComment p={p} />
                 </span>
               ) : (
-                end && <Ended icon={END_ICON[end.mark] ?? Minus} said={end.word} at={p.settled} />
+                // A secret ask says its result once, beside its own buttons.
+                end && p.kind !== 'secret' && <Ended icon={END_ICON[end.mark] ?? Minus} said={end.word} at={p.settled} />
               )
             }
           />

@@ -405,6 +405,8 @@ export const patches: Record<string, Patch> = {
   // A held change that ended meanwhile: trying again cannot help.
   'proposal.apply_now': { asks: isSettled },
   'proposal.withdraw': { asks: isSettled },
+  // A secret ask or a new Mac's ask that was answered elsewhere: its card says how, in place of its buttons.
+  'proposal.secret_save': { asks: isSettled },
   // A device ask answered on another device first: the screen says the result.
   'device.ask_decide': { asks: isSettled },
   // A decide on a proposal that changed or settled meanwhile: the refusal carries the proposal as it is now, and the card shows that.

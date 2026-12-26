@@ -10,6 +10,8 @@ export type Settled = {
   same: boolean;
   /** How it ended as it holds now (approved, rejected, removed, ended...). */
   outcome: string;
+  /** The device it was settled on ("iPhone"), when the daemon says. */
+  device: string | null;
   /** When this app heard it, an ISO time. */
   at: string;
 };
@@ -17,11 +19,12 @@ export type Settled = {
 /** What a settled refusal says, or null for any other error. */
 export function settledOf(e: unknown): Settled | null {
   if (!isSettled(e) || !(e instanceof RpcError)) return null;
-  const data = (e.data?.settled ?? {}) as { outcome?: unknown; same?: unknown };
+  const data = (e.data?.settled ?? {}) as { outcome?: unknown; same?: unknown; device?: unknown };
   return {
     reason: e.reason ?? e.message,
     same: data.same === true,
     outcome: typeof data.outcome === 'string' ? data.outcome : '',
+    device: typeof data.device === 'string' && data.device ? data.device : null,
     at: new Date().toISOString(),
   };
 }

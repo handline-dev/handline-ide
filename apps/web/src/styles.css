@@ -682,3 +682,34 @@ body[data-layer='still'] .layer-drag {
 .town-fill [data-pane-body] {
   background: transparent;
 }
+
+/* The new-Mac window once approved: the check grows in, and Done's fill runs out over three seconds (held while the pointer is over the window). */
+@keyframes joined-grow {
+  from {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+}
+@keyframes joined-run-out {
+  from {
+    width: 100%;
+  }
+  to {
+    width: 0;
+  }
+}
+.joined-check {
+  animation: joined-grow 300ms ease-out;
+}
+.joined-countdown {
+  width: 100%;
+  animation: joined-run-out 3s linear forwards;
+}
+[role='dialog']:hover .joined-countdown {
+  animation-play-state: paused;
+}
+@media (prefers-reduced-motion: reduce) {
+  .joined-check {
+    animation: none;
+  }
+}

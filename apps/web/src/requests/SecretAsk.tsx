@@ -1,13 +1,24 @@
 // A secret ask's body, the same in the chat card and on Requests: one line per name, by what it asks (a field or "kept" with Replace to
 // add, the mode it moves between, or Delete), and Deny with Save, Delete when every line deletes, or Allow when nothing is added. A value stays in this card only until it is saved, then is dropped; it never reaches the agent.
-import { classify, secretOpen, secretValuesToSave, sentence, useProposalAnswer, useWrite } from '@handline/app-data';
+import {
+  classify,
+  secretOpen,
+  secretValuesToSave,
+  sentence,
+  settledOf,
+  useProposalAnswer,
+  useWrite,
+  type Settled,
+} from '@handline/app-data';
 import { secretVerb } from '@handline/app-core/requests';
 import { day } from '@handline/app-core/shared';
 import type { Proposal } from '@handline/client';
-import { ArrowRight, Check, Eye, EyeOff, Trash2 } from 'lucide-react';
+import { ArrowRight, Ban, Check, Eye, EyeOff, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { useLost } from '#src/connection/lost.ts';
 import { Button } from '#src/ui/Button.tsx';
+import { Ended } from '#src/ui/Ended.tsx';
+import { SettledEnded } from '#src/ui/SettledEnded.tsx';
 import { SecretValue } from '#src/ui/SecretValue.tsx';
 import { toast } from '#src/ui/toast.tsx';
 
@@ -19,6 +30,10 @@ export function SecretAsk({ p, ask, answerable }: { p: Proposal; ask: Ask; answe
   const [files, setFiles] = useState<Record<string, string | undefined>>({});
   const [replacing, setReplacing] = useState<Set<string>>(() => new Set());
   const save = useWrite('proposal.secret_save');
+  // Answered elsewhere before this press: the daemon's sentence takes the buttons' place; what was typed stays where it was.
+  const [elsewhere, setElsewhere] = useState<Settled | null>(null);
+  // Answered by this press: what it did, in the buttons' place.
+  const [done, setDone] = useState<{ word: string; icon: typeof Check; at: string } | null>(null);
   const { asked, answer } = useProposalAnswer(p.id);
   const lost = useLost();
   const open = (n: Name) => secretOpen(n, replacing);
@@ -26,6 +41,11 @@ export function SecretAsk({ p, ask, answerable }: { p: Proposal; ask: Ask; answe
   const deletes = secretVerb(ask) === 'delete';
   const adds = ask.names.some((n) => n.op === 'add');
   const busy = save.isPending || !!asked;
+  const words = { approved: deletes ? 'Deleted' : adds ? 'Saved' : 'Allowed' };
+  // How it stands when decided on another device or earlier: the proposal itself says.
+  const listed: Settled | null =
+    p.state === 'open' || !p.settled ? null : { reason: '', same: true, outcome: p.state, device: null, at: p.settled };
+  const ended = !!elsewhere || !!done || !!listed; // what was typed goes with the buttons
   const put = (name: string, value: string, file?: string) => {
     setValues((v) => ({ ...v, [name]: value }));
     setFiles((f) => ({ ...f, [name]: file }));
@@ -37,11 +57,27 @@ export function SecretAsk({ p, ask, answerable }: { p: Proposal; ask: Ask; answe
   const send = () =>
     save.mutate(
       { proposal: p.id, subject: p.subject, values: secretValuesToSave(ask.names, values, replacing) },
-      { onSuccess: clear, onError: (e) => toast(`Did not save: ${sentence(classify(e))}`, { tone: 'warning' }) },
+      {
+        onSuccess: () => {
+          clear();
+          setDone({ word: deletes ? 'Deleted' : 'Saved', icon: deletes ? Trash2 : Check, at: new Date().toISOString() });
+        },
+        onError: (e) => {
+          const settled = settledOf(e);
+          if (settled) setElsewhere(settled);
+          else toast(`Did not save: ${sentence(classify(e))}`, { tone: 'warning' });
+        },
+      },
     );
   const decide = async (verdict: 'approve' | 'reject') => {
     const r = await answer(verdict);
     if (r.end === 'refused' && r.said) toast(`Did not answer: ${r.said}`, { tone: 'warning' });
+    if (r.end === 'taken')
+      setDone(
+        verdict === 'approve'
+          ? { word: 'Allowed', icon: Check, at: new Date().toISOString() }
+          : { word: 'Denied', icon: Ban, at: new Date().toISOString() },
+      );
   };
   return (
     <div className="flex flex-col">
@@ -53,7 +89,7 @@ export function SecretAsk({ p, ask, answerable }: { p: Proposal; ask: Ask; answe
               <Change n={n} />
             ) : !answerable ? (
               n.kept_at && <span className="text-muted">kept · {day(n.kept_at)}</span>
-            ) : open(n) ? (
+            ) : ended ? null : open(n) ? (
               <SecretValue
                 name={n.name}
                 input={{ value: values[n.name] ?? '', file: files[n.name] }}
@@ -69,7 +105,16 @@ export function SecretAsk({ p, ask, answerable }: { p: Proposal; ask: Ask; answe
           </div>
         ))}
       </div>
-      {answerable && (
+      {ended && (
+        <div className="flex justify-end pt-3">
+          {done ? (
+            <Ended icon={done.icon} said={done.word} at={done.at} />
+          ) : (
+            (elsewhere ?? listed) && <SettledEnded settled={(elsewhere ?? listed)!} words={words} />
+          )}
+        </div>
+      )}
+      {answerable && !ended && (
         <div className="flex justify-end gap-2 pt-3 max-sm:*:flex-1">
           <Button disabled={lost || busy} busy={asked === 'reject'} onClick={() => void decide('reject')}>
             Deny
