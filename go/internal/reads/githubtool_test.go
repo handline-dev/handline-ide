@@ -1,7 +1,9 @@
 package reads
 
 import (
+	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -25,7 +27,16 @@ func ghRows(e *Env) []MissingTool {
 // gh is reported missing only while a workspace folder has a GitHub remote and no gh is on PATH.
 func TestGitHubToolIsMissingOnlyWhereAGitHubRemoteNeedsIt(t *testing.T) {
 	bin := t.TempDir()
-	t.Setenv("PATH", bin+":/usr/bin:/bin")
+	// Only git is reachable besides bin: a runner may ship gh in /usr/bin.
+	gitPath, err := exec.LookPath("git")
+	if err != nil {
+		t.Fatal(err)
+	}
+	gitDir := t.TempDir()
+	if err := os.Symlink(gitPath, filepath.Join(gitDir, "git")); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+":"+gitDir)
 	e := testEnv(t)
 	if got := ghRows(e); got != nil {
 		t.Fatalf("no workspace: %v", got)
