@@ -7,6 +7,7 @@ import { useRequests } from '@handline/app-data';
 import { Agents } from '#src/chat/Agents.tsx';
 import { OrderMenu } from '#src/chat/OrderMenu.tsx';
 import { Requests } from '#src/requests/Requests.tsx';
+import { RequestsControls } from '#src/requests/RequestsBar.tsx';
 import { Me } from '#src/shell/Me.tsx';
 import { TownTab } from '#src/town/TownTab.tsx';
 import { useTheme } from '#src/ui/theme.ts';
@@ -26,7 +27,7 @@ function Bar({ menu: Menu }: { menu: ComponentType }) {
 }
 
 /** A tab's own stack, for iOS's large title. */
-function root(title: string, component: ComponentType, { menu }: { menu?: ComponentType } = {}) {
+function root(title: string, component: ComponentType, { menu, opaque }: { menu?: ComponentType; opaque?: boolean } = {}) {
   return function Root() {
     const theme = useTheme();
     const options: NativeStackNavigationOptions = {
@@ -37,6 +38,8 @@ function root(title: string, component: ComponentType, { menu }: { menu?: Compon
       headerRightBackgroundVisible: false,
       headerLargeTitleStyle: { color: theme.ink },
       headerTitleStyle: { color: theme.ink },
+      // Nothing scrolled under the bar reads through it.
+      ...(opaque ? { headerBlurEffect: 'none' as const, headerStyle: { backgroundColor: theme.bg }, headerLargeTitleEnabled: false } : {}),
     };
     return (
       <Stack.Navigator screenOptions={{ contentStyle: { backgroundColor: theme.bg } }}>
@@ -60,7 +63,7 @@ function InboxIcon({ color, count }: { color: ColorValue; count: number }) {
   );
 }
 
-const RequestsTab = root('Requests', Requests);
+const RequestsTab = root('Requests', Requests, { opaque: true, menu: RequestsControls });
 const ChatTab = root('Chat', Agents, { menu: OrderMenu });
 function TownRoot() {
   const theme = useTheme();
