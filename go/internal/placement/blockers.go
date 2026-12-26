@@ -8,6 +8,8 @@ import (
 	"github.com/handline/handline/go/data/db"
 	teams "github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/internal/nodes"
+	"github.com/handline/handline/go/internal/status"
+	"github.com/handline/handline/go/scheduler/loadgate"
 )
 
 // Blocker is one reason agents cannot start on a machine, beyond its switch and its link, which its row says itself: Kind is what the app
@@ -48,12 +50,16 @@ func (p *Placer) Blockers(node string, team []string) []Blocker {
 	}
 	rows := &blockers{list: []Blocker{}}
 	open := p.withSession()
+	var held map[string]bool // by agent, whose start the CPU limit holds now
 	p.mu.Lock()
 	full := ""
 	if p.Reg.State(node).Up {
 		full = p.full(node)
 	}
 	p.mu.Unlock()
+	if full != "" {
+		held = p.loadHeld()
+	}
 	lacking := func(n need) nodes.Why { return p.lacking(node, n, b, heard) }
 	var needs []need
 	whys := map[string]nodes.Why{} // of the agents read so far, by key
@@ -78,7 +84,12 @@ func (p *Placer) Blockers(node string, team []string) []Blocker {
 		case moving != "" && n.workspace != "":
 			rows.add(nodes.Why{Kind: BlockMoving, Text: moving}, n.agent)
 		case full != "":
-			rows.add(nodes.Why{Kind: BlockLoad, Text: full}, n.agent)
+			// The limit passes by itself and holds only a start that was asked: an idle agent is on the row only once its start is held,
+			// the set the status bar counts, but the row stays to say that new sessions wait.
+			row := rows.row(nodes.Why{Kind: BlockLoad, Text: full})
+			if held[n.agent] {
+				row.Agents = append(row.Agents, n.agent)
+			}
 		}
 	}
 	p.markAll(rows, node, needs, whys, lacking)
@@ -87,6 +98,21 @@ func (p *Placer) Blockers(node string, team []string) []Blocker {
 	}
 	slices.SortStableFunc(rows.list, func(a, b Blocker) int { return cmp.Compare(a.order(), b.order()) })
 	return rows.list
+}
+
+// loadHeld is the agents whose start the CPU limit holds now, by key: those whose served status says so, which the status bar counts.
+func (p *Placer) loadHeld() map[string]bool {
+	out := map[string]bool{}
+	statuses, err := teams.AgentStatuses(p.DB)
+	if err != nil {
+		p.log("placement: which agents the CPU limit holds could not be read: %v", err)
+	}
+	for agent, st := range statuses {
+		if st.Reason == status.Load && loadgate.IsBusy(st.Text) {
+			out[agent] = true
+		}
+	}
+	return out
 }
 
 // holdsWorkspace is whether a workspace is on node, a member; one whose workspaces cannot be read counts as holding one.

@@ -1,6 +1,7 @@
 package placement
 
 import (
+	"encoding/json"
 	"reflect"
 	"testing"
 	"time"
@@ -8,7 +9,9 @@ import (
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/internal/nodes"
 	"github.com/handline/handline/go/internal/runner"
+	"github.com/handline/handline/go/internal/status"
 	"github.com/handline/handline/go/kit/storetest"
+	"github.com/handline/handline/go/scheduler/loadgate"
 )
 
 // mixed is bob of shop, and codie of plans, a Codex agent; bob's account is the Claude one, codie's the Codex one, each starting where a
@@ -143,7 +146,13 @@ func TestBlockersSayVersionAccountLoadMoveAndPush(t *testing.T) {
 	working(t, p, "m0")
 	p.Hold("w2", "plans is moving to MacBook Air")
 	storetest.Exec(t, p.DB, "UPDATE agents SET vendor = 'claude'")
-	blocks(t, "the master's own, at its CPU limit with plans moving", p.Blockers("m0", all),
+	blocks(t, "at its CPU limit, no start held: the row says new sessions wait and lists none", p.Blockers("m0", all),
+		Blocker{Kind: BlockLoad, Text: "At its CPU limit", Agents: []string{}},
+		Blocker{Kind: BlockMoving, Text: "plans is moving to MacBook Air", Agents: []string{"a2"}})
+	heldView, _ := json.Marshal(map[string]any{"status": map[string]string{"reason": status.Load, "text": loadgate.Busy("m0 is at its CPU limit")}})
+	storetest.Exec(t, p.DB, "INSERT INTO agent_view(agent, view, updated) VALUES('a1', ?, 1)", string(heldView))
+	storetest.Exec(t, p.DB, "INSERT INTO agent_view(agent, view, updated) VALUES('a3', '{\"status\":{\"reason\":\"idle\",\"text\":\"\"}}', 1)")
+	blocks(t, "the one start the limit holds is listed", p.Blockers("m0", all),
 		Blocker{Kind: BlockLoad, Text: "At its CPU limit", Agents: []string{"a1"}},
 		Blocker{Kind: BlockMoving, Text: "plans is moving to MacBook Air", Agents: []string{"a2"}})
 }

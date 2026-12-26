@@ -2,6 +2,7 @@ package team
 
 import (
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 
@@ -106,4 +107,27 @@ func NodeIDs(q db.Q) ([]string, error) {
 	return db.Collect[string](q.Query("SELECT id FROM nodes ORDER BY id"))(func(rs *sql.Rows) (id string, err error) {
 		return id, rs.Scan(&id)
 	})
+}
+
+// AgentStatus is the status text a stored agent view serves, with the reason it carries.
+type AgentStatus struct{ Reason, Text string }
+
+// AgentStatuses is the served status of each agent that has a stored view, by agent key.
+func AgentStatuses(q db.Q) (map[string]AgentStatus, error) {
+	out := map[string]AgentStatus{}
+	rows, err := q.Query("SELECT agent, view FROM agent_view")
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var agent, view string
+		var v struct {
+			Status AgentStatus `json:"status"`
+		}
+		if rows.Scan(&agent, &view) == nil && json.Unmarshal([]byte(view), &v) == nil {
+			out[agent] = v.Status
+		}
+	}
+	return out, rows.Err()
 }

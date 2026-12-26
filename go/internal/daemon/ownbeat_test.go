@@ -118,10 +118,10 @@ func TestTheMastersBlockersChangingTellNodesChangedOnce(t *testing.T) {
 		}
 	}
 	burn(90)
-	if got := read(); got != "load a1" {
+	if got := read(); got != "load " {
 		t.Fatalf("at its CPU limit: %q", got)
 	}
-	tells("nothing since the read", 0, "load a1")
+	tells("nothing since the read", 0, "load ")
 	burn(10)
 	tells("back under its CPU limit", 1, "")
 	paused.Store(true)

@@ -158,7 +158,7 @@ export const DEVICE_SEEDS: Record<string, Seed> = {
             detail: 'git@github.com: Permission denied (publickey).',
             connect_github: OWNER,
           },
-          { kind: 'load', text: 'At its CPU limit', agents: site.slice(5) },
+          { kind: 'load', text: 'At its CPU limit', agents: site.slice(5, 6) },
         ],
       },
     });
