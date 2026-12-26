@@ -5,6 +5,7 @@ import { badRequest, Failure, invalidParams, refused, settled } from '#src/error
 import { Later, viewerOf } from '#src/conn.ts';
 import type { Call } from '#src/handlers.ts';
 import type { Host } from '#src/script.ts';
+import { AskedCalls } from '#src/asked-calls.ts';
 import { newSession, view, type Session } from '#src/session.ts';
 import { identOf, OWNER, PEOPLE } from '#src/names.ts';
 import { proposalNotice } from '#src/notices.ts';
@@ -36,6 +37,8 @@ export class FakeProposals {
   readonly proposals: Proposal[] = [];
   /** Approving a proposal in this set fails to apply: it stays open with this error and the call is refused with it. */
   readonly failApply = new Map<number, string>();
+  /** The calls agents asked for, made as the owner's when approved. */
+  readonly asked = new AskedCalls(this);
   private host: Host;
   private shells: Map<string, Session>;
   private rulesText = new Map<string, string>();
@@ -365,7 +368,7 @@ export const PROPOSAL_HANDLERS: Record<string, (h: Call) => unknown> = {
       book.settle({ p: prop, state: 'rejected', error: null, note, images: p.images as string[] | undefined });
       book.endRunTurn(prop);
     } else {
-      const why = book.apply(prop, hangPlace, grant);
+      const why = book.apply(prop, hangPlace, grant) ?? book.asked.apply(prop, h.actor);
       if (why !== null) {
         // As the daemon: nothing changed, so the proposal is open again with the sentence, and the call is refused with it.
         book.notApplied(prop, why);

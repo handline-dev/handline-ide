@@ -54,7 +54,8 @@ export interface CoreHost {
   readonly served: { lists(name: string): boolean }[];
 }
 
-export const mayCall = (role: Role, lowest: Role): boolean => ROLE_ORDER.indexOf(role) >= ROLE_ORDER.indexOf(lowest);
+export const mayCall = (role: Role, lowest: Role, asked?: string): boolean =>
+  ROLE_ORDER.indexOf(role) >= ROLE_ORDER.indexOf(lowest) || (role === 'agent' && asked === 'agent.move');
 
 export function hello(d: CoreHost, c: Conn, p: Record<string, unknown>): unknown {
   if (typeof p.client !== 'string') throw badRequest('hello needs client', 'client');

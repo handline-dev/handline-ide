@@ -10,6 +10,7 @@ import { answerLabel } from '#src/scriptcore.ts';
 import { replyOf, runParams, startRun, stopRun } from '#src/runs.ts';
 import { windowRun } from '#src/runwindows.ts';
 import { PROPOSAL_HANDLERS, teamOf } from '#src/proposals.ts';
+import { agentMove } from '#src/move-ask.ts';
 import { SECRET_ASK_HANDLERS } from '#src/secret-asks.ts';
 import { STRIP_HANDLERS } from '#src/strip.ts';
 import {
@@ -97,21 +98,7 @@ const BASE: Record<string, (h: Call) => unknown> = {
     const { actor, script, agent } = h;
     return script.stopSession(agent(), 'close', actor);
   },
-  'agent.move': (h) => {
-    const { p, actor, script, agent } = h;
-    const s = agent();
-    if (typeof p.account !== 'string' || !p.account) throw badRequest('account names an account', 'account');
-    // As the daemon: a move asked mid-turn is kept and runs when the turn ends.
-    if (s.state === 'running') {
-      const model = typeof p.model === 'string' ? { model: p.model.trim() } : {};
-      s.fx.view = { ...s.fx.view, pending_move: { to: p.account, ...model, since: new Date().toISOString(), phase: 'scheduled' } };
-      script.setState(s, s.state, actor);
-      return script.accepted('Kept until the turn ends.');
-    }
-    s.fx.account = p.account;
-    script.setState(s, s.state, actor);
-    return script.accepted('Moved.');
-  },
+  'agent.move': agentMove,
   'agent.move_cancel': (h) => {
     const { actor, script, agent } = h;
     const s = agent();

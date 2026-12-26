@@ -371,7 +371,8 @@ export class FakeDaemon {
     if (method === 'hello') return hello(this, c, p);
     if (!c.helloed && !mayCallBeforeHello(c, method)) throw badRequest('say hello first');
     if (!spec) throw new Failure('not_found', `unknown method ${method}`);
-    if (!mayCall(c.role, spec.role)) throw refused({ gate: 'role', reason: `the ${c.role} role may not call ${method}` });
+    // As the daemon: an agent's call of a write with x-asks is not refused by role, it is kept for the owner.
+    if (!mayCall(c.role, spec.role, method)) throw refused({ gate: 'role', reason: `the ${c.role} role may not call ${method}` });
     refuseMember(c.role, method);
     if (spec.write && typeof p.request_id !== 'string') throw badRequest(`${method} needs a request_id`, 'request_id');
     if (!this.served.every((m) => m.lists(method)))
