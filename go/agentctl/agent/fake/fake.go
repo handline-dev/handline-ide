@@ -57,6 +57,13 @@ func (Agent) CredentialModified(string) *float64              { return nil }
 func (Agent) IsResume([]string) bool                          { return false }
 func (Agent) ResumeArgv(session string) []string              { return []string{"--resume", session} }
 func (Agent) ResumeFile(string, string) string                { return "" }
+// Limits is the fake account's own figures, written as it goes: a fresh window nothing of which is used. It makes the vendor metered, so
+// an account of it takes any agent and a person's seat gets one.
+func (Agent) Limits(string) (agent.Limits, bool) {
+	now := time.Now()
+	return agent.Limits{At: now.Unix(), Windows: []agent.LimitWindow{{Minutes: 300, Reset: now.Add(5 * time.Hour).Unix()}}}, true
+}
+
 func (Agent) Binary() string                                  { return "/bin/sh" }
 func (Agent) Screen() term.Driver                             { return Screen{} }
 func (Agent) Hooks() agent.Hooks                              { return nil }

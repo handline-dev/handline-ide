@@ -3260,7 +3260,7 @@
      ]
     }
    },
-   "x-role": "owner",
+   "x-role": "member",
    "x-write": false,
    "x-since": 1,
    "errors": [
@@ -3320,7 +3320,7 @@
      "$ref": "#/components/schemas/Accepted"
     }
    },
-   "x-role": "owner",
+   "x-role": "member",
    "x-write": false,
    "x-since": 1,
    "errors": [
