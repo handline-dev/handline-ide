@@ -22,7 +22,7 @@ export function useAskPins(agent: string): readonly Waited[] {
 export function PinList({ pins }: { pins: readonly Waited[] }) {
   const more = pins.length - SHOWN;
   return (
-    <ul aria-label="Your turn" className="-mb-2 mt-3 flex flex-col divide-y divide-border rounded-xl border border-border">
+    <ul aria-label="Your turn" className="mt-3 flex flex-col divide-y divide-border rounded-xl border border-border">
       {pins.slice(0, SHOWN).map((t) => (
         <AskPin key={t.task} task={t.task} />
       ))}
