@@ -140,3 +140,16 @@ func TestPromoteWritesAHeldMessageNow(t *testing.T) {
 		t.Fatal("the fake registers its account facts")
 	}
 }
+
+func TestAShTurnRunsTheCommandInTheSessionAndGoesBackToIdle(t *testing.T) {
+	r := newRig(t, "")
+	r.waitFor(r.idle, "the fake starts at the prompt")
+	if _, err := r.port().Send("f.one", "op1", "sh echo hi; exit 3", delivery.Now); err != nil {
+		t.Fatal(err)
+	}
+	r.waitFor(func(tail []string) bool { return strings.Contains(strings.Join(tail, "\n"), "fake reply: sh echo hi") && r.idle(tail) }, "the sh turn ends at the prompt")
+	out := strings.Join(r.screen(), "\n")
+	if !strings.Contains(out, "\nhi\nfake exit: 3\n") {
+		t.Fatalf("the output and exit code sit between the working and reply lines: %q", out)
+	}
+}

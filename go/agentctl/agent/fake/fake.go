@@ -3,6 +3,8 @@
 // Package fake is the agent CLI of the fakes build (vendor "fake"): a scripted sh session that does only what agent.Agent and agent.Port
 // ask, so the conformance run can play the fixtures that need an agent without Claude Code. A message is a turn: the screen says
 // "fake working: <text>" until the reply, then shows the prompt again. "work <n>" keeps the turn running n seconds.
+// "sh <command>" runs the command with sh in the session (its cwd and env, so hl acts as that agent) and the turn stays busy until
+// it ends; its output and "fake exit: <code>" are printed between the working and reply lines.
 package fake
 
 import (
@@ -29,7 +31,7 @@ const (
 // process, and the status idle or busy around a turn).
 const script = `d="${HANDLINE_FAKE_CONFIG_DIR:-.}/sessions"; mkdir -p "$d"
 rec() { printf '{"cwd":"%s","sessionId":"fake-%s","status":"%s","updatedAt":%s000}' "$PWD" "$$" "$1" "$(date +%s)" > "$d/$$.json.tmp" && mv "$d/$$.json.tmp" "$d/$$.json"; }
-turn() { rec busy; printf 'fake working: %s\n' "$1"; case "$1" in "work "*) sleep "${1#work }";; esac; printf 'fake reply: %s\n' "$1"; rec idle; }
+turn() { rec busy; printf 'fake working: %s\n' "$1"; case "$1" in "work "*) sleep "${1#work }";; "sh "*) out=$(sh -c "${1#sh }" 2>&1 </dev/null); rc=$?; printf '%s\nfake exit: %s\n' "$out" "$rc";; esac; printf 'fake reply: %s\n' "$1"; rec idle; }
 rec idle
 [ -n "$1" ] && turn "$1"
 printf 'fake> '
