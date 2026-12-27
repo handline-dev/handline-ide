@@ -28,7 +28,8 @@ test("task.changes serves a seeded task's two commits, the whole task's files an
     ],
   );
   assert.equal(all.commit, null);
-  assert.match(all.diff, /\+const source = bytes\(\);[\s\S]*\+export const keepScroll[\s\S]*scroll\.ts/);
+  assert.match(all.diff, /\+export const keepScroll[\s\S]*scroll\.ts/);
+  assert.equal(all.diff.split('diff --git a/apps/web/src/term/Pane.tsx').length, 2, 'a file of consecutive commits has one section');
   const bare = await s.client.call('task.changes', { task: 1688 });
   assert.deepEqual([bare.diff, bare.files.length], ['', 2]);
   const scroll = await s.client.call('task.changes', { task: 1688, files: files.slice(1) });

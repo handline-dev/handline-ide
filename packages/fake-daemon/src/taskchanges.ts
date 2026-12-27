@@ -27,7 +27,9 @@ export function changesOf(p: Record<string, unknown>, tasks: Tasks): Changes {
   const shown = want === undefined ? all : all.filter((c) => c.sha.startsWith(want));
   if (want !== undefined && shown.length !== 1)
     throw new Failure('not_found', `no commit ${want} of T${t.id}`, { what: 'commit', commit: want });
-  // Each file once, in path order, its counts summed and its parts in commit order.
+  // Each file once, in path order, its counts summed. As the live daemon does for commits that follow each other in one repo (the
+  // seeds are one chain), a file changed in several keeps one section, the last commit's; else its parts in commit order.
+  const chain = shown.every((c) => c.repo === shown[0].repo);
   const byPath = new Map<string, File & { diff: string; sections: Changes['sections'] }>();
   for (const c of shown)
     for (const f of c.files) {
@@ -37,7 +39,7 @@ export function changesOf(p: Record<string, unknown>, tasks: Tasks): Changes {
         Object.assign(have, {
           added: have.added + f.added,
           deleted: have.deleted + f.deleted,
-          diff: have.diff + f.diff,
+          diff: chain ? f.diff : have.diff + f.diff,
           sections: [...have.sections, section],
         });
       else {
