@@ -32,18 +32,17 @@ describe('the mark over a person', () => {
     expect(all.map((activity) => markOf({ activity, waits }, 'me'))).toEqual([null, null, 'you', 'held', 'error', 'waits']);
   });
 
-  it("is the viewer's turn only when a waited task is on them and not put off", () => {
+  it("is the viewer's turn only when a waited task is on them", () => {
     const mine = { task: 7, state: 'doing' as const, acting: 'me', for: 6 };
     expect(markOf({ activity: 'resting', waits: [mine] }, 'me')).toBe('you');
-    expect(markOf({ activity: 'resting', waits: [{ ...mine, later: '2026-01-01T13:20:00Z' }] }, 'me')).toBe('waits');
     expect(markOf({ activity: 'resting', waits: [mine] }, 'other')).toBe('waits');
   });
 });
 
 describe('the asks a person card names', () => {
-  it('are the waited tasks on the viewer, none put off, only while it asks them', () => {
+  it('are the waited tasks on the viewer only while it asks them', () => {
     const mine = { task: 7, state: 'waiting' as const, acting: 'me', for: 7 };
-    const tasks = [mine, { ...mine, task: 8, later: '2026-01-01T13:20:00Z' }, { ...mine, task: 9, acting: 'a2', state: 'doing' as const }];
+    const tasks = [mine, { ...mine, task: 9, acting: 'a2', state: 'doing' as const }];
     expect(asksOf({ activity: 'you' }, tasks, 'me').map((t) => t.task)).toEqual([7]);
     expect(asksOf({ activity: 'resting' }, tasks, 'me')).toEqual([]);
     expect(asksOf({ activity: 'you' }, null, 'me')).toEqual([]);

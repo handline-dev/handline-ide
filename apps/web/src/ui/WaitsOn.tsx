@@ -2,8 +2,8 @@
 // what it asks the viewer, a row per task with its ask.
 import { useAskLine } from '#src/ui/refs.tsx';
 import { useNameOf, useTasks } from '@handline/app-data';
-import { useMe, useNow } from '@handline/app-react';
-import { isPerson, isPersonKey, type LaterAt, laterWhen } from '@handline/app-core/shared';
+import { useMe } from '@handline/app-react';
+import { isPerson, isPersonKey } from '@handline/app-core/shared';
 import type { Task } from '@handline/client';
 import { Hourglass } from 'lucide-react';
 import { taskOf } from '#src/layout/kinds.tsx';
@@ -12,12 +12,6 @@ import { goToTurnOf } from '#src/tools/TaskTurn.ts';
 import { STATE } from '#src/ui/taskLook.tsx';
 import { Linked } from '#src/ui/Markdown.tsx';
 import { onViewer, type Shown, waitOrder, type Waited } from '#src/ui/waitWords.ts';
-
-/** "Later · Sun 20" for a task the viewer put off, as its own page says it; null while it is not. */
-function useLaterWord() {
-  const now = useNow();
-  return (t: Waited) => (t.later ? `Later · ${laterWhen(t.later as LaterAt, now)}` : null);
-}
 
 /** How many rows a hover card lists before "+N more". */
 const CARD_ROWS = 4;
@@ -58,21 +52,8 @@ export function useShownWaits(agent: string, tasks: readonly Waited[]): Shown[] 
 export function WaitsLine({ agent, tasks }: { agent: string; tasks: readonly Waited[] }) {
   const me = useMe();
   const nameOf = useNameOf();
-  const laterOf = useLaterWord();
   const [first, ...rest] = useShownWaits(agent, tasks);
   if (!first) return null;
-  const later = laterOf(first);
-  if (later)
-    return (
-      <span className="flex min-w-0 items-center text-xs text-muted">
-        <span className="shrink-0 whitespace-pre">{later} · </span>
-        <span className="shrink-0 whitespace-pre">
-          <Linked text={`T${first.task}`} />
-        </span>
-        {first.title && <span className="min-w-0 truncate">&nbsp;{first.title}</span>}
-        {rest.length > 0 && <span className="shrink-0 whitespace-pre"> · +{rest.length} more</span>}
-      </span>
-    );
   const mine = onViewer(first, me);
   const who = !mine && first.acting && first.acting !== agent ? nameOf(first.acting) : null;
   return (
@@ -98,10 +79,7 @@ export function WaitsRows({ agent, tasks }: { agent: string; tasks: readonly Wai
   const me = useMe();
   const nameOf = useNameOf();
   const shown = useShownWaits(agent, tasks);
-  const laterOf = useLaterWord();
   const whoOf = (t: Shown) => {
-    const later = laterOf(t);
-    if (later) return later;
     if (onViewer(t, me)) return <span className="text-warning-text">{t.state === 'draft' ? 'Draft' : 'Your turn'}</span>;
     return t.acting && t.acting !== agent ? nameOf(t.acting) : null;
   };
