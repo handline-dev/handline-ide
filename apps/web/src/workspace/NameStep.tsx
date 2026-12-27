@@ -1,13 +1,13 @@
 // The second step of New workspace: its name, offered from the tile, the folder or the repository, and where it works; Create makes it.
 import { useKept } from '@handline/app-react';
 import { useDirectory, useRead, useWrite } from '@handline/app-data';
-import { ArrowLeft, FolderOpen, Plus } from 'lucide-react';
+import { FolderOpen, Plus } from 'lucide-react';
 import { IconButton } from '#src/ui/IconButton.tsx';
 import { useEffect, useRef, useState, type ReactNode, type SubmitEvent } from 'react';
 import { asName, checkName, createParams, freeName, takenNames } from '#src/newTeam.ts';
 import { toast } from '#src/ui/toast.tsx';
 import { Button } from '#src/ui/Button.tsx';
-import { FailureCard } from '#src/ui/FailureCard.tsx';
+import { StepPart } from '#src/ui/StepModal.tsx';
 import { failureOf } from '#src/ui/toastFailed.ts';
 import { Field, Input } from '#src/ui/Field.tsx';
 import { useSelectWhen } from '#src/ui/guard.ts';
@@ -78,8 +78,7 @@ export function NameStep({ draft, onBack, onMade }: { draft: Draft; onBack: () =
   const busy = create.isPending || clone.isPending || !!creating.step;
   const box = useSelectWhen<HTMLInputElement>(true);
   const parent = useProjectsFolder();
-  const submit = (e: SubmitEvent<HTMLFormElement>) => {
-    e.preventDefault();
+  const submit = () => {
     if (busy || check.error) return;
     setOperation(null); // a failed create's words go; this one's answer shows
     const machine = draft.here ? (machines.here ?? undefined) : machines.at?.node?.id;
@@ -101,6 +100,10 @@ export function NameStep({ draft, onBack, onMade }: { draft: Draft; onBack: () =
         () => {},
       );
     else made(done ?? draft.folder ?? typedFolder ?? undefined);
+  };
+  const submitForm = (e: SubmitEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    submit();
   };
   // Another machine's folder is typed: the folder picker browses only this Mac.
   const changeFolder = async () => {
@@ -124,47 +127,52 @@ export function NameStep({ draft, onBack, onMade }: { draft: Draft; onBack: () =
         ? failureOf(clone.error)
         : null;
   return (
-    <form className="flex flex-col gap-4" onSubmit={submit}>
-      <Field label="Name" hint={said} error={error}>
-        <Input
-          autoFocus
-          ref={box}
-          value={typed}
-          disabled={busy}
-          onChange={(e) => type(e.target.value)}
-          aria-invalid={!!error || undefined}
-        />
-      </Field>
-      <div className="flex min-w-0 items-center gap-2 text-xs text-muted [&>svg]:size-4 [&>svg]:shrink-0">
-        {draft.icon}
-        <span className="min-w-0 truncate" title={draft.folder}>
-          {draft.folder ??
-            draft.url ??
-            typedFolder ??
-            (away ? `~/Handline/${check.name || '…'}` : parent.folder && `${tilde(parent.folder)}/${check.name || '…'}`)}
-        </span>
-        {!draft.folder && !draft.url && (
-          <IconButton label="Change folder" disabled={busy || (!away && !parent.folder)} onClick={() => void changeFolder()}>
-            <FolderOpen size={14} />
-          </IconButton>
-        )}
-        <span className="flex-1" />
-        {draft.here ? (
-          machines.rows.length > 1 && <span className="shrink-0">This Mac</span>
-        ) : (
-          <MachinePick machines={machines} disabled={busy} pick={pick} />
-        )}
-      </div>
-      {failure && <FailureCard failure={failure} />}
-      <div className="flex items-center gap-2">
-        <Button icon={<ArrowLeft />} disabled={busy} onClick={onBack}>
-          Back
-        </Button>
-        <span className="flex-1 truncate text-right text-xs text-muted">{creating.step}</span>
-        <Button type="submit" variant="primary" icon={<Plus />} busy={busy} disabled={!!check.error}>
-          Create
-        </Button>
-      </div>
-    </form>
+    <StepPart
+      error={failure}
+      footer={
+        <>
+          <Button disabled={busy} onClick={onBack}>
+            Back
+          </Button>
+          <span className="flex-1 truncate text-right text-xs text-muted">{creating.step}</span>
+          <Button variant="primary" icon={<Plus />} busy={busy} disabled={!!check.error} onClick={submit}>
+            Create
+          </Button>
+        </>
+      }
+    >
+      <form className="flex flex-col gap-4" onSubmit={submitForm}>
+        <Field label="Name" hint={said} error={error}>
+          <Input
+            autoFocus
+            ref={box}
+            value={typed}
+            disabled={busy}
+            onChange={(e) => type(e.target.value)}
+            aria-invalid={!!error || undefined}
+          />
+        </Field>
+        <div className="flex min-w-0 items-center gap-2 text-xs text-muted [&>svg]:size-4 [&>svg]:shrink-0">
+          {draft.icon}
+          <span className="min-w-0 truncate" title={draft.folder}>
+            {draft.folder ??
+              draft.url ??
+              typedFolder ??
+              (away ? `~/Handline/${check.name || '…'}` : parent.folder && `${tilde(parent.folder)}/${check.name || '…'}`)}
+          </span>
+          {!draft.folder && !draft.url && (
+            <IconButton label="Change folder" disabled={busy || (!away && !parent.folder)} onClick={() => void changeFolder()}>
+              <FolderOpen size={14} />
+            </IconButton>
+          )}
+          <span className="flex-1" />
+          {draft.here ? (
+            machines.rows.length > 1 && <span className="shrink-0">This Mac</span>
+          ) : (
+            <MachinePick machines={machines} disabled={busy} pick={pick} />
+          )}
+        </div>
+      </form>
+    </StepPart>
   );
 }
