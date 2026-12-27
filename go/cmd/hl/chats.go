@@ -67,13 +67,50 @@ func chatsCmd(c *hlclient.Client, args []string) (int, bool) {
 	default:
 		return wrongArgs("list, read, search or continue, not %s", verb)
 	}
-	got, err := c.Call(method, params)
+	var got obj
+	var err error
+	if verb == "list" {
+		got, err = chatsListAll(c.Call, params)
+	} else {
+		got, err = c.Call(method, params)
+	}
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "hl chats %s: %v\n", verb, err)
 		return 1, true
 	}
 	fmt.Print(map[string]func(obj) string{"list": chatsListText, "read": chatsReadText, "search": chatsSearchText}[verb](got))
 	return 0, true
+}
+
+// chatsListPage is the most chats chats.list returns in one call; a shorter page is the end.
+const chatsListPage = 50
+
+// chatsListAll asks chats.list page after page, each from the last time of the page before, until a short page: the chats of the whole
+// --since window, newest first. A chat resumed in another folder comes twice; the first is kept.
+func chatsListAll(call func(string, map[string]any) (obj, error), params map[string]any) (obj, error) {
+	all := []any{}
+	seen := map[string]bool{}
+	for {
+		got, err := call("chats.list", params)
+		if err != nil {
+			return nil, err
+		}
+		page := list(got, "chats")
+		for _, ch := range page {
+			if id := str(ch, "id"); !seen[id] {
+				seen[id] = true
+				all = append(all, ch)
+			}
+		}
+		if len(page) < chatsListPage {
+			return obj{"chats": all}, nil
+		}
+		before := str(page[len(page)-1], "last")
+		if before == "" || before == fmt.Sprint(params["before"]) {
+			return obj{"chats": all}, nil
+		}
+		params["before"] = before
+	}
 }
 
 func chatsListText(got obj) string {
