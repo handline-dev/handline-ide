@@ -201,7 +201,9 @@ agent from the daemon's database; this file does not repeat them.
   late hook keeps its own time), and stored hook payloads are slimmed: a field missing there says nothing about what
   Claude Code sent; read its binary (python mmap and a regex; `strings` is too slow). To hide a request from a view,
   mark it; never change its requester, which routing reads.
-- Local runs: a scratch daemon home needs a short path (a unix socket path over about 104 characters fails with
+- Local runs: when the environment permits, keep temporary probes, pictures and caches in the run's `TMPDIR`, outside the worktree.
+  Remove scratch after its evidence is no longer needed for review.
+  A scratch daemon home needs a short path (a unix socket path over about 104 characters fails with
   `bind: invalid argument`). A port may be another agent's: check `lsof -iTCP:<port> -sTCP:LISTEN` first. Moving an
   account folder logs it out (its Keychain login is keyed by the folder's path).
 - The live daemon is the app's: an installed app runs the handlined and hl it carries and points `~/.local/bin/hl` at
