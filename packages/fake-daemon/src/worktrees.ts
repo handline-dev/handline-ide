@@ -296,7 +296,11 @@ export class FakeWorktrees {
         const own = typeof p.folder === 'string' ? (OWN_CHATS[p.folder] ?? []) : Object.values(OWN_CHATS).flat();
         const before = typeof p.before === 'string' ? Date.parse(p.before) : Infinity;
         if (Number.isNaN(before)) throw invalidParams("before is a time, as a chat's last gives it", 'before');
-        const page = own.filter((c) => Date.parse(c.last) < before).sort((a, b) => Date.parse(b.last) - Date.parse(a.last));
+        const beforeId = typeof p.before_id === 'string' ? p.before_id : '';
+        // Equal times come by id, newest id first; with before_id only those after it are left, as the live daemon does.
+        const page = own
+          .filter((c) => Date.parse(c.last) < before || (beforeId !== '' && Date.parse(c.last) === before && c.id < beforeId))
+          .sort((a, b) => Date.parse(b.last) - Date.parse(a.last) || (a.id < b.id ? 1 : -1));
         return { chats: page.slice(0, 50).map((c) => ({ ...c })) };
       }
       case 'repo.set': {

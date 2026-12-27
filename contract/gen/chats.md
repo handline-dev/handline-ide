@@ -5,7 +5,7 @@ A method marked write takes a required `request_id`. Framing, roles, errors and 
 
 | Method | Role | Write | Params | Result | Errors | Gates | App |
 |---|---|---|---|---|---|---|---|
-| `chats.list` | agent |  | `machine?`, `folder?`, `since_days?`, `before?` | `{chats}` | `bad_request`, `refused` | owner | not cached |
+| `chats.list` | agent |  | `machine?`, `folder?`, `since_days?`, `before?`, `before_id?` | `{chats}` | `bad_request`, `refused` | owner | not cached |
 | `chats.read` | agent |  | `machine?`, `id`, `page?` | `{id, tool, folder, title, pages, page, text}` | `bad_request`, `refused` | owner | not cached |
 | `chats.search` | agent |  | `machine?`, `words`, `folder?`, `since_days?` | `{hits}` | `bad_request`, `refused` | owner | not cached |
 | `chats.continue` | agent | yes | `agent`, `chat`, `machine?`, `request_id` | `Accepted` | `bad_request`, `refused`, `not_found` | owner, terminal_lock, state | decided: continue chat |

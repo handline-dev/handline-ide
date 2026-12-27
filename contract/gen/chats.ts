@@ -8,6 +8,7 @@ export interface ChatsMethods {
   folder?: string;
   since_days?: number;
   before?: string;
+  before_id?: string;
 }; result: {
     chats: {
       id: string;

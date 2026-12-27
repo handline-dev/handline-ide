@@ -134,14 +134,14 @@ func TestListSkipsSDKRunsGoneFoldersAndAccountFolders(t *testing.T) {
 	claudeChat(t, claude, "dddddddd-gone", filepath.Join(dir, "removed"), "cli")
 	codexChat(t, filepath.Join(dir, "codex"), folder, "exec")
 
-	got := roots.List("", time.Now().Add(-time.Hour), time.Time{})
+	got := roots.List("", time.Now().Add(-time.Hour), time.Time{}, "")
 	if len(got) != 1 || got[0].ID != "bbbbbbbb-person" || got[0].Messages != 3 || got[0].Branch != "feature" || got[0].Title != "fix the login bug" {
 		t.Fatalf("list = %+v", got)
 	}
-	if other := roots.List(filepath.Join(dir, "else"), time.Now().Add(-time.Hour), time.Time{}); len(other) != 0 {
+	if other := roots.List(filepath.Join(dir, "else"), time.Now().Add(-time.Hour), time.Time{}, ""); len(other) != 0 {
 		t.Errorf("another folder lists %+v", other)
 	}
-	if in := roots.List(folder, time.Now().Add(-time.Hour), time.Time{}); len(in) != 1 {
+	if in := roots.List(folder, time.Now().Add(-time.Hour), time.Time{}, ""); len(in) != 1 {
 		t.Errorf("the folder lists %+v", in)
 	}
 }
@@ -153,15 +153,15 @@ func TestListIsNewestFirstAndCapped(t *testing.T) {
 		path := claudeChat(t, filepath.Join(dir, "claude"), "chat"+strings.Repeat("0", 4)+string(rune('a'+i%26))+string(rune('a'+i/26)), folder, "cli")
 		_ = os.Chtimes(path, time.Now(), time.Now().Add(-time.Duration(i)*time.Minute))
 	}
-	got := roots.List("", time.Now().Add(-48*time.Hour), time.Time{})
+	got := roots.List("", time.Now().Add(-48*time.Hour), time.Time{}, "")
 	if len(got) != MaxList || !got[0].Last.After(got[len(got)-1].Last) {
 		t.Fatalf("list has %d, first %v last %v", len(got), got[0].Last, got[len(got)-1].Last)
 	}
-	if old := roots.List("", time.Now().Add(time.Hour), time.Time{}); len(old) != 0 {
+	if old := roots.List("", time.Now().Add(time.Hour), time.Time{}, ""); len(old) != 0 {
 		t.Errorf("nothing is newer than the future, got %d", len(old))
 	}
 	// The next page starts after the last chat of this one and shares none with it.
-	next := roots.List("", time.Now().Add(-48*time.Hour), got[len(got)-1].Last)
+	next := roots.List("", time.Now().Add(-48*time.Hour), got[len(got)-1].Last, got[len(got)-1].ID)
 	if len(next) != 5 || !next[0].Last.Before(got[len(got)-1].Last) {
 		t.Fatalf("the next page has %d chats, first %v", len(next), next[0].Last)
 	}
@@ -171,6 +171,30 @@ func TestListIsNewestFirstAndCapped(t *testing.T) {
 				t.Errorf("chat %s is on both pages", c.ID)
 			}
 		}
+	}
+}
+
+func TestListPagesThroughChatsSharingATime(t *testing.T) {
+	roots, dir := rootsIn(t)
+	folder := t.TempDir()
+	same := time.Now().Add(-time.Hour)
+	for i := 0; i < MaxList+7; i++ {
+		path := claudeChat(t, filepath.Join(dir, "claude"), "tie"+strings.Repeat("0", 4)+string(rune(65+i%26))+string(rune(97+i/26)), folder, "cli")
+		_ = os.Chtimes(path, same, same)
+	}
+	since := time.Now().Add(-48 * time.Hour)
+	first := roots.List("", since, time.Time{}, "")
+	last := first[len(first)-1]
+	rest := roots.List("", since, last.Last, last.ID)
+	if len(first) != MaxList || len(rest) != 7 {
+		t.Fatalf("pages have %d and %d chats", len(first), len(rest))
+	}
+	seen := map[string]bool{}
+	for _, c := range append(first, rest...) {
+		if seen[c.ID] {
+			t.Errorf("chat %s is listed twice", c.ID)
+		}
+		seen[c.ID] = true
 	}
 }
 
@@ -258,7 +282,7 @@ func TestAChatKeptInTwoFoldersIsListedAndReadOnce(t *testing.T) {
 	newer := filepath.Join(dir, "claude", "projects", "q", "iiiiiiii-copy.jsonl")
 	data, _ := os.ReadFile(older)
 	write(t, newer, string(data), jsonLine(t, m{"type": "assistant", "sessionId": "x", "message": m{"role": "assistant", "content": []m{{"type": "text", "text": "only in the newer"}}}}))
-	if got := roots.List("", time.Now().Add(-48*time.Hour), time.Time{}); len(got) != 1 || got[0].Messages != 4 {
+	if got := roots.List("", time.Now().Add(-48*time.Hour), time.Time{}, ""); len(got) != 1 || got[0].Messages != 4 {
 		t.Fatalf("list = %+v", got)
 	}
 	if hits := roots.Search([]string{"Fixed it"}, "", time.Now().Add(-48*time.Hour)); len(hits) != 1 {

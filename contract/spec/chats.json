@@ -38,7 +38,15 @@
       "type": "string",
       "format": "date-time"
      },
-     "description": "The next page: only chats last touched before this time. Pass the last of the final chat of the page held; a page of 50 may have another after it, a shorter one is the end. A chat resumed in another folder has two files, so one id can come again on a later page: keep the first."
+     "description": "The next page: only chats last touched before this time. Pass the last of the final chat of the page held, with before_id; a page of 50 may have another after it, a shorter one is the end. A chat resumed in another folder has two files, so one id can come again on a later page: keep the first."
+    },
+    {
+     "name": "before_id",
+     "required": false,
+     "schema": {
+      "type": "string"
+     },
+     "description": "With before: the id of the final chat of the page held. Chats last touched at that very time come in a fixed order by id, and only those after it are listed, so none is lost when more than a page share one time. Without it, only chats touched strictly before the time."
     }
    ],
    "result": {

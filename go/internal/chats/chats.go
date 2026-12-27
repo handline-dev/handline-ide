@@ -89,8 +89,22 @@ func (r Roots) files(since time.Time) []file {
 	if r.Codex != "" {
 		add(filepath.Join(r.Codex, "*", "*", "*", "rollout-*.jsonl"), Codex)
 	}
-	slices.SortFunc(out, func(a, b file) int { return b.mod.Compare(a.mod) })
+	slices.SortFunc(out, func(a, b file) int { // equal times keep a fixed order by id, so a page can end between them
+		if c := b.mod.Compare(a.mod); c != 0 {
+			return c
+		}
+		return strings.Compare(b.key(), a.key())
+	})
 	return out
+}
+
+// key is the chat's id as its file's name gives it: the id a list names it by, and what chats.read finds it by.
+func (f file) key() string {
+	base := strings.TrimSuffix(filepath.Base(f.path), ".jsonl")
+	if f.tool == Codex {
+		base = base[max(0, len(base)-36):] // rollout-<time>-<id>
+	}
+	return base
 }
 
 type file struct {
@@ -117,12 +131,13 @@ func (f file) head(folder string) (Meta, bool) {
 }
 
 // List is the person's chats of the last since, newest first, at most MaxList; folder limits it to chats in that folder or under it.
-// A before that is not zero lists only the chats last touched before it: the next page after one whose oldest chat was last touched then.
-func (r Roots) List(folder string, since, before time.Time) []Chat {
+// A before that is not zero lists only the chats after the cursor in that order: those last touched before it, and, when beforeID
+// is the id of the last chat of the page held, those touched at that very time with a smaller id.
+func (r Roots) List(folder string, since, before time.Time, beforeID string) []Chat {
 	var out []Chat
 	listed := map[string]bool{}
 	for _, f := range r.files(since) {
-		if !before.IsZero() && !f.mod.Before(before) {
+		if !before.IsZero() && (f.mod.After(before) || f.mod.Equal(before) && (beforeID == "" || f.key() >= beforeID)) {
 			continue
 		}
 		m, ok := f.head(folder)
@@ -177,10 +192,7 @@ func (r Roots) find(id string) (file, error) {
 	var found []file
 	var names []string
 	for _, f := range r.files(time.Time{}) {
-		base := strings.TrimSuffix(filepath.Base(f.path), ".jsonl")
-		if f.tool == Codex {
-			base = base[max(0, len(base)-36):] // rollout-<time>-<id>
-		}
+		base := f.key()
 		if strings.HasPrefix(base, id) {
 			found, names = append(found, f), append(names, base)
 		}

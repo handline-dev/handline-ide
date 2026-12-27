@@ -85,10 +85,11 @@ func Serve(method string, p map[string]any, roots Roots, now time.Time) (any, er
 			return nil, rpc.BadParam("before is a time, as a chat's last gives it", "before")
 		}
 	}
+	beforeID, _ := p["before_id"].(string)
 	switch method {
 	case "chats.list":
 		list := []map[string]any{}
-		for _, c := range roots.List(folder, since, before) {
+		for _, c := range roots.List(folder, since, before, beforeID) {
 			list = append(list, map[string]any{"id": c.ID, "tool": c.Tool, "folder": c.Folder, "title": c.Title,
 				"last": c.Last.UTC().Format(time.RFC3339Nano), "messages": c.Messages, "branch": c.Branch})
 		}
