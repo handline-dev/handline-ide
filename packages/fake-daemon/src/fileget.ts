@@ -20,7 +20,7 @@ export const MEDIA = new Map<string, { mime: string; bytes: Buffer }>([
 const KEY_DIRS = ['.ssh', '.aws', '.gnupg', '.kube', '.docker'];
 
 /** Whether a path names a file that holds a login, a key or env values, as the daemon's rule says. */
-const secret = (path: string): boolean => {
+export const secretPath = (path: string): boolean => {
   const parts = path.toLowerCase().split('/');
   const name = parts.pop()!;
   const inKeyDir = parts.some((d) => KEY_DIRS.includes(d));
@@ -45,7 +45,7 @@ export function placeOf({ agent, path }: Record<string, unknown>): { path: strin
     if (!wt) throw new Failure('not_found', `no worktree for ${agent}`, { what: 'agent' });
     full = `${wt}/${path}`;
   }
-  if (secret(full)) throw refused({ gate: 'denied', reason: `${path} holds a login or key` });
+  if (secretPath(full)) throw refused({ gate: 'denied', reason: `${path} holds a login or key` });
   if (!FOLDERS.some((f) => full.startsWith(`${f}/`))) throw refused({ gate: 'denied', reason: `${path} is outside the workspace folders` });
   return { path, full };
 }

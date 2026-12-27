@@ -3,7 +3,7 @@ import { Failure, invalidParams, refused, storeFailure } from '#src/errors.ts';
 import { discardAll } from '#src/discardbatch.ts';
 import { FOUNDER } from '#src/founder.ts';
 import { timeOf } from '#src/history.ts';
-import { changesOf } from '#src/taskchanges.ts';
+import { changesOf, fileOf } from '#src/taskchanges.ts';
 import { prOf } from '#src/taskpr.ts';
 import { turnFrom } from '#src/turnfrom.ts';
 import { TaskFailure, type FakeTasks } from '#src/tasks.ts';
@@ -54,6 +54,8 @@ export function taskCall({
         return timeOf(p.task, tasks);
       case 'task.changes':
         return changesOf(p, tasks);
+      case 'task.file':
+        return fileOf(p, tasks);
       case 'task.pr':
         return prOf(p, tasks);
       case 'tasks.list': {

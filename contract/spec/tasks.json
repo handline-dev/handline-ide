@@ -4128,6 +4128,19 @@
        "type": "string",
        "description": "Unified diff of the files asked for, at most 2 MB: a file that would go past it is left out whole."
       },
+      "sections": {
+       "type": "array",
+       "description": "One entry per file section in diff order; commit is the full right-hand commit for task.file.",
+       "items": {
+        "type": "object",
+        "properties": {
+         "repo": { "type": "string" },
+         "path": { "type": "string" },
+         "commit": { "type": "string" }
+        },
+        "required": ["repo", "path", "commit"]
+       }
+      },
       "truncated": {
        "type": "boolean"
       },
@@ -4145,6 +4158,7 @@
       "commit",
       "files",
       "diff",
+      "sections",
       "truncated",
       "left_out"
      ]
@@ -4164,6 +4178,40 @@
     {
      "$ref": "#/components/errors/bad_request"
     }
+   ]
+  },
+  {
+   "name": "task.file",
+   "summary": "Read lines of a changed file at the right-hand commit named by task.changes. Only files in that task's diff section may be read.",
+   "paramStructure": "by-name",
+   "params": [
+    { "name": "task", "required": true, "schema": { "type": "integer" } },
+    { "name": "repo", "required": true, "schema": { "type": "string" } },
+    { "name": "commit", "required": true, "schema": { "type": "string", "description": "The full right-hand commit from task.changes." } },
+    { "name": "path", "required": true, "schema": { "type": "string" } },
+    { "name": "from", "required": true, "schema": { "type": "integer", "minimum": 1 } },
+    { "name": "to", "required": true, "schema": { "type": "integer", "minimum": 1, "description": "Inclusive; at most 2000 lines. The response can end earlier to stay under 512 KiB." } }
+   ],
+   "result": {
+    "name": "result",
+    "schema": {
+     "type": "object",
+     "properties": {
+      "lines": { "type": "array", "items": { "type": "string" }, "description": "Lines without newline terminators." },
+      "total": { "type": "integer" },
+      "from": { "type": "integer" },
+      "to": { "type": "integer" }
+     },
+     "required": ["lines", "total", "from", "to"]
+    }
+   },
+   "x-role": "member",
+   "x-write": false,
+   "x-app-cache": false,
+   "x-since": 1,
+   "errors": [
+    { "$ref": "#/components/errors/not_found" },
+    { "$ref": "#/components/errors/bad_request" }
    ]
   },
   {

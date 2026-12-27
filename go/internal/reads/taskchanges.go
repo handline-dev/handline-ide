@@ -30,6 +30,13 @@ type changedFile struct {
 	added, deleted int
 	binary         bool
 	section        string // its part of the unified diff
+	sections       []changeSection
+}
+
+type changeSection struct {
+	Repo   string `json:"repo"`
+	Path   string `json:"path"`
+	Commit string `json:"commit"`
 }
 
 // taskCommit is one commit of the task's recorded change, as found again (gitrun.Matched).
@@ -64,34 +71,10 @@ func (e *Env) taskChanges(_ *rpc.Conn, params map[string]any) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	t, err := queryOne(e.DB, "SELECT owner FROM tasks WHERE id = ?", *tid)
+	commits, err := e.commitsForTask(*tid)
 	if err != nil {
 		return nil, err
 	}
-	if t == nil {
-		return nil, noTask(*tid)
-	}
-	kn, err := e.knownWorktrees()
-	if err != nil {
-		return nil, err
-	}
-	roots, err := e.taskRepos(t.str("owner"))
-	if err != nil {
-		return nil, err
-	}
-	recorded, err := db.RecordedCommits(e.DB, []int64{*tid})
-	if err != nil {
-		return nil, err
-	}
-	var commits []*taskCommit
-	for _, root := range roots {
-		cs, err := commitsOf(root, recorded[*tid], kn)
-		if err != nil {
-			return nil, err
-		}
-		commits = append(commits, cs...)
-	}
-	slices.SortFunc(commits, func(a, b *taskCommit) int { return cmp.Or(cmp.Compare(a.at, b.at), cmp.Compare(a.seq, b.seq)) })
 
 	var asked any
 	shown := commits
@@ -125,6 +108,7 @@ func (e *Env) taskChanges(_ *rpc.Conn, params map[string]any) (any, error) {
 	}
 	var diff strings.Builder
 	outFiles, leftOut := []any{}, []any{}
+	sections := []changeSection{}
 	for _, f := range files {
 		outFiles = append(outFiles, map[string]any{"path": f.path, "repo": f.repo, "added": f.added, "deleted": f.deleted, "binary": f.binary})
 		if !asks[fileKey{f.repo, f.path}] {
@@ -135,9 +119,43 @@ func (e *Env) taskChanges(_ *rpc.Conn, params map[string]any) (any, error) {
 			continue
 		}
 		diff.WriteString(f.section)
+		sections = append(sections, f.sections...)
 	}
 	return map[string]any{"task": *tid, "commits": outCommits, "commit": asked, "files": outFiles, "diff": diff.String(),
-		"truncated": len(leftOut) > 0, "left_out": leftOut}, nil
+		"sections": sections, "truncated": len(leftOut) > 0, "left_out": leftOut}, nil
+}
+
+func (e *Env) commitsForTask(tid int64) ([]*taskCommit, error) {
+	t, err := queryOne(e.DB, "SELECT owner FROM tasks WHERE id = ?", tid)
+	if err != nil {
+		return nil, err
+	}
+	if t == nil {
+		return nil, noTask(tid)
+	}
+	kn, err := e.knownWorktrees()
+	if err != nil {
+		return nil, err
+	}
+	roots, err := e.taskRepos(t.str("owner"))
+	if err != nil {
+		return nil, err
+	}
+	recorded, err := db.RecordedCommits(e.DB, []int64{tid})
+	if err != nil {
+		return nil, err
+	}
+	var commits []*taskCommit
+	for _, root := range roots {
+		cs, err := commitsOf(root, recorded[tid], kn)
+		if err != nil {
+			return nil, err
+		}
+		commits = append(commits, cs...)
+	}
+	slices.SortFunc(commits, func(a, b *taskCommit) int { return cmp.Or(cmp.Compare(a.at, b.at), cmp.Compare(a.seq, b.seq)) })
+
+	return commits, nil
 }
 
 // optFileKeys is a list of {repo, path} under key; nil when absent.
@@ -449,13 +467,17 @@ func pathspec(path string) string {
 }
 
 // withSections gives each file of files its section from patched, by path.
-func withSections(files, patched []changedFile) {
+func withSections(files, patched []changedFile, commit string) {
 	byPath := make(map[string]string, len(patched))
 	for _, p := range patched {
 		byPath[p.path] += p.section
 	}
 	for i := range files {
-		files[i].section += byPath[files[i].path]
+		section := byPath[files[i].path]
+		files[i].section += section
+		if section != "" {
+			files[i].sections = append(files[i].sections, changeSection{Repo: files[i].repo, Path: files[i].path, Commit: commit})
+		}
 	}
 }
 
@@ -482,7 +504,7 @@ func filesOf(cs []*taskCommit, asks map[fileKey]bool) ([]changedFile, error) {
 			if err != nil {
 				return nil, err
 			}
-			withSections(files, patched)
+			withSections(files, patched, to)
 		}
 		return files, nil
 	}
@@ -495,7 +517,7 @@ func filesOf(cs []*taskCommit, asks map[fileKey]bool) ([]changedFile, error) {
 			if err != nil {
 				return nil, err
 			}
-			withSections(files, patched)
+			withSections(files, patched, c.sha)
 		}
 		for _, f := range files {
 			k := fileKey{f.repo, f.path}
@@ -504,6 +526,7 @@ func filesOf(cs []*taskCommit, asks map[fileKey]bool) ([]changedFile, error) {
 				have.deleted += f.deleted
 				have.binary = have.binary || f.binary
 				have.section += f.section
+				have.sections = append(have.sections, f.sections...)
 				continue
 			}
 			cp := f

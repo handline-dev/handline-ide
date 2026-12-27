@@ -2,6 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { type RpcError } from '@handline/client';
 import { setup } from '#src/helpers.ts';
+import { fileOf } from '#src/taskchanges.ts';
+import { fixtureCommits } from '#src/seedcommits.ts';
 
 test("task.changes serves a seeded task's two commits, the whole task's files and one commit's, the diff of the files asked for, and names a bad or unknown one", async () => {
   const s = setup({ client: 'boss' });
@@ -47,4 +49,34 @@ test("task.changes serves a seeded task's two commits, the whole task's files an
   );
   assert.deepEqual(errs, ['bad_request', 'bad_request', 'bad_request', 'not_found', 'not_found']);
   s.client.close();
+});
+
+test('task.file reads the seeded committed lines and refuses other sections', async () => {
+  const s = setup({ client: 'boss' });
+  await s.client.start();
+  const repo = 'handline';
+  const path = 'contract/fixtures/context.txt';
+  const changes = await s.client.call('task.changes', { task: 1650, files: [{ repo, path }] });
+  assert.equal(changes.sections.length, 1);
+  const commit = changes.sections[0].commit;
+  const page = await s.client.call('task.file', { task: 1650, repo, path, commit, from: 12, to: 15 });
+  assert.deepEqual(page, { lines: ['line 12', 'line 13', 'line 14', 'line 15'], total: 120, from: 12, to: 15 });
+  const end = await s.client.call('task.file', { task: 1650, repo, path, commit, from: 119, to: 300 });
+  assert.deepEqual(end, { lines: ['line 119', 'line 120'], total: 120, from: 119, to: 120 });
+  await assert.rejects(s.client.call('task.file', { task: 1650, repo, path: 'other', commit, from: 1, to: 2 }));
+  s.client.close();
+});
+
+test('task.file refuses a binary section even when the seed has text', () => {
+  const commits = fixtureCommits(() => '2026-01-01T00:00:00Z');
+  const file = commits[0].files[0];
+  file.binary = true;
+  assert.throws(() =>
+    fileOf(
+      { task: 1, repo: file.repo, path: file.path, commit: commits[0].sha, from: 1, to: 2 },
+      {
+        find: () => ({ id: 1, commits }),
+      },
+    ),
+  );
 });

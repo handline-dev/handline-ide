@@ -177,6 +177,7 @@ func Register(s *rpc.Server, env Env) {
 	s.Register("task.history", rpc.Method{Handler: e.taskHistory, Read: true})
 	s.Register("task.time", rpc.Method{Handler: e.taskTime, Read: true})
 	s.Register("task.changes", rpc.Method{Handler: e.taskChanges, Read: true})
+	s.Register("task.file", rpc.Method{Handler: e.taskFile, Read: true})
 	s.Register("task.pr", rpc.Method{Handler: e.taskPR, Read: true})
 	s.Register("prompt.list", rpc.Method{Handler: e.asCaller((*Env).promptList), Read: true, Session: true})
 	s.Register("settings.get", rpc.Method{Verbatim: true, Handler: e.settingsGet, Read: true})

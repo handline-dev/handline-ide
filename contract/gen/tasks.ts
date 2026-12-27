@@ -1039,9 +1039,31 @@ export interface TasksMethods {
     }[];
     /** Unified diff of the files asked for, at most 2 MB: a file that would go past it is left out whole. */
     diff: string;
+    /** One entry per file section in diff order; commit is the full right-hand commit for task.file. */
+    sections: {
+      repo: string;
+      path: string;
+      commit: string;
+    }[];
     truncated: boolean;
     /** The paths of the files left out of diff; they stay in files. */
     left_out: string[];
+  } };
+  "task.file": { params: {
+  task: number;
+  repo: string;
+  /** The full right-hand commit from task.changes. */
+  commit: string;
+  path: string;
+  from: number;
+  /** Inclusive; at most 2000 lines. The response can end earlier to stay under 512 KiB. */
+  to: number;
+}; result: {
+    /** Lines without newline terminators. */
+    lines: string[];
+    total: number;
+    from: number;
+    to: number;
   } };
   "task.new": { params: {
   /** An agent, human, or gate: a task the daemon holds that watches outside state (watch) and closes when it changes. */
@@ -1410,6 +1432,7 @@ export const TASKS_METHODS: { [K in keyof TasksMethods]: { role: Role; callers: 
   "task.time": { role: "agent", callers: null, write: false, since: 1 },
   "task.pr": { role: "member", callers: null, write: false, since: 1 },
   "task.changes": { role: "member", callers: null, write: false, since: 1 },
+  "task.file": { role: "member", callers: null, write: false, since: 1 },
   "task.new": { role: "agent", callers: null, write: true, since: 1 },
   "task.handoff": { role: "agent", callers: null, write: true, since: 1 },
   "task.turn.pop": { role: "agent", callers: null, write: true, since: 1 },
@@ -1444,13 +1467,14 @@ export const TASKS_METHODS: { [K in keyof TasksMethods]: { role: Role; callers: 
 };
 
 /** x-app-cache of each read (x-app in core.json). */
-export const TASKS_APP_CACHE: { [K in "tasks.list" | "task.get" | "task.history" | "task.time" | "task.pr" | "task.changes" | "settled.get" | "requests.view" | "task.comment.recipients" | "task.board" | "lessons.list"]: { resource: string; id?: string; feed: Topic | null } | false } = {
+export const TASKS_APP_CACHE: { [K in "tasks.list" | "task.get" | "task.history" | "task.time" | "task.pr" | "task.changes" | "task.file" | "settled.get" | "requests.view" | "task.comment.recipients" | "task.board" | "lessons.list"]: { resource: string; id?: string; feed: Topic | null } | false } = {
   "tasks.list": {"resource": "tasks", "feed": "tasks"},
   "task.get": {"resource": "task", "id": "task", "feed": "tasks"},
   "task.history": {"resource": "task-history", "id": "task", "feed": null},
   "task.time": {"resource": "task-time", "id": "task", "feed": "tasks"},
   "task.pr": {"resource": "task-pr", "id": "task", "feed": null},
   "task.changes": {"resource": "task-changes", "feed": null},
+  "task.file": false,
   "settled.get": false,
   "requests.view": {"resource": "requests-view", "feed": "for_you"},
   "task.comment.recipients": {"resource": "comment-recipients", "feed": "tasks"},

@@ -121,6 +121,76 @@ func addTask(t *testing.T, e *Env, id, owner string) {
 	run(t, e, "INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES(?, 'x', ?, 'p1', 1)", id, owner)
 }
 
+func TestTaskFileReadsOnlyChangedSections(t *testing.T) {
+	t.Parallel()
+	e := testEnv(t)
+	r := newChangesRepo(t, e)
+	addTask(t, e, "7", teamtest.Key(t, e.Home, "wb"))
+	first := r.commit(r.wt, "First (T7)", "a.txt", "one\ntwo\nthree\n")
+	second := r.commit(r.wt, "Second (T7)", "b.txt", "other\n", ".env", "fixture\n")
+	params := map[string]any{"task": json.Number("7"), "repo": "proj", "commit": second, "path": "a.txt", "from": json.Number("2"), "to": json.Number("20")}
+	got, err := e.taskFile(nil, params)
+	if err != nil {
+		t.Fatal(err)
+	}
+	page := got.(map[string]any)
+	if strings.Join(page["lines"].([]string), ",") != "two,three" || page["total"] != 3 || page["to"] != 3 {
+		t.Fatalf("wrong committed page: %v", page)
+	}
+	params["from"], params["to"] = json.Number("10"), json.Number("20")
+	got, err = e.taskFile(nil, params)
+	if err != nil || got.(map[string]any)["to"] != 3 {
+		t.Fatalf("page past end: %v %v", got, err)
+	}
+	params["from"] = json.Number("2")
+	for _, test := range []struct{ commit, path string }{{first, "b.txt"}, {second, "secret.txt"}, {strings.Repeat("a", 40), "a.txt"}} {
+		params["commit"], params["path"] = test.commit, test.path
+		if _, err := e.taskFile(nil, params); err == nil {
+			t.Fatalf("allowed unrelated file: %+v", test)
+		}
+	}
+	params["commit"], params["path"] = second, ".env"
+	if _, err := e.taskFile(nil, params); err == nil {
+		t.Fatal("allowed a secret file")
+	}
+	params["commit"], params["path"], params["to"] = second, "a.txt", json.Number("2002")
+	if _, err := e.taskFile(nil, params); err == nil {
+		t.Fatal("allowed more than 2000 lines")
+	}
+}
+
+func TestSectionsNameEachRightHandCommit(t *testing.T) {
+	t.Parallel()
+	e := testEnv(t)
+	r := newChangesRepo(t, e)
+	addTask(t, e, "7", teamtest.Key(t, e.Home, "wb"))
+	first := r.commit(r.wt, "First (T7)", "a.txt", "first\n")
+	second := r.commit(r.wt, "Second (T7)", "b.txt", "second\n")
+	params := `{"task":7,"files":[{"repo":"proj","path":"a.txt"},{"repo":"proj","path":"b.txt"}]}`
+	got := changesOf(t, e, params)
+	sections := got["sections"].([]any)
+	if len(sections) != 2 || sections[0].(map[string]any)["commit"] != second || sections[1].(map[string]any)["commit"] != second {
+		t.Fatalf("contiguous range must use its end: %v", sections)
+	}
+	commits, err := e.commitsForTask(7)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if root, err := sectionRoot(commits, "proj", second, "a.txt"); err != nil || root != r.repo {
+		t.Fatalf("range end for first file: %q %v", root, err)
+	}
+	if root, err := sectionRoot(commits, "proj", first, "b.txt"); err != nil || root != "" {
+		t.Fatalf("unrelated file at first commit: %q %v", root, err)
+	}
+	r.commit(r.wt, "Other", "other.txt", "other\n")
+	third := r.commit(r.wt, "Third (T7)", "a.txt", "third\n")
+	got = changesOf(t, e, params)
+	sections = got["sections"].([]any)
+	if len(sections) != 3 || sections[0].(map[string]any)["commit"] != first || sections[1].(map[string]any)["commit"] != third || sections[2].(map[string]any)["commit"] != second {
+		t.Fatalf("noncontiguous sections must use their own commits: %v", sections)
+	}
+}
+
 // A task's commits are its recorded ones, found by their author key landed or on an agent's branch; a copy (a cherry-pick, a rebase)
 // shows once (the landed one when there is one), and another task's commits are not its own.
 func TestATasksCommitsAreItsRecordedOnesOnMainAndOnAnyBranch(t *testing.T) {
@@ -315,7 +385,8 @@ func TestTheDiffHoldsOnlyTheFilesAskedFor(t *testing.T) {
 // farMachine is another machine that runs git here and counts what it was asked.
 type farMachine struct {
 	gitrun.Local
-	n atomic.Int64
+	n     atomic.Int64
+	pages atomic.Int64
 }
 
 func (a *farMachine) Git(dir string, limit time.Duration, args ...string) gitrun.Result {
@@ -323,12 +394,17 @@ func (a *farMachine) Git(dir string, limit time.Duration, args ...string) gitrun
 	return a.Local.Git(dir, limit, args...)
 }
 
+func (a *farMachine) Lines(dir, commit, path string, from, to int, limit time.Duration) (gitrun.LinesResult, error) {
+	a.pages.Add(1)
+	return a.Local.Lines(dir, commit, path, from, to, limit)
+}
+
 // A task's commits in a project on another machine are read there, with the same diff; with that machine offline the read says so.
 func TestATasksChangesOnAnotherMachineAreReadThere(t *testing.T) {
 	e := testEnv(t)
 	r := newChangesRepo(t, e)
 	addTask(t, e, "7", teamtest.Key(t, e.Home, "wb"))
-	r.commit(r.wt, "Work (T7)", "a.txt", "a\n")
+	sha := r.commit(r.wt, "Work (T7)", "a.txt", "a\n")
 	params := `{"task": 7, "files": [{"repo": "proj", "path": "a.txt"}]}`
 	here := changesOf(t, e, params)
 
@@ -347,6 +423,10 @@ func TestATasksChangesOnAnotherMachineAreReadThere(t *testing.T) {
 	got := changesOf(t, e, params)
 	if there.n.Load() == 0 || got["diff"] != here["diff"] || len(got["commits"].([]any)) != 1 || subjects(got)[0] != "Work (T7)" {
 		t.Fatalf("read there (%d calls): %v", there.n.Load(), got)
+	}
+	page, err := e.taskFile(nil, map[string]any{"task": json.Number("7"), "repo": "proj", "commit": sha, "path": "a.txt", "from": json.Number("1"), "to": json.Number("2")})
+	if err != nil || there.pages.Load() != 1 || page.(map[string]any)["total"] != 1 {
+		t.Fatalf("remote page: %v, %v, calls %d", page, err, there.pages.Load())
 	}
 	offline.Store(true)
 	var re *rpc.Error

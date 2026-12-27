@@ -10,7 +10,8 @@ A method marked write takes a required `request_id`. Framing, roles, errors and 
 | `task.history` | agent |  | `task` | `{task, rows}` | `not_found`, `bad_request` |  | `task-history` by task, snapshot |
 | `task.time` | agent |  | `task` | `{task, start, end, segments, estimate, expected, box} & ReadCursor` | `not_found`, `bad_request` |  | `task-time` by task, fed by tasks |
 | `task.pr` | member |  | `task` | `TaskPR \| null` | `not_found`, `bad_request` |  | `task-pr` by task, snapshot |
-| `task.changes` | member |  | `task`, `commit?`, `files?` | `{task, commits, commit, files, diff, truncated, left_out}` | `not_found`, `bad_request` |  | `task-changes`, snapshot |
+| `task.changes` | member |  | `task`, `commit?`, `files?` | `{task, commits, commit, files, diff, sections, truncated, left_out}` | `not_found`, `bad_request` |  | `task-changes`, snapshot |
+| `task.file` | member |  | `task`, `repo`, `commit`, `path`, `from`, `to` | `{lines, total, from, to}` | `not_found`, `bad_request` |  | not cached |
 | `task.new` | agent | yes | `owner`, `reporter?`, `title`, `body?`, `time_box?`, `parent?`, `no_parent?`, `request?`, `duplicate_ok?`, `blocked_by?`, `watch?`, `priority?`, `estimate?`, `tags?`, `say?`, `expects?`, `ui?`, `draft?`, `lines?`, `covers?`, `request_id` | `Accepted & {task}` | `refused` | duplicate_title | authored: new task |
 | `task.handoff` | agent | yes | `task`, `to`, `note?`, `files?`, `branch?`, `summary?`, `before?`, `why?`, `now?`, `no_screen?`, `answers?`, `request_id` | `Accepted` | `refused`, `not_found`, `bad_request` |  | not from the app |
 | `task.turn.pop` | agent | yes | `task`, `outcome`, `note?`, `request_id` | `Accepted` | `refused`, `not_found`, `bad_request` |  | decided: give back |
@@ -66,6 +67,10 @@ A task's pull request as its host has it now: where it stands, the checks that f
 ### `task.changes`
 
 What a task changed in code: its commits, the ones the daemon recorded at its finish (a handoff to the land_by agent, a done: the finishing agent's branch, its commits off the default branch that are not another task's), found by their sha, or, once a rebase, an amend or a conflict fix gave one a new sha, by its author date, email and subject, which those keep, in the repo of its owner's workspace (every agent's repo when the owner is no agent): on origin/<default branch> (landed) and on any local branch not on it, so every agent's worktree branch is seen. A change that is on two branches (a rebased copy) shows once: the landed copy, else the newest. With `commit`, the files and diff are that commit's; without, the whole task's: one range when the commits follow each other in one repo, else each file's changes from each commit in turn. The diff holds only the files asked for in `files`, so a view loads each file's diff when it needs it.
+
+### `task.file`
+
+Read lines of a changed file at the right-hand commit named by task.changes. Only files in that task's diff section may be read.
 
 ### `task.new`
 

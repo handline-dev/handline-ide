@@ -54,6 +54,8 @@ export const NOT_QUERIES = [
   'attachment.get',
   // A file's bytes by path are read in chunks for drawing or saving, as an attachment's are.
   'file.get',
+  // A committed file page is fetched on demand for the task diff.
+  'task.file',
   // Logins found on this Mac are read when onboarding's AI step opens (useFoundLogins), not kept.
   'accounts.discover',
   // What the person's own Claude Code and Codex folders hold is read when the Bring your setup card opens, not kept.

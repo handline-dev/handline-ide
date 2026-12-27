@@ -192,6 +192,7 @@ const SERVED = new Set([
   'task.history',
   'task.time',
   'task.changes',
+  'task.file',
   'task.pr',
   'task.new',
   'task.edit',

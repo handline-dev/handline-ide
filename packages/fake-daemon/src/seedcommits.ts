@@ -77,6 +77,39 @@ export const termBuildCommits = (ago: (min: number) => string): SeedCommit[] => 
 ];
 
 const lines = (...l: string[]) => [...l, ''].join('\n');
+const contextText =
+  Array.from({ length: 120 }, (_, index) => `line ${index + 1}${index === 9 || index === 99 ? ' changed' : ''}`).join('\n') + '\n';
+const contextFile = {
+  path: 'contract/fixtures/context.txt',
+  repo: 'handline',
+  added: 2,
+  deleted: 2,
+  binary: false,
+  newText: contextText,
+  diff: lines(
+    'diff --git a/contract/fixtures/context.txt b/contract/fixtures/context.txt',
+    '--- a/contract/fixtures/context.txt',
+    '+++ b/contract/fixtures/context.txt',
+    '@@ -7,7 +7,7 @@',
+    ' line 7',
+    ' line 8',
+    ' line 9',
+    '-line 10',
+    '+line 10 changed',
+    ' line 11',
+    ' line 12',
+    ' line 13',
+    '@@ -97,7 +97,7 @@',
+    ' line 97',
+    ' line 98',
+    ' line 99',
+    '-line 100',
+    '+line 100 changed',
+    ' line 101',
+    ' line 102',
+    ' line 103',
+  ),
+};
 
 /** A done task's commits: two files changed by the first, one of them again by the second (so All changes has two sections of
  *  it), a deleted line that is a SQL comment, and a new file. */
@@ -90,6 +123,7 @@ export const fixtureCommits = (ago: (min: number) => string): SeedCommit[] => [
     branch: 'main',
     landed: true,
     files: [
+      contextFile,
       {
         path: 'contract/fixtures/schema.sql',
         repo: 'handline',

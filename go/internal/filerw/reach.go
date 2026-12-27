@@ -87,6 +87,9 @@ func secret(p string) bool {
 	return false
 }
 
+// SecretPath reports whether a path names a file that the file read methods keep private.
+func SecretPath(p string) bool { return secret(p) }
+
 // reach is the folder a path opens under and the path inside it, by the one rule every file method keeps: a path opens only inside the
 // workspaces' folders, their worktrees and the Handline home, judged on its real location on the machine it is on, and never one that
 // holds a login, key or env values. A relative path is the agent's worktree's, which opens for it too; an absolute or ~/ one needs no
