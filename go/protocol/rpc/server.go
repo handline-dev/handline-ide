@@ -36,6 +36,17 @@ const (
 	IdleTimeout = time.Hour
 )
 
+// FitsMessage says whether params, sent as a call's or a notice's params, leave the message under MaxLineBytes. A longer message is
+// not read by the other end, which closes the whole connection with it (websocket close 1009) and so every call that shared it; a
+// sender of a payload it does not bound checks first and sends less.
+func FitsMessage(params any) bool {
+	b, err := json.Marshal(params)
+	return err == nil && len(b) <= MaxLineBytes-messageMargin
+}
+
+// messageMargin is what the message around the params takes.
+const messageMargin = 64 << 10
+
 // Transport carries whole messages: a line on the local socket, a text frame on the network listener.
 // ReadMessage returns the next one, or io.EOF at a clean end. A message past MaxLineBytes is a *Error.
 type Transport interface {

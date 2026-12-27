@@ -103,7 +103,13 @@ func (r *Runner) chatRead(p map[string]any, notify func(string, map[string]any) 
 				return
 			}
 			b, _ := json.Marshal(rec)
-			if !notify("runner.output", map[string]any{"stream": id, "method": "record", "record": string(b)}) {
+			params := map[string]any{"stream": id, "method": "record", "record": string(b)}
+			if !rpc.FitsMessage(params) { // one more than a message holds would end the link, and be read again on the next one: a gap instead
+				b, _ = json.Marshal(holder.Record{Seq: rec.Seq, Holder: "gap", Lost: 1})
+				params["record"] = string(b)
+				r.cfg.Log("runner: a chat record of %d bytes is more than the link carries, sent as a gap", len(rec.Line))
+			}
+			if !notify("runner.output", params) {
 				return
 			}
 		}

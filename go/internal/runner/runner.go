@@ -1647,8 +1647,12 @@ func (r *Runner) subagentTranscriptLines(agent, session, parent string) func([]b
 		if len(rows) == 0 || l == nil {
 			return
 		}
-		if _, err := l.Call("node.transcript", map[string]any{"agent": agent, "session": session, "at": at, "rows": rows},
-			transcriptWait); err != nil {
+		params := map[string]any{"agent": agent, "session": session, "at": at, "rows": rows}
+		if !rpc.FitsMessage(params) { // sent, it would end the link
+			r.cfg.Log("runner: %s: a transcript line with more rows than the link carries was left out of chat", agent)
+			return
+		}
+		if _, err := l.Call("node.transcript", params, transcriptWait); err != nil {
 			r.cfg.Log("runner: %s: transcript rows did not reach the main computer: %v", agent, err)
 		}
 	}
