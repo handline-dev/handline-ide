@@ -5,6 +5,7 @@ import (
 	"github.com/handline/handline/go/agentctl/verdict"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strconv"
 	"strings"
@@ -18,18 +19,17 @@ import (
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/states"
 	"github.com/handline/handline/go/kit/actor"
-	"github.com/handline/handline/go/scheduler/loadgate"
-	"github.com/handline/handline/go/scheduler/pause"
+	"github.com/handline/handline/go/kit/hold"
 )
 
 // A start no machine that is On can take is a wait: it counts toward no stall.
 func TestStartForWorkHeldByNoMachineOnIsNoFailedStart(t *testing.T) {
 	m, _, _ := newManager(t)
-	m.Spawn.(*fakeSpawn).said = pause.MachineHeld("Mac mini is set to Off")
+	m.Spawn.(*fakeSpawn).said = macOff.Text()
 	m.Agents = fakeAgents{repo: "/repo"}
 	sayTo(t, m.Q, "a", "x")
 	for range verdict.MaxTries + 1 {
-		if said, err := m.StartForWork("a"); err != nil || !strings.HasPrefix(said, "a: waits - "+pause.MachineHeld("Mac mini is set to Off")) {
+		if said, err := m.StartForWork("a"); err != nil || !strings.HasPrefix(said, "a: waits - "+macOff.Text()) {
 			t.Fatalf("%q %v", said, err)
 		}
 	}
@@ -911,25 +911,25 @@ func TestAGoneWorktreeStartsInADeskFromThePool(t *testing.T) {
 
 func TestTheLoadHoldsTheDaemonsOwnStartsButNotAPersons(t *testing.T) {
 	m, _, _ := newManager(t)
-	m.LoadHeld = func(string) string { return "held: machine load - load 2.00 per core, limit 1.50" }
+	m.LoadHeld = func(string) hold.List { return loadHold() }
 	m.Agents = fakeAgents{repo: "/repo"}
 	sp := m.Spawn.(*fakeSpawn)
 	sayTo(t, m.Q, "a", "x")
-	if said, _ := m.StartForWork("a"); !strings.Contains(said, "a: not started - held: machine load") || len(sp.spawned) != 0 {
+	if said, _ := m.StartForWork("a"); !strings.Contains(said, "a: not started - Waiting: the machine load is high") || len(sp.spawned) != 0 {
 		t.Fatalf("a start for work went past the load: %q %v", said, sp.spawned)
 	}
 	db.SetTerminal(m.Q, "b", "t1", "/wt")
 	db.SetClosed(m.Q, "b", "sess-1")
 	db.SetAgentState(m.Q, "b", states.Idle, 0, "")
 	sayTo(t, m.Q, "b", "hi")
-	if ok, said, _ := m.WakeAgent("b", WakeOpts{}); ok || !strings.Contains(said, "held: machine load") {
+	if ok, said, _ := m.WakeAgent("b", WakeOpts{}); ok || !strings.Contains(said, "the machine load is high") {
 		t.Fatalf("the daemon's wake went past the load: %v %q", ok, said)
 	}
 	if row, _ := db.GetAgentState(m.Q, "b"); row.StopTries != 0 {
 		t.Fatalf("a held wake counted as a failure: %d", row.StopTries)
 	}
 	for _, o := range []WakeOpts{{Person: true}, {Force: true}} {
-		if _, said, _ := m.WakeAgent("b", o); strings.Contains(said, "held: machine load") {
+		if _, said, _ := m.WakeAgent("b", o); strings.Contains(said, "the machine load is high") {
 			t.Fatalf("%+v: a person's wake or a restart was held: %q", o, said)
 		}
 	}
@@ -939,7 +939,7 @@ func TestTheLoadHoldsTheDaemonsOwnStartsButNotAPersons(t *testing.T) {
 // message is never held: the start or wake for it goes, and the pass is recorded once for that message.
 func TestTheLoadNeverHoldsAPersonsMessage(t *testing.T) {
 	m, d, _ := newManager(t)
-	m.LoadHeld = func(string) string { return "held: machine load - load 5.40 per core, limit 1.50" }
+	m.LoadHeld = func(string) hold.List { return loadHold() }
 	m.Agents = fakeAgents{repo: "/repo"}
 	sp := m.Spawn.(*fakeSpawn)
 	passes := func(agent string) int {
@@ -950,12 +950,12 @@ func TestTheLoadNeverHoldsAPersonsMessage(t *testing.T) {
 		return n
 	}
 	d.head = &db.Request{ID: 7, TS: m.now(), Requester: "lead", Target: "harbor"}
-	if said, _ := m.StartForWork("harbor"); !strings.Contains(said, "not started - held: machine load") || passes("harbor") != 0 {
+	if said, _ := m.StartForWork("harbor"); !strings.Contains(said, "not started - Waiting: the machine load is high") || passes("harbor") != 0 {
 		t.Fatalf("an agent's message went past the load: %q", said)
 	}
 	d.head = &db.Request{ID: 8, TS: m.now(), Requester: actor.OwnerKey, Target: "harbor"}
 	for range 2 {
-		if said, _ := m.StartForWork("harbor"); strings.Contains(said, "held: machine load") {
+		if said, _ := m.StartForWork("harbor"); strings.Contains(said, "the machine load is high") {
 			t.Fatalf("the founder's message was held: %q", said)
 		}
 	}
@@ -970,7 +970,7 @@ func TestTheLoadNeverHoldsAPersonsMessage(t *testing.T) {
 	db.SetClosed(m.Q, "b", "sess-1")
 	db.SetAgentState(m.Q, "b", states.Idle, 0, "")
 	d.head = &db.Request{ID: 9, TS: m.now(), Requester: actor.OwnerKey, Target: "b"}
-	if _, said, _ := m.WakeAgent("b", WakeOpts{}); strings.Contains(said, "held: machine load") || passes("b") != 1 {
+	if _, said, _ := m.WakeAgent("b", WakeOpts{}); strings.Contains(said, "the machine load is high") || passes("b") != 1 {
 		t.Fatalf("the daemon's wake for the founder's message was held: %q", said)
 	}
 }
@@ -979,20 +979,20 @@ func TestTheLoadNeverHoldsAPersonsMessage(t *testing.T) {
 // and every wake was held for 13 minutes. A say from the founder that the agent has not been shown is a person's message too.
 func TestTheLoadNeverHoldsTheFoundersSay(t *testing.T) {
 	m, _, _ := newManager(t)
-	m.LoadHeld = func(string) string { return "held: machine load - load 7.39 per core, limit 1.50" }
+	m.LoadHeld = func(string) hold.List { return loadHold() }
 	db.SetTerminal(m.Q, "harbor", "t1", "/wt")
 	db.SetClosed(m.Q, "harbor", "sess-1")
 	db.SetAgentState(m.Q, "harbor", states.Idle, 0, "")
 	if _, err := db.AddRequest(m.Q, db.NewRequest{Requester: "lead", Target: "harbor", Body: "fyi", Kind: "say"}); err != nil {
 		t.Fatal(err)
 	}
-	if _, said, _ := m.WakeAgent("harbor", WakeOpts{}); !strings.Contains(said, "held: machine load") {
+	if _, said, _ := m.WakeAgent("harbor", WakeOpts{}); !strings.Contains(said, "the machine load is high") {
 		t.Fatalf("an agent's say went past the load: %q", said)
 	}
 	if _, err := db.AddRequest(m.Q, db.NewRequest{Requester: actor.OwnerKey, Target: "harbor", Body: "can the corners be rounder?", Kind: "say"}); err != nil {
 		t.Fatal(err)
 	}
-	if _, said, _ := m.WakeAgent("harbor", WakeOpts{}); strings.Contains(said, "held: machine load") {
+	if _, said, _ := m.WakeAgent("harbor", WakeOpts{}); strings.Contains(said, "the machine load is high") {
 		t.Fatalf("the daemon's wake for the founder's say was held: %q", said)
 	}
 }
@@ -1001,8 +1001,8 @@ func TestTheLoadNeverHoldsTheFoundersSay(t *testing.T) {
 // delivered, so the machine asked as the terminal opened saw no person's message and refused. The pass is given to the machine's hold too.
 func TestAFoundersMessageCarriesItsPassToTheMachine(t *testing.T) {
 	m, _, _ := newManager(t)
-	why := loadgate.Busy("Mac mini is at its CPU limit")
-	m.LoadHeld = func(string) string { return why }
+	why := macBusy
+	m.LoadHeld = func(string) hold.List { return one(why) }
 	var passed []string
 	m.PassLoad = func(agent string) { passed = append(passed, agent) }
 	if err := db.SetTerminal(m.Q, "designer", "t1", "/wt"); err != nil {
@@ -1032,7 +1032,7 @@ func TestAFoundersMessageCarriesItsPassToTheMachine(t *testing.T) {
 	if !slices.Equal(passed, []string{"designer"}) {
 		t.Fatalf("the founder's message did not pass the machine: %v", passed)
 	}
-	passed, why = nil, pause.MachineHeld("Mac mini is set to Off")
+	passed, why = nil, macOff
 	if _, _, err := m.WakeAgent("designer", WakeOpts{}); err != nil {
 		t.Fatal(err)
 	}
@@ -1106,10 +1106,10 @@ func TestAWakeAfterAnOrdinaryCloseResumesPastAStaleNoteWaitMark(t *testing.T) {
 
 // The load holds new work; a wake that carries on a handoff goes. A plain idle close keeps a handoff record too, so the record is no sign of one.
 func TestTheLoadDoesNotHoldTheWakeThatCompletesAHandoff(t *testing.T) {
-	const held = "held: machine load"
+	const held = "the machine load is high"
 	setup := func() (*Manager, *fakeTerm) {
 		m, d, tm := newManager(t)
-		m.LoadHeld = func(string) string { return held + " - load 2.00 per core, limit 1.50" }
+		m.LoadHeld = func(string) hold.List { return loadHold() }
 		d.waitingMsg, d.tookPrompt, tm.launchOK = "hi", true, true
 		sessionUp(m, tm)
 		db.SetTerminal(m.Q, "a", "t1", "/wt")
@@ -1188,10 +1188,10 @@ func TestAFreshWakeGoesAtOnce(t *testing.T) {
 func TestAWakeHeldByNoMachineOnDropsItsSlot(t *testing.T) {
 	m, d, _ := newManager(t)
 	d.waitingMsg, d.tookPrompt = "hi", true
-	m.Spawn.(*fakeSpawn).said = pause.MachineHeld("Mac mini is set to Off")
+	m.Spawn.(*fakeSpawn).said = macOff.Text()
 	_ = db.SetTerminal(m.Q, "a", "", "/wt")
 	_ = db.SetClosed(m.Q, "a", "sess-1")
-	if ok, said, _ := m.wake("a", WakeOpts{Force: true}); ok || !strings.Contains(said, pause.MachineHeld("Mac mini is set to Off")) {
+	if ok, said, _ := m.wake("a", WakeOpts{Force: true}); ok || !strings.Contains(said, macOff.Text()) {
 		t.Fatalf("%v %q", ok, said)
 	}
 	var dropped, failed int
@@ -1207,9 +1207,9 @@ func TestAWakeHeldByNoMachineOnDropsItsSlot(t *testing.T) {
 func TestAWakeRefusedForCPULoadWaits(t *testing.T) {
 	m, d, _ := newManager(t)
 	d.waitingMsg, d.tookPrompt = "hi", true
-	busy := loadgate.Busy("Mac mini is at its CPU limit")
+	busy := macBusy.Text()
 	var passed []string
-	m.LoadHeld = func(string) string { return busy }
+	m.LoadHeld = func(string) hold.List { return one(macBusy) }
 	m.PassLoad = func(agent string) { passed = append(passed, agent) }
 	sp := m.Spawn.(*fakeSpawn)
 	sp.said = busy
@@ -1233,7 +1233,7 @@ func TestAWakeRefusedForCPULoadWaits(t *testing.T) {
 	if _, _, _ = m.wake("a", WakeOpts{}); len(passed) != n+1 {
 		t.Fatal("the daemon's wake for the founder's message did not pass the launch")
 	}
-	m.LoadHeld = func(string) string { return "" }
+	m.LoadHeld = func(string) hold.List { return nil }
 	if _, _, _ = m.wake("a", WakeOpts{Person: true}); len(passed) != n+2 {
 		t.Fatal("a person's wake passed only while the load read over the limit, which may rise by the launch")
 	}
@@ -1255,13 +1255,13 @@ func TestAClosedFullSessionIsNotWokenForNothing(t *testing.T) {
 // starts fresh once the load lets it go.
 func TestAWakeOfAFullSessionIsStillHeldByTheLoad(t *testing.T) {
 	m, d, tm := newManager(t)
-	m.LoadHeld = func(string) string { return "held: machine load" }
+	m.LoadHeld = func(string) hold.List { return loadHold() }
 	d.waitingMsg, d.tookPrompt, tm.launchOK = "hi", true, true
 	m.Handoff = fakeHandoff{full: true}
 	db.SetTerminal(m.Q, "a", "t1", "/wt")
 	db.SetClosed(m.Q, "a", "sess-1")
 	_, said, _ := m.WakeAgent("a", WakeOpts{})
-	if !strings.Contains(said, "held: machine load") || len(tm.relaunched) != 0 {
+	if !strings.Contains(said, "the machine load is high") || len(tm.relaunched) != 0 {
 		t.Fatalf("not held: %q %q", said, tm.relaunched)
 	}
 	if row, _ := db.GetAgentState(m.Q, "a"); row.ResumeSession.String != "sess-1" {
@@ -1272,8 +1272,7 @@ func TestAWakeOfAFullSessionIsStillHeldByTheLoad(t *testing.T) {
 // The founder's pause holds the daemon's own starts like the load, and lets a person's message go with no load pass recorded.
 func TestThePauseHoldsAnAgentsMessageButNotAPersonsAndRecordsNoLoadPass(t *testing.T) {
 	m, d, _ := newManager(t)
-	paused := pause.Text(pause.State{Since: 1})
-	m.LoadHeld = func(string) string { return paused }
+	m.LoadHeld = func(string) hold.List { return one(pausedOpen) }
 	m.Agents = fakeAgents{repo: "/repo"}
 	sp := m.Spawn.(*fakeSpawn)
 	d.head = &db.Request{ID: 7, TS: m.now(), Requester: "lead", Target: "harbor"}
@@ -1294,7 +1293,7 @@ func TestThePauseHoldsAnAgentsMessageButNotAPersonsAndRecordsNoLoadPass(t *testi
 // With no machine On that could run it, even the founder's message does not start the agent.
 func TestNoMachineOnHoldsEvenAPersonsMessage(t *testing.T) {
 	m, d, _ := newManager(t)
-	m.LoadHeld = func(string) string { return pause.NoDeviceOn }
+	m.LoadHeld = func(string) hold.List { return one(noDeviceOn) }
 	m.Agents = fakeAgents{repo: "/repo"}
 	sp := m.Spawn.(*fakeSpawn)
 	d.head = &db.Request{ID: 8, TS: m.now(), Requester: actor.OwnerKey, Target: "harbor"}
@@ -1306,8 +1305,7 @@ func TestNoMachineOnHoldsEvenAPersonsMessage(t *testing.T) {
 // A task task.send_now let go passes the pause as the founder's message does: its agent starts for it.
 func TestATaskSendNowLetGoStartsItsAgentWhilePaused(t *testing.T) {
 	m, d, _ := newManager(t)
-	paused := pause.Text(pause.State{Since: 1})
-	m.LoadHeld = func(string) string { return paused }
+	m.LoadHeld = func(string) hold.List { return one(pausedOpen) }
 	m.Agents = fakeAgents{repo: "/repo"}
 	sp := m.Spawn.(*fakeSpawn)
 	d.head = &db.Request{ID: 9, TS: m.now(), Requester: "lead", Target: "harbor"}
@@ -1405,17 +1403,16 @@ func TestResumedSinceReadsOnlyTheMovesOwnWake(t *testing.T) {
 // it, so after a reclaim the view says the machine holds it, not that it starts in a moment.
 func TestHoldsIsTheStartsDecisionAndAMachineHoldsAFoundersMessage(t *testing.T) {
 	m, d, _ := newManager(t)
-	offline := pause.MachineHeld("MacBook Air is offline")
-	load := "held: machine load - load 5.40 per core, limit 1.50"
+	offline, load := one(airOffline), loadHold()
 	d.head = &db.Request{ID: 8, TS: m.now(), Requester: actor.OwnerKey, Target: "harbor"}
-	for why, want := range map[string]string{offline: offline, load: "", "": ""} {
-		if held, err := m.Holds("harbor", why); err != nil || held != want {
-			t.Fatalf("%q held as %q (%v), want %q", why, held, err, want)
+	for _, c := range []struct{ why, want hold.List }{{offline, offline}, {load, nil}, {nil, nil}} {
+		if held, err := m.Holds("harbor", c.why); err != nil || !reflect.DeepEqual(held, c.want) {
+			t.Fatalf("%q held as %q (%v), want %q", c.why.Text(), held.Text(), err, c.want.Text())
 		}
 	}
 	d.head = nil
-	if held, _ := m.Holds("harbor", load); held != load {
-		t.Fatalf("the daemon's own start passed the load: %q", held)
+	if held, _ := m.Holds("harbor", load); !reflect.DeepEqual(held, load) {
+		t.Fatalf("the daemon's own start passed the load: %q", held.Text())
 	}
 	var n int
 	if err := m.Q.QueryRow("SELECT COUNT(*) FROM events WHERE kind = 'load_limit_passed'").Scan(&n); err != nil || n != 0 {

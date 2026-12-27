@@ -29,6 +29,7 @@ import (
 	"github.com/handline/handline/go/kit/actor"
 	"github.com/handline/handline/go/kit/addr"
 	"github.com/handline/handline/go/kit/gitrun"
+	"github.com/handline/handline/go/kit/hold"
 	"github.com/handline/handline/go/kit/paths"
 	"github.com/handline/handline/go/kit/version"
 	"github.com/handline/handline/go/protocol/sessiontoken"
@@ -748,6 +749,14 @@ type WakeWait struct {
 	Full, Busy int
 	Workspace  string
 	Rule       *team.KeptRule
+}
+
+// Reason is the wait as a hold: the account's window (hold.UsageWall, until it rolls over) or a slot that is not free (hold.SlotFull).
+func (w *WakeWait) Reason() hold.Reason {
+	if w.Slot {
+		return hold.Reason{Kind: hold.SlotFull, Account: w.Account, Cause: DescribeWakeWait(w)}
+	}
+	return hold.Reason{Kind: hold.UsageWall, Account: w.Account, Until: w.Reset, Cause: DescribeWakeWait(w)}
 }
 
 // wall is the window this account is walled behind for agent, the shortest first: an account walled on both reports the shortest one's

@@ -9,8 +9,8 @@ import (
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/internal/sessionrpc"
 	"github.com/handline/handline/go/kit/actor"
+	"github.com/handline/handline/go/kit/hold"
 	"github.com/handline/handline/go/scheduler/lifecycle"
-	"github.com/handline/handline/go/scheduler/loadgate"
 	"github.com/handline/handline/go/scheduler/pause"
 	"github.com/handline/handline/go/taskboard/supervisor"
 )
@@ -19,19 +19,19 @@ func TestForceStartPassesOnlyWorkACPULimitHolds(t *testing.T) {
 	p, home := rigWith(t, func(*Config) {})
 	lc := p.Lifecycle(cfgOf(p), LifecycleConfig{Env: &supervisor.Env{DB: p.db, Home: home, Log: func(string, ...any) {}}})
 	c := controls{p: p, lc: lc}
-	machine := ""
-	lc.Gate.Paused = func(string) string { return machine }
+	var machine hold.List
+	lc.Gate.Reasons = func(string) hold.List { return machine }
 	if _, err := db.AddRequest(p.db, db.NewRequest{Requester: "x", Target: "bob", Body: "job", Kind: "say"}); err != nil {
 		t.Fatal(err)
 	}
 	if ok, said, _ := c.ForceStart("bob"); ok || said != "Nothing holds bob back: it starts by itself." {
 		t.Fatalf("nothing holds: %v %q", ok, said)
 	}
-	machine = pause.MachineHeld("Mac mini is set to Off")
+	machine = hold.List{{Kind: hold.DeviceOff, Name: "Mac mini", Cause: "it is set to Off"}}
 	if ok, said, _ := c.ForceStart("bob"); ok || said != "A force start does not pass this: Mac mini is set to Off. It starts when its machine can take it." {
 		t.Fatalf("a machine that cannot run it: %v %q", ok, said)
 	}
-	machine = loadgate.Busy("Mac mini is at its CPU limit")
+	machine = hold.List{{Kind: hold.CPULimit, Name: "Mac mini", Cause: "it is at its CPU limit"}}
 	if ok, said, _ := c.ForceStart("carol"); ok || said != "Nothing to start: carol has no work waiting." {
 		t.Fatalf("nothing waits for carol: %v %q", ok, said)
 	}
@@ -39,7 +39,7 @@ func TestForceStartPassesOnlyWorkACPULimitHolds(t *testing.T) {
 	if err != nil || !ok || said != "Starting bob now, even though Mac mini is at its CPU limit." {
 		t.Fatalf("%v %q %v", ok, said, err)
 	}
-	if lc.Gate.Held("bob") != "" || lc.Gate.Held("carol") == "" {
+	if len(lc.Gate.Held("bob")) > 0 || len(lc.Gate.Held("carol")) == 0 {
 		t.Fatal("the pass is bob's alone")
 	}
 	var n int
@@ -48,7 +48,7 @@ func TestForceStartPassesOnlyWorkACPULimitHolds(t *testing.T) {
 		t.Fatalf("the force start is not on the timeline: %d", n)
 	}
 	c.Unpass("bob")
-	if lc.Gate.Held("bob") == "" {
+	if len(lc.Gate.Held("bob")) == 0 {
 		t.Fatal("a pass taken back still lets bob past")
 	}
 }
@@ -61,13 +61,13 @@ func TestThePauseHoldsThroughTheGateAndAForceStartDoesNotPassIt(t *testing.T) {
 	if _, err := db.AddRequest(p.db, db.NewRequest{Requester: "x", Target: "bob", Body: "job", Kind: "say"}); err != nil {
 		t.Fatal(err)
 	}
-	if lc.Gate.Held("bob") != "" || lc.Env.Paused() != "" {
+	if len(lc.Gate.Held("bob")) > 0 || len(lc.Env.Paused()) > 0 {
 		t.Fatal("held with no pause")
 	}
 	if _, err := pause.Set(p.db, time.Now(), 0); err != nil {
 		t.Fatal(err)
 	}
-	if !pause.IsPaused(lc.Gate.Held("bob")) || !pause.IsPaused(lc.Env.Paused()) {
+	if !lc.Gate.Held("bob").First().IsPause() || !lc.Env.Paused().First().IsPause() {
 		t.Fatalf("the pause does not hold: %q %q", lc.Gate.Held("bob"), lc.Env.Paused())
 	}
 	if ok, said, _ := c.ForceStart("bob"); ok || !strings.Contains(said, "does not pass it") {
@@ -79,7 +79,7 @@ func TestThePauseHoldsThroughTheGateAndAForceStartDoesNotPassIt(t *testing.T) {
 		t.Fatal("a refused force start recorded a pass")
 	}
 	pause.Clear(p.db)
-	if lc.Gate.Held("bob") != "" {
+	if len(lc.Gate.Held("bob")) > 0 {
 		t.Fatal("held after the pause ended")
 	}
 }
@@ -89,13 +89,15 @@ func TestAPersonsWakePassesTheCPULimit(t *testing.T) {
 	p, home := rigWith(t, func(*Config) {})
 	lc := p.Lifecycle(cfgOf(p), LifecycleConfig{Env: &supervisor.Env{DB: p.db, Home: home, Log: func(string, ...any) {}}})
 	c := controls{p: p, lc: lc}
-	lc.Gate.Paused = func(string) string { return loadgate.Busy("Mac mini is at its CPU limit") }
+	lc.Gate.Reasons = func(string) hold.List {
+		return hold.List{{Kind: hold.CPULimit, Name: "Mac mini", Cause: "it is at its CPU limit"}}
+	}
 	_, _, _ = c.Wake(sessionrpc.Call{By: "carol"}, "bob")
 	if lc.Gate.Passed("bob") {
 		t.Fatal("an agent's wake passed the CPU limit")
 	}
 	_, _, _ = c.Wake(sessionrpc.Call{Person: true, By: "founder"}, "bob")
-	if !lc.Gate.Passed("bob") || lc.Gate.Held("bob") != "" {
+	if !lc.Gate.Passed("bob") || len(lc.Gate.Held("bob")) > 0 {
 		t.Fatal("a person's wake did not pass the CPU limit")
 	}
 }
@@ -104,7 +106,9 @@ func TestAPersonsWakePassesTheCPULimit(t *testing.T) {
 func TestTheFoundersMessagePassesTheMachinesCPULimit(t *testing.T) {
 	p, home := rigWith(t, func(*Config) {})
 	lc := p.Lifecycle(cfgOf(p), LifecycleConfig{Env: &supervisor.Env{DB: p.db, Home: home, Log: func(string, ...any) {}}})
-	lc.Gate.Paused = func(string) string { return loadgate.Busy("Mac mini is at its CPU limit") }
+	lc.Gate.Reasons = func(string) hold.List {
+		return hold.List{{Kind: hold.CPULimit, Name: "Mac mini", Cause: "it is at its CPU limit"}}
+	}
 	if err := db.SetTerminal(p.db, "bob", "t1", "/wt"); err != nil {
 		t.Fatal(err)
 	}

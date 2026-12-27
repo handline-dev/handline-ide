@@ -11,6 +11,7 @@ import (
 	"github.com/handline/handline/go/data/states"
 	"github.com/handline/handline/go/data/states/statestest"
 	"github.com/handline/handline/go/kit/actor"
+	"github.com/handline/handline/go/kit/hold"
 	"github.com/handline/handline/go/kit/storetest"
 )
 
@@ -31,9 +32,14 @@ type fakePorts struct {
 	onRestart func()
 }
 
-func (f *fakePorts) Agents() []string                             { return []string{"a"} }
-func (f *fakePorts) NeedsPerson(string) bool                      { return f.person }
-func (f *fakePorts) LoadHeld(string) string                       { return f.held }
+func (f *fakePorts) Agents() []string        { return []string{"a"} }
+func (f *fakePorts) NeedsPerson(string) bool { return f.person }
+func (f *fakePorts) LoadHeld(string) hold.List {
+	if f.held == "" {
+		return nil
+	}
+	return hold.List{{Kind: hold.CPULimit, Cause: f.held}}
+}
 func (f *fakePorts) WakeWalled(db.Q, string, *db.AgentState) bool { return f.walled }
 func (f *fakePorts) Refused(said string) bool                     { return strings.Contains(said, "refused") }
 func (f *fakePorts) Interrupt(agent string) (bool, string) {
@@ -288,7 +294,7 @@ func TestAMessageTheLoadHoldsIsNotStuck(t *testing.T) {
 	must(t, err)
 	_, err = q.Exec("UPDATE requests SET ts = ? WHERE id = ?", now-30*60, msg)
 	must(t, err)
-	f := &fakePorts{held: "held: machine load - load 2.19 per core, limit 1.50"}
+	f := &fakePorts{held: "the machine load is high"}
 	sweepFor(t, inline(f), q, now, 20*StepWaitS)
 	if len(f.did) != 0 {
 		t.Fatalf("a held agent was healed: %v", f.did)

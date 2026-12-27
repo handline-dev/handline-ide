@@ -10,6 +10,7 @@ import (
 	"github.com/handline/handline/go/data/states"
 	"github.com/handline/handline/go/kit/actor"
 	"github.com/handline/handline/go/kit/addr"
+	"github.com/handline/handline/go/kit/hold"
 )
 
 func (r *rig) ask(from, to, body, kind string) int64 {
@@ -120,11 +121,11 @@ func TestTheLoadHoldsATaskForAnAgentAtItsPromptButNotOneMidTurn(t *testing.T) {
 	r := newRig(t)
 	r.agentUp(r.k("bob"))
 	r.task(r.k("bob"), r.k(("alice")), "job")
-	r.LoadHeld = func(string) string { return "held: machine load - 3 of 3 agents mid-turn" }
+	r.LoadHeld = func(string) hold.List { return busyList("3 of 3 agents mid-turn") }
 	if sent, _ := r.DeliverQueued(r.DB, r.k(("bob"))); sent || len(r.term.typed) != 0 {
 		t.Fatal("a task started a turn past the load")
 	}
-	if why, _, ok := r.HeldReason(r.k("bob"), r.clock); !ok || why != "held: machine load - 3 of 3 agents mid-turn" {
+	if why, _, ok := r.HeldReason(r.k("bob"), r.clock); !ok || why != busyList("3 of 3 agents mid-turn").Text() {
 		t.Fatalf("%q %v", why, ok)
 	}
 	r.must(db.SetAgentState(r.DB, r.k(("bob")), states.Running, 0, ""))
@@ -251,10 +252,10 @@ func (r *rig) task(owner, opener, title string) int64 {
 func TestThePauseHoldsAnAgentsMessageToAnAgentAtItsPromptButNotAPersonsOrOneMidTurn(t *testing.T) {
 	r := newRig(t)
 	r.agentUp(r.k("bob"))
-	paused := "Waiting: new work is paused."
-	r.Paused = func() string { return paused }
+	paused := hold.List{{Kind: hold.Paused}}
+	r.Paused = func() hold.List { return paused }
 	rid := r.ask(r.k("alice"), r.k(("bob")), "look at this", "ask")
-	if got, _ := r.TellNow(r.DB, rid); !strings.Contains(got, paused) || len(r.term.typed) != 0 {
+	if got, _ := r.TellNow(r.DB, rid); !strings.Contains(got, "new work is paused") || len(r.term.typed) != 0 {
 		t.Fatalf("an agent's message started a turn while paused: %q %v", got, r.term.typed)
 	}
 	if got, _ := r.TellNow(r.DB, r.ask(actor.OwnerKey, r.k(("bob")), "from the founder", "ask")); got != "sent" {
@@ -265,7 +266,7 @@ func TestThePauseHoldsAnAgentsMessageToAnAgentAtItsPromptButNotAPersonsOrOneMidT
 		t.Fatalf("an agent mid-turn was not told: %q", got)
 	}
 	r.must(db.SetAgentState(r.DB, r.k(("bob")), states.Idle, 0, ""))
-	paused = ""
+	paused = nil
 	r.must(r.TellUndelivered(r.DB, r.k(("bob"))))
 	if row, _ := db.GetRequest(r.DB, rid); !row.DeliveredAt.Valid {
 		t.Fatal("the held message was not told after the pause")
@@ -276,19 +277,19 @@ func TestThePauseHoldsATaskMidTurnTooButNotOneTheFounderSent(t *testing.T) {
 	r := newRig(t)
 	r.agentUp(r.k("bob"))
 	r.must(db.SetAgentState(r.DB, r.k(("bob")), states.Running, 0, ""))
-	paused := "Waiting: new work is paused."
-	r.Paused = func() string { return paused }
+	paused := hold.List{{Kind: hold.Paused}}
+	r.Paused = func() hold.List { return paused }
 	r.task(r.k("bob"), r.k(("alice")), "job")
 	if sent, _ := r.DeliverQueued(r.DB, r.k(("bob"))); sent || len(r.term.typed) != 0 {
 		t.Fatalf("a task reached an agent mid-turn while paused: %v", r.term.typed)
 	}
-	paused = ""
+	paused = nil
 	if sent, _ := r.DeliverQueued(r.DB, r.k(("bob"))); !sent {
 		t.Fatal("the held task was not told after the pause")
 	}
 	r2 := newRig(t)
 	r2.agentUp(r.k("bob"))
-	r2.Paused = func() string { return "Waiting: new work is paused." }
+	r2.Paused = func() hold.List { return hold.List{{Kind: hold.Paused}} }
 	r2.task(r.k("bob"), actor.OwnerKey, "the founder's own")
 	if sent, _ := r2.DeliverQueued(r2.DB, r.k(("bob"))); !sent {
 		t.Fatal("a task the founder sent was held by the pause")
@@ -300,10 +301,9 @@ func TestThePauseHoldsATaskMidTurnTooButNotOneTheFounderSent(t *testing.T) {
 func TestWhilePausedOnlyAPassedTaskIsToldAndThePausesLoadWordDoesNotHoldIt(t *testing.T) {
 	r := newRig(t)
 	r.agentUp(r.k("bob"))
-	paused := "Waiting: new work is paused."
-	r.Paused = func() string { return paused }
-	load := paused
-	r.LoadHeld = func(string) string { return load }
+	paused := hold.List{{Kind: hold.Paused}}
+	r.Paused = func() hold.List { return paused }
+	r.LoadHeld = func(string) hold.List { return paused }
 	r.task(r.k("bob"), r.k(("alice")), "the first job")
 	second := r.task(r.k("bob"), r.k(("alice")), "the second job")
 	if sent, _ := r.DeliverQueued(r.DB, r.k(("bob"))); sent || len(r.term.typed) != 0 {
@@ -321,22 +321,22 @@ func TestWhilePausedOnlyAPassedTaskIsToldAndThePausesLoadWordDoesNotHoldIt(t *te
 	}
 	r3 := newRig(t)
 	r3.agentUp(r.k("bob"))
-	r3.Paused = func() string { return paused }
-	r3.LoadHeld = func(string) string { return paused }
+	r3.Paused = func() hold.List { return paused }
+	r3.LoadHeld = func(string) hold.List { return paused }
 	r3.task(r.k("bob"), actor.OwnerKey, "the founder's own")
 	if sent, _ := r3.DeliverQueued(r3.DB, r.k(("bob"))); !sent {
 		t.Fatal("the founder's task at the prompt was held by the pause")
 	}
-	load = "Waiting: the computer is busy right now."
 	r2 := newRig(t)
 	r2.agentUp(r.k("bob"))
-	r2.Paused = func() string { return paused }
-	r2.LoadHeld = func(string) string { return load }
+	r2.LoadHeld = func(string) hold.List { return busyList("the computer is busy right now") }
 	r2.task(r.k("bob"), actor.OwnerKey, "the founder's own")
 	if sent, _ := r2.DeliverQueued(r2.DB, r.k(("bob"))); sent {
 		t.Fatal("the load's own hold let the founder's task through at the prompt")
 	}
 }
+
+func busyList(cause string) hold.List { return hold.List{{Kind: hold.CPULimit, Cause: cause}} }
 
 func TestAnyPersonsMessageIsUrgentNotOnlyTheOwners(t *testing.T) {
 	for _, c := range []struct {

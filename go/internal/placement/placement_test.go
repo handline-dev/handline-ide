@@ -9,11 +9,10 @@ import (
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/internal/nodes"
 	"github.com/handline/handline/go/internal/runner"
+	"github.com/handline/handline/go/kit/hold"
 	"github.com/handline/handline/go/kit/sqltext"
 	"github.com/handline/handline/go/kit/store"
 	"github.com/handline/handline/go/kit/storetest"
-	"github.com/handline/handline/go/scheduler/loadgate"
-	"github.com/handline/handline/go/scheduler/pause"
 )
 
 const gb = int64(1) << 30
@@ -37,8 +36,15 @@ func lacks(t *testing.T, p *Placer, agent string) string {
 	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	why, _ := p.lacksBut(agent, n)
-	return why
+	return p.lacksBut(agent, n).Clause()
+}
+
+// waitText and busyText are the words of a hold that waits for its machine and one that waits for the machine's load to calm down.
+func waitText(why string) string {
+	return "Waiting: " + why + ". It starts when its machine can take it."
+}
+func busyText(why string) string {
+	return "Waiting: " + why + ". It starts by itself when it calms down."
 }
 
 // heard is a runner's heartbeat: its CPU busy, its free memory of 16 GB and its sessions (each using agentCPU of the CPU and 1 GB).
@@ -141,27 +147,27 @@ func TestItsMachineOffOfflineOrAtItsLimitHoldsTheStartWithTheMachineNamed(t *tes
 	check := func(want string, holdsAll bool) {
 		t.Helper()
 		node, held := p.Where("bob")
-		if node != "" || held != want || p.Held("bob") != held || pause.HoldsAll(held) != holdsAll {
-			t.Fatalf("want %q: node %q, held %q, Held %q", want, node, held, p.Held("bob"))
+		if node != "" || held.Text() != want || p.Held("bob").Text() != held.Text() || held.HoldsAll() != holdsAll {
+			t.Fatalf("want %q: node %q, held %q, Held %q", want, node, held.Text(), p.Held("bob").Text())
 		}
 		if p.reserved["m0"] != 0 || p.reserved["r1"] != 0 || p.picked["bob"] != "" {
 			t.Fatalf("a held start kept a slot: %v %v", p.reserved, p.picked)
 		}
 	}
 	const nothingPasses, aPersonPasses = true, false
-	waits := func(why string) { t.Helper(); check(pause.MachineHeld(why), nothingPasses) }
-	busy := func(why string) { t.Helper(); check(loadgate.Busy(why), aPersonPasses) }
+	waits := func(why string) { t.Helper(); check(waitText(why), nothingPasses) }
+	busy := func(why string) { t.Helper(); check(busyText(why), aPersonPasses) }
 	limit(t, p, "m0", 50)
 	here.CPU = 60
 	working(t, p, "m0")
 	busy("Mac mini is at its CPU limit")
-	if why := p.CannotStart("bob"); why != "" {
+	if why := p.CannotStart("bob"); !why.None() {
 		t.Fatalf("a load is no reason it cannot start: %q", why)
 	}
 	storetest.Exec(t, p.DB, "UPDATE nodes SET working = 0 WHERE id = 'm0'")
 	waits("Mac mini is set to Off")
-	if why := p.CannotStart("bob"); why != "Mac mini is set to Off" {
-		t.Fatalf("CannotStart: %q", why)
+	if why := p.CannotStart("bob"); why.Clause() != "Mac mini is set to Off" {
+		t.Fatalf("CannotStart: %q", why.Clause())
 	}
 
 	storetest.Exec(t, p.DB, "UPDATE workspaces SET machine = 'r1'")
@@ -181,11 +187,11 @@ func TestItsMachineOffOfflineOrAtItsLimitHoldsTheStartWithTheMachineNamed(t *tes
 	}
 
 	storetest.Exec(t, p.DB, "INSERT INTO agent_state(agent, state, updated, terminal) VALUES('a1', 'IDLE', 1, 'r1:%1')")
-	if why := p.Held("bob"); why != "" {
+	if why := p.Held("bob"); len(why) > 0 {
 		t.Fatalf("with a session up its work goes to it: %q", why)
 	}
 	hear("r1", heard{cpu: 10})
-	if got := p.Next("bob"); got != "r1" || p.Held("bob") != "" {
+	if got := p.Next("bob"); got != "r1" || len(p.Held("bob")) > 0 {
 		t.Fatalf("r1 under its limit again: %q", got)
 	}
 }
@@ -194,7 +200,7 @@ func TestItsMachineOffOfflineOrAtItsLimitHoldsTheStartWithTheMachineNamed(t *tes
 func TestAnAgentOnNoRosterStartsOnTheMaster(t *testing.T) {
 	p, _, _ := rig(t)
 	storetest.Exec(t, p.DB, "UPDATE nodes SET working = 0 WHERE id = 'm0'")
-	if node, held := p.Where("ghost"); node != "" || held != "" || p.Held("ghost") != "" || p.Next("ghost") != "" {
+	if node, held := p.Where("ghost"); node != "" || !held.None() || len(p.Held("ghost")) > 0 || p.Next("ghost") != "" {
 		t.Fatalf("ghost: %q %q", node, held)
 	}
 }
@@ -231,7 +237,7 @@ func TestAPickCountsAsAnAverageSessionOrOneCore(t *testing.T) {
 	if got, _ := p.Where("bob"); got != "" { // then 30% and bob's core of four: 55%
 		t.Fatalf("bob went to %q", got)
 	}
-	if _, held := p.Where("ann"); held != loadgate.Busy("Mac mini is at its CPU limit") {
+	if _, held := p.Where("ann"); held.Text() != busyText("Mac mini is at its CPU limit") {
 		t.Fatalf("ann with bob's pick on an idle master: %q", held)
 	}
 	p.Placed("bob", !opened)
@@ -265,11 +271,11 @@ func TestARunnerWithoutTheAgentsAccountOrCLIHoldsItsStart(t *testing.T) {
 	}
 	p.Reg.StartsOn = nil
 	storetest.Exec(t, p.DB, "UPDATE agents SET vendor = 'codex'")
-	if _, held := p.Where("bob"); held != pause.MachineHeld("MacBook Air: codex not installed") {
+	if _, held := p.Where("bob"); held.Text() != waitText("MacBook Air: codex not installed") {
 		t.Fatalf("no codex: %q", held)
 	}
 	storetest.Exec(t, p.DB, "INSERT INTO agents(id, workspace, name, owner, created_at, hired_from) VALUES(9, 1, 'bob-2', 'p1', 1, 'a1')")
-	if _, held := p.Where("bob-2"); held != pause.MachineHeld("MacBook Air: codex not installed") {
+	if _, held := p.Where("bob-2"); held.Text() != waitText("MacBook Air: codex not installed") {
 		t.Fatalf("bob's temp runs bob's vendor: %q", held)
 	}
 }
@@ -277,22 +283,22 @@ func TestARunnerWithoutTheAgentsAccountOrCLIHoldsItsStart(t *testing.T) {
 func TestAHoldOnTheWorkspaceHoldsItsStartsAndTheWorkOfASessionItHas(t *testing.T) {
 	p, _, _ := rig(t)
 	storetest.Exec(t, p.DB, "INSERT INTO agent_state(agent, state, updated, terminal) VALUES('a1', 'IDLE', 1, 'hl:%1')")
-	if p.Held("a1") != "" {
+	if len(p.Held("a1")) > 0 {
 		t.Fatal("held before the hold")
 	}
 	p.Hold("w1", "shop is moving to MacBook Air")
-	want := pause.MachineHeld("shop is moving to MacBook Air")
-	if got := p.Held("a1"); got != want || !pause.HoldsAll(got) {
-		t.Fatalf("held %q", got)
+	want := waitText("shop is moving to MacBook Air")
+	if got := p.Held("a1"); got.Text() != want || !got.HoldsAll() {
+		t.Fatalf("held %q", got.Text())
 	}
-	if node, held := p.Where("a1"); node != "" || held != want {
+	if node, held := p.Where("a1"); node != "" || held.Text() != want {
 		t.Fatalf("where %q %q", node, held)
 	}
 	p.Unhold("w1")
-	if p.Held("a1") != "" {
+	if len(p.Held("a1")) > 0 {
 		t.Fatal("still held")
 	}
-	if _, held := p.Where("a1"); held != "" {
+	if _, held := p.Where("a1"); !held.None() {
 		t.Fatalf("start held %q", held)
 	}
 }
@@ -302,29 +308,29 @@ func TestACPULimitHoldsOnlyWhileAnAgentWorksThereAndAPersonPassesIt(t *testing.T
 	p, here, _ := rig(t)
 	limit(t, p, "m0", 50)
 	here.CPU = 90
-	if node, held := p.Where("bob"); node != "" || held != "" {
+	if node, held := p.Where("bob"); node != "" || !held.None() {
 		t.Fatalf("no agent works on the master, a program of the person's own does: %q %q", node, held)
 	}
 	p.Placed("bob", !opened)
 	working(t, p, "r1")
-	if held := p.Held("bob"); held != "" {
-		t.Fatalf("an agent working on another machine held the master: %q", held)
+	if held := p.Held("bob"); len(held) > 0 {
+		t.Fatalf("an agent working on another machine held the master: %q", held.Text())
 	}
 	working(t, p, "m0")
-	if held := p.Held("bob"); !loadgate.IsBusy(held) {
-		t.Fatalf("an agent works on the master: %q", held)
+	if held := p.Held("bob"); !held.First().IsBusy() {
+		t.Fatalf("an agent works on the master: %q", held.Text())
 	}
 	passes := false
 	p.Passes = func(agent string) bool { return passes && agent == "bob" }
-	if _, held := p.Where("bob"); held == "" {
+	if _, held := p.Where("bob"); held.None() {
 		t.Fatal("started with no pass")
 	}
 	passes = true
-	if node, held := p.Where("bob"); node != "" || held != "" {
+	if node, held := p.Where("bob"); node != "" || !held.None() {
 		t.Fatalf("a person's pass: %q %q", node, held)
 	}
 	storetest.Exec(t, p.DB, "UPDATE nodes SET working = 0 WHERE id = 'm0'")
-	if _, held := p.Where("bob"); held != pause.MachineHeld("Mac mini is set to Off") {
+	if _, held := p.Where("bob"); held.Text() != waitText("Mac mini is set to Off") {
 		t.Fatalf("a pass went past a machine set to Off: %q", held)
 	}
 }
@@ -335,11 +341,103 @@ func TestAMachineWithNoLoginOfTheAgentsIsNotHeldByTheMachine(t *testing.T) {
 	p, _, _ := rig(t)
 	storetest.Exec(t, p.DB, "UPDATE workspaces SET machine = 'r1'")
 	p.Reg.StartsOn = func(string, string) (bool, team.AccountOff) { return false, team.AccountOff{} }
-	if p.Held("bob") == "" || p.HeldByMachine("bob") != "" {
-		t.Fatalf("no login there: Held %q, HeldByMachine %q", p.Held("bob"), p.HeldByMachine("bob"))
+	if len(p.Held("bob")) == 0 || len(p.HeldByMachine("bob")) > 0 {
+		t.Fatalf("no login there: Held %q, HeldByMachine %q", p.Held("bob").Text(), p.HeldByMachine("bob").Text())
 	}
 	storetest.Exec(t, p.DB, "UPDATE nodes SET working = 0 WHERE id = 'r1'")
-	if got := p.HeldByMachine("bob"); got != pause.MachineHeld("MacBook Air is set to Off") {
-		t.Fatalf("set to Off: %q", got)
+	if got := p.HeldByMachine("bob"); got.Text() != waitText("MacBook Air is set to Off") {
+		t.Fatalf("set to Off: %q", got.Text())
 	}
+}
+
+// restarted is a placer on the same board as p with a registry that has heard nothing: a daemon that has just started. hear gives it the
+// runner r1's heartbeat again, with the CLIs it has.
+func restarted(t *testing.T, p *Placer) (*Placer, func(clis ...string)) {
+	t.Helper()
+	reg := nodes.New(p.DB, t.TempDir())
+	reg.Self, reg.Version = "m0", "v1"
+	now := time.Now()
+	reg.SetClock(func() time.Time { return now })
+	reg.Own = p.Reg.Own
+	reg.StartsOn = p.Reg.StartsOn
+	return &Placer{DB: p.DB, Reg: reg}, func(clis ...string) {
+		reg.Hear("r1", runner.Beat{Version: "v1", Load: runner.Load{Cores: 4, CPU: new(10.0), RAMFree: 8 * gb, RAMTotal: 16 * gb},
+			Has: runner.Has{CLIs: clis}, Accounts: []runner.BeatAccount{{Name: "k1", Email: "a@x", Dir: "accounts/k1"}}}, now)
+	}
+}
+
+// Each reason that holds an agent's start is read again from state at each ask: it holds while its condition does, it is gone with the
+// condition, and a daemon that starts in between reads the same.
+func TestEachReasonHoldsClearsAndIsReadAgainByADaemonThatJustStarted(t *testing.T) {
+	kind := func(p *Placer) hold.Kind { return p.Held("bob").First().Kind }
+	t.Run("a device set to Off", func(t *testing.T) {
+		p, _, _ := rig(t)
+		storetest.Exec(t, p.DB, "UPDATE nodes SET working = 0 WHERE id = 'm0'")
+		if kind(p) != hold.DeviceOff {
+			t.Fatalf("not held: %v", p.Held("bob"))
+		}
+		again, _ := restarted(t, p)
+		if kind(again) != hold.DeviceOff {
+			t.Fatalf("a restart lost the hold: %v", again.Held("bob"))
+		}
+		storetest.Exec(t, p.DB, "UPDATE nodes SET working = 1 WHERE id = 'm0'")
+		if len(p.Held("bob")) != 0 || len(again.Held("bob")) != 0 {
+			t.Fatalf("still held once the device is On: %v %v", p.Held("bob"), again.Held("bob"))
+		}
+	})
+	t.Run("a device that is offline", func(t *testing.T) {
+		p, _, _ := rig(t)
+		storetest.Exec(t, p.DB, "UPDATE workspaces SET machine = 'r1'")
+		again, hear := restarted(t, p)
+		if kind(again) != hold.DeviceOffline {
+			t.Fatalf("a runner not heard since the start is not offline: %v", again.Held("bob"))
+		}
+		hear("claude")
+		if len(again.Held("bob")) != 0 {
+			t.Fatalf("held once it is heard: %v", again.Held("bob"))
+		}
+	})
+	t.Run("a tool not installed on the device", func(t *testing.T) {
+		p, _, _ := rig(t)
+		storetest.Exec(t, p.DB, "UPDATE workspaces SET machine = 'r1'")
+		storetest.Exec(t, p.DB, "UPDATE agents SET vendor = 'codex'")
+		again, hear := restarted(t, p)
+		hear("claude")
+		if kind(again) != hold.ToolMissing {
+			t.Fatalf("not held for the missing tool: %v", again.Held("bob"))
+		}
+		hear("claude", "codex")
+		if len(again.Held("bob")) != 0 {
+			t.Fatalf("held once it is installed: %v", again.Held("bob"))
+		}
+	})
+	t.Run("no login on the device", func(t *testing.T) {
+		p, _, _ := rig(t)
+		storetest.Exec(t, p.DB, "UPDATE workspaces SET machine = 'r1'")
+		loggedIn := false
+		p.Reg.StartsOn = func(string, string) (bool, team.AccountOff) { return loggedIn, team.AccountOff{} }
+		again, hear := restarted(t, p)
+		hear("claude")
+		if kind(again) != hold.NoAccount && kind(again) != hold.NotLoggedIn {
+			t.Fatalf("not held for the login: %v", again.Held("bob"))
+		}
+		if len(again.HeldByMachine("bob")) != 0 {
+			t.Fatalf("a login is no reason its device cannot take it: %v", again.HeldByMachine("bob"))
+		}
+		loggedIn = true
+		if len(again.Held("bob")) != 0 {
+			t.Fatalf("held once logged in: %v", again.Held("bob"))
+		}
+	})
+	t.Run("a workspace that is moving", func(t *testing.T) {
+		p, _, _ := rig(t)
+		p.Hold("w1", "shop is moving to MacBook Air")
+		if kind(p) != hold.WorkspaceMoving {
+			t.Fatalf("not held: %v", p.Held("bob"))
+		}
+		p.Unhold("w1")
+		if len(p.Held("bob")) != 0 {
+			t.Fatalf("held after the move: %v", p.Held("bob"))
+		}
+	})
 }

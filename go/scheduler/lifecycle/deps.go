@@ -6,10 +6,9 @@ import (
 
 	"github.com/handline/handline/go/accounts/usage"
 	"github.com/handline/handline/go/agentctl/term"
-	"github.com/handline/handline/go/agentctl/verdict"
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/team"
-	"github.com/handline/handline/go/scheduler/pause"
+	"github.com/handline/handline/go/kit/hold"
 	"github.com/handline/handline/go/scheduler/worktreepool"
 	"github.com/handline/handline/go/taskboard/supervisor"
 )
@@ -211,9 +210,6 @@ type Manager struct {
 	OnLaunch func(agent string)
 	// RefreshView stores the agent's view now, so a step that passes inside one tick is still seen; nil leaves it to the tick.
 	RefreshView func(agent string)
-	// MachineUp is whether a machine (a node id) is up now; nil takes every machine for up. A start or wake that fails while its workspace's
-	// machine is down names the machine in its stop, so the stop is tried again at once when the machine is back.
-	MachineUp func(node string) bool
 	// OnStartStall is told once, when starts for waiting work have failed often enough to stall the agent, with the last one's reason.
 	OnStartStall func(q db.Q, agent, why string)
 	// WhatChanged is what the next launch's settings change from the session before, as a person reads it ("model changed (opus-5-5 ->
@@ -222,12 +218,12 @@ type Manager struct {
 	// ToolMoved is the tool (vendor) of the account agent's last session ran on and its own tool now, when the two differ: a tool change
 	// since, so its next session starts fresh on the new tool; "" and "" when they do not. nil says none.
 	ToolMoved func(agent string) (from, to string)
-	// LoadHeld is why the start gate (the pause, then the agent's machine) holds the daemon's own start of an agent, "" when it does not
-	// (loadgate); nil holds nothing.
-	LoadHeld func(agent string) string
+	// LoadHeld is every reason the start gate (the pause, then the agent's machine) holds the daemon's own start of an agent, none when
+	// nothing does (loadgate); nil holds nothing.
+	LoadHeld func(agent string) hold.List
 	// CannotStart is why agent's machine can start no session of its now, whatever its load (it is set to Off, its workspace is moving):
-	// a restart does not end the one that runs. "" when it can; nil holds nothing.
-	CannotStart func(agent string) string
+	// a restart does not end the one that runs. None when it can; nil holds nothing.
+	CannotStart func(agent string) hold.Reason
 	// PassLoad lets agent's next session past its machine's CPU limit (loadgate.Gate.Pass), so the launch keeps a start's choice to go
 	// past it: a person's message is marked delivered before its terminal opens, and the machine asked then sees none waiting; nil passes
 	// nothing.
@@ -247,25 +243,23 @@ type Manager struct {
 	Sleep func(time.Duration)
 }
 
-// stop is db.Stop with the agent's view stored at once, so a screen shows the stop and its tries now, not at the next tick.
-// machineDown is the stop facts naming the machine of agent's workspace while that machine is down, nil when it is up or unknown.
-func (m *Manager) machineDown(agent string) map[string]string {
-	if m.MachineUp == nil {
-		return nil
+// waitIfHeld is why, unless a condition holds agent's start now: a start that failed on the way there (its machine went down after it
+// was asked, the launch was refused for want of an account) is a wait on that condition, which the next tick reads again, not a failed
+// start that stalls the agent. The condition's own reason, in its words, replaces why.
+func (m *Manager) waitIfHeld(agent, why string) string {
+	if hold.Waiting(why) {
+		return why
 	}
-	id, ok, err := team.AgentWorkspace(m.Q, agent)
-	if err != nil || !ok {
-		return nil
+	if m.CannotStart != nil {
+		if r := m.CannotStart(agent); !r.None() {
+			return r.Text()
+		}
 	}
-	node, _, err := team.WorkspaceMachine(m.Q, id)
-	if err != nil || node == "" || m.MachineUp(node) {
-		return nil
+	if m.refusedForAccount(agent) {
+		return hold.Reason{Kind: hold.NoAccount, Cause: "no account can take it now"}.Text()
 	}
-	return map[string]string{StopMachine: node}
+	return why
 }
-
-// NoAccountCause is the stop fact of a start or wake refused for want of an account that can run the agent.
-const NoAccountCause = "no_account"
 
 // refusedForAccount is whether the launch just tried was refused for want of an account (launch_refused with no_account, within the minute).
 func (m *Manager) refusedForAccount(agent string) bool {
@@ -276,15 +270,6 @@ func (m *Manager) refusedForAccount(agent string) bool {
 	_, payload, ok, err := db.LastEvent(m.Q, agent, LaunchRefusedKind)
 	refused, _ := payload["no_account"].(bool)
 	return err == nil && ok && refused
-}
-
-// failedCause is the stop cause of a start or wake (kind, what) that failed for why: the account's, as the login stop, when the launch was
-// refused for want of one, so the account's return lifts it; else the failure's own kind, naming the machine when that was down.
-func (m *Manager) failedCause(agent string, kind verdict.StuckKind, what, why string) db.Cause {
-	if m.refusedForAccount(agent) {
-		return db.Cause{Kind: verdict.StuckLogin, What: clip300(why), Facts: map[string]string{"cause": NoAccountCause, "why": why}}
-	}
-	return db.Cause{Kind: kind, What: what, Why: why, Facts: m.machineDown(agent)}
 }
 
 func (m *Manager) stop(agent string, c db.Cause) (row *db.AgentState, raised bool) {
@@ -320,13 +305,14 @@ func (m *Manager) loadHeld(agent string) (why string, done func()) {
 	if m.LoadHeld == nil {
 		return "", func() {}
 	}
-	why = m.LoadHeld(agent)
+	held := m.LoadHeld(agent)
+	why = held.Text()
 	head := m.personHead(agent)
-	if head == nil || pause.HoldsAll(why) {
+	if head == nil || held.HoldsAll() {
 		return why, func() {}
 	}
 	done = m.passLoad(agent)
-	if why != "" && !pause.IsPaused(why) && !must(db.RequestHasEvent(m.Q, "load_limit_passed", head.ID)) {
+	if first := held.First(); !first.None() && !first.IsPause() && !must(db.RequestHasEvent(m.Q, "load_limit_passed", head.ID)) {
 		must(db.AddEvent(m.Q, agent, "load_limit_passed", db.KV{K: "held", V: why}, db.KV{K: "request_id", V: head.ID}))
 	}
 	return "", done
@@ -350,21 +336,21 @@ func (m *Manager) passLoad(agent string) (done func()) {
 // Holds is whether the hold why (the load, the founder's pause, no machine that can take it; "" for none) holds a start of agent: held is
 // why when it does, "" when it does not, with the person's message that passes it. A person's message passes the load and the pause, never
 // a machine that cannot run it, as nothing could run a person's turn there either. It writes nothing: the agent view asks it too.
-func (m *Manager) Holds(agent, why string) (held string, err error) {
+func (m *Manager) Holds(agent string, why hold.List) (held hold.List, err error) {
 	defer catch(&err)
 	held, _ = m.holds(agent, why)
 	return held, nil
 }
 
-func (m *Manager) holds(agent, why string) (held string, passes *db.Request) {
-	if why == "" {
-		return "", nil
+func (m *Manager) holds(agent string, why hold.List) (held hold.List, passes *db.Request) {
+	if len(why) == 0 {
+		return nil, nil
 	}
 	head := m.personHead(agent)
-	if head == nil || pause.HoldsAll(why) {
+	if head == nil || why.HoldsAll() {
 		return why, nil
 	}
-	return "", head
+	return nil, head
 }
 
 // RunnersPort is what a wake asks of the runner Macs (nodes.Registry).

@@ -9,9 +9,9 @@ import (
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/states"
 	"github.com/handline/handline/go/internal/prompts"
+	"github.com/handline/handline/go/kit/hold"
 	"github.com/handline/handline/go/kit/sqltext"
 	"github.com/handline/handline/go/kit/timefmt"
-	"github.com/handline/handline/go/scheduler/loadgate"
 	"github.com/handline/handline/go/scheduler/pause"
 )
 
@@ -39,11 +39,11 @@ func TestEachAgentIsServedWithItsStateAndReason(t *testing.T) {
 	r.state(t, "bgowed", states.Idle, "")
 	r.sess.alive["bgowed"], r.bg.work["bgowed"], r.bg.owes["bgowed"] = true, true, true
 	r.state(t, "loaded", states.Queued, "")
-	r.env.LoadHeld = func(agent string) string {
+	r.load = func(agent string) hold.List {
 		if agent == "loaded" {
-			return "held: machine load - 9% of memory free, limit 10%"
+			return busy("9% of memory free, limit 10%")
 		}
-		return ""
+		return nil
 	}
 	for _, s := range []sqltext.SQL{
 		"INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES(1, 'mine', 'held', 'm', 1), (2, 'theirs', 'other', 'm', 1)",
@@ -54,7 +54,7 @@ func TestEachAgentIsServedWithItsStateAndReason(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	r.env.Walled = func(agent string, _ *db.AgentState) *Wall {
+	r.wall = func(agent string) *Wall {
 		switch agent {
 		case "walled":
 			return &Wall{Text: "waiting for a's 5h window (100%, rolls over 04:00)", Reset: 7200}
@@ -82,7 +82,7 @@ func TestEachAgentIsServedWithItsStateAndReason(t *testing.T) {
 		{"held", "waiting", "task", "blocked by T2 (other)", nil, []any{float64(2)}},
 		{"bg", "idle", "background", "background work", nil, nil},
 		{"bgowed", "running", "background", "waiting for background work", nil, nil}, // backgroundDetail with no clock read
-		{"loaded", "waiting", "load", "held: machine load - 9% of memory free, limit 10%", nil, nil},
+		{"loaded", "waiting", "load", "Waiting: 9% of memory free, limit 10%. It starts by itself when it calms down.", nil, nil},
 	} {
 		r.env.RefreshOne(c.agent)
 		s, _ := r.stored(t, c.agent)["status"].(map[string]any)
@@ -108,9 +108,9 @@ func TestAClosedAgentWithWorkWaitingIsQueuedAndSaysTheLoadHoldsIt(t *testing.T) 
 		}
 	}
 	r.wake.would["harbor"] = true
-	load := "held: machine load - load 5.40 per core, limit 1.50"
-	r.env.LoadHeld = func(string) string { return load }
-	r.env.Walled = func(agent string, _ *db.AgentState) *Wall {
+	load := busy("load 5.40 per core, limit 1.50")
+	r.load = func(string) hold.List { return load }
+	r.wall = func(agent string) *Wall {
 		if agent == "harbor" {
 			return &Wall{Text: "waiting for a slot on beta (3 of 3 mid-turn)", Slot: true}
 		}
@@ -125,11 +125,11 @@ func TestAClosedAgentWithWorkWaitingIsQueuedAndSaysTheLoadHoldsIt(t *testing.T) 
 			t.Errorf("%s: %v %v; want %s, %s/%s %q", agent, v["state"], s, state, st, reason, text)
 		}
 	}
-	check("harbor", "queued", "waiting", "load", load)
+	check("harbor", "queued", "waiting", "load", load.Text())
 	check("quiet", "no_terminal", "off", "none", "no terminal")
-	load = ""
+	load = nil
 	check("harbor", "queued", "stopped", "full", "waiting for a slot on beta (3 of 3 mid-turn)")
-	r.env.Walled = func(string, *db.AgentState) *Wall { return nil }
+	r.wall = func(string) *Wall { return nil }
 	check("harbor", "queued", "preparing", "work", "Starting in a moment")
 }
 
@@ -162,7 +162,7 @@ func TestTheLimitBannerNamesTheWaitAndNoneWhileMoving(t *testing.T) {
 	r.state(t, "fresh", states.Idle, "")
 	r.sess.alive["fresh"] = true
 	r.state(t, "free", states.Idle, "")
-	r.env.Walled = func(agent string, _ *db.AgentState) *Wall {
+	r.wall = func(agent string) *Wall {
 		if agent == "walled" {
 			// its own account a is walled; b may be free, but the wake stays on a (the move was declined)
 			return &Wall{Text: "waiting for a's 5h window (100%, rolls over 02:00)", Reset: 7200}
@@ -198,13 +198,13 @@ func TestAWakeThePauseHoldsShowsReasonPausedAndItsUntil(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	r.env.LoadHeld = func(string) string { return pause.Text(st) }
+	r.load = func(string) hold.List { return hold.List{pause.Reason(st)} }
 	r.env.RefreshOne("harbor")
 	s, _ := r.stored(t, "harbor")["status"].(map[string]any)
-	if s["state"] != "waiting" || s["reason"] != "paused" || s["text"] != pause.Text(st) || s["until"] == nil {
+	if s["state"] != "waiting" || s["reason"] != "paused" || s["text"] != pause.Reason(st).Text() || s["until"] == nil {
 		t.Fatalf("%v", s)
 	}
-	r.env.LoadHeld = func(string) string { return "Waiting: the computer is busy right now." }
+	r.load = func(string) hold.List { return busy("the computer is busy right now") }
 	r.env.RefreshOne("harbor")
 	if s, _ := r.stored(t, "harbor")["status"].(map[string]any); s["reason"] != "load" || s["until"] != nil {
 		t.Fatalf("the load reads as a pause: %v", s)
@@ -250,8 +250,8 @@ func TestAnAgentWhoseTaskThePauseHoldsSaysSoAndNamesIt(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	r.env.LoadHeld = func(string) string { return pause.Text(st) }
-	if s := status("bob"); s["state"] != "waiting" || s["reason"] != "paused" || s["text"] != pause.Text(st) ||
+	r.load = func(string) hold.List { return hold.List{pause.Reason(st)} }
+	if s := status("bob"); s["state"] != "waiting" || s["reason"] != "paused" || s["text"] != pause.Reason(st).Text() ||
 		!reflect.DeepEqual(s["tasks"], []any{float64(bobs)}) {
 		t.Fatalf("at its prompt: %v", s)
 	}
@@ -356,8 +356,8 @@ func TestAClosedAgentWhoseMovedWakeIsHeldShowsTheHold(t *testing.T) {
 		t.Fatal(err)
 	}
 	r.wake.would["harbor"] = true
-	load := loadgate.Busy("Mac mini is at its CPU limit")
-	r.env.LoadHeld = func(string) string { return load }
+	load := hold.List{{Kind: hold.CPULimit, Name: "Mac mini", Cause: "it is at its CPU limit"}}
+	r.load = func(string) hold.List { return load }
 	if err := db.StartHandoff(r.env.Q, "h1", "harbor", "s1", "pinned", 5060); err != nil {
 		t.Fatal(err)
 	}
@@ -377,7 +377,7 @@ func TestAClosedAgentWhoseMovedWakeIsHeldShowsTheHold(t *testing.T) {
 	if _, err := db.AddEvent(r.env.Q, "harbor", "wake_dropped", db.KV{K: "why", V: load}); err != nil {
 		t.Fatal(err)
 	}
-	if h, s := view(); h != nil || s["reason"] != "load" || s["text"] != load {
+	if h, s := view(); h != nil || s["reason"] != "load" || s["text"] != load.Text() {
 		t.Fatalf("held: handoff %v, status %v", h, s)
 	}
 }
@@ -428,3 +428,6 @@ func TestAFailedMoveIsInTheAgentsViewUntilSomethingNewHappens(t *testing.T) {
 		t.Fatalf("move_failed %v after a move landed", got)
 	}
 }
+
+// busy is a hold at a machine's CPU limit saying cause.
+func busy(cause string) hold.List { return hold.List{{Kind: hold.CPULimit, Cause: cause}} }

@@ -12,8 +12,8 @@ import (
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/kit/addr"
 	"github.com/handline/handline/go/kit/gitrun"
+	"github.com/handline/handline/go/kit/hold"
 	"github.com/handline/handline/go/kit/textsafe"
-	"github.com/handline/handline/go/scheduler/pause"
 	"github.com/handline/handline/go/scheduler/worktreepaths"
 	"github.com/handline/handline/go/scheduler/worktreepool"
 	"github.com/handline/handline/go/scheduler/worktreesetup"
@@ -251,7 +251,7 @@ func (s *Spawns) StartIn(agent, worktree, cmd string) (bool, string, error) {
 	}
 	s.Trust(agent, worktree)
 	handle, why := s.Host.OpenTerminal(cmd, worktree, agent, agent)
-	if handle == "" && pause.Waits(why) { // a wait, not a failed start
+	if handle == "" && hold.Waiting(why) { // a wait, not a failed start
 		return false, why, nil
 	}
 	if handle == "" && why != "" {
@@ -298,7 +298,7 @@ func (s *Spawns) SpawnWith(agent, repo string, o SpawnOpts) (bool, string, error
 	if err != nil {
 		return false, "", err
 	}
-	if pause.HoldsAll(why) {
+	if hold.WaitingOnDevice(why) {
 		return false, why, nil
 	}
 	if why != "" {
@@ -308,7 +308,7 @@ func (s *Spawns) SpawnWith(agent, repo string, o SpawnOpts) (bool, string, error
 	wt := t.Path
 	s.Trust(agent, wt)
 	handle, failed := s.Host.OpenTerminal(cmd, wt, agent, agent)
-	if handle == "" && pause.Waits(failed) { // a wait, not a failed start: the next try takes this desk again
+	if handle == "" && hold.Waiting(failed) { // a wait, not a failed start: the next try takes this desk again
 		return false, failed, nil
 	}
 	if handle == "" && failed != "" {

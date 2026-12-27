@@ -6,7 +6,7 @@ import (
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/states"
 	"github.com/handline/handline/go/kit/actor"
-	"github.com/handline/handline/go/scheduler/loadgate"
+	"github.com/handline/handline/go/kit/hold"
 )
 
 // movingLaunch puts a cold wake on another account, as a wake past its prompt cache does when that account is a clear gain.
@@ -19,9 +19,9 @@ func (movingLaunch) Place(string, map[string]string, Asker) (string, string) { r
 func cpuLimited(t *testing.T) (*Manager, *fakeDelivery, *fakeSpawn, map[string]bool) {
 	t.Helper()
 	m, d, _ := newManager(t)
-	busy := loadgate.Busy("Mac mini is at its CPU limit")
+	busy := macBusy.Text()
 	passed := map[string]bool{}
-	m.LoadHeld = func(string) string { return "" }
+	m.LoadHeld = func(string) hold.List { return nil }
 	m.PassLoad = func(agent string) { passed[agent] = true }
 	m.LoadPassed = func(agent string) bool { return passed[agent] }
 	m.UnpassLoad = func(agent string) { delete(passed, agent) }
@@ -68,11 +68,11 @@ func TestAWakeThatStartsNothingGivesItsMessageBack(t *testing.T) {
 	m, d, sp, passed := cpuLimited(t)
 	d.waitingMsg = "hi"
 	d.head = &db.Request{ID: 9, TS: m.now(), Requester: "lead", Target: "a"}
-	m.LoadHeld = func(agent string) string {
+	m.LoadHeld = func(agent string) hold.List {
 		if passed[agent] {
-			return ""
+			return nil
 		}
-		return loadgate.Busy("Mac mini is at its CPU limit")
+		return one(macBusy)
 	}
 	if ok, _, err := m.wake("a", WakeOpts{Force: true}); err != nil || ok || d.givenBack != 1 || len(d.told) != 0 {
 		t.Fatalf("held at the limit: %v %v, given back %d, told %v", ok, err, d.givenBack, d.told)
@@ -87,7 +87,7 @@ func TestAWakeThatStartsNothingGivesItsMessageBack(t *testing.T) {
 	if ok, _, _ := m.wake("a", WakeOpts{Person: true}); ok || d.givenBack != 3 {
 		t.Fatalf("a failed launch: %v, given back %d", ok, d.givenBack)
 	}
-	sp.refuse, m.LoadHeld = nil, func(string) string { return "" } // the machine calmed down
+	sp.refuse, m.LoadHeld = nil, func(string) hold.List { return nil } // the machine calmed down
 	if ok, said, err := m.wake("a", WakeOpts{}); err != nil || !ok || len(d.told) != 1 {
 		t.Fatalf("the next wake: %v %q %v, told %v", ok, said, err, d.told)
 	}

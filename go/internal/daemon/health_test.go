@@ -37,7 +37,7 @@ func TestTheHealthCheckTellsAChangeOnceAndNothingElse(t *testing.T) {
 	if !d.checkHealth() {
 		t.Fatal("a pause was not told")
 	}
-	if level, text := healthOfStatus(f.statusEvent(5 * time.Second)); level != "held" || text != pause.Text(st) {
+	if level, text := healthOfStatus(f.statusEvent(5 * time.Second)); level != "held" || text != pause.Reason(st).Text() {
 		t.Fatalf("%s %q", level, text)
 	}
 	if d.checkHealth() {

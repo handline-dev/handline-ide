@@ -598,8 +598,8 @@ func (m *Manager) restartHeld(agent string) string {
 	if m.CannotStart == nil {
 		return ""
 	}
-	if why := m.CannotStart(agent); why != "" {
-		return why + "; not ending a session that could not start again"
+	if why := m.CannotStart(agent); !why.None() {
+		return why.Clause() + "; not ending a session that could not start again"
 	}
 	return ""
 }

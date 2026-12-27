@@ -61,8 +61,8 @@ func (e *Env) TellNow(q db.Q, rid int64) (what string, err error) {
 		return why, nil
 	}
 	if e.Paused != nil && !actor.IsPerson(row.Requester) && !e.midTurn(agent) {
-		if why := e.Paused(); why != "" {
-			return "held: " + why, nil // stays undelivered; TellUndelivered tells it after the pause
+		if why := e.Paused(); len(why) > 0 {
+			return "held: " + why.Text(), nil // stays undelivered; TellUndelivered tells it after the pause
 		}
 	}
 	if e.structuredAgent(agent) {

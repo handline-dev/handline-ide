@@ -6,6 +6,7 @@ import (
 
 	"github.com/handline/handline/go/data/config"
 	"github.com/handline/handline/go/internal/housekeeping"
+	"github.com/handline/handline/go/kit/hold"
 	"github.com/handline/handline/go/kit/joined"
 	"github.com/handline/handline/go/protocol/rpc"
 	"github.com/handline/handline/go/scheduler/pause"
@@ -101,8 +102,11 @@ func (e *Env) paused() any {
 
 // startsHeld is DaemonStatus.starts_held: why no new work starts anywhere (pause.StartsHeld), nil when it can.
 func (e *Env) startsHeld() any {
-	if code, _ := pause.StartsHeld(e.DB, time.Now()); code != "" {
-		return code
+	switch pause.StartsHeld(e.DB, time.Now()).First().Kind {
+	case hold.Paused:
+		return "hold"
+	case hold.NoDeviceOn:
+		return "no_device_on"
 	}
 	return nil
 }

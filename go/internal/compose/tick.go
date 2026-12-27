@@ -17,6 +17,7 @@ import (
 	"github.com/handline/handline/go/internal/housekeeping"
 	"github.com/handline/handline/go/internal/office"
 	"github.com/handline/handline/go/kit/addr"
+	"github.com/handline/handline/go/kit/hold"
 	"github.com/handline/handline/go/kit/paths"
 	"github.com/handline/handline/go/protocol/sessiontoken"
 	"github.com/handline/handline/go/scheduler/dangling"
@@ -124,7 +125,6 @@ func (p *Parts) Tick(cfg Config, tc TickConfig) *Tick {
 			}
 			return sent
 		}, restartOnNewLogin),
-		MachineUp:        machineUp(cfg),
 		StillDrawn:       func(string) bool { return false },
 		ResumableSession: func(q db.Q, agent string) string { return p.resumableSession(q, agent, tu) },
 		Resolve: func(id int64, why string) error {
@@ -688,9 +688,9 @@ func (l *tickLifecycle) RestartAgent(_ db.Q, agent string, st tick.Status, by st
 	}
 	return ok, said
 }
-func (l *tickLifecycle) CannotStart(agent string) string {
+func (l *tickLifecycle) CannotStart(agent string) hold.Reason {
 	if l.m.CannotStart == nil {
-		return ""
+		return hold.Reason{}
 	}
 	return l.m.CannotStart(agent)
 }

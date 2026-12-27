@@ -6,8 +6,8 @@ import (
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/kit/actor"
 	"github.com/handline/handline/go/kit/addr"
+	"github.com/handline/handline/go/kit/hold"
 	"github.com/handline/handline/go/kit/paths"
-	"github.com/handline/handline/go/scheduler/pause"
 )
 
 const (
@@ -15,9 +15,6 @@ const (
 	SeatNoAccount  = "no_account"
 	SeatNotAllowed = "not_allowed"
 )
-
-// ToolMissingWhy is the machine reason when the agent's tool is not installed there.
-const ToolMissingWhy = "the tool is not installed"
 
 // LoginTarget is the machine to evaluate. Required is the account an expired session must log back into.
 type LoginTarget struct {
@@ -103,18 +100,18 @@ func (l *Launcher) fitsAfterLogin(agent, account, vendor, pin string) bool {
 }
 
 // LoginStatus is the login and seat state for the agent on its own machine.
-func (l *Launcher) LoginStatus(agent string, destination LoginTarget, held string) (string, *team.LoginNeed) {
+func (l *Launcher) LoginStatus(agent string, destination LoginTarget, held hold.Reason) (string, *team.LoginNeed) {
 	key := paths.AgentKey(l.Home, agent)
 	_, person, err := paths.PersonSeat(l.Q, key)
 	if err != nil {
 		return "", nil
 	}
 	seat := person != ""
-	if held != "" {
+	if !held.None() {
 		switch {
-		case seat && pause.MachineWhy(held) != "":
+		case seat && held.OnMachine():
 			return SeatMachineOff, nil
-		case !seat && actor.KindOf(key) == actor.Agent && pause.MachineWhy(held) == ToolMissingWhy:
+		case !seat && actor.KindOf(key) == actor.Agent && held.Kind == hold.ToolMissing:
 			// An owner's agent has no seat to wait on; the need still tells the person which tool to install.
 			person, err = addr.OwnerOf(l.Q, key)
 			if err == nil && actor.IsPerson(person) {

@@ -12,11 +12,10 @@ import (
 	"github.com/handline/handline/go/internal/nodes"
 	"github.com/handline/handline/go/internal/sessionrpc"
 	"github.com/handline/handline/go/kit/addr"
+	"github.com/handline/handline/go/kit/hold"
 	"github.com/handline/handline/go/protocol/rpc"
 	"github.com/handline/handline/go/protocol/sessiontoken"
 	"github.com/handline/handline/go/scheduler/lifecycle"
-	"github.com/handline/handline/go/scheduler/loadgate"
-	"github.com/handline/handline/go/scheduler/pause"
 	"github.com/handline/handline/go/taskboard/rulesfold"
 )
 
@@ -146,11 +145,11 @@ func runnerLaunchCLIs(params map[string]any) map[string]lifecycle.RunnerCLI {
 func (c controls) ForceStart(agent string) (bool, string, error) {
 	m := c.lc.Manager
 	why := c.lc.Gate.Held(agent)
-	if pause.IsPaused(why) {
+	if why.First().IsPause() {
 		return false, "New work is paused, and a force start does not pass it: resume new work, or send " + addr.Ref(agent) + " a message, which goes.", nil
 	}
-	if pause.HoldsAll(why) {
-		return false, "A force start does not pass this: " + strings.TrimPrefix(why, loadgate.HeldPrefix), nil
+	if why.HoldsAll() {
+		return false, "A force start does not pass this: " + strings.TrimPrefix(why.Text(), hold.HeldPrefix), nil
 	}
 	row, err := db.GetAgentState(m.Q, agent)
 	if err != nil {
@@ -166,14 +165,14 @@ func (c controls) ForceStart(agent string) (bool, string, error) {
 	if owed == "" && !c.lc.Launch.Ports.WaitingFor(m.Q, agent) {
 		return false, "Nothing to start: " + addr.Ref(agent) + " has no work waiting.", nil
 	}
-	if why == "" {
+	if len(why) == 0 {
 		return false, "Nothing holds " + addr.Ref(agent) + " back: it starts by itself.", nil
 	}
 	c.lc.Gate.Pass(agent)
-	if _, err := db.AddEvent(m.Q, agent, "load_limit_passed", db.KV{K: "held", V: why}); err != nil {
+	if _, err := db.AddEvent(m.Q, agent, "load_limit_passed", db.KV{K: "held", V: why.Text()}); err != nil {
 		return false, "", err
 	}
-	return true, "Starting " + addr.Ref(agent) + " now, even though " + loadgate.Cause(why) + ".", nil
+	return true, "Starting " + addr.Ref(agent) + " now, even though " + why.First().Clause() + ".", nil
 }
 
 // StartOwed is whether the daemon owes agent a session now (lifecycle StartOrWakeNeeded).

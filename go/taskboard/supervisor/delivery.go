@@ -6,6 +6,7 @@ import (
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/kit/actor"
+	"github.com/handline/handline/go/kit/hold"
 )
 
 // Delivering queued requests: picking the head, telling the agent.
@@ -152,13 +153,13 @@ func (e *Env) DeliverQueued(q db.Q, agent string) (sent bool, err error) {
 		return e.holdBack(agent, head, "no live session"), nil
 	}
 	// The founder's pause holds every task but those that pass it (db.PassesPause), mid-turn too: told, it is new work. Only those are
-	// told, and the gate's word for the pause does not hold them; the gate says the pause before the machine, so they skip its CPU
-	// limit too, as a person's message does.
-	paused := ""
+	// told, and while the pause or no device On holds the gate is not asked after: they skip its machine reasons and CPU limit too, as
+	// a person's message does.
+	var paused hold.List
 	if e.Paused != nil {
 		paused = e.Paused()
 	}
-	if paused != "" {
+	if len(paused) > 0 {
 		var going []*db.Request
 		for _, r := range batch {
 			if must(db.PassesPause(q, r)) {
@@ -166,7 +167,7 @@ func (e *Env) DeliverQueued(q db.Q, agent string) (sent bool, err error) {
 			}
 		}
 		if len(going) == 0 {
-			return e.holdBack(agent, head, paused), nil
+			return e.holdBack(agent, head, paused.Text()), nil
 		}
 		batch, head = going, going[0]
 	}
@@ -185,9 +186,9 @@ func (e *Env) DeliverQueued(q db.Q, agent string) (sent bool, err error) {
 	}
 	// A task for an agent at its prompt waits while the gate holds it (the pause, a workspace hold, or its machine for a new session); one
 	// mid-turn is told.
-	if e.LoadHeld != nil && !e.midTurn(agent) {
-		if why := e.LoadHeld(agent); why != "" && why != paused {
-			return e.holdBack(agent, head, why), nil
+	if e.LoadHeld != nil && !e.midTurn(agent) && len(paused) == 0 {
+		if why := e.LoadHeld(agent); len(why) > 0 {
+			return e.holdBack(agent, head, why.Text()), nil
 		}
 	}
 	depth := 0

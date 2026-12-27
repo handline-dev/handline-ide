@@ -11,6 +11,7 @@ import (
 	"github.com/handline/handline/go/data/states"
 	"github.com/handline/handline/go/data/states/statestest"
 	"github.com/handline/handline/go/kit/actor"
+	"github.com/handline/handline/go/kit/hold"
 )
 
 func TestCloseFreshEndsTheSessionAndForgetsTheOneItWouldResume(t *testing.T) {
@@ -291,7 +292,7 @@ func TestARestartLeavesASessionItsMachineCouldNotStartAgain(t *testing.T) {
 	m, _, tm := newManager(t)
 	sessionUp(m, tm)
 	check(db.SetTerminal(m.Q, "a", "t1", "/wt"))
-	m.CannotStart = func(string) string { return "Mac mini is set to Off" }
+	m.CannotStart = func(string) hold.Reason { return macOff }
 	st := SessionStatus{SessionID: "sess-1"}
 	ok, said, err := m.RestartAgent("a", st, RestartOpts{By: "boss", Person: true})
 	const fresh = false

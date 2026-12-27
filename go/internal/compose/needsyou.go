@@ -18,7 +18,6 @@ import (
 	"github.com/handline/handline/go/internal/heal"
 	"github.com/handline/handline/go/internal/hooks"
 	"github.com/handline/handline/go/internal/prompts"
-	"github.com/handline/handline/go/scheduler/lifecycle"
 	"github.com/handline/handline/go/scheduler/session"
 	"github.com/handline/handline/go/scheduler/sysres"
 	"github.com/handline/handline/go/scheduler/tick"
@@ -213,11 +212,6 @@ func stallNeed(q db.Q, row *db.AgentState, vendor string, label func(acct string
 	case verdict.StuckWake:
 		return failed("no_session", verdict.StuckWake.Title())
 	case verdict.StuckLogin:
-		if facts["cause"] == lifecycle.NoAccountCause {
-			n := need("credits", verdict.StuckLogin.Title(), "No account can take it now. It starts again by itself once one can.")
-			n.Detail = facts["why"]
-			return n
-		}
 		if facts["cause"] != tick.CreditsStall {
 			return nil
 		}

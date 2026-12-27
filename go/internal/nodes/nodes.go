@@ -22,6 +22,7 @@ import (
 	"github.com/handline/handline/go/internal/runner"
 	"github.com/handline/handline/go/internal/transcript"
 	"github.com/handline/handline/go/kit/addr"
+	"github.com/handline/handline/go/kit/hold"
 	"github.com/handline/handline/go/kit/sqltext"
 	"github.com/handline/handline/go/protocol/rpc"
 	"github.com/handline/handline/go/scheduler/procload"
@@ -90,8 +91,8 @@ type Registry struct {
 	UpdateWait time.Duration
 	// Placer, when set, says whether each session can open on its workspace's machine (package placement).
 	Placer interface {
-		Where(agent string) (node, held string)
-		Held(agent string) string
+		Where(agent string) (node string, held hold.Reason)
+		Held(agent string) hold.List
 		Placed(agent string, ok bool)
 		Next(agent string) string
 	}
@@ -445,8 +446,8 @@ type Runner struct {
 
 // Open opens a terminal on the runner in folder, typing command at its shell, as agent's session, and keeps that the session is there.
 func (r *Runner) Open(agent, folder, command string) (string, error) {
-	if why := r.reg.Takes(r.node); why != "" {
-		return "", rpc.Refused(fmt.Sprintf("%s takes no new session: %s", r.reg.NodeName(r.node), why), "node", "")
+	if why := r.reg.Takes(r.node); !why.None() {
+		return "", rpc.Refused(fmt.Sprintf("%s takes no new session: %s", r.reg.NodeName(r.node), why.Cause), "node", "")
 	}
 	r.reg.mu.Lock()
 	if r.reg.opening[r.node] == nil {

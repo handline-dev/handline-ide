@@ -14,6 +14,7 @@ import (
 	"github.com/handline/handline/go/internal/compose"
 	"github.com/handline/handline/go/internal/nodes"
 	"github.com/handline/handline/go/internal/runner"
+	"github.com/handline/handline/go/kit/hold"
 	"github.com/handline/handline/go/kit/paths"
 	"github.com/handline/handline/go/kit/storetest"
 	"github.com/handline/handline/go/scheduler/lifecycle"
@@ -46,7 +47,7 @@ func TestACodexLoginOnARunnerEndsItsSeatsWait(t *testing.T) {
 	env := &supervisor.Env{DB: master.db, Home: mhome, Log: t.Logf}
 	t.Cleanup(env.Wait)
 	seats := compose.New(cfg).Lifecycle(cfg, compose.LifecycleConfig{Env: env}).Launch
-	if why, login := seats.LoginStatus(seat, lifecycle.LoginTarget{Machine: node}, ""); why != "no_account" || login == nil || login.Vendor != "codex" || !slices.Equal(login.Accounts, []string{"cx"}) {
+	if why, login := seats.LoginStatus(seat, lifecycle.LoginTarget{Machine: node}, hold.Reason{}); why != "no_account" || login == nil || login.Vendor != "codex" || !slices.Equal(login.Accounts, []string{"cx"}) {
 		t.Fatalf("before the login the seat waits for %q, %+v", why, login)
 	}
 
@@ -55,7 +56,7 @@ func TestACodexLoginOnARunnerEndsItsSeatsWait(t *testing.T) {
 	if got := master.nodes.Accounts(node); !maps.Equal(got, want) {
 		t.Fatalf("the runner's accounts are %v, want %v", got, want)
 	}
-	if why, login := seats.LoginStatus(seat, lifecycle.LoginTarget{Machine: node}, ""); why != "" || login != nil {
+	if why, login := seats.LoginStatus(seat, lifecycle.LoginTarget{Machine: node}, hold.Reason{}); why != "" || login != nil {
 		t.Fatalf("after the login the seat waits for %q, %+v", why, login)
 	}
 

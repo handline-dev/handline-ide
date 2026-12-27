@@ -27,6 +27,7 @@ import (
 	"github.com/handline/handline/go/internal/reads"
 	"github.com/handline/handline/go/kit/addr"
 	"github.com/handline/handline/go/kit/gitrun"
+	"github.com/handline/handline/go/kit/hold"
 	"github.com/handline/handline/go/kit/lock"
 	"github.com/handline/handline/go/kit/paths"
 	"github.com/handline/handline/go/protocol/sessiontoken"
@@ -189,7 +190,7 @@ func (p *Parts) Lifecycle(cfg Config, lc LifecycleConfig) *Lifecycle {
 		return false
 	}
 	launcher.Ports.WaitingFor = waiting
-	startsHeld := func() string { _, why := pause.StartsHeld(q, nowOf(cfg.Now)()); return why }
+	startsHeld := func() hold.List { return pause.StartsHeld(q, nowOf(cfg.Now)()) }
 	// A read that fails counts none mid-turn.
 	active := func() int {
 		by, _ := uenv.ActiveByAccount(q)
@@ -200,14 +201,12 @@ func (p *Parts) Lifecycle(cfg Config, lc LifecycleConfig) *Lifecycle {
 		return n
 	}
 	gate := &loadgate.Gate{Now: cfg.Now,
-		Paused: func(agent string) string {
-			if why := startsHeld(); why != "" {
-				return why
-			}
+		Reasons: func(agent string) hold.List {
+			list := startsHeld()
 			if cfg.Nodes != nil && cfg.Nodes.Placer != nil {
-				return cfg.Nodes.Placer.Held(agent)
+				list = append(list, cfg.Nodes.Placer.Held(agent)...)
 			}
-			return ""
+			return list
 		}}
 	lc.Env.LoadHeld = gate.Held
 	lc.Env.Paused = startsHeld
@@ -257,7 +256,7 @@ func (p *Parts) Lifecycle(cfg Config, lc LifecycleConfig) *Lifecycle {
 		Agents: agentsPort{home: home, roster: roster, accounts: accounts, env: lc.Env, usage: uenv}, Status: &lifecycle.StatusAdapter{Env: uenv, Q: q},
 		Observe: observer{p: p}, Typing: terminalLock{home: p.home}, TermRun: termRun{p}, Desks: desks, Locks: p.Locks, OnLaunch: onLaunch,
 		LoadHeld: gate.Held, PassLoad: gate.Pass, LoadPassed: gate.Passed, UnpassLoad: gate.Unpass, FreshOwed: tick.FreshOwed,
-		MachineUp: machineUp(cfg), OnStartStall: tellOpenerOfStall(lc.Env, cfg.Log), WhatChanged: launcher.WhatChanged, ToolMoved: launcher.ToolMoved,
+		OnStartStall: tellOpenerOfStall(lc.Env, cfg.Log), WhatChanged: launcher.WhatChanged, ToolMoved: launcher.ToolMoved,
 		Now: func() int64 { return nowOf(cfg.Now)().Unix() }}
 	p.LC = &Lifecycle{Manager: m, Spawns: spawns, Desks: desks, Launch: launcher, Handoff: ho, Env: lc.Env, Gate: gate, Active: active, usage: uenv, roster: roster, term: tm, holdMemory: p.holdMemory,
 		runsClaude: func(agent string) bool {

@@ -6,17 +6,10 @@ import (
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/states"
 	"github.com/handline/handline/go/internal/status"
+	"github.com/handline/handline/go/kit/hold"
 	"github.com/handline/handline/go/kit/timefmt"
 	"github.com/handline/handline/go/scheduler/pause"
 )
-
-// Wall is what holds back a wake that is due: the account it would wake on is at a usage limit, or paused, or its workspace is full (Slot).
-type Wall struct {
-	Text string
-	// Reset is when the walled window rolls over, unix seconds; 0 for a slot or when it is not known.
-	Reset int64
-	Slot  bool
-}
 
 // status is the view's x-status, from the wire word and its detail and the facts they were made from.
 func (e *Env) status(agent string, row *db.AgentState, state, detail string, handoff any, now int64) status.Status {
@@ -27,25 +20,36 @@ func (e *Env) status(agent string, row *db.AgentState, state, detail string, han
 	at := func(st, reason, text string) status.Status {
 		return status.Status{State: st, Reason: reason, Text: text, Since: since}
 	}
-	loadHeld := func() string {
-		if e.LoadHeld == nil {
-			return ""
+	var all hold.List // every reason that holds agent, read once for this status
+	read := false
+	holds := func() hold.List {
+		if !read && e.Holds != nil {
+			all, read = e.Holds(agent, row), true
 		}
-		return e.LoadHeld(agent)
+		return all
+	}
+	// loadHeld is the reasons that hold a start; walled the reason a wake that is due waits on an account or a slot.
+	loadHeld := func() hold.List { return holds().Without(hold.UsageWall, hold.SlotFull, hold.BlockedBy) }
+	walled := func() (hold.Reason, bool) {
+		for _, r := range holds() {
+			if r.Kind == hold.UsageWall || r.Kind == hold.SlotFull {
+				return r, true
+			}
+		}
+		return hold.Reason{}, false
 	}
 	// held is the status of work the load holds, or the founder's pause or no machine On that can take it (reason paused, until when it
 	// ends by itself): a machine switched On lets the latter go at once.
-	held := func(why string) status.Status {
-		if pause.HoldsAll(why) {
-			return at(status.Waiting, status.Paused, why)
+	held := func(why hold.List) status.Status {
+		first := why.First()
+		switch {
+		case first.HoldsAll():
+			return at(status.Waiting, status.Paused, first.Text())
+		case !first.IsPause():
+			return at(status.Waiting, status.Load, first.Text())
 		}
-		if !pause.IsPaused(why) {
-			return at(status.Waiting, status.Load, why)
-		}
-		s := at(status.Waiting, status.Paused, why)
-		if p, _ := pause.Get(e.Q, time.Unix(now, 0)); p != nil {
-			s.Until = p.Until
-		}
+		s := at(status.Waiting, status.Paused, first.Text())
+		s.Until = first.Until
 		s.Tasks = must(db.PauseHeldTasks(e.Q, agent, time.Unix(now, 0)))
 		return s
 	}
@@ -68,18 +72,16 @@ func (e *Env) status(agent string, row *db.AgentState, state, detail string, han
 	case "stalled":
 		return at(status.Stopped, status.Stalled, with("stalled until someone unstalls it", detail))
 	}
-	if row != nil && e.Walled != nil {
-		if w := e.Walled(agent, row); w != nil {
-			if why := loadHeld(); why != "" { // the wake asks the load before an account
-				return held(why)
-			}
-			if w.Slot {
-				return at(status.Stopped, status.Full, w.Text)
-			}
-			s := at(status.Stopped, status.Wall, w.Text)
-			s.Until = w.Reset
-			return s
+	if w, ok := walled(); row != nil && ok {
+		if why := loadHeld(); len(why) > 0 { // the wake asks the load before an account
+			return held(why)
 		}
+		if w.Kind == hold.SlotFull {
+			return at(status.Stopped, status.Full, w.Text())
+		}
+		s := at(status.Stopped, status.Wall, w.Text())
+		s.Until = w.Until
+		return s
 	}
 	switch state {
 	case "parked":
@@ -88,7 +90,7 @@ func (e *Env) status(agent string, row *db.AgentState, state, detail string, han
 		}
 		s := at(status.Waiting, status.Clock, "wakes at "+timefmt.Stamp(row.WakeAt.Int64, timefmt.Clock))
 		if row.WakeAt.Int64 <= now {
-			if why := loadHeld(); why != "" {
+			if why := loadHeld(); len(why) > 0 {
 				return held(why)
 			}
 			s.Text = "due to wake now"
@@ -102,7 +104,7 @@ func (e *Env) status(agent string, row *db.AgentState, state, detail string, han
 		if h, ok := handoff.(map[string]any); ok && h["phase"] == "starting" {
 			return at(status.Preparing, status.Restart, "Restarting in a moment")
 		}
-		if why := loadHeld(); why != "" {
+		if why := loadHeld(); len(why) > 0 {
 			return held(why)
 		}
 		return at(status.Preparing, status.Work, "Starting in a moment")
@@ -113,13 +115,15 @@ func (e *Env) status(agent string, row *db.AgentState, state, detail string, han
 		return at(status.Idle, status.Background, detail)
 	}
 	// At its prompt with tasks the pause holds: the load gate asks only before a start, so nothing above saw them.
-	if why := pause.Why(e.Q, time.Unix(now, 0)); why != "" && len(must(db.PauseHeldTasks(e.Q, agent, time.Unix(now, 0)))) > 0 {
-		return held(why)
+	if why := pause.Held(e.Q, time.Unix(now, 0)); !why.None() && len(must(db.PauseHeldTasks(e.Q, agent, time.Unix(now, 0)))) > 0 {
+		return held(hold.List{why})
 	}
-	if tasks := e.waitsOn(agent); len(tasks) > 0 {
-		s := at(status.Waiting, status.Task, detail)
-		s.Tasks = tasks
-		return s
+	for _, r := range holds() {
+		if r.Kind == hold.BlockedBy {
+			s := at(status.Waiting, status.Task, detail)
+			s.Tasks = r.Blockers
+			return s
+		}
 	}
 	return at(status.Idle, status.None, "idle")
 }
@@ -138,20 +142,32 @@ func (e *Env) away(agent string, st *status.Status) bool {
 	return true
 }
 
-// waitsOn is the open tasks the agent's current task waits on: its child, else its blockers.
-func (e *Env) waitsOn(agent string) []int64 {
-	tid, ok := must2(db.CurrentTask(e.Q, agent))
-	if !ok {
-		return nil
+// BlockedBy is the hold of the open tasks the agent's current task waits on: its child, else its blockers; none when it waits on none.
+func BlockedBy(q db.Q, agent string) (hold.List, error) {
+	tid, ok, err := db.CurrentTask(q, agent)
+	if err != nil || !ok {
+		return nil, err
 	}
-	if child := must(db.ChildBlockerOf(e.Q, tid)); child != nil {
-		return []int64{child.ID}
+	child, err := db.ChildBlockerOf(q, tid)
+	if err != nil {
+		return nil, err
 	}
-	var out []int64
-	for _, b := range must(db.TaskBlockers(e.Q, tid)) {
-		out = append(out, b.ID)
+	var blockers []int64
+	if child != nil {
+		blockers = []int64{child.ID}
+	} else {
+		rows, err := db.TaskBlockers(q, tid)
+		if err != nil {
+			return nil, err
+		}
+		for _, b := range rows {
+			blockers = append(blockers, b.ID)
+		}
 	}
-	return out
+	if len(blockers) == 0 {
+		return nil, nil
+	}
+	return hold.List{{Kind: hold.BlockedBy, Blockers: blockers}}, nil
 }
 
 // with is a line and what it is about, when something is.

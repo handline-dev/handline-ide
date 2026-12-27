@@ -7,6 +7,7 @@ import (
 
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/states"
+	"github.com/handline/handline/go/kit/hold"
 )
 
 // world scripts every port the tick reaches and keeps what it was asked, in order. The fakes embed their port interface and override what
@@ -36,8 +37,8 @@ type world struct {
 	closeOK     bool
 	closeWhy    string
 	cold        *bool
-	triggers    bool // TriggersApply
-	cannotStart string
+	triggers    bool     // TriggersApply
+	cannotStart string   // a device's clause, "" when it can start
 	ended       []string // SettleEnding
 	movable     map[string]bool
 	movePlan    string
@@ -171,7 +172,12 @@ func (l wLifecycle) RestartAgent(_ db.Q, a string, _ Status, by string, applying
 	}
 	return l.w.restartOK, l.w.restartSaid
 }
-func (l wLifecycle) CannotStart(string) string         { return l.w.cannotStart }
+func (l wLifecycle) CannotStart(string) hold.Reason {
+	if l.w.cannotStart == "" {
+		return hold.Reason{}
+	}
+	return hold.Reason{Kind: hold.DeviceOff, Cause: l.w.cannotStart}
+}
 func (l wLifecycle) TriggersApply(*db.AgentState) bool { return l.w.triggers }
 
 type wHandoff struct {

@@ -9,7 +9,6 @@ import (
 	teams "github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/internal/nodes"
 	"github.com/handline/handline/go/internal/status"
-	"github.com/handline/handline/go/scheduler/loadgate"
 )
 
 // Blocker is one reason agents cannot start on a machine, beyond its switch and its link, which its row says itself: Kind is what the app
@@ -108,7 +107,7 @@ func (p *Placer) loadHeld() map[string]bool {
 		p.log("placement: which agents the CPU limit holds could not be read: %v", err)
 	}
 	for agent, st := range statuses {
-		if st.Reason == status.Load && loadgate.IsBusy(st.Text) {
+		if st.Reason == status.Load {
 			out[agent] = true
 		}
 	}

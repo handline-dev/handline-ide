@@ -12,6 +12,7 @@ import (
 
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/internal/runner"
+	"github.com/handline/handline/go/kit/hold"
 	"github.com/handline/handline/go/kit/sqltext"
 	"github.com/handline/handline/go/kit/store"
 	"github.com/handline/handline/go/kit/storetest"
@@ -49,7 +50,7 @@ func TestARevokedRunnersSessionsAreTakenBackAtOnce(t *testing.T) {
 	r.SetClock(func() time.Time { return now })
 	r.beats["n1"] = heard{at: now, beat: runner.Beat{Version: "v1", Sessions: []runner.BeatSession{{Agent: "bob", Handle: "%1"}}}}
 	r.links["n1"] = nil
-	if why := r.Takes("n1"); why != "" {
+	if why := r.Takes("n1"); !why.None() {
 		t.Fatalf("a runner heard now on the master's version on run: %q", why)
 	}
 	got, err := r.Reclaim("n1", "its device was revoked")
@@ -105,47 +106,47 @@ func TestTakesNeedsAHeartbeatTheVersionAndOn(t *testing.T) {
 	r := registry(t)
 	now := time.Now()
 	r.SetClock(func() time.Time { return now })
-	if why := r.Takes("n1"); !strings.Contains(why, "offline") {
+	if why := r.Takes("n1"); !strings.Contains(why.Cause, "offline") {
 		t.Fatalf("never heard: %q", why)
 	}
 	r.links["n1"] = nil
 	r.beats["n1"] = heard{at: now}
-	if why := r.Takes("n1"); !strings.Contains(why, "heartbeat") {
+	if why := r.Takes("n1"); !strings.Contains(why.Cause, "heartbeat") {
 		t.Fatalf("linked, no heartbeat yet: %q", why)
 	}
 	r.beats["n1"] = heard{at: now, beat: runner.Beat{Version: "v0"}}
-	if why := r.Takes("n1"); why != "it runs Handline v0, too old for this main computer: update it to take work" {
+	if why := r.Takes("n1"); why.Cause != "it runs Handline v0, too old for this main computer: update it to take work" {
 		t.Fatalf("another version too old to say its wire: %q", why)
 	}
 	r.beats["n1"] = heard{at: now, beat: runner.Beat{Version: "v0", Wire: runner.MinWire, MinWire: runner.MinWire}}
-	if why := r.Takes("n1"); why != "" {
+	if why := r.Takes("n1"); !why.None() {
 		t.Fatalf("another version, its wire meeting the master's: %q", why)
 	}
 	r.beats["n1"] = heard{at: now, beat: runner.Beat{Version: "v2", Wire: runner.Wire + 1, MinWire: runner.Wire + 1}}
-	if why := r.Takes("n1"); !strings.Contains(why, "too new for this main computer: update the main computer") {
+	if why := r.Takes("n1"); !strings.Contains(why.Cause, "too new for this main computer: update the main computer") {
 		t.Fatalf("a newer version that serves no master of this wire: %q", why)
 	}
 	r.beats["n1"] = heard{at: now, beat: runner.Beat{Version: "v1"}}
-	if why := r.Takes("n1"); why != "" {
+	if why := r.Takes("n1"); !why.None() {
 		t.Fatalf("heard, on the master's version, On: %q", why)
 	}
 	storetest.Exec(t, r.DB, "UPDATE nodes SET working = 0 WHERE id = 'n1'")
-	if why := r.Takes("n1"); why != SetOff {
+	if why := r.Takes("n1"); why.Cause != SetOff {
 		t.Fatalf("off: %q", why)
 	}
 	r.Self = "m0"
-	if why := r.Takes("m0"); why != "" {
+	if why := r.Takes("m0"); !why.None() {
 		t.Fatalf("the master's own, no row yet: %q", why)
 	}
 	storetest.Exec(t, r.DB, "INSERT INTO nodes(id, joined_at, working) VALUES('m0', 1, 0)")
-	if why := r.Takes("m0"); why != SetOff {
+	if why := r.Takes("m0"); why.Cause != SetOff {
 		t.Fatalf("the master's own, off: %q", why)
 	}
 	r.DB.Close()
-	if why := r.Takes("m0"); why != "" {
+	if why := r.Takes("m0"); !why.None() {
 		t.Fatalf("the master's own, unread: %q", why)
 	}
-	if why := r.Takes("n1"); why == "" {
+	if why := r.Takes("n1"); why.None() {
 		t.Fatal("a runner, unread, takes work")
 	}
 }
@@ -221,10 +222,10 @@ func TestARunnersAccountsAreTheBoardsByEmail(t *testing.T) {
 // nextOn places each agent on its machine.
 type nextOn map[string]string
 
-func (n nextOn) Where(agent string) (string, string) { return n[agent], "" }
-func (nextOn) Held(string) string                    { return "" }
-func (nextOn) Placed(string, bool)                   {}
-func (n nextOn) Next(agent string) string            { return n[agent] }
+func (n nextOn) Where(agent string) (string, hold.Reason) { return n[agent], hold.Reason{} }
+func (nextOn) Held(string) hold.List                      { return nil }
+func (nextOn) Placed(string, bool)                        {}
+func (n nextOn) Next(agent string) string                 { return n[agent] }
 
 // A wake waits for a runner switched Off, offline, or where none of the agent's accounts can start (no login there at all said so),
 // never for this machine.

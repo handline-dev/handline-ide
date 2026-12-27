@@ -1,6 +1,9 @@
 package tick
 
-import "github.com/handline/handline/go/data/db"
+import (
+	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/kit/hold"
+)
 
 // Status is the usage status of one agent's account and session, as the tick judges it. A nil figure is unknown, which is not a
 // wall and not zero.
@@ -89,8 +92,8 @@ type Lifecycle interface {
 	CloseAgent(q db.Q, agent string, st Status) (bool, string)
 	RestartAgent(q db.Q, agent string, st Status, by string, applying []string, cause string, fresh bool) (bool, string)
 	TriggersApply(row *db.AgentState) bool
-	// CannotStart is why the agent's machine can start no session of its now, whatever its load; "" when it can.
-	CannotStart(agent string) string
+	// CannotStart is why the agent's machine can start no session of its now, whatever its load; none when it can.
+	CannotStart(agent string) hold.Reason
 }
 
 // Handoff is the handoff, the move between accounts and the handoff note.

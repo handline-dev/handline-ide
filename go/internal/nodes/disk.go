@@ -5,15 +5,14 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
-	"strings"
 	"time"
 
 	"github.com/handline/handline/go/internal/projectdir"
 	"github.com/handline/handline/go/kit/actor"
 	"github.com/handline/handline/go/kit/gitrun"
+	"github.com/handline/handline/go/kit/hold"
 	"github.com/handline/handline/go/kit/paths"
 	"github.com/handline/handline/go/protocol/rpc"
-	"github.com/handline/handline/go/scheduler/pause"
 	"github.com/handline/handline/go/scheduler/worktreepool"
 	"github.com/handline/handline/go/scheduler/worktreesetup"
 )
@@ -150,7 +149,7 @@ func (d disk) Setup(repo, wt string, s worktreesetup.Setup, now time.Time, limit
 }
 
 // DiskOf is the machine agent's project is on (its workspace's machine), as the worktree pool works it: nil for the master's own and for
-// an agent on no workspace, the runner's Disk for another, or why that machine cannot be reached now, a wait (pause.MachineHeld).
+// an agent on no workspace, the runner's Disk for another, or why that machine cannot be reached now, a wait (hold.DeviceOffline).
 func (r *Registry) DiskOf(agent string) (worktreepool.Disk, string) {
 	node, err := r.machineOf(agent)
 	if err != nil {
@@ -161,7 +160,7 @@ func (r *Registry) DiskOf(agent string) (worktreepool.Disk, string) {
 	}
 	run, err := r.Runner(node)
 	if err != nil {
-		return nil, pause.MachineHeld(r.nodeName(node) + strings.TrimPrefix(r.unreachable(node), "it"))
+		return nil, hold.Reason{Kind: hold.DeviceOffline, Device: node, Name: r.nodeName(node), Cause: r.unreachable(node)}.Text()
 	}
 	return run.Disk(), ""
 }

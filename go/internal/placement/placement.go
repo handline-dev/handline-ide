@@ -15,9 +15,8 @@ import (
 	"github.com/handline/handline/go/internal/nodes"
 	"github.com/handline/handline/go/internal/runner"
 	"github.com/handline/handline/go/kit/actor"
+	"github.com/handline/handline/go/kit/hold"
 	"github.com/handline/handline/go/kit/paths"
-	"github.com/handline/handline/go/scheduler/loadgate"
-	"github.com/handline/handline/go/scheduler/pause"
 )
 
 // Before a machine has an open session to average, a session picked for it counts as one core busy and this much memory.
@@ -75,7 +74,7 @@ type need struct {
 
 // Where is the runner agent's session opens on, "" for this machine (term.Machines.Where), or held: why it opens nowhere now, as its
 // machine cannot take it. The pick holds a slot there until Placed.
-func (p *Placer) Where(agent string) (node, held string) {
+func (p *Placer) Where(agent string) (node string, held hold.Reason) {
 	n, err := p.needOf(agent) // read before the lock: a load read is not quick
 	passes := p.passes(agent)
 	p.mu.Lock()
@@ -86,69 +85,63 @@ func (p *Placer) Where(agent string) (node, held string) {
 	p.release(agent) // a pick before it whose terminal never said
 	if err != nil {
 		p.log("placement: %s: %v - it waits", agent, err)
-		return "", pause.MachineHeld("where it starts could not be read")
+		return "", hold.Reason{Kind: hold.DeviceUnfit, Cause: "where it starts could not be read"}
 	}
-	if why, busy := p.lacks(n); why != "" && (!busy || !passes) {
-		p.log("placement: %s: %s - it waits", agent, why)
-		return "", heldFor(why, busy)
+	if why := p.lacks(n); !why.None() && (!why.IsBusy() || !passes) {
+		p.log("placement: %s: %s - it waits", agent, why.Clause())
+		return "", why
 	}
 	p.reserved[n.machine]++
 	p.picked[agent] = n.machine
 	if n.machine == p.Reg.Self {
-		return "", ""
+		return "", hold.Reason{}
 	}
-	return n.machine, ""
+	return n.machine, hold.Reason{}
 }
 
-// Held is why agent's next session cannot start now (pause.MachineHeld), "" when its machine can take it or it has a session already,
-// which its work goes to. A hold on its workspace (Hold) holds its work in a session too.
-func (p *Placer) Held(agent string) string {
+// Held is every reason agent's next session cannot start now, none when its machine can take it or it has a session already, which its
+// work goes to. A hold on its workspace (Hold) holds its work in a session too.
+func (p *Placer) Held(agent string) hold.List {
 	n, err := p.needOf(agent)
 	if err != nil {
-		return ""
+		return nil
 	}
 	return p.held(agent, n)
 }
 
 // HeldByMachine is Held with the logins there left out: a machine that could take agent's session but for an account to start it on does
 // not hold it.
-func (p *Placer) HeldByMachine(agent string) string {
+func (p *Placer) HeldByMachine(agent string) hold.List {
 	n, err := p.needOf(agent)
 	if err != nil {
-		return ""
+		return nil
 	}
 	n.anyLogin = true
 	return p.held(agent, n)
 }
 
-func (p *Placer) held(agent string, n need) string {
+func (p *Placer) held(agent string, n need) hold.List {
 	p.mu.Lock()
 	why := p.holds[n.workspace]
 	p.mu.Unlock()
 	if why != "" && n.workspace != "" {
-		return pause.MachineHeld(why)
+		return hold.List{moving(why)}
 	}
 	var terminal sql.NullString
 	if n.agent != "" && p.DB.QueryRowContext(context.Background(), "SELECT terminal FROM agent_state WHERE agent = ?", n.agent).Scan(&terminal) == nil &&
 		terminal.String != "" {
-		return ""
+		return nil
 	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	if why, busy := p.lacksBut(agent, n); why != "" {
-		return heldFor(why, busy)
+	if why := p.lacksBut(agent, n); !why.None() {
+		return hold.List{why}
 	}
-	return ""
+	return nil
 }
 
-// heldFor is the hold's reason for why: a machine at its CPU limit is a load a person passes (loadgate.Busy), any other a machine that
-// cannot run the agent (pause.MachineHeld).
-func heldFor(why string, busy bool) string {
-	if busy {
-		return loadgate.Busy(why)
-	}
-	return pause.MachineHeld(why)
-}
+// moving is the reason a workspace's agents wait while it moves, why said of it by name ("harbor is moving to MacBook Air").
+func moving(why string) hold.Reason { return hold.Reason{Kind: hold.WorkspaceMoving, Cause: why} }
 
 func (p *Placer) passes(agent string) bool { return p.Passes != nil && p.Passes(agent) }
 
@@ -192,40 +185,37 @@ func (p *Placer) release(agent string) {
 }
 
 // CannotStart is why agent's machine can start no session of its now, "" when it can or only its CPU limit holds it.
-func (p *Placer) CannotStart(agent string) string {
+func (p *Placer) CannotStart(agent string) hold.Reason {
 	n, err := p.needOf(agent)
 	if err != nil {
-		return "where it starts could not be read"
+		return hold.Reason{Kind: hold.DeviceUnfit, Cause: "where it starts could not be read"}
 	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	if why, busy := p.lacks(n); !busy {
+	if why := p.lacks(n); !why.IsBusy() {
 		return why
 	}
-	return ""
+	return hold.Reason{}
 }
 
-// Busy is why node holds new starts at its CPU limit now (loadgate.Busy), "" when it does not.
-func (p *Placer) Busy(node string) string {
+// Busy is the reason node holds new starts at its CPU limit now, none when it does not.
+func (p *Placer) Busy(node string) hold.Reason {
 	p.mu.Lock()
 	why := p.full(node)
 	p.mu.Unlock()
 	if why == "" {
-		return ""
+		return hold.Reason{}
 	}
-	return loadgate.Busy(p.said(node, why))
+	return p.on(hold.CPULimit, node, why)
 }
 
-// said is why said of node by name: "Mac mini is set to Off", "MacBook Air: codex not installed".
-func (p *Placer) said(node, why string) string {
-	if rest, ok := cutIt(why); ok {
-		return p.name(node) + rest
-	}
-	return p.name(node) + ": " + why
+// on is a reason of kind that holds node's sessions, why said of it as a clause to follow its name.
+func (p *Placer) on(kind hold.Kind, node, why string) hold.Reason {
+	return hold.Reason{Kind: kind, Device: node, Name: p.name(node), Cause: why}
 }
 
 // lacksBut is lacks without agent's own pick, which its terminal has not said of yet.
-func (p *Placer) lacksBut(agent string, n need) (string, bool) {
+func (p *Placer) lacksBut(agent string, n need) hold.Reason {
 	if node, had := p.picked[agent]; had {
 		p.reserved[node]--
 		defer func() { p.reserved[node]++ }()
@@ -233,49 +223,61 @@ func (p *Placer) lacksBut(agent string, n need) (string, bool) {
 	return p.lacks(n)
 }
 
-// lacks is why n's machine cannot take its session now, said of the machine by name ("Mac mini is set to Off", "MacBook Air is
-// offline", "Mac mini is at its CPU limit"), "" when it can; busy when only its CPU limit holds it.
-func (p *Placer) lacks(n need) (why string, busy bool) {
+// lacks is why n's machine cannot take its session now, said of the machine by name ("Mac mini is set to Off", "MacBook Air is offline",
+// "Mac mini is at its CPU limit"), none when it can.
+func (p *Placer) lacks(n need) hold.Reason {
 	if n.agent == "" {
-		return "", false // not on the roster: on the master, as before runners
+		return hold.Reason{} // not on the roster: on the master, as before runners
 	}
 	if why := p.holds[n.workspace]; why != "" && n.workspace != "" {
-		return why, false
+		return moving(why)
 	}
 	node := p.Reg.Self
 	if n.machine != "" {
 		node = n.machine
 	}
-	why = p.unfit(node, n)
-	if why == "" {
-		why = p.full(node)
-		busy = why != ""
+	if why := p.unfit(node, n); !why.None() {
+		return why
 	}
-	if why == "" {
-		return "", false
+	if why := p.full(node); why != "" {
+		return p.on(hold.CPULimit, node, why)
 	}
-	return p.said(node, why), busy
+	return hold.Reason{}
 }
 
-// cutIt is why's rest after a leading "it" (" is set to Off"), for the machine's name to go first.
-func cutIt(why string) (string, bool) {
-	if len(why) > 3 && why[:3] == "it " {
-		return why[2:], true
-	}
-	return "", false
-}
-
-// unfit is why node can take no session that needs n whatever its load, "" when it can. A login or a CLI missing on this machine holds
+// unfit is why node can take no session that needs n whatever its load, none when it can. A login or a CLI missing on this machine holds
 // nothing: its launch is refused in words that name the step to take.
-func (p *Placer) unfit(node string, n need) string {
-	if why := p.Reg.Takes(node); why != "" {
+func (p *Placer) unfit(node string, n need) hold.Reason {
+	if why := p.Reg.Takes(node); !why.None() {
 		return why
 	}
 	if node == p.Reg.Self {
-		return ""
+		return hold.Reason{}
 	}
 	b, _, heard := p.Reg.Heard(node)
-	return p.lacking(node, n, b, heard).Text
+	return p.reasonOf(node, p.lacking(node, n, b, heard))
+}
+
+// reasonOf is why as the reason node holds a session: no login or none that can start it is NotLoggedIn, any other lack keeps the machine
+// from running the agent.
+func (p *Placer) reasonOf(node string, why nodes.Why) hold.Reason {
+	switch why.Kind {
+	case "":
+		return hold.Reason{}
+	case nodes.WhyLogin:
+		r := p.on(hold.NotLoggedIn, node, why.Text)
+		r.Vendor = why.Vendor
+		return r
+	case BlockCLI:
+		r := p.on(hold.ToolMissing, node, why.Text)
+		r.Vendor = why.Vendor
+		return r
+	case nodes.WhyAccount:
+		r := p.on(hold.NoAccount, node, why.Text)
+		r.Account = why.Account
+		return r
+	}
+	return p.on(hold.DeviceUnfit, node, why.Text)
 }
 
 // notInstalled ends the reason of a CLI missing on a machine.

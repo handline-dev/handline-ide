@@ -15,8 +15,8 @@ import (
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/states"
 	"github.com/handline/handline/go/kit/addr"
+	"github.com/handline/handline/go/kit/hold"
 	"github.com/handline/handline/go/kit/textsafe"
-	"github.com/handline/handline/go/scheduler/pause"
 	"github.com/handline/handline/go/taskboard/handoff"
 	"github.com/handline/handline/go/taskboard/supervisor"
 )
@@ -259,8 +259,11 @@ func (m *Manager) StartForWork(agent string) (said string, err error) {
 	}
 	// A start that could not be tried (git cannot run, no descriptors) is no failed start of the agent's own: it is not counted.
 	check(err)
+	if !ok {
+		said = m.waitIfHeld(agent, said)
+	}
 	first := strings.SplitN(said, "\n", 2)[0]
-	if !ok && pause.Waits(said) {
+	if !ok && hold.Waiting(said) {
 		m.Log("  %s: %s", agent, first)
 		return fmt.Sprintf("%s: waits - %s", addr.Ref(agent), first), nil
 	}
@@ -274,7 +277,7 @@ func (m *Manager) StartForWork(agent string) (said string, err error) {
 		return fmt.Sprintf("%s: started for work waiting - %s", addr.Ref(agent), first), nil
 	}
 	m.Log("  %s: could not start for waiting work: %s", agent, first)
-	if stopped, raised := m.stop(agent, m.failedCause(agent, verdict.StuckStart, StartStall, first)); raised {
+	if stopped, raised := m.stop(agent, db.Cause{Kind: verdict.StuckStart, What: StartStall, Why: first}); raised {
 		m.Log("  %s: STALLED after %d failed starts", agent, stopped.StopTries)
 		if m.OnStartStall != nil {
 			m.OnStartStall(m.Q, agent, first)
@@ -409,7 +412,7 @@ func (m *Manager) takeDesk(agent string) (desk, why string) {
 	}
 	t, why, err := m.Desks.TakeFrom(agent, expandUser(repo), "") // its links are resolved on its machine
 	check(err)
-	if pause.HoldsAll(why) { // its project's machine cannot be reached: a wait, not a failed start
+	if hold.WaitingOnDevice(why) { // its project's machine cannot be reached: a wait, not a failed start
 		return "", why
 	}
 	if why != "" {
@@ -520,7 +523,7 @@ func (m *Manager) wakeClosed(agent string, row *db.AgentState, wt string, o Wake
 	}
 	if m.Desks != nil {
 		desk, why := m.takeDesk(agent)
-		if pause.HoldsAll(why) {
+		if hold.WaitingOnDevice(why) {
 			m.wakeDropped(agent, why)
 			return false, why
 		}
@@ -847,7 +850,7 @@ func (m *Manager) launchClosed(agent string, row *db.AgentState, wt, session str
 			waiting.given, waiting.ok = false, false
 			check(waiting.Back())
 		}
-		if pause.Waits(why) { // no terminal opened: the next try resumes as this one would have
+		if hold.Waiting(why) { // no terminal opened: the next try resumes as this one would have
 			break
 		}
 		// A session held at the folder-trust screen writes no session file, so its launch never reads as started, and the failed wake told
@@ -891,7 +894,10 @@ func (m *Manager) launchClosed(agent string, row *db.AgentState, wt, session str
 			}
 		}
 	}
-	if !ok && pause.Waits(why) { // it waits, and no failure is counted
+	if !ok && !foreign {
+		why = m.waitIfHeld(agent, why)
+	}
+	if !ok && hold.Waiting(why) { // it waits, and no failure is counted
 		m.wakeDropped(agent, why)
 		return false, why
 	}
@@ -972,7 +978,7 @@ func (m *Manager) wakeFailed(agent, session, why string, took, foreign bool) str
 	// Work arriving retries the wake every tick, so a launch that will never work is a loop that never ends and never says so.
 	// Launches that started nothing are not the wall - that was turned away above - and not a resume that can be dropped, which the
 	// fallback above already did. Stalled, it waits for a human, or for the sweep to see a session after all.
-	if stopped, raised := m.stop(agent, m.failedCause(agent, verdict.StuckWake, WakeStall, why)); raised {
+	if stopped, raised := m.stop(agent, db.Cause{Kind: verdict.StuckWake, What: WakeStall, Why: why}); raised {
 		m.Log("  %s: STALLED after %d failed wakes", agent, stopped.StopTries)
 	}
 	return why

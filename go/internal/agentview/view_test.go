@@ -14,6 +14,7 @@ import (
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/states"
 	"github.com/handline/handline/go/internal/prompts"
+	"github.com/handline/handline/go/kit/hold"
 	"github.com/handline/handline/go/kit/sqltext"
 	"github.com/handline/handline/go/kit/storetest"
 	"github.com/handline/handline/go/scheduler/procload"
@@ -52,6 +53,8 @@ func (f fakePrompts) OpenBlockOf(a string) (*prompts.Block, error) { return f.op
 
 type rig struct {
 	env  *Env
+	load func(agent string) hold.List // the gate's reasons
+	wall func(agent string) *Wall     // what walls a wake that is due
 	sess fakeSessions
 	bg   fakeBackground
 	pr   fakePrompts
@@ -78,7 +81,37 @@ func newRig(t *testing.T, structured ...string) *rig {
 	}
 	r.env = &Env{Q: d, Home: t.TempDir(), Sessions: r.sess, Background: r.bg, Wakes: r.wake, Prompts: r.pr,
 		Agents: func() []string { return names }, Now: func() int64 { return 5000 }}
+	r.env.Holds = func(agent string, row *db.AgentState) hold.List {
+		var out hold.List
+		if r.load != nil {
+			out = append(out, r.load(agent)...)
+		}
+		if r.wall != nil && row != nil {
+			if w := r.wall(agent); w != nil {
+				out = append(out, w.reason())
+			}
+		}
+		blocked, err := BlockedBy(d, agent)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return append(out, blocked...)
+	}
 	return r
+}
+
+// Wall is what walls a wake that is due, as a test says it: a window (Reset) or a slot.
+type Wall struct {
+	Text  string
+	Reset int64
+	Slot  bool
+}
+
+func (w *Wall) reason() hold.Reason {
+	if w.Slot {
+		return hold.Reason{Kind: hold.SlotFull, Cause: w.Text}
+	}
+	return hold.Reason{Kind: hold.UsageWall, Cause: w.Text, Until: w.Reset}
 }
 
 func (r *rig) state(t *testing.T, agent, state, detail string) {

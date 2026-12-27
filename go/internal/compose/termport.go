@@ -27,7 +27,11 @@ func newTerm(home string, q db.Q, runners *nodes.Registry) *term.Term {
 	if runners != nil {
 		m.Remote = runners.Terminals()
 		if runners.Placer != nil {
-			m.Where, m.Placed = runners.Placer.Where, runners.Placer.Placed
+			m.Placed = runners.Placer.Placed
+			m.Where = func(agent string) (string, string) {
+				node, held := runners.Placer.Where(agent)
+				return node, held.Text() // the terminal host answers in words; a wait is told from a failure by them (hold.Waiting)
+			}
 		}
 	}
 	return term.New(m, team.ScreenFor(home, q, claudecode.ScreenFor))

@@ -8,6 +8,7 @@ import (
 	"github.com/handline/handline/go/data/states"
 	"github.com/handline/handline/go/internal/agentview"
 	"github.com/handline/handline/go/internal/heal"
+	"github.com/handline/handline/go/kit/hold"
 	"github.com/handline/handline/go/kit/lock"
 	"github.com/handline/handline/go/kit/paths"
 	"github.com/handline/handline/go/scheduler/lifecycle"
@@ -53,7 +54,7 @@ func (h healPorts) Interrupt(agent string) (bool, string) {
 
 func (h healPorts) Push(q db.Q, agent string, rid int64) string { return h.lc.Env.Push(q, agent, rid) }
 
-func (h healPorts) LoadHeld(agent string) string { return h.lc.Gate.Held(agent) }
+func (h healPorts) LoadHeld(agent string) hold.List { return h.lc.Gate.Held(agent) }
 
 func (h healPorts) WakeWalled(q db.Q, agent string, row *db.AgentState) bool {
 	if yes, err := h.lc.Manager.WouldWake(row); err == nil && yes && h.lc.Manager.RunnerHeld(agent) {

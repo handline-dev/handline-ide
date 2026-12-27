@@ -51,14 +51,14 @@ func TestTheMastersBuildIsOfferedToTheOwnersMachineOrOnUpdate(t *testing.T) {
 	if o == nil || o.Version != "v1" || o.Now || len(o.Files) != 2 || o.Files[0].Name != "handlined" || o.Files[0].Size != int64(len("the handlined")) {
 		t.Fatalf("the owner's: %+v", o)
 	}
-	if why := r.Takes("n1"); !strings.HasSuffix(why, "too old for this main computer: it starts again on the main computer's build once no agent turn runs there") {
+	if why := r.Takes("n1"); !strings.HasSuffix(why.Cause, "too old for this main computer: it starts again on the main computer's build once no agent turn runs there") {
 		t.Fatalf("the owner's, taking it: %q", why)
 	}
 	r.DB.Exec("UPDATE nodes SET person = 2 WHERE id = 'n1'")
 	if o := r.offer("n1", r.beats["n1"].beat); o != nil {
 		t.Fatalf("another person's machine: %+v", o)
 	}
-	if why := r.Takes("n1"); !strings.Contains(why, "update it to take work") {
+	if why := r.Takes("n1"); !strings.Contains(why.Cause, "update it to take work") {
 		t.Fatalf("another person's machine: %q", why)
 	}
 	if _, err := r.ask("n1", noWait); err != nil {
@@ -75,7 +75,7 @@ func TestTheMastersBuildIsOfferedToTheOwnersMachineOrOnUpdate(t *testing.T) {
 		t.Fatalf("Update on another platform: %v", err)
 	}
 	r.beats["n1"] = heard{at: now, beat: runner.Beat{Version: "v0", Platform: runner.Platform(), BuildRefused: "its sha256 is x"}}
-	if why := r.Takes("n1"); !strings.Contains(why, "refused the main computer's build: its sha256 is x") {
+	if why := r.Takes("n1"); !strings.Contains(why.Cause, "refused the main computer's build: its sha256 is x") {
 		t.Fatalf("refused: %q", why)
 	}
 }

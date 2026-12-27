@@ -17,6 +17,7 @@ import (
 	"github.com/handline/handline/go/internal/nodes"
 	"github.com/handline/handline/go/internal/prompts"
 	"github.com/handline/handline/go/internal/sessionrpc"
+	"github.com/handline/handline/go/kit/hold"
 	"github.com/handline/handline/go/kit/paths"
 	"github.com/handline/handline/go/scheduler/lifecycle"
 	"github.com/handline/handline/go/scheduler/procload"
@@ -88,12 +89,12 @@ func (p *Parts) agentView(cfg Config, terminals bool, tu tickUsage) *agentview.E
 		},
 		Now: func() int64 { return nowOf(cfg.Now)().Unix() },
 		Log: func(s string) { cfg.Log("%s", s) },
-		LoadHeld: func(agent string) string {
-			held, err := lc.Manager.Holds(agent, lc.Gate.Held(agent))
+		Holds: func(agent string, row *db.AgentState) hold.List {
+			list, err := lc.Holds(q, agent, row)
 			if err != nil {
 				cfg.Log("  agent view: %s: %v", agent, err)
 			}
-			return held
+			return list
 		},
 		LoginStatus: func(agent string, row *db.AgentState) (string, any) {
 			why, login := p.loginStatus(cfg, agent, row)
@@ -125,18 +126,26 @@ func (p *Parts) agentView(cfg Config, terminals bool, tu tickUsage) *agentview.E
 			}
 			return ""
 		},
-		Walled: func(agent string, row *db.AgentState) *agentview.Wall {
-			w := lc.walledWake(q, agent, row)
-			if w == nil {
-				return nil
-			}
-			out := &agentview.Wall{Text: lifecycle.DescribeWakeWait(w), Slot: w.Slot}
-			if !w.Slot {
-				out.Reset = w.Reset
-			}
-			return out
-		},
 	}
+}
+
+// Holds is every condition that holds agent's next start or delivery now, first the one a person clears first: the pause or no device
+// On, its machine (off, offline, unfit, no login, moving, at its CPU limit), the account or slot its wake would land on, then the tasks
+// its current task waits on. It reads state at each ask and keeps no wait of its own, so when it is empty the normal start runs as if
+// nothing had held it; every start, delivery and view asks this one (a source added to the gate or to the wake wall is in it). A person's
+// message passes the pause and the CPU limit (Manager.Holds). row is the agent's state, nil when it has none.
+func (lc *Lifecycle) Holds(q db.Q, agent string, row *db.AgentState) (hold.List, error) {
+	list, err := lc.Manager.Holds(agent, lc.Gate.Held(agent))
+	if err != nil {
+		return nil, err
+	}
+	if row != nil {
+		if w := lc.walledWake(q, agent, row); w != nil {
+			list = append(list, w.Reason())
+		}
+	}
+	blocked, err := agentview.BlockedBy(q, agent)
+	return append(list, blocked...), err
 }
 
 // walledWake is what holds back a wake of agent that is due, nil when nothing does or nothing would wake it: the one test the view and the

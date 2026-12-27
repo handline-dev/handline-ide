@@ -12,6 +12,7 @@ import (
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/states"
 	"github.com/handline/handline/go/kit/actor"
+	"github.com/handline/handline/go/kit/hold"
 )
 
 const (
@@ -39,8 +40,8 @@ type Ports interface {
 	Agents() []string
 	// NeedsPerson is a prompt or dialog waiting on a person: it already has its own card, and a restart would throw the answer away.
 	NeedsPerson(agent string) bool
-	// LoadHeld is why the start gate (the pause, then the agent's machine) holds the agent's waiting work, "" when it does not: a hold is the reason, not trouble.
-	LoadHeld(agent string) string
+	// LoadHeld is every reason the start gate (the pause, then the agent's machine) holds the agent's waiting work, none when it does not: a hold is the reason, not trouble.
+	LoadHeld(agent string) hold.List
 	// WakeWalled is whether an account (its 5h or weekly wall, no free slot), the workspace's cap or the agent's offline runner Mac holds back the wake of the agent's waiting work: the wake
 	// comes by itself when the account has room, so it is the reason a message waits, not trouble.
 	WakeWalled(q db.Q, agent string, row *db.AgentState) bool
@@ -110,7 +111,7 @@ func (h *Healer) stuck(q db.Q, agent string, now int64) (*trouble, error) {
 	if err != nil {
 		return nil, err
 	}
-	held := ""
+	var held hold.List
 	if len(waiting) > 0 {
 		if h.Ports.WakeWalled(q, agent, row) {
 			return nil, nil
@@ -118,7 +119,7 @@ func (h *Healer) stuck(q db.Q, agent string, now int64) (*trouble, error) {
 		held = h.Ports.LoadHeld(agent)
 	}
 	for _, r := range waiting {
-		if r.Kind.String == "task" || r.Notice.Int64 != 0 || now-r.TS < UndeliveredS || held != "" && !actor.IsPerson(r.Requester) {
+		if r.Kind.String == "task" || r.Notice.Int64 != 0 || now-r.TS < UndeliveredS || len(held) > 0 && !actor.IsPerson(r.Requester) {
 			continue
 		}
 		return &trouble{what: fmt.Sprintf("message %s has not been delivered for %dm", r.Ref, (now-r.TS)/60), rid: r.ID}, nil

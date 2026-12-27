@@ -172,9 +172,9 @@ func (a *ApplySettings) apply(t *Tick, agent string, now int64) {
 		check(db.SetSettingsOwed(t.Q, agent, names, now, restartGivenUp))
 		return
 	}
-	if why := t.Lifecycle.CannotStart(agent); why != "" { // asked before the note, which would be written for nothing
+	if why := t.Lifecycle.CannotStart(agent); !why.None() { // asked before the note, which would be written for nothing
 		check(db.SetSettingsOwed(t.Q, agent, names, now, restartGivenUp)) // a restart that cannot go holds nothing; the next tick asks again
-		t.sayOnce("settings:"+agent, fmt.Sprintf("  %s: changed settings (%s) not applied yet - %s", agent, strings.Join(names, ", "), why))
+		t.sayOnce("settings:"+agent, fmt.Sprintf("  %s: changed settings (%s) not applied yet - %s", agent, strings.Join(names, ", "), why.Clause()))
 		return
 	}
 	// A session never prompted has nothing to hand off: it starts again at once, with no note asked and no wait shown.

@@ -26,13 +26,13 @@ import (
 	"github.com/handline/handline/go/internal/settingsreg"
 	"github.com/handline/handline/go/kit/actor"
 	"github.com/handline/handline/go/kit/addr"
+	"github.com/handline/handline/go/kit/hold"
 	"github.com/handline/handline/go/kit/paths"
 	"github.com/handline/handline/go/kit/store"
 	"github.com/handline/handline/go/kit/storetest"
 	"github.com/handline/handline/go/kit/testfiles"
 	"github.com/handline/handline/go/kit/yamlcompat"
 	"github.com/handline/handline/go/protocol/rpc"
-	"github.com/handline/handline/go/scheduler/loadgate"
 	"github.com/handline/handline/go/taskboard/ownercomments"
 	"github.com/handline/handline/go/taskboard/supervisor"
 )
@@ -1304,7 +1304,7 @@ func TestAHeldRenameWhoseStartIsHeldIsAppliedAndStartsByItself(t *testing.T) {
 	answer := r.decideHeld(id, p.subject(), "h2")
 	defer answer()
 	r.sweepEnded(func(string) (bool, string) {
-		return false, loadgate.HeldPrefix + "the computer is busy right now."
+		return false, hold.HeldPrefix + "the computer is busy right now."
 	})
 	if v := r.e.ProposalView("aaaa000b"); v["state"] != "approved" || v["error"] != nil {
 		t.Fatalf("applied, no error: %v", v)
@@ -1317,7 +1317,7 @@ func TestAHeldRenameWhoseStartIsHeldIsAppliedAndStartsByItself(t *testing.T) {
 		t.Fatal("the rename itself stands")
 	}
 	still := func(string) (bool, string) {
-		return false, loadgate.HeldPrefix + "the computer is busy right now."
+		return false, hold.HeldPrefix + "the computer is busy right now."
 	}
 	r.sweepEnded(still)
 	if r.followUp("aaaa000b")["state"] != "waiting" {

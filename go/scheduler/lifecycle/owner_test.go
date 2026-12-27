@@ -6,8 +6,8 @@ import (
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/data/team/teamtest"
+	"github.com/handline/handline/go/kit/hold"
 	"github.com/handline/handline/go/kit/sqltext"
-	"github.com/handline/handline/go/scheduler/pause"
 )
 
 // freshStart and resumed are ChooseAccount's resuming.
@@ -80,17 +80,17 @@ func TestAPersonsSeatRunsOnTheirAccountsOrSaysWhyItWaits(t *testing.T) {
 	if got := r.l.placed(seat); got != "a" {
 		t.Fatalf("Kim's seat on her own account, past the agent's pin to the owner's: %q", got)
 	}
-	if got, _ := seatStatus(r.l, seat, ""); got != "" {
+	if got, _ := seatStatus(r.l, seat, hold.Reason{}); got != "" {
 		t.Fatalf("Kim's seat can start, yet waits for %q", got)
 	}
-	if got, _ := seatStatus(r.l, seat, pause.MachineHeld("Mac mini is offline")); got != SeatMachineOff {
+	if got, _ := seatStatus(r.l, seat, hold.Reason{Kind: hold.DeviceOffline, Name: "Mac mini", Cause: "it is offline"}); got != SeatMachineOff {
 		t.Fatalf("on an offline machine: %q", got)
 	}
 	set("shop", team.RuleAccounts, []string{"b"})
 	if got, wait := r.l.placed(seat), seatWord(r, seat); got != "" || wait != SeatNotAllowed {
 		t.Fatalf("with the rule naming only the owner's account Kim's seat went on %q and waits for %q", got, wait)
 	}
-	if got, _ := seatStatus(r.l, seat, pause.MachineHeld("Mac mini is offline")); got != SeatMachineOff {
+	if got, _ := seatStatus(r.l, seat, hold.Reason{Kind: hold.DeviceOffline, Name: "Mac mini", Cause: "it is offline"}); got != SeatMachineOff {
 		t.Fatalf("an offline machine is told first: %q", got)
 	}
 	if _, err := r.l.Q.Exec("UPDATE accounts SET owner = 'p1'"); err != nil {
@@ -99,18 +99,18 @@ func TestAPersonsSeatRunsOnTheirAccountsOrSaysWhyItWaits(t *testing.T) {
 	if got, wait := r.l.placed(seat), seatWord(r, seat); got != "" || wait != SeatNotAllowed {
 		t.Fatalf("with no account of Kim's her seat went on %q and waits for %q", got, wait)
 	}
-	if got, _ := seatStatus(r.l, shop, ""); got != "" {
+	if got, _ := seatStatus(r.l, shop, hold.Reason{}); got != "" {
 		t.Fatalf("the agent's own row is no seat: %q", got)
 	}
 }
 
-func seatStatus(l *Launcher, agent, held string) (string, *team.LoginNeed) {
+func seatStatus(l *Launcher, agent string, held hold.Reason) (string, *team.LoginNeed) {
 	node := l.machineOf(agent).node
 	return l.LoginStatus(agent, LoginTarget{Machine: node, Local: node == ""}, held)
 }
 
 func seatWord(r *launchRig, seat string) string {
-	why, _ := seatStatus(r.l, seat, "")
+	why, _ := seatStatus(r.l, seat, hold.Reason{})
 	return why
 }
 
@@ -138,7 +138,7 @@ func TestASeatWaitsUntilAnAccountOfItsPersonIsLoggedInOnItsMachine(t *testing.T)
 	r.l.Ports.Vendors = toolVendors{pinVendors{of: map[string]string{"a": "claude", "b": "codex", "c": "codex"}}, "codex"}
 	waits := func(when, why, account string) {
 		t.Helper()
-		got, login := seatStatus(r.l, seat, "")
+		got, login := seatStatus(r.l, seat, hold.Reason{})
 		if got != why {
 			t.Fatalf("%s: waits for %q, want %q", when, got, why)
 		}
@@ -267,11 +267,11 @@ func TestStartsOnSaysWhatKeepsTheAgentOffItsNearestAccount(t *testing.T) {
 func TestAnOwnersAgentOnAMachineWithoutItsToolKeepsALoginNeedSayingSo(t *testing.T) {
 	r, keys, _ := keptRig(t)
 	shop := keys["shop"]
-	why, need := seatStatus(r.l, shop, pause.MachineHeld(ToolMissingWhy))
+	why, need := seatStatus(r.l, shop, hold.Reason{Kind: hold.ToolMissing, Name: "Mac mini", Cause: "the tool is not installed"})
 	if why != "" || need == nil || !need.ToolMissing || need.Vendor == "" || len(need.Accounts) != 0 {
 		t.Fatalf("a missing tool: wait %q, need %+v", why, need)
 	}
-	if _, need := seatStatus(r.l, shop, pause.MachineHeld("Mac mini is offline")); need != nil {
+	if _, need := seatStatus(r.l, shop, hold.Reason{Kind: hold.DeviceOffline, Name: "Mac mini", Cause: "it is offline"}); need != nil {
 		t.Fatalf("an offline machine is no login to make: %+v", need)
 	}
 }

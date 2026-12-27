@@ -16,8 +16,6 @@ import (
 	"github.com/handline/handline/go/data/team/teamtest"
 	"github.com/handline/handline/go/kit/gitrun"
 	"github.com/handline/handline/go/kit/protected"
-	"github.com/handline/handline/go/scheduler/loadgate"
-	"github.com/handline/handline/go/scheduler/pause"
 	"github.com/handline/handline/go/scheduler/worktreepool"
 	"github.com/handline/handline/go/scheduler/worktreesetup"
 )
@@ -119,11 +117,11 @@ func TestStartInOpensTheTerminalInTheKeptWorktreeAndChecksASessionCameUp(t *test
 	if ok, said, _ := s.StartIn("a", filepath.Join(wt, "gone"), "x"); ok || !strings.Contains(said, "its worktree") {
 		t.Fatalf("%v %q", ok, said)
 	}
-	h.refused = pause.MachineHeld("Mac mini is set to Off")
+	h.refused = macOff.Text()
 	if ok, said, _ := s.StartIn("a", wt, "x"); ok || said != h.refused {
 		t.Fatalf("no machine On that can take it is a wait, said as it is: %v %q", ok, said)
 	}
-	h.refused = loadgate.Busy("Mac mini is at its CPU limit")
+	h.refused = macBusy.Text()
 	if ok, said, _ := s.StartIn("a", wt, "x"); ok || said != h.refused {
 		t.Fatalf("its machine at its CPU limit is a wait, said as it is: %v %q", ok, said)
 	}
@@ -132,7 +130,7 @@ func TestStartInOpensTheTerminalInTheKeptWorktreeAndChecksASessionCameUp(t *test
 // A fresh desk whose terminal no machine that is On can take says the wait as it is, not as a failed start.
 func TestSpawnHeldByNoMachineOnSaysTheWait(t *testing.T) {
 	s, h, repo := spawnRig(t)
-	h.refused = pause.MachineHeld("Mac mini is set to Off")
+	h.refused = macOff.Text()
 	if ok, said, err := s.SpawnWith("a", repo, SpawnOpts{}); ok || err != nil || said != h.refused {
 		t.Fatalf("%v %q %v", ok, said, err)
 	}

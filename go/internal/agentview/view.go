@@ -18,6 +18,7 @@ import (
 	"github.com/handline/handline/go/internal/prompts"
 	"github.com/handline/handline/go/internal/reads"
 	"github.com/handline/handline/go/internal/status"
+	"github.com/handline/handline/go/kit/hold"
 	"github.com/handline/handline/go/kit/textsafe"
 	"github.com/handline/handline/go/kit/timefmt"
 	"github.com/handline/handline/go/scheduler/procload"
@@ -98,10 +99,9 @@ type Env struct {
 	Log      func(string)
 	// Registered is every registered agent, structured or not: an agent is gone when it is not in it. Nil is Agents.
 	Registered func() []string
-	// Walled is what holds back a wake of agent that is due, nil when nothing does or nothing would wake it. Nil is never.
-	Walled func(agent string, row *db.AgentState) *Wall
-	// LoadHeld is why the machine's load holds the start of agent's waiting work, "" when it does not. Nil is never.
-	LoadHeld func(agent string) string
+	// Holds is every condition that holds agent now (package hold): the pause, its machine, an account's wall or a blocking task, read
+	// again at each ask. Nil holds nothing.
+	Holds func(agent string, row *db.AgentState) hold.List
 	// LoginStatus returns the seat's wait reason and the login that would allow a new session.
 	LoginStatus func(agent string, row *db.AgentState) (why string, login any)
 	// Doing is the running turn's newest tool call (its line and when it began), ok false for none. Nil is none.

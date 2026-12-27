@@ -17,10 +17,10 @@ import (
 	"github.com/handline/handline/go/internal/accountsrv"
 	"github.com/handline/handline/go/internal/runner"
 	"github.com/handline/handline/go/kit/actor"
+	"github.com/handline/handline/go/kit/hold"
 	"github.com/handline/handline/go/kit/owners"
 	"github.com/handline/handline/go/kit/paths"
 	"github.com/handline/handline/go/protocol/rpc"
-	"github.com/handline/handline/go/scheduler/pause"
 	"github.com/handline/handline/go/scheduler/procload"
 	"github.com/handline/handline/go/scheduler/sysres"
 )
@@ -499,31 +499,38 @@ func (r *Registry) IsOn(node string) (bool, error) {
 	return on, err
 }
 
-// Takes is "" when a new session may open on node now, else why not: its person set it to Off, it is down (State) or its link is not
-// back yet, or its Handline is too old or too new for the master's (VersionWhy). The one answer to whether a machine can take a
-// session, whatever the agent: placement adds the agent's accounts, its CLI and the machine's load.
-func (r *Registry) Takes(node string) string {
+// Takes is none when a new session may open on node now, else the reason not: its person set it to Off (hold.DeviceOff), it is down or
+// its link is not back yet (hold.DeviceOffline), or its Handline is too old or too new for the master's (hold.DeviceUnfit, VersionWhy).
+// The one answer to whether a machine can take a session, whatever the agent: placement adds the agent's accounts, its CLI and the
+// machine's load.
+func (r *Registry) Takes(node string) hold.Reason {
 	on, err := r.IsOn(node)
 	if err != nil && node == r.Self { // a failed read holds nothing
-		return ""
+		return hold.Reason{}
+	}
+	device := func(kind hold.Kind, cause string) hold.Reason {
+		return hold.Reason{Kind: kind, Device: node, Name: r.nodeName(node), Cause: cause}
 	}
 	if err != nil {
-		return "it is not a machine of this main computer"
+		return device(hold.DeviceUnfit, "it is not a machine of this main computer")
 	}
 	if !on {
-		return SetOff
+		return device(hold.DeviceOff, SetOff)
 	}
 	if node == r.Self {
-		return ""
+		return hold.Reason{}
 	}
 	b, _, _ := r.Heard(node)
 	switch {
 	case !r.State(node).Up || !r.IsLinked(node):
-		return r.unreachable(node)
+		return device(hold.DeviceOffline, r.unreachable(node))
 	case b.Version == "":
-		return "it has not sent its heartbeat yet"
+		return device(hold.DeviceOffline, "it has not sent its heartbeat yet")
 	}
-	return r.VersionWhy(node)
+	if why := r.VersionWhy(node); why != "" {
+		return device(hold.DeviceUnfit, why)
+	}
+	return hold.Reason{}
 }
 
 // NotAnswering is why a machine heard within OfflineAfter has no link: its heartbeat reached this master, but its Handline is not
@@ -1002,8 +1009,8 @@ func (r *Registry) WaitFor(agent, node string) string {
 	if node == "" || node == r.Self {
 		return ""
 	}
-	if why := r.Takes(node); why != "" {
-		return why
+	if why := r.Takes(node); !why.None() {
+		return why.Cause
 	}
 	vendor := team.DefaultVendor
 	if r.VendorOf != nil {
@@ -1034,7 +1041,7 @@ func (r *Registry) AwayWords(agent string) string {
 		return machine + " is offline since " + since.Local().Format("15:04")
 	}
 	if r.Placer != nil {
-		return pause.MachineWhy(r.Placer.Held(agent))
+		return r.Placer.Held(agent).Machine().Clause()
 	}
 	return ""
 }

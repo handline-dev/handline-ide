@@ -4,7 +4,6 @@ import (
 	"testing"
 
 	"github.com/handline/handline/go/data/team/teamtest"
-	"github.com/handline/handline/go/scheduler/loadgate"
 )
 
 func TestHealthIsHeldByTheFirstCauseThenOK(t *testing.T) {
@@ -88,14 +87,14 @@ func TestHealthCountsAnAgentWaitingOnEachAccountReason(t *testing.T) {
 // A machine at its CPU limit holds health only through an agent whose start it holds now, said with the count and the machine's id.
 func TestHealthHoldsForAMachineOnlyWhileItHoldsAStart(t *testing.T) {
 	e := testEnv(t)
-	e.MachineBusy = func() string { return loadgate.Busy("Mac mini is at its CPU limit") }
+	e.MachineBusy = func() string { return busyText }
 	e.AgentMachine = func(string) string { return "n1" }
 	teamtest.Seed(t, e.Home, "bob")
 	if h, err := e.Health(); err != nil || h.Level != "ok" {
 		t.Fatalf("over its limit with no start held: %+v %v", h, err)
 	}
 	run(t, e, `INSERT INTO agent_view(agent, view, updated) VALUES(?, ?, 1)`, teamtest.Key(t, e.Home, "bob"),
-		`{"status":{"state":"waiting","reason":"load","text":"`+loadgate.Busy("Mac mini is at its CPU limit")+`"}}`)
+		`{"status":{"state":"waiting","reason":"load","text":"`+busyText+`"}}`)
 	h, err := e.Health()
 	if err != nil || h.Level != "held" || h.Text != "1 agent waits: Mac mini is at its CPU limit" || h.Kind != "machine" || h.Machine != "n1" {
 		t.Fatalf("a held start: %+v %v", h, err)
@@ -111,3 +110,5 @@ func TestHealthViewSaysTheCountOnlyWhenThereIsOne(t *testing.T) {
 		t.Errorf("count %v, want absent", v["count"])
 	}
 }
+
+const busyText = "Waiting: Mac mini is at its CPU limit. It starts by itself when it calms down."

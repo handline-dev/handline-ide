@@ -120,7 +120,7 @@ func TestARunnerAsleepFortyMinutesKeepsItsSessionsAndOnlyAMoveTakesThemBack(t *t
 	t.Cleanup(r2.Close)
 	until(t, "the woken runner taking work", func() bool {
 		_, at, _ := master.nodes.Heard(node)
-		return !at.Before(clock.now()) && master.nodes.Takes(node) == ""
+		return !at.Before(clock.now()) && master.nodes.Takes(node).None()
 	})
 	wokenKeeps(t, master, node, r2, handle, clock)
 	if b, _ := os.ReadFile(runner.StateFile(home)); !strings.Contains(string(b), "bob") {
@@ -159,7 +159,7 @@ func asleepKeeps(t *testing.T, master *Daemon, node string, rn *nodes.Runner, wt
 		t.Fatal("down before 60 s without a heartbeat")
 	}
 	clock.add(time.Second)
-	if master.nodes.State(node).Up || !strings.Contains(master.nodes.Takes(node), "offline") {
+	if master.nodes.State(node).Up || !strings.Contains(master.nodes.Takes(node).Cause, "offline") {
 		t.Fatalf("up 61 s after the last heartbeat: %q", master.nodes.Takes(node))
 	}
 	if _, err := rn.Open("ann", wt, "true"); err == nil || !strings.Contains(err.Error(), "offline") {
@@ -247,7 +247,7 @@ func TestARunnerOnAnotherVersionWithTheSameWireTakesWork(t *testing.T) {
 			t.Fatal("the old runner's heartbeat never came")
 		}
 	}
-	if why := master.nodes.Takes(node); why != "" {
+	if why := master.nodes.Takes(node); !why.None() {
 		t.Fatalf("a runner on another version, the same wire, takes no work: %q", why)
 	}
 	rn, _ := master.nodes.Runner(node)

@@ -4,8 +4,8 @@ import (
 	"github.com/handline/handline/go/data/team/teamtest"
 	"github.com/handline/handline/go/internal/fileon"
 	"github.com/handline/handline/go/kit/gitrun"
+	"github.com/handline/handline/go/kit/hold"
 	"github.com/handline/handline/go/scheduler/lifecycle"
-	"github.com/handline/handline/go/scheduler/pause"
 	"github.com/handline/handline/go/scheduler/worktreelock"
 	"github.com/handline/handline/go/scheduler/worktreepool"
 	"os"
@@ -161,7 +161,7 @@ func TestAWorktreeOfAProjectOnARunnerIsMadeThere(t *testing.T) {
 			t.Fatal("the runner's link did not end")
 		}
 	}
-	if _, why, _ := pool.TakeFrom(bob, repo, ""); why != pause.MachineHeld("Mac mini is not answering: reopen Handline on it") {
+	if _, why, _ := pool.TakeFrom(bob, repo, ""); why != (hold.Reason{Kind: hold.DeviceOffline, Name: "Mac mini", Cause: "it is not answering: reopen Handline on it"}).Text() {
 		t.Fatalf("not answering: %q", why)
 	}
 }

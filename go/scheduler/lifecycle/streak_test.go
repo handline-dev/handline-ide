@@ -2,11 +2,13 @@ package lifecycle
 
 import (
 	"github.com/handline/handline/go/data/states/statestest"
+	"strings"
 	"testing"
 
 	"github.com/handline/handline/go/agentctl/verdict"
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/states"
+	"github.com/handline/handline/go/kit/hold"
 	"github.com/handline/handline/go/scheduler/session"
 )
 
@@ -92,18 +94,20 @@ func TestAHandoffTimingOutLeavesAStallAlreadyRaised(t *testing.T) {
 	}
 }
 
-// A wake refused for want of an account is the account's stop (login), stalled at once with that cause, so the account's return lifts it;
-// one that failed for another reason, is still a wake stop.
-func TestAWakeRefusedForWantOfAnAccountIsTheLoginStop(t *testing.T) {
+// A wake refused for want of an account is a wait on an account, which counts no failed wake and stalls nothing: the next tick reads the
+// accounts again. A failure with no refusal is still a wake stop.
+func TestAWakeRefusedForWantOfAnAccountWaitsAndStallsNothing(t *testing.T) {
 	m, _, _ := newManager(t)
 	ok(t, db.SetClosed(m.Q, "a", "sess-1"))
 	if _, err := db.AddEvent(m.Q, "a", LaunchRefusedKind, db.KV{K: "why", V: "no account can take one more agent"}, db.KV{K: "no_account", V: true}); err != nil {
 		t.Fatal(err)
 	}
-	m.wakeFailed("a", "sess-1", "no account can take one more agent", tookNoRecord, notForeign)
-	row, _ := db.GetAgentState(m.Q, "a")
-	if row.State != states.Stalled || row.StopKind.String != string(verdict.StuckLogin) || row.StopFactsMap()["cause"] != NoAccountCause {
-		t.Fatalf("%+v", row)
+	why := m.waitIfHeld("a", "no account can take one more agent")
+	if !hold.Waiting(why) || !strings.Contains(why, "no account can take it now") {
+		t.Fatalf("not a wait: %q", why)
+	}
+	if row, _ := db.GetAgentState(m.Q, "a"); row != nil && (row.State == states.Stalled || row.StopTries != 0) {
+		t.Fatalf("a wait on an account stalled the agent: %+v", row)
 	}
 	m2, _, _ := newManager(t)
 	m2.wakeFailed("b", "", "no session came up", tookNoRecord, notForeign)

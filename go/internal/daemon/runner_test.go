@@ -565,7 +565,7 @@ func joinRunner(t *testing.T, master *Daemon) (home, node string, m joined.Maste
 func linkedRunner(t *testing.T, master *Daemon, node string) *nodes.Runner {
 	t.Helper()
 	var rn *nodes.Runner
-	for end := time.Now().Add(hangWait); rn == nil || master.nodes.Takes(node) != ""; time.Sleep(50 * time.Millisecond) {
+	for end := time.Now().Add(hangWait); rn == nil || !master.nodes.Takes(node).None(); time.Sleep(50 * time.Millisecond) {
 		if rn, _ = master.nodes.Runner(node); time.Now().After(end) {
 			t.Fatalf("the runner never linked to the master and took work: %s", master.nodes.Takes(node))
 		}

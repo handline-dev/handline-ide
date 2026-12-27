@@ -715,7 +715,7 @@ func (d *Daemon) readsEnv() reads.Env {
 	}
 	if d.placer != nil {
 		renv.NodeBlockers = d.blockersOn
-		renv.MachineBusy = func() string { return d.placer.Busy(d.nodes.Self) }
+		renv.MachineBusy = func() string { return d.placer.Busy(d.nodes.Self).Text() }
 		renv.AgentMachine = d.placer.Machine
 	}
 	if d.load != nil {

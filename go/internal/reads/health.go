@@ -7,7 +7,7 @@ import (
 	"time"
 
 	"github.com/handline/handline/go/internal/status"
-	"github.com/handline/handline/go/scheduler/loadgate"
+	"github.com/handline/handline/go/kit/hold"
 	"github.com/handline/handline/go/scheduler/pause"
 )
 
@@ -72,13 +72,13 @@ func (e *Env) Health() (Health, error) {
 			if _, waits := accountWait[view.Status.Reason]; waits {
 				in.waiting = append(in.waiting, view.Status.Reason)
 			}
-			if cause := loadgate.BusyCause(view.Status.Text); view.Status.Reason == status.Load && cause != "" {
+			if cause := hold.BusyCause(view.Status.Text); view.Status.Reason == status.Load && cause != "" {
 				in.held = append(in.held, machineWait{cause, e.agentMachine(n)})
 			}
 		}
 	}
 	if p, _ := pause.Get(e.DB, time.Now()); p != nil {
-		in.paused = pause.Text(*p)
+		in.paused = pause.Reason(*p).Text()
 	}
 	for _, n := range e.machineNeeds() {
 		in.needs = append(in.needs, needLine(n.(map[string]any)))

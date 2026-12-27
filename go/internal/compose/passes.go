@@ -47,8 +47,8 @@ func (p *Parts) passes(cfg Config, tk *tick.Tick) []tick.NamedSweep {
 	rpcHeld := heldPorts(tk, p.db, healPorts{lc: lc, home: cfg.Home})
 	p.held.Store(&rpcHeld)
 	hired := &temps.Env{DB: lc.Env.DB, Home: cfg.Home, Room: func(a string) string {
-		if why := lc.Gate.Held(""); why != "" {
-			return why
+		if why := lc.Gate.Held(""); len(why) > 0 {
+			return why.Text()
 		}
 		return lc.Launch.RoomBeside(lc.Env.DB, a)
 	}, Log: cfg.Log, Now: cfg.Now,

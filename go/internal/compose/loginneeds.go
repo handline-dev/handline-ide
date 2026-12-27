@@ -8,31 +8,32 @@ import (
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/states"
 	"github.com/handline/handline/go/data/team"
+	"github.com/handline/handline/go/kit/hold"
 	"github.com/handline/handline/go/scheduler/lifecycle"
-	"github.com/handline/handline/go/scheduler/loadgate"
 	"github.com/handline/handline/go/scheduler/pause"
 )
 
-func (p *Parts) loginTarget(cfg Config, agent string) (lifecycle.LoginTarget, string) {
-	_, held := pause.StartsHeld(p.db, nowOf(cfg.Now)())
+func (p *Parts) loginTarget(cfg Config, agent string) (lifecycle.LoginTarget, hold.Reason) {
+	held := pause.StartsHeld(p.db, nowOf(cfg.Now)()).First()
 	machine := ""
 	if cfg.Nodes != nil {
 		machine = cfg.Nodes.Self
 	}
 	if placer, ok := placerOf(cfg); ok {
 		machine = placer.Machine(agent)
-		if held == "" || held == pause.NoDeviceOn {
-			held = placer.HeldByMachine(agent)
-			if loadgate.IsBusy(held) && p.LC.Gate.Passed(agent) {
-				held = ""
+		if held.None() || held.Kind == hold.NoDeviceOn {
+			held = placer.HeldByMachine(agent).First()
+			if held.IsBusy() && p.LC.Gate.Passed(agent) {
+				held = hold.Reason{}
 			}
 		}
 	}
-	if held == "" && cfg.Nodes != nil {
-		if why := cfg.Nodes.Takes(machine); why != "" {
-			held = pause.MachineHeld(why)
+	if held.None() && cfg.Nodes != nil {
+		if why := cfg.Nodes.Takes(machine); !why.None() {
+			held = why
 		} else if !p.hasLoginTool(cfg, machine, agent) {
-			held = pause.MachineHeld(lifecycle.ToolMissingWhy)
+			held = hold.Reason{Kind: hold.ToolMissing, Device: machine, Name: cfg.Nodes.NodeName(machine), Cause: "the tool is not installed",
+				Vendor: p.LC.Launch.Ports.Vendors.AgentVendor(agent)}
 		}
 	}
 	return lifecycle.LoginTarget{Machine: machine, Local: cfg.Nodes == nil || machine == cfg.Nodes.Self}, held
@@ -103,8 +104,8 @@ func (p *Parts) pendingLoginTarget(cfg Config, agent string) (lifecycle.LoginTar
 	}
 	target, held := p.loginTarget(cfg, agent)
 	target.Required = required
-	if held != "" || required != "" && !target.Local {
-		return target, held == "", nil
+	if !held.None() || required != "" && !target.Local {
+		return target, held.None(), nil
 	}
 	waiting, err := p.LC.Manager.WaitingFor(agent)
 	if err == nil && !waiting && required != "" {
@@ -135,7 +136,7 @@ func (p *Parts) LoginNeedFor(cfg Config, agent, person, destination string) (*te
 		}
 		target = waiting
 	} else {
-		if cfg.Nodes == nil || cfg.Nodes.Takes(destination) != "" || !p.hasLoginTool(cfg, destination, agent) {
+		if cfg.Nodes == nil || !cfg.Nodes.Takes(destination).None() || !p.hasLoginTool(cfg, destination, agent) {
 			return nil, "", nil
 		}
 		target = lifecycle.LoginTarget{Machine: destination, Local: destination == cfg.Nodes.Self}

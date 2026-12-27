@@ -17,6 +17,7 @@ import (
 	"github.com/handline/handline/go/data/states"
 	"github.com/handline/handline/go/data/team/teamtest"
 	"github.com/handline/handline/go/internal/agentview"
+	"github.com/handline/handline/go/kit/hold"
 	"github.com/handline/handline/go/scheduler/lifecycle"
 )
 
@@ -245,7 +246,7 @@ func TestStopCase2bARestartByHandThatFailsKeepsTheCardWithTheNewestReason(t *tes
 	}
 }
 
-// machineRig puts the rig's workspace on machine "box", which is up or down as the test says: the manager and the reconciler read it.
+// machineRig puts the rig's workspace on machine "box", which is up or down as the test says: the start asks the machine each time.
 func (r *stopRig) machineRig() *bool {
 	r.t.Helper()
 	var workspace int64
@@ -256,55 +257,38 @@ func (r *stopRig) machineRig() *bool {
 		r.t.Fatal(err)
 	}
 	up := new(bool)
-	r.p.LC.Manager.MachineUp = func(string) bool { return *up }
-	r.tk.Tick.Reconcile.(tickReconciler).r.Ports.MachineUp = func(string) bool { return *up }
+	r.p.LC.Manager.CannotStart = func(string) hold.Reason {
+		if *up {
+			return hold.Reason{}
+		}
+		return hold.Reason{Kind: hold.DeviceOffline, Device: "box", Name: "box", Cause: "it is offline"}
+	}
 	return up
 }
 
-// Case 3: its machine goes offline mid-start, then comes back. The card names the machine being offline; once it is back the daemon retries
-// by itself and the start ends the card. A stop whose machine is still down keeps its backoff.
+// Case 3: its machine goes offline mid-start, then comes back. The start fails on the way there, which is a wait on the machine, not a
+// failed start: no try is counted and no card shows, however many ticks pass. Once the machine is back the same start runs, once.
 func TestStopCase3AMachineThatComesBackStartsTheAgentAgain(t *testing.T) {
 	r := newStopRig(t)
 	up := r.machineRig()
 	if _, err := db.AddRequest(r.p.db, db.NewRequest{Requester: "p1", Target: r.agent, Body: "hello", Kind: "ask"}); err != nil {
 		t.Fatal(err)
 	}
-	r.failStarts(verdict.MaxTries, "node 3a4b5c6d7e8f is not linked to this main computer")
+	r.failStarts(verdict.MaxTries+1, "node 3a4b5c6d7e8f is not linked to this main computer")
 	s := r.look()
-	if s.card() != "start_failed" || s.need.Text != "Could not start: its machine is offline." || s.storedCard() != "start_failed" {
-		t.Fatalf("while it is offline: %v", s)
+	if s.card() != "" || s.storedCard() != "" || s.row.State == states.Stalled || s.row.StopTries != 0 {
+		t.Fatalf("a machine that is down counted as failed starts: %v", s)
 	}
 	tried := r.spawn.calls[r.agent]
-	r.tk.Tick.StartWaiting()
-	if r.spawn.calls[r.agent] != tried {
-		t.Fatalf("a retry came while the machine was still down: %d starts, %d before", r.spawn.calls[r.agent], tried)
-	}
 	*up = true // the machine is back
 	r.spawn.ok = true
 	r.tk.Tick.StartWaiting()
 	if r.spawn.calls[r.agent] != tried+1 {
-		t.Fatalf("no retry came by itself: %d starts, %d before", r.spawn.calls[r.agent], tried)
+		t.Fatalf("the start did not run once the machine was back: %d starts, %d before", r.spawn.calls[r.agent], tried)
 	}
 	r.up()
 	if s := r.look(); s.card() != "" || s.storedCard() != "" || s.row.State == states.Stalled {
 		t.Fatalf("%v", s)
-	}
-}
-
-// A machine coming back does not move a stop that did not name it: a start that failed with its machine up keeps its backoff.
-func TestAMachineComingBackLeavesAStopThatDidNotNameItAlone(t *testing.T) {
-	r := newStopRig(t)
-	up := r.machineRig()
-	*up = true
-	r.failStarts(1, "launcher said no") // one try: backing off, with the machine up
-	before := r.look().row
-	if !before.StopRetryAt.Valid || before.StopFactsMap()["machine"] != "" {
-		t.Fatalf("%v", before)
-	}
-	r.tk.Tick.Sweep()
-	after := r.look().row
-	if after.StopRetryAt.Int64 != before.StopRetryAt.Int64 {
-		t.Fatalf("the backoff moved: %d -> %d", before.StopRetryAt.Int64, after.StopRetryAt.Int64)
 	}
 }
 
