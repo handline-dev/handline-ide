@@ -92,7 +92,7 @@ export class FakeDaemon {
   /** The teams a workspace's agents are grouped in. */
   readonly teams: FakeTeams = new FakeTeams(this);
   /** The Bring your setup card's scan and bring, and the team templates. */
-  readonly setup = new FakeSetup(() => this.admin.recentAsks());
+  readonly setup = new FakeSetup(this);
   /** An agent's role, standing context and memory notes: agent.context and agent.memory, and the owner's writes to them. */
   readonly context = new FakeAgentContext(this);
   /** The recurring messages schedules.list gives; a seed or a test puts its rows in. */

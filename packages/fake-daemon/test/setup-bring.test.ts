@@ -50,3 +50,17 @@ test("the proposal-team seed raises the lead's bundle with what it saw, the case
     ['Fixes and features in shop-api', 'Screens in shop-web', 'Reads each change · not its author · remembers your corrections'],
   );
 });
+
+test('team.suggest answers a known workspace with a template the catalogue has and facts it has tags for, and an unknown one is not_found', async () => {
+  const { client } = setup();
+  await client.start();
+  const name = (await client.call('workspaces.list', {})).workspaces[0].name;
+  const [suggestion, catalogue] = await Promise.all([client.call('team.suggest', { workspace: name }), client.call('team.templates', {})]);
+  assert.ok(catalogue.teams.some((t) => t.key === suggestion.template));
+  for (const { tag } of suggestion.facts)
+    assert.ok(
+      catalogue.tags.some((t) => t.key === tag),
+      tag,
+    );
+  await assert.rejects(client.call('team.suggest', { workspace: 'nowhere' }), (e: RpcError) => e.code === 'not_found');
+});

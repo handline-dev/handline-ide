@@ -1,7 +1,9 @@
 // The fake daemon's Bring your setup card (setup.scan, setup.bring) and the team templates a lead reads before proposing (team.templates),
 // as go/internal/adminwrites/setupadmin.go and go/internal/reads/teamtemplates.go answer them, over a made-up ~/.claude and ~/.codex.
 import type { Methods } from '@handline/contract';
-import { badRequest } from '#src/errors.ts';
+import { badRequest, Failure } from '#src/errors.ts';
+import type { FakeAdmin } from '#src/admin.ts';
+import type { FakeWorkspaces } from '#src/workspaces.ts';
 
 type Kind = Methods['setup.scan']['result']['kinds'][number];
 type Item = Kind['items'][number];
@@ -71,7 +73,6 @@ const builder = {
   schedules: [schedule],
 };
 
-/** A small catalogue of the daemon's shape: two of its teams and their two jobs. */
 /** What team.suggest answers for any workspace: the folders show a web app and a Go backend. */
 const SUGGESTION: Methods['team.suggest']['result'] = {
   template: 'web-product',
@@ -82,9 +83,11 @@ const SUGGESTION: Methods['team.suggest']['result'] = {
   ],
 };
 
+/** A small catalogue of the daemon's shape: two of its teams and their two jobs. */
 const TEMPLATES: Templates = {
   tags: [
     { key: 'web', label: 'Web', facet: 'make' },
+    { key: 'backend', label: 'Backend', facet: 'make' },
     { key: 'builds', label: 'Builds', facet: 'work' },
     { key: 'solo', label: 'Solo', facet: 'size' },
     { key: 'small-team', label: 'Small team', facet: 'size' },
@@ -126,17 +129,22 @@ const TEMPLATES: Templates = {
   })),
 };
 
+interface Host {
+  admin: Pick<FakeAdmin, 'recentAsks'>;
+  spaces: Pick<FakeWorkspaces, 'list'>;
+}
+
 const ITEMS_HINT = 'items is a list of the ids setup.scan answered';
 
 export class FakeSetup {
   /** The ids brought so far: a later scan leaves them out. */
   private brought = new Set<string>();
-  private recentAsks: () => boolean;
+  private host: Host;
   /** The tools whose folders this Mac has: null for both, an empty list for neither. A test or a seed sets it. */
   tools: readonly string[] | null = null;
 
-  constructor(recentAsks: () => boolean) {
-    this.recentAsks = recentAsks;
+  constructor(host: Host) {
+    this.host = host;
   }
 
   owns = (method: string): boolean =>
@@ -144,8 +152,13 @@ export class FakeSetup {
 
   call(method: string, p: Record<string, unknown>, ok: (said: string, extra?: object) => object): unknown {
     if (method === 'team.templates') return TEMPLATES;
-    if (method === 'team.suggest') return SUGGESTION;
-    if (method === 'setup.scan') return { kinds: this.scan(), recent_asks: this.recentAsks() };
+    if (method === 'team.suggest') {
+      const who = String(p.workspace ?? '');
+      if (!this.host.spaces.list().some((w) => w.name === who))
+        throw new Failure('not_found', `no workspace ${who}`, { what: 'workspace', name: who });
+      return SUGGESTION;
+    }
+    if (method === 'setup.scan') return { kinds: this.scan(), recent_asks: this.host.admin.recentAsks() };
     const ids = p.items;
     if (!Array.isArray(ids) || !ids.length || !ids.every((id) => typeof id === 'string' && id)) throw badRequest(ITEMS_HINT, 'items');
     const open = FOUND.filter((f) => ids.includes(f.id) && !f.same_name && !this.brought.has(f.id));
