@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"github.com/handline/handline/go/kit/actor"
 	"github.com/handline/handline/go/taskboard/msgtest"
-	"strconv"
 	"strings"
 	"testing"
 
@@ -104,6 +103,7 @@ func newTask(t *testing.T, tk *Tick, owner, opener string, timeoutS int64) int64
 	if err != nil {
 		t.Fatal(err)
 	}
+	must(tk.Q.Exec("UPDATE tasks SET created_at = 100 WHERE id = ?", tid)) // the tests' clock starts near 0
 	return tid
 }
 
@@ -633,7 +633,7 @@ func TestAnIdleHolderOfADoingTaskWithNothingPendingIsAsked(t *testing.T) {
 
 // landHeldAsk has tid's held ask land in its agent's transcript at at.
 func landHeldAsk(tk *Tick, tid, at int64) {
-	rid := must(db.Cursor(tk.Q, heldAskPrefix+strconv.FormatInt(tid, 10)))
+	rid := must(db.Cursor(tk.Q, heldKey(heldAskPrefix, "a", tid)))
 	tk.Q.Exec("UPDATE requests SET state = 'landed', landed_at = ? WHERE id = ?", at, rid)
 }
 
@@ -663,7 +663,7 @@ func TestAHeldTaskStaysWithAnAgentNotGivenTheAsk(t *testing.T) {
 		check(db.SetAgentState(tk.Q, "a", states.Idle, 0, ""))
 		tk.Q.Exec("UPDATE agent_state SET closed_at = ? WHERE agent = 'a'", int64(500))
 		check(b.Sweep(tk, 1000))
-		rid := must(db.Cursor(tk.Q, heldAskPrefix+strconv.FormatInt(tid, 10)))
+		rid := must(db.Cursor(tk.Q, heldKey(heldAskPrefix, "a", tid)))
 		if typing {
 			must(db.MarkDelivered(tk.Q, rid))
 		}
@@ -694,11 +694,11 @@ func TestAHeldAskLeavingTheQueueUnlandedIsNotAskedAgain(t *testing.T) {
 	check(db.SetAgentState(tk.Q, "a", states.Idle, 0, ""))
 	tk.Q.Exec("UPDATE agent_state SET closed_at = ? WHERE agent = 'a'", int64(500))
 	check(b.Sweep(tk, 1000))
-	rid := must(db.Cursor(tk.Q, heldAskPrefix+strconv.FormatInt(tid, 10)))
+	rid := must(db.Cursor(tk.Q, heldKey(heldAskPrefix, "a", tid)))
 	tk.Q.Exec("UPDATE requests SET state = 'withdrawn', state_at = 1200 WHERE id = ?", rid)
 	check(b.Sweep(tk, 1300))
 	check(b.Sweep(tk, 1400))
-	if len(p.said) != 1 || must(db.Cursor(tk.Q, fmt.Sprintf("held_asked:%d", tid))) != 1200 {
+	if len(p.said) != 1 || must(db.Cursor(tk.Q, heldKey(heldAskedPrefix, "a", tid))) != 1200 {
 		t.Fatalf("asked once, counted from its leaving: %v", p.said)
 	}
 }
@@ -951,14 +951,16 @@ func TestAnOpenAskOfTheFounderStopsTheClock(t *testing.T) {
 func TestAHeldAskStillQueuedWhenItsTaskEndsIsTakenBack(t *testing.T) {
 	tk, w, b, p := timebox(t)
 	w.agents = []string{"a", "b", "c", "d"}
+	owner := map[int64]string{}
 	ask := func(agent string) (int64, int64) {
 		tid := newTask(t, tk, agent, "boss", 100)
 		p.doing[tid] = true
 		check(db.SetCurrentTask(tk.Q, agent, tid, true))
 		check(db.SetAgentState(tk.Q, agent, states.Idle, 0, ""))
 		tk.Q.Exec("UPDATE agent_state SET closed_at = ? WHERE agent = ?", int64(500), agent)
+		owner[tid] = agent
 		b.SweepHeldTaskAfterClose(tk, 1000)
-		return tid, must(db.Cursor(tk.Q, heldAskPrefix+strconv.FormatInt(tid, 10)))
+		return tid, must(db.Cursor(tk.Q, heldKey(heldAskPrefix, agent, tid)))
 	}
 	ended, plain := ask("a")
 	kept, folded := ask("b")
@@ -983,11 +985,11 @@ func TestAHeldAskStillQueuedWhenItsTaskEndsIsTakenBack(t *testing.T) {
 	if got := state(still); !strings.HasPrefix(got, "queued You hold T") {
 		t.Fatalf("an ask of a task still doing stays: %q", got)
 	}
-	cursor := func(prefix string, tid int64) int64 { return must(db.Cursor(tk.Q, prefix+strconv.FormatInt(tid, 10))) }
-	if cursor(heldAskPrefix, ended) != 0 || cursor("held_asked:", ended) != 0 || cursor("held_asked:", moved) != 0 {
+	cursor := func(prefix string, tid int64) int64 { return must(db.Cursor(tk.Q, heldKey(prefix, owner[tid], tid))) }
+	if cursor(heldAskPrefix, ended) != 0 || cursor(heldAskedPrefix, ended) != 0 || cursor(heldAskedPrefix, moved) != 0 {
 		t.Fatal("a task whose ask was taken back counts as never asked")
 	}
-	if cursor(heldAskPrefix, held) == 0 || cursor("held_asked:", held) == 0 {
+	if cursor(heldAskPrefix, held) == 0 || cursor(heldAskedPrefix, held) == 0 {
 		t.Fatal("an ask still standing keeps its cursors")
 	}
 }
@@ -1008,7 +1010,7 @@ func TestAHeldTaskStaysThroughALimitStop(t *testing.T) {
 	closed(500)
 	check(b.Sweep(tk, 1000))
 	typed := func(at int64) {
-		must(tk.Q.Exec("UPDATE requests SET typed_at = ? WHERE id = ?", at, must(db.Cursor(tk.Q, heldAskPrefix+strconv.FormatInt(tid, 10)))))
+		must(tk.Q.Exec("UPDATE requests SET typed_at = ? WHERE id = ?", at, must(db.Cursor(tk.Q, heldKey(heldAskPrefix, "a", tid)))))
 	}
 	typed(1005)
 	turnEnd(1007, "StopFailure", `{"limit":"rate_limit"}`) // refused before its landing was seen
@@ -1028,5 +1030,82 @@ func TestAHeldTaskStaysThroughALimitStop(t *testing.T) {
 	check(b.Sweep(tk, 4000))
 	if len(p.handed) != 1 || len(p.said) != 2 {
 		t.Fatalf("given and not acted on: handed %v said %v", p.handed, p.said)
+	}
+}
+
+const asCurrent, wasDelivered, notDelivered = true, true, false
+
+// handTo moves task tid to agent to at at, as a handoff does: the owner, the holder's current task and the handoff event.
+func handTo(tk *Tick, tid int64, from, to string, at int64) {
+	must(tk.Q.Exec("UPDATE tasks SET owner = ? WHERE id = ?", to, tid))
+	check(db.SetCurrentTask(tk.Q, to, tid, asCurrent))
+	must(db.AddEventAt(tk.Q, at, from, "task_handoff", db.KV{K: "task_id", V: tid}, db.KV{K: "from", V: from}, db.KV{K: "to", V: to}))
+}
+
+// heldHolders sets up tid held by a and b in turn: a asked at 1000 (its ask then in state), the task handed to b.
+func heldHolders(t *testing.T, delivered bool) (*Tick, *Timebox, *tbPorts, int64, int64) {
+	tk, w, b, p := timebox(t)
+	w.agents = []string{"a", "b"}
+	tid := newTask(t, tk, "a", "boss", 100)
+	p.doing[tid] = true
+	check(db.SetCurrentTask(tk.Q, "a", tid, asCurrent))
+	for _, agent := range w.agents {
+		check(db.SetAgentState(tk.Q, agent, states.Idle, 0, ""))
+		must(tk.Q.Exec("UPDATE agent_state SET closed_at = ? WHERE agent = ?", int64(500), agent))
+	}
+	check(b.Sweep(tk, 1000))
+	rid := must(db.Cursor(tk.Q, heldKey(heldAskPrefix, "a", tid)))
+	if delivered {
+		must(db.MarkDelivered(tk.Q, rid))
+	} else {
+		must(tk.Q.Exec("UPDATE requests SET state = 'landed', landed_at = 1000 WHERE id = ?", rid))
+	}
+	handTo(tk, tid, "a", "b", 1010)
+	return tk, b, p, tid, rid
+}
+
+// The ask belongs to one holder: a task handed on is asked of its new holder, kept by it, and taken from it only after that ask.
+func TestAHeldTaskHandedOnIsAskedOfItsNewHolderBeforeItIsTaken(t *testing.T) {
+	tk, b, p, tid, _ := heldHolders(t, notDelivered)
+	must(tk.Q.Exec("UPDATE agent_state SET closed_at = 1500 WHERE agent = 'b'"))
+	check(b.Sweep(tk, 2000))
+	if len(p.said) != 2 || !strings.HasPrefix(p.said[1], "b:") || len(p.handed) != 0 {
+		t.Fatalf("the new holder is asked, the task stays: said %v handed %v", p.said, p.handed)
+	}
+	must(tk.Q.Exec("UPDATE requests SET state = 'landed', landed_at = 2000 WHERE id = ?", must(db.Cursor(tk.Q, heldKey(heldAskPrefix, "b", tid)))))
+	check(b.Sweep(tk, 2100))
+	must(tk.Q.Exec("UPDATE agent_state SET closed_at = 3000 WHERE agent = 'b'"))
+	check(b.Sweep(tk, 3500))
+	if len(p.handed) != 1 || !strings.HasPrefix(p.handed[0], "T1 to boss") {
+		t.Fatalf("closed again with nothing done: %v", p.handed)
+	}
+}
+
+// An earlier holder's ask still being typed when the task moves is followed to its landing, and the new holder is asked on its own.
+func TestADeliveredHeldAskOfAnEarlierHolderStillSettlesAfterAHandoff(t *testing.T) {
+	tk, b, p, tid, rid := heldHolders(t, wasDelivered)
+	must(tk.Q.Exec("UPDATE agent_state SET closed_at = 1500 WHERE agent = 'b'"))
+	check(b.Sweep(tk, 2000))
+	if len(p.said) != 2 || must(db.Cursor(tk.Q, heldKey(heldAskPrefix, "a", tid))) != rid {
+		t.Fatalf("the earlier ask stays followed, the new holder asked: %v", p.said)
+	}
+	must(tk.Q.Exec("UPDATE requests SET state = 'landed', landed_at = 2200 WHERE id = ?", rid))
+	check(b.Sweep(tk, 2300))
+	if must(db.Cursor(tk.Q, heldKey(heldAskPrefix, "a", tid))) != 0 || must(db.Cursor(tk.Q, heldKey(heldAskedPrefix, "a", tid))) != 2200 {
+		t.Fatal("the earlier ask settled to its landing")
+	}
+	if len(p.handed) != 0 {
+		t.Fatalf("handed: %v", p.handed)
+	}
+}
+
+// A task that returns to a holder asked in its earlier holding asks it again instead of taking it.
+func TestAHeldTaskBackWithAnEarlierHolderIsAskedAgain(t *testing.T) {
+	tk, b, p, tid, _ := heldHolders(t, notDelivered)
+	handTo(tk, tid, "b", "a", 1200)
+	must(tk.Q.Exec("UPDATE agent_state SET closed_at = 1500 WHERE agent = 'a'"))
+	check(b.Sweep(tk, 2000))
+	if len(p.said) != 2 || !strings.HasPrefix(p.said[1], "a:") || len(p.handed) != 0 {
+		t.Fatalf("asked again, not taken: said %v handed %v", p.said, p.handed)
 	}
 }

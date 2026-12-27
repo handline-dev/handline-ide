@@ -30,7 +30,7 @@ func foldLines(q db.Q, agent string, redos []gitrun.Redo) ([]string, error) {
 		}
 		seen[r.Task] = true
 		who := "its maker"
-		from, err := db.LastHandoffFrom(q, r.Task, agent)
+		from, _, err := db.LastHandoff(q, r.Task, agent)
 		if err != nil {
 			return nil, err
 		}
