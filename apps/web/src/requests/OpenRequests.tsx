@@ -5,6 +5,7 @@ import { askedByViewer, foundersTurn } from '@handline/app-core/tasks';
 import { useAgents, useNameOf, useRead, useTasks } from '@handline/app-data';
 import { useMe, useNow } from '@handline/app-react';
 import { look } from '#src/ui/taskLook.tsx';
+import { waitingLine } from '#src/ui/waitWords.ts';
 import { RowBox, useApart } from '#src/requests/SelectBox.tsx';
 import { onHold } from '#src/tools/TasksTab.tsx';
 
@@ -40,12 +41,7 @@ export function Line({ t, held, painted, onPick }: { t: Task; held: boolean; pai
   const nameOf = useNameOf();
   const me = useMe();
   const s = look(t, me);
-  const why = t.waiting?.text ?? t.block_reason ?? t.hold_reason;
-  let state =
-    why
-      ?.split(/[,;(]/)[0]
-      .trim()
-      .replace(/^blocked by\b/i, 'Waiting on') ?? 'Waiting';
+  let state = waitingLine(t) ?? 'Waiting';
   if (running(t)) state = `${nameOf(t.to)} is working on it`;
   if (held) state = `Paused · nothing moved for ${agoOrDate(t.delivered ?? t.created)}`;
   const row = { key: `progress:${t.id}`, scope: 'progress' as const, task: t.id };

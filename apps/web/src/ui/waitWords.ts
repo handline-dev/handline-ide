@@ -37,3 +37,18 @@ export function waitOrder(tasks: readonly Shown[], me: string, agent: string): S
   const rank = (t: Shown) => (onViewer(t, me) ? 0 : t.acting === agent ? 3 : t.later ? 2.5 : t.state === 'doing' ? 1 : 2) + waits(t);
   return [...tasks].sort((x, y) => rank(x) - rank(y));
 }
+
+/** The first clause of why a task waits, as a request's row says it ("Waiting on T<n>"); null when the daemon gives no reason. */
+export function waitingLine(t: { waiting?: { text?: string | null } | null; block_reason?: string | null; hold_reason?: string | null }) {
+  const why = t.waiting?.text ?? t.block_reason ?? t.hold_reason;
+  return (
+    why
+      ?.split(/[,;(]/)[0]
+      .trim()
+      .replace(/^blocked by\b/i, 'Waiting on') ?? null
+  );
+}
+
+/** The tasks a waiting line names ("Waiting on T<n>, T<m>"), in order; empty when it names none. */
+export const waitedIds = (line: string | null): number[] =>
+  line?.startsWith('Waiting on') ? [...line.matchAll(/\bT(\d+)\b/g)].map((m) => Number(m[1])) : [];

@@ -20,6 +20,8 @@ import { useLeaseWaits, useNameOf, usePendingVerdicts, useRead, useTaskHistory, 
 import { CommentRow, EventRow, LaterTurn, type Turn } from '#src/tools/TaskEvents.tsx';
 import { useMe, useNow } from '@handline/app-react';
 import { Clock, Play } from 'lucide-react';
+import { WaitingLine } from '#src/tools/WaitingLine.tsx';
+import { waitedIds, waitingLine } from '#src/ui/waitWords.ts';
 import { TaskNumber } from '#src/tools/TaskNumber.tsx';
 import { Verbs } from '#src/tools/TaskVerbs.tsx';
 import { useTaskLater } from '#src/requests/taskLater.ts';
@@ -193,6 +195,8 @@ function TaskPage({ id, request, back }: TaskProps) {
   // The state said once, in the title's first line: its mark and its word on its colour; the title wraps after it.
   // A verdict takes the line above the title, so the title keeps the full width.
   const stack = Boolean(back) || Boolean(t.review);
+  // A task that waits on others says so as its request row does, naming the first task it waits on.
+  const waited = waitedIds(open && !mine ? waitingLine(t) : null);
   const stateMark = (
     <span className={`mr-2 inline-flex h-6 items-center gap-1 rounded-md px-2 align-middle text-xs font-medium ${s.tone}`}>
       <s.icon size={12} strokeWidth={3} />
@@ -227,6 +231,11 @@ function TaskPage({ id, request, back }: TaskProps) {
               {t.review && <Verdict t={t} bare oneLine />}
               <Verbs id={t.id} open={open} state={t.state} later={later} />
             </Page>
+            {waited.length > 0 && waits.length === 0 && (
+              <Page>
+                <WaitingLine first={waited[0]} />
+              </Page>
+            )}
           </div>
           <div className="relative flex min-h-0 flex-1 flex-col">
             <ScrollFade box={scroller} keep={`task:${id}`} data-task-scroll={id} className={`min-h-0 flex-1 ${SHARP_TOP}`}>
@@ -282,7 +291,7 @@ function TaskPage({ id, request, back }: TaskProps) {
                     </Clamped>
                   </Flash>
                 )}
-                {t.subtasks.length > 0 && <PlanStrip t={t} />}
+                {t.subtasks.length > 0 && <PlanStrip t={t} waited={waited} />}
                 {t.review
                   ? !askRow && (
                       <Section title="Result">

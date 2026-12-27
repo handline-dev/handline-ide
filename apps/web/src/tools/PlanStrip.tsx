@@ -24,7 +24,7 @@ const TONE = { merged: 'text-muted', you: 'text-warning-text', working: 'text-su
 /** A new tab shows the rows, not the graph. */
 const GRAPH_FIRST = false;
 
-export function PlanStrip({ t }: { t: TaskDetail }) {
+export function PlanStrip({ t, waited = [] }: { t: TaskDetail; waited?: number[] }) {
   const me = useMe();
   const kids = useTasks({ parent: t.id, all: true, limit: MOST_SUBTASKS }).data?.items ?? [];
   const subOf = new Map(t.subtasks.map((x) => [x.id, x]));
@@ -92,7 +92,7 @@ export function PlanStrip({ t }: { t: TaskDetail }) {
       <div className="grid" style={{ gridTemplateRows: isOpen ? '1fr' : '0fr', transition: 'grid-template-rows 200ms ease' }}>
         <div className="min-h-0 overflow-hidden" inert={!isOpen}>
           {t.lines && <DoneLines lines={t.lines} titles={new Map(t.subtasks.map((x) => [x.id, x.title]))} />}
-          {graph ? <PlanGraph parent={t.id} coversOf={coversOf} /> : <Rows rows={rows} coversOf={coversOf} />}
+          {graph ? <PlanGraph parent={t.id} coversOf={coversOf} /> : <Rows rows={rows} coversOf={coversOf} waited={waited} />}
         </div>
       </div>
     </section>
@@ -112,7 +112,7 @@ function step(e: KeyboardEvent<HTMLDivElement>) {
 
 type CoversOf = (id: number) => number[] | undefined;
 
-function Rows({ rows, coversOf }: { rows: PlanRow[]; coversOf: CoversOf }) {
+function Rows({ rows, coversOf, waited }: { rows: PlanRow[]; coversOf: CoversOf; waited: number[] }) {
   return (
     <div role="list" onKeyDown={step} className="max-h-150 overflow-y-auto">
       {rows.map((r) =>
@@ -126,14 +126,21 @@ function Rows({ rows, coversOf }: { rows: PlanRow[]; coversOf: CoversOf }) {
             {r.n} merged
           </div>
         ) : (
-          <Row key={r.task.id} t={r.task} word={r.word} tone={TONE[r.group]} covers={coversOf(r.task.id)} />
+          <Row
+            key={r.task.id}
+            t={r.task}
+            word={r.word}
+            tone={TONE[r.group]}
+            covers={coversOf(r.task.id)}
+            waitedOn={waited.includes(r.task.id)}
+          />
         ),
       )}
     </div>
   );
 }
 
-function Row({ t, word, tone, covers }: { t: Task; word: Word; tone: string; covers?: number[] }) {
+function Row({ t, word, tone, covers, waitedOn }: { t: Task; word: Word; tone: string; covers?: number[]; waitedOn: boolean }) {
   const me = useMe();
   const s = look(t, me);
   const mark = t.state === 'done' ? <Check size={14} /> : <s.icon size={14} />;
@@ -151,7 +158,7 @@ function Row({ t, word, tone, covers }: { t: Task; word: Word; tone: string; cov
       role="listitem"
       data-plan-row
       {...useOpenable(taskOf(t.id))}
-      className="group flex w-full flex-col items-start gap-2 border-t border-border py-2 text-left hover:bg-hover/30 @[40rem]:h-10 @[40rem]:flex-row @[40rem]:items-center @[40rem]:py-0"
+      className={`group flex w-full flex-col items-start gap-2 border-t border-border py-2 text-left hover:bg-hover/30 @[40rem]:h-10 @[40rem]:flex-row @[40rem]:items-center @[40rem]:py-0 ${waitedOn ? 'rounded-md bg-warning/15' : ''}`}
     >
       <GripVertical size={14} className="hidden shrink-0 cursor-grab text-muted @[40rem]:block" aria-hidden />
       {state}
