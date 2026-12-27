@@ -197,7 +197,7 @@ func TestProposalDiffIsOneChangePerLineInTheSpecsWords(t *testing.T) {
 	t.Parallel()
 	cases := []struct{ name, file, want string }{
 		{"retire", "kind: retire\nagent: old\n", "retire old"},
-		{"add", "kind: add\nagent: new\nteam: eng\nmodel: opus\nvendor: codex\n", "register new, team eng, model opus, vendor codex"},
+		{"add", "kind: add\nagent: new\ngroup: eng\nmodel: opus\nvendor: codex\n", "register new, group eng, model opus, vendor codex"},
 		{"settings", "kind: settings\nagent: w\nset.model: opus\nset.effort: \"\"\n", "set model of w to opus\nset effort of w to (none)"},
 		{"settings with the value it had", "kind: settings\nagent: w\nset.effort: high\nwas.effort: medium\nset.model: opus\nwas.model: \"\"\n",
 			"effort: medium -> high\nmodel: (none) -> opus"},
@@ -257,7 +257,7 @@ func TestSubjectIsTheDigest(t *testing.T) {
 		t.Fatal(err)
 	}
 	// the recorded subject hash of the same file
-	if got, want := f.subject(), "e2f9f9ce53ee8e601f2721a3586eceb6a20f0057b0408a78cae763ebd5627c69"; got != want {
+	if got, want := f.subject(), "ecff39fd732ccef23c73b274d54e0d300cb12883da074b728d950ed75be70191"; got != want {
 		t.Fatalf("%s", got)
 	}
 }

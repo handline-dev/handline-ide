@@ -157,12 +157,12 @@ Every `hl` command an agent runs today and the method that serves it.
 | `hl propose withdraw` | `proposal.withdraw` |
 | `hl propose list` | `proposal.list` |
 | `hl team` | `team.get` |
-| `hl team new` | `teams.change` |
-| `hl team move` | `teams.change` |
-| `hl team rename` | `teams.change` |
-| `hl team remove` | `teams.change` |
-| `hl team undo` | `teams.undo` |
-| `hl team history` | `teams.changes` |
+| `hl group new` | `groups.change` |
+| `hl group move` | `groups.change` |
+| `hl group rename` | `groups.change` |
+| `hl group remove` | `groups.change` |
+| `hl group undo` | `groups.undo` |
+| `hl group history` | `groups.changes` |
 | `hl team templates` | `team.templates` |
 | `hl ps` | `agents.list` |
 | `hl account list` | `accounts.list` |

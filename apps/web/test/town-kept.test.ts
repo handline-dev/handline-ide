@@ -41,12 +41,12 @@ describe('keptRoom', () => {
         for (const layout of [0, 1, 7, 18]) {
           const plain = house(n, n + layout);
           // Every third in a team of two, so a team office is kept too.
-          const teamed = { ...plain, people: plain.people.map((p, i) => (i % 3 ? p : { ...p, teamId: 1 + (i % 2) })) };
+          const teamed = { ...plain, people: plain.people.map((p, i) => (i % 3 ? p : { ...p, groupId: 1 + (i % 2) })) };
           const h =
             layout % 2
               ? {
                   ...teamed,
-                  teams: [
+                  groups: [
                     { id: 1, name: 'A' },
                     { id: 2, name: 'B' },
                   ],

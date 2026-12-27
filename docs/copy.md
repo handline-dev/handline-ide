@@ -36,6 +36,7 @@ daemon sends it for the app to show.
    | device               | a computer in the cluster; "this Mac" marks only the one in front           | machine, computer                           |
    | Main                 | the device that holds the board; "the main computer" in a sentence          | master, main device                         |
    | workspace            | a team of agents and its folder; "office" only in Town's picture            | team, project, office board                 |
+   | group                | a named set of a workspace's agents in the agent list                       | team                                        |
    | Approve / Send back  | the answer to finished work                                                 | OK, merge                                   |
    | Allow / Deny         | the answer to a permission or a proposal                                    | Run, Yes                                    |
    | You                  | the person looking at the screen                                            | founder                                     |

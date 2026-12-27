@@ -4,7 +4,7 @@ import type { House, Person } from '#src/town/model.ts';
 import { LAYOUTS, layoutOf, rerolled } from '#src/town/layout.ts';
 import { hasMeeting, planOf } from '#src/town/plan.ts';
 import { planWide } from '#src/town/planWide.ts';
-import { signsOf } from '#src/town/teamSigns.ts';
+import { signsOf } from '#src/town/groupSigns.ts';
 import { HIRE_DESK, MY_CHAIR, MY_DESK, seatName, SQUARE, WALLS, type Room } from '#src/town/room.ts';
 import { footprints } from '#src/town/scene3d.ts';
 import { seatOf } from '#src/town/moves.ts';
@@ -214,12 +214,12 @@ describe('planOf', () => {
 describe('planWide by team', () => {
   /** `sizes` people in each team in turn, then `none` in no team. */
   const teamed = (sizes: number[], none: number): House => {
-    const teams = sizes.map((_, t) => ({ id: t + 1, name: `T${t + 1}` }));
+    const groups = sizes.map((_, t) => ({ id: t + 1, name: `T${t + 1}` }));
     const people = [
       ...Array.from({ length: none }, (_, i) => person(`n${i}`, 'working')),
-      ...sizes.flatMap((n, t) => Array.from({ length: n }, (_, i): Person => ({ ...person(`t${t}-${i}`, 'working'), teamId: t + 1 }))),
+      ...sizes.flatMap((n, t) => Array.from({ length: n }, (_, i): Person => ({ ...person(`t${t}-${i}`, 'working'), groupId: t + 1 }))),
     ];
-    return { ...house(people), teams };
+    return { ...house(people), groups };
   };
   const xOf = (room: Room, tag: string) => {
     const b = room.blocks.find((k) => k.tag === tag && k.part?.startsWith('desk:'))!;
@@ -305,14 +305,14 @@ describe('planWide by team', () => {
     // One of a room of two moved to another team: a tie, so the room shows no name.
     const two = teamed([2], 0);
     const laid = planOf({ house: two });
-    const moved = laid.people.map((p, i) => (i ? { ...p, teamId: 2 } : p));
-    const teams = [...two.teams!, { id: 2, name: 'T2' }];
-    expect(signsOf(laid, { teams }).map((s) => s.text)).toEqual(['T1']);
-    expect(signsOf({ ...laid, people: moved }, { teams })).toEqual([]);
+    const moved = laid.people.map((p, i) => (i ? { ...p, groupId: 2 } : p));
+    const groups = [...two.groups!, { id: 2, name: 'T2' }];
+    expect(signsOf(laid, { groups }).map((s) => s.text)).toEqual(['T1']);
+    expect(signsOf({ ...laid, people: moved }, { groups })).toEqual([]);
   });
 
-  it('keeps an office with no teams as it was', () => {
+  it('keeps an office with no groups as it was', () => {
     expect(planWide({ house: team(9) }).signs).toBeUndefined();
-    expect(planWide({ house: { ...team(9), teams: [{ id: 1, name: 'Gone' }] } }).signs).toBeUndefined();
+    expect(planWide({ house: { ...team(9), groups: [{ id: 1, name: 'Gone' }] } }).signs).toBeUndefined();
   });
 });

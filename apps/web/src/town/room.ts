@@ -8,7 +8,7 @@ import { makingOf, type Context, type Making, type Recorder } from '#src/town/pi
 import type { Facing } from '#src/town/poses.ts';
 import type { Light } from '#src/town/nightLight.ts';
 import { placeOf } from '#src/town/steady.ts';
-import type { TeamSign } from '#src/town/teamSigns.ts';
+import type { GroupSign } from '#src/town/groupSigns.ts';
 
 export type Kind =
   | 'floor'
@@ -104,7 +104,7 @@ export type Room = {
   /** How it was drawn, as pieces (pieces.ts): what a layout the founder arranges starts from. */
   made?: Making;
   /** Each team's name for its room's back wall. */
-  signs?: TeamSign[];
+  signs?: GroupSign[];
 };
 
 /** Blocks gathered by `put`, in metres; `ctx`, what pieces that seat people draw from; `record`, kept as pieces (pieces.ts). */

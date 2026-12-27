@@ -74,7 +74,7 @@ export {
   type WebSize,
 } from '#src/shell.ts';
 export { isCommandLine, type KeptCaller, Store } from '#src/store.ts';
-export { byTeam } from '#src/teams.ts';
+export { byGroup } from '#src/groups.ts';
 export { type TabTarget, tabHasDot, tabTarget } from '#src/tab-dot.ts';
 export { hostOf, linkIn, linkParts } from '#src/text-links.ts';
 export { type TextLine, textDiff } from '#src/text-diff.ts';

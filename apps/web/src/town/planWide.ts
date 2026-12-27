@@ -9,10 +9,10 @@ import { layoutOf, type Colours, type Layout } from '#src/town/layout.ts';
 import type { House, Person } from '#src/town/model.ts';
 import { CORRIDOR, desks, DOORWAY, HALL, PITCH, shell, SIDE, TILE, wall } from '#src/town/plan.ts';
 import { bookcase, kit, kitTable, type KitAt } from '#src/town/kit.ts';
-import { groupsOf, type Group } from '#src/town/byTeam.ts';
+import { groupsOf, type Group } from '#src/town/byGroup.ts';
 import type { Facing } from '#src/town/poses.ts';
 import { placeOf } from '#src/town/steady.ts';
-import type { TeamSign } from '#src/town/teamSigns.ts';
+import type { GroupSign } from '#src/town/groupSigns.ts';
 import {
   CHAIR_MID,
   crew,
@@ -77,7 +77,7 @@ function byHeads(people: number): Item[] {
 
 /** A room per team, as wide as its desks across, MOST desks at most to one, the desks shared out evenly; those in no team last, with the
  *  hire desk, to stand beside the hall. */
-function byTeams(groups: Group[], people: number): Item[] {
+function byGroups(groups: Group[], people: number): Item[] {
   return groups.flatMap((g, team) => {
     const seats = g.name === null ? [...g.seats, people] : g.seats;
     const rooms = Math.ceil(seats.length / MOST);
@@ -93,7 +93,7 @@ function byTeams(groups: Group[], people: number): Item[] {
  *  meeting room once there are two of those; a lounge group of GROUP seats for every GROUP people, groups next to each other in a row one
  *  room; the kitchen once there are KITCHEN_FROM people. */
 function roomsOf(people: number, groups: Group[] | null): Item[] {
-  const desks = groups ? byTeams(groups, people) : byHeads(people);
+  const desks = groups ? byGroups(groups, people) : byHeads(people);
   const one = (kind: keyof typeof WIDTH): Item => ({ kind, w: WIDTH[kind] });
   return [
     ...desks,
@@ -217,7 +217,7 @@ export function planWide({
   let door = 0;
   let hallTop = 0;
   const teams: { x: number; z: number; seats: number[] }[] = [];
-  const signs: TeamSign[] = [];
+  const signs: GroupSign[] = [];
   let lounges = 0;
 
   kinds.forEach((row, r) => {

@@ -1,7 +1,7 @@
 // The heading over the agent list: the unread view's button, and a menu that folds or unfolds every workspace at once and marks every agent's messages read. A workspace's
 // own heading keeps its New agent (+) on hover.
 import { unreadCount } from '@handline/app-core/shared';
-import { isTeamFold, useAgents, useDirectory, useNav, useWrite } from '@handline/app-data';
+import { isGroupFold, useAgents, useDirectory, useNav, useWrite } from '@handline/app-data';
 import { CheckCheck, ChevronsDownUp, ChevronsUpDown, Ellipsis } from 'lucide-react';
 import { useLost } from '#src/connection/lost.ts';
 import { UnreadButton } from '#src/sidebar/Unread.tsx';
@@ -29,7 +29,7 @@ export function AgentsHeading() {
         <MenuItem
           icon={<ChevronsDownUp size={14} />}
           disabled={!all.length}
-          onClick={() => change({ folded: [...all, ...nav.folded.filter(isTeamFold)] })}
+          onClick={() => change({ folded: [...all, ...nav.folded.filter(isGroupFold)] })}
         >
           Collapse all
         </MenuItem>

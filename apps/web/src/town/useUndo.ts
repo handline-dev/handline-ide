@@ -1,5 +1,5 @@
-// Taking back one change of an office (office.undo), from its history or an agent's bubble, or of its workspace's teams (teams.undo).
-import { usePending, useOfficeUndo, useTeamUndo } from '@handline/app-data';
+// Taking back one change of an office (office.undo), from its history or an agent's bubble, or of its workspace's groups (groups.undo).
+import { usePending, useOfficeUndo, useGroupUndo } from '@handline/app-data';
 import { whyOf } from '#src/town/useArrange.ts';
 import { toast } from '#src/ui/toast.tsx';
 
@@ -20,10 +20,10 @@ export function useUndo(workspace: string, onUndone?: (change: number) => void) 
   return { busy, undo };
 }
 
-/** Undoing changes of `workspace`'s teams; `busy`, the one being taken back. A refusal is said in a toast. */
-export function useTeamsUndo(workspace: string) {
-  const write = useTeamUndo(workspace);
-  const busy = usePending('teams.undo').find((w) => w.workspace === workspace)?.change ?? null;
+/** Undoing changes of `workspace`'s groups; `busy`, the one being taken back. A refusal is said in a toast. */
+export function useGroupsUndo(workspace: string) {
+  const write = useGroupUndo(workspace);
+  const busy = usePending('groups.undo').find((w) => w.workspace === workspace)?.change ?? null;
   const undo = async (change: number) => {
     if (busy !== null) return;
     await write.mutateAsync({ workspace, change }).catch((e: unknown) => toast(whyOf(e), { tone: 'warning' }));

@@ -65,7 +65,7 @@ export const reads = {
   "workspaces.list": { resource: "workspaces", feed: "workspaces" },
   "team.get": { resource: "team" },
   "proposal.list": { resource: "proposals", feed: "proposals" },
-  "teams.changes": { resource: "team-changes", id: "workspace", feed: "workspaces" },
+  "groups.changes": { resource: "group-changes", id: "workspace", feed: "workspaces" },
   "team.templates": { resource: "team-templates" },
 } as const satisfies Record<string, { resource: string; id?: string; feed?: Topic }>;
 

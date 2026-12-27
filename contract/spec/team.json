@@ -165,7 +165,7 @@
      },
      "asked": {
       "type": "object",
-      "description": "The fields the proposal asks for (vendor, model, effort, team, repo, to, then each `set <key>`). Every value is text from an agent (same rule as `reason`); optional, and a key it did not ask for is absent. Absent for kind bundle: its `diff` carries the changes. members, repos, relation, response and context texts are in `diff` only.",
+      "description": "The fields the proposal asks for (vendor, model, effort, group, repo, to, then each `set <key>`). Every value is text from an agent (same rule as `reason`); optional, and a key it did not ask for is absent. Absent for kind bundle: its `diff` carries the changes. members, repos, relation, response and context texts are in `diff` only.",
       "properties": {
        "vendor": {
         "type": "string"
@@ -173,7 +173,7 @@
        "model": {
         "type": "string"
        },
-       "team": {
+       "group": {
         "type": "string"
        },
        "repo": {
@@ -511,9 +511,9 @@
       "type": "string",
       "description": "The agent the proposal is about (the new agent's name for add; the new workspace's name for team; for rules a workspace's key or name, or `machine` for the machine default)."
      },
-     "team": {
+     "group": {
       "type": "string",
-      "description": "add only: the name of the team of its workspace the new agent joins, made when there is none."
+      "description": "add only: the name of the group of its workspace the new agent joins, made when there is none."
      },
      "repo": {
       "type": "string"
@@ -901,12 +901,12 @@
       "description": "The node id of the machine it runs on, as node.status lists it: its agents' sessions start there and nowhere else.",
       "x-ref": "node"
      },
-     "teams": {
+     "groups": {
       "type": "array",
       "items": {
-       "$ref": "#/components/schemas/WorkspaceTeam"
+       "$ref": "#/components/schemas/WorkspaceGroup"
       },
-      "description": "Its teams in their order; absent when it has none. AgentView.team says which one an agent is in."
+      "description": "Its groups in their order; absent when it has none. AgentView.group says which one an agent is in."
      },
      "bringing_in": {
       "type": "boolean",
@@ -1046,9 +1046,9 @@
      "default"
     ]
    },
-   "WorkspaceTeam": {
+   "WorkspaceGroup": {
     "type": "object",
-    "description": "A team of a workspace: a named group of its agents and nothing more. No rule, permission or routing reads it. It has an agent at least: it goes with its last one.",
+    "description": "A group of a workspace: a named set of its agents and nothing more. No rule, permission or routing reads it. It has an agent at least: it goes with its last one.",
     "properties": {
      "id": {
       "type": "integer",
@@ -1064,9 +1064,9 @@
      "name"
     ]
    },
-   "TeamOp": {
+   "GroupOp": {
     "type": "object",
-    "description": "One change to a workspace's teams. make: a team called name with agents, at least one, after the others. move: agent to team, null for none. rename: team to name. remove: team, whose agents are then in none. reorder: teams, the id of each team once, in the new order. A team left with no agent goes.",
+    "description": "One change to a workspace's groups. make: a group called name with agents, at least one, after the others. move: agent to group, null for none. rename: group to name. remove: group, whose agents are then in none. reorder: groups, the id of each group once, in the new order. A group left with no agent goes.",
     "properties": {
      "op": {
       "type": "string",
@@ -1093,14 +1093,14 @@
       "$ref": "#/components/schemas/Who",
       "description": "move. A seat is refused: it goes with its agent."
      },
-     "team": {
+     "group": {
       "type": [
        "integer",
        "null"
       ],
-      "description": "move, rename, remove: the team's id. null, for move alone: no team."
+      "description": "move, rename, remove: the group's id. null, for move alone: no group."
      },
-     "teams": {
+     "groups": {
       "type": "array",
       "items": {
        "type": "integer"
@@ -1112,9 +1112,9 @@
      "op"
     ]
    },
-   "TeamChange": {
+   "GroupChange": {
     "type": "object",
-    "description": "One change to a workspace's teams: who made it and when, what it did and why, the change it undid (undoes) and the one that undid it (undone_by).",
+    "description": "One change to a workspace's groups: who made it and when, what it did and why, the change it undid (undoes) and the one that undid it (undone_by).",
     "properties": {
      "id": {
       "type": "integer"
@@ -3220,8 +3220,8 @@
    ]
   },
   {
-   "name": "teams.change",
-   "summary": "Change a workspace's teams by one op: make, move, rename, remove or reorder. It applies at once.",
+   "name": "groups.change",
+   "summary": "Change a workspace's groups by one op: make, move, rename, remove or reorder. It applies at once.",
    "paramStructure": "by-name",
    "params": [
     {
@@ -3229,14 +3229,14 @@
      "required": true,
      "schema": {
       "type": "string",
-      "description": "The workspace key (w<id>) whose teams they are."
+      "description": "The workspace key (w<id>) whose groups they are."
      }
     },
     {
      "name": "op",
      "required": true,
      "schema": {
-      "$ref": "#/components/schemas/TeamOp"
+      "$ref": "#/components/schemas/GroupOp"
      }
     },
     {
@@ -3271,9 +3271,9 @@
        "type": "string",
        "description": "What it did, in words."
       },
-      "team": {
+      "group": {
        "type": "integer",
-       "description": "make: the id of the team made."
+       "description": "make: the id of the group made."
       }
      },
      "required": [
@@ -3286,7 +3286,7 @@
    "x-write": true,
    "x-app-write": {
     "kind": "authored",
-    "label": "change the teams"
+    "label": "change the groups"
    },
    "x-since": 1,
    "errors": [
@@ -3300,11 +3300,11 @@
      "$ref": "#/components/errors/refused"
     }
    ],
-   "description": "The owner's, or any agent's of that workspace: an agent of another is refused, gate not_self, and another person, gate role. Refused, gate state, for a name another team has, an agent of another workspace, a seat, a team that is gone, and an order that does not name each team once. No agent is restarted or told."
+   "description": "The owner's, or any agent's of that workspace: an agent of another is refused, gate not_self, and another person, gate role. Refused, gate state, for a name another group has, an agent of another workspace, a seat, a group that is gone, and an order that does not name each group once. No agent is restarted or told."
   },
   {
-   "name": "teams.undo",
-   "summary": "Take back one change to a workspace's teams, if what it changed still stands as it left it.",
+   "name": "groups.undo",
+   "summary": "Take back one change to a workspace's groups, if what it changed still stands as it left it.",
    "paramStructure": "by-name",
    "params": [
     {
@@ -3312,7 +3312,7 @@
      "required": true,
      "schema": {
       "type": "string",
-      "description": "The workspace key (w<id>) whose teams they are."
+      "description": "The workspace key (w<id>) whose groups they are."
      }
     },
     {
@@ -3361,7 +3361,7 @@
    "x-write": true,
    "x-app-write": {
     "kind": "decided",
-    "label": "undo a team change"
+    "label": "undo a group change"
    },
    "x-since": 1,
    "errors": [
@@ -3375,11 +3375,11 @@
      "$ref": "#/components/errors/refused"
     }
    ],
-   "description": "The undo is a change of its own. Refused, gate state, for a change already undone or one a later change built on (an agent it moved has moved since). Callers as teams.change."
+   "description": "The undo is a change of its own. Refused, gate state, for a change already undone or one a later change built on (an agent it moved has moved since). Callers as groups.change."
   },
   {
-   "name": "teams.changes",
-   "summary": "The changes to a workspace's teams, newest first.",
+   "name": "groups.changes",
+   "summary": "The changes to a workspace's groups, newest first.",
    "paramStructure": "by-name",
    "params": [
     {
@@ -3387,7 +3387,7 @@
      "required": true,
      "schema": {
       "type": "string",
-      "description": "The workspace key (w<id>) whose teams they are."
+      "description": "The workspace key (w<id>) whose groups they are."
      }
     },
     {
@@ -3408,7 +3408,7 @@
       "changes": {
        "type": "array",
        "items": {
-        "$ref": "#/components/schemas/TeamChange"
+        "$ref": "#/components/schemas/GroupChange"
        }
       }
      },
@@ -3420,7 +3420,7 @@
    "x-role": "agent",
    "x-write": false,
    "x-app-cache": {
-    "resource": "team-changes",
+    "resource": "group-changes",
     "id": "workspace",
     "feed": "workspaces"
    },

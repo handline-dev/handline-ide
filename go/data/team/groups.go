@@ -14,29 +14,29 @@ import (
 	"github.com/handline/handline/go/kit/actor"
 )
 
-// The teams inside a workspace: named groups of its agents (tables teams and team_changes, agents.team). This package's Team is a whole
+// The groups inside a workspace: named sets of its agents (tables agent_groups and agent_group_changes, agents.agent_group). This package's Team is a whole
 // workspace, so one of these is a Group. A group decides nothing: no routing, rule or permission reads it.
 
-// Group is one team of a workspace.
+// Group is one group of a workspace.
 type Group struct {
 	ID    int64
 	Name  string
 	place int64
 }
 
-// GroupOp is one change to a workspace's teams: make (Name, Agents), move (Agent to Team, 0 for none), rename (Team, Name), remove (Team)
-// or reorder (Teams, each of them once). Agents are agent keys.
+// GroupOp is one change to a workspace's groups: make (Name, Agents), move (Agent to Group, 0 for none), rename (Group, Name), remove (Group)
+// or reorder (Groups, each of them once). Agents are agent keys.
 type GroupOp struct {
 	Op     string
 	Name   string
 	Agent  string
 	Agents []string
-	Team   int64
-	Teams  []int64
+	Group  int64
+	Groups []int64
 }
 
 // GroupChange is one change kept: who made it and when, what it did in words, what its maker said, the change it took back and the one
-// that took it back (0 for none). Made is the team a make made, only on the change a make answers: it is not kept.
+// that took it back (0 for none). Made is the group a make made, only on the change a make answers: it is not kept.
 type GroupChange struct {
 	ID               int64
 	By, Op           string
@@ -46,12 +46,12 @@ type GroupChange struct {
 	Made             int64
 }
 
-// GroupNone is the word for no team, so no team is called it.
+// GroupNone is the word for no group, so no group is called it.
 const GroupNone = "none"
 
 const groupNameMax = 32
 
-// groupAt is how a team stands.
+// groupAt is how a group stands.
 type groupAt struct {
 	Name  string `json:"name"`
 	Place int64  `json:"place"`
@@ -63,7 +63,7 @@ type teamTouch struct {
 	After  *groupAt `json:"after"`
 }
 
-// agentTouch is an agent (by id) moved from team Before to team After, 0 for none.
+// agentTouch is an agent (by id) moved from group Before to group After, 0 for none.
 type agentTouch struct {
 	ID     int64 `json:"id"`
 	Before int64 `json:"before"`
@@ -71,29 +71,29 @@ type agentTouch struct {
 }
 
 type groupTouches struct {
-	Teams  []teamTouch  `json:"teams"`
+	Groups []teamTouch  `json:"groups"`
 	Agents []agentTouch `json:"agents"`
 }
 
-// grouping is a workspace's teams and its standing agents, as kept or as a change leaves them.
+// grouping is a workspace's groups and its standing agents, as kept or as a change leaves them.
 type grouping struct {
-	teams map[int64]groupAt
-	in    map[int64]int64  // agent id -> its team, 0 for none; no seats
-	names map[int64]string // agent id -> its name
+	groups map[int64]groupAt
+	in     map[int64]int64  // agent id -> its group, 0 for none; no seats
+	names  map[int64]string // agent id -> its name
 }
 
 func (g grouping) clone() grouping {
-	return grouping{maps.Clone(g.teams), maps.Clone(g.in), g.names}
+	return grouping{maps.Clone(g.groups), maps.Clone(g.in), g.names}
 }
 
-// order is the teams' ids in their order.
+// order is the groups' ids in their order.
 func (g grouping) order() []int64 {
-	return slices.SortedFunc(maps.Keys(g.teams), func(a, b int64) int {
-		return cmp.Or(cmp.Compare(g.teams[a].Place, g.teams[b].Place), cmp.Compare(a, b))
+	return slices.SortedFunc(maps.Keys(g.groups), func(a, b int64) int {
+		return cmp.Or(cmp.Compare(g.groups[a].Place, g.groups[b].Place), cmp.Compare(a, b))
 	})
 }
 
-// members are the names of team id's agents, oldest first.
+// members are the names of group id's agents, oldest first.
 func (g grouping) members(id int64) []string {
 	var out []string
 	for _, a := range slices.Sorted(maps.Keys(g.in)) {
@@ -104,18 +104,18 @@ func (g grouping) members(id int64) []string {
 	return out
 }
 
-// dropEmpty takes away each team with no agent left.
+// dropEmpty takes away each group with no agent left.
 func (g grouping) dropEmpty() {
-	for id := range g.teams {
+	for id := range g.groups {
 		if len(g.members(id)) == 0 {
-			delete(g.teams, id)
+			delete(g.groups, id)
 		}
 	}
 }
 
-// named is the team called name, letter case aside, other than id; 0 for none.
+// named is the group called name, letter case aside, other than id; 0 for none.
 func (g grouping) named(name string, id int64) int64 {
-	for t, at := range g.teams {
+	for t, at := range g.groups {
 		if t != id && strings.EqualFold(at.Name, name) {
 			return t
 		}
@@ -123,26 +123,26 @@ func (g grouping) named(name string, id int64) int64 {
 	return 0
 }
 
-// GroupName is name as a team may be called it, or why not.
+// GroupName is name as a group may be called it, or why not.
 func GroupName(name string) (string, error) {
 	name = strings.Join(strings.Fields(name), " ")
 	switch n := len([]rune(name)); {
 	case n == 0 || n > groupNameMax || strings.ContainsFunc(name, func(r rune) bool { return !unicode.IsPrint(r) }):
-		return "", refuse("a team's name is 1 to %d letters", groupNameMax)
+		return "", refuse("a group's name is 1 to %d letters", groupNameMax)
 	case strings.EqualFold(name, GroupNone):
-		return "", refuse("%q is the word for no team: choose another name", name)
+		return "", refuse("%q is the word for no group: choose another name", name)
 	}
 	return name, nil
 }
 
-// newName is name as a team other than id may be called it here, or why not.
+// newName is name as a group other than id may be called it here, or why not.
 func (g grouping) newName(name string, id int64) (string, error) {
 	name, err := GroupName(name)
 	if err != nil {
 		return "", err
 	}
 	if t := g.named(name, id); t != 0 {
-		return "", refuse("there is a team %s already", g.teams[t].Name)
+		return "", refuse("there is a group %s already", g.groups[t].Name)
 	}
 	return name, nil
 }
@@ -168,19 +168,19 @@ func (g grouping) agent(q db.Q, key string) (int64, error) {
 }
 
 func (g grouping) has(id int64) error {
-	if _, ok := g.teams[id]; !ok {
-		return refuse("no team %d in this workspace", id)
+	if _, ok := g.groups[id]; !ok {
+		return refuse("no group %d in this workspace", id)
 	}
 	return nil
 }
 
 // diff is what changed from g to after.
 func (g grouping) diff(after grouping) groupTouches {
-	t := groupTouches{Teams: []teamTouch{}, Agents: []agentTouch{}}
-	ids := maps.Clone(g.teams)
-	maps.Copy(ids, after.teams)
+	t := groupTouches{Groups: []teamTouch{}, Agents: []agentTouch{}}
+	ids := maps.Clone(g.groups)
+	maps.Copy(ids, after.groups)
 	at := func(g grouping, id int64) *groupAt {
-		if a, ok := g.teams[id]; ok {
+		if a, ok := g.groups[id]; ok {
 			return &a
 		}
 		return nil
@@ -188,7 +188,7 @@ func (g grouping) diff(after grouping) groupTouches {
 	for _, id := range slices.Sorted(maps.Keys(ids)) {
 		was, is := at(g, id), at(after, id)
 		if was == nil || is == nil || *was != *is {
-			t.Teams = append(t.Teams, teamTouch{id, was, is})
+			t.Groups = append(t.Groups, teamTouch{id, was, is})
 		}
 	}
 	for _, a := range slices.Sorted(maps.Keys(g.in)) {
@@ -199,9 +199,9 @@ func (g grouping) diff(after grouping) groupTouches {
 	return t
 }
 
-func (t groupTouches) none() bool { return len(t.Teams) == 0 && len(t.Agents) == 0 }
+func (t groupTouches) none() bool { return len(t.Groups) == 0 && len(t.Agents) == 0 }
 
-// ChangeGroups makes op on workspace ws's teams and keeps it as a change of by's. An op that changes nothing is kept as none: its ID is 0.
+// ChangeGroups makes op on workspace ws's groups and keeps it as a change of by's. An op that changes nothing is kept as none: its ID is 0.
 // Call it in a transaction.
 func ChangeGroups(q db.Q, ws int64, op GroupOp, by, said string, now int64) (GroupChange, error) {
 	c := GroupChange{By: by, Op: op.Op, At: now, Said: said}
@@ -215,21 +215,21 @@ func ChangeGroups(q db.Q, ws int64, op GroupOp, by, said string, now int64) (Gro
 	}
 	is.dropEmpty()
 	if op.Op == "make" {
-		for id := range is.teams {
-			if _, ok := was.teams[id]; !ok {
+		for id := range is.groups {
+			if _, ok := was.groups[id]; !ok {
 				c.Made = id
 			}
 		}
 	}
-	named := int64(0) // a removed team is in the words already
+	named := int64(0) // a removed group is in the words already
 	if op.Op == "remove" {
-		named = op.Team
+		named = op.Group
 	}
 	c.What += was.gone(is, named)
 	return keepGroups(q, ws, was.diff(is), c)
 }
 
-// JoinGroup puts agent (its key) in the team called name of its workspace ws, made when there is none, as a change of by's. Call it in a
+// JoinGroup puts agent (its key) in the group called name of its workspace ws, made when there is none, as a change of by's. Call it in a
 // transaction.
 func JoinGroup(q db.Q, ws int64, agent, name, by string, now int64) (GroupChange, error) {
 	name, err := GroupName(name)
@@ -242,17 +242,17 @@ func JoinGroup(q db.Q, ws int64, agent, name, by string, now int64) (GroupChange
 	}
 	op := GroupOp{Op: "make", Name: name, Agents: []string{agent}}
 	if id := g.named(name, 0); id != 0 {
-		op = GroupOp{Op: "move", Agent: agent, Team: id}
+		op = GroupOp{Op: "move", Agent: agent, Group: id}
 	}
 	return ChangeGroups(q, ws, op, by, "", now)
 }
 
-// gone says which teams of g after has no more, each gone with its last agent, but for the team named.
+// gone says which groups of g after has no more, each gone with its last agent, but for the group named.
 func (g grouping) gone(after grouping, named int64) string {
 	said := ""
 	for _, id := range g.order() {
-		if _, ok := after.teams[id]; !ok && id != named {
-			said += "; " + g.teams[id].Name + " went with its last agent"
+		if _, ok := after.groups[id]; !ok && id != named {
+			said += "; " + g.groups[id].Name + " went with its last agent"
 		}
 	}
 	return said
@@ -267,17 +267,17 @@ func (g grouping) apply(q db.Q, op GroupOp) (string, error) {
 			return "", err
 		}
 		if len(op.Agents) == 0 {
-			return "", refuse("a team is made with its first agent")
+			return "", refuse("a group is made with its first agent")
 		}
 		id, err := nextGroupID(q)
 		if err != nil {
 			return "", err
 		}
 		var last int64
-		for _, t := range g.teams {
+		for _, t := range g.groups {
 			last = max(last, t.Place)
 		}
-		g.teams[id] = groupAt{name, last + 1}
+		g.groups[id] = groupAt{name, last + 1}
 		for _, key := range op.Agents {
 			a, err := g.agent(q, key)
 			if err != nil {
@@ -291,66 +291,66 @@ func (g grouping) apply(q db.Q, op GroupOp) (string, error) {
 		if err != nil {
 			return "", err
 		}
-		if op.Team != 0 {
-			if err := g.has(op.Team); err != nil {
+		if op.Group != 0 {
+			if err := g.has(op.Group); err != nil {
 				return "", err
 			}
 		}
 		from := g.in[a]
-		g.in[a] = op.Team
+		g.in[a] = op.Group
 		switch {
-		case op.Team == 0 && from == 0:
-			return g.names[a] + " is in no team", nil
-		case op.Team == 0:
-			return "moved " + g.names[a] + " out of " + g.teams[from].Name, nil
-		case from == op.Team:
-			return g.names[a] + " is in " + g.teams[from].Name, nil
+		case op.Group == 0 && from == 0:
+			return g.names[a] + " is in no group", nil
+		case op.Group == 0:
+			return "moved " + g.names[a] + " out of " + g.groups[from].Name, nil
+		case from == op.Group:
+			return g.names[a] + " is in " + g.groups[from].Name, nil
 		case from == 0:
-			return "moved " + g.names[a] + " to " + g.teams[op.Team].Name, nil
+			return "moved " + g.names[a] + " to " + g.groups[op.Group].Name, nil
 		}
-		return "moved " + g.names[a] + " from " + g.teams[from].Name + " to " + g.teams[op.Team].Name, nil
+		return "moved " + g.names[a] + " from " + g.groups[from].Name + " to " + g.groups[op.Group].Name, nil
 	case "rename":
-		if err := g.has(op.Team); err != nil {
+		if err := g.has(op.Group); err != nil {
 			return "", err
 		}
-		name, err := g.newName(op.Name, op.Team)
+		name, err := g.newName(op.Name, op.Group)
 		if err != nil {
 			return "", err
 		}
-		at := g.teams[op.Team]
+		at := g.groups[op.Group]
 		if at.Name == name {
-			return "the team is called " + name, nil
+			return "the group is called " + name, nil
 		}
-		g.teams[op.Team] = groupAt{name, at.Place}
+		g.groups[op.Group] = groupAt{name, at.Place}
 		return "renamed " + at.Name + " to " + name, nil
 	case "remove":
-		if err := g.has(op.Team); err != nil {
+		if err := g.has(op.Group); err != nil {
 			return "", err
 		}
-		what := "removed " + g.teams[op.Team].Name + " (" + strings.Join(g.members(op.Team), ", ") + ")"
-		delete(g.teams, op.Team)
+		what := "removed " + g.groups[op.Group].Name + " (" + strings.Join(g.members(op.Group), ", ") + ")"
+		delete(g.groups, op.Group)
 		for a, in := range g.in {
-			if in == op.Team {
+			if in == op.Group {
 				g.in[a] = 0
 			}
 		}
 		return what, nil
 	case "reorder":
-		if !slices.Equal(slices.Sorted(slices.Values(op.Teams)), slices.Sorted(maps.Keys(g.teams))) {
-			return "", refuse("a new order names each team of the workspace once: they changed since, read them again")
+		if !slices.Equal(slices.Sorted(slices.Values(op.Groups)), slices.Sorted(maps.Keys(g.groups))) {
+			return "", refuse("a new order names each group of the workspace once: they changed since, read them again")
 		}
-		if slices.Equal(op.Teams, g.order()) {
-			return "the teams are in that order", nil
+		if slices.Equal(op.Groups, g.order()) {
+			return "the groups are in that order", nil
 		}
 		var names []string
-		for i, id := range op.Teams {
-			at := g.teams[id]
-			g.teams[id] = groupAt{at.Name, int64(i) + 1}
+		for i, id := range op.Groups {
+			at := g.groups[id]
+			g.groups[id] = groupAt{at.Name, int64(i) + 1}
 			names = append(names, at.Name)
 		}
-		return "ordered the teams " + strings.Join(names, ", "), nil
+		return "ordered the groups " + strings.Join(names, ", "), nil
 	}
-	return "", refuse("%s is no change to teams", quote(op.Op))
+	return "", refuse("%s is no change to groups", quote(op.Op))
 }
 
 // UndoGroups takes back change id of workspace ws, as a change of by's. Refused when the change was undone, or when a later one built on
@@ -360,7 +360,7 @@ func UndoGroups(q db.Q, ws, id int64, by, said string, now int64) (GroupChange, 
 	c := GroupChange{By: by, Op: "undo", At: now, Said: said, Undoes: id}
 	var what, raw string
 	var undone sql.NullInt64
-	if err := q.QueryRow("SELECT what, touched, undone_by FROM team_changes WHERE id = ? AND workspace = ?", id, ws).
+	if err := q.QueryRow("SELECT what, touched, undone_by FROM agent_group_changes WHERE id = ? AND workspace = ?", id, ws).
 		Scan(&what, &raw, &undone); err != nil {
 		return c, err
 	}
@@ -379,8 +379,8 @@ func UndoGroups(q db.Q, ws, id int64, by, said string, now int64) (GroupChange, 
 	if why := is.takeBack(t); why != "" {
 		return c, refuse("change %d cannot be undone: %s", id, why)
 	}
-	named := int64(0) // the team a make made is in its words already
-	for _, x := range t.Teams {
+	named := int64(0) // the group a make made is in its words already
+	for _, x := range t.Groups {
 		if x.Before == nil {
 			named = x.ID
 		}
@@ -395,38 +395,38 @@ func UndoGroups(q db.Q, ws, id int64, by, said string, now int64) (GroupChange, 
 
 // takeBack puts each thing t touched back as it was, or says why it cannot be: only what t itself changed has to stand as t left it.
 func (g grouping) takeBack(t groupTouches) string {
-	for _, x := range t.Teams {
-		now, here := g.teams[x.ID]
+	for _, x := range t.Groups {
+		now, here := g.groups[x.ID]
 		switch {
 		case x.After == nil:
 			if n := g.named(x.Before.Name, x.ID); n != 0 {
-				return "there is another team " + g.teams[n].Name + " now"
+				return "there is another group " + g.groups[n].Name + " now"
 			}
-			g.teams[x.ID] = *x.Before
+			g.groups[x.ID] = *x.Before
 		case !here:
 			return x.After.Name + " is gone since"
 		case x.Before == nil:
 			if now.Name != x.After.Name {
 				return x.After.Name + " was renamed since"
 			}
-			delete(g.teams, x.ID)
+			delete(g.groups, x.ID)
 		default:
 			if x.Before.Name != x.After.Name {
 				if now.Name != x.After.Name {
 					return x.After.Name + " was renamed since"
 				}
 				if n := g.named(x.Before.Name, x.ID); n != 0 {
-					return "there is another team " + g.teams[n].Name + " now"
+					return "there is another group " + g.groups[n].Name + " now"
 				}
 				now.Name = x.Before.Name
 			}
 			if x.Before.Place != x.After.Place {
 				if now.Place != x.After.Place {
-					return "the teams were ordered again since"
+					return "the groups were ordered again since"
 				}
 				now.Place = x.Before.Place
 			}
-			g.teams[x.ID] = now
+			g.groups[x.ID] = now
 		}
 	}
 	for _, x := range t.Agents {
@@ -437,12 +437,12 @@ func (g grouping) takeBack(t groupTouches) string {
 		if in != x.After {
 			return g.names[x.ID] + " was moved since"
 		}
-		if _, ok := g.teams[x.Before]; x.Before != 0 && !ok {
-			return "the team " + g.names[x.ID] + " was in is gone since"
+		if _, ok := g.groups[x.Before]; x.Before != 0 && !ok {
+			return "the group " + g.names[x.ID] + " was in is gone since"
 		}
 		g.in[x.ID] = x.Before
 	}
-	for _, x := range t.Teams {
+	for _, x := range t.Groups {
 		if x.Before == nil && len(g.members(x.ID)) > 0 {
 			return "another agent joined " + x.After.Name + " since"
 		}

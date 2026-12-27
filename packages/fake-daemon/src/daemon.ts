@@ -53,7 +53,7 @@ import { FakeWebTabs } from '#src/webtabs.ts';
 import { FakeDocs } from '#src/docs.ts';
 import { admitPairing, FakeDeviceAsks, isDeviceAsk, mayCallBeforeHello } from '#src/deviceasks.ts';
 import { FakeOffices } from '#src/office.ts';
-import { FakeTeams } from '#src/teams.ts';
+import { FakeGroups } from '#src/groups.ts';
 import { FakeSetup } from '#src/setup.ts';
 
 export class FakeDaemon {
@@ -89,8 +89,8 @@ export class FakeDaemon {
   /** The kept rules: workspace.rules and the owner's workspace.rule.set. */
   readonly rules = new FakeRules(this);
   readonly offices: FakeOffices = new FakeOffices(this);
-  /** The teams a workspace's agents are grouped in. */
-  readonly teams: FakeTeams = new FakeTeams(this);
+  /** The groups a workspace's agents are put in. */
+  readonly groups: FakeGroups = new FakeGroups(this);
   /** The Bring your setup card's scan and bring, and the team templates. */
   readonly setup = new FakeSetup(this);
   /** An agent's role, standing context and memory notes: agent.context and agent.memory, and the owner's writes to them. */
@@ -286,7 +286,7 @@ export class FakeDaemon {
     publishEvent(this, { conns: this.conns, seeded: this.seeded }, { topic, type, ...f });
     if (type === 'agent.removed' && f.agent) {
       this.admin.prefs.forget(f.agent);
-      this.teams.left();
+      this.groups.left();
       this.emit('for_you', 'for_you.changed'); // its open prompt's row went with it
     }
     const extra = this.seeded && type === 'agent.changed' && f.agent ? detailCarried(this, f.agent) : null;

@@ -4,7 +4,7 @@
 import type { FakeDaemon } from '#src/daemon.ts';
 import { AGENTS } from '#src/fixtures.ts';
 import { HANG_SEEDS } from '#src/seeds-hang.ts';
-import { TEAM_SEEDS } from '#src/seeds-teams.ts';
+import { GROUP_SEEDS } from '#src/seeds-groups.ts';
 import { newSession } from '#src/session.ts';
 import { FOUNDER } from '#src/founder.ts';
 
@@ -154,7 +154,7 @@ const ASKS: [number, string, string][] = [
 export const TOWN_BY_NAME = ['hang-preview-full', 'hang-preview-race'];
 
 export const TOWN_SEEDS: Record<string, Seed> = {
-  ...TEAM_SEEDS,
+  ...GROUP_SEEDS,
   ...HANG_SEEDS,
   town: (d) => {
     const base = AGENTS.find((a) => a.name === 'handline.auditor')!;

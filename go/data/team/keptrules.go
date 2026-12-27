@@ -225,9 +225,9 @@ func ClearRule(q db.Q, ws int64, key string) error {
 	return err
 }
 
-// ClearWorkspace takes away what is kept for ws, which is gone: its rules, its office and its teams.
+// ClearWorkspace takes away what is kept for ws, which is gone: its rules, its office and its groups.
 func ClearWorkspace(q db.Q, ws int64) error {
-	for _, table := range []sqltext.SQL{"workspace_settings", "office_layouts", "office_changes", "teams", "team_changes"} {
+	for _, table := range []sqltext.SQL{"workspace_settings", "office_layouts", "office_changes", "agent_groups", "agent_group_changes"} {
 		if _, err := q.Exec(string("DELETE FROM "+table+" WHERE workspace = ?"), ws); err != nil {
 			return err
 		}

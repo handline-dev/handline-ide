@@ -1,5 +1,5 @@
 // One small company's office that plays a working day when the owner asks its lead for something (HANDLINE_FAKE_SEEDS=demo): for a
-// film of the Town. Only this office is there. The lead answers the owner's message, splits the ask into three tasks for its teams, one
+// film of the Town. Only this office is there. The lead answers the owner's message, splits the ask into three tasks for its groups, one
 // of them stops to ask the owner before it charges a card, and once the owner allows it they finish and the lead says it is ready.
 import type { FakeDaemon } from '#src/daemon.ts';
 import { AGENTS } from '#src/fixtures.ts';
@@ -11,7 +11,7 @@ type Step = () => void;
 /** The workspace, also its lead's key; each agent's key is it, a dot and its name. */
 const LEAD = 'acme';
 const key = (name: string) => `${LEAD}.${name}`;
-const TEAMS: [string, string[]][] = [
+const GROUPS: [string, string[]][] = [
   ['Web', ['web', 'design']],
   ['Backend', ['api', 'payments']],
   ['QA', ['qa', 'docs']],
@@ -112,9 +112,9 @@ export const DEMO_SEEDS: Record<string, (d: FakeDaemon) => void> = {
       d.structure(name);
     };
     add(LEAD, 'lead');
-    for (const [, names] of TEAMS) for (const name of names) add(key(name), name);
+    for (const [, names] of GROUPS) for (const name of names) add(key(name), name);
     const ws = identOf(LEAD).workspace;
-    for (const [name, agents] of TEAMS) d.teams.change({ ws, op: { op: 'make', name, agents: agents.map(key) }, by: LEAD });
+    for (const [name, agents] of GROUPS) d.groups.change({ ws, op: { op: 'make', name, agents: agents.map(key) }, by: LEAD });
     AT_WORK.forEach(([name, title, line], i) => {
       const id = 9100 + i;
       d.tasks.seed({ id, from: LEAD, to: key(name), title, state: 'doing' });

@@ -489,6 +489,51 @@ func TestThePeopleThereAtTheStepKeepAccountSplitAuto(t *testing.T) {
 	wantText(t, db, "SELECT group_concat(id || ':' || COALESCE(account_split, '-'), ' ') FROM (SELECT * FROM people WHERE id >= 7 ORDER BY id)", "7:auto 8:auto 9:-")
 }
 
+// agentGroupsUndo is what takes a board back from the step that named the groups of a workspace's agents to the teams it had.
+func agentGroupsUndo() []sqltext.SQL {
+	return []sqltext.SQL{
+		"DROP TRIGGER tc_agent_groups_i",
+		"DROP TRIGGER tc_agent_groups_u",
+		"DROP TRIGGER tc_agent_groups_d",
+		"DROP TRIGGER tc_agent_group_changes_i",
+		"DROP TRIGGER tc_agent_group_changes_u",
+		"DROP TRIGGER tc_agent_group_changes_d",
+		"DROP INDEX agent_groups_name",
+		"DROP INDEX agent_group_changes_workspace",
+		"ALTER TABLE agent_groups RENAME TO teams",
+		"ALTER TABLE agent_group_changes RENAME TO team_changes",
+		"ALTER TABLE agents RENAME COLUMN agent_group TO team",
+		"CREATE UNIQUE INDEX teams_name ON teams(workspace, name COLLATE NOCASE)",
+		"CREATE INDEX team_changes_workspace ON team_changes(workspace, id)",
+		"UPDATE table_changes SET name = 'teams' WHERE name = 'agent_groups'",
+		"UPDATE table_changes SET name = 'team_changes' WHERE name = 'agent_group_changes'",
+		"CREATE TRIGGER tc_teams_i AFTER INSERT ON teams BEGIN UPDATE table_changes SET n = n + 1 WHERE name = 'teams'; END",
+		"CREATE TRIGGER tc_teams_u AFTER UPDATE ON teams BEGIN UPDATE table_changes SET n = n + 1 WHERE name = 'teams'; END",
+		"CREATE TRIGGER tc_teams_d AFTER DELETE ON teams BEGIN UPDATE table_changes SET n = n + 1 WHERE name = 'teams'; END",
+		"CREATE TRIGGER tc_team_changes_i AFTER INSERT ON team_changes BEGIN UPDATE table_changes SET n = n + 1 WHERE name = 'team_changes'; END",
+		"CREATE TRIGGER tc_team_changes_u AFTER UPDATE ON team_changes BEGIN UPDATE table_changes SET n = n + 1 WHERE name = 'team_changes'; END",
+		"CREATE TRIGGER tc_team_changes_d AFTER DELETE ON team_changes BEGIN UPDATE table_changes SET n = n + 1 WHERE name = 'team_changes'; END",
+	}
+}
+
+// The groups, their changes, an agent's group and a person's folded sections keep what they held under their old names.
+func TestTheStepThatNamesGroupsKeepsWhatTeamsHeld(t *testing.T) {
+	db := runStep(t, 251, append(agentGroupsUndo(),
+		"INSERT INTO people(id, display_name, role, created_at) VALUES(1, 'A', 'owner', 0)",
+		"INSERT INTO workspaces(id, name, folder, created_at) VALUES(1, 'shop', '', 0)",
+		"INSERT INTO teams(id, workspace, name, place) VALUES(3, 1, 'Core', 1)",
+		"INSERT INTO agents(id, workspace, name, owner, created_at, team) VALUES(7, 1, 'api', 'p1', 0, 3)",
+		"INSERT INTO team_changes(workspace, by, at, op, what, touched) VALUES(1, 'p1', 0, 'make', 'made Core', '{\"teams\":[],\"agents\":[]}')",
+		"INSERT INTO prefs(person, nav, updated_at) VALUES('p1', '{\"folded\":[\"w1\",\"team:3\"]}', 0)")...)
+	wantText(t, db, "SELECT name || (SELECT agent_group FROM agents WHERE id = 7) FROM agent_groups", "Core3")
+	wantText(t, db, "SELECT touched FROM agent_group_changes", `{"groups":[],"agents":[]}`)
+	wantText(t, db, "SELECT nav FROM prefs", `{"folded":["w1","group:3"]}`)
+	if _, err := db.Exec("INSERT INTO agent_groups(workspace, name, place) VALUES(1, 'App', 2)"); err != nil {
+		t.Fatal(err)
+	}
+	wantText(t, db, "SELECT CAST(n AS TEXT) FROM table_changes WHERE name = 'agent_groups'", "2")
+}
+
 // stepBack takes a board at the latest step back to before it, by undoing the latest step's columns.
 func stepBack(t *testing.T, p string) {
 	t.Helper()
@@ -497,7 +542,7 @@ func stepBack(t *testing.T, p string) {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	for _, q := range []sqltext.SQL{"ALTER TABLE agents DROP COLUMN template", "ALTER TABLE agents DROP COLUMN job"} {
+	for _, q := range agentGroupsUndo() {
 		if _, err := db.Exec(string(q)); err != nil {
 			t.Fatal(err)
 		}

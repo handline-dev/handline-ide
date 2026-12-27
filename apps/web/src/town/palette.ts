@@ -28,7 +28,7 @@ export const LOOK_BACK = css([241, 237, 226]);
 /** The dust a building going up raises: the pavement's, lit. */
 export const DUST = css([230, 226, 218]);
 export const SWATCH = { lit: css(WORKING_GLOW), dark: css([76, 88, 106]), stopped: css(STOPPED_GLOW), empty: css([168, 168, 168]) };
-/** A sign's dark board and the name on it: a building's, a team's in its room (teamSigns.ts). */
+/** A sign's dark board and the name on it: a building's, a group's in its room (groupSigns.ts). */
 export const SIGN: Record<'board' | 'ink', RGB> = { board: [58, 62, 72], ink: [244, 239, 226] };
 export const SIGN_INK = css(SIGN.ink);
 /** A sign's plate, drawn over the building's own where the city is shown too small for a name to fit that one. */

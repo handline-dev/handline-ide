@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { signBlocks, type Lettering, type TeamSign } from '#src/town/teamSigns.ts';
+import { signBlocks, type Lettering, type GroupSign } from '#src/town/groupSigns.ts';
 import { WALL_H } from '#src/town/room.ts';
 
 // A letter 10 dots wide, its one run along the second row; a wall 100 picture pixels to a metre across and 50 up.
@@ -8,7 +8,7 @@ const letters: Lettering = {
   dots: (t) => ({ w: t.length * 10, h: 18, runs: [{ x: 0, y: 1, n: t.length * 10 }] }),
 };
 const view = { toPixel: (x: number, y: number, z: number): [number, number] => [x * 100, 300 - y * 50 + z] };
-const sign = (over: Partial<TeamSign>): TeamSign => ({ text: 'Core', mid: 2, w: 1.5, z: 0, rug: [150, 178, 228], ...over });
+const sign = (over: Partial<GroupSign>): GroupSign => ({ text: 'Core', mid: 2, w: 1.5, z: 0, rug: [150, 178, 228], ...over });
 const across = (b: { from: number[]; to: number[] }) => Math.round((b.to[0] - b.from[0]) * 100);
 
 describe('signBlocks', () => {

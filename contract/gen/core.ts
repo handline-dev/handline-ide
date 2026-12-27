@@ -595,7 +595,7 @@ export type NavPrefs = {
   layout: "tree" | "flat";
   /** The person's order for the tree layout: agents under one parent, and the top-level agents, stand in this order; one not listed (a new agent) comes after the listed ones, by name. The flat layout ignores it. No name twice. */
   order: Who[];
-  /** The sections the list shows folded: a workspace's by its key (Workspace.key), a team's as `team:` and its id (WorkspaceTeam.id). None twice. */
+  /** The sections the list shows folded: a workspace's by its key (Workspace.key), a group's as `group:` and its id (WorkspaceGroup.id). None twice. */
   folded: string[];
   /** The person's order of the workspaces, by key (Workspace.key): every list of workspaces stands in it; one not listed (a new workspace) comes after the listed ones, in the order of workspaces.list. None twice. */
   workspace_order: WorkspaceRef[];
@@ -615,7 +615,7 @@ export type NavPrefsChanges = {
   layout?: "tree" | "flat";
   /** The person's order for the tree layout: agents under one parent, and the top-level agents, stand in this order; one not listed (a new agent) comes after the listed ones, by name. The flat layout ignores it. No name twice. */
   order?: Who[];
-  /** The sections the list shows folded: a workspace's by its key (Workspace.key), a team's as `team:` and its id (WorkspaceTeam.id). None twice. */
+  /** The sections the list shows folded: a workspace's by its key (Workspace.key), a group's as `group:` and its id (WorkspaceGroup.id). None twice. */
   folded?: string[];
   /** The person's order of the workspaces, by key (Workspace.key): every list of workspaces stands in it; one not listed (a new workspace) comes after the listed ones, in the order of workspaces.list. None twice. */
   workspace_order?: WorkspaceRef[];

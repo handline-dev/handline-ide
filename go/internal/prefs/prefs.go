@@ -21,7 +21,7 @@ type Nav struct {
 	Hidden     []string `json:"hidden"`
 	Layout     string   `json:"layout"`
 	Order      []string `json:"order"`
-	// Folded is the sections the list folds: a workspace's by its key, a team's as team:<id>.
+	// Folded is the sections the list folds: a workspace's by its key, a group's as group:<id>.
 	Folded []string `json:"folded"`
 	// WorkspaceOrder is the workspaces' keys as the person placed them; one not in it comes after them.
 	WorkspaceOrder []string `json:"workspace_order"`
@@ -148,7 +148,7 @@ func apply(n *Nav, changes map[string]any, agents []string, waits map[string]boo
 		case "folded":
 			keys, ok := uniqueNames(v)
 			if !ok {
-				return rpc.BadParam(field+" is a list of workspace keys and team:<id>, none twice", field)
+				return rpc.BadParam(field+" is a list of workspace keys and group:<id>, none twice", field)
 			}
 			n.Folded = keys
 		case "workspace_order":

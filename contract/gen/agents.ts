@@ -237,8 +237,8 @@ export type AgentView = {
     reason: string;
     at: Timestamp;
   } | null;
-  /** The id of its team in its workspace (Workspace.teams); a seat's is its agent's. Absent when it is in none. */
-  team?: number;
+  /** The id of its group in its workspace (Workspace.groups); a seat's is its agent's. Absent when it is in none. */
+  group?: number;
   /** What the agent was hired for, read from the shipped catalogue now. Null for an agent made by hand and for one whose template or job is no longer shipped. */
   template?: {
     /** The team template's key (team.templates). */

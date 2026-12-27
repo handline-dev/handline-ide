@@ -40,7 +40,7 @@ import type { FakeWork } from '#src/workroom.ts';
 import type { FakeWorkspaces } from '#src/workspaces.ts';
 import type { FakeRules } from '#src/workspacerules.ts';
 import type { FakeOffices } from '#src/office.ts';
-import type { FakeTeams } from '#src/teams.ts';
+import type { FakeGroups } from '#src/groups.ts';
 import type { FakeSetup } from '#src/setup.ts';
 import { cancelAction } from '#src/actioncancel.ts';
 import { accountActions } from '#src/accountaction.ts';
@@ -57,7 +57,7 @@ export interface ModuleHost extends Pick<CoreHost, 'conns' | 'people'> {
   readonly spaces: FakeWorkspaces;
   readonly rules: FakeRules;
   readonly offices: FakeOffices;
-  readonly teams: FakeTeams;
+  readonly groups: FakeGroups;
   readonly setup: FakeSetup;
   readonly context: FakeAgentContext;
   readonly schedules: FakeSchedules;
@@ -290,7 +290,8 @@ const AREAS: Area[] = [
   ({ d, c, method, p, ok }) =>
     d.offices.owns(method) ? { value: d.offices.call({ method, p, ok, actor: d.actor(c), owner: c.role === 'owner' }) } : null,
   ({ d, method, p, ok }) => (d.setup.owns(method) ? { value: d.setup.call(method, p, ok) } : null),
-  ({ d, c, method, p }) => (d.teams.owns(method) ? { value: d.teams.call({ method, p, by: { key: c.caller.key, role: c.role } }) } : null),
+  ({ d, c, method, p }) =>
+    d.groups.owns(method) ? { value: d.groups.call({ method, p, by: { key: c.caller.key, role: c.role } }) } : null,
   ({ d, c, method, p, ok }) => (d.context.owns(method) ? { value: d.context.call({ method, p, ok, actor: d.actor(c) }) } : null),
   (call) => (call.method === 'screen.close' ? { value: closeScreen(call) } : null),
   (call) => (HOLDING.includes(call.method) ? { value: holdScreen(call) } : null),

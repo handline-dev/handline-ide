@@ -1,6 +1,6 @@
-// The workspace's agents: a face per agent with its state and the task it works on, those not at work dimmed; grouped under their teams'
-// names, those in no team first.
-import { byTeam } from '@handline/app-core/shared';
+// The workspace's agents: a face per agent with its state and the task it works on, those not at work dimmed; grouped under their groups'
+// names, those in no group first.
+import { byGroup } from '@handline/app-core/shared';
 import { useNameOf } from '@handline/app-data';
 import type { AgentView as Agent, Workspace } from '@handline/client';
 import { Crown } from 'lucide-react';
@@ -64,9 +64,9 @@ export function Team({ ws, agents }: { ws: Workspace; agents: readonly Agent[] }
   const lead = ws.lead ?? undefined;
   return (
     <div className="flex flex-col gap-4">
-      {byTeam(ws, agents).map(({ team, agents: inIt }) => (
-        <div key={team?.id ?? 'none'} className="flex flex-col gap-2">
-          {team && <h3 className="text-xs text-muted">{team.name}</h3>}
+      {byGroup(ws, agents).map(({ group, agents: inIt }) => (
+        <div key={group?.id ?? 'none'} className="flex flex-col gap-2">
+          {group && <h3 className="text-xs text-muted">{group.name}</h3>}
           <Faces agents={inIt} lead={lead} />
         </div>
       ))}

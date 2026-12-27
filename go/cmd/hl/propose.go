@@ -64,7 +64,7 @@ func proposalPropose(c *hlclient.Client, kind string, args []string) (int, bool)
 	valued := []string{"--why"}
 	switch kind {
 	case "add":
-		valued = append(valued, "--team", "--repo", "--model", "--effort", "--vendor")
+		valued = append(valued, "--group", "--repo", "--model", "--effort", "--vendor")
 	case "context":
 		valued = append(valued, "--role-file", "--base-file", "--rules-file")
 	case "rename":
@@ -111,7 +111,7 @@ func proposalPropose(c *hlclient.Client, kind string, args []string) (int, bool)
 	if want == 2 {
 		hargs["to"] = p.pos[1]
 	}
-	for _, o := range []string{"team", "repo", "model", "effort", "vendor", "to"} {
+	for _, o := range []string{"group", "repo", "model", "effort", "vendor", "to"} {
 		if v, ok := p.opt("--" + o); ok {
 			hargs[o] = v
 		}
@@ -152,7 +152,7 @@ func proposalPropose(c *hlclient.Client, kind string, args []string) (int, bool)
 	return said(c.Write("proposal.propose", params)), true
 }
 
-// The kind proposal.propose knows a new workspace by, and the word hl has for it: in hl a team is a group inside a workspace.
+// The kind proposal.propose knows a new workspace by, and the word hl has for it: in hl a group is a set of agents inside a workspace.
 const workspaceKind, workspaceWord = "team", "workspace"
 
 func wireKind(word string) string {

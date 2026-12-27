@@ -96,7 +96,7 @@ const workspaceSeed: [Key, unknown][] = [
     { workspaces: [{ key: 'w1', name: 'old', folder: '/a', added_folders: ['/b'], folders: [{ path: '/a' }, { path: '/b' }] }] },
   ],
 ];
-const teamSeed: [Key, unknown][] = [...workspaceSeed, [qk.agents(D), { agents: [{ key: 'a', workspace: 'w1' }] }]];
+const groupSeed: [Key, unknown][] = [...workspaceSeed, [qk.agents(D), { agents: [{ key: 'a', workspace: 'w1' }] }]];
 
 /** [method, params, the cache it starts from, whether the cache must differ at once]. A verb the daemon decides leaves it as it was. */
 const SB = [...qk.resource(D, 'sandbox.always'), 'w'] as const;
@@ -175,7 +175,7 @@ const AUTHORED: [string, object, [Key, unknown][], boolean][] = [
   ['workspace.set', { workspace: 'w1', remove_folder: '/a' }, workspaceSeed, true],
   ['workspace.set', { workspace: 'w1', add_folder: '/c' }, workspaceSeed, false],
   ['task.discard', { task: 7 }, taskSeed, true],
-  ['teams.change', { workspace: 'w1', op: { op: 'make', name: 'Core', agents: ['a'] } }, teamSeed, true],
+  ['groups.change', { workspace: 'w1', op: { op: 'make', name: 'Core', agents: ['a'] } }, groupSeed, true],
   ['desk.pin', { desk: '/desk-1', to: 'a' }, [[qk.desks(D, '/r'), { desks: [{ path: '/desk-1', pinned_to: '' }] }]], true],
   [
     'secret.mode',

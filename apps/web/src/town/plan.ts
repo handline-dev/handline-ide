@@ -7,7 +7,7 @@ import * as D from '#src/town/desks.ts';
 import { makingOf, type Context } from '#src/town/pieces.ts';
 import { layoutOf, mirrored, type Colours, type Layout, type Section } from '#src/town/layout.ts';
 import type { House, Person } from '#src/town/model.ts';
-import { groupsOf, type Group } from '#src/town/byTeam.ts';
+import { groupsOf, type Group } from '#src/town/byGroup.ts';
 import { placeOf } from '#src/town/steady.ts';
 import {
   crew,

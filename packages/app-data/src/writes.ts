@@ -32,7 +32,7 @@ import { keyOf, qk } from '#src/reads.ts';
 import { rowWrites } from '#src/row-writes.ts';
 import { runWrites } from '#src/run-writes.ts';
 import { placeTask } from '#src/task-lists.ts';
-import { teamWrites } from '#src/team-writes.ts';
+import { groupWrites } from '#src/group-writes.ts';
 import type { Patch, WriteCtx, WriteSpec } from '#src/write-spec.ts';
 
 const as = <T>(p: never) => p as T;
@@ -312,7 +312,7 @@ export const patches: Record<string, Patch> = {
   ...chatWrites,
   ...runWrites,
   ...rowWrites,
-  ...teamWrites,
+  ...groupWrites,
   ...tasks,
   ...settings,
   'access.rule_remove': {

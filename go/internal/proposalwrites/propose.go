@@ -187,7 +187,7 @@ func (e *Env) draft(actor, kind string, args map[string]any, why string, registe
 	if why == "" {
 		return nil, "say why: the owner is being asked to decide, not to rubber-stamp"
 	}
-	to, teamName, repo := str("to"), str("team"), str("repo")
+	to, groupName, repo := str("to"), str("group"), str("repo")
 	var full []string
 	repos := map[string]string{}
 	if raw, ok := args["repos"].(map[string]any); ok {
@@ -227,12 +227,12 @@ func (e *Env) draft(actor, kind string, args map[string]any, why string, registe
 			}
 		}
 	}
-	if teamName != "" {
+	if groupName != "" {
 		if kind != "add" {
-			return nil, "only a new agent names its team: an agent there is moves with `hl team move`"
+			return nil, "only a new agent names its group: an agent there is moves with `hl group move`"
 		}
 		var err error
-		if teamName, err = team.GroupName(teamName); err != nil {
+		if groupName, err = team.GroupName(groupName); err != nil {
 			return nil, err.Error()
 		}
 	}
@@ -318,7 +318,7 @@ func (e *Env) draft(actor, kind string, args map[string]any, why string, registe
 			prop.set("set."+k, v)
 		}
 	}
-	for _, kv := range [][2]string{{"team", teamName}, {"repo", repo}, {"model", str("model")}, {"effort", str("effort")}, {"to", to}, {"vendor", str("vendor")}} {
+	for _, kv := range [][2]string{{"group", groupName}, {"repo", repo}, {"model", str("model")}, {"effort", str("effort")}, {"to", to}, {"vendor", str("vendor")}} {
 		if kv[1] != "" {
 			prop.set(kv[0], kv[1])
 		}
@@ -575,7 +575,7 @@ func (e *Env) proposeBundle(c *rpc.Conn, raw []any, why string, args map[string]
 // stepProblem is why a bundle's change ch cannot be a step, after its number ("" when it can): its kind and name, the arguments it may
 // take, and a job only on an add.
 func stepProblem(ch map[string]any) string {
-	known := []string{"kind", "name", "team", "repo", "model", "to", "effort", "vendor", "response", "relation", "members", "repos", "sets", "job"}
+	known := []string{"kind", "name", "group", "repo", "model", "to", "effort", "vendor", "response", "relation", "members", "repos", "sets", "job"}
 	kind := argStr(ch, "kind")
 	if kind == "" || argStr(ch, "name") == "" {
 		return " needs a kind and a name"

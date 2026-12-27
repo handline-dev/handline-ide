@@ -126,7 +126,7 @@ func TestProposalEventsMatchTheRecordedRows(t *testing.T) {
 			decided("0000000c", "approved", now-90, now-4, "error: no room\n")
 			// one of each kind, raised: the diff and what is asked are the same words as recorded
 			for i, f := range []string{ // 0x22 and 0x23 were link and unlink, which are gone
-				0x20: "kind: add\nagent: new\nteam: eng\nmodel: opus\nvendor: codex\n",
+				0x20: "kind: add\nagent: new\ngroup: eng\nmodel: opus\nvendor: codex\n",
 				0x21: "kind: settings\nagent: w\nset.model: opus\nset.effort: high\n",
 				0x24: "kind: team\nagent: eng\nrepo: r\nmembers: \"a,b\"\n",
 				0x25: "kind: context\nagent: w\nset.ROLE.md: \"\\\"x\\\"\"\n",

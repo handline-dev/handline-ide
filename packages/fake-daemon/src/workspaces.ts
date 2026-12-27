@@ -13,7 +13,7 @@ import type { FakeTasks } from '#src/tasks.ts';
 import type { FakeProposals } from '#src/proposals.ts';
 import { SELF_NODE } from '#src/usage.ts';
 import { hiredFrom } from '#src/tempview.ts';
-import type { FakeTeams } from '#src/teams.ts';
+import type { FakeGroups } from '#src/groups.ts';
 import { HeldMoves, moveSides } from '#src/wsmove.ts';
 import { createFolders, folderTop, gitFoldersOf, holdsHome, HOME, nested } from '#src/wsfolders.ts';
 import { newWorkspaceLead, optionalLeadAccount } from '#src/workspace-lead.ts';
@@ -27,7 +27,7 @@ interface Host {
   tasks: Pick<FakeTasks, 'all'>;
   held: Map<string, unknown[]>;
   proposals: Pick<FakeProposals, 'hold'>;
-  teams: Pick<FakeTeams, 'of'>;
+  groups: Pick<FakeGroups, 'of'>;
   admin: Pick<FakeAdmin, 'worktrees' | 'projectsFolder' | 'reach' | 'moveSide' | 'settings'>;
   context: { keep(agent: string, texts: Record<string, string>, by: string): unknown; texts: Map<string, unknown> };
   emit(topic: Topic, type: string, f?: { agent?: string; actor?: Actor; data?: Record<string, unknown> }): void;
@@ -124,7 +124,7 @@ export class FakeWorkspaces {
       icons: this.icons,
       tints: this.tints,
       machines: this.machines,
-      teams: this.host.teams.of,
+      groups: this.host.groups.of,
     }).map((w) => this.moves.mark(loading.has(w.key) ? { ...w, bringing_in: true } : w));
   }
 

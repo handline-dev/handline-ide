@@ -1,11 +1,11 @@
 // An office's history, opened from its menu (RoomMenu.tsx): a panel at the right of the office, newest first: who changed what, when, what
-// they said of it, and Undo, or who took it back; the changes to its workspace's teams among them.
+// they said of it, and Undo, or who took it back; the changes to its workspace's groups among them.
 import { useNameOf, useRead } from '@handline/app-data';
 import { useHello, useMe } from '@handline/app-react';
 import { History, Undo2, X } from 'lucide-react';
 import { agoOrDate } from '@handline/app-core/shared';
 import { historyOf, type Entry } from '#src/town/changes.ts';
-import { useTeamsUndo, useUndo } from '#src/town/useUndo.ts';
+import { useGroupsUndo, useUndo } from '#src/town/useUndo.ts';
 import { useTownShown } from '#src/town/Windows.tsx';
 import { Button } from '#src/ui/Button.tsx';
 import { Empty } from '#src/ui/Empty.tsx';
@@ -20,7 +20,7 @@ import { useLayer } from '#src/ui/layers.tsx';
 const CLEAR = 56;
 
 /** The history of `workspace`'s office; `undoes`: whoever looks may take a change of the office back, told to `onUndone`; the owner may
- *  take back a change to the teams. */
+ *  take back a change to the groups. */
 export function OfficeHistory({
   workspace,
   undoes,
@@ -35,14 +35,14 @@ export function OfficeHistory({
   const { rightCover } = useTownShown();
   const narrow = useNarrow();
   const read = useRead('office.changes', { workspace });
-  const teams = useRead('teams.changes', { workspace });
+  const groups = useRead('groups.changes', { workspace });
   const office = useUndo(workspace, onUndone);
-  const team = useTeamsUndo(workspace);
+  const group = useGroupsUndo(workspace);
   const owner = useHello()?.role === 'owner' && !narrow;
   useLayer({ close: onClose });
-  // A daemon that keeps no teams' changes has none to show.
-  const teamChanges = teams.isError ? [] : teams.data?.changes;
-  const all = read.data?.changes && teamChanges && historyOf(read.data.changes, teamChanges);
+  // A daemon that keeps no groups' changes has none to show.
+  const groupChanges = groups.isError ? [] : groups.data?.changes;
+  const all = read.data?.changes && groupChanges && historyOf(read.data.changes, groupChanges);
   return (
     <div
       className={`pointer-events-none absolute top-3 z-10 flex flex-col ${narrow ? 'left-3' : 'w-96'}`}
@@ -62,7 +62,7 @@ export function OfficeHistory({
           {!all && read.isError && <LoadFailed what="History" retry={read.refetch} error={read.error} className="px-3" />}
           {all?.length === 0 && <Empty text="No changes" />}
           {all?.map((entry) => {
-            const { busy, undo } = entry.of === 'office' ? office : team;
+            const { busy, undo } = entry.of === 'office' ? office : group;
             const may = entry.of === 'office' ? undoes : owner;
             return (
               <ChangeRow

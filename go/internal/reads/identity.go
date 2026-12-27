@@ -20,19 +20,19 @@ import (
 )
 
 // Ident is who an agent is, as its view says it: its name within its workspace, the workspace's key, its owner's key, and for a temp
-// the key of the agent it was hired from ("" for an agent of its own), the task it is at work on (0 when idle), its team in the workspace
+// the key of the agent it was hired from ("" for an agent of its own), the task it is at work on (0 when idle), its group in the workspace
 // (0 for none; a seat's is its agent's), and its look (nil until the daemon gave it one).
 type Ident struct {
 	Name, Workspace, Owner, HiredFrom string
 	// Template and Job are the keys of the team template and job the agent was hired from, "" for an agent made by hand.
-	Template, Job  string
-	HiredFor, Team int64
-	Look           *team.Look
+	Template, Job   string
+	HiredFor, Group int64
+	Look            *team.Look
 }
 
 // Idents is every agent's Ident by its key.
 func Idents(q db.Q) (map[string]Ident, error) {
-	rs, err := q.Query("SELECT id, name, workspace, owner, COALESCE(hired_from, ''), COALESCE(hired_for, 0), COALESCE(team, 0), look, COALESCE(template, ''), COALESCE(job, '') FROM agents")
+	rs, err := q.Query("SELECT id, name, workspace, owner, COALESCE(hired_from, ''), COALESCE(hired_for, 0), COALESCE(agent_group, 0), look, COALESCE(template, ''), COALESCE(job, '') FROM agents")
 	if err != nil {
 		return nil, err
 	}
@@ -42,7 +42,7 @@ func Idents(q db.Q) (map[string]Ident, error) {
 		var id, ws int64
 		var it Ident
 		var look sql.NullString
-		if err := rs.Scan(&id, &it.Name, &ws, &it.Owner, &it.HiredFrom, &it.HiredFor, &it.Team, &look, &it.Template, &it.Job); err != nil {
+		if err := rs.Scan(&id, &it.Name, &ws, &it.Owner, &it.HiredFrom, &it.HiredFor, &it.Group, &look, &it.Template, &it.Job); err != nil {
 			return nil, err
 		}
 		if l, ok := team.ParseLook(look.String); ok {
@@ -53,7 +53,7 @@ func Idents(q db.Q) (map[string]Ident, error) {
 	}
 	for key, it := range out {
 		if it.HiredFrom != "" {
-			it.Team = out[it.HiredFrom].Team
+			it.Group = out[it.HiredFrom].Group
 			out[key] = it
 		}
 	}
@@ -74,8 +74,8 @@ func WithIdent(view map[string]any, key string, ids map[string]Ident) {
 	if it.HiredFor != 0 {
 		view["hired_for"] = it.HiredFor
 	}
-	if it.Team != 0 {
-		view["team"] = it.Team
+	if it.Group != 0 {
+		view["group"] = it.Group
 	}
 	if l := it.Look; l != nil {
 		view["look"] = lookView(*l)
@@ -241,9 +241,9 @@ func (e *Env) mainAccount() (string, accountsrv.Account, error) {
 }
 
 // workspacesList is workspaces.list: every workspace, by key, with its lead's key, the key of the agent that would lead it once the lead
-// goes (team.NextLead), its folders, the default first, its teams in their order, and the machine it runs on (a node id).
+// goes (team.NextLead), its folders, the default first, its groups in their order, and the machine it runs on (a node id).
 func (e *Env) workspacesList(c *rpc.Conn, params map[string]any) (any, error) {
-	teams, err := team.AllGroups(e.DB)
+	kept, err := team.AllGroups(e.DB)
 	if err != nil {
 		return nil, err
 	}
@@ -305,12 +305,12 @@ func (e *Env) workspacesList(c *rpc.Conn, params map[string]any) (any, error) {
 		if tint.Valid {
 			ws["tint"] = tint.Int64
 		}
-		if groups := teams[id]; len(groups) > 0 {
+		if groups := kept[id]; len(groups) > 0 {
 			list := make([]any, len(groups))
 			for i, g := range groups {
 				list[i] = map[string]any{"id": g.ID, "name": g.Name}
 			}
-			ws["teams"] = list
+			ws["groups"] = list
 		}
 		out = append(out, ws)
 	}

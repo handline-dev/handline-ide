@@ -19,7 +19,7 @@ import { leavesOf, type Hinged } from '#src/town/swing.ts';
 import type { Stage } from '#src/town/crowd.ts';
 import { desksOf, doorOf, seatsOf } from '#src/town/moves.ts';
 import type { Screen } from '#src/town/monitors.tsx';
-import { lettering, signBlocks, signsOf } from '#src/town/teamSigns.ts';
+import { lettering, signBlocks, signsOf } from '#src/town/groupSigns.ts';
 import { highestOn, touches } from '#src/town/officeShape.ts';
 import type { Block } from '#src/town/room.ts';
 import { keptRoom } from '#src/town/kept.ts';

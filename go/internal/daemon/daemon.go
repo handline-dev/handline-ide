@@ -36,6 +36,7 @@ import (
 	"github.com/handline/handline/go/internal/computeruse"
 	"github.com/handline/handline/go/internal/deskrpc"
 	"github.com/handline/handline/go/internal/filerw"
+	"github.com/handline/handline/go/internal/groups"
 	"github.com/handline/handline/go/internal/holepunch"
 	"github.com/handline/handline/go/internal/hooks"
 	"github.com/handline/handline/go/internal/inputhold"
@@ -55,7 +56,6 @@ import (
 	"github.com/handline/handline/go/internal/screenpipe"
 	"github.com/handline/handline/go/internal/sessionrpc"
 	"github.com/handline/handline/go/internal/settingsreg"
-	"github.com/handline/handline/go/internal/teams"
 	"github.com/handline/handline/go/internal/termchan"
 	"github.com/handline/handline/go/internal/traffic"
 	"github.com/handline/handline/go/internal/watcher"
@@ -620,7 +620,7 @@ func (d *Daemon) writeRegistrars() []func(*rpc.Server) {
 			founder := &reads.Env{DB: d.db, Home: d.cfg.Home, LoginNeedFor: d.cfg.LoginNeedFor}
 			prefs.Register(s, d.cfg.Home, founder.Waiting)
 			prefs.RegisterDismiss(s, founder.WarningSinces, founder.WarningAbout)
-			teams.Register(s)
+			groups.Register(s)
 		},
 		func(s *rpc.Server) {
 			if d.cfg.Session != nil {

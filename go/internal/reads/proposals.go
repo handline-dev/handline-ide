@@ -202,7 +202,7 @@ func (e *Env) proposalViewOf(p proposal, details proposalDetails) map[string]any
 
 func (p proposal) asked() map[string]any {
 	asked := map[string]any{}
-	for _, k := range []string{"vendor", "model", "effort", "team", "repo", "to"} {
+	for _, k := range []string{"vendor", "model", "effort", "group", "repo", "to"} {
 		if p.truthy(k) {
 			asked[k] = p.text(k)
 		}

@@ -1,4 +1,4 @@
-// An agent's row in the sidebar and the rows of one list of them, which a drag reorders, and moves between a workspace's teams.
+// An agent's row in the sidebar and the rows of one list of them, which a drag reorders, and moves between a workspace's groups.
 import { activityOf, queuedBehind } from '@handline/app-core/shared';
 import { toolName, useNameOf, useRead } from '@handline/app-data';
 import { useMe } from '@handline/app-react';
@@ -95,7 +95,7 @@ function AgentRow({ agent, ...row }: { agent: Merged } & Omit<ComponentProps<typ
 }
 
 /** The rows of one list. `onMove(names)` hears its new order after a drag within it; `onTake(name, names)`, with `scope`, a row dragged in
- *  from another list of the same workspace (another team) and the order with it. */
+ *  from another list of the same workspace (another group) and the order with it. */
 export function AgentRows({
   agents,
   pick,

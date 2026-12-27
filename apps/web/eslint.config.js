@@ -178,7 +178,7 @@ const KEY_OWNERS = [
   'src/settings/ProjectSetup.tsx',
   'src/settings/RegistryRow.tsx',
   'src/settings/RoleEditor.tsx',
-  'src/sidebar/Teams.tsx',
+  'src/sidebar/Groups.tsx',
   'src/sidebar/Unread.tsx',
   'src/tools/LeaseChip.tsx',
   'src/tools/PlanStrip.tsx',

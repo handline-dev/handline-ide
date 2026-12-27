@@ -185,7 +185,7 @@ func stepIndex(kind string) int {
 	return len(stepOrder)
 }
 
-var subjectFields = []string{"kind", "agent", "to", "team", "repo", "model", "effort", "vendor", "response", "relation", "requested_by", "why", "members"}
+var subjectFields = []string{"kind", "agent", "to", "group", "repo", "model", "effort", "vendor", "response", "relation", "requested_by", "why", "members"}
 
 // subject is what the founder is deciding on: every field of the draft that changes what applying it does, as a digest.
 func (p *Prop) subject() string {

@@ -1,5 +1,5 @@
-// Package teams serves the teams inside a workspace: their changes, their undo and their history. The rules are data/team's (Group).
-package teams
+// Package groups serves the groups inside a workspace: their changes, their undo and their history. The rules are data/team's (Group).
+package groups
 
 import (
 	"database/sql"
@@ -14,11 +14,11 @@ import (
 	"github.com/handline/handline/go/protocol/rpc"
 )
 
-// Register adds teams.change, teams.undo and teams.changes.
+// Register adds groups.change, groups.undo and groups.changes.
 func Register(s *rpc.Server) {
-	s.Register("teams.change", rpc.Method{Handler: change})
-	s.Register("teams.undo", rpc.Method{Handler: undo})
-	s.Register("teams.changes", rpc.Method{Read: true, Handler: changes})
+	s.Register("groups.change", rpc.Method{Handler: change})
+	s.Register("groups.undo", rpc.Method{Handler: undo})
+	s.Register("groups.changes", rpc.Method{Read: true, Handler: changes})
 }
 
 // workspaceOf is the workspace p names: not_found for none, refused not_self for an agent of another.
@@ -39,7 +39,7 @@ func workspaceOf(q db.Q, c *rpc.Conn, p map[string]any) (int64, error) {
 			return 0, err
 		}
 		if mine != id {
-			return 0, rpc.Refused("an agent changes and reads only its own workspace's teams", "not_self", "")
+			return 0, rpc.Refused("an agent changes and reads only its own workspace's groups", "not_self", "")
 		}
 	}
 	return id, nil
@@ -48,7 +48,7 @@ func workspaceOf(q db.Q, c *rpc.Conn, p map[string]any) (int64, error) {
 // changing is workspaceOf for a change: the owner's, or an agent's of that workspace.
 func changing(q db.Q, c *rpc.Conn, p map[string]any) (int64, error) {
 	if c.Caller.Kind != "agent" && c.Caller.Role != "owner" {
-		return 0, rpc.Refused("the owner and the workspace's agents change its teams", "role", "")
+		return 0, rpc.Refused("the owner and the workspace's agents change its groups", "role", "")
 	}
 	return workspaceOf(q, c, p)
 }
@@ -80,7 +80,7 @@ func undo(c *rpc.Conn, p map[string]any) (any, error) {
 		}
 		made, err := team.UndoGroups(tx, ws, id, c.Caller.Actor(), rpc.Said(p), time.Now().Unix())
 		if errors.Is(err, sql.ErrNoRows) {
-			return nil, rpc.NotFoundError(fmt.Sprintf("no change %d of this workspace's teams", id))
+			return nil, rpc.NotFoundError(fmt.Sprintf("no change %d of this workspace's groups", id))
 		}
 		return answer(made, err)
 	})
@@ -95,12 +95,12 @@ func answer(made team.GroupChange, err error) (map[string]any, error) {
 	}
 	out := map[string]any{"change": orNull(made.ID), "said": made.What}
 	if made.Made != 0 {
-		out["team"] = made.Made
+		out["group"] = made.Made
 	}
 	return out, nil
 }
 
-// opOf reads a contract TeamOp, its agents' words as the workspace's agents call each other.
+// opOf reads a contract GroupOp, its agents' words as the workspace's agents call each other.
 func opOf(q db.Q, ws int64, raw any) (team.GroupOp, error) {
 	bad := func(why string) (team.GroupOp, error) {
 		return team.GroupOp{}, rpc.BadRequestError(why, "op", rpc.InvalidParams)
@@ -135,10 +135,10 @@ func opOf(q db.Q, ws int64, raw any) (team.GroupOp, error) {
 		if op.Agent, err = agentOf(m["agent"]); err != nil {
 			return op, err
 		}
-		// null is no team, and is said: a move that names none is a mistake, not a way out of a team
-		to, named := m["team"]
+		// null is no group, and is said: a move that names none is a mistake, not a way out of a group
+		to, named := m["group"]
 		if !named {
-			return bad("a move names its team, null for none")
+			return bad("a move names its group, null for none")
 		}
 		if to == nil {
 			return op, nil
@@ -146,17 +146,17 @@ func opOf(q db.Q, ws int64, raw any) (team.GroupOp, error) {
 		fallthrough
 	case "rename", "remove":
 		var ok bool
-		if op.Team, ok = rpc.AsInt(m["team"]); !ok || op.Team == 0 {
-			return bad("team is a team's id, as workspaces.list gives it")
+		if op.Group, ok = rpc.AsInt(m["group"]); !ok || op.Group == 0 {
+			return bad("group is a group's id, as workspaces.list gives it")
 		}
 	case "reorder":
-		list, _ := m["teams"].([]any)
+		list, _ := m["groups"].([]any)
 		for _, v := range list {
 			id, ok := rpc.AsInt(v)
 			if !ok {
-				return bad("teams are the teams' ids in their new order")
+				return bad("groups are the groups' ids in their new order")
 			}
-			op.Teams = append(op.Teams, id)
+			op.Groups = append(op.Groups, id)
 		}
 	default:
 		return bad("op is make, move, rename, remove or reorder")

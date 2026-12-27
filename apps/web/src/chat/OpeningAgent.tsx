@@ -64,9 +64,9 @@ export function OpeningAgent({ agent, template }: { agent: string; template: Tem
   const nameOf = useNameOf();
   const now = useNow();
   const ws = d.agents.find((a) => a.key === agent)?.workspace;
-  const teams = useRead('workspaces.list', {}).data?.workspaces.find((w) => w.key === ws)?.teams;
-  const teamId = useRead('agents.list', {}).data?.agents.find((a) => a.key === agent)?.team;
-  const team = teams?.find((t) => t.id === teamId)?.name;
+  const groups = useRead('workspaces.list', {}).data?.workspaces.find((w) => w.key === ws)?.groups;
+  const groupId = useRead('agents.list', {}).data?.agents.find((a) => a.key === agent)?.group;
+  const group = groups?.find((t) => t.id === groupId)?.name;
   const read = useRead('schedules.list', { agent });
   const schedules = read.data?.schedules ?? [];
   const nextOf = (id: string) => {
@@ -78,7 +78,7 @@ export function OpeningAgent({ agent, template }: { agent: string; template: Tem
   return (
     <>
       <h2 className="text-lg font-medium text-fg">{nameOf(agent)}</h2>
-      <p className="-mt-2 text-sm text-muted">{team ? `${template.title} on the ${team} team` : template.title}</p>
+      <p className="-mt-2 text-sm text-muted">{group ? `${template.title} in the ${group} group` : template.title}</p>
       <div className="w-full max-w-lg border-b border-border text-left text-sm">
         <Row label="Does">{template.does}</Row>
         <Row label="Works from">{WORK_FROM[template.work_from]}</Row>

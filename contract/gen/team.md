@@ -34,9 +34,9 @@ A method marked write takes a required `request_id`. Framing, roles, errors and 
 | `proposal.decide` | owner | yes | `proposal`, `decision`, `note?`, `images?`, `subject?`, `worktrees?`, `grant?`, `hang_place?`, `request_id` | `Accepted` | `refused`, `not_found`, `bad_request` | proposal_changed, settled | decided: decide |
 | `proposal.apply_now` | owner | yes | `proposal`, `request_id` | `Accepted` | `refused`, `not_found` | settled | decided: apply now |
 | `proposal.stop` | owner | yes | `proposal`, `request_id` | `Accepted` | `refused`, `not_found` | settled | decided: stop |
-| `teams.change` | agent | yes | `workspace`, `op`, `said?`, `request_id` | `{change, said, team}` | `bad_request`, `not_found`, `refused` |  | authored: change the teams |
-| `teams.undo` | agent | yes | `workspace`, `change`, `said?`, `request_id` | `{change, said}` | `bad_request`, `not_found`, `refused` |  | decided: undo a team change |
-| `teams.changes` | agent |  | `workspace`, `limit?` | `{changes}` | `not_found`, `refused` |  | `team-changes` by workspace, fed by workspaces |
+| `groups.change` | agent | yes | `workspace`, `op`, `said?`, `request_id` | `{change, said, group}` | `bad_request`, `not_found`, `refused` |  | authored: change the groups |
+| `groups.undo` | agent | yes | `workspace`, `change`, `said?`, `request_id` | `{change, said}` | `bad_request`, `not_found`, `refused` |  | decided: undo a group change |
+| `groups.changes` | agent |  | `workspace`, `limit?` | `{changes}` | `not_found`, `refused` |  | `group-changes` by workspace, fed by workspaces |
 | `team.templates` | agent |  | none | `{tags, teams, jobs}` |  |  | `team-templates`, snapshot |
 | `team.suggest` | agent |  | `workspace` | `{template, why, facts}` | `not_found` |  | not cached |
 
@@ -156,17 +156,17 @@ Apply a waiting proposal now: for an applying proposal, interrupt the turn of ea
 
 The founder stops the running command of an approved run proposal: its window is closed and the run ends stopped; the proposing agent is told. Refused (gate role) for anyone else, and (gate state) when the proposal is not kind run, its command is not running, or its window is no longer the command's.
 
-### `teams.change`
+### `groups.change`
 
-Change a workspace's teams by one op: make, move, rename, remove or reorder. It applies at once. The owner's, or any agent's of that workspace: an agent of another is refused, gate not_self, and another person, gate role. Refused, gate state, for a name another team has, an agent of another workspace, a seat, a team that is gone, and an order that does not name each team once. No agent is restarted or told.
+Change a workspace's groups by one op: make, move, rename, remove or reorder. It applies at once. The owner's, or any agent's of that workspace: an agent of another is refused, gate not_self, and another person, gate role. Refused, gate state, for a name another group has, an agent of another workspace, a seat, a group that is gone, and an order that does not name each group once. No agent is restarted or told.
 
-### `teams.undo`
+### `groups.undo`
 
-Take back one change to a workspace's teams, if what it changed still stands as it left it. The undo is a change of its own. Refused, gate state, for a change already undone or one a later change built on (an agent it moved has moved since). Callers as teams.change.
+Take back one change to a workspace's groups, if what it changed still stands as it left it. The undo is a change of its own. Refused, gate state, for a change already undone or one a later change built on (an agent it moved has moved since). Callers as groups.change.
 
-### `teams.changes`
+### `groups.changes`
 
-The changes to a workspace's teams, newest first. An agent reads only its own workspace's (refused, gate not_self).
+The changes to a workspace's groups, newest first. An agent reads only its own workspace's (refused, gate not_self).
 
 ### `team.templates`
 

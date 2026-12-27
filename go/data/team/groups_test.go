@@ -30,8 +30,8 @@ func newGroupRig(t *testing.T) groupRig {
 
 func (r groupRig) key(name string) string { return teamtest.Key(r.t, r.home, "gp/"+name) }
 
-// teams is gp as "Core[a b] App[c]", each team with its agents.
-func (r groupRig) teams() string {
+// groups is gp as "Core[a b] App[c]", each group with its agents.
+func (r groupRig) groups() string {
 	r.t.Helper()
 	groups, err := team.Groups(r.db, r.ws)
 	if err != nil {
@@ -40,7 +40,7 @@ func (r groupRig) teams() string {
 	var out []string
 	for _, g := range groups {
 		var in sql.NullString
-		if err := r.db.QueryRow("SELECT group_concat(name, ' ') FROM (SELECT name FROM agents WHERE team = ? ORDER BY name)", g.ID).Scan(&in); err != nil {
+		if err := r.db.QueryRow("SELECT group_concat(name, ' ') FROM (SELECT name FROM agents WHERE agent_group = ? ORDER BY name)", g.ID).Scan(&in); err != nil {
 			r.t.Fatal(err)
 		}
 		out = append(out, g.Name+"["+in.String+"]")
@@ -56,7 +56,7 @@ func (r groupRig) id(name string) int64 {
 			return g.ID
 		}
 	}
-	r.t.Fatalf("no team %s in %s", name, r.teams())
+	r.t.Fatalf("no group %s in %s", name, r.groups())
 	return 0
 }
 
@@ -82,7 +82,7 @@ func (r groupRig) move(agent, to string) team.GroupChange {
 	r.t.Helper()
 	op := team.GroupOp{Op: "move", Agent: r.key(agent)}
 	if to != "" {
-		op.Team = r.id(to)
+		op.Group = r.id(to)
 	}
 	return r.change(op)
 }
@@ -96,10 +96,10 @@ func (r groupRig) undo(id int64) team.GroupChange {
 	return c
 }
 
-func (r groupRig) want(teams string) {
+func (r groupRig) want(groups string) {
 	r.t.Helper()
-	if got := r.teams(); got != teams {
-		r.t.Fatalf("teams %q, want %q", got, teams)
+	if got := r.groups(); got != groups {
+		r.t.Fatalf("groups %q, want %q", got, groups)
 	}
 }
 
@@ -112,13 +112,13 @@ func (r groupRig) refused(err error, words string) {
 
 func (r groupRig) undoRefused(id int64, words string) {
 	r.t.Helper()
-	was := r.teams()
+	was := r.groups()
 	_, err := team.UndoGroups(r.db, r.ws, id, "p1", "", 2)
 	r.refused(err, words)
 	r.want(was)
 }
 
-func TestTeamsAreMadeMovedRenamedOrderedAndRemoved(t *testing.T) {
+func TestGroupsAreMadeMovedRenamedOrderedAndRemoved(t *testing.T) {
 	r := newGroupRig(t)
 	r.make(" Core ", "a", "b")
 	core := r.id("Core")
@@ -130,13 +130,13 @@ func TestTeamsAreMadeMovedRenamedOrderedAndRemoved(t *testing.T) {
 	if c := r.move("b", "App"); c.ID != 0 {
 		t.Fatalf("a move that changes nothing is no change: %+v", c)
 	}
-	r.change(team.GroupOp{Op: "rename", Team: core, Name: "core"})
+	r.change(team.GroupOp{Op: "rename", Group: core, Name: "core"})
 	if r.id("core") != core {
-		t.Fatal("a rename gave the team another id")
+		t.Fatal("a rename gave the group another id")
 	}
-	r.change(team.GroupOp{Op: "reorder", Teams: []int64{r.id("App"), core}})
+	r.change(team.GroupOp{Op: "reorder", Groups: []int64{r.id("App"), core}})
 	r.want("App[b c] core[a]")
-	if c := r.change(team.GroupOp{Op: "remove", Team: r.id("App")}); c.What != "removed App (b, c)" {
+	if c := r.change(team.GroupOp{Op: "remove", Group: r.id("App")}); c.What != "removed App (b, c)" {
 		t.Fatalf("the removal: %+v", c)
 	}
 	r.want("core[a]")
@@ -148,15 +148,15 @@ func TestTeamsAreMadeMovedRenamedOrderedAndRemoved(t *testing.T) {
 		words string
 	}{
 		{team.GroupOp{Op: "make", Name: "CORE", Agents: []string{r.key("c")}}, "already"},
-		{team.GroupOp{Op: "make", Name: "None", Agents: []string{r.key("c")}}, "no team"},
+		{team.GroupOp{Op: "make", Name: "None", Agents: []string{r.key("c")}}, "no group"},
 		{team.GroupOp{Op: "make", Name: "  ", Agents: []string{r.key("c")}}, "1 to 32"},
 		{team.GroupOp{Op: "make", Name: strings.Repeat("x", 33), Agents: []string{r.key("c")}}, "1 to 32"},
 		{team.GroupOp{Op: "make", Name: "Empty"}, "first agent"},
 		{team.GroupOp{Op: "make", Name: "Far", Agents: []string{teamtest.Key(t, r.home, "other/x")}}, "x is no agent of this workspace"},
-		{team.GroupOp{Op: "rename", Team: core, Name: "next"}, "already"},
-		{team.GroupOp{Op: "move", Agent: r.key("a"), Team: 999}, "no team 999"},
-		{team.GroupOp{Op: "reorder", Teams: []int64{core}}, "each team"},
-		{team.GroupOp{Op: "reorder", Teams: []int64{core, core}}, "each team"},
+		{team.GroupOp{Op: "rename", Group: core, Name: "next"}, "already"},
+		{team.GroupOp{Op: "move", Agent: r.key("a"), Group: 999}, "no group 999"},
+		{team.GroupOp{Op: "reorder", Groups: []int64{core}}, "each group"},
+		{team.GroupOp{Op: "reorder", Groups: []int64{core, core}}, "each group"},
 	} {
 		_, err := team.ChangeGroups(r.db, r.ws, c.op, "p1", "", 1)
 		r.refused(err, c.words)
@@ -164,7 +164,7 @@ func TestTeamsAreMadeMovedRenamedOrderedAndRemoved(t *testing.T) {
 	r.want("core[a] Next[b]")
 }
 
-func TestATeamGoesWithItsLastAgentWhetherMovedOrRetired(t *testing.T) {
+func TestAGroupGoesWithItsLastAgentWhetherMovedOrRetired(t *testing.T) {
 	r := newGroupRig(t)
 	r.make("Core", "a", "b")
 	core := r.id("Core")
@@ -175,7 +175,7 @@ func TestATeamGoesWithItsLastAgentWhetherMovedOrRetired(t *testing.T) {
 	r.want("Core[a b c]")
 	r.make("App", "c")
 	if r.id("App") <= core+1 {
-		t.Fatal("a new team took the id of one that is gone")
+		t.Fatal("a new group took the id of one that is gone")
 	}
 	roster := team.NewRosterOn(r.db, r.home)
 	if err := roster.Remove(r.key("a")); err != nil {
@@ -188,7 +188,7 @@ func TestATeamGoesWithItsLastAgentWhetherMovedOrRetired(t *testing.T) {
 	r.want("Core[b]")
 }
 
-func TestAWorkspacesTeamsAndTheirHistoryGoWithIt(t *testing.T) {
+func TestAWorkspacesGroupsAndTheirHistoryGoWithIt(t *testing.T) {
 	r := newGroupRig(t)
 	r.make("Core", "a")
 	if err := team.ClearWorkspace(r.db, r.ws); err != nil {
@@ -210,7 +210,7 @@ func TestASeatGoesWithItsAgentAndIsNeverMovedItself(t *testing.T) {
 	_, err = team.ChangeGroups(r.db, r.ws, team.GroupOp{Op: "move", Agent: seat}, "p1", "", 1)
 	r.refused(err, "a-2 goes with a")
 	r.want("Core[a]")
-	r.move("a", "") // the seat does not keep the team up
+	r.move("a", "") // the seat does not keep the group up
 	r.want("")
 }
 
@@ -220,15 +220,15 @@ func TestAnUndoPutsBackWhatAChangeDid(t *testing.T) {
 	r.make("App", "c")
 	core, app := r.id("Core"), r.id("App")
 	for _, op := range []team.GroupOp{
-		{Op: "move", Agent: r.key("a"), Team: app},
-		{Op: "move", Agent: r.key("c"), Team: core}, // App goes with it
-		{Op: "rename", Team: core, Name: "Server"},
-		{Op: "remove", Team: core},
-		{Op: "reorder", Teams: []int64{app, core}},
+		{Op: "move", Agent: r.key("a"), Group: app},
+		{Op: "move", Agent: r.key("c"), Group: core}, // App goes with it
+		{Op: "rename", Group: core, Name: "Server"},
+		{Op: "remove", Group: core},
+		{Op: "reorder", Groups: []int64{app, core}},
 		{Op: "make", Name: "Two", Agents: []string{r.key("a"), r.key("c")}},
 	} {
 		c := r.change(op)
-		if r.teams() == "Core[a b] App[c]" {
+		if r.groups() == "Core[a b] App[c]" {
 			t.Fatalf("%s changed nothing", op.Op)
 		}
 		u := r.undo(c.ID)
@@ -256,19 +256,19 @@ func TestAnUndoIsRefusedWhenALaterChangeBuiltOnIt(t *testing.T) {
 	r.undoRefused(made.ID, "another agent joined Core")
 	r.move("b", "")
 	r.undoRefused(moved.ID, "b was moved")
-	renamed := r.change(team.GroupOp{Op: "rename", Team: r.id("Core"), Name: "Server"})
+	renamed := r.change(team.GroupOp{Op: "rename", Group: r.id("Core"), Name: "Server"})
 	r.undoRefused(made.ID, "renamed")
 	r.make("Core", "c")
-	r.undoRefused(renamed.ID, "another team Core")
+	r.undoRefused(renamed.ID, "another group Core")
 
-	ordered := r.change(team.GroupOp{Op: "reorder", Teams: []int64{r.id("Core"), r.id("Server")}})
-	r.change(team.GroupOp{Op: "rename", Team: r.id("Core"), Name: "App"})
+	ordered := r.change(team.GroupOp{Op: "reorder", Groups: []int64{r.id("Core"), r.id("Server")}})
+	r.change(team.GroupOp{Op: "rename", Group: r.id("Core"), Name: "App"})
 	r.undo(ordered.ID) // a rename since does not build on the order
 	r.want("Server[a] App[c]")
 
-	removed := r.change(team.GroupOp{Op: "remove", Team: r.id("Server")})
+	removed := r.change(team.GroupOp{Op: "remove", Group: r.id("Server")})
 	r.make("server", "b")
-	r.undoRefused(removed.ID, "another team server")
+	r.undoRefused(removed.ID, "another group server")
 	out := r.move("c", "server") // App goes
 	back := r.move("c", "")
 	r.undoRefused(out.ID, "c was moved")
@@ -277,7 +277,7 @@ func TestAnUndoIsRefusedWhenALaterChangeBuiltOnIt(t *testing.T) {
 	r.want("App[c] server[b]")
 }
 
-func TestAnUndoThatEmptiesATeamSaysSo(t *testing.T) {
+func TestAnUndoThatEmptiesAGroupSaysSo(t *testing.T) {
 	r := newGroupRig(t)
 	r.make("Core", "a", "b")
 	r.make("App", "c")
@@ -292,7 +292,7 @@ func TestAnUndoThatEmptiesATeamSaysSo(t *testing.T) {
 func TestAnUndoLeavesOutAnAgentRetiredSince(t *testing.T) {
 	r := newGroupRig(t)
 	r.make("Core", "a", "b")
-	removed := r.change(team.GroupOp{Op: "remove", Team: r.id("Core")})
+	removed := r.change(team.GroupOp{Op: "remove", Group: r.id("Core")})
 	moved := r.make("App", "c")
 	roster := team.NewRosterOn(r.db, r.home)
 	if err := roster.Remove(r.key("a")); err != nil {
@@ -300,7 +300,7 @@ func TestAnUndoLeavesOutAnAgentRetiredSince(t *testing.T) {
 	}
 	r.undo(removed.ID)
 	r.want("Core[b] App[c]")
-	again := r.change(team.GroupOp{Op: "remove", Team: r.id("Core")})
+	again := r.change(team.GroupOp{Op: "remove", Group: r.id("Core")})
 	for _, a := range []string{"b", "c"} {
 		if err := roster.Remove(r.key(a)); err != nil {
 			t.Fatal(err)

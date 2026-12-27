@@ -126,12 +126,12 @@
   "hl propose withdraw": "proposal.withdraw",
   "hl propose list": "proposal.list",
   "hl team": "team.get",
-  "hl team new": "teams.change",
-  "hl team move": "teams.change",
-  "hl team rename": "teams.change",
-  "hl team remove": "teams.change",
-  "hl team undo": "teams.undo",
-  "hl team history": "teams.changes",
+  "hl group new": "groups.change",
+  "hl group move": "groups.change",
+  "hl group rename": "groups.change",
+  "hl group remove": "groups.change",
+  "hl group undo": "groups.undo",
+  "hl group history": "groups.changes",
   "hl team templates": "team.templates",
   "hl ps": "agents.list",
   "hl account list": "accounts.list",
@@ -3475,7 +3475,7 @@
       "items": {
        "type": "string"
       },
-      "description": "The sections the list shows folded: a workspace's by its key (Workspace.key), a team's as `team:` and its id (WorkspaceTeam.id). None twice."
+      "description": "The sections the list shows folded: a workspace's by its key (Workspace.key), a group's as `group:` and its id (WorkspaceGroup.id). None twice."
      },
      "workspace_order": {
       "type": "array",
@@ -3560,7 +3560,7 @@
       "items": {
        "type": "string"
       },
-      "description": "The sections the list shows folded: a workspace's by its key (Workspace.key), a team's as `team:` and its id (WorkspaceTeam.id). None twice."
+      "description": "The sections the list shows folded: a workspace's by its key (Workspace.key), a group's as `group:` and its id (WorkspaceGroup.id). None twice."
      },
      "workspace_order": {
       "type": "array",

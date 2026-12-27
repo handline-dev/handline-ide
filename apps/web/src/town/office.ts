@@ -55,10 +55,10 @@ const sigOf = ({ house, dark, density, layout, arranged, art }: Input) =>
     arranged ? JSON.stringify(arranged.layout) : '-',
     Object.keys(art ?? {}).join(','),
     house.turn,
-    (house.teams ?? []).map((t) => `${t.id}:${t.name}`).join(','),
+    (house.groups ?? []).map((t) => `${t.id}:${t.name}`).join(','),
     ...house.people.map(
       (p) =>
-        `${p.key}:${p.tag ?? p.name}:${p.teamId ?? ''}:${lookKey(lookOf(p))}:${p.activity}:${p.queue}:${p.cached}:${!!p.unread}:${!!p.pages?.length}:${(p.helpers ?? []).map((h) => `${h.key}:${h.name}:${!!h.unread}`).join('+')}`,
+        `${p.key}:${p.tag ?? p.name}:${p.groupId ?? ''}:${lookKey(lookOf(p))}:${p.activity}:${p.queue}:${p.cached}:${!!p.unread}:${!!p.pages?.length}:${(p.helpers ?? []).map((h) => `${h.key}:${h.name}:${!!h.unread}`).join('+')}`,
     ),
     ...(house.visitors ?? []).map((v) => `visit:${v.key}:${v.name}:${lookKey(lookOf(v))}:${v.visit?.tag}:${v.visit?.more}`),
     ...(house.others ?? []).map((o) => `other:${o.key}:${o.name}:${lookKey(lookOf(o))}`),

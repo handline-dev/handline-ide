@@ -1,6 +1,6 @@
 // An office's changes as its history and an agent's bubble say them (History.tsx, Told.tsx): what each did in words, and whether it
-// still stands or who took it back; in the history, with the changes to its workspace's teams.
-import { OFFICE_CATALOG, type OfficeChange, type TeamChange } from '@handline/client';
+// still stands or who took it back; in the history, with the changes to its workspace's groups.
+import { OFFICE_CATALOG, type OfficeChange, type GroupChange } from '@handline/client';
 import { labelOf } from '#src/town/arrange.ts';
 import { titleOf } from '#src/town/pins.ts';
 
@@ -69,14 +69,14 @@ export function rowsOf<C extends Undoable>(all: readonly C[]): Row<C>[] {
     });
 }
 
-/** A row of the history, of the office's changes or of its workspace's teams' (`of`), with what it did. */
-export type Entry = { of: 'office' | 'teams'; row: Row<Undoable>; what: string };
+/** A row of the history, of the office's changes or of its workspace's groups' (`of`), with what it did. */
+export type Entry = { of: 'office' | 'groups'; row: Row<Undoable>; what: string };
 
-/** The office's changes and its workspace's teams' as one history, newest first. */
-export function historyOf(office: readonly OfficeChange[], teams: readonly TeamChange[]): Entry[] {
+/** The office's changes and its workspace's groups' as one history, newest first. */
+export function historyOf(office: readonly OfficeChange[], groups: readonly GroupChange[]): Entry[] {
   const entries: Entry[] = [
     ...rowsOf(office).map((row) => ({ of: 'office' as const, row, what: whatOf(row.change, office) })),
-    ...rowsOf(teams).map((row) => ({ of: 'teams' as const, row, what: row.change.what })),
+    ...rowsOf(groups).map((row) => ({ of: 'groups' as const, row, what: row.change.what })),
   ];
   return entries.sort((a, b) => Date.parse(b.row.change.at) - Date.parse(a.row.change.at));
 }

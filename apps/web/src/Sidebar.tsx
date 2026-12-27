@@ -31,7 +31,7 @@ import { useFirstRunOpen } from '#src/onboarding/data/firstRun.ts';
 import { useOnboardingOpen } from '#src/onboarding/data/progress.ts';
 import { useTourStartOnce } from '#src/ui/marksTour.ts';
 import { AgentRows, type Pick } from '#src/sidebar/AgentRows.tsx';
-import { NoTeamDrop, TeamRows } from '#src/sidebar/Teams.tsx';
+import { NoGroupDrop, GroupRows } from '#src/sidebar/Groups.tsx';
 import { WorkspaceMark } from '#src/workspace/WorkspaceMark.tsx';
 import { seekInTown } from '#src/town/mode.tsx';
 import { failedMove, MoveFailedLine, MoveFailedMark, MovingBar, MovingWord } from '#src/workspace/MoveStatus.tsx';
@@ -154,9 +154,9 @@ function Agents({ pick, onNew, joined }: { pick: Pick; onNew: (ws: Workspace) =>
                   workspace && !joined
                     ? (h) => (
                         <WorkspaceContextMenu ws={workspace.key} onNew={() => onNew(workspace)}>
-                          <NoTeamDrop ws={workspace} agents={agents} onMove={reorder}>
+                          <NoGroupDrop ws={workspace} agents={agents} onMove={reorder}>
                             {h}
-                          </NoTeamDrop>
+                          </NoGroupDrop>
                         </WorkspaceContextMenu>
                       )
                     : undefined
@@ -192,7 +192,7 @@ function Agents({ pick, onNew, joined }: { pick: Pick; onNew: (ws: Workspace) =>
                 )}
                 {i === 0 && list.isError && <LoadFailed what="Agents" retry={list.refetch} busy={list.isFetching} className="px-2" />}
                 {workspace && !joined ? (
-                  <TeamRows
+                  <GroupRows
                     ws={workspace}
                     agents={filter ? agents.filter((a) => matchesFilter(a, filter)) : agents}
                     pick={pick}

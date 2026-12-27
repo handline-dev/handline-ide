@@ -8,11 +8,11 @@ import { usePrefs } from '#src/read.ts';
 import { qk } from '#src/reads.ts';
 import { useWrite } from '#src/write.ts';
 
-/** A team's entry in the person's folded sections (NavPrefs.folded), beside the workspaces' keys. */
-export const teamFold = (team: number): string => `team:${team}`;
+/** A group's entry in the person's folded sections (NavPrefs.folded), beside the workspaces' keys. */
+export const groupFold = (group: number): string => `group:${group}`;
 
-/** Whether an entry of NavPrefs.folded is a team's. */
-export const isTeamFold = (key: string): boolean => key.startsWith('team:');
+/** Whether an entry of NavPrefs.folded is a group's. */
+export const isGroupFold = (key: string): boolean => key.startsWith('group:');
 
 /** The nav prefs, the defaults until they load; nothing is sent before then, since a key is replaced whole. */
 export function useNav(): {
@@ -22,7 +22,7 @@ export function useNav(): {
   togglePin: (agent: string) => void;
   addPin: (agent: string) => void;
   movePin: (agent: string, index: number) => void;
-  /** Folds or opens a section: a workspace's key, or a team's `teamFold`. */
+  /** Folds or opens a section: a workspace's key, or a group's `groupFold`. */
   toggleFold: (section: string) => void;
 } {
   const prefs = usePrefs();

@@ -490,7 +490,7 @@ func TestAHireLandsInTheTeamItNamesMadeWhenThereIsNone(t *testing.T) {
 	hire := func(rid, name, in string) {
 		t.Helper()
 		// no repo named: a hire works in its workspace's folder
-		m := r.callAs("alice", "proposal.propose", fmt.Sprintf(`{"kind":"add","args":{"name":%q,"team":%q},"why":"w","request_id":%q}`, name, in, rid))
+		m := r.callAs("alice", "proposal.propose", fmt.Sprintf(`{"kind":"add","args":{"name":%q,"group":%q},"why":"w","request_id":%q}`, name, in, rid))
 		res, _ := m["result"].(map[string]any)
 		n, ok := res["proposal"].(float64)
 		if !ok {
@@ -507,14 +507,14 @@ func TestAHireLandsInTheTeamItNamesMadeWhenThereIsNone(t *testing.T) {
 	}
 	teamOf := func(name string) (in string) {
 		t.Helper()
-		if err := r.e.DB.QueryRow(`SELECT COALESCE(t.name, '') FROM agents a JOIN workspaces w ON w.id = a.workspace LEFT JOIN teams t ON t.id = a.team
+		if err := r.e.DB.QueryRow(`SELECT COALESCE(t.name, '') FROM agents a JOIN workspaces w ON w.id = a.workspace LEFT JOIN agent_groups t ON t.id = a.agent_group
 			WHERE w.name || '/' || a.name = ?`, name).Scan(&in); err != nil {
 			t.Fatal(err)
 		}
 		return in
 	}
 	made := r.callAs("alice", "proposal.propose", `{"kind":"bundle","args":{"changes":[{"kind":"team","name":"zed","members":["sea"],"repo":"`+repo+`"},`+
-		`{"kind":"add","name":"zed/air","team":"Server"},{"kind":"context","name":"zed/air","sets":{"role":"r"}}]},"why":"w","request_id":"z1"}`)
+		`{"kind":"add","name":"zed/air","group":"Server"},{"kind":"context","name":"zed/air","sets":{"role":"r"}}]},"why":"w","request_id":"z1"}`)
 	if res, _ := made["result"].(map[string]any); res["accepted"] != true {
 		t.Fatalf("a hire into a workspace its bundle makes: %v", made)
 	}
@@ -524,14 +524,14 @@ func TestAHireLandsInTheTeamItNamesMadeWhenThereIsNone(t *testing.T) {
 		t.Fatalf("sea in %q, air in %q, the lead in %q", a, b, lead)
 	}
 	var teams, changes int
-	if err := r.e.DB.QueryRow("SELECT (SELECT COUNT(*) FROM teams), (SELECT COUNT(*) FROM team_changes WHERE by = ?)", r.who("alice")).Scan(&teams, &changes); err != nil || teams != 1 || changes != 2 {
+	if err := r.e.DB.QueryRow("SELECT (SELECT COUNT(*) FROM agent_groups), (SELECT COUNT(*) FROM agent_group_changes WHERE by = ?)", r.who("alice")).Scan(&teams, &changes); err != nil || teams != 1 || changes != 2 {
 		t.Fatalf("%d teams, %d changes of the proposer's, %v", teams, changes, err)
 	}
 	for want, params := range map[string]string{
-		"1 to 32 letters":             `"kind":"add","args":{"name":"eng/fox","team":"` + strings.Repeat("x", 33) + `"}`,
-		"the word for no team":        `"kind":"add","args":{"name":"eng/fox","team":"None"}`,
-		"only a new agent names its":  `"kind":"rename","args":{"name":"bob","to":"rob","team":"Server"}`,
-		"a new agent is named as wor": `"kind":"add","args":{"name":"fox","team":"eng"}`,
+		"1 to 32 letters":             `"kind":"add","args":{"name":"eng/fox","group":"` + strings.Repeat("x", 33) + `"}`,
+		"the word for no group":        `"kind":"add","args":{"name":"eng/fox","group":"None"}`,
+		"only a new agent names its":  `"kind":"rename","args":{"name":"bob","to":"rob","group":"Server"}`,
+		"a new agent is named as wor": `"kind":"add","args":{"name":"fox","group":"eng"}`,
 	} {
 		refusedWith(t, r.callAs("alice", "proposal.propose", fmt.Sprintf(`{%s,"why":"w","request_id":%q}`, params, want)), want)
 	}

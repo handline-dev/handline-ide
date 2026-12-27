@@ -256,7 +256,7 @@ func changeLines(it flat) []string {
 		return rulesfold.ReviewLines(it.text("set.compaction"))
 	case "add":
 		line := "register " + addr.Ref(agent)
-		for _, k := range []string{"team", "repo", "model", "effort", "vendor"} {
+		for _, k := range []string{"group", "repo", "model", "effort", "vendor"} {
 			if it.truthy(k) {
 				line += ", " + k + " " + it.text(k)
 			}
@@ -404,7 +404,7 @@ func (f flat) steps() []flat {
 // subject is a digest of the fields that change what applying the proposal does: what proposal.decide checks back.
 func (f flat) subject() string {
 	fields := map[string]any{}
-	for _, k := range []string{"kind", "agent", "to", "team", "repo", "model", "effort", "vendor",
+	for _, k := range []string{"kind", "agent", "to", "group", "repo", "model", "effort", "vendor",
 		"response", "relation", "requested_by", "why", "members"} {
 		fields[k] = f.get(k)
 	}

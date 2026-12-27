@@ -10,7 +10,7 @@ import { dragChip } from '#src/ui/dnd.tsx';
 import { useDropTarget } from '#src/ui/dropTarget.tsx';
 
 /** The agent row being dragged, the list it came from and its workspace (`scope`): a drop reorders within that list, or moves it to
- *  another team of the same workspace. */
+ *  another group of the same workspace. */
 export const drag: { current: { name: string; group: string; scope?: string } | null } = { current: null };
 
 let dragging: string | null = null;
@@ -33,7 +33,7 @@ export function endDrag() {
   setDragging(null);
 }
 
-/** The workspace a row is dragged in now, or null: only that workspace offers a new team. */
+/** The workspace a row is dragged in now, or null: only that workspace offers a new group. */
 export const useDragging = () =>
   useSyncExternalStore(
     (f) => {

@@ -119,14 +119,14 @@ func (e *Env) doAdd(p step) (bool, string, error) {
 	}
 	repo := p.str("repo")
 	p.later(func() string { return registerRepo(repo) })
-	teamWord := ""
-	if t := p.str("team"); t != "" {
-		if err := joinTeam(p, name, t); err != nil {
+	groupWord := ""
+	if t := p.str("group"); t != "" {
+		if err := joinGroup(p, name, t); err != nil {
 			return false, "", err
 		}
-		teamWord = ", in team " + t
+		groupWord = ", in group " + t
 	}
-	return true, fmt.Sprintf("%s is an agent%s.", name, teamWord), nil
+	return true, fmt.Sprintf("%s is an agent%s.", name, groupWord), nil
 }
 
 // addFolder adds folder to workspace ws (its name) when it is not one of its folders yet, as the app's Add folder does, so an agent can
@@ -146,8 +146,8 @@ func (e *Env) addFolder(p step, ws, folder string) error {
 	return e.rosterIn(p).AddFolder(actor.Key(actor.Workspace, id), kept)
 }
 
-// joinTeam puts the agent just registered as name in team t of its workspace, as a change of the proposer's.
-func joinTeam(p step, name, t string) error {
+// joinGroup puts the agent just registered as name in group t of its workspace, as a change of the proposer's.
+func joinGroup(p step, name, t string) error {
 	key, err := paths.AgentKeyIn(p.tx, name)
 	if err != nil {
 		return err

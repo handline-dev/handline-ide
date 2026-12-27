@@ -297,10 +297,10 @@ describe('in an office of teams in rooms, laid out wide', () => {
   const office = (at: (key: string) => Activity, gone: string[] = []): Stage & { floor: Floor } => {
     const people = keys
       .filter((k) => !gone.includes(k))
-      .map((k) => ({ ...person(k, at(k)), ...(TEAM_OF[keys.indexOf(k)] ? { teamId: TEAM_OF[keys.indexOf(k)] } : {}) }));
+      .map((k) => ({ ...person(k, at(k)), ...(TEAM_OF[keys.indexOf(k)] ? { groupId: TEAM_OF[keys.indexOf(k)] } : {}) }));
     people[2].helpers = ['t1', 't2'].map((k) => person(k, 'working'));
-    const teams = [1, 2, 3].map((id) => ({ id, name: `Team ${id}` }));
-    const room = withHelpers(fittedRoom({ house: { ...house(people), teams }, density: 'wide' }));
+    const groups = [1, 2, 3].map((id) => ({ id, name: `Team ${id}` }));
+    const room = withHelpers(fittedRoom({ house: { ...house(people), groups }, density: 'wide' }));
     const floor = { ...squaresOf({ w: room.w, d: room.d, solid: footprints(room.blocks), tile: SQUARE }), walls: wallsIn(room.blocks) };
     return { seats: seatsOf(room, floor), desks: desksOf(room, floor), door: doorOf(room), floor, people: room.people, layout: 'teams' };
   };

@@ -69,7 +69,7 @@ func TestHrProposesThroughTheDaemonAndTakesOneBack(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, args := range [][]string{
-		{"propose", "add", "c.three", "--why", "w", "--repo", "/r", "--effort", "huge", "--team", "Server"}, // the daemon checks the effort
+		{"propose", "add", "c.three", "--why", "w", "--repo", "/r", "--effort", "huge", "--group", "Server"}, // the daemon checks the effort
 		{"propose", "retire", "c.three", "--why", "w"},
 		{"propose", "context", "b.two", "--role-file", file, "--why", "w"},
 		{"propose", "withdraw", "a"},
@@ -79,7 +79,7 @@ func TestHrProposesThroughTheDaemonAndTakesOneBack(t *testing.T) {
 		}
 	}
 	want := []string{
-		`proposal.propose {"args":{"effort":"huge","name":"c.three","repo":"/r","team":"Server"},"kind":"add","why":"w"}`,
+		`proposal.propose {"args":{"effort":"huge","group":"Server","name":"c.three","repo":"/r"},"kind":"add","why":"w"}`,
 		`proposal.propose {"args":{"name":"c.three"},"kind":"retire","why":"w"}`,
 		`proposal.propose {"args":{"name":"b.two","sets":{"role":"the role"}},"kind":"context","why":"w"}`,
 		`proposal.withdraw {"proposal":10}`,
@@ -194,7 +194,7 @@ func TestRenameAndWorkspaceGoThroughTheDaemon(t *testing.T) {
 		t.Errorf("calls\n got  %v\n want %v", got, want)
 	}
 	for _, args := range [][]string{{"propose", "rename", "a.one", "--why", "w"}, {"propose", "workspace", "zed", "--why", "w"},
-		{"propose", "rename", "a.one", "--to", "a.uno", "--team", "T", "--why", "w"}, {"propose", "team", "zed", "--member", "sea", "--repo", "/r", "--why", "w"}} {
+		{"propose", "rename", "a.one", "--to", "a.uno", "--group", "T", "--why", "w"}, {"propose", "team", "zed", "--member", "sea", "--repo", "/r", "--why", "w"}} {
 		if _, errs, code := r.run(asAgent, args...); code != 2 || !strings.Contains(errs, "arguments not understood") {
 			t.Errorf("%v: %d %q", args, code, errs)
 		}

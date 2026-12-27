@@ -915,9 +915,9 @@
       ],
       "description": "The newest move of the agent that could not run (the chat's move_failed line), for the bar over its message box. Cleared when a move lands or a new session starts. Null for none. May be absent on older daemons."
      },
-     "team": {
+     "group": {
       "type": "integer",
-      "description": "The id of its team in its workspace (Workspace.teams); a seat's is its agent's. Absent when it is in none."
+      "description": "The id of its group in its workspace (Workspace.groups); a seat's is its agent's. Absent when it is in none."
      },
      "template": {
       "oneOf": [

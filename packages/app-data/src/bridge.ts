@@ -161,7 +161,7 @@ const rules: Record<string, Rule> = {
   },
   'workspaces.changed': ({ qc, d }) => {
     reread(qc, { queryKey: qk.resource(d, 'workspaces.list') });
-    reread(qc, { queryKey: qk.resource(d, 'teams.changes') });
+    reread(qc, { queryKey: qk.resource(d, 'groups.changes') });
   },
   // A device that connects or goes has no event of its own: the paired devices are read again with the machines.
   'nodes.changed': ({ qc, d }) => {

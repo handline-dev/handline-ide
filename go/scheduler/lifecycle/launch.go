@@ -1432,7 +1432,7 @@ func (l *Launcher) yourTeam(agent string) string {
 	}
 	lines = append(lines, talk, team.Protocol("scope"), team.Protocol("claims"), team.Protocol("land"), team.Protocol("legacy"), team.Protocol("memory"), team.Protocol("progress"),
 		"`hl team` shows who you may reach and what each is doing now. "+team.Protocol("founder"), team.Protocol("command"),
-		"Teams only group a workspace's agents. Rearrange them (`hl team new|move|rename|remove`) when the person asks or when a new agent "+
+		"Groups only group a workspace's agents. Rearrange them (`hl group new|move|rename|remove`) when the person asks or when a new agent "+
 			"lands, not as your own idea.")
 	return strings.Join(lines, "\n")
 }
