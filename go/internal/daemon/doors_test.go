@@ -84,6 +84,7 @@ func TestAPairOnAnUnservedWiFiAddressOpensItsDoorWhichClosesWhenNothingNamesIt(t
 		t.Fatal("the door closed before the removed device could be told")
 	}
 	pastRemovedDoorWindow(t, d)
+	_ = d.net.relisten() // the revoke's own relisten may have run before the window passed; the next tick is seconds away
 	if !closesSoon(t, d, "::1") {
 		t.Fatal("the door stays open with its last device revoked and no code")
 	}
