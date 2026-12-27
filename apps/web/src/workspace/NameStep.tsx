@@ -35,6 +35,9 @@ export function useTakenNames(own?: string): string[] {
   );
 }
 
+/** A create that failed after the workspace was registered: its lead did not start, and its chat offers the fix (the Connect bar). */
+const isRegistered = (op?: { result?: unknown } | null) => (op?.result as { registered?: boolean } | null)?.registered === true;
+
 /** Watches the create; closes with the workspace once its lead is in the agent list, so its chat can open. A lead that did not start
  *  leaves the workspace made: it opens all the same and a toast says why; a create that made nothing says why under the name. */
 function useCreating(operation: string | null, name: string, onMade: (m: Made) => void) {
@@ -46,12 +49,12 @@ function useCreating(operation: string | null, name: string, onMade: (m: Made) =
   useEffect(() => {
     if (!ended || !listed || !lead || fired.current) return;
     fired.current = true;
-    if (op?.state === 'failed') toast(op.message ?? `${name}'s lead did not start`, { tone: 'warning' });
+    if (op?.state === 'failed' && !isRegistered(op)) toast(op.message ?? `${name}'s lead did not start`, { tone: 'warning' });
     onMade({ name, lead });
   });
   return {
     step: operation && op?.state !== 'failed' ? (op?.step ?? 'Starting…') : null,
-    failed: operation && op?.state === 'failed' && !listed ? (op.message ?? 'Workspace not made') : null,
+    failed: operation && op?.state === 'failed' && !listed && !isRegistered(op) ? (op.message ?? 'Workspace not made') : null,
   };
 }
 

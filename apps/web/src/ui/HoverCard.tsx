@@ -1,4 +1,4 @@
-import { useLayer } from '#src/ui/layers.tsx';
+import { covered, useLayer } from '#src/ui/layers.tsx';
 import { PreviewCard as P } from '@base-ui/react/preview-card';
 import {
   cloneElement,
@@ -80,7 +80,7 @@ export function HoverCard({
         },
       });
   return (
-    <P.Root open={!off && (hovered || pinned)} onOpenChange={setHovered}>
+    <P.Root open={!off && (hovered || pinned)} onOpenChange={(next) => setHovered(next && !covered())}>
       <P.Trigger render={shown} delay={300} closeDelay={150} />
       <P.Portal>
         <P.Positioner anchor={over} side={side} align={align} sideOffset={6} collisionPadding={8} className="z-50">
