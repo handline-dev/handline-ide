@@ -2,14 +2,20 @@ import { ArrowRight } from 'lucide-react';
 import { useSize } from '#src/ui/useSize.ts';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import type { LucideIcon } from 'lucide-react';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { Button } from '#src/ui/Button.tsx';
+import { FailureCard, type Failure } from '#src/ui/FailureCard.tsx';
 import { LeavesWhole } from '#src/ui/Grow.tsx';
 import { ModalFrame } from '#src/ui/modal.tsx';
 
 export type StepAction = { label: string; onClick: () => void; disabled?: boolean; busy?: boolean; icon?: ReactNode };
 export type Step = {
   body: ReactNode;
+  /** This page's title in the fixed header; the modal's own when left out. */
+  title?: ReactNode;
+  /** The page draws its own footer and error line, with <StepPart>, into the fixed footer: no Back or Next from here. */
+  own?: boolean;
   /** The last page: a large icon over what came of it, no buttons, and the modal closes by itself a moment later. */
   finish?: { icon: LucideIcon; tone?: 'success' | 'warning' };
   /** Bottom left. */
@@ -18,8 +24,28 @@ export type Step = {
   next?: StepAction;
 };
 
-/** A modal that is one flow: `step` picks the page; Back sits bottom left and Next bottom right. One page shows at a time,
- * the old one slides out, the new one in, and the frame grows or shrinks to the page's height. */
+type Slots = { footer: HTMLElement | null; error: HTMLElement | null };
+const SlotsContext = createContext<Slots>({ footer: null, error: null });
+/** The page showing now; a page that is sliding out reads it too, so it stops drawing into the footer at once. */
+const ShownContext = createContext(0);
+const OwnContext = createContext(0);
+
+/** A page's own footer buttons and error card, drawn into the modal's fixed footer while the page is the one shown. Its children are the page. */
+export function StepPart({ footer, error, children }: { footer: ReactNode; error?: Failure | null; children: ReactNode }) {
+  const slots = useContext(SlotsContext);
+  const live = useContext(ShownContext) === useContext(OwnContext);
+  return (
+    <>
+      {live && slots.footer && createPortal(footer, slots.footer)}
+      {live && slots.error && error && createPortal(<FailureCard failure={error} />, slots.error)}
+      {children}
+    </>
+  );
+}
+
+/** A modal that is one flow: `step` picks the page. The header and footer stay; their words change at once with the page, and only
+ * the page between them slides (forward: out to the left, in from the right; Back: the reverse) while the frame grows or shrinks to
+ * its height. Back sits bottom left and the page's main action bottom right. */
 export function StepModal({
   title,
   description,
@@ -53,16 +79,25 @@ export function StepModal({
     const t = setTimeout(() => closing.current(), FINISH_MS);
     return () => clearTimeout(t);
   }, [finished]);
-  const x = still ? 0 : 32;
-  const duration = still ? 0 : 0.15;
+  const [footerSlot, setFooterSlot] = useState<HTMLElement | null>(null);
+  const [errorSlot, setErrorSlot] = useState<HTMLElement | null>(null);
+  const slots: Slots = { footer: footerSlot, error: errorSlot };
+  const duration = still ? 0 : 0.3;
+  const own = steps[step].own;
   return (
     <ModalFrame
-      title={title}
+      title={steps[step].title ?? title}
       description={description}
       size={size}
+      bleed
       onClose={onClose}
       footer={
-        finish ? undefined : (
+        finish ? undefined : own ? (
+          <div className="flex w-full flex-col gap-3">
+            <div ref={setErrorSlot} />
+            <div ref={setFooterSlot} className="flex w-full items-center gap-2" />
+          </div>
+        ) : (
           <div className="flex w-full justify-between gap-2">
             {back ? (
               <Button onClick={back.onClick} disabled={back.disabled}>
@@ -87,27 +122,38 @@ export function StepModal({
         )
       }
     >
-      <motion.div animate={{ height }} transition={{ duration: still ? 0 : 0.2 }} className="overflow-hidden">
-        {/* "wait": the old page is gone before the new one comes in, so nothing shows through. */}
-        <AnimatePresence initial={false} mode="wait" custom={dir}>
+      <SlotsContext.Provider value={slots}>
+        <ShownContext.Provider value={step}>
           <motion.div
-            key={step}
-            ref={setPage}
-            custom={dir}
-            variants={{
-              in: (d: number) => ({ x: x * d, opacity: 0 }),
-              on: { x: 0, opacity: 1 },
-              out: (d: number) => ({ x: -x * d, opacity: 0 }),
-            }}
-            initial="in"
-            animate="on"
-            exit="out"
-            transition={{ duration }}
+            animate={{ height }}
+            initial={false}
+            transition={{ duration, ease: 'easeInOut' }}
+            className="relative overflow-hidden"
           >
-            <LeavesWhole>{finish ? <Finished {...finish}>{steps[step].body}</Finished> : steps[step].body}</LeavesWhole>
+            <AnimatePresence initial={false} mode="popLayout" custom={dir}>
+              <motion.div
+                key={step}
+                ref={setPage}
+                custom={dir}
+                variants={{
+                  in: (d: number) => ({ x: still ? 0 : `${100 * d}%` }),
+                  on: { x: 0 },
+                  out: (d: number) => ({ x: still ? 0 : `${-100 * d}%` }),
+                }}
+                initial="in"
+                animate="on"
+                exit="out"
+                transition={{ duration, ease: 'easeInOut' }}
+                className="px-4"
+              >
+                <OwnContext.Provider value={step}>
+                  <LeavesWhole>{finish ? <Finished {...finish}>{steps[step].body}</Finished> : steps[step].body}</LeavesWhole>
+                </OwnContext.Provider>
+              </motion.div>
+            </AnimatePresence>
           </motion.div>
-        </AnimatePresence>
-      </motion.div>
+        </ShownContext.Provider>
+      </SlotsContext.Provider>
     </ModalFrame>
   );
 }

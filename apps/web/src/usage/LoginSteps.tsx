@@ -14,6 +14,8 @@ type Started = { url: string; login_id: string; action?: { id: number }; device_
 /** `machine`: the node the login runs on, the daemon's own when left out; the title names it when it is another device. `go`: the blue
  *  button's words when more follows the login. `count`: which of several logins it is, "1 of 2". */
 type AccountLogin = {
+  /** Drawn as a page of a stepped modal (the connect modal), its Back going to the page before. */
+  back?: () => void;
   account: string;
   vendor: string;
   started: Started;
@@ -165,7 +167,7 @@ function useLoginEnd(state: EndState, close: Close<true>, { cancel, stay = false
 }
 
 /** ` on <device>` for a login that runs on another device than the app; nothing on the app's own. */
-function useOnDevice(machine?: string): string {
+export function useOnDevice(machine?: string): string {
   const machines = useMachines();
   const nodes = useRead('node.status', {}).data?.nodes;
   const at = nodes?.find((n) => (machine ? n.id === machine : n.self));
@@ -199,7 +201,8 @@ function useRestart(first: Started, { start, cancel }: { start: () => Promise<St
 }
 
 /** `onDone` hears of the login before the window closes, the placement ask included. `onFailed`: hears why it failed, and nothing once a new one runs. */
-function AccountSteps({
+export function AccountSteps({
+  back,
   account,
   vendor,
   started: first,
@@ -248,7 +251,7 @@ function AccountSteps({
   useEffect(() => {
     if (ended) setCode('');
   }, [ended, setCode]);
-  if (ask) return <PlacementAsk title={title} account={account} close={() => close(true)} />;
+  if (ask) return <PlacementAsk title={title} account={account} close={() => close(true)} embedded={!!back} />;
   const offline = device && !device.online ? device.name : undefined;
   const window = {
     title,
@@ -262,6 +265,7 @@ function AccountSteps({
     again,
     failure: failureFor({ ended, failed, reason, error: sendCode.error }),
     close: () => close(),
+    back,
   };
   if (started.device_code) return <LoginWindow {...window} code={started.device_code} />;
   // Done, it stays busy until what follows takes its place.

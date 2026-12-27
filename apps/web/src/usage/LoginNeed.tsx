@@ -8,6 +8,7 @@ import { useLost } from '#src/connection/lost.ts';
 import { Button } from '#src/ui/Button.tsx';
 import { Menu, MenuItem } from '#src/ui/Menu.tsx';
 import { ToolLogo } from '#src/ui/ToolLogo.tsx';
+import { openConnectTool } from '#src/usage/ConnectTool.tsx';
 import { useLoginWindow } from '#src/usage/LoginSteps.tsx';
 
 export function AccountWord({ account: a, dim }: { account: Pick<Account, 'vendor' | 'label'>; dim?: boolean }) {
@@ -64,8 +65,8 @@ export function CancelLogin({ account }: { account: Account }) {
   );
 }
 
-/** `spread`: the button stands at the far end of the line; `connect`: it reads Connect whether the account is to be logged in or added. */
-export function LoginActions({ need, spread, connect }: { need: LoginNeed; spread?: boolean; connect?: boolean }) {
+/** `spread`: the button stands at the far end of the line; `connect`: it reads Connect and opens the window that picks the tool and logs in, `agent` the one waiting. */
+export function LoginActions({ need, spread, connect, agent }: { need: LoginNeed; spread?: boolean; connect?: boolean; agent?: string }) {
   const { accounts, running, offline } = useLoginNeed(need);
   const [chosen, setChosen] = useState<string>();
   const login = useLoginWindow();
@@ -75,10 +76,10 @@ export function LoginActions({ need, spread, connect }: { need: LoginNeed; sprea
   const { vendor, machine } = need;
   // Named by the daemon but not in the list read here yet: nothing to press until it is.
   const unread = need.accounts.length > 0 && !picked;
-  const press = () => void login.open({ account: picked?.name, vendor, machine });
+  const press = () => (connect ? void openConnectTool(need, agent) : void login.open({ account: picked?.name, vendor, machine }));
   return (
     <div className="flex min-w-0 items-center gap-2" title={offline}>
-      {picked && <AccountPick accounts={accounts} picked={picked} onPick={setChosen} disabled={login.busy} />}
+      {picked && !connect && <AccountPick accounts={accounts} picked={picked} onPick={setChosen} disabled={login.busy} />}
       <Button
         variant="primary"
         icon={connect || need.accounts.length ? <KeyRound /> : <Plus />}

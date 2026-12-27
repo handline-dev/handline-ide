@@ -6,6 +6,8 @@ import { useOnboarding } from '#src/onboarding/data/progress.ts';
 import type { ItemId } from '#src/onboarding/data/steps.ts';
 import { setAppMode } from '#src/layout/appMode.ts';
 import { openSettings } from '#src/settings/open.ts';
+import { openConnectTool } from '#src/usage/ConnectTool.tsx';
+import { AI_VENDORS } from '#src/onboarding/data/steps.ts';
 import { editLook, useLook, useSetLook } from '#src/town/mode.tsx';
 
 const LABEL: Record<ItemId, string> = {
@@ -23,7 +25,7 @@ export function GetStarted() {
   // The folder is picked in the IDE's main pane, so from Town it switches there; the others open where they are done.
   const press: Record<ItemId, (() => void) | undefined> = {
     folder: () => setAppMode('ide'),
-    ai: () => openSettings({ section: 'accounts' }),
+    ai: () => void openConnectTool({ vendor: AI_VENDORS[0], accounts: [] }),
     github: () => openSettings({ section: 'account' }),
     look: () => void editLook({ title: 'Your name and look', look, founder: true, save }),
   };

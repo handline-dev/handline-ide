@@ -177,6 +177,7 @@ export function ModalFrame({
   onClose,
   footer,
   error,
+  bleed,
   children,
 }: {
   title: ReactNode;
@@ -184,6 +185,8 @@ export function ModalFrame({
   size?: keyof typeof widths;
   /** The refusal of what the footer's button started: a soft red card above the buttons, the typed input kept. */
   error?: Failure | null;
+  /** The body runs to the frame's side edges, its content bringing its own side padding: for a page that slides across the whole frame. */
+  bleed?: boolean;
   /** Shows the X; leave out for a modal that must be answered. */
   onClose?: () => void;
   footer?: ReactNode;
@@ -212,7 +215,7 @@ export function ModalFrame({
           <Dialog.Title className="min-w-0 flex-1 truncate text-center text-sm font-semibold">{title}</Dialog.Title>
           <span className="size-7" />
         </div>
-        <ScrollFade className="scrollbar-auto min-h-0 flex-1 px-4 pt-3 pb-4 text-sm">
+        <ScrollFade className={`scrollbar-auto min-h-0 flex-1 pt-3 pb-4 text-sm ${bleed ? '' : 'px-4'}`}>
           {description && <Dialog.Description className="pb-3 text-sm text-muted">{description}</Dialog.Description>}
           <Steady>{children}</Steady>
         </ScrollFade>
@@ -237,7 +240,7 @@ export function ModalFrame({
       </div>
       {/* The body scrolls with its bar showing, its padding inside it, so it scrolls to the frame's edge. */}
       {children && (
-        <ScrollFade className={`scrollbar-auto min-h-0 pt-3 text-sm ${side} ${footer ? '' : 'pb-4'}`}>
+        <ScrollFade className={`scrollbar-auto min-h-0 pt-3 text-sm ${bleed ? '' : side} ${footer ? 'pb-1' : 'pb-4'}`}>
           <Steady>{children}</Steady>
         </ScrollFade>
       )}

@@ -7,7 +7,6 @@ import { usePersisted } from '#src/persist/kv.ts';
 import type { AgentView } from '@handline/client';
 import { AlertCircle, ArrowRightLeft, Ban, Clock, CloudOff, Download, KeyRound, Pause, Play, PowerOff, X } from 'lucide-react';
 import type { ReactNode } from 'react';
-import { ConnectOther } from '#src/chat/agent/ConnectOther.tsx';
 import { SwitchPick } from '#src/chat/agent/AccountSwitch.tsx';
 import { useNeedsLogin } from '#src/chat/agent/HoldBar.tsx';
 import { SetGoingButton, useSwitchRows } from '#src/chat/agent/SetGoing.tsx';
@@ -137,10 +136,7 @@ function Action({
     ) : action === 'login' ? (
       <SetGoingButton agent={agent} going={{ go: 'login', account: null, room: null }} terminal={none} primary />
     ) : action === 'connect' && login ? (
-      <>
-        <ConnectOther agent={agent} need={login} />
-        <LoginActions need={login} connect />
-      </>
+      <LoginActions need={login} connect agent={agent} />
     ) : action === 'install' && login ? (
       <>
         <InstallButton tool={login.vendor} variant="primary" icon={<Download />}>

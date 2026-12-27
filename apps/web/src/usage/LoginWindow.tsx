@@ -8,6 +8,7 @@ import { Input } from '#src/ui/Field.tsx';
 import { Spinner } from '#src/ui/Loading.tsx';
 import type { Failure } from '#src/ui/FailureCard.tsx';
 import { ModalFrame } from '#src/ui/modal.tsx';
+import { StepPart } from '#src/ui/StepModal.tsx';
 
 // eslint-disable-next-line handline/copy -- the owner-approved words
 const SIGN_IN = 'Sign in on the page that opened';
@@ -47,9 +48,11 @@ type Props = {
   ended?: boolean;
   again: { busy: boolean; start: () => void };
   close: () => void;
+  /** Drawn as a page of a stepped modal, not a window of its own: Back goes to the page before, which ends this login. */
+  back?: () => void;
 } & ({ code: string; paste?: undefined } | { paste: Paste; code?: undefined });
 
-export function LoginWindow({ title, count, size, url, who, offline, failure, failed, ended, again, close, code, paste }: Props) {
+export function LoginWindow({ title, count, size, url, who, offline, failure, failed, ended, again, close, back, code, paste }: Props) {
   const page = <PageLink url={url} who={who} dead={failed} />;
   const said = (
     <>
@@ -61,6 +64,57 @@ export function LoginWindow({ title, count, size, url, who, offline, failure, fa
       )}
     </>
   );
+  const body = paste ? (
+    <PasteSteps paste={paste} page={page} said={said} closed={failed || !!offline} failed={failed} />
+  ) : (
+    <ol className="flex flex-col gap-4">
+      <Step n={1} label="Copy this code">
+        <ShownCode code={code} dead={failed} />
+        {said}
+      </Step>
+      <Step n={2} label={PASTE_THERE}>
+        {page}
+      </Step>
+    </ol>
+  );
+  const waiting = (
+    <span role="status" className={`${back ? 'ml-auto' : 'mr-auto'} flex min-w-0 items-center gap-2 text-sm text-muted`}>
+      <Spinner className="shrink-0" />
+      Waiting for your browser
+    </span>
+  );
+  const retry = (
+    <Button variant="primary" icon={<RotateCw />} busy={again.busy} onClick={again.start}>
+      {ended ? 'Start again' : paste ? 'Try again' : 'Get a new code'}
+    </Button>
+  );
+  const send = paste && (
+    <Button
+      variant="primary"
+      icon={paste.icon ?? <Check />}
+      disabled={!paste.value.trim() || !!offline}
+      busy={paste.busy}
+      onClick={paste.send}
+    >
+      {paste.label}
+    </Button>
+  );
+  const showWaiting = !paste || paste.handsBack;
+  if (back)
+    return (
+      <StepPart
+        error={failure}
+        footer={
+          <>
+            <Button onClick={back}>Back</Button>
+            {failed ? <span className="ml-auto">{retry}</span> : showWaiting ? waiting : <span className="ml-auto" />}
+            {!failed && send}
+          </>
+        }
+      >
+        {body}
+      </StepPart>
+    );
   return (
     <ModalFrame
       title={
@@ -79,47 +133,18 @@ export function LoginWindow({ title, count, size, url, who, offline, failure, fa
         failed ? (
           <>
             <Button onClick={close}>Close</Button>
-            <Button variant="primary" icon={<RotateCw />} busy={again.busy} onClick={again.start}>
-              {ended ? 'Start again' : paste ? 'Try again' : 'Get a new code'}
-            </Button>
+            {retry}
           </>
         ) : (
           <>
-            {(!paste || paste.handsBack) && (
-              <span role="status" className="mr-auto flex min-w-0 items-center gap-2 text-sm text-muted">
-                <Spinner className="shrink-0" />
-                Waiting for your browser
-              </span>
-            )}
+            {showWaiting && waiting}
             <Button onClick={close}>Cancel</Button>
-            {paste && (
-              <Button
-                variant="primary"
-                icon={paste.icon ?? <Check />}
-                disabled={!paste.value.trim() || !!offline}
-                busy={paste.busy}
-                onClick={paste.send}
-              >
-                {paste.label}
-              </Button>
-            )}
+            {send}
           </>
         )
       }
     >
-      {paste ? (
-        <PasteSteps paste={paste} page={page} said={said} closed={failed || !!offline} failed={failed} />
-      ) : (
-        <ol className="flex flex-col gap-4">
-          <Step n={1} label="Copy this code">
-            <ShownCode code={code} dead={failed} />
-            {said}
-          </Step>
-          <Step n={2} label={PASTE_THERE}>
-            {page}
-          </Step>
-        </ol>
-      )}
+      {body}
     </ModalFrame>
   );
 }

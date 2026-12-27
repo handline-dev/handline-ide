@@ -9,6 +9,7 @@ import { useSetOne } from '#src/settings/data/setOne.ts';
 import { choicesOf } from '#src/settings/data/settingItem.ts';
 import { Button } from '#src/ui/Button.tsx';
 import { ModalFrame } from '#src/ui/modal.tsx';
+import { StepPart } from '#src/ui/StepModal.tsx';
 import { Toggle } from '#src/ui/Toggle.tsx';
 
 // eslint-disable-next-line handline/copy -- the owner-approved words
@@ -76,7 +77,17 @@ export function PlacementSetting() {
 }
 
 /** The one-time ask once a login of the viewer's second account ends: Turn on sets auto, Skip manual; either closes. */
-export function PlacementAsk({ title, account, close }: { title: string; account: string; close: () => void }) {
+export function PlacementAsk({
+  title,
+  account,
+  close,
+  embedded,
+}: {
+  title: string;
+  account: string;
+  close: () => void;
+  embedded?: boolean;
+}) {
   const p = usePlacement();
   const me = useMe();
   const accounts = useAccounts().data?.accounts ?? [];
@@ -88,47 +99,48 @@ export function PlacementAsk({ title, account, close }: { title: string; account
     setPicked(which);
     p.pick(v).then(close, () => setPicked(null));
   };
-  return (
-    <ModalFrame
-      title={title}
-      size="sm"
-      footer={
-        <>
-          <Button disabled={!p.ready || picked === 'on'} busy={picked === 'off'} onClick={() => answer('off')}>
-            Skip
-          </Button>
-          <Button
-            variant="primary"
-            icon={<Check />}
-            disabled={!p.ready || picked === 'off'}
-            busy={picked === 'on'}
-            onClick={() => answer('on')}
-          >
-            Turn on
-          </Button>
-        </>
-      }
-    >
-      <div className="flex flex-col gap-4">
-        <p className="flex items-center gap-3 text-sm text-fg">
-          <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-accent text-bg">
-            <Check size={14} aria-hidden />
-          </span>
-          {added?.label ?? account} added
-        </p>
-        <div className="flex flex-col gap-2 border-t border-border pt-4">
-          <h3 className="flex items-center gap-2 text-sm font-medium text-fg">
-            <Split size={14} className="shrink-0 text-accent" aria-hidden />
-            {p.name}
-          </h3>
-          <ul className="flex flex-col gap-0.5 pl-6 text-xs text-muted">
-            <li>• {mine.join(' · ')}</li>
-            {/* eslint-disable-next-line handline/copy -- the owner-approved words */}
-            <li>• Off: each agent stays on its account</li>
-          </ul>
-          <Disclaimer />
-        </div>
+  const footer = (
+    <>
+      <Button disabled={!p.ready || picked === 'on'} busy={picked === 'off'} onClick={() => answer('off')}>
+        Skip
+      </Button>
+      <Button
+        variant="primary"
+        icon={<Check />}
+        disabled={!p.ready || picked === 'off'}
+        busy={picked === 'on'}
+        onClick={() => answer('on')}
+      >
+        Turn on
+      </Button>
+    </>
+  );
+  const body = (
+    <div className="flex flex-col gap-4">
+      <p className="flex items-center gap-3 text-sm text-fg">
+        <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-accent text-bg">
+          <Check size={14} aria-hidden />
+        </span>
+        {added?.label ?? account} added
+      </p>
+      <div className="flex flex-col gap-2 border-t border-border pt-4">
+        <h3 className="flex items-center gap-2 text-sm font-medium text-fg">
+          <Split size={14} className="shrink-0 text-accent" aria-hidden />
+          {p.name}
+        </h3>
+        <ul className="flex flex-col gap-0.5 pl-6 text-xs text-muted">
+          <li>• {mine.join(' · ')}</li>
+          {/* eslint-disable-next-line handline/copy -- the owner-approved words */}
+          <li>• Off: each agent stays on its account</li>
+        </ul>
+        <Disclaimer />
       </div>
+    </div>
+  );
+  if (embedded) return <StepPart footer={<div className="ml-auto flex gap-2">{footer}</div>}>{body}</StepPart>;
+  return (
+    <ModalFrame title={title} size="sm" footer={footer}>
+      {body}
     </ModalFrame>
   );
 }
