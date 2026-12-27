@@ -198,6 +198,8 @@ func TestProposalDiffIsOneChangePerLineInTheSpecsWords(t *testing.T) {
 	cases := []struct{ name, file, want string }{
 		{"retire", "kind: retire\nagent: old\n", "retire old"},
 		{"add", "kind: add\nagent: new\ngroup: eng\nmodel: opus\nvendor: codex\n", "register new, group eng, model opus, vendor codex"},
+		{"add kept before groups were called groups", "kind: add\nagent: new\nteam: eng\nmodel: opus\n", "register new, group eng, model opus"},
+		{"a bundled add kept before groups were called groups", "kind: bundle\nagent: x\ni1.kind: add\ni1.agent: new\ni1.team: eng\n", "register new, group eng"},
 		{"settings", "kind: settings\nagent: w\nset.model: opus\nset.effort: \"\"\n", "set model of w to opus\nset effort of w to (none)"},
 		{"settings with the value it had", "kind: settings\nagent: w\nset.effort: high\nwas.effort: medium\nset.model: opus\nwas.model: \"\"\n",
 			"effort: medium -> high\nmodel: (none) -> opus"},

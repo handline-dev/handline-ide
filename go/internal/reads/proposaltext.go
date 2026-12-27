@@ -70,7 +70,7 @@ func parseFlat(text string) (flat, error) {
 	if !ok {
 		return f, fmt.Errorf("not a map")
 	}
-	for _, p := range pairs {
+	for _, p := range yamlcompat.GroupOfOldAdds(pairs) {
 		switch p.Val.(type) {
 		case nil, bool, int64, string:
 		case float64:

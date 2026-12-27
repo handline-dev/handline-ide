@@ -232,7 +232,7 @@ func parseProp(text string) (*Prop, bool, error) {
 	if err != nil || !isMap {
 		return nil, false, err
 	}
-	return &Prop{pairs: pairs}, true, nil
+	return &Prop{pairs: yamlcompat.GroupOfOldAdds(pairs)}, true, nil
 }
 
 // listing is every proposal that can be read; a file that cannot be is left out.
