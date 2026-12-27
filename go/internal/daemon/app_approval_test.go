@@ -5,8 +5,6 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -84,28 +82,6 @@ func TestAppAccountLaterMemberOpensThroughDeviceApproval(t *testing.T) {
 		t.Fatalf("member without a provider name: name=%q, handle=%q, err=%v", name, handle, err)
 	}
 	firstEngine := hlclient.AppEngineHome(firstHome, id)
-	oldHome := t.TempDir()
-	fullEngine := filepath.Join(oldHome+"-clusters", accounttest.AppCluster)
-	grant, ok := accountsrv.Load(firstEngine)
-	if !ok {
-		t.Fatal("first engine has no account grant")
-	}
-	master, ok := joined.Of(firstEngine)
-	if !ok {
-		t.Fatal("first engine has no join")
-	}
-	if err := accountsrv.Save(fullEngine, grant); err != nil {
-		t.Fatal(err)
-	}
-	if err := joined.Keep(fullEngine, master); err != nil {
-		t.Fatal(err)
-	}
-	if got, err := hlclient.OpenAppTeam(t.Context(), oldHome, key, accounttest.AppCluster, name, engineHome, nil); err != nil || got != accounttest.AppCluster {
-		t.Fatalf("reopen full-ID engine: id=%q, err=%v", got, err)
-	}
-	if _, err := os.Stat(hlclient.AppEngineHome(oldHome, accounttest.AppCluster)); !os.IsNotExist(err) {
-		t.Fatalf("reopen created another engine: %v", err)
-	}
 	first, ok := joined.Of(firstEngine)
 	if !ok {
 		t.Fatal("first device did not keep its grant")

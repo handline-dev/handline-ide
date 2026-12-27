@@ -43,13 +43,6 @@ func OpenAppTeam(ctx context.Context, home string, key accountsrv.AppKey, id str
 		return "", nil
 	}
 	engines := home + "-clusters"
-	fullEngine := filepath.Join(engines, clusterID)
-	if runningAppTeam(fullEngine) {
-		if !appTeamGrantOf(fullEngine, key.Server, clusterID, account) {
-			return "", ErrNoAppTeam
-		}
-		return clusterID, nil
-	}
 	engine := AppEngineHome(home, clusterID)
 	if runningAppTeam(engine) {
 		if !appTeamGrantOf(engine, key.Server, clusterID, account) {
