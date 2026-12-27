@@ -2,7 +2,7 @@
 // opens whole from one button on the header row; a long one opens a page at a time from above or below, or all at once. They are read from
 // the commit the diff is at and drawn around the row as plain lines.
 import type { DiffRow } from '@handline/app-core/tasks';
-import { useStore } from '@handline/app-react';
+import { useTaskFile } from '@handline/app-data';
 import { ChevronDown, ChevronsUpDown, ChevronUp } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
 import { CodeHtml, langOf, lineHtml } from '#src/ui/code.tsx';
@@ -107,12 +107,12 @@ function Aside({ left, whole, all, busy }: { left: number; whole: boolean; all: 
 
 /** A page of the committed file is read once, when asked for; it is not a cache entry. */
 function useRead(source: LineSource) {
-  const { client } = useStore();
+  const readFile = useTaskFile();
   const [state, setState] = useState({ busy: false, failed: false });
   const read = async (from: number, to: number): Promise<string[] | null> => {
     setState({ busy: true, failed: false });
     try {
-      const r = await client.call('task.file', { ...source, from, to });
+      const r = await readFile(source, from, to);
       setState({ busy: false, failed: false });
       return r.lines;
     } catch {
@@ -120,7 +120,7 @@ function useRead(source: LineSource) {
       return null;
     }
   };
-  return { ...state, read, client };
+  return { ...state, read, readFile };
 }
 
 /** The hunk row's own line, given the arrows that read the lines it hides above it: with `from` to `to` the gap. A gap of a page or less
@@ -184,19 +184,18 @@ export function UnchangedLines({
 /** What the file holds after the last hunk's last line `after`: one row with an arrow for the next page and Show all, drawn only once
  * the file is known to go on (a read of the line after it says how long the file is). `rowClass` is the hunk row's look. */
 export function TrailingLines({ source, after, rowClass }: { source: LineSource; after: number; rowClass: string }) {
-  const { busy, failed, read } = useRead(source);
+  const { busy, failed, read, readFile } = useRead(source);
   const [total, setTotal] = useState(0);
   const [lines, setLines] = useState<string[]>([]);
-  const { client } = useStore();
   const { task, repo, commit, path } = source;
   useEffect(() => {
     let live = true;
-    client.call('task.file', { task, repo, commit, path, from: after + 1, to: after + 1 }).then(
+    readFile({ task, repo, commit, path }, after + 1, after + 1).then(
       (r) => live && setTotal(r.total),
       () => undefined,
     );
     return () => void (live = false);
-  }, [client, task, repo, commit, path, after]);
+  }, [readFile, task, repo, commit, path, after]);
   const first = after + lines.length + 1;
   const left = total - after - lines.length;
   const more = async (most: number) => {

@@ -28,6 +28,7 @@ export * from '#src/file-bytes.ts';
 export * from '#src/chat-read.ts';
 export { useReading } from '#src/reading.ts';
 export * from '#src/task-actions.ts';
+export * from '#src/task-file.ts';
 export * from '#src/settled.ts';
 export * from '#src/verdict.ts';
 export * from '#src/prompt-answer.ts';
