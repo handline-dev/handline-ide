@@ -26,6 +26,7 @@ import { closeSettings, type Section } from '#src/settings/open.ts';
 import { InCluster } from '#src/connection/clusters.tsx';
 import { CONTROLS_STRIP } from '#src/ui/layers.tsx';
 import { useOnboarding } from '#src/onboarding/data/progress.ts';
+import { useAlone } from '#src/settings/data/devices.ts';
 import { useMacGrants } from '#src/settings/data/macGrants.ts';
 
 const MENU: Partial<Record<Section, { word: string; icon: ReactNode }>> = {
@@ -63,6 +64,7 @@ export function SettingsMenu({ section, ws, agent, go, cluster, setCluster, inWi
   // A member gives work and lends machines; folders and agent defaults are an owner's.
   const owner = useHello()?.role !== 'member';
   const grants = useMacGrants();
+  const alone = useAlone();
   const data = useServes('data.status').served;
   const item = (s: Section) => (
     <button
@@ -110,7 +112,7 @@ export function SettingsMenu({ section, ws, agent, go, cluster, setCluster, inWi
       {(grants.shown || grants.reading) && item('permissions')}
       {onboarding.loaded && (!onboarding.allDone || onboarding.bringShown) && item('onboarding')}
       <div className="mt-3 border-t border-border pt-3" />
-      <ClusterPicker value={cluster} onChange={setCluster} />
+      {!alone && <ClusterPicker value={cluster} onChange={setCluster} />}
       {item('people')}
       {item('devices')}
       {data && item('data')}

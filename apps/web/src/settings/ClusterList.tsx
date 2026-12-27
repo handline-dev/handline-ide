@@ -5,7 +5,7 @@ import { type MouseEvent, useState } from 'react';
 import { useNameOf } from '@handline/app-data';
 import { ago, clockOrDay } from '@handline/app-core/shared';
 import type { UpdateMachine } from '#src/settings/data/clusterUpdate.ts';
-import { hasUpdate, othersDevice, type DeviceRow } from '#src/settings/data/devices.ts';
+import { hasUpdate, othersDevice, useAlone, type DeviceRow } from '#src/settings/data/devices.ts';
 import { KIND_ICON, KIND_WORD, refused } from '#src/settings/DeviceControls.tsx';
 import { Button } from '#src/ui/Button.tsx';
 import { DeviceFailedLine, failedOn } from '#src/settings/DeviceResult.tsx';
@@ -72,10 +72,12 @@ export function ClusterRow({
   const restart = r.here && updateReady(shellUpdate);
   const live = r.online;
   const nameOf = useNameOf();
+  const alone = useAlone();
+  const hereWord = alone ? 'This Mac' : 'this Mac';
   const seen = r.since ? `Seen ${ago(r.since)}` : 'Never seen';
   const notes = [
-    r.person ? nameOf(r.person) : null,
-    r.here ? 'this Mac' : null,
+    r.person && !alone ? nameOf(r.person) : null,
+    r.here ? hereWord : null,
     !on && !r.runner ? seen : null,
     r.runner && on && r.on === false ? 'off' : null,
     !r.runner && on ? 'controls only' : null,
@@ -97,7 +99,7 @@ export function ClusterRow({
             <span className="truncate text-fg" title={n?.version ? `${r.name} · ${n.version.split('+')[0]}` : r.name}>
               {r.name}
             </span>
-            {r.master && (
+            {r.master && !alone && (
               <Crown size={14} role="img" aria-label="Main" className="shrink-0 text-fg">
                 <title>Main</title>
               </Crown>

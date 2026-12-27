@@ -21,6 +21,7 @@ vi.mock('@handline/app-data', () => ({
   }),
   useWrite: () => ({ mutateAsync: vi.fn(), isPending: false }),
 }));
+vi.mock('#src/settings/data/devices.ts', () => ({ useAlone: () => false }));
 vi.mock('#src/usage/LoginSteps.tsx', () => ({ useGithubSteps: () => vi.fn() }));
 import { YourGithub } from '#src/usage/GithubAccount.tsx';
 

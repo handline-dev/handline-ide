@@ -35,6 +35,7 @@ const notInRule = () =>
 
 /** The ones `all` leaves out: each is a board of its own. */
 export const DEVICE_BY_NAME = [
+  'alone',
   'cluster3',
   'owner-update',
   'device-asks',
@@ -49,6 +50,8 @@ export const DEVICE_SEED_EXCLUSIONS = Object.keys(LOGIN_SEEDS);
 
 export const DEVICE_SEEDS: Record<string, Seed> = {
   ...LOGIN_SEEDS,
+  /** One Mac and nobody else: no paired device, so the device, team and sign-in screens stay out of the way. */
+  alone: (d) => ['d1', 'd2'].forEach((id) => d.admin.revoke(id)),
   'device-asks': (d) => d.deviceAsks.seed(),
   /** The devices, with the second device.revoke and the second proposal.decide done and then refused as settled on iPhone: Remove all, Allow all and Deny all end "1 already ... on iPhone". */
   'settled-elsewhere': (d) => {

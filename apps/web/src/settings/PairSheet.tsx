@@ -84,7 +84,7 @@ function Invite({ invite, left, renew }: { invite: Pairing; left: number; renew:
 const COMMAND = 'hl device app-account';
 
 /** The three steps of adding one's own device; each step's own button sits under its text. */
-function Steps({ email }: { email: string | undefined }) {
+function Steps({ email, signedOut }: { email: string | undefined; signedOut: boolean }) {
   const row = 'flex gap-3 border-b border-border py-2.5 text-sm last:border-b-0';
   return (
     <div className="flex flex-col">
@@ -100,8 +100,14 @@ function Steps({ email }: { email: string | undefined }) {
       <div className={row}>
         <span className="w-3 text-muted tabular-nums">2</span>
         <div className="flex flex-col gap-1">
-          <span>Sign in there</span>
-          <span className="text-muted">{email ?? 'Same account as here'}</span>
+          {signedOut ? (
+            <span>Open the join link there</span>
+          ) : (
+            <>
+              <span>Sign in there</span>
+              <span className="text-muted">{email ?? 'Same account as here'}</span>
+            </>
+          )}
         </div>
       </div>
       <div className={row}>
@@ -113,7 +119,7 @@ function Steps({ email }: { email: string | undefined }) {
 }
 
 type Path = 'computer' | 'iphone';
-const PATHS: readonly Path[] = ['computer', 'iphone'];
+const PATHS: readonly Path[] = ['iphone', 'computer'];
 
 function Sheet({ close }: { close: () => void }) {
   const pair = usePair();
@@ -122,7 +128,7 @@ function Sheet({ close }: { close: () => void }) {
   const [known] = useState(() => new Set(devices.rows.filter((d) => !d.master).map((d) => d.id)));
   const [invite, setInvite] = useState<Pairing | null>(null);
   const [left, setLeft] = useState(0);
-  const [path, setPath] = useState<Path>('computer');
+  const [path, setPath] = useState<Path>('iphone');
 
   // The time left is set with the invite, so a new code never renders a frame as expired.
   const make = () =>
@@ -134,12 +140,13 @@ function Sheet({ close }: { close: () => void }) {
       () => undefined,
     );
   const signin = useMasterSignIn();
-  const [local, setLocal] = useState(false);
-  const asking = !local && (signin.state === 'out' || signin.state === 'waiting');
-  const ready = signin.state === 'in' || local;
+  // The sheet never opens on the sign-in: it is Use it anywhere, at the foot, while signed out.
+  const [anywhere, setAnywhere] = useState(false);
+  const signedOut = signin.state === 'out' || signin.state === 'waiting';
+  const asking = anywhere && signedOut;
   useEffect(() => {
-    if (ready) make();
-  }, [ready]); // eslint-disable-line react-hooks/exhaustive-deps -- one code once the sign-in is settled
+    make();
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps -- one code on opening
   useEffect(() => {
     if (signin.error) toast(signin.error, { tone: 'warning' });
   }, [signin.error]);
@@ -202,7 +209,16 @@ function Sheet({ close }: { close: () => void }) {
         onChange={setPath}
         label="Device"
       />
-      <div className="min-h-52">{path === 'computer' ? <Steps email={email} /> : iphone}</div>
+      <div className="min-h-52">{path === 'computer' ? <Steps email={email} signedOut={signedOut} /> : iphone}</div>
+      {signedOut && (
+        <div className="-mx-4 -mb-4 flex items-center gap-2 border-t border-border px-4 py-3 text-xs text-muted">
+          {/* eslint-disable-next-line handline/copy -- the owner-approved words */}
+          <span className="flex-1">Works while your iPhone is on the same network as this Mac.</span>
+          <button type="button" onClick={() => setAnywhere(true)} className="text-fg underline">
+            Use it anywhere
+          </button>
+        </div>
+      )}
     </div>
   );
   return (
@@ -210,7 +226,7 @@ function Sheet({ close }: { close: () => void }) {
       title="Connect a device"
       size="lg"
       onClose={close}
-      footer={asking ? <PairSignInFooter skip={() => setLocal(true)} /> : footer}
+      footer={asking ? <PairSignInFooter skip={() => setAnywhere(false)} /> : footer}
     >
       {asking ? (
         <PairSignIn

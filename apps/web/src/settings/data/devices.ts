@@ -5,7 +5,7 @@ import type { Device, Node, SettingValue } from '@handline/client';
 import { useAgents, usePending, useRead, isSettled, useWrite, why } from '@handline/app-data';
 import { passesByItself } from '@handline/app-core/devices';
 import { useHello, useThisDevice } from '@handline/app-react';
-import { useCluster } from '#src/connection/clusters.tsx';
+import { useCluster, useJoined, useOwnJoined } from '#src/connection/clusters.tsx';
 import { useOnMaster } from '#src/connection/PlaceWord.tsx';
 import { promoteHere } from '#src/connection/master.tsx';
 
@@ -285,4 +285,15 @@ export function useAgentDevice(agent: string): { name: string; online: boolean; 
   if (!n) return null;
   const push = n.blockers.find((b) => b.kind === 'push');
   return { name: n.name, online: n.online, since: n.last_seen, push: push ? [push.text, push.detail].filter(Boolean).join(': ') : null };
+}
+
+/** A person with one Mac and nobody else: one device row (a paired iPhone makes a second), no cluster joined, not the board of one, and starts not held.
+ * The device, team and sign-in screens show only what that person needs until they add a device or a person. */
+export function useAlone(): boolean {
+  const { rows, loading } = useDevices();
+  const joined = useJoined();
+  const inOwn = useOwnJoined();
+  const held = useStartsHeld();
+  const single = rows.length === 1 && joined.length === 0;
+  return !loading && single && !inOwn && !held;
 }

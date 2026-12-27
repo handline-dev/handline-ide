@@ -3,6 +3,7 @@
 import { useGithub, useRead, useWrite } from '@handline/app-data';
 import { useMe } from '@handline/app-react';
 import { Download, GitBranch, Laptop, RotateCw, Trash2 } from 'lucide-react';
+import { useAlone } from '#src/settings/data/devices.ts';
 import { useMachines } from '#src/connection/PlaceWord.tsx';
 import { Section } from '#src/settings/RegistryRow.tsx';
 import { GitHubMark } from '#src/settings/SignInButtons.tsx';
@@ -64,8 +65,10 @@ function InstallGh() {
 }
 
 /** One device of theirs on People: its GitHub login or a dash, Connect when none, Remove when one. */
-function GithubLine({ machine, name, login }: { machine: string; name: string; login: string | null }) {
+function GithubLine({ machine, name, login, alone }: { machine: string; name: string; login: string | null; alone: boolean }) {
   const { start, busy } = useConnectGithub({ machine });
+  const state = login ? 'Signed in' : 'Not signed in';
+  const aloneNote = login ? null : "Agents can't push yet";
   const disconnect = useWrite('github.disconnect');
   const needsGh = useNeedsGh(machine);
   const remove = (anchor: HTMLElement, gh: string) =>
@@ -77,14 +80,16 @@ function GithubLine({ machine, name, login }: { machine: string; name: string; l
       run: () => disconnect.mutateAsync({ login: gh, machine }),
     });
   return (
-    <li className="flex items-center gap-3 py-2.5 pr-4 pl-11 text-sm">
-      <Laptop size={14} className="shrink-0 text-muted" />
+    <li className={`flex items-center gap-3 py-2.5 pr-4 text-sm ${alone ? 'pl-4' : 'pl-11'}`}>
+      {!alone && <Laptop size={14} className="shrink-0 text-muted" />}
       <span className="flex min-w-0 flex-1 flex-col">
-        <span className="truncate text-fg">{name}</span>
+        <span className="truncate text-fg">{alone ? state : name}</span>
         {!login && needsGh ? (
           <Installing tool="gh" fallback="Not signed in · needs gh, GitHub's command-line tool" />
         ) : (
-          <span className="truncate text-xs text-muted">{login ? 'Signed in' : "Not signed in · agents there can't push"}</span>
+          <span className="truncate text-xs text-muted">
+            {alone ? aloneNote : state === 'Signed in' ? state : `${state} · agents there can't push`}
+          </span>
         )}
       </span>
       {login ? (
@@ -118,6 +123,7 @@ export function YourGithub() {
   const nodes = (useRead('node.status', {}).data?.nodes ?? []).filter((n) => n.person === me);
   const machines = useMachines();
   const github = useGithub().data;
+  const alone = useAlone();
   const links = (github?.connections ?? []).filter((c) => c.person === me);
   const failed = github?.last_action?.state === 'failed' ? github.last_action : undefined;
   if (!nodes.length) return null;
@@ -126,7 +132,11 @@ export function YourGithub() {
     <Section
       title="Where agents push code"
       icon={<GitBranch size={16} />}
-      about="Agents push branches and open pull requests with this sign-in. Each device signs in on its own."
+      about={
+        alone
+          ? 'Agents push branches and open pull requests with this sign-in.'
+          : 'Agents push branches and open pull requests with this sign-in. Each device signs in on its own.'
+      }
     >
       <div className="flex items-center gap-3 px-4 py-3">
         <div className="flex min-w-0 flex-1 flex-col">
@@ -147,6 +157,7 @@ export function YourGithub() {
             key={n.id}
             machine={n.id}
             name={machines.self(n.id) ? `${n.name} · this Mac` : n.name}
+            alone={alone}
             login={links.find((c) => c.machine === n.id)?.login ?? null}
           />
         ))}

@@ -25,7 +25,7 @@ import { useCluster, useClusterName, useOwnJoined } from '#src/connection/cluste
 import { useLitDevice } from '#src/settings/data/litDevice.ts';
 import { type ClusterUpdateStep, type UpdateMachine, useClusterUpdate } from '#src/settings/data/clusterUpdate.ts';
 import { wholeLabel } from '#src/sidebar/UpdateSteps.tsx';
-import { afterMain, hasUpdate, MASTER, useDevices, type DeviceRow } from '#src/settings/data/devices.ts';
+import { afterMain, hasUpdate, MASTER, useAlone, useDevices, type DeviceRow } from '#src/settings/data/devices.ts';
 import { Button } from '#src/ui/Button.tsx';
 import { IconButton } from '#src/ui/IconButton.tsx';
 import { ContextMenu, MenuItem, MenuSeparator } from '#src/ui/Menu.tsx';
@@ -111,6 +111,7 @@ function UpdateAll({ q, step }: { q: Devices; step: ClusterUpdateStep | undefine
 /** The list, or one device's page: `open` is that device, by its id or its node id, '' for the list. */
 export function DevicesTab({ open, setOpen, close }: { open: string; setOpen: (device: string) => void; close: () => void }) {
   const q = useDevices();
+  const alone = useAlone();
   const [showOld, setShowOld] = useState(false);
   const keep = useKeepPlace(showOld);
   const cluster = useCluster();
@@ -138,7 +139,7 @@ export function DevicesTab({ open, setOpen, close }: { open: string; setOpen: (d
   return (
     <SettingsPage
       keep="settings-devices"
-      title={<ClusterName />}
+      title={alone ? 'Devices' : <ClusterName />}
       action={
         <div className="flex items-center gap-2">
           {joinedId !== null && (
@@ -146,7 +147,7 @@ export function DevicesTab({ open, setOpen, close }: { open: string; setOpen: (d
               Leave
             </Button>
           )}
-          {shell()?.joinCluster && (
+          {!alone && shell()?.joinCluster && (
             <Button icon={<Link2 />} onClick={() => void joinWithLink()}>
               Join a cluster
             </Button>

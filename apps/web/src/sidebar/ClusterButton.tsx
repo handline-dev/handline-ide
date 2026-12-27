@@ -2,7 +2,7 @@
 import { Laptop, Layers, MoreHorizontal, Network, Power, TriangleAlert } from 'lucide-react';
 import { useRef, useState, type RefObject } from 'react';
 import { InCluster, useClusterName, useJoined, useOnline, useOwnJoined, type Joined } from '#src/connection/clusters.tsx';
-import { useDevices, useHold, useStartsHeld } from '#src/settings/data/devices.ts';
+import { useAlone, useDevices, useHold, useStartsHeld } from '#src/settings/data/devices.ts';
 import { openSettings } from '#src/settings/open.ts';
 import { DeviceList } from '#src/sidebar/DeviceList.tsx';
 import { Menu, MenuItem } from '#src/ui/Menu.tsx';
@@ -14,6 +14,7 @@ import { refused } from '#src/settings/DeviceControls.tsx';
 /** `host` is this device's name; `dot` the status dot's colour while work can start here. */
 export function ClusterButton({ host, dot, bar }: { host: string; dot: string; bar: RefObject<HTMLDivElement | null> }) {
   const joined = useJoined();
+  const alone = useAlone();
   const held = useStartsHeld();
   const hold = useHold();
   const here = useDevices().rows.find((r) => r.here);
@@ -40,6 +41,7 @@ export function ClusterButton({ host, dot, bar }: { host: string; dot: string; b
       )}
     </button>
   );
+  if (alone) return null;
   return (
     <Popover side="top" align="start" corner={bar} open={open} onOpenChange={setOpen} trigger={chip}>
       {held && (

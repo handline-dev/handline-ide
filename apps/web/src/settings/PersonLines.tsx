@@ -25,18 +25,18 @@ const made = (iso: string, now: number) =>
 const devicesWord = (n: number) => (n === 1 ? '1 device' : `${n} devices`);
 
 /** A person's row: face, name, role, devices and what waits; a click opens their page (not yours: that is Account). */
-export function PersonLine({ p, open }: { p: PersonRow; open?: () => void }) {
+export function PersonLine({ p, open, alone = false }: { p: PersonRow; open?: () => void; alone?: boolean }) {
   const body = (
     <>
       <span className={NAME}>
         <PersonFace name={p.display_name} you={p.you} here={p.here} />
         <span className="shrink-0 font-medium">{p.display_name}</span>
         {p.handle && <span className={HANDLE}>@{p.handle}</span>}
-        {p.you && <YouBadge />}
+        {p.you && !alone && <YouBadge />}
         <PersonPlace p={p} />
       </span>
-      <span className={ROLE_COL}>{ROLE[p.role]}</span>
-      <span className={INFO_COL}>{devicesWord(p.devices)}</span>
+      <span className={ROLE_COL}>{alone ? null : ROLE[p.role]}</span>
+      <span className={INFO_COL}>{alone ? null : devicesWord(p.devices)}</span>
       <span className={ACTIONS}>
         <RowWaits p={p} />
       </span>
