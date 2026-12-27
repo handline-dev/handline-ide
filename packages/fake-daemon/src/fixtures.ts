@@ -55,6 +55,7 @@ export interface AgentFixture {
       | 'workspace'
       | 'owner'
       | 'chat_only'
+      | 'template'
     >
   >;
 }

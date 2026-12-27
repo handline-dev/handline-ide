@@ -3,6 +3,7 @@ import type { FakeDaemon } from '#src/daemon.ts';
 import { AGENTS } from '#src/fixtures.ts';
 import { newSession } from '#src/session.ts';
 import { OWNER } from '#src/names.ts';
+import { OPENING_BY_NAME, OPENING_SEEDS } from '#src/seeds-opening.ts';
 import { FIRST_RUN_BY_NAME, FIRST_RUN_SEEDS, freshInstall } from '#src/seeds-first-run.ts';
 
 type Seed = (d: FakeDaemon) => void;
@@ -49,7 +50,8 @@ export const CLUSTER_SEEDS: Record<string, Seed> = {
   /** A fresh install: no agent, workspace or project yet, the first start's walk from its first screen (HANDLINE_FAKE_SEEDS=fresh). */
   fresh: freshInstall,
   ...FIRST_RUN_SEEDS,
+  ...OPENING_SEEDS,
 };
 
 /** The first-run starts, which come only by name. */
-export const CLUSTER_BY_NAME = FIRST_RUN_BY_NAME;
+export const CLUSTER_BY_NAME = [...FIRST_RUN_BY_NAME, ...OPENING_BY_NAME];

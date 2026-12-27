@@ -307,7 +307,7 @@ const AREAS: Area[] = [
     return null;
   },
   settingOrLook,
-  ({ d, method, p }) => (d.schedules.owns(method) ? { value: d.schedules.call(p) } : null),
+  ({ d, method, p }) => (d.schedules.owns(method) ? { value: d.schedules.call(method, p) } : null),
   ({ d, c, method, p }) => (method === 'requests.view' ? { value: requestsView(d, p, viewerOf(c)) } : null),
   ({ d, method }) => (method === 'report.day' ? { value: dayReport(d) } : null),
   ({ d, method, p }) => (method === 'report.numbers' ? { value: reportNumbers(d, p) } : null),

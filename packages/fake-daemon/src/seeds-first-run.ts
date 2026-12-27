@@ -78,7 +78,7 @@ const PIECES: Record<string, Seed> = {
 };
 
 /** `fresh`, and the first-load tasks and proposals gone too: they name agents a new install does not have. */
-function empty(d: FakeDaemon) {
+export function empty(d: FakeDaemon) {
   freshInstall(d);
   d.tasks.clear();
   d.script.proposals.proposals.length = 0;

@@ -86,3 +86,38 @@ test('every case of schedules.json passes on the fake', async () => {
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('opening-builder: an agent with no message and a template; schedule.adopt turns a suggestion on and lists it', async () => {
+  const { client, daemon } = setup();
+  applySeeds(daemon, 'opening-builder');
+  await client.start();
+  const agent = 'myapp.builder';
+  const before = await client.call('agent.get', { agent });
+  assert.equal(before.template?.job, 'builder');
+  assert.ok(before.template?.suggestions.every((x) => !x.on));
+  const id = before.template.suggestions[0].id;
+  await client.call('schedule.adopt', { agent, suggestion: id, request_id: 'adopt-1' });
+  const after = await client.call('agent.get', { agent });
+  assert.deepEqual(
+    after.template?.suggestions.map((x) => x.on),
+    [true, false],
+  );
+  const listed = await client.call('schedules.list', { agent });
+  assert.equal(listed.schedules.length, 1);
+  assert.ok(Date.parse(listed.schedules[0].next ?? '') > Date.now());
+  await client.call('schedule.adopt', { agent, suggestion: id, request_id: 'adopt-2' });
+  assert.equal((await client.call('schedules.list', { agent })).schedules.length, 1);
+  await assert.rejects(
+    client.call('schedule.adopt', { agent, suggestion: 'nope', request_id: 'adopt-3' }),
+    (e: RpcError) => e.code === 'not_found',
+  );
+  client.close();
+});
+
+test('opening-lead-only: one agent, with no template suggestions', async () => {
+  const { client, daemon } = setup();
+  applySeeds(daemon, 'opening-lead-only');
+  await client.start();
+  assert.equal((await client.call('agents.list', {})).agents.length, 1);
+  client.close();
+});
