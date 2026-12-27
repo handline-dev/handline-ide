@@ -13,6 +13,8 @@ import (
 // Machine is the machine a folder is on, as this package reaches it: git there, and whether a path there is a folder.
 type Machine interface {
 	Git
+	// Lines is Lines read there, in at most limit.
+	Lines(dir, commit, path string, from, to int, limit time.Duration) (LinesResult, error)
 	// IsDir is whether p is a folder there; an error when the machine did not answer.
 	IsDir(p string) (bool, error)
 }

@@ -20,6 +20,11 @@ func (a *away) Git(dir string, limit time.Duration, args ...string) Result {
 	return runHere(strings.Replace(dir, "/away", a.repo, 1), limit, args...)
 }
 
+func (a *away) Lines(dir, commit, path string, from, to int, limit time.Duration) (LinesResult, error) {
+	a.asked = append(a.asked, dir)
+	return Local{}.Lines(strings.Replace(dir, "/away", a.repo, 1), commit, path, from, to, limit)
+}
+
 func (a *away) IsDir(p string) (bool, error) {
 	a.asked = append(a.asked, p)
 	return Local{}.IsDir(strings.Replace(p, "/away", a.repo, 1))

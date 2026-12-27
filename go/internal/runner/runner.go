@@ -986,6 +986,8 @@ func (r *Runner) serve(method string, p map[string]any) (any, error) {
 		return map[string]any{"accepted": true}, nil
 	case "runner.git":
 		return r.diskGit(p)
+	case "runner.git.lines":
+		return r.diskGitLines(p)
 	case "runner.path":
 		return diskPath(p)
 	case "runner.mkdir":

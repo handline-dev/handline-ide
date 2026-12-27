@@ -45,6 +45,37 @@ func (d disk) Git(dir string, limit time.Duration, args ...string) gitrun.Result
 	return gitrun.Result{RC: int(rc), Stdout: out, Stderr: errs}
 }
 
+// Lines is one page of a committed file read on the runner (runner.git.lines): only the page crosses the link.
+func (d disk) Lines(dir, commit, path string, from, to int, limit time.Duration) (gitrun.LinesResult, error) {
+	got, err := d.call("runner.git.lines", map[string]any{"dir": dir, "commit": commit, "path": path, "from": from, "to": to,
+		"limit_s": seconds(limit)}, limit+CallWait)
+	if err != nil {
+		return gitrun.LinesResult{}, linesError(d.reg.nodeName(d.node), err)
+	}
+	total, _ := rpc.AsInt(got["total"])
+	first, _ := rpc.AsInt(got["from"])
+	last, _ := rpc.AsInt(got["to"])
+	res := gitrun.LinesResult{Lines: []string{}, Total: int(total), From: int(first), To: int(last)}
+	list, _ := got["lines"].([]any)
+	for _, v := range list {
+		s, _ := v.(string)
+		res.Lines = append(res.Lines, s)
+	}
+	return res, nil
+}
+
+// linesError is how a failed runner.git.lines reads: a runner from before it is told to update, a refusal says its reason.
+func linesError(machine string, err error) error {
+	var re *rpc.Error
+	switch {
+	case errors.As(err, &re) && re.RPCCode == rpc.NoSuchMethod:
+		return errors.New(machine + " runs an older Handline; update it to see these lines")
+	case errors.As(err, &re) && re.Code == "refused":
+		return errors.New(re.Message)
+	}
+	return err
+}
+
 func (d disk) Path(p string) (worktreepool.PathInfo, error) {
 	got, err := d.call("runner.path", map[string]any{"path": p}, CallWait)
 	if err != nil {

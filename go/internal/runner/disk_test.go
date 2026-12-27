@@ -1,6 +1,7 @@
 package runner
 
 import (
+	"encoding/json"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -41,5 +42,28 @@ func TestAGitAnswerTooLargeForTheLinkIsRefused(t *testing.T) {
 	got := ask("diff", "--no-index", "--", os.DevNull, "big")
 	if got["rc"] != -1 || got["stdout"] != "" || !strings.Contains(got["stderr"].(string), "too large to send") {
 		t.Fatalf("a large one: rc %v, %d bytes, %v", got["rc"], len(got["stdout"].(string)), got["stderr"])
+	}
+}
+
+// A page of a committed file is read on the runner and answered whole; a commit that is not a full id is refused.
+func TestRunnerReadsAPageOfACommittedFile(t *testing.T) {
+	dir := t.TempDir()
+	script := "git init -q && printf 'one\\ntwo\\nthree\\n' > a.txt && git add a.txt && " +
+		"git -c user.name=t -c user.email=t@example.com commit -q -m seed && git rev-parse HEAD"
+	cmd := exec.Command("sh", "-c", script)
+	cmd.Dir = dir
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("%v %s", err, out)
+	}
+	sha := strings.TrimSpace(string(out))
+	r := &Runner{stop: make(chan struct{})}
+	got, err := r.diskGitLines(map[string]any{"dir": dir, "commit": sha, "path": "a.txt", "from": json.Number("2"), "to": json.Number("0")})
+	reply, _ := got.(map[string]any)
+	if err != nil || strings.Join(reply["lines"].([]string), ",") != "two,three" || reply["total"] != 3 || reply["to"] != 3 {
+		t.Fatalf("%v %v", got, err)
+	}
+	if _, err := r.diskGitLines(map[string]any{"dir": dir, "commit": "HEAD", "path": "a.txt"}); err == nil {
+		t.Fatal("a ref read")
 	}
 }

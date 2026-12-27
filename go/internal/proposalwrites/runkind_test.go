@@ -564,7 +564,10 @@ func TestARunGetsOnlyTheSecretsForRunsItNames(t *testing.T) {
 type awayMachine struct{ has map[string]bool }
 
 func (a *awayMachine) Git(string, time.Duration, ...string) gitrun.Result { return gitrun.Result{} }
-func (a *awayMachine) IsDir(p string) (bool, error)                       { return a.has[p], nil }
+func (a *awayMachine) Lines(string, string, string, int, int, time.Duration) (gitrun.LinesResult, error) {
+	return gitrun.LinesResult{}, nil
+}
+func (a *awayMachine) IsDir(p string) (bool, error) { return a.has[p], nil }
 
 // A run's folder is read on the machine the workspace is on when it is raised and when it is approved: the old copy a move leaves on
 // the master is not the folder, and one gone from the new machine is said so.

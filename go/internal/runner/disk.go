@@ -163,3 +163,33 @@ func diskSetup(p map[string]any) (any, error) {
 	}
 	return worktreesetup.Run(repo, wt, s, time.Now(), limitOf(p)), nil
 }
+
+// diskGitLines is one page of a committed file, read here so only the page crosses the link.
+func (r *Runner) diskGitLines(p map[string]any) (any, error) {
+	dir, err := absPath(p, "dir")
+	if err != nil {
+		return nil, err
+	}
+	commit, _ := p["commit"].(string)
+	path, _ := p["path"].(string)
+	from, _ := rpc.AsInt(p["from"])
+	to, _ := rpc.AsInt(p["to"])
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go func() {
+		select {
+		case <-r.stop:
+			cancel()
+		case <-ctx.Done():
+		}
+	}()
+	res, err := gitrun.LinesHere(ctx, dir, commit, path, int(from), int(to), limitOf(p))
+	if err != nil {
+		return nil, rpc.Refused(err.Error(), "git", "")
+	}
+	reply := map[string]any{"lines": res.Lines, "total": res.Total, "from": res.From, "to": res.To}
+	if b, err := json.Marshal(reply); err != nil || len(b) > gitReplyMax {
+		return nil, rpc.Refused(fmt.Sprintf("these lines are too large to send (%d bytes)", len(b)), "git", "")
+	}
+	return reply, nil
+}

@@ -93,3 +93,7 @@ func wire(v, into any) error {
 	}
 	return json.Unmarshal(b, into)
 }
+
+func (a *Away) Lines(dir, commit, path string, from, to int, limit time.Duration) (gitrun.LinesResult, error) {
+	return gitrun.Local{}.Lines(a.here(dir), commit, path, from, to, limit)
+}
