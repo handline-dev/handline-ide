@@ -13,6 +13,9 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"sync"
+
+	"golang.org/x/sys/unix"
 
 	"github.com/handline/handline/go/kit/paths"
 )
@@ -44,6 +47,10 @@ type Keeper interface {
 }
 
 var keeper Keeper
+
+type entryKey struct{ root, namespace, name string }
+
+var keeperLocks sync.Map // one mutex per entry when the system keeper is in use
 
 // Keep has every store New makes from here on keep its entries in k, under the home's name as it is given. It is called once, before
 // any store is made.
@@ -134,8 +141,8 @@ func (s *Store) Ensure(namespace string) error {
 	return nil
 }
 
-// Put records value.
-func (s *Store) Put(namespace, name, value string) error {
+// withEntryLock orders all writers of one entry, including writers in another process.
+func (s *Store) withEntryLock(namespace, name string, run func(string) error) error {
 	if err := founderOnly(); err != nil {
 		return err
 	}
@@ -144,10 +151,42 @@ func (s *Store) Put(namespace, name, value string) error {
 		return err
 	}
 	if s.kept != nil {
-		return s.kept.Put(s.Root, namespace, name, value)
+		key := entryKey{s.Root, namespace, name}
+		value, _ := keeperLocks.LoadOrStore(key, &sync.Mutex{})
+		mutex := value.(*sync.Mutex)
+		mutex.Lock()
+		defer mutex.Unlock()
+		return run(p)
 	}
 	if err := s.Ensure(namespace); err != nil {
 		return err
+	}
+	file, err := os.OpenFile(filepath.Join(filepath.Dir(p), "."+name+".lock"), os.O_CREATE|os.O_RDWR, 0o600)
+	if err != nil {
+		return err
+	}
+	defer file.Close()
+	for {
+		err = unix.Flock(int(file.Fd()), unix.LOCK_EX)
+		if !errors.Is(err, unix.EINTR) {
+			break
+		}
+	}
+	if err != nil {
+		return err
+	}
+	defer func() { _ = unix.Flock(int(file.Fd()), unix.LOCK_UN) }()
+	return run(p)
+}
+
+// Put records value.
+func (s *Store) Put(namespace, name, value string) error {
+	return s.withEntryLock(namespace, name, func(p string) error { return s.put(namespace, name, p, value) })
+}
+
+func (s *Store) put(namespace, name, p, value string) error {
+	if s.kept != nil {
+		return s.kept.Put(s.Root, namespace, name, value)
 	}
 	f, err := os.CreateTemp(filepath.Dir(p), ".put-")
 	if err != nil {
@@ -169,18 +208,25 @@ func (s *Store) Put(namespace, name, value string) error {
 
 // Delete removes the entry; none is no error.
 func (s *Store) Delete(namespace, name string) error {
-	if err := founderOnly(); err != nil {
-		return err
-	}
-	p, err := s.entry(namespace, name)
-	if err != nil {
-		return err
-	}
-	if s.kept != nil {
-		return s.kept.Delete(s.Root, namespace, name)
-	}
-	if err := os.Remove(p); err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return err
-	}
-	return nil
+	return s.withEntryLock(namespace, name, func(p string) error {
+		if s.kept != nil {
+			return s.kept.Delete(s.Root, namespace, name)
+		}
+		if err := os.Remove(p); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return err
+		}
+		return nil
+	})
+}
+
+// Update changes one entry atomically with respect to Put, Delete and other Updates. change must do no store I/O.
+func (s *Store) Update(namespace, name string, change func(old string, ok bool) (value string, write bool, err error)) error {
+	return s.withEntryLock(namespace, name, func(p string) error {
+		old, ok := s.Get(namespace, name)
+		value, write, err := change(old, ok)
+		if err != nil || !write {
+			return err
+		}
+		return s.put(namespace, name, p, value)
+	})
 }

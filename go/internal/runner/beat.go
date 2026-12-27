@@ -71,6 +71,9 @@ func (r *Runner) SendBeat() error {
 	if doors, ok := got["doors"]; ok {
 		r.keepDoors(doors)
 	}
+	if keys, ok := got["relay_keys"]; ok {
+		r.keepRelayKeys(keys)
+	}
 	if holders, ok := got["copy_holders"]; ok {
 		r.keepHolders(holders)
 	} else {
@@ -107,6 +110,8 @@ func (r *Runner) SendBeat() error {
 // nothing.
 func (r *Runner) keepCluster(raw any) {
 	name, _ := raw.(string)
+	r.recordMu.Lock()
+	defer r.recordMu.Unlock()
 	r.mu.Lock()
 	if name == "" || r.cfg.Master.Cluster == name {
 		r.mu.Unlock()
@@ -115,11 +120,8 @@ func (r *Runner) keepCluster(raw any) {
 	r.cfg.Master.Cluster = name
 	token := r.cfg.Master.Token
 	r.mu.Unlock()
-	if m, ok := joined.Of(r.cfg.Home); ok && m.Token == token { // a join again in place since keeps its own credential
-		m.Cluster = name
-		if err := joined.Keep(r.cfg.Home, m); err != nil {
-			r.cfg.Log("runner: the cluster's name was not kept: %v", err)
-		}
+	if _, err := joined.Update(r.cfg.Home, token, func(m *joined.Master) { m.Cluster = name }); err != nil {
+		r.cfg.Log("runner: the cluster's name was not kept: %v", err)
 	}
 }
 

@@ -27,6 +27,7 @@ import (
 	"github.com/handline/handline/go/data/github"
 	"github.com/handline/handline/go/data/stream"
 	"github.com/handline/handline/go/data/team"
+	"github.com/handline/handline/go/internal/accountsrv"
 	"github.com/handline/handline/go/internal/actioncancel"
 	"github.com/handline/handline/go/internal/adminwrites"
 	"github.com/handline/handline/go/internal/boardcopy"
@@ -193,20 +194,24 @@ type Daemon struct {
 	cancels actioncancel.Registry
 
 	// headless is whether a terminal runs a Chat session now, as agent.get tells it: for the agent rows' session_mode_now.
-	headless          func(agent, handle string) bool
-	settled           *watcher.Settled // nil without Watch
-	tally             rpc.Tally        // the calls both servers answer, logged each minute (tallyLoop)
-	enrollMu          sync.Mutex       // one machine registers at the account server at a time (relayEnroll)
-	strangers         sync.Map         // the owner registrations this master did not pair, each logged once (masterKeys)
-	joinMu            sync.Mutex       // serializes joins and invite record changes
-	inviteWake        chan struct{}    // a new invite to check
-	deviceAsks        *deviceAsks
-	traffic           traffic.Meter   // what the network doors carry to each kind of device, written each minute (tallyLoop)
-	views             reads.ViewCache // the agents' view fields, shared by every read of them
-	weeks             reads.WeekLog   // what the accounts' weeks used, shared by every read of them
-	loginObservations reads.LoginObservations
-	logins            *weblogin.Manager // the web logins
-	ghLogins          *ghlogin.Manager  // the people's GitHub logins
+	headless           func(agent, handle string) bool
+	settled            *watcher.Settled // nil without Watch
+	tally              rpc.Tally        // the calls both servers answer, logged each minute (tallyLoop)
+	enrollMu           sync.Mutex       // one machine registers at the account server at a time (relayEnroll)
+	relayKeysMu        sync.RWMutex
+	relayKeysCached    []string            // the last owner-machine list sent on heartbeats
+	relayRegistrations []accountsrv.Device // the last successful account-server list
+	relayListKnown     bool
+	strangers          sync.Map      // the owner registrations this master did not pair, each logged once (masterKeys)
+	joinMu             sync.Mutex    // serializes joins and invite record changes
+	inviteWake         chan struct{} // a new invite to check
+	deviceAsks         *deviceAsks
+	traffic            traffic.Meter   // what the network doors carry to each kind of device, written each minute (tallyLoop)
+	views              reads.ViewCache // the agents' view fields, shared by every read of them
+	weeks              reads.WeekLog   // what the accounts' weeks used, shared by every read of them
+	loginObservations  reads.LoginObservations
+	logins             *weblogin.Manager // the web logins
+	ghLogins           *ghlogin.Manager  // the people's GitHub logins
 
 	acctMu        sync.Mutex        // one account.changed is made and published at a time, so the topic gets a login's moves in order
 	acctSeq       map[string]uint64 // the number of the last move published for each account
@@ -778,7 +783,11 @@ func (d *Daemon) newServer(transport string) *rpc.Server {
 	devices.Register(s, d.dev, d.hub.Emit)
 	d.app.register(s)
 	peoplewrites.Register(s, &peoplewrites.Env{DB: d.db, Dev: d.dev, Kept: protected.New(d.cfg.Home), Invite: d.invitePerson,
-		Leave: d.personLeaves, LogOut: d.personLogsOut})
+		Leave: d.personLeaves, LogOut: d.personLogsOut, RoleChanged: func() {
+			if _, err := d.refreshRelayKeys(nil, keptRegistrations); err != nil {
+				d.cfg.Log("relay: the owner machines' keys were not refreshed: %v", err)
+			}
+		}})
 	d.registerJoin(s)
 	d.registerDeviceAsks(s)
 	stream.Register(s, d.hub)

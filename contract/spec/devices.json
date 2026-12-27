@@ -2848,6 +2848,13 @@
        },
        "description": "To one of the owner's machines only: each of the owner's machines with a door, in the order they joined: {node, addr, fp}. A runner keeps it and, once its master is gone, asks each of them who is master now."
       },
+      "relay_keys": {
+       "type": "array",
+       "items": {
+        "type": "string"
+       },
+       "description": "The paired owner machines' public relay keys. A runner keeps a non-empty list as the main computers it may reach over the relay; when absent it keeps its previous list."
+      },
       "copy_holders": {
        "type": "array",
        "items": {

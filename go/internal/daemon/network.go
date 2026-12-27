@@ -201,6 +201,13 @@ func listenNetwork(cfg Config, d *Daemon) (*netDoors, error) {
 			}
 		}()
 	}
+	changed := d.dev.Changed
+	d.dev.Changed = func() {
+		changed()
+		if _, err := d.refreshRelayKeys(nil, keptRegistrations); err != nil {
+			cfg.Log("relay: the owner machines' keys were not refreshed: %v", err)
+		}
+	}
 	d.net = n
 	if err := n.relisten(); err != nil {
 		n.close()
@@ -318,7 +325,7 @@ func (n *netDoors) wantAll(demand []string) (hosts []netAddress, specs map[strin
 		if a.Kind == "" && tailscaleV4.Contains(ip) {
 			a.Kind = kindTailscale
 		}
-		down := n.cfg.plain() && tailscaleV4.Contains(ip) && !n.tailscaleUp(ip) // the VPN is off: loopback serves, and the door opens when its address is back
+		down := n.cfg.plain() && tailscaleV4.Contains(ip) && !n.tailscaleUp(ip)             // the VPN is off: loopback serves, and the door opens when its address is back
 		if !down && (demand == nil || listen == loopback || n.demanded(a, demand, names)) { // loopback's is the desktop app's door
 			hosts = append(hosts, a)
 			specs[a.Host] = doorSpec{tls: !n.cfg.plain(), web: ip.IsLoopback() || a.Kind == kindTailscale || !n.cfg.plain()}

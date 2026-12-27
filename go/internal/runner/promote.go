@@ -40,15 +40,21 @@ func (r *Runner) master() joined.Master {
 
 // obey makes m the master this runner obeys, kept for its next start.
 func (r *Runner) obey(m joined.Master) {
+	r.recordMu.Lock()
+	defer r.recordMu.Unlock()
 	r.mu.Lock()
-	same := reflect.DeepEqual(r.cfg.Master, m)
-	r.cfg.Master = m
+	next := r.cfg.Master
+	next.Addr, next.Fingerprint, next.Node, next.Number, next.Version = m.Addr, m.Fingerprint, m.Node, m.Number, m.Version
+	same := reflect.DeepEqual(r.cfg.Master, next)
+	r.cfg.Master = next
 	r.mu.Unlock()
 	if same {
 		return
 	}
-	if err := joined.Keep(r.cfg.Home, m); err != nil {
-		r.cfg.Log("runner: the main computer %s was not kept for the next start: %v", m.Addr, err)
+	if _, err := joined.Update(r.cfg.Home, next.Token, func(kept *joined.Master) {
+		kept.Addr, kept.Fingerprint, kept.Node, kept.Number, kept.Version = next.Addr, next.Fingerprint, next.Node, next.Number, next.Version
+	}); err != nil {
+		r.cfg.Log("runner: the main computer %s was not kept for the next start: %v", next.Addr, err)
 	}
 }
 

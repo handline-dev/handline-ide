@@ -647,6 +647,34 @@ func TestAHeartbeatNamesTheCluster(t *testing.T) {
 	}
 }
 
+func TestHeartbeatGivesRelayKeysToAMembersMachine(t *testing.T) {
+	r := registry(t)
+	storetest.Exec(t, r.DB, "INSERT INTO people(id, display_name, role, created_at) VALUES(2, 'Ben', 'member', 0)")
+	storetest.Exec(t, r.DB, "UPDATE nodes SET person = 2 WHERE id = 'n1'")
+	r.RelayKeys = func() []string { return []string{"first", "second"} }
+	link := &rpc.Conn{}
+	r.links["n1"] = link
+	reply, err := r.heartbeat(link, map[string]any{"version": "v1", "platform": runner.Platform()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	answer := reply.(map[string]any)
+	if keys, _ := answer["relay_keys"].([]string); !slices.Equal(keys, []string{"first", "second"}) {
+		t.Fatalf("relay keys: %v", answer["relay_keys"])
+	}
+	if _, ok := answer["doors"]; ok {
+		t.Fatal("a member was sent owner-only doors")
+	}
+	r.RelayKeys = func() []string { return nil }
+	reply, err = r.heartbeat(link, map[string]any{"version": "v1", "platform": runner.Platform()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := reply.(map[string]any)["relay_keys"]; ok {
+		t.Fatal("an empty list must not replace the runner's keys")
+	}
+}
+
 // A heartbeat's answer names, of the agents it said have jobs there, those that are no longer agents on the board.
 func TestAHeartbeatNamesTheAgentsWithJobsThatAreGone(t *testing.T) {
 	r := registry(t)

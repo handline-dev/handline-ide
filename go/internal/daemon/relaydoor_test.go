@@ -409,6 +409,10 @@ func TestAMasterThatStepsDownKeepsTheOwnerMachinesKeys(t *testing.T) {
 	if _, err := d.startSignIn("browser-code", "verifier"); err != nil {
 		t.Fatal(err)
 	}
+	own, _ := accountsrv.StaticKey(d.cfg.Home)
+	if got := d.cachedRelayKeys(); !slices.Equal(got, []string{relay.EncodeKey(own.Public)}) {
+		t.Fatalf("the started relay did not cache its owner machine: %v", got)
+	}
 	t.Cleanup(func() { _ = joined.Forget(d.cfg.Home) })
 	d.becomeRunner(joined.Master{Addr: "next:1", Token: "hld_x", Device: "dev_1", At: 7})
 	m, ok := joined.Of(d.cfg.Home)
@@ -456,6 +460,9 @@ func TestOnlyTheOwnerMachinesAMasterPairedAreGivenAsMasters(t *testing.T) {
 	if got, err := d.relayEnroll(dv, pub, keepKey); err != nil || !slices.Equal(got["keys"].([]string), want) {
 		t.Fatalf("before any stranger: %v %v, want %v", got, err, want)
 	}
+	if got := d.cachedRelayKeys(); !slices.Equal(got, want) {
+		t.Fatalf("heartbeat cache after enrollment: %v, want %v", got, want)
+	}
 
 	first, ownerKey, firstPub := strangerOwner(t, as)
 	secondPub := "c2Vjb25kLXN0cmFuZ2VyLWtleS0zMi1ieXRlcy1sb25nISE"
@@ -471,6 +478,9 @@ func TestOnlyTheOwnerMachinesAMasterPairedAreGivenAsMasters(t *testing.T) {
 		}
 		if got := d.relayKeys(); !slices.Equal(got, want) {
 			t.Fatalf("a join's and a step down's keys with strangers listed: %v, want %v", got, want)
+		}
+		if got := d.cachedRelayKeys(); !slices.Equal(got, want) {
+			t.Fatalf("heartbeat cache with strangers listed: %v, want %v", got, want)
 		}
 	}
 	registrations, err := accountsrv.New(as.URL).Devices(ownerKey)
@@ -516,6 +526,90 @@ func TestOnlyTheOwnerMachinesAMasterPairedAreGivenAsMasters(t *testing.T) {
 	}
 	if got, err := d.masterKeys(registrations); err != nil || !slices.Equal(got, want[:1]) {
 		t.Fatalf("with the server's row unproved: %v %v, want %v", got, err, want[:1])
+	}
+}
+
+func TestRelayKeysDropARevokedMachineWithoutTheAccountServer(t *testing.T) {
+	d, server := startSignedIn(t)
+	first, firstKey := joinedDevice(t, d)
+	const keepKey = false
+	if _, err := d.relayEnroll(first, firstKey, keepKey); err != nil {
+		t.Fatal(err)
+	}
+	code, _ := pairCode(d.dev)
+	_, second, err := redeem(d.dev, code, "other", "server", "n-other", "hw-other")
+	if err != nil {
+		t.Fatal(err)
+	}
+	key, err := relay.NewKeypair()
+	if err != nil {
+		t.Fatal(err)
+	}
+	secondKey := relay.EncodeKey(key.Public)
+	if _, err := d.relayEnroll(second, secondKey, keepKey); err != nil {
+		t.Fatal(err)
+	}
+	if keys := d.cachedRelayKeys(); !slices.Contains(keys, firstKey) || !slices.Contains(keys, secondKey) {
+		t.Fatalf("both paired machines are not in the cache: %v", keys)
+	}
+	failCalls(server, "GET /v1/devices", func() bool { return true })
+	if found, err := d.dev.Revoke(first.ID); !found || err != nil {
+		t.Fatalf("revoke: %v %v", found, err)
+	}
+	own, _ := accountsrv.StaticKey(d.cfg.Home)
+	if keys := d.cachedRelayKeys(); slices.Contains(keys, firstKey) || !slices.Contains(keys, secondKey) || !slices.Contains(keys, relay.EncodeKey(own.Public)) {
+		t.Fatalf("revoked machine remains or another owner is missing: %v", keys)
+	}
+}
+
+func TestRelayKeysFollowThePersonsRole(t *testing.T) {
+	d, _ := startSignedIn(t)
+	if _, err := d.startSignIn("browser-code", "verifier"); err != nil {
+		t.Fatal(err)
+	}
+	code, _ := pairCode(d.dev)
+	ownerDevice := joinAs(t, d, code, "owner-phone", "ios", "")["result"].(map[string]any)
+	owner := helloAs(t, d, ownerDevice["token"].(string))
+	person, code := member(t, d, "Kim")
+	if got := rpcAs(owner, "person.set_role", `{"person":"`+person+`","role":"owner","request_id":"promote"}`); got["result"] == nil {
+		t.Fatalf("promote: %v", got)
+	}
+	_, machine, err := redeem(d.dev, code, "kim-mac", "mac", "n-kim", "hw-kim")
+	if err != nil {
+		t.Fatal(err)
+	}
+	listed, err := d.dev.Devices()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, device := range listed {
+		if device.ID == machine.ID {
+			machine = device
+		}
+	}
+	key, err := relay.NewKeypair()
+	if err != nil {
+		t.Fatal(err)
+	}
+	public := relay.EncodeKey(key.Public)
+	const keepKey = false
+	if _, err := d.relayEnroll(machine, public, keepKey); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Contains(d.cachedRelayKeys(), public) {
+		t.Fatal("the owner machine is missing")
+	}
+	if got := rpcAs(owner, "person.set_role", `{"person":"`+person+`","role":"member","request_id":"demote"}`); got["result"] == nil {
+		t.Fatalf("demote: %v", got)
+	}
+	if slices.Contains(d.cachedRelayKeys(), public) {
+		t.Fatal("the former owner's machine is still offered as a main computer")
+	}
+	if got := rpcAs(owner, "person.set_role", `{"person":"`+person+`","role":"owner","request_id":"promote-again"}`); got["result"] == nil {
+		t.Fatalf("promote again: %v", got)
+	}
+	if !slices.Contains(d.cachedRelayKeys(), public) {
+		t.Fatal("the owner machine was not restored to the list")
 	}
 }
 

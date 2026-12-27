@@ -48,6 +48,7 @@ import (
 	"github.com/handline/handline/go/internal/homefiles"
 	"github.com/handline/handline/go/internal/hooks"
 	"github.com/handline/handline/go/internal/jobadopt"
+	"github.com/handline/handline/go/internal/relay"
 	"github.com/handline/handline/go/internal/termchan"
 	"github.com/handline/handline/go/internal/transcript"
 	"github.com/handline/handline/go/kit/atomicfile"
@@ -152,6 +153,7 @@ type Runner struct {
 	turnSent chan struct{}
 	beatNow  chan struct{} // the link came up: a heartbeat goes at once
 	beatMu   sync.Mutex    // order login hooks and heartbeats on the wire
+	recordMu sync.Mutex    // serialize changes to the joined master record
 	hasKept  hasKept
 	procs    *procload.Tracker // every process here and whose it is, and its agents' servers: sampled every procload.Every
 
@@ -495,6 +497,8 @@ func (r *Runner) keepLinked() {
 // rejoined is whether the home keeps another credential than the one the master refused (the machine joined again in place): the
 // runner dials with that one.
 func (r *Runner) rejoined() bool {
+	r.recordMu.Lock()
+	defer r.recordMu.Unlock()
 	kept, ok := joined.Of(r.cfg.Home)
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -668,14 +672,59 @@ func (r *Runner) askPlace(l *rpc.Link, pub string) (map[string]any, error) {
 }
 
 func (r *Runner) keepPlace(place map[string]any) {
-	if err := hlclient.KeepRelay(r.cfg.Home, place); err != nil {
+	r.recordMu.Lock()
+	defer r.recordMu.Unlock()
+	r.keepPlaceLocked(place)
+}
+
+func (r *Runner) keepPlaceLocked(place map[string]any) {
+	r.mu.Lock()
+	token := r.cfg.Master.Token
+	r.mu.Unlock()
+	if kept, ok := joined.Of(r.cfg.Home); (ok && kept.Token != token) || (!ok && token != "") {
+		if keys := relayKeysOf(place["keys"]); len(keys) > 0 {
+			r.mu.Lock()
+			r.cfg.Master.Keys = keys
+			r.mu.Unlock()
+		}
+		return
+	}
+	if err := hlclient.KeepRelay(r.cfg.Home, token, place); err != nil {
 		r.cfg.Log("runner: its place on the relay was not kept: %v", err)
 		return
 	}
-	if m, ok := joined.Of(r.cfg.Home); ok {
+	if keys := relayKeysOf(place["keys"]); len(keys) > 0 {
 		r.mu.Lock()
-		r.cfg.Master.Keys = m.Keys
+		r.cfg.Master.Keys = keys
 		r.mu.Unlock()
+	}
+}
+
+func relayKeysOf(raw any) []string {
+	values, _ := raw.([]any)
+	keys := make([]string, 0, len(values))
+	for _, value := range values {
+		if key, ok := value.(string); ok {
+			if _, err := relay.DecodeKey(key); err == nil {
+				keys = append(keys, key)
+			}
+		}
+	}
+	return keys
+}
+
+func (r *Runner) keepRelayKeys(raw any) {
+	keys := relayKeysOf(raw)
+	if len(keys) == 0 {
+		return
+	}
+	r.recordMu.Lock()
+	defer r.recordMu.Unlock()
+	r.mu.Lock()
+	same := slices.Equal(r.cfg.Master.Keys, keys)
+	r.mu.Unlock()
+	if !same {
+		r.keepPlaceLocked(map[string]any{"keys": raw})
 	}
 }
 

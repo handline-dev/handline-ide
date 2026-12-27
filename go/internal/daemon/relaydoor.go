@@ -28,6 +28,11 @@ type relayDoor struct {
 	kept   chan struct{} // closed once Keep has let its link go
 }
 
+const (
+	freshRegistrations = true
+	keptRegistrations  = false
+)
+
 // startRelay opens the relay door while this home is signed in as an owner machine; nothing when it is not, or the door is open. Only
 // the acting master opens it: a machine of the cluster runs in runner mode, which never does, so a device's hello sealed to the owner
 // machines' keys is answered by the master alone, and one home never both listens and dials on the relay.
@@ -47,6 +52,7 @@ func (n *netDoors) startRelay() {
 		return
 	}
 	n.d.keepOwnRegistration(k)
+	_ = n.d.relayKeys()
 	ln := relay.NewListener()
 	l := &networkListener{ln: ln, conns: map[net.Conn]struct{}{}, pages: &relayPages{changed: n.d.relayPagesChanged}}
 	up := websocket.Upgrader{CheckOrigin: n.pageOrigin}
@@ -168,12 +174,12 @@ func (d *Daemon) relayEnroll(dv devices.Device, encPub string, renew bool) (map[
 	c := accountsrv.New(k.Server)
 	out := map[string]any{"server": k.Server}
 	before := d.accountDevice(dv.ID)
+	d.enrollMu.Lock()
+	defer d.enrollMu.Unlock()
 	ds, err := c.Devices(k.Key) // before the register: a list that fails loses no key made
 	if err != nil {
 		return nil, err
 	}
-	d.enrollMu.Lock()
-	defer d.enrollMu.Unlock()
 	acct := d.accountDevice(dv.ID)
 	isOld := func(a accountsrv.Device) bool { return a.ID == acct }
 	if acct == before && !slices.ContainsFunc(ds, isOld) { // an id another call made since may be missing from the list
@@ -189,12 +195,37 @@ func (d *Daemon) relayEnroll(dv devices.Device, encPub string, renew bool) (map[
 	} else {
 		out["device"] = acct
 	}
-	if keys, err := d.masterKeys(ds); err != nil { // its place is answered all the same: a key made now is not lost
+	if keys, err := d.refreshRelayKeys(ds, freshRegistrations); err != nil { // its place is answered all the same: a key made now is not lost
 		d.cfg.Log("relay: the main computers' keys were not read for %s, which keeps the ones it has: %v", dv.Name, err)
 	} else {
 		out["keys"] = keys
 	}
 	return out, nil
+}
+
+// refreshRelayKeys recomputes from the last server list and the current paired devices; it does not call the server.
+func (d *Daemon) refreshRelayKeys(fresh []accountsrv.Device, ok bool) ([]string, error) {
+	d.relayKeysMu.Lock()
+	defer d.relayKeysMu.Unlock()
+	if ok {
+		d.relayRegistrations = slices.Clone(fresh)
+		d.relayListKnown = true
+	}
+	if !d.relayListKnown || d.dev == nil {
+		return nil, nil
+	}
+	keys, err := d.masterKeys(d.relayRegistrations)
+	if err != nil {
+		return nil, err
+	}
+	d.relayKeysCached = slices.Clone(keys)
+	return keys, nil
+}
+
+func (d *Daemon) cachedRelayKeys() []string {
+	d.relayKeysMu.RLock()
+	defer d.relayKeysMu.RUnlock()
+	return slices.Clone(d.relayKeysCached)
 }
 
 // register registers dv at the account server with encPub in place of old ("" for none), and keeps its id there.
@@ -293,6 +324,8 @@ func (d *Daemon) masterKeys(ds []accountsrv.Device) ([]string, error) {
 // runner before its first link asks for them (device.relay); nil when it is not signed in as an owner machine or the server does not
 // answer in time.
 func (d *Daemon) relayKeys() []string {
+	d.enrollMu.Lock()
+	defer d.enrollMu.Unlock()
 	k, ok := accountsrv.Load(d.cfg.Home)
 	if !ok || !k.Owner {
 		return nil
@@ -301,7 +334,7 @@ func (d *Daemon) relayKeys() []string {
 	ds, err := c.Devices(k.Key)
 	if err == nil {
 		var keys []string
-		if keys, err = d.masterKeys(ds); err == nil {
+		if keys, err = d.refreshRelayKeys(ds, freshRegistrations); err == nil {
 			return keys
 		}
 	}

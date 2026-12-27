@@ -163,8 +163,8 @@ func joinOverRelay(home string, l Link, known []string) (ws *websocket.Conn, clo
 }
 
 // KeepRelay keeps what a master answered of this machine's place on the relay (device.redeem's or device.relay's relay): its key at
-// the account server when one was made, and the owner machines' keys in the join. A nil answer keeps nothing.
-func KeepRelay(home string, r map[string]any) error {
+// the account server when one was made, and the owner machines' keys while token still names the join. A nil answer keeps nothing.
+func KeepRelay(home, token string, r map[string]any) error {
 	if r == nil {
 		return nil
 	}
@@ -188,12 +188,11 @@ func KeepRelay(home string, r map[string]any) error {
 			}
 		}
 	}
-	m, ok := joined.Of(home)
-	if !ok || len(keys) == 0 {
+	if len(keys) == 0 {
 		return nil
 	}
-	m.Keys = keys
-	return joined.Keep(home, m)
+	_, err := joined.Update(home, token, func(m *joined.Master) { m.Keys = keys })
+	return err
 }
 
 // EncPub is home's public key as device.redeem and device.relay take it.

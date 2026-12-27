@@ -113,7 +113,7 @@ func Join(home, link, name, kind, node, machine string, known ...string) (joined
 	if err := joined.Keep(home, m); err != nil {
 		return lost(err)
 	}
-	if err := KeepRelay(home, reply.Result.Relay); err != nil {
+	if err := KeepRelay(home, m.Token, reply.Result.Relay); err != nil {
 		return lost(err)
 	}
 	if err := accountsrv.KeepLoginOwner(home, reply.Result.LoginOwner); err != nil {

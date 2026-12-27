@@ -43,6 +43,8 @@ type Registry struct {
 	Home   string
 	Launch LaunchFunc
 	Log    func(format string, a ...any)
+	// RelayKeys, when set, is the cached list of owner-machine relay keys.
+	RelayKeys func() []string
 	// HoldMemory serializes the runner's memory exchange with maintenance on the master.
 	HoldMemory func(agent string) (func(), error)
 	// Turns, when set, holds the turn of each agent whose session is on a runner, as that runner's tracker tells it (node.turn); the

@@ -333,7 +333,7 @@ func (c *Client) keepPlace(l *link, place map[string]any) {
 	if _, ok := joined.Of(l.cluster); !ok { // left meanwhile
 		return
 	}
-	if hlclient.KeepRelay(l.cluster, place) != nil {
+	if hlclient.KeepRelay(l.cluster, l.token, place) != nil {
 		log.Print("phone: the place on the relay was not kept")
 	}
 }

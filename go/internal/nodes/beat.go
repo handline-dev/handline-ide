@@ -664,6 +664,9 @@ func (r *Registry) heartbeat(c *rpc.Conn, p map[string]any) (any, error) {
 	}
 	meter := r.meterFolders(node, b, accounts)
 	reply := map[string]any{"stop": stop, "meter": meter, "wire": runner.Wire, "min_wire": runner.MinWire}
+	if keys := r.relayKeys(); len(keys) > 0 {
+		reply["relay_keys"] = keys
+	}
 	if key, known := r.LoginOwnerOf(node); known {
 		reply["login_owner"] = key
 	}
@@ -710,6 +713,13 @@ func (r *Registry) heartbeat(c *rpc.Conn, p map[string]any) (any, error) {
 		r.handOver(node)
 	}
 	return reply, nil
+}
+
+func (r *Registry) relayKeys() []string {
+	if r.RelayKeys == nil {
+		return nil
+	}
+	return r.RelayKeys()
 }
 
 // goneAgents is each of keys that is no longer an agent on the board; one that cannot be read now is left for a later beat.

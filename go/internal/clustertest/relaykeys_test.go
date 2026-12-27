@@ -47,8 +47,8 @@ func TestAMasterThatTookOverStillGivesTheOldMastersKey(t *testing.T) {
 		return m.Keys
 	}
 	ready(t, c, r1, r2)
-	waitFor(t, "the runners' places on the relay", func() bool { // asked each minute until the master is signed in
-		return len(keys(r1)) > 0 && len(keys(r2)) > 0
+	waitFor(t, "the runners' places on the relay", func() bool { // both registrations and the next heartbeats have arrived
+		return len(keys(r1)) == 3 && len(keys(r2)) == 3
 	})
 	if slices.Contains(keys(r1), stranger) || slices.Contains(keys(r2), stranger) || keys(r2)[0] != old {
 		t.Fatalf("the master's keys: %v and %v, its own %s, a stranger's %s", keys(r1), keys(r2), old, stranger)

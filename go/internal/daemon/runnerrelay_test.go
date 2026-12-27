@@ -133,7 +133,7 @@ func placedOnRelay(t *testing.T, home string, m joined.Master) joined.Master {
 	r := c.ask(`{"jsonrpc":"2.0","id":2,"method":"device.relay","params":{"enc_pub":"` + pub + `","renew":true,"request_id":"r"}}`)
 	res, _ := r["result"].(map[string]any)
 	place, _ := res["relay"].(map[string]any)
-	if err := hlclient.KeepRelay(home, place); err != nil || place == nil {
+	if err := hlclient.KeepRelay(home, m.Token, place); err != nil || place == nil {
 		t.Fatalf("no place on the relay: %v %v", r, err)
 	}
 	m, _ = joined.Of(home)

@@ -44,6 +44,8 @@ type Env struct {
 	Leave func(person string)
 	// LogOut logs the AI accounts kept for person out of every machine and removes them; nil logs out none.
 	LogOut func(person string)
+	// RoleChanged is called after a person's role proof changes.
+	RoleChanged func()
 }
 
 // Register adds the people methods.
@@ -255,6 +257,9 @@ func (e *Env) setRole(c *rpc.Conn, p map[string]any) (any, error) {
 	}
 	if err == nil && e.Dev != nil { // a connection holds the role it said hello with: it logs in again under the new one
 		e.Dev.CloseAllOf(actor.Key(actor.Person, id))
+	}
+	if err == nil && e.RoleChanged != nil {
+		e.RoleChanged()
 	}
 	return res, err
 }

@@ -512,6 +512,8 @@ export interface DevicesMethods {
     stop: string[];
     /** To one of the owner's machines only: each of the owner's machines with a door, in the order they joined: {node, addr, fp}. A runner keeps it and, once its master is gone, asks each of them who is master now. */
     doors?: { [key: string]: unknown }[];
+    /** The paired owner machines' public relay keys. A runner keeps a non-empty list as the main computers it may reach over the relay; when absent it keeps its previous list. */
+    relay_keys?: string[];
     /** To one of the owner's machines only: each of the owner's machines that keeps a copy of the board and holds something of it: {node, relay, upto}, relay its id on the relay and upto the last transaction its copy held. A runner keeps it, to know which machine takes over once the master is gone. */
     copy_holders?: { [key: string]: unknown }[];
     /** The ownership key of the runner's person's Handline sign-in, or an empty string when unknown. The runner keeps a known key for its next start. */

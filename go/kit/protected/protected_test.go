@@ -4,6 +4,8 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strconv"
+	"sync"
 	"testing"
 )
 
@@ -55,7 +57,7 @@ func TestOnlyPlainNamesAreEntries(t *testing.T) {
 func TestAnAgentSessionCannotWrite(t *testing.T) {
 	s := newStore(t)
 	t.Setenv("HANDLINE_AGENT", "worker")
-	for _, err := range []error{s.Put("n", "x", "v"), s.Delete("n", "x"), s.Ensure("n")} {
+	for _, err := range []error{s.Put("n", "x", "v"), s.Delete("n", "x"), s.Ensure("n"), s.Update("n", "x", func(string, bool) (string, bool, error) { return "v", true, nil })} {
 		if !errors.Is(err, ErrNotTheFounder) {
 			t.Errorf("%v", err)
 		}
@@ -63,6 +65,51 @@ func TestAnAgentSessionCannotWrite(t *testing.T) {
 	t.Setenv("HANDLINE_AGENT", "human")
 	if err := s.Put("n", "x", "v"); err != nil {
 		t.Fatalf("the founder's own name writes: %v", err)
+	}
+}
+
+func TestConcurrentUpdatesKeepEveryIncrement(t *testing.T) {
+	for _, useKeeper := range []bool{false, true} {
+		t.Run(strconv.FormatBool(useKeeper), func(t *testing.T) {
+			store := newStore(t)
+			if useKeeper {
+				Keep(memory{})
+				t.Cleanup(func() { Keep(nil) })
+				store = New("test-home")
+			}
+			var workers sync.WaitGroup
+			errors := make(chan error, 2)
+			for range 2 {
+				workers.Add(1)
+				go func() {
+					defer workers.Done()
+					for range 50 {
+						if err := store.Update("counter", "value", func(old string, ok bool) (string, bool, error) {
+							value := 0
+							if ok {
+								var err error
+								value, err = strconv.Atoi(old)
+								if err != nil {
+									return "", false, err
+								}
+							}
+							return strconv.Itoa(value + 1), true, nil
+						}); err != nil {
+							errors <- err
+							return
+						}
+					}
+				}()
+			}
+			workers.Wait()
+			close(errors)
+			for err := range errors {
+				t.Fatal(err)
+			}
+			if got, ok := store.Get("counter", "value"); !ok || got != "100" {
+				t.Fatalf("counter: %q %v", got, ok)
+			}
+		})
 	}
 }
 

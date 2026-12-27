@@ -59,6 +59,25 @@ func Keep(home string, m Master) error {
 	return protected.New(home).Put(ns, name, string(b))
 }
 
+// Update changes the joined master only while its token still names this join. change must do no store I/O.
+func Update(home, token string, change func(*Master)) (bool, error) {
+	matched := false
+	err := protected.New(home).Update(ns, name, func(raw string, ok bool) (string, bool, error) {
+		var master Master
+		if !ok || json.Unmarshal([]byte(raw), &master) != nil || master.Token == "" || master.Token != token {
+			return "", false, nil
+		}
+		change(&master)
+		data, err := json.Marshal(master)
+		if err != nil {
+			return "", false, err
+		}
+		matched = true
+		return string(data), true, nil
+	})
+	return matched, err
+}
+
 // Forget drops the master home joined.
 func Forget(home string) error { return protected.New(home).Delete(ns, name) }
 

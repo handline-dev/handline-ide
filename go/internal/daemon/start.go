@@ -211,6 +211,7 @@ func codexSession(home string, db *sql.DB, agent string) bool {
 func (d *Daemon) wireNodes() error {
 	cfg, db := d.cfg, d.db
 	d.nodes = nodes.New(db, cfg.Home)
+	d.nodes.RelayKeys = d.cachedRelayKeys
 	d.nodes.Log = cfg.Log
 	d.nodes.Self, d.nodes.Version = joined.NodeIDOf(cfg.Home), version.Sha
 	d.looks.stale = make(chan struct{}, 1)
