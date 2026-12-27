@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"strings"
 	"time"
 
 	"github.com/handline/handline/go/internal/projectdir"
@@ -160,7 +161,7 @@ func (r *Registry) DiskOf(agent string) (worktreepool.Disk, string) {
 	}
 	run, err := r.Runner(node)
 	if err != nil {
-		return nil, pause.MachineHeld(r.nodeName(node) + " is offline")
+		return nil, pause.MachineHeld(r.nodeName(node) + strings.TrimPrefix(r.unreachable(node), "it"))
 	}
 	return run.Disk(), ""
 }

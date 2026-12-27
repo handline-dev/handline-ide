@@ -208,6 +208,7 @@ func (r *Registry) Link(node string, c *rpc.Conn) {
 			f()
 		}
 		if gone {
+			r.log("nodes: the link of %s ended (%s)", node, c.Door)
 			agents, err := r.agentsOn(node)
 			if err != nil && r.Log != nil {
 				r.Log("nodes: read the sessions of %s that closed: %v", node, err)

@@ -161,8 +161,8 @@ func TestAWorktreeOfAProjectOnARunnerIsMadeThere(t *testing.T) {
 			t.Fatal("the runner's link did not end")
 		}
 	}
-	if _, why, _ := pool.TakeFrom(bob, repo, ""); why != pause.MachineHeld("Mac mini is offline") {
-		t.Fatalf("offline: %q", why)
+	if _, why, _ := pool.TakeFrom(bob, repo, ""); why != pause.MachineHeld("Mac mini is not answering: reopen Handline on it") {
+		t.Fatalf("not answering: %q", why)
 	}
 }
 

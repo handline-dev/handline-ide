@@ -519,11 +519,24 @@ func (r *Registry) Takes(node string) string {
 	b, _, _ := r.Heard(node)
 	switch {
 	case !r.State(node).Up || !r.IsLinked(node):
-		return "it is offline"
+		return r.unreachable(node)
 	case b.Version == "":
 		return "it has not sent its heartbeat yet"
 	}
 	return r.VersionWhy(node)
+}
+
+// NotAnswering is why a machine heard within OfflineAfter has no link: its heartbeat reached this master, but its Handline is not
+// connected now, so it is not offline and only reopening Handline there brings it back.
+const NotAnswering = "it is not answering: reopen Handline on it"
+
+// unreachable is why node, which has no live link or has not been heard, takes nothing now: not answering while it was heard lately,
+// else offline.
+func (r *Registry) unreachable(node string) string {
+	if r.State(node).Up {
+		return NotAnswering
+	}
+	return "it is offline"
 }
 
 // VersionWhy is why node takes no session for the Handline its newest heartbeat names: one whose wire does not meet the master's
