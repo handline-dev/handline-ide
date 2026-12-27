@@ -11,7 +11,7 @@ import { prompt } from '#src/ui/modal.tsx';
 import { toastFailed } from '#src/ui/toastFailed.ts';
 import { ListLoading, Spinner } from '#src/ui/Loading.tsx';
 import { blocksTurnOn } from '@handline/app-core/devices';
-import { Check, ChevronRight, Download, Link2, LogOut, Pencil, Plus } from 'lucide-react';
+import { ChevronRight, Download, Link2, LogOut, Pencil, Plus } from 'lucide-react';
 import { useState } from 'react';
 import { DevicePage } from '#src/settings/DevicePage.tsx';
 import { askRename, confirmOff, confirmRevoke, refused } from '#src/settings/DeviceControls.tsx';
@@ -25,7 +25,7 @@ import { useCluster, useClusterName, useOwnJoined } from '#src/connection/cluste
 import { useLitDevice } from '#src/settings/data/litDevice.ts';
 import { type ClusterUpdateStep, type UpdateMachine, useClusterUpdate } from '#src/settings/data/clusterUpdate.ts';
 import { wholeLabel } from '#src/sidebar/UpdateSteps.tsx';
-import { afterMain, hasUpdate, MASTER, useAlone, useDevices, type DeviceRow } from '#src/settings/data/devices.ts';
+import { afterMain, MASTER, useAlone, useDevices, type DeviceRow } from '#src/settings/data/devices.ts';
 import { Button } from '#src/ui/Button.tsx';
 import { IconButton } from '#src/ui/IconButton.tsx';
 import { ContextMenu, MenuItem, MenuSeparator } from '#src/ui/Menu.tsx';
@@ -126,7 +126,6 @@ export function DevicesTab({ open, setOpen, close }: { open: string; setOpen: (d
   const joinedId = cluster || (ownJoined ? '' : null);
   const old = q.rows.filter((r) => r.stale);
   const removable = old.filter((r) => r.may.includes('remove'));
-  const behind = q.rows.some((r) => r.online && hasUpdate(r));
   const row = (r: DeviceRow) => (
     <Row key={r.id} r={r} q={q} open={() => setOpen(r.id)} machine={step?.machines.find((m) => m.id === r.id)} />
   );
@@ -158,20 +157,10 @@ export function DevicesTab({ open, setOpen, close }: { open: string; setOpen: (d
         </div>
       }
     >
-      <div className="flex min-h-8 items-center justify-end gap-2">
+      {/* A row only while it has something to say: a failed pairing or the update for every device. */}
+      <div className="flex min-h-8 items-center justify-end gap-2 empty:hidden">
         <PairingFailed />
-        {(q.updatable.length > 0 || step) && owner ? (
-          <UpdateAll q={q} step={step} />
-        ) : (
-          !q.newest &&
-          !behind &&
-          q.rows.length > 0 && (
-            <span className="flex items-center gap-1 text-sm text-success">
-              <Check size={14} />
-              Latest
-            </span>
-          )
-        )}
+        {(q.updatable.length > 0 || step) && owner && <UpdateAll q={q} step={step} />}
       </div>
       {q.loading && <ListLoading rows={3} label="Loading devices" />}
       {q.error && <LoadFailed what="Devices" retry={q.retry} error={q.failure} busy={q.retrying} />}

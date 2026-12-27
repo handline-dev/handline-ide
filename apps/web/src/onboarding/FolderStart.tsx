@@ -2,7 +2,7 @@
 // repository copied from GitHub or an empty start; Start makes the workspace and its lead, whose chat then opens (FirstStart.tsx).
 import { useRead, useWrite } from '@handline/app-data';
 import { useKept } from '@handline/app-react';
-import { ArrowRight, Download, Folder } from 'lucide-react';
+import { ArrowRight, Download, Folder, GitBranch, Plus } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { useMasterWord } from '#src/connection/PlaceWord.tsx';
 import { baseName } from '#src/format/path.ts';
@@ -124,6 +124,12 @@ export function FolderStart({ onLater }: { onLater?: () => void }) {
             Choose a folder
           </button>
         )}
+        <Way on={at?.kind === 'clone'} onPick={() => setPick({ kind: 'clone' })} icon={<GitBranch />}>
+          Copy from GitHub
+        </Way>
+        <Way on={at?.kind === 'empty'} onPick={() => setPick({ kind: 'empty' })} icon={<Plus />}>
+          Start empty
+        </Way>
         {at?.kind === 'clone' && (
           <Input
             autoFocus
@@ -140,15 +146,6 @@ export function FolderStart({ onLater }: { onLater?: () => void }) {
       <Button variant="primary" size="lg" icon={<ArrowRight />} iconEnd className="w-full" busy={start.busy} disabled={!ready} onClick={go}>
         Start
       </Button>
-      <p className="flex items-center gap-2 text-sm text-muted">
-        <Link on={at?.kind === 'clone'} onClick={() => setPick({ kind: 'clone' })}>
-          Copy from GitHub
-        </Link>
-        <span aria-hidden>·</span>
-        <Link on={at?.kind === 'empty'} onClick={() => setPick({ kind: 'empty' })}>
-          Start empty
-        </Link>
-      </p>
     </Pane>
   );
 }
@@ -187,9 +184,18 @@ function Option({
   );
 }
 
-function Link({ on = false, onClick, children }: { on?: boolean; onClick: () => void; children: ReactNode }) {
+/** A way to start that is not a folder: a row under Choose a folder, accent-bordered while it is the one picked. */
+function Way({ on, onPick, icon, children }: { on: boolean; onPick: () => void; icon: ReactNode; children: ReactNode }) {
   return (
-    <button type="button" aria-pressed={on} onClick={onClick} className={on ? 'text-accent' : 'hover:text-fg'}>
+    <button
+      type="button"
+      aria-pressed={on}
+      onClick={onPick}
+      className={`flex h-11 w-full items-center gap-3 rounded-md border px-3 text-left text-sm outline-none focus-visible:ring-2 focus-visible:ring-accent [&>svg]:size-4 [&>svg]:shrink-0 ${
+        on ? 'border-accent text-fg' : 'border-border text-muted hover:border-muted hover:text-fg'
+      }`}
+    >
+      {icon}
       {children}
     </button>
   );
