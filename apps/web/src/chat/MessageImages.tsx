@@ -132,18 +132,19 @@ export const saveAttachment = (read: (id: string) => Promise<FileData>) => async
 const isMarkdown = (name: string, mime?: string | null) => mime === 'text/markdown' || /\.(md|markdown)$/i.test(name);
 
 /** A file that is not a picture: an icon for its kind, its name, its extension and size. A click opens a Markdown file in a tab of
- * its own (tools/DocTab) and saves any other. */
+ * its own (tools/DocTab), plays a video in a window and saves any other. */
 function FileChip({ id, name, mime, bytes }: { id: string; name: string; mime?: string | null; bytes?: number | null }) {
   const read = useReadAttachment();
   const ext = name.includes('.') ? name.split('.').pop()!.toUpperCase() : '';
   const md = isMarkdown(name, mime);
+  const video = !!mime?.startsWith('video/');
   const open = useOpenable(md ? docOf(id, name) : null);
   const save = saveAttachment(read);
   return (
     <button
       type="button"
-      {...(md ? open : { onClick: () => void save(id, name) })}
-      title={md ? `Open ${name}` : `Save ${name}`}
+      {...(md ? open : { onClick: () => (video ? playVideo(id, name) : void save(id, name)) })}
+      title={md ? `Open ${name}` : video ? `Play ${name}` : `Save ${name}`}
       className="flex h-16 max-w-60 items-center gap-2 overflow-hidden rounded-md border border-border px-3 text-left outline-none hover:bg-hover focus-visible:ring-2 focus-visible:ring-accent"
     >
       <FileKindIcon name={name} mime={mime} />
