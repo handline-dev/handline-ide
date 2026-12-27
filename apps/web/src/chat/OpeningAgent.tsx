@@ -46,7 +46,12 @@ function Could({ agent, suggestion, next, again }: { agent: string; suggestion: 
           {next ?? 'On'}
         </span>
       ) : (
-        <Button size="sm" busy={adopt.isPending} onClick={() => adopt.mutate({ agent, suggestion: suggestion.id }, { onSuccess: again })}>
+        <Button
+          size="sm"
+          icon={<Clock />}
+          busy={adopt.isPending}
+          onClick={() => adopt.mutate({ agent, suggestion: suggestion.id }, { onSuccess: again })}
+        >
           Turn on
         </Button>
       )}
@@ -85,7 +90,6 @@ export function OpeningAgent({ agent, template }: { agent: string; template: Tem
           </Row>
         )}
       </div>
-      {suggestions.some((s) => !s.on) && <p className="text-xs text-muted">A schedule spends tokens only when it runs.</p>}
     </>
   );
 }

@@ -1,12 +1,18 @@
 /* eslint-disable handline/copy -- the approved words of the empty chats, which the design writes as sentences */
-// A lead alone on its team, before its first message: the way to build the team, by a template picked from the shipped ones.
-import { useRead, useWrite } from '@handline/app-data';
-import { ChevronRight, Users } from 'lucide-react';
-import { openTeamTemplates } from '#src/teams/TeamTemplates.tsx';
+// A lead alone on its team, before its first message: the ways to build the team, one card each.
+import { useFillDraft, useRead, useSuggestTeam, useWrite } from '@handline/app-data';
+import { MessageSquarePlus, Users } from 'lucide-react';
+import { ChoiceCard } from '#src/chat/ChoiceCard.tsx';
+import { ContinueChat } from '#src/chat/ContinueChat.tsx';
+import { openTeamTemplates, type Suggested } from '#src/teams/TeamTemplates.tsx';
 
-export function BuildTeam({ workspace }: { workspace: string }) {
+const ASK = 'Look at this folder and propose a team for it: who does what, and which schedules to turn on.';
+
+export function BuildTeam({ workspace, lead }: { workspace: string; lead: string }) {
+  const suggest = useSuggestTeam(workspace);
   const templates = useRead('team.templates', {});
   const create = useWrite('agent.create', undefined, { inline: true });
+  const fill = useFillDraft();
   // The template's first agent is its lead, which the workspace already has: the others are hired, no schedule turned on.
   const hire = async (key: string) => {
     const team = templates.data?.teams.find((t) => t.key === key);
@@ -14,24 +20,26 @@ export function BuildTeam({ workspace }: { workspace: string }) {
       await create.mutateAsync({ workspace, template: key, job, ...(name ? { name } : {}) });
     }
   };
+  // The closest template to the folders opens picked; while it is read or when it fails, the picker opens with nothing picked.
+  const browse = async () => {
+    const suggested: Suggested | undefined = await suggest();
+    void openTeamTemplates({ onUse: hire, suggested });
+  };
+  // Writes the request in the box for the person to send; it is never sent from here.
+  const ask = () => {
+    fill(lead, ASK);
+    requestAnimationFrame(() => document.querySelector<HTMLTextAreaElement>('textarea[placeholder^="Message"]')?.focus());
+  };
   return (
     <section aria-label="Build your team" className="flex w-full max-w-lg flex-col gap-2 text-left">
-      <p className="text-xs text-muted">Build your team</p>
-      <div className="grid gap-2">
-        <button
-          type="button"
-          onClick={() => void openTeamTemplates({ onUse: hire })}
-          className="flex items-center gap-3 rounded-md border border-border px-3 py-3 text-left"
-        >
-          <Users size={16} className="shrink-0 text-muted" aria-hidden />
-          <span className="min-w-0 flex-1">
-            <span className="block text-sm font-medium">Pick a team template</span>
-            <span className="block truncate text-xs text-muted">Small to large, by kind of work</span>
-          </span>
-          <ChevronRight size={14} className="shrink-0 text-muted" aria-hidden />
-        </button>
-      </div>
-      <p className="text-xs text-muted">Nobody runs until you give the team its first job.</p>
+      <ChoiceCard icon={Users} name="Browse team templates" line="Small to large, by kind of work" onClick={() => void browse()} />
+      <ChoiceCard
+        icon={MessageSquarePlus}
+        name="Ask lead to build a team"
+        line="Writes the request in the box; you send it"
+        onClick={ask}
+      />
+      <ContinueChat agent={lead} card />
     </section>
   );
 }

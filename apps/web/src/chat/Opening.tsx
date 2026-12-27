@@ -23,8 +23,7 @@ export function Opening({ agent }: { agent: string }) {
       ) : (
         <>
           <h2 className="text-lg font-medium text-fg">{name ? `What should ${name} work on?` : 'What should we work on?'}</h2>
-          {alone && ws && <BuildTeam workspace={ws} />}
-          <ContinueChat agent={agent} />
+          {alone && ws ? <BuildTeam workspace={ws} lead={agent} /> : <ContinueChat agent={agent} />}
         </>
       )}
     </div>

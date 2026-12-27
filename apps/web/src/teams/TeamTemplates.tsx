@@ -2,7 +2,7 @@
 import { Dialog } from '@base-ui/react/dialog';
 import { useRead } from '@handline/app-data';
 import { useKept } from '@handline/app-react';
-import { Search, Users, X } from 'lucide-react';
+import { Search, Sparkles, Users, X } from 'lucide-react';
 import { useState } from 'react';
 import { TeamList } from '#src/teams/TeamList.tsx';
 import { TeamPane } from '#src/teams/TeamPane.tsx';
@@ -16,14 +16,28 @@ import { modalText, openModal } from '#src/ui/modal.tsx';
 import { DialogPopup } from '#src/ui/Scrim.tsx';
 
 /** Opens the picker; `onUse` takes the chosen team's key and the dialog closes when it finishes. Resolves with the key, or undefined when closed. */
-export function openTeamTemplates({ onUse }: { onUse: (team: string) => Promise<unknown> }) {
-  return openModal<string>((close) => <TeamTemplates onUse={onUse} close={close} />);
+export function openTeamTemplates({ onUse, suggested }: { onUse: (team: string) => Promise<unknown>; suggested?: Suggested }) {
+  return openModal<string>((close) => <TeamTemplates onUse={onUse} suggested={suggested} close={close} />);
 }
 
-function TeamTemplates({ onUse, close }: { onUse: (team: string) => Promise<unknown>; close: (team?: string) => void }) {
+/** The template team.suggest names for the workspace, with its one-line why: it opens picked, the line above the list. */
+export interface Suggested {
+  template: string;
+  why: string;
+}
+
+function TeamTemplates({
+  onUse,
+  suggested,
+  close,
+}: {
+  onUse: (team: string) => Promise<unknown>;
+  suggested?: Suggested;
+  close: (team?: string) => void;
+}) {
   const templates = useRead('team.templates', {});
   const [query, setQuery] = useKept('team-templates:search', '');
-  const [picked, setPicked] = useState<string | null>(null);
+  const [picked, setPicked] = useState<string | null>(suggested?.template ?? null);
   const use = useAction();
   const teams = templates.data ? matchTeams(templates.data, query) : [];
   const shown = teams.find((team) => team.key === picked) ?? teams[0] ?? null;
@@ -45,6 +59,12 @@ function TeamTemplates({ onUse, close }: { onUse: (team: string) => Promise<unkn
           <X size={16} />
         </IconButton>
       </div>
+      {suggested && (
+        <p className="flex items-center gap-1.5 px-4 pb-2 text-xs text-muted">
+          <Sparkles size={12} aria-hidden className="shrink-0" />
+          <span className="min-w-0 truncate">Suggested from your work: {suggested.why}</span>
+        </p>
+      )}
       <div className="flex min-h-0 flex-1 border-t border-border">
         {templates.isPending ? (
           <ListLoading />

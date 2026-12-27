@@ -229,6 +229,15 @@ export function useFolderChats(folder: string) {
     retry: false,
   });
 }
+/** The team template the workspace's folders point to, asked when the person opens the template picker (`undefined` when it cannot say). */
+export function useSuggestTeam(workspace: string) {
+  const store = useStore();
+  return () =>
+    store.client.call('team.suggest', { workspace }).then(
+      (r) => ({ template: r.template, why: r.why }),
+      () => undefined,
+    );
+}
 /** How many chats chats.list gives a page; fewer than this is the end of the list. */
 const CHATS_PAGE = 50;
 /** The person's Claude Code and Codex chats across every folder, newest first, a page more at a time (`next`) from the last chat held;

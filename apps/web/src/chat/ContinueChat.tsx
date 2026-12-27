@@ -1,12 +1,13 @@
 // A new lead's empty chat: the folder's most recent Claude Code and Codex chats, one press to hand one over; More… opens the whole list.
 import { useDirectory, useFolderChats, useNameOf, useWrite, why } from '@handline/app-data';
 import { agoOrDate } from '@handline/app-core/shared';
-import { ArrowRight, CircleAlert, RotateCw } from 'lucide-react';
+import { ArrowRight, CircleAlert, History, RotateCw } from 'lucide-react';
 import { useState } from 'react';
 import { baseName } from '#src/format/path.ts';
 import { Input } from '#src/ui/Field.tsx';
 import { ModalFrame, openModal } from '#src/ui/modal.tsx';
 import { ToolLogo } from '#src/ui/ToolLogo.tsx';
+import { ChoiceCard } from '#src/chat/ChoiceCard.tsx';
 import { NoteLine } from '#src/chat/NoteLine.tsx';
 import { Button } from '#src/ui/Button.tsx';
 
@@ -69,7 +70,7 @@ function Picker({
 }
 
 /** Nothing when the lead's folder has no recent chat. */
-export function ContinueChat({ agent }: { agent: string }) {
+export function ContinueChat({ agent, card = false }: { agent: string; card?: boolean }) {
   const d = useDirectory();
   const nameOf = useNameOf();
   const ws = d.workspaces.find((w) => w.key === d.agents.find((a) => a.key === agent)?.workspace);
@@ -110,6 +111,18 @@ export function ContinueChat({ agent }: { agent: string }) {
     void openModal((close) => (
       <Picker chats={chats} folder={baseName(folder)} agent={nameOf(agent)} pick={pick} close={() => close(undefined)} />
     ));
+  if (card)
+    return (
+      <>
+        {line}
+        <ChoiceCard
+          icon={History}
+          name="Continue a chat"
+          line={`${chats.length} recent ${chats.length === 1 ? 'chat' : 'chats'} in this folder`}
+          onClick={more}
+        />
+      </>
+    );
   return (
     <section aria-label="Continue a chat" className="mt-4 flex w-full max-w-lg flex-col gap-1">
       {line}
