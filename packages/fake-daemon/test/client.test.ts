@@ -526,3 +526,22 @@ test('a screen action reaches its listener with its method as kind and the act k
   assert.ok(n?.kind === 'screen_action' && typeof n.act === 'string' && n.act !== '' && n.agent === A, JSON.stringify(n));
   client.close();
 });
+
+test('a refused topic is dropped alone: a topic added with it in the same tick is still followed', async () => {
+  const { client, daemon } = setup();
+  const inner = daemon as unknown as { dispatch(c: unknown, m: string, p: { topics?: string[] }): object };
+  const dispatch = inner.dispatch.bind(daemon);
+  inner.dispatch = (c, m, p) => {
+    if (m === 'subscribe' && p.topics?.includes('devices'))
+      throw refused({ gate: 'role', reason: 'devices is for an owner', data: { topic: 'devices' } });
+    return dispatch(c, m, p);
+  };
+  await client.start();
+  const results = await Promise.allSettled([client.subscribe(['devices']), client.subscribe(['accounts'])]);
+  assert.equal(results[0].status, 'rejected');
+  assert.equal(results[1].status, 'fulfilled');
+  const topics = (client as unknown as { topics: Set<string> }).topics;
+  assert.equal(topics.has('accounts'), true);
+  assert.equal(topics.has('devices'), false);
+  client.close();
+});

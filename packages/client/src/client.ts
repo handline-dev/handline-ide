@@ -358,14 +358,27 @@ export class DaemonClient extends SessionControl {
     const added = topics.filter((t) => !this.topics.has(t));
     for (const t of added) this.topics.add(t);
     if (!added.length && this.cursor !== undefined) return;
-    try {
-      const r = await this.call('subscribe', { topics: [...this.topics], since: this.cursor });
-      this.cursor ??= r.cursor;
-    } catch (e) {
-      // A refused topic must not ride along on every reconnect.
-      for (const t of added) this.topics.delete(t);
-      throw e;
+    let refusal: RpcError | undefined;
+    // Each round drops a topic the daemon named, so the rounds are bounded by the topics followed.
+    for (let rounds = this.topics.size; ; rounds--) {
+      try {
+        const r = await this.call('subscribe', { topics: [...this.topics], since: this.cursor });
+        this.cursor ??= r.cursor;
+        break;
+      } catch (e) {
+        // A refused topic must not ride along on every reconnect. The daemon names the one it refused: only that one goes, and the
+        // rest (this call's and another call's added meanwhile) are asked again. A refusal naming none drops everything this call added.
+        const named = e instanceof RpcError && typeof e.data?.topic === 'string' ? e.data.topic : undefined;
+        if (named === undefined || rounds < 0) {
+          for (const t of added) this.topics.delete(t);
+          throw e;
+        }
+        this.topics.delete(named as Topic);
+        if (added.includes(named as Topic)) refusal ??= e as RpcError;
+        if (!this.topics.size) break;
+      }
     }
+    if (refusal) throw refusal;
   }
   onEvent(fn: Handler<WireEvent>): () => void {
     return this.eventHandlers.add(fn);
