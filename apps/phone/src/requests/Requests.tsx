@@ -50,6 +50,7 @@ type Listed =
   | { ended: EndedRequest }
   | Mark
   | 'later'
+  | 'decidedHead'
   | 'allAnswered'
   | 'more';
 const keyOf = (x: Listed) => {
@@ -86,24 +87,25 @@ export function Requests() {
   ];
   const decidedCount = r.decided.length + macs.settled.length;
   const listed: Listed[] = [
-    ...(progress.length || decidedCount ? [MARK.progress] : []),
+    ...(progress.length ? [MARK.progress] : []),
     ...progress.map((open) => ({ open })),
-    ...macs.settled.map((macDecided) => ({ macDecided })),
-    ...r.decided.map((decided) => ({ decided })),
-    ...(r.decidedMore ? (['more'] as const) : []),
     MARK.turn,
     ...body,
     ...(ended.length ? [MARK.done, ...ended.map((e) => ({ ended: e }))] : []),
     MARK.end,
     ...(r.later.length ? (['later'] as const) : []),
     ...r.later.map((l) => ({ off: l.p, at: l.at })),
+    ...(decidedCount ? (['decidedHead'] as const) : []),
+    ...macs.settled.map((macDecided) => ({ macDecided })),
+    ...r.decided.map((decided) => ({ decided })),
+    ...(r.decidedMore ? (['more'] as const) : []),
   ];
   const { list, shared, onLayout, onScroll, leaveEntry, marked, goTo, near, onContent } = useSectionScroll(
     listed.indexOf(MARK.turn),
-    progress.length + decidedCount > 0,
+    progress.length > 0,
   );
   const workspaces = useMemo(() => dir.workspaces.map((w) => ({ key: w.key, name: w.name })), [dir.workspaces]);
-  const counts = { progress: progress.length + decidedCount, turn: turn.length + macs.waiting.length, done: ended.length };
+  const counts = { progress: progress.length, turn: turn.length + macs.waiting.length, done: ended.length };
   useEffect(() => {
     setRequestsBar({ workspaces, workspace, pickWorkspace: setWorkspace });
   }, [workspaces, workspace]);
@@ -157,7 +159,8 @@ export function Requests() {
 function rowOf(item: Listed) {
   if (isMark(item)) return null;
   if (item === 'more') return <ShowMore />;
-  if (item === 'later') return <LaterHeading />;
+  if (item === 'later') return <Heading word="Later" />;
+  if (item === 'decidedHead') return <Heading word="Decided" />;
   if (item === 'allAnswered') return <AllAnswered />;
   if ('off' in item) return <Row p={item.off} off={item.at} />;
   if ('group' in item) return <Row p={item.group.rows[0]} group={item.group} />;
@@ -191,12 +194,12 @@ function ShowMore() {
   return <View style={s.more}>{r.loadingMore ? <ActivityIndicator /> : <Button label="Show more" onPress={showMoreDecided} />}</View>;
 }
 
-function LaterHeading() {
+function Heading({ word }: { word: string }) {
   const theme = useTheme();
   return (
     <View style={[s.heading, { borderColor: theme.line }]} accessibilityRole="header">
       <Txt kind="sub" bold>
-        Later
+        {word}
       </Txt>
     </View>
   );

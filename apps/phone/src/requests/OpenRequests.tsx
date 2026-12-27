@@ -2,8 +2,8 @@
 import { useNavigation } from '@react-navigation/native';
 import { X, Check } from 'lucide-react-native';
 import { Pressable, StyleSheet, View } from 'react-native';
-import { agoOrDate, span } from '@handline/app-core/shared';
-import { useNameOf, useTasks } from '@handline/app-data';
+import { agoOrDate } from '@handline/app-core/shared';
+import { useDirectory, useNameOf, useTasks } from '@handline/app-data';
 import { useMe, useNow } from '@handline/app-react';
 import type { EndedRequest, Task } from '@handline/client';
 import { openRows, type OpenRow as OpenListed } from '#src/requests/openRequestRows.ts';
@@ -14,19 +14,23 @@ import { Txt } from '#src/ui/Txt.tsx';
 /** The rows to list, `turn` being the tasks already on the person's turn. */
 export function useOpenRequests(turn: ReadonlySet<number>): OpenListed[] {
   const me = useMe();
+  const now = useNow(60_000 * 10).valueOf();
   const open = useTasks({ state: 'open', my_requests: true }).data?.items ?? [];
-  return openRows({ open, turn, me });
+  return openRows({ open, turn, me, now });
 }
 
+/** Where it stands, as the Mac app's line says it. */
 function lineOf(r: OpenListed, nameOf: (who: string) => string, now: number): string {
   const t = r.task;
   if (r.group === 'doing') return `${nameOf(t.to)} is working on it`;
-  const quiet = span(now - Date.parse(t.last_activity ?? t.delivered ?? t.created));
-  if (r.group === 'hold') return `Paused · nothing moved for ${quiet}`;
-  const on = t.waiting?.tasks ?? [];
-  if (on.length) return `Waits on ${on.map((n) => `T${n}`).join(', ')}`;
-  const text = t.waiting?.text ?? t.block_reason;
-  return text ? (text.split(/[,;(]/)[0] ?? text).trim() : 'Up next';
+  if (r.group === 'hold') return `Paused · nothing moved for ${agoOrDate(t.delivered ?? t.created, now)}`;
+  const why = t.waiting?.text ?? t.block_reason ?? t.hold_reason;
+  return (
+    why
+      ?.split(/[,;(]/)[0]
+      ?.trim()
+      .replace(/^blocked by\b/i, 'Waiting on') || 'Waiting'
+  );
 }
 
 export function OpenRowView({ r }: { r: OpenListed }) {
@@ -35,6 +39,9 @@ export function OpenRowView({ r }: { r: OpenListed }) {
   const nameOf = useNameOf();
   const now = useNow(60_000);
   const t: Task = r.task;
+  const dir = useDirectory();
+  const workspaceKey = dir.agents.find((a) => a.key === t.to)?.workspace;
+  const workspace = dir.workspaces.find((w) => w.key === workspaceKey)?.name ?? workspaceKey;
   const line = lineOf(r, nameOf, now);
   return (
     <Pressable
@@ -51,8 +58,13 @@ export function OpenRowView({ r }: { r: OpenListed }) {
           <Txt kind="head" numberOfLines={1} style={s.fill}>
             {t.title}
           </Txt>
+          {!!workspace && (
+            <Txt kind="meta" tone="muted" numberOfLines={1} style={s.workspace}>
+              {workspace}
+            </Txt>
+          )}
           <Txt kind="meta" tone="muted" style={s.figures}>
-            {agoOrDate(t.last_activity ?? t.created, now)}
+            {agoOrDate(t.delivered ?? t.created, now)}
           </Txt>
         </View>
         <Txt kind="sub" tone="muted" numberOfLines={1}>
@@ -103,6 +115,7 @@ export function EndedRowView({ r }: { r: EndedRequest }) {
 const s = StyleSheet.create({
   fill: { flex: 1 },
   dot: { width: 8, height: 8, borderRadius: 4 },
+  workspace: { flexShrink: 1, maxWidth: '35%' },
   figures: { fontVariant: ['tabular-nums'] },
   row: { flexDirection: 'row', gap: 12, paddingHorizontal: SIDE, paddingVertical: 10, borderBottomWidth: StyleSheet.hairlineWidth },
   mark: { width: 40, alignItems: 'center', paddingTop: 2 },
