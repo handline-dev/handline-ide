@@ -77,12 +77,20 @@ func Serve(method string, p map[string]any, roots Roots, now time.Time) (any, er
 	}
 	since := now.Add(-time.Duration(days) * 24 * time.Hour)
 	folder, _ := p["folder"].(string)
+	var before time.Time
+	if v, has := p["before"]; has {
+		text, _ := v.(string)
+		var err error
+		if before, err = time.Parse(time.RFC3339Nano, text); err != nil {
+			return nil, rpc.BadParam("before is a time, as a chat's last gives it", "before")
+		}
+	}
 	switch method {
 	case "chats.list":
 		list := []map[string]any{}
-		for _, c := range roots.List(folder, since) {
+		for _, c := range roots.List(folder, since, before) {
 			list = append(list, map[string]any{"id": c.ID, "tool": c.Tool, "folder": c.Folder, "title": c.Title,
-				"last": c.Last.UTC().Format(time.RFC3339), "messages": c.Messages, "branch": c.Branch})
+				"last": c.Last.UTC().Format(time.RFC3339Nano), "messages": c.Messages, "branch": c.Branch})
 		}
 		return map[string]any{"chats": list}, nil
 	case "chats.read":

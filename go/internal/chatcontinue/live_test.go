@@ -24,7 +24,7 @@ func TestLiveNoteFromARealChat(t *testing.T) {
 	home, _ := os.UserHomeDir()
 	roots := chats.RootsOf(home, filepath.Join(home, ".handline"), os.Getenv)
 	var pick *chats.Chat
-	list := roots.List("", time.Now().Add(-30*24*time.Hour))
+	list := roots.List("", time.Now().Add(-30*24*time.Hour), time.Time{})
 	for i, c := range list {
 		if c.Messages >= 6 && (pick == nil || c.Messages < pick.Messages) {
 			pick = &list[i]

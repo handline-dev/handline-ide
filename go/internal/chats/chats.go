@@ -117,10 +117,14 @@ func (f file) head(folder string) (Meta, bool) {
 }
 
 // List is the person's chats of the last since, newest first, at most MaxList; folder limits it to chats in that folder or under it.
-func (r Roots) List(folder string, since time.Time) []Chat {
+// A before that is not zero lists only the chats last touched before it: the next page after one whose oldest chat was last touched then.
+func (r Roots) List(folder string, since, before time.Time) []Chat {
 	var out []Chat
 	listed := map[string]bool{}
 	for _, f := range r.files(since) {
+		if !before.IsZero() && !f.mod.Before(before) {
+			continue
+		}
 		m, ok := f.head(folder)
 		if !ok || listed[m.ID] { // a resumed chat is kept in two folders: its newest copy is the one listed
 			continue

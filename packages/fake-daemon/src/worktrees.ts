@@ -291,8 +291,14 @@ export class FakeWorktrees {
         if (typeof p.path !== 'string' || !p.path.startsWith('/'))
           throw invalidParams('path is a folder, as repos.recent gives it', 'path');
         return { chats: (CHATS[p.path] ?? []).map((c) => ({ ...c })) };
-      case 'chats.list':
-        return { chats: (OWN_CHATS[String(p.folder)] ?? []).map((c) => ({ ...c })) };
+      case 'chats.list': {
+        // One folder, or every folder when none is named; newest first, 50 a page, `before` the last of the page held.
+        const own = typeof p.folder === 'string' ? (OWN_CHATS[p.folder] ?? []) : Object.values(OWN_CHATS).flat();
+        const before = typeof p.before === 'string' ? Date.parse(p.before) : Infinity;
+        if (Number.isNaN(before)) throw invalidParams("before is a time, as a chat's last gives it", 'before');
+        const page = own.filter((c) => Date.parse(c.last) < before).sort((a, b) => Date.parse(b.last) - Date.parse(a.last));
+        return { chats: page.slice(0, 50).map((c) => ({ ...c })) };
+      }
       case 'repo.set': {
         const repo = this.known().find((r) => r.path === p.path);
         if (!repo)

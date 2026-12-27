@@ -30,6 +30,15 @@
       "maximum": 3650
      },
      "description": "How many days back (30 when absent)."
+    },
+    {
+     "name": "before",
+     "required": false,
+     "schema": {
+      "type": "string",
+      "format": "date-time"
+     },
+     "description": "The next page: only chats last touched before this time. Pass the last of the final chat of the page held; a page of 50 may have another after it, a shorter one is the end. A chat resumed in another folder has two files, so one id can come again on a later page: keep the first."
     }
    ],
    "result": {

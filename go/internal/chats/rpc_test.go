@@ -95,6 +95,7 @@ func TestServeRefusesBadParams(t *testing.T) {
 		"page zero":  {"chats.read", map[string]any{"id": "zzzzzzzz", "page": float64(0)}},
 		"unknown":    {"chats.write", map[string]any{}},
 		"bad since":  {"chats.list", map[string]any{"since_days": "30"}},
+		"bad before": {"chats.list", map[string]any{"before": "yesterday"}},
 	} {
 		_, err := Serve(c.method, c.p, roots, time.Now())
 		var e *rpc.Error
