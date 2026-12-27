@@ -19,6 +19,7 @@ import { useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type
 import { Draft, Sent } from '#src/changes/CommentNotes.tsx';
 import type { LineDrafts } from '#src/changes/lineDrafts.ts';
 import type { OpenBoxes } from '#src/changes/openBoxes.ts';
+import { hiddenAbove, UnchangedLines, type LineSource } from '#src/changes/UnchangedLines.tsx';
 import { Quotable } from '#src/ui/Quotable.tsx';
 import { CodeHtml, langOf, lineHtml } from '#src/ui/code.tsx';
 
@@ -136,6 +137,7 @@ export function Rows({
   setPicked,
   box,
   sent,
+  source,
 }: {
   file: DiffFile;
   lines: boolean;
@@ -146,6 +148,8 @@ export function Rows({
   box: ReactNode;
   /** Where each sent comment of this file is drawn, and what became of its lines. */
   sent: Map<string, SentPlace>;
+  /** Where the file's unchanged lines are read from, to open the ones a hunk header hides. */
+  source?: LineSource;
 }) {
   // Coloured once per file, not on each drag move or keystroke; in an edited line the words that changed are marked over the colours.
   const coloured = useMemo(() => {
@@ -186,15 +190,31 @@ export function Rows({
         {file.rows.map((row, i) => (
           <div key={i}>
             {/* The line's text is the row's own, not an element of its own: a long line then scrolls sideways without a box wider than the window. */}
-            <div
-              data-row={i}
-              data-no={row.kind === 'del' ? undefined : (row.newNo ?? undefined)}
-              className={`group/row pr-3 whitespace-pre ${lines ? '' : 'pl-3'} ${range && i >= range[0] && i <= range[1] && rowRef(row) ? 'bg-accent/20 text-fg' : TONE[row.kind]}`}
-            >
-              {lines && <Gutter row={row} at={i} onPick={commenting && onPick} onDown={commenting && onDown} />}
-              {SIGN[row.kind] ?? ''}
-              <CodeHtml html={coloured[i]} text={row.text || ' '} />
-            </div>
+            {(() => {
+              const hidden = source && lines ? hiddenAbove(file.rows, i) : null;
+              const line = (button?: ReactNode) => (
+                <div
+                  data-row={i}
+                  data-no={row.kind === 'del' ? undefined : (row.newNo ?? undefined)}
+                  className={`group/row pr-3 whitespace-pre ${lines ? '' : 'pl-3'} ${range && i >= range[0] && i <= range[1] && rowRef(row) ? 'bg-accent/20 text-fg' : TONE[row.kind]}`}
+                >
+                  {button ? (
+                    <span className={GUTTER}>{button}</span>
+                  ) : (
+                    lines && <Gutter row={row} at={i} onPick={commenting && onPick} onDown={commenting && onDown} />
+                  )}
+                  {SIGN[row.kind] ?? ''}
+                  <CodeHtml html={coloured[i]} text={row.text || ' '} />
+                </div>
+              );
+              return hidden ? (
+                <UnchangedLines source={source!} from={hidden.from} to={hidden.to}>
+                  {(button) => line(button)}
+                </UnchangedLines>
+              ) : (
+                line()
+              );
+            })()}
             {under.get(i)?.map((c) => (
               <Draft key={c.id} c={c} commenting={commenting!} />
             ))}

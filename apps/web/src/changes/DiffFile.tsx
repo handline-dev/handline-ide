@@ -6,6 +6,7 @@ import { ChevronDown, ChevronRight, MessageSquarePlus } from 'lucide-react';
 import { Draft, Sent, Writing } from '#src/changes/CommentNotes.tsx';
 import { boxHint, placeSent, Rows, rowUnder, type Commenting, type Picked } from '#src/changes/DiffRows.tsx';
 import { boxOn, pickedOf } from '#src/changes/openBoxes.ts';
+import type { LineSource } from '#src/changes/UnchangedLines.tsx';
 import { IconButton } from '#src/ui/IconButton.tsx';
 
 const STATUS: Partial<Record<DiffFile['status'], { word: string; tone: string }>> = {
@@ -61,6 +62,7 @@ export function File({
   open,
   setOpen,
   commenting,
+  source,
 }: {
   file: DiffFile;
   added?: number;
@@ -69,6 +71,8 @@ export function File({
   setOpen: (open: boolean) => void;
   /** With it, the file's lines take comments; without, it is only read. */
   commenting?: Commenting;
+  /** Where the file's unchanged lines can be read from, to open the ones a hunk header hides. */
+  source?: LineSource;
 }) {
   const writing = commenting?.boxes.list(commenting.view).find((b) => b.on.path === file.path);
   const picked = writing ? pickedOf(file, writing) : null;
@@ -124,7 +128,16 @@ export function File({
             <Sent key={c.id} c={c} outcome={sent.get(c.id)!.outcome} drafts={commenting!.drafts} />
           ))}
           {picked === 'file' && box}
-          <Rows file={file} lines={lines} commenting={commenting} picked={picked} setPicked={setPicked} box={box} sent={sent} />
+          <Rows
+            file={file}
+            lines={lines}
+            commenting={commenting}
+            picked={picked}
+            setPicked={setPicked}
+            box={box}
+            sent={sent}
+            source={source}
+          />
         </pre>
       )}
     </section>

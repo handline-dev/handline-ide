@@ -276,7 +276,17 @@ function LazyFile({
         <p className="px-3 py-2 text-xs text-muted">{read.isError ? 'Did not load' : 'Loading…'}</p>
       </section>
     );
+  const section = loaded && loaded.sections.find((x) => x.repo === f.repo && x.path === f.path);
+  const source = section ? { task, repo: f.repo, commit: section.commit, path: f.path } : undefined;
   return (
-    <File file={file ?? noted(f.path, '')} commenting={commenting} added={f.added} deleted={f.deleted} open={open} setOpen={setOpen} />
+    <File
+      file={file ?? noted(f.path, '')}
+      commenting={commenting}
+      added={f.added}
+      deleted={f.deleted}
+      open={open}
+      setOpen={setOpen}
+      source={source}
+    />
   );
 }
