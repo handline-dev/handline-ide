@@ -57,6 +57,16 @@ export function RequestsTab({ chosen }: { chosen: string | null }) {
 type At = { p: PendingRequest; cluster: string };
 const keyOf = (x: At) => (x.cluster ? `${x.cluster}/${turnKey(x.p)}` : turnKey(x.p));
 
+type TurnFold = ReturnType<typeof foldTurn<At>>[number];
+const foldedAt = (f: TurnFold) => ('one' in f ? f.one.p.last_at : (f.rows[0]?.p.last_at ?? ''));
+
+/** Your turn's rows in the daemon's order (newest first), a run that is running standing where its time puts it: a request that
+ *  starts running keeps its place instead of dropping to the foot. */
+function inTurnOrder(folded: TurnFold[], running: At[]): TurnFold[] {
+  const runs: TurnFold[] = running.map((x) => ({ one: x }));
+  return [...folded, ...runs].sort((a, b) => foldedAt(b).localeCompare(foldedAt(a)));
+}
+
 /** The list keeps at least 320px, and leaves the task at least 360px. */
 const fitList = (px: number, size: number) => Math.max(320, Math.min(px, size - 360));
 
@@ -87,14 +97,14 @@ function Requests({ all, routed }: { all: AllRequests; routed: string | null }) 
   const split = boxWidth >= 48 * parseFloat(getComputedStyle(document.documentElement).fontSize);
   const pick = usePick();
   const requested = useOpenRequests(new Set(r.turn.flatMap((x) => (x.p.task === null ? [] : [x.p.task]))));
-  const { workspace, setWorkspace, inWorkspace, turnAgent } = useWorkspaceFilter(requested.agentOf);
-  const turn = r.turn.filter((x) => inWorkspace(turnAgent(x.p)));
-  const running = r.running.filter((x) => inWorkspace(turnAgent(x.p)));
-  const progress = requested.items.filter((t) => inWorkspace(t.to));
-  const ended: EndedAt[] = all.flatMap((a) => a.data.ended.filter((e) => inWorkspace(e.by)).map((e) => ({ r: e, cluster: a.cluster })));
+  const { workspace, setWorkspace, inWorkspace, inWorkspaceRow, inWorkspaceTask } = useWorkspaceFilter();
+  const turn = r.turn.filter((x) => inWorkspaceRow(x.p));
+  const running = r.running.filter((x) => inWorkspaceRow(x.p));
+  const progress = requested.items.filter(inWorkspaceTask);
+  const ended: EndedAt[] = all.flatMap((a) => a.data.ended.map((e) => ({ r: e, cluster: a.cluster })));
   // Folded at start, as Decided is: what is put off is out of the way until it is back, the choice kept.
   const [laterOpen, setLaterOpen] = usePersisted('requests/later-open', SHUT_AT_FIRST);
-  const laterShown = r.later.filter((l) => inWorkspace(turnAgent(l.x.p)));
+  const laterShown = r.later.filter((l) => inWorkspaceRow(l.x.p));
   const putOff = laterShown.map((l) => l.x);
   const next = laterNext(laterShown.map((l) => l.at));
   const now = useNow();
@@ -235,7 +245,7 @@ function Requests({ all, routed }: { all: AllRequests; routed: string | null }) 
                 count={workspace ? turn.length : turnCount}
                 empty={running.length ? '' : 'Nothing'}
               >
-                {foldTurn(turn).map((f) =>
+                {inTurnOrder(foldTurn(turn), running).map((f) =>
                   'one' in f ? (
                     line(f.one)
                   ) : (
@@ -244,12 +254,12 @@ function Requests({ all, routed }: { all: AllRequests; routed: string | null }) 
                     </GroupRow>
                   ),
                 )}
-                {running.map((x) => line(x))}
               </Section>
             )}
             {r.loaded && (
               <Done
                 items={ended}
+                shows={(x) => inWorkspace(x.r.by)}
                 painted={(cluster, id) => isPainted(chosenKey, `${cluster}/decided:${id}`)}
                 onPick={(cluster, id) => pickDecided(cluster)(id)}
               />

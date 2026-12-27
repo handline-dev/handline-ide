@@ -1,6 +1,6 @@
 // Requests' top line, which does not scroll: the workspace filter at the left, Select (Done, while selecting) at the right.
 import { Check, ChevronDown, ListChecks } from 'lucide-react';
-import type { PendingRequest } from '@handline/client';
+import type { PendingRequest, RequestsViewRow } from '@handline/client';
 import { useAgents, useRead } from '@handline/app-data';
 import { usePersisted } from '#src/persist/kv.ts';
 import { usePick } from '#src/requests/RowMenu.tsx';
@@ -45,14 +45,17 @@ export function TopRow({ workspace, setWorkspace }: { workspace: string; setWork
   );
 }
 
-/** The workspace filter: the one picked (kept), and which rows it lets through, each by the agent it is of (a request's, else its task's). */
-export function useWorkspaceFilter(agentOfTask: ReadonlyMap<number, string>) {
+/** The workspace filter: the one picked (kept), and which rows it lets through. A request's row carries its own workspace from the
+ * daemon (its task's, else its asker's); an open request is placed by its owner, else the agent that opened it. */
+export function useWorkspaceFilter() {
   const [workspace, setWorkspace] = usePersisted('requests/workspace', '');
   const workspaceOf = useWorkspaceOf();
   return {
     workspace,
     setWorkspace,
     inWorkspace: (agent: string | null | undefined) => !workspace || workspaceOf(agent) === workspace,
-    turnAgent: (p: PendingRequest) => p.agent ?? (p.task !== null ? agentOfTask.get(p.task) : undefined),
+    inWorkspaceRow: (p: PendingRequest) => !workspace || (p as RequestsViewRow).workspace === workspace,
+    inWorkspaceTask: (t: { to: string | null; from: string | null }) =>
+      !workspace || (workspaceOf(t.to) || workspaceOf(t.from)) === workspace,
   };
 }

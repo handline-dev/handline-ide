@@ -27,21 +27,25 @@ export function useShownEnded(items: EndedAt[]): EndedAt[] {
 
 export function Done({
   items,
+  shows = () => true,
   painted,
   onPick,
 }: {
+  /** Every ended request: the rows kept in place while looked at are of this whole list, so the workspace filter never leaves a row of another workspace here. */
   items: EndedAt[];
+  /** Which of them the workspace filter lets through. */
+  shows?: (x: EndedAt) => boolean;
   painted: (cluster: string, task: number) => boolean;
   onPick?: (cluster: string, task: number) => void;
 }) {
-  const shown = useShownEnded(items);
+  const shown = useShownEnded(items).filter(shows);
   return (
     <Section
       title="Done"
       pin="done"
       icon={<Check size={14} aria-hidden className="shrink-0 text-success" />}
       rows={shown.flatMap((x) => (x.cluster ? [] : [{ key: `done:${x.r.task}`, scope: 'done' as const, task: x.r.task }]))}
-      count={items.length}
+      count={items.filter(shows).length}
       empty=""
     >
       {shown.map((x) => (

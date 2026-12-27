@@ -16,7 +16,6 @@ const running = (t: Task) => t.state === 'doing' && !waits(t);
 export function useOpenRequests(turnTasks: ReadonlySet<number>): {
   items: Task[];
   held: ReadonlySet<number>;
-  agentOf: ReadonlyMap<number, string>;
 } {
   const me = useMe();
   const now = useNow(60_000 * 10);
@@ -28,8 +27,7 @@ export function useOpenRequests(turnTasks: ReadonlySet<number>): {
   const held = new Set(mine.filter((t) => onHold(t, now)).map((t) => t.id));
   const rank = (t: Task) => (held.has(t.id) ? 2 : running(t) ? 0 : 1);
   // Nearest Your turn is last in reading order, so the rows that move sit at the bottom of the open list.
-  const agentOf = new Map((open ?? []).map((t) => [t.id, t.to] as const));
-  return { items: [...mine].sort((a, b) => rank(b) - rank(a)), held, agentOf };
+  return { items: [...mine].sort((a, b) => rank(b) - rank(a)), held };
 }
 
 /** One open request: its mark, title, workspace and time, and under them where it stands. */

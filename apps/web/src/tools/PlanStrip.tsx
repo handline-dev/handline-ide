@@ -5,7 +5,7 @@ import { useTasks } from '@handline/app-data';
 import { useMe } from '@handline/app-react';
 import type { Task, TaskDetail } from '@handline/client';
 import { Check, ChevronRight, CircleAlert, GripVertical, Network, Play } from 'lucide-react';
-import type { KeyboardEvent } from 'react';
+import { Fragment, useState, type KeyboardEvent } from 'react';
 import { useLost } from '#src/connection/lost.ts';
 import { taskOf } from '#src/layout/kinds.tsx';
 import { useOpenable } from '#src/layout/openable.tsx';
@@ -113,18 +113,36 @@ function step(e: KeyboardEvent<HTMLDivElement>) {
 type CoversOf = (id: number) => number[] | undefined;
 
 function Rows({ rows, coversOf, waited }: { rows: PlanRow[]; coversOf: CoversOf; waited: number[] }) {
+  const [mergedOpen, setMergedOpen] = useState(false);
   return (
     <div role="list" onKeyDown={step} className="max-h-150 overflow-y-auto">
       {rows.map((r) =>
         r.kind === 'merged' ? (
-          <div
-            key="merged"
-            role="listitem"
-            className="flex h-10 items-center gap-2 border-t border-border text-sm text-muted @[40rem]:pl-6"
-          >
-            <Check size={14} />
-            {r.n} merged
-          </div>
+          <Fragment key="merged">
+            <button
+              type="button"
+              role="listitem"
+              data-plan-row
+              aria-expanded={mergedOpen}
+              onClick={() => setMergedOpen(!mergedOpen)}
+              className="flex h-10 w-full items-center gap-2 border-t border-border text-left text-sm text-muted hover:bg-hover/30 @[40rem]:pl-6"
+            >
+              <Check size={14} />
+              {r.n} merged
+              <ChevronRight size={14} className={`transition-transform ${mergedOpen ? 'rotate-90' : ''}`} />
+            </button>
+            {mergedOpen &&
+              r.steps.map((m) => (
+                <Row
+                  key={m.task.id}
+                  t={m.task}
+                  word={m.word}
+                  tone={TONE.merged}
+                  covers={coversOf(m.task.id)}
+                  waitedOn={waited.includes(m.task.id)}
+                />
+              ))}
+          </Fragment>
         ) : (
           <Row
             key={r.task.id}

@@ -10,7 +10,8 @@ export const OPEN_UP_TO = 6;
 export const MOST_SUBTASKS = 200;
 
 export type Group = 'merged' | 'you' | 'working' | 'waiting' | 'draft';
-export type PlanRow = { kind: 'step'; task: Task; word: Word; group: Group } | { kind: 'merged'; n: number };
+export type PlanStep = { kind: 'step'; task: Task; word: Word; group: Group };
+export type PlanRow = PlanStep | { kind: 'merged'; n: number; steps: PlanStep[] };
 
 const ORDER: Group[] = ['merged', 'you', 'working', 'waiting', 'draft'];
 
@@ -30,7 +31,7 @@ export function planRows(kids: Task[], word: (t: Task) => Word): PlanRow[] {
     .sort((a, b) => ORDER.indexOf(a.group) - ORDER.indexOf(b.group) || a.task.id - b.task.id);
   const merged = steps.filter((r) => r.group === 'merged');
   const rest = steps.filter((r) => r.group !== 'merged');
-  return merged.length > FOLD_MERGED ? [{ kind: 'merged', n: merged.length }, ...rest] : steps;
+  return merged.length > FOLD_MERGED ? [{ kind: 'merged', n: merged.length, steps: merged }, ...rest] : steps;
 }
 
 /** How many steps of group `g` a row stands for: a merged run counts its steps. */

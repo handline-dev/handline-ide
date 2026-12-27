@@ -15,7 +15,8 @@ it('orders merged, yours, working, waiting, drafts and drops discarded', () => {
 it('folds more than two merged steps into one row', () => {
   const kids = [task(1, 'done'), task(2, 'done'), task(3, 'done'), task(4, 'doing')];
   const rows = planRows(kids, word);
-  expect(rows[0]).toEqual({ kind: 'merged', n: 3 });
+  expect(rows[0]).toMatchObject({ kind: 'merged', n: 3 });
+  expect(rows[0]?.kind === 'merged' && rows[0].steps.map((r) => r.task.id)).toEqual([1, 2, 3]);
   expect(rows).toHaveLength(2);
   expect(planHead(rows)).toMatchObject({ merged: 3, total: 4, more: 0 });
   expect(planHead(rows).now?.task.id).toBe(4);
