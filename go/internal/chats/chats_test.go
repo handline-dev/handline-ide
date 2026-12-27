@@ -262,6 +262,15 @@ func TestFindRefusesShortAndAmbiguousIDs(t *testing.T) {
 	}
 }
 
+func TestRootsOfTestHomeIgnoresVendorOverrides(t *testing.T) {
+	env := map[string]string{"HANDLINE_TEST_ROOT": "/scratch", "CLAUDE_CONFIG_DIR": "/outside/claude", "CODEX_HOME": "/outside/codex"}
+	got := RootsOf("/scratch", "/scratch/.handline", func(key string) string { return env[key] })
+	want := (Roots{Claude: "/scratch/.claude/projects", Codex: "/scratch/.codex/sessions"})
+	if got != want {
+		t.Fatalf("roots = %#v, want %#v", got, want)
+	}
+}
+
 func TestRootsOfLeavesAccountFoldersOut(t *testing.T) {
 	env := map[string]string{"CLAUDE_CONFIG_DIR": "/srv/u/.handline/accounts/c1/.claude"}
 	got := RootsOf("/srv/u", "/srv/u/.handline", func(k string) string { return env[k] })

@@ -19,7 +19,10 @@ type Roots struct {
 // handlineHome, where the agents' own accounts live.
 func RootsOf(userHome, handlineHome string, getenv func(string) string) Roots {
 	dir := func(env, fallback string) string {
-		d := getenv(env)
+		d := ""
+		if getenv("HANDLINE_TEST_ROOT") == "" {
+			d = getenv(env)
+		}
 		if d == "" {
 			d = filepath.Join(userHome, fallback)
 		}

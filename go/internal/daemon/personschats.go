@@ -11,14 +11,14 @@ import (
 	"github.com/handline/handline/go/internal/chatcontinue"
 	"github.com/handline/handline/go/internal/chats"
 	"github.com/handline/handline/go/kit/joined"
+	"github.com/handline/handline/go/kit/paths"
 	"github.com/handline/handline/go/protocol/devices"
 	"github.com/handline/handline/go/protocol/rpc"
 )
 
 // personsChats is where this machine keeps the person's own Claude Code and Codex chats, never an agent's account folder.
 func (d *Daemon) personsChats() chats.Roots {
-	home, _ := os.UserHomeDir()
-	return chats.RootsOf(home, d.cfg.Home, os.Getenv)
+	return chats.RootsOf(paths.UserHome(), d.cfg.Home, os.Getenv)
 }
 
 // chatsEnv is what the chat reads run on: this machine's chats, and the other machines of the cluster that hold some.
