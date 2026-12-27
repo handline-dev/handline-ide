@@ -103,15 +103,17 @@ func (d *Daemon) ensureOwn() error {
 // keepOwnDoor writes the door a pairing names into the master's own node row, when it is open: where the owner's runners find it after a
 // move.
 func (d *Daemon) keepOwnDoor() error {
-	door, ok := d.net.door(d.net.defaultHost())
-	if !ok {
-		return nil
+	var addr, fingerprint string
+	if host := d.net.defaultHost(); host != "" {
+		if door, ok := d.net.door(host); ok {
+			addr, fingerprint = door.Addr, door.Fingerprint
+		}
 	}
-	return dbpkg.SetNodeDoor(d.db, d.nodes.Self, door.Addr, door.Fingerprint)
+	return dbpkg.SetNodeDoor(d.db, d.nodes.Self, addr, fingerprint)
 }
 
 // OwnDoor is the door this machine would serve as master with cfg, without opening it: the one a pairing names by default, its
-// certificate made when it has none yet. nil when cfg has no network listener.
+// certificate made when it has none yet. nil when no door is reachable by another machine.
 func OwnDoor(cfg Config) (*runner.Door, error) {
 	if cfg.Listen == "" {
 		return nil, nil
@@ -134,23 +136,22 @@ func OwnDoor(cfg Config) (*runner.Door, error) {
 	if !cfg.plain() {
 		n.src = &certSource{certFile: cfg.CertFile, keyFile: cfg.KeyFile}
 	}
-	hosts, specs, _, _, onlyPicked, chosen := n.wantAll(nil)
-	if onlyPicked {
-		hosts = hosts[:len(hosts)-1]
-	}
-	if len(hosts) == 0 {
+	hosts, specs, _, picked, chosen := n.wantAll(nil)
+	name := n.machineDoorHost(picked, chosen, hosts)
+	if name == "" {
 		return nil, nil
 	}
-	host := hosts[0]
-	if chosen {
-		for _, a := range hosts {
-			if a.Kind == kindLAN {
-				host = a
-				break
-			}
+	var host netAddress
+	for _, a := range hosts {
+		if a.Host == name || !chosen && cfg.Advertise != "" && a.Host == n.listenHost() {
+			host = a
+			break
 		}
 	}
-	addr := net.JoinHostPort(host.Host, port)
+	if len(host.IPs) == 0 {
+		return nil, nil
+	}
+	addr := net.JoinHostPort(name, port)
 	if !chosen && cfg.Advertise != "" {
 		addr = cfg.Advertise
 	}

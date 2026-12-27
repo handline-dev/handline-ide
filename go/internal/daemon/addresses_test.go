@@ -62,6 +62,76 @@ func hostsOf(hosts ...netAddress) *machineView {
 
 var loop = []net.IP{net.ParseIP("127.0.0.1")}
 
+func TestOwnDoorUsesTheMachineDoor(t *testing.T) {
+	wifi := netAddress{Host: "192.168.1.8", Kind: kindLAN, IPs: []net.IP{net.ParseIP("192.168.1.8")}}
+	tailnet := netAddress{Host: "100.101.102.103", Kind: kindTailscale, IPs: []net.IP{net.ParseIP("100.101.102.103")}}
+	name := netAddress{Host: "mac.example.ts.net", Kind: kindTailscaleName, IPs: tailnet.IPs}
+	for _, tc := range []struct {
+		name, advertise, want string
+		hosts                 []netAddress
+		tls                   bool
+	}{
+		{name: "Wi-Fi", hosts: []netAddress{wifi}, want: "192.168.1.8:7443", tls: true},
+		{name: "Tailscale name", hosts: []netAddress{wifi, tailnet, name}, want: "mac.example.ts.net:7443"},
+		{name: "explicit loopback", advertise: "127.0.0.1:7444", want: "127.0.0.1:7444"},
+		{name: "only the app door"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cfg := Config{Home: t.TempDir(), Listen: "127.0.0.1:7443", Advertise: tc.advertise,
+				machine: hostsOf(tc.hosts...), interfaces: fakeInterfaces(ia("lo0", "127.0.0.1"))}
+			door, err := OwnDoor(cfg)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if tc.want == "" {
+				if door != nil {
+					t.Fatalf("got door %+v, want none", door)
+				}
+				return
+			}
+			if door == nil || door.Addr != tc.want || (door.FP != "") != tc.tls {
+				t.Fatalf("got door %+v, want %s (TLS %v)", door, tc.want, tc.tls)
+			}
+		})
+	}
+}
+
+func TestOwnDoorFollowsEachRelisten(t *testing.T) {
+	const noWeb = false
+	d, client := startDoors(t, noWeb, func(cfg *Config) { cfg.BoardCopy = true })
+	if _, err := d.db.Exec("UPDATE nodes SET door = ?, door_fp = ? WHERE id = ?", "old:1", "old", d.nodes.Self); err != nil {
+		t.Fatal(err)
+	}
+	check := func(want string) {
+		t.Helper()
+		var addr, fingerprint string
+		if err := d.db.QueryRow("SELECT COALESCE(door, ''), COALESCE(door_fp, '') FROM nodes WHERE id = ?", d.nodes.Self).Scan(&addr, &fingerprint); err != nil {
+			t.Fatal(err)
+		}
+		if addr != want || want == "" && fingerprint != "" {
+			t.Fatalf("stored door %q %q, want %q", addr, fingerprint, want)
+		}
+	}
+	if err := d.net.relisten(); err != nil {
+		t.Fatal(err)
+	}
+	check("")
+	lan := netAddress{Host: "127.0.0.1", Kind: kindLAN, IPs: loop}
+	serveOn(d, lan)
+	setAddresses(t, client, `["127.0.0.1"]`)
+	check(boundAddr(t, d, "127.0.0.1"))
+	serveOn(d)
+	if err := d.net.relisten(); err != nil {
+		t.Fatal(err)
+	}
+	check("")
+	serveOn(d, lan)
+	if err := d.net.relisten(); err != nil {
+		t.Fatal(err)
+	}
+	check(boundAddr(t, d, "127.0.0.1"))
+}
+
 // startDoors is a daemon on loopback (plain, as with no -cert) with the founder's local socket and, when web is set, the web page;
 // `more` changes its config before it starts.
 func startDoors(t *testing.T, web bool, more ...func(*Config)) (*Daemon, *client) {

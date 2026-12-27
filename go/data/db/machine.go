@@ -48,7 +48,8 @@ func SameNodePerson(q Q, a, b string) (bool, error) {
 
 // SetNodeDoor keeps the door node serves at (its address and its certificate's fingerprint).
 func SetNodeDoor(q Q, node, addr, fp string) error {
-	_, err := q.Exec("UPDATE nodes SET door = ?, door_fp = ? WHERE id = ?", addr, fp, node)
+	_, err := q.Exec(`UPDATE nodes SET door = ?, door_fp = ? WHERE id = ?
+		AND (COALESCE(door, '') <> ? OR COALESCE(door_fp, '') <> ?)`, addr, fp, node, addr, fp)
 	return err
 }
 

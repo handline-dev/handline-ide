@@ -394,16 +394,16 @@ func TestAVanishedTailscaleAddressStartsOnLoopbackAndTheDoorFollowsTheAddress(t 
 		t.Fatalf("no VPN address: %v", err)
 	}
 	defer d.Close()
-	_, specs, _, _, _, _ := d.net.wantAll(nil)
+	_, specs, _, _, _ := d.net.wantAll(nil)
 	if _, ok := specs["100.101.102.103"]; ok || len(specs) != 1 {
 		t.Fatalf("doors wanted with the VPN off: %v", specs)
 	}
 	held = []ifaceAddr{ia("utun3", "100.101.102.103")}
-	if _, specs, _, _, _, _ = d.net.wantAll(nil); specs["100.101.102.103"].web != true {
+	if _, specs, _, _, _ = d.net.wantAll(nil); specs["100.101.102.103"].web != true {
 		t.Fatalf("door not wanted with the address back: %v", specs)
 	}
 	held = nil
-	if _, specs, _, _, _, _ = d.net.wantAll(nil); len(specs) != 1 {
+	if _, specs, _, _, _ = d.net.wantAll(nil); len(specs) != 1 {
 		t.Fatalf("door kept with the address gone: %v", specs)
 	}
 	// plain HTTP still never starts outside loopback and the VPN range

@@ -196,11 +196,6 @@ func listenNetwork(cfg Config, d *Daemon) (*netDoors, error) {
 			if err := n.relisten(); err != nil {
 				cfg.Log("network listener: %v", err)
 			}
-			if d.moves() { // a machine that just joined finds this master after a move there
-				if err := d.keepOwnDoor(); err != nil {
-					cfg.Log("master: its door was not kept: %v", err)
-				}
-			}
 		}()
 	}
 	changed := d.dev.Changed
@@ -239,7 +234,7 @@ func (n *netDoors) watch() {
 // for a pairing (pickHost) when no door is named for it. picked is that pick, unless -advertise names the address. names is this machine's
 // MagicDNS name by its Tailscale IP. There is always a plain loopback door for the desktop app.
 func (n *netDoors) want() (hosts []netAddress, specs map[string]doorSpec, names map[string]string, picked string, chosen bool) {
-	hosts, specs, names, picked, _, chosen = n.wantAll(n.demand())
+	hosts, specs, names, picked, chosen = n.wantAll(n.demand())
 	return hosts, specs, names, picked, chosen
 }
 
@@ -248,7 +243,7 @@ func (n *netDoors) want() (hosts []netAddress, specs map[string]doorSpec, names 
 const removedDoorWindow = 10 * time.Minute
 
 // demand is the hosts a live code or a paired device names: a device paired before addresses were kept names the -listen door, and so does
-// a joined machine, since that door is the one its heartbeat tells the others to find this master on after a move (OwnDoor). A failed read
+// a joined machine also demands the door its heartbeat names for a move (OwnDoor). A failed read
 // of the devices keeps the hosts of the last one, so a busy database closes no door. nil, every host, for doors of no daemon.
 func (n *netDoors) demand() []string {
 	if n.d == nil || n.d.dev == nil {
@@ -263,7 +258,7 @@ func (n *netDoors) demand() []string {
 			}
 			hosts = append(hosts, cmp.Or(dv.Address, n.pairedBefore()))
 			if dv.Node != "" {
-				hosts = append(hosts, n.pairedBefore())
+				hosts = append(hosts, n.defaultHost())
 			}
 		}
 		n.devHosts = hosts // only relisten calls this, one at a time
@@ -273,7 +268,7 @@ func (n *netDoors) demand() []string {
 		for _, door := range removed {
 			n.removedHosts = append(n.removedHosts, cmp.Or(door.Address, n.pairedBefore()))
 			if door.Machine {
-				n.removedHosts = append(n.removedHosts, n.pairedBefore())
+				n.removedHosts = append(n.removedHosts, n.defaultHost())
 			}
 		}
 	}
@@ -300,9 +295,8 @@ func (n *netDoors) listenHost() string {
 	return host
 }
 
-// wantAll is want for demand (nil serves every host, as a master would: OwnDoor), saying also whether the last of hosts is there only as
-// the pick (OwnDoor leaves it out: runners reach a host chosen).
-func (n *netDoors) wantAll(demand []string) (hosts []netAddress, specs map[string]doorSpec, names map[string]string, picked string, onlyPicked, chosen bool) {
+// wantAll is want for demand (nil serves every host, as a master would: OwnDoor).
+func (n *netDoors) wantAll(demand []string) (hosts []netAddress, specs map[string]doorSpec, names map[string]string, picked string, chosen bool) {
 	specs = map[string]doorSpec{loopback: {web: true}} // the desktop app's door
 	all := n.cfg.addressesNow()
 	// the master's door for runners (master.go) is the plain one; Tailscale is asked only while its address is up
@@ -349,8 +343,13 @@ func (n *netDoors) wantAll(demand []string) (hosts []netAddress, specs map[strin
 		}
 	}
 	if a, ok := have[picked]; ok && (chosen || demand == nil) && !slices.ContainsFunc(hosts, func(h netAddress) bool { return h.Host == picked }) {
-		hosts, onlyPicked = append(hosts, a), true
+		hosts = append(hosts, a)
 	}
+	n.specsForHosts(hosts, specs, names, chosen, listen, https)
+	return hosts, specs, names, picked, chosen
+}
+
+func (n *netDoors) specsForHosts(hosts []netAddress, specs map[string]doorSpec, names map[string]string, chosen bool, listen string, https bool) {
 	wifi := map[string]bool{}
 	for _, a := range hosts {
 		for _, ip := range a.IPs {
@@ -368,7 +367,6 @@ func (n *netDoors) wantAll(demand []string) (hosts []netAddress, specs map[strin
 			specs[k] = spec
 		}
 	}
-	return hosts, specs, names, picked, onlyPicked, chosen
 }
 
 // relisten opens the doors wanted and closes the rest. The loopback door that cannot be bound is the error: without it the desktop app
@@ -376,6 +374,13 @@ func (n *netDoors) wantAll(demand []string) (hosts []netAddress, specs map[strin
 func (n *netDoors) relisten() error {
 	n.relistening.Lock()
 	defer n.relistening.Unlock()
+	defer func() {
+		if n.d != nil && n.d.net == n && n.d.moves() {
+			if err := n.d.keepOwnDoor(); err != nil {
+				n.cfg.Log("master: its door was not kept: %v", err)
+			}
+		}
+	}()
 	hosts, want, names, picked, chosen := n.want()
 	n.mu.Lock()
 	defer n.mu.Unlock()
@@ -620,15 +625,38 @@ func (n *netDoors) pairedBefore() string {
 	return host
 }
 
-// defaultHost is devices.Manager.DefaultHost: Handline's pick, else -advertise, else the -listen host. With network_addresses set it is
-// "", the door() default.
+// machineDoorHost picks a door other machines can reach; an implicit loopback is only the app's door.
+func (n *netDoors) machineDoorHost(picked string, chosen bool, hosts []netAddress) string {
+	if picked != "" {
+		return picked
+	}
+	if chosen {
+		for _, host := range hosts {
+			if host.Kind == kindLAN {
+				return host.Host
+			}
+		}
+		if len(hosts) > 0 {
+			return hosts[0].Host
+		}
+		return ""
+	}
+	if n.cfg.Advertise != "" {
+		host, _, _ := net.SplitHostPort(n.cfg.Advertise)
+		return host
+	}
+	host := n.listenHost()
+	if ip := net.ParseIP(host); ip != nil && ip.IsLoopback() {
+		return ""
+	}
+	return host
+}
+
+// defaultHost is devices.Manager.DefaultHost, the same host a runner would serve after a move.
 func (n *netDoors) defaultHost() string {
 	n.mu.Lock()
 	defer n.mu.Unlock()
-	if n.picked != "" || n.chosen {
-		return n.picked
-	}
-	return n.pairedBefore()
+	return n.machineDoorHost(n.picked, n.chosen, n.served)
 }
 
 // openDoor is devices.Manager.DoorFor: the door serving host, opened by a relisten when none is (the caller has put host in demand).
