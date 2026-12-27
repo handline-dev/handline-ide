@@ -108,11 +108,17 @@ export function EventRow({
   return (
     <div
       data-turn-open={turn ? '' : undefined}
-      className={`group flex gap-2.5 text-xs text-muted ${turn && !later ? '-mx-3 mb-3 rounded-lg bg-warning/10 px-3 pt-2' : ''}`}
+      className={`group relative isolate flex gap-2.5 text-xs text-muted ${turn && !later ? '-mx-3 mb-3 rounded-lg bg-warning/10 px-3 pt-2' : ''}`}
     >
+      {fresh && (
+        <span
+          aria-hidden
+          className={`pointer-events-none absolute -z-10 rounded-lg ${fresh} ${turn && !later ? 'inset-0' : '-inset-x-3 -inset-y-1'}`}
+        />
+      )}
       <Mark icon={EVENT_ICON[i.icon ?? 'CircleDot']} />
       <div className="flex min-w-0 flex-1 flex-col pt-0.5">
-        <div className={`flex flex-col rounded-md ${fresh}`}>
+        <div className="flex flex-col rounded-md">
           {turn ? (
             <span className="font-medium text-fg">
               <span className="font-normal text-muted">{i.line}</span> <TurnWord word={word} />
