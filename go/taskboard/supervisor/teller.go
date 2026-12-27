@@ -386,7 +386,7 @@ func (e *Env) ForTemps(q db.Q, by, agent string) (hold bool, where string) {
 			return false, ""
 		}
 	}
-	if t := must(team.LoadTeam(e.Home)); !t.Route(by, agent, 0).Allowed { // the ask that is not held says why it is refused
+	if t := must(team.ReadTeam(q)); !t.Route(by, agent, 0).Allowed { // the ask that is not held says why it is refused
 		return false, ""
 	}
 	if p.Room {

@@ -179,7 +179,7 @@ func (e *Env) Ask(q db.Q, in AskIn) (out *AskOut, err error) {
 				"so it does not start with /, e.g. with the word in backticks: `%s`.", clipText(in.Body, 60), cmd, in.Target, cmd)), nil
 		}
 	}
-	t, terr := team.LoadTeam(e.Home)
+	t, terr := team.ReadTeam(q)
 	if terr != nil {
 		return nil, terr
 	}

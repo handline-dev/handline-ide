@@ -1,12 +1,37 @@
 package supervisor
 
 import (
+	"fmt"
 	"testing"
 
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/kit/sqltext"
 )
+
+func TestPersonCanOpenTaskForAnotherPersonsAgent(t *testing.T) {
+	r := newRig(t)
+	_, err := r.DB.Exec("INSERT INTO people(id, display_name, role, created_at) VALUES(2, 'Mia', 'member', 0)")
+	r.must(err)
+	_, err = r.DB.Exec("UPDATE agents SET owner = 'p2' WHERE 'a' || id = ?", r.k("bob"))
+	r.must(err)
+	out := r.callAs("human", fmt.Sprintf(`{"jsonrpc":"2.0","id":2,"method":"task.new","params":{"owner":%q,"title":"A job","request_id":"new"}}`, r.k("bob")))
+	result, ok := out["result"].(map[string]any)
+	if !ok {
+		t.Fatalf("task refused: %v", out)
+	}
+	tid := int64(result["task"].(float64))
+	task, err := db.GetTask(r.DB, tid)
+	r.must(err)
+	origin, seat, err := team.FindSeat(r.DB, r.k("bob"), "p1")
+	r.must(err)
+	if origin != r.k("bob") || seat == origin || task == nil || task.Owner != seat {
+		t.Fatalf("task should belong to the new person seat: task %+v origin %s seat %s", task, origin, seat)
+	}
+	if !task.SentAt.Valid {
+		t.Fatalf("the seat was not asked: %+v", task)
+	}
+}
 
 // What only a person can act on goes to the person whose agent raised it: a member's agent's decision is the member's, not the first
 // owner's.
