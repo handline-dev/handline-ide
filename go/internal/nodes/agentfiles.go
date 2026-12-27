@@ -90,3 +90,40 @@ func (r *Registry) memoryDir(agent string) (string, error) {
 	}
 	return filepath.Join(paths.AgentDir(r.Home, knows), "memory"), nil
 }
+
+// agentUpload is node.agent_upload: the files an agent on the runner names in a call (--attach, --shot), put under the scratch root so
+// the master reads them from its own disk; each is <token>/<name>, and the call's params are rewritten to the path they now have.
+func (r *Registry) agentUpload(c *rpc.Conn, p map[string]any) (any, error) {
+	agent, _ := p["agent"].(string)
+	if _, err := r.linkNode(c, agent); err != nil {
+		return nil, err
+	}
+	if agent == "." || agent == ".." || filepath.Base(agent) != agent {
+		return nil, rpc.BadRequestError("agent is a name", "agent", rpc.InvalidParams)
+	}
+	files, err := homefiles.FromWire(p["files"])
+	if err != nil {
+		return nil, rpc.BadRequestError(err.Error(), "files", rpc.InvalidParams)
+	}
+	for _, f := range files {
+		if parts := strings.Split(f.Path, "/"); len(parts) != 2 || !homefiles.Inside(f.Path) {
+			return nil, rpc.Refused(f.Path+" is not <token>/<name>", "path", "")
+		}
+	}
+	dir := filepath.Join(paths.ScratchRoot(), "handline-uploads", agent)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return nil, err
+	}
+	// Sessions here write under the scratch root: a link put in the way would have the daemon write wherever it points.
+	root, err := filepath.EvalSymlinks(paths.ScratchRoot())
+	if err != nil {
+		return nil, err
+	}
+	if real, err := filepath.EvalSymlinks(dir); err != nil || real != filepath.Join(root, "handline-uploads", agent) {
+		return nil, rpc.Refused(dir+" is not a plain folder of the scratch folder", "path", "")
+	}
+	if err := homefiles.Apply(dir, files, nil); err != nil {
+		return nil, rpc.Refused(err.Error(), "path", "")
+	}
+	return map[string]any{"accepted": true, "dir": dir}, nil
+}

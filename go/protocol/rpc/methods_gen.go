@@ -170,6 +170,7 @@ var specMethods = []SpecMethod{
 	{Name: "node.took_over", Role: "member", Write: false, Since: 1, Callers: nil, Asks: "", Params: []SpecParam{}, Result: ""},
 	{Name: "node.launch", Role: "member", Write: false, Since: 1, Callers: nil, Asks: "", Params: []SpecParam{{Name: "agent", Type: "string", Required: true}, {Name: "params", Type: "map[string]any", Required: false}}, Result: ""},
 	{Name: "node.agent_files", Role: "member", Write: false, Since: 1, Callers: nil, Asks: "", Params: []SpecParam{{Name: "agent", Type: "string", Required: true}, {Name: "files", Type: "[]any", Required: false}, {Name: "deleted", Type: "[]any", Required: false}}, Result: "Accepted"},
+	{Name: "node.agent_upload", Role: "member", Write: false, Since: 1, Callers: nil, Asks: "", Params: []SpecParam{{Name: "agent", Type: "string", Required: true}, {Name: "files", Type: "[]any", Required: false}}, Result: "Accepted"},
 	{Name: "traffic.get", Role: "agent", Write: false, Since: 1, Callers: nil, Asks: "", Params: []SpecParam{{Name: "days", Type: "json.Number", Required: false}}, Result: ""},
 	{Name: "data.status", Role: "member", Write: false, Since: 1, Callers: nil, Asks: "", Params: []SpecParam{}, Result: ""},
 	{Name: "office.get", Role: "agent", Write: false, Since: 1, Callers: nil, Asks: "", Params: []SpecParam{{Name: "workspace", Type: "string", Required: true}}, Result: "Office"},

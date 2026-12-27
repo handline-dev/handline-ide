@@ -31,6 +31,7 @@ export const NOT_QUERIES = [
   'node.build.read',
   'node.launch',
   'node.agent_files',
+  'node.agent_upload',
   'node.turn',
   'node.transcript',
   'node.tokens',

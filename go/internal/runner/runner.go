@@ -481,6 +481,10 @@ func (r *Runner) forward(c *rpc.Conn, name string, params map[string]any) (any, 
 	case "lease.take":
 		return r.takeLease(l, cancelable, c, params)
 	}
+	params, err := r.uploadNamed(l, c.Caller.Key, name, params)
+	if err != nil {
+		return nil, err
+	}
 	res, err := r.forwardOn(l, cancelable, c, name, params, 0)
 	if err != nil {
 		return res, err

@@ -690,6 +690,12 @@ export interface DevicesMethods {
   /** Paths under the agent's folder it removed. */
   deleted?: string[];
 }; result: Accepted };
+  "node.agent_upload": { params: {
+  /** The agent whose call names the files, as the runner proved it. */
+  agent: string;
+  /** Each {path <token>/<name>, data in base64, mode}; a piece of a file too big for one message adds offset and size, the whole file's. */
+  files?: { [key: string]: unknown }[];
+}; result: Accepted };
   "traffic.get": { params: {
   /** How many days back (7 when absent). */
   days?: number;
@@ -763,12 +769,13 @@ export const DEVICES_METHODS: { [K in keyof DevicesMethods]: { role: Role; calle
   "node.took_over": { role: "member", callers: null, write: false, since: 1 },
   "node.launch": { role: "member", callers: null, write: false, since: 1 },
   "node.agent_files": { role: "member", callers: null, write: false, since: 1 },
+  "node.agent_upload": { role: "member", callers: null, write: false, since: 1 },
   "traffic.get": { role: "agent", callers: null, write: false, since: 1 },
   "data.status": { role: "member", callers: null, write: false, since: 1 },
 };
 
 /** x-app-cache of each read (x-app in core.json). */
-export const DEVICES_APP_CACHE: { [K in "device.ask_wait" | "device.asks" | "devices.list" | "signin.status" | "app.state" | "device.share_asks" | "node.status" | "node.unshared_preview" | "node.forward" | "node.turn" | "node.macos_ask" | "node.transcript" | "node.heartbeat" | "node.tokens" | "node.copy.pull" | "node.copy.stores" | "node.work.mirror" | "node.build.read" | "node.promote" | "node.handover" | "node.took_over" | "node.launch" | "node.agent_files" | "traffic.get" | "data.status"]: { resource: string; id?: string; feed: Topic | null } | false } = {
+export const DEVICES_APP_CACHE: { [K in "device.ask_wait" | "device.asks" | "devices.list" | "signin.status" | "app.state" | "device.share_asks" | "node.status" | "node.unshared_preview" | "node.forward" | "node.turn" | "node.macos_ask" | "node.transcript" | "node.heartbeat" | "node.tokens" | "node.copy.pull" | "node.copy.stores" | "node.work.mirror" | "node.build.read" | "node.promote" | "node.handover" | "node.took_over" | "node.launch" | "node.agent_files" | "node.agent_upload" | "traffic.get" | "data.status"]: { resource: string; id?: string; feed: Topic | null } | false } = {
   "device.ask_wait": false,
   "device.asks": {"resource": "device_asks", "feed": "device_asks"},
   "devices.list": {"resource": "devices", "feed": "devices"},
@@ -792,6 +799,7 @@ export const DEVICES_APP_CACHE: { [K in "device.ask_wait" | "device.asks" | "dev
   "node.took_over": false,
   "node.launch": false,
   "node.agent_files": false,
+  "node.agent_upload": false,
   "traffic.get": false,
   "data.status": {"resource": "data", "feed": "nodes"},
 };

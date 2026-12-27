@@ -880,6 +880,7 @@ func Register(s *rpc.Server, local func() *rpc.Server, r *Registry) {
 	s.Register("data.status", rpc.Method{Handler: r.dataStatus, Read: true})
 	s.Register("node.build.read", rpc.Method{Handler: r.buildRead})
 	s.Register("node.agent_files", rpc.Method{Waits: true, Handler: r.agentFiles})
+	s.Register("node.agent_upload", rpc.Method{Waits: true, Handler: r.agentUpload})
 	s.Register("node.turn", rpc.Method{Handler: func(c *rpc.Conn, p map[string]any) (any, error) {
 		node := r.NodeOf(c.Root())
 		if node == "" {

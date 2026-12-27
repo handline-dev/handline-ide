@@ -46,6 +46,7 @@ A method marked write takes a required `request_id`. Framing, roles, errors and 
 | `node.took_over` | member |  | none | `object` | `refused` | node | not cached |
 | `node.launch` | member |  | `agent`, `params?` | `{binary_local, argv, env, warnings, files, shipped, agent_dir, memory_dir}` | `refused` | node, not_on_node, prompt_file, launch, state | not cached |
 | `node.agent_files` | member |  | `agent`, `files?`, `deleted?` | `Accepted` | `refused`, `bad_request` | node, not_on_node, path | not cached |
+| `node.agent_upload` | member |  | `agent`, `files?` | `Accepted` | `refused`, `bad_request` | node, not_on_node | not cached |
 | `traffic.get` | agent |  | `days?` | `{days, since, rows}` | `bad_request` |  | not cached |
 | `data.status` | member |  | none | `{chats, shareable, workspaces}` |  |  | `data`, fed by nodes |
 
@@ -212,6 +213,10 @@ hl launch on a runner: the launch built on the master for that machine's home, a
 ### `node.agent_files`
 
 A runner's agent's memory and handoff note, as its session there wrote them. Only on a runner's link (gate `node`), for an agent whose session the master opened there (gate `not_on_node`); only memory/** and handoff.md inside the agent's folder (gate `path`).
+
+### `node.agent_upload`
+
+Files an agent on a runner names with --attach, sent up so the master reads them from its own disk. Only on a runner's link (gate `node`), for an agent whose session the master opened there (gate `not_on_node`). The files land in the agent's upload folder under the scratch root, where the call they belong to reads them.
 
 ### `traffic.get`
 

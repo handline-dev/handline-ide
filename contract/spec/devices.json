@@ -3874,6 +3874,55 @@
    "x-app-cache": false
   },
   {
+   "name": "node.agent_upload",
+   "summary": "Files an agent on a runner names with --attach, sent up so the master reads them from its own disk.",
+   "paramStructure": "by-name",
+   "params": [
+    {
+     "name": "agent",
+     "required": true,
+     "schema": {
+      "type": "string",
+      "description": "The agent whose call names the files, as the runner proved it."
+     }
+    },
+    {
+     "name": "files",
+     "required": false,
+     "schema": {
+      "type": "array",
+      "items": {
+       "type": "object"
+      },
+      "description": "Each {path <token>/<name>, data in base64, mode}; a piece of a file too big for one message adds offset and size, the whole file's."
+     }
+    }
+   ],
+   "result": {
+    "name": "result",
+    "schema": {
+     "$ref": "#/components/schemas/Accepted"
+    }
+   },
+   "x-role": "member",
+   "x-write": false,
+   "x-since": 1,
+   "errors": [
+    {
+     "$ref": "#/components/errors/refused"
+    },
+    {
+     "$ref": "#/components/errors/bad_request"
+    }
+   ],
+   "x-gates": [
+    "node",
+    "not_on_node"
+   ],
+   "description": "Only on a runner's link (gate `node`), for an agent whose session the master opened there (gate `not_on_node`). The files land in the agent's upload folder under the scratch root, where the call they belong to reads them.",
+   "x-app-cache": false
+  },
+  {
    "name": "traffic.get",
    "summary": "What this daemon's network doors carried over the last days, per kind of device and kind of traffic: messages and bytes each way and the peak bytes per second. Counted per message without reading it, kept per hour, written each minute. Read only.",
    "paramStructure": "by-name",
