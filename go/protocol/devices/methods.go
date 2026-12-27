@@ -129,7 +129,7 @@ func Register(s *rpc.Server, m *Manager, emit Emit) {
 			m.PairJoined(pairing, textsafe.Clip(textsafe.Oneline(name), 60)+" joined.")
 		}
 		if replaced {
-			emit("device.revoked", map[string]any{"device": replaces}, nil, "device "+replaces+" replaced by "+d.ID)
+			emit("device.revoked", map[string]any{"device": replaces, "person": orNil(d.Person)}, nil, "device "+replaces+" replaced by "+d.ID)
 		}
 		row := m.Row(d)
 		row["pairing"] = pairing
@@ -197,7 +197,7 @@ func Register(s *rpc.Server, m *Manager, emit Emit) {
 		if !found {
 			return nil, rpc.SettledGone("device", id)
 		}
-		emit("device.revoked", map[string]any{"device": d.ID}, c.Caller.ActorInfo(), "device "+d.ID+" revoked")
+		emit("device.revoked", map[string]any{"device": d.ID, "person": orNil(d.Person)}, c.Caller.ActorInfo(), "device "+d.ID+" revoked")
 		return map[string]any{"accepted": true}, nil
 	}})
 	registerUpdate(s, m)

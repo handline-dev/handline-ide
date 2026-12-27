@@ -1,6 +1,12 @@
 package stream
 
-import "testing"
+import (
+	"encoding/json"
+	"errors"
+	"testing"
+
+	"github.com/handline/handline/go/protocol/rpc"
+)
 
 // A personal topic's event of a person (its Agent a person key) goes to that person's subscriptions only, whatever agent they filter
 // on; an event of no one goes to all, and a tasks event of a person to everyone.
@@ -79,5 +85,40 @@ func TestAPersonsConnectionsShareOneRenderOfAnEvent(t *testing.T) {
 	h.renderFor("p2", live)
 	if calls != 5 {
 		t.Fatalf("%d renders, want 5", calls)
+	}
+}
+
+// A member's devices subscription is sent only the events of devices of their own person; an owner's is sent them all.
+func TestAMembersDevicesFeedIsTheirOwnPersonsDevices(t *testing.T) {
+	own := &Event{Topic: devicesTopic, Type: "device.changed", Data: json.RawMessage(`{"id":"d1","person":"p2"}`)}
+	other := &Event{Topic: devicesTopic, Type: "device.changed", Data: json.RawMessage(`{"id":"d2","person":"p1"}`)}
+	none := &Event{Topic: devicesTopic, Type: "device.revoked", Data: json.RawMessage(`{"device":"d3","person":null}`)}
+	member := &sub{topics: map[string]bool{devicesTopic: true, "accounts": true}, person: "p2", ownOnly: true}
+	owner := &sub{topics: map[string]bool{devicesTopic: true}, person: "p1"}
+	for _, c := range []struct {
+		s    *sub
+		e    *Event
+		want bool
+	}{{member, own, true}, {member, other, false}, {member, none, false}, {owner, own, true}, {owner, other, true}} {
+		if got := c.s.wants(c.e); got != c.want {
+			t.Errorf("person %q, event %s: %v", c.s.person, c.e.Data, got)
+		}
+	}
+}
+
+// A refused topic names itself, and an agent is refused the devices topic, so a client drops only that one.
+func TestARefusedTopicNamesItself(t *testing.T) {
+	agent := &rpc.Conn{Caller: rpc.Caller{Kind: "agent", Role: "agent"}}
+	err := Allowed(agent, "accounts", devicesTopic)
+	var e *rpc.Error
+	if !errors.As(err, &e) || e.Data["topic"] != devicesTopic {
+		t.Fatalf("%v", err)
+	}
+	member := &rpc.Conn{Caller: rpc.Caller{Kind: "device", Role: "member"}}
+	if err := Allowed(member, "accounts", devicesTopic); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := check(map[string]any{"topics": []any{"nope"}}); !errors.As(err, &e) || e.Data["topic"] != "nope" {
+		t.Fatalf("%v", err)
 	}
 }

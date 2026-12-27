@@ -262,6 +262,7 @@ type sub struct {
 	shown   func(string) string // the agent this subscriber's person sees an agent's events under (Hub.Shown); nil is the agent itself
 	visible func(*Event) bool
 	logged  bool // its topics are stream_log's, so it has cursors
+	ownOnly bool // a member's subscription: the devices topic sends only the events of devices of this subscriber's person
 
 	mu     sync.Mutex
 	cond   *sync.Cond
@@ -316,6 +317,9 @@ func (s *sub) wants(ev *Event) bool {
 	if !s.topics[ev.Topic] {
 		return false
 	}
+	if ev.Topic == devicesTopic && s.ownOnly && !s.ownDevice(ev) {
+		return false
+	}
 	if ev.Topic == deviceAsksTopic {
 		return ev.Agent != nil && actor.IsPerson(*ev.Agent) && *ev.Agent == s.person
 	}
@@ -329,6 +333,14 @@ func (s *sub) wants(ev *Event) bool {
 		return false
 	}
 	return s.visible == nil || s.visible(ev)
+}
+
+// ownDevice is whether a devices event is about a device of s's person: its data names the person, as devices.list's row does.
+func (s *sub) ownDevice(ev *Event) bool {
+	var d struct {
+		Person string `json:"person"`
+	}
+	return s.person != "" && json.Unmarshal(ev.Data, &d) == nil && d.Person == s.person
 }
 
 // offer queues a live event. A logged one is skipped when its cursor was already queued; cursor 0 is a live-only event.
@@ -483,12 +495,6 @@ func Register(srv *rpc.Server, h *Hub) {
 				return nil, err
 			}
 		}
-		switch {
-		case names[devicesTopic]:
-			if !c.Caller.Allows("owner") {
-				return nil, rpc.Refused("the devices topic is for an owner; this caller is "+c.Caller.Role, "role", "")
-			}
-		}
 		agent := ""
 		if v, has := p["agent"]; has && v != nil {
 			name, ok := v.(string)
@@ -504,6 +510,7 @@ func Register(srv *rpc.Server, h *Hub) {
 		mu.Lock()
 		defer mu.Unlock()
 		s := newSub(c, names, agent, visible)
+		s.ownOnly = names[devicesTopic] && !c.Caller.Allows("owner") // devices.list gives a member their own devices: so does its feed
 		if actor.IsPerson(c.Caller.Key) {
 			s.person = c.Caller.Key
 			person := s.person
@@ -648,7 +655,9 @@ func check(p map[string]any) (map[string]bool, error) {
 	}
 	for n := range names {
 		if !topics[n] {
-			return nil, rpc.BadRequestError("no such topic: "+n, "topics", rpc.InvalidParams)
+			e := rpc.BadRequestError("no such topic: "+n, "topics", rpc.InvalidParams)
+			e.Data["topic"] = n
+			return nil, e
 		}
 	}
 	return names, nil
@@ -656,13 +665,19 @@ func check(p map[string]any) (map[string]bool, error) {
 
 // memberTopics are the topics an agent may not follow: the reads behind them (chat.*, operation.get, prefs.get) are a member's, and an
 // agent reads its office when it acts on it.
-var memberTopics = map[string]bool{"chat": true, "operations": true, "prefs": true, "for_you": true, "office": true, deviceAsksTopic: true}
+var memberTopics = map[string]bool{"chat": true, "operations": true, "prefs": true, "for_you": true, "office": true, deviceAsksTopic: true, devicesTopic: true}
+
+// withTopic names the topic a refusal is about, so a client drops only that one.
+func withTopic(e *rpc.Error, topic string) *rpc.Error {
+	e.Data["topic"] = topic
+	return e
+}
 
 // Allowed refuses a caller below a member any of the named topics that are a member's.
 func Allowed(c *rpc.Conn, names ...string) error {
 	for _, n := range names {
 		if memberTopics[n] && !c.Caller.Allows("member") {
-			return rpc.Refused("the "+n+" topic is for a member or above; this caller is "+c.Caller.Role, "role", "")
+			return withTopic(rpc.Refused("the "+n+" topic is for a member or above; this caller is "+c.Caller.Role, "role", ""), n)
 		}
 	}
 	return nil
