@@ -435,3 +435,33 @@ func TestARunningSessionDoesNotEndTheStreak(t *testing.T) {
 		t.Fatalf("the running session ended the streak: %+v", row)
 	}
 }
+
+func TestAClosedMarkIsClearedWhenASessionStartedAfterItAndIsDrawn(t *testing.T) {
+	seen := map[string]session.Observed{"a": {TerminalAlive: ptr(true), SessionSeen: true}}
+	r, _ := newRec(t, seen)
+	if err := db.SetTerminal(r.Q, "a", "term1", "/wt"); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.SetClosed(r.Q, "a", "s1"); err != nil {
+		t.Fatal(err)
+	}
+	r.Ports.StillDrawn = func(string) bool { return true }
+	var acts []string
+	if err := r.Sweep(&acts); err != nil || len(acts) != 0 {
+		t.Fatalf("no start hook yet: %v %v", acts, err)
+	}
+	if _, err := db.AddEventAt(r.Q, db.Now()+5, "a", "SessionStart"); err != nil {
+		t.Fatal(err)
+	}
+	r.Ports.StillDrawn = func(string) bool { return false }
+	if err := r.Sweep(&acts); err != nil || len(acts) != 0 {
+		t.Fatalf("not drawn: %v %v", acts, err)
+	}
+	r.Ports.StillDrawn = func(string) bool { return true }
+	if err := r.Sweep(&acts); err != nil || len(acts) != 1 {
+		t.Fatalf("%v %v", acts, err)
+	}
+	if row, _ := db.GetAgentState(r.Q, "a"); row.ClosedAt.Valid && row.ClosedAt.Int64 != 0 {
+		t.Fatal("still closed")
+	}
+}

@@ -471,6 +471,15 @@ func (r *Reconciler) Sweep(actions *[]string) error {
 			}
 			*actions = append(*actions, agent+": a session is running; the closed mark was wrong")
 			r.logf("  %s: running again (pid %d); cleared the closed mark", agent, *o.SessionPID)
+		case !alive && closed && handle != "" && row.ClosedAt.Valid && r.Ports.StillDrawn(handle) && r.startedSince(agent, row.ClosedAt.Int64):
+			// A session announced itself by its start hook after the close, and its screen draws it, while the table lists none (a runner's,
+			// or a terminal the table cannot follow). The closed mark is stale: left, nothing wakes the agent for want of work, and its
+			// silent turn never reads as hung.
+			if err := db.ClearClosed(r.Q, agent); err != nil {
+				return err
+			}
+			*actions = append(*actions, agent+": a session started after the close and is drawn; the closed mark was wrong")
+			r.logf("  %s: a session started after the close and is drawn on its terminal; cleared the closed mark", agent)
 		case !alive && !closed && handle != "" && r.Ports.StillDrawn(handle):
 			// The table lists no session but the screen draws one: the table missed a live session, and recording it closed would have a
 			// wake type a launch line at it. Left as it is; the next reading either lists it or the screen clears.
