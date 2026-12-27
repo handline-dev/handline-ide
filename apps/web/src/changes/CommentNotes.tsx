@@ -8,8 +8,9 @@ import type { LineDrafts } from '#src/changes/lineDrafts.ts';
 import { sendAll, type Active, type NewBox } from '#src/changes/openBoxes.ts';
 import { Button } from '#src/ui/Button.tsx';
 
-/** A block among the lines that is not code: a comment, its box, a note. It is as wide as the scroll area, not as its longest line. */
-export const ACROSS = 'font-sans text-sm whitespace-normal';
+/** A block among the lines that is not code: a comment, its box, a note. It is as wide as the scroll area, not as its longest line, and
+ *  stays in view when the code is scrolled sideways (the lines are as wide as the longest one, so their colour runs the whole row). */
+export const ACROSS = 'diff-across font-sans text-sm whitespace-normal';
 
 /** The box a comment is written in, as tall as its lines. Enter keeps it as a draft (Add), Cmd- or Ctrl-Enter adds it and
  *  sends everything pending, Shift-Enter starts a new line, Escape drops it. */

@@ -188,6 +188,14 @@ body {
   }
 }
 
+/* A block in a code diff that is not code (a comment, its box): as wide as the diff's scroll area (an @container) and held at its left
+   edge, while the code rows run as wide as the longest line. */
+@utility diff-across {
+  position: sticky;
+  left: 0;
+  width: 100cqw;
+}
+
 /* The Markdown editor (editor/MarkdownEditor): the source drawn as a document; livePreview hides its marks in the rich look. */
 .md-editor .cm-editor {
   height: 100%;

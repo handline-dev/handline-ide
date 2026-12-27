@@ -115,7 +115,7 @@ export function File({
         )}
       </div>
       {open && (
-        <pre className="scrollbar-auto overflow-x-auto rounded-b-md font-mono text-xs leading-5">
+        <pre className="@container scrollbar-auto overflow-x-auto rounded-b-md font-mono text-xs leading-5">
           {commenting && !lines && <p className="px-3 py-1 font-sans text-xs whitespace-normal text-muted">{unnumbered(file)}</p>}
           {loose.map((c) => (
             <Draft key={c.id} c={c} commenting={commenting!} />

@@ -182,7 +182,7 @@ export function Rows({
   };
   return (
     <Quotable on={!!commenting && lines} label="Comment" icon={<MessageSquare size={12} />} onQuote={(_, r) => commentOnSelection(r)}>
-      <div ref={area}>
+      <div ref={area} className="w-max min-w-full">
         {file.rows.map((row, i) => (
           <div key={i}>
             {/* The line's text is the row's own, not an element of its own: a long line then scrolls sideways without a box wider than the window. */}

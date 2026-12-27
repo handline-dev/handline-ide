@@ -139,8 +139,9 @@ function App() {
       {!town && <TellOffice shown={officeOf(shown)} />}
       <div className="flex h-full flex-col">
         {/* The content area: every layer that covers the app (Town, Settings) is inside it and clipped by it, so none can reach the
-            status bar below, whatever the compositor does with it. */}
-        <div className="relative min-h-0 flex-1 overflow-hidden" style={{ contain: 'paint' }}>
+            status bar below, whatever the compositor does with it. It clips rather than hides, so a focus or a scrollIntoView
+            inside can never scroll the whole area up under the title bar. */}
+        <div className="relative min-h-0 flex-1 overflow-clip" style={{ contain: 'paint' }}>
           {/* Under the town while it shows: out of Tab's way, so the keys go through the town's own things, and not drawn: the town
             gets the graphics memory, and a piece of the town the page could not keep drawn shows nothing of the IDE through it. */}
           <div ref={root} inert={town} className={`relative flex h-full ${town ? 'invisible' : ''}`}>
