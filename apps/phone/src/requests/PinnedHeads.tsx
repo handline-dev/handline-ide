@@ -38,7 +38,8 @@ function stateOf(section: 'turn' | 'done', v: Scroll): { y: number; arrow: numbe
   return { y: AWAY, arrow: 0 };
 }
 
-/** In progress: pinned under the bar while its rows are all above the screen (the list rests on Your turn, one header lower), pushed off by Your turn's header. */
+/** In progress: pinned under the bar from the moment its own header scrolls off until Your turn reaches the top, pushed off by Your
+ *  turn's header; the arrow shows only when its rows are all above the screen (the list rests on Your turn, one header lower). */
 function progressState(v: Scroll): { y: number; arrow: number } {
   'worklet';
   const top = v.inset.value;
@@ -46,9 +47,9 @@ function progressState(v: Scroll): { y: number; arrow: number } {
   const pY = v.ys.progress.value;
   const tY = v.ys.turn.value;
   const drawn = v.lead.value > 0 && pY >= 0 && tY >= 0;
-  const rowsAbove = pY < T && tY >= T && tY <= T + H + 1;
-  if (!drawn || !rowsAbove) return { y: AWAY, arrow: 0 };
-  return { y: top + Math.min(0, tY - T - H), arrow: 1 };
+  const inSection = pY < T && tY >= T;
+  if (!drawn || !inSection) return { y: AWAY, arrow: 0 };
+  return { y: top + Math.min(0, tY - T - H), arrow: tY <= T + H + 1 ? 1 : 0 };
 }
 
 function useProgressPlace(v: Scroll) {
