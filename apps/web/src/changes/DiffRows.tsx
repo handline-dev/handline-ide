@@ -19,7 +19,8 @@ import { useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type
 import { Draft, Sent } from '#src/changes/CommentNotes.tsx';
 import type { LineDrafts } from '#src/changes/lineDrafts.ts';
 import type { OpenBoxes } from '#src/changes/openBoxes.ts';
-import { hiddenAbove, UnchangedLines, type LineSource } from '#src/changes/UnchangedLines.tsx';
+import type { GapParts } from '#src/changes/UnchangedLines.tsx';
+import { hiddenAbove, TrailingLines, UnchangedLines, type LineSource } from '#src/changes/UnchangedLines.tsx';
 import { Quotable } from '#src/ui/Quotable.tsx';
 import { CodeHtml, langOf, lineHtml } from '#src/ui/code.tsx';
 
@@ -163,6 +164,8 @@ export function Rows({
     });
   }, [file]);
   const area = useRef<HTMLDivElement>(null);
+  // The last line of the new file the diff shows: what follows it is read from the file, when it goes on.
+  const lastLine = file.rows.filter((r) => r.newNo !== undefined).at(-1)?.newNo ?? 0;
   const [dragging, setDragging] = useState(false);
   const onDown = useDragRange(area, setPicked, setDragging);
   const range = picked && picked !== 'file' ? [Math.min(picked.a, picked.b), Math.max(picked.a, picked.b)] : null;
@@ -192,24 +195,26 @@ export function Rows({
             {/* The line's text is the row's own, not an element of its own: a long line then scrolls sideways without a box wider than the window. */}
             {(() => {
               const hidden = source && lines ? hiddenAbove(file.rows, i) : null;
-              const line = (button?: ReactNode) => (
+              const line = (parts?: GapParts) => (
                 <div
+                  hidden={parts?.gone}
                   data-row={i}
                   data-no={row.kind === 'del' ? undefined : (row.newNo ?? undefined)}
                   className={`group/row pr-3 whitespace-pre ${lines ? '' : 'pl-3'} ${range && i >= range[0] && i <= range[1] && rowRef(row) ? 'bg-accent/20 text-fg' : TONE[row.kind]}`}
                 >
-                  {button ? (
-                    <span className={GUTTER}>{button}</span>
+                  {parts ? (
+                    <span className={GUTTER}>{parts.gutter}</span>
                   ) : (
                     lines && <Gutter row={row} at={i} onPick={commenting && onPick} onDown={commenting && onDown} />
                   )}
+                  {parts?.aside}
                   {SIGN[row.kind] ?? ''}
                   <CodeHtml html={coloured[i]} text={row.text || ' '} />
                 </div>
               );
               return hidden ? (
                 <UnchangedLines source={source!} from={hidden.from} to={hidden.to}>
-                  {(button) => line(button)}
+                  {(parts) => line(parts)}
                 </UnchangedLines>
               ) : (
                 line()
@@ -224,6 +229,9 @@ export function Rows({
             {range?.[1] === i && !dragging && box}
           </div>
         ))}
+        {source && lines && lastLine > 0 && (
+          <TrailingLines source={source} after={lastLine} rowClass={`group/row pr-3 whitespace-pre ${TONE.hunk}`} />
+        )}
       </div>
     </Quotable>
   );
