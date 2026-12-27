@@ -85,7 +85,7 @@ func chatsCmd(c *hlclient.Client, args []string) (int, bool) {
 // chatsListPage is the most chats chats.list returns in one call; a shorter page is the end.
 const chatsListPage = 50
 
-// chatsListAll asks chats.list page after page, each from the last time of the page before, until a short page: the chats of the whole
+// chatsListAll asks chats.list page after page, each from the last time and id of the page before, until a short page: the chats of the whole
 // --since window, newest first. A chat resumed in another folder comes twice; the first is kept.
 func chatsListAll(call func(string, map[string]any) (obj, error), params map[string]any) (obj, error) {
 	all := []any{}
@@ -105,11 +105,12 @@ func chatsListAll(call func(string, map[string]any) (obj, error), params map[str
 		if len(page) < chatsListPage {
 			return obj{"chats": all}, nil
 		}
-		before := str(page[len(page)-1], "last")
-		if before == "" || before == fmt.Sprint(params["before"]) {
+		end := page[len(page)-1]
+		before, beforeID := str(end, "last"), str(end, "id")
+		if before == "" || beforeID == "" || (before == fmt.Sprint(params["before"]) && beforeID == fmt.Sprint(params["before_id"])) {
 			return obj{"chats": all}, nil
 		}
-		params["before"] = before
+		params["before"], params["before_id"] = before, beforeID
 	}
 }
 

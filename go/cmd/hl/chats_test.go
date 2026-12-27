@@ -65,3 +65,31 @@ func TestChatsListAllPagesBack(t *testing.T) {
 		t.Fatalf("before values %v", befores)
 	}
 }
+
+func TestChatsListAllKeepsEqualTimePages(t *testing.T) {
+	same := "2026-12-20T10:00:00.5Z"
+	page := func(from, n int) []any {
+		var out []any
+		for i := from; i < from+n; i++ {
+			out = append(out, map[string]any{"id": fmt.Sprintf("c%03d", i), "last": same})
+		}
+		return out
+	}
+	call := func(_ string, params map[string]any) (obj, error) {
+		switch params["before_id"] {
+		case nil:
+			return obj{"chats": page(0, chatsListPage)}, nil
+		case fmt.Sprintf("c%03d", chatsListPage-1):
+			return obj{"chats": page(chatsListPage, 10)}, nil
+		}
+		t.Fatalf("unexpected cursor %v %v", params["before"], params["before_id"])
+		return nil, nil
+	}
+	got, err := chatsListAll(call, map[string]any{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := len(list(got, "chats")); n != chatsListPage+10 {
+		t.Fatalf("got %d chats, want %d", n, chatsListPage+10)
+	}
+}
