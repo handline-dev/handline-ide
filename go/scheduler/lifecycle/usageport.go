@@ -72,7 +72,8 @@ func (u *UsageAdapter) statusOf(acct string, st *usage.AccountStatus) AccountSta
 }
 
 // PickAccount is the usage pick of the best candidate for agent: a never-run account is a real place to go, and this is the one caller about
-// to place an agent, so a carried or idle-floored candidate is asked fresh. A load or a pick that cannot be read picks nobody: fail closed.
+// to place an agent, so a carried or idle-floored candidate is asked fresh. No candidate, a load or a pick that cannot be read picks
+// nobody: fail closed. (usage.PickOpts reads no candidates as every account, which would place an agent on one it may not run on.)
 func (u *UsageAdapter) PickAccount(candidates []string, agent string) string {
 	return u.pick(candidates, agent, agent)
 }
@@ -83,6 +84,9 @@ func (u *UsageAdapter) PickBeside(candidates []string, agent string) string {
 }
 
 func (u *UsageAdapter) pick(candidates []string, agent, exclude string) string {
+	if len(candidates) == 0 {
+		return ""
+	}
 	loads, err := u.loads(exclude)
 	if err != nil {
 		return ""

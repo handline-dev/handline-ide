@@ -95,6 +95,21 @@ func TestTheUsageAdapterPicksTheLargestWeekGapAndCountsLoadWithoutTheAgent(t *te
 	}
 }
 
+// With no account an agent may run on, the pick names none: an empty candidate list is not "every account", which put a person's seat on
+// another person's account.
+func TestAPickAmongNoCandidatesPicksNothing(t *testing.T) {
+	env := usageHome(t, map[string]map[string]any{"a": liveAccount(5, 10, 3600), "b": liveAccount(5, 10, 3600)})
+	u := &UsageAdapter{Env: env, Q: openDB(t)}
+	for name, candidates := range map[string][]string{"nil": nil, "empty": {}} {
+		if got := u.PickAccount(candidates, ""); got != "" {
+			t.Errorf("%s: picked %q", name, got)
+		}
+		if got := u.PickBeside(candidates, ""); got != "" {
+			t.Errorf("%s beside: picked %q", name, got)
+		}
+	}
+}
+
 func TestALoadNobodyCanReadPicksNothing(t *testing.T) {
 	env := usageHome(t, map[string]map[string]any{"a": liveAccount(5, 5, 90000)})
 	q := openDB(t)
