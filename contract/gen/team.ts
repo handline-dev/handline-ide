@@ -797,6 +797,21 @@ export interface TeamMethods {
       role: string;
     }[];
   } };
+  "team.suggest": { params: {
+  /** The workspace's key (w3) or its name, as workspaces.list gives them. An unknown one is not_found, what workspace. */
+  workspace: string;
+}; result: {
+    /** The team template's key (team.templates). */
+    template: string;
+    /** One line: what the folders make, the number of repos when more than one, and whether a review is used. */
+    why: string;
+    facts: {
+      /** A what-you-make tag (team.templates tags) the folders show. */
+      tag: string;
+      /** How many of the counted workspace folders show it. */
+      folders: number;
+    }[];
+  } };
 }
 
 export const TEAM_METHODS: { [K in keyof TeamMethods]: { role: Role; callers: Role[] | null; write: boolean; since: number } } = {
@@ -833,10 +848,11 @@ export const TEAM_METHODS: { [K in keyof TeamMethods]: { role: Role; callers: Ro
   "teams.undo": { role: "agent", callers: null, write: true, since: 1 },
   "teams.changes": { role: "agent", callers: null, write: false, since: 1 },
   "team.templates": { role: "agent", callers: null, write: false, since: 1 },
+  "team.suggest": { role: "agent", callers: null, write: false, since: 1 },
 };
 
 /** x-app-cache of each read (x-app in core.json). */
-export const TEAM_APP_CACHE: { [K in "people.list" | "github.list" | "workspaces.list" | "workspace.rules" | "team.get" | "proposal.list" | "teams.changes" | "team.templates"]: { resource: string; id?: string; feed: Topic | null } | false } = {
+export const TEAM_APP_CACHE: { [K in "people.list" | "github.list" | "workspaces.list" | "workspace.rules" | "team.get" | "proposal.list" | "teams.changes" | "team.templates" | "team.suggest"]: { resource: string; id?: string; feed: Topic | null } | false } = {
   "people.list": {"resource": "people", "feed": "people"},
   "github.list": {"resource": "github", "feed": "people"},
   "workspaces.list": {"resource": "workspaces", "feed": "workspaces"},
@@ -845,6 +861,7 @@ export const TEAM_APP_CACHE: { [K in "people.list" | "github.list" | "workspaces
   "proposal.list": {"resource": "proposals", "feed": "proposals"},
   "teams.changes": {"resource": "team-changes", "id": "workspace", "feed": "workspaces"},
   "team.templates": {"resource": "team-templates", "feed": null},
+  "team.suggest": false,
 };
 
 /** x-app-write of each write (x-app in core.json). */

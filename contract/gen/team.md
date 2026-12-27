@@ -38,6 +38,7 @@ A method marked write takes a required `request_id`. Framing, roles, errors and 
 | `teams.undo` | agent | yes | `workspace`, `change`, `said?`, `request_id` | `{change, said}` | `bad_request`, `not_found`, `refused` |  | decided: undo a team change |
 | `teams.changes` | agent |  | `workspace`, `limit?` | `{changes}` | `not_found`, `refused` |  | `team-changes` by workspace, fed by workspaces |
 | `team.templates` | agent |  | none | `{tags, teams, jobs}` |  |  | `team-templates`, snapshot |
+| `team.suggest` | agent |  | `workspace` | `{template, why, facts}` | `not_found` |  | not cached |
 
 ### `proposal.propose`
 
@@ -170,4 +171,8 @@ The changes to a workspace's teams, newest first. An agent reads only its own wo
 ### `team.templates`
 
 The team templates shipped with Handline: whole teams to start from, each with its agents, their suggested schedules and the smallest plan that runs it, and the job templates they are built from. The same for every user: shipped as data, never written by a person or an agent. Small enough to arrive whole, so a client searches it itself.
+
+### `team.suggest`
+
+The shipped team template closest to what a workspace's folders make, by rule and no model: marker files in each folder and its subfolders (those with a session in the last 30 days, else all) give what they make, and the template making most of it wins, a tie going to the one with fewest extra tags, then one with a reviewer when the person uses a review subagent, skill or command, then the fewest agents. Nothing found gives the smallest team. Worked out on each call, stored nowhere.
 

@@ -3,6 +3,7 @@ key: app-marketing
 title: "App marketing"
 line: "Telling people about an app: posts, store page, competitors and the numbers."
 tags: [ios, android, content]
+suggest: false
 agents:
   - job: lead
   - job: marketer

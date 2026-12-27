@@ -3755,6 +3755,73 @@
    },
    "x-since": 1,
    "errors": []
+  },
+  {
+   "name": "team.suggest",
+   "summary": "The shipped team template closest to what a workspace's folders make, by rule and no model: marker files in each folder and its subfolders (those with a session in the last 30 days, else all) give what they make, and the template making most of it wins, a tie going to the one with fewest extra tags, then one with a reviewer when the person uses a review subagent, skill or command, then the fewest agents. Nothing found gives the smallest team. Worked out on each call, stored nowhere.",
+   "paramStructure": "by-name",
+   "params": [
+    {
+     "name": "workspace",
+     "required": true,
+     "schema": {
+      "type": "string",
+      "description": "The workspace's key (w3) or its name, as workspaces.list gives them. An unknown one is not_found, what workspace."
+     }
+    }
+   ],
+   "result": {
+    "name": "result",
+    "schema": {
+     "type": "object",
+     "additionalProperties": false,
+     "properties": {
+      "template": {
+       "type": "string",
+       "description": "The team template's key (team.templates)."
+      },
+      "why": {
+       "type": "string",
+       "description": "One line: what the folders make, the number of repos when more than one, and whether a review is used."
+      },
+      "facts": {
+       "type": "array",
+       "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+         "tag": {
+          "type": "string",
+          "description": "A what-you-make tag (team.templates tags) the folders show."
+         },
+         "folders": {
+          "type": "integer",
+          "description": "How many of the counted workspace folders show it."
+         }
+        },
+        "required": [
+         "tag",
+         "folders"
+        ]
+       }
+      }
+     },
+     "required": [
+      "template",
+      "why",
+      "facts"
+     ]
+    }
+   },
+   "x-role": "agent",
+   "x-write": false,
+   "x-since": 1,
+   "errors": [
+    {
+     "$ref": "#/components/errors/not_found"
+    }
+   ],
+   "x-app-cache": false
   }
  ]
 }

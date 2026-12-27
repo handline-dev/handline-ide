@@ -15,7 +15,7 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-//go:embed tags.yaml plans.yaml jobs teams
+//go:embed tags.yaml markers.yaml plans.yaml jobs teams
 var shipped embed.FS
 
 // Files is the catalogue shipped in the binary, for Load.
@@ -68,13 +68,15 @@ type Plan struct {
 // Team is one team template. Tags are what it makes as written; WorkTags and SizeTag are computed at load.
 type Team struct {
 	Key, Title, Line string
-	Tags             []string
-	WorkTags         []string
-	SizeTag          string
-	Agents           []Agent
-	Rules            map[string]string
-	Text             string
-	Plan             *Plan
+	// NotSuggested is a team team.suggest never picks.
+	NotSuggested bool
+	Tags         []string
+	WorkTags     []string
+	SizeTag      string
+	Agents       []Agent
+	Rules        map[string]string
+	Text         string
+	Plan         *Plan
 }
 
 // Catalogue is every template, loaded and checked.
@@ -118,6 +120,8 @@ type teamFile struct {
 	Tags   []string          `yaml:"tags"`
 	Agents []agentFile       `yaml:"agents"`
 	Rules  map[string]string `yaml:"rules"`
+	// Suggest false keeps the team out of team.suggest: it is not told by what a folder holds.
+	Suggest *bool `yaml:"suggest"`
 }
 
 type agentFile struct {
@@ -252,7 +256,7 @@ func (c *Catalogue) loadTeams(f fs.FS, cron Cron, rule planRule, plans []planFil
 		if tf.Title == "" || tf.Line == "" || len(tf.Agents) == 0 {
 			return fmt.Errorf("%s: title, line and agents are needed", n)
 		}
-		t := Team{Key: tf.Key, Title: tf.Title, Line: tf.Line, Tags: tf.Tags, Rules: tf.Rules, Text: text}
+		t := Team{Key: tf.Key, Title: tf.Title, Line: tf.Line, Tags: tf.Tags, Rules: tf.Rules, Text: text, NotSuggested: tf.Suggest != nil && !*tf.Suggest}
 		for _, tag := range tf.Tags {
 			if !known(c.Tags.Make, tag) {
 				return fmt.Errorf("%s: tag %q is not a what-you-make tag in tags.yaml", n, tag)

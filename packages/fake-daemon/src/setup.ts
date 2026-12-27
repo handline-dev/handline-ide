@@ -72,6 +72,16 @@ const builder = {
 };
 
 /** A small catalogue of the daemon's shape: two of its teams and their two jobs. */
+/** What team.suggest answers for any workspace: the folders show a web app and a Go backend. */
+const SUGGESTION: Methods['team.suggest']['result'] = {
+  template: 'web-product',
+  why: 'Web · Backend · 2 repos · you use a review subagent',
+  facts: [
+    { tag: 'backend', folders: 2 },
+    { tag: 'web', folders: 1 },
+  ],
+};
+
 const TEMPLATES: Templates = {
   tags: [
     { key: 'web', label: 'Web', facet: 'make' },
@@ -129,10 +139,12 @@ export class FakeSetup {
     this.recentAsks = recentAsks;
   }
 
-  owns = (method: string): boolean => method === 'setup.scan' || method === 'setup.bring' || method === 'team.templates';
+  owns = (method: string): boolean =>
+    method === 'setup.scan' || method === 'setup.bring' || method === 'team.templates' || method === 'team.suggest';
 
   call(method: string, p: Record<string, unknown>, ok: (said: string, extra?: object) => object): unknown {
     if (method === 'team.templates') return TEMPLATES;
+    if (method === 'team.suggest') return SUGGESTION;
     if (method === 'setup.scan') return { kinds: this.scan(), recent_asks: this.recentAsks() };
     const ids = p.items;
     if (!Array.isArray(ids) || !ids.length || !ids.every((id) => typeof id === 'string' && id)) throw badRequest(ITEMS_HINT, 'items');

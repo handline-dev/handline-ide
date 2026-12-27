@@ -177,24 +177,7 @@ type askSession struct {
 
 // folderLines is, for each folder, its sessions in the window and, with asks, the first ask of each of its newest ones.
 func folderLines(user string, folders []string, asks Asks, now time.Time) []string {
-	byRoot := map[string][]askSession{}
-	roots := map[string]string{}
-	home := realpath(user)
-	add := func(tool string) func(cwd string, at time.Time, file string) {
-		return func(cwd string, at time.Time, file string) {
-			root, ok := roots[cwd]
-			if !ok {
-				root = gitRootOf(cwd, home)
-				roots[cwd] = root
-			}
-			if root != "" {
-				byRoot[root] = append(byRoot[root], askSession{at, file, tool})
-			}
-		}
-	}
-	since := now.Add(-sessionWindow)
-	claudeSessions(filepath.Join(user, ".claude", "projects"), since, add("claude"))
-	codexSessions(filepath.Join(user, ".codex", "sessions"), since, add("codex"))
+	byRoot := sessionsByRoot(user, now)
 	var out []string
 	for _, f := range folders {
 		ss := byRoot[realpath(f)]
@@ -369,4 +352,49 @@ func signedIn(home string) []string {
 		out = append(out, fmt.Sprintf("%s: %d account(s)", v, n[v]))
 	}
 	return out
+}
+
+// sessionsByRoot is the sessions in the window before now, by the real path of the git folder each ran in.
+func sessionsByRoot(user string, now time.Time) map[string][]askSession {
+	byRoot := map[string][]askSession{}
+	roots := map[string]string{}
+	home := realpath(user)
+	add := func(tool string) func(cwd string, at time.Time, file string) {
+		return func(cwd string, at time.Time, file string) {
+			root, ok := roots[cwd]
+			if !ok {
+				root = gitRootOf(cwd, home)
+				roots[cwd] = root
+			}
+			if root != "" {
+				byRoot[root] = append(byRoot[root], askSession{at, file, tool})
+			}
+		}
+	}
+	since := now.Add(-sessionWindow)
+	claudeSessions(filepath.Join(user, ".claude", "projects"), since, add("claude"))
+	codexSessions(filepath.Join(user, ".codex", "sessions"), since, add("codex"))
+	return byRoot
+}
+
+// reviewKind is what the person uses that says review: "subagent", "skill" or "command" (a name or a subagent's description holding
+// "review"), "" for none.
+func reviewKind(user string, folders []string) string {
+	says := func(s string) bool { return strings.Contains(strings.ToLower(s), "review") }
+	dirs := []string{filepath.Join(user, ".claude", "agents")}
+	for _, f := range folders {
+		dirs = append(dirs, filepath.Join(f, ".claude", "agents"))
+	}
+	for _, d := range dirs {
+		if slices.ContainsFunc(subagentLines(d), says) {
+			return "subagent"
+		}
+	}
+	if slices.ContainsFunc(dirNames(filepath.Join(user, ".claude", "skills")), says) {
+		return "skill"
+	}
+	if slices.ContainsFunc(append(fileNames(filepath.Join(user, ".claude", "commands"), ".md"), fileNames(filepath.Join(user, ".codex", "prompts"), ".md")...), says) {
+		return "command"
+	}
+	return ""
 }

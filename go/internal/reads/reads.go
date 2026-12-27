@@ -193,6 +193,7 @@ func Register(s *rpc.Server, env Env) {
 	s.Register("search", rpc.Method{Handler: e.search, Read: true})
 	s.Register("proposal.list", rpc.Method{Handler: e.asCaller((*Env).proposalList), Read: true})
 	s.Register("team.templates", rpc.Method{Handler: e.teamTemplates, Read: true})
+	s.Register("team.suggest", rpc.Method{Handler: e.teamSuggest, Read: true})
 	s.Register("repos.list", rpc.Method{Handler: e.reposList, Read: true})
 	s.Register("repos.recent", rpc.Method{Handler: e.reposRecent, Read: true})
 	s.Register("repos.chats", rpc.Method{Handler: e.reposChats, Read: true})

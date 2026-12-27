@@ -1,0 +1,30 @@
+# Files that say what a folder makes, for team.suggest. Each entry names a file or folder (a glob over the names in a folder; a trailing
+# slash means a folder), and the make tags (tags.yaml) it gives. Optional: has (the file's text holds any of these), not (and none of
+# these), with (a second name that must sit beside it).
+- {file: "*.xcodeproj/", make: [ios]}
+- {file: "*.xcworkspace/", make: [ios]}
+- {file: Podfile, make: [ios]}
+- {file: package.json, has: ['"react-native"', '"expo"'], make: [ios, android]}
+- {file: AndroidManifest.xml, make: [android]}
+- {file: "build.gradle*", has: ["com.android"], make: [android]}
+- {file: package.json, has: ['"react"', '"vue"', '"svelte"', '"next"', '"vite"'], not: ['"react-native"', '"expo"'], make: [web]}
+- {file: package.json, has: ['"electron"'], make: [desktop]}
+- {file: src-tauri/, make: [desktop]}
+- {file: go.mod, make: [backend]}
+- {file: Dockerfile, make: [backend]}
+- {file: Cargo.toml, has: ["[[bin]]"], make: [backend]}
+- {file: pyproject.toml, has: [fastapi, django, flask], make: [backend]}
+- {file: "requirements*.txt", has: [fastapi, django, flask], make: [backend]}
+- {file: package.json, has: ['"exports"'], not: ['"private": true'], make: [library]}
+- {file: Cargo.toml, has: ["[lib]"], make: [library]}
+- {file: pyproject.toml, has: ["[project]"], not: [fastapi, django, flask], make: [library]}
+- {file: mkdocs.yml, make: [content]}
+- {file: hugo.toml, make: [content]}
+- {file: _config.yml, make: [content]}
+- {file: "astro.config.*", with: content/, make: [content]}
+- {file: dbt_project.yml, make: [data]}
+- {file: dags/, make: [data]}
+- {file: "*.ipynb", make: [data]}
+- {file: project.godot, make: [game]}
+- {file: "*.uproject", make: [game]}
+- {file: ProjectSettings/, make: [game]}

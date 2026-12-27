@@ -58,6 +58,8 @@ export const NOT_QUERIES = [
   'accounts.discover',
   // What the person's own Claude Code and Codex folders hold is read when the Bring your setup card opens, not kept.
   'setup.scan',
+  // Which team template the person's folders point to is read when the Suggest from my work card opens, not kept.
+  'team.suggest',
   // Whether every agent has been still is read on the shell's own stream (for_you.settled); settled.get is the one-off answer.
   'settled.get',
   'terminal.attach',

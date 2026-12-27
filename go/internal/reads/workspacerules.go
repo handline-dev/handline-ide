@@ -22,16 +22,8 @@ func (e *Env) workspaceRules(c *rpc.Conn, params map[string]any) (any, error) {
 		}
 	}
 	if named {
-		var q sqltext.SQL = "SELECT id FROM workspaces WHERE name = ?"
-		arg := any(who)
-		if k, n, ok := actor.Parse(who); ok && k == actor.Workspace {
-			q, arg = "SELECT id FROM workspaces WHERE id = ?", n
-		}
-		if err := e.DB.QueryRowContext(context.Background(), string(q), arg).Scan(&ws); errors.Is(err, sql.ErrNoRows) {
-			nf := rpc.NotFoundError("no workspace " + who)
-			nf.Data = map[string]any{"what": "workspace", "name": who}
-			return nil, nf
-		} else if err != nil {
+		var err error
+		if ws, err = e.workspaceID(who); err != nil {
 			return nil, err
 		}
 	}
@@ -56,4 +48,22 @@ func (e *Env) workspaceRules(c *rpc.Conn, params map[string]any) (any, error) {
 		res["text_bytes"], res["limit_bytes"] = len(text), team.RulesTextLimit
 	}
 	return res, nil
+}
+
+// workspaceID is the id of the workspace whose key (w3) or name is who; not_found for none.
+func (e *Env) workspaceID(who string) (int64, error) {
+	var q sqltext.SQL = "SELECT id FROM workspaces WHERE name = ?"
+	arg := any(who)
+	if k, n, ok := actor.Parse(who); ok && k == actor.Workspace {
+		q, arg = "SELECT id FROM workspaces WHERE id = ?", n
+	}
+	var ws int64
+	if err := e.DB.QueryRowContext(context.Background(), string(q), arg).Scan(&ws); errors.Is(err, sql.ErrNoRows) {
+		nf := rpc.NotFoundError("no workspace " + who)
+		nf.Data = map[string]any{"what": "workspace", "name": who}
+		return 0, nf
+	} else if err != nil {
+		return 0, err
+	}
+	return ws, nil
 }
