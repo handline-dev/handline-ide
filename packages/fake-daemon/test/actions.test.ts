@@ -70,3 +70,15 @@ test("a pairing is an action: running while its code waits, failed with the devi
   assert.deepEqual([(await lastPairing())?.state, (await lastPairing())?.said], ['done', 'Phone joined.']);
   client.close();
 });
+
+test('the alone seed leaves no paired device, stale ones included', async () => {
+  const { daemon, client } = setup();
+  applySeeds(daemon, 'alone');
+  await client.start();
+  const listed = (await client.call('devices.list', {})) as Listed;
+  assert.deepEqual(
+    listed.devices.map((d) => d.id),
+    ['d-master'],
+  );
+  client.close();
+});
