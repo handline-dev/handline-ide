@@ -25,7 +25,7 @@ type fakeDelivery struct {
 	idle        int64
 	waitingMsg  string
 	tookPrompt  bool
-	drawn       bool // SessionStillDrawn's answer
+	drawn       bool     // SessionStillDrawn's answer
 	told        []string // the session each waiting message was recorded as told to
 	givenBack   int      // waiting messages given back by a wake no session took them in
 	head        *db.Request
@@ -280,17 +280,6 @@ func TestClosingRecordsTheResumeAndClosesThePane(t *testing.T) {
 	if h, _ := db.GetHandoff(m.Q, "a"); h != "record" {
 		t.Fatalf("handoff %q", h)
 	}
-	if _, idle, _ := db.LastEventID(m.Q, "a", IdleCloseKind); idle {
-		t.Fatal("only the tick's idle close is recorded as one")
-	}
-	sessionUp(m, tm)
-	db.SetTerminal(m.Q, "b", "t2", "/wt")
-	if ok, _, _ := m.CloseAgent("b", SessionStatus{SessionID: "sess-2"}, CloseOpts{Idle: true}); !ok {
-		t.Fatal("not closed")
-	}
-	if _, idle, _ := db.LastEventID(m.Q, "b", IdleCloseKind); !idle {
-		t.Fatal("an idle close is recorded, for the start after it")
-	}
 }
 
 func TestAnIdleCloseArchivesTheRecordItTookAndNotOneAlreadyWaiting(t *testing.T) {
@@ -299,13 +288,13 @@ func TestAnIdleCloseArchivesTheRecordItTookAndNotOneAlreadyWaiting(t *testing.T)
 	m.Handoff = h
 	sessionUp(m, tm)
 	db.SetTerminal(m.Q, "a", "t1", "/wt")
-	if ok, _, _ := m.CloseAgent("a", SessionStatus{SessionID: "sess-1"}, CloseOpts{Idle: true}); !ok {
+	if ok, _, _ := m.CloseAgent("a", SessionStatus{SessionID: "sess-1"}, CloseOpts{}); !ok {
 		t.Fatal("not closed")
 	}
 	sessionUp(m, tm)
 	db.SetTerminal(m.Q, "b", "t2", "/wt")
 	db.SetHandoff(m.Q, "b", "the park's record")
-	if ok, _, _ := m.CloseAgent("b", SessionStatus{SessionID: "sess-2"}, CloseOpts{Idle: true}); !ok {
+	if ok, _, _ := m.CloseAgent("b", SessionStatus{SessionID: "sess-2"}, CloseOpts{}); !ok {
 		t.Fatal("not closed")
 	}
 	if strings.Join(h.calls, ",") != "archive a: record" {

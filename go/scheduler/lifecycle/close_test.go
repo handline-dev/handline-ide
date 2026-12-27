@@ -501,18 +501,18 @@ func TestAWakeNobodyGaveACauseSaysWhatEndedTheLastSession(t *testing.T) {
 		{"full", "context_full", []db.KV{{K: "park", V: "context"}}},
 		{"task", "task_done", []db.KV{{K: "park", V: states.FreshTaskKind}}},
 		{"walled", "wake", []db.KV{{K: "park", V: "usage"}}},
-		{"idle", "idle_close", []db.KV{{K: IdleCloseKind}}},
 	} {
 		if got := cause(c.agent, c.events...); got != c.want {
 			t.Errorf("%s: %q, want %q", c.agent, got, c.want)
 		}
 	}
-	row, _ := db.GetAgentState(m.Q, "idle")
-	if got := m.wakeCause("idle", row, "acct2"); got != "move" {
+	row, _ := db.GetAgentState(m.Q, "walled")
+	if got := m.wakeCause("walled", row, "acct2"); got != "move" {
 		t.Errorf("a move says so: %q", got)
 	}
-	row.ClosedAt.Int64 += 10 // the idle close was of an earlier session
-	if got := m.wakeCause("idle", row, ""); got != "wake" {
+	row, _ = db.GetAgentState(m.Q, "fresh")
+	row.ClosedAt.Int64 += 10 // the fresh close was of an earlier session
+	if got := m.wakeCause("fresh", row, ""); got != "wake" {
 		t.Errorf("an event before the close says nothing of it: %q", got)
 	}
 }
@@ -737,5 +737,42 @@ func TestLoginRecoveryResumesWorkAlreadyDeliveredOnce(t *testing.T) {
 	need("")
 	if must(m.WaitingFor("a")) {
 		t.Fatal("the recovered turn was counted twice")
+	}
+}
+
+func TestTheCacheIsExpiredForTheNextSendOnlyWhenItWouldStartFreshBecauseOfIt(t *testing.T) {
+	m, _, _ := newManager(t)
+	for _, err := range []error{db.SetTerminal(m.Q, "a", "t1", "/wt"), db.SetClosed(m.Q, "a", "sess-1"), db.SetTerminal(m.Q, "open", "t2", "/wt")} {
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, c := range []struct {
+		name string
+		ctx  int64
+		busy bool // the cache holds: it answered a moment ago
+		want bool
+	}{
+		{"lapsed and too big to read again", ResumeMaxContext, false, true},
+		{"lapsed but small enough to resume", 0, false, false},
+		{"still held", ResumeMaxContext, true, false},
+	} {
+		m.Handoff = fakeHandoff{ctx: c.ctx}
+		if _, err := m.Q.Exec("DELETE FROM events"); err != nil {
+			t.Fatal(err)
+		}
+		for _, agent := range []string{"a", "open"} { // closed, and open with a live session (the wake closes it first)
+			if c.busy {
+				if _, err := db.AddEventAt(m.Q, m.now()-10, agent, "Stop"); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if got, err := m.CacheExpired(agent); err != nil || got != c.want {
+				t.Errorf("%s %s: %v %v, want %v", agent, c.name, got, err, c.want)
+			}
+		}
+	}
+	if got, _ := m.CacheExpired("nobody"); got {
+		t.Error("an agent with no row has no cache to lapse")
 	}
 }

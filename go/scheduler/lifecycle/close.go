@@ -51,16 +51,17 @@ const (
 	TypingElsewhere = "someone else is typing at this agent"
 	RestartOwedKind = "restart_owed"
 	MoveOwedKind    = states.MoveOwedKind
-	IdleCloseKind   = "idle_close"
-	Unconfirmed     = "the process table could not be confirmed just now"
-	StillEndingWhy  = "not started - its last session is still running past its closed terminal"
-	NothingWaiting  = "nothing is waiting for it; it is woken when something is sent to it"
+	// CacheExpiredCause is the cause of a start that began a new conversation because the prompt cache had lapsed (CacheExpired).
+	CacheExpiredCause = "cache_expired" // the one word db.NoteSessionStart dates by
+	Unconfirmed       = "the process table could not be confirmed just now"
+	StillEndingWhy    = "not started - its last session is still running past its closed terminal"
+	NothingWaiting    = "nothing is waiting for it; it is woken when something is sent to it"
 )
 
 // CloseOpts are the ways a close can differ: Force waits for a working agent's turn to end; Discard is a fresh start, which gives up the
-// conversation on purpose; Idle is the tick's close, recorded (IdleCloseKind), so the start after it says why.
+// conversation on purpose.
 type CloseOpts struct {
-	Force, Discard, Idle bool
+	Force, Discard bool
 	// StopSubagents ends a session whose own subagents run past its turn, and them with it: a person's restart.
 	StopSubagents bool
 	restart       *owedRestart // the restart this close is for, nil for none
@@ -360,11 +361,35 @@ func (m *Manager) ColdBeforeTyping(agent string, row *db.AgentState, now int64, 
 
 // wakesFresh is whether the wake of this open agent, were its session closed now, would start a new one (freshOrResume).
 func (m *Manager) wakesFresh(agent string, row *db.AgentState, session string, now int64) bool {
+	return m.nextStart(agent, row, session, now).Why != ""
+}
+
+// nextStart is how the wake of this agent, were its session closed now, would start (freshOrResume).
+func (m *Manager) nextStart(agent string, row *db.AgentState, session string, now int64) start {
 	const restartFresh, warm = false, false
 	closed := *row
 	closed.ResumeSession.String, closed.ResumeSession.Valid = session, session != ""
 	kind, owes := must2(db.CloseOwedHandoff(m.Q, agent, now, now))
-	return m.freshOrResume(agent, &closed, WakeOpts{}, restartFresh, warm, noteOwed{owes: owes, kind: kind}).Why != ""
+	return m.freshOrResume(agent, &closed, WakeOpts{}, restartFresh, warm, noteOwed{owes: owes, kind: kind})
+}
+
+// CacheExpired is whether the agent's next send would start a new conversation because its prompt cache has lapsed: the start the wake
+// records as CacheExpiredCause. A level from the clock, true from the moment the cache lapses, not from the send.
+func (m *Manager) CacheExpired(agent string) (yes bool, err error) {
+	defer catch(&err)
+	row := must(db.GetAgentState(m.Q, agent))
+	if row == nil {
+		return false, nil
+	}
+	now := m.now()
+	session := row.ResumeSession.String
+	if row.ClosedAt.Int64 == 0 { // open: the session a send would close is the live one (ColdBeforeTyping)
+		session = m.Status.ReadForAgent(agent, m.Agents.CurrentAccount(m.Q, agent)).SessionID
+	}
+	if !m.cacheExpiredAt(agent, session, now) {
+		return false, nil
+	}
+	return m.nextStart(agent, row, session, now).Why == freshTooBig, nil
 }
 
 // noteAbandoned says why the work behind this agent's prompt is being stopped, once a stretch: the close that stops it is the only
@@ -701,9 +726,6 @@ func (m *Manager) closeAgent(agent string, st SessionStatus, o CloseOpts) (bool,
 			}
 		}
 		m.Handoff.ClearNote(m.Q, agent)
-		if o.Idle {
-			must(db.AddEvent(m.Q, agent, IdleCloseKind))
-		}
 	}
 	return ok, why
 }

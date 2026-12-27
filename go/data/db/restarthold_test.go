@@ -66,3 +66,62 @@ func TestARestartOwedHoldsUntilTheNewSessionStartIsRecorded(t *testing.T) {
 		t.Fatal("held after the new session started")
 	}
 }
+
+func TestACacheExpiredStartIsDatedJustBeforeTheMessageThatWokeIt(t *testing.T) {
+	q := open(t)
+	now := Now()
+	request := func(target, state string, ts int64) {
+		t.Helper()
+		if _, err := q.Exec("INSERT INTO requests(ts, requester, target, body, state) VALUES(?, 'human', ?, 'x', ?)", ts, target, state); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := q.Exec("INSERT INTO transcript_events(agent, seq, at, kind, body) VALUES('a', 1, ?, 'text', '{}')", now-5000); err != nil {
+		t.Fatal(err)
+	}
+	request("a", "done", now-6000) // answered before the last transcript line
+	request("a", "queued", now-30)
+	request("a", "queued", now-10)
+	request("a", "withdrawn", now-40)
+	request("b", "queued", now-50)
+	startedAt := func(agent, cause string) int64 {
+		t.Helper()
+		id, err := NoteSessionStart(q, agent, cause, fresh, "s-"+cause, "", "", "", "", "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		var ts int64
+		if err := q.QueryRow("SELECT ts FROM session_starts WHERE id = ?", id).Scan(&ts); err != nil {
+			t.Fatal(err)
+		}
+		return ts
+	}
+	if got := startedAt("a", "cache_expired"); got != now-31 {
+		t.Fatalf("dated %d, want one second before the first message since its last line (%d)", got, now-31)
+	}
+	if got := startedAt("a", "context_full"); got < now {
+		t.Fatalf("another cause keeps its own time: %d", got)
+	}
+	if got := startedAt("c", "cache_expired"); got < now {
+		t.Fatalf("no message waited: dated now, got %d", got)
+	}
+}
+
+func TestACacheExpiredStartIsNeverDatedPastTheWindowItsSessionBindsIn(t *testing.T) {
+	q := open(t)
+	now := Now()
+	if _, err := q.Exec("INSERT INTO requests(ts, requester, target, body, state) VALUES(?, 'human', 'a', 'x', 'queued')", now-7200); err != nil {
+		t.Fatal(err)
+	}
+	id, err := NoteSessionStart(q, "a", "cache_expired", fresh, "s", "", "", "", "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var ts int64
+	if err := q.QueryRow("SELECT ts FROM session_starts WHERE id = ?", id).Scan(&ts); err != nil {
+		t.Fatal(err)
+	}
+	if ts < now-cacheExpiredDatingS || ts > now {
+		t.Fatalf("dated %d seconds back", now-ts)
+	}
+}

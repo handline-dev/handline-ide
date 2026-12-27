@@ -675,7 +675,7 @@ func (l *tickLifecycle) ShouldClose(_ db.Q, agent, state string, row *db.AgentSt
 	return yes
 }
 func (l *tickLifecycle) CloseAgent(_ db.Q, agent string, st tick.Status) (bool, string) {
-	ok, said, err := l.m.CloseAgent(agent, sessionOf(st), lifecycle.CloseOpts{Idle: true})
+	ok, said, err := l.m.CloseAgent(agent, sessionOf(st), lifecycle.CloseOpts{})
 	if err != nil {
 		return false, err.Error()
 	}

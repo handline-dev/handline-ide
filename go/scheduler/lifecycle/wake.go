@@ -535,6 +535,9 @@ func (m *Manager) wakeClosed(agent string, row *db.AgentState, wt string, o Wake
 		}
 	}
 	cold := at.to == "" && s.Why == freshTooBig
+	if cold && cause == "" {
+		cause = CacheExpiredCause
+	}
 	c := closed2{force, s.Warm, cause, restartedBy, at.to, at.move, cold, o.Stopped, o.Applying}
 	return m.launchClosed(agent, row, wt, at.session, c)
 }
@@ -649,7 +652,7 @@ func (c closed2) moveWhy() string {
 }
 
 // wakeCause is what a wake nobody gave a cause records its start as: a move, else what ended the last session - a context-full
-// handoff, an idle close, a fresh close - else "wake".
+// handoff, a fresh close - else "wake".
 func (m *Manager) wakeCause(agent string, row *db.AgentState, movedTo string) string {
 	if movedTo != "" {
 		return "move"
@@ -673,8 +676,6 @@ func (m *Manager) wakeCause(agent string, row *db.AgentState, movedTo string) st
 		return "context_full"
 	case parkedFor == states.FreshTaskKind:
 		return states.FreshTaskKind
-	case at(IdleCloseKind) >= 0:
-		return "idle_close"
 	}
 	return "wake"
 }
@@ -932,9 +933,6 @@ func (m *Manager) launchClosed(agent string, row *db.AgentState, wt, session str
 		check(waiting.Told(ifTrue(resumed, session), supervisor.SayLeftForSweep))
 	}
 	payload := []db.KV{{K: "resumed_session", V: nilIfEmpty(ifTrue(resumed, session))}}
-	if cold {
-		payload = append(payload, db.KV{K: "cache_expired", V: true})
-	}
 	must(db.AddEvent(m.Q, agent, "wake", payload...))
 	check(db.ClearHandoff(m.Q, agent))
 	check(db.ClearCursor(m.Q, wallCutKey(agent)))

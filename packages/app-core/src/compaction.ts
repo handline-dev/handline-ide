@@ -3,18 +3,17 @@
 /** Why a conversation began or restarted, as the line says it; a word the daemon adds later shows as it is. */
 // @sort-keys
 const causes: Record<string, string> = {
-  'fresh close': 'cache expired',
+  cache_expired: 'cache expired',
   context_full: 'context was full',
   crash_recovery: 'recovered from a crash',
   handoff: 'context was getting full',
-  idle_close: 'cache expired',
   launch: 'launched',
   move: 'moved to another account',
   restart: 'restarted',
   settings_applied: 'settings changed',
   start: 'new work arrived',
   task_done: 'previous task finished',
-  wake: '', // a wake gives no reason; an expired cache is recorded as idle_close or fresh close
+  wake: '', // a wake gives no reason; an expired cache is recorded as cache_expired
 };
 export const causeWords = (cause?: string) => (cause ? (causes[cause] ?? cause.replaceAll('_', ' ')) : null);
 

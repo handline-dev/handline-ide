@@ -54,6 +54,8 @@ export type AgentView = {
     title: string;
   } | null;
   cache_until: Timestamp | null;
+  /** The agent's prompt cache has lapsed and its next send would start a new conversation because of it: the start the chat draws as `Conversation summarized: cache expired` (cause `cache_expired`), dated just before the message that makes it. A level from the clock, true from the moment the cache lapses, not from the send. False while it holds, with nothing to resume, or when the next start is new for another reason (context full, a handoff, a restart). Absent from a daemon that does not serve it. */
+  cache_expired?: boolean;
   /** Whole percent of the context window the agent's own session has used; null when it has no account, no session of its own, or a usage snapshot too old to trust. A view without the field is the same as null. */
   ctx_pct?: number | null;
   has_dialog: boolean;

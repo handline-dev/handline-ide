@@ -442,9 +442,6 @@ func TestAColdWakeUnderTheResumeLimitResumes(t *testing.T) {
 		if len(tm.relaunched) != 1 || !strings.HasSuffix(tm.relaunched[0], "-- --resume sess-1") {
 			t.Fatalf("context %d: resumed, not started fresh: %q", ctx, tm.relaunched)
 		}
-		if _, p, _, _ := db.LastEvent(m.Q, "a", "wake"); p["cache_expired"] != nil {
-			t.Fatalf("not recorded as a cold start: %v", p)
-		}
 	}
 }
 
@@ -1120,7 +1117,7 @@ func TestTheLoadDoesNotHoldTheWakeThatCompletesAHandoff(t *testing.T) {
 		return said
 	}
 	m, _ := setup()
-	if ok, _, _ := m.CloseAgent("a", SessionStatus{SessionID: "sess-1"}, CloseOpts{Idle: true}); !ok {
+	if ok, _, _ := m.CloseAgent("a", SessionStatus{SessionID: "sess-1"}, CloseOpts{}); !ok {
 		t.Fatal("not closed")
 	}
 	if said := wake(m); !strings.Contains(said, held) {
@@ -1128,12 +1125,12 @@ func TestTheLoadDoesNotHoldTheWakeThatCompletesAHandoff(t *testing.T) {
 	}
 	m, _ = setup()
 	db.MarkNoteWait(m.Q, "a", "context", m.now())
-	m.CloseAgent("a", SessionStatus{SessionID: "sess-1"}, CloseOpts{Idle: true})
+	_, _, _ = m.CloseAgent("a", SessionStatus{SessionID: "sess-1"}, CloseOpts{})
 	if said := wake(m); strings.Contains(said, held) {
 		t.Fatalf("the wake of a close during a handoff's note wait was held: %q", said)
 	}
 	m, _ = setup()
-	m.CloseAgent("a", SessionStatus{SessionID: "sess-1"}, CloseOpts{Idle: true})
+	_, _, _ = m.CloseAgent("a", SessionStatus{SessionID: "sess-1"}, CloseOpts{})
 	db.StartHandoff(m.Q, "h1", "a", "sess-1", "context", m.now()+60)
 	db.AdvanceHandoff(m.Q, "h1", "released", "done", "")
 	db.SetAgentState(m.Q, "a", states.Parked, m.now(), "handoff")
@@ -1144,7 +1141,7 @@ func TestTheLoadDoesNotHoldTheWakeThatCompletesAHandoff(t *testing.T) {
 	db.StartHandoff(m.Q, "h1", "a", "sess-1", "context", m.now()+60)
 	db.AdvanceHandoff(m.Q, "h1", "released", "done", "")
 	m.Q.Exec("UPDATE handoff SET updated = ? WHERE id = 'h1'", m.now()-3*86400)
-	m.CloseAgent("a", SessionStatus{SessionID: "sess-1"}, CloseOpts{Idle: true})
+	_, _, _ = m.CloseAgent("a", SessionStatus{SessionID: "sess-1"}, CloseOpts{})
 	db.SetAgentState(m.Q, "a", states.Parked, m.now(), "idle")
 	if said := wake(m); !strings.Contains(said, held) {
 		t.Fatalf("a park long after an old released handoff went past the load: %q", said)

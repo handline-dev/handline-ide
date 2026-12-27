@@ -96,16 +96,37 @@ const (
 	BindWindowS         = 600
 )
 
+// cacheExpiredCause is the cause the wake gives a start that began a new conversation because the prompt cache had lapsed
+// (lifecycle.CacheExpiredCause).
+const cacheExpiredCause = "cache_expired"
+
+// cacheExpiredDatingS is the furthest back a cache-expired start is dated: inside the window a new session binds to its start in.
+const cacheExpiredDatingS = 300
+
 // NoteSessionStart keeps that a session was started, why and what it was given; only the oldest beyond
 // sessionStartsKept go. A fresh launch has no session id yet (BindSessionStart). changed says in words what its settings changed, and
-// changedLines (JSON, "" for none) which lines of its text parts.
+// changedLines (JSON, "" for none) which lines of its text parts. A start whose cause is cache_expired is dated one second before
+// the oldest message that came for the agent after its last transcript line (the one that made the wake), so a chat draws it above
+// that message; with no such message it is dated now. It is never dated more than cacheExpiredDatingS back, so the session it begins
+// can still bind to it (bindSessionStart); a message that waited longer for its wake leaves the line below it.
 func NoteSessionStart(q Q, agent, cause string, resumed bool, sessionID, text, prompt, actor, changed, changedLines string) (int64, error) {
 	r := 0
 	if resumed {
 		r = 1
 	}
+	at := Now()
+	if cause == cacheExpiredCause {
+		var waking sql.NullInt64
+		if err := q.QueryRow("SELECT MIN(ts) FROM requests WHERE target = ? AND state NOT IN ('denied', 'withdrawn', 'replaced') AND ts <= ? AND "+
+			"ts > COALESCE((SELECT MAX(at) FROM transcript_events WHERE agent = ?), 0)", agent, at, agent).Scan(&waking); err != nil {
+			return 0, err
+		}
+		if waking.Valid {
+			at = max(waking.Int64-1, at-cacheExpiredDatingS)
+		}
+	}
 	res, err := q.Exec("INSERT INTO session_starts(agent, ts, session_id, cause, resumed, text, prompt, actor, changed, changed_lines) VALUES(?,?,?,?,?,?,?,?,?,?)",
-		agent, Now(), nullStr(sessionID), cause, r, textsafe.Cut(text, sessionTextMaxChars), textsafe.Cut(prompt, sessionTextMaxChars), textsafe.Cut(actor, 80), changed, changedLines)
+		agent, at, nullStr(sessionID), cause, r, textsafe.Cut(text, sessionTextMaxChars), textsafe.Cut(prompt, sessionTextMaxChars), textsafe.Cut(actor, 80), changed, changedLines)
 	if err != nil {
 		return 0, err
 	}

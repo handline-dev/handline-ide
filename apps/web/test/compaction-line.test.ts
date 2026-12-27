@@ -21,6 +21,7 @@ describe('compactionLabel', () => {
   it('still says Conversation summarized for a new conversation, whatever its settings changed', () => {
     expect(compactionLabel({ cause: 'context_full', changed: 'team changed' })).toBe('Conversation summarized: context was full');
     expect(compactionLabel({})).toBe('Conversation summarized');
+    expect(compactionLabel({ cause: 'cache_expired' })).toBe('Conversation summarized: cache expired');
   });
 });
 

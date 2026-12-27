@@ -149,7 +149,7 @@ func TestAChatListsTheConversationsAnAgentBeganAmongItsItems(t *testing.T) {
 		storetest.Q(`INSERT INTO session_starts(id, agent, ts, session_id, cause, resumed, text, prompt, changed, changed_lines) VALUES(6, `+"?"+`, 1005, 's2', 'settings_applied', 1, 'a record, not given to it', '', 'model changed (opus-5-5 -> sonnet-5-5)', '[{"part":"team rules","added":["- reply in Korean"],"removed":[],"text":"# Rules\n- reply in Korean"}]')`, bob),
 		storetest.Q(`INSERT INTO session_starts(id, agent, ts, session_id, cause, resumed, text, prompt) VALUES(7, `+"?"+`, 1006, 's2', 'restart', 1, '`+"# handoff · bob\nrequest: none in progress\nwritten by the agent just before the close:\n  done: the fix\n  next: none\n\nwhere: x"+`', '')`, bob),
 		storetest.Q(`INSERT INTO session_starts(id, agent, ts, session_id, cause, resumed, text, prompt) VALUES(8, `+"?"+`, 1007, 's2', 'move', 1, '', '')`, bob),
-		storetest.Q(`INSERT INTO session_starts(id, agent, ts, session_id, cause, resumed, text, prompt) VALUES(9, `+"?"+`, 1008, 's2', 'idle_close', 1, '', '')`, bob),
+		storetest.Q(`INSERT INTO session_starts(id, agent, ts, session_id, cause, resumed, text, prompt) VALUES(9, `+"?"+`, 1008, 's2', 'wake', 1, '', '')`, bob),
 		storetest.Q(`INSERT INTO session_starts(id, agent, ts, session_id, cause, resumed, text, prompt, changed) VALUES(10, `+"?"+`, 1009, 's2', 'wake', 1, '', '', 'effort changed (high -> low)')`, bob),
 		storetest.Q(`INSERT INTO transcript_events(agent, seq, at, kind, item, body) VALUES(`+"?"+`, 1, 1002, 'tool_use', NULL, '{"tool_use":{"id":"u1","tool":"Bash","input":{"command":"true"}}}')`, bob))
 	_, items := chatOf(t, e, bob)

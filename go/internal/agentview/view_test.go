@@ -42,9 +42,10 @@ func (f fakeBackground) WallReason(_ db.Q, a string, _ *db.AgentState) (string, 
 	return f.wall[a], f.wallErr[a]
 }
 
-type fakeWakes struct{ would map[string]bool }
+type fakeWakes struct{ would, expired map[string]bool }
 
 func (f fakeWakes) WouldWake(row *db.AgentState) (bool, error)            { return f.would[row.Agent], nil }
+func (f fakeWakes) CacheExpired(a string) (bool, error)                   { return f.expired[a], nil }
 func (fakeWakes) RestartRetryNote(string, *db.AgentState) (string, error) { return "", nil }
 
 type fakePrompts struct{ open map[string]*prompts.Block }
@@ -1080,5 +1081,21 @@ func TestAChangePutBackShowsNoSwitch(t *testing.T) {
 	v, err := r.env.runningView("a", "opus", "high")
 	if err != nil || len(v.(map[string]any)["switches"].(map[string]any)) != 0 {
 		t.Fatalf("%v %v", v, err)
+	}
+}
+
+// The view says whether the cache has lapsed as a level the lifecycle decides, so a client knows before the next send.
+func TestTheViewServesWhetherTheCacheHasLapsed(t *testing.T) {
+	r := newRig(t, "a")
+	r.state(t, "a", states.Idle, "")
+	r.env.RefreshOne("a")
+	if got := r.stored(t, "a")["cache_expired"]; got != false {
+		t.Fatalf("held: %v", got)
+	}
+	r.wake.expired = map[string]bool{"a": true}
+	r.env.Wakes = r.wake
+	r.env.RefreshOne("a")
+	if got := r.stored(t, "a")["cache_expired"]; got != true {
+		t.Fatalf("lapsed: %v", got)
 	}
 }

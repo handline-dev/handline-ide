@@ -191,6 +191,10 @@
        }
       ]
      },
+     "cache_expired": {
+      "type": "boolean",
+      "description": "The agent's prompt cache has lapsed and its next send would start a new conversation because of it: the start the chat draws as `Conversation summarized: cache expired` (cause `cache_expired`), dated just before the message that makes it. A level from the clock, true from the moment the cache lapses, not from the send. False while it holds, with nothing to resume, or when the next start is new for another reason (context full, a handoff, a restart). Absent from a daemon that does not serve it."
+     },
      "ctx_pct": {
       "oneOf": [
        {
