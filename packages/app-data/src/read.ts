@@ -216,6 +216,7 @@ export function useRepoChats(path: string) {
     retry: false,
   });
 }
+type ChatRow = Methods['chats.list']['result']['chats'][number];
 /** The person's own Claude Code and Codex chats in one folder, newest first, for an empty lead chat to carry on from: read when it shows, not kept. */
 export function useFolderChats(folder: string) {
   const store = useStore();
@@ -223,7 +224,17 @@ export function useFolderChats(folder: string) {
   const { served, open } = useServes('chats.list');
   return useQuery({
     queryKey: [daemon, 'chats.list', folder],
-    queryFn: () => store.client.call('chats.list', { folder, since_days: 30 }),
+    queryFn: async () => {
+      // A page is 50 chats, newest first; a full page may have another after it, asked for before the last chat held.
+      const chats: ChatRow[] = [];
+      for (let cursor: { before: string; before_id: string } | undefined; ;) {
+        const page = (await store.client.call('chats.list', { folder, since_days: 30, ...cursor })).chats;
+        chats.push(...page.filter((c) => !chats.some((held) => held.id === c.id)));
+        const final = page.at(-1);
+        if (page.length < CHATS_PAGE || !final) return { chats };
+        cursor = { before: final.last, before_id: final.id };
+      }
+    },
     enabled: !!folder && served && open,
     gcTime: 0,
     retry: false,
