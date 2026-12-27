@@ -196,3 +196,25 @@ test('Back cannot undo an approval whose join was already kept', async () => {
   await cancelled;
   assert.deepEqual(await account.waitForApproval(), ready);
 });
+
+test('opening with no team named prefers a team the account was invited to, else its own', async () => {
+  const opened: string[] = [];
+  const withTeams = (clusters: { id: string; owner: boolean; person: string }[]) =>
+    app({
+      session: async () => ({ ok: true, account: { email: 'member@example.com', clusters } }),
+      open: async (id = '') => {
+        opened.push(id);
+        return { ok: true, status: 'ready', id };
+      },
+    }).account;
+  await withTeams([
+    { id: 'own', owner: true, person: 'p1' },
+    { id: TEAM, owner: false, person: 'p2' },
+  ]).open(undefined);
+  await withTeams([
+    { id: 'own', owner: true, person: 'p1' },
+    { id: 'second', owner: true, person: 'p1' },
+  ]).open(undefined);
+  assert.deepEqual(opened, [TEAM, 'own']);
+  assert.deepEqual(await withTeams([]).open(undefined), { ok: false, code: 'no_team' });
+});

@@ -127,7 +127,8 @@ export class AppAccount implements AccountCommands {
       if (stopped()) return cancelled();
       if (!session.ok) return session;
       if (!session.account) return { ok: false, code: 'signed_out' };
-      id ??= session.account.clusters[0]?.id;
+      // With no team named, a team the account was invited to comes before its own: an invite must not open the person's own empty team.
+      id ??= (session.account.clusters.find((cluster) => !cluster.owner) ?? session.account.clusters[0])?.id;
       if (begin) {
         const team = session.account.clusters.find((cluster) => cluster.id === id);
         owner = team?.owner ?? false;

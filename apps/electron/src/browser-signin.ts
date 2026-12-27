@@ -129,7 +129,8 @@ export async function browserSignIn(
   });
 }
 
-/** How long a sign-in waits for the browser: the person may pick an account or sign in to the provider first. */
-const WAIT_MS = 5 * 60_000;
+/** How long a sign-in waits for the browser: as long as the account server keeps its sign-in session (an hour), so picking an account
+ * or a 2-step login never ends on a refused 127.0.0.1 page; past it the app says the sign-in did not finish. */
+const WAIT_MS = 60 * 60_000;
 /** How long the browser waits on the listener for the code's redeem before it is shown the error page. */
 const FINISH_MS = 2 * 60_000;

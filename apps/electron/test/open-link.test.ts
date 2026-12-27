@@ -17,6 +17,8 @@ test('a pairing link on a Tailscale name the app is opened with waits for the wi
   assert.equal(fronts, 0);
   links.add('handline://open');
   assert.equal(fronts, 1);
+  links.add('handline://');
+  assert.equal(fronts, 2);
   const nextPairing = 'handline://pair?host=b.ts.net%3A7443&code=Y';
   links.add(nextPairing);
   assert.deepEqual(routes.at(-1), { screen: 'join', id: nextPairing, event: 'open-url' });

@@ -37,7 +37,7 @@ export class OpenLinks {
   }
 
   add(link: string): void {
-    const front = link === 'handline://open';
+    const front = link === 'handline://open' || link === 'handline://' || link === 'handline:///';
     const team = accountTeamLink(link);
     const url = front
       ? null
