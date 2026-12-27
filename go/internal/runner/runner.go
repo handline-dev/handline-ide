@@ -325,6 +325,9 @@ func Start(cfg Config) (*Runner, error) {
 	r.local.Register("runner.committed", rpc.Method{Role: "agent", Handler: r.committed})
 	r.local.Register("node.promote", rpc.Method{Waits: true, Handler: r.promote})
 	r.local.Register("session.adopt", rpc.Method{Handler: jobadopt.Handler(cfg.Jobs)}) // the job's processes are this machine's
+	if testAccountFault != nil {
+		testAccountFault(r.local, cfg.AccountsHome)
+	}
 	r.local.Fallback = r.forward
 	r.turns = &turns.Tracker{Log: cfg.Log, Lines: r.transcriptLines, SubLines: r.subagentTranscriptLines}
 	r.turns.OnEnd(r.sessionPid, nil)

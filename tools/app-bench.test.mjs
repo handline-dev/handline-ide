@@ -1,11 +1,29 @@
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import http from 'node:http';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { test } from 'node:test';
 const { WebSocketServer } = createRequire(new URL('../apps/electron/package.json', import.meta.url))('ws');
+
+test('stopping a named instance with keep-home preserves its files and state', () => {
+  const dir = fs.mkdtempSync(path.resolve('.bench/kept-test-'));
+  try {
+    const root = path.join(dir, 'root');
+    const home = path.join(root, 'home');
+    const stateDir = path.join(dir, 'app-instances');
+    fs.mkdirSync(home, { recursive: true });
+    fs.mkdirSync(stateDir);
+    fs.writeFileSync(path.join(home, 'marker'), 'kept');
+    const file = path.join(stateDir, `${path.basename(process.cwd())}--Mini.json`);
+    fs.writeFileSync(file, JSON.stringify({ root, home, debugPort: 0, pids: [] }));
+    const result = spawnSync(process.execPath, ['tools/app.mjs', 'stop', '--name', 'Mini', '--keep-home'], { env: { ...process.env, HANDLINE_HOME: dir }, encoding: 'utf8' });
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(fs.readFileSync(path.join(home, 'marker'), 'utf8'), 'kept');
+    assert.equal(JSON.parse(fs.readFileSync(file, 'utf8')).kept, true);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
 
 test('a stalled window is recorded as a gap without stopping other windows', async () => {
   const dir = fs.mkdtempSync(path.resolve('.bench/recorder-test-'));
@@ -23,7 +41,7 @@ test('a stalled window is recorded as a gap without stopping other windows', asy
     const call = JSON.parse(message);
     if (req.url !== '/browser') socket.send(JSON.stringify({ id: call.id, result: { data: Buffer.from('picture').toString('base64') } }));
   }));
-  const state = { name: 'Ana', debugPort: port, webPort: port, bench: { browserPort: browser.address().port } };
+  const state = { name: 'Ana', home: dir, debugPort: port, webPort: port, bench: { browserPort: browser.address().port } };
   const script = `import { recordRun } from './tools/app-bench.mjs'; await recordRun(${JSON.stringify(dir)}, ${JSON.stringify([state])});`;
   const beforeStart = Date.now();
   const child = spawn(process.execPath, ['--input-type=module', '-e', script], { stdio: 'ignore' });

@@ -76,7 +76,10 @@ export async function scratch(prefix, directory = os.tmpdir()) {
 export function startApp(appDir, env, log, args = []) {
   const out = fs.openSync(log, 'a');
   // An agent's shell names the installed app's daemon binary (HANDLINE_HANDLINED): a test app must run the daemon of the checkout it is built from.
-  const { HANDLINE_HANDLINED: _installed, ...ours } = process.env;
+  const { HANDLINE_HANDLINED: _installed, ...inherited } = process.env;
+  const ours = env.HANDLINE_BENCH_NET
+    ? Object.fromEntries(Object.entries(inherited).filter(([key]) => !key.startsWith('GIT_')))
+    : inherited;
   const child = spawn('node', ['launch.ts', ...args], {
     cwd: appDir,
     env: { ...ours, ...env },
@@ -110,9 +113,9 @@ export function dispose({ root, home, debugPort, pids = [] }, { keepFiles = fals
       /* gone */
     }
   }
+  if (keepFiles) return;
   // The daemon keeps its protected store outside the home, named for it: the one of this scratch home goes with it.
   fs.rmSync(path.join(os.homedir(), '.config', 'handline', 'protected', home.replaceAll('/', '-')), { recursive: true, force: true });
-  if (keepFiles) return;
   // Go writes its module cache read-only: made writable first, or rm stops on it.
   try {
     execFileSync('chmod', ['-R', 'u+w', root], { stdio: 'ignore' });

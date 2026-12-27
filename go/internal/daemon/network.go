@@ -2,6 +2,7 @@ package daemon
 
 import (
 	"cmp"
+	"context"
 	"crypto/sha256"
 	"crypto/tls"
 	"encoding/hex"
@@ -20,6 +21,7 @@ import (
 	"github.com/gorilla/websocket"
 
 	dbpkg "github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/internal/netgate"
 	"github.com/handline/handline/go/internal/nodes"
 	"github.com/handline/handline/go/internal/relay"
 	"github.com/handline/handline/go/internal/traffic"
@@ -434,14 +436,22 @@ func (n *netDoors) listen(ip string, spec doorSpec) (*networkListener, error) {
 			return nil, err
 		}
 		src := l.src
-		l.ln, err = tls.Listen("tcp", addr, &tls.Config{GetCertificate: func(*tls.ClientHelloInfo) (*tls.Certificate, error) { return src.get() },
-			MinVersion: tls.VersionTLS13})
+		l.ln, err = (&net.ListenConfig{}).Listen(context.Background(), "tcp", addr)
+		if err == nil {
+			if ip != "127.0.0.1" {
+				l.ln = netgate.Listen(l.ln)
+			}
+			l.ln = tls.NewListener(l.ln, &tls.Config{GetCertificate: func(*tls.ClientHelloInfo) (*tls.Certificate, error) { return src.get() }, MinVersion: tls.VersionTLS13})
+		}
 	} else {
 		// A plain door is never served anywhere the tailnet (or loopback, for a local proxy) is not the only way in.
 		if err := checkPlainBind(addr, n.cfg.ifaces); err != nil {
 			return nil, err
 		}
-		l.ln, err = net.Listen("tcp", addr)
+		l.ln, err = (&net.ListenConfig{}).Listen(context.Background(), "tcp", addr)
+		if err == nil && ip != "127.0.0.1" {
+			l.ln = netgate.Listen(l.ln)
+		}
 		if err == nil && spec.ts != nil {
 			src := spec.ts
 			l.ln = plainOrTLS(l.ln, &tls.Config{GetCertificate: func(*tls.ClientHelloInfo) (*tls.Certificate, error) { return src.get() },

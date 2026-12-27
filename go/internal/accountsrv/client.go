@@ -19,6 +19,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/handline/handline/go/internal/netgate"
 )
 
 // Production is the account server a build talks to unless the account_server setting names another.
@@ -53,7 +55,7 @@ type Client struct {
 
 // New is a client of the account server at base. Its wait is short: a master that moves waits for a machine's registration, three calls.
 func New(base string) *Client {
-	return &Client{Base: strings.TrimRight(base, "/"), HTTP: &http.Client{Timeout: 5 * time.Second}}
+	return &Client{Base: strings.TrimRight(base, "/"), HTTP: &http.Client{Timeout: 5 * time.Second, Transport: netgate.Transport()}}
 }
 
 // Check says whether base can be an account server's address: https, or http on loopback for a test.

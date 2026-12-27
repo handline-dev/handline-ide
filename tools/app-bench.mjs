@@ -151,6 +151,14 @@ export async function recordRun(dir, states) {
     return Buffer.from((await t.conn.call('Page.captureScreenshot', { format: 'jpeg', quality: 80 })).data, 'base64');
   };
   const shoot = async (t) => {
+    if (t.key === 'app' && t.last && fs.existsSync(path.join(t.state.home, 'bench-sleep'))) {
+      const now = Date.now();
+      const slot = Math.max(1, Math.floor((now - started) / 200) + 1);
+      for (let n = t.written + 1; n <= slot; n++) fs.writeFileSync(frameFile(t, n), t.last);
+      t.written = slot;
+      t.freshAt = now;
+      return;
+    }
     try {
       const picture = await capture(t);
       const now = Date.now();
@@ -232,11 +240,20 @@ export function joinVideo(dir, out) {
   if (r.status !== 0) throw new Error(`ffmpeg failed: ${r.stderr}`);
 }
 
-/** The environment that makes a named instance run the daemon built by tools/build-bench.sh in `binDir`, advertising only `addresses` (a comma separated list; none when empty). */
-export function benchDaemonEnv(binDir, addresses = '') {
+/** The environment that makes a named instance run the daemon built by tools/build-bench.sh in `binDir`. */
+export function benchDaemonEnv(binDir, userHome, home) {
   const handlined = path.resolve(binDir, 'handlined');
+  const hl = path.resolve(binDir, 'hl');
   if (!fs.existsSync(handlined)) throw new Error(`--bench-bin ${binDir} holds no handlined: tools/build-bench.sh builds one`);
-  return { HANDLINE_HANDLINED: handlined, HANDLINE_BENCH_ADDRESSES: addresses };
+  if (!fs.existsSync(hl)) throw new Error(`--bench-bin ${binDir} holds no hl: tools/build-bench.sh builds one`);
+  return {
+    HANDLINE_HANDLINED: handlined, HANDLINE_HL: hl,
+    HANDLINE_BENCH_NET: path.join(home, 'bench-net.json'),
+    CLAUDE_CONFIG_DIR: path.join(userHome, '.claude'), CODEX_HOME: path.join(userHome, '.codex'),
+    XDG_DATA_HOME: path.join(userHome, '.local', 'share'), HANDLINE_FAKE_CONFIG_DIR: path.join(userHome, '.fake'),
+    HANDLINE_LIVE_ACCOUNTS: '', HANDLINE_ACCOUNTS_HOME: '', HANDLINE_ACCOUNTS_LENDER: '', HANDLINE_PROMOTED_ACCOUNTS_HOME: '',
+    GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: '/dev/null',
+  };
 }
 
 /** The machine id of a named instance's daemon: its own, so two named apps on one Mac never join as one machine (as each node of a dev cluster does). */

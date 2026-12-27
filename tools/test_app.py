@@ -134,20 +134,23 @@ class BenchNames(unittest.TestCase):
         r = self.run_js("console.log(b.nameOfStateFile('wt','wt--Ana.json'), b.nameOfStateFile('wt','wt.json'), b.nameOfStateFile('wt','wt.record.json'))")
         self.assertEqual(r.stdout.split(), ["Ana", "undefined", "undefined"])
 
-    def test_the_bench_daemon_is_named_with_its_addresses(self):
+    def test_the_bench_daemon_is_named(self):
         import tempfile
 
         with tempfile.TemporaryDirectory() as d:
             (pathlib.Path(d) / "handlined").write_text("")
-            r = self.run_js(f"console.log(JSON.stringify(b.benchDaemonEnv('{d}', '10.0.0.7,10.0.0.8')))")
+            (pathlib.Path(d) / "hl").write_text("")
+            r = self.run_js(f"console.log(JSON.stringify(b.benchDaemonEnv('{d}', '{d}/user', '{d}/home')))")
             self.assertIn(f'"HANDLINE_HANDLINED":"{d}/handlined"', r.stdout)
-            self.assertIn('"HANDLINE_BENCH_ADDRESSES":"10.0.0.7,10.0.0.8"', r.stdout)
-            r = self.run_js(f"console.log(b.benchDaemonEnv('{d}').HANDLINE_BENCH_ADDRESSES === '')")
-            self.assertEqual(r.stdout.strip(), "true")
+            self.assertIn(f'"HANDLINE_HL":"{d}/hl"', r.stdout)
+            self.assertEqual(json.loads(r.stdout)["HANDLINE_BENCH_NET"], str(pathlib.Path(d) / "home" / "bench-net.json"))
+            self.assertIn(f'"CODEX_HOME":"{d}/user/.codex"', r.stdout)
+            self.assertIn(f'"CLAUDE_CONFIG_DIR":"{d}/user/.claude"', r.stdout)
+            self.assertIn('"HANDLINE_LIVE_ACCOUNTS":""', r.stdout)
 
     def test_two_named_instances_are_two_machines(self):
         r = self.run_js("console.log(b.benchMachineId('wt', 'Ana'), b.benchMachineId('wt', 'Ben'))")
         self.assertEqual(r.stdout.split(), ["bench-wt-Ana", "bench-wt-Ben"])
 
     def test_a_folder_without_a_daemon_is_refused(self):
-        self.assertNotEqual(self.run_js("b.benchDaemonEnv('/nonexistent')").returncode, 0)
+        self.assertNotEqual(self.run_js("b.benchDaemonEnv('/nonexistent', '/scratch', '/scratch/home')").returncode, 0)

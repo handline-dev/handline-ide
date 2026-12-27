@@ -8,6 +8,9 @@
 package fake
 
 import (
+	"encoding/json"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"time"
@@ -46,22 +49,57 @@ func init() {
 
 var _ agent.Agent = Agent{}
 
-func (Agent) Name() string                                    { return Vendor }
-func (Agent) ConfigDirName() string                           { return ".fake" }
-func (Agent) ConfigDirEnv() string                            { return "HANDLINE_FAKE_CONFIG_DIR" }
-func (Agent) LoginArgv() []string                             { return []string{"true"} }
-func (Agent) LogoutArgv() []string                            { return []string{"true"} }
-func (Agent) WebLoginArgv() ([]string, bool)                  { return nil, false }
-func (Agent) CredentialPresent(string) (bool, bool)           { return true, true }
-func (Agent) CredentialModified(string) *float64              { return nil }
-func (Agent) IsResume([]string) bool                          { return false }
-func (Agent) ResumeArgv(session string) []string              { return []string{"--resume", session} }
-func (Agent) ResumeFile(string, string) string                { return "" }
+func (Agent) Name() string          { return Vendor }
+func (Agent) ConfigDirName() string { return ".fake" }
+func (Agent) ConfigDirEnv() string  { return "HANDLINE_FAKE_CONFIG_DIR" }
+func (Agent) LoginArgv() []string {
+	return []string{"sh", "-c", `rm -f "$HANDLINE_FAKE_CONFIG_DIR/logged-out" && : > "$HANDLINE_FAKE_CONFIG_DIR/credential"`}
+}
+func (Agent) LogoutArgv() []string {
+	return []string{"sh", "-c", `mkdir -p "$HANDLINE_FAKE_CONFIG_DIR" && touch "$HANDLINE_FAKE_CONFIG_DIR/logged-out"`}
+}
+func (Agent) WebLoginArgv() ([]string, bool) {
+	return []string{"/bin/sh", "-c", `printf 'https://login.fake.invalid/authorize\n'; read code; [ -n "$code" ] && rm -f logged-out && : > credential`}, true
+}
+func (Agent) CredentialPresent(dir string) (bool, bool) {
+	_, err := os.Stat(filepath.Join(dir, "logged-out"))
+	return os.IsNotExist(err), err == nil || os.IsNotExist(err)
+}
+func (account Agent) CredentialModified(dir string) *float64 {
+	if present, known := account.CredentialPresent(dir); !known || !present {
+		return nil
+	}
+	info, err := os.Stat(filepath.Join(dir, "credential"))
+	if err != nil {
+		return nil
+	}
+	stamp := float64(info.ModTime().UnixNano()) / float64(time.Second)
+	return &stamp
+}
+func (Agent) IsResume([]string) bool             { return false }
+func (Agent) ResumeArgv(session string) []string { return []string{"--resume", session} }
+func (Agent) ResumeFile(string, string) string   { return "" }
+
 // Limits is the fake account's own figures, written as it goes: a fresh window nothing of which is used. It makes the vendor metered, so
 // an account of it takes any agent and a person's seat gets one.
-func (Agent) Limits(string) (agent.Limits, bool) {
+func (Agent) Limits(dir string) (agent.Limits, bool) {
 	now := time.Now()
-	return agent.Limits{At: now.Unix(), Windows: []agent.LimitWindow{{Minutes: 300, Reset: now.Add(5 * time.Hour).Unix()}}}, true
+	window := agent.LimitWindow{Minutes: 300, Reset: now.Add(5 * time.Hour).Unix()}
+	data, err := os.ReadFile(filepath.Join(dir, "limits.json"))
+	if err == nil {
+		var state struct {
+			UsedPercent    float64 `json:"usedPercent"`
+			ResetInMinutes int     `json:"resetInMinutes"`
+		}
+		if json.Unmarshal(data, &state) != nil {
+			return agent.Limits{}, false
+		}
+		window.Pct = state.UsedPercent
+		window.Reset = now.Add(time.Duration(state.ResetInMinutes) * time.Minute).Unix()
+	} else if !os.IsNotExist(err) {
+		return agent.Limits{}, false
+	}
+	return agent.Limits{At: now.Unix(), Windows: []agent.LimitWindow{window}}, true
 }
 
 func (Agent) Binary() string                                  { return "/bin/sh" }

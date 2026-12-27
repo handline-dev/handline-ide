@@ -119,6 +119,7 @@ group_files() {
     needs_node file || return 1
     local r=0 pretty
     quiet python3 -m unittest tools/test_pr_checks.py tools/test_check_hl_commands.py tools/test_go_modules.py tools/test_app.py tools/test_leakcheck.py tools/test_cluster_reach.py tools/test_checkgate.py tools/test_gocache_prune.py tools/test_check_guard.py tools/test_release_notes.py tools/test_localrefs.py tools/test_merge_drivers.py tools/test_go_schema.py tools/test_check_passed.py || r=1
+    quiet node --test tools/bench/*.test.mjs || r=1
     python3 tools/check_hl_commands.py || r=1
     node tools/layer-watch.mjs || r=1
     [ -n "$base" ] || return "$r"
@@ -183,7 +184,11 @@ group_contract() {
     return "$r"
 }
 
-group_fakes() { gotest --fakes; }
+group_fakes() {
+    gotest --fakes || return 1
+    gotest -tags=bench,fakes ./internal/benchnet || return 1
+    gotest -tags=bench,fakes -run 'TestBench|TestOfflineBench|TestEveryVerbHasAUsage' ./internal/daemon ./internal/runner ./cmd/hl
+}
 
 # This tree's master with a runner on the newest release (tools/skew.sh): CI runs it on each push to main, and only when asked.
 group_skew() {

@@ -6,7 +6,7 @@ import path from 'node:path';
 import type { ConnectionState } from '@handline/client';
 import type { ShellNote } from '#src/notes.ts';
 import { Clusters, engineHome, type ClusterDeps, type Engine, type MasterLink } from '#src/clusters.ts';
-import { engineCmd } from '#src/engine-cmd.ts';
+import { engineCmd, engineEnv } from '#src/engine-cmd.ts';
 import type { Settings } from '#src/mode.ts';
 import type { Joined } from '#src/joined.ts';
 import type { OwnJoin } from '#src/own-join.ts';
@@ -465,6 +465,28 @@ test("an engine logs in with this Mac's own account folders, listens where this 
   assert.equal(cmd.env!.HANDLINE_HOME, o.home);
   assert.equal(cmd.env!.HANDLINE_ACCOUNTS_HOME, '/u/.handline');
   assert.deepEqual(engineCmd({ ...o, listen: undefined }, '/usr/bin').args, ['-home', o.home]); // kept without a port: no door
+});
+
+test('an engine inherits the machine identity and network fault state', () => {
+  const before = process.env.HANDLINE_BENCH_NET;
+  const machine = process.env.HANDLINE_MACHINE_ID;
+  const socket = process.env.HANDLINE_SOCK;
+  try {
+    process.env.HANDLINE_BENCH_NET = '/scratch/bench-net.json';
+    process.env.HANDLINE_MACHINE_ID = 'bench-machine';
+    process.env.HANDLINE_SOCK = '/scratch/daemon.sock';
+    const env = engineEnv('/scratch/engine');
+    assert.equal(env.HANDLINE_BENCH_NET, '/scratch/bench-net.json');
+    assert.equal(env.HANDLINE_MACHINE_ID, 'bench-machine');
+    assert.equal(env.HANDLINE_SOCK, undefined);
+  } finally {
+    if (before === undefined) delete process.env.HANDLINE_BENCH_NET;
+    else process.env.HANDLINE_BENCH_NET = before;
+    if (machine === undefined) delete process.env.HANDLINE_MACHINE_ID;
+    else process.env.HANDLINE_MACHINE_ID = machine;
+    if (socket === undefined) delete process.env.HANDLINE_SOCK;
+    else process.env.HANDLINE_SOCK = socket;
+  }
 });
 
 test("each engine's home says what this app runs, has ready, reads and is installing, and gives back what its master asks of it", async () => {

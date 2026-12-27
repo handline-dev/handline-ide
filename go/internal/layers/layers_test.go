@@ -113,6 +113,7 @@ var layer = map[string]int{
 	"scheduler/worktreelock": 0,
 	"fileon":                 0,
 	"movestate":              0,
+	"netgate":                0,
 	"projectdir":             0,
 	"chats":                  0,
 	"lentrun":                0,
@@ -129,6 +130,7 @@ var layer = map[string]int{
 	"relay":                   1,
 	"relay/relaytest":         1,
 	"accountsrv":              1,
+	"benchnet":                1,
 	"accountsrv/accounttest":  1,
 	"taskboard/ownercomments": 1,
 	// L2 db
@@ -153,6 +155,7 @@ var layer = map[string]int{
 	"runner":                  3,
 	"data/stream":             3,
 	"data/team":               3,
+	"benchaccount":            3,
 	"data/github":             3,
 	"accounts/ghlogin":        3,
 	"data/team/teamtest":      3,

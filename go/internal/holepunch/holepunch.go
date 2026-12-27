@@ -22,6 +22,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/handline/handline/go/internal/netgate"
 	"github.com/pion/ice/v4"
 	"github.com/pion/stun/v4"
 	"github.com/quic-go/quic-go"
@@ -44,6 +45,8 @@ var ErrNotOffered = errors.New("the other side's certificate is not the one its 
 
 // Settings are a side's, the zero value a real machine's.
 type Settings struct {
+	// Live, when set, supplies the settings for each Gather call.
+	Live func() Settings
 	// Loopback finds the path on loopback alone and asks no STUN server: two daemons of a test on one machine.
 	Loopback bool
 	// Wait bounds the search and the handshake; 0 is ConnectWait.
@@ -89,6 +92,9 @@ func vpn(name string) bool {
 
 // Gather makes this side's certificate and finds its addresses.
 func Gather(set Settings) (*Side, error) {
+	if set.Live != nil {
+		set = set.Live()
+	}
 	cert, fp, err := newCert()
 	if err != nil {
 		return nil, err
@@ -209,7 +215,7 @@ func (s *Side) connect(ctx context.Context, theirs Offer, dialer bool) (_ *Path,
 	if err != nil {
 		return nil, fmt.Errorf("no direct path: %w", err)
 	}
-	tr := &quic.Transport{Conn: packets{ic}}
+	tr := &quic.Transport{Conn: netgate.Packets(packets{ic})}
 	conf := tlsConf(s.cert, theirs.Cert)
 	qc := &quic.Config{KeepAlivePeriod: 5 * time.Second, MaxIdleTimeout: 20 * time.Second, InitialPacketSize: 1200,
 		MaxIncomingStreams: 1 << 12, MaxStreamReceiveWindow: 16 << 20, MaxConnectionReceiveWindow: 24 << 20}

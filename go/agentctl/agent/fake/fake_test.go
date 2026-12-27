@@ -3,6 +3,9 @@
 package fake
 
 import (
+	"os"
+	"os/exec"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -13,6 +16,73 @@ import (
 	"github.com/handline/handline/go/agentctl/term"
 	termfake "github.com/handline/handline/go/agentctl/term/fake"
 )
+
+func TestAccountFaultState(t *testing.T) {
+	dir := t.TempDir()
+	account := Agent{}
+	if account.CredentialModified(dir) != nil {
+		t.Fatal("a new fake account has no credential timestamp")
+	}
+	for _, transition := range []struct {
+		argv    []string
+		present bool
+	}{{account.LogoutArgv(), false}, {account.LoginArgv(), true}} {
+		command := exec.Command(transition.argv[0], transition.argv[1:]...)
+		command.Env = append(os.Environ(), "HANDLINE_FAKE_CONFIG_DIR="+dir)
+		if output, err := command.CombinedOutput(); err != nil {
+			t.Fatalf("%s: %v", output, err)
+		}
+		if present, known := account.CredentialPresent(dir); !known || present != transition.present {
+			t.Fatalf("present=%v known=%v", present, known)
+		}
+		if got := account.CredentialModified(dir); (got != nil) != transition.present {
+			t.Fatalf("credential timestamp %v after login=%v", got, transition.present)
+		}
+	}
+	earlier := time.Now().Add(-time.Minute)
+	credential := filepath.Join(dir, "credential")
+	if err := os.Chtimes(credential, earlier, earlier); err != nil {
+		t.Fatal(err)
+	}
+	before := *account.CredentialModified(dir)
+	if err := os.WriteFile(filepath.Join(dir, "limits.json"), []byte(`{"usedPercent":100,"resetInMinutes":30}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	limits, ok := account.Limits(dir)
+	if !ok || len(limits.Windows) != 1 || limits.Windows[0].Pct != 100 || limits.Windows[0].Reset < time.Now().Add(29*time.Minute).Unix() {
+		t.Fatalf("limits=%+v ok=%v", limits, ok)
+	}
+	if err := os.Remove(filepath.Join(dir, "limits.json")); err != nil {
+		t.Fatal(err)
+	}
+	limits, ok = account.Limits(dir)
+	if !ok || limits.Windows[0].Pct != 0 {
+		t.Fatalf("limits=%+v ok=%v", limits, ok)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "logged-out"), nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if account.CredentialModified(dir) != nil {
+		t.Fatal("a logged-out account reported a credential timestamp")
+	}
+	argv, ok := account.WebLoginArgv()
+	if !ok {
+		t.Fatal("fake web login unavailable")
+	}
+	command := exec.Command(argv[0], argv[1:]...)
+	command.Dir = dir
+	command.Stdin = strings.NewReader("code\n")
+	output, err := command.CombinedOutput()
+	if err != nil || !strings.Contains(string(output), "https://login.fake.invalid/authorize") {
+		t.Fatalf("web login %q: %v", output, err)
+	}
+	if present, known := account.CredentialPresent(dir); !present || !known {
+		t.Fatal("web login did not clear the logged-out state")
+	}
+	if after := account.CredentialModified(dir); after == nil || *after <= before {
+		t.Fatalf("web login timestamp: %v", after)
+	}
+}
 
 type rig struct {
 	t         *testing.T
@@ -147,7 +217,9 @@ func TestAShTurnRunsTheCommandInTheSessionAndGoesBackToIdle(t *testing.T) {
 	if _, err := r.port().Send("f.one", "op1", "sh echo hi; exit 3", delivery.Now); err != nil {
 		t.Fatal(err)
 	}
-	r.waitFor(func(tail []string) bool { return strings.Contains(strings.Join(tail, "\n"), "fake reply: sh echo hi") && r.idle(tail) }, "the sh turn ends at the prompt")
+	r.waitFor(func(tail []string) bool {
+		return strings.Contains(strings.Join(tail, "\n"), "fake reply: sh echo hi") && r.idle(tail)
+	}, "the sh turn ends at the prompt")
 	out := strings.Join(r.screen(), "\n")
 	if !strings.Contains(out, "\nhi\nfake exit: 3\n") {
 		t.Fatalf("the output and exit code sit between the working and reply lines: %q", out)

@@ -16,6 +16,7 @@ import (
 	"github.com/gorilla/websocket"
 
 	"github.com/handline/handline/go/internal/accountsrv"
+	"github.com/handline/handline/go/internal/netgate"
 	"github.com/handline/handline/go/kit/joined"
 	"github.com/handline/handline/go/kit/protected"
 )
@@ -211,7 +212,7 @@ func DialDoor(addr, fp, path string, header http.Header) (*websocket.Conn, error
 
 // DialDoorWithin is DialDoor with wait as its bound, from the TCP connection to the websocket's answer.
 func DialDoorWithin(wait time.Duration, addr, fp, path string, header http.Header) (*websocket.Conn, error) {
-	dialer := websocket.Dialer{HandshakeTimeout: wait}
+	dialer := websocket.Dialer{HandshakeTimeout: wait, NetDialContext: netgate.Dial(false)}
 	scheme := "ws"
 	if fp != "" {
 		scheme = "wss"

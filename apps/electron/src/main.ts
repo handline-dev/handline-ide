@@ -359,7 +359,7 @@ if (!app.requestSingleInstanceLock({ background })) {
       home,
       listenHost: listen ? listen.slice(0, listen.lastIndexOf(':')) : '127.0.0.1',
       settings,
-      hl: carried?.hl ?? path.join(root, 'go', 'hl'),
+      hl: env('HL') ?? carried?.hl ?? path.join(root, 'go', 'hl'),
       env,
       root,
       loginPath,

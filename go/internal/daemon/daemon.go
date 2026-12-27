@@ -739,6 +739,10 @@ func (d *Daemon) readsEnv() reads.Env {
 // newServer is a connection server on one transport, with the methods this daemon serves.
 func (d *Daemon) newServer(transport string) *rpc.Server {
 	s := rpc.NewServer(d.cfg.Auth, version.Sha, store.LatestVersion(), transport, d.cfg.Log)
+	if transport == "local" && testAccountFault != nil {
+		testAccountFault(s, d.cfg.Home)
+		testLoginFolder(s, d.db)
+	}
 	s.DB = d.db
 	s.Names = d.db
 	s.Founder = func() string { return founderOf(d.cfg.Home) }

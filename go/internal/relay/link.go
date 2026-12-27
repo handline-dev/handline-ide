@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/gorilla/websocket"
+	"github.com/handline/handline/go/internal/netgate"
 )
 
 // Roles a relay token gives a connection.
@@ -91,7 +92,7 @@ func Dial(base, token string) (*Link, error) {
 	if err != nil {
 		return nil, err
 	}
-	d := websocket.Dialer{HandshakeTimeout: 15 * time.Second, Proxy: http.ProxyFromEnvironment}
+	d := websocket.Dialer{HandshakeTimeout: 15 * time.Second, Proxy: http.ProxyFromEnvironment, NetDialContext: netgate.Dial(true)}
 	ws, resp, err := d.Dial(addr+"?token="+url.QueryEscape(token), nil)
 	if resp != nil && resp.Body != nil {
 		defer resp.Body.Close()

@@ -4,18 +4,28 @@ package daemon
 
 import (
 	"net"
-	"os"
 	"strings"
 
+	"github.com/handline/handline/go/internal/benchaccount"
+	"github.com/handline/handline/go/internal/benchnet"
 	"github.com/handline/handline/go/internal/holepunch"
 )
 
 // The test bench runs several daemons on one machine, one of them as a device on another network, which reaches the others only through
-// the relay. This file is built only with the bench tag: at start it replaces the machine's addresses with the ones the runner names in
-// HANDLINE_BENCH_ADDRESSES, comma separated, so an unset or empty list advertises no direct address at all.
-func init() { machineHosts = benchMachineHosts }
+// the relay. The runner's initial addresses seed the instance's network state; later changes are read from that state.
+func init() {
+	machineHosts = benchMachineHosts
+	testAccountFault = benchaccount.Register
+	testLoginFolder = benchaccount.RegisterLookup
+}
 
-func benchMachineHosts(Config) []netAddress { return benchHosts(os.Getenv("HANDLINE_BENCH_ADDRESSES")) }
+func benchMachineHosts(Config) []netAddress {
+	state := benchnet.Current()
+	if state.Mode != "online" {
+		return nil
+	}
+	return benchHosts(strings.Join(state.Addresses, ","))
+}
 
 // benchHosts are the addresses of a comma-separated list of IPs; an entry that is not an IP is skipped.
 func benchHosts(list string) []netAddress {
@@ -30,12 +40,27 @@ func benchHosts(list string) []netAddress {
 
 // BenchPunch lets the same list govern the direct path: an empty list offers no hole-punch address, so no direct path is found on either
 // side, and a listed address is the only one offered.
-func BenchPunch() holepunch.Settings { return benchPunch(os.Getenv("HANDLINE_BENCH_ADDRESSES")) }
+func BenchPunch(string) holepunch.Settings {
+	return holepunch.Settings{Live: func() holepunch.Settings {
+		state := benchnet.Current()
+		if state.Mode != "online" {
+			return benchPunch("")
+		}
+		return benchPunch(strings.Join(state.Addresses, ","))
+	}}
+}
 
 func benchPunch(list string) holepunch.Settings {
 	var ips []net.IP
+	loopback := true
 	for _, host := range benchHosts(list) {
 		ips = append(ips, host.IPs...)
+		for _, ip := range host.IPs {
+			loopback = loopback && ip.IsLoopback()
+		}
+	}
+	if len(ips) > 0 && loopback {
+		return holepunch.Settings{Loopback: true}
 	}
 	return holepunch.Settings{NoAddress: len(ips) == 0, OnlyIPs: ips}
 }

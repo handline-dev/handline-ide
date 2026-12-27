@@ -13,6 +13,7 @@ import { dispose, freePort, listening, scratch, sleep, startApp, until } from '.
 import { captureShot } from './app-shot.mjs';
 import { benchDaemonEnv, benchMachineId, connect, deliverLink, joinVideo, layout, nameOfStateFile, recordRun, screenArea, startBrowser, stateFileName } from './app-bench.mjs';
 import { buildPhoneApp, joinPhones, phoneEnd, phoneRecordStart, phoneRecordStop, phoneStart, phoneStateFile } from './app-phone.mjs';
+import { saveRun } from './bench/run-state.mjs';
 
 const top = path.resolve(import.meta.dirname, '..');
 const home = process.env.HANDLINE_HOME ?? path.join(os.homedir(), '.handline');
@@ -39,8 +40,12 @@ const need = () => {
 };
 
 /** Ends an instance and forgets it. */
-function end(s, file) {
-  dispose({ ...s, pids: [...(s.pids ?? [])] });
+function end(s, file, keep = false) {
+  dispose({ ...s, pids: [...(s.pids ?? [])] }, { keepFiles: keep });
+  if (keep) {
+    fs.writeFileSync(file, JSON.stringify({ ...s, pids: [], kept: true }, null, 2));
+    return;
+  }
   fs.rmSync(file, { force: true });
 }
 
@@ -164,7 +169,7 @@ const DRAG_CHECK = `(() => {
 const [verb, ...rest] = process.argv.slice(2);
 const flag = (n) => rest.includes(n);
 const opt = (n) => (rest.includes(n) ? rest[rest.indexOf(n) + 1] : undefined);
-const VALUED = ['--out', '--width', '--update', '--name', '--account-server', '--slot', '--bench-bin', '--bench-addresses', '--app'];
+const VALUED = ['--out', '--width', '--update', '--name', '--account-server', '--slot', '--slots', '--home', '--bench-bin', '--bench-addresses', '--app'];
 /** The instance this call is for: the worktree's own, or the one `--name` names (every command takes it). */
 const name = opt('--name');
 let stateFile;
@@ -254,7 +259,16 @@ const commands = {
   /** record start|stop --out FILE.mp4: one video of every named instance's windows and browsers, side by side. */
   async record() {
     const [what] = positional();
-    if (what === 'start') {
+    if (what === 'discard') {
+      if (!fs.existsSync(recordFile)) return;
+      const rec = JSON.parse(fs.readFileSync(recordFile, 'utf8'));
+      try { process.kill(rec.pid, 0); throw new Error('the recorder is still running'); }
+      catch (error) { if (error.code !== 'ESRCH') throw error; }
+      const dir = fs.realpathSync(rec.dir);
+      if (path.dirname(dir) !== fs.realpathSync(os.tmpdir()) || !path.basename(dir).startsWith('hl-rec-')) throw new Error('recording directory is not a scratch recording');
+      fs.rmSync(dir, { recursive: true, force: true });
+      fs.rmSync(recordFile, { force: true });
+    } else if (what === 'start') {
       const states = benchStates();
       if (!states.length) die('no named instance is running: node tools/app.mjs start --name <person>');
       const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hl-rec-'));
@@ -268,6 +282,12 @@ const commands = {
         phones.push({ name: phone.name, ...await phoneRecordStart(phone, dir) });
       }
       fs.writeFileSync(recordFile, JSON.stringify({ dir, pid: child.pid, phones }));
+      if (flag('--bench-run')) {
+        const manifest = path.join(top, '.bench', 'run.json');
+        const state = JSON.parse(fs.readFileSync(manifest, 'utf8'));
+        state.recordingPid = child.pid;
+        saveRun(manifest, state);
+      }
       await sleep(1500);
       try {
         process.kill(child.pid, 0);
@@ -310,7 +330,9 @@ const commands = {
   async start() {
     const old = readState();
     if (alive(old)) die(`already running (app ${listening(old.debugPort)[0]}); node tools/app.mjs stop first`);
-    if (old) end(old, stateFile); // what a crash left
+    const keptHome = opt('--home');
+    if (keptHome && (!name || !old?.kept || path.resolve(keptHome) !== old.home)) die('--home requires the kept home of this named instance');
+    if (old && !keptHome) end(old, stateFile); // what a crash left
     const sh = (file, args) => execFileSync(file, args, { cwd: top, stdio: ['ignore', 2, 2] });
     if (!flag('--no-build')) {
       console.error('building the web app and the shell');
@@ -319,10 +341,18 @@ const commands = {
       if (!flag('--fake') && !flag('--attach') && !opt('--bench-bin')) sh('bash', ['tools/build-go.sh']);
     }
     if ((opt('--bench-bin') || opt('--bench-addresses') !== undefined) && !(name && opt('--bench-bin'))) die('--bench-bin DIR and --bench-addresses A,B go with --name');
-    const s = await scratch('hl-app-', name ? '/tmp' : undefined);
+    const s = keptHome ? old : await scratch('hl-app-', name ? '/tmp' : undefined);
+    if (keptHome && [s.listenPort, s.webPort, s.debugPort].some((port) => listening(port).length)) die('a kept instance port is already in use');
     fs.mkdirSync(stateDir, { recursive: true });
     const state = { ...s, top, owner: agent, pids: [], fake: flag('--fake') };
+    delete state.kept;
     fs.writeFileSync(stateFile, JSON.stringify(state, null, 2)); // before anything runs, so a failure below still finds it
+    if (flag('--bench-run')) {
+      const manifest = path.join(top, '.bench', 'run.json');
+      const run = JSON.parse(fs.readFileSync(manifest, 'utf8'));
+      run.devices.push({ name, home: state.home });
+      saveRun(manifest, run);
+    }
     try {
       // HOME is the daemon's stand-in user home, where its founder key is kept: the app reads the key there to pair itself.
       const env = { ...s.env, HOME: s.env.HANDLINE_TEST_ROOT };
@@ -398,7 +428,7 @@ const commands = {
       if (name) {
         // A named instance is one person on the bench: windows in their own column, their own browser, their own link path.
         const slot = Number(opt('--slot') ?? benchSlot());
-        const place = layout(screenArea(), slot);
+        const place = layout(screenArea(), slot, Number(opt('--slots') ?? 2));
         const browser = await startBrowser(s.root, place.browser);
         state.pids.push(browser.pid);
         state.name = name;
@@ -406,8 +436,15 @@ const commands = {
         fs.writeFileSync(stateFile, JSON.stringify(state, null, 2));
         env.HANDLINE_TEST_BENCH = JSON.stringify(state.bench);
         env.HANDLINE_MACHINE_ID = benchMachineId(path.basename(top), name);
-        // --bench-bin DIR: the daemon of tools/build-bench.sh in DIR, advertising only --bench-addresses (the app starts it from this env).
-        if (opt('--bench-bin')) Object.assign(env, benchDaemonEnv(opt('--bench-bin'), opt('--bench-addresses') ?? ''));
+        // Seed the network state only for a new home; a restart must retain its faults.
+        if (opt('--bench-bin')) {
+          Object.assign(env, benchDaemonEnv(opt('--bench-bin'), s.env.HANDLINE_TEST_ROOT, s.home));
+          if (!keptHome) {
+            fs.mkdirSync(s.home, { recursive: true });
+            const addresses = (opt('--bench-addresses') ?? '').split(',').map((address) => address.trim()).filter(Boolean);
+            fs.writeFileSync(path.join(s.home, 'bench-net.json'), JSON.stringify({ addresses, mode: 'online' }), { flag: 'wx' });
+          }
+        }
         env.HANDLINE_BACKGROUND = '0';
         await until('the browser', 30_000, async () => (await fetch(`http://127.0.0.1:${browser.port}/json`)).ok);
       }
@@ -418,8 +455,9 @@ const commands = {
       });
       await until('the page loaded', 60_000, async () => (await evaluate(state, 'document.readyState')) === 'complete');
     } catch (e) {
-      end(state, stateFile);
-      die(`${e.message} (the app's output was ${s.log}, now removed with the instance)`);
+      const keep = !!keptHome || flag('--keep-on-error');
+      end(state, stateFile, keep);
+      die(`${e.message} (the app's output was ${s.log}${keep ? ', kept with the instance' : ', now removed with the instance'})`);
     }
     console.log(
       `test app up: app ${listening(s.debugPort)[0]}, debug port ${s.debugPort}, page http://127.0.0.1:${s.webPort}/, files ${s.root}`,
@@ -568,7 +606,7 @@ const commands = {
         continue;
       }
       if (!s.root || (flag('--all') && s.owner !== agent)) continue;
-      end(s, f);
+      end(s, f, flag('--keep-home'));
       n++;
     }
     console.log(n ? `stopped ${n} test app(s)` : 'none was running');
