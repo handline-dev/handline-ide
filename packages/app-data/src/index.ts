@@ -31,6 +31,7 @@ export * from '#src/task-actions.ts';
 export * from '#src/settled.ts';
 export * from '#src/verdict.ts';
 export * from '#src/prompt-answer.ts';
+export * from '#src/first-chat.ts';
 export * from '#src/first-task.ts';
 export * from '#src/new-agent.ts';
 export * from '#src/nav.ts';
