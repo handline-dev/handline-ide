@@ -78,16 +78,6 @@ func TestGroupHistoryIsOneLineAChange(t *testing.T) {
 	}
 }
 
-func TestTheOldTeamWordsAnswerWithTheGroupCommand(t *testing.T) {
-	for _, sub := range []string{"new", "move", "rename", "remove", "undo", "history"} {
-		r, calls := groupsRig(t)
-		out, _, code := r.run(asAgent, "team", sub, "x")
-		if code != 1 || !strings.Contains(out, "is now hl group "+sub) || len(calls()) != 0 {
-			t.Errorf("%s: %d %q", sub, code, out)
-		}
-	}
-}
-
 func TestTeamTemplatesListsAKeyAndALineEachAndShowsOneWhole(t *testing.T) {
 	const reply = `{"teams":[{"key":"two-repos","title":"Two repos","line":"Two repos and a reviewer.","text":"Grow it later.","agents":[{"title":"Lead","does":"Takes every request."}]}]}`
 	r := newRig(t)

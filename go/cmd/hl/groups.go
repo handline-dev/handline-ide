@@ -64,15 +64,6 @@ func groupCmd(c *hlclient.Client, args []string) (int, bool) {
 	return said(c.Write("groups.change", params)), true
 }
 
-// oldGroupWords are the hl team words that moved to hl group: hl team answers them with the new command for a release.
-var oldGroupWords = []string{"new", "move", "rename", "remove", "undo", "history"}
-
-// teamMoved is the answer to hl team <sub> ... for a sub that is now hl group <sub> ...
-func teamMoved(sub string) (int, bool) {
-	fmt.Printf("hl team %s is now hl group %s: the agents of a workspace are put in groups, and a team is the people and machines\n", sub, sub)
-	return 1, true
-}
-
 // groupID is the id of workspace's group called name, letter case aside; false, said, when it has none.
 func groupID(c *hlclient.Client, workspace any, name string) (int64, bool) {
 	got, err := c.Call("workspaces.list", nil)

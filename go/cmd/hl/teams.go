@@ -2,7 +2,6 @@ package main
 
 import (
 	"fmt"
-	"slices"
 
 	"github.com/handline/handline/go/internal/hlclient"
 	"github.com/handline/handline/go/kit/textsafe"
@@ -16,9 +15,6 @@ func teamCmd(c *hlclient.Client, args []string) (int, bool) {
 	}
 	if args[0] == "templates" {
 		return teamTemplates(c, args[1:])
-	}
-	if slices.Contains(oldGroupWords, args[0]) {
-		return teamMoved(args[0])
 	}
 	return 0, false
 }
