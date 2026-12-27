@@ -9,7 +9,7 @@ import { closeSettings, type Section } from '#src/settings/open.ts';
 import { Button } from '#src/ui/Button.tsx';
 
 const TITLE: Record<ItemId, string> = {
-  folder: 'Pick a folder',
+  folder: 'Pick a chat or folder',
   ai: 'Connect an AI tool',
   github: 'Connect GitHub',
   look: 'Your name and look',

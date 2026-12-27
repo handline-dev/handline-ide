@@ -3,6 +3,7 @@ import { DialogPopup, Scrim } from '#src/ui/Scrim.tsx';
 import { Dialog } from '@base-ui/react/dialog';
 import { dismissesBy, useLayer } from '#src/ui/layers.tsx';
 import { closeOnboarding, useOnboarding, useOnboardingOpen } from '#src/onboarding/data/progress.ts';
+import { FirstChat } from '#src/onboarding/FirstChat.tsx';
 import { FirstStart } from '#src/onboarding/FirstStart.tsx';
 import { FirstRun } from '#src/onboarding/FirstRun.tsx';
 import { BringStep } from '#src/onboarding/BringStep.tsx';
@@ -22,6 +23,7 @@ export function Onboarding() {
     <>
       <FirstRun />
       <FirstStart />
+      <FirstChat />
       <Dialog.Root open={open} onOpenChange={dismissesBy(() => void closeOnboarding())}>
         <Dialog.Portal>
           <Layer open={open} root={root} />

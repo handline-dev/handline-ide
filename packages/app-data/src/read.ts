@@ -1,6 +1,6 @@
 // The read hooks: `useRead` is the one place a read becomes a query, and every named hook is a line over it.
 import { createContext, createElement, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { keepPreviousData, matchQuery, useQuery, useQueryClient, type UseQueryResult } from '@tanstack/react-query';
+import { keepPreviousData, matchQuery, useInfiniteQuery, useQuery, useQueryClient, type UseQueryResult } from '@tanstack/react-query';
 import { EMPTY_DIRECTORY, nameOf, ownerOf, type Directory } from '@handline/app-core/shared';
 import { useMe, useStore } from '@handline/app-react';
 import type { CallParams, InboxItem, Methods } from '@handline/client';
@@ -228,6 +228,36 @@ export function useFolderChats(folder: string) {
     gcTime: 0,
     retry: false,
   });
+}
+/** How many chats chats.list gives a page; fewer than this is the end of the list. */
+const CHATS_PAGE = 50;
+/** The person's Claude Code and Codex chats across every folder, newest first, a page more at a time (`next`) from the last chat held;
+ * an id that repeats on a later page (a chat resumed in another folder) is kept once. Read when the screen shows, not kept. */
+export function useRecentChats() {
+  const store = useStore();
+  const { daemon } = useData();
+  const { served, open } = useServes('chats.list');
+  const q = useInfiniteQuery({
+    queryKey: [daemon, 'chats.list', 'recent'],
+    queryFn: ({ pageParam }) => store.client.call('chats.list', { since_days: 365, ...(pageParam ? { before: pageParam } : {}) }),
+    initialPageParam: '',
+    getNextPageParam: (page) => (page.chats.length < CHATS_PAGE ? undefined : page.chats.at(-1)?.last),
+    enabled: served && open,
+    gcTime: 0,
+    retry: false,
+  });
+  const seen = new Set<string>();
+  const chats = (q.data?.pages ?? []).flatMap((p) => p.chats).filter((c) => !seen.has(c.id) && !!seen.add(c.id));
+  return {
+    chats,
+    pending: q.isPending,
+    // A failed page is not asked for again by itself.
+    more: q.hasNextPage && !q.isFetchNextPageError,
+    loadingMore: q.isFetchingNextPage,
+    next: () => {
+      if (!q.isFetchingNextPage && q.hasNextPage) void q.fetchNextPage({ cancelRefetch: false });
+    },
+  };
 }
 /** An agent's lessons, oldest first, as lessons.list gives them. No topic feeds them: read when the screen opens and after lesson.remove. */
 export function useLessons(agent: string) {

@@ -9,7 +9,7 @@ import { openSettings } from '#src/settings/open.ts';
 import { editLook, useLook, useSetLook } from '#src/town/mode.tsx';
 
 const LABEL: Record<ItemId, string> = {
-  folder: 'Pick a folder',
+  folder: 'Pick a chat or folder',
   ai: 'Connect an AI tool',
   github: 'Connect GitHub',
   look: 'Your name and look',
