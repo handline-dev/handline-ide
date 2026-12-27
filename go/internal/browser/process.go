@@ -130,6 +130,17 @@ func Opened(dir string) (*Browser, error) {
 	return nil, errors.New("no browser is open: start one with hl browser open <url>")
 }
 
+// launchArgs is Chrome's command line. MacAppCodeSignClone is off: Chrome hard-links its own program out of the app as it starts, which
+// macOS refuses an agent as changing an app and tells the person so.
+func launchArgs(prof string, show bool) []string {
+	args := []string{"--user-data-dir=" + prof, "--remote-debugging-port=0", "--no-first-run", "--no-default-browser-check",
+		"--window-size=1280,800", "--disable-features=MacAppCodeSignClone"}
+	if !show {
+		args = append(args, "--headless=new")
+	}
+	return append(args, "about:blank")
+}
+
 func start(dir, engine string, show bool) (*Browser, error) {
 	prof := profile(dir)
 	if err := os.MkdirAll(prof, 0o700); err != nil { // its cookies and logins
@@ -137,12 +148,7 @@ func start(dir, engine string, show bool) (*Browser, error) {
 	}
 	portFile := filepath.Join(prof, "DevToolsActivePort")
 	_ = os.Remove(portFile)
-	args := []string{"--user-data-dir=" + prof, "--remote-debugging-port=0", "--no-first-run", "--no-default-browser-check",
-		"--window-size=1280,800"}
-	if !show {
-		args = append(args, "--headless=new")
-	}
-	args = append(args, "about:blank")
+	args := launchArgs(prof, show)
 	log, err := os.Create(filepath.Join(dir, "chrome.log"))
 	if err != nil {
 		return nil, err
