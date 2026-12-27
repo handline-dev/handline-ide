@@ -4,7 +4,6 @@ import (
 	"database/sql"
 
 	"github.com/handline/handline/go/data/db"
-	"github.com/handline/handline/go/kit/gitrun"
 )
 
 // SpareWorktree is a pool folder no agent may need: its holder agent is gone or it has none (Gone), or its holder is a temp idle since a
@@ -34,17 +33,17 @@ func WorktreesBut(q db.Q, agent string) ([]string, error) {
 		func(rows *sql.Rows) (wt string, err error) { return wt, rows.Scan(&wt) })
 }
 
-// ClosedTip is a branch tip recorded for a closed task: Done is false for a discarded one, Commits are those recorded for its change.
+// ClosedTip is a branch tip recorded for a closed task: Done is false for a discarded one, Evidence is what a done task closed with.
 type ClosedTip struct {
-	Task    int64
-	Tip     string
-	Done    bool
-	Commits []gitrun.AuthoredCommit
+	Task     int64
+	Tip      string
+	Done     bool
+	Evidence string
 }
 
 // ClosedTaskTips are the tips recorded for closed tasks, by tip.
 func ClosedTaskTips(q db.Q) (map[string][]ClosedTip, error) {
-	rows, err := q.Query("SELECT DISTINCT b.task_id, b.tip, t.discarded_by IS NULL FROM task_branches b JOIN tasks t ON t.id = b.task_id " +
+	rows, err := q.Query("SELECT DISTINCT b.task_id, b.tip, t.discarded_by IS NULL, COALESCE(t.done_evidence, '') FROM task_branches b JOIN tasks t ON t.id = b.task_id " +
 		"WHERE b.tip != '' AND (t.done_evidence IS NOT NULL OR t.discarded_by IS NOT NULL)")
 	if err != nil {
 		return nil, err
@@ -53,30 +52,10 @@ func ClosedTaskTips(q db.Q) (map[string][]ClosedTip, error) {
 	tips := map[string][]ClosedTip{}
 	for rows.Next() {
 		var c ClosedTip
-		if err := rows.Scan(&c.Task, &c.Tip, &c.Done); err != nil {
+		if err := rows.Scan(&c.Task, &c.Tip, &c.Done, &c.Evidence); err != nil {
 			return nil, err
 		}
 		tips[c.Tip] = append(tips[c.Tip], c)
 	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	for tip, cs := range tips {
-		for i := range cs {
-			if cs[i].Done {
-				if cs[i].Commits, err = taskCommits(q, cs[i].Task); err != nil {
-					return nil, err
-				}
-			}
-		}
-		tips[tip] = cs
-	}
-	return tips, nil
-}
-
-func taskCommits(q db.Q, task int64) ([]gitrun.AuthoredCommit, error) {
-	return db.Collect[gitrun.AuthoredCommit](q.Query("SELECT sha, author_date, author_email, subject FROM task_change_commits WHERE task_id = ?", task))(
-		func(rows *sql.Rows) (c gitrun.AuthoredCommit, err error) {
-			return c, rows.Scan(&c.SHA, &c.Key.Date, &c.Key.Email, &c.Subject)
-		})
+	return tips, rows.Err()
 }

@@ -15,10 +15,16 @@ type RecordedChange struct {
 	Task                             int64
 	Repo, Branch, Base, Tip, Content string
 	Commits                          []gitrun.AuthoredCommit
+	// BranchOnly keeps the branch and its tip among the task's branches and no change: a handoff that is no finish leaves the branch known
+	// to its task, so a folder on it is judged by what the task became.
+	BranchOnly bool
 }
 
 // RecordTaskChange keeps c as its task's change, in place of the one recorded before.
 func RecordTaskChange(q Q, c RecordedChange, at int64) error {
+	if c.BranchOnly {
+		return recordTaskBranch(q, c, at)
+	}
 	if _, err := q.Exec("DELETE FROM task_change_commits WHERE task_id = ?", c.Task); err != nil {
 		return err
 	}

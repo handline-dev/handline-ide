@@ -505,3 +505,25 @@ func TestAFreshEyesRecordIsTheAgentsOwnRunOverTheAttachedPictures(t *testing.T) 
 		t.Fatal("a run of the agent's own over both pictures after delivery is no record")
 	}
 }
+
+// A handoff to an agent that is not the land_by agent records no change, but keeps the branch and the tip of the task's own work on it,
+// so the folder on that branch is known to the task when it lands.
+func TestAHandoffToAnotherAgentKeepsTheTipOfTheBranch(t *testing.T) {
+	e := newScreenEnv(t)
+	execArgs(t, e.d, "INSERT INTO agent_state(agent, state, updated, worktree) VALUES(?, 'IDLE', 1, ?)", e.worker, "r1::"+e.repo)
+	execArgs(t, e.d, "INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES(2, 'badge', ?, 'gp', 1)", e.worker)
+	e.git("checkout", "-q", "-b", "reused-branch", "main")
+	e.edit("apps/web/src/a.tsx", 0, 2, "badge")
+	e.git("commit", "-q", "-m", "badge")
+	tip := e.git("rev-parse", "HEAD")
+	if got := errText(e.as(e.worker, "task.handoff", fmt.Sprintf(`"task":2,"to":%q,"note":"partly done",`, e.checker))); got != "" {
+		t.Fatal(got)
+	}
+	var branch, kept string
+	if err := e.d.QueryRow("SELECT branch, tip FROM task_branches WHERE task_id = 2").Scan(&branch, &kept); err != nil || branch != "reused-branch" || kept != tip {
+		t.Fatalf("the branch kept: %q %q %v", branch, kept, err)
+	}
+	if ch, err := db.TaskChangeOf(e.d, 2); err != nil || ch != nil {
+		t.Fatalf("no change is recorded for a handoff that is no finish: %+v %v", ch, err)
+	}
+}

@@ -292,3 +292,8 @@ func FilesNamed(repo, rev, name string) (map[string]string, error) {
 func CommonDir(dir string) string {
 	return strings.TrimSpace(Run(dir, "rev-parse", "--path-format=absolute", "--git-common-dir").Stdout)
 }
+
+// IsAncestor is whether commit a is b or lies below it in the repository at repo.
+func IsAncestor(repo, a, b string) bool {
+	return Run(repo, "merge-base", "--is-ancestor", a, b).RC == 0
+}

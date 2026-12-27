@@ -224,8 +224,11 @@ func TestAdoptKeepsTheOldFoldersAsTheyAreHeldByTheirAgents(t *testing.T) {
 	old, mine = canonical(old), canonical(mine)
 	r.db.Exec("INSERT INTO agent_state(agent, state, updated, worktree) VALUES('a2','IDLE',1,?)", r.repo+"::"+old)
 	n, err := r.pool.Adopt("a1", r.repo)
-	if err != nil || n != 2 {
-		t.Fatalf("adopted %d: %v (only the folders under the worktrees dir)", n, err)
+	if err != nil || n != 3 {
+		t.Fatalf("adopted %d: %v (the folders under the worktrees dir and the stray one, not the repo's own)", n, err)
+	}
+	if r.holder(canonical(stray)) != "" {
+		t.Fatal("a stray worktree nobody records has no holder")
 	}
 	if r.holder(old) != "a2" {
 		t.Fatal("the agent working in it holds it")

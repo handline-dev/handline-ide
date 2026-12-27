@@ -106,7 +106,7 @@ func rulesOf(q db.Q, tid int64) ([]team.KeptRule, error) {
 // work that is no fix: the gate fails closed.
 func readScreen(q db.Q, home, agent string, tid int64, to, branch string) screenRead {
 	if !goesToLandBy(q, tid, to) {
-		return screenRead{}
+		return screenRead{found: readTip(q, home, agent, tid)}
 	}
 	s := readChange(q, home, agent, tid, branch)
 	if landBy, err := landByOf(q, tid); err == nil {

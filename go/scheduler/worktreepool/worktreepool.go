@@ -395,7 +395,8 @@ func Pin(q db.Q, desk, who string) error {
 	return nil
 }
 
-// Adopt makes every worktree of repo under its worktree folders a desk, as it is (no rename: a session may resume in it). One an agent
+// Adopt makes every worktree of repo a desk, as it is (no rename: a session may resume in it), those outside its worktree folders too
+// (a Claude Code subagent's under .claude/worktrees, one made by hand); only the repo's own checkout is not one. One an agent
 // records as its worktree is held by that agent, and its branch becomes the agent's; one no agent records (a side worktree, a retired
 // agent's) has no holder and no pin, so the worktree clean removes it once it is done with. Only hl desk pin keeps a folder for the founder. repo is on the machine of agent's project.
 func (p *Pool) Adopt(agent, repo string) (added int, err error) {
@@ -418,8 +419,7 @@ func (p *Pool) Adopt(agent, repo string) (added int, err error) {
 		if !ok {
 			continue
 		}
-		path = w.canonical(path)
-		if filepath.Dir(path) != w.canonical(worktreepaths.Dir(repo)) {
+		if path = w.canonical(path); path == repo {
 			continue
 		}
 		if err := w.err(); err != nil {

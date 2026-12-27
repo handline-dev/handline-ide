@@ -30,6 +30,9 @@ type finishRead struct {
 	commits []gitrun.AuthoredCommit // the task's own commits of the change, oldest first: what is recorded
 	// a done's: names, it names its work (a sha, a commit or a branch), so it records the change; branch, it names the branch
 	names, branchNamed bool
+	// tipOnly: a handoff that does not go to the land_by agent keeps only the branch and its
+	// own tip, so the branch's work is known to this task when the task closes; change holds nothing else.
+	tipOnly bool
 }
 
 // what is how a line names what was read: the branch, or the detached head, in its folder.
@@ -51,10 +54,27 @@ func (f finishRead) record(tid int64) *db.RecordedChange {
 
 // keep records the change read for task tid in tx, when it found commits of the task's.
 func (f finishRead) keep(tx *sql.Tx, tid int64) error {
+	if f.tipOnly {
+		return db.RecordTaskChange(tx, db.RecordedChange{Task: tid, Repo: f.repo, Branch: f.branch, Tip: f.change.Tip, BranchOnly: true}, time.Now().Unix())
+	}
 	if r := f.record(tid); r != nil {
 		return db.RecordTaskChange(tx, *r, time.Now().Unix())
 	}
 	return nil
+}
+
+// readTip is the branch agent has checked out and the tip of its own commits on it, for a finish that records no change: the zero
+// finishRead when it works on no branch, on the default branch, or has no commit of the task's.
+func readTip(q db.Q, home, agent string, tid int64) finishRead {
+	repos := team.NewRoster(home).Repos(agent)
+	if len(repos) == 0 {
+		return finishRead{}
+	}
+	f, err := readFinish(q, agent, tid, repos, "")
+	if err != nil || f.branch == "" || f.change.Tip == "" || f.branch == gitrun.BaseOf(f.dir).Branch {
+		return finishRead{}
+	}
+	return finishRead{repo: f.repo, dir: f.dir, branch: f.branch, change: gitrun.Change{Branch: f.branch, Tip: f.change.Tip}, tipOnly: true}
 }
 
 // readFinish reads task tid's change for agent's finish from the folders of its workspace (repos, its own first): branch when it names
