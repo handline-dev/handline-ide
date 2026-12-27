@@ -248,7 +248,15 @@ func (d *Daemon) wireNodes() error {
 func (d *Daemon) wireNodeReports() {
 	cfg, db := d.cfg, d.db
 	d.nodes.AccountFor = team.Accounts{Home: cfg.Home}.OfMachine
-	d.nodes.LoginMoved = d.seatsFollow
+	d.nodes.LoginMoved = func(account string) {
+		d.seatsFollow(account)
+		d.recheckWaitingWork()
+	}
+	d.nodes.Idle = func(agent string) {
+		if act := d.env().ActNow; act != nil {
+			act(agent)
+		}
+	}
 	d.nodes.Reading = func(acct string, b runner.BeatReading) {
 		if (&usage.Env{Home: cfg.Home}).Read(acct).Unmetered {
 			return
@@ -383,6 +391,9 @@ func (d *Daemon) wireHooks() {
 		if kind == "Stop" {
 			if err := team.ModelWorked(db, cfg.Home, agent); err != nil {
 				cfg.Log("model refusals: %s's turn: %v", agent, err)
+			}
+			if act := d.env().ActNow; act != nil {
+				act(agent)
 			}
 		}
 		if kind == "StopFailure" {

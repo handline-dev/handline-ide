@@ -505,6 +505,37 @@ func TestNodeForwardIsOnlyARunnersLinksForItsOwnAgents(t *testing.T) {
 	}
 }
 
+func TestRunnerIdleAsksForImmediateSupervision(t *testing.T) {
+	t.Parallel()
+	d := startNet(t)
+	teamtest.Seed(t, d.cfg.Home, "bob")
+	key := teamtest.Key(t, d.cfg.Home, "bob")
+	if key == "bob" {
+		t.Fatal("the test needs a name distinct from its key")
+	}
+	got := make(chan []string, 1)
+	d.env().ActNow = func(agents ...string) { got <- agents }
+	code, _ := pairCode(d.dev)
+	box := joinAs(t, d, code, "box", "server", "n-box")["result"].(map[string]any)
+	link := dialNet(t, d)
+	link.ask(`{"jsonrpc":"2.0","id":1,"method":"hello","params":{"client":"` + runner.Client + `","protocol":1,"token":"` + box["token"].(string) + `"}}`)
+	if _, err := d.db.Exec("INSERT INTO node_sessions(agent, node, handle, opened_at) VALUES('bob', 'n-box', '%1', 0)"); err != nil {
+		t.Fatal(err)
+	}
+	response := link.ask(`{"jsonrpc":"2.0","id":2,"method":"node.turn","params":{"agent":"bob","view":{"state":2}}}`)
+	if response["error"] != nil {
+		t.Fatalf("idle report: %v", response)
+	}
+	select {
+	case agents := <-got:
+		if len(agents) != 1 || agents[0] != key {
+			t.Fatalf("idle report rechecked %v", agents)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("idle report did not request supervision")
+	}
+}
+
 // joinRunner is a runner's home joined to master: its node id and the master it reaches.
 func joinRunner(t *testing.T, master *Daemon) (home, node string, m joined.Master) {
 	t.Helper()

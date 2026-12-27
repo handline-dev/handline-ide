@@ -221,3 +221,17 @@ func TestTheAgentsAPauseHeldGoOnWhenItEnds(t *testing.T) {
 		t.Fatalf("the until handed on %v", a)
 	}
 }
+
+func TestRunnerLoginRechecksQueuedAgents(t *testing.T) {
+	t.Parallel()
+	d := startStream(t)
+	got := make(chan []string, 1)
+	d.env().ActNow = func(agents ...string) { got <- agents }
+	if _, err := d.db.Exec(`INSERT INTO requests(id, requester, target, kind, state, ts, body, queue_order) VALUES(1, 'a2', 'a3', 'task', 'queued', 1, 'x', 1), (2, 'a3', 'p1', 'say', 'queued', 1, 'x', 2)`); err != nil {
+		t.Fatal(err)
+	}
+	d.nodes.LoginMoved("account")
+	if agents := <-got; !reflect.DeepEqual(agents, []string{"a3"}) {
+		t.Fatalf("login rechecked %v", agents)
+	}
+}

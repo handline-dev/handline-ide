@@ -47,6 +47,8 @@ type Registry struct {
 	// Turns, when set, holds the turn of each agent whose session is on a runner, as that runner's tracker tells it (node.turn); the
 	// turns of a runner's agents are forgotten when its link ends.
 	Turns *turns.Tracker
+	// Idle is told when a runner reports an idle turn.
+	Idle func(agent string)
 	// Transcript, when set, stores the chat transcript rows a runner read from one of its sessions' transcripts (node.transcript).
 	Transcript func(agent string, at int64, rows []transcript.Row)
 	// Tokens, when set, counts the calls runner node read from one of its accounts' transcripts (node.tokens), as usage.Call in JSON.
@@ -837,8 +839,12 @@ func Register(s *rpc.Server, local func() *rpc.Server, r *Registry) {
 		if err := r.onNode(agent, node); err != nil {
 			return nil, err
 		}
+		key := local().AgentCaller(agent).Key
 		if r.Turns != nil { // by the agent's key, as its hooks reach this tracker
-			r.Turns.SetView(local().AgentCaller(agent).Key, v)
+			r.Turns.SetView(key, v)
+		}
+		if v.State == turns.Idle && r.Idle != nil {
+			r.Idle(key)
 		}
 		return map[string]any{}, nil
 	}})

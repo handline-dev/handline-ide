@@ -21,15 +21,15 @@ type pauseClock struct {
 // daemon.pause and daemon.resume call it.
 func (d *Daemon) pauseChanged(lifted bool) {
 	if lifted {
-		d.pauseLifted() // first, so the views a client reads on status.changed no longer say paused
+		d.recheckWaitingWork() // first, so the views a client reads on status.changed no longer say paused
 	}
 	d.statusChanged()
 	d.armPause()
 }
 
-// pauseLifted has the agents the pause may have held start or take their work now, not at the next tick: those whose views say it held
+// recheckWaitingWork has the agents a pause may have held start or take their work now, not at the next tick: those whose views say it held
 // them, and those with work not yet told (held since the last view was stored).
-func (d *Daemon) pauseLifted() {
+func (d *Daemon) recheckWaitingWork() {
 	act := d.env().ActNow
 	if act == nil {
 		return
@@ -87,7 +87,7 @@ func (d *Daemon) pauseCame() {
 		d.armPauseLocked()
 		return
 	}
-	d.pauseLifted()
+	d.recheckWaitingWork()
 	d.statusChanged()
 }
 
