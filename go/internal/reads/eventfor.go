@@ -61,13 +61,34 @@ func (e *Env) agentEventFor(person string, ev *stream.Event, name string) *strea
 		return nil
 	}
 	view["last_to_founder"], view["founder_unread"], view["founder_seen"] = nil, 0, 0
+	view["waits_on"] = nil
 	if f, err := e.For(person).viewFields(); err == nil {
 		view["founder_unread"], view["founder_seen"] = f.founderUnread[name], f.founderSeen[name]
 		if m := f.lastToFounder[name]; m != nil {
 			view["last_to_founder"] = maps.Clone(m)
 		}
+		if !working(view) {
+			view["waits_on"] = f.waits[name].wire()
+		}
+		if stored, err := e.storedViews(); err == nil {
+			if st := readerStatus(stored[name], f.later); st != nil {
+				view["status"] = st
+			}
+		}
 	}
 	return withData(ev, view)
+}
+
+// readerStatus starts from the stored status, before the owner's Later filter was applied to the event.
+func readerStatus(raw json.RawMessage, later map[int64]map[string]any) any {
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	dec.UseNumber()
+	var stored map[string]any
+	if dec.Decode(&stored) != nil {
+		return nil
+	}
+	hideLaterStatus(stored, later)
+	return stored["status"]
 }
 
 // decoded is an event's data as a JSON object, its numbers kept as json.Number.
@@ -98,21 +119,40 @@ func (e *Env) OthersFields() (map[string]string, error) {
 	if err != nil {
 		return nil, err
 	}
+	stored, err := e.storedViews()
+	if err != nil {
+		return nil, err
+	}
+	ownerFields, err := e.For("").viewFields()
+	if err != nil {
+		return nil, err
+	}
 	out, me := map[string]string{}, e.person()
 	for _, r := range people {
 		p := actor.Key(actor.Person, r.i("id"))
 		if p == me {
 			continue
 		}
-		f := &viewFields{lastToFounder: map[string]map[string]any{}, founderUnread: map[string]int{}, founderSeen: map[string]int64{}}
-		if err := e.For(p).founderFields(f); err != nil {
+		f, err := e.For(p).viewFields()
+		if err != nil {
 			return nil, err
 		}
 		agents := slices.Concat(slices.Collect(maps.Keys(f.lastToFounder)), slices.Collect(maps.Keys(f.founderUnread)),
-			slices.Collect(maps.Keys(f.founderSeen)))
+			slices.Collect(maps.Keys(f.founderSeen)), slices.Collect(maps.Keys(f.waits)), slices.Collect(maps.Keys(stored)))
 		slices.Sort(agents)
 		for _, a := range slices.Compact(agents) {
-			b, err := json.Marshal([]any{f.lastToFounder[a], f.founderUnread[a], f.founderSeen[a]})
+			waits, err := json.Marshal([]any{f.waits[a].wire(), readerStatus(stored[a], f.later)})
+			if err != nil {
+				return nil, err
+			}
+			ownerWaits, err := json.Marshal([]any{ownerFields.waits[a].wire(), readerStatus(stored[a], ownerFields.later)})
+			if err != nil {
+				return nil, err
+			}
+			if f.lastToFounder[a] == nil && f.founderUnread[a] == 0 && f.founderSeen[a] == 0 && bytes.Equal(waits, ownerWaits) {
+				continue
+			}
+			b, err := json.Marshal([]any{f.lastToFounder[a], f.founderUnread[a], f.founderSeen[a], json.RawMessage(waits)})
 			if err != nil {
 				return nil, err
 			}

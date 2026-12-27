@@ -12,6 +12,7 @@ import (
 	"github.com/handline/handline/go/data/agenthost"
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/team"
+	"github.com/handline/handline/go/internal/status"
 )
 
 // Wall is what holds back a wake that is due: the account that would wake the agent.
@@ -35,6 +36,7 @@ type viewFields struct {
 	// founderSeen is each agent's for_you_seen cursor.
 	founderSeen map[string]int64
 	waits       map[string]*waitsOn
+	later       map[int64]map[string]any
 	// steps is the step count of each open task given by the agent acting on it, as task.get answers its todo.
 	steps map[int64]map[string]any
 }
@@ -77,7 +79,10 @@ func (e *Env) buildViewFields() (*viewFields, error) {
 	if err := e.founderFields(f); err != nil {
 		return nil, err
 	}
-	if f.waits, err = e.agentWaits(open, b); err != nil {
+	if f.later, err = e.putOffTasks(); err != nil {
+		return nil, err
+	}
+	if f.waits, err = e.agentWaits(open, b, f.later); err != nil {
 		return nil, err
 	}
 	if f.steps, err = e.openSteps(open); err != nil {
@@ -208,6 +213,7 @@ func (e *Env) addFields(name string, view map[string]any, x *viewCtx) error {
 	if !working(view) {
 		view["waits_on"] = x.waits[name].wire()
 	}
+	hideLaterStatus(view, x.later)
 	view["steps"] = nil
 	if t, ok := view["task"].(map[string]any); ok {
 		if n, ok := t["id"].(json.Number); ok {
@@ -246,6 +252,35 @@ func (e *Env) addFields(name string, view map[string]any, x *viewCtx) error {
 		}
 	}
 	return nil
+}
+
+// hideLaterStatus also filters the stored task status, which clients use when waits_on is absent.
+func hideLaterStatus(view map[string]any, later map[int64]map[string]any) {
+	st, ok := view["status"].(map[string]any)
+	if !ok || st["reason"] != status.Task {
+		return
+	}
+	tasks, ok := st["tasks"].([]any)
+	if !ok {
+		return
+	}
+	kept := make([]any, 0, len(tasks))
+	for _, task := range tasks {
+		number, ok := task.(json.Number)
+		id, err := number.Int64()
+		if !ok || err != nil || later[id] == nil {
+			kept = append(kept, task)
+		}
+	}
+	if len(kept) == len(tasks) {
+		return
+	}
+	st["tasks"] = kept
+	if len(kept) == 0 {
+		st["state"], st["reason"], st["text"] = status.Idle, status.None, "idle"
+	} else {
+		st["text"] = "waiting on tasks"
+	}
 }
 
 // addWall puts what holds back a wake that is due on a view.

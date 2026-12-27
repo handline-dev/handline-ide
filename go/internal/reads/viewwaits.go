@@ -11,14 +11,12 @@ import (
 // waitsOn is AgentView.waits_on: every task an agent's held tasks all wait on, each once, in the order found.
 type waitsOn struct{ tasks []waitedTask }
 
-// waitedTask is one of them: its state word (lookWord), who acts on it ("" when no one does), the agent's own task it holds up, and its
-// Later while the person has it put off.
+// waitedTask is one of them: its state word, who acts on it, and the agent's own task it holds up.
 type waitedTask struct {
 	id     int64
 	state  string
 	acting string
 	holds  int64
-	later  map[string]any
 }
 
 func (w *waitsOn) wire() any {
@@ -32,9 +30,6 @@ func (w *waitsOn) wire() any {
 			acting = t.acting
 		}
 		task := map[string]any{"task": t.id, "state": t.state, "acting": acting, "for": t.holds}
-		if t.later != nil {
-			task["later"] = t.later
-		}
 		tasks[i] = task
 		founder = founder || t.state == "waiting" || actor.IsPerson(t.acting)
 	}
@@ -45,7 +40,7 @@ func (w *waitsOn) wire() any {
 // agentWaits is waits_on for every agent with a held task, all waiting: its open tasks that are not drafts, its current task, and the
 // tasks it acts on as a turn. A task on another's turn waits on that turn; one it acts on waits on its open blockers, then its open
 // children. A blocker the agent holds itself names no one: it is held too, so what it waits on is counted.
-func (e *Env) agentWaits(open []row, b *board) (map[string]*waitsOn, error) {
+func (e *Env) agentWaits(open []row, b *board, later map[int64]map[string]any) (map[string]*waitsOn, error) {
 	byID := make(map[int64]row, len(open))
 	for _, t := range open {
 		byID[t.i("id")] = t
@@ -77,7 +72,16 @@ func (e *Env) agentWaits(open []row, b *board) (map[string]*waitsOn, error) {
 			out[agent] = w
 		}
 	}
-	return out, e.For("").lookWaited(out, byID, b) // the stream logs a view once, as the owner reads it
+	if err := e.lookWaited(out, byID, b); err != nil {
+		return nil, err
+	}
+	for agent, waits := range out {
+		waits.tasks = slices.DeleteFunc(waits.tasks, func(task waitedTask) bool { return later[task.id] != nil })
+		if len(waits.tasks) == 0 {
+			delete(out, agent)
+		}
+	}
+	return out, nil
 }
 
 // lookWaited sets the state of each waited task.
@@ -103,24 +107,10 @@ func (e *Env) lookWaited(waits map[string]*waitsOn, byID map[int64]row, b *board
 	if f.asked, err = e.askedIn(ids, e.person()); err != nil {
 		return err
 	}
-	asks := false
 	for _, w := range waits {
 		for i := range w.tasks {
 			t := byID[w.tasks[i].id]
 			w.tasks[i].state = lookWord(t, b.state(t), f)
-			asks = asks || w.tasks[i].state == "waiting" || actor.IsPerson(w.tasks[i].acting)
-		}
-	}
-	if !asks {
-		return nil
-	}
-	later, err := e.putOffTasks()
-	if err != nil {
-		return err
-	}
-	for _, w := range waits {
-		for i := range w.tasks {
-			w.tasks[i].later = later[w.tasks[i].id]
 		}
 	}
 	return nil

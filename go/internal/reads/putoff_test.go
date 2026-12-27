@@ -60,28 +60,32 @@ func TestADraftOfAStoryPutOffTakesItsLater(t *testing.T) {
 	run(t, e, "INSERT INTO agent_state(agent, state, updated, current_task) VALUES(?, 'IDLE', 0, 2)", bob)
 	run(t, e, "INSERT INTO task_blocks(task_id, blocks_on, created_at) VALUES(2, 3, 1)")
 	run(t, e, "INSERT INTO task_turns(task_id, pos, agent, ask, pushed_by, since) VALUES(1, 1, 'p1', 'Run them?', 'amy', 1)")
-	later := func(when string) any {
+	waits := func(when string) bool {
 		t.Helper()
-		tasks := viewOfAgent(t, e, bob)["waits_on"].(map[string]any)["tasks"].([]any)
+		w, ok := viewOfAgent(t, e, bob)["waits_on"].(map[string]any)
+		if !ok {
+			return false
+		}
+		tasks := w["tasks"].([]any)
 		if len(tasks) != 1 || fmt.Sprint(tasks[0].(map[string]any)["task"]) != "3" {
 			t.Fatalf("%s: %v", when, tasks)
 		}
-		return tasks[0].(map[string]any)["later"]
+		return true
 	}
-	if got := later("story asks"); got != nil {
+	if got := waits("story asks"); !got {
 		t.Fatalf("its story asks: %v", got)
 	}
 	until := stamp(time.Now().Add(time.Hour).Unix())
 	deferNav(t, e, `{"task:1": {"until": "`+until+`"}}`)
-	if got := fmt.Sprint(later("story put off")); got != "map[until:"+until+"]" {
-		t.Fatalf("its story put off: %s", got)
+	if got := waits("story put off"); got {
+		t.Fatalf("its story put off: %v", got)
 	}
 	// a question on the story put off is no Run put off
 	run(t, e, "DELETE FROM task_turns")
 	run(t, e, "INSERT INTO task_comments(id, task_id, author, body, created_at) VALUES(7, 1, 'amy', '@human what colour?', 30)")
 	run(t, e, "INSERT INTO requests(id, ref, ts, requester, target, body, state, comment_id, edge_ok) VALUES(70, 'aaaaaaaaaaa7', 30, 'amy', 'p1', '@human what colour?', 'queued', 7, 1)")
 	deferNav(t, e, `{"comment:7": {"until": "`+until+`"}}`)
-	if got := later("a question put off"); got != nil {
+	if got := waits("a question put off"); !got {
 		t.Fatalf("a question on its story put off: %v", got)
 	}
 }

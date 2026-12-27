@@ -5,12 +5,63 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/stream"
 	"github.com/handline/handline/go/data/team/teamtest"
 	"github.com/handline/handline/go/protocol/rpc"
 )
+
+func TestAgentWaitsAndEventsUseEachReadersLater(t *testing.T) {
+	t.Parallel()
+	e := testEnv(t)
+	addAgent(t, e, "bob", "")
+	bob := teamtest.Key(t, e.Home, "bob")
+	run(t, e, "INSERT INTO people(id, display_name, role, created_at) VALUES(2, 'Member', 'member', 0)")
+	run(t, e, `INSERT INTO agent_view(agent, view, updated) VALUES(?, json_object('name', ?, 'state', 'idle', 'status', json_object('state', 'waiting', 'reason', 'task', 'text', 'waiting', 'tasks', json_array(2, 3))), 0)`, bob, bob)
+	run(t, e, "INSERT INTO tasks(id, title, owner, opened_by, created_at, queued_by, sent_at) VALUES(1, 'mine', ?, 'p1', 1, 'p1', 1), (2, 'first', 'amy', 'amy', 1, 'amy', 1), (3, 'second', 'amy', 'amy', 1, 'amy', 1)", bob)
+	run(t, e, "INSERT INTO agent_state(agent, state, updated, current_task) VALUES(?, 'IDLE', 0, 1)", bob)
+	run(t, e, "INSERT INTO task_blocks(task_id, blocks_on, created_at) VALUES(1, 2, 1), (1, 3, 1)")
+	run(t, e, "INSERT INTO task_turns(task_id, pos, agent, ask, pushed_by, since) VALUES(2, 1, 'p1', 'look', 'amy', 1), (3, 1, 'p2', 'look', 'amy', 1)")
+	until := stamp(time.Now().Add(time.Hour).Unix())
+	deferNav(t, e, `{"task:2":{"until":"`+until+`"}}`)
+	before, err := e.OthersFields()
+	if err != nil {
+		t.Fatal(err)
+	}
+	run(t, e, `INSERT INTO prefs(person, nav, updated_at) VALUES('p2', ?, 0)`, `{"later":{"task:3":{"until":"`+until+`","at":"`+stamp(time.Now().Unix())+`"}}}`)
+	after, err := e.OthersFields()
+	if err != nil || before[bob] == after[bob] {
+		t.Fatalf("second person's Later did not change event signature: %v", err)
+	}
+	check := func(person, want string) map[string]any {
+		t.Helper()
+		view := viewOfAgent(t, e.For(person), bob)
+		waits := view["waits_on"].(map[string]any)["tasks"].([]any)
+		if len(waits) != 1 || fmt.Sprint(waits[0].(map[string]any)["task"]) != want || fmt.Sprint(view["status"].(map[string]any)["tasks"]) != "["+want+"]" {
+			t.Fatalf("%s waits: %v, status: %v", person, waits, view["status"])
+		}
+		return view
+	}
+	owner := check("p1", "3")
+	check("p2", "2")
+	data, err := json.Marshal(owner)
+	if err != nil {
+		t.Fatal(err)
+	}
+	event := e.EventFor("p2", &stream.Event{Topic: "agents", Type: "agent.changed", Agent: &bob, Data: data})
+	var view map[string]any
+	if event == nil || json.Unmarshal(event.Data, &view) != nil {
+		t.Fatal("no event for second person")
+	}
+	if got := fmt.Sprint(view["status"].(map[string]any)["tasks"]); got != "[2]" {
+		t.Fatalf("event status lost owner's deferred task: %s", got)
+	}
+	if got := fmt.Sprint(view["waits_on"].(map[string]any)["tasks"].([]any)[0].(map[string]any)["task"]); got != "2" {
+		t.Fatalf("event waits lost owner's deferred task: %s", got)
+	}
+}
 
 func TestAgentServerPagesAcrossUpgrade(t *testing.T) {
 	t.Parallel()

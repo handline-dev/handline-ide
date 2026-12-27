@@ -3,9 +3,11 @@ package reads
 import (
 	"fmt"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
+	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/team/teamtest"
 )
 
@@ -108,6 +110,48 @@ func TestAgentViewSaysWhatItsHeldTasksWaitOn(t *testing.T) {
 	}
 }
 
+func TestLaterFiltersWaitsAndTaskStatusWithoutReleasingBlockers(t *testing.T) {
+	t.Parallel()
+	e := testEnv(t)
+	addAgent(t, e, "bob", "")
+	bob := teamtest.Key(t, e.Home, "bob")
+	run(t, e, `INSERT INTO agent_view(agent, view, updated) VALUES(?, json_object('name', ?, 'state', 'idle', 'status', json_object('state', 'waiting', 'reason', 'task', 'text', 'waiting on later and other', 'tasks', json_array(2, 3))), 0)`, bob, bob)
+	run(t, e, "INSERT INTO tasks(id, title, owner, opened_by, created_at, queued_by, sent_at) VALUES(1, 'mine', ?, 'p1', 1, 'p1', 1), (2, 'later', 'amy', 'amy', 1, 'amy', 1), (3, 'other', 'amy', 'amy', 1, 'amy', 1)", bob)
+	run(t, e, "INSERT INTO agent_state(agent, state, updated, current_task) VALUES(?, 'IDLE', 0, 1)", bob)
+	run(t, e, "INSERT INTO task_blocks(task_id, blocks_on, created_at) VALUES(1, 2, 1), (1, 3, 1)")
+	run(t, e, "INSERT INTO task_turns(task_id, pos, agent, ask, pushed_by, since) VALUES(2, 1, 'p1', 'look', 'amy', 1)")
+	until := stamp(time.Now().Add(time.Hour).Unix())
+	deferNav(t, e, `{"task:2": {"until": "`+until+`"}}`)
+	view := viewOfAgent(t, e, bob)
+	if got := fmt.Sprint(view["waits_on"].(map[string]any)["tasks"]); !strings.Contains(got, "task:3") || strings.Contains(got, "task:2") {
+		t.Fatalf("mixed waits: %s", got)
+	}
+	if got := fmt.Sprint(view["status"].(map[string]any)["tasks"]); got != "[3]" {
+		t.Fatalf("mixed status tasks: %s", got)
+	}
+	if got := view["status"].(map[string]any)["text"]; got != "waiting on tasks" {
+		t.Fatalf("mixed status text: %v", got)
+	}
+	if got, err := db.TaskWaitsOn(e.DB, 1); err != nil || !slices.Equal(got, []int64{2, 3}) {
+		t.Fatalf("blocking changed: %v, %v", got, err)
+	}
+	run(t, e, "UPDATE tasks SET done_evidence = 'x' WHERE id = 3")
+	run(t, e, `UPDATE agent_view SET view = json_set(view, '$.status.tasks', json_array(2)) WHERE agent = ?`, bob)
+	view = viewOfAgent(t, e, bob)
+	if view["waits_on"] != nil {
+		t.Fatalf("only Later wait: %v", view["waits_on"])
+	}
+	st := view["status"].(map[string]any)
+	if st["state"] != "idle" || st["reason"] != "none" || fmt.Sprint(st["tasks"]) != "[]" {
+		t.Fatalf("only Later status: %v", st)
+	}
+	deferNav(t, e, `{"task:2": {"until": "`+stamp(time.Now().Add(-time.Minute).Unix())+`"}}`)
+	view = viewOfAgent(t, e, bob)
+	if view["waits_on"] == nil || view["status"].(map[string]any)["reason"] != "task" {
+		t.Fatalf("expired Later did not restore wait: %v", view)
+	}
+}
+
 // waits_on lists every waited task once with the state its row draws, who acts on it and the agent's own task it holds up, and says
 // whether a person must act on any: here a lead's story waits on three drafts and its other task on one queued at the lander.
 func TestAgentViewListsEveryTaskItWaitsOn(t *testing.T) {
@@ -157,8 +201,8 @@ func TestAgentViewListsEveryTaskItWaitsOn(t *testing.T) {
 	check("an ask to the owner on one", onPerson, "62 waiting "+town+" for 19", "63 queued "+town+" for 19", "64 queued "+town+" for 19", "61 blocked "+lander+" for 70")
 }
 
-// A waited task the person put off carries its Later, as For you gives it, until the put-off ends: its time passes or its task closes.
-func TestAWaitedTaskPutOffCarriesItsLater(t *testing.T) {
+// A waited task is omitted while put off and returns when its time or after-task deferral ends.
+func TestAWaitedTaskPutOffIsHidden(t *testing.T) {
 	t.Parallel()
 	e := testEnv(t)
 	addAgent(t, e, "bob", "")
@@ -168,44 +212,48 @@ func TestAWaitedTaskPutOffCarriesItsLater(t *testing.T) {
 	run(t, e, "INSERT INTO agent_state(agent, state, updated, current_task) VALUES(?, 'IDLE', 0, 1)", bob)
 	run(t, e, "INSERT INTO task_turns(task_id, pos, agent, ask, pushed_by, since) VALUES(1, 1, 'p1', 'look', ?, 1)", bob)
 	run(t, e, "INSERT INTO task_blocks(task_id, blocks_on, created_at) VALUES(2, 1, 1)")
-	later := func(when string) any {
+	waits := func(when string) bool {
 		t.Helper()
-		tasks := viewOfAgent(t, e, bob)["waits_on"].(map[string]any)["tasks"].([]any)
+		w, ok := viewOfAgent(t, e, bob)["waits_on"].(map[string]any)
+		if !ok {
+			return false
+		}
+		tasks := w["tasks"].([]any)
 		if len(tasks) != 1 {
 			t.Fatalf("%s: %v", when, tasks)
 		}
-		return tasks[0].(map[string]any)["later"]
+		return true
 	}
-	if got := later("not put off"); got != nil {
+	if got := waits("not put off"); !got {
 		t.Fatalf("not put off: %v", got)
 	}
 	until := stamp(time.Now().Add(time.Hour).Unix())
 	deferNav(t, e, `{"task:1": {"until": "`+until+`"}}`)
-	if got := fmt.Sprint(later("until")); got != "map[until:"+until+"]" {
-		t.Fatalf("put off to a time: %s", got)
+	if got := waits("until"); got {
+		t.Fatalf("put off to a time: %v", got)
 	}
 	deferNav(t, e, `{"task:1": {"until": "`+stamp(time.Now().Add(-time.Minute).Unix())+`"}}`)
-	if got := later("time passed"); got != nil {
+	if got := waits("time passed"); !got {
 		t.Fatalf("its time passed: %v", got)
 	}
 	run(t, e, "INSERT INTO tasks(id, title, owner, opened_by, created_at, queued_by) VALUES(9, 'other', 'amy', 'p1', 1, 'p1')")
 	deferNav(t, e, `{"task:1": {"after_task": 9}}`)
-	if got := fmt.Sprint(later("after task")); got != "map[after_task:9]" {
-		t.Fatalf("put off to a task's end: %s", got)
+	if got := waits("after task"); got {
+		t.Fatalf("put off to a task's end: %v", got)
 	}
 	run(t, e, "UPDATE tasks SET done_evidence = 'x', done_at = 5 WHERE id = 9")
-	if got := later("task done"); got != nil {
+	if got := waits("task done"); !got {
 		t.Fatalf("its task done: %v", got)
 	}
 	// a comment's ask on it too: the task is put off only while both are
 	run(t, e, "INSERT INTO task_comments(id, task_id, author, body, created_at) VALUES(7, 1, ?, '@human is it right?', 30)", bob)
 	run(t, e, "INSERT INTO requests(id, ref, ts, requester, target, body, state, comment_id, edge_ok) VALUES(70, 'aaaaaaaaaaa7', 30, ?, 'p1', '@human is it right?', 'queued', 7, 1)", bob)
 	deferNav(t, e, `{"task:1": {"until": "`+until+`"}}`)
-	if got := later("its comment asks"); got != nil {
+	if got := waits("its comment asks"); !got {
 		t.Fatalf("a comment on it still asks: %v", got)
 	}
 	deferNav(t, e, `{"task:1": {"until": "`+until+`"}, "comment:7": {"after_task": 1}}`)
-	if got := fmt.Sprint(later("both put off")); got != "map[until:"+until+"]" {
-		t.Fatalf("both put off, the task's own says when: %s", got)
+	if got := waits("both put off"); got {
+		t.Fatalf("both put off: %v", got)
 	}
 }
