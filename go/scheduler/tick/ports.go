@@ -92,6 +92,8 @@ type Lifecycle interface {
 	CloseAgent(q db.Q, agent string, st Status) (bool, string)
 	RestartAgent(q db.Q, agent string, st Status, by string, applying []string, cause string, fresh bool) (bool, string)
 	TriggersApply(row *db.AgentState) bool
+	// Relocates is whether the agent's open session runs on a machine its task may not start on.
+	Relocates(agent string) bool
 	// CannotStart is why the agent's machine can start no session of its now, whatever its load; none when it can.
 	CannotStart(agent string) hold.Reason
 }

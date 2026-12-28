@@ -27,6 +27,25 @@ func FreshDue(q db.Q, agent string, row *db.AgentState, largeContext func() bool
 	return row != nil && !closedAt(row) && (freshOwed(q, agent, cacheLive, largeContext) || personOwed(q, agent))
 }
 
+// PlaceDue is whether this agent's idle session ends before its next task, which starts on another machine than the one the session
+// runs on (relocates): its session is open, it has a task waiting and none in progress. A session mid-task is never moved. A level read,
+// held for like FreshDue.
+func PlaceDue(q db.Q, agent string, row *db.AgentState, relocates func(agent string) bool) bool {
+	return row != nil && !closedAt(row) && !inProgress(q, agent) && must(db.EffectiveTaskHead(q, agent)) != nil && relocates(agent)
+}
+
+// PlaceHeld is whether the delivery holds a task told to agent for the new session PlaceDue says it is owed; the same bounds as FreshHeld.
+func PlaceHeld(q db.Q, agent string, applies func(*db.AgentState) bool, relocates func(agent string) bool) (held bool, err error) {
+	err = guard(func() {
+		row := must(db.GetAgentState(q, agent))
+		if row == nil || !applies(row) || row.State == states.Stalled || must(db.CompactDueSince(q, agent)) != 0 {
+			return
+		}
+		held = PlaceDue(q, agent, row, relocates)
+	})
+	return held, err
+}
+
 // FreshOwed is FreshDue for a closed agent's wake: the wake starts the new session rather than resume the one that closed the task.
 // cacheGone is whether the closed session's prompt cache has run out (the wake's own reading).
 func FreshOwed(q db.Q, agent string, cacheGone bool, largeContext func() bool) (owed bool, err error) {

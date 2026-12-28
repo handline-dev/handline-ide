@@ -696,6 +696,9 @@ func (l *tickLifecycle) CannotStart(agent string) hold.Reason {
 	}
 	return l.m.CannotStart(agent)
 }
+func (l *tickLifecycle) Relocates(agent string) bool {
+	return l.m.Relocates != nil && l.m.Relocates(agent)
+}
 func (l *tickLifecycle) TriggersApply(row *db.AgentState) bool {
 	return row != nil && lifecycle.TriggersApply(row)
 }

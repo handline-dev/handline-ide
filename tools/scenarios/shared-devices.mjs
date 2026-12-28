@@ -61,10 +61,6 @@ async function scenario(context, servers) {
     await until('the main computer holds every workspace remote', 120_000, () => boardRead(context, "SELECT COUNT(*) FROM workspaces WHERE origins != '{}'") === '3');
   });
 
-  await step('The agents hold no session yet, so a new task is placed.', async () => {
-    for (const [who, agent] of [[owner, 'a2'], [member, 'a3']]) await who.rpc('session.stop', { agent, mode: 'close', fresh: true, request_id: randomUUID() });
-  });
-
   const tasks = [];
   await step('Ana and Ben each give a task, and both start on the Mini.', async () => {
     for (const [who, agent] of [[owner, 'bench-ana'], [member, 'bench-ben']]) {
@@ -99,7 +95,6 @@ async function scenario(context, servers) {
   });
 
   await step('The not-logged-in wait passes once Ana logs in on the Mini.', async () => {
-    await owner.rpc('session.stop', { agent: 'a1', mode: 'close', fresh: true, request_id: randomUUID() }); // no session under way, so the task is placed
     await mini.fault.logout('ana-fake', { from: owner, master: mini });
     const id = await give(owner, 'bench', 'Ana waiting task');
     await until('the login wait is shown', 60_000, async () => /not logged in/i.test((await owner.rpc('task.get', { task: id })).status?.text ?? ''));

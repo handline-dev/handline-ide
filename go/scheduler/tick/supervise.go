@@ -360,6 +360,7 @@ func (t *Tick) judgeTriggers(a *agentTurn) {
 	in.FreshDue = a.atWall == nil && !trig.Fired && FreshDue(q, agent, a.row, func() bool {
 		return st.TrustedCtxUsed != nil && *st.TrustedCtxUsed >= states.CarryMaxContext
 	})
+	in.PlaceDue = a.atWall == nil && !trig.Fired && PlaceDue(q, agent, a.row, t.Lifecycle.Relocates)
 	trig = chooseTrigger(in)
 	// Asking whether the note's turn is over asks the agent for the note when it was not asked yet: only when nothing else fired.
 	if kind, _, kept := must3(db.NoteWaitKept(q, agent, now)); kept && !trig.Fired {

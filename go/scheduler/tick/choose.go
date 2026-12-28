@@ -12,6 +12,7 @@ type triggerInput struct {
 	EvalMovable bool    // the agent can be moved for Eval.Kind (only asked when Eval fired and the turn ended on the limit)
 	AtWall      *Limit  // the limit the last turn ended on, nil when it did not
 	FreshDue    bool    // its task is done and it starts fresh after each (only asked when nothing else fired)
+	PlaceDue    bool    // its idle session is on a machine its next task may not start on (only asked when nothing else fired)
 	CompactBy   string  // who asked it to compact (session.compact) with nothing handed off since, "" for no one
 	NoteKind    string  // the kind of the handoff whose note is waited for
 	NoteKept    bool    // such a wait is kept
@@ -40,6 +41,9 @@ func chooseTrigger(in triggerInput) Trigger {
 	}
 	if !trig.Fired && in.FreshDue {
 		trig = Trigger{true, FreshKind, "its task is done and it starts a fresh session after each"}
+	}
+	if !trig.Fired && in.PlaceDue {
+		trig = Trigger{true, FreshKind, "its next task starts on another machine"}
 	}
 	if !trig.Fired && in.NoteKept && !in.NoteHeld {
 		trig = Trigger{true, in.NoteKind, "its handoff note is written"}

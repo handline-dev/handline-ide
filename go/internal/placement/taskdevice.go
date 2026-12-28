@@ -122,6 +122,24 @@ func (p *Placer) pick(n need) string {
 	return options[0].node
 }
 
+// Relocates is whether agent's open session, running here or on another machine, is where its task may not start: the task has no
+// machine kept yet and is placed (pick) on one other than the machine its session runs on. A task that names its machine (This device) or
+// has one kept never moves its session, and no machine shared with its assigner leaves it where it runs.
+func (p *Placer) Relocates(agent string) bool {
+	n, err := p.needWith(agent, withoutTerminal)
+	if err != nil || n.task == 0 || !n.placed || n.was != "" || !team.HasTerminal(p.DB, n.agent) {
+		return false
+	}
+	at, err := team.SessionNodeOf(p.DB, n.agent)
+	if err != nil {
+		return false
+	}
+	if at == "" {
+		at = p.Reg.Self
+	}
+	return n.machine != at
+}
+
 // Copies is what placement asks of the workspace copies (wscopy.Copier).
 type Copies interface {
 	// Holds is whether node holds workspace ws: its own machine, or one with a copy.

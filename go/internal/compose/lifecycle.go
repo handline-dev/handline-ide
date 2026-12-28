@@ -216,12 +216,17 @@ func (p *Parts) Lifecycle(cfg Config, lc LifecycleConfig) *Lifecycle {
 		if h, err := roster.HeldOf(agent); err == nil && team.Lands(h.LandBy, agent) {
 			return false, nil
 		}
-		return tick.FreshHeld(q, agent, rid, lifecycle.TriggersApply, func() bool {
+		held, err := tick.FreshHeld(q, agent, rid, lifecycle.TriggersApply, func() bool {
 			tu := tickUsage{p: p, u: uenv, roster: roster}
 			reading, _ := tu.AccountReading(q, agent)
 			st := tu.ReadForAgent(agent, reading.Account)
 			return st.TrustedCtxUsed != nil && *st.TrustedCtxUsed >= states.CarryMaxContext
 		})
+		pl, ok := placerOf(cfg)
+		if held || err != nil || !ok {
+			return held, err
+		}
+		return tick.PlaceHeld(q, agent, lifecycle.TriggersApply, pl.Relocates) // an idle session on a machine the task may not start on
 	}
 	lc.Env.ActNow = p.ActNow
 	lc.Env.Subagents = func(agent string) (int, int64) {
@@ -270,6 +275,7 @@ func (p *Parts) Lifecycle(cfg Config, lc LifecycleConfig) *Lifecycle {
 		// the gate; placement only reads that pass.
 		pl.Passes = gate.Passed
 		m.CannotStart = pl.CannotStart
+		m.Relocates = pl.Relocates
 	}
 	hp.mover = func() *lifecycle.Mover { return p.LC.Mover }
 	m.RefreshView = func(agent string) {

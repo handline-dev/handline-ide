@@ -32,6 +32,7 @@ type world struct {
 	startAlive  bool // a start leaves a session running
 	waiting     bool
 	resumable   bool
+	relocates   bool
 	shouldClose bool
 	hold        bool
 	closeOK     bool
@@ -137,7 +138,10 @@ type wLifecycle struct {
 	w *world
 }
 
-func (l wLifecycle) WaitingFor(db.Q, string) bool                 { return l.w.waiting }
+func (l wLifecycle) WaitingFor(db.Q, string) bool { return l.w.waiting }
+func (w *world) relocatesFn(string) bool          { return w.relocates }
+
+func (l wLifecycle) Relocates(string) bool                        { return l.w.relocates }
 func (l wLifecycle) ResumableWithoutTerminal(*db.AgentState) bool { return l.w.resumable }
 func (l wLifecycle) WakeAgent(_ db.Q, a string) (bool, string) {
 	l.w.call("wake %s", a)

@@ -727,3 +727,29 @@ func TestATaskRunAsAnotherPersonStartsFreshThoughRelated(t *testing.T) {
 		}
 	}
 }
+
+// An idle session whose next task starts on another machine ends with a handoff and the task waits for the new session; one with a task
+// in progress, or whose task may start where it runs, is left be.
+func TestAnIdleSessionThatMustMoveToTheMachineOfItsNextTaskEndsWithAHandoff(t *testing.T) {
+	for _, scenario := range []struct {
+		name               string
+		relocates, working bool
+		want               bool
+	}{{"moves", true, false, true}, {"stays", false, false, false}, {"mid-task", true, true, false}} {
+		tk, w := freshWorld(t)
+		w.relocates = scenario.relocates
+		w.status = Status{}
+		if scenario.working {
+			current(t, tk, "a", taskOf(t, tk, "a", 0, 0), toldIt)
+		} else {
+			queued(t, tk, "a", taskOf(t, tk, "a", 0, 0))
+		}
+		row, _ := db.GetAgentState(tk.Q, "a")
+		if due := PlaceDue(tk.Q, "a", row, w.relocatesFn); due != scenario.want {
+			t.Errorf("%s: due %v", scenario.name, due)
+		}
+		if supervise(tk, "a"); w.did("handoff a task_done") != scenario.want {
+			t.Errorf("%s: calls %v", scenario.name, w.calls)
+		}
+	}
+}

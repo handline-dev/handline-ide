@@ -237,3 +237,35 @@ func TestATaskKeepsItsPlacedMachineWhileItsStartWaitsForTheCopy(t *testing.T) {
 		t.Fatalf("the machine it waits on is kept: %q %v", device, err)
 	}
 }
+
+// An idle session on the master moves to a shared machine its task is placed on; a task given to This device, or one placed where the
+// session already runs, leaves it be.
+func TestAnIdleSessionRelocatesOnlyWhereItsTaskMayStartElsewhere(t *testing.T) {
+	p, hear := sharing(t)
+	hear(true)
+	storetest.Exec(t, p.DB, "UPDATE workspaces SET machine = 'm0'")
+	storetest.Exec(t, p.DB, "UPDATE agent_state SET terminal = 'pane1'")
+	shares := map[string]nodes.Share{"m0": {Mode: config.ShareOff, Person: "p1"}, "r1": {Mode: config.ShareTeam, Person: "p1"}}
+	p.Reg.ShareOf = func(node string) (nodes.Share, error) { return shares[node], nil }
+	p.Copies = fakeCopies{holds: map[string]bool{"m0": true, "r1": true}, copyable: true}
+	if !p.Relocates("bob") {
+		t.Fatal("the task is placed on r1 and the session is on the master")
+	}
+	if got := p.Next("bob"); got != "" {
+		t.Fatalf("a session under way stays where it runs until it ends: %q", got)
+	}
+	storetest.Exec(t, p.DB, "UPDATE agent_state SET node = 'r1'")
+	if p.Relocates("bob") {
+		t.Fatal("the session already runs on r1")
+	}
+	storetest.Exec(t, p.DB, "UPDATE agent_state SET node = NULL")
+	storetest.Exec(t, p.DB, "UPDATE tasks SET device = 'm0'")
+	if p.Relocates("bob") {
+		t.Fatal("This device was picked for the task")
+	}
+	storetest.Exec(t, p.DB, "UPDATE tasks SET device = NULL")
+	storetest.Exec(t, p.DB, "UPDATE agent_state SET terminal = NULL")
+	if p.Relocates("bob") {
+		t.Fatal("a closed session has nothing to end")
+	}
+}
