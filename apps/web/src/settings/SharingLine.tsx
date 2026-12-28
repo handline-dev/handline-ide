@@ -8,10 +8,10 @@ import { Row } from '#src/settings/RegistryRow.tsx';
 import { Select } from '#src/ui/Field.tsx';
 
 type Policy = 'always' | 'busy' | 'never';
-type Lend = 'idle' | 'always' | 'never';
+type Lend = 'off' | 'team' | 'people';
 
 const POLICIES: Record<Policy, string> = { always: 'Always', busy: 'When busy', never: 'Never' };
-const LENDS: Record<Lend, string> = { idle: 'When idle', always: 'Always', never: 'Never' };
+const LENDS: Record<Lend, string> = { off: 'Off', team: 'Whole team', people: 'Named people' };
 
 /** `Share heavy runs from mac · When busy ▾`: an owner picks, a member reads. Nothing while there are no other Macs to lend. */
 export function SharingLine() {
@@ -50,23 +50,23 @@ export function SharingLine() {
 /** A Mac's lend: a select for its own person, else its value and who set it. */
 export function LendRow({ row }: { row: DeviceRow }) {
   const node = row.node!.id;
-  const item = useRead('settings.list', { device: node }).data?.settings.find((s) => s.key === 'lend');
+  const item = useRead('settings.list', { device: node }).data?.settings.find((s) => s.key === 'share');
   const people = useRead('people.list', {}).data?.people ?? [];
   const set = useSetOne(node);
-  const value = (item?.value ?? item?.default ?? 'never') as Lend;
+  const value = (item?.value ?? item?.default ?? 'off') as Lend;
   const by = item?.changed_by ?? row.person;
   const who = people.find((p) => p.key === by)?.display_name.split(' ')[0];
   return (
     <Row
-      label="Lend to the main Mac"
+      label="Share this Mac"
       end={
         row.mine ? (
           <Select
             wrap="w-32"
-            aria-label={`Lend ${row.name}`}
+            aria-label={`Share ${row.name}`}
             value={value}
             disabled={!item}
-            onChange={(e) => set.set('lend', e.target.value as Lend, { device: node })}
+            onChange={(e) => set.set('share', e.target.value as Lend, { device: node })}
           >
             {(Object.keys(LENDS) as Lend[]).map((l) => (
               <option key={l} value={l}>
