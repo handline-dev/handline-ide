@@ -595,6 +595,11 @@ func (m *Manager) RestartAgent(agent string, st SessionStatus, o RestartOpts) (o
 	}
 	restart := &owedRestart{By: o.By, Fresh: o.Fresh, Cause: o.Cause, Applying: o.Applying, ColdByPolicy: o.ColdByPolicy}
 	ending := m.stillEnding(agent) // the close keeps the restart for when that session is gone, whatever the row says
+	if !live && !ending && row.Terminal.String != "" {
+		if why := m.closeDrawnForRestart(agent, st, restart); why != "" {
+			return false, why, nil
+		}
+	}
 	if live || o.Fresh || ending {
 		c := CloseOpts{Force: o.Force, StopSubagents: o.Person, Discard: o.Fresh, restart: restart}
 		if o.Fresh && !ending {
@@ -619,6 +624,30 @@ func (m *Manager) RestartAgent(agent string, st SessionStatus, o RestartOpts) (o
 		how = " as a new conversation"
 	}
 	return true, addr.Ref(agent) + ": restarted" + how, nil
+}
+
+func (m *Manager) closeDrawnForRestart(agent string, st SessionStatus, restart *owedRestart) string {
+	release, mine := m.Typing.TakeTerminal(agent)
+	if !mine {
+		return TypingElsewhere + "; not restarting"
+	}
+	defer release()
+	row := must(db.GetAgentState(m.Q, agent))
+	if row == nil || !isClosed(row) {
+		return "its session changed; not restarting"
+	}
+	if handle := row.Terminal.String; handle != "" && m.Delivery.SessionStillDrawn(handle) {
+		if _, _, onRunner := term.OnRunner(handle); !onRunner {
+			if ok, why := m.endSession(agent, row.ResumeSession.String, st, restart); !ok {
+				return why
+			}
+			return ""
+		}
+		if why := m.closePane(agent, handle); why != "terminal closed" {
+			return why
+		}
+	}
+	return ""
 }
 
 // restartHeld is why a restart leaves the session that runs: the agent's machine could not start the next one. "" when it can.

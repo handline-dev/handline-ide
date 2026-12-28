@@ -45,9 +45,6 @@ type Ports interface {
 	// WakeWalled is whether an account (its 5h or weekly wall, no free slot), the workspace's cap or the agent's offline runner Mac holds back the wake of the agent's waiting work: the wake
 	// comes by itself when the account has room, so it is the reason a message waits, not trouble.
 	WakeWalled(q db.Q, agent string, row *db.AgentState) bool
-	// Refused is whether a step's answer says it was held back before it ran (a session drawn that the process table does not list, typed
-	// over nothing): the step did not happen, so it is not counted.
-	Refused(said string) bool
 	// Interrupt presses Esc on the agent's terminal.
 	Interrupt(agent string) (ok bool, why string)
 	// Push delivers request rid to the agent now, starting or waking it as delivery does.
@@ -261,7 +258,7 @@ func (h *Healer) try(q db.Q, agent string, step int64, t *trouble) {
 	if err != nil {
 		ok, said = false, err.Error()
 	}
-	if !ok && h.held(q, agent, said) {
+	if !ok && h.held(q, agent) {
 		// The step was refused before it ran, so it is not one of the three tries: the ladder goes back to where it was.
 		h.logf("%s: %s; step %d (%s) was held back, not counted: %s", agent, t.what, step, stepNames[step], said)
 		if err := db.SetCursor(q, stepKey(agent), step-1); err != nil {
@@ -276,11 +273,8 @@ func (h *Healer) try(q db.Q, agent string, step int64, t *trouble) {
 	}
 }
 
-// held is whether a step that did not work was held back rather than tried: its answer says so, or the agent's wake is held now.
-func (h *Healer) held(q db.Q, agent, said string) bool {
-	if h.Ports.Refused(said) {
-		return true
-	}
+// held is whether the agent's wake is held now.
+func (h *Healer) held(q db.Q, agent string) bool {
 	row, err := db.GetAgentState(q, agent)
 	return err == nil && row != nil && h.Ports.WakeWalled(q, agent, row)
 }
@@ -288,7 +282,17 @@ func (h *Healer) held(q db.Q, agent, said string) bool {
 // raise is the last rung: nothing is raised as a task. The healer gives up through the stop record, which a start or a turn ends.
 func (h *Healer) raise(q db.Q, agent string, t *trouble) error {
 	h.logf("%s: still stuck after every step (%s); its card is up", agent, t.what)
-	_, _, err := db.Stop(q, agent, db.Cause{Kind: verdict.StuckStuck, What: "stuck after restarts", Why: t.what})
+	why := t.what
+	_, last, found, err := db.LastEvent(q, agent, "heal_step")
+	if err != nil {
+		return err
+	}
+	if succeeded, ok := last["ok"].(bool); found && ok && !succeeded {
+		if said, ok := last["said"].(string); ok && said != "" {
+			why += "; " + said
+		}
+	}
+	_, _, err = db.Stop(q, agent, db.Cause{Kind: verdict.StuckStuck, What: "stuck after restarts", Why: why})
 	return err
 }
 

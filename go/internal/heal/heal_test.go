@@ -41,7 +41,6 @@ func (f *fakePorts) LoadHeld(string) hold.List {
 	return hold.List{{Kind: hold.CPULimit, Cause: f.held}}
 }
 func (f *fakePorts) WakeWalled(db.Q, string, *db.AgentState) bool { return f.walled }
-func (f *fakePorts) Refused(said string) bool                     { return strings.Contains(said, "refused") }
 func (f *fakePorts) Interrupt(agent string) (bool, string) {
 	f.did = append(f.did, "interrupt")
 	return true, ""
@@ -386,9 +385,8 @@ func TestAMessageWaitingOnTheAccountWallIsNotStuck(t *testing.T) {
 	}
 }
 
-// A step the wake refused before it ran (the runner Mac is offline, a session is drawn that cannot be typed over) is no try: however many
-// ticks it is refused for, the ladder stays where it was and the card does not go up.
-func TestAStepRefusedBeforeItRanIsNotCounted(t *testing.T) {
+// A drawn session that prevented a restart does not hold the ladder forever.
+func TestARefusedRestartAdvancesTheLadder(t *testing.T) {
 	q := openDB(t)
 	now := time.Now().Unix()
 	hung(t, q, now)
@@ -396,16 +394,17 @@ func TestAStepRefusedBeforeItRanIsNotCounted(t *testing.T) {
 	h := inline(f)
 	must(t, db.SetCursor(q, stepKey("a"), retryStep)) // the retry is behind it
 	must(t, db.SetCursor(q, atKey("a"), now-StepWaitS))
-	sweepFor(t, h, q, now, 20*StepWaitS)
-	if cardUp(q) {
-		t.Fatal("refused steps put the card up")
-	}
-	if step, _ := db.Cursor(q, stepKey("a")); step != retryStep {
-		t.Fatalf("the ladder moved to step %d on refused steps", step)
-	}
-	f.refuse = false
-	must(t, h.Sweep(q, now+30*StepWaitS))
+	must(t, h.Sweep(q, now))
 	if step, _ := db.Cursor(q, stepKey("a")); step != restartStep {
-		t.Fatalf("once it can run the restart counts, at step %d", step)
+		t.Fatalf("the refused restart must count, at step %d", step)
+	}
+	sweepFor(t, h, q, now+StepWaitS, 2*StepWaitS)
+	if !cardUp(q) {
+		t.Fatal("the refused restarts must reach the card")
+	}
+	row, err := db.GetAgentState(q, "a")
+	must(t, err)
+	if why := row.StopFactsMap()["why"]; !strings.Contains(why, "refused: typed nothing") {
+		t.Fatalf("the card details must say why the restart failed: %q", why)
 	}
 }

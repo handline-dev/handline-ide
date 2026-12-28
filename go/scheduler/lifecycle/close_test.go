@@ -401,6 +401,32 @@ func TestWhatIsOwedAClosedAgentWakesIt(t *testing.T) {
 	}
 }
 
+func TestRestartClosedAgentEndsStillDrawnTerminal(t *testing.T) {
+	m, d, tm := newManager(t)
+	d.drawn, d.waitingMsg, d.tookPrompt = true, "Restarted.", true
+	sp := m.Spawn.(*fakeSpawn)
+	sp.ok = true
+	check(db.SetTerminal(m.Q, "a", "box:%3", "/wt"))
+	check(db.SetClosed(m.Q, "a", "sess-1"))
+	ok, said, err := m.RestartAgent("a", SessionStatus{SessionID: "sess-1"}, RestartOpts{By: "boss"})
+	if err != nil || !ok || !tm.closedPane || len(sp.startedIn) != 1 || len(tm.relaunched) != 0 {
+		t.Fatalf("restart: %v %q %v; closed %v, started %v, typed %v", ok, said, err, tm.closedPane, sp.startedIn, tm.relaunched)
+	}
+}
+
+func TestRestartClosedLocalSessionWaitsWhenItOutlivesTerminal(t *testing.T) {
+	m, d, tm := newManager(t)
+	d.drawn = true
+	run := sessionUp(m, tm)
+	run.survives = true
+	check(db.SetTerminal(m.Q, "a", "t1", "/wt"))
+	check(db.SetClosed(m.Q, "a", "sess-1"))
+	ok, said, err := m.RestartAgent("a", SessionStatus{SessionID: "sess-1"}, RestartOpts{By: "boss"})
+	if err != nil || ok || !strings.Contains(said, "session is still running") || !m.stillEnding("a") {
+		t.Fatalf("restart: %v %q %v", ok, said, err)
+	}
+}
+
 func TestRestartAgentRefusesAWorkingAgentAndRestartsAnIdleOneInANewTerminal(t *testing.T) {
 	m, d, tm := newManager(t)
 	tm.launchOK = true
