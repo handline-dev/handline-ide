@@ -450,8 +450,8 @@ func TestAPhoneWithAHybridKeyGetsTheHybridSeal(t *testing.T) {
 	}
 }
 
-// The hybrid key a phone gave is kept with its push token and goes with it.
-func TestTheHybridKeyIsKeptWithThePushToken(t *testing.T) {
+// The hybrid key a phone gave goes with its push token; a later call without one selects the X25519 seal.
+func TestTheHybridKeyIsReplacedByEachPushTokenCall(t *testing.T) {
 	r := newRig(t)
 	r.phone(t, "a", "")
 	if _, err := r.store.SetPush("a", devices.Push{Platform: APNs, Token: "token-a", SealPub: "key"}); err != nil {
@@ -460,13 +460,13 @@ func TestTheHybridKeyIsKeptWithThePushToken(t *testing.T) {
 	if d, _, _ := r.store.ByTokenHash("hash-a"); d.Push == nil || d.Push.SealPub != "key" {
 		t.Fatalf("device %+v", d.Push)
 	}
-	if _, err := r.store.SetPush("a", devices.Push{Platform: APNs, Token: "token-a"}); err != nil { // an older app gives the token again
+	if _, err := r.store.SetPush("a", devices.Push{Platform: APNs, Token: "token-a"}); err != nil { // the same token again, no key
 		t.Fatal(err)
 	}
-	if d, _, _ := r.store.ByTokenHash("hash-a"); d.Push == nil || d.Push.SealPub != "key" {
-		t.Fatalf("the key was lost to a call without one: %+v", d.Push)
+	if d, _, _ := r.store.ByTokenHash("hash-a"); d.Push == nil || d.Push.SealPub != "" {
+		t.Fatalf("the key outlived a call without one: %+v", d.Push)
 	}
-		if err := r.store.DropPush("a", "token-a"); err != nil {
+	if err := r.store.DropPush("a", "token-a"); err != nil {
 		t.Fatal(err)
 	}
 	if d, _, _ := r.store.ByTokenHash("hash-a"); d.Push != nil {

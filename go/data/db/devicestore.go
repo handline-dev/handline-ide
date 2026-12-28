@@ -328,9 +328,9 @@ func (s DeviceStore) KeepOwn(d devices.Device, keptHash, tokenHash string) (devi
 }
 
 func (s DeviceStore) SetPush(id string, p devices.Push) (bool, error) {
-	// A call that gives the same token with no hybrid key (an older app) leaves the key the device gave before.
-	r, err := s.DB.ExecContext(context.Background(), "UPDATE devices SET push_platform = ?, push_token = ?, push_sandbox = ?, push_seal_pub = CASE WHEN ? = '' AND push_token = ? THEN push_seal_pub ELSE ? END WHERE id = ?",
-		p.Platform, p.Token, p.Sandbox, p.SealPub, p.Token, p.SealPub, id)
+	// Each call replaces the key the one before gave: a call without one selects the X25519 seal.
+	r, err := s.DB.ExecContext(context.Background(), "UPDATE devices SET push_platform = ?, push_token = ?, push_sandbox = ?, push_seal_pub = ? WHERE id = ?",
+		p.Platform, p.Token, p.Sandbox, p.SealPub, id)
 	if err != nil {
 		return false, err
 	}
