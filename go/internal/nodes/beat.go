@@ -621,11 +621,11 @@ func (r *Registry) heartbeat(c *rpc.Conn, p map[string]any) (any, error) {
 		opening[a] = true
 	}
 	r.mu.Unlock()
-	var addr, fp *string
+	var addr, fp, signer *string
 	if b.Door != nil {
-		addr, fp = &b.Door.Addr, &b.Door.FP
+		addr, fp, signer = &b.Door.Addr, &b.Door.FP, &b.Door.Signer
 	}
-	if err := db.KeepNodeBeat(r.DB, node, now.Unix(), addr, fp); err != nil {
+	if err := db.KeepNodeBeat(r.DB, node, now.Unix(), addr, fp, signer); err != nil {
 		return nil, err
 	}
 	for _, a := range b.Accounts {
@@ -859,7 +859,7 @@ func (r *Registry) ownerNode(node string) (bool, error) {
 func Doors(q interface {
 	Query(string, ...any) (*sql.Rows, error)
 }, home string) ([]runner.NodeDoor, error) {
-	rs, err := q.Query(`SELECT n.id, n.door, COALESCE(n.door_fp, ''), n.person FROM nodes n
+	rs, err := q.Query(`SELECT n.id, n.door, COALESCE(n.door_fp, ''), COALESCE(n.door_signer, ''), n.person FROM nodes n
 		WHERE n.person IS NOT NULL AND n.door IS NOT NULL AND n.door != '' ORDER BY n.joined_at, n.id`)
 	if err != nil {
 		return nil, err
@@ -869,7 +869,7 @@ func Doors(q interface {
 	for rs.Next() {
 		var d runner.NodeDoor
 		var person int64
-		if err := rs.Scan(&d.Node, &d.Addr, &d.FP, &person); err != nil {
+		if err := rs.Scan(&d.Node, &d.Addr, &d.FP, &d.Signer, &person); err != nil {
 			return nil, err
 		}
 		if owners.Is(home, actor.Key(actor.Person, person)) {

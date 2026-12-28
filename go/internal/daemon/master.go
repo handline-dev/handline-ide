@@ -16,6 +16,8 @@ import (
 	"github.com/handline/handline/go/agentctl/term"
 	"github.com/handline/handline/go/data/actions"
 	dbpkg "github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/internal/accountsrv"
+	"github.com/handline/handline/go/internal/doorsig"
 	"github.com/handline/handline/go/internal/hlclient"
 	"github.com/handline/handline/go/internal/runner"
 	"github.com/handline/handline/go/kit/joined"
@@ -103,13 +105,13 @@ func (d *Daemon) ensureOwn() error {
 // keepOwnDoor writes the door a pairing names into the master's own node row, when it is open: where the owner's runners find it after a
 // move.
 func (d *Daemon) keepOwnDoor() error {
-	var addr, fingerprint string
+	var addr, fingerprint, signer string
 	if host := d.net.defaultHost(); host != "" {
 		if door, ok := d.net.door(host); ok {
-			addr, fingerprint = door.Addr, door.Fingerprint
+			addr, fingerprint, signer = door.Addr, door.Fingerprint, door.Signer
 		}
 	}
-	return dbpkg.SetNodeDoor(d.db, d.nodes.Self, addr, fingerprint)
+	return dbpkg.SetNodeDoor(d.db, d.nodes.Self, addr, fingerprint, signer)
 }
 
 // OwnDoor is the door this machine would serve as master with cfg, without opening it: the one a pairing names by default, its
@@ -167,6 +169,11 @@ func OwnDoor(cfg Config) (*runner.Door, error) {
 		}
 		sum := sha256.Sum256(c.Certificate[0])
 		door.FP = hex.EncodeToString(sum[:])
+		key, err := accountsrv.DoorSigner(cfg.Home)
+		if err != nil {
+			return nil, fmt.Errorf("door identity key: %w", err)
+		}
+		door.Signer = doorsig.Fingerprint(key.PublicKey())
 	}
 	return door, nil
 }
@@ -246,7 +253,7 @@ func (d *Daemon) outrankedBy(doors []runner.NodeDoor) bool {
 	}
 	asks := make([]hlclient.Door, len(doors))
 	for i, door := range doors {
-		asks[i] = hlclient.Door{Node: door.Node, Addr: door.Addr, FP: door.FP}
+		asks[i] = hlclient.Door{Node: door.Node, Addr: door.Addr, FP: door.FP, Signer: door.Signer}
 	}
 	best, says, found := hlclient.Highest(asks, own.Token, askClient)
 	mine := d.number()
@@ -262,7 +269,7 @@ func (d *Daemon) outrankedBy(doors []runner.NodeDoor) bool {
 		return false
 	}
 	d.cfg.Log("master: %s is the main computer, number %d, above this one's %d: this machine joins it as a runner", best.Node, says.Number, mine)
-	d.becomeRunner(joined.Master{Addr: best.Addr, Fingerprint: best.FP, Token: own.Token, Device: own.Device,
+	d.becomeRunner(joined.Master{Addr: best.Addr, Fingerprint: best.FP, Signer: best.Signer, Token: own.Token, Device: own.Device,
 		At: time.Now().Unix(), Node: best.Node, Number: says.Number})
 	return true
 }
@@ -289,25 +296,28 @@ func (d *Daemon) stopWork() {
 }
 
 // canHandOver is why this master cannot hand over to node now, nil when it can; it answers its own device and node's door.
-func (d *Daemon) canHandOver(node string) (own joined.Own, addr, fp string, err error) {
+func (d *Daemon) canHandOver(node string) (own joined.Own, addr, fp, signer string, err error) {
 	if d.copier == nil || d.nodes.Copy == nil || !d.moves() {
-		return own, "", "", rpc.Refused("this main computer keeps no copy of its board now", "copy", "")
+		return own, "", "", "", rpc.Refused("this main computer keeps no copy of its board now", "copy", "")
 	}
 	if d.nodes.CopyOf(node) == nil {
-		return own, "", "", rpc.Refused("that machine does not hold the board's copy yet", "copy", "")
+		return own, "", "", "", rpc.Refused("that machine does not hold the board's copy yet", "copy", "")
 	}
 	own, ok := joined.OwnOf(d.cfg.Home)
 	if !ok {
-		return own, "", "", rpc.Refused("this main computer has no device of its own to join the next one with", "device", "")
+		return own, "", "", "", rpc.Refused("this main computer has no device of its own to join the next one with", "device", "")
 	}
-	var a, f sql.NullString
-	if err := d.db.QueryRow("SELECT door, door_fp FROM nodes WHERE id = ?", node).Scan(&a, &f); err != nil {
-		return own, "", "", fmt.Errorf("the door of node %s: %w", node, err)
+	var a, f, g sql.NullString
+	if err := d.db.QueryRowContext(context.Background(), "SELECT door, door_fp, door_signer FROM nodes WHERE id = ?", node).Scan(&a, &f, &g); err != nil {
+		return own, "", "", "", fmt.Errorf("the door of node %s: %w", node, err)
 	}
 	if a.String == "" {
-		return own, "", "", rpc.Refused("that machine has no network door to serve as the main computer", "door", "")
+		return own, "", "", "", rpc.Refused("that machine has no network door to serve as the main computer", "door", "")
 	}
-	return own, a.String, f.String, nil
+	if f.String != "" && g.String == "" {
+		return own, "", "", "", rpc.Refused("that machine's Handline is older than the door identity key: update it first", "door", "")
+	}
+	return own, a.String, f.String, g.String, nil
 }
 
 // handover is node.handover: this master holds its writes, stops its work, syncs its last change into the copy and waits until the
@@ -320,7 +330,7 @@ func (d *Daemon) handover(c *rpc.Conn, _ map[string]any) (any, error) {
 	if c.Door == rpc.RelayDoor { // the board's copy is not sent over the relay, so its last changes would never arrive
 		return nil, rpc.Refused("the main computer hands over only on a direct link: the board's copy is not sent over the relay", "relay", "")
 	}
-	own, addr, fp, err := d.canHandOver(node)
+	own, addr, fp, signer, err := d.canHandOver(node)
 	if err != nil {
 		return nil, err
 	}
@@ -356,7 +366,7 @@ func (d *Daemon) handover(c *rpc.Conn, _ map[string]any) (any, error) {
 		d.master.startAgain() // the work stopped does not resume in place
 		return nil, rpc.Refused("the main computer did not hand over: "+err.Error(), "copy", "")
 	}
-	m := joined.Master{Addr: addr, Fingerprint: fp, Token: own.Token, Device: own.Device, At: time.Now().Unix(), Node: node,
+	m := joined.Master{Addr: addr, Fingerprint: fp, Signer: signer, Token: own.Token, Device: own.Device, At: time.Now().Unix(), Node: node,
 		Number: number}
 	c.AfterReply(func() { d.becomeRunner(m) })
 	d.cfg.Log("master: handing over to %s as the main computer, number %d", node, number)

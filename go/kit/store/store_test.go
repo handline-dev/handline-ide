@@ -551,7 +551,10 @@ func TestTheStepThatMakesLendShareKeepsWhatAMachineSet(t *testing.T) {
 	wantText(t, db, "SELECT group_concat(id || ':' || COALESCE(share, '-'), ' ') FROM (SELECT id, share FROM nodes ORDER BY id)", "a:team b:team c:off d:-")
 }
 
-// stepBack takes a board at the latest step back to before it, by undoing the latest step's columns.
+// usageStep is the step that moved the board's usage samples to the person stores; stepBack takes a board back to just before it.
+const usageStep = 257
+
+// stepBack takes a board back to before the usage step, by undoing that step's table and the columns of the steps after it.
 func stepBack(t *testing.T, p string) {
 	t.Helper()
 	db, err := sql.Open("sqlite", "file:"+p)
@@ -563,7 +566,10 @@ func stepBack(t *testing.T, p string) {
 		"windows TEXT, logged_out INTEGER NOT NULL DEFAULT 0, extra TEXT)"); err != nil { // what the newest step dropped
 		t.Fatal(err)
 	}
-	if _, err := db.Exec("DELETE FROM schema_version WHERE version = ?", LatestVersion()); err != nil {
+	if _, err := db.Exec("ALTER TABLE nodes DROP COLUMN door_signer"); err != nil { // what the step after it added
+		t.Fatal(err)
+	}
+	if _, err := db.Exec("DELETE FROM schema_version WHERE version >= ?", usageStep); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -595,7 +601,7 @@ func TestAPendingStepLeavesACopyAtTheOldVersionAndTwoAreKept(t *testing.T) {
 		t.Fatalf("nothing pending, but copies %v", got)
 	}
 	stepBack(t, p)
-	old := LatestVersion() - 1
+	old := usageStep - 1
 	for _, v := range []int{old - 2, old - 1} { // earlier copies: this run makes the third
 		if err := os.WriteFile(p+".v"+strconv.Itoa(v)+".copy", []byte("x"), 0o644); err != nil {
 			t.Fatal(err)

@@ -110,7 +110,7 @@ func (r *Runner) otherDoors() []hlclient.Door {
 	var asks []hlclient.Door
 	for _, d := range r.doors() {
 		if d.Node != r.self() {
-			asks = append(asks, hlclient.Door{Node: d.Node, Addr: d.Addr, FP: d.FP})
+			asks = append(asks, hlclient.Door{Node: d.Node, Addr: d.Addr, FP: d.FP, Signer: d.Signer})
 		}
 	}
 	return asks
@@ -134,11 +134,11 @@ func (r *Runner) masterAnswers(doors []hlclient.Door, over <-chan struct{}) bool
 	if _, err := r.heard(m, says); err != nil {
 		return false
 	}
-	if best.Addr == m.Addr && best.FP == m.Fingerprint {
+	if best.Addr == m.Addr && best.FP == m.Fingerprint && best.Signer == m.Signer {
 		return true
 	}
 	r.cfg.Log("runner: %s is the main computer now, number %d, at %s", best.Node, says.Number, best.Addr)
-	m.Addr, m.Fingerprint, m.Signer, m.Node, m.Number = best.Addr, best.FP, "", best.Node, says.Number // its identity key is not known here yet
+	m.Addr, m.Fingerprint, m.Signer, m.Node, m.Number = best.Addr, best.FP, best.Signer, best.Node, says.Number
 	r.obey(m)
 	return true
 }

@@ -206,7 +206,7 @@ func TestAKilledMasterIsTakenOverAndJoinsAsARunnerWhenItIsBack(t *testing.T) {
 	node1 := joined.NodeIDOf(r1.Home)
 	waitFor(t, "runner1 as main computer number 2", func() bool { return isMaster(r1, node1, 2) })
 	waitFor(t, "runner2 linked to runner1", func() bool { rw := row(r1, joined.NodeIDOf(r2.Home)); return rw != nil && rw["online"] == true })
-	if says, err := hlclient.Ask(r1.Addr, "", phone, "phone", nil); err != nil || says.Number != 2 {
+	if says, err := hlclient.Ask(r1.Addr, "", "", phone, "phone", nil); err != nil || says.Number != 2 {
 		t.Fatalf("the phone's token on the new master: %+v %v", says, err)
 	}
 	if err := c.Master.Restart(); err != nil {
@@ -248,7 +248,7 @@ func pairPhone(t *testing.T, master *cluster.Node) string {
 		t.Fatal(err)
 	}
 	code, _ := got["code"].(string)
-	ws, err := hlclient.DialMaster(master.Addr, "")
+	ws, err := hlclient.DialMaster(master.Addr, "", "")
 	if err != nil {
 		t.Fatal(err)
 	}

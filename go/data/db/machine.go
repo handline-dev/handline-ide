@@ -46,16 +46,16 @@ func SameNodePerson(q Q, a, b string) (bool, error) {
 	return same, err
 }
 
-// SetNodeDoor keeps the door node serves at (its address and its certificate's fingerprint).
-func SetNodeDoor(q Q, node, addr, fp string) error {
-	_, err := q.Exec(`UPDATE nodes SET door = ?, door_fp = ? WHERE id = ?
-		AND (COALESCE(door, '') <> ? OR COALESCE(door_fp, '') <> ?)`, addr, fp, node, addr, fp)
+// SetNodeDoor keeps the door node serves at (its address, its certificate's fingerprint and its identity key's).
+func SetNodeDoor(q Q, node, addr, fp, signer string) error {
+	_, err := q.Exec(`UPDATE nodes SET door = ?, door_fp = ?, door_signer = ? WHERE id = ?
+		AND (COALESCE(door, '') <> ? OR COALESCE(door_fp, '') <> ? OR COALESCE(door_signer, '') <> ?)`, addr, fp, signer, node, addr, fp, signer)
 	return err
 }
 
 // KeepNodeBeat keeps what a heartbeat of node says of its row: seen now, and the door it would serve at as the master, nil for none.
-func KeepNodeBeat(q Q, node string, now int64, addr, fp *string) error {
-	_, err := q.Exec("UPDATE nodes SET last_seen = ?, door = ?, door_fp = ? WHERE id = ?", now, addr, fp, node)
+func KeepNodeBeat(q Q, node string, now int64, addr, fp, signer *string) error {
+	_, err := q.Exec("UPDATE nodes SET last_seen = ?, door = ?, door_fp = ?, door_signer = ? WHERE id = ?", now, addr, fp, signer, node)
 	return err
 }
 

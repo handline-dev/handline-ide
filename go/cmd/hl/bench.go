@@ -41,7 +41,7 @@ func inspectBenchDoor(home string, dial bool) (benchDoorResult, error) {
 	}
 	result := benchDoorResult{Addr: master.Addr, FP: master.Fingerprint}
 	if dial {
-		conn, err := hlclient.DialDoorWithin(10*time.Second, result.Addr, result.FP, "/rpc", nil)
+		conn, err := hlclient.DialDoorSigned(10*time.Second, result.Addr, result.FP, master.Signer, "/rpc", nil)
 		if err != nil {
 			result.Error = err.Error()
 		} else {

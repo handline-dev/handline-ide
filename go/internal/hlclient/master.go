@@ -28,10 +28,10 @@ func MasterIn(hello map[string]any) MasterSays {
 // is let go soon.
 const AskWait = 10 * time.Second
 
-// Ask dials the door at addr (pinned to fp, "" for a plain door), says hello with token as client, and answers who is master there;
+// Ask dials the door at addr (pinned to fp, "" for a plain door, and to the identity key signer names), says hello with token as client, and answers who is master there;
 // then, when set, runs on the open link before it is closed.
-func Ask(addr, fp, token, client string, then func(l *rpc.Link, m MasterSays) error) (MasterSays, error) {
-	ws, err := DialMaster(addr, fp)
+func Ask(addr, fp, signer, token, client string, then func(l *rpc.Link, m MasterSays) error) (MasterSays, error) {
+	ws, err := DialDoorSigned(10*time.Second, addr, fp, signer, "/rpc", nil)
 	if err != nil {
 		return MasterSays{}, err
 	}
@@ -62,7 +62,7 @@ func (m MasterSays) Above(n int64, node string) bool {
 }
 
 // Door is a machine's door to ask: its node id, address and certificate fingerprint.
-type Door struct{ Node, Addr, FP string }
+type Door struct{ Node, Addr, FP, Signer string }
 
 // Highest asks every door at once with token (Ask) and answers the door and word of the highest master among those whose answer names
 // the node the door is for; ok false when none does.
@@ -74,7 +74,7 @@ func Highest(doors []Door, token, client string) (best Door, says MasterSays, ok
 	got := make(chan *answer, len(doors))
 	for _, d := range doors {
 		go func(d Door) {
-			s, err := Ask(d.Addr, d.FP, token, client, nil)
+			s, err := Ask(d.Addr, d.FP, d.Signer, token, client, nil)
 			if err != nil || s.Node != d.Node {
 				got <- nil
 				return

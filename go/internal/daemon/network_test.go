@@ -623,7 +623,7 @@ func TestTheLastRemovedDeviceKeepsItsDoorForAShortWhileToBeToldSo(t *testing.T) 
 // broken later.
 func TestTheDoorAndTheClientNegotiateTheHybridKeyExchange(t *testing.T) {
 	d := startNet(t)
-	ws, err := hlclient.DialDoor(networkAddr(d), networkFingerprint(d), "/rpc", nil)
+	ws, err := hlclient.DialDoor(networkAddr(d), networkFingerprint(d), d.net.signerFingerprint(defaultDoor(d)), "/rpc", nil)
 	if err != nil {
 		t.Fatal(err)
 	}

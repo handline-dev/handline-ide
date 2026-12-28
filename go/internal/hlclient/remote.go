@@ -210,28 +210,29 @@ func hostOnly(addr string) string {
 	return addr
 }
 
-// DialMaster opens the master's /rpc at addr over a websocket, pinned to the certificate fingerprint fp ("" for a plain door).
-func DialMaster(addr, fp string) (*websocket.Conn, error) { return DialDoor(addr, fp, "/rpc", nil) }
+// DialMaster opens the master's /rpc at addr over a websocket, pinned to the certificate fingerprint fp ("" for a plain door) and the
+// identity key signer names (see DialDoorSigned).
+func DialMaster(addr, fp, signer string) (*websocket.Conn, error) {
+	return DialDoor(addr, fp, signer, "/rpc", nil)
+}
 
 // DialDoor opens path (with its query) on the master's door at addr over a websocket with header, pinned as DialMaster is.
-func DialDoor(addr, fp, path string, header http.Header) (*websocket.Conn, error) {
-	return DialDoorWithin(10*time.Second, addr, fp, path, header)
+func DialDoor(addr, fp, signer, path string, header http.Header) (*websocket.Conn, error) {
+	return DialDoorSigned(10*time.Second, addr, fp, signer, path, header)
 }
 
-// DialDoorWithin is DialDoor with wait as its bound, from the TCP connection to the websocket's answer.
-func DialDoorWithin(wait time.Duration, addr, fp, path string, header http.Header) (*websocket.Conn, error) {
-	return DialDoorSigned(wait, addr, fp, "", path, header)
-}
-
-// DialDoorSigned is DialDoorWithin that, with signer, the fingerprint of the ML-DSA-65 key the pairing named, also has the door prove it
+// DialDoorSigned is DialDoor with wait as its bound, from the TCP connection to the websocket's answer, and, with signer, the fingerprint of the ML-DSA-65 key the pairing named, also has the door prove it
 // holds that key on this connection (internal/doorsig) before anything else is sent over it, the header with a token included: a
 // certificate alone is ECDSA, which a quantum computer could forge while the connection is made. An empty signer (a pairing from before
-// the key) pins the certificate alone.
+// the key) is refused, naming the step to take: a door pinned by its certificate alone is a pairing a quantum computer could break.
 func DialDoorSigned(wait time.Duration, addr, fp, signer, path string, header http.Header) (*websocket.Conn, error) {
 	dialer := websocket.Dialer{HandshakeTimeout: wait, NetDialContext: netgate.Dial(false)}
 	scheme := "ws"
 	if signer != "" && fp == "" {
 		return nil, fmt.Errorf("cannot reach the main computer at %s: the pairing names an identity key for a door with no certificate", addr)
+	}
+	if fp != "" && signer == "" {
+		return nil, fmt.Errorf("cannot reach the main computer at %s: this pairing names its certificate alone, which a future quantum computer could forge: pair again", addr)
 	}
 	if fp != "" {
 		scheme = "wss"

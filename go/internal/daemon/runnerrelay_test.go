@@ -123,7 +123,7 @@ func placedOnRelay(t *testing.T, home string, m joined.Master) joined.Master {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ws, err := hlclient.DialMaster(m.Addr, m.Fingerprint)
+	ws, err := hlclient.DialMaster(m.Addr, m.Fingerprint, m.Signer)
 	if err != nil {
 		t.Fatal(err)
 	}

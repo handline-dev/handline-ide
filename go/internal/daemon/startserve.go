@@ -228,7 +228,7 @@ func (d *Daemon) makeMaster(device string) error {
 	if _, err := d.nodes.Runner(node); err != nil {
 		return rpc.Refused("it is not linked to this main computer now", "node", "")
 	}
-	if _, _, _, err := d.canHandOver(node); err != nil { // the runner would only find it out after answering
+	if _, _, _, _, err := d.canHandOver(node); err != nil { // the runner would only find it out after answering
 		return err
 	}
 	row, _, err := actions.Begin(d.db, actions.KindMakeMain, node, "", "taking over", map[string]any{"from": d.nodes.Self}, time.Now().Unix())

@@ -66,10 +66,13 @@ type PushFailure struct {
 	ConnectGitHub string `json:"connect_github,omitempty"`
 }
 
-// Door is an address a master serves (host:port) and its certificate's fingerprint, "" for a plain door.
+// Door is an address a master serves (host:port), its certificate's fingerprint ("" for a plain door) and the fingerprint of the ML-DSA-65
+// key the door signs each connection with ("" for a plain door, or from a machine older than the key), so a runner that moves to this
+// machine as master pins the key as well as the certificate.
 type Door struct {
-	Addr string `json:"addr"`
-	FP   string `json:"fp"`
+	Addr   string `json:"addr"`
+	FP     string `json:"fp"`
+	Signer string `json:"sg,omitempty"`
 }
 
 // NodeDoor is one of the owner's machines and its door, as a heartbeat's answer lists them: where a runner looks for the master.

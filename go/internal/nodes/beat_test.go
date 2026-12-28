@@ -1,6 +1,7 @@
 package nodes
 
 import (
+	"database/sql"
 	"errors"
 	"fmt"
 	"maps"
@@ -701,5 +702,33 @@ func TestElsewhereIsAnErrorWhenTheSessionsCannotBeRead(t *testing.T) {
 	storetest.Exec(t, r.DB, "DROP TABLE node_sessions")
 	if elsewhere, err := r.Elsewhere("bob"); err == nil || elsewhere {
 		t.Fatalf("an unreadable board answered %v (%v)", elsewhere, err)
+	}
+}
+
+// A heartbeat that names the door its machine would serve as master keeps the certificate's fingerprint and the identity key's, so a
+// runner that adopts that machine as master pins both; a heartbeat with no door clears them.
+func TestAHeartbeatKeepsTheDoorsIdentityKeyBesideItsCertificate(t *testing.T) {
+	r := registry(t)
+	link := &rpc.Conn{}
+	r.links["n1"] = link
+	door := func() (addr, fp, signer string) {
+		var a, f, s sql.NullString
+		if err := r.DB.QueryRow("SELECT door, door_fp, door_signer FROM nodes WHERE id = 'n1'").Scan(&a, &f, &s); err != nil {
+			t.Fatal(err)
+		}
+		return a.String, f.String, s.String
+	}
+	if _, err := r.heartbeat(link, map[string]any{"version": "v1", "platform": runner.Platform(),
+		"door": map[string]any{"addr": "10.0.0.2:7443", "fp": "cert", "sg": "key"}}); err != nil {
+		t.Fatal(err)
+	}
+	if a, f, s := door(); a != "10.0.0.2:7443" || f != "cert" || s != "key" {
+		t.Fatalf("kept %q %q %q", a, f, s)
+	}
+	if _, err := r.heartbeat(link, map[string]any{"version": "v1", "platform": runner.Platform()}); err != nil {
+		t.Fatal(err)
+	}
+	if a, f, s := door(); a != "" || f != "" || s != "" {
+		t.Fatalf("kept %q %q %q", a, f, s)
 	}
 }
