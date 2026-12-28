@@ -128,11 +128,11 @@ func twoVendors(t *testing.T, e *Env, now, said int64) {
 	write("c", "status.json", fmt.Sprintf(status, now, "", 80, reset))
 	write("x", "status.json", fmt.Sprintf(status, now, fmt.Sprintf(` "said_at": %d,`, said), 16, reset))
 	claudeStart := now - 3*86400
-	run(t, e, "INSERT INTO usage_samples(account, ts, windows) VALUES('c',?,?)", claudeStart,
+	run(t, e, "INSERT INTO p_7031.usage_samples(account, ts, windows) VALUES('c',?,?)", claudeStart,
 		fmt.Sprintf(`[{"minutes":10080,"used_percent":20,"resets_at":%d,"observed_at":%d}]`, reset, claudeStart))
 	codexStart := now - 43200
 	for ts := now - 86400; ts <= now; ts += 1800 {
-		run(t, e, "INSERT INTO usage_samples(account, ts, windows) VALUES('c',?,?)", ts,
+		run(t, e, "INSERT INTO p_7031.usage_samples(account, ts, windows) VALUES('c',?,?)", ts,
 			fmt.Sprintf(`[{"minutes":10080,"used_percent":%d,"resets_at":%d,"observed_at":%d}]`, 80-60*(now-ts)/86400, reset, ts))
 		if ts < codexStart {
 			continue
@@ -141,7 +141,7 @@ func twoVendors(t *testing.T, e *Env, now, said int64) {
 		if ts >= said {
 			used, given = 16, said
 		}
-		run(t, e, "INSERT INTO usage_samples(account, ts, windows) VALUES('x',?,?)", ts,
+		run(t, e, "INSERT INTO p_7031.usage_samples(account, ts, windows) VALUES('x',?,?)", ts,
 			fmt.Sprintf(`[{"minutes":10080,"used_percent":%d,"resets_at":%d,"observed_at":%d,"said_at":%d}]`, used, reset, ts, given))
 	}
 }

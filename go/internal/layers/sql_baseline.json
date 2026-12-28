@@ -1,7 +1,7 @@
 {
   "accounts/subscriptions/subscriptions.go": {"reads": 1, "writes": 0},
   "accounts/usage/agentuse.go": {"reads": 1, "writes": 0},
-  "accounts/usage/burn.go": {"reads": 1, "writes": 2},
+  "accounts/usage/burn.go": {"reads": 1, "writes": 0},
   "accounts/usage/charge.go": {"reads": 8, "writes": 0},
   "accounts/usage/dollars.go": {"reads": 2, "writes": 0},
   "accounts/usage/load.go": {"reads": 1, "writes": 0},

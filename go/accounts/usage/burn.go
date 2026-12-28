@@ -6,6 +6,7 @@ import (
 
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/kit/sqltext"
+	"github.com/handline/handline/go/kit/store"
 )
 
 // The usage_samples log: one row per account reading, which the account factors (factor.go) and the forecasts are read from.
@@ -148,14 +149,12 @@ func (e *Env) RecordSample(q db.Q, acct string, st *AccountStatus, ts int64, log
 	if st.CollectedAt != nil {
 		collected = *st.CollectedAt
 	}
-	_, err = q.Exec("INSERT INTO usage_samples(account, ts, collected_at, windows, logged_out, extra) VALUES(?,?,?,?,?,?)",
-		acct, ts, collected, string(b), loggedOut, extraJSON(st.Extra))
-	return err
+	return store.WriteUsageSample(q, acct, ts, collected, string(b), loggedOut, extraJSON(st.Extra))
 }
 
 // PruneSamples deletes samples older than the retention window and report how many.
 func (e *Env) PruneSamples(q db.Q) (int64, error) {
-	return exec(q, "DELETE FROM usage_samples WHERE ts < ?", int64(e.now())-UsageSampleRetentionDays*86400)
+	return store.PruneUsageSamples(q, int64(e.now())-UsageSampleRetentionDays*86400)
 }
 
 func exec(q db.Q, query sqltext.SQL, args ...any) (int64, error) {

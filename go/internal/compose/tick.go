@@ -2,6 +2,7 @@ package compose
 
 import (
 	"context"
+	"database/sql"
 	"fmt"
 	"os"
 	"sync"
@@ -19,6 +20,7 @@ import (
 	"github.com/handline/handline/go/kit/addr"
 	"github.com/handline/handline/go/kit/hold"
 	"github.com/handline/handline/go/kit/paths"
+	"github.com/handline/handline/go/kit/store"
 	"github.com/handline/handline/go/protocol/sessiontoken"
 	"github.com/handline/handline/go/scheduler/dangling"
 	"github.com/handline/handline/go/scheduler/lifecycle"
@@ -157,7 +159,7 @@ func (p *Parts) Tick(cfg Config, tc TickConfig) *Tick {
 			PollUsage:       pollUsage,
 			RelinkAccounts:  func() (map[string][]string, error) { return team.RelinkAll(home, logLine), nil },
 		},
-		Observe: tickObserve{u: uenv, home: home, now: nowOf(cfg.Now), out: newLoginMemo(home)},
+		Observe: tickObserve{u: uenv, board: p.db, home: home, now: nowOf(cfg.Now), out: newLoginMemo(home)},
 	}
 	if cfg.Machine != nil {
 		t.Load = func() float64 {
@@ -765,8 +767,9 @@ func (t tickReconciler) StallAgent(_ db.Q, agent string, actions *[]string, err 
 
 // tickObserve is tick.Observe over the usage package.
 type tickObserve struct {
-	u    *usage.Env
-	home string
+	u     *usage.Env
+	board *sql.DB // the board, whose connections hold the people's stores
+	home  string
 	now  func() time.Time
 	out  *loginMemo
 }
@@ -806,6 +809,9 @@ func (m *loginMemo) loggedOut(acct string, now int64) bool {
 func (o tickObserve) ReadAccount(acct string) tick.Status { return statusOf(o.u.Read(acct)) }
 func (o tickObserve) RecordUsageSample(q db.Q, acct string, _ tick.Status) error {
 	now := o.now().Unix()
+	if err := store.AttachOwnerOf(o.board, o.home, acct); err != nil { // an account added since the start: its owner's store is made here
+		return err
+	}
 	return o.u.RecordSample(q, acct, o.u.Read(acct), now, o.out.loggedOut(acct, now))
 }
 func (o tickObserve) PruneUsageSamples(q db.Q) error {

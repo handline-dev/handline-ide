@@ -559,12 +559,9 @@ func stepBack(t *testing.T, p string) {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	for _, undo := range []sqltext.SQL{ // what the newest step added
-		"ALTER TABLE devices DROP COLUMN push_seal_pub",
-	} {
-		if _, err := db.Exec(string(undo)); err != nil {
-			t.Fatal(err)
-		}
+	if _, err := db.Exec("CREATE TABLE usage_samples (id INTEGER PRIMARY KEY, account TEXT NOT NULL, ts INTEGER NOT NULL, collected_at INTEGER, " +
+		"windows TEXT, logged_out INTEGER NOT NULL DEFAULT 0, extra TEXT)"); err != nil { // what the newest step dropped
+		t.Fatal(err)
 	}
 	if _, err := db.Exec("DELETE FROM schema_version WHERE version = ?", LatestVersion()); err != nil {
 		t.Fatal(err)

@@ -158,6 +158,10 @@ func openBoard(cfg Config) (*sql.DB, *store.Serving, error) {
 		db.Close()
 		return nil, serving, err
 	}
+	if err := store.AttachOwners(db, cfg.Home); err != nil {
+		db.Close()
+		return nil, serving, err
+	}
 	if err := applyPromotion(db, cfg.Home, joined.NodeIDOf(cfg.Home), time.Now()); err != nil {
 		db.Close()
 		return nil, serving, fmt.Errorf("take over as the main computer: %w", err)

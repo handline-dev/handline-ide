@@ -23,6 +23,9 @@ var (
 // Owner is the display name of the owner every test database has, p1.
 const Owner = "Owner"
 
+// ownerKey is the owner's person key.
+const ownerKey = "p1"
+
 // migrated is a new database as the daemon's first start leaves it: schema at the latest version and the owner, p1, made; WAL
 // checkpointed away by the close.
 func migrated() ([]byte, error) {
@@ -149,4 +152,15 @@ func ForgetShared(path string) {
 		d.Close()
 	}
 	store.Lend(path, nil)
+}
+
+// Usage attaches a store of a person to d (in the test's temp dir) and returns its usage_samples table, the name a test writes a
+// sample to: the board's own usage_samples is a read-only view over the attached stores. The person is the owner, p1; the same call
+// again gives the same table.
+func Usage(t testing.TB, d *sql.DB) sqltext.SQL {
+	t.Helper()
+	if err := store.AttachPerson(d, ownerKey, filepath.Join(t.TempDir(), "store.sqlite")); err != nil {
+		t.Fatal(err)
+	}
+	return sqltext.Ident(store.PersonSchema(ownerKey)) + ".usage_samples"
 }

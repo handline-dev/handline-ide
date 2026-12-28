@@ -5,7 +5,6 @@ package store
 import (
 	"context"
 	"database/sql"
-	"embed"
 	"errors"
 	"fmt"
 	"log"
@@ -21,9 +20,6 @@ import (
 
 	"github.com/handline/handline/go/kit/sqltext"
 )
-
-//go:embed migrations
-var migrationFiles embed.FS
 
 const (
 	migrateWait   = 60 * time.Second
@@ -41,6 +37,12 @@ const (
 	idleFor = time.Minute
 )
 
+// Whether the caller of open holds the board's serve lock.
+const (
+	serving    = true
+	notServing = false
+)
+
 // ErrSchema means the database cannot be used by this code as it stands.
 var ErrSchema = errors.New("schema")
 
@@ -48,62 +50,12 @@ var ErrSchema = errors.New("schema")
 // handline, not to touch the board. An error that is ErrNewer is also ErrSchema.
 var ErrNewer = errors.New("database newer than this code")
 
-type migration struct {
-	version  int
-	name     string
-	additive bool
-	sql      sqltext.SQL
-}
-
-// additiveMark is an additive step's first line: a step that only adds, so code one step behind may still use the database.
-const additiveMark = "-- additive"
-
-// migrations are the steps in migrations/, one NNNN_name.sql file each, by number: the base first, then one number after another
-// (tools/go_schema.py checks the same).
-func migrations() ([]migration, error) {
-	entries, err := migrationFiles.ReadDir("migrations")
-	if err != nil {
-		return nil, err
-	}
-	var out []migration
-	for _, e := range entries { // ReadDir sorts by name, and the zero-padded number leads the name
-		file := e.Name()
-		num, name, ok := strings.Cut(strings.TrimSuffix(file, ".sql"), "_")
-		version, err := strconv.Atoi(num)
-		if !strings.HasSuffix(file, ".sql") || !ok || err != nil || len(num) != 4 || strings.Trim(num, "0123456789") != "" || name == "" {
-			return nil, fmt.Errorf("migrations/%s: a step is named NNNN_name.sql", file)
-		}
-		if want := baseVersion + len(out); version != want {
-			return nil, fmt.Errorf("migrations/%s: step %d is numbered %d", file, want, version)
-		}
-		body, err := sqltext.Embedded(migrationFiles, "migrations/"+file)
-		if err != nil {
-			return nil, err
-		}
-		first, _, _ := strings.Cut(string(body), "\n")
-		out = append(out, migration{version, name, strings.TrimRight(first, "\r") == additiveMark, body})
-	}
-	if len(out) == 0 || out[0].name != baseName {
-		return nil, fmt.Errorf("migrations: the first step is %d_%s", baseVersion, baseName)
-	}
-	return out, nil
-}
-
-// LatestVersion is the schema version this code knows.
-func LatestVersion() int {
-	ms, err := migrations()
-	if err != nil || len(ms) == 0 {
-		return 0
-	}
-	return ms[len(ms)-1].version
-}
-
 // Open opens the database (WAL, synchronous NORMAL, foreign keys, a 10 s busy timeout) and brings it to the latest step under a lock
 // file, so two processes opening a new database at once make it once. A database ahead of this code is used only when every step it
 // does not know only added; the old layout, and a database with tables but no steps, are refused. A database behind this code that a
 // daemon is serving (Serve) is refused, not migrated: the daemon's code would no longer match its board.
 func Open(path string) (*sql.DB, error) {
-	return open(path, false)
+	return open(path, notServing, boardSet)
 }
 
 // Serving is the serve lock a daemon holds on its board while it serves it; the zero value holds nothing.
@@ -127,7 +79,7 @@ func Serve(path string) (*sql.DB, *Serving, error) {
 	if err != nil {
 		return nil, nil, err
 	}
-	db, err := open(path, true)
+	db, err := open(path, serving, boardSet)
 	if err != nil {
 		f.Close()
 		return nil, nil, err
@@ -137,7 +89,7 @@ func Serve(path string) (*sql.DB, *Serving, error) {
 
 // open opens path; serving is whether the caller holds its serve lock. Any other opener takes the serve lock shared, which keeps a
 // daemon from starting to serve the board while it migrates and fails while one serves it: the board is then migrated by no one else.
-func open(path string, serving bool) (*sql.DB, error) {
+func open(path string, serving bool, set schemaSet) (*sql.DB, error) {
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return nil, err
 	}
@@ -156,7 +108,7 @@ func open(path string, serving bool) (*sql.DB, error) {
 	var lock *os.File
 	if _, err := os.Stat(path); errors.Is(err, os.ErrNotExist) {
 		if server != "" {
-			return nil, served(path, 0, LatestVersion(), server)
+			return nil, served(path, 0, set.latest(), server)
 		}
 		if lock, err = takeLock(path + ".migrate-lock"); err != nil {
 			return nil, err
@@ -171,9 +123,13 @@ func open(path string, serving bool) (*sql.DB, error) {
 	register(db, g)
 	db.SetMaxIdleConns(maxIdle)
 	db.SetConnMaxIdleTime(idleFor)
-	if err := bringUp(db, path, lock != nil, server); err != nil {
+	if err := bringUp(db, path, lock != nil, server, set); err != nil {
 		db.Close()
 		return nil, err
+	}
+	if set == boardSet { // the board has no usage of its own now: the stores attached from here on stand in for it
+		g.persons.active.Store(true)
+		g.gen.Add(1)
 	}
 	return db, nil
 }
@@ -261,17 +217,9 @@ func newerStepsOnlyAdd(db *sql.DB, latest int) (bool, error) {
 	return n == 0, err
 }
 
-// The base is step 100, not 1, and is not additive: the old layout ran steps 1 to 51, so an old binary finds the new base newer than it
-// knows and refuses it rather than running its own steps on top. A database with any step below the base is the old layout, which this
-// code never reads.
-const (
-	baseVersion = 100
-	baseName    = "base"
-)
-
-func refuseOldLayout(db *sql.DB, path string) error {
+func refuseOldLayout(db *sql.DB, path string, set schemaSet) error {
 	var n int
-	err := db.QueryRow("SELECT COUNT(*) FROM schema_version WHERE version < ?", baseVersion).Scan(&n)
+	err := db.QueryRowContext(context.Background(), "SELECT COUNT(*) FROM schema_version WHERE version < ?", set.base).Scan(&n)
 	if err != nil && strings.Contains(err.Error(), "no such table") {
 		return nil
 	}
@@ -291,13 +239,13 @@ func served(path string, have, latest int, server string) error {
 
 // bringUp brings db to the latest step; locked is whether the caller holds the migrate lock already, server the pid of the daemon
 // serving the board when that is another process.
-func bringUp(db *sql.DB, path string, locked bool, server string) error {
-	ms, err := migrations()
+func bringUp(db *sql.DB, path string, locked bool, server string, set schemaSet) error {
+	ms, err := set.migrations()
 	if err != nil {
 		return err
 	}
 	latest := ms[len(ms)-1].version
-	if err := refuseOldLayout(db, path); err != nil {
+	if err := refuseOldLayout(db, path, set); err != nil {
 		return err
 	}
 	if have, err := version(db); err != nil {
@@ -350,6 +298,11 @@ func bringUp(db *sql.DB, path string, locked bool, server string) error {
 	for _, m := range ms {
 		if m.version <= have {
 			continue
+		}
+		if m.before != nil {
+			if err := m.before(db, path); err != nil {
+				return fmt.Errorf("migration %d (%s): %w", m.version, m.name, err)
+			}
 		}
 		tx, err := db.Begin()
 		if err != nil {

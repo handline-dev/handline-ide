@@ -9,9 +9,9 @@ import (
 // The held rows are what a read gives, through new rows, a prune and a row written back in time.
 func TestSampleCacheReadsWhatAReadGives(t *testing.T) {
 	t.Parallel()
-	q := openDB(t)
+	q, own := openSamples(t)
 	add := func(acct string, ts int64) {
-		if _, err := q.Exec(`INSERT INTO usage_samples(account, ts, windows) VALUES(?,?,'[{"minutes":10080,"used_percent":5}]')`, acct, ts); err != nil {
+		if _, err := q.Exec(string(own(`INSERT INTO usage_samples(account, ts, windows) VALUES(?,?,'[{"minutes":10080,"used_percent":5}]')`)), acct, ts); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -38,14 +38,14 @@ func TestSampleCacheReadsWhatAReadGives(t *testing.T) {
 	same(100, "a new row")
 	same(150, "a later floor")
 	same(50, "an earlier floor")
-	if _, err := q.Exec("DELETE FROM usage_samples WHERE ts < 150"); err != nil {
+	if _, err := q.Exec(string(own("DELETE FROM usage_samples WHERE ts < 150"))); err != nil {
 		t.Fatal(err)
 	}
 	add("b", 250)
 	same(50, "pruned and a new row")
 	add("a", 180)
 	same(50, "a row written back in time")
-	if _, err := q.Exec("DELETE FROM usage_samples WHERE ts = 200"); err != nil {
+	if _, err := q.Exec(string(own("DELETE FROM usage_samples WHERE ts = 200"))); err != nil {
 		t.Fatal(err)
 	}
 	same(50, "a row deleted inside")
@@ -54,9 +54,9 @@ func TestSampleCacheReadsWhatAReadGives(t *testing.T) {
 // After a prune, and past a row written before the floor, the held rows are kept and only the new rows are read, not all again.
 func TestSampleCacheKeepsItsRowsThroughAPrune(t *testing.T) {
 	t.Parallel()
-	q := openDB(t)
+	q, own := openSamples(t)
 	add := func(ts int64) {
-		if _, err := q.Exec(`INSERT INTO usage_samples(account, ts, windows) VALUES('a',?,'[]')`, ts); err != nil {
+		if _, err := q.Exec(string(own(`INSERT INTO usage_samples(account, ts, windows) VALUES('a',?,'[]')`)), ts); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -68,7 +68,7 @@ func TestSampleCacheKeepsItsRowsThroughAPrune(t *testing.T) {
 	if err != nil || len(before) != 2 {
 		t.Fatalf("%v %v", before, err)
 	}
-	if _, err := q.Exec("DELETE FROM usage_samples WHERE ts < 250"); err != nil {
+	if _, err := q.Exec(string(own("DELETE FROM usage_samples WHERE ts < 250"))); err != nil {
 		t.Fatal(err)
 	}
 	add(120) // before the floor: no row a read from 150 gives
@@ -86,11 +86,11 @@ func TestSampleCacheKeepsItsRowsThroughAPrune(t *testing.T) {
 // does not grow a copy for each row.
 func TestSampleCacheSharesRepeatedWindowsAcrossReads(t *testing.T) {
 	t.Parallel()
-	q := openDB(t)
+	q, own := openSamples(t)
 	var c SampleCache
 	var rows Samples
 	for i, used := range []int{5, 5, 6} {
-		if _, err := q.Exec(`INSERT INTO usage_samples(account, ts, windows) VALUES('a',?,json_array(json_object('minutes',10080,'used_percent',?)))`,
+		if _, err := q.Exec(string(own(`INSERT INTO usage_samples(account, ts, windows) VALUES('a',?,json_array(json_object('minutes',10080,'used_percent',?)))`)),
 			100+i, used); err != nil {
 			t.Fatal(err)
 		}

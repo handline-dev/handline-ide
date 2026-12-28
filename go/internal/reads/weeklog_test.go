@@ -14,7 +14,7 @@ func TestTheWeeksUseIsReadAsSamplesCome(t *testing.T) {
 	reset := now + 86400
 	add := func(ts int64, used int64) {
 		t.Helper()
-		if _, err := q.Exec(`INSERT INTO usage_samples(account, ts, windows) VALUES('a',?,
+		if _, err := q.Exec(`INSERT INTO p_7031.usage_samples(account, ts, windows) VALUES('a',?,
 			json_array(json_object('minutes',10080,'used_percent',?,'resets_at',?)))`, ts, used, reset); err != nil {
 			t.Fatal(err)
 		}

@@ -30,6 +30,7 @@ func testEnv(t *testing.T) *Env {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { db.Close() })
+	storetest.Usage(t, db) // the owner's store, which a test writes samples to as p_7031.usage_samples (the board's usage_samples only reads)
 	// The login check never asks the machine's keychain: an account is logged in when its directory has a .credentials.json.
 	login := func(acct string) (bool, bool) {
 		_, err := os.Stat(filepath.Join(teamtest.AccountDir(t, home, acct), ".credentials.json"))

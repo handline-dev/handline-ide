@@ -7,6 +7,7 @@ import (
 
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/team"
+	"github.com/handline/handline/go/kit/storetest"
 )
 
 func burnEnv(t *testing.T) (*Env, db.Q, *int64) {
@@ -19,7 +20,12 @@ func burnEnv(t *testing.T) (*Env, db.Q, *int64) {
 		}
 		return team.Config{"model": map[string]string{"x": "opus", "y": "opus", "z": "sonnet"}[agent], "effort": "high"}, nil
 	}
-	return e, openDB(t), &now
+	d := storetest.Open(t)
+	storetest.Usage(t, d)
+	for _, acct := range []string{"a", "b"} { // the accounts the samples are written for, owned by the test's person
+		storetest.Exec(t, d, "INSERT INTO accounts(name, owner, created_at) VALUES(?, 'p1', 0)", acct)
+	}
+	return e, d, &now
 }
 
 // liveStatus is a reading of the shortest window taken at `at`, as the poll leaves it.

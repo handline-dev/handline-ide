@@ -76,7 +76,7 @@ func TestAMasterThatTookOverStillGivesTheOldMastersKey(t *testing.T) {
 		t.Fatal(err)
 	}
 	joinedAsRunner(t, r1, c.Master, 1)
-	waitFor(t, "the old main computer's keys from the new one", func() bool { got := keys(c.Master); return len(got) > 0 && got[0] != old })
+	waitFor(t, "the old main computer's keys from the new one", func() bool { got := keys(c.Master); return len(got) == 3 && got[0] != old })
 	registered := 0
 	for _, d := range server.Devices() {
 		if d.EncPub == old {

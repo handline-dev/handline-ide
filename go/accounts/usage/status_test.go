@@ -12,6 +12,7 @@ import (
 
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/team/teamtest"
+	"github.com/handline/handline/go/kit/sqltext"
 	"github.com/handline/handline/go/kit/storetest"
 )
 
@@ -261,6 +262,15 @@ func TestStatusMatchesTheFixtureCases(t *testing.T) {
 }
 
 func openDB(t *testing.T) db.Q { return storetest.Open(t) }
+
+// openSamples is openDB with a person's store attached; own names that store's usage_samples where a statement writes a sample (the
+// board's usage_samples only reads).
+func openSamples(t *testing.T) (db.Q, func(sqltext.SQL) sqltext.SQL) {
+	t.Helper()
+	d := storetest.Open(t)
+	table := storetest.Usage(t, d)
+	return d, func(q sqltext.SQL) sqltext.SQL { return sqltext.ReplaceAll(q, "usage_samples", table) }
+}
 
 // A refusal names no window: it stands for the fuller one open then, until its reset, or for StaleAfterS when none is known.
 func TestARefusedTurnStandsForTheShortestWindowUnlessTheLongestReadNearItsEnd(t *testing.T) {

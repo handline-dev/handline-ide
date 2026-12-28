@@ -26,6 +26,10 @@ const stmtLogMax = 400
 type guard struct {
 	limit atomic.Pointer[func() time.Duration]
 	log   atomic.Pointer[func(stmt string, ran time.Duration)]
+	// persons are the personal stores attached to every connection of the pool (person.go); gen is bumped when they or the board's
+	// layout change, and a connection set up under an older one is let go instead of reused.
+	persons personList
+	gen     atomic.Int64
 }
 
 // guards is each open database's guard, by weak pointer so a closed database is not kept alive by it.
@@ -89,7 +93,12 @@ func (c guardedConnector) Connect(context.Context) (driver.Conn, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &guardedConn{Conn: inner, g: c.g}, nil
+	gen := c.g.gen.Load()
+	if err := c.g.setUp(inner); err != nil {
+		inner.Close()
+		return nil, err
+	}
+	return &guardedConn{Conn: inner, g: c.g, gen: gen}, nil
 }
 
 func (c guardedConnector) Driver() driver.Driver { return c.drv }
@@ -98,7 +107,8 @@ func (c guardedConnector) Driver() driver.Driver { return c.drv }
 // connection has are passed on one by one, since a wrapper hides those it does not name.
 type guardedConn struct {
 	driver.Conn
-	g *guard
+	g   *guard
+	gen int64 // the guard's generation this connection was set up under
 }
 
 func (c *guardedConn) QueryContext(ctx context.Context, query string, args []driver.NamedValue) (driver.Rows, error) {
@@ -154,6 +164,9 @@ func (c *guardedConn) Ping(ctx context.Context) error {
 }
 
 func (c *guardedConn) ResetSession(ctx context.Context) error {
+	if c.gen != c.g.gen.Load() {
+		return driver.ErrBadConn
+	}
 	if r, ok := c.Conn.(driver.SessionResetter); ok {
 		return r.ResetSession(ctx)
 	}
@@ -161,6 +174,9 @@ func (c *guardedConn) ResetSession(ctx context.Context) error {
 }
 
 func (c *guardedConn) IsValid() bool {
+	if c.gen != c.g.gen.Load() {
+		return false
+	}
 	if v, ok := c.Conn.(driver.Validator); ok {
 		return v.IsValid()
 	}
