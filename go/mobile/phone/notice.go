@@ -22,8 +22,8 @@ const pushID = "phone:push"
 
 // SetPushToken keeps the push address iOS gave this phone (hex), sandbox for a development build, and gives it to the master of every
 // joined cluster: the picked one's on its connection, at once when its hello was answered, else after it. sealPub is the phone's X-Wing
-// public key (X25519 with ML-KEM-768, base64url) its notices are sealed for; "" for a phone that cannot make one (before iOS 26), whose
-// notices stay sealed for its X25519 key.
+// public key (X25519 with ML-KEM-768, base64url) its notices are sealed for; "" when the phone could not make or keep one, and
+// its notices stay sealed for its X25519 key.
 func (c *Client) SetPushToken(token string, sandbox bool, sealPub string) {
 	c.mu.Lock()
 	c.push = &pushToken{Token: token, Sandbox: sandbox, SealPub: sealPub}

@@ -24,9 +24,9 @@ struct Sealed: Decodable {
   static let service = "dev.handline.phone"
   private static let info = "handline notice v1 "
 
-  /** The notice in a push's payload, nil when none of the joined clusters' keys opens it (or the iOS is older than HPKE). */
+  /** The notice in a push's payload, nil when none of the joined clusters' keys opens it. */
   static func open(_ payload: [AnyHashable: Any]) -> Sealed? {
-    guard #available(iOS 17.0, *), let text = payload["sealed"] as? String, let raw = base64url(text), raw.count > 32 else { return nil }
+    guard let text = payload["sealed"] as? String, let raw = base64url(text), raw.count > 32 else { return nil }
     for cluster in clusters() {
       guard let token = joinedToken(cluster) else { continue }
       let hash = SHA256.hash(data: Data(token.utf8)).map { String(format: "%02x", $0) }.joined()
@@ -39,9 +39,8 @@ struct Sealed: Decodable {
     return nil
   }
 
-  @available(iOS 17.0, *)
   private static func openHybrid(_ raw: Data, _ info: Data) -> Sealed? {
-    guard #available(iOS 26.0, *), raw.count > SealKey.encapsulatedCount, let key = SealKey.privateKey(make: false),
+    guard raw.count > SealKey.encapsulatedCount, let key = SealKey.privateKey(make: false),
       var r = try? HPKE.Recipient(
         privateKey: key, ciphersuite: SealKey.suite, info: info, encapsulatedKey: raw.prefix(SealKey.encapsulatedCount)),
       let plain = try? r.open(raw.dropFirst(SealKey.encapsulatedCount))
@@ -49,7 +48,6 @@ struct Sealed: Decodable {
     return try? JSONDecoder().decode(Sealed.self, from: plain)
   }
 
-  @available(iOS 17.0, *)
   private static func openOld(_ raw: Data, _ info: Data, _ cluster: String) -> Sealed? {
     guard let key = privateKey(cluster),
       var r = try? HPKE.Recipient(

@@ -4,7 +4,7 @@ Pod::Spec.new do |s|
   s.summary        = 'The Go client of Handline as a framework alone, for the Share extension'
   s.author         = ''
   s.homepage       = 'https://handline.dev'
-  s.platforms      = { :ios => '16.4' }
+  s.platforms      = { :ios => '26.0' }
   s.source         = { git: '' }
   s.static_framework = true
   s.source_files = 'Empty.m'

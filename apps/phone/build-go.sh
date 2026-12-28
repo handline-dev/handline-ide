@@ -8,5 +8,5 @@ export GOBIN="$app/.gobin"
 export PATH="$GOBIN:$PATH"
 cd ../../go
 go install golang.org/x/mobile/cmd/gomobile golang.org/x/mobile/cmd/gobind
-gomobile bind -target=ios,iossimulator -iosversion=16.4 -trimpath -ldflags='-s -w' \
+gomobile bind -target=ios,iossimulator -iosversion=26.0 -trimpath -ldflags='-s -w' \
     -o "$app/modules/handline-link/ios/Phone.xcframework" ./mobile/phone

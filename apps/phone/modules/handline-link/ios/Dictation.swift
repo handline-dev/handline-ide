@@ -1,6 +1,6 @@
 // Push-to-talk speech to text on the device, shared by the iPhone app (HandlineVoiceModule) and the Mac app's voice helper
 // (tools/voice). SpeechTranscriber where the system has it: on the device, no speech permission, no time cap. SFSpeechRecognizer
-// before that: it needs the speech permission, runs on the device when the language allows, and ends a session near a minute,
+// elsewhere: it needs the speech permission, runs on the device when the language allows, and ends a session near a minute,
 // which is told as "limit" with the words kept.
 import AVFoundation
 import Speech
@@ -52,7 +52,7 @@ final class Dictation {
     guard allowed else { return end(session, .denied("microphone")) }
     let locale = Locale(identifier: language)
     do {
-      if #available(macOS 26.0, iOS 26.0, *), let module = await Self.analyzerModule(locale) {
+      if #available(macOS 26.0, *), let module = await Self.analyzerModule(locale) {
         guard current === session else { return }
         try await startAnalyzer(module, session)
       } else {
@@ -107,7 +107,7 @@ final class Dictation {
   /// A speech module that can run here, its model installed, and the way to read its results: SpeechTranscriber where the device
   /// runs it, else DictationTranscriber, both on the device with no speech permission. Nil sends the caller to SFSpeechRecognizer
   /// (the simulator has neither model).
-  @available(macOS 26.0, iOS 26.0, *)
+  @available(macOS 26.0, *)
   private static func analyzerModule(_ locale: Locale) async -> AnalyzerModule? {
     if SpeechTranscriber.isAvailable, let found = await SpeechTranscriber.supportedLocale(equivalentTo: locale) {
       let t = SpeechTranscriber(locale: found, transcriptionOptions: [], reportingOptions: [.volatileResults], attributeOptions: [])
@@ -128,7 +128,7 @@ final class Dictation {
   }
 
   /// The module once its model is installed and it names an audio format; nil when either fails.
-  @available(macOS 26.0, iOS 26.0, *)
+  @available(macOS 26.0, *)
   private static func ready(
     _ module: any SpeechModule, read: @escaping @MainActor (@escaping @MainActor (String, Bool) -> Void) async throws -> Void
   ) async -> AnalyzerModule? {
@@ -143,7 +143,7 @@ final class Dictation {
     return AnalyzerModule(module: module, format: format, read: read)
   }
 
-  @available(macOS 26.0, iOS 26.0, *)
+  @available(macOS 26.0, *)
   private func startAnalyzer(_ m: AnalyzerModule, _ session: Session) async throws {
     let analyzer = SpeechAnalyzer(modules: [m.module])
     let (input, feed) = AsyncStream<AnalyzerInput>.makeStream()
@@ -179,7 +179,7 @@ final class Dictation {
     let request = SFSpeechAudioBufferRecognitionRequest()
     request.shouldReportPartialResults = true
     request.requiresOnDeviceRecognition = recognizer.supportsOnDeviceRecognition
-    if #available(macOS 13.0, iOS 16.0, *) { request.addsPunctuation = true }
+    if #available(macOS 13.0, *) { request.addsPunctuation = true }
     let task = recognizer.recognitionTask(with: request) { [weak self] result, error in
       let text = result?.bestTranscription.formattedString
       let done = result?.isFinal == true || error != nil
@@ -308,14 +308,11 @@ final class Dictation {
 
   static func microphoneAllowed() async -> Bool {
     #if os(iOS)
-      if #available(iOS 17.0, *) {
-        switch AVAudioApplication.shared.recordPermission {
-        case .granted: return true
-        case .denied: return false
-        default: return await AVAudioApplication.requestRecordPermission()
-        }
+      switch AVAudioApplication.shared.recordPermission {
+      case .granted: return true
+      case .denied: return false
+      default: return await AVAudioApplication.requestRecordPermission()
       }
-      return await withCheckedContinuation { c in AVAudioSession.sharedInstance().requestRecordPermission { c.resume(returning: $0) } }
     #else
       switch AVCaptureDevice.authorizationStatus(for: .audio) {
       case .authorized: return true
@@ -335,7 +332,7 @@ final class Dictation {
   }
 }
 
-@available(macOS 26.0, iOS 26.0, *)
+@available(macOS 26.0, *)
 struct AnalyzerModule {
   let module: any SpeechModule
   let format: AVAudioFormat

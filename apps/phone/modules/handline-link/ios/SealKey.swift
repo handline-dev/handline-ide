@@ -4,9 +4,7 @@ import Security
 
 // The phone's key of its own that notices are sealed for: X-Wing (X25519 with ML-KEM-768), so a recording of a notice stays closed if
 // X25519 is broken later. One for the phone, made the first time it is asked for and kept in the Keychain group the notice extension
-// shares, which opens notices with it (Sealed.swift). Only the seed is kept. iOS before 26 has no X-Wing: such a phone gives no key and
-// its notices stay sealed for its X25519 key.
-@available(iOS 26.0, *)
+// shares, which opens notices with it (Sealed.swift). Only the seed is kept.
 enum SealKey {
   private static let account = "phone/seal/xwing"
   /** The HPKE suite the master seals with (hpke.MLKEM768X25519, HKDF-SHA256, ChaCha20-Poly1305). */

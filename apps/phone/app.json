@@ -10,6 +10,7 @@
       "bundleIdentifier": "dev.handline.phone",
       "icon": "./assets/icon.png",
       "supportsTablet": false,
+      "deploymentTarget": "26.0",
       "infoPlist": {
         "NSAppTransportSecurity": { "NSAllowsLocalNetworking": true },
         "ITSAppUsesNonExemptEncryption": false,

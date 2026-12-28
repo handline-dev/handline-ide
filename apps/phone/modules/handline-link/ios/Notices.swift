@@ -62,13 +62,7 @@ final class Notices: NSObject, UNUserNotificationCenterDelegate {
 
   func gotToken(_ token: Data) {
     HandlineLinkModule.client.setPushToken(
-      token.map { String(format: "%02x", $0) }.joined(), sandbox: Self.sandbox, sealPub: Self.sealPublicKey)
-  }
-
-  /** The phone's X-Wing key notices are sealed for; "" before iOS 26, which has none. */
-  private static var sealPublicKey: String {
-    if #available(iOS 26.0, *) { return SealKey.publicKey() ?? "" }
-    return ""
+      token.map { String(format: "%02x", $0) }.joined(), sandbox: Self.sandbox, sealPub: SealKey.publicKey() ?? "")
   }
 
   /** Whether this build's address is of Apple's sandbox: its provisioning profile says aps-environment development. */

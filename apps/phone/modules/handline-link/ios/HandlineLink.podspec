@@ -4,7 +4,7 @@ Pod::Spec.new do |s|
   s.summary        = 'The Go client of Handline: joins clusters and carries messages to the master of the one shown'
   s.author         = ''
   s.homepage       = 'https://handline.dev'
-  s.platforms      = { :ios => '16.4' }
+  s.platforms      = { :ios => '26.0' }
   s.source         = { git: '' }
   s.static_framework = true
   s.dependency 'ExpoModulesCore'
