@@ -1,6 +1,8 @@
 package devices
 
 import (
+	"crypto/hpke"
+	"encoding/base64"
 	"errors"
 	"regexp"
 	"strings"
@@ -240,7 +242,17 @@ func Register(s *rpc.Server, m *Manager, emit Emit) {
 		if m == nil {
 			return nil, off()
 		}
-		found, err := m.SetPush(id, Push{Platform: platform, Token: token, Sandbox: sandbox})
+		sealPub, _ := p["seal_pub"].(string)
+		if sealPub != "" {
+			raw, err := base64.RawURLEncoding.DecodeString(sealPub)
+			if err == nil {
+				_, err = hpke.MLKEM768X25519().NewPublicKey(raw)
+			}
+			if err != nil {
+				return nil, rpc.BadRequestError("seal_pub is the device's X-Wing public key (X25519 with ML-KEM-768), base64url", "seal_pub", rpc.InvalidParams)
+			}
+		}
+		found, err := m.SetPush(id, Push{Platform: platform, Token: token, Sandbox: sandbox, SealPub: sealPub})
 		if err != nil {
 			return nil, err
 		}

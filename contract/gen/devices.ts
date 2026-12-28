@@ -405,6 +405,8 @@ export interface DevicesMethods {
   token: string;
   /** An APNs token of a development build, which goes to Apple's sandbox host. Default false. */
   sandbox?: boolean;
+  /** The device's hybrid post-quantum public key (X-Wing: X25519 with ML-KEM-768, base64url, 1216 bytes) that its notices are sealed for. Without it the notices are sealed for its X25519 key; each call replaces what the one before gave. */
+  seal_pub?: string;
   request_id: RequestId;
 }; result: Accepted };
   "device.notices": { params: {

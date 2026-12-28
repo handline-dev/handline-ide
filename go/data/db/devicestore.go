@@ -164,7 +164,7 @@ func (s DeviceStore) Rejoin(d devices.Device, tokenHash, self string) (devices.D
 const deviceColumns = "d.id, d.name, d.created, d.last_seen, d.push_platform, d.push_token, d.push_sandbox, COALESCE(d.address, ''), " +
 	"COALESCE(d.kind, ''), COALESCE(d.client, ''), d.person, COALESCE(n.id, ''), COALESCE(n.working, 0), " +
 	"COALESCE((SELECT role FROM people WHERE 'p' || people.id = d.person), ''), COALESCE(d.enc_pub, ''), d.token_hash, d.notice_replies, d.notice_level, d.notice_kinds, d.notice_every, d.notice_quiet_days, d.notice_quiet_on, " +
-	"d.notice_quiet_from, d.notice_quiet_to, d.notice_tz, d.notice_told_until"
+	"d.notice_quiet_from, d.notice_quiet_to, d.notice_tz, d.notice_told_until, d.push_seal_pub"
 
 const deviceFrom = " FROM devices d LEFT JOIN nodes n ON n.device = d.id"
 
@@ -172,11 +172,11 @@ func scanDevice(r scanner) (devices.Device, error) {
 	var d devices.Device
 	var seen, sandbox sql.NullInt64
 	var platform, token sql.NullString
-	var kinds, days string
+	var kinds, days, sealPub string
 	n := &d.Notices
 	if err := r.Scan(&d.ID, &d.Name, &d.Created, &seen, &platform, &token, &sandbox, &d.Address, &d.Kind, &d.Client, &d.Person, &d.Node, &d.On, &d.Role,
 		&d.EncPub, &d.TokenHash, &n.Replies, &n.Level, &kinds, &n.Every, &days, &n.QuietHours.On, &n.QuietHours.From, &n.QuietHours.To, &n.TZ,
-		&n.ToldUntil); err != nil {
+		&n.ToldUntil, &sealPub); err != nil {
 		return devices.Device{}, err
 	}
 	n.Kinds = splitList(kinds)
@@ -189,7 +189,7 @@ func scanDevice(r scanner) (devices.Device, error) {
 		d.LastSeen = &seen.Int64
 	}
 	if token.String != "" {
-		d.Push = &devices.Push{Platform: platform.String, Token: token.String, Sandbox: sandbox.Int64 != 0}
+		d.Push = &devices.Push{Platform: platform.String, Token: token.String, Sandbox: sandbox.Int64 != 0, SealPub: sealPub}
 	}
 	return d, nil
 }
@@ -328,7 +328,9 @@ func (s DeviceStore) KeepOwn(d devices.Device, keptHash, tokenHash string) (devi
 }
 
 func (s DeviceStore) SetPush(id string, p devices.Push) (bool, error) {
-	r, err := s.DB.Exec("UPDATE devices SET push_platform = ?, push_token = ?, push_sandbox = ? WHERE id = ?", p.Platform, p.Token, p.Sandbox, id)
+	// A call that gives the same token with no hybrid key (an older app) leaves the key the device gave before.
+	r, err := s.DB.ExecContext(context.Background(), "UPDATE devices SET push_platform = ?, push_token = ?, push_sandbox = ?, push_seal_pub = CASE WHEN ? = '' AND push_token = ? THEN push_seal_pub ELSE ? END WHERE id = ?",
+		p.Platform, p.Token, p.Sandbox, p.SealPub, p.Token, p.SealPub, id)
 	if err != nil {
 		return false, err
 	}
@@ -374,6 +376,6 @@ func (s DeviceStore) SetToldUntil(id string, until int64) error {
 }
 
 func (s DeviceStore) DropPush(id, token string) error {
-	_, err := s.DB.Exec("UPDATE devices SET push_platform = NULL, push_token = NULL, push_sandbox = NULL WHERE id = ? AND push_token = ?", id, token)
+	_, err := s.DB.ExecContext(context.Background(), "UPDATE devices SET push_platform = NULL, push_token = NULL, push_sandbox = NULL, push_seal_pub = '' WHERE id = ? AND push_token = ?", id, token)
 	return err
 }

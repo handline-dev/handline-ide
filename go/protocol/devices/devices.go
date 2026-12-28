@@ -90,7 +90,8 @@ var ErrNameTaken = errors.New("another device has that name")
 type Push struct {
 	Platform string // apns
 	Token    string
-	Sandbox  bool // an APNs token of a development build, sent to the sandbox host
+	Sandbox  bool   // an APNs token of a development build, sent to the sandbox host
+	SealPub  string // its hybrid post-quantum public key (X-Wing, base64url) that its notices are sealed for; "" for the older X25519 seal
 }
 
 // Store keeps the paired devices; a token is only ever given to it as a hash.

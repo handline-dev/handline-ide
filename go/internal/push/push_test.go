@@ -423,3 +423,53 @@ func TestABatchIsToldOnlyOnceItWasPushed(t *testing.T) {
 		t.Fatalf("told %d times", calls)
 	}
 }
+
+// A phone that gave a hybrid key (X-Wing) has its notices sealed for it, and a phone that gave none still has the X25519 seal.
+func TestAPhoneWithAHybridKeyGetsTheHybridSeal(t *testing.T) {
+	kem := hpke.MLKEM768X25519()
+	priv, err := kem.GenerateKey()
+	if err != nil {
+		t.Fatal(err)
+	}
+	d := devices.Device{TokenHash: "hash", EncPub: b64.EncodeToString(make([]byte, 32)),
+		Push: &devices.Push{Platform: APNs, Token: "t", SealPub: b64.EncodeToString(priv.PublicKey().Bytes())}}
+	sealed, err := seal([]byte("hello"), d)
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, _ := b64.DecodeString(sealed)
+	if got, err := hpke.Open(priv, hpke.HKDFSHA256(), hpke.ChaCha20Poly1305(), []byte(sealInfo+"hash"), raw); err != nil || string(got) != "hello" {
+		t.Fatalf("opened %q, %v", got, err)
+	}
+	if _, err := hpke.Open(priv, hpke.HKDFSHA256(), hpke.ChaCha20Poly1305(), []byte(sealInfo+"other"), raw); err == nil {
+		t.Fatal("opened with another token hash")
+	}
+	d.Push.SealPub = "not a key"
+	if _, err := seal([]byte("x"), d); err == nil {
+		t.Fatal("sealed for a bad hybrid key")
+	}
+}
+
+// The hybrid key a phone gave is kept with its push token and goes with it.
+func TestTheHybridKeyIsKeptWithThePushToken(t *testing.T) {
+	r := newRig(t)
+	r.phone(t, "a", "")
+	if _, err := r.store.SetPush("a", devices.Push{Platform: APNs, Token: "token-a", SealPub: "key"}); err != nil {
+		t.Fatal(err)
+	}
+	if d, _, _ := r.store.ByTokenHash("hash-a"); d.Push == nil || d.Push.SealPub != "key" {
+		t.Fatalf("device %+v", d.Push)
+	}
+	if _, err := r.store.SetPush("a", devices.Push{Platform: APNs, Token: "token-a"}); err != nil { // an older app gives the token again
+		t.Fatal(err)
+	}
+	if d, _, _ := r.store.ByTokenHash("hash-a"); d.Push == nil || d.Push.SealPub != "key" {
+		t.Fatalf("the key was lost to a call without one: %+v", d.Push)
+	}
+		if err := r.store.DropPush("a", "token-a"); err != nil {
+		t.Fatal(err)
+	}
+	if d, _, _ := r.store.ByTokenHash("hash-a"); d.Push != nil {
+		t.Fatalf("device %+v", d.Push)
+	}
+}

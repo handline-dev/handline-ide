@@ -2195,6 +2195,15 @@
      }
     },
     {
+     "name": "seal_pub",
+     "required": false,
+     "schema": {
+      "type": "string",
+      "maxLength": 2048,
+      "description": "The device's hybrid post-quantum public key (X-Wing: X25519 with ML-KEM-768, base64url, 1216 bytes) that its notices are sealed for. Without it the notices are sealed for its X25519 key; each call replaces what the one before gave."
+     }
+    },
+    {
      "name": "request_id",
      "required": true,
      "schema": {

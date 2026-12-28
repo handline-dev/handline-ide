@@ -560,9 +560,7 @@ func stepBack(t *testing.T, p string) {
 	}
 	defer db.Close()
 	for _, undo := range []sqltext.SQL{ // what the newest step added
-		"DROP TABLE task_refs",
-		"ALTER TABLE tasks DROP COLUMN claim",
-		"ALTER TABLE tasks DROP COLUMN run_as",
+		"ALTER TABLE devices DROP COLUMN push_seal_pub",
 	} {
 		if _, err := db.Exec(string(undo)); err != nil {
 			t.Fatal(err)

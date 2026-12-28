@@ -60,8 +60,31 @@ func collapseID(id string, d devices.Device) string {
 }
 
 // seal is text sealed with HPKE for d's public key, the encapsulated key first. The info holds the hash of the phone's token, which the
-// account server does not know, so it cannot make up a notice the phone would open.
+// account server does not know, so it cannot make up a notice the phone would open. A phone that gave a hybrid key (X-Wing: X25519 with
+// ML-KEM-768) gets the hybrid seal, which stays closed to a recording if X25519 is broken later; one that did not gets the seal for its
+// X25519 key.
 func seal(text []byte, d devices.Device) (string, error) {
+	kem, rawKey := hpke.MLKEM768X25519(), ""
+	if d.Push != nil {
+		rawKey = d.Push.SealPub
+	}
+	if rawKey == "" {
+		return sealOld(text, d)
+	}
+	raw, err := base64.RawURLEncoding.DecodeString(rawKey)
+	if err != nil {
+		return "", fmt.Errorf("its seal key: %w", err)
+	}
+	pub, err := kem.NewPublicKey(raw)
+	if err != nil {
+		return "", fmt.Errorf("its seal key: %w", err)
+	}
+	sealed, err := hpke.Seal(pub, hpke.HKDFSHA256(), hpke.ChaCha20Poly1305(), []byte(sealInfo+d.TokenHash), text)
+	return base64.RawURLEncoding.EncodeToString(sealed), err
+}
+
+// sealOld is the seal for a phone's X25519 key (its relay key), for a phone that has not given a hybrid key yet.
+func sealOld(text []byte, d devices.Device) (string, error) {
 	raw, err := base64.RawURLEncoding.DecodeString(d.EncPub)
 	if err != nil {
 		return "", fmt.Errorf("its public key: %w", err)

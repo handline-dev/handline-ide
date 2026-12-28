@@ -1,6 +1,8 @@
 package devices
 
 import (
+	"crypto/hpke"
+	"encoding/base64"
 	"errors"
 	"reflect"
 	"slices"
@@ -143,5 +145,25 @@ func TestRevokeOfAGoneDeviceIsSettledNotNotFound(t *testing.T) {
 		if !errors.As(err, &e) || e.Data["gate"] != "settled" || e.Data["settled"].(map[string]any)["same"] != true {
 			t.Fatalf("%v", err)
 		}
+	}
+}
+
+// device.push_token keeps the hybrid key a phone gives with its token, and refuses one that is no X-Wing public key.
+func TestPushTokenKeepsAHybridKeyAndRefusesABadOne(t *testing.T) {
+	m, s := controlRig(t)
+	phone := rpc.Caller{Kind: "device", Key: "p1", Person: "p1", Role: "owner", Info: map[string]any{"device": "main"}}
+	priv, err := hpke.MLKEM768X25519().GenerateKey()
+	if err != nil {
+		t.Fatal(err)
+	}
+	good := base64.RawURLEncoding.EncodeToString(priv.PublicKey().Bytes())
+	if _, err := call(s, "device.push_token", phone, map[string]any{"platform": "apns", "token": "t", "seal_pub": good}); err != nil {
+		t.Fatal(err)
+	}
+	if d, _, _ := m.store.ByTokenHash("h_main"); d.Push == nil || d.Push.SealPub != good {
+		t.Fatalf("kept %+v", d.Push)
+	}
+	if _, err := call(s, "device.push_token", phone, map[string]any{"platform": "apns", "token": "t", "seal_pub": "AAAA"}); err == nil {
+		t.Fatal("a bad key was taken")
 	}
 }
