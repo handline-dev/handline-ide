@@ -1045,6 +1045,7 @@ func (e *Env) taskGet(c *rpc.Conn, params map[string]any) (any, error) {
 		return nil, err
 	}
 	task["merged_into"], task["parent_title"] = t.intOrNil("merged_into"), nil
+	task["device"] = t.strOrNil("device")
 	if t.set("parent_task") {
 		if p, err := queryOne(e.DB, "SELECT title FROM tasks WHERE id = ?", t.i("parent_task")); err != nil {
 			return nil, err

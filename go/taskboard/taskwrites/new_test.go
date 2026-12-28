@@ -229,3 +229,25 @@ func TestAPersonsOwnDecisionStaysOpenToThem(t *testing.T) {
 		t.Fatalf("the decision's request open to the founder: %d", n)
 	}
 }
+
+// This device keeps the machine the caller gives the task from on the task; any other task has none until it is placed.
+func TestNewKeepsTheCallersMachineWhenItIsGivenFromThisDevice(t *testing.T) {
+	t.Parallel()
+	db, mk := discardEnv(t)
+	exec(t, db, "INSERT INTO agent_state(agent, state, updated, node) VALUES('manager', 'RUNNING', 1, 'r1')")
+	line := func(id int, extra string) string {
+		return fmt.Sprintf(`{"jsonrpc":"2.0","id":%d,"method":"task.new","params":{"owner":"worker","title":"t%d","body":"b","time_box":"1h",%s"request_id":"d%d"}}`, id, id, extra, id)
+	}
+	r := call(t, mk("manager", &fakeTeller{}), line(1, `"this_device":true,`), line(2, ""), line(3, `"this_device":"yes",`))
+	if r[0]["result"] == nil || r[1]["result"] == nil || r[2]["error"] == nil {
+		t.Fatalf("%v", r)
+	}
+	for q, want := range map[sqltext.SQL]int{
+		"SELECT COUNT(*) FROM tasks WHERE title = 't1' AND device = 'r1'":  1,
+		"SELECT COUNT(*) FROM tasks WHERE title = 't2' AND device IS NULL": 1,
+	} {
+		if got := count(t, db, q); got != want {
+			t.Errorf("%s: %d, want %d", q, got, want)
+		}
+	}
+}

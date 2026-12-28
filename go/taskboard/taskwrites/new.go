@@ -160,6 +160,7 @@ type NewIn struct {
 	ForTemps           bool          // task.new: held for a temp while the owner is busy (Teller.ForTemps); a message's task is asked at once
 	Lines              []string      // its done lines, numbered from 1 in order
 	Covers             []int64       // the lines of its parent it carries
+	Device             string        // the machine (node id) its session starts on; "" lets placement pick a shared one
 }
 
 // newLines are task.new's lines: each a new line's text, numbered in order.
@@ -293,6 +294,11 @@ func OpenTask(tx *sql.Tx, tell Teller, me string, in NewIn) (tid int64, asked *A
 		}
 		if in.Estimate != 0 {
 			if _, err := tx.Exec("UPDATE tasks SET estimate = ? WHERE id = ?", in.Estimate, tid); err != nil {
+				return err
+			}
+		}
+		if in.Device != "" {
+			if err := db.SetTaskDevice(tx, tid, in.Device); err != nil {
 				return err
 			}
 		}

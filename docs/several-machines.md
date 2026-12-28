@@ -194,8 +194,15 @@ workspace's machine (`workspaces.list` `machine`); `node.promote`; the main comp
 
 ## 7. Placement (`go/internal/placement`)
 
-- **One machine:** an agent's session starts on its workspace's machine, nowhere else. A workspace that names none is on
-  the main computer's own. Load is spread by where workspaces live, never per session.
+- **One machine:** a session starts on the machine of the task it is for (`tasks.device`), kept once. A task opened on This
+  device (`task.new` `this_device`) names the machine it was given from; any other is placed when its session is first
+  asked for, on a machine shared with the person who gave it (Share this Mac, `Share.Allows`), one where their account is
+  logged in before one where it is not, then the least busy. It waits on a machine with no login of theirs with the one
+  reason "no login there", which every agent waiting on that machine shares and a login there clears: the start gate reads
+  the machine's reported logins each time, so a login made while the daemon was down releases them. With no machine shared
+  with the assigner, or no task, a session starts on its workspace's machine, and a workspace that names none is on the
+  main computer's own. Heavy runs (`hl use heavy`) still count any machine that does not share with nobody, whoever it
+  is shared with.
 - **When it waits:** while that machine is Off, offline (no link), or lacks what the agent needs (none of its accounts
   logged in there, its vendor's CLI not installed), the start waits and the agent's status names the machine. At or over
   its CPU limit it waits too, but only while an agent on that machine is mid-turn or a start was just picked for it, and a

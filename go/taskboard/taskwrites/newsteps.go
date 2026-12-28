@@ -30,6 +30,8 @@ type newReq struct {
 	blockers                     []int64
 	lines                        []string
 	covers                       []int64
+	thisDevice                   bool   // task.new this_device: its session runs on the machine the caller gives it from
+	device                       string // that machine's node id
 }
 
 func newParams(c *rpc.Conn, p map[string]any, home string, tell Teller) (*newReq, error) {
@@ -42,6 +44,12 @@ func newParams(c *rpc.Conn, p map[string]any, home string, tell Teller) (*newReq
 	}
 	if err := r.readShape(p); err != nil {
 		return nil, err
+	}
+	if r.thisDevice {
+		var err error
+		if r.device, err = callerNode(c, home); err != nil {
+			return nil, err
+		}
 	}
 	if err := r.readLinks(c, p); err != nil {
 		return nil, err
@@ -120,6 +128,9 @@ func (r *newReq) readShape(p map[string]any) error {
 	}
 	if r.draft && (actor.IsPerson(r.owner) || r.owner == db.Gate) {
 		return refusal("only an agent's task can be a draft: a draft waits for someone to queue it")
+	}
+	if r.thisDevice, err = optionalBool(p, "this_device"); err != nil {
+		return err
 	}
 	if v := p["duplicate_ok"]; v != nil {
 		b, isBool := v.(bool)
@@ -259,7 +270,7 @@ func (n *newRun) newIn(req sql.NullInt64) NewIn {
 	}
 	return NewIn{Home: n.home, Owner: n.owner, Title: strings.TrimSpace(textsafe.Oneline(n.title)), Body: n.body, Secs: n.secs, Prio: n.prio, Estimate: n.points,
 		Expects: expects, Parent: n.parent, HasParent: n.hasParent, Blockers: n.blockers, Reporter: n.reporter, UI: n.ui, DuplicateOK: n.duplicateOK,
-		Tags: n.tags, Watch: n.watched, Request: req, Serves: n.serves, Draft: n.draft, ForTemps: true, Lines: n.lines, Covers: n.covers}
+		Tags: n.tags, Watch: n.watched, Request: req, Serves: n.serves, Draft: n.draft, ForTemps: true, Lines: n.lines, Covers: n.covers, Device: n.device}
 }
 
 // sayOnTask writes the agent's say to the founder on the new task: the task and its say are one write, so a refused say opens no task.

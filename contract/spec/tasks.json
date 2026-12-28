@@ -884,6 +884,17 @@
          }
         ]
        },
+       "device": {
+        "oneOf": [
+         {
+          "type": "string",
+          "description": "The node id of the machine the task's session starts on (a shared machine its assigner may use, or the one they gave it from), kept once; null until placed."
+         },
+         {
+          "type": "null"
+         }
+        ]
+       },
        "merged_into": {
         "oneOf": [
          {
@@ -4279,6 +4290,14 @@
      "schema": {
       "type": "integer",
       "description": "The task serves this task's founder request (Task.request). Refused when that task serves none, and with parent; it then gets no default parent."
+     }
+    },
+    {
+     "name": "this_device",
+     "required": false,
+     "schema": {
+      "type": "boolean",
+      "description": "Start the task on the machine the caller gives it from (This device), not on a shared machine. Refused from a caller whose machine runs no work."
      }
     },
     {

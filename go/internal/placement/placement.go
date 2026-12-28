@@ -69,13 +69,19 @@ type need struct {
 	machine   string
 	workspace string
 	cli       string
-	anyLogin  bool // which accounts are logged in there holds nothing (HeldByMachine)
+	anyLogin  bool   // which accounts are logged in there holds nothing (HeldByMachine)
+	task      int64  // the open task its session is for, 0 for none
+	assigner  string // who gave that task, while it has no machine of its own (taskAt)
+	placed    bool   // its machine was picked among the shared ones, and is kept when its session is asked for
 }
 
 // Where is the runner agent's session opens on, "" for this machine (term.Machines.Where), or held: why it opens nowhere now, as its
 // machine cannot take it. The pick holds a slot there until Placed.
 func (p *Placer) Where(agent string) (node string, held hold.Reason) {
 	n, err := p.needOf(agent) // read before the lock: a load read is not quick
+	if err == nil && n.placed {
+		p.keepDevice(n.task, n.machine) // the task's one machine, even while it waits there for a login
+	}
 	passes := p.passes(agent)
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -413,6 +419,27 @@ func (p *Placer) needOf(agent string) (need, error) {
 	}
 	if vendor.String != "" {
 		n.cli = vendor.String
+	}
+	return p.taskMachine(n)
+}
+
+// taskMachine is n with the machine of its task: the one the task keeps, else one shared with its assigner (pick), else the workspace's.
+func (p *Placer) taskMachine(n need) (need, error) {
+	t, err := p.taskOf(n.agent)
+	if err != nil {
+		return n, err
+	}
+	n.task = t.id
+	switch {
+	case t.id == 0:
+	case t.device == "" && team.HasTerminal(p.DB, n.agent): // a session under way stays where it runs
+	case t.device != "":
+		n.machine = t.device
+	default:
+		n.assigner = t.assigner
+		if node := p.pick(n); node != "" {
+			n.machine, n.placed = node, true
+		}
 	}
 	return n, nil
 }

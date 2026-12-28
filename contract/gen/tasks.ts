@@ -192,6 +192,7 @@ export type TaskDetail = Task & {
     reason: string;
     at: Timestamp;
   } | null;
+  device?: string | null;
   merged_into: number | null;
   /** The task's clock; null once it is done or discarded. */
   time: TaskClock | null;
@@ -1080,6 +1081,8 @@ export interface TasksMethods {
   no_parent?: boolean;
   /** The task serves this task's founder request (Task.request). Refused when that task serves none, and with parent; it then gets no default parent. */
   request?: number;
+  /** Start the task on the machine the caller gives it from (This device), not on a shared machine. Refused from a caller whose machine runs no work. */
+  this_device?: boolean;
   /** Open the task even when an open task under the same parent, or the parent itself, has nearly its title (gate duplicate_title). */
   duplicate_ok?: boolean;
   /** Cannot be worked until this task, or each of these tasks, closes. */

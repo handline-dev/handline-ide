@@ -1,0 +1,80 @@
+package placement
+
+import (
+	"testing"
+	"time"
+
+	"github.com/handline/handline/go/data/config"
+	"github.com/handline/handline/go/data/team"
+	"github.com/handline/handline/go/internal/nodes"
+	"github.com/handline/handline/go/internal/runner"
+	"github.com/handline/handline/go/kit/hold"
+	"github.com/handline/handline/go/kit/storetest"
+)
+
+// sharing is rig with ben's task for bob, the master m0 shared with nobody and the runner r1 with the whole team; ben has no login on r1.
+func sharing(t *testing.T) (*Placer, func(loggedIn bool)) {
+	t.Helper()
+	p, _, _ := rig(t)
+	storetest.Exec(t, p.DB, "INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES(1, 'work', 'a1', 'p2', 1)")
+	storetest.Exec(t, p.DB, "INSERT INTO agent_state(agent, state, updated, current_task) VALUES('a1', 'IDLE', 1, 1)")
+	shares := map[string]nodes.Share{"m0": {Mode: config.ShareOff, Person: "p1"}, "r1": {Mode: config.ShareTeam, Person: "p1"}}
+	p.Reg.ShareOf = func(node string) (nodes.Share, error) { return shares[node], nil }
+	loggedIn := false
+	p.Reg.StartsOn = func(string, string) (bool, team.AccountOff) { return loggedIn, team.AccountOff{} }
+	hear := func(in bool) {
+		loggedIn = in
+		b := runner.Beat{Version: "v1", Has: runner.Has{CLIs: []string{"claude"}}, Load: runner.Load{Cores: 4, CPU: new(10.0), RAMFree: 8 * gb, RAMTotal: 16 * gb}}
+		if in {
+			b.Accounts = []runner.BeatAccount{{Name: "k1", Email: "a@x", Dir: "accounts/k1"}}
+		}
+		p.Reg.Hear("r1", b, time.Now())
+	}
+	hear(false)
+	return p, hear
+}
+
+// A new task starts on a machine shared with its assigner, not on the workspace's; the machine is kept on the task once, and where no
+// login of the assigner's is yet the agent waits there with the one reason that the login clears, read from the machine's report.
+func TestATaskStartsOnASharedMachineAndWaitsThereForALogin(t *testing.T) {
+	p, hear := sharing(t)
+	node, why := p.Where("bob")
+	if node != "" || why.Kind != hold.NotLoggedIn || why.Device != "r1" {
+		t.Fatalf("the shop is on m0, shared with nobody: bob goes to %q, held by %+v", node, why)
+	}
+	var device string
+	if err := p.DB.QueryRow("SELECT device FROM tasks WHERE id = 1").Scan(&device); err != nil || device != "r1" {
+		t.Fatalf("the task keeps its machine: %q %v", device, err)
+	}
+	if held := p.Held("bob"); len(held) != 1 || held[0].Kind != hold.NotLoggedIn {
+		t.Fatalf("held: %v", held)
+	}
+	hear(true) // a login there, with no event for the daemon to miss
+	if node, why := p.Where("bob"); node != "r1" || !why.None() {
+		t.Fatalf("after the login: %q %+v", node, why)
+	}
+}
+
+// A task names the machine it was given from (This device) even when nobody shares it, and a machine that is not shared with its
+// assigner is never picked for it.
+func TestAThisDeviceTaskStaysOnItsMachineAndASharedOneIsOnlyForThoseItIsSharedWith(t *testing.T) {
+	p, hear := sharing(t)
+	hear(true)
+	storetest.Exec(t, p.DB, "UPDATE tasks SET device = 'm0'")
+	if got := p.Next("bob"); got != "" {
+		t.Fatalf("a task given from the master starts there: %q", got)
+	}
+	storetest.Exec(t, p.DB, "UPDATE tasks SET device = NULL")
+	p.Reg.ShareOf = func(node string) (nodes.Share, error) {
+		return nodes.Share{Mode: config.SharePeople, With: []string{"p3"}, Person: "p1"}, nil
+	}
+	if got := p.Next("bob"); got != "" {
+		t.Fatalf("no machine is shared with p2: the workspace's machine, %q", got)
+	}
+	p.Reg.ShareOf = func(node string) (nodes.Share, error) {
+		return nodes.Share{Mode: config.SharePeople, With: []string{"p2"}, Person: "p1"}, nil
+	}
+	if got := p.Next("bob"); got != "" && got != "r1" {
+		t.Fatalf("a shared machine: %q", got)
+	}
+}

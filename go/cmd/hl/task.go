@@ -144,7 +144,7 @@ func oneTask(args []string) (int, bool) {
 
 func taskNew(c *hlclient.Client, args []string) (int, bool) {
 	p, ok := parse(args, []string{"--file", "--assign", "--owner", "--parent", "--request", "--blocked-by", "--priority", "--estimate", "--expects", "--timeout", "--tag", "--say", "--line", "--covers"},
-		[]string{"--duplicate-ok", "--no-parent", "--draft"}, map[string]string{"-t": "--timeout"})
+		[]string{"--duplicate-ok", "--no-parent", "--draft", "--this-device"}, map[string]string{"-t": "--timeout"})
 	if !ok {
 		return 0, false
 	}
@@ -269,6 +269,9 @@ func taskNew(c *hlclient.Client, args []string) (int, bool) {
 	}
 	if p.flags["--draft"] {
 		params["draft"] = true
+	}
+	if p.flags["--this-device"] {
+		params["this_device"] = true
 	}
 	if len(blockers) > 0 {
 		params["blocked_by"] = blockedBy(blockers)
