@@ -256,9 +256,9 @@ wakes the app.
 
 ### What is sealed
 
-`sealed` is base64url, no padding, of an HPKE message (RFC 9180, base mode) for the public key the phone gave when it
-paired (`enc_pub`): DHKEM(X25519, HKDF-SHA256), HKDF-SHA256, ChaCha20-Poly1305, no associated data. The first 32 bytes
-are the encapsulated key and the rest is the ciphertext. The info is `handline notice v1 ` (with the space at its end)
+`sealed` is base64url, no padding, of an HPKE message (RFC 9180, base mode) for the hybrid public key the phone gave with its
+push token (`seal_pub`): DHKEM(X-Wing, the X25519 and ML-KEM-768 hybrid), HKDF-SHA256, ChaCha20-Poly1305, no associated data.
+The first 1,120 bytes are the encapsulated key and the rest is the ciphertext. A phone that gave no `seal_pub` is sent nothing. The info is `handline notice v1 ` (with the space at its end)
 followed by the lowercase hex SHA-256 of the phone's token at its main computer. The account server has never seen that
 token, so it cannot make up a notice that opens. The main computer seals only for the key it was given itself, never one from
 `GET /v1/devices`.

@@ -258,13 +258,17 @@ func TestDeviceAskKeepsAMembersRegistrationAndRoutesOnlyToTheirDevices(t *testin
 	}
 }
 
-func pairAskNoticePhones(t *testing.T, daemon *Daemon) (*ecdh.PrivateKey, string) {
+func pairAskNoticePhones(t *testing.T, daemon *Daemon) (hpke.PrivateKey, string) {
 	t.Helper()
 	paired, err := daemon.dev.Devices()
 	if err != nil {
 		t.Fatal(err)
 	}
-	key, err := ecdh.X25519().GenerateKey(rand.Reader)
+	key, err := hpke.MLKEM768X25519().GenerateKey()
+	if err != nil {
+		t.Fatal(err)
+	}
+	relayKey, err := ecdh.X25519().GenerateKey(rand.Reader)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -276,31 +280,23 @@ func pairAskNoticePhones(t *testing.T, daemon *Daemon) (*ecdh.PrivateKey, string
 			token = "token-member"
 			memberHash = device.TokenHash
 		}
-		if err := store.SetEncPub(device.ID, relay.EncodeKey(key.PublicKey().Bytes())); err != nil {
+		if err := store.SetEncPub(device.ID, relay.EncodeKey(relayKey.PublicKey().Bytes())); err != nil {
 			t.Fatal(err)
 		}
-		if ok, err := daemon.dev.SetPush(device.ID, devices.Push{Platform: push.APNs, Token: token}); !ok || err != nil {
+		if ok, err := daemon.dev.SetPush(device.ID, devices.Push{Platform: push.APNs, Token: token, SealPub: base64.RawURLEncoding.EncodeToString(key.PublicKey().Bytes())}); !ok || err != nil {
 			t.Fatal(ok, err)
 		}
 	}
 	return key, memberHash
 }
 
-func openAskNotice(t *testing.T, phoneKey *ecdh.PrivateKey, tokenHash string, notice map[string]any) map[string]any {
+func openAskNotice(t *testing.T, phoneKey hpke.PrivateKey, tokenHash string, notice map[string]any) map[string]any {
 	t.Helper()
 	sealed, err := base64.RawURLEncoding.DecodeString(notice["sealed"].(string))
-	if err != nil || len(sealed) <= 32 {
+	if err != nil || len(sealed) <= 1120 {
 		t.Fatalf("invalid sealed notice: %v", err)
 	}
-	key, err := hpke.NewDHKEMPrivateKey(phoneKey)
-	if err != nil {
-		t.Fatal(err)
-	}
-	recipient, err := hpke.NewRecipient(sealed[:32], key, hpke.HKDFSHA256(), hpke.ChaCha20Poly1305(), []byte("handline notice v1 "+tokenHash))
-	if err != nil {
-		t.Fatal(err)
-	}
-	body, err := recipient.Open(nil, sealed[32:])
+	body, err := hpke.Open(phoneKey, hpke.HKDFSHA256(), hpke.ChaCha20Poly1305(), []byte("handline notice v1 "+tokenHash), sealed)
 	if err != nil {
 		t.Fatal(err)
 	}

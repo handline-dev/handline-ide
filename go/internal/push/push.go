@@ -130,7 +130,7 @@ func (s *Sender) Notify(stop <-chan struct{}, n Note) error {
 	account := sync.OnceValues(s.account)
 	failed := false // a batch was not pushed to a phone it is for: what it holds is told again
 	for _, d := range ds {
-		if d.Push == nil || d.EncPub == "" || n.Person != "" && personOf(d, owner) != n.Person {
+		if d.Push == nil || d.Push.SealPub == "" || n.Person != "" && personOf(d, owner) != n.Person {
 			continue
 		}
 		if !n.targets(d.ID) {

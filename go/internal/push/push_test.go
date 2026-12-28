@@ -1,9 +1,7 @@
 package push
 
 import (
-	"crypto/ecdh"
 	"crypto/hpke"
-	"crypto/rand"
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
@@ -26,13 +24,13 @@ type rig struct {
 	*Sender
 	srv    *accounttest.Server
 	store  db.DeviceStore
-	keys   map[string]*ecdh.PrivateKey // by device id
+	keys   map[string]hpke.PrivateKey // by device id
 	logged []string
 }
 
 func newRig(t *testing.T) *rig {
 	t.Helper()
-	r := &rig{srv: accounttest.Start(), store: db.DeviceStore{DB: storetest.Open(t)}, keys: map[string]*ecdh.PrivateKey{}}
+	r := &rig{srv: accounttest.Start(), store: db.DeviceStore{DB: storetest.Open(t)}, keys: map[string]hpke.PrivateKey{}}
 	t.Cleanup(r.srv.Close)
 	g, err := accountsrv.New(r.srv.URL).FinishSignIn("code", "verifier", "desktop", "", "")
 	if err != nil {
@@ -48,16 +46,16 @@ func newRig(t *testing.T) *rig {
 // phone pairs a phone of person with a key of its own and its push token "token-<id>".
 func (r *rig) phone(t *testing.T, id, person string) {
 	t.Helper()
-	key, err := ecdh.X25519().GenerateKey(rand.Reader)
+	key, err := hpke.MLKEM768X25519().GenerateKey()
 	if err != nil {
 		t.Fatal(err)
 	}
 	r.keys[id] = key
-	d := devices.Device{ID: id, Name: "phone " + id, Person: person, EncPub: b64.EncodeToString(key.PublicKey().Bytes())}
+	d := devices.Device{ID: id, Name: "phone " + id, Person: person}
 	if _, err := r.store.AddReplacing(d, "hash-"+id, ""); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := r.store.SetPush(id, devices.Push{Platform: APNs, Token: "token-" + id, Sandbox: true}); err != nil {
+	if _, err := r.store.SetPush(id, devices.Push{Platform: APNs, Token: "token-" + id, Sandbox: true, SealPub: b64.EncodeToString(key.PublicKey().Bytes())}); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -69,15 +67,7 @@ func (r *rig) open(t *testing.T, info string, push map[string]any) (map[string]a
 	if err != nil {
 		t.Fatal(err)
 	}
-	key, err := hpke.NewDHKEMPrivateKey(r.keys["a"])
-	if err != nil {
-		t.Fatal(err)
-	}
-	to, err := hpke.NewRecipient(sealed[:32], key, hpke.HKDFSHA256(), hpke.ChaCha20Poly1305(), []byte(info))
-	if err != nil {
-		t.Fatal(err)
-	}
-	text, err := to.Open(nil, sealed[32:])
+	text, err := hpke.Open(r.keys["a"], hpke.HKDFSHA256(), hpke.ChaCha20Poly1305(), []byte(info), sealed)
 	if err != nil {
 		return nil, err
 	}
@@ -107,8 +97,15 @@ func TestANoticeIsSealedForThePhoneAlone(t *testing.T) {
 	}
 	p := got[0]
 	raw, _ := json.Marshal(p)
+	clear := map[string]any{}
+	for k, v := range p {
+		if k != "sealed" { // the sealed text is random base64 and may spell a short word by chance
+			clear[k] = v
+		}
+	}
+	rawClear, _ := json.Marshal(clear)
 	for _, word := range []string{"Decide", "harbor", "bob", "Ship", "task", "hash-a"} {
-		if strings.Contains(string(raw), word) {
+		if strings.Contains(string(rawClear), word) {
 			t.Errorf("%q is in the clear: %s", word, raw)
 		}
 	}
@@ -231,7 +228,7 @@ func TestADeadTokenIsDroppedAndTheRestAreSent(t *testing.T) {
 		r.phone(t, id, "")
 	}
 	for id, key := range map[string]string{"d": "", "e": "not a key"} {
-		if err := r.store.SetEncPub(id, key); err != nil {
+		if _, err := r.store.SetPush(id, devices.Push{Platform: APNs, Token: "token-" + id, Sandbox: true, SealPub: key}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -424,14 +421,14 @@ func TestABatchIsToldOnlyOnceItWasPushed(t *testing.T) {
 	}
 }
 
-// A phone that gave a hybrid key (X-Wing) has its notices sealed for it, and a phone that gave none still has the X25519 seal.
+// A phone that gave a hybrid key (X-Wing) has its notices sealed for it, and a phone that gave none has nothing sealed.
 func TestAPhoneWithAHybridKeyGetsTheHybridSeal(t *testing.T) {
 	kem := hpke.MLKEM768X25519()
 	priv, err := kem.GenerateKey()
 	if err != nil {
 		t.Fatal(err)
 	}
-	d := devices.Device{TokenHash: "hash", EncPub: b64.EncodeToString(make([]byte, 32)),
+	d := devices.Device{TokenHash: "hash",
 		Push: &devices.Push{Platform: APNs, Token: "t", SealPub: b64.EncodeToString(priv.PublicKey().Bytes())}}
 	sealed, err := seal([]byte("hello"), d)
 	if err != nil {
@@ -448,9 +445,17 @@ func TestAPhoneWithAHybridKeyGetsTheHybridSeal(t *testing.T) {
 	if _, err := seal([]byte("x"), d); err == nil {
 		t.Fatal("sealed for a bad hybrid key")
 	}
+	d.Push.SealPub = ""
+	if _, err := seal([]byte("x"), d); err == nil {
+		t.Fatal("sealed for a phone with no hybrid key")
+	}
+	d.Push = nil
+	if _, err := seal([]byte("x"), d); err == nil {
+		t.Fatal("sealed for a phone with no push")
+	}
 }
 
-// The hybrid key a phone gave goes with its push token; a later call without one selects the X25519 seal.
+// The hybrid key a phone gave goes with its push token; a later call without one clears it.
 func TestTheHybridKeyIsReplacedByEachPushTokenCall(t *testing.T) {
 	r := newRig(t)
 	r.phone(t, "a", "")
@@ -474,20 +479,13 @@ func TestTheHybridKeyIsReplacedByEachPushTokenCall(t *testing.T) {
 	}
 }
 
-// BenchmarkSeal is what sealing one notice costs, for a phone with a hybrid key and for one with only its X25519 key.
+// BenchmarkSeal is what sealing one notice costs.
 func BenchmarkSeal(b *testing.B) {
 	priv, _ := hpke.MLKEM768X25519().GenerateKey()
-	x, _ := ecdh.X25519().GenerateKey(rand.Reader)
-	old := devices.Device{TokenHash: "h", EncPub: b64.EncodeToString(x.PublicKey().Bytes())}
-	hybrid := old
-	hybrid.Push = &devices.Push{SealPub: b64.EncodeToString(priv.PublicKey().Bytes())}
-	for name, d := range map[string]devices.Device{"x25519": old, "hybrid": hybrid} {
-		b.Run(name, func(b *testing.B) {
-			for b.Loop() {
-				if _, err := seal([]byte("a notice"), d); err != nil {
-					b.Fatal(err)
-				}
-			}
-		})
+	d := devices.Device{TokenHash: "h", Push: &devices.Push{SealPub: b64.EncodeToString(priv.PublicKey().Bytes())}}
+	for b.Loop() {
+		if _, err := seal([]byte("a notice"), d); err != nil {
+			b.Fatal(err)
+		}
 	}
 }

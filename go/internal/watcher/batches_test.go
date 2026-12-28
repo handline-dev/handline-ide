@@ -1,8 +1,7 @@
 package watcher
 
 import (
-	"crypto/ecdh"
-	"crypto/rand"
+	"crypto/hpke"
 	"database/sql"
 	"encoding/base64"
 	"testing"
@@ -28,15 +27,15 @@ func newBatchRig(t *testing.T, n devices.Notices) *batchRig {
 	t.Helper()
 	d, _ := rig(t)
 	r := &batchRig{d: d, store: db.DeviceStore{DB: d}, now: t0, home: t.TempDir()}
-	key, err := ecdh.X25519().GenerateKey(rand.Reader)
+	key, err := hpke.MLKEM768X25519().GenerateKey()
 	if err != nil {
 		t.Fatal(err)
 	}
-	dev := devices.Device{ID: "a", Name: "phone", Person: "p1", Created: t0 - 100, EncPub: base64.RawURLEncoding.EncodeToString(key.PublicKey().Bytes())}
+	dev := devices.Device{ID: "a", Name: "phone", Person: "p1", Created: t0 - 100}
 	if _, err := r.store.AddReplacing(dev, "hash", ""); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := r.store.SetPush("a", devices.Push{Platform: push.APNs, Token: "token"}); err != nil {
+	if _, err := r.store.SetPush("a", devices.Push{Platform: push.APNs, Token: "token", SealPub: base64.RawURLEncoding.EncodeToString(key.PublicKey().Bytes())}); err != nil {
 		t.Fatal(err)
 	}
 	n.Replies = true

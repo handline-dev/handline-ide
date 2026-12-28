@@ -1,6 +1,8 @@
 package daemon
 
 import (
+	"crypto/hpke"
+	"encoding/base64"
 	"reflect"
 	"testing"
 	"time"
@@ -27,7 +29,11 @@ func TestASignedInMasterSendsAPhoneItsNotices(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := d.dev.SetPush(phone.ID, devices.Push{Platform: "apns", Token: "beef"}); err != nil {
+	sealKey, err := hpke.MLKEM768X25519().GenerateKey()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := d.dev.SetPush(phone.ID, devices.Push{Platform: "apns", Token: "beef", SealPub: base64.RawURLEncoding.EncodeToString(sealKey.PublicKey().Bytes())}); err != nil {
 		t.Fatal(err)
 	}
 	for _, q := range []sqltext.SQL{

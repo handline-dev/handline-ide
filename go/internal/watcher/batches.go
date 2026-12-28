@@ -78,7 +78,7 @@ func (w *Batches) Scan(_ *sql.DB, _ Emit) error {
 		return err
 	}
 	for _, d := range ds {
-		if d.Push == nil || d.EncPub == "" || d.Notices.Level == devices.LevelNothing || !d.Notices.Holds() {
+		if d.Push == nil || d.Push.SealPub == "" || d.Notices.Level == devices.LevelNothing || !d.Notices.Holds() {
 			continue
 		}
 		person := d.Person
