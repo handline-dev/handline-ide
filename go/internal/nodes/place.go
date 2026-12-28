@@ -9,6 +9,7 @@ import (
 
 	"github.com/handline/handline/go/data/config"
 	"github.com/handline/handline/go/internal/runner"
+	"github.com/handline/handline/go/kit/actor"
 )
 
 // What a lent Mac needs to take a heavy run, and when the main computer counts as busy under config.ShareBusy: fixed, no settings.
@@ -43,6 +44,7 @@ type Lent struct {
 	Relayed    bool // its link to the main computer is the relay, whose bytes are counted
 	Beat       runner.Beat
 	Share      Share  // what it shares in force (Registry.ShareOf)
+	For        string // the person whose heavy run is placed: the main computer's owner
 	Running    bool   // a heavy run of the main computer's runs there now
 }
 
@@ -52,6 +54,8 @@ func (l Lent) Why() string {
 	switch {
 	case l.Share.Mode == config.ShareOff:
 		return "not shared"
+	case l.For == "" || !l.Share.Allows(l.For):
+		return "not shared with the main computer's owner"
 	case !l.Up:
 		return "offline"
 	case !l.On:
@@ -104,6 +108,10 @@ func Place(policy string, mainBusy bool, lent []Lent) string {
 // lent is every other machine linked now, as placement weighs it.
 func (r *Registry) lent() ([]Lent, error) {
 	var out []Lent
+	person, err := actor.Owner(r.DB)
+	if err != nil && !errors.Is(err, actor.ErrNoOwner) {
+		return nil, err
+	}
 	for _, node := range r.Linked() {
 		if node == r.Self {
 			continue
@@ -123,7 +131,7 @@ func (r *Registry) lent() ([]Lent, error) {
 		r.mu.Lock()
 		running := r.lentNow[node] > 0
 		r.mu.Unlock()
-		out = append(out, Lent{Node: node, Name: r.NodeName(node), Up: r.State(node).Up, On: on, Share: share, Beat: b, Running: running, Relayed: r.relayed(node),
+		out = append(out, Lent{Node: node, Name: r.NodeName(node), Up: r.State(node).Up, On: on, Share: share, For: person, Beat: b, Running: running, Relayed: r.relayed(node),
 			Same: b.Version != "" && (r.Version == "" || b.Version == r.Version) && runner.Compatible(b.Wire, b.MinWire)})
 	}
 	return out, nil
@@ -139,7 +147,9 @@ func (r *Registry) SharesHeavy() bool {
 	if err != nil {
 		r.log("nodes: the lent machines cannot be read, so heavy runs stay here: %v", err)
 	}
-	return slices.ContainsFunc(lent, func(l Lent) bool { return l.Share.Mode != config.ShareOff && l.On && l.Same })
+	return slices.ContainsFunc(lent, func(l Lent) bool {
+		return l.Share.Mode != config.ShareOff && l.For != "" && l.Share.Allows(l.For) && l.On && l.Same
+	})
 }
 
 // mainBusy is whether the main computer is busy: an ask waits for a lease, or its CPU is past MainBusyCPUs.

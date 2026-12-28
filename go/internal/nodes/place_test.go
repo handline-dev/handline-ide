@@ -13,7 +13,7 @@ import (
 
 // ready is a shared Mac that qualifies: shared with the team, plugged in, a little busy, with memory to spare.
 func ready(node string, cpu float64) Lent {
-	return Lent{Node: node, Name: node, Up: true, On: true, Same: true, Share: Share{Mode: config.ShareTeam},
+	return Lent{Node: node, Name: node, Up: true, On: true, Same: true, Share: Share{Mode: config.ShareTeam}, For: "p1",
 		Beat: runner.Beat{Load: runner.Load{CPU: &cpu, RAMFree: LentRAMFree}}}
 }
 
@@ -62,8 +62,10 @@ func TestLentQualifies(t *testing.T) {
 	}{
 		{"as made", "", func(*Lent) {}},
 		{"in use", "", func(l *Lent) { idle := int64(0); l.Beat.IdleS = &idle }},
-		{"shared with people", "", func(l *Lent) { l.Share.Mode = config.SharePeople }},
-		{"not shared", "not shared", func(l *Lent) { l.Share.Mode = config.ShareOff }},
+				{"not shared", "not shared", func(l *Lent) { l.Share.Mode = config.ShareOff }},
+		{"people, the owner not named", "not shared with the main computer's owner", func(l *Lent) { l.Share = Share{Mode: config.SharePeople, With: []string{"p3"}, Person: "p2"} }},
+		{"people, the owner named", "", func(l *Lent) { l.Share = Share{Mode: config.SharePeople, With: []string{"p1"}, Person: "p2"} }},
+		{"no owner to place for", "not shared with the main computer's owner", func(l *Lent) { l.For = "" }},
 		{"offline", "offline", func(l *Lent) { l.Up = false }},
 		{"off", "turned off", func(l *Lent) { l.On = false }},
 		{"another version", "not on the main computer's version", func(l *Lent) { l.Same = false }},
@@ -90,8 +92,9 @@ func TestRegistryPlacesByItsMachinesAndThePolicy(t *testing.T) {
 	r := registry(t)
 	now := time.Now()
 	r.SetClock(func() time.Time { return now })
-	share := config.ShareTeam
-	r.ShareOf = func(string) (Share, error) { return Share{Mode: share}, nil }
+	run(t, r, "INSERT INTO people(id, display_name, role, created_at) VALUES(1, 'Owner', 'owner', 0)")
+	share := Share{Mode: config.ShareTeam, Person: "p2"}
+	r.ShareOf = func(string) (Share, error) { return share, nil }
 	waiting, cpu, mainCPU := false, 10.0, 0.0
 	r.LeaseWaiting = func() bool { return waiting }
 	r.OwnLoad = func() runner.Beat { return runner.Beat{Load: runner.Load{CPU: &mainCPU}} }
@@ -135,11 +138,19 @@ func TestRegistryPlacesByItsMachinesAndThePolicy(t *testing.T) {
 		t.Fatalf("never: %q, steered %v", got, r.SharesHeavy())
 	}
 	policy(config.ShareAlways)
-	share = config.ShareOff
+	share.Mode = config.ShareOff
 	if got := place(); got != "" || r.SharesHeavy() {
 		t.Fatalf("not shared: %q, steered %v", got, r.SharesHeavy())
 	}
-	share = config.ShareTeam
+	share = Share{Mode: config.SharePeople, With: []string{"p3"}, Person: "p2"}
+	if got := place(); got != "" || r.SharesHeavy() {
+		t.Fatalf("shared with others, not the owner: %q, steered %v", got, r.SharesHeavy())
+	}
+	share.With = []string{"p1"}
+	if got := place(); got != "n1" || !r.SharesHeavy() {
+		t.Fatalf("shared with the owner: %q, steered %v", got, r.SharesHeavy())
+	}
+	share = Share{Mode: config.ShareTeam, Person: "p2"}
 	run(t, r, "UPDATE nodes SET working = 0 WHERE id = 'n1'")
 	if r.SharesHeavy() {
 		t.Fatal("steered to a Mac turned off")
