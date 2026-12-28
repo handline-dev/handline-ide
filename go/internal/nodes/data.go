@@ -129,7 +129,7 @@ func (r *Registry) copyState(node string, now time.Time) map[string]any {
 	return row
 }
 
-// CopyHolders is the owner's machines that keep a copy of the board with what each last held, as a heartbeat tells them: the one among
+// CopyHolders is the shared devices that keep a copy of the board with what each last held, as a heartbeat tells them: the one among
 // them that takes over from a master gone is named from this list (runner.Successor). A machine whose copy holds nothing yet is left out.
 func (r *Registry) CopyHolders() ([]runner.CopyHolder, error) {
 	ids, err := team.NodesKeepingCopy(r.DB, joined.NodeIDOf(r.Home))

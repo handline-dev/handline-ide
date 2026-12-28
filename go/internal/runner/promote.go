@@ -21,14 +21,14 @@ import (
 )
 
 // The master moved by hand (docs/several-machines.md section 4): node.promote, or runner.promote from the master, makes
-// this runner the master, and a runner whose master is gone looks for the one that is master now among the owner's machines its
+// this runner the master, and a runner whose master is gone looks for the one that is master now among the shared devices its
 // heartbeats were told of.
 
 // HandoverWait is how long a master handing over waits for this machine to hold its last change; node.promote waits twice that for
 // its answer, then takes over without it.
 const HandoverWait = 30 * time.Second
 
-// DoorsFile is where a runner keeps the owner's machines and their doors, as its last heartbeat's answer listed them.
+// DoorsFile is where a runner keeps the shared devices and their doors, as its last heartbeat's answer listed them.
 func DoorsFile(home string) string { return filepath.Join(home, "master-doors.json") }
 
 // master is the master this runner obeys now.
@@ -82,11 +82,11 @@ func (r *Runner) keepDoors(raw any) {
 		return
 	}
 	if err := atomicfile.Write(DoorsFile(r.cfg.Home), string(b)); err != nil {
-		r.cfg.Log("runner: the owner's machines were not kept: %v", err)
+		r.cfg.Log("runner: the shared devices were not kept: %v", err)
 	}
 }
 
-// doors is the owner's machines with a door, as last kept.
+// doors is the shared devices with a door, as last kept.
 func (r *Runner) doors() []NodeDoor {
 	var out []NodeDoor
 	if b, err := os.ReadFile(DoorsFile(r.cfg.Home)); err == nil {
@@ -234,7 +234,7 @@ func (r *Runner) takeOver() (map[string]any, error) {
 			return nil, fmt.Errorf("the main computer did not hand over: %w", err)
 		case r.stopping(): // the link ended because this runner stops: that is no word from the master
 			return nil, fmt.Errorf("this runner stopped while the main computer handed over: %w", err)
-		case err != nil: // no answer: it may have stepped down meanwhile, or asks the owner's machines once it runs again
+		case err != nil: // no answer: it may have stepped down meanwhile, or asks the shared devices once it runs again
 			r.cfg.Log("runner: the main computer did not answer the handover (%v), so this machine takes over from its copy", err)
 		default:
 			if n, ok := rpc.AsInt(got["number"]); ok && n > m.Number {

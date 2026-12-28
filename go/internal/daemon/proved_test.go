@@ -344,3 +344,45 @@ func TestTheFounderKeysPersonIsKeptNotReadFromTheBoard(t *testing.T) {
 		t.Fatalf("a store with none kept takes the board's first owner then, not %q", who)
 	}
 }
+
+// A shared device of a person who is not an owner takes the board over: its own protected store has never held the board's trust, so the
+// first start as master must prove the owners of the board it restored, not the device's own person, and the owner's paired device
+// keeps its record.
+func TestASharedDeviceOfANonOwnerTakingTheBoardOverKnowsWhoTheOwnersAre(t *testing.T) {
+	t.Parallel()
+	db := storetest.Open(t)
+	if _, err := db.Exec("INSERT INTO people(id, display_name, role, created_at) VALUES(2, 'Mia', 'member', 0), (3, 'Kim', 'owner', 0)"); err != nil {
+		t.Fatal(err)
+	}
+	store := dbpkg.DeviceStore{DB: db}
+	if _, err := store.AddReplacing(devices.Device{ID: "dev_owner_mac", Name: "owner mac", Created: 1, Person: "p1"}, "hash-owner", ""); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.AddReplacing(devices.Device{ID: "dev_mia_mac", Name: "mia mac", Created: 2, Person: "p2"}, "hash-mia", ""); err != nil {
+		t.Fatal(err)
+	}
+	home := t.TempDir() // the device's own home: its protected store holds nothing of this board
+	kept := protected.New(home)
+	if err := keepFounder(db, kept); err != nil {
+		t.Fatal(err)
+	}
+	if err := fillProved(db, kept); err != nil {
+		t.Fatal(err)
+	}
+	for person, want := range map[string]bool{"p1": true, "p2": false, "p3": true} {
+		if got := owners.Is(home, person); got != want {
+			t.Errorf("owners.Is(%s) = %v, want %v", person, got, want)
+		}
+	}
+	proved := devices.Proved{Store: store, Kept: kept}
+	m := devices.NewProved(store, kept)
+	if d, found, err := proved.ByTokenHash("hash-owner"); err != nil || !found || d.Role != "owner" {
+		t.Errorf("the owner's paired device is not proved an owner's: found %v, role %q, err %v", found, d.Role, err)
+	}
+	if d, found, err := proved.ByTokenHash("hash-mia"); err != nil || !found || d.Role == "owner" {
+		t.Errorf("the device's own person is proved an owner: found %v, role %q, err %v", found, d.Role, err)
+	}
+	if !m.Owner("p1") || m.Owner("p2") {
+		t.Error("the device's own person is an owner, or the owner is not")
+	}
+}

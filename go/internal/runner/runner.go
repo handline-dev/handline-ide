@@ -119,7 +119,7 @@ type Config struct {
 	// Listen is the daemon's -listen: its port is where this Mac's apps reach the master over the relay (relaydoor.go).
 	Listen string
 	Waits  Waits
-	// RelayProbe is what the relay shows of the owner's machines, within the wait it is given; nil asks the relay itself.
+	// RelayProbe is what the relay shows of the shared devices, within the wait it is given; nil asks the relay itself.
 	RelayProbe func(wait time.Duration) (hlclient.RelayView, error)
 	// Punch is how the direct path to a master on another network is found (holepunch): the zero value a real machine's.
 	Punch holepunch.Settings

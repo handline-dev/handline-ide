@@ -75,7 +75,7 @@ type Door struct {
 	Signer string `json:"sg,omitempty"`
 }
 
-// NodeDoor is one of the owner's machines and its door, as a heartbeat's answer lists them: where a runner looks for the master.
+// NodeDoor is one of the shared devices and its door, as a heartbeat's answer lists them: where a runner looks for the master.
 type NodeDoor struct {
 	Node string `json:"node"`
 	Door

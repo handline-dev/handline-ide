@@ -29,7 +29,7 @@ func (d *Daemon) watchOutranked() {
 		if doors, err := nodes.BoardDoors(d.db, d.cfg.Home); err != nil {
 			if err.Error() != said {
 				said = err.Error()
-				d.cfg.Log("master: the owner's machines could not be read, so none was asked: %v; again every %s", err, AskEvery)
+				d.cfg.Log("master: the shared devices could not be read, so none was asked: %v; again every %s", err, AskEvery)
 			}
 		} else {
 			said = ""
