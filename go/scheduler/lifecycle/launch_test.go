@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"maps"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"reflect"
 	"regexp"
@@ -1834,5 +1835,45 @@ func TestAResumeKeepsThePromptPartsItHasAndAFreshLaunchTakesTheNewOnes(t *testin
 	}
 	if words := r.l.WhatChanged("ann"); words != "" {
 		t.Fatalf("a fresh launch still owes: %q", words)
+	}
+}
+
+// A launch in a terminal whose folder is no checkout of the agent's repository (a home folder) does not make that folder the agent's
+// work folder; one in a checkout of it does.
+func TestATerminalOutsideTheRepoIsNotRecordedAsTheWorkFolder(t *testing.T) {
+	r := newLaunchRig(t)
+	repo := t.TempDir()
+	git := func(dir string, args ...string) {
+		t.Helper()
+		if out, err := exec.Command("git", append([]string{"-C", dir}, args...)...).CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v: %s", args, err, out)
+		}
+	}
+	git(repo, "init", "-q", "-b", "main")
+	git(repo, "-c", "user.email=a@b", "-c", "user.name=n", "commit", "-q", "--allow-empty", "-m", "x")
+	desk := filepath.Join(t.TempDir(), "desk")
+	git(repo, "worktree", "add", "-q", "-b", "side", desk)
+	teamtest.Set(t, r.l.Home, "ann", "repo", repo)
+	if err := db.SetDesk(r.l.Q, "ann", desk, "side", 1); err != nil {
+		t.Fatal(err)
+	}
+	saved := func() string {
+		t.Helper()
+		row, err := db.GetAgentState(r.l.Q, "ann")
+		if err != nil || row == nil {
+			t.Fatal(row, err)
+		}
+		return row.Worktree.String
+	}
+	home := t.TempDir()
+	r.l.recordTerminal(&Site{Handle: "h1", WorktreeID: home}, "ann", "", "", nil)
+	if got := saved(); got != desk {
+		t.Fatalf("a folder with no git replaced the work folder: %q", got)
+	}
+	other := filepath.Join(t.TempDir(), "other")
+	git(repo, "worktree", "add", "-q", "-b", "other", other)
+	r.l.recordTerminal(&Site{Handle: "h1", WorktreeID: other}, "ann", "", "", nil)
+	if got := saved(); got != other {
+		t.Fatalf("another checkout of the repo is not recorded: %q", got)
 	}
 }

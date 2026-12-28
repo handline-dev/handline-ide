@@ -210,7 +210,8 @@ func TestAClosedTerminalAgentIsWokenInANewTerminalResumingItsSession(t *testing.
 	p, lc, _, _ := wiredWith(t, ft)
 	bob := teamtest.Key(t, p.home, "bob")
 	d := p.db
-	wt, _ := filepath.EvalSymlinks(t.TempDir())
+	wt, _ := filepath.EvalSymlinks(gitRepo(t)) // the agent's own folder: its workspace's repository
+	teamtest.Set(t, p.home, "bob", "repo", wt)
 	dir, _ := team.AccountConfigDir(p.home, teamtest.Account(t, p.home, "a1"))
 	if err := dbpkg.SetAccount(d, bob, "a1", "recorded"); err != nil {
 		t.Fatal(err)

@@ -3,6 +3,7 @@ package worktreepool
 import (
 	"database/sql"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -384,4 +385,36 @@ func (r *rig) free(agent string) {
 	r.git(d, "checkout", "-q", "--detach")
 	r.at++
 	r.db.Exec("UPDATE worktree_folders SET holder = NULL, last_agent = ?, last_used = ? WHERE path = ?", agent, r.at, d)
+}
+
+// A folder that is no checkout of the repository (a home folder an agent was launched in) is not the agent's own: it is given a desk of
+// the pool instead. Another checkout of the repository outside the pool still is.
+func TestAFolderThatIsNoCheckoutOfTheRepoIsNotTheAgentsOwn(t *testing.T) {
+	r := newRig(t)
+	home := t.TempDir()
+	if _, err := r.db.Exec("INSERT INTO agent_state(agent, state, updated, worktree) VALUES('ann','IDLE',1,?)", home); err != nil {
+		t.Fatal(err)
+	}
+	got := r.take("ann")
+	if got.How == "own" || got.Path == home || here.head(got.Path) == "" {
+		t.Fatalf("a folder with no git was kept as the work folder: %+v", got)
+	}
+	var saved string
+	if err := r.db.QueryRow("SELECT worktree FROM agent_state WHERE agent = 'ann'").Scan(&saved); err != nil {
+		t.Fatal(err)
+	}
+	if saved != got.Path {
+		t.Fatalf("the home folder stays on record: %q, want %q", saved, got.Path)
+	}
+
+	elsewhere := filepath.Join(t.TempDir(), "side")
+	if out, err := exec.Command("git", "-C", r.repo, "worktree", "add", "-b", "side", elsewhere).CombinedOutput(); err != nil {
+		t.Fatalf("%v: %s", err, out)
+	}
+	if _, err := r.db.Exec("INSERT INTO agent_state(agent, state, updated, worktree) VALUES('bob','IDLE',1,?)", elsewhere); err != nil {
+		t.Fatal(err)
+	}
+	if got := r.take("bob"); got.How != "own" {
+		t.Fatalf("another checkout of the repo: %+v", got)
+	}
 }

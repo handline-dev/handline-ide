@@ -191,6 +191,10 @@ func (d *Daemon) wireDevices() {
 			if _, err := d.nodes.Reclaim(node, "its device was revoked"); err != nil {
 				cfg.Log("nodes: %s: its sessions were not taken back: %v", node, err)
 			}
+			// Its row goes with the device: what still names it would wait for a machine that is not coming back.
+			if err := d.forgetMachine(node); err != nil {
+				cfg.Log("nodes: %s: what names it was not cleared: %v", node, err)
+			}
 		}
 	}
 	d.dev.Update, d.dev.Renamed = d.updateDevice, d.nodesChanged
@@ -203,6 +207,14 @@ func (d *Daemon) wireDevices() {
 	d.wireRelay()
 	d.leaveRemoved()
 	d.logOutRemoved()
+}
+
+// forgetMachine clears what names node, a machine that is leaving: a task's machine, a workspace's machine and an agent's last machine.
+func (d *Daemon) forgetMachine(node string) error {
+	if err := team.ForgetMachine(d.db, node); err != nil {
+		return err
+	}
+	return dbpkg.ForgetNode(d.db, node)
 }
 
 // makeMaster asks the runner of device to take over as the master.

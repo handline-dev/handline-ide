@@ -15,6 +15,7 @@ import (
 	"github.com/handline/handline/go/kit/joined"
 	"github.com/handline/handline/go/kit/owners"
 	"github.com/handline/handline/go/kit/protected"
+	"github.com/handline/handline/go/kit/sqltext"
 	"github.com/handline/handline/go/protocol/devices"
 )
 
@@ -130,6 +131,15 @@ func TestAJoinedMachineIsItsPersonsDeviceOnAndOnlyTheySwitchOrTakeItBack(t *test
 	if r := joinAs(t, d, again, "box", "server", ""); r["error"] == nil {
 		t.Fatalf("a server joined with no node id: %v", r)
 	}
+	for _, q := range []sqltext.SQL{
+		"INSERT INTO workspaces(id, name, folder, created_at, machine) VALUES(91, 'far', '/far', 0, 'n-mia')",
+		"INSERT INTO tasks(id, title, owner, opened_by, created_at, device) VALUES(91, 'a', 'bob', 'amy', 1, 'n-mia')",
+		"INSERT INTO agent_state(agent, state, updated, node) VALUES('far-a', 'IDLE', 1, 'n-mia')",
+	} {
+		if _, err := d.db.Exec(string(q)); err != nil {
+			t.Fatalf("%s: %v", q, err)
+		}
+	}
 	if found, err := d.dev.Revoke(mia["device"].(string)); !found || err != nil {
 		t.Fatal(found, err)
 	}
@@ -137,6 +147,14 @@ func TestAJoinedMachineIsItsPersonsDeviceOnAndOnlyTheySwitchOrTakeItBack(t *test
 	d.db.QueryRow("SELECT COUNT(*) FROM nodes WHERE id = 'n-mia'").Scan(&n)
 	if n != 0 {
 		t.Fatal("revoking the device kept its node row")
+	}
+	var named int
+	if err := d.db.QueryRow("SELECT (SELECT COUNT(*) FROM workspaces WHERE machine IS NOT NULL) + (SELECT COUNT(*) FROM tasks WHERE device IS NOT NULL) + " +
+		"(SELECT COUNT(*) FROM agent_state WHERE node IS NOT NULL)").Scan(&named); err != nil {
+		t.Fatal(err)
+	}
+	if named != 0 {
+		t.Fatalf("after the revoke %d rows still name the machine that left", named)
 	}
 }
 

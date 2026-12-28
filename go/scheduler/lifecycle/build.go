@@ -20,6 +20,7 @@ import (
 	"github.com/handline/handline/go/kit/paths"
 	"github.com/handline/handline/go/kit/textsafe"
 	"github.com/handline/handline/go/scheduler/access"
+	"github.com/handline/handline/go/scheduler/worktreelock"
 )
 
 // Site is where a launch runs, as the caller's process knows it: the daemon builds the launch for a terminal that is not its own, so
@@ -795,6 +796,31 @@ func (l *Launcher) flagsAsLaunched(agent, rec string) bool {
 	return true
 }
 
+// worksIn is whether folder, the working folder of the terminal a launch runs in, may be recorded as agent's work folder: a checkout of
+// its workspace's repository (the repository itself or another worktree of it). A launch on another machine is not read here, and the
+// agent with no workspace folder has nothing to compare with.
+func (l *Launcher) worksIn(site *Site, agent, folder string) bool {
+	repo := l.Roster.RepoOf(agent)
+	if site.Node != "" || repo == "" {
+		return true
+	}
+	if fi, err := os.Stat(repo); err != nil || !fi.IsDir() { // no folder here to compare with
+		return true
+	}
+	if worktreelock.Real(folder) == worktreelock.Real(repo) {
+		return true
+	}
+	common := func(dir string) string {
+		r := gitrun.Run(dir, "rev-parse", "--path-format=absolute", "--git-common-dir")
+		if r.RC != 0 {
+			return ""
+		}
+		return worktreelock.Real(strings.TrimSpace(r.Stdout))
+	}
+	c := common(folder)
+	return c != "" && c == common(repo)
+}
+
 // recordTerminal remembers where we are about to become the agent: the terminal, the account, and rec, the launch record startRecord
 // read before Build. The host puts the handle in the environment of every terminal it launches, and this is the only moment it can be
 // seen. A handle or worktree carrying a control byte is refused, not rewritten.
@@ -811,6 +837,14 @@ func (l *Launcher) recordTerminal(site *Site, agent, acct, rec string, recErr er
 	}
 	err := func() error {
 		if handle != "" {
+			if wt != "" && !l.worksIn(site, agent, wt) {
+				// The terminal's folder is not where the agent works (a home folder the person opened a terminal in): the folder on
+				// record stays, and the terminal is recorded without it.
+				wt = ""
+				if row, err := db.GetAgentState(l.Q, agent); err == nil && row != nil {
+					wt = row.Worktree.String
+				}
+			}
 			if err := db.SetTerminal(l.Q, agent, handle, wt); err != nil {
 				return err
 			}

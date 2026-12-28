@@ -122,6 +122,22 @@ func (w at) plain(folder string) bool {
 	return !w.path(filepath.Join(folder, ".git")).Exists
 }
 
+// checkoutOf is whether folder is repo itself or a checkout of repo (a worktree sharing its git directory), on w's machine.
+func (w at) checkoutOf(folder, repo string) bool {
+	if w.samePath(folder, repo) || !w.exists(repo) { // no repo folder here to compare with
+		return true
+	}
+	gitDir := func(dir string) string {
+		r := w.d.Git(dir, gitRead, "rev-parse", "--path-format=absolute", "--git-common-dir")
+		if r.RC != 0 {
+			return ""
+		}
+		return w.canonical(strings.TrimSpace(r.Stdout))
+	}
+	common := gitDir(folder)
+	return common != "" && common == gitDir(repo)
+}
+
 // TakeFrom is Take with a new folder and a new branch started from base ("" the repo's default branch). A plain folder (no git) is
 // no pool: it is taken as it is, with no branch, and base is not read.
 func (p *Pool) TakeFrom(agent, repo, base string) (Taken, string, error) {
@@ -130,12 +146,13 @@ func (p *Pool) TakeFrom(agent, repo, base string) (Taken, string, error) {
 		if err != nil {
 			return t, "", err
 		}
-		own := last != "" && w.exists(last) && !w.known(folders, last)
+		own := last != "" && w.exists(last) && !w.known(folders, last) && w.checkoutOf(last, repo)
 		if err := w.err(); err != nil {
 			return t, "", err
 		}
 		if own {
-			// a folder outside the pool (the repository's own checkout, or one elsewhere) stays the agent's: the pool makes worktrees only
+			// a folder outside the pool (the repository's own checkout, or another checkout of it) stays the agent's: the pool makes
+			// worktrees only. A folder that is no checkout of repo (a home folder a launch ran in) is never the agent's work folder.
 			return Taken{Path: last, Branch: w.head(last), How: "own"}, "", nil
 		}
 		if t, why, err = p.take(w, agent, repo, base, last, branch, folders); err != nil || why != "" || t.How == "plain folder" {
