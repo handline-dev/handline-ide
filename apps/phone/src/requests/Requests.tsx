@@ -100,9 +100,9 @@ export function Requests() {
     ...r.decided.map((decided) => ({ decided })),
     ...(r.decidedMore ? (['more'] as const) : []),
   ];
-  const { list, shared, onLayout, onScroll, leaveEntry, marked, goTo, near, onContent } = useSectionScroll(
+  const { list, places, barProps, onLayout, onScroll, leaveEntry, marked, goTo, near, onContent } = useSectionScroll(
     listed.indexOf(MARK.turn),
-    progress.length > 0,
+    { hasProgress: progress.length > 0, hasDone: ended.length > 0 },
   );
   const workspaces = useMemo(() => dir.workspaces.map((w) => ({ key: w.key, name: w.name })), [dir.workspaces]);
   const counts = { progress: progress.length, turn: turn.length + macs.waiting.length, done: ended.length };
@@ -133,6 +133,7 @@ export function Requests() {
         <LayoutAnimationConfig skipEntering>
           <ScrollingList
             contentInsetAdjustmentBehavior="automatic"
+            animatedProps={barProps}
             onScroll={onScroll}
             onScrollBeginDrag={leaveEntry}
             ref={list}
@@ -150,7 +151,7 @@ export function Requests() {
             ListEmptyComponent={r.loaded ? undefined : <Waiting failed={r.failed} retry={() => void r.retry()} />}
           />
         </LayoutAnimationConfig>
-        <PinnedHeads v={shared} counts={counts} goTo={goTo} />
+        <PinnedHeads places={places} counts={counts} goTo={goTo} />
       </View>
     </Marked.Provider>
   );
