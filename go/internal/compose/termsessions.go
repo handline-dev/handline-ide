@@ -17,6 +17,7 @@ import (
 	"github.com/handline/handline/go/agentctl/term"
 	"github.com/handline/handline/go/agentctl/verdict"
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/data/states"
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/internal/housekeeping"
 	"github.com/handline/handline/go/kit/lock"
@@ -435,7 +436,25 @@ func under(parent map[int]int, pid, root int) bool {
 	return false
 }
 
-func (t termRun) State(agent string) verdict.State { return t.p.agentState(agent) }
+// runnerIdleSettleS is how long a runner's row must have said IDLE before a move of its session takes it for idle.
+const runnerIdleSettleS = 60
+
+// State is agentState for a move of the session: a session on a runner is unreadable here (its file is on the runner), so its reading is
+// Unknown, which is never idle; what the runner's hooks last recorded of its turn (the row's IDLE, relayed to the board) says it is
+// idle once it has been for a minute (a turn that began a moment ago may not have reached the board yet), so that a handoff is not put off
+// for ever on a session that waits for a message.
+func (t termRun) State(agent string) verdict.State {
+	st := t.p.agentState(agent)
+	if st != verdict.Unknown {
+		return st
+	}
+	if row, err := db.GetAgentState(t.p.db, agent); err == nil && row != nil && row.State == states.Idle && time.Now().Unix()-row.Updated >= runnerIdleSettleS {
+		if _, _, onRunner := term.OnRunner(row.Terminal.String); onRunner {
+			return verdict.Idle
+		}
+	}
+	return st
+}
 
 func (t termRun) Tell(agent, _, text string) error {
 	sess, err := findSession(t.p.home, t.p.db, agent, t.p.panePid)

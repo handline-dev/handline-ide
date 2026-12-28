@@ -95,6 +95,8 @@ async function scenario(context, servers) {
   });
 
   await step('The not-logged-in wait passes once Ana logs in on the Mini.', async () => {
+    // A session already running keeps its login, so the task is typed into it: the wait shows for a session that has to start.
+    await owner.rpc('session.stop', { agent: 'a1', mode: 'close', fresh: true, request_id: randomUUID() });
     await mini.fault.logout('ana-fake', { from: owner, master: mini });
     const id = await give(owner, 'bench', 'Ana waiting task');
     await until('the login wait is shown', 60_000, async () => /not logged in/i.test((await owner.rpc('task.get', { task: id })).status?.text ?? ''));

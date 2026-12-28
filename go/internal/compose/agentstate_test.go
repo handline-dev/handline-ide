@@ -121,3 +121,31 @@ func TestAnUnreadableSessionIsMidTurnWhenItsRowSaysSo(t *testing.T) {
 		}
 	}
 }
+
+// A session on a runner cannot be read from here, so the board reads it as Unknown and a move of it would wait for ever; what the runner's
+// hooks recorded (the row's IDLE) lets the move go, and a running row does not.
+func TestAnIdleSessionOnARunnerCanBeMoved(t *testing.T) {
+	p, _, _ := termTickRig(t)
+	bob := teamtest.Key(t, p.home, "bob")
+	p.turns = &turns.Tracker{}
+	for _, c := range []struct {
+		terminal, row string
+		since         int64 // when the row last changed
+		want          verdict.State
+	}{
+		{"runner1:%0", states.Idle, 0, verdict.Idle},
+		{"runner1:%0", states.Idle, time.Now().Unix(), verdict.Unknown}, // said so a moment ago: a turn may have begun since
+		{"runner1:%0", states.Running, 0, verdict.Working},
+		{"%1", states.Idle, 0, verdict.Closed}, // this machine's own session is read from its file, not from the row
+	} {
+		if err := db.SetAgentState(p.db, bob, c.row, 0, ""); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := p.db.Exec("UPDATE agent_state SET terminal = ?, updated = ? WHERE agent = ?", c.terminal, c.since, bob); err != nil {
+			t.Fatal(err)
+		}
+		if st := (termRun{p}).State(bob); st != c.want {
+			t.Fatalf("%s with the row %s: %v, want %v", c.terminal, c.row, st, c.want)
+		}
+	}
+}
