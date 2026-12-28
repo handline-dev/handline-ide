@@ -26,6 +26,9 @@ type Settled struct {
 	looked bool
 }
 
+// ScanAfterOthers: the first look runs it after the detectors that stand alone.
+func (*Settled) ScanAfterOthers() {}
+
 func (*Settled) Name() string { return "settled" }
 
 // Spacing: each run recomputes every agent's view (Spaced).

@@ -9,6 +9,7 @@ package watcher
 import (
 	"context"
 	"database/sql"
+	"sync"
 	"time"
 
 	"github.com/handline/handline/go/data/db"
@@ -83,12 +84,38 @@ func (w *Watcher) now() time.Time {
 	return time.Now()
 }
 
-// Scan runs every detector once.
+// Ordered is a detector that reads what other detectors keep (Batches reads Settled's): the first look runs it after the rest, in
+// order, where the rest run together.
+type Ordered interface {
+	ScanAfterOthers()
+}
+
+// Scan runs every detector once. The first look recomputes every view, which takes seconds on a large board and holds the start back,
+// so the detectors that stand alone run together (each keeps its own state and reads the board through its own connection) and the
+// Ordered ones follow in their order.
 func (w *Watcher) Scan() {
+	var wg sync.WaitGroup
+	var later []Detector
 	for _, d := range w.Detectors {
-		if err := d.Scan(w.DB, w.Emit); err != nil {
-			w.Log("  stream: %s: %v", d.Name(), err)
+		if _, ok := d.(Ordered); ok {
+			later = append(later, d)
+			continue
 		}
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			w.scanOne(d)
+		}()
+	}
+	wg.Wait()
+	for _, d := range later {
+		w.scanOne(d)
+	}
+}
+
+func (w *Watcher) scanOne(d Detector) {
+	if err := d.Scan(w.DB, w.Emit); err != nil {
+		w.Log("  stream: %s: %v", d.Name(), err)
 	}
 }
 

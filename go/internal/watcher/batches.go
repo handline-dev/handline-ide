@@ -34,6 +34,9 @@ type Batches struct {
 
 type putBatch struct{ until, at int64 }
 
+// ScanAfterOthers: the first look runs it after the detectors that stand alone.
+func (*Batches) ScanAfterOthers() {}
+
 func (*Batches) Name() string { return "batches" }
 
 func (*Batches) Tables() []string {
