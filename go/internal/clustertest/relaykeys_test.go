@@ -1,6 +1,7 @@
 package clustertest
 
 import (
+	"bytes"
 	"slices"
 	"strings"
 	"testing"
@@ -50,7 +51,12 @@ func TestAMasterThatTookOverStillGivesTheOldMastersKey(t *testing.T) {
 	waitFor(t, "the runners' places on the relay", func() bool { // both registrations and the next heartbeats have arrived
 		return len(keys(r1)) == 3 && len(keys(r2)) == 3
 	})
-	if slices.Contains(keys(r1), stranger) || slices.Contains(keys(r2), stranger) || keys(r2)[0] != old {
+	first, err := relay.DecodePeerKey(keys(r2)[0]) // the master's own: its X25519 key and the fingerprint of its ML-KEM key
+	oldKey, _ := relay.DecodeKey(old)
+	if err != nil || len(first) != 64 || !bytes.Equal(first[:32], oldKey) {
+		t.Fatalf("the master's own key as r2 holds it: %v, want the registered %s and a fingerprint", keys(r2), old)
+	}
+	if slices.Contains(keys(r1), stranger) || slices.Contains(keys(r2), stranger) {
 		t.Fatalf("the master's keys: %v and %v, its own %s, a stranger's %s", keys(r1), keys(r2), old, stranger)
 	}
 	copied(t, c.Master, r1)

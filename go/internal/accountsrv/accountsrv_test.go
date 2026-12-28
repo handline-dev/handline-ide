@@ -223,3 +223,28 @@ func TestALinkBringsNoAccountServerIn(t *testing.T) {
 		t.Errorf("an account server no longer set was taken as %q", got)
 	}
 }
+
+// The ML-KEM key stays the same between reads, and a key made before it keeps its X25519 key and gets one that then stays.
+func TestAStaticKeyMadeBeforeTheMLKEMKeyKeepsItsX25519KeyAndGetsOne(t *testing.T) {
+	home := scratch(t)
+	first, err := StaticKey(home)
+	if err != nil {
+		t.Fatal(err)
+	}
+	again, _ := StaticKey(home)
+	if !bytes.Equal(first.Kem.Bytes(), again.Kem.Bytes()) {
+		t.Fatal("the ML-KEM key changed between reads")
+	}
+	old, _ := json.Marshal(map[string]string{"Private": base64.RawURLEncoding.EncodeToString(first.Private),
+		"Public": base64.RawURLEncoding.EncodeToString(first.Public)})
+	if err := protected.New(home).Put(NS, staticName, string(old)); err != nil {
+		t.Fatal(err)
+	}
+	upgraded, err := StaticKey(home)
+	if err != nil || !bytes.Equal(upgraded.Public, first.Public) || upgraded.Kem == nil {
+		t.Fatalf("upgraded %v, %v", upgraded, err)
+	}
+	if after, _ := StaticKey(home); !bytes.Equal(after.Kem.Bytes(), upgraded.Kem.Bytes()) {
+		t.Fatal("the ML-KEM key made for an older key did not stay")
+	}
+}

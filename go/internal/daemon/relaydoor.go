@@ -144,7 +144,7 @@ func (d *Daemon) relayLink() (url.Values, bool) {
 		d.cfg.Log("relay: no ticket for the pairing link: %v", err)
 		return nil, false
 	}
-	q := url.Values{"nk": {relay.EncodeKey(key.Public)}, "tk": {tk}}
+	q := url.Values{"nk": {relay.EncodeKey(key.MasterKey())}, "tk": {tk}}
 	if k.Server != accountsrv.Production {
 		q.Set("as", k.Server)
 	}
@@ -273,7 +273,8 @@ func (d *Daemon) masterKeys(ds []accountsrv.Device) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	keys := []string{relay.EncodeKey(own.Public)}
+	keys := []string{relay.EncodeKey(own.MasterKey())}
+	ownPublic := relay.EncodeKey(own.Public)
 	paired, err := d.dev.Devices()
 	if err != nil {
 		return nil, err
@@ -305,12 +306,12 @@ func (d *Daemon) masterKeys(ds []accountsrv.Device) ([]string, error) {
 		}
 		if !known[a.ID] {
 			strangers = append(strangers, a)
-		} else if !slices.Contains(keys, a.EncPub) {
+		} else if a.EncPub != ownPublic && !slices.Contains(keys, a.EncPub) { // its own key is there with the ML-KEM fingerprint already
 			keys = append(keys, a.EncPub)
 		}
 	}
 	for _, a := range strangers {
-		if slices.Contains(keys, a.EncPub) { // an older registration of a machine it knows
+		if a.EncPub == ownPublic || slices.Contains(keys, a.EncPub) { // an older registration of a machine it knows
 			continue
 		}
 		if _, said := d.strangers.LoadOrStore(a.ID, true); !said {

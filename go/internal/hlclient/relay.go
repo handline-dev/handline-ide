@@ -101,7 +101,7 @@ func LetRelayGo(home string) {
 func decodeKeys(in []string) [][]byte {
 	var out [][]byte
 	for _, s := range in {
-		if b, err := relay.DecodeKey(s); err == nil {
+		if b, err := relay.DecodePeerKey(s); err == nil {
 			out = append(out, b)
 		}
 	}
@@ -135,7 +135,7 @@ func dialOver(d interface {
 // master's key the link names. close lets the relay go once the join is done. The link's account server is one this install uses
 // already (accountsrv.LinkServer): home's, or one of known.
 func joinOverRelay(home string, l Link, known []string) (ws *websocket.Conn, close func(), err error) {
-	nk, err := relay.DecodeKey(l.MasterKey)
+	nk, err := relay.DecodePeerKey(l.MasterKey)
 	if err != nil {
 		return nil, nil, errors.New("the pairing link's key of the main computer (nk) is not a public key")
 	}
@@ -183,7 +183,7 @@ func KeepRelay(home, token string, r map[string]any) error {
 	keys := []string{}
 	for _, v := range raw {
 		if s, ok := v.(string); ok {
-			if _, err := relay.DecodeKey(s); err == nil {
+			if _, err := relay.DecodePeerKey(s); err == nil {
 				keys = append(keys, s)
 			}
 		}

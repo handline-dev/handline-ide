@@ -1,6 +1,7 @@
 package accountsrv
 
 import (
+	"crypto/mlkem"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -67,28 +68,45 @@ func ForgetKey(home string) error { return protected.New(home).Delete(NS, static
 
 var staticMu sync.Mutex
 
-// StaticKey is home's static X25519 key, made the first time it is asked for.
+// StaticKey is home's static key, made the first time it is asked for: X25519, and the ML-KEM-768 key a device that dials this one
+// encapsulates to. A key made before the ML-KEM key keeps its X25519 key and gets one.
 func StaticKey(home string) (relay.Keypair, error) {
 	staticMu.Lock()
 	defer staticMu.Unlock()
 	s := protected.New(home)
+	var k relay.Keypair
 	if raw, ok := s.Get(NS, staticName); ok {
-		var k struct{ Private, Public string }
-		if json.Unmarshal([]byte(raw), &k) == nil {
-			priv, e1 := base64.RawURLEncoding.DecodeString(k.Private)
-			pub, e2 := base64.RawURLEncoding.DecodeString(k.Public)
-			if e1 == nil && e2 == nil && len(priv) == 32 && len(pub) == 32 {
-				return relay.Keypair{Private: priv, Public: pub}, nil
-			}
+		var stored struct{ Private, Public, Kem string }
+		if json.Unmarshal([]byte(raw), &stored) != nil {
+			return relay.Keypair{}, errors.New("the relay key in the protected store is unreadable")
 		}
-		return relay.Keypair{}, errors.New("the relay key in the protected store is unreadable")
-	}
-	k, err := relay.NewKeypair()
-	if err != nil {
-		return relay.Keypair{}, err
+		priv, e1 := base64.RawURLEncoding.DecodeString(stored.Private)
+		pub, e2 := base64.RawURLEncoding.DecodeString(stored.Public)
+		if e1 != nil || e2 != nil || len(priv) != 32 || len(pub) != 32 {
+			return relay.Keypair{}, errors.New("the relay key in the protected store is unreadable")
+		}
+		k = relay.Keypair{Private: priv, Public: pub}
+		if seed, err := base64.RawURLEncoding.DecodeString(stored.Kem); err == nil && stored.Kem != "" {
+			if k.Kem, err = mlkem.NewDecapsulationKey768(seed); err != nil {
+				return relay.Keypair{}, errors.New("the relay key in the protected store is unreadable")
+			}
+			return k, nil
+		} else if stored.Kem != "" {
+			return relay.Keypair{}, errors.New("the relay key in the protected store is unreadable")
+		}
+		kem, err := mlkem.GenerateKey768()
+		if err != nil {
+			return relay.Keypair{}, err
+		}
+		k.Kem = kem
+	} else {
+		var err error
+		if k, err = relay.NewKeypair(); err != nil {
+			return relay.Keypair{}, err
+		}
 	}
 	b, _ := json.Marshal(map[string]string{"Private": base64.RawURLEncoding.EncodeToString(k.Private),
-		"Public": base64.RawURLEncoding.EncodeToString(k.Public)})
+		"Public": base64.RawURLEncoding.EncodeToString(k.Public), "Kem": base64.RawURLEncoding.EncodeToString(k.Kem.Bytes())})
 	if err := s.Ensure(NS); err != nil {
 		return relay.Keypair{}, err
 	}

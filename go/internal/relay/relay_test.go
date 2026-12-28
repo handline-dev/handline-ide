@@ -282,3 +282,106 @@ func TestProbeSeesAMasterAnsweringAndNoneAfterItLeaves(t *testing.T) {
 		t.Fatalf("master gone: %v %v", answered, err)
 	}
 }
+
+// rawDevice is a device on the relay that speaks frames itself, as another version of Handline would.
+type rawDevice struct {
+	link *Link
+	got  chan []byte
+}
+
+func (d *rawDevice) Frame(_ string, p []byte)   { d.got <- append([]byte(nil), p...) }
+func (d *rawDevice) PeerUp(Peer)                {}
+func (d *rawDevice) PeerDown(string)            {}
+func (d *rawDevice) Lost(string, time.Duration) {}
+func newRaw(t *testing.T, r *fakeRelay, device, role string) *rawDevice {
+	t.Helper()
+	l, err := Dial(r.srv.URL, device+":"+role)
+	if err != nil {
+		t.Fatal(err)
+	}
+	d := &rawDevice{link: l, got: make(chan []byte, 8)}
+	l.Start(d)
+	t.Cleanup(func() { l.Close() })
+	return d
+}
+
+func waitFor(t *testing.T, ok func() bool) {
+	t.Helper()
+	for end := time.Now().Add(5 * time.Second); !ok(); time.Sleep(10 * time.Millisecond) {
+		if time.Now().After(end) {
+			t.Fatal("timed out")
+		}
+	}
+}
+
+// A session mixes the ML-KEM secret into the handshake: with another secret at each end the handshake does not finish, so a session
+// is closed to anyone who holds the X25519 keys alone.
+func TestAHandshakeWithAnotherMLKEMSecretDoesNotFinish(t *testing.T) {
+	l, d := &Endpoint{key: keypair(t)}, &Endpoint{key: keypair(t)}
+	for name, listenerPSK := range map[string][]byte{"same": bytes.Repeat([]byte{1}, 32), "other": bytes.Repeat([]byte{2}, 32)} {
+		ih, _ := d.handshake(l.key.Public, bytes.Repeat([]byte{1}, 32))
+		m1, _, _, _ := ih.WriteMessage(nil, nil)
+		rh, _ := l.handshake(nil, nil)
+		if _, _, _, err := rh.ReadMessage(nil, m1); err != nil {
+			t.Fatal(err)
+		}
+		_ = rh.SetPresharedKey(listenerPSK)
+		m2, _, _, _ := rh.WriteMessage(nil, nil)
+		_, cs, _, err := ih.ReadMessage(nil, m2)
+		if (err == nil && cs != nil) != (name == "same") {
+			t.Fatalf("%s secret: finished %v, err %v", name, cs != nil, err)
+		}
+	}
+}
+
+// A dialer whose pairing named the fingerprint of the master's ML-KEM key reaches it; one whose fingerprint is another's is refused, so
+// a key made up on the way is not taken.
+func TestAPinnedMLKEMKeyIsCheckedAgainstItsFingerprint(t *testing.T) {
+	r := newFakeRelay(t)
+	mk := keypair(t)
+	master(t, r, "m1", mk)
+	echo(t, dial(t, dialer(r, "phone", mk.MasterKey())), []byte("pinned"))
+
+	bad := mk.MasterKey()
+	bad[40] ^= 1
+	d := dialer(r, "phone2", bad)
+	d.Key = keypair(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 500*time.Millisecond)
+	defer cancel()
+	if _, err := d.DialContext(ctx, "", ""); !errors.Is(err, ErrNoMaster) {
+		t.Fatalf("got %v, want ErrNoMaster", err)
+	}
+}
+
+// A device from before the hybrid gets no session: its hello is answered that it is too old, and a dialer told the same by a master says
+// so.
+func TestADeviceFromBeforeTheHybridIsTold(t *testing.T) {
+	r := newFakeRelay(t)
+	master(t, r, "m1", keypair(t))
+	old := newRaw(t, r, "old", "device")
+	waitFor(t, func() bool { return old.link.Send("m1", append(header(msgHello, 7), 1, 2, 3)) == nil })
+	select {
+	case p := <-old.got:
+		if p[0] != msgOutdated || p[4] != 7 {
+			t.Fatalf("answered %v", p)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("no answer")
+	}
+
+	newer := newRaw(t, r, "m2", "owner") // a master that finds this dialer too old, or too new
+	go func() {
+		for p := range newer.got {
+			if p[0] == msgKeyAsk {
+				_ = newer.link.Send("phone", header(msgOutdated, uint32(p[1])<<24|uint32(p[2])<<16|uint32(p[3])<<8|uint32(p[4])))
+			}
+		}
+	}()
+	d := dialer(r, "phone", keypair(t).Public)
+	d.Key = keypair(t)
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+	if _, err := d.DialContext(ctx, "", ""); !errors.Is(err, ErrOutdated) {
+		t.Fatalf("got %v, want ErrOutdated", err)
+	}
+}

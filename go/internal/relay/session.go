@@ -1,7 +1,9 @@
 package relay
 
 import (
+	"crypto/mlkem"
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/base64"
 	"encoding/binary"
 	"errors"
@@ -9,6 +11,7 @@ import (
 	"io"
 	"math"
 	"net"
+	"slices"
 	"sync"
 	"time"
 
@@ -22,6 +25,14 @@ const (
 	msgHello   = 1 // the dialer's handshake message
 	msgWelcome = 2 // the listener's answer, which ends the handshake
 	msgData    = 3 // a transport message of an open session
+	// A session is hybrid: the dialer encapsulates to the listener's ML-KEM-768 key and the shared secret is the Noise PSK, so what
+	// a recording holds stays closed if X25519 is broken later. The listener's key is asked for the first time (msgKeyAsk, answered
+	// by msgKey) and, when the dialer's pairing named its SHA-256 fingerprint, checked against it. msgHello, the hello of a device
+	// before the hybrid, is answered by msgOutdated: there is no session without the hybrid.
+	msgHelloHybrid = 4 // the dialer's handshake message, carrying the ML-KEM ciphertext
+	msgKeyAsk      = 5
+	msgKey         = 6 // the listener's ML-KEM-768 encapsulation key
+	msgOutdated    = 7 // a hello of a device that is too old
 )
 
 // A transport message carries its Noise nonce in the clear (8 bytes, big endian), so a frame the relay dropped costs only the streams
@@ -36,7 +47,7 @@ const (
 
 const nonceLen, opHead = 8, 9
 
-const prologue = "handline relay v1"
+const prologue = "handline relay v2"
 
 // maxStreams is the most streams a session holds open at once; an open past it is refused.
 const maxStreams = 256
@@ -52,17 +63,41 @@ var ErrSessionEnded = errors.New("relay: the session with the other device ended
 // errFrameLost is what a stream says that missed a frame the relay dropped; the session and its other streams go on.
 var errFrameLost = errors.New("relay stream: a frame of it was dropped on the way")
 
-// Keypair is a device's static X25519 key.
-type Keypair struct{ Private, Public []byte }
+// Keypair is a device's static X25519 key, with the ML-KEM-768 key a dialer encapsulates to when the device listens.
+type Keypair struct {
+	Private, Public []byte
+	Kem             *mlkem.DecapsulationKey768
+}
 
 // NewKeypair makes a static key.
 func NewKeypair() (Keypair, error) {
 	k, err := noise.DH25519.GenerateKeypair(rand.Reader)
-	return Keypair{Private: k.Private, Public: k.Public}, err
+	if err != nil {
+		return Keypair{}, err
+	}
+	kem, err := mlkem.GenerateKey768()
+	return Keypair{Private: k.Private, Public: k.Public, Kem: kem}, err
+}
+
+// MasterKey is the key a dialer pins for this device as its master: the X25519 public key, then the SHA-256 fingerprint of the ML-KEM
+// public key, which keeps the pairing link short; the key itself comes from the device on first contact and is checked against it.
+func (k Keypair) MasterKey() []byte {
+	fp := sha256.Sum256(k.Kem.EncapsulationKey().Bytes())
+	return append(slices.Clone(k.Public), fp[:]...)
 }
 
 // EncodeKey is a public key as the pairing link and the account server carry it: base64url without padding.
 func EncodeKey(pub []byte) string { return base64.RawURLEncoding.EncodeToString(pub) }
+
+// DecodePeerKey reads a key a dialer holds for the device it dials: an X25519 public key (32 bytes), which takes the device's ML-KEM key
+// as it gives it, or a MasterKey (64 bytes), which pins it.
+func DecodePeerKey(s string) ([]byte, error) {
+	b, err := base64.RawURLEncoding.DecodeString(s)
+	if err != nil || len(b) != 32 && len(b) != 64 {
+		return nil, fmt.Errorf("not a device's public key: %q", s)
+	}
+	return b, nil
+}
 
 // DecodeKey reads a public key EncodeKey wrote.
 func DecodeKey(s string) ([]byte, error) {

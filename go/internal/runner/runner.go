@@ -708,7 +708,7 @@ func relayKeysOf(raw any) []string {
 	keys := make([]string, 0, len(values))
 	for _, value := range values {
 		if key, ok := value.(string); ok {
-			if _, err := relay.DecodeKey(key); err == nil {
+			if _, err := relay.DecodePeerKey(key); err == nil {
 				keys = append(keys, key)
 			}
 		}

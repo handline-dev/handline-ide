@@ -2,10 +2,14 @@ package relay
 
 import (
 	"context"
+	"crypto/mlkem"
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/binary"
 	"errors"
+	"fmt"
 	"net"
+	"slices"
 	"sync"
 	"time"
 
@@ -13,7 +17,11 @@ import (
 )
 
 // ErrNoMaster is a dial that found no device on the relay holding a key it trusts.
-var ErrNoMaster = errors.New("relay: no main computer answered on the relay")
+var ErrNoMaster = errors.New("relay: no main computer answered on the relay (one running an older Handline does not answer: update Handline there)")
+
+// ErrOutdated is a dial a device answered that its Handline is too old, or too new, for this one's sessions: they are hybrid, and there
+// is no session without it.
+var ErrOutdated = fmt.Errorf("%w: a device on the relay answered that its Handline is too old: update Handline on it", ErrNoMaster)
 
 // Endpoint is this device on one link: the sessions it holds with other devices, and the hellos of dials in flight.
 type Endpoint struct {
@@ -26,21 +34,25 @@ type Endpoint struct {
 	sessions map[string]*Session // by the other device
 	dials    map[uint32]*attempt // hellos sent, by session id
 	changed  chan struct{}       // closed and made again when a peer comes up or the link ends
+	kems     map[string][]byte   // the ML-KEM keys devices gave, by their X25519 key
+	outdated bool                // a device answered that its Handline is too old
 	down     bool
 }
 
 type attempt struct {
 	peer string
-	key  []byte
-	hs   *noise.HandshakeState
-	done chan *Session // gets the session once the welcome is read
+	key  []byte                // the X25519 key of the device dialed
+	fp   []byte                // the SHA-256 of its ML-KEM key when the pairing named it, else nil
+	ek   []byte                // its ML-KEM key, once it gave it
+	hs   *noise.HandshakeState // nil until its ML-KEM key is known
+	done chan *Session         // gets the session once the welcome is read
 }
 
 // NewEndpoint is this device with static key. listen, when set, takes each stream another device opens; it must not block, and false
 // refuses the stream.
 func NewEndpoint(key Keypair, listen func(net.Conn) bool) *Endpoint {
 	return &Endpoint{key: key, listen: listen, peers: map[string]string{}, sessions: map[string]*Session{}, dials: map[uint32]*attempt{},
-		changed: make(chan struct{})}
+		kems: map[string][]byte{}, changed: make(chan struct{})}
 }
 
 // Serve puts the endpoint on l, which it reads from here on. Call it once.
@@ -133,10 +145,11 @@ func (e *Endpoint) put(s *Session) {
 	}
 }
 
-// handshake is a Noise IK handshake: the dialer's, sealed to peerStatic, or the listener's with peerStatic nil.
-func (e *Endpoint) handshake(peerStatic []byte) (*noise.HandshakeState, error) {
+// handshake is a Noise IKpsk2 handshake: the dialer's, sealed to peerStatic and with psk, the ML-KEM secret, or the listener's with
+// peerStatic nil, whose psk comes once it has read the hello (SetPresharedKey).
+func (e *Endpoint) handshake(peerStatic, psk []byte) (*noise.HandshakeState, error) {
 	return noise.NewHandshakeState(noise.Config{CipherSuite: suite, Pattern: noise.HandshakeIK, Initiator: peerStatic != nil,
-		Prologue: []byte(prologue), StaticKeypair: e.key.dh(), PeerStatic: peerStatic})
+		Prologue: []byte(prologue), StaticKeypair: e.key.dh(), PeerStatic: peerStatic, PresharedKey: psk, PresharedKeyPlacement: 2})
 }
 
 func header(typ byte, id uint32) []byte {
@@ -153,8 +166,24 @@ func (e *Endpoint) Frame(from string, payload []byte) {
 	}
 	typ, id, msg := payload[0], binary.BigEndian.Uint32(payload[1:5]), payload[5:]
 	switch typ {
-	case msgHello:
+	case msgHelloHybrid:
 		e.hello(from, id, msg)
+	case msgHello:
+		if e.listen != nil { // a device from before the hybrid: it gets no session, and is told why
+			go func() { _ = e.write(from, header(msgOutdated, id)) }()
+		}
+	case msgKeyAsk:
+		if e.listen != nil && e.key.Kem != nil {
+			go func() { _ = e.write(from, append(header(msgKey, id), e.key.Kem.EncapsulationKey().Bytes()...)) }()
+		}
+	case msgKey:
+		e.kemKey(from, id, msg)
+	case msgOutdated:
+		e.mu.Lock()
+		if a := e.dials[id]; a != nil && a.peer == from {
+			e.outdated = true
+		}
+		e.mu.Unlock()
 	case msgWelcome:
 		e.welcome(from, id, msg)
 	case msgData:
@@ -172,12 +201,20 @@ func (e *Endpoint) hello(from string, id uint32, msg []byte) {
 	if e.listen == nil {
 		return
 	}
-	hs, err := e.handshake(nil)
+	if e.key.Kem == nil {
+		return
+	}
+	hs, err := e.handshake(nil, nil)
 	if err != nil {
 		return
 	}
-	if _, _, _, err := hs.ReadMessage(nil, msg); err != nil {
+	ct, _, _, err := hs.ReadMessage(nil, msg)
+	if err != nil {
 		return // sealed to another key: a dial meant for another master
+	}
+	psk, err := e.key.Kem.Decapsulate(ct)
+	if err != nil || hs.SetPresharedKey(psk) != nil {
+		return
 	}
 	out, cs1, cs2, err := hs.WriteMessage(header(msgWelcome, id), nil)
 	if err != nil || cs1 == nil {
@@ -196,13 +233,24 @@ func (e *Endpoint) hello(from string, id uint32, msg []byte) {
 func (e *Endpoint) welcome(from string, id uint32, msg []byte) {
 	e.mu.Lock()
 	a := e.dials[id]
-	if a == nil || a.peer != from {
+	if a == nil || a.peer != from || a.hs == nil {
 		e.mu.Unlock()
 		return
 	}
 	delete(e.dials, id)
+	hs := a.hs
 	e.mu.Unlock()
-	if _, cs1, cs2, err := a.hs.ReadMessage(nil, msg); err == nil && cs1 != nil {
+	_, cs1, cs2, err := hs.ReadMessage(nil, msg)
+	if err != nil {
+		e.mu.Lock()
+		delete(e.kems, string(a.key)) // the key it gave is not the one it has now: the next dial asks again
+		e.mu.Unlock()
+		return
+	}
+	if cs1 != nil {
+		e.mu.Lock()
+		e.kems[string(a.key)] = a.ek // the device that holds the key answered: this ML-KEM key is its own
+		e.mu.Unlock()
 		s := newSession(e, from, id, cs1, cs2, a.key)
 		e.put(s)
 		select {
@@ -245,6 +293,9 @@ func (e *Endpoint) Lost(device string, retry time.Duration) {
 // Connect is a session with the master: an open one with a device holding one of keys, else a hello sealed to each of keys sent to every
 // owner machine on the relay, as owner machines come, until one answers or ctx ends. Only the device holding the key can answer.
 func (e *Endpoint) Connect(ctx context.Context, keys [][]byte) (*Session, error) {
+	e.mu.Lock()
+	e.outdated = false // what a device answered before says nothing of this dial
+	e.mu.Unlock()
 	tried := map[string]bool{}
 	done := make(chan *Session, 1)
 	var mine []uint32
@@ -259,7 +310,7 @@ func (e *Endpoint) Connect(ctx context.Context, keys [][]byte) (*Session, error)
 		e.mu.Lock()
 		for _, s := range e.sessions {
 			for _, k := range keys {
-				if string(s.Static) == string(k) && !s.isEnded() {
+				if len(k) >= 32 && string(s.Static) == string(k[:32]) && !s.isEnded() {
 					e.mu.Unlock()
 					return s, nil
 				}
@@ -281,20 +332,26 @@ func (e *Endpoint) Connect(ctx context.Context, keys [][]byte) (*Session, error)
 			}
 			tried[dev] = true
 			for _, k := range keys {
-				hs, err := e.handshake(k)
-				if err != nil {
+				if len(k) != 32 && len(k) != 64 {
 					continue
+				}
+				x, fp := k[:32], []byte(nil)
+				if len(k) == 64 {
+					fp = k[32:]
 				}
 				var b [4]byte
 				rand.Read(b[:])
 				id := binary.BigEndian.Uint32(b[:])
-				msg, _, _, err := hs.WriteMessage(header(msgHello, id), nil)
-				if err != nil {
+				a := &attempt{peer: dev, key: x, fp: fp, done: done}
+				e.dials[id] = a
+				mine = append(mine, id)
+				if ek := e.kems[string(x)]; ek != nil && (fp == nil || sha256.Sum256(ek) == [32]byte(fp)) {
+					if msg, err := a.hello(e, id, ek); err == nil {
+						send = append(send, func() error { return e.link.Send(dev, msg) })
+					}
 					continue
 				}
-				e.dials[id] = &attempt{peer: dev, key: k, hs: hs, done: done}
-				mine = append(mine, id)
-				send = append(send, func() error { return e.link.Send(dev, msg) })
+				send = append(send, func() error { return e.link.Send(dev, header(msgKeyAsk, id)) })
 			}
 		}
 		changed := e.changed
@@ -307,7 +364,50 @@ func (e *Endpoint) Connect(ctx context.Context, keys [][]byte) (*Session, error)
 			return s, nil
 		case <-changed:
 		case <-ctx.Done():
+			e.mu.Lock()
+			outdated := e.outdated
+			e.mu.Unlock()
+			if outdated {
+				return nil, ErrOutdated
+			}
 			return nil, ErrNoMaster
 		}
+	}
+}
+
+// hello is the dialer's handshake message to the device that gave ek, its ML-KEM key, which carries the ciphertext only it can open.
+// Under e.mu.
+func (a *attempt) hello(e *Endpoint, id uint32, ek []byte) ([]byte, error) {
+	key, err := mlkem.NewEncapsulationKey768(ek)
+	if err != nil {
+		return nil, err
+	}
+	psk, ct := key.Encapsulate()
+	hs, err := e.handshake(a.key, psk)
+	if err != nil {
+		return nil, err
+	}
+	msg, _, _, err := hs.WriteMessage(header(msgHelloHybrid, id), ct)
+	if err != nil {
+		return nil, err
+	}
+	a.hs, a.ek = hs, slices.Clone(ek)
+	return msg, nil
+}
+
+// kemKey takes the ML-KEM key a device answered an ask with, which must be the one its pairing named when it named one, and sends the
+// hello sealed to it.
+func (e *Endpoint) kemKey(from string, id uint32, ek []byte) {
+	e.mu.Lock()
+	a := e.dials[id]
+	if a == nil || a.peer != from || a.hs != nil || a.fp != nil && sha256.Sum256(ek) != [32]byte(a.fp) {
+		e.mu.Unlock()
+		return
+	}
+	msg, err := a.hello(e, id, ek)
+	link := e.link
+	e.mu.Unlock()
+	if err == nil {
+		go func() { _ = link.Send(from, msg) }() // off the read loop, which must not wait on a write
 	}
 }

@@ -58,15 +58,21 @@ app, a phone) opens a session with its main computer, and streams inside the ses
 main computer's door would (HTTP, `/rpc` as a WebSocket). The Go side is `go/internal/relay`.
 
 - **Keys:** every machine and app has a static X25519 key, kept in the protected store's `relay-keys` folder, which no
-  agent session reads; the iPhone app keeps one per cluster in the Keychain. Its public key is `enc_pub` at the account server. The pairing link carries the main computer's public
-  key, and a joined device is given its main computer's and that of every owner machine the main computer paired (never one the
-  account server lists that it did not pair), so it reaches a main computer that moved with no new pairing.
-- **Session:** Noise `Noise_IK_25519_ChaChaPoly_SHA256`, prologue the ASCII bytes `handline relay v1`. The dialer is
+  agent session reads, and a machine also an ML-KEM-768 key (a 64-byte seed beside it); the iPhone app keeps its X25519 key per cluster in the Keychain. The X25519 public key is `enc_pub` at the account server. The pairing link's `nk` is the main
+  computer's *master key*: its X25519 public key, then the SHA-256 of its ML-KEM encapsulation key (64 bytes, base64url), so the QR stays small.
+  A joined device is given its main computer's master key and the plain X25519 key (32 bytes) of every owner machine the main
+  computer paired (never one the account server lists that it did not pair), so it reaches a main computer that moved with no new pairing.
+- **Session:** Noise `Noise_IKpsk2_25519_ChaChaPoly_SHA256`, prologue the ASCII bytes `handline relay v2`. The dialer is
   the initiator and knows the main computer's static key; only the device holding that key can answer, so the dialer needs to
   know no relay device id: it sends a hello sealed to each key it trusts to every `owner` peer on the relay. The main computer
-  takes any dialer; what it may do is its device token's to say inside the session.
-- **Payload:** one byte of type, the session id (4 bytes, big endian, the dialer's pick), then a Noise message: `1` the
-  dialer's handshake message, `2` the main computer's answer, `3` a transport message. A new hello from a device replaces its
+  takes any dialer; what it may do is its device token's to say inside the session. The PSK is the shared secret of an ML-KEM-768
+  encapsulation to the main computer's ML-KEM key, so a session is closed to anyone who breaks only X25519 (or only ML-KEM). The dialer
+  asks for the key first (`5`, answered by `6` with the 1,184-byte key), and refuses one whose SHA-256 differs from the fingerprint in
+  its master key; a plain 32-byte key takes the key as given, which still shields a recording of the session. There is no
+  session without it: a hello of the version before (`1`) is answered `7`, "update Handline".
+- **Payload:** one byte of type, the session id (4 bytes, big endian, the dialer's pick), then: `4` the dialer's Noise message,
+  whose payload is the 1,088-byte ML-KEM ciphertext, `2` the main computer's answer (a Noise message), `3` a transport message,
+  `5` a request for the ML-KEM key, `6` the key, `7` a refusal as too old, `1` the retired hello. A new hello from a device replaces its
   session.
 - **A transport message** carries its Noise nonce in the clear (8 bytes, big endian) before the ciphertext, so a dropped
   frame does not stop the ones after it; a nonce below one already taken is a replay and is dropped.

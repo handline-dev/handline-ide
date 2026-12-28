@@ -245,7 +245,7 @@ func TestAMachineElsewhereJoinsOverTheRelayAndOnlyTextCrossesIt(t *testing.T) {
 	}
 	mk, _ := accountsrv.StaticKey(d.cfg.Home)
 	k, ok := accountsrv.Load(home)
-	if !ok || !k.Owner || k.Server != as.URL || !slices.Contains(m.Keys, relay.EncodeKey(mk.Public)) || len(m.Keys) != 2 { // its own too
+	if !ok || !k.Owner || k.Server != as.URL || !slices.Contains(m.Keys, relay.EncodeKey(mk.MasterKey())) || len(m.Keys) != 2 { // its own too
 		t.Fatalf("kept %+v %v, keys %v", k, ok, m.Keys)
 	}
 	if d.accountDevice(m.Device) != k.Device {
@@ -410,14 +410,14 @@ func TestAMasterThatStepsDownKeepsTheOwnerMachinesKeys(t *testing.T) {
 		t.Fatal(err)
 	}
 	own, _ := accountsrv.StaticKey(d.cfg.Home)
-	if got := d.cachedRelayKeys(); !slices.Equal(got, []string{relay.EncodeKey(own.Public)}) {
+	if got := d.cachedRelayKeys(); !slices.Equal(got, []string{relay.EncodeKey(own.MasterKey())}) {
 		t.Fatalf("the started relay did not cache its owner machine: %v", got)
 	}
 	t.Cleanup(func() { _ = joined.Forget(d.cfg.Home) })
 	d.becomeRunner(joined.Master{Addr: "next:1", Token: "hld_x", Device: "dev_1", At: 7})
 	m, ok := joined.Of(d.cfg.Home)
 	mk, _ := accountsrv.StaticKey(d.cfg.Home)
-	if !ok || !slices.Equal(m.Keys, []string{relay.EncodeKey(mk.Public)}) {
+	if !ok || !slices.Equal(m.Keys, []string{relay.EncodeKey(mk.MasterKey())}) {
 		t.Fatalf("kept %+v %v", m, ok)
 	}
 }
@@ -456,7 +456,7 @@ func TestOnlyTheOwnerMachinesAMasterPairedAreGivenAsMasters(t *testing.T) {
 	dv, pub := joinedDevice(t, d) // the owner's server
 	const keepKey = false
 	own, _ := accountsrv.StaticKey(d.cfg.Home)
-	want := []string{relay.EncodeKey(own.Public), pub}
+	want := []string{relay.EncodeKey(own.MasterKey()), pub}
 	if got, err := d.relayEnroll(dv, pub, keepKey); err != nil || !slices.Equal(got["keys"].([]string), want) {
 		t.Fatalf("before any stranger: %v %v, want %v", got, err, want)
 	}
@@ -557,7 +557,7 @@ func TestRelayKeysDropARevokedMachineWithoutTheAccountServer(t *testing.T) {
 		t.Fatalf("revoke: %v %v", found, err)
 	}
 	own, _ := accountsrv.StaticKey(d.cfg.Home)
-	if keys := d.cachedRelayKeys(); slices.Contains(keys, firstKey) || !slices.Contains(keys, secondKey) || !slices.Contains(keys, relay.EncodeKey(own.Public)) {
+	if keys := d.cachedRelayKeys(); slices.Contains(keys, firstKey) || !slices.Contains(keys, secondKey) || !slices.Contains(keys, relay.EncodeKey(own.MasterKey())) {
 		t.Fatalf("revoked machine remains or another owner is missing: %v", keys)
 	}
 }
