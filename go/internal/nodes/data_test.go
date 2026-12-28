@@ -163,3 +163,37 @@ func TestCopyHoldersListTheMachinesKeepingACopyThatHoldSomething(t *testing.T) {
 		t.Fatalf("off, still listed: %v %v", got, err)
 	}
 }
+
+// A machine another person shares keeps a copy of the board and is a candidate to take it over; the same person's personal machine
+// keeps none, and its pull is refused for that.
+func TestASharedMachineOfAnotherPersonKeepsACopyAPersonalOneDoesNot(t *testing.T) {
+	r := ownersRegistry(t)
+	storetest.Exec(t, r.DB, "INSERT INTO people(id, display_name, role, created_at) VALUES(2, 'Sam', 'member', 0)")
+	storetest.Exec(t, r.DB, "INSERT INTO nodes(id, joined_at, working, person, share, door) VALUES('shared', 2, 1, 2, 'team', '10.0.0.3:1'), ('mine', 3, 1, 2, NULL, '10.0.0.4:1')")
+	r.Copy.pulled("shared", 7)
+	r.Copy.pulled("mine", 9)
+	got, err := r.CopyHolders()
+	if err != nil || len(got) != 1 || got[0].Node != "shared" {
+		t.Fatalf("holders %v %v", got, err)
+	}
+	if chats := chatsOf(t, r); len(chats) != 3 { // the main computer, the owner's n1 and the shared one
+		t.Fatalf("chats %v", chats)
+	}
+	doors, err := BoardDoors(r.DB, r.Home)
+	if err != nil || len(doors) != 1 || doors[0].Node != "shared" {
+		t.Fatalf("doors %v %v", doors, err)
+	}
+	if only, err := Doors(r.DB, r.Home); err != nil || len(only) != 0 {
+		t.Fatalf("owners' doors %v %v", only, err)
+	}
+	var refused *rpc.Error
+	if holds, err := r.holdsBoard("mine"); err != nil || holds {
+		t.Fatalf("a personal machine of another person holds the board: %v %v", holds, err)
+	}
+	if _, err := r.keepCopy(nil, map[string]any{"node": "mine", "on": true}); !errors.As(err, &refused) {
+		t.Fatalf("keep_copy on a personal machine of another person: %v", err)
+	}
+	if _, err := r.keepCopy(nil, map[string]any{"node": "shared", "on": true}); err != nil {
+		t.Fatalf("keep_copy on a shared machine: %v", err)
+	}
+}

@@ -205,7 +205,7 @@ func (r *Runner) claim() error {
 	if files, err := boardcopy.List(boardcopy.Dir(r.cfg.Home)); err != nil {
 		return err
 	} else if len(files) == 0 {
-		return rpc.Refused("this machine keeps no copy of the board: only the owner's machines do, once they have pulled one", "copy", "")
+		return rpc.Refused("this machine keeps no copy of the board: only the owner's machines and shared ones do, once they have pulled one", "copy", "")
 	}
 	if !r.promoting.CompareAndSwap(false, true) {
 		return rpc.Refused("this machine is already being made the main computer", "state", "")

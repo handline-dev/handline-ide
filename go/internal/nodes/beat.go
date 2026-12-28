@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/handline/handline/go/data/config"
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/internal/accountsrv"
@@ -698,11 +699,11 @@ func (r *Registry) heartbeat(c *rpc.Conn, p map[string]any) (any, error) {
 	if u != nil {
 		reply["app_update"] = u
 	}
-	if owner, err := r.ownerNode(node); err != nil {
+	if holds, err := r.holdsBoard(node); err != nil {
 		return nil, err
-	} else if owner { // only the owner's machines can be made the master, so only they look for one
+	} else if holds { // only the owners' machines and shared ones can be made the master, so only they look for one
 		reply["promotion_logins"] = r.promotionLogins(node)
-		if reply["doors"], err = Doors(r.DB, r.Home); err != nil {
+		if reply["doors"], err = BoardDoors(r.DB, r.Home); err != nil {
 			return nil, err
 		}
 		if reply["copy_holders"], err = r.CopyHolders(); err != nil {
@@ -859,7 +860,27 @@ func (r *Registry) ownerNode(node string) (bool, error) {
 func Doors(q interface {
 	Query(string, ...any) (*sql.Rows, error)
 }, home string) ([]runner.NodeDoor, error) {
-	rs, err := q.Query(`SELECT n.id, n.door, COALESCE(n.door_fp, ''), COALESCE(n.door_signer, ''), n.person FROM nodes n
+	return doorsOf(q, home, owned)
+}
+
+// BoardDoors is Doors with the machines their people share added, whoever owns them: every machine that can keep a copy of the board
+// and take it over, so a runner looks for the master among them all.
+func BoardDoors(q interface {
+	Query(string, ...any) (*sql.Rows, error)
+}, home string) ([]runner.NodeDoor, error) {
+	return doorsOf(q, home, ownedOrShared)
+}
+
+// Which machines doorsOf lists.
+const (
+	owned         = false
+	ownedOrShared = true
+)
+
+func doorsOf(q interface {
+	Query(string, ...any) (*sql.Rows, error)
+}, home string, withShared bool) ([]runner.NodeDoor, error) {
+	rs, err := q.Query(`SELECT n.id, n.door, COALESCE(n.door_fp, ''), COALESCE(n.door_signer, ''), n.person, COALESCE(n.share, '') FROM nodes n
 		WHERE n.person IS NOT NULL AND n.door IS NOT NULL AND n.door != '' ORDER BY n.joined_at, n.id`)
 	if err != nil {
 		return nil, err
@@ -869,10 +890,11 @@ func Doors(q interface {
 	for rs.Next() {
 		var d runner.NodeDoor
 		var person int64
-		if err := rs.Scan(&d.Node, &d.Addr, &d.FP, &d.Signer, &person); err != nil {
+		var share string
+		if err := rs.Scan(&d.Node, &d.Addr, &d.FP, &d.Signer, &person, &share); err != nil {
 			return nil, err
 		}
-		if owners.Is(home, actor.Key(actor.Person, person)) {
+		if owners.Is(home, actor.Key(actor.Person, person)) || withShared && share != "" && share != config.ShareOff {
 			out = append(out, d)
 		}
 	}

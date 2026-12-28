@@ -104,8 +104,8 @@ func (r *Registry) CopyOf(node string) any {
 	return map[string]any{"matched_at": at.UTC().Format("2006-01-02T15:04:05Z"), "behind_s": int64(time.Since(at).Seconds())}
 }
 
-// copyPull is node.copy.pull: what the calling runner's mirror lacks of the board's copy, in pieces. Only the owner's runners hold
-// one (gate owner), and another person's runner drops its copy when told so.
+// copyPull is node.copy.pull: what the calling runner's mirror lacks of the board's copy, in pieces. Only a shared machine's runner
+// holds one (gate owner), whoever owns it; a personal machine of another person drops its copy when told so.
 func (r *Registry) copyPull(c *rpc.Conn, p map[string]any) (any, error) {
 	node := r.NodeOf(c.Root())
 	if node == "" {
@@ -114,13 +114,13 @@ func (r *Registry) copyPull(c *rpc.Conn, p map[string]any) (any, error) {
 	if r.Copy == nil {
 		return nil, rpc.Refused("this main computer keeps no copy of its board now", "copy", "")
 	}
-	owner, err := r.ownerNode(node)
+	holds, err := r.holdsBoard(node)
 	if err != nil {
 		return nil, err
 	}
-	if !owner {
+	if !holds {
 		r.Copy.set(node, nil)
-		return nil, rpc.Refused("only the owner's machines keep a copy of the board", "owner", "")
+		return nil, rpc.Refused("only a shared machine keeps a copy of the board", "owner", "")
 	}
 	if on, err := r.keepsCopy(node); err != nil {
 		return nil, err

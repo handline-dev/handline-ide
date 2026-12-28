@@ -3,6 +3,7 @@ package nodes
 import (
 	"time"
 
+	"github.com/handline/handline/go/data/config"
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/internal/boardcopy"
@@ -14,6 +15,19 @@ import (
 
 // levelWithin is how many seconds a copy may lag and still read as level with the master: a pull each second keeps it this close.
 const levelWithin = 10
+
+// holdsBoard is whether node may keep a copy of the board and take it over: one of the owners' machines, or a machine its person
+// shares (its share is not off), whoever owns it. A personal machine of another person keeps none.
+func (r *Registry) holdsBoard(node string) (bool, error) {
+	if owner, err := r.ownerNode(node); err != nil || owner {
+		return owner, err
+	}
+	share, _, person, err := db.NodeShare(r.DB, node)
+	if err != nil {
+		return false, err
+	}
+	return person.Valid && share.Valid && share.String != config.ShareOff, nil
+}
 
 // keepsCopy is whether node's owner has it keep a copy of the board (data.keep_copy).
 func (r *Registry) keepsCopy(node string) (bool, error) { return team.NodeKeepsCopy(r.DB, node) }
@@ -32,10 +46,10 @@ func (r *Registry) keepCopy(_ *rpc.Conn, p map[string]any) (any, error) {
 	if node == joined.NodeIDOf(r.Home) {
 		return nil, rpc.Refused("the main computer holds the board itself", "node", "")
 	}
-	if owner, err := r.ownerNode(node); err != nil {
+	if holds, err := r.holdsBoard(node); err != nil {
 		return nil, err
-	} else if !owner {
-		return nil, rpc.Refused("only the owner's machines keep a copy of the board", "owner", "")
+	} else if !holds {
+		return nil, rpc.Refused("only a shared machine keeps a copy of the board", "owner", "")
 	}
 	if found, err := db.SetNodeKeepCopy(r.DB, node, on); err != nil {
 		return nil, err
@@ -60,9 +74,9 @@ func (r *Registry) dataStatus(_ *rpc.Conn, _ map[string]any) (any, error) {
 	}
 	now := time.Now()
 	for _, id := range ids {
-		if owner, err := r.ownerNode(id); err != nil {
+		if holds, err := r.holdsBoard(id); err != nil {
 			return nil, err
-		} else if owner {
+		} else if holds {
 			chats = append(chats, r.copyState(id, now))
 		}
 	}
@@ -124,9 +138,9 @@ func (r *Registry) CopyHolders() ([]runner.CopyHolder, error) {
 	}
 	out := []runner.CopyHolder{}
 	for _, id := range ids {
-		if owner, err := r.ownerNode(id); err != nil {
+		if holds, err := r.holdsBoard(id); err != nil {
 			return nil, err
-		} else if !owner || r.Copy == nil {
+		} else if !holds || r.Copy == nil {
 			continue
 		}
 		r.Copy.mu.Lock()
