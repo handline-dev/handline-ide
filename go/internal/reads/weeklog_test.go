@@ -39,3 +39,44 @@ func TestTheWeeksUseIsReadAsSamplesCome(t *testing.T) {
 	add(now, 46)
 	is("6 more", 12, 42)
 }
+
+// Pruning every sample restarts the ids, and the log reads the new samples from the start.
+func TestTheWeeksUseSurvivesPruningEveryRow(t *testing.T) {
+	t.Parallel()
+	q := testEnv(t).DB
+	now := int64(1_800_000_000)
+	add := func(ts, used int64) {
+		t.Helper()
+		if _, err := q.Exec(`INSERT INTO p_7031.usage_samples(account, ts, windows) VALUES('a',?,
+			json_array(json_object('minutes',10080,'used_percent',?,'resets_at',?)))`, ts, used, now+86400); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for i := int64(0); i < 5; i++ {
+		add(now-6*86400+i*60, i*2)
+	}
+	var l WeekLog
+	if _, err := l.At(q, now); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := q.Exec(`DELETE FROM p_7031.usage_samples`); err != nil {
+		t.Fatal(err)
+	}
+	add(now-3*86400, 0)
+	add(now-2*86400, 30)
+	use, err := l.At(q, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var fresh WeekLog
+	want, err := fresh.At(q, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pool := func(u usage.WeekUse) usage.Pool {
+		return usage.PoolOf(u, []string{"a"}, now, nil, nil, usage.WeekWeights{"a": 100})
+	}
+	if got, exp := pool(use), pool(want); round(got.PerDay, 4) != round(exp.PerDay, 4) || round(got.PerDay, 4) == 0 {
+		t.Fatalf("after pruning: $%v a day, a fresh read gives $%v", got.PerDay, exp.PerDay)
+	}
+}

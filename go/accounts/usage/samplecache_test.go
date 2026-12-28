@@ -82,6 +82,32 @@ func TestSampleCacheKeepsItsRowsThroughAPrune(t *testing.T) {
 	}
 }
 
+// Pruning every row restarts the ids: the rows written after are read, not skipped for ids below the cache's last.
+func TestSampleCacheReadsRowsWrittenAfterEveryRowWasPruned(t *testing.T) {
+	t.Parallel()
+	q, own := openSamples(t)
+	add := func(ts int64) {
+		if _, err := q.Exec(string(own(`INSERT INTO usage_samples(account, ts, windows) VALUES('a',?,'[]')`)), ts); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, ts := range []int64{100, 200, 300} {
+		add(ts)
+	}
+	var c SampleCache
+	if _, err := c.Since(q, 50); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := q.Exec(string(own("DELETE FROM usage_samples"))); err != nil {
+		t.Fatal(err)
+	}
+	add(400)
+	got, err := c.Since(q, 50)
+	if err != nil || len(got) != 1 {
+		t.Fatalf("%v %v", got, err)
+	}
+}
+
 // A row read later shares its windows with the account's row before it when they are the same, as in one read, so a cache kept for days
 // does not grow a copy for each row.
 func TestSampleCacheSharesRepeatedWindowsAcrossReads(t *testing.T) {
