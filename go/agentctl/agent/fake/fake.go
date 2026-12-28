@@ -134,6 +134,12 @@ func (Screen) WorkingOnScreen(tail []string) (bool, bool) {
 	return false, false
 }
 
+// ScreenBackground: the fake runs no work behind its prompt, and says so once its screen shows anything.
+func (Screen) ScreenBackground(tail []string) (string, bool) {
+	_, known := Screen{}.WorkingOnScreen(tail)
+	return "", known
+}
+
 func (s Screen) TurnOnScreen(tail []string) bool { w, _ := s.WorkingOnScreen(tail); return w }
 
 // Deliver types a message into the fake's terminal (it has no inbox) and settles it at once: the fake reads every line it is typed,

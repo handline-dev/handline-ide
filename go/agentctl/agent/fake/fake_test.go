@@ -236,3 +236,13 @@ func TestTheFakeKeepsTheFoldersItsLaunchHid(t *testing.T) {
 		t.Fatalf("%q", r.screen())
 	}
 }
+
+// The fake's screen reads as having no background work once it shows a prompt, and as unreadable while it shows nothing.
+func TestTheFakeScreenHasNoBackgroundWork(t *testing.T) {
+	if running, known := (Screen{}).ScreenBackground([]string{"fake reply: x", Prompt}); running != "" || !known {
+		t.Fatalf("%q %v", running, known)
+	}
+	if _, known := (Screen{}).ScreenBackground(nil); known {
+		t.Fatal("an empty screen is not read")
+	}
+}

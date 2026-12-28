@@ -440,20 +440,29 @@ func under(parent map[int]int, pid, root int) bool {
 const runnerIdleSettleS = 60
 
 // State is agentState for a move of the session: a session on a runner is unreadable here (its file is on the runner), so its reading is
-// Unknown, which is never idle; what the runner's hooks last recorded of its turn (the row's IDLE, relayed to the board) says it is
-// idle once it has been for a minute (a turn that began a moment ago may not have reached the board yet), so that a handoff is not put off
-// for ever on a session that waits for a message.
+// Unknown, which is never idle. What the runner's hooks last recorded of its turn (the row's IDLE, kept for a minute: a turn that began
+// a moment ago may not have reached the board yet) says it is idle, and its screen, read over the link as any handle's is, says whether
+// work runs behind the prompt. A screen that cannot be read leaves it Unknown, so a move never ends a session whose screen it did not see.
 func (t termRun) State(agent string) verdict.State {
 	st := t.p.agentState(agent)
-	if st != verdict.Unknown {
+	if st != verdict.Unknown || t.p.LC == nil || t.p.LC.term == nil {
 		return st
 	}
-	if row, err := db.GetAgentState(t.p.db, agent); err == nil && row != nil && row.State == states.Idle && time.Now().Unix()-row.Updated >= runnerIdleSettleS {
-		if _, _, onRunner := term.OnRunner(row.Terminal.String); onRunner {
-			return verdict.Idle
-		}
+	row, err := db.GetAgentState(t.p.db, agent)
+	if err != nil || row == nil || row.State != states.Idle || time.Now().Unix()-row.Updated < runnerIdleSettleS {
+		return st
 	}
-	return st
+	if _, _, onRunner := term.OnRunner(row.Terminal.String); !onRunner {
+		return st
+	}
+	running, known := t.p.LC.term.BackgroundWork(row.Terminal.String)
+	switch {
+	case !known:
+		return st
+	case running != "":
+		return verdict.IdleWithBackground
+	}
+	return verdict.Idle
 }
 
 func (t termRun) Tell(agent, _, text string) error {

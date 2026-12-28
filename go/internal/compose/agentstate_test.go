@@ -122,21 +122,28 @@ func TestAnUnreadableSessionIsMidTurnWhenItsRowSaysSo(t *testing.T) {
 	}
 }
 
-// A session on a runner cannot be read from here, so the board reads it as Unknown and a move of it would wait for ever; what the runner's
-// hooks recorded (the row's IDLE) lets the move go, and a running row does not.
+// A session on a runner cannot be read from here, so the board reads it as Unknown and a move of it would wait for ever. What the runner's
+// hooks recorded (the row's IDLE for a minute) and what its screen shows let a move go: idle when nothing runs behind the prompt, idle with
+// background work when something does, and nothing moves when the screen cannot be read.
 func TestAnIdleSessionOnARunnerCanBeMoved(t *testing.T) {
-	p, _, _ := termTickRig(t)
+	p, ft, _ := termTickRig(t)
 	bob := teamtest.Key(t, p.home, "bob")
 	p.turns = &turns.Tracker{}
+	rule := strings.Repeat("─", 40)
+	empty := []string{rule, "│ > │", rule, "  ? for shortcuts"}
+	working := []string{rule, "│ > │", rule, "  1 shell · ↓ to manage"}
 	for _, c := range []struct {
 		terminal, row string
 		since         int64 // when the row last changed
+		screen        []string
 		want          verdict.State
 	}{
-		{"runner1:%0", states.Idle, 0, verdict.Idle},
-		{"runner1:%0", states.Idle, time.Now().Unix(), verdict.Unknown}, // said so a moment ago: a turn may have begun since
-		{"runner1:%0", states.Running, 0, verdict.Working},
-		{"%1", states.Idle, 0, verdict.Closed}, // this machine's own session is read from its file, not from the row
+		{"runner1:%0", states.Idle, 0, empty, verdict.Idle},
+		{"runner1:%0", states.Idle, 0, working, verdict.IdleWithBackground},
+		{"runner1:%0", states.Idle, 0, nil, verdict.Unknown},                   // its screen cannot be read
+		{"runner1:%0", states.Idle, time.Now().Unix(), empty, verdict.Unknown}, // said so a moment ago: a turn may have begun since
+		{"runner1:%0", states.Running, 0, empty, verdict.Working},
+		{"%1", states.Idle, 0, empty, verdict.Closed}, // this machine's own session is read from its file, not from the row
 	} {
 		if err := db.SetAgentState(p.db, bob, c.row, 0, ""); err != nil {
 			t.Fatal(err)
@@ -144,8 +151,9 @@ func TestAnIdleSessionOnARunnerCanBeMoved(t *testing.T) {
 		if _, err := p.db.Exec("UPDATE agent_state SET terminal = ?, updated = ? WHERE agent = ?", c.terminal, c.since, bob); err != nil {
 			t.Fatal(err)
 		}
+		ft.screen = c.screen
 		if st := (termRun{p}).State(bob); st != c.want {
-			t.Fatalf("%s with the row %s: %v, want %v", c.terminal, c.row, st, c.want)
+			t.Fatalf("%s with the row %s and screen %q: %v, want %v", c.terminal, c.row, c.screen, st, c.want)
 		}
 	}
 }
