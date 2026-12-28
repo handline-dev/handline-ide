@@ -169,7 +169,7 @@ const DRAG_CHECK = `(() => {
 const [verb, ...rest] = process.argv.slice(2);
 const flag = (n) => rest.includes(n);
 const opt = (n) => (rest.includes(n) ? rest[rest.indexOf(n) + 1] : undefined);
-const VALUED = ['--out', '--width', '--update', '--name', '--account-server', '--slot', '--slots', '--home', '--bench-bin', '--bench-addresses', '--app'];
+const VALUED = ['--out', '--width', '--update', '--daemon-state', '--name', '--account-server', '--slot', '--slots', '--home', '--bench-bin', '--bench-addresses', '--app'];
 /** The instance this call is for: the worktree's own, or the one `--name` names (every command takes it). */
 const name = opt('--name');
 let stateFile;
@@ -424,6 +424,7 @@ const commands = {
       }
       // --update VERSION: the shell says an update to VERSION is downloaded and ready, so the Update popover can be looked at.
       if (opt('--update')) env.HANDLINE_TEST_UPDATE = opt('--update');
+      if (opt('--daemon-state')) env.HANDLINE_TEST_DAEMON_STATE = opt('--daemon-state');
       if (opt('--account-server')) env.HANDLINE_ACCOUNT_SERVER = opt('--account-server');
       if (name) {
         // A named instance is one person on the bench: windows in their own column, their own browser, their own link path.

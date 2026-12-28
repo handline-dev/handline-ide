@@ -53,8 +53,13 @@ export function serveOwnDaemon(o: {
   doors: () => Doors | null;
   send: (v: ShellDaemon) => void;
 }): void {
+  // HANDLINE_TEST_DAEMON_STATE=starting (tools/app.mjs start --daemon-state starting): a test instance says its daemon is starting.
+  const shown = (): ShellDaemon => {
+    const v = o.own.daemon();
+    return process.env.HANDLINE_TEST_DAEMON_STATE === 'starting' ? { ...v, state: 'starting' } : v;
+  };
   const d = new DaemonView(o.origin, {
-    view: () => o.own.daemon(),
+    view: shown,
     start: () => o.own.startDaemon(),
     stop: () => o.own.stopDaemon(),
     keepDoors: (list) => o.doors()?.keep(list),
@@ -65,5 +70,5 @@ export function serveOwnDaemon(o: {
   ipcMain.handle(CHANNELS.stopDaemon, (e) => d.stop(e));
   ipcMain.handle(CHANNELS.keepDoors, (e, arg) => d.keepDoors(e, arg));
   ipcMain.handle(CHANNELS.note, (e, arg) => d.note(e, arg));
-  o.own.onDaemon(() => o.send(o.own.daemon()));
+  o.own.onDaemon(() => o.send(shown()));
 }
