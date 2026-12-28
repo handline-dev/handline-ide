@@ -39,7 +39,7 @@ func TestOnceGrantsLastOneSession(t *testing.T) {
 	t.Parallel()
 	d := storetest.Open(t)
 	start := func(resumed int) {
-		if _, err := d.Exec("INSERT INTO session_starts(agent, ts, cause, resumed, text, prompt) VALUES('a', 1, 'wake', ?, '', '')", resumed); err != nil {
+		if _, err := d.Exec("INSERT INTO p_7031.session_starts(agent, ts, cause, resumed, text, prompt) VALUES('a', 1, 'wake', ?, '', '')", resumed); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -78,7 +78,7 @@ func TestAOnceGrantGivenNowIsTheRunningSessions(t *testing.T) {
 	t.Parallel()
 	d := storetest.Open(t)
 	for _, resumed := range []int{0, 1} { // the running session started, then was resumed
-		d.Exec("INSERT INTO session_starts(agent, ts, cause, resumed, text, prompt) VALUES('a', 1, 'wake', ?, '', '')", resumed)
+		_, _ = d.Exec("INSERT INTO p_7031.session_starts(agent, ts, cause, resumed, text, prompt) VALUES('a', 1, 'wake', ?, '', '')", resumed)
 	}
 	Put(d, "a", "/next", "once", 9)
 	Put(d, "a", "/now", "once", 10)
@@ -91,7 +91,7 @@ func TestAOnceGrantGivenNowIsTheRunningSessions(t *testing.T) {
 	if got, _ := ForLaunch(d, "a", false); fmt.Sprint(got) != "[/next]" {
 		t.Fatalf("the next fresh session: %v", got)
 	}
-	d.Exec("INSERT INTO session_starts(agent, ts, cause, resumed, text, prompt) VALUES('a', 1, 'wake', 0, '', '')")
+	_, _ = d.Exec("INSERT INTO p_7031.session_starts(agent, ts, cause, resumed, text, prompt) VALUES('a', 1, 'wake', 0, '', '')")
 	if gs, _ := Grants(d, "a"); len(gs) != 1 || gs[0].Path != "/next" {
 		t.Fatalf("after the next fresh start: %v", gs)
 	}

@@ -81,8 +81,8 @@ func TestEachPersonReadsOnlyTheirOwnChatWithAnAgent(t *testing.T) {
 		}
 	}
 
-	run(t, e, "INSERT INTO session_starts(id, agent, ts, session_id, cause, resumed, text, prompt) VALUES(1, ?, 3, 's1', 'launch', 0, '', '')", bob)
-	run(t, e, "INSERT INTO session_starts(id, agent, ts, session_id, cause, resumed, text, prompt) VALUES(2, ?, 3, 's2', 'launch', 0, '', '')", kims)
+	run(t, e, "INSERT INTO p_7031.session_starts(id, agent, ts, session_id, cause, resumed, text, prompt) VALUES(1, ?, 3, 's1', 'launch', 0, '', '')", bob)
+	run(t, e, "INSERT INTO p_7031.session_starts(id, agent, ts, session_id, cause, resumed, text, prompt) VALUES(2, ?, 3, 's2', 'launch', 0, '', '')", kims)
 	got, err := e.chatLocate(kim, map[string]any{"request": json.Number("3")})
 	if err != nil || ids(got) != "[2 3 7]" || len(got.(map[string]any)["transcript"].([]any)) == 0 {
 		t.Errorf("Kim locates her answer, with her seat's transcript: %v %v", got, err)

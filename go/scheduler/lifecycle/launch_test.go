@@ -901,7 +901,7 @@ func TestBuildHandsTheDriverTheGrants(t *testing.T) {
 	access.Put(r.l.Q, "ann", "/always", "always", 1)
 	for i, want := range [][]string{{"/once", "/always"}, {"/always"}} {
 		if i > 0 { // the first session started
-			r.l.Q.Exec("INSERT INTO session_starts(agent, ts, cause, resumed, text, prompt) VALUES('ann', 1, 'wake', 0, '', '')")
+			_, _ = r.l.Q.Exec("INSERT INTO p_7031.session_starts(agent, ts, cause, resumed, text, prompt) VALUES('ann', 1, 'wake', 0, '', '')")
 		}
 		if _, _, err := r.build("ann", nil, false, "main"); err != nil {
 			t.Fatal(err)
@@ -939,7 +939,7 @@ func TestBuildHandsTheDriverASandboxEntryAllowedOnceToOneSession(t *testing.T) {
 	if !reaches(false) {
 		t.Fatal("the next fresh session did not take it")
 	}
-	if _, err := r.l.Q.Exec("INSERT INTO session_starts(agent, ts, cause, resumed, text, prompt) VALUES('ann', 1, 'wake', 0, '', '')"); err != nil {
+	if _, err := r.l.Q.Exec("INSERT INTO p_7031.session_starts(agent, ts, cause, resumed, text, prompt) VALUES('ann', 1, 'wake', 0, '', '')"); err != nil {
 		t.Fatal(err)
 	}
 	if !reaches(true) {

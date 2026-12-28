@@ -551,13 +551,25 @@ func TestTheStepThatMakesLendShareKeepsWhatAMachineSet(t *testing.T) {
 	wantText(t, db, "SELECT group_concat(id || ':' || COALESCE(share, '-'), ' ') FROM (SELECT id, share FROM nodes ORDER BY id)", "a:team b:team c:off d:-")
 }
 
-// stepBack takes a board at the latest step back to before it, by undoing the latest step: what it dropped is made again.
+// firstMoved is the step that moved the token log into the person stores: the earliest step stepBack undoes, with every one after it.
+const firstMoved = 259
+
+// stepBack takes a board at the latest step back to before the steps that moved tables into the person stores: what they dropped is made
+// again.
 func stepBack(t *testing.T, p string) {
 	t.Helper()
-	undo(t, p, LatestVersion(), "CREATE TABLE token_calls (account TEXT NOT NULL, session TEXT NOT NULL, req TEXT NOT NULL, ts INTEGER NOT NULL, "+
-		"model TEXT NOT NULL, cwd TEXT NOT NULL, side INTEGER NOT NULL DEFAULT 0, inp INTEGER NOT NULL, cc INTEGER NOT NULL, cr INTEGER NOT NULL, "+
-		"out INTEGER NOT NULL, thinking INTEGER NOT NULL, cc1h INTEGER NOT NULL DEFAULT 0, agent TEXT NOT NULL DEFAULT '', task_id INTEGER, "+
-		"node TEXT NOT NULL DEFAULT '', reported_usd REAL, PRIMARY KEY (session, req))")
+	undo(t, p, firstMoved, "CREATE TABLE transcript_events (agent TEXT NOT NULL, seq INTEGER NOT NULL, at INTEGER NOT NULL, kind TEXT NOT NULL, item INTEGER, "+
+		"body TEXT NOT NULL, PRIMARY KEY (agent, seq))", "CREATE TABLE transcript_cursors (agent TEXT PRIMARY KEY, holder TEXT NOT NULL, seq INTEGER NOT NULL)",
+		"CREATE TABLE token_calls (account TEXT NOT NULL, session TEXT NOT NULL, req TEXT NOT NULL, ts INTEGER NOT NULL, "+
+			"model TEXT NOT NULL, cwd TEXT NOT NULL, side INTEGER NOT NULL DEFAULT 0, inp INTEGER NOT NULL, cc INTEGER NOT NULL, cr INTEGER NOT NULL, "+
+			"out INTEGER NOT NULL, thinking INTEGER NOT NULL, cc1h INTEGER NOT NULL DEFAULT 0, agent TEXT NOT NULL DEFAULT '', task_id INTEGER, "+
+			"node TEXT NOT NULL DEFAULT '', reported_usd REAL, PRIMARY KEY (session, req))",
+		"CREATE TABLE session_starts (id INTEGER PRIMARY KEY AUTOINCREMENT, agent TEXT NOT NULL, ts INTEGER NOT NULL, session_id TEXT, cause TEXT NOT NULL, "+
+			"resumed INTEGER NOT NULL, text TEXT NOT NULL, prompt TEXT NOT NULL, actor TEXT NOT NULL DEFAULT '', changed TEXT NOT NULL DEFAULT '', "+
+			"changed_lines TEXT NOT NULL DEFAULT '')", "INSERT INTO table_changes(name) VALUES('session_starts')",
+		"CREATE TABLE prompt_blocks (id INTEGER PRIMARY KEY AUTOINCREMENT, agent TEXT NOT NULL, kind TEXT NOT NULL, fingerprint TEXT NOT NULL, title TEXT NOT NULL, "+
+			"panel TEXT NOT NULL, detail TEXT NOT NULL, answerable INTEGER NOT NULL DEFAULT 1, first_seen INTEGER NOT NULL, last_seen INTEGER NOT NULL, gone_at INTEGER, "+
+			"answered_at INTEGER, answer_ok INTEGER, answer_label TEXT, answer_note TEXT, answer_by TEXT)", "INSERT INTO table_changes(name) VALUES('prompt_blocks')")
 }
 
 // undo makes what step dropped, or drops what a later step added (the statements), and forgets the step and every one after it.
@@ -605,7 +617,7 @@ func TestAPendingStepLeavesACopyAtTheOldVersionAndTwoAreKept(t *testing.T) {
 		t.Fatalf("nothing pending, but copies %v", got)
 	}
 	stepBack(t, p)
-	old := LatestVersion() - 1
+	old := firstMoved - 1
 	for _, v := range []int{old - 2, old - 1} { // earlier copies: this run makes the third
 		if err := os.WriteFile(p+".v"+strconv.Itoa(v)+".copy", []byte("x"), 0o644); err != nil {
 			t.Fatal(err)

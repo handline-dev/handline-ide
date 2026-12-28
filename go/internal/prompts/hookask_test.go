@@ -252,7 +252,7 @@ func TestAStaleHookQuestionFromAStoppedDaemonGivesWay(t *testing.T) {
 	e := testEnv(t)
 	register(t, e)
 	old := e.now().Unix() - StaleS - 1
-	if _, err := e.DB.Exec("INSERT INTO prompt_blocks(agent, kind, fingerprint, title, panel, detail, answerable, first_seen, last_seen) "+
+	if _, err := e.DB.Exec("INSERT INTO p_7031.prompt_blocks(agent, kind, fingerprint, title, panel, detail, answerable, first_seen, last_seen) "+
 		"VALUES(?, 'permission', 'left', 't', '[]', '{\"source\": \"hook\", \"command\": \"left\"}', 1, ?, ?)", backendKey(e), old, old); err != nil {
 		t.Fatal(err)
 	}
@@ -277,7 +277,7 @@ func TestALiveQuestionIsNoOrphanThoughItsRefreshIsLate(t *testing.T) {
 	register(t, e)
 	call, b := ask(t, e, "still waited on")
 	now := e.now().Unix()
-	if _, err := e.DB.Exec("UPDATE prompt_blocks SET last_seen = ? WHERE id = ?", now-StaleS-60, b.ID); err != nil {
+	if _, err := e.DB.Exec("UPDATE p_7031.prompt_blocks SET last_seen = ? WHERE id = ?", now-StaleS-60, b.ID); err != nil {
 		t.Fatal(err)
 	}
 	if err := e.closeOrphans(backendKey(e), "", now); err != nil {
@@ -286,14 +286,14 @@ func TestALiveQuestionIsNoOrphanThoughItsRefreshIsLate(t *testing.T) {
 	if open, _ := e.OpenOf(backendKey(e)); open == nil || open.ID != b.ID {
 		t.Fatal("a question its call still waits on was closed")
 	}
-	if _, err := e.DB.Exec("UPDATE prompt_blocks SET last_seen = ? WHERE id = ?", now, b.ID); err != nil { // its call refreshes it
+	if _, err := e.DB.Exec("UPDATE p_7031.prompt_blocks SET last_seen = ? WHERE id = ?", now, b.ID); err != nil { // its call refreshes it
 		t.Fatal(err)
 	}
 	if _, err := answers(e, b.Fingerprint, "allow"); err != nil {
 		t.Fatal(err)
 	}
 	reply(t, call)
-	if _, err := e.DB.Exec("INSERT INTO prompt_blocks(agent, kind, fingerprint, title, panel, detail, answerable, first_seen, last_seen) "+
+	if _, err := e.DB.Exec("INSERT INTO p_7031.prompt_blocks(agent, kind, fingerprint, title, panel, detail, answerable, first_seen, last_seen) "+
 		"VALUES(?, 'permission', 'screen', 't', '[]', '{}', 1, ?, ?)", backendKey(e), now-StaleS-60, now-StaleS-60); err != nil {
 		t.Fatal(err)
 	}

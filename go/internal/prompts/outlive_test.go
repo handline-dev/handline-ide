@@ -75,7 +75,7 @@ func TestAQuestionWhoseHookGaveUpAfterAnHourStands(t *testing.T) {
 		}
 	}()
 	b := waitOpen(t, e, "make")
-	if _, err := e.DB.Exec("UPDATE prompt_blocks SET first_seen = first_seen - ? WHERE id = ?", HookWaitS, b.ID); err != nil {
+	if _, err := e.DB.Exec("UPDATE p_7031.prompt_blocks SET first_seen = first_seen - ? WHERE id = ?", HookWaitS, b.ID); err != nil {
 		t.Fatal(err)
 	}
 	cancel()
@@ -107,7 +107,7 @@ func TestAQuestionWhoseHourEndedWithNoDaemonStands(t *testing.T) {
 	e := testEnv(t)
 	atDialog := true
 	b := outlived(t, e, "make", &atDialog)
-	if _, err := e.DB.Exec("UPDATE prompt_blocks SET answerable = 1 WHERE id = ?", b.ID); err != nil {
+	if _, err := e.DB.Exec("UPDATE p_7031.prompt_blocks SET answerable = 1 WHERE id = ?", b.ID); err != nil {
 		t.Fatal(err)
 	}
 	n := nextDaemon(e)

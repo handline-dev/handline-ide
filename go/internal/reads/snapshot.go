@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"net/url"
 	"time"
+
+	"github.com/handline/handline/go/kit/store"
 )
 
 // Snapshot reads the board from one point in time: its own connection to the file, held in one read transaction (a WAL snapshot) for
@@ -29,7 +31,7 @@ func (s *Snapshot) Read(src *sql.DB, fn func(q *sql.DB, cursor int64) error) (er
 		if file == "" {
 			return fn(src, 0)
 		}
-		pool, err := sql.Open("sqlite", (&url.URL{Scheme: "file", Path: file, RawQuery: "mode=ro&_pragma=busy_timeout(10000)"}).String()) // the path is escaped: a ? or # in it is not read as options
+		pool, err := store.OpenReader(src, (&url.URL{Scheme: "file", Path: file, RawQuery: "mode=ro&_pragma=busy_timeout(10000)"}).String()) // the path is escaped: a ? or # in it is not read as options; the stores of src are attached to it
 		if err != nil {
 			return err
 		}

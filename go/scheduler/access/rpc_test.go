@@ -81,7 +81,7 @@ func TestGrantPathsAndRetry(t *testing.T) {
 		t.Fatalf("no session started: %v, live %v", r, lived)
 	}
 	events = nil
-	srv.DB.Exec("INSERT INTO session_starts(agent, ts, cause, resumed, text, prompt) VALUES(?, 1, 'wake', 0, '', '')", teamtest.Key(t, home, "a"))
+	_, _ = srv.DB.Exec("INSERT INTO p_7031.session_starts(agent, ts, cause, resumed, text, prompt) VALUES(?, 1, 'wake', 0, '', '')", teamtest.Key(t, home, "a"))
 	got := call(t, srv, calls...)
 	for i, p := range bad {
 		e, _ := got[i]["error"].(map[string]any)

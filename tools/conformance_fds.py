@@ -54,6 +54,12 @@ LEAD = "c"  # its team's manager, who a done it files for review waits on
 STATES = ["running", "idle", "queued", "parked", "waiting", "stalled", "no_terminal"]
 
 
+def attach_store(home: Path, con: sqlite3.Connection) -> None:
+    """The owner's own store as ps: transcripts, session starts and questions are kept there, not in the board."""
+    if not any(name == "ps" for _, name, _ in con.execute("PRAGMA database_list")):
+        con.execute("ATTACH DATABASE ? AS ps", (str(home / "people" / "p1" / "store.sqlite"),))
+
+
 def seed_states(home: Path, fakes: bool) -> dict[str, str]:
     """An agent per state word: its row and a stored view, which the daemon serves as it is. The schema is the daemon's:
     call it once wait_served answered. Returns the --var for each."""
@@ -62,6 +68,7 @@ def seed_states(home: Path, fakes: bool) -> dict[str, str]:
     ask_agent = ASK_AGENT
     order = {"order_a": names["idle"], "order_b": names["running"], **ORDER}
     con = sqlite3.connect(home / "db.sqlite", timeout=5)
+    attach_store(home, con)
     for w, n in [*names.items(), ("idle", NEVER_STARTED)]:
         view = {"name": n, "role": "seeded by conformance_fds", "model": None, "effort": None, "state": w, "state_detail": "",
                 "state_since": None, "wall_reason": None, "background_since": None, "would_wake": False,
@@ -242,10 +249,13 @@ def agent_keys(con: sqlite3.Connection) -> dict[str, str]:
 def rekey(home: Path, con: sqlite3.Connection) -> dict[str, str]:
     """Every seeded row and folder that names an agent by its label named by its key instead, as the daemon writes them, and the
     founder by p1. Returns the keys by label."""
+    attach_store(home, con)
     keys = agent_keys(con)
     tables = [t for (t,) in con.execute("SELECT name FROM sqlite_master WHERE type = 'table'")]
+    tables += [f"ps.{t}" for (t,) in con.execute("SELECT name FROM ps.sqlite_master WHERE type = 'table'")]
     for t in tables:
-        for col in [c[1] for c in con.execute(f"PRAGMA table_info({t})")]:
+        pragma = "ps.table_info(" + t[3:] + ")" if t.startswith("ps.") else f"table_info({t})"
+        for col in [c[1] for c in con.execute(f"PRAGMA {pragma}")]:
             if col in WHO_COLUMNS:
                 con.execute(f"UPDATE OR REPLACE {t} SET {col} = 'p1' WHERE {col} = 'human'")
                 for name, key in keys.items():
@@ -276,7 +286,7 @@ def seed_tool_items(con: sqlite3.Connection, agent: str) -> None:
             events.append(("tool_result", {"tool_result": {"tool_use_id": f"u{i}", "ok": True, **result}}))
         for kind, body in events:
             seq += 1
-            con.execute("INSERT OR REPLACE INTO transcript_events(agent, seq, at, kind, item, body) VALUES(?,?,?,?,?,?)",
+            con.execute("INSERT OR REPLACE INTO ps.transcript_events(agent, seq, at, kind, item, body) VALUES(?,?,?,?,?,?)",
                         (agent, seq, now, kind, None, json.dumps(body)))
 
 
@@ -301,7 +311,7 @@ HELD: list = []
 
 def seed_session_start(con: sqlite3.Connection, agent: str) -> None:
     """A conversation the agent began, bound to its session, for transcript_session.json."""
-    con.execute("INSERT INTO session_starts(agent, ts, session_id, cause, resumed, text, prompt, actor) VALUES(?, ?, 'seed', 'launch', 0, '', '', '')",
+    con.execute("INSERT INTO ps.session_starts(id, agent, ts, session_id, cause, resumed, text, prompt, actor) VALUES((SELECT COALESCE(MAX(id), 0) + 1 FROM ps.session_starts), ?, ?, 'seed', 'launch', 0, '', '', '')",
                 (agent, int(time.time())))
 
 

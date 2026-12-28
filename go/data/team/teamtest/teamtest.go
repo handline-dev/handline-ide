@@ -34,6 +34,7 @@ func DB(t testing.TB, home string) *sql.DB {
 	if err != nil {
 		t.Fatal(err)
 	}
+	storetest.Usage(t, d) // the owner's store, where the people's records go
 	// Closed once, by the first caller's cleanup, which runs after the cleanups registered later (a rig's waits for its work).
 	if _, again := closing.LoadOrStore(path, true); !again {
 		t.Cleanup(func() { storetest.ForgetShared(path); closing.Delete(path) })

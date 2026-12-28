@@ -14,9 +14,9 @@ func TestASessionStartedByAChatTakeoverSaysWhichChatAndWhetherANoteWasMade(t *te
 	bob := teamtest.Key(t, e.Home, "bob")
 	storetest.ExecAll(t, e.DB,
 		storetest.Q(`INSERT INTO events(ts, agent, kind, payload) VALUES(1000, `+"?"+`, 'chat_continued', '{"chat":"abcd1234","outcome":"note","tool":"claude","title":"Fix the login"}')`, bob),
-		storetest.Q(`INSERT INTO session_starts(id, agent, ts, session_id, cause, resumed, text, prompt) VALUES(1, `+"?"+`, 1002, 's1', 'chat_continued', 0, 'the record', '')`, bob),
+		storetest.Q(`INSERT INTO p_7031.session_starts(id, agent, ts, session_id, cause, resumed, text, prompt) VALUES(1, `+"?"+`, 1002, 's1', 'chat_continued', 0, 'the record', '')`, bob),
 		storetest.Q(`INSERT INTO events(ts, agent, kind, payload) VALUES(2000, `+"?"+`, 'chat_continued', '{"chat":"ffff0000","outcome":"fallback","tool":"codex","title":"Other"}')`, bob),
-		storetest.Q(`INSERT INTO session_starts(id, agent, ts, session_id, cause, resumed, text, prompt) VALUES(2, `+"?"+`, 2002, 's2', 'chat_continued', 0, 'the record', '')`, bob))
+		storetest.Q(`INSERT INTO p_7031.session_starts(id, agent, ts, session_id, cause, resumed, text, prompt) VALUES(2, `+"?"+`, 2002, 's2', 'chat_continued', 0, 'the record', '')`, bob))
 	_, items := chatOf(t, e, bob)
 	if len(items) != 2 {
 		t.Fatalf("%v", items)

@@ -31,9 +31,37 @@ func storeOf(q queryer, what, acct string) (sqltext.SQL, error) {
 	return schema, nil
 }
 
-// nextID is one past the highest id of table in every store attached, so ids rise across stores and a reader that goes on from the last
+// LockWrites holds the writes that number their rows across the stores one at a time (the next id is read and used in separate
+// statements): the writer of a batch of transcript rows takes it before it begins its transaction.
+func LockWrites() (unlock func()) {
+	sampleWrites.Lock()
+	return sampleWrites.Unlock
+}
+
+// installOwner is the person who owns the install (actor.Owner), the owner of an agent that has none of its own.
+const installOwner = "(SELECT 'p' || id FROM people WHERE role = 'owner' AND removed_at IS NULL ORDER BY id LIMIT 1)"
+
+// AgentSchema is the quoted schema of the store of the person whose account runs agent's session, else of the agent's own owner; an
+// agent with neither, or whose person's store this machine does not hold, fails (ErrNoPersonStore).
+func AgentSchema(q queryer, agent string) (sqltext.SQL, error) {
+	var owner sql.NullString
+	if err := q.QueryRow("SELECT COALESCE((SELECT a.owner FROM agent_state s JOIN accounts a ON a.name = s.account WHERE s.agent = ?), "+
+		"(SELECT g.owner FROM agents g WHERE 'a' || g.id = ?), "+installOwner+")", agent, agent).Scan(&owner); err != nil {
+		return "", fmt.Errorf("the person of %s: %w", agent, err)
+	}
+	if !owner.Valid || owner.String == "" {
+		return "", fmt.Errorf("the person of %s: no owner", agent)
+	}
+	schema, err := PersonSchemaOf(q, owner.String)
+	if err != nil {
+		return "", fmt.Errorf("%s: %w", agent, err)
+	}
+	return schema, nil
+}
+
+// NextID is one past the highest id of table in every store attached, so ids rise across stores and a reader that goes on from the last
 // id it saw misses no row of another person's.
-func nextID(q queryer, table sqltext.SQL) (int64, error) {
+func NextID(q queryer, table sqltext.SQL) (int64, error) {
 	schemas, err := PersonSchemas(q)
 	if err != nil {
 		return 0, err
@@ -47,6 +75,45 @@ func nextID(q queryer, table sqltext.SQL) (int64, error) {
 	return id, err
 }
 
+// NextIDExpr is a scalar subquery, one past the highest id of table in every store attached, for a writer that takes the id in the same
+// statement that inserts the row (it takes no lock: a caller outside a transaction holds LockWrites around the statement, so two writers do not read one maximum).
+func NextIDExpr(q queryer, table sqltext.SQL) (sqltext.SQL, error) {
+	schemas, err := PersonSchemas(q)
+	if err != nil {
+		return "", err
+	}
+	var tops []sqltext.SQL
+	for _, name := range schemas {
+		tops = append(tops, "SELECT MAX(id) AS id FROM "+Schema(name)+"."+table)
+	}
+	if len(tops) == 0 {
+		return "", ErrNoPersonStore
+	}
+	return "(SELECT COALESCE(MAX(id), 0) + 1 FROM (" + sqltext.Join(tops, " UNION ALL ") + "))", nil
+}
+
+// ExecEach runs statement in every store attached, with @store its quoted schema, and adds up the rows each changed: a row is in one
+// store, and the writer that knows the row's id and not its store tries them all.
+func ExecEach(q queryExecer, statement sqltext.SQL, args ...any) (int64, error) {
+	schemas, err := PersonSchemas(q)
+	if err != nil {
+		return 0, err
+	}
+	var total int64
+	for _, name := range schemas {
+		res, err := q.Exec(string(sqltext.ReplaceAll(statement, "@store", Schema(name))), args...)
+		if err != nil {
+			return total, err
+		}
+		n, err := res.RowsAffected()
+		if err != nil {
+			return total, err
+		}
+		total += n
+	}
+	return total, nil
+}
+
 // WriteUsageSample adds one usage sample of account acct to the store of the account's owner, which must be attached.
 func WriteUsageSample(q queryExecer, acct string, ts int64, collected any, windows string, loggedOut bool, extra any) error {
 	sampleWrites.Lock()
@@ -55,7 +122,7 @@ func WriteUsageSample(q queryExecer, acct string, ts int64, collected any, windo
 	if err != nil {
 		return err
 	}
-	id, err := nextID(q, "usage_samples")
+	id, err := NextID(q, "usage_samples")
 	if err != nil {
 		return err
 	}
@@ -89,7 +156,7 @@ func WriteTokenCall(q queryExecer, c TokenCall) error {
 	if err != nil {
 		return err
 	}
-	id, err := nextID(q, "token_calls")
+	id, err := NextID(q, "token_calls")
 	if err != nil {
 		return err
 	}

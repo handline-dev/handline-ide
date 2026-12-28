@@ -1,8 +1,9 @@
 package prompts
 
 import (
-	"context"
 	"fmt"
+
+	"github.com/handline/handline/go/kit/store"
 )
 
 // Choice is what Answer hands a waiting question: Yes allows it, otherwise it is denied, with Note as the reason. Always also keeps
@@ -48,7 +49,7 @@ func (e *Env) delivered(row *Block, c Choice, said string) (bool, string) {
 	} else if c.Yes {
 		label, note = "Allowed", ""
 	}
-	_, _ = e.DB.ExecContext(context.Background(), "UPDATE prompt_blocks SET answered_at = ?, answer_ok = 1, "+
+	_, _ = store.ExecEach(e.DB, "UPDATE @store.prompt_blocks SET answered_at = ?, answer_ok = 1, "+
 		"answer_label = ?, answer_note = ?, answer_by = ? WHERE id = ?", e.now().Unix(), label, note, c.By, row.ID)
 	return true, said
 }

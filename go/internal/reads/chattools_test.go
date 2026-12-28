@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/handline/handline/go/kit/storetest"
 	"strings"
 	"testing"
 
@@ -17,7 +18,7 @@ import (
 func steps(t *testing.T, e *Env, agent string, rows ...[2]string) []map[string]any {
 	t.Helper()
 	for i, r := range rows {
-		if _, err := e.DB.Exec(`INSERT INTO transcript_events(agent, seq, at, kind, item, body) VALUES(?, ?, 1000, ?, NULL, ?)`,
+		if _, err := e.DB.Exec(string(`INSERT INTO `+storetest.TranscriptEvents(t, e.DB)+`(agent, seq, at, kind, item, body) VALUES(?, ?, 1000, ?, NULL, ?)`),
 			agent, i+1, r[0], r[1]); err != nil {
 			t.Fatal(err)
 		}

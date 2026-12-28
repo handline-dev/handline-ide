@@ -64,7 +64,7 @@ func TestALentRunGoesOverTheLinkAndComesBackOrGoesHomeWhenTheRunnerGoes(t *testi
 	// One assistant message with two hl use calls: both are in the transcript, and both hooks have run, before the first run starts.
 	for i, call := range [][2]string{{"u1", "hl use heavy -- sh gen.sh"}, {"u2", "hl use heavy -- pnpm test"}} {
 		body := `{"tool_use":{"id":"` + call[0] + `","tool":"Bash","input":{"command":"` + call[1] + `"}}}`
-		if _, err := q.Exec("INSERT INTO transcript_events(agent, seq, at, kind, item, body) VALUES('a91', ?, 1, 'tool_use', NULL, ?)", i+1, body); err != nil {
+		if _, err := personStore(t, c, "p1").Exec("INSERT INTO transcript_events(agent, seq, at, kind, item, body) VALUES('a91', ?, 1, 'tool_use', NULL, ?)", i+1, body); err != nil {
 			t.Fatal(err)
 		}
 		if _, err := c.Master.Client().Call("lease.call", map[string]any{"agent": "bob", "use": call[0], "command": call[1]}); err != nil {

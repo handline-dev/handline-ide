@@ -13,7 +13,7 @@ func startAt(t *testing.T, tk *Tick, agent string, at int64, resumed bool) {
 	if resumed {
 		r = 1
 	}
-	if _, err := tk.Q.Exec("INSERT INTO session_starts(agent, ts, session_id, cause, resumed, text, prompt) VALUES(?, ?, 's', 'wake', ?, '', '')", agent, at, r); err != nil {
+	if _, err := tk.Q.Exec("INSERT INTO p_7031.session_starts(agent, ts, session_id, cause, resumed, text, prompt) VALUES(?, ?, 's', 'wake', ?, '', '')", agent, at, r); err != nil {
 		t.Fatal(err)
 	}
 }

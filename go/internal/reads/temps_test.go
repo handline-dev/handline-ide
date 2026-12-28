@@ -50,7 +50,7 @@ func TestASeatsTranscriptForATaskIsBoundedByThatHire(t *testing.T) {
 	run(t, e, `INSERT INTO events(ts, agent, kind, payload) VALUES(2000, ?1, 'agent.hired', '{"seat":"' || ?2 || '","task_id":7}'),
 		(3000, ?1, 'agent.left', '{"seat":"' || ?2 || '","task_id":7,"ended":"done"}'), (4000, ?1, 'agent.hired', '{"seat":"' || ?2 || '","task_id":8}')`, bob, seat)
 	for i, at := range []int{1500, 2500, 3000, 3500, 4500} {
-		run(t, e, `INSERT INTO prompt_blocks(agent, kind, fingerprint, title, panel, detail, first_seen, last_seen, gone_at)
+		run(t, e, `INSERT INTO p_7031.prompt_blocks(agent, kind, fingerprint, title, panel, detail, first_seen, last_seen, gone_at)
 			VALUES(?, 'permission', 'fp' || ? || '', 't', '[]', '{}', ?, ?, ?)`, seat, i, at, at, at)
 	}
 	seen := func(params map[string]any) []int64 {

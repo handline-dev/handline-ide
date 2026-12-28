@@ -59,7 +59,7 @@ func TestAlwaysAllowIsOfferedOnlyWhenTheAgentWasAskedTheSameRuleBefore(t *testin
 		t.Fatalf("a first question keeps two buttons: %v", k)
 	}
 	refusal(t, mustErr(answers(e, b.Fingerprint, "always")), "bad_request")
-	e.DB.Exec("UPDATE prompt_blocks SET detail = json_set(detail, '$.offer_rule', 1) WHERE id = ?", b.ID)
+	_, _ = e.DB.Exec("UPDATE p_7031.prompt_blocks SET detail = json_set(detail, '$.offer_rule', 1) WHERE id = ?", b.ID)
 	if _, err := e.answer(asOwner(), map[string]any{"agent": agent, "prompt": b.Fingerprint, "choice": "always"}); err == nil {
 		t.Fatal("an offer written into the row is no offer")
 	}
@@ -80,7 +80,7 @@ func TestAlwaysAllowIsOfferedOnlyWhenTheAgentWasAskedTheSameRuleBefore(t *testin
 	}
 	refusal(t, mustErr(answers(e, b.Fingerprint, "always")), "refused") // only the owner keeps a rule
 	// The row is in a database agents can write: a rule put in it is not the one kept or applied.
-	e.DB.Exec("UPDATE prompt_blocks SET detail = json_set(detail, '$.rule', 'Bash(*)') WHERE id = ?", b.ID)
+	_, _ = e.DB.Exec("UPDATE p_7031.prompt_blocks SET detail = json_set(detail, '$.rule', 'Bash(*)') WHERE id = ?", b.ID)
 	if _, err := e.answer(asOwner(), map[string]any{"agent": agent, "prompt": b.Fingerprint, "choice": "always"}); err != nil {
 		t.Fatal(err)
 	}

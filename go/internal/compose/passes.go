@@ -15,6 +15,7 @@ import (
 	"github.com/handline/handline/go/internal/sessionrpc"
 	"github.com/handline/handline/go/internal/temps"
 	"github.com/handline/handline/go/kit/paths"
+	"github.com/handline/handline/go/kit/store"
 	"github.com/handline/handline/go/scheduler/cronspec"
 	"github.com/handline/handline/go/scheduler/lifecycle"
 	"github.com/handline/handline/go/scheduler/schedules"
@@ -73,6 +74,7 @@ func (p *Parts) passes(cfg Config, tk *tick.Tick) []tick.NamedSweep {
 	var originsAt int64
 	desks := &deskSweep{lc: lc, home: cfg.Home, log: cfg.Log}
 	return []tick.NamedSweep{
+		{Name: "person-stores", Run: func(db.Q, int64) error { return store.AttachOwners(p.db, cfg.Home) }},
 		{Name: "keep-awake", Run: func(q db.Q, now int64) error {
 			p.awake.Sync(config.KeepAwake.Of(cfg.Home), lc.Active() > 0)
 			return nil

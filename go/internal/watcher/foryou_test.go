@@ -64,7 +64,7 @@ func TestForYouTellsEachKindOpeningAndClosingWithTheCount(t *testing.T) {
 	step("for_you.opened task/1 1", "INSERT INTO tasks(id, title, owner, opened_by, created_at, queued_by) VALUES(1, 'pick', 'p1', 'boss', 1, 'boss'); "+
 		"INSERT INTO task_turns(task_id, pos, agent, ask, pushed_by, since) VALUES(1, 1, 'p1', 'decide', 'boss', 1)")
 	step("for_you.opened comment/7 2", "INSERT INTO requests(id, ref, ts, requester, target, body, state, comment_id, edge_ok) VALUES(70, 'aaaaaaaaaaa7', 1, 'w', 'p1', '@human?', 'queued', 7, 1)")
-	step("for_you.opened prompt/fp1 3", "INSERT INTO prompt_blocks(agent, kind, fingerprint, title, panel, detail, first_seen, last_seen) VALUES('bob', 'permission', 'fp1', 't', '[]', '{}', ?, ?)", now, now)
+	step("for_you.opened prompt/fp1 3", "INSERT INTO p_7031.prompt_blocks(agent, kind, fingerprint, title, panel, detail, first_seen, last_seen) VALUES('bob', 'permission', 'fp1', 't', '[]', '{}', ?, ?)", now, now)
 	if err := os.MkdirAll(filepath.Join(home, "proposals"), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -110,7 +110,7 @@ func TestForYouTellsEachKindOpeningAndClosingWithTheCount(t *testing.T) {
 
 	step("for_you.closed task/1 3", "UPDATE tasks SET done_evidence = 'x', done_at = 9 WHERE id = 1")
 	step("for_you.closed comment/7 2", "UPDATE requests SET state = 'landed' WHERE id = 70")
-	step("for_you.closed prompt/fp1 1", "UPDATE prompt_blocks SET gone_at = 1")
+	step("for_you.closed prompt/fp1 1", "UPDATE p_7031.prompt_blocks SET gone_at = 1")
 	put("rejected")
 	step("for_you.closed proposal/11 0", "")
 	step("for_you.closed machine/disk 0", "DELETE FROM cursors WHERE name = 'disk_full_since'")

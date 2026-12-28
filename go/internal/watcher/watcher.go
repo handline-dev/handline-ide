@@ -9,6 +9,7 @@ package watcher
 import (
 	"context"
 	"database/sql"
+	"github.com/handline/handline/go/kit/store"
 	"sync"
 	"time"
 
@@ -181,7 +182,11 @@ func (w *Watcher) scanMoved(ctx context.Context, conn *sql.Conn, all bool) {
 
 // tableCounts is table_changes: how many changes each table has had.
 func tableCounts(ctx context.Context, conn *sql.Conn) (map[string]int64, error) {
-	rows, err := conn.QueryContext(ctx, "SELECT name, n FROM table_changes")
+	schemas, err := personSchemas(ctx, conn) // a table a person store holds counts its changes there
+	if err != nil {
+		return nil, err
+	}
+	rows, err := conn.QueryContext(ctx, string(store.CountsSQL(schemas)))
 	if err != nil {
 		return nil, err
 	}
@@ -282,4 +287,22 @@ func Prime(q db.Q, name string, newestSQL sqltext.SQL) (int64, error) {
 		}
 	}
 	return db.Cursor(q, name)
+}
+
+// personSchemas are the schemas of the person stores on conn.
+func personSchemas(ctx context.Context, conn *sql.Conn) ([]string, error) {
+	rows, err := conn.QueryContext(ctx, store.PersonSchemasQuery)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var schemas []string
+	for rows.Next() {
+		var name string
+		if err := rows.Scan(&name); err != nil {
+			return nil, err
+		}
+		schemas = append(schemas, name)
+	}
+	return schemas, rows.Err()
 }

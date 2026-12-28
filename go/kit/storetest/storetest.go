@@ -55,16 +55,20 @@ func migrated() ([]byte, error) {
 
 // OpenAt is store.Open(path): when no database is at path yet, the migrated template is copied there first (its folder made), so the
 // schema is already at the latest version; one that exists is opened as it is. It returns the connection and the error as store.Open
-// does, and is not closed for the caller.
+// does, and is not closed for the caller. The owner's store is attached (Usage).
 func OpenAt(t testing.TB, path string) (*sql.DB, error) {
 	t.Helper()
-	if _, err := os.Stat(path); err == nil {
-		return store.Open(path)
+	if _, err := os.Stat(path); err != nil {
+		if err := Seed(path); err != nil {
+			return nil, err
+		}
 	}
-	if err := Seed(path); err != nil {
+	d, err := store.Open(path)
+	if err != nil {
 		return nil, err
 	}
-	return store.Open(path)
+	Usage(t, d)
+	return d, nil
 }
 
 // Seed puts the migrated template at path, its folder made, unless a database is there already: for a caller that opens the file
@@ -169,4 +173,10 @@ func Usage(t testing.TB, d *sql.DB) sqltext.SQL {
 func TokenCalls(t testing.TB, d *sql.DB) sqltext.SQL {
 	t.Helper()
 	return sqltext.ReplaceAll(Usage(t, d), "usage_samples", "token_calls")
+}
+
+// TranscriptEvents is Usage for the transcript: the person store's transcript_events table, which the board's transcript_events view reads.
+func TranscriptEvents(t testing.TB, d *sql.DB) sqltext.SQL {
+	t.Helper()
+	return sqltext.ReplaceAll(Usage(t, d), "usage_samples", "transcript_events")
 }

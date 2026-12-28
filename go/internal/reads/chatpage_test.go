@@ -3,6 +3,7 @@ package reads
 import (
 	"encoding/json"
 	"fmt"
+	"github.com/handline/handline/go/kit/storetest"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -48,7 +49,7 @@ func (r *pageRig) request(id, at int64, from, to, kind string, set sqltext.SQL, 
 func (r *pageRig) tool(at int64) {
 	r.t.Helper()
 	r.seq++
-	run(r.t, r.e, "INSERT INTO transcript_events(agent, seq, at, kind, body) VALUES(?, ?, ?, 'tool_use', ?)", r.bob, r.seq, at,
+	run(r.t, r.e, "INSERT INTO "+storetest.TranscriptEvents(r.t, r.e.DB)+"(agent, seq, at, kind, body) VALUES(?, ?, ?, 'tool_use', ?)", r.bob, r.seq, at,
 		fmt.Sprintf(`{"tool_use":{"id":"u%d","tool":"Bash","input":{"command":"at %d"}}}`, r.seq, at))
 }
 
@@ -135,8 +136,8 @@ func history(t *testing.T) *pageRig {
 	r.request(11, 700, "p1", r.bob, "say", "")
 	r.ran("late", 710, "x", "out")
 	r.ran("term", 715, "typed at the terminal", "t")
-	run(t, r.e, "INSERT INTO session_starts(id, agent, ts, session_id, cause, resumed, text, prompt) VALUES(1, ?, 90, ?, 'start', 0, '', '')", r.bob, bashSession)
-	run(t, r.e, "INSERT INTO prompt_blocks(agent, kind, fingerprint, title, panel, detail, first_seen, last_seen, gone_at) VALUES(?, 'question', 'f', 't', '', '{}', 320, 321, 322)", r.bob)
+	run(t, r.e, "INSERT INTO p_7031.session_starts(id, agent, ts, session_id, cause, resumed, text, prompt) VALUES(1, ?, 90, ?, 'start', 0, '', '')", r.bob, bashSession)
+	run(t, r.e, "INSERT INTO p_7031.prompt_blocks(agent, kind, fingerprint, title, panel, detail, first_seen, last_seen, gone_at) VALUES(?, 'question', 'f', 't', '', '{}', 320, 321, 322)", r.bob)
 	r.event(1, 120, r.bob, "task_new", `{"task_id": 3, "request_id": 30, "owner": "`+r.ann+`"}`)
 	r.event(2, 220, r.ann, "mark_task_done", `{"task_id": 2, "done": "ok"}`) // ann's, though bob holds the task
 	r.event(3, 320, r.bob, "mark_task_done", `{"task_id": 1, "done": "ok"}`) // bob's, though ann holds the task
@@ -163,7 +164,7 @@ func TestPagesOfAnyLimitJoinedAreOneWholeRead(t *testing.T) {
 	t.Parallel()
 	r := history(t)
 	pagesJoinToOneRead(t, r)
-	run(t, r.e, "DELETE FROM session_starts") // a ! line's session with no start on record
+	run(t, r.e, "DELETE FROM p_7031.session_starts") // a ! line's session with no start on record
 	pagesJoinToOneRead(t, r)
 }
 

@@ -15,6 +15,7 @@ import (
 	"strings"
 	"syscall"
 	"time"
+	"weak"
 
 	"modernc.org/sqlite" // pure Go: the build needs no C toolchain
 
@@ -131,6 +132,19 @@ func open(path string, serving bool, set schemaSet) (*sql.DB, error) {
 		g.persons.active.Store(true)
 		g.gen.Add(1)
 	}
+	return db, nil
+}
+
+// OpenReader opens a second pool on the file of src's board for reads, by dsn (a read-only one, say), with the person stores src has attached (a plain pool when src was not opened here) and
+// the views over them on each connection, so what it reads is what src's own connections read. It follows src's stores as they are attached.
+func OpenReader(src *sql.DB, dsn string) (*sql.DB, error) {
+	v, ok := guards.Load(weak.Make(src))
+	if !ok { // a database this package did not open has no stores to follow
+		return sql.Open("sqlite", dsn)
+	}
+	g := &guard{from: v.(*guard).shared()}
+	db := sql.OpenDB(guardedConnector{drv: &sqlite.Driver{}, dsn: dsn, g: g})
+	register(db, g)
 	return db, nil
 }
 

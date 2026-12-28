@@ -118,7 +118,9 @@ type Block struct {
 }
 
 // Settled is whether b is gone, or answered with the answer reaching its call: no answer reaches it any more.
-func (b *Block) Settled() bool { return b.GoneAt.Valid || b.AnsweredAt.Valid && b.AnswerOK.Valid && b.AnswerOK.Bool }
+func (b *Block) Settled() bool {
+	return b.GoneAt.Valid || b.AnsweredAt.Valid && b.AnswerOK.Valid && b.AnswerOK.Bool
+}
 
 const blockCols = "id, agent, kind, fingerprint, title, panel, detail, answerable, first_seen, last_seen, gone_at, answered_at, " +
 	"answer_ok, answer_label, answer_by"

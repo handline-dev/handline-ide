@@ -106,7 +106,7 @@ func TestABashItemNamesTheMessageThatRanIt(t *testing.T) {
 // Its session comes from the typing, else from the start the agent had by then.
 func TestABashLineWithNoTypedSessionIsFoundByTheSessionItWasIn(t *testing.T) {
 	r := newBashRig(t)
-	run(t, r.e, "INSERT INTO session_starts(id, agent, ts, session_id, cause, resumed, text, prompt) VALUES(1, 'bob', 50, '"+bashSession+"', 'start', 0, '', ''), "+
+	run(t, r.e, "INSERT INTO p_7031.session_starts(id, agent, ts, session_id, cause, resumed, text, prompt) VALUES(1, 'bob', 50, '"+bashSession+"', 'start', 0, '', ''), "+
 		"(2, 'bob', 900, '99999999-2222-3333-4444-555555555555', 'start', 0, '', '')")
 	run(t, r.e, "INSERT INTO requests(id, ts, requester, target, body, state, kind, ref, typed_at, landed_at, edge_ok) VALUES(1, 200, 'p1', 'bob', '! x', 'landed', 'say', 'r1', 200, 201, 1)")
 	r.ran("a", 200, "x", "out")

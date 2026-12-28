@@ -75,6 +75,50 @@ func TestTheStepMovesTheBoardsTokenLogToTheStoresOfTheAccountOwners(t *testing.T
 	want("SELECT COALESCE(task_id, 0) || agent FROM token_calls WHERE rowid = 9", "8bob")
 }
 
+// Moving the transcript out of the board: an agent's rows go to the store of the person whose account runs its session, else of the
+// agent's own owner, with their row numbers; those of an agent with neither are left behind; the board keeps no transcript afterwards.
+func TestTheStepMovesTheBoardsTranscriptToTheStoreOfTheAgentsPerson(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "db.sqlite")
+	db, err := Open(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	db.Close()
+	stepBack(t, p)
+	const event = "INSERT INTO transcript_events(agent, seq, at, kind, item, body) VALUES"
+	db, want := reopened(t, p, "INSERT INTO accounts(name, owner, created_at) VALUES('a', 'p1', 0)",
+		"INSERT INTO agents(id, workspace, name, owner, created_at) VALUES(1, 1, 'lead', 'p2', 0), (2, 1, 'second', 'p2', 0)",
+		"INSERT INTO agent_state(agent, state, updated, account) VALUES('a1', 'IDLE', 1, 'a')",
+		event+"('a1', 1, 10, 'text', 7, '{}'), ('a2', 1, 20, 'text', NULL, '{}'), ('a9', 1, 30, 'text', NULL, '{}'), ('a1', 2, 40, 'tool_use', NULL, '{}')",
+		"INSERT INTO transcript_cursors(agent, holder, seq) VALUES('a1', 'h', 5), ('a9', 'h', 6)",
+		"INSERT INTO session_starts(id, agent, ts, cause, resumed, text, prompt) VALUES(7, 'a1', 1, 'wake', 0, '', ''), (8, 'a2', 2, 'wake', 0, '', ''), (9, 'a9', 3, 'wake', 0, '', '')",
+		"INSERT INTO prompt_blocks(id, agent, kind, fingerprint, title, panel, detail, first_seen, last_seen) VALUES(4, 'a1', 'dialog', 'f', 't', '{}', 'd', 1, 1), (5, 'a9', 'dialog', 'f', 't', '{}', 'd', 1, 1)")
+	defer db.Close()
+	want("SELECT COUNT(*) FROM main.sqlite_master WHERE name IN ('transcript_events', 'transcript_cursors', 'session_starts', 'prompt_blocks')", "0")
+	want("SELECT COUNT(*) FROM main.table_changes WHERE name IN ('session_starts', 'prompt_blocks')", "0")
+	want("SELECT group_concat(id || agent, ' ') FROM prompt_blocks", "4a1")
+	want("SELECT group_concat(id || agent, ' ') FROM (SELECT * FROM session_starts ORDER BY id)", "7a1 8a2")
+	want("SELECT group_concat(agent || seq, ' ') FROM (SELECT * FROM transcript_events ORDER BY rowid)", "a11 a21 a12")
+	want("SELECT COUNT(*) FROM transcript_cursors", "1")
+	one, err := PersonSchemaOf(db, "p1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	two, err := PersonSchemaOf(db, "p2")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want("SELECT group_concat(agent || seq, ' ') FROM "+one+".transcript_events", "a11 a12")
+	want("SELECT group_concat(agent || seq, ' ') FROM "+two+".transcript_events", "a21")
+	got, err := AgentSchema(db, "a2")
+	if err != nil || got != two {
+		t.Fatalf("the store of a2: %q (%v), want %q", got, err, two)
+	}
+	if got, err = AgentSchema(db, "a1"); err != nil || got != one {
+		t.Fatalf("the store of a1: %q (%v), want %q", got, err, one)
+	}
+}
+
 // A call is filed in its account owner's store, keeps the largest of what a streaming request wrote, and ids rise across stores.
 func TestATokenCallIsFiledInItsOwnersStore(t *testing.T) {
 	db, err := Open(filepath.Join(t.TempDir(), "db.sqlite"))
@@ -133,5 +177,34 @@ func reopened(t *testing.T, p string, statements ...sqltext.SQL) (*sql.DB, func(
 		if err := db.QueryRow(string(query)).Scan(&got); err != nil || got != text {
 			t.Fatalf("%s: %q (%v), want %q", query, got, err, text)
 		}
+	}
+}
+
+// A read-only pool opened beside the board's has the stores the board has, and the views over them.
+func TestAReaderPoolSeesTheStoresOfTheBoard(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "db.sqlite")
+	db, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if err := AttachPerson(db, "p1", PersonStorePath(t.TempDir(), "p1")); err != nil {
+		t.Fatal(err)
+	}
+	one, err := PersonSchemaOf(db, "p1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(string(sqltext.ReplaceAll("INSERT INTO @store.prompt_blocks(id, agent, kind, fingerprint, title, panel, detail, first_seen, last_seen) VALUES(1, 'a1', 'dialog', 'f', 't', '{}', 'd', 1, 1)", "@store", one))); err != nil {
+		t.Fatal(err)
+	}
+	reader, err := OpenReader(db, sqltext.FileDSN(path, "mode=ro"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reader.Close()
+	var n int
+	if err := reader.QueryRow("SELECT COUNT(*) FROM prompt_blocks").Scan(&n); err != nil || n != 1 {
+		t.Fatalf("the reader counts %d question(s): %v", n, err)
 	}
 }

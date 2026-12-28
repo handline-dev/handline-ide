@@ -499,7 +499,7 @@ func TestAHandoffShowsFromTheNoteWaitThroughTheLaunchUntilTheNewSessionBegins(t 
 	if h := handoff(); h == nil {
 		t.Fatal("a launch with no session id yet has no New session line, so the restart is still on")
 	}
-	if _, err := r.env.Q.Exec("UPDATE session_starts SET session_id = 's2' WHERE agent = 'a'"); err != nil {
+	if _, err := r.env.Q.Exec("UPDATE p_7031.session_starts SET session_id = 's2' WHERE agent = 'a'"); err != nil {
 		t.Fatal(err)
 	}
 	if h := handoff(); h != nil {
@@ -549,7 +549,7 @@ func TestASettingsRestartShowsWaitingForTheTurnThenStartingUntilTheNewSession(t 
 	if _, err := db.NoteSessionStart(r.env.Q, "a", "settings_applied", true, "", "", "", "", "", ""); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := r.env.Q.Exec("UPDATE session_starts SET session_id = 's2', ts = ts + 1 WHERE agent = 'a'"); err != nil {
+	if _, err := r.env.Q.Exec("UPDATE p_7031.session_starts SET session_id = 's2', ts = ts + 1 WHERE agent = 'a'"); err != nil {
 		t.Fatal(err)
 	}
 	if h := handoff(); h != nil {
@@ -625,7 +625,7 @@ func TestAnAgentClosedSoonAfterItsMoveShowsNoHandoff(t *testing.T) {
 	must(err)
 	start := func(ts int64) any {
 		t.Helper()
-		_, err := r.env.Q.Exec("UPDATE session_starts SET ts = ? WHERE agent = 'a'", ts)
+		_, err := r.env.Q.Exec("UPDATE p_7031.session_starts SET ts = ? WHERE agent = 'a'", ts)
 		must(err)
 		r.env.RefreshOne("a")
 		return r.stored(t, "a")["handoff"]
@@ -653,7 +653,7 @@ func TestALaunchReadsStartingFromWhatIsRecordedUntilItsSessionsFirstHook(t *test
 	pane := map[string]bool{"new": true, "busy": true} // whether claude, not the shell, is in front of the pane
 	r.env.PaneRuns = func(a string) bool { return pane[a] }
 	for _, a := range []string{"new", "busy"} { // hl launch kept the start just before it became claude
-		r.env.Q.Exec("INSERT INTO session_starts(agent, ts, cause, resumed, text, prompt) VALUES(?, 4990, 'wake', 0, '', '')", a)
+		_, _ = r.env.Q.Exec("INSERT INTO p_7031.session_starts(agent, ts, cause, resumed, text, prompt) VALUES(?, 4990, 'wake', 0, '', '')", a)
 	}
 	word := func(a string) any { r.env.RefreshOne(a); return r.stored(t, a)["state"] }
 	if w := word("new"); w != "starting" {

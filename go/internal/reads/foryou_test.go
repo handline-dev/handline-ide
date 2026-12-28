@@ -31,7 +31,7 @@ func seedForYou(t *testing.T, e *Env) []string {
 
 		storetest.Q("INSERT INTO requests(id, ref, ts, requester, target, body, state, kind, edge_ok) VALUES(71, 'aaaaaaaaaaa8', 40, 'w', 'p1', 'which colour?', 'queued', 'ask', 1)"),
 		storetest.Q("INSERT INTO requests(id, ref, ts, requester, target, body, state, kind, edge_ok, landed_at) VALUES(72, 'aaaaaaaaaaa9', 41, 'w', 'p1', 'fyi', 'landed', 'say', 1, 41)"),
-		storetest.Q("INSERT INTO prompt_blocks(agent, kind, fingerprint, title, panel, detail, first_seen, last_seen) VALUES('bob', 'permission', 'fp1', 't', '[]', '{\"tool\":\"Bash\",\"command\":\"ls\"}', ?, ?)", now-100, now)} {
+		storetest.Q("INSERT INTO p_7031.prompt_blocks(agent, kind, fingerprint, title, panel, detail, first_seen, last_seen) VALUES('bob', 'permission', 'fp1', 't', '[]', '{\"tool\":\"Bash\",\"command\":\"ls\"}', ?, ?)", now-100, now)} {
 		run(t, e, q.Text, q.Args...)
 	}
 	putProposal(t, e, "0000000b", proposalFile("0000000b", "proposed", 50, 0, ""))
@@ -89,7 +89,7 @@ func TestEachKindLeavesTheCountWhenItIsAnswered(t *testing.T) {
 		"UPDATE tasks SET done_evidence = 'x', done_at = 70 WHERE id = 1; UPDATE requests SET state = 'landed' WHERE id = 73",
 		"UPDATE requests SET state = 'landed' WHERE id = 70",
 		"UPDATE requests SET state = 'landed' WHERE id = 71",
-		"UPDATE prompt_blocks SET gone_at = 1 WHERE fingerprint = 'fp1'",
+		"UPDATE p_7031.prompt_blocks SET gone_at = 1 WHERE fingerprint = 'fp1'",
 		"",
 		"DELETE FROM cursors WHERE name = 'disk_full_since'",
 	} {
@@ -263,14 +263,14 @@ func TestEachPersonIsAskedForTheirOwnAgentsPrompts(t *testing.T) {
 	run(t, e, "INSERT INTO workspaces(id, name, folder, created_at) VALUES(1, 'shop', '', 0)")
 	run(t, e, "INSERT INTO agents(id, workspace, name, owner, created_at) VALUES(5, 1, 'ui', 'p1', 0)")
 	run(t, e, "INSERT INTO agents(id, workspace, name, owner, created_at, hired_from) VALUES(6, 1, 'ui-2', 'p2', 0, 'a5')")
-	run(t, e, "INSERT INTO prompt_blocks(agent, kind, fingerprint, title, panel, detail, first_seen, last_seen) VALUES('a5', 'permission', 'mine', 't', '[]', '{}', ?1, ?1), ('a6', 'permission', 'kims', 't', '[]', '{}', ?1, ?1)", now)
+	run(t, e, "INSERT INTO p_7031.prompt_blocks(agent, kind, fingerprint, title, panel, detail, first_seen, last_seen) VALUES('a5', 'permission', 'mine', 't', '[]', '{}', ?1, ?1), ('a6', 'permission', 'kims', 't', '[]', '{}', ?1, ?1)", now)
 	for person, want := range map[string]string{"p1": "prompt\x00mine", "p2": "prompt\x00kims"} {
 		got, count := forYou(t, e.For(person))
 		if len(got) != 1 || got[want] == nil || count != 1 {
 			t.Errorf("%s is asked %v (count %d), want only %q", person, got, count, want)
 		}
 	}
-	run(t, e, "UPDATE prompt_blocks SET gone_at = 1 WHERE fingerprint = 'kims'")
+	run(t, e, "UPDATE p_7031.prompt_blocks SET gone_at = 1 WHERE fingerprint = 'kims'")
 	if got, count := forYou(t, e.For("p2")); len(got) != 0 || count != 0 {
 		t.Errorf("an answered prompt is still asked of Kim: %v", got)
 	}

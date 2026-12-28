@@ -54,7 +54,7 @@ func TestTypedWordsAnswerTheOpenQuestionOnly(t *testing.T) {
 	got(t, call)
 
 	// A question row open with no call waiting on it (the daemon just restarted) is not answered by words either.
-	if _, err := e.DB.Exec("INSERT INTO prompt_blocks(agent, kind, fingerprint, title, panel, detail, first_seen, last_seen) "+
+	if _, err := e.DB.Exec("INSERT INTO p_7031.prompt_blocks(agent, kind, fingerprint, title, panel, detail, first_seen, last_seen) "+
 		"VALUES(?, 'question', 'q', 'Which work?', '[]', '{\"source\":\"stream\"}', 1, 1)", agentKey); err != nil {
 		t.Fatal(err)
 	}

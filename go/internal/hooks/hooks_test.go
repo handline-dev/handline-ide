@@ -77,7 +77,7 @@ func TestOnlyAFreshSessionStartNamesTheLaunchItCameFrom(t *testing.T) {
 		h.DB.QueryRow("SELECT session_id FROM session_starts WHERE agent = 'w' ORDER BY id LIMIT 1").Scan(&sid)
 		return sid.String
 	}
-	if _, err := h.DB.Exec("INSERT INTO session_starts (agent, ts, cause, resumed, text, prompt) VALUES ('w', ?, 'wake', 0, '', '')", now); err != nil {
+	if _, err := h.DB.Exec("INSERT INTO p_7031.session_starts (agent, ts, cause, resumed, text, prompt) VALUES ('w', ?, 'wake', 0, '', '')", now); err != nil {
 		t.Fatal(err)
 	}
 	start("clear", "s-clear")
@@ -88,7 +88,7 @@ func TestOnlyAFreshSessionStartNamesTheLaunchItCameFrom(t *testing.T) {
 	if got := named(); got != "s-new" {
 		t.Errorf("the new session did not name its launch: %q", got)
 	}
-	if _, err := h.DB.Exec("INSERT INTO session_starts (agent, ts, cause, resumed, text, prompt) VALUES ('w', ?, 'launch', 0, '', '')", now-7200); err != nil {
+	if _, err := h.DB.Exec("INSERT INTO p_7031.session_starts (agent, ts, cause, resumed, text, prompt) VALUES ('w', ?, 'launch', 0, '', '')", now-7200); err != nil {
 		t.Fatal(err)
 	}
 	start("startup", "s-late")
@@ -235,7 +235,7 @@ func TestAToolCallThatRanClosesItsPermissionQuestion(t *testing.T) {
 		{"PostToolUse", "Bash", "cd /x && make", true},
 		{"PostToolUseFailure", "Bash", "cd /x && make", true},
 	} {
-		if _, err := h.DB.Exec("INSERT INTO prompt_blocks(agent, kind, fingerprint, title, panel, detail, answerable, first_seen, last_seen) "+
+		if _, err := h.DB.Exec("INSERT INTO p_7031.prompt_blocks(agent, kind, fingerprint, title, panel, detail, answerable, first_seen, last_seen) "+
 			"VALUES('w','permission',?, 't','[]', ?, 1, ?, ?)", "fp"+strconv.Itoa(i),
 			`{"source":"hook","tool":"Bash","command":"cd /x && make"}`, now, now); err != nil {
 			t.Fatal(err)
@@ -250,7 +250,7 @@ func TestAToolCallThatRanClosesItsPermissionQuestion(t *testing.T) {
 		if n := count(t, h.DB, "SELECT COUNT(*) FROM prompt_blocks WHERE answer_label = 'Answered in the terminal'"); (n == 1) != c.closes {
 			t.Fatalf("%+v: %d labelled answered in the terminal", c, n)
 		}
-		h.DB.Exec("DELETE FROM prompt_blocks")
+		_, _ = h.DB.Exec("DELETE FROM p_7031.prompt_blocks")
 	}
 }
 

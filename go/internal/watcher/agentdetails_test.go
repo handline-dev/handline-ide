@@ -58,7 +58,7 @@ func TestAgentDetailTellsTheAgentWhoseDetailChanged(t *testing.T) {
 	}
 	// A prompt shows while it is seen, and goes when it is no longer seen for its time, with nothing written.
 	now := time.Now().Unix()
-	exec(t, d, "INSERT INTO prompt_blocks(agent, kind, fingerprint, title, panel, detail, first_seen, last_seen) VALUES('a2', 'permission', 'f', 'Bash', '[]', '{}', ?, ?)", now-9, now-9)
+	exec(t, d, "INSERT INTO p_7031.prompt_blocks(agent, kind, fingerprint, title, panel, detail, first_seen, last_seen) VALUES('a2', 'permission', 'f', 'Bash', '[]', '{}', ?, ?)", now-9, now-9)
 	if got := look(); fmt.Sprint(got) != "[agent.detail a2 a2 <nil> true]" {
 		t.Fatalf("a prompt: %q", got)
 	}

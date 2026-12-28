@@ -12,6 +12,7 @@ import (
 	"github.com/handline/handline/go/internal/cluster"
 	"github.com/handline/handline/go/kit/joined"
 	"github.com/handline/handline/go/kit/paths"
+	"github.com/handline/handline/go/kit/store"
 	"github.com/handline/handline/go/kit/storetest"
 )
 
@@ -83,6 +84,17 @@ func codexLogin(t *testing.T, c *cluster.Cluster, n *cluster.Node) {
 func board(t *testing.T, c *cluster.Cluster) *sql.DB {
 	t.Helper()
 	q, err := sql.Open("sqlite", "file:"+paths.DBFile(c.Master.Home)+"?_pragma=busy_timeout(5000)")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { q.Close() })
+	return q
+}
+
+// personStore is the store of person on the master, opened beside the daemon that writes it too.
+func personStore(t *testing.T, c *cluster.Cluster, person string) *sql.DB {
+	t.Helper()
+	q, err := sql.Open("sqlite", "file:"+store.PersonStorePath(c.Master.Home, person)+"?_pragma=busy_timeout(5000)")
 	if err != nil {
 		t.Fatal(err)
 	}

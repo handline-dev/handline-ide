@@ -106,7 +106,7 @@ func TestAChatAgentsLinesOnARunnerAreKeptPastAMasterRestart(t *testing.T) {
 	kept := func(agent, text string) bool {
 		var n int
 		agent = map[string]string{"chatty": "a90", "typist": "a91"}[agent]
-		if err := q.QueryRow("SELECT COUNT(*) FROM transcript_events WHERE agent = ? AND json_extract(body, '$.text') = ?", agent, text).Scan(&n); err != nil {
+		if err := personStore(t, c, "p1").QueryRow("SELECT COUNT(*) FROM transcript_events WHERE agent = ? AND json_extract(body, '$.text') = ?", agent, text).Scan(&n); err != nil {
 			t.Fatal(err)
 		}
 		return n > 0

@@ -14,6 +14,8 @@ import (
 	"github.com/handline/handline/go/data/promptrows"
 	"github.com/handline/handline/go/internal/hooks"
 	"github.com/handline/handline/go/kit/jsontext"
+	"github.com/handline/handline/go/kit/sqltext"
+	"github.com/handline/handline/go/kit/store"
 	"github.com/handline/handline/go/protocol/rpc"
 	"github.com/handline/handline/go/scheduler/access"
 )
@@ -158,16 +160,7 @@ func (e *Env) raise(ctx context.Context, q question, movedOn bool) (d Decision, 
 				return id, err
 			}
 			// The agent and the time are in the fingerprint: the same command asked by another, or again, is another question.
-			res, err := e.DB.Exec("INSERT OR IGNORE INTO prompt_blocks(agent, kind, fingerprint, title, panel, detail, answerable, first_seen, last_seen) "+
-				"VALUES(?,?,?,?,?,?,1,?,?)", agent, q.kind, Fingerprint(q.kind, append(slices.Clone(q.panel), agent, fmt.Sprint(now))), q.title,
-				jsonText(q.panel), jsonText(q.detail), now, now)
-			if err != nil {
-				return 0, err
-			}
-			if n, _ := res.RowsAffected(); n != 1 {
-				return 0, nil
-			}
-			return res.LastInsertId()
+			return e.insertBlock(agent, &q, now)
 		}, q.offered, q.keep, q.labels)
 		if err != nil {
 			return d, false, err
@@ -254,21 +247,48 @@ func (e *Env) takeBack(q question, now int64, waited func(int64) bool) (int64, e
 	return id, nil
 }
 
+// insertBlock opens the question q of agent in the store of the person whose account runs it, and gives its id: 0 when another question of the
+// agent's is open there.
+func (e *Env) insertBlock(agent string, q *question, now int64) (int64, error) {
+	if err := store.AttachOwnerOfAgent(e.DB, agent); err != nil {
+		return 0, err
+	}
+	schema, err := store.AgentSchema(e.DB, agent)
+	if err != nil {
+		return 0, err
+	}
+	if open, err := e.OpenOf(agent); err != nil || open != nil {
+		return 0, err // one question is open at a time, in whichever store holds it: the index of a store sees only its own
+	}
+	defer store.LockWrites()() // the id is one past the highest of every store, read in the statement that uses it
+	next, err := store.NextIDExpr(e.DB, "prompt_blocks")
+	if err != nil {
+		return 0, err
+	}
+	// The agent and the time are in the fingerprint: the same command asked by another, or again, is another question.
+	res, err := e.DB.ExecContext(context.Background(), string(sqltext.ReplaceAll(sqltext.ReplaceAll("INSERT OR IGNORE INTO @store.prompt_blocks(id, agent, kind, fingerprint, title, panel, detail, answerable, first_seen, last_seen) "+
+		"VALUES(@next,?,?,?,?,?,?,1,?,?)", "@store", schema), "@next", next)), agent, q.kind, Fingerprint(q.kind, append(slices.Clone(q.panel), agent, fmt.Sprint(now))), q.title,
+		jsonText(q.panel), jsonText(q.detail), now, now)
+	if err != nil {
+		return 0, err
+	}
+	if n, _ := res.RowsAffected(); n != 1 {
+		return 0, nil
+	}
+	return res.LastInsertId()
+}
+
 // touch marks open row id seen at now and answerable as call says, false when it is closed; with q, it takes the row back for q: q's text, and no answer.
 func (e *Env) touch(id, now int64, q *question, call callState) (bool, error) {
 	var title, panel, detail any
 	if q != nil {
 		title, panel, detail = q.title, jsonText(q.panel), jsonText(q.detail)
 	}
-	res, err := e.DB.ExecContext(context.Background(), "UPDATE prompt_blocks SET last_seen = ?1, answerable = ?6, title = COALESCE(?2, title), "+
+	n, err := store.ExecEach(e.DB, "UPDATE @store.prompt_blocks SET last_seen = ?1, answerable = ?6, title = COALESCE(?2, title), "+
 		"panel = COALESCE(?3, panel), detail = COALESCE(?4, detail), answered_at = CASE WHEN ?2 IS NULL THEN answered_at END, "+
 		"answer_ok = CASE WHEN ?2 IS NULL THEN answer_ok END, "+
 		"answer_label = CASE WHEN ?2 IS NULL THEN answer_label END, answer_note = CASE WHEN ?2 IS NULL THEN answer_note END, "+
 		"answer_by = CASE WHEN ?2 IS NULL THEN answer_by END WHERE id = ?5 AND gone_at IS NULL", now, title, panel, detail, id, call)
-	if err != nil {
-		return false, err
-	}
-	n, err := res.RowsAffected()
 	return n == 1, err
 }
 
@@ -382,7 +402,7 @@ func (e *Env) SweepOrphans() error { return e.closeOrphans("", "", e.now().Unix(
 
 // closeRow closes row id with how it ended, label, unless an answer already wrote one; "" writes none.
 func (e *Env) closeRow(id, now int64, label string) error {
-	_, err := e.DB.ExecContext(context.Background(), "UPDATE prompt_blocks SET gone_at = ?, answer_label = COALESCE(answer_label, NULLIF(?, '')) "+
+	_, err := store.ExecEach(e.DB, "UPDATE @store.prompt_blocks SET gone_at = ?, answer_label = COALESCE(answer_label, NULLIF(?, '')) "+
 		"WHERE id = ? AND gone_at IS NULL", now, label, id)
 	return err
 }

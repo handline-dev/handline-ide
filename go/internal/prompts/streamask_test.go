@@ -165,7 +165,7 @@ func TestAQuestionIsAnsweredWithAnOptionSeveralOrText(t *testing.T) {
 		t.Fatalf("%v", p)
 	}
 	// The row is in a database agents can write: a label put in it is not the answer sent.
-	e.DB.Exec("UPDATE prompt_blocks SET detail = json_set(detail, '$.options[0].label', 'XL') WHERE id = ?", b.ID)
+	_, _ = e.DB.Exec("UPDATE p_7031.prompt_blocks SET detail = json_set(detail, '$.options[0].label', 'XL') WHERE id = ?", b.ID)
 	answers(e, b.Fingerprint, []any{"1", "3", "1"})
 	b = nextOpen(t, e, b.ID)
 	answers(e, b.Fingerprint, map[string]any{"text": " Gift wrap "})

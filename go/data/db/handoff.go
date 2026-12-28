@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/handline/handline/go/kit/sqltext"
+	"github.com/handline/handline/go/kit/store"
 	"github.com/handline/handline/go/kit/textsafe"
 )
 
@@ -125,13 +126,25 @@ func NoteSessionStart(q Q, agent, cause string, resumed bool, sessionID, text, p
 			at = max(waking.Int64-1, at-cacheExpiredDatingS)
 		}
 	}
-	res, err := q.Exec("INSERT INTO session_starts(agent, ts, session_id, cause, resumed, text, prompt, actor, changed, changed_lines) VALUES(?,?,?,?,?,?,?,?,?,?)",
+	schema, err := store.AgentSchema(q, agent) // the start goes to the store of the person whose account runs the agent's session
+	if err != nil {
+		return 0, err
+	}
+	next, err := store.NextIDExpr(q, "session_starts")
+	if err != nil {
+		return 0, err
+	}
+	unlock := store.LockWrites() // the next id is read from every store: two starts at once would take one
+	res, err := q.Exec(string(sqltext.ReplaceAll(sqltext.ReplaceAll("INSERT INTO @store.session_starts(id, agent, ts, session_id, cause, resumed, text, prompt, actor, changed, changed_lines) "+
+		"VALUES(@next,?,?,?,?,?,?,?,?,?,?)", "@store", schema), "@next", next)),
 		agent, at, nullStr(sessionID), cause, r, textsafe.Cut(text, sessionTextMaxChars), textsafe.Cut(prompt, sessionTextMaxChars), textsafe.Cut(actor, 80), changed, changedLines)
+	unlock()
 	if err != nil {
 		return 0, err
 	}
 	id, _ := res.LastInsertId()
-	_, err = q.Exec("DELETE FROM session_starts WHERE agent = ? AND id NOT IN (SELECT id FROM session_starts WHERE agent = ? ORDER BY id DESC LIMIT ?)", agent, agent, sessionStartsKept)
+	_, err = q.Exec(string(sqltext.ReplaceAll("DELETE FROM @store.session_starts WHERE agent = ? AND id NOT IN (SELECT id FROM @store.session_starts WHERE agent = ? ORDER BY id DESC LIMIT ?)", "@store", schema)),
+		agent, agent, sessionStartsKept)
 	return id, err
 }
 

@@ -799,7 +799,7 @@ def codex_account(d: Daemon, home: Path) -> str:
 
 def started_on(home: Path, agent: str, since: float) -> dict | None:
     """agent's newest session start after since that is not a resume, with its prompt, None when there is none."""
-    con = sqlite3.connect(home / "db.sqlite", timeout=10)
+    con = sqlite3.connect(home / "people" / "p1" / "store.sqlite", timeout=10)  # session starts are in the owner's own store
     try:
         row = con.execute("SELECT cause, prompt, changed FROM session_starts WHERE agent = ? AND ts >= ? AND resumed = 0 ORDER BY id DESC LIMIT 1",
                           (agent, int(since))).fetchone()

@@ -135,7 +135,7 @@ func TestAPromptRowCarriesItsPrompt(t *testing.T) {
 	t.Parallel()
 	e := testEnv(t)
 	now := time.Now().Unix()
-	run(t, e, "INSERT INTO prompt_blocks(agent, kind, fingerprint, title, panel, detail, first_seen, last_seen) VALUES"+
+	run(t, e, "INSERT INTO p_7031.prompt_blocks(agent, kind, fingerprint, title, panel, detail, first_seen, last_seen) VALUES"+
 		"('bob', 'permission', 'allow', 't', '[]', '{\"tool\":\"Bash\",\"command\":\"ls\",\"reason\":\"List the files\"}', ?, ?), "+
 		"('amy', 'question', 'ask', 't', '[\"Which colour?\",\"1. Red\"]', '{}', ?, ?)", now-10, now, now-20, now)
 	putProposal(t, e, "0000000a", proposalFile("0000000a", "proposed", 60, 0, ""))

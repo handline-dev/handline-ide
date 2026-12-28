@@ -433,18 +433,18 @@ func TestAChatAgentNeedsAPersonWhileItsStreamPromptIsOpen(t *testing.T) {
 	if n := needs("worker"); n != nil {
 		t.Fatalf("the hooks raised a Chat agent's card: %+v", n)
 	}
-	if _, err := d.Exec(`INSERT INTO prompt_blocks(agent, kind, fingerprint, title, panel, detail, answerable, first_seen, last_seen)
+	if _, err := d.Exec(`INSERT INTO p_7031.prompt_blocks(agent, kind, fingerprint, title, panel, detail, answerable, first_seen, last_seen)
 		VALUES('worker', 'permission', 'f1', 't', '[]', '{"source":"stream","tool":"Bash","command":"make"}', 1, 1720, 1720)`); err != nil {
 		t.Fatal(err)
 	}
 	if n := needs("worker"); n == nil || n.Kind != "permission" || n.Source != "stream" || n.Since != 1720 || n.Text != "Bash: make" {
 		t.Fatalf("%+v", n)
 	}
-	d.Exec(`UPDATE prompt_blocks SET kind = 'question', title = 'Pick a color', detail = '{"source":"stream","tool":"AskUserQuestion"}'`)
+	_, _ = d.Exec(`UPDATE p_7031.prompt_blocks SET kind = 'question', title = 'Pick a color', detail = '{"source":"stream","tool":"AskUserQuestion"}'`)
 	if n := needs("worker"); n == nil || n.Kind != "question" || n.Text != "Pick a color" {
 		t.Fatalf("%+v", n)
 	}
-	if _, err := d.Exec("UPDATE prompt_blocks SET gone_at = 1730"); err != nil {
+	if _, err := d.Exec("UPDATE p_7031.prompt_blocks SET gone_at = 1730"); err != nil {
 		t.Fatal(err)
 	}
 	if n := needs("worker"); n != nil {
@@ -461,7 +461,7 @@ func TestACaptureAskNeedsAPersonWhileOpen(t *testing.T) {
 	}
 	defer d.Close()
 	if _, err := d.Exec(`INSERT INTO agent_state(agent, state, updated) VALUES('worker', 'RUNNING', 1);
-		INSERT INTO prompt_blocks(agent, kind, fingerprint, title, panel, detail, answerable, first_seen, last_seen)
+		INSERT INTO p_7031.prompt_blocks(agent, kind, fingerprint, title, panel, detail, answerable, first_seen, last_seen)
 		VALUES('worker', 'permission', 'f1', 'Capture Safari', '[]', '{"source":"capture"}', 1, 1720, 1720)`); err != nil {
 		t.Fatal(err)
 	}
@@ -469,7 +469,7 @@ func TestACaptureAskNeedsAPersonWhileOpen(t *testing.T) {
 	if n := needs("worker"); n == nil || n.Kind != "permission" || n.Source != "capture" || n.Since != 1720 || n.Text != "Capture Safari" {
 		t.Fatalf("%+v", n)
 	}
-	if _, err := d.Exec("UPDATE prompt_blocks SET gone_at = 1730"); err != nil {
+	if _, err := d.Exec("UPDATE p_7031.prompt_blocks SET gone_at = 1730"); err != nil {
 		t.Fatal(err)
 	}
 	if n := needs("worker"); n != nil {
@@ -486,7 +486,7 @@ func TestAnAnsweredCaptureLeavesTheQuestionTheAgentWaitsOn(t *testing.T) {
 	}
 	defer d.Close()
 	if _, err := d.Exec(`INSERT INTO agent_state(agent, state, updated) VALUES('worker', 'RUNNING', 1);
-		INSERT INTO prompt_blocks(agent, kind, fingerprint, title, panel, detail, answerable, first_seen, last_seen, gone_at, answered_at, answer_ok)
+		INSERT INTO p_7031.prompt_blocks(agent, kind, fingerprint, title, panel, detail, answerable, first_seen, last_seen, gone_at, answered_at, answer_ok)
 		VALUES('worker', 'permission', 'f1', 'Capture Safari', '[]', '{"source":"capture"}', 1, 1680, 1680, 1710, 1710, 1)`); err != nil {
 		t.Fatal(err)
 	}
@@ -500,7 +500,7 @@ func TestAnAnsweredCaptureLeavesTheQuestionTheAgentWaitsOn(t *testing.T) {
 	if n := needs("worker"); n == nil || n.Kind != "question" || n.Since != 1700 {
 		t.Fatalf("the question went with the capture's answer: %+v", n)
 	}
-	if _, err := d.Exec(`UPDATE prompt_blocks SET detail = '{"source":"hook"}'`); err != nil {
+	if _, err := d.Exec(`UPDATE p_7031.prompt_blocks SET detail = '{"source":"hook"}'`); err != nil {
 		t.Fatal(err)
 	}
 	if n := needs("worker"); n != nil {

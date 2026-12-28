@@ -8,6 +8,9 @@ import (
 	"fmt"
 	"strings"
 	"time"
+
+	"github.com/handline/handline/go/kit/sqltext"
+	"github.com/handline/handline/go/kit/store"
 )
 
 // ResultMax is the most of a tool's output a row keeps, in bytes; Keep is how many rows an agent keeps, the oldest pruned every 500.
@@ -189,6 +192,10 @@ func WriteFrom(q *sql.DB, agent, holder string, recordSeq, at int64, rows []Row)
 }
 
 func write(q *sql.DB, agent, holder string, recordSeq, at int64, rows []Row) (written bool, err error) {
+	if err = store.AttachOwnerOfAgent(q, agent); err != nil { // the store of a person added since the start is made here
+		return false, err
+	}
+	defer store.LockWrites()() // the rows' ids count across the person stores this machine holds
 	tx, err := q.Begin()
 	if err != nil {
 		return false, err
@@ -198,10 +205,14 @@ func write(q *sql.DB, agent, holder string, recordSeq, at int64, rows []Row) (wr
 			tx.Rollback()
 		}
 	}()
+	schema, err := store.AgentSchema(tx, agent) // the rows go to the store of the person whose account runs the agent's session
+	if err != nil {
+		return false, err
+	}
 	if holder != "" {
 		var previous string
 		var previousSeq int64
-		err = tx.QueryRowContext(context.Background(), "SELECT holder, seq FROM transcript_cursors WHERE agent = ?", agent).Scan(&previous, &previousSeq)
+		err = tx.QueryRowContext(context.Background(), string(sqltext.ReplaceAll("SELECT holder, seq FROM @store.transcript_cursors WHERE agent = ?", "@store", schema)), agent).Scan(&previous, &previousSeq)
 		if err != nil && !errors.Is(err, sql.ErrNoRows) {
 			return false, err
 		}
@@ -211,7 +222,11 @@ func write(q *sql.DB, agent, holder string, recordSeq, at int64, rows []Row) (wr
 		err = nil
 	}
 	var seq int64 // the prune keeps the newest rows, so the largest seq is always there
-	if err = tx.QueryRow("SELECT COALESCE(MAX(seq), 0) FROM transcript_events WHERE agent = ?", agent).Scan(&seq); err != nil {
+	if err = tx.QueryRowContext(context.Background(), string(sqltext.ReplaceAll("SELECT COALESCE(MAX(seq), 0) FROM @store.transcript_events WHERE agent = ?", "@store", schema)), agent).Scan(&seq); err != nil {
+		return false, err
+	}
+	id, err := store.NextID(tx, "transcript_events")
+	if err != nil {
 		return false, err
 	}
 	for _, r := range rows {
@@ -224,21 +239,22 @@ func write(q *sql.DB, agent, holder string, recordSeq, at int64, rows []Row) (wr
 		if err != nil {
 			return false, err
 		}
-		if _, err = tx.ExecContext(context.Background(), "INSERT INTO transcript_events(agent, seq, at, kind, item, body) VALUES(?,?,?,?,?,?)",
-			agent, seq, at, r.Kind, item, string(body)); err != nil {
+		if _, err = tx.ExecContext(context.Background(), string(sqltext.ReplaceAll("INSERT INTO @store.transcript_events(id, agent, seq, at, kind, item, body) VALUES(?,?,?,?,?,?,?)", "@store", schema)),
+			id, agent, seq, at, r.Kind, item, string(body)); err != nil {
 			return false, err
 		}
+		id++
 		if err = keepPlan(tx, agent, at, r); err != nil {
 			return false, err
 		}
 		if seq%500 == 0 {
-			if _, err = tx.Exec("DELETE FROM transcript_events WHERE agent = ? AND seq <= ?", agent, seq-Keep); err != nil {
+			if _, err = tx.ExecContext(context.Background(), string(sqltext.ReplaceAll("DELETE FROM @store.transcript_events WHERE agent = ? AND seq <= ?", "@store", schema)), agent, seq-Keep); err != nil {
 				return false, err
 			}
 		}
 	}
 	if holder != "" {
-		if _, err = tx.ExecContext(context.Background(), "INSERT INTO transcript_cursors(agent, holder, seq) VALUES(?,?,?) ON CONFLICT(agent) DO UPDATE SET holder=excluded.holder, seq=excluded.seq", agent, holder, recordSeq); err != nil {
+		if _, err = tx.ExecContext(context.Background(), string(sqltext.ReplaceAll("INSERT INTO @store.transcript_cursors(agent, holder, seq) VALUES(?,?,?) ON CONFLICT(agent) DO UPDATE SET holder=excluded.holder, seq=excluded.seq", "@store", schema)), agent, holder, recordSeq); err != nil {
 			return false, err
 		}
 	}

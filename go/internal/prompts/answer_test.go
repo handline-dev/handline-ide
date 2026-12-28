@@ -210,7 +210,7 @@ func TestAFailedAnswerAnOlderDaemonWroteLeavesTheRowOpen(t *testing.T) {
 	e := testEnv(t)
 	register(t, e)
 	call, b := ask(t, e, "make dist")
-	if _, err := e.DB.Exec("UPDATE prompt_blocks SET answered_at = 1, answer_ok = 0 WHERE id = ?", b.ID); err != nil {
+	if _, err := e.DB.Exec("UPDATE p_7031.prompt_blocks SET answered_at = 1, answer_ok = 0 WHERE id = ?", b.ID); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := answers(e, b.Fingerprint, "allow"); err != nil {

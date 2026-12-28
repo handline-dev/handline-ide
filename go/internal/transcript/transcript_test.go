@@ -29,6 +29,7 @@ func newRows(t *testing.T) *rows {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { d.Close() })
+	storetest.Usage(t, d) // the owner's store, which holds the transcript
 	return &rows{t: t, DB: d}
 }
 
@@ -36,7 +37,7 @@ func (r *rows) put(agent, kind string, body map[string]any) {
 	r.t.Helper()
 	r.seq++
 	b, _ := json.Marshal(body)
-	if _, err := r.DB.Exec("INSERT INTO transcript_events(agent, seq, at, kind, item, body) VALUES(?,?,?,?,NULL,?)",
+	if _, err := r.DB.Exec(string("INSERT INTO "+storetest.TranscriptEvents(r.t, r.DB)+"(agent, seq, at, kind, item, body) VALUES(?,?,?,?,NULL,?)"),
 		agent, r.seq, 1_000_000+r.seq, kind, string(b)); err != nil {
 		r.t.Fatal(err)
 	}
@@ -133,7 +134,7 @@ func TestReplyByIDIsTheNewestTextOfThatItem(t *testing.T) {
 		{2, "text", `{"text":"then this"}`, 1000},
 		{3, "tool_use", `{}`, 2000},
 	} {
-		if _, err := r.DB.Exec("INSERT INTO transcript_events(agent, seq, at, kind, item, body) VALUES('bob', ?, 100, ?, ?, ?)",
+		if _, err := r.DB.Exec(string("INSERT INTO "+storetest.TranscriptEvents(r.t, r.DB)+"(agent, seq, at, kind, item, body) VALUES('bob', ?, 100, ?, ?, ?)"),
 			row.seq, row.kind, row.item, row.body); err != nil {
 			t.Fatal(err)
 		}

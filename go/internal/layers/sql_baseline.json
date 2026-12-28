@@ -75,7 +75,7 @@
   "internal/watcher/prefs.go": {"reads": 1, "writes": 0},
   "internal/watcher/tasks.go": {"reads": 6, "writes": 0},
   "internal/watcher/touched.go": {"reads": 1, "writes": 0},
-  "internal/watcher/watcher.go": {"reads": 2, "writes": 0},
+  "internal/watcher/watcher.go": {"reads": 1, "writes": 0},
   "internal/worktreeprune/worktreeprune.go": {"reads": 2, "writes": 0},
   "kit/actor/actor.go": {"reads": 1, "writes": 1},
   "kit/addr/addr.go": {"reads": 21, "writes": 0},

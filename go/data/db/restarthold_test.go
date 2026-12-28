@@ -1,6 +1,11 @@
 package db
 
-import "testing"
+import (
+	"database/sql"
+	"testing"
+
+	"github.com/handline/handline/go/kit/storetest"
+)
 
 func TestASettingsRestartOwedHoldsWhatArrivesUntilItIsGivenUp(t *testing.T) {
 	q := open(t)
@@ -76,7 +81,7 @@ func TestACacheExpiredStartIsDatedJustBeforeTheMessageThatWokeIt(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if _, err := q.Exec("INSERT INTO transcript_events(agent, seq, at, kind, body) VALUES('a', 1, ?, 'text', '{}')", now-5000); err != nil {
+	if _, err := q.Exec(string("INSERT INTO "+storetest.TranscriptEvents(t, q.(*sql.DB))+"(agent, seq, at, kind, body) VALUES('a', 1, ?, 'text', '{}')"), now-5000); err != nil {
 		t.Fatal(err)
 	}
 	request("a", "done", now-6000) // answered before the last transcript line

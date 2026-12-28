@@ -56,7 +56,7 @@ func (w *world) works(agent, worktree string, closed any, starts ...start) {
 	w.t.Helper()
 	w.exec("INSERT INTO agent_state(agent, state, updated, worktree, closed_at) VALUES(?, 'IDLE', 0, ?, ?)", agent, worktree, closed)
 	for _, s := range starts {
-		w.exec("INSERT INTO session_starts(agent, ts, session_id, cause, resumed, text, prompt) VALUES(?, ?, ?, 'wake', ?, '', '')", agent, w.now-s.ago, s.id, s.resumed)
+		w.exec("INSERT INTO p_7031.session_starts(agent, ts, session_id, cause, resumed, text, prompt) VALUES(?, ?, ?, 'wake', ?, '', '')", agent, w.now-s.ago, s.id, s.resumed)
 	}
 }
 

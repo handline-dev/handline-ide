@@ -18,6 +18,7 @@ import (
 	"github.com/handline/handline/go/kit/jsontext"
 	"github.com/handline/handline/go/kit/paths"
 	"github.com/handline/handline/go/kit/policy"
+	"github.com/handline/handline/go/kit/store"
 	"github.com/handline/handline/go/kit/waitnote"
 )
 
@@ -314,21 +315,19 @@ func noteStopBackground(tx *sql.Tx, agent string, tasks any, at int64) error {
 	return db.SetCursorAt(tx, "bgcount:"+agent, int64(n), at)
 }
 
-const bindWindow = 600 * time.Second
-
 // bindSessionStart: a fresh session's SessionStart names it: the newest fresh start of this agent's that no session
-// has claimed, if one was written just now, is the one it came from.
+// has claimed, if one was written in the last ten minutes, is the one it came from.
 func bindSessionStart(tx *sql.Tx, agent, session string) error {
 	var id int64
 	err := tx.QueryRow("SELECT id FROM session_starts WHERE agent = ? AND session_id IS NULL AND resumed = 0 AND ts >= ? "+
-		"ORDER BY id DESC LIMIT 1", agent, time.Now().Add(-bindWindow).Unix()).Scan(&id)
+		"ORDER BY id DESC LIMIT 1", agent, time.Now().Add(-10*time.Minute).Unix()).Scan(&id)
 	if err == sql.ErrNoRows {
 		return nil
 	}
 	if err != nil {
 		return err
 	}
-	_, err = tx.Exec("UPDATE session_starts SET session_id = ? WHERE id = ?", session, id)
+	_, err = store.ExecEach(tx, "UPDATE @store.session_starts SET session_id = ? WHERE id = ?", session, id) // the id is in one store, whose person is not at hand
 	return err
 }
 
@@ -447,7 +446,7 @@ func closeHookQuestion(tx *sql.Tx, agent string, raw map[string]any, at int64) e
 		return nil
 	}
 	command, _ := ToolCommand(input)
-	_, err := tx.ExecContext(context.Background(), "UPDATE prompt_blocks SET gone_at = ?, answer_label = COALESCE(answer_label, ?) WHERE agent = ? AND gone_at IS NULL "+
+	_, err := store.ExecEach(tx, "UPDATE @store.prompt_blocks SET gone_at = ?, answer_label = COALESCE(answer_label, ?) WHERE agent = ? AND gone_at IS NULL "+
 		"AND json_extract(detail, '$.source') = 'hook' AND json_extract(detail, '$.tool') = ? AND json_extract(detail, '$.command') = ?",
 		at, AnsweredInTerminal, agent, tool, command)
 	return err

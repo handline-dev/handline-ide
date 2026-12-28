@@ -167,7 +167,7 @@ func TestEveryCountedTableMovesItsOwnCountOnInsertUpdateAndDelete(t *testing.T) 
 	exec(t, d, "INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES(1, 'a', 'bob', 'p1', 1), (2, 'b', 'bob', 'p1', 1)")
 	exec(t, d, "INSERT INTO requests(id, ts, requester, target, body) VALUES(1, 1, 'bob', 'p1', 'x')")
 	count := func(table string) (n int64) {
-		if err := d.QueryRow("SELECT n FROM table_changes WHERE name = ?", table).Scan(&n); err != nil {
+		if err := d.QueryRow("SELECT COALESCE((SELECT n FROM table_changes WHERE name = ?1), (SELECT n FROM p_7031.table_changes WHERE name = ?1))", table).Scan(&n); err != nil {
 			t.Fatal(err)
 		}
 		return n
@@ -183,11 +183,11 @@ func TestEveryCountedTableMovesItsOwnCountOnInsertUpdateAndDelete(t *testing.T) 
 		{"meta", "INSERT INTO meta(name, value, updated) VALUES('m', 'v', 1)", "UPDATE meta SET value = 'w'", "DELETE FROM meta"},
 		{"operations", "INSERT INTO operations(id, kind, state, created_at, updated_at) VALUES('o', 'k', 's', 1, 1)", "UPDATE operations SET state = 't'", "DELETE FROM operations"},
 		{"prefs", "INSERT INTO prefs(person, nav, updated_at) VALUES('p', '{}', 1)", "UPDATE prefs SET nav = '[]'", "DELETE FROM prefs"},
-		{"prompt_blocks", "INSERT INTO prompt_blocks(agent, kind, fingerprint, title, panel, detail, first_seen, last_seen) VALUES('a', 'dialog', 'f', 't', '{}', 'd', 1, 1)",
-			"UPDATE prompt_blocks SET title = 'u'", "DELETE FROM prompt_blocks"},
+		{"prompt_blocks", "INSERT INTO p_7031.prompt_blocks(agent, kind, fingerprint, title, panel, detail, first_seen, last_seen) VALUES('a', 'dialog', 'f', 't', '{}', 'd', 1, 1)",
+			"UPDATE p_7031.prompt_blocks SET title = 'u'", "DELETE FROM p_7031.prompt_blocks"},
 		{"requests", "INSERT INTO requests(id, ts, requester, target, body) VALUES(2, 1, 'bob', 'p1', 'y')", "UPDATE requests SET body = 'z' WHERE id = 2", "DELETE FROM requests WHERE id = 2"},
-		{"session_starts", "INSERT INTO session_starts(agent, ts, session_id, cause, resumed, text, prompt) VALUES('a', 1, 's', 'c', 0, 't', 'p')",
-			"UPDATE session_starts SET ts = 2", "DELETE FROM session_starts"},
+		{"session_starts", "INSERT INTO p_7031.session_starts(agent, ts, session_id, cause, resumed, text, prompt) VALUES('a', 1, 's', 'c', 0, 't', 'p')",
+			"UPDATE p_7031.session_starts SET ts = 2", "DELETE FROM p_7031.session_starts"},
 		{"task_blocks", "INSERT INTO task_blocks(task_id, blocks_on, created_at) VALUES(1, 2, 1)", "UPDATE task_blocks SET created_at = 2", "DELETE FROM task_blocks"},
 		{"task_comments", "INSERT INTO task_comments(task_id, author, body, created_at) VALUES(1, 'a', 'n', 1)", "UPDATE task_comments SET body = 'o'", "DELETE FROM task_comments"},
 		{"task_requests", "INSERT INTO task_requests(task_id, request_id) VALUES(1, 1)", "UPDATE task_requests SET request_id = 2", "DELETE FROM task_requests"},

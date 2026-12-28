@@ -483,7 +483,7 @@ func TestAClosedSessionAPersonTalkedWithStartsFreshOnlyOnceItsCacheRanOut(t *tes
 // sessionStart records a's session start at at; resumed is freshStart or resumedStart.
 func sessionStart(t *testing.T, tk *Tick, at int64, resumed bool) {
 	t.Helper()
-	_, err := tk.Q.Exec("INSERT INTO session_starts(agent, ts, cause, resumed, text, prompt) VALUES('a', ?, 'wake', ?, '', '')", at, resumed)
+	_, err := tk.Q.Exec("INSERT INTO p_7031.session_starts(agent, ts, cause, resumed, text, prompt) VALUES('a', ?, 'wake', ?, '', '')", at, resumed)
 	if err == nil {
 		_, err = tk.Q.Exec("INSERT INTO events(ts, agent, kind) VALUES(?, 'a', 'SessionStart')", at)
 	}

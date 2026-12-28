@@ -49,6 +49,7 @@ func newLineRig(t *testing.T) *lineRig {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { d.Close() })
+	storetest.Usage(t, d) // the owner's store, which holds the transcript
 	l := &stream.Log{DB: d}
 	chat := &chatRig{t, d, l, func(e stream.Entry) (*stream.Event, error) { return l.Append(e) }}
 	dir := filepath.Join(teamtest.AccountDir(t, home, "alpha"), ".claude", "projects", "p")
@@ -358,14 +359,16 @@ func (w *lineWrites) tasks() []lineWrite {
 func (w *lineWrites) items() []lineWrite {
 	return []lineWrite{
 		{"a prompt", func() {
-			w.sql("INSERT INTO prompt_blocks(agent, kind, fingerprint, title, panel, detail, first_seen, last_seen) VALUES(?, 'dialog', 'f', 't', '[]', '{}', ?, ?)", w.bob, w.now, w.now)
+			w.sql("INSERT INTO p_7031.prompt_blocks(agent, kind, fingerprint, title, panel, detail, first_seen, last_seen) VALUES(?, 'dialog', 'f', 't', '[]', '{}', ?, ?)", w.bob, w.now, w.now)
 		}},
-		{"the prompt asked otherwise", func() { w.sql("UPDATE prompt_blocks SET detail = '{\"command\":\"rm x\"}'") }},
-		{"the prompt answered", func() { w.sql("UPDATE prompt_blocks SET gone_at = ?, answer_label = 'Yes', answer_by = 'p1'", w.now) }},
+		{"the prompt asked otherwise", func() { w.sql("UPDATE p_7031.prompt_blocks SET detail = '{\"command\":\"rm x\"}'") }},
+		{"the prompt answered", func() {
+			w.sql("UPDATE p_7031.prompt_blocks SET gone_at = ?, answer_label = 'Yes', answer_by = 'p1'", w.now)
+		}},
 		{"a session start not bound yet", func() {
-			w.sql("INSERT INTO session_starts(id, agent, ts, cause, resumed, text, prompt) VALUES(1, ?, ?, 'startup', 0, '', '')", w.bob, w.now+60)
+			w.sql("INSERT INTO p_7031.session_starts(id, agent, ts, cause, resumed, text, prompt) VALUES(1, ?, ?, 'startup', 0, '', '')", w.bob, w.now+60)
 		}},
-		{"its session known", func() { w.sql("UPDATE session_starts SET session_id = ?", bashTestSession) }},
+		{"its session known", func() { w.sql("UPDATE p_7031.session_starts SET session_id = ?", bashTestSession) }},
 		{"a run of a message's command block", func() {
 			_, err := cmdruns.StartWith(w.d, cmdruns.Block{Message: w.word, N: 1}, "%9", w.bob, "make", w.now, nil)
 			w.must(err)
@@ -479,7 +482,7 @@ func TestAPageAndTheLinesToldSinceAreThePageReadAgain(t *testing.T) {
 // restart: the next look tells what happened while nothing looked, and nothing that was told.
 func (w *lineWrites) restart() {
 	w.t.Helper()
-	w.sql("INSERT INTO prompt_blocks(agent, kind, fingerprint, title, panel, detail, first_seen, last_seen) VALUES(?, 'dialog', 'g', 't', '[]', '{}', ?, ?)", w.bob, w.now-8000, w.now)
+	w.sql("INSERT INTO p_7031.prompt_blocks(agent, kind, fingerprint, title, panel, detail, first_seen, last_seen) VALUES(?, 'dialog', 'g', 't', '[]', '{}', ?, ?)", w.bob, w.now-8000, w.now)
 	long := cmdruns.Block{Message: w.old, N: 1}
 	_, err := cmdruns.StartWith(w.d, long, "%7", w.bob, "make", w.now-8000, nil)
 	w.must(err)
@@ -491,7 +494,7 @@ func (w *lineWrites) restart() {
 		w.t.Fatalf("a restart told %d lines again, the last %s", w.told-was, w.last)
 	}
 	w.later(899) // else the restart tells its whole part again, the session start below in it
-	w.sql("INSERT INTO session_starts(id, agent, ts, cause, resumed, text, prompt) VALUES(2, ?, ?, 'startup', 0, '', '')", w.ann, w.now-300)
+	w.sql("INSERT INTO p_7031.session_starts(id, agent, ts, cause, resumed, text, prompt) VALUES(2, ?, ?, 'startup', 0, '', '')", w.ann, w.now-300)
 	notice := w.request(db.NewRequest{Requester: w.ann, Target: w.bob, Body: "fyi too", Kind: "say", Notice: true})
 	w.look()
 	w.sql("UPDATE requests SET ts = ?1, state_at = ?1, landed_at = ?1 WHERE id = ?2", w.now-4*24*3600, notice)
@@ -502,8 +505,8 @@ func (w *lineWrites) restart() {
 	w.look()
 	w.withdrawn(waits)
 	w.step(w.bob, call("u9"))
-	w.sql("UPDATE prompt_blocks SET gone_at = ? WHERE fingerprint = 'g'", w.now)
-	w.sql("UPDATE session_starts SET session_id = 's2' WHERE id = 2")
+	w.sql("UPDATE p_7031.prompt_blocks SET gone_at = ? WHERE fingerprint = 'g'", w.now)
+	w.sql("UPDATE p_7031.session_starts SET session_id = 's2' WHERE id = 2")
 	w.must(db.MarkNoticesDigested(w.d, []int64{notice}))
 	noPanes := func() (map[string]term.PaneRun, func(string) bool) { return map[string]term.PaneRun{}, nil }
 	w.must(cmdruns.Settle(w.d, noPanes, w.now, cmdruns.Telling(func(string, int) []string { return nil })))

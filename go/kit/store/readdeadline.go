@@ -30,6 +30,15 @@ type guard struct {
 	// layout change, and a connection set up under an older one is let go instead of reused.
 	persons personList
 	gen     atomic.Int64
+	from    *guard // the guard whose stores and generation this one follows: a read-only pool opened beside the board's (OpenReader)
+}
+
+// shared is the guard whose person stores and generation g's connections follow.
+func (g *guard) shared() *guard {
+	if g.from != nil {
+		return g.from
+	}
+	return g
 }
 
 // guards is each open database's guard, by weak pointer so a closed database is not kept alive by it.
@@ -93,7 +102,7 @@ func (c guardedConnector) Connect(context.Context) (driver.Conn, error) {
 	if err != nil {
 		return nil, err
 	}
-	gen := c.g.gen.Load()
+	gen := c.g.shared().gen.Load()
 	if err := c.g.setUp(inner); err != nil {
 		inner.Close()
 		return nil, err
@@ -164,7 +173,7 @@ func (c *guardedConn) Ping(ctx context.Context) error {
 }
 
 func (c *guardedConn) ResetSession(ctx context.Context) error {
-	if c.gen != c.g.gen.Load() {
+	if c.gen != c.g.shared().gen.Load() {
 		return driver.ErrBadConn
 	}
 	if r, ok := c.Conn.(driver.SessionResetter); ok {
@@ -174,7 +183,7 @@ func (c *guardedConn) ResetSession(ctx context.Context) error {
 }
 
 func (c *guardedConn) IsValid() bool {
-	if c.gen != c.g.gen.Load() {
+	if c.gen != c.g.shared().gen.Load() {
 		return false
 	}
 	if v, ok := c.Conn.(driver.Validator); ok {

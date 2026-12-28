@@ -41,7 +41,7 @@ func TestASwitchIsLiveOnlyUntilWhatEndsItsPhase(t *testing.T) {
 				t.Fatal(err)
 			}
 			if c.bound != 0 {
-				if _, err := d.Exec("INSERT INTO session_starts(agent, ts, session_id, prompt, text, cause, resumed) VALUES('a', ?, 's', '', '', 'wake', 0)", c.bound); err != nil {
+				if _, err := d.Exec("INSERT INTO p_7031.session_starts(agent, ts, session_id, prompt, text, cause, resumed) VALUES('a', ?, 's', '', '', 'wake', 0)", c.bound); err != nil {
 					t.Fatal(err)
 				}
 			}

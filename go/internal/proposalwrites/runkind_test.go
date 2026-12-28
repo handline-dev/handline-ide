@@ -352,7 +352,7 @@ func TestASandboxAskAllowedOnceIsKeptForOneSessionOnly(t *testing.T) {
 	if es, err := access.SandboxOnceForLaunch(r.e.DB, alice, fresh); err != nil || len(es) != 1 || es[0].Value != "pypi.org" {
 		t.Fatalf("the next fresh session does not take it: %v %v", es, err)
 	}
-	if _, err := r.e.DB.Exec("INSERT INTO session_starts(agent, ts, session_id, prompt, text, cause, resumed) VALUES(?, 1, 's', '', '', 'wake', 0)", alice); err != nil {
+	if _, err := r.e.DB.Exec("INSERT INTO p_7031.session_starts(agent, ts, session_id, prompt, text, cause, resumed) VALUES(?, 1, 's', '', '', 'wake', 0)", alice); err != nil {
 		t.Fatal(err)
 	}
 	if es, _ := access.SandboxOnceForLaunch(r.e.DB, alice, resumed); len(es) != 1 {

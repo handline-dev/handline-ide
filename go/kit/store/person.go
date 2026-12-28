@@ -37,6 +37,7 @@ type personList struct {
 	list   []personStore
 	active atomic.Bool // the board has no usage_samples of its own, so the attached stores and their view stand in for it
 	full   bool        // the cap was reached and said
+	home   string      // the home AttachOwners attached from: a person's store made later is found there (AttachOwnerOfAgent)
 }
 
 func (l *personList) snapshot() []personStore {
@@ -56,18 +57,41 @@ type movedTable struct {
 	view    sqltext.SQL // what the view selects from each store
 	board   sqltext.SQL // what the move reads of the board's table, as u, to fill columns: the token log's id is the board row's rowid
 	empty   sqltext.SQL
+	owner   sqltext.SQL // the key of the person a board row, as u, belongs to: NULL for a row with no owner left, which the move leaves behind
 }
+
+// ownerOfAccount is the owner of the account a row of the board names (its account column).
+const ownerOfAccount sqltext.SQL = "(SELECT a.owner FROM main.accounts a WHERE a.name = u.account)"
+
+// ownerOfAgent is the person whose account runs the session of the agent a row names (its agent column), else the agent's own owner.
+const ownerOfAgent sqltext.SQL = "COALESCE((SELECT a.owner FROM main.agent_state s JOIN main.accounts a ON a.name = s.account WHERE s.agent = u.agent), " +
+	"(SELECT g.owner FROM main.agents g WHERE 'a' || g.id = u.agent))"
 
 var movedTables = []movedTable{
 	{"usage_samples", "id, account, ts, collected_at, windows, logged_out, extra", "id, account, ts, collected_at, windows, logged_out, extra",
 		"u.id, u.account, u.ts, u.collected_at, u.windows, u.logged_out, u.extra",
-		"SELECT 0 AS id, '' AS account, 0 AS ts, NULL AS collected_at, NULL AS windows, 0 AS logged_out, NULL AS extra WHERE 0"},
+		"SELECT 0 AS id, '' AS account, 0 AS ts, NULL AS collected_at, NULL AS windows, 0 AS logged_out, NULL AS extra WHERE 0", ownerOfAccount},
 	// A reader orders by the board's rowid: the view names the store's id so.
 	{"token_calls", "id, account, session, req, ts, model, cwd, side, inp, cc, cr, out, thinking, cc1h, agent, task_id, node, reported_usd",
 		"id AS rowid, account, session, req, ts, model, cwd, side, inp, cc, cr, out, thinking, cc1h, agent, task_id, node, reported_usd",
 		"u.rowid, u.account, u.session, u.req, u.ts, u.model, u.cwd, u.side, u.inp, u.cc, u.cr, u.out, u.thinking, u.cc1h, u.agent, u.task_id, u.node, u.reported_usd",
 		"SELECT 0 AS rowid, '' AS account, '' AS session, '' AS req, 0 AS ts, '' AS model, '' AS cwd, 0 AS side, 0 AS inp, 0 AS cc, 0 AS cr, " +
-			"0 AS out, 0 AS thinking, 0 AS cc1h, '' AS agent, NULL AS task_id, '' AS node, NULL AS reported_usd WHERE 0"},
+			"0 AS out, 0 AS thinking, 0 AS cc1h, '' AS agent, NULL AS task_id, '' AS node, NULL AS reported_usd WHERE 0", ownerOfAccount},
+	// The chat feed goes on from the view's rowid, which is the store's id.
+	{"transcript_events", "id, agent, seq, at, kind, item, body", "id AS rowid, agent, seq, at, kind, item, body", "u.rowid, u.agent, u.seq, u.at, u.kind, u.item, u.body",
+		"SELECT 0 AS rowid, '' AS agent, 0 AS seq, 0 AS at, '' AS kind, NULL AS item, '' AS body WHERE 0", ownerOfAgent},
+	{"transcript_cursors", "agent, holder, seq", "agent, holder, seq", "u.agent, u.holder, u.seq",
+		"SELECT '' AS agent, '' AS holder, 0 AS seq WHERE 0", ownerOfAgent},
+	// A session start's id names it in a transcript row's item: the store keeps the board's id.
+	{"session_starts", "id, agent, ts, session_id, cause, resumed, text, prompt, actor, changed, changed_lines",
+		"id, agent, ts, session_id, cause, resumed, text, prompt, actor, changed, changed_lines",
+		"u.id, u.agent, u.ts, u.session_id, u.cause, u.resumed, u.text, u.prompt, u.actor, u.changed, u.changed_lines",
+		"SELECT 0 AS id, '' AS agent, 0 AS ts, NULL AS session_id, '' AS cause, 0 AS resumed, '' AS text, '' AS prompt, '' AS actor, '' AS changed, '' AS changed_lines WHERE 0", ownerOfAgent},
+	// A question's id names it in a chat message that answered it: the store keeps the board's id.
+	{"prompt_blocks", "id, agent, kind, fingerprint, title, panel, detail, answerable, first_seen, last_seen, gone_at, answered_at, answer_ok, answer_label, answer_note, answer_by",
+		"id, agent, kind, fingerprint, title, panel, detail, answerable, first_seen, last_seen, gone_at, answered_at, answer_ok, answer_label, answer_note, answer_by",
+		"u.id, u.agent, u.kind, u.fingerprint, u.title, u.panel, u.detail, u.answerable, u.first_seen, u.last_seen, u.gone_at, u.answered_at, u.answer_ok, u.answer_label, u.answer_note, u.answer_by",
+		"SELECT 0 AS id, '' AS agent, '' AS kind, '' AS fingerprint, '' AS title, '' AS panel, '' AS detail, 1 AS answerable, 0 AS first_seen, 0 AS last_seen, NULL AS gone_at, NULL AS answered_at, NULL AS answer_ok, NULL AS answer_label, NULL AS answer_note, NULL AS answer_by WHERE 0", ownerOfAgent},
 }
 
 // view is the temp view of the board's name over the attached stores.
@@ -89,11 +113,12 @@ func (g *guard) setUp(conn driver.Conn) error {
 	if !ok {
 		return nil
 	}
-	if !g.persons.active.Load() {
+	persons := &g.shared().persons
+	if !persons.active.Load() {
 		return nil
 	}
 	var stores []personStore
-	for _, s := range g.persons.snapshot() {
+	for _, s := range persons.snapshot() {
 		if _, err := ex.ExecContext(context.Background(), "ATTACH DATABASE ? AS "+string(sqltext.Ident(PersonSchema(s.person))),
 			[]driver.NamedValue{{Ordinal: 1, Value: sqltext.FileDSN(s.path, "")}}); err != nil {
 			log.Printf("store: the store of %s is not attached to a connection, so its usage is missing there: %v", s.person, err) // one broken store does not stop the board
@@ -210,7 +235,7 @@ func PersonStorePath(home, person string) string {
 // hooks are the Go parts of a set's steps, by step number.
 func (set schemaSet) hooks() map[int]func(*sql.DB, string) error {
 	if set == boardSet {
-		return map[int]func(*sql.DB, string) error{257: moveTable(movedTables[0]), 259: moveTable(movedTables[1])}
+		return map[int]func(*sql.DB, string) error{257: moveTable(movedTables[0]), 259: moveTable(movedTables[1]), 260: moveTable(movedTables[2]), 261: moveTable(movedTables[3]), 262: moveTable(movedTables[4]), 263: moveTable(movedTables[5])}
 	}
 	return nil
 }
@@ -227,7 +252,7 @@ func moveTable(t movedTable) func(*sql.DB, string) error {
 			return err
 		}
 		defer conn.Close()
-		owners, err := texts(conn.QueryContext(ctx, string("SELECT DISTINCT a.owner FROM main.accounts a JOIN main."+t.name+" u ON u.account = a.name")))
+		owners, err := texts(conn.QueryContext(ctx, string("SELECT DISTINCT "+t.owner+" FROM main."+t.name+" u WHERE "+t.owner+" IS NOT NULL")))
 		if err != nil {
 			return err
 		}
@@ -245,7 +270,7 @@ func moveTable(t movedTable) func(*sql.DB, string) error {
 				return err
 			}
 			_, err = conn.ExecContext(ctx, string("INSERT OR IGNORE INTO moving."+t.name+"("+t.columns+") SELECT "+t.board+
-				" FROM main."+t.name+" u JOIN main.accounts a ON a.name = u.account WHERE a.owner = ?"), owner)
+				" FROM main."+t.name+" u WHERE "+t.owner+" = ?"), owner)
 			if _, derr := conn.ExecContext(ctx, "DETACH DATABASE moving"); err == nil {
 				err = derr
 			}
@@ -257,9 +282,16 @@ func moveTable(t movedTable) func(*sql.DB, string) error {
 	}
 }
 
-// AttachOwners attaches the store of every account's owner: the people whose accounts this machine samples hold their usage here.
+// AttachOwners attaches the store of every account's owner and of every agent's owner, and of the install's owner: the people whose accounts this machine samples hold
+// their usage here, and the people whose agents it records hold their transcripts here.
 func AttachOwners(db *sql.DB, home string) error {
-	owners, err := texts(db.QueryContext(context.Background(), "SELECT DISTINCT owner FROM accounts ORDER BY owner"))
+	if v, ok := guards.Load(weak.Make(db)); ok {
+		g := v.(*guard)
+		g.persons.mu.Lock()
+		g.persons.home = home
+		g.persons.mu.Unlock()
+	}
+	owners, err := texts(db.QueryContext(context.Background(), "SELECT owner FROM accounts UNION SELECT owner FROM agents WHERE owner IS NOT NULL AND owner <> '' UNION SELECT "+installOwner+" WHERE "+installOwner+" IS NOT NULL ORDER BY 1"))
 	if err != nil {
 		return err
 	}
@@ -271,6 +303,31 @@ func AttachOwners(db *sql.DB, home string) error {
 	return nil
 }
 
+// AttachOwnerOfAgent attaches the store of the person whose account runs agent's session (else the agent's owner), for an agent hired or a
+// person added since the daemon started. A database whose owners were not attached (AttachOwners) is left as it is.
+func AttachOwnerOfAgent(db *sql.DB, agent string) error {
+	v, ok := guards.Load(weak.Make(db))
+	if !ok {
+		return nil
+	}
+	l := &v.(*guard).persons
+	l.mu.Lock()
+	home := l.home
+	l.mu.Unlock()
+	if home == "" {
+		return nil
+	}
+	var owner sql.NullString
+	if err := db.QueryRowContext(context.Background(), "SELECT COALESCE((SELECT a.owner FROM agent_state s JOIN accounts a ON a.name = s.account WHERE s.agent = ?), "+
+		"(SELECT g.owner FROM agents g WHERE 'a' || g.id = ?), "+installOwner+")", agent, agent).Scan(&owner); err != nil {
+		return err
+	}
+	if !owner.Valid || owner.String == "" {
+		return nil
+	}
+	return AttachPerson(db, owner.String, PersonStorePath(home, owner.String))
+}
+
 // AttachOwnerOf attaches the store of the owner of account acct, for an account added since the daemon started.
 func AttachOwnerOf(db *sql.DB, home, acct string) error {
 	var owner string
@@ -278,4 +335,18 @@ func AttachOwnerOf(db *sql.DB, home, acct string) error {
 		return err
 	}
 	return AttachPerson(db, owner, PersonStorePath(home, owner))
+}
+
+// PersonSchemasQuery lists the schemas of the person stores a connection has attached (PersonSchemas, for a caller that holds a
+// connection and not a database).
+const PersonSchemasQuery = "SELECT name FROM pragma_database_list WHERE name LIKE 'p\\_%' ESCAPE '\\' ORDER BY name"
+
+// CountsSQL is the query of how many changes each table has had: the board's count (table_changes) and that of each person store, whose
+// schemas are given, added up by table. A table the stores hold moves its count when a change lands in any of them.
+func CountsSQL(schemas []string) sqltext.SQL {
+	parts := []sqltext.SQL{"SELECT name, n FROM main.table_changes"}
+	for _, name := range schemas {
+		parts = append(parts, "SELECT name, n FROM "+Schema(name)+".table_changes")
+	}
+	return "SELECT name, SUM(n) FROM (" + sqltext.Join(parts, " UNION ALL ") + ") GROUP BY name"
 }

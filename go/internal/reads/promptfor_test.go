@@ -32,7 +32,7 @@ func TestAlwaysIsOfferedOnlyToAnOwner(t *testing.T) {
 				t.Fatal(err)
 			}
 			now := time.Now().Unix()
-			run(t, e, "INSERT INTO prompt_blocks(id, agent, kind, fingerprint, title, panel, detail, first_seen, last_seen, answerable) VALUES"+
+			run(t, e, "INSERT INTO p_7031.prompt_blocks(id, agent, kind, fingerprint, title, panel, detail, first_seen, last_seen, answerable) VALUES"+
 				"(1, ?, 'permission', 'bobs', 't', '[]', ?, ?, ?, 1), (2, ?, 'permission', 'kims', 't', '[]', ?, ?, ?, 1)", bob, detail, now, now, seat, detail, now, now)
 			s := rpc.NewServer(nil, "x", 0, "local", func(string, ...any) {})
 			Register(s, *e)

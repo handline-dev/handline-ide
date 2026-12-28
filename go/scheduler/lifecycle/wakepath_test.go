@@ -172,7 +172,7 @@ func TestAWakeForAnUnrelatedTaskResumesASessionAPersonTalkedWithWhileItsCacheSer
 		m.FreshOwed = tick.FreshOwed
 		now := m.now()
 		closedOn(t, m, "sess-1", "a")
-		ok(t, run(m, "INSERT INTO session_starts(agent, ts, cause, resumed, text, prompt) VALUES('a', ?, 'wake', 0, '', '')", now-1_000))
+		ok(t, run(m, "INSERT INTO p_7031.session_starts(agent, ts, cause, resumed, text, prompt) VALUES('a', ?, 'wake', 0, '', '')", now-1_000))
 		if c.talked {
 			ok(t, run(m, "INSERT INTO requests(ts, requester, target, body, kind, delivered_at) VALUES(?, ?, 'a', 'hi', 'say', ?)", now-900, actor.OwnerKey, now-900))
 		}

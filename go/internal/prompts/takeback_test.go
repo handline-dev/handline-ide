@@ -115,7 +115,7 @@ func TestAStreamAskGivenAgainAfterARestartKeepsItsRow(t *testing.T) {
 	if _, open := labelOf(t, e, b.ID); !open {
 		t.Fatal("the reader going closed the row")
 	}
-	if _, err := e.DB.Exec("UPDATE prompt_blocks SET title = 'forged' WHERE id = ?", b.ID); err != nil {
+	if _, err := e.DB.Exec("UPDATE p_7031.prompt_blocks SET title = 'forged' WHERE id = ?", b.ID); err != nil {
 		t.Fatal(err)
 	}
 
@@ -245,7 +245,7 @@ func TestARowNoCallTakesBackIsWithdrawnAfterTheGrace(t *testing.T) {
 	e := testEnv(t)
 	register(t, e)
 	old := time.Now().Unix() - 3600
-	res, err := e.DB.Exec("INSERT INTO prompt_blocks(agent, kind, fingerprint, title, panel, detail, answerable, first_seen, last_seen) "+
+	res, err := e.DB.Exec("INSERT INTO p_7031.prompt_blocks(agent, kind, fingerprint, title, panel, detail, answerable, first_seen, last_seen) "+
 		"VALUES(?, 'permission', 'left', 't', '[]', '{\"source\": \"stream\", \"ask\": \"req-9\"}', 1, ?, ?)", backendKey(e), old, old)
 	if err != nil {
 		t.Fatal(err)

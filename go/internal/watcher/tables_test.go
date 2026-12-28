@@ -53,7 +53,21 @@ type capDriver struct{ inner driver.Driver }
 
 func (c capDriver) Open(name string) (driver.Conn, error) {
 	cn, err := c.inner.Open(name)
-	return &capConn{cn}, err
+	if err != nil {
+		return nil, err
+	}
+	// This connection does not come from the store package, so it attaches no person store: the transcript reads as empty.
+	for _, view := range []string{
+		"CREATE TEMP VIEW transcript_events AS SELECT 0 AS rowid, '' AS agent, 0 AS seq, 0 AS at, '' AS kind, NULL AS item, '' AS body WHERE 0",
+		"CREATE TEMP VIEW prompt_blocks AS SELECT 0 AS id, '' AS agent, '' AS kind, '' AS fingerprint, '' AS title, '' AS panel, '' AS detail, 1 AS answerable, 0 AS first_seen, 0 AS last_seen, NULL AS gone_at, NULL AS answered_at, NULL AS answer_ok, NULL AS answer_label, NULL AS answer_note, NULL AS answer_by WHERE 0",
+		"CREATE TEMP VIEW session_starts AS SELECT 0 AS id, '' AS agent, 0 AS ts, NULL AS session_id, '' AS cause, 0 AS resumed, '' AS text, '' AS prompt, '' AS actor, '' AS changed, '' AS changed_lines WHERE 0",
+	} {
+		if _, err := cn.(driver.ExecerContext).ExecContext(context.Background(), view, nil); err != nil {
+			cn.Close()
+			return nil, err
+		}
+	}
+	return &capConn{cn}, nil
 }
 
 type capConn struct{ driver.Conn }
@@ -258,11 +272,11 @@ func TestEveryNamedTableIsCountedWithItsThreeTriggers(t *testing.T) {
 	for _, x := range detectorsOver(t) {
 		for _, tb := range x.det.(Tabled).Tables() {
 			var n int
-			if err := d.QueryRow("SELECT COUNT(*) FROM table_changes WHERE name = ?", tb).Scan(&n); err != nil || n != 1 {
+			if err := d.QueryRow("SELECT (SELECT COUNT(*) FROM table_changes WHERE name = ?1) + (SELECT COUNT(*) FROM p_7031.table_changes WHERE name = ?1)", tb).Scan(&n); err != nil || n != 1 {
 				t.Errorf("%s names %s, which has no count: %v", x.det.Name(), tb, err)
 			}
 			for _, s := range []string{"i", "u", "d"} {
-				if err := d.QueryRow("SELECT COUNT(*) FROM sqlite_master WHERE type = 'trigger' AND name = ?", "tc_"+tb+"_"+s).Scan(&n); err != nil || n != 1 {
+				if err := d.QueryRow("SELECT (SELECT COUNT(*) FROM sqlite_master WHERE type = 'trigger' AND name = ?1) + (SELECT COUNT(*) FROM p_7031.sqlite_master WHERE type = 'trigger' AND name = ?1)", "tc_"+tb+"_"+s).Scan(&n); err != nil || n != 1 {
 					t.Errorf("%s names %s, which has no tc_%s_%s trigger: %v", x.det.Name(), tb, tb, s, err)
 				}
 			}
@@ -295,10 +309,8 @@ func mutateWatched(t *testing.T, d *sql.DB) {
 		"INSERT INTO events(ts, agent, kind, payload) VALUES(8, 'bob', 'mark_task_done', '{\"task_id\":1}'), (9, 'bob', 'close_task', '{\"task_id\":1}'), (9, 'bob', 'login_expired', '{}')",
 		"INSERT INTO agent_view(agent, view, updated) VALUES('bob', '{\"state\":\"stalled\"}', 1)",
 		"INSERT INTO agent_state(agent, state, updated) VALUES('bob', 'idle', 1)",
-		"INSERT INTO prompt_blocks(agent, kind, fingerprint, title, panel, detail, first_seen, last_seen) VALUES('bob', 'dialog', 'f', 't', '{}', 'd', 1, 1)",
 		"INSERT INTO prefs(person, nav, updated_at) VALUES('p1', '{}', 1)",
 		"INSERT INTO cursors(name, row_id, updated) VALUES('for_you_seen:p1:bob', 1, 1)",
-		"INSERT INTO session_starts(agent, ts, session_id, cause, resumed, text, prompt) VALUES('bob', 1, 's', 'startup', 0, 't', 'p')",
 	} {
 		if _, err := d.Exec(string(q)); err != nil {
 			t.Fatalf("%v: %s", err, q)

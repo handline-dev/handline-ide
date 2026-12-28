@@ -2,6 +2,7 @@ package reads
 
 import (
 	"fmt"
+	"github.com/handline/handline/go/kit/storetest"
 	"testing"
 
 	"github.com/handline/handline/go/data/db"
@@ -28,7 +29,7 @@ func plan(t *testing.T, e *Env, agent string, seq, at int64, tool string, steps 
 	if tool == "update_plan" {
 		key = "plan"
 	}
-	run(t, e, `INSERT INTO transcript_events(agent, seq, at, kind, item, body) VALUES(?, ?, ?, 'tool_use', NULL, ?)`, agent, seq, at,
+	run(t, e, `INSERT INTO `+storetest.TranscriptEvents(t, e.DB)+`(agent, seq, at, kind, item, body) VALUES(?, ?, ?, 'tool_use', NULL, ?)`, agent, seq, at,
 		fmt.Sprintf(`{"tool_use":{"id":"u%d","tool":%q,"input":{%q:[%s]}}}`, seq, tool, key, list))
 }
 
