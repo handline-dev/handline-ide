@@ -1,5 +1,6 @@
 // Which area of the fake daemon answers a method: the first module that owns it. A new method goes in its area's file and, if it is a new
 // area, in the list here; daemon.ts is not touched.
+import { callerNodeOf } from '#src/callernode.ts';
 import { dayReport, requestsView } from '#src/requestsview.ts';
 import { reportNumbers } from '#src/reportnumbers.ts';
 import type { Actor, Outlook, Role, Topic } from '@handline/contract';
@@ -386,7 +387,15 @@ function removeAttachment(d: ModuleHost, p: Record<string, unknown>, ok: Ok): ob
 }
 
 function taskOf({ d, c, method, p }: { d: ModuleHost; c: Conn; method: string; p: Record<string, unknown> }): unknown {
-  return taskCall({ tasks: d.tasks, method, p, person: c.caller.name, agent: c.role === ('agent' satisfies Role), script: d.script });
+  return taskCall({
+    tasks: d.tasks,
+    method,
+    p,
+    person: c.caller.name,
+    agent: c.role === ('agent' satisfies Role),
+    script: d.script,
+    callerNode: () => callerNodeOf(c.caller, (id) => d.admin.lent.get(id)?.node),
+  });
 }
 
 /** The area's answer to the method; null for a method none of them owns. */

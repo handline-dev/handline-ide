@@ -46,6 +46,8 @@ export type Row = Omit<Task, 'decided'> & {
   covers?: number[];
   /** The parent's lines its newest finish answered (TaskDetail.answers); a seed sets them. */
   answers?: LineAnswer[];
+  /** The node id its session starts on, kept once; task.get serves it, null until placed. */
+  device?: string | null;
 };
 
 /** The person a request opened by `from` is from; null for an agent's, whose row names the person itself (requested_by). */
@@ -74,6 +76,7 @@ export function taskFields(row: Row): Task {
     lines: _lines,
     covers: _covers,
     answers: _answers,
+    device: _device,
     decided,
     ...t
   } = row;

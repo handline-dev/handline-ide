@@ -31,6 +31,7 @@ export function taskCall({
   person,
   agent,
   script,
+  callerNode,
 }: {
   tasks: FakeTasks;
   method: string;
@@ -38,6 +39,8 @@ export function taskCall({
   person: string;
   agent: boolean;
   script: { accepted(said: string, extra?: Record<string, unknown>): unknown };
+  /** The node id of the machine the caller gives work from; refuses a caller whose machine runs no work. */
+  callerNode?: () => string;
 }): unknown {
   const ok = (said: string, extra?: Record<string, unknown>) => script.accepted(said, extra);
   tasks.by = person;
@@ -92,8 +95,14 @@ export function taskCall({
         return ok('Warning dismissed.');
       case 'task.comment.recipients':
         return tasks.recipients(p, person);
-      case 'task.new':
-        return ok('Task asked.', { task: tasks.create(p, person, agent) });
+      case 'task.new': {
+        if (p.this_device !== undefined && typeof p.this_device !== 'boolean')
+          throw invalidParams('this_device is true or false', 'this_device');
+        const node = p.this_device === true && callerNode ? callerNode() : null;
+        const task = tasks.create(p, person, agent);
+        if (node !== null) tasks.place(task, node);
+        return ok('Task asked.', { task });
+      }
       case 'task.ok':
         // An agent records the founder's OK only from their comment, which the fake does not serve.
         if (agent)

@@ -384,6 +384,7 @@ export class TaskStore {
       discarded:
         t.state === 'discarded' ? { by: t.from, reason: t.hold_reason ?? '', at: t.done ?? this.now(), withdrew: [], batch: null } : null,
       merged_into: null,
+      device: t.device ?? null,
       time: t.state === 'done' || t.state === 'discarded' ? null : (t.clock ?? null),
       ...(t.todo && t.state !== 'done' && t.state !== 'discarded' ? { todo: t.todo } : {}),
       parent_title: this.rows.find((r) => r.id === t.parent)?.title ?? null,

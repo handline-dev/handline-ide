@@ -122,6 +122,11 @@ export class FakeTasks extends TaskReviews {
     return id;
   }
 
+  /** Keeps node as the machine the task's session starts on (task.new's this_device). */
+  place(id: number, node: string): void {
+    this.change(this.find(id), { device: node });
+  }
+
   edit(p: Record<string, unknown>, agent = false): void {
     const t = this.find(p.task);
     if (t.state === 'discarded' && Object.keys(p).some((k) => !['task', 'body', 'request_id'].includes(k)))

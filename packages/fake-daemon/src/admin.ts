@@ -144,7 +144,7 @@ export class FakeAdmin {
   private cpuLimit = new Map<string, number>();
   cpuLimitOf = (id: string): number | null => this.cpuLimit.get(id) ?? null;
   /** A seeded lent machine's node: its id, its switch and what its row says beyond the defaults, by device id. */
-  private lent = new Map<string, { node: string; on: boolean; row: Lent }>();
+  readonly lent = new Map<string, { node: string; on: boolean; row: Lent }>();
   /** Each machine's share, by node id. */
   readonly shares = new FakeShare(
     (node) => this.personOfNode(node),
