@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/handline/handline/go/agentctl/term"
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/internal/runner"
 	"github.com/handline/handline/go/kit/hold"
@@ -730,5 +731,23 @@ func TestAHeartbeatKeepsTheDoorsIdentityKeyBesideItsCertificate(t *testing.T) {
 	}
 	if a, f, s := door(); a != "" || f != "" || s != "" {
 		t.Fatalf("kept %q %q %q", a, f, s)
+	}
+}
+
+// A session taken back from a runner lets go of its runner terminal handle, so nothing keeps the agent held by a terminal no link can
+// ask about; another terminal handle is left alone.
+func TestReclaimClearsTheRunnerTerminalHandle(t *testing.T) {
+	r := registry(t)
+	storetest.Exec(t, r.DB, "UPDATE agent_state SET terminal = ? WHERE agent = 'bob'", term.RunnerHandle("n1", "%1"))
+	storetest.Exec(t, r.DB, "INSERT INTO agent_state(agent, state, updated, terminal) VALUES('cat', 'RUNNING', 1, ?)", term.RunnerHandle("n2", "%1"))
+	storetest.Exec(t, r.DB, "INSERT INTO node_sessions(agent, node, handle, opened_at) VALUES('cat', 'n1', '%2', 1)")
+	if _, err := r.Reclaim("n1", "revoked"); err != nil {
+		t.Fatal(err)
+	}
+	for agent, want := range map[string]string{"bob": "", "cat": term.RunnerHandle("n2", "%1")} {
+		var got sql.NullString
+		if err := r.DB.QueryRow("SELECT terminal FROM agent_state WHERE agent = ?", agent).Scan(&got); err != nil || got.String != want {
+			t.Fatalf("%s terminal %q (%v), want %q", agent, got.String, err, want)
+		}
 	}
 }

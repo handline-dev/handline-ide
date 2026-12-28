@@ -13,9 +13,9 @@ func SetNode(q Q, agent, node string) error {
 	return err
 }
 
-// SetTerminalHandle moves agent's recorded terminal to handle; an agent with no row stays without one.
+// SetTerminalHandle moves agent's recorded terminal to handle ("" writes NULL: none); an agent with no row stays without one.
 func SetTerminalHandle(q Q, agent, handle string) error {
-	_, err := q.Exec("UPDATE agent_state SET terminal = ? WHERE agent = ?", handle, agent)
+	_, err := q.Exec("UPDATE agent_state SET terminal = NULLIF(?, '') WHERE agent = ?", handle, agent)
 	return err
 }
 

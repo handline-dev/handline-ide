@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/handline/handline/go/agentctl/term"
 	"github.com/handline/handline/go/data/config"
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/team"
@@ -972,6 +973,14 @@ func (r *Registry) takeBack(agent, node string, rec *Reclaimed, bare string) err
 	}
 	if err := db.ForgetResume(tx, rec.Agent); err != nil {
 		return err
+	}
+	// The runner's terminal handle goes with the session: left, the agent looks held by a terminal nothing can ask about.
+	if handle, err := db.Terminal(tx, agent); err != nil {
+		return err
+	} else if strings.HasPrefix(handle, term.RunnerHandle(node, "")) {
+		if err := db.SetTerminalHandle(tx, agent, ""); err != nil {
+			return err
+		}
 	}
 	if task, err := db.DoingTask(tx, rec.Agent); err != nil {
 		return err
