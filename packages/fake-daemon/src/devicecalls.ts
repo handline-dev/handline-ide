@@ -19,6 +19,13 @@ export type DeviceHost = {
   updateMaster: () => void;
 };
 
+/** An X-Wing public key is 1216 bytes (ML-KEM-768's 1184 and X25519's 32), unpadded base64url. */
+const XWING_PUBLIC_KEY_BYTES = 1216;
+function isXWingPublicKey(value: unknown): boolean {
+  if (typeof value !== 'string' || !/^[A-Za-z0-9_-]+$/.test(value)) return false;
+  return Buffer.from(value, 'base64url').length === XWING_PUBLIC_KEY_BYTES && value.length === Math.ceil((XWING_PUBLIC_KEY_BYTES * 4) / 3);
+}
+
 const LEVELS = ['everything', 'needs_me', 'nothing', 'custom'];
 
 /** device.update, device.make_master, device.rename, device.notices and device.push_token (`device` is the caller's own). */
@@ -87,6 +94,8 @@ export function deviceCall(host: DeviceHost, method: string, p: Record<string, u
       if (p.platform !== 'apns') throw invalidParams('platform is apns', 'platform');
       if (typeof p.token !== 'string' || !p.token || p.token.length > 4096) throw invalidParams('token is 1 to 4096 characters', 'token');
       if (p.sandbox !== undefined && typeof p.sandbox !== 'boolean') throw invalidParams('sandbox is true or false', 'sandbox');
+      if (p.seal_pub !== undefined && p.seal_pub !== '' && !isXWingPublicKey(p.seal_pub))
+        throw invalidParams("seal_pub is the device's X-Wing public key (X25519 with ML-KEM-768), base64url", 'seal_pub');
       const dev = host.devices.find((d) => d.id === p.device);
       if (!dev) throw new Failure('not_found', `no such device: ${String(p.device)}`, { what: 'device' });
       dev.push = true;
