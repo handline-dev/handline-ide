@@ -391,7 +391,7 @@ func TestASessionBeingOpenedIsOnItsRunnerAlready(t *testing.T) {
 	if _, err := r.linkNode(link, "ann"); err == nil {
 		t.Fatal("n1's link was let in for ann with no session there")
 	}
-	r.opening["n1"] = map[string]bool{"ann": true}
+	r.opening["n1"] = map[string]openClaim{"ann": {}}
 	if err := r.onNode("ann", "n1"); err != nil {
 		t.Fatalf("ann's session being opened on n1: %v", err)
 	}

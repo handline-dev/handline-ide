@@ -113,31 +113,35 @@ type Registry struct {
 	Devices *procload.Devices
 	// Gate, when set, lets in or refuses what a runner's link writes into the board (refused while the master hands over), and counts
 	// it while it runs, so the handover's drain waits for it as for the servers' writes.
-	Gate    *rpc.WriteGate
-	local   func() *rpc.Server // set once by Register, before any link (so read without the lock): where an agent's name is read as its key
-	mu      sync.Mutex
-	links   map[string]*rpc.Conn
-	homes   map[*rpc.Conn]string   // each link's runner's home, once asked
-	shared  map[*rpc.Conn]bool     // the links WatchShared has sent the shared items on
-	sending map[string]*sync.Mutex // by node: one send of files at a time, so the pieces of two never mix
-	streams map[string]*stream     // by id
-	next    int
-	beats   map[string]heard           // each runner's newest heartbeat since this master started
-	busy    map[string]*procload.Hour  // each machine's busy share over the last hour (Measured)
-	opening map[string]map[string]bool // by node, the agents whose session Open is opening there now
-	updates map[string]bool            // the nodes whose Update was asked (AskUpdate), until one runs the master's build
-	appAsks map[string]string          // the master's release each node's Update asked its app to install, until it runs it or its app is closed
-	handed  map[string][]chan struct{} // by node, the Updates waiting for a heartbeat answer to hand them over
-	updMu   sync.Mutex                 // a heartbeat's update answer, or an Update's timeout, one at a time; taken before mu
-	started time.Time
-	leftMu  sync.Mutex                       // one login left by a removed account is logged out at a time; taken before mu
-	leftAt  map[string]time.Time             // by node, when the logins left there were last tried (logOutLeft)
-	logins  map[string]bool                  // node + "/" + account folder, for each login Logins.Start began on a runner since this master started
-	lost    map[string]time.Time             // by node, when its link last ended
-	mute    map[string]time.Time             // by node, the heartbeat after which it left its terminals unanswered: read from the board until the next
-	clock   atomic.Pointer[func() time.Time] // the time heartbeats are judged by (SetClock); unset is time.Now
-	lentNow map[string]int                   // by node, the heavy runs of the main computer's running there now (running)
-	useCall map[string][]useCall             // by agent, its calls naming hl use that no run has named yet, oldest first (leaseCall)
+	Gate       *rpc.WriteGate
+	local      func() *rpc.Server // set once by Register, before any link (so read without the lock): where an agent's name is read as its key
+	mu         sync.Mutex
+	links      map[string]*rpc.Conn
+	homes      map[*rpc.Conn]string   // each link's runner's home, once asked
+	shared     map[*rpc.Conn]bool     // the links WatchShared has sent the shared items on
+	sending    map[string]*sync.Mutex // by node: one send of files at a time, so the pieces of two never mix
+	streams    map[string]*stream     // by id
+	next       int
+	beats      map[string]heard             // each runner's newest heartbeat since this master started
+	busy       map[string]*procload.Hour    // each machine's busy share over the last hour (Measured)
+	forwarding map[string]map[*forward]bool // by agent, the calls runners forwarded for it that are running (Fence)
+	fenced     map[string]bool              // the agents Fence holds
+	// FenceWait is how long Fence waits for forwarded calls to end; zero is fenceWait.
+	FenceWait time.Duration
+	opening   map[string]map[string]openClaim // by node, the agents whose session Open is opening there now, and the claim each opens under
+	updates   map[string]bool                 // the nodes whose Update was asked (AskUpdate), until one runs the master's build
+	appAsks   map[string]string               // the master's release each node's Update asked its app to install, until it runs it or its app is closed
+	handed    map[string][]chan struct{}      // by node, the Updates waiting for a heartbeat answer to hand them over
+	updMu     sync.Mutex                      // a heartbeat's update answer, or an Update's timeout, one at a time; taken before mu
+	started   time.Time
+	leftMu    sync.Mutex                       // one login left by a removed account is logged out at a time; taken before mu
+	leftAt    map[string]time.Time             // by node, when the logins left there were last tried (logOutLeft)
+	logins    map[string]bool                  // node + "/" + account folder, for each login Logins.Start began on a runner since this master started
+	lost      map[string]time.Time             // by node, when its link last ended
+	mute      map[string]time.Time             // by node, the heartbeat after which it left its terminals unanswered: read from the board until the next
+	clock     atomic.Pointer[func() time.Time] // the time heartbeats are judged by (SetClock); unset is time.Now
+	lentNow   map[string]int                   // by node, the heavy runs of the main computer's running there now (running)
+	useCall   map[string][]useCall             // by agent, its calls naming hl use that no run has named yet, oldest first (leaseCall)
 
 	refOnce sync.Once
 	refRE   *regexp.Regexp // a path under the attachments folder
@@ -163,7 +167,7 @@ func (r *Registry) Now() time.Time {
 
 func New(db *sql.DB, home string) *Registry {
 	return &Registry{DB: db, Home: home, links: map[string]*rpc.Conn{}, homes: map[*rpc.Conn]string{}, shared: map[*rpc.Conn]bool{}, sending: map[string]*sync.Mutex{}, streams: map[string]*stream{},
-		beats: map[string]heard{}, busy: map[string]*procload.Hour{}, mute: map[string]time.Time{}, lost: map[string]time.Time{}, updates: map[string]bool{}, appAsks: map[string]string{}, handed: map[string][]chan struct{}{}, opening: map[string]map[string]bool{}, started: time.Now(), logins: map[string]bool{}, leftAt: map[string]time.Time{}}
+		beats: map[string]heard{}, busy: map[string]*procload.Hour{}, mute: map[string]time.Time{}, lost: map[string]time.Time{}, updates: map[string]bool{}, appAsks: map[string]string{}, handed: map[string][]chan struct{}{}, opening: map[string]map[string]openClaim{}, forwarding: map[string]map[*forward]bool{}, fenced: map[string]bool{}, started: time.Now(), logins: map[string]bool{}, leftAt: map[string]time.Time{}}
 }
 
 // Link keeps c as node's link, in place of any before it, until c ends, which ends every stream on it.
@@ -319,10 +323,16 @@ func (r *Registry) Elsewhere(agent string) (bool, error) {
 // calls in before Open has written node_sessions.
 func (r *Registry) onNode(agent, node string) error {
 	r.mu.Lock()
-	opening := r.opening[node][agent]
+	opening, opens := r.opening[node][agent]
 	r.mu.Unlock()
-	if opening {
-		return nil
+	if opens { // only while the task is still the one it opens for, here: a task moved since leaves it to the session row, which is gone
+		held, err := r.claimHolds(opening, node)
+		if err != nil {
+			return err
+		}
+		if held {
+			return nil
+		}
 	}
 	var on string
 	if err := r.DB.QueryRow("SELECT node FROM node_sessions WHERE agent = ?", agent).Scan(&on); err != nil && !errors.Is(err, sql.ErrNoRows) {
@@ -339,7 +349,7 @@ func (r *Registry) SessionOpening(agent string) bool {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	for _, opening := range r.opening {
-		if opening[agent] {
+		if _, ok := opening[agent]; ok {
 			return true
 		}
 	}
@@ -461,11 +471,21 @@ func (r *Runner) Open(agent, folder, command string) (string, error) {
 	if why := r.reg.Takes(r.node); !why.None() {
 		return "", rpc.Refused(fmt.Sprintf("%s takes no new session: %s", r.reg.NodeName(r.node), why.Cause), "node", "")
 	}
+	claim, err := r.reg.claimOf(agent)
+	if err != nil {
+		return "", err
+	}
+	if held, err := r.reg.claimHolds(claim, r.node); err != nil || !held { // moved already: no terminal is opened for it
+		if err != nil {
+			return "", err
+		}
+		return "", rpc.Refused(fmt.Sprintf("%s moved to %s", addr.Ref(agent), r.reg.movedTo(claim)), "task_moved", "")
+	}
 	r.reg.mu.Lock()
 	if r.reg.opening[r.node] == nil {
-		r.reg.opening[r.node] = map[string]bool{}
+		r.reg.opening[r.node] = map[string]openClaim{}
 	}
-	r.reg.opening[r.node][agent] = true // a heartbeat meanwhile names it before node_sessions does: it is not stopped
+	r.reg.opening[r.node][agent] = claim // a heartbeat meanwhile names it before node_sessions does: it is not stopped
 	r.reg.mu.Unlock()
 	defer func() {
 		r.reg.mu.Lock()
@@ -480,11 +500,15 @@ func (r *Runner) Open(agent, folder, command string) (string, error) {
 	if handle == "" {
 		return "", errors.New("the runner opened no terminal")
 	}
-	if _, err := r.reg.DB.Exec(`INSERT INTO node_sessions(agent, node, handle, opened_at) VALUES(?, ?, ?, ?)
-		ON CONFLICT(agent) DO UPDATE SET node = excluded.node, handle = excluded.handle, opened_at = excluded.opened_at`,
-		agent, r.node, handle, time.Now().Unix()); err != nil {
-		r.c.Call("runner.stop", map[string]any{"agent": agent, "handle": handle}, CallWait) // not kept, so not left open
+	stop := func() { _, _ = r.c.Call("runner.stop", map[string]any{"agent": agent, "handle": handle}, CallWait) } // not kept, so not left open
+	kept, err := r.reg.keepSession(agent, r.node, handle, claim)
+	if err != nil {
+		stop()
 		return "", err
+	}
+	if !kept { // the task moved while this terminal opened: it is closed, and the row of its new machine is never touched
+		stop()
+		return "", rpc.Refused(fmt.Sprintf("%s moved to %s while its terminal opened here", addr.Ref(agent), r.reg.movedTo(claim)), "task_moved", "")
 	}
 	return handle, nil
 }
@@ -792,43 +816,7 @@ func notForwarded(method string) bool {
 // local is the master's local server, asked at the call: on that server itself node.forward is refused, as no connection there is a link.
 func Register(s *rpc.Server, local func() *rpc.Server, r *Registry) {
 	r.local = local
-	s.Register("node.forward", rpc.Method{Waits: true, Cancelable: true, Handler: func(c *rpc.Conn, p map[string]any) (any, error) {
-		node := r.NodeOf(c.Root())
-		if node == "" {
-			return nil, rpc.Refused("node.forward is a runner's own call, on its link", "node", "")
-		}
-		agent, _ := p["agent"].(string)
-		method, _ := p["method"].(string)
-		if agent == "" || method == "" {
-			return nil, rpc.BadRequestError("agent and method are strings", "method", rpc.InvalidParams)
-		}
-		if notForwarded(method) {
-			return nil, rpc.Refused(method+" is not forwarded", "method", "")
-		}
-		if err := r.onNode(agent, node); err != nil {
-			return nil, err
-		}
-		params, _ := p["params"].(map[string]any)
-		if method == "hook.record" && params["kind"] == "StopFailure" {
-			if data, ok := params["data"].(map[string]any); ok {
-				data["runner_login_node"] = node
-			}
-		}
-		client, _ := p["client"].(string)
-		cwd, _ := p["cwd"].(string)
-		home, err := r.runnerHome(node) // before the call has any effect
-		if err != nil {
-			return nil, err
-		}
-		l := local()
-		ctx, cancel := forwardContext(c, rpc.HasAskKey(method, params))
-		defer cancel()
-		res, err := l.DispatchContext(ctx, l.AgentCaller(agent), client, cwd, method, params)
-		if err != nil {
-			return res, err
-		}
-		return r.answerFor(node, home, res), nil
-	}})
+	s.Register("node.forward", rpc.Method{Waits: true, Cancelable: true, Handler: r.forwardCall})
 	s.Register("lease.run", rpc.Method{Waits: true, Handler: r.leaseRun})
 	s.Register("lease.call", rpc.Method{Handler: r.leaseCall})
 	s.Register("node.heartbeat", rpc.Method{Handler: r.heartbeat})
