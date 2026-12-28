@@ -559,8 +559,14 @@ func stepBack(t *testing.T, p string) {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	if _, err := db.Exec("DROP TABLE workspace_copies"); err != nil { // what the newest step added
-		t.Fatal(err)
+	for _, undo := range []sqltext.SQL{ // what the newest step added
+		"DROP TABLE task_refs",
+		"ALTER TABLE tasks DROP COLUMN claim",
+		"ALTER TABLE tasks DROP COLUMN run_as",
+	} {
+		if _, err := db.Exec(string(undo)); err != nil {
+			t.Fatal(err)
+		}
 	}
 	if _, err := db.Exec("DELETE FROM schema_version WHERE version = ?", LatestVersion()); err != nil {
 		t.Fatal(err)

@@ -1,0 +1,11 @@
+ALTER TABLE tasks ADD COLUMN claim INTEGER NOT NULL DEFAULT 0;
+
+CREATE TABLE task_refs (
+  task INTEGER NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+  claim INTEGER NOT NULL,
+  ref TEXT NOT NULL UNIQUE,
+  sha TEXT NOT NULL DEFAULT '',
+  pushed_at INTEGER,
+  closed_at INTEGER,
+  PRIMARY KEY (task, claim)
+);
