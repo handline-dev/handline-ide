@@ -36,6 +36,7 @@ type Endpoint struct {
 	changed  chan struct{}       // closed and made again when a peer comes up or the link ends
 	kems     map[string][]byte   // the ML-KEM keys devices gave, by their X25519 key
 	outdated bool                // a device answered that its Handline is too old
+	replies  replyBudget         // the answers to other devices' asks, held to a share each
 	down     bool
 }
 
@@ -170,11 +171,11 @@ func (e *Endpoint) Frame(from string, payload []byte) {
 		e.hello(from, id, msg)
 	case msgHello:
 		if e.listen != nil { // a device from before the hybrid: it gets no session, and is told why
-			go func() { _ = e.write(from, header(msgOutdated, id)) }()
+			e.answer(from, func() []byte { return header(msgOutdated, id) })
 		}
 	case msgKeyAsk:
 		if e.listen != nil && e.key.Kem != nil {
-			go func() { _ = e.write(from, append(header(msgKey, id), e.key.Kem.EncapsulationKey().Bytes()...)) }()
+			e.answer(from, func() []byte { return append(header(msgKey, id), e.key.Kem.EncapsulationKey().Bytes()...) })
 		}
 	case msgKey:
 		e.kemKey(from, id, msg)
