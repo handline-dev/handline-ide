@@ -155,19 +155,18 @@ func AddRequest(q Q, n NewRequest) (int64, error) {
 	if n.ParentID != 0 {
 		parent = n.ParentID
 	}
-	next, err := store.NextRequestID(q)
+	table, err := store.NewRequestTable(q, n.Requester, n.Target, n.Kind) // a person's chat with an agent is kept in the person's store
 	if err != nil {
 		return 0, err
 	}
-	res, err := q.Exec(string(sqltext.ReplaceAll("INSERT INTO board_requests(id, ts, requester, target, body, kind, chain_depth, parent_id, state, chain_id, edge_ok, landed_at, state_at, notice) "+
-		"VALUES(@next,?,?,?,?,?,?,?,?,?,?,?,?,?)", "@next", next)), // one id across the board and the stores
-
-		now, n.Requester, n.Target, n.Body, nullStr(n.Kind), n.ChainDepth, parent, state,
+	rid, err := store.TakeRequestID(q) // one id across the board and the stores
+	if err != nil {
+		return 0, err
+	}
+	_, err = q.Exec(string(sqltext.ReplaceAll("INSERT INTO @table(id, ts, requester, target, body, kind, chain_depth, parent_id, state, chain_id, edge_ok, landed_at, state_at, notice) "+
+		"VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)", "@table", table)),
+		rid, now, n.Requester, n.Target, n.Body, nullStr(n.Kind), n.ChainDepth, parent, state,
 		nullStr(n.ChainID), 1, landedAt, now, notice)
-	if err != nil {
-		return 0, err
-	}
-	rid, err := res.LastInsertId()
 	if err != nil {
 		return 0, err
 	}

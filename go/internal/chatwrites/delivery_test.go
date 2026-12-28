@@ -11,6 +11,7 @@ import (
 	"github.com/handline/handline/go/agentctl/agent/codex"
 	"github.com/handline/handline/go/agentctl/delivery"
 	dbpkg "github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/kit/store"
 	"github.com/handline/handline/go/protocol/rpc"
 	"github.com/handline/handline/go/taskboard/supervisor"
 )
@@ -295,7 +296,7 @@ func TestAnotherPersonsHeldMessageIsNotTheCallersToCancelOrSendNow(t *testing.T)
 	f.busy = true
 	res := r.result(r.one(s, "chat.send", send("p2 wrote this", "d1", "")))
 	rid := int64(res["request"].(float64))
-	_, _ = r.db.Exec("UPDATE board_requests SET requester = 'p2' WHERE id = ?", rid)
+	_, _ = store.ExecRequests(r.db, "UPDATE @requests SET requester = 'p2' WHERE id = ?", rid)
 	if e, _ := r.one(s, "chat.cancel", fmt.Sprintf(`{"request":%d,"request_id":"c1"}`, rid))["error"].(map[string]any); e == nil ||
 		!strings.Contains(fmt.Sprint(e["message"]), "no message") { // another person's chat with an agent is theirs to read
 		t.Fatalf("cancel of another person's message: %v", e)

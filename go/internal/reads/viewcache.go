@@ -6,6 +6,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/handline/handline/go/kit/store"
 )
 
 // ViewCache keeps the last viewFields one daemon built, so the reads that follow one change (the stream's agents look, then each
@@ -27,25 +29,18 @@ const viewTables = "'agent_state', 'cursors', 'events', 'meta', 'prefs', 'reques
 
 // viewKey is the change counts of viewTables for person; "" when they cannot be read, which keeps nothing.
 func viewKey(q *sql.DB, person string) string {
-	rows, err := q.Query("SELECT name, n FROM table_changes WHERE name IN (" + viewTables + ") ORDER BY name")
+	counts, err := store.Counts(q) // a table a person store holds counts its changes there
 	if err != nil {
 		return ""
 	}
-	defer rows.Close()
 	var b strings.Builder
 	b.WriteString(person)
-	seen := 0
-	for rows.Next() {
-		var name string
-		var n int64
-		if rows.Scan(&name, &n) != nil {
-			return ""
+	for _, name := range strings.Split(strings.ReplaceAll(viewTables, "'", ""), ", ") {
+		n, ok := counts[name]
+		if !ok {
+			return "" // a table not counted would never say it changed
 		}
 		b.WriteString("/" + name + "=" + strconv.FormatInt(n, 10))
-		seen++
-	}
-	if rows.Err() != nil || seen != strings.Count(viewTables, ",")+1 {
-		return "" // a table not counted would never say it changed
 	}
 	return b.String()
 }

@@ -68,7 +68,6 @@
   "internal/watcher/agents.go": {"reads": 1, "writes": 0},
   "internal/watcher/chat.go": {"reads": 1, "writes": 0},
   "internal/watcher/inbox.go": {"reads": 7, "writes": 0},
-  "internal/watcher/names.go": {"reads": 1, "writes": 0},
   "internal/watcher/notifications.go": {"reads": 2, "writes": 0},
   "internal/watcher/office.go": {"reads": 1, "writes": 0},
   "internal/watcher/prefs.go": {"reads": 1, "writes": 0},

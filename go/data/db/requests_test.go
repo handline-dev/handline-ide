@@ -1,10 +1,13 @@
 package db
 
 import (
+	"database/sql"
+	"path/filepath"
 	"testing"
 
 	"github.com/handline/handline/go/kit/actor"
 	"github.com/handline/handline/go/kit/sqltext"
+	"github.com/handline/handline/go/kit/store"
 )
 
 func ask(t *testing.T, q Q, from, to, body, kind string) int64 {
@@ -360,5 +363,55 @@ func TestATaskDeliveryCountsForItsOwnerAndItsActingTurnHolderOnly(t *testing.T) 
 		if rows, err := QueuedFor(q, agent); err != nil || len(rows) != want {
 			t.Fatalf("%s: %d queued, want %d (%v)", agent, len(rows), want, err)
 		}
+	}
+}
+
+// A person's say to an agent is written to that person's store and an agent's answer to the same store; another person's say goes to
+// theirs; a say between agents, and a task request of the person, stay on the board. The ids are one count across all of them.
+func TestASayOfAPersonWithAnAgentIsKeptInThePersonsStore(t *testing.T) {
+	q := open(t)
+	d := q.(*sql.DB)
+	for _, person := range []string{"p1", "p2"} {
+		if err := store.AttachPerson(d, person, filepath.Join(t.TempDir(), person+".sqlite")); err != nil {
+			t.Fatal(err)
+		}
+	}
+	ana := ask(t, q, "p1", "a1", "from ana", "say")
+	answer := ask(t, q, "a1", "p1", "to ana", "say")
+	ben := ask(t, q, "p2", "a1", "from ben", "say")
+	between := ask(t, q, "a1", "a2", "between agents", "say")
+	task := ask(t, q, "p1", "a1", "work", "task")
+	where := func(id int64) (found []string) {
+		tables, err := store.RequestTables(d)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, table := range tables {
+			var n int
+			if err := d.QueryRow(string("SELECT COUNT(*) FROM "+table+" WHERE id = ?"), id).Scan(&n); err != nil {
+				t.Fatal(err)
+			}
+			if n == 1 {
+				found = append(found, string(table))
+			}
+		}
+		return found
+	}
+	one, _ := store.PersonSchemaOf(d, "p1")
+	two, _ := store.PersonSchemaOf(d, "p2")
+	for _, c := range []struct {
+		id   int64
+		want string
+	}{{ana, string(one) + ".requests"}, {answer, string(one) + ".requests"}, {ben, string(two) + ".requests"}, {between, "main.board_requests"}, {task, "main.board_requests"}} {
+		if got := where(c.id); len(got) != 1 || got[0] != c.want {
+			t.Errorf("request %d is held in %v, want %s", c.id, got, c.want)
+		}
+	}
+	if ids := []int64{ana, answer, ben, between, task}; ana >= answer || answer >= ben || ben >= between || between >= task {
+		t.Fatalf("ids do not rise across the places: %v", ids)
+	}
+	var onBoard int
+	if err := d.QueryRow("SELECT COUNT(*) FROM requests WHERE state IS NOT NULL").Scan(&onBoard); err != nil || onBoard != 5 {
+		t.Fatalf("the view reads %d requests: %v", onBoard, err)
 	}
 }

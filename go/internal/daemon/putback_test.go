@@ -37,7 +37,9 @@ func TestTheMasterPutsASetAsideBoardBackByItself(t *testing.T) {
 	if _, err := db.MarkTaskDone(aside, task, "abc123"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.AddRequest(aside, db.NewRequest{Requester: "p1", Target: "a2", Body: "said there", Kind: "say"}); err != nil {
+	// a board set aside by an older daemon kept a person's say in its own table (it is in the person's store now, apart from a board's file)
+	if _, err := aside.Exec("INSERT INTO board_requests(id, ts, requester, target, body, kind, chain_id, state, edge_ok, landed_at, state_at) " +
+		"VALUES(1, 1, 'p1', 'a2', 'said there', 'say', '1', 'landed', 1, 1, 1)"); err != nil {
 		t.Fatal(err)
 	}
 	call := func(_ string, sent map[string]any) (map[string]any, error) {

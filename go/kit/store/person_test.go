@@ -245,15 +245,69 @@ func TestRequestsAreReadWhereverTheyAreHeldAndWrittenByTheirID(t *testing.T) {
 			t.Fatalf("request %d: %d rows changed", id, n)
 		}
 	}
-	var next int64
-	if err := db.QueryRow(string("SELECT " + must(NextRequestID(db)))).Scan(&next); err != nil || next != 10 {
+	if next, err := TakeRequestID(db); err != nil || next != 10 {
 		t.Fatalf("the next id is %d: %v", next, err)
+	}
+	if next, err := TakeRequestID(db); err != nil || next != 11 {
+		t.Fatalf("the id after it is %d: %v", next, err)
 	}
 }
 
-func must[T any](v T, err error) T {
+// A say between a person and an agent is written to the person's store, in either direction; any other request, and a say of a person
+// this machine holds no store of, to the board's table.
+func TestANewRequestIsWrittenToTheStoreOfThePersonItsChatIsOf(t *testing.T) {
+	db, err := Open(filepath.Join(t.TempDir(), "db.sqlite"))
 	if err != nil {
-		panic(err)
+		t.Fatal(err)
 	}
-	return v
+	defer db.Close()
+	if err := AttachPerson(db, "p1", PersonStorePath(t.TempDir(), "p1")); err != nil {
+		t.Fatal(err)
+	}
+	one, err := PersonSchemaOf(db, "p1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct{ requester, target, kind, want string }{
+		{"p1", "a1", "say", string(one) + ".requests"},
+		{"a1", "p1", "say", string(one) + ".requests"},
+		{"p1", "a1", "task", "main.board_requests"},
+		{"a1", "a2", "say", "main.board_requests"},
+		{"p2", "a1", "say", "main.board_requests"}, // no store of p2 here
+		{"sys", "p1", "say", "main.board_requests"},
+	} {
+		if got, err := NewRequestTable(db, c.requester, c.target, c.kind); err != nil || string(got) != c.want {
+			t.Errorf("%s to %s (%s): %q (%v), want %q", c.requester, c.target, c.kind, got, err, c.want)
+		}
+	}
+}
+
+// The step copies each person's says with agents to their store with their ids and takes them off the board; other requests stay.
+func TestTheStepMovesAPersonsSaysWithAgentsToTheirStore(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "db.sqlite")
+	db, err := Open(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	db.Close()
+	stepBack(t, p)
+	const say = "INSERT INTO requests(id, ts, requester, target, body, kind) VALUES"
+	db, want := reopened(t, p, say+"(1, 1, 'p1', 'a1', 'ana says', 'say'), (2, 2, 'a1', 'p1', 'agent answers ana', 'say'), (3, 3, 'p2', 'a1', 'ben says', 'say'), "+
+		"(4, 4, 'a1', 'a2', 'agent to agent', 'say'), (5, 5, 'p1', 'a1', 'a task', 'task'), (6, 6, 'sys', 'p1', 'a notice', 'say')")
+	defer db.Close()
+	want("SELECT group_concat(id, ' ') FROM (SELECT id FROM board_requests ORDER BY id)", "4 5 6")
+	want("SELECT group_concat(id, ' ') FROM (SELECT id FROM requests ORDER BY id)", "1 2 3 4 5 6")
+	one, err := PersonSchemaOf(db, "p1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want("SELECT group_concat(id, ' ') FROM (SELECT id FROM "+one+".requests ORDER BY id)", "1 2")
+	two, err := PersonSchemaOf(db, "p2")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want("SELECT group_concat(id, ' ') FROM "+two+".requests", "3")
+	if id, err := TakeRequestID(db); err != nil || id != 7 {
+		t.Fatalf("the next id is %d: %v", id, err)
+	}
 }

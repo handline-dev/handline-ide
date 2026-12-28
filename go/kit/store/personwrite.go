@@ -1,6 +1,7 @@
 package store
 
 import (
+	"context"
 	"database/sql"
 	"errors"
 	"fmt"
@@ -239,14 +240,79 @@ func NewestRequest(q queryer) (int64, error) {
 	return id, err
 }
 
-// NextRequestID is a scalar subquery, one past the highest request id of the board's table and every store, and past any id the board's
-// table has used: the id of a request is one count across the places a request can be held.
-func NextRequestID(q queryer) (sqltext.SQL, error) {
+// TakeRequestID is a new request id: one past the highest of the board's table and every store, and past any id the board's table has
+// used. The id of a request is one count across the places a request can be held, and it is taken here, in a write to the board, so two
+// writers (one to the board, one to a store) never take the same one: the write lock of the board is held to the end of the caller's
+// transaction, and an id taken outside one is still past every id taken before.
+func TakeRequestID(q queryer) (int64, error) {
 	expr, err := newestRequestExpr(q)
+	if err != nil {
+		return 0, err
+	}
+	var id int64
+	err = q.QueryRow(string("UPDATE main.request_counter SET last = MAX(" + expr +
+		", last, COALESCE((SELECT seq FROM sqlite_sequence WHERE name = 'board_requests'), 0)) + 1 RETURNING last")).Scan(&id)
+	return id, err
+}
+
+// NewRequestTable is the table a new request is written to: a say between a person and an agent (either way) goes to that person's
+// store, every other request, and a say of a person this machine holds no store of, to the board's table.
+func NewRequestTable(q queryer, requester, target, kind string) (sqltext.SQL, error) {
+	person := ""
+	switch {
+	case kind != "say":
+	case isKey(requester, 'p') && isKey(target, 'a'):
+		person = requester
+	case isKey(target, 'p') && isKey(requester, 'a'):
+		person = target
+	}
+	if person == "" {
+		return "main.board_requests", nil
+	}
+	schema, err := PersonSchemaOf(q, person)
+	if errors.Is(err, ErrNoPersonStore) {
+		return "main.board_requests", nil
+	}
 	if err != nil {
 		return "", err
 	}
-	return "(SELECT MAX(" + expr + ", COALESCE((SELECT seq FROM sqlite_sequence WHERE name = 'board_requests'), 0)) + 1)", nil
+	return schema + ".requests", nil
+}
+
+// isKey is whether key is a key of the kind a letter names followed by digits (a person's p1, an agent's a1), as the board's own SQL
+// tests it (actor.PersonSQL): this package cannot import actor, whose tests import it.
+func isKey(key string, kind byte) bool {
+	return len(key) > 1 && key[0] == kind && key[1] >= '0' && key[1] <= '9'
+}
+
+// Counts is how many changes each table has had, the board's and every store's added up (CountsSQL). The stores and their counts are read
+// on one connection, so a store attached between the two reads is on both or neither.
+func Counts(db *sql.DB) (map[string]int64, error) {
+	ctx := context.Background()
+	conn, err := db.Conn(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer conn.Close()
+	schemas, err := texts(conn.QueryContext(ctx, PersonSchemasQuery))
+	if err != nil {
+		return nil, err
+	}
+	rows, err := conn.QueryContext(ctx, string(CountsSQL(schemas)))
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string]int64{}
+	for rows.Next() {
+		var name string
+		var n int64
+		if err := rows.Scan(&name, &n); err != nil {
+			return nil, err
+		}
+		out[name] = n
+	}
+	return out, rows.Err()
 }
 
 // ExecRequests runs statement, with @requests the table of requests, on the board's table and then on each store's, and adds up the rows

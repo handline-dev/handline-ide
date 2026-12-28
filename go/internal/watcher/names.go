@@ -2,11 +2,11 @@ package watcher
 
 import (
 	"database/sql"
-	"errors"
 	"sync/atomic"
 
 	"github.com/handline/handline/go/data/stream"
 	"github.com/handline/handline/go/internal/movestate"
+	"github.com/handline/handline/go/kit/store"
 )
 
 // Names is a topic whose list a client reads again on any change (people.list, workspaces.list): a write to one of its tables is one
@@ -37,12 +37,12 @@ func (n *Names) Tables() []string { return n.tables }
 
 func (n *Names) Scan(q *sql.DB, emit Emit) error {
 	var c int64
+	counts, err := store.Counts(q) // a table a person store holds counts its changes there
+	if err != nil {
+		return err
+	}
 	for _, t := range n.tables {
-		var one int64
-		if err := q.QueryRow("SELECT n FROM table_changes WHERE name = ?", t).Scan(&one); err != nil && !errors.Is(err, sql.ErrNoRows) {
-			return err
-		}
-		c += one
+		c += counts[t]
 	}
 	var extra int64
 	if n.Extra != nil {
@@ -54,6 +54,6 @@ func (n *Names) Scan(q *sql.DB, emit Emit) error {
 	if before == nil || *before == c && !moved {
 		return nil
 	}
-	_, err := emit(stream.Entry{Topic: n.Topic, Type: n.Topic + ".changed", Data: map[string]any{}})
+	_, err = emit(stream.Entry{Topic: n.Topic, Type: n.Topic + ".changed", Data: map[string]any{}})
 	return err
 }

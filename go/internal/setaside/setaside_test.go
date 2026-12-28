@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -14,6 +15,7 @@ import (
 	"github.com/handline/handline/go/data/stream"
 	"github.com/handline/handline/go/internal/reads"
 	"github.com/handline/handline/go/internal/watcher"
+	"github.com/handline/handline/go/kit/store"
 	"github.com/handline/handline/go/kit/storetest"
 )
 
@@ -64,7 +66,7 @@ func newFork(t *testing.T) fork {
 	f.aside, f.cur = forked(t, func(a *sql.DB) {
 		f.shared = id(db.NewTask(a, "shared work", "a2", "a1", 0, 2, "report", 0, ""))
 		id(db.AddComment(a, f.shared, "a2", "before the split"))
-		id(db.AddRequest(a, db.NewRequest{Requester: "p1", Target: "a2", Body: "said before", Kind: "say"}))
+		id(boardSay(t, a, "p1", "a2", "said before"))
 	}, func(a *sql.DB) {
 		f.sharedNote = id(db.AddComment(a, f.shared, "a2", "written on the old master"))
 		f.later = id(db.NewTask(a, "made on the old master", "a3", "a2", 0, 1, "report", 0, ""))
@@ -73,8 +75,8 @@ func newFork(t *testing.T) fork {
 			t.Fatal(err)
 		}
 		f.onLater = id(db.AddComment(a, f.later, "a3", "on the new task"))
-		f.say = id(db.AddRequest(a, db.NewRequest{Requester: "p1", Target: "a2", Body: "said after", Kind: "say"}))
-		id(db.AddRequest(a, db.NewRequest{Requester: "a2", Target: "p1", Body: "an agent's answer", Kind: "say"}))
+		f.say = id(boardSay(t, a, "p1", "a2", "said after"))
+		id(boardSay(t, a, "a2", "p1", "an agent's answer"))
 		if _, err := db.MarkTaskDone(a, f.shared, "abc123"); err != nil {
 			t.Fatal(err)
 		}
@@ -83,6 +85,19 @@ func newFork(t *testing.T) fork {
 	id(db.AddComment(f.cur, f.mine, "a5", "the current board's own comment"))
 	id(db.AddRequest(f.cur, db.NewRequest{Requester: "a4", Target: "a5", Body: "own", Kind: "say"}))
 	return f
+}
+
+// boardSay writes a say between a person and an agent to the board's own table, where a board set aside by an older daemon kept it (a
+// say of a person is kept in their store now, which is no part of a board's file).
+func boardSay(t *testing.T, q db.Q, requester, target, body string) (int64, error) {
+	t.Helper()
+	rid, err := store.TakeRequestID(q)
+	if err != nil {
+		return 0, err
+	}
+	_, err = q.Exec("INSERT INTO board_requests(id, ts, requester, target, body, kind, chain_id, state, edge_ok, landed_at, state_at) "+
+		"VALUES(?, ?, ?, ?, ?, 'say', ?, 'landed', 1, ?, ?)", rid, db.Now(), requester, target, body, strconv.FormatInt(rid, 10), db.Now(), db.Now())
+	return rid, err
 }
 
 const board = "n1:db.set-aside-1.sqlite"

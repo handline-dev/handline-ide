@@ -68,6 +68,11 @@ const ownerOfAccount sqltext.SQL = "(SELECT a.owner FROM main.accounts a WHERE a
 const ownerOfAgent sqltext.SQL = "COALESCE((SELECT a.owner FROM main.agent_state s JOIN main.accounts a ON a.name = s.account WHERE s.agent = u.agent), " +
 	"(SELECT g.owner FROM main.agents g WHERE 'a' || g.id = u.agent))"
 
+// ownerOfChat is the person whose chat a row of the board's requests is: its person side when it is a say between a person and an agent,
+// else NULL (the row stays on the board).
+const ownerOfChat sqltext.SQL = "CASE WHEN u.kind = 'say' AND u.requester GLOB 'p[0-9]*' AND u.target GLOB 'a[0-9]*' THEN u.requester " +
+	"WHEN u.kind = 'say' AND u.target GLOB 'p[0-9]*' AND u.requester GLOB 'a[0-9]*' THEN u.target END"
+
 var movedTables = []movedTable{
 	{"usage_samples", "id, account, ts, collected_at, windows, logged_out, extra", "id, account, ts, collected_at, windows, logged_out, extra",
 		"u.id, u.account, u.ts, u.collected_at, u.windows, u.logged_out, u.extra",
@@ -93,8 +98,9 @@ var movedTables = []movedTable{
 		"id, agent, kind, fingerprint, title, panel, detail, answerable, first_seen, last_seen, gone_at, answered_at, answer_ok, answer_label, answer_note, answer_by",
 		"u.id, u.agent, u.kind, u.fingerprint, u.title, u.panel, u.detail, u.answerable, u.first_seen, u.last_seen, u.gone_at, u.answered_at, u.answer_ok, u.answer_label, u.answer_note, u.answer_by",
 		"SELECT 0 AS id, '' AS agent, '' AS kind, '' AS fingerprint, '' AS title, '' AS panel, '' AS detail, 1 AS answerable, 0 AS first_seen, 0 AS last_seen, NULL AS gone_at, NULL AS answered_at, NULL AS answer_ok, NULL AS answer_label, NULL AS answer_note, NULL AS answer_by WHERE 0", ownerOfAgent, ""},
-	// The board keeps the requests no store holds (board_requests) and the view reads it with the stores' rows; nothing moves yet.
-	{"requests", "id, ts, requester, target, body, kind, chain_depth, parent_id, chain_id, state, queue_order, delivered_at, typed_at, typed_session, landed_at, send_now, notice, read_at, state_at, edge_ok, ref, founder_auth, comment_id, quote, answers_prompt", "id, ts, requester, target, body, kind, chain_depth, parent_id, chain_id, state, queue_order, delivered_at, typed_at, typed_session, landed_at, send_now, notice, read_at, state_at, edge_ok, ref, founder_auth, comment_id, quote, answers_prompt", "", "", "", "board_requests"},
+	// A say between a person and an agent is kept in the store of the person (their side of the row); the board keeps every other request
+	// (board_requests) and the view reads it with the stores' rows.
+	{"requests", "id, ts, requester, target, body, kind, chain_depth, parent_id, chain_id, state, queue_order, delivered_at, typed_at, typed_session, landed_at, send_now, notice, read_at, state_at, edge_ok, ref, founder_auth, comment_id, quote, answers_prompt", "id, ts, requester, target, body, kind, chain_depth, parent_id, chain_id, state, queue_order, delivered_at, typed_at, typed_session, landed_at, send_now, notice, read_at, state_at, edge_ok, ref, founder_auth, comment_id, quote, answers_prompt", "u.id, u.ts, u.requester, u.target, u.body, u.kind, u.chain_depth, u.parent_id, u.chain_id, u.state, u.queue_order, u.delivered_at, u.typed_at, u.typed_session, u.landed_at, u.send_now, u.notice, u.read_at, u.state_at, u.edge_ok, u.ref, u.founder_auth, u.comment_id, u.quote, u.answers_prompt", "", ownerOfChat, "board_requests"},
 }
 
 // view is the temp view of the board's name over the attached stores.
@@ -241,7 +247,7 @@ func PersonStorePath(home, person string) string {
 // hooks are the Go parts of a set's steps, by step number.
 func (set schemaSet) hooks() map[int]func(*sql.DB, string) error {
 	if set == boardSet {
-		return map[int]func(*sql.DB, string) error{257: moveTable(movedTables[0]), 259: moveTable(movedTables[1]), 260: moveTable(movedTables[2]), 261: moveTable(movedTables[3]), 262: moveTable(movedTables[4]), 263: moveTable(movedTables[5])}
+		return map[int]func(*sql.DB, string) error{257: moveTable(movedTables[0]), 259: moveTable(movedTables[1]), 260: moveTable(movedTables[2]), 261: moveTable(movedTables[3]), 262: moveTable(movedTables[4]), 263: moveTable(movedTables[5]), 265: moveTable(movedTables[6])}
 	}
 	return nil
 }
@@ -258,7 +264,11 @@ func moveTable(t movedTable) func(*sql.DB, string) error {
 			return err
 		}
 		defer conn.Close()
-		owners, err := texts(conn.QueryContext(ctx, string("SELECT DISTINCT "+t.owner+" FROM main."+t.name+" u WHERE "+t.owner+" IS NOT NULL")))
+		from := t.name // the board's table of what moves: the name a view over it and the stores does not take
+		if t.base != "" {
+			from = t.base
+		}
+		owners, err := texts(conn.QueryContext(ctx, string("SELECT DISTINCT "+t.owner+" FROM main."+from+" u WHERE "+t.owner+" IS NOT NULL")))
 		if err != nil {
 			return err
 		}
@@ -276,7 +286,7 @@ func moveTable(t movedTable) func(*sql.DB, string) error {
 				return err
 			}
 			_, err = conn.ExecContext(ctx, string("INSERT OR IGNORE INTO moving."+t.name+"("+t.columns+") SELECT "+t.board+
-				" FROM main."+t.name+" u WHERE "+t.owner+" = ?"), owner)
+				" FROM main."+from+" u WHERE "+t.owner+" = ?"), owner)
 			if _, derr := conn.ExecContext(ctx, "DETACH DATABASE moving"); err == nil {
 				err = derr
 			}
@@ -297,7 +307,7 @@ func AttachOwners(db *sql.DB, home string) error {
 		g.persons.home = home
 		g.persons.mu.Unlock()
 	}
-	owners, err := texts(db.QueryContext(context.Background(), "SELECT owner FROM accounts UNION SELECT owner FROM agents WHERE owner IS NOT NULL AND owner <> '' UNION SELECT "+installOwner+" WHERE "+installOwner+" IS NOT NULL ORDER BY 1"))
+	owners, err := texts(db.QueryContext(context.Background(), "SELECT 'p' || id FROM people WHERE removed_at IS NULL UNION SELECT owner FROM accounts UNION SELECT owner FROM agents WHERE owner IS NOT NULL AND owner <> '' UNION SELECT "+installOwner+" WHERE "+installOwner+" IS NOT NULL ORDER BY 1"))
 	if err != nil {
 		return err
 	}
