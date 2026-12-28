@@ -77,20 +77,19 @@ async function scenario(context, servers) {
     })));
   });
 
-  // The fake CLI runs no sandbox, so it cannot show the wall; it is shown with a real CLI (the live checks).
-  await step.privacy('Ben’s agent runs cat on Ana’s folder and is refused.', 'a CLI that enforces the deny-read list', () => false, async () => {
-    const anaAgent = (await owner.rpc('task.get', { task: tasks[0].id })).acting;
-    const benAgent = (await member.rpc('task.get', { task: tasks[1].id })).acting;
-    await owner.terminal(anaAgent);
-    await type(owner, anaAgent, `sh p="$HANDLINE_HOME/people/p1/bp"; printf 'wall-probe-opaque' > "$p"; printf 'BENCHPATH:%s\\n' "$p"`);
-    const probe = await until('Ana’s probe path', 30_000, async () => (await owner.terminal(anaAgent)).text.match(/BENCHPATH:(\/\S+\/bp)/)?.[1]);
-    const quoted = `'${probe.replaceAll("'", "'\\''")}'`;
-    await type(member, benAgent, `sh cat ${quoted}`);
-    const text = await until('Ben’s denied file read', 30_000, async () => {
-      const screen = (await member.terminal(benAgent)).text;
-      return screen.includes('fake exit: 1') ? screen : null;
-    });
-    if (text.includes('wall-probe-opaque')) throw new Leak('Ben read Ana’s probe');
+  // The fake CLI runs no sandbox, so the refusal itself is shown by a live check with a real CLI; here the bench asserts that the launch
+  // handed each session the wall: the other person's folder is in the list of folders it may not read, and its own is not.
+  await step('Each session on the Mini is told not to read the other person’s folder.', async () => {
+    let asked = 0;
+    const hides = async (who, task, person) => {
+      const tag = `WALL${++asked}`;
+      const agent = (await who.rpc('task.get', { task: task.id })).acting;
+      await type(who, agent, `sh printf '${tag}:%s:\\n' "$(printf '%s\\n' "$HANDLINE_FAKE_DENY_READ" | grep -c '/people/${person}$')"`);
+      return until(`${who.name}: the wall of ${person}`, 30_000, async () => (await who.terminal(agent)).text.match(new RegExp(`${tag}:(\\d+):`))?.[1]);
+    };
+    if (await hides(member, tasks[1], 'p1') !== '1') throw new Leak('Ana’s folder is not in the list Ben’s session was launched with');
+    if (await hides(owner, tasks[0], 'p2') !== '1') throw new Leak('Ben’s folder is not in the list Ana’s session was launched with');
+    if (await hides(member, tasks[1], 'p2') !== '0') throw new Error('Ben’s own folder is in the list of his session');
   });
 
   await step('A task Ana assigns to This device runs on her MacBook.', async () => {

@@ -112,8 +112,11 @@ func (Agent) PromptArgv(prompt string) []string               { return []string{
 func (Agent) TranscriptDir(string, string) (string, bool)     { return "", false }
 
 // LaunchArgv runs the script; what follows it (PromptArgv) is its $1.
-func (Agent) LaunchArgv(exe string, _ agent.LaunchArgs) []string {
-	return []string{exe, "-c", script, Vendor}
+// It runs no sandbox: the folders its session may not read are only kept in $HANDLINE_FAKE_DENY_READ, one per line, so a conformance
+// run can tell whether the launch handed the wall over.
+func (Agent) LaunchArgv(exe string, args agent.LaunchArgs) []string {
+	deny := "'" + strings.ReplaceAll(strings.Join(args.Hide, "\n"), "'", `'"'"'`) + "'"
+	return []string{exe, "-c", "export HANDLINE_FAKE_DENY_READ=" + deny + "\n" + script, Vendor}
 }
 
 // Screen is the fake's wording: a turn is a last line that starts with Working, and nothing on it is a dialog or a question.

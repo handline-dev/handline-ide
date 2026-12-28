@@ -93,9 +93,11 @@ type rig struct {
 }
 
 // newRig starts the fake CLI in a fake pane, as a launch types its line into a fresh shell.
-func newRig(t *testing.T, prompt string) *rig {
+func newRig(t *testing.T, prompt string) *rig { return newRigWith(t, prompt, agent.LaunchArgs{}) }
+
+func newRigWith(t *testing.T, prompt string, args agent.LaunchArgs) *rig {
 	a := Agent{}
-	argv := append(a.LaunchArgv(a.Binary(), agent.LaunchArgs{}), a.PromptArgv(prompt)...)
+	argv := append(a.LaunchArgv(a.Binary(), args), a.PromptArgv(prompt)...)
 	quoted := make([]string, len(argv))
 	for i, s := range argv {
 		quoted[i] = "'" + strings.ReplaceAll(s, "'", `'"'"'`) + "'"
@@ -223,5 +225,14 @@ func TestAShTurnRunsTheCommandInTheSessionAndGoesBackToIdle(t *testing.T) {
 	out := strings.Join(r.screen(), "\n")
 	if !strings.Contains(out, "\nhi\nfake exit: 3\n") {
 		t.Fatalf("the output and exit code sit between the working and reply lines: %q", out)
+	}
+}
+
+// The fake runs no sandbox, but it keeps the folders its launch hid, one per line, so a run can see the wall was handed over.
+func TestTheFakeKeepsTheFoldersItsLaunchHid(t *testing.T) {
+	r := newRigWith(t, "sh printf 'DENY[%s]' \"$HANDLINE_FAKE_DENY_READ\"", agent.LaunchArgs{Hide: []string{"/a/people/p1", "/b/it's"}})
+	r.waitFor(r.idle, "the turn ends at the prompt")
+	if got := strings.Join(r.screen(), ""); !strings.Contains(got, "DENY[/a/people/p1") || !strings.Contains(got, "/b/it's]") {
+		t.Fatalf("%q", r.screen())
 	}
 }
