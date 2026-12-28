@@ -25,6 +25,7 @@ export const NOT_QUERIES = [
   'node.forward',
   'node.copy.pull',
   'node.work.mirror',
+  'node.copy.stores',
   'node.build.read',
   'node.launch',
   'node.agent_files',

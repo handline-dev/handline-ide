@@ -203,10 +203,11 @@ type Runner struct {
 	rescueFails map[string]int
 	stop        chan struct{}
 	once        sync.Once
-	pulling     sync.Mutex       // held by Pull
-	workPulling sync.Mutex       // held by PullWork
-	copy        boardcopy.Mirror // this machine's copy of the board as Pull keeps it (under pulling)
-	leading     bool             // node.promote makes this machine the master: no pull writes into the copy (under pulling)
+	pulling     sync.Mutex                   // held by Pull
+	workPulling sync.Mutex                   // held by PullWork
+	storeCopies map[string]*boardcopy.Mirror // this machine's copy of each person's store, by person (under pulling)
+	copy        boardcopy.Mirror             // this machine's copy of the board as Pull keeps it (under pulling)
+	leading     bool                         // node.promote makes this machine the master: no pull writes into the copy (under pulling)
 	promoting   atomic.Bool
 	metered     atomic.Bool // the network was a phone's or counted at the last heartbeat: Pull waits
 	promoted    chan struct{}
@@ -604,6 +605,11 @@ func Leave(home, next string) error {
 	drop := []string{boardcopy.Dir(home), DoorsFile(home), StateFile(home), TokensFile(home), AppUpdateFile(home)}
 	if !runsFrom(BuildDir(home), next) {
 		drop = append(drop, BuildDir(home))
+	}
+	if people, err := os.ReadDir(paths.PeopleDir(home)); err == nil {
+		for _, e := range people { // the copies of the people's stores
+			drop = append(drop, boardcopy.StoreDir(home, e.Name()))
+		}
 	}
 	for _, p := range drop {
 		if err := os.RemoveAll(p); err != nil {
@@ -1802,31 +1808,41 @@ func (r *Runner) mirror() {
 	}
 }
 
-// Pull is one pass of mirror: it pulls until the copy here holds all of the master's. One pull at a time: two would write the same
-// files' pieces. Over the relay it pulls nothing: every byte there is counted, so the copy waits for a direct link, falling behind
+// Pull is one pass of mirror: it pulls until the copy here holds all of the master's: the board's, then each person's store this machine
+// may keep (pullStores). One pull at a time: two would write the same files' pieces. Over the relay it pulls nothing: every byte there is counted, so the copy waits for a direct link, falling behind
 // meanwhile as node.status shows.
 func (r *Runner) Pull() error {
 	r.pulling.Lock()
 	defer r.pulling.Unlock()
-	dir := boardcopy.Dir(r.cfg.Home)
-	r.copy.Dir = dir
+	r.copy.Dir = boardcopy.Dir(r.cfg.Home)
+	err := r.pullCopy(&r.copy, "")
+	return errors.Join(err, r.pullStores())
+}
+
+// pullCopy pulls until the mirror m (of the board, or of the store of person) holds all of the master's copy; it is dropped when the
+// master refuses this machine one.
+func (r *Runner) pullCopy(m *boardcopy.Mirror, person string) error {
+	dir := m.Dir
 	for {
 		l, relayed := r.linkedHow()
 		if l == nil || relayed || r.metered.Load() || r.leading {
 			return nil
 		}
-		at, err := r.copy.At()
+		at, err := m.At()
 		if err != nil {
 			return err
 		}
 		pos := map[string]any{"upto": at.Upto, "parts": at.Parts}
+		if person != "" {
+			pos["store"] = person
+		}
 		if at.Snapshot != nil {
 			pos["snapshot"] = at.Snapshot
 		}
 		got, err := l.Call("node.copy.pull", pos, hlclient.Quick)
 		var refused *rpc.Error
 		if errors.As(err, &refused) && (refused.Data["gate"] == "owner" || refused.Data["gate"] == "off") { // only the owner's machines keep one, and not one set off
-			r.copy.Forget()
+			m.Forget()
 			return os.RemoveAll(dir)
 		}
 		if errors.As(err, &refused) && (refused.Data["gate"] == "relay" || refused.Data["gate"] == "cellular") { // the link went over the relay, or onto phone data, meanwhile
@@ -1844,13 +1860,13 @@ func (r *Runner) Pull() error {
 			return err
 		}
 		if cleared, err := boardcopy.Adopt(dir, res.Board); err != nil || cleared { // what it answered was for files no longer here
-			r.copy.Forget()
+			m.Forget()
 			if err != nil {
 				return err
 			}
 			continue
 		}
-		if err := r.copy.Take(res); err != nil {
+		if err := m.Take(res); err != nil {
 			return err
 		}
 		if !res.More {

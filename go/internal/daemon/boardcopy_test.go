@@ -32,16 +32,7 @@ func TestTheOwnersRunnerKeepsACopyOfTheBoardAndAnotherPersonsNone(t *testing.T) 
 		t.Fatal(err)
 	}
 	t.Cleanup(master.Close)
-	start := func(home string, m joined.Master) *runner.Runner {
-		t.Helper()
-		tm := agenthost.Tmux(home).(runner.Terminals)
-		r, err := runner.Start(runner.Config{Home: home, Socket: paths.SocketFile(home), Sha: master.nodes.Version, Master: m, Term: tm, Log: t.Logf})
-		if err != nil {
-			t.Fatal(err)
-		}
-		t.Cleanup(r.Close)
-		return r
-	}
+	start := func(home string, m joined.Master) *runner.Runner { return startRunner(t, master, home, m) }
 	home, node, m := joinRunner(t, master)
 	owners := start(home, m)
 	linkedRunner(t, master, node)
@@ -92,29 +83,10 @@ func TestTheOwnersRunnerKeepsACopyOfTheBoardAndAnotherPersonsNone(t *testing.T) 
 	if _, err := master.db.Exec("INSERT INTO people(id, display_name, role, created_at) VALUES(2, 'Kim', 'member', 0)"); err != nil {
 		t.Fatal(err)
 	}
-	kimHome, err := os.MkdirTemp("", "hlr")
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { os.RemoveAll(kimHome) })
-	kimNode, _ := joined.NodeID(kimHome, nil)
-	code, _, door, _, _ := master.dev.PairOn(time.Minute, "", "p2")
-	uri := devices.WebLink(door, code)
-	km, err := hlclient.Join(kimHome, uri, "kim-box", "server", kimNode, "")
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { joined.Forget(kimHome) })
+	kimHome, kimNode, km := joinPerson(t, master, "p2")
 	os.MkdirAll(boardcopy.Dir(kimHome), 0o700) // as if it had held one
 	kims := start(kimHome, km)
-	for end := time.Now().Add(hangWait); ; time.Sleep(50 * time.Millisecond) { // on Off it takes no work: only its link counts
-		if rn, _ := master.nodes.Runner(kimNode); rn != nil {
-			break
-		}
-		if time.Now().After(end) {
-			t.Fatal("Kim's runner never linked")
-		}
-	}
+	waitLinked(t, master, kimNode) // on Off it takes no work: only its link counts
 	// The master sees the runner's hello before the runner holds its end of the link, and a pull with no link takes nothing: pull
 	// until one is refused.
 	for end := time.Now().Add(hangWait); ; time.Sleep(50 * time.Millisecond) {
@@ -182,6 +154,49 @@ func TestARunnerDropsItsCopyWhenItsOwnerTurnsItOffAndPullsAgainOnOn(t *testing.T
 	for end := time.Now().Add(hangWait); !holds(); time.Sleep(100 * time.Millisecond) {
 		if time.Now().After(end) {
 			t.Fatal("turned on again, the runner never pulled a copy")
+		}
+	}
+}
+
+// startRunner starts a runner on home that joined master as m.
+func startRunner(t *testing.T, master *Daemon, home string, m joined.Master) *runner.Runner {
+	t.Helper()
+	tm := agenthost.Tmux(home).(runner.Terminals)
+	r, err := runner.Start(runner.Config{Home: home, Socket: paths.SocketFile(home), Sha: master.nodes.Version, Master: m, Term: tm, Log: t.Logf})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(r.Close)
+	return r
+}
+
+// joinPerson makes a home of a machine that joins master as person's own (a code paired for person).
+func joinPerson(t *testing.T, master *Daemon, person string) (home, node string, m joined.Master) {
+	t.Helper()
+	home, err := os.MkdirTemp("", "hlr")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.RemoveAll(home) })
+	node, _ = joined.NodeID(home, nil)
+	code, _, door, _, _ := master.dev.PairOn(time.Minute, "", person)
+	m, err = hlclient.Join(home, devices.WebLink(door, code), "kim-box", "server", node, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = joined.Forget(home) })
+	return home, node, m
+}
+
+// waitLinked waits until node's runner is linked to master.
+func waitLinked(t *testing.T, master *Daemon, node string) {
+	t.Helper()
+	for end := time.Now().Add(hangWait); ; time.Sleep(50 * time.Millisecond) {
+		if rn, _ := master.nodes.Runner(node); rn != nil {
+			return
+		}
+		if time.Now().After(end) {
+			t.Fatalf("the runner of %s never linked", node)
 		}
 	}
 }

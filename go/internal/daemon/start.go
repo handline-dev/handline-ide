@@ -334,7 +334,8 @@ func (d *Daemon) wireBoardCopy() {
 		return
 	}
 	d.copier = c
-	d.nodes.Copy = &nodes.Copy{Dir: boardcopy.Dir(cfg.Home)}
+	d.nodes.Copy = &nodes.Copy{Dir: boardcopy.Dir(cfg.Home), Stores: d.stores.Held,
+		StoreDir: func(person string) string { return boardcopy.StoreDir(cfg.Home, person) }}
 	d.wg.Add(1)
 	go d.copyStores()
 }

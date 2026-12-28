@@ -2,6 +2,7 @@ package nodes
 
 import (
 	"errors"
+	"slices"
 	"testing"
 	"time"
 
@@ -195,5 +196,35 @@ func TestASharedMachineOfAnotherPersonKeepsACopyAPersonalOneDoesNot(t *testing.T
 	}
 	if _, err := r.keepCopy(nil, map[string]any{"node": "shared", "on": true}); err != nil {
 		t.Fatalf("keep_copy on a shared machine: %v", err)
+	}
+}
+
+// An owner's machine may keep every person's store; another person's personal machine only its own person's, and a pull of another
+// person's store is refused there.
+func TestAMachineMayKeepTheStoreOfItsOwnPersonOrAnySharedOne(t *testing.T) {
+	r := ownersRegistry(t)
+	r.Copy.Stores = func() []string { return []string{"p1", "p2"} }
+	r.Copy.StoreDir = func(person string) string { return t.TempDir() }
+	storetest.Exec(t, r.DB, "INSERT INTO people(id, display_name, role, created_at) VALUES(2, 'Kim', 'member', 0)")
+	storetest.Exec(t, r.DB, "INSERT INTO nodes(id, joined_at, working, person) VALUES('n2', 2, 1, 2)")
+	for node, want := range map[string][]string{"n1": {"p1", "p2"}, "n2": {"p2"}} {
+		link := &rpc.Conn{}
+		r.links[node] = link
+		got, err := r.copyStores(link, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if list := got.(map[string]any)["stores"].([]string); !slices.Equal(list, want) {
+			t.Fatalf("%s is told %v, want %v", node, list, want)
+		}
+	}
+	var refused *rpc.Error
+	if _, err := r.copyPull(r.links["n2"], map[string]any{"store": "p1"}); !errors.As(err, &refused) || refused.Data["gate"] != "owner" {
+		t.Fatalf("another person's machine pulling a store of p1: %v", err)
+	}
+	if _, err := r.copyPull(r.links["n2"], map[string]any{"store": "p2"}); err != nil {
+		if errors.As(err, &refused) && refused.Data["gate"] == "owner" {
+			t.Fatalf("a person's own machine is refused its own store: %v", err)
+		}
 	}
 }

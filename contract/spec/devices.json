@@ -3093,6 +3093,14 @@
    "paramStructure": "by-name",
    "params": [
     {
+     "name": "store",
+     "required": false,
+     "schema": {
+      "type": "string",
+      "description": "The person whose store's copy to pull (a key from node.copy.stores); the board's copy when absent."
+     }
+    },
+    {
      "name": "snapshot",
      "required": false,
      "schema": {
@@ -3157,6 +3165,38 @@
     "copy"
    ],
    "description": "Only on a runner's link (gate `node`). The board's copy is the folder Litestream writes on the master (board-copy in its home): each committed change within a second, a snapshot every hour, two hours kept. Only the owner's runners keep it: another person's is refused, gate `owner`, and drops any copy it holds; gate `copy` when the master keeps none now (the runner keeps what it holds). A pull that finds the runner already holding all of it sets the runner's copy in node.status.",
+   "x-app-cache": false
+  },
+  {
+   "name": "node.copy.stores",
+   "summary": "A runner asks whose store it may keep a copy of.",
+   "paramStructure": "by-name",
+   "params": [],
+   "result": {
+    "name": "result",
+    "schema": {
+     "type": "object",
+     "properties": {
+      "stores": {
+       "type": "array",
+       "items": {
+        "type": "string"
+       },
+       "description": "The people whose store the master holds a copy of and this runner may keep one of, to pull with node.copy.pull's `store`."
+      }
+     },
+     "required": [
+      "stores"
+     ]
+    }
+   },
+   "x-role": "member",
+   "x-write": false,
+   "x-since": 1,
+   "x-gates": [
+    "node"
+   ],
+   "description": "Only on a runner's link (gate `node`). A shared machine (or an owner's) is told every person's store the master copies; a personal machine only its own person's. node.copy.pull with `store` refuses the rest, gate `owner`.",
    "x-app-cache": false
   },
   {
