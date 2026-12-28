@@ -128,7 +128,7 @@ function Action({ action, agent, state, bar }: { action: BarAction; agent: strin
   const { a, spare, dismiss } = state;
   const login = a?.needs_login;
   if (!a) return null;
-  if (action === 'retry') return <Pill primary label="Try again" busy={unstalling} onPress={() => void unstall().catch(() => undefined)} />;
+  if (action === 'retry') return <Pill primary label="Restart" busy={unstalling} onPress={() => void unstall().catch(() => undefined)} />;
   if ((action === 'login' || action === 'connect') && login)
     return <Pill primary label={login.accounts.length ? 'Log in' : 'Add account'} onPress={() => nav.navigate('Login', { need: login })} />;
   // Accounts live in Settings.
