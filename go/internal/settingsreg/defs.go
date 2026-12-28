@@ -227,8 +227,7 @@ var Defs = []Def{
 const AccountSplitKey = "account_split"
 
 // ShareKey is whether a machine takes other people's work (heavy runs of the main machine's, and a new task started
-// there), kept on its node row and set by its own person; with no value of its own it is ShareTeam on the owner's machine and ShareOff on
-// another person's. ShareWithKey names the people it is shared with when it is SharePeople: a list of person keys.
+// there), kept on its node row and set by its own person; with no value of its own it is ShareOff on every machine. ShareWithKey names the people it is shared with when it is SharePeople: a list of person keys.
 const (
 	ShareKey     = "share"
 	ShareWithKey = "share_with"

@@ -277,8 +277,8 @@ workspace's machine (`workspaces.list` `machine`); `node.promote`; the main comp
   (an ask waits for a lease, or its CPU is past 80%); under `never`, or with none qualifying, it runs here without a word. A Mac
   qualifies when it is online, On, on the main computer's version, plugged in, under 80% CPU with 2 GB free and running no other
   such run, and its `share` (Share this Mac) is not `off`; a desktop goes before a laptop, then the least busy. `share` is `off`,
-  `team` or `people` (then `share_with` names the person keys), set by the machine's own person; the owner's Mac shares with the team
-  until its person says otherwise, another person's Mac shares with nobody until its person sets it.
+  `team` or `people` (then `share_with` names the person keys), set by the machine's own person; a Mac shares with nobody
+  until its person turns Share on, the owner's included.
   `HANDLINE_RUN_ON=<machine name or node id>` names the machine instead, for a test.
 - **Steering:** while `sharing` is not `never` and a linked Mac that is On and on the main computer's version is lent, the
   PreToolUse guard refuses a test run (`go test`, `pnpm test`, `pytest` and the like; not a build, whose output would stay on the

@@ -45,7 +45,7 @@ func TestADeviceIsNamedAsAPersonSeesIt(t *testing.T) {
 	}
 }
 
-// A machine shares with the team when it is the owner's and with nobody when it is another person's, until its own value says otherwise; the
+// A machine shares with nobody, the owner's included, until its own value says otherwise; the
 // cluster shares when busy.
 func TestShareFollowsWhoseMachineItIsAndSharingIsBusy(t *testing.T) {
 	home := t.TempDir()
@@ -65,8 +65,8 @@ func TestShareFollowsWhoseMachineItIsAndSharingIsBusy(t *testing.T) {
 	}
 	def, _ := Lookup(ShareKey)
 	s := Source{DB: d, Home: home}
-	for node, want := range map[string][3]any{"own": {ShareTeam, ShareTeam, false}, "bare": {ShareTeam, ShareTeam, false},
-		"mine": {ShareOff, ShareOff, false}, "kept": {SharePeople, ShareOff, true}, "gone": {ShareTeam, ShareTeam, false}} {
+	for node, want := range map[string][3]any{"own": {ShareOff, ShareOff, false}, "bare": {ShareOff, ShareOff, false},
+		"mine": {ShareOff, ShareOff, false}, "kept": {SharePeople, ShareOff, true}, "gone": {ShareOff, ShareOff, false}} {
 		it, err := s.Item(def, Device, node)
 		if err != nil || it.Value != want[0] || it.Default != want[1] || it.Differs != want[2] {
 			t.Errorf("%s: %v %v %v %v, want %v", node, it.Value, it.Default, it.Differs, err, want)

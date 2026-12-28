@@ -477,10 +477,7 @@ func (a *at) nodeValue(it *Item) error {
 			it.Value = pct.Int64
 		}
 	case ShareKey:
-		var err error
-		if it.Default, err = shareDefault(a.s.DB, person); err != nil {
-			return err
-		}
+		it.Default = ShareOff
 		it.Value = it.Default
 		if share.Valid {
 			it.Value = share.String
@@ -490,19 +487,6 @@ func (a *at) nodeValue(it *Item) error {
 	}
 	it.Differs = !Same(it.Value, it.Default)
 	return nil
-}
-
-// shareDefault is share's value on a machine of person (NULL for the master's own row before it has one) that set none: ShareTeam on the
-// owner's, ShareOff on another person's.
-func shareDefault(q *sql.DB, person sql.NullInt64) (string, error) {
-	owner, err := actor.Owner(q)
-	if err != nil && !errors.Is(err, actor.ErrNoOwner) {
-		return "", err
-	}
-	if !person.Valid || actor.Key(actor.Person, person.Int64) == owner {
-		return ShareTeam, nil
-	}
-	return ShareOff, nil
 }
 
 // sharePeople is the person keys a share_with column holds, none when it is empty or not a list.
@@ -528,7 +512,7 @@ func validPersonKeys(keys []string) bool {
 // Share is what a machine shares in force.
 type Share = nodes.Share
 
-// ShareOf is node's share in force, as its Items say: its own, else its person's default (shareDefault).
+// ShareOf is node's share in force, as its Items say: its own, else ShareOff.
 func ShareOf(q *sql.DB, node string) (Share, error) {
 	share, with, person, err := db.NodeShare(q, node)
 	if err != nil {
@@ -541,9 +525,7 @@ func ShareOf(q *sql.DB, node string) (Share, error) {
 		return Share{}, err
 	}
 	if !share.Valid {
-		if out.Mode, err = shareDefault(q, person); err != nil {
-			return Share{}, err
-		}
+		out.Mode = ShareOff
 	}
 	return out, nil
 }

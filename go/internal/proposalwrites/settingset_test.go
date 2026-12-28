@@ -635,12 +635,12 @@ func TestSettingSetSwitchesAMachineAndSetsItsCPULimit(t *testing.T) {
 		_, err := r.db.Exec("UPDATE nodes SET cpu_limit_pct = ? WHERE id = ?", cpu, node)
 		return err
 	}
-	accepted(t, r.settingSet("", `"key":"share","device":"n2","value":"off"`, "l1"))
-	if it := r.item("share", settingsreg.Device, "n2"); it.Value != "off" || it.Default != "team" || it.ChangedBy != actor.OwnerKey {
+	accepted(t, r.settingSet("", `"key":"share","device":"n2","value":"team"`, "l1"))
+	if it := r.item("share", settingsreg.Device, "n2"); it.Value != "team" || it.Default != "off" || it.ChangedBy != actor.OwnerKey {
 		t.Fatalf("share: %+v", it)
 	}
 	accepted(t, r.settingSet("", `"key":"share","device":"n2","reset":true`, "l2"))
-	if it := r.item("share", settingsreg.Device, "n2"); it.Value != "team" || it.Differs || len(shares) != 2 || *shares[1] != "" {
+	if it := r.item("share", settingsreg.Device, "n2"); it.Value != "off" || it.Differs || len(shares) != 2 || *shares[1] != "" {
 		t.Fatalf("share reset: %+v %v", it, shares)
 	}
 	accepted(t, r.settingSet("", `"key":"on","device":"n2","value":false`, "o1"))
