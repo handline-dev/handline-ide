@@ -10,7 +10,7 @@ export const devices = [
   { name: 'Mini', person: 'ana', share: ['ana', 'ben'], network: 'lan' },
 ];
 
-export async function setup(context, { miniNames = ['Mini'], loggedOut = false } = {}) {
+export async function setup(context, { miniNames = ['Mini'], loggedOut = false, publish = null } = {}) {
   const { step, device } = context;
   const press = (target, label) => until(`${target.name}: ${label}`, 30_000, async () => { await target.click(label); return true; });
   const owner = device('AnaLaptop');
@@ -18,6 +18,7 @@ export async function setup(context, { miniNames = ['Mini'], loggedOut = false }
   const workspace = async (caller, target, name, account) => {
     const machine = await target.node();
     const folder = target.scratchRepo(name);
+    if (publish) await publish(name, folder); // a remote the other devices can copy the workspace from
     const created = await caller.rpc('workspace.create', { name, folder, machine, account, request_id: randomUUID() }, 120_000);
     const operation = await until(`${name} workspace operation`, 120_000, async () => {
       const value = await caller.rpc('operation.get', { operation: created.operation });
