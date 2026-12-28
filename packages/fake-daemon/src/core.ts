@@ -1,6 +1,7 @@
 // The fake daemon's own methods: the handshake, who is calling, the subscription, the status and the agents, pairing, pull requests.
 import { METHODS, PROTOCOL, ROLE_ORDER, type MethodName, type Person, type Role, type Timestamp, type Topic } from '@handline/contract';
 import type { FakeRules } from '#src/workspacerules.ts';
+import { unsharedOf } from '#src/unshared.ts';
 import type { FakeAccounts } from '#src/accounts.ts';
 import type { FakeAdmin } from '#src/admin.ts';
 import { weeksOf } from '#src/usage.ts';
@@ -114,6 +115,7 @@ function nodeStatus(d: CoreHost) {
     ...loadOf(0, { online: true }),
     agents: { working: up.filter(([, s]) => s.state === 'running').length, total: up.length, keys: up.map(([k]) => k) },
     battery: null,
+    unshared_sessions: [],
     version: d.admin.nodeUpdate.master,
     lent_week: null,
   };
@@ -122,7 +124,7 @@ function nodeStatus(d: CoreHost) {
   const last = d.admin.nodeUpdate.actions.last(MASTER_NODE, 'update', 'make_main');
   const nodes = [
     { ...mine, update_to: newest || null, updating: d.admin.nodeUpdate.masterUpdating(), ...(last ? { last_action: last } : {}) },
-    ...lent,
+    ...lent.map((n) => ({ ...n, unshared_sessions: unsharedOf(d).on(String(n.id)) })),
   ];
   return {
     master: { id: own.id, number: 1 },

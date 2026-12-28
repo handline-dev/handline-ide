@@ -14,7 +14,7 @@ test("held_on names the lent machine an agent's workspace is on, and since when 
   holdPlaced(daemon);
   await client.start();
   const held = async (agent: string) => (await client.call('agent.get', { agent })).held_on;
-  assert.deepEqual(await held(DOCS), { node: 'n-d-studio', machine: 'Studio', silent_since: null });
+  assert.deepEqual(await held(DOCS), { node: 'n-d-studio', machine: 'Studio', silent_since: null, unshared: false });
   const mini = await held(ARCH);
   assert.deepEqual([mini?.machine, typeof mini?.silent_since], ['old-mini', 'number']);
   client.close();

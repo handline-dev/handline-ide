@@ -46,6 +46,8 @@ import type { FakeSetup } from '#src/setup.ts';
 import { cancelAction } from '#src/actioncancel.ts';
 import { accountActions } from '#src/accountaction.ts';
 import { FakeGithub } from '#src/github.ts';
+import { holdPlaced } from '#src/heldon.ts';
+import { unsharedOf } from '#src/unshared.ts';
 
 /** What the areas need of the daemon that hosts them. */
 export interface ModuleHost extends Pick<CoreHost, 'conns' | 'people'> {
@@ -119,7 +121,25 @@ function shareSetting({ d, c, method, p, ok }: Call): { value: unknown } | null 
     c.caller.kind === 'agent' ? OWNER : c.caller.key,
   );
   d.emit('nodes', 'nodes.changed');
+  tellHeld(d);
   return { value: ok(said) };
+}
+
+/** Each agent whose held_on moved with a Share or a take-back is told again. */
+function tellHeld(d: ModuleHost): void {
+  for (const s of holdPlaced(d))
+    d.emit('agents', 'agent.changed', { agent: s.fx.name, data: view(s, d.tasks) as unknown as Record<string, unknown> });
+}
+
+/** node.sessions.stop: sessions a machine no longer shares with their person are taken back, by that person or the owner. */
+function stopSessions({ d, c, method, p }: Call): { value: unknown } | null {
+  if (method !== 'node.sessions.stop') return null;
+  const value = unsharedOf(d).stop(c, p);
+  if (value.taken.length) {
+    d.emit('nodes', 'nodes.changed');
+    tellHeld(d);
+  }
+  return { value };
 }
 
 /** settings.list and setting.set of a person's own account_split, by that person only; each of their accounts' rows is told again. */
@@ -238,6 +258,7 @@ const AREAS: Area[] = [
   },
   nodeSetting,
   shareSetting,
+  stopSessions,
   rowSetting,
   fieldOrConfig,
   moveModel,

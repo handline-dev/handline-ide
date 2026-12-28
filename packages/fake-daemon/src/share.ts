@@ -23,6 +23,13 @@ export class FakeShare {
 
   private defaultOf = (): Share => 'off';
 
+  /** Whether node's Share lets person's work run there: its own person always, everyone for team, the named people for people (go: Share.Allows). */
+  allows(node: string, person: string): boolean {
+    if (person === this.personOf(node)) return true;
+    const mode = this.shares.get(node)?.value ?? this.defaultOf();
+    return mode === 'team' || (mode === 'people' && (this.withs.get(node)?.value ?? []).includes(person));
+  }
+
   /** settings.list's share or share_with row at node: its own value, else its person's default, and who set it. */
   row(r: Item, node: string): Item {
     if (r.key === 'share_with') {
