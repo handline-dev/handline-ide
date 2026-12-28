@@ -196,3 +196,25 @@ func TestATaskKeptOnAMachineSetToOffIsPlacedAgain(t *testing.T) {
 		t.Fatalf("no other machine can take it: %+v", why)
 	}
 }
+
+// A task kept on a machine whose Share no longer allows the person its agent runs for waits there with a device hold that says so (and
+// so offers Move); the machine's own person and a person it names still start.
+func TestAKeptTaskWaitsOnAMachineThatStoppedSharingWithItsPerson(t *testing.T) {
+	p, hear := sharing(t)
+	hear(true)
+	storetest.Exec(t, p.DB, "INSERT INTO people(id, role, display_name, created_at) VALUES(1, 'owner', 'Ann', 1)")
+	if node, why := p.Where("bob"); node != "r1" || !why.None() {
+		t.Fatalf("shared with the team: %q %+v", node, why)
+	}
+	p.Reg.ShareOf = func(string) (nodes.Share, error) { return nodes.Share{Mode: config.SharePeople, Person: "p2"}, nil }
+	node, why := p.Where("bob")
+	if node != "" || why.Kind != hold.DeviceUnfit || why.Device != "r1" || why.Cause != "MacBook Air is not shared with Ann" {
+		t.Fatalf("not shared: %q %+v", node, why)
+	}
+	p.Reg.ShareOf = func(string) (nodes.Share, error) {
+		return nodes.Share{Mode: config.SharePeople, With: []string{"p1"}, Person: "p2"}, nil
+	}
+	if node, why := p.Where("bob"); node != "r1" || !why.None() {
+		t.Fatalf("named: %q %+v", node, why)
+	}
+}

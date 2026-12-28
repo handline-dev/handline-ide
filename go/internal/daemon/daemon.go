@@ -714,6 +714,7 @@ func (d *Daemon) readsEnv() reads.Env {
 		renv.Node = d.nodeFacts
 		renv.NodeLoggedIn = d.nodes.LoggedIn
 		renv.NodeNewest = d.newestVersion
+		renv.NodeUnshared = d.unsharedOn
 	}
 	if d.nodes != nil && d.nodes.Copy != nil {
 		renv.NodeCopy = d.nodes.CopyOf
@@ -769,6 +770,7 @@ func (d *Daemon) newServer(transport string) *rpc.Server {
 		d.presence.Register(s)
 	}
 	s.Register("node.handover", rpc.Method{Waits: true, Handler: d.handover}) // a runner's link, or another master's ask: refused elsewhere
+	s.Register("node.sessions.stop", rpc.Method{Handler: d.stopSessions})
 	chatsEnv := d.chatsEnv()
 	for _, name := range chats.Methods {
 		s.Register(name, rpc.Method{Handler: chatsEnv.Handler(name), Read: true})

@@ -717,6 +717,47 @@
        }
       ],
       "description": "The heavy runs of the main computer's this machine took over the last 7 days (hl use heavy, lease.run) and their minutes; null on the main computer's row and for a machine that took none."
+     },
+     "unshared_sessions": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "agent": {
+         "type": "string",
+         "x-ref": "agent",
+         "description": "The key of the agent whose session it is."
+        },
+        "person": {
+         "type": "string",
+         "x-ref": "person",
+         "description": "The key of the person it runs for (its owner)."
+        },
+        "task": {
+         "oneOf": [
+          {
+           "type": "integer"
+          },
+          {
+           "type": "null"
+          }
+         ],
+         "description": "The task it works on, null for none."
+        },
+        "since": {
+         "$ref": "#/components/schemas/Timestamp",
+         "description": "When its session opened."
+        }
+       },
+       "required": [
+        "agent",
+        "person",
+        "task",
+        "since"
+       ],
+       "additionalProperties": false
+      },
+      "description": "Sessions running on this machine whose person it no longer shares with (its Share, read as the launch check reads it). Narrowing the Share stops none of them; node.sessions.stop takes them back. Always empty for the master's own machine."
      }
     },
     "required": [
@@ -2450,6 +2491,75 @@
    },
    "x-since": 1,
    "description": "Every machine of the cluster, On or Off (the on setting), the master's own first."
+  },
+  {
+   "name": "node.sessions.stop",
+   "summary": "Take back sessions a machine no longer shares with their person.",
+   "paramStructure": "by-name",
+   "params": [
+    {
+     "name": "node",
+     "required": true,
+     "schema": {
+      "type": "string",
+      "x-ref": "node"
+     }
+    },
+    {
+     "name": "agents",
+     "required": true,
+     "schema": {
+      "type": "array",
+      "items": {
+       "type": "string",
+       "x-ref": "agent"
+      }
+     }
+    },
+    {
+     "name": "request_id",
+     "required": true,
+     "schema": {
+      "$ref": "#/components/schemas/RequestId"
+     }
+    }
+   ],
+   "result": {
+    "name": "result",
+    "schema": {
+     "type": "object",
+     "properties": {
+      "taken": {
+       "type": "array",
+       "items": {
+        "type": "string",
+        "x-ref": "agent"
+       },
+       "description": "The agents whose session was taken back now; one already ended is not listed."
+      }
+     },
+     "required": [
+      "taken"
+     ]
+    }
+   },
+   "x-role": "member",
+   "x-write": true,
+   "x-asks": "Take sessions back from {node}",
+   "x-app-write": {
+    "kind": "decided",
+    "label": "take back"
+   },
+   "x-since": 1,
+   "errors": [
+    {
+     "$ref": "#/components/errors/refused"
+    }
+   ],
+   "x-gates": [
+    "person"
+   ],
+   "description": "Only the person whose machine it is, or the owner, calls it. Each agent in agents whose session on node runs for a person the machine's Share no longer allows is taken back: its terminal is let go, writes it forwarded from the machine are refused from then on, and its task is given a comment saying its work continues when a person moves it; the task then waits with the not-shared hold and Move, and nothing moves it by itself. An agent with no session on node counts as taken. An agent whose session runs for a person the machine still shares with is refused (still_shared). Narrowing the Share stops nothing: the app calls this when it chooses to."
   },
   {
    "name": "node.forward",

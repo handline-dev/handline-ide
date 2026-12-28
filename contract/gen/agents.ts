@@ -201,6 +201,8 @@ export type AgentView = {
     machine: string;
     /** Epoch seconds since that machine is silent (offline, or no link to it): its last heartbeat, or the master's start when it has heard none since. null while it is online and linked. */
     silent_since: number | null;
+    /** The machine's Share no longer allows the person this session runs for (node.status unshared_sessions has it): the session goes on until node.sessions.stop. Absent from a daemon that does not send it. */
+    unshared?: boolean;
   } | null;
   /** What the running session was launched with, beside model and effort, which are the configured ones. Null when the agent has no open session or none recorded. Absent from a daemon that does not send it. */
   running?: {

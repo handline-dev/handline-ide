@@ -27,6 +27,7 @@ A method marked write takes a required `request_id`. Framing, roles, errors and 
 | `device.push_token` | member | yes | `platform`, `token`, `sandbox?`, `seal_pub?`, `request_id` | `Accepted` | `refused`, `not_found` | device | not from the app |
 | `device.notices` | member | yes | `level?`, `kinds?`, `every?`, `quiet_days?`, `quiet_hours?`, `tz?`, `replies?`, `request_id` | `{accepted, held}` | `bad_request`, `refused`, `not_found` | device, update | authored: save |
 | `node.status` | agent |  | none | `{master, nodes, cluster, newest}` |  |  | `nodes`, fed by nodes |
+| `node.sessions.stop` | member | yes | `node`, `agents`, `request_id` | `{taken}` | `refused` | person | decided: take back |
 | `node.forward` | member |  | `agent`, `method`, `params?`, `client?`, `cwd?` | `object` | `refused` | node, not_on_node, method | not cached |
 | `node.turn` | member |  | `agent`, `view` | `object` | `refused`, `bad_request` | node, not_on_node | not cached |
 | `node.macos_ask` | member |  | `row` | `object` | `refused`, `bad_request` | node, not_on_node | not cached |
@@ -130,6 +131,10 @@ A paired phone sets its own notices: level, batching, quiet days and hours. Call
 ### `node.status`
 
 The machines of this master, its own first: each one's switch, link, version, load, agents and what stops work there. Read only. Every machine of the cluster, On or Off (the on setting), the master's own first.
+
+### `node.sessions.stop`
+
+Take back sessions a machine no longer shares with their person. Only the person whose machine it is, or the owner, calls it. Each agent in agents whose session on node runs for a person the machine's Share no longer allows is taken back: its terminal is let go, writes it forwarded from the machine are refused from then on, and its task is given a comment saying its work continues when a person moves it; the task then waits with the not-shared hold and Move, and nothing moves it by itself. An agent with no session on node counts as taken. An agent whose session runs for a person the machine still shares with is refused (still_shared). Narrowing the Share stops nothing: the app calls this when it chooses to.
 
 ### `node.forward`
 

@@ -35,9 +35,9 @@ func TestNodeStatusListsThisMachineFirstAsMasterSelfAndOnlineThenEveryMachineOnO
 	}
 	b, _ := json.Marshal(v)
 	none := func(dev string) string {
-		return `"device":"` + dev + `","cpu_limit_pct":null,"cpu_hour_pct":null,"mem_pct":null,"battery":null,"version":null,"cpu_pct":null,"cores":null,"ram_total":null,"agents":null,"update_to":null,"updating":null,"app":null,"lent_week":null`
+		return `"device":"` + dev + `","cpu_limit_pct":null,"cpu_hour_pct":null,"mem_pct":null,"battery":null,"version":null,"cpu_pct":null,"cores":null,"ram_total":null,"agents":null,"update_to":null,"updating":null,"app":null,"lent_week":null,"unshared_sessions":[]`
 	}
-	self := `"device":"dev_m","cpu_limit_pct":null,"cpu_hour_pct":null,"mem_pct":null,"battery":null,"version":null,"cpu_pct":null,"cores":null,"ram_total":null,"agents":null,"update_to":null,"updating":null,"app":null,"lent_week":null`
+	self := `"device":"dev_m","cpu_limit_pct":null,"cpu_hour_pct":null,"mem_pct":null,"battery":null,"version":null,"cpu_pct":null,"cores":null,"ram_total":null,"agents":null,"update_to":null,"updating":null,"app":null,"lent_week":null,"unshared_sessions":[]`
 	want := `{"cluster":{"machines":4,"name":""},"newest":"","master":{"id":"` + id + `","number":1},"nodes":[` +
 		`{"id":"` + id + `","person":"p1","name":"mac","joined_at":"1970-01-01T00:01:40Z","last_seen":"1970-01-01T00:01:40Z","master_number":1,"master":true,"self":true,"online":true,"on":true,"blockers":[],"workspaces":2,"door":null,` + self + `},` +
 		`{"id":"aaaa","person":"p1","name":"box","joined_at":"1970-01-01T00:00:50Z","last_seen":null,"master_number":1,"master":false,"self":false,"online":false,"on":false,"blockers":[],"workspaces":0,"door":null,` + none("dev_a") + `},` +
@@ -170,6 +170,31 @@ func TestNodeStatusCountsTheHeavyRunsEachMachineTookThisWeek(t *testing.T) {
 	for _, n := range got.Nodes {
 		if w, ok := want[n.ID]; ok && string(n.Lent) != w {
 			t.Errorf("%s: %s, want %s", n.ID, n.Lent, w)
+		}
+	}
+}
+
+// node.status lists, on a machine, the sessions its Share no longer allows, and none on the master's own row.
+func TestNodeStatusListsTheUnsharedSessionsOfAMachine(t *testing.T) {
+	t.Parallel()
+	e := testEnv(t)
+	run(t, e, "INSERT INTO devices(id, person, name, token_hash, created) VALUES('dev_a', 'p1', 'box', 'ha', 1)")
+	run(t, e, "INSERT INTO nodes(id, person, joined_at, working, device) VALUES('aaaa', 1, 50, 0, 'dev_a')")
+	if _, err := db.NodeID(e.Home, e.DB); err != nil {
+		t.Fatal(err)
+	}
+	e.NodeUnshared = func(node string) []any {
+		return []any{map[string]any{"agent": "a1", "person": "p2", "task": int64(3), "since": int64(5)}}
+	}
+	v, err := e.nodeStatus(nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, n := range v.(map[string]any)["nodes"].([]any) {
+		row := n.(map[string]any)
+		got := row["unshared_sessions"].([]any)
+		if self := row["self"].(bool); self != (len(got) == 0) {
+			t.Fatalf("%v: %v", row["id"], got)
 		}
 	}
 }

@@ -19,6 +19,7 @@ import (
 	"github.com/handline/handline/go/internal/accountsrv"
 	"github.com/handline/handline/go/internal/runner"
 	"github.com/handline/handline/go/kit/actor"
+	"github.com/handline/handline/go/kit/addr"
 	"github.com/handline/handline/go/kit/hold"
 	"github.com/handline/handline/go/kit/owners"
 	"github.com/handline/handline/go/kit/paths"
@@ -913,7 +914,7 @@ type Reclaimed struct {
 // lifecycle starts its agent again by the usual placement; it is not resumed (its conversation is on that machine), and the task it was
 // on is given a comment saying so.
 func (r *Registry) Reclaim(node, why string) ([]Reclaimed, error) {
-	return r.reclaim(node, why, nil, nil)
+	return r.reclaim(node, why, nil, nil, reclaimComment)
 }
 
 // ReclaimOf takes back node's sessions of agents (their keys) as Reclaim does, why it was: a workspace moved off node while it was
@@ -922,11 +923,62 @@ func (r *Registry) ReclaimOf(node, why string, agents []string, pushed func(task
 	if len(agents) == 0 {
 		return nil, nil
 	}
-	return r.reclaim(node, why, agents, pushed)
+	return r.reclaim(node, why, agents, pushed, reclaimComment)
+}
+
+// StopUnshared takes back node's sessions of agents (their keys) once the machine no longer shares with their person: their tasks
+// are told that the work goes on when a person moves it, since nothing starts it again by itself. An agent with no session there, a
+// session already ended, counts as taken. A session whose person the machine still allows is refused: it is not this call's to take.
+func (r *Registry) StopUnshared(node string, agents []string) ([]Reclaimed, error) {
+	unshared, err := r.UnsharedOn(node)
+	if err != nil {
+		return nil, err
+	}
+	// Every agent is judged before any is taken, so a refusal leaves all of them as they were.
+	rows := make([]*Unshared, len(agents))
+	for i, key := range agents {
+		for j := range unshared {
+			if unshared[j].Agent == key {
+				rows[i] = &unshared[j]
+			}
+		}
+		if rows[i] == nil {
+			if on, err := r.sessionKeyOn(node, key); err != nil {
+				return nil, err
+			} else if on {
+				return nil, rpc.Refused(r.nodeName(node)+" still shares with the person "+addr.Ref(key)+" runs for", "still_shared", "")
+			}
+		}
+	}
+	var out []Reclaimed
+	for i, key := range agents {
+		row := rows[i]
+		if row == nil {
+			continue
+		}
+		release, err := r.Fence(row.session)
+		if err != nil {
+			return out, err
+		}
+		got, err := r.reclaim(node, "it is no longer shared with the person it runs for", []string{key}, nil, unsharedComment)
+		release()
+		out = append(out, got...)
+		if err != nil {
+			return out, err
+		}
+	}
+	return out, nil
+}
+
+// unsharedComment is the comment of a task whose session was taken back from a machine that stopped sharing: no machine starts it again
+// by itself.
+func unsharedComment(machine, why, _, _ string) string {
+	return fmt.Sprintf("Taken back from %s (%s); its work continues when a person moves it.", machine, why)
 }
 
 // reclaim takes back node's sessions of only (keys), all of them for nil.
-func (r *Registry) reclaim(node, why string, only []string, pushed func(task int64) string) ([]Reclaimed, error) {
+// say words the comment each task is given, from the machine, why, where it starts again and what the remote holds.
+func (r *Registry) reclaim(node, why string, only []string, pushed func(task int64) string, say func(machine, why, on, pushed string) string) ([]Reclaimed, error) {
 	var out []Reclaimed
 	agents, err := r.agentsOn(node)
 	if err != nil {
@@ -949,8 +1001,8 @@ func (r *Registry) reclaim(node, why string, only []string, pushed func(task int
 			at = pushed(task)
 		}
 		machine, on := r.nodeName(node), r.startsOn(key, node)
-		rec := Reclaimed{Agent: key, Node: node, Task: task, Comment: reclaimComment(machine, why, on, at)}
-		if err := r.takeBack(a, node, &rec, reclaimComment(machine, why, on, "")); err != nil {
+		rec := Reclaimed{Agent: key, Node: node, Task: task, Comment: say(machine, why, on, at)}
+		if err := r.takeBack(a, node, &rec, say(machine, why, on, "")); err != nil {
 			return out, fmt.Errorf("reclaim %s from %s: %w", a, node, err)
 		}
 		r.forget(a)

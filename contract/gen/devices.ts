@@ -177,6 +177,17 @@ export type Node = {
     /** Their wall minutes, to a tenth. */
     minutes: number;
   } | null;
+  /** Sessions running on this machine whose person it no longer shares with (its Share, read as the launch check reads it). Narrowing the Share stops none of them; node.sessions.stop takes them back. Always empty for the master's own machine. */
+  unshared_sessions?: {
+    /** The key of the agent whose session it is. */
+    agent: AgentRef;
+    /** The key of the person it runs for (its owner). */
+    person: PersonRef;
+    /** The task it works on, null for none. */
+    task: number | null;
+    /** When its session opened. */
+    since: Timestamp;
+  }[];
 };
 
 /** A Mac app's update in progress: preparing (asked, not yet downloading), downloading or installing; fraction is how far that phase is, 0 to 1, when known. */
@@ -440,6 +451,14 @@ export interface DevicesMethods {
     /** The newest Handline release in the cluster when newer than the master's build, '' otherwise: the one the master's Mac app's channel has (app.state) and the one each lent Mac online runs. The master's own Update installs it, and the master's app installs it by itself once no window is open there. */
     newest: string;
   } };
+  "node.sessions.stop": { params: {
+  node: NodeRef;
+  agents: AgentRef[];
+  request_id: RequestId;
+}; result: {
+    /** The agents whose session was taken back now; one already ended is not listed. */
+    taken: AgentRef[];
+  } };
   "node.forward": { params: {
   /** The agent whose session made the call, as the runner proved it. */
   agent: string;
@@ -655,6 +674,7 @@ export const DEVICES_METHODS: { [K in keyof DevicesMethods]: { role: Role; calle
   "device.push_token": { role: "member", callers: null, write: true, since: 1 },
   "device.notices": { role: "member", callers: null, write: true, since: 1 },
   "node.status": { role: "agent", callers: null, write: false, since: 1 },
+  "node.sessions.stop": { role: "member", callers: null, write: true, since: 1 },
   "node.forward": { role: "member", callers: null, write: false, since: 1 },
   "node.turn": { role: "member", callers: null, write: false, since: 1 },
   "node.macos_ask": { role: "member", callers: null, write: false, since: 1 },
@@ -697,7 +717,7 @@ export const DEVICES_APP_CACHE: { [K in "device.ask_wait" | "device.asks" | "dev
 };
 
 /** x-app-write of each write (x-app in core.json). */
-export const DEVICES_APP_WRITES: { [K in "device.ask" | "device.ask_reveal" | "device.ask_decide" | "device.pair" | "device.redeem" | "device.redeem_failed" | "signin.start" | "signin.cancel" | "signin.out" | "device.relay" | "device.revoke" | "device.update" | "device.make_master" | "device.rename" | "device.push_token" | "device.notices" | "data.keep_copy"]: { kind: WriteKind; label: string } | false } = {
+export const DEVICES_APP_WRITES: { [K in "device.ask" | "device.ask_reveal" | "device.ask_decide" | "device.pair" | "device.redeem" | "device.redeem_failed" | "signin.start" | "signin.cancel" | "signin.out" | "device.relay" | "device.revoke" | "device.update" | "device.make_master" | "device.rename" | "device.push_token" | "device.notices" | "node.sessions.stop" | "data.keep_copy"]: { kind: WriteKind; label: string } | false } = {
   "device.ask": false,
   "device.ask_reveal": false,
   "device.ask_decide": {"kind": "decided", "label": "answer device approval"},
@@ -714,5 +734,6 @@ export const DEVICES_APP_WRITES: { [K in "device.ask" | "device.ask_reveal" | "d
   "device.rename": {"kind": "authored", "label": "rename"},
   "device.push_token": false,
   "device.notices": {"kind": "authored", "label": "save"},
+  "node.sessions.stop": {"kind": "decided", "label": "take back"},
   "data.keep_copy": {"kind": "decided", "label": "keep a copy"},
 };

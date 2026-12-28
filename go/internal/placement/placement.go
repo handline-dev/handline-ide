@@ -252,6 +252,9 @@ func (p *Placer) lacks(n need) hold.Reason {
 	if n.wsID != 0 && !p.hasCopy(n, node) {
 		return hold.Reason{Kind: hold.DeviceUnfit, Device: node, Cause: p.copyWait(n, node)}
 	}
+	if why := p.unshared(node, n); !why.None() {
+		return why
+	}
 	if why := p.unfit(node, n); !why.None() {
 		return why
 	}

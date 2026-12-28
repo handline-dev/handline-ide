@@ -79,6 +79,9 @@ type Env struct {
 	NodeLoggedIn func() map[string][]string
 	// NodeBlockers is what stops each of the team's agents on a machine (placement.Placer.Blockers); nil shows none.
 	NodeBlockers func(node string, team []string) any
+	// NodeUnshared is a machine's sessions its Share no longer allows, each as Node.unshared_sessions says (nodes.Registry.UnsharedOn); nil
+	// shows none.
+	NodeUnshared func(node string) []any
 	// MachineBusy is why this machine holds new starts at its CPU limit now (placement.Placer.Busy), "" when it does not; nil holds none.
 	MachineBusy func() string
 	// Tools is the tools (vendors) agent may move to, each with an account it may run on (lifecycle.Launcher.UsableTools); nil offers
