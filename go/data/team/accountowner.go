@@ -13,6 +13,12 @@ func OthersAccounts(q db.Q, agent string) (map[string]bool, error) {
 	if !ok || k != actor.Agent {
 		return nil, nil
 	}
+	if person, err := RunAs(q, agent); err != nil {
+		return nil, err
+	} else if person != "" { // another person took its task over: that person's accounts are the ones it runs on
+		return accountNames(q, `SELECT name FROM accounts WHERE owner != ?1
+		OR EXISTS(SELECT 1 FROM people p WHERE 'p' || p.id = ?1 AND p.removed_at IS NOT NULL)`, person)
+	}
 	return accountNames(q, `SELECT name FROM accounts WHERE owner != (SELECT owner FROM agents WHERE id = ?1)
 		OR EXISTS(SELECT 1 FROM agents a JOIN people p ON 'p' || p.id = a.owner WHERE a.id = ?1 AND p.removed_at IS NOT NULL)`, id)
 }

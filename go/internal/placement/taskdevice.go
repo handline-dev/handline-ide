@@ -36,8 +36,10 @@ func (p *Placer) taskOf(agent string) (taskAt, error) {
 	out := taskAt{id: t.Task, device: t.Device}
 	out.again = p.movedOff(t.Device)
 	if t.Device == "" || out.again {
-		if out.assigner, err = addr.OwnerOf(p.DB, t.OpenedBy); err != nil {
-			return taskAt{}, err
+		if out.assigner = t.RunAs; out.assigner == "" { // whoever took it over is the person it is placed for
+			if out.assigner, err = addr.OwnerOf(p.DB, t.OpenedBy); err != nil {
+				return taskAt{}, err
+			}
 		}
 	}
 	return out, nil

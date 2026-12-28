@@ -41,11 +41,15 @@ func (l *Launcher) githubSeat(agent, node string) (github.Seat, error) {
 	return github.SeatAs(l.Home, person, w, ok, author), nil
 }
 
-// ownerOf is the person agent works for: a person's seat's is that person, a temp's its agent's owner; "" for no agent.
+// ownerOf is the person agent works for: a person's seat's is that person, a temp's its agent's owner; "" for no agent. A task another
+// person took over names them (team.RunAs), and the session runs as them: their accounts, folders and GitHub seat.
 func (l *Launcher) ownerOf(agent string) (string, error) {
 	key, err := paths.AgentKeyIn(l.Q, agent)
 	if err != nil || key == "" {
 		return "", err
+	}
+	if person, err := team.RunAs(l.Q, key); err != nil || person != "" {
+		return person, err
 	}
 	return addr.OwnerOf(l.Q, key)
 }

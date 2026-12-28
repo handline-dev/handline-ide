@@ -6,6 +6,7 @@ import (
 
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/states"
+	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/kit/actor"
 	"github.com/handline/handline/go/kit/sqltext"
 )
@@ -23,14 +24,34 @@ const cacheLive = false
 // an edge: due on every tick until a handoff or a new session comes after the close; the delivery holds the head while it is due
 // (FreshHeld), so the task goes to the new session.
 func FreshDue(q db.Q, agent string, row *db.AgentState, largeContext func() bool) bool {
-	return row != nil && !closedAt(row) && freshOwed(q, agent, cacheLive, largeContext)
+	return row != nil && !closedAt(row) && (freshOwed(q, agent, cacheLive, largeContext) || personOwed(q, agent))
 }
 
 // FreshOwed is FreshDue for a closed agent's wake: the wake starts the new session rather than resume the one that closed the task.
 // cacheGone is whether the closed session's prompt cache has run out (the wake's own reading).
 func FreshOwed(q db.Q, agent string, cacheGone bool, largeContext func() bool) (owed bool, err error) {
-	err = guard(func() { owed = freshOwed(q, agent, cacheGone, largeContext) })
+	err = guard(func() { owed = freshOwed(q, agent, cacheGone, largeContext) || personOwed(q, agent) })
 	return owed, err
+}
+
+// personOwed is whether the task at the head of agent's queue runs as another person than the one its session's account is held by: an
+// account cannot change inside a session, so the task starts a new one. A level read, like freshOwed: it holds while the session is
+// that other person's, so a task another person took over starts apart from the one before it, and the next task, which runs as its
+// owner again, apart from that.
+func personOwed(q db.Q, agent string) bool {
+	if inProgress(q, agent) {
+		return false
+	}
+	head := must(db.EffectiveTaskHead(q, agent))
+	if head == nil {
+		return false
+	}
+	for _, next := range must(db.TasksForRequest(q, head.ID)) {
+		if next.Acting == agent && must(team.SessionIsOtherPerson(q, agent, next.ID)) {
+			return true
+		}
+	}
+	return false
 }
 
 func freshOwed(q db.Q, agent string, cacheGone bool, largeContext func() bool) bool {

@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/internal/homefiles"
 	"github.com/handline/handline/go/kit/addr"
 	"github.com/handline/handline/go/kit/paths"
@@ -84,6 +85,9 @@ func (r *Registry) personOf(agent string) (string, error) {
 	key := paths.AgentKey(r.Home, agent)
 	if key == "" {
 		return "", nil
+	}
+	if person, err := team.RunAs(r.DB, key); err != nil || person != "" { // a task another person took over runs as them
+		return person, err
 	}
 	return addr.OwnerOf(r.DB, key)
 }

@@ -13,13 +13,14 @@ import (
 type TaskPlace struct {
 	Task             int64
 	Device, OpenedBy string
+	RunAs            string // the person who took it over, "" for none
 }
 
 // TaskPlaceOf is the open task agent (its key) holds now.
 func TaskPlaceOf(q db.Q, agent string) (TaskPlace, error) {
 	var t TaskPlace
-	err := q.QueryRow("SELECT t.id, COALESCE(t.device, ''), t.opened_by FROM agent_state s JOIN tasks t ON t.id = s.current_task "+
-		"WHERE s.agent = ? AND t.done_evidence IS NULL AND t.discarded_by IS NULL", agent).Scan(&t.Task, &t.Device, &t.OpenedBy)
+	err := q.QueryRow("SELECT t.id, COALESCE(t.device, ''), t.opened_by, COALESCE(t.run_as, '') FROM agent_state s JOIN tasks t ON t.id = s.current_task "+
+		"WHERE s.agent = ? AND t.done_evidence IS NULL AND t.discarded_by IS NULL", agent).Scan(&t.Task, &t.Device, &t.OpenedBy, &t.RunAs)
 	if errors.Is(err, sql.ErrNoRows) {
 		return TaskPlace{}, nil
 	}

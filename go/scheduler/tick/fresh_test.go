@@ -701,3 +701,29 @@ func TestHumanChatReleasesATaskHeldBehindWorkInALongSession(t *testing.T) {
 		t.Fatalf("the tick still handed off after the chat: %v", world.calls)
 	}
 }
+
+// A task another person took over runs on their account, which a session cannot change to: it starts a new session even when it would
+// otherwise go on in the one that closed the task before it.
+func TestATaskRunAsAnotherPersonStartsFreshThoughRelated(t *testing.T) {
+	for _, runAs := range []string{"", "p2"} {
+		tk, _ := freshWorld(t)
+		if _, err := tk.Q.Exec("INSERT INTO accounts(name, owner, created_at) VALUES('ours', 'p1', 0)"); err != nil {
+			t.Fatal(err)
+		}
+		if err := db.SetAccount(tk.Q, "a", "ours", "recorded"); err != nil {
+			t.Fatal(err)
+		}
+		story := taskOf(t, tk, "lead", 0, 0)
+		taskOf(t, tk, "a", 9_000, story)
+		next := taskOf(t, tk, "a", 0, story)
+		if runAs != "" {
+			if _, err := tk.Q.Exec("UPDATE tasks SET run_as = ? WHERE id = ?", runAs, next); err != nil {
+				t.Fatal(err)
+			}
+		}
+		queued(t, tk, "a", next)
+		if held, err := freshHeld(tk); err != nil || held != (runAs != "") {
+			t.Errorf("run as %q: held %v %v", runAs, held, err)
+		}
+	}
+}

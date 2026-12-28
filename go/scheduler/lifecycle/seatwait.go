@@ -124,7 +124,7 @@ func (l *Launcher) LoginStatus(agent string, destination LoginTarget, held hold.
 		if actor.KindOf(key) != actor.Agent {
 			return "", nil
 		}
-		person, err = addr.OwnerOf(l.Q, key)
+		person, err = l.ownerOf(agent) // whoever took its task over, else its owner
 		if err != nil {
 			return "", nil
 		}
