@@ -155,3 +155,27 @@ func TestAPathsTLSNegotiatesTheHybridKeyExchange(t *testing.T) {
 		t.Fatalf("key exchange %v, want X25519MLKEM768", got)
 	}
 }
+
+// BenchmarkTLSHandshake is what one direct-path handshake costs with the hybrid key exchange (the default) and with X25519 alone.
+func BenchmarkTLSHandshake(b *testing.B) {
+	a, ah, _ := newCert()
+	c, ch, _ := newCert()
+	for name, curves := range map[string][]tls.CurveID{"x25519": {tls.X25519}, "hybrid": nil} {
+		b.Run(name, func(b *testing.B) {
+			for b.Loop() {
+				c1, c2 := net.Pipe()
+				sc, cc := tlsConf(a, ch), tlsConf(c, ah)
+				sc.CurvePreferences, cc.CurvePreferences = curves, curves
+				s, k := tls.Server(c1, sc), tls.Client(c2, cc)
+				done := make(chan error, 1)
+				go func() { done <- s.Handshake() }()
+				if err := k.Handshake(); err != nil {
+					b.Fatal(err)
+				}
+				<-done //nolint:errcheck // only the client side is timed
+				c1.Close()
+				c2.Close()
+			}
+		})
+	}
+}

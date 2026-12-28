@@ -473,3 +473,21 @@ func TestTheHybridKeyIsKeptWithThePushToken(t *testing.T) {
 		t.Fatalf("device %+v", d.Push)
 	}
 }
+
+// BenchmarkSeal is what sealing one notice costs, for a phone with a hybrid key and for one with only its X25519 key.
+func BenchmarkSeal(b *testing.B) {
+	priv, _ := hpke.MLKEM768X25519().GenerateKey()
+	x, _ := ecdh.X25519().GenerateKey(rand.Reader)
+	old := devices.Device{TokenHash: "h", EncPub: b64.EncodeToString(x.PublicKey().Bytes())}
+	hybrid := old
+	hybrid.Push = &devices.Push{SealPub: b64.EncodeToString(priv.PublicKey().Bytes())}
+	for name, d := range map[string]devices.Device{"x25519": old, "hybrid": hybrid} {
+		b.Run(name, func(b *testing.B) {
+			for b.Loop() {
+				if _, err := seal([]byte("a notice"), d); err != nil {
+					b.Fatal(err)
+				}
+			}
+		})
+	}
+}
