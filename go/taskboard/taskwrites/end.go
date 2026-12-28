@@ -1,6 +1,7 @@
 package taskwrites
 
 import (
+	"context"
 	"database/sql"
 	"fmt"
 	"strconv"
@@ -8,6 +9,8 @@ import (
 	"time"
 
 	"github.com/handline/handline/go/kit/addr"
+	"github.com/handline/handline/go/kit/sqltext"
+	"github.com/handline/handline/go/kit/store"
 
 	"github.com/handline/handline/go/agentctl/delivery"
 	"github.com/handline/handline/go/data/db"
@@ -138,14 +141,18 @@ func addSay(tx *sql.Tx, to, body string, notice bool) (int64, error) {
 	if notice {
 		state, landedAt, noticeCol = "landed", now, 1
 	}
-	res, err := tx.Exec("INSERT INTO requests(ts, requester, target, body, kind, chain_depth, "+
-		"state, edge_ok, landed_at, state_at, notice) VALUES(?,?,?,?,'say',0,?,1,?,?,?)",
+	next, err := store.NextRequestID(tx)
+	if err != nil {
+		return 0, err
+	}
+	res, err := tx.ExecContext(context.Background(), string(sqltext.ReplaceAll("INSERT INTO board_requests(id, ts, requester, target, body, kind, chain_depth, "+
+		"state, edge_ok, landed_at, state_at, notice) VALUES(@next,?,?,?,?,'say',0,?,1,?,?,?)", "@next", next)),
 		now, noticeFrom, to, body, state, landedAt, now, noticeCol)
 	if err != nil {
 		return 0, err
 	}
 	rid, _ := res.LastInsertId()
-	_, err = tx.Exec("UPDATE requests SET chain_id = ?, queue_order = ? WHERE id = ?", strconv.FormatInt(rid, 10), rid, rid)
+	_, err = store.ExecRequests(tx, "UPDATE @requests SET chain_id = ?, queue_order = ? WHERE id = ?", strconv.FormatInt(rid, 10), rid, rid)
 	return rid, err
 }
 
@@ -157,7 +164,7 @@ func closeQueuedQuietly(tx *sql.Tx, r linked) (closed bool, err error) {
 		state = "landed"
 	}
 	now := time.Now().Unix()
-	res, err := tx.Exec("UPDATE requests SET state = ?, state_at = ?, queue_order = NULL WHERE id = ? AND state = 'queued'", state, now, r.ID)
+	res, err := store.ExecRequests(tx, "UPDATE @requests SET state = ?, state_at = ?, queue_order = NULL WHERE id = ? AND state = 'queued'", state, now, r.ID)
 	if err != nil {
 		return false, err
 	}

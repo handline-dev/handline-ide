@@ -209,7 +209,7 @@ func TestAHandedOnTaskWaitsForTheFreshSessionButAMessageDoesNot(t *testing.T) {
 	var asked []int64
 	r.FreshHeld = func(_ db.Q, _ string, rid int64) (bool, error) { asked = append(asked, rid); return due, nil }
 	rid := r.task("bob", "alice", "a task handed on")
-	if _, err := r.DB.Exec("UPDATE requests SET send_now = 1 WHERE id = ?", rid); err != nil {
+	if _, err := r.DB.Exec("UPDATE board_requests SET send_now = 1 WHERE id = ?", rid); err != nil {
 		t.Fatal(err)
 	}
 	if got, _ := r.TellNow(r.DB, rid); got == "sent" || r.term.last() != "" || len(asked) != 1 || asked[0] != rid {

@@ -20,7 +20,7 @@ func TestATypedTurnsTerminalTextStaysOutOfTheChat(t *testing.T) {
 	bob := teamtest.Key(t, d.cfg.Home, "bob")
 	d.env().FounderTyped = func(a string) bool { return a == bob }
 	now := time.Now().Unix()
-	if _, err := d.db.Exec("INSERT INTO requests(id, ts, requester, target, body, state, kind, edge_ok, landed_at, typed_at, founder_auth) "+
+	if _, err := d.db.Exec("INSERT INTO board_requests(id, ts, requester, target, body, state, kind, edge_ok, landed_at, typed_at, founder_auth) "+
 		"VALUES(7, ?, ?, ?, 'the code, please', 'landed', 'say', 1, ?, ?, 1)", now, actor.OwnerKey, bob, now, now); err != nil {
 		t.Fatal(err)
 	}

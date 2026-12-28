@@ -117,7 +117,7 @@ func TestTheTellerAfterADraftParksTheHolderAndMovesItOnToItsNextTask(t *testing.
 	_, err := r.exec("UPDATE tasks SET queued_by = NULL WHERE id = ?", first) // the draft's own writes: unapproved, its delivery ended
 	r.must(err)
 	reqs, _ := db.TaskRequests(r.DB, first)
-	_, err = r.exec("UPDATE requests SET state = 'landed', landed_at = 1 WHERE id = ?", reqs[0].ID)
+	_, err = r.exec("UPDATE board_requests SET state = 'landed', landed_at = 1 WHERE id = ?", reqs[0].ID)
 	r.must(err)
 	r.must(db.EndHeld(r.DB, first, r.k(("bob"))))
 	r.must(db.RefreshSent(r.DB, first))

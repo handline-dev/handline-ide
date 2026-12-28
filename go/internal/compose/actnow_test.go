@@ -29,7 +29,7 @@ func launches(d dbpkg.Q, agent string) (n int) {
 // heldTask has alice closed with one thing waiting: a task of bob's for her, which the founder's pause holds (a person's word passes it).
 func heldTask(t *testing.T, d dbpkg.Q, alice, bob string) int64 {
 	t.Helper()
-	if _, err := d.Exec("DELETE FROM requests WHERE target = ?", alice); err != nil {
+	if _, err := d.Exec("DELETE FROM board_requests WHERE target = ?", alice); err != nil {
 		t.Fatal(err)
 	}
 	tid, err := dbpkg.NewTask(d, "the work", alice, bob, 0, dbpkg.DefaultPriority, "", 0, "")

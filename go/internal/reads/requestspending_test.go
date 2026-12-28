@@ -76,7 +76,7 @@ func TestRequestsAreGroupedByTaskAndNeverReadsAQuestionAway(t *testing.T) {
 		"(4, 'owned', 'p1', 'amy', 1, 'amy'), (5, 'a draft', 'bob', 'amy', 1, NULL)")
 	run(t, e, "INSERT INTO task_comments(id, task_id, author, body, created_at) VALUES(1, 1, 'bob', 'q @human?', 10), (2, 1, 'bob', 'more', 11), "+
 		"(3, 2, 'bob', 'fyi', 12), (4, 3, 'bob', 'not for the founder', 13)")
-	run(t, e, "INSERT INTO requests(id, ts, requester, target, body, state, kind, comment_id, edge_ok) VALUES(20, 10, 'bob', 'p1', 'q @human?', 'queued', 'ask', 1, 1)")
+	run(t, e, "INSERT INTO board_requests(id, ts, requester, target, body, state, kind, comment_id, edge_ok) VALUES(20, 10, 'bob', 'p1', 'q @human?', 'queued', 'ask', 1, 1)")
 	run(t, e, "INSERT INTO task_requests(task_id, request_id) VALUES(1, 20)")
 	got := pending(t, e)
 	answer := got["answer"].([]map[string]any)
@@ -104,7 +104,7 @@ func TestRequestsLeaveOutATaskTheFounderQueuedToThemself(t *testing.T) {
 	e := testEnv(t)
 	run(t, e, "INSERT INTO tasks(id, title, owner, opened_by, created_at, queued_by) VALUES(1, 'my story', 'p1', 'p1', 1, 'p1'), "+
 		"(2, 'handed', 'p1', 'bob', 1, 'bob')")
-	run(t, e, "INSERT INTO requests(id, ts, requester, target, body, state, kind, edge_ok) VALUES(20, 10, 'p1', 'p1', 'story', 'queued', 'task', 1), "+
+	run(t, e, "INSERT INTO board_requests(id, ts, requester, target, body, state, kind, edge_ok) VALUES(20, 10, 'p1', 'p1', 'story', 'queued', 'task', 1), "+
 		"(21, 11, 'bob', 'p1', 'T2 handed to you', 'queued', 'task', 1)")
 	run(t, e, "INSERT INTO task_requests(task_id, request_id) VALUES(1, 20), (2, 21)")
 	got := pending(t, e)

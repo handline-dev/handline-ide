@@ -33,7 +33,7 @@ func TestASignedInMasterSendsAPhoneItsNotices(t *testing.T) {
 	for _, q := range []sqltext.SQL{
 		"INSERT INTO workspaces(id, name, folder, created_at) VALUES(70, 'harbor', '/w', 1)",
 		"INSERT INTO agents(id, workspace, name, owner, created_at) VALUES(70, 70, 'bob', '" + actor.OwnerKey + "', 1)",
-		"INSERT INTO requests(ts, requester, target, body, state, edge_ok, kind) VALUES(strftime('%s','now') - 60, 'a70', '" + actor.OwnerKey + "', 'hello', 'queued', 1, 'say')",
+		"INSERT INTO board_requests(ts, requester, target, body, state, edge_ok, kind) VALUES(strftime('%s','now') - 60, 'a70', '" + actor.OwnerKey + "', 'hello', 'queued', 1, 'say')",
 	} {
 		if _, err := d.db.Exec(string(q)); err != nil {
 			t.Fatal(err)

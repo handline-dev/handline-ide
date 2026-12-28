@@ -298,7 +298,7 @@ func TestADiscardStopsTheAgentOnTopAndMovesItOn(t *testing.T) {
 	r.must(db.PushTurn(r.DB, tid, db.Turn{Agent: r.k("alice"), By: actor.OwnerKey, Since: r.clock}))
 	r.beginOnTop(tid)
 	// held, its delivery still queued: the stop is typed to alice, as no delivery will reach her
-	_, err := r.DB.Exec("UPDATE requests SET delivered_at = NULL, state = 'queued' WHERE id IN (SELECT request_id FROM task_requests WHERE task_id = ?)", tid)
+	_, err := r.DB.Exec("UPDATE board_requests SET delivered_at = NULL, state = 'queued' WHERE id IN (SELECT request_id FROM task_requests WHERE task_id = ?)", tid)
 	r.must(err)
 	next := r.newTask("alice", r.k("carol"), "next")
 	r.turnCall(actor.OwnerKey, "task.discard", fmt.Sprintf(`{"task":%d,"reason":"not needed","request_id":"d1"}`, tid))

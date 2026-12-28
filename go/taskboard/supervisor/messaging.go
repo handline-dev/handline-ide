@@ -3,6 +3,7 @@ package supervisor
 import (
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/kit/actor"
+	"github.com/handline/handline/go/kit/store"
 )
 
 // A message told to an agent's session at once (TellNow). Nothing here waits for idle: the session queues a line sent mid-turn and reads it
@@ -108,6 +109,6 @@ func (e *Env) SettleInterruptedSends(q db.Q) (err error) {
 		}
 		e.log("  request %d: an old say, settled", id)
 	}
-	_, err = q.Exec(string("UPDATE requests SET typed_at = delivered_at WHERE state = 'queued' AND NOT " + actor.PersonSQL("target") + " AND " + db.Unreached("")))
+	_, err = store.ExecRequests(q, ("UPDATE @requests SET typed_at = delivered_at WHERE state = 'queued' AND NOT " + actor.PersonSQL("target") + " AND " + db.Unreached("")))
 	return err
 }

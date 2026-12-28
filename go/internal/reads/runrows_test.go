@@ -199,11 +199,11 @@ func TestARunProposalIsItsTasksOneAsk(t *testing.T) {
 		t.Fatalf("waiting: turn %v", v["turn"])
 	}
 	run(t, e, "INSERT INTO task_comments(id, task_id, author, body, created_at) VALUES(7, 1, 'amy', '@human register the iPhone?', 20)")
-	run(t, e, "INSERT INTO requests(id, ref, ts, requester, target, body, state, comment_id, edge_ok) VALUES(70, 'aaaaaaaaaaa7', ?, 'amy', ?, '@human register the iPhone?', 'queued', 7, 1)", now-1, me)
+	run(t, e, "INSERT INTO board_requests(id, ref, ts, requester, target, body, state, comment_id, edge_ok) VALUES(70, 'aaaaaaaaaaa7', ?, 'amy', ?, '@human register the iPhone?', 'queued', 7, 1)", now-1, me)
 	if got, n := items(); got != "[comment:7:T1:question proposal:11:T1:proposal]" || n != 1 {
 		t.Fatalf("two asks: %s, count %d", got, n)
 	}
-	run(t, e, "DELETE FROM requests")
+	run(t, e, "DELETE FROM board_requests")
 	run(t, e, "DELETE FROM task_turns")
 	putProposal(t, e, "0000000b", fmt.Sprintf("id: 0000000b\nkind: run\nagent: bob\nrequested_by: bob\nwhy: w\ncreated: %d\nstate: applied\napplied: %d\ntask: 1\nset.command: '\"xcodebuild\"'\nset.cwd: /tmp\n", now-5, now-4))
 	if _, err := cmdruns.StartWith(e.DB, cmdruns.ProposalBlock(0xb), "%9", "bob", "xcodebuild", now-4, nil); err != nil {

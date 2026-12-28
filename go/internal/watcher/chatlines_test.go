@@ -248,18 +248,18 @@ func (w *lineWrites) sql(q sqltext.SQL, args ...any) { w.t.Helper(); exec(w.t, w
 
 func (w *lineWrites) landed(id int64) {
 	w.t.Helper()
-	w.sql("UPDATE requests SET state = 'landed', delivered_at = ?1, typed_at = ?1, landed_at = ?1, state_at = ?1 WHERE id = ?2", time.Now().Unix(), id)
+	w.sql("UPDATE board_requests SET state = 'landed', delivered_at = ?1, typed_at = ?1, landed_at = ?1, state_at = ?1 WHERE id = ?2", time.Now().Unix(), id)
 }
 
 func (w *lineWrites) withdrawn(id int64) {
 	w.t.Helper()
-	w.sql("UPDATE requests SET state = 'withdrawn', state_at = ? WHERE id = ?", time.Now().Unix(), id)
+	w.sql("UPDATE board_requests SET state = 'withdrawn', state_at = ? WHERE id = ?", time.Now().Unix(), id)
 }
 
 // later puts a request past the cursor, which takes the requests of its own second again.
 func (w *lineWrites) later(id int64) {
 	w.t.Helper()
-	w.sql("UPDATE requests SET state_at = ? WHERE id = ?", w.now-100, id)
+	w.sql("UPDATE board_requests SET state_at = ? WHERE id = ?", w.now-100, id)
 }
 
 // messages are the writes of a person's words and the agent's steps beside them.
@@ -284,11 +284,11 @@ func (w *lineWrites) messages() []lineWrite {
 			w.stepAt(w.ann, w.now+50, call("a1"), result("a1"))
 			w.look()
 			id := w.request(db.NewRequest{Requester: "p1", Target: w.ann, Body: "and you", Kind: "say"})
-			w.sql("UPDATE requests SET ts = ? WHERE id = ?", w.now+50, id)
+			w.sql("UPDATE board_requests SET ts = ? WHERE id = ?", w.now+50, id)
 		}},
 		{"a message put back with its old time", func() {
 			id := w.request(db.NewRequest{Requester: "p1", Target: w.bob, Body: "from the old board", Kind: "say", State: "landed"})
-			w.sql("UPDATE requests SET ts = ?, landed_at = ? WHERE id = ?", w.now-4500, w.now-4500, id)
+			w.sql("UPDATE board_requests SET ts = ?, landed_at = ? WHERE id = ?", w.now-4500, w.now-4500, id)
 		}},
 		{"an answer", func() {
 			w.request(db.NewRequest{Requester: w.bob, Target: "p1", Body: "done", Kind: "say", ParentID: w.word})
@@ -419,7 +419,7 @@ func (w *lineWrites) unstamped() []lineWrite {
 			w.look()
 			w.later(w.brief)
 			w.look()
-			w.sql("UPDATE requests SET body = 'one, reworded' WHERE id = ?", w.brief)
+			w.sql("UPDATE board_requests SET body = 'one, reworded' WHERE id = ?", w.brief)
 			w.event(w.bob, "edit_task", db.KV{K: "task_id", V: 1}, db.KV{K: "body", V: map[string]any{"old": "one", "new": "one, reworded"}})
 		}},
 		{"a merge", func() {
@@ -429,12 +429,12 @@ func (w *lineWrites) unstamped() []lineWrite {
 			w.event(w.bob, "merge_task", db.KV{K: "task_id", V: 1}, db.KV{K: "into", V: 2})
 		}},
 		{"a ! line that waited long in the queue", func() {
-			w.sql("INSERT INTO requests(id, ts, requester, target, body, state, kind, typed_at, typed_session, landed_at, state_at) VALUES(899, ?1, 'p1', ?2, '!y', 'landed', 'say', ?3, ?4, ?5, ?6)",
+			w.sql("INSERT INTO board_requests(id, ts, requester, target, body, state, kind, typed_at, typed_session, landed_at, state_at) VALUES(899, ?1, 'p1', ?2, '!y', 'landed', 'say', ?3, ?4, ?5, ?6)",
 				w.now-3000, w.ann, w.now+20, bashTestSession, w.now+30, time.Now().Unix())
 			w.writeAt(w.now+25, "y", "", "<bash-input>y</bash-input>")
 		}},
 		{"a ! line", func() {
-			w.sql("INSERT INTO requests(id, ts, requester, target, body, state, kind, typed_at, typed_session, landed_at, state_at) VALUES(900, ?1, 'p1', ?2, '!x', 'landed', 'say', ?1, ?3, ?4, ?5)",
+			w.sql("INSERT INTO board_requests(id, ts, requester, target, body, state, kind, typed_at, typed_session, landed_at, state_at) VALUES(900, ?1, 'p1', ?2, '!x', 'landed', 'say', ?1, ?3, ?4, ?5)",
 				w.now+60, w.bob, bashTestSession, w.now+120, time.Now().Unix())
 			w.writeAt(w.now+70, "a", "", "<bash-input>x</bash-input>")
 		}},
@@ -450,7 +450,7 @@ func TestAPageAndTheLinesToldSinceAreThePageReadAgain(t *testing.T) {
 	w.turn(w.bob, "idle")
 	w.turn(w.ann, "idle")
 	w.old = w.request(db.NewRequest{Requester: "p1", Target: w.bob, Body: "before anyone looked", Kind: "say"})
-	w.sql("UPDATE requests SET ts = ?1, state = 'landed', landed_at = ?1, state_at = ?1 WHERE id = ?2", w.now-5000, w.old)
+	w.sql("UPDATE board_requests SET ts = ?1, state = 'landed', landed_at = ?1, state_at = ?1 WHERE id = ?2", w.now-5000, w.old)
 	w.stepAt(w.bob, w.now-4000, call("old"), result("old"))
 	w.open[w.bob], w.open[w.ann] = w.page(w.bob), w.page(w.ann)
 	w.look()
@@ -497,7 +497,7 @@ func (w *lineWrites) restart() {
 	w.sql("INSERT INTO p_7031.session_starts(id, agent, ts, cause, resumed, text, prompt) VALUES(2, ?, ?, 'startup', 0, '', '')", w.ann, w.now-300)
 	notice := w.request(db.NewRequest{Requester: w.ann, Target: w.bob, Body: "fyi too", Kind: "say", Notice: true})
 	w.look()
-	w.sql("UPDATE requests SET ts = ?1, state_at = ?1, landed_at = ?1 WHERE id = ?2", w.now-4*24*3600, notice)
+	w.sql("UPDATE board_requests SET ts = ?1, state_at = ?1, landed_at = ?1 WHERE id = ?2", w.now-4*24*3600, notice)
 	w.look()
 	waits := w.request(db.NewRequest{Requester: "p1", Target: w.ann, Body: "last", Kind: "say"})
 	w.look()

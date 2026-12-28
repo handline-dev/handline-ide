@@ -39,13 +39,13 @@ func TestRequestReadIsTheRequestAsHlReadPrintsIt(t *testing.T) {
 	t.Parallel()
 	e := testEnv(t)
 	long := "which of the two branches should land first, the one with the fix or the other"
-	run(t, e, "INSERT INTO requests(id, ref, ts, requester, target, body, state, kind, edge_ok) VALUES(1, 'aaaaaaaaaaa1', 10, 'bob', 'amy', ?, 'landed', 'ask', 1)", "\n"+long)
-	run(t, e, "INSERT INTO requests(id, ref, ts, requester, target, body, state, kind, edge_ok) VALUES(2, 'aaaaaaaaaaa2', 20, 'bob', 'amy', ?, 'landed', NULL, 1)", long+"\r\nand why")
-	run(t, e, "INSERT INTO requests(id, ref, ts, requester, target, body, state, kind, edge_ok, parent_id, chain_depth) "+
+	run(t, e, "INSERT INTO board_requests(id, ref, ts, requester, target, body, state, kind, edge_ok) VALUES(1, 'aaaaaaaaaaa1', 10, 'bob', 'amy', ?, 'landed', 'ask', 1)", "\n"+long)
+	run(t, e, "INSERT INTO board_requests(id, ref, ts, requester, target, body, state, kind, edge_ok) VALUES(2, 'aaaaaaaaaaa2', 20, 'bob', 'amy', ?, 'landed', NULL, 1)", long+"\r\nand why")
+	run(t, e, "INSERT INTO board_requests(id, ref, ts, requester, target, body, state, kind, edge_ok, parent_id, chain_depth) "+
 		"VALUES(3, 'aaaaaaaaaaa3', 30, 'amy', 'bob', 'the first', 'landed', 'say', 1, 2, 2)")
 	run(t, e, `INSERT INTO events(ts, agent, kind, payload) VALUES(60, 'bob', 'request_reason', '{"request_id": 3, "reason": "done as asked"}')`)
-	run(t, e, "INSERT INTO requests(id, ts, requester, target, body, state, kind, edge_ok, parent_id) VALUES(4, 40, 'amy', 'bob', 'orphan', 'queued', 'say', 1, 99)")
-	run(t, e, "INSERT INTO requests(id, ts, requester, target, body, state, kind, edge_ok, parent_id) VALUES(5, 50, 'amy', 'bob', 'x', 'queued', 'say', 1, 1)")
+	run(t, e, "INSERT INTO board_requests(id, ts, requester, target, body, state, kind, edge_ok, parent_id) VALUES(4, 40, 'amy', 'bob', 'orphan', 'queued', 'say', 1, 99)")
+	run(t, e, "INSERT INTO board_requests(id, ts, requester, target, body, state, kind, edge_ok, parent_id) VALUES(5, 50, 'amy', 'bob', 'x', 'queued', 'say', 1, 1)")
 	want := map[string]any{
 		"id": int64(3), "ref": "aaaaaaaaaaa3", "name": "msg_aaaaaaaaaaa3", "requester": "amy", "target": "bob", "kind": "say", "state": "landed", "created": "1970-01-01T00:00:30Z", // local-ref-ok: made-up refs
 		"chain_depth": int64(2),
@@ -70,7 +70,7 @@ func TestRequestReadIsTheRequestAsHlReadPrintsIt(t *testing.T) {
 func TestRequestReadAnswersWhyItClosed(t *testing.T) {
 	t.Parallel()
 	e := testEnv(t)
-	run(t, e, "INSERT INTO requests(id, ts, requester, target, body, state, kind, edge_ok) VALUES"+
+	run(t, e, "INSERT INTO board_requests(id, ts, requester, target, body, state, kind, edge_ok) VALUES"+
 		"(1, 1, 'amy', 'bob', 'a', 'landed', 'ask', 1), (3, 3, 'amy', 'bob', 'c', 'withdrawn', 'ask', 1), (4, 4, 'amy', 'bob', 'd', 'landed', 'ask', 1)")
 	run(t, e, `INSERT INTO events(ts, agent, kind, payload) VALUES(5, 'bob', 'request_reason', '{"request_id": 1, "reason": "read - no reply: not needed"}'), `+
 		`(5, 'amy', 'request_reason', '{"request_id": 3, "reason": "taken back"}'), (5, 'bob', 'dismissed', '{"request_id": 4, "by": "p1", "reason": "stale"}')`)
@@ -87,7 +87,7 @@ func TestRequestReadAnswersWhyItClosed(t *testing.T) {
 func TestOnlyTheFounderReadingARequestOpensIt(t *testing.T) {
 	t.Parallel()
 	e := testEnv(t)
-	run(t, e, "INSERT INTO requests(id, ts, requester, target, body, state, kind, edge_ok) VALUES"+
+	run(t, e, "INSERT INTO board_requests(id, ts, requester, target, body, state, kind, edge_ok) VALUES"+
 		"(1, 1, 'bob', 'p1', 'a report', 'queued', 'say', 1), (2, 2, 'p1', 'bob', 'a question', 'landed', 'ask', 1)")
 	isRead := func() bool {
 		report, err := queryOne(e.DB, "SELECT read_at FROM requests WHERE id = 1")
@@ -111,7 +111,7 @@ func TestOnlyTheFounderReadingARequestOpensIt(t *testing.T) {
 
 func TestAWaitThatEndsUnsettledOpensNothing(t *testing.T) {
 	e := testEnv(t)
-	run(t, e, "INSERT INTO requests(id, ts, requester, target, body, state, kind, edge_ok) VALUES(1, 1, 'bob', 'p1', 'which one?', 'queued', 'ask', 1)")
+	run(t, e, "INSERT INTO board_requests(id, ts, requester, target, body, state, kind, edge_ok) VALUES(1, 1, 'bob', 'p1', 'which one?', 'queued', 'ask', 1)")
 	isRead := func() bool {
 		r, err := queryOne(e.DB, "SELECT read_at FROM requests WHERE id = 1")
 		if err != nil {
@@ -126,7 +126,7 @@ func TestAWaitThatEndsUnsettledOpensNothing(t *testing.T) {
 	if read(t, e, asFounder, 1); !isRead() {
 		t.Fatal("read with no wait, the queued request is shown and so opened")
 	}
-	run(t, e, "UPDATE requests SET read_at = NULL, state = 'landed' WHERE id = 1")
+	run(t, e, "UPDATE board_requests SET read_at = NULL, state = 'landed' WHERE id = 1")
 	if _, err := e.requestRead(asFounder, map[string]any{"id": num64(1), "wait_s": num64(1)}); err != nil || !isRead() {
 		t.Fatalf("a wait that ends settled is shown and so opened: %v", err)
 	}
@@ -135,7 +135,7 @@ func TestAWaitThatEndsUnsettledOpensNothing(t *testing.T) {
 func TestRequestReadRefusesWhatTheReaderMayNotSeeAndBadParams(t *testing.T) {
 	t.Parallel()
 	e := testEnv(t)
-	run(t, e, "INSERT INTO requests(id, ts, requester, target, body, state, kind, edge_ok) VALUES(1, 1, 'amy', 'bob', 'unchecked', 'queued', 'ask', 0)")
+	run(t, e, "INSERT INTO board_requests(id, ts, requester, target, body, state, kind, edge_ok) VALUES(1, 1, 'amy', 'bob', 'unchecked', 'queued', 'ask', 0)")
 	var re *rpc.Error
 	if _, err := e.requestRead(asBob, map[string]any{"id": num64(1)}); !errors.As(err, &re) || re.RPCCode != rpc.NotFound {
 		t.Fatalf("its target, before the routing table passed it: %v", err)
@@ -168,7 +168,7 @@ func TestAMessagesImagesReadBackInPartsWithAPathOnlyForAnAgent(t *testing.T) {
 		}
 		ids = append(ids, out.Attachment.ID)
 	}
-	run(t, e, "INSERT INTO requests(id, ts, requester, target, body, state, kind, edge_ok) VALUES(1, 10, 'p1', ?, ?, 'landed', 'say', 1)", bob, "see ![it](attachment:"+ids[0]+") here")
+	run(t, e, "INSERT INTO board_requests(id, ts, requester, target, body, state, kind, edge_ok) VALUES(1, 10, 'p1', ?, ?, 'landed', 'say', 1)", bob, "see ![it](attachment:"+ids[0]+") here")
 	listed, _ := s.Lookup(ids[1])
 	attachments.Record(e.DB, 1, []attachments.Info{listed})
 	messages, _ := chatOf(t, e, bob)
@@ -199,7 +199,7 @@ func TestRequestReadIsForTheEndsTheTaskAndTheFounder(t *testing.T) {
 	e := testEnv(t)
 	teamtest.Seed(t, e.Home, "amy", "amy/kid", "bob", "cat", "dan", "eve")
 	key := func(name string) string { return teamtest.Key(t, e.Home, name) }
-	run(t, e, "INSERT INTO requests(id, ts, requester, target, body, state, kind, edge_ok) VALUES(1, 10, ?, ?, 'private', 'landed', 'ask', 1)", key("amy/kid"), key("bob"))
+	run(t, e, "INSERT INTO board_requests(id, ts, requester, target, body, state, kind, edge_ok) VALUES(1, 10, ?, ?, 'private', 'landed', 'ask', 1)", key("amy/kid"), key("bob"))
 	run(t, e, "INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES(1, 't', ?, ?, 1)", key("dan"), key("eve"))
 	run(t, e, "INSERT INTO task_requests(task_id, request_id) VALUES(1, 1)")
 	agent := func(name string) *rpc.Conn { return asAgent(key(name)) }
@@ -224,8 +224,8 @@ func TestRequestReadIsForTheEndsTheTaskAndTheFounder(t *testing.T) {
 func TestRequestReadKeepsTheParentsWordsFromAStranger(t *testing.T) {
 	t.Parallel()
 	e := testEnv(t)
-	run(t, e, "INSERT INTO requests(id, ts, requester, target, body, state, kind, edge_ok) VALUES(1, 10, 'amy', 'bob', 'private', 'landed', 'ask', 1)")
-	run(t, e, "INSERT INTO requests(id, ts, requester, target, body, state, kind, edge_ok, parent_id) VALUES(2, 20, 'cat', 'amy', 'a reply', 'landed', 'say', 1, 1)")
+	run(t, e, "INSERT INTO board_requests(id, ts, requester, target, body, state, kind, edge_ok) VALUES(1, 10, 'amy', 'bob', 'private', 'landed', 'ask', 1)")
+	run(t, e, "INSERT INTO board_requests(id, ts, requester, target, body, state, kind, edge_ok, parent_id) VALUES(2, 20, 'cat', 'amy', 'a reply', 'landed', 'say', 1, 1)")
 	if got := read(t, e, asCat, 2); got["parent"] != nil {
 		t.Fatalf("cat may not read the parent: %v", got["parent"])
 	}
@@ -234,8 +234,8 @@ func TestRequestReadKeepsTheParentsWordsFromAStranger(t *testing.T) {
 func TestRequestReadLetsTheTargetOfTheFoundersQuoteReadWhatWasQuoted(t *testing.T) {
 	t.Parallel()
 	e := testEnv(t)
-	run(t, e, "INSERT INTO requests(id, ts, requester, target, body, state, kind, edge_ok) VALUES(1, 10, 'amy', 'p1', 'which one?', 'landed', 'ask', 1), (2, 11, 'amy', 'cat', 'between agents', 'landed', 'ask', 1)")
-	run(t, e, "INSERT INTO requests(id, ts, requester, target, body, state, kind, edge_ok, parent_id) VALUES(3, 20, 'p1', 'bob', 'see this', 'landed', 'say', 1, 1), (4, 21, 'cat', 'bob', 'see this', 'landed', 'say', 1, 2)")
+	run(t, e, "INSERT INTO board_requests(id, ts, requester, target, body, state, kind, edge_ok) VALUES(1, 10, 'amy', 'p1', 'which one?', 'landed', 'ask', 1), (2, 11, 'amy', 'cat', 'between agents', 'landed', 'ask', 1)")
+	run(t, e, "INSERT INTO board_requests(id, ts, requester, target, body, state, kind, edge_ok, parent_id) VALUES(3, 20, 'p1', 'bob', 'see this', 'landed', 'say', 1, 1), (4, 21, 'cat', 'bob', 'see this', 'landed', 'say', 1, 2)")
 	if got := read(t, e, asBob, 1); got["body"] != "which one?" {
 		t.Fatalf("the founder quoted it to bob: %v", got)
 	}
@@ -251,7 +251,7 @@ func TestRequestReadTakesARefOrPrefixUnderTheSameRule(t *testing.T) {
 	t.Parallel()
 	e := testEnv(t)
 	teamtest.Seed(t, e.Home, "amy", "bob", "cat")
-	run(t, e, "INSERT INTO requests(id, ref, ts, requester, target, body, state, kind, edge_ok) VALUES(1, 'c0ffee000001', 10, 'amy', 'bob', 'private', 'landed', 'ask', 1)")
+	run(t, e, "INSERT INTO board_requests(id, ref, ts, requester, target, body, state, kind, edge_ok) VALUES(1, 'c0ffee000001', 10, 'amy', 'bob', 'private', 'landed', 'ask', 1)")
 	agent := func(name string) *rpc.Conn {
 		return &rpc.Conn{Caller: rpc.Caller{Role: "agent", Kind: "agent", Key: name, Info: map[string]any{"kind": "agent", "name": name}}}
 	}

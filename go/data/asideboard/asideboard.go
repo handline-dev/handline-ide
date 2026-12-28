@@ -72,7 +72,7 @@ func Open(file string) (*sql.DB, error) {
 }
 
 // brief is a task's brief: the first task request it carries.
-const brief sqltext.SQL = "COALESCE((SELECT r.body FROM task_requests l JOIN requests r ON r.id = l.request_id " +
+const brief sqltext.SQL = "COALESCE((SELECT r.body FROM task_requests l JOIN @requests r ON r.id = l.request_id " +
 	"WHERE l.task_id = t.id AND r.kind = 'task' ORDER BY r.id LIMIT 1), '')"
 
 // Read is up to limit rows of table below id before (0: from the newest), newest first. A request carries its body only when it is a
@@ -91,11 +91,28 @@ func Read(db *sql.DB, table string, before int64, limit int) ([]Row, error) {
 			"0, '' FROM task_comments c WHERE c.id < ? ORDER BY c.id DESC LIMIT ?"
 	case Requests:
 		q = "SELECT id, ts, requester, target, 0, '', COALESCE(kind, ''), CASE WHEN kind = 'say' AND requester LIKE 'p%' THEN body ELSE '' END, " +
-			"0, '' FROM requests WHERE id < ? ORDER BY id DESC LIMIT ?"
+			"0, '' FROM @requests WHERE id < ? ORDER BY id DESC LIMIT ?"
 	default:
 		return nil, fmt.Errorf("no such table: %q", table)
 	}
-	return rows(db, q, before, limit)
+	requests, err := requestsTable(db)
+	if err != nil {
+		return nil, err
+	}
+	return rows(db, sqltext.ReplaceAll(q, "@requests", requests), before, limit)
+}
+
+// requestsTable is the name a set-aside board's requests have: the board's own table is board_requests since the requests of a person
+// could be held beside it; a board set aside before then calls it requests.
+func requestsTable(db *sql.DB) (sqltext.SQL, error) {
+	var n int
+	if err := db.QueryRowContext(context.Background(), "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'board_requests'").Scan(&n); err != nil {
+		return "", err
+	}
+	if n > 0 {
+		return "board_requests", nil
+	}
+	return "requests", nil
 }
 
 // DonesSince is up to limit tasks above id after done at or after at, with their evidence, oldest id first.

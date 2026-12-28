@@ -208,3 +208,52 @@ func TestAReaderPoolSeesTheStoresOfTheBoard(t *testing.T) {
 		t.Fatalf("the reader counts %d question(s): %v", n, err)
 	}
 }
+
+// The board's requests are board_requests behind the view requests, which reads the stores' beside them: a write that knows the id and
+// not the place changes the row wherever it is, and a new id is past every place's.
+func TestRequestsAreReadWhereverTheyAreHeldAndWrittenByTheirID(t *testing.T) {
+	db, err := Open(filepath.Join(t.TempDir(), "db.sqlite"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if err := AttachPerson(db, "p1", PersonStorePath(t.TempDir(), "p1")); err != nil {
+		t.Fatal(err)
+	}
+	one, err := PersonSchemaOf(db, "p1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, q := range []sqltext.SQL{
+		"INSERT INTO board_requests(id, ts, requester, target, body) VALUES(3, 1, 'a1', 'a2', 'on the board')",
+		sqltext.ReplaceAll("INSERT INTO @store.requests(id, ts, requester, target, body) VALUES(9, 1, 'p1', 'a2', 'in the store')", "@store", one),
+	} {
+		if _, err := db.Exec(string(q)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var got string
+	if err := db.QueryRow("SELECT group_concat(id || body, ', ') FROM (SELECT * FROM requests ORDER BY id)").Scan(&got); err != nil || got != "3on the board, 9in the store" {
+		t.Fatalf("the view reads %q: %v", got, err)
+	}
+	for _, id := range []int{3, 9} {
+		res, err := ExecRequests(db, "UPDATE @requests SET body = 'edited' WHERE id = ?", id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if n, _ := res.RowsAffected(); n != 1 {
+			t.Fatalf("request %d: %d rows changed", id, n)
+		}
+	}
+	var next int64
+	if err := db.QueryRow(string("SELECT " + must(NextRequestID(db)))).Scan(&next); err != nil || next != 10 {
+		t.Fatalf("the next id is %d: %v", next, err)
+	}
+}
+
+func must[T any](v T, err error) T {
+	if err != nil {
+		panic(err)
+	}
+	return v
+}

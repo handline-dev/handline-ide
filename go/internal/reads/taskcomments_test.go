@@ -20,7 +20,7 @@ func TestAFounderCommentShowsWhereItsTellStandsForEachReader(t *testing.T) {
 	addAgent(t, e, "bob", "")
 	run(t, e, "INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES(1, 'a', 'bob', 'p1', 1)")
 	run(t, e, "INSERT INTO task_comments(id, task_id, author, body, created_at) VALUES(1, 1, 'p1', 'hi', 1), (2, 1, 'amy', 'mine', 2)")
-	run(t, e, "INSERT INTO requests(id, ts, requester, target, body, state, kind, notice, landed_at, delivered_at, read_at) VALUES"+
+	run(t, e, "INSERT INTO board_requests(id, ts, requester, target, body, state, kind, notice, landed_at, delivered_at, read_at) VALUES"+
 		"(1, 1, 'n', 'a', 'b', 'landed', 'say', 2, 100, NULL, NULL),"+ // held for a digest
 		"(2, 1, 'n', 'b', 'b', 'landed', 'say', 2, 100, 200, NULL),"+ // sent in a digest
 		"(3, 1, 'n', 'c', 'b', 'landed', 'say', 2, 100, 200, 300),"+ // opened
@@ -55,7 +55,7 @@ func TestAFounderCommentsReadersLeaveOutTheTellsALaterMoveSentOn(t *testing.T) {
 	addAgent(t, e, "bob", "")
 	run(t, e, "INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES(1, 'a', 'bob', 'p1', 1)")
 	run(t, e, "INSERT INTO task_comments(id, task_id, author, body, created_at) VALUES(1, 1, 'p1', 'hi', 1), (2, 1, 'p1', 'later', 2)")
-	run(t, e, "INSERT INTO requests(id, ts, requester, target, body, state, kind, notice, landed_at) VALUES"+
+	run(t, e, "INSERT INTO board_requests(id, ts, requester, target, body, state, kind, notice, landed_at) VALUES"+
 		"(1, 1, 'p1', 'a', 'b', 'landed', 'task', 0, 100),"+ // reached a
 		"(2, 1, 'p1', 'b', 'b', 'landed', 'task', 0, 100),"+ // sent on from 1: b is not whom it went to
 		"(3, 1, 'p1', 'c', 'b', 'landed', 'task', 0, 100),"+ // sent on from 2: neither is c

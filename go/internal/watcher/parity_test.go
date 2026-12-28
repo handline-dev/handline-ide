@@ -146,8 +146,8 @@ func TestATaskChangeWritesTheRecordedRows(t *testing.T) {
 			run("INSERT INTO tasks(id, title, owner, opened_by, created_at, queued_by, sent_at, timeout_s, timeout_at) VALUES(4, 'late', 'dave', 'p1', 1, 'p1', 1, 3600, 100)")
 			// a draft with a request out (its mismatch names the request), and the requests linked to a task, oldest first
 			run("INSERT INTO tasks(id, title, owner, opened_by, created_at, sent_at) VALUES(5, 'unapproved', 'erin', 'p1', 1, 1)")
-			run("INSERT INTO requests(id, ts, requester, target, body, state, kind, edge_ok) VALUES(51, 7, 'p1', 'erin', 'b', 'queued', 'task', 1)")
-			run("INSERT INTO requests(id, ts, requester, target, body, state, kind, edge_ok) VALUES(50, 6, 'mgr', 'erin', 'b', 'landed', 'say', 1)")
+			run("INSERT INTO board_requests(id, ts, requester, target, body, state, kind, edge_ok) VALUES(51, 7, 'p1', 'erin', 'b', 'queued', 'task', 1)")
+			run("INSERT INTO board_requests(id, ts, requester, target, body, state, kind, edge_ok) VALUES(50, 6, 'mgr', 'erin', 'b', 'landed', 'say', 1)")
 			run("INSERT INTO task_requests(task_id, request_id) VALUES(5, 51)")
 			run("INSERT INTO task_requests(task_id, request_id) VALUES(5, 50)")
 			// Go reads doing only when the owner holds the task

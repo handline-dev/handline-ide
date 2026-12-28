@@ -64,7 +64,7 @@ func TestDeviceLoginNeedsFollowHeldWorkAndPreviewAnEmptyTarget(t *testing.T) {
 	if rows := readRows("p1", "turn"); len(rows) != 0 {
 		t.Fatalf("an idle agent raised a request: %v", rows)
 	}
-	write("INSERT INTO requests(ts, requester, target, body, kind) VALUES(100, 'p1', ?, 'Review this', 'say')", bob)
+	write("INSERT INTO board_requests(ts, requester, target, body, kind) VALUES(100, 'p1', ?, 'Review this', 'say')", bob)
 	rows := readRows("p1", "turn")
 	if len(rows) != 1 || rows[0]["source"] != "login" || !slices.Equal(rows[0]["agents"].([]string), []string{bob}) ||
 		!slices.Equal(rows[0]["login_need"].(team.LoginNeed).Accounts, []string{"primary"}) {
@@ -111,7 +111,7 @@ func TestDeviceLoginNeedsFollowHeldWorkAndPreviewAnEmptyTarget(t *testing.T) {
 	}
 	beatAccount.LoginFailed = true
 	hear(beatAccount)
-	write("DELETE FROM requests WHERE target = ?", bob)
+	write("DELETE FROM board_requests WHERE target = ?", bob)
 	row, err := db.GetAgentState(p.db, bob)
 	if err != nil {
 		t.Fatal(err)

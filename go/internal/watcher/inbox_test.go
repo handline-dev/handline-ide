@@ -26,7 +26,7 @@ func inboxRows(t *testing.T, l *stream.Log) []*stream.Event {
 
 func request(t *testing.T, d *sql.DB, id, ts int64, requester, target, body string) {
 	t.Helper()
-	exec(t, d, "INSERT INTO requests(id, ts, requester, target, body, state, edge_ok) VALUES(?, ?, ?, ?, ?, 'queued', 1)", id, ts, requester, target, body)
+	exec(t, d, "INSERT INTO board_requests(id, ts, requester, target, body, state, edge_ok) VALUES(?, ?, ?, ?, ?, 'queued', 1)", id, ts, requester, target, body)
 }
 
 func TestTheInboxIsToldWhenAnItemArrivesChangesOrLeavesAndTheFirstLookSaysNothing(t *testing.T) {
@@ -50,7 +50,7 @@ func TestTheInboxIsToldWhenAnItemArrivesChangesOrLeavesAndTheFirstLookSaysNothin
 		json.Unmarshal(got[0].Data, &item) != nil || item["id"] != float64(3) || item["read"] != false {
 		t.Fatalf("%+v %s", got, got[0].Data)
 	}
-	exec(t, d, "UPDATE requests SET read_at = ?, state_at = ? WHERE id = 3", t0+9, t0+9)
+	exec(t, d, "UPDATE board_requests SET read_at = ?, state_at = ? WHERE id = 3", t0+9, t0+9)
 	in.Scan(d, emit)
 	if got = inboxRows(t, l); len(got) != 2 || got[1].Type != "inbox.changed" || !json.Valid(got[1].Data) {
 		t.Fatalf("%+v", got)
@@ -74,7 +74,7 @@ func TestTheInboxIsToldWhenAnItemArrivesChangesOrLeavesAndTheFirstLookSaysNothin
 	if len(inboxRows(t, l)) != 6 {
 		t.Fatalf("%d rows", len(inboxRows(t, l)))
 	}
-	exec(t, d, "UPDATE requests SET body = 'edited quietly' WHERE id = 4")
+	exec(t, d, "UPDATE board_requests SET body = 'edited quietly' WHERE id = 4")
 	in.Scan(d, emit)
 	if len(inboxRows(t, l)) != 6 {
 		t.Fatalf("the founder's inbox was rebuilt with nothing of theirs touched")
@@ -85,7 +85,7 @@ func TestTheInboxIsToldWhenAnItemArrivesChangesOrLeavesAndTheFirstLookSaysNothin
 		t.Fatalf("%d rows", len(got))
 	}
 	// an item leaves the founder's inbox: dealt with
-	exec(t, d, "UPDATE requests SET state = 'landed', state_at = ? WHERE id = 5", t0+20)
+	exec(t, d, "UPDATE board_requests SET state = 'landed', state_at = ? WHERE id = 5", t0+20)
 	in.Scan(d, emit)
 	got = inboxRows(t, l)
 	last := got[len(got)-1]
@@ -165,15 +165,15 @@ func TestInboxEventsMatchTheRecordedRows(t *testing.T) {
 	now := int64(1_790_000_000) // fixed: the recorded rows carry the times
 	py, events := parity(t, func(d *sql.DB) Detector { return &Inbox{Reads: &reads.Env{DB: d}} },
 		func(run func(sqltext.SQL, ...any)) {
-			run("INSERT INTO requests(id, ts, requester, target, body, state, edge_ok) VALUES(1, ?, 'amy', 'bob', 'old', 'queued', 1)", now-100)
-			run("INSERT INTO requests(id, ts, requester, target, body, state, edge_ok) VALUES(2, ?, 'amy', 'p1', 'old for you', 'queued', 1)", now-100)
+			run("INSERT INTO board_requests(id, ts, requester, target, body, state, edge_ok) VALUES(1, ?, 'amy', 'bob', 'old', 'queued', 1)", now-100)
+			run("INSERT INTO board_requests(id, ts, requester, target, body, state, edge_ok) VALUES(2, ?, 'amy', 'p1', 'old for you', 'queued', 1)", now-100)
 		},
 		func(run func(sqltext.SQL, ...any)) {
-			run("INSERT INTO requests(id, ts, requester, target, body, kind, state, edge_ok) VALUES(3, ?, 'amy', 'bob', 'do x', 'task', 'queued', 1)", now+100)
-			run("INSERT INTO requests(id, ts, requester, target, body, state, edge_ok) VALUES(4, ?, 'cat', 'p1', 'decide?', 'queued', 1)", now+100)
-			run("UPDATE requests SET read_at = ?, state_at = ? WHERE id = 1", now+101, now+101)
+			run("INSERT INTO board_requests(id, ts, requester, target, body, kind, state, edge_ok) VALUES(3, ?, 'amy', 'bob', 'do x', 'task', 'queued', 1)", now+100)
+			run("INSERT INTO board_requests(id, ts, requester, target, body, state, edge_ok) VALUES(4, ?, 'cat', 'p1', 'decide?', 'queued', 1)", now+100)
+			run("UPDATE board_requests SET read_at = ?, state_at = ? WHERE id = 1", now+101, now+101)
 			run("INSERT INTO cursors(name, row_id, updated) VALUES('for_you_seen:p1:amy', 99, 0)")
-			run("UPDATE requests SET state = 'answered', state_at = ? WHERE id = 4", now+102)
+			run("UPDATE board_requests SET state = 'answered', state_at = ? WHERE id = 4", now+102)
 		})
 	if len(py) != len(events) || len(py) == 0 {
 		t.Fatalf("recorded %d rows, go wrote %d", len(py), len(events))

@@ -48,7 +48,7 @@ func (r *replyRig) take(n push.Note) {
 
 func (r *replyRig) say(t *testing.T, id int64, agent, body string) {
 	t.Helper()
-	exec(t, r.d, "INSERT INTO requests(id, ts, requester, target, body, state, edge_ok, kind) VALUES(?, ?, ?, 'p1', ?, 'queued', 1, 'say')", id, r.now, agent, body)
+	exec(t, r.d, "INSERT INTO board_requests(id, ts, requester, target, body, state, edge_ok, kind) VALUES(?, ?, ?, 'p1', ?, 'queued', 1, 'say')", id, r.now, agent, body)
 }
 
 func (r *replyRig) read(t *testing.T, agent string, upTo int64) {
@@ -149,7 +149,7 @@ func TestOnlyAnAgentsChatMessageIsAReply(t *testing.T) {
 		"'a7', 'p1', 'Which one?', 'queued', 1, 'ask', NULL", "'a7', 'p1', '@human?', 'queued', 1, 'say', 5",
 		"'p2', 'p1', 'Hello', 'queued', 1, 'say', NULL", "'daemon', 'p1', 'Note', 'queued', 1, 'say', NULL", "'a7', 'a8', 'Hello', 'queued', 1, 'say', NULL",
 	} {
-		exec(t, r.d, "INSERT INTO requests(id, ts, requester, target, body, state, edge_ok, kind, comment_id) VALUES(?, ?, "+q+")", i+1, t0)
+		exec(t, r.d, "INSERT INTO board_requests(id, ts, requester, target, body, state, edge_ok, kind, comment_id) VALUES(?, ?, "+q+")", i+1, t0)
 	}
 	r.say(t, 9, "a7", "Pick one")
 	exec(t, r.d, "INSERT INTO tasks(id, title, owner, opened_by, created_at, queued_by) VALUES(1, 'pick', 'p1', 'a7', 1, 'a7')")

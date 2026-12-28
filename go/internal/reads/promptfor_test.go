@@ -36,7 +36,7 @@ func TestAlwaysIsOfferedOnlyToAnOwner(t *testing.T) {
 				"(1, ?, 'permission', 'bobs', 't', '[]', ?, ?, ?, 1), (2, ?, 'permission', 'kims', 't', '[]', ?, ?, ?, 1)", bob, detail, now, now, seat, detail, now, now)
 			s := rpc.NewServer(nil, "x", 0, "local", func(string, ...any) {})
 			Register(s, *e)
-			run(t, e, "INSERT INTO requests(id, ref, ts, requester, target, body, state, kind) VALUES(1, 'aaaaaaa1', ?, 'p1', ?, 'go', 'landed', 'say'), (2, 'aaaaaaa2', ?, 'p2', ?, 'go', 'landed', 'say')", now, bob, now, seat)
+			run(t, e, "INSERT INTO board_requests(id, ref, ts, requester, target, body, state, kind) VALUES(1, 'aaaaaaa1', ?, 'p1', ?, 'go', 'landed', 'say'), (2, 'aaaaaaa2', ?, 'p2', ?, 'go', 'landed', 'say')", now, bob, now, seat)
 			for _, c := range []struct {
 				who, role, agent string // agent: whose session the person's is, bob or Kim's seat of it
 				block            int64  // the id of the prompt's block, and of a message in that chat

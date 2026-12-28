@@ -249,7 +249,7 @@ func TestUndeliveredMessageIsPushed(t *testing.T) {
 	must(t, db.SetAgentState(q, "a", states.Idle, 0, ""))
 	task, err := db.AddRequest(q, db.NewRequest{Requester: "b", Target: "a", Body: "a task", Kind: "task"})
 	must(t, err)
-	_, err = q.Exec("UPDATE requests SET ts = ? WHERE id = ?", now-3600, task)
+	_, err = q.Exec("UPDATE board_requests SET ts = ? WHERE id = ?", now-3600, task)
 	must(t, err)
 	f := &fakePorts{}
 	h := inline(f)
@@ -264,7 +264,7 @@ func TestUndeliveredMessageIsPushed(t *testing.T) {
 	if len(f.did) != 0 {
 		t.Fatalf("a fresh message is not stuck: %v", f.did)
 	}
-	_, err = q.Exec("UPDATE requests SET ts = ? WHERE id = ?", now-UndeliveredS, msg)
+	_, err = q.Exec("UPDATE board_requests SET ts = ? WHERE id = ?", now-UndeliveredS, msg)
 	must(t, err)
 	must(t, h.Sweep(q, now))
 	if strings.Join(f.did, ",") != "push" {
@@ -291,7 +291,7 @@ func TestAMessageTheLoadHoldsIsNotStuck(t *testing.T) {
 	must(t, db.SetAgentState(q, "a", states.Idle, 0, ""))
 	msg, err := db.AddRequest(q, db.NewRequest{Requester: "b", Target: "a", Body: "hello", Kind: "say"})
 	must(t, err)
-	_, err = q.Exec("UPDATE requests SET ts = ? WHERE id = ?", now-30*60, msg)
+	_, err = q.Exec("UPDATE board_requests SET ts = ? WHERE id = ?", now-30*60, msg)
 	must(t, err)
 	f := &fakePorts{held: "the machine load is high"}
 	sweepFor(t, inline(f), q, now, 20*StepWaitS)
@@ -300,7 +300,7 @@ func TestAMessageTheLoadHoldsIsNotStuck(t *testing.T) {
 	}
 	founder, err := db.AddRequest(q, db.NewRequest{Requester: actor.OwnerKey, Target: "a", Body: "are you there?", Kind: "say"})
 	must(t, err)
-	_, err = q.Exec("UPDATE requests SET ts = ? WHERE id = ?", now-UndeliveredS, founder)
+	_, err = q.Exec("UPDATE board_requests SET ts = ? WHERE id = ?", now-UndeliveredS, founder)
 	must(t, err)
 	must(t, inline(f).Sweep(q, now))
 	if strings.Join(f.did, ",") != "push" {
@@ -352,7 +352,7 @@ func TestAnAgentStoppedOnItsAccountIsNotLadderedForAnUndeliveredMessage(t *testi
 		must(t, statestest.Stalled(q, "a", string(c.kind), "stopped", nil))
 		msg, err := db.AddRequest(q, db.NewRequest{Requester: "b", Target: "a", Body: "hello", Kind: "say"})
 		must(t, err)
-		_, err = q.Exec("UPDATE requests SET ts = ? WHERE id = ?", now-15*60, msg)
+		_, err = q.Exec("UPDATE board_requests SET ts = ? WHERE id = ?", now-15*60, msg)
 		must(t, err)
 		f := &fakePorts{}
 		must(t, inline(f).Sweep(q, now))
@@ -370,7 +370,7 @@ func TestAMessageWaitingOnTheAccountWallIsNotStuck(t *testing.T) {
 	for _, from := range []string{"b", actor.OwnerKey} {
 		msg, err := db.AddRequest(q, db.NewRequest{Requester: from, Target: "a", Body: "hello", Kind: "say"})
 		must(t, err)
-		_, err = q.Exec("UPDATE requests SET ts = ? WHERE id = ?", now-30*60, msg)
+		_, err = q.Exec("UPDATE board_requests SET ts = ? WHERE id = ?", now-30*60, msg)
 		must(t, err)
 	}
 	f := &fakePorts{walled: true}

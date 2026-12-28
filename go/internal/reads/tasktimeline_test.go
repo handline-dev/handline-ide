@@ -18,7 +18,7 @@ func TestATasksTimelineIsEverythingThatHappenedOnItInOrder(t *testing.T) {
 	e := testEnv(t)
 	addAgent(t, e, "bob", "")
 	run(t, e, "INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES(1, 'a', 'bob', 'amy', 10)")
-	run(t, e, "INSERT INTO requests(id, ts, requester, target, body, state, kind, edge_ok) VALUES(1, 10, 'amy', 'bob', 'the brief\nmore', 'landed', 'task', 1), "+
+	run(t, e, "INSERT INTO board_requests(id, ts, requester, target, body, state, kind, edge_ok) VALUES(1, 10, 'amy', 'bob', 'the brief\nmore', 'landed', 'task', 1), "+
 		"(2, 30, 'amy', 'cy', 'T1 handed to you', 'landed', 'task', 1)")
 	run(t, e, "INSERT INTO task_requests(task_id, request_id) VALUES(1, 1), (1, 2)")
 	run(t, e, "INSERT INTO task_comments(task_id, author, body, created_at) VALUES(1, 'amy', 'a comment', 20.5)")
@@ -58,13 +58,13 @@ func TestATasksTimelineLeavesOutACommentsTellAndAskButKeepsTheOtherRequests(t *t
 	e := testEnv(t)
 	addAgent(t, e, "bob", "")
 	run(t, e, "INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES(1, 'a', 'bob', 'amy', 10)")
-	run(t, e, "INSERT INTO requests(id, ts, requester, target, body, state, kind, notice, edge_ok) VALUES(1, 10, 'amy', 'bob', 'the brief', 'landed', 'task', 0, 1), "+
+	run(t, e, "INSERT INTO board_requests(id, ts, requester, target, body, state, kind, notice, edge_ok) VALUES(1, 10, 'amy', 'bob', 'the brief', 'landed', 'task', 0, 1), "+
 		"(2, 20, 'amy', 'bob', 'a comment tell', 'landed', 'say', 2, 1), (3, 30, 'cy', 'bob', 'a child result', 'landed', 'say', 1, 1), "+
 		"(4, 40, 'bob', 'p1', '@human ship it?', 'queued', NULL, 0, 1), (5, 50, 'p1', 'bob', 'T1 is your turn again: human passed it: a', 'landed', 'task', 0, 1)")
-	run(t, e, "UPDATE requests SET comment_id = 9 WHERE id = 4") // the ask bob's @human comment opened
-	run(t, e, "INSERT INTO requests(id, ts, requester, target, body, state, kind, notice, edge_ok) VALUES(6, 60, 'p1', 'cy', 'T1 is your turn again: b', 'withdrawn', 'task', 0, 1)")
+	run(t, e, "UPDATE board_requests SET comment_id = 9 WHERE id = 4") // the ask bob's comment to the human opened
+	run(t, e, "INSERT INTO board_requests(id, ts, requester, target, body, state, kind, notice, edge_ok) VALUES(6, 60, 'p1', 'cy', 'T1 is your turn again: b', 'withdrawn', 'task', 0, 1)")
 	// the board's notices to bob (a timeout, a hold) stay in bob's chat, and its delivery repeats who holds the task
-	run(t, e, "INSERT INTO requests(id, ts, requester, target, body, state, kind, notice, edge_ok) VALUES(8, 61, 'sys', 'bob', 'T1 is past its timeout', 'landed', 'say', 0, 1), "+
+	run(t, e, "INSERT INTO board_requests(id, ts, requester, target, body, state, kind, notice, edge_ok) VALUES(8, 61, 'sys', 'bob', 'T1 is past its timeout', 'landed', 'say', 0, 1), "+
 		"(9, 62, 'sys', 'bob', 'T1 waited for a holder', 'landed', 'say', 0, 1), (10, 63, 'sys', 'bob', 'a board delivery', 'landed', 'task', 0, 1)")
 	run(t, e, "INSERT INTO task_requests(task_id, request_id) VALUES(1, 1), (1, 2), (1, 3), (1, 4), (1, 5), (1, 6), (1, 8), (1, 9), (1, 10)")
 	// the founder's comment that passed bob's turn back, told bob by that return
@@ -122,7 +122,7 @@ func TestATasksTimelineLeavesOutItsBriefWhileItWasNeverDelivered(t *testing.T) {
 	e := testEnv(t)
 	addAgent(t, e, "bob", "")
 	run(t, e, "INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES(1, 'a', 'bob', 'amy', 10), (2, 'b', 'bob', 'amy', 10), (3, 'c', 'bob', 'amy', 10)")
-	run(t, e, "INSERT INTO requests(id, ts, requester, target, body, state, kind, edge_ok) VALUES(1, 10, 'amy', 'bob', 'draft brief', 'withdrawn', 'task', 1), "+
+	run(t, e, "INSERT INTO board_requests(id, ts, requester, target, body, state, kind, edge_ok) VALUES(1, 10, 'amy', 'bob', 'draft brief', 'withdrawn', 'task', 1), "+
 		"(2, 20, 'amy', 'bob', 'sent later', 'queued', 'task', 1), (3, 10, 'cy', 'bob', 'not the brief', 'withdrawn', 'task', 1), "+
 		"(4, 30, 'amy', 'bob', 'a later ask', 'withdrawn', 'task', 1)")
 	run(t, e, "INSERT INTO task_requests(task_id, request_id) VALUES(1, 1), (1, 4), (2, 2), (3, 3)")
@@ -164,7 +164,7 @@ func TestATasksPageNamesItsSubtasksParentMergeAndWhomToAsk(t *testing.T) {
 	run(t, e, "UPDATE tasks SET parent_task = 2 WHERE id IN (3, 4)")
 	run(t, e, "UPDATE tasks SET done_evidence = 'sha', done_at = 20 WHERE id = 3")
 	run(t, e, "UPDATE tasks SET discarded_by = ?, discarded_at = 20, merged_into = 3 WHERE id = 4", bob)
-	run(t, e, "INSERT INTO requests(id, ts, requester, target, body, state, edge_ok) VALUES(1, 1, 'p1', ?, 'x', 'landed', 1), "+
+	run(t, e, "INSERT INTO board_requests(id, ts, requester, target, body, state, edge_ok) VALUES(1, 1, 'p1', ?, 'x', 'landed', 1), "+
 		"(2, 2, ?, 'p1', 'y', 'landed', 1), (3, 3, 'p1', ?, 'z', 'landed', 1)", cy, dee, cy)
 	got, err := e.taskGet(nil, map[string]any{"task": json.Number("2")})
 	if err != nil {
@@ -241,7 +241,7 @@ func TestATasksTimelineHasItsTurnsAndSaysWhatTheDaemonDelivered(t *testing.T) {
 	addAgent(t, e, "bob", "")
 	bob := teamtest.Key(t, e.Home, "bob")
 	run(t, e, "INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES(1, 'a', ?, 'amy', 10)", bob)
-	run(t, e, "INSERT INTO requests(id, ts, requester, target, body, state, kind, notice, edge_ok) VALUES(1, 10, 'p1', ?, 'a', 'landed', 'task', 0, 1), (2, 30, 'p1', ?, 'T1 is your turn again', 'landed', 'task', 0, 1)", bob, bob)
+	run(t, e, "INSERT INTO board_requests(id, ts, requester, target, body, state, kind, notice, edge_ok) VALUES(1, 10, 'p1', ?, 'a', 'landed', 'task', 0, 1), (2, 30, 'p1', ?, 'T1 is your turn again', 'landed', 'task', 0, 1)", bob, bob)
 	run(t, e, "INSERT INTO task_requests(task_id, request_id) VALUES(1, 1), (1, 2)")
 	run(t, e, `INSERT INTO events(ts, agent, kind, payload) VALUES
 		(10, '', 'task_forward', '{"task_id": 1, "request_id": 1, "carries": "queue", "from": 0}'),
@@ -275,7 +275,7 @@ func TestAPersonsTaskViewLeavesOutTheTalkBetweenAnAgentAndItsTemps(t *testing.T)
 	ui, temp, amy := teamtest.Key(t, e.Home, "ui"), teamtest.Key(t, e.Home, "temp"), teamtest.Key(t, e.Home, "amy")
 	run(t, e, "UPDATE agents SET hired_from = ? WHERE 'a' || id = ?", ui, temp)
 	run(t, e, "INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES(1, 'a', ?, 'p1', 10)", ui)
-	run(t, e, "INSERT INTO requests(id, ts, requester, target, body, state, kind, edge_ok) VALUES"+
+	run(t, e, "INSERT INTO board_requests(id, ts, requester, target, body, state, kind, edge_ok) VALUES"+
 		"(1, 30, ?, ?, 'T1 is your turn, from temp: a', 'landed', 'task', 1), (2, 40, ?, ?, 'T1 is your turn again: a', 'landed', 'task', 1), "+
 		"(3, 45, ?, ?, 'a word to amy', 'landed', 'say', 1)", temp, ui, ui, temp, ui, amy)
 	run(t, e, "INSERT INTO task_requests(task_id, request_id) VALUES(1, 1), (1, 2), (1, 3)")
@@ -372,7 +372,7 @@ func TestATaskMadeFromAMessageShowsItOnceAsItsBrief(t *testing.T) {
 	addAgent(t, e, "bob", "")
 	bob := teamtest.Key(t, e.Home, "bob")
 	run(t, e, "INSERT INTO tasks(id, title, owner, opened_by, created_at, from_request) VALUES(1, 'fix it', ?, 'p1', 10, 1)", bob)
-	run(t, e, "INSERT INTO requests(id, ts, requester, target, body, state, kind, edge_ok) VALUES(1, 10, 'p1', ?, 'fix it', 'landed', 'say', 1), "+
+	run(t, e, "INSERT INTO board_requests(id, ts, requester, target, body, state, kind, edge_ok) VALUES(1, 10, 'p1', ?, 'fix it', 'landed', 'say', 1), "+
 		"(2, 20, ?, 'p1', 'which page?', 'landed', 'say', 1)", bob, bob)
 	run(t, e, "INSERT INTO task_requests(task_id, request_id) VALUES(1, 1), (1, 2)")
 	pic, err := attachments.New(e.Home).Add("shot.png", "image/png", []byte("png"))
@@ -391,7 +391,7 @@ func TestATaskMadeFromAMessageShowsItOnceAsItsBrief(t *testing.T) {
 	}
 	task := got.(map[string]any)
 	// an edit that sent the shown brief back stores the lines: they show once
-	run(t, e, "UPDATE requests SET body = ? WHERE id = 1", task["body"])
+	run(t, e, "UPDATE board_requests SET body = ? WHERE id = 1", task["body"])
 	if again, err := e.taskGet(nil, map[string]any{"task": json.Number("1")}); err != nil || again.(map[string]any)["body"] != task["body"] {
 		t.Fatalf("after an edit kept the lines: %q %v", again.(map[string]any)["body"], err)
 	}

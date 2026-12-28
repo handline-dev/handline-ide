@@ -12,6 +12,8 @@ import (
 	"github.com/handline/handline/go/kit/actor"
 	"github.com/handline/handline/go/kit/addr"
 	"github.com/handline/handline/go/kit/paths"
+	"github.com/handline/handline/go/kit/sqltext"
+	"github.com/handline/handline/go/kit/store"
 )
 
 // Item is one thing the person wrote, as the model reads it: what was said, the agent text it answered, on a task the task's title, and
@@ -251,16 +253,28 @@ func readComments(q db.Q, person string, after int64) ([]Item, error) {
 }
 
 // chatSQL looks up the newest answer once per message, so that lookup must seek one pair of people (requests_requester_target), never walk
-// all a target ever sent.
-const chatSQL = `SELECT r.id, r.ts, COALESCE(r.ref, ''), r.target, r.body,
-	COALESCE((SELECT p.body FROM requests p WHERE p.id = r.parent_id),
-		(SELECT a.body FROM requests a WHERE a.requester = r.target AND a.target = r.requester AND a.id < r.id ORDER BY a.id DESC LIMIT 1), '')
-	FROM requests r WHERE r.requester = ? AND r.kind = 'say' AND r.id > ? ORDER BY r.id LIMIT ?`
+// all a target ever sent: it takes the newest of each table of requests (the board's and each store's) and not of the view over them,
+// which reads every row.
+func chatSQL(tables []sqltext.SQL) sqltext.SQL {
+	var newest []sqltext.SQL
+	for _, t := range tables {
+		newest = append(newest, "SELECT * FROM (SELECT a.id, a.body FROM "+t+
+			" a WHERE a.requester = r.target AND a.target = r.requester AND a.id < r.id ORDER BY a.id DESC LIMIT 1)")
+	}
+	return "SELECT r.id, r.ts, COALESCE(r.ref, ''), r.target, r.body,\n" +
+		"\tCOALESCE((SELECT p.body FROM requests p WHERE p.id = r.parent_id),\n" +
+		"\t\t(SELECT body FROM (" + sqltext.Join(newest, " UNION ALL ") + ") ORDER BY id DESC LIMIT 1), '')\n" +
+		"\tFROM requests r WHERE r.requester = ? AND r.kind = 'say' AND r.id > ? ORDER BY r.id LIMIT ?"
+}
 
 // readChat are the chat messages person typed after row, each with the message it answered: its parent, or else the newest one its
 // target sent the person before it. A message longer than maxChat is pasted, and read as nothing.
 func readChat(q db.Q, person string, after int64) ([]Item, error) {
-	return db.Collect[Item](q.Query(chatSQL, person, after, rowsPerQuery))(
+	tables, err := store.RequestTables(q)
+	if err != nil {
+		return nil, err
+	}
+	return db.Collect[Item](q.Query(string(chatSQL(tables)), person, after, rowsPerQuery))(
 		func(rows *sql.Rows) (it Item, err error) {
 			var ref, body, answered string
 			err = rows.Scan(&it.row, &it.at, &ref, &it.target, &body, &answered)

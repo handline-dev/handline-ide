@@ -14,7 +14,7 @@ func TestEditChangesATaskInOneTransactionAndLeavesTheTellingToTheTeller(t *testi
 	hand := teamtest.Key(t, home, "ops/hand")
 	exec(t, db,
 		"INSERT INTO tasks(id, title, owner, opened_by, created_at, priority) VALUES(1, 'old title', 'worker', 'crew/asker', 1, 2), (2, 'wait', 'other', 'manager', 1, 2)",
-		"INSERT INTO requests(id, requester, target, body, state, kind, queue_order, ts) VALUES(10, 'crew/asker', 'worker', 'the brief', 'queued', 'task', 10, 1)",
+		"INSERT INTO board_requests(id, requester, target, body, state, kind, queue_order, ts) VALUES(10, 'crew/asker', 'worker', 'the brief', 'queued', 'task', 10, 1)",
 		"INSERT INTO task_requests(task_id, request_id) VALUES(1, 10)")
 	line := func(id int, params, rid string) string {
 		return fmt.Sprintf(`{"jsonrpc":"2.0","id":%d,"method":"task.edit","params":{"task":1,%s"request_id":%q}}`, id, params, rid)
@@ -122,7 +122,7 @@ func TestEditAllowsAnEmptyBodyAndABodyOnADiscardedTask(t *testing.T) {
 			db, mk := discardEnv(t)
 			exec(t, db,
 				"INSERT INTO tasks(id, title, owner, opened_by, created_at, discarded_by) VALUES(1, "+c.task+")",
-				"INSERT INTO requests(id, requester, target, body, state, kind, queue_order, ts) VALUES(10, 'manager', 'worker', 'the brief', 'queued', 'task', 10, 1)",
+				"INSERT INTO board_requests(id, requester, target, body, state, kind, queue_order, ts) VALUES(10, 'manager', 'worker', 'the brief', 'queued', 'task', 10, 1)",
 				"INSERT INTO task_requests(task_id, request_id) VALUES(1, 10)")
 			r := call(t, mk("manager", &fakeTeller{}), `{"jsonrpc":"2.0","id":2,"method":"task.edit","params":{"task":1,"body":"`+c.body+`","request_id":"e1"}}`)
 			if r[0]["result"] == nil || count(t, db, "SELECT COUNT(*) FROM requests WHERE id = 10 AND body = ?", c.want) != 1 {
@@ -139,7 +139,7 @@ func TestADoneTaskKeepsItsBriefAndResultEditable(t *testing.T) {
 	exec(t, db,
 		"INSERT INTO tasks(id, title, owner, opened_by, created_at, done_evidence, done_at) VALUES(1, 'closed', 'worker', 'manager', 1, 'FAIL PR 7', 5)",
 		"INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES(2, 'open', 'worker', 'manager', 1)",
-		"INSERT INTO requests(id, requester, target, body, state, kind, queue_order, ts) VALUES(10, 'manager', 'worker', 'the brief', 'queued', 'task', 10, 1)",
+		"INSERT INTO board_requests(id, requester, target, body, state, kind, queue_order, ts) VALUES(10, 'manager', 'worker', 'the brief', 'queued', 'task', 10, 1)",
 		"INSERT INTO task_requests(task_id, request_id) VALUES(1, 10)")
 	edit := func(who string, id int, params, rid string) map[string]any {
 		return call(t, mk(who, &fakeTeller{}), fmt.Sprintf(`{"jsonrpc":"2.0","id":%d,"method":"task.edit","params":{%s,"request_id":%q}}`, id, params, rid))[0]

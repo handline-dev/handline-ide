@@ -174,7 +174,7 @@ func TestAWakeForAnUnrelatedTaskResumesASessionAPersonTalkedWithWhileItsCacheSer
 		closedOn(t, m, "sess-1", "a")
 		ok(t, run(m, "INSERT INTO p_7031.session_starts(agent, ts, cause, resumed, text, prompt) VALUES('a', ?, 'wake', 0, '', '')", now-1_000))
 		if c.talked {
-			ok(t, run(m, "INSERT INTO requests(ts, requester, target, body, kind, delivered_at) VALUES(?, ?, 'a', 'hi', 'say', ?)", now-900, actor.OwnerKey, now-900))
+			ok(t, run(m, "INSERT INTO board_requests(ts, requester, target, body, kind, delivered_at) VALUES(?, ?, 'a', 'hi', 'say', ?)", now-900, actor.OwnerKey, now-900))
 		}
 		ok(t, run(m, "INSERT INTO tasks(title, owner, opened_by, created_at, done_evidence, done_at) VALUES('done', 'a', 'lead', 1, 'ok', ?)", now-100))
 		tid, err := db.NewTask(m.Q, "next", "a", "lead", 0, db.DefaultPriority, "", 0, "")

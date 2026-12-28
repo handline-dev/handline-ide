@@ -9,6 +9,7 @@ import (
 	"github.com/handline/handline/go/kit/actor"
 	"github.com/handline/handline/go/kit/addr"
 	"github.com/handline/handline/go/kit/sqltext"
+	"github.com/handline/handline/go/kit/store"
 )
 
 // OpenSQL is a task that is neither done nor discarded.
@@ -212,7 +213,7 @@ func EndHeld(q Q, tid int64, owner string) error {
 	if owner != "" {
 		o = owner
 	}
-	_, err := q.Exec("UPDATE requests SET queue_order = NULL WHERE state = 'landed' AND kind = 'task' AND queue_order IS NOT NULL "+
+	_, err := store.ExecRequests(q, "UPDATE @requests SET queue_order = NULL WHERE state = 'landed' AND kind = 'task' AND queue_order IS NOT NULL "+
 		"AND (? IS NULL OR target = ?) AND id IN (SELECT request_id FROM task_requests WHERE task_id = ?)", o, o, tid)
 	return err
 }

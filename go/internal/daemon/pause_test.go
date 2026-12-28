@@ -194,7 +194,7 @@ func TestTheAgentsAPauseHeldGoOnWhenItEnds(t *testing.T) {
 	if _, err := d.db.Exec(`INSERT INTO agent_view(agent, view, updated) VALUES('a1', '{"status":{"reason":"paused"}}', 1), ('a2', '{"status":{"reason":"none"}}', 1)`); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := d.db.Exec(`INSERT INTO requests(id, requester, target, kind, state, ts, body, queue_order) VALUES(1, 'a2', 'a3', 'task', 'queued', 1, 'x', 1), (2, 'a3', 'p1', 'say', 'queued', 1, 'x', 2)`); err != nil {
+	if _, err := d.db.Exec(`INSERT INTO board_requests(id, requester, target, kind, state, ts, body, queue_order) VALUES(1, 'a2', 'a3', 'task', 'queued', 1, 'x', 1), (2, 'a3', 'p1', 'say', 'queued', 1, 'x', 2)`); err != nil {
 		t.Fatal(err)
 	}
 	f := readAll(t, pipeTo(t, d, "k"), 2, 3, 4)
@@ -227,7 +227,7 @@ func TestRunnerLoginRechecksQueuedAgents(t *testing.T) {
 	d := startStream(t)
 	got := make(chan []string, 1)
 	d.env().ActNow = func(agents ...string) { got <- agents }
-	if _, err := d.db.Exec(`INSERT INTO requests(id, requester, target, kind, state, ts, body, queue_order) VALUES(1, 'a2', 'a3', 'task', 'queued', 1, 'x', 1), (2, 'a3', 'p1', 'say', 'queued', 1, 'x', 2)`); err != nil {
+	if _, err := d.db.Exec(`INSERT INTO board_requests(id, requester, target, kind, state, ts, body, queue_order) VALUES(1, 'a2', 'a3', 'task', 'queued', 1, 'x', 1), (2, 'a3', 'p1', 'say', 'queued', 1, 'x', 2)`); err != nil {
 		t.Fatal(err)
 	}
 	d.nodes.LoginMoved("account")

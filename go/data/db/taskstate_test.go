@@ -360,7 +360,7 @@ func TestInHand(t *testing.T) {
 	LinkRequest(q, tid, notice)
 	other := ask(t, q, "a", "c", "work", "task")
 	LinkRequest(q, tid, other)
-	if _, err := q.Exec("UPDATE requests SET delivered_at = 900"); err != nil {
+	if _, err := q.Exec("UPDATE board_requests SET delivered_at = 900"); err != nil {
 		t.Fatal(err)
 	}
 	if in() {
@@ -371,7 +371,7 @@ func TestInHand(t *testing.T) {
 	if in() {
 		t.Fatal("queued, not told")
 	}
-	if _, err := q.Exec("UPDATE requests SET delivered_at = 950 WHERE id = ?", rid); err != nil {
+	if _, err := q.Exec("UPDATE board_requests SET delivered_at = 950 WHERE id = ?", rid); err != nil {
 		t.Fatal(err)
 	}
 	if !in() {

@@ -41,11 +41,11 @@ func TestBusyReadsEveryAgentAndTheNewestWrite(t *testing.T) {
 	if busy, updated, err := e.Busy(); err != nil || busy || updated != 300 {
 		t.Fatalf("still: %v %d %v", busy, updated, err)
 	}
-	run(t, e, "INSERT INTO requests(id, ts, requester, target, body, state, kind, edge_ok) VALUES(1, 1, 'p1', ?, 'b', 'queued', 'say', 1)", bob)
+	run(t, e, "INSERT INTO board_requests(id, ts, requester, target, body, state, kind, edge_ok) VALUES(1, 1, 'p1', ?, 'b', 'queued', 'say', 1)", bob)
 	if busy, _, err := e.Busy(); err != nil || !busy {
 		t.Fatalf("a message that has not reached bob: %v %v", busy, err)
 	}
-	run(t, e, "DELETE FROM requests")
+	run(t, e, "DELETE FROM board_requests")
 	run(t, e, `UPDATE agent_view SET view = '{"state":"running","status":{"state":"running","reason":"turn"}}' WHERE agent = ?`, ann)
 	if busy, _, err := e.Busy(); err != nil || !busy {
 		t.Fatalf("a turn runs: %v %v", busy, err)

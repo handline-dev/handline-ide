@@ -24,7 +24,7 @@ func TestALandedRequestWithNoDeliveryMarkIsNotAWait(t *testing.T) {
 	r.carolLeadsBob()
 	r.agentUp(r.k("bob"))
 	rid := r.task(r.k("bob"), r.k("alice"), "first")
-	_, err := r.DB.Exec("UPDATE requests SET state = 'landed', landed_at = ?, delivered_at = NULL, typed_at = NULL WHERE id = ?", r.clock, rid)
+	_, err := r.DB.Exec("UPDATE board_requests SET state = 'landed', landed_at = ?, delivered_at = NULL, typed_at = NULL WHERE id = ?", r.clock, rid)
 	r.must(err)
 	r.must(r.SweepHolds(r.clock))
 	if raw, _, _ := db.Meta(r.DB, "taskhold:1"); raw != "" {
@@ -439,7 +439,7 @@ func TestANoticeNotYetDeliveredIsTakenBackWhenTheAgentRunsAgainAndADeliveredOneI
 		r.stoppedBob("start", verdict.MaxTries)
 		r.must(r.SweepStopped(at))
 		if how == "delivered" {
-			_, err := r.DB.Exec("UPDATE requests SET delivered_at = 1 WHERE target = ? AND body LIKE '%is FATAL%' AND state = 'landed'", r.k("alice"))
+			_, err := r.DB.Exec("UPDATE board_requests SET delivered_at = 1 WHERE target = ? AND body LIKE '%is FATAL%' AND state = 'landed'", r.k("alice"))
 			r.must(err)
 		}
 		r.must(db.SetAgentState(r.DB, r.k("bob"), "IDLE", 0, ""))

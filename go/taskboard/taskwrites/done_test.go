@@ -38,7 +38,7 @@ func TestDoneIsTheOwnersWithOneKindOfEvidenceAndTellsWhoWaited(t *testing.T) {
 			"(4, 'waits', 'w', 'boss', 1, 'report'), (5, 'blocker', 'boss', 'boss', 1, 'report'), (6, 'sha', 'w', 'w', 1, 'sha'), (7, 'ans', 'w', 'w', 1, 'report'), (8, 'left', 'w', 'boss', 1, 'report'), (9, 'asked', 'w', 'boss', 1, 'report')",
 		"UPDATE tasks SET parent_task = 2 WHERE id = 3",
 		"INSERT INTO task_blocks(task_id, blocks_on, created_at) VALUES(4, 5, 1)",
-		"INSERT INTO requests(id, requester, target, kind, state, ts, body) VALUES(10, 'boss', 'w', 'task', 'queued', 1, 'x'), (11, 'boss', 'w', 'say', 'landed', 1, 'x'), (12, 'boss', 'w', 'task', 'queued', 1, 'x')",
+		"INSERT INTO board_requests(id, requester, target, kind, state, ts, body) VALUES(10, 'boss', 'w', 'task', 'queued', 1, 'x'), (11, 'boss', 'w', 'say', 'landed', 1, 'x'), (12, 'boss', 'w', 'task', 'queued', 1, 'x')",
 		"INSERT INTO task_requests(task_id, request_id) VALUES(1, 10), (8, 12)",
 		"UPDATE tasks SET done_evidence = 'earlier', done_at = 2 WHERE id = 8",
 	} {

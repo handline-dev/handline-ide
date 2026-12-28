@@ -415,7 +415,7 @@ func TestTheBackgroundNoticeSaysEachJobsRunAndCPUTime(t *testing.T) {
 func TestAHeadNobodyResolvedTellsItsTasksOpenerOnceItsNudgeScheduleIsUsedUp(t *testing.T) {
 	tk, _, b, p := timebox(t)
 	tid := newTask(t, tk, "a", "asker", 0)
-	if _, err := tk.Q.Exec("INSERT INTO requests(id, ts, requester, target, body, state, edge_ok) VALUES(7, 1, 'asker', 'a', 'x', 'landed', 1), " +
+	if _, err := tk.Q.Exec("INSERT INTO board_requests(id, ts, requester, target, body, state, edge_ok) VALUES(7, 1, 'asker', 'a', 'x', 'landed', 1), " +
 		"(8, 1, 'lead', 'a', 'y', 'landed', 1)"); err != nil {
 		t.Fatal(err)
 	}
@@ -634,7 +634,7 @@ func TestAnIdleHolderOfADoingTaskWithNothingPendingIsAsked(t *testing.T) {
 // landHeldAsk has tid's held ask land in its agent's transcript at at.
 func landHeldAsk(tk *Tick, tid, at int64) {
 	rid := must(db.Cursor(tk.Q, heldKey(heldAskPrefix, "a", tid)))
-	tk.Q.Exec("UPDATE requests SET state = 'landed', landed_at = ? WHERE id = ?", at, rid)
+	_, _ = tk.Q.Exec("UPDATE board_requests SET state = 'landed', landed_at = ? WHERE id = ?", at, rid)
 }
 
 // heldAfterAsk sets up agent a closed holding a doing task T1 (opened by opener) that was asked at 1000, given the ask then, and closed
@@ -674,7 +674,7 @@ func TestAHeldTaskStaysWithAnAgentNotGivenTheAsk(t *testing.T) {
 				t.Fatalf("%s, tick %d: the task stays and the ask waits: handed %v said %v state %s", name, i, p.handed, p.said, req.State)
 			}
 		}
-		tk.Q.Exec("UPDATE requests SET state = 'landed', landed_at = ? WHERE id = ?", int64(4100), rid)
+		_, _ = tk.Q.Exec("UPDATE board_requests SET state = 'landed', landed_at = ? WHERE id = ?", int64(4100), rid)
 		check(b.Sweep(tk, 4200))
 		tk.Q.Exec("UPDATE agent_state SET closed_at = ? WHERE agent = 'a'", int64(4500))
 		check(b.Sweep(tk, 5000))
@@ -695,7 +695,7 @@ func TestAHeldAskLeavingTheQueueUnlandedIsNotAskedAgain(t *testing.T) {
 	tk.Q.Exec("UPDATE agent_state SET closed_at = ? WHERE agent = 'a'", int64(500))
 	check(b.Sweep(tk, 1000))
 	rid := must(db.Cursor(tk.Q, heldKey(heldAskPrefix, "a", tid)))
-	tk.Q.Exec("UPDATE requests SET state = 'withdrawn', state_at = 1200 WHERE id = ?", rid)
+	_, _ = tk.Q.Exec("UPDATE board_requests SET state = 'withdrawn', state_at = 1200 WHERE id = ?", rid)
 	check(b.Sweep(tk, 1300))
 	check(b.Sweep(tk, 1400))
 	if len(p.said) != 1 || must(db.Cursor(tk.Q, heldKey(heldAskedPrefix, "a", tid))) != 1200 {
@@ -935,7 +935,7 @@ func TestAnOpenAskOfTheFounderStopsTheClock(t *testing.T) {
 	tid := newTask(t, tk, "a", "boss", 100)
 	p.doing[tid] = true
 	b.SweepTaskTimeouts(tk, 1000)
-	must(tk.Q.Exec("INSERT INTO requests(id, ts, requester, target, body, state, kind) VALUES(900, 1020, 'a', 'p1', 'which?', 'queued', 'ask')"))
+	must(tk.Q.Exec("INSERT INTO board_requests(id, ts, requester, target, body, state, kind) VALUES(900, 1020, 'a', 'p1', 'which?', 'queued', 'ask')"))
 	must(tk.Q.Exec("INSERT INTO task_requests(task_id, request_id) VALUES(?, 900)", tid))
 	b.SweepTaskTimeouts(tk, 1020)
 	b.SweepTaskTimeouts(tk, 5000)
@@ -969,7 +969,7 @@ func TestAHeldAskStillQueuedWhenItsTaskEndsIsTakenBack(t *testing.T) {
 	if plain == 0 || folded == 0 || still == 0 || handed == 0 || len(p.said) != 4 {
 		t.Fatalf("%d %d %d %d %v", plain, folded, still, handed, p.said)
 	}
-	tk.Q.Exec("UPDATE requests SET body = body || ? WHERE id = ?", "\n\n"+db.DigestHead+"1 result", folded)
+	_, _ = tk.Q.Exec("UPDATE board_requests SET body = body || ? WHERE id = ?", "\n\n"+db.DigestHead+"1 result", folded)
 	p.doing[ended], p.doing[kept] = false, false
 	check(db.PushTurn(tk.Q, moved, db.Turn{Agent: "e", By: "d", Since: 1050}))
 	b.SweepHeldTaskAfterClose(tk, 1100)
@@ -1010,7 +1010,7 @@ func TestAHeldTaskStaysThroughALimitStop(t *testing.T) {
 	closed(500)
 	check(b.Sweep(tk, 1000))
 	typed := func(at int64) {
-		must(tk.Q.Exec("UPDATE requests SET typed_at = ? WHERE id = ?", at, must(db.Cursor(tk.Q, heldKey(heldAskPrefix, "a", tid)))))
+		must(tk.Q.Exec("UPDATE board_requests SET typed_at = ? WHERE id = ?", at, must(db.Cursor(tk.Q, heldKey(heldAskPrefix, "a", tid)))))
 	}
 	typed(1005)
 	turnEnd(1007, "StopFailure", `{"limit":"rate_limit"}`) // refused before its landing was seen
@@ -1058,7 +1058,7 @@ func heldHolders(t *testing.T, delivered bool) (*Tick, *Timebox, *tbPorts, int64
 	if delivered {
 		must(db.MarkDelivered(tk.Q, rid))
 	} else {
-		must(tk.Q.Exec("UPDATE requests SET state = 'landed', landed_at = 1000 WHERE id = ?", rid))
+		must(tk.Q.Exec("UPDATE board_requests SET state = 'landed', landed_at = 1000 WHERE id = ?", rid))
 	}
 	handTo(tk, tid, "a", "b", 1010)
 	return tk, b, p, tid, rid
@@ -1072,7 +1072,7 @@ func TestAHeldTaskHandedOnIsAskedOfItsNewHolderBeforeItIsTaken(t *testing.T) {
 	if len(p.said) != 2 || !strings.HasPrefix(p.said[1], "b:") || len(p.handed) != 0 {
 		t.Fatalf("the new holder is asked, the task stays: said %v handed %v", p.said, p.handed)
 	}
-	must(tk.Q.Exec("UPDATE requests SET state = 'landed', landed_at = 2000 WHERE id = ?", must(db.Cursor(tk.Q, heldKey(heldAskPrefix, "b", tid)))))
+	must(tk.Q.Exec("UPDATE board_requests SET state = 'landed', landed_at = 2000 WHERE id = ?", must(db.Cursor(tk.Q, heldKey(heldAskPrefix, "b", tid)))))
 	check(b.Sweep(tk, 2100))
 	must(tk.Q.Exec("UPDATE agent_state SET closed_at = 3000 WHERE agent = 'b'"))
 	check(b.Sweep(tk, 3500))
@@ -1089,7 +1089,7 @@ func TestADeliveredHeldAskOfAnEarlierHolderStillSettlesAfterAHandoff(t *testing.
 	if len(p.said) != 2 || must(db.Cursor(tk.Q, heldKey(heldAskPrefix, "a", tid))) != rid {
 		t.Fatalf("the earlier ask stays followed, the new holder asked: %v", p.said)
 	}
-	must(tk.Q.Exec("UPDATE requests SET state = 'landed', landed_at = 2200 WHERE id = ?", rid))
+	must(tk.Q.Exec("UPDATE board_requests SET state = 'landed', landed_at = 2200 WHERE id = ?", rid))
 	check(b.Sweep(tk, 2300))
 	if must(db.Cursor(tk.Q, heldKey(heldAskPrefix, "a", tid))) != 0 || must(db.Cursor(tk.Q, heldKey(heldAskedPrefix, "a", tid))) != 2200 {
 		t.Fatal("the earlier ask settled to its landing")

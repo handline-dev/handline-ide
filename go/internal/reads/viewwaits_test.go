@@ -196,7 +196,7 @@ func TestAgentViewListsEveryTaskItWaitsOn(t *testing.T) {
 	check("another person's turn on one", onPerson, "62 doing "+town+" for 19", "63 waiting p2 for 19", "64 queued "+lander+" for 19", "61 blocked "+lander+" for 70")
 
 	run(t, e, "DELETE FROM task_turns")
-	run(t, e, "INSERT INTO requests(id, ts, requester, target, kind, body, state) VALUES(900, 1, ?, 'p1', 'ask', 'which?', 'queued')", town)
+	run(t, e, "INSERT INTO board_requests(id, ts, requester, target, kind, body, state) VALUES(900, 1, ?, 'p1', 'ask', 'which?', 'queued')", town)
 	run(t, e, "INSERT INTO task_requests(task_id, request_id) VALUES(62, 900)")
 	check("an ask to the owner on one", onPerson, "62 waiting "+town+" for 19", "63 queued "+town+" for 19", "64 queued "+town+" for 19", "61 blocked "+lander+" for 70")
 }
@@ -247,7 +247,7 @@ func TestAWaitedTaskPutOffIsHidden(t *testing.T) {
 	}
 	// a comment's ask on it too: the task is put off only while both are
 	run(t, e, "INSERT INTO task_comments(id, task_id, author, body, created_at) VALUES(7, 1, ?, '@human is it right?', 30)", bob)
-	run(t, e, "INSERT INTO requests(id, ref, ts, requester, target, body, state, comment_id, edge_ok) VALUES(70, 'aaaaaaaaaaa7', 30, ?, 'p1', '@human is it right?', 'queued', 7, 1)", bob)
+	run(t, e, "INSERT INTO board_requests(id, ref, ts, requester, target, body, state, comment_id, edge_ok) VALUES(70, 'aaaaaaaaaaa7', 30, ?, 'p1', '@human is it right?', 'queued', 7, 1)", bob)
 	deferNav(t, e, `{"task:1": {"until": "`+until+`"}}`)
 	if got := waits("its comment asks"); !got {
 		t.Fatalf("a comment on it still asks: %v", got)

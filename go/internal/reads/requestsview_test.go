@@ -211,10 +211,10 @@ func TestTheCountIsTheTurnLessAlertsByWhatEachAsks(t *testing.T) {
 	run(t, e, "INSERT INTO task_turns(task_id, pos, agent, ask, pushed_by, since, comment) VALUES(1, 1, 'p1', 'pick one', 'bob', 30, NULL), "+
 		"(2, 1, 'p1', '', 'bob', 30, 5)")
 	run(t, e, "INSERT INTO events(ts, agent, kind, payload) VALUES(20, 'bob', ?, ?)", db.ReadyKind, `{"task_id": 2, "land_by": "lander", "comment": 5}`)
-	run(t, e, "INSERT INTO requests(id, ts, requester, target, body, state, kind, comment_id, edge_ok) VALUES(20, 10, 'bob', 'p1', 'q @human?', 'queued', 'ask', 6, 1)")
+	run(t, e, "INSERT INTO board_requests(id, ts, requester, target, body, state, kind, comment_id, edge_ok) VALUES(20, 10, 'bob', 'p1', 'q @human?', 'queued', 'ask', 6, 1)")
 	run(t, e, "INSERT INTO task_requests(task_id, request_id) VALUES(3, 20)")
 	putProposal(t, e, "0000000a", proposalFile("0000000a", "proposed", 60, 0, ""))
-	run(t, e, "INSERT INTO requests(id, ts, requester, target, body, state, kind, ref, edge_ok) VALUES(21, 1, 'p1', 'bob', 'ship it', 'queued', 'say', 'abc', 1)")
+	run(t, e, "INSERT INTO board_requests(id, ts, requester, target, body, state, kind, ref, edge_ok) VALUES(21, 1, 'p1', 'bob', 'ship it', 'queued', 'say', 'abc', 1)")
 	noteLost(t, e, db.LostMessagePrefix, 21, "bob", "may not have been read")
 
 	v := requestsViewOf(t, e, nil)

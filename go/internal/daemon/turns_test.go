@@ -95,7 +95,7 @@ func TestEachPersonSeesOnlyTheTurnsThatWaitOnThem(t *testing.T) {
 	if _, err := d.db.Exec("INSERT INTO task_comments(id, task_id, author, body, created_at) VALUES(90, ?, ?, '@human pick one?', 1)", mine, bob); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := d.db.Exec("INSERT INTO requests(id, ref, ts, requester, target, body, state, comment_id, edge_ok) VALUES(90, 'bbbbbbbbbbb1', 1, ?, 'p1', '@human pick one?', 'queued', 90, 1)", bob); err != nil {
+	if _, err := d.db.Exec("INSERT INTO board_requests(id, ref, ts, requester, target, body, state, comment_id, edge_ok) VALUES(90, 'bbbbbbbbbbb1', 1, ?, 'p1', '@human pick one?', 'queued', 90, 1)", bob); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := d.db.Exec("INSERT INTO task_requests(task_id, request_id) VALUES(?, 90)", mine); err != nil {

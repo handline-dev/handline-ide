@@ -330,7 +330,7 @@ func TestDecideAnswersATaskWhenItsCardWasClosedSomeOtherWay(t *testing.T) {
 	r := newRig(t)
 	gone := r.request("alice", "human", "which one?")
 	dbpkg.MarkDelivered(r.db, gone)
-	r.db.Exec("UPDATE requests SET state = 'landed' WHERE id = ?", gone)
+	_, _ = r.db.Exec("UPDATE board_requests SET state = 'landed' WHERE id = ?", gone)
 	tid, err := dbpkg.NewTask(r.db, "which one?", actor.OwnerKey, r.k("alice"), 0, dbpkg.DefaultPriority, "decision", 0, "")
 	if err != nil {
 		t.Fatal(err)
@@ -411,7 +411,7 @@ func TestCancelNeedsAConfirmOnceDeliveredAndClosesAsRejected(t *testing.T) {
 	// a second cancel of what was withdrawn is the end it asked for; one of a message the agent resolved is not
 	r.settledAs(r.one(s, "chat.cancel", fmt.Sprintf(`{"request":%d,"request_id":"c5"}`, plain)), "withdrawn", settledSame)
 	sent := r.request("human", "bob", "went out")
-	if _, err := r.db.Exec("UPDATE requests SET state = 'done' WHERE id = ?", sent); err != nil {
+	if _, err := r.db.Exec("UPDATE board_requests SET state = 'done' WHERE id = ?", sent); err != nil {
 		t.Fatal(err)
 	}
 	r.settledAs(r.one(s, "chat.cancel", fmt.Sprintf(`{"request":%d,"request_id":"c6"}`, sent)), "sent", settledOther)
@@ -456,7 +456,7 @@ func TestOnePersonsSeenLeavesAnothersUnread(t *testing.T) {
 	r := newRig(t)
 	toOwner := r.request("alice", "human", "for the owner")
 	toMia := r.request("alice", "human", "for mia")
-	if _, err := r.db.Exec("UPDATE requests SET target = 'p2' WHERE id = ?", toMia); err != nil {
+	if _, err := r.db.Exec("UPDATE board_requests SET target = 'p2' WHERE id = ?", toMia); err != nil {
 		t.Fatal(err)
 	}
 	if err := ForYouSeen(r.db, "p2", r.k("alice"), toMia); err != nil {

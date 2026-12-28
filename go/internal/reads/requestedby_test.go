@@ -11,7 +11,7 @@ import (
 func TestTasksListSaysWhichPersonARequestIsFrom(t *testing.T) {
 	t.Parallel()
 	e := testEnv(t)
-	run(t, e, "INSERT INTO requests(id, ts, requester, target, body, state, kind, edge_ok) VALUES"+
+	run(t, e, "INSERT INTO board_requests(id, ts, requester, target, body, state, kind, edge_ok) VALUES"+
 		"(1, 1, 'p1', 'amy', 'b', 'landed', 'say', 1), (2, 2, 'p2', 'amy', 'b', 'landed', 'say', 1), (3, 3, 'sys', 'amy', 'b', 'landed', 'say', 1)")
 	run(t, e, "INSERT INTO tasks(id, title, owner, opened_by, reporter, created_at, request, turn_origin) VALUES"+
 		"(1, 'p1 opened it', 'bob', 'p1', NULL, 1, 1, NULL), "+

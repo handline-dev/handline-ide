@@ -31,7 +31,7 @@ func TestAWaitOnAClosedAgentIsFiledUnderCapWhenItsAccountIsPausedAndWallAtItsLim
 	p, lc, env, _ := wired(t)
 	alice := teamtest.Key(t, p.home, "alice")
 	d, home := p.db, p.home
-	d.Exec("UPDATE requests SET state = 'closed'") // wired's begin, ahead of the task
+	_, _ = d.Exec("UPDATE board_requests SET state = 'closed'") // wired's begin, ahead of the task
 	dbpkg.SetClosed(d, alice, "s-alice")
 	dbpkg.SetAccount(d, alice, "a1", "")
 	dbpkg.SetCursor(d, "clear_owed:"+alice, 5) // the task waits on alice itself

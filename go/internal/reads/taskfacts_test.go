@@ -16,7 +16,7 @@ func listQueries(t *testing.T, n int) int64 {
 	for i := 2; i < n+2; i++ {
 		run(t, e, "INSERT INTO tasks(id, title, owner, opened_by, created_at, queued_by, sent_at, delivered_at, timeout_s, timeout_at) "+
 			"VALUES(?, 't', ?, 'amy', 1, 'amy', 2, 2, 600, 99999999999)", i, bob)
-		run(t, e, "INSERT INTO requests(id, ts, requester, target, body, state, kind, edge_ok, ref) VALUES(?, 3, 'p1', ?, 'b', 'queued', 'task', 1, ?)",
+		run(t, e, "INSERT INTO board_requests(id, ts, requester, target, body, state, kind, edge_ok, ref) VALUES(?, 3, 'p1', ?, 'b', 'queued', 'task', 1, ?)",
 			i, bob, fmt.Sprintf("%08x", i))
 		run(t, e, "INSERT INTO task_requests(task_id, request_id) VALUES(?, ?)", i, i)
 		run(t, e, "INSERT INTO task_tags(task_id, tag) VALUES(?, 'x')", i)

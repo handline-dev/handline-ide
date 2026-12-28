@@ -126,7 +126,7 @@ func toldAbout(t *testing.T, d *sql.DB, agent string) []string {
 // run says its window closed; a run kept with no agent tells no one; neither reads rows.
 func TestARunThatEndsIsToldToItsAgentWithItsExitAndLastRows(t *testing.T) {
 	r := newChatRig(t)
-	exec(t, r.d, "INSERT INTO requests(id, ts, requester, target, body, state, kind, ref) VALUES(1, 100, 'p1', 'bob', 'run it', 'landed', 'say', 'abc1234')")
+	exec(t, r.d, "INSERT INTO board_requests(id, ts, requester, target, body, state, kind, ref) VALUES(1, 100, 'p1', 'bob', 'run it', 'landed', 'say', 'abc1234')")
 	started := cmdruns.Now() - 10
 	panes := map[string]term.PaneRun{}
 	var read []string

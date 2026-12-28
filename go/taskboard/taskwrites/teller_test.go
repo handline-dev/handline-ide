@@ -102,7 +102,7 @@ func TestADiscardHandsItsSaysItsFreedOwnersToTheTeller(t *testing.T) {
 		"INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES(1, 't', 'worker', 'manager', 1), (2, 'u', 'other', 'other', 1)",
 		"UPDATE tasks SET queued_by = 'other' WHERE id = 2",
 		"INSERT INTO task_blocks(task_id, blocks_on, created_at) VALUES(2, 1, 1)",
-		"INSERT INTO requests(id, ts, requester, target, body, kind, state, edge_ok) VALUES(5, 1, 'manager', 'worker', 'do t', 'task', 'queued', 1)",
+		"INSERT INTO board_requests(id, ts, requester, target, body, kind, state, edge_ok) VALUES(5, 1, 'manager', 'worker', 'do t', 'task', 'queued', 1)",
 		"INSERT INTO task_requests(task_id, request_id) VALUES(1, 5)",
 	} {
 		if _, err := exq(sdb, q); err != nil {
@@ -110,7 +110,7 @@ func TestADiscardHandsItsSaysItsFreedOwnersToTheTeller(t *testing.T) {
 		}
 	}
 	// the request still queued on it refuses a plain discard: withdraw it first
-	if _, err := exq(sdb, "UPDATE requests SET state = 'landed', delivered_at = 1, landed_at = 1 WHERE id = 5"); err != nil {
+	if _, err := exq(sdb, "UPDATE board_requests SET state = 'landed', delivered_at = 1, landed_at = 1 WHERE id = 5"); err != nil {
 		t.Fatal(err)
 	}
 	f := &fakeTeller{}

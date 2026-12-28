@@ -125,9 +125,9 @@ func TestDraftWithdrawsTheDeliveryNotYetLandedAndEndsOneThatHas(t *testing.T) {
 			"(2, 'landed', 'w', 'boss', 1, 'boss', 5), (3, 'approved', 'w', 'boss', 1, 'boss', NULL), (4, 'parent', 'w', 'boss', 1, NULL, NULL), " +
 			"(5, 'child', 'w', 'boss', 1, NULL, 5), (7, 'held', 'w', 'boss', 1, 'boss', 5)",
 		"UPDATE tasks SET parent_task = 4 WHERE id = 5",
-		"INSERT INTO requests(id, requester, target, kind, state, ts, body, delivered_at) VALUES(10, 'boss', 'w', 'task', 'queued', 1, 'x', NULL), " +
+		"INSERT INTO board_requests(id, requester, target, kind, state, ts, body, delivered_at) VALUES(10, 'boss', 'w', 'task', 'queued', 1, 'x', NULL), " +
 			"(11, 'boss', 'w', 'task', 'landed', 1, 'x', 6), (12, 'boss', 'w', 'task', 'queued', 1, 'x', NULL)",
-		"UPDATE requests SET queue_order = 1 WHERE id = 11",
+		"UPDATE board_requests SET queue_order = 1 WHERE id = 11",
 		"INSERT INTO task_requests(task_id, request_id) VALUES(1, 10), (2, 11), (5, 12)",
 		"INSERT INTO agent_state(agent, state, updated, current_task) VALUES('w', 'RUNNING', 1, 7)", // w works T7: the others are held back
 	} {
@@ -203,7 +203,7 @@ func TestDraftParksALandedTaskItsHolderIsWorking(t *testing.T) {
 	for _, q := range []sqltext.SQL{
 		"INSERT INTO tasks(id, title, owner, opened_by, created_at, queued_by, sent_at, timeout_at) VALUES(1, 'idle', 'w', 'boss', 1, 'boss', 5, 99), " +
 			"(2, 'with commits', 'v', 'boss', 1, 'boss', 5, 99)",
-		"INSERT INTO requests(id, requester, target, kind, state, ts, body, delivered_at, landed_at, queue_order) VALUES" +
+		"INSERT INTO board_requests(id, requester, target, kind, state, ts, body, delivered_at, landed_at, queue_order) VALUES" +
 			"(11, 'boss', 'w', 'task', 'landed', 1, 'x', 6, 6, 1), (12, 'boss', 'v', 'task', 'landed', 1, 'x', 6, 6, 1)",
 		"INSERT INTO task_requests(task_id, request_id) VALUES(1, 11), (2, 12)",
 		"INSERT INTO agent_state(agent, state, updated, current_task) VALUES('w', 'RUNNING', 1, 1)",

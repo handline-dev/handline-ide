@@ -12,6 +12,7 @@ import (
 	"github.com/handline/handline/go/kit/addr"
 	"github.com/handline/handline/go/kit/owners"
 	"github.com/handline/handline/go/kit/paths"
+	"github.com/handline/handline/go/kit/store"
 )
 
 // The board's facts, read in the transaction of the write that needs them.
@@ -104,9 +105,7 @@ func refreshSent(tx *sql.Tx, tid int64) error {
 }
 
 func newestRequest(tx *sql.Tx) (int64, error) {
-	var n int64
-	err := tx.QueryRow("SELECT COALESCE(MAX(id), 0) FROM requests").Scan(&n)
-	return n, err
+	return store.NewestRequest(tx)
 }
 
 // kv is one key and value of an event payload: the keys go out in the order given.

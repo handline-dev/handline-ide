@@ -31,7 +31,7 @@ func TestThePauseHoldsOnlyTheAgentsUntoldTasksThatNothingElseHolds(t *testing.T)
 	told, toldRid := queued("a")
 	StampTaskDelivered(q, toldRid)
 	typed, typedRid := queued("a") // typed, its showing not yet confirmed
-	q.Exec("UPDATE requests SET delivered_at = 6 WHERE id = ?", typedRid)
+	_, _ = q.Exec("UPDATE board_requests SET delivered_at = 6 WHERE id = ?", typedRid)
 	blocked, _ := queued("a")
 	AddBlock(q, blocked, held)
 	turned, _ := queued("a")

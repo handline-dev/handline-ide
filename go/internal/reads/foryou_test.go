@@ -24,13 +24,13 @@ func seedForYou(t *testing.T, e *Env) []string {
 		storetest.Q("INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES(3, 'draft', 'p1', 'boss', 25)"),
 		storetest.Q("INSERT INTO task_tags(task_id, tag) VALUES(2, 'review')"),
 		storetest.Q("INSERT INTO task_comments(id, task_id, author, body, created_at) VALUES(7, 2, 'w', '@human is it right?', 30)"),
-		storetest.Q("INSERT INTO requests(id, ref, ts, requester, target, body, state, comment_id, edge_ok) VALUES(70, 'aaaaaaaaaaa7', 30, 'w', 'p1', '@human is it right?', 'queued', 7, 1)"),
+		storetest.Q("INSERT INTO board_requests(id, ref, ts, requester, target, body, state, comment_id, edge_ok) VALUES(70, 'aaaaaaaaaaa7', 30, 'w', 'p1', '@human is it right?', 'queued', 7, 1)"),
 		storetest.Q("INSERT INTO task_requests(task_id, request_id) VALUES(2, 70)"),
-		storetest.Q("INSERT INTO requests(id, ref, ts, requester, target, body, state, kind, edge_ok) VALUES(73, 'aaaaaaaaaab3', 10, 'boss', 'p1', 'pick one', 'queued', 'task', 1)"),
+		storetest.Q("INSERT INTO board_requests(id, ref, ts, requester, target, body, state, kind, edge_ok) VALUES(73, 'aaaaaaaaaab3', 10, 'boss', 'p1', 'pick one', 'queued', 'task', 1)"),
 		storetest.Q("INSERT INTO task_requests(task_id, request_id) VALUES(1, 73)"), // an ask on no task, and a say (nothing asked)
 
-		storetest.Q("INSERT INTO requests(id, ref, ts, requester, target, body, state, kind, edge_ok) VALUES(71, 'aaaaaaaaaaa8', 40, 'w', 'p1', 'which colour?', 'queued', 'ask', 1)"),
-		storetest.Q("INSERT INTO requests(id, ref, ts, requester, target, body, state, kind, edge_ok, landed_at) VALUES(72, 'aaaaaaaaaaa9', 41, 'w', 'p1', 'fyi', 'landed', 'say', 1, 41)"),
+		storetest.Q("INSERT INTO board_requests(id, ref, ts, requester, target, body, state, kind, edge_ok) VALUES(71, 'aaaaaaaaaaa8', 40, 'w', 'p1', 'which colour?', 'queued', 'ask', 1)"),
+		storetest.Q("INSERT INTO board_requests(id, ref, ts, requester, target, body, state, kind, edge_ok, landed_at) VALUES(72, 'aaaaaaaaaaa9', 41, 'w', 'p1', 'fyi', 'landed', 'say', 1, 41)"),
 		storetest.Q("INSERT INTO p_7031.prompt_blocks(agent, kind, fingerprint, title, panel, detail, first_seen, last_seen) VALUES('bob', 'permission', 'fp1', 't', '[]', '{\"tool\":\"Bash\",\"command\":\"ls\"}', ?, ?)", now-100, now)} {
 		run(t, e, q.Text, q.Args...)
 	}
@@ -86,9 +86,9 @@ func TestEachKindLeavesTheCountWhenItIsAnswered(t *testing.T) {
 	e := testEnv(t)
 	keys := seedForYou(t, e)
 	for i, q := range []sqltext.SQL{
-		"UPDATE tasks SET done_evidence = 'x', done_at = 70 WHERE id = 1; UPDATE requests SET state = 'landed' WHERE id = 73",
-		"UPDATE requests SET state = 'landed' WHERE id = 70",
-		"UPDATE requests SET state = 'landed' WHERE id = 71",
+		"UPDATE tasks SET done_evidence = 'x', done_at = 70 WHERE id = 1; UPDATE board_requests SET state = 'landed' WHERE id = 73",
+		"UPDATE board_requests SET state = 'landed' WHERE id = 70",
+		"UPDATE board_requests SET state = 'landed' WHERE id = 71",
 		"UPDATE p_7031.prompt_blocks SET gone_at = 1 WHERE fingerprint = 'fp1'",
 		"",
 		"DELETE FROM cursors WHERE name = 'disk_full_since'",

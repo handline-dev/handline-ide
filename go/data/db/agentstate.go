@@ -6,6 +6,7 @@ import (
 	"errors"
 
 	"github.com/handline/handline/go/kit/sqltext"
+	"github.com/handline/handline/go/kit/store"
 )
 
 // AgentState is one agent_state row.
@@ -126,8 +127,12 @@ func UnstallCursor(agent string) string { return "unstall_by:" + agent }
 
 // stallSeen moves agent's UnstallCursor to the newest request, as it stalls.
 func stallSeen(q Q, agent string) error {
-	_, err := q.Exec("INSERT INTO cursors(name, row_id, updated) SELECT ?, COALESCE(MAX(id), 0), ? FROM requests WHERE true "+
-		"ON CONFLICT(name) DO UPDATE SET row_id=excluded.row_id, updated=excluded.updated", UnstallCursor(agent), Now())
+	newest, err := store.NewestRequest(q)
+	if err != nil {
+		return err
+	}
+	_, err = q.Exec("INSERT INTO cursors(name, row_id, updated) VALUES(?, ?, ?) "+
+		"ON CONFLICT(name) DO UPDATE SET row_id=excluded.row_id, updated=excluded.updated", UnstallCursor(agent), newest, Now())
 	return err
 }
 

@@ -24,7 +24,7 @@ func TestTheTurnRuleTakesTheNewestFounderMessageOfTheTurn(t *testing.T) {
 		if parent != "NULL" {
 			parentID = parent
 		}
-		return plain("INSERT INTO requests(id, requester, target, body, state, kind, ts, landed_at, founder_auth, parent_id) "+
+		return plain("INSERT INTO board_requests(id, requester, target, body, state, kind, ts, landed_at, founder_auth, parent_id) "+
 			"VALUES(?, ?, 'manager', 'm', 'landed', ?, ?, ?, ?, ?)", id, requester, kind, at, at, auth, parentID)
 	}
 	// comment is the founder's (or another's) comment on T1, told to manager by request id at landed.
@@ -39,7 +39,7 @@ func TestTheTurnRuleTakesTheNewestFounderMessageOfTheTurn(t *testing.T) {
 	}{
 		{"a top-level founder message in the turn", "", "own", []stmt{msg(5, actor.OwnerKey, "say", 11, 1, "NULL")}},
 		{"one that landed in the second of the Stop", "", "own", []stmt{msg(5, actor.OwnerKey, "say", 10, 1, "NULL")}},
-		{"one to another agent", "", "", []stmt{msg(5, actor.OwnerKey, "say", 11, 1, "NULL"), plain("UPDATE requests SET target = 'other' WHERE id = 5")}},
+		{"one to another agent", "", "", []stmt{msg(5, actor.OwnerKey, "say", 11, 1, "NULL"), plain("UPDATE board_requests SET target = 'other' WHERE id = 5")}},
 		{"only one from before the last Stop", "", "", []stmt{msg(5, actor.OwnerKey, "say", 9, 1, "NULL")}},
 		{"a StopFailure ends a turn too", "", "", []stmt{msg(5, actor.OwnerKey, "say", 11, 1, "NULL"), plain("INSERT INTO events(ts, agent, kind) VALUES(12, 'manager', 'StopFailure')")}},
 		{"the newest of two: a free one after one T1 holds", "", "own", []stmt{msg(5, actor.OwnerKey, "say", 11, 1, "1"), msg(6, actor.OwnerKey, "say", 12, 1, "NULL")}},
@@ -109,10 +109,10 @@ func TestOnlyTheFirstTaskOpenedAfterAFounderMessageTakesItsRequest(t *testing.T)
 				text sqltext.SQL
 				args []any
 			}{
-				{"INSERT INTO requests(id, requester, target, body, state, kind, ts, landed_at, founder_auth) VALUES(1, ?, 'manager', 'm', 'landed', 'say', 2, 2, 1)", []any{actor.OwnerKey}},
+				{"INSERT INTO board_requests(id, requester, target, body, state, kind, ts, landed_at, founder_auth) VALUES(1, ?, 'manager', 'm', 'landed', 'say', 2, 2, 1)", []any{actor.OwnerKey}},
 				{"INSERT INTO tasks(id, title, owner, opened_by, created_at, request, from_request) VALUES(1, 'held', 'manager', 'human', 1, 1, 1)", nil},
 				{"INSERT INTO events(ts, agent, kind) VALUES(10, 'manager', 'Stop')", nil},
-				{"INSERT INTO requests(id, requester, target, body, state, kind, ts, landed_at, founder_auth, parent_id) VALUES(5, ?, 'manager', 'm', 'landed', 'say', 11, 11, 1, ?)", []any{actor.OwnerKey, parent}},
+				{"INSERT INTO board_requests(id, requester, target, body, state, kind, ts, landed_at, founder_auth, parent_id) VALUES(5, ?, 'manager', 'm', 'landed', 'say', 11, 11, 1, ?)", []any{actor.OwnerKey, parent}},
 			} {
 				if _, err := q.Exec(string(s.text), s.args...); err != nil {
 					t.Fatalf("%s: %v", s.text, err)
@@ -149,7 +149,7 @@ func TestATaskForACheckAgentTakesNoTurnRequest(t *testing.T) {
 	for _, s := range []sqltext.SQL{
 		"INSERT INTO workspaces(id, name, folder, created_at) VALUES(1, 'w', '/w', 0)",
 		"INSERT INTO agents(id, workspace, name, role, owner, created_at) VALUES(7, 1, 'auditor', 'check', 'p2', 0)",
-		"INSERT INTO requests(id, requester, target, body, state, kind, ts, landed_at, founder_auth) VALUES(5, '" + actor.OwnerKey + "', 'manager', 'why slow?', 'landed', 'say', 11, 11, 1)",
+		"INSERT INTO board_requests(id, requester, target, body, state, kind, ts, landed_at, founder_auth) VALUES(5, '" + actor.OwnerKey + "', 'manager', 'why slow?', 'landed', 'say', 11, 11, 1)",
 		"INSERT INTO events(ts, agent, kind) VALUES(10, 'manager', 'Stop')",
 	} {
 		if _, err := q.Exec(string(s)); err != nil {

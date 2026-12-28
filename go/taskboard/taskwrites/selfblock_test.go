@@ -14,7 +14,7 @@ func TestATaskHandedToTheHolderOfItsBlockerStillWaits(t *testing.T) {
 	db, mk := discardEnv(t)
 	exec(t, db,
 		"INSERT INTO tasks(id, title, owner, opened_by, created_at, sent_at, timeout_at) VALUES(1, 'build', 'worker', 'manager', 1, 1, 1), (2, 'design', 'other', 'manager', 1, 1, NULL)",
-		"INSERT INTO requests(id, requester, target, body, state, kind, queue_order, ts) VALUES(10, 'manager', 'worker', 'build', 'queued', 'task', 10, 1)",
+		"INSERT INTO board_requests(id, requester, target, body, state, kind, queue_order, ts) VALUES(10, 'manager', 'worker', 'build', 'queued', 'task', 10, 1)",
 		"INSERT INTO task_requests(task_id, request_id) VALUES(1, 10)",
 		"INSERT INTO agent_state(agent, state, updated, current_task) VALUES('worker', 'IDLE', 1, 1)",
 		"INSERT INTO task_turns(task_id, pos, agent, ask, pushed_by, since) VALUES(2, 1, 'p1', 'look', 'other', 1)",
@@ -40,7 +40,7 @@ func TestBlockingTheCurrentTaskOnATaskOfItsOwnFreesTheHolder(t *testing.T) {
 	db, mk := discardEnv(t)
 	exec(t, db,
 		"INSERT INTO tasks(id, title, owner, opened_by, created_at, sent_at) VALUES(1, 'build', 'worker', 'manager', 1, 1), (2, 'design', 'worker', 'manager', 1, NULL)",
-		"INSERT INTO requests(id, requester, target, body, state, kind, queue_order, ts) VALUES(10, 'manager', 'worker', 'build', 'queued', 'task', 10, 1)",
+		"INSERT INTO board_requests(id, requester, target, body, state, kind, queue_order, ts) VALUES(10, 'manager', 'worker', 'build', 'queued', 'task', 10, 1)",
 		"INSERT INTO task_requests(task_id, request_id) VALUES(1, 10)",
 		"INSERT INTO agent_state(agent, state, updated, current_task) VALUES('worker', 'IDLE', 1, 1)")
 	f := &fakeTeller{}

@@ -12,8 +12,8 @@ func TestALeaseWaitBlocksTheTaskOnAGateThatTheGrantOpens(t *testing.T) {
 	home := t.TempDir()
 	sdb, tell, _ := reportEnvIn(t, home,
 		"INSERT INTO tasks(id, title, owner, opened_by, created_at, queued_by, sent_at) VALUES(9, 'ship', 'w', 'boss', 1, 'boss', 5)",
-		"INSERT INTO requests(id, requester, target, kind, state, ts, body, delivered_at) VALUES(20, 'boss', 'w', 'task', 'landed', 1, 'x', 6)",
-		"UPDATE requests SET queue_order = 1 WHERE id = 20",
+		"INSERT INTO board_requests(id, requester, target, kind, state, ts, body, delivered_at) VALUES(20, 'boss', 'w', 'task', 'landed', 1, 'x', 6)",
+		"UPDATE board_requests SET queue_order = 1 WHERE id = 20",
 		"INSERT INTO task_requests(task_id, request_id) VALUES(9, 20)",
 		"INSERT INTO agent_state(agent, state, updated, current_task) VALUES('w', 'IDLE', 1, 9)")
 	if st := taskState(t, sdb, 9); st != "doing" {

@@ -42,7 +42,7 @@ func TestDecisionsAreTheWaitsPutOnThePersonByNeed(t *testing.T) {
 	ev(at, "a1", "rpc_write", `{"method": "proposal.propose", "actor": {"kind": "agent", "key": "a1"}}`)
 	ev(at, "p1", "rpc_write", `{"method": "proposal.propose", "actor": {"kind": "owner", "key": "p1"}}`)
 	ev(at, "a1", "rpc_write", `{"method": "task.comment", "actor": {"kind": "agent", "key": "a1"}}`)
-	run(t, e, "INSERT INTO requests(ts, requester, target, body, kind, comment_id) VALUES(?1, 'a1', 'p1', 'which one?', NULL, 20), (?1, 'a1', 'p1', 'same as the turn', NULL, 11), (?1, 'a1', 'p1', 'fyi', 'say', NULL), (?1, 'p1', 'p1', 'my todo', 'task', NULL), (?1, 'a1', 'p1', 'a task for you', 'task', NULL)", at)
+	run(t, e, "INSERT INTO board_requests(ts, requester, target, body, kind, comment_id) VALUES(?1, 'a1', 'p1', 'which one?', NULL, 20), (?1, 'a1', 'p1', 'same as the turn', NULL, 11), (?1, 'a1', 'p1', 'fyi', 'say', NULL), (?1, 'p1', 'p1', 'my todo', 'task', NULL), (?1, 'a1', 'p1', 'a task for you', 'task', NULL)", at)
 	run(t, e, "INSERT INTO p_7031.prompt_blocks(agent, kind, fingerprint, title, panel, detail, first_seen, last_seen) VALUES('a1', 'permission', 'f1', 'Bash', '[]', '{}', ?1, ?1), ('a2', 'question', 'f2', 'Pick', '[]', '{}', ?1, ?1), ('a9', 'permission', 'f9', 'Bash', '[]', '{}', ?1, ?1)", at)
 	run(t, e, "INSERT INTO people(id, display_name, role, created_at) VALUES(9, 'Kim', 'member', 0)")
 	run(t, e, "INSERT INTO workspaces(id, name, folder, created_at) VALUES(9, 'shop', '', 0)")

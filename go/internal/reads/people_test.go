@@ -16,7 +16,7 @@ func TestEachPersonReadsTheirOwnInboxAndDecisions(t *testing.T) {
 	t.Parallel()
 	e := testEnv(t)
 	run(t, e, "INSERT INTO people(id, display_name, role, created_at) VALUES(2, 'Mia', 'member', 0)")
-	run(t, e, "INSERT INTO requests(id, ts, requester, target, body, state, kind, edge_ok, landed_at) VALUES"+
+	run(t, e, "INSERT INTO board_requests(id, ts, requester, target, body, state, kind, edge_ok, landed_at) VALUES"+
 		"(1, 10, 'amy', 'p1', 'for the owner', 'landed', 'say', 1, 10), (2, 20, 'amy', 'p2', 'for mia', 'landed', 'say', 1, 20)")
 	mia := asPerson("p2", "member")
 	lines := func(c *rpc.Conn, whose string) []any {

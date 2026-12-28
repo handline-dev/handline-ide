@@ -32,12 +32,12 @@ func TestQueueReasonInEachState(t *testing.T) {
 			addAgent(t, e, "bob", "")
 			state(t, e, "IDLE", 5)
 			withTerminal(t, e)
-		}, fakeDelivery{}, 1, "closed, holding", "UPDATE requests SET delivered_at = 4 WHERE id = 1"},
+		}, fakeDelivery{}, 1, "closed, holding", "UPDATE board_requests SET delivered_at = 4 WHERE id = 1"},
 		{"closed, nothing to wake it", func(e *Env) {
 			addAgent(t, e, "bob", "")
 			state(t, e, "IDLE", 5)
 			withTerminal(t, e)
-		}, fakeDelivery{}, 1, "closed, nothing to wake it", "UPDATE requests SET state = 'answered' WHERE id = 1"},
+		}, fakeDelivery{}, 1, "closed, nothing to wake it", "UPDATE board_requests SET state = 'answered' WHERE id = 1"},
 		{"behind the head", func(e *Env) {
 			addAgent(t, e, "bob", "")
 			state(t, e, "IDLE", nil)
@@ -55,7 +55,7 @@ func TestQueueReasonInEachState(t *testing.T) {
 			state(t, e, "IDLE", nil)
 			withTerminal(t, e)
 			queue(t, e, 2, "say")
-		}, nil, 2, "sending now", "UPDATE requests SET state = 'answered' WHERE id = 1"},
+		}, nil, 2, "sending now", "UPDATE board_requests SET state = 'answered' WHERE id = 1"},
 	}
 	for _, c := range cases {
 		e := testEnv(t)

@@ -328,7 +328,7 @@ func TestASeatAtWorkWithNoSessionIsWaiting(t *testing.T) {
 	r := newRig(t)
 	ui := r.key("team/ui")
 	seat, tid := r.hire(ui)
-	res, err := r.db.Exec("INSERT INTO requests(ts, requester, target, body, state, kind) VALUES(1, 'daemon', ?, 'a typo', 'queued', 'task')", seat)
+	res, err := r.db.Exec("INSERT INTO board_requests(ts, requester, target, body, state, kind) VALUES(1, 'daemon', ?, 'a typo', 'queued', 'task')", seat)
 	r.must(err)
 	rid, err := res.LastInsertId()
 	r.must(err)
@@ -342,7 +342,7 @@ func TestASeatAtWorkWithNoSessionIsWaiting(t *testing.T) {
 		t.Fatal("a seat with a session reads as waiting to start")
 	}
 	r.present[seat] = false
-	_, err = r.db.Exec("UPDATE requests SET state = 'landed' WHERE id = ?", rid)
+	_, err = r.db.Exec("UPDATE board_requests SET state = 'landed' WHERE id = ?", rid)
 	r.must(err)
 	if r.env.Waiting(ui) {
 		t.Fatal("a seat whose session took its task and ended reads as waiting to start")

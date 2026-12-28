@@ -38,7 +38,7 @@ func (f *founderStops) typed(landed int64) int64 {
 	if err != nil {
 		f.t.Fatal(err)
 	}
-	f.exec("UPDATE requests SET founder_auth = 1, landed_at = ?, state = 'landed' WHERE id = ?", landed, rid)
+	f.exec("UPDATE board_requests SET founder_auth = 1, landed_at = ?, state = 'landed' WHERE id = ?", landed, rid)
 	return rid
 }
 
@@ -84,14 +84,14 @@ func TestAFoundersUnansweredMessageHoldsTheStopOncePerMessage(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	exec("UPDATE requests SET ts = 105 WHERE id = ?", answer)
+	exec("UPDATE board_requests SET ts = 105 WHERE id = ?", answer)
 	if out := stop(false); out != "" {
 		t.Fatalf("an answered message is not nudged: %s", out)
 	}
 	stopped(106)
 	exec("INSERT INTO tasks(id, title, owner, opened_by, created_at, from_request) VALUES(8, 'asked', 'a.one', 'human', 1, ?)", typed(108))
 	exec("INSERT INTO task_requests(task_id, request_id) VALUES(8, ?)", typed(109))
-	exec("UPDATE requests SET founder_auth = 0 WHERE id = ?", typed(109))
+	exec("UPDATE board_requests SET founder_auth = 0 WHERE id = ?", typed(109))
 	if out := stop(false); out != "" {
 		t.Fatalf("a task made from it or linked to it, or a message not typed by the founder is no nudge: %s", out)
 	}
@@ -104,14 +104,14 @@ func TestAFoundersUnansweredMessageHoldsTheStopOncePerMessage(t *testing.T) {
 	}
 	stopped(111)
 	woke := typed(0)
-	exec("UPDATE requests SET landed_at = NULL, state = 'queued', typed_at = 112 WHERE id = ?", woke)
+	exec("UPDATE board_requests SET landed_at = NULL, state = 'queued', typed_at = 112 WHERE id = ?", woke)
 	if out := stop(false); out != held(woke) {
 		t.Fatalf("a wake's message the sweep has yet to see land is this turn's by its typing: %s", out)
 	}
 	stopped(113)
 	late := typed(0)
-	exec("UPDATE requests SET typed_at = 114, landed_at = 130, state = 'landed' WHERE id = ?", late)
-	exec("INSERT INTO requests(requester, target, kind, body, ts, state) VALUES('a.one', ?, 'say', 'answer', 120, 'landed')", actor.OwnerKey)
+	exec("UPDATE board_requests SET typed_at = 114, landed_at = 130, state = 'landed' WHERE id = ?", late)
+	exec("INSERT INTO board_requests(requester, target, kind, body, ts, state) VALUES('a.one', ?, 'say', 'answer', 120, 'landed')", actor.OwnerKey)
 	stopped(125)
 	if out := stop(false); out != "" {
 		t.Fatalf("an answer made after the typing and before the landing counts: %s", out)

@@ -53,7 +53,7 @@ func TestTheOpenerSetsOrClearsTheRequestATaskServes(t *testing.T) {
 		t.Error("the request edit is kept in the task's history")
 	}
 
-	exec(t, db, "INSERT INTO requests(id, requester, target, body, state, kind, ts, landed_at, founder_auth) VALUES(7, 'p1', 'manager', 'fix it', 'landed', 'say', 2, 2, 1)")
+	exec(t, db, "INSERT INTO board_requests(id, requester, target, body, state, kind, ts, landed_at, founder_auth) VALUES(7, 'p1', 'manager', 'fix it', 'landed', 'say', 2, 2, 1)")
 	open := func(id int, title string) string {
 		r := call(t, srv, requestLine("task.new", id, fmt.Sprintf(`"owner":"worker","title":%q,"body":"b","no_parent":true,`, title), title))[0]
 		return fmt.Sprint(r["result"].(map[string]any)["said"])

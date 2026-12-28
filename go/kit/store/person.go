@@ -58,6 +58,7 @@ type movedTable struct {
 	board   sqltext.SQL // what the move reads of the board's table, as u, to fill columns: the token log's id is the board row's rowid
 	empty   sqltext.SQL
 	owner   sqltext.SQL // the key of the person a board row, as u, belongs to: NULL for a row with no owner left, which the move leaves behind
+	base    sqltext.SQL // the board's own table of the rows no store holds, when it stays (board_requests): the view reads it beside the stores
 }
 
 // ownerOfAccount is the owner of the account a row of the board names (its account column).
@@ -70,36 +71,41 @@ const ownerOfAgent sqltext.SQL = "COALESCE((SELECT a.owner FROM main.agent_state
 var movedTables = []movedTable{
 	{"usage_samples", "id, account, ts, collected_at, windows, logged_out, extra", "id, account, ts, collected_at, windows, logged_out, extra",
 		"u.id, u.account, u.ts, u.collected_at, u.windows, u.logged_out, u.extra",
-		"SELECT 0 AS id, '' AS account, 0 AS ts, NULL AS collected_at, NULL AS windows, 0 AS logged_out, NULL AS extra WHERE 0", ownerOfAccount},
+		"SELECT 0 AS id, '' AS account, 0 AS ts, NULL AS collected_at, NULL AS windows, 0 AS logged_out, NULL AS extra WHERE 0", ownerOfAccount, ""},
 	// A reader orders by the board's rowid: the view names the store's id so.
 	{"token_calls", "id, account, session, req, ts, model, cwd, side, inp, cc, cr, out, thinking, cc1h, agent, task_id, node, reported_usd",
 		"id AS rowid, account, session, req, ts, model, cwd, side, inp, cc, cr, out, thinking, cc1h, agent, task_id, node, reported_usd",
 		"u.rowid, u.account, u.session, u.req, u.ts, u.model, u.cwd, u.side, u.inp, u.cc, u.cr, u.out, u.thinking, u.cc1h, u.agent, u.task_id, u.node, u.reported_usd",
 		"SELECT 0 AS rowid, '' AS account, '' AS session, '' AS req, 0 AS ts, '' AS model, '' AS cwd, 0 AS side, 0 AS inp, 0 AS cc, 0 AS cr, " +
-			"0 AS out, 0 AS thinking, 0 AS cc1h, '' AS agent, NULL AS task_id, '' AS node, NULL AS reported_usd WHERE 0", ownerOfAccount},
+			"0 AS out, 0 AS thinking, 0 AS cc1h, '' AS agent, NULL AS task_id, '' AS node, NULL AS reported_usd WHERE 0", ownerOfAccount, ""},
 	// The chat feed goes on from the view's rowid, which is the store's id.
 	{"transcript_events", "id, agent, seq, at, kind, item, body", "id AS rowid, agent, seq, at, kind, item, body", "u.rowid, u.agent, u.seq, u.at, u.kind, u.item, u.body",
-		"SELECT 0 AS rowid, '' AS agent, 0 AS seq, 0 AS at, '' AS kind, NULL AS item, '' AS body WHERE 0", ownerOfAgent},
+		"SELECT 0 AS rowid, '' AS agent, 0 AS seq, 0 AS at, '' AS kind, NULL AS item, '' AS body WHERE 0", ownerOfAgent, ""},
 	{"transcript_cursors", "agent, holder, seq", "agent, holder, seq", "u.agent, u.holder, u.seq",
-		"SELECT '' AS agent, '' AS holder, 0 AS seq WHERE 0", ownerOfAgent},
+		"SELECT '' AS agent, '' AS holder, 0 AS seq WHERE 0", ownerOfAgent, ""},
 	// A session start's id names it in a transcript row's item: the store keeps the board's id.
 	{"session_starts", "id, agent, ts, session_id, cause, resumed, text, prompt, actor, changed, changed_lines",
 		"id, agent, ts, session_id, cause, resumed, text, prompt, actor, changed, changed_lines",
 		"u.id, u.agent, u.ts, u.session_id, u.cause, u.resumed, u.text, u.prompt, u.actor, u.changed, u.changed_lines",
-		"SELECT 0 AS id, '' AS agent, 0 AS ts, NULL AS session_id, '' AS cause, 0 AS resumed, '' AS text, '' AS prompt, '' AS actor, '' AS changed, '' AS changed_lines WHERE 0", ownerOfAgent},
+		"SELECT 0 AS id, '' AS agent, 0 AS ts, NULL AS session_id, '' AS cause, 0 AS resumed, '' AS text, '' AS prompt, '' AS actor, '' AS changed, '' AS changed_lines WHERE 0", ownerOfAgent, ""},
 	// A question's id names it in a chat message that answered it: the store keeps the board's id.
 	{"prompt_blocks", "id, agent, kind, fingerprint, title, panel, detail, answerable, first_seen, last_seen, gone_at, answered_at, answer_ok, answer_label, answer_note, answer_by",
 		"id, agent, kind, fingerprint, title, panel, detail, answerable, first_seen, last_seen, gone_at, answered_at, answer_ok, answer_label, answer_note, answer_by",
 		"u.id, u.agent, u.kind, u.fingerprint, u.title, u.panel, u.detail, u.answerable, u.first_seen, u.last_seen, u.gone_at, u.answered_at, u.answer_ok, u.answer_label, u.answer_note, u.answer_by",
-		"SELECT 0 AS id, '' AS agent, '' AS kind, '' AS fingerprint, '' AS title, '' AS panel, '' AS detail, 1 AS answerable, 0 AS first_seen, 0 AS last_seen, NULL AS gone_at, NULL AS answered_at, NULL AS answer_ok, NULL AS answer_label, NULL AS answer_note, NULL AS answer_by WHERE 0", ownerOfAgent},
+		"SELECT 0 AS id, '' AS agent, '' AS kind, '' AS fingerprint, '' AS title, '' AS panel, '' AS detail, 1 AS answerable, 0 AS first_seen, 0 AS last_seen, NULL AS gone_at, NULL AS answered_at, NULL AS answer_ok, NULL AS answer_label, NULL AS answer_note, NULL AS answer_by WHERE 0", ownerOfAgent, ""},
+	// The board keeps the requests no store holds (board_requests) and the view reads it with the stores' rows; nothing moves yet.
+	{"requests", "id, ts, requester, target, body, kind, chain_depth, parent_id, chain_id, state, queue_order, delivered_at, typed_at, typed_session, landed_at, send_now, notice, read_at, state_at, edge_ok, ref, founder_auth, comment_id, quote, answers_prompt", "id, ts, requester, target, body, kind, chain_depth, parent_id, chain_id, state, queue_order, delivered_at, typed_at, typed_session, landed_at, send_now, notice, read_at, state_at, edge_ok, ref, founder_auth, comment_id, quote, answers_prompt", "", "", "", "board_requests"},
 }
 
 // view is the temp view of the board's name over the attached stores.
 func (t movedTable) createView(stores []personStore) sqltext.SQL {
-	if len(stores) == 0 {
+	var parts []sqltext.SQL
+	if t.base != "" {
+		parts = append(parts, "SELECT "+t.view+" FROM main."+t.base)
+	}
+	if len(parts) == 0 && len(stores) == 0 {
 		return "CREATE TEMP VIEW " + t.name + " AS " + t.empty
 	}
-	var parts []sqltext.SQL
 	for _, s := range stores {
 		parts = append(parts, "SELECT "+t.view+" FROM "+sqltext.Ident(PersonSchema(s.person))+"."+t.name)
 	}

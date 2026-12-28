@@ -39,10 +39,10 @@ func newPageRig(t *testing.T) *pageRig {
 
 func (r *pageRig) request(id, at int64, from, to, kind string, set sqltext.SQL, args ...any) {
 	r.t.Helper()
-	run(r.t, r.e, "INSERT INTO requests(id, ts, requester, target, body, state, kind, typed_at, landed_at) VALUES(?, ?, ?, ?, ?, 'landed', ?, ?, ?)",
+	run(r.t, r.e, "INSERT INTO board_requests(id, ts, requester, target, body, state, kind, typed_at, landed_at) VALUES(?, ?, ?, ?, ?, 'landed', ?, ?, ?)",
 		id, at, from, to, fmt.Sprint("m", id), kind, at, at)
 	if set != "" {
-		run(r.t, r.e, "UPDATE requests SET "+set+" WHERE id = ?", append(args, id)...)
+		run(r.t, r.e, "UPDATE board_requests SET "+set+" WHERE id = ?", append(args, id)...)
 	}
 }
 
@@ -318,7 +318,7 @@ func TestChatLocateAnswersWholeParts(t *testing.T) {
 	messages, items, _ := r.pages(c, maxLimit)
 	whole := partsIn(messages, items)
 	for limit, want := range map[string][]int64{"1": {4}, "2": {4, 8}, "3": {20, 4, 8}, "200": {0, 1, 3, 20, 4, 8, 9, 10, 11}} {
-		run(t, r.e, "UPDATE requests SET kind = 'say' WHERE id = 4")
+		run(t, r.e, "UPDATE board_requests SET kind = 'say' WHERE id = 4")
 		got, err := r.e.chatLocate(c, map[string]any{"request": json.Number("4"), "limit": json.Number(limit)})
 		if err != nil {
 			t.Fatal(err)

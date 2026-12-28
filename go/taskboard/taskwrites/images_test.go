@@ -23,7 +23,7 @@ func imagesEnv(t *testing.T) (*sql.DB, *attachments.Store, func(agent, method, r
 	home := t.TempDir()
 	sdb, _, run := reportEnvIn(t, home,
 		"INSERT INTO tasks(id, title, owner, opened_by, created_at, sent_at) VALUES(1, 'a', 'w', 'boss', 1, 1)",
-		"INSERT INTO requests(id, requester, target, kind, state, ts, body, landed_at, delivered_at) VALUES(10, 'boss', 'w', 'task', 'landed', 1, 'a', 1, 1)",
+		"INSERT INTO board_requests(id, requester, target, kind, state, ts, body, landed_at, delivered_at) VALUES(10, 'boss', 'w', 'task', 'landed', 1, 'a', 1, 1)",
 		"INSERT INTO task_requests(task_id, request_id) VALUES(1, 10)",
 		"INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES(2, 'b', 'w', 'boss', 1)",
 	)
@@ -86,7 +86,7 @@ func TestAnAgentNamesOnlyAnImageATaskAlreadyShows(t *testing.T) {
 	if d := errData(r); d["code"] != "refused" || d["gate"] != "role" {
 		t.Fatalf("an image no task shows: %v", r)
 	}
-	if _, err := sdb.Exec("UPDATE requests SET body = ? WHERE id = 10", "a, as in "+ref(img)); err != nil { // the founder's brief of T1
+	if _, err := sdb.Exec("UPDATE board_requests SET body = ? WHERE id = 10", "a, as in "+ref(img)); err != nil { // the founder's brief of T1
 		t.Fatal(err)
 	}
 	said(t, run("w", "task.comment.add", "m2", params(2, "text", "carried from T1: "+ref(img))))

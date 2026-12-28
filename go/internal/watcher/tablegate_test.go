@@ -165,7 +165,7 @@ func TestAScanThatFailedIsRunAgainAtTheNextLook(t *testing.T) {
 func TestEveryCountedTableMovesItsOwnCountOnInsertUpdateAndDelete(t *testing.T) {
 	d, _ := rig(t)
 	exec(t, d, "INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES(1, 'a', 'bob', 'p1', 1), (2, 'b', 'bob', 'p1', 1)")
-	exec(t, d, "INSERT INTO requests(id, ts, requester, target, body) VALUES(1, 1, 'bob', 'p1', 'x')")
+	exec(t, d, "INSERT INTO board_requests(id, ts, requester, target, body) VALUES(1, 1, 'bob', 'p1', 'x')")
 	count := func(table string) (n int64) {
 		if err := d.QueryRow("SELECT COALESCE((SELECT n FROM table_changes WHERE name = ?1), (SELECT n FROM p_7031.table_changes WHERE name = ?1))", table).Scan(&n); err != nil {
 			t.Fatal(err)
@@ -185,7 +185,7 @@ func TestEveryCountedTableMovesItsOwnCountOnInsertUpdateAndDelete(t *testing.T) 
 		{"prefs", "INSERT INTO prefs(person, nav, updated_at) VALUES('p', '{}', 1)", "UPDATE prefs SET nav = '[]'", "DELETE FROM prefs"},
 		{"prompt_blocks", "INSERT INTO p_7031.prompt_blocks(agent, kind, fingerprint, title, panel, detail, first_seen, last_seen) VALUES('a', 'dialog', 'f', 't', '{}', 'd', 1, 1)",
 			"UPDATE p_7031.prompt_blocks SET title = 'u'", "DELETE FROM p_7031.prompt_blocks"},
-		{"requests", "INSERT INTO requests(id, ts, requester, target, body) VALUES(2, 1, 'bob', 'p1', 'y')", "UPDATE requests SET body = 'z' WHERE id = 2", "DELETE FROM requests WHERE id = 2"},
+		{"requests", "INSERT INTO board_requests(id, ts, requester, target, body) VALUES(2, 1, 'bob', 'p1', 'y')", "UPDATE board_requests SET body = 'z' WHERE id = 2", "DELETE FROM board_requests WHERE id = 2"},
 		{"session_starts", "INSERT INTO p_7031.session_starts(agent, ts, session_id, cause, resumed, text, prompt) VALUES('a', 1, 's', 'c', 0, 't', 'p')",
 			"UPDATE p_7031.session_starts SET ts = 2", "DELETE FROM p_7031.session_starts"},
 		{"task_blocks", "INSERT INTO task_blocks(task_id, blocks_on, created_at) VALUES(1, 2, 1)", "UPDATE task_blocks SET created_at = 2", "DELETE FROM task_blocks"},
@@ -218,7 +218,7 @@ func TestEveryCountedTableMovesItsOwnCountOnInsertUpdateAndDelete(t *testing.T) 
 // The detector says it is pending while a command run is open and the terminal host is asked, and not otherwise.
 func TestChatIsPendingWhileACommandRunIsOpen(t *testing.T) {
 	r := newChatRig(t)
-	exec(t, r.d, "INSERT INTO requests(id, ts, requester, target, body, state, kind) VALUES(1, 100, 'bob', 'p1', 'run it', 'landed', 'say')")
+	exec(t, r.d, "INSERT INTO board_requests(id, ts, requester, target, body, state, kind) VALUES(1, 100, 'bob', 'p1', 'run it', 'landed', 'say')")
 	started := cmdruns.Now() - 10
 	panes := map[string]term.PaneRun{}
 	c := &Chat{}

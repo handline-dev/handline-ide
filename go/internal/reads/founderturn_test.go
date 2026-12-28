@@ -31,7 +31,7 @@ func noteLost(t *testing.T, e *Env, prefix string, id int64, agent, why string) 
 func TestTwoMessagesLostTogetherEachWarn(t *testing.T) {
 	t.Parallel()
 	e := testEnv(t)
-	run(t, e, "INSERT INTO requests(id, ts, requester, target, body, state, kind, ref, typed_at, edge_ok) VALUES"+
+	run(t, e, "INSERT INTO board_requests(id, ts, requester, target, body, state, kind, ref, typed_at, edge_ok) VALUES"+
 		"(5, 1, 'p1', 'bob', 'one', 'queued', 'say', 'abc', 2, 1), (6, 1, 'p1', 'bob', 'two', 'queued', 'say', 'abd', 2, 1)")
 	noteLost(t, e, db.LostMessagePrefix, 5, "bob", "lost")
 	noteLost(t, e, db.LostMessagePrefix, 6, "bob", "lost")
@@ -48,7 +48,7 @@ func TestOnlyALaterMessageThatArrivesToTheSameAgentClearsALostOne(t *testing.T) 
 		if typed == "NULL" {
 			typedAt = nil
 		}
-		return storetest.Q("INSERT INTO requests(id, ts, requester, target, body, state, kind, ref, typed_at, edge_ok) VALUES(6, 9, ?, ?, 'two', 'queued', 'say', 'abd', ?, 1)", requester, target, typedAt)
+		return storetest.Q("INSERT INTO board_requests(id, ts, requester, target, body, state, kind, ref, typed_at, edge_ok) VALUES(6, 9, ?, ?, 'two', 'queued', 'say', 'abd', ?, 1)", requester, target, typedAt)
 	}
 	for name, c := range map[string]struct {
 		later storetest.Stmt
@@ -60,7 +60,7 @@ func TestOnlyALaterMessageThatArrivesToTheSameAgentClearsALostOne(t *testing.T) 
 		"typed to bob":      {later("p1", "bob", "9"), false},
 	} {
 		e := testEnv(t)
-		runAll(t, e, "INSERT INTO requests(id, ts, requester, target, body, state, kind, ref, typed_at, edge_ok) VALUES(5, 1, 'p1', 'bob', 'one', 'queued', 'say', 'abc', 2, 1)")
+		runAll(t, e, "INSERT INTO board_requests(id, ts, requester, target, body, state, kind, ref, typed_at, edge_ok) VALUES(5, 1, 'p1', 'bob', 'one', 'queued', 'say', 'abc', 2, 1)")
 		run(t, e, c.later.Text, c.later.Args...)
 		noteLost(t, e, db.LostMessagePrefix, 5, "bob", "lost")
 		if got := answerRow(t, e, "machine", "delivery:"+db.MsgPrefix+"abc") != nil; got != c.stays {
@@ -68,17 +68,17 @@ func TestOnlyALaterMessageThatArrivesToTheSameAgentClearsALostOne(t *testing.T) 
 		}
 	}
 	e := testEnv(t)
-	runAll(t, e, "INSERT INTO requests(id, ts, requester, target, body, state, kind, ref, typed_at, edge_ok) VALUES"+
+	runAll(t, e, "INSERT INTO board_requests(id, ts, requester, target, body, state, kind, ref, typed_at, edge_ok) VALUES"+
 		"(5, 1, 'p1', 'bob', 'one', 'queued', 'say', 'abc', 2, 1), (6, 1, 'p1', 'bob', 'two', 'queued', 'say', 'abd', 2, 1)")
 	noteLost(t, e, db.LostMessagePrefix, 5, "bob", "lost")
 	noteLost(t, e, db.LostMessagePrefix, 6, "bob", "lost")
-	run(t, e, "UPDATE requests SET state = 'withdrawn' WHERE id = 6")
+	run(t, e, "UPDATE board_requests SET state = 'withdrawn' WHERE id = 6")
 	if r := answerRow(t, e, "machine", "delivery:"+db.MsgPrefix+"abc"); r == nil {
 		t.Fatal("the later lost message was withdrawn, never arriving, and the first stopped warning")
 	}
 	for how, arrived := range map[string]sqltext.SQL{"landed": "landed_at = 9", "read": "read_at = 9"} {
-		run(t, e, "UPDATE requests SET state = 'queued', landed_at = NULL, read_at = NULL WHERE id = 6")
-		run(t, e, "UPDATE requests SET "+arrived+" WHERE id = 6")
+		run(t, e, "UPDATE board_requests SET state = 'queued', landed_at = NULL, read_at = NULL WHERE id = 6")
+		run(t, e, "UPDATE board_requests SET "+arrived+" WHERE id = 6")
 		if r := answerRow(t, e, "machine", "delivery:"+db.MsgPrefix+"abc"); r != nil {
 			t.Fatalf("the later message was %s, and the first still warns: %v", how, r)
 		}
@@ -90,7 +90,7 @@ func TestAnOldDeliveryDoesNotEndARefusal(t *testing.T) {
 	t.Parallel()
 	e := testEnv(t)
 	runAll(t, e, "INSERT INTO tasks(id, title, owner, opened_by, created_at, queued_by) VALUES(7, 'the task', 'gone', 'p1', 1, 'p1')",
-		"INSERT INTO requests(id, ts, requester, target, body, state, kind, edge_ok) VALUES(5, 50, 'p1', 'gone', 'b', 'landed', 'task', 1)",
+		"INSERT INTO board_requests(id, ts, requester, target, body, state, kind, edge_ok) VALUES(5, 50, 'p1', 'gone', 'b', 'landed', 'task', 1)",
 		"INSERT INTO task_requests(task_id, request_id) VALUES(7, 5)")
 	noteLost(t, e, db.RefusedTaskPrefix, 7, "gone", "refused")
 	if answerRow(t, e, "machine", "undelivered:7") == nil {
@@ -102,14 +102,14 @@ func TestAnOldDeliveryDoesNotEndARefusal(t *testing.T) {
 func TestALostMessageIsAWarningUntilItsStateSaysItIsOver(t *testing.T) {
 	t.Parallel()
 	for name, over := range map[string]sqltext.SQL{
-		"it landed":     "UPDATE requests SET landed_at = 9 WHERE id = 5",
-		"it was read":   "UPDATE requests SET read_at = 9 WHERE id = 5",
-		"it was closed": "UPDATE requests SET state = 'withdrawn' WHERE id = 5",
-		"a later one was written": "INSERT INTO requests(id, ts, requester, target, body, state, kind, typed_at, edge_ok) " +
+		"it landed":     "UPDATE board_requests SET landed_at = 9 WHERE id = 5",
+		"it was read":   "UPDATE board_requests SET read_at = 9 WHERE id = 5",
+		"it was closed": "UPDATE board_requests SET state = 'withdrawn' WHERE id = 5",
+		"a later one was written": "INSERT INTO board_requests(id, ts, requester, target, body, state, kind, typed_at, edge_ok) " +
 			"VALUES(6, 9, 'p1', 'bob', 'again', 'queued', 'say', 9, 1)",
 	} {
 		e := testEnv(t)
-		run(t, e, "INSERT INTO requests(id, ts, requester, target, body, state, kind, ref, edge_ok) VALUES(5, 1, 'p1', 'bob', 'ship it\nnow', 'queued', 'say', 'abc', 1)")
+		run(t, e, "INSERT INTO board_requests(id, ts, requester, target, body, state, kind, ref, edge_ok) VALUES(5, 1, 'p1', 'bob', 'ship it\nnow', 'queued', 'say', 'abc', 1)")
 		noteLost(t, e, db.LostMessagePrefix, 5, "bob", "was written to its session, and its transcript never showed it (x): it may or may not have been read")
 		r := answerRow(t, e, "machine", "delivery:"+db.MsgPrefix+"abc")
 		if r == nil {
@@ -133,7 +133,7 @@ func TestALostMessageIsAWarningUntilItsStateSaysItIsOver(t *testing.T) {
 func TestAMessageNeverWrittenSaysItWasNotRead(t *testing.T) {
 	t.Parallel()
 	e := testEnv(t)
-	run(t, e, "INSERT INTO requests(id, ts, requester, target, body, state, kind, ref, edge_ok) VALUES(5, 1, 'p1', 'bob', 'ship it', 'queued', 'say', 'abc', 1)")
+	run(t, e, "INSERT INTO board_requests(id, ts, requester, target, body, state, kind, ref, edge_ok) VALUES(5, 1, 'p1', 'bob', 'ship it', 'queued', 'say', 'abc', 1)")
 	noteLost(t, e, db.LostMessagePrefix, 5, "bob", "was not written to its session (no inbox): it was not read")
 	if r := answerRow(t, e, "machine", "delivery:"+db.MsgPrefix+"abc"); r == nil || r["title"] != "Your message to bob was not read: ship it" {
 		t.Fatalf("%v", r)
@@ -144,7 +144,7 @@ func TestAMessageNeverWrittenSaysItWasNotRead(t *testing.T) {
 func TestARefusedTaskIsAWarningOnItsRowUntilItMoves(t *testing.T) {
 	t.Parallel()
 	for name, over := range map[string]sqltext.SQL{
-		"delivered":        "INSERT INTO requests(id, ts, requester, target, body, state, kind, edge_ok) VALUES(5, 200, 'p1', 'gone', 'b', 'queued', 'task', 1); INSERT INTO task_requests(task_id, request_id) VALUES(7, 5)",
+		"delivered":        "INSERT INTO board_requests(id, ts, requester, target, body, state, kind, edge_ok) VALUES(5, 200, 'p1', 'gone', 'b', 'queued', 'task', 1); INSERT INTO task_requests(task_id, request_id) VALUES(7, 5)",
 		"given to another": "UPDATE tasks SET owner = 'bob' WHERE id = 7",
 		"ended":            "UPDATE tasks SET done_evidence = 'x', done_at = 9 WHERE id = 7",
 	} {
@@ -248,7 +248,7 @@ func TestNoRoomForALoginIsSilentAndAPausedAccountStillWarns(t *testing.T) {
 func TestAWarningIsNotAMachineNeed(t *testing.T) {
 	t.Parallel()
 	e := testEnv(t)
-	run(t, e, "INSERT INTO requests(id, ts, requester, target, body, state, kind, ref, edge_ok) VALUES(5, 1, 'p1', 'bob', 'x', 'queued', 'say', 'abc', 1)")
+	run(t, e, "INSERT INTO board_requests(id, ts, requester, target, body, state, kind, ref, edge_ok) VALUES(5, 1, 'p1', 'bob', 'x', 'queued', 'say', 'abc', 1)")
 	noteLost(t, e, db.LostMessagePrefix, 5, "bob", "lost")
 	if needs := e.machineNeeds(); len(needs) != 0 {
 		t.Fatalf("%v", needs)
@@ -275,7 +275,7 @@ func TestATurnIsARowAndATaskMerelyOwnedIsNot(t *testing.T) {
 	}
 	// a turn on top for an agent is not the founder's: a request to them on that task is the row, asked by its sender
 	runAll(t, e, "INSERT INTO tasks(id, title, owner, opened_by, created_at, queued_by) VALUES(3, 'asked', 'bob', 'amy', 1, 'amy')",
-		"INSERT INTO requests(id, ts, requester, target, body, state, kind, edge_ok) VALUES(20, 10, 'amy', 'p1', 'b', 'queued', 'task', 1)",
+		"INSERT INTO board_requests(id, ts, requester, target, body, state, kind, edge_ok) VALUES(20, 10, 'amy', 'p1', 'b', 'queued', 'task', 1)",
 		"INSERT INTO task_requests(task_id, request_id) VALUES(3, 20)",
 		"INSERT INTO task_turns(task_id, pos, agent, ask, pushed_by, since) VALUES(3, 1, 'bob', 'yours', 'carl', 5)")
 	if r := answerRow(t, e, "task", "3"); r == nil || r["agent"] != "amy" || r["ask"] != nil {
@@ -291,7 +291,7 @@ func TestATaskHoldingSeveralItemsIsOneRowTheStrongestNames(t *testing.T) {
 		e := testEnv(t)
 		runAll(t, e, "INSERT INTO tasks(id, title, owner, opened_by, created_at, queued_by) VALUES(7, 'the task', 'gone', 'p1', 1, 'p1')",
 			"INSERT INTO task_comments(id, task_id, author, body, created_at) VALUES(1, 7, 'bob', 'which one <@p1>?', 10)",
-			"INSERT INTO requests(id, ts, requester, target, body, state, kind, comment_id, edge_ok) VALUES"+first+", "+second,
+			"INSERT INTO board_requests(id, ts, requester, target, body, state, kind, comment_id, edge_ok) VALUES"+first+", "+second,
 			"INSERT INTO task_requests(task_id, request_id) VALUES(7, 20), (7, 21)")
 		noteLost(t, e, db.RefusedTaskPrefix, 7, "gone", "refused")
 		return e
@@ -359,7 +359,7 @@ func TestADecidedTaskIsNewUntilSeenSinceItEnded(t *testing.T) {
 func TestALostBashLineWarnsToLookBeforeRunningItAgain(t *testing.T) {
 	t.Parallel()
 	e := testEnv(t)
-	run(t, e, "INSERT INTO requests(id, ts, requester, target, body, state, kind, ref, typed_at, edge_ok) VALUES"+
+	run(t, e, "INSERT INTO board_requests(id, ts, requester, target, body, state, kind, ref, typed_at, edge_ok) VALUES"+
 		"(5, 1, 'p1', 'bob', '!rm x', 'queued', 'say', 'abc', 2, 1), (6, 1, 'p1', 'carol', 'hello', 'queued', 'say', 'abd', 2, 1), "+
 		"(7, 1, 'p1', 'dan', '!rm y', 'queued', 'say', 'abe', 2, 1)")
 	noteLost(t, e, db.LostMessagePrefix, 5, "bob", "was written")

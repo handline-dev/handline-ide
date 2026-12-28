@@ -101,7 +101,7 @@ func TestAMessageStillUnreadIsNotFollowedByAnotherButItsTimesAreAbsorbed(t *test
 	}
 	// it is read; the next due time sends again
 	rid, _ := db.Cursor(g.q, "schedule_rid:bob:"+cronspec.SID(g.items[0]))
-	g.q.Exec("UPDATE requests SET delivered_at = 1 WHERE id = ?", rid)
+	_, _ = g.q.Exec("UPDATE board_requests SET delivered_at = 1 WHERE id = ?", rid)
 	g.sweep(t0 + 300)
 	if len(g.said) != 2 {
 		t.Fatalf("%q", g.said)

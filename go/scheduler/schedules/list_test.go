@@ -49,7 +49,7 @@ func TestNextIsTheFirstTimeAfterTheRunnersCursorAndTheFiresAreItsMessagesNewestF
 		g.sweep(t0 + 60*i)
 		rid, _ := db.Cursor(g.q, "schedule_rid:bob:"+cronspec.SID(g.items[0]))
 		// read at once, so the next minute sends again; written a minute apart
-		g.q.Exec("UPDATE requests SET delivered_at = 1, ts = ? WHERE id = ?", t0+60*i, rid)
+		_, _ = g.q.Exec("UPDATE board_requests SET delivered_at = 1, ts = ? WHERE id = ?", t0+60*i, rid)
 	}
 	now := t0 + 60*(FiresMax+2) + 10
 	row := g.listed(now)[0]
@@ -93,13 +93,13 @@ func TestAMessageBelongsToTheScheduleWithItsCronAndItsWords(t *testing.T) {
 		}
 	}
 	// another agent's message with the same words is not this agent's
-	g.q.Exec("UPDATE requests SET target = 'ann' WHERE requester = ?", Requester)
+	_, _ = g.q.Exec("UPDATE board_requests SET target = 'ann' WHERE requester = ?", Requester)
 	g.items = []cronspec.Schedule{{Cron: "* * * * *", Message: "check the queue"}}
 	if row := g.listed(t0 + 90)[0]; len(row.Fires) != 0 {
 		t.Fatalf("another agent's message: %v", row.Fires)
 	}
 	// nor is a message someone else sent it with those words
-	g.q.Exec("UPDATE requests SET target = 'bob', requester = 'ann' WHERE requester = ?", Requester)
+	_, _ = g.q.Exec("UPDATE board_requests SET target = 'bob', requester = 'ann' WHERE requester = ?", Requester)
 	if row := g.listed(t0 + 90)[0]; len(row.Fires) != 0 {
 		t.Fatalf("a message the runner did not send: %v", row.Fires)
 	}

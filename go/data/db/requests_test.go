@@ -318,7 +318,7 @@ func TestAHeadWhoseTaskIsBlockedDoesNotHoldTheQueue(t *testing.T) {
 	// b holds T1 (delivered, now waiting on T9) and T2 (queued, also waiting on T9); T3 is free behind them.
 	seed(t, q,
 		"INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES(1, 'one', 'b', 'a', 1), (2, 'two', 'b', 'a', 1), (3, 'three', 'b', 'a', 1), (9, 'nine', 'c', 'a', 1)",
-		"INSERT INTO requests(id, ts, requester, target, body, state, kind, edge_ok, queue_order) VALUES"+
+		"INSERT INTO board_requests(id, ts, requester, target, body, state, kind, edge_ok, queue_order) VALUES"+
 			"(11, 1, 'a', 'b', 'T1', 'landed', 'task', 1, 11), (12, 2, 'a', 'b', 'T2', 'queued', 'task', 1, 12), (13, 3, 'a', 'b', 'T3', 'queued', 'task', 1, 13)",
 		"INSERT INTO task_requests(task_id, request_id) VALUES(1, 11), (2, 12), (3, 13)",
 		"INSERT INTO task_blocks(task_id, blocks_on, created_at) VALUES(1, 9, 1), (2, 9, 1)")
@@ -337,7 +337,7 @@ func TestAPersonsAnswerOnABlockedTaskIsNotHeld(t *testing.T) {
 	// answer (23) on it.
 	seed(t, q,
 		"INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES(1, 'one', 'b', 'a', 1), (9, 'nine', 'c', 'a', 1)",
-		"INSERT INTO requests(id, ts, requester, target, body, state, kind, edge_ok, queue_order, landed_at) VALUES"+
+		"INSERT INTO board_requests(id, ts, requester, target, body, state, kind, edge_ok, queue_order, landed_at) VALUES"+
 			"(19, 1, 'p1', 'b', 'old answer', 'landed', 'task', 1, 19, 1), (21, 2, 'p1', 'b', 'alice passed', 'queued', 'task', 1, 21, NULL), "+
 			"(22, 3, 'p1', 'b', 'founder, no turn', 'queued', 'task', 1, 22, NULL), (23, 4, 'p1', 'b', 'answer', 'queued', 'task', 1, 23, NULL)",
 		"INSERT INTO task_requests(task_id, request_id) VALUES(1, 19), (1, 21), (1, 22), (1, 23)",
@@ -353,7 +353,7 @@ func TestATaskDeliveryCountsForItsOwnerAndItsActingTurnHolderOnly(t *testing.T) 
 	seed(t, q,
 		"INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES(1, 'one', 'a', 'a', 1)",
 		"INSERT INTO task_turns(task_id, pos, agent, pushed_by, since) VALUES(1, 1, 'b', 'a', 1), (1, 2, 'c', 'b', 1)",
-		"INSERT INTO requests(id, ts, requester, target, body, state, kind, edge_ok, queue_order) VALUES"+
+		"INSERT INTO board_requests(id, ts, requester, target, body, state, kind, edge_ok, queue_order) VALUES"+
 			"(11, 1, 'p1', 'a', 'to a', 'queued', 'task', 1, 11), (12, 1, 'p1', 'b', 'to b', 'queued', 'task', 1, 12), (13, 1, 'p1', 'c', 'to c', 'queued', 'task', 1, 13)",
 		"INSERT INTO task_requests(task_id, request_id) VALUES(1, 11), (1, 12), (1, 13)")
 	for agent, want := range map[string]int{"a": 1, "b": 0, "c": 1} {

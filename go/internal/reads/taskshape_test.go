@@ -57,7 +57,7 @@ func TestAMismatchNamesTheRequestOutAndASettledOneLeavesTheNumberOut(t *testing.
 	t.Parallel()
 	e := testEnv(t)
 	run(t, e, "INSERT INTO tasks(id, title, owner, opened_by, created_at, sent_at) VALUES(1, 'x', 'bob', 'mgr', 1, 1)")
-	run(t, e, "INSERT INTO requests(id, ts, requester, target, body, state, kind, edge_ok) VALUES(7, 3, 'mgr', 'bob', 'b', 'queued', 'task', 1)")
+	run(t, e, "INSERT INTO board_requests(id, ts, requester, target, body, state, kind, edge_ok) VALUES(7, 3, 'mgr', 'bob', 'b', 'queued', 'task', 1)")
 	run(t, e, "INSERT INTO task_requests(task_id, request_id) VALUES(1, 7)")
 	run(t, e, "INSERT INTO tasks(id, title, owner, opened_by, created_at, sent_at) VALUES(2, 'y', 'bob', 'mgr', 1, 1)")
 	got, err := e.Tasks([]int64{1, 2})

@@ -23,9 +23,9 @@ func TestReleaseTakesADoingTaskBackAndRetiresTheRequestsOutOnIt(t *testing.T) {
 		"INSERT INTO tasks(id, title, owner, opened_by, created_at, queued_by, sent_at, timeout_s, timeout_at) VALUES(1, 'q', 'w', 'boss', 1, 'boss', 5, 60, 99), " +
 			"(2, 'held', 'w2', 'boss', 1, NULL, 5, NULL, NULL), (3, 'parent', 'w3', 'boss', 1, 'boss', NULL, NULL, NULL), (4, 'child', 'w3', 'boss', 1, 'boss', 5, NULL, NULL), (5, 'idle', 'w4', 'boss', 1, 'boss', NULL, NULL, NULL)",
 		"UPDATE tasks SET parent_task = 3 WHERE id = 4",
-		"INSERT INTO requests(id, requester, target, kind, state, ts, body, delivered_at) VALUES(10, 'boss', 'w', 'task', 'queued', 1, 'x', 6), " +
+		"INSERT INTO board_requests(id, requester, target, kind, state, ts, body, delivered_at) VALUES(10, 'boss', 'w', 'task', 'queued', 1, 'x', 6), " +
 			"(11, 'boss', 'w2', 'task', 'landed', 1, 'x', 6), (12, 'boss', 'w3', 'task', 'queued', 1, 'x', 6)",
-		"UPDATE requests SET queue_order = 1 WHERE id = 11",
+		"UPDATE board_requests SET queue_order = 1 WHERE id = 11",
 		"INSERT INTO task_requests(task_id, request_id) VALUES(1, 10), (2, 11), (4, 12)",
 		"INSERT INTO agent_state(agent, state, updated, current_task) VALUES('w', 'IDLE', 1, 1), ('w2', 'IDLE', 1, 2), ('w3', 'IDLE', 1, 4)",
 	} {
@@ -126,7 +126,7 @@ func TestTheOpenerIsToldWhenItsTaskIsReleased(t *testing.T) {
 	db, mk := discardEnv(t)
 	exec(t, db,
 		"INSERT INTO tasks(id, title, owner, opened_by, created_at, queued_by, sent_at) VALUES(1, 'q', 'worker', 'gp', 1, 'gp', 5)",
-		"INSERT INTO requests(id, requester, target, kind, state, ts, body, delivered_at) VALUES(10, 'gp', 'worker', 'task', 'queued', 1, 'x', 6)",
+		"INSERT INTO board_requests(id, requester, target, kind, state, ts, body, delivered_at) VALUES(10, 'gp', 'worker', 'task', 'queued', 1, 'x', 6)",
 		"INSERT INTO task_requests(task_id, request_id) VALUES(1, 10)",
 		"INSERT INTO agent_state(agent, state, updated, current_task) VALUES('worker', 'IDLE', 1, 1)")
 	if r := call(t, mk("worker", &fakeTeller{}), `{"jsonrpc":"2.0","id":2,"method":"task.release","params":{"task":1,"reason":"stuck","request_id":"r1"}}`)[0]; r["error"] != nil {

@@ -27,7 +27,7 @@ func TestSendNowLetsOneTaskThePauseHoldsGoFirst(t *testing.T) {
 	teamtest.Seed(t, home, "w")
 	for _, q := range []sqltext.SQL{
 		"INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES(1, 'a', 'w', 'boss', 1), (2, 'b', 'w', 'boss', 1), (3, 'c', 'w', 'boss', 1)",
-		"INSERT INTO requests(id, requester, target, kind, state, ts, body, queue_order, delivered_at) VALUES(10, 'boss', 'w', 'task', 'queued', 1, 'x', 10, NULL), " +
+		"INSERT INTO board_requests(id, requester, target, kind, state, ts, body, queue_order, delivered_at) VALUES(10, 'boss', 'w', 'task', 'queued', 1, 'x', 10, NULL), " +
 			"(20, 'boss', 'w', 'task', 'queued', 2, 'x', 20, NULL), (30, 'boss', 'w', 'task', 'queued', 3, 'x', 30, 6)",
 		"INSERT INTO task_requests(task_id, request_id) VALUES(1, 10), (2, 20), (3, 30)",
 	} {

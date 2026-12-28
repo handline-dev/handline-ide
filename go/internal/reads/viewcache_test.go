@@ -30,7 +30,7 @@ func TestViewFieldsAreSharedUntilATableUnderThemChanges(t *testing.T) {
 	if v := viewOfAgent(t, e, bob); v["founder_unread"] != float64(0) {
 		t.Fatalf("%v", v)
 	}
-	run(t, e, "INSERT INTO requests(ts, requester, target, body, state, kind, edge_ok) VALUES(1, ?, 'p1', 'hi', 'queued', 'ask', 1)", bob)
+	run(t, e, "INSERT INTO board_requests(ts, requester, target, body, state, kind, edge_ok) VALUES(1, ?, 'p1', 'hi', 'queued', 'ask', 1)", bob)
 	if v := viewOfAgent(t, e, bob); v["founder_unread"] != float64(1) {
 		t.Fatalf("a new request to the founder shows at once: %v", v)
 	}

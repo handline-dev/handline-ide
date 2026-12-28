@@ -69,6 +69,9 @@ func counted(t *testing.T, e *Env) (*sql.DB, *atomic.Int64) {
 	if _, err := d.Exec("CREATE TEMP VIEW prompt_blocks AS SELECT 0 AS id, '' AS agent, '' AS kind, '' AS fingerprint, '' AS title, '' AS panel, '' AS detail, 1 AS answerable, 0 AS first_seen, 0 AS last_seen, NULL AS gone_at, NULL AS answered_at, NULL AS answer_ok, NULL AS answer_label, NULL AS answer_note, NULL AS answer_by WHERE 0"); err != nil {
 		t.Fatal(err)
 	}
+	if _, err := d.Exec("CREATE TEMP VIEW requests AS SELECT * FROM main.board_requests"); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := d.Exec("CREATE TEMP VIEW session_starts AS SELECT 0 AS id, '' AS agent, 0 AS ts, NULL AS session_id, '' AS cause, 0 AS resumed, '' AS text, '' AS prompt, '' AS actor, '' AS changed, '' AS changed_lines WHERE 0"); err != nil {
 		t.Fatal(err)
 	}

@@ -42,7 +42,7 @@ func comment(t *testing.T, q db.Q, tid int64, author, body string, ts int64) int
 // chat writes a say from requester to target at ts.
 func chat(t *testing.T, q db.Q, requester, target, body string, ts int64) int64 {
 	t.Helper()
-	res, err := q.Exec("INSERT INTO requests(ts, requester, target, body, kind, state) VALUES (?, ?, ?, ?, 'say', 'landed')", ts, requester, target, body)
+	res, err := q.Exec("INSERT INTO board_requests(ts, requester, target, body, kind, state) VALUES (?, ?, ?, ?, 'say', 'landed')", ts, requester, target, body)
 	if err != nil {
 		t.Fatal(err)
 	}

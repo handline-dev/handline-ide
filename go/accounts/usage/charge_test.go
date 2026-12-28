@@ -40,7 +40,7 @@ func (b *chargeBoard) hook(agent, kind, session string, ts int64) {
 func (b *chargeBoard) deliver(agent string, ts int64, kind string, task, comment int64) {
 	b.t.Helper()
 	b.req++
-	b.exec("INSERT INTO requests(id, ts, requester, target, body, kind, state, typed_at) VALUES(?, ?, 'sys', ?, 'x', ?, 'landed', ?)",
+	b.exec("INSERT INTO board_requests(id, ts, requester, target, body, kind, state, typed_at) VALUES(?, ?, 'sys', ?, 'x', ?, 'landed', ?)",
 		b.req, ts, agent, kind, ts)
 	if comment > 0 {
 		b.exec("INSERT INTO task_comments(id, task_id, author, body, created_at) VALUES(?, ?, 'h', 'c', ?)", comment, task, ts)
@@ -131,7 +131,7 @@ func TestHandingOnOrAnOwnerEditEndsTheHoldAndANewSessionStartsItsOwnTurn(t *test
 	b := newChargeBoard(t)
 	t0 := b.t0
 	b.deliver("a1", t0, "task", 1, 0)
-	b.exec("UPDATE requests SET typed_at = NULL, landed_at = ? WHERE id = ?", t0, b.req) // reached a1 without being typed
+	b.exec("UPDATE board_requests SET typed_at = NULL, landed_at = ? WHERE id = ?", t0, b.req) // reached a1 without being typed
 	if got := b.at("sess-a", t0+10); got != (Charge{"a1", 1}) {
 		t.Fatalf("landed: %+v", got)
 	}

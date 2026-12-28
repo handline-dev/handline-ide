@@ -58,7 +58,7 @@ func run(t *testing.T, e *Env, q sqltext.SQL, args ...any) {
 func bobKey(t *testing.T, e *Env) string { return teamtest.Key(t, e.Home, "bob") }
 
 func queue(t *testing.T, e *Env, id int64, kind string) {
-	run(t, e, "INSERT INTO requests(id, ts, requester, target, body, state, kind, edge_ok) VALUES(?, ?, 'amy', ?, 'b', 'queued', ?, 1)", id, id, bobKey(t, e), kind)
+	run(t, e, "INSERT INTO board_requests(id, ts, requester, target, body, state, kind, edge_ok) VALUES(?, ?, 'amy', ?, 'b', 'queued', ?, 1)", id, id, bobKey(t, e), kind)
 }
 
 func state(t *testing.T, e *Env, st string, closedAt any) {
@@ -95,7 +95,7 @@ func TestQueueReasonSaysWhyALineWaits(t *testing.T) {
 		{"closed, holding", func(e *Env) {
 			addAgent(t, e, "bob", "")
 			state(t, e, "IDLE", 5)
-		}, fakeDelivery{}, "closed, holding", "UPDATE requests SET delivered_at = 4 WHERE id = 1"},
+		}, fakeDelivery{}, "closed, holding", "UPDATE board_requests SET delivered_at = 4 WHERE id = 1"},
 		{"closed, nothing to wake it", func(e *Env) { addAgent(t, e, "bob", ""); state(t, e, "IDLE", 5) }, fakeDelivery{}, "closed, nothing to wake it", ""},
 	}
 	for _, c := range cases {

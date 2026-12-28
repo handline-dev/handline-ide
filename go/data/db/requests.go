@@ -6,6 +6,7 @@ import (
 
 	"github.com/handline/handline/go/kit/actor"
 	"github.com/handline/handline/go/kit/sqltext"
+	"github.com/handline/handline/go/kit/store"
 )
 
 // Notice and digest names.
@@ -154,8 +155,13 @@ func AddRequest(q Q, n NewRequest) (int64, error) {
 	if n.ParentID != 0 {
 		parent = n.ParentID
 	}
-	res, err := q.Exec("INSERT INTO requests(ts, requester, target, body, kind, chain_depth, parent_id, state, chain_id, edge_ok, landed_at, state_at, notice) "+
-		"VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)",
+	next, err := store.NextRequestID(q)
+	if err != nil {
+		return 0, err
+	}
+	res, err := q.Exec(string(sqltext.ReplaceAll("INSERT INTO board_requests(id, ts, requester, target, body, kind, chain_depth, parent_id, state, chain_id, edge_ok, landed_at, state_at, notice) "+
+		"VALUES(@next,?,?,?,?,?,?,?,?,?,?,?,?,?)", "@next", next)), // one id across the board and the stores
+
 		now, n.Requester, n.Target, n.Body, nullStr(n.Kind), n.ChainDepth, parent, state,
 		nullStr(n.ChainID), 1, landedAt, now, notice)
 	if err != nil {
@@ -171,11 +177,11 @@ func AddRequest(q Q, n NewRequest) (int64, error) {
 		}
 	}
 	if n.ChainID == "" { // a request with no parent starts its own chain, named after itself
-		if _, err := q.Exec("UPDATE requests SET chain_id = ? WHERE id = ?", itoa(rid), rid); err != nil {
+		if _, err := store.ExecRequests(q, "UPDATE @requests SET chain_id = ? WHERE id = ?", itoa(rid), rid); err != nil {
 			return 0, err
 		}
 	}
-	_, err = q.Exec("UPDATE requests SET queue_order = ? WHERE id = ?", rid, rid)
+	_, err = store.ExecRequests(q, "UPDATE @requests SET queue_order = ? WHERE id = ?", rid, rid)
 	return rid, err
 }
 
@@ -265,7 +271,7 @@ func PromoteToFront(q Q, rid int64) error {
 	if floor.Valid {
 		order = floor.Float64 - 1
 	}
-	_, err = q.Exec("UPDATE requests SET queue_order = ? WHERE id = ?", order, rid)
+	_, err = store.ExecRequests(q, "UPDATE @requests SET queue_order = ? WHERE id = ?", order, rid)
 	return err
 }
 
@@ -307,7 +313,7 @@ func IDs(q Q, query sqltext.SQL, args ...any) ([]int64, error) {
 // MarkRead records that person has in front of them each of these that is to them, once.
 func MarkRead(q Q, person string, rids []int64) error {
 	for _, id := range rids {
-		if _, err := q.Exec("UPDATE requests SET read_at = COALESCE(read_at, ?) WHERE id = ? AND target = ?", Now(), id, person); err != nil {
+		if _, err := store.ExecRequests(q, "UPDATE @requests SET read_at = COALESCE(read_at, ?) WHERE id = ? AND target = ?", Now(), id, person); err != nil {
 			return err
 		}
 	}
@@ -316,7 +322,7 @@ func MarkRead(q Q, person string, rids []int64) error {
 
 // MarkReadBy marks request rid read by target, the agent it was told to, once.
 func MarkReadBy(q Q, rid int64, target string) error {
-	_, err := q.Exec("UPDATE requests SET read_at = COALESCE(read_at, ?) WHERE id = ? AND target = ?", Now(), rid, target)
+	_, err := store.ExecRequests(q, "UPDATE @requests SET read_at = COALESCE(read_at, ?) WHERE id = ? AND target = ?", Now(), rid, target)
 	return err
 }
 
@@ -354,7 +360,7 @@ func AgentsWithNotices(q Q) ([]NoticeWaiting, error) {
 // MarkNoticesDigested marks these landed notices delivered, once.
 func MarkNoticesDigested(q Q, rids []int64) error {
 	for _, id := range rids {
-		if _, err := q.Exec("UPDATE requests SET delivered_at = COALESCE(delivered_at, ?) WHERE id = ? AND notice >= 1 AND state = 'landed'", Now(), id); err != nil {
+		if _, err := store.ExecRequests(q, "UPDATE @requests SET delivered_at = COALESCE(delivered_at, ?) WHERE id = ? AND notice >= 1 AND state = 'landed'", Now(), id); err != nil {
 			return err
 		}
 	}
@@ -364,7 +370,7 @@ func MarkNoticesDigested(q Q, rids []int64) error {
 // MarkNoticesShown records that these notices went out inside a typed delivery to session.
 func MarkNoticesShown(q Q, rids []int64, session string) error {
 	for _, id := range rids {
-		if _, err := q.Exec("UPDATE requests SET delivered_at = COALESCE(delivered_at, ?), typed_at = ?, typed_session = ? WHERE id = ? AND notice >= 1 AND state = 'landed'",
+		if _, err := store.ExecRequests(q, "UPDATE @requests SET delivered_at = COALESCE(delivered_at, ?), typed_at = ?, typed_session = ? WHERE id = ? AND notice >= 1 AND state = 'landed'",
 			Now(), Now(), nullStr(session), id); err != nil {
 			return err
 		}
@@ -375,25 +381,25 @@ func MarkNoticesShown(q Q, rids []int64, session string) error {
 // MarkFounderAuthored records that the request's words are the founder's own. Only chat.send calls it, and only for a connection whose
 // proven role is founder: never from a name, the text, or a requester an agent can write.
 func MarkFounderAuthored(q Q, rid int64) error {
-	_, err := q.Exec("UPDATE requests SET founder_auth = 1 WHERE id = ?", rid)
+	_, err := store.ExecRequests(q, "UPDATE @requests SET founder_auth = 1 WHERE id = ?", rid)
 	return err
 }
 
 // SetQuote keeps the words of its parent a message quotes (chat.send quote), delivered as a > block above its body.
 func SetQuote(q Q, rid int64, quote string) error {
-	_, err := q.Exec("UPDATE requests SET quote = ? WHERE id = ?", quote, rid)
+	_, err := store.ExecRequests(q, "UPDATE @requests SET quote = ? WHERE id = ?", quote, rid)
 	return err
 }
 
 // SetAnswersPrompt records that message rid answered the question of prompt row prompt.
 func SetAnswersPrompt(q Q, rid, prompt int64) error {
-	_, err := q.Exec("UPDATE requests SET answers_prompt = ? WHERE id = ?", prompt, rid)
+	_, err := store.ExecRequests(q, "UPDATE @requests SET answers_prompt = ? WHERE id = ?", prompt, rid)
 	return err
 }
 
 // MarkFounderSaid records that a founder's own message is said through the inbox, not typed: its agent could not be typed at.
 func MarkFounderSaid(q Q, rid int64) error {
-	_, err := q.Exec("UPDATE requests SET founder_auth = 2 WHERE id = ? AND founder_auth = 1", rid)
+	_, err := store.ExecRequests(q, "UPDATE @requests SET founder_auth = 2 WHERE id = ? AND founder_auth = 1", rid)
 	return err
 }
 
@@ -422,7 +428,7 @@ func FounderAuthored(q Q, rid int64) (bool, error) {
 
 // MarkDelivered records that a queued request was shown to its target, once. False when it was withdrawn or replaced first.
 func MarkDelivered(q Q, rid int64) (bool, error) {
-	res, err := q.Exec("UPDATE requests SET delivered_at = COALESCE(delivered_at, ?) WHERE id = ? AND state = 'queued'", Now(), rid)
+	res, err := store.ExecRequests(q, "UPDATE @requests SET delivered_at = COALESCE(delivered_at, ?) WHERE id = ? AND state = 'queued'", Now(), rid)
 	if err != nil {
 		return false, err
 	}
@@ -469,13 +475,13 @@ func holdDelivered(q Q, rid int64, agent string) error {
 
 // ClearDelivered undoes MarkDelivered for a request whose typing failed.
 func ClearDelivered(q Q, rid int64) error {
-	_, err := q.Exec("UPDATE requests SET delivered_at = NULL WHERE id = ? AND state = 'queued'", rid)
+	_, err := store.ExecRequests(q, "UPDATE @requests SET delivered_at = NULL WHERE id = ? AND state = 'queued'", rid)
 	return err
 }
 
 // ClearDeliveredWhileHeld clears the request's delivery stamp only while its send cursor still holds it.
 func ClearDeliveredWhileHeld(q Q, rid int64, cursor string, held, writing int64) error {
-	_, err := q.Exec("UPDATE requests SET delivered_at = NULL WHERE id = ? AND state = 'queued' "+
+	_, err := store.ExecRequests(q, "UPDATE @requests SET delivered_at = NULL WHERE id = ? AND state = 'queued' "+
 		"AND EXISTS (SELECT 1 FROM cursors WHERE name = ? AND row_id IN (?, ?))", rid, cursor, held, writing)
 	return err
 }
@@ -483,20 +489,20 @@ func ClearDeliveredWhileHeld(q Q, rid int64, cursor string, held, writing int64)
 // MarkTyped records that the send went through into session's terminal; not delivered until MarkLanded. The CLI's echo can land the
 // request before the send records its typing: a landed request is stamped only when it has no typing yet.
 func MarkTyped(q Q, rid int64, session string) error {
-	_, err := q.Exec("UPDATE requests SET typed_at = ?, typed_session = ? WHERE id = ? AND (landed_at IS NULL OR typed_at IS NULL)", Now(), nullStr(session), rid)
+	_, err := store.ExecRequests(q, "UPDATE @requests SET typed_at = ?, typed_session = ? WHERE id = ? AND (landed_at IS NULL OR typed_at IS NULL)", Now(), nullStr(session), rid)
 	return err
 }
 
 // MarkLanded records that the receiving session's transcript holds the request.
 func MarkLanded(q Q, rid int64) error {
 	now := Now()
-	if _, err := q.Exec("UPDATE requests SET landed_at = COALESCE(landed_at, ?) WHERE id = ?", now, rid); err != nil {
+	if _, err := store.ExecRequests(q, "UPDATE @requests SET landed_at = COALESCE(landed_at, ?) WHERE id = ?", now, rid); err != nil {
 		return err
 	}
 	if err := StampTaskDelivered(q, rid); err != nil {
 		return err
 	}
-	res, err := q.Exec(string("UPDATE requests SET state = 'landed', state_at = ? WHERE id = ? AND state = 'queued' AND NOT "+actor.PersonSQL("target")), now, rid)
+	res, err := store.ExecRequests(q, ("UPDATE @requests SET state = 'landed', state_at = ? WHERE id = ? AND state = 'queued' AND NOT " + actor.PersonSQL("target")), now, rid)
 	if err != nil {
 		return err
 	}
@@ -517,7 +523,7 @@ func MarkSeenLanded(q Q, rid int64) error {
 	if err := MarkLanded(q, rid); err != nil {
 		return err
 	}
-	_, err := q.Exec(string("UPDATE requests SET delivered_at = COALESCE(delivered_at, ?) WHERE id = ? AND COALESCE(notice, 0) = 0 AND NOT "+actor.PersonSQL("target")), Now(), rid)
+	_, err := store.ExecRequests(q, ("UPDATE @requests SET delivered_at = COALESCE(delivered_at, ?) WHERE id = ? AND COALESCE(notice, 0) = 0 AND NOT " + actor.PersonSQL("target")), Now(), rid)
 	return err
 }
 
@@ -565,13 +571,13 @@ func AwaitingLanding(q Q, target string) ([]*Request, error) {
 
 // OweAgain marks a typed line the transcript never showed as owed again.
 func OweAgain(q Q, rid int64) error {
-	_, err := q.Exec("UPDATE requests SET delivered_at = NULL, typed_at = NULL, typed_session = NULL WHERE id = ? AND state = 'queued' AND landed_at IS NULL", rid)
+	_, err := store.ExecRequests(q, "UPDATE @requests SET delivered_at = NULL, typed_at = NULL, typed_session = NULL WHERE id = ? AND state = 'queued' AND landed_at IS NULL", rid)
 	return err
 }
 
 // MarkSendNow marks a request to be told as soon as the target can be typed at. False when delivered, closed or missing.
 func MarkSendNow(q Q, rid int64) (bool, error) {
-	res, err := q.Exec("UPDATE requests SET send_now = COALESCE(send_now, ?) WHERE id = ? AND state = 'queued' AND delivered_at IS NULL", Now(), rid)
+	res, err := store.ExecRequests(q, "UPDATE @requests SET send_now = COALESCE(send_now, ?) WHERE id = ? AND state = 'queued' AND delivered_at IS NULL", Now(), rid)
 	if err != nil {
 		return false, err
 	}
@@ -602,7 +608,7 @@ func RetireIfUndelivered(q Q, rid int64, state, verdict string) (bool, error) {
 }
 
 func withdrawUndeliveredNotice(q Q, rid int64, verdict string) (bool, error) {
-	res, err := q.Exec("UPDATE requests SET state = 'withdrawn', state_at = ?, queue_order = NULL WHERE id = ? AND notice >= 1 AND state = 'landed' AND delivered_at IS NULL",
+	res, err := store.ExecRequests(q, "UPDATE @requests SET state = 'withdrawn', state_at = ?, queue_order = NULL WHERE id = ? AND notice >= 1 AND state = 'landed' AND delivered_at IS NULL",
 		Now(), rid)
 	if err != nil {
 		return false, err
@@ -631,9 +637,9 @@ func closeWhere(q Q, rid int64, state, verdict string, and sqltext.SQL) (bool, e
 		return false, err
 	}
 	// State landed carries landed_at: a typed row closed before the sweep confirmed it landed by its typing, so a reply since counts as its answer.
-	res, err := q.Exec(string("UPDATE requests SET state = ?1, state_at = ?2, queue_order = NULL, "+
-		"landed_at = CASE WHEN ?1 = 'landed' AND NOT "+actor.PersonSQL("target")+" THEN COALESCE(landed_at, typed_at) ELSE landed_at END "+
-		"WHERE id = ?3 AND state = 'queued'"+and), stored, Now(), rid)
+	res, err := store.ExecRequests(q, ("UPDATE @requests SET state = ?1, state_at = ?2, queue_order = NULL, " +
+		"landed_at = CASE WHEN ?1 = 'landed' AND NOT " + actor.PersonSQL("target") + " THEN COALESCE(landed_at, typed_at) ELSE landed_at END " +
+		"WHERE id = ?3 AND state = 'queued'" + and), stored, Now(), rid)
 	if err != nil {
 		return false, err
 	}
@@ -684,7 +690,7 @@ type Notice struct {
 
 // ReopenLanded puts a landed request back to queued: the one undo of landing, for a message the person may still cancel.
 func ReopenLanded(q Q, rid int64) (bool, error) {
-	res, err := q.Exec("UPDATE requests SET state = 'queued', state_at = ? WHERE id = ? AND state = 'landed'", Now(), rid)
+	res, err := store.ExecRequests(q, "UPDATE @requests SET state = 'queued', state_at = ? WHERE id = ? AND state = 'landed'", Now(), rid)
 	if err != nil {
 		return false, err
 	}
@@ -706,9 +712,9 @@ func TakeBackSay(q Q, rid int64) (bool, error) {
 	const open = "id = ? AND state = 'queued' AND delivered_at IS NULL"
 	var res sql.Result
 	if at := strings.Index(body, "\n\n"+DigestHead); at >= 0 {
-		res, err = q.Exec("UPDATE requests SET body = ? WHERE "+open, body[at+2:], rid)
+		res, err = store.ExecRequests(q, "UPDATE @requests SET body = ? WHERE "+open, body[at+2:], rid)
 	} else {
-		res, err = q.Exec("UPDATE requests SET state = 'withdrawn', state_at = ?, queue_order = NULL WHERE "+open, Now(), rid)
+		res, err = store.ExecRequests(q, "UPDATE @requests SET state = 'withdrawn', state_at = ?, queue_order = NULL WHERE "+open, Now(), rid)
 	}
 	if err != nil {
 		return false, err

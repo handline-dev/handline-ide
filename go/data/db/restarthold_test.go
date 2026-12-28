@@ -77,7 +77,7 @@ func TestACacheExpiredStartIsDatedJustBeforeTheMessageThatWokeIt(t *testing.T) {
 	now := Now()
 	request := func(target, state string, ts int64) {
 		t.Helper()
-		if _, err := q.Exec("INSERT INTO requests(ts, requester, target, body, state) VALUES(?, 'human', ?, 'x', ?)", ts, target, state); err != nil {
+		if _, err := q.Exec("INSERT INTO board_requests(ts, requester, target, body, state) VALUES(?, 'human', ?, 'x', ?)", ts, target, state); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -115,7 +115,7 @@ func TestACacheExpiredStartIsDatedJustBeforeTheMessageThatWokeIt(t *testing.T) {
 func TestACacheExpiredStartIsNeverDatedPastTheWindowItsSessionBindsIn(t *testing.T) {
 	q := open(t)
 	now := Now()
-	if _, err := q.Exec("INSERT INTO requests(ts, requester, target, body, state) VALUES(?, 'human', 'a', 'x', 'queued')", now-7200); err != nil {
+	if _, err := q.Exec("INSERT INTO board_requests(ts, requester, target, body, state) VALUES(?, 'human', 'a', 'x', 'queued')", now-7200); err != nil {
 		t.Fatal(err)
 	}
 	id, err := NoteSessionStart(q, "a", "cache_expired", fresh, "s", "", "", "", "", "")

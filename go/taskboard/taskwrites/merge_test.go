@@ -25,7 +25,7 @@ func TestMergeFoldsTasksIntoOneAndRefusesWhatWouldLoop(t *testing.T) {
 		"UPDATE tasks SET discarded_by = 'boss', discarded_at = 2 WHERE id = 10",
 		"UPDATE tasks SET sent_at = 5 WHERE id = 2", // the request out on T2 makes it read as sent
 		"UPDATE tasks SET parent_task = 2 WHERE id = 6",
-		"INSERT INTO requests(id, requester, target, kind, state, ts, body) VALUES(10, 'boss', 'w', 'task', 'queued', 1, 'x')",
+		"INSERT INTO board_requests(id, requester, target, kind, state, ts, body) VALUES(10, 'boss', 'w', 'task', 'queued', 1, 'x')",
 		"INSERT INTO task_requests(task_id, request_id) VALUES(2, 10)",
 		"INSERT INTO task_comments(id, task_id, author, body, created_at) VALUES(1, 2, 'boss', 'note', 1)",
 		"INSERT INTO task_blocks(task_id, blocks_on, created_at) VALUES(4, 2, 1), (1, 2, 1), (2, 6, 1)", // 4 waits on 2; keep waits on 2; 2 waits on its child
@@ -129,7 +129,7 @@ func TestMergeRefreshesSentFromTheRequestsThatMoved(t *testing.T) {
 	for _, q := range []sqltext.SQL{
 		"INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES(1, 'keep', 'w', 'boss', 1), (2, 'queued', 'w', 'boss', 1), (3, 'answered', 'w', 'boss', 1), (4, 'keep2', 'w', 'boss', 1)",
 		"UPDATE tasks SET sent_at = 5 WHERE id IN (1, 2, 3, 4)",
-		"INSERT INTO requests(id, requester, target, kind, state, ts, body) VALUES(10, 'boss', 'w', 'task', 'queued', 1, 'x'), (11, 'boss', 'w', 'task', 'done', 1, 'x')",
+		"INSERT INTO board_requests(id, requester, target, kind, state, ts, body) VALUES(10, 'boss', 'w', 'task', 'queued', 1, 'x'), (11, 'boss', 'w', 'task', 'done', 1, 'x')",
 		"INSERT INTO task_requests(task_id, request_id) VALUES(2, 10), (3, 11)",
 	} {
 		if _, err := exq(db, q); err != nil {

@@ -31,7 +31,7 @@ func TestEachPersonReadsOnlyTheirOwnChatWithAnAgent(t *testing.T) {
 	}
 	run(t, e, "INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES(1, 't', ?, ?, 1)", bob, cat)
 	ins := func(id int, from, to, kind string) {
-		run(t, e, "INSERT INTO requests(id, ts, requester, target, body, state, kind) VALUES(?, ?, ?, ?, 'x', 'landed', ?)", id, id, from, to, kind)
+		run(t, e, "INSERT INTO board_requests(id, ts, requester, target, body, state, kind) VALUES(?, ?, ?, ?, 'x', 'landed', ?)", id, id, from, to, kind)
 	}
 	ins(1, "p1", bob, "say")  // the owner's word
 	ins(2, "p2", kims, "say") // Kim's word, to her seat

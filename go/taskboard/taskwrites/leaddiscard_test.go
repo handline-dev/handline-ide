@@ -25,7 +25,7 @@ func leadEnv(t *testing.T) (*sql.DB, func(agent string, tell Teller) *rpc.Server
 	homes.Store(d, home)
 	exec(t, d,
 		"INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES(1, 'first', 'w1', 'lead', 1), (2, 'second', 'w1', 'lead', 1), (3, 'theirs', 'ops', 'ops', 1)",
-		"INSERT INTO requests(id, ts, requester, target, body, kind, state, edge_ok) VALUES(5, 1, 'w2', 'w1', 'look at t', 'ask', 'queued', 1), "+
+		"INSERT INTO board_requests(id, ts, requester, target, body, kind, state, edge_ok) VALUES(5, 1, 'w2', 'w1', 'look at t', 'ask', 'queued', 1), "+
 			"(6, 1, 'w2', 'w1', 'and u', 'ask', 'queued', 1)",
 		"INSERT INTO task_requests(task_id, request_id) VALUES(1, 5), (2, 6)")
 	return d, func(agent string, tell Teller) *rpc.Server {

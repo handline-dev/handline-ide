@@ -3,11 +3,17 @@ package rulesfold
 import (
 	"strings"
 	"testing"
+
+	"github.com/handline/handline/go/kit/store"
 )
 
 // The lookup of what a message answered runs once per message: it must seek the pair of people and take the newest, with no sort.
 func TestTheAnsweredMessageIsSoughtByItsPair(t *testing.T) {
-	rows, err := board(t).Query("EXPLAIN QUERY PLAN "+chatSQL, person, 0, rowsPerQuery)
+	tables, err := store.RequestTables(board(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	rows, err := board(t).Query(string("EXPLAIN QUERY PLAN "+chatSQL(tables)), person, 0, rowsPerQuery)
 	if err != nil {
 		t.Fatal(err)
 	}

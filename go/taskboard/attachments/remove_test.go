@@ -72,18 +72,18 @@ func TestNamingCountsEachPlaceOnce(t *testing.T) {
 	}{
 		{"nothing names it", func() error { return nil }, 0},
 		{"a message names it", func() error {
-			_, err := q.Exec("INSERT INTO requests(id, requester, target, kind, state, ts, body) VALUES(10, 'human', 'w', 'say', 'landed', 1, ?)", ref(id))
+			_, err := q.Exec("INSERT INTO board_requests(id, requester, target, kind, state, ts, body) VALUES(10, 'human', 'w', 'say', 'landed', 1, ?)", ref(id))
 			return err
 		}, 1},
 		{"the same message carries it too", func() error { return Record(q, 10, carried) }, 1},
 		{"a message only carries it", func() error {
-			if _, err := q.Exec("INSERT INTO requests(id, requester, target, kind, state, ts, body) VALUES(11, 'human', 'w', 'say', 'landed', 1, 'plain')"); err != nil {
+			if _, err := q.Exec("INSERT INTO board_requests(id, requester, target, kind, state, ts, body) VALUES(11, 'human', 'w', 'say', 'landed', 1, 'plain')"); err != nil {
 				return err
 			}
 			return Record(q, 11, carried)
 		}, 2},
 		{"a message names another image", func() error {
-			_, err := q.Exec("INSERT INTO requests(id, requester, target, kind, state, ts, body) VALUES(12, 'human', 'w', 'say', 'landed', 1, ?)", ref(other))
+			_, err := q.Exec("INSERT INTO board_requests(id, requester, target, kind, state, ts, body) VALUES(12, 'human', 'w', 'say', 'landed', 1, ?)", ref(other))
 			return err
 		}, 2},
 		{"a comment with the message's id names it", func() error {

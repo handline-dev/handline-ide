@@ -19,7 +19,7 @@ func TestResolveTakesAnIdOrARefOnlyForAViewerWhoMayReadIt(t *testing.T) {
 	}
 	defer q.Close()
 	// all three begin 3f9a0c; alice may not read 3, bob to carol
-	if _, err := q.Exec("INSERT INTO requests(id, requester, target, body, state, kind, ts, ref) VALUES" +
+	if _, err := q.Exec("INSERT INTO board_requests(id, requester, target, body, state, kind, ts, ref) VALUES" +
 		"(1, 'alice', 'bob', 'one', 'landed', 'ask', 1, '3f9a0c71be2d'), (2, 'bob', 'alice', 'two', 'landed', 'ask', 1, '3f9a0c00aa11'), " +
 		"(3, 'bob', 'carol', 'three', 'landed', 'ask', 1, '3f9a0cffff00')"); err != nil {
 		t.Fatal(err)
@@ -78,7 +78,7 @@ func TestAPersonsChatWithAnAgentIsTheirsToRead(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer q.Close()
-	if _, err := q.Exec("INSERT INTO requests(id, requester, target, body, state, kind, ts, ref) VALUES" +
+	if _, err := q.Exec("INSERT INTO board_requests(id, requester, target, body, state, kind, ts, ref) VALUES" +
 		"(1, 'p2', 'a5', 'hi', 'landed', 'say', 1, 'aa0000000001'), (2, 'a5', 'p2', 'hello', 'landed', 'say', 1, 'aa0000000002'), " +
 		"(3, 'a5', 'p2', 'A or B?', 'landed', 'ask', 1, 'aa0000000003'), (4, 'a5', 'a6', 'go', 'landed', 'say', 1, 'aa0000000004')"); err != nil {
 		t.Fatal(err)

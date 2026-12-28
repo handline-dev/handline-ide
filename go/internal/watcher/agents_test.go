@@ -194,7 +194,7 @@ func TestAChangeInAnotherPersonsOwnFieldsSendsTheAgent(t *testing.T) {
 	hire(t, d, "bob")
 	exec(t, d, "INSERT INTO people(id, display_name, role, created_at) VALUES(2, 'Kim', 'member', 0)")
 	exec(t, d, "INSERT INTO agent_view(agent, view, updated) VALUES('a1', ?, 0)", view("idle"))
-	exec(t, d, "INSERT INTO requests(id, ts, requester, target, body, state, kind) VALUES(1, 1, 'a1', 'p2', 'for Kim', 'queued', 'ask')")
+	exec(t, d, "INSERT INTO board_requests(id, ts, requester, target, body, state, kind) VALUES(1, 1, 'a1', 'p2', 'for Kim', 'queued', 'ask')")
 	a := agentsOn(t, d)
 	emit := func(e stream.Entry) (*stream.Event, error) { return l.Append(e) }
 	changed := func() []*stream.Event {
@@ -227,7 +227,7 @@ func TestAChangeInAnotherPersonsOwnFieldsSendsTheAgent(t *testing.T) {
 	if len(got) != 1 || got[0].Type != "agent.changed" || unread("p2", got[0]) != float64(0) || unread("p1", got[0]) != float64(0) {
 		t.Fatalf("Kim's seen mark: %+v", got)
 	}
-	exec(t, d, "INSERT INTO requests(id, ts, requester, target, body, state, kind) VALUES(2, 2, 'a1', 'p2', 'more for Kim', 'queued', 'ask')")
+	exec(t, d, "INSERT INTO board_requests(id, ts, requester, target, body, state, kind) VALUES(2, 2, 'a1', 'p2', 'more for Kim', 'queued', 'ask')")
 	if err := a.Scan(d, emit); err != nil {
 		t.Fatal(err)
 	}

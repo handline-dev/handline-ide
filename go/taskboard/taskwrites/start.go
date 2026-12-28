@@ -5,6 +5,7 @@ import (
 	"fmt"
 
 	"github.com/handline/handline/go/kit/addr"
+	"github.com/handline/handline/go/kit/store"
 
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/protocol/rpc"
@@ -98,7 +99,7 @@ func promoteOwn(tx *sql.Tx, tid int64, me string) error {
 		if floor.Valid {
 			order = floor.Float64 - 1
 		}
-		if _, err := tx.Exec("UPDATE requests SET queue_order = ? WHERE id = ?", order, id); err != nil {
+		if _, err := store.ExecRequests(tx, "UPDATE @requests SET queue_order = ? WHERE id = ?", order, id); err != nil {
 			return err
 		}
 	}

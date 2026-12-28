@@ -1,7 +1,6 @@
 package taskwrites
 
 import (
-	"context"
 	"database/sql"
 	"fmt"
 	"strings"
@@ -9,6 +8,7 @@ import (
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/kit/actor"
 	"github.com/handline/handline/go/kit/addr"
+	"github.com/handline/handline/go/kit/store"
 )
 
 // discardable is whether tid may be thrown away by by now: not gone or done already, and not a task a person must decide.
@@ -99,7 +99,7 @@ func openRequestsRefusal(tx *sql.Tx, tid int64, who string, live []linked) error
 
 // endHeld takes the task out of its owners' queues: the landed delivery that asked for it is history from now on.
 func endHeld(tx *sql.Tx, tid int64) error {
-	_, err := tx.ExecContext(context.Background(), "UPDATE requests SET queue_order = NULL WHERE state = 'landed' AND kind = 'task' AND queue_order IS NOT NULL "+
+	_, err := store.ExecRequests(tx, "UPDATE @requests SET queue_order = NULL WHERE state = 'landed' AND kind = 'task' AND queue_order IS NOT NULL "+
 		"AND id IN (SELECT request_id FROM task_requests WHERE task_id = ?)", tid)
 	return err
 }

@@ -12,7 +12,7 @@ func TestOnlyAQuestionOpenToTheFounderWaitsOnThem(t *testing.T) {
 	e := testEnv(t)
 	run(t, e, "INSERT INTO tasks(id, title, owner, opened_by, created_at, queued_by) VALUES"+
 		"(1, 'my todo', 'p1', 'p1', 100, 'p1'), (2, 'look at it', 'bob', 'amy', 100, 'amy'), (3, 'pick one', 'p1', 'bob', 100, 'p1')")
-	run(t, e, "INSERT INTO requests(id, ts, requester, target, body, state, kind) VALUES"+
+	run(t, e, "INSERT INTO board_requests(id, ts, requester, target, body, state, kind) VALUES"+
 		"(1, 100, 'p1', 'p1', 'my todo', 'withdrawn', 'task'), (3, 120, 'bob', 'p1', 'pick one', 'queued', 'task')")
 	run(t, e, "INSERT INTO task_requests(task_id, request_id) VALUES(1, 1), (3, 3)")
 	run(t, e, "INSERT INTO task_turns(task_id, pos, agent, ask, pushed_by, since) VALUES(2, 1, 'p1', 'look', 'bob', 110)")
@@ -44,7 +44,7 @@ func TestAQuestionIsOpenOnlyToThePersonItIsFor(t *testing.T) {
 		"(1, 'hers to look', 'bob', 'amy', 100, 'amy', 'report'), (2, 'old todo', 'p1', 'p1', 100, 'p1', 'report'), "+
 		"(3, 'for kim', 'p2', 'bob', 100, 'bob', 'report')")
 	run(t, e, "INSERT INTO task_turns(task_id, pos, agent, ask, pushed_by, since) VALUES(1, 1, 'p2', 'look', 'bob', 110)")
-	run(t, e, "INSERT INTO requests(id, ts, requester, target, body, state, kind) VALUES"+
+	run(t, e, "INSERT INTO board_requests(id, ts, requester, target, body, state, kind) VALUES"+
 		"(2, 100, 'p1', 'p1', 'old todo', 'queued', 'task'), (3, 100, 'bob', 'p2', 'for kim', 'queued', 'task')")
 	run(t, e, "INSERT INTO task_requests(task_id, request_id) VALUES(2, 2), (3, 3)")
 	for _, id := range []int64{1, 2} {

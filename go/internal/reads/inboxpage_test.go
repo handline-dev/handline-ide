@@ -12,7 +12,7 @@ func TestInboxListFiltersAndPagesBeforeBuildingItems(t *testing.T) {
 	e := testEnv(t)
 	addAgent(t, e, "bob", "")
 	addAgent(t, e, "cat", "")
-	run(t, e, "INSERT INTO requests(id, ref, ts, requester, target, body, state, kind, edge_ok) VALUES"+
+	run(t, e, "INSERT INTO board_requests(id, ref, ts, requester, target, body, state, kind, edge_ok) VALUES"+
 		"(1, 'aaaaaaaaaaa1', 10, 'bob', 'p1', 'one', 'queued', 'ask', 1), "+
 		"(2, 'aaaaaaaaaaa2', 20, 'cat', 'p1', 'two', 'queued', 'ask', 1), "+
 		"(3, 'aaaaaaaaaaa3', 30, 'bob', 'p1', 'three', 'queued', 'task', 1), "+

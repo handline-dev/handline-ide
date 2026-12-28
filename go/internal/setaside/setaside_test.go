@@ -188,7 +188,7 @@ func TestASetAsideBoardGoesBackWhole(t *testing.T) {
 func TestAMessagePutBackIsToldToAnOpenChat(t *testing.T) {
 	f := newFork(t)
 	written := int64(db.Now()) - 7200
-	if _, err := f.aside.Exec("UPDATE requests SET ts = ?, state_at = ? WHERE id = ?", written, written, f.say); err != nil {
+	if _, err := f.aside.Exec("UPDATE board_requests SET ts = ?, state_at = ? WHERE id = ?", written, written, f.say); err != nil {
 		t.Fatal(err)
 	}
 	log := &stream.Log{DB: f.cur}

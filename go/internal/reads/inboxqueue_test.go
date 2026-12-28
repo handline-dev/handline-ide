@@ -110,7 +110,7 @@ func TestInboxQueueOfAnAgentPrintsAsHlInboxDid(t *testing.T) {
 	e := testEnv(t)
 	printsAs(t, e, "bob", "agent-empty") // empty
 	long := strings.Repeat("a long first line ", 6)
-	run(t, e, "INSERT INTO requests(id, ts, requester, target, body, state, kind, edge_ok, chain_depth) VALUES"+
+	run(t, e, "INSERT INTO board_requests(id, ts, requester, target, body, state, kind, edge_ok, chain_depth) VALUES"+
 		"(1, 1, 'amy', 'bob', 'old news', 'landed', 'ask', 1, 0), (2, 2, 'amy', 'bob', 'fyi', 'queued', 'say', 1, 0), "+
 		"(3, 3, 'amy', 'bob', ?, 'queued', 'ask', 1, 2), (4, 4, 'cy', 'bob', 'T1 handed to you', 'queued', 'task', 1, 0), "+
 		"(5, 5, 'cy', 'bob', 'refused', 'denied', 'ask', 0, 0), (6, 6, 'cy', 'bob', 'taken back', 'withdrawn', 'ask', 1, 0)", long+"\nsecond line")
@@ -119,11 +119,11 @@ func TestInboxQueueOfAnAgentPrintsAsHlInboxDid(t *testing.T) {
 	if head := got["head"].(map[string]any); head["id"] != int64(3) || head["more_waiting"] != 2 || got["newest"] != int64(4) {
 		t.Fatalf("the head is the oldest queued request that is not a say, and newest the newest still open: %v", got)
 	}
-	run(t, e, "UPDATE requests SET state = 'landed' WHERE id = 3")
+	run(t, e, "UPDATE board_requests SET state = 'landed' WHERE id = 3")
 	run(t, e, "INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES(1, 't', 'bob', 'cy', 1)")
 	run(t, e, "INSERT INTO task_requests(task_id, request_id) VALUES(1, 4)")
 	printsAs(t, e, "bob", "agent-task-at-head") // a task at the head
-	run(t, e, "UPDATE requests SET state = 'landed' WHERE id = 4")
+	run(t, e, "UPDATE board_requests SET state = 'landed' WHERE id = 4")
 	printsAs(t, e, "bob", "agent-only-a-say") // only a say left: no head
 }
 
@@ -131,7 +131,7 @@ func TestInboxQueueOfAnAgentShowsFirstWhatItCanActOn(t *testing.T) {
 	t.Parallel()
 	e := testEnv(t)
 	run(t, e, "INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES(1, 'held up', 'bob', 'cy', 1), (2, 'free', 'bob', 'cy', 1), (9, 'first', 'amy', 'cy', 1)")
-	run(t, e, "INSERT INTO requests(id, ts, requester, target, body, state, kind, edge_ok, queue_order) VALUES"+
+	run(t, e, "INSERT INTO board_requests(id, ts, requester, target, body, state, kind, edge_ok, queue_order) VALUES"+
 		"(1, 1, 'cy', 'bob', 'T1 handed to you', 'landed', 'task', 1, 1), (2, 2, 'cy', 'bob', 'T2 handed to you', 'queued', 'task', 1, 2)")
 	run(t, e, "INSERT INTO task_requests(task_id, request_id) VALUES(1, 1), (2, 2)")
 	run(t, e, "INSERT INTO task_blocks(task_id, blocks_on, created_at) VALUES(1, 9, 1)")
@@ -172,7 +172,7 @@ func TestInboxQueueOfTheFounderPrintsAsHlInboxDid(t *testing.T) {
 	t.Parallel()
 	e := testEnv(t)
 	printsAs(t, e, actor.OwnerKey, "founder-empty") // nothing waiting
-	run(t, e, "INSERT INTO requests(id, ts, requester, target, body, state, kind, edge_ok, landed_at) VALUES"+
+	run(t, e, "INSERT INTO board_requests(id, ts, requester, target, body, state, kind, edge_ok, landed_at) VALUES"+
 		"(1, 10, 'amy', 'p1', 'seen before', 'landed', 'say', 1, 10), (2, 20, 'amy', 'p1', 'report one', 'landed', 'say', 1, 20), "+
 		"(3, 30, 'amy', 'p1', 'report two\nmore', 'landed', 'say', 1, 30), (4, 40, 'bob', 'p1', 'which one?', 'queued', 'ask', 1, NULL), "+
 		"(5, 50, 'bob', 'p1', 'approve the plan', 'queued', 'task', 1, NULL), (6, 60, 'p1', 'cy', 'do it', 'landed', 'ask', 1, 60), "+
@@ -232,7 +232,7 @@ func TestInboxQueueWaitsForSomethingNewerThanSince(t *testing.T) {
 	}
 	go func() {
 		time.Sleep(100 * time.Millisecond)
-		e.DB.Exec("INSERT INTO requests(id, ts, requester, target, body, state, kind, edge_ok) VALUES(2, 2, 'amy', 'bob', 'b', 'queued', 'say', 1)")
+		_, _ = e.DB.Exec("INSERT INTO board_requests(id, ts, requester, target, body, state, kind, edge_ok) VALUES(2, 2, 'amy', 'bob', 'b', 'queued', 'say', 1)")
 	}()
 	if got := queueOf(t, e, asBob, map[string]any{"since": num64(1), "wait_s": num64(5)}); got["newest"] != int64(2) || got["head"].(map[string]any)["id"] != int64(1) {
 		t.Fatalf("held until a newer one came: %v", got)
@@ -253,7 +253,7 @@ func TestInboxQueueHidesATaskHeldForAFreshSession(t *testing.T) {
 	t.Parallel()
 	e := testEnv(t)
 	run(t, e, "INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES(2, 'next', 'bob', 'cy', 1)")
-	run(t, e, "INSERT INTO requests(id, ts, requester, target, body, state, kind, edge_ok) VALUES(2, 2, 'cy', 'bob', 'T2 handed to you', 'queued', 'task', 1)")
+	run(t, e, "INSERT INTO board_requests(id, ts, requester, target, body, state, kind, edge_ok) VALUES(2, 2, 'cy', 'bob', 'T2 handed to you', 'queued', 'task', 1)")
 	run(t, e, "INSERT INTO task_requests(task_id, request_id) VALUES(2, 2)")
 	e.Delivery = fakeDelivery{fresh: map[int64]bool{2: true}}
 	got := queueOf(t, e, asBob, nil)

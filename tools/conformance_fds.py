@@ -178,7 +178,7 @@ def seed_files(home: Path, con: sqlite3.Connection) -> None:
 
 def seed_open_question(con: sqlite3.Connection, agent: str) -> None:
     """One open question from the agent to the person, for chat_parent.json."""
-    con.execute("INSERT INTO requests(ts, requester, target, body, kind, state) VALUES(?, ?, 'human', 'which one?', 'ask', 'delivered')",
+    con.execute("INSERT INTO board_requests(ts, requester, target, body, kind, state) VALUES(?, ?, 'human', 'which one?', 'ask', 'delivered')",
                 (int(time.time()), agent))
 
 

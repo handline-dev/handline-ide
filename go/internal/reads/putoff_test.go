@@ -83,7 +83,7 @@ func TestADraftOfAStoryPutOffTakesItsLater(t *testing.T) {
 	// a question on the story put off is no Run put off
 	run(t, e, "DELETE FROM task_turns")
 	run(t, e, "INSERT INTO task_comments(id, task_id, author, body, created_at) VALUES(7, 1, 'amy', '@human what colour?', 30)")
-	run(t, e, "INSERT INTO requests(id, ref, ts, requester, target, body, state, comment_id, edge_ok) VALUES(70, 'aaaaaaaaaaa7', 30, 'amy', 'p1', '@human what colour?', 'queued', 7, 1)")
+	run(t, e, "INSERT INTO board_requests(id, ref, ts, requester, target, body, state, comment_id, edge_ok) VALUES(70, 'aaaaaaaaaaa7', 30, 'amy', 'p1', '@human what colour?', 'queued', 7, 1)")
 	deferNav(t, e, `{"comment:7": {"until": "`+until+`"}}`)
 	if got := waits("a question put off"); !got {
 		t.Fatalf("a question on its story put off: %v", got)

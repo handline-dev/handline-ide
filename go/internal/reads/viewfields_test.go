@@ -162,7 +162,7 @@ func TestAgentViewServesItsLastRequestToTheFounderAndHowManyAreUnseen(t *testing
 		t.Fatalf("an agent that never wrote: %v", v)
 	}
 	for id, ts := range map[int]int{1: 100, 2: 200, 3: 300} {
-		run(t, e, "INSERT INTO requests(id, ts, requester, target, body, state, kind, edge_ok) VALUES(?, ?, ?, 'p1', ?, 'queued', 'say', 1)", id, ts, bob, "msg"+string(rune('0'+id)))
+		run(t, e, "INSERT INTO board_requests(id, ts, requester, target, body, state, kind, edge_ok) VALUES(?, ?, ?, 'p1', ?, 'queued', 'say', 1)", id, ts, bob, "msg"+string(rune('0'+id)))
 	}
 	run(t, e, "INSERT INTO cursors(name, row_id, updated) VALUES(?, 1, 0)", "for_you_seen:p1:"+bob)
 	v := viewOfAgent(t, e, bob)
@@ -213,7 +213,7 @@ func TestAgentRowsAreTheRowsAgentsListSends(t *testing.T) {
 	run(t, e, `INSERT INTO agent_view(agent, view, updated) VALUES(`+"?"+`, `+"?"+`, 0)`, bob, `{"name":"`+bob+`","state":"idle"}`)
 	run(t, e, "INSERT INTO tasks(id, title, owner, opened_by, created_at, queued_by) VALUES(1, 'a', ?, 'p1', 1, 'p1'), (3, 'c', ?, 'p1', 1, 'p1')", bob, bob)
 	run(t, e, "INSERT INTO agent_state(agent, state, updated, current_task, node) VALUES(?, 'IDLE', 0, 1, 'n1')", bob)
-	run(t, e, "INSERT INTO requests(ts, requester, target, body, state, kind) VALUES(5, ?, 'p1', 'look', 'landed', 'say')", bob)
+	run(t, e, "INSERT INTO board_requests(ts, requester, target, body, state, kind) VALUES(5, ?, 'p1', 'look', 'landed', 'say')", bob)
 	stored, err := e.storedViews()
 	if err != nil {
 		t.Fatal(err)

@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/handline/handline/go/kit/addr"
+	"github.com/handline/handline/go/kit/store"
 
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/team"
@@ -284,7 +285,7 @@ func editTask(tx *sql.Tx, tid int64, by string, home string, owner, reporter, ti
 		}
 	}
 	if newBody != nil {
-		if _, err := tx.Exec("UPDATE requests SET body = ? WHERE id = ?", *newBody, bodyRID); err != nil {
+		if _, err := store.ExecRequests(tx, "UPDATE @requests SET body = ? WHERE id = ?", *newBody, bodyRID); err != nil {
 			return "", "", err
 		}
 	}

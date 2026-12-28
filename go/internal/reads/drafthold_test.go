@@ -72,7 +72,7 @@ func TestADraftIsARequestRowOnlyByAnAskNoStoryStandsFor(t *testing.T) {
 		"a comment ask": {[]sqltext.SQL{
 			"INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES(1, 'asked', 'bob', 'amy', 10)",
 			"INSERT INTO task_comments(id, task_id, author, body, created_at) VALUES(7, 1, 'amy', '<@p1> is it right?', 30)",
-			"INSERT INTO requests(id, ref, ts, requester, target, body, state, comment_id, edge_ok) VALUES(70, 'aaaaaaaaaaa7', 30, 'amy', 'p1', '<@p1> is it right?', 'queued', 7, 1)",
+			"INSERT INTO board_requests(id, ref, ts, requester, target, body, state, comment_id, edge_ok) VALUES(70, 'aaaaaaaaaaa7', 30, 'amy', 'p1', '<@p1> is it right?', 'queued', 7, 1)",
 		}, "for_you:7:question pending:1:ask:is it right?:amy view:1:ask"},
 		"a note": {[]sqltext.SQL{
 			"INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES(1, 'asked', 'bob', 'amy', 10)",
@@ -81,7 +81,7 @@ func TestADraftIsARequestRowOnlyByAnAskNoStoryStandsFor(t *testing.T) {
 		"a comment ask, then queued": {[]sqltext.SQL{
 			"INSERT INTO tasks(id, title, owner, opened_by, created_at, queued_by, queued_at) VALUES(1, 'asked', 'bob', 'amy', 10, 'amy', 40)",
 			"INSERT INTO task_comments(id, task_id, author, body, created_at) VALUES(7, 1, 'amy', '<@p1> is it right?', 30)",
-			"INSERT INTO requests(id, ref, ts, requester, target, body, state, comment_id, edge_ok) VALUES(70, 'aaaaaaaaaaa7', 30, 'amy', 'p1', '<@p1> is it right?', 'queued', 7, 1)",
+			"INSERT INTO board_requests(id, ref, ts, requester, target, body, state, comment_id, edge_ok) VALUES(70, 'aaaaaaaaaaa7', 30, 'amy', 'p1', '<@p1> is it right?', 'queued', 7, 1)",
 		}, "for_you:7:question pending:1:ask:is it right?:amy view:1:ask"},
 	} {
 		e := testEnv(t)
@@ -107,7 +107,7 @@ func TestAWarningAboutADraftWaitsUntilItIsQueued(t *testing.T) {
 	t.Parallel()
 	e := testEnv(t)
 	runAll(t, e, "INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES(7, 'the task', 'gone', 'p1', 1)",
-		"INSERT INTO requests(id, ts, requester, target, body, state, kind, edge_ok) VALUES(5, 50, 'p1', 'gone', 'b', 'landed', 'task', 1)",
+		"INSERT INTO board_requests(id, ts, requester, target, body, state, kind, edge_ok) VALUES(5, 50, 'p1', 'gone', 'b', 'landed', 'task', 1)",
 		"INSERT INTO task_requests(task_id, request_id) VALUES(7, 5)")
 	noteLost(t, e, db.RefusedTaskPrefix, 7, "gone", "refused")
 	if r := answerRow(t, e, "machine", "undelivered:7"); r != nil {

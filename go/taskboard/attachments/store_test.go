@@ -248,7 +248,7 @@ func TestAnImageATaskNamesIsKeptWhileTheTaskIsOpenAndThirtyDaysAfter(t *testing.
 	inNote := putAll(t, s, q, "n.png", "image/png", pngOf(4, 4), 1000)
 	for _, stmt := range []storetest.Stmt{
 		storetest.Q("INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES(1, 't', 'w', 'boss', 1)"),
-		storetest.Q("INSERT INTO requests(id, requester, target, kind, state, ts, body) VALUES(10, 'boss', 'w', 'task', 'landed', 1, ?)", "see ![x](attachment:"+inBrief.ID+")"),
+		storetest.Q("INSERT INTO board_requests(id, requester, target, kind, state, ts, body) VALUES(10, 'boss', 'w', 'task', 'landed', 1, ?)", "see ![x](attachment:"+inBrief.ID+")"),
 		storetest.Q("INSERT INTO task_requests(task_id, request_id) VALUES(1, 10)"),
 		storetest.Q("INSERT INTO task_comments(task_id, author, body, created_at) VALUES(1, 'w', ?, 1)", "and ![y](attachment:"+inComment.ID+")"),
 		storetest.Q(`INSERT INTO events(ts, agent, kind, payload) VALUES(1, 'boss', 'task_handoff', `+"?"+`)`, `{"task_id": 1, "note": "no\n![z](attachment:`+inNote.ID+`)"}`),
@@ -283,8 +283,8 @@ func TestATaskHoldsOnlyWhatItsBriefCommentsAndNotesName(t *testing.T) {
 	said := putAll(t, s, q, "s.png", "image/png", pngOf(2, 2), 1000)
 	for _, stmt := range []storetest.Stmt{
 		storetest.Q("INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES(1, 't', 'w', 'boss', 1)"),
-		storetest.Q("INSERT INTO requests(id, requester, target, kind, state, ts, body) VALUES(10, 'boss', 'w', 'task', 'landed', 1, 'the brief')"),
-		storetest.Q("INSERT INTO requests(id, requester, target, kind, state, ts, body) VALUES(11, 'w', 'boss', 'say', 'landed', 2, ?)", "a say ![x](attachment:"+said.ID+")"),
+		storetest.Q("INSERT INTO board_requests(id, requester, target, kind, state, ts, body) VALUES(10, 'boss', 'w', 'task', 'landed', 1, 'the brief')"),
+		storetest.Q("INSERT INTO board_requests(id, requester, target, kind, state, ts, body) VALUES(11, 'w', 'boss', 'say', 'landed', 2, ?)", "a say ![x](attachment:"+said.ID+")"),
 		storetest.Q("INSERT INTO task_requests(task_id, request_id) VALUES(1, 10), (1, 11)"),
 	} {
 		if _, err := q.Exec(string(stmt.Text), stmt.Args...); err != nil {
@@ -397,7 +397,7 @@ func TestAMessagesImagesAreItsReferencesThenWhatItWasSentWith(t *testing.T) {
 	if _, err := s.CheckMessage(q, ref(ids[2]), "body", nil, true); err != nil {
 		t.Fatalf("an agent may pass on an image a message was sent with: %v", err)
 	}
-	q.Exec("INSERT INTO requests(id, requester, target, kind, state, ts, body) VALUES(8, 'human', 'w', 'say', 'landed', 1, ?)", ref(ids[6]))
+	_, _ = q.Exec("INSERT INTO board_requests(id, requester, target, kind, state, ts, body) VALUES(8, 'human', 'w', 'say', 'landed', 1, ?)", ref(ids[6]))
 	if _, err := s.CheckMessage(q, ref(ids[6]), "text", nil, true); err != nil {
 		t.Fatalf("or one a message names: %v", err)
 	}

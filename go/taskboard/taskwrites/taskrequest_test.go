@@ -71,7 +71,7 @@ func TestEachTaskIsTaggedWithTheFounderRequestItServes(t *testing.T) {
 	exec(t, db, "INSERT INTO tasks(id, title, owner, opened_by, created_at, request, from_request) VALUES(50, 'founder asked', 'other', 'p1', 1, 50, 7)",
 		"UPDATE agent_state SET current_task = 50 WHERE agent = 'manager'",
 		// a founder's top message in manager's turn, which the turn rule would make the task's own request (and its turn_origin)
-		"INSERT INTO requests(id, requester, target, body, state, kind, ts, landed_at, founder_auth) VALUES(60, 'p1', 'manager', 'm', 'landed', 'say', 1, 1, 1)")
+		"INSERT INTO board_requests(id, requester, target, body, state, kind, ts, landed_at, founder_auth) VALUES(60, 'p1', 'manager', 'm', 'landed', 'say', 1, 1, 1)")
 	ok(call(t, mk("manager", &fakeTeller{}), newTask(2, "relayed", `,"request":`+fmt.Sprint(idOf("serves 3")))))
 	check("relayed", 3)
 	var relayedParent, relayedOrigin any
@@ -110,7 +110,7 @@ func TestATaskOpenedInTheTurnOfAFounderMessageIsItsRequest(t *testing.T) {
 		"INSERT INTO agent_state(agent, state, current_task, updated) VALUES('other', 'busy', 3, 1)",
 		"INSERT INTO events(ts, agent, kind) VALUES(10, 'manager', 'Stop'), (10, 'other', 'Stop'), (10, 'gp', 'Stop')",
 		// 5 landed before manager's last Stop; 7 in its turn, top-level; 8 to other in its turn; 9 to gp, already T4.
-		"INSERT INTO requests(id, requester, target, body, state, kind, ts, landed_at, founder_auth) VALUES"+
+		"INSERT INTO board_requests(id, requester, target, body, state, kind, ts, landed_at, founder_auth) VALUES"+
 			"(5, 'p1', 'manager', 'old', 'landed', 'say', 5, 5, 1), (7, 'p1', 'manager', 'new ask', 'landed', 'say', 11, 11, 1), "+
 			"(8, 'p1', 'other', 'another', 'landed', 'say', 11, 11, 1), (9, 'p1', 'gp', 'made', 'landed', 'say', 11, 11, 1)")
 	newTask := func(id int, title string) string {
@@ -142,7 +142,7 @@ func TestATaskOpenedInTheTurnOfAFounderMessageIsItsRequest(t *testing.T) {
 
 	// A reply in 7's thread, in manager's next turn, joins 7's request; a reply in a thread nothing holds is no request.
 	exec(t, db, "UPDATE tasks SET created_at = 12 WHERE opened_by = 'manager'", "INSERT INTO events(ts, agent, kind) VALUES(20, 'manager', 'Stop')",
-		"INSERT INTO requests(id, requester, target, body, state, kind, ts, landed_at, founder_auth, parent_id) VALUES"+
+		"INSERT INTO board_requests(id, requester, target, body, state, kind, ts, landed_at, founder_auth, parent_id) VALUES"+
 			"(101, 'manager', 'p1', 'plan?', 'landed', 'say', 21, 21, 0, 7), (102, 'p1', 'manager', 'yes, go ahead', 'landed', 'say', 22, 22, 1, 101)")
 	if r := call(t, mk("manager", &fakeTeller{}), newTask(2, "reply")); r[0]["error"] != nil {
 		t.Fatalf("%v", r[0])
@@ -151,7 +151,7 @@ func TestATaskOpenedInTheTurnOfAFounderMessageIsItsRequest(t *testing.T) {
 		t.Errorf("reply: %s, want %s", got, want)
 	}
 	exec(t, db, "UPDATE tasks SET created_at = 23 WHERE title = 'reply'", "INSERT INTO events(ts, agent, kind) VALUES(30, 'manager', 'Stop')",
-		"INSERT INTO requests(id, requester, target, body, state, kind, ts, landed_at, founder_auth, parent_id) VALUES"+
+		"INSERT INTO board_requests(id, requester, target, body, state, kind, ts, landed_at, founder_auth, parent_id) VALUES"+
 			"(200, 'p1', 'manager', 'about 5', 'landed', 'say', 31, 31, 1, 5)")
 	if r := call(t, mk("manager", &fakeTeller{}), newTask(2, "loose reply")); r[0]["error"] != nil {
 		t.Fatalf("%v", r[0])

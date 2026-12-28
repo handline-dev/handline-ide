@@ -11,6 +11,7 @@ import (
 	"github.com/handline/handline/go/kit/actor"
 	"github.com/handline/handline/go/kit/addr"
 	"github.com/handline/handline/go/kit/sqltext"
+	"github.com/handline/handline/go/kit/store"
 	"github.com/handline/handline/go/kit/textsafe"
 )
 
@@ -253,9 +254,7 @@ func CurrentTaskStillAsking(q Q, agent string) (bool, error) {
 
 // NewestRequest is the newest request's id, 0 for none: the after_request a reset event carries.
 func NewestRequest(q Q) (int64, error) {
-	var n int64
-	err := q.QueryRow("SELECT COALESCE(MAX(id), 0) FROM requests").Scan(&n)
-	return n, err
+	return store.NewestRequest(q)
 }
 
 // resetEvents are the events after which a task's earlier answers no longer mean it was handled.

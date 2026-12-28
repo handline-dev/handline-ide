@@ -24,7 +24,7 @@ func TestTheFoundersDiscardWithdrawsTheRequestsOutOnTheTask(t *testing.T) {
 	teamtest.Seed(t, home, "w", "w2")
 	for _, q := range []sqltext.SQL{
 		"INSERT INTO tasks(id, title, owner, opened_by, created_at, sent_at) VALUES(1, 'a', 'w', 'boss', 1, 5), (2, 'b', 'w2', 'p1', 1, 5), (3, 'c', 'p1', 'p1', 1, 5)",
-		"INSERT INTO requests(id, requester, target, kind, state, ts, body, delivered_at) VALUES(10, 'boss', 'w', 'task', 'queued', 1, 'x', 6), (20, 'p1', 'w2', 'task', 'queued', 1, 'x', NULL), " +
+		"INSERT INTO board_requests(id, requester, target, kind, state, ts, body, delivered_at) VALUES(10, 'boss', 'w', 'task', 'queued', 1, 'x', 6), (20, 'p1', 'w2', 'task', 'queued', 1, 'x', NULL), " +
 			"(30, 'p1', 'p1', 'task', 'queued', 1, 'x', NULL)",
 		"INSERT INTO task_requests(task_id, request_id) VALUES(1, 10), (2, 20), (3, 30)",
 		"INSERT INTO agent_state(agent, state, updated, current_task) VALUES('w2', 'IDLE', 1, 2)",

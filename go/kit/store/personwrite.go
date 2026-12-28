@@ -2,6 +2,7 @@ package store
 
 import (
 	"database/sql"
+	"errors"
 	"fmt"
 	"sync"
 
@@ -199,3 +200,82 @@ func prune(q queryExecer, table sqltext.SQL, before int64) (int64, error) {
 	}
 	return total, nil
 }
+
+// RequestTables are the board's table of requests and each store's, as q's connection holds them: the view requests reads them all, but
+// its MAX(id) reads every row, where each table gives its newest id from the end of its key.
+func RequestTables(q queryer) ([]sqltext.SQL, error) {
+	schemas, err := PersonSchemas(q)
+	if err != nil {
+		return nil, err
+	}
+	tables := []sqltext.SQL{"main.board_requests"}
+	for _, name := range schemas {
+		tables = append(tables, Schema(name)+".requests")
+	}
+	return tables, nil
+}
+
+// newestRequestExpr is a scalar subquery of the highest request id of the board's table and every store, 0 for none.
+func newestRequestExpr(q queryer) (sqltext.SQL, error) {
+	tables, err := RequestTables(q)
+	if err != nil {
+		return "", err
+	}
+	var tops []sqltext.SQL
+	for _, t := range tables {
+		tops = append(tops, "COALESCE((SELECT MAX(id) FROM "+t+"), 0)")
+	}
+	return "MAX(" + sqltext.Join(append(tops, "0"), ", ") + ")", nil
+}
+
+// NewestRequest is the highest request id of the board's table and every store, 0 for none.
+func NewestRequest(q queryer) (int64, error) {
+	expr, err := newestRequestExpr(q)
+	if err != nil {
+		return 0, err
+	}
+	var id int64
+	err = q.QueryRow(string("SELECT " + expr)).Scan(&id)
+	return id, err
+}
+
+// NextRequestID is a scalar subquery, one past the highest request id of the board's table and every store, and past any id the board's
+// table has used: the id of a request is one count across the places a request can be held.
+func NextRequestID(q queryer) (sqltext.SQL, error) {
+	expr, err := newestRequestExpr(q)
+	if err != nil {
+		return "", err
+	}
+	return "(SELECT MAX(" + expr + ", COALESCE((SELECT seq FROM sqlite_sequence WHERE name = 'board_requests'), 0)) + 1)", nil
+}
+
+// ExecRequests runs statement, with @requests the table of requests, on the board's table and then on each store's, and adds up the rows
+// they changed: a request is held in one place, and the writer that knows its id and not the place tries each. It is the one way to
+// write a request that is already there.
+func ExecRequests(q queryExecer, statement sqltext.SQL, args ...any) (sql.Result, error) {
+	tables, err := RequestTables(q)
+	if err != nil {
+		return nil, err
+	}
+	var total int64
+	for _, table := range tables {
+		res, err := q.Exec(string(sqltext.ReplaceAll(statement, "@requests", table)), args...)
+		if err != nil {
+			return nil, err
+		}
+		n, err := res.RowsAffected()
+		if err != nil {
+			return nil, err
+		}
+		total += n
+	}
+	return changed(total), nil
+}
+
+// changed is the result of a write that went to several places: the rows it changed in all.
+type changed int64
+
+func (changed) LastInsertId() (int64, error) {
+	return 0, errors.New("store: a write to several places has no last insert id")
+}
+func (n changed) RowsAffected() (int64, error) { return int64(n), nil }

@@ -46,7 +46,7 @@ func TestWhichSeatAsksWaitForTheAgent(t *testing.T) {
 		t.Helper()
 		id := exec("INSERT INTO task_comments(task_id, author, body, created_at) VALUES(?, ?, 'x', ?)", tid, author, ts)
 		for _, r := range readers {
-			rid := exec("INSERT INTO requests(ts, requester, target, body, kind, state) VALUES(?, ?, ?, 'x', 'say', 'landed')", ts, author, r)
+			rid := exec("INSERT INTO board_requests(ts, requester, target, body, kind, state) VALUES(?, ?, ?, 'x', 'say', 'landed')", ts, author, r)
 			exec("INSERT INTO comment_tells(comment_id, reader, request_id) VALUES(?, ?, ?)", id, r, rid)
 		}
 		return id

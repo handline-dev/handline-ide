@@ -13,7 +13,7 @@ func requestLine(method string, id int, params, rid string) string {
 
 func TestARequestIsATaskTheFounderOpenedFromTheirMessage(t *testing.T) {
 	db, mk := discardEnv(t)
-	exec(t, db, "INSERT INTO requests(id, requester, target, body, state, kind, ts) VALUES"+
+	exec(t, db, "INSERT INTO board_requests(id, requester, target, body, state, kind, ts) VALUES"+
 		"(1, 'p1', 'manager', 'please do the thing"+"\nwith detail', 'landed', 'say', 1), (2, 'p1', 'manager', 'second', 'landed', 'say', 1), "+
 		"(3, 'worker', 'manager', 'not the founder', 'landed', 'say', 1), (4, 'p1', 'worker', 'for someone else', 'landed', 'say', 1)")
 	code := func(r map[string]any) any { return r["error"].(map[string]any)["data"].(map[string]any)["code"] }

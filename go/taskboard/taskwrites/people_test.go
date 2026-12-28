@@ -166,7 +166,7 @@ func TestAWriteOnATaskIsItsPersonsOrAnOwners(t *testing.T) {
 	}
 
 	rid := int64(count(t, d, "SELECT COALESCE(MAX(id), 0) + 1 FROM requests"))
-	execArgs(t, d, "INSERT INTO requests(id, requester, target, body, kind, ts, ref) VALUES(?, 'p2', ?, 'look at this', 'say', 1, 'abc123abc123')", rid, worker)
+	execArgs(t, d, "INSERT INTO board_requests(id, requester, target, body, kind, ts, ref) VALUES(?, 'p2', ?, 'look at this', 'say', 1, 'abc123abc123')", rid, worker)
 	for _, by := range []string{"p2", "p1", "p3"} {
 		c := &rpc.Conn{Caller: rpc.Caller{Kind: "person", Key: by, Role: "member"}}
 		q := tx()

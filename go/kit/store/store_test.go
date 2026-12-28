@@ -219,7 +219,7 @@ func TestEveryRequestHasItsOwnRef(t *testing.T) {
 	}
 	defer db.Close()
 	for i := 0; i < 50; i++ {
-		if _, err := db.Exec("INSERT INTO requests(ts, requester, target, body) VALUES(1, 'a', 'b', 'x')"); err != nil {
+		if _, err := db.Exec("INSERT INTO board_requests(ts, requester, target, body) VALUES(1, 'a', 'b', 'x')"); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -229,7 +229,7 @@ func TestEveryRequestHasItsOwnRef(t *testing.T) {
 	if rows != 50 || refs != rows || good != rows {
 		t.Fatalf("%d rows, %d distinct refs, %d of 12 lowercase hex", rows, refs, good)
 	}
-	if _, err := db.Exec("INSERT INTO requests(ts, requester, target, body, ref) SELECT 1, 'a', 'b', 'x', ref FROM requests LIMIT 1"); err == nil {
+	if _, err := db.Exec("INSERT INTO board_requests(ts, requester, target, body, ref) SELECT 1, 'a', 'b', 'x', ref FROM requests LIMIT 1"); err == nil {
 		t.Fatal("a second request took a ref already in use")
 	}
 }
@@ -569,7 +569,8 @@ func stepBack(t *testing.T, p string) {
 			"changed_lines TEXT NOT NULL DEFAULT '')", "INSERT INTO table_changes(name) VALUES('session_starts')",
 		"CREATE TABLE prompt_blocks (id INTEGER PRIMARY KEY AUTOINCREMENT, agent TEXT NOT NULL, kind TEXT NOT NULL, fingerprint TEXT NOT NULL, title TEXT NOT NULL, "+
 			"panel TEXT NOT NULL, detail TEXT NOT NULL, answerable INTEGER NOT NULL DEFAULT 1, first_seen INTEGER NOT NULL, last_seen INTEGER NOT NULL, gone_at INTEGER, "+
-			"answered_at INTEGER, answer_ok INTEGER, answer_label TEXT, answer_note TEXT, answer_by TEXT)", "INSERT INTO table_changes(name) VALUES('prompt_blocks')")
+			"answered_at INTEGER, answer_ok INTEGER, answer_label TEXT, answer_note TEXT, answer_by TEXT)", "INSERT INTO table_changes(name) VALUES('prompt_blocks')",
+		"ALTER TABLE board_requests RENAME TO requests")
 }
 
 // undo makes what step dropped, or drops what a later step added (the statements), and forgets the step and every one after it.

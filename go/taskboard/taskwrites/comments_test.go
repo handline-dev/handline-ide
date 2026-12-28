@@ -179,7 +179,7 @@ func TestStartMakesATaskTheOwnersCurrentOneAndPutsItsRequestFirst(t *testing.T) 
 		"INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES(1, 'held', 'worker', 'manager', 1), (2, 'next', 'worker', 'manager', 1)",
 		"INSERT INTO tasks(id, title, owner, opened_by, created_at, done_evidence) VALUES(3, 'over', 'worker', 'manager', 1, 'sha')",
 		"INSERT INTO agent_state(agent, state, updated, current_task) VALUES('worker', 'IDLE', 1, 1)",
-		"INSERT INTO requests(id, requester, target, body, state, kind, queue_order, ts) VALUES(10, 'manager', 'worker', 'a', 'queued', 'task', 10, 1), (11, 'manager', 'worker', 'b', 'queued', 'task', 11, 1)",
+		"INSERT INTO board_requests(id, requester, target, body, state, kind, queue_order, ts) VALUES(10, 'manager', 'worker', 'a', 'queued', 'task', 10, 1), (11, 'manager', 'worker', 'b', 'queued', 'task', 11, 1)",
 		"INSERT INTO task_requests(task_id, request_id) VALUES(2, 11)",
 		"INSERT INTO task_comments(task_id, author, body, created_at) VALUES(2, 'manager', 'mind the lock', 1700000000)",
 	} {

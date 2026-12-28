@@ -55,7 +55,7 @@ func current(t *testing.T, tk *Tick, owner string, tid int64, told bool) {
 		err = db.LinkRequest(tk.Q, tid, rid)
 	}
 	if err == nil {
-		_, err = tk.Q.Exec("UPDATE requests SET delivered_at = 1 WHERE id = ?", rid)
+		_, err = tk.Q.Exec("UPDATE board_requests SET delivered_at = 1 WHERE id = ?", rid)
 	}
 	if err != nil {
 		t.Fatal(err)
@@ -83,7 +83,7 @@ func freshHeldWithContext(tk *Tick, largeContext func() bool) (bool, error) {
 // said records from's chat message to a at at, delivered then.
 func said(t *testing.T, tk *Tick, from string, at int64) {
 	t.Helper()
-	if _, err := tk.Q.Exec("INSERT INTO requests(ts, requester, target, body, kind, delivered_at) VALUES(?, ?, 'a', 'hi', 'say', ?)", at, from, at); err != nil {
+	if _, err := tk.Q.Exec("INSERT INTO board_requests(ts, requester, target, body, kind, delivered_at) VALUES(?, ?, 'a', 'hi', 'say', ?)", at, from, at); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -96,7 +96,7 @@ func commented(t *testing.T, tk *Tick, author string, at int64) {
 		t.Fatal(err)
 	}
 	id, _ := res.LastInsertId()
-	if res, err = tk.Q.Exec("INSERT INTO requests(ts, requester, target, body, kind, state, delivered_at, landed_at) VALUES(?, 'sys', 'a', 'see', 'task', 'landed', ?, ?)", at, at, at); err != nil {
+	if res, err = tk.Q.Exec("INSERT INTO board_requests(ts, requester, target, body, kind, state, delivered_at, landed_at) VALUES(?, 'sys', 'a', 'see', 'task', 'landed', ?, ?)", at, at, at); err != nil {
 		t.Fatal(err)
 	}
 	rid, _ := res.LastInsertId()
@@ -168,7 +168,7 @@ func TestAFreshStartIsOwedOnlyBetweenUnrelatedTasksWithNothingInProgress(t *test
 		}, true, false},
 		"a person's message not delivered, and a command run beside it": {func(tk *Tick, w *world) {
 			sessionStart(t, tk, 1_000, freshStart)
-			if _, err := tk.Q.Exec("INSERT INTO requests(ts, requester, target, body, kind, state, landed_at) VALUES(2000, ?, 'a', 'hi', 'say', 'done', 2000), "+
+			if _, err := tk.Q.Exec("INSERT INTO board_requests(ts, requester, target, body, kind, state, landed_at) VALUES(2000, ?, 'a', 'hi', 'say', 'done', 2000), "+
 				"(2000, ?, 'a', 'hi', 'say', 'cancelled', NULL)", actor.OwnerKey, actor.OwnerKey); err != nil {
 				t.Fatal(err)
 			}
@@ -187,7 +187,7 @@ func TestAFreshStartIsOwedOnlyBetweenUnrelatedTasksWithNothingInProgress(t *test
 			sessionStart(t, tk, 3_000, resumedStart)
 		}, false, false},
 		"nothing queued": {func(tk *Tick, w *world) {
-			if _, err := tk.Q.Exec("DELETE FROM requests"); err != nil {
+			if _, err := tk.Q.Exec("DELETE FROM board_requests"); err != nil {
 				t.Fatal(err)
 			}
 		}, false, false},
@@ -680,7 +680,7 @@ func TestHumanChatReleasesATaskHeldBehindWorkInALongSession(t *testing.T) {
 	said(t, tk, actor.OwnerKey, 2_000)
 	previous := taskOf(t, tk, "a", 0, 0)
 	current(t, tk, "a", previous, toldIt)
-	if _, err := tk.Q.Exec("UPDATE requests SET delivered_at = 3000 WHERE kind = 'task'"); err != nil {
+	if _, err := tk.Q.Exec("UPDATE board_requests SET delivered_at = 3000 WHERE kind = 'task'"); err != nil {
 		t.Fatal(err)
 	}
 	queued(t, tk, "a", taskOf(t, tk, "a", 0, 0))

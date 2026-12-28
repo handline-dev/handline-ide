@@ -14,7 +14,7 @@ func TestHandoffMovesTheTaskToItsNewOwnerWithOneRequestAndRetiresTheOldOnes(t *t
 	db, mk := discardEnv(t)
 	exec(t, db,
 		"INSERT INTO tasks(id, title, owner, opened_by, created_at, sent_at) VALUES(1, 'build', 'worker', 'manager', 1, 1), (2, 'wait', 'other', 'manager', 1, NULL)",
-		"INSERT INTO requests(id, requester, target, body, state, kind, queue_order, ts) VALUES(10, 'manager', 'worker', 'build', 'queued', 'task', 10, 1)",
+		"INSERT INTO board_requests(id, requester, target, body, state, kind, queue_order, ts) VALUES(10, 'manager', 'worker', 'build', 'queued', 'task', 10, 1)",
 		"INSERT INTO task_requests(task_id, request_id) VALUES(1, 10)",
 		"INSERT INTO agent_state(agent, state, updated, current_task) VALUES('worker', 'IDLE', 1, 1)",
 		"INSERT INTO task_blocks(task_id, blocks_on, created_at) VALUES(2, 1, 1)")
@@ -119,7 +119,7 @@ func TestHandingATaskToTheAgentOnItsOneTurnMakesItTheOwnerAndTellsItWithASay(t *
 		"INSERT INTO tasks(id, title, owner, opened_by, created_at, sent_at) VALUES(1, 'faces', 'manager', 'other', 1, 1), (2, 'deep', 'manager', 'other', 1, 1)",
 		"INSERT INTO task_turns(task_id, pos, agent, ask, pushed_by, since) VALUES(1, 1, 'worker', 'draw them', 'manager', 1), "+
 			"(2, 1, 'other', 'look', 'manager', 1), (2, 2, 'worker', 'fix', 'other', 1)",
-		"INSERT INTO requests(id, requester, target, body, state, kind, queue_order, ts) VALUES(10, 'other', 'manager', 'faces', 'queued', 'task', 10, 1)",
+		"INSERT INTO board_requests(id, requester, target, body, state, kind, queue_order, ts) VALUES(10, 'other', 'manager', 'faces', 'queued', 'task', 10, 1)",
 		"INSERT INTO task_requests(task_id, request_id) VALUES(1, 10)",
 		"INSERT INTO agent_state(agent, state, updated, current_task) VALUES('worker', 'RUNNING', 1, 1)")
 	line := `{"jsonrpc":"2.0","id":2,"method":"task.handoff","params":{"task":1,"to":"worker","note":"yours","request_id":"g1"}}`

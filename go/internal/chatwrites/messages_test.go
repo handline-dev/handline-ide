@@ -170,7 +170,7 @@ func TestTheCancelConfirmSaysYouForTheFoundersOwnMessage(t *testing.T) {
 	r := newRig(t)
 	mine, _ := dbpkg.AddRequest(r.db, dbpkg.NewRequest{Requester: actor.OwnerKey, Target: r.k("bob"), Body: "x", Kind: "say"})
 	theirs, _ := dbpkg.AddRequest(r.db, dbpkg.NewRequest{Requester: r.k("alice"), Target: r.k("bob"), Body: "y", Kind: "say"})
-	r.db.Exec("UPDATE requests SET delivered_at = 1")
+	_, _ = r.db.Exec("UPDATE board_requests SET delivered_at = 1")
 	if _, said, err := CancelPlan(r.db, mine); err != nil || !strings.Contains(said, addr.Ref(r.k("bob"))+" is told to stop, you are not told") {
 		t.Fatalf("%q %v", said, err)
 	}

@@ -60,6 +60,7 @@ func (c capDriver) Open(name string) (driver.Conn, error) {
 	for _, view := range []string{
 		"CREATE TEMP VIEW transcript_events AS SELECT 0 AS rowid, '' AS agent, 0 AS seq, 0 AS at, '' AS kind, NULL AS item, '' AS body WHERE 0",
 		"CREATE TEMP VIEW prompt_blocks AS SELECT 0 AS id, '' AS agent, '' AS kind, '' AS fingerprint, '' AS title, '' AS panel, '' AS detail, 1 AS answerable, 0 AS first_seen, 0 AS last_seen, NULL AS gone_at, NULL AS answered_at, NULL AS answer_ok, NULL AS answer_label, NULL AS answer_note, NULL AS answer_by WHERE 0",
+		"CREATE TEMP VIEW requests AS SELECT * FROM main.board_requests",
 		"CREATE TEMP VIEW session_starts AS SELECT 0 AS id, '' AS agent, 0 AS ts, NULL AS session_id, '' AS cause, 0 AS resumed, '' AS text, '' AS prompt, '' AS actor, '' AS changed, '' AS changed_lines WHERE 0",
 	} {
 		if _, err := cn.(driver.ExecerContext).ExecContext(context.Background(), view, nil); err != nil {
@@ -214,6 +215,9 @@ func touchedBy(t *testing.T, det Detector, d *sql.DB) touch {
 		out.queries = append(out.queries, qs...)
 		for _, q := range qs {
 			for _, tb := range tablesOf(t, d, q) {
+				if tb == "board_requests" {
+					tb = "requests"
+				}
 				if tb != "table_changes" && tb != "sqlite_sequence" { // the triggers' own count
 					all[tb] = true
 				}
@@ -272,11 +276,11 @@ func TestEveryNamedTableIsCountedWithItsThreeTriggers(t *testing.T) {
 	for _, x := range detectorsOver(t) {
 		for _, tb := range x.det.(Tabled).Tables() {
 			var n int
-			if err := d.QueryRow("SELECT (SELECT COUNT(*) FROM table_changes WHERE name = ?1) + (SELECT COUNT(*) FROM p_7031.table_changes WHERE name = ?1)", tb).Scan(&n); err != nil || n != 1 {
+			if err := d.QueryRow("SELECT (SELECT COUNT(*) FROM table_changes WHERE name = ?1) + (SELECT COUNT(*) FROM p_7031.table_changes WHERE name = ?1)", tb).Scan(&n); err != nil || n < 1 { // a table both the board and a store hold has a count in each
 				t.Errorf("%s names %s, which has no count: %v", x.det.Name(), tb, err)
 			}
 			for _, s := range []string{"i", "u", "d"} {
-				if err := d.QueryRow("SELECT (SELECT COUNT(*) FROM sqlite_master WHERE type = 'trigger' AND name = ?1) + (SELECT COUNT(*) FROM p_7031.sqlite_master WHERE type = 'trigger' AND name = ?1)", "tc_"+tb+"_"+s).Scan(&n); err != nil || n != 1 {
+				if err := d.QueryRow("SELECT (SELECT COUNT(*) FROM sqlite_master WHERE type = 'trigger' AND name = ?1) + (SELECT COUNT(*) FROM p_7031.sqlite_master WHERE type = 'trigger' AND name = ?1)", "tc_"+tb+"_"+s).Scan(&n); err != nil || n < 1 {
 					t.Errorf("%s names %s, which has no tc_%s_%s trigger: %v", x.det.Name(), tb, tb, s, err)
 				}
 			}
@@ -289,7 +293,7 @@ func seedWatched(t *testing.T, d *sql.DB) {
 	for _, q := range []sqltext.SQL{
 		"INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES(1, 'a', 'bob', 'p1', 1), (2, 'b', 'p1', 'bob', 1)",
 		"INSERT INTO task_comments(task_id, author, body, created_at) VALUES(1, 'bob', 'note', 5)",
-		"INSERT INTO requests(id, ts, requester, target, body, state, kind) VALUES(1, 100, 'bob', 'p1', 'hi', 'queued', 'say'), (2, 100, 'p1', 'bob', 'yo', 'landed', 'say')",
+		"INSERT INTO board_requests(id, ts, requester, target, body, state, kind) VALUES(1, 100, 'bob', 'p1', 'hi', 'queued', 'say'), (2, 100, 'p1', 'bob', 'yo', 'landed', 'say')",
 		"INSERT INTO events(ts, agent, kind, payload) VALUES(5, 'bob', 'task_new', '{\"task_id\":1}'), (6, 'bob', 'task_begin', '{\"task_id\":1}')",
 	} {
 		if _, err := d.Exec(string(q)); err != nil {
@@ -303,8 +307,8 @@ func mutateWatched(t *testing.T, d *sql.DB) {
 	for _, q := range []sqltext.SQL{
 		"UPDATE tasks SET title = 'a2', sent_at = 9, queued_by = 'p1' WHERE id = 1",
 		"INSERT INTO task_comments(task_id, author, body, created_at) VALUES(2, 'bob', 'n', 7)",
-		"UPDATE requests SET state = 'landed', state_at = 300, landed_at = 300 WHERE id = 1",
-		"INSERT INTO requests(id, ts, requester, target, body, state, kind, comment_id) VALUES(3, 300, 'bob', 'p1', 'ask', 'queued', 'ask', NULL)",
+		"UPDATE board_requests SET state = 'landed', state_at = 300, landed_at = 300 WHERE id = 1",
+		"INSERT INTO board_requests(id, ts, requester, target, body, state, kind, comment_id) VALUES(3, 300, 'bob', 'p1', 'ask', 'queued', 'ask', NULL)",
 		"INSERT INTO task_requests(task_id, request_id) VALUES(2, 3)",
 		"INSERT INTO events(ts, agent, kind, payload) VALUES(8, 'bob', 'mark_task_done', '{\"task_id\":1}'), (9, 'bob', 'close_task', '{\"task_id\":1}'), (9, 'bob', 'login_expired', '{}')",
 		"INSERT INTO agent_view(agent, view, updated) VALUES('bob', '{\"state\":\"stalled\"}', 1)",
@@ -389,6 +393,9 @@ func countedTables(t *testing.T, d *sql.DB, qs []recorded) []string {
 			continue
 		}
 		for _, tb := range tablesOf(t, d, q) {
+			if tb == "board_requests" { // the board's part of requests, which a store holds beside it
+				tb = "requests"
+			}
 			if tb != "table_changes" && tb != "sqlite_sequence" && !slices.Contains(uncounted, tb) {
 				seen[tb] = true
 			}

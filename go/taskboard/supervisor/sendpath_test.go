@@ -368,8 +368,8 @@ func TestADeliveryActedOnSinceIsNotReportedWhenItsSessionEnds(t *testing.T) {
 		_, err := r.TellNow(r.DB, rid)
 		r.must(err)
 	}
-	_, _ = r.exec("UPDATE requests SET read_at = 1 WHERE id = ?", read)       // the agent ran hl read on it
-	_, _ = r.exec("UPDATE requests SET state = 'done' WHERE id = ?", settled) // what a daemon start does to an old say
+	_, _ = r.exec("UPDATE board_requests SET read_at = 1 WHERE id = ?", read)       // the agent ran hl read on it
+	_, _ = r.exec("UPDATE board_requests SET state = 'done' WHERE id = ?", settled) // what a daemon start does to an old say
 	r.must(r.ResumeSends(r.DB, r.k("bob"), nil))
 	var told []string
 	rows, _ := r.rows("SELECT target FROM requests WHERE body LIKE '%may or may not%' ORDER BY target")

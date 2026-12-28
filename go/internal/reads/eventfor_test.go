@@ -140,7 +140,7 @@ func TestAnAgentEventCarriesEachPersonsOwnLastWordAndUnseen(t *testing.T) {
 	addAgent(t, e, "bob", "")
 	bob := teamtest.Key(t, e.Home, "bob")
 	run(t, e, "INSERT INTO people(id, display_name, role, created_at) VALUES(2, 'Kim', 'member', 0)")
-	run(t, e, "INSERT INTO requests(id, ts, requester, target, body, state, kind) VALUES(1, 1, ?, 'p2', 'for Kim', 'queued', 'ask')", bob)
+	run(t, e, "INSERT INTO board_requests(id, ts, requester, target, body, state, kind) VALUES(1, 1, ?, 'p2', 'for Kim', 'queued', 'ask')", bob)
 	logged := &stream.Event{Topic: "agents", Type: "agent.changed", Agent: &bob,
 		Data: json.RawMessage(`{"key":"x","last_to_founder":{"text":"the owner's"},"founder_unread":3,"founder_seen":9}`)}
 	if e.EventFor("p1", logged) != nil {
@@ -191,7 +191,7 @@ func TestAgentReadsCarryTheCallersOwnLastWordAndSeen(t *testing.T) {
 	addAgent(t, e, "bob", "")
 	bob := teamtest.Key(t, e.Home, "bob")
 	run(t, e, "INSERT INTO people(id, display_name, role, created_at) VALUES(2, 'Kim', 'member', 0)")
-	run(t, e, "INSERT INTO requests(id, ts, requester, target, body, state, kind) VALUES(3, 1, ?, 'p2', 'seen by Kim', 'queued', 'ask'), "+
+	run(t, e, "INSERT INTO board_requests(id, ts, requester, target, body, state, kind) VALUES(3, 1, ?, 'p2', 'seen by Kim', 'queued', 'ask'), "+
 		"(4, 2, ?, 'p1', 'for the owner', 'queued', 'ask'), (5, 3, ?, 'p2', 'for Kim', 'queued', 'ask')", bob, bob, bob)
 	run(t, e, "INSERT INTO cursors(name, row_id, updated) VALUES(?, 3, 1), (?, 4, 1)", db.ForYouSeenOf("p2")+bob, db.ForYouSeenOf("p1")+bob)
 	s := rpc.NewServer(nil, "x", 0, "local", func(string, ...any) {})

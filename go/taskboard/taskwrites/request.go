@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/handline/handline/go/kit/addr"
+	"github.com/handline/handline/go/kit/store"
 
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/kit/actor"
@@ -100,7 +101,7 @@ func requestMethod(home string) func(*rpc.Conn, map[string]any) (any, error) {
 			if err := db.LinkRequest(tx, tid, rid); err != nil {
 				return nil, err
 			}
-			if _, err := tx.Exec("UPDATE requests SET state_at = ? WHERE id = ?", db.Now(), rid); err != nil {
+			if _, err := store.ExecRequests(tx, "UPDATE @requests SET state_at = ? WHERE id = ?", db.Now(), rid); err != nil {
 				return nil, err
 			}
 			if _, err := db.SetTaskQueued(tx, tid, req.Requester); err != nil { // the founder's own task needs no one's approval

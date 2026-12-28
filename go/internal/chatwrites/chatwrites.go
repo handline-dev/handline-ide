@@ -13,6 +13,7 @@ import (
 
 	"github.com/handline/handline/go/kit/actor"
 	"github.com/handline/handline/go/kit/addr"
+	"github.com/handline/handline/go/kit/store"
 
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/team"
@@ -526,7 +527,8 @@ func (w *writes) seen(c *rpc.Conn, p map[string]any) (any, error) {
 func (w *writes) seenAll(c *rpc.Conn, _ map[string]any) (any, error) {
 	return c.Effect(func(tx *sql.Tx) (map[string]any, error) {
 		var newest int64
-		if err := tx.QueryRow("SELECT COALESCE(MAX(id), 0) FROM requests").Scan(&newest); err != nil {
+		newest, err := store.NewestRequest(tx)
+		if err != nil {
 			return nil, fmt.Errorf("newest message: %w", err)
 		}
 		agents, err := writersToPerson(tx, c.Caller.Actor())

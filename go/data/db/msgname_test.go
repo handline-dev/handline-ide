@@ -10,7 +10,7 @@ func TestAMessageIsNamedByTheShortestPrefixOfItsRefThatNoOtherBegins(t *testing.
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, err := q.Exec("UPDATE requests SET ref = ? WHERE id = ?", ref, rid); err != nil {
+		if _, err := q.Exec("UPDATE board_requests SET ref = ? WHERE id = ?", ref, rid); err != nil {
 			t.Fatal(err)
 		}
 		ids[ref] = rid
@@ -28,7 +28,7 @@ func TestAMessageIsNamedByTheShortestPrefixOfItsRefThatNoOtherBegins(t *testing.
 func TestAMessageIsFoundInTextByItsNameOrAStoredHash(t *testing.T) {
 	q := open(t)
 	rid, _ := AddRequest(q, NewRequest{Requester: "a", Target: "b", Body: "x"})
-	q.Exec("UPDATE requests SET ref = '3f9a0c71be2d' WHERE id = ?", rid)
+	_, _ = q.Exec("UPDATE board_requests SET ref = '3f9a0c71be2d' WHERE id = ?", rid)
 	for text, want := range map[string]string{
 		"see msg_beef123":        "msg_beef123", // local-ref-ok: names are the feature under test
 		"as 3f9a0c7 said":        "3f9a0c7",
@@ -52,7 +52,7 @@ func TestMsgNamesOfNamesEachRefAsTheCountOfRefsUnderEachPrefixDoes(t *testing.T)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, err := q.Exec("UPDATE requests SET ref = ? WHERE id = ?", ref, rid); err != nil {
+		if _, err := q.Exec("UPDATE board_requests SET ref = ? WHERE id = ?", ref, rid); err != nil {
 			t.Fatal(err)
 		}
 	}

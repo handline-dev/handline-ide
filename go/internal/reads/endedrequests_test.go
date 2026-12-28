@@ -32,7 +32,7 @@ func TestAnEndedRequestIsNewUntilSeen(t *testing.T) {
 	t.Parallel()
 	e := testEnv(t)
 	now := time.Now().Unix()
-	run(t, e, "INSERT INTO requests(id, ts, requester, target, body, state, kind, edge_ok) VALUES(1, 1, 'p1', 'bob', 'do it', 'landed', 'say', 1)")
+	run(t, e, "INSERT INTO board_requests(id, ts, requester, target, body, state, kind, edge_ok) VALUES(1, 1, 'p1', 'bob', 'do it', 'landed', 'say', 1)")
 	run(t, e, "INSERT INTO tasks(id, title, owner, opened_by, created_at, request, turn_origin, done_evidence, done_at) VALUES(1, 'from a message', 'bob', 'bob', 10, 1, 1, 'shipped', ?), (2, 'handed on', 'bob', 'bob', 10, 2, 1, 'handed to amy as T3', ?), (5, 'lone', 'bob', 'bob', 10, 5, NULL, 'did', ?)", now-300, now-200, now-100)
 	run(t, e, "INSERT INTO tasks(id, title, owner, opened_by, created_at, request, parent_task) VALUES(3, 'the child', 'amy', 'bob', 10, 2, 2)")
 	run(t, e, "INSERT INTO tasks(id, title, owner, opened_by, created_at, request) VALUES(4, 'asked', 'bob', 'bob', 10, 4)")

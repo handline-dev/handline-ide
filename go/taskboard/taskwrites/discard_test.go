@@ -187,7 +187,7 @@ func TestAnOpenRequestRefusesTheDiscard(t *testing.T) {
 	db, mk := discardEnv(t)
 	exec(t, db,
 		"INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES(30, 'a', 'worker', 'crew/asker', 1)",
-		"INSERT INTO requests(id, requester, target, body, state, kind, queue_order, ts) VALUES(40, 'crew/asker', 'worker', 'do a', 'queued', 'task', 40, 1)",
+		"INSERT INTO board_requests(id, requester, target, body, state, kind, queue_order, ts) VALUES(40, 'crew/asker', 'worker', 'do a', 'queued', 'task', 40, 1)",
 		"INSERT INTO task_requests(task_id, request_id) VALUES(30, 40)")
 	r := call(t, mk("crew/asker"), discardLine(2, 30, "x", "m1"))
 	if r[0]["error"] == nil || count(t, db, "SELECT COUNT(*) FROM tasks WHERE id = 30 AND discarded_by IS NULL") != 1 {
@@ -200,7 +200,7 @@ func TestClosingQueuedDeliveriesQuietly(t *testing.T) {
 	db, _ := discardEnv(t)
 	exec(t, db,
 		"INSERT INTO tasks(id, title, owner, opened_by, created_at, sent_at) VALUES(50, 'a', 'worker', 'manager', 1, 1)",
-		"INSERT INTO requests(id, requester, target, body, state, kind, queue_order, ts, landed_at, chain_id) VALUES(60, 'manager', 'worker', 'seen', 'queued', 'task', 60, 1, 5, '60'), (61, 'manager', 'worker', 'unseen', 'queued', 'task', 61, 1, NULL, '61')",
+		"INSERT INTO board_requests(id, requester, target, body, state, kind, queue_order, ts, landed_at, chain_id) VALUES(60, 'manager', 'worker', 'seen', 'queued', 'task', 60, 1, 5, '60'), (61, 'manager', 'worker', 'unseen', 'queued', 'task', 61, 1, NULL, '61')",
 		"INSERT INTO task_requests(task_id, request_id) VALUES(50, 60), (50, 61)")
 	tx, err := db.Begin()
 	if err != nil {
@@ -236,7 +236,7 @@ func TestTheAskerOrTheFounderDiscardsATaskWhoseRequestLandedAndTheHolderIsTold(t
 	exec(t, db,
 		"INSERT INTO tasks(id, title, owner, opened_by, created_at, sent_at) VALUES(7, 'a', 'worker', 'crew/asker', 1, 1), (8, 'b', 'worker', 'crew/asker', 1, 1), "+
 			"(9, 'c', 'worker', 'crew/asker', 1, NULL)",
-		"INSERT INTO requests(id, requester, target, body, state, kind, queue_order, ts, landed_at, delivered_at) VALUES"+
+		"INSERT INTO board_requests(id, requester, target, body, state, kind, queue_order, ts, landed_at, delivered_at) VALUES"+
 			"(17, 'crew/asker', 'worker', 'do a', 'queued', 'task', 17, 1, 5, 5), (18, 'crew/asker', 'worker', 'do b', 'queued', 'task', 18, 1, 5, 5), "+
 			"(19, 'crew/asker', 'worker', 'do c', 'queued', 'task', 19, 1, NULL, NULL)",
 		"INSERT INTO task_requests(task_id, request_id) VALUES(7, 17), (8, 18), (9, 19)")

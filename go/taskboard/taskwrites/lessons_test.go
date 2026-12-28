@@ -90,7 +90,7 @@ func TestALessonAboutTheFounderCitesTheirWordsAndHasItsOwnCap(t *testing.T) {
 	}
 	execArgs(t, d, "INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES(1, 'story part', ?, 'gp', 1)", worker)
 	execArgs(t, d, "INSERT INTO task_comments(id, task_id, author, body, created_at) VALUES(7, 1, ?, 'in Korean, please', 1), (8, 1, ?, 'noted', 2)", founder, worker)
-	execArgs(t, d, "INSERT INTO requests(id, ts, requester, target, body, state, kind, ref) VALUES(5, 1, ?, ?, 'short, please', 'landed', 'say', 'abcdef123456')", founder, worker)
+	execArgs(t, d, "INSERT INTO board_requests(id, ts, requester, target, body, state, kind, ref) VALUES(5, 1, ?, ?, 'short, please', 'landed', 'say', 'abcdef123456')", founder, worker)
 	as := lessonCaller(t, d)
 	if got := errText(as(worker, "lesson.add", `"text":"write in Korean","task":1,"about":"founder",`)); !strings.Contains(got, "said names the owner's own words") {
 		t.Errorf("no citation: %q", got)

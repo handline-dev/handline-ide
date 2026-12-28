@@ -93,7 +93,7 @@ func TestAnAgentNoticeIsOverWhenTheAgentActsNotWhenTheBoardWritesAboutIt(t *test
 	if over() {
 		t.Fatal("the board's own event about bob is not bob acting")
 	}
-	if _, err := q.Exec("INSERT INTO requests(ts, requester, target, body, state) VALUES(1000, 'bob', 'amy', 'same second', 'landed')"); err != nil {
+	if _, err := q.Exec("INSERT INTO board_requests(ts, requester, target, body, state) VALUES(1000, 'bob', 'amy', 'same second', 'landed')"); err != nil {
 		t.Fatal(err)
 	}
 	if over() {
@@ -105,7 +105,7 @@ func TestAnAgentNoticeIsOverWhenTheAgentActsNotWhenTheBoardWritesAboutIt(t *test
 	if _, ok, _ := Meta(q, FounderNoticePrefix+"bob:background_prompted"); !ok {
 		t.Fatal("a notice not over is kept")
 	}
-	if _, err := q.Exec("INSERT INTO requests(ts, requester, target, body, state) VALUES(1001, 'bob', 'amy', 'back', 'landed')"); err != nil {
+	if _, err := q.Exec("INSERT INTO board_requests(ts, requester, target, body, state) VALUES(1001, 'bob', 'amy', 'back', 'landed')"); err != nil {
 		t.Fatal(err)
 	}
 	if !over() {
