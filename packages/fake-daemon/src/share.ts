@@ -1,8 +1,7 @@
 // A machine's Share this Mac (whether it takes other people's work), as the live daemon keeps it on the node row: set by that machine's
-// own person only, team by default on the owner's machine and off on another person's; share_with names the people under `people`.
+// own person only, off by default; share_with names the people under `people`.
 import type { Methods, Timestamp } from '@handline/contract';
 import { badRequest, Failure, refused } from '#src/errors.ts';
-import { OWNER } from '#src/names.ts';
 
 type Item = Methods['settings.list']['result']['settings'][number];
 
@@ -22,7 +21,7 @@ export class FakeShare {
     this.now = now;
   }
 
-  private defaultOf = (node: string): Share => (this.personOf(node) === OWNER ? 'team' : 'off');
+  private defaultOf = (): Share => 'off';
 
   /** settings.list's share or share_with row at node: its own value, else its person's default, and who set it. */
   row(r: Item, node: string): Item {
@@ -31,7 +30,7 @@ export class FakeShare {
       const value = own?.value ?? [];
       return { ...r, value, default: [], differs: value.length > 0, changed_by: own?.by ?? null, changed_at: own?.at ?? null };
     }
-    const def = this.defaultOf(node);
+    const def = this.defaultOf();
     const own = this.shares.get(node);
     const value = own?.value ?? def;
     return { ...r, value, default: def, differs: value !== def, changed_by: own?.by ?? null, changed_at: own?.at ?? null };
@@ -54,7 +53,7 @@ export class FakeShare {
     if (value !== null && !SHARE_CHOICES.includes(value as Share))
       throw badRequest("share is off, team or people; reset it for its person's default", 'value');
     if (value === null) this.shares.delete(node);
-    else if (value === (this.shares.get(node)?.value ?? this.defaultOf(node))) return 'share is so already';
+    else if (value === (this.shares.get(node)?.value ?? this.defaultOf())) return 'share is so already';
     else this.shares.set(node, { value: value as Share, by: person, at });
     return value === null
       ? 'share back to its default'

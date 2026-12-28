@@ -18,15 +18,15 @@ test('the sharing seed: the cluster shares when busy, each Mac shares by its per
     const r = await share(d);
     return [r.value, r.default, r.changed_by];
   };
-  assert.deepEqual(await row('n-d-share-mini'), ['team', 'team', null]);
-  assert.deepEqual(await row('n-d-share-air'), ['off', 'team', 'p1']);
+  assert.deepEqual(await row('n-d-share-mini'), ['team', 'off', 'p1']);
+  assert.deepEqual(await row('n-d-share-air'), ['off', 'off', null]);
   assert.deepEqual(await row('n-d-share-mina'), ['team', 'off', mina]);
   await assert.rejects(
     client.call('setting.set', { key: 'share', device: 'n-d-share-mina', value: 'team', request_id: 'sh-2' }),
     (e: RpcError) => e.data?.gate === 'person',
   );
   await client.call('setting.set', { key: 'share', device: 'n-d-share-air', reset: true, request_id: 'sh-3' });
-  assert.deepEqual(await row('n-d-share-air'), ['team', 'team', null]);
+  assert.deepEqual(await row('n-d-share-air'), ['off', 'off', null]);
   await client.call('setting.set', { key: 'share', device: 'n-d-share-air', value: 'people', request_id: 'sh-4' });
   await client.call('setting.set', { key: 'share_with', device: 'n-d-share-air', value: [mina], request_id: 'sh-5' });
   const withs = (await client.call('settings.list', { device: 'n-d-share-air' })).settings.find((i) => i.key === 'share_with')!;

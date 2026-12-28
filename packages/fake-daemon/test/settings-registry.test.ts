@@ -29,7 +29,7 @@ test('settings.list answers each scope as the live daemon does: its rows, the cl
     [
       ['update_channel', null, null],
       ['cpu_limit_pct', null, null],
-      ['share', 'team', 'team'],
+      ['share', 'off', 'off'],
       ['share_with', [], []],
     ],
   );
