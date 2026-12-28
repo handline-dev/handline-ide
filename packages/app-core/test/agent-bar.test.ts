@@ -25,7 +25,7 @@ test('nothing stops or holds a working agent', () => {
   assert.equal(kind(view({})), null);
 });
 
-test('a failed start is a stop with Try again and the daemon words', () => {
+test('a failed start is a stop with Restart and the daemon words', () => {
   const b = agentBarOf(view({ state: 'stalled', needs_you: need('start_failed', { text: "Couldn't start: exited with code 1." }) }), ctx);
   assert.deepEqual([b?.tone, b?.subject, b?.reason, b?.actions], ['stop', "lead didn't start", 'exited with code 1', ['retry']]);
 });

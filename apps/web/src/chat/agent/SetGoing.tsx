@@ -66,7 +66,7 @@ export function SetGoingButton({
   if (go === 'retry')
     return (
       <Button {...look(<RotateCw size={14} />)} busy={unstalling} disabled={lost} onClick={() => call(unstall)}>
-        Try again
+        Restart
       </Button>
     );
   if (go === 'wake')
