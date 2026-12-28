@@ -5,6 +5,9 @@ import (
 	"math"
 	"strings"
 	"testing"
+
+	"github.com/handline/handline/go/kit/store"
+	"github.com/handline/handline/go/kit/storetest"
 )
 
 // Lines in the shape Claude Code writes its session transcript.
@@ -182,5 +185,34 @@ func TestASubagentStepNamesItsCallFromBeforeThePage(t *testing.T) {
 	page, _ := r.tools("bob", ToolWindow{Limit: 1})
 	if len(page) != 1 || page[0].Name != "Grep" || page[0].Parent != all[0].ID {
 		t.Fatalf("%+v %+v", page, all)
+	}
+}
+
+func TestTheSequenceAndCursorGoOnWhenTheAgentSwitchesToAnotherPersonsAccount(t *testing.T) {
+	r := newRows(t)
+	if err := store.AttachPerson(r.DB, "p2", store.PersonStorePath(t.TempDir(), "p2")); err != nil {
+		t.Fatal(err)
+	}
+	storetest.ExecAll(t, r.DB,
+		storetest.Q("INSERT INTO accounts(name, owner, created_at) VALUES('one', 'p1', 0), ('two', 'p2', 0)"),
+		storetest.Q("INSERT INTO agent_state(agent, state, updated, account) VALUES('a1', 'IDLE', 1, 'one')"))
+	rows := []Row{{"tool_use", map[string]any{"tool_use": map[string]any{"id": "x", "tool": "Bash"}}}, {"thinking", map[string]any{"text": "t"}}}
+	if ok, err := WriteFrom(r.DB, "a1", "h", 1, 10, rows); err != nil || !ok {
+		t.Fatal(ok, err)
+	}
+	storetest.Exec(t, r.DB, "UPDATE agent_state SET account = 'two' WHERE agent = 'a1'")
+	if ok, err := WriteFrom(r.DB, "a1", "h", 1, 11, rows); err != nil || ok {
+		t.Fatalf("a record of the same holder already taken is not written again: %v %v", ok, err)
+	}
+	if ok, err := WriteFrom(r.DB, "a1", "h", 2, 11, rows); err != nil || !ok {
+		t.Fatal(ok, err)
+	}
+	var seqs string
+	if err := r.DB.QueryRow("SELECT group_concat(seq) FROM (SELECT seq FROM transcript_events WHERE agent = 'a1' ORDER BY seq)").Scan(&seqs); err != nil || seqs != "1,2,3,4" {
+		t.Fatalf("one sequence across the two stores: %q %v", seqs, err)
+	}
+	var cursors int
+	if err := r.DB.QueryRow("SELECT COUNT(*) FROM transcript_cursors WHERE agent = 'a1'").Scan(&cursors); err != nil || cursors != 1 {
+		t.Fatalf("one cursor: %d %v", cursors, err)
 	}
 }

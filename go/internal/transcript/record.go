@@ -1,15 +1,13 @@
 package transcript
 
 import (
-	"context"
 	"database/sql"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"strings"
 	"time"
 
-	"github.com/handline/handline/go/kit/sqltext"
+	"github.com/handline/handline/go/data/transcriptrows"
 	"github.com/handline/handline/go/kit/store"
 )
 
@@ -210,19 +208,20 @@ func write(q *sql.DB, agent, holder string, recordSeq, at int64, rows []Row) (wr
 		return false, err
 	}
 	if holder != "" {
-		var previous string
-		var previousSeq int64
-		err = tx.QueryRowContext(context.Background(), string(sqltext.ReplaceAll("SELECT holder, seq FROM @store.transcript_cursors WHERE agent = ?", "@store", schema)), agent).Scan(&previous, &previousSeq)
-		if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		previous, previousSeq, found, err := transcriptrows.TranscriptCursor(tx, agent) // it may sit in the store of the account's owner before
+		if err != nil {
 			return false, err
 		}
-		if err == nil && previous == holder && recordSeq <= previousSeq {
+		if found && previous == holder && recordSeq <= previousSeq {
 			return false, tx.Rollback()
 		}
-		err = nil
 	}
-	var seq int64 // the prune keeps the newest rows, so the largest seq is always there
-	if err = tx.QueryRowContext(context.Background(), string(sqltext.ReplaceAll("SELECT COALESCE(MAX(seq), 0) FROM @store.transcript_events WHERE agent = ?", "@store", schema)), agent).Scan(&seq); err != nil {
+	stores, err := store.PersonSchemas(tx)
+	if err != nil {
+		return false, err
+	}
+	seq, err := transcriptrows.TranscriptTop(tx, stores, agent) // the prune keeps the newest rows, so the largest seq is always there
+	if err != nil {
 		return false, err
 	}
 	id, err := store.NextID(tx, "transcript_events")
@@ -239,8 +238,7 @@ func write(q *sql.DB, agent, holder string, recordSeq, at int64, rows []Row) (wr
 		if err != nil {
 			return false, err
 		}
-		if _, err = tx.ExecContext(context.Background(), string(sqltext.ReplaceAll("INSERT INTO @store.transcript_events(id, agent, seq, at, kind, item, body) VALUES(?,?,?,?,?,?,?)", "@store", schema)),
-			id, agent, seq, at, r.Kind, item, string(body)); err != nil {
+		if err = transcriptrows.InsertTranscript(tx, schema, id, agent, seq, at, r.Kind, item, string(body)); err != nil {
 			return false, err
 		}
 		id++
@@ -248,13 +246,13 @@ func write(q *sql.DB, agent, holder string, recordSeq, at int64, rows []Row) (wr
 			return false, err
 		}
 		if seq%500 == 0 {
-			if _, err = tx.ExecContext(context.Background(), string(sqltext.ReplaceAll("DELETE FROM @store.transcript_events WHERE agent = ? AND seq <= ?", "@store", schema)), agent, seq-Keep); err != nil {
+			if err = transcriptrows.PruneTranscript(tx, stores, agent, seq-Keep); err != nil {
 				return false, err
 			}
 		}
 	}
 	if holder != "" {
-		if _, err = tx.ExecContext(context.Background(), string(sqltext.ReplaceAll("INSERT INTO @store.transcript_cursors(agent, holder, seq) VALUES(?,?,?) ON CONFLICT(agent) DO UPDATE SET holder=excluded.holder, seq=excluded.seq", "@store", schema)), agent, holder, recordSeq); err != nil {
+		if err = transcriptrows.SaveTranscriptCursor(tx, stores, schema, agent, holder, recordSeq); err != nil {
 			return false, err
 		}
 	}
