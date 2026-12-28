@@ -1,4 +1,4 @@
-import { execFileSync, spawn } from 'node:child_process';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import { randomUUID } from 'node:crypto';
@@ -45,10 +45,11 @@ const type = (who, agent, line) => until(`${who.name} types at ${agent}`, 90_000
 });
 
 // boardRead is one value of the main computer's board, read from its file: the Mini's own window is a runner's and is not paired.
-function boardRead(context, query) {
-  const instance = JSON.parse(fs.readFileSync(path.join(process.env.HANDLINE_HOME ?? path.join(os.homedir(), '.handline'), 'app-instances', `${path.basename(context.root)}--Mini.json`), 'utf8'));
-  return execFileSync('sqlite3', ['-readonly', path.join(instance.home, 'db.sqlite'), query], { encoding: 'utf8' }).trim();
-}
+const homeOf = (context, device) => JSON.parse(fs.readFileSync(path.join(process.env.HANDLINE_HOME ?? path.join(os.homedir(), '.handline'), 'app-instances', `${path.basename(context.root)}--${device}.json`), 'utf8')).home;
+const sqlite = (file, query) => execFileSync('sqlite3', ['-readonly', file, query], { encoding: 'utf8' }).trim();
+const boardRead = (context, query) => sqlite(path.join(homeOf(context, 'Mini'), 'db.sqlite'), query);
+// storeRead is one value of a person's store on the Mini, read from its file (the person's folder is p1 for Ana and p2 for Ben).
+const storeRead = (context, person, query) => sqlite(path.join(homeOf(context, 'Mini'), 'people', person, 'store.sqlite'), query);
 
 async function scenario(context, servers) {
   const { step, expect } = context;
@@ -86,6 +87,32 @@ async function scenario(context, servers) {
     if (await hides(member, tasks[1], 'p1') !== '1') throw new Leak('Ana’s folder is not in the list Ben’s session was launched with');
     if (await hides(owner, tasks[0], 'p2') !== '1') throw new Leak('Ben’s folder is not in the list Ana’s session was launched with');
     if (await hides(member, tasks[1], 'p2') !== '0') throw new Error('Ben’s own folder is in the list of his session');
+  });
+
+  // A person's chat with an agent and their accounts' usage are kept in their own store on the Mini: the board's file holds none of it, and
+  // the other person's app and reads show none either.
+  await step('Ana’s and Ben’s chats and usage are in their own stores, not on the board and not on the other’s side.', async () => {
+    const said = { 'bench-ana': 'ana-private-line', 'bench-ben': 'ben-private-line' };
+    await owner.rpc('chat.send', { agent: 'bench-ana', body: said['bench-ana'], request_id: randomUUID() });
+    await member.rpc('chat.send', { agent: 'bench-ben', body: said['bench-ben'], request_id: randomUUID() });
+    const kept = (person, line) => storeRead(context, person, `SELECT COUNT(*) FROM requests WHERE body = '${line}'`);
+    await until('both chats reach their stores', 60_000, () => kept('p1', said['bench-ana']) === '1' && kept('p2', said['bench-ben']) === '1');
+    if (kept('p1', said['bench-ben']) !== '0') throw new Leak('Ben’s chat is in Ana’s store');
+    if (kept('p2', said['bench-ana']) !== '0') throw new Leak('Ana’s chat is in Ben’s store');
+    if (boardRead(context, "SELECT COUNT(*) FROM board_requests WHERE body LIKE '%-private-line'") !== '0') throw new Leak('a chat line is on the board');
+    if (boardRead(context, "SELECT COUNT(*) FROM main.sqlite_master WHERE name IN ('usage_samples', 'token_calls', 'transcript_events', 'prompt_blocks', 'session_starts')") !== '0') {
+      throw new Leak('the board still holds a table of usage or of a session’s records');
+    }
+    await until('Ana’s usage is in her store', 120_000, () => Number(storeRead(context, 'p1', "SELECT COUNT(*) FROM usage_samples WHERE account = 'ana-fake'")) > 0);
+    if (storeRead(context, 'p2', "SELECT COUNT(*) FROM usage_samples WHERE account = 'ana-fake'") !== '0') throw new Leak('Ana’s usage is in Ben’s store');
+    if (!JSON.stringify(await owner.rpc('chat.page', { agent: 'bench-ana', limit: 100 })).includes(said['bench-ana'])) throw new Error('Ana cannot read her own chat');
+    const benSees = async (agent, line) => { // a refusal or an empty page both show nothing
+      try { return JSON.stringify(await member.rpc('chat.page', { agent, limit: 100 })).includes(line); } catch { return false; }
+    };
+    if (await benSees('bench-ana', said['bench-ana'])) throw new Leak('Ben can read Ana’s chat');
+    if (!await benSees('bench-ben', said['bench-ben'])) throw new Error('Ben cannot read his own chat');
+    const onBensLaptop = spawnSync('grep', ['-rl', '--', said['bench-ana'], homeOf(context, 'BenLaptop')], { encoding: 'utf8' }); // status 1: no file holds it
+    if (onBensLaptop.status !== 1) throw new Leak(`Ana’s chat is on Ben’s laptop: ${onBensLaptop.stdout.trim() || onBensLaptop.stderr.trim()}`);
   });
 
   await step('A task Ana assigns to This device runs on her MacBook.', async () => {
