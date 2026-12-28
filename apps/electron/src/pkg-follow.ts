@@ -4,6 +4,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import type { UpdateLooked } from '@handline/app-core/shared';
+import type { State } from '#src/pkg-install.ts';
 import { isNewer, type VersionInstall } from '#src/pkg-update.ts';
 import type { UpdateFlow } from '#src/update-flow.ts';
 
@@ -43,7 +44,10 @@ export class Follow {
   private o: {
     current: string;
     flow: UpdateFlow;
+    /** Installs exactly one release; what comes of it is the install's own, shown by the view (pkg-install.ts). */
     install: (version: string) => Promise<VersionInstall>;
+    /** What is being installed, and putting a failure aside. */
+    installing: { state: () => State; drop: () => void };
     windowOpen: () => boolean;
     /** A version's release page, '' when this build has no repo. */
     page: (version: string) => string;
@@ -51,10 +55,8 @@ export class Follow {
     kept?: { read: () => string; write: (version: string) => void };
   };
   private ask: MasterAsk | null = null;
-  /** The master's release being installed, until the app restarts on it or the install fails. */
-  private installing = '';
-  /** A release whose install failed: tried again by the failure's timer, not at each beat. */
-  private failed = '';
+  /** The release whose install the restart's note is kept for. */
+  private keptFor = '';
   constructor(o: Follow['o']) {
     this.o = o;
     if (o.kept?.read() === o.current) {
@@ -62,16 +64,6 @@ export class Follow {
       o.flow.updated(o.current);
       setTimeout(() => o.flow.updated(''), SAID_MS).unref?.();
     }
-    o.flow.onChange(() => {
-      if (o.flow.view.phase !== 'failed') {
-        const { phase, version } = o.flow.view;
-        if (phase === 'preparing' && version === this.failed) this.installing = version; // the updater's timer or Try again
-        this.failed = ''; // put aside: a beat may install it again
-      } else if (this.installing) {
-        this.failed = this.installing; // failed after it began: the updater's timer tries it again
-        this.installing = '';
-      }
-    });
   }
 
   /** Whether this app follows a master now: its own channel offers nothing then. */
@@ -84,12 +76,17 @@ export class Follow {
     const was = this.ask;
     this.ask = ask;
     const { flow, current } = this.o;
-    if (this.failed && this.failed !== ask?.version) this.dropFailure(); // its retry would install a release nobody asks for now
+    const state = this.o.installing.state();
+    // A failure whose retry would install a release nobody asks for now, or the first ask finding its own channel's failure: put aside.
+    if (state.at === 'failed' && state.want.from === 'master' && state.version !== ask?.version) this.o.installing.drop();
+    const channelsOwn = (state.at === 'failed' || state.at === 'asking') && state.want.from === 'channel';
+    if (channelsOwn && !!ask && !was) this.o.installing.drop();
+    const keepsIt = (state.at === 'installing' || state.at === 'asking' || state.at === 'failed') && state.version === this.keptFor; // a failure's retry restarts on it
+    if (this.keptFor && !keepsIt) this.keep('');
     if (!ask) {
       if (was && this.offering()) flow.idle(); // its own channel offers again
       return;
     }
-    if (!was && flow.view.phase === 'failed' && !this.installing) flow.idle(); // its own channel's failure is not this one's
     const behind = above(ask.version, current); // never back: a master behind this app goes up to it
     const now = ask.install === 'now' || ask.install === 'due' || (ask.install === 'idle' && !this.o.windowOpen());
     if (behind && now) {
@@ -117,36 +114,17 @@ export class Follow {
   /** 'installing' while an install runs, this one or one begun before; 'failed' while this version's failure waits for its retry. */
   private installMaster(version: string): UpdateLooked {
     // One at a time: a version asked for while another installs goes in at a beat after that one failed, or the restart on it.
-    const { phase } = this.o.flow.view;
-    const busy = !!this.installing || phase === 'preparing'; // its own channel's, begun before the master asked
-    if (this.failed === version) return 'failed';
-    if (busy) return 'installing';
-    this.installing = version;
-    this.o.kept?.write(version);
-    void this.o.install(version).then((r) => {
-      if (r === 'installing') return;
-      this.installing = '';
-      this.failed = version;
-      this.o.kept?.write('');
-      const again = () => {
-        this.failed = '';
-        if (this.ask?.version === version) this.installMaster(version);
-        else this.o.flow.idle();
-      };
-      this.o.flow.failed({
-        reason: r === 'none' ? `it runs ${version} already` : r.error,
-        retry: again,
-        again,
-        version,
-        page: this.o.page(version),
-      });
-    });
+    const state = this.o.installing.state();
+    if (state.at === 'failed' && state.want.from === 'master' && state.version === version) return 'failed';
+    if (state.at === 'installing' || state.at === 'asking' || this.o.flow.view.phase === 'preparing') return 'installing';
+    this.keep(version);
+    void this.o.install(version);
     return 'installing';
   }
 
-  private dropFailure(): void {
-    this.failed = '';
-    if (this.o.flow.view.phase === 'failed') this.o.flow.idle(); // stops its timer
+  private keep(version: string): void {
+    this.keptFor = version;
+    this.o.kept?.write(version);
   }
 
   private offering(): boolean {

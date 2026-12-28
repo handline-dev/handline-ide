@@ -57,8 +57,6 @@ export function serveAppState(
     known: () => string;
     onKnown: (f: () => void) => void;
     install: (version: string) => Promise<VersionInstall>;
-    /** Installs the offered release when it is version, bypassing the cluster press its button makes; false when it is not. */
-    installOffered: (version: string) => boolean;
     windowOpen: () => boolean;
   },
 ): DaemonClient {
@@ -94,7 +92,7 @@ export function serveAppState(
       throw new Error(r === 'none' ? `it runs ${version} already` : r.error);
     }
     if (a.flow.view.phase !== 'ready' && a.flow.view.phase !== 'later') throw new Error(`the update is ${a.flow.view.phase} now`);
-    after(() => a.installOffered(version));
+    after(() => a.flow.act('restart')); // the offer's own button, whoever made the offer
     return {};
   });
   return client;

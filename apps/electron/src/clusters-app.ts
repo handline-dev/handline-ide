@@ -237,6 +237,7 @@ function serveAppUpdate(clusters: Clusters, a: AppAround): Follow {
     current: a.version,
     flow: a.flow,
     install: a.install,
+    installing: a.installing,
     windowOpen: a.windowOpen,
     page: (version) => (repo ? versionPage(repo, version) : ''),
     kept: keptFile(keptPath()),
@@ -260,6 +261,7 @@ interface AppAround {
   windowOpen: () => boolean;
   /** Installs exactly one release (pkg-update.ts installVersion). */
   install: (version: string) => Promise<VersionInstall>;
+  installing: Pick<Follow['o']['installing'], 'state' | 'drop'>;
 }
 
 /** How often each engine's home is looked at for its master no longer knowing this Mac's device. */

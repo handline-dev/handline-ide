@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
+import { Install } from '#src/pkg-install.ts';
 import { Follow, masterAsk, type MasterAsk } from '#src/pkg-follow.ts';
 import { SelfUpdater, type PkgPorts, type VersionInstall } from '#src/pkg-update.ts';
 import { RETRY_MS, UpdateFlow } from '#src/update-flow.ts';
@@ -74,6 +75,12 @@ test("a version asked by its number is installed from its own release, not the c
   assert.equal(await updater().u.installVersion('0.40.0'), 'none');
 });
 
+/** The install a real updater owns, as a Follow takes it. */
+const wired = (u: SelfUpdater) => ({
+  install: (v: string) => u.installVersion(v),
+  installing: { state: () => u.install.state, drop: () => u.install.drop() },
+});
+
 /** A Follow on an app at 0.40.0 whose master asks as `take` says; installs recorded. */
 function follower({
   windowOpen = true,
@@ -82,18 +89,32 @@ function follower({
 }: { windowOpen?: boolean; answer?: VersionInstall; kept?: { v: string } } = {}) {
   const flow = new UpdateFlow();
   const installs: string[] = [];
+  const install: Install = new Install(
+    flow,
+    () => undefined,
+    () => undefined,
+  );
+  /** The install begun last fails, as the updater's own would after it began. */
+  const fail = (reason: string) => {
+    const { turn } = install as unknown as { turn: number };
+    const state = install.state;
+    if (state.at !== 'none') install.fail(turn, { reason, version: state.version, page: `page of ${state.version}` });
+  };
   const f = new Follow({
     current: '0.40.0',
     flow,
     install: async (v) => {
       installs.push(v);
+      install.begin({ from: 'master', version: v }, v);
+      if (typeof answer === 'object') fail(answer.error);
       return answer;
     },
+    installing: { state: () => install.state, drop: () => install.drop() },
     windowOpen: () => windowOpen,
     page: (v) => `page of ${v}`,
     kept: { read: () => kept.v, write: (v) => void (kept.v = v) },
   });
-  return { f, flow, installs, kept };
+  return { f, flow, installs, kept, install, fail };
 }
 const ask = (version: string, install: MasterAsk['install'] = ''): MasterAsk => ({ version, install });
 
@@ -115,7 +136,7 @@ test("a lent Mac's app offers the master's release, never its channel's newest, 
   away.f.take(ask('0.46.0', 'idle'));
   away.f.take(ask('0.47.0', 'idle')); // the master moved on
   assert.deepEqual(away.installs, ['0.46.0'], 'one at a time');
-  away.flow.failed({ reason: 'the download does not match its checksum', retry: () => undefined });
+  away.fail('the download does not match its checksum');
   away.f.take(ask('0.47.0', 'idle'));
   assert.deepEqual(away.installs, ['0.46.0', '0.47.0']);
   const same = follower();
@@ -165,7 +186,7 @@ test("an Update here wired to the real updater installs the master's release", a
   const f = new Follow({
     current: '0.40.0',
     flow,
-    install: (v) => u.installVersion(v),
+    ...wired(u),
     windowOpen: () => true,
     page: (v) => `page of ${v}`,
   });
@@ -191,16 +212,16 @@ test('a failed install is not asked at each beat', async () => {
   const later = follower({ windowOpen: false }); // the install began, then failed in the background
   later.f.take(ask('0.45.0', 'now'));
   await tick();
-  later.flow.failed({ reason: 'the download does not match its checksum', retry: () => undefined });
+  later.fail('the download does not match its checksum');
   later.f.take(ask('0.45.0', 'now'));
   later.f.take(ask('0.45.0', 'idle'));
   await tick();
   assert.deepEqual(later.installs, ['0.45.0'], "left to the failure's timer");
-  later.flow.idle(); // put aside (a press here): a beat may install it again
+  later.install.drop(); // put aside (a press here): a beat may install it again
   later.f.take(ask('0.45.0', 'now'));
   await tick();
   assert.deepEqual(later.installs, ['0.45.0', '0.45.0']);
-  later.flow.failed({ reason: 'the download does not match its checksum', retry: () => undefined });
+  later.fail('the download does not match its checksum');
   later.f.take(ask('0.46.0', 'idle')); // the master moved on
   await tick();
   assert.deepEqual(later.installs, ['0.45.0', '0.45.0', '0.46.0']);
@@ -215,19 +236,13 @@ test('a lent Mac ahead of its master never goes back to its release', () => {
   assert.equal(flow.view.phase, 'idle');
 });
 
-test("the master's own Update installs alone; app.update installs only the offered version", async () => {
+test("the master's own Update installs alone, by the offer's own button", async () => {
   const offered = updater();
   await offered.u.check();
   assert.equal(offered.flow.view.phase, 'ready');
-  assert.equal(offered.u.installOffered('0.49.0'), false, 'only the offered version');
-  assert.equal(offered.u.installOffered('0.50.0'), true);
+  offered.flow.act('restart'); // app.update of the offered version presses the offer's own button, whoever made the offer
   await tick();
   assert.ok(offered.calls.includes('swap /stage/Handline.app'));
-  const alone = updater();
-  await alone.u.check();
-  alone.flow.act('restart');
-  await tick();
-  assert.ok(alone.calls.includes('swap /stage/Handline.app'));
 });
 
 test("an install of the master's release says updated after the restart, once", async () => {
@@ -240,6 +255,7 @@ test("an install of the master's release says updated after the restart, once", 
     current: '0.48.0',
     flow: restarted,
     install: async () => 'none',
+    installing: { state: () => ({ at: 'none' }), drop: () => undefined },
     windowOpen: () => true,
     page: (v) => `page of ${v}`,
     kept: { read: () => kept.v, write: (v) => void (kept.v = v) },
@@ -267,7 +283,7 @@ test("the master's release that went offline mid-install is tried again until it
   const f = new Follow({
     current: '0.40.0',
     flow,
-    install: (v) => u.installVersion(v),
+    ...wired(u),
     windowOpen: () => true,
     page: (v) => `page of ${v}`,
   });
@@ -297,14 +313,13 @@ test("the master's release that went offline mid-install is tried again until it
 });
 
 test('a retry that installs is the install under way: another version waits for it, and follows when it fails', async () => {
-  const { f, flow, installs } = follower();
+  const { f, flow, installs, fail } = follower();
   f.take(ask('0.45.0', 'now'));
-  const retry = () => flow.preparing('Downloading', 0, { version: '0.45.0' });
-  flow.failed({ reason: 'no', retry });
+  fail('no');
   flow.act('retry');
   f.take(ask('0.46.0', 'now'));
   assert.deepEqual([flow.view.phase, flow.view.version, installs], ['preparing', '0.45.0', ['0.45.0']]);
-  flow.failed({ reason: 'no', retry });
+  fail('no');
   f.take(ask('0.46.0', 'now'));
   assert.deepEqual(installs, ['0.45.0', '0.46.0']);
 });
@@ -316,16 +331,15 @@ test('a retry still reading when its failure was put aside neither installs nor 
   ports.swapAndRestart = async () => {
     throw new Error('no');
   };
-  await u.installVersion('0.44.0');
-  await tick();
-  assert.equal(flow.view.phase, 'failed');
-  for (offline of [true, false]) {
-    flow.failed({ reason: 'no', retry: () => undefined, version: '0.44.0' });
-    const retry = u as unknown as { installAgain: (version: string) => Promise<void> };
+  for (const retryOffline of [true, false]) {
+    offline = false;
+    await u.installVersion('0.44.0');
+    await tick();
+    assert.equal(flow.view.phase, 'failed');
+    offline = retryOffline;
     const before = calls.length;
-    const read = retry.installAgain('0.44.0');
-    flow.idle(); // the master moved on
-    await read;
+    flow.act('retry');
+    u.install.drop(); // the master moved on
     await tick();
     assert.deepEqual([calls.length - before, flow.view.phase], [1, 'idle'], 'only the release was read');
   }
@@ -358,7 +372,7 @@ test("the channel's own install under way when the first ask comes is left to en
     const f = new Follow({
       current: '0.40.0',
       flow,
-      install: (v) => u.installVersion(v),
+      ...wired(u),
       windowOpen: () => true,
       page: (v) => `page of ${v}`,
     });
@@ -392,4 +406,20 @@ test("a channel failure's timer puts it aside once this Mac follows a master", a
   following = true;
   timers.at(-1)!();
   assert.equal(flow.view.phase, 'idle');
+});
+
+test("Try again after the master's release could not be read leaves the failure at once, and shows a failure again only if it fails again", async () => {
+  let offline = true;
+  const { u, flow } = updater({ offline: () => offline });
+  assert.deepEqual(await u.installVersion('0.44.0'), { error: 'ENOTFOUND' });
+  assert.deepEqual([flow.view.phase, flow.view.version], ['failed', '0.44.0']);
+  flow.act('retry');
+  assert.equal(flow.view.phase, 'preparing', 'not left on the failure while it is asked again');
+  await tick();
+  assert.equal(flow.view.phase, 'failed');
+  offline = false;
+  flow.act('retry');
+  await tick();
+  assert.equal(u.install.state.at, 'installing');
+  assert.notEqual(flow.view.phase, 'failed');
 });

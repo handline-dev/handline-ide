@@ -49,6 +49,7 @@ function heldReads(o: { auto?: boolean; ahead?: boolean } = {}) {
       calls.push(`install ${v}`);
       return u.installVersion(v);
     },
+    installing: { state: () => u.install.state, drop: () => u.install.drop() },
     windowOpen: () => true,
     page: (v) => `page of ${v}`,
   });

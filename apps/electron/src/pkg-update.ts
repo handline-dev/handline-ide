@@ -2,6 +2,7 @@
 // a newer build (update-flow.ts), then downloads, checks, prepares and swaps the app (swap.ts). Kept behind PkgUpdater so
 // electron-updater can replace it once there is a Developer ID (Squirrel.Mac refuses an ad-hoc signed update).
 import type { UpdateLooked } from '@handline/app-core/shared';
+import { Install } from '#src/pkg-install.ts';
 import { Ahead, type Prepared, type Say, type Taken } from '#src/pkg-ahead.ts';
 import type { UpdateFlow } from '#src/update-flow.ts';
 
@@ -107,10 +108,8 @@ export interface PkgPorts {
  * offered or not: the press only swaps and starts. */
 export class SelfUpdater implements PkgUpdater {
   private busy = false;
-  /** The button was pressed and the update has not failed: a second press must not start another, whose swap would remove the only copy of the old app. */
-  private going = false;
-  /** The version being installed. */
-  private goingTo = '';
+  /** What is being installed and why: a second press must not start another install, whose swap would remove the only copy of the old app. */
+  readonly install: Install;
   private ports: PkgPorts;
   private flow: UpdateFlow;
   /** The channel the person is on, asked at each check: it can change between two. */
@@ -122,8 +121,6 @@ export class SelfUpdater implements PkgUpdater {
   /** While this app follows a master (pkg-follow.ts), its own channel offers nothing. The first ask can come during any wait, and what the view
    * shows by then is the master's: a channel read asks again after its last wait and then does nothing. */
   private following: () => boolean;
-  /** The release offered last, which app.update installs when it asks for its version. */
-  private offered: Latest | null = null;
   /** The newer version the channel had at the last check, offered or not ('' for none), and who is told when it changes. */
   known = '';
   private knownSubs: (() => void)[] = [];
@@ -159,14 +156,20 @@ export class SelfUpdater implements PkgUpdater {
     this.findVersion = findVersion;
     this.following = following;
     this.auto = auto;
+    this.install = new Install(
+      flow,
+      (want, version, turn) => void (want.from === 'channel' ? this.goChannel(turn) : this.goVersion(turn, version)),
+      () => this.checkAgain(),
+    );
     this.ahead = new Ahead({
-      on: () => aheadOn() && !this.going && !ports.misplaced(),
+      on: () => aheadOn() && !this.going() && !ports.misplaced(),
       base: () => this.where().channel,
       prepare: (latest, say, live) => this.prepare(latest, say, live),
       downloaded: (version) => flow.downloaded(version),
       discard: (p) => ports.discard(p.zip),
     });
   }
+  private going = () => this.install.busy();
   private base = () => (this.at?.base ?? '').replace(/\/+$/, '');
 
   /** Finds the channel's newest release. */
@@ -200,20 +203,13 @@ export class SelfUpdater implements PkgUpdater {
   /** Installs exactly `version` at once, read from its own release, whichever channel it was built for: what the master asks of
    * this Mac, or of the master's own app its Update. */
   async installVersion(version: string): Promise<VersionInstall> {
-    if (this.going) return this.versionWhileInstalling(version);
+    const now = this.install.state;
+    if (now.at === 'installing' || now.at === 'asking')
+      return now.version === version ? 'installing' : { error: `version ${now.version} is already installing` };
     if (version === this.ports.current()) return 'none';
-    try {
-      const latest = await this.readVersion(version);
-      if (this.going) return this.versionWhileInstalling(version);
-      void this.install(latest);
-      return 'installing';
-    } catch (error) {
-      return { error: failureReason(error) };
-    }
-  }
-
-  private versionWhileInstalling(version: string): VersionInstall {
-    return this.goingTo === version ? 'installing' : { error: `version ${this.goingTo} is already installing` };
+    const turn = this.install.begin({ from: 'master', version }, version);
+    if (turn === null) return 'installing';
+    return this.goVersion(turn, version);
   }
 
   /** Reads exactly the version requested by this Mac or its master. */
@@ -228,14 +224,14 @@ export class SelfUpdater implements PkgUpdater {
 
   /** Settings turned downloading ahead off. */
   aheadOff(): void {
-    if (!this.going) this.ahead.cancel();
+    if (!this.going()) this.ahead.cancel();
   }
 
   /** A person pressed Update with none offered: the release is read now and a newer build installed at once, skipped or not, with no
    * idle question (they are there); says what came of it. A release file that names no build is a failed look, not none. */
   async lookNow(): Promise<UpdateLooked> {
     if (this.following()) return 'none';
-    if (this.going || this.flow.view.phase === 'preparing') return 'installing';
+    if (this.going() || this.flow.view.phase === 'preparing') return 'installing';
     try {
       const at = await this.locate();
       if (!at) return 'none';
@@ -243,7 +239,7 @@ export class SelfUpdater implements PkgUpdater {
       if (this.following()) return 'none';
       if (!latest) return 'failed';
       if (!this.isNext(latest)) return 'none';
-      void this.install(latest);
+      void this.start(latest);
       return 'installing';
     } catch {
       return this.following() ? 'none' : 'failed';
@@ -253,10 +249,10 @@ export class SelfUpdater implements PkgUpdater {
   async check(): Promise<void> {
     if (this.following()) return this.know('');
     this.flow.remind();
-    if (!this.going) this.ahead.dropStale();
+    if (!this.going()) this.ahead.dropStale();
     const phase = this.flow.view.phase;
     // Later, installing, or offered already (a newer release than the one offered is offered instead).
-    if (this.busy || this.going || (phase !== 'idle' && phase !== 'failed' && phase !== 'ready')) return;
+    if (this.busy || this.going() || (phase !== 'idle' && phase !== 'failed' && phase !== 'ready')) return;
     this.busy = true;
     try {
       const latest = await this.read();
@@ -266,7 +262,7 @@ export class SelfUpdater implements PkgUpdater {
       this.know(latest?.version ?? '');
       if (!latest) return;
       // Right after a move the person already pressed Update: it goes in at once.
-      if (auto) return await this.install(latest);
+      if (auto) return await this.start(latest);
       this.ahead.start(latest);
       if (latest.version === this.flow.readyVersion) return;
       const idle = await this.ports.idle();
@@ -295,62 +291,67 @@ export class SelfUpdater implements PkgUpdater {
   }
 
   private offer(latest: Latest): void {
-    if (this.going) return; // pressed while the check read: the install's own view stands
-    this.offered = latest;
-    const restart = () => void this.install(latest);
-    this.flow.ready({ restart, version: latest.version, page: releasePage(this.base()) });
-  }
-
-  /** app.update of the offered version: installs it here, as the master's daemon asks. */
-  installOffered(version: string): boolean {
-    if (this.offered?.version !== version) return false;
-    void this.install(this.offered);
-    return true;
+    if (this.going()) return; // pressed while the check read: the install's own view stands
+    this.install.offered({ from: 'channel' }, latest.version);
+    this.flow.ready({ restart: () => void this.start(latest), version: latest.version, page: releasePage(this.base()) });
   }
 
   private move(): void {
     if (!this.ports.move()) this.flow.misplaced(() => this.move());
   }
 
-  /** The button: download, check, unpack, swap and start. A failure says why, with Try again, which reads the release again first; the timer only
-   * checks. Outside /Applications nothing can be staged beside the app: the button moves it first, and the moved app updates as it starts. */
-  private async install(offered: Latest): Promise<void> {
-    if (this.ports.misplaced()) return this.move();
-    if (this.going) return;
-    this.going = true;
-    this.goingTo = offered.version;
+  /** The channel's release, installed by the button, a person's look, or the first check after a move. */
+  private start(latest: Latest): Promise<void> {
+    if (this.ports.misplaced()) return Promise.resolve(this.move());
+    const turn = this.install.begin({ from: 'channel' }, latest.version);
+    return turn === null ? Promise.resolve() : this.go(turn, latest);
+  }
+
+  /** The channel's newest, read again, installed in `turn` (Try again of a channel's failure). */
+  private async goChannel(turn: number): Promise<void> {
+    if (this.following()) return this.install.none(turn); // the master's version, not this channel's
+    try {
+      const latest = await this.read();
+      if (!this.install.mine(turn)) return;
+      if (this.following() || !latest) return this.install.none(turn);
+      await this.go(turn, latest);
+    } catch (e) {
+      this.install.fail(turn, { reason: failureReason(e), version: this.install.state.at === 'none' ? '' : this.install.state.version });
+    }
+  }
+
+  /** Exactly `version`, read from its own release and installed in `turn`; says what came of the read. */
+  private async goVersion(turn: number, version: string): Promise<VersionInstall> {
+    try {
+      const latest = await this.readVersion(version);
+      if (!this.install.mine(turn)) return { error: 'the update was put aside' };
+      void this.go(turn, latest);
+      return 'installing';
+    } catch (error) {
+      this.install.fail(turn, { reason: failureReason(error), version });
+      return { error: failureReason(error) };
+    }
+  }
+
+  /** Download, check, unpack, swap and start. A failure says why, with Try again, which reads the release again first. Outside /Applications nothing can
+   * be staged beside the app: `start` moves it first, and the moved app updates as it starts. */
+  private async go(turn: number, offered: Latest): Promise<void> {
+    this.install.running(turn);
     let taken: Taken | undefined;
     try {
       const say: Say = (step, f, now) => {
         taken = now;
-        this.goingTo = now.version;
-        this.flow.preparing(step, f, now);
+        this.install.say(turn, { step, fraction: f }, now);
       };
       const ready = (await this.ahead.take(offered, say)) ?? (await this.prepare(offered, say));
       say('Restarting', 1, ready);
       await this.ports.swapAndRestart(ready.staged);
     } catch (e) {
-      this.going = false;
-      const asked = offered.base ? () => void this.installAgain(offered.version) : null;
-      this.flow.failed({
-        reason: e instanceof Error ? e.message : String(e),
-        retry: asked ?? (() => void this.tryAgain()),
-        log: '',
-        again: asked ?? (() => this.checkAgain()),
-        ...taken,
+      this.install.fail(turn, {
+        reason: failureReason(e),
+        version: taken?.version ?? offered.version,
+        page: taken?.page ?? releasePage(offered.base ?? this.base()),
       });
-    }
-  }
-
-  /** The retry of a version asked for by its number. One that cannot be read fails again, so its timer runs again. Nothing
-   * once the failure was put aside, or another version failed, while it was read. */
-  private async installAgain(version: string): Promise<void> {
-    const stillWanted = () => this.flow.view.phase === 'failed' && this.flow.view.version === version;
-    try {
-      const latest = await this.readVersion(version);
-      if (stillWanted()) await this.install(latest);
-    } catch (error) {
-      if (stillWanted()) this.flow.failed({ reason: failureReason(error), version, retry: () => void this.installAgain(version) });
     }
   }
 
@@ -390,27 +391,8 @@ export class SelfUpdater implements PkgUpdater {
 
   /** A channel failure's timer. Following a master since: put aside, so that the master's version goes in. */
   private checkAgain(): void {
-    if (this.following()) this.flow.idle();
+    if (this.following()) this.install.drop();
     else void this.check();
-  }
-
-  private async tryAgain(): Promise<void> {
-    if (this.going) return;
-    if (this.following()) return this.flow.idle(); // the master's version, not this channel's
-    try {
-      const latest = await this.read();
-      if (this.following()) return;
-      if (!latest) return this.flow.idle();
-      await this.install(latest);
-    } catch (e) {
-      if (this.following()) return;
-      this.flow.failed({
-        reason: e instanceof Error ? e.message : String(e),
-        retry: () => void this.tryAgain(),
-        log: '',
-        again: () => this.checkAgain(),
-      });
-    }
   }
 }
 

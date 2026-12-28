@@ -367,7 +367,7 @@ if (!app.requestSingleInstanceLock({ background })) {
         tellEvery(live(), CHANNELS.clusters, v);
         joinedChanged();
       },
-      app: { version: app.getVersion(), flow, channel, windowOpen, install: release.install },
+      app: { version: app.getVersion(), flow, channel, windowOpen, install: release.install, installing: release.installing },
       own: { client: () => client, daemon: () => own, follow: () => board.follow(windowsOf(live())), relay: ownDoor.relay, socket },
       noteWindow: () => noteWindow(live()),
     });

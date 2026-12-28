@@ -58,7 +58,6 @@ function releaseOf(answer: 'installing' | 'none' | { error: string } = 'installi
   const r = {
     known: '',
     installs: [] as string[],
-    offered: [] as string[],
     window: false,
     find(v: string) {
       r.known = v;
@@ -71,10 +70,6 @@ function releaseOf(answer: 'installing' | 'none' | { error: string } = 'installi
         r.installs.push(v);
         return answer;
       },
-      installOffered: (v: string) => {
-        r.offered.push(v);
-        return true;
-      },
       windowOpen: () => r.window,
     },
   };
@@ -85,7 +80,7 @@ test('the app says its version and the newer one its channel has, offered or not
   let restarts = 0;
   const atAnswer: number[] = [];
   const rel = releaseOf();
-  const d = fakeDaemon(() => atAnswer.push(rel.offered.length));
+  const d = fakeDaemon(() => atAnswer.push(restarts));
   const flow = new UpdateFlow();
   serveAppState(d.client, { version: '0.42.1', flow, channel: pickIn().channel, ...rel.ports });
   await d.client.start();
@@ -107,7 +102,7 @@ test('the app says its version and the newer one its channel has, offered or not
   assert.deepEqual(right.result, {});
   await settle();
   assert.deepEqual(atAnswer, [0, 0], 'each answer arrived before any install');
-  assert.deepEqual(rel.offered, ['0.43.0'], 'the offered one installs after the written answer');
+  assert.equal(restarts, 1, 'the offered one installs after the written answer, by its own button');
   rel.window = true;
   const busy = await d.ask('app.update', { version: '0.44.1', idle: true });
   assert.match(String((busy.error as { message: string }).message), /a window is open/);

@@ -14,6 +14,7 @@ import { quitQuietly } from '#src/ask.ts';
 import { keepWindowLook } from '#src/relaunch-window.ts';
 import { findRelease, findVersion, isChannel, ymlFile, type UpdateChannel } from '#src/update-channel.ts';
 import type { ChannelPick } from '#src/channel-pick.ts';
+import type { State } from '#src/pkg-install.ts';
 import type { Follow } from '#src/pkg-follow.ts';
 
 /** The update channel this build was made for; null for a build that reads no updates. */
@@ -105,7 +106,7 @@ export function startPkgUpdate(o: {
   known: () => string;
   onKnown: (f: () => void) => void;
   install: (version: string) => Promise<VersionInstall>;
-  installOffered: (version: string) => boolean;
+  installing: { state: () => State; drop: () => void };
   following: () => boolean;
 } {
   const pkg = packagedRelease(app.getAppPath());
@@ -120,7 +121,7 @@ export function startPkgUpdate(o: {
       known: () => '',
       onKnown: () => undefined,
       install: async () => ({ error: 'this build reads no updates' }),
-      installOffered: () => false,
+      installing: { state: () => ({ at: 'none' }), drop: () => undefined },
       following: () => false,
     };
   sweepSwap();
@@ -160,7 +161,7 @@ export function startPkgUpdate(o: {
     known: () => updater.known,
     onKnown: (f) => updater.onKnown(f),
     install: (version) => updater.installVersion(version),
-    installOffered: (version) => updater.installOffered(version),
+    installing: { state: () => updater.install.state, drop: () => updater.install.drop() },
     following: () => o.follow.following(),
   };
 }
@@ -204,7 +205,7 @@ export function handleUpdateChannel({
   ipcMain.handle(CHANNELS.setDownloadAhead, (e, arg) => u.setAhead(e, arg));
 }
 
-type ReleaseCalls = Pick<ReturnType<typeof startPkgUpdate>, 'known' | 'onKnown' | 'install' | 'installOffered'>;
+type ReleaseCalls = Pick<ReturnType<typeof startPkgUpdate>, 'known' | 'onKnown' | 'install' | 'installing'>;
 
 /** The release updater's calls before it starts, once the window is up: nothing known until then, and an install waits for it. */
 export function lateRelease(): ReleaseCalls & { start: (pkg: ReleaseCalls) => void } {
@@ -216,7 +217,7 @@ export function lateRelease(): ReleaseCalls & { start: (pkg: ReleaseCalls) => vo
     known: () => pkg?.known() ?? '',
     onKnown: (f) => void subs.push(f),
     install: async (v) => (await ready).install(v), // a master's ask taken before the start waits for it
-    installOffered: (v) => pkg?.installOffered(v) ?? false,
+    installing: { state: () => pkg?.installing.state() ?? { at: 'none' }, drop: () => pkg?.installing.drop() },
     start: (p) => {
       pkg = p;
       p.onKnown(() => subs.forEach((f) => f()));
