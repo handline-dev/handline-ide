@@ -425,7 +425,7 @@ export type SettingsValues = {
   pace_ahead_pts?: "0" | "10" | "20" | "30";
   /** Keep the machine from idle sleep: off; on (held while the daemon runs); working (held while an agent is mid-turn, released when the last one stops). The daemon holds macOS caffeinate -i; closing the lid still sleeps. Applied at the next tick, without a restart. */
   keep_awake?: "off" | "on" | "working";
-  /** When a heavy run of the main machine's goes to a lent machine (each lends by its lend setting): always, whenever one is free; busy, only while the main machine is busy; never. Nothing acts on it yet. */
+  /** When a heavy run of the main machine's goes to a shared machine (each by its share setting): always, whenever one is free; busy, only while the main machine is busy; never. Nothing acts on it yet. */
   sharing?: "always" | "busy" | "never";
   /** Hosts the network listener serves, from connection.addresses, each on the -listen port: a door on each of their addresses, made again within seconds when the setting or the interfaces change (no restart). The web page is served on each. null (the default) serves each host a live pairing code or a paired device names (device.pair opens a door for the host it names), and loopback alone while there is neither; [] serves none. For tests and servers: a person never sets it. A host the machine has no address for now is served when it has one again. A write answers unreachable_devices: the paired devices whose host is no longer served. */
   network_addresses?: string[] | null;
@@ -461,7 +461,7 @@ export type SettingsChanges = {
   pace_ahead_pts?: ("0" | "10" | "20" | "30") | null;
   /** Keep the machine from idle sleep: off; on (held while the daemon runs); working (held while an agent is mid-turn, released when the last one stops). The daemon holds macOS caffeinate -i; closing the lid still sleeps. Applied at the next tick, without a restart. null removes the key (back to the default). */
   keep_awake?: ("off" | "on" | "working") | null;
-  /** When a heavy run of the main machine's goes to a lent machine (each lends by its lend setting): always, whenever one is free; busy, only while the main machine is busy; never. Nothing acts on it yet. null removes the key (back to the default). */
+  /** When a heavy run of the main machine's goes to a shared machine (each by its share setting): always, whenever one is free; busy, only while the main machine is busy; never. Nothing acts on it yet. null removes the key (back to the default). */
   sharing?: ("always" | "busy" | "never") | null;
   /** Hosts the network listener serves, from connection.addresses, each on the -listen port: a door on each of their addresses, made again within seconds when the setting or the interfaces change (no restart). The web page is served on each. null (the default) serves each host a live pairing code or a paired device names (device.pair opens a door for the host it names), and loopback alone while there is neither; [] serves none. For tests and servers: a person never sets it. A host the machine has no address for now is served when it has one again. A write answers unreachable_devices: the paired devices whose host is no longer served. A host this machine cannot be reached on is refused, gate address. A client connected through a host it drops is cut off before the answer; its retry with the same request_id reads it. null removes the key (back to the default). */
   network_addresses?: string[] | null;
@@ -996,7 +996,7 @@ export interface CoreMethods {
 }; result: {} };
   "lease.run": { params: {
   agent: Who;
-  /** The machine: its node id or the name a person gave it, any space as a plain one and case ignored; one no machine of the cluster has is not_found, naming the cluster's machines, and nothing runs. Absent, the sharing policy places the run: under always a qualifying lent Mac when one is free; under busy one only while the main computer is busy (an ask waits for a lease, or its CPU is past 80%); under never, and when none qualifies, here. A lent Mac qualifies when it is online, On, on the main computer's version, plugged in, under 80% CPU with 2 GB free, runs no other such run, and its lend is always, or idle with no keyboard or pointer input for 5 minutes; a desktop goes before a laptop. */
+  /** The machine: its node id or the name a person gave it, any space as a plain one and case ignored; one no machine of the cluster has is not_found, naming the cluster's machines, and nothing runs. Absent, the sharing policy places the run: under always a qualifying lent Mac when one is free; under busy one only while the main computer is busy (an ask waits for a lease, or its CPU is past 80%); under never, and when none qualifies, here. A shared Mac qualifies when it is online, On, on the main computer's version, plugged in, under 80% CPU with 2 GB free, runs no other such run, and its share is not off; a desktop goes before a laptop. */
   on?: string;
   /** The absolute folder the command runs in, inside the session's own worktree: the one the agent's row records or a desk it holds beside it, judged by where the folder really is. Any other folder is answered home, and nothing of it is read. */
   dir: string;
@@ -1373,7 +1373,7 @@ export interface CoreMethods {
   agent?: Who;
   /** A workspace's own values, by its name: its kept rules, its icon, tint and session_mode. */
   workspace?: string;
-  /** A machine's own values, by its name, its device id or its node id; empty is the daemon's own. on, cpu_limit_pct and lend are on its node row; update_channel is its Mac app's, which keeps and reports it (app.state, or a lent Mac's heartbeat), none while no app is open there. */
+  /** A machine's own values, by its name, its device id or its node id; empty is the daemon's own. on, cpu_limit_pct, share and share_with are on its node row; update_channel is its Mac app's, which keeps and reports it (app.state, or a lent Mac's heartbeat), none while no app is open there. */
   device?: string;
   /** An account's own values, by its name: its alias, usage recovery, pause, month cycle and its last day, and plan fee. */
   account?: string;

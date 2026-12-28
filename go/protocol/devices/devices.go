@@ -643,11 +643,13 @@ func (m *Manager) RevokeAllOf(person string) error {
 }
 
 // NodeSet is a change to a machine's node row: On its switch (nil keeps it), CPULimit its CPU limit in percent (nil keeps it, 0 is none),
-// Lend when it takes heavy runs from the main machine (nil keeps it, "" is its person's default).
+// Share whether it takes other people's work (nil keeps it, "" is its person's default) and ShareWith the person keys it shares with
+// under the people share (nil keeps them).
 type NodeSet struct {
-	On       *bool
-	CPULimit *int64
-	Lend     *string
+	On        *bool
+	CPULimit  *int64
+	Share     *string
+	ShareWith *[]string
 }
 
 // SetNode changes a machine's node row, the master's own included, for its own person and their agents only.
@@ -707,8 +709,8 @@ func (m *Manager) SetMachine(node string, a Asker, n NodeSet, actor map[string]a
 	if n.CPULimit != nil {
 		what = append(what, "CPU limit changed")
 	}
-	if n.Lend != nil {
-		what = append(what, "lend changed")
+	if n.Share != nil || n.ShareWith != nil {
+		what = append(what, "sharing changed")
 	}
 	if emit != nil {
 		emit("device.changed", m.Row(d), actor, d.Name+" "+strings.Join(what, ", "))

@@ -8,7 +8,7 @@ import { agentOf, hiredFrom, keeperOf } from '#src/tempview.ts';
 import { identOf } from '#src/names.ts';
 import { effortFor } from '#src/toolmodels.ts';
 import type { FakeRules } from '#src/workspacerules.ts';
-import type { FakeLend } from '#src/lend.ts';
+import type { FakeShare } from '#src/share.ts';
 import { DEFAULTS } from '#src/settings-defaults.ts';
 
 type Item = Methods['settings.list']['result']['settings'][number];
@@ -74,12 +74,13 @@ const seed = (): Item[] => [
   row('keep_awake'),
   row('projects_folder', DEFAULTS.projects_folder),
   row('sharing'),
-  // a machine's own, by its person (lend.ts)
-  row('lend'),
+  // a machine's own, by its person (share.ts)
+  row('share'),
+  row('share_with'),
 ];
 
 type Scope = Item['scopes'][number];
-type Host = { sessions: Map<string, Session>; rules: FakeRules; admin?: { lends: FakeLend } };
+type Host = { sessions: Map<string, Session>; rules: FakeRules; admin?: { shares: FakeShare } };
 /** The cluster's rows, and each agent's and workspace's own values by `<scope>:<target>:<key>`. */
 type Kept = Host & { rows: Item[]; own: Map<string, unknown> };
 const kept = new WeakMap<object, Kept>();
@@ -126,7 +127,7 @@ function inForce(k: Kept, agent: string, { key, value }: { key: string; value: u
 /** A cluster row as it reads at scope and target: its own value there, else the cluster's, which is then its default; at the
  * cluster, the agents (a rule: the workspaces) whose own value differs from it. */
 function at(k: Kept, r: Item, { scope, target }: { scope: Scope; target: string }): Item {
-  if (scope === 'device') return r.key === 'lend' && k.admin ? k.admin.lends.row(r, target) : r;
+  if (scope === 'device') return (r.key === 'share' || r.key === 'share_with') && k.admin ? k.admin.shares.row(r, target) : r;
   if (scope === 'cluster') {
     const below = r.scopes.includes('agent') ? 'agent' : r.scopes.find((x) => x === 'workspace');
     if (!below) return r;

@@ -22,7 +22,7 @@ import { deviceList, type Asker } from '#src/devicemay.ts';
 import { AGENTS, statsOf } from '#src/usage.ts';
 import { FakeWorktrees } from '#src/worktrees.ts';
 import { FakePrefs, type PrefsHost } from '#src/prefs.ts';
-import { FakeLend } from '#src/lend.ts';
+import { FakeShare } from '#src/share.ts';
 import type { FakePairing, RemovalActor } from '#src/pairing.ts';
 import { DEFAULTS, EFFORTS } from '#src/settings-defaults.ts';
 
@@ -145,8 +145,8 @@ export class FakeAdmin {
   cpuLimitOf = (id: string): number | null => this.cpuLimit.get(id) ?? null;
   /** A seeded lent machine's node: its id, its switch and what its row says beyond the defaults, by device id. */
   private lent = new Map<string, { node: string; on: boolean; row: Lent }>();
-  /** Each machine's lend, by node id. */
-  readonly lends = new FakeLend(
+  /** Each machine's share, by node id. */
+  readonly shares = new FakeShare(
     (node) => this.personOfNode(node),
     () => this.now(),
   );

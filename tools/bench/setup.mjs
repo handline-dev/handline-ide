@@ -62,8 +62,8 @@ export async function setup(context, { miniNames = ['Mini'], loggedOut = false }
       joinedNodes.set(name, node);
       await owner.rpc('device.rename', { device: row.device, name, request_id: randomUUID() });
     });
-    await step(`${name} lends to the main computer.`, async () => {
-      await owner.rpc('setting.set', { key: 'lend', device: await mini.node(), value: 'always', request_id: randomUUID() });
+    await step(`${name} shares this Mac with the team.`, async () => {
+      await owner.rpc('setting.set', { key: 'share', device: await mini.node(), value: 'team', request_id: randomUUID() });
     });
   }
   const mini = device('Mini');

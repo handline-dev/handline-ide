@@ -11,11 +11,10 @@ import (
 	"github.com/handline/handline/go/kit/sqltext"
 )
 
-// ready is a lent Mac that qualifies: lent when idle, five minutes untouched, plugged in, a little busy, with memory to spare.
+// ready is a shared Mac that qualifies: shared with the team, plugged in, a little busy, with memory to spare.
 func ready(node string, cpu float64) Lent {
-	idle := int64(LentIdleS)
-	return Lent{Node: node, Name: node, Up: true, On: true, Same: true, Lend: config.LendIdle,
-		Beat: runner.Beat{IdleS: &idle, Load: runner.Load{CPU: &cpu, RAMFree: LentRAMFree}}}
+	return Lent{Node: node, Name: node, Up: true, On: true, Same: true, Share: Share{Mode: config.ShareTeam},
+		Beat: runner.Beat{Load: runner.Load{CPU: &cpu, RAMFree: LentRAMFree}}}
 }
 
 // Always sends a heavy run to a lent Mac whenever one qualifies, When busy only while the main computer is busy, Never not at all;
@@ -57,14 +56,14 @@ func TestPlacePutsALaptopLast(t *testing.T) {
 
 // Each rule a lent Mac must meet, at its edge.
 func TestLentQualifies(t *testing.T) {
-	idle := func(s int64) *int64 { return &s }
 	for _, c := range []struct {
 		name, want string
 		change     func(*Lent)
 	}{
 		{"as made", "", func(*Lent) {}},
-		{"lent always, in use", "", func(l *Lent) { l.Lend, l.Beat.IdleS = config.LendAlways, idle(0) }},
-		{"lent never", "not lent", func(l *Lent) { l.Lend = config.LendNever }},
+		{"in use", "", func(l *Lent) { idle := int64(0); l.Beat.IdleS = &idle }},
+		{"shared with people", "", func(l *Lent) { l.Share.Mode = config.SharePeople }},
+		{"not shared", "not shared", func(l *Lent) { l.Share.Mode = config.ShareOff }},
 		{"offline", "offline", func(l *Lent) { l.Up = false }},
 		{"off", "turned off", func(l *Lent) { l.On = false }},
 		{"another version", "not on the main computer's version", func(l *Lent) { l.Same = false }},
@@ -75,8 +74,6 @@ func TestLentQualifies(t *testing.T) {
 		{"at the CPU ceiling", "busy", func(l *Lent) { cpu := float64(LentCPUMax); l.Beat.Load.CPU = &cpu }},
 		{"no CPU reading", "busy", func(l *Lent) { l.Beat.Load.CPU = nil }},
 		{"a byte short", "short of memory", func(l *Lent) { l.Beat.Load.RAMFree = LentRAMFree - 1 }},
-		{"touched a second ago", "in use", func(l *Lent) { l.Beat.IdleS = idle(LentIdleS - 1) }},
-		{"no input reading", "in use", func(l *Lent) { l.Beat.IdleS = nil }},
 	} {
 		l := ready("mini", LentCPUMax-1)
 		c.change(&l)
@@ -86,20 +83,19 @@ func TestLentQualifies(t *testing.T) {
 	}
 }
 
-// The registry weighs each linked machine by its newest heartbeat and its lend, and reads the policy from config.yaml: When busy holds a
+// The registry weighs each linked machine by its newest heartbeat and what it shares, and reads the policy from config.yaml: When busy holds a
 // run here until an ask waits for a lease or the main computer's CPU is past MainBusyCPUs; heavy runs are steered only while a linked
-// machine is lent.
+// machine is shared.
 func TestRegistryPlacesByItsMachinesAndThePolicy(t *testing.T) {
 	r := registry(t)
 	now := time.Now()
 	r.SetClock(func() time.Time { return now })
-	lend := config.LendIdle
-	r.LendOf = func(string) (string, error) { return lend, nil }
+	share := config.ShareTeam
+	r.ShareOf = func(string) (Share, error) { return Share{Mode: share}, nil }
 	waiting, cpu, mainCPU := false, 10.0, 0.0
 	r.LeaseWaiting = func() bool { return waiting }
 	r.OwnLoad = func() runner.Beat { return runner.Beat{Load: runner.Load{CPU: &mainCPU}} }
-	idle := int64(LentIdleS)
-	r.Hear("n1", runner.Beat{Version: "v1", Wire: runner.Wire, MinWire: runner.MinWire, IdleS: &idle,
+	r.Hear("n1", runner.Beat{Version: "v1", Wire: runner.Wire, MinWire: runner.MinWire,
 		Load: runner.Load{CPU: &cpu, RAMFree: LentRAMFree}}, now)
 	policy := func(p string) {
 		if err := os.WriteFile(filepath.Join(r.Home, "config.yaml"), []byte("sharing: "+p+"\n"), 0o600); err != nil {
@@ -139,11 +135,11 @@ func TestRegistryPlacesByItsMachinesAndThePolicy(t *testing.T) {
 		t.Fatalf("never: %q, steered %v", got, r.SharesHeavy())
 	}
 	policy(config.ShareAlways)
-	lend = config.LendNever
+	share = config.ShareOff
 	if got := place(); got != "" || r.SharesHeavy() {
-		t.Fatalf("not lent: %q, steered %v", got, r.SharesHeavy())
+		t.Fatalf("not shared: %q, steered %v", got, r.SharesHeavy())
 	}
-	lend = config.LendAlways
+	share = config.ShareTeam
 	run(t, r, "UPDATE nodes SET working = 0 WHERE id = 'n1'")
 	if r.SharesHeavy() {
 		t.Fatal("steered to a Mac turned off")
@@ -172,5 +168,24 @@ func TestPlaceSkipsARelayedOrMeteredMacAndResumes(t *testing.T) {
 	l.Beat.Metered = false
 	if got := Place(config.ShareAlways, mainBusy, []Lent{l}); got != "mini" {
 		t.Fatalf("direct and not metered again: %q", got)
+	}
+}
+
+// A machine is shared with its own person, the whole team under team, and only the people named under people.
+func TestShareAllowsWhoItNames(t *testing.T) {
+	for _, c := range []struct {
+		share  Share
+		person string
+		want   bool
+	}{
+		{Share{Mode: config.ShareOff, Person: "p1"}, "p1", true},
+		{Share{Mode: config.ShareOff, Person: "p1"}, "p2", false},
+		{Share{Mode: config.ShareTeam, Person: "p1"}, "p2", true},
+		{Share{Mode: config.SharePeople, Person: "p1", With: []string{"p2"}}, "p2", true},
+		{Share{Mode: config.SharePeople, Person: "p1", With: []string{"p2"}}, "p3", false},
+	} {
+		if got := c.share.Allows(c.person); got != c.want {
+			t.Errorf("%+v for %s: %v", c.share, c.person, got)
+		}
 	}
 }

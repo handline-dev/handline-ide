@@ -32,10 +32,10 @@ const (
 	ShareBusy   = "busy"
 	ShareNever  = "never"
 
-	// The values of a machine's lend (settingsreg.LendKey): while the machine is idle, always, or never.
-	LendIdle   = "idle"
-	LendAlways = "always"
-	LendNever  = "never"
+	// The values of a machine's share (settingsreg.ShareKey): off, with the whole team, or with the people it names (share_with).
+	ShareOff    = "off"
+	ShareTeam   = "team"
+	SharePeople = "people"
 )
 
 const (

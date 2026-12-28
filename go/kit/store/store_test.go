@@ -534,6 +534,23 @@ func TestTheStepThatNamesGroupsKeepsWhatTeamsHeld(t *testing.T) {
 	wantText(t, db, "SELECT CAST(n AS TEXT) FROM table_changes WHERE name = 'agent_groups'", "2")
 }
 
+// nodeShareUndo is what takes a board back from the step that made a machine's lend its share to the lend it had.
+func nodeShareUndo() []sqltext.SQL {
+	return []sqltext.SQL{
+		"ALTER TABLE nodes ADD COLUMN lend TEXT CHECK (lend IS NULL OR lend IN ('idle', 'always', 'never'))",
+		"ALTER TABLE nodes DROP COLUMN share_with",
+		"ALTER TABLE nodes DROP COLUMN share",
+	}
+}
+
+// A machine that set a lend keeps its meaning as its share: always or idle shares with the team, never with nobody; one that set none
+// still follows its person.
+func TestTheStepThatMakesLendShareKeepsWhatAMachineSet(t *testing.T) {
+	db := runStep(t, 252, append(nodeShareUndo(),
+		"INSERT INTO nodes(id, joined_at, lend) VALUES('a', 1, 'always'), ('b', 1, 'idle'), ('c', 1, 'never'), ('d', 1, NULL)")...)
+	wantText(t, db, "SELECT group_concat(id || ':' || COALESCE(share, '-'), ' ') FROM (SELECT id, share FROM nodes ORDER BY id)", "a:team b:team c:off d:-")
+}
+
 // stepBack takes a board at the latest step back to before it, by undoing the latest step's columns.
 func stepBack(t *testing.T, p string) {
 	t.Helper()
@@ -542,7 +559,7 @@ func stepBack(t *testing.T, p string) {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	for _, q := range agentGroupsUndo() {
+	for _, q := range nodeShareUndo() {
 		if _, err := db.Exec(string(q)); err != nil {
 			t.Fatal(err)
 		}

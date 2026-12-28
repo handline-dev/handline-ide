@@ -107,8 +107,8 @@ type Registry struct {
 	VendorOf func(agent string) string
 	// LeaseWaiting, when set, is whether an ask waits for a lease now: the main computer is busy for the sharing policy.
 	LeaseWaiting func() bool
-	// LendOf, when set, is a machine's lend in force (settingsreg.LendOf); nil lends none.
-	LendOf func(node string) (string, error)
+	// ShareOf, when set, is what a machine shares in force (settingsreg.ShareOf); nil shares none.
+	ShareOf func(node string) (Share, error)
 	// Devices, when set, keeps each machine's CPU per minute (Measured).
 	Devices *procload.Devices
 	// Gate, when set, lets in or refuses what a runner's link writes into the board (refused while the master hands over), and counts

@@ -285,7 +285,7 @@ func (d *Daemon) setAppChannel(node, pick string) error {
 	return d.app.setChannel(pick)
 }
 
-// setNode is setting.set of a machine's on, cpu_limit_pct or lend, on the device that lends it.
+// setNode is setting.set of a machine's on, cpu_limit_pct, share or share_with, on the device that shares it.
 func (d *Daemon) setNode(node string, c *rpc.Conn, set devices.NodeSet) error {
 	if d.dev == nil {
 		return rpc.NotFoundError("no device lends machine " + node)

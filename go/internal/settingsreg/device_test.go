@@ -45,9 +45,9 @@ func TestADeviceIsNamedAsAPersonSeesIt(t *testing.T) {
 	}
 }
 
-// A machine lends while idle when it is the owner's and never when it is another person's, until its own value says otherwise; the
+// A machine shares with the team when it is the owner's and with nobody when it is another person's, until its own value says otherwise; the
 // cluster shares when busy.
-func TestLendFollowsWhoseMachineItIsAndSharingIsBusy(t *testing.T) {
+func TestShareFollowsWhoseMachineItIsAndSharingIsBusy(t *testing.T) {
 	home := t.TempDir()
 	d, err := storetest.OpenAt(t, filepath.Join(home, "db.sqlite"))
 	if err != nil {
@@ -57,26 +57,36 @@ func TestLendFollowsWhoseMachineItIsAndSharingIsBusy(t *testing.T) {
 	for _, q := range []sqltext.SQL{
 		"INSERT INTO people(id, display_name, role, created_at) VALUES(2, 'Mina', 'member', 1)",
 		"INSERT INTO nodes(id, person, joined_at, last_seen) VALUES('own', 1, 1, 1), ('mine', 2, 1, 1), ('kept', 2, 1, 1), ('bare', NULL, 1, 1)",
-		"UPDATE nodes SET lend = 'always' WHERE id = 'kept'",
+		"UPDATE nodes SET share = 'people', share_with = '[\"p1\"]' WHERE id = 'kept'",
 	} {
 		if _, err := d.Exec(string(q)); err != nil {
 			t.Fatalf("%s: %v", q, err)
 		}
 	}
-	def, _ := Lookup(LendKey)
+	def, _ := Lookup(ShareKey)
 	s := Source{DB: d, Home: home}
-	for node, want := range map[string][3]any{"own": {LendIdle, LendIdle, false}, "bare": {LendIdle, LendIdle, false},
-		"mine": {LendNever, LendNever, false}, "kept": {LendAlways, LendNever, true}, "gone": {LendIdle, LendIdle, false}} {
+	for node, want := range map[string][3]any{"own": {ShareTeam, ShareTeam, false}, "bare": {ShareTeam, ShareTeam, false},
+		"mine": {ShareOff, ShareOff, false}, "kept": {SharePeople, ShareOff, true}, "gone": {ShareTeam, ShareTeam, false}} {
 		it, err := s.Item(def, Device, node)
 		if err != nil || it.Value != want[0] || it.Default != want[1] || it.Differs != want[2] {
 			t.Errorf("%s: %v %v %v %v, want %v", node, it.Value, it.Default, it.Differs, err, want)
 		}
-		if lend, err := LendOf(d, node); lend != want[0] || err != nil {
-			t.Errorf("%s: LendOf %v %v, want %v", node, lend, err, want[0])
+		if share, err := ShareOf(d, node); share.Mode != want[0] || err != nil {
+			t.Errorf("%s: ShareOf %v %v, want %v", node, share, err, want[0])
 		}
 	}
 	if _, why := def.Check(Device, "sometimes"); why == "" {
-		t.Error("lend took a value it has not")
+		t.Error("share took a value it has not")
+	}
+	with, _ := Lookup(ShareWithKey)
+	if it, err := s.Item(with, Device, "kept"); err != nil || !Same(it.Value, []string{"p1"}) {
+		t.Errorf("share_with: %+v %v", it, err)
+	}
+	if kept, _ := ShareOf(d, "kept"); !kept.Allows("p1") || kept.Allows("p3") || !kept.Allows("p2") {
+		t.Errorf("kept shares with its person and the people it names: %+v", kept)
+	}
+	if _, why := with.Check(Device, []any{"x1"}); why == "" {
+		t.Error("share_with took a key that is no person's")
 	}
 	share, _ := Lookup("sharing")
 	if it, err := s.Item(share, Cluster, ""); err != nil || it.Value != "busy" || it.Default != "busy" || it.Differs {

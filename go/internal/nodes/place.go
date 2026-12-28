@@ -15,9 +15,24 @@ import (
 const (
 	LentCPUMax   = 80      // percent of the whole machine: a lent Mac busier than this takes none
 	LentRAMFree  = 2 << 30 // bytes of memory a lent Mac has free
-	LentIdleS    = 300     // seconds with no keyboard or pointer input on a Mac lent When idle
 	MainBusyCPUs = 80      // percent of the whole main computer past which it is busy
 )
+
+// Share is what a machine shares in force: with nobody, the whole team, or the people named. Person is whose machine it is.
+type Share struct {
+	Mode   string   // config.ShareOff, config.ShareTeam or config.SharePeople
+	With   []string // the person keys of SharePeople
+	Person string
+}
+
+// Allows is whether the machine is shared with person: its own person always, anyone under ShareTeam, the people named under SharePeople.
+func (s Share) Allows(person string) bool {
+	switch {
+	case person == s.Person, s.Mode == config.ShareTeam:
+		return true
+	}
+	return s.Mode == config.SharePeople && slices.Contains(s.With, person)
+}
 
 // Lent is another machine of the cluster as heavy-run placement weighs it.
 type Lent struct {
@@ -27,7 +42,7 @@ type Lent struct {
 	Same       bool // it runs the main computer's version, on its wire
 	Relayed    bool // its link to the main computer is the relay, whose bytes are counted
 	Beat       runner.Beat
-	Lend       string // its lend in force (Registry.LendOf)
+	Share      Share  // what it shares in force (Registry.ShareOf)
 	Running    bool   // a heavy run of the main computer's runs there now
 }
 
@@ -35,8 +50,8 @@ type Lent struct {
 func (l Lent) Why() string {
 	b := l.Beat
 	switch {
-	case l.Lend == config.LendNever:
-		return "not lent"
+	case l.Share.Mode == config.ShareOff:
+		return "not shared"
 	case !l.Up:
 		return "offline"
 	case !l.On:
@@ -55,8 +70,6 @@ func (l Lent) Why() string {
 		return "busy"
 	case b.Load.RAMFree < LentRAMFree:
 		return "short of memory"
-	case l.Lend == config.LendIdle && (b.IdleS == nil || *b.IdleS < LentIdleS):
-		return "in use"
 	}
 	return ""
 }
@@ -95,10 +108,10 @@ func (r *Registry) lent() ([]Lent, error) {
 		if node == r.Self {
 			continue
 		}
-		lend := config.LendNever
-		if r.LendOf != nil {
+		share := Share{Mode: config.ShareOff}
+		if r.ShareOf != nil {
 			var err error
-			if lend, err = r.LendOf(node); err != nil {
+			if share, err = r.ShareOf(node); err != nil {
 				return nil, err
 			}
 		}
@@ -110,7 +123,7 @@ func (r *Registry) lent() ([]Lent, error) {
 		r.mu.Lock()
 		running := r.lentNow[node] > 0
 		r.mu.Unlock()
-		out = append(out, Lent{Node: node, Name: r.NodeName(node), Up: r.State(node).Up, On: on, Lend: lend, Beat: b, Running: running, Relayed: r.relayed(node),
+		out = append(out, Lent{Node: node, Name: r.NodeName(node), Up: r.State(node).Up, On: on, Share: share, Beat: b, Running: running, Relayed: r.relayed(node),
 			Same: b.Version != "" && (r.Version == "" || b.Version == r.Version) && runner.Compatible(b.Wire, b.MinWire)})
 	}
 	return out, nil
@@ -126,7 +139,7 @@ func (r *Registry) SharesHeavy() bool {
 	if err != nil {
 		r.log("nodes: the lent machines cannot be read, so heavy runs stay here: %v", err)
 	}
-	return slices.ContainsFunc(lent, func(l Lent) bool { return l.Lend != config.LendNever && l.On && l.Same })
+	return slices.ContainsFunc(lent, func(l Lent) bool { return l.Share.Mode != config.ShareOff && l.On && l.Same })
 }
 
 // mainBusy is whether the main computer is busy: an ask waits for a lease, or its CPU is past MainBusyCPUs.

@@ -337,9 +337,9 @@ func TestAMachineThatJoinsAgainKeepsItsDeviceAndNode(t *testing.T) {
 	}
 }
 
-// A machine's lend is set by its own person only: another person's change is refused (gate person) and leaves it; "" takes it back to
+// A machine's share is set by its own person only: another person's change is refused (gate person) and leaves it; "" takes it back to
 // its person's default.
-func TestLendIsSetByTheMachinesOwnPersonOnly(t *testing.T) {
+func TestShareIsSetByTheMachinesOwnPersonOnly(t *testing.T) {
 	db, err := storetest.OpenAt(t, filepath.Join(t.TempDir(), "db.sqlite"))
 	if err != nil {
 		t.Fatal(err)
@@ -355,24 +355,24 @@ func TestLendIsSetByTheMachinesOwnPersonOnly(t *testing.T) {
 		}
 	}
 	m := devices.New(DeviceStore{DB: db})
-	lend := func() any {
+	share := func() any {
 		t.Helper()
 		var v any
-		if err := db.QueryRow("SELECT lend FROM nodes WHERE id = 'n_m'").Scan(&v); err != nil {
+		if err := db.QueryRow("SELECT share FROM nodes WHERE id = 'n_m'").Scan(&v); err != nil {
 			t.Fatal(err)
 		}
 		return v
 	}
-	always, none := "always", ""
-	err = m.SetMachine("n_m", devices.Asker{Person: actor.OwnerKey, Owner: true, Role: "owner"}, devices.NodeSet{Lend: &always}, nil, nil)
-	if !strings.Contains(fmt.Sprint(err), "only the person whose device it is") || lend() != nil {
-		t.Fatalf("the owner set another person's lend: %v %v", err, lend())
+	team, none := "team", ""
+	err = m.SetMachine("n_m", devices.Asker{Person: actor.OwnerKey, Owner: true, Role: "owner"}, devices.NodeSet{Share: &team}, nil, nil)
+	if !strings.Contains(fmt.Sprint(err), "only the person whose device it is") || share() != nil {
+		t.Fatalf("the owner set another person's share: %v %v", err, share())
 	}
-	if err := m.SetMachine("n_m", devices.Asker{Person: "p2", Role: "member"}, devices.NodeSet{Lend: &always}, nil, nil); err != nil || lend() != "always" {
-		t.Fatalf("its person's own: %v %v", err, lend())
+	if err := m.SetMachine("n_m", devices.Asker{Person: "p2", Role: "member"}, devices.NodeSet{Share: &team}, nil, nil); err != nil || share() != "team" {
+		t.Fatalf("its person's own: %v %v", err, share())
 	}
-	if err := m.SetMachine("n_m", devices.Asker{Person: "p2", Role: "member"}, devices.NodeSet{Lend: &none}, nil, nil); err != nil || lend() != nil {
-		t.Fatalf("back to the default: %v %v", err, lend())
+	if err := m.SetMachine("n_m", devices.Asker{Person: "p2", Role: "member"}, devices.NodeSet{Share: &none}, nil, nil); err != nil || share() != nil {
+		t.Fatalf("back to the default: %v %v", err, share())
 	}
 }
 

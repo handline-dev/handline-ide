@@ -825,7 +825,7 @@ func (r *Registry) promotionLogins(node string) map[string]string {
 
 // LoginOwnerOf tells a runner about its own person's sign-in.
 func (r *Registry) LoginOwnerOf(node string) (string, bool) {
-	_, person, err := db.NodeLend(r.DB, node)
+	_, _, person, err := db.NodeShare(r.DB, node)
 	if err != nil || !person.Valid {
 		return "", false
 	}

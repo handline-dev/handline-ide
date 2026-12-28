@@ -204,9 +204,10 @@ var Defs = []Def{
 	// Devices: a machine's node row
 	Def{Key: "on", Label: "On", Group: "Devices", Scopes: mac, Kind: Bool, Default: true, store: storeNode},
 	Def{Key: "cpu_limit_pct", Label: "CPU limit", Group: "Devices", Scopes: mac, Kind: Int, Allowed: placement.CPULimits, store: storeNode},
-	// Sharing: heavy runs of the main machine's on lent machines
+	// Sharing: a machine shared, and heavy runs of the main machine's on shared machines
 	cfg(config.Sharing.Key, "Sharing", "Sharing", only),
-	Def{Key: LendKey, Label: "Lend to the main Mac", Group: "Sharing", Scopes: mac, Kind: Choice, Choices: LendChoices, store: storeNode},
+	Def{Key: ShareKey, Label: "Share", Group: "Sharing", Scopes: mac, Kind: Choice, Choices: ShareChoices, store: storeNode},
+	Def{Key: ShareWithKey, Label: "Share with", Group: "Sharing", Scopes: mac, Kind: List, store: storeNode},
 	// Account: one account's row
 	account("label", "Alias", Text, ""),
 	account("recover", "Usage recovery", Bool, recoverOn),
@@ -225,19 +226,23 @@ var Defs = []Def{
 // person alone; with no value of their own it is manual.
 const AccountSplitKey = "account_split"
 
-// LendKey is when a machine takes heavy runs from the main machine, kept on its node row and set by its own person; with no value of its
-// own it is LendIdle on the owner's machine and LendNever on another person's.
-const LendKey = "lend"
-
-// The values of lend: while the machine is idle, always, or never.
+// ShareKey is whether a machine takes other people's work (heavy runs of the main machine's, and a new task started
+// there), kept on its node row and set by its own person; with no value of its own it is ShareTeam on the owner's machine and ShareOff on
+// another person's. ShareWithKey names the people it is shared with when it is SharePeople: a list of person keys.
 const (
-	LendIdle   = config.LendIdle
-	LendAlways = config.LendAlways
-	LendNever  = config.LendNever
+	ShareKey     = "share"
+	ShareWithKey = "share_with"
 )
 
-// LendChoices are lend's values.
-var LendChoices = []string{LendIdle, LendAlways, LendNever}
+// The values of share: not shared, shared with the whole team, or with the people share_with names.
+const (
+	ShareOff    = config.ShareOff
+	ShareTeam   = config.ShareTeam
+	SharePeople = config.SharePeople
+)
+
+// ShareChoices are share's values.
+var ShareChoices = []string{ShareOff, ShareTeam, SharePeople}
 
 // UpdateChannelKey is the release channel the master's Mac app updates from, as that app keeps and reports it; its default is the
 // build's own. Every other Mac's app runs the master's release, so has none.
@@ -327,9 +332,13 @@ func (d Def) bad(v any) string {
 		if n, _ := asInt(v); !slices.Contains(d.Allowed, n) {
 			return "cpu_limit_pct is 25, 50, 75 or 90; reset it for no limit"
 		}
-	case LendKey:
+	case ShareKey:
 		if s, _ := v.(string); !slices.Contains(d.Choices, s) {
-			return "lend is " + orList(d.Choices) + "; reset it for its person's default"
+			return "share is " + orList(d.Choices) + "; reset it for its person's default"
+		}
+	case ShareWithKey:
+		if l, _ := asList(v); !validPersonKeys(l) {
+			return "share_with is a list of person keys"
 		}
 	case AccountSplitKey:
 		if s, _ := v.(string); !slices.Contains(d.Choices, s) {

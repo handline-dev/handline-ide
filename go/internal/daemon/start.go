@@ -216,7 +216,7 @@ func (d *Daemon) wireNodes() error {
 	d.nodes.Self, d.nodes.Version = joined.NodeIDOf(cfg.Home), version.Sha
 	d.looks.stale = make(chan struct{}, 1)
 	d.nodes.Own, d.nodes.OwnLoad = d.ownBeat, d.ownLoad
-	d.nodes.LendOf = func(node string) (string, error) { return settingsreg.LendOf(db, node) }
+	d.nodes.ShareOf = func(node string) (nodes.Share, error) { return settingsreg.ShareOf(db, node) }
 	d.nodes.LeaseWaiting = func() bool {
 		return d.leases != nil && slices.ContainsFunc(d.leases.View(), func(p leases.Pool) bool { return len(p.Queue) > 0 })
 	}

@@ -18,6 +18,7 @@ import (
 	"github.com/handline/handline/go/data/config"
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/team"
+	"github.com/handline/handline/go/internal/nodes"
 	"github.com/handline/handline/go/kit/actor"
 	"github.com/handline/handline/go/kit/joined"
 	"github.com/handline/handline/go/kit/paths"
@@ -454,13 +455,13 @@ func (a *at) workspaceValue(it *Item) error {
 	return nil
 }
 
-// nodeValue is the machine's switch, CPU limit or lend, from its node row; a machine with no row is On with no limit, and lends as the
-// owner's.
+// nodeValue is the machine's switch, CPU limit, share or the people it shares with, from its node row; a machine with no row is On with no
+// limit, and shares as the owner's.
 func (a *at) nodeValue(it *Item) error {
 	var on bool
 	var pct, person sql.NullInt64
-	var lend sql.NullString
-	err := a.s.DB.QueryRowContext(context.Background(), "SELECT working, cpu_limit_pct, lend, person FROM nodes WHERE id = ?", it.Target).Scan(&on, &pct, &lend, &person)
+	var share, with sql.NullString
+	err := a.s.DB.QueryRowContext(context.Background(), "SELECT working, cpu_limit_pct, share, share_with, person FROM nodes WHERE id = ?", it.Target).Scan(&on, &pct, &share, &with, &person)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return err
 	}
@@ -475,43 +476,76 @@ func (a *at) nodeValue(it *Item) error {
 		if pct.Valid && pct.Int64 > 0 {
 			it.Value = pct.Int64
 		}
-	case LendKey:
+	case ShareKey:
 		var err error
-		if it.Default, err = lendDefault(a.s.DB, person); err != nil {
+		if it.Default, err = shareDefault(a.s.DB, person); err != nil {
 			return err
 		}
 		it.Value = it.Default
-		if lend.Valid {
-			it.Value = lend.String
+		if share.Valid {
+			it.Value = share.String
 		}
+	case ShareWithKey:
+		it.Default, it.Value = []string{}, sharePeople(with)
 	}
 	it.Differs = !Same(it.Value, it.Default)
 	return nil
 }
 
-// lendDefault is lend's value on a machine of person (NULL for the master's own row before it has one) that set none: LendIdle on the
-// owner's, LendNever on another person's.
-func lendDefault(q *sql.DB, person sql.NullInt64) (string, error) {
+// shareDefault is share's value on a machine of person (NULL for the master's own row before it has one) that set none: ShareTeam on the
+// owner's, ShareOff on another person's.
+func shareDefault(q *sql.DB, person sql.NullInt64) (string, error) {
 	owner, err := actor.Owner(q)
 	if err != nil && !errors.Is(err, actor.ErrNoOwner) {
 		return "", err
 	}
 	if !person.Valid || actor.Key(actor.Person, person.Int64) == owner {
-		return LendIdle, nil
+		return ShareTeam, nil
 	}
-	return LendNever, nil
+	return ShareOff, nil
 }
 
-// LendOf is node's lend in force, as its Item says: its own, else its person's default (lendDefault).
-func LendOf(q *sql.DB, node string) (string, error) {
-	lend, person, err := db.NodeLend(q, node)
-	switch {
-	case err != nil:
-		return "", err
-	case lend.Valid:
-		return lend.String, nil
+// sharePeople is the person keys a share_with column holds, none when it is empty or not a list.
+func sharePeople(with sql.NullString) []string {
+	var keys []string
+	if with.Valid {
+		_ = json.Unmarshal([]byte(with.String), &keys)
 	}
-	return lendDefault(q, person)
+	if keys == nil {
+		keys = []string{}
+	}
+	return keys
+}
+
+// validPersonKeys is whether every key names a person.
+func validPersonKeys(keys []string) bool {
+	return !slices.ContainsFunc(keys, func(k string) bool {
+		kind, _, ok := actor.Parse(k)
+		return !ok || kind != actor.Person
+	})
+}
+
+// Share is what a machine shares in force.
+type Share = nodes.Share
+
+// ShareOf is node's share in force, as its Items say: its own, else its person's default (shareDefault).
+func ShareOf(q *sql.DB, node string) (Share, error) {
+	share, with, person, err := db.NodeShare(q, node)
+	if err != nil {
+		return Share{}, err
+	}
+	out := Share{Mode: share.String, With: sharePeople(with)}
+	if person.Valid {
+		out.Person = actor.Key(actor.Person, person.Int64)
+	} else if out.Person, err = actor.Owner(q); err != nil && !errors.Is(err, actor.ErrNoOwner) {
+		return Share{}, err
+	}
+	if !share.Valid {
+		if out.Mode, err = shareDefault(q, person); err != nil {
+			return Share{}, err
+		}
+	}
+	return out, nil
 }
 
 // accountValue is the account's alias, recovery, pause, month cycle, its last day or plan fee, from its row.

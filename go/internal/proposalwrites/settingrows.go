@@ -60,7 +60,7 @@ func (e *Env) workspaceWrite(c *rpc.Conn, d settingsreg.Def, name, target string
 	})
 }
 
-// nodeWrite switches a machine On or Off, sets its CPU limit (nil: none) or its lend (nil: its person's default), on its node row, for the person whose machine it is
+// nodeWrite switches a machine On or Off, sets its CPU limit (nil: none) its share (nil: its person's default) or the people it shares with, on its node row, for the person whose machine it is
 // and the agents that work for them.
 func (e *Env) nodeWrite(c *rpc.Conn, d settingsreg.Def, node string, value any) (any, error) {
 	if e.SetNode == nil {
@@ -80,11 +80,24 @@ func (e *Env) nodeWrite(c *rpc.Conn, d settingsreg.Def, node string, value any) 
 		if pct == 0 {
 			said = node + " has no CPU limit"
 		}
-	case settingsreg.LendKey:
-		lend, _ := value.(string) // nil: "", its person's default
-		set.Lend = &lend
-		said = node + " lends " + map[string]string{"": "as its person's default", settingsreg.LendIdle: "while idle",
-			settingsreg.LendAlways: "always", settingsreg.LendNever: "never"}[lend]
+	case settingsreg.ShareKey:
+		share, _ := value.(string) // nil: "", its person's default
+		set.Share = &share
+		said = node + " shares " + map[string]string{"": "as its person's default", settingsreg.ShareOff: "with nobody",
+			settingsreg.ShareTeam: "with the team", settingsreg.SharePeople: "with the people it names"}[share]
+	case settingsreg.ShareWithKey:
+		with := []string{}
+		if l, ok := value.([]any); ok { // nil: none
+			for _, x := range l {
+				if k, ok := x.(string); ok {
+					with = append(with, k)
+				}
+			}
+		} else if l, ok := value.([]string); ok {
+			with = l
+		}
+		set.ShareWith = &with
+		said = fmt.Sprintf("%s shares with %d named people", node, len(with))
 	}
 	if err := e.SetNode(node, c, set); err != nil {
 		return nil, err

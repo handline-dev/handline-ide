@@ -107,12 +107,16 @@ function nodeSetting({ d, method, p, ok }: Call): { value: unknown } | null {
   return { value: reply };
 }
 
-/** setting.set of a machine's lend, by its own person only (an agent's for the owner, once it has the owner's OK). */
-function lendSetting({ d, c, method, p, ok }: Call): { value: unknown } | null {
-  if (method !== 'setting.set' || p.key !== 'lend' || p.device == null) return null;
+/** setting.set of a machine's share or share_with, by its own person only (an agent's for the owner, once it has the owner's OK). */
+function shareSetting({ d, c, method, p, ok }: Call): { value: unknown } | null {
+  if (method !== 'setting.set' || (p.key !== 'share' && p.key !== 'share_with') || p.device == null) return null;
   if ((p.reset === true) === (p.value !== undefined && p.value !== null)) throw badRequest('give value or reset, not both', 'value');
   const node = String(p.device);
-  const said = d.admin.lends.set(node, p.reset === true ? null : p.value, c.caller.kind === 'agent' ? OWNER : c.caller.key);
+  const said = d.admin.shares.set(
+    { key: p.key, node },
+    p.reset === true ? null : p.value,
+    c.caller.kind === 'agent' ? OWNER : c.caller.key,
+  );
   d.emit('nodes', 'nodes.changed');
   return { value: ok(said) };
 }
@@ -232,7 +236,7 @@ const AREAS: Area[] = [
     return null;
   },
   nodeSetting,
-  lendSetting,
+  shareSetting,
   rowSetting,
   fieldOrConfig,
   moveModel,

@@ -615,12 +615,12 @@ func TestSettingSetSwitchesAMachineAndSetsItsCPULimit(t *testing.T) {
 		pct    *int64
 	}
 	var got []call
-	var lends []*string
+	var shares []*string
 	r.e.SetNode = func(node string, c *rpc.Conn, set devices.NodeSet) error {
 		person := c.Caller.Key
-		if set.Lend != nil {
-			lends = append(lends, set.Lend)
-			_, err := r.db.Exec("UPDATE nodes SET lend = NULLIF(?, '') WHERE id = ?", *set.Lend, node)
+		if set.Share != nil {
+			shares = append(shares, set.Share)
+			_, err := r.db.Exec("UPDATE nodes SET share = NULLIF(?, '') WHERE id = ?", *set.Share, node)
 			return err
 		}
 		got = append(got, call{person, set.On, set.CPULimit})
@@ -635,13 +635,13 @@ func TestSettingSetSwitchesAMachineAndSetsItsCPULimit(t *testing.T) {
 		_, err := r.db.Exec("UPDATE nodes SET cpu_limit_pct = ? WHERE id = ?", cpu, node)
 		return err
 	}
-	accepted(t, r.settingSet("", `"key":"lend","device":"n2","value":"never"`, "l1"))
-	if it := r.item("lend", settingsreg.Device, "n2"); it.Value != "never" || it.Default != "idle" || it.ChangedBy != actor.OwnerKey {
-		t.Fatalf("lend: %+v", it)
+	accepted(t, r.settingSet("", `"key":"share","device":"n2","value":"off"`, "l1"))
+	if it := r.item("share", settingsreg.Device, "n2"); it.Value != "off" || it.Default != "team" || it.ChangedBy != actor.OwnerKey {
+		t.Fatalf("share: %+v", it)
 	}
-	accepted(t, r.settingSet("", `"key":"lend","device":"n2","reset":true`, "l2"))
-	if it := r.item("lend", settingsreg.Device, "n2"); it.Value != "idle" || it.Differs || len(lends) != 2 || *lends[1] != "" {
-		t.Fatalf("lend reset: %+v %v", it, lends)
+	accepted(t, r.settingSet("", `"key":"share","device":"n2","reset":true`, "l2"))
+	if it := r.item("share", settingsreg.Device, "n2"); it.Value != "team" || it.Differs || len(shares) != 2 || *shares[1] != "" {
+		t.Fatalf("share reset: %+v %v", it, shares)
 	}
 	accepted(t, r.settingSet("", `"key":"on","device":"n2","value":false`, "o1"))
 	accepted(t, r.settingSet("", `"key":"cpu_limit_pct","device":"n2","value":25`, "o2"))
