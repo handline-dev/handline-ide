@@ -53,6 +53,12 @@ const bothTools = (d: FakeDaemon) => {
 export const SEAT_BY_NAME = ['both-tools', 'usage-tools', 'seat-no-account', 'seat-machine-off', 'seat-not-allowed'];
 
 export const SEAT_SEEDS: Record<string, (d: FakeDaemon) => void> = {
+  /** The auditor's prompt cache has lapsed (cache_expired): a send into its chat draws the cache-expired line above the message at once. */
+  'cache-expired': (d) => {
+    const s = d.sessions.get(AUD)!;
+    s.fx.view = { ...s.fx.view, cache_expired: true };
+    d.chat.seedItem(AUD, { kind: 'reply', text: 'The release notes are checked.', at: new Date(Date.now() - 40 * 60_000).toISOString() });
+  },
   'both-tools': bothTools,
   'seat-no-account': seatWait('no_account'),
   'seat-machine-off': seatWait('machine_off'),
