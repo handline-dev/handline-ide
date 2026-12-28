@@ -73,6 +73,8 @@ type need struct {
 	task      int64  // the open task its session is for, 0 for none
 	assigner  string // who gave that task, while it has no machine of its own (taskAt)
 	placed    bool   // its machine was picked among the shared ones, and is kept when its session is asked for
+	home      string // the machine of its workspace's checkout, the one machine that holds a copy for now (holdsCopy)
+	wsName    string // its workspace's name, for the words of a hold
 }
 
 // Where is the runner agent's session opens on, "" for this machine (term.Machines.Where), or held: why it opens nowhere now, as its
@@ -242,6 +244,9 @@ func (p *Placer) lacks(n need) hold.Reason {
 	if n.machine != "" {
 		node = n.machine
 	}
+	if n.home != "" && !holdsCopy(n.home, node) {
+		return hold.Reason{Kind: hold.DeviceUnfit, Device: node, Cause: n.wsName + " is not on " + p.name(node)}
+	}
 	if why := p.unfit(node, n); !why.None() {
 		return why
 	}
@@ -394,7 +399,7 @@ func (p *Placer) needOf(agent string) (need, error) {
 		return n, fmt.Errorf("%s is not an agent's key", key)
 	}
 	var ws sql.NullInt64
-	var machine, vendor sql.NullString
+	var machine, wsName, vendor sql.NullString
 	of, err := paths.KnowsAs(p.DB, key) // a temp runs its agent's vendor, unless it has its own (team.Roster)
 	if err != nil {
 		return n, err
@@ -403,8 +408,8 @@ func (p *Placer) needOf(agent string) (need, error) {
 	if !ok {
 		return n, fmt.Errorf("%s is not an agent's key", of)
 	}
-	err = p.DB.QueryRowContext(context.Background(), string("SELECT a.workspace, w.machine, COALESCE(CASE WHEN "+team.TempSQL("a")+" THEN a.vendor END, s.vendor) FROM agents a LEFT JOIN workspaces w ON w.id = a.workspace "+
-		"LEFT JOIN agents s ON s.id = ? WHERE a.id = ?"), ofID, id).Scan(&ws, &machine, &vendor)
+	err = p.DB.QueryRowContext(context.Background(), string("SELECT a.workspace, w.machine, w.name, COALESCE(CASE WHEN "+team.TempSQL("a")+" THEN a.vendor END, s.vendor) FROM agents a LEFT JOIN workspaces w ON w.id = a.workspace "+
+		"LEFT JOIN agents s ON s.id = ? WHERE a.id = ?"), ofID, id).Scan(&ws, &machine, &wsName, &vendor)
 	if errors.Is(err, sql.ErrNoRows) {
 		return n, nil
 	}
@@ -417,6 +422,7 @@ func (p *Placer) needOf(agent string) (need, error) {
 	if machine.String != "" {
 		n.machine = machine.String
 	}
+	n.home, n.wsName = n.machine, wsName.String
 	if vendor.String != "" {
 		n.cli = vendor.String
 	}
@@ -434,7 +440,7 @@ func (p *Placer) taskMachine(n need) (need, error) {
 	case t.id == 0:
 	case t.device == "" && team.HasTerminal(p.DB, n.agent): // a session under way stays where it runs
 	case t.device != "":
-		n.machine = t.device
+		n.machine = t.device // a machine without a copy of the workspace holds it (lacks)
 	default:
 		n.assigner = t.assigner
 		if node := p.pick(n); node != "" {

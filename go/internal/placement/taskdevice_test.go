@@ -16,6 +16,7 @@ import (
 func sharing(t *testing.T) (*Placer, func(loggedIn bool)) {
 	t.Helper()
 	p, _, _ := rig(t)
+	storetest.Exec(t, p.DB, "UPDATE workspaces SET machine = 'r1'") // the shop's checkout is on the runner
 	storetest.Exec(t, p.DB, "INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES(1, 'work', 'a1', 'p2', 1)")
 	storetest.Exec(t, p.DB, "INSERT INTO agent_state(agent, state, updated, current_task) VALUES('a1', 'IDLE', 1, 1)")
 	shares := map[string]nodes.Share{"m0": {Mode: config.ShareOff, Person: "p1"}, "r1": {Mode: config.ShareTeam, Person: "p1"}}
@@ -40,7 +41,7 @@ func TestATaskStartsOnASharedMachineAndWaitsThereForALogin(t *testing.T) {
 	p, hear := sharing(t)
 	node, why := p.Where("bob")
 	if node != "" || why.Kind != hold.NotLoggedIn || why.Device != "r1" {
-		t.Fatalf("the shop is on m0, shared with nobody: bob goes to %q, held by %+v", node, why)
+		t.Fatalf("the shop is on r1: bob goes to %q, held by %+v", node, why)
 	}
 	var device string
 	if err := p.DB.QueryRow("SELECT device FROM tasks WHERE id = 1").Scan(&device); err != nil || device != "r1" {
@@ -68,13 +69,36 @@ func TestAThisDeviceTaskStaysOnItsMachineAndASharedOneIsOnlyForThoseItIsSharedWi
 	p.Reg.ShareOf = func(node string) (nodes.Share, error) {
 		return nodes.Share{Mode: config.SharePeople, With: []string{"p3"}, Person: "p1"}, nil
 	}
-	if got := p.Next("bob"); got != "" {
+	if got := p.Next("bob"); got != "r1" {
 		t.Fatalf("no machine is shared with p2: the workspace's machine, %q", got)
 	}
 	p.Reg.ShareOf = func(node string) (nodes.Share, error) {
 		return nodes.Share{Mode: config.SharePeople, With: []string{"p2"}, Person: "p1"}, nil
 	}
-	if got := p.Next("bob"); got != "" && got != "r1" {
+	if got := p.Next("bob"); got != "r1" {
 		t.Fatalf("a shared machine: %q", got)
+	}
+}
+
+// An idle machine shared with the assigner that holds no copy of the workspace is never picked, and a This-device task given there waits
+// with the one reason naming the workspace and the machine, read on every pass.
+func TestAMachineWithoutTheWorkspaceIsNotPickedAndHoldsItsThisDeviceTask(t *testing.T) {
+	p, hear := sharing(t)
+	hear(true)
+	storetest.Exec(t, p.DB, "UPDATE workspaces SET machine = 'm0'") // the shop is on the master; r1 is shared and idle
+	shares := map[string]nodes.Share{"m0": {Mode: config.ShareTeam, Person: "p1"}, "r1": {Mode: config.ShareTeam, Person: "p1"}}
+	p.Reg.ShareOf = func(node string) (nodes.Share, error) { return shares[node], nil }
+	if node, why := p.Where("bob"); node != "" || !why.None() {
+		t.Fatalf("the shop is on m0, so r1 is not picked: %q %+v", node, why)
+	}
+	storetest.Exec(t, p.DB, "UPDATE tasks SET device = 'r1'")
+	for range 2 {
+		node, why := p.Where("bob")
+		if node != "" || why.Kind != hold.DeviceUnfit || why.Device != "r1" || why.Cause != "shop is not on MacBook Air" {
+			t.Fatalf("a task on r1, where the shop is not: %q %+v", node, why)
+		}
+	}
+	if held := p.Held("bob"); len(held) != 1 || held[0].Cause != "shop is not on MacBook Air" {
+		t.Fatalf("held: %v", held)
 	}
 }

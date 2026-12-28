@@ -55,6 +55,9 @@ func (p *Placer) pick(n need) string {
 	machines := append([]string{p.Reg.Self}, p.Reg.Linked()...)
 	slices.Sort(machines)
 	for _, node := range slices.Compact(machines) {
+		if !holdsCopy(n.home, node) {
+			continue
+		}
 		share, err := p.Reg.ShareOf(node)
 		if err != nil {
 			p.log("placement: what %s shares could not be read, so it is left out: %v", node, err)
@@ -99,6 +102,10 @@ func (p *Placer) pick(n need) string {
 	})
 	return options[0].node
 }
+
+// holdsCopy is whether node holds a checkout of the workspace whose checkout is on home: for now only home itself, the one place a
+// desk is made (nodes.Registry.DiskOf), so a session never opens where its folder does not exist. A copy on each device widens this.
+func holdsCopy(home, node string) bool { return node == home }
 
 // keepDevice records the machine a task was placed on, once: a task that has one keeps it.
 func (p *Placer) keepDevice(task int64, node string) {
