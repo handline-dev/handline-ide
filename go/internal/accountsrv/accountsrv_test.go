@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"path/filepath"
 	"slices"
+	"sync"
 	"testing"
 	"time"
 
@@ -246,5 +247,35 @@ func TestAStaticKeyMadeBeforeTheMLKEMKeyKeepsItsX25519KeyAndGetsOne(t *testing.T
 	}
 	if after, _ := StaticKey(home); !bytes.Equal(after.Kem.Bytes(), upgraded.Kem.Bytes()) {
 		t.Fatal("the ML-KEM key made for an older key did not stay")
+	}
+}
+
+// Callers that ask for the first key together (a daemon and an hl command, each its own handle on the store) all get the one key the
+// entry's lock lets the first of them make.
+func TestEveryAskerOfAFirstKeyGetsTheSameOne(t *testing.T) {
+	home := scratch(t)
+	const askers = 8
+	doors, statics := make([][]byte, askers), make([][]byte, askers)
+	var wg sync.WaitGroup
+	for i := range askers {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			if key, err := DoorSigner(home); err == nil {
+				doors[i] = key.Bytes()
+			}
+			if key, err := StaticKey(home); err == nil {
+				statics[i] = key.Private
+			}
+		}()
+	}
+	wg.Wait()
+	for i := range askers {
+		if len(doors[i]) == 0 || !bytes.Equal(doors[i], doors[0]) {
+			t.Fatalf("asker %d got a different identity key", i)
+		}
+		if len(statics[i]) == 0 || !bytes.Equal(statics[i], statics[0]) {
+			t.Fatalf("asker %d got a different static key", i)
+		}
 	}
 }

@@ -67,54 +67,62 @@ func Forget(home string) error {
 // ForgetKey drops home's static key, for a home that is not used again.
 func ForgetKey(home string) error { return protected.New(home).Delete(NS, staticName) }
 
-var staticMu sync.Mutex
-
 // StaticKey is home's static key, made the first time it is asked for: X25519, and the ML-KEM-768 key a device that dials this one
-// encapsulates to. A key made before the ML-KEM key keeps its X25519 key and gets one.
+// encapsulates to. A key made before the ML-KEM key keeps its X25519 key and gets one. It is read and made under the entry's lock,
+// which holds across processes, so the daemon and an hl command asking at once get the same key.
 func StaticKey(home string) (relay.Keypair, error) {
-	staticMu.Lock()
-	defer staticMu.Unlock()
-	s := protected.New(home)
 	var k relay.Keypair
-	if raw, ok := s.Get(NS, staticName); ok {
-		var stored struct{ Private, Public, Kem string }
-		if json.Unmarshal([]byte(raw), &stored) != nil {
-			return relay.Keypair{}, errors.New("the relay key in the protected store is unreadable")
-		}
-		priv, e1 := base64.RawURLEncoding.DecodeString(stored.Private)
-		pub, e2 := base64.RawURLEncoding.DecodeString(stored.Public)
-		if e1 != nil || e2 != nil || len(priv) != 32 || len(pub) != 32 {
-			return relay.Keypair{}, errors.New("the relay key in the protected store is unreadable")
-		}
-		k = relay.Keypair{Private: priv, Public: pub}
-		if seed, err := base64.RawURLEncoding.DecodeString(stored.Kem); err == nil && stored.Kem != "" {
-			if k.Kem, err = mlkem.NewDecapsulationKey768(seed); err != nil {
-				return relay.Keypair{}, errors.New("the relay key in the protected store is unreadable")
+	err := protected.New(home).Update(NS, staticName, func(raw string, ok bool) (string, bool, error) {
+		write := true
+		if ok {
+			var err error
+			if k, write, err = readStaticKey(raw); err != nil {
+				return "", false, err
 			}
-			return k, nil
-		} else if stored.Kem != "" {
-			return relay.Keypair{}, errors.New("the relay key in the protected store is unreadable")
+		} else {
+			var err error
+			if k, err = relay.NewKeypair(); err != nil {
+				return "", false, err
+			}
 		}
-		kem, err := mlkem.GenerateKey768()
-		if err != nil {
-			return relay.Keypair{}, err
+		if !write {
+			return "", false, nil
 		}
-		k.Kem = kem
-	} else {
-		var err error
-		if k, err = relay.NewKeypair(); err != nil {
-			return relay.Keypair{}, err
-		}
-	}
-	b, _ := json.Marshal(map[string]string{"Private": base64.RawURLEncoding.EncodeToString(k.Private),
-		"Public": base64.RawURLEncoding.EncodeToString(k.Public), "Kem": base64.RawURLEncoding.EncodeToString(k.Kem.Bytes())})
-	if err := s.Ensure(NS); err != nil {
-		return relay.Keypair{}, err
-	}
-	if err := s.Put(NS, staticName, string(b)); err != nil {
+		b, _ := json.Marshal(map[string]string{"Private": base64.RawURLEncoding.EncodeToString(k.Private),
+			"Public": base64.RawURLEncoding.EncodeToString(k.Public), "Kem": base64.RawURLEncoding.EncodeToString(k.Kem.Bytes())})
+		return string(b), true, nil
+	})
+	if err != nil {
 		return relay.Keypair{}, err
 	}
 	return k, nil
+}
+
+// readStaticKey is the static key stored as raw, and whether it needs writing: a key made before the ML-KEM key gets one.
+func readStaticKey(raw string) (k relay.Keypair, write bool, err error) {
+	unreadable := errors.New("the relay key in the protected store is unreadable")
+	var stored struct{ Private, Public, Kem string }
+	if json.Unmarshal([]byte(raw), &stored) != nil {
+		return k, false, unreadable
+	}
+	priv, e1 := base64.RawURLEncoding.DecodeString(stored.Private)
+	pub, e2 := base64.RawURLEncoding.DecodeString(stored.Public)
+	if e1 != nil || e2 != nil || len(priv) != 32 || len(pub) != 32 {
+		return k, false, unreadable
+	}
+	k = relay.Keypair{Private: priv, Public: pub}
+	if stored.Kem == "" {
+		k.Kem, err = mlkem.GenerateKey768()
+		return k, true, err
+	}
+	seed, err := base64.RawURLEncoding.DecodeString(stored.Kem)
+	if err == nil {
+		k.Kem, err = mlkem.NewDecapsulationKey768(seed)
+	}
+	if err != nil {
+		return k, false, unreadable
+	}
+	return k, false, nil
 }
 
 // Tokens hands out relay tokens for a device key, asking the account server again an hour before the one it holds expires.
@@ -209,28 +217,29 @@ func accountName(person string) string { return "account-" + person }
 
 const doorSignerName = "door-signer"
 
-// DoorSigner is home's ML-DSA-65 key, which its door signs each connection with (internal/doorsig); made the first time it is asked for.
+// DoorSigner is home's ML-DSA-65 key, which its door signs each connection with (internal/doorsig); made the first time it is asked for,
+// under the entry's lock, which holds across processes, so the daemon and an hl command asking at once get the same key.
 func DoorSigner(home string) (*mldsa.PrivateKey, error) {
-	staticMu.Lock()
-	defer staticMu.Unlock()
-	s := protected.New(home)
-	if raw, ok := s.Get(NS, doorSignerName); ok {
-		seed, err := base64.RawURLEncoding.DecodeString(raw)
-		if err != nil {
-			return nil, errors.New("the door's identity key in the protected store is unreadable")
+	var key *mldsa.PrivateKey
+	err := protected.New(home).Update(NS, doorSignerName, func(raw string, ok bool) (string, bool, error) {
+		var err error
+		if ok {
+			seed, derr := base64.RawURLEncoding.DecodeString(raw)
+			if derr == nil {
+				key, err = mldsa.NewPrivateKey(mldsa.MLDSA65(), seed)
+			}
+			if derr != nil || err != nil {
+				return "", false, errors.New("the door's identity key in the protected store is unreadable")
+			}
+			return "", false, nil
 		}
-		key, err := mldsa.NewPrivateKey(mldsa.MLDSA65(), seed)
-		if err != nil {
-			return nil, errors.New("the door's identity key in the protected store is unreadable")
+		if key, err = mldsa.GenerateKey(mldsa.MLDSA65()); err != nil {
+			return "", false, err
 		}
-		return key, nil
-	}
-	key, err := mldsa.GenerateKey(mldsa.MLDSA65())
+		return base64.RawURLEncoding.EncodeToString(key.Bytes()), true, nil
+	})
 	if err != nil {
 		return nil, err
 	}
-	if err := s.Ensure(NS); err != nil {
-		return nil, err
-	}
-	return key, s.Put(NS, doorSignerName, base64.RawURLEncoding.EncodeToString(key.Bytes()))
+	return key, nil
 }
