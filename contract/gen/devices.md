@@ -34,7 +34,8 @@ A method marked write takes a required `request_id`. Framing, roles, errors and 
 | `node.transcript` | member |  | `agent`, `session`, `at`, `rows` | `object` | `refused`, `bad_request` | node, not_on_node | not cached |
 | `node.heartbeat` | member |  | `version`, `wire?`, `min_wire?`, `platform?`, `boot?`, `load?`, `sessions?`, `accounts?`, `has?`, `battery?`, `metered?`, `laptop?`, `idle_s?`, `door?`, `set_aside?`, `build_refused?`, `origins?`, `app?`, `jobs?` | `{stop, doors, relay_keys, copy_holders, login_owner, promotion_logins, build, folders, forget_jobs, cluster, app_update}` | `refused`, `bad_request` | node | not cached |
 | `node.tokens` | member |  | `account`, `calls` | `object` | `refused`, `bad_request` | node | not cached |
-| `node.copy.pull` | member |  | `snapshot?`, `upto?`, `parts?` | `{send, more}` | `refused` | node, owner, copy | not cached |
+| `node.copy.pull` | member |  | `store?`, `snapshot?`, `upto?`, `parts?` | `{send, more}` | `refused` | node, owner, copy | not cached |
+| `node.copy.stores` | member |  | none | `{stores}` |  | node | not cached |
 | `node.work.mirror` | member |  | `ref?`, `have?`, `offset?` | `{refs, sha, size, data}` | `refused` | node, owner, off, relay, cellular | not cached |
 | `node.build.read` | member |  | `name`, `offset` | `{data}` | `refused`, `bad_request` | node, build | not cached |
 | `node.promote` | owner |  | none | `{number, handed_over}` | `refused` | board, door, copy | not cached |
@@ -164,6 +165,10 @@ A runner sends the calls one of its accounts' transcripts gained. Only on a runn
 ### `node.copy.pull`
 
 A runner pulls what its copy of the board lacks. Only on a runner's link (gate `node`). The board's copy is the folder Litestream writes on the master (board-copy in its home): each committed change within a second, a snapshot every hour, two hours kept. Only the owner's runners keep it: another person's is refused, gate `owner`, and drops any copy it holds; gate `copy` when the master keeps none now (the runner keeps what it holds). A pull that finds the runner already holding all of it sets the runner's copy in node.status.
+
+### `node.copy.stores`
+
+A runner asks whose store it may keep a copy of. Only on a runner's link (gate `node`). A shared machine (or an owner's) is told every person's store the master copies; a personal machine only its own person's. node.copy.pull with `store` refuses the rest, gate `owner`.
 
 ### `node.work.mirror`
 

@@ -15,7 +15,9 @@ import (
 	"github.com/handline/handline/go/internal/hlclient"
 	"github.com/handline/handline/go/kit/atomicfile"
 	"github.com/handline/handline/go/kit/joined"
+	"github.com/handline/handline/go/kit/paths"
 	"github.com/handline/handline/go/kit/protected"
+	"github.com/handline/handline/go/kit/store"
 	"github.com/handline/handline/go/protocol/devices"
 	"github.com/handline/handline/go/protocol/rpc"
 )
@@ -264,6 +266,7 @@ func (r *Runner) lead(dir string, m joined.Master, p joined.Promotion) error {
 	if err := restore(dir, r.cfg.DBFile, time.Now()); err != nil {
 		return fmt.Errorf("the copy did not restore: %w", err)
 	}
+	r.restoreStores()
 	if err := r.bindPromotionLogins(); err != nil {
 		r.cfg.Log("runner: could not preserve all AI login paths on promotion: %v", err)
 	}
@@ -275,6 +278,25 @@ func (r *Runner) lead(dir string, m joined.Master, p joined.Promotion) error {
 		return err
 	}
 	return joined.Lead(r.cfg.Home, m)
+}
+
+// restoreStores makes each person's store file of this home (people/<person>/store.sqlite) from the copy kept in that person's folder, a
+// store already there set aside as the board is: the first start as master attaches them, so conversations and usage carry on. A copy that
+// does not restore is told and left, and that person's store begins empty.
+func (r *Runner) restoreStores() {
+	people, err := os.ReadDir(paths.PeopleDir(r.cfg.Home))
+	if err != nil {
+		return
+	}
+	for _, e := range people {
+		dir := boardcopy.StoreDir(r.cfg.Home, e.Name())
+		if files, err := boardcopy.List(dir); err != nil || len(files) == 0 {
+			continue
+		}
+		if err := restore(dir, store.PersonStorePath(r.cfg.Home, e.Name()), time.Now()); err != nil {
+			r.cfg.Log("runner: the copy of the store of %s did not restore, so it begins empty here: %v", e.Name(), err)
+		}
+	}
 }
 
 // door is where this machine would serve as master now.
