@@ -129,6 +129,7 @@ type code struct {
 // served there, and the IPs its listeners bind.
 type Door struct {
 	Addr, Fingerprint string
+	Signer            string // the fingerprint of the ML-DSA-65 key the door signs its connections with, beside the certificate's
 	TLS, Web          bool
 	IPs               []string
 }
@@ -353,6 +354,9 @@ func WebLink(door Door, code string) string {
 		scheme = "https"
 		if door.Fingerprint != "" {
 			fp = "&fp=" + door.Fingerprint
+			if door.Signer != "" {
+				fp += "&sg=" + door.Signer
+			}
 		}
 	}
 	return scheme + "://" + door.Addr + "/#pair=" + url.QueryEscape(code) + fp

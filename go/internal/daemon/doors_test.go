@@ -58,7 +58,7 @@ func TestAPairOnAnUnservedWiFiAddressOpensItsDoorWhichClosesWhenNothingNamesIt(t
 	}
 	res := call(t, c, "device.pair", `{"host":"::1"}`)["result"].(map[string]any)
 	link, code := res["web_link"].(string), res["code"].(string)
-	if !strings.HasPrefix(link, "https://[::1]:") || !strings.HasSuffix(link, "&fp="+res["fingerprint"].(string)) || boundAddr(t, d, "::1") == "" {
+	if !strings.HasPrefix(link, "https://[::1]:") || !strings.Contains(link, "&fp="+res["fingerprint"].(string)+"&sg=") || boundAddr(t, d, "::1") == "" {
 		t.Fatalf("the pair did not open the Wi-Fi door: %v", res)
 	}
 	d.net.relisten()

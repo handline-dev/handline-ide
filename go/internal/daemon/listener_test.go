@@ -156,7 +156,7 @@ func TestThePairingCodeNamesTheAdvertisedAddressAndTheFingerprint(t *testing.T) 
 	}
 	defer d.Close()
 	code, link := pairCode(d.dev)
-	if link != "https://mac.tail1234.ts.net:7443/#pair="+code+"&fp="+networkFingerprint(d) || networkFingerprint(d) == "" {
+	if link != "https://mac.tail1234.ts.net:7443/#pair="+code+"&fp="+networkFingerprint(d)+"&sg="+d.net.signerFingerprint(defaultDoor(d)) || networkFingerprint(d) == "" {
 		t.Fatal(link)
 	}
 }

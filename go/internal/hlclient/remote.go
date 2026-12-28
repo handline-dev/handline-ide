@@ -1,6 +1,7 @@
 package hlclient
 
 import (
+	"context"
 	"crypto/sha256"
 	"crypto/tls"
 	"encoding/hex"
@@ -38,7 +39,7 @@ func Join(home, link, name, kind, node, machine string, known ...string) (joined
 	var ws *websocket.Conn
 	viaRelay := false
 	if l.Direct {
-		ws, err = DialMaster(addr, fp)
+		ws, err = DialDoorSigned(10*time.Second, addr, fp, l.Signer, "/rpc", nil)
 	}
 	if ws == nil && l.Ticket != "" {
 		var done func()
@@ -107,7 +108,7 @@ func Join(home, link, name, kind, node, machine string, known ...string) (joined
 			return lost(err)
 		}
 	}
-	m := joined.Master{Addr: addr, Fingerprint: fp, Token: reply.Result.Token, Device: reply.Result.Device, At: time.Now().Unix()}
+	m := joined.Master{Addr: addr, Fingerprint: fp, Signer: l.Signer, Token: reply.Result.Token, Device: reply.Result.Device, At: time.Now().Unix()}
 	if viaRelay {
 		m.Keys = []string{l.MasterKey}
 	}
@@ -134,6 +135,7 @@ func Join(home, link, name, kind, node, machine string, known ...string) (joined
 // ("" for Handline's own).
 type Link struct {
 	Addr, Code, FP                   string
+	Signer                           string // the fingerprint of the ML-DSA-65 key the master's door signs its connections with ("" for none)
 	Direct                           bool
 	MasterKey, Ticket, AccountServer string
 }
@@ -149,6 +151,12 @@ func ReadLink(link string) (Link, error) {
 			q, _ = url.ParseQuery(u.Fragment)
 		}
 		l.MasterKey, l.Ticket, l.AccountServer = q.Get("nk"), q.Get("tk"), q.Get("as")
+		if sg := strings.ToLower(q.Get("sg")); sg != "" {
+			if b, err := hex.DecodeString(sg); err != nil || len(b) != sha256.Size {
+				return Link{}, errors.New("the pairing link's sg is not a sha256 fingerprint")
+			}
+			l.Signer = sg
+		}
 		if code == "" {
 			code = q.Get("pair")
 			if u.Scheme == "handline" {
@@ -212,11 +220,22 @@ func DialDoor(addr, fp, path string, header http.Header) (*websocket.Conn, error
 
 // DialDoorWithin is DialDoor with wait as its bound, from the TCP connection to the websocket's answer.
 func DialDoorWithin(wait time.Duration, addr, fp, path string, header http.Header) (*websocket.Conn, error) {
+	return DialDoorSigned(wait, addr, fp, "", path, header)
+}
+
+// DialDoorSigned is DialDoorWithin that, with signer, the fingerprint of the ML-DSA-65 key the pairing named, also has the door prove it
+// holds that key on this connection (internal/doorsig) before anything else is sent over it, the header with a token included: a
+// certificate alone is ECDSA, which a quantum computer could forge while the connection is made. An empty signer (a pairing from before
+// the key) pins the certificate alone.
+func DialDoorSigned(wait time.Duration, addr, fp, signer, path string, header http.Header) (*websocket.Conn, error) {
 	dialer := websocket.Dialer{HandshakeTimeout: wait, NetDialContext: netgate.Dial(false)}
 	scheme := "ws"
+	if signer != "" && fp == "" {
+		return nil, fmt.Errorf("cannot reach the main computer at %s: the pairing names an identity key for a door with no certificate", addr)
+	}
 	if fp != "" {
 		scheme = "wss"
-		dialer.TLSClientConfig = &tls.Config{
+		conf := &tls.Config{
 			InsecureSkipVerify: true, // the master's certificate is its own: the fingerprint the link names is what is trusted
 			VerifyConnection: func(cs tls.ConnectionState) error {
 				if len(cs.PeerCertificates) == 0 {
@@ -228,6 +247,12 @@ func DialDoorWithin(wait time.Duration, addr, fp, path string, header http.Heade
 				}
 				return nil
 			},
+		}
+		dialer.TLSClientConfig = conf
+		if signer != "" {
+			dialer.NetDialTLSContext = func(ctx context.Context, network, address string) (net.Conn, error) {
+				return dialProven(ctx, dialer.NetDialContext, conf, network, address, signer)
+			}
 		}
 	}
 	ws, resp, err := dialer.Dial(scheme+"://"+addr+path, header)

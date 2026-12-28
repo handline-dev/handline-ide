@@ -178,5 +178,5 @@ func dialDirect(m joined.Master) (*websocket.Conn, error) {
 	if m.Addr == "" {
 		return nil, errors.New("the cluster was joined over the relay alone")
 	}
-	return hlclient.DialDoorWithin(directWait, m.Addr, m.Fingerprint, "/rpc", nil)
+	return hlclient.DialDoorSigned(directWait, m.Addr, m.Fingerprint, m.Signer, "/rpc", nil)
 }

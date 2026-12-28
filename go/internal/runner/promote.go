@@ -44,7 +44,7 @@ func (r *Runner) obey(m joined.Master) {
 	defer r.recordMu.Unlock()
 	r.mu.Lock()
 	next := r.cfg.Master
-	next.Addr, next.Fingerprint, next.Node, next.Number, next.Version = m.Addr, m.Fingerprint, m.Node, m.Number, m.Version
+	next.Addr, next.Fingerprint, next.Signer, next.Node, next.Number, next.Version = m.Addr, m.Fingerprint, m.Signer, m.Node, m.Number, m.Version
 	same := reflect.DeepEqual(r.cfg.Master, next)
 	r.cfg.Master = next
 	r.mu.Unlock()
@@ -52,7 +52,7 @@ func (r *Runner) obey(m joined.Master) {
 		return
 	}
 	if _, err := joined.Update(r.cfg.Home, next.Token, func(kept *joined.Master) {
-		kept.Addr, kept.Fingerprint, kept.Node, kept.Number, kept.Version = next.Addr, next.Fingerprint, next.Node, next.Number, next.Version
+		kept.Addr, kept.Fingerprint, kept.Signer, kept.Node, kept.Number, kept.Version = next.Addr, next.Fingerprint, next.Signer, next.Node, next.Number, next.Version
 	}); err != nil {
 		r.cfg.Log("runner: the main computer %s was not kept for the next start: %v", next.Addr, err)
 	}
@@ -138,7 +138,7 @@ func (r *Runner) masterAnswers(doors []hlclient.Door, over <-chan struct{}) bool
 		return true
 	}
 	r.cfg.Log("runner: %s is the main computer now, number %d, at %s", best.Node, says.Number, best.Addr)
-	m.Addr, m.Fingerprint, m.Node, m.Number = best.Addr, best.FP, best.Node, says.Number
+	m.Addr, m.Fingerprint, m.Signer, m.Node, m.Number = best.Addr, best.FP, "", best.Node, says.Number // its identity key is not known here yet
 	r.obey(m)
 	return true
 }

@@ -20,6 +20,7 @@ import (
 	"github.com/handline/handline/go/internal/hlclient"
 	"github.com/handline/handline/go/internal/relay"
 	"github.com/handline/handline/go/kit/sqltext"
+	"github.com/handline/handline/go/protocol/devices"
 	"github.com/handline/handline/go/protocol/rpc"
 )
 
@@ -630,5 +631,34 @@ func TestTheDoorAndTheClientNegotiateTheHybridKeyExchange(t *testing.T) {
 	cs := ws.UnderlyingConn().(*tls.Conn).ConnectionState()
 	if cs.CurveID != tls.X25519MLKEM768 || cs.Version != tls.VersionTLS13 {
 		t.Fatalf("key exchange %v over version %x, want X25519MLKEM768 over TLS 1.3", cs.CurveID, cs.Version)
+	}
+}
+
+// A machine paired with the fingerprint of the door's ML-DSA-65 key reaches the door only when the door proves that key on the connection,
+// and the pairing link names it beside the certificate's fingerprint.
+func TestADoorProvesItsIdentityKeyToAMachinePairedWithIt(t *testing.T) {
+	d := startNet(t)
+	l := defaultDoor(d)
+	signer := d.net.signerFingerprint(l)
+	if len(signer) != 64 {
+		t.Fatalf("signer %q", signer)
+	}
+	ws, err := hlclient.DialDoorSigned(10*time.Second, networkAddr(d), networkFingerprint(d), signer, "/rpc", nil)
+	if err != nil {
+		t.Fatalf("the door's own key was refused: %v", err)
+	}
+	ws.Close()
+	if ws, err := hlclient.DialDoorSigned(10*time.Second, networkAddr(d), networkFingerprint(d), strings.Repeat("0", 64), "/rpc", nil); err == nil {
+		ws.Close()
+		t.Fatal("a key the pairing did not name was taken")
+	}
+	door, _ := d.net.door("")
+	link := devices.WebLink(door, "code")
+	if !strings.Contains(link, "&fp="+networkFingerprint(d)+"&sg="+signer) {
+		t.Fatalf("link %s", link)
+	}
+	read, err := hlclient.ReadLink(link)
+	if err != nil || read.Signer != signer {
+		t.Fatalf("read %+v %v", read, err)
 	}
 }

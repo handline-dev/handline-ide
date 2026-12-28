@@ -360,7 +360,7 @@ func TestDevicePairNamesTheChosenHostInItsLink(t *testing.T) {
 	setAddresses(t, c, `["mac.local"]`)
 	_, port, _ := net.SplitHostPort(boundAddr(t, d, "127.0.0.1"))
 	res := call(t, c, "device.pair", `{}`)["result"].(map[string]any)
-	if res["fingerprint"] == "" || res["web_link"] != "https://mac.local:"+port+"/#pair="+res["code"].(string)+"&fp="+res["fingerprint"].(string) {
+	if res["fingerprint"] == "" || !strings.HasPrefix(res["web_link"].(string), "https://mac.local:"+port+"/#pair="+res["code"].(string)+"&fp="+res["fingerprint"].(string)+"&sg=") {
 		t.Fatalf("%v", res)
 	}
 	if _, has := res["uri"]; has {
@@ -414,7 +414,7 @@ func TestAPairingPicksTheTailscaleNameElseTheFirstWiFiAddressAndServesIt(t *test
 	serveOn(d, netAddress{Host: "mac.local", Kind: kindMDNS, IPs: loop}, netAddress{Host: "127.0.0.1", Kind: kindLAN, Iface: "en0", IPs: loop}, away)
 	d.net.relisten()
 	res := pair()
-	if l, _ := res["web_link"].(string); !strings.HasPrefix(l, "https://127.0.0.1:") || res["fingerprint"] == "" || !strings.HasSuffix(l, "&fp="+res["fingerprint"].(string)) {
+	if l, _ := res["web_link"].(string); !strings.HasPrefix(l, "https://127.0.0.1:") || res["fingerprint"] == "" || !strings.Contains(l, "&fp="+res["fingerprint"].(string)+"&sg=") {
 		t.Fatalf("without Tailscale the pairing does not name the first Wi-Fi address: %v", res)
 	}
 }
@@ -631,7 +631,7 @@ func TestDevicePairNamesTheHostItIsGiven(t *testing.T) {
 	serveOn(d, netAddress{Host: "127.0.0.1", IPs: loop}, netAddress{Host: "mac.local", Kind: kindMDNS, IPs: loop})
 	setAddresses(t, c, `["127.0.0.1", "mac.local"]`)
 	res := call(t, c, "device.pair", `{"host":"mac.local"}`)["result"].(map[string]any)
-	if l, _ := res["web_link"].(string); !strings.HasPrefix(l, "https://mac.local:") || !strings.HasSuffix(l, "&fp="+res["fingerprint"].(string)) {
+	if l, _ := res["web_link"].(string); !strings.HasPrefix(l, "https://mac.local:") || !strings.Contains(l, "&fp="+res["fingerprint"].(string)+"&sg=") {
 		t.Fatalf("%v", res)
 	}
 	if r := call(t, c, "device.pair", `{"host":"10.9.9.9"}`); gate(r) != "network" {

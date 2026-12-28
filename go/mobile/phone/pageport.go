@@ -221,5 +221,5 @@ func (l *link) dialPage(node string, port int) (*websocket.Conn, error) {
 	if !ok || master.Addr == "" {
 		return nil, errors.New("the main computer is disconnected")
 	}
-	return hlclient.DialDoorWithin(directWait, master.Addr, master.Fingerprint, path, headers)
+	return hlclient.DialDoorSigned(directWait, master.Addr, master.Fingerprint, master.Signer, path, headers)
 }

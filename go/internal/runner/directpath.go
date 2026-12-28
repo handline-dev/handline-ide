@@ -128,5 +128,5 @@ func (r *Runner) dialDoorOn(p *holepunch.Path, relayed bool, path string, header
 		return hlclient.DialRelayDoor(r.cfg.Home, path, header)
 	}
 	m := r.master()
-	return hlclient.DialDoor(m.Addr, m.Fingerprint, path, header)
+	return hlclient.DialDoorSigned(10*time.Second, m.Addr, m.Fingerprint, m.Signer, path, header)
 }

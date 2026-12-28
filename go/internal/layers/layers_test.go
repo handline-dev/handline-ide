@@ -120,6 +120,7 @@ var layer = map[string]int{
 	"fileon/fileontest":      0,
 	"jobadopt":               0,
 	"holepunch":              0,
+	"doorsig":                0,
 	// L1 wire and infra
 	"browser":                 1,
 	"sim":                     1,

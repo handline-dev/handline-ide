@@ -27,6 +27,9 @@ type Master struct {
 	Cluster     string `json:"cluster,omitempty"` // the cluster's name as the master's last heartbeat answer said
 	// Keys are the cluster's owner machines' public keys (base64url X25519), any of which this machine takes as its master over the relay.
 	Keys []string `json:"keys,omitempty"`
+	// Signer is the SHA-256 (hex) of the ML-DSA-65 key the master's door signs each connection with, as the pairing link named it; "" when
+	// the link named none, which pins the certificate alone.
+	Signer string `json:"sg,omitempty"`
 }
 
 // Of is the master home joined; false when it joined none.

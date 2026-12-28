@@ -1,6 +1,7 @@
 package accountsrv
 
 import (
+	"crypto/mldsa"
 	"crypto/mlkem"
 	"encoding/base64"
 	"encoding/json"
@@ -205,3 +206,31 @@ func ForgetPersonAccount(home, person string) error {
 }
 
 func accountName(person string) string { return "account-" + person }
+
+const doorSignerName = "door-signer"
+
+// DoorSigner is home's ML-DSA-65 key, which its door signs each connection with (internal/doorsig); made the first time it is asked for.
+func DoorSigner(home string) (*mldsa.PrivateKey, error) {
+	staticMu.Lock()
+	defer staticMu.Unlock()
+	s := protected.New(home)
+	if raw, ok := s.Get(NS, doorSignerName); ok {
+		seed, err := base64.RawURLEncoding.DecodeString(raw)
+		if err != nil {
+			return nil, errors.New("the door's identity key in the protected store is unreadable")
+		}
+		key, err := mldsa.NewPrivateKey(mldsa.MLDSA65(), seed)
+		if err != nil {
+			return nil, errors.New("the door's identity key in the protected store is unreadable")
+		}
+		return key, nil
+	}
+	key, err := mldsa.GenerateKey(mldsa.MLDSA65())
+	if err != nil {
+		return nil, err
+	}
+	if err := s.Ensure(NS); err != nil {
+		return nil, err
+	}
+	return key, s.Put(NS, doorSignerName, base64.RawURLEncoding.EncodeToString(key.Bytes()))
+}

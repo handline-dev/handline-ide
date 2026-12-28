@@ -3,6 +3,7 @@ package daemon
 import (
 	"cmp"
 	"context"
+	"crypto/mldsa"
 	"crypto/sha256"
 	"crypto/tls"
 	"encoding/hex"
@@ -21,6 +22,8 @@ import (
 	"github.com/gorilla/websocket"
 
 	dbpkg "github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/internal/accountsrv"
+	"github.com/handline/handline/go/internal/doorsig"
 	"github.com/handline/handline/go/internal/netgate"
 	"github.com/handline/handline/go/internal/nodes"
 	"github.com/handline/handline/go/internal/relay"
@@ -129,14 +132,16 @@ type doorSpec struct {
 // unset a host is in demand while a live pairing code or a paired device names it, so with neither only loopback is served; set (tests and
 // servers), the hosts it lists are. The doors are made again as demand, the setting or this machine's interfaces change, without a restart.
 type netDoors struct {
-	d    *Daemon
-	cfg  Config
-	rs   *rpc.Server
-	port string
-	ui   http.Handler // the web page every door serves; nil serves none
-	src  *certSource  // the certificate a TLS door presents
-	ts   *tsCert
-	stop chan struct{}
+	d        *Daemon
+	cfg      Config
+	rs       *rpc.Server
+	port     string
+	ui       http.Handler // the web page every door serves; nil serves none
+	src      *certSource  // the certificate a TLS door presents
+	signerMu sync.Mutex
+	signer   *mldsa.PrivateKey // the ML-DSA-65 key the door signs its connections with; nil until first needed
+	ts       *tsCert
+	stop     chan struct{}
 
 	relistening  sync.Mutex // one relisten at a time, so an older want is never applied over a newer one
 	mu           sync.Mutex
@@ -470,6 +475,7 @@ func (n *netDoors) listen(ip string, spec doorSpec) (*networkListener, error) {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/rpc", n.serveRPC(l, &up, ip))
 	mux.HandleFunc("/port", func(w http.ResponseWriter, r *http.Request) { n.servePort(l, &up, w, r) })
+	mux.HandleFunc("/identity", n.serveIdentity)
 	mux.HandleFunc("/webtab", func(w http.ResponseWriter, r *http.Request) { n.backWebTab(l, &up, w, r) })
 	if n.ui != nil && spec.web {
 		mux.Handle("/", n.ui)
@@ -512,6 +518,53 @@ func (n *netDoors) serveRPC(l *networkListener, up *websocket.Upgrader, door str
 		}
 		n.rs.ServeNet(tr, remoteHost(r.RemoteAddr), door, func() { ws.Close() })
 	}
+}
+
+// serveIdentity is the door's /identity: its ML-DSA-65 key and its signature of this connection, in the headers of an empty answer. A
+// machine paired with the key's fingerprint asks for it on the connection it then calls over, and sends nothing of its own before it has
+// checked it (internal/doorsig): a certificate alone is ECDSA, which a quantum computer could forge while the connection is made.
+func (n *netDoors) serveIdentity(w http.ResponseWriter, r *http.Request) {
+	if r.TLS == nil {
+		http.NotFound(w, r)
+		return
+	}
+	key, err := n.doorKey()
+	if err == nil {
+		err = doorsig.Sign(key, *r.TLS, w.Header())
+	}
+	if err != nil {
+		n.cfg.Log("network listener: the door's identity was not signed: %v", err)
+		http.Error(w, "no identity", http.StatusInternalServerError)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// doorKey is this machine's door identity key, read from the protected store the first time it is needed.
+func (n *netDoors) doorKey() (*mldsa.PrivateKey, error) {
+	n.signerMu.Lock()
+	defer n.signerMu.Unlock()
+	if n.signer == nil {
+		key, err := accountsrv.DoorSigner(n.cfg.Home)
+		if err != nil {
+			return nil, err
+		}
+		n.signer = key
+	}
+	return n.signer, nil
+}
+
+// signerFingerprint is the fingerprint of the identity key a pairing link names beside the certificate's: for a door of its own certificate.
+func (n *netDoors) signerFingerprint(l *networkListener) string {
+	if l.src == nil {
+		return ""
+	}
+	key, err := n.doorKey()
+	if err != nil {
+		n.cfg.Log("network listener: no identity key for the pairing link: %v", err)
+		return ""
+	}
+	return doorsig.Fingerprint(key.PublicKey())
 }
 
 // tlsSource is -cert and -key when given, else the certificate the daemon made for its LAN doors (made the first time one is needed).
@@ -562,7 +615,7 @@ func (n *netDoors) door(host string) (devices.Door, bool) {
 			for j, ip := range a.IPs {
 				ips[j] = ip.String()
 			}
-			return devices.Door{Addr: addr, Fingerprint: l.Fingerprint(), TLS: l.src != nil || l.spec.ts != nil, Web: n.ui != nil && l.spec.web, IPs: ips}, true
+			return devices.Door{Addr: addr, Fingerprint: l.Fingerprint(), Signer: n.signerFingerprint(l), TLS: l.src != nil || l.spec.ts != nil, Web: n.ui != nil && l.spec.web, IPs: ips}, true
 		}
 	}
 	return devices.Door{}, false
