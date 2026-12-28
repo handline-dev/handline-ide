@@ -75,7 +75,7 @@ function byHeads(people: number): Item[] {
   });
 }
 
-/** A room per team, as wide as its desks across, MOST desks at most to one, the desks shared out evenly; those in no team last, with the
+/** A room per team (a team with no name has no sign), as wide as its desks across, MOST desks at most to one, the desks shared out evenly; those in no team last, with the
  *  hire desk, to stand beside the hall. */
 function byGroups(groups: Group[], people: number): Item[] {
   return groups.flatMap((g, team) => {
@@ -244,7 +244,7 @@ export function planWide({
         if (last) doorway = onSquare(gap);
       }
       if (box.kind === 'team') teams.push({ x, z, seats: box.seats ?? [] });
-      if (box.name !== undefined) {
+      if (box.name) {
         // Clear of the walls at its sides, on the inner face of the one behind: no team sits in the front row, whose doorways are in that one.
         const rug = rugOf(layout.colours, teams.length - 1);
         signs.push({ text: box.name, mid: x + box.w / 2, w: box.w - T, z: r ? z + T / 2 : z, rug });

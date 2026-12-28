@@ -1,7 +1,7 @@
 // The camera over the whole screen until it reads a pairing code, then the join.
 import { useNavigation } from '@react-navigation/native';
 import { CameraView } from 'expo-camera';
-import { ChevronLeft, Link2 } from 'lucide-react-native';
+import { ChevronLeft, ClipboardPaste } from 'lucide-react-native';
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -63,7 +63,7 @@ export function Scan() {
       </View>
       {!joining && (
         <View style={[s.foot, { bottom: bottom + 12 }]}>
-          <Button label="Paste link" icon={Link2} tone="overCamera" onPress={() => nav.navigate('Paste')} />
+          <Button label="Paste link" icon={ClipboardPaste} tone="overCamera" onPress={() => nav.navigate('Paste')} />
         </View>
       )}
     </View>

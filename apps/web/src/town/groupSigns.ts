@@ -21,7 +21,7 @@ function mostOf(groups: (number | null)[]): number | null {
 /** The group signs of `room` as it stands, an arranged one too: a carpet most of whose desks are one group's carries that group's name on
  *  the wall behind it. A carpet with no desk, a tie, or more desks of no group than of any one carries none. */
 export function signsOf(room: Pick<Room, 'blocks' | 'people'>, house: Pick<House, 'groups'>): GroupSign[] {
-  const names = new Map((house.groups ?? []).map((t) => [t.id, t.name]));
+  const names = new Map((house.groups ?? []).filter((t) => t.name).map((t) => [t.id, t.name]));
   if (!names.size) return [];
   const desks = room.people.flatMap((p) => {
     const top = room.blocks.find((b) => b.tag === `desk:${p.key}` && b.part?.startsWith('desk:'));

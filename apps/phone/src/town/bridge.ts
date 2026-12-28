@@ -9,6 +9,9 @@ export type Scene = {
   office: Methods['office.get']['result'] | null;
   agents: Methods['agents.list']['result']['agents'];
   people: Methods['people.list']['result']['people'];
+  /** A made-up office to be watched: all of it in view, the owner ('you') at their desk with `lead` beside. `talks` speaks now; `gives` is a
+   *  paper carried to a desk, walked once for each `n`. */
+  sample?: { lead: string; talks: string | null; gives: { n: number; from: string; to: string } | null };
 };
 
 export type ToPage = { type: 'scene'; scene: Scene } | { type: 'visible'; visible: boolean };

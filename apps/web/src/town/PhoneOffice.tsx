@@ -1,5 +1,6 @@
-// The phone's Town page: one office, look only, framed whole for a portrait screen (phoneMain.tsx hosts it). No founder, no walking in, no
-// window or menu: the host's scene is drawn as the app's office is (office.ts, Cast.tsx), a tap on a person names it back to the host.
+// The phone's Town page: one office, look only, framed whole for a portrait screen (phoneMain.tsx hosts it). No founder but in a sample
+// (PhoneSample.tsx), no walking in, no window or menu: the host's scene is drawn as the app's office is (office.ts, Cast.tsx), a tap on a
+// person names it back to the host.
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { OWN } from '@handline/app-core/look';
 import { Lawn } from '#src/town/Lawn.tsx';
@@ -18,8 +19,9 @@ import { useEvening } from '#src/town/daylight.ts';
 import { EVENING_YARD, lawnAt } from '#src/town/palette.ts';
 import { SLAB } from '#src/town/room.ts';
 import { paceFrames } from '#src/town/frames.ts';
-import { arrangedOf, farthestOf, frameOf, houseOf, personAt, PHONE_ZOOM, type Scene } from '#src/town/phoneScene.ts';
+import { arrangedOf, farthestOf, frameOf, houseOf, personAt, PHONE_ZOOM, wholeOf, type Scene } from '#src/town/phoneScene.ts';
 import type { Founder } from '#src/town/founder.tsx';
+import { seatedAt, Talk, useGiven } from '#src/town/PhoneSample.tsx';
 import type { Pair } from '#src/town/zoom.ts';
 import type { Off } from '#src/town/laid.ts';
 import { useSize } from '#src/ui/useSize.ts';
@@ -38,12 +40,12 @@ const NOBODY = { get: () => null, subscribe: () => () => {} } as unknown as Foun
 /** The scene's office drawn in the page's whole size; `visible` false stops every frame; `onAgent` hears a tap on a person. */
 export function PhoneOffice({ scene, visible, onAgent }: { scene: Scene; visible: boolean; onAgent: (agent: string) => void }) {
   const crowd = useCrowd();
-  const base = useMemo(() => houseOf(scene), [scene.workspace, scene.agents]); // eslint-disable-line react-hooks/exhaustive-deps
+  const base = useMemo(() => houseOf(scene), [scene.workspace, scene.agents, scene.sample?.lead]); // eslint-disable-line react-hooks/exhaustive-deps
   const house = useSteady(base);
   const desks = useToDesks(crowd, house);
   const layoutKey = scene.office ? `${scene.office.version}:${JSON.stringify(scene.office.layout)}` : '';
   const arranged = useMemo(() => arrangedOf(scene.office), [layoutKey]); // eslint-disable-line react-hooks/exhaustive-deps
-  const { office, drawn } = useOffice({ house, dark: desks, arranged, where: scene.workspace });
+  const { office, drawn } = useOffice({ house, dark: desks, density: scene.sample ? 'wide' : undefined, arranged, where: scene.workspace });
   const evening = useEvening();
   const lawn = lawnAt(evening, EVENING_YARD);
   return (
@@ -66,6 +68,10 @@ function Room({ scene, visible, house, crowd, office, drawn, onAgent }: RoomProp
   const pane = useRef<HTMLDivElement>(null);
   const [pw, ph] = useSize(pane, (el) => [el.clientWidth, el.clientHeight] as const, [0, 0] as const);
   usePlaced(crowd, drawn.stage);
+  const { sample } = scene;
+  useGiven(crowd, sample?.gives ?? null);
+  const sampled = !!sample;
+  const founder = useMemo(() => (sampled ? seatedAt(drawn.cast.mine) : NOBODY), [sampled, drawn]);
   const [touched, setTouched] = useState(false);
   const walking = useSyncExternalStore(crowd.subscribe, () => crowd.get().size > 0);
   const [idle, setIdle] = useState(false);
@@ -88,9 +94,9 @@ function Room({ scene, visible, house, crowd, office, drawn, onAgent }: RoomProp
       if (on) setIdle(false);
     },
   });
-  const scale = base * zoom;
+  const scale = base * (sample && framed ? wholeOf(drawn.shape, [pw, ph], base) : zoom);
   const focus: Pair | null = framed ? frameOf(drawn.shape, [pw, ph], { scale, focus: centre ?? undefined }) : null;
-  const seeThrough = useSeeThrough(office, NOBODY, crowd);
+  const seeThrough = useSeeThrough(office, founder, crowd);
   const kinds = useMemo(() => new Map(house.people.map((p) => [p.key, screenKind(p.motion, { page: !!p.pages?.length })])), [house.people]);
   const tapped = (at: [number, number]) => {
     if (moved.current) return;
@@ -128,14 +134,15 @@ function Room({ scene, visible, house, crowd, office, drawn, onAgent }: RoomProp
                 off={NONE_OFF}
                 onPoint={(what, at) => what === 'click' && at && tapped(at)}
               >
-                <Seated crowd={crowd} />
+                <Seated crowd={crowd} founder={founder} />
                 <Layer drawn={drawn} scale={scale}>
-                  <Names drawn={drawn} crowd={crowd} scale={scale} you={false} />
+                  <Names drawn={drawn} crowd={crowd} scale={scale} hires={!sample} you={false} />
                 </Layer>
                 {drawn.front.door && <OfficeDoor swing={null} onDone={() => {}} />}
               </OfficePicture>
               <Layer drawn={drawn} scale={scale}>
                 <Bubbles drawn={drawn} crowd={crowd} />
+                {sample && <Talk drawn={drawn} sample={sample} scale={scale} />}
                 <MarksOf drawn={drawn} crowd={crowd} people={house.people} scale={scale} cheers={NO_CHEERS} me={scene.me} pops={[]} />
               </Layer>
             </div>
@@ -146,8 +153,8 @@ function Room({ scene, visible, house, crowd, office, drawn, onAgent }: RoomProp
   );
 }
 
-/** Everyone seated or walking, pushed onto the office's canvas as the people move (Cast.tsx People, without the founder). */
-function Seated({ crowd }: { crowd: Crowd }) {
+/** Everyone seated or walking, pushed onto the office's canvas as the people move (Cast.tsx People). */
+function Seated({ crowd, founder }: { crowd: Crowd; founder: Founder }) {
   const gl = useOfficeGL();
   const office = useOfficeNow();
   useEffect(() => {
@@ -156,11 +163,14 @@ function Seated({ crowd }: { crowd: Crowd }) {
       const drawn = office.shown();
       if (!drawn) return;
       const movers = crowd.get();
-      gl.set({ sprites: castOf({ drawn, me: null, movers, cheers: NO_CHEERS, look: OWN }), shadows: shadowsOf(drawn, null, movers) });
+      gl.set({
+        sprites: castOf({ drawn, me: founder.get(), movers, cheers: NO_CHEERS, look: OWN }),
+        shadows: shadowsOf(drawn, founder.get(), movers),
+      });
     };
     put();
     const offs = [crowd.subscribe(put), office.subscribe(put)];
     return () => offs.forEach((off) => off());
-  }, [gl, office, crowd]);
+  }, [gl, office, crowd, founder]);
   return null;
 }

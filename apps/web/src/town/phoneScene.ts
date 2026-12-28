@@ -18,7 +18,14 @@ export type Scene = {
   office: KeptOffice | null;
   agents: AgentView[];
   people: BoardPerson[];
+  sample?: Sample;
 };
+
+/** An office made up to be watched: the whole of it in view, the founder at their desk and `lead` (an agent's key) at the one beside it, the
+ *  others in one room. `talks`: who speaks now, an agent's key or YOU; `gives`: the paper one carries to a desk now, walked once for each `n`. */
+export type Sample = { lead: string; talks: string | null; gives: { n: number; from: string; to: string } | null };
+/** The founder, where a sample names who speaks. */
+export const YOU = 'you';
 
 /** What the host says to the page. `visible` false: nothing is drawn till it says true. */
 export type ToPage = { type: 'scene'; scene: Scene } | { type: 'visible'; visible: boolean };
@@ -40,7 +47,7 @@ export function heardOf(raw: unknown): ToPage | null {
   if (!isObject(msg)) return null;
   if (msg.type === 'visible') return typeof msg.visible === 'boolean' ? { type: 'visible', visible: msg.visible } : null;
   if (msg.type !== 'scene' || !isObject(msg.scene)) return null;
-  const { workspace, me, office, agents, people } = msg.scene;
+  const { workspace, me, office, agents, people, sample } = msg.scene;
   if (typeof workspace !== 'string' || typeof me !== 'string' || !Array.isArray(agents)) return null;
   if (office !== null && !isObject(office)) return null;
   return {
@@ -51,15 +58,19 @@ export function heardOf(raw: unknown): ToPage | null {
       office: office as KeptOffice | null,
       agents: agents.filter(isObject) as unknown as AgentView[],
       people: (Array.isArray(people) ? people.filter(isObject) : []) as unknown as BoardPerson[],
+      ...(isObject(sample) && typeof sample.lead === 'string' ? { sample: sample as Sample } : {}),
     },
   };
 }
 
 /** The workspace's house as the town has it: its agents, as many as are read, the temps lent from them beside them as the app's Town has
  *  them (a resting agent with a temp at work sits at its desk); none of the founder's turn, which the page does not show. */
-export function houseOf({ workspace, agents }: Scene, now = Date.now()): House {
-  const row = { key: workspace, name: workspace, lead: null } as unknown as Workspace;
-  const mine = agents.filter((a) => a.workspace === workspace);
+export function houseOf({ workspace, agents, sample }: Scene, now = Date.now()): House {
+  // A lead in no team, the others in one, sits beside the founder (planWide.ts); that team has no name, so its room has no sign.
+  const team = { id: 1, name: '' };
+  const row = { key: workspace, name: workspace, lead: sample?.lead ?? null, groups: sample && [team] } as unknown as Workspace;
+  const own = agents.filter((a) => a.workspace === workspace);
+  const mine = sample ? own.map((a) => (a.key === sample.lead ? a : { ...a, group: team.id })) : own;
   return townOf({ workspaces: [row], agents: mine.filter((a) => !a.hired_from), seats: mine, turn: [], counts: {}, now }).houses[0];
 }
 
@@ -115,7 +126,11 @@ export function frameOf(shape: Shape, pane: Pair, { scale, focus }: { scale: num
 
 /** How far out a pinch goes: the whole room in the view, a little less near; never nearer than the framed size. */
 export function farthestOf(shape: Shape, pane: Pair, scale: number): number {
+  return Math.min(1, Math.max(0.2, wholeOf(shape, pane, scale) * 0.9));
+}
+
+/** The zoom that just fits the whole room in the view. */
+export function wholeOf(shape: Shape, pane: Pair, scale: number): number {
   const r = roomBox(shape);
-  const whole = Math.min(pane[0] / (r.w + 2 * EDGE), pane[1] / (r.h + 2 * EDGE)) / scale;
-  return Math.min(1, Math.max(0.2, whole * 0.9));
+  return Math.min(pane[0] / (r.w + 2 * EDGE), pane[1] / (r.h + 2 * EDGE)) / scale;
 }

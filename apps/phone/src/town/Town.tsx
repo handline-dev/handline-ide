@@ -7,7 +7,7 @@ import { useEffect, useRef, useState } from 'react';
 import { AppState, StyleSheet, type ViewStyle, type StyleProp } from 'react-native';
 import { WebView, type WebViewMessageEvent } from 'react-native-webview';
 import page from '#assets/town/index.html';
-import { fromPage, toPage } from '#src/town/bridge.ts';
+import { fromPage, toPage, type Scene } from '#src/town/bridge.ts';
 import { useScene } from '#src/town/useScene.ts';
 
 const entry = Asset.fromModule(page);
@@ -23,11 +23,18 @@ function useActive(): boolean {
 }
 
 export function Town({ workspace, onAgent, style }: { workspace: string; onAgent: (agent: string) => void; style?: StyleProp<ViewStyle> }) {
+  const scene = useScene(workspace);
+  return <TownView scene={scene} onAgent={onAgent} style={style} />;
+}
+
+type ViewProps = { scene: Scene; onAgent: (agent: string) => void; onReady?: () => void; style?: StyleProp<ViewStyle> };
+
+/** The page drawing `scene`, whatever it is made of; `onReady` hears that it is loaded. */
+export function TownView({ scene, onAgent, onReady, style }: ViewProps) {
   const view = useRef<WebView<object>>(null);
   const [uri, setUri] = useState<string | null>(null);
   // How many times the page has said it is ready: a page loaded again asks for the scene again.
   const [ready, setReady] = useState(0);
-  const scene = useScene(workspace);
   const focused = useIsFocused();
   const active = useActive();
   const visible = focused && active;
@@ -50,8 +57,10 @@ export function Town({ workspace, onAgent, style }: { workspace: string; onAgent
   if (!uri) return null;
   const onMessage = (e: WebViewMessageEvent) => {
     const message = fromPage(e.nativeEvent.data);
-    if (message?.type === 'ready') setReady((n) => n + 1);
-    else if (message?.type === 'agent') onAgent(message.agent);
+    if (message?.type === 'ready') {
+      setReady((n) => n + 1);
+      onReady?.();
+    } else if (message?.type === 'agent') onAgent(message.agent);
   };
   return (
     <WebView
