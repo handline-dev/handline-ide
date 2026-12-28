@@ -125,3 +125,22 @@ func TestAnOpenSessionOnASilentRunnerIsLeftAlone(t *testing.T) {
 		t.Fatalf("left: %q", h)
 	}
 }
+
+// A restart owed on an agent whose runner Mac cannot start it says so beside the agent, with the Mac's reason, not that a restart is
+// under way; once the Mac can start it, it says restarting again.
+func TestARestartWaitingForItsRunnerSaysWhatItWaitsFor(t *testing.T) {
+	m, r, _, _ := closedOnRunner(t)
+	if _, err := db.AddEvent(m.Q, "a", RestartOwedKind, db.KV{K: "by", V: "human"}, db.KV{K: "fresh", V: false}); err != nil {
+		t.Fatal(err)
+	}
+	row, _ := db.GetAgentState(m.Q, "a")
+	r.wait = func() string { return "it is not answering: reopen Handline on it" }
+	note, err := m.RestartRetryNote("a", row)
+	if err != nil || note != "waiting for MacBook Air, which has its conversation: it is not answering: reopen Handline on it" {
+		t.Fatalf("%q %v", note, err)
+	}
+	r.wait = nil
+	if note, _ := m.RestartRetryNote("a", row); note != "restarting" {
+		t.Fatalf("%q", note)
+	}
+}

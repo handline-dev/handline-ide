@@ -525,6 +525,9 @@ func (m *Manager) RestartRetryNote(agent string, row *db.AgentState) (note strin
 		return fmt.Sprintf("Retrying (%d/%d): %s", row.StopTries, verdict.MaxTries, why), nil
 	}
 	if m.restartOwed(agent, row) != nil {
+		if said := m.runnerSaid(agent); said != "" { // the restart cannot start until that Mac answers: say so, not that it is under way
+			return said, nil
+		}
 		return "restarting", nil
 	}
 	return "", nil

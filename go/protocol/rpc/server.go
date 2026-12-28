@@ -277,6 +277,7 @@ type Conn struct {
 	reads          chan struct{} // a slot per read running beside the loop
 	// afterReply runs once the reply of the call in hand is sent; onClose when the connection ends.
 	afterReply, onClose []func()
+	endWhy              atomic.Value // the string the reading ended with (EndWhy)
 	// callName and callRID name the write in hand while its handler runs (see Effect); calls on a plain connection run one at a time,
 	// so if that ever changes they move into the call.
 	callName, callRID string
@@ -364,6 +365,13 @@ func (c *Conn) KeepAlive(dead time.Duration) {
 	}
 }
 
+// EndWhy is what ended the connection's reading (the client's hang-up, a message too long, a timeout), once it has ended; "" when it did
+// not end that way.
+func (c *Conn) EndWhy() string {
+	why, _ := c.endWhy.Load().(string)
+	return why
+}
+
 // Done is closed once the client has hung up: a call that waits stops then.
 func (c *Conn) Done() <-chan struct{} { return c.done }
 
@@ -441,6 +449,7 @@ func (s *Server) serve(tr Transport, pid int, remote, door, peerKey string, clos
 			if e, ok := err.(*Error); ok {
 				c.send(map[string]any{"jsonrpc": "2.0", "id": nil, "error": e.wire()})
 			}
+			c.endWhy.Store(err.Error())
 			return // the rest of the stream cannot be framed, or the client is gone
 		}
 		if len(bytes.TrimSpace(raw)) == 0 {

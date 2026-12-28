@@ -11,6 +11,15 @@ import (
 // runnerWait is why a wake of a closed agent waits for the runner Mac its terminal is on, which has its conversation: "" when its terminal
 // is not on a runner or that runner can start it now. A wait counts toward no stall, and the next tick asks again.
 func (m *Manager) runnerWait(agent string) string {
+	said := m.runnerSaid(agent)
+	if said != "" {
+		m.Log("  %s: %s", agent, said)
+	}
+	return said
+}
+
+// runnerSaid is runnerWait's sentence, without a log line: what a screen says beside an agent whose wake waits for its runner Mac.
+func (m *Manager) runnerSaid(agent string) string {
 	if m.Runners == nil {
 		return ""
 	}
@@ -22,19 +31,11 @@ func (m *Manager) runnerWait(agent string) string {
 	if why == "" {
 		return ""
 	}
-	said := "waiting for " + m.Runners.NodeName(node) + ", which has its conversation: " + why
-	m.Log("  %s: %s", agent, said)
-	return said
+	return "waiting for " + m.Runners.NodeName(node) + ", which has its conversation: " + why
 }
 
 // RunnerHeld is whether a wake of agent waits for its runner Mac (runnerWait), asked without a log line: the healer's hold.
-func (m *Manager) RunnerHeld(agent string) bool {
-	if m.Runners == nil {
-		return false
-	}
-	node, _, ok := term.OnRunner(must(db.Terminal(m.Q, agent)))
-	return ok && m.Runners.WaitFor(agent, node) != ""
-}
+func (m *Manager) RunnerHeld(agent string) bool { return m.runnerSaid(agent) != "" }
 
 // StillDrawn is the refusal of a launch that finds a session drawn on the terminal's screen that the process table does not list.
 const StillDrawn = "the process table lists no session, but one is drawn on the terminal's screen; typed nothing"
