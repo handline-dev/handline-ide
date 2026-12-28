@@ -183,7 +183,9 @@ func (e *Env) kindOf(agent string) (string, string, bool) {
 // Load is how full an account is with agents, as opposed to with usage.
 type Load struct {
 	Account string
-	Active  int      // agents working on it (WorkingByAccount)
+	Active  int // agents working on it (WorkingByAccount)
+	// Holding is the agents that have it with a session open or a wake reserved on it, between turns too (HoldersByAccount).
+	Holding int
 	Burn    *float64 // percent of the shortest window per second (Costs.Burn); nil unknown
 	// Starts is what the starts placed on it since its reading cost, points of its 5-hour window: the reading cannot show them yet.
 	Starts float64
@@ -286,6 +288,9 @@ type LoadSnapshot struct {
 	costs *Costs
 	// working is the agents counted in by: leaving out any other changes nothing.
 	working map[string]bool
+	// holders is the agents holding each account (HoldersByAccount); held is every agent in it.
+	holders map[string][]string
+	held    map[string]bool
 
 	mu  sync.Mutex
 	all map[string]*Load // Without("")
@@ -301,7 +306,16 @@ func (e *Env) SnapshotLoads(q db.Q) (*LoadSnapshot, error) {
 	if err != nil {
 		return nil, err
 	}
-	s := &LoadSnapshot{e: e, q: q, by: by, costs: costs, working: map[string]bool{}}
+	holders, err := e.HoldersByAccount(q)
+	if err != nil {
+		return nil, err
+	}
+	s := &LoadSnapshot{e: e, q: q, by: by, costs: costs, working: map[string]bool{}, holders: holders, held: map[string]bool{}}
+	for _, hs := range holders {
+		for _, h := range hs {
+			s.held[h] = true
+		}
+	}
 	for _, ws := range by {
 		for _, w := range ws {
 			s.working[w.Agent] = true
@@ -310,10 +324,10 @@ func (e *Env) SnapshotLoads(q db.Q) (*LoadSnapshot, error) {
 	return s, nil
 }
 
-// Without is every account's load with exclude left out of the counts, the burn and the starts. An agent that is not working is in
+// Without is every account's load with exclude left out of the counts, the burn and the starts. An agent that is not working or holding is in
 // none of them, so for it the one shared answer is returned: callers do not change what they get.
 func (s *LoadSnapshot) Without(exclude string) (map[string]*Load, error) {
-	if !s.working[exclude] {
+	if !s.working[exclude] && !s.held[exclude] {
 		exclude = ""
 	}
 	s.mu.Lock()
@@ -342,7 +356,13 @@ func (s *LoadSnapshot) Without(exclude string) (map[string]*Load, error) {
 				starts += pts
 			}
 		}
-		l := &Load{Account: a, Active: len(on), Starts: starts, USDPerH: usdPerH, Costs: costs}
+		holding := 0
+		for _, h := range s.holders[a] {
+			if h != exclude {
+				holding++
+			}
+		}
+		l := &Load{Account: a, Active: len(on), Holding: holding, Starts: starts, USDPerH: usdPerH, Costs: costs}
 		if b, ok := costs.Burn(a, on); ok {
 			l.Burn = &b
 		}

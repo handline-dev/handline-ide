@@ -63,6 +63,13 @@ func TestTheUsageAdapterPicksTheLargestWeekGapAndCountsLoadWithoutTheAgent(t *te
 	if got := u.PickAccount([]string{}, ""); got != "" {
 		t.Fatalf("no candidate picks nobody: %q", got)
 	}
+	// An agent idle on "later" holds it, so its week is not starved and the dollar gap decides again.
+	if err := db.SetAgentState(q, "w0", states.Idle, 0, ""); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.SetAccount(q, "w0", "later", ""); err != nil {
+		t.Fatal(err)
+	}
 	// Two agents on "soon" keep no start off it; the one being placed is left out of the count.
 	for _, a := range []string{"w1", "w2"} {
 		db.SetAgentState(q, a, states.Running, 0, "")

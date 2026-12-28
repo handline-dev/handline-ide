@@ -26,6 +26,9 @@ type Standing struct {
 	// RunwayS is how long one more agent lasts there, with its start, before the first line agents move off at: the 5-hour window's or
 	// the week's. +Inf when neither can be told.
 	RunwayS float64
+	// Starved is whether the account's week would lapse with no agent on it: its gap is known and positive and no agent holds it (Load.Holding).
+	// Where it matters the account also fits the start (Env.Standing, Pick's fit list).
+	Starved bool
 }
 
 // weekGap is Standing.Gap of the account ld is the load of.
@@ -74,6 +77,7 @@ func weekLastsS(st *AccountStatus, ld *Load, agent string) (float64, bool) {
 func standingOf(st *AccountStatus, ld *Load, shortLasts *float64, agent string) Standing {
 	s := Standing{RunwayS: posInf}
 	s.Gap, s.Known = weekGap(st, ld)
+	s.Starved = s.Known && s.Gap > 0 && ld != nil && ld.Holding == 0
 	if shortLasts != nil {
 		s.RunwayS = *shortLasts
 	}
@@ -83,22 +87,25 @@ func standingOf(st *AccountStatus, ld *Load, shortLasts *float64, agent string) 
 	return s
 }
 
-// compareStanding orders two accounts for a start, the better first: a positive gap, the larger first; then the longer runway; an
-// account whose gap cannot be read after every one whose can. byGap false (no account fits) leaves the gap out but for that last rule.
+// compareStanding orders two accounts for a start, the better first: an account starved of agents (one agent is the floor, so its week is
+// not left to lapse), then a positive gap; each the larger gap first; then the longer runway; an account whose gap cannot be read after
+// every one whose can. byGap false (no account fits) leaves the gap and the floor out but for that last rule.
 func compareStanding(a, b Standing, byGap bool) int {
 	tier := func(s Standing) int {
 		switch {
 		case !s.Known:
-			return 2
-		case byGap && s.Gap > 0:
+			return 3
+		case byGap && s.Starved:
 			return 0
+		case byGap && s.Gap > 0:
+			return 1
 		}
-		return 1
+		return 2
 	}
 	if c := cmp.Compare(tier(a), tier(b)); c != 0 {
 		return c
 	}
-	if tier(a) == 0 {
+	if tier(a) <= 1 {
 		return cmp.Compare(b.Gap, a.Gap)
 	}
 	return cmp.Compare(b.RunwayS, a.RunwayS)
@@ -140,6 +147,8 @@ func activeOf(ld *Load) int {
 // Standing is the account's Standing for agent's start, at load ld.
 func (e *Env) Standing(acct, agent string, ld *Load) Standing {
 	st := e.ReadAs(acct, agent)
-	_, lasts := startUnfit(st, ld, startFill(st, activeOf(ld)), agent)
-	return standingOf(st, ld, lasts, agent)
+	unfit, lasts := startUnfit(st, ld, startFill(st, activeOf(ld)), agent)
+	s := standingOf(st, ld, lasts, agent)
+	s.Starved = s.Starved && unfit == ""
+	return s
 }

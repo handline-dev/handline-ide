@@ -106,3 +106,42 @@ func TestAWallMoveOffAProLandsOnTheUltraOnceTheOtherProsGapsAreUsed(t *testing.T
 		t.Fatalf("with no gap open: %q %v", picked, why)
 	}
 }
+
+func TestAnAccountNoAgentHoldsWhoseWeekWouldLapseIsPickedAheadOfALargerGap(t *testing.T) {
+	q := openDB(t)
+	home := t.TempDir()
+	now := clock
+	e := opusEnv(home, &now)
+	names := morning(t, q, home, now)
+	// eha has the largest gap; the Pros hold nothing. With eha taken, each empty Pro goes first, then the dollar gap.
+	for _, a := range names[:3] {
+		working(t, q, now, "h-"+a, a)
+	}
+	// One holder on each Pro: the larger gap, eha's, decides again.
+	if picked, why := pickFor(t, e, q, names, "mover"); picked != "eha" {
+		t.Fatalf("held everywhere but eha, which is starved and largest: %q %v", picked, why)
+	}
+	working(t, q, now, "h-eha", "eha")
+	if picked, why := pickFor(t, e, q, names, "mover"); picked != "eha" || strings.Contains(why["eha"], "would lapse") {
+		t.Fatalf("one holder each: the dollar gap decides: %q %v", picked, why)
+	}
+	// An agent between turns still holds: a closed gap of its account stays held.
+	setAgent(t, q, "h-eha", "IDLE", "eha")
+	if picked, _ := pickFor(t, e, q, names, "mover"); picked != "eha" {
+		t.Fatalf("an idle holder still counts: %q", picked)
+	}
+	// Free caricat: it is starved and, though its gap is the smallest, goes first.
+	setAgent(t, q, "h-caricat", "IDLE", "")
+	if err := db.SetAccount(q, "h-caricat", "", ""); err != nil {
+		t.Fatal(err)
+	}
+	picked, why := pickFor(t, e, q, names, "mover")
+	if picked != "caricat" || !strings.Contains(why["caricat"], "no agent on it and its week would lapse <- picked") {
+		t.Fatalf("a starved account goes first: %q %v", picked, why)
+	}
+	// An account that does not fit does not jump the queue.
+	writeStatus(t, home, "caricat", windows(now, 100, now+31*60, 46, now+41*3600))
+	if picked, why := pickFor(t, e, q, names, "mover"); picked == "caricat" {
+		t.Fatalf("an unfit starved account is passed over: %q %v", picked, why)
+	}
+}

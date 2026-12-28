@@ -471,7 +471,7 @@ type PickOpts struct {
 	Vendor    string // which vendor to pick for when no agent names one; Agent wins
 }
 
-// Pick picks the account for one more agent: among the accounts a start fits on, the largest positive week gap, else the longest runway
+// Pick picks the account for one more agent: among the accounts a start fits on, a starved one (no agent on it, its week would lapse), else the largest positive week gap, else the longest runway
 // (compareStanding); with none that fits, the longest runway of the rest.
 // Returns the choice ("" when none can, and the caller must refuse: the fail-closed path) and every account's reason, in candidate
 // order.
@@ -603,6 +603,8 @@ func (e *Env) Pick(q db.Q, o PickOpts) (string, []Reason, error) {
 		case i > 0:
 		case !byGap:
 			tag = " - no account fits, so the longest runway <- picked"
+		case top.Starved:
+			tag = " - no agent on it and its week would lapse <- picked"
 		case top.Known && top.Gap > 0:
 			tag = " <- picked"
 		default:

@@ -799,9 +799,16 @@ func (l *Launcher) pausedOf(acct string, assumed bool) *WakeWait {
 }
 
 // WorthRepick is whether agent's cold wake on own is better put on to: to's week gap beats own's by usage.RepickGain dollars per hour.
+// An account no other agent holds whose week would lapse keeps its one agent, and takes one from an account that has others, with no gain needed.
 // With own's gap unreadable the pick stands; with only to's unreadable it does not, as such an account ranks after any whose gap reads.
 func (l *Launcher) WorthRepick(agent, own, to string) bool {
 	a, b := l.Ports.Usage.Standing(own, agent), l.Ports.Usage.Standing(to, agent)
+	if a.Starved { // own's week would lapse without this agent: it keeps the floor
+		return false
+	}
+	if b.Starved { // no agent on to and its week would lapse: the agent fills it, gain or none
+		return true
+	}
 	return !a.Known || (b.Known && b.Gap-a.Gap >= usage.RepickGain)
 }
 

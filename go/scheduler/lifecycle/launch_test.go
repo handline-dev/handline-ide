@@ -1071,6 +1071,15 @@ func TestAUsageMoveGoesOnlyWhereANewStartFitsAndAColdRepickNeedsAClearGain(t *te
 	if !r.l.WorthRepick("ann", "bare", "eha") {
 		t.Error("a wake on an account with no gap goes where the pick says")
 	}
+	// The floor: an agent holding the only agent's place on its account stays; one account with no agent takes a wake with no gain.
+	r.l.Ports.Usage = fakeUsage{st: AccountStatus{Exists: true}, stand: map[string]usage.Standing{
+		"own": {Gap: 1, Known: true, Starved: true}, "ahead": gap(50), "empty": {Gap: 1, Known: true, Starved: true}, "near": gap(1)}}
+	if r.l.WorthRepick("ann", "own", "ahead") {
+		t.Error("the agent whose account would be starved without it stays, whatever another gap")
+	}
+	if !r.l.WorthRepick("ann", "near", "empty") {
+		t.Error("an account with no agent and a week to lapse takes the wake with no gain")
+	}
 }
 
 func TestALaunchAllowsSubagentsAndKeepsTheOtherToolsDisallowed(t *testing.T) {
