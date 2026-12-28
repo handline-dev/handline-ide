@@ -102,3 +102,61 @@ func TestAMachineWithoutTheWorkspaceIsNotPickedAndHoldsItsThisDeviceTask(t *test
 		t.Fatalf("held: %v", held)
 	}
 }
+
+// fakeCopies is the machines that hold the workspace, and whether it can be copied to the others.
+type fakeCopies struct {
+	holds    map[string]bool
+	copyable bool
+}
+
+func (f fakeCopies) Holds(_ int64, node string) bool { return f.holds[node] }
+func (f fakeCopies) Copyable(int64) string {
+	if f.copyable {
+		return ""
+	}
+	return "shop has no remote to copy"
+}
+func (f fakeCopies) Wait(_ int64, node string) string {
+	if f.holds[node] {
+		return ""
+	}
+	return "copying shop to " + node
+}
+
+// Where copies can be made, a shared machine without the workspace may be picked, after those that hold it; a task on a machine that
+// holds none waits there with the copy's reason, and one whose workspace cannot be copied never picks such a machine.
+func TestAMachineThatCanBeCopiedToIsPickedAfterOnesThatHoldTheWorkspace(t *testing.T) {
+	p, hear := sharing(t)
+	hear(true)
+	storetest.Exec(t, p.DB, "UPDATE workspaces SET machine = 'm0'")
+	shares := map[string]nodes.Share{"m0": {Mode: config.ShareTeam, Person: "p1"}, "r1": {Mode: config.ShareTeam, Person: "p1"}}
+	p.Reg.ShareOf = func(node string) (nodes.Share, error) { return shares[node], nil }
+	p.Copies = fakeCopies{holds: map[string]bool{"m0": true}, copyable: true}
+	if got := p.Next("bob"); got != "" {
+		t.Fatalf("m0 holds the shop and is picked: %q", got)
+	}
+	p.Copies = fakeCopies{holds: map[string]bool{"r1": true}, copyable: false}
+	if got := p.Next("bob"); got != "r1" {
+		t.Fatalf("only r1 holds it and it cannot be copied: %q", got)
+	}
+	p.Copies = fakeCopies{holds: map[string]bool{}, copyable: true}
+	storetest.Exec(t, p.DB, "UPDATE tasks SET device = 'r1'")
+	if _, why := p.Where("bob"); why.Kind != hold.DeviceUnfit || why.Cause != "copying shop to r1" {
+		t.Fatalf("waiting for its copy: %+v", why)
+	}
+}
+
+// A workspace that names no machine is on the main computer's, so a task placed on a runner waits there for its copy like any other.
+func TestATaskOfAMainComputerWorkspaceWaitsOnARunnerForItsCopy(t *testing.T) {
+	p, hear := sharing(t)
+	hear(true)
+	storetest.Exec(t, p.DB, "UPDATE workspaces SET machine = NULL")
+	storetest.Exec(t, p.DB, "UPDATE tasks SET device = 'r1'")
+	if _, why := p.Where("bob"); why.Kind != hold.DeviceUnfit || why.Cause != "shop is not on MacBook Air" {
+		t.Fatalf("with no copies at all: %+v", why)
+	}
+	p.Copies = fakeCopies{holds: map[string]bool{"m0": true}, copyable: true}
+	if _, why := p.Where("bob"); why.Kind != hold.DeviceUnfit || why.Cause != "copying shop to r1" {
+		t.Fatalf("copying: %+v", why)
+	}
+}

@@ -22,6 +22,7 @@ import (
 	"github.com/handline/handline/go/internal/nodes"
 	"github.com/handline/handline/go/internal/prompts"
 	"github.com/handline/handline/go/internal/proposalwrites"
+	"github.com/handline/handline/go/internal/wscopy"
 	"github.com/handline/handline/go/internal/wsmove"
 	"github.com/handline/handline/go/scheduler/keepawake"
 	"github.com/handline/handline/go/scheduler/lifecycle"
@@ -95,6 +96,8 @@ type Parts struct {
 	seats    sync.WaitGroup                           // the views RefreshSeatsOn is storing
 	movers   sync.Once
 	mover    *wsmove.Mover // workspace.move's (wsMover)
+	copiers  sync.Once
+	copier   *wscopy.Copier // the workspace copies on other machines (workspaceCopies)
 }
 
 // HeldPorts are the session calls that carry a held roster change (proposalwrites.Env.Held); false before the tick is built.

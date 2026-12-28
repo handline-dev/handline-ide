@@ -1,0 +1,107 @@
+package team
+
+import (
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"path/filepath"
+
+	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/kit/actor"
+)
+
+// CopyFolders is where a workspace's copy on a machine keeps each of its folders, by the folder as the workspace's own machine names it.
+// ok is false for a machine with no copy.
+func CopyFolders(q db.Q, workspace int64, node string) (folders map[string]string, ok bool, err error) {
+	var raw string
+	err = q.QueryRow("SELECT folders FROM workspace_copies WHERE workspace = ? AND node = ?", workspace, node).Scan(&raw)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, false, nil
+	}
+	if err != nil {
+		return nil, false, err
+	}
+	folders = map[string]string{}
+	if err := json.Unmarshal([]byte(raw), &folders); err != nil {
+		return nil, false, err
+	}
+	return folders, true, nil
+}
+
+// KeepCopy records that node holds a copy of workspace, its folders cloned where folders says.
+func KeepCopy(q db.Q, workspace int64, node string, folders map[string]string, now int64) error {
+	raw, err := json.Marshal(folders)
+	if err != nil {
+		return err
+	}
+	_, err = q.Exec("INSERT INTO workspace_copies(workspace, node, folders, copied_at) VALUES(?,?,?,?) "+
+		"ON CONFLICT(workspace, node) DO UPDATE SET folders = excluded.folders, copied_at = excluded.copied_at", workspace, node, string(raw), now)
+	return err
+}
+
+// WorkspaceSite is where a workspace lives: its name, its machine ("" for the main computer) and its folders (the main one first).
+type WorkspaceSite struct {
+	Name, Machine string
+	Folders       []string
+}
+
+// SiteOf is workspace id's WorkspaceSite.
+func SiteOf(q db.Q, id int64) (WorkspaceSite, error) {
+	var s WorkspaceSite
+	var main, added string
+	var machine sql.NullString
+	if err := q.QueryRow("SELECT name, COALESCE(machine, ''), folder, added_folders FROM workspaces WHERE id = ?", id).Scan(&s.Name, &machine, &main, &added); err != nil {
+		return s, err
+	}
+	s.Machine = machine.String
+	var more []string
+	_ = json.Unmarshal([]byte(added), &more)
+	s.Folders = []string{filepath.Clean(main)}
+	for _, f := range more {
+		s.Folders = append(s.Folders, filepath.Clean(f))
+	}
+	return s, nil
+}
+
+// CopyWant is a workspace and a machine an open task of it is placed on.
+type CopyWant struct {
+	Workspace int64
+	Node      string
+}
+
+// CopyWants are the workspaces open tasks are placed on a machine for: each pair once.
+func CopyWants(q db.Q) ([]CopyWant, error) {
+	return db.Collect[CopyWant](q.Query("SELECT DISTINCT a.workspace, t.device FROM tasks t JOIN agents a ON 'a' || a.id = t.owner " +
+		"WHERE t.device IS NOT NULL AND t.device != '' AND a.workspace IS NOT NULL AND t.done_evidence IS NULL AND t.discarded_by IS NULL " +
+		"ORDER BY a.workspace, t.device"))(func(rows *sql.Rows) (w CopyWant, err error) { return w, rows.Scan(&w.Workspace, &w.Node) })
+}
+
+// CopyRepoOf is the folder agent's (its key) project is in on the machine its open task is placed on: repo as it is for a task with no
+// machine of its own or placed on the workspace's machine, else the folder of the workspace's copy there that stands for repo. wait is
+// that the machine holds no copy yet.
+func CopyRepoOf(q db.Q, agent, self, repo string) (folder string, wait bool, err error) {
+	t, err := TaskPlaceOf(q, agent)
+	if err != nil || t.Device == "" {
+		return repo, false, err
+	}
+	var ws sql.NullInt64
+	kind, id, ok := actor.Parse(agent)
+	if !ok || kind != actor.Agent {
+		return repo, false, nil
+	}
+	if err := q.QueryRow("SELECT workspace FROM agents WHERE id = ?", id).Scan(&ws); err != nil || !ws.Valid {
+		return repo, false, nil
+	}
+	site, err := SiteOf(q, ws.Int64)
+	if err != nil || t.Device == site.Machine || site.Machine == "" && t.Device == self {
+		return repo, false, err
+	}
+	folders, held, err := CopyFolders(q, ws.Int64, t.Device)
+	if err != nil || !held {
+		return repo, !held, err
+	}
+	if to := folders[filepath.Clean(repo)]; to != "" {
+		return to, false, nil
+	}
+	return repo, true, nil // a folder added after the copy was made: it is copied next
+}

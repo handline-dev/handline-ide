@@ -47,6 +47,7 @@ func (p *Placer) pick(n need) string {
 	}
 	type option struct {
 		node     string
+		holds    bool
 		loggedIn bool
 		cpu      float64
 		sessions int
@@ -55,7 +56,8 @@ func (p *Placer) pick(n need) string {
 	machines := append([]string{p.Reg.Self}, p.Reg.Linked()...)
 	slices.Sort(machines)
 	for _, node := range slices.Compact(machines) {
-		if !holdsCopy(n.home, node) {
+		holds := p.hasCopy(n, node)
+		if !holds && !p.copyable(n) {
 			continue
 		}
 		share, err := p.Reg.ShareOf(node)
@@ -86,12 +88,18 @@ func (p *Placer) pick(n need) string {
 			p.log("placement: the load of %s could not be read, so it is left out: %v", node, err)
 			continue
 		}
-		options = append(options, option{node, loggedIn, room.CPU, room.Sessions})
+		options = append(options, option{node, holds, loggedIn, room.CPU, room.Sessions})
 	}
 	if len(options) == 0 {
 		return ""
 	}
 	slices.SortFunc(options, func(a, b option) int {
+		if a.holds != b.holds {
+			if a.holds {
+				return -1
+			}
+			return 1
+		}
 		if a.loggedIn != b.loggedIn {
 			if a.loggedIn {
 				return -1
@@ -103,9 +111,38 @@ func (p *Placer) pick(n need) string {
 	return options[0].node
 }
 
-// holdsCopy is whether node holds a checkout of the workspace whose checkout is on home: for now only home itself, the one place a
-// desk is made (nodes.Registry.DiskOf), so a session never opens where its folder does not exist. A copy on each device widens this.
-func holdsCopy(home, node string) bool { return node == home }
+// Copies is what placement asks of the workspace copies (wscopy.Copier).
+type Copies interface {
+	// Holds is whether node holds workspace ws: its own machine, or one with a copy.
+	Holds(ws int64, node string) bool
+	// Copyable is why ws cannot be copied to another machine, "" when it can.
+	Copyable(ws int64) string
+	// Wait is why node holds no copy of ws yet, in words that name both.
+	Wait(ws int64, node string) string
+}
+
+// hasCopy is whether node holds the workspace n's task is of: its own machine, or one with a copy of it.
+func (p *Placer) hasCopy(n need, node string) bool {
+	if p.Copies != nil && n.wsID != 0 {
+		return p.Copies.Holds(n.wsID, node)
+	}
+	return node == n.home || n.home == "" && node == p.Reg.Self // a workspace that names no machine is on the main computer's
+}
+
+// copyWait is why node does not hold the workspace yet, said of both by name.
+func (p *Placer) copyWait(n need, node string) string {
+	if p.Copies != nil && n.wsID != 0 {
+		if why := p.Copies.Wait(n.wsID, node); why != "" {
+			return why
+		}
+	}
+	return n.wsName + " is not on " + p.name(node)
+}
+
+// copyable is whether a machine that holds no copy of the workspace yet may still be picked: one is made there.
+func (p *Placer) copyable(n need) bool {
+	return p.Copies != nil && n.wsID != 0 && p.Copies.Copyable(n.wsID) == ""
+}
 
 // keepDevice records the machine a task was placed on, once: a task that has one keeps it.
 func (p *Placer) keepDevice(task int64, node string) {

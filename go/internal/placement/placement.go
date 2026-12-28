@@ -34,6 +34,9 @@ type Room struct {
 type Placer struct {
 	DB  *sql.DB
 	Reg *nodes.Registry
+	// Copies says which machines hold a workspace of their own and why one does not yet (wscopy.Copier); nil means only a workspace's own
+	// machine holds it.
+	Copies Copies
 	// Passes is whether a person passes agent's start past its machine's CPU limit now (a force start, a message of theirs waiting); nil
 	// is never.
 	Passes func(agent string) bool
@@ -75,6 +78,7 @@ type need struct {
 	placed    bool   // its machine was picked among the shared ones, and is kept when its session is asked for
 	home      string // the machine of its workspace's checkout, the one machine that holds a copy for now (holdsCopy)
 	wsName    string // its workspace's name, for the words of a hold
+	wsID      int64  // its workspace's id, 0 for none
 }
 
 // Where is the runner agent's session opens on, "" for this machine (term.Machines.Where), or held: why it opens nowhere now, as its
@@ -244,8 +248,8 @@ func (p *Placer) lacks(n need) hold.Reason {
 	if n.machine != "" {
 		node = n.machine
 	}
-	if n.home != "" && !holdsCopy(n.home, node) {
-		return hold.Reason{Kind: hold.DeviceUnfit, Device: node, Cause: n.wsName + " is not on " + p.name(node)}
+	if n.wsID != 0 && !p.hasCopy(n, node) {
+		return hold.Reason{Kind: hold.DeviceUnfit, Device: node, Cause: p.copyWait(n, node)}
 	}
 	if why := p.unfit(node, n); !why.None() {
 		return why
@@ -417,7 +421,7 @@ func (p *Placer) needOf(agent string) (need, error) {
 		return n, err
 	}
 	if ws.Valid {
-		n.workspace = actor.Key(actor.Workspace, ws.Int64)
+		n.workspace, n.wsID = actor.Key(actor.Workspace, ws.Int64), ws.Int64
 	}
 	if machine.String != "" {
 		n.machine = machine.String

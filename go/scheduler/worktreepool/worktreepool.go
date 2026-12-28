@@ -38,6 +38,9 @@ type Pool struct {
 	DB db.Q
 	// Disk is the machine agent's project is on, or why it cannot be reached now; nil is this machine for every agent.
 	Disk func(agent string) (d Disk, why string)
+	// Repo is the folder of repo (a folder of agent's workspace) that agent's project is in on its machine: a copy of the workspace has its own
+	// folders, and wait says that its machine holds none yet (a hold's text); nil is repo as it is.
+	Repo func(agent, repo string) (folder, wait string)
 	// Base is the ref a new desk and a new branch start from (lifecycle.PickBase over branch, "" the repo's default branch) on g's
 	// machine, and why it was chosen.
 	Base func(g gitrun.Git, repo, branch string) (ref, why string, err error)
@@ -81,6 +84,14 @@ func (p *Pool) disk(agent string) (at, string) {
 		d = Local{}
 	}
 	return on(d), why
+}
+
+// repoOf is repo as agent's project has it on its machine (Pool.Repo), or the wait for its copy.
+func (p *Pool) repoOf(agent, repo string) (string, string) {
+	if p.Repo == nil {
+		return repo, ""
+	}
+	return p.Repo(agent, repo)
 }
 
 func (p *Pool) now() int64 {
@@ -157,6 +168,9 @@ func (w at) checkedOut(repo, branch string) bool {
 func (p *Pool) in(agent, repo string, take func(w at, repo string, folders []Folder) (Taken, string, error)) (t Taken, why string, err error) {
 	w, why := p.disk(agent)
 	if why != "" {
+		return t, why, nil
+	}
+	if repo, why = p.repoOf(agent, repo); why != "" {
 		return t, why, nil
 	}
 	defer p.lock(w.d)()
@@ -402,6 +416,9 @@ func Pin(q db.Q, desk, who string) error {
 func (p *Pool) Adopt(agent, repo string) (added int, err error) {
 	w, why := p.disk(agent)
 	if why != "" {
+		return 0, errors.New(why)
+	}
+	if repo, why = p.repoOf(agent, repo); why != "" {
 		return 0, errors.New(why)
 	}
 	defer p.lock(w.d)()

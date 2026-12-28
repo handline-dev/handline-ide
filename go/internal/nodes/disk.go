@@ -7,6 +7,7 @@ import (
 	"errors"
 	"time"
 
+	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/internal/projectdir"
 	"github.com/handline/handline/go/kit/actor"
 	"github.com/handline/handline/go/kit/gitrun"
@@ -148,7 +149,7 @@ func (d disk) Setup(repo, wt string, s worktreesetup.Setup, now time.Time, limit
 	return res
 }
 
-// DiskOf is the machine agent's project is on (its workspace's machine), as the worktree pool works it: nil for the master's own and for
+// DiskOf is the machine agent's project is on (its open task's machine, else its workspace's), as the worktree pool works it: nil for the master's own and for
 // an agent on no workspace, the runner's Disk for another, or why that machine cannot be reached now, a wait (hold.DeviceOffline).
 func (r *Registry) DiskOf(agent string) (worktreepool.Disk, string) {
 	node, err := r.machineOf(agent)
@@ -165,11 +166,15 @@ func (r *Registry) DiskOf(agent string) (worktreepool.Disk, string) {
 	return run.Disk(), ""
 }
 
-// machineOf is the machine of agent's workspace, "" for none.
+// machineOf is the machine agent's project is on: the one its open task is placed on (a copy of its workspace is there), else its
+// workspace's, "" for none.
 func (r *Registry) machineOf(agent string) (string, error) {
 	key, err := paths.AgentKeyIn(r.DB, agent)
 	if err != nil || key == "" {
 		return "", err
+	}
+	if t, err := team.TaskPlaceOf(r.DB, key); err != nil || t.Device != "" {
+		return t.Device, err
 	}
 	_, id, ok := actor.Parse(key)
 	if !ok {

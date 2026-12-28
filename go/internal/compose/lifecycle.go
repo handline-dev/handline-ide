@@ -248,6 +248,8 @@ func (p *Parts) Lifecycle(cfg Config, lc LifecycleConfig) *Lifecycle {
 	if cfg.Nodes != nil {
 		desks.Disk = cfg.Nodes.DiskOf
 		spawns.Disk = cfg.Nodes.DiskOf
+		desks.Repo = p.copyRepo(cfg)
+		p.workspaceCopies(cfg)
 	}
 	spawns.Desks = desks
 	hp := &handoffPort{env: ho, q: q, now: nowOf(cfg.Now)}
