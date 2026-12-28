@@ -506,7 +506,7 @@ func (r *Runner) keepLinked() {
 			r.wakeForwarders()
 			r.mu.Unlock()
 			hlclient.LetRelayGo(r.cfg.Home)
-			r.retire(r.master().Addr, err)
+			r.retire(r.master().First(), err)
 			return
 		} else {
 			if rpc.IsUnpaired(err) {
@@ -516,7 +516,7 @@ func (r *Runner) keepLinked() {
 				r.takeOverUnseen()
 			}
 		}
-		r.cfg.Log("runner: the link to the main computer at %s ended: %v; again in %s", r.master().Addr, err, wait)
+		r.cfg.Log("runner: the link to the main computer at %s ended: %v; again in %s", r.master().First(), err, wait)
 		select {
 		case <-r.stop:
 			return
@@ -772,7 +772,7 @@ const linkIdle = rpc.IdleTimeout + time.Minute
 // linkOnce dials the master, says hello with the device token and serves the master's calls until the link ends; up is whether hello
 // was answered.
 func (r *Runner) linkOnce(m joined.Master) (up bool, err error) {
-	ws, err := hlclient.DialDoorSigned(10*time.Second, m.Addr, m.Fingerprint, m.Signer, "/rpc", nil)
+	ws, err := hlclient.DialMasterAny(m.Addrs, m.Fingerprint, m.Signer)
 	relayed := false
 	var onPath *holepunch.Path
 	if err == nil {
@@ -791,6 +791,8 @@ func (r *Runner) linkOnce(m joined.Master) (up bool, err error) {
 					hlclient.LetRelayGo(r.cfg.Home) // the next dial makes a fresh session
 				}
 				err = fmt.Errorf("%w; over the relay: %w", err, rerr)
+			} else if len(m.Addrs) > 0 {
+				err = hlclient.NotReachableOn(err)
 			}
 			return false, err
 		}
@@ -862,7 +864,7 @@ func (r *Runner) linkOnce(m joined.Master) (up bool, err error) {
 	} else if onPath != nil {
 		r.cfg.Log("runner: linked to the main computer on a direct path")
 	} else {
-		r.cfg.Log("runner: linked to the main computer at %s", m.Addr)
+		r.cfg.Log("runner: linked to the main computer at %s", ws.RemoteAddr())
 	}
 	over := make(chan struct{})
 	go r.placeOnRelay(l, over)

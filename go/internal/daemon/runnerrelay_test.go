@@ -123,7 +123,7 @@ func placedOnRelay(t *testing.T, home string, m joined.Master) joined.Master {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ws, err := hlclient.DialMaster(m.Addr, m.Fingerprint, m.Signer)
+	ws, err := hlclient.DialMasterAny(m.Addrs, m.Fingerprint, m.Signer)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -156,7 +156,7 @@ func relayedRunner(t *testing.T, punch holepunch.Settings, set ...func(*Config))
 	var m joined.Master
 	home, _, m = joinRunner(t, d)
 	m = placedOnRelay(t, home, m)
-	if m.Addr != path.addr || len(m.Keys) == 0 {
+	if m.First() != path.addr || len(m.Keys) == 0 {
 		t.Fatalf("joined %+v, want it at %s with a place on the relay", m, path.addr)
 	}
 	ln, err := net.Listen("tcp", "127.0.0.1:0") // a port free now

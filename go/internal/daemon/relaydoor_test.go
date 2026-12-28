@@ -414,7 +414,7 @@ func TestAMasterThatStepsDownKeepsTheOwnerMachinesKeys(t *testing.T) {
 		t.Fatalf("the started relay did not cache its owner machine: %v", got)
 	}
 	t.Cleanup(func() { _ = joined.Forget(d.cfg.Home) })
-	d.becomeRunner(joined.Master{Addr: "next:1", Token: "hld_x", Device: "dev_1", At: 7})
+	d.becomeRunner(joined.Master{Addrs: []string{"next:1"}, Token: "hld_x", Device: "dev_1", At: 7})
 	m, ok := joined.Of(d.cfg.Home)
 	mk, _ := accountsrv.StaticKey(d.cfg.Home)
 	if !ok || !slices.Equal(m.Keys, []string{relay.EncodeKey(mk.MasterKey())}) {

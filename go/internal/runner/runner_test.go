@@ -307,7 +307,7 @@ func removedHome(t *testing.T, aside string) (home string, r *Runner, repo strin
 			t.Fatal(err)
 		}
 	}
-	m := joined.Master{Addr: "master.test:7443", Token: "hld_x", Device: "dev_1"}
+	m := joined.Master{Addrs: []string{"master.test:7443"}, Token: "hld_x", Device: "dev_1"}
 	if joined.KeepBoard(home, board) != nil || joined.Keep(home, m) != nil {
 		t.Fatal("could not join the home")
 	}

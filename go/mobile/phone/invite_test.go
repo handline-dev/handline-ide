@@ -51,7 +51,7 @@ func TestAPhoneJoinsByAnInviteAsThePerson(t *testing.T) {
 	if list := clusters(t, c); len(list) != 1 || list[0].ID != id || !list[0].Picked {
 		t.Fatalf("after the join: %+v", list)
 	}
-	if mj, _ := joined.Of(id); mj.Addr != "" || len(mj.Keys) == 0 {
+	if mj, _ := joined.Of(id); len(mj.Addrs) != 0 || len(mj.Keys) == 0 {
 		t.Fatalf("an invited phone reaches the master over the relay alone: %+v", mj)
 	}
 	conn, said := hello(t, c, n)

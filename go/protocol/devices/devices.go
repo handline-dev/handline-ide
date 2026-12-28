@@ -123,6 +123,7 @@ type code struct {
 	host    string   // the host the pairing names, kept on the device it makes
 	ips     []string // the IPs of the door it was made for, the only ones it redeems through; none redeems through any
 	person  string   // who made it: the device it makes is theirs
+	also    []string // the other hosts the pairing names as candidates, which keep their doors open as host does
 }
 
 // Door is one address a pairing can name: host:port, whether it is TLS and its certificate's fingerprint, whether the web page is
@@ -132,6 +133,9 @@ type Door struct {
 	Signer            string // the fingerprint of the ML-DSA-65 key the door signs its connections with, beside the certificate's
 	TLS, Web          bool
 	IPs               []string
+	// Also are the addresses of this machine's other doors a pairing names beside Addr (host:port each), served as Addr is: its link
+	// carries them as candidates, and a code redeems through any of them.
+	Also []string
 }
 
 // Manager is the pairing state of one daemon. Pairing codes live in memory only: a restart voids them.
@@ -163,6 +167,9 @@ type Manager struct {
 	PushPlatforms func() []string
 	// DefaultHost is the host a pairing names when it names none, Handline's pick. The daemon sets it.
 	DefaultHost func() string
+	// Candidates, when set, are the hosts this machine can be reached at now other than the one a pairing names: each that a door serves
+	// is named in the pairing's link too, so a machine that joins finds this one whichever of its addresses answers. The daemon sets it.
+	Candidates func() []string
 	// DoorFor is the door that serves host, one of connection.addresses, opened for it when none is; ok is false when none can be. A
 	// live code's host is in Hosts first, so the door it opens stays. The daemon sets it.
 	DoorFor func(host string) (d Door, ok bool)
@@ -259,16 +266,47 @@ func (m *Manager) PairOn(ttl time.Duration, host, person string) (c string, expi
 	}
 	// The code is kept before its door is opened, so the door is in demand from the start and no relisten closes it in between.
 	c, expires, pairing = m.PairAt(ttl, Door{Addr: host}, person)
+	var others []string
+	if m.Candidates != nil {
+		others = slices.DeleteFunc(m.Candidates(), func(h string) bool { return h == host })
+		m.setAlso(c, others)
+	}
 	if door, ok = m.DoorFor(host); !ok {
 		m.dropCode(c)
 		return "", time.Time{}, Door{}, "", false
 	}
+	door.Also, door.IPs = m.otherDoors(door, others)
 	m.mu.Lock()
 	if live := m.codes[hashOf(c)]; live != nil {
 		live.host, live.ips = hostOf(door.Addr), door.IPs
 	}
 	m.mu.Unlock()
 	return c, expires, door, pairing, true
+}
+
+func (m *Manager) setAlso(c string, hosts []string) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if live := m.codes[hashOf(c)]; live != nil {
+		live.also = hosts
+	}
+}
+
+// otherDoors is the addresses of the doors of hosts that are served as door is (the same certificate, or none like it), and door's IPs
+// with theirs: a code made for door redeems through any of them. A host no door serves, or serves another way, is left out.
+func (m *Manager) otherDoors(door Door, hosts []string) (also, ips []string) {
+	ips = door.IPs
+	for _, h := range hosts {
+		other, ok := m.DoorFor(h)
+		if !ok || other.TLS != door.TLS || other.Fingerprint != door.Fingerprint || other.Addr == door.Addr || slices.Contains(also, other.Addr) {
+			continue
+		}
+		also = append(also, other.Addr)
+		if len(door.IPs) > 0 {
+			ips = append(slices.Clone(ips), other.IPs...)
+		}
+	}
+	return also, ips
 }
 
 // PairAt makes a one-time code for a device of person, paired on door, and the pairing's id.
@@ -334,7 +372,7 @@ func (m *Manager) Hosts() []string {
 			delete(m.codes, h)
 			continue
 		}
-		out = append(out, c.host)
+		out = append(append(out, c.host), c.also...)
 	}
 	return out
 }
@@ -359,7 +397,11 @@ func WebLink(door Door, code string) string {
 			}
 		}
 	}
-	return scheme + "://" + door.Addr + "/#pair=" + url.QueryEscape(code) + fp
+	link := scheme + "://" + door.Addr + "/#pair=" + url.QueryEscape(code) + fp
+	for _, also := range door.Also {
+		link += "&a=" + url.QueryEscape(also)
+	}
+	return link
 }
 
 func hostOf(addr string) string {

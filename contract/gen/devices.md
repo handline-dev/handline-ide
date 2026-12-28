@@ -11,7 +11,7 @@ A method marked write takes a required `request_id`. Framing, roles, errors and 
 | `device.asks` | member |  | none | `{asks}` |  |  | `device_asks`, fed by device_asks |
 | `device.ask_decide` | member | yes | `ask`, `approve`, `request_id` | `Accepted` | `refused` | device_ask, settled | decided: answer device approval |
 | `devices.list` | member |  | none | `{devices, last_pairing, push_platforms}` |  |  | `devices`, fed by devices |
-| `device.pair` | member | yes | `name?`, `ttl_s?`, `host?`, `request_id` | `Accepted & {code, pairing, expires_at, expires_in_s, fingerprint, web_link, relay}` | `refused` | network | decided: pair |
+| `device.pair` | member | yes | `name?`, `ttl_s?`, `host?`, `request_id` | `Accepted & {code, pairing, expires_at, expires_in_s, fingerprint, web_link, relay, candidates}` | `refused` | network | decided: pair |
 | `device.redeem` | anonymous | yes | `code`, `name`, `kind?`, `node?`, `machine?`, `replaces?`, `enc_pub?`, `request_id` | `Accepted & {token, device, node, login_owner, relay}` | `refused` | pairing_code, attempt_limit, already_joined | not from the app |
 | `device.redeem_failed` | anonymous | yes | `code`, `reason`, `request_id` | `Accepted` | `refused` | pairing_code, attempt_limit | not from the app |
 | `signin.status` | owner |  | `wait_s?` | `{signed_in, email, owner, pending, error}` |  |  | `signin`, snapshot |

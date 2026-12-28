@@ -87,7 +87,7 @@ func TestAnInvitedMacRemovedOverTheRelayRefusesThePagesNextHello(t *testing.T) {
 
 func memberRelayDoor(t *testing.T, home string, master joined.Master) string {
 	t.Helper()
-	if master.Addr != "" {
+	if len(master.Addrs) != 0 {
 		t.Fatal("the invite kept a direct address")
 	}
 	listener, err := net.Listen("tcp", "127.0.0.1:0")

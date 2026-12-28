@@ -15,7 +15,7 @@ func TestLeadDropsTheRecordOfTheOwnBoard(t *testing.T) {
 		_ = Forget(home)
 		_ = protected.New(home).Delete(ns, ownName)
 	})
-	m := Master{Addr: "master:1", Token: "hld_x", Device: "dev_1"}
+	m := Master{Addrs: []string{"master:1"}, Token: "hld_x", Device: "dev_1"}
 	if err := KeepBoard(home, "db.set-aside-100.sqlite"); err != nil {
 		t.Fatal(err)
 	}

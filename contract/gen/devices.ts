@@ -306,6 +306,8 @@ export interface DevicesMethods {
     web_link: string;
     /** Whether web_link carries the relay for a device on another network: nk, the master's public key; tk, a one-time ticket for the relay; as, the account server when it is not Handline's own. The code then also redeems through the relay. */
     relay?: boolean;
+    /** Every door of this machine the link names, host:port each, the one it leads with first: its other Wi-Fi and wired addresses, its name.local and its Tailscale name and IP, each that is served as the first is. web_link carries the others as a= parameters. A joining machine dials them all at once and keeps the one whose certificate is the fingerprint; the order is a hint only. A client may offer the QR whenever one of them is an address it can use. */
+    candidates?: string[];
   } };
   "device.redeem": { params: {
   code: string;

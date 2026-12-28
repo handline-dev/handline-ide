@@ -45,7 +45,7 @@ func TestRemovedDoorRefusesEveryPageAndAttributesOnlyTheRemovedPairing(t *testin
 
 			retiring, proceed := make(chan struct{}), make(chan struct{})
 			runner, err := Start(Config{
-				Home: t.TempDir(), Master: joined.Master{Addr: strings.TrimPrefix(master.URL, "http://"), Token: pairing},
+				Home: t.TempDir(), Master: joined.Master{Addrs: []string{strings.TrimPrefix(master.URL, "http://")}, Token: pairing},
 				Term: &fakeTerm{}, Tokens: &fakeTokens{}, Auth: fakeAuth{},
 				Log: func(format string, _ ...any) {
 					if strings.Contains(format, "this runner stops dialling it") {

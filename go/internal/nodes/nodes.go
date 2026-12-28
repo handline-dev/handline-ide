@@ -43,6 +43,9 @@ type Registry struct {
 	Home   string
 	Launch LaunchFunc
 	Log    func(format string, a ...any)
+	// Door, when set, is this master's doors now (host:port each) and the fingerprint they present: every address another machine can
+	// dial it at, which a runner keeps in place of the list it has.
+	Door func() (addrs []string, fingerprint string)
 	// RelayKeys, when set, is the cached list of owner-machine relay keys.
 	RelayKeys func() []string
 	// HoldMemory serializes the runner's memory exchange with maintenance on the master.

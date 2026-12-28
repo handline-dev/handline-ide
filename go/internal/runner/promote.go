@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strconv"
 	"time"
 
@@ -46,7 +47,7 @@ func (r *Runner) obey(m joined.Master) {
 	defer r.recordMu.Unlock()
 	r.mu.Lock()
 	next := r.cfg.Master
-	next.Addr, next.Fingerprint, next.Signer, next.Node, next.Number, next.Version = m.Addr, m.Fingerprint, m.Signer, m.Node, m.Number, m.Version
+	next.Addrs, next.Fingerprint, next.Signer, next.Node, next.Number, next.Version = m.Addrs, m.Fingerprint, m.Signer, m.Node, m.Number, m.Version
 	same := reflect.DeepEqual(r.cfg.Master, next)
 	r.cfg.Master = next
 	r.mu.Unlock()
@@ -54,16 +55,16 @@ func (r *Runner) obey(m joined.Master) {
 		return
 	}
 	if _, err := joined.Update(r.cfg.Home, next.Token, func(kept *joined.Master) {
-		kept.Addr, kept.Fingerprint, kept.Signer, kept.Node, kept.Number, kept.Version = next.Addr, next.Fingerprint, next.Signer, next.Node, next.Number, next.Version
+		kept.Addrs, kept.Fingerprint, kept.Signer, kept.Node, kept.Number, kept.Version = next.Addrs, next.Fingerprint, next.Signer, next.Node, next.Number, next.Version
 	}); err != nil {
-		r.cfg.Log("runner: the main computer %s was not kept for the next start: %v", next.Addr, err)
+		r.cfg.Log("runner: the main computer %s was not kept for the next start: %v", next.First(), err)
 	}
 }
 
 // heard is what a master's hello says of it, set on the master this runner obeys: an older master than the one it obeys is refused.
 func (r *Runner) heard(m joined.Master, says hlclient.MasterSays) (joined.Master, error) {
 	if m.Node != "" && says.Node != m.Node && !says.Above(m.Number, m.Node) || says.Number < m.Number {
-		return m, fmt.Errorf("%s is the main computer, number %d, below the %d this runner obeys", m.Addr, says.Number, m.Number)
+		return m, fmt.Errorf("%s is the main computer, number %d, below the %d this runner obeys", m.First(), says.Number, m.Number)
 	}
 	if says.Node != "" {
 		m.Node = says.Node
@@ -136,13 +137,22 @@ func (r *Runner) masterAnswers(doors []hlclient.Door, over <-chan struct{}) bool
 	if _, err := r.heard(m, says); err != nil {
 		return false
 	}
-	if best.Addr == m.Addr && best.FP == m.Fingerprint && best.Signer == m.Signer {
+	if slices.Contains(m.Addrs, best.Addr) && best.FP == m.Fingerprint && best.Signer == m.Signer {
 		return true
 	}
 	r.cfg.Log("runner: %s is the main computer now, number %d, at %s", best.Node, says.Number, best.Addr)
-	m.Addr, m.Fingerprint, m.Signer, m.Node, m.Number = best.Addr, best.FP, best.Signer, best.Node, says.Number
+	m.Addrs, m.Fingerprint, m.Signer, m.Node, m.Number = []string{best.Addr}, best.FP, best.Signer, best.Node, says.Number
 	r.obey(m)
 	return true
+}
+
+// masterDoors is each door of m, as a machine to ask.
+func masterDoors(m joined.Master) []hlclient.Door {
+	doors := make([]hlclient.Door, len(m.Addrs))
+	for i, addr := range m.Addrs {
+		doors[i] = hlclient.Door{Node: m.Node, Addr: addr, FP: m.Fingerprint, Signer: m.Signer}
+	}
+	return doors
 }
 
 // self is this machine's node id.

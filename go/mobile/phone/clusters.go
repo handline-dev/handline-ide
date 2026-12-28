@@ -232,7 +232,7 @@ func sameCluster(id string, m joined.Master) bool {
 		return false
 	}
 	return slices.ContainsFunc(was.Keys, func(k string) bool { return slices.Contains(m.Keys, k) }) ||
-		m.Addr != "" && was.Addr == m.Addr && was.Fingerprint == m.Fingerprint
+		slices.ContainsFunc(m.Addrs, func(a string) bool { return slices.Contains(was.Addrs, a) }) && was.Fingerprint == m.Fingerprint
 }
 
 var errNotJoined = errors.New("this phone did not join that cluster")

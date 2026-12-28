@@ -91,7 +91,8 @@ func Register(s *rpc.Server, m *Manager, emit Emit) {
 		}
 		link, relayed := m.relayLink(code, WebLink(door, code))
 		return map[string]any{"accepted": true, "code": code, "pairing": pairing, "expires_at": expires.UTC().Format("2006-01-02T15:04:05Z"),
-			"expires_in_s": int64(ttl / time.Second), "fingerprint": door.Fingerprint, "web_link": link, "relay": relayed}, nil
+			"expires_in_s": int64(ttl / time.Second), "fingerprint": door.Fingerprint, "web_link": link, "relay": relayed,
+			"candidates": append([]string{door.Addr}, door.Also...)}, nil
 	}})
 	s.Register("device.redeem", rpc.Method{Unkept: true, Handler: func(c *rpc.Conn, p map[string]any) (any, error) {
 		code, ok := p["code"].(string)

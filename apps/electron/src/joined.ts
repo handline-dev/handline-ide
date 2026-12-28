@@ -42,8 +42,10 @@ export function joinedOf(userHome: string, home: string): Joined | null {
   const dir = protectedDir(userHome, home);
   const m = readJson(path.join(dir, 'master', 'credential')) as Record<string, unknown> | null;
   if (!m || typeof m.token !== 'string' || !m.token || typeof m.device !== 'string') return null;
-  const [door] = doorsOf([{ addr: m.master, fp: m.fp }]) ?? [];
-  if (!door && !(m.master === '' && Array.isArray(m.keys) && m.keys.length)) return null;
+  // The daemon keeps a list of doors (addrs); a credential kept before that holds one (master). The shell dials the first.
+  const addr = Array.isArray(m.addrs) ? (m.addrs[0] ?? '') : (m.master ?? '');
+  const [door] = doorsOf([{ addr, fp: m.fp }]) ?? [];
+  if (!door && !(addr === '' && Array.isArray(m.keys) && m.keys.length)) return null;
   return {
     master: { host: door?.addr ?? '', fingerprint: door?.fp || null, token: m.token, device: m.device },
     floor: typeof m.node === 'string' && m.node && typeof m.number === 'number' ? { node: m.node, number: m.number } : null,

@@ -645,3 +645,41 @@ func TestDevicePairNamesTheHostItIsGiven(t *testing.T) {
 func (m *machineView) setHosts(hosts []netAddress)                  { m.hosts.Store(&hosts) }
 func (m *machineView) setHTTPS(f func() bool)                       { m.https.Store(&f) }
 func (m *machineView) setFetch(f func(name, crt, key string) error) { m.fetch.Store(&f) }
+
+// A pairing names every address this machine has beside the one it picks, each served as that one is, and the doors list the heartbeat
+// carries is the same: a machine that joined finds this one at whichever answers, and is told the list again when it changes.
+func TestAPairingAndTheDoorListNameEveryAddressOfThisMachine(t *testing.T) {
+	t.Parallel()
+	const noWeb = false
+	d, c := startDoors(t, noWeb, func(cfg *Config) { cfg.CertFile, cfg.KeyFile = writeCert(t, cfg.Home) })
+	wifi := netAddress{Host: "192.168.0.5", Kind: kindLAN, Iface: "en0", IPs: loop}
+	wired := netAddress{Host: "10.0.0.9", Kind: kindLAN, Iface: "en5", IPs: loop}
+	name := netAddress{Host: "mac.local", Kind: kindMDNS, IPs: loop}
+	serveOn(d, wifi, wired, name)
+	if err := d.net.relisten(); err != nil {
+		t.Fatal(err)
+	}
+	res := call(t, c, "device.pair", `{}`)["result"].(map[string]any)
+	link, _ := res["web_link"].(string)
+	port := boundAddr(t, d, loopback)[strings.LastIndex(boundAddr(t, d, loopback), ":")+1:]
+	want := []any{"192.168.0.5:" + port, "10.0.0.9:" + port, "mac.local:" + port}
+	if got, _ := res["candidates"].([]any); !reflect.DeepEqual(got, want) {
+		t.Fatalf("candidates %v, want %v", got, want)
+	}
+	if !strings.Contains(link, "&a=10.0.0.9%3A"+port) || !strings.Contains(link, "&a=mac.local%3A"+port) || !strings.HasPrefix(link, "https://192.168.0.5:"+port) {
+		t.Fatalf("link %s", link)
+	}
+	addrs, fp := d.doorList()
+	if fp == "" || fp != res["fingerprint"] || !reflect.DeepEqual(addrs, []string{"192.168.0.5:" + port, "10.0.0.9:" + port, "mac.local:" + port}) {
+		t.Fatalf("doors %v fp %q", addrs, fp)
+	}
+
+	// The wired address goes away: the list follows the machine.
+	serveOn(d, wifi, name)
+	if err := d.net.relisten(); err != nil {
+		t.Fatal(err)
+	}
+	if addrs, _ = d.doorList(); !reflect.DeepEqual(addrs, []string{"192.168.0.5:" + port, "mac.local:" + port}) {
+		t.Fatalf("doors after the wired address left: %v", addrs)
+	}
+}

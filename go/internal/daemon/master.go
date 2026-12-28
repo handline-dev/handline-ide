@@ -269,7 +269,7 @@ func (d *Daemon) outrankedBy(doors []runner.NodeDoor) bool {
 		return false
 	}
 	d.cfg.Log("master: %s is the main computer, number %d, above this one's %d: this machine joins it as a runner", best.Node, says.Number, mine)
-	d.becomeRunner(joined.Master{Addr: best.Addr, Fingerprint: best.FP, Signer: best.Signer, Token: own.Token, Device: own.Device,
+	d.becomeRunner(joined.Master{Addrs: []string{best.Addr}, Fingerprint: best.FP, Signer: best.Signer, Token: own.Token, Device: own.Device,
 		At: time.Now().Unix(), Node: best.Node, Number: says.Number})
 	return true
 }
@@ -277,7 +277,7 @@ func (d *Daemon) outrankedBy(doors []runner.NodeDoor) bool {
 // becomeRunner holds the writes, keeps m as the master this home joined with its own device's token and the owner machines' keys, and
 // has main stop the tick and start it again: as a runner, which sets this board aside unchanged.
 func (d *Daemon) becomeRunner(m joined.Master) {
-	d.master.hold(d.ownName() + " is no longer the main computer: it joins the main computer at " + m.Addr)
+	d.master.hold(d.ownName() + " is no longer the main computer: it joins the main computer at " + m.First())
 	m.Keys = d.relayKeys()
 	if err := joined.KeepSetAside(d.cfg.Home, joined.SetAside{Since: time.Now().Unix(), Master: m.Number}); err != nil {
 		d.cfg.Log("master: the set-aside board was not noted: %v", err)
@@ -366,7 +366,7 @@ func (d *Daemon) handover(c *rpc.Conn, _ map[string]any) (any, error) {
 		d.master.startAgain() // the work stopped does not resume in place
 		return nil, rpc.Refused("the main computer did not hand over: "+err.Error(), "copy", "")
 	}
-	m := joined.Master{Addr: addr, Fingerprint: fp, Signer: signer, Token: own.Token, Device: own.Device, At: time.Now().Unix(), Node: node,
+	m := joined.Master{Addrs: []string{addr}, Fingerprint: fp, Signer: signer, Token: own.Token, Device: own.Device, At: time.Now().Unix(), Node: node,
 		Number: number}
 	c.AfterReply(func() { d.becomeRunner(m) })
 	d.cfg.Log("master: handing over to %s as the main computer, number %d", node, number)

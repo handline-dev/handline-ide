@@ -369,7 +369,7 @@ func TestLeavingAMasterThatIsAwayStillDropsTheClusterHere(t *testing.T) {
 	c, _ := newPhone()
 	id := join(t, c, m)
 	mm, _ := joined.Of(id)
-	mm.Addr, mm.Keys = "127.0.0.1:1", nil // no way to it
+	mm.Addrs, mm.Keys = []string{"127.0.0.1:1"}, nil // no way to it
 	if err := joined.Keep(id, mm); err != nil {
 		t.Fatal(err)
 	}

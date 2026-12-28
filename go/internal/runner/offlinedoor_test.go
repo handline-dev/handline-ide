@@ -93,7 +93,7 @@ func (a *offlineApp) call(method string, params map[string]any) (map[string]any,
 func TestAPersonalMachineAnswersTheChatReadFromItsCopyWhileTheMasterIsAway(t *testing.T) {
 	home := t.TempDir()
 	copiedStore(t, home, "p2", time.Now().Add(-time.Minute))
-	r, addr := offlineRunner(t, home, joined.Master{Addr: "127.0.0.1:1", Token: "t", Person: "p2"})
+	r, addr := offlineRunner(t, home, joined.Master{Addrs: []string{"127.0.0.1:1"}, Token: "t", Person: "p2"})
 	app := dialOffline(t, addr)
 	if got, err := app.call("hello", map[string]any{"client": "app", "protocol": 1}); err != nil || got["offline"] != true {
 		t.Fatalf("hello %v %v", got, err)
@@ -133,7 +133,7 @@ func TestAMachineThatMayNotAnswerSaysTheStoreIsOffline(t *testing.T) {
 			for _, p := range set.stores {
 				copiedStore(t, home, p, time.Now())
 			}
-			set.master.Addr, set.master.Token = "127.0.0.1:1", "t"
+			set.master.Addrs, set.master.Token = []string{"127.0.0.1:1"}, "t"
 			_, addr := offlineRunner(t, home, set.master)
 			app := dialOffline(t, addr)
 			if got, err := app.call("chat.page", map[string]any{"agent": "a1"}); err == nil || err.Data["reason"] != "store offline" {
@@ -147,7 +147,7 @@ func TestAMachineThatMayNotAnswerSaysTheStoreIsOffline(t *testing.T) {
 func TestTheOfflineDoorServesNothingWhileTheMasterIsReached(t *testing.T) {
 	home := t.TempDir()
 	copiedStore(t, home, "p2", time.Now())
-	r, addr := offlineRunner(t, home, joined.Master{Addr: "127.0.0.1:1", Token: "t", Person: "p2"})
+	r, addr := offlineRunner(t, home, joined.Master{Addrs: []string{"127.0.0.1:1"}, Token: "t", Person: "p2"})
 	r.mu.Lock()
 	r.link = new(rpc.Link)
 	r.mu.Unlock()
@@ -162,7 +162,7 @@ func TestTheOfflineDoorServesNothingWhileTheMasterIsReached(t *testing.T) {
 // What a heartbeat's answer says of the machine is kept in the joined record, and an answer that names no person leaves it as it was.
 func TestAHeartbeatAnswerKeepsWhoseMachineItIs(t *testing.T) {
 	home := t.TempDir()
-	master := joined.Master{Addr: "127.0.0.1:1", Token: "t"}
+	master := joined.Master{Addrs: []string{"127.0.0.1:1"}, Token: "t"}
 	r, _ := offlineRunner(t, home, master)
 	r.cfg.Master = master
 	r.keepSelf(map[string]any{"person": "p2", "shared": true})

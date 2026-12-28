@@ -188,7 +188,7 @@ func (r *Runner) leaveRelay(l *rpc.Link, over <-chan struct{}) {
 		case <-t.C:
 		}
 		m := r.master()
-		if r.masterAnswers(append(r.otherDoors(), hlclient.Door{Node: m.Node, Addr: m.Addr, FP: m.Fingerprint, Signer: m.Signer}), over) || r.openPath(m.Token) != nil {
+		if r.masterAnswers(append(r.otherDoors(), masterDoors(m)...), over) || r.openPath(m.Token) != nil {
 			select {
 			case <-over: // the link ended while the path was looked for: the next one finds the path
 			default:

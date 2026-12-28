@@ -87,7 +87,7 @@ func join(home, link string) int {
 	if m.Fingerprint == "" {
 		fmt.Println("encryption: none (the link names no certificate; plain HTTP)")
 	}
-	fmt.Printf("joined %s as %s (%s, device %s), On: its person can switch it Off in Cluster\n", line(m.Addr), line(name), kind, line(m.Device))
+	fmt.Printf("joined %s as %s (%s, device %s), On: its person can switch it Off in Cluster\n", line(m.First()), line(name), kind, line(m.Device))
 	fmt.Println("restart the daemon here: its own board is set aside, unchanged, and a new one opens")
 	return 0
 }

@@ -59,7 +59,7 @@ func TestBenchDoorReadsAndDialsTheJoinedMaster(t *testing.T) {
 	}))
 	home := t.TempDir()
 	addr := strings.TrimPrefix(server.URL, "http://")
-	if err := joined.Keep(home, joined.Master{Addr: addr, Token: "test-token"}); err != nil {
+	if err := joined.Keep(home, joined.Master{Addrs: []string{addr}, Token: "test-token"}); err != nil {
 		t.Fatal(err)
 	}
 	result, err := inspectBenchDoor(home, true)

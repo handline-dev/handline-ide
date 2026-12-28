@@ -44,7 +44,7 @@ func boardAt(t *testing.T, file, mine string) {
 
 func joinAt(t *testing.T, home string) {
 	t.Helper()
-	if err := joined.Keep(home, joined.Master{Addr: "master:1", Token: "hld_x", Device: "dev_1", At: 7}); err != nil {
+	if err := joined.Keep(home, joined.Master{Addrs: []string{"master:1"}, Token: "hld_x", Device: "dev_1", At: 7}); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -97,7 +97,7 @@ func TestAHomeThatLeftGetsBackTheBoardItsJoinSetAside(t *testing.T) {
 func TestAnOutrankedMastersBoardIsNotPutBack(t *testing.T) {
 	t.Parallel()
 	home, file := boardHome(t, "cluster")
-	if err := joined.Become(home, joined.Master{Addr: "master:1", Token: "hld_x", Device: "dev_1", At: 7}); err != nil {
+	if err := joined.Become(home, joined.Master{Addrs: []string{"master:1"}, Token: "hld_x", Device: "dev_1", At: 7}); err != nil {
 		t.Fatal(err)
 	}
 	if err := SetBoardAside(home, file, time.Unix(100, 0)); err != nil {

@@ -96,7 +96,7 @@ func TestPagePortAuthorizesEachRequestBeforeOpeningTheDoor(t *testing.T) {
 func pageClient(t *testing.T, directAddr string) *Client {
 	t.Helper()
 	id := t.Name()
-	if err := joined.Keep(id, joined.Master{Addr: directAddr, Token: "fixture"}); err != nil {
+	if err := joined.Keep(id, joined.Master{Addrs: []string{directAddr}, Token: "fixture"}); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = joined.Forget(id) })

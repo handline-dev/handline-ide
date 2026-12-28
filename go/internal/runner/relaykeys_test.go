@@ -20,7 +20,7 @@ func TestHeartbeatKeepsUpdatedRelayKeysAndAbsentKeepsThem(t *testing.T) {
 	other := make([]byte, 32)
 	other[0] = 1
 	second := relay.EncodeKey(other)
-	master := joined.Master{Addr: "127.0.0.1:1", Token: "test-token", Keys: []string{first}}
+	master := joined.Master{Addrs: []string{"127.0.0.1:1"}, Token: "test-token", Keys: []string{first}}
 	if err := joined.Keep(home, master); err != nil {
 		t.Fatal(err)
 	}
@@ -68,7 +68,7 @@ func TestObeyKeepsNewerKeysAndClusterThanItsSnapshot(t *testing.T) {
 	other := make([]byte, 32)
 	other[0] = 1
 	second := relay.EncodeKey(other)
-	initial := joined.Master{Addr: "old:1", Token: "test-token", Number: 1, Cluster: "Old", Keys: []string{first}}
+	initial := joined.Master{Addrs: []string{"old:1"}, Token: "test-token", Number: 1, Cluster: "Old", Keys: []string{first}}
 	if err := joined.Keep(home, initial); err != nil {
 		t.Fatal(err)
 	}
@@ -76,10 +76,10 @@ func TestObeyKeepsNewerKeysAndClusterThanItsSnapshot(t *testing.T) {
 	r.keepRelayKeys([]any{first, second})
 	r.keepCluster("New")
 	stale := initial
-	stale.Addr, stale.Number = "new:2", 2
+	stale.Addrs, stale.Number = []string{"new:2"}, 2
 	r.obey(stale)
 	kept, ok := joined.Of(home)
-	if !ok || kept.Addr != "new:2" || kept.Number != 2 || kept.Cluster != "New" || !slices.Equal(kept.Keys, []string{first, second}) {
+	if !ok || kept.First() != "new:2" || kept.Number != 2 || kept.Cluster != "New" || !slices.Equal(kept.Keys, []string{first, second}) {
 		t.Fatal("obey did not preserve the newer fields in the joined record")
 	}
 	if !reflect.DeepEqual(r.master(), kept) {
@@ -95,15 +95,15 @@ func TestARejoinIsNotOverwrittenByOldRunnerUpdates(t *testing.T) {
 	other := make([]byte, 32)
 	other[0] = 1
 	second := relay.EncodeKey(other)
-	old := joined.Master{Addr: "old:1", Token: "old-test-token", Keys: []string{first}}
-	rejoined := joined.Master{Addr: "joined:2", Token: "new-test-token", Keys: []string{second}}
+	old := joined.Master{Addrs: []string{"old:1"}, Token: "old-test-token", Keys: []string{first}}
+	rejoined := joined.Master{Addrs: []string{"joined:2"}, Token: "new-test-token", Keys: []string{second}}
 	if err := joined.Keep(home, rejoined); err != nil {
 		t.Fatal(err)
 	}
 	r := &Runner{cfg: Config{Home: home, Master: old, Log: t.Logf}}
 	r.keepRelayKeys([]any{second})
 	r.keepCluster("Old runner")
-	r.obey(joined.Master{Addr: "another:3"})
+	r.obey(joined.Master{Addrs: []string{"another:3"}})
 	kept, ok := joined.Of(home)
 	if !ok || !reflect.DeepEqual(kept, rejoined) {
 		t.Fatal("the old runner overwrote the replacement join")

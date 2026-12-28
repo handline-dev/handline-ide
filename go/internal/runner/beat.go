@@ -70,6 +70,7 @@ func (r *Runner) SendBeat() error {
 	if doors, ok := got["doors"]; ok {
 		r.keepDoors(doors)
 	}
+	r.keepMasterDoor(got["master_door"])
 	if keys, ok := got["relay_keys"]; ok {
 		r.keepRelayKeys(keys)
 	}

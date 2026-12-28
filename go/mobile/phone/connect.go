@@ -151,7 +151,7 @@ func (l *link) ping() {
 
 // askDirect ends a connection over the relay once the direct door answers, so the app connects again, directly.
 func (c *Client) askDirect(l *link, m joined.Master) {
-	if m.Addr == "" {
+	if len(m.Addrs) == 0 {
 		return
 	}
 	for {

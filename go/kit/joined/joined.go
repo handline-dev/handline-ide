@@ -16,15 +16,17 @@ const NS = ns
 // machine's credential there, its device id, and when it joined; Node and Number are the master's node id and master number as its
 // hello last said them (0 before one did).
 type Master struct {
-	Addr        string `json:"master"`
-	Fingerprint string `json:"fp"`
-	Token       string `json:"token"`
-	Device      string `json:"device"`
-	At          int64  `json:"at"`
-	Node        string `json:"node,omitempty"`
-	Number      int64  `json:"number,omitempty"`
-	Version     string `json:"version,omitempty"` // the master's Handline version as its last hello said: a kept build of it runs at start
-	Cluster     string `json:"cluster,omitempty"` // the cluster's name as the master's last heartbeat answer said
+	// Addrs are the doors the master answered at, host:port each, every one a candidate: a dial tries them all at once and the
+	// fingerprint (or the relay's key) decides who answered. The master sends its current list, which replaces this one.
+	Addrs       []string `json:"addrs"`
+	Fingerprint string   `json:"fp"`
+	Token       string   `json:"token"`
+	Device      string   `json:"device"`
+	At          int64    `json:"at"`
+	Node        string   `json:"node,omitempty"`
+	Number      int64    `json:"number,omitempty"`
+	Version     string   `json:"version,omitempty"` // the master's Handline version as its last hello said: a kept build of it runs at start
+	Cluster     string   `json:"cluster,omitempty"` // the cluster's name as the master's last heartbeat answer said
 	// Person is the person this machine belongs to (their key) and Shared whether Share this Mac is on, as the master's last heartbeat
 	// answer said them; "" before one did. Only that answer writes them.
 	Person string `json:"person,omitempty"`
@@ -34,6 +36,31 @@ type Master struct {
 	// Signer is the SHA-256 (hex) of the ML-DSA-65 key the master's door signs each connection with, as the pairing link named it; "" when
 	// the link named none, which pins the certificate alone.
 	Signer string `json:"sg,omitempty"`
+}
+
+// UnmarshalJSON reads a master kept before it had a list of doors as a list of that one: its single address was kept as "master".
+func (m *Master) UnmarshalJSON(data []byte) error {
+	type plain Master
+	var v struct {
+		plain
+		Legacy string `json:"master"`
+	}
+	if err := json.Unmarshal(data, &v); err != nil {
+		return err
+	}
+	*m = Master(v.plain)
+	if len(m.Addrs) == 0 && v.Legacy != "" {
+		m.Addrs = []string{v.Legacy}
+	}
+	return nil
+}
+
+// First is the first door, the one the master is named by in a log or a line; "" when it has none.
+func (m Master) First() string {
+	if len(m.Addrs) == 0 {
+		return ""
+	}
+	return m.Addrs[0]
 }
 
 // Of is the master home joined; false when it joined none.

@@ -682,9 +682,7 @@ func (r *Registry) heartbeat(c *rpc.Conn, p map[string]any) (any, error) {
 	r.noteWorks(node, b.Sessions, placed)
 	meter := r.meterFolders(node, b, accounts)
 	reply := map[string]any{"stop": stop, "meter": meter, "wire": runner.Wire, "min_wire": runner.MinWire, "self": r.selfWord(node), "rescue_held": r.noteRescues(node, b.Rescued)}
-	if keys := r.relayKeys(); len(keys) > 0 {
-		reply["relay_keys"] = keys
-	}
+	r.sayReach(reply)
 	if key, known := r.LoginOwnerOf(node); known {
 		reply["login_owner"] = key
 	}
@@ -731,6 +729,19 @@ func (r *Registry) heartbeat(c *rpc.Conn, p map[string]any) (any, error) {
 		r.handOver(node)
 	}
 	return reply, nil
+}
+
+// sayReach adds the ways to reach this machine to a heartbeat's answer: its relay keys, and the doors it serves now.
+func (r *Registry) sayReach(reply map[string]any) {
+	if keys := r.relayKeys(); len(keys) > 0 {
+		reply["relay_keys"] = keys
+	}
+	if r.Door == nil {
+		return
+	}
+	if addrs, fp := r.Door(); len(addrs) > 0 {
+		reply["master_door"] = map[string]any{"addrs": addrs, "fp": fp}
+	}
 }
 
 func (r *Registry) relayKeys() []string {

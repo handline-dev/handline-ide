@@ -188,6 +188,7 @@ func listenNetwork(cfg Config, d *Daemon) (*netDoors, error) {
 	}
 	d.dev.DefaultHost = n.defaultHost
 	d.dev.DoorFor = n.openDoor
+	d.dev.Candidates = n.candidateHosts
 	// After the reply: a revoke can close the door the revoking call came through.
 	d.dev.Changed = func() {
 		d.mu.Lock()
@@ -264,6 +265,7 @@ func (n *netDoors) demand() []string {
 			hosts = append(hosts, cmp.Or(dv.Address, n.pairedBefore()))
 			if dv.Node != "" {
 				hosts = append(hosts, n.defaultHost())
+				hosts = append(hosts, n.candidateHosts()...) // a machine that joined finds this one at any of them
 			}
 		}
 		n.devHosts = hosts // only relisten calls this, one at a time
@@ -666,6 +668,43 @@ func (n *netDoors) hosts() []string {
 		}
 	}
 	return out
+}
+
+// candidateHosts is every host of this machine that another machine may dial for it: each address it has now (Wi-Fi, wired, its
+// name.local, its Tailscale name and IP), or only the ones the founder chose when they chose, and none while -advertise names the address. Plain mode serves only the Tailscale ones.
+func (n *netDoors) candidateHosts() []string {
+	if n.cfg.Advertise != "" { // the founder named the one address this machine is reached at
+		return nil
+	}
+	chosen := chosenHosts(n.cfg.addressesHome())
+	var out []string
+	for _, a := range n.cfg.addressesNow() {
+		if chosen != nil && !slices.Contains(chosen, a.Host) || n.cfg.plain() && !a.plain(n.cfg) {
+			continue
+		}
+		out = append(out, a.Host)
+	}
+	return out
+}
+
+// doorList is the doors this machine serves now, the one a pairing names first, and the fingerprint they present: each address of
+// candidateHosts that a door serves in the same way (one certificate). It reads the doors open now and opens none.
+func (d *Daemon) doorList() ([]string, string) {
+	n := d.net
+	if n == nil {
+		return nil, ""
+	}
+	first, ok := n.door(n.defaultHost())
+	if !ok {
+		return nil, ""
+	}
+	addrs := []string{first.Addr}
+	for _, host := range n.candidateHosts() {
+		if other, ok := n.door(host); ok && other.TLS == first.TLS && other.Fingerprint == first.Fingerprint && !slices.Contains(addrs, other.Addr) {
+			addrs = append(addrs, other.Addr)
+		}
+	}
+	return addrs, first.Fingerprint
 }
 
 // pairedBefore is the host a device paired before addresses were kept was given: -advertise, else the -listen host.

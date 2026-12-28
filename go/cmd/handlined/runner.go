@@ -122,7 +122,7 @@ func runRunner(home, accounts, dbFile, sock, claude, listen string, m joined.Mas
 	if err != nil {
 		log.Fatalf("handlined: runner: %v", err)
 	}
-	log.Printf("handlined: runner mode: no board; the main computer is %s", m.Addr)
+	log.Printf("handlined: runner mode: no board; the main computer is %s", m.First())
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	if exitWithStdin {

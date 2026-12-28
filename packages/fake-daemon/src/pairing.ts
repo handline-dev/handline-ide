@@ -295,6 +295,7 @@ export class FakePairing {
       fingerprint: door.fp,
       web_link: `${door.scheme}://${door.host}:7443/#pair=${c.code}${door.fp ? `&fp=${door.fp}` : ''}${relay ? RELAY_LINK : ''}`,
       relay,
+      candidates: [`${door.host}:7443`],
     });
   }
 

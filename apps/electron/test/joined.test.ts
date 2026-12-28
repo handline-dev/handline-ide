@@ -89,6 +89,11 @@ test('a runner Mac knows the master it obeys, its number, and the owner’s othe
   });
 });
 
+test('a runner Mac dials the first of the doors its daemon keeps for the master', () => {
+  const { user, home } = runnerHome({ addrs: ['studio.tail1.ts.net:7443', '192.168.0.5:7443'], fp: '', token: 'hld_x', device: 'dev_1' });
+  assert.equal(joinedOf(user, home)?.master.host, 'studio.tail1.ts.net:7443');
+});
+
 test('the master found is the highest that answers, asked with the device token and not below the number obeyed', async () => {
   const { user, home } = runnerHome(
     { master: 'studio.tail1.ts.net:7443', fp: '', token: 'hld_x', device: 'dev_1', node: 'm1', number: 2 },

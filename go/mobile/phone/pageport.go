@@ -218,8 +218,8 @@ func (l *link) dialPage(node string, port int) (*websocket.Conn, error) {
 		return hlclient.DialRelayDoor(l.cluster, path, headers)
 	}
 	master, ok := joined.Of(l.cluster)
-	if !ok || master.Addr == "" {
+	if !ok || len(master.Addrs) == 0 {
 		return nil, errors.New("the main computer is disconnected")
 	}
-	return hlclient.DialDoorSigned(directWait, master.Addr, master.Fingerprint, master.Signer, path, headers)
+	return hlclient.DialAnyWithin(directWait, master.Addrs, master.Fingerprint, master.Signer, path, headers)
 }

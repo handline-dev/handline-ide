@@ -11,6 +11,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 
@@ -35,11 +36,11 @@ func Join(home, link, name, kind, node, machine string, known ...string) (joined
 	if err != nil {
 		return joined.Master{}, err
 	}
-	addr, code, fp := l.Addr, l.Code, l.FP
+	addrs, code, fp := l.Doors(), l.Code, l.FP
 	var ws *websocket.Conn
 	viaRelay := false
 	if l.Direct {
-		ws, err = DialDoorSigned(10*time.Second, addr, fp, l.Signer, "/rpc", nil)
+		ws, err = DialMasterAny(addrs, fp, l.Signer)
 	}
 	if ws == nil && l.Ticket != "" {
 		var done func()
@@ -53,7 +54,7 @@ func Join(home, link, name, kind, node, machine string, known ...string) (joined
 		viaRelay = true
 		defer done()
 	} else if err != nil {
-		return joined.Master{}, err
+		return joined.Master{}, NotReachableOn(err)
 	}
 	defer ws.Close()
 	pub, err := EncPub(home)
@@ -108,7 +109,7 @@ func Join(home, link, name, kind, node, machine string, known ...string) (joined
 			return lost(err)
 		}
 	}
-	m := joined.Master{Addr: addr, Fingerprint: fp, Signer: l.Signer, Token: reply.Result.Token, Device: reply.Result.Device, At: time.Now().Unix()}
+	m := joined.Master{Addrs: addrs, Fingerprint: fp, Signer: l.Signer, Token: reply.Result.Token, Device: reply.Result.Device, At: time.Now().Unix()}
 	if viaRelay {
 		m.Keys = []string{l.MasterKey}
 	}
@@ -134,7 +135,9 @@ func Join(home, link, name, kind, node, machine string, known ...string) (joined
 // directly, and the relay it carries when its master is signed in: the master's public key, a one-time ticket and the account server
 // ("" for Handline's own).
 type Link struct {
-	Addr, Code, FP                   string
+	Addr, Code, FP string
+	// More are the other doors the link names (a= in it), each a candidate beside Addr: the master's other addresses on this network.
+	More                             []string
 	Signer                           string // the fingerprint of the ML-DSA-65 key the master's door signs its connections with ("" for none)
 	Direct                           bool
 	MasterKey, Ticket, AccountServer string
@@ -157,6 +160,7 @@ func ReadLink(link string) (Link, error) {
 			}
 			l.Signer = sg
 		}
+		l.More = q["a"]
 		if code == "" {
 			code = q.Get("pair")
 			if u.Scheme == "handline" {
@@ -168,8 +172,29 @@ func ReadLink(link string) (Link, error) {
 		return Link{}, err
 	}
 	l.Addr, l.Code, l.FP, l.Direct = addr, code, fp, err == nil
+	l.More = slices.DeleteFunc(l.More, func(a string) bool { return a == "" || a == addr || !TrustedAddr(a, fp) })
 	return l, nil
 }
+
+// Doors are the addresses to dial: the link's own, then the others it names.
+func (l Link) Doors() []string {
+	if l.Addr == "" {
+		return nil
+	}
+	return slices.Concat([]string{l.Addr}, l.More)
+}
+
+// NotReachableOn is err, a direct dial's, said in the words a person reads when no way is left: the relay is what reaches the master
+// from another network, and it needs the sign-in.
+func NotReachableOn(err error) error {
+	if err == nil {
+		return nil
+	}
+	return fmt.Errorf("%s (%w)", NotReachable, err)
+}
+
+// NotReachable is what a machine says when no door of its master answers and it has no relay to try.
+const NotReachable = "Not reachable on this network. Sign in to Handline to connect from anywhere."
 
 // ParseLink reads a pairing link: the browser link device.pair gives (http(s)://host:port/#pair=code, with &fp= on a self-made
 // certificate) or a handline://pair?host=&code=&fp= one. It is trusted as the apps trust one: with a certificate fingerprint to pin, or
@@ -218,7 +243,7 @@ func DialMaster(addr, fp, signer string) (*websocket.Conn, error) {
 
 // DialDoor opens path (with its query) on the master's door at addr over a websocket with header, pinned as DialMaster is.
 func DialDoor(addr, fp, signer, path string, header http.Header) (*websocket.Conn, error) {
-	return DialDoorSigned(10*time.Second, addr, fp, signer, path, header)
+	return DialDoorSigned(DoorWait, addr, fp, signer, path, header)
 }
 
 // DialDoorSigned is DialDoor with wait as its bound, from the TCP connection to the websocket's answer, and, with signer, the fingerprint of the ML-DSA-65 key the pairing named, also has the door prove it
@@ -226,6 +251,10 @@ func DialDoor(addr, fp, signer, path string, header http.Header) (*websocket.Con
 // certificate alone is ECDSA, which a quantum computer could forge while the connection is made. An empty signer (a pairing from before
 // the key) is refused, naming the step to take: a door pinned by its certificate alone is a pairing a quantum computer could break.
 func DialDoorSigned(wait time.Duration, addr, fp, signer, path string, header http.Header) (*websocket.Conn, error) {
+	return dialDoor(context.Background(), wait, addr, fp, signer, path, header)
+}
+
+func dialDoor(ctx context.Context, wait time.Duration, addr, fp, signer, path string, header http.Header) (*websocket.Conn, error) {
 	dialer := websocket.Dialer{HandshakeTimeout: wait, NetDialContext: netgate.Dial(false)}
 	scheme := "ws"
 	if signer != "" && fp == "" {
@@ -256,7 +285,7 @@ func DialDoorSigned(wait time.Duration, addr, fp, signer, path string, header ht
 			}
 		}
 	}
-	ws, resp, err := dialer.Dial(scheme+"://"+addr+path, header)
+	ws, resp, err := dialer.DialContext(ctx, scheme+"://"+addr+path, header)
 	if err = refusedBy(resp, err); err != nil {
 		return nil, fmt.Errorf("cannot reach the main computer at %s: %w", addr, err)
 	}

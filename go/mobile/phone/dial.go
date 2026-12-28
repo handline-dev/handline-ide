@@ -175,8 +175,8 @@ func dialOnce(id string, m joined.Master, head time.Duration, changed, stop <-ch
 }
 
 func dialDirect(m joined.Master) (*websocket.Conn, error) {
-	if m.Addr == "" {
+	if len(m.Addrs) == 0 {
 		return nil, errors.New("the cluster was joined over the relay alone")
 	}
-	return hlclient.DialDoorSigned(directWait, m.Addr, m.Fingerprint, m.Signer, "/rpc", nil)
+	return hlclient.DialAnyWithin(directWait, m.Addrs, m.Fingerprint, m.Signer, "/rpc", nil)
 }

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/handline/handline/go/internal/benchaccount"
@@ -39,9 +40,9 @@ func inspectBenchDoor(home string, dial bool) (benchDoorResult, error) {
 	if !ok {
 		return benchDoorResult{}, fmt.Errorf("no joined main computer")
 	}
-	result := benchDoorResult{Addr: master.Addr, FP: master.Fingerprint}
+	result := benchDoorResult{Addr: strings.Join(master.Addrs, ","), FP: master.Fingerprint}
 	if dial {
-		conn, err := hlclient.DialDoorSigned(10*time.Second, result.Addr, result.FP, master.Signer, "/rpc", nil)
+		conn, err := hlclient.DialAnyWithin(hlclient.DoorWait, master.Addrs, result.FP, master.Signer, "/rpc", nil)
 		if err != nil {
 			result.Error = err.Error()
 		} else {
