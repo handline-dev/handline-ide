@@ -460,7 +460,7 @@ func (n *netDoors) listen(ip string, spec doorSpec) (*networkListener, error) {
 		if err == nil && spec.ts != nil {
 			src := spec.ts
 			l.ln = plainOrTLS(l.ln, &tls.Config{GetCertificate: func(*tls.ClientHelloInfo) (*tls.Certificate, error) { return src.get() },
-				MinVersion: tls.VersionTLS12})
+				MinVersion: tls.VersionTLS13})
 		}
 	}
 	if err != nil {

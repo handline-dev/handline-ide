@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"crypto/tls"
 	"net"
 	"testing"
 	"time"
@@ -129,4 +130,28 @@ func TestOnlyIPsOffersNoAddressOutsideTheList(t *testing.T) {
 		t.Fatalf("the listed address was not offered: %v", err)
 	}
 	side.Close()
+}
+
+// A path's TLS handshake negotiates the hybrid post-quantum key exchange, so what it carries stays safe if X25519 is broken later.
+func TestAPathsTLSNegotiatesTheHybridKeyExchange(t *testing.T) {
+	a, ah, err1 := newCert()
+	b, bh, err2 := newCert()
+	if err1 != nil || err2 != nil {
+		t.Fatal(err1, err2)
+	}
+	c1, c2 := net.Pipe()
+	defer c1.Close()
+	defer c2.Close()
+	server, client := tls.Server(c1, tlsConf(a, bh)), tls.Client(c2, tlsConf(b, ah))
+	done := make(chan error, 1)
+	go func() { done <- server.Handshake() }()
+	if err := client.Handshake(); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	if got := client.ConnectionState().CurveID; got != tls.X25519MLKEM768 {
+		t.Fatalf("key exchange %v, want X25519MLKEM768", got)
+	}
 }

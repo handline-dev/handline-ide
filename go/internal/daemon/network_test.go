@@ -17,6 +17,7 @@ import (
 	"github.com/gorilla/websocket"
 
 	"github.com/handline/handline/go/internal/contracttest"
+	"github.com/handline/handline/go/internal/hlclient"
 	"github.com/handline/handline/go/internal/relay"
 	"github.com/handline/handline/go/kit/sqltext"
 	"github.com/handline/handline/go/protocol/rpc"
@@ -614,5 +615,20 @@ func TestTheLastRemovedDeviceKeepsItsDoorForAShortWhileToBeToldSo(t *testing.T) 
 	pastRemovedDoorWindow(t, d)
 	if hosts := demand(); len(hosts) != 0 {
 		t.Fatalf("the door stays after the window: %v", hosts)
+	}
+}
+
+// A client dials the door with the hybrid post-quantum key exchange, so a recording of the connection stays unreadable if X25519 is
+// broken later.
+func TestTheDoorAndTheClientNegotiateTheHybridKeyExchange(t *testing.T) {
+	d := startNet(t)
+	ws, err := hlclient.DialDoor(networkAddr(d), networkFingerprint(d), "/rpc", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ws.Close()
+	cs := ws.UnderlyingConn().(*tls.Conn).ConnectionState()
+	if cs.CurveID != tls.X25519MLKEM768 || cs.Version != tls.VersionTLS13 {
+		t.Fatalf("key exchange %v over version %x, want X25519MLKEM768 over TLS 1.3", cs.CurveID, cs.Version)
 	}
 }
