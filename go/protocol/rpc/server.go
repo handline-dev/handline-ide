@@ -129,6 +129,8 @@ type Server struct {
 	Gate *WriteGate
 	// Tally, when set, counts each call this server answers.
 	Tally *Tally
+	// RecvLimit is how long a read waits before hello, or in the middle of a message; zero is RecvTimeout. Tests shrink it.
+	RecvLimit time.Duration
 	// SameNetworkOnly, when set, names the methods a connection through the relay is refused (live screens): only text crosses it.
 	SameNetworkOnly func(method string) bool
 	// SessionGate, when set, is the seat of agent whose session caller (its actor key) acts in, or why it may not: a Session method's
@@ -251,6 +253,7 @@ type Conn struct {
 	ended      chan struct{}
 	endOnce    sync.Once
 	queued     atomic.Int32
+	running    atomic.Int32 // calls running beside the loop (Waits, Read): the client waits on them while it sends nothing
 	buildNoted bool // a client_build that differs from Sha has been logged on this connection
 	// helloClient and helloKey are what the last hello said: its client name, and whether it carried the founder key, another key or none
 	// (or came as a device). refusalNoted is the methods whose refusal was logged on this connection, once each.
@@ -431,6 +434,9 @@ func (s *Server) serve(tr Transport, pid int, remote, door, peerKey string, clos
 		default:
 		}
 		timeout := RecvTimeout
+		if s.RecvLimit > 0 {
+			timeout = s.RecvLimit
+		}
 		if c.saidHello.Load() && !tr.Pending() {
 			timeout = IdleTimeout
 		} else if !c.saidHello.Load() {
@@ -443,7 +449,7 @@ func (s *Server) serve(tr Transport, pid int, remote, door, peerKey string, clos
 				errors.As(err, &timedOut) && timedOut.Timeout() {
 				continue // a forwarded call is still waiting on this socket
 			}
-			if c.queued.Load() > 0 && errors.As(err, &timedOut) && timedOut.Timeout() {
+			if (c.queued.Load() > 0 || c.running.Load() > 0) && errors.As(err, &timedOut) && timedOut.Timeout() {
 				continue // a call is still being answered: the client is waiting on it, not idle
 			}
 			if e, ok := err.(*Error); ok {
@@ -738,8 +744,10 @@ func (c *Conn) one(raw []byte) bool {
 			c.forwarding.Add(1)
 		}
 		c.waiting.Add(1)
+		c.running.Add(1)
 		go func() {
 			defer c.waiting.Done()
+			defer c.running.Add(-1)
 			defer finish()
 			if call.forwarded {
 				defer c.forwarding.Add(-1)

@@ -609,3 +609,32 @@ func TestAReplyAboutATaskNamesItsPersonHuman(t *testing.T) {
 		t.Fatalf("Kim on no task reads %v", got)
 	}
 }
+
+func TestAWaitingCallLongerThanTheReceiveLimitIsAnsweredWhenSentWithHello(t *testing.T) {
+	cl, sv := net.Pipe()
+	srv := NewServer(fakeAuth{}, "abc1234", 7, "local", func(string, ...any) {})
+	srv.RecvLimit = 100 * time.Millisecond
+	srv.Register("slow", Method{Role: "anonymous", Waits: true, Handler: func(c *Conn, _ map[string]any) (any, error) {
+		select {
+		case <-time.After(500 * time.Millisecond):
+			return "late", nil
+		case <-c.Done():
+			return nil, fmt.Errorf("the connection ended under the call")
+		}
+	}})
+	go func() { srv.Serve(NewLineTransport(sv), 0); sv.Close() }()
+	c := &client{cl, bufio.NewReader(cl)}
+	if err := cl.SetDeadline(time.Now().Add(5 * time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	// hello and the request in one write, as the command line client sends them
+	if _, err := cl.Write([]byte(helloLine + "\n" + `{"jsonrpc":"2.0","id":2,"method":"slow","params":{}}` + "\n")); err != nil {
+		t.Fatal(err)
+	}
+	c.read(t) // hello
+	r := c.read(t)
+	if r["result"] != "late" {
+		t.Fatalf("the call did not outlive the receive limit: %v", r)
+	}
+	cl.Close()
+}
