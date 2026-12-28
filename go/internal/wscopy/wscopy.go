@@ -8,6 +8,7 @@ import (
 	"context"
 	"fmt"
 	"path/filepath"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -16,9 +17,6 @@ import (
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/internal/projectdir"
 )
-
-// retryAfter is how long a failed copy waits before it is tried again.
-const retryAfter = 2 * time.Minute
 
 // Copier makes the copies.
 type Copier struct {
@@ -29,6 +27,9 @@ type Copier struct {
 	Local   projectdir.Remote
 	// Name is a machine's name as people read it.
 	Name func(node string) string
+	// Link is what stands for node's connection now (nil with none; its own value for each new connection). A failed copy is tried again when
+	// the connection it failed on is replaced or the workspace's remotes change: no clock decides it.
+	Link func(node string) any
 	Now  func() time.Time
 	Log  func(format string, a ...any)
 
@@ -38,12 +39,36 @@ type Copier struct {
 
 type want = team.CopyWant
 
-// try is what one copy has come to: the folders already cloned for it, the last failure, and when it may be tried again.
+// try is what one copy has come to: the folders already cloned for it, the last failure, what the failure was made of (the remotes
+// cloned from) and the connection it failed on.
 type try struct {
 	folders map[string]string
 	err     string
-	next    time.Time
+	basis   string
+	link    any
 	running bool
+}
+
+// basisOf is what a copy of ws is cloned from, as one string that changes when a remote does.
+func (c *Copier) basisOf(ws int64) string {
+	origins, _ := c.originsOf(ws)
+	keys := make([]string, 0, len(origins))
+	for f := range origins {
+		keys = append(keys, f)
+	}
+	sort.Strings(keys)
+	var b strings.Builder
+	for _, f := range keys {
+		b.WriteString(f + "=" + origins[f] + "\n")
+	}
+	return b.String()
+}
+
+func (c *Copier) link(node string) any {
+	if c.Link == nil {
+		return nil
+	}
+	return c.Link(node)
 }
 
 func (c *Copier) now() time.Time {
@@ -154,7 +179,7 @@ func (c *Copier) Sweep() error {
 			t = &try{folders: map[string]string{}}
 			c.tries[w] = t
 		}
-		due := !t.running && !c.now().Before(t.next)
+		due := !t.running && (t.err == "" || t.basis != c.basisOf(w.Workspace) || t.link != c.link(w.Node))
 		if due {
 			t.running = true
 		}
@@ -166,14 +191,15 @@ func (c *Copier) Sweep() error {
 	return nil
 }
 
-// copy clones every folder of w's workspace on w.Node and records the copy; a failure is kept for Wait and tried again after retryAfter.
+// copy clones every folder of w's workspace on w.Node and records the copy; a failure is kept for Wait and tried again when the machine's connection is replaced or the remotes change.
 func (c *Copier) copy(w want, t *try) {
+	basis, link := c.basisOf(w.Workspace), c.link(w.Node)
 	err := c.clone(w, t)
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	t.running = false
 	if err != nil {
-		t.err, t.next = oneLine(err), c.now().Add(retryAfter)
+		t.err, t.basis, t.link = oneLine(err), basis, link
 		c.log("wscopy: %s on %s: %v", fmt.Sprint(w.Workspace), w.Node, err)
 		return
 	}

@@ -206,7 +206,7 @@ workspace's machine (`workspaces.list` `machine`); `node.promote`; the main comp
 - **A copy of the workspace on each machine its tasks run on:** a task placed on a machine other than its workspace's has the workspace's
   folders cloned there from their remotes (`go/internal/wscopy`, rows in `workspace_copies`), each into a folder of its own name
   per machine, so desks of two machines never share a path. It is a level trigger: every pass clones what an open task's machine
-  lacks, a failed clone is shown as the task's wait and tried again after a while, and a copy is never removed. A workspace with a
+  lacks, a failed clone is shown as the task's wait and tried again when the machine reconnects or the workspace's remotes change, and a copy is never removed. A workspace with a
   folder that has no remote cannot be copied, so such a machine is not picked. An agent's project (`DiskOf`, the worktree pool's repo)
   is the machine and folder of its open task, else its workspace's.
 - **When it waits:** while that machine is Off, offline (no link), or lacks what the agent needs (none of its accounts

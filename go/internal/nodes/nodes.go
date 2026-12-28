@@ -439,6 +439,16 @@ func (r *Registry) Runner(node string) (*Runner, error) {
 	return &Runner{reg: r, node: node, c: c}, nil
 }
 
+// LinkOf stands for node's link: nil with none, else a value that differs for each link it has, so a changed value is a reconnect.
+func (r *Registry) LinkOf(node string) any {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if c := r.links[node]; c != nil {
+		return c
+	}
+	return nil
+}
+
 // Runner drives one runner over its link.
 type Runner struct {
 	reg  *Registry

@@ -114,7 +114,7 @@ func TestAnOpenTasksMachineGetsACopyOfEachFolder(t *testing.T) {
 }
 
 // A folder with no remote cannot be copied, so nothing is cloned and the wait says so; a failed clone is kept as the wait and tried again
-// only after a while, then keeps what it had cloned.
+// only once its machine has been down and is back, then keeps what it had cloned.
 func TestACopyWithNoRemoteWaitsAndAFailedCloneIsRetriedLater(t *testing.T) {
 	c, rem, _ := rig(t, `{"/w/shop":"https://example.com/o/shop.git"}`)
 	if err := c.Sweep(); err != nil || rem.log() != "" {
@@ -139,8 +139,19 @@ func TestACopyWithNoRemoteWaitsAndAFailedCloneIsRetriedLater(t *testing.T) {
 		t.Fatalf("tried again at once: %s", rem.log())
 	}
 	rem.cloneRC = nil
-	later(retryAfter + time.Second)
+	later(24 * time.Hour)
 	_ = c.Sweep()
+	settle(t, c)
+	if rem.log() != failed {
+		t.Fatalf("tried again on time alone: %s", rem.log())
+	}
+	link := new(int)
+	c.Link = func(string) any { return link }
+	_ = c.Sweep() // a link seen for the first time since the failure
+	settle(t, c)
+	if rem.log() == failed {
+		t.Fatal("a new link did not retry")
+	}
 	settle(t, c)
 	if !c.Holds(1, "r1") {
 		t.Fatalf("not copied after the retry: %s", rem.log())

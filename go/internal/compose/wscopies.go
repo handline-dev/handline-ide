@@ -16,7 +16,7 @@ func (p *Parts) workspaceCopies(cfg Config) *wscopy.Copier {
 		if reg == nil {
 			return
 		}
-		p.copier = &wscopy.Copier{DB: p.db, Self: reg.Self, Machine: reg.Project, Name: reg.NodeName, Now: cfg.Now, Log: cfg.Log,
+		p.copier = &wscopy.Copier{DB: p.db, Self: reg.Self, Machine: reg.Project, Name: reg.NodeName, Link: reg.LinkOf, Now: cfg.Now, Log: cfg.Log,
 			Local: wscopy.Local{Projects: config.ProjectsFolder.Of(cfg.Home), MachineName: reg.NodeName("")}}
 		if pl, ok := placerOf(cfg); ok {
 			pl.Copies = p.copier
