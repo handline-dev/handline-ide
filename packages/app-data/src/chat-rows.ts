@@ -4,7 +4,7 @@ import { asksAsSteps, chatRows, chatView, dropFirstSession, noMessageYet, type C
 import { foldBash } from '@handline/app-core/shared';
 import type { Proposal, Task } from '@handline/client';
 import { useMe } from '@handline/app-react';
-import { useNameOf, useProposals, useTagOf } from '#src/read.ts';
+import { useAgentDetail, useNameOf, useProposals, useTagOf } from '#src/read.ts';
 
 const NO_RUNS: Proposal[] = [];
 
@@ -20,7 +20,9 @@ export function useChatRows(source: ChatSource & { tasks: readonly Task[] }, age
   // A command it asked the person to run stays where it was asked, Run and Deny on it until answered, then how it ended.
   const proposals = useProposals().data?.proposals;
   const runs = (proposals ?? NO_RUNS).filter((p) => p.kind === 'run' && p.requested_by === agent);
-  const view = chatView(source, agent, { asked: runs, steps: true });
+  // While the agent's cache has lapsed, a send starts a new conversation: its line shows above that message at once.
+  const cacheExpired = useAgentDetail(agent).data?.cache_expired === true;
+  const view = chatView(source, agent, { asked: runs, steps: true, cacheExpired, me });
   const { entries, bash } = foldBash(dropFirstSession(view.entries, { older: view.older }));
   const rows = chatRows({ entries: asksAsSteps(entries, me), agent, me, nameOf });
   return {

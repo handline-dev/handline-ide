@@ -1,6 +1,7 @@
 // What a chat draws: its messages and the agent's transcript, read together in whole parts, so both reach back to the same time.
 import type { ChatMessage, Proposal, TranscriptItem } from '@handline/client';
 import { timeline, type TimelineEntry } from '#src/chat.ts';
+import { withCacheExpiredLine } from '#src/cache-expired.ts';
 
 export interface ChatSource {
   messages: readonly ChatMessage[];
@@ -16,12 +17,17 @@ export interface ChatSource {
 export function chatView(
   s: ChatSource,
   agent: string,
-  { asked = [], steps = false }: { asked?: readonly Proposal[]; steps?: boolean } = {},
+  {
+    asked = [],
+    steps = false,
+    cacheExpired = false,
+    me = '',
+  }: { asked?: readonly Proposal[]; steps?: boolean; cacheExpired?: boolean; me?: string } = {},
 ): { entries: TimelineEntry[]; older: boolean } {
   const drawn = (at: string) => s.from === null || at >= s.from;
   const entries = timeline({
     messages: s.messages.filter((m) => drawn(m.at)),
-    items: s.items.filter((i) => drawn(i.at)),
+    items: withCacheExpiredLine(s.items, { messages: s.messages, expired: cacheExpired, agent, me }).filter((i) => drawn(i.at)),
     agent,
     asked: asked.filter((p) => drawn(p.created)),
     steps,
