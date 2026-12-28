@@ -141,7 +141,8 @@ def in_session(account: dict, own: dict, wt: Path, cmd: str, out: Path) -> tuple
             ev = json.loads(line)
         except ValueError:
             continue
-        for part in (ev.get("message") or {}).get("content") or []:
+        message = ev.get("message")
+        for part in (message.get("content") if isinstance(message, dict) else None) or []:
             if not isinstance(part, dict):
                 continue
             if part.get("type") == "tool_use" and part.get("name") == "Bash":
