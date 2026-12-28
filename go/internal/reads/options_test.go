@@ -37,9 +37,9 @@ func TestAgentOptionsSaysEachWorkspacesDefaultName(t *testing.T) {
 func TestAgentOptionsGivesModelVersions(t *testing.T) {
 	e := testEnv(t)
 	for _, q := range []sqltext.SQL{
-		"INSERT INTO token_calls(account, session, req, ts, model, cwd, inp, cc, cr, out, thinking) VALUES('a', 's', 'r1', 1, 'claude-opus-5-1', '', 0, 0, 0, 0, 0)",
-		"INSERT INTO token_calls(account, session, req, ts, model, cwd, inp, cc, cr, out, thinking) VALUES('a', 's', 'r2', 2, 'claude-opus-5-5', '', 0, 0, 0, 0, 0)",
-		"INSERT INTO token_calls(account, session, req, ts, model, cwd, inp, cc, cr, out, thinking) VALUES('a', 's', 'r3', 3, 'claude-haiku-4-5-20251001', '', 0, 0, 0, 0, 0)",
+		"INSERT INTO p_7031.token_calls(account, session, req, ts, model, cwd, inp, cc, cr, out, thinking) VALUES('a', 's', 'r1', 1, 'claude-opus-5-1', '', 0, 0, 0, 0, 0)",
+		"INSERT INTO p_7031.token_calls(account, session, req, ts, model, cwd, inp, cc, cr, out, thinking) VALUES('a', 's', 'r2', 2, 'claude-opus-5-5', '', 0, 0, 0, 0, 0)",
+		"INSERT INTO p_7031.token_calls(account, session, req, ts, model, cwd, inp, cc, cr, out, thinking) VALUES('a', 's', 'r3', 3, 'claude-haiku-4-5-20251001', '', 0, 0, 0, 0, 0)",
 	} {
 		if _, err := e.DB.Exec(string(q)); err != nil {
 			t.Fatal(err)

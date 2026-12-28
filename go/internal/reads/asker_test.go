@@ -187,7 +187,7 @@ func TestATaskGetAndTheTaskListSayWhatTheTaskSpent(t *testing.T) {
 	addAgent(t, e, "bob", "")
 	run(t, e, "INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES(1, 'a', 'bob', 'p1', 1), (2, 'b', 'bob', 'p1', 1)")
 	// A million haiku input tokens is a dollar.
-	run(t, e, "INSERT INTO token_calls(account, session, req, ts, model, cwd, inp, cc, cr, out, thinking, agent, task_id) "+
+	run(t, e, "INSERT INTO p_7031.token_calls(account, session, req, ts, model, cwd, inp, cc, cr, out, thinking, agent, task_id) "+
 		"VALUES('g', 's', 'r1', 100, 'claude-haiku-5-5', '/w', 1000000, 0, 0, 0, 0, 'bob', 1), ('g', 's', 'r2', 160, 'claude-haiku-5-5', '/w', 2000000, 0, 0, 0, 0, 'bob', 1)")
 	got, err := e.taskGet(nil, map[string]any{"task": json.Number("1")})
 	if err != nil {

@@ -164,3 +164,9 @@ func Usage(t testing.TB, d *sql.DB) sqltext.SQL {
 	}
 	return sqltext.Ident(store.PersonSchema(ownerKey)) + ".usage_samples"
 }
+
+// TokenCalls is Usage for the token log: the person store's token_calls table, which the board's token_calls view reads.
+func TokenCalls(t testing.TB, d *sql.DB) sqltext.SQL {
+	t.Helper()
+	return sqltext.ReplaceAll(Usage(t, d), "usage_samples", "token_calls")
+}

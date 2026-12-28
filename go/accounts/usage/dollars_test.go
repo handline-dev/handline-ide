@@ -272,7 +272,7 @@ func TestTheDollarPaceIsReadFromTheChargedCallsAtMostEveryTenMinutes(t *testing.
 		p.Samples[0].M != "claude-haiku-5-5" {
 		t.Fatalf("%+v", p.Samples)
 	}
-	if _, err := q.Exec("DELETE FROM token_calls"); err != nil {
+	if _, err := q.Exec("DELETE FROM p_7031.token_calls"); err != nil {
 		t.Fatal(err)
 	}
 	e.RefreshDollarPace(q, *now+RefreshEveryS-1, false)
@@ -317,7 +317,7 @@ func TestFreshStartCostUsesTheMedianFromTheLastDollarPaceRefresh(t *testing.T) {
 	checkStart(FreshStartTokens)
 	refresh(*now)
 	checkStart(3000)
-	if _, err := query.Exec("DELETE FROM token_calls"); err != nil {
+	if _, err := query.Exec("DELETE FROM p_7031.token_calls"); err != nil {
 		t.Fatal(err)
 	}
 	refresh(*now + RefreshEveryS - 1)

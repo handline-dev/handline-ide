@@ -551,25 +551,29 @@ func TestTheStepThatMakesLendShareKeepsWhatAMachineSet(t *testing.T) {
 	wantText(t, db, "SELECT group_concat(id || ':' || COALESCE(share, '-'), ' ') FROM (SELECT id, share FROM nodes ORDER BY id)", "a:team b:team c:off d:-")
 }
 
-// usageStep is the step that moved the board's usage samples to the person stores; stepBack takes a board back to just before it.
-const usageStep = 257
-
-// stepBack takes a board back to before the usage step, by undoing that step's table and the columns of the steps after it.
+// stepBack takes a board at the latest step back to before it, by undoing the latest step: what it dropped is made again.
 func stepBack(t *testing.T, p string) {
+	t.Helper()
+	undo(t, p, LatestVersion(), "CREATE TABLE token_calls (account TEXT NOT NULL, session TEXT NOT NULL, req TEXT NOT NULL, ts INTEGER NOT NULL, "+
+		"model TEXT NOT NULL, cwd TEXT NOT NULL, side INTEGER NOT NULL DEFAULT 0, inp INTEGER NOT NULL, cc INTEGER NOT NULL, cr INTEGER NOT NULL, "+
+		"out INTEGER NOT NULL, thinking INTEGER NOT NULL, cc1h INTEGER NOT NULL DEFAULT 0, agent TEXT NOT NULL DEFAULT '', task_id INTEGER, "+
+		"node TEXT NOT NULL DEFAULT '', reported_usd REAL, PRIMARY KEY (session, req))")
+}
+
+// undo makes what step dropped, or drops what a later step added (the statements), and forgets the step and every one after it.
+func undo(t *testing.T, p string, step int, statements ...sqltext.SQL) {
 	t.Helper()
 	db, err := sql.Open("sqlite", "file:"+p)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	if _, err := db.Exec("CREATE TABLE usage_samples (id INTEGER PRIMARY KEY, account TEXT NOT NULL, ts INTEGER NOT NULL, collected_at INTEGER, " +
-		"windows TEXT, logged_out INTEGER NOT NULL DEFAULT 0, extra TEXT)"); err != nil { // what the newest step dropped
-		t.Fatal(err)
+	for _, statement := range statements {
+		if _, err := db.Exec(string(statement)); err != nil {
+			t.Fatal(err)
+		}
 	}
-	if _, err := db.Exec("ALTER TABLE nodes DROP COLUMN door_signer"); err != nil { // what the step after it added
-		t.Fatal(err)
-	}
-	if _, err := db.Exec("DELETE FROM schema_version WHERE version >= ?", usageStep); err != nil {
+	if _, err := db.Exec("DELETE FROM schema_version WHERE version >= ?", step); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -601,7 +605,7 @@ func TestAPendingStepLeavesACopyAtTheOldVersionAndTwoAreKept(t *testing.T) {
 		t.Fatalf("nothing pending, but copies %v", got)
 	}
 	stepBack(t, p)
-	old := usageStep - 1
+	old := LatestVersion() - 1
 	for _, v := range []int{old - 2, old - 1} { // earlier copies: this run makes the third
 		if err := os.WriteFile(p+".v"+strconv.Itoa(v)+".copy", []byte("x"), 0o644); err != nil {
 			t.Fatal(err)

@@ -20,7 +20,7 @@ import (
 
 // A person's own store is a second SQLite file (personmigrations/), in the person's folder on the machine that holds it. The board's
 // connections attach every store this machine holds, each under its own schema (PersonSchema), and a temp view of the board's name
-// (usage_samples) joins them, so a reader keeps its SQL and its joins to the board. A write names its store: the person it belongs to is
+// (usage_samples, token_calls) joins them, so a reader keeps its SQL and its joins to the board. A write names its store: the person it belongs to is
 // asked of the board (accounts.owner) and the row goes to that schema, through PersonSchemaOf; a machine without that store fails.
 
 // MaxPersonStores is how many stores one machine attaches: SQLite attaches 10 files to a connection (SQLITE_MAX_ATTACHED, which the
@@ -48,24 +48,42 @@ func (l *personList) snapshot() []personStore {
 // PersonSchema is the schema name a person's store is attached under: hex of the key, so any key makes a name.
 func PersonSchema(person string) string { return "p_" + hex.EncodeToString([]byte(person)) }
 
-// usageColumns are the columns of the person store's usage_samples, in the view's order.
-const usageColumns sqltext.SQL = "id, account, ts, collected_at, windows, logged_out, extra"
+// movedTable is a table of the board's that each person's store holds a part of: the store's columns, the select list its view gives
+// them (the board's names), and a select of no rows of the same shape for a machine that holds no store.
+type movedTable struct {
+	name    sqltext.SQL
+	columns sqltext.SQL // the store table's, in the order the copy and the view give them
+	view    sqltext.SQL // what the view selects from each store
+	board   sqltext.SQL // what the move reads of the board's table, as u, to fill columns: the token log's id is the board row's rowid
+	empty   sqltext.SQL
+}
 
-// usageView is the temp view of the board's name over the attached stores.
-func usageView(stores []personStore) sqltext.SQL {
+var movedTables = []movedTable{
+	{"usage_samples", "id, account, ts, collected_at, windows, logged_out, extra", "id, account, ts, collected_at, windows, logged_out, extra",
+		"u.id, u.account, u.ts, u.collected_at, u.windows, u.logged_out, u.extra",
+		"SELECT 0 AS id, '' AS account, 0 AS ts, NULL AS collected_at, NULL AS windows, 0 AS logged_out, NULL AS extra WHERE 0"},
+	// A reader orders by the board's rowid: the view names the store's id so.
+	{"token_calls", "id, account, session, req, ts, model, cwd, side, inp, cc, cr, out, thinking, cc1h, agent, task_id, node, reported_usd",
+		"id AS rowid, account, session, req, ts, model, cwd, side, inp, cc, cr, out, thinking, cc1h, agent, task_id, node, reported_usd",
+		"u.rowid, u.account, u.session, u.req, u.ts, u.model, u.cwd, u.side, u.inp, u.cc, u.cr, u.out, u.thinking, u.cc1h, u.agent, u.task_id, u.node, u.reported_usd",
+		"SELECT 0 AS rowid, '' AS account, '' AS session, '' AS req, 0 AS ts, '' AS model, '' AS cwd, 0 AS side, 0 AS inp, 0 AS cc, 0 AS cr, " +
+			"0 AS out, 0 AS thinking, 0 AS cc1h, '' AS agent, NULL AS task_id, '' AS node, NULL AS reported_usd WHERE 0"},
+}
+
+// view is the temp view of the board's name over the attached stores.
+func (t movedTable) createView(stores []personStore) sqltext.SQL {
 	if len(stores) == 0 {
-		return "CREATE TEMP VIEW usage_samples AS SELECT 0 AS id, '' AS account, 0 AS ts, NULL AS collected_at, NULL AS windows, " +
-			"0 AS logged_out, NULL AS extra WHERE 0"
+		return "CREATE TEMP VIEW " + t.name + " AS " + t.empty
 	}
 	var parts []sqltext.SQL
 	for _, s := range stores {
-		parts = append(parts, "SELECT "+usageColumns+" FROM "+sqltext.Ident(PersonSchema(s.person))+".usage_samples")
+		parts = append(parts, "SELECT "+t.view+" FROM "+sqltext.Ident(PersonSchema(s.person))+"."+t.name)
 	}
-	return "CREATE TEMP VIEW usage_samples AS " + sqltext.Join(parts, " UNION ALL ")
+	return "CREATE TEMP VIEW " + t.name + " AS " + sqltext.Join(parts, " UNION ALL ")
 }
 
 // setUp attaches the person stores to a new connection and makes the view over them. Until the board has dropped its own usage_samples
-// (migration step 257) the board's table is what readers use, and nothing is attached or made.
+// (migration step 257, and the token log's 259) the board's table is what readers use, and nothing is attached or made.
 func (g *guard) setUp(conn driver.Conn) error {
 	ex, ok := conn.(driver.ExecerContext)
 	if !ok {
@@ -83,8 +101,12 @@ func (g *guard) setUp(conn driver.Conn) error {
 		}
 		stores = append(stores, s)
 	}
-	_, err := ex.ExecContext(context.Background(), string(usageView(stores)), nil)
-	return err
+	for _, t := range movedTables {
+		if _, err := ex.ExecContext(context.Background(), string(t.createView(stores)), nil); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // AttachPerson makes person's store at path (its folder made, the schema brought to the latest step) and attaches it to every connection
@@ -188,52 +210,51 @@ func PersonStorePath(home, person string) string {
 // hooks are the Go parts of a set's steps, by step number.
 func (set schemaSet) hooks() map[int]func(*sql.DB, string) error {
 	if set == boardSet {
-		return map[int]func(*sql.DB, string) error{257: moveUsageSamples}
+		return map[int]func(*sql.DB, string) error{257: moveTable(movedTables[0]), 259: moveTable(movedTables[1])}
 	}
 	return nil
 }
 
-const moveUsage sqltext.SQL = `INSERT OR IGNORE INTO moving.usage_samples(id, account, ts, collected_at, windows, logged_out, extra)
-	SELECT u.id, u.account, u.ts, u.collected_at, u.windows, u.logged_out, u.extra FROM main.usage_samples u
-	JOIN main.accounts a ON a.name = u.account WHERE a.owner = ?`
-
-// moveUsageSamples copies the board's usage_samples to the store of each account's owner, before the step drops the table. Rows of an
-// account the board no longer lists have no owner and are left behind. It can run again after a stop: rows copied already are kept as they
-// are (the same ids).
-func moveUsageSamples(db *sql.DB, boardPath string) error {
-	home := filepath.Dir(boardPath)
-	ctx := context.Background()
-	conn, err := db.Conn(ctx)
-	if err != nil {
-		return err
-	}
-	defer conn.Close()
-	owners, err := texts(conn.QueryContext(ctx, "SELECT DISTINCT a.owner FROM main.accounts a JOIN main.usage_samples u ON u.account = a.name"))
-	if err != nil {
-		return err
-	}
-	for _, owner := range owners {
-		path := PersonStorePath(home, owner)
-		if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+// moveTable copies the board's rows of t to the store of each account's owner, before the step drops the table. Rows of an account the
+// board no longer lists have no owner and are left behind. It can run again after a stop: rows copied already are kept as they are (the
+// same ids).
+func moveTable(t movedTable) func(*sql.DB, string) error {
+	return func(db *sql.DB, boardPath string) error {
+		home := filepath.Dir(boardPath)
+		ctx := context.Background()
+		conn, err := db.Conn(ctx)
+		if err != nil {
 			return err
 		}
-		own, err := open(path, notServing, personSet)
+		defer conn.Close()
+		owners, err := texts(conn.QueryContext(ctx, string("SELECT DISTINCT a.owner FROM main.accounts a JOIN main."+t.name+" u ON u.account = a.name")))
 		if err != nil {
-			return fmt.Errorf("open the store of %s: %w", owner, err)
-		}
-		own.Close()
-		if _, err := conn.ExecContext(ctx, "ATTACH DATABASE ? AS moving", sqltext.FileDSN(path, "")); err != nil {
 			return err
 		}
-		_, err = conn.ExecContext(ctx, string(moveUsage), owner)
-		if _, derr := conn.ExecContext(ctx, "DETACH DATABASE moving"); err == nil {
-			err = derr
+		for _, owner := range owners {
+			path := PersonStorePath(home, owner)
+			if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+				return err
+			}
+			own, err := open(path, notServing, personSet)
+			if err != nil {
+				return fmt.Errorf("open the store of %s: %w", owner, err)
+			}
+			own.Close()
+			if _, err := conn.ExecContext(ctx, "ATTACH DATABASE ? AS moving", sqltext.FileDSN(path, "")); err != nil {
+				return err
+			}
+			_, err = conn.ExecContext(ctx, string("INSERT OR IGNORE INTO moving."+t.name+"("+t.columns+") SELECT "+t.board+
+				" FROM main."+t.name+" u JOIN main.accounts a ON a.name = u.account WHERE a.owner = ?"), owner)
+			if _, derr := conn.ExecContext(ctx, "DETACH DATABASE moving"); err == nil {
+				err = derr
+			}
+			if err != nil {
+				return fmt.Errorf("move the %s of %s: %w", t.name, owner, err)
+			}
 		}
-		if err != nil {
-			return fmt.Errorf("move the usage of %s: %w", owner, err)
-		}
+		return nil
 	}
-	return nil
 }
 
 // AttachOwners attaches the store of every account's owner: the people whose accounts this machine samples hold their usage here.
@@ -257,63 +278,4 @@ func AttachOwnerOf(db *sql.DB, home, acct string) error {
 		return err
 	}
 	return AttachPerson(db, owner, PersonStorePath(home, owner))
-}
-
-type queryExecer interface {
-	queryer
-	Exec(string, ...any) (sql.Result, error)
-}
-
-var sampleWrites sync.Mutex // the next id is read and used in two statements: writers go one at a time
-
-// WriteUsageSample adds one usage sample of account acct to the store of the account's owner, which must be attached
-// (PersonSchemaOf). The id is one past the highest of every store attached, so ids rise across stores and a reader that goes on
-// from the last id it saw misses no row of another person's.
-func WriteUsageSample(q queryExecer, acct string, ts int64, collected any, windows string, loggedOut bool, extra any) error {
-	sampleWrites.Lock()
-	defer sampleWrites.Unlock()
-	var owner string
-	if err := q.QueryRow("SELECT owner FROM accounts WHERE name = ?", acct).Scan(&owner); err != nil {
-		return fmt.Errorf("usage sample of %s: %w", acct, err)
-	}
-	schema, err := PersonSchemaOf(q, owner)
-	if err != nil {
-		return fmt.Errorf("usage sample of %s: %w", acct, err)
-	}
-	schemas, err := PersonSchemas(q)
-	if err != nil {
-		return err
-	}
-	var tops []sqltext.SQL
-	for _, name := range schemas {
-		tops = append(tops, "SELECT MAX(id) AS id FROM "+Schema(name)+".usage_samples")
-	}
-	var id int64
-	if err := q.QueryRow(string("SELECT COALESCE(MAX(id), 0) + 1 FROM (" + sqltext.Join(tops, " UNION ALL ") + ")")).Scan(&id); err != nil {
-		return err
-	}
-	_, err = q.Exec(string(sqltext.ReplaceAll("INSERT INTO @store.usage_samples(id, account, ts, collected_at, windows, logged_out, extra) VALUES(?,?,?,?,?,?,?)",
-		"@store", schema)), id, acct, ts, collected, windows, loggedOut, extra)
-	return err
-}
-
-// PruneUsageSamples deletes the usage samples older than before from every store attached, and reports how many.
-func PruneUsageSamples(q queryExecer, before int64) (int64, error) {
-	schemas, err := PersonSchemas(q)
-	if err != nil {
-		return 0, err
-	}
-	var total int64
-	for _, name := range schemas {
-		res, err := q.Exec(string(sqltext.ReplaceAll("DELETE FROM @store.usage_samples WHERE ts < ?", "@store", Schema(name))), before)
-		if err != nil {
-			return total, err
-		}
-		n, err := res.RowsAffected()
-		if err != nil {
-			return total, err
-		}
-		total += n
-	}
-	return total, nil
 }

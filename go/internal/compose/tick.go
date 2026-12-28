@@ -819,6 +819,9 @@ func (o tickObserve) PruneUsageSamples(q db.Q) error {
 	return err
 }
 func (o tickObserve) IngestTokens(q db.Q, acct string) error {
+	if err := store.AttachOwnerOf(o.board, o.home, acct); err != nil { // an account added since the start: its owner's store is made here
+		return err
+	}
 	_, err := o.u.IngestTokens(q, acct, usage.BytesPerTick)
 	return err
 }

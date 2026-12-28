@@ -72,7 +72,7 @@ func TestCostIsTheMedianOfTheTasksFinishedThatDay(t *testing.T) {
 	day := time.Date(2026, 11, 13, 0, 0, 0, 0, time.Local)
 	at := day.Add(10 * time.Hour).Unix()
 	run(t, e, "INSERT INTO tasks(id, title, owner, opened_by, created_at, done_at, done_evidence, discarded_at, parent_task) VALUES(1, 'a', 'bob', 'p1', 1, ?1, 'x', NULL, NULL), (2, 'b', 'bob', 'p1', 1, ?1, 'x', NULL, NULL), (3, 'child of b', 'bob', 'p1', 1, NULL, NULL, NULL, 2), (4, 'no calls', 'bob', 'p1', 1, ?1, 'x', NULL, NULL), (5, 'dropped', 'bob', 'p1', 1, ?1, 'x', ?1, NULL), (6, 'c', 'bob', 'p1', 1, ?1, 'x', NULL, NULL)", at)
-	run(t, e, "INSERT INTO token_calls(account, session, req, ts, model, cwd, inp, cc, cr, out, thinking, agent, task_id) VALUES('g', 's', 'r1', ?1, 'claude-haiku-5-5', '/w', 1000000, 0, 0, 0, 0, 'bob', 1), ('g', 's', 'r2', ?1, 'claude-haiku-5-5', '/w', 2000000, 0, 0, 0, 0, 'bob', 2), ('g', 's', 'r3', ?1, 'claude-haiku-5-5', '/w', 2000000, 0, 0, 0, 0, 'bob', 3), ('g', 's', 'r4', ?1, 'claude-haiku-5-5', '/w', 9000000, 0, 0, 0, 0, 'bob', 5), ('g', 's', 'r5', ?1, 'claude-haiku-5-5', '/w', 7000000, 0, 0, 0, 0, 'bob', 6)", at)
+	run(t, e, "INSERT INTO p_7031.token_calls(account, session, req, ts, model, cwd, inp, cc, cr, out, thinking, agent, task_id) VALUES('g', 's', 'r1', ?1, 'claude-haiku-5-5', '/w', 1000000, 0, 0, 0, 0, 'bob', 1), ('g', 's', 'r2', ?1, 'claude-haiku-5-5', '/w', 2000000, 0, 0, 0, 0, 'bob', 2), ('g', 's', 'r3', ?1, 'claude-haiku-5-5', '/w', 2000000, 0, 0, 0, 0, 'bob', 3), ('g', 's', 'r4', ?1, 'claude-haiku-5-5', '/w', 9000000, 0, 0, 0, 0, 'bob', 5), ('g', 's', 'r5', ?1, 'claude-haiku-5-5', '/w', 7000000, 0, 0, 0, 0, 'bob', 6)", at)
 	days := numbersDays(t, e, day.Add(15*time.Hour), 2)
 	if days[1]["finished"] != 3 || days[1]["median_usd"] != 4.0 || days[0]["finished"] != 0 || days[0]["median_usd"] != nil {
 		t.Fatalf("%v", days)
@@ -86,7 +86,7 @@ func TestMachinesAreTheNodesThatMadeCallsThatDay(t *testing.T) {
 	e := testEnv(t)
 	day := time.Date(2026, 10, 23, 0, 0, 0, 0, time.Local)
 	at, before := day.Add(10*time.Hour).Unix(), day.Add(-time.Hour).Unix()
-	run(t, e, "INSERT INTO token_calls(account, session, req, ts, model, cwd, inp, cc, cr, out, thinking, agent, node) VALUES('g', 's', 'r1', ?1, 'm', '/w', 1, 0, 0, 0, 0, 'bob', 'n1'), ('g', 's', 'r2', ?1, 'm', '/w', 1, 0, 0, 0, 0, 'bob', 'n2'), ('g', 's', 'r3', ?1, 'm', '/w', 1, 0, 0, 0, 0, 'bob', 'n1'), ('g', 's', 'r4', ?1, 'm', '/w', 1, 0, 0, 0, 0, 'bob', ''), ('g', 's', 'r5', ?2, 'm', '/w', 1, 0, 0, 0, 0, 'bob', '')", at, before)
+	run(t, e, "INSERT INTO p_7031.token_calls(account, session, req, ts, model, cwd, inp, cc, cr, out, thinking, agent, node) VALUES('g', 's', 'r1', ?1, 'm', '/w', 1, 0, 0, 0, 0, 'bob', 'n1'), ('g', 's', 'r2', ?1, 'm', '/w', 1, 0, 0, 0, 0, 'bob', 'n2'), ('g', 's', 'r3', ?1, 'm', '/w', 1, 0, 0, 0, 0, 'bob', 'n1'), ('g', 's', 'r4', ?1, 'm', '/w', 1, 0, 0, 0, 0, 'bob', ''), ('g', 's', 'r5', ?2, 'm', '/w', 1, 0, 0, 0, 0, 'bob', '')", at, before)
 	run(t, e, "INSERT INTO nodes(id, joined_at, working) VALUES('n1', 1, 1), ('n2', 1, 1), ('n3', 1, 0)")
 	got, err := e.numbers(day.Add(15*time.Hour), 2)
 	if err != nil {
@@ -97,7 +97,7 @@ func TestMachinesAreTheNodesThatMadeCallsThatDay(t *testing.T) {
 		t.Fatalf("%v", got)
 	}
 	// a past day is kept numbersKeepS, then read again
-	run(t, e, "INSERT INTO token_calls(account, session, req, ts, model, cwd, inp, cc, cr, out, thinking, agent, node) VALUES('g', 's', 'r6', ?, 'm', '/w', 1, 0, 0, 0, 0, 'bob', 'n3')", before)
+	run(t, e, "INSERT INTO p_7031.token_calls(account, session, req, ts, model, cwd, inp, cc, cr, out, thinking, agent, node) VALUES('g', 's', 'r6', ?, 'm', '/w', 1, 0, 0, 0, 0, 'bob', 'n3')", before)
 	if d := numbersDays(t, e, day.Add(15*time.Hour+numbersKeepS*time.Second-time.Second), 2); d[0]["machines"] != nil {
 		t.Fatalf("kept: %v", d[0])
 	}

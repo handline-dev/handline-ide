@@ -37,7 +37,7 @@ func TestOutlookStatesTheRunwayTheCostAndKeepsTheFutureApart(t *testing.T) {
 			}
 		}
 	}
-	e.DB.Exec(`INSERT INTO token_calls(account, session, req, ts, model, cwd, side, inp, cc, cr, out, thinking)
+	run(t, e, `INSERT INTO p_7031.token_calls(account, session, req, ts, model, cwd, side, inp, cc, cr, out, thinking)
 		VALUES('full','s','r',?, 'claude-sonnet-5', '/nowhere', 0, 1234567, 0, 0, 0, 0)`, now-60)
 
 	got, err := e.outlookAt("24h", 24, clock)
@@ -229,7 +229,7 @@ func outlookWithUse(t *testing.T) (*Env, time.Time) {
 	}
 	run(t, e, "INSERT INTO agent_state(agent, state, updated, worktree) VALUES('grp.one', 'IDLE', 0, '/w/one'), ('grp.two', 'IDLE', 0, '/w/two')")
 	call := func(acct, cwd string, tokens int) {
-		run(t, e, `INSERT INTO token_calls(account, session, req, ts, model, cwd, side, inp, cc, cr, out, thinking)
+		run(t, e, `INSERT INTO p_7031.token_calls(account, session, req, ts, model, cwd, side, inp, cc, cr, out, thinking)
 			VALUES(?, 's', ?, ?, 'claude-sonnet-5', ?, 0, ?, 0, 0, 0, 0)`, acct, acct+cwd, now-60, cwd, tokens)
 	}
 	call("a", "/w/one", 3_000_000)
@@ -346,7 +346,7 @@ func TestStatsUseSplitsEachAccountsRiseByCostPerAgentAndAccount(t *testing.T) {
 	e, clock := outlookWithUse(t)
 	now := clock.Unix()
 	call := func(acct, cwd string, tokens int) {
-		run(t, e, `INSERT INTO token_calls(account, session, req, ts, model, cwd, side, inp, cc, cr, out, thinking)
+		run(t, e, `INSERT INTO p_7031.token_calls(account, session, req, ts, model, cwd, side, inp, cc, cr, out, thinking)
 			VALUES(?, 's', ?, ?, 'claude-sonnet-5', ?, 0, ?, 0, 0, 0, 0)`, acct, acct+cwd+"x", now-60, cwd, tokens)
 	}
 	call("b", "/nowhere", 1_000_000) // b: grp.one $2 and no agent $2 of $4
@@ -383,8 +383,8 @@ func TestUseRowsSayTheMachineThatSpentIt(t *testing.T) {
 	if err := os.WriteFile(joined.NodeIDFile(e.Home), []byte("m1\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	run(t, e, "UPDATE token_calls SET node = 'r1' WHERE account = 'b'")
-	run(t, e, `INSERT INTO token_calls(account, session, req, ts, model, cwd, side, inp, cc, cr, out, thinking, node)
+	run(t, e, "UPDATE p_7031.token_calls SET node = 'r1' WHERE account = 'b'")
+	run(t, e, `INSERT INTO p_7031.token_calls(account, session, req, ts, model, cwd, side, inp, cc, cr, out, thinking, node)
 		VALUES('a', 's', 'late', ?, 'claude-sonnet-5', '/w/one', 0, 1000000, 0, 0, 0, 0, 'm1')`, now-30)
 	stats, err := e.statsUse(now-86400, now)
 	if err != nil {

@@ -141,7 +141,7 @@ func TestCallCostsKeepsEachCutoff(t *testing.T) {
 	_, q, _ := burnEnv(t)
 	day := time.Date(2026, 10, 8, 12, 0, 0, 0, time.Local).Unix()
 	for i, ts := range []int64{day - 3*3600, day - 3600, day} {
-		if _, err := q.Exec("INSERT INTO token_calls(account, session, req, ts, model, cwd, side, inp, cc, cr, out, thinking) "+
+		if _, err := q.Exec("INSERT INTO p_7031.token_calls(account, session, req, ts, model, cwd, side, inp, cc, cr, out, thinking) "+
 			"VALUES('a','s',?,?,'claude-sonnet-5','/nowhere',0,1000000,0,0,0,0)", itoa(i), ts); err != nil {
 			t.Fatal(err)
 		}

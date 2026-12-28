@@ -261,7 +261,12 @@ func TestStatusMatchesTheFixtureCases(t *testing.T) {
 	}
 }
 
-func openDB(t *testing.T) db.Q { return storetest.Open(t) }
+// openDB is a board with the owner's store attached, which the token log and the usage log live in.
+func openDB(t *testing.T) db.Q {
+	d := storetest.Open(t)
+	storetest.Usage(t, d)
+	return d
+}
 
 // openSamples is openDB with a person's store attached; own names that store's usage_samples where a statement writes a sample (the
 // board's usage_samples only reads).

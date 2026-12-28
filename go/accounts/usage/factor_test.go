@@ -130,7 +130,7 @@ func TestRefreshFactorsPricesTheCallsOfEachStretch(t *testing.T) {
 	}
 	tok := Tokens{Inp: 1000, Out: 200_000}
 	for i, at := range []int64{clock - 500, clock - 100, clock + 100} { // the last is after the stretch
-		if _, err := q.Exec("INSERT INTO token_calls(account, session, req, ts, model, cwd, side, inp, cc, cr, out, thinking) "+
+		if _, err := q.Exec("INSERT INTO p_7031.token_calls(account, session, req, ts, model, cwd, side, inp, cc, cr, out, thinking) "+
 			"VALUES('a', 's', ?, ?, 'claude-opus-5-5', '/w', 0, ?, 0, 0, ?, 0)", i, at, tok.Inp, tok.Out); err != nil {
 			t.Fatal(err)
 		}

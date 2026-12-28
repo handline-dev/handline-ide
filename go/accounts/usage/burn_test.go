@@ -22,7 +22,7 @@ func burnEnv(t *testing.T) (*Env, db.Q, *int64) {
 	}
 	d := storetest.Open(t)
 	storetest.Usage(t, d)
-	for _, acct := range []string{"a", "b"} { // the accounts the samples are written for, owned by the test's person
+	for _, acct := range []string{"a", "b", "gamma", "account", "cx"} { // the accounts the samples and calls are written for, owned by the test's person
 		storetest.Exec(t, d, "INSERT INTO accounts(name, owner, created_at) VALUES(?, 'p1', 0)", acct)
 	}
 	return e, d, &now

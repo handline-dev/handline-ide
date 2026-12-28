@@ -32,7 +32,7 @@ func windows(at int64, short int, shortReset int64, week int, weekReset int64) m
 // tokenCall files one call; out tokens of opus cost $25 a million.
 func tokenCall(t *testing.T, q db.Q, agent, session string, ts int64, side int, ctx, out int64) {
 	t.Helper()
-	if _, err := q.Exec("INSERT INTO token_calls(account, session, req, ts, model, cwd, side, inp, cc, cr, out, thinking, agent) "+
+	if _, err := q.Exec("INSERT INTO p_7031.token_calls(account, session, req, ts, model, cwd, side, inp, cc, cr, out, thinking, agent) "+
 		"VALUES('x', ?, ?, ?, 'opus', '', ?, 0, 0, ?, ?, 0, ?)", session, fmt.Sprintf("%s-%d-%d", session, ts, side), ts, side, ctx, out, agent); err != nil {
 		t.Fatal(err)
 	}

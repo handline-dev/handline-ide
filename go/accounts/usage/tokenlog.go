@@ -3,7 +3,9 @@ package usage
 import (
 	"bufio"
 	"bytes"
+	"database/sql"
 	"encoding/json"
+	"errors"
 	"io"
 	"io/fs"
 	"maps"
@@ -17,6 +19,7 @@ import (
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/kit/joined"
+	"github.com/handline/handline/go/kit/store"
 )
 
 // What each API call spent, per account, kept beside the percentages: one token_calls row per call, read from the conversation logs
@@ -146,14 +149,9 @@ func saveCalls(q db.Q, acct, node string, calls []Call, charge func(session stri
 		if o.Task != 0 {
 			task = o.Task
 		}
-		if _, err := q.Exec("INSERT INTO token_calls(account, session, req, ts, model, cwd, side, inp, cc, cr, out, thinking, cc1h, agent, task_id, node, reported_usd) "+
-			"VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,? - COALESCE((SELECT SUM(reported_usd) FROM token_calls WHERE session = ? AND req <> ?), 0)) ON CONFLICT(session, req) DO UPDATE SET "+
-			"out=MAX(out, excluded.out), thinking=MAX(thinking, excluded.thinking), "+
-			"inp=MAX(inp, excluded.inp), cc=MAX(cc, excluded.cc), cr=MAX(cr, excluded.cr), cc1h=MAX(cc1h, excluded.cc1h), "+
-			"task_id=CASE WHEN agent = '' THEN excluded.task_id ELSE task_id END, agent=CASE WHEN agent = '' THEN excluded.agent ELSE agent END, "+
-			"node=CASE WHEN node = '' THEN excluded.node ELSE node END",
-			acct, c.Session, c.Req, c.TS, c.Model, c.Cwd, c.Side,
-			c.Tokens.Inp, c.Tokens.CC, c.Tokens.CR, c.Tokens.Out, c.Tokens.Thinking, c.Tokens.CC1h, o.Agent, task, node, c.ReportedUSD, c.Session, c.Req); err != nil {
+		if err := store.WriteTokenCall(q, store.TokenCall{Account: acct, Session: c.Session, Req: c.Req, TS: c.TS, Model: c.Model, Cwd: c.Cwd, Side: c.Side,
+			Inp: c.Tokens.Inp, CC: c.Tokens.CC, CR: c.Tokens.CR, Out: c.Tokens.Out, Think: c.Tokens.Thinking, CC1h: c.Tokens.CC1h,
+			Agent: o.Agent, Task: task, Node: node, ReportedUSD: c.ReportedUSD}); err != nil {
 			return err
 		}
 	}
@@ -196,6 +194,13 @@ func (e *Env) IngestTokens(q db.Q, acct string, budget int) (int, error) {
 func (e *Env) SaveCalls(q db.Q, acct, node string, calls []Call) error {
 	if len(calls) == 0 {
 		return nil
+	}
+	if board, ok := q.(*sql.DB); ok { // a caller on the board itself: the owner's store may be new since the daemon started
+		if err := store.AttachOwnerOf(board, e.Home, acct); errors.Is(err, sql.ErrNoRows) {
+			return nil // an account the board no longer lists has no store to file its calls in
+		} else if err != nil {
+			return err
+		}
 	}
 	ch, err := e.NewCharger(q)
 	if err != nil {
@@ -346,5 +351,5 @@ func readWhole(path string, off int64, budget int) (chunk []byte, end, skip int)
 
 // PruneTokens deletes calls older than the retention window and report how many.
 func (e *Env) PruneTokens(q db.Q) (int64, error) {
-	return exec(q, "DELETE FROM token_calls WHERE ts < ?", int64(e.now())-TokenRetentionDays*86400)
+	return store.PruneTokenCalls(q, int64(e.now())-TokenRetentionDays*86400)
 }

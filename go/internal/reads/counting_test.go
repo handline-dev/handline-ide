@@ -58,6 +58,11 @@ func counted(t *testing.T, e *Env) (*sql.DB, *atomic.Int64) {
 	if err := d.Ping(); err != nil {
 		t.Fatal(err)
 	}
+	// This connection does not come from the store package, so it attaches no person store: the token log reads as empty.
+	if _, err := d.Exec("CREATE TEMP VIEW token_calls AS SELECT 0 AS rowid, '' AS account, '' AS session, '' AS req, 0 AS ts, '' AS model, '' AS cwd, " +
+		"0 AS side, 0 AS inp, 0 AS cc, 0 AS cr, 0 AS out, 0 AS thinking, 0 AS cc1h, '' AS agent, NULL AS task_id, '' AS node, NULL AS reported_usd WHERE 0"); err != nil {
+		t.Fatal(err)
+	}
 	n, _ := statements.Load(name)
 	return d, n.(*atomic.Int64)
 }
