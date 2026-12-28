@@ -335,6 +335,8 @@ func (d *Daemon) wireBoardCopy() {
 	}
 	d.copier = c
 	d.nodes.Copy = &nodes.Copy{Dir: boardcopy.Dir(cfg.Home)}
+	d.wg.Add(1)
+	go d.copyStores()
 }
 
 // opened keeps this master's own device and the cluster's name, and gives the open board to the parts built before it.

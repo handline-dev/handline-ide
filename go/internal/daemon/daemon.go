@@ -184,6 +184,7 @@ type Daemon struct {
 	db     *sql.DB
 	lent   func() // takes db back from the shared handles (store.Lend)
 	copier *boardcopy.Copier
+	stores boardcopy.Stores // the copies of the person stores this board machine holds
 	hooks  *hooks.Recorder
 	files  *filerw.Env        // file.read, file.write and the shared docs
 	pause  pauseClock         // the founder's pause of new work: its until tells the status topic
@@ -1007,6 +1008,9 @@ func (d *Daemon) stopCopy() {
 			d.cfg.Log("  board copy: %v", err)
 		}
 		d.copier = nil
+	}
+	if err := d.stores.Stop(); err != nil {
+		d.cfg.Log("  person store copies: %v", err)
 	}
 }
 

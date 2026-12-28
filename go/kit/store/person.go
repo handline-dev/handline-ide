@@ -366,3 +366,16 @@ func CountsSQL(schemas []string) sqltext.SQL {
 	}
 	return "SELECT name, SUM(n) FROM (" + sqltext.Join(parts, " UNION ALL ") + ") GROUP BY name"
 }
+
+// AttachedPersons are the people whose stores db has attached, by key.
+func AttachedPersons(db *sql.DB) []string {
+	v, ok := guards.Load(weak.Make(db))
+	if !ok {
+		return nil
+	}
+	var people []string
+	for _, s := range v.(*guard).persons.snapshot() {
+		people = append(people, s.person)
+	}
+	return people
+}
