@@ -218,3 +218,22 @@ func TestAKeptTaskWaitsOnAMachineThatStoppedSharingWithItsPerson(t *testing.T) {
 		t.Fatalf("named: %q %+v", node, why)
 	}
 }
+
+// A task placed on a machine without its workspace keeps that machine as soon as its start is held for the copy: the copy is made for
+// the machine a task keeps, and a start that waits is never asked where it opens.
+func TestATaskKeepsItsPlacedMachineWhileItsStartWaitsForTheCopy(t *testing.T) {
+	p, hear := sharing(t)
+	hear(true)
+	storetest.Exec(t, p.DB, "UPDATE workspaces SET machine = 'm0'")
+	shares := map[string]nodes.Share{"m0": {Mode: config.ShareOff, Person: "p1"}, "r1": {Mode: config.ShareTeam, Person: "p1"}}
+	p.Reg.ShareOf = func(node string) (nodes.Share, error) { return shares[node], nil }
+	p.Copies = fakeCopies{holds: map[string]bool{"m0": true}, copyable: true}
+	held := p.Held("bob")
+	if len(held) != 1 || held[0].Cause != "copying shop to r1" {
+		t.Fatalf("held for the copy: %v", held)
+	}
+	var device string
+	if err := p.DB.QueryRow("SELECT device FROM tasks WHERE id = 1").Scan(&device); err != nil || device != "r1" {
+		t.Fatalf("the machine it waits on is kept: %q %v", device, err)
+	}
+}

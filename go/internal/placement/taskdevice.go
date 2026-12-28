@@ -155,6 +155,13 @@ func (p *Placer) copyable(n need) bool {
 	return p.Copies != nil && n.wsID != 0 && p.Copies.Copyable(n.wsID) == ""
 }
 
+// keepPlaced keeps the machine of n when it is a task placed on one.
+func (p *Placer) keepPlaced(n need, err error) {
+	if err == nil && n.placed {
+		p.keepDevice(n.task, n.was, n.machine)
+	}
+}
+
 // keepDevice records the machine a task was placed on, once: a task that has one keeps it.
 func (p *Placer) keepDevice(task int64, was, node string) {
 	var err error

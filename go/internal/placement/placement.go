@@ -86,9 +86,7 @@ type need struct {
 // machine cannot take it. The pick holds a slot there until Placed.
 func (p *Placer) Where(agent string) (node string, held hold.Reason) {
 	n, err := p.needOf(agent) // read before the lock: a load read is not quick
-	if err == nil && n.placed {
-		p.keepDevice(n.task, n.was, n.machine) // the task's one machine, even while it waits there for a login
-	}
+	p.keepPlaced(n, err) // the task's one machine, even while it waits there for a login
 	passes := p.passes(agent)
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -119,6 +117,7 @@ func (p *Placer) Held(agent string) hold.List {
 	if err != nil {
 		return nil
 	}
+	p.keepPlaced(n, nil) // a start held for its workspace's copy never reaches Where, and the copy is made for the machine the task keeps
 	return p.held(agent, n)
 }
 
