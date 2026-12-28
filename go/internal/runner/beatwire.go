@@ -99,6 +99,14 @@ type BeatSession struct {
 	Agent   string            `json:"agent"`
 	Handle  string            `json:"handle"`
 	Servers []procload.Server `json:"servers,omitempty"`
+	// Work is the commit its worktree last made and the repository folder as this machine has it: the main computer copies it.
+	Work *BeatWork `json:"work,omitempty"`
+}
+
+// BeatWork is the work a session has committed.
+type BeatWork struct {
+	Repo string `json:"repo"`
+	SHA  string `json:"sha"`
 }
 
 // BeatAccount is a logged-in account folder on the runner, with its vendor ("" for Claude), the email it is logged in as (Claude's only:

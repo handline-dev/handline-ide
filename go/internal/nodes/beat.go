@@ -665,6 +665,7 @@ func (r *Registry) heartbeat(c *rpc.Conn, p map[string]any) (any, error) {
 			stop = append(stop, s.Agent)
 		}
 	}
+	r.noteWorks(node, b.Sessions, placed)
 	meter := r.meterFolders(node, b, accounts)
 	reply := map[string]any{"stop": stop, "meter": meter, "wire": runner.Wire, "min_wire": runner.MinWire}
 	if keys := r.relayKeys(); len(keys) > 0 {

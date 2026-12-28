@@ -2,7 +2,6 @@ package runner
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"maps"
 	"os"
@@ -13,6 +12,7 @@ import (
 	"time"
 
 	"github.com/handline/handline/go/data/github"
+	"github.com/handline/handline/go/internal/workhook"
 	"github.com/handline/handline/go/kit/gitrun"
 	"github.com/handline/handline/go/protocol/rpc"
 )
@@ -21,87 +21,18 @@ import (
 var protocols = []string{"https", "ssh", "git", "file"}
 
 // HooksDir is the hooks folder of every linked worktree a session here opens in (docs/several-machines.md).
-func HooksDir(home string) string { return filepath.Join(home, "runner-hooks") }
+func HooksDir(home string) string { return workhook.HooksDir(home) }
 
-// hookNames are the hooks the runner's folder holds: core.hooksPath takes the place of the project's own, so each runs the project's
-// first. A hook git runs on every ref or index write is left out, as running it would cost each of those a shell.
-var hookNames = []string{"applypatch-msg", "pre-applypatch", "post-applypatch", "pre-commit", "pre-merge-commit", "prepare-commit-msg",
-	"commit-msg", "post-commit", "pre-rebase", "post-checkout", "post-merge", "pre-push", "post-rewrite", "pre-auto-gc",
-	"push-to-checkout", "sendemail-validate"}
-
-// hookScript runs the project's own hook of its name (its hooks folder read without the worktree's own config, which points here),
-// and after a commit tells the runner, which pushes the branch. Telling never fails the commit.
-const hookScript = `#!/bin/sh
-name=$(basename "$0")
-d=$(git config --local --get core.hooksPath || git config --global --get core.hooksPath || git config --system --get core.hooksPath)
-case $d in
-'') d="$(git rev-parse --git-common-dir)/hooks" ;;
-"~/"*) d="$HOME/${d#"~/"}" ;;
-/*) ;;
-*) d="$(git rev-parse --show-toplevel)/$d" ;;
-esac
-rc=0
-if [ -x "$d/$name" ] && ! [ "$d/$name" -ef "$0" ]; then
-	"$d/$name" "$@"
-	rc=$?
-fi
-if [ "$name" = post-commit ]; then
-	%s hook git-commit </dev/null >/dev/null 2>&1
-fi
-exit $rc
-`
-
-// writeHooks writes the hooks folder, calling hl at hl; each hook is executable before it is in place.
-func writeHooks(home, hl string) error {
-	dir := HooksDir(home)
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return err
-	}
-	script := []byte(fmt.Sprintf(hookScript, shellQuote(hl)))
-	for _, name := range hookNames {
-		tmp, err := os.CreateTemp(dir, "."+name+"-")
-		if err != nil {
-			return err
-		}
-		_, werr := tmp.Write(script)
-		cerr := tmp.Close()
-		if err := errors.Join(werr, cerr, os.Chmod(tmp.Name(), 0o755)); err != nil {
-			os.Remove(tmp.Name())
-			return err
-		}
-		if err := os.Rename(tmp.Name(), filepath.Join(dir, name)); err != nil {
-			os.Remove(tmp.Name())
-			return err
-		}
-	}
-	return nil
-}
-
-func shellQuote(s string) string { return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'" }
-
-// hookUp gives the worktree folder is in the runner's hooks, so each commit there is pushed (committed): a linked worktree only, by its
-// own config (extensions.worktreeConfig), never the project's main checkout, where a person's own commits are theirs to push. A folder
-// that is no git checkout is left as it is.
+// hookUp gives the worktree folder is in the runner's hooks, so each commit there is told to the main computer (committed).
 func (r *Runner) hookUp(folder string) error {
-	gitDir, err := r.gitOut("-C", folder, "rev-parse", "--path-format=absolute", "--git-dir")
-	if err != nil {
-		return nil
-	}
-	common, err := r.gitOut("-C", folder, "rev-parse", "--path-format=absolute", "--git-common-dir")
-	if err != nil || gitDir == common {
-		return nil
-	}
-	if err := r.git("-C", folder, "config", "extensions.worktreeConfig", "true"); err != nil {
-		return err
-	}
-	return r.git("-C", folder, "config", "--worktree", "core.hooksPath", HooksDir(r.cfg.Home))
+	return workhook.HookUp(func(args ...string) (string, error) { return r.gitOut(args...) }, folder, HooksDir(r.cfg.Home))
 }
 
-// committed is runner.committed on the local socket, from the post-commit hook: the calling agent's worktree is pushed. Only the
+// committed is work.committed on the local socket, from the post-commit hook: the calling agent's worktree is pushed and its commit told. Only the
 // folder the master opened that agent's session in is: no other folder, and no other agent's.
 func (r *Runner) committed(c *rpc.Conn, p map[string]any) (any, error) {
 	if c.Caller.Kind != "agent" {
-		return nil, rpc.Refused("runner.committed is an agent's own hook", "agent", "")
+		return nil, rpc.Refused("work.committed is an agent's own hook", "agent", "")
 	}
 	folder, _ := p["folder"].(string)
 	r.mu.Lock()
@@ -111,7 +42,31 @@ func (r *Runner) committed(c *rpc.Conn, p map[string]any) (any, error) {
 		return nil, rpc.Refused(folder+" is not the folder of "+c.Caller.Key+"'s session here", "folder", "")
 	}
 	r.push(s.Folder, s.as(), overOwn)
+	r.noteCommit(c.Caller.Key, s.Folder)
 	return map[string]any{"accepted": true}, nil
+}
+
+// noteCommit keeps the commit agent's worktree is at and the repository folder it belongs to on its session, and has the heartbeat tell the
+// main computer now: it copies the commits (workcopy). A worktree with no commit tells nothing.
+func (r *Runner) noteCommit(agent, folder string) {
+	sha, err := r.gitOut("-C", folder, "rev-parse", "--verify", "--quiet", "HEAD^{commit}")
+	if err != nil || sha == "" {
+		return
+	}
+	common, err := r.gitOut("-C", folder, "rev-parse", "--path-format=absolute", "--git-common-dir")
+	if err != nil || common == "" {
+		return
+	}
+	r.mu.Lock()
+	if s, ok := r.sessions[agent]; ok {
+		s.Committed, s.Repo = sha, filepath.Dir(common)
+		r.sessions[agent] = s
+		if err := r.save(); err != nil {
+			r.cfg.Log("runner: the commit of %s could not be kept: %v", agent, err)
+		}
+	}
+	r.mu.Unlock()
+	r.beatSoon()
 }
 
 func sameFolder(a, b string) bool {
@@ -469,3 +424,5 @@ func (r *Runner) gitIn(environ []string, args ...string) (out string, err error)
 	b, err := cmd.CombinedOutput()
 	return strings.TrimSpace(string(b)), err
 }
+
+func shellQuote(s string) string { return workhook.ShellQuote(s) }

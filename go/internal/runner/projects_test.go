@@ -134,13 +134,19 @@ func hookedWorktree(t *testing.T) (r *Runner, wt, bare, src string, saw func(str
 func TestASessionsWorktreeHasTheHooksAndEachCommitIsPushed(t *testing.T) {
 	r, wt, bare, src, saw := hookedWorktree(t)
 	commitAs := func(agent, folder string) (any, error) {
-		return r.local.Dispatch(r.local.AgentCaller(agent), "hl", folder, "runner.committed", map[string]any{"folder": folder})
+		return r.local.Dispatch(r.local.AgentCaller(agent), "hl", folder, "work.committed", map[string]any{"folder": folder})
 	}
 	commit := func(folder string) (any, error) { return commitAs("bob", folder) }
 	if _, err := commit(wt); err != nil {
 		t.Fatal(err)
 	}
 	waitPushed(t, bare, "bob", gitT(t, "-C", wt, "rev-parse", "HEAD"))
+	r.mu.Lock()
+	told := r.sessions["bob"]
+	r.mu.Unlock()
+	if told.Committed != gitT(t, "-C", wt, "rev-parse", "HEAD") || told.Repo != filepath.Dir(gitT(t, "-C", wt, "rev-parse", "--path-format=absolute", "--git-common-dir")) {
+		t.Fatalf("the heartbeat is told %q in %q, not the commit and the repository its worktree belongs to", told.Committed, told.Repo)
+	}
 
 	if _, err := commit(src); err == nil || err.(*rpc.Error).Data["gate"] != "folder" {
 		t.Fatalf("a folder that is not the agent's session's was pushed: %v", err)
@@ -154,7 +160,7 @@ func TestASessionsWorktreeHasTheHooksAndEachCommitIsPushed(t *testing.T) {
 		t.Fatal(err)
 	}
 	waitPushed(t, bare, "bob", gitT(t, "-C", wt, "rev-parse", "HEAD"))
-	if _, err := r.local.Dispatch(rpc.Caller{Kind: "person", Key: "p1", Role: "owner"}, "hl", wt, "runner.committed", map[string]any{"folder": wt}); err == nil {
+	if _, err := r.local.Dispatch(rpc.Caller{Kind: "person", Key: "p1", Role: "owner"}, "hl", wt, "work.committed", map[string]any{"folder": wt}); err == nil {
 		t.Fatal("a caller that is not an agent pushed")
 	}
 
@@ -280,7 +286,7 @@ func TestAProjectWithNoRemoteIsNeverPushedAndItsRescueStaysLocal(t *testing.T) {
 	}
 	gitT(t, "-C", wt, "commit", "-q", "--allow-empty", "-m", "work")
 	head := gitT(t, "-C", wt, "rev-parse", "HEAD")
-	if _, err := r.local.Dispatch(r.local.AgentCaller("bob"), "hl", wt, "runner.committed", map[string]any{"folder": wt}); err != nil {
+	if _, err := r.local.Dispatch(r.local.AgentCaller("bob"), "hl", wt, "work.committed", map[string]any{"folder": wt}); err != nil {
 		t.Fatal(err)
 	}
 	for end := time.Now().Add(5 * time.Second); r.pushing(wt); time.Sleep(50 * time.Millisecond) {
@@ -376,7 +382,7 @@ func TestASeatsWorktreeIsPushedAsItsPersonsGitHub(t *testing.T) {
 		r.sessions["bob"] = s
 		r.mu.Unlock()
 		gitT(t, "-C", wt, "commit", "-q", "--allow-empty", "-m", "as "+gh)
-		if _, err := r.local.Dispatch(r.local.AgentCaller("bob"), "hl", wt, "runner.committed", map[string]any{"folder": wt}); err != nil {
+		if _, err := r.local.Dispatch(r.local.AgentCaller("bob"), "hl", wt, "work.committed", map[string]any{"folder": wt}); err != nil {
 			t.Fatal(err)
 		}
 	}

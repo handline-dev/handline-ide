@@ -179,6 +179,9 @@ type Launcher struct {
 	Tokens *sessiontoken.Tokens
 	// FounderTyped says the founder's words are typed at agent (supervisor.Env.FounderTyped); nil is never.
 	FounderTyped func(agent string) bool
+	// HookWorktree, when set, gives the worktree a session on this machine opens in the hooks that tell the daemon of each commit
+	// (hl is the executable they call); a worktree whose commits could not be told of is not opened.
+	HookWorktree func(cwd, hl string) error
 
 	// placeMu makes choosing an account and holding its slot (wake_reserved) one step: a launch's choice (Build), a wake's fresh or
 	// cold choice, and the slot of a move or a warm resume, asked again under it (wake.go). Taken after the agent's lock and the terminal lock, never before them; nothing under it makes a
@@ -193,7 +196,7 @@ func (l *Launcher) Reading() *Launcher {
 	if !ok {
 		return l
 	}
-	r := &Launcher{Q: l.Q, Home: l.Home, Roster: l.Roster, Ports: l.Ports, Now: l.Now, Tokens: l.Tokens, FounderTyped: l.FounderTyped}
+	r := &Launcher{Q: l.Q, Home: l.Home, Roster: l.Roster, Ports: l.Ports, Now: l.Now, Tokens: l.Tokens, FounderTyped: l.FounderTyped, HookWorktree: l.HookWorktree}
 	r.Ports.Usage = u.Scoped()
 	return r
 }

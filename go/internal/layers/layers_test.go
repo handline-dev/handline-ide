@@ -122,6 +122,8 @@ var layer = map[string]int{
 	"jobadopt":               0,
 	"holepunch":              0,
 	"doorsig":                0,
+	"workhook":               0,
+	"workbundle":             0,
 	// L1 wire and infra
 	"browser":                 1,
 	"sim":                     1,
@@ -138,6 +140,7 @@ var layer = map[string]int{
 	// L2 db
 	"data/actions":      2,
 	"data/db":           2,
+	"data/workrefs":     3,
 	"transcript":        2,
 	"data/lessons":      2,
 	"data/fresheyes":    2,
@@ -212,6 +215,7 @@ var layer = map[string]int{
 	"placement":            4,
 	"wsmove":               4,
 	"wscopy":               4,
+	"workcopy":             4,
 	"chatwrites":           4,
 	"deskrpc":              4,
 	"rpctest":              3,

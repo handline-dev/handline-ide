@@ -1335,6 +1335,9 @@ export interface CoreMethods {
     /** Only for a Stop: the text that keeps the turn going, when a founder's message typed in this turn has no answer; the hook answers with it. Absent when there is none. A hook the daemon does not answer in time gets none. */
     nudge?: string;
   } };
+  "work.committed": { params: {
+  folder: string;
+}; result: Accepted };
   "subagent.start": { params: {
   agent: Who;
   session_id?: string;
@@ -1634,6 +1637,7 @@ export const CORE_METHODS: { [K in keyof CoreMethods]: { role: Role; callers: Ro
   "prefs.get": { role: "member", callers: ["member", "owner"], write: false, since: 1 },
   "prefs.set": { role: "member", callers: ["member", "owner"], write: true, since: 1 },
   "hook.record": { role: "agent", callers: ["agent"], write: true, since: 1 },
+  "work.committed": { role: "agent", callers: ["agent"], write: false, since: 1 },
   "subagent.start": { role: "agent", callers: ["agent"], write: true, since: 1 },
   "connection.addresses": { role: "owner", callers: null, write: false, since: 1 },
   "settings.get": { role: "owner", callers: null, write: false, since: 1 },
@@ -1657,7 +1661,7 @@ export const CORE_METHODS: { [K in keyof CoreMethods]: { role: Role; callers: Ro
 };
 
 /** x-app-cache of each read (x-app in core.json). */
-export const CORE_APP_CACHE: { [K in "hello" | "whoami" | "subscribe" | "unsubscribe" | "daemon.status" | "lease.take" | "lease.call" | "lease.run" | "lease.release" | "lease.extend" | "lease.get" | "run.list" | "load.get" | "search" | "operation.get" | "prefs.get" | "connection.addresses" | "settings.get" | "settings.list" | "secrets.list" | "screen.list" | "screen.shot" | "screen.see" | "screen.control" | "screen.history" | "screen.picture" | "screen.icon" | "screen.always" | "land.check"]: { resource: string; id?: string; feed: Topic | null } | false } = {
+export const CORE_APP_CACHE: { [K in "hello" | "whoami" | "subscribe" | "unsubscribe" | "daemon.status" | "lease.take" | "lease.call" | "lease.run" | "lease.release" | "lease.extend" | "lease.get" | "run.list" | "load.get" | "search" | "operation.get" | "prefs.get" | "work.committed" | "connection.addresses" | "settings.get" | "settings.list" | "secrets.list" | "screen.list" | "screen.shot" | "screen.see" | "screen.control" | "screen.history" | "screen.picture" | "screen.icon" | "screen.always" | "land.check"]: { resource: string; id?: string; feed: Topic | null } | false } = {
   "hello": false,
   "whoami": false,
   "subscribe": false,
@@ -1674,6 +1678,7 @@ export const CORE_APP_CACHE: { [K in "hello" | "whoami" | "subscribe" | "unsubsc
   "search": {"resource": "search", "feed": null},
   "operation.get": {"resource": "operation", "id": "operation", "feed": "operations"},
   "prefs.get": {"resource": "prefs", "feed": "prefs"},
+  "work.committed": false,
   "connection.addresses": {"resource": "addresses", "feed": null},
   "settings.get": {"resource": "settings", "feed": null},
   "settings.list": {"resource": "settings_list", "feed": null},

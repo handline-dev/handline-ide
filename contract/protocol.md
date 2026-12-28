@@ -89,12 +89,12 @@ Every read has x-app-cache and every write x-app-write; false: the app does not 
 
 One file per group, generated from `spec/<group>.json`; field types are in `protocol.ts`.
 
-- [core](gen/core.md): 42 methods
+- [core](gen/core.md): 43 methods
 - [accounts](gen/accounts.md): 16 methods
 - [agents](gen/agents.md): 43 methods
 - [chat](gen/chat.md): 22 methods
 - [chats](gen/chats.md): 4 methods
-- [devices](gen/devices.md): 38 methods
+- [devices](gen/devices.md): 39 methods
 - [office](gen/office.md): 7 methods
 - [repos](gen/repos.md): 17 methods
 - [screen](gen/screen.md): 10 methods

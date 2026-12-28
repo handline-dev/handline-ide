@@ -775,6 +775,7 @@ func (d *Daemon) newServer(transport string) *rpc.Server {
 	for _, name := range chats.Methods {
 		s.Register(name, rpc.Method{Handler: chatsEnv.Handler(name), Read: true})
 	}
+	s.Register("work.committed", rpc.Method{Handler: d.workCommitted})
 	s.Register("traffic.get", rpc.Method{Handler: traffic.Handler(d.db, time.Now), Read: true})
 	s.Gate = &d.master.writes
 	s.DeclareCapabilities(func() map[string]any {

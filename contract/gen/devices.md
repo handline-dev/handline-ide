@@ -35,6 +35,7 @@ A method marked write takes a required `request_id`. Framing, roles, errors and 
 | `node.heartbeat` | member |  | `version`, `wire?`, `min_wire?`, `platform?`, `boot?`, `load?`, `sessions?`, `accounts?`, `has?`, `battery?`, `metered?`, `laptop?`, `idle_s?`, `door?`, `set_aside?`, `build_refused?`, `origins?`, `app?`, `jobs?` | `{stop, doors, relay_keys, copy_holders, login_owner, promotion_logins, build, folders, forget_jobs, cluster, app_update}` | `refused`, `bad_request` | node | not cached |
 | `node.tokens` | member |  | `account`, `calls` | `object` | `refused`, `bad_request` | node | not cached |
 | `node.copy.pull` | member |  | `snapshot?`, `upto?`, `parts?` | `{send, more}` | `refused` | node, owner, copy | not cached |
+| `node.work.mirror` | member |  | `ref?`, `have?`, `offset?` | `{refs, sha, size, data}` | `refused` | node, owner, off, relay, cellular | not cached |
 | `node.build.read` | member |  | `name`, `offset` | `{data}` | `refused`, `bad_request` | node, build | not cached |
 | `node.promote` | owner |  | none | `{number, handed_over}` | `refused` | board, door, copy | not cached |
 | `node.handover` | member |  | none | `{number}` | `refused` | node, copy, door, device | not cached |
@@ -163,6 +164,10 @@ A runner sends the calls one of its accounts' transcripts gained. Only on a runn
 ### `node.copy.pull`
 
 A runner pulls what its copy of the board lacks. Only on a runner's link (gate `node`). The board's copy is the folder Litestream writes on the master (board-copy in its home): each committed change within a second, a snapshot every hour, two hours kept. Only the owner's runners keep it: another person's is refused, gate `owner`, and drops any copy it holds; gate `copy` when the master keeps none now (the runner keeps what it holds). A pull that finds the runner already holding all of it sets the runner's copy in node.status.
+
+### `node.work.mirror`
+
+A shared machine reads the commits of open tasks the main computer keeps, to mirror them. Only on a runner's link (gate `node`), by a machine that keeps a copy of the board (gates `owner` and `off`, as node.copy.pull). The main computer keeps the commits of each open task's claim under a local ref of its repository and never pushes them; a shared machine mirrors them, so one that becomes the main computer still holds them. The bundles are not sent over the relay (gate `relay`) or phone data (gate `cellular`): they wait for a direct link.
 
 ### `node.build.read`
 

@@ -103,7 +103,7 @@ func (p *Parts) Lifecycle(cfg Config, lc LifecycleConfig) *Lifecycle {
 		}
 	}
 	var warned sync.Map // the [agent, why] already logged: a launch is tried again at every tick
-	launcher := &lifecycle.Launcher{Q: q, Home: home, Roster: roster, Tokens: sessiontoken.New(home), Now: cfg.Now, FounderTyped: founderTyped, Ports: lifecycle.LaunchPorts{
+	launcher := &lifecycle.Launcher{Q: q, Home: home, Roster: roster, Tokens: sessiontoken.New(home), Now: cfg.Now, FounderTyped: founderTyped, HookWorktree: hookWorktree(home), Ports: lifecycle.LaunchPorts{
 		Usage:          &lifecycle.UsageAdapter{Env: uenv, Q: q},
 		Accounts:       accounts,
 		AccountStalled: func(acct string) bool { return accounts.Stalled(acct) != nil },

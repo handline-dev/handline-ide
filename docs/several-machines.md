@@ -28,6 +28,8 @@ main computer.
 | Bring the agent's memory and the shared skills down at launch, send memory changes up; record hooks and usage | that runner |
 | A command's lease (`hl use`) on a runner: the main computer grants it, the runner holds it for the command and gives it back when the command's process is gone (after a runner restart, the main computer's ceiling ends it) | that runner |
 | Keep a copy of the board, up to a minute behind | each of the owner's runners |
+| Keep a copy of each open task's commits under a local ref of its claim in the project's repository, never pushed: an agent on this machine commits to it at once; one on a runner reports its commit in each heartbeat and the main computer pulls only what it lacks as a git bundle, over a direct link only (not the relay, not phone data), again when the link is replaced. The ref goes when the task closes | main computer |
+| Mirror those refs from the main computer into a bare repository, so a machine that becomes the main computer still holds them | each of the owner's runners |
 
 ## 1. Machines of the cluster
 

@@ -108,6 +108,7 @@ func (p *Parts) passes(cfg Config, tk *tick.Tick) []tick.NamedSweep {
 			}
 			return nil
 		}},
+		{Name: "work-copies", Run: p.workCopies(cfg)},
 		{Name: "origins", Run: func(q db.Q, now int64) error {
 			if cfg.Nodes == nil || now < originsAt+originsEvery {
 				return nil

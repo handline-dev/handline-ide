@@ -570,7 +570,10 @@ func stepBack(t *testing.T, p string) {
 		"CREATE TABLE prompt_blocks (id INTEGER PRIMARY KEY AUTOINCREMENT, agent TEXT NOT NULL, kind TEXT NOT NULL, fingerprint TEXT NOT NULL, title TEXT NOT NULL, "+
 			"panel TEXT NOT NULL, detail TEXT NOT NULL, answerable INTEGER NOT NULL DEFAULT 1, first_seen INTEGER NOT NULL, last_seen INTEGER NOT NULL, gone_at INTEGER, "+
 			"answered_at INTEGER, answer_ok INTEGER, answer_label TEXT, answer_note TEXT, answer_by TEXT)", "INSERT INTO table_changes(name) VALUES('prompt_blocks')",
-		"ALTER TABLE board_requests RENAME TO requests", "DROP TABLE request_counter")
+		"ALTER TABLE board_requests RENAME TO requests", "DROP TABLE request_counter",
+		"ALTER TABLE task_refs RENAME COLUMN copied_at TO pushed_at", "ALTER TABLE task_refs DROP COLUMN folder", "ALTER TABLE task_refs DROP COLUMN reported_sha",
+		"ALTER TABLE task_refs DROP COLUMN reported_node", "ALTER TABLE task_refs DROP COLUMN reported_agent", "ALTER TABLE task_refs DROP COLUMN reported_folder",
+		"ALTER TABLE task_refs DROP COLUMN removed_at")
 }
 
 // undo makes what step dropped, or drops what a later step added (the statements), and forgets the step and every one after it.

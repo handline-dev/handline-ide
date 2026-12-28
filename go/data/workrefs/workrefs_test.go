@@ -1,0 +1,113 @@
+package workrefs
+
+import (
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/kit/store"
+)
+
+func open(t *testing.T) db.Q {
+	t.Helper()
+	d, err := store.Open(filepath.Join(t.TempDir(), "board.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { d.Close() })
+	return d
+}
+
+func ok(t *testing.T, err error) {
+	t.Helper()
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+func seedTask(t *testing.T, q db.Q, owner, opener string) int64 {
+	t.Helper()
+	tid, err := db.NewTask(q, "work", owner, opener, 0, db.DefaultPriority, "", 0, "")
+	ok(t, err)
+	return tid
+}
+
+func TestWorkRefsPinTheMovedClaimAndIgnoreLateCopies(t *testing.T) {
+	q := open(t)
+	task := seedTask(t, q, "a", "x")
+	claim, ref, from, dir, err := Current(q, task)
+	ok(t, err)
+	if claim != 0 || !strings.HasPrefix(ref, Prefix) || from != "" || dir != "" {
+		t.Fatalf("first claim: %d %q %q %q", claim, ref, from, dir)
+	}
+	_, same, _, _, err := Current(q, task)
+	ok(t, err)
+	if same != ref {
+		t.Fatal("the same claim changed ref")
+	}
+	ok(t, NoteCopied(q, task, claim, "before", "/repo", 10))
+	ok(t, Close(q, task, claim, "pinned", 11))
+	_, err = q.Exec("UPDATE tasks SET claim = 1 WHERE id = ?", task)
+	ok(t, err)
+	ok(t, NoteCopied(q, task, claim, "late", "/repo", 12))
+	next, nextRef, from, dir, err := Current(q, task)
+	ok(t, err)
+	if next != 1 || nextRef == ref || from != "pinned" || dir != "/repo" {
+		t.Fatalf("next claim: %d %q from %q in %q", next, nextRef, from, dir)
+	}
+	ok(t, Close(q, task, 1, "", 13))
+	_, err = q.Exec("UPDATE tasks SET claim = 2 WHERE id = ?", task)
+	ok(t, err)
+	_, _, from, _, err = Current(q, task)
+	ok(t, err)
+	if from != "pinned" {
+		t.Fatalf("a second move lost the first pin: %q", from)
+	}
+	if err = Close(q, task, 4, "missing", 13); err == nil {
+		t.Fatal("a SHA was pinned without a claim")
+	}
+}
+
+func TestWorkCopiesArePendingUntilHeldAndGoWithTheTask(t *testing.T) {
+	q := open(t)
+	task := seedTask(t, q, "a", "x")
+	claim, ref, _, _, err := Current(q, task)
+	ok(t, err)
+	ok(t, NoteReported(q, task, claim, "n1", "a1", "/runner/repo", "aaa"))
+	pending, err := Pending(q)
+	ok(t, err)
+	if len(pending) != 1 || pending[0].Ref != ref || pending[0].ReportedSHA != "aaa" || pending[0].ReportedNode != "n1" || pending[0].ReportedAgent != "a1" || pending[0].ReportedDir != "/runner/repo" {
+		t.Fatalf("pending: %+v", pending)
+	}
+	ok(t, NoteCopied(q, task, claim, "aaa", "/repo", 5))
+	if pending, err = Pending(q); err != nil || len(pending) != 0 {
+		t.Fatalf("a held report is still pending: %+v %v", pending, err)
+	}
+	held, err := Held(q)
+	ok(t, err)
+	if len(held) != 1 || held[0].SHA != "aaa" || held[0].Folder != "/repo" {
+		t.Fatalf("held: %+v", held)
+	}
+	if closed, err := Closed(q); err != nil || len(closed) != 0 {
+		t.Fatalf("an open task's ref is to go: %+v %v", closed, err)
+	}
+	_, err = q.Exec("UPDATE tasks SET done_evidence = 'x' WHERE id = ?", task)
+	ok(t, err)
+	closed, err := Closed(q)
+	ok(t, err)
+	if len(closed) != 1 || closed[0].Ref != ref {
+		t.Fatalf("closed: %+v", closed)
+	}
+	if held, err = Held(q); err != nil || len(held) != 0 {
+		t.Fatalf("a closed task's ref is still held: %+v %v", held, err)
+	}
+	ok(t, MarkRemoved(q, task, claim, 9))
+	if closed, err = Closed(q); err != nil || len(closed) != 0 {
+		t.Fatalf("a removed ref is listed again: %+v %v", closed, err)
+	}
+	ok(t, NoteReported(q, task, claim, "n1", "a1", "/runner/repo", "bbb")) // a late report of a closed task
+	if pending, err = Pending(q); err != nil || len(pending) != 0 {
+		t.Fatalf("a closed task is pending: %+v %v", pending, err)
+	}
+}

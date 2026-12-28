@@ -3160,6 +3160,81 @@
    "x-app-cache": false
   },
   {
+   "name": "node.work.mirror",
+   "summary": "A shared machine reads the commits of open tasks the main computer keeps, to mirror them.",
+   "paramStructure": "by-name",
+   "params": [
+    {
+     "name": "ref",
+     "required": false,
+     "schema": {
+      "type": "string",
+      "description": "The claim ref to read a piece of; without it the answer lists every claim ref the main computer keeps."
+     }
+    },
+    {
+     "name": "have",
+     "required": false,
+     "schema": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      },
+      "description": "Commits the machine holds, which the bundle leaves out."
+     }
+    },
+    {
+     "name": "offset",
+     "required": false,
+     "schema": {
+      "type": "integer",
+      "description": "Where in the bundle the piece starts."
+     }
+    }
+   ],
+   "result": {
+    "name": "result",
+    "schema": {
+     "type": "object",
+     "properties": {
+      "refs": {
+       "type": "object",
+       "description": "Without a ref: each claim ref and the commit the main computer holds under it."
+      },
+      "sha": {
+       "type": "string",
+       "description": "With a ref: the commit the bundle was made of."
+      },
+      "size": {
+       "type": "integer",
+       "description": "With a ref: the whole size of the bundle, 0 when the machine lacks nothing."
+      },
+      "data": {
+       "type": "string",
+       "description": "With a ref: the piece at the offset, at most 512 KiB, base64."
+      }
+     }
+    }
+   },
+   "x-role": "member",
+   "x-write": false,
+   "x-since": 1,
+   "errors": [
+    {
+     "$ref": "#/components/errors/refused"
+    }
+   ],
+   "x-gates": [
+    "node",
+    "owner",
+    "off",
+    "relay",
+    "cellular"
+   ],
+   "description": "Only on a runner's link (gate `node`), by a machine that keeps a copy of the board (gates `owner` and `off`, as node.copy.pull). The main computer keeps the commits of each open task's claim under a local ref of its repository and never pushes them; a shared machine mirrors them, so one that becomes the main computer still holds them. The bundles are not sent over the relay (gate `relay`) or phone data (gate `cellular`): they wait for a direct link.",
+   "x-app-cache": false
+  },
+  {
    "name": "node.build.read",
    "summary": "A runner reads a piece of a file of the master's own build.",
    "paramStructure": "by-name",

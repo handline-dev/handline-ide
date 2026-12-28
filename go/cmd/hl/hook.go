@@ -102,15 +102,16 @@ func hook(c *hlclient.Client, args []string) (int, bool) {
 	return preToolHook(c, agent, tool, input, raw, callEnded)
 }
 
-// gitCommit is the post-commit hook of an agent's worktree on a runner (runner.HooksDir): the runner pushes the branch. Git runs the hook at the
-// worktree's top, and its answer is not waited on past a few seconds: a commit never waits on the push.
+// gitCommit is the post-commit hook of an agent's worktree (workhook): the daemon on the main computer, or the runner on another machine,
+// keeps a copy of the commit. Git runs the hook at the worktree's top, and its answer is not waited on past a few seconds: a commit never
+// waits on the copy.
 func gitCommit(c *hlclient.Client) {
 	folder, err := os.Getwd()
 	if err != nil {
 		return
 	}
 	quick := &hlclient.Client{Home: c.Home, Dial: hlclient.Dialer(c.Home, 2*time.Second), As: "hook", Deadline: 5 * time.Second}
-	quick.Call("runner.committed", map[string]any{"folder": folder})
+	_, _ = quick.Call("work.committed", map[string]any{"folder": folder})
 }
 
 // landCheckLimit is how long a land_check may run; the PreToolUse hook's timeout (claudecode.longHooks) is set just past it.

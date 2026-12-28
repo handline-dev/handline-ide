@@ -51,6 +51,7 @@ import (
 	"github.com/handline/handline/go/internal/relay"
 	"github.com/handline/handline/go/internal/termchan"
 	"github.com/handline/handline/go/internal/transcript"
+	"github.com/handline/handline/go/internal/workhook"
 	"github.com/handline/handline/go/kit/atomicfile"
 	"github.com/handline/handline/go/kit/drops"
 	"github.com/handline/handline/go/kit/joined"
@@ -203,6 +204,7 @@ type Runner struct {
 	stop        chan struct{}
 	once        sync.Once
 	pulling     sync.Mutex       // held by Pull
+	workPulling sync.Mutex       // held by PullWork
 	copy        boardcopy.Mirror // this machine's copy of the board as Pull keeps it (under pulling)
 	leading     bool             // node.promote makes this machine the master: no pull writes into the copy (under pulling)
 	promoting   atomic.Bool
@@ -240,6 +242,10 @@ type session struct {
 	// Person is who its agent works for, by key, whose GitHub connected here after its launch its worktree is pushed as; "" when its
 	// launch named none.
 	Person string `json:"person,omitempty"`
+	// Committed is the commit its worktree's HEAD last stood at when the post-commit hook ran, and Repo the repository folder the
+	// worktree belongs to: what the heartbeat tells the main computer, which copies the commits (workcopy).
+	Committed string `json:"committed,omitempty"`
+	Repo      string `json:"repo,omitempty"`
 }
 
 // Client is the client a runner's hello names on its link: the master takes only that connection for the runner's link.
@@ -296,7 +302,7 @@ func Start(cfg Config) (*Runner, error) {
 	cfg.Waits.AskDirect = cmp.Or(cfg.Waits.AskDirect, AskDirectEvery)
 	cfg.Waits.AskPlace = cmp.Or(cfg.Waits.AskPlace, AskPlaceEvery)
 	cfg.Waits.Probe = cmp.Or(cfg.Waits.Probe, ProbeWait)
-	if err := writeHooks(cfg.Home, cfg.HL); err != nil {
+	if err := workhook.WriteHooks(cfg.Home, cfg.HL); err != nil {
 		return nil, fmt.Errorf("hooks: %w", err)
 	}
 	if err := installAgentHooks(cfg); err != nil {
@@ -322,7 +328,7 @@ func Start(cfg Config) (*Runner, error) {
 		}
 	}
 	r.local = rpc.NewServer(cfg.Auth, cfg.Sha, 0, "local", cfg.Log)
-	r.local.Register("runner.committed", rpc.Method{Role: "agent", Handler: r.committed})
+	r.local.Register("work.committed", rpc.Method{Role: "agent", Handler: r.committed})
 	r.local.Register("node.promote", rpc.Method{Waits: true, Handler: r.promote})
 	r.local.Register("session.adopt", rpc.Method{Handler: jobadopt.Handler(cfg.Jobs)}) // the job's processes are this machine's
 	if testAccountFault != nil {
@@ -1046,6 +1052,8 @@ func (r *Runner) serve(method string, p map[string]any) (any, error) {
 		return diskMkdir(p)
 	case "runner.project":
 		return r.project(p)
+	case "runner.work.pull":
+		return r.workPull(p)
 	case "runner.file":
 		return fileon.Serve(p)
 	case "runner.running":
@@ -1775,6 +1783,7 @@ const MirrorEvery = time.Second
 // what it lacks and drops what the master dropped. Another person's runner is refused, and keeps no copy.
 func (r *Runner) mirror() {
 	defer r.wg.Done()
+	var workAt time.Time
 	for {
 		select {
 		case <-r.stop:
@@ -1783,6 +1792,12 @@ func (r *Runner) mirror() {
 		}
 		if err := r.Pull(); err != nil {
 			r.cfg.Log("runner: the board's copy: %v", err)
+		}
+		if time.Since(workAt) >= WorkMirrorEvery {
+			workAt = time.Now()
+			if err := r.PullWork(); err != nil {
+				r.cfg.Log("runner: the commits of tasks: %v", err)
+			}
 		}
 	}
 }

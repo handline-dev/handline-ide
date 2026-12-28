@@ -225,7 +225,11 @@ func (r *Runner) Beat() map[string]any {
 	r.mu.Unlock()
 	b.Origins, b.Unpushed = r.originsNow(folders)
 	for a, s := range sessions {
-		b.Sessions = append(b.Sessions, BeatSession{Agent: a, Handle: s.Handle, Servers: r.procs.ServersOf(a)})
+		bs := BeatSession{Agent: a, Handle: s.Handle, Servers: r.procs.ServersOf(a)}
+		if s.Committed != "" && s.Repo != "" {
+			bs.Work = &BeatWork{Repo: s.Repo, SHA: s.Committed}
+		}
+		b.Sessions = append(b.Sessions, bs)
 	}
 	return toParams(b)
 }

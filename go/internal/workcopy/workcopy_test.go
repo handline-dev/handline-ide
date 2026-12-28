@@ -1,0 +1,303 @@
+package workcopy
+
+import (
+	"database/sql"
+	"encoding/json"
+	"path/filepath"
+	"strings"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/handline/handline/go/data/workrefs"
+	"github.com/handline/handline/go/internal/workbundle"
+	"github.com/handline/handline/go/kit/gitrun"
+	"github.com/handline/handline/go/kit/sqltext"
+	"github.com/handline/handline/go/kit/store"
+	"github.com/handline/handline/go/kit/storetest"
+)
+
+func git(t *testing.T, dir string, args ...string) string {
+	t.Helper()
+	out := gitrun.Run(dir, append([]string{"-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false"}, args...)...)
+	if out.RC != 0 {
+		t.Fatalf("git %v in %s: %s", args, dir, out.Stderr)
+	}
+	return strings.TrimSpace(out.Stdout)
+}
+
+func commit(t *testing.T, dir, file string) string {
+	t.Helper()
+	git(t, dir, "commit", "-q", "--allow-empty", "-m", "work on "+file)
+	return git(t, dir, "rev-parse", "HEAD")
+}
+
+// rig is a main computer (its clone of a remote, the workspace's own folder) and a runner (its own clone, mapped as the workspace's copy
+// there, and a linked worktree its agent a1 works in), with a task of agent a1 open and a claim record for it.
+type rig struct {
+	db               *sql.DB
+	remote           string
+	main, theirs, wt string
+	task, claim      int64
+	ref              string
+}
+
+func newRig(t *testing.T) *rig {
+	t.Helper()
+	root := t.TempDir()
+	r := &rig{remote: filepath.Join(root, "remote.git"), main: filepath.Join(root, "main"), theirs: filepath.Join(root, "runner-copy"), wt: filepath.Join(root, "runner-wt")}
+	git(t, root, "init", "-q", "--bare", "-b", "main", r.remote)
+	git(t, root, "clone", "-q", r.remote, r.main)
+	commit(t, r.main, "base")
+	git(t, r.main, "push", "-q", "origin", "HEAD:main")
+	git(t, root, "clone", "-q", r.remote, r.theirs)
+	git(t, r.theirs, "worktree", "add", "-q", "-b", "work", r.wt)
+	d, err := store.Open(filepath.Join(root, "board.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { d.Close() })
+	r.db = d
+	storetest.Exec(t, d, "INSERT INTO workspaces(id, name, folder, added_folders, created_at, origins) VALUES(1, 'shop', ?, '[]', 1, '{}')", r.main)
+	for _, q := range []sqltext.SQL{
+		"INSERT INTO agents(id, workspace, name, owner, created_at) VALUES(1, 1, 'bob', 'p1', 1)",
+		"INSERT INTO tasks(id, title, owner, opened_by, created_at, device) VALUES(1, 'work', 'a1', 'p1', 1, 'r1')",
+		"INSERT INTO agent_state(agent, state, updated, current_task) VALUES('a1', 'IDLE', 1, 1)",
+	} {
+		storetest.Exec(t, d, q)
+	}
+	storetest.Exec(t, d, "INSERT INTO workspace_copies(workspace, node, folders, copied_at) VALUES(1, 'r1', ?, 1)", `{"`+r.main+`":"`+r.theirs+`"}`)
+	r.task = 1
+	r.claim, r.ref, _, _, err = workrefs.Current(d, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return r
+}
+
+func (r *rig) heldSHA(t *testing.T) string {
+	t.Helper()
+	var sha string
+	if err := r.db.QueryRow("SELECT sha FROM task_refs WHERE task = ? AND claim = ?", r.task, r.claim).Scan(&sha); err != nil {
+		t.Fatal(err)
+	}
+	return sha
+}
+
+// noRemoteRefs fails when the remote holds anything of a claim: nothing of a task's own is pushed.
+func (r *rig) noRemoteRefs(t *testing.T) {
+	t.Helper()
+	if out := git(t, r.main, "ls-remote", "origin"); strings.Contains(out, "refs/handline") || strings.Contains(out, "work") {
+		t.Fatalf("the remote holds work of a task: %s", out)
+	}
+}
+
+// puller is the main computer's, whose runner answers a pull as a runner does (workbundle.Serve of its worktree), through JSON as a link would.
+func (r *rig) puller(t *testing.T, reach string, calls *atomic.Int32) *Puller {
+	return &Puller{DB: r.db, Self: "m0", Dir: t.TempDir(), Link: func(string) any { return "link" }, Now: func() time.Time { return time.Unix(2000, 0) },
+		Reach: func(string) string { return reach },
+		Call: func(node, method string, p map[string]any) (map[string]any, error) {
+			calls.Add(1)
+			a, err := workbundle.Serve(t.TempDir(), "a1", r.wt, "HEAD", p["have"].([]string), p["offset"].(int64))
+			if err != nil {
+				return nil, err
+			}
+			b, _ := json.Marshal(a)
+			var m map[string]any
+			_ = json.Unmarshal(b, &m)
+			return m, nil
+		}}
+}
+
+func settle(t *testing.T, p *Puller) {
+	t.Helper()
+	busy := func() bool {
+		p.mu.Lock()
+		defer p.mu.Unlock()
+		for _, tr := range p.tries {
+			if tr.running {
+				return true
+			}
+		}
+		return false
+	}
+	for range 1000 {
+		if !busy() {
+			return
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	t.Fatal("a pull never ended")
+}
+
+// A commit a runner reports reaches the main computer's local ref of the claim over a direct link, in the repository of the workspace's
+// own folder, and only what the main computer lacks is sent; over the relay nothing is asked, and the pull is made once a direct link
+// comes. Nothing reaches the remote.
+func TestARunnersCommitReachesTheMainComputersClaimRefOverADirectLinkOnly(t *testing.T) {
+	r := newRig(t)
+	first := commit(t, r.wt, "one")
+	if err := workrefs.NoteReported(r.db, r.task, r.claim, "r1", "a1", r.theirs, first); err != nil {
+		t.Fatal(err)
+	}
+	var calls atomic.Int32
+	relayed := r.puller(t, "it is reached over the relay", &calls)
+	if err := relayed.Sweep(); err != nil {
+		t.Fatal(err)
+	}
+	settle(t, relayed)
+	if calls.Load() != 0 || r.heldSHA(t) != "" || gitrun.Run(r.main, "rev-parse", "--verify", "--quiet", r.ref).RC == 0 {
+		t.Fatalf("something was pulled over the relay: %d calls, held %q", calls.Load(), r.heldSHA(t))
+	}
+	direct := r.puller(t, "", &calls)
+	if err := direct.Sweep(); err != nil {
+		t.Fatal(err)
+	}
+	settle(t, direct)
+	if got := git(t, r.main, "rev-parse", r.ref); got != first || r.heldSHA(t) != first {
+		t.Fatalf("the claim ref is %q and the record %q, want %q", got, r.heldSHA(t), first)
+	}
+	asked := calls.Load()
+	if err := direct.Sweep(); err != nil {
+		t.Fatal(err)
+	}
+	settle(t, direct)
+	if calls.Load() != asked {
+		t.Fatal("a report already held was pulled again")
+	}
+	second := commit(t, r.wt, "two")
+	if err := workrefs.NoteReported(r.db, r.task, r.claim, "r1", "a1", r.theirs, second); err != nil {
+		t.Fatal(err)
+	}
+	if err := direct.Sweep(); err != nil {
+		t.Fatal(err)
+	}
+	settle(t, direct)
+	if got := git(t, r.main, "rev-parse", r.ref); got != second || r.heldSHA(t) != second {
+		t.Fatalf("the second commit did not follow: %q, record %q", got, r.heldSHA(t))
+	}
+	if out := git(t, r.main, "log", "--format=%H", "main.."+r.ref); strings.Count(out, "\n") != 1 { // the two commits of the claim, nothing of the base twice
+		t.Fatalf("the claim holds %q", out)
+	}
+	r.noRemoteRefs(t)
+}
+
+// A pull that failed waits for the connection to be replaced, not for a clock.
+func TestAFailedPullIsTriedAgainWhenTheLinkIsReplaced(t *testing.T) {
+	r := newRig(t)
+	sha := commit(t, r.wt, "one")
+	if err := workrefs.NoteReported(r.db, r.task, r.claim, "r1", "a1", r.theirs, sha); err != nil {
+		t.Fatal(err)
+	}
+	var calls atomic.Int32
+	p := r.puller(t, "", &calls)
+	ok := p.Call
+	var down atomic.Bool
+	down.Store(true)
+	p.Call = func(node, method string, q map[string]any) (map[string]any, error) {
+		if down.Load() {
+			calls.Add(1)
+			return nil, sql.ErrConnDone
+		}
+		return ok(node, method, q)
+	}
+	var link atomic.Value
+	link.Store("one")
+	p.Link = func(string) any { return link.Load() }
+	for range 3 {
+		if err := p.Sweep(); err != nil {
+			t.Fatal(err)
+		}
+		settle(t, p)
+	}
+	if calls.Load() != 1 || r.heldSHA(t) != "" {
+		t.Fatalf("a failed pull was tried again on the same link: %d calls", calls.Load())
+	}
+	down.Store(false)
+	link.Store("two")
+	if err := p.Sweep(); err != nil {
+		t.Fatal(err)
+	}
+	settle(t, p)
+	if r.heldSHA(t) != sha {
+		t.Fatalf("a new link did not bring the pull: held %q", r.heldSHA(t))
+	}
+}
+
+// A commit of an agent on the main computer is kept under its claim's local ref in the repository its worktree shares; the ref is never
+// pushed, and a task that holds nothing keeps nothing.
+func TestAMainComputerCommitIsKeptUnderItsClaimRef(t *testing.T) {
+	r := newRig(t)
+	wt := filepath.Join(t.TempDir(), "wt")
+	git(t, r.main, "worktree", "add", "-q", "-b", "mine", wt)
+	sha := commit(t, wt, "one")
+	if err := KeepLocal(r.db, "a1", r.main, wt, time.Unix(3000, 0)); err != nil {
+		t.Fatal(err)
+	}
+	if got := git(t, r.main, "rev-parse", r.ref); got != sha || r.heldSHA(t) != sha {
+		t.Fatalf("ref %q, record %q, want %q", got, r.heldSHA(t), sha)
+	}
+	if err := KeepLocal(r.db, "a2", r.main, wt, time.Unix(3000, 0)); err != nil { // an agent that holds no task
+		t.Fatal(err)
+	}
+	r.noRemoteRefs(t)
+	git(t, r.main, "worktree", "remove", "--force", wt)
+	git(t, r.main, "branch", "-D", "mine")
+	git(t, r.main, "gc", "-q", "--prune=now")
+	if git(t, r.main, "cat-file", "-t", sha) != "commit" {
+		t.Fatal("the commit did not outlive its worktree and branch")
+	}
+}
+
+// A closed task's refs are deleted, from the repository and from the record, and a pass that finds nothing changes nothing.
+func TestAClosedTasksRefIsRemoved(t *testing.T) {
+	r := newRig(t)
+	wt := filepath.Join(t.TempDir(), "wt")
+	git(t, r.main, "worktree", "add", "-q", "-b", "mine", wt)
+	commit(t, wt, "one")
+	if err := KeepLocal(r.db, "a1", r.main, wt, time.Unix(3000, 0)); err != nil {
+		t.Fatal(err)
+	}
+	if err := RemoveClosed(r.db, time.Unix(3100, 0), nil); err != nil || gitrun.Run(r.main, "rev-parse", "--verify", "--quiet", r.ref).RC != 0 {
+		t.Fatal("an open task's ref was removed", err)
+	}
+	storetest.Exec(t, r.db, "UPDATE tasks SET done_evidence = 'x' WHERE id = 1")
+	if err := RemoveClosed(r.db, time.Unix(3100, 0), nil); err != nil {
+		t.Fatal(err)
+	}
+	if gitrun.Run(r.main, "rev-parse", "--verify", "--quiet", r.ref).RC == 0 || r.heldSHA(t) != "" {
+		t.Fatalf("the closed task kept its ref: record %q", r.heldSHA(t))
+	}
+}
+
+// A mirror holds the claim refs the main computer keeps, fetched as bundles, and drops the ones the main computer no longer lists.
+func TestAMirrorHoldsTheClaimRefsAndDropsTheClosedOnes(t *testing.T) {
+	r := newRig(t)
+	wt := filepath.Join(t.TempDir(), "wt")
+	git(t, r.main, "worktree", "add", "-q", "-b", "mine", wt)
+	sha := commit(t, wt, "one")
+	if err := KeepLocal(r.db, "a1", r.main, wt, time.Unix(3000, 0)); err != nil {
+		t.Fatal(err)
+	}
+	mirror := workbundle.MirrorRepo(t.TempDir())
+	scratch := t.TempDir()
+	ask := func(ref string, have []string, offset int64) (workbundle.Answer, error) {
+		held, err := workrefs.Held(r.db)
+		if err != nil || len(held) != 1 || held[0].Ref != ref {
+			t.Fatalf("asked for %q of %v: %v", ref, held, err)
+		}
+		return workbundle.Serve(t.TempDir(), "m1", held[0].Folder, ref, have, offset)
+	}
+	want := map[string]string{r.ref: sha}
+	if err := workbundle.Mirror(mirror, scratch, workrefs.Prefix, want, ask); err != nil {
+		t.Fatal(err)
+	}
+	if got := git(t, mirror, "rev-parse", r.ref); got != sha {
+		t.Fatalf("the mirror holds %q, want %q", got, sha)
+	}
+	if err := workbundle.Mirror(mirror, scratch, workrefs.Prefix, map[string]string{}, ask); err != nil {
+		t.Fatal(err)
+	}
+	if gitrun.Run(mirror, "rev-parse", "--verify", "--quiet", r.ref).RC == 0 {
+		t.Fatal("the mirror kept a ref the main computer dropped")
+	}
+}

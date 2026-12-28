@@ -1,0 +1,81 @@
+package runner
+
+import (
+	"errors"
+	"os"
+	"path/filepath"
+	"time"
+
+	"github.com/handline/handline/go/data/workrefs"
+	"github.com/handline/handline/go/internal/hlclient"
+	"github.com/handline/handline/go/internal/workbundle"
+	"github.com/handline/handline/go/protocol/rpc"
+)
+
+// WorkDir is where the bundles of a pull wait while the main computer reads them.
+func WorkDir(home string) string { return filepath.Join(home, "work-copy") }
+
+// workPull is runner.work.pull: the main computer copies what agent's worktree here holds. The answer is one piece of the git bundle of
+// the worktree's HEAD less the commits the main computer says it has (have), and the commit it was made of; offset is where the piece
+// starts. Only the folder of a session of this runner is read, never one the master names.
+func (r *Runner) workPull(p map[string]any) (any, error) {
+	agent, _ := p["agent"].(string)
+	r.mu.Lock()
+	s, ok := r.sessions[agent]
+	r.mu.Unlock()
+	if !ok || s.Folder == "" {
+		return nil, rpc.Refused(agent+" has no session here", "agent", "")
+	}
+	var have []string
+	if list, ok := p["have"].([]any); ok {
+		for _, v := range list {
+			if h, _ := v.(string); h != "" {
+				have = append(have, h)
+			}
+		}
+	}
+	offset, _ := rpc.AsInt(p["offset"])
+	return workbundle.Serve(WorkDir(r.cfg.Home), agent, s.Folder, "HEAD", have, offset)
+}
+
+// WorkMirrorEvery is how often a shared machine looks for what the main computer gained of the commits of open tasks.
+const WorkMirrorEvery = 10 * time.Second
+
+// PullWork is one pass of the mirror of the commits of open tasks the main computer keeps (node.work.mirror): the claim refs of a bare
+// repository here are made equal to its list. Over the relay or phone data it pulls nothing: it waits for a direct link, as the board's
+// copy does. A machine that keeps no copy of the board keeps none of these, and drops what it held.
+func (r *Runner) PullWork() error {
+	r.workPulling.Lock()
+	defer r.workPulling.Unlock()
+	l, relayed := r.linkedHow()
+	if l == nil || relayed || r.metered.Load() || r.leading {
+		return nil
+	}
+	repo := workbundle.MirrorRepo(r.cfg.Home)
+	listed, err := l.Call("node.work.mirror", map[string]any{}, hlclient.Quick)
+	var refused *rpc.Error
+	if errors.As(err, &refused) && (refused.Data["gate"] == "owner" || refused.Data["gate"] == "off") {
+		return os.RemoveAll(repo)
+	}
+	if errors.As(err, &refused) && (refused.Data["gate"] == "relay" || refused.Data["gate"] == "cellular") {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	want := map[string]string{}
+	if refs, ok := listed["refs"].(map[string]any); ok {
+		for ref, v := range refs {
+			if sha, _ := v.(string); sha != "" {
+				want[ref] = sha
+			}
+		}
+	}
+	return workbundle.Mirror(repo, WorkDir(r.cfg.Home), workrefs.Prefix, want, func(ref string, have []string, offset int64) (workbundle.Answer, error) {
+		got, err := l.Call("node.work.mirror", map[string]any{"ref": ref, "have": have, "offset": offset}, hlclient.Quick)
+		if err != nil {
+			return workbundle.Answer{}, err
+		}
+		return workbundle.AnswerOf(got)
+	})
+}

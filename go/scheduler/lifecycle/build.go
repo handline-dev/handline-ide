@@ -300,6 +300,11 @@ func (l *Launcher) launchArgs(site *Site, m machine, drv cli.Agent, agent string
 		return nil, confined, err
 	}
 	cwd := site.Cwd
+	if l.HookWorktree != nil && site.Node == "" {
+		if err := l.HookWorktree(cwd, site.HlExe); err != nil {
+			return nil, confined, err
+		}
+	}
 	granted, err := access.ForLaunch(l.Q, agent, resuming)
 	if err != nil {
 		return nil, confined, err

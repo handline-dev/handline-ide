@@ -571,6 +571,23 @@ export interface DevicesMethods {
     /** More data waits: pull again. */
     more: boolean;
   } };
+  "node.work.mirror": { params: {
+  /** The claim ref to read a piece of; without it the answer lists every claim ref the main computer keeps. */
+  ref?: string;
+  /** Commits the machine holds, which the bundle leaves out. */
+  have?: string[];
+  /** Where in the bundle the piece starts. */
+  offset?: number;
+}; result: {
+    /** Without a ref: each claim ref and the commit the main computer holds under it. */
+    refs?: { [key: string]: unknown };
+    /** With a ref: the commit the bundle was made of. */
+    sha?: string;
+    /** With a ref: the whole size of the bundle, 0 when the machine lacks nothing. */
+    size?: number;
+    /** With a ref: the piece at the offset, at most 512 KiB, base64. */
+    data?: string;
+  } };
   "node.build.read": { params: {
   name: "handlined" | "hl";
   offset: number;
@@ -682,6 +699,7 @@ export const DEVICES_METHODS: { [K in keyof DevicesMethods]: { role: Role; calle
   "node.heartbeat": { role: "member", callers: null, write: false, since: 1 },
   "node.tokens": { role: "member", callers: null, write: false, since: 1 },
   "node.copy.pull": { role: "member", callers: null, write: false, since: 1 },
+  "node.work.mirror": { role: "member", callers: null, write: false, since: 1 },
   "node.build.read": { role: "member", callers: null, write: false, since: 1 },
   "node.promote": { role: "owner", callers: null, write: false, since: 1 },
   "node.handover": { role: "member", callers: null, write: false, since: 1 },
@@ -693,7 +711,7 @@ export const DEVICES_METHODS: { [K in keyof DevicesMethods]: { role: Role; calle
 };
 
 /** x-app-cache of each read (x-app in core.json). */
-export const DEVICES_APP_CACHE: { [K in "device.ask_wait" | "device.asks" | "devices.list" | "signin.status" | "app.state" | "node.status" | "node.forward" | "node.turn" | "node.macos_ask" | "node.transcript" | "node.heartbeat" | "node.tokens" | "node.copy.pull" | "node.build.read" | "node.promote" | "node.handover" | "node.launch" | "node.agent_files" | "traffic.get" | "data.status"]: { resource: string; id?: string; feed: Topic | null } | false } = {
+export const DEVICES_APP_CACHE: { [K in "device.ask_wait" | "device.asks" | "devices.list" | "signin.status" | "app.state" | "node.status" | "node.forward" | "node.turn" | "node.macos_ask" | "node.transcript" | "node.heartbeat" | "node.tokens" | "node.copy.pull" | "node.work.mirror" | "node.build.read" | "node.promote" | "node.handover" | "node.launch" | "node.agent_files" | "traffic.get" | "data.status"]: { resource: string; id?: string; feed: Topic | null } | false } = {
   "device.ask_wait": false,
   "device.asks": {"resource": "device_asks", "feed": "device_asks"},
   "devices.list": {"resource": "devices", "feed": "devices"},
@@ -707,6 +725,7 @@ export const DEVICES_APP_CACHE: { [K in "device.ask_wait" | "device.asks" | "dev
   "node.heartbeat": false,
   "node.tokens": false,
   "node.copy.pull": false,
+  "node.work.mirror": false,
   "node.build.read": false,
   "node.promote": false,
   "node.handover": false,

@@ -27,6 +27,7 @@ A method marked write takes a required `request_id`. Framing, roles, errors and 
 | `prefs.get` | member (only member, owner) |  | none | `Prefs & ReadCursor` | `refused` |  | `prefs`, fed by prefs |
 | `prefs.set` | member (only member, owner) | yes | `changes`, `request_id` | `Accepted` | `bad_request`, `refused` |  | authored: save view preferences |
 | `hook.record` | agent (only agent) | yes | `agent`, `kind`, `at`, `data`, `request_id` | `Accepted & {nudge}` | `refused` | not_self | not from the app |
+| `work.committed` | agent (only agent) |  | `folder` | `Accepted` | `refused` |  | not cached |
 | `subagent.start` | agent (only agent) | yes | `agent`, `session_id?`, `description?`, `subagent_type?`, `run_in_background?`, `defined?`, `tool_use_id?`, `pictures?`, `request_id` | `{deny}` | `refused`, `bad_request` | not_self | not from the app |
 | `connection.addresses` | owner |  | none | `ConnectionAddresses` |  |  | `addresses`, snapshot |
 | `settings.get` | owner |  | `agent?` | `Settings` | `bad_request`, `not_found` |  | `settings`, snapshot |
@@ -135,6 +136,10 @@ Change the person's view preferences: each key given in changes.nav replaces the
 ### `hook.record`
 
 A hook records an event; the spool replays it with the same request_id. A PostToolUse that started a background command is noted for the agent; a Stop answers with the founder's nudge when one is due.
+
+### `work.committed`
+
+The post-commit hook of an agent's worktree on the main computer: the commit is kept under the local ref of its task's claim. Sent by the hook git runs after each commit in a linked worktree. The daemon points a local ref of the agent's task and claim at the worktree's HEAD in the repository the worktree belongs to, so the commits outlive the worktree, and keeps the sha on the claim. The ref is never pushed. A folder that is not a worktree of one of the workspaces' folders is refused.
 
 ### `subagent.start`
 

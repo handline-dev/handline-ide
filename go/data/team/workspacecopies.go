@@ -39,6 +39,58 @@ func KeepCopy(q db.Q, workspace int64, node string, folders map[string]string, n
 	return err
 }
 
+// OriginalFolder maps a folder on node back to the workspace folder that its origin is keyed by.
+func OriginalFolder(q db.Q, workspace int64, node, self, local string) (string, bool, error) {
+	site, err := SiteOf(q, workspace)
+	if err != nil {
+		return "", false, err
+	}
+	if node == site.Machine || site.Machine == "" && node == self {
+		for _, folder := range site.Folders {
+			if folder == local {
+				return folder, true, nil
+			}
+		}
+		return "", false, nil
+	}
+	folders, found, err := CopyFolders(q, workspace, node)
+	if err != nil || !found {
+		return "", false, err
+	}
+	original := ""
+	for from, to := range folders {
+		if to == local {
+			if original != "" {
+				return "", false, nil
+			}
+			original = from
+		}
+	}
+	return original, original != "", nil
+}
+
+// LocalFolder maps a workspace folder to its copy on node.
+func LocalFolder(q db.Q, workspace int64, node, self, original string) (string, bool, error) {
+	site, err := SiteOf(q, workspace)
+	if err != nil {
+		return "", false, err
+	}
+	if node == site.Machine || site.Machine == "" && node == self {
+		for _, folder := range site.Folders {
+			if folder == original {
+				return folder, true, nil
+			}
+		}
+		return "", false, nil
+	}
+	folders, found, err := CopyFolders(q, workspace, node)
+	if err != nil || !found {
+		return "", false, err
+	}
+	local := folders[original]
+	return local, local != "", nil
+}
+
 // WorkspaceSite is where a workspace lives: its name, its machine ("" for the main computer) and its folders (the main one first).
 type WorkspaceSite struct {
 	Name, Machine string

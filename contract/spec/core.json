@@ -6685,6 +6685,40 @@
    ]
   },
   {
+   "name": "work.committed",
+   "summary": "The post-commit hook of an agent's worktree on the main computer: the commit is kept under the local ref of its task's claim.",
+   "description": "Sent by the hook git runs after each commit in a linked worktree. The daemon points a local ref of the agent's task and claim at the worktree's HEAD in the repository the worktree belongs to, so the commits outlive the worktree, and keeps the sha on the claim. The ref is never pushed. A folder that is not a worktree of one of the workspaces' folders is refused.",
+   "paramStructure": "by-name",
+   "params": [
+    {
+     "name": "folder",
+     "required": true,
+     "schema": {
+      "type": "string"
+     },
+     "description": "The worktree the commit was made in, as the hook's working directory."
+    }
+   ],
+   "result": {
+    "name": "result",
+    "schema": {
+     "$ref": "#/components/schemas/Accepted"
+    }
+   },
+   "x-role": "agent",
+   "x-write": false,
+   "x-app-cache": false,
+   "x-since": 1,
+   "errors": [
+    {
+     "$ref": "#/components/errors/refused"
+    }
+   ],
+   "x-callers": [
+    "agent"
+   ]
+  },
+  {
    "name": "subagent.start",
    "summary": "The PreToolUse guard asks before an Agent call: refused under the pace usage policy while the agent's account is over its pace for the week, else the start is recorded.",
    "description": "A subagent of a defined type (defined) always starts, and so does any under the fast policy or while the account's pace is unknown. A start runs until a SubagentStop of the same session or until that session ends. A hook the daemon does not answer in time lets the call through, unrecorded.",

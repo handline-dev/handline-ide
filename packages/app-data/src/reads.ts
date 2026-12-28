@@ -24,6 +24,7 @@ export const NOT_QUERIES = [
   // A runner's own calls on its link to the master, for one of its agents.
   'node.forward',
   'node.copy.pull',
+  'node.work.mirror',
   'node.build.read',
   'node.launch',
   'node.agent_files',
@@ -37,6 +38,8 @@ export const NOT_QUERIES = [
   'node.handover',
   // A runner's own: the founder at its terminal makes it the master (hl node promote).
   'node.promote',
+  // An agent's post-commit hook on the main computer.
+  'work.committed',
   'subscribe',
   'unsubscribe',
   'progress.get',
