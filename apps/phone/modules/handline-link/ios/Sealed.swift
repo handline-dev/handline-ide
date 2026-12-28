@@ -28,21 +28,35 @@ struct Sealed: Decodable {
   static func open(_ payload: [AnyHashable: Any]) -> Sealed? {
     guard #available(iOS 17.0, *), let text = payload["sealed"] as? String, let raw = base64url(text), raw.count > 32 else { return nil }
     for cluster in clusters() {
-      guard let key = privateKey(cluster), let token = joinedToken(cluster) else { continue }
+      guard let token = joinedToken(cluster) else { continue }
       let hash = SHA256.hash(data: Data(token.utf8)).map { String(format: "%02x", $0) }.joined()
-      do {
-        var r = try HPKE.Recipient(
-          privateKey: key, ciphersuite: .Curve25519_SHA256_ChachaPoly, info: Data((info + hash).utf8),
-          encapsulatedKey: raw.prefix(32))
-        let plain = try r.open(raw.dropFirst(32))
-        guard var s = try? JSONDecoder().decode(Sealed.self, from: plain) else { continue }
-        s.cluster = cluster
-        return s
-      } catch {
-        continue
-      }
+      let info = Data((info + hash).utf8)
+      // The hybrid seal first, for the phone that gave its X-Wing key; a notice sealed before it did is opened with the X25519 key.
+      guard var s = openHybrid(raw, info) ?? openOld(raw, info, cluster) else { continue }
+      s.cluster = cluster
+      return s
     }
     return nil
+  }
+
+  @available(iOS 17.0, *)
+  private static func openHybrid(_ raw: Data, _ info: Data) -> Sealed? {
+    guard #available(iOS 26.0, *), raw.count > SealKey.encapsulatedCount, let key = SealKey.privateKey(make: false),
+      var r = try? HPKE.Recipient(
+        privateKey: key, ciphersuite: SealKey.suite, info: info, encapsulatedKey: raw.prefix(SealKey.encapsulatedCount)),
+      let plain = try? r.open(raw.dropFirst(SealKey.encapsulatedCount))
+    else { return nil }
+    return try? JSONDecoder().decode(Sealed.self, from: plain)
+  }
+
+  @available(iOS 17.0, *)
+  private static func openOld(_ raw: Data, _ info: Data, _ cluster: String) -> Sealed? {
+    guard let key = privateKey(cluster),
+      var r = try? HPKE.Recipient(
+        privateKey: key, ciphersuite: .Curve25519_SHA256_ChachaPoly, info: info, encapsulatedKey: raw.prefix(32)),
+      let plain = try? r.open(raw.dropFirst(32))
+    else { return nil }
+    return try? JSONDecoder().decode(Sealed.self, from: plain)
   }
 
   /** The clusters that keep a key of the phone's own here: the roots of the "<root>/relay-keys/static" entries. */

@@ -5,8 +5,9 @@ import { codeFrom, invite } from '#src/invite.ts';
 const FP = 'ab'.repeat(32);
 
 test('an invite link carries the code, and the fingerprint of a self-made certificate', () => {
-  assert.deepEqual(invite('#pair=5S3K-R92R'), { code: '5S3K-R92R', fp: null });
-  assert.deepEqual(invite(`#pair=5S3K%2DR92R&fp=${FP.toUpperCase()}`), { code: '5S3K-R92R', fp: FP });
+  assert.deepEqual(invite('#pair=5S3K-R92R'), { code: '5S3K-R92R', fp: null, signer: null });
+  assert.deepEqual(invite(`#pair=5S3K%2DR92R&fp=${FP.toUpperCase()}`), { code: '5S3K-R92R', fp: FP, signer: null });
+  assert.deepEqual(invite(`#pair=5S3K&fp=${FP}&sg=${FP.toUpperCase()}`), { code: '5S3K', fp: FP, signer: FP });
   assert.equal(invite('#settings'), null);
   assert.equal(invite('#pair=%E0%A4%A'), null);
 });

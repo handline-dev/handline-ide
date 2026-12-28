@@ -10,6 +10,13 @@ test('a built pairing link parses back', () => {
   assert.deepEqual(parsePairLink(buildPairLink({ host: 'h:1', code: 'c', fp: null })), { host: 'h:1', code: 'c', fp: null });
 });
 
+test('the fingerprint of the door’s signing key (sg) rides through a pairing link', () => {
+  const p = { host: 'mac.ts.net:7443', code: 'AB', fp, signer: 'cd'.repeat(32) };
+  assert.deepEqual(parsePairLink(buildPairLink(p)), p);
+  assert.deepEqual(parsePairLink(`https://mac.ts.net:7443/#pair=AB&fp=${fp}&sg=${p.signer}`), p);
+  assert.equal(parsePairLink(`https://mac.ts.net:7443/#pair=AB&fp=${fp}&sg=zz`)?.signer, undefined);
+});
+
 test('a web pairing link is read with its code anywhere in the hash', () => {
   assert.deepEqual(parsePairLink(`https://mac.ts.net:7443/#pair=AB&fp=${fp}`), { host: 'mac.ts.net:7443', code: 'AB', fp });
   assert.deepEqual(parsePairLink(' http://192.168.0.5:7443/#fp=00&pair=AB '), { host: '192.168.0.5:7443', code: 'AB', fp: '00' });

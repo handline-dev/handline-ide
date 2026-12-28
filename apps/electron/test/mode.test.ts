@@ -77,6 +77,14 @@ test('hl device join gets a link: the one pasted, or one made from the address a
   assert.throws(() => joinLink({ link: 'https://example.com' }));
 });
 
+test("a link's signing-key fingerprint (sg) stays on the link a join is given", () => {
+  const sg = 'cd'.repeat(32);
+  assert.equal(
+    joinLink({ link: `https://mac.local:7443/#pair=abc&fp=${FP}&sg=${sg}` }),
+    `handline://pair?host=mac.local%3A7443&code=abc&fp=${FP}&sg=${sg}`,
+  );
+});
+
 test("a signed-in master's link keeps the relay for hl device join, and needs no trusted address", () => {
   const relay = '&as=https%3A%2F%2Facct.test&nk=KEY&tk=TICKET';
   assert.equal(

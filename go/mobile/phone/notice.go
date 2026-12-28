@@ -21,10 +21,12 @@ const answerWait = 20 * time.Second
 const pushID = "phone:push"
 
 // SetPushToken keeps the push address iOS gave this phone (hex), sandbox for a development build, and gives it to the master of every
-// joined cluster: the picked one's on its connection, at once when its hello was answered, else after it.
-func (c *Client) SetPushToken(token string, sandbox bool) {
+// joined cluster: the picked one's on its connection, at once when its hello was answered, else after it. sealPub is the phone's X-Wing
+// public key (X25519 with ML-KEM-768, base64url) its notices are sealed for; "" for a phone that cannot make one (before iOS 26), whose
+// notices stay sealed for its X25519 key.
+func (c *Client) SetPushToken(token string, sandbox bool, sealPub string) {
 	c.mu.Lock()
-	c.push = &pushToken{Token: token, Sandbox: sandbox}
+	c.push = &pushToken{Token: token, Sandbox: sandbox, SealPub: sealPub}
 	var live []*link
 	for _, l := range c.links {
 		if l.ready.Load() {
@@ -54,6 +56,7 @@ func (c *Client) SetPushToken(token string, sandbox bool) {
 type pushToken struct {
 	Token   string
 	Sandbox bool
+	SealPub string
 }
 
 // pushParams is device.push_token's params, nil before iOS gave an address.
@@ -64,7 +67,11 @@ func (c *Client) pushParams() map[string]any {
 	if p == nil {
 		return nil
 	}
-	return map[string]any{"platform": "apns", "token": p.Token, "sandbox": p.Sandbox, "request_id": fmt.Sprintf("push-%d", time.Now().UnixNano())}
+	params := map[string]any{"platform": "apns", "token": p.Token, "sandbox": p.Sandbox, "request_id": fmt.Sprintf("push-%d", time.Now().UnixNano())}
+	if p.SealPub != "" {
+		params["seal_pub"] = p.SealPub
+	}
+	return params
 }
 
 // givePush gives l's master the push address, once its hello was answered.

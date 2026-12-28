@@ -58,3 +58,12 @@ For the simulator authorization check, keep the page open and request its port f
 should answer 403. In a synthetic fixture, have the page load an image, a credentialed fetch, a redirect and a WebSocket
 on an adjacent port. That port should receive no page cookie, and the page's own `document.cookie` should omit it.
 HTTPS loopback pages and apps that require cross-port API requests are unsupported.
+
+## What protects a connection
+
+The connection code is Go (`go/mobile/phone`, bound as `Phone.xcframework`), so rebuilding the framework carries the main computer's protocol changes. Only the notice seal has a Swift part.
+
+- Relay: a session is Noise IK over X25519 with an ML-KEM-768 secret mixed in as the pre-shared key. The pairing link carries the key's fingerprint; an older main computer is refused, with no fall back.
+- Direct door: Go's TLS 1.3 offers X25519MLKEM768 first, and the phone dials the door with Go, not the system's networking, so it negotiates it with a door built from the same Go. After the handshake the door signs the connection's keying material with its ML-DSA-65 key, and the phone checks that against the fingerprint the link named (`sg`) before any call. A link without `sg` pins the certificate alone.
+- Notices: from iOS 26 the phone makes an X-Wing key (`SealKey.swift`, CryptoKit's `XWingMLKEM768X25519`), gives its public key with the push address, and opens the hybrid seal with ChaCha20-Poly1305. Before iOS 26, or for a notice sealed before the key was given, the X25519 key opens it. A hybrid notice is about 1.1 KB larger.
+- Cost: a relay handshake of both sides takes about 1 ms on a Mac (`go test ./internal/relay -bench Handshake`); it has not been timed on a phone.

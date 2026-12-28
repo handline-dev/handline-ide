@@ -19,13 +19,17 @@ export interface Invite {
   code: string;
   /** The listener's certificate fingerprint, for a door on a certificate of its own: the Mac app pins it. */
   fp: string | null;
+  /** The fingerprint of the key the door signs its connections with, for the same door: the Mac app pins it beside the certificate. */
+  signer: string | null;
 }
 
-/** What an invite link carries: the page opened as `/#pair=<code>`, `&fp=<fingerprint>` after it for a self-made certificate. Null for
+/** What an invite link carries: the page opened as `/#pair=<code>`, `&fp=<fingerprint>` (and `&sg=<fingerprint>`) after it for a self-made certificate. Null for
  * any other hash. */
 export function invite(hash: string): Invite | null {
   const pair = parsePairHash(hash);
-  return pair ? { code: pair.code, fp: pair.fp && isFingerprint(pair.fp) ? pair.fp.toLowerCase() : null } : null;
+  return pair
+    ? { code: pair.code, fp: pair.fp && isFingerprint(pair.fp) ? pair.fp.toLowerCase() : null, signer: pair.signer ?? null }
+    : null;
 }
 
 /** The handle a name makes, as the daemon makes it, for the row preview before it is saved. */

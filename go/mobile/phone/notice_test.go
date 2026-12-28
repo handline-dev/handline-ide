@@ -42,7 +42,7 @@ func TestThePushAddressReachesEveryJoinedCluster(t *testing.T) {
 	c, n := newPhone()
 	join(t, c, a)
 	join(t, c, b) // picked
-	c.SetPushToken("ab12", sandbox)
+	c.SetPushToken("ab12", sandbox, "")
 	waitFor(t, "the address at the cluster not shown", a.pushOf)
 	if b.pushOf() {
 		t.Fatal("the picked cluster got the address before its connection said hello")
@@ -62,7 +62,7 @@ func TestAPushAddressAfterTheHelloReachesThePickedCluster(t *testing.T) {
 	c, n := newPhone()
 	join(t, c, m)
 	hello(t, c, n)
-	c.SetPushToken("ab12", sandbox)
+	c.SetPushToken("ab12", sandbox, "")
 	waitFor(t, "the address at the picked cluster", m.pushOf)
 }
 
@@ -135,5 +135,18 @@ func TestAnswerOfSandboxAskNamesGrant(t *testing.T) {
 	_, params, err := answerOf(row, "s", allow, nil)
 	if err != nil || params["grant"] != "once" {
 		t.Fatalf("params = %v, err = %v; want grant once", params, err)
+	}
+}
+
+// The phone's hybrid seal key goes with its push address, and a phone with none sends no key.
+func TestThePushAddressCarriesTheSealKeyWhenThePhoneHasOne(t *testing.T) {
+	c, _ := newPhone()
+	c.SetPushToken("ab12", sandbox, "")
+	if _, ok := c.pushParams()["seal_pub"]; ok {
+		t.Fatal("a phone with no seal key sent one")
+	}
+	c.SetPushToken("ab12", sandbox, "key-bytes")
+	if got := c.pushParams()["seal_pub"]; got != "key-bytes" {
+		t.Fatalf("seal_pub = %v", got)
 	}
 }

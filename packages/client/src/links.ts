@@ -6,6 +6,8 @@ export interface PairLink {
   host: string;
   code: string;
   fp: string | null;
+  /** The fingerprint of the ML-DSA-65 key the door signs each connection with (`sg`): 64 hex digits, as the daemon writes it; absent in a link from before the key. */
+  signer?: string;
   relay?: { nk: string; tk: string; as?: string };
 }
 
@@ -36,7 +38,14 @@ function fromParams(q: Params, host: string, code: string | null): PairLink | nu
   const nk = q.get('nk'),
     tk = q.get('tk'),
     as = q.get('as');
-  return { host, code, fp: q.get('fp') || null, ...(nk && tk ? { relay: { nk, tk, ...(as ? { as } : {}) } } : {}) };
+  const sg = q.get('sg');
+  return {
+    host,
+    code,
+    fp: q.get('fp') || null,
+    ...(sg && isFingerprint(sg) ? { signer: sg.toLowerCase() } : {}),
+    ...(nk && tk ? { relay: { nk, tk, ...(as ? { as } : {}) } } : {}),
+  };
 }
 
 /** What a web link's hash (`#pair=<code>&fp=…`) carries; the host is the page's own, so it is not in the result. Null when no code. */
@@ -76,6 +85,7 @@ export function pairingOffer(link: PairLink): PairingOffer {
 export function buildPairLink(p: PairLink): string {
   const q = new URLSearchParams({ host: p.host, code: p.code });
   if (p.fp) q.set('fp', p.fp);
+  if (p.signer) q.set('sg', p.signer);
   if (p.relay) for (const [k, v] of Object.entries(p.relay)) q.set(k, v);
   // A space is %20 here, as every reader and the links people already hold have it, not the + of a form.
   return `handline://pair?${[...q].map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join('&')}`;

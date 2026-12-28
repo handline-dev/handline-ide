@@ -5,8 +5,13 @@ const FP = 'ab'.repeat(32);
 
 describe('a pairing link', () => {
   it('opens in the app as the same listener and code', () => {
-    expect(appLink('home.tail1.ts.net:7443', { code: 'A B', fp: null })).toBe('handline://pair?host=home.tail1.ts.net%3A7443&code=A%20B');
-    expect(appLink('10.0.0.2:7443', { code: 'C', fp: FP })).toBe(`handline://pair?host=10.0.0.2%3A7443&code=C&fp=${FP}`);
+    expect(appLink('home.tail1.ts.net:7443', { code: 'A B', fp: null, signer: null })).toBe(
+      'handline://pair?host=home.tail1.ts.net%3A7443&code=A%20B',
+    );
+    expect(appLink('10.0.0.2:7443', { code: 'C', fp: FP, signer: null })).toBe(`handline://pair?host=10.0.0.2%3A7443&code=C&fp=${FP}`);
+    expect(appLink('10.0.0.2:7443', { code: 'C', fp: FP, signer: FP })).toBe(
+      `handline://pair?host=10.0.0.2%3A7443&code=C&fp=${FP}&sg=${FP}`,
+    );
   });
 });
 
