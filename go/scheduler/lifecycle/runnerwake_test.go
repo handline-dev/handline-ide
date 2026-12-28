@@ -11,6 +11,7 @@ import (
 // fakeRunners: wait says what WaitFor answers for box.
 type fakeRunners struct {
 	wait func() string
+	off  bool // box is set to Off: no wake waits for it
 }
 
 func (f *fakeRunners) WaitFor(_, node string) string {
@@ -19,6 +20,7 @@ func (f *fakeRunners) WaitFor(_, node string) string {
 	}
 	return f.wait()
 }
+func (f *fakeRunners) IsOff(_, node string) bool { return node == "box" && f.off }
 func (*fakeRunners) NodeName(node string) string {
 	if node == "" {
 		return "Mac mini"
@@ -65,7 +67,6 @@ func assertWaited(t *testing.T, m *Manager, tm *fakeTerm, sp *fakeSpawn, said, r
 // nothing started here.
 func TestAClosedAgentOnARunnerThatCannotTakeItWaitsForIt(t *testing.T) {
 	for why, reason := range map[string]string{
-		"it is set to Off":                     "it is set to Off",
 		"it is offline":                        "it is offline",
 		"none of its accounts can start there": "none of its accounts can start there",
 	} {
@@ -143,4 +144,32 @@ func TestARestartWaitingForItsRunnerSaysWhatItWaitsFor(t *testing.T) {
 	if note, _ := m.RestartRetryNote("a", row); note != "restarting" {
 		t.Fatalf("%q", note)
 	}
+}
+
+// A closed agent whose terminal is on a runner set to Off is not waited for: it starts fresh where placement puts it, and the old
+// conversation is left unresumed. The same agent waits when that runner is only offline.
+func TestAClosedAgentOnARunnerSetToOffStartsFreshElsewhere(t *testing.T) {
+	m, r, tm, sp := closedOnRunner(t)
+	r.off = true
+	ok, said, err := m.WakeAgent("a", WakeOpts{})
+	if err != nil || !ok {
+		t.Fatalf("%v %q %v", ok, said, err)
+	}
+	if len(tm.relaunched) != 0 || len(sp.startedIn) != 1 || strings.Contains(sp.cmds[0], "--resume") {
+		t.Fatalf("started fresh here, not resumed on box: %v %v %v", tm.relaunched, sp.startedIn, sp.cmds)
+	}
+	if row, _ := db.GetAgentState(m.Q, "a"); row.ResumeSession.String == "sess-1" {
+		t.Fatalf("the old conversation is let go: %+v", row)
+	}
+}
+
+// With no other machine to take it, an agent whose runner is set to Off waits for it, its terminal and conversation kept.
+func TestAClosedAgentOnTheOnlyMachineSetToOffWaitsForIt(t *testing.T) {
+	m, r, tm, sp := closedOnRunner(t)
+	r.wait = func() string { return "it is set to Off" }
+	ok, said, err := m.WakeAgent("a", WakeOpts{})
+	if err != nil || ok {
+		t.Fatalf("%v %q %v", ok, said, err)
+	}
+	assertWaited(t, m, tm, sp, said, "it is set to Off", 0)
 }

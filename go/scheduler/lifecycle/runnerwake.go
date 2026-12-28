@@ -34,6 +34,28 @@ func (m *Manager) runnerSaid(agent string) string {
 	return "waiting for " + m.Runners.NodeName(node) + ", which has its conversation: " + why
 }
 
+// leaveOffRunner starts a closed agent whose terminal is on a runner set to Off fresh where placement puts it: Off is the person's word that
+// nothing new starts there, so no wake waits for it. The old conversation stays on that Mac, unresumed; the task's brief, comments and the
+// handoff carry the context. It returns the row as it now reads.
+func (m *Manager) leaveOffRunner(agent string, row *db.AgentState, wt string) *db.AgentState {
+	if m.Runners == nil {
+		return row
+	}
+	handle := must(db.Terminal(m.Q, agent))
+	node, _, ok := term.OnRunner(handle)
+	if !ok || !m.Runners.IsOff(agent, node) {
+		return row
+	}
+	m.Log("  %s: %s is set to Off, so it starts fresh where placement puts it", agent, m.Runners.NodeName(node))
+	if row.ResumeSession.String != "" {
+		m.freshFrom(agent, row.ResumeSession.String)
+	}
+	check(db.SetTerminal(m.Q, agent, "", wt))
+	check(db.CloseAgentTerminal(m.Q, handle))
+	must(db.AddEvent(m.Q, agent, "terminal_gone", db.KV{K: "handle", V: handle}, db.KV{K: "why", V: "its machine is set to Off"}))
+	return must(db.GetAgentState(m.Q, agent))
+}
+
 // RunnerHeld is whether a wake of agent waits for its runner Mac (runnerWait), asked without a log line: the healer's hold.
 func (m *Manager) RunnerHeld(agent string) bool { return m.runnerSaid(agent) != "" }
 

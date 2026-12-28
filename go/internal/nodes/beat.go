@@ -1013,10 +1013,20 @@ func (r *Registry) accountHere(node, account string) (board string, named bool) 
 	return "", false
 }
 
-// WaitFor is why a wake waits for node before it starts a closed agent whose terminal is there, "" when node can start it now or is this
-// machine: it takes no session now (Takes), or none of the agent's accounts can start there.
+// IsOff is whether node is a machine set to Off that agent's wake does not wait for: another machine can take what starts next, where
+// placement puts it. With none, the wake waits for node with its reason.
+func (r *Registry) IsOff(agent, node string) bool {
+	if node == "" || node == r.Self || r.Takes(node).Kind != hold.DeviceOff {
+		return false
+	}
+	other, ok := r.Placer.(interface{ Elsewhere(agent, off string) bool })
+	return ok && other.Elsewhere(agent, node)
+}
+
+// WaitFor is why a wake waits for node before it starts a closed agent whose terminal is there, "" when node can start it now, is this
+// machine or is set to Off with another machine to take it (IsOff): it takes no session now (Takes), or none of the agent's accounts can start there.
 func (r *Registry) WaitFor(agent, node string) string {
-	if node == "" || node == r.Self {
+	if node == "" || node == r.Self || r.IsOff(agent, node) {
 		return ""
 	}
 	if why := r.Takes(node); !why.None() {

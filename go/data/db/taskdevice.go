@@ -15,3 +15,9 @@ func ForgetNode(q Q, node string) error {
 	_, err := q.Exec("UPDATE agent_state SET node = NULL WHERE node = ?", node)
 	return err
 }
+
+// MoveTaskDevice replaces from, the machine task kept and its person then set to Off, with node.
+func MoveTaskDevice(q Q, task int64, from, node string) error {
+	_, err := q.Exec("UPDATE tasks SET device = ? WHERE id = ? AND device = ?", node, task, from)
+	return err
+}

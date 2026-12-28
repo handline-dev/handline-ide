@@ -357,6 +357,8 @@ func (m *Manager) holds(agent string, why hold.List) (held hold.List, passes *db
 type RunnersPort interface {
 	// WaitFor is why a wake waits for node before it starts agent there, "" when node can start it now.
 	WaitFor(agent, node string) string
+	// IsOff is whether node is set to Off and another machine can take agent: nothing waits for it, a wake starts fresh where placement puts it.
+	IsOff(agent, node string) bool
 	// NodeName is the name of node, "" being this machine.
 	NodeName(node string) string
 }

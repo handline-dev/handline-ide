@@ -160,3 +160,39 @@ func TestATaskOfAMainComputerWorkspaceWaitsOnARunnerForItsCopy(t *testing.T) {
 		t.Fatalf("copying: %+v", why)
 	}
 }
+
+// A task kept on a machine set to Off is placed again, This device included: Off is the later word. The new machine replaces the kept
+// one; with no other machine to take it, the task waits on the Off one with its reason.
+func TestATaskKeptOnAMachineSetToOffIsPlacedAgain(t *testing.T) {
+	p, hear := sharing(t)
+	hear(true)
+	storetest.Exec(t, p.DB, "UPDATE workspaces SET machine = 'm0'")
+	shares := map[string]nodes.Share{"m0": {Mode: config.ShareTeam, Person: "p1"}, "r1": {Mode: config.ShareTeam, Person: "p1"}}
+	p.Reg.ShareOf = func(node string) (nodes.Share, error) { return shares[node], nil }
+	storetest.Exec(t, p.DB, "UPDATE tasks SET device = 'r1'")
+	storetest.Exec(t, p.DB, "UPDATE nodes SET working = 0 WHERE id = 'r1'")
+	if !p.Elsewhere("bob", "r1") {
+		t.Fatal("the master can take it")
+	}
+	if node, why := p.Where("bob"); node != "" || !why.None() {
+		t.Fatalf("placed on the master instead of waiting on r1: %q %+v", node, why)
+	}
+	var device string
+	if err := p.DB.QueryRow("SELECT device FROM tasks WHERE id = 1").Scan(&device); err != nil || device != "m0" {
+		t.Fatalf("the task keeps its new machine: %q %v", device, err)
+	}
+	storetest.Exec(t, p.DB, "UPDATE nodes SET working = 1 WHERE id = 'r1'")
+	if got := p.Next("bob"); got != "" {
+		t.Fatalf("a machine back On does not draw it back: %q", got)
+	}
+	storetest.Exec(t, p.DB, "UPDATE tasks SET device = 'r1'")
+	shares["m0"] = nodes.Share{Mode: config.ShareOff, Person: "p1"}
+	storetest.Exec(t, p.DB, "UPDATE workspaces SET machine = 'r1'")
+	storetest.Exec(t, p.DB, "UPDATE nodes SET working = 0 WHERE id = 'r1'")
+	if p.Elsewhere("bob", "r1") {
+		t.Fatal("no other machine can take it")
+	}
+	if _, why := p.Where("bob"); why.Kind != hold.DeviceOff || why.Device != "r1" {
+		t.Fatalf("no other machine can take it: %+v", why)
+	}
+}

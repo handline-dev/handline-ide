@@ -243,8 +243,8 @@ func TestAWakeWaitsForARunnerThatCannotStartTheAgentNow(t *testing.T) {
 		t.Fatalf("heard but no link: %q", why)
 	}
 	storetest.Exec(t, r.DB, "UPDATE nodes SET working = 0 WHERE id = 'n1'")
-	if why := r.WaitFor("bob", "n1"); why != SetOff {
-		t.Fatalf("switched off: %q", why)
+	if why := r.WaitFor("bob", "n1"); why != SetOff || r.IsOff("bob", "n1") {
+		t.Fatalf("switched off with nowhere else to go is waited for: %q", why)
 	}
 	if why := r.WaitFor("bob", "n9"); why != "it is not a machine of this main computer" {
 		t.Fatalf("unknown: %q", why)

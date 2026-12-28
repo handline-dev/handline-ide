@@ -10,6 +10,7 @@ import (
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/internal/nodes"
 	"github.com/handline/handline/go/kit/addr"
+	"github.com/handline/handline/go/kit/hold"
 )
 
 // taskAt is the open task an agent's next session is for: tasks.device is where it starts, kept once, "" until the task is placed.
@@ -17,6 +18,13 @@ type taskAt struct {
 	id       int64
 	device   string
 	assigner string // the person who gave it, by key
+	again    bool   // the machine it kept is set to Off: it is placed again
+}
+
+// movedOff is whether a task kept on device must be placed again: that machine is set to Off, the person's own word that nothing new
+// starts there. Offline, unlinked or unfit holds lift on their own, so the task waits for them where it is.
+func (p *Placer) movedOff(device string) bool {
+	return device != "" && p.Reg.Takes(device).Kind == hold.DeviceOff
 }
 
 // taskOf is the open task agent (its key) holds now, none (id 0) when it holds none.
@@ -26,7 +34,8 @@ func (p *Placer) taskOf(agent string) (taskAt, error) {
 		return taskAt{}, err
 	}
 	out := taskAt{id: t.Task, device: t.Device}
-	if t.Device == "" {
+	out.again = p.movedOff(t.Device)
+	if t.Device == "" || out.again {
 		if out.assigner, err = addr.OwnerOf(p.DB, t.OpenedBy); err != nil {
 			return taskAt{}, err
 		}
@@ -145,8 +154,14 @@ func (p *Placer) copyable(n need) bool {
 }
 
 // keepDevice records the machine a task was placed on, once: a task that has one keeps it.
-func (p *Placer) keepDevice(task int64, node string) {
-	if err := db.SetTaskDevice(p.DB, task, node); err != nil {
+func (p *Placer) keepDevice(task int64, was, node string) {
+	var err error
+	if was != "" && was != node {
+		err = db.MoveTaskDevice(p.DB, task, was, node) // the machine it kept is set to Off, and another took it
+	} else {
+		err = db.SetTaskDevice(p.DB, task, node)
+	}
+	if err != nil {
 		p.log("placement: the machine %s of its task was not kept: %v", node, err)
 	}
 }

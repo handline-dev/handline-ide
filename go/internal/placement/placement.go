@@ -76,6 +76,7 @@ type need struct {
 	task      int64  // the open task its session is for, 0 for none
 	assigner  string // who gave that task, while it has no machine of its own (taskAt)
 	placed    bool   // its machine was picked among the shared ones, and is kept when its session is asked for
+	was       string // the machine its task kept before it was set to Off, which placed it again
 	home      string // the machine of its workspace's checkout, the one machine that holds a copy for now (holdsCopy)
 	wsName    string // its workspace's name, for the words of a hold
 	wsID      int64  // its workspace's id, 0 for none
@@ -86,7 +87,7 @@ type need struct {
 func (p *Placer) Where(agent string) (node string, held hold.Reason) {
 	n, err := p.needOf(agent) // read before the lock: a load read is not quick
 	if err == nil && n.placed {
-		p.keepDevice(n.task, n.machine) // the task's one machine, even while it waits there for a login
+		p.keepDevice(n.task, n.was, n.machine) // the task's one machine, even while it waits there for a login
 	}
 	passes := p.passes(agent)
 	p.mu.Lock()
@@ -391,7 +392,25 @@ func (p *Placer) Machine(agent string) string {
 }
 
 // needOf is what agent's session needs: its machine, the master's for one on no roster or whose workspace names none, and its vendor's CLI.
-func (p *Placer) needOf(agent string) (need, error) {
+func (p *Placer) needOf(agent string) (need, error) { return p.needWith(agent, withTerminal) }
+
+// Elsewhere is whether agent, were its terminal forgotten, would start next on a machine other than off that can take a session now:
+// a closed agent on a machine set to Off is handed on only when one does.
+func (p *Placer) Elsewhere(agent, off string) bool {
+	n, err := p.needWith(agent, withoutTerminal)
+	return err == nil && n.machine != off && p.Reg.Takes(n.machine).None()
+}
+
+// startKind is whether a session's terminal counts in where its start is placed.
+type startKind bool
+
+const (
+	withTerminal    startKind = false
+	withoutTerminal startKind = true
+)
+
+// needWith is needOf, with a session's terminal counted (withTerminal) or not (withoutTerminal, a start without it).
+func (p *Placer) needWith(agent string, fresh startKind) (need, error) {
 	n := need{machine: p.Reg.Self, cli: team.DefaultVendor}
 	key, err := paths.AgentKeyIn(p.DB, agent)
 	if err != nil || key == "" {
@@ -430,11 +449,11 @@ func (p *Placer) needOf(agent string) (need, error) {
 	if vendor.String != "" {
 		n.cli = vendor.String
 	}
-	return p.taskMachine(n)
+	return p.taskMachine(n, fresh)
 }
 
 // taskMachine is n with the machine of its task: the one the task keeps, else one shared with its assigner (pick), else the workspace's.
-func (p *Placer) taskMachine(n need) (need, error) {
+func (p *Placer) taskMachine(n need, fresh startKind) (need, error) {
 	t, err := p.taskOf(n.agent)
 	if err != nil {
 		return n, err
@@ -442,13 +461,15 @@ func (p *Placer) taskMachine(n need) (need, error) {
 	n.task = t.id
 	switch {
 	case t.id == 0:
-	case t.device == "" && team.HasTerminal(p.DB, n.agent): // a session under way stays where it runs
-	case t.device != "":
+	case t.device == "" && fresh == withTerminal && team.HasTerminal(p.DB, n.agent): // a session under way stays where it runs
+	case t.device != "" && !t.again:
 		n.machine = t.device // a machine without a copy of the workspace holds it (lacks)
 	default:
 		n.assigner = t.assigner
 		if node := p.pick(n); node != "" {
-			n.machine, n.placed = node, true
+			n.machine, n.placed, n.was = node, true, t.device
+		} else if t.device != "" {
+			n.machine = t.device // no other machine can take it: it waits there, set to Off
 		}
 	}
 	return n, nil
