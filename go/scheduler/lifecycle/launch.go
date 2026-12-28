@@ -1221,13 +1221,17 @@ func (l *Launcher) Confinement(agent, worktree string, tr Transcripts, granted [
 	if err != nil {
 		return c, err
 	}
-	c.Hide = append(append(append([]string{}, c.AskRead...), l.Tokens.HiddenFolders()...), others...)
+	walled, err := l.othersPrivate(agent)
+	if err != nil {
+		return c, err
+	}
+	c.Hide = append(append(append(append([]string{}, c.AskRead...), l.Tokens.HiddenFolders()...), others...), walled...)
 	c.Hide = append(c.Hide, networkDir(l.Home))
 	gitDir, refs, gitFiles, gitDirs := l.launchGitPaths(worktree)
 	homeFiles, homeDirs := homeNoWrite(l.Home)
 	c.gitDir, c.mainRefs = gitDir, len(refs) > 0
 	c.NoWrite, c.NoWriteDirs = slices.Concat(refs, gitFiles, homeFiles), slices.Concat(gitDirs, homeDirs)
-	c.DenyWrite = others
+	c.DenyWrite = append(append([]string{}, others...), walled...)
 	return c, nil
 }
 

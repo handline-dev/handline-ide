@@ -37,6 +37,24 @@ func PersonKeys(q db.Q) ([]string, error) {
 	return textColumn(q, "SELECT 'p' || id FROM people ORDER BY id")
 }
 
+// AgentKeysNotOf is the key of every agent whose owner is not person.
+func AgentKeysNotOf(q db.Q, person string) ([]string, error) {
+	rows, err := q.Query("SELECT id FROM agents WHERE owner != ? ORDER BY id", person)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		out = append(out, actor.Key(actor.Agent, id))
+	}
+	return out, rows.Err()
+}
+
 // MachinePerson is the person machine (a node id) is: its node's, else the install's owner; "" before the first start made one.
 func MachinePerson(q db.Q, machine string) (string, error) {
 	var id sql.NullInt64

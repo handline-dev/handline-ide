@@ -98,6 +98,13 @@ func StatusFile(home, acct string) string {
 }
 func AgentsDir(home string) string { return filepath.Join(home, "agents") }
 
+// PeopleDir is the folder each person's own folders on this machine are under, people/<person key>: where a person's private store
+// lives, so a shared machine keeps one person's apart from the next's.
+func PeopleDir(home string) string { return filepath.Join(home, "people") }
+
+// PersonDir is person's own folder on this machine.
+func PersonDir(home, person string) string { return filepath.Join(PeopleDir(home), person) }
+
 // RemoveCacheDir removes an agent's build caches. Go keeps its module cache read-only, so folders are made writable first.
 func RemoveCacheDir(home, name string) error {
 	d := CacheDir(home, name)
