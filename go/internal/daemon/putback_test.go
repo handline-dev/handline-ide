@@ -60,7 +60,7 @@ func TestTheMasterPutsASetAsideBoardBackByItself(t *testing.T) {
 			rows, err = asideboard.DonesSince(aside, since, after, int(limit))
 		} else {
 			before, _ := rpc.AsInt(p["before"])
-			rows, err = asideboard.Read(aside, table, before, int(limit))
+			rows, err = asideboard.Read(aside, nil, table, before, int(limit))
 		}
 		return map[string]any{"board": filepath.Base(file), "rows": rows}, err
 	}

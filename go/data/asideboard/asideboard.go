@@ -75,9 +75,17 @@ func Open(file string) (*sql.DB, error) {
 const brief sqltext.SQL = "COALESCE((SELECT r.body FROM task_requests l JOIN @requests r ON r.id = l.request_id " +
 	"WHERE l.task_id = t.id AND r.kind = 'task' ORDER BY r.id LIMIT 1), '')"
 
+// Stores are the files of the person stores that sit beside a board in dir (people/<person>/store.sqlite): a say between a person and
+// an agent is kept there, no part of the board's file, so a set-aside board's messages are read from them too.
+func Stores(dir string) []string {
+	files, _ := filepath.Glob(filepath.Join(dir, "people", "*", "store.sqlite"))
+	return files
+}
+
 // Read is up to limit rows of table below id before (0: from the newest), newest first. A request carries its body only when it is a
 // person's message: the rest are read only to find the split.
-func Read(db *sql.DB, table string, before int64, limit int) ([]Row, error) {
+// The requests of the person stores (Stores) are read with the board's own, by id.
+func Read(db *sql.DB, stores []string, table string, before int64, limit int) ([]Row, error) {
 	if before <= 0 {
 		before = 1 << 62
 	}
@@ -90,8 +98,7 @@ func Read(db *sql.DB, table string, before int64, limit int) ([]Row, error) {
 		q = "SELECT c.id, c.created_at, c.author, '', c.task_id, COALESCE((SELECT title FROM tasks WHERE id = c.task_id), ''), '', c.body, " +
 			"0, '' FROM task_comments c WHERE c.id < ? ORDER BY c.id DESC LIMIT ?"
 	case Requests:
-		q = "SELECT id, ts, requester, target, 0, '', COALESCE(kind, ''), CASE WHEN kind = 'say' AND requester LIKE 'p%' THEN body ELSE '' END, " +
-			"0, '' FROM @requests WHERE id < ? ORDER BY id DESC LIMIT ?"
+		return readRequests(db, stores, before, limit)
 	default:
 		return nil, fmt.Errorf("no such table: %q", table)
 	}
@@ -100,6 +107,54 @@ func Read(db *sql.DB, table string, before int64, limit int) ([]Row, error) {
 		return nil, err
 	}
 	return rows(db, sqltext.ReplaceAll(q, "@requests", requests), before, limit)
+}
+
+// requestSelect is what a request row of any table gives Row: a body only when it is a person's message.
+const requestSelect sqltext.SQL = "SELECT id, ts, requester, target, 0, '', COALESCE(kind, ''), " +
+	"CASE WHEN kind = 'say' AND requester LIKE 'p%' THEN body ELSE '' END, 0, '' FROM "
+
+// personSchema is the name the i-th person store is attached under while the requests are read.
+func personSchema(i int) sqltext.SQL { return sqltext.Ident("person" + strconv.Itoa(i)) }
+
+// readRequests pages the board's requests and those of each person store beside it as one table, newest id first. A store with no
+// requests table (one made before they were kept there) adds none.
+func readRequests(db *sql.DB, stores []string, before int64, limit int) ([]Row, error) {
+	ctx := context.Background()
+	conn, err := db.Conn(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer conn.Close()
+	attached := 0
+	defer func() { // the connection goes back to the pool: nothing stays attached to it
+		for i := range attached {
+			_, _ = conn.ExecContext(ctx, string("DETACH DATABASE "+personSchema(i)))
+		}
+	}()
+	board, err := requestsTable(db)
+	if err != nil {
+		return nil, err
+	}
+	parts := []sqltext.SQL{requestSelect + "main." + board + " WHERE id < ?"}
+	for i, file := range stores {
+		schema := personSchema(i)
+		if _, err := conn.ExecContext(ctx, string("ATTACH DATABASE ? AS "+schema), sqltext.FileDSN(file, "mode=ro&_pragma=busy_timeout(10000)")); err != nil {
+			return nil, err
+		}
+		attached++
+		var n int
+		if err := conn.QueryRowContext(ctx, string("SELECT COUNT(*) FROM "+schema+".sqlite_master WHERE type = 'table' AND name = 'requests'")).Scan(&n); err != nil {
+			return nil, err
+		}
+		if n > 0 {
+			parts = append(parts, requestSelect+schema+".requests WHERE id < ?")
+		}
+	}
+	args := make([]any, 0, len(parts)+1)
+	for range parts {
+		args = append(args, before)
+	}
+	return rows(conn, "SELECT * FROM ("+sqltext.Join(parts, " UNION ALL ")+") ORDER BY id DESC LIMIT ?", append(args, limit)...)
 }
 
 // requestsTable is the name a set-aside board's requests have: the board's own table is board_requests since the requests of a person
@@ -128,7 +183,11 @@ const (
 	MaxBytes = 512 << 10
 )
 
-func rows(db *sql.DB, q sqltext.SQL, args ...any) ([]Row, error) {
+type queryer interface {
+	QueryContext(context.Context, string, ...any) (*sql.Rows, error)
+}
+
+func rows(db queryer, q sqltext.SQL, args ...any) ([]Row, error) {
 	rs, err := db.QueryContext(context.Background(), string(q), args...)
 	if err != nil {
 		return nil, err

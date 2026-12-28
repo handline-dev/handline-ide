@@ -21,7 +21,7 @@ import (
 
 // forked is two boards that are one board up to a point: the old master's, which went on writing after it (aside), and the current
 // one, a copy of it at that point, which wrote its own rows after it from the same next ids (cur).
-func forked(t *testing.T, before, after func(q *sql.DB)) (aside, cur *sql.DB) {
+func forked(t *testing.T, before, after func(q *sql.DB)) (aside, cur *sql.DB, stores []string) {
 	t.Helper()
 	dir := t.TempDir()
 	a, err := storetest.OpenAt(t, filepath.Join(dir, "aside.sqlite"))
@@ -39,7 +39,10 @@ func forked(t *testing.T, before, after func(q *sql.DB)) (aside, cur *sql.DB) {
 	}
 	t.Cleanup(func() { c.Close() })
 	after(a)
-	return a, c
+	// The old master kept a person's says in their store (the owner's, which storetest attached), beside its board.
+	var file string
+	scan(t, a.QueryRow("SELECT file FROM pragma_database_list WHERE name = ?", store.PersonSchema("p1")), &file)
+	return a, c, []string{file}
 }
 
 func must[T any](t *testing.T) func(T, error) T {
@@ -57,13 +60,16 @@ func must[T any](t *testing.T) func(T, error) T {
 // message of its own after the split, from the same ids.
 type fork struct {
 	aside, cur                                    *sql.DB
+	stores                                        []string
 	shared, later, sharedNote, onLater, say, mine int64
 }
+
+func (f fork) local() Local { return Local{DB: f.aside, Stores: f.stores} }
 
 func newFork(t *testing.T) fork {
 	id := must[int64](t)
 	var f fork
-	f.aside, f.cur = forked(t, func(a *sql.DB) {
+	f.aside, f.cur, f.stores = forked(t, func(a *sql.DB) {
 		f.shared = id(db.NewTask(a, "shared work", "a2", "a1", 0, 2, "report", 0, ""))
 		id(db.AddComment(a, f.shared, "a2", "before the split"))
 		id(boardSay(t, a, "p1", "a2", "said before"))
@@ -75,8 +81,8 @@ func newFork(t *testing.T) fork {
 			t.Fatal(err)
 		}
 		f.onLater = id(db.AddComment(a, f.later, "a3", "on the new task"))
-		f.say = id(boardSay(t, a, "p1", "a2", "said after"))
-		id(boardSay(t, a, "a2", "p1", "an agent's answer"))
+		f.say = id(db.AddRequest(a, db.NewRequest{Requester: "p1", Target: "a2", Body: "said after", Kind: "say", State: db.Landed}))
+		id(db.AddRequest(a, db.NewRequest{Requester: "a2", Target: "p1", Body: "an agent's answer", Kind: "say", State: db.Landed}))
 		if _, err := db.MarkTaskDone(a, f.shared, "abc123"); err != nil {
 			t.Fatal(err)
 		}
@@ -115,7 +121,7 @@ func scan(t *testing.T, r *sql.Row, dest ...any) {
 // with the same ids, are not taken for shared ones.
 func TestASetAsideBoardListsWhatItWroteAfterTheSplit(t *testing.T) {
 	f := newFork(t)
-	l, err := List(f.cur, Local{DB: f.aside}, board)
+	l, err := List(f.cur, f.local(), board)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -148,7 +154,7 @@ func TestASetAsideBoardListsWhatItWroteAfterTheSplit(t *testing.T) {
 // back as, a done as a comment on its task, a person's message delivered; a second run puts nothing back twice.
 func TestASetAsideBoardGoesBackWhole(t *testing.T) {
 	f := newFork(t)
-	src := Local{DB: f.aside}
+	src := f.local()
 	put, refused, err := putBack(f.cur, src)
 	if err != nil {
 		t.Fatal(err)
@@ -203,7 +209,7 @@ func TestASetAsideBoardGoesBackWhole(t *testing.T) {
 func TestAMessagePutBackIsToldToAnOpenChat(t *testing.T) {
 	f := newFork(t)
 	written := int64(db.Now()) - 7200
-	if _, err := f.aside.Exec("UPDATE board_requests SET ts = ?, state_at = ? WHERE id = ?", written, written, f.say); err != nil {
+	if _, err := f.aside.Exec(string("UPDATE "+store.Schema(store.PersonSchema("p1"))+".requests SET ts = ?, state_at = ? WHERE id = ?"), written, written, f.say); err != nil {
 		t.Fatal(err)
 	}
 	log := &stream.Log{DB: f.cur}
@@ -221,7 +227,7 @@ func TestAMessagePutBackIsToldToAnOpenChat(t *testing.T) {
 	must[int64](t)(db.AddRequest(f.cur, db.NewRequest{Requester: "p1", Target: "a2", Body: "said here just now", Kind: "say"}))
 	look()
 	before := must[[]*stream.Event](t)(log.Since(0, []string{"chat", "inbox"}, "", 100))
-	if _, _, err := putBack(f.cur, Local{DB: f.aside}); err != nil {
+	if _, _, err := putBack(f.cur, f.local()); err != nil {
 		t.Fatal(err)
 	}
 	look()
@@ -263,7 +269,7 @@ func TestAMessagePutBackIsToldToAnOpenChat(t *testing.T) {
 // A comment whose task is not on this board (here its task was refused before) is refused once, and kept so: the next run asks nothing.
 func TestACommentWithNoTaskIsRefusedOnce(t *testing.T) {
 	f := newFork(t)
-	src := Local{DB: f.aside}
+	src := f.local()
 	if _, err := asideboard.KeepPutBack(f.cur, board, Key{Kind: KindTask, ID: f.later}, 0); err != nil {
 		t.Fatal(err)
 	}
@@ -315,10 +321,13 @@ func putBack(cur *sql.DB, src Source) (put, refused []Result, err error) {
 }
 
 // Local is a Source on a board file this process opened.
-type Local struct{ DB *sql.DB }
+type Local struct {
+	DB     *sql.DB
+	Stores []string // the person stores beside it
+}
 
 func (l Local) Rows(table string, before int64, limit int) ([]Row, error) {
-	return asideboard.Read(l.DB, table, before, limit)
+	return asideboard.Read(l.DB, l.Stores, table, before, limit)
 }
 func (l Local) Dones(since, after int64, limit int) ([]Row, error) {
 	return asideboard.DonesSince(l.DB, since, after, limit)

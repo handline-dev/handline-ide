@@ -33,7 +33,7 @@ func (r *Runner) setAside(p map[string]any) (any, error) {
 	if table == asideboard.Dones {
 		rows, err = asideboard.DonesSince(db, since, after, n)
 	} else {
-		rows, err = asideboard.Read(db, table, before, n)
+		rows, err = asideboard.Read(db, asideboard.Stores(filepath.Dir(r.cfg.DBFile)), table, before, n)
 	}
 	if err != nil {
 		return nil, err
