@@ -50,6 +50,9 @@ type Registry struct {
 	// Turns, when set, holds the turn of each agent whose session is on a runner, as that runner's tracker tells it (node.turn); the
 	// turns of a runner's agents are forgotten when its link ends.
 	Turns *turns.Tracker
+	// StopLocal, when set, ends agent's session on the master's own machine (agent as agent_state keeps it): false and why when it
+	// does not stop. Unset, a session here cannot be taken back (StopUnshared).
+	StopLocal func(agent string) (bool, string)
 	// Idle is told when a runner reports an idle turn.
 	Idle func(agent string)
 	// Transcript, when set, stores the chat transcript rows a runner read from one of its sessions' transcripts (node.transcript).

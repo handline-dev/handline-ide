@@ -177,7 +177,7 @@ export type Node = {
     /** Their wall minutes, to a tenth. */
     minutes: number;
   } | null;
-  /** Sessions running on this machine whose person it no longer shares with (its Share, read as the launch check reads it). Narrowing the Share stops none of them; node.sessions.stop takes them back. Always empty for the master's own machine. */
+  /** Sessions running on this machine whose person it no longer shares with (its Share, read as the launch check reads it). Narrowing the Share stops none of them; node.sessions.stop takes them back. On the master's own machine too: its sessions are stopped as a runner's are. */
   unshared_sessions?: {
     /** The key of the agent whose session it is. */
     agent: AgentRef;
@@ -459,6 +459,25 @@ export interface DevicesMethods {
     /** The agents whose session was taken back now; one already ended is not listed. */
     taken: AgentRef[];
   } };
+  "node.unshared_preview": { params: {
+  node: NodeRef;
+  /** The Share to read the sessions under: the values of the share setting. */
+  share: "off" | "team" | "people";
+  /** The people it names under people, as the share_with setting; ignored for the other values. */
+  share_with?: PersonRef[];
+}; result: {
+    /** Oldest first; empty when none would be left. */
+    sessions: {
+      /** The key of the agent whose session it is. */
+      agent: AgentRef;
+      /** The key of the person it runs for (its owner). */
+      person: PersonRef;
+      /** The task it works on, null for none. */
+      task: number | null;
+      /** When its session opened. */
+      since: Timestamp;
+    }[];
+  } };
   "node.forward": { params: {
   /** The agent whose session made the call, as the runner proved it. */
   agent: string;
@@ -698,6 +717,7 @@ export const DEVICES_METHODS: { [K in keyof DevicesMethods]: { role: Role; calle
   "device.notices": { role: "member", callers: null, write: true, since: 1 },
   "node.status": { role: "agent", callers: null, write: false, since: 1 },
   "node.sessions.stop": { role: "member", callers: null, write: true, since: 1 },
+  "node.unshared_preview": { role: "member", callers: null, write: false, since: 1 },
   "node.forward": { role: "member", callers: null, write: false, since: 1 },
   "node.turn": { role: "member", callers: null, write: false, since: 1 },
   "node.macos_ask": { role: "member", callers: null, write: false, since: 1 },
@@ -718,13 +738,14 @@ export const DEVICES_METHODS: { [K in keyof DevicesMethods]: { role: Role; calle
 };
 
 /** x-app-cache of each read (x-app in core.json). */
-export const DEVICES_APP_CACHE: { [K in "device.ask_wait" | "device.asks" | "devices.list" | "signin.status" | "app.state" | "node.status" | "node.forward" | "node.turn" | "node.macos_ask" | "node.transcript" | "node.heartbeat" | "node.tokens" | "node.copy.pull" | "node.copy.stores" | "node.work.mirror" | "node.build.read" | "node.promote" | "node.handover" | "node.launch" | "node.agent_files" | "traffic.get" | "data.status"]: { resource: string; id?: string; feed: Topic | null } | false } = {
+export const DEVICES_APP_CACHE: { [K in "device.ask_wait" | "device.asks" | "devices.list" | "signin.status" | "app.state" | "node.status" | "node.unshared_preview" | "node.forward" | "node.turn" | "node.macos_ask" | "node.transcript" | "node.heartbeat" | "node.tokens" | "node.copy.pull" | "node.copy.stores" | "node.work.mirror" | "node.build.read" | "node.promote" | "node.handover" | "node.launch" | "node.agent_files" | "traffic.get" | "data.status"]: { resource: string; id?: string; feed: Topic | null } | false } = {
   "device.ask_wait": false,
   "device.asks": {"resource": "device_asks", "feed": "device_asks"},
   "devices.list": {"resource": "devices", "feed": "devices"},
   "signin.status": {"resource": "signin", "feed": null},
   "app.state": false,
   "node.status": {"resource": "nodes", "feed": "nodes"},
+  "node.unshared_preview": false,
   "node.forward": false,
   "node.turn": false,
   "node.macos_ask": false,

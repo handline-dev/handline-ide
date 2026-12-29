@@ -131,6 +131,11 @@ function tellHeld(d: ModuleHost): void {
     d.emit('agents', 'agent.changed', { agent: s.fx.name, data: view(s, d.tasks) as unknown as Record<string, unknown> });
 }
 
+/** node.unshared_preview: what a Share not yet written would leave, read before the setting is. */
+function unsharedPreview({ d, c, method, p }: Call): { value: unknown } | null {
+  return method === 'node.unshared_preview' ? { value: unsharedOf(d).preview(c, p) } : null;
+}
+
 /** node.sessions.stop: sessions a machine no longer shares with their person are taken back, by that person or the owner. */
 function stopSessions({ d, c, method, p }: Call): { value: unknown } | null {
   if (method !== 'node.sessions.stop') return null;
@@ -259,6 +264,7 @@ const AREAS: Area[] = [
   nodeSetting,
   shareSetting,
   stopSessions,
+  unsharedPreview,
   rowSetting,
   fieldOrConfig,
   moveModel,

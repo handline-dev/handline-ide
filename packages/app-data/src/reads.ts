@@ -26,6 +26,8 @@ export const NOT_QUERIES = [
   'node.copy.pull',
   'node.work.mirror',
   'node.copy.stores',
+  // A preview the narrowing dialog asks once for what it would leave running, with the answer it shows, not a cached read.
+  'node.unshared_preview',
   'node.build.read',
   'node.launch',
   'node.agent_files',

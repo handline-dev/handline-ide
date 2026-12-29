@@ -41,6 +41,8 @@ type Env struct {
 	MidTurn func(agent string) bool
 	// ActNow has work the pause let through go on at once, not at the next tick; nil leaves it to the tick.
 	ActNow func(agents ...string)
+	// StopSession ends agent's session on this machine now, mid-turn too: false and why when it does not stop; nil stops none.
+	StopSession func(agent string) (bool, string)
 	// FounderTyped says the founder's own messages to agent are typed into its terminal as its person's prompt, and the agent's plain text
 	// after one is its reply (founderchat.go); nil is never.
 	FounderTyped func(agent string) bool

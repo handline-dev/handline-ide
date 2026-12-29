@@ -6,7 +6,7 @@ import { badRequest, Failure, refused } from '#src/errors.ts';
 type Item = Methods['settings.list']['result']['settings'][number];
 
 export const SHARE_CHOICES = ['off', 'team', 'people'] as const;
-type Share = (typeof SHARE_CHOICES)[number];
+export type Share = (typeof SHARE_CHOICES)[number];
 type Kept<T> = { value: T; by: string; at: number };
 
 export class FakeShare {
@@ -28,6 +28,11 @@ export class FakeShare {
     if (person === this.personOf(node)) return true;
     const mode = this.shares.get(node)?.value ?? this.defaultOf();
     return mode === 'team' || (mode === 'people' && (this.withs.get(node)?.value ?? []).includes(person));
+  }
+
+  /** Whether node's Share would let person's work run there were it mode (and, for people, with the people named): `allows` for a Share not yet written. */
+  allowsUnder(node: string, person: string, under: { mode: Share; with: string[] }): boolean {
+    return person === this.personOf(node) || under.mode === 'team' || (under.mode === 'people' && under.with.includes(person));
   }
 
   /** settings.list's share or share_with row at node: its own value, else its person's default, and who set it. */

@@ -957,6 +957,14 @@ func (r *Registry) StopUnshared(node string, agents []string) ([]Reclaimed, erro
 		if row == nil {
 			continue
 		}
+		if node == r.Self {
+			got, err := r.stopHere(node, row)
+			out = append(out, got...)
+			if err != nil {
+				return out, err
+			}
+			continue
+		}
 		release, err := r.Fence(row.session)
 		if err != nil {
 			return out, err
@@ -969,6 +977,26 @@ func (r *Registry) StopUnshared(node string, agents []string) ([]Reclaimed, erro
 		}
 	}
 	return out, nil
+}
+
+// stopHere ends a session running on the master's own machine for a person its Share no longer allows, and tells its task that a person
+// moves the work: what StopUnshared does for a runner's session, by closing the session here (StopLocal) since none is in node_sessions.
+func (r *Registry) stopHere(node string, row *Unshared) ([]Reclaimed, error) {
+	if r.StopLocal == nil {
+		return nil, errors.New("sessions on the main computer's own machine cannot be stopped here")
+	}
+	if ok, why := r.StopLocal(row.session); !ok {
+		return nil, fmt.Errorf("%s: %s", addr.Ref(row.Agent), why)
+	}
+	rec := Reclaimed{Agent: row.Agent, Node: node, Task: row.Task,
+		Comment: unsharedComment(r.nodeName(node), "it is no longer shared with the person it runs for", "", "")}
+	if rec.Task != 0 {
+		if _, err := db.AddComment(r.DB, rec.Task, "daemon", rec.Comment); err != nil {
+			return nil, err
+		}
+	}
+	r.log("nodes: %s: %s stopped (no longer shared with the person it runs for)", node, row.Agent)
+	return []Reclaimed{rec}, nil
 }
 
 // unsharedComment is the comment of a task whose session was taken back from a machine that stopped sharing: no machine starts it again

@@ -28,6 +28,7 @@ A method marked write takes a required `request_id`. Framing, roles, errors and 
 | `device.notices` | member | yes | `level?`, `kinds?`, `every?`, `quiet_days?`, `quiet_hours?`, `tz?`, `replies?`, `request_id` | `{accepted, held}` | `bad_request`, `refused`, `not_found` | device, update | authored: save |
 | `node.status` | agent |  | none | `{master, nodes, cluster, newest}` |  |  | `nodes`, fed by nodes |
 | `node.sessions.stop` | member | yes | `node`, `agents`, `request_id` | `{taken}` | `refused` | person | decided: take back |
+| `node.unshared_preview` | member |  | `node`, `share`, `share_with?` | `{sessions}` |  | person | not cached |
 | `node.forward` | member |  | `agent`, `method`, `params?`, `client?`, `cwd?` | `object` | `refused` | node, not_on_node, method | not cached |
 | `node.turn` | member |  | `agent`, `view` | `object` | `refused`, `bad_request` | node, not_on_node | not cached |
 | `node.macos_ask` | member |  | `row` | `object` | `refused`, `bad_request` | node, not_on_node | not cached |
@@ -136,7 +137,11 @@ The machines of this master, its own first: each one's switch, link, version, lo
 
 ### `node.sessions.stop`
 
-Take back sessions a machine no longer shares with their person. Only the person whose machine it is, or the owner, calls it. Each agent in agents whose session on node runs for a person the machine's Share no longer allows is taken back: its terminal is let go, writes it forwarded from the machine are refused from then on, and its task is given a comment saying its work continues when a person moves it; the task then waits with the not-shared hold and Move, and nothing moves it by itself. An agent with no session on node counts as taken. An agent whose session runs for a person the machine still shares with is refused (still_shared). Narrowing the Share stops nothing: the app calls this when it chooses to.
+Take back sessions a machine no longer shares with their person. Only the person whose machine it is, or the owner, calls it, for the master's own machine too. A session there is closed where it runs, and its task is given the same comment. Each agent in agents whose session on node runs for a person the machine's Share no longer allows is taken back: its terminal is let go, writes it forwarded from the machine are refused from then on, and its task is given a comment saying its work continues when a person moves it; the task then waits with the not-shared hold and Move, and nothing moves it by itself. An agent with no session on node counts as taken. An agent whose session runs for a person the machine still shares with is refused (still_shared). Narrowing the Share stops nothing: the app calls this when it chooses to.
+
+### `node.unshared_preview`
+
+The sessions on a machine that a Share not yet written would leave running for people it no longer allows. What Narrowing the Share of node to share and share_with would leave running: the sessions on it, the master's own machine too, whose person that Share does not allow, read by the rule node.status unshared_sessions uses. It changes nothing: the app shows it before writing the setting, and calls node.sessions.stop with the agents when the person chooses to stop them. Only the person whose machine it is, or the owner, calls it.
 
 ### `node.forward`
 

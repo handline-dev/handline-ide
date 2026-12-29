@@ -257,6 +257,12 @@ func (d *Daemon) wireNodeReports() {
 		d.seatsFollow(account)
 		d.recheckWaitingWork()
 	}
+	d.nodes.StopLocal = func(agent string) (bool, string) {
+		if stop := d.env().StopSession; stop != nil {
+			return stop(agent)
+		}
+		return false, "the lifecycle is not running"
+	}
 	d.nodes.Idle = func(agent string) {
 		if act := d.env().ActNow; act != nil {
 			act(agent)

@@ -1,12 +1,15 @@
 package nodes
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
+	"slices"
 
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/kit/actor"
+	"github.com/handline/handline/go/kit/paths"
 )
 
 // Unshared is a session running on a machine whose Share no longer allows the person it runs for (the owner of its agent): the same
@@ -20,17 +23,23 @@ type Unshared struct {
 	session string // the agent as node_sessions keeps it, which Fence is keyed by
 }
 
-// UnsharedOn is the sessions the master opened on node that node's Share no longer allows, oldest first. The master's own machine and
-// a Registry with no ShareOf have none.
+// UnsharedOn is the sessions on node that node's Share no longer allows, oldest first: the ones the master opened there, and on the
+// master's own machine the ones running here. A Registry with no ShareOf has none.
 func (r *Registry) UnsharedOn(node string) ([]Unshared, error) {
-	if node == r.Self || r.ShareOf == nil {
+	if r.ShareOf == nil {
 		return nil, nil
 	}
 	share, err := r.ShareOf(node)
 	if err != nil {
 		return nil, err
 	}
-	opened, err := team.SessionsOpenedOn(r.DB, node)
+	return r.UnsharedUnder(node, share)
+}
+
+// UnsharedUnder is the sessions on node that share would not allow: UnsharedOn for a Share not yet written, so the one rule
+// (Share.Allows) decides both what is left and what a change would leave.
+func (r *Registry) UnsharedUnder(node string, share Share) ([]Unshared, error) {
+	opened, err := r.sessionsOpenedOn(node)
 	if err != nil {
 		return nil, err
 	}
@@ -38,7 +47,13 @@ func (r *Registry) UnsharedOn(node string) ([]Unshared, error) {
 	for _, o := range opened {
 		u := Unshared{session: o.Agent, Since: o.Since}
 		u.Agent = u.session
-		if r.local != nil {
+		if node == r.Self {
+			if key, err := paths.AgentKeyIn(r.DB, u.session); err != nil {
+				return nil, err
+			} else if key != "" {
+				u.Agent = key
+			}
+		} else if r.local != nil {
 			u.Agent = r.local().AgentCaller(u.session).Key
 		}
 		if u.Person, err = r.PersonOfAgent(u.Agent); err != nil {
@@ -52,6 +67,31 @@ func (r *Registry) UnsharedOn(node string) ([]Unshared, error) {
 		}
 		out = append(out, u)
 	}
+	return out, nil
+}
+
+// sessionsOpenedOn is the sessions open on node: the master opened them there, or on its own machine they run here.
+func (r *Registry) sessionsOpenedOn(node string) ([]team.OpenedSession, error) {
+	if node != r.Self {
+		return team.SessionsOpenedOn(r.DB, node)
+	}
+	here, err := db.OpenSessionsHere(r.DB)
+	if err != nil {
+		return nil, err
+	}
+	terminals, err := db.OpenAgentTerminals(r.DB)
+	if err != nil {
+		return nil, err
+	}
+	since := map[string]int64{}
+	for _, t := range terminals {
+		since[t.Agent] = t.OpenedAt
+	}
+	out := make([]team.OpenedSession, 0, len(here))
+	for _, s := range here {
+		out = append(out, team.OpenedSession{Agent: s.Agent, Since: since[s.Agent]})
+	}
+	slices.SortStableFunc(out, func(a, b team.OpenedSession) int { return cmp.Compare(a.Since, b.Since) })
 	return out, nil
 }
 
@@ -77,6 +117,20 @@ func (r *Registry) PersonOfAgent(agent string) (string, error) {
 
 // sessionKeyOn is whether agent (its key) has a session on node.
 func (r *Registry) sessionKeyOn(node, agent string) (bool, error) {
+	if node == r.Self {
+		here, err := db.OpenSessionsHere(r.DB)
+		if err != nil {
+			return false, err
+		}
+		for _, s := range here {
+			if key, err := paths.AgentKeyIn(r.DB, s.Agent); err != nil {
+				return false, err
+			} else if s.Agent == agent || key == agent {
+				return true, nil
+			}
+		}
+		return false, nil
+	}
 	on, err := r.agentsOn(node)
 	if err != nil {
 		return false, err

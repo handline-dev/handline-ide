@@ -772,6 +772,7 @@ func (d *Daemon) newServer(transport string) *rpc.Server {
 	}
 	s.Register("node.handover", rpc.Method{Waits: true, Handler: d.handover}) // a runner's link, or another master's ask: refused elsewhere
 	s.Register("node.sessions.stop", rpc.Method{Handler: d.stopSessions})
+	s.Register("node.unshared_preview", rpc.Method{Handler: d.unsharedPreview, Read: true})
 	chatsEnv := d.chatsEnv()
 	for _, name := range chats.Methods {
 		s.Register(name, rpc.Method{Handler: chatsEnv.Handler(name), Read: true})

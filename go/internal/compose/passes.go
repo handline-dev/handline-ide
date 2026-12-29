@@ -47,6 +47,14 @@ func (p *Parts) passes(cfg Config, tk *tick.Tick) []tick.NamedSweep {
 	}
 	rpcHeld := heldPorts(tk, p.db, healPorts{lc: lc, home: cfg.Home})
 	p.held.Store(&rpcHeld)
+	stopHere := func(a string) (bool, string) {
+		ok, why, err := lc.Manager.CloseAgent(a, lc.Manager.Status.ReadForAgent(a, lc.Manager.Agents.CurrentAccount(lc.Env.DB, a)),
+			lifecycle.CloseOpts{Force: true})
+		if err != nil {
+			return false, err.Error()
+		}
+		return ok, why
+	}
 	hired := &temps.Env{DB: lc.Env.DB, Home: cfg.Home, Room: func(a string) string {
 		if why := lc.Gate.Held(""); len(why) > 0 {
 			return why.Text()
@@ -59,14 +67,8 @@ func (p *Parts) passes(cfg Config, tk *tick.Tick) []tick.NamedSweep {
 			acct, _ := team.CurrentAccount(lc.Env.DB, a)
 			return tk.Lifecycle.CloseAgent(lc.Env.DB, a, tk.Usage.ReadForAgent(a, acct))
 		},
-		Stop: func(a string) (bool, string) {
-			ok, why, err := lc.Manager.CloseAgent(a, lc.Manager.Status.ReadForAgent(a, lc.Manager.Agents.CurrentAccount(lc.Env.DB, a)),
-				lifecycle.CloseOpts{Force: true})
-			if err != nil {
-				return false, err.Error()
-			}
-			return ok, why
-		}}
+		Stop: stopHere}
+	lc.Env.StopSession = stopHere
 	hired.HandOff = func(tid int64, agent, note string) error {
 		return taskwrites.HandOffAsDaemon(lc.Env.DB, cfg.Home, lc.Env, tid, agent, note)
 	}

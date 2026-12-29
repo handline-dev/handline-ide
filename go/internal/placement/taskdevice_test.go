@@ -286,3 +286,17 @@ func TestATaskKeptOnAMachineSetToOffFallsBackToItsWorkspacesMachine(t *testing.T
 		t.Fatalf("the task keeps the machine it moved to: %q %v", device, err)
 	}
 }
+
+// The main computer's own machine holds a session for a person its Share does not allow, as a runner does.
+func TestTheMainComputerHoldsASessionForAPersonItDoesNotShareWith(t *testing.T) {
+	p, _ := sharing(t)
+	storetest.Exec(t, p.DB, "INSERT INTO people(id, role, display_name, created_at) VALUES(1, 'owner', 'Ann', 1)")
+	p.Reg.ShareOf = func(string) (nodes.Share, error) { return nodes.Share{Mode: config.SharePeople, Person: "p2"}, nil }
+	if why := p.unshared(p.Reg.Self, need{agent: "a1"}); why.Kind != hold.DeviceUnfit || why.Device != p.Reg.Self {
+		t.Fatalf("not shared: %+v", why)
+	}
+	p.Reg.ShareOf = func(string) (nodes.Share, error) { return nodes.Share{Mode: config.ShareTeam, Person: "p2"}, nil }
+	if why := p.unshared(p.Reg.Self, need{agent: "a1"}); !why.None() {
+		t.Fatalf("shared with the team: %+v", why)
+	}
+}

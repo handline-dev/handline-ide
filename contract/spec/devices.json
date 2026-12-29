@@ -757,7 +757,7 @@
        ],
        "additionalProperties": false
       },
-      "description": "Sessions running on this machine whose person it no longer shares with (its Share, read as the launch check reads it). Narrowing the Share stops none of them; node.sessions.stop takes them back. Always empty for the master's own machine."
+      "description": "Sessions running on this machine whose person it no longer shares with (its Share, read as the launch check reads it). Narrowing the Share stops none of them; node.sessions.stop takes them back. On the master's own machine too: its sessions are stopped as a runner's are."
      }
     },
     "required": [
@@ -1256,10 +1256,10 @@
        }
       },
       "last_pairing": {
-        "$ref": "#/components/schemas/LastAction",
-        "description": "The last pairing (kind pair) that is not dismissed: a code device.pair made, running while it waits for a device, done when one joined, failed with why when the device or the main computer refused it or the code ran out. device.pairing_changed says it changed."
-       },
-       "push_platforms": {
+       "$ref": "#/components/schemas/LastAction",
+       "description": "The last pairing (kind pair) that is not dismissed: a code device.pair made, running while it waits for a device, done when one joined, failed with why when the device or the main computer refused it or the code ran out. device.pairing_changed says it changed."
+      },
+      "push_platforms": {
        "type": "array",
        "items": {
         "type": "string",
@@ -2559,7 +2559,107 @@
    "x-gates": [
     "person"
    ],
-   "description": "Only the person whose machine it is, or the owner, calls it. Each agent in agents whose session on node runs for a person the machine's Share no longer allows is taken back: its terminal is let go, writes it forwarded from the machine are refused from then on, and its task is given a comment saying its work continues when a person moves it; the task then waits with the not-shared hold and Move, and nothing moves it by itself. An agent with no session on node counts as taken. An agent whose session runs for a person the machine still shares with is refused (still_shared). Narrowing the Share stops nothing: the app calls this when it chooses to."
+   "description": "Only the person whose machine it is, or the owner, calls it, for the master's own machine too. A session there is closed where it runs, and its task is given the same comment. Each agent in agents whose session on node runs for a person the machine's Share no longer allows is taken back: its terminal is let go, writes it forwarded from the machine are refused from then on, and its task is given a comment saying its work continues when a person moves it; the task then waits with the not-shared hold and Move, and nothing moves it by itself. An agent with no session on node counts as taken. An agent whose session runs for a person the machine still shares with is refused (still_shared). Narrowing the Share stops nothing: the app calls this when it chooses to."
+  },
+  {
+   "name": "node.unshared_preview",
+   "summary": "The sessions on a machine that a Share not yet written would leave running for people it no longer allows.",
+   "paramStructure": "by-name",
+   "params": [
+    {
+     "name": "node",
+     "required": true,
+     "schema": {
+      "type": "string",
+      "x-ref": "node"
+     }
+    },
+    {
+     "name": "share",
+     "required": true,
+     "schema": {
+      "type": "string",
+      "enum": [
+       "off",
+       "team",
+       "people"
+      ],
+      "description": "The Share to read the sessions under: the values of the share setting."
+     }
+    },
+    {
+     "name": "share_with",
+     "required": false,
+     "schema": {
+      "type": "array",
+      "items": {
+       "type": "string",
+       "x-ref": "person"
+      },
+      "description": "The people it names under people, as the share_with setting; ignored for the other values."
+     }
+    }
+   ],
+   "result": {
+    "name": "result",
+    "schema": {
+     "type": "object",
+     "properties": {
+      "sessions": {
+       "type": "array",
+       "items": {
+        "type": "object",
+        "properties": {
+         "agent": {
+          "type": "string",
+          "x-ref": "agent",
+          "description": "The key of the agent whose session it is."
+         },
+         "person": {
+          "type": "string",
+          "x-ref": "person",
+          "description": "The key of the person it runs for (its owner)."
+         },
+         "task": {
+          "oneOf": [
+           {
+            "type": "integer"
+           },
+           {
+            "type": "null"
+           }
+          ],
+          "description": "The task it works on, null for none."
+         },
+         "since": {
+          "$ref": "#/components/schemas/Timestamp",
+          "description": "When its session opened."
+         }
+        },
+        "required": [
+         "agent",
+         "person",
+         "task",
+         "since"
+        ],
+        "additionalProperties": false
+       },
+       "description": "Oldest first; empty when none would be left."
+      }
+     },
+     "required": [
+      "sessions"
+     ]
+    }
+   },
+   "x-role": "member",
+   "x-write": false,
+   "x-since": 1,
+   "x-gates": [
+    "person"
+   ],
+   "x-app-cache": false,
+   "description": "What Narrowing the Share of node to share and share_with would leave running: the sessions on it, the master's own machine too, whose person that Share does not allow, read by the rule node.status unshared_sessions uses. It changes nothing: the app shows it before writing the setting, and calls node.sessions.stop with the agents when the person chooses to stop them. Only the person whose machine it is, or the owner, calls it."
   },
   {
    "name": "node.forward",
@@ -2987,7 +3087,9 @@
       },
       "promotion_logins": {
        "type": "object",
-       "additionalProperties": {"type": "string"},
+       "additionalProperties": {
+        "type": "string"
+       },
        "description": "To an owner's machine, each board account folder and the matching config path relative to the runner's AI login home. Used to preserve those paths if the runner becomes the main computer."
       },
       "build": {
@@ -3436,10 +3538,16 @@
         "type": "object",
         "additionalProperties": {
          "type": "object",
-         "required": ["path"],
+         "required": [
+          "path"
+         ],
          "properties": {
-          "path": {"type": "string"},
-          "version": {"type": "string"}
+          "path": {
+           "type": "string"
+          },
+          "version": {
+           "type": "string"
+          }
          }
         }
        }
@@ -3453,7 +3561,9 @@
      "type": "object",
      "description": "argv, env and warnings as session.launch_prepare answers, their paths the runner's; binary_local is true when argv[0] is the executable the runner reported, so it remains unchanged when the runner translates account paths; files, the agent's memory, handoff note and MCP config, each {path under the home, data in base64, mode}, while they fit in one message, else sent ahead of this answer as runner.files calls like the shared items and attachments; shipped, the path of each of the agent's own files, whichever way it went; agent_dir, the agent's folder under the home; memory_dir, the memory folder under the home its session works with: the agent's own, or for a temp the agent's it was hired from.",
      "properties": {
-      "binary_local": {"type": "boolean"},
+      "binary_local": {
+       "type": "boolean"
+      },
       "argv": {
        "type": "array",
        "items": {

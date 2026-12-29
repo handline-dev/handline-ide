@@ -155,7 +155,7 @@ func (e *Env) nodeStatus(c *rpc.Conn, _ map[string]any) (any, error) {
 			row["blockers"] = e.NodeBlockers(id, team)
 		}
 		row["unshared_sessions"] = []any{}
-		if e.NodeUnshared != nil && id != self {
+		if e.NodeUnshared != nil {
 			row["unshared_sessions"] = e.NodeUnshared(id)
 		}
 		row["lent_week"] = nil

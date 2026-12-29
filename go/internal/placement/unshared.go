@@ -9,7 +9,7 @@ import (
 // unshared is why node's Share does not allow the person n's session runs for, none when it does: a session never opens on a machine
 // that does not share with its person, whether its task got there by a move, an old placement or a Share narrowed since.
 func (p *Placer) unshared(node string, n need) hold.Reason {
-	if node == p.Reg.Self || p.Reg.ShareOf == nil {
+	if p.Reg.ShareOf == nil {
 		return hold.Reason{}
 	}
 	share, err := p.Reg.ShareOf(node)
