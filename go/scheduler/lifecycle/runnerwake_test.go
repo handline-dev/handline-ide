@@ -100,15 +100,15 @@ func TestALaunchTheRunnerDidNotTakeWaitsForIt(t *testing.T) {
 	}
 }
 
-// A pane gone on a runner that can still start the agent is forgotten and the same attempt runs in a new terminal: its conversation kept.
-func TestAGonePaneOnAGoodRunnerIsReopenedAndTheResumeKept(t *testing.T) {
+// A pane gone on a runner that can still start the agent is forgotten and the same attempt runs in a new terminal.
+func TestAGonePaneOnAGoodRunnerIsReopened(t *testing.T) {
 	m, _, tm, sp := closedOnRunner(t)
 	tm.notTaken = "could not type into %3: no server running on /tmp/tmux-1/x"
 	if ok, said, err := m.WakeAgent("a", WakeOpts{}); err != nil || !ok {
 		t.Fatalf("%v %q %v", ok, said, err)
 	}
-	if len(sp.startedIn) != 1 || !strings.Contains(sp.cmds[0], "--resume sess-1") {
-		t.Fatalf("resumed in a new terminal: %v %v", sp.startedIn, sp.cmds)
+	if len(sp.startedIn) != 1 || strings.Contains(sp.cmds[0], "--resume") { // its cache is past, so it starts from the handoff
+		t.Fatalf("started in a new terminal: %v %v", sp.startedIn, sp.cmds)
 	}
 }
 

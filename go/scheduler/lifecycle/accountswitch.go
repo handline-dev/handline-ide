@@ -177,7 +177,7 @@ func (v *Mover) SwitchNow(agent, dest, by string) (ok bool, said string, err err
 	}()
 	m.noteSwitch(agent, wait.Cause, wait.From, dest, db.SwitchSwitching)
 	if alive {
-		if closed, why := v.closeFor(agent, "forced"); !closed {
+		if closed, why := v.closeFor(agent, "forced", closeToMove); !closed {
 			return false, fmt.Sprintf("%s stays on %s: %s", addr.Ref(agent), m.name(wait.From), why), nil
 		}
 	}

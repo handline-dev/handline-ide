@@ -102,9 +102,6 @@ func (m *Manager) WakePrompt(agent string, resumed bool, in WakePromptIn) (text 
 	switch {
 	case resumed && in.WallCut:
 		where := "The limit has reset"
-		if in.MovedTo != "" {
-			where = "This conversation now runs on " + in.MovedTo
-		}
 		return joinNonEmpty(in.RestartNote, where+"; your last turn stopped on its account's limit. Carry on where you stopped.", stopped, in.Waiting), nil
 	case resumed:
 		return joinNonEmpty(in.RestartNote, stopped, in.Waiting), nil
@@ -115,7 +112,7 @@ func (m *Manager) WakePrompt(agent string, resumed bool, in WakePromptIn) (text 
 			why = "Your account was at or near its usage limit"
 		}
 		line := fmt.Sprintf("%s, so this session was started on %s.", why, in.MovedTo)
-		parts = append(parts, line+" Your handoff is in your system prompt above; carry on from there.")
+		parts = append(parts, line+" Your handoff is in your system prompt above; start from there.")
 		if stopped != "" {
 			parts = append(parts, stopped)
 		}
@@ -552,8 +549,8 @@ func waitedOn(w *WakeWait) map[string]string {
 	return map[string]string{w.Account: DescribeWakeWait(w)}
 }
 
-// moveElsewhere moves a closed agent off the account its session is tied to, and the wake that follows starts on `to`: resuming the
-// session it returns (carried), else fresh from the handoff the close took. why is what the log says the agent was stuck on. moved is
+// moveElsewhere moves a closed agent off the account its session is tied to, and the wake that follows starts on `to`, fresh from the
+// handoff the close took: the prompt cache is per account, so the session would be read cold there. why is what the log says the agent was stuck on. moved is
 // false when the handoff could not be read whole: it is the fallback should the resume fail, so the agent stays and the wake goes on
 // waiting.
 func (m *Manager) moveElsewhere(agent, session, to, why string) (kept string, moved bool) {
@@ -573,10 +570,9 @@ func (m *Manager) moveElsewhere(agent, session, to, why string) (kept string, mo
 		return "", false
 	}
 	check(db.AdvanceHandoff(m.Q, hid, "released", "done", ""))
-	kept = m.carried(agent, session)
-	check(db.SetClosed(m.Q, agent, kept))
-	m.Log("  %s: %s - %s on %s", agent, why, ifTrue(kept != "", "resuming")+ifTrue(kept == "", "starting fresh"), to)
-	return kept, true
+	check(db.SetClosed(m.Q, agent, ""))
+	m.Log("  %s: %s - starting fresh from its handoff on %s", agent, why, to)
+	return "", true
 }
 
 // holdSlot counts agent on acct from now, under the placement lock, so a pick made meanwhile sees it there.

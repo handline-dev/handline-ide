@@ -302,8 +302,7 @@ func TestARestartLeavesASessionItsMachineCouldNotStartAgain(t *testing.T) {
 	}
 }
 
-// An idle session whose cache ran out is closed before work is told only when the wake after it starts fresh; one the wake would resume
-// stays open and is told.
+// An idle session whose cache ran out is closed before work is told: the wake after it starts fresh from the handoff, whatever its size.
 func TestAColdSessionIsClosedBeforeWorkOnlyWhenItsWakeWouldStartFresh(t *testing.T) {
 	for _, c := range []struct {
 		name            string
@@ -311,8 +310,8 @@ func TestAColdSessionIsClosedBeforeWorkOnlyWhenItsWakeWouldStartFresh(t *testing
 		full, nextTask  bool
 		toolMoved, want bool
 	}{
-		{name: "small enough to resume", ctx: ResumeMaxContext - 1},
-		{name: "size unread"},
+		{name: "small enough to resume", ctx: ResumeMaxContext - 1, want: true},
+		{name: "size unread", want: true},
 		{name: "too big to read again", ctx: ResumeMaxContext, want: true},
 		{name: "its context is full", full: true, want: true},
 		{name: "its next task is another's", nextTask: true, want: true},
@@ -780,7 +779,7 @@ func TestTheCacheIsExpiredForTheNextSendOnlyWhenItWouldStartFreshBecauseOfIt(t *
 		want bool
 	}{
 		{"lapsed and too big to read again", ResumeMaxContext, false, true},
-		{"lapsed but small enough to resume", 0, false, false},
+		{"lapsed and small enough to resume", 0, false, true},
 		{"still held", ResumeMaxContext, true, false},
 	} {
 		m.Handoff = fakeHandoff{ctx: c.ctx}

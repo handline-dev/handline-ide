@@ -83,8 +83,8 @@ func TestAWakeThatStartsNothingGivesItsMessageBack(t *testing.T) {
 		t.Fatalf("a hold counted as failed: %d, %+v", failed, row)
 	}
 	sp.refuse = func(string) string { return "the terminal did not open" }
-	// Given back after each attempt, the resume and then the fresh start, so each is handed the same message.
-	if ok, _, _ := m.wake("a", WakeOpts{Person: true}); ok || d.givenBack != 3 {
+	// Given back after the attempt, so the next is handed the same message.
+	if ok, _, _ := m.wake("a", WakeOpts{Person: true}); ok || d.givenBack != 2 {
 		t.Fatalf("a failed launch: %v, given back %d", ok, d.givenBack)
 	}
 	sp.refuse, m.LoadHeld = nil, func(string) hold.List { return nil } // the machine calmed down
@@ -120,7 +120,7 @@ func TestAMessageADeadSessionReadIsGivenBack(t *testing.T) {
 	d.head = &db.Request{ID: 9, TS: m.now(), Requester: actor.OwnerKey, Target: "a"}
 	sp.refuse = func(string) string { return "the session exited" }
 	sp.readsPrompt = true
-	if ok, _, _ := m.wake("a", WakeOpts{Person: true}); ok || d.givenBack != 2 || len(d.told) != 0 || len(sp.cmds) != 2 {
+	if ok, _, _ := m.wake("a", WakeOpts{Person: true}); ok || d.givenBack != 1 || len(d.told) != 0 || len(sp.cmds) != 1 {
 		t.Fatalf("%v, given back %d, told %v, starts %d", ok, d.givenBack, d.told, len(sp.cmds))
 	}
 }

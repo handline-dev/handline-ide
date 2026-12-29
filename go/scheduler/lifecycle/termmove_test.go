@@ -83,7 +83,7 @@ func newTermMoveRig(t *testing.T) *termMoveRig {
 	return &termMoveRig{moveRig: g, run: run, pane: pane, sp: sp, d: d}
 }
 
-func TestATerminalAgentAtTheWallIsClosedByItsPaneAndResumesItsConversationOnTheOtherAccount(t *testing.T) {
+func TestATerminalAgentAtTheWallIsClosedByItsPaneAndStartsFreshOnTheOtherAccount(t *testing.T) {
 	for _, kind := range []string{"usage", "usage_7d"} {
 		g := newTermMoveRig(t)
 		if ok, err := g.v.PerformHandoff("a", HandoffTrigger{Kind: kind, Reason: "wall"}, ""); !ok || err != nil {
@@ -95,8 +95,8 @@ func TestATerminalAgentAtTheWallIsClosedByItsPaneAndResumesItsConversationOnTheO
 		if len(g.pane.relaunched) != 0 {
 			t.Fatalf("%s: nothing is typed into the old pane: %v", kind, g.pane.relaunched)
 		}
-		if !strings.Contains(g.sp.cmds[0], "--resume sess-1") {
-			t.Fatalf("%s: not the same conversation: %q", kind, g.sp.cmds[0])
+		if strings.Contains(g.sp.cmds[0], "--resume") {
+			t.Fatalf("%s: another account's cache holds nothing of the conversation, yet it resumed: %q", kind, g.sp.cmds[0])
 		}
 		if row := g.row(t); row.Account.String != "beta" || isClosed(row) {
 			t.Fatalf("%s: %+v", kind, row)
@@ -107,7 +107,7 @@ func TestATerminalAgentAtTheWallIsClosedByItsPaneAndResumesItsConversationOnTheO
 	}
 }
 
-func TestAMoveThatIsNotAWallOrAConversationTooBigToReadAgainStartsFresh(t *testing.T) {
+func TestAMoveToAnotherAccountStartsFreshFromTheHandoff(t *testing.T) {
 	for name, c := range map[string]struct {
 		kind string
 		ctx  int64
@@ -124,7 +124,7 @@ func TestAMoveThatIsNotAWallOrAConversationTooBigToReadAgainStartsFresh(t *testi
 			t.Fatalf("%s: %v", name, err)
 		}
 		resumed := len(g.sp.cmds) > 0 && strings.Contains(g.sp.cmds[0], "--resume")
-		if resumed != (name == "just fit") {
+		if resumed {
 			t.Fatalf("%s: resumed %v: %v", name, resumed, g.sp.cmds)
 		}
 	}
@@ -185,19 +185,19 @@ func TestATerminalAgentOnAnExpiredLoginIsClosedByItsPaneAndRelaunchedFreshOnTheO
 }
 
 // A turn the account refused for want of usage credits failed at once: no note is asked, and the conversation, with the message that
-// turn never answered, is resumed on the other account and told to carry on.
-func TestAnAgentOnAnAccountThatCannotRunItsModelResumesItsConversationElsewhereAtOnce(t *testing.T) {
+// turn never answered, starts fresh on the other account from its handoff and is told so.
+func TestAnAgentOnAnAccountThatCannotRunItsModelStartsFreshElsewhereAtOnce(t *testing.T) {
 	g := newTermMoveRig(t)
 	g.v.E.NoteHold = func(db.Q, string, string, int64) bool { return true }
 	if ok, err := g.v.PerformHandoff("a", HandoffTrigger{Kind: CreditsTrigger, Reason: "cannot run m on alpha"}, ""); !ok || err != nil {
 		t.Fatalf("%v %v", ok, err)
 	}
-	if len(g.pane.handles) != 1 || len(g.sp.cmds) != 1 || !strings.Contains(g.sp.cmds[0], "--resume sess-1") {
+	if len(g.pane.handles) != 1 || len(g.sp.cmds) != 1 || strings.Contains(g.sp.cmds[0], "--resume") {
 		t.Fatalf("closed %v started %v", g.pane.handles, g.sp.cmds)
 	}
 	file := strings.Fields(strings.SplitN(g.sp.cmds[0], "--prompt-file ", 2)[1])[0]
-	if prompt, _ := os.ReadFile(file); !strings.Contains(string(prompt), "Carry on where you stopped.") {
-		t.Fatalf("not told to carry on: %q", prompt)
+	if prompt, _ := os.ReadFile(file); !strings.Contains(string(prompt), "this session was started on beta") {
+		t.Fatalf("not told it moved: %q", prompt)
 	}
 	if row := g.row(t); row.Account.String != "beta" || isClosed(row) {
 		t.Fatalf("%+v", row)

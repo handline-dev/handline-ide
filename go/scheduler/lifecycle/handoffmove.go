@@ -249,15 +249,24 @@ func (v *Mover) forcedPlan(agent, dest, model string) (string, string) {
 	return dest, "it has room"
 }
 
-// closeFor ends the session for a handoff of kind. At a wall the conversation is kept while it is small enough to read again (carried):
-// the next start resumes it, on this account after its reset or on the one it moves to (carrySession copies it there), and is told to
-// carry on. Any other handoff closes it with no resume id: a cleared context is a session that is not resumed. Close errors while any
+// closeFor ends the session for a handoff of kind. At a wall the conversation is kept while it is small enough to read again (carried), when
+// the next start is on this same account after its reset: it resumes it and is told to carry on. A move to another account (closeToMove) never
+// keeps it, since the prompt cache is per account and a resume there reads it all cold: the next session starts from the handoff. Any other
+// handoff closes it with no resume id: a cleared context is a session that is not resumed. Close errors while any
 // process of the group lives, and that is the proof.
-func (v *Mover) closeFor(agent, kind string) (bool, string) {
+// closeMode is whether a close is for a move to another account.
+type closeMode bool
+
+const (
+	closeInPlace closeMode = false
+	closeToMove  closeMode = true
+)
+
+func (v *Mover) closeFor(agent, kind string, mode closeMode) (bool, string) {
 	m := v.M
 	here := m.Agents.CurrentAccount(m.Q, agent)
 	st := m.Status.ReadForAgent(agent, here)
-	if !keepsConversation(kind) || st.SessionID == "" || m.carried(agent, st.SessionID) == "" {
+	if mode == closeToMove || !keepsConversation(kind) || st.SessionID == "" || m.carried(agent, st.SessionID) == "" {
 		ok, why := m.endSession(agent, "", st, nil)
 		if ok {
 			m.afterFreshClose(agent)
@@ -306,7 +315,7 @@ func (v *Mover) moveToRoom(agent string, t HandoffTrigger, dest string) (moved, 
 	waited := must(db.GetSwitch(m.Q, agent))
 	m.noteSwitch(agent, t.Kind, here, there, db.SwitchSwitching)
 	running := v.E.BackgroundWork(m.Q, agent).Lines // the close stops it; the next session is told
-	if ok, why := v.closeFor(agent, t.Kind); !ok {
+	if ok, why := v.closeFor(agent, t.Kind, closeToMove); !ok {
 		v.log("  %s: staying on %s - %s", agent, here, why)
 		if waited != nil && waited.Phase == db.SwitchWaiting { // the tick's try off a parked account: the wait goes on
 			check(db.SetSwitch(m.Q, *waited))
@@ -633,7 +642,7 @@ func must2opt(v int64, ok bool, err error) int64 {
 }
 
 func (v *Mover) closeNow(agent, kind string) (bool, string) {
-	ok, why := v.closeFor(agent, kind)
+	ok, why := v.closeFor(agent, kind, closeInPlace)
 	if ok {
 		check(db.ClearCursor(v.M.Q, "clear_owed:"+agent))
 	}

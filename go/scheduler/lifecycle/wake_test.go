@@ -345,8 +345,8 @@ func TestAPersonsStartOnAWalledPinnedAccountResumesWhereThereIsRoom(t *testing.T
 		p["reason"] != "a's 5-hour window was at 99%. It went to b, where it lasts longest." {
 		t.Fatalf("%v %v", moved, p)
 	}
-	if last := tm.relaunched[len(tm.relaunched)-1]; !strings.HasSuffix(last, "-- --resume sess-1") {
-		t.Fatalf("the session goes with it: %v", tm.relaunched)
+	if last := tm.relaunched[len(tm.relaunched)-1]; strings.Contains(last, "--resume") {
+		t.Fatalf("a move starts from the handoff, not the old session: %v", tm.relaunched)
 	}
 	if _, out := left["a"]; !out {
 		t.Fatalf("the account the wake found walled is left out of the pick: %v", left)
@@ -400,8 +400,8 @@ func TestADaemonWakeOnAWalledAccountAsksThePlanAsAStart(t *testing.T) {
 	if err != nil || !ok || !starting {
 		t.Fatalf("a warm restart asks the plan as a start, and follows it: %v %q %v %v", ok, said, err, starting)
 	}
-	if _, p, moved, _ := db.LastEvent(m.Q, "a", "moved_account"); !moved || p["to"] != "b" || p["resumed"] != true {
-		t.Fatalf("the move says the session went along: %v %v", moved, p)
+	if _, p, moved, _ := db.LastEvent(m.Q, "a", "moved_account"); !moved || p["to"] != "b" || p["resumed"] != false {
+		t.Fatalf("the move says it started fresh: %v %v", moved, p)
 	}
 	if s, _ := db.GetSwitch(m.Q, "a"); s == nil || s.Phase != db.SwitchStarting || s.To != "b" {
 		t.Fatalf("a wake off the wall shows its start: %+v", s)
@@ -429,7 +429,7 @@ func TestAColdResumeOntoAFullAccountMovesWherePlaceSays(t *testing.T) {
 	}
 }
 
-func TestAColdWakeUnderTheResumeLimitResumes(t *testing.T) {
+func TestAColdWakeUnderTheResumeLimitStartsFresh(t *testing.T) {
 	for _, ctx := range []int64{0, ResumeMaxContext - 1} {
 		m, d, tm := newManager(t)
 		d.waitingMsg, d.tookPrompt, tm.launchOK = "Here is your request.", true, true
@@ -439,7 +439,7 @@ func TestAColdWakeUnderTheResumeLimitResumes(t *testing.T) {
 		if ok, said, err := m.wake("a", WakeOpts{Force: true}); err != nil || !ok {
 			t.Fatalf("%v %q %v", ok, said, err)
 		}
-		if len(tm.relaunched) != 1 || !strings.HasSuffix(tm.relaunched[0], "-- --resume sess-1") {
+		if len(tm.relaunched) != 1 || strings.Contains(tm.relaunched[0], "--resume") {
 			t.Fatalf("context %d: resumed, not started fresh: %q", ctx, tm.relaunched)
 		}
 	}
@@ -564,7 +564,7 @@ func (l headroomLaunch) Place(_ string, exclude map[string]string, _ Asker) (str
 	return "roomy", ""
 }
 
-func TestAColdWakeGoesToTheAccountWithTheMostHeadroomTakingItsSession(t *testing.T) {
+func TestAColdWakeGoesToTheAccountWithTheMostHeadroomStartingFresh(t *testing.T) {
 	m, d, tm := newManager(t)
 	d.waitingMsg, d.tookPrompt, tm.launchOK = "Here is your request.", true, true
 	asked := 0
@@ -578,8 +578,8 @@ func TestAColdWakeGoesToTheAccountWithTheMostHeadroomTakingItsSession(t *testing
 	if _, p, moved, _ := db.LastEvent(m.Q, "a", "moved_account"); !moved || p["from"] != "own" || p["to"] != "roomy" {
 		t.Fatalf("a cold wake moves to the most headroom: %v %v", moved, p)
 	}
-	if len(tm.relaunched) != 1 || !strings.HasSuffix(tm.relaunched[0], "-- --resume sess-1") {
-		t.Fatalf("carrying its session: %q", tm.relaunched)
+	if len(tm.relaunched) != 1 || strings.Contains(tm.relaunched[0], "--resume") {
+		t.Fatalf("carrying its session to another account: %q", tm.relaunched)
 	}
 	if _, p, held, _ := db.LastEvent(m.Q, "a", "wake_reserved"); !held || p["account"] != "roomy" {
 		t.Fatalf("and holds the slot it moved to: %v %v", held, p)
@@ -632,7 +632,7 @@ func TestAWakeWhileTheCacheLivesKeepsItsAccount(t *testing.T) {
 		db.SetAccount(m.Q, "a", "own", "recorded")
 		db.SetClosed(m.Q, "a", "sess-1")
 		if !warm {
-			db.AddEvent(m.Q, "a", "Stop") // its cache lives
+			_, _ = db.AddEvent(m.Q, "a", "Stop") // its cache lives
 		}
 		if ok, said, err := m.wake("a", WakeOpts{Force: true, Warm: warm}); err != nil || !ok {
 			t.Fatalf("%v %q %v", ok, said, err)
@@ -653,7 +653,7 @@ func (roomLaunch) CanChoose(_, acct string) Verdict {
 	return Verdict{OK: true}
 }
 
-func TestAClosedAgentMovedByHandResumesOnTheNewAccountOnce(t *testing.T) {
+func TestAClosedAgentMovedByHandStartsFreshOnTheNewAccountOnce(t *testing.T) {
 	m, d, tm := newManager(t)
 	d.waitingMsg, d.tookPrompt, tm.launchOK = "Here is your request.", true, true
 	m.Launch = roomLaunch{}
@@ -674,8 +674,8 @@ func TestAClosedAgentMovedByHandResumesOnTheNewAccountOnce(t *testing.T) {
 	if ok, said, err := m.wake("a", WakeOpts{Force: true}); err != nil || !ok {
 		t.Fatalf("%v %q %v", ok, said, err)
 	}
-	if _, p, moved, _ := db.LastEvent(m.Q, "a", "moved_account"); !moved || p["to"] != "beta" || p["trigger"] != "forced" || p["resumed"] != true {
-		t.Fatalf("the move is on the record, with the session gone along: %v %v", moved, p)
+	if _, p, moved, _ := db.LastEvent(m.Q, "a", "moved_account"); !moved || p["to"] != "beta" || p["trigger"] != "forced" || p["resumed"] != false {
+		t.Fatalf("the move is on the record, started fresh: %v %v", moved, p)
 	}
 	var n int
 	m.Q.QueryRow("SELECT COUNT(*) FROM events WHERE agent = 'a' AND kind = 'moved_account'").Scan(&n)
@@ -685,8 +685,8 @@ func TestAClosedAgentMovedByHandResumesOnTheNewAccountOnce(t *testing.T) {
 	if _, p, held, _ := db.LastEvent(m.Q, "a", "wake_reserved"); !held || p["account"] != "beta" {
 		t.Fatalf("it starts on the account it was moved to: %v %v", held, p)
 	}
-	if last := tm.relaunched[len(tm.relaunched)-1]; !strings.HasSuffix(last, "-- --resume sess-1") {
-		t.Fatalf("the session goes with it: %v", tm.relaunched)
+	if last := tm.relaunched[len(tm.relaunched)-1]; strings.Contains(last, "--resume") {
+		t.Fatalf("a move starts from the handoff, not the old session: %v", tm.relaunched)
 	}
 	db.SetClosed(m.Q, "a", "sess-2")
 	row, _ := db.GetAgentState(m.Q, "a")
@@ -1093,6 +1093,7 @@ func TestAWakeAfterAnOrdinaryCloseResumesPastAStaleNoteWaitMark(t *testing.T) {
 		t.Fatal(err)
 	}
 	db.SetClosed(m.Q, "a", "sess-1")
+	_, _ = db.AddEvent(m.Q, "a", "Stop") // its cache lives
 	if ok, said, err := m.wake("a", WakeOpts{Force: true}); err != nil || !ok {
 		t.Fatalf("%v %q %v", ok, said, err)
 	}
@@ -1156,6 +1157,7 @@ func TestAWakeAfterACloseOverTheContextLimitStartsFresh(t *testing.T) {
 		m.Handoff = fakeHandoff{full: full}
 		db.SetTerminal(m.Q, "a", "t1", "/wt")
 		db.SetClosed(m.Q, "a", "sess-1")
+		_, _ = db.AddEvent(m.Q, "a", "Stop") // its cache lives
 		if ok, said, err := m.wake("a", WakeOpts{Force: true}); err != nil || !ok {
 			t.Fatalf("%v %q %v", ok, said, err)
 		}
@@ -1174,6 +1176,7 @@ func TestAFreshWakeGoesAtOnce(t *testing.T) {
 		m.Handoff = h
 		db.SetTerminal(m.Q, "a", "t1", "/wt")
 		db.SetClosed(m.Q, "a", "sess-1")
+		_, _ = db.AddEvent(m.Q, "a", "Stop") // its cache lives
 		ok, said, err := m.wake("a", WakeOpts{Force: true})
 		if err != nil || !ok || len(tm.relaunched) != 1 || strings.Contains(tm.relaunched[0], "--resume") != !full {
 			t.Fatalf("full=%v: %v %q %v %q", full, ok, said, err, tm.relaunched)

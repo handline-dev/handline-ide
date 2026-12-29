@@ -21,15 +21,20 @@ type landing struct {
 }
 
 // wakeAccount is the account a closed agent's wake lands on: its own when it can take it, else where Place, or at the wall MovePlan,
-// sends it, taking session along. Why it left its own is the move's reason, not a path of its own. A wait sentence, and no landing, when
+// sends it, starting fresh from its handoff (the prompt cache is per account). Why it left its own is the move's reason, not a path of its own. A wait sentence, and no landing, when
 // it stays waiting. A fresh start (no session) has nothing to carry: the launch places it.
 func (m *Manager) wakeAccount(agent string, row *db.AgentState, session string, s start, o WakeOpts) (landing, string) {
+	own := row.Account.String
 	if o.MovedTo != "" {
+		if session != "" && o.MovedTo != own {
+			m.recordUnlessKept(agent, session, "moved with no handoff")
+			check(db.ForgetResume(m.Q, agent))
+			session = ""
+		}
 		return landing{to: o.MovedTo, session: session}, ""
 	}
-	own := row.Account.String
 	if owed := m.moveOwed(agent, row); owed != nil {
-		// A person moved it while it was closed: the session goes with it (carried) and the handoff record is the fallback.
+		// A person moved it while it was closed: it starts on the new account from the handoff record.
 		to, _ := owed["to"].(string)
 		by, _ := owed["by"].(string)
 		trigger, promptWhy, byWords := "forced", "You were moved", " (moved by "+agentName(m.Q, by)+")"
@@ -42,11 +47,8 @@ func (m *Manager) wakeAccount(agent string, row *db.AgentState, session string, 
 		if session != "" {
 			m.recordUnlessKept(agent, session, "moved with no handoff")
 		}
-		kept := m.carried(agent, session)
-		if kept == "" {
-			check(db.ForgetResume(m.Q, agent))
-		}
-		return landing{to, kept, &wakeMove{own, trigger, m.moveReason(trigger, own), promptWhy}}, ""
+		check(db.ForgetResume(m.Q, agent)) // another account's prompt cache holds nothing of it: it starts from the handoff
+		return landing{to, "", &wakeMove{own, trigger, m.moveReason(trigger, own), promptWhy}}, ""
 	}
 	if session == "" {
 		if w := m.Launch.WakeWait(m.Q, agent, row); w != nil {

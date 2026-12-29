@@ -72,7 +72,7 @@ func (m *Manager) freshOrResume(agent string, row *db.AgentState, o WakeOpts, re
 		s.Why, s.Cause = freshContext, "context_full"
 	case !warm && m.FreshOwed != nil && must(m.FreshOwed(m.Q, agent, m.cacheExpiredAt(agent, s.Session, m.now()), largeContext)):
 		s.Why, s.Cause = freshNextTask, states.FreshTaskKind
-	case !warm && m.cacheExpiredAt(agent, s.Session, m.now()) && largeContext():
+	case !warm && m.cacheExpiredAt(agent, s.Session, m.now()):
 		s.Why = freshTooBig
 	}
 	if s.Why != "" {

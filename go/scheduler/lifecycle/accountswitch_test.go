@@ -257,8 +257,8 @@ func TestAnAccountASessionCannotStartOnIsLeftOutAndTheNextTriedAtOnce(t *testing
 	if ok, err := g.v.PerformHandoff("a", HandoffTrigger{Kind: "usage", Reason: "wall"}, ""); !ok || err != nil {
 		t.Fatalf("%v %v", ok, err)
 	}
-	// At a wall each account is tried with the conversation, then fresh (wakeAgent's fallback).
-	if !slices.Equal(sp.tried, []string{"beta", "beta", "gamma"}) || left["beta"] == "" {
+	// A move starts fresh from the handoff, so each account is tried once.
+	if !slices.Equal(sp.tried, []string{"beta", "gamma"}) || left["beta"] == "" {
 		t.Fatalf("tried %v left %v", sp.tried, left)
 	}
 	if !slices.Contains(*seen, "starting:gamma") || g.row(t).Account.String != "gamma" {
@@ -274,7 +274,7 @@ func TestAStartThatMayYetComeUpIsNotFollowedByALaunchOnAnotherAccount(t *testing
 	sp := refusing(g, func(map[string]string) string { return "gamma" })
 	sp.slow["beta"] = true
 	g.v.PerformHandoff("a", HandoffTrigger{Kind: "usage", Reason: "wall"}, "")
-	if !slices.Equal(sp.tried, []string{"beta", "beta"}) {
+	if !slices.Equal(sp.tried, []string{"beta"}) {
 		t.Fatalf("%v", sp.tried)
 	}
 }
@@ -284,7 +284,7 @@ func TestTheLoopStopsAtAStall(t *testing.T) {
 	countFailures(t, g.m.Q, verdict.MaxTries-1)
 	sp := refusing(g, func(map[string]string) string { return "gamma" }, "beta", "gamma")
 	g.v.PerformHandoff("a", HandoffTrigger{Kind: "usage", Reason: "wall"}, "")
-	if !slices.Equal(sp.tried, []string{"beta", "beta"}) {
+	if !slices.Equal(sp.tried, []string{"beta"}) {
 		t.Fatalf("launched past the stall: %v", sp.tried)
 	}
 	if row := g.row(t); row.State != states.Stalled {
@@ -307,7 +307,7 @@ func TestWhenEveryAccountFailsItRetriesSoon(t *testing.T) {
 		t.Fatal(err)
 	}
 	row := g.row(t)
-	if !slices.Equal(sp.tried, []string{"beta", "beta", "gamma", "gamma"}) {
+	if !slices.Equal(sp.tried, []string{"beta", "gamma"}) {
 		t.Fatalf("%v", sp.tried)
 	}
 	if states.ParkReason(row) != verdict.ParkMoving || row.State != states.Parked {

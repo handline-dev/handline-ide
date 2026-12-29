@@ -26,7 +26,8 @@ func TestFreshOrResumeGivesOneReason(t *testing.T) {
 		why, cause     string
 	}{
 		{name: "no session", why: ""},
-		{name: "resume", session: "s"},
+		{name: "resume while its cache lives", session: "s", warm: true},
+		{name: "cache past", session: "s", why: freshTooBig},
 		{name: "restart fresh", session: "s", restartFresh: true, full: true, why: freshRestart},
 		{name: "handoff owed", session: "s", noteWait: true, full: true, why: freshHandoff, cause: "context_full"},
 		{name: "context full", session: "s", full: true, owed: true, why: freshContext, cause: "context_full"},
@@ -106,7 +107,7 @@ func (ownTaken) Place(_ string, ex map[string]string, _ Asker) (string, string) 
 	return "b", ""
 }
 
-// A resume whose own account cannot run it goes where Place sends it, its session along, and the move says why it left.
+// A resume whose own account cannot run it goes where Place sends it, from its handoff, and the move says why it left.
 func TestAWakeWhoseOwnAccountCannotTakeItGoesWherePlaceSends(t *testing.T) {
 	m, d, tm := newManager(t)
 	d.waitingMsg, d.tookPrompt, tm.launchOK = "Here is your request.", true, true
@@ -119,8 +120,8 @@ func TestAWakeWhoseOwnAccountCannotTakeItGoesWherePlaceSends(t *testing.T) {
 	if !moved || p["from"] != "a" || p["to"] != "b" || p["reason"] != "a is not logged in or may not start." {
 		t.Fatalf("%v %v", moved, p)
 	}
-	if len(tm.relaunched) != 1 || !strings.Contains(tm.relaunched[0], "--resume sess-1") {
-		t.Fatalf("%v", tm.relaunched)
+	if len(tm.relaunched) != 1 || strings.Contains(tm.relaunched[0], "--resume") {
+		t.Fatalf("a move starts from the handoff: %v", tm.relaunched)
 	}
 }
 
