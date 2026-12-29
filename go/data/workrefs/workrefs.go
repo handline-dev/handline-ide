@@ -186,3 +186,41 @@ func NoteRescued(q db.Q, task, claim int64, sha, folder string, at int64) error 
 	_, err := q.Exec("UPDATE task_refs SET sha = ?, folder = ?, copied_at = ?, removed_at = NULL WHERE task = ? AND claim = ?", sha, folder, at, task, claim)
 	return err
 }
+
+// Release lets go of the machine task is kept on, from, without a move: it closes the current claim at what the main computer holds,
+// nothing when it holds no copy, so the next claim starts there, wherever it is placed. Nothing when the task is not kept on from.
+func Release(q db.Q, task int64, from string, at int64) error {
+	b, ok := q.(interface{ Begin() (*sql.Tx, error) })
+	if !ok {
+		return release(q, task, from, at)
+	}
+	tx, err := b.Begin()
+	if err != nil {
+		return err
+	}
+	if err := release(tx, task, from, at); err != nil {
+		_ = tx.Rollback()
+		return err
+	}
+	return tx.Commit()
+}
+
+func release(q db.Q, task int64, from string, at int64) error {
+	if db.TaskDevice(q, task) != from {
+		return nil
+	}
+	if _, _, _, _, err := Current(q, task); err != nil {
+		return err
+	}
+	row, err := CurrentRow(q, task)
+	if err != nil {
+		return err
+	}
+	if row.Folder == "" {
+		row.SHA = ""
+	}
+	if err := Close(q, task, row.Claim, row.SHA, at); err != nil {
+		return err
+	}
+	return db.ClearTaskDevice(q, task, from)
+}

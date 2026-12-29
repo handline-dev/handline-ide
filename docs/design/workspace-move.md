@@ -23,8 +23,8 @@ Each move is one row of `actions` (kind `move`, subject the workspace's key), wr
 
 `wait` (agents' turns end, sessions let go), `clone` (the target clones each folder that has a remote), `send` (what the remote lacks goes
 over), `place` (the target puts it in place), then the commit. Each stage is written to the row as it begins. A move off a machine that
-has been offline for a minute has only `clone`, from the remote, and leaves nothing to remove: work not pushed from the old machine is
-still there.
+has been offline for a minute has only `clone`, from the remote, and leaves nothing to remove: commits not landed are still on the old
+machine.
 
 ## Cancel and give up
 

@@ -186,12 +186,7 @@ export const DEVICE_SEEDS: Record<string, Seed> = {
       lent: {
         blockers: [
           { ...notInRule(), agents: site.slice(0, 5) },
-          {
-            kind: 'push',
-            text: "Can't push to handline-ide",
-            detail: 'git@github.com: Permission denied (publickey).',
-            connect_github: OWNER,
-          },
+          { kind: 'copy', text: 'Commits only on MacBook Air', detail: 'Copied once it connects directly' },
           { kind: 'load', text: 'At its CPU limit', agents: site.slice(5, 6) },
         ],
       },

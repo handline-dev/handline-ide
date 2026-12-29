@@ -4,7 +4,7 @@ import { FakeGithub } from '#src/github.ts';
 import { SELF_NODE } from '#src/usage.ts';
 
 const ok = (said: string, extra?: object) => ({ accepted: true, said, ...extra });
-const admin = { githubConnected: () => false, nodeName: (node: string) => (node === SELF_NODE ? 'Mac mini' : node) };
+const admin = { nodeName: (node: string) => (node === SELF_NODE ? 'Mac mini' : node) };
 const by = { caller: 'p2', ok };
 
 test('github.connect waits, then connects the caller and says people.changed at each move; a cancel ends a waiting login', async () => {

@@ -7,7 +7,9 @@ import (
 
 	"github.com/handline/handline/go/data/db"
 	teams "github.com/handline/handline/go/data/team"
+	"github.com/handline/handline/go/data/workrefs"
 	"github.com/handline/handline/go/internal/nodes"
+	"github.com/handline/handline/go/internal/runner"
 	"github.com/handline/handline/go/internal/status"
 )
 
@@ -24,8 +26,6 @@ type Blocker struct {
 	// Cause is what keeps the agents off Account (team.AccountOff), and Workspace the key of the one whose rule does, on an account only.
 	Cause     string `json:"cause,omitempty"`
 	Workspace string `json:"workspace,omitempty"`
-	// ConnectGitHub is the person, by key, whose GitHub connected on the machine would clear it, on a push only; "" when that changes nothing.
-	ConnectGitHub string `json:"connect_github,omitempty"`
 	// Agents is each agent whose workspace is on the machine that it stops, by key; one with a session open is not stopped.
 	Agents []string `json:"agents"`
 	// All is that no agent of the team could start there if it were On: only then is turning it On of no use.
@@ -37,17 +37,21 @@ const (
 	BlockCLI    = "cli"
 	BlockLoad   = "load"   // its CPU limit, which passes by itself
 	BlockMoving = "moving" // the agents' workspace is moving, which ends by itself
-	BlockPush   = "push"   // a repo its last push to failed: no start is stopped, its agents' work stays there
+	BlockCopy   = "copy"   // commits made there the main computer does not hold yet: no start is stopped, the work is only there
 )
 
 // Blockers is what stops the agents of team, by key, on node: the answer each one's start gets (unfit, full, Hold), read as if the machine
-// were On and linked. None for a runner not heard from yet, nor for one no workspace is on, where no agent starts.
+// were On and linked. A runner not heard from yet, or one no workspace is on, where no agent starts, has only the row of its work not
+// copied yet: a task of a workspace on the main computer may have run there.
 func (p *Placer) Blockers(node string, team []string) []Blocker {
 	b, _, heard := p.Reg.Heard(node)
-	if node != p.Reg.Self && (!heard || b.Version == "" || !p.holdsWorkspace(node)) {
-		return []Blocker{}
-	}
 	rows := &blockers{list: []Blocker{}}
+	if why := p.uncopied(node); why != "" {
+		rows.list = append(rows.list, Blocker{Kind: BlockCopy, Text: "Commits only on " + p.name(node), Detail: why, Agents: []string{}})
+	}
+	if node != p.Reg.Self && (!heard || b.Version == "" || !p.holdsWorkspace(node)) {
+		return rows.list
+	}
 	open := p.withSession()
 	var held map[string]bool // by agent, whose start the CPU limit holds now
 	p.mu.Lock()
@@ -92,11 +96,44 @@ func (p *Placer) Blockers(node string, team []string) []Blocker {
 		}
 	}
 	p.markAll(rows, node, needs, whys, lacking)
-	for _, f := range b.PushFailed {
-		rows.list = append(rows.list, Blocker{Kind: BlockPush, Text: "Can't push to " + f.Repo, Detail: f.Reason, ConnectGitHub: f.ConnectGitHub, Agents: []string{}})
-	}
 	slices.SortStableFunc(rows.list, func(a, b Blocker) int { return cmp.Compare(a.order(), b.order()) })
 	return rows.list
+}
+
+// copiedWhen is when the commits a machine holds are copied, by what keeps them from it now (nodes.Registry.PullWait).
+var copiedWhen = map[string]string{
+	nodes.PullOffline:   "Copied when it is back online",
+	nodes.PullRelay:     "Copied once it connects directly",
+	runner.MarkCellular: "Copied when it is off cellular data",
+	runner.MarkLowData:  "Copied when it is off Low Data Mode",
+}
+
+// uncopied is when commits node reported are copied to the main computer, "" when none wait or they can be pulled now. A
+// workspace whose repository lives on another machine has no copy here to wait for.
+func (p *Placer) uncopied(node string) string {
+	when := copiedWhen[p.Reg.PullWait(node)]
+	if node == p.Reg.Self || when == "" {
+		return ""
+	}
+	pending, err := workrefs.Pending(p.DB)
+	if err != nil {
+		p.log("placement: the commits not copied yet could not be read: %v", err)
+		return ""
+	}
+	for _, w := range pending {
+		if w.ReportedNode != node {
+			continue
+		}
+		ws, err := teams.WorkspaceOfAgent(p.DB, w.ReportedAgent)
+		if err != nil || ws == 0 {
+			continue
+		}
+		site, err := teams.SiteOf(p.DB, ws)
+		if err == nil && (site.Machine == "" || site.Machine == p.Reg.Self) {
+			return when
+		}
+	}
+	return ""
 }
 
 // loadHeld is the agents whose start the CPU limit holds now, by key: those whose served status says so, which the status bar counts.
@@ -164,7 +201,7 @@ func (b Blocker) order() int {
 	switch {
 	case b.All:
 		return 0
-	case b.Kind == BlockLoad || b.Kind == BlockMoving:
+	case b.Kind == BlockLoad || b.Kind == BlockMoving || b.Kind == BlockCopy:
 		return 2
 	}
 	return 1

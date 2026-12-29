@@ -278,13 +278,18 @@ export function useDevices() {
 }
 
 /** The device an agent stays on, by its name: online or not, and since when it was last heard. Null on a single Mac, where it says nothing. */
-export function useAgentDevice(agent: string): { name: string; online: boolean; since: string | null; push: string | null } | null {
+export function useAgentDevice(agent: string): { name: string; online: boolean; since: string | null; uncopied: string | null } | null {
   const nodes = useRead('node.status', {}).data?.nodes ?? [];
   const at = useAgents().data?.agents.find((a) => a.key === agent)?.node;
   const n = nodes.length > 1 ? nodes.find((x) => x.id === at) : undefined;
   if (!n) return null;
-  const push = n.blockers.find((b) => b.kind === 'push');
-  return { name: n.name, online: n.online, since: n.last_seen, push: push ? [push.text, push.detail].filter(Boolean).join(': ') : null };
+  const copy = n.blockers.find((b) => b.kind === 'copy');
+  return {
+    name: n.name,
+    online: n.online,
+    since: n.last_seen,
+    uncopied: copy ? [copy.text, copy.detail].filter(Boolean).join(' · ') : null,
+  };
 }
 
 /** A person with one Mac and nobody else: one device row (a paired iPhone makes a second), no cluster joined, not the board of one, and starts not held.

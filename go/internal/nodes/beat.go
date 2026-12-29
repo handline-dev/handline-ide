@@ -643,9 +643,6 @@ func (r *Registry) heartbeat(c *rpc.Conn, p map[string]any) (any, error) {
 	if r.GitHubChanged != nil && !slices.Equal(before.beat.GitHub, b.GitHub) {
 		r.GitHubChanged()
 	}
-	if r.PushesChanged != nil && !slices.Equal(before.beat.PushFailed, b.PushFailed) {
-		r.PushesChanged()
-	}
 	r.logOutLeft(node, retryLogout)
 	placed := map[string]string{}
 	rs, err := r.DB.Query("SELECT agent, handle FROM node_sessions WHERE node = ?", node)
@@ -668,6 +665,9 @@ func (r *Registry) heartbeat(c *rpc.Conn, p map[string]any) (any, error) {
 		}
 	}
 	r.noteWorks(node, b.Sessions, placed)
+	if r.CopiesChanged != nil && r.PullReach(node) != "" && !slices.Equal(commitsOf(before.beat), commitsOf(b)) {
+		r.CopiesChanged() // after noteWorks: a re-read must find the work
+	}
 	meter := r.meterFolders(node, b, accounts)
 	reply := map[string]any{"stop": stop, "meter": meter, "wire": runner.Wire, "min_wire": runner.MinWire, "rescue_held": r.noteRescues(node, b.Rescued),
 		"cellular_limit": r.cellularLimit(node)}
@@ -763,6 +763,18 @@ func (r *Registry) sayReach(reply map[string]any) {
 	if addrs, fp := r.Door(); len(addrs) > 0 {
 		reply["master_door"] = map[string]any{"addrs": addrs, "fp": fp}
 	}
+}
+
+// commitsOf is the commit each session of b reports, in the beat's order.
+func commitsOf(b runner.Beat) []string {
+	var out []string
+	for _, s := range b.Sessions {
+		if s.Work != nil {
+			out = append(out, s.Agent+" "+s.Work.SHA)
+		}
+	}
+	slices.Sort(out)
+	return out
 }
 
 func (r *Registry) relayKeys() []string {

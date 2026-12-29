@@ -104,13 +104,13 @@ export type Node = {
   online: boolean;
   /** Its switch: true is On, which takes new work; false is Off, which starts nothing new there while what runs finishes. Every machine is listed, On or Off, the master's own included. */
   on: boolean;
-  /** What stops agents starting there, by the same check that places them, beyond its switch and its link: one row a reason (on an account row, one for each account and cause, and with cause rule for each workspace), with the agents it stops. The one that stops every agent first, then those a person must fix, then those that pass by themselves. An agent with a session open is not counted. Empty for a machine not heard from, and for a machine other than the master with no workspace on it (workspaces 0), where no agent starts. */
+  /** What stops agents starting there, by the same check that places them, beyond its switch and its link: one row a reason (on an account row, one for each account and cause, and with cause rule for each workspace), with the agents it stops. The one that stops every agent first, then those a person must fix, then those that pass by themselves. An agent with a session open is not counted. Apart from the copy row, which any machine holding work not copied yet has, empty for a machine not heard from and for a machine other than the master with no workspace on it (workspaces 0), where no agent starts. */
   blockers: {
-    /** What stops them, which the app pairs with its fix: login, no login of their vendor there, or one it refused; cli, their CLI is not installed there; version, it runs another Handline version than the master; push, its last push of a repo failed, until one there goes through; account, none of the accounts they may use can start there; load, it is at its CPU limit; moving, their workspace is moving to another machine. */
-    kind: "login" | "cli" | "version" | "push" | "account" | "load" | "moving";
+    /** What stops them, which the app pairs with its fix: login, no login of their vendor there, or one it refused; cli, their CLI is not installed there; version, it runs another Handline version than the master; copy, commits made there are only on that machine until it can be copied from (it is offline, on the relay, or held on cellular data or Low Data Mode); account, none of the accounts they may use can start there; load, it is at its CPU limit; moving, their workspace is moving to another machine. */
+    kind: "login" | "cli" | "version" | "copy" | "account" | "load" | "moving";
     /** The reason in a few words. */
     text: string;
-    /** More of the reason when there is any: git's words of a failed push, the versions of another build, what keeps the agents off `account`. */
+    /** More of the reason when there is any: when commits held there are copied, the versions of another build, what keeps the agents off `account`. */
     detail?: string;
     /** The vendor whose login is missing or refused, or whose CLI is not installed; on a login or a cli row only. */
     vendor?: string;
@@ -120,9 +120,7 @@ export type Node = {
     cause?: "paused" | "pinned_paused" | "other_person" | "rule" | "no_credits";
     /** The key of the workspace whose accounts rule leaves `account` out; on an account row with cause rule only. */
     workspace?: WorkspaceRef;
-    /** The person, by key, whose GitHub connected on that machine (github.connect) clears it: GitHub refused the machine's ssh key, or their agents' push waits for it. The failed push is tried again once it is connected. On a push row only, and not there when connecting would change nothing. */
-    connect_github?: PersonRef;
-    /** The keys of the agents it stops; empty for push, which is told by repo. */
+    /** The keys of the agents it stops; empty for copy, which stops none. */
     agents?: AgentRef[];
     /** No agent of the team can start there. At most one row has it, the first. */
     all?: boolean;

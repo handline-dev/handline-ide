@@ -61,7 +61,6 @@ func (r *Runner) SendBeat() error {
 		return nil
 	}
 	r.endGone()
-	r.pushConnected()
 	r.beatMu.Lock()
 	got, err := l.Call("node.heartbeat", r.Beat(), r.cfg.Waits.Beat)
 	r.beatMu.Unlock()
@@ -219,7 +218,7 @@ func (r *Runner) beatSoon() {
 // Beat is this runner's heartbeat now, as node.heartbeat's params.
 func (r *Runner) Beat() map[string]any {
 	b := Beat{Version: r.cfg.Sha, Wire: Wire, MinWire: MinWire, Platform: Platform(), Boot: bootID(), Accounts: r.accounts(), Has: r.has(), Battery: r.cfg.Battery(), Door: r.door(),
-		GitHub: r.githubConnections(), PushFailed: r.failedPushes()}
+		GitHub: r.githubConnections()}
 	if s, ok := joined.SetAsideOf(r.cfg.Home); ok {
 		b.SetAside = &s
 	}

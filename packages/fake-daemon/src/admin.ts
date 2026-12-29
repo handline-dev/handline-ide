@@ -217,14 +217,6 @@ export class FakeAdmin {
   }
   /** A joined machine's name, its device's; the node id for any other. */
   nodeName = (node: string): string => this.devices.find((d) => this.lent.get(d.id)?.node === node)?.name ?? node;
-  /** The pushes from `node` that waited for `person`'s GitHub go through once it is connected there; whether any did. */
-  githubConnected(node: string, person: string): boolean {
-    const row = [...this.lent.values()].find((n) => n.node === node)?.row;
-    const left = row?.blockers?.filter((b) => b.connect_github !== person);
-    if (!row || !left || left.length === row.blockers?.length) return false;
-    row.blockers = left;
-    return true;
-  }
   /** Devices bound to this person, including the owner's primary Mac. */
   approvers(person: string) {
     const devices = this.devices.filter((device) => device.person === person || (person === OWNER && !device.person));

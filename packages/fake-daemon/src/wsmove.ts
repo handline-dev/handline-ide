@@ -44,8 +44,8 @@ function offlineSaid({ ws, from, to, remote }: { ws: Workspace; from: MoveSide; 
   if (!remote(folders[0])) throw refused({ gate: 'state', reason: `${ws.name} has no remote: its only copy is on ${from.name}.` });
   const left = folders.filter((f) => !remote(f));
   return (
-    `${ws.name} moved to ${to.name} from its remote: its agents' next sessions start there from their handoffs and their branches' last ` +
-    `pushed commits. Work not pushed from ${from.name} stays there.` +
+    `${ws.name} moved to ${to.name} from its remote: its agents' next sessions start there from their handoffs. ` +
+    `Commits not landed stay on ${from.name} until it is back.` +
     (left.length ? ` ${left.join(', ')} has no remote, so it stays on ${from.name}.` : '')
   );
 }

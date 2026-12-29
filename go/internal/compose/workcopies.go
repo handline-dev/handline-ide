@@ -40,17 +40,7 @@ func (p *Parts) workPull(cfg Config) *workcopy.Puller {
 				}
 				return out
 			},
-			Reach: func(node string) string {
-				switch b, held := reg.Held(node); {
-				case reg.LinkOf(node) == nil:
-					return "it is offline"
-				case !reg.Direct(node):
-					return "it is reached over the relay"
-				case held:
-					return "it is " + b.Where()
-				}
-				return ""
-			}}
+			Reach: reg.PullReach}
 	})
 	return p.workPuller
 }

@@ -98,19 +98,18 @@ func TestBlockersAreWhatStopsEachAgentsStart(t *testing.T) {
 	blocks(t, "with a session open the agent is not stopped", p.Blockers("r1", all))
 }
 
-// Another version stops every agent and says which; a failed push stops no start. Neither an account an agent may not use nor the CPU limit
+// Another version stops every agent and says which; commits not copied stop no start. Neither an account an agent may not use nor the CPU limit
 // reads as a login to make.
-func TestBlockersSayVersionAccountLoadMoveAndPush(t *testing.T) {
+func TestBlockersSayVersionAccountLoadMove(t *testing.T) {
 	p, here, _ := rig(t)
 	all := mixed(t, p)
 	if got := p.Blockers("r9", all); len(got) != 0 {
 		t.Fatalf("a machine never heard: %v", got)
 	}
 	storetest.Exec(t, p.DB, "UPDATE workspaces SET machine = 'r1' WHERE id = 1")
-	p.Reg.Hear("r1", runner.Beat{Version: "v0", PushFailed: []runner.PushFailure{{Repo: "shop", Reason: "[rejected] (fetch first)", ConnectGitHub: "p2"}}}, time.Now())
+	p.Reg.Hear("r1", runner.Beat{Version: "v0"}, time.Now())
 	blocks(t, "another version", p.Blockers("r1", all),
-		Blocker{Kind: nodes.WhyVersion, Text: "Other version", Detail: "Runs Handline v0, too old for this main computer: update it to take work", Agents: []string{"a1"}, All: true},
-		Blocker{Kind: BlockPush, Text: "Can't push to shop", Detail: "[rejected] (fetch first)", ConnectGitHub: "p2", Agents: []string{}})
+		Blocker{Kind: nodes.WhyVersion, Text: "Other version", Detail: "Runs Handline v0, too old for this main computer: update it to take work", Agents: []string{"a1"}, All: true})
 
 	beat(p, both, claude, codex)
 	stops := map[string]team.AccountOff{"a1": {Cause: team.OffPaused, Why: "Paused: Work", Account: "k1"}}
@@ -177,4 +176,23 @@ func TestTheRowThatStopsEveryAgentStopsOneNow(t *testing.T) {
 	beat(p, both)
 	blocks(t, "no login at all, the Codex agents running", p.Blockers("r1", all),
 		Blocker{Kind: nodes.WhyLogin, Text: "No Claude login", Vendor: "claude", Agents: []string{"a1"}, All: true})
+}
+
+// Work a machine reported that the main computer does not hold, on a machine it cannot be pulled from, is one row that stops no start;
+// none once it is copied, and none for a workspace whose repository lives on another machine, which keeps no copy here.
+func TestBlockersSayCommitsNotCopiedYet(t *testing.T) {
+	p, _, _ := rig(t)
+	storetest.Exec(t, p.DB, "INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES(7, 't', 'a1', 'a1', 0)")
+	storetest.Exec(t, p.DB, "INSERT INTO task_refs(task, claim, ref, reported_sha, reported_node, reported_agent) SELECT id, claim, 'refs/handline/work/7', 'abc', 'r1', 'a1' FROM tasks WHERE id = 7")
+	// no workspace is on r1 and it was not heard since the start: the row is there all the same
+	blocks(t, "not copied", p.Blockers("r1", nil), Blocker{Kind: BlockCopy, Text: "Commits only on " + p.name("r1"), Detail: "Copied when it is back online", Agents: []string{}})
+	storetest.Exec(t, p.DB, "UPDATE workspaces SET machine = 'r1' WHERE id = 1")
+	if got := p.uncopied("r1"); got != "" {
+		t.Fatalf("a workspace kept there has no copy to wait for: %q", got)
+	}
+	storetest.Exec(t, p.DB, "UPDATE workspaces SET machine = '' WHERE id = 1")
+	storetest.Exec(t, p.DB, "UPDATE task_refs SET sha = 'abc', folder = '/shop'")
+	if got := p.uncopied("r1"); got != "" {
+		t.Fatalf("copied: %q", got)
+	}
 }

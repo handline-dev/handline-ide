@@ -12,7 +12,6 @@ import (
 	"github.com/handline/handline/go/accounts/ghlogin"
 	"github.com/handline/handline/go/accounts/weblogin"
 	"github.com/handline/handline/go/agentctl/agent/codex"
-	"github.com/handline/handline/go/data/github"
 	"github.com/handline/handline/go/internal/browser"
 	"github.com/handline/handline/go/internal/claudetrust"
 	"github.com/handline/handline/go/internal/fileon"
@@ -186,9 +185,7 @@ type Runner struct {
 	ghLogins    *ghlogin.Manager                               // the GitHub logins the master started here, made at the first (githubLogins)
 	loginMgr    *weblogin.Manager                              // the logins the master started here, made at the first (logins)
 	runLogout   func(argv []string, env map[string]string) int // a test's stand-in for the vendor's logout (team.RunLogout)
-	pushers     map[string]*pusher                             // a worktree's push running now
 	sessionless map[string]time.Time                           // by agent with a device booted here, when a sweep first saw it with no session here
-	pushFail    map[string]pushFailure                         // by worktree folder: its last push that failed; none once a push of its repo goes through
 	folders     []string                                       // the folders of the workspaces on this machine, as the master's last heartbeat answer listed them
 	originsRead struct {                                       // origins of folders as last read (originsNow): the list read, what it said, when
 		of  []string
@@ -243,15 +240,9 @@ type session struct {
 	Agent  string `json:"agent,omitempty"`
 	// Memory is the memory folder under the home its launch named: the agent's own, or a temp's agent's; "" for Agent's own.
 	Memory string `json:"memory,omitempty"`
-	Folder string `json:"folder,omitempty"` // the folder it was opened in: the agent's worktree, whose commits are pushed
+	Folder string `json:"folder,omitempty"` // the folder it was opened in: the agent's worktree, whose commits the main computer copies
 	// Rescued is that what its worktree held was put on a rescue branch: the master no longer places it here.
 	Rescued bool `json:"rescued,omitempty"`
-	// GitHub is the GitHub folder here its launch named as its gh's (GH_CONFIG_DIR), which its worktree is pushed as; "" for this
-	// machine's own git.
-	GitHub string `json:"github,omitempty"`
-	// Person is who its agent works for, by key, whose GitHub connected here after its launch its worktree is pushed as; "" when its
-	// launch named none.
-	Person string `json:"person,omitempty"`
 	// Committed is the commit its worktree's HEAD last stood at when the post-commit hook ran, and Repo the repository folder the
 	// worktree belongs to: what the heartbeat tells the main computer, which copies the commits (workcopy).
 	Committed string `json:"committed,omitempty"`
@@ -321,7 +312,7 @@ func Start(cfg Config) (*Runner, error) {
 		return nil, fmt.Errorf("agent hooks: %w", err)
 	}
 	r := &Runner{cfg: cfg, author: accountsrv.AuthorWatch{Home: cfg.Home}, sessions: map[string]session{}, ended: map[string]session{}, sent: map[string]map[string]homefiles.Stamp{},
-		pushers: map[string]*pusher{}, pushFail: map[string]pushFailure{}, sessionless: map[string]time.Time{}, rescuing: map[string]bool{}, rescueFails: map[string]int{}, stop: make(chan struct{}), changed: map[string]bool{}, turnSent: make(chan struct{}, 1),
+		sessionless: map[string]time.Time{}, rescuing: map[string]bool{}, rescueFails: map[string]int{}, stop: make(chan struct{}), changed: map[string]bool{}, turnSent: make(chan struct{}, 1),
 		beatNow: make(chan struct{}, 1), promoted: make(chan struct{}), seenAt: time.Now(),
 		refusedBuild: map[string]string{}, again: make(chan struct{}), left: make(chan struct{}), meters: meters{home: cfg.AccountsHome, meter: cfg.Meter}}
 	r.metered.Store(cfg.Metered() != "") // before the first pull, which may run ahead of the first heartbeat
@@ -1252,7 +1243,7 @@ func (r *Runner) respawn(handle string) (any, error) {
 		r.keepStopped(agent, s)
 		return nil, errors.Join(fmt.Errorf("the new shell of %s could not be recorded, so its terminal is closed", agent), r.save())
 	}
-	r.sessions[agent] = session{Handle: handle, Pid: pid, Agent: s.Agent, Memory: s.Memory, Folder: s.Folder, GitHub: s.GitHub, Person: s.Person}
+	r.sessions[agent] = session{Handle: handle, Pid: pid, Agent: s.Agent, Memory: s.Memory, Folder: s.Folder}
 	return map[string]any{"accepted": true}, r.save()
 }
 
@@ -1307,8 +1298,7 @@ func (r *Runner) launch(l *rpc.Link, agent string, params map[string]any) (any, 
 	r.mu.Lock()
 	s, ok := r.sessions[agent]
 	if ok {
-		s.Agent, s.Memory, s.GitHub = dir, memory, githubDir(r.cfg.Home, got["env"])
-		s.Person, _ = got["person"].(string)
+		s.Agent, s.Memory = dir, memory
 		r.sessions[agent] = s
 		err = r.save()
 	}
@@ -1430,21 +1420,6 @@ func (r *Runner) setupSharedLaunch(out map[string]any, env []string, agent, cwd,
 		out["warnings"] = warnings
 		return
 	}
-}
-
-// githubDir is the gh folder (GH_CONFIG_DIR) a launch's env names, when it is one of home's GitHub folders; "" else.
-func githubDir(home string, env any) string {
-	list, _ := env.([]any)
-	dir := ""
-	for _, v := range list {
-		if kv, _ := v.(string); strings.HasPrefix(kv, "GH_CONFIG_DIR=") {
-			dir = strings.TrimPrefix(kv, "GH_CONFIG_DIR=")
-		}
-	}
-	if dir == "" || !strings.HasPrefix(filepath.Clean(dir), github.Root(home)+string(filepath.Separator)) {
-		return ""
-	}
-	return filepath.Clean(dir)
 }
 
 // trust marks folder trusted in the config of each of this machine's claude accounts, as the master marks its own, so the session

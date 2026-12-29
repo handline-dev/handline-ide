@@ -3,6 +3,7 @@ package daemon
 import (
 	"github.com/handline/handline/go/data/team/teamtest"
 	"github.com/handline/handline/go/internal/fileon"
+	"github.com/handline/handline/go/internal/runner"
 	"github.com/handline/handline/go/kit/gitrun"
 	"github.com/handline/handline/go/kit/hold"
 	"github.com/handline/handline/go/scheduler/lifecycle"
@@ -17,15 +18,15 @@ import (
 	"time"
 )
 
-// A commit an agent makes in its worktree of a project on a runner is on the remote within the push: the runner's hook calls hl from the agent's
-// session, which the runner proves the agent's and pushes the branch for.
+// A commit an agent makes in its worktree of a project on a runner is noted by the runner for the main computer to copy, and pushed to no
+// remote: the runner's hook calls hl from the agent's session, which the runner proves the agent's.
 // How a test types into and reads a runner's terminal.
 const (
 	pressEnter = true
 	unstyled   = false
 )
 
-func TestACommitInAnAgentsWorktreeOnARunnerIsPushed(t *testing.T) {
+func TestACommitInAnAgentsWorktreeOnARunnerIsNotPushed(t *testing.T) {
 	master, node, home, _ := masterAndRunner(t)
 	rn, _ := master.nodes.Runner(node)
 	dir := t.TempDir()
@@ -51,16 +52,21 @@ func TestACommitInAnAgentsWorktreeOnARunnerIsPushed(t *testing.T) {
 	if err := rn.Keys(handle, "git -c user.name=t -c user.email=t@t commit -q --allow-empty -m work && git rev-parse HEAD > ../made", pressEnter); err != nil {
 		t.Fatal(err)
 	}
-	var made, pushed string
-	for end := time.Now().Add(hangWait); made == "" || pushed != made; time.Sleep(100 * time.Millisecond) {
+	var made string
+	for end := time.Now().Add(hangWait); ; time.Sleep(100 * time.Millisecond) {
 		b, _ := os.ReadFile(filepath.Join(home, "made"))
 		made = strings.TrimSpace(string(b))
-		out, _ := exec.Command("git", "-C", bare, "rev-parse", "--verify", "--quiet", "refs/heads/bob").Output()
-		pushed = strings.TrimSpace(string(out))
+		state, _ := os.ReadFile(runner.StateFile(home))
+		if made != "" && strings.Contains(string(state), `"committed":"`+made+`"`) {
+			break
+		}
 		if time.Now().After(end) {
 			rows, _ := rn.Screen(handle, 40, unstyled)
-			t.Fatalf("the commit %q never reached the remote (it has %q): %q", made, pushed, rows)
+			t.Fatalf("the runner never noted the commit %q: %q", made, rows)
 		}
+	}
+	if out, _ := exec.Command("git", "-C", bare, "rev-parse", "--verify", "--quiet", "refs/heads/bob").Output(); len(out) != 0 {
+		t.Fatalf("the commit was pushed: %s", out)
 	}
 }
 

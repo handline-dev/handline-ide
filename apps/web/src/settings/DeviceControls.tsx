@@ -1,5 +1,18 @@
 // A device's On/Off switch, its state as a shape and a word. Shared by the Cluster list, a device's page and the device list.
-import { Circle, CircleDot, Globe, Laptop, Loader, Power, Server, Smartphone, Trash2, TriangleAlert, type LucideIcon } from 'lucide-react';
+import {
+  Circle,
+  CircleDot,
+  Clock,
+  Globe,
+  Laptop,
+  Loader,
+  Power,
+  Server,
+  Smartphone,
+  Trash2,
+  TriangleAlert,
+  type LucideIcon,
+} from 'lucide-react';
 import type { ReactNode } from 'react';
 import { blocksTurnOn } from '@handline/app-core/devices';
 import { ago, clockOrDay } from '@handline/app-core/shared';
@@ -163,7 +176,7 @@ export function confirmRevoke({
 }
 
 /** The device an agent is on, or that it is offline there and since when. */
-export function DeviceLine({ device }: { device: { name: string; online: boolean; since: string | null; push: string | null } }) {
+export function DeviceLine({ device }: { device: { name: string; online: boolean; since: string | null; uncopied: string | null } }) {
   const Icon = device.online ? Laptop : TriangleAlert;
   return (
     <span data-agent-device className="flex flex-col gap-0.5 px-1 text-xs">
@@ -171,10 +184,10 @@ export function DeviceLine({ device }: { device: { name: string; online: boolean
         <Icon size={12} />
         {device.online ? `On ${device.name}` : `Offline: ${device.name}${device.since ? ` since ${clockOrDay(device.since)}` : ''}`}
       </span>
-      {device.push && (
-        <span className="flex items-center gap-1.5 text-warning-text">
-          <TriangleAlert size={12} />
-          {device.push}
+      {device.uncopied && (
+        <span className="flex items-center gap-1.5 text-muted">
+          <Clock size={12} />
+          {device.uncopied}
         </span>
       )}
     </span>

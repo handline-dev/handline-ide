@@ -190,3 +190,26 @@ func TestAPinIsOwedUntilTheStartThatKeepsItAndASecondMoveKeepsTheFirstClaimsPin(
 		t.Fatalf("owed again after the copy: %v %v", owed, err)
 	}
 }
+
+func TestReleasePinsTheHeldCopyForTheNextClaim(t *testing.T) {
+	for _, held := range []string{"copied", ""} {
+		q := open(t)
+		task := seedTask(t, q, "a", "x")
+		ok(t, db.SetTaskDevice(q, task, "box"))
+		_, _, _, _, err := Current(q, task)
+		ok(t, err)
+		if held != "" {
+			ok(t, NoteCopied(q, task, 0, held, "/repo", 10))
+		}
+		ok(t, Release(q, task, "other", 11))
+		if db.TaskDevice(q, task) != "box" {
+			t.Fatal("another machine's release leaves it")
+		}
+		ok(t, Release(q, task, "box", 11))
+		pin, owed, err := PinOwed(q, task)
+		ok(t, err)
+		if db.TaskDevice(q, task) != "" || owed != (held != "") || pin.SHA != held {
+			t.Fatalf("held %q: device %q, pin %+v owed %v", held, db.TaskDevice(q, task), pin, owed)
+		}
+	}
+}

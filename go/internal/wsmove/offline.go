@@ -102,7 +102,7 @@ func (m *Mover) moveOffline(w team.MovingWorkspace, from, to, fromName, toName s
 		}
 	}
 	m.log("wsmove: %s: moved to %s from its remote", w.Name, toName)
-	said = fmt.Sprintf("%s moved to %s from its remote: its agents' next sessions start there from their handoffs and their branches' last pushed commits. Work not pushed from %s stays there.",
+	said = fmt.Sprintf("%s moved to %s from its remote: its agents' next sessions start there from their handoffs. Commits not landed stay on %s until it is back.",
 		w.Name, toName, fromName)
 	said += late
 	if len(left) > 0 {

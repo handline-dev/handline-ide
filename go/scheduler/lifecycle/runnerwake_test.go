@@ -6,6 +6,7 @@ import (
 
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/states"
+	"github.com/handline/handline/go/data/workrefs"
 )
 
 // fakeRunners: wait says what WaitFor answers for box.
@@ -232,6 +233,37 @@ func TestARestartOfASessionOnAGoneRunnerStartsFreshElsewhere(t *testing.T) {
 		if _, _, ok, _ := db.LastEvent(m.Q, "a", "terminal_gone"); !ok {
 			t.Fatalf("%s: the forgotten terminal is told", gone)
 		}
+	}
+}
+
+// The task such a restart lets go of is pinned at the copy the main computer holds, so its next session starts there.
+func TestARestartOffAGoneRunnerPinsTheTaskAtItsCopy(t *testing.T) {
+	m, r, _, _ := closedOnRunner(t)
+	r.gone = "offline"
+	reopen(t, m, states.Running)
+	task, err := db.NewTask(m.Q, "work", "a", "boss", 0, db.DefaultPriority, "", 0, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := m.Q.Exec("UPDATE tasks SET sent_at = 1, device = 'box' WHERE id = ?", task); err != nil {
+		t.Fatal(err)
+	}
+	const inHand = true
+	if err := db.SetCurrentTask(m.Q, "a", task, inHand); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, _, _, err := workrefs.Current(m.Q, task); err != nil {
+		t.Fatal(err)
+	}
+	if err := workrefs.NoteCopied(m.Q, task, 0, "copied", "/repo", 1); err != nil {
+		t.Fatal(err)
+	}
+	if ok, said, err := m.RestartAgent("a", SessionStatus{SessionID: "sess-1"}, RestartOpts{By: "boss", Person: true, Force: true}); err != nil || !ok {
+		t.Fatalf("%v %q %v", ok, said, err)
+	}
+	var sha string
+	if err := m.Q.QueryRow("SELECT sha FROM task_refs WHERE task = ? AND claim = 0 AND closed_at IS NOT NULL", task).Scan(&sha); err != nil || sha != "copied" {
+		t.Fatalf("the old claim closed at %q: %v", sha, err)
 	}
 }
 

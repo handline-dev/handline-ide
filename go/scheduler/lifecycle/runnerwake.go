@@ -7,6 +7,7 @@ import (
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/states"
 	"github.com/handline/handline/go/data/team"
+	"github.com/handline/handline/go/data/workrefs"
 	"github.com/handline/handline/go/kit/textsafe"
 )
 
@@ -119,7 +120,7 @@ func (m *Manager) leaveGoneSession(agent string, st SessionStatus, o goneOpts) b
 	m.recordUnlessKept(agent, st.SessionID, "session on a machine that is gone")
 	if o.ClearTask {
 		if task := must(db.DoingTask(m.Q, agent)); task != 0 {
-			check(db.ClearTaskDevice(m.Q, task, node))
+			check(workrefs.Release(m.Q, task, node, m.now())) // its next session starts at the copy the main computer holds
 		}
 	}
 	row := must(db.GetAgentState(m.Q, agent))

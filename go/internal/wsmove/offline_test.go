@@ -58,7 +58,7 @@ func TestAMoveOffAnOfflineMachineWaitsOnNoTurnClonesTheRemoteTakesTheSessionsBac
 	if strings.Join(r.events, ",") != "hold,forget a1,forget a2,unhold" {
 		t.Fatalf("a session there was waited on or closed: %v", r.events)
 	}
-	if !strings.Contains(said, "Work not pushed from MacBook Air stays there.") || !strings.Contains(said, "/w/notes has no remote, so it stays on MacBook Air.") {
+	if !strings.Contains(said, "Commits not landed stay on MacBook Air until it is back.") || !strings.Contains(said, "/w/notes has no remote, so it stays on MacBook Air.") {
 		t.Fatalf("said %q", said)
 	}
 	if err := r.m.Sweep(); err != nil || r.air.did("remove") {

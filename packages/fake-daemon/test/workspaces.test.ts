@@ -496,8 +496,8 @@ test('workspace.move off a machine offline over a minute takes it from its remot
   const r = await move('handline', 'm-fake', '2');
   assert.equal(
     r.said,
-    "handline moved to mac from its remote: its agents' next sessions start there from their handoffs and their branches' last pushed " +
-      'commits. Work not pushed from MacBook Air stays there. /Users/me/Documents/recipe-site has no remote, so it stays on MacBook Air.',
+    "handline moved to mac from its remote: its agents' next sessions start there from their handoffs. Commits not landed " +
+      'stay on MacBook Air until it is back. /Users/me/Documents/recipe-site has no remote, so it stays on MacBook Air.',
   );
   assert.equal((await named(client, 'handline')).machine, 'm-fake');
   await client.call('workspace.create', { name: 'garden', folder: '~/code/garden', request_id: 'mo-c' });

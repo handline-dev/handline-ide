@@ -39,8 +39,6 @@ type Beat struct {
 	SetAside *joined.SetAside `json:"set_aside,omitempty"`
 	// App is the Mac app around this runner (a cluster engine's), nil for none.
 	App *App `json:"app,omitempty"`
-	// PushFailed is each repo whose last push from here failed (rejected, or given up), until a push to it goes through.
-	PushFailed []PushFailure `json:"push_failed,omitempty"`
 	// Origins is what each folder of the workspaces on this machine is cloned from, by folder ("" for none another machine can
 	// reach), nil when the master named no folders.
 	Origins map[string]string `json:"origins,omitempty"`
@@ -84,15 +82,6 @@ func (b Beat) Where() string {
 type BeatAuthor struct {
 	Name  string `json:"name"`
 	Email string `json:"email"`
-}
-
-// PushFailure is a repo a push to failed: its name and git's one-line reason. ConnectGitHub is the person, by key, whose GitHub
-// connected on this machine would clear it, "" when that changes nothing.
-type PushFailure struct {
-	Repo   string `json:"repo"`
-	Reason string `json:"reason"`
-
-	ConnectGitHub string `json:"connect_github,omitempty"`
 }
 
 // Door is an address a master serves (host:port), its certificate's fingerprint ("" for a plain door) and the fingerprint of the ML-DSA-65

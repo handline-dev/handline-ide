@@ -82,8 +82,8 @@ type Registry struct {
 	dropping map[string]bool // node/person of each removed person's GitHub drop under way (dropRemoved)
 	// GitHubChanged, when set, is told a runner's heartbeat named other GitHub connections than its last.
 	GitHubChanged func()
-	// PushesChanged, when set, is told a runner's heartbeat named other failed pushes than its last.
-	PushesChanged func()
+	// CopiesChanged, when set, is told a runner that cannot be pulled from (PullReach) reported other commits than in its last heartbeat.
+	CopiesChanged func()
 	// PressAsked hears that node was asked to update for a press on another of its person's machines (CarryPress); nil for none.
 	PressAsked func(node string)
 	// AppReported, when set, is told each update-capable app report as the registry keeps its runner's heartbeat, with mu held.
@@ -466,6 +466,41 @@ func (r *Registry) LinkOf(node string) any {
 		return c
 	}
 	return nil
+}
+
+// What keeps a runner's commits from being copied here (PullWait), besides the marks of its network (runner.MarkCellular, MarkLowData).
+const (
+	PullOffline = "offline"
+	PullRelay   = "relay"
+)
+
+// PullWait is what keeps node's commits from being copied here now, "" for nothing: it is offline, its link is the relay, or the limit
+// on cellular data holds it (Held).
+func (r *Registry) PullWait(node string) string {
+	switch b, held := r.Held(node); {
+	case r.LinkOf(node) == nil:
+		return PullOffline
+	case !r.Direct(node):
+		return PullRelay
+	case held:
+		return b.Mark()
+	}
+	return ""
+}
+
+// PullReach is PullWait in a sentence's words, "" for nothing.
+func (r *Registry) PullReach(node string) string {
+	switch r.PullWait(node) {
+	case PullOffline:
+		return "it is offline"
+	case PullRelay:
+		return "it is reached over the relay"
+	case runner.MarkLowData:
+		return "it is in Low Data Mode"
+	case runner.MarkCellular:
+		return "it is on cellular data"
+	}
+	return ""
 }
 
 // Runner drives one runner over its link.

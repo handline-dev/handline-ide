@@ -24,7 +24,7 @@ main computer.
 |---|---|
 | Keep the board; pick the task, agent and account; triggers, timeouts, deliveries; build the launch | main computer |
 | Open and stop terminals, press keys, capture the screen | the runner the session is on |
-| Keep a project's folder, the repo itself; make, reuse and prune its agents' worktrees there as the main computer asks; push an agent's branch to origin after each commit, where the project has one | the machine the project is on |
+| Keep a project's folder, the repo itself; make, reuse and prune its agents' worktrees there as the main computer asks | the machine the project is on |
 | Bring the agent's memory and the shared skills down at launch, send memory changes up; record hooks and usage | that runner |
 | A command's lease (`hl use`) on a runner: the main computer grants it, the runner holds it for the command and gives it back when the command's process is gone (after a runner restart, the main computer's ceiling ends it) | that runner |
 | Keep a copy of the board, up to a minute behind | each shared runner |
@@ -60,7 +60,7 @@ main computer.
    newest heartbeat, the main computer's own as any other's; `devices.list` keeps only what was paired. `blockers` is the answer
    placement gives each agent whose workspace is there, one row a reason with the agents it stops: no login of their
    vendor, their CLI not installed, a Handline too old (or too new) for the main computer's, none of their accounts able to start, the
-   CPU limit, a move under way; and a repo whose last push failed. A machine is refused On only by a row that stops every
+   CPU limit, a move under way; and commits not copied to the main computer yet. A machine is refused On only by a row that stops every
    agent of the team (`all`).
 5. **Accounts:** a runner uses the accounts logged in on it; the main computer's logins are never copied. An account
    logged in on two devices is one account, and its sessions on both count. A Claude login is known by its email; a Codex
@@ -137,7 +137,7 @@ app attaches to a runner's terminal through the main computer, which relays the 
   worktrees whose work is held only there. A home whose join set its own board aside then leaves: the main computer's
   credential, its place on the relay, the copy of the cluster's board and the runner's files go, and the daemon starts
   again as the main computer of the board it set aside. Any other home (the Mac app's engine for a cluster) only stops; the app
-  drops that engine, keeping its home on disk only while it holds work that could not be pushed.
+  drops that engine, keeping its home on disk only while it holds work the main computer has not copied.
 
 ## 4. The main computer moves
 
