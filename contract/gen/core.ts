@@ -685,8 +685,8 @@ export type Later = unknown | unknown;
 
 /** One open item waiting on the founder. A task given to the founder (or the ask on it) is `task`, an agent's `@human` ask in a task comment is `comment`, an agent's open permission prompt or dialog is `prompt`, a proposal that waits is `proposal` (a run proposal on the task its agent raised it on, standing for the owner's turn it put there, and listed with need running while the run it started runs), something the machine needs is `machine`, and macOS permission windows an agent's command raised, while one is up, are `macos` (news only: the person answers them in the macOS window, so their need is alert and no count holds them). A plain say is not an item: nothing is asked. */
 export type ForYouItem = {
-  kind: "task" | "comment" | "prompt" | "proposal" | "machine" | "macos";
-  /** task: the task number. comment: the comment's number (InboxItem.comment), or the request's ref for an ask that is on no task. prompt: Prompt.id. proposal: the proposal's id (Proposal.id). machine: the warning, `disk`, `login:<account>`, `delivery:<ref>` or `undelivered:<task>`. macos: MacAsk.id. The pair (kind, id) names the item, as in the keys of NavPrefs.later. */
+  kind: "task" | "comment" | "prompt" | "proposal" | "machine" | "macos" | "offline_device";
+  /** task: the task number. comment: the comment's number (InboxItem.comment), or the request's ref for an ask that is on no task. prompt: Prompt.id. proposal: the proposal's id (Proposal.id). machine: the warning, `disk`, `login:<account>`, `delivery:<ref>` or `undelivered:<task>`. macos: MacAsk.id. offline_device: the node id and its last-seen Unix timestamp, joined by @. The pair (kind, id) names the item, as in the keys of NavPrefs.later. */
   id: string;
   /** Who asks; null for the machine. */
   agent: Who | null;

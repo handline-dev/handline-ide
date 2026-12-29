@@ -3794,12 +3794,13 @@
        "prompt",
        "proposal",
        "machine",
-       "macos"
+       "macos",
+       "offline_device"
       ]
      },
      "id": {
       "type": "string",
-      "description": "task: the task number. comment: the comment's number (InboxItem.comment), or the request's ref for an ask that is on no task. prompt: Prompt.id. proposal: the proposal's id (Proposal.id). machine: the warning, `disk`, `login:<account>`, `delivery:<ref>` or `undelivered:<task>`. macos: MacAsk.id. The pair (kind, id) names the item, as in the keys of NavPrefs.later."
+      "description": "task: the task number. comment: the comment's number (InboxItem.comment), or the request's ref for an ask that is on no task. prompt: Prompt.id. proposal: the proposal's id (Proposal.id). machine: the warning, `disk`, `login:<account>`, `delivery:<ref>` or `undelivered:<task>`. macos: MacAsk.id. offline_device: the node id and its last-seen Unix timestamp, joined by @. The pair (kind, id) names the item, as in the keys of NavPrefs.later."
      },
      "agent": {
       "oneOf": [
