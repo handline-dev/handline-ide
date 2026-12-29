@@ -31,6 +31,7 @@ import (
 	"github.com/handline/handline/go/internal/watcher"
 	"github.com/handline/handline/go/internal/webtab"
 	"github.com/handline/handline/go/kit/actor"
+	"github.com/handline/handline/go/kit/owners"
 	"github.com/handline/handline/go/kit/paths"
 	"github.com/handline/handline/go/kit/protected"
 	"github.com/handline/handline/go/kit/store"
@@ -186,8 +187,14 @@ func (d *Daemon) wireDevices() {
 	}
 	d.dev = devices.NewProved(dbpkg.DeviceStore{DB: db, ReplacedRegistration: d.unenrollRegistration}, protected.New(cfg.Home))
 	d.dev.Log, d.dev.Self = cfg.Log, d.nodes.Self
+	d.dev.Sharing = d.shareRow
 	d.dev.BeforeRevoke = func(device string) {
 		if node, err := d.nodeOfDevice(device); err == nil {
+			if had, err := owners.EndShare(protected.New(cfg.Home), node); err != nil {
+				cfg.Log("nodes: %s: its approval to share was not ended: %v", node, err)
+			} else if had.State == owners.ShareWaiting {
+				d.withdrawShareAsk(node)
+			}
 			if _, err := d.nodes.Reclaim(node, "its device was revoked"); err != nil {
 				cfg.Log("nodes: %s: its sessions were not taken back: %v", node, err)
 			}
@@ -292,6 +299,7 @@ func (d *Daemon) wireStream() {
 	d.local = d.newServer("local")
 	d.seedHealth()
 	d.armPause() // a pause kept across a restart still ends at its until
+	d.askShares() // the last of what an ask is told through is made
 }
 
 // firstLook builds the watcher and takes its first look, a silent baseline, with Watch on.

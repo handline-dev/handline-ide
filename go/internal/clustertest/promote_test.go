@@ -63,10 +63,22 @@ func isMaster(n *cluster.Node, node string, number int64) bool {
 	return m["id"] == node && fmt.Sprint(m["number"]) == fmt.Sprint(number)
 }
 
-// ready waits until runner r can be made the master and runner other can find it: r holds the board's copy, and other was told r's
-// door.
+// share has the master's owner share r, their own device, which approves it too.
+func share(t *testing.T, master, r *cluster.Node) {
+	t.Helper()
+	node := joined.NodeIDOf(r.Home)
+	waitFor(t, r.Name+" shared", func() bool {
+		_, err := master.Call("setting.set", map[string]any{"key": "share", "device": node, "value": "team", "request_id": "share-" + node})
+		return err == nil
+	})
+}
+
+// ready shares runners r and other, then waits until r can be made the master and other can find it: r holds the board's copy, and
+// other was told r's door.
 func ready(t *testing.T, c *cluster.Cluster, r, other *cluster.Node) {
 	t.Helper()
+	share(t, c.Master, r)
+	share(t, c.Master, other)
 	node := joined.NodeIDOf(r.Home)
 	waitFor(t, r.Name+"'s copy of the board", func() bool { rw := row(c.Master, node); return rw != nil && rw["copy"] != nil })
 	waitFor(t, other.Name+" told of "+r.Name+"'s door", func() bool {

@@ -79,17 +79,12 @@ func (r *Registry) workMirror(c *rpc.Conn, p map[string]any) (any, error) {
 
 // mirrorRefused is the refusal a machine meets as a mirror of the main computer's commits, nil for one that may mirror them.
 func (r *Registry) mirrorRefused(node string) (*rpc.Error, error) {
-	holds, err := r.holdsBoard(node)
+	holds, err := r.Holds(node)
 	if err != nil {
 		return nil, err
 	}
 	if !holds {
 		return rpc.Refused("only a shared machine mirrors the commits of tasks", "owner", ""), nil
-	}
-	if on, err := r.keepsCopy(node); err != nil {
-		return nil, err
-	} else if !on {
-		return rpc.Refused("the owner turned off the copies kept here", "off", ""), nil
 	}
 	return nil, nil
 }

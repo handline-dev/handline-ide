@@ -20,6 +20,7 @@ import (
 	"github.com/handline/handline/go/internal/relay"
 	"github.com/handline/handline/go/kit/joined"
 	"github.com/handline/handline/go/protocol/devices"
+	"github.com/handline/handline/go/protocol/rpc"
 )
 
 // startSignedIn is a master signed in at a test account server, its relay door open.
@@ -245,7 +246,7 @@ func TestAMachineElsewhereJoinsOverTheRelayAndOnlyTextCrossesIt(t *testing.T) {
 	}
 	mk, _ := accountsrv.StaticKey(d.cfg.Home)
 	k, ok := accountsrv.Load(home)
-	if !ok || !k.Owner || k.Server != as.URL || !slices.Contains(m.Keys, relay.EncodeKey(mk.MasterKey())) || len(m.Keys) != 2 { // its own too
+	if !ok || !k.Owner || k.Server != as.URL || !slices.Contains(m.Keys, relay.EncodeKey(mk.MasterKey())) || len(m.Keys) != 1 { // its own only once shared
 		t.Fatalf("kept %+v %v, keys %v", k, ok, m.Keys)
 	}
 	if d.accountDevice(m.Device) != k.Device {
@@ -320,6 +321,7 @@ func TestADeviceGoneAtTheAccountServerIsRegisteredAnew(t *testing.T) {
 		}
 		return got
 	}
+	shareDevice(t, d, dv.Node)
 	first := enroll()
 	if again := enroll(); again["device"] != first["device"] || again["key"] != nil {
 		t.Fatalf("a listed device was registered again: %v, first %v", again, first)
@@ -438,11 +440,11 @@ func strangerOwner(t *testing.T, as *accounttest.Server) (id, deviceKey, pub str
 	return g.Device.ID, g.Device.Key, pub
 }
 
-// The keys a master gives its devices as a main computer to take are its own and those of the owner's machines it paired: an owner
+// The keys a master gives its devices as a main computer to take are its own and those of the shared machines it paired: an owner
 // registration made at the account server without it (a sign-in elsewhere, or a call with that sign-in's owner key) is in none of the
 // answers that carry them, and is logged once, by its id alone. A registration is not made the owner's by a member's machine or a phone
 // that names it.
-func TestOnlyTheOwnerMachinesAMasterPairedAreGivenAsMasters(t *testing.T) {
+func TestOnlyTheSharedMachinesAMasterPairedAreGivenAsMasters(t *testing.T) {
 	t.Parallel()
 	var mu sync.Mutex
 	var logged []string
@@ -454,6 +456,7 @@ func TestOnlyTheOwnerMachinesAMasterPairedAreGivenAsMasters(t *testing.T) {
 		}
 	})
 	dv, pub := joinedDevice(t, d) // the owner's server
+	shareDevice(t, d, dv.Node)
 	const keepKey = false
 	own, _ := accountsrv.StaticKey(d.cfg.Home)
 	want := []string{relay.EncodeKey(own.MasterKey()), pub}
@@ -532,6 +535,7 @@ func TestOnlyTheOwnerMachinesAMasterPairedAreGivenAsMasters(t *testing.T) {
 func TestRelayKeysDropARevokedMachineWithoutTheAccountServer(t *testing.T) {
 	d, server := startSignedIn(t)
 	first, firstKey := joinedDevice(t, d)
+	shareDevice(t, d, first.Node)
 	const keepKey = false
 	if _, err := d.relayEnroll(first, firstKey, keepKey); err != nil {
 		t.Fatal(err)
@@ -546,6 +550,7 @@ func TestRelayKeysDropARevokedMachineWithoutTheAccountServer(t *testing.T) {
 		t.Fatal(err)
 	}
 	secondKey := relay.EncodeKey(key.Public)
+	shareDevice(t, d, second.Node)
 	if _, err := d.relayEnroll(second, secondKey, keepKey); err != nil {
 		t.Fatal(err)
 	}
@@ -562,54 +567,28 @@ func TestRelayKeysDropARevokedMachineWithoutTheAccountServer(t *testing.T) {
 	}
 }
 
-func TestRelayKeysFollowThePersonsRole(t *testing.T) {
+func TestRelayKeysFollowTheMachinesShare(t *testing.T) {
 	d, _ := startSignedIn(t)
 	if _, err := d.startSignIn("browser-code", "verifier"); err != nil {
 		t.Fatal(err)
 	}
-	code, _ := pairCode(d.dev)
-	ownerDevice := joinAs(t, d, code, "owner-phone", "ios", "")["result"].(map[string]any)
-	owner := helloAs(t, d, ownerDevice["token"].(string))
-	person, code := member(t, d, "Kim")
-	if got := rpcAs(owner, "person.set_role", `{"person":"`+person+`","role":"owner","request_id":"promote"}`); got["result"] == nil {
-		t.Fatalf("promote: %v", got)
-	}
-	_, machine, err := redeem(d.dev, code, "kim-mac", "mac", "n-kim", "hw-kim")
-	if err != nil {
-		t.Fatal(err)
-	}
-	listed, err := d.dev.Devices()
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, device := range listed {
-		if device.ID == machine.ID {
-			machine = device
-		}
-	}
-	key, err := relay.NewKeypair()
-	if err != nil {
-		t.Fatal(err)
-	}
-	public := relay.EncodeKey(key.Public)
+	machine, public := joinedDevice(t, d)
 	const keepKey = false
 	if _, err := d.relayEnroll(machine, public, keepKey); err != nil {
 		t.Fatal(err)
 	}
-	if !slices.Contains(d.cachedRelayKeys(), public) {
-		t.Fatal("the owner machine is missing")
-	}
-	if got := rpcAs(owner, "person.set_role", `{"person":"`+person+`","role":"member","request_id":"demote"}`); got["result"] == nil {
-		t.Fatalf("demote: %v", got)
-	}
 	if slices.Contains(d.cachedRelayKeys(), public) {
-		t.Fatal("the former owner's machine is still offered as a main computer")
+		t.Fatal("an unshared machine is offered as a main computer")
 	}
-	if got := rpcAs(owner, "person.set_role", `{"person":"`+person+`","role":"owner","request_id":"promote-again"}`); got["result"] == nil {
-		t.Fatalf("promote again: %v", got)
-	}
-	if !slices.Contains(d.cachedRelayKeys(), public) {
-		t.Fatal("the owner machine was not restored to the list")
+	owner := rpc.Caller{Kind: "person", Key: "p1", Role: "owner"}
+	for i, want := range []bool{true, false} {
+		value := []string{"team", "off"}[i]
+		if _, err := d.local.Dispatch(owner, "t", "", "setting.set", map[string]any{"key": "share", "device": machine.Node, "value": value, "request_id": "keys-" + value}); err != nil {
+			t.Fatal(err)
+		}
+		if got := slices.Contains(d.cachedRelayKeys(), public); got != want {
+			t.Fatalf("share %s: listed %v, want %v", value, got, want)
+		}
 	}
 }
 

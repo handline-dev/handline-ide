@@ -41,6 +41,7 @@ export const reads = {
   "device.asks": { resource: "device_asks", feed: "device_asks" },
   "devices.list": { resource: "devices", feed: "devices" },
   "signin.status": { resource: "signin" },
+  "device.share_asks": { resource: "share_asks", feed: "device_asks" },
   "node.status": { resource: "nodes", feed: "nodes" },
   "data.status": { resource: "data", feed: "nodes" },
   "office.get": { resource: "office", id: "workspace", feed: "office" },

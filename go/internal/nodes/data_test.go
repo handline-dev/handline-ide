@@ -6,6 +6,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/handline/handline/go/data/config"
+	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/internal/boardcopy"
 	"github.com/handline/handline/go/internal/runner"
 	"github.com/handline/handline/go/kit/owners"
@@ -23,7 +25,20 @@ func ownersRegistry(t *testing.T) *Registry {
 	if err := owners.Keep(protected.New(r.Home), "p1", "owner"); err != nil {
 		t.Fatal(err)
 	}
+	r.ShareOf = storedShare(r)
+	storetest.Exec(t, r.DB, "UPDATE nodes SET share = 'team' WHERE id = 'n1'")
 	return r
+}
+
+// storedShare stands in for settingsreg.ShareOf, which adds the approval: what each machine's row says.
+func storedShare(r *Registry) func(string) (Share, error) {
+	return func(node string) (Share, error) {
+		share, _, _, err := db.NodeShare(r.DB, node)
+		if err != nil || !share.Valid {
+			return Share{Mode: config.ShareOff}, err
+		}
+		return Share{Mode: share.String}, nil
+	}
 }
 
 func chatsOf(t *testing.T, r *Registry) []any {
@@ -33,58 +48,6 @@ func chatsOf(t *testing.T, r *Registry) []any {
 		t.Fatal(err)
 	}
 	return got.(map[string]any)["chats"].([]any)
-}
-
-// A machine keeps a copy until its owner turns it off: off, its pulls are refused and it leaves the list; on, it is listed again.
-func TestKeepCopyTurnsAMachinesCopyOffAndOn(t *testing.T) {
-	r := ownersRegistry(t)
-	now := time.Now()
-	r.Copy.set("n1", &now)
-	if got := chatsOf(t, r); len(got) != 2 || got[1].(map[string]any)["node"] != "n1" {
-		t.Fatalf("by default %v", got)
-	}
-	if _, err := r.keepCopy(nil, map[string]any{"node": "n1", "on": false}); err != nil {
-		t.Fatal(err)
-	}
-	if got := chatsOf(t, r); len(got) != 1 {
-		t.Fatalf("off, still listed: %v", got)
-	}
-	if r.CopyOf("n1") != nil {
-		t.Fatal("off, its copy is still shown as held")
-	}
-	link := &rpc.Conn{}
-	r.links["n1"] = link
-	_, err := r.copyPull(link, map[string]any{})
-	var refused *rpc.Error
-	if !errors.As(err, &refused) || refused.Data["gate"] != "off" {
-		t.Fatalf("off, a pull is answered %v", err)
-	}
-	if _, err := r.keepCopy(nil, map[string]any{"node": "n1", "on": true}); err != nil {
-		t.Fatal(err)
-	}
-	if got := chatsOf(t, r); len(got) != 2 {
-		t.Fatalf("on again: %v", got)
-	}
-	if _, err := r.copyPull(link, map[string]any{}); err != nil {
-		if errors.As(err, &refused) && refused.Data["gate"] == "off" {
-			t.Fatalf("on again, a pull is still refused: %v", err)
-		}
-	}
-}
-
-// keep_copy names a machine that exists, is not the main computer and is an owner's.
-func TestKeepCopyRefusesWhatCannotKeepOne(t *testing.T) {
-	r := ownersRegistry(t)
-	storetest.Exec(t, r.DB, "INSERT INTO nodes(id, joined_at, working) VALUES('n2', 2, 1)")
-	if _, err := r.keepCopy(nil, map[string]any{"node": "nope", "on": false}); err == nil {
-		t.Fatal("a machine that does not exist")
-	}
-	if _, err := r.keepCopy(nil, map[string]any{"node": "n2", "on": false}); err == nil {
-		t.Fatal("a machine of no owner")
-	}
-	if _, err := r.keepCopy(nil, map[string]any{"node": "n1"}); err == nil {
-		t.Fatal("no on")
-	}
 }
 
 // Each state of a copy: level with the master, behind by seconds, paused over the relay, stopped past what the master keeps.
@@ -159,55 +122,52 @@ func TestCopyHoldersListTheMachinesKeepingACopyThatHoldSomething(t *testing.T) {
 	if err != nil || len(got) != 1 || got[0].Node != "n1" || got[0].Upto != 42 {
 		t.Fatalf("holders %v %v", got, err)
 	}
-	storetest.Exec(t, r.DB, "UPDATE nodes SET keep_copy = 0 WHERE id = 'n1'")
+	storetest.Exec(t, r.DB, "UPDATE nodes SET share = 'off' WHERE id = 'n1'")
 	if got, err := r.CopyHolders(); err != nil || len(got) != 0 {
-		t.Fatalf("off, still listed: %v %v", got, err)
+		t.Fatalf("unshared, still listed: %v %v", got, err)
 	}
 }
 
-// A machine another person shares keeps a copy of the board and is a candidate to take it over; the same person's personal machine
-// keeps none, and its pull is refused for that.
-func TestASharedMachineOfAnotherPersonKeepsACopyAPersonalOneDoesNot(t *testing.T) {
+// A shared machine keeps a copy of the board and is a candidate to take it over, whoever owns it; an unshared one keeps none, an
+// owner's included, and its pulls are refused.
+func TestOnlyASharedMachineKeepsACopyAnOwnersUnsharedOneDoesNot(t *testing.T) {
 	r := ownersRegistry(t)
 	storetest.Exec(t, r.DB, "INSERT INTO people(id, display_name, role, created_at) VALUES(2, 'Sam', 'member', 0)")
-	storetest.Exec(t, r.DB, "INSERT INTO nodes(id, joined_at, working, person, share, door) VALUES('shared', 2, 1, 2, 'team', '10.0.0.3:1'), ('mine', 3, 1, 2, NULL, '10.0.0.4:1')")
+	storetest.Exec(t, r.DB, "INSERT INTO nodes(id, joined_at, working, person, share, door) VALUES('shared', 2, 1, 2, 'team', '10.0.0.3:1'), ('mine', 3, 1, 1, NULL, '10.0.0.4:1')")
 	r.Copy.pulled("shared", 7)
 	r.Copy.pulled("mine", 9)
 	got, err := r.CopyHolders()
 	if err != nil || len(got) != 1 || got[0].Node != "shared" {
 		t.Fatalf("holders %v %v", got, err)
 	}
-	if chats := chatsOf(t, r); len(chats) != 3 { // the main computer, the owner's n1 and the shared one
+	if chats := chatsOf(t, r); len(chats) != 3 { // the main computer, the shared n1 and the shared one
 		t.Fatalf("chats %v", chats)
 	}
-	doors, err := BoardDoors(r.DB, r.Home)
+	doors, err := r.BoardDoors()
 	if err != nil || len(doors) != 1 || doors[0].Node != "shared" {
 		t.Fatalf("doors %v %v", doors, err)
 	}
-	if only, err := Doors(r.DB, r.Home); err != nil || len(only) != 0 {
-		t.Fatalf("owners' doors %v %v", only, err)
+	link := &rpc.Conn{}
+	r.links["mine"] = link
+	for _, pull := range []map[string]any{{}, {"store": "p1"}} {
+		var refused *rpc.Error
+		if _, err := r.copyPull(link, pull); !errors.As(err, &refused) || refused.Data["gate"] != "owner" {
+			t.Fatalf("an owner's unshared machine pulling %v: %v", pull, err)
+		}
 	}
-	var refused *rpc.Error
-	if holds, err := r.holdsBoard("mine"); err != nil || holds {
-		t.Fatalf("a personal machine of another person holds the board: %v %v", holds, err)
-	}
-	if _, err := r.keepCopy(nil, map[string]any{"node": "mine", "on": true}); !errors.As(err, &refused) {
-		t.Fatalf("keep_copy on a personal machine of another person: %v", err)
-	}
-	if _, err := r.keepCopy(nil, map[string]any{"node": "shared", "on": true}); err != nil {
-		t.Fatalf("keep_copy on a shared machine: %v", err)
+	if holds, err := r.Holds(r.Self); err != nil || !holds {
+		t.Fatalf("the main computer holds its data: %v %v", holds, err)
 	}
 }
 
-// An owner's machine may keep every person's store; another person's personal machine only its own person's, and a pull of another
-// person's store is refused there.
-func TestAMachineMayKeepTheStoreOfItsOwnPersonOrAnySharedOne(t *testing.T) {
+// A shared machine may keep every person's store, and an unshared one none, its own person's included.
+func TestOnlyASharedMachineIsToldTheStores(t *testing.T) {
 	r := ownersRegistry(t)
 	r.Copy.Stores = func() []string { return []string{"p1", "p2"} }
 	r.Copy.StoreDir = func(person string) string { return t.TempDir() }
 	storetest.Exec(t, r.DB, "INSERT INTO people(id, display_name, role, created_at) VALUES(2, 'Kim', 'member', 0)")
 	storetest.Exec(t, r.DB, "INSERT INTO nodes(id, joined_at, working, person) VALUES('n2', 2, 1, 2)")
-	for node, want := range map[string][]string{"n1": {"p1", "p2"}, "n2": {"p2"}} {
+	for node, want := range map[string][]string{"n1": {"p1", "p2"}, "n2": {}} {
 		link := &rpc.Conn{}
 		r.links[node] = link
 		got, err := r.copyStores(link, nil)
@@ -216,15 +176,6 @@ func TestAMachineMayKeepTheStoreOfItsOwnPersonOrAnySharedOne(t *testing.T) {
 		}
 		if list := got.(map[string]any)["stores"].([]string); !slices.Equal(list, want) {
 			t.Fatalf("%s is told %v, want %v", node, list, want)
-		}
-	}
-	var refused *rpc.Error
-	if _, err := r.copyPull(r.links["n2"], map[string]any{"store": "p1"}); !errors.As(err, &refused) || refused.Data["gate"] != "owner" {
-		t.Fatalf("another person's machine pulling a store of p1: %v", err)
-	}
-	if _, err := r.copyPull(r.links["n2"], map[string]any{"store": "p2"}); err != nil {
-		if errors.As(err, &refused) && refused.Data["gate"] == "owner" {
-			t.Fatalf("a person's own machine is refused its own store: %v", err)
 		}
 	}
 }

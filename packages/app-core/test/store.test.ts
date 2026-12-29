@@ -203,7 +203,6 @@ test('the connection is lost once it has been gone for 5 s, at a first connect o
       return () => {};
     },
     onEvent: () => () => {},
-    onRetry: () => () => {},
     start: () => new Promise(() => {}),
     close: () => {},
   };

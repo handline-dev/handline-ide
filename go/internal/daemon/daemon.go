@@ -206,6 +206,7 @@ type Daemon struct {
 	relayKeysCached    []string            // the last owner-machine list sent on heartbeats
 	relayRegistrations []accountsrv.Device // the last successful account-server list
 	relayListKnown     bool
+	shareMu            sync.Mutex    // one change to what is asked and answered of a device's Share at a time
 	strangers          sync.Map      // the owner registrations this master did not pair, each logged once (masterKeys)
 	joinMu             sync.Mutex    // serializes joins and invite record changes
 	inviteWake         chan struct{} // a new invite to check
@@ -777,6 +778,8 @@ func (d *Daemon) newServer(transport string) *rpc.Server {
 	}
 	s.Register("node.handover", rpc.Method{Waits: true, Handler: d.handover}) // a runner's link, or another master's ask: refused elsewhere
 	s.Register("node.sessions.stop", rpc.Method{Handler: d.stopSessions})
+	s.Register("device.share_asks", rpc.Method{Handler: d.shareAsks, Read: true})
+	s.Register("device.share_decide", rpc.Method{Handler: d.decideShare})
 	s.Register("node.unshared_preview", rpc.Method{Handler: d.unsharedPreview, Read: true})
 	chatsEnv := d.chatsEnv()
 	for _, name := range chats.Methods {
@@ -797,11 +800,7 @@ func (d *Daemon) newServer(transport string) *rpc.Server {
 	devices.Register(s, d.dev, d.hub.Emit)
 	d.app.register(s)
 	peoplewrites.Register(s, &peoplewrites.Env{DB: d.db, Dev: d.dev, Kept: protected.New(d.cfg.Home), Invite: d.invitePerson,
-		Leave: d.personLeaves, LogOut: d.personLogsOut, RoleChanged: func() {
-			if _, err := d.refreshRelayKeys(nil, keptRegistrations); err != nil {
-				d.cfg.Log("relay: the owner machines' keys were not refreshed: %v", err)
-			}
-		}})
+		Leave: d.personLeaves, LogOut: d.personLogsOut})
 	d.registerJoin(s)
 	d.registerDeviceAsks(s)
 	stream.Register(s, d.hub)

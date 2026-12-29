@@ -97,7 +97,6 @@ var layer = map[string]int{
 	"data/rowstate":          0,
 	"data/promptrows":        0,
 	"data/transcriptrows":    0,
-	"data/storecopyrows":     0,
 	"data/deviceminutes":     0,
 	"fixtureplay":            0,
 	"testgit":                0,

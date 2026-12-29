@@ -26,7 +26,6 @@ export * from '#src/kept.ts';
 export * from '#src/doc-calls.ts';
 export * from '#src/file-bytes.ts';
 export * from '#src/chat-read.ts';
-export { useOfflineCopy, useOfflineDoor, type OfflineCopy } from '#src/offline/chat.ts';
 export { useReading } from '#src/reading.ts';
 export * from '#src/task-actions.ts';
 export * from '#src/task-file.ts';

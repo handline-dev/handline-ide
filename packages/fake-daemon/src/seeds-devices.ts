@@ -252,6 +252,8 @@ export const DEVICE_SEEDS: Record<string, Seed> = {
     d.admin.lend({ id: 'd-share-mina', name: "Mina's MacBook", kind: 'mac', on: true, person: mina });
     d.admin.shares.set({ key: 'share', node: 'n-d-share-mini' }, 'team', OWNER);
     d.admin.shares.set({ key: 'share', node: 'n-d-share-mina' }, 'team', mina);
+    const approved = true;
+    d.admin.shares.decide('n-d-share-mina', approved, OWNER);
   },
   /** A move off a machine that is offline (HANDLINE_FAKE_SEEDS=all,move): handline on a MacBook Air offline since
    *  a while ago, site on a Mac mini On. */

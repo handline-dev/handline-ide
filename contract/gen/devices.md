@@ -22,6 +22,8 @@ A method marked write takes a required `request_id`. Framing, roles, errors and 
 | `device.revoke` | member | yes | `device`, `request_id` | `Accepted` | `refused`, `not_found` | settled | decided: revoke |
 | `device.update` | agent | yes | `device`, `request_id` | `Accepted` | `refused`, `not_found` | person, kind, build, app | decided: update |
 | `app.state` | owner |  | `version`, `ready?`, `channel?`, `own?`, `update?` | `object` | `refused`, `bad_request` | app | not cached |
+| `device.share_asks` | owner |  | none | `{asks}` |  |  | `share_asks`, fed by device_asks |
+| `device.share_decide` | owner | yes | `device`, `approve`, `request_id` | `Accepted` | `refused`, `not_found` |  | decided: decide sharing |
 | `device.make_master` | owner | yes | `device`, `request_id` | `Accepted` | `refused`, `not_found` | network, person, kind, node, copy, device, door, state, board | decided: make master |
 | `device.rename` | owner | yes | `device`, `name`, `request_id` | `Accepted` | `bad_request`, `refused`, `not_found` | network, name | authored: rename |
 | `device.push_token` | member | yes | `platform`, `token`, `sandbox?`, `seal_pub?`, `request_id` | `Accepted` | `refused`, `not_found` | device | not from the app |
@@ -44,8 +46,7 @@ A method marked write takes a required `request_id`. Framing, roles, errors and 
 | `node.launch` | member |  | `agent`, `params?` | `{binary_local, argv, env, warnings, files, shipped, agent_dir, memory_dir}` | `refused` | node, not_on_node, prompt_file, launch, state | not cached |
 | `node.agent_files` | member |  | `agent`, `files?`, `deleted?` | `Accepted` | `refused`, `bad_request` | node, not_on_node, path | not cached |
 | `traffic.get` | agent |  | `days?` | `{days, since, rows}` | `bad_request` |  | not cached |
-| `data.status` | member |  | none | `{chats, workspaces}` |  |  | `data`, fed by nodes |
-| `data.keep_copy` | owner | yes | `node`, `on`, `request_id` | `Accepted` | `bad_request`, `refused`, `not_found` | role | decided: keep a copy |
+| `data.status` | member |  | none | `{chats, shareable, workspaces}` |  |  | `data`, fed by nodes |
 
 ### `device.ask`
 
@@ -114,6 +115,14 @@ Update a machine of the cluster, the master's own included: a lent machine takes
 ### `app.state`
 
 The Mac app tells its own daemon the version it runs, the one it has ready, and the update channel it uses. Only the founder's Mac app (hello client electron) on this machine's socket, gate `app`; sent at each connect and each change of its update. The daemon keeps the newest in memory, with that connection, until it ends: ready is the newer version its channel has, found whether or not a window is open, and is the cluster's newest (node.status newest) and what every lent Mac is told (node.heartbeat's app_update newer); the master's own row's device.update calls app.update {version: ready} on that connection, which the app answers once it starts installing exactly that release (a failed install is its own update notice). It refuses when that release cannot be read or it reads no updates. The channel is the one the app reads and own its build's own. The team's update_channel (settings.list) is the master app's to follow: the first app that tells a channel gives it, and the daemon calls app.set_channel {channel} on that connection when the setting is set and when an app connects reading another, which the app answers with {channel} once it saved it.
+
+### `device.share_asks`
+
+The asks to share a device that wait for an owner. The oldest first, one for each device a person turned Share on that no owner has answered. It does not expire: turning Share off withdraws it. Each owner is pushed a notice (data kind share_ask, id the device) when one opens, taken down once it is answered or withdrawn. Subscribe to device_asks and read again after device.ask_changed or a reconnect.
+
+### `device.share_decide`
+
+An owner approves or refuses sharing a device that waits for it. Only an owner in the app: an agent is refused, gate `role`, as is a member. One owner's answer closes the ask for all; a second is refused, gate `settled`. A refusal puts the device's Share back to off, and turning it on again asks again. An owner's own press on their own device is its own approval. A device with nothing asked is refused, gate `share`.
 
 ### `device.make_master`
 
@@ -206,8 +215,4 @@ What this daemon's network doors carried over the last days, per kind of device 
 ### `data.status`
 
 Where the cluster's data is held: the tasks and chats copy on each machine that keeps one, and per workspace the machine and, for each folder, the GitHub repo of its code. Read only.
-
-### `data.keep_copy`
-
-Keep a copy of the tasks and chats on a machine, or stop keeping it there.
 

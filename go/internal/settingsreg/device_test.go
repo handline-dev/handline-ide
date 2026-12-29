@@ -2,6 +2,9 @@ package settingsreg
 
 import (
 	"errors"
+	"github.com/handline/handline/go/kit/joined"
+	"github.com/handline/handline/go/kit/owners"
+	"github.com/handline/handline/go/kit/protected"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -71,8 +74,8 @@ func TestShareFollowsWhoseMachineItIsAndSharingIsBusy(t *testing.T) {
 		if err != nil || it.Value != want[0] || it.Default != want[1] || it.Differs != want[2] {
 			t.Errorf("%s: %v %v %v %v, want %v", node, it.Value, it.Default, it.Differs, err, want)
 		}
-		if share, err := ShareOf(d, node); share.Mode != want[0] || err != nil {
-			t.Errorf("%s: ShareOf %v %v, want %v", node, share, err, want[0])
+		if share, err := ShareOf(home, d, node); share.Mode != ShareOff || err != nil {
+			t.Errorf("%s: ShareOf %v %v with no approval, want off", node, share, err)
 		}
 	}
 	if _, why := def.Check(Device, "sometimes"); why == "" {
@@ -82,7 +85,26 @@ func TestShareFollowsWhoseMachineItIsAndSharingIsBusy(t *testing.T) {
 	if it, err := s.Item(with, Device, "kept"); err != nil || !Same(it.Value, []string{"p1"}) {
 		t.Errorf("share_with: %+v %v", it, err)
 	}
-	if kept, _ := ShareOf(d, "kept"); !kept.Allows("p1") || kept.Allows("p3") || !kept.Allows("p2") {
+	// Its own value takes effect once an owner approved it, for the person it was approved as.
+	approve := func(node, person string) {
+		t.Helper()
+		if _, err := owners.KeepShare(protected.New(home), node, owners.ShareRecord{Person: person, State: owners.ShareApproved, By: "p1", At: 1}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	approve("kept", "p3")
+	if other, _ := ShareOf(home, d, "kept"); other.Mode != ShareOff {
+		t.Errorf("an approval of another person's device: %+v", other)
+	}
+	if _, err := owners.EndShare(protected.New(home), "kept"); err != nil {
+		t.Fatal(err)
+	}
+	approve("kept", "p2")
+	// The main computer takes nobody else's work until its own person shares it.
+	if main, err := ShareOf(home, d, joined.NodeIDOf(home)); main.Mode != ShareOff || err != nil {
+		t.Errorf("the main computer: %+v %v", main, err)
+	}
+	if kept, _ := ShareOf(home, d, "kept"); !kept.Allows("p1") || kept.Allows("p3") || !kept.Allows("p2") {
 		t.Errorf("kept shares with its person and the people it names: %+v", kept)
 	}
 	if _, why := with.Check(Device, []any{"x1"}); why == "" {

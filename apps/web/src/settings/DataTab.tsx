@@ -3,7 +3,7 @@
 // something wrong has Ask lead, which opens its lead's chat with the message written and not sent.
 import { Box, Check, MessageSquare, Send, TriangleAlert } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
-import { useFillDraft, useRead, useWrite } from '@handline/app-data';
+import { useFillDraft, useRead } from '@handline/app-data';
 import { chatOf } from '#src/layout/kinds.tsx';
 import { openOnScreen } from '#src/layout/openTab.tsx';
 import { Button } from '#src/ui/Button.tsx';
@@ -17,9 +17,6 @@ import { NOTE, Pill } from '#src/settings/DataPill.tsx';
 import { SettingsPage } from '#src/settings/SettingsPage.tsx';
 import { askDraft, dataItems, useDataStatus, verdictOf, type Item, type Tone } from '#src/settings/data/dataStatus.ts';
 import { useDevices } from '#src/settings/data/devices.ts';
-
-/** A refused write has already put its reason on the page's error line (useWrite reports it): nothing more to do here. */
-const refusedAlready = () => undefined;
 
 function Verdict({ tone, words }: { tone: Tone; words: string }) {
   const Icon = tone === 'green' ? Check : TriangleAlert;
@@ -85,7 +82,6 @@ export function DataTab() {
   const { status, loading, error, retry } = useDataStatus();
   const devices = useDevices();
   const workspaces = useRead('workspaces.list', {}).data?.workspaces ?? [];
-  const keepCopy = useWrite('data.keep_copy');
   const fill = useFillDraft();
   const [open, setOpen] = useState('');
   const keepPlace = useKeepPlace(open);
@@ -128,12 +124,7 @@ export function DataTab() {
                 }
               >
                 {item.kind === 'chats' ? (
-                  <ChatsPanel
-                    item={item}
-                    rows={devices.rows}
-                    nameOf={nameOf}
-                    keep={(copy) => void keepCopy.mutateAsync(copy).catch(refusedAlready)}
-                  />
+                  <ChatsPanel item={item} rows={devices.rows} nameOf={nameOf} />
                 ) : (
                   <FoldersPanel folders={item.folders} />
                 )}

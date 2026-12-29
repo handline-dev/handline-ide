@@ -27,9 +27,9 @@ main computer.
 | Keep a project's folder, the repo itself; make, reuse and prune its agents' worktrees there as the main computer asks; push an agent's branch to origin after each commit, where the project has one | the machine the project is on |
 | Bring the agent's memory and the shared skills down at launch, send memory changes up; record hooks and usage | that runner |
 | A command's lease (`hl use`) on a runner: the main computer grants it, the runner holds it for the command and gives it back when the command's process is gone (after a runner restart, the main computer's ceiling ends it) | that runner |
-| Keep a copy of the board, up to a minute behind | each of the owner's runners |
+| Keep a copy of the board, up to a minute behind | each shared runner |
 | Keep a copy of each open task's commits under a local ref of its claim in the project's repository, never pushed: an agent on this machine commits to it at once; one on a runner reports its commit in each heartbeat and the main computer pulls only what it lacks as a git bundle, over a direct link only (not the relay, not phone data), again when the link is replaced. The ref goes when the task closes | main computer |
-| Mirror those refs from the main computer into a bare repository, so a machine that becomes the main computer still holds them | each of the owner's runners |
+| Mirror those refs from the main computer into a bare repository, so a machine that becomes the main computer still holds them | each shared runner |
 
 ## 1. Machines of the cluster
 
@@ -142,18 +142,22 @@ app attaches to a runner's terminal through the main computer, which relays the 
 ## 4. The main computer moves
 
 - **The copy** (`go/internal/boardcopy`): Litestream, as a library inside the main computer, writes each committed change of the
-  board to `<home>/board-copy`; each of the owner's runners pulls what it lacks every second (`node.copy.pull`),
+  board to `<home>/board-copy`; each shared runner pulls what it lacks every second (`node.copy.pull`),
   saying only where its copy is (its snapshot and the last change it holds), so a pull stays small however much it holds.
   A runner pulls a snapshot only when it has none or was away longer than the main computer keeps changes (12 to 24 hours);
   otherwise it pulls only the changes after the ones it holds, compacted per minute (so its copy is up to a minute behind,
   for about a quarter of the bytes of each change), and folds them into its own snapshot once they grow as large.
   Over the relay it pulls nothing and its copy falls behind until the link is direct again.
-  `node.status` shows per runner when its copy last held the main computer's last minute. Other people's runners get no copy,
-  and an owner's runner keeps one until the owner turns it off (`data.keep_copy`, kept as `nodes.keep_copy`): its pulls are then
-  refused and it deletes its copy, so a stale one is never taken over; turned on, it pulls a snapshot again. `data.status` lists the
-  main computer and each machine that keeps a copy: live, behind, paused over the relay, or stopped past what the main computer keeps. The copy is only ever
-  restored, never read from.
-- **Taking over, by hand:** Make main on a device's page, or `hl node promote` on one of the owner's machines. With the
+  `node.status` shows per runner when its copy last held the main computer's last minute. An unshared runner, an owner's
+  included, keeps none: its pulls are refused and it deletes what it kept. `data.status` lists the main computer and each
+  shared machine with its copy (live, behind, paused over the relay, or stopped past what the main computer keeps), and says
+  whether another machine could be shared and keep one. The copy is only ever restored, never read from.
+- **Shared** (`docs/design/data-policy.md`): a machine is shared once its own person turned Share on and an owner approved it
+  (an owner's own press is the approval; `device.share_asks` and `device.share_decide` are the others'). What was asked and
+  answered is kept in the protected store and told to the shared runners in each heartbeat. Whose work a machine takes is read
+  from that Share, the main computer's too. The main computer keeps the data whatever its Share says, and its Share is turned
+  off only while no other machine keeps a copy.
+- **Taking over, by hand:** Make main on a device's page, or `hl node promote` on a shared machine. With the
   main computer reachable, it stops its writes, waits until the copy has them all and hands over, losing nothing. Without it,
   the runner restores its copy and starts as the main computer; up to the last minute of writes is lost. Either way the
   **main computer number** goes up by one.
@@ -162,18 +166,12 @@ app attaches to a runner's terminal through the main computer, which relays the 
   the relay either, so it never makes itself the main computer); and this machine keeps a copy, is on the relay, and holds the freshest copy
   among the machines on it that keep one, the highest machine id on a tie. Each machine reads the list of copy holders the main computer's
   last heartbeat gave it, so all name the same one (two lists a heartbeat apart may name two; the higher machine id then stays master and the other sets its board aside, losing at most that minute); it reads the relay again just before it takes over. A main computer that was only cut
-  off asks the owner's machines each heartbeat (and at once after a long pause), finds the higher number and joins it as a runner.
+  off asks the shared machines each heartbeat (and at once after a long pause), finds the higher number and joins it as a runner.
 - **One main computer:** runners and apps obey only the highest main computer number they have seen. A runner whose link drops asks
-  each of the owner's machines in its node table and joins the main computer with the highest number. An old main computer that comes
+  each shared machine it was told of and joins the main computer with the highest number. An old main computer that comes
   back learns the higher number, becomes a runner with its own device, and sets its board aside unchanged.
 - **Apps** keep the list of the owner's machines and their device token; when the main computer is unreachable they redial
   that list, pinning each certificate, and connect to the main computer with the highest number.
-- **Chat while the main computer is away:** the app on a person's own Mac reaches the main computer through the runner's loopback
-  door. When the runner has no way to it, the door answers the app's `chat.page` itself from the copy of that person's store the Mac
-  keeps, with the copy's age (`matched_at`, `behind_s`), and answers every other call "main computer offline". It does this only when the
-  main computer's last heartbeat answer said the Mac is not shared, and the Mac keeps one store copy, its person's; otherwise the read is
-  refused as "store offline". The door asks for no token (the main computer that would check it is away), writes nothing, and closes what
-  it serves when the link is back.
 - **Where the main computer lives:** on a device that stays on. A laptop main computer that sleeps stops new work everywhere until it
   wakes or the owner moves the main computer.
 

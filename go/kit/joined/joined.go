@@ -27,11 +27,7 @@ type Master struct {
 	Number      int64    `json:"number,omitempty"`
 	Version     string   `json:"version,omitempty"` // the master's Handline version as its last hello said: a kept build of it runs at start
 	Cluster     string   `json:"cluster,omitempty"` // the cluster's name as the master's last heartbeat answer said
-	// Person is the person this machine belongs to (their key) and Shared whether Share this Mac is on, as the master's last heartbeat
-	// answer said them; "" before one did. Only that answer writes them.
-	Person string `json:"person,omitempty"`
-	Shared bool   `json:"shared,omitempty"`
-	// Keys are the cluster's owner machines' public keys (base64url X25519), any of which this machine takes as its master over the relay.
+	// Keys are the cluster's main-capable machines' public keys (base64url X25519), any of which this machine takes as its master over the relay.
 	Keys []string `json:"keys,omitempty"`
 	// Signer is the SHA-256 (hex) of the ML-DSA-65 key the master's door signs each connection with, as the pairing link named it; "" when
 	// the link named none, which pins the certificate alone.

@@ -137,7 +137,7 @@ export class FakeAdmin {
 
   /** Whether this class answers the method. */
   /** A device as the Device schema shows it, for an event. */
-  device = (id: string): Record<string, unknown> => ({ ...this.devices.find((d) => d.id === id) });
+  device = (id: string): Record<string, unknown> => this.shares.rowFor(this.devices, this.lent, id);
   /** A device by its name, for the event of a rename. */
   deviceNamed = (name: string): Record<string, unknown> => ({ ...this.devices.find((d) => d.name === name) });
   /** Each machine's CPU limit in percent (the cpu_limit_pct setting), by device id, the master's own ('d-master') included. */
@@ -293,7 +293,7 @@ export class FakeAdmin {
       }
       case 'devices.list':
         return deviceList(
-          { devices: this.devices, lent: this.lent, at: this.now(), asker: p.asker as Asker },
+          { devices: this.devices, lent: this.lent, at: this.now(), asker: p.asker as Asker, shareOf: (node) => this.shares.rowOf(node) },
           this.nodeUpdate,
           this.pairing,
         );

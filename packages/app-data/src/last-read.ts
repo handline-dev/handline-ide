@@ -5,7 +5,6 @@ import { port } from '#src/port.ts';
 import { mapChat, type ChatPages } from '#src/chat-events.ts';
 import { qk, reads } from '#src/reads.ts';
 import { failedTo, onOperation, rememberOperation, type Operation } from '#src/send-ops.ts';
-import { OFFLINE_CHAT } from '#src/offline/chat.ts';
 
 const MAX = 3_000_000; // characters; a bigger cache is not kept rather than crowd out the rest of the device's storage
 const SAVE_AFTER = 30_000;
@@ -15,7 +14,7 @@ const SAVE_AFTER = 30_000;
 const PRIVATE = new Set<unknown>([reads['accounts.list'].resource, reads['settings.list'].resource, reads['signin.status'].resource]);
 /** A file's bytes (useFile's key starts so): a file of an agent's, and one picture is more than MAX. */
 const FILE = 'file.get';
-const keptRead = (key: readonly unknown[]) => key[0] !== FILE && key[0] !== OFFLINE_CHAT && !PRIVATE.has(key[2]);
+const keptRead = (key: readonly unknown[]) => key[0] !== FILE && !PRIVATE.has(key[2]);
 
 const keys = (daemon: string) => ({ caller: `kept:caller:${daemon}`, cache: `kept:cache:${daemon}`, unsent: `kept:unsent:${daemon}` });
 

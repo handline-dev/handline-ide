@@ -32,7 +32,13 @@ export function mayOf(d: Device, a: Asker, machine: boolean): Control[] {
 
 /** devices.list: each device with what its caller may do on it and its machine's last update or make-main, and, for the owner only, the last pairing. */
 export function deviceList(
-  of: { devices: Device[]; lent: Map<string, { node: string }>; at: Timestamp; asker: Asker },
+  of: {
+    devices: Device[];
+    lent: Map<string, { node: string }>;
+    at: Timestamp;
+    asker: Asker;
+    shareOf: (node: string) => Pick<Device, 'share_approval'>;
+  },
   updates: FakeNodeUpdate,
   pairing: FakePairing,
 ) {
@@ -40,6 +46,7 @@ export function deviceList(
     devices: [masterDevice(of.at), ...of.devices].map((d) => ({
       ...d,
       may: mayOf(d, of.asker, !!d.master || of.lent.has(d.id)),
+      ...(of.lent.has(d.id) ? of.shareOf(of.lent.get(d.id)!.node) : {}),
       ...updates.lastActionOn(d.id === 'd-master' ? MASTER_NODE : of.lent.get(d.id)?.node),
     })),
     ...(of.asker.role === 'owner' ? pairing.listed() : {}),

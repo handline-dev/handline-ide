@@ -15,3 +15,9 @@ func NodeShare(q *sql.DB, node string) (share, with sql.NullString, person sql.N
 	}
 	return share, with, person, err
 }
+
+// SetNodeShareOff puts node's share back to off.
+func SetNodeShareOff(q Q, node, off string) error {
+	_, err := q.Exec("UPDATE nodes SET share = ? WHERE id = ?", off, node)
+	return err
+}

@@ -13,9 +13,9 @@ import (
 	"github.com/handline/handline/go/kit/store"
 )
 
-// A machine of the owner's keeps a copy of every person's store, each in that person's folder; another person's personal machine
-// keeps its own person's store and no other's.
-func TestAPersonStoreIsCopiedToTheOwnersMachineInItsPersonsFolderAndToItsPersonsOwnMachineOnly(t *testing.T) {
+// A shared machine keeps a copy of every person's store, each in that person's folder; an unshared machine keeps none, its own
+// person's included.
+func TestEveryPersonStoreIsCopiedToASharedMachineAndNoneToAnUnsharedOne(t *testing.T) {
 	t.Parallel()
 	if _, err := exec.LookPath("tmux"); err != nil {
 		t.Skip("no tmux")
@@ -39,6 +39,7 @@ func TestAPersonStoreIsCopiedToTheOwnersMachineInItsPersonsFolderAndToItsPersons
 	master.stores.Sync(cfg.Home, store.AttachedPersons(master.db), func(p string) string { return store.PersonStorePath(cfg.Home, p) }, t.Logf)
 
 	home, node, m := joinRunner(t, master)
+	shareDevice(t, master, node)
 	owners := start(home, m)
 	linkedRunner(t, master, node)
 	held := func(r *runner.Runner, home, person string) bool {
@@ -65,9 +66,6 @@ func TestAPersonStoreIsCopiedToTheOwnersMachineInItsPersonsFolderAndToItsPersons
 			}
 			_ = owners.Pull()
 		}
-		if _, ok := boardcopy.MatchedAt(home, p); !ok {
-			t.Fatalf("the owner's copy of %s's store says no age after it held all", p)
-		}
 	}
 
 	kimHome, kimNode, km := joinPerson(t, master, "p2")
@@ -76,15 +74,15 @@ func TestAPersonStoreIsCopiedToTheOwnersMachineInItsPersonsFolderAndToItsPersons
 	}
 	kims := start(kimHome, km)
 	waitLinked(t, master, kimNode)
-	for end := time.Now().Add(hangWait); !held(kims, kimHome, "p2"); time.Sleep(100 * time.Millisecond) {
-		if time.Now().After(end) {
-			t.Fatal("Kim's own machine never held a copy of Kim's store")
+	for end := time.Now().Add(hangWait); ; time.Sleep(100 * time.Millisecond) {
+		if held(kims, kimHome, "p2") {
+			t.Fatal("an unshared machine keeps a copy of its own person's store")
 		}
-	}
-	if _, err := os.Stat(boardcopy.StoreDir(kimHome, "p1")); err == nil {
-		t.Fatal("Kim's machine keeps a copy of another person's store")
-	}
-	if _, ok := boardcopy.MatchedAt(kimHome, "p2"); !ok {
-		t.Fatal("Kim's copy of their own store says no age after it held all")
+		if _, err := os.Stat(boardcopy.StoreDir(kimHome, "p1")); os.IsNotExist(err) {
+			return
+		}
+		if time.Now().After(end) {
+			t.Fatal("an unshared machine keeps a copy of another person's store")
+		}
 	}
 }

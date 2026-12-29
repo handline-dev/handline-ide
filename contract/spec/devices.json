@@ -196,6 +196,40 @@
       "type": "boolean",
       "description": "The master's own machine: listed, never set or revoked. Absent on a daemon that does not serve it."
      },
+     "share_approval": {
+      "oneOf": [
+       {
+        "type": "object",
+        "properties": {
+         "state": {
+          "type": "string",
+          "enum": [
+           "waiting",
+           "approved",
+           "refused"
+          ]
+         },
+         "by": {
+          "type": "string",
+          "x-ref": "person",
+          "description": "Who put it there: the person asking while it waits, else the owner who answered."
+         },
+         "at": {
+          "$ref": "#/components/schemas/Timestamp"
+         }
+        },
+        "required": [
+         "state",
+         "by",
+         "at"
+        ]
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "What was asked and answered of this machine's Share. It takes effect only once approved: until then it takes nobody else's work, and a machine other than the main computer keeps no copy and cannot be made the main one. null when nothing was asked or its Share was turned off. Absent on a device that is no machine or a daemon that does not serve it."
+     },
      "may": {
       "type": "array",
       "items": {
@@ -2096,6 +2130,109 @@
    "description": "Only the founder's Mac app (hello client electron) on this machine's socket, gate `app`; sent at each connect and each change of its update. The daemon keeps the newest in memory, with that connection, until it ends: ready is the newer version its channel has, found whether or not a window is open, and is the cluster's newest (node.status newest) and what every lent Mac is told (node.heartbeat's app_update newer); the master's own row's device.update calls app.update {version: ready} on that connection, which the app answers once it starts installing exactly that release (a failed install is its own update notice). It refuses when that release cannot be read or it reads no updates. The channel is the one the app reads and own its build's own. The team's update_channel (settings.list) is the master app's to follow: the first app that tells a channel gives it, and the daemon calls app.set_channel {channel} on that connection when the setting is set and when an app connects reading another, which the app answers with {channel} once it saved it."
   },
   {
+   "name": "device.share_asks",
+   "summary": "The asks to share a device that wait for an owner.",
+   "paramStructure": "by-name",
+   "params": [],
+   "result": {
+    "name": "result",
+    "schema": {
+     "type": "object",
+     "properties": {
+      "asks": {
+       "type": "array",
+       "items": {
+        "type": "object",
+        "properties": {
+         "device": {
+          "type": "string"
+         },
+         "name": {
+          "type": "string"
+         },
+         "person": {
+          "type": "string",
+          "x-ref": "person",
+          "description": "Whose device it is: who asked."
+         },
+         "at": {
+          "$ref": "#/components/schemas/Timestamp"
+         }
+        },
+        "required": [
+         "device",
+         "name",
+         "person",
+         "at"
+        ]
+       }
+      }
+     },
+     "required": [
+      "asks"
+     ]
+    }
+   },
+   "x-role": "owner",
+   "x-write": false,
+   "x-app-cache": {
+    "resource": "share_asks",
+    "feed": "device_asks"
+   },
+   "x-since": 1,
+   "description": "The oldest first, one for each device a person turned Share on that no owner has answered. It does not expire: turning Share off withdraws it. Each owner is pushed a notice (data kind share_ask, id the device) when one opens, taken down once it is answered or withdrawn. Subscribe to device_asks and read again after device.ask_changed or a reconnect."
+  },
+  {
+   "name": "device.share_decide",
+   "summary": "An owner approves or refuses sharing a device that waits for it.",
+   "paramStructure": "by-name",
+   "params": [
+    {
+     "name": "device",
+     "required": true,
+     "schema": {
+      "type": "string"
+     }
+    },
+    {
+     "name": "approve",
+     "required": true,
+     "schema": {
+      "type": "boolean"
+     }
+    },
+    {
+     "name": "request_id",
+     "required": true,
+     "schema": {
+      "$ref": "#/components/schemas/RequestId"
+     }
+    }
+   ],
+   "result": {
+    "name": "result",
+    "schema": {
+     "$ref": "#/components/schemas/Accepted"
+    }
+   },
+   "x-role": "owner",
+   "x-write": true,
+   "x-app-write": {
+    "kind": "decided",
+    "label": "decide sharing"
+   },
+   "x-since": 1,
+   "errors": [
+    {
+     "$ref": "#/components/errors/refused"
+    },
+    {
+     "$ref": "#/components/errors/not_found"
+    }
+   ],
+   "description": "Only an owner in the app: an agent is refused, gate `role`, as is a member. One owner's answer closes the ask for all; a second is refused, gate `settled`. A refusal puts the device's Share back to off, and turning it on again asks again. An owner's own press on their own device is its own approval. A device with nothing asked is refused, gate `share`."
+  },
+  {
    "name": "device.make_master",
    "summary": "Have one of the owner's Macs or servers take the master's place: \"Make master\" on its page.",
    "paramStructure": "by-name",
@@ -3828,7 +3965,11 @@
        "items": {
         "$ref": "#/components/schemas/DataCopy"
        },
-       "description": "The master first, then each machine that keeps a copy."
+       "description": "The master first, then each shared machine, which keeps a copy. The master alone: there is no copy."
+      },
+      "shareable": {
+       "type": "boolean",
+       "description": "Whether the team has a machine besides the master that keeps no copy and would once it is shared."
       },
       "workspaces": {
        "type": "array",
@@ -3839,6 +3980,7 @@
      },
      "required": [
       "chats",
+      "shareable",
       "workspaces"
      ]
     }
@@ -3850,63 +3992,6 @@
     "feed": "nodes"
    },
    "x-since": 1
-  },
-  {
-   "name": "data.keep_copy",
-   "summary": "Keep a copy of the tasks and chats on a machine, or stop keeping it there.",
-   "paramStructure": "by-name",
-   "params": [
-    {
-     "name": "node",
-     "required": true,
-     "schema": {
-      "type": "string",
-      "x-ref": "node"
-     }
-    },
-    {
-     "name": "on",
-     "required": true,
-     "schema": {
-      "type": "boolean"
-     }
-    },
-    {
-     "name": "request_id",
-     "required": true,
-     "schema": {
-      "$ref": "#/components/schemas/RequestId"
-     }
-    }
-   ],
-   "result": {
-    "name": "result",
-    "schema": {
-     "$ref": "#/components/schemas/Accepted"
-    }
-   },
-   "x-role": "owner",
-   "x-write": true,
-   "x-asks": "Keep a copy of the board on {node}: {on}",
-   "x-app-write": {
-    "kind": "decided",
-    "label": "keep a copy"
-   },
-   "x-since": 1,
-   "errors": [
-    {
-     "$ref": "#/components/errors/bad_request"
-    },
-    {
-     "$ref": "#/components/errors/refused"
-    },
-    {
-     "$ref": "#/components/errors/not_found"
-    }
-   ],
-   "x-gates": [
-    "role"
-   ]
   }
  ]
 }

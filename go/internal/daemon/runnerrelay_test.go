@@ -154,7 +154,9 @@ func relayedRunner(t *testing.T, punch holepunch.Settings, set ...func(*Config))
 		t.Fatal(err)
 	}
 	var m joined.Master
-	home, _, m = joinRunner(t, d)
+	var node string
+	home, node, m = joinRunner(t, d)
+	shareDevice(t, d, node)
 	m = placedOnRelay(t, home, m)
 	if m.First() != path.addr || len(m.Keys) == 0 {
 		t.Fatalf("joined %+v, want it at %s with a place on the relay", m, path.addr)

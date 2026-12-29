@@ -7,6 +7,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"maps"
 	"net"
 	"net/url"
 	"slices"
@@ -199,6 +200,8 @@ type Manager struct {
 	LastPairing func() map[string]any
 	// LoginOwnerOf names the Handline account that owns a paired machine's AI logins.
 	LoginOwnerOf func(node string) (key string, known bool)
+	// Sharing, when set, is what a machine's row says of its Share: what was asked and answered of it (share_approval).
+	Sharing func(node string) (map[string]any, error)
 }
 
 // MaxConnsPerDevice is how many connections one paired device may hold open at once. A client that leaks sockets fills the daemon's
@@ -867,6 +870,7 @@ func (m *Manager) List(self, person string, asker *Asker) ([]map[string]any, err
 	m.mu.Unlock()
 	for i, d := range kept {
 		m.WithHeld(d, out[i]["notices"].(map[string]any))
+		m.addSharing(d, out[i])
 	}
 	if m.LastAction != nil {
 		for i, d := range kept {
@@ -895,8 +899,25 @@ func (m *Manager) PairedPerson(device Device) (string, bool, error) {
 // Row is a device as the Device schema shows it, for an event.
 func (m *Manager) Row(d Device) map[string]any {
 	m.mu.Lock()
-	defer m.mu.Unlock()
-	return m.row(d)
+	out := m.row(d)
+	m.mu.Unlock()
+	m.addSharing(d, out)
+	return out
+}
+
+// addSharing adds to out what a machine's row says of its Share (Sharing); a read that fails adds nothing and is logged.
+func (m *Manager) addSharing(d Device, out map[string]any) {
+	if m.Sharing == nil || d.Node == "" {
+		return
+	}
+	said, err := m.Sharing(d.Node)
+	if err != nil {
+		if m.Log != nil {
+			m.Log("devices: whether %s is shared could not be read: %v", d.Name, err)
+		}
+		return
+	}
+	maps.Copy(out, said)
 }
 
 func (m *Manager) row(d Device) map[string]any {

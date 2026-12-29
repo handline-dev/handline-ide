@@ -265,9 +265,9 @@ func (d *Daemon) keepOwnRegistration(k accountsrv.Kept) {
 }
 
 // masterKeys is the public keys a device may take as its master: this master's own, and of ds, the account server's list, those of the
-// owner machines this master paired itself: a machine whose proved pairing is an owner's and whose registration is the one kept with it.
-// The account server makes an owner registration for any sign-in to the account and any caller with an owner key, so one this master
-// did not pair is left out, and logged once.
+// shared machines this master paired itself, whoever owns them: a machine that keeps the team's data (nodes.Holds) and whose
+// registration is the one kept with its proved pairing. The account server makes an owner registration for any sign-in to the account
+// and any caller with an owner key, so one this master did not pair is left out, and logged once.
 func (d *Daemon) masterKeys(ds []accountsrv.Device) ([]string, error) {
 	own, err := accountsrv.StaticKey(d.cfg.Home)
 	if err != nil {
@@ -275,38 +275,18 @@ func (d *Daemon) masterKeys(ds []accountsrv.Device) ([]string, error) {
 	}
 	keys := []string{relay.EncodeKey(own.MasterKey())}
 	ownPublic := relay.EncodeKey(own.Public)
-	paired, err := d.dev.Devices()
+	paired, shared, err := d.pairedRegistrations()
 	if err != nil {
 		return nil, err
 	}
-	known := map[string]bool{}
-	for _, dv := range paired {
-		if dv.Node == "" {
-			continue
-		}
-		person, proved, err := d.dev.PairedPerson(dv)
-		if err != nil {
-			return nil, err
-		}
-		if !proved || !d.dev.Owner(person) {
-			continue
-		}
-		acct, err := dbpkg.AccountDevice(d.db, dv.ID)
-		if err != nil {
-			return nil, err
-		}
-		if acct != "" {
-			known[acct] = true
-		}
-	}
 	var strangers []accountsrv.Device
 	for _, a := range ds {
-		if !a.Owner || a.EncPub == "" {
+		if a.EncPub == "" {
 			continue
 		}
-		if !known[a.ID] {
+		if a.Owner && !paired[a.ID] {
 			strangers = append(strangers, a)
-		} else if a.EncPub != ownPublic && !slices.Contains(keys, a.EncPub) { // its own key is there with the ML-KEM fingerprint already
+		} else if shared[a.ID] && a.EncPub != ownPublic && !slices.Contains(keys, a.EncPub) { // its own key is there with the ML-KEM fingerprint already
 			keys = append(keys, a.EncPub)
 		}
 	}
@@ -319,6 +299,37 @@ func (d *Daemon) masterKeys(ds []accountsrv.Device) ([]string, error) {
 		}
 	}
 	return keys, nil
+}
+
+// pairedRegistrations is the account server's ids of the machines this master paired, by their proved pairings, and of those of them
+// that are shared.
+func (d *Daemon) pairedRegistrations() (paired, shared map[string]bool, err error) {
+	ds, err := d.dev.Devices()
+	if err != nil {
+		return nil, nil, err
+	}
+	paired, shared = map[string]bool{}, map[string]bool{}
+	for _, dv := range ds {
+		if dv.Node == "" {
+			continue
+		}
+		_, proved, err := d.dev.PairedPerson(dv)
+		if err != nil {
+			return nil, nil, err
+		}
+		acct, err := dbpkg.AccountDevice(d.db, dv.ID)
+		if err != nil {
+			return nil, nil, err
+		}
+		if !proved || acct == "" {
+			continue
+		}
+		paired[acct] = true
+		if shared[acct], err = d.nodes.Holds(dv.Node); err != nil {
+			return nil, nil, err
+		}
+	}
+	return paired, shared, nil
 }
 
 // relayKeys is the keys a device may take as its master now (masterKeys), for this master to reach the next one over the relay as a
@@ -339,7 +350,7 @@ func (d *Daemon) relayKeys() []string {
 			return keys
 		}
 	}
-	d.cfg.Log("relay: the owner machines' keys were not kept for the next main computer: %v", err)
+	d.cfg.Log("relay: the main computers' keys were not kept for the next main computer: %v", err)
 	return nil
 }
 

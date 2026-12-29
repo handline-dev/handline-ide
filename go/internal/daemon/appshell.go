@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"github.com/handline/handline/go/data/config"
 	"reflect"
 	"sync"
 	"time"
@@ -298,7 +299,18 @@ func (d *Daemon) setNode(node string, c *rpc.Conn, set devices.NodeSet) error {
 	if err != nil {
 		return err
 	}
-	return d.dev.SetMachine(node, asker, set, c.Caller.ActorInfo(), d.hub.Emit)
+	off := set.Share != nil && (*set.Share == config.ShareOff || *set.Share == "") // a reset is off too
+	if off && node == d.nodes.Self {                                               // alone with the data it may stop taking others' work: a person can always take their Mac back
+		if elsewhere, err := d.nodes.CopyElsewhere(); err != nil {
+			return err
+		} else if elsewhere {
+			return rpc.Refused("this is the main computer: make another shared device the main one first", "share", "")
+		}
+	}
+	if err := d.dev.SetMachine(node, asker, set, c.Caller.ActorInfo(), d.hub.Emit); err != nil || set.Share == nil {
+		return err
+	}
+	return d.shareSet(node, c, *set.Share)
 }
 
 // worksFor is the person agent works for, its owner (the first owner's when it names none), and whether they are an owner.

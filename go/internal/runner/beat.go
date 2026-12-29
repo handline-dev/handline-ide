@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/handline/handline/go/kit/owners"
+	"github.com/handline/handline/go/kit/protected"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -76,14 +78,16 @@ func (r *Runner) SendBeat() error {
 	if keys, ok := got["relay_keys"]; ok {
 		r.keepRelayKeys(keys)
 	}
-	if holders, ok := got["copy_holders"]; ok {
+	holders, holds := got["copy_holders"]
+	r.unshared.Store(!holds) // only a machine that keeps the team's data is told of the others
+	if holds {
 		r.keepHolders(holders)
 	} else {
 		os.Remove(HoldersFile(r.cfg.Home)) // a master that lists none: a list from an earlier one names no one
 	}
+	r.keepApprovals(got["share_approvals"])
 	r.keepAppUpdate(got["app_update"])
 	r.keepCluster(got["cluster"])
-	r.keepSelf(got["self"])
 	r.keepRescuesHeld(got["rescue_held"])
 	if key, _ := got["login_owner"].(string); key != "" {
 		if err := accountsrv.KeepLoginOwner(r.cfg.Home, key); err != nil {
@@ -129,28 +133,16 @@ func (r *Runner) keepCluster(raw any) {
 	}
 }
 
-// keepSelf keeps who this machine belongs to and whether it is shared, as a heartbeat's answer said, for the door that answers a read of
-// that person's chat while the master is away (offlinedoor.go). An answer with no word of it changes nothing; one naming no person
-// clears the person, so the door answers none.
-func (r *Runner) keepSelf(raw any) {
-	said, ok := raw.(map[string]any)
-	if !ok {
+// keepApprovals keeps what a heartbeat's answer told of each device's Share, in the protected store: should this machine take over,
+// that is what it knows them by. An answer with none clears it.
+func (r *Runner) keepApprovals(raw any) {
+	approvals := map[string]owners.ShareRecord{}
+	if b, err := json.Marshal(raw); err != nil || raw != nil && json.Unmarshal(b, &approvals) != nil {
+		r.cfg.Log("runner: the approvals of shared devices were not read")
 		return
 	}
-	person, _ := said["person"].(string)
-	shared, _ := said["shared"].(bool)
-	r.recordMu.Lock()
-	defer r.recordMu.Unlock()
-	r.mu.Lock()
-	if r.cfg.Master.Person == person && r.cfg.Master.Shared == shared {
-		r.mu.Unlock()
-		return
-	}
-	r.cfg.Master.Person, r.cfg.Master.Shared = person, shared
-	token := r.cfg.Master.Token
-	r.mu.Unlock()
-	if _, err := joined.Update(r.cfg.Home, token, func(m *joined.Master) { m.Person, m.Shared = person, shared }); err != nil {
-		r.cfg.Log("runner: who this machine belongs to was not kept: %v", err)
+	if err := owners.ReplaceShares(protected.New(r.cfg.Home), approvals); err != nil {
+		r.cfg.Log("runner: the approvals of shared devices were not kept: %v", err)
 	}
 }
 

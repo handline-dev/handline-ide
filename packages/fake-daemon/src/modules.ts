@@ -50,6 +50,8 @@ import { accountActions } from '#src/accountaction.ts';
 import { FakeGithub } from '#src/github.ts';
 import { holdPlaced } from '#src/heldon.ts';
 import { unsharedOf } from '#src/unshared.ts';
+import { shareAsks } from '#src/shareasks.ts';
+import { closeScreen, HOLDING, holdScreen, markScreen } from '#src/screencalls.ts';
 
 /** What the areas need of the daemon that hosts them. */
 export interface ModuleHost extends Pick<CoreHost, 'conns' | 'people'> {
@@ -84,7 +86,7 @@ export interface ModuleHost extends Pick<CoreHost, 'conns' | 'people'> {
 }
 
 type Ok = (said: string, extra?: object) => object;
-type Call = { d: ModuleHost; c: Conn; method: string; p: Record<string, unknown>; ok: Ok };
+export type Call = { d: ModuleHost; c: Conn; method: string; p: Record<string, unknown>; ok: Ok };
 type Area = (call: Call) => { value: unknown } | null;
 
 /** The agents the pause held let go: every task on resume, else the one sent now. */
@@ -122,6 +124,9 @@ function shareSetting({ d, c, method, p, ok }: Call): { value: unknown } | null 
     p.reset === true ? null : p.value,
     c.caller.kind === 'agent' ? OWNER : c.caller.key,
   );
+  d.emit('device_asks', 'device.ask_changed', { agent: OWNER });
+  const lent = [...d.admin.lent].find(([, l]) => l.node === node)?.[0];
+  if (lent) d.emit('devices', 'device.changed', { data: d.admin.device(lent) });
   d.emit('nodes', 'nodes.changed');
   tellHeld(d);
   return { value: ok(said) };
@@ -264,7 +269,7 @@ const AREAS: Area[] = [
   actionDismiss,
   actionCancel,
   github,
-  ({ d, method, p, ok }) => (method.startsWith('data.') ? { value: dataCopiesOf(d).call(method, p, ok) } : null),
+  ({ d, method }) => (method.startsWith('data.') ? { value: dataCopiesOf(d).call(method) } : null),
   personSetting,
   ({ c, method, p }) => {
     if (method === 'setting.set') refuseAgentSetting(c.caller, p);
@@ -272,6 +277,7 @@ const AREAS: Area[] = [
   },
   nodeSetting,
   shareSetting,
+  (call) => shareAsks(call, tellHeld),
   stopSessions,
   unsharedPreview,
   rowSetting,
@@ -360,53 +366,6 @@ const AREAS: Area[] = [
   ({ d, method, p, ok }) => (method.startsWith('inbox.') ? { value: d.inbox.call({ method, p, accepted: ok }) } : null),
   ({ d, c, method, p }) => (d.tasks.serves(method) ? { value: taskOf({ d, c, method, p }) } : null),
 ];
-
-/** screen.close: the source's hold and watches end, and it leaves the agent's view. */
-function closeScreen({ d, c, method, p, ok }: Call): unknown {
-  const value = d.screens.call({ method, p, c, who: c.caller.name, ok });
-  const s = d.sessions.get(String(p.agent));
-  const screens = s?.fx.view?.screens;
-  if (s && screens?.some((x) => x.source === p.source)) {
-    s.fx.view = { ...s.fx.view, screens: screens.filter((x) => x.source !== p.source) };
-    d.emit('agents', 'agent.changed', { agent: s.fx.name, data: view(s, d.tasks) as unknown as Record<string, unknown> });
-  }
-  return value;
-}
-
-const HOLDING = ['screen.take', 'screen.release', 'screen.detach'];
-
-/** screen.take, screen.release and a holder's screen.detach: the agent's view row of the source carries who holds it now. */
-function holdScreen({ d, c, method, p, ok }: Call): unknown {
-  const value = d.screens.call({ method, p, c, who: c.caller.name, ok });
-  const s = d.sessions.get(String(p.agent));
-  const screens = s?.fx.view?.screens;
-  const row = screens?.find((x) => x.source === p.source);
-  const holder = d.screens.holderOf(String(p.agent), String(p.source));
-  if (s && screens && row && row.holder?.name !== holder?.name) {
-    const { holder: _, ...rest } = row;
-    const next = holder ? { ...rest, holder } : rest;
-    s.fx.view = { ...s.fx.view, screens: screens.map((x) => (x === row ? next : x)) };
-    d.emit('agents', 'agent.changed', { agent: s.fx.name, data: view(s, d.tasks) as unknown as Record<string, unknown> });
-  }
-  return value;
-}
-
-/** screen.stop (or its undo) and screen.need: the agent's view row of the source carries when it was stopped, or what it waits for. */
-function markScreen({ d, c, method, p, ok }: Call): unknown {
-  const agent = method === 'screen.need' ? c.caller.name : String(p.agent ?? ''); // screen.need is the agent's own call: it names no agent
-  const s = d.sessions.get(agent);
-  const screens = s?.fx.view?.screens;
-  const source = String(p.source);
-  const row = screens?.find((x) => x.source === source);
-  if (s && screens && row) {
-    const { stopped: _s, needs: _n, needs_for: _f, ...rest } = row;
-    let next: typeof row = { ...rest, needs: 'login' as const, needs_for: String(p.for ?? '') };
-    if (method === 'screen.stop') next = p.undo === true ? rest : { ...rest, stopped: d.iso() };
-    s.fx.view = { ...s.fx.view, screens: screens.map((x) => (x === row ? next : x)) };
-    d.emit('agents', 'agent.changed', { agent: s.fx.name, data: view(s, d.tasks) as unknown as Record<string, unknown> });
-  }
-  return method === 'screen.stop' ? ok(p.undo === true ? 'gave it back' : 'stopped') : ok('waiting for the person', { done: false });
-}
 
 /** attachment.remove: the count of messages, briefs and comments naming the image, then, unless a dry run, the removal everywhere. */
 function removeAttachment(d: ModuleHost, p: Record<string, unknown>, ok: Ok): object {

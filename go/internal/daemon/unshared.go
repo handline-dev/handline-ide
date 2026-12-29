@@ -106,7 +106,7 @@ func (d *Daemon) unsharedPreview(c *rpc.Conn, p map[string]any) (any, error) {
 	if err := d.mayTakeBack(c, node); err != nil {
 		return nil, err
 	}
-	current, err := settingsreg.ShareOf(d.db, node)
+	current, err := settingsreg.ShareOf(d.cfg.Home, d.db, node)
 	if err != nil {
 		return nil, err
 	}

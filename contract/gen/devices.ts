@@ -54,6 +54,13 @@ export type Device = {
   pairing?: string;
   /** The master's own machine: listed, never set or revoked. Absent on a daemon that does not serve it. */
   master?: boolean;
+  /** What was asked and answered of this machine's Share. It takes effect only once approved: until then it takes nobody else's work, and a machine other than the main computer keeps no copy and cannot be made the main one. null when nothing was asked or its Share was turned off. Absent on a device that is no machine or a daemon that does not serve it. */
+  share_approval?: {
+    state: "waiting" | "approved" | "refused";
+    /** Who put it there: the person asking while it waits, else the owner who answered. */
+    by: PersonRef;
+    at: Timestamp;
+  } | null;
   /** In devices.list only: the controls the caller may use on this device. A device is its own person's and their agents' (one paired before people had keys is the first owner's); any owner and their agents also update the main computer, and an owner removes any device but the main computer. Absent in events and on a daemon that does not serve it. */
   may?: ("update" | "switch" | "rename" | "make_main" | "remove")[];
   /** The phone's own notice settings (device.notices) and how they stand now; each has a default until the phone sets it. level: which kinds are sent (everything; needs_me, all but done; nothing; custom, the kinds listed). every: minutes a notice is held for one batch notice, 0 for right away. quiet_days and quiet_hours (in tz, the phone's IANA zone) hold notices until they end. next_at: when a notice opening now would be shown (unix seconds), null when it goes at once. held: how many notices are kept for the next batch. Absent on a daemon that does not serve it. The settings after replies are absent on a daemon older than they are. */
@@ -404,6 +411,20 @@ export interface DevicesMethods {
   /** Its update in progress; absent when none runs. */
   update?: AppUpdating;
 }; result: { [key: string]: unknown } };
+  "device.share_asks": { params: { [key: string]: unknown }; result: {
+    asks: {
+      device: string;
+      name: string;
+      /** Whose device it is: who asked. */
+      person: PersonRef;
+      at: Timestamp;
+    }[];
+  } };
+  "device.share_decide": { params: {
+  device: string;
+  approve: boolean;
+  request_id: RequestId;
+}; result: Accepted };
   "device.make_master": { params: {
   device: string;
   request_id: RequestId;
@@ -684,15 +705,12 @@ export interface DevicesMethods {
     }[];
   } };
   "data.status": { params: { [key: string]: unknown }; result: {
-    /** The master first, then each machine that keeps a copy. */
+    /** The master first, then each shared machine, which keeps a copy. The master alone: there is no copy. */
     chats: DataCopy[];
+    /** Whether the team has a machine besides the master that keeps no copy and would once it is shared. */
+    shareable: boolean;
     workspaces: DataWorkspace[];
   } };
-  "data.keep_copy": { params: {
-  node: NodeRef;
-  on: boolean;
-  request_id: RequestId;
-}; result: Accepted };
 }
 
 export const DEVICES_METHODS: { [K in keyof DevicesMethods]: { role: Role; callers: Role[] | null; write: boolean; since: number } } = {
@@ -713,6 +731,8 @@ export const DEVICES_METHODS: { [K in keyof DevicesMethods]: { role: Role; calle
   "device.revoke": { role: "member", callers: null, write: true, since: 1 },
   "device.update": { role: "agent", callers: null, write: true, since: 1 },
   "app.state": { role: "owner", callers: null, write: false, since: 1 },
+  "device.share_asks": { role: "owner", callers: null, write: false, since: 1 },
+  "device.share_decide": { role: "owner", callers: null, write: true, since: 1 },
   "device.make_master": { role: "owner", callers: null, write: true, since: 1 },
   "device.rename": { role: "owner", callers: null, write: true, since: 1 },
   "device.push_token": { role: "member", callers: null, write: true, since: 1 },
@@ -736,16 +756,16 @@ export const DEVICES_METHODS: { [K in keyof DevicesMethods]: { role: Role; calle
   "node.agent_files": { role: "member", callers: null, write: false, since: 1 },
   "traffic.get": { role: "agent", callers: null, write: false, since: 1 },
   "data.status": { role: "member", callers: null, write: false, since: 1 },
-  "data.keep_copy": { role: "owner", callers: null, write: true, since: 1 },
 };
 
 /** x-app-cache of each read (x-app in core.json). */
-export const DEVICES_APP_CACHE: { [K in "device.ask_wait" | "device.asks" | "devices.list" | "signin.status" | "app.state" | "node.status" | "node.unshared_preview" | "node.forward" | "node.turn" | "node.macos_ask" | "node.transcript" | "node.heartbeat" | "node.tokens" | "node.copy.pull" | "node.copy.stores" | "node.work.mirror" | "node.build.read" | "node.promote" | "node.handover" | "node.launch" | "node.agent_files" | "traffic.get" | "data.status"]: { resource: string; id?: string; feed: Topic | null } | false } = {
+export const DEVICES_APP_CACHE: { [K in "device.ask_wait" | "device.asks" | "devices.list" | "signin.status" | "app.state" | "device.share_asks" | "node.status" | "node.unshared_preview" | "node.forward" | "node.turn" | "node.macos_ask" | "node.transcript" | "node.heartbeat" | "node.tokens" | "node.copy.pull" | "node.copy.stores" | "node.work.mirror" | "node.build.read" | "node.promote" | "node.handover" | "node.launch" | "node.agent_files" | "traffic.get" | "data.status"]: { resource: string; id?: string; feed: Topic | null } | false } = {
   "device.ask_wait": false,
   "device.asks": {"resource": "device_asks", "feed": "device_asks"},
   "devices.list": {"resource": "devices", "feed": "devices"},
   "signin.status": {"resource": "signin", "feed": null},
   "app.state": false,
+  "device.share_asks": {"resource": "share_asks", "feed": "device_asks"},
   "node.status": {"resource": "nodes", "feed": "nodes"},
   "node.unshared_preview": false,
   "node.forward": false,
@@ -767,7 +787,7 @@ export const DEVICES_APP_CACHE: { [K in "device.ask_wait" | "device.asks" | "dev
 };
 
 /** x-app-write of each write (x-app in core.json). */
-export const DEVICES_APP_WRITES: { [K in "device.ask" | "device.ask_reveal" | "device.ask_decide" | "device.pair" | "device.redeem" | "device.redeem_failed" | "signin.start" | "signin.cancel" | "signin.out" | "device.relay" | "device.revoke" | "device.update" | "device.make_master" | "device.rename" | "device.push_token" | "device.notices" | "node.sessions.stop" | "data.keep_copy"]: { kind: WriteKind; label: string } | false } = {
+export const DEVICES_APP_WRITES: { [K in "device.ask" | "device.ask_reveal" | "device.ask_decide" | "device.pair" | "device.redeem" | "device.redeem_failed" | "signin.start" | "signin.cancel" | "signin.out" | "device.relay" | "device.revoke" | "device.update" | "device.share_decide" | "device.make_master" | "device.rename" | "device.push_token" | "device.notices" | "node.sessions.stop"]: { kind: WriteKind; label: string } | false } = {
   "device.ask": false,
   "device.ask_reveal": false,
   "device.ask_decide": {"kind": "decided", "label": "answer device approval"},
@@ -780,10 +800,10 @@ export const DEVICES_APP_WRITES: { [K in "device.ask" | "device.ask_reveal" | "d
   "device.relay": false,
   "device.revoke": {"kind": "decided", "label": "revoke"},
   "device.update": {"kind": "decided", "label": "update"},
+  "device.share_decide": {"kind": "decided", "label": "decide sharing"},
   "device.make_master": {"kind": "decided", "label": "make master"},
   "device.rename": {"kind": "authored", "label": "rename"},
   "device.push_token": false,
   "device.notices": {"kind": "authored", "label": "save"},
   "node.sessions.stop": {"kind": "decided", "label": "take back"},
-  "data.keep_copy": {"kind": "decided", "label": "keep a copy"},
 };

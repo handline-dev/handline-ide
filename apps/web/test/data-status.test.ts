@@ -6,7 +6,7 @@ type Status = Methods['data.status']['result'];
 const names: Record<string, string> = { m1: 'Mac mini', m2: 'MacBook Air' };
 const status = (chats: Status['chats'], workspaces: Status['workspaces']) =>
   dataItems(
-    { chats, workspaces },
+    { chats, shareable: false, workspaces },
     (n) => names[n] ?? n,
     (k) => k,
   );

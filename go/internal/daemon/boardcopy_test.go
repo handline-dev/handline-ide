@@ -14,12 +14,14 @@ import (
 	"github.com/handline/handline/go/internal/hlclient"
 	"github.com/handline/handline/go/internal/runner"
 	"github.com/handline/handline/go/kit/joined"
+	"github.com/handline/handline/go/kit/owners"
 	"github.com/handline/handline/go/kit/paths"
+	"github.com/handline/handline/go/kit/protected"
 	"github.com/handline/handline/go/protocol/devices"
 )
 
-// The owner's runner mirrors the board's copy and restores it to a board a second or two behind, which node.status shows; another
-// person's runner is refused and keeps no copy.
+// A shared runner mirrors the board's copy and restores it to a board a second or two behind, which node.status shows; an unshared
+// runner is refused and keeps no copy.
 func TestTheOwnersRunnerKeepsACopyOfTheBoardAndAnotherPersonsNone(t *testing.T) {
 	t.Parallel()
 	if _, err := exec.LookPath("tmux"); err != nil {
@@ -34,6 +36,7 @@ func TestTheOwnersRunnerKeepsACopyOfTheBoardAndAnotherPersonsNone(t *testing.T) 
 	t.Cleanup(master.Close)
 	start := func(home string, m joined.Master) *runner.Runner { return startRunner(t, master, home, m) }
 	home, node, m := joinRunner(t, master)
+	shareDevice(t, master, node)
 	owners := start(home, m)
 	linkedRunner(t, master, node)
 
@@ -106,8 +109,8 @@ func TestTheOwnersRunnerKeepsACopyOfTheBoardAndAnotherPersonsNone(t *testing.T) 
 	}
 }
 
-// A machine its owner turns the copy off on drops its copy at its next pull and keeps none; turned on, it pulls one again.
-func TestARunnerDropsItsCopyWhenItsOwnerTurnsItOffAndPullsAgainOnOn(t *testing.T) {
+// A machine that stops being shared drops its copy at its next pull and keeps none; shared again, it pulls one again.
+func TestARunnerDropsItsCopyWhenItStopsBeingSharedAndPullsAgainWhenShared(t *testing.T) {
 	t.Parallel()
 	if _, err := exec.LookPath("tmux"); err != nil {
 		t.Skip("no tmux")
@@ -120,6 +123,7 @@ func TestARunnerDropsItsCopyWhenItsOwnerTurnsItOffAndPullsAgainOnOn(t *testing.T
 	}
 	t.Cleanup(master.Close)
 	home, node, m := joinRunner(t, master)
+	shareDevice(t, master, node)
 	tm := agenthost.Tmux(home).(runner.Terminals)
 	run, err := runner.Start(runner.Config{Home: home, Socket: paths.SocketFile(home), Sha: master.nodes.Version, Master: m, Term: tm, Log: t.Logf})
 	if err != nil {
@@ -139,21 +143,19 @@ func TestARunnerDropsItsCopyWhenItsOwnerTurnsItOffAndPullsAgainOnOn(t *testing.T
 			t.Fatal("the runner never held a copy")
 		}
 	}
-	if _, err := master.db.Exec("UPDATE nodes SET keep_copy = 0 WHERE id = ?", node); err != nil {
+	if _, err := master.db.Exec("UPDATE nodes SET share = 'off' WHERE id = ?", node); err != nil {
 		t.Fatal(err)
 	}
 	if holds() {
-		t.Fatal("turned off, the runner still holds its copy")
+		t.Fatal("unshared, the runner still holds its copy")
 	}
 	if holds() {
-		t.Fatal("turned off, the runner pulled one again")
+		t.Fatal("unshared, the runner pulled one again")
 	}
-	if _, err := master.db.Exec("UPDATE nodes SET keep_copy = 1 WHERE id = ?", node); err != nil {
-		t.Fatal(err)
-	}
+	shareDevice(t, master, node)
 	for end := time.Now().Add(hangWait); !holds(); time.Sleep(100 * time.Millisecond) {
 		if time.Now().After(end) {
-			t.Fatal("turned on again, the runner never pulled a copy")
+			t.Fatal("shared again, the runner never pulled a copy")
 		}
 	}
 }
@@ -198,5 +200,20 @@ func waitLinked(t *testing.T, master *Daemon, node string) {
 		if time.Now().After(end) {
 			t.Fatalf("the runner of %s never linked", node)
 		}
+	}
+}
+
+// shareDevice shares node with the team, approved, as its own person's press does for an owner.
+func shareDevice(t *testing.T, master *Daemon, node string) {
+	t.Helper()
+	if _, err := master.db.Exec("UPDATE nodes SET share = 'team' WHERE id = ?", node); err != nil {
+		t.Fatal(err)
+	}
+	person, err := master.nodes.PersonOfNode(node)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := owners.KeepShare(protected.New(master.cfg.Home), node, owners.ShareRecord{Person: person, State: owners.ShareApproved, By: "p1", At: 1}); err != nil {
+		t.Fatal(err)
 	}
 }

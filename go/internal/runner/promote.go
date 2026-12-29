@@ -214,10 +214,13 @@ func (r *Runner) claim() error {
 	if r.door() == nil {
 		return rpc.Refused("this machine has no network door to serve as the main computer (handlined -listen)", "door", "")
 	}
+	if r.unshared.Load() {
+		return rpc.Refused("this device is not shared: turn on Share on it first", "share", "")
+	}
 	if files, err := boardcopy.List(boardcopy.Dir(r.cfg.Home)); err != nil {
 		return err
 	} else if len(files) == 0 {
-		return rpc.Refused("this machine keeps no copy of the board: only the owner's machines and shared ones do, once they have pulled one", "copy", "")
+		return rpc.Refused("this machine keeps no copy of the board: only shared devices do, once they have pulled one", "copy", "")
 	}
 	if !r.promoting.CompareAndSwap(false, true) {
 		return rpc.Refused("this machine is already being made the main computer", "state", "")
@@ -257,6 +260,9 @@ func (r *Runner) takeOver() (map[string]any, error) {
 	}
 	r.pulling.Lock()
 	defer r.pulling.Unlock()
+	if !handedOver && r.unshared.Load() { // its Share went off while it waited: the mirror dropped the copy
+		return nil, errors.New("this machine is no longer shared, so it keeps no copy to take over from")
+	}
 	r.leading = true // no pull writes into the copy from here
 	if err := r.lead(boardcopy.Dir(r.cfg.Home), m, p); err != nil {
 		r.leading = false

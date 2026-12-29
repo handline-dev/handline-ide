@@ -60,6 +60,7 @@ func TestAMasterThatTookOverStillGivesTheOldMastersKey(t *testing.T) {
 		t.Fatalf("the master's keys: %v and %v, its own %s, a stranger's %s", keys(r1), keys(r2), old, stranger)
 	}
 	oldOwn := keys(r2)[0]
+	share(t, c.Master, c.Master) // the old main computer stays one that can be it again, and so keeps its key listed
 	copied(t, c.Master, r1)
 	if err := c.Master.Kill(); err != nil {
 		t.Fatal(err)
@@ -69,7 +70,10 @@ func TestAMasterThatTookOverStillGivesTheOldMastersKey(t *testing.T) {
 	}
 	waitFor(t, "runner1 as main computer number 2", func() bool { return isMaster(r1, joined.NodeIDOf(r1.Home), 2) })
 	// A list's first key is its main computer's own, with the fingerprint, so it never equals old: a list the old one made is told apart by oldOwn.
-	waitFor(t, "runner2's keys from the new main computer", func() bool { got := keys(r2); return len(got) > 0 && got[0] != oldOwn })
+	waitFor(t, "runner2's keys from the new main computer", func() bool {
+		got := keys(r2)
+		return len(got) > 0 && got[0] != oldOwn && slices.Contains(got, old) // the old one's own list holds old only with a fingerprint
+	})
 	newOwn := keys(r2)[0]
 	if got := keys(r2); len(got) != 3 || !slices.Contains(got, old) || slices.Contains(got, stranger) {
 		t.Fatalf("the new main computer's keys: %v, the old one's %s, a stranger's %s", got, old, stranger)

@@ -35,16 +35,6 @@ func integerParam(s string) (any, bool) {
 	return n, ok
 }
 
-func onOff(s string) (any, bool) {
-	switch s {
-	case "on":
-		return true, true
-	case "off":
-		return false, true
-	}
-	return nil, false
-}
-
 var askVerbs = []askVerb{
 	{noun: "workspace", verb: "add-folder", method: "workspace.set", pos: []string{"workspace", "add_folder"}, paths: []string{"add_folder"},
 		form: "<workspace> <path>", example: "hl workspace add-folder shop ~/code/shop-api"},
@@ -83,8 +73,6 @@ var askVerbs = []askVerb{
 		form: "<agent> <note name or file>", example: "hl agent forget ui old-layout-note"},
 	{noun: "lesson", verb: "remove", method: "lesson.remove", pos: []string{"id"}, conv: map[string]func(string) (any, bool){"id": integerParam},
 		form: "<id>", example: "hl lesson remove 12"},
-	{noun: "data", verb: "keep-copy", method: "data.keep_copy", pos: []string{"node", "on"}, conv: map[string]func(string) (any, bool){"on": onOff},
-		form: "<node id> <on|off> (keep a copy of the board on that machine)", example: "hl data keep-copy node_1a2b on"},
 	{noun: "account", verb: "remove", method: "account.remove", pos: []string{"account"},
 		form: "<account>", example: "hl account remove work-2"},
 	{noun: "folder", verb: "clone", method: "folder.clone", pos: []string{"url"}, opts: map[string]string{"--path": "path", "--machine": "machine"},

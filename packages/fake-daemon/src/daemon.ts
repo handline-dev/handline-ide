@@ -33,7 +33,6 @@ import { checkParams } from '#src/params.ts';
 import { Failure, badRequest, refused } from '#src/errors.ts';
 import { refuseMember, wireFor } from '#src/owners.ts';
 import { Knobs } from '#src/knobs.ts';
-import { OfflineDoor } from '#src/offline-door.ts';
 import { Later, UNKEPT, failBody, readCall, type AcceptOptions, type Body, type Conn, type FakeDaemonOptions } from '#src/conn.ts';
 
 export type { FakeDaemonOptions };
@@ -175,15 +174,11 @@ export class FakeDaemon {
 
   // ---- hosting ----
 
-  /** Test controls: `offlineDoor.mainAway()` and `offlineDoor.mainBack()`. */
-  readonly offlineDoor = new OfflineDoor({ chat: () => this.chat, now: () => this.now(), drop: () => this.dropConnections() });
-
   /** Serves one connection; `dropConnections` cuts them. */
   accept(
     transport: Transport,
     { role = 'owner', name = 'unknown', person = OWNER, network = false, door = '', approvalKey, registration }: AcceptOptions = {},
   ): void {
-    if (this.offlineDoor.accept(transport)) return;
     const kind = role === 'agent' ? 'agent' : role === 'member' ? 'device' : 'person';
     const conn: Conn = {
       transport,
@@ -223,7 +218,6 @@ export class FakeDaemon {
 
   dropConnections(): void {
     for (const c of [...this.conns]) c.transport.close();
-    this.offlineDoor.cut();
   }
 
   /** Runs the scripted sessions by themselves, one step per interval. */

@@ -5,7 +5,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/handline/handline/go/internal/nodes"
 	"github.com/handline/handline/go/internal/runner"
 )
 
@@ -26,7 +25,7 @@ func (d *Daemon) watchOutranked() {
 	var said string // the last reason a pass asked nobody, logged when it changes
 	for first := true; ; first = false {
 		now := time.Now()
-		if doors, err := nodes.BoardDoors(d.db, d.cfg.Home); err != nil {
+		if doors, err := d.nodes.BoardDoors(); err != nil {
 			if err.Error() != said {
 				said = err.Error()
 				d.cfg.Log("master: the shared devices could not be read, so none was asked: %v; again every %s", err, AskEvery)

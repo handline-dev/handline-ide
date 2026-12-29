@@ -13,7 +13,6 @@ import (
 	"time"
 
 	"github.com/handline/handline/go/agentctl/term"
-	"github.com/handline/handline/go/data/config"
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/internal/accountsrv"
@@ -23,6 +22,7 @@ import (
 	"github.com/handline/handline/go/kit/hold"
 	"github.com/handline/handline/go/kit/owners"
 	"github.com/handline/handline/go/kit/paths"
+	"github.com/handline/handline/go/kit/protected"
 	"github.com/handline/handline/go/protocol/rpc"
 	"github.com/handline/handline/go/scheduler/procload"
 	"github.com/handline/handline/go/scheduler/sysres"
@@ -596,20 +596,6 @@ func short(sha string) string {
 // heartbeat is node.heartbeat: the newest beat is kept, in memory and as the node row's last_seen. The answer names the sessions the
 // runner holds that the master no longer places there (it reclaimed them, or opened the agent elsewhere): the runner puts what they
 // left on a rescue branch and stops them.
-// selfWord is what a heartbeat's answer says of the machine: its person's key ("" for none) and whether it is shared; nil when the row
-// cannot be read.
-func (r *Registry) selfWord(node string) map[string]any {
-	share, _, person, err := db.NodeShare(r.DB, node)
-	if err != nil {
-		return nil
-	}
-	self := map[string]any{"person": "", "shared": share.Valid && share.String != config.ShareOff}
-	if person.Valid {
-		self["person"] = actor.Key(actor.Person, person.Int64)
-	}
-	return self
-}
-
 func (r *Registry) heartbeat(c *rpc.Conn, p map[string]any) (any, error) {
 	node := r.NodeOf(c.Root())
 	if node == "" {
@@ -683,7 +669,7 @@ func (r *Registry) heartbeat(c *rpc.Conn, p map[string]any) (any, error) {
 	}
 	r.noteWorks(node, b.Sessions, placed)
 	meter := r.meterFolders(node, b, accounts)
-	reply := map[string]any{"stop": stop, "meter": meter, "wire": runner.Wire, "min_wire": runner.MinWire, "self": r.selfWord(node), "rescue_held": r.noteRescues(node, b.Rescued)}
+	reply := map[string]any{"stop": stop, "meter": meter, "wire": runner.Wire, "min_wire": runner.MinWire, "rescue_held": r.noteRescues(node, b.Rescued)}
 	r.sayReach(reply)
 	if key, known := r.LoginOwnerOf(node); known {
 		reply["login_owner"] = key
@@ -703,16 +689,8 @@ func (r *Registry) heartbeat(c *rpc.Conn, p map[string]any) (any, error) {
 	} else {
 		reply["folders"] = folders
 	}
-	if holds, err := r.holdsBoard(node); err != nil {
+	if err := r.sayData(reply, node); err != nil {
 		return nil, err
-	} else if holds { // only the owners' machines and shared ones can be made the master, so only they look for one
-		reply["promotion_logins"] = r.promotionLogins(node)
-		if reply["doors"], err = BoardDoors(r.DB, r.Home); err != nil {
-			return nil, err
-		}
-		if reply["copy_holders"], err = r.CopyHolders(); err != nil {
-			return nil, err
-		}
 	}
 	if r.sayUpdate(reply, node, b) && r.PressAsked != nil {
 		r.PressAsked(node)
@@ -745,6 +723,32 @@ func (r *Registry) sayUpdate(reply map[string]any, node string, b runner.Beat) (
 		return pressed
 	}
 	return false
+}
+
+// sayData adds to a heartbeat's answer what a machine that keeps the team's data needs to take over: the logins, the doors, the copy
+// holders and what was asked and answered of shared devices. An answer with no copy holders is a machine that keeps none, which drops what it held.
+// An owner's machine is told the doors all the same, to find the main computer after a move.
+func (r *Registry) sayData(reply map[string]any, node string) error {
+	holds, err := r.Holds(node)
+	if err != nil {
+		return err
+	}
+	owner, err := r.ownerNode(node)
+	if err != nil {
+		return err
+	}
+	if holds || owner {
+		if reply["doors"], err = r.BoardDoors(); err != nil {
+			return err
+		}
+	}
+	if !holds {
+		return nil
+	}
+	reply["promotion_logins"] = r.promotionLogins(node)
+	reply["share_approvals"] = owners.Shares(protected.New(r.Home))
+	reply["copy_holders"], err = r.CopyHolders()
+	return err
 }
 
 // sayReach adds the ways to reach this machine to a heartbeat's answer: its relay keys, and the doors it serves now.
@@ -898,51 +902,51 @@ func (r *Registry) ownerNode(node string) (bool, error) {
 	return err == nil && owners.Is(r.Home, actor.Key(actor.Person, person)), err
 }
 
-// Doors is the owners' machines that have a door, in the order they joined (the master's own first): where a runner looks for the
-// master once the one it knew is gone, and whom a master asks at its start whether one outranks it. home's protected store says who
-// is an owner.
+// Doors is the owners' machines that have a door, in the order they joined (the master's own first): where apps look for the master
+// once the one they knew is gone. home's protected store says who is an owner.
 func Doors(q interface {
 	Query(string, ...any) (*sql.Rows, error)
 }, home string) ([]runner.NodeDoor, error) {
-	return doorsOf(q, home, owned)
+	return doorsOf(q, func(_, person string) (bool, error) { return owners.Is(home, person), nil })
 }
 
-// BoardDoors is Doors with the machines their people share added, whoever owns them: every machine that can keep a copy of the board
-// and take it over, so a runner looks for the master among them all.
-func BoardDoors(q interface {
-	Query(string, ...any) (*sql.Rows, error)
-}, home string) ([]runner.NodeDoor, error) {
-	return doorsOf(q, home, ownedOrShared)
+// BoardDoors is the doors of every machine that keeps the team's data and can take it over (Holds), whoever owns it: where a runner
+// looks for the master, and whom a master asks whether one outranks it.
+func (r *Registry) BoardDoors() ([]runner.NodeDoor, error) {
+	return doorsOf(r.DB, func(node, _ string) (bool, error) { return r.Holds(node) })
 }
-
-// Which machines doorsOf lists.
-const (
-	owned         = false
-	ownedOrShared = true
-)
 
 func doorsOf(q interface {
 	Query(string, ...any) (*sql.Rows, error)
-}, home string, withShared bool) ([]runner.NodeDoor, error) {
-	rs, err := q.Query(`SELECT n.id, n.door, COALESCE(n.door_fp, ''), COALESCE(n.door_signer, ''), n.person, COALESCE(n.share, '') FROM nodes n
+}, keep func(node, person string) (bool, error)) ([]runner.NodeDoor, error) {
+	rs, err := q.Query(`SELECT n.id, n.door, COALESCE(n.door_fp, ''), COALESCE(n.door_signer, ''), n.person FROM nodes n
 		WHERE n.person IS NOT NULL AND n.door IS NOT NULL AND n.door != '' ORDER BY n.joined_at, n.id`)
 	if err != nil {
 		return nil, err
 	}
 	defer rs.Close()
-	out := []runner.NodeDoor{}
+	var all []runner.NodeDoor
+	var people []string
 	for rs.Next() {
 		var d runner.NodeDoor
 		var person int64
-		var share string
-		if err := rs.Scan(&d.Node, &d.Addr, &d.FP, &d.Signer, &person, &share); err != nil {
+		if err := rs.Scan(&d.Node, &d.Addr, &d.FP, &d.Signer, &person); err != nil {
 			return nil, err
 		}
-		if owners.Is(home, actor.Key(actor.Person, person)) || withShared && share != "" && share != config.ShareOff {
+		all, people = append(all, d), append(people, actor.Key(actor.Person, person))
+	}
+	if err := errors.Join(rs.Err(), rs.Close()); err != nil {
+		return nil, err
+	}
+	out := []runner.NodeDoor{} // keep reads the database, so only once the rows are closed
+	for i, d := range all {
+		if ok, err := keep(d.Node, people[i]); err != nil {
+			return nil, err
+		} else if ok {
 			out = append(out, d)
 		}
 	}
-	return out, rs.Err()
+	return out, nil
 }
 
 // Reclaimed is a session taken back from a runner: the task it was on and the comment that task was given.

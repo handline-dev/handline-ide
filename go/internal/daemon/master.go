@@ -300,6 +300,11 @@ func (d *Daemon) canHandOver(node string) (own joined.Own, addr, fp, signer stri
 	if d.copier == nil || d.nodes.Copy == nil || !d.moves() {
 		return own, "", "", "", rpc.Refused("this main computer keeps no copy of its board now", "copy", "")
 	}
+	if holds, err := d.nodes.Holds(node); err != nil {
+		return own, "", "", "", err
+	} else if !holds {
+		return own, "", "", "", rpc.Refused("only a shared device can be the main computer: turn on Share on it first", "share", "")
+	}
 	if d.nodes.CopyOf(node) == nil {
 		return own, "", "", "", rpc.Refused("that machine does not hold the board's copy yet", "copy", "")
 	}

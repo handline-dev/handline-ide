@@ -166,9 +166,8 @@ type Runner struct {
 	takeoverSaid string    // why this machine last said it does not take over; only keepLinked's goroutine reads it
 
 	mu          sync.Mutex
-	removal     *doorRemoval          // the master refused this pairing with removal facts
-	offline     map[net.Conn]struct{} // the app connections the offline door answers (offlinedoor.go), closed when the link is up
-	rescued     []rescuedWork         // rescues not yet copied to the main computer (rescued.go); read from the file on first use
+	removal     *doorRemoval  // the master refused this pairing with removal facts
+	rescued     []rescuedWork // rescues not yet copied to the main computer (rescued.go); read from the file on first use
 	rescuedRead sync.Once
 	link        *rpc.Link                             // nil while the master is not reached
 	relayed     bool                                  // link is over the relay
@@ -213,6 +212,7 @@ type Runner struct {
 	workFetching sync.Mutex                   // held by workFetch
 	storeCopies  map[string]*boardcopy.Mirror // this machine's copy of each person's store, by person (under pulling)
 	copy         boardcopy.Mirror             // this machine's copy of the board as Pull keeps it (under pulling)
+	unshared     atomic.Bool                  // the last heartbeat answer says this machine keeps none of the team's data
 	leading      bool                         // node.promote makes this machine the master: no pull writes into the copy (under pulling)
 	promoting    atomic.Bool
 	metered      atomic.Bool // the network was a phone's or counted at the last heartbeat: Pull waits
@@ -402,7 +402,6 @@ func (r *Runner) Close() {
 		}
 		r.mu.Lock()
 		r.stopped = true
-		r.closeOffline()
 		if r.link != nil {
 			r.link.Close()
 		}
@@ -510,7 +509,6 @@ func (r *Runner) keepLinked() {
 			r.mu.Lock()
 			r.removal = removalForDoor(master.Token, err)
 			r.removed.Store(true)
-			r.closeOffline() // the next hello is refused as the master's would be
 			r.wakeForwarders()
 			r.mu.Unlock()
 			hlclient.LetRelayGo(r.cfg.Home)
@@ -639,7 +637,6 @@ func Leave(home, next string) error {
 	if people, err := os.ReadDir(paths.PeopleDir(home)); err == nil {
 		for _, e := range people { // the copies of the people's stores
 			drop = append(drop, boardcopy.StoreDir(home, e.Name()))
-			_ = boardcopy.ForgetMatched(home, e.Name())
 		}
 	}
 	for _, p := range drop {
@@ -866,7 +863,6 @@ func (r *Runner) linkOnce(m joined.Master) (up bool, err error) {
 	r.linkedTo = m
 	r.forwardCancel, _ = got[ForwardCancelCapability].(bool)
 	r.wakeForwarders()
-	r.closeOffline()
 	agents := make([]string, 0, len(r.sessions))
 	for a := range r.sessions {
 		agents = append(agents, a)
@@ -1844,8 +1840,8 @@ func (r *Runner) SendTokens(u *usage.Env) error {
 // MirrorEvery is how often a runner pulls what the board's copy on the master gained.
 const MirrorEvery = time.Second
 
-// mirror keeps this machine's copy of the master's board (boardcopy.Dir) up to date, if its person is the owner: each pull brings
-// what it lacks and drops what the master dropped. Another person's runner is refused, and keeps no copy.
+// mirror keeps this machine's copy of the master's board (boardcopy.Dir) up to date, if it is shared: each pull brings what it lacks
+// and drops what the master dropped. An unshared one is refused, and keeps no copy.
 func (r *Runner) mirror() {
 	defer r.wg.Done()
 	var workAt time.Time
@@ -1874,6 +1870,9 @@ func (r *Runner) Pull() error {
 	r.pulling.Lock()
 	defer r.pulling.Unlock()
 	r.copy.Dir = boardcopy.Dir(r.cfg.Home)
+	if r.unshared.Load() {
+		return r.dropCopies()
+	}
 	err := r.pullCopy(&r.copy, "")
 	return errors.Join(err, r.pullStores())
 }
@@ -1900,11 +1899,8 @@ func (r *Runner) pullCopy(m *boardcopy.Mirror, person string) error {
 		}
 		got, err := l.Call("node.copy.pull", pos, hlclient.Quick)
 		var refused *rpc.Error
-		if errors.As(err, &refused) && (refused.Data["gate"] == "owner" || refused.Data["gate"] == "off") { // only the owner's machines keep one, and not one set off
+		if errors.As(err, &refused) && (refused.Data["gate"] == "owner") { // only shared machines keep one
 			m.Forget()
-			if person != "" {
-				_ = boardcopy.ForgetMatched(r.cfg.Home, person)
-			}
 			return os.RemoveAll(dir)
 		}
 		if errors.As(err, &refused) && (refused.Data["gate"] == "relay" || refused.Data["gate"] == "cellular") { // the link went over the relay, or onto phone data, meanwhile
@@ -1923,9 +1919,6 @@ func (r *Runner) pullCopy(m *boardcopy.Mirror, person string) error {
 		}
 		if cleared, err := boardcopy.Adopt(dir, res.Board); err != nil || cleared { // what it answered was for files no longer here
 			m.Forget()
-			if person != "" {
-				_ = boardcopy.ForgetMatched(r.cfg.Home, person)
-			}
 			if err != nil {
 				return err
 			}
@@ -1935,9 +1928,6 @@ func (r *Runner) pullCopy(m *boardcopy.Mirror, person string) error {
 			return err
 		}
 		if !res.More {
-			if person != "" {
-				return boardcopy.MarkMatched(r.cfg.Home, person, time.Now())
-			}
 			return nil
 		}
 	}

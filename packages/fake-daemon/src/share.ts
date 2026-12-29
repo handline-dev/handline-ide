@@ -1,17 +1,20 @@
-// A machine's Share this Mac (whether it takes other people's work), as the live daemon keeps it on the node row: set by that machine's
-// own person only, off by default; share_with names the people under `people`.
-import type { Methods, Timestamp } from '@handline/contract';
+// A machine's Share this Mac (whether it keeps the team's data and takes other people's work), set by its own person only, off by default.
+// It takes effect once an owner approved it. The main computer's is turned off only while no other device keeps a copy.
+import type { Device, Methods, Timestamp } from '@handline/contract';
 import { badRequest, Failure, refused } from '#src/errors.ts';
+import { OWNER } from '#src/names.ts';
 
 type Item = Methods['settings.list']['result']['settings'][number];
 
 export const SHARE_CHOICES = ['off', 'team', 'people'] as const;
 export type Share = (typeof SHARE_CHOICES)[number];
 type Kept<T> = { value: T; by: string; at: number };
+type Asked = NonNullable<Device['share_approval']>;
 
 export class FakeShare {
   private shares = new Map<string, Kept<Share>>();
   private withs = new Map<string, Kept<string[]>>();
+  private asked = new Map<string, Asked>();
   private personOf: (node: string) => string | undefined;
   private now: () => Timestamp;
 
@@ -21,7 +24,38 @@ export class FakeShare {
     this.now = now;
   }
 
+  private main = (node: string): boolean => ['', 'local', 'm-fake'].includes(node);
   private defaultOf = (): Share => 'off';
+
+  /** What node shares in force: its own value once approved, off until then. */
+  mode(node: string): Share {
+    return this.asked.get(node)?.state === 'approved' ? (this.shares.get(node)?.value ?? this.defaultOf()) : 'off';
+  }
+
+  /** The device row's share_approval for node. */
+  rowOf(node: string | undefined): Pick<Device, 'share_approval'> {
+    return node ? { share_approval: this.asked.get(node) ?? null } : {};
+  }
+
+  /** The device id's row, with what rowOf says of the machine it lends. */
+  rowFor(devices: { id: string }[], lent: Map<string, { node: string }>, id: string): Record<string, unknown> {
+    return { ...devices.find((d) => d.id === id), ...this.rowOf(lent.get(id)?.node) };
+  }
+
+  /** The nodes whose ask waits for an owner, the oldest first, each with who asked and when. */
+  waiting(): [string, Asked][] {
+    return [...this.asked].filter(([, a]) => a.state === 'waiting').sort(([, a], [, b]) => a.at.localeCompare(b.at));
+  }
+
+  /** An owner answers node's ask (device.share_decide, and a seed's); a refusal puts its Share back to off. */
+  decide(node: string, approve: boolean, by: string): void {
+    const ask = this.asked.get(node);
+    if (!ask) throw refused({ gate: 'share', reason: 'it asks for no approval: its Share is turned on there first' });
+    const state = approve ? 'approved' : 'refused';
+    if (ask.state !== 'waiting') throw refused({ gate: 'settled', reason: `Already ${ask.state}` });
+    this.asked.set(node, { state, by, at: this.now() });
+    if (!approve) this.shares.set(node, { value: 'off', by, at: Math.floor(Date.parse(this.now()) / 1000) });
+  }
 
   /** Whether node shares with nobody: placement leaves it out, its own person's work too. */
   off(node: string): boolean {
@@ -31,7 +65,7 @@ export class FakeShare {
   /** Whether node's Share lets person's work run there: its own person always, everyone for team, the named people for people (go: Share.Allows). */
   allows(node: string, person: string): boolean {
     if (person === this.personOf(node)) return true;
-    const mode = this.shares.get(node)?.value ?? this.defaultOf();
+    const mode = this.mode(node);
     return mode === 'team' || (mode === 'people' && (this.withs.get(node)?.value ?? []).includes(person));
   }
 
@@ -69,9 +103,15 @@ export class FakeShare {
     }
     if (value !== null && !SHARE_CHOICES.includes(value as Share))
       throw badRequest("share is off, team or people; reset it for its person's default", 'value');
+    const off = value === null || value === 'off';
+    if (off && this.main(node) && [...this.asked].some(([n, a]) => !this.main(n) && a.state === 'approved'))
+      throw refused({ gate: 'share', reason: 'this is the main computer: make another shared device the main one first' });
+    if (value !== null && value === (this.shares.get(node)?.value ?? this.defaultOf())) return 'share is so already';
     if (value === null) this.shares.delete(node);
-    else if (value === (this.shares.get(node)?.value ?? this.defaultOf())) return 'share is so already';
     else this.shares.set(node, { value: value as Share, by: person, at });
+    if (off) this.asked.delete(node);
+    else if (this.asked.get(node)?.state !== 'approved')
+      this.asked.set(node, { state: person === OWNER ? 'approved' : 'waiting', by: person, at: this.now() });
     return value === null
       ? 'share back to its default'
       : `shares ${{ off: 'with nobody', team: 'with the team', people: 'with the people it names' }[value as Share]}`;

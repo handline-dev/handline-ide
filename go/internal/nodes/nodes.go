@@ -140,7 +140,7 @@ type Registry struct {
 	updates   map[string]bool                 // the nodes whose Update was asked (AskUpdate), until one runs the master's build
 	appAsks   map[string]string               // the master's release each node's Update asked its app to install, until it runs it or its app is closed
 	handed    map[string][]chan struct{}      // by node, the Updates waiting for a heartbeat answer to hand them over
-	rescues   map[string][]Rescue               // the work of taken-back sessions each machine still holds, as its last heartbeat said (by node); under mu
+	rescues   map[string][]Rescue             // the work of taken-back sessions each machine still holds, as its last heartbeat said (by node); under mu
 	updMu     sync.Mutex                      // a heartbeat's update answer, or an Update's timeout, one at a time; taken before mu
 	started   time.Time
 	leftMu    sync.Mutex                       // one login left by a removed account is logged out at a time; taken before mu
@@ -834,7 +834,6 @@ func Register(s *rpc.Server, local func() *rpc.Server, r *Registry) {
 	s.Register("node.work.mirror", rpc.Method{Handler: r.workMirror})
 	s.Register("node.copy.stores", rpc.Method{Handler: r.copyStores})
 	s.Register("data.status", rpc.Method{Handler: r.dataStatus, Read: true})
-	s.Register("data.keep_copy", rpc.Method{Handler: r.keepCopy})
 	s.Register("node.build.read", rpc.Method{Handler: r.buildRead})
 	s.Register("node.agent_files", rpc.Method{Waits: true, Handler: r.agentFiles})
 	s.Register("node.turn", rpc.Method{Handler: func(c *rpc.Conn, p map[string]any) (any, error) {

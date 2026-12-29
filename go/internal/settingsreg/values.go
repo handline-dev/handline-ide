@@ -21,7 +21,9 @@ import (
 	"github.com/handline/handline/go/internal/nodes"
 	"github.com/handline/handline/go/kit/actor"
 	"github.com/handline/handline/go/kit/joined"
+	"github.com/handline/handline/go/kit/owners"
 	"github.com/handline/handline/go/kit/paths"
+	"github.com/handline/handline/go/kit/protected"
 )
 
 // Source reads values: the database and the home.
@@ -504,8 +506,9 @@ func validPersonKeys(keys []string) bool {
 // Share is what a machine shares in force.
 type Share = nodes.Share
 
-// ShareOf is node's share in force, as its Items say: its own, else ShareOff.
-func ShareOf(q *sql.DB, node string) (Share, error) {
+// ShareOf is whose work node takes. It is what its Items say (its own, else ShareOff) once an owner approved it (owners.Approved, in
+// home's protected store), and ShareOff until then, the main computer's too. Whether it keeps the team's data is nodes.Registry.Holds.
+func ShareOf(home string, q *sql.DB, node string) (Share, error) {
 	share, with, person, err := db.NodeShare(q, node)
 	if err != nil {
 		return Share{}, err
@@ -517,6 +520,9 @@ func ShareOf(q *sql.DB, node string) (Share, error) {
 		return Share{}, err
 	}
 	if !share.Valid {
+		out.Mode = ShareOff
+	}
+	if out.Mode != ShareOff && !owners.Approved(protected.New(home), node, out.Person) {
 		out.Mode = ShareOff
 	}
 	return out, nil

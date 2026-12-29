@@ -11,11 +11,10 @@ func TestASettingCallPrintsDoneOrTheCardItBecame(t *testing.T) {
 	r := newRig(t)
 	root, _ := filepath.EvalSymlinks(r.root)
 	calls := r.daemon(map[string]string{
-		"workspace.set":  `{"accepted":false,"proposal":"1f","said":"Waiting for the owner: Add folder /x to workspace shop"}`,
-		"device.revoke":  `{"accepted":true,"said":"device d1 revoked"}`,
-		"lesson.remove":  `{"accepted":true,"said":"lesson 12 removed"}`,
-		"data.keep_copy": `{"accepted":true,"said":"copy kept"}`,
-		"daemon.resume":  `{"accepted":true,"said":"daemon resumed"}`,
+		"workspace.set": `{"accepted":false,"proposal":"1f","said":"Waiting for the owner: Add folder /x to workspace shop"}`,
+		"device.revoke": `{"accepted":true,"said":"device d1 revoked"}`,
+		"lesson.remove": `{"accepted":true,"said":"lesson 12 removed"}`,
+		"daemon.resume": `{"accepted":true,"said":"daemon resumed"}`,
 	})
 	for _, c := range []struct {
 		args []string
@@ -24,7 +23,6 @@ func TestASettingCallPrintsDoneOrTheCardItBecame(t *testing.T) {
 		{[]string{"workspace", "add-folder", "shop", "sub"}, "Waiting for the owner: Add folder /x to workspace shop (card 1f)\n"},
 		{[]string{"device", "revoke", "d1"}, "Done: device d1 revoked\n"},
 		{[]string{"lesson", "remove", "12"}, "Done: lesson 12 removed\n"},
-		{[]string{"data", "keep-copy", "n1", "on"}, "Done: copy kept\n"},
 		{[]string{"daemon", "resume"}, "Done: daemon resumed\n"},
 	} {
 		if out, errs, code := r.run(asAgent, c.args...); code != 0 || errs != "" || out != c.out {
@@ -35,7 +33,6 @@ func TestASettingCallPrintsDoneOrTheCardItBecame(t *testing.T) {
 		`workspace.set {"add_folder":"` + filepath.Join(root, "sub") + `","workspace":"shop"}`,
 		`device.revoke {"device":"d1"}`,
 		`lesson.remove {"id":12}`,
-		`data.keep_copy {"node":"n1","on":true}`,
 		`daemon.resume {}`,
 	}
 	if got := sent(calls()); !reflect.DeepEqual(got, want) {
@@ -46,7 +43,7 @@ func TestASettingCallPrintsDoneOrTheCardItBecame(t *testing.T) {
 func TestASettingCallWithWrongArgumentsSaysItsForm(t *testing.T) {
 	r := newRig(t)
 	r.daemon(nil)
-	for _, c := range [][]string{{"workspace", "add-folder", "shop"}, {"lesson", "remove", "x"}, {"data", "keep-copy", "n1", "maybe"}, {"github", "disconnect", "me"}} {
+	for _, c := range [][]string{{"workspace", "add-folder", "shop"}, {"lesson", "remove", "x"}, {"github", "disconnect", "me"}} {
 		if _, errs, code := r.run(asAgent, c...); code != 2 || !strings.Contains(errs, "usage: hl "+c[0]+" "+c[1]) {
 			t.Errorf("%v: %d %q", c, code, errs)
 		}
