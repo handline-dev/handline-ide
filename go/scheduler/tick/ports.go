@@ -2,6 +2,7 @@ package tick
 
 import (
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/data/workrank"
 	"github.com/handline/handline/go/kit/hold"
 )
 
@@ -85,6 +86,7 @@ type Lifecycle interface {
 	ResumableWithoutTerminal(row *db.AgentState) bool
 	WakeAgent(q db.Q, agent string) (bool, string)
 	StartOrWakeNeeded(q db.Q, agent string, row *db.AgentState) *Need
+	WorkRank(q db.Q, agent string, row *db.AgentState) (workrank.WorkRank, error)
 	StartForWork(q db.Q, agent string) string
 	// ColdBeforeSend is nil when it did not apply, true when it closed the session, false when it applied and closed nothing.
 	ColdBeforeSend(q db.Q, agent string, row *db.AgentState, now int64, st Status) *bool

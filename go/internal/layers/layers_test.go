@@ -160,6 +160,7 @@ var layer = map[string]int{
 	"runner":                  3,
 	"data/stream":             3,
 	"data/team":               3,
+	"data/workrank":           3,
 	"benchaccount":            3,
 	"data/github":             3,
 	"accounts/ghlogin":        3,

@@ -1,6 +1,7 @@
 package lifecycle
 
 import (
+	"database/sql"
 	"errors"
 	"strings"
 	"testing"
@@ -563,6 +564,55 @@ func TestATaskTheHolderRuleHoldsWakesNobody(t *testing.T) {
 	db.SetCurrentTask(m.Q, "a", 0, false)
 	if c, _ := m.ClosedWakeCause("a", row); c == nil || c.Kind != "work" {
 		t.Fatalf("not woken for work it can take: %+v", c)
+	}
+}
+
+func TestWorkRankIgnoresBlockedHighPriorityWork(t *testing.T) {
+	m, _, _ := newManager(t)
+	blocker, _ := db.NewTask(m.Q, "blocker", "other", "boss", 0, 2, "", 0, "")
+	blocked, _ := db.NewTask(m.Q, "blocked", "a", "boss", 0, 1, "", 0, "")
+	runnable, _ := db.NewTask(m.Q, "runnable", "a", "boss", 0, 3, "", 0, "")
+	if err := db.AddBlock(m.Q, blocked, blocker); err != nil {
+		t.Fatal(err)
+	}
+	for _, task := range []int64{blocked, runnable} {
+		rid, err := db.AddRequest(m.Q, db.NewRequest{Requester: "boss", Target: "a", Kind: "task", Body: "work"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := db.LinkRequest(m.Q, task, rid); err != nil {
+			t.Fatal(err)
+		}
+	}
+	row, _ := db.GetAgentState(m.Q, "a")
+	rank, err := m.WorkRank("a", row)
+	if err != nil || rank.Tier != 3 {
+		t.Fatalf("rank = %+v, %v", rank, err)
+	}
+}
+
+func TestWorkRankUsesTheTaskBeingRetriedBeforeQueuedWork(t *testing.T) {
+	m, _, _ := newManager(t)
+	task, err := db.NewTask(m.Q, "retry", "a", "boss", 0, 1, "", 0, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := m.Q.Exec("UPDATE tasks SET sent_at = 1 WHERE id = ?", task); err != nil {
+		t.Fatal(err)
+	}
+	const inHand = true
+	if err := db.SetCurrentTask(m.Q, "a", task, inHand); err != nil {
+		t.Fatal(err)
+	}
+	queued, _ := db.NewTask(m.Q, "later", "a", "boss", 0, 3, "", 0, "")
+	rid, _ := db.AddRequest(m.Q, db.NewRequest{Requester: "boss", Target: "a", Kind: "task", Body: "later"})
+	if err := db.LinkRequest(m.Q, queued, rid); err != nil {
+		t.Fatal(err)
+	}
+	row := &db.AgentState{State: states.Queued, StopRetryAt: sql.NullInt64{Int64: 1, Valid: true}, StopKind: sql.NullString{String: "login", Valid: true}}
+	rank, err := m.WorkRank("a", row)
+	if err != nil || rank.Tier != 1 {
+		t.Fatalf("rank = %+v, %v", rank, err)
 	}
 }
 

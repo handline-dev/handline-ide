@@ -7,6 +7,7 @@ import (
 	"github.com/handline/handline/go/agentctl/verdict"
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/states"
+	"github.com/handline/handline/go/data/workrank"
 	"github.com/handline/handline/go/kit/addr"
 	"github.com/handline/handline/go/kit/timefmt"
 	"github.com/handline/handline/go/scheduler/worktreepaths"
@@ -191,7 +192,11 @@ func TriggersApply(row *db.AgentState) bool {
 }
 
 // WakeCause is what the tick wakes a closed agent for.
-type WakeCause struct{ Kind, What string }
+type WakeCause struct {
+	Kind, What string
+	Requests   []*db.Request
+	Task       int64
+}
 
 // ClosedWakeCause is the one list the tick wakes by and the screens read "the next tick wakes it" from. An undelivered request whose
 // task is blocked on record is no cause: the wake is refused for it every tick. Nor is one the holder rule keeps back (a task of the agent's
@@ -203,23 +208,23 @@ func (m *Manager) ClosedWakeCause(agent string, row *db.AgentState) (c *WakeCaus
 		return nil, nil
 	}
 	if owed := m.restartOwed(agent, row); owed != nil {
-		return &WakeCause{"restart", "a restart that has not started it again"}, nil
+		return &WakeCause{Kind: "restart", What: "a restart that has not started it again", Task: must(db.DoingTask(m.Q, agent))}, nil
 	}
-	waiting := 0
+	var waiting []*db.Request
 	inHand := must(db.CurrentTaskStillAsking(m.Q, agent))
 	if inHand && retryingLogin(row) {
-		return &WakeCause{"work", "a task interrupted by a refused login"}, nil
+		return &WakeCause{Kind: "work", What: "a task interrupted by a refused login", Task: must(db.DoingTask(m.Q, agent))}, nil
 	}
 	for _, r := range must(db.UndeliveredFor(m.Q, agent)) {
 		if must(m.Delivery.HeadTaskBlocked(m.Q, agent, r)) {
 			continue
 		}
 		if !must(db.HeldByHolder(m.Q, agent, r)) || inHand {
-			waiting++
+			waiting = append(waiting, r)
 		}
 	}
-	if waiting > 0 {
-		return &WakeCause{"work", fmt.Sprintf("%d waiting request(s)", waiting)}, nil
+	if len(waiting) > 0 {
+		return &WakeCause{Kind: "work", What: fmt.Sprintf("%d waiting request(s)", len(waiting)), Requests: waiting}, nil
 	}
 	return nil, nil
 }
@@ -257,23 +262,65 @@ func retryingLogin(row *db.AgentState) bool {
 // and the daemon's start both act on: an agent with work waiting and no terminal is started, a closed one with a cause is woken.
 func (m *Manager) StartOrWakeNeeded(agent string, row *db.AgentState) (kind, what string, err error) {
 	defer catch(&err)
+	owes := m.workOwed(agent, row)
+	return owes.Kind, owes.What, nil
+}
+
+type owedWork struct {
+	Kind, What string
+	Requests   []*db.Request
+	Task       int64
+}
+
+func (m *Manager) workOwed(agent string, row *db.AgentState) owedWork {
 	if row != nil && (row.State == states.Stalled || !states.Evaluated[row.State]) {
-		return "", "", nil
+		return owedWork{}
 	}
 	if must(db.InFlightFor(m.Q, agent)) != nil {
-		return "", "", nil
+		return owedWork{}
 	}
 	if !m.hasSession(row) && !m.ResumableWithoutTerminal(row) {
-		if len(must(db.QueuedFor(m.Q, agent))) > 0 || (retryingLogin(row) && must(db.CurrentTaskStillAsking(m.Q, agent))) {
-			return "start", "work waiting", nil
+		requests := must(db.QueuedFor(m.Q, agent))
+		if retryingLogin(row) && must(db.CurrentTaskStillAsking(m.Q, agent)) {
+			return owedWork{Kind: "start", What: "work waiting", Task: must(db.DoingTask(m.Q, agent))}
 		}
-		return "", "", nil
+		if len(requests) > 0 {
+			return owedWork{Kind: "start", What: "work waiting", Requests: requests}
+		}
+		return owedWork{}
 	}
 	cause, err := m.ClosedWakeCause(agent, row)
-	if err != nil || cause == nil {
-		return "", "", err
+	check(err)
+	if cause == nil {
+		return owedWork{}
 	}
-	return "wake", cause.What, nil
+	return owedWork{Kind: "wake", What: cause.What, Requests: cause.Requests, Task: cause.Task}
+}
+
+// WorkRank ranks the work selected by the lifecycle, including a due wake.
+func (m *Manager) WorkRank(agent string, row *db.AgentState) (rank workrank.WorkRank, err error) {
+	defer catch(&err)
+	owes := m.workOwed(agent, row)
+	if owes.Kind == "" && row != nil && row.WakeAt.Valid && row.WakeAt.Int64 != 0 && row.WakeAt.Int64 <= m.now() && (row.State == states.Parked || row.State == states.Degraded) {
+		owes = owedWork{Kind: "due", Requests: must(db.QueuedFor(m.Q, agent))}
+	}
+	if owes.Kind == "" {
+		return workrank.WorkRank{Tier: 5}, nil
+	}
+	if len(owes.Requests) > 0 {
+		inHand := must(db.CurrentTaskStillAsking(m.Q, agent))
+		var eligible []*db.Request
+		for _, request := range owes.Requests {
+			if must(m.Delivery.HeadTaskBlocked(m.Q, agent, request)) {
+				continue
+			}
+			if !must(db.HeldByHolder(m.Q, agent, request)) || inHand {
+				eligible = append(eligible, request)
+			}
+		}
+		return workrank.RequestRanks(m.Q, eligible)
+	}
+	return workrank.TaskWorkRank(m.Q, owes.Task)
 }
 
 // WouldWake: is anything actually trying to wake this closed agent? A deadline already due while parked or degraded, or a

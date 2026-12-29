@@ -9,6 +9,7 @@ import (
 
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/states"
+	"github.com/handline/handline/go/data/workrank"
 	"github.com/handline/handline/go/kit/addr"
 )
 
@@ -236,7 +237,7 @@ func (t *Tick) StartWaiting() []string {
 	t.init()
 	var actions []string
 	t.Reconcile.Sweep(t.Q, &actions)
-	for _, agent := range t.Host.Agents() {
+	for _, agent := range t.rankedAgents(t.Host.Agents()) {
 		err := guard(func() {
 			row := must(db.GetAgentState(t.Q, agent))
 			need := t.Lifecycle.StartOrWakeNeeded(t.Q, agent, row)
@@ -269,7 +270,7 @@ func (t *Tick) Sweep() {
 func (t *Tick) SuperviseNow(agents []string) {
 	now := t.Now()
 	var actions []string
-	for _, agent := range t.Host.Agents() {
+	for _, agent := range t.rankedAgents(t.Host.Agents()) {
 		if !slices.Contains(agents, agent) {
 			continue
 		}
@@ -338,7 +339,7 @@ func (t *Tick) Run() (Result, error) {
 	// A handoff past its deadline must fail here, not only at startup.
 	actions = append(actions, t.Reconcile.ExpireHandoffs(q)...)
 
-	for _, agent := range t.Host.Agents() {
+	for _, agent := range t.rankedAgents(t.Host.Agents()) {
 		var err error
 		t.timed("supervise", func() { err = guard(func() { t.Supervise(agent, now, &actions) }) })
 		if err != nil {
@@ -356,6 +357,38 @@ func (t *Tick) Run() (Result, error) {
 	}
 	t.timed("observe", t.observe)
 	return Result{now, actions}, nil
+}
+
+// rankedAgents orders starts without letting one unreadable agent stop the pass.
+func (t *Tick) rankedAgents(agents []string) []string {
+	type ranked struct {
+		agent string
+		rank  workrank.WorkRank
+	}
+	items := make([]ranked, 0, len(agents))
+	for _, agent := range agents {
+		item := ranked{agent: agent, rank: workrank.WorkRank{Tier: 5}}
+		err := guard(func() {
+			row := must(db.GetAgentState(t.Q, agent))
+			item.rank = must(t.Lifecycle.WorkRank(t.Q, agent, row))
+		})
+		if err != nil {
+			t.sayOnce("rank:"+agent, fmt.Sprintf("%s: could not rank waiting work: %v", agent, err))
+		}
+		items = append(items, item)
+	}
+	sort.SliceStable(items, func(i, j int) bool {
+		a, b := items[i].rank, items[j].rank
+		if a.Tier != b.Tier {
+			return a.Tier < b.Tier
+		}
+		return a.Tier < 5 && a.Since < b.Since
+	})
+	out := make([]string, len(items))
+	for i, item := range items {
+		out[i] = item.agent
+	}
+	return out
 }
 
 // observe records each account's reading and learns from them and the token log: the usage samples, the dollar pace and the account

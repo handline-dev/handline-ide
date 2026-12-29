@@ -7,6 +7,7 @@ import (
 
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/states"
+	"github.com/handline/handline/go/data/workrank"
 	"github.com/handline/handline/go/kit/hold"
 )
 
@@ -148,6 +149,9 @@ func (l wLifecycle) WakeAgent(_ db.Q, a string) (bool, string) {
 	return l.w.wakeOK, l.w.wakeWhy
 }
 func (l wLifecycle) StartOrWakeNeeded(db.Q, string, *db.AgentState) *Need { return l.w.need }
+func (l wLifecycle) WorkRank(db.Q, string, *db.AgentState) (workrank.WorkRank, error) {
+	return workrank.WorkRank{Tier: 5}, nil
+}
 func (l wLifecycle) StartForWork(_ db.Q, a string) string {
 	l.w.call("start %s", a)
 	if l.w.startAlive {

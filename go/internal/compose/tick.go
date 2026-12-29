@@ -14,6 +14,7 @@ import (
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/states"
 	"github.com/handline/handline/go/data/team"
+	"github.com/handline/handline/go/data/workrank"
 	"github.com/handline/handline/go/internal/gates"
 	"github.com/handline/handline/go/internal/housekeeping"
 	"github.com/handline/handline/go/internal/office"
@@ -657,6 +658,9 @@ func (l *tickLifecycle) StartOrWakeNeeded(_ db.Q, agent string, row *db.AgentSta
 		return nil
 	}
 	return &tick.Need{Kind: kind, What: what}
+}
+func (l *tickLifecycle) WorkRank(_ db.Q, agent string, row *db.AgentState) (workrank.WorkRank, error) {
+	return l.m.WorkRank(agent, row)
 }
 func (l *tickLifecycle) StartForWork(_ db.Q, agent string) string {
 	said, err := l.m.StartForWork(agent)
