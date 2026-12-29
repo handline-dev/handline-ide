@@ -57,6 +57,12 @@ export class FakeShare {
     if (!approve) this.shares.set(node, { value: 'off', by, at: Math.floor(Date.parse(this.now()) / 1000) });
   }
 
+  /** The old main computer's Share written off by the one that took over, its approval ended with it. */
+  stop(node: string, by: string): void {
+    this.shares.set(node, { value: 'off', by, at: Math.floor(Date.parse(this.now()) / 1000) });
+    this.asked.delete(node);
+  }
+
   /** Whether node shares with nobody: placement leaves it out, its own person's work too. */
   off(node: string): boolean {
     return (this.shares.get(node)?.value ?? this.defaultOf()) === 'off';

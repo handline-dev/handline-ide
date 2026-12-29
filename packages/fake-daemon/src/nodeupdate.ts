@@ -155,14 +155,20 @@ export class FakeNodeUpdate {
     return lastActionOn(this.actions, node);
   }
 
-  /** device.make_master of a lent machine: the fake keeps its master, so the action ends failed as the daemon's does when none took over. */
-  makeMain(node: string): void {
+  /** device.make_master of a lent machine: the fake keeps its master, so the move fails; with `took` it ends done, took() run first. */
+  makeMain(node: string, took?: () => void): void {
+    if (this.actions.running('make_main', node))
+      throw refused({ gate: 'state', reason: 'a machine is being made the main computer already' });
     this.actions.begin('make_main', node, 'taking over');
     setTimeout(() => {
-      this.actions.end('make_main', node, {
-        state: 'failed',
-        said: `${this.nameOf(node)} did not take over as the main computer, so this one stays it.`,
-      });
+      took?.();
+      this.actions.end(
+        'make_main',
+        node,
+        took
+          ? { state: 'done', said: `${this.nameOf(node)} is the main computer now.` }
+          : { state: 'failed', said: `${this.nameOf(node)} did not take over as the main computer, so this one stays it.` },
+      );
       this.changed();
     }, this.restartMs).unref();
     this.changed();

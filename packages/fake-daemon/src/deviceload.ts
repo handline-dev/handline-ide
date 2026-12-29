@@ -53,3 +53,34 @@ export const masterDevice = (at: string): Device => ({
   kind: 'mac',
   master: true,
 });
+
+/** The devices paired with the fake from the start: the desktop app and thirteen phones. */
+export const pairedDevices = (): Device[] => [
+  {
+    id: 'd1',
+    name: 'Handline desktop',
+    role: 'owner' as const,
+    created: '2026-10-01T09:00:00Z',
+    last_seen: '2026-10-16T01:00:00Z',
+    connected: true,
+    push: false,
+  },
+  {
+    id: 'd2',
+    name: 'phone-3b54',
+    role: 'owner' as const,
+    created: '2026-10-05T09:00:00Z',
+    last_seen: '2026-10-12T08:00:00Z',
+    connected: false,
+    push: true,
+  },
+  ...Array.from({ length: 12 }, (_, i) => ({
+    id: `d${i + 3}`,
+    name: `phone-${(0x3c10 + i * 37).toString(16)}`,
+    role: 'owner' as const,
+    created: '2026-08-01T09:00:00Z',
+    last_seen: `2026-09-${String(1 + i).padStart(2, '0')}T08:00:00Z`,
+    connected: false,
+    push: i % 2 === 0,
+  })),
+];

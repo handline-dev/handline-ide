@@ -4,7 +4,8 @@ import type { Conn } from '#src/conn.ts';
 import type { CoreHost } from '#src/core.ts';
 import type { Asker } from '#src/devicemay.ts';
 import { Failure, badRequest, invalidParams, orSettledGone, refused } from '#src/errors.ts';
-import type { Lent } from '#src/lentnode.ts';
+import { MASTER_NODE, type Lent } from '#src/lentnode.ts';
+import type { FakeShare } from '#src/share.ts';
 import type { FakeNodeUpdate } from '#src/nodeupdate.ts';
 import { OWNER } from '#src/names.ts';
 import type { Node } from '@handline/contract';
@@ -19,6 +20,8 @@ export type DeviceHost = {
   update: Pick<FakeNodeUpdate, 'start' | 'startMaster' | 'makeMain' | 'follow'>;
   /** The lent machines as node.status rows, which a press reaches. */
   rows: () => Node[];
+  /** The machines' Shares, which a move with stop_sharing reads and writes. */
+  shares: Pick<FakeShare, 'mode' | 'stop'>;
 };
 
 /** An X-Wing public key is 1216 bytes (ML-KEM-768's 1184 and X25519's 32), unpadded base64url. */
@@ -56,10 +59,16 @@ export function deviceCall(host: DeviceHost, method: string, p: Record<string, u
       const n = host.lent.get(String(p.device));
       if (!n) throw refused({ gate: 'kind', reason: 'only a Mac or a server that joined can be made the main computer' });
       const dev = host.devices.find((d) => d.id === p.device);
-      if (dev?.person !== OWNER) throw refused({ gate: 'person', reason: 'only the person whose device it is makes it the main computer' });
+      const { person } = p.asker as Asker;
+      if ((dev?.person ?? OWNER) !== person)
+        throw refused({ gate: 'person', reason: 'only the person whose device it is makes it the main computer' });
+      if (p.stop_sharing && person !== OWNER)
+        throw refused({ gate: 'person', reason: 'only the person whose device it is stops sharing it' });
       if (n.row.online === false) throw refused({ gate: 'node', reason: 'it is not linked to this main computer now' });
-      // The fake keeps its master: a move is the daemon's, tested in clustertest.
-      host.update.makeMain(n.node);
+      if (p.stop_sharing && host.shares.mode(n.node) === 'off')
+        throw refused({ gate: 'share', reason: 'only a shared device can be the main computer: turn on Share on it first' });
+      // The fake keeps its master: a move is the daemon's, tested in clustertest. Only one that also stops sharing takes over, to show it.
+      host.update.makeMain(n.node, p.stop_sharing ? () => host.shares.stop(MASTER_NODE, OWNER) : undefined);
       return accepted('Taking over.');
     }
     case 'device.rename': {

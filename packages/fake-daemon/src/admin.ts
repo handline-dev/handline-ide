@@ -1,7 +1,7 @@
 // The fake daemon's read-mostly admin surface: the stats windows, the usage outlook, the home settings, the standing answers, and the repos
 // and worktrees (worktrees.ts).
 import { FakeNodeLimits } from '#src/nodelimits.ts';
-import { loadOf, masterDevice } from '#src/deviceload.ts';
+import { loadOf, masterDevice, pairedDevices } from '#src/deviceload.ts';
 import { FakeNodeUpdate } from '#src/nodeupdate.ts';
 import { blockersOf, MASTER_VERSION, type Lent } from '#src/lentnode.ts';
 import { Overrides } from '#src/overrides.ts';
@@ -40,35 +40,7 @@ export class FakeAdmin {
   private on: boolean;
   private values: Settings['values'] = structuredClone(DEFAULTS);
   readonly overrides: Overrides;
-  private devices: Device[] = [
-    {
-      id: 'd1',
-      name: 'Handline desktop',
-      role: 'owner' as const,
-      created: '2026-10-01T09:00:00Z',
-      last_seen: '2026-10-16T01:00:00Z',
-      connected: true,
-      push: false,
-    },
-    {
-      id: 'd2',
-      name: 'phone-3b54',
-      role: 'owner' as const,
-      created: '2026-10-05T09:00:00Z',
-      last_seen: '2026-10-12T08:00:00Z',
-      connected: false,
-      push: true,
-    },
-    ...Array.from({ length: 12 }, (_, i) => ({
-      id: `d${i + 3}`,
-      name: `phone-${(0x3c10 + i * 37).toString(16)}`,
-      role: 'owner' as const,
-      created: '2026-08-01T09:00:00Z',
-      last_seen: `2026-09-${String(1 + i).padStart(2, '0')}T08:00:00Z`,
-      connected: false,
-      push: i % 2 === 0,
-    })),
-  ];
+  private devices: Device[] = pairedDevices();
 
   /** DaemonStatus.health, absent while null. */
   health: object | null = null;
@@ -337,6 +309,7 @@ export class FakeAdmin {
         accepted,
         update: this.nodeUpdate,
         rows: () => this.lentNodes(this.now()) as unknown as Node[],
+        shares: this.shares,
       },
       method,
       p,
