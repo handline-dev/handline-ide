@@ -1733,6 +1733,10 @@ export const RPC_CODES: { [K in ErrorCode]: number | null } = {
 
 export interface Notifications {
   event: Event;
+  master_door: {
+  addrs: string[];
+  fp: string;
+};
   gap: {
   reason: "retention" | "slow_client";
   cursor: number;

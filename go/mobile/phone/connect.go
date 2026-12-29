@@ -149,17 +149,18 @@ func (l *link) ping() {
 	}
 }
 
-// askDirect ends a connection over the relay once the direct door answers, so the app connects again, directly.
+// askDirect ends a connection over the relay once a direct door answers, so the app connects again, directly. m is the master as it was
+// at the dial; the doors it says later are read anew.
 func (c *Client) askDirect(l *link, m joined.Master) {
-	if len(m.Addrs) == 0 {
-		return
-	}
 	for {
 		select {
 		case <-l.over:
 			return
 		case <-l.ask:
 		case <-time.After(askDirectEvery):
+		}
+		if kept, ok := joined.Of(l.cluster); ok {
+			m = kept
 		}
 		if ws, err := dialDirect(m); err == nil {
 			ws.Close()
@@ -264,9 +265,44 @@ type reply struct {
 	} `json:"error"`
 }
 
+// doorNotice is the master's notification of the doors it serves now, the phone's counterpart of what a heartbeat answers a runner.
+const doorNotice = "master_door"
+
+// keepDoors keeps the doors the master says it serves now in place of the ones the phone has, and has a relayed link try them at once.
+func (c *Client) keepDoors(l *link, said any) {
+	c.entryMu.Lock()
+	defer c.entryMu.Unlock()
+	m, ok := joined.Of(l.cluster)
+	if !ok { // left meanwhile
+		return
+	}
+	addrs, fp, changed := hlclient.SaidDoors(m, said)
+	if !changed {
+		return
+	}
+	if _, err := joined.Update(l.cluster, l.token, func(m *joined.Master) { m.Addrs, m.Fingerprint = addrs, fp }); err != nil {
+		log.Print("phone: the computer's addresses were not kept")
+		return
+	}
+	select {
+	case l.ask <- struct{}{}:
+	default:
+	}
+}
+
 // own reads what Go itself waits for in a message of the master, and is whether the message was for Go alone. After hello it keeps the
 // cluster's name, asks for the phone's place on the relay and gives the push address.
 func (c *Client) own(l *link, b []byte) bool {
+	if bytes.Contains(b, []byte(doorNotice)) {
+		var n struct {
+			Method string `json:"method"`
+			Params any    `json:"params"`
+		}
+		if json.Unmarshal(b, &n) == nil && n.Method == doorNotice {
+			c.keepDoors(l, n.Params)
+			return true
+		}
+	}
 	if bytes.Contains(b, []byte(relayID)) {
 		var r reply
 		if json.Unmarshal(b, &r) == nil && string(r.ID) == `"`+relayID+`"` {

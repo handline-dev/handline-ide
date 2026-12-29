@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -529,5 +530,34 @@ func TestASlowDirectDoorIsReturnedToAndKept(t *testing.T) {
 	conn, _ = hello(t, c, n)
 	if way := c.way(conn); way != direct {
 		t.Fatalf("home again the way is %q", way)
+	}
+}
+
+// A connected phone keeps the doors its computer says it serves now, in place of the ones it had.
+func TestAConnectedPhoneKeepsTheDoorsItsComputerSays(t *testing.T) {
+	m := startMaster(t)
+	c, n := newPhone()
+	id := join(t, c, m)
+	was, _ := joined.Of(id)
+	if _, err := joined.Update(id, was.Token, func(kept *joined.Master) { kept.Addrs = append([]string{"127.0.0.1:1"}, kept.Addrs...) }); err != nil {
+		t.Fatal(err)
+	}
+	hello(t, c, n)
+	want := []string{m.path.ln.Addr().String()}
+	for deadline := time.Now().Add(hangWait); ; time.Sleep(100 * time.Millisecond) {
+		now, ok := joined.Of(id)
+		if ok && slices.Equal(now.Addrs, want) && now.Fingerprint == was.Fingerprint {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("the phone keeps %v, want %v", now.Addrs, want)
+		}
+	}
+	select {
+	case got := <-n.messages:
+		if strings.Contains(got, doorNotice) {
+			t.Fatalf("the notice reached the app: %s", got)
+		}
+	default:
 	}
 }

@@ -410,6 +410,27 @@
    "params": "Event",
    "note": "Sent after subscribe, for the subscribed topics, in cursor order."
   },
+  "master_door": {
+   "params": {
+    "type": "object",
+    "properties": {
+     "addrs": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "fp": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "addrs",
+     "fp"
+    ]
+   },
+   "note": "Sent on a phone's connection soon after its hello, and again when they change: the doors (host:port) this machine serves now and the certificate fingerprint they present, empty for a plain door. The phone keeps them in place of its list. A runner is told the same in its heartbeat's answer (master_door)."
+  },
   "gap": {
    "params": {
     "type": "object",

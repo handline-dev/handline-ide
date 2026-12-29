@@ -483,7 +483,7 @@ func (d *Daemon) phoneDevice(id string) bool {
 	}
 	for _, dev := range ds {
 		if dev.ID == id {
-			return dev.Kind == "ios" || dev.Kind == "android"
+			return isPhone(dev.Kind)
 		}
 	}
 	return false

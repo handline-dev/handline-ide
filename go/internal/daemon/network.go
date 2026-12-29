@@ -154,6 +154,7 @@ type netDoors struct {
 	removedHosts []string                    // the hosts of devices removed within removedDoorWindow, at the last read that worked
 	relay        *relayDoor                  // this master's door on the relay, while it is signed in as an owner machine
 	closed       bool
+	phones       phoneDoors
 }
 
 const loopback = "127.0.0.1"
@@ -173,6 +174,7 @@ func listenNetwork(cfg Config, d *Daemon) (*netDoors, error) {
 	}
 	_, port, _ := net.SplitHostPort(cfg.Listen)
 	n := &netDoors{d: d, cfg: cfg, port: port, rs: d.newServer("network"), open: map[string]*networkListener{}, stop: make(chan struct{})}
+	n.rs.Wrap("hello", n.notePhone)
 	n.ts = &tsCert{dir: filepath.Join(cfg.Home, "network"), ready: func() { n.relisten() }, get: cfg.fetchTailscaleCert}
 	if cfg.WebDir != "" {
 		var err error
@@ -231,6 +233,7 @@ func (n *netDoors) watch() {
 			return
 		case <-t.C:
 			n.relisten()
+			n.tellPhones()
 		}
 	}
 }
@@ -248,8 +251,8 @@ func (n *netDoors) want() (hosts []netAddress, specs map[string]doorSpec, names 
 // master to be told so: its token gets the refusal and nothing else, as any unknown token does.
 const removedDoorWindow = 10 * time.Minute
 
-// demand is the hosts a live code or a paired device names: a device paired before addresses were kept names the -listen door, and so does
-// a joined machine also demands the door its heartbeat names for a move (OwnDoor). A failed read
+// demand is the hosts a live code or a paired device names: a device paired before addresses were kept names the -listen door. A joined
+// machine or a phone also demands every door it may be told of (doorList). A failed read
 // of the devices keeps the hosts of the last one, so a busy database closes no door. nil, every host, for doors of no daemon.
 func (n *netDoors) demand() []string {
 	if n.d == nil || n.d.dev == nil {
@@ -263,9 +266,9 @@ func (n *netDoors) demand() []string {
 				continue
 			}
 			hosts = append(hosts, cmp.Or(dv.Address, n.pairedBefore()))
-			if dv.Node != "" {
+			if dv.Node != "" || isPhone(dv.Kind) {
 				hosts = append(hosts, n.defaultHost())
-				hosts = append(hosts, n.candidateHosts()...) // a machine that joined finds this one at any of them
+				hosts = append(hosts, n.candidateHosts()...) // a joined machine or a phone finds this one at any of them
 			}
 		}
 		n.devHosts = hosts // only relisten calls this, one at a time

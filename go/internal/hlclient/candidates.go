@@ -2,14 +2,18 @@ package hlclient
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/gorilla/websocket"
+
+	"github.com/handline/handline/go/kit/joined"
 )
 
 // DoorWait bounds a dial of a door, from the TCP connection to the websocket's answer.
@@ -79,4 +83,24 @@ func TrustedAddr(addr, fp string) bool {
 	host = strings.ToLower(strings.TrimSuffix(host, "."))
 	ip := net.ParseIP(host)
 	return strings.HasSuffix(host, ".ts.net") || ip != nil && ip.IsLoopback() || host == "localhost"
+}
+
+// SaidDoors is what m keeps after its master said raw, the {addrs, fp} of the doors it serves now; false when that changes nothing. An
+// address the fingerprint (or a Tailscale name) cannot vouch for is left out, and an answer with none left changes nothing. A pinned
+// door is never made a plain one by an answer, and a machine holding no identity key cannot dial a pinned one.
+func SaidDoors(m joined.Master, raw any) (addrs []string, fp string, changed bool) {
+	var said struct {
+		Addrs []string `json:"addrs"`
+		FP    string   `json:"fp"`
+	}
+	b, err := json.Marshal(raw)
+	if err != nil || json.Unmarshal(b, &said) != nil {
+		return nil, "", false
+	}
+	addrs = slices.DeleteFunc(said.Addrs, func(a string) bool { return !TrustedAddr(a, said.FP) })
+	if len(addrs) == 0 || said.FP == "" && m.Fingerprint != "" || said.FP != "" && m.Signer == "" ||
+		slices.Equal(m.Addrs, addrs) && m.Fingerprint == said.FP {
+		return nil, "", false
+	}
+	return addrs, said.FP, true
 }
