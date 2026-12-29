@@ -206,3 +206,28 @@ test("a reply's pictures and a comment's come with their sizes, until removed", 
   });
   client.close();
 });
+
+test('a removed or expired image reads as the daemon reads it, in a message and on a comment', async () => {
+  const { client, daemon } = setup();
+  await client.start();
+  const [named, listed] = [(await put(client, PNG)).attachment!, (await put(client, png(100))).attachment!];
+  const body = `![a](attachment:${named.id})`;
+  const sent = await client.call('chat.send', { agent: AUD, body, attachments: [listed.id], request_id: 'op-m' });
+  const message = async () => (await client.call('chat.page', { agent: AUD })).messages.find((x) => x.id === sent.request)!;
+  const attachments = async () => (await message()).attachments;
+  await client.call('attachment.remove', { id: named.id, request_id: 'op-r' });
+  assert.deepEqual(await attachments(), [listed]);
+  daemon.uploads.expire(listed.id);
+  assert.deepEqual(await attachments(), [listed]); // sent without being named: it stays as it was sent
+  assert.deepEqual((await message()).parts![1], { image: { id: listed.id }, caption: '', gone: true });
+
+  const file = daemon.uploads.addCommentFile('shot.png', 'image/png', PNG);
+  const { task } = await client.call('task.new', { owner: AUD, title: 't', body: 'plain', request_id: 'n1' });
+  daemon.tasks.commentWithFiles({ task, author: AUD, text: 'look', files: [file] });
+  daemon.uploads.expire(file.id);
+  const got = await client.call('task.get', { task });
+  assert.deepEqual(got.comments[0].files, [
+    { id: file.id, kind: 'image', name: 'shot.png', mime: 'image/png', bytes: PNG.length, gone: true },
+  ]);
+  client.close();
+});

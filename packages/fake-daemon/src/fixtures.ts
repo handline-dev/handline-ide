@@ -127,7 +127,6 @@ export function seedChat(chat: FakeChat, at: string): void {
     body: `The old layout: ![before](attachment:${deleted})`,
     at: ago(25),
     landing: 'delivered',
-    attachments: [{ id: deleted, name: 'before.png', mime: 'image/png', bytes: 2048 }],
     parts: [{ text: 'The old layout: ' }, { image: { id: deleted }, caption: 'before', gone: true, removed: true }],
   });
   chat.seed(A, { from: me, to: A, body: 'Also add the list of gaps.', at: ago(5), landing: 'typed', landed_at: null, delivered_at: null });

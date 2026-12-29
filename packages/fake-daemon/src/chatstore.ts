@@ -136,7 +136,20 @@ export class ChatStore {
   }
   protected view({ agent: _agent, ...m }: ChatMessage & { agent: string }): ChatMessage {
     const words = this.parentWords(m);
-    return { ...m, tasks: [...m.tasks], ...(words ? { parent_text: words } : {}) };
+    const { attachments: sent, parts: cut, ...rest } = m;
+    // An image the body names is listed only while it is kept; one sent without being named stays as it was sent.
+    const named = refs(m.body);
+    const attachments = sent?.flatMap((a) => (named.includes(a.id) ? (this.uploads.info(a.id) ?? []) : a));
+    const parts = cut?.map((x) =>
+      'image' in x && !x.gone && !this.uploads.info(x.image.id) ? { image: { id: x.image.id }, caption: x.caption, gone: true } : x,
+    );
+    return {
+      ...rest,
+      tasks: [...m.tasks],
+      ...(attachments?.length ? { attachments } : {}),
+      ...(parts ? { parts } : {}),
+      ...(words ? { parent_text: words } : {}),
+    };
   }
   /** The first words of the message's parent; none of a person's chat with an agent on a message outside that chat. */
   private parentWords(m: ChatMessage): string {

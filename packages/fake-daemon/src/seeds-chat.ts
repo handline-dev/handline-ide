@@ -383,7 +383,7 @@ export const CHAT_SEEDS: Record<string, Seed> = {
         from: mine ? ME : ARCH,
         to: mine ? ARCH : ME,
         body: `Message ${n}. ${'A line of the talk. '.repeat(1 + (n % 5))}`,
-        ...(shot ? { attachments: [{ id: shot.id, name: shot.name, mime: 'image/png', bytes: png.length }] } : {}),
+        ...(shot ? { attachments: [shot] } : {}),
       });
     }
   },
@@ -397,7 +397,7 @@ export const CHAT_SEEDS: Record<string, Seed> = {
       from: ARCH,
       to: ME,
       body: 'The classification is attached.',
-      attachments: [{ id: doc.id, name: doc.name, mime: 'text/markdown', bytes: md.length }],
+      attachments: [doc],
     });
   },
   /** The person dropped a folder of screenshots and a note into a chat: it opens as its files. */

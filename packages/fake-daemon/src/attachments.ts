@@ -6,7 +6,7 @@ import { Failure, invalidParams, refused } from '#src/errors.ts';
 import { filePaths, pathRefs, validRel, type LocalFiles } from '#src/localfiles.ts';
 import { DiscardedDrafts, draftOf } from '#src/attachment-drafts.ts';
 import { imageSize } from '#src/image-size.ts';
-import { commentFileOf, kindOf } from '#src/comment-file.ts';
+import { commentFileOf, kindOf, marked } from '#src/comment-file.ts';
 
 // These mirror the contract's x-attachments limits (kept in prose there; app-data holds the client's copy).
 export const CHUNK = 512 * 1024;
@@ -90,6 +90,7 @@ export class FakeAttachments {
   private folders = new Map<string, Map<string, { name: string; mime: string; data: Buffer }>>();
   /** Ids the founder removed (attachment.remove): reads say gone and removed. */
   private removed = new Set<string>();
+  private expired = new Set<string>();
 
   constructor(now: () => Date) {
     this.discardedDrafts = new DiscardedDrafts(now);
@@ -102,6 +103,7 @@ export class FakeAttachments {
   /** Ids a test or the daemon's clock has let go of: attachment.get answers not_found. */
   expire(id: string) {
     this.files.delete(id);
+    this.expired.add(id);
   }
 
   /** attachment.remove's check and, unless dry, the removal: false when already removed; a malformed id is bad_request, an unknown one
@@ -144,13 +146,9 @@ export class FakeAttachments {
     return { discarded, kept };
   }
 
-  /** An image part or comment file of a removed id, as reads give it; anything else as it is. */
+  /** An image part of a removed id, or a comment file of a removed or expired one, as reads give it; anything else as it is. */
   marked<T extends ImagePart | CommentFile | TextPart>(x: T): T {
-    const id = 'image' in x ? x.image.id : 'id' in x ? x.id : undefined;
-    if (id === undefined || !this.removed.has(id)) return x;
-    if ('image' in x) return { image: { id }, caption: x.caption, gone: true, removed: true } as T;
-    const { width: _w, height: _h, ...rest } = x as CommentFile;
-    return { ...rest, gone: true, removed: true } as T;
+    return marked(x, this.removed, this.expired);
   }
 
   /** A file a comment carries (an image or Markdown), kept as the daemon keeps one, for TaskComments.commentWithFiles. */
