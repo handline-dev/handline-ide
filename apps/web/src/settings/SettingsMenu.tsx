@@ -20,6 +20,7 @@ import {
 import type { ReactNode } from 'react';
 import { keyLabel, keysOf } from '@handline/app-core/shared';
 import { useShortcut } from '#src/ui/shortcut.ts';
+import { ScrollFade } from '#src/ui/ScrollFade.tsx';
 import { openPalette } from '#src/palette/store.ts';
 import { ClusterPicker } from '#src/settings/ClusterPicker.tsx';
 import { closeSettings, type Section } from '#src/settings/open.ts';
@@ -92,40 +93,43 @@ export function SettingsMenu({ section, ws, agent, go, cluster, setCluster, inWi
   return (
     <nav
       aria-label="Settings"
-      className={`flex shrink-0 flex-col gap-0.5 overflow-y-auto border-r border-border bg-surface px-2 pb-3 ${inWindow ? 'w-48 pt-3 @max-[480px]:hidden' : 'w-56'}`}
+      className={`flex shrink-0 flex-col border-r border-border bg-surface ${inWindow ? 'w-48 @max-[480px]:hidden' : 'w-56'}`}
+      // The window buttons' strip stays outside the scroll area, so a scrolled row never goes under them.
       style={inWindow ? undefined : { paddingTop: `calc(${CONTROLS_STRIP} + 6px)` }}
     >
-      {!inWindow && (
-        <button type="button" onClick={closeSettings} className={`mb-2 ${ITEM} text-muted hover:bg-hover/30 hover:text-fg`}>
-          <ArrowLeft size={14} />
-          Back to app
-        </button>
-      )}
-      {!inWindow && <FindSettings />}
-      <div className={HEAD}>You</div>
-      {item('account')}
-      {item('accounts')}
-      <div className="mt-3 border-t border-border pt-3" />
-      <div className={HEAD}>This app</div>
-      {item('general')}
-      {item('notifications')}
-      {(grants.shown || grants.reading) && item('permissions')}
-      {onboarding.loaded && (!onboarding.allDone || onboarding.bringShown) && item('onboarding')}
-      <div className="mt-3 border-t border-border pt-3" />
-      {!alone && <ClusterPicker value={cluster} onChange={setCluster} />}
-      {item('people')}
-      {item('devices')}
-      {data && item('data')}
-      {owner && item('agents')}
-      <div className="mt-3 border-t border-border pt-3" />
-      <div className={HEAD}>Workspaces</div>
-      <InCluster id={cluster}>
-        <Workspaces
-          open={section === 'workspace' || section === 'agent' ? ws : ''}
-          agent={section === 'agent' ? agent : ''}
-          go={(w, a) => (a ? go('agent', w, a) : go('workspace', w))}
-        />
-      </InCluster>
+      <ScrollFade className={`flex min-h-0 flex-1 flex-col gap-0.5 px-2 pb-3 ${inWindow ? 'pt-3' : ''}`}>
+        {!inWindow && (
+          <button type="button" onClick={closeSettings} className={`mb-2 ${ITEM} text-muted hover:bg-hover/30 hover:text-fg`}>
+            <ArrowLeft size={14} />
+            Back to app
+          </button>
+        )}
+        {!inWindow && <FindSettings />}
+        <div className={HEAD}>You</div>
+        {item('account')}
+        {item('accounts')}
+        <div className="mt-3 border-t border-border pt-3" />
+        <div className={HEAD}>This app</div>
+        {item('general')}
+        {item('notifications')}
+        {(grants.shown || grants.reading) && item('permissions')}
+        {onboarding.loaded && (!onboarding.allDone || onboarding.bringShown) && item('onboarding')}
+        <div className="mt-3 border-t border-border pt-3" />
+        {!alone && <ClusterPicker value={cluster} onChange={setCluster} />}
+        {item('people')}
+        {item('devices')}
+        {data && item('data')}
+        {owner && item('agents')}
+        <div className="mt-3 border-t border-border pt-3" />
+        <div className={HEAD}>Workspaces</div>
+        <InCluster id={cluster}>
+          <Workspaces
+            open={section === 'workspace' || section === 'agent' ? ws : ''}
+            agent={section === 'agent' ? agent : ''}
+            go={(w, a) => (a ? go('agent', w, a) : go('workspace', w))}
+          />
+        </InCluster>
+      </ScrollFade>
     </nav>
   );
 }
