@@ -84,7 +84,7 @@ func (b *Timebox) SweepHeldTaskAfterClose(t *Tick, now int64) {
 	b.settleHeldAsks(t)
 	for _, agent := range t.Host.Agents() {
 		row := must(db.GetAgentState(t.Q, agent))
-		stopped, closed := stoppedAt(t, row, now)
+		stopped, closed := b.stoppedAt(t, row, now)
 		if stopped == 0 {
 			continue
 		}
@@ -156,7 +156,7 @@ func (b *Timebox) SweepHeldTaskAfterClose(t *Tick, now int64) {
 // or, level-triggered, when it went idle with its session open (a resumed session answers a prompt left pending and stops, and has no
 // close to show for it) and has stayed idle for IdleHeldS with nothing typed pending for it. closed tells which: an idle stop never asks
 // anew after work, or an agent waiting on a peer would be asked every few minutes; it is asked once, and handed on if it does nothing.
-func stoppedAt(t *Tick, row *db.AgentState, now int64) (at int64, closed bool) {
+func (b *Timebox) stoppedAt(t *Tick, row *db.AgentState, now int64) (at int64, closed bool) {
 	if row == nil {
 		return 0, false
 	}
@@ -164,6 +164,9 @@ func stoppedAt(t *Tick, row *db.AgentState, now int64) (at int64, closed bool) {
 		return row.ClosedAt.Int64, true
 	}
 	if row.State != states.Idle || row.Updated == 0 || now-row.Updated < IdleHeldS || len(must(db.UndeliveredFor(t.Q, row.Agent))) > 0 {
+		return 0, false
+	}
+	if t.Delivery.HasBackgroundWork(t.Q, row.Agent) && !b.Ports.BgStale(t.Q, row.Agent, now) {
 		return 0, false
 	}
 	return row.Updated, false

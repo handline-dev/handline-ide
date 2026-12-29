@@ -631,6 +631,44 @@ func TestAnIdleHolderOfADoingTaskWithNothingPendingIsAsked(t *testing.T) {
 	}
 }
 
+func TestIdleHolderBackgroundWork(t *testing.T) {
+	for _, tc := range []struct {
+		name                       string
+		work, stale, asked, closed bool
+		wantAsk, wantHand          bool
+	}{
+		{"live work", true, false, false, false, false, false},
+		{"live work after ask", true, false, true, false, false, false},
+		{"stale work", true, true, false, false, true, false},
+		{"stale work after ask", true, true, true, false, false, true},
+		{"no work", false, false, false, false, true, false},
+		{"no work after ask", false, false, true, false, false, true},
+		{"closed with live work", true, false, false, true, true, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			tk, w, b, p := timebox(t)
+			tid := newTask(t, tk, "a", "boss", 100)
+			p.doing[tid] = true
+			check(db.SetCurrentTask(tk.Q, "a", tid, asCurrent))
+			check(db.SetAgentState(tk.Q, "a", states.Idle, 0, ""))
+			_, err := tk.Q.Exec("UPDATE agent_state SET closed_at = NULL, updated = ? WHERE agent = 'a'", int64(1500))
+			check(err)
+			if tc.closed {
+				_, err = tk.Q.Exec("UPDATE agent_state SET closed_at = ? WHERE agent = 'a'", int64(1500))
+				check(err)
+			}
+			if tc.asked {
+				check(db.SetCursor(tk.Q, heldKey(heldAskedPrefix, "a", tid), 1000))
+			}
+			w.bgWork, p.bgStale = tc.work, tc.stale
+			b.SweepHeldTaskAfterClose(tk, 2000)
+			if (len(p.said) > 0) != tc.wantAsk || (len(p.handed) > 0) != tc.wantHand {
+				t.Fatalf("said %v, handed %v", p.said, p.handed)
+			}
+		})
+	}
+}
+
 // landHeldAsk has tid's held ask land in its agent's transcript at at.
 func landHeldAsk(tk *Tick, tid, at int64) {
 	rid := must(db.Cursor(tk.Q, heldKey(heldAskPrefix, "a", tid)))
