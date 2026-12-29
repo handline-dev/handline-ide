@@ -142,6 +142,7 @@ type netDoors struct {
 	signer   *mldsa.PrivateKey // the ML-DSA-65 key the door signs its connections with; nil until first needed
 	ts       *tsCert
 	stop     chan struct{}
+	lan      lanAdvert // the announcement of the door on the LAN (Config.Discoverable)
 
 	relistening  sync.Mutex // one relisten at a time, so an older want is never applied over a newer one
 	mu           sync.Mutex
@@ -388,6 +389,10 @@ func (n *netDoors) relisten() error {
 		if n.d != nil && n.d.net == n && n.d.moves() {
 			if err := n.d.keepOwnDoor(); err != nil {
 				n.cfg.Log("master: its door was not kept: %v", err)
+			}
+			if n.cfg.Discoverable {
+				addrs, fp := n.d.lanDoor()
+				n.lan.set(n.d.nodes.Self, addrs, fp, n.cfg.Log)
 			}
 		}
 	}()
@@ -795,6 +800,7 @@ func (n *netDoors) close() {
 	}
 	n.served = nil
 	n.stopRelayLocked()
+	n.lan.close()
 }
 
 // plain is plain mode: a listener given no certificate serves plain HTTP/ws, and only on a Tailscale or loopback address.

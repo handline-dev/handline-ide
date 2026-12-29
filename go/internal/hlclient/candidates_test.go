@@ -23,6 +23,16 @@ import (
 	"github.com/handline/handline/go/internal/doorsig"
 )
 
+// doorIdentity is a master's identity key and the fingerprint a pairing names it by.
+func doorIdentity(t *testing.T) (*mldsa.PrivateKey, string) {
+	t.Helper()
+	identity, err := mldsa.GenerateKey(mldsa.MLDSA65())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return identity, doorsig.Fingerprint(identity.PublicKey())
+}
+
 // tlsDoor serves /rpc over TLS with a certificate of its own, proving the identity key on /identity, and answers its fingerprint.
 func tlsDoor(t *testing.T, identity *mldsa.PrivateKey) (addr, fp string) {
 	t.Helper()
@@ -59,11 +69,7 @@ func tlsDoor(t *testing.T, identity *mldsa.PrivateKey) (addr, fp string) {
 // Of the doors a master has, the one whose certificate is the fingerprint answers: another door that is up, here another machine on
 // the same network, is not taken for it, and a door that is down is passed over.
 func TestADialOfEveryDoorKeepsTheOneWhoseCertificateIsThePinnedFingerprint(t *testing.T) {
-	identity, err := mldsa.GenerateKey(mldsa.MLDSA65())
-	if err != nil {
-		t.Fatal(err)
-	}
-	signer := doorsig.Fingerprint(identity.PublicKey())
+	identity, signer := doorIdentity(t)
 	other, _ := tlsDoor(t, identity)
 	master, fp := tlsDoor(t, identity)
 	gone := httptest.NewServer(http.NotFoundHandler())

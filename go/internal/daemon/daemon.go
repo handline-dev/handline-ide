@@ -119,6 +119,9 @@ type Config struct {
 	Punch holepunch.Settings
 	// BoardCopy keeps a copy of the board for the owner's runners (boardcopy): a master's daemon runs with it.
 	BoardCopy bool
+	// Discoverable announces the master's direct door on the LAN (DNS-SD), so a joined machine whose stored addresses no longer answer finds
+	// it by its fingerprint: a master's daemon runs with it.
+	Discoverable bool
 	// MacAsks follows the macOS permission windows the agents' programs here raise (package macask): a daemon that runs agents on macOS.
 	MacAsks bool
 

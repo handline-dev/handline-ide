@@ -777,7 +777,11 @@ const linkIdle = rpc.IdleTimeout + time.Minute
 // linkOnce dials the master, says hello with the device token and serves the master's calls until the link ends; up is whether hello
 // was answered.
 func (r *Runner) linkOnce(m joined.Master) (up bool, err error) {
-	ws, err := hlclient.DialMasterAny(m.Addrs, m.Fingerprint, m.Signer)
+	ws, found, err := hlclient.DialMasterFound(m.Addrs, m.Fingerprint, m.Signer)
+	if found != "" {
+		r.keepFoundDoor(found)
+		m.Addrs = append(slices.Clone(m.Addrs), found) // what hello keeps (obey) is this list
+	}
 	relayed := false
 	var onPath *holepunch.Path
 	if err == nil {

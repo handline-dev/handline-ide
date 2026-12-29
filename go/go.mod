@@ -13,6 +13,7 @@ require (
 	github.com/handline/handline/go/protocol v0.0.0
 	github.com/handline/handline/go/scheduler v0.0.0
 	github.com/handline/handline/go/taskboard v0.0.0
+	github.com/libp2p/zeroconf/v2 v2.2.0
 	github.com/pion/ice/v4 v4.4.10
 	github.com/pion/stun/v4 v4.0.1
 	github.com/quasilyte/go-ruleguard/dsl v0.3.23
@@ -39,6 +40,7 @@ require (
 	github.com/mattn/go-isatty v0.0.24 // indirect
 	github.com/matttproud/golang_protobuf_extensions/v2 v2.0.0 // indirect
 	github.com/mibk/dupl v1.0.0 // indirect
+	github.com/miekg/dns v1.1.43 // indirect
 	github.com/ncruces/go-strftime v1.1.0 // indirect
 	github.com/pierrec/lz4/v4 v4.1.23 // indirect
 	github.com/pion/dtls/v3 v3.1.9 // indirect

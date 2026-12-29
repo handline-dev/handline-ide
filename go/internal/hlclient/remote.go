@@ -40,7 +40,11 @@ func Join(home, link, name, kind, node, machine string, known ...string) (joined
 	var ws *websocket.Conn
 	viaRelay := false
 	if l.Direct {
-		ws, err = DialMasterAny(addrs, fp, l.Signer)
+		var found string
+		ws, found, err = DialMasterFound(addrs, fp, l.Signer)
+		if found != "" {
+			addrs = append(slices.Clone(addrs), found) // heard on the LAN: kept with the doors the link named
+		}
 	}
 	if ws == nil && l.Ticket != "" {
 		var done func()

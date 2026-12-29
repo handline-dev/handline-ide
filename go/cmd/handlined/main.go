@@ -178,7 +178,7 @@ func main() {
 		}
 	}
 	cfg := daemon.Config{Home: homeDir, DBFile: *db, SocketFile: *sock, Listen: *listen, CertFile: *cert, KeyFile: *key, Log: log.Printf,
-		WebDir: *web, Advertise: *advertise, AddressesHome: *addressesHome, EnsureFounderKey: sessiontoken.New(homeDir).EnsureFounderKey, BoardCopy: true, Punch: daemon.BenchPunch(homeDir),
+		WebDir: *web, Advertise: *advertise, AddressesHome: *addressesHome, EnsureFounderKey: sessiontoken.New(homeDir).EnsureFounderKey, BoardCopy: true, Discoverable: daemon.BenchPunch(homeDir).Live == nil, Punch: daemon.BenchPunch(homeDir),
 		Watch: *terminalTick} // a board's changes reach the stream with or without the agent side (-claude)
 	work, stopWork := context.WithCancel(context.Background()) // the tick runs only while work is not done
 	tickEnded := make(chan struct{})                           // closed once the tick has returned, or is not to run
