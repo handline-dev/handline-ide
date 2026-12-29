@@ -120,6 +120,8 @@ A phone gets these while the main computer is signed in at the account server, s
 
 A finished task that serves the founder is Ready for their look.
 
+A screen finish that draws nothing may give `--no-screen` with one line explaining why in place of pictures. When the judged files contain no drawing file it takes an automatic approval; otherwise the screen checker must confirm the claim with its own `--no-screen` to approve it automatically. Without a separate checker it is Ready for the founder. Text, colour or motion changes are screen changes, even in plain `.ts` files, and may not use `--no-screen`.
+
 A finish handed to the land_by agent whose change has screen work waits for an OK,
 whoever asked for it. The daemon reads the change from the task's newest branch in the repo, against its merge base, and
 keeps its patch-id. A fix, which only edits existing non-test files of the screen work in at most 150

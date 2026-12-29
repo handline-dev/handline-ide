@@ -22,10 +22,11 @@ import (
 
 // screenRead is a finish's change as read before its handoff, with how it stands as a fix.
 type screenRead struct {
-	repo   string // the folder of the agent's workspace the change was read in: its own, else the first other one that holds it
-	lander string // the land_by agent that lands that repository, "" while the finish is no handoff to one
-	change gitrun.Change
-	screen bool
+	repo    string // the folder of the agent's workspace the change was read in: its own, else the first other one that holds it
+	lander  string // the land_by agent that lands that repository, "" while the finish is no handoff to one
+	change  gitrun.Change
+	screen  bool
+	drawing bool
 	// fix is whether the change (over the OK'd one, okTip, when there is one: only its screen lines, landok.Holds) only edits existing
 	// non-test screen files, in at most landok.FixLines lines; why says what is not, else "".
 	fix   bool
@@ -140,6 +141,9 @@ func readChange(q db.Q, home, agent string, tid int64, branch string, copy *fini
 	}
 	ui := db.UIPackagesAt(repo, ch.Tip)
 	s := screenRead{repo: repo, change: ch, screen: landok.Screen(ch, ui), read: true, held: held, found: f}
+	if held.ReadError {
+		s.unread, s.why = true, held.Why
+	}
 	if cs, err := gitrun.Commits(repo, ch.Base, ch.Tip, true); err == nil {
 		for _, c := range cs {
 			s.commits = append(s.commits, c.SHA)
@@ -157,6 +161,12 @@ func readChange(q db.Q, home, agent string, tid int64, branch string, copy *fini
 		}
 	case s.screen:
 		s.fix, s.lines, s.why = landok.Fix(judged, ui)
+	}
+	for _, file := range judged {
+		if db.IsScreen(file.Path, nil) && !db.TestPath(file.Path) {
+			s.drawing = true
+			break
+		}
 	}
 	if s.fix {
 		okd := held.Over

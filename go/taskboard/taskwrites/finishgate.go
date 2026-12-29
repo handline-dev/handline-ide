@@ -33,7 +33,8 @@ type gate struct {
 	why     string
 	replace bool
 	// check is the agent the finish goes to for a design check before it is Ready for the founder (the workspace's screen_check_by), "" for none.
-	check string
+	check    string
+	noScreen bool
 }
 
 // readies is whether the finish makes a Ready: for the founder, or with an automatic OK.
@@ -44,7 +45,7 @@ func (g gate) readies() bool { return g.kind == gateReady || g.kind == gateAuto 
 // maker replacing the Ready with a newer change (replaceReady). A finish goes to the founder after a Send back; else it goes on when an
 // OK holds for its change; else it is due when its change has screen work or the task was opened as a draft (a story's sub-task), and
 // a due screen finish that is a fix with its record goes on with an automatic OK.
-func finishGate(tx *sql.Tx, tid int64, by, to string, s screenRead, record bool) (gate, error) {
+func finishGate(tx *sql.Tx, tid int64, by, to string, s screenRead, record bool, noScreen string) (gate, error) {
 	t, err := getTask(tx, tid)
 	if err != nil || t == nil || actor.IsPerson(by) {
 		return gate{}, err // no task: handOff refuses it
@@ -88,7 +89,7 @@ func finishGate(tx *sql.Tx, tid int64, by, to string, s screenRead, record bool)
 			return gate{}, refusal(fmt.Sprintf("T%d has %s's turn open: it goes to %s once they answer it", tid, addr.Ref(u.Agent), addr.Ref(to)))
 		}
 	}
-	g, err := dueGate(tx, tid, r, s, record)
+	g, err := dueGate(tx, tid, r, s, record, noScreen, by)
 	if err != nil {
 		return gate{}, err
 	}
@@ -108,19 +109,54 @@ func finishGate(tx *sql.Tx, tid int64, by, to string, s screenRead, record bool)
 }
 
 // dueGate is finishGate's answer for a finish to the land_by agent that is not refused, r the task's review as tx reads it.
-func dueGate(tx *sql.Tx, tid int64, r *db.Review, s screenRead, record bool) (gate, error) {
+func dueGate(tx *sql.Tx, tid int64, r *db.Review, s screenRead, record bool, noScreen, by string) (gate, error) {
+	check, err := openScreenCheck(tx, tid)
+	if err != nil {
+		return gate{}, err
+	}
+	passingClaim := check != nil && check.checker == by && check.builder != by && check.noScreen != ""
 	switch {
 	case r != nil && !r.OK && r.Redo > 0: // the newest verdict is a Send back
 		return gate{kind: gateReady, why: "sent back by the owner"}, nil
 	case s.held.Holds && s.read && !s.held.Same(r):
 		return gate{kind: gateReady, why: "its OK changed while it was read"}, nil
-	case s.held.Holds && s.held.Lines > 0 && s.unknown != "": // a fix over the owner's OK, in a folder new to the agent
+	case s.held.Holds && s.held.Lines > 0 && !passingClaim && (noScreen == "" || s.unread) && s.unknown != "": // a fix over the owner's OK, in a folder new to the agent
 		return gate{kind: gateReady, why: s.unknown}, nil
-	case s.held.Holds && s.held.Lines > 0: // a fix over the owner's OK: an automatic OK over it, with no new record
+	case s.held.Holds && s.held.Lines > 0 && !passingClaim && (noScreen == "" || s.unread): // a fix over the owner's OK: an automatic OK over it, with no new record
 		return gate{kind: gateAuto}, nil
-	case s.held.Holds:
+	case s.held.Holds && s.held.Lines == 0:
 		return gate{kind: gateHeld}, nil
 	}
+	if s.unread {
+		return gate{kind: gateReady, why: s.why}, nil
+	}
+	if passingClaim && noScreen == "" {
+		return gate{kind: gateReady}, nil
+	}
+	if s.screen && noScreen != "" {
+		return noScreenGate(tx, tid, r, s, passingClaim)
+	}
+	return ordinaryDueGate(tx, tid, r, s, record)
+}
+
+func noScreenGate(tx *sql.Tx, tid int64, r *db.Review, s screenRead, passingClaim bool) (gate, error) {
+	draft, err := db.OpenedAsDraft(tx, tid)
+	if err != nil {
+		return gate{}, err
+	}
+	if draft {
+		return gate{kind: gateReady}, nil
+	}
+	if s.okTip != "" && !s.held.Same(r) {
+		return gate{kind: gateReady, why: "its OK changed while it was read"}, nil
+	}
+	if !s.drawing || passingClaim {
+		return gate{kind: gateAuto, noScreen: true}, nil
+	}
+	return gate{kind: gateReady}, nil
+}
+
+func ordinaryDueGate(tx *sql.Tx, tid int64, r *db.Review, s screenRead, record bool) (gate, error) {
 	due := s.screen
 	if !due {
 		var err error

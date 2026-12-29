@@ -21,6 +21,7 @@ type Held struct {
 	Fix            bool
 	Lines          int
 	Why            string
+	ReadError      bool
 	// OK is whether the task's newest verdict is an OK, Auto whether that OK was automatic; Judged and Tip are the change it was given
 	// for, which a later read compares to tell whether the verdict moved since.
 	OK, Auto    bool
@@ -125,6 +126,7 @@ func (h *Held) over(q db.Q, repo, main string, tid int64, ch gitrun.Change, owne
 		}
 	}
 	if err != nil {
+		h.ReadError = true
 		h.Why = "its screen lines since the OK could not be read: " + err.Error()
 		return
 	}

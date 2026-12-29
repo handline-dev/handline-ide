@@ -25,6 +25,7 @@ True for any agent, whatever tool runs it. Your name is in `$HANDLINE_AGENT`.
 - Close with `hl task done T<n> <pushed sha>`. A wrong result is reopened by its asker (`hl task reopen T<n> "<why>"`).
 - Work lands on main directly, as above (Landing), with no story branches and no founder merge step.
 - New work goes in Go. The Python package `handline/` is gone; Python stays only in `tools/` and `contract/` (dev and test harnesses).
+- A change to text, colour or motion is a screen change even in a plain `.ts` file and may not use `--no-screen`. A screen finish that draws nothing may give `--no-screen` with a reason; drawing files require the screen checker to confirm the claim for automatic approval.
 - A screen change takes a before and after picture of each screen it adds or changes (PC and phone
   where both change), taken by running the app on main for the before and on the branch for the after (`tools/app.mjs` for the
   desktop app, `hl sim` for the iPhone), and runs the `ui-fresh-eyes` subagent with only those pictures (their absolute paths in the prompt: the daemon keeps the run from

@@ -62,6 +62,23 @@ func TestANewerFinishReplacesTheReady(t *testing.T) {
 	}
 }
 
+func TestNoScreenStillReplacesTheReady(t *testing.T) {
+	e := newScreenEnv(t)
+	e.task(1)
+	e.edit("apps/web/src/b.ts", 0, 1, "first")
+	e.commit(1)
+	if got := e.finish(1, noRecord); !strings.Contains(got, "Ready for human") {
+		t.Fatal(got)
+	}
+	first := e.review(1)
+	e.edit("apps/web/src/b.ts", 1, 2, "second")
+	e.commit(1)
+	got := e.handoff(1, e.lander, `"no_screen":"no visible change",`)
+	if !strings.Contains(got, "replaces the result") || !e.review(1).Ready || e.review(1).Auto || e.review(1).Comment == first.Comment {
+		t.Fatalf("replacement: %s %+v", got, e.review(1))
+	}
+}
+
 func TestAReplacementRecordsItsChangeAndReleasesTheOldCommits(t *testing.T) {
 	e := newScreenEnv(t)
 	e.worktree()

@@ -1135,7 +1135,7 @@ export interface TasksMethods {
   why?: string;
   /** With summary: how it is now, one line. */
   now?: string;
-  /** A finish handed to the land_by agent whose change counts as screen work but draws nothing: one line saying why nothing on a screen changes, in place of the before and after pictures. It is never an automatic approval: the Ready goes to the founder with the line. Refused with pictures attached, and with a line break. */
+  /** A finish handed to the land_by agent whose change counts as screen work but draws nothing: one line saying why nothing on a screen changes, in place of pictures. Drawing files require the screen checker to confirm it for automatic approval. Text, colour or motion changes are screen changes even in plain .ts files and cannot use this. Refused with pictures or a line break. */
   no_screen?: string;
   /** The done lines of its parent it answers (`--answer N=test:<name>` or `--answer N=picture:<file>`), only on a handoff to the land_by agent. Each line must be one it covers; a test one in a test file of its change (the branch the finish reads, as on branch) that the change adds or whose body it changes; a picture one of files. Else refused with why. Kept on the finish's event. */
   answers?: AnswerGiven[];

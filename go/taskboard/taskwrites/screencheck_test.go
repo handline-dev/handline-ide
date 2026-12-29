@@ -11,6 +11,7 @@ import (
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/kit/paths"
+	"github.com/handline/handline/go/taskboard/landok"
 )
 
 // checkOn sets the workspace's screen_check_by rule to the env's checker.
@@ -135,5 +136,104 @@ func TestTheDesignCheckSkipsAnAutomaticOKAndItsOwnAgent(t *testing.T) {
 	e.commit(2)
 	if got := e.finish(2, withRecord); !strings.Contains(got, "is Ready for human") || e.checks(2, checkAsked) != 0 {
 		t.Fatalf("its own check agent: %q", got)
+	}
+}
+
+func TestNoScreenDrawingNeedsAnotherAgentsPass(t *testing.T) {
+	e := newScreenEnv(t)
+	e.checkOn()
+	e.task(1)
+	e.write("apps/web/src/new.tsx", 3)
+	e.commit(1)
+	finish := func(agent string) map[string]any {
+		return e.as(agent, "task.handoff", fmt.Sprintf(`"task":1,"to":%q,"note":"checked","no_screen":"no visible change",`, e.lander))
+	}
+	if r := finish(e.worker); errText(r) != "" || e.holder(1) != e.checker {
+		t.Fatalf("check requested: %v", r)
+	}
+	if r := finish(e.checker); errText(r) != "" {
+		t.Fatalf("checker pass: %v", r)
+	}
+	r := e.review(1)
+	if !r.OK || !r.Auto || r.NoScreen != "no visible change" || e.holder(1) != e.lander {
+		t.Fatalf("automatic approval: %+v", r)
+	}
+	if u, err := landok.Find(e.d, e.repo, e.git("rev-parse", "main"), e.git("rev-parse", "t1")); err != nil || len(u) != 0 {
+		t.Fatalf("land check: %+v %v", u, err)
+	}
+	var note string
+	if err := e.d.QueryRow("SELECT json_extract(payload, '$.note') FROM events WHERE kind = 'task_handoff' ORDER BY id DESC LIMIT 1").Scan(&note); err != nil || !strings.Contains(note, "no visible change") {
+		t.Fatalf("lander note: %q, %v", note, err)
+	}
+}
+
+func TestNoScreenWithoutDrawingGoesStraightToLander(t *testing.T) {
+	e := newScreenEnv(t)
+	e.checkOn()
+	e.task(1)
+	e.edit("apps/web/src/b.ts", 0, 1, "nonvisual")
+	e.commit(1)
+	r := e.as(e.worker, "task.handoff", fmt.Sprintf(`"task":1,"to":%q,"note":"built","no_screen":"no visible change",`, e.lander))
+	if errText(r) != "" || e.holder(1) != e.lander || !e.review(1).Auto || e.checks(1, checkAsked) != 0 {
+		t.Fatalf("handoff: %v", r)
+	}
+	if u, err := landok.Find(e.d, e.repo, e.git("rev-parse", "main"), e.git("rev-parse", "t1")); err != nil || len(u) != 0 {
+		t.Fatalf("land check: %+v %v", u, err)
+	}
+}
+
+func TestNoScreenCheckCanPassWithPicturesOrSendBack(t *testing.T) {
+	for _, sendBack := range []bool{false, true} {
+		t.Run(fmt.Sprint(sendBack), func(t *testing.T) {
+			e := newScreenEnv(t)
+			e.checkOn()
+			e.task(1)
+			e.edit("apps/web/src/a.tsx", 0, 1, "nonvisual")
+			e.commit(1)
+			r := e.as(e.worker, "task.handoff", fmt.Sprintf(`"task":1,"to":%q,"note":"built","no_screen":"no visible change",`, e.lander))
+			if errText(r) != "" || e.holder(1) != e.checker {
+				t.Fatalf("check: %v", r)
+			}
+			if sendBack {
+				if got := e.checkerHands(1, e.worker); !strings.Contains(got, "handed") || e.checks(1, checkSentBack) != 1 {
+					t.Fatalf("send back: %s", got)
+				}
+			} else if got := e.checkerHands(1, e.lander); !strings.Contains(got, "Ready for human") || !e.ready(1) {
+				t.Fatalf("picture pass: %s", got)
+			}
+		})
+	}
+}
+
+func TestNoScreenJudgesFilesSinceTheOwnersOK(t *testing.T) {
+	for _, drawing := range []bool{false, true} {
+		t.Run(fmt.Sprint(drawing), func(t *testing.T) {
+			e := newScreenEnv(t)
+			e.task(1)
+			e.edit("apps/web/src/a.tsx", 0, 1, "first")
+			e.commit(1)
+			if got := e.finish(1, noRecord); !strings.Contains(got, "Ready for human") {
+				t.Fatal(got)
+			}
+			e.okd(1)
+			e.checkOn()
+			if drawing {
+				e.write("apps/web/src/new.svg", 1)
+			} else {
+				e.edit("apps/web/src/b.ts", 0, 1, "nonvisual")
+			}
+			e.commit(1)
+			r := e.as(e.worker, "task.handoff", fmt.Sprintf(`"task":1,"to":%q,"note":"built","no_screen":"no visible change",`, e.lander))
+			if errText(r) != "" {
+				t.Fatal(errText(r))
+			}
+			want := e.lander
+			if drawing {
+				want = e.checker
+			}
+			if got := e.holder(1); got != want {
+				t.Fatalf("holder %s, want %s: %v", got, want, r)
+			}
+		})
 	}
 }

@@ -18,6 +18,7 @@ const (
 // screenCheck is a design check that is open: its finish was handed to checker and not yet passed or sent back.
 type screenCheck struct {
 	builder, checker string
+	noScreen         string
 	// summary is what changes for the founder as the finish told it, empty when it told none: the Ready of the check's pass keeps it
 	// when its own finish does not say.
 	summary readySummary
@@ -37,7 +38,7 @@ func openScreenCheck(q db.Q, tid int64) (*screenCheck, error) {
 		return nil, err
 	}
 	text := func(k string) string { s, _ := p[k].(string); return s }
-	return &screenCheck{builder: agent, checker: text("checker"),
+	return &screenCheck{builder: agent, checker: text("checker"), noScreen: text("no_screen"),
 		summary: readySummary{text("summary"), text("summary_before"), text("summary_why"), text("summary_now")}}, nil
 }
 

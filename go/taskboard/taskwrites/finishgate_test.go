@@ -17,7 +17,7 @@ func (e *screenEnv) gate(id int, s screenRead, record bool) gate {
 		e.t.Fatal(err)
 	}
 	defer func() { _ = tx.Rollback() }()
-	g, err := finishGate(tx, int64(id), e.worker, e.lander, s, record)
+	g, err := finishGate(tx, int64(id), e.worker, e.lander, s, record, "")
 	if err != nil {
 		e.t.Fatal(err)
 	}
@@ -50,7 +50,7 @@ func TestTheFinishGateDecidesEachFinish(t *testing.T) {
 		t.Fatalf("daemon work: %+v", g)
 	}
 	tx, _ := e.d.Begin()
-	if g, err := finishGate(tx, 1, e.worker, e.worker, screenRead{}, noRecord); err != nil || g != (gate{}) {
+	if g, err := finishGate(tx, 1, e.worker, e.worker, screenRead{}, noRecord, ""); err != nil || g != (gate{}) {
 		t.Fatalf("a handoff to another agent: %+v %v", g, err)
 	}
 	_ = tx.Rollback()
@@ -77,6 +77,70 @@ func TestTheFinishGateDecidesEachFinish(t *testing.T) {
 	e.okAt(3, s.change)
 	if g := e.gate(3, e.read(3), noRecord); g.kind != gateHeld || g.landBy != e.lander {
 		t.Fatalf("an OK'd change: %+v", g)
+	}
+}
+
+func TestNoScreenDecision(t *testing.T) {
+	e := newScreenEnv(t)
+	e.task(1)
+	tx, err := e.d.Begin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	s := screenRead{screen: true, read: true}
+	decide := func(by string) gate {
+		g, err := dueGate(tx, 1, nil, s, noRecord, "nothing draws", by)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return g
+	}
+	if g := decide(e.worker); g.kind != gateAuto || !g.noScreen {
+		t.Fatalf("no drawing: %+v", g)
+	}
+	s.drawing = true
+	if g := decide(e.worker); g.kind != gateReady {
+		t.Fatalf("drawing without check: %+v", g)
+	}
+	if err := addScreenCheck(tx, 1, e.worker, checkAsked, "gp/checker", db.KV{K: "no_screen", V: "nothing draws"}); err != nil {
+		t.Fatal(err)
+	}
+	if g := decide("gp/checker"); g.kind != gateAuto || !g.noScreen {
+		t.Fatalf("checker passed: %+v", g)
+	}
+	if g := decide(e.worker); g.kind != gateReady {
+		t.Fatalf("maker cannot pass: %+v", g)
+	}
+	if g, err := dueGate(tx, 1, nil, s, withRecord, "", "gp/checker"); err != nil || g.kind != gateReady {
+		t.Fatalf("picture pass: %+v %v", g, err)
+	}
+	s.unread = true
+	if g := decide("gp/checker"); g.kind != gateReady {
+		t.Fatalf("unread: %+v", g)
+	}
+}
+
+func TestNoScreenKeepsDraftAndVerdictRules(t *testing.T) {
+	e := newScreenEnv(t)
+	e.draft(1)
+	e.task(2)
+	e.task(3)
+	tx, err := e.d.Begin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	s := screenRead{screen: true, read: true}
+	if g, err := dueGate(tx, 1, nil, s, noRecord, "unchanged", e.worker); err != nil || g.kind != gateReady {
+		t.Fatalf("draft: %+v %v", g, err)
+	}
+	if g, err := dueGate(tx, 2, &db.Review{Redo: 1}, s, noRecord, "unchanged", e.worker); err != nil || g.kind != gateReady {
+		t.Fatalf("sent back: %+v %v", g, err)
+	}
+	s.held.Holds = true
+	if g, err := dueGate(tx, 3, nil, s, noRecord, "unchanged", e.worker); err != nil || g.kind != gateHeld {
+		t.Fatalf("held: %+v %v", g, err)
 	}
 }
 

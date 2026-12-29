@@ -64,7 +64,7 @@ var usages = map[string][2]string{
 		` a story's sub-task or a screen change handed to the land_by agent waits for the founder's OK first, the note and --attach files, pictures, an M4A/MP3/WAV sound or an MP4/MOV video with a same-named picture as its poster, its result;` +
 		` --summary, --before, --why and --now, one line each in the founder's language, go only with a finish to the land_by agent that comes before the founder, and its Ready leads with them; a workspace with summary_required on refuses such a finish without them;` +
 		` a fix to a screen with --attach before.png --attach after.png after you ran the ui-fresh-eyes subagent on exactly those pictures, goes on with an automatic approval;` +
-		` a change the daemon counts as screen work that draws nothing (a main-process file of an app) goes with --no-screen "<one line why>" in place of the pictures: never an automatic approval, the founder's Ready shows the line; not with pictures;` +
+		` screen work that draws nothing goes with --no-screen "<one line why>" in place of pictures; drawing files require the screen checker to confirm it for automatic approval. Text, colour or motion changes are screen changes even in plain .ts files and cannot use --no-screen;` +
 		` a sub-task handed to the land_by agent answers each done line it covers with --answer, repeated: a test its change adds or whose body it changes, or a picture it attaches;` +
 		` a finish to the land_by agent records the task's change from the branch checked out in your worktree, or the one --branch names)`, `hl task handoff T12 builder "the parser half is yours"`}, // local-ref-ok: the usage example
 	"task turn": {`hl task turn ... is gone: hl task comment T<n> add "<text>" --turn <agent|human> [--done "<evidence>"]`,

@@ -7,6 +7,17 @@ import (
 	"testing"
 )
 
+func TestDrawingFilesExcludeDocsAndTests(t *testing.T) {
+	for name, want := range map[string]bool{"src/view.tsx": true, "src/image.PNG": true, "src/view.swift": true, "docs/view.svg": false, "src/view.test.tsx": false, "test/view.swift": false, "src/state.ts": false} {
+		if got := IsScreen(name, nil) && !TestPath(name); got != want {
+			t.Errorf("drawing file %q = %v", name, got)
+		}
+	}
+	if !IsScreen("test/view.tsx", func(string) bool { return false }) {
+		t.Fatal("screen work still includes test views")
+	}
+}
+
 // commitTree makes a repository whose one commit holds files (path to text) and returns its path.
 func commitTree(t *testing.T, files map[string]string) string {
 	t.Helper()

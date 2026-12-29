@@ -179,7 +179,7 @@ func handoffMethod(home string, tell Teller) func(*rpc.Conn, map[string]any) (an
 				return nil, err
 			}
 			in.sum = chk.summaryFor(sum)
-			g, err := finishGate(tx, tid, me, to, screen, in.freshEyes != "")
+			g, err := finishGate(tx, tid, me, to, screen, in.freshEyes != "", in.noScreen)
 			if err != nil {
 				return nil, err
 			}

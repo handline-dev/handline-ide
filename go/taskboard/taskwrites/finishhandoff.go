@@ -72,12 +72,16 @@ func (in *handoffIn) toFounder(tx *sql.Tx, answers []db.LineAnswer) error {
 		if err := db.AddReady(tx, tid, in.me, g.landBy, comment, more...); err != nil {
 			return err
 		}
-		kv := append([]db.KV{{K: "why", V: "fix"}}, changeFields(in.screen.change.ID, in.screen.change.Tip)...)
+		why := "fix"
+		if g.noScreen {
+			why = "no_screen"
+		}
+		kv := append([]db.KV{{K: "why", V: why}}, changeFields(in.screen.change.ID, in.screen.change.Tip)...)
 		if err := db.AddVerdict(tx, tid, db.AutoVerdictBy, db.VerdictOK, 0, kv...); err != nil {
 			return err
 		}
 		in.out.h, in.out.asked, err = handOff(tx, in.home, in.tell, tid, in.me, g.landBy, fmt.Sprintf("Approved without the owner (%s). %s",
-			autoWhy(in.screen), in.note()), in.agents, notSystem)
+			in.autoWhy(), in.note()), in.agents, notSystem)
 		return err
 	}
 	person := in.to // a handoff to a person is theirs; a Ready is the task's person's
@@ -109,6 +113,9 @@ func (in *handoffIn) toCheck(tx *sql.Tx, answers []db.LineAnswer, checker string
 	}
 	note := fmt.Sprintf("Design check before the owner sees it: hand it to %s with your own note and the before and after pictures to pass it, or back to %s with a note and "+
 		"pictures to send it back.\n\n%s", addr.Ref(g.landBy), addr.Ref(in.me), in.note())
+	if in.noScreen != "" {
+		note = fmt.Sprintf("Confirm the claim that nothing on a screen changes: %s. To pass, hand it to %s with your own --no-screen line, or with pictures for the owner; to send it back hand it to %s.\n\n%s", in.noScreen, addr.Ref(g.landBy), addr.Ref(in.me), in.note())
+	}
 	var err error
 	in.out.h, in.out.asked, err = handOff(tx, in.home, in.tell, in.tid, in.me, checker, note, in.agents, notSystem, kept...)
 	if err != nil || !in.out.asked.OK {
@@ -117,7 +124,11 @@ func (in *handoffIn) toCheck(tx *sql.Tx, answers []db.LineAnswer, checker string
 	if err := in.store.CarryAll(tx, in.out.h.RID, in.files); err != nil {
 		return err
 	}
-	return addScreenCheck(tx, in.tid, in.me, checkAsked, checker, in.sum.fields()...)
+	fields := in.sum.fields()
+	if in.noScreen != "" {
+		fields = append(fields, db.KV{K: "no_screen", V: in.noScreen})
+	}
+	return addScreenCheck(tx, in.tid, in.me, checkAsked, checker, fields...)
 }
 
 // readyFields are what a finish's Ready keeps: the lines it answers, the change and, for a screen finish, its record.
@@ -202,7 +213,7 @@ func (in *handoffIn) answer() (map[string]any, error) {
 	switch g.kind {
 	case gateAuto:
 		return accepted(fmt.Sprintf("T%d goes to %s with an automatic approval (%s); the owner can still send it back", tid,
-			addr.Ref(g.landBy), autoWhy(in.screen)), nil), nil
+			addr.Ref(g.landBy), in.autoWhy()), nil), nil
 	case gateReady:
 		msg = fmt.Sprintf("T%d is Ready for %s (comment %d): \"Approve\" hands it to %s, \"Send back\" returns it to you", tid,
 			addr.Ref(in.out.person), in.out.comment, addr.Ref(g.landBy))
@@ -214,4 +225,11 @@ func (in *handoffIn) answer() (map[string]any, error) {
 		return accepted(heldLine(tid, in.screen, g.landBy)+": "+msg, nil), nil
 	}
 	return accepted(fmt.Sprintf("T%d handed to %s: %s", tid, addr.Ref(in.to), msg), nil), nil
+}
+
+func (in *handoffIn) autoWhy() string {
+	if in.out.gate.noScreen {
+		return "nothing on a screen changes: " + in.noScreen
+	}
+	return autoWhy(in.screen)
 }

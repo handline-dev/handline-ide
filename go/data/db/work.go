@@ -20,19 +20,21 @@ var uiFrameworks = []string{"react", "react-dom", "react-native", "vue", "svelte
 type UIPackages func(dir string) bool
 
 // IsScreen is whether a change to the file at p is screen work, by what the file is: not under a docs folder or Markdown; a view, style,
-// image, shader or 3D file; or JavaScript or TypeScript in a UI package.
+// image, shader or 3D file; or JavaScript or TypeScript in a UI package. With nil ui it checks drawing file extensions only.
 func IsScreen(p string, ui UIPackages) bool {
 	if slices.Contains(strings.Split(strings.ToLower(path.Dir(p)), "/"), "docs") || strings.EqualFold(path.Ext(p), ".md") {
 		return false
 	}
 	switch ext := strings.ToLower(path.Ext(p)); {
-	case slices.Contains(screenExts, ext):
+	case drawingExt(p):
 		return true
 	case ext == ".ts" || ext == ".js" || ext == ".mjs":
-		return ui(path.Dir(p))
+		return ui != nil && ui(path.Dir(p))
 	}
 	return false
 }
+
+func drawingExt(p string) bool { return slices.Contains(screenExts, strings.ToLower(path.Ext(p))) }
 
 type jsPackage struct {
 	Name                                            string

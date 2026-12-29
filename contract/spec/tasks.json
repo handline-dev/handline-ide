@@ -4581,7 +4581,7 @@
      "required": false,
      "schema": {
       "type": "string",
-      "description": "A finish handed to the land_by agent whose change counts as screen work but draws nothing: one line saying why nothing on a screen changes, in place of the before and after pictures. It is never an automatic approval: the Ready goes to the founder with the line. Refused with pictures attached, and with a line break."
+      "description": "A finish handed to the land_by agent whose change counts as screen work but draws nothing: one line saying why nothing on a screen changes, in place of pictures. Drawing files require the screen checker to confirm it for automatic approval. Text, colour or motion changes are screen changes even in plain .ts files and cannot use this. Refused with pictures or a line break."
      }
     },
     {
