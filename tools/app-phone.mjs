@@ -29,7 +29,8 @@ export function bundleIdOf(app) {
   return r.stdout.trim();
 }
 
-/** Builds the phone app of this checkout for the simulator, as a Release build that carries its own JavaScript (no Metro); returns the .app. */
+/** Builds the phone app of this checkout for the simulator, as a Release build that carries its own JavaScript (no Metro); returns the .app.
+ *  The simulator signs it to run locally, with no account: an unsigned app cannot use the Keychain and never gets past Retry. */
 export function buildPhoneApp(top, derived) {
   const ios = path.join(top, 'apps/phone/ios');
   if (!fs.existsSync(path.join(ios, 'Handline.xcworkspace')))
@@ -37,7 +38,7 @@ export function buildPhoneApp(top, derived) {
   const args = ['-workspace', 'Handline.xcworkspace', '-scheme', 'Handline', '-configuration', 'Release', '-sdk', 'iphonesimulator'];
   const r = spawnSync(
     'xcodebuild',
-    [...args, '-destination', 'generic/platform=iOS Simulator', '-derivedDataPath', derived, 'CODE_SIGNING_ALLOWED=NO', 'build'],
+    [...args, '-destination', 'generic/platform=iOS Simulator', '-derivedDataPath', derived, 'build'],
     {
       cwd: ios,
       stdio: ['ignore', 2, 2],
