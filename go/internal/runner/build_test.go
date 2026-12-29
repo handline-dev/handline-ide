@@ -3,6 +3,7 @@ package runner
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -53,6 +54,75 @@ func TestTheMastersBuildIsKeptOnlyWhenItsSumsMatch(t *testing.T) {
 	o, read = offerOf("v2", map[string]string{"handlined": "daemon two", "hl": "cli two"})
 	if err := fetchBuild(home, o, read); err != nil || KeptBuild(home, "v2") == "" || KeptBuild(home, "v1") != "" {
 		t.Fatalf("the newest: %v", err)
+	}
+}
+
+// A link that drops during the download costs only the piece in flight: the next fetch goes on from what arrived, and the update
+// finishes. What another build left is not gone on with.
+func TestADroppedLinkDoesNotStartTheBuildOver(t *testing.T) {
+	home := t.TempDir()
+	o, read := offerOf("v1", map[string]string{"handlined": "daemon one", "hl": "cli one"})
+	asked, left := map[string]int{}, 2
+	dropping := func(name string, off int64) ([]byte, error) {
+		if left == 0 {
+			return nil, errors.New("the link to the main computer ended")
+		}
+		left--
+		asked[fmt.Sprint(name, " ", off)]++
+		return read(name, off)
+	}
+	drops := 0
+	for ; drops < 10; drops, left = drops+1, 2 {
+		if err := fetchBuild(home, o, dropping); err == nil {
+			break
+		}
+	}
+	if b, _ := os.ReadFile(KeptBuild(home, "v1")); string(b) != "daemon one" || drops == 0 {
+		t.Fatalf("after %d drops kept %q", drops, b)
+	}
+	for piece, n := range asked {
+		if n != 1 {
+			t.Fatalf("asked %d times for %s", n, piece)
+		}
+	}
+
+	o, read = offerOf("v2", map[string]string{"handlined": "daemon two", "hl": "cli two"})
+	left = 1
+	if err := fetchBuild(home, o, dropping); err == nil {
+		t.Fatal("no drop")
+	}
+	o, read = offerOf("v3", map[string]string{"handlined": "daemon three", "hl": "cli three"})
+	if err := fetchBuild(home, o, read); err != nil {
+		t.Fatal(err)
+	}
+	if b, _ := os.ReadFile(KeptBuild(home, "v3")); string(b) != "daemon three" {
+		t.Fatalf("kept %q", b)
+	}
+}
+
+// A kept part that does not check is fetched again once; wrong a second time, the build is refused.
+func TestAKeptPartWrongTwiceRefusesTheBuild(t *testing.T) {
+	home := t.TempDir()
+	o, read := offerOf("v1", map[string]string{"handlined": "daemon one", "hl": "cli one"})
+	part := filepath.Join(BuildDir(home)+".part", partName(o.Files[0]))
+	r := &Runner{}
+	for i, want := range []bool{false, true} {
+		if err := os.MkdirAll(filepath.Dir(part), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(part, []byte("wrong"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		err := fetchBuild(home, o, read)
+		if err == nil {
+			t.Fatal("a wrong part checked")
+		}
+		if got := r.wrongAgain("v1", err); got != want {
+			t.Fatalf("time %d: refused %v, %v", i+1, got, err)
+		}
+		if _, err := os.Stat(part); !os.IsNotExist(err) {
+			t.Fatalf("the wrong part stayed: %v", err)
+		}
 	}
 }
 

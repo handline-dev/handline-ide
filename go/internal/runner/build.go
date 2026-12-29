@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -82,7 +83,7 @@ func (r *Runner) takeBuild(o BuildOffer) {
 		defer r.wg.Done()
 		if err := r.keepBuild(o); err != nil {
 			var bad *badBuild
-			if !errors.As(err, &bad) { // the link ended, or the disk: the next heartbeat's answer tries again
+			if !errors.As(err, &bad) && !r.wrongAgain(o.Version, err) { // the link ended, or the disk: the next heartbeat's answer tries again
 				r.cfg.Log("runner: the main computer's build %s did not arrive: %v", o.Version, err)
 				r.fetching.Store(false)
 				return
@@ -105,6 +106,22 @@ func (r *Runner) takeBuild(o BuildOffer) {
 		r.cfg.Log("runner: took the main computer's build %s: starting again on it", o.Version)
 		r.againOnce.Do(func() { close(r.again) })
 	}()
+}
+
+// errKeptWrong is a file that does not check after it was gone on with from what was kept.
+var errKeptWrong = errors.New("what was kept of it does not check")
+
+// wrongAgain is whether err is v's kept part not checking for the second time: over a link that always drops, every fetch goes on from
+// a kept part, so a build that never checks would be fetched for ever.
+func (r *Runner) wrongAgain(v string, err error) bool {
+	if !errors.Is(err, errKeptWrong) {
+		return false
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	again := r.keptWrong == v
+	r.keptWrong = v
+	return again
 }
 
 // keepBuild has o's build in BuildDir: fetched, unless it is kept there already.
@@ -133,29 +150,38 @@ type badBuild struct{ why string }
 func (b *badBuild) Error() string { return b.why }
 
 // fetchBuild reads o's files with read into a folder beside home's BuildDir, checks them, and renames each into BuildDir, its version
-// file last.
-func fetchBuild(home string, o BuildOffer, read func(name string, off int64) ([]byte, error)) error {
-	names := map[string]bool{}
+// file last. What arrived stays in that folder when the fetch is cut short, so the next one goes on from there: over a link that keeps
+// dropping, one that starts over never ends.
+func fetchBuild(home string, o BuildOffer, read func(name string, off int64) ([]byte, error)) (err error) {
+	names, parts := map[string]bool{}, map[string]bool{}
 	for _, f := range o.Files {
 		if !slices.Contains(BuildNames, f.Name) || names[f.Name] {
 			return &badBuild{fmt.Sprintf("the main computer's build names the file %q", f.Name)}
 		}
-		names[f.Name] = true
+		if b, err := hex.DecodeString(f.Sum); err != nil || len(b) != sha256.Size {
+			return &badBuild{fmt.Sprintf("the main computer's build names no sha256 for %s", f.Name)}
+		}
+		names[f.Name], parts[partName(f)] = true, true
 	}
 	if len(names) != len(BuildNames) {
 		return &badBuild{"the main computer's build lacks a file of " + strings.Join(BuildNames, " and ")}
 	}
 	dir := BuildDir(home)
 	tmp := dir + ".part"
-	if err := os.RemoveAll(tmp); err != nil {
-		return err
-	}
-	defer os.RemoveAll(tmp)
+	defer func() {
+		var bad *badBuild
+		if err == nil || errors.As(err, &bad) {
+			os.RemoveAll(tmp)
+		}
+	}()
 	if err := os.MkdirAll(tmp, 0o755); err != nil {
 		return err
 	}
+	if err := keepOnly(tmp, parts); err != nil { // another build's parts are of no use
+		return err
+	}
 	for _, f := range o.Files {
-		if err := fetchFile(filepath.Join(tmp, f.Name), f, read); err != nil {
+		if err := fetchFile(filepath.Join(tmp, partName(f)), f, read); err != nil {
 			return fmt.Errorf("%s: %w", f.Name, err)
 		}
 	}
@@ -165,23 +191,46 @@ func fetchBuild(home string, o BuildOffer, read func(name string, off int64) ([]
 	if err := os.Remove(filepath.Join(dir, buildVersion)); err != nil && !os.IsNotExist(err) { // it names no files half replaced
 		return err
 	}
-	for _, n := range BuildNames { // a running handlined keeps the file it started from; a session's hook calls the new hl
-		if err := os.Rename(filepath.Join(tmp, n), filepath.Join(dir, n)); err != nil {
+	for _, f := range o.Files { // a running handlined keeps the file it started from; a session's hook calls the new hl
+		if err := os.Rename(filepath.Join(tmp, partName(f)), filepath.Join(dir, f.Name)); err != nil {
 			return err
 		}
 	}
 	return atomicfile.Write(filepath.Join(dir, buildVersion), o.Version+"\n")
 }
 
-// fetchFile reads f in pieces with read into path and checks its size and sha256.
+// partName names what has arrived of f by its sum, so only the same file is gone on with.
+func partName(f BuildFile) string { return f.Name + "." + strings.ToLower(f.Sum) }
+
+// keepOnly removes every entry of dir that keep does not name.
+func keepOnly(dir string, keep map[string]bool) error {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return err
+	}
+	for _, e := range entries {
+		if !keep[e.Name()] {
+			if err := os.RemoveAll(filepath.Join(dir, e.Name())); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// fetchFile reads what path lacks of f in pieces with read and checks its size and sha256. A file that does not check is removed.
 func fetchFile(path string, f BuildFile, read func(name string, off int64) ([]byte, error)) error {
-	out, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o755)
+	out, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0o755)
 	if err != nil {
 		return err
 	}
 	defer out.Close()
 	h := sha256.New()
-	var off int64
+	off, err := io.Copy(h, out) // what an earlier fetch left; writes go on after it
+	if err != nil {
+		return err
+	}
+	resumed := off > 0
 	for off < f.Size {
 		data, err := read(f.Name, off)
 		if err != nil {
@@ -191,6 +240,7 @@ func fetchFile(path string, f BuildFile, read func(name string, off int64) ([]by
 			return fmt.Errorf("the main computer sent %d of its %d bytes", off, f.Size)
 		}
 		if off+int64(len(data)) > f.Size {
+			os.Remove(path)
 			return &badBuild{fmt.Sprintf("the main computer sent more than its %d bytes", f.Size)}
 		}
 		h.Write(data)
@@ -199,7 +249,11 @@ func fetchFile(path string, f BuildFile, read func(name string, off int64) ([]by
 		}
 		off += int64(len(data))
 	}
-	if sum := hex.EncodeToString(h.Sum(nil)); sum != f.Sum {
+	if sum := hex.EncodeToString(h.Sum(nil)); off != f.Size || sum != f.Sum {
+		os.Remove(path)
+		if resumed { // what was left on disk may be what is wrong: a later fetch tries again before the build is refused
+			return fmt.Errorf("%w (sha256 %s)", errKeptWrong, sum)
+		}
 		return &badBuild{fmt.Sprintf("its sha256 is %s, not the %s the main computer named", sum, f.Sum)}
 	}
 	return out.Close()

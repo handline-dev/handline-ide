@@ -222,10 +222,12 @@ type Runner struct {
 	// mu); again is closed once one was taken, againExe its handlined (under mu).
 	fetching     atomic.Bool
 	refusedBuild map[string]string
-	again        chan struct{}
-	againOnce    sync.Once
-	againExe     string
-	app          appAsk // the master's latest app_update, for the shell
+	// keptWrong is the version whose kept part last did not check (under mu): a second time, it is the build that is wrong.
+	keptWrong string
+	again     chan struct{}
+	againOnce sync.Once
+	againExe  string
+	app       appAsk // the master's latest app_update, for the shell
 	// left is closed once the master removed this machine and its home goes back to a board of its own (Left).
 	left     chan struct{}
 	leftOnce sync.Once
@@ -632,7 +634,7 @@ func Leave(home, next string) error {
 	var errs []error
 	drop := []string{boardcopy.Dir(home), RescuedFile(home), DoorsFile(home), StateFile(home), TokensFile(home), AppUpdateFile(home)}
 	if !runsFrom(BuildDir(home), next) {
-		drop = append(drop, BuildDir(home))
+		drop = append(drop, BuildDir(home), BuildDir(home)+".part")
 	}
 	if people, err := os.ReadDir(paths.PeopleDir(home)); err == nil {
 		for _, e := range people { // the copies of the people's stores
