@@ -262,8 +262,15 @@ func (a *android) tap(b *Booted, x, y float64) error {
 	return err
 }
 
-func (a *android) swipe(b *Booted, x1, y1, x2, y2 float64) error {
-	_, err := a.adb(b.Serial, "shell", "input", "swipe", itoa(x1), itoa(y1), itoa(x2), itoa(y2), "300")
+func (a *android) swipe(b *Booted, x1, y1, x2, y2 float64, p Pace) error {
+	if p.Hold > 0 {
+		return a.holdSwipe(b, x1, y1, x2, y2, p)
+	}
+	ms := "300"
+	if p.For > 0 {
+		ms = strconv.Itoa(int(p.For.Milliseconds()))
+	}
+	_, err := a.adb(b.Serial, "shell", "input", "swipe", itoa(x1), itoa(y1), itoa(x2), itoa(y2), ms)
 	return err
 }
 

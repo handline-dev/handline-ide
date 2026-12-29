@@ -279,7 +279,7 @@ func (h *Hub) releaseCall(c *rpc.Conn, params map[string]any) (any, error) {
 // Kinds is what an agent does with a source (screen.act): the acting ones are shown to watchers, the reading ones only checked.
 var (
 	acting = []string{"open", "click", "type", "press", "hover", "drag", "select", "scroll", "back", "forward", "reload", "tab",
-		"viewport", "upload", "download", "dialog", "eval", "close", "tap", "swipe", "button", "rotate", "launch", "install"}
+		"viewport", "upload", "download", "dialog", "eval", "close", "tap", "swipe", "button", "rotate", "launch", "install", "openurl", "stop", "uninstall"}
 	reading = []string{"read", "wait", "console", "network", "shot"}
 	// boxed are each source's kinds whose target has a box: the call before it is known only checks the hold, and the one with it is
 	// shown.

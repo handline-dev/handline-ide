@@ -623,7 +623,7 @@ func TestADeviceIsHeldAndShownAsThePageIsUnderItsOwnWords(t *testing.T) {
 	}
 	result(t, c.call("screen.take", dev+req()))
 	name := result(t, c.call("screen.take", dev+req()))["holder"].(map[string]any)["name"].(string)
-	for _, kind := range []string{"tap", "swipe", "type", "button", "rotate", "launch", "install", "close"} {
+	for _, kind := range []string{"tap", "swipe", "type", "button", "rotate", "launch", "install", "openurl", "stop", "uninstall", "close"} {
 		if got := refusal(a.call("screen.act", `"source":"sim","kind":"`+kind+`"`)); got != name+" has the device" {
 			t.Errorf("%s while held: %q", kind, got)
 		}

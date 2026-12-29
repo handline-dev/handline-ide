@@ -86,8 +86,15 @@ final class Driver: XCTestCase {
             point(app(req), try num(req, "x"), try num(req, "y")).tap()
         case "swipe":
             let a = app(req)
-            let hold = (req["hold"] as? Double) ?? 0.05
-            point(a, try num(req, "x1"), try num(req, "y1")).press(forDuration: hold, thenDragTo: point(a, try num(req, "x2"), try num(req, "y2")))
+            let from = point(a, try num(req, "x1"), try num(req, "y1"))
+            let to = point(a, try num(req, "x2"), try num(req, "y2"))
+            if req["velocity"] != nil || req["hold"] != nil {
+                // velocity is points a second; the finger rests on the last point for hold seconds before it lifts
+                let velocity = (req["velocity"] as? Double).map { XCUIGestureVelocity(CGFloat($0)) } ?? XCUIGestureVelocity.default
+                from.press(forDuration: 0.05, thenDragTo: to, withVelocity: velocity, thenHoldForDuration: (req["hold"] as? Double) ?? 0)
+            } else {
+                from.press(forDuration: 0.05, thenDragTo: to)
+            }
         case "type":
             guard let text = req["text"] as? String else { throw Failure("text is a string") }
             app(req).typeText(text)

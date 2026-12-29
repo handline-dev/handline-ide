@@ -33,19 +33,20 @@ type Device struct {
 
 // Booted is a device an agent is using: kept under the home while it is.
 type Booted struct {
-	Platform string `json:"platform"`
-	ID       string `json:"id"`
-	Name     string `json:"name"`
-	Agent    string `json:"agent"`
-	Adopted  bool   `json:"adopted,omitempty"`   // it was running before the agent's session: left running when the agent stops
-	Port     int    `json:"port,omitempty"`      // the iOS driver's port
-	Serve    int    `json:"serve,omitempty"`     // the process running the iOS driver
-	Serial   string `json:"serial,omitempty"`    // the adb serial
-	App      string `json:"app,omitempty"`       // the app last launched: the one `tree` and taps are read in
-	Booting  int    `json:"booting,omitempty"`   // the hl process still booting it: the hold is a claim until then
-	Job      int    `json:"job,omitempty"`       // the background job it was booted under: the hold ends with that process
-	JobStart string `json:"job_start,omitempty"` // the job's start time, so a reused pid is not taken for it
-	Since    int64  `json:"since"`
+	Platform string     `json:"platform"`
+	ID       string     `json:"id"`
+	Name     string     `json:"name"`
+	Agent    string     `json:"agent"`
+	Adopted  bool       `json:"adopted,omitempty"`   // it was running before the agent's session: left running when the agent stops
+	Port     int        `json:"port,omitempty"`      // the iOS driver's port
+	Serve    int        `json:"serve,omitempty"`     // the process running the iOS driver
+	Serial   string     `json:"serial,omitempty"`    // the adb serial
+	App      string     `json:"app,omitempty"`       // the app last launched: the one `tree` and taps are read in
+	Booting  int        `json:"booting,omitempty"`   // the hl process still booting it: the hold is a claim until then
+	Job      int        `json:"job,omitempty"`       // the background job it was booted under: the hold ends with that process
+	JobStart string     `json:"job_start,omitempty"` // the job's start time, so a reused pid is not taken for it
+	Record   *Recording `json:"record,omitempty"`    // the screen recording under way
+	Since    int64      `json:"since"`
 }
 
 // Holder is who holds the device, as hl sim says it: the agent, and "(background)" for a hold made under one of its jobs.
@@ -81,6 +82,9 @@ type Env struct {
 	// Session is when the agent's session this runs in began, zero when it cannot be told. A device found running that booted since is
 	// the session's own (its build booted it) and ends with its use; one running from before (a person's) is left running.
 	Session time.Time
+	// Spawn starts a program in the background, outliving this process, and gives its pid; nil is exec in its own session. It is how tests
+	// stand in for a recording.
+	Spawn func(log string, name string, args ...string) (int, error)
 }
 
 // adopts is whether a boot of d leaves it running when the agent's use ends: it was running before the agent's session began.
@@ -190,6 +194,7 @@ func (e *Env) All() []*Booted {
 		var b Booted
 		if data, err := os.ReadFile(f); err == nil && json.Unmarshal(data, &b) == nil && b.ID != "" {
 			if b.Job > 0 && !b.jobRuns() {
+				_, _ = e.EndRecording(&b)
 				if !b.Adopted {
 					_ = e.backend(b.Platform).shutdown(&b)
 				}
@@ -251,13 +256,19 @@ type backend interface {
 	launch(b *Booted, app string) error
 	tree(b *Booted) (*Node, error)
 	tap(b *Booted, x, y float64) error
-	swipe(b *Booted, x1, y1, x2, y2 float64) error
+	swipe(b *Booted, x1, y1, x2, y2 float64, p Pace) error
 	typeText(b *Booted, text string) error
 	button(b *Booted, name string) error
 	rotate(b *Booted, to string) error
 	screenshot(b *Booted, file string) error
 	perPoint(b *Booted, file string) (float64, error)
 	shutdown(b *Booted) error
+	openURL(b *Booted, url string) error
+	stopApp(b *Booted, app string) error
+	uninstall(b *Booted, app string) error
+	appearance(b *Booted, to string) error
+	startRecord(b *Booted, file string) (*Recording, error)
+	stopRecord(b *Booted, r *Recording) (note string, err error)
 }
 
 func (e *Env) backend(platform string) backend {
@@ -378,6 +389,7 @@ func (e *Env) Find(want string) (Device, error) {
 
 // Shutdown stops the device and forgets it once it is off, as it is when it was off already: a device that was running before the agent's session began is only let go.
 func (e *Env) Shutdown(b *Booted) error {
+	_, _ = e.EndRecording(b) // the file is kept
 	if err := e.backend(b.Platform).shutdown(b); err != nil {
 		if ds, lerr := e.backend(b.Platform).list(); lerr != nil || slices.ContainsFunc(ds, b.On) {
 			return err
@@ -433,32 +445,6 @@ func (s Selector) String() string {
 		return fmt.Sprintf("id %q", s.ID)
 	}
 	return fmt.Sprintf("text %q", s.Text)
-}
-
-// Swipe drags from (x1, y1) to (x2, y2), or across the screen in a direction ("up" moves the content up, as a finger does).
-func (e *Env) Swipe(b *Booted, dir string, x1, y1, x2, y2 float64) error {
-	be := e.backend(b.Platform)
-	if dir != "" {
-		root, err := be.tree(b)
-		if err != nil {
-			return err
-		}
-		w, h := Screen(root)
-		cx, cy := w/2, h/2
-		switch dir {
-		case "up":
-			x1, y1, x2, y2 = cx, h*0.7, cx, h*0.3
-		case "down":
-			x1, y1, x2, y2 = cx, h*0.3, cx, h*0.7
-		case "left":
-			x1, y1, x2, y2 = w*0.8, cy, w*0.2, cy
-		case "right":
-			x1, y1, x2, y2 = w*0.2, cy, w*0.8, cy
-		default:
-			return fmt.Errorf("a direction is up, down, left or right, not %q", dir)
-		}
-	}
-	return be.swipe(b, x1, y1, x2, y2)
 }
 
 // Type types text where the keyboard focus is.

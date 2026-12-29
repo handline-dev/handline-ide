@@ -275,8 +275,15 @@ func (i *ios) tap(b *Booted, x, y float64) error {
 	return err
 }
 
-func (i *ios) swipe(b *Booted, x1, y1, x2, y2 float64) error {
-	_, err := i.call(b, map[string]any{"op": "swipe", "x1": x1, "y1": y1, "x2": x2, "y2": y2})
+func (i *ios) swipe(b *Booted, x1, y1, x2, y2 float64, p Pace) error {
+	req := map[string]any{"op": "swipe", "x1": x1, "y1": y1, "x2": x2, "y2": y2}
+	if p.For > 0 { // points a second, from the distance and the time asked
+		req["velocity"] = math.Hypot(x2-x1, y2-y1) / p.For.Seconds()
+	}
+	if p.Hold > 0 {
+		req["hold"] = p.Hold.Seconds()
+	}
+	_, err := i.call(b, req)
 	return err
 }
 

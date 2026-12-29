@@ -327,7 +327,7 @@ func (s *Cast) Input(ev screenpipe.Input) error {
 		if math.Hypot(ev.X-from[0], ev.Y-from[1]) <= tapWithin {
 			do = func() error { return be.tap(s.b, from[0], from[1]) }
 		} else {
-			do = func() error { return be.swipe(s.b, from[0], from[1], ev.X, ev.Y) }
+			do = func() error { return be.swipe(s.b, from[0], from[1], ev.X, ev.Y, Pace{}) }
 		}
 	case ev.Kind == "key" && ev.Action == "down" && keyText(ev) != "":
 		t := keyText(ev)

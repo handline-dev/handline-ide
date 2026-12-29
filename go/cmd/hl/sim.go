@@ -33,7 +33,7 @@ func simCmd(c *hlclient.Client, args []string) (int, bool) {
 		}
 		return 0, true
 	}
-	p, ok := parse(rest, []string{"--device", "--label", "--id", "--text", "--wait"}, []string{"--json", "--full"}, nil)
+	p, ok := parse(rest, []string{"--device", "--label", "--id", "--text", "--wait", "--for", "--hold"}, []string{"--json", "--full"}, nil)
 	if !ok {
 		return 0, false
 	}
@@ -133,7 +133,8 @@ func simCmd(c *hlclient.Client, args []string) (int, bool) {
 	b, err := e.Pick(agent, want)
 	if err != nil {
 		if verb == "install" || verb == "launch" || verb == "tree" || verb == "tap" || verb == "swipe" || verb == "type" || verb == "button" ||
-			verb == "rotate" || verb == "screenshot" || verb == "shutdown" {
+			verb == "rotate" || verb == "screenshot" || verb == "shutdown" || verb == "open" || verb == "stop" || verb == "uninstall" ||
+			verb == "record" || verb == "appearance" {
 			return fail(err)
 		}
 		return 0, false
@@ -219,9 +220,51 @@ func simCmd(c *hlclient.Client, args []string) (int, bool) {
 		} else {
 			return 0, false
 		}
-		if err = act("swipe", nil); err == nil {
-			err = e.Swipe(b, dir, xy[0], xy[1], xy[2], xy[3])
+		pace, ok := simPace(p)
+		if !ok {
+			return 0, false
 		}
+		if err = act("swipe", nil); err == nil {
+			err = e.Swipe(b, dir, xy[0], xy[1], xy[2], xy[3], pace)
+		}
+	case "record":
+		if len(p.pos) != 1 {
+			return 0, false
+		}
+		if p.pos[0] == "stop" {
+			err = stopRecording(e, b)
+			break
+		}
+		abs, _ := filepath.Abs(p.pos[0])
+		if err = e.Record(b, abs); err == nil {
+			fmt.Println("recording to", abs, "(hl sim record stop ends it; a recording ends by itself with the device's hold)")
+		}
+	case "open":
+		if len(p.pos) != 1 {
+			return 0, false
+		}
+		if err = act("openurl", nil); err == nil {
+			err = e.OpenURL(b, p.pos[0])
+		}
+	case "stop":
+		if len(p.pos) != 1 {
+			return 0, false
+		}
+		if err = act("stop", nil); err == nil {
+			err = e.StopApp(b, p.pos[0])
+		}
+	case "uninstall":
+		if len(p.pos) != 1 {
+			return 0, false
+		}
+		if err = act("uninstall", nil); err == nil {
+			err = e.Uninstall(b, p.pos[0])
+		}
+	case "appearance":
+		if len(p.pos) != 1 {
+			return 0, false
+		}
+		err = e.Appearance(b, p.pos[0])
 	case "type":
 		if len(p.pos) != 1 {
 			return 0, false
@@ -289,4 +332,39 @@ func sessionStart(pid int) time.Time {
 		pid = p.PPid
 	}
 	return time.Time{}
+}
+
+// simSpan is the span option name holds, 0 when it is not given; ok is false (with the problem set) for one that is not a span.
+func simSpan(p parsed, name string) (time.Duration, bool) {
+	s, given := p.opt(name)
+	if !given {
+		return 0, true
+	}
+	d, err := time.ParseDuration(s)
+	if err != nil || d < 0 || d > sim.MaxSpan {
+		argProblem = name + " takes a span from 0 to " + sim.MaxSpan.String() + " such as 1.5s, not " + s
+		return 0, false
+	}
+	return d, true
+}
+
+// simPace is the --for and --hold of a swipe; ok is false with the problem set.
+func simPace(p parsed) (pace sim.Pace, ok bool) {
+	if pace.For, ok = simSpan(p, "--for"); !ok {
+		return pace, false
+	}
+	pace.Hold, ok = simSpan(p, "--hold")
+	return pace, ok
+}
+
+// stopRecording ends the device's recording and prints its file, saying first when it had ended before it was asked to.
+func stopRecording(e *sim.Env, b *sim.Booted) error {
+	file, note, err := e.StopRecord(b)
+	if note != "" {
+		fmt.Fprintln(os.Stderr, "hl sim:", note)
+	}
+	if err == nil {
+		fmt.Println(file)
+	}
+	return err
 }
