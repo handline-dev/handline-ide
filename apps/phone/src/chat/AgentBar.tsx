@@ -1,13 +1,26 @@
 // Over the message box: the one bar for whatever stops or holds the agent. What it says and which one shows is app-core's agentBarOf, the Mac's too.
 import { useNavigation } from '@react-navigation/native';
-import { AlertCircle, ArrowRightLeft, Ban, Clock, CloudOff, Pause, PowerOff, type LucideIcon } from 'lucide-react-native';
+import { AlertCircle, ArrowRightLeft, Ban, Clock, CloudOff, KeyRound, Pause, PowerOff, type LucideIcon } from 'lucide-react-native';
 import { useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, StyleSheet, View } from 'react-native';
 import { agentBarOf, type AgentBar as Bar, type BarAction, type BarContext } from '@handline/app-core/agents';
 import { activityOf, agoOrDate, clockTime } from '@handline/app-core/shared';
 import { accountLabel, roomRows } from '@handline/app-core/usage';
-import { toolName, useAccounts, useAccountsThere, useAgents, usePending, useRead, useTask, useUnstall, useWrite } from '@handline/app-data';
+import {
+  toolName,
+  useAccounts,
+  useAccountsThere,
+  useAgentPlace,
+  useAgents,
+  usePending,
+  useRead,
+  useTask,
+  useUnstall,
+  useWrite,
+} from '@handline/app-data';
 import { useNow } from '@handline/app-react';
+import { hasChoices, RunOnMenu } from '#src/task/RunOnMenu.tsx';
+import { Pill, PillFace } from '#src/ui/Pill.tsx';
 import { SIDE, useTheme, wash } from '#src/ui/theme.ts';
 import { Txt } from '#src/ui/Txt.tsx';
 
@@ -19,6 +32,9 @@ const WAIT_MARK: Record<string, LucideIcon> = {
   seat_machine: PowerOff,
   seat_allowed: Ban,
   machine_silent: CloudOff,
+  device_offline: CloudOff,
+  login_on: KeyRound,
+  task_move_failed: ArrowRightLeft,
   pending_move: ArrowRightLeft,
   paused: Pause,
 };
@@ -32,9 +48,11 @@ export function useAgentBar(agent: string) {
   const device = useRead('node.status', {}).data?.nodes.find((n) => n.id === ws?.machine);
   const there = useAccountsThere(agent, a?.account_switch?.from);
   const [dismissed, setDismissed] = useState('');
+  const [dismissedTask, setDismissedTask] = useState<number | null>(null);
+  const { at, loginOn } = useAgentPlace(agent);
   const heldTask = a?.status?.reason === 'paused' ? (a.status.tasks[0] ?? null) : null;
   const pausedTitle = useTask(heldTask ?? 0, { enabled: heldTask !== null }).data?.title ?? null;
-  if (!a) return { a, bar: null, spare: null, dismiss: () => undefined };
+  if (!a) return { a, bar: null, spare: null, runOn: undefined, dismiss: () => undefined, dismissTaskMove: () => undefined };
   const offer = a.needs_you?.kind === 'switch_offer' ? a.needs_you : null;
   const spare = a.account_switch ? (roomRows(there, a.account_switch.from, offer?.account).find((r) => !r.current) ?? null) : null;
   const loginExpired =
@@ -45,6 +63,9 @@ export function useAgentBar(agent: string) {
     tool: toolName,
     loginExpired,
     dismissedMove: dismissed || null,
+    place: at?.place,
+    loginOn,
+    dismissedTaskMove: dismissedTask,
     spare: spare ? { account: spare.name, room: spare.room } : null,
     device: device?.name ?? null,
     workspace: ws?.name ?? null,
@@ -52,7 +73,15 @@ export function useAgentBar(agent: string) {
     clock: clockTime,
     ago: (seconds) => agoOrDate(new Date(seconds * 1000).toISOString(), now),
   };
-  return { a, bar: agentBarOf(a, context), spare, dismiss: () => setDismissed(a.move_failed?.at ?? '') };
+  const moved = at?.place.state;
+  return {
+    a,
+    bar: agentBarOf(a, context),
+    spare,
+    runOn: at?.runOn,
+    dismiss: () => setDismissed(a.move_failed?.at ?? ''),
+    dismissTaskMove: () => setDismissedTask(moved?.kind === 'failed' ? moved.action : null),
+  };
 }
 
 export type BarState = ReturnType<typeof useAgentBar>;
@@ -69,7 +98,8 @@ export function BarView({ agent, state }: { agent: string; state: BarState }) {
       style={[s.bar, { borderColor: tint ? `${tint}4d` : theme.line, backgroundColor: tint ? wash(tint) : 'transparent' }]}
     >
       {bar.tone === 'busy' ? <ActivityIndicator size="small" /> : <Mark size={16} color={tint ?? theme.muted} />}
-      <Txt kind="sub" numberOfLines={2} style={s.fill}>
+      {/* Why a task did not move is read whole, beside its two buttons. */}
+      <Txt kind="sub" numberOfLines={bar.kind === 'task_move_failed' ? undefined : 2} style={s.fill}>
         {bar.subject}
         {bar.reason && <Txt kind="sub" tone="muted">{` · ${bar.reason}`}</Txt>}
       </Txt>
@@ -77,41 +107,6 @@ export function BarView({ agent, state }: { agent: string; state: BarState }) {
         <Action key={action} action={action} agent={agent} state={state} bar={bar} />
       ))}
     </View>
-  );
-}
-
-function Pill({
-  label,
-  onPress,
-  busy,
-  disabled,
-  primary,
-}: {
-  label: string;
-  onPress: () => void;
-  busy?: boolean;
-  disabled?: boolean;
-  primary?: boolean;
-}) {
-  const theme = useTheme();
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      accessibilityState={{ busy: !!busy, disabled: !!(busy || disabled) }}
-      disabled={busy || disabled}
-      hitSlop={6}
-      onPress={onPress}
-      style={({ pressed }) => [s.pill, { backgroundColor: primary ? theme.accent : theme.raised, opacity: pressed || disabled ? 0.5 : 1 }]}
-    >
-      {busy ? (
-        <ActivityIndicator size="small" color={primary ? theme.accentInk : theme.ink} />
-      ) : (
-        <Txt kind="meta" bold numberOfLines={1} style={{ color: primary ? theme.accentInk : theme.ink }}>
-          {label}
-        </Txt>
-      )}
-    </Pressable>
   );
 }
 
@@ -125,7 +120,7 @@ function Action({ action, agent, state, bar }: { action: BarAction; agent: strin
   const sendNow = useWrite('task.send_now');
   const accounts = useAccounts().data?.accounts;
   const unstalling = usePending('agent.unstall').some((w) => w.agent === agent);
-  const { a, spare, dismiss } = state;
+  const { a, spare, runOn, dismiss, dismissTaskMove } = state;
   const login = a?.needs_login;
   if (!a) return null;
   if (action === 'retry') return <Pill primary label="Restart" busy={unstalling} onPress={() => void unstall().catch(() => undefined)} />;
@@ -162,6 +157,15 @@ function Action({ action, agent, state, bar }: { action: BarAction; agent: strin
         onPress={() => moveCancel.mutate({ agent, request_id: uuid() })}
       />
     );
+  if (action === 'take_over' && runOn && hasChoices(runOn))
+    return runOn.moving ? (
+      <PillFace primary busy label="Take over" />
+    ) : (
+      <RunOnMenu runOn={runOn} label="Take over">
+        <PillFace primary label="Take over" />
+      </RunOnMenu>
+    );
+  if (action === 'dismiss_task_move') return <Pill label="Dismiss" onPress={dismissTaskMove} />;
   if (action === 'dismiss_move') return <Pill label="Dismiss" onPress={dismiss} />;
   if (action === 'run_one' && bar.task !== null) {
     const task = bar.task;
@@ -188,5 +192,4 @@ const s = StyleSheet.create({
     gap: 10,
   },
   fill: { flex: 1 },
-  pill: { height: 32, borderRadius: 16, paddingHorizontal: 12, alignItems: 'center', justifyContent: 'center', minWidth: 44 },
 });

@@ -1,4 +1,4 @@
-// Under a task's state line, one row with an icon and no label: its time box with the cost.
+// Under a task's state line, rows with an icon and no label: the machine it runs on, and its time box with the cost.
 // The timer row opens the box in parts and the cost by agent and model.
 import { ChevronRight, Timer } from 'lucide-react-native';
 import { useState } from 'react';
@@ -9,6 +9,7 @@ import { useNameOf, useTaskTime } from '@handline/app-data';
 import { useNow } from '@handline/app-react';
 import type { TaskDetail } from '@handline/client';
 import { LeaseRow } from '#src/task/LeaseRow.tsx';
+import { RunsOnRow } from '#src/task/RunsOnRow.tsx';
 import { SheetHead } from '#src/ui/SheetHead.tsx';
 import { SIDE, useTheme } from '#src/ui/theme.ts';
 import { Txt } from '#src/ui/Txt.tsx';
@@ -20,6 +21,7 @@ export function TaskFacts({ t }: { t: TaskDetail }) {
   return (
     <>
       <LeaseRow t={t} />
+      <RunsOnRow t={t} />
       <Timer_ t={t} />
     </>
   );
