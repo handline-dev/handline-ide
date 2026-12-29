@@ -31,11 +31,16 @@ export function moveSteps(s: { phase: SwitchPhase; from: string; to: string | nu
   const at = ORDER.indexOf(s.phase as (typeof ORDER)[number]);
   if (at < 0) return null;
   const names = [s.waits ? firstStep(s.waits) : 'Finish turn', `Close on ${s.from}`, `Start on ${s.to ?? 'the new account'}`];
+  const background = s.phase === 'saving' && !!s.waits?.startsWith('background: ');
+  // Held on a running command, nothing moves yet: the title says what it waits for.
+  const title = background
+    ? `Moves${s.to ? ` to ${s.to}` : ''} when its running command ends` // copy-ok: the owner's agreed words
+    : `Moving to ${s.to ?? 'another account'}`;
   return {
-    title: s.to ? `Moving to ${s.to}` : 'Moving to another account',
+    title,
     steps: names.map((name, i) => ({ name, state: i < at ? 'done' : i === at ? 'now' : 'next' })),
     at,
-    background: s.phase === 'saving' && !!s.waits?.startsWith('background: '),
+    background,
   };
 }
 

@@ -25,7 +25,7 @@ export function useSwitchLock(agent: string): string | null {
 }
 
 /** A move under way as one ring, a third per finished step, and its title; the current step and how long it has waited on hover.
- * Held on background work, Move now ends the work and moves. Null for a wait. */
+ * Held on background work, Stop it and move ends the work and moves. Null for a wait. */
 export function MoveSteps({ agent }: { agent: string }) {
   const s = useSwitch(agent)?.account_switch;
   const tick = useNow(1000);
@@ -51,7 +51,7 @@ export function MoveSteps({ agent }: { agent: string }) {
           disabled={moveNow.isPending}
           onClick={moveAgentNow}
         >
-          <span className={moveNow.isPending ? 'invisible' : ''}>Move now</span>
+          <span className={moveNow.isPending ? 'invisible' : ''}>Stop it and move</span>
           {moveNow.isPending && <Spinner size={12} className="absolute inset-0 m-auto" />}
         </button>
       )}

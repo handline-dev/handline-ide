@@ -81,6 +81,9 @@ test('a move held on background work names the job and how long it has waited, a
   const now = Date.parse('2026-11-28T03:34:20Z');
   assert.equal(`${m.steps[m.at].name} · ${stepWaited('2026-11-28T03:00:00Z', now)}`, 'Wait for xcodebuild test to end · 34m');
   assert.equal(m.background, true);
+  assert.equal(m.title, 'Moves when its running command ends');
+  const named = moveSteps({ phase: 'saving', from: 'alpha', to: 'sigma', waits: 'background: xcodebuild test' })!;
+  assert.equal(named.title, 'Moves to sigma when its running command ends');
   assert.equal(moveSteps({ phase: 'saving', from: 'alpha', to: null, waits: 'the turn to end' })!.background, false);
   assert.equal(stepWaited('2026-11-28T03:34:08Z', now), '12s');
 });
