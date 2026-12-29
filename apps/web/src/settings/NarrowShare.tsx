@@ -1,7 +1,6 @@
 /* eslint-disable handline/copy -- the approved words of the ask, which the design writes as a sentence */
 // Narrowing a machine's Share while people's sessions still run on it: one ask, let them finish or stop them now.
-import { useNameOf, useWrite } from '@handline/app-data';
-import { useStore } from '@handline/app-react';
+import { useNameOf, useUnsharedPreview, useWrite } from '@handline/app-data';
 import { useState } from 'react';
 import { Button } from '#src/ui/Button.tsx';
 import { ModalFrame, openModal, type Close } from '#src/ui/modal.tsx';
@@ -47,13 +46,13 @@ function Ask({ device, sessions, close }: { device: string; sessions: Session[];
 /** Narrows a Share: writes it at once when no session is left running for people it no longer allows, else asks first.
  * Resolves false when the person closed the ask (the Share stays as it was). */
 export function useNarrowShare(node: string, device: string) {
-  const store = useStore();
+  const preview = useUnsharedPreview();
   const stop = useWrite('node.sessions.stop');
   const [busy, setBusy] = useState(false);
   const narrow = async (share: Share, write: () => Promise<unknown>): Promise<boolean> => {
     setBusy(true);
     try {
-      const { sessions } = await store.client.call('node.unshared_preview', { node, share });
+      const { sessions } = await preview({ node, share });
       if (sessions.length === 0) {
         await write();
         return true;
