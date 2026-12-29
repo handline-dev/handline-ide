@@ -76,6 +76,14 @@ func (e *Env) Notice(it map[string]any) (map[string]any, error) {
 	agent, _ := it["agent"].(string)
 	verb, where, body := needVerb[need], "", ""
 	switch it["kind"] {
+	case "offline_device":
+		device, _ := it["offline_device"].(map[string]any)
+		tasks, _ := device["tasks"].([]map[string]any)
+		word := "tasks wait"
+		if len(tasks) == 1 {
+			word = "task waits"
+		}
+		return e.notice(id, kind, fmt.Sprint(it["title"]), "", fmt.Sprintf("Offline for 1h · %d %s", len(tasks), word)), nil
 	case "task":
 		tid, _ := strconv.ParseInt(fmt.Sprint(it["id"]), 10, 64)
 		where, body, err = e.taskNotice(tid, agent)

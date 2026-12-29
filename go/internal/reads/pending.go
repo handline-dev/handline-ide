@@ -182,6 +182,9 @@ func (e *Env) turnRows(items []map[string]any, all map[int64]unread, warningOf m
 		if p := it["prompt"]; p != nil {
 			out["prompt"] = p
 		}
+		if device := it["offline_device"]; device != nil {
+			out["offline_device"] = device
+		}
 		if page != nil {
 			out["page"] = page
 		}

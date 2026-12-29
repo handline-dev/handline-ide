@@ -8,6 +8,7 @@ import (
 	"slices"
 	"sort"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/handline/handline/go/data/db"
@@ -32,6 +33,23 @@ type ForYou struct {
 	snap  reads.Snapshot                       // one scan of a person reads from one moment of the board
 	// betweenReads is a test hook: it runs after the items are read and before the view is.
 	betweenReads func()
+	pending      bool
+}
+
+// Pending asks for another scan when the first look found an untold offline spell.
+func (w *ForYou) Pending() bool { return w.pending }
+
+func (w *ForYou) offlineMark(person string, it map[string]any) (string, string, bool, error) {
+	if it["kind"] != "offline_device" {
+		return "", "", false, nil
+	}
+	node, seen, ok := strings.Cut(fmt.Sprint(it["id"]), "@")
+	if !ok {
+		return "", "", false, fmt.Errorf("invalid offline device id")
+	}
+	key := "offline_told:" + person + ":" + node
+	mark, _, err := db.Meta(w.Reads.DB, key)
+	return key, seen, mark == seen, err
 }
 
 // ForYouSignature says how many deferrals, of every person, have run out their time and how many dated asks' days have come: the database
@@ -71,6 +89,7 @@ func (*ForYou) Tables() []string {
 
 // Scan looks at each person's items: an event of one is that person's alone (its Agent).
 func (w *ForYou) Scan(_ *sql.DB, emit Emit) error {
+	w.pending = false
 	people, err := db.People(w.Reads.DB)
 	if err != nil {
 		return err
@@ -145,6 +164,16 @@ func (w *ForYou) scan(person string, emit Emit) (bool, error) {
 	}
 	before, askedBefore, viewBefore := w.seen[person], w.asked[person], w.view[person]
 	if _, looked := w.seen[person]; !looked {
+		for key, item := range now {
+			_, _, told, err := w.offlineMark(person, item)
+			if err != nil {
+				return false, err
+			}
+			if item["kind"] == "offline_device" && !told {
+				delete(now, key)
+				w.pending = true
+			}
+		}
 		w.seen[person], w.asked[person], w.view[person] = now, asked, view
 		return false, nil
 	}
@@ -168,10 +197,44 @@ func (w *ForYou) scan(person string, emit Emit) (bool, error) {
 	for _, e := range told {
 		if _, err := emit(e); err != nil {
 			delete(w.sent, person) // a change no client was sent is not one to start from: the next carries every row
+			for key, item := range now {
+				if item["kind"] != "offline_device" {
+					continue
+				}
+				_, _, marked, markErr := w.offlineMark(person, item)
+				if markErr != nil || !marked {
+					delete(w.seen[person], key)
+					w.pending = true
+				}
+			}
+			return false, err
+		}
+		if err := w.markOpenedOffline(person, e); err != nil {
 			return false, err
 		}
 	}
 	return tasksMoved(before, now), nil
+}
+
+func (w *ForYou) markOpenedOffline(person string, e stream.Entry) error {
+	data, ok := e.Data.(map[string]any)
+	if !ok || e.Type != "for_you.opened" {
+		return nil
+	}
+	item, ok := data["item"].(map[string]any)
+	if !ok || item["kind"] != "offline_device" {
+		return nil
+	}
+	key, seen, _, err := w.offlineMark(person, item)
+	if err != nil {
+		return err
+	}
+	if err := db.SetMeta(w.Reads.DB, key, seen); err != nil {
+		delete(w.seen[person], fmt.Sprint(item["kind"], "\x00", item["id"]))
+		w.pending = true
+		return err
+	}
+	return nil
 }
 
 // tasksMoved is whether the tasks that wait on the person (reads.WaitsOn) differ between items before and now.
@@ -282,6 +345,15 @@ func (w *ForYou) said(person, text string) string { return addr.RenderFor(w.Read
 // the item's notice unless its kind is switched off.
 func (w *ForYou) opened(person string, it map[string]any, count int) (map[string]any, error) {
 	data := map[string]any{"item": it, "count": count}
+	if it["kind"] == "offline_device" {
+		_, _, told, err := w.offlineMark(person, it)
+		if err != nil {
+			return nil, err
+		}
+		if told {
+			return data, nil
+		}
+	}
 	if key, _ := it["agent"].(string); key != "" {
 		if n := addr.For(w.Reads.DB, person, key); n != key {
 			data["agent_name"] = n

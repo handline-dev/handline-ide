@@ -629,7 +629,7 @@ func (d *Daemon) writeRegistrars() []func(*rpc.Server) {
 		},
 		func(s *rpc.Server) { prompts.Register(s, d.prompts) },
 		func(s *rpc.Server) {
-			founder := &reads.Env{DB: d.db, Home: d.cfg.Home, LoginNeedFor: d.cfg.LoginNeedFor}
+			founder := &reads.Env{DB: d.db, Home: d.cfg.Home, LoginNeedFor: d.cfg.LoginNeedFor, OfflineDevices: d.offlineDevices}
 			prefs.Register(s, d.cfg.Home, founder.Waiting)
 			prefs.RegisterDismiss(s, founder.WarningSinces, founder.WarningAbout)
 			groups.Register(s)
@@ -709,7 +709,7 @@ func (d *Daemon) operationEvent(topic, typ string, data any, agent string) {
 func (d *Daemon) readsEnv() reads.Env {
 	renv := reads.Env{RelayPages: d.relayPagesAvailable, DB: d.db, Home: d.cfg.Home, Started: d.started, Sha: version.Sha, Schema: store.LatestVersion(), Delivery: d.cfg.Delivery,
 		Context: d.cfg.Context, Claude: d.cfg.Claude, HealthClock: d.hclock, KeepAwake: d.cfg.KeepAwake, Headless: d.headless,
-		Views: &d.views, Weeks: &d.weeks, LoginObservations: &d.loginObservations, Tools: d.cfg.Tools, LoginNeedFor: d.cfg.LoginNeedFor}
+		Views: &d.views, Weeks: &d.weeks, LoginObservations: &d.loginObservations, Tools: d.cfg.Tools, LoginNeedFor: d.cfg.LoginNeedFor, OfflineDevices: d.offlineDevices}
 	if d.settled != nil {
 		renv.Settled = d.settled.State
 	}

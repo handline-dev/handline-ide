@@ -82,8 +82,9 @@ type Env struct {
 	MachineBusy func() string
 	// Tools is the tools (vendors) agent may move to, each with an account it may run on (lifecycle.Launcher.UsableTools); nil offers
 	// every tool.
-	Tools        func(agent string) []string
-	LoginNeedFor func(agent, person, target string) (*team.LoginNeed, string, error)
+	Tools          func(agent string) []string
+	LoginNeedFor   func(agent, person, target string) (*team.LoginNeed, string, error)
+	OfflineDevices func(q *sql.DB, person string) ([]map[string]any, error)
 	// AgentMachine is the node id of the machine agent's sessions open on (placement.Placer.Machine); nil names none.
 	AgentMachine func(agent string) string
 	// Headless is whether agent's terminal runs its session under a Chat holder now (term.Term.Headless), for AgentView.session_mode_now;

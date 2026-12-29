@@ -39,7 +39,7 @@ type Later struct {
 }
 
 // laterKinds are the kinds of For you item that can wait: a prompt, a proposal or a macOS ask holds up a running agent.
-var laterKinds = []string{"task", "comment", "machine"}
+var laterKinds = []string{"task", "comment", "machine", "offline_device"}
 
 var (
 	dots    = []string{"needs", "working", "waking", "idle", "sleeping"}

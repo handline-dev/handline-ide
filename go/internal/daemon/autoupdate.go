@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/handline/handline/go/internal/nodes"
+	"github.com/handline/handline/go/internal/reads"
 )
 
 const (
@@ -58,6 +59,7 @@ func (d *Daemon) stepLoop() {
 	}
 	t := time.NewTicker(every)
 	defer t.Stop()
+	var lastNodeBeat time.Time
 	for {
 		select {
 		case <-d.stop:
@@ -66,7 +68,20 @@ func (d *Daemon) stepLoop() {
 		}
 		d.autoUpdate(time.Now())
 		d.checkUp()
+		lastNodeBeat = d.ownNodeBeat(time.Now(), lastNodeBeat)
 	}
+}
+
+func (d *Daemon) ownNodeBeat(now, last time.Time) time.Time {
+	if now.Sub(last) < time.Minute || d.nodes == nil {
+		return last
+	}
+	if others, err := reads.OtherNodes(d.db, d.nodes.Self); err == nil && others {
+		if err := keepOwnNode(d.db, d.cfg.Home); err != nil {
+			d.cfg.Log("  node heartbeat: %v", err)
+		}
+	}
+	return time.Now()
 }
 
 // autoUpdate keeps the master's own app current: with a newer release in the cluster, its app installs it once no window is open

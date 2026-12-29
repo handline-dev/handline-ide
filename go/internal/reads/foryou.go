@@ -189,6 +189,17 @@ func (e *Env) ForYou() ([]map[string]any, int, error) {
 			return nil, 0, err
 		}
 	}
+	if e.OfflineDevices != nil {
+		offline, err := e.OfflineDevices(e.DB, e.person())
+		if err != nil {
+			return nil, 0, err
+		}
+		for _, it := range offline {
+			if err := add(it, 0); err != nil {
+				return nil, 0, err
+			}
+		}
+	}
 
 	stories := map[int64]bool{} // the tasks with an item, which stands for their drafts
 	for _, it := range items {
