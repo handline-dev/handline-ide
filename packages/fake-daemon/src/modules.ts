@@ -100,13 +100,14 @@ function release(d: ModuleHost, task: number | null): void {
   }
 }
 
-/** setting.set of a machine's on or cpu_limit_pct: its row, the nodes feed and starts_held move. */
+/** setting.set of a machine's on, cpu_limit_pct or cellular_limit: its row, the nodes feed and starts_held move. */
 function nodeSetting({ d, method, p, ok }: Call): { value: unknown } | null {
-  if (method !== 'setting.set' || p.device == null || (p.key !== 'on' && p.key !== 'cpu_limit_pct')) return null;
+  if (method !== 'setting.set' || p.device == null || !['on', 'cpu_limit_pct', 'cellular_limit'].includes(String(p.key))) return null;
   const reset = p.reset === true;
   if (reset === (p.value !== undefined && p.value !== null)) throw badRequest('give value or reset, not both', 'value');
-  if (!reset && (p.key === 'on' ? typeof p.value !== 'boolean' : typeof p.value !== 'number'))
-    throw badRequest(`${String(p.key)} takes a ${p.key === 'on' ? 'bool' : 'int'} value`, 'value');
+  const bool = p.key !== 'cpu_limit_pct';
+  if (!reset && typeof p.value !== (bool ? 'boolean' : 'number'))
+    throw badRequest(`${String(p.key)} takes a ${bool ? 'bool' : 'int'} value`, 'value');
   const { id, reply } = d.admin.setNode({ node: String(p.device), key: String(p.key), value: p.reset === true ? null : p.value }, ok);
   d.emit('devices', 'device.changed', { data: d.admin.device(id) });
   d.emit('nodes', 'nodes.changed');

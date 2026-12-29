@@ -160,6 +160,52 @@ func TestARunnerDropsItsCopyWhenItStopsBeingSharedAndPullsAgainWhenShared(t *tes
 	}
 }
 
+// A runner on cellular data pulls nothing until its limit is turned off, which the next heartbeat's answer tells it.
+func TestARunnerOnCellularDataPullsOnlyWithItsLimitOff(t *testing.T) {
+	t.Parallel()
+	if _, err := exec.LookPath("tmux"); err != nil {
+		t.Skip("no tmux")
+	}
+	cfg := tlsConfig(t, t.TempDir())
+	cfg.Auth, cfg.BoardCopy = fakeAuth{key: "k", agent: "a"}, true
+	master, err := Start(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(master.Close)
+	home, node, m := joinRunner(t, master)
+	tm := agenthost.Tmux(home).(runner.Terminals)
+	run, err := runner.Start(runner.Config{Home: home, Socket: paths.SocketFile(home), Sha: master.nodes.Version, Master: m, Term: tm, Log: t.Logf,
+		Metered: func() string { return runner.MarkCellular }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(run.Close)
+	linkedRunner(t, master, node)
+	shareDevice(t, master, node)
+	holds := func() bool {
+		if err := run.SendBeat(); err != nil {
+			t.Fatal(err)
+		}
+		if err := run.Pull(); err != nil {
+			t.Fatal(err)
+		}
+		_, err := os.Stat(boardcopy.Dir(home))
+		return err == nil
+	}
+	if holds() {
+		t.Fatal("on cellular data with the limit on, the runner holds a copy")
+	}
+	if _, err := master.db.Exec("UPDATE nodes SET cellular_limit = 0 WHERE id = ?", node); err != nil {
+		t.Fatal(err)
+	}
+	for end := time.Now().Add(hangWait); !holds(); time.Sleep(100 * time.Millisecond) {
+		if time.Now().After(end) {
+			t.Fatal("with the limit off, the runner never pulled a copy")
+		}
+	}
+}
+
 // startRunner starts a runner on home that joined master as m.
 func startRunner(t *testing.T, master *Daemon, home string, m joined.Master) *runner.Runner {
 	t.Helper()

@@ -14,6 +14,10 @@ type Blocker = Node['blockers'][number];
 export type Lent = Partial<{
   online: boolean;
   last_seen: Timestamp;
+  /** Its link to the main computer is the relay. */
+  relayed: boolean;
+  /** The mark on its network: cellular data or Low Data Mode. */
+  metered: Node['metered'];
   battery: boolean;
   /** Its memory in use in percent, null with no heartbeat. */
   mem_pct: number | null;

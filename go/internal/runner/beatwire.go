@@ -26,9 +26,11 @@ type Beat struct {
 	Rescued  []BeatRescue  `json:"rescued,omitempty"`
 	Accounts []BeatAccount `json:"accounts"`
 	Has      Has           `json:"has"`
-	Battery  bool          `json:"battery"`           // the machine runs on its battery now
-	Metered  bool          `json:"metered,omitempty"` // the network is a phone's or counted: no new work, no copy
-	Laptop   bool          `json:"laptop,omitempty"`  // the machine has a battery at all
+	Battery  bool          `json:"battery"` // the machine runs on its battery now
+	// Metered is that the network is cellular data or in Low Data Mode; LowData that it is only the latter. Mark reads both.
+	Metered bool `json:"metered,omitempty"`
+	LowData bool `json:"low_data,omitempty"`
+	Laptop  bool `json:"laptop,omitempty"` // the machine has a battery at all
 	// IdleS is the seconds since a person last used the machine's keyboard or pointer, nil when not read.
 	IdleS *int64 `json:"idle_s,omitempty"`
 	// Door is where this machine would serve as master (its -listen and certificate), nil when it has no network door.
@@ -51,6 +53,31 @@ type Beat struct {
 	// Author is the commit author of the Handline account this machine's app is signed in to (its person's typed one, else the default
 	// of their sign-in), nil when it has none: the master keeps it for the person's seats on any machine.
 	Author *BeatAuthor `json:"author,omitempty"`
+}
+
+// The marks a machine's network may carry (Beat.Mark).
+const (
+	MarkCellular = "cellular" // a phone's hotspot or tether
+	MarkLowData  = "low_data" // Low Data Mode, on a network not marked as cellular
+)
+
+// Mark is the mark on the machine's network, "" for none.
+func (b Beat) Mark() string {
+	switch {
+	case !b.Metered:
+		return ""
+	case b.LowData:
+		return MarkLowData
+	}
+	return MarkCellular
+}
+
+// Where is Mark in a person's words, to follow "it is" or "not sent".
+func (b Beat) Where() string {
+	if b.Mark() == MarkLowData {
+		return "in Low Data Mode"
+	}
+	return "on cellular data"
 }
 
 // BeatAuthor is a commit author: the name and email its commits carry.

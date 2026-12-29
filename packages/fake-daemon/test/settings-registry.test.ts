@@ -28,6 +28,7 @@ test('settings.list answers each scope as the live daemon does: its rows, the cl
     device.settings.map((i) => [i.key, i.value, i.default]),
     [
       ['cpu_limit_pct', null, null],
+      ['cellular_limit', true, true],
       ['share', 'off', 'off'],
       ['share_with', [], []],
     ],

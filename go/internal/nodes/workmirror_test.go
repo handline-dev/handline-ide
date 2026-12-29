@@ -15,8 +15,8 @@ import (
 	"github.com/handline/handline/go/protocol/rpc"
 )
 
-// The commits of open tasks go only to a shared machine, over a direct link that is not counted: the relay and phone data wait.
-func TestWorkMirrorIsRefusedOverTheRelayAndPhoneDataAndListsOverADirectLink(t *testing.T) {
+// The commits of open tasks go only to a shared machine, over a direct link that is not counted: the relay and held cellular data wait.
+func TestWorkMirrorIsRefusedOverTheRelayAndCellularDataAndListsOverADirectLink(t *testing.T) {
 	r := ownersRegistry(t)
 	link := &rpc.Conn{Door: rpc.RelayDoor}
 	r.links["n1"] = link
@@ -29,7 +29,7 @@ func TestWorkMirrorIsRefusedOverTheRelayAndPhoneDataAndListsOverADirectLink(t *t
 	r.links["n1"] = link
 	r.beats["n1"] = heard{at: time.Now(), beat: runner.Beat{Metered: true}}
 	if _, err := r.workMirror(link, map[string]any{}); !errors.As(err, &refused) || refused.Data["gate"] != "cellular" {
-		t.Fatalf("on phone data: %v", err)
+		t.Fatalf("on cellular data: %v", err)
 	}
 	r.beats["n1"] = heard{at: time.Now()}
 	got, err := r.workMirror(link, map[string]any{})

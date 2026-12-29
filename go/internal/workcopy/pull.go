@@ -17,7 +17,7 @@ import (
 // Puller copies the commits of claims running on other machines to the main computer. It is a level trigger: every pass looks at the
 // claims whose machine reported work this machine does not hold (task_refs), so a commit reported a second ago and one reported while
 // the daemon was down are pulled the same way. A pull that failed is tried again when the machine's connection is replaced or it
-// reports other work: no clock decides it. A machine reached only over the relay or phone data is not pulled from until a direct
+// reports other work: no clock decides it. A machine reached only over the relay, or held on cellular data, is not pulled from until a direct
 // link comes: every byte there is counted, as the board's copy is.
 type Puller struct {
 	DB   *sql.DB

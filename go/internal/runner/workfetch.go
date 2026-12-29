@@ -14,7 +14,7 @@ import (
 // workFetch is runner.work.fetch: the main computer asks this machine to hold the commit sha of a task that moved here, in the repository
 // at repo, before a session starts at it. The commit is taken from this machine's own mirror of the main computer's copies (no link
 // bytes) when that holds it; else the bundle of the claim ref ref is read from the main computer (node.work.mirror) into repo under that ref,
-// over a direct link only: the relay and phone data carry no commits. A refusal says why it could not, which the main computer shows as the
+// over a direct link only: the relay carries no commits, nor does cellular data while the limit on it holds. A refusal says why it could not, which the main computer shows as the
 // wait for its link.
 func (r *Runner) workFetch(p map[string]any) (any, error) {
 	repo, err := absPath(p, "repo")
@@ -38,7 +38,7 @@ func (r *Runner) workFetch(p map[string]any) (any, error) {
 		}
 	}
 	l, relayed := r.linkedHow()
-	if l == nil || relayed || r.metered.Load() {
+	if l == nil || relayed || r.held() {
 		return nil, rpc.Refused("there is no direct link to the main computer", "link", "")
 	}
 	have := []string{} // what the repository holds already, which the bundle leaves out

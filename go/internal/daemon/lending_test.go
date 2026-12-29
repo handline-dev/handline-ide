@@ -285,6 +285,51 @@ func TestNodeStatusNamesEachMachinesDeviceAndItsCPULimit(t *testing.T) {
 	}
 }
 
+// A machine's row says whether it is on the relay, what marks its network and whether the limit on cellular data holds, which
+// setting.set turns off; an offline one says neither mark nor relay.
+func TestAMachinesRowSaysItsLinkAndItsPersonTurnsTheCellularLimitOff(t *testing.T) {
+	t.Parallel()
+	d := startNet(t)
+	code, _ := pairCode(d.dev)
+	box := joinAs(t, d, code, "box", "server", "n-box")["result"].(map[string]any)
+	c := helloAs(t, d, box["token"].(string))
+	row := func() map[string]any {
+		for _, n := range c.ask(`{"jsonrpc":"2.0","id":5,"method":"node.status","params":{}}`)["result"].(map[string]any)["nodes"].([]any) {
+			if r := n.(map[string]any); r["id"] == "n-box" {
+				return r
+			}
+		}
+		t.Fatal("no row for n-box")
+		return nil
+	}
+	if r := row(); r["cellular_limit"] != true || r["metered"] != nil || r["relayed"] != false {
+		t.Fatalf("before a heartbeat: %v", r)
+	}
+	d.nodes.Hear("n-box", runner.Beat{Metered: true, LowData: true}, time.Now())
+	if r := row(); r["metered"] != "low_data" || r["cellular_limit"] != true {
+		t.Fatalf("in Low Data Mode: %v", r)
+	}
+	set := func(value, request string) {
+		got := c.ask(`{"jsonrpc":"2.0","id":7,"method":"setting.set","params":{"key":"cellular_limit","device":"n-box",` + value +
+			`,"request_id":"` + request + `"}}`)
+		if got["result"] == nil {
+			t.Fatalf("setting.set %s: %v", value, got)
+		}
+	}
+	d.nodes.Hear("n-box", runner.Beat{Metered: true}, time.Now())
+	set(`"value":false`, "limit-off")
+	if r := row(); r["metered"] != "cellular" || r["cellular_limit"] != false {
+		t.Fatalf("the limit off: %v", r)
+	}
+	if _, held := d.nodes.Held("n-box"); held {
+		t.Fatal("held with the limit off")
+	}
+	set(`"reset":true`, "limit-reset")
+	if r := row(); r["cellular_limit"] != true {
+		t.Fatalf("reset: %v", r)
+	}
+}
+
 // Switching a machine Off moves the nodes feed, and the devices topic rides with the others on one subscribe.
 func TestSwitchingAMachineMovesTheNodesFeedAndDevicesRidesWithTheOtherTopics(t *testing.T) {
 	t.Parallel()

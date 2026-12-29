@@ -57,7 +57,7 @@ func (r *Runner) serveWork(p map[string]any, agent, folder, rev string) (any, er
 const WorkMirrorEvery = 10 * time.Second
 
 // PullWork is one pass of the mirror of the commits of open tasks the main computer keeps (node.work.mirror): the claim refs of a bare
-// repository here are made equal to its list. Over the relay or phone data it pulls nothing: it waits for a direct link, as the board's
+// repository here are made equal to its list. Over the relay, or held on cellular data, it pulls nothing: it waits for a direct link, as the board's
 // copy does. A machine that is not shared keeps none of these, and drops what it held.
 func (r *Runner) PullWork() error {
 	r.workPulling.Lock()
@@ -67,7 +67,7 @@ func (r *Runner) PullWork() error {
 		return os.RemoveAll(repo)
 	}
 	l, relayed := r.linkedHow()
-	if l == nil || relayed || r.metered.Load() || r.leading {
+	if l == nil || relayed || r.held() || r.leading {
 		return nil
 	}
 	listed, err := l.Call("node.work.mirror", map[string]any{}, hlclient.Quick)

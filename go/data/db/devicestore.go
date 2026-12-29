@@ -266,9 +266,9 @@ func (s DeviceStore) SetNode(id, person string, n devices.NodeSet) (bool, error)
 			cpu = *n.CPULimit
 		}
 	}
-	r, err := s.DB.ExecContext(context.Background(), `UPDATE nodes SET working = COALESCE(?, working), cpu_limit_pct = CASE WHEN ? THEN ? ELSE cpu_limit_pct END,
+	r, err := s.DB.ExecContext(context.Background(), `UPDATE nodes SET working = COALESCE(?, working), cellular_limit = COALESCE(?, cellular_limit), cpu_limit_pct = CASE WHEN ? THEN ? ELSE cpu_limit_pct END,
 		share = CASE WHEN ? THEN ? ELSE share END, share_with = CASE WHEN ? THEN ? ELSE share_with END
-		WHERE device = ? AND device IN (SELECT id FROM devices WHERE person = ?)`, on, cpuSet, cpu, shareSet, share, withSet, with, id, person)
+		WHERE device = ? AND device IN (SELECT id FROM devices WHERE person = ?)`, on, n.CellularLimit, cpuSet, cpu, shareSet, share, withSet, with, id, person)
 	if err != nil {
 		return false, err
 	}

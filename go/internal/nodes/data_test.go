@@ -67,7 +67,7 @@ func TestEachStateOfAMachinesCopy(t *testing.T) {
 		{"behind", 40 * time.Second, "10.0.0.2", "behind", true, "", false},
 		{"never caught up", 0, "10.0.0.2", "behind", false, "", false},
 		{"relay", 40 * time.Second, rpc.RelayDoor, "paused", false, "relay", false},
-		{"phone data", 40 * time.Second, "10.0.0.2", "paused", false, "cellular", true},
+		{"cellular data", 40 * time.Second, "10.0.0.2", "paused", false, "cellular", true},
 		{"stopped", boardcopy.Keep + time.Minute, "10.0.0.2", "stopped", false, "", false},
 		{"stopped over the relay", boardcopy.Keep + time.Minute, rpc.RelayDoor, "stopped", false, "", false},
 	} {
@@ -92,22 +92,6 @@ func TestEachStateOfAMachinesCopy(t *testing.T) {
 	r.Copy.set("n1", nil)
 	if row := r.copyState("n1", now); row["state"] != "behind" {
 		t.Errorf("not linked: %v", row)
-	}
-}
-
-// On phone data a pull is refused, and the copy resumes with no one's word once the machine says it is not metered again.
-func TestCopyPullWaitsOnPhoneDataAndResumes(t *testing.T) {
-	r := ownersRegistry(t)
-	link := &rpc.Conn{Door: "10.0.0.2"}
-	r.links["n1"] = link
-	var refused *rpc.Error
-	r.beats["n1"] = heard{at: time.Now(), beat: runner.Beat{Metered: true}}
-	if _, err := r.copyPull(link, map[string]any{}); !errors.As(err, &refused) || refused.Data["gate"] != "cellular" {
-		t.Fatalf("on phone data a pull is answered %v", err)
-	}
-	r.beats["n1"] = heard{at: time.Now(), beat: runner.Beat{}}
-	if _, err := r.copyPull(link, map[string]any{}); errors.As(err, &refused) && refused.Data["gate"] == "cellular" {
-		t.Fatalf("off phone data a pull is still refused: %v", err)
 	}
 }
 

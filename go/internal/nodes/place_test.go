@@ -71,7 +71,10 @@ func TestLentQualifies(t *testing.T) {
 		{"another version", "not on the main computer's version", func(l *Lent) { l.Same = false }},
 		{"running one", "running another", func(l *Lent) { l.Running = true }},
 		{"on the relay", "on the relay", func(l *Lent) { l.Relayed = true }},
-		{"on phone data", "on phone data", func(l *Lent) { l.Beat.Metered = true }},
+		{"held on cellular data", "on cellular data", func(l *Lent) { l.Beat.Metered, l.Held = true, true }},
+		{"held in Low Data Mode", "in Low Data Mode", func(l *Lent) { l.Beat.Metered, l.Beat.LowData, l.Held = true, true, true }},
+		{"cellular data with the limit off", "", func(l *Lent) { l.Beat.Metered = true }},
+		{"the relay with the limit off", "on the relay", func(l *Lent) { l.Beat.Metered, l.Relayed = true, true }},
 		{"on battery", "on battery", func(l *Lent) { l.Beat.Battery = true }},
 		{"at the CPU ceiling", "busy", func(l *Lent) { cpu := float64(LentCPUMax); l.Beat.Load.CPU = &cpu }},
 		{"no CPU reading", "busy", func(l *Lent) { l.Beat.Load.CPU = nil }},
@@ -164,7 +167,7 @@ func run(t *testing.T, r *Registry, q sqltext.SQL) {
 	}
 }
 
-// A lent Mac on the relay or on phone data takes no new heavy run, and takes one again once its link is direct and not metered.
+// A lent Mac on the relay or held on cellular data takes no new heavy run, and takes one again once its link is direct and not held.
 func TestPlaceSkipsARelayedOrMeteredMacAndResumes(t *testing.T) {
 	const mainBusy = true
 	l := ready("mini", 10)
@@ -172,11 +175,11 @@ func TestPlaceSkipsARelayedOrMeteredMacAndResumes(t *testing.T) {
 	if got := Place(config.ShareAlways, mainBusy, []Lent{l}); got != "" {
 		t.Fatalf("on the relay: %q", got)
 	}
-	l.Relayed, l.Beat.Metered = false, true
+	l.Relayed, l.Held = false, true
 	if got := Place(config.ShareAlways, mainBusy, []Lent{l}); got != "" {
-		t.Fatalf("on phone data: %q", got)
+		t.Fatalf("held: %q", got)
 	}
-	l.Beat.Metered = false
+	l.Held = false
 	if got := Place(config.ShareAlways, mainBusy, []Lent{l}); got != "mini" {
 		t.Fatalf("direct and not metered again: %q", got)
 	}

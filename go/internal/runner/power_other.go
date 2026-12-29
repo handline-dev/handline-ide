@@ -22,5 +22,5 @@ func HasBattery() bool { return OnBattery() }
 // InputIdle is unknown: only a Mac's input is read.
 func InputIdle() (int64, bool) { return 0, false }
 
-// OnMeteredLink is false: only a Mac's network is read.
-var OnMeteredLink = OnBattery
+// OnMeteredLink is "": only a Mac's network is read.
+func OnMeteredLink() string { return "" }

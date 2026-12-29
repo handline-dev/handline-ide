@@ -28,7 +28,7 @@ main computer.
 | Bring the agent's memory and the shared skills down at launch, send memory changes up; record hooks and usage | that runner |
 | A command's lease (`hl use`) on a runner: the main computer grants it, the runner holds it for the command and gives it back when the command's process is gone (after a runner restart, the main computer's ceiling ends it) | that runner |
 | Keep a copy of the board, up to a minute behind | each shared runner |
-| Keep a copy of each open task's commits under a local ref of its claim in the project's repository, never pushed: an agent on this machine commits to it at once; one on a runner reports its commit in each heartbeat and the main computer pulls only what it lacks as a git bundle, over a direct link only (not the relay, not phone data), again when the link is replaced. The ref goes when the task closes | main computer |
+| Keep a copy of each open task's commits under a local ref of its claim in the project's repository, never pushed: an agent on this machine commits to it at once; one on a runner reports its commit in each heartbeat and the main computer pulls only what it lacks as a git bundle, over a direct link only (not the relay, nor held on cellular data, below), again when the link is replaced. The ref goes when the task closes | main computer |
 | Mirror those refs from the main computer into a bare repository, so a machine that becomes the main computer still holds them | each shared runner |
 
 ## 1. Machines of the cluster
@@ -150,8 +150,14 @@ app attaches to a runner's terminal through the main computer, which relays the 
   Over the relay it pulls nothing and its copy falls behind until the link is direct again.
   `node.status` shows per runner when its copy last held the main computer's last minute. An unshared runner, an owner's
   included, keeps none: its pulls are refused and it deletes what it kept. `data.status` lists the main computer and each
-  shared machine with its copy (live, behind, paused over the relay, or stopped past what the main computer keeps), and says
+  shared machine with its copy (live, behind, paused over the relay or held on cellular data, or stopped past what the main computer keeps), and says
   whether another machine could be shared and keep one. The copy is only ever restored, never read from.
+- **The limit on cellular data:** a runner's heartbeat says when its Mac's network is marked by the system as cellular data
+  (a phone's hotspot or tether) or in Low Data Mode (`metered`, `low_data`). While the machine's `cellular_limit` setting is on
+  (the default, set by its own person), the main computer then sends it no board copy, store copy or task commits and places no
+  heavy run there, decided in one place (`Registry.Held`; the runner learns the setting from its heartbeat's answer and does not
+  ask). Off, those use cellular data too. It lifts nothing the relay limits. The main computer's own link is not limited.
+  `node.status` says for each machine whether it is on the relay (`relayed`), which mark it has (`metered`) and the setting.
 - **Shared** (`docs/design/data-policy.md`): a machine is shared once its own person turned Share on and an owner approved it
   (an owner's own press is the approval; `device.share_asks` and `device.share_decide` are the others'). What was asked and
   answered is kept in the protected store and told to the shared runners in each heartbeat. Whose work a machine takes is read
@@ -286,7 +292,7 @@ workspace's machine (`workspaces.list` `machine`); `node.promote`; the main comp
 - **Placement:** `hl use heavy -- <command>` lets the main computer place the run by the cluster's `sharing` setting. Under
   `always` it goes to a qualifying lent Mac whenever one is free; under `busy` (the default) only while the main computer is busy
   (an ask waits for a lease, or its CPU is past 80%); under `never`, or with none qualifying, it runs here without a word. A Mac
-  qualifies when it is online, On, on the main computer's version, plugged in, under 80% CPU with 2 GB free and running no other
+  qualifies when it is online, On, on the main computer's version, plugged in, not on the relay or held on cellular data, under 80% CPU with 2 GB free and running no other
   such run, and its `share` (Share this Mac) is not `off`; a desktop goes before a laptop, then the least busy. `share` is `off`,
   `team` or `people` (then `share_with` names the person keys), set by the machine's own person; a Mac shares with nobody
   until its person turns Share on, the owner's included.

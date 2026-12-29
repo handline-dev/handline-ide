@@ -669,7 +669,8 @@ func (r *Registry) heartbeat(c *rpc.Conn, p map[string]any) (any, error) {
 	}
 	r.noteWorks(node, b.Sessions, placed)
 	meter := r.meterFolders(node, b, accounts)
-	reply := map[string]any{"stop": stop, "meter": meter, "wire": runner.Wire, "min_wire": runner.MinWire, "rescue_held": r.noteRescues(node, b.Rescued)}
+	reply := map[string]any{"stop": stop, "meter": meter, "wire": runner.Wire, "min_wire": runner.MinWire, "rescue_held": r.noteRescues(node, b.Rescued),
+		"cellular_limit": r.cellularLimit(node)}
 	r.sayReach(reply)
 	if key, known := r.LoginOwnerOf(node); known {
 		reply["login_owner"] = key

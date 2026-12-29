@@ -1,12 +1,12 @@
 // The fake daemon's read-mostly admin surface: the stats windows, the usage outlook, the home settings, the standing answers, and the repos
 // and worktrees (worktrees.ts).
+import { FakeNodeLimits } from '#src/nodelimits.ts';
 import { loadOf, masterDevice } from '#src/deviceload.ts';
 import { FakeNodeUpdate } from '#src/nodeupdate.ts';
 import { blockersOf, MASTER_VERSION, type Lent } from '#src/lentnode.ts';
 import { Overrides } from '#src/overrides.ts';
 import { OWNER } from '#src/names.ts';
 import {
-  SETTINGS,
   type ConnectionAddresses,
   type Device,
   type MachineNeed,
@@ -140,9 +140,11 @@ export class FakeAdmin {
   device = (id: string): Record<string, unknown> => this.shares.rowFor(this.devices, this.lent, id);
   /** A device by its name, for the event of a rename. */
   deviceNamed = (name: string): Record<string, unknown> => ({ ...this.devices.find((d) => d.name === name) });
-  /** Each machine's CPU limit in percent (the cpu_limit_pct setting), by device id, the master's own ('d-master') included. */
-  private cpuLimit = new Map<string, number>();
-  cpuLimitOf = (id: string): number | null => this.cpuLimit.get(id) ?? null;
+  /** Each machine's CPU and cellular limits, by device id, the master's own ('d-master') included. */
+  readonly limits = new FakeNodeLimits((node) => this.deviceOfNode(node));
+  /** The device lending node ('', local or m-fake the master's own), undefined for no machine. */
+  private deviceOfNode = (node: string): string | undefined =>
+    ['', 'local', 'm-fake'].includes(node) ? 'd-master' : [...this.lent].find(([, n]) => n.node === node)?.[0];
   /** A seeded lent machine's node: its id, its switch and what its row says beyond the defaults, by device id. */
   readonly lent = new Map<string, { node: string; on: boolean; row: Lent }>();
   /** Each machine's share, by node id. */
@@ -176,7 +178,10 @@ export class FakeAdmin {
           self: false,
           on: n.on,
           device: d.id,
-          cpu_limit_pct: this.cpuLimitOf(d.id),
+          cpu_limit_pct: this.limits.cpuOf(d.id),
+          cellular_limit: this.limits.cellularOf(d.id),
+          relayed: false,
+          metered: null,
           cpu_hour_pct: n.on ? (({ Studio: 91 } as Record<string, number>)[d.name] ?? 12) : null,
           battery: null,
           app: null,
@@ -315,10 +320,10 @@ export class FakeAdmin {
     }
   }
 
-  /** setting.set of a machine's on or cpu_limit_pct, by its node id ('' or m-fake the master's own); null (a reset) is On or no limit.
+  /** setting.set of a machine's on, cpu_limit_pct or cellular_limit, by its node id ('' or m-fake the master's own); null (a reset) is On, no CPU limit or the cellular limit on.
    * Answers the device it is lent by. */
   setNode({ node, key, value }: { node: string; key: string; value: unknown }, accepted: Accepted): { id: string; reply: unknown } {
-    const id = node === '' || node === 'm-fake' ? 'd-master' : [...this.lent].find(([, n]) => n.node === node)?.[0];
+    const id = this.deviceOfNode(node);
     if (!id) throw new Failure('not_found', `no such device: ${node}`, { what: 'device' });
     const lent = this.lent.get(id);
     if (key === 'on') {
@@ -327,11 +332,7 @@ export class FakeAdmin {
       else this.masterOn = on;
       return { id, reply: accepted(on ? 'Switched On.' : 'Switched Off.') };
     }
-    const cpus: readonly number[] = SETTINGS.cpu_limit_pct.choices;
-    if (value !== null && !cpus.includes(value as number))
-      throw badRequest(`cpu_limit_pct is one of ${cpus.join(', ')}; reset it for no limit`, 'value');
-    if (value === null) this.cpuLimit.delete(id);
-    else this.cpuLimit.set(id, value as number);
+    this.limits.set(id, key, value);
     return { id, reply: accepted('Set.') };
   }
 

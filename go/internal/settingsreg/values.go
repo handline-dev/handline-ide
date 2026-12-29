@@ -449,13 +449,14 @@ func (a *at) workspaceValue(it *Item) error {
 	return nil
 }
 
-// nodeValue is the machine's switch, CPU limit, share or the people it shares with, from its node row; a machine with no row is On with no
+// nodeValue is the machine's switch, CPU limit, limit on cellular data, share or the people it shares with, from its node row; a machine with no row is On with no
 // limit, and shares as the owner's.
 func (a *at) nodeValue(it *Item) error {
 	var on bool
+	cellular := true
 	var pct, person sql.NullInt64
 	var share, with sql.NullString
-	err := a.s.DB.QueryRowContext(context.Background(), "SELECT working, cpu_limit_pct, share, share_with, person FROM nodes WHERE id = ?", it.Target).Scan(&on, &pct, &share, &with, &person)
+	err := a.s.DB.QueryRowContext(context.Background(), "SELECT working, cpu_limit_pct, cellular_limit, share, share_with, person FROM nodes WHERE id = ?", it.Target).Scan(&on, &pct, &cellular, &share, &with, &person)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return err
 	}
@@ -466,6 +467,8 @@ func (a *at) nodeValue(it *Item) error {
 	switch it.Key {
 	case "on":
 		it.Value = on
+	case "cellular_limit":
+		it.Value = cellular
 	case "cpu_limit_pct":
 		if pct.Valid && pct.Int64 > 0 {
 			it.Value = pct.Int64

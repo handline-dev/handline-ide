@@ -88,6 +88,7 @@ func (r *Runner) SendBeat() error {
 	r.keepApprovals(got["share_approvals"])
 	r.keepAppUpdate(got["app_update"])
 	r.keepCluster(got["cluster"])
+	r.unlimited.Store(got["cellular_limit"] == false)
 	r.keepRescuesHeld(got["rescue_held"])
 	if key, _ := got["login_owner"].(string); key != "" {
 		if err := accountsrv.KeepLoginOwner(r.cfg.Home, key); err != nil {
@@ -227,7 +228,8 @@ func (r *Runner) Beat() map[string]any {
 	}
 	b.App = appOf(r.cfg.Home)
 	b.Laptop = r.cfg.Laptop()
-	b.Metered = r.cfg.Metered()
+	mark := r.cfg.Metered()
+	b.Metered, b.LowData = mark != "", mark == MarkLowData
 	r.metered.Store(b.Metered)
 	if idle, ok := r.cfg.InputIdle(); ok {
 		b.IdleS = &idle

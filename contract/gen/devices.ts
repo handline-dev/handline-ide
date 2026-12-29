@@ -133,6 +133,12 @@ export type Node = {
   device?: string | null;
   /** The machine's CPU limit, in percent of the whole machine (the cpu_limit_pct setting): at it no new session starts there; on the master's own row new sessions start to go to other machines with room. null for no limit. */
   cpu_limit_pct?: (25 | 50 | 75 | 90) | null;
+  /** Its link to the main computer is the relay now: the board's copy, the commits of tasks, heavy runs and live screens do not cross it, whatever its settings. false for the master's own row and while offline. */
+  relayed?: boolean;
+  /** The mark on its network now, by the system's own word: cellular (a phone's hotspot or tether) or low_data (Low Data Mode, on a network not marked cellular); null for neither, while offline, and for the master's own row, which nothing limits. */
+  metered?: ("cellular" | "low_data") | null;
+  /** Whether the limit holds while metered is set (the cellular_limit setting, on by default): the board's copy, the commits of tasks and heavy runs wait. */
+  cellular_limit?: boolean;
   /** How busy the machine was over the last hour: the mean of each minute's CPU use of every process, in percent of the whole machine. A minute it was offline counts for nothing. null when nothing was read in the hour. */
   cpu_hour_pct?: number | null;
   /** Its memory in use now, in percent. null while offline or not measured. */
@@ -208,7 +214,7 @@ export type DataCopy = {
   node: NodeRef;
   /** It is the master: the copy everything else follows. */
   main: boolean;
-  /** live: the master itself, or level with it; behind: following, `behind_s` seconds late; paused: the daemon holds the copy on its own while the link is the relay or a phone's data (`why`); stopped: it has not followed since `since`. */
+  /** live: the master itself, or level with it; behind: following, `behind_s` seconds late; paused: the daemon holds the copy on its own while the link is the relay, or while the limit on cellular data holds the machine (`why` cellular, in Low Data Mode too: Node.metered says which); stopped: it has not followed since `since`. */
   state: "live" | "behind" | "paused" | "stopped";
   /** Seconds late, with state behind. */
   behind_s?: number;
@@ -552,8 +558,10 @@ export interface DevicesMethods {
   has?: { [key: string]: unknown };
   /** The machine runs on its battery now. */
   battery?: boolean;
-  /** The network is a phone's or counted: the machine takes no new work and no copy. */
+  /** The network is cellular data or in Low Data Mode: unless its person turned the limit off (the cellular_limit setting), the machine takes no heavy runs and is sent no copy. */
   metered?: boolean;
+  /** With metered: the only mark is Low Data Mode, not cellular data. */
+  low_data?: boolean;
   /** The machine has a battery at all: a heavy run goes to it only when no lent desktop qualifies. */
   laptop?: boolean;
   /** Seconds since a person last used its keyboard or pointer; absent when not read. A Mac lent When idle takes heavy runs only past 5 minutes of it. */
@@ -589,6 +597,8 @@ export interface DevicesMethods {
     folders?: string[];
     /** Of the agents its heartbeat named with jobs, those that are no longer agents on the board (removed): the runner forgets their jobs, which then stop proving to be them. */
     forget_jobs?: string[];
+    /** Whether the limit on cellular data holds on this machine (the cellular_limit setting): false, the runner pulls on cellular data and in Low Data Mode too, never over the relay. */
+    cellular_limit?: boolean;
     /** The cluster's name (SettingsValues.cluster_name), absent before it has one: the runner keeps it with its master, and the mark it leaves once the master no longer knows its device names it. */
     cluster?: string;
     /** To a machine whose Mac app reads updates, while the master runs a release: version, the master's release, which the app runs when it runs an older one (an app ahead of the master stays, and the master goes up to it; never one newer than the master's); install, when the app runs an older one: now (its row's Update, device.update), or idle (by itself once no agent turn runs there and its app allows it: may_install). The runner holds idle back as none while an agent turn runs there. The app starts again on it; sessions there go on. */

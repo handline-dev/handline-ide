@@ -170,8 +170,8 @@ func (r *Registry) copyPull(c *rpc.Conn, p map[string]any) (any, error) {
 	if c.Door == rpc.RelayDoor { // every byte over the relay is counted: the copy waits for a direct link
 		return nil, rpc.Refused("the board's copy is not sent over the relay", "relay", "")
 	}
-	if b, _, _ := r.Heard(node); b.Metered { // phone data is counted too: the copy waits for a link that is not
-		return nil, rpc.Refused("the board's copy is not sent over phone data", "cellular", "")
+	if b, held := r.Held(node); held { // cellular data is counted too: the copy waits, unless its person turned the limit off
+		return nil, rpc.Refused("the board's copy is not sent "+b.Where(), "cellular", "")
 	}
 	var at boardcopy.At
 	b, err := json.Marshal(p)

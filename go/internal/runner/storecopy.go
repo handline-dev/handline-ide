@@ -17,7 +17,7 @@ import (
 // from another person's agents, and is dropped when the master no longer lists it. Under pulling.
 func (r *Runner) pullStores() error {
 	l, relayed := r.linkedHow()
-	if l == nil || relayed || r.metered.Load() || r.leading {
+	if l == nil || relayed || r.held() || r.leading {
 		return nil
 	}
 	got, err := l.Call("node.copy.stores", map[string]any{}, hlclient.Quick)

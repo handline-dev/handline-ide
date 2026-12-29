@@ -43,6 +43,7 @@ type Lent struct {
 	Same       bool // it runs the main computer's version, on its wire
 	Relayed    bool // its link to the main computer is the relay, whose bytes are counted
 	Beat       runner.Beat
+	Held       bool   // the limit on cellular data holds it (Registry.Held)
 	Share      Share  // what it shares in force (Registry.ShareOf)
 	For        string // the person whose heavy run is placed: the main computer's owner
 	Running    bool   // a heavy run of the main computer's runs there now
@@ -64,8 +65,8 @@ func (l Lent) Why() string {
 		return "not on the main computer's version"
 	case l.Relayed:
 		return "on the relay"
-	case b.Metered:
-		return "on phone data"
+	case l.Held:
+		return b.Where()
 	case l.Running:
 		return "running another"
 	case b.Battery:
@@ -127,11 +128,11 @@ func (r *Registry) lent() ([]Lent, error) {
 		if err != nil && !errors.Is(err, sql.ErrNoRows) {
 			return nil, err
 		}
-		b, _, _ := r.Heard(node)
+		b, held := r.Held(node)
 		r.mu.Lock()
 		running := r.lentNow[node] > 0
 		r.mu.Unlock()
-		out = append(out, Lent{Node: node, Name: r.NodeName(node), Up: r.State(node).Up, On: on, Share: share, For: person, Beat: b, Running: running, Relayed: r.relayed(node),
+		out = append(out, Lent{Node: node, Name: r.NodeName(node), Up: r.State(node).Up, On: on, Share: share, For: person, Beat: b, Held: held, Running: running, Relayed: r.Relayed(node),
 			Same: b.Version != "" && (r.Version == "" || b.Version == r.Version) && runner.Compatible(b.Wire, b.MinWire)})
 	}
 	return out, nil

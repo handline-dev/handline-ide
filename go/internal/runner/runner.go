@@ -105,8 +105,8 @@ type Config struct {
 	Accounts func() []string
 	// Battery is whether the machine runs on its battery now, which each heartbeat says; nil reads the Mac's power source.
 	Battery func() bool
-	// Metered is whether the machine's network is a phone's or counted (OnMeteredLink), which each heartbeat says; nil reads the Mac's.
-	Metered func() bool
+	// Metered is the mark on the machine's network (OnMeteredLink), which each heartbeat says; nil reads the Mac's.
+	Metered func() string
 	// Laptop is whether the machine has a battery at all; nil reads the Mac's once. InputIdle is the seconds since a person last used its
 	// keyboard or pointer, false when not read; nil reads the Mac's. Each heartbeat says both, for the master's placing of heavy runs.
 	Laptop    func() bool
@@ -215,7 +215,8 @@ type Runner struct {
 	unshared     atomic.Bool                  // the last heartbeat answer says this machine keeps none of the team's data
 	leading      bool                         // node.promote makes this machine the master: no pull writes into the copy (under pulling)
 	promoting    atomic.Bool
-	metered      atomic.Bool // the network was a phone's or counted at the last heartbeat: Pull waits
+	metered      atomic.Bool // the network was marked (Beat.Metered) at the last heartbeat: held
+	unlimited    atomic.Bool // the main computer last answered that the limit on cellular data is off here
 	promoted     chan struct{}
 	promoteOnce  sync.Once
 	// fetching is set while the master's build is fetched (takeBuild); refusedBuild is why each version's build was refused (under
@@ -323,6 +324,7 @@ func Start(cfg Config) (*Runner, error) {
 		pushers: map[string]*pusher{}, pushFail: map[string]pushFailure{}, sessionless: map[string]time.Time{}, rescuing: map[string]bool{}, rescueFails: map[string]int{}, stop: make(chan struct{}), changed: map[string]bool{}, turnSent: make(chan struct{}, 1),
 		beatNow: make(chan struct{}, 1), promoted: make(chan struct{}), seenAt: time.Now(),
 		refusedBuild: map[string]string{}, again: make(chan struct{}), left: make(chan struct{}), meters: meters{home: cfg.AccountsHome, meter: cfg.Meter}}
+	r.metered.Store(cfg.Metered() != "") // before the first pull, which may run ahead of the first heartbeat
 	r.drops = drops.New(protected.RootFor(cfg.Home))
 	r.sweepDrops() // the windows of what is left from before this start are gone or ended
 	r.procs = &procload.Tracker{Home: cfg.Home, Interval: cfg.Waits.Sample, Panes: r.panes, Log: func(s string) { cfg.Log("runner: %s", s) }}
@@ -1596,6 +1598,9 @@ func (r *Runner) linked() *rpc.Link {
 	return r.link
 }
 
+// held is whether the limit on cellular data holds this machine's pulls now.
+func (r *Runner) held() bool { return r.metered.Load() && !r.unlimited.Load() }
+
 // linkedHow is the link to the master now and whether it is over the relay.
 func (r *Runner) linkedHow() (*rpc.Link, bool) {
 	r.mu.Lock()
@@ -1883,7 +1888,7 @@ func (r *Runner) pullCopy(m *boardcopy.Mirror, person string) error {
 	dir := m.Dir
 	for {
 		l, relayed := r.linkedHow()
-		if l == nil || relayed || r.metered.Load() || r.leading {
+		if l == nil || relayed || r.held() || r.leading {
 			return nil
 		}
 		at, err := m.At()
@@ -1903,7 +1908,7 @@ func (r *Runner) pullCopy(m *boardcopy.Mirror, person string) error {
 			m.Forget()
 			return os.RemoveAll(dir)
 		}
-		if errors.As(err, &refused) && (refused.Data["gate"] == "relay" || refused.Data["gate"] == "cellular") { // the link went over the relay, or onto phone data, meanwhile
+		if errors.As(err, &refused) && (refused.Data["gate"] == "relay" || refused.Data["gate"] == "cellular") { // the link went over the relay, or onto cellular data, meanwhile
 			return nil
 		}
 		if err != nil {

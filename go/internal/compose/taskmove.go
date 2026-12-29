@@ -186,9 +186,8 @@ func (p *taskMovePorts) remoteSource(plan taskmove.Plan) (workrefs.Row, error) {
 	if p.reg.LinkOf(plan.Move.From) == nil || !p.reg.Direct(plan.Move.From) {
 		return workrefs.Row{}, fmt.Errorf("the source needs a direct link to copy its commits")
 	}
-	beat, _, _ := p.reg.Heard(plan.Move.From)
-	if beat.Metered {
-		return workrefs.Row{}, fmt.Errorf("the source is on phone data")
+	if beat, held := p.reg.Held(plan.Move.From); held {
+		return workrefs.Row{}, fmt.Errorf("the source is %s", beat.Where())
 	}
 	row, err := workrefs.CurrentRow(p.p.db, plan.Move.Task)
 	if err != nil {

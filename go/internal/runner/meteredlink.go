@@ -18,13 +18,20 @@ func primaryInterface(nwi string) string {
 	return ""
 }
 
-// flaggedMetered is whether `ifconfig -v` of one interface marks it expensive or constrained in its eflags line: the system's own
-// word for a phone's hotspot or tether, and for Low Data Mode.
-func flaggedMetered(ifconfig string) bool {
+// flaggedMetered is what `ifconfig -v` of one interface marks in its eflags line, the system's own word: MarkCellular for expensive
+// (a phone's hotspot or tether), else MarkLowData for constrained (Low Data Mode), else "".
+func flaggedMetered(ifconfig string) string {
 	for _, line := range strings.Split(ifconfig, "\n") {
-		if strings.HasPrefix(strings.TrimSpace(line), "eflags=") {
-			return strings.Contains(line, "EXPENSIVE") || strings.Contains(line, "CONSTRAINED")
+		if !strings.HasPrefix(strings.TrimSpace(line), "eflags=") {
+			continue
 		}
+		switch {
+		case strings.Contains(line, "EXPENSIVE"):
+			return MarkCellular
+		case strings.Contains(line, "CONSTRAINED"):
+			return MarkLowData
+		}
+		return ""
 	}
-	return false
+	return ""
 }

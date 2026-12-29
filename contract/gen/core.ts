@@ -1388,7 +1388,7 @@ export interface CoreMethods {
   agent?: Who;
   /** A workspace's own values, by its name: its kept rules, its icon, tint and session_mode. */
   workspace?: string;
-  /** A machine's own values, by its name, its device id or its node id; empty is the daemon's own. on, cpu_limit_pct, share and share_with are on its node row. */
+  /** A machine's own values, by its name, its device id or its node id; empty is the daemon's own. on, cpu_limit_pct, cellular_limit, share and share_with are on its node row. */
   device?: string;
   /** An account's own values, by its name: its alias, usage recovery, pause, month cycle and its last day, and plan fee. */
   account?: string;

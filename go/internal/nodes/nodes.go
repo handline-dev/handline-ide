@@ -439,8 +439,8 @@ func (r *Registry) Direct(node string) bool {
 	return l != nil && l.Door != rpc.RelayDoor
 }
 
-// relayed says whether node's link reaches this master over the relay.
-func (r *Registry) relayed(node string) bool {
+// Relayed says whether node's link reaches this master over the relay; false with no link.
+func (r *Registry) Relayed(node string) bool {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	l := r.links[node]

@@ -1,5 +1,6 @@
 // The fake daemon's settings registry over a fixed set of rows, as the live one answers: settings.list at the cluster, an agent, a
 // workspace or a device, setting.set at each (Accepted), and spend.week; enough for the settings screens and Cmd-K.
+import type { FakeNodeLimits } from '#src/nodelimits.ts';
 import { ENV_SETTING, SETTINGS, type Methods, type RegistryKey, type SettingDef } from '@handline/contract';
 import { badRequest, invalidParams, refused, unknownSetting } from '#src/errors.ts';
 import { LOOK_RULE, lookIn, lookOf } from '#src/looks.ts';
@@ -67,6 +68,7 @@ const seed = (): Item[] => [
   // the team's; the daemon takes it from the main computer's app, which the fake does not run
   row('update_channel', 'stable'),
   row('cpu_limit_pct'),
+  row('cellular_limit'),
   // the cluster's settings the owner's own screens draw (Notifications, AI accounts, keep awake, General)
   row('push_sound'),
   row('usage_policy'),
@@ -80,7 +82,7 @@ const seed = (): Item[] => [
 ];
 
 type Scope = Item['scopes'][number];
-type Host = { sessions: Map<string, Session>; rules: FakeRules; admin?: { shares: FakeShare } };
+type Host = { sessions: Map<string, Session>; rules: FakeRules; admin?: { shares: FakeShare; limits: FakeNodeLimits } };
 /** The cluster's rows, and each agent's and workspace's own values by `<scope>:<target>:<key>`. */
 type Kept = Host & { rows: Item[]; own: Map<string, unknown> };
 const kept = new WeakMap<object, Kept>();
@@ -127,7 +129,10 @@ function inForce(k: Kept, agent: string, { key, value }: { key: string; value: u
 /** A cluster row as it reads at scope and target: its own value there, else the cluster's, which is then its default; at the
  * cluster, the agents (a rule: the workspaces) whose own value differs from it. */
 function at(k: Kept, r: Item, { scope, target }: { scope: Scope; target: string }): Item {
-  if (scope === 'device') return (r.key === 'share' || r.key === 'share_with') && k.admin ? k.admin.shares.row(r, target) : r;
+  if (scope === 'device') {
+    if (r.key === 'cellular_limit') return k.admin?.limits.cellularRow(r, target) ?? r;
+    return (r.key === 'share' || r.key === 'share_with') && k.admin ? k.admin.shares.row(r, target) : r;
+  }
   if (scope === 'cluster') {
     const below = r.scopes.includes('agent') ? 'agent' : r.scopes.find((x) => x === 'workspace');
     if (!below) return r;

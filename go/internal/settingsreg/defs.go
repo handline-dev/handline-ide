@@ -203,6 +203,7 @@ var Defs = []Def{
 	// Devices: a machine's node row
 	Def{Key: "on", Label: "On", Group: "Devices", Scopes: mac, Kind: Bool, Default: true, store: storeNode},
 	Def{Key: "cpu_limit_pct", Label: "CPU limit", Group: "Devices", Scopes: mac, Kind: Int, Allowed: placement.CPULimits, store: storeNode},
+	Def{Key: "cellular_limit", Label: "Limit on cellular data", Group: "Devices", Scopes: mac, Kind: Bool, Default: true, store: storeNode},
 	// Sharing: a machine shared, and heavy runs of the main machine's on shared machines
 	cfg(config.Sharing.Key, "Sharing", "Sharing", only),
 	Def{Key: ShareKey, Label: "Share", Group: "Sharing", Scopes: mac, Kind: Choice, Choices: ShareChoices, store: storeNode},

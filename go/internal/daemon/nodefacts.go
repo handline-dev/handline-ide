@@ -33,6 +33,7 @@ func (d *Daemon) nodeFacts(node string) reads.NodeFacts {
 		f.App = &reads.NodeApp{Version: b.App.Version, Ready: b.App.Ready}
 	}
 	if f.Online {
+		f.Relayed, f.Metered = d.nodes.Relayed(node), b.Mark()
 		f.Mem, f.Cores, f.RAMTotal, f.Agents = memPct(b), b.Load.Cores, b.Load.RAMTotal, d.agentsOn(node)
 		if b.Load.CPU != nil {
 			f.CPU = percent(*b.Load.CPU, 100)

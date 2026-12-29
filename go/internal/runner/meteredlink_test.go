@@ -22,21 +22,30 @@ func TestPrimaryInterfaceSkipsTunnels(t *testing.T) {
 	}
 }
 
-// An interface is metered when its eflags carry the system's expensive or constrained mark, and not otherwise.
+// The expensive mark reads as cellular data and the constrained one alone as Low Data Mode, as the heartbeat then says.
 func TestFlaggedMetered(t *testing.T) {
 	for _, c := range []struct {
 		eflags string
-		want   bool
+		want   string
 	}{
-		{"eflags=442008d0<ADV_REPORT,ACCEPT_RTADV,TXSTART,ARPLL,NOACKPRI,CHANNEL_DRV,FASTLN_ON>", false},
-		{"eflags=442008d0<ADV_REPORT,EXPENSIVE,TXSTART,FASTLN_ON>", true},
-		{"eflags=442008d0<CONSTRAINED,TXSTART>", true},
+		{"eflags=442008d0<ADV_REPORT,ACCEPT_RTADV,TXSTART,ARPLL,NOACKPRI,CHANNEL_DRV,FASTLN_ON>", ""},
+		{"eflags=442008d0<ADV_REPORT,EXPENSIVE,TXSTART,FASTLN_ON>", MarkCellular},
+		{"eflags=442008d0<CONSTRAINED,EXPENSIVE>", MarkCellular},
+		{"eflags=442008d0<CONSTRAINED,TXSTART>", MarkLowData},
 	} {
 		if got := flaggedMetered("en1: flags=8863<UP>\n\t" + c.eflags + "\n\txflags=c000001<WOL>\n"); got != c.want {
 			t.Errorf("%s: %v", c.eflags, got)
 		}
 	}
-	if flaggedMetered("no flags line here") {
-		t.Error("nothing read is not metered")
+	if got := flaggedMetered("no flags line here"); got != "" {
+		t.Errorf("nothing read: %q", got)
+	}
+	for _, c := range []struct {
+		beat Beat
+		want string
+	}{{Beat{}, ""}, {Beat{Metered: true}, MarkCellular}, {Beat{Metered: true, LowData: true}, MarkLowData}} {
+		if got := c.beat.Mark(); got != c.want {
+			t.Errorf("%+v: %q", c.beat, got)
+		}
 	}
 }

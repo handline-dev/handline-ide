@@ -186,13 +186,14 @@ const markItems = (c: Ctx, ids: number[], patch: Partial<InboxItem>) =>
     fn: listOf('items', (l) => l.map((i) => (ids.includes(i.id) ? { ...i, ...patch } : i))),
   });
 
-/** Whether a setting.set is of a machine's switch or CPU limit, which node.status shows. */
-const onNode = (key: unknown, device: unknown): device is string => typeof device === 'string' && (key === 'on' || key === 'cpu_limit_pct');
+/** Whether a setting.set is of a machine's switch, CPU limit or cellular limit, which node.status shows. */
+const onNode = (key: unknown, device: unknown): device is string =>
+  typeof device === 'string' && (key === 'on' || key === 'cpu_limit_pct' || key === 'cellular_limit');
 
 const isNode = (n: Node, device: string) => (device ? n.id === device || n.device === device : n.self);
 
-/** A machine's switch or CPU limit (null for none) on its row; '' is the master's own. */
-const changeNode = (c: Ctx, device: string, change: Partial<Pick<Node, 'on' | 'cpu_limit_pct'>>) =>
+/** A machine's switch, CPU limit (null for none) or cellular limit on its row; '' is the master's own. */
+const changeNode = (c: Ctx, device: string, change: Partial<Pick<Node, 'on' | 'cpu_limit_pct' | 'cellular_limit'>>) =>
   edit<List<'nodes', Node>>({
     qc: c.qc,
     key: qk.resource(c.d, 'node.status'),

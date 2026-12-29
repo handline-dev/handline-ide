@@ -12,7 +12,7 @@ import (
 
 // workMirror is node.work.mirror: a shared machine's runner reads the commits this main computer keeps for open tasks, to hold them too
 // (workbundle.Mirror). Without a ref it lists them; with one it answers a piece of that ref's bundle. The same machines as the board's copy
-// may ask, and over the same links: not the relay, not phone data.
+// may ask, and over the same links: not the relay, not held on cellular data.
 func (r *Registry) workMirror(c *rpc.Conn, p map[string]any) (any, error) {
 	node := r.NodeOf(c.Root())
 	if node == "" {
@@ -31,8 +31,8 @@ func (r *Registry) workMirror(c *rpc.Conn, p map[string]any) (any, error) {
 	if c.Door == rpc.RelayDoor {
 		return nil, rpc.Refused("the commits of tasks are not sent over the relay", "relay", "")
 	}
-	if b, _, _ := r.Heard(node); b.Metered {
-		return nil, rpc.Refused("the commits of tasks are not sent over phone data", "cellular", "")
+	if b, held := r.Held(node); held {
+		return nil, rpc.Refused("the commits of tasks are not sent "+b.Where(), "cellular", "")
 	}
 	held, err := workrefs.Held(r.DB)
 	if err != nil {

@@ -35,7 +35,7 @@ A method marked write takes a required `request_id`. Framing, roles, errors and 
 | `node.turn` | member |  | `agent`, `view` | `object` | `refused`, `bad_request` | node, not_on_node | not cached |
 | `node.macos_ask` | member |  | `row` | `object` | `refused`, `bad_request` | node, not_on_node | not cached |
 | `node.transcript` | member |  | `agent`, `session`, `at`, `rows` | `object` | `refused`, `bad_request` | node, not_on_node | not cached |
-| `node.heartbeat` | member |  | `version`, `wire?`, `min_wire?`, `platform?`, `boot?`, `load?`, `sessions?`, `accounts?`, `has?`, `battery?`, `metered?`, `laptop?`, `idle_s?`, `door?`, `set_aside?`, `build_refused?`, `origins?`, `app?`, `jobs?` | `{stop, doors, relay_keys, copy_holders, login_owner, promotion_logins, build, folders, forget_jobs, cluster, app_update}` | `refused`, `bad_request` | node | not cached |
+| `node.heartbeat` | member |  | `version`, `wire?`, `min_wire?`, `platform?`, `boot?`, `load?`, `sessions?`, `accounts?`, `has?`, `battery?`, `metered?`, `low_data?`, `laptop?`, `idle_s?`, `door?`, `set_aside?`, `build_refused?`, `origins?`, `app?`, `jobs?` | `{stop, doors, relay_keys, copy_holders, login_owner, promotion_logins, build, folders, forget_jobs, cellular_limit, cluster, app_update}` | `refused`, `bad_request` | node | not cached |
 | `node.tokens` | member |  | `account`, `calls` | `object` | `refused`, `bad_request` | node | not cached |
 | `node.copy.pull` | member |  | `store?`, `snapshot?`, `upto?`, `parts?` | `{send, more}` | `refused` | node, owner, copy | not cached |
 | `node.copy.stores` | member |  | none | `{stores}` |  | node | not cached |
@@ -186,7 +186,7 @@ A runner asks whose store it may keep a copy of. Only on a runner's link (gate `
 
 ### `node.work.mirror`
 
-A shared machine reads the commits of open tasks the main computer keeps, to mirror them. Only on a runner's link (gate `node`), by a machine that keeps a copy of the board (gates `owner` and `off`, as node.copy.pull). The main computer keeps the commits of each open task's claim under a local ref of its repository and never pushes them; a shared machine mirrors them, so one that becomes the main computer still holds them. The bundles are not sent over the relay (gate `relay`) or phone data (gate `cellular`): they wait for a direct link.
+A shared machine reads the commits of open tasks the main computer keeps, to mirror them. Only on a runner's link (gate `node`), by a machine that keeps a copy of the board (gates `owner` and `off`, as node.copy.pull). The main computer keeps the commits of each open task's claim under a local ref of its repository and never pushes them; a shared machine mirrors them, so one that becomes the main computer still holds them. The bundles are not sent over the relay (gate `relay`), nor on cellular data or in Low Data Mode unless the machine's cellular_limit is off (gate `cellular`): they wait.
 
 ### `node.build.read`
 

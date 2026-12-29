@@ -34,6 +34,16 @@ const notInRule = () =>
     workspace: identOf('site').workspace,
   }) as const;
 
+/** The page on a shared MacBook Air that joined, its link and network as `lent` says, its limit on cellular data on or off. */
+const onLimitedMac =
+  (lent: Lent, { limit } = { limit: true }): Seed =>
+  (d) => {
+    d.admin.lend({ id: 'd-air', name: 'MacBook Air', kind: 'mac', on: true, lent });
+    d.admin.shares.set({ key: 'share', node: 'n-d-air' }, 'team', OWNER);
+    d.admin.setNode({ node: 'n-d-air', key: 'cellular_limit', value: limit }, () => null);
+    d.pairing.here = 'd-air';
+  };
+
 /** The ones `all` leaves out: each is a board of its own. */
 export const DEVICE_BY_NAME = [
   'alone',
@@ -46,12 +56,24 @@ export const DEVICE_BY_NAME = [
   'device-fails',
   'action-fails',
   'settled-elsewhere',
+  'limit-relay',
+  'limit-cellular',
+  'limit-cellular-off',
+  'limit-low-data',
+  'limit-relay-cellular',
 ];
 
 export const DEVICE_SEED_EXCLUSIONS = Object.keys(LOGIN_SEEDS);
 
 export const DEVICE_SEEDS: Record<string, Seed> = {
   ...LOGIN_SEEDS,
+  /** Each state a Mac says it is limited in (HANDLINE_FAKE_SEEDS=all,limit-relay): on the relay, on cellular data with the limit on
+   *  and off, in Low Data Mode, and on the relay over cellular data. */
+  'limit-relay': onLimitedMac({ relayed: true }),
+  'limit-cellular': onLimitedMac({ metered: 'cellular' }),
+  'limit-cellular-off': onLimitedMac({ metered: 'cellular' }, { limit: false }),
+  'limit-low-data': onLimitedMac({ metered: 'low_data' }),
+  'limit-relay-cellular': onLimitedMac({ relayed: true, metered: 'cellular' }),
   /** One Mac and nobody else: no paired device, stale ones included, so the device, team and sign-in screens stay out of the way. */
   alone: (d) => Array.from({ length: 14 }, (_, i) => `d${i + 1}`).forEach((id) => d.admin.revoke(id)),
   'device-asks': (d) => d.deviceAsks.seed(),

@@ -21,6 +21,8 @@ type NodeFacts struct {
 	Version string
 	Battery *bool
 	App     *NodeApp
+	Relayed bool   // its link to the master is the relay
+	Metered string // the mark on its network (runner.Beat.Mark), "" for none
 	// CPU is its busy share now, CPUHour over the last hour, Mem its memory in use, each in percent of the whole machine.
 	CPU, CPUHour, Mem *int
 	Cores             int         // 0 when not read
@@ -57,6 +59,7 @@ func (f NodeFacts) on(row map[string]any, mine bool) {
 	}
 	row["cpu_pct"], row["cores"], row["ram_total"], row["agents"] = orNull(f.CPU), orNone(f.Cores), orNone(f.RAMTotal), orNull(f.Agents)
 	row["update_to"], row["updating"] = orNone(f.UpdateTo), orNull(f.Updating)
+	row["relayed"], row["metered"] = f.Relayed, orNone(f.Metered)
 	row["version"], row["battery"], row["app"] = orNone(f.Version), orNull(f.Battery), orNull(f.App)
 	row["cpu_hour_pct"], row["mem_pct"] = orNull(f.CPUHour), orNull(f.Mem)
 }
@@ -96,7 +99,7 @@ func (e *Env) nodeStatus(c *rpc.Conn, _ map[string]any) (any, error) {
 		return nil, err
 	}
 	rs, err := e.DB.QueryContext(context.Background(), `SELECT n.id, n.person, d.name, n.joined_at, n.last_seen, n.master_number, n.working, n.device,
-		n.cpu_limit_pct, n.door, COALESCE(n.door_fp, '') FROM nodes n LEFT JOIN devices d ON d.id = n.device ORDER BY n.id != ?, n.joined_at, n.id`, self)
+		n.cpu_limit_pct, n.cellular_limit, n.door, COALESCE(n.door_fp, '') FROM nodes n LEFT JOIN devices d ON d.id = n.device ORDER BY n.id != ?, n.joined_at, n.id`, self)
 	if err != nil {
 		return nil, err
 	}
@@ -106,12 +109,12 @@ func (e *Env) nodeStatus(c *rpc.Conn, _ map[string]any) (any, error) {
 	for rs.Next() {
 		var id string
 		var name sql.NullString
-		var on bool
+		var on, cellular bool
 		var person, seen, cpuLimit sql.NullInt64
 		var device, door sql.NullString
 		var fp string
 		var joined, master int64
-		if err := rs.Scan(&id, &person, &name, &joined, &seen, &master, &on, &device, &cpuLimit, &door, &fp); err != nil {
+		if err := rs.Scan(&id, &person, &name, &joined, &seen, &master, &on, &device, &cpuLimit, &cellular, &door, &fp); err != nil {
 			return nil, err
 		}
 		if !name.Valid { // the master's own row before it has a device, as db.NodeName names it
@@ -129,7 +132,7 @@ func (e *Env) nodeStatus(c *rpc.Conn, _ map[string]any) (any, error) {
 		}
 		row := map[string]any{"id": id, "person": who, "name": name.String, "joined_at": ts(joined), "last_seen": last,
 			"master_number": master, "master": id == self, "self": id == self, "online": id == self, "on": on, "blockers": []any{},
-			"workspaces": held[id], "device": nil, "cpu_limit_pct": nil, "door": nil}
+			"workspaces": held[id], "device": nil, "cpu_limit_pct": nil, "cellular_limit": cellular, "door": nil}
 		var f NodeFacts
 		if e.Node != nil {
 			f = e.Node(id)
