@@ -3,6 +3,7 @@ import { Users } from 'lucide-react-native';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { useNameOf, useRead } from '@handline/app-data';
 import { useMe } from '@handline/app-react';
+import type { Device, Node } from '@handline/client';
 import { Group, Line } from '#src/settings/Group.tsx';
 import { SkeletonRows } from '#src/ui/Skeleton.tsx';
 import { SIDE, useTheme } from '#src/ui/theme.ts';
@@ -34,11 +35,14 @@ export function PeopleScreen() {
   );
 }
 
-/** Says that the device takes other people's work; nothing on one that does not. */
-function Shared({ node }: { node: string }) {
+/** Says that the device takes other people's work, once an owner approved it. `device` is its row, undefined until read and null for
+ *  another person's, which a member's list leaves out: only its Share setting is known then. */
+function Shared({ node, device }: { node: string; device: Device | null | undefined }) {
   const theme = useTheme();
-  const share = useRead('settings.list', { device: node }).data?.settings.find((x) => x.key === 'share');
-  if ((share?.value ?? share?.default ?? 'off') === 'off') return null;
+  const settings = useRead('settings.list', { device: node }, { enabled: device === null }).data?.settings;
+  const set = settings?.find((x) => x.key === 'share');
+  const shared = device === null ? (set?.value ?? set?.default ?? 'off') !== 'off' : device?.share_approval?.state === 'approved';
+  if (!shared) return null;
   return (
     <View style={s.shared}>
       <Users size={14} color={theme.muted} />
@@ -53,6 +57,16 @@ export function DevicesScreen() {
   const read = useRead('node.status', {});
   const nodes = read.data?.nodes ?? [];
   const nameOf = useNameOf();
+  const devices = useRead('devices.list', {}).data?.devices;
+  const deviceOf = (n: Node) => devices && (devices.find((d) => (n.self ? d.master : d.id === n.device)) ?? null);
+  const subOf = (n: Node) =>
+    [
+      n.person ? nameOf(n.person) : 'No owner',
+      deviceOf(n)?.share_approval?.state === 'waiting' && 'Waiting for approval',
+      n.agents && `${n.agents.working} working / ${n.agents.total}`,
+    ]
+      .filter(Boolean)
+      .join(' · ');
   return (
     <ScrollView contentContainerStyle={s.groups}>
       {read.isPending && <SkeletonRows count={3} />}
@@ -61,8 +75,8 @@ export function DevicesScreen() {
           <Line
             key={n.id}
             label={n.name}
-            mark={nodes.length > 1 && <Shared node={n.id} />}
-            sub={`${n.person ? nameOf(n.person) : 'No owner'}${n.agents ? ` · ${n.agents.working} working / ${n.agents.total}` : ''}`}
+            mark={nodes.length > 1 && <Shared node={n.id} device={deviceOf(n)} />}
+            sub={subOf(n)}
             last={i === nodes.length - 1}
           />
         ))}

@@ -19,6 +19,8 @@ export function screenOf(tap: NoticeTap): Opened | null {
       return tap.id ? ['Item', { row: `turn:${tap.kind}:${tap.id}` }] : null;
     case 'device_ask':
       return tap.id ? ['Item', { row: `device_ask:${tap.id}` }] : null;
+    case 'share_ask':
+      return tap.id ? ['Item', { row: `share_ask:${tap.id}` }] : null;
     default:
       return null;
   }

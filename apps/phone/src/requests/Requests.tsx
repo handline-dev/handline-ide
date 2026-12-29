@@ -22,6 +22,8 @@ import { ActionRow } from '#src/chat/SwipeRow.tsx';
 import { laterKeyOf, pressUntil, showLaterMenu, usePutOff } from '#src/requests/later.ts';
 import { AllAnswered } from '#src/requests/AllAnswered.tsx';
 import { MacDecidedRow, macKey, MacRow, useMacAsks } from '#src/requests/MacAsk.tsx';
+import { ShareDecidedRow, ShareRow, useSharesDecided, useSharesWaiting, type ShareAsk } from '#src/requests/ShareAsk.tsx';
+import { shareKey, type ShareEnd } from '#src/requests/shareAsks.ts';
 import { decidedKey, DecidedRow } from '#src/requests/Decided.tsx';
 import { EndedRowView, OpenRowView, useOpenRequests } from '#src/requests/OpenRequests.tsx';
 import { Cell, Marked, ScrollingList } from '#src/requests/LineCell.tsx';
@@ -43,6 +45,8 @@ type Listed =
   | { group: { kind: string; rows: RequestsViewRow[] } }
   | { mac: DeviceAsk }
   | { macDecided: DeviceAsk }
+  | { share: ShareAsk }
+  | { shareDecided: ShareEnd }
   | { row: RequestsViewRow }
   | { decided: RequestsDecision }
   | { off: RequestsViewRow; at: LaterAt }
@@ -61,6 +65,8 @@ const keyOf = (x: Listed) => {
   if ('group' in x) return `group:${x.group.kind}`;
   if ('mac' in x) return macKey(x.mac);
   if ('macDecided' in x) return macKey(x.macDecided);
+  if ('share' in x) return shareKey(x.share.device);
+  if ('shareDecided' in x) return `decided:${shareKey(x.shareDecided.device)}`;
   return 'row' in x ? turnKey(x.row) : decidedKey(x.decided);
 };
 
@@ -70,6 +76,8 @@ export function Requests() {
   const theme = useTheme();
   const dir = useDirectory();
   const macs = useMacAsks();
+  const shares = { waiting: useSharesWaiting(), decided: useSharesDecided() };
+  const devicesWait = macs.waiting.length + shares.waiting.length;
   const [workspace, setWorkspace] = useState<string | null>(null);
   const inWorkspace = (agent: string | undefined, key?: string) =>
     !workspace || (key ?? dir.agents.find((a) => a.key === agent)?.workspace) === workspace;
@@ -77,15 +85,16 @@ export function Requests() {
   const progress = useOpenRequests(onTurn).filter((o) => inWorkspace(o.task.to));
   const ended = r.ended.filter((e) => inWorkspace(e.by));
   const turn = r.turn.filter((p) => inWorkspace(undefined, p.workspace ?? undefined));
-  const allAnswered = !r.turn.length && !macs.waiting.length;
+  const allAnswered = !r.turn.length && !devicesWait;
   const body: Listed[] = [
     ...(allAnswered ? (['allAnswered'] as const) : []),
     ...macs.waiting.map((mac) => ({ mac })),
+    ...shares.waiting.map((share) => ({ share })),
     ...foldTurn(turn.map((p) => ({ p, cluster: '' }))).map((f) =>
       'one' in f ? { row: f.one.p } : { group: { kind: f.kind, rows: f.rows.map((x) => x.p) } },
     ),
   ];
-  const decidedCount = r.decided.length + macs.settled.length;
+  const decidedCount = r.decided.length + macs.settled.length + shares.decided.length;
   const listed: Listed[] = [
     ...(progress.length ? [MARK.progress] : []),
     ...progress.map((open) => ({ open })),
@@ -97,6 +106,7 @@ export function Requests() {
     ...r.later.map((l) => ({ off: l.p, at: l.at })),
     ...(decidedCount ? (['decidedHead'] as const) : []),
     ...macs.settled.map((macDecided) => ({ macDecided })),
+    ...shares.decided.map((shareDecided) => ({ shareDecided })),
     ...r.decided.map((decided) => ({ decided })),
     ...(r.decidedMore ? (['more'] as const) : []),
   ];
@@ -105,7 +115,7 @@ export function Requests() {
     { hasProgress: progress.length > 0, hasDone: ended.length > 0 },
   );
   const workspaces = useMemo(() => dir.workspaces.map((w) => ({ key: w.key, name: w.name })), [dir.workspaces]);
-  const counts = { progress: progress.length, turn: turn.length + macs.waiting.length, done: ended.length };
+  const counts = { progress: progress.length, turn: turn.length + devicesWait, done: ended.length };
   useEffect(() => {
     setRequestsBar({ workspaces, workspace, pickWorkspace: setWorkspace });
   }, [workspaces, workspace]);
@@ -173,6 +183,8 @@ function rowOf(item: Listed) {
   if ('group' in item) return <Row p={item.group.rows[0]} group={item.group} />;
   if ('mac' in item) return <MacRow a={item.mac} />;
   if ('macDecided' in item) return <MacDecidedRow a={item.macDecided} />;
+  if ('share' in item) return <ShareRow a={item.share} />;
+  if ('shareDecided' in item) return <ShareDecidedRow e={item.shareDecided} />;
   if ('open' in item || 'ended' in item) return null;
   if (!('row' in item)) return <DecidedRow d={item.decided} />;
   if (item.row.login_need) return <LoginRow p={item.row} need={item.row.login_need} />;

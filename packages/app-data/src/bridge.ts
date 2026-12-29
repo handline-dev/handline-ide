@@ -157,7 +157,11 @@ const rules: Record<string, Rule> = {
   'device.revoked': ({ qc, d }) => reread(qc, { queryKey: qk.resource(d, 'devices.list') }),
   'device.changed': ({ qc, d }) => reread(qc, { queryKey: qk.resource(d, 'devices.list') }),
   'device.pairing_changed': ({ qc, d }) => reread(qc, { queryKey: qk.resource(d, 'devices.list') }),
-  'device.ask_changed': ({ qc, d }) => reread(qc, { queryKey: qk.resource(d, 'device.asks') }),
+  // A Mac asking to join and one asking to be shared say so with the same event.
+  'device.ask_changed': ({ qc, d }) => {
+    reread(qc, { queryKey: qk.resource(d, 'device.asks') });
+    reread(qc, { queryKey: qk.resource(d, 'device.share_asks') });
+  },
   'people.changed': ({ qc, d }) => {
     reread(qc, { queryKey: qk.resource(d, 'people.list') });
     reread(qc, { queryKey: qk.resource(d, 'github.list') });

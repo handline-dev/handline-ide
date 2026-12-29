@@ -23,6 +23,7 @@ import { edit, upsert, type Ctx } from '#src/cache.ts';
 import { accountAfter } from '#src/account-after.ts';
 import { accountLoginCancel, accountRemove } from '#src/account-remove.ts';
 import { chatWrites } from '#src/chat-writes.ts';
+import { deviceWrites } from '#src/device-writes.ts';
 import { classify, isRefused, isSettled } from '#src/errors.ts';
 import { noteSettled, promptSettledKey, settledOf } from '#src/settled.ts';
 import { viewAfterLater } from '#src/later-view.ts';
@@ -314,6 +315,7 @@ export const patches: Record<string, Patch> = {
   ...chatWrites,
   ...runWrites,
   ...placeWrites,
+  ...deviceWrites,
   ...rowWrites,
   ...groupWrites,
   ...tasks,
@@ -410,8 +412,6 @@ export const patches: Record<string, Patch> = {
   'proposal.withdraw': { asks: isSettled },
   // A secret ask or a new Mac's ask that was answered elsewhere: its card says how, in place of its buttons.
   'proposal.secret_save': { asks: isSettled },
-  // A device ask answered on another device first: the screen says the result.
-  'device.ask_decide': { asks: isSettled },
   // A decide on a proposal that changed or settled meanwhile: the refusal carries the proposal as it is now, and the card shows that.
   'proposal.decide': {
     confirm: (d) => [qk.hrs(d), qk.resource(d, 'requests.view')],

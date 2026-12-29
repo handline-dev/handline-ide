@@ -24,6 +24,8 @@ import { useNow } from '@handline/app-react';
 import type { Prompt, Proposal, RequestsViewRow } from '@handline/client';
 import { EndedBar, GoneBar, PROPOSAL_ICON } from '#src/requests/EndedBar.tsx';
 import { MAC_ROW, MacItem } from '#src/requests/MacAsk.tsx';
+import { ShareItem } from '#src/requests/ShareAsk.tsx';
+import { SHARE_ROW } from '#src/requests/shareAsks.ts';
 import { SettledBar } from '#src/requests/SettledBar.tsx';
 import { firstWorktrees, ProposalAsk, ProposalBar } from '#src/requests/ProposalAsk.tsx';
 import { PromptAsk, PromptBar } from '#src/requests/PromptAsk.tsx';
@@ -38,6 +40,7 @@ const proposalKey = (p: Proposal) => `turn:proposal:${p.id}`;
 /** A notice can open another request over this one: each row is a screen of its own. */
 export const Item = ({ route }: StaticScreenProps<{ row: string }>) => {
   const { row } = route.params;
+  if (row.startsWith(SHARE_ROW)) return <ShareItem key={row} device={row.slice(SHARE_ROW.length)} />;
   return row.startsWith(MAC_ROW) ? <MacItem key={row} row={row} /> : <RequestItem key={row} row={row} />;
 };
 

@@ -6,7 +6,9 @@ import { StyleSheet, Text, View, type ColorValue } from 'react-native';
 import { useRequests } from '@handline/app-data';
 import { Agents } from '#src/chat/Agents.tsx';
 import { OrderMenu } from '#src/chat/OrderMenu.tsx';
+import { useMacAsks } from '#src/requests/MacAsk.tsx';
 import { Requests } from '#src/requests/Requests.tsx';
+import { useSharesWaiting } from '#src/requests/ShareAsk.tsx';
 import { RequestsControls } from '#src/requests/RequestsBar.tsx';
 import { Me } from '#src/shell/Me.tsx';
 import type { TabScreens, TownScreens } from '#src/shell/nav.ts';
@@ -78,7 +80,7 @@ function TownRoot() {
 
 export function Tabs() {
   const theme = useTheme();
-  const { count } = useRequests();
+  const count = useRequests().count + useMacAsks().waiting.length + useSharesWaiting().length;
   const [bar, setBar] = useState(0);
   useBottomBar(bar);
   return (
