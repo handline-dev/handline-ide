@@ -25,7 +25,7 @@ func (e *Env) ReplyItem(id int64) (item map[string]any, agent string, ok bool, e
 	if err != nil {
 		return nil, "", false, err
 	}
-	return replyItemOf(r, runs), agent, true, nil
+	return e.replyItemOf(r, runs), agent, true, nil
 }
 
 // PromptItem is the prompt block with that id as a transcript item, and the agent it belongs to; ok is false when there is no such block.

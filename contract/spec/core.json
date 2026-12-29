@@ -3273,6 +3273,16 @@
        },
        "bytes": {
         "type": "integer"
+       },
+       "width": {
+        "type": "integer",
+        "minimum": 1,
+        "description": "As Attachment.width."
+       },
+       "height": {
+        "type": "integer",
+        "minimum": 1,
+        "description": "The picture's height in pixels; present exactly when width is."
        }
       },
       "required": [

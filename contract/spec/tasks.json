@@ -1903,6 +1903,16 @@
      "bytes": {
       "type": "integer"
      },
+     "width": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "An image's width in pixels, as Attachment.width: absent for another kind, a file no longer kept, or one whose size is not known."
+     },
+     "height": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "The picture's height in pixels; present exactly when width is."
+     },
      "path": {
       "type": "string",
       "description": "Where the daemon keeps it; only in an agent's reads, which read it with their own file tool."

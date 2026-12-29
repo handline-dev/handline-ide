@@ -100,6 +100,8 @@ export type TranscriptItem = {
   kind: "reply" | "tool" | "thinking" | "prompt" | "task_event" | "session" | "task_batch" | "bash" | "task_comment" | "account_moved" | "move_failed" | "tool_moved" | "concurrent_work" | "macos_answered" | "stopped" | "plan";
   /** For kind tool: what the call was asked (the command, else the path, pattern, address or description), in chat.page, chat.transcript, chat.locate and chat.line only its first line that is not blank, cut to 200 code points; chat.step gives it whole. For kind thinking: the summary of the agent's thinking, as the agent's session kept it, only in chat.step's answer. */
   text?: string;
+  /** For kind reply: the images its text names that are still kept, in order, each once, so a client can size each before it arrives. Absent when it has none. */
+  attachments?: Attachment[];
   tool?: string;
   /** For kind tool: the one-line description the agent gave the call (a Bash call's `description` input), when it gave one; `text` stays what it was asked. */
   description?: string;

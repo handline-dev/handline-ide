@@ -566,3 +566,55 @@ func messageMaps(s *Store, q db.Q, rid int64, text string) []any {
 	infos, _ := Of(q, rid)
 	return s.MapsWith(infos, text)
 }
+
+// Every Exif turn and mirror is applied to the pixels of the small copy, which carries no Exif of its own.
+func TestUprightTurnsAsExifSays(t *testing.T) {
+	src := image.NewNRGBA(image.Rect(0, 0, 3, 2))
+	for i := range 6 {
+		src.SetNRGBA(i%3, i/3, color.NRGBA{R: uint8('a' + i), A: 255})
+	}
+	for o, want := range map[int]string{1: "abc/def", 2: "cba/fed", 3: "fed/cba", 4: "def/abc", 5: "ad/be/cf", 6: "da/eb/fc", 7: "fc/eb/da", 8: "cf/be/ad"} {
+		got := upright(src, o)
+		var rows []string
+		for y := range got.Rect.Dy() {
+			row := ""
+			for x := range got.Rect.Dx() {
+				row += string(rune(got.NRGBAAt(x, y).R))
+			}
+			rows = append(rows, row)
+		}
+		if s := strings.Join(rows, "/"); s != want {
+			t.Errorf("orientation %d: %s, want %s", o, s, want)
+		}
+	}
+}
+
+func TestARotatedPhotosThumbIsUprightAndAnOldSidewaysOneIsNotServed(t *testing.T) {
+	const thumb, withPath, dry = true, false, false
+	s, _, q := testStore(t)
+	info := putAll(t, s, q, "photo.jpg", "image/jpeg", jpegWithOrientation(t, 640, 480, 6, 0), 100000)
+	old := s.sub("thumbs", info.ID+".thumb")
+	if err := os.WriteFile(old, []byte("sideways"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	g, err := s.Get(info.ID, thumb, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, _ := base64.StdEncoding.DecodeString(g.Data)
+	img, err := jpeg.Decode(bytes.NewReader(raw))
+	if err != nil || img.Bounds().Dx() != 240 || img.Bounds().Dy() != ThumbSide {
+		t.Fatalf("thumb %v %v", img, err)
+	}
+	if m := s.FileMap(*info, withPath); m["width"] != 480 || m["height"] != 640 {
+		t.Fatalf("%v", m)
+	}
+	if _, _, err := s.Remove(q, info.ID, "founder", dry); err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range []string{old, s.sub("thumbs", info.ID+turnedThumb)} {
+		if _, err := os.Stat(p); !os.IsNotExist(err) {
+			t.Errorf("%s is kept: %v", p, err)
+		}
+	}
+}

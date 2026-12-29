@@ -1,8 +1,11 @@
 package reads
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
+	"image"
+	"image/png"
 	"reflect"
 	"slices"
 	"strings"
@@ -641,5 +644,30 @@ func TestAMessageThatAnsweredAQuestionNamesThePromptLine(t *testing.T) {
 	}
 	if len(messages) != 2 || prompt == nil || messages[0]["answers"] != prompt || messages[1]["answers"] != nil {
 		t.Fatalf("answers %v and %v, prompt line %v", messages[0]["answers"], messages[1]["answers"], prompt)
+	}
+}
+
+// A reply item carries the images its text names, with their sizes, so a client can size each before it arrives.
+func TestAChatServesTheSizesOfAReplysImages(t *testing.T) {
+	t.Parallel()
+	e := testEnv(t)
+	addAgent(t, e, "bob", "")
+	bob := teamtest.Key(t, e.Home, "bob")
+	var b bytes.Buffer
+	if err := png.Encode(&b, image.NewRGBA(image.Rect(0, 0, 4, 3))); err != nil {
+		t.Fatal(err)
+	}
+	img, err := attachments.New(e.Home).Add("a.png", "image/png", b.Bytes())
+	if err != nil {
+		t.Fatal(err)
+	}
+	body := `{"text":"see ![shot](attachment:` + img.ID + `)"}`
+	if _, err := e.DB.Exec(string(`INSERT INTO `+storetest.TranscriptEvents(t, e.DB)+`(agent, seq, at, kind, item, body) VALUES(?, 1, 1000, 'text', 1000, ?)`), bob, body); err != nil {
+		t.Fatal(err)
+	}
+	_, items := chatOf(t, e, bob)
+	got, _ := json.Marshal(items)
+	if !strings.Contains(string(got), `"height":3,`) || !strings.Contains(string(got), `"width":4`) {
+		t.Fatalf("%s", got)
 	}
 }

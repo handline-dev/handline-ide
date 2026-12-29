@@ -10,6 +10,20 @@ import (
 // headSize is how much of the file the size is read from: a JPEG's Exif orientation sits near the start of its segment, before its picture.
 const headSize = 64 << 10
 
+// headOf is the first headSize bytes of the file at path; nil when it cannot be read.
+func headOf(path string) []byte {
+	f, err := os.Open(path)
+	if err != nil {
+		return nil
+	}
+	defer f.Close()
+	head, err := io.ReadAll(io.LimitReader(f, headSize))
+	if err != nil {
+		return nil
+	}
+	return head
+}
+
 // dimensions is the picture's width and height as it is drawn, from its header; 0, 0 when it cannot be read. A JPEG whose Exif
 // orientation turns it a quarter round (5 to 8) is drawn with the two swapped, as browsers and phones do.
 func dimensions(path, mime string) (w, h int) {
@@ -34,7 +48,7 @@ func dimensions(path, mime string) (w, h int) {
 	if err != nil {
 		return 0, 0
 	}
-	if mime == "image/jpeg" && jpegTurned(head) {
+	if mime == "image/jpeg" && jpegOrientation(head) >= 5 {
 		return cfg.Height, cfg.Width
 	}
 	return cfg.Width, cfg.Height
@@ -61,23 +75,26 @@ func webpSize(b []byte) (w, h int) {
 	return 0, 0
 }
 
-// jpegTurned is whether the JPEG's Exif orientation is 5 to 8, read from the segments before its picture data.
-func jpegTurned(b []byte) bool {
+// jpegOrientation is the JPEG's Exif orientation, 2 to 8, read from the segments before its picture data; 1 for upright or none.
+func jpegOrientation(b []byte) int {
 	if len(b) < 4 || b[0] != 0xff || b[1] != 0xd8 {
-		return false
+		return 1
 	}
 	for i := 2; i+4 <= len(b) && b[i] == 0xff; {
 		marker, n := b[i+1], int(binary.BigEndian.Uint16(b[i+2:]))
 		if marker == 0xda || n < 2 { // the picture data starts: no Exif after it
-			return false
+			return 1
 		}
 		if seg := b[i+4 : min(i+2+n, len(b))]; marker == 0xe1 && len(seg) > 6 && string(seg[:6]) == "Exif\x00\x00" {
 			o := exifOrientation(seg[6:])
-			return o >= 5 && o <= 8
+			if o >= 2 && o <= 8 {
+				return o
+			}
+			return 1
 		}
 		i += 2 + n
 	}
-	return false
+	return 1
 }
 
 // exifOrientation is the Orientation tag (0x0112) of the TIFF block's first IFD, 0 when there is none.

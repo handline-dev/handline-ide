@@ -411,8 +411,13 @@ func (s *Store) FileMap(in Info, withPath bool) map[string]any {
 		if s.Removed(in.ID) {
 			m["removed"] = true
 		}
-	} else if withPath {
-		m["path"] = s.Path(in)
+	} else {
+		if in.Width > 0 && in.Height > 0 {
+			m["width"], m["height"] = in.Width, in.Height
+		}
+		if withPath {
+			m["path"] = s.Path(in)
+		}
 	}
 	return m
 }

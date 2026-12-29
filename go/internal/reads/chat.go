@@ -263,9 +263,12 @@ func (c *chat) messageOf(r row, f *msgFacts) map[string]any {
 	return m
 }
 
-// replyItemOf is a reply as a transcript item, with the runs of its command blocks when it has any.
-func replyItemOf(t transcript.Reply, runs []cmdruns.Run) map[string]any {
+// replyItemOf is a reply as a transcript item, with the images its text names and the runs of its command blocks when it has any.
+func (e *Env) replyItemOf(t transcript.Reply, runs []cmdruns.Run) map[string]any {
 	item := map[string]any{"id": t.ID, "at": ts(t.At), "kind": "reply", "text": t.Text}
+	if pictures := attachments.New(e.Home).MapsWith(nil, t.Text); pictures != nil {
+		item["attachments"] = pictures
+	}
 	if len(runs) > 0 {
 		item["runs"] = runMaps(runs)
 	}

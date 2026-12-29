@@ -401,6 +401,13 @@
       "type": "string",
       "description": "For kind tool: what the call was asked (the command, else the path, pattern, address or description), in chat.page, chat.transcript, chat.locate and chat.line only its first line that is not blank, cut to 200 code points; chat.step gives it whole. For kind thinking: the summary of the agent's thinking, as the agent's session kept it, only in chat.step's answer."
      },
+     "attachments": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/Attachment"
+      },
+      "description": "For kind reply: the images its text names that are still kept, in order, each once, so a client can size each before it arrives. Absent when it has none."
+     },
      "tool": {
       "type": "string"
      },

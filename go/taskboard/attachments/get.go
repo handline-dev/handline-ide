@@ -78,7 +78,11 @@ func (s *Store) thumbOf(info Info) (path, mime string, ok bool) {
 	if info.Mime == "image/jpeg" {
 		mime = "image/jpeg"
 	}
-	path = s.sub("thumbs", info.ID+".thumb")
+	name := info.ID + ".thumb"
+	if info.Mime == "image/jpeg" && jpegOrientation(headOf(s.Path(info))) > 1 {
+		name = info.ID + turnedThumb // its own name: a ".thumb" of it may have been made without the turn
+	}
+	path = s.sub("thumbs", name)
 	if _, err := os.Stat(path); err == nil {
 		return path, mime, true
 	}
@@ -119,6 +123,9 @@ func shrink(b []byte, mime string) ([]byte, error) {
 		return nil, err
 	}
 	small := scale(src, ThumbSide)
+	if mime == "image/jpeg" {
+		small = upright(small, jpegOrientation(b[:min(len(b), headSize)])) // the copy carries no Exif, so its pixels are turned
+	}
 	var out bytes.Buffer
 	if mime == "image/jpeg" {
 		err = jpeg.Encode(&out, small, &jpeg.Options{Quality: 80})
@@ -126,6 +133,45 @@ func shrink(b []byte, mime string) ([]byte, error) {
 		err = png.Encode(&out, small)
 	}
 	return out.Bytes(), err
+}
+
+// turnedThumb ends the name of the small copy of a picture its Exif orientation turns or mirrors.
+const turnedThumb = ".turned.thumb"
+
+// upright is src, stored with Exif orientation o, as it is drawn.
+func upright(src *image.NRGBA, o int) *image.NRGBA {
+	if o < 2 || o > 8 {
+		return src
+	}
+	w, h := src.Rect.Dx(), src.Rect.Dy()
+	dw, dh := w, h
+	if o >= 5 {
+		dw, dh = h, w
+	}
+	dst := image.NewNRGBA(image.Rect(0, 0, dw, dh))
+	for y := range dh {
+		for x := range dw {
+			var sx, sy int // the stored pixel drawn at x, y
+			switch o {
+			case 2:
+				sx, sy = w-1-x, y
+			case 3:
+				sx, sy = w-1-x, h-1-y
+			case 4:
+				sx, sy = x, h-1-y
+			case 5:
+				sx, sy = y, x
+			case 6:
+				sx, sy = y, h-1-x
+			case 7:
+				sx, sy = w-1-y, h-1-x
+			case 8:
+				sx, sy = w-1-y, x
+			}
+			dst.SetNRGBA(x, y, src.NRGBAAt(sx, sy))
+		}
+	}
+	return dst
 }
 
 // scale is src with its longest side at most side, each new pixel the mean of the block it covers.

@@ -499,6 +499,10 @@ export type CommentFile = {
   name: string;
   mime: "image/png" | "image/jpeg" | "image/gif" | "image/webp" | "text/markdown" | "video/mp4" | "video/quicktime" | "audio/mp4" | "audio/mpeg" | "audio/wav";
   bytes: number;
+  /** An image's width in pixels, as Attachment.width: absent for another kind, a file no longer kept, or one whose size is not known. */
+  width?: number;
+  /** The picture's height in pixels; present exactly when width is. */
+  height?: number;
   /** Where the daemon keeps it; only in an agent's reads, which read it with their own file tool. */
   path?: string;
   /** True when it is no longer kept: attachment.get then answers not_found. */

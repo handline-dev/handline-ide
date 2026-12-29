@@ -527,6 +527,10 @@ export type ImagePart = {
     /** As Attachment.mime. */
     mime?: string;
     bytes?: number;
+    /** As Attachment.width. */
+    width?: number;
+    /** The picture's height in pixels; present exactly when width is. */
+    height?: number;
   };
   /** The words in the reference's brackets; what a client shows when it cannot draw the image. */
   caption: string;

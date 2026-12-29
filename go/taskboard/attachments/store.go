@@ -560,6 +560,9 @@ func (s *Store) remove(i Info) error {
 	if err := os.RemoveAll(s.Path(i)); err != nil {
 		return err
 	}
+	if err := removeFile(s.sub("thumbs", i.ID+turnedThumb)); err != nil {
+		return err
+	}
 	if err := removeFile(s.sub("thumbs", i.ID+".thumb")); err != nil {
 		return err
 	}
