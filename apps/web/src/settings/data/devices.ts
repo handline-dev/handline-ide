@@ -71,25 +71,11 @@ export const isPaired = (r: DeviceRow): boolean => r.node?.id !== r.id;
 /** Whether an Update of it, pressed here, has a version to install. */
 export const hasUpdate = (r: DeviceRow): boolean => isPaired(r) && !!r.node?.update_to && r.node.update_to !== r.node.version;
 
-/** A machine level with the main while the main has a newer version to take: what it takes once the main has, else null. */
-export function afterMain(r: DeviceRow, rows: DeviceRow[]): { version: string; main: string } | null {
-  const main = rows.find((m) => m.master)?.node;
-  const next = main?.update_to || main?.app?.ready;
-  const mainMoves = !!main?.version && !!next && next !== main.version;
-  if (r.master || !r.online || !mainMoves || r.node?.version !== main.version) return null;
-  return { version: next.split('+')[0] ?? next, main: main.name };
-}
-
-/** The rows Update all updates: online, with an update, the caller's to update, not updating already and not one that follows the main
- * by itself (After main). */
-export function updatableRows(rows: DeviceRow[]): DeviceRow[] {
-  const takesUpdate = (r: DeviceRow) => r.online && r.mayUpdate && hasUpdate(r);
-  const underWay = (r: DeviceRow) => !!r.node?.updating || !!afterMain(r, rows);
-  return rows.filter((r) => takesUpdate(r) && !underWay(r));
-}
-
 /** Another person's device: the daemon lets the caller rename it no more than any other control of theirs. */
 export const othersDevice = (r: DeviceRow): boolean => !!r.person && !r.may.includes('rename');
+
+/** Its Handline is too old for new tasks to start on it. */
+export const tooOld = (r: DeviceRow): boolean => r.blockers.some((b) => b.kind === 'version');
 
 /** The first thing a person must fix before agents start there. */
 export const toFix = (r: DeviceRow) => r.blockers.find((b) => !passesByItself(b));
@@ -104,7 +90,7 @@ function stateOf(on: boolean, { online, heard }: { online: boolean; heard: boole
   return on ? 'on' : 'off';
 }
 
-/** The rows, the master's own Mac first, then the device this app runs on, then connected, then the most recently seen. */
+/** The rows, the device this app runs on first, then the master's own, then connected, then the most recently seen. */
 export function deviceRows({
   devices,
   nodes,
@@ -183,7 +169,7 @@ export function deviceRows({
       appReady: (node?.online && node.app?.ready) || '',
     });
   }
-  return rows;
+  return rows.sort((a, b) => Number(b.here) - Number(a.here));
 }
 
 /** daemon.status: why no new work starts anywhere (the hold, or no machine On), null when it can. */
@@ -268,7 +254,6 @@ export function useDevices() {
     rename: (row: DeviceRow, name: string) => said(() => rename.mutateAsync({ device: row.id, name })),
     revoke: (id: string) => said(() => revoke.mutateAsync({ device: id })),
     update: (row: DeviceRow) => said(() => update.mutateAsync({ device: row.id })),
-    updatable: updatableRows(rows),
     /** On the device itself (a joined cluster's engine on this Mac) it is node.promote there; anywhere else the master asks it to take
      * over (device.make_master). */
     makeMaster: (row: DeviceRow) =>

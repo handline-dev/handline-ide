@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { DeviceRow } from '#src/settings/data/devices.ts';
-import { ownerOffer, ownerRunStep } from '#src/settings/data/ownerUpdate.ts';
+import { heldBack, ownerOffer, ownerRunStep } from '#src/settings/data/ownerUpdate.ts';
 
 type Over = Partial<Omit<DeviceRow, 'node'>> & { version?: string; to?: string | null; working?: number; whose?: string };
 const row = (id: string, { version = '1.0.0', to = null, working = 0, whose = 'p1', ...o }: Over = {}) =>
@@ -18,10 +18,10 @@ const row = (id: string, { version = '1.0.0', to = null, working = 0, whose = 'p
     node: { id: `n-${id}`, version, update_to: to, person: whose, agents: { working, total: 1, keys: [] }, updating: null },
   }) as unknown as DeviceRow;
 const main = (o: Over = {}) => row('main', { master: true, to: '1.1.0', ...o });
-const me = { me: 'p1', owner: true };
+const me = 'p1';
 
 describe('ownerOffer', () => {
-  it("lists the main computer, this Mac, then the owner's others with the offline last, and never another person's or a server", () => {
+  it("lists the main computer, this Mac, then the person's others with the offline last, and never another person's", () => {
     const rows = [
       main(),
       row('off', { online: false }),
@@ -32,34 +32,50 @@ describe('ownerOffer', () => {
     ];
     const offer = ownerOffer(rows, me);
     expect(offer?.version).toBe('1.1.0');
-    expect(offer?.machines.map((r) => r.id)).toEqual(['main', 'pro', 'air', 'off']);
+    expect(offer?.machines.map((r) => r.id)).toEqual(['main', 'pro', 'air', 'linux', 'off']);
   });
-  it('is none for a member, on the main computer itself, or while the main computer has nothing to take', () => {
-    expect(ownerOffer([main()], { me: 'p1', owner: false })).toBeNull();
+  it("is pressed on the person's own device while the main computer is another's", () => {
+    const rows = [main({ whose: 'p2', to: null, version: '1.1.0' }), row('air', { to: '1.1.0' }), row('pro', { here: true, to: '1.1.0' })];
+    expect(ownerOffer(rows, me)?.machines.map((r) => r.id)).toEqual(['pro', 'air']);
+  });
+  it('leaves out a device already on the version', () => {
+    expect(ownerOffer([main(), row('air'), row('pro', { version: '1.1.0' })], me)?.machines.map((r) => r.id)).toEqual(['main', 'air']);
+  });
+  it("is left to this Mac's own app when it is the main computer and the only device, and none with nothing to take", () => {
     expect(ownerOffer([main({ here: true })], me)).toBeNull();
-    expect(ownerOffer([main({ to: null }), row('air', { to: '1.0.0', version: '0.9.0' })], me)).toBeNull();
+    expect(ownerOffer([main({ to: null }), row('air', { to: '1.0.0' })], me)).toBeNull();
+    expect(ownerOffer([main({ whose: 'p2' })], me)).toBeNull();
+  });
+});
+
+describe('heldBack', () => {
+  it("names the other person's main computer a newer version waits for, only to someone with a device it would come to", () => {
+    const theirs = main({ whose: 'p2' });
+    expect(heldBack([theirs, row('pro')], me)).toEqual({ version: '1.1.0', name: 'main' });
+    expect(heldBack([theirs], me)).toBeNull();
+    expect(heldBack([main(), row('pro')], me)).toBeNull();
   });
 });
 
 describe('ownerRunStep', () => {
-  const run = { main: 'main', from: '1.0.0', ids: ['main', 'pro', 'air', 'off'], counted: ['main', 'pro', 'air'], reached: {} };
+  const run = { first: 'main', from: '1.0.0', ids: ['main', 'pro', 'air', 'off'], counted: ['main', 'pro', 'air'], reached: {} };
   const off = row('off', { online: false });
   const behind = { to: '1.1.0' };
   const waits = (rows: DeviceRow[], updating: Map<string, number | undefined>) =>
     ownerRunStep(run, rows, updating).machines.map((m) => m.wait ?? (m.done ? 'done' : 'now'));
 
-  it('has the others wait for the main computer, the offline one not counted', () => {
+  it('has the others wait for the first one, the offline one not counted', () => {
     const rows = [main(), row('pro'), row('air'), off];
     const updating = new Map([['main', 0.42]]);
-    expect(waits(rows, updating)).toEqual(['now', 'main', 'main', 'offline']);
+    expect(waits(rows, updating)).toEqual(['now', 'next', 'next', 'offline']);
     const step = ownerRunStep(run, rows, updating);
     expect(step).toMatchObject({ done: 0, total: 3, run: { moved: false, over: false } });
     expect(step.fraction).toBeCloseTo(0.14);
   });
-  it('goes on to the others once the main computer moved, one with an agent at work waiting for it', () => {
+  it('goes on to the others once the first one moved, an agent at work not holding one back', () => {
     const rows = [main({ version: '1.1.0', to: null }), row('pro', behind), row('air', { ...behind, working: 1 }), off];
     const updating = new Map([['pro', 0.6]]);
-    expect(waits(rows, updating)).toEqual(['done', 'now', 'idle', 'offline']);
+    expect(waits(rows, updating)).toEqual(['done', 'now', 'next', 'offline']);
     expect(ownerRunStep(run, rows, updating).run).toEqual({ moved: true, moving: true, over: false });
     // Not started yet: the run stands until its quiet time passes.
     expect(ownerRunStep(run, rows, new Map()).run.over).toBe(false);
@@ -69,9 +85,9 @@ describe('ownerRunStep', () => {
     const step = ownerRunStep({ ...run, reached: { main: 0.9 } }, rows, new Map([['main', undefined]]));
     expect(step.fraction).toBeCloseTo(0.3);
   });
-  it('is over once what is left waits for its agents or is offline', () => {
+  it('is over once every counted machine is there, the offline one left', () => {
     const there = { version: '1.1.0' };
-    const rows = [main({ ...there, to: null }), row('pro', there), row('air', { ...behind, working: 1 }), off];
-    expect(ownerRunStep(run, rows, new Map())).toMatchObject({ done: 2, total: 3, run: { over: true } });
+    const rows = [main({ ...there, to: null }), row('pro', there), row('air', there), off];
+    expect(ownerRunStep(run, rows, new Map())).toMatchObject({ done: 3, total: 3, run: { over: true } });
   });
 });

@@ -51,6 +51,6 @@ export function useUnreachableWords(): string {
   const joined = useJoined().find((j) => j.id === cluster);
   const starting = useShellDaemonValue()?.state === 'starting';
   if (joined) return `Can't reach ${joined.name}`;
-  if (several) return name ? `Can't reach the main computer, ${name}` : "Can't reach the main computer";
+  if (several) return `Can't reach ${name || 'the team'}`;
   return starting ? 'Starting Handline…' : "Can't reach Handline";
 }

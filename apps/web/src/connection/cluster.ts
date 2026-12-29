@@ -213,7 +213,7 @@ export function masterConnect(o: {
     refused = null;
     // The relay door was this Mac's own door while it was the master, so the page may have kept it.
     if (at === relay()) {
-      if (!(await look(at, signal))) throw new Error('No device answers as the main computer');
+      if (!(await look(at, signal))) throw new Error('No device of the team answers');
     } else if (skip !== at) {
       try {
         return await (others(at).length ? bounded : open)(at, signal);
@@ -221,7 +221,7 @@ export function masterConnect(o: {
         const found = await look(at, signal);
         if (!found) throw e;
       }
-    } else if (!(await look(skip, signal))) throw new Error('No device answers as the main computer');
+    } else if (!(await look(skip, signal))) throw new Error('No device of the team answers');
     return open(at, signal);
   }
   async function look(past: string, signal?: AbortSignal): Promise<boolean> {

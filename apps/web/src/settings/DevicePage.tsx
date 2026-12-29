@@ -13,6 +13,7 @@ import { Blockers } from '#src/settings/DeviceNotes.tsx';
 import { CopyLink } from '#src/settings/DataPanels.tsx';
 import { DeviceFailedCard } from '#src/settings/DeviceResult.tsx';
 import { DeviceUpdate } from '#src/settings/DeviceUpdate.tsx';
+import { SharedMark } from '#src/settings/SharedMark.tsx';
 import { LendRow } from '#src/settings/SharingLine.tsx';
 import { PersonMark } from '#src/settings/MachineItem.tsx';
 import { DeviceAccounts, LoginNeeds } from '#src/settings/DeviceAccounts.tsx';
@@ -162,8 +163,8 @@ export function DevicePage({ row, q, back }: { row: DeviceRow; q: Devices; back:
       about={
         <span className="-mt-4 flex items-center gap-2 text-sm text-muted">
           {row.kind && KIND_WORD[row.kind]}
-          {row.master && ' · Main'}
           {version && <span>· {version}</span>}
+          <SharedMark node={row.node?.id} before={<span>·</span>} />
           {othersDevice(row) && row.person && (
             <>
               <span>·</span>

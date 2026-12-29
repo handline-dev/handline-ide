@@ -20,7 +20,6 @@ export function OfflineCluster({ cluster }: { cluster: Joined }) {
         <Power size={16} className="shrink-0 text-warning-text" />
         <span className="flex min-w-0 flex-1 flex-col">
           <span className="font-medium">{cluster.name} is offline</span>
-          <span className="text-muted">Its main computer is off</span>
         </span>
         <Button icon={<RotateCw />} onClick={() => cluster.store.client.retryNow()}>
           Try again

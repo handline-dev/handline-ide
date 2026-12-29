@@ -49,7 +49,7 @@ export class UpdateChannelCalls {
     if (!fromWindow(e, this.origin)) return bad('not from the app window');
     if (!isChannel(arg) || this.d.get() === null)
       return bad('setUpdateChannel takes stable, nightly or canary, on a build that reads updates');
-    if (this.d.following()) return bad("This Mac runs the main computer's version, so the main computer picks the channel");
+    if (this.d.following()) return bad("This Mac runs the team's version, so the channel is the team's");
     this.d.set(arg);
     return { ok: true };
   }

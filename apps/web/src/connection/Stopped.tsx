@@ -113,7 +113,7 @@ function Removed({ cluster, who, when, onJoin }: { cluster: string; who?: string
     <StandingModal>
       <ModalFrame
         title={removedTitle(cluster)}
-        description={`${removedBy(who, when)}${onJoin ? 'Join again with a new link.' : 'Use it on its own, or join another cluster with a link.'}`} // copy-ok: a removal is explained in full sentences
+        description={`${removedBy(who, when)}${onJoin ? 'Join again with a new link.' : 'Use it on its own, or join another team with a link.'}`} // copy-ok: a removal is explained in full sentences
         size="sm"
         footer={
           onJoin ? (
@@ -127,7 +127,7 @@ function Removed({ cluster, who, when, onJoin }: { cluster: string; who?: string
                 Use this Mac on its own
               </Button>
               <Button icon={<Link />} disabled={leaving.busy} onClick={() => void joinWithLink()}>
-                Join another cluster
+                Join another team
               </Button>
             </div>
           )

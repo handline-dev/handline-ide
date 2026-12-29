@@ -64,7 +64,7 @@ export function StatusRow() {
           <Spinner size={12} className="shrink-0" />
           <span className="shrink-0 font-medium text-fg">{`${updating.name} is updating`}</span>
           {updating.heardAt && (
-            <span className="truncate">{`Showing what it was at ${clockOrDay(new Date(updating.heardAt).toISOString())}`}</span>
+            <span className="truncate">{`Read-only · as of ${clockOrDay(new Date(updating.heardAt).toISOString())}`}</span>
           )}
         </span>
         <span className="flex-1" />
@@ -177,9 +177,9 @@ function useMasterGone(): boolean {
 function MasterGone() {
   const { name, several } = useMasterName();
   const heard = useSelected((s) => s.heardAt);
-  const master = name ? `Can't reach ${name}` : "Can't reach the main computer";
+  const master = name ? `Can't reach ${name}` : "Can't reach the team";
   const whom = several ? master : "Can't reach Handline";
-  const since = heard ? `Showing what it was at ${clockOrDay(new Date(heard).toISOString())}` : null;
+  const since = heard ? `Read-only · as of ${clockOrDay(new Date(heard).toISOString())}` : null;
   return (
     <span role="status" title={since ? `${whom} · ${since}` : whom} className="flex min-w-0 items-center gap-3">
       <Unplug size={14} className="shrink-0" />

@@ -169,8 +169,8 @@ function BuildRow({ u, act, acting, ready }: { u: ShellUpdate; act: (what: Updat
 }
 
 /** Nothing while there is no update; else a mark in the status bar (accent once ready) that opens the update in a popover above it. While
- *  machines of the cluster update, this Mac or another, it says the whole update: the machines done of all and its percent. On an owner's
- *  machine away from the main computer, the main computer's update stands in place of this Mac's own, except one that failed. */
+ *  machines of the person update, this Mac or another, it says the whole update: the machines done of all and its percent. While a press
+ *  here reaches more than this Mac's own app does, that offer stands in place of it, except one that failed or has to move first. */
 export function UpdateButton({ bar }: { bar: RefObject<HTMLDivElement | null> }) {
   const u = useShellUpdate();
   const step = useClusterUpdate();
@@ -179,7 +179,7 @@ export function UpdateButton({ bar }: { bar: RefObject<HTMLDivElement | null> })
   const share = step && step.total > 1 ? step.fraction : (ownShare(u) ?? step?.fraction);
   useFailedToast(u);
   const busy = u?.phase === 'preparing' || !!step;
-  const offer = busy || u?.phase === 'failed' ? null : owner.offer;
+  const offer = busy || u?.phase === 'failed' || u?.fix ? null : owner.offer;
   if (!u && !step && !offer) return null;
   const ready = updateReady(u) || !!offer;
   return (

@@ -5,6 +5,7 @@ import { pullAgainMs, pullChecks, pullReview, pullState, pullUnavailableText } f
 import { useRead, why } from '@handline/app-data';
 import type { TaskDetail } from '@handline/client';
 import { ExternalLink, GitPullRequest } from 'lucide-react';
+import { useMasterName } from '#src/connection/master.tsx';
 import { PULL_TONE } from '#src/ui/PullChip.tsx';
 import { LoadFailed } from '#src/ui/LoadFailed.tsx';
 
@@ -13,6 +14,7 @@ export function TaskPull({ t }: { t: TaskDetail }) {
   // asked again each minute while the page is open and the pull request can still change; not once it is merged or closed
   const read = useRead('task.pr', { task: t.id }, { enabled: has, refetchMs: (last) => pullAgainMs(last ?? undefined) });
   const pr = read.data;
+  const host = useMasterName().name || undefined;
   if (!has) return null;
   const failed = read.isError ? why(read.error) : ''; // a lost connection says nothing here: the banner does, and a reconnect reads again
   const state = pr ? pullState(pr) : null;
@@ -29,7 +31,7 @@ export function TaskPull({ t }: { t: TaskDetail }) {
           {where && <span className="min-w-0 truncate text-muted">{where}</span>}
           {state && <span className={`font-medium ${PULL_TONE[state.tone]}`}>{state.text}</span>}
           {offHost && (
-            <span className="font-medium text-muted" title={pullUnavailableText(offHost)}>
+            <span className="font-medium text-muted" title={pullUnavailableText(offHost, { host })}>
               Not tracked
             </span>
           )}
@@ -59,7 +61,7 @@ export function TaskPull({ t }: { t: TaskDetail }) {
           </p>
         )}
         {pr?.closes_task && pr.state === 'open' && <p className="text-muted">Merging closes this task</p>}
-        {pr?.unavailable && !offHost && <p className="text-muted">{pullUnavailableText(pr.unavailable)}</p>}
+        {pr?.unavailable && !offHost && <p className="text-muted">{pullUnavailableText(pr.unavailable, { host })}</p>}
         {failed && <LoadFailed what="Pull request" error={read.error} busy={read.isFetching} retry={read.refetch} />}
         {read.isLoading && <p className="text-muted">Reading it…</p>}
       </div>

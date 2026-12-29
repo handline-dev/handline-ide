@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Device, Node } from '@handline/client';
-import { afterMain, canUpdate, deviceRows, hasUpdate, isStale, updatableRows } from '#src/settings/data/devices.ts';
+import { canUpdate, deviceRows, hasUpdate, isStale } from '#src/settings/data/devices.ts';
 import { failedLine } from '#src/ui/toastFailed.ts';
 import { pairingFrom } from '#src/settings/data/pair.ts';
 
@@ -73,8 +73,8 @@ describe('deviceRows', () => {
       ['d-app', false],
     ]);
     expect(rows(false)).toEqual([
-      ['n-master', false],
       ['d-app', true],
+      ['n-master', false],
     ]);
   });
 
@@ -193,47 +193,5 @@ describe('failedLine', () => {
   it("keeps a keyed write's refusal, which comes as a sentence, and says no answer only for an empty one", () => {
     expect(failedLine('Did not change', 'the update is preparing now')).toBe('Did not change: the update is preparing now');
     expect(failedLine('Did not change', '')).toBe('Did not change: no answer from Handline');
-  });
-});
-
-describe('afterMain', () => {
-  const rowsWith = (main: Partial<Node>, lent: Partial<Node>) =>
-    deviceRows({
-      devices: [dev('d1', { kind: 'mac' })],
-      nodes: [node('n-master', { name: 'mac', master: true, self: true, ...main }), node('n1', { device: 'd1', ...lent })],
-      opts: { me: 'p1', here: null, now },
-    });
-  it('names what a machine level with the main takes once the main updates', () => {
-    const rows = rowsWith({ version: '1.2.0', update_to: '1.3.0+abc' }, { version: '1.2.0' });
-    expect(afterMain(rows[1], rows)).toEqual({ version: '1.3.0', main: 'mac' });
-  });
-  it('is null for the main, a machine on another version, an offline one, or a main with nothing to take', () => {
-    const rows = rowsWith({ version: '1.2.0', update_to: '1.3.0' }, { version: '1.1.0' });
-    expect(afterMain(rows[0], rows)).toBeNull();
-    expect(afterMain(rows[1], rows)).toBeNull();
-    const off = rowsWith({ version: '1.2.0', update_to: '1.3.0' }, { version: '1.2.0', online: false });
-    expect(afterMain(off[1], off)).toBeNull();
-    const still = rowsWith({ version: '1.2.0', update_to: null }, { version: '1.2.0' });
-    expect(afterMain(still[1], still)).toBeNull();
-  });
-});
-
-describe('updatableRows', () => {
-  const rowsWith = (lent: Partial<Node>) =>
-    deviceRows({
-      devices: [dev('d-own', { kind: 'mac', master: true }), dev('d1', { kind: 'mac', may: ['update'] })],
-      nodes: [
-        node('n-master', { name: 'mac', master: true, self: true, version: '1.2.0', update_to: '1.3.0' }),
-        node('n1', { device: 'd1', ...lent }),
-      ],
-      opts: { me: 'p1', here: null, now, owner: true },
-    });
-  const ids = (rows: ReturnType<typeof rowsWith>) => updatableRows(rows).map((r) => r.id);
-  it('takes a machine with an update, and none already updating, so a second Update all sends nothing', () => {
-    expect(ids(rowsWith({ version: '1.1.0', update_to: '1.2.0' }))).toContain('d1');
-    expect(ids(rowsWith({ version: '1.1.0', update_to: '1.2.0', updating: { phase: 'downloading', fraction: 0.75 } }))).not.toContain('d1');
-  });
-  it('leaves out a machine that follows the main by itself (After main)', () => {
-    expect(ids(rowsWith({ version: '1.2.0', update_to: '1.3.0' }))).not.toContain('d1');
   });
 });

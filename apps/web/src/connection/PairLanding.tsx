@@ -44,7 +44,7 @@ export function PairLanding({ invite, onBrowser }: { invite: Invite; onBrowser: 
       <div className="flex w-full max-w-xs flex-col items-center gap-3 rounded-2xl bg-bg p-6">
         <div className="grid size-11 place-items-center rounded-xl bg-accent text-lg font-bold text-accent-fg">H</div>
         <div className="flex flex-col items-center">
-          <h1 className="text-lg font-semibold">Join a cluster</h1>
+          <h1 className="text-lg font-semibold">Join a team</h1>
           <span className="text-xs text-muted">{location.host}</span>
         </div>
         {stage === 'opening' && (

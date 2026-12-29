@@ -9,7 +9,7 @@ test('a killed or signalled Join has fixed copy even if stderr contains a refusa
   for (const termination of [{ killed: true }, { signal: 'SIGTERM' as const }, { code: 'ETIMEDOUT' }]) {
     assert.equal(
       deviceFailure('join', Object.assign(new Error(childError.message), termination), 'join refused: Read /work/app.json'),
-      'The main computer did not answer in time.',
+      'The team did not answer in time.',
     );
   }
 });
@@ -27,12 +27,12 @@ test('device failures use a recognised refusal and never display the command or 
   );
   assert.equal(
     deviceFailure('join', childError, 'join refused: the main computer does not answer\nread tcp: i/o timeout: join again'),
-    'Main computer unavailable',
+    'Team unavailable',
   );
   assert.equal(clusterFailure(childError, clusterMessages.signIn), clusterMessages.signIn);
   assert.equal(
     clusterFailure(new Error(deviceFailure('join', { ...childError, signal: 'SIGTERM' }, '')), clusterMessages.join),
-    'The main computer did not answer in time.',
+    'The team did not answer in time.',
   );
 });
 

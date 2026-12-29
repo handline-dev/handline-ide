@@ -80,13 +80,13 @@ export function pullReview(pr: TaskPR): PullLine | null {
 }
 
 /** Why a pull request's facts are not shown, as a line a person can act on, after `what` ("Not shown" on a card, where the pull request
- * is named above it). The master is named: it may not be this screen's device. */
-export function pullUnavailableText(u: PullUnavailable, what = 'Not shown'): string {
+ * is named above it). `host` is the name of the device whose gh reads it: it may not be this screen's device. */
+export function pullUnavailableText(u: PullUnavailable, { what = 'Not shown', host = 'the team' } = {}): string {
   switch (u.reason) {
     case 'gh_missing':
-      return `${what}: no gh on the main computer`; // copy-ok: the word for the device that holds the board
+      return `${what}: no gh on ${host}`;
     case 'gh_logged_out':
-      return `${what}: gh logged out on the main computer`; // copy-ok: as above
+      return `${what}: gh logged out on ${host}`;
     case 'gone':
       return `${what}: not found on GitHub`;
     case 'no_repo':

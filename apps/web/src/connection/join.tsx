@@ -81,7 +81,7 @@ const FAILED_LINE = "Couldn't add this Mac. The link may have expired."; // copy
 // What the shell says for a join that failed for another reason than an expired link (cluster-failure.ts), each with its own line.
 const FAILED_LINES: Record<string, string> = {
   'Not a connect link': "That isn't a connect link.", // copy-ok: one line per failure, the agreed card
-  'Main computer unavailable': "Couldn't reach the other Mac.", // copy-ok: one line per failure, the agreed card
+  'Team unavailable': "Couldn't reach the other Mac.", // copy-ok: one line per failure, the agreed card
   'The team did not open': 'The team did not open',
 };
 

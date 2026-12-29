@@ -10,7 +10,7 @@ import { FailureCard } from '#src/ui/FailureCard.tsx';
 
 type LastAction = NonNullable<Node['last_action']>;
 
-const WORD = { update: "Didn't update", make_main: "Didn't become main" } as const;
+const WORD = { update: "Didn't update", make_main: "Tasks didn't move here" } as const;
 
 /** The machine's failed Update or make-main that is not dismissed, else nothing: a running one shows in the row's own cell. */
 export function failedOn(row: DeviceRow): (LastAction & { kind: keyof typeof WORD }) | undefined {

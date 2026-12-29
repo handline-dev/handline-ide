@@ -7,10 +7,10 @@ export const clusterMessages = {
   decline: 'Could not decline the invite',
   promote: 'Could not transfer the board',
   logout: 'Could not log out',
-  joinTimeout: 'The main computer did not answer in time.', // copy-ok: short sentence requested for the Join toast
+  joinTimeout: 'The team did not answer in time.', // copy-ok: short sentence requested for the Join toast
   signInTimeout: 'Sign-in timed out',
   leaveTimeout: 'Leaving the team timed out',
-  unreachable: 'Main computer unavailable',
+  unreachable: 'Team unavailable',
   invalidInvite: 'Invite no longer valid',
   alreadyJoined: 'Already in this team',
   notALink: 'Not a connect link',

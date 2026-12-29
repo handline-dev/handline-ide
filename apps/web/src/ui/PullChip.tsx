@@ -3,6 +3,7 @@
 import { pullChip, pullUnavailableText, type PullTone } from '@handline/app-core/shared';
 import type { PullUnavailable, WorktreePR } from '@handline/client';
 import { GitPullRequest } from 'lucide-react';
+import { useMasterName } from '#src/connection/master.tsx';
 
 // @sort-keys
 export const PULL_TONE: Record<PullTone, string> = {
@@ -34,6 +35,7 @@ export function PullChip({ pr, numbered = false }: { pr: WorktreePR; numbered?: 
 
 /** Why no branch shows a pull request, when it is the daemon's gh that cannot be used; nothing when it can. */
 export function PullsUnavailable({ why, className = '' }: { why?: PullUnavailable | null; className?: string }) {
+  const host = useMasterName().name || undefined;
   if (!why) return null;
-  return <p className={`text-xs text-muted ${className}`}>{pullUnavailableText(why, 'Pull requests are not shown')}</p>;
+  return <p className={`text-xs text-muted ${className}`}>{pullUnavailableText(why, { what: 'Pull requests are not shown', host })}</p>;
 }

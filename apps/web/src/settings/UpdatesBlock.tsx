@@ -1,12 +1,7 @@
 // The Updates block of Settings > General: the running version, the channel the installed app follows and where it reads it, and the update when one is ready.
-import {
-  type InstalledApp,
-  releasesPage,
-  UPDATE_CHANNELS,
-  type ShellUpdate,
-  type UpdateChannel as Channel,
-} from '@handline/app-core/shared';
+import { releasesPage, UPDATE_CHANNELS, type ShellUpdate, type UpdateChannel as Channel } from '@handline/app-core/shared';
 import { useRead, useWrite } from '@handline/app-data';
+import { useHello } from '@handline/app-react';
 import { ArrowUpRight, Download, RefreshCw } from 'lucide-react';
 import { useState } from 'react';
 import { toast } from '#src/ui/toast.tsx';
@@ -23,6 +18,7 @@ import { Segmented } from '#src/ui/Segmented.tsx';
 import { Toggle } from '#src/ui/Toggle.tsx';
 import { choicesOf, useSettingItem } from '#src/settings/data/settingItem.ts';
 
+const AUTOMATIC_NOTE = 'When no Handline window is open on this Mac'; // copy-ok: the agreed note
 const WORD: Record<Channel, string> = { stable: 'Stable', nightly: 'Nightly', canary: 'Canary' };
 
 /** A GitHub release address as its repository and tag; any other address without its scheme. */
@@ -32,10 +28,12 @@ function shortSource(url: string): string {
 }
 
 /** The installed app's version (null for a checkout), channel and update address; null in a browser. */
-function useInstalled(): [InstalledApp | null, (c: Channel) => void, (on: boolean) => void] {
+function useInstalled() {
   const now = useShellInstalled() ?? null;
   const team = useWrite('setting.set');
   const pick = (c: Channel) => {
+    // A Mac that runs the main computer's version has no channel of its own: the team's alone is written.
+    if (now?.following) return team.mutate({ key: 'update_channel', value: c });
     installed.guess(now && { ...now, channel: c });
     // This app first, then the team's: the daemon keeps the team's and has the main computer's app read it.
     void shell()
@@ -47,7 +45,11 @@ function useInstalled(): [InstalledApp | null, (c: Channel) => void, (on: boolea
     installed.guess(now && { ...now, ahead: on });
     void shell()?.setDownloadAhead?.(on).finally(installed.again);
   };
-  return [now, pick, setAhead];
+  const setAutomatic = (on: boolean) => {
+    installed.guess(now && { ...now, automatic: on });
+    void shell()?.setAutomaticUpdate?.(on).finally(installed.again);
+  };
+  return { app: now, pick, setAhead, setAutomatic };
 }
 
 /** A release that still has to be downloaded; a build made under a running app has no version and is ready as it is. */
@@ -61,7 +63,8 @@ function line(u: ShellUpdate | null): string {
 }
 
 export function UpdatesBlock() {
-  const [app, pick, setAhead] = useInstalled();
+  const { app, pick, setAhead, setAutomatic } = useInstalled();
+  const owner = useHello()?.role === 'owner';
   const { item: channelSetting } = useSettingItem('update_channel');
   const channels = channelSetting ? (choicesOf(channelSetting) as Channel[]) : UPDATE_CHANNELS;
   const daemon = useRead('daemon.status', {}).data?.version;
@@ -71,12 +74,14 @@ export function UpdatesBlock() {
   const offer = useUpdateOffer(step);
   const version = app?.version ?? daemon;
   if (!version) return null;
-  const following = app?.following === true; // the master's channel is the cluster's
+  const following = app?.following === true; // its channel is the team's
   const channel = following ? null : (app?.channel ?? null);
   const ready = u?.phase === 'ready' || u?.phase === 'later';
   const failed = u?.phase === 'failed';
   const restartLabel = offered(u) ? 'Update' : 'Restart to update';
   const actLabel = ready ? restartLabel : u?.fix === 'move' ? 'Move' : 'Try again';
+  // The team's, which an owner picks.
+  const picked = following ? (channelSetting?.value as Channel | null | undefined) : channel;
   const notes = app?.repo ? releasesPage(app.repo, channel) : null;
   const status = !ready && !failed && step ? 'Updating…' : !ready && !failed && offer ? offer.text : line(u);
   const actions = (
@@ -91,8 +96,14 @@ export function UpdatesBlock() {
           {actLabel}
         </Button>
       )}
-      {!ready && !failed && (offer || step) && (
-        <Button variant="primary" icon={step ? <Spinner /> : <Download />} busy={!!step} progress={step?.fraction} onClick={offer?.press}>
+      {!ready && !failed && (offer?.press || step) && (
+        <Button
+          variant="primary"
+          icon={step ? <Spinner /> : <Download />}
+          busy={!!step}
+          progress={step?.fraction}
+          onClick={offer?.press ?? undefined}
+        >
           {step ? (
             <span className="tabular-nums">{step.total > 1 ? `Updating ${step.done}/${step.total}` : wholeLabel(step, step.fraction)}</span>
           ) : (
@@ -128,9 +139,14 @@ export function UpdatesBlock() {
           )}
         </div>
       </div>
-      {channel && (
+      {owner && picked && (
         <Setting title="Channel" note="Nightly: daily · Canary: every 30 min">
-          <Segmented label={channelSetting?.label ?? ''} value={channel} options={channels} word={(c) => WORD[c] ?? c} onChange={pick} />
+          <Segmented label={channelSetting?.label ?? ''} value={picked} options={channels} word={(c) => WORD[c] ?? c} onChange={pick} />
+        </Setting>
+      )}
+      {app?.automatic !== undefined && (
+        <Setting title="Update automatically" note={AUTOMATIC_NOTE}>
+          <Toggle label="Update automatically" on={app.automatic} onChange={setAutomatic} />
         </Setting>
       )}
       {channel && (

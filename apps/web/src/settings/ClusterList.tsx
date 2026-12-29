@@ -1,17 +1,17 @@
 // Settings > Devices: the devices as one list with their load, this Mac first: agents working of all, CPU and memory as a bar and a
-// percent (amber with a warning mark over 80%), and Update when it is behind. A row opens its page.
-import { ChevronRight, Crown, Download, RefreshCw, RotateCw, TriangleAlert } from 'lucide-react';
-import { type MouseEvent, useState } from 'react';
+// percent (amber with a warning mark over 80%), and where it stands in an update. A row opens its page.
+import { ChevronRight, RotateCw, TriangleAlert } from 'lucide-react';
+import type { MouseEvent } from 'react';
 import { useNameOf } from '@handline/app-data';
 import { ago, clockOrDay } from '@handline/app-core/shared';
 import type { UpdateMachine } from '#src/settings/data/clusterUpdate.ts';
-import { hasUpdate, othersDevice, useAlone, type DeviceRow } from '#src/settings/data/devices.ts';
+import { tooOld, useAlone, type DeviceRow } from '#src/settings/data/devices.ts';
 import { KIND_ICON, KIND_WORD, refused } from '#src/settings/DeviceControls.tsx';
 import { Button } from '#src/ui/Button.tsx';
 import { DeviceFailedLine, failedOn } from '#src/settings/DeviceResult.tsx';
-import { AfterMainBox, DeviceUpdate } from '#src/settings/DeviceUpdate.tsx';
-import { shell } from '#src/shell.ts';
-import { updateReady, useShellUpdate } from '#src/sidebar/UpdateButton.tsx';
+import { useDeviceUpdating } from '#src/settings/DeviceUpdate.tsx';
+import { SharedMark } from '#src/settings/SharedMark.tsx';
+import { updatingLabel } from '#src/sidebar/UpdateButton.tsx';
 
 const HOT = 80;
 const GRID = 'flex items-center gap-2';
@@ -33,8 +33,6 @@ export function ClusterRow({
   open,
   update,
   busy,
-  updating,
-  afterMain,
   lit,
   machine,
 }: {
@@ -42,10 +40,6 @@ export function ClusterRow({
   open: () => void;
   update: () => Promise<void>;
   busy: boolean;
-  /** Its Update is on its way to the daemon. */
-  updating: boolean;
-  /** Level with the main while the main has a newer version to take: the main's version and name, else null. */
-  afterMain: { version: string; main: string } | null;
   /** Lit for a moment: it just joined. */
   lit: boolean;
   /** Where it stands in the update run under way, when it is part of it. */
@@ -56,20 +50,17 @@ export function ClusterRow({
   // A machine restarting into its update is not offline.
   const on = r.online || !!n?.updating;
   const dash = <span className="text-muted">—</span>;
-  const [restarting, setRestarting] = useState(false);
-  const press = (e: MouseEvent) => {
-    e.stopPropagation();
-    if (updating || restarting || n?.updating) return;
-    if (!restart) return void update().catch(refused);
-    setRestarting(true);
-    void (shell()?.updateAct?.('restart') ?? Promise.resolve()).catch(refused).finally(() => setRestarting(false));
-  };
-  const behind = hasUpdate(r) && r.may.includes('update');
   const failedUpdate = failedOn(r)?.kind === 'update';
-  const retry = failedUpdate && r.mayUpdate && r.online;
-  // This Mac's app has its update downloaded: the row restarts into it, as the status bar does.
-  const shellUpdate = useShellUpdate();
-  const restart = r.here && updateReady(shellUpdate);
+  // Another person's row says nothing about updates.
+  const failed = failedOn(r) && (!failedUpdate || r.mayUpdate);
+  // A press under way says so, over the failure before it.
+  const { on: updating } = useDeviceUpdating(r);
+  const running = updating || (!!machine && !machine.done);
+  const retry = failedUpdate && r.mayUpdate && r.online && !running;
+  const again = (e: MouseEvent) => {
+    e.stopPropagation();
+    void update().catch(refused);
+  };
   const live = r.online;
   const nameOf = useNameOf();
   const alone = useAlone();
@@ -82,7 +73,6 @@ export function ClusterRow({
     r.runner && on && r.on === false ? 'off' : null,
     !r.runner && on ? 'controls only' : null,
   ].filter((x): x is string => !!x);
-  const held = !r.mayUpdate ? `Only ${r.person ? nameOf(r.person) : 'the owner'} can update it` : `Updates once ${r.name} is back online`;
   return (
     <div
       data-device={r.id}
@@ -99,13 +89,9 @@ export function ClusterRow({
             <span className="truncate text-fg" title={n?.version ? `${r.name} · ${n.version.split('+')[0]}` : r.name}>
               {r.name}
             </span>
-            {r.master && !alone && (
-              <Crown size={14} role="img" aria-label="Main" className="shrink-0 text-fg">
-                <title>Main</title>
-              </Crown>
-            )}
+            <SharedMark node={n?.id} className="text-xs" />
           </span>
-          {failedOn(r) ? <DeviceFailedLine row={r} /> : <span className="truncate text-xs text-muted">{notes.join(' · ')}</span>}
+          {failed && !running ? <DeviceFailedLine row={r} /> : <span className="truncate text-xs text-muted">{notes.join(' · ')}</span>}
         </span>
       </span>
       <span className="w-28 shrink-0 whitespace-nowrap tabular-nums text-fg">
@@ -123,36 +109,42 @@ export function ClusterRow({
       <span className="hidden w-20 shrink-0 @lg:block">{live && n?.cpu_pct != null ? <Bar pct={n.cpu_pct} label="CPU" /> : dash}</span>
       <span className="hidden w-20 shrink-0 @xl:block">{live && n?.mem_pct != null ? <Bar pct={n.mem_pct} label="Memory" /> : dash}</span>
       <span className="flex w-40 min-w-6 shrink items-center justify-end gap-2">
-        <DeviceUpdate row={r} offer={behind || restart || retry} machine={machine}>
-          {behind && !restart && (!r.mayUpdate || !on) ? (
-            <span title={held} onClick={(e) => e.stopPropagation()}>
-              <Button icon={<Download />} disabled>
-                Update
-              </Button>
-            </span>
-          ) : behind || restart || retry ? (
-            <Button
-              icon={restart ? <RefreshCw /> : failedUpdate ? <RotateCw /> : <Download />}
-              disabled={busy}
-              busy={restarting}
-              onClick={press}
-            >
-              {restart ? 'Restart' : failedUpdate ? 'Try again' : 'Update'}
-            </Button>
-          ) : othersDevice(r) && r.behind ? (
-            <span className="flex items-center gap-1 text-warning-text">
-              <TriangleAlert size={14} />
-              Other version
-            </span>
-          ) : (
-            afterMain && <AfterMainBox title={`Takes ${afterMain.version} once ${afterMain.main} updates`} />
-          )}
-        </DeviceUpdate>
+        {retry ? (
+          <Button icon={<RotateCw />} disabled={busy} onClick={again}>
+            Try again
+          </Button>
+        ) : (
+          <UpdateWord r={r} machine={machine} />
+        )}
         <ChevronRight size={14} className="shrink-0 text-muted" />
       </span>
     </div>
   );
 }
+
+/** Where the row stands in an update, on the person's own devices; else that it is too old for new tasks. */
+function UpdateWord({ r, machine }: { r: DeviceRow; machine?: UpdateMachine }) {
+  const { on, share, restarting } = useDeviceUpdating(r);
+  const running = r.mayUpdate && (on || (!!machine && !machine.done));
+  if (running) {
+    let word = restarting ? 'Restarting' : updatingLabel('Updating', share ?? machine?.share);
+    if (!on && machine?.wait) word = WAITS[machine.wait];
+    return (
+      <span aria-live="polite" className="truncate text-xs tabular-nums text-muted">
+        {word}
+      </span>
+    );
+  }
+  if (!tooOld(r)) return null;
+  return (
+    <span className="flex items-center gap-1 whitespace-nowrap text-warning-text">
+      <TriangleAlert size={14} className="shrink-0" />
+      Too old for new tasks
+    </span>
+  );
+}
+
+const WAITS = { next: 'Next', offline: 'When it is back online' } as const;
 
 /** The colour the list gives a share in use: amber past HOT; a device's page shows its bars in it too. */
 export const hotTone = (pct: number): 'ok' | 'warn' => (pct > HOT ? 'warn' : 'ok');

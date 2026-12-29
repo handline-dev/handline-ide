@@ -1,5 +1,5 @@
 // What a row of Settings > Data opens to: ruled lines under it, no card. The tasks and chats: each machine that keeps a copy. A workspace: the machine its code is on, and where GitHub stands.
-import { Crown, Folder, TriangleAlert } from 'lucide-react';
+import { Folder, TriangleAlert } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useRead } from '@handline/app-data';
 import { ago } from '@handline/app-core/shared';
@@ -53,16 +53,7 @@ export function ChatsPanel({
   return (
     <div>
       {item.holders.map((c) => (
-        <Line
-          key={c.node}
-          icon={iconOf(c.node)}
-          name={
-            <>
-              {nameOf(c.node)}
-              {c.main && <Crown size={12} aria-label="Main" className="shrink-0 text-muted" />}
-            </>
-          }
-        >
+        <Line key={c.node} icon={iconOf(c.node)} name={nameOf(c.node)}>
           <CopyState copy={c} />
         </Line>
       ))}

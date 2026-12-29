@@ -218,7 +218,7 @@ export function Connect({ children }: { children: ReactNode }) {
               daemon?.state === 'starting'
                 ? 'Starting Handline…'
                 : master.several
-                  ? `Can't reach the main computer${master.name ? `, ${master.name}` : ''}`
+                  ? `Can't reach ${master.name || 'the team'}`
                   : longGone
                     ? "Can't reach Handline"
                     : 'Starting Handline…'

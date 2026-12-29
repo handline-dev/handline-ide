@@ -1,23 +1,10 @@
-// A machine as a menu row: its name, the device list's marks, Busy when its CPU ran high over the last hour or its memory is nearly full, the check. Shared by every menu that picks a
+// A machine as a menu row: its name, the Shared mark, this Mac, Busy when its CPU ran high over the last hour or its memory is nearly full, the check. Shared by every menu that picks a
 // machine for a project.
-import { Crown, Gauge, User } from 'lucide-react';
+import { Gauge, User } from 'lucide-react';
 import { useNameOf } from '@handline/app-data';
 import type { DeviceRow } from '#src/settings/data/devices.ts';
+import { SharedMark } from '#src/settings/SharedMark.tsx';
 import { MenuItem } from '#src/ui/Menu.tsx';
-
-/** The master's crown and "this Mac", crown first, as the device list marks a machine. */
-export function MachineMarks({ r }: { r: Pick<DeviceRow, 'master' | 'here'> }) {
-  return (
-    <>
-      {r.master && (
-        <Crown size={14} role="img" aria-label="Main" className="shrink-0 text-fg">
-          <title>Main</title>
-        </Crown>
-      )}
-      {r.here && <span className="shrink-0 text-muted">this Mac</span>}
-    </>
-  );
-}
 
 /** Whose device it is: a person mark and their name (`first`: the first name only), muted. */
 export function PersonMark({ person, size, first = false }: { person: string; size: number; first?: boolean }) {
@@ -48,7 +35,8 @@ export function MachineItem({ r, checked, onClick }: { r: DeviceRow; checked: bo
     <MenuItem checked={checked} onClick={onClick}>
       <span className="flex min-w-0 items-center gap-2">
         <span className="truncate">{r.name}</span>
-        <MachineMarks r={r} />
+        <SharedMark node={r.node?.id} className="text-xs" />
+        {r.here && <span className="shrink-0 text-muted">this Mac</span>}
         {busy && (
           <span title={busy} className="flex shrink-0 items-center gap-1 text-xs text-warning-text">
             <Gauge size={12} />

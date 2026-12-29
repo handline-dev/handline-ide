@@ -22,10 +22,11 @@ import { SettingsPage } from '#src/settings/SettingsPage.tsx';
 import { joinWithLink, leaveCluster } from '#src/connection/join.tsx';
 import { shell } from '#src/shell.ts';
 import { useCluster, useClusterName, useOwnJoined } from '#src/connection/clusters.tsx';
+import { useUpdateOffer } from '#src/settings/useUpdateOffer.ts';
 import { useLitDevice } from '#src/settings/data/litDevice.ts';
 import { type ClusterUpdateStep, type UpdateMachine, useClusterUpdate } from '#src/settings/data/clusterUpdate.ts';
 import { wholeLabel } from '#src/sidebar/UpdateSteps.tsx';
-import { afterMain, MASTER, useAlone, useDevices, type DeviceRow } from '#src/settings/data/devices.ts';
+import { MASTER, useAlone, useDevices, type DeviceRow } from '#src/settings/data/devices.ts';
 import { Button } from '#src/ui/Button.tsx';
 import { IconButton } from '#src/ui/IconButton.tsx';
 import { ContextMenu, MenuItem, MenuSeparator } from '#src/ui/Menu.tsx';
@@ -71,38 +72,23 @@ function Row({ r, q, open, machine }: { r: DeviceRow; q: Devices; open: () => vo
   const busy = [`on:${r.id}`, `revoke:${r.id}`].includes(q.pending ?? '');
   return (
     <ContextMenu items={<RowMenu r={r} q={q} open={open} />}>
-      <ClusterRow
-        r={r}
-        open={open}
-        busy={busy}
-        updating={q.pending === `update:${r.id}`}
-        afterMain={afterMain(r, q.rows)}
-        lit={lit}
-        machine={machine}
-        update={() => q.update(r)}
-      />
+      <ClusterRow r={r} open={open} busy={busy} lit={lit} machine={machine} update={() => q.update(r)} />
     </ContextMenu>
   );
 }
 
-/** Updates every machine the owner may update that has an update. While any machine updates it shows the whole update, the machines done of
- * all with its fill, and cannot be pressed. */
-function UpdateAll({ q, step }: { q: Devices; step: ClusterUpdateStep | undefined }) {
-  const [busy, setBusy] = useState(false);
-  const run = async () => {
-    setBusy(true);
-    try {
-      await Promise.allSettled(q.updatable.map((r) => q.update(r)));
-    } finally {
-      setBusy(false);
-    }
-  };
+/** The one Update of the person's own devices. While machines update it shows the whole update, the machines done of all with its fill;
+ * where another person's device has to update first, that is said in the button's place. */
+function UpdateAll({ step }: { step: ClusterUpdateStep | undefined }) {
+  const offer = useUpdateOffer(step);
+  if (!step && offer && !offer.press) return <span className="text-sm text-muted">{offer.text}</span>;
+  if (!step && !offer) return null;
   return (
-    <Button icon={step ? <Spinner /> : <Download />} busy={busy || !!step} progress={step?.fraction} onClick={() => void run()}>
+    <Button icon={step ? <Spinner /> : <Download />} busy={!!step} progress={step?.fraction} onClick={offer?.press ?? undefined}>
       {step ? (
         <span className="tabular-nums">{step.total > 1 ? `Updating ${step.done}/${step.total}` : wholeLabel(step, step.fraction)}</span>
       ) : (
-        'Update all'
+        offer?.label
       )}
     </Button>
   );
@@ -117,7 +103,6 @@ export function DevicesTab({ open, setOpen, close }: { open: string; setOpen: (d
   const cluster = useCluster();
   const ownJoined = useOwnJoined();
   const clusterName = useClusterName()?.name ?? '';
-  const owner = useHello()?.role === 'owner';
   const step = useClusterUpdate();
   const page = open ? q.rows.find((r) => r.id === open || r.node?.id === open || (open === MASTER && r.master)) : undefined;
   if (page) return <DevicePage row={page} q={q} back={close} />;
@@ -148,7 +133,7 @@ export function DevicesTab({ open, setOpen, close }: { open: string; setOpen: (d
           )}
           {!alone && shell()?.joinCluster && (
             <Button icon={<Link2 />} onClick={() => void joinWithLink()}>
-              Join a cluster
+              Join a team
             </Button>
           )}
           <Button variant="primary" icon={<Plus />} onClick={() => void openPairSheet()}>
@@ -160,7 +145,7 @@ export function DevicesTab({ open, setOpen, close }: { open: string; setOpen: (d
       {/* A row only while it has something to say: a failed pairing or the update for every device. */}
       <div className="flex min-h-8 items-center justify-end gap-2 empty:hidden">
         <PairingFailed />
-        {(q.updatable.length > 0 || step) && owner && <UpdateAll q={q} step={step} />}
+        <UpdateAll step={step} />
       </div>
       {q.loading && <ListLoading rows={3} label="Loading devices" />}
       {q.error && <LoadFailed what="Devices" retry={q.retry} error={q.failure} busy={q.retrying} />}
