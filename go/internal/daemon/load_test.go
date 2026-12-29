@@ -8,7 +8,23 @@ import (
 	"time"
 
 	"github.com/handline/handline/go/scheduler/procload"
+	"github.com/handline/handline/go/scheduler/sysres"
 )
+
+// quietTracker samples a machine that holds only this process. A real read runs ps and lsof, which a loaded computer can hold
+// past any wait a test sets; the reads themselves are procload's to test.
+func quietTracker(home string) *procload.Tracker {
+	return &procload.Tracker{
+		Home: home,
+		Table: func() ([]procload.Raw, error) {
+			return []procload.Raw{{PID: os.Getpid(), PPID: 1, Start: 1, Cmd: "handlined"}}, nil
+		},
+		Listen:  func() ([]procload.Listener, error) { return nil, nil },
+		EnvOf:   func(int) (procload.ProcEnv, bool) { return procload.ProcEnv{}, false },
+		Machine: func() (sysres.Machine, error) { return sysres.Machine{}, nil },
+		Disk:    func(string) (int64, int64, error) { return 0, 0, nil },
+	}
+}
 
 // A daemon that samples serves load.get with its own process in it, and writes the minute rows to its database.
 func TestLoadGetIsServedByADaemonThatSamples(t *testing.T) {
@@ -19,7 +35,7 @@ func TestLoadGetIsServedByADaemonThatSamples(t *testing.T) {
 	}
 	t.Cleanup(func() { os.RemoveAll(dir) })
 	d, err := Start(Config{Home: dir, DBFile: filepath.Join(dir, "db.sqlite"), SocketFile: filepath.Join(dir, "d.sock"), Auth: fakeAuth{key: "k"},
-		Load: &procload.Tracker{Home: dir}, Log: t.Logf})
+		Load: quietTracker(dir), Log: t.Logf})
 	if err != nil {
 		if strings.Contains(err.Error(), "operation not permitted") {
 			t.Skipf("this environment will not bind a socket: %v", err)
@@ -50,7 +66,7 @@ func TestDaemonStatusOnTheLocalSocketCarriesResources(t *testing.T) {
 	}
 	t.Cleanup(func() { os.RemoveAll(dir) })
 	d, err := Start(Config{Home: dir, DBFile: filepath.Join(dir, "db.sqlite"), SocketFile: filepath.Join(dir, "d.sock"), Auth: fakeAuth{key: "k"},
-		Load: &procload.Tracker{Home: dir}})
+		Load: quietTracker(dir)})
 	if err != nil {
 		if strings.Contains(err.Error(), "operation not permitted") {
 			t.Skipf("this environment will not bind a socket: %v", err)

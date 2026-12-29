@@ -285,6 +285,12 @@ func TestRunnerTurnLoginFailureRecoversInTheSameTerminal(t *testing.T) {
 		t.Fatalf("reauthentication changed the running terminal's original login marker: %v, %v", marker, err)
 	}
 
+	// This step has failed once on a loaded computer and not since: a failure says where the event stopped.
+	t.Cleanup(func() {
+		if t.Failed() {
+			logBillingTrail(t, board, master, remote)
+		}
+	})
 	put(t, filepath.Join(root, "fail-billing"), "", 0o600)
 	waitFor(t, "the runner's billing failure to stall the account on the master", func() bool {
 		stall := (team.Accounts{Home: master.Home}).Stalled(account)
@@ -296,6 +302,45 @@ func TestRunnerTurnLoginFailureRecoversInTheSameTerminal(t *testing.T) {
 	waitFor(t, "the billed account to stop runner placement", func() bool {
 		return strings.Contains(fmt.Sprint(blockersOf(cluster, remoteNode)), "None of their accounts can start here")
 	})
+}
+
+// logBillingTrail logs the typist's newest events, its state and what each daemon's log last said of it.
+func logBillingTrail(t *testing.T, board *sql.DB, master, runner *cluster.Node) {
+	t.Helper()
+	rows, err := board.Query("SELECT id, ts, kind, COALESCE(account, ''), COALESCE(json_extract(payload, '$.error'), '') FROM events WHERE agent = 'a91' ORDER BY id DESC LIMIT 20")
+	if err != nil {
+		t.Log(err)
+		return
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id, ts int64
+		var kind, account, failure string
+		if err := rows.Scan(&id, &ts, &kind, &account, &failure); err != nil {
+			t.Log(err)
+			return
+		}
+		t.Logf("event %d at %d: %s on %q %s", id, ts, kind, account, failure)
+	}
+	if err := rows.Err(); err != nil {
+		t.Log(err)
+	}
+	state, err := db.GetAgentState(board, "a91")
+	t.Logf("state: %+v %v", state, err)
+	for _, node := range []*cluster.Node{master, runner} { // the runner's says why a hook never left it
+		said, err := os.ReadFile(node.Log())
+		if err != nil {
+			t.Log(err)
+			continue
+		}
+		var lines []string
+		for line := range strings.Lines(string(said)) {
+			if strings.Contains(line, "typist") || strings.Contains(line, "a91") || strings.Contains(line, "tick") || strings.Contains(line, "hook") {
+				lines = append(lines, line)
+			}
+		}
+		t.Logf("%s:\n%s", node.Name, strings.Join(lines[max(0, len(lines)-30):], ""))
+	}
 }
 
 func typeDirectLoginTestPrompt(t *testing.T, master *cluster.Node, handle string) {
