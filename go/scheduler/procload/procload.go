@@ -7,6 +7,7 @@ package procload
 
 import (
 	"cmp"
+	"context"
 	"database/sql"
 	"os"
 	"path"
@@ -155,7 +156,7 @@ type Tracker struct {
 	Measured func(at int64, pct float64, cores int)
 
 	sampleMu  sync.Mutex // serializes sample publication while listener probes run outside mu
-	mu        sync.Mutex
+	mu        sync.Mutex // never held across a use of DB that writes: a write transaction may be waiting for it
 	marks     map[key]cpuMark
 	owners    map[key]owner // the environment's answer, kept per process: "" is read and has none
 	sticky    map[key]owner // an owner found once by the tree, kept: a child whose parent ended and was reparented stays its agent's
@@ -242,6 +243,8 @@ func (t *Tracker) Sample(now int64) error {
 			t.Ended(e)
 		}
 	}()
+	var done rolled
+	defer func() { t.write(done) }() // deferred before the locks, so it runs once both are let go
 	began := time.Now()
 	table := t.Table
 	if table == nil {
@@ -350,7 +353,7 @@ func (t *Tracker) Sample(now int64) error {
 	if over := len(t.ring) - int(Keep/Every); over > 0 {
 		t.ring = append(t.ring[:0:0], t.ring[over:]...)
 	}
-	t.roll(now, by)
+	done = t.roll(now, by)
 	t.cost = time.Since(began)
 	t.costSum += t.cost
 	t.samples++
@@ -605,12 +608,19 @@ func bundleOf(cmd string) string {
 	return ""
 }
 
-// roll adds a sample to its minute and writes the minute out when the next one begins.
-func (t *Tracker) roll(now int64, by map[string]Use) {
+// rolled is what a sample leaves for the database: the minutes that ended, and the minute before which rows are deleted, 0 for none.
+type rolled struct {
+	minutes map[string]minuteAcc // by agent
+	prune   int64
+}
+
+// roll adds a sample to its minute and gives what is to be written now that the next one began; t.mu is held.
+func (t *Tracker) roll(now int64, by map[string]Use) rolled {
 	minute := now - now%60
+	out := rolled{minutes: map[string]minuteAcc{}}
 	for agent, a := range t.acc {
 		if a.minute != minute {
-			t.flush(agent, a)
+			out.minutes[agent] = *a
 			delete(t.acc, agent)
 		}
 	}
@@ -627,23 +637,43 @@ func (t *Tracker) roll(now int64, by map[string]Use) {
 		a.rssMax = max(a.rssMax, u.RSS)
 		a.procsMax = max(a.procsMax, u.Processes)
 	}
-	if t.DB != nil && now-t.lastPrun >= 3600 {
+	if now-t.lastPrun >= 3600 {
 		t.lastPrun = now
-		if _, err := t.DB.Exec("DELETE FROM load_minutes WHERE minute < ?", now-int64(Retain/time.Second)); err != nil && t.Log != nil {
-			t.Log("procload: " + err.Error())
-		}
+		out.prune = now - int64(Retain/time.Second)
+	}
+	return out
+}
+
+// write puts r into the database in one transaction, so a database another writer holds is waited for once. It takes no lock of the
+// Tracker's: a write transaction may be waiting for one.
+func (t *Tracker) write(r rolled) {
+	if t.DB == nil || len(r.minutes) == 0 && r.prune == 0 {
+		return
+	}
+	if err := r.keep(t.DB); err != nil && t.Log != nil {
+		t.Log("procload: " + err.Error())
 	}
 }
 
-func (t *Tracker) flush(agent string, a *minuteAcc) {
-	if t.DB == nil || a.n == 0 {
-		return
+func (r rolled) keep(db *sql.DB) error {
+	ctx := context.Background()
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
 	}
-	_, err := t.DB.Exec(`INSERT OR REPLACE INTO load_minutes(minute, agent, cpu_avg, cpu_max, rss_avg, rss_max, procs_max) VALUES (?,?,?,?,?,?,?)`,
-		a.minute, agent, a.cpuSum/float64(a.n), a.cpuMax, a.rssSum/int64(a.n), a.rssMax, a.procsMax)
-	if err != nil && t.Log != nil {
-		t.Log("procload: " + err.Error())
+	defer func() { _ = tx.Rollback() }()
+	for agent, a := range r.minutes {
+		if _, err := tx.ExecContext(ctx, `INSERT OR REPLACE INTO load_minutes(minute, agent, cpu_avg, cpu_max, rss_avg, rss_max, procs_max) VALUES (?,?,?,?,?,?,?)`,
+			a.minute, agent, a.cpuSum/float64(a.n), a.cpuMax, a.rssSum/int64(a.n), a.rssMax, a.procsMax); err != nil {
+			return err
+		}
 	}
+	if r.prune != 0 {
+		if _, err := tx.ExecContext(ctx, "DELETE FROM load_minutes WHERE minute < ?", r.prune); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
 }
 
 // Run samples every Interval (Every unless set) until stop is closed.
