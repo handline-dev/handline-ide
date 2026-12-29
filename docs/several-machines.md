@@ -163,6 +163,12 @@ app attaches to a runner's terminal through the main computer, which relays the 
   back learns the higher number, becomes a runner with its own device, and sets its board aside unchanged.
 - **Apps** keep the list of the owner's machines and their device token; when the main computer is unreachable they redial
   that list, pinning each certificate, and connect to the main computer with the highest number.
+- **Chat while the main computer is away:** the app on a person's own Mac reaches the main computer through the runner's loopback
+  door. When the runner has no way to it, the door answers the app's `chat.page` itself from the copy of that person's store the Mac
+  keeps, with the copy's age (`matched_at`, `behind_s`), and answers every other call "main computer offline". It does this only when the
+  main computer's last heartbeat answer said the Mac is not shared, and the Mac keeps one store copy, its person's; otherwise the read is
+  refused as "store offline". The door asks for no token (the main computer that would check it is away), writes nothing, and closes what
+  it serves when the link is back.
 - **Where the main computer lives:** on a device that stays on. A laptop main computer that sleeps stops new work everywhere until it
   wakes or the owner moves the main computer.
 

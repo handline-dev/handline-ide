@@ -166,6 +166,7 @@ type Runner struct {
 
 	mu          sync.Mutex
 	removal     *doorRemoval                          // the master refused this pairing with removal facts
+	offline     map[net.Conn]struct{}                 // the app connections the offline door answers (offlinedoor.go), closed when the link is up
 	link        *rpc.Link                             // nil while the master is not reached
 	relayed     bool                                  // link is over the relay
 	lastRelayed bool                                  // the page door may await the outcome of a relay reconnect
@@ -391,6 +392,7 @@ func (r *Runner) Close() {
 		}
 		r.mu.Lock()
 		r.stopped = true
+		r.closeOffline()
 		if r.link != nil {
 			r.link.Close()
 		}
@@ -498,6 +500,7 @@ func (r *Runner) keepLinked() {
 			r.mu.Lock()
 			r.removal = removalForDoor(master.Token, err)
 			r.removed.Store(true)
+			r.closeOffline() // the next hello is refused as the master's would be
 			r.wakeForwarders()
 			r.mu.Unlock()
 			hlclient.LetRelayGo(r.cfg.Home)
@@ -846,6 +849,7 @@ func (r *Runner) linkOnce(m joined.Master) (up bool, err error) {
 	r.link, r.relayed, r.lastRelayed, r.onPath = l, relayed, relayed, onPath
 	r.forwardCancel, _ = got[ForwardCancelCapability].(bool)
 	r.wakeForwarders()
+	r.closeOffline()
 	agents := make([]string, 0, len(r.sessions))
 	for a := range r.sessions {
 		agents = append(agents, a)

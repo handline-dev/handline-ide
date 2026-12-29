@@ -46,8 +46,8 @@ func (r *Runner) OfflineChat(person, agent string) (map[string]any, error) {
 	for _, m := range chat.Says {
 		says = append(says, map[string]any{"id": m.ID, "ts": m.TS, "from": m.From, "to": m.To, "body": m.Body, "state": m.State})
 	}
-	for _, r := range chat.Transcript {
-		rows = append(rows, map[string]any{"id": r.ID, "seq": r.Seq, "at": r.At, "kind": r.Kind, "body": r.Body})
+	for _, row := range chat.Transcript {
+		rows = append(rows, map[string]any{"id": row.ID, "seq": row.Seq, "at": row.At, "kind": row.Kind, "body": row.Body})
 	}
 	return map[string]any{
 		"matched_at": at.UTC().Format("2006-01-02T15:04:05Z"), "behind_s": int64(time.Since(at).Seconds()),

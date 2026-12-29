@@ -33,6 +33,9 @@ func IsUnpaired(err error) bool {
 	return errors.As(err, &rpcErr) && rpcErr.Data["gate"] == "unpaired"
 }
 
+// Wire is the error as a JSON-RPC reply carries it, for a server that answers without an rpc.Server.
+func (e *Error) Wire() map[string]any { return e.wire() }
+
 func (e *Error) wire() map[string]any {
 	data := map[string]any{"code": e.Code}
 	for k, v := range e.Data {

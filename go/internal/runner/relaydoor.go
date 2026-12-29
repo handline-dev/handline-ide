@@ -81,6 +81,8 @@ func (r *Runner) serveRelayConn(conn net.Conn) {
 		r.refuseRemovedDoor(conn)
 	} else if dial != nil {
 		r.pipe(conn, dial, ready)
+	} else {
+		r.serveOffline(conn) // no way to the master: the app is answered from this machine's own copy, or told it is offline
 	}
 }
 
@@ -140,6 +142,7 @@ func (r *Runner) pipe(c net.Conn, dial func(context.Context) (net.Conn, error), 
 			return
 		}
 		r.cfg.Log("runner: the relay door: %v", err)
+		r.serveOffline(c)
 		return
 	}
 	defer up.Close()

@@ -48,7 +48,7 @@ func TestAnInvitedMacRemovedOverTheRelayRefusesThePagesNextHello(t *testing.T) {
 	var page *websocket.Conn
 	waitFor(t, "the member's page to reach the relay", func() bool {
 		conn, got := memberPageHello(door, master.Token)
-		if got["result"] == nil {
+		if result, _ := got["result"].(map[string]any); result == nil || result["offline"] == true { // the master's, not the runner's own answer
 			if conn != nil {
 				_ = conn.Close()
 			}

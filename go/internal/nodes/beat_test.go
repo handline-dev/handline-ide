@@ -751,3 +751,26 @@ func TestReclaimClearsTheRunnerTerminalHandle(t *testing.T) {
 		}
 	}
 }
+
+// A heartbeat's answer says whose machine the runner is and whether it is shared, so the machine can answer its person's chat while the
+// main computer is away.
+func TestAHeartbeatSaysWhoseMachineItIsAndWhetherItIsShared(t *testing.T) {
+	r := registry(t)
+	link := &rpc.Conn{}
+	r.links["n1"] = link
+	if _, err := r.heartbeat(link, map[string]any{"version": "v1", "platform": runner.Platform()}); err != nil {
+		t.Fatal(err)
+	}
+	storetest.Exec(t, r.DB, "INSERT OR IGNORE INTO people(id, display_name, role, created_at) VALUES(2, 'Kim', 'member', 0)")
+	storetest.Exec(t, r.DB, "UPDATE nodes SET person = 2, share = 'people' WHERE id = 'n1'")
+	reply, err := r.heartbeat(link, map[string]any{"version": "v1", "platform": runner.Platform()})
+	self, _ := reply.(map[string]any)["self"].(map[string]any)
+	if err != nil || self["person"] != "p2" || self["shared"] != true {
+		t.Fatalf("the answer %v %v", reply, err)
+	}
+	storetest.Exec(t, r.DB, "UPDATE nodes SET share = 'off' WHERE id = 'n1'")
+	reply, _ = r.heartbeat(link, map[string]any{"version": "v1", "platform": runner.Platform()})
+	if self, _ := reply.(map[string]any)["self"].(map[string]any); self["shared"] != false {
+		t.Fatalf("a machine that shares nothing: %v", reply)
+	}
+}

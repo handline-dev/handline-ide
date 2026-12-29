@@ -81,6 +81,7 @@ func (r *Runner) SendBeat() error {
 	}
 	r.keepAppUpdate(got["app_update"])
 	r.keepCluster(got["cluster"])
+	r.keepSelf(got["self"])
 	if key, _ := got["login_owner"].(string); key != "" {
 		if err := accountsrv.KeepLoginOwner(r.cfg.Home, key); err != nil {
 			r.cfg.Log("runner: account ownership could not be kept: %v", err)
@@ -122,6 +123,31 @@ func (r *Runner) keepCluster(raw any) {
 	r.mu.Unlock()
 	if _, err := joined.Update(r.cfg.Home, token, func(m *joined.Master) { m.Cluster = name }); err != nil {
 		r.cfg.Log("runner: the cluster's name was not kept: %v", err)
+	}
+}
+
+// keepSelf keeps who this machine belongs to and whether it is shared, as a heartbeat's answer said, for the door that answers a read of
+// that person's chat while the master is away (offlinedoor.go). An answer with no word of it changes nothing; one naming no person
+// clears the person, so the door answers none.
+func (r *Runner) keepSelf(raw any) {
+	said, ok := raw.(map[string]any)
+	if !ok {
+		return
+	}
+	person, _ := said["person"].(string)
+	shared, _ := said["shared"].(bool)
+	r.recordMu.Lock()
+	defer r.recordMu.Unlock()
+	r.mu.Lock()
+	if r.cfg.Master.Person == person && r.cfg.Master.Shared == shared {
+		r.mu.Unlock()
+		return
+	}
+	r.cfg.Master.Person, r.cfg.Master.Shared = person, shared
+	token := r.cfg.Master.Token
+	r.mu.Unlock()
+	if _, err := joined.Update(r.cfg.Home, token, func(m *joined.Master) { m.Person, m.Shared = person, shared }); err != nil {
+		r.cfg.Log("runner: who this machine belongs to was not kept: %v", err)
 	}
 }
 

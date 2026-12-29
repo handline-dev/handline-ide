@@ -594,6 +594,20 @@ func short(sha string) string {
 // heartbeat is node.heartbeat: the newest beat is kept, in memory and as the node row's last_seen. The answer names the sessions the
 // runner holds that the master no longer places there (it reclaimed them, or opened the agent elsewhere): the runner puts what they
 // left on a rescue branch and stops them.
+// selfWord is what a heartbeat's answer says of the machine: its person's key ("" for none) and whether it is shared; nil when the row
+// cannot be read.
+func (r *Registry) selfWord(node string) map[string]any {
+	share, _, person, err := db.NodeShare(r.DB, node)
+	if err != nil {
+		return nil
+	}
+	self := map[string]any{"person": "", "shared": share.Valid && share.String != config.ShareOff}
+	if person.Valid {
+		self["person"] = actor.Key(actor.Person, person.Int64)
+	}
+	return self
+}
+
 func (r *Registry) heartbeat(c *rpc.Conn, p map[string]any) (any, error) {
 	node := r.NodeOf(c.Root())
 	if node == "" {
@@ -667,7 +681,7 @@ func (r *Registry) heartbeat(c *rpc.Conn, p map[string]any) (any, error) {
 	}
 	r.noteWorks(node, b.Sessions, placed)
 	meter := r.meterFolders(node, b, accounts)
-	reply := map[string]any{"stop": stop, "meter": meter, "wire": runner.Wire, "min_wire": runner.MinWire}
+	reply := map[string]any{"stop": stop, "meter": meter, "wire": runner.Wire, "min_wire": runner.MinWire, "self": r.selfWord(node)}
 	if keys := r.relayKeys(); len(keys) > 0 {
 		reply["relay_keys"] = keys
 	}
