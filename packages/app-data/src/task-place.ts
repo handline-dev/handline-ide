@@ -1,8 +1,11 @@
 // Where a task runs and where the reader may move it, for its screen and its agent's chat.
 import { taskPlaceOf, type TaskPlace } from '@handline/app-core/tasks';
-import { useMe } from '@handline/app-react';
+import { useMe, useStore } from '@handline/app-react';
+import { useQueries } from '@tanstack/react-query';
 import type { AgentView, TaskDetail } from '@handline/client';
+import { useData } from '#src/data-context.ts';
 import { toolName } from '#src/login-need.ts';
+import { keyOf } from '#src/reads.ts';
 import { useAgents, useRead, useTask } from '#src/read.ts';
 import { useWrite } from '#src/write.ts';
 
@@ -67,4 +70,27 @@ export function useAgentPlace(agent: string) {
   const device = need && nodes?.find((n) => n.id === need.machine)?.name;
   const others = agents?.filter((x) => x.key !== agent && waits(x)).length ?? 0;
   return { at, loginOn: many && device ? { device, others } : null };
+}
+
+/** The tasks of the agents' current work whose move to another machine runs now, each with the machine it goes to and its stage. */
+export function useMovingTasks(): { task: number; to: string; stage: string }[] {
+  const store = useStore();
+  const { daemon } = useData();
+  const many = useManyPlaces();
+  const nodes = useRead('node.status', {}).data?.nodes ?? [];
+  const ids = useAgents().data?.agents.flatMap((a) => (a.task ? [a.task.id] : [])) ?? [];
+  return useQueries({
+    queries: ids.map((task) => ({
+      queryKey: keyOf(daemon, 'task.get', { task }),
+      queryFn: () => store.client.call('task.get', { task }),
+      enabled: many,
+      staleTime: Infinity,
+    })),
+    combine: (results) =>
+      results.flatMap((r) => {
+        const last = r.data?.last_action;
+        if (last?.kind !== 'task_move' || last.state !== 'running') return [];
+        return [{ task: r.data!.id, to: nodes.find((n) => n.id === last.target)?.name ?? 'another device', stage: last.stage }];
+      }),
+  });
 }

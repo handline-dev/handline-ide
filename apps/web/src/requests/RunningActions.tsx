@@ -1,9 +1,10 @@
 // The actions still running, wherever their lists carry them: a workspace's move, a device's update or make-main, an agent's start or
 // takeover of a chat. The bell's popover lists them above the alerts; a row opens where its job lives.
-import { useAgents, useNameOf, useRead } from '@handline/app-data';
+import { useAgents, useMovingTasks, useNameOf, useRead } from '@handline/app-data';
 import { Spinner } from '#src/ui/Loading.tsx';
-import { chatOf } from '#src/layout/kinds.tsx';
+import { chatOf, taskOf } from '#src/layout/kinds.tsx';
 import { useOpenable } from '#src/layout/openable.tsx';
+import { goPage } from '#src/layout/openTab.tsx';
 import { openSettings } from '#src/settings/open.ts';
 import { openInstall, toolLabel, useInstalls } from '#src/install/InstallModal.tsx';
 import { openMoveWindow } from '#src/workspace/MoveTo.tsx';
@@ -28,6 +29,13 @@ export function useRunningActions(): Running[] {
   const workspaces = useRead('workspaces.list', {}).data?.workspaces ?? [];
   const nodes = useRead('node.status', {}).data?.nodes ?? [];
   const agents = useAgents().data?.agents ?? [];
+  const taskMoves = useMovingTasks().map((m): Running => ({
+    key: `task_move:${m.task}`,
+    name: `Moving T${m.task} to ${m.to}`,
+    percent: null,
+    stage: m.stage,
+    opens: { go: () => goPage(taskOf(m.task), `T${m.task}`) },
+  }));
   const installs = useInstalls().running.map((i): Running => ({
     key: `install:${i.tool}`,
     name: `Installing ${toolLabel(i.tool)}`,
@@ -77,7 +85,7 @@ export function useRunningActions(): Running[] {
       },
     ];
   });
-  return [...moves, ...devices, ...chats, ...installs];
+  return [...moves, ...taskMoves, ...devices, ...chats, ...installs];
 }
 
 const rowLook = 'flex min-h-8 w-full items-center gap-2 rounded-md px-2 text-left hover:bg-hover focus-visible:bg-hover';
