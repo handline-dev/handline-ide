@@ -1,22 +1,34 @@
 import { useIsFocused, useNavigation, type StaticScreenProps } from '@react-navigation/native';
 import { FlashList, type FlashListRef } from '@shopify/flash-list';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { ActivityIndicator, Keyboard, StyleSheet, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
+import {
+  ActivityIndicator,
+  Keyboard,
+  StyleSheet,
+  View,
+  type TextInputInstance,
+  type NativeScrollEvent,
+  type NativeSyntheticEvent,
+} from 'react-native';
 import { footShownOf } from '@handline/app-core/agents';
 import { drawsNothing, VERBS, type ChatRow } from '@handline/app-core/chat';
+import { previewText } from '@handline/app-core/shared';
 import {
   useAgentDetail,
   useChat,
   useChatActions,
   useChatReadMarks,
   useChatRows,
+  useDirectory,
   useUnreadStart,
   useNameOf,
   usePromptAnswer,
   useTagOf,
   useVerbRun,
 } from '@handline/app-data';
+import { useKept } from '@handline/app-react';
 import type { Prompt } from '@handline/client';
+import { CornerDownRight } from 'lucide-react-native';
 import { DropZone } from '#link';
 import { TasksButton } from '#src/chat/AgentTasks.tsx';
 import { dropInto } from '#src/chat/pictures.ts';
@@ -24,7 +36,9 @@ import { BrowserRow } from '#src/browser/BrowserRow.tsx';
 import { BarView, useAgentBar } from '#src/chat/AgentBar.tsx';
 import { Composer } from '#src/chat/Composer.tsx';
 import { EarlierTasks } from '#src/chat/EarlierTasks.tsx';
+import { replyFields, rowOf, type Reply } from '#src/chat/reply.ts';
 import { Row, rowKey } from '#src/chat/Row.tsx';
+import type { Replies } from '#src/chat/Said.tsx';
 import { LatestPill } from '#src/chat/LatestPill.tsx';
 import { LiveLine } from '#src/chat/Steps.tsx';
 import { UnreadLine } from '#src/chat/UnreadLine.tsx';
@@ -34,7 +48,8 @@ import { HeaderAgent } from '#src/ui/HeaderAgent.tsx';
 import { SendBox } from '#src/marks/held.ts';
 import { FilesOf } from '#src/ui/Markdown.tsx';
 import { Screen, Waiting } from '#src/ui/Screen.tsx';
-import { SIDE } from '#src/ui/theme.ts';
+import { BoxHead } from '#src/ui/NoteBox.tsx';
+import { SIDE, useTheme } from '#src/ui/theme.ts';
 import { Txt } from '#src/ui/Txt.tsx';
 
 const shown = (r: ChatRow) => 'events' in r || r.kind === 'record' || !drawsNothing(r);
@@ -106,6 +121,11 @@ function Talk({
   const run = useVerbRun(agent);
   const name = useTagOf()(agent);
   const nameOf = useNameOf();
+  const dir = useDirectory();
+  const theme = useTheme();
+  // The message the next one answers, picked by Reference: kept like the unsent words when the chat is left.
+  const [reply, setReply] = useKept<Reply | null>(`reply:${agent}`, null);
+  const field = useRef<TextInputInstance>(null);
   useChatReadMarks(agent, chat, { focused: useIsFocused() });
   const unread = useUnreadStart(agent, chat);
   const list = useRef<FlashListRef<ChatRow>>(null);
@@ -147,7 +167,8 @@ function Talk({
   );
   const files = useMemo(() => ({ agent }), [agent]);
   const post = (text: string, attachments: string[]) => {
-    send(text, { attachments });
+    send(text, { attachments, ...replyFields(reply, text) });
+    setReply(null);
     near.current = true;
     setFollowing(true);
     requestAnimationFrame(toEnd);
@@ -159,10 +180,36 @@ function Talk({
     setFollowing(near.current);
     chat.holdPlace(!near.current);
   };
+  const replies: Replies = {
+    answer: (to) => {
+      setReply(to);
+      field.current?.focus();
+    },
+    jump: (to) => {
+      const index = rowOf(rows, to);
+      if (index < 0) return;
+      // The person reads up there now: new lines must not pull the list back to its end.
+      near.current = false;
+      setFollowing(false);
+      chat.holdPlace(true);
+      void list.current?.scrollToIndex({ index, viewPosition: 0.5, animated: true });
+    },
+  };
   const box = (
     <Composer
       box={agent}
-      placeholder={placeholder ?? `Message ${name === nameOf(agent) ? name : `helper ${name}`}`}
+      field={field}
+      above={
+        reply && (
+          <BoxHead
+            icon={<CornerDownRight size={16} color={theme.muted} />}
+            label={`Replying to: ${previewText(dir, reply.text) || 'An earlier message'}`}
+            close={() => setReply(null)}
+          />
+        )
+      }
+      // A reply is a message the agent gets, not the answer to its question.
+      placeholder={(!reply && placeholder) || `Message ${name === nameOf(agent) ? name : `helper ${name}`}`}
       stop={live && (() => run(VERBS.interrupt))}
       onSend={post}
     />
@@ -204,6 +251,7 @@ function Talk({
                         lines={lines}
                         live={item === liveRow ? live : undefined}
                         resend={{ retry, discard, sendNow, cancel }}
+                        replies={replies}
                         typed={typed}
                         agent={agent}
                       />

@@ -1,7 +1,6 @@
-// Reading an agent's message aloud: Listen from its iOS long-press menu, and a pill under it while it is read.
+// Reading an agent's message aloud: Listen from its long-press menu, and a pill under it while it is read.
 import { Pause, Volume2 } from 'lucide-react-native';
-import { MenuView } from '@expo/ui/community/menu';
-import { useSyncExternalStore, type ReactNode } from 'react';
+import { useSyncExternalStore } from 'react';
 import { Pressable, StyleSheet } from 'react-native';
 import Svg, { Circle } from 'react-native-svg';
 import type { ReaderState } from '@handline/app-core/voice';
@@ -20,18 +19,8 @@ const onReader = (f: () => void) =>
   });
 const useReading = () => useSyncExternalStore(onReader, () => told);
 
-/** The iOS long-press menu of an agent's message: Listen reads it, replacing whatever was being read. */
-export function ListenMenu({ id, text, children }: { id: string; text: string; children: ReactNode }) {
-  return (
-    <MenuView
-      shouldOpenOnLongPress
-      onPressAction={() => void reader().speak(id, text)}
-      actions={[{ title: 'Listen', image: 'speaker.wave.2' }]}
-    >
-      {children}
-    </MenuView>
-  );
-}
+/** Reads message `id` aloud, replacing whatever was being read. */
+export const listenTo = (id: string, text: string) => void reader().speak(id, text);
 
 /** Under message `id` while it is read: Pause in a ring that fills as it is read, accent; paused, Listen and the ring muted. Tap toggles. */
 export function ListenPill({ id }: { id: string }) {

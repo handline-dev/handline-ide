@@ -12,19 +12,31 @@ import { useTheme } from '#src/ui/theme.ts';
 /** Where a file a text names is: in a task's changes, or as an agent has it. */
 export const FilesOf = createContext<{ task?: number; agent?: string } | null>(null);
 
-/** `pictures` false leaves the pasted pictures out: they are drawn beside the text. */
-export const Markdown = memo(function Markdown({ text, pictures = true }: { text: string; pictures?: boolean }) {
+/** `pictures` false leaves the pasted pictures out: they are drawn beside the text. `selectable` false leaves a hold on the words to
+ * the menu around them. */
+export const Markdown = memo(function Markdown({
+  text,
+  pictures = true,
+  selectable = true,
+}: {
+  text: string;
+  pictures?: boolean;
+  selectable?: boolean;
+}) {
   const dir = useDirectory();
   const shown = renderRefs(dir, text);
   return (
     <WithPictures.Provider value={pictures}>
-      <View style={m.blocks}>
-        <Blocks tokens={lexer(shown, { gfm: true, breaks: true })} />
-      </View>
+      <Selectable.Provider value={selectable}>
+        <View style={m.blocks}>
+          <Blocks tokens={lexer(shown, { gfm: true, breaks: true })} />
+        </View>
+      </Selectable.Provider>
     </WithPictures.Provider>
   );
 });
 const WithPictures = createContext(true);
+const Selectable = createContext(true);
 
 function Blocks({ tokens }: { tokens: Token[] }) {
   return tokens.map((t, i) => <Block key={i} t={t} />);
@@ -35,6 +47,7 @@ const pasted = (t: Token): string | null => (t.type === 'image' ? attachmentOf((
 
 function Block({ t }: { t: Token }): ReactNode {
   const theme = useTheme();
+  const selectable = useContext(Selectable);
   switch (t.type) {
     case 'heading':
       return <Words tokens={t.tokens} style={(t as Tokens.Heading).depth < 3 ? m.h1 : m.h2} />;
@@ -45,7 +58,7 @@ function Block({ t }: { t: Token }): ReactNode {
       if ((t as Tokens.Code).lang === 'marks') return null;
       return (
         <ScrollView horizontal style={[m.pre, { backgroundColor: theme.codeBg }]} contentContainerStyle={m.preIn}>
-          <Text selectable style={[m.mono, { color: theme.codeInk }]}>
+          <Text selectable={selectable} style={[m.mono, { color: theme.codeInk }]}>
             {(t as Tokens.Code).text}
           </Text>
         </ScrollView>
@@ -130,8 +143,9 @@ function Table({ table }: { table: Tokens.Table }) {
 
 function Words({ tokens, style }: { tokens?: Token[]; style?: object }) {
   const theme = useTheme();
+  const selectable = useContext(Selectable);
   return (
-    <Text selectable style={[m.p, { color: theme.ink }, style]}>
+    <Text selectable={selectable} style={[m.p, { color: theme.ink }, style]}>
       <Spans tokens={tokens} />
     </Text>
   );

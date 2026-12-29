@@ -1,8 +1,8 @@
 import { bytesText, keptMarks, markStarts } from '@handline/app-core/shared';
 import { ArrowUp, File, Plus, RotateCw, Square, X } from 'lucide-react-native';
 import { useNavigation } from '@react-navigation/native';
-import { useEffect, useState, type ReactNode } from 'react';
-import { ActivityIndicator, Image, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import { useEffect, useState, type ReactNode, type RefObject } from 'react';
+import { ActivityIndicator, Image, Pressable, ScrollView, StyleSheet, TextInput, View, type TextInputInstance } from 'react-native';
 import Animated, { FadeIn, FadeOut, LinearTransition } from 'react-native-reanimated';
 import { useDraft } from '@handline/app-data';
 import { tellTooMany, usePictures } from '#src/chat/pictures.ts';
@@ -27,6 +27,8 @@ interface Props {
   /** In place of the round Send: a button with its word, on a row under the words. */
   sendAs?: (send: { press: () => void; disabled: boolean }) => ReactNode;
   autoFocus?: boolean;
+  /** The words' field, for a screen that opens the keyboard on it. */
+  field?: RefObject<TextInputInstance | null>;
   /** False where an answer takes words alone. */
   withPictures?: boolean;
   /** Sends with nothing written too. */
@@ -46,6 +48,7 @@ export function Composer(p: Props) {
     above,
     sendAs,
     autoFocus = false,
+    field,
     withPictures = true,
     mayBeEmpty = false,
     flush = false,
@@ -117,6 +120,7 @@ export function Composer(p: Props) {
   );
   const input = (
     <TextInput
+      ref={field}
       accessibilityLabel={placeholder}
       style={[s.input, { color: typedInk }]}
       value={text}

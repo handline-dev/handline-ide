@@ -7,7 +7,9 @@ import { maybeRanNote, previewText, tickLevel } from '@handline/app-core/shared'
 import { useDirectory, useNameOf } from '@handline/app-data';
 import type { ChatMessage, TranscriptItem } from '@handline/client';
 import { HeldMenu } from '#src/chat/HeldMenu.tsx';
-import { ListenMenu, ListenPill } from '#src/chat/Listen.tsx';
+import { ListenPill, listenTo } from '#src/chat/Listen.tsx';
+import { MessageMenu } from '#src/chat/MessageMenu.tsx';
+import type { Reply } from '#src/chat/reply.ts';
 import { Ticks } from '#src/chat/Ticks.tsx';
 import { FileLinks } from '#src/ui/FileLinks.tsx';
 import { Markdown } from '#src/ui/Markdown.tsx';
@@ -31,7 +33,23 @@ interface Resend {
   cancel: (id: number) => Promise<unknown>;
 }
 
-export function Message({ m, mine, resend, ran }: { m: ChatMessage; mine: boolean; resend: Resend; ran?: TranscriptItem }) {
+/** What a line of the chat does with what it answers and what answers it. */
+export interface Replies {
+  /** Reference: the next message answers `to`. */
+  answer: (to: Reply) => void;
+  /** Goes to the message another one answers. */
+  jump: (to: Pick<Reply, 'kind' | 'id'>) => void;
+}
+
+interface Props {
+  m: ChatMessage;
+  mine: boolean;
+  resend: Resend;
+  replies: Replies;
+  ran?: TranscriptItem;
+}
+
+export function Message({ m, mine, resend, replies, ran }: Props) {
   const theme = useTheme();
   const text = wordsOf(m);
   const files = m.attachments ?? [];
@@ -41,9 +59,14 @@ export function Message({ m, mine, resend, ran }: { m: ChatMessage; mine: boolea
   const { level, held: kept } = tickLevel(m);
   const held = mine && !failed && kept;
   const answers = m.parent != null ? m.parent_text : m.parent_item?.text;
+  const toAnswered = () => {
+    if (m.parent != null) replies.jump({ kind: 'message', id: m.parent });
+    else if (m.parent_item) replies.jump({ kind: 'item', id: m.parent_item.id });
+  };
+  const key = `message:${m.id}`;
   const body = (
-    <View style={[s.said, mine ? s.mine : s.whole, mine && !failed && !held && s.place]}>
-      {answers !== undefined && <Answers text={answers} />}
+    <View style={[s.said, mine ? s.mine : s.whole, !failed && !held && [s.lifted, { backgroundColor: theme.bg }]]}>
+      {answers !== undefined && <Answers text={answers} onPress={toAnswered} />}
       {(!!text || pictures.length > 0) && (
         <View
           style={[
@@ -52,13 +75,13 @@ export function Message({ m, mine, resend, ran }: { m: ChatMessage; mine: boolea
             failed && s.faint,
           ]}
         >
-          {!!text && <Markdown text={text} />}
+          {!!text && <Markdown text={text} selectable={false} />}
           <Thumbs ids={pictures} width={120} />
         </View>
       )}
       <FileLinks files={files.map((f) => ({ ...f, size: f.bytes }))} />
       {ran && <Output of={ran} />}
-      {!mine && !!text && <ListenPill id={`message:${m.id}`} />}
+      {!mine && !!text && <ListenPill id={key} />}
       {mine && !failed && <Ticks level={level} />}
       {mine && m.receipt?.state === 'unknown' && (
         <Txt kind="meta" tone="block">
@@ -74,12 +97,15 @@ export function Message({ m, mine, resend, ran }: { m: ChatMessage; mine: boolea
       </HeldMenu>
     );
   if (!failed)
-    return mine || !text ? (
-      body
-    ) : (
-      <ListenMenu id={`message:${m.id}`} text={text}>
+    return (
+      <MessageMenu
+        text={text}
+        onReference={m.id > 0 ? () => replies.answer({ kind: 'message', id: m.id, text }) : undefined}
+        onListen={mine ? undefined : () => listenTo(key, text)}
+        style={[s.menu, mine && s.place]}
+      >
         {body}
-      </ListenMenu>
+      </MessageMenu>
     );
   return (
     <View style={s.failed}>
@@ -106,18 +132,38 @@ function Small({ label, icon: Icon, onPress }: { label: string; icon: typeof Rot
   );
 }
 
-/** The words it answers, above it. */
-function Answers({ text }: { text?: string }) {
+/** The words it answers, above it; a tap goes to them. */
+function Answers({ text, onPress }: { text?: string; onPress: () => void }) {
   const theme = useTheme();
   const dir = useDirectory();
   const shown = previewText(dir, text) || 'An earlier message';
   return (
-    <View style={s.answers}>
+    <Pressable accessibilityRole="button" hitSlop={8} onPress={onPress} style={s.answers}>
       <CornerDownRight size={14} color={theme.muted} />
       <Txt kind="meta" tone="muted" numberOfLines={1} style={s.shrink}>
         {shown}
       </Txt>
-    </View>
+    </Pressable>
+  );
+}
+
+/** What the agent said in its own turn, not as a message: the same words and the same menu. */
+export function Said({ i, replies }: { i: TranscriptItem; replies: Replies }) {
+  const text = i.text ?? '';
+  const theme = useTheme();
+  const key = `item:${i.id}`;
+  return (
+    <MessageMenu
+      text={text}
+      onReference={() => replies.answer({ kind: 'item', id: i.id, text })}
+      onListen={() => listenTo(key, text)}
+      style={s.menu}
+    >
+      <View style={[s.said, s.whole, s.lifted, { backgroundColor: theme.bg }]}>
+        <Markdown text={text} selectable={false} />
+        <ListenPill id={key} />
+      </View>
+    </MessageMenu>
   );
 }
 
@@ -174,6 +220,9 @@ const s = StyleSheet.create({
   whole: { width: '100%' },
   /** Where a message of mine stands in its row. */
   place: { alignSelf: 'flex-end', maxWidth: '86%' },
+  /** The menu lifts a message over the chat: it has its own ground and a margin there, which `menu` takes back in the row. */
+  lifted: { padding: 8 },
+  menu: { margin: -8 },
   bubble: { borderRadius: 20, paddingHorizontal: 14, paddingVertical: 9 },
   faint: { opacity: 0.55 },
   held: { borderWidth: 1, borderStyle: 'dashed' },

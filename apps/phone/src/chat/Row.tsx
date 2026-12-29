@@ -18,7 +18,7 @@ import { accountLabel } from '@handline/app-core/usage';
 import { clockTime, isPerson, previewText, promptHead, runCommand, runOutcome } from '@handline/app-core/shared';
 import { useAccounts, useDirectory, useNameOf, type useChatRows } from '@handline/app-data';
 import type { Proposal, TranscriptItem, Working } from '@handline/client';
-import { Aside, Message, Output } from '#src/chat/Said.tsx';
+import { Aside, Message, Output, Said, type Replies } from '#src/chat/Said.tsx';
 import type { ComponentProps } from 'react';
 import { PlanCard } from '#src/chat/PlanCard.tsx';
 import { Steps } from '#src/chat/Steps.tsx';
@@ -37,19 +37,20 @@ interface Props {
   lines: Pick<Lines, 'me' | 'tasks' | 'bash'>;
   live?: Working;
   resend: ComponentProps<typeof Message>['resend'];
+  replies: Replies;
   /** The prompt items a message of the person's answered: their words show once, as that message. */
   typed: ReadonlySet<number>;
   agent: string;
 }
 
-export function Row({ r, lines, live, resend, typed, agent }: Props) {
+export function Row({ r, lines, live, resend, replies, typed, agent }: Props) {
   if ('events' in r) return <Tasks card={r} tasks={lines.tasks} />;
   if (r.kind === 'record') return <Steps r={r} live={live} />;
   if (r.kind === 'proposal') return <Asked p={r.proposal} />;
-  if (r.kind === 'item') return <Item i={r.item} typed={typed.has(r.item.id)} agent={agent} />;
+  if (r.kind === 'item') return <Item i={r.item} typed={typed.has(r.item.id)} agent={agent} replies={replies} />;
   const mine = isPerson(r.message.from, lines.me);
   if (!mine && !isPerson(r.message.to, lines.me)) return <Aside m={r.message} />;
-  return <Message m={r.message} mine={mine} resend={resend} ran={lines.bash.get(r.message.id)} />;
+  return <Message m={r.message} mine={mine} resend={resend} replies={replies} ran={lines.bash.get(r.message.id)} />;
 }
 
 // @sort-keys
@@ -59,7 +60,7 @@ const MAC_STATE: Record<NonNullable<TranscriptItem['macos_answered']>['state'], 
   denied: 'Denied',
 };
 
-function Item({ i, typed, agent }: { i: TranscriptItem; typed: boolean; agent: string }) {
+function Item({ i, typed, agent, replies }: { i: TranscriptItem; typed: boolean; agent: string; replies: Replies }) {
   const nameOf = useNameOf();
   const accounts = useAccounts().data?.accounts;
   if (i.steps?.length) return <PlanCard item={i} />;
@@ -94,6 +95,7 @@ function Item({ i, typed, agent }: { i: TranscriptItem; typed: boolean; agent: s
         <Output of={i} />
       </View>
     );
+  if (i.kind === 'reply' && i.text) return <Said i={i} replies={replies} />;
   return <Markdown text={i.text ?? ''} />;
 }
 
