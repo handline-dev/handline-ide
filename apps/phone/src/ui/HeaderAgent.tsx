@@ -1,7 +1,8 @@
-import { Pressable, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { ACTIVITY_WORD } from '@handline/app-core/shared';
 import { useAgents, useNameOf, useTagOf } from '@handline/app-data';
 import { useActivity } from '#src/chat/Agents.tsx';
+import { BarButton } from '#src/ui/BarButton.tsx';
 import { Face } from '#src/ui/Face.tsx';
 import { useTheme } from '#src/ui/theme.ts';
 import { Txt } from '#src/ui/Txt.tsx';
@@ -24,15 +25,8 @@ export function HeaderAgent({
   const helper = !!who && tagOf(who) !== nameOf(who);
   const agent = useAgents().data?.agents.find((a) => a.key === who);
   const act = useActivity(agent);
-  const Wrap = open && who ? Pressable : View;
-  return (
-    <Wrap
-      style={s.row}
-      accessible
-      accessibilityRole={open && who ? 'button' : 'header'}
-      accessibilityLabel={open && who ? `${opens} ${tagOf(who)}` : undefined}
-      onPress={open}
-    >
+  const shown = (
+    <>
       {who && <Face who={who} size={32} />}
       <View>
         <View style={s.line}>
@@ -53,7 +47,18 @@ export function HeaderAgent({
           </Txt>
         </View>
       </View>
-    </Wrap>
+    </>
+  );
+  if (open && who)
+    return (
+      <BarButton label={`${opens} ${tagOf(who)}`} onPress={open} style={s.row}>
+        {shown}
+      </BarButton>
+    );
+  return (
+    <View accessible accessibilityRole="header" style={s.row}>
+      {shown}
+    </View>
   );
 }
 

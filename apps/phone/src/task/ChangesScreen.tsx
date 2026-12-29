@@ -2,12 +2,13 @@
 import { useNavigation, type StaticScreenProps } from '@react-navigation/native';
 import { ListTree } from 'lucide-react-native';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
-import { Pressable, SectionList, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { SectionList, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { countedFiles } from '@handline/app-core/tasks';
 import { useRead } from '@handline/app-data';
 import { diffLayout } from '#src/task/diffLayout.ts';
 import { Counts } from '#src/task/ChangeFiles.tsx';
 import { Line } from '#src/task/FileScreen.tsx';
+import { BarButton } from '#src/ui/BarButton.tsx';
 import { Screen, Waiting } from '#src/ui/Screen.tsx';
 import { useTheme } from '#src/ui/theme.ts';
 import { Txt } from '#src/ui/Txt.tsx';
@@ -54,9 +55,9 @@ export function ChangesScreen({ route }: StaticScreenProps<{ task: number; at?: 
       headerRight:
         sections.length > 1
           ? () => (
-              <Pressable accessibilityRole="button" accessibilityLabel="Files" hitSlop={10} onPress={jump}>
+              <BarButton label="Files" onPress={jump}>
                 <ListTree size={20} color={theme.ink} />
-              </Pressable>
+              </BarButton>
             )
           : undefined,
     });

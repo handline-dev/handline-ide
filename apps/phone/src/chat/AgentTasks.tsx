@@ -10,6 +10,7 @@ import { useLeaseWaits, useNameOf, useTagOf, useTasks } from '@handline/app-data
 import { useMe, useNow } from '@handline/app-react';
 import type { Task } from '@handline/client';
 import { StateMark } from '#src/task/State.tsx';
+import { BarButton } from '#src/ui/BarButton.tsx';
 import { Screen, Waiting } from '#src/ui/Screen.tsx';
 import { SIDE, useTheme } from '#src/ui/theme.ts';
 import { Txt } from '#src/ui/Txt.tsx';
@@ -42,7 +43,7 @@ export function TasksButton({ agent }: { agent: string }) {
   const theme = useTheme();
   const turn = useYourTurn(agent);
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel="Tasks" hitSlop={8} onPress={() => nav.navigate('AgentTasks', { agent })}>
+    <BarButton label="Tasks" onPress={() => nav.navigate('AgentTasks', { agent })}>
       <ListChecks size={24} color={theme.ink} />
       {turn > 0 && (
         <View style={[s.badge, { backgroundColor: theme.block }]}>
@@ -51,7 +52,7 @@ export function TasksButton({ agent }: { agent: string }) {
           </Txt>
         </View>
       )}
-    </Pressable>
+    </BarButton>
   );
 }
 

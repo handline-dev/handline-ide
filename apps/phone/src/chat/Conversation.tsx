@@ -183,6 +183,8 @@ function Talk({
             <ServerRow agent={agent} />
             {chat.status === 'ready' ? (
               <FlashList
+                // A tap at the top of the screen is not a wish to leave the newest lines.
+                scrollsToTop={false}
                 ref={list}
                 style={s.list}
                 data={rows}
