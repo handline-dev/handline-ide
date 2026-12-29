@@ -11,7 +11,9 @@ public class HandlineLinkModule: Module {
   static let client: PhoneClient = {
     let keys = Keychain()
     keys.share()
-    return PhoneClient(keys, recv: receiver)!
+    let client = PhoneClient(keys, recv: receiver)!
+    client.setLAN(LanDoors())
+    return client
   }()
   private static let network = NetworkWatch(client: client) { receiver.module?.sendEvent("path", [:]) }
 

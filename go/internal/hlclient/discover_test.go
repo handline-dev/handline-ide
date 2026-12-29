@@ -18,7 +18,7 @@ func TestADoorHeardOnTheLANWithThePinnedFingerprintIsDialledAndKept(t *testing.T
 	gone := httptest.NewServer(http.NotFoundHandler())
 	dead := strings.TrimPrefix(gone.URL, "http://")
 	gone.Close()
-	ws, found, err := DialMasterBrowsing([]string{dead}, fp, signer, heard(Found{master, fp}), time.Second)
+	ws, found, err := DialMasterBrowsing(time.Second, []string{dead}, fp, signer, heard(Found{master, fp}), time.Second)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -36,10 +36,10 @@ func TestADoorHeardWithAnotherFingerprintIsIgnored(t *testing.T) {
 	gone := httptest.NewServer(http.NotFoundHandler())
 	dead := strings.TrimPrefix(gone.URL, "http://")
 	gone.Close()
-	if _, _, err := DialMasterBrowsing([]string{dead}, fp, signer, heard(Found{other, otherFP}), time.Second); err == nil {
+	if _, _, err := DialMasterBrowsing(time.Second, []string{dead}, fp, signer, heard(Found{other, otherFP}), time.Second); err == nil {
 		t.Fatal("a door with another fingerprint was dialled")
 	}
-	_, _, err := DialMasterBrowsing([]string{dead}, fp, signer, heard(Found{other, fp}), time.Second)
+	_, _, err := DialMasterBrowsing(time.Second, []string{dead}, fp, signer, heard(Found{other, fp}), time.Second)
 	if err == nil {
 		t.Fatal("a door that says the pinned fingerprint but presents another certificate was taken for the master")
 	}
@@ -47,7 +47,7 @@ func TestADoorHeardWithAnotherFingerprintIsIgnored(t *testing.T) {
 		t.Fatalf("a heard door that refused is not a network that cannot be reached: %v", err)
 	}
 	browsed := false
-	ws, found, err := DialMasterBrowsing([]string{master}, fp, signer, func(context.Context) []Found { browsed = true; return nil }, time.Second)
+	ws, found, err := DialMasterBrowsing(time.Second, []string{master}, fp, signer, func(context.Context) []Found { browsed = true; return nil }, time.Second)
 	if err != nil || found != "" || browsed {
 		t.Fatalf("a stored address that answers: %v, kept %q, browsed %v", err, found, browsed)
 	}
@@ -61,11 +61,11 @@ func TestWithNothingHeardTheDialFailsAsBefore(t *testing.T) {
 	_, fp := tlsDoor(t, identity)
 	browsed := false
 	browse := func(context.Context) []Found { browsed = true; return nil }
-	if _, _, err := DialMasterBrowsing(nil, fp, signer, browse, time.Second); err == nil || !browsed {
+	if _, _, err := DialMasterBrowsing(time.Second, nil, fp, signer, browse, time.Second); err == nil || !browsed {
 		t.Fatalf("no candidate and nothing heard: %v, browsed %v", err, browsed)
 	}
 	browsed = false
-	if _, _, err := DialMasterBrowsing(nil, "", "", browse, time.Second); err == nil || browsed {
+	if _, _, err := DialMasterBrowsing(time.Second, nil, "", "", browse, time.Second); err == nil || browsed {
 		t.Fatalf("no fingerprint: %v, browsed %v", err, browsed)
 	}
 }

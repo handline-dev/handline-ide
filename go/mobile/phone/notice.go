@@ -217,7 +217,7 @@ func (c *Client) session(id string, wait time.Duration, do func(caller) error) e
 	done, stop := make(chan error, 1), make(chan struct{})
 	defer close(stop)
 	go func() {
-		ws, _, err := dial(id, m, directHead, c.change, stop)
+		ws, _, err := c.dial(id, m, directHead, stop)
 		if err != nil {
 			done <- errors.New("the computer does not answer")
 			return

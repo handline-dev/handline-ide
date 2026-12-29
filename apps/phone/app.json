@@ -15,6 +15,7 @@
         "NSAppTransportSecurity": { "NSAllowsLocalNetworking": true },
         "ITSAppUsesNonExemptEncryption": false,
         "NSLocalNetworkUsageDescription": "Handline reaches your computer directly when both are on the same network.",
+        "NSBonjourServices": ["_handline._tcp"],
         "NSPhotoLibraryAddUsageDescription": "Handline saves the pictures you pick to your photos.",
         "NSSpeechRecognitionUsageDescription": "Handline turns what you say into text on this iPhone.",
         "HandlineKeychainGroup": "$(AppIdentifierPrefix)dev.handline.shared",

@@ -71,7 +71,7 @@ func (c *Client) Connect(id string) (*Connection, error) {
 	c.back = ""
 	c.mu.Unlock()
 	t0 := time.Now()
-	ws, way, err := dial(id, m, head, c.change, stop)
+	ws, way, err := c.dial(id, m, head, stop)
 	c.mu.Lock()
 	current := c.dialing == stop
 	if current {
@@ -108,11 +108,11 @@ func (c *Client) Connect(id string) (*Connection, error) {
 	return &Connection{Number: conn, Way: way}, nil
 }
 
-// dial opens the way to m, the master of the cluster id, until stop closes, starting over when changed, asked anew for each start, does.
-// head is the direct door's start before the relay.
-func dial(id string, m joined.Master, head time.Duration, changed func() <-chan struct{}, stop <-chan struct{}) (*websocket.Conn, string, error) {
+// dial opens the way to m, the master of the cluster id, until stop closes, starting over when the network changes. head is the direct
+// door's start before the relay.
+func (c *Client) dial(id string, m joined.Master, head time.Duration, stop <-chan struct{}) (*websocket.Conn, string, error) {
 	for {
-		o := dialOnce(id, m, head, changed(), stop)
+		o := c.dialOnce(id, m, head, c.change(), stop)
 		if errors.Is(o.err, errChanged) {
 			head = directHead
 			continue
@@ -122,7 +122,7 @@ func dial(id string, m joined.Master, head time.Duration, changed func() <-chan 
 }
 
 // dialOnce is the direct door first, and the relay beside it once the door failed or head passed.
-func dialOnce(id string, m joined.Master, head time.Duration, changed, stop <-chan struct{}) opened {
+func (c *Client) dialOnce(id string, m joined.Master, head time.Duration, changed, stop <-chan struct{}) opened {
 	ch := make(chan opened, 2)
 	try := func(way string, open func() (*websocket.Conn, error)) {
 		go func() {
@@ -142,7 +142,7 @@ func dialOnce(id string, m joined.Master, head time.Duration, changed, stop <-ch
 			}()
 		}
 	}
-	try(direct, func() (*websocket.Conn, error) { return dialDirect(m) })
+	try(direct, func() (*websocket.Conn, error) { return c.dialNear(id, m) })
 	askedRelay := false
 	relayToo := func() {
 		if !askedRelay {

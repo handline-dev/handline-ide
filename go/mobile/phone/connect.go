@@ -381,7 +381,7 @@ func (c *Client) tellLeft(id string, m joined.Master, invited bool) bool {
 	defer close(stop)
 	go func() {
 		for range 2 {
-			ws, _, err := dial(id, m, directHead, c.change, stop)
+			ws, _, err := c.dial(id, m, directHead, stop)
 			if err != nil {
 				told <- false
 				return

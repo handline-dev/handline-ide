@@ -66,24 +66,27 @@ func lanDoors(e *zeroconf.ServiceEntry) []Found {
 	}
 	var out []Found
 	for _, ip := range append(slices.Clone(e.AddrIPv4), e.AddrIPv6...) {
-		if ip.IsPrivate() || ip.To4() != nil && ip.IsLinkLocalUnicast() {
+		if LANIP(ip) {
 			out = append(out, Found{net.JoinHostPort(ip.String(), strconv.Itoa(e.Port)), fp})
 		}
 	}
 	return out
 }
 
+// LANIP is whether ip is one an announcement may name: of a private network, or link-local IPv4.
+func LANIP(ip net.IP) bool { return ip.IsPrivate() || ip.To4() != nil && ip.IsLinkLocalUnicast() }
+
 // DialMasterFound is DialMasterAny that, when none of addrs answers and the master is pinned by fp, browses the LAN for BrowseWait and
 // dials each door whose advertised fingerprint is fp. found is the address that answered when it came from the browse, so the caller keeps
 // it with the others.
 func DialMasterFound(addrs []string, fp, signer string) (ws *websocket.Conn, found string, err error) {
-	return DialMasterBrowsing(addrs, fp, signer, LANBrowser, BrowseWait)
+	return DialMasterBrowsing(DoorWait, addrs, fp, signer, LANBrowser, BrowseWait)
 }
 
 // DialMasterBrowsing is DialMasterFound with the browse given: an iOS app may not send multicast itself, so it hands in what the system's
-// own browser heard.
-func DialMasterBrowsing(addrs []string, fp, signer string, browse Browser, wait time.Duration) (*websocket.Conn, string, error) {
-	ws, err := DialMasterAny(addrs, fp, signer)
+// own browser heard. door bounds each dial, wait the browse.
+func DialMasterBrowsing(door time.Duration, addrs []string, fp, signer string, browse Browser, wait time.Duration) (*websocket.Conn, string, error) {
+	ws, err := DialAnyWithin(door, addrs, fp, signer, "/rpc", nil)
 	if err == nil || fp == "" || browse == nil {
 		return ws, "", err
 	}
@@ -99,7 +102,7 @@ func DialMasterBrowsing(addrs []string, fp, signer string, browse Browser, wait 
 	if len(near) == 0 {
 		return nil, "", err
 	}
-	got, nerr := DialMasterAny(near, fp, signer)
+	got, nerr := DialAnyWithin(door, near, fp, signer, "/rpc", nil)
 	if nerr != nil {
 		if !unanswered(nerr) { // a heard door that refused is why, not the network
 			err = errors.Join(err, nerr)
