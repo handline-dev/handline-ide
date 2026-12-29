@@ -62,10 +62,11 @@ type liveIOS struct {
 // ends first. The companion starts in the background: until it is up, touches are refused and the caller uses the driver's.
 func (i *ios) openLive(b *Booted, frame func(screenpipe.Frame), ended func()) (*liveIOS, error) {
 	video, err := i.e.idbTool(videoTool)
-	if err != nil {
-		return nil, err
+	if err == nil {
+		_, err = i.e.idbTool(companionTool)
 	}
-	if _, err := i.e.idbTool(companionTool); err != nil {
+	if err != nil {
+		i.e.fetchIdbInBackground() // the driver's path serves until the tools are there
 		return nil, err
 	}
 	got, err := i.call(b, map[string]any{"op": "frame", "max": 64.0}) // the screen's size in points, which touches are given in
