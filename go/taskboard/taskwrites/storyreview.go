@@ -126,11 +126,12 @@ func redoMethod(home string, tell Teller) func(*rpc.Conn, map[string]any) (any, 
 		if err != nil {
 			return nil, err
 		}
-		if note == "" {
-			return nil, rpc.BadParam("a redo says what to change in note", "note")
-		}
+		noReason := note == ""
 		if note, err = withImages(p, note); err != nil {
 			return nil, err
+		}
+		if note == "" {
+			note = "Sent back without a reason."
 		}
 		pick, err := optText(p, "to")
 		if err != nil {
@@ -172,7 +173,7 @@ func redoMethod(home string, tell Teller) func(*rpc.Conn, map[string]any) (any, 
 				return nil, err
 			}
 			var said string
-			if sent, said, err = sendBack(tx, home, tell, tid, me, note, comment, pick, r, skipped); err != nil {
+			if sent, said, err = sendBack(tx, home, tell, tid, me, note, comment, pick, r, skipped, noReason); err != nil {
 				return nil, err
 			}
 			return accepted(said, map[string]any{"comment": comment}), nil
@@ -194,6 +195,9 @@ const atTurnEnd = false
 
 // notSkipped is sendBack's skipped for a task Ready for the founder.
 const notSkipped = false
+
+// hasReason means a send-back comment supplies a reason.
+const hasReason = false
 
 // sentBack is a committed Send back, and what it leaves for after the commit.
 type sentBack struct {
@@ -227,7 +231,7 @@ func (s *sentBack) after(tell Teller) {
 
 // sendBack is the founder's Send back of task tid, Ready (or gone on without them: skipped) as r, with their comment (note): the Redo
 // verdict and the task back to the finisher or, picked, to another agent.
-func sendBack(tx *sql.Tx, home string, tell Teller, tid int64, me, note string, comment int64, pick string, r *db.Review, skipped bool) (*sentBack, string, error) {
+func sendBack(tx *sql.Tx, home string, tell Teller, tid int64, me, note string, comment int64, pick string, r *db.Review, skipped, noReason bool) (*sentBack, string, error) {
 	finisher, err := paths.KnowsAs(tx, r.By) // a temp's work is its agent's
 	if err != nil {
 		return nil, "", err
@@ -249,7 +253,7 @@ func sendBack(tx *sql.Tx, home string, tell Teller, tid int64, me, note string, 
 	if err := endMergeGate(tx, home, tid, r); err != nil {
 		return nil, "", err
 	}
-	in := redoIn{tx: tx, home: home, tell: tell, tid: tid, me: me, note: note, comment: comment, r: r, skipped: skipped}
+	in := redoIn{tx: tx, home: home, tell: tell, tid: tid, me: me, note: note, comment: comment, r: r, skipped: skipped, noReason: noReason}
 	if pick == "" {
 		return in.toFinisher()
 	}
@@ -266,6 +270,7 @@ type redoIn struct {
 	comment  int64
 	r        *db.Review
 	skipped  bool
+	noReason bool
 }
 
 // toFinisher sends the task back to the agent that finished it.
@@ -278,6 +283,9 @@ func (in redoIn) toFinisher() (*sentBack, string, error) {
 	told := fmt.Sprintf("T%d sent back by %s, %d× (comment %d): %s\n\nFirst keep one lesson from this note, what to do differently from "+
 		"now on: `hl lesson add \"<the lesson>\" --task T%d`. Then work it again on your branch, and hand it to %s as before: it comes to "+
 		"%s first again.", in.tid, addr.Ref(in.me), n, in.comment, in.note, in.tid, addr.Ref(r.LandBy), addr.Ref(next))
+	if in.noReason {
+		told = fmt.Sprintf("T%d sent back by %s without a reason (comment %d): %s\n\nLook at the result again and ask on the task if it is not clear what to change. Then work it again and hand it to %s as before: it comes to %s first again.", in.tid, addr.Ref(in.me), in.comment, in.note, addr.Ref(r.LandBy), addr.Ref(next))
+	}
 	if in.skipped {
 		h, asked, err := confirmedHandOff(in.tx, in.tell, in.tid, in.me, r.By, told, told, paths.ListAgents(in.home), teamRouted)
 		if err != nil {
@@ -322,6 +330,9 @@ func (in redoIn) toOther(pick, finisher string) (*sentBack, string, error) {
 	}
 	toNew := fmt.Sprintf("Sent back by %s, %d× (comment %d), from %s's work: %s%s\n\nContinue on it or start over, as the note says, and hand it "+
 		"to %s as before: it comes to %s first again.", addr.Ref(in.me), n, in.comment, addr.Ref(finisher), in.note, work, addr.Ref(r.LandBy), addr.Ref(next))
+	if in.noReason {
+		toNew = fmt.Sprintf("Sent back by %s without a reason (comment %d), from %s's work: %s%s\n\nLook at the result again and ask on the task if it is not clear what to change. Hand it to %s as before: it comes to %s first again.", addr.Ref(in.me), in.comment, addr.Ref(finisher), in.note, work, addr.Ref(r.LandBy), addr.Ref(next))
+	}
 	h, asked, err := confirmedHandOff(tx, in.tell, in.tid, in.me, pick, in.note, toNew, paths.ListAgents(in.home), teamRouted)
 	if err != nil {
 		return nil, "", err

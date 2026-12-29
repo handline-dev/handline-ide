@@ -284,7 +284,7 @@ func (e *commentRun) sendBack(tx *sql.Tx) (map[string]any, error) {
 		return nil, err
 	}
 	var said string
-	if e.sent, said, err = sendBack(tx, e.home, e.tell, e.tid, e.me, e.body, e.added, e.owner, r, notSkipped); err != nil {
+	if e.sent, said, err = sendBack(tx, e.home, e.tell, e.tid, e.me, e.body, e.added, e.owner, r, notSkipped, hasReason); err != nil {
 		return nil, err
 	}
 	if err := e.store.AttachComment(tx, e.added, e.files); err != nil {

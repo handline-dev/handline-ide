@@ -38,7 +38,7 @@ A method marked write takes a required `request_id`. Framing, roles, errors and 
 | `task.board` | agent |  | `everyone?` | `{mine}` |  |  | `board`, fed by tasks |
 | `task.edit` | agent | yes | `task`, `owner?`, `reporter?`, `title?`, `body?`, `evidence?`, `time_box?`, `priority?`, `estimate?`, `blocked_by?`, `unblock?`, `parent?`, `no_parent?`, `request?`, `no_request?`, `add_tags?`, `remove_tags?`, `request_id`, `pr?`, `pr_repo?`, `lines?`, `covers?` | `Accepted` | `refused`, `not_found` |  | authored: edit |
 | `task.ok` | agent | yes | `task`, `comment?`, `note?`, `ready?`, `request_id` | `Accepted` | `refused`, `not_found`, `bad_request` | settled | decided: Approve |
-| `task.redo` | member | yes | `task`, `note`, `images?`, `to?`, `ready?`, `request_id` | `Accepted` | `refused`, `not_found`, `bad_request` | settled | decided: Send back |
+| `task.redo` | member | yes | `task`, `note?`, `images?`, `to?`, `ready?`, `request_id` | `Accepted` | `refused`, `not_found`, `bad_request` | settled | decided: Send back |
 | `lesson.add` | agent (only agent) | yes | `text`, `task?`, `about?`, `said?`, `request_id` | `Accepted & {id}` | `refused`, `not_found`, `bad_request` |  | not from the app |
 | `lesson.merge` | agent (only agent) | yes | `ids`, `text`, `about?`, `said?`, `request_id` | `Accepted & {id}` | `refused`, `bad_request` |  | not from the app |
 | `lessons.list` | agent |  | `agent?`, `owner_rules?` | `{agent, items, bytes, cap}` |  |  | not cached |
@@ -178,7 +178,7 @@ Change a task: owner (an agent giving it to `human` is refused, as task.handoff 
 
 ### `task.redo`
 
-"Send back": the founder sends a story's sub-task that is Ready back to its assignee with a note, kept as their comment; the agent is typed it at once. A task_verdict event (redo) records it, and TaskDetail.review.redo counts them. The agent's next finish is Ready again. Bad request (`bad_request`, field note): no note. Refused (`refused`): a task that is not Ready now; an agent caller (gate role); a ready that is not the newest Ready's comment ("a newer result came: look again").
+"Send back": the founder sends a story's sub-task that is Ready back to its assignee, optionally with a note kept as their comment. A task_verdict event (redo) records it, and TaskDetail.review.redo counts them. The agent's next finish is Ready again. Bad request (`bad_request`, field note): no note. Refused (`refused`): a task that is not Ready now; an agent caller (gate role); a ready that is not the newest Ready's comment ("a newer result came: look again").
 
 ### `lesson.add`
 

@@ -71,7 +71,7 @@ export class TaskReviews extends TaskVerbs {
   }
 
   redo(p: Record<string, unknown>, person: string): { said: string; comment: number } {
-    if (typeof p.note !== 'string' || !p.note.trim()) throw invalidParams('a redo says what to change in note', 'note');
+    if (p.note != null && typeof p.note !== 'string') throw invalidParams('note is text', 'note');
     if (p.images != null && !(Array.isArray(p.images) && p.images.length <= 8 && p.images.every((id) => /^[0-9a-f]{16}$/.test(String(id)))))
       throw invalidParams('images are up to 8 attachment ids', 'images');
     const t = this.readyTask(p, 'sent_back');
@@ -86,7 +86,10 @@ export class TaskReviews extends TaskVerbs {
     const comment = this.comment({
       p: {
         task: t.id,
-        text: [p.note.trim(), ...((p.images as string[] | undefined) ?? []).map((id) => `![](attachment:${id})`)].join('\n'),
+        text:
+          [(p.note as string | undefined)?.trim() ?? '', ...((p.images as string[] | undefined) ?? []).map((id) => `![](attachment:${id})`)]
+            .filter(Boolean)
+            .join('\n') || 'Sent back without a reason.',
       },
       op: 'add',
       person,

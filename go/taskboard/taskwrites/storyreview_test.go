@@ -137,10 +137,6 @@ func TestAStorysSubTaskWaitsForTheFoundersOKBeforeItGoesToLand(t *testing.T) {
 	if errCode(as(worker, "task.redo", `"task":1,"note":"x",`)) != "refused" || errCode(as(worker, "task.ok", `"task":1,`)) != "refused" {
 		t.Fatal("OK and Redo are the founder's")
 	}
-	if errCode(as("", "task.redo", `"task":1,`)) != "bad_request" {
-		t.Fatal("a redo with no note")
-	}
-
 	if got := said(as("", "task.redo", `"task":1,"note":"the badge overlaps on the phone",`)); got != "T1 sent back to gp/worker (1×)" {
 		t.Fatalf("%q", named(d, got))
 	}
@@ -163,14 +159,23 @@ func TestAStorysSubTaskWaitsForTheFoundersOKBeforeItGoesToLand(t *testing.T) {
 	if got := said(hand(1, lander, "fixed the badge")); !strings.HasPrefix(got, "T1 is Ready for human") {
 		t.Fatalf("after a redo the finish is Ready again: %q", got)
 	}
+	if got := said(as("", "task.redo", `"task":1,`)); got != "T1 sent back to gp/worker (2×)" {
+		t.Fatalf("empty redo: %q", got)
+	}
+	if count(t, d, "SELECT COUNT(*) FROM requests WHERE target = 'gp/worker' AND body LIKE '%without a reason%ask on the task%'") != 1 {
+		t.Fatal("the worker is not told to look again and ask")
+	}
+	if got := said(hand(1, lander, "looked again")); !strings.HasPrefix(got, "T1 is Ready for human") {
+		t.Fatalf("after an empty redo: %q", got)
+	}
 	if got := said(as("", "task.ok", `"task":1,`)); named(d, got) != "T1 is approved: handed to gp/lander to merge" {
 		t.Fatalf("%q", named(d, got))
 	}
-	if r = review(); r.Ready || !r.OK || r.Redo != 1 {
+	if r = review(); r.Ready || !r.OK || r.Redo != 2 {
 		t.Fatalf("%+v", r)
 	}
 	if count(t, d, "SELECT COUNT(*) FROM tasks WHERE id = 1 AND owner = 'gp/lander'") != 1 ||
-		count(t, d, "SELECT COUNT(*) FROM requests WHERE target = 'gp/lander' AND body LIKE '%Approved (<@p1>). fixed the badge%'") != 1 {
+		count(t, d, "SELECT COUNT(*) FROM requests WHERE target = 'gp/lander' AND body LIKE '%Approved (<@p1>). looked again%'") != 1 {
 		t.Fatal("OK hands the task to the land_by agent with the result")
 	}
 	if count(t, d, "SELECT COUNT(*) FROM task_turns WHERE task_id = 1") != 0 {

@@ -6375,7 +6375,7 @@
   },
   {
    "name": "task.redo",
-   "summary": "\"Send back\": the founder sends a story's sub-task that is Ready back to its assignee with a note, kept as their comment; the agent is typed it at once. A task_verdict event (redo) records it, and TaskDetail.review.redo counts them. The agent's next finish is Ready again.",
+   "summary": "\"Send back\": the founder sends a story's sub-task that is Ready back to its assignee, optionally with a note kept as their comment. A task_verdict event (redo) records it, and TaskDetail.review.redo counts them. The agent's next finish is Ready again.",
    "paramStructure": "by-name",
    "params": [
     {
@@ -6387,11 +6387,10 @@
     },
     {
      "name": "note",
-     "required": true,
+     "required": false,
      "schema": {
       "type": "string",
-      "minLength": 1,
-      "description": "What to change. Markdown."
+      "description": "Optional reason and what to change. Markdown."
      }
     },
     {

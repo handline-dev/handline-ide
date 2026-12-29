@@ -248,7 +248,6 @@ test('story-review seeds a sub-task Ready for you with pictures and a video, and
   assert.equal(Buffer.from(got.data, 'base64').subarray(4, 8).toString(), 'ftyp');
 
   await assert.rejects(client.call('task.ok', { task: 9412, request_id: 'ok-9412' }), /not Ready/);
-  await assert.rejects(client.call('task.redo', { task: 9411, note: ' ', request_id: 'redo-0' }), /note/);
   await client.call('task.comment.add', { task: 9411, text: 'Why the yellow?', request_id: 'ask-9411' });
   const asked = await client.call('task.get', { task: 9411 });
   assert.deepEqual([asked.review?.ready, asked.turns], [true, ready.turns]); // a question to the assignee: still Ready
@@ -273,9 +272,10 @@ test('story-review seeds a sub-task Ready for you with pictures and a video, and
     message: 'no agent named nobody',
     data: { code: 'not_found', what: 'agent', name: 'nobody' },
   });
-  const sent = await client.call('task.redo', { task: 9411, ready: shown, note: 'Make the badge round.', request_id: 'redo-9411' });
+  const sent = await client.call('task.redo', { task: 9411, ready: shown, request_id: 'redo-9411' });
   assert.match(sent.said, /^T9411 sent back to \S+ \(1×\)$/);
   const back = await client.call('task.get', { task: 9411 });
+  assert.equal(back.comments.find((entry) => entry.id === sent.comment)?.text, 'Sent back without a reason.');
   assert.deepEqual([back.review?.ready, back.review?.redo, back.turns?.length ?? 0], [false, 1, 0]);
 
   daemon.tasks.find(9412).review = { ...daemon.tasks.find(9412).review!, ready: true };
@@ -289,7 +289,7 @@ test('story-review seeds a sub-task Ready for you with pictures and a video, and
   const approved = requests.decided.find((row) => row.task?.id === 9412)?.task?.decided;
   assert.deepEqual(sentBack, back.decided);
   assert.deepEqual(approved, merged.decided);
-  assert.deepEqual([sentBack?.verdict, sentBack?.answer, sentBack?.asked_by], ['sent_back', 'Make the badge round.', back.to]);
+  assert.deepEqual([sentBack?.verdict, sentBack?.answer, sentBack?.asked_by], ['sent_back', 'Sent back without a reason.', back.to]);
   assert.deepEqual([approved?.verdict, approved?.answer, approved?.asked_by], ['approved', '', finisher]);
   assert.notEqual(approved?.asked_by, merged.to);
 
