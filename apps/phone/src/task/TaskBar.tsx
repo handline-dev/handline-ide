@@ -1,7 +1,7 @@
 import { useNavigation } from '@react-navigation/native';
 import { Check, MessageCircle, Play, Undo2 } from 'lucide-react-native';
 import { useState, type ReactNode } from 'react';
-import { Keyboard, StyleSheet, View } from 'react-native';
+import { Alert, Keyboard, StyleSheet, View } from 'react-native';
 import { foundersTurn, isChanging, openAsks, SEND_BACK, startsAfter, turnReply } from '@handline/app-core/tasks';
 import { useDraft, useNameOf, usePendingVerdicts, useSettledVerdict, useVerdictPress, useWrite, why } from '@handline/app-data';
 import { useMe } from '@handline/app-react';
@@ -103,6 +103,13 @@ function RunStory({ t }: { t: TaskDetail }) {
 function SendBackBox({ t, close }: { t: TaskDetail; close: () => void }) {
   const nameOf = useNameOf();
   const { keptNote, sendBack } = useVerdictPress(t, { pressed: close, refused: refusedPress });
+  const send = (words: string) => {
+    if (words) return sendBack(words);
+    Alert.alert('Send back without a note?', undefined, [
+      { text: 'Cancel', style: 'cancel' },
+      { text: SEND_BACK.label, onPress: () => sendBack('') },
+    ]);
+  };
   return (
     <NoteBox
       box={`back:${t.id}`}
@@ -111,8 +118,9 @@ function SendBackBox({ t, close }: { t: TaskDetail; close: () => void }) {
       label={SEND_BACK.label}
       icon={Undo2}
       kept={keptNote('back')}
-      send={sendBack}
+      send={send}
       close={close}
+      mayBeEmpty
     />
   );
 }
