@@ -26,6 +26,7 @@ const stmtLogMax = 400
 type guard struct {
 	limit atomic.Pointer[func() time.Duration]
 	log   atomic.Pointer[func(stmt string, ran time.Duration)]
+	trace atomic.Pointer[func(query string)] // a test's watch on the queries sent (Trace)
 	// persons are the personal stores attached to every connection of the pool (person.go); gen is bumped when they or the board's
 	// layout change, and a connection set up under an older one is let go instead of reused.
 	persons personList
@@ -124,6 +125,9 @@ func (c *guardedConn) QueryContext(ctx context.Context, query string, args []dri
 	q, ok := c.Conn.(driver.QueryerContext)
 	if !ok {
 		return nil, driver.ErrSkip
+	}
+	if watch := c.g.trace.Load(); watch != nil {
+		(*watch)(query)
 	}
 	limit := c.g.deadline()
 	if limit <= 0 || !isRead(query) {

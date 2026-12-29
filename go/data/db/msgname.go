@@ -28,7 +28,8 @@ func MsgName(q Q, rid int64) string {
 func MsgNameOf(q Q, ref string) string { return MsgNamesOf(q, []string{ref})[strings.ToLower(ref)] }
 
 // MsgNamesOf is MsgNameOf of each ref, keyed by the ref lowercased, in one query. Refs are hex, so the refs a prefix begins stand
-// together in order around the ref: only the refs just before and just after it can begin with the same prefix.
+// together in order around the ref: only the refs just before and just after it can begin with the same prefix. Each is asked as an
+// ordered first row, not MAX or MIN, which over the view of several stores reads every request.
 func MsgNamesOf(q Q, refs []string) map[string]string {
 	out := map[string]string{}
 	if len(refs) == 0 {
@@ -40,7 +41,8 @@ func MsgNamesOf(q Q, refs []string) map[string]string {
 	}
 	near := map[string][2]string{}
 	rows, err := q.Query(string("WITH x(ref) AS (VALUES "+sqltext.Join(slices.Repeat([]sqltext.SQL{"(?)"}, len(vals)), ",")+") SELECT x.ref, "+
-		"COALESCE((SELECT MAX(ref) FROM requests WHERE ref < x.ref), ''), COALESCE((SELECT MIN(ref) FROM requests WHERE ref > x.ref), '') FROM x"), vals...)
+		"COALESCE((SELECT ref FROM requests WHERE ref < x.ref ORDER BY ref DESC LIMIT 1), ''), "+
+		"COALESCE((SELECT ref FROM requests WHERE ref > x.ref ORDER BY ref LIMIT 1), '') FROM x"), vals...)
 	if err == nil { // on a failed read every name is its shortest prefix
 		defer rows.Close()
 		for rows.Next() {

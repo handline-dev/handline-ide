@@ -43,9 +43,9 @@ func Begun(q Q, tid int64) (bool, error) {
 // A task made agent's current one and not yet told is not in its hand.
 func InHand(q Q, agent string, tid int64) (bool, error) {
 	var n int
-	err := q.QueryRow(string("SELECT (SELECT COUNT(*) FROM task_requests tr JOIN requests r ON r.id = tr.request_id WHERE tr.task_id = ?1 AND r.target = ?2 "+
+	err := q.QueryRow(string("SELECT (WITH asked AS MATERIALIZED (SELECT r.id FROM task_requests tr JOIN requests r ON r.id = tr.request_id WHERE tr.task_id = ?1 AND r.target = ?2 "+
 		"AND r.kind = 'task' AND r.delivered_at IS NOT NULL AND r.delivered_at >= COALESCE((SELECT MAX(x.ts) FROM events x WHERE x.kind = 'release_task' "+
-		"AND json_valid(x.payload) AND json_extract(x.payload, '$.task_id') = ?1), 0)) + "+
+		"AND json_valid(x.payload) AND json_extract(x.payload, '$.task_id') = ?1), 0)) SELECT COUNT(*) FROM asked) + "+
 		"(SELECT COUNT(*) FROM events WHERE kind IN ('task_start', 'task_begin') AND "+eventTask+" = ?1"+SinceRelease("?1")+")"), tid, agent).Scan(&n)
 	return n > 0, err
 }

@@ -20,8 +20,8 @@ func SessionTies(q Q, agent string, tid, prev, since int64) (ours bool, spokenAt
 		"OR kind = 'task_handoff' AND json_extract(payload, '$.from') = ?1)) "+
 		"OR EXISTS(SELECT 1 FROM task_blocks WHERE task_id = ?2 AND blocks_on = ?4), "+
 		"(SELECT MAX(at) FROM (SELECT MAX(delivered_at) AS at FROM requests WHERE target = ?1 AND kind = 'say' AND delivered_at >= ?3 AND "+actor.PersonSQL("requester")+
-		" UNION ALL SELECT MAX(r.delivered_at) FROM comment_tells t JOIN task_comments m ON m.id = t.comment_id JOIN requests r ON r.id = t.request_id "+
-		"WHERE t.reader = ?1 AND r.delivered_at >= ?3 AND "+actor.PersonSQL("m.author")+"))"), agent, tid, since, prev).Scan(&ours, &spokenAt)
+		" UNION ALL SELECT MAX(delivered_at) FROM (WITH told AS MATERIALIZED (SELECT r.delivered_at FROM comment_tells t JOIN task_comments m ON m.id = t.comment_id "+
+		"JOIN requests r ON r.id = t.request_id WHERE t.reader = ?1 AND r.delivered_at >= ?3 AND "+actor.PersonSQL("m.author")+") SELECT delivered_at FROM told)))"), agent, tid, since, prev).Scan(&ours, &spokenAt)
 	if err == nil && !ours && spokenAt.Valid && prev != 0 {
 		takenAt, err = taskTakenAt(q, agent, prev)
 	}
@@ -38,8 +38,10 @@ func taskTakenAt(q Q, agent string, tid int64) (at sql.NullInt64, err error) {
 		(SELECT ts FROM events WHERE kind = 'task_start' AND `+eventTask+` = ?1 AND agent = ?2
 		AND json_extract(payload, '$.was_current') IS NOT ?1 AND id > (SELECT id FROM reset) ORDER BY id DESC LIMIT 1),
 		(SELECT MIN(at) FROM (
-			SELECT MIN(r.delivered_at) AS at FROM task_requests tr JOIN requests r ON r.id = tr.request_id
-			WHERE tr.task_id = ?1 AND r.target = ?2 AND r.kind = 'task' AND r.delivered_at >= (SELECT at FROM reset)
+			SELECT MIN(delivered_at) AS at FROM (WITH asked AS MATERIALIZED (
+				SELECT r.delivered_at FROM task_requests tr JOIN requests r ON r.id = tr.request_id
+				WHERE tr.task_id = ?1 AND r.target = ?2 AND r.kind = 'task' AND r.delivered_at >= (SELECT at FROM reset)
+			) SELECT delivered_at FROM asked)
 			UNION ALL SELECT MIN(ts) FROM events WHERE kind = 'task_begin' AND `+eventTask+` = ?1
 			AND agent = ?2 AND id > (SELECT id FROM reset)
 		))

@@ -550,8 +550,8 @@ func HolderOf(owner string) verdict.Holder {
 // TaskBrief is the task's first linked request, the one that carries its brief when its opener wrote it (requester is OpenedBy);
 // rid 0 when none is linked.
 func TaskBrief(q Q, tid int64) (rid int64, requester, body string, err error) {
-	err = q.QueryRow("SELECT r.id, r.requester, COALESCE(r.body, '') FROM task_requests l JOIN requests r ON r.id = l.request_id "+
-		"WHERE l.task_id = ? ORDER BY l.rowid LIMIT 1", tid).Scan(&rid, &requester, &body)
+	err = q.QueryRow("SELECT r.id, r.requester, COALESCE(r.body, ''), l.rowid FROM task_requests l JOIN requests r ON r.id = l.request_id "+
+		"WHERE l.task_id = ? ORDER BY l.rowid LIMIT 1", tid).Scan(&rid, &requester, &body, new(int64))
 	if errors.Is(err, sql.ErrNoRows) {
 		return 0, "", "", nil
 	}

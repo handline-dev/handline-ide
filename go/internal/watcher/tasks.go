@@ -32,8 +32,8 @@ var taskExtras = []struct {
 	query sqltext.SQL
 	since bool // takes the cutoff of taskLooked
 }{
-	{"SELECT l.task_id, COUNT(*), MAX(r.state_at) FROM tasks t JOIN task_requests l ON l.task_id = t.id JOIN requests r ON r.id = l.request_id " +
-		"WHERE " + taskLooked + " GROUP BY l.task_id", true},
+	{"WITH linked AS MATERIALIZED (SELECT l.task_id, r.state_at FROM tasks t JOIN task_requests l ON l.task_id = t.id JOIN requests r ON r.id = l.request_id " +
+		"WHERE " + taskLooked + ") SELECT task_id, COUNT(*), MAX(state_at) FROM linked GROUP BY task_id", true},
 	{"SELECT task_id, COUNT(*) FROM task_blocks GROUP BY task_id", false},
 	{"SELECT task_id, COUNT(*), group_concat(agent), MAX(since) FROM task_turns GROUP BY task_id", false},
 	{db.ReviewEventsSQL, false}, // a story's sub-task Ready for the founder, or their OK or Redo

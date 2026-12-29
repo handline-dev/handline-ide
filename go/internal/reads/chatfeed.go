@@ -19,7 +19,7 @@ const (
 
 // LinesNewest is where each cursor begins: the newest row of its source.
 var LinesNewest = map[string]sqltext.SQL{
-	LinesTouched: "SELECT COALESCE(MAX(COALESCE(state_at, ts)), 0) FROM requests",
+	LinesTouched: "SELECT COALESCE((SELECT COALESCE(state_at, ts) AS touched FROM requests ORDER BY touched DESC LIMIT 1), 0)",
 	LinesEvents:  "SELECT COALESCE(MAX(id), 0) FROM events",
 	LinesRows:    "SELECT COALESCE(MAX(rowid), 0) FROM transcript_events",
 	LinesPrompts: "SELECT COALESCE(MAX(id), 0) FROM prompt_blocks",

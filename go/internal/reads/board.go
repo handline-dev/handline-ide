@@ -94,15 +94,16 @@ func (e *Env) heldBy(tid int64, me string, blocked bool) (map[string]any, error)
 		sort.Strings(out)
 		return out, nil
 	}
-	held, err := targets("SELECT DISTINCT r.target FROM task_requests l CROSS JOIN requests r ON l.request_id = r.id WHERE l.task_id = ? AND "+asksSQL, tid)
+	held, err := targets("WITH asked AS MATERIALIZED (SELECT r.target FROM task_requests l CROSS JOIN requests r ON l.request_id = r.id WHERE l.task_id = ? AND "+asksSQL+") "+
+		"SELECT DISTINCT target FROM asked", tid)
 	if err != nil {
 		return nil, err
 	}
 	if len(held) > 0 {
 		return now("held", held, nil), nil
 	}
-	kids, err := targets("SELECT DISTINCT r.target FROM requests r JOIN task_requests l ON l.request_id = r.id JOIN tasks c ON c.id = l.task_id "+
-		"WHERE c.parent_task = ? AND "+openTask+" AND "+asksSQL, tid)
+	kids, err := targets("WITH asked AS MATERIALIZED (SELECT r.target FROM requests r JOIN task_requests l ON l.request_id = r.id JOIN tasks c ON c.id = l.task_id "+
+		"WHERE c.parent_task = ? AND "+openTask+" AND "+asksSQL+") SELECT DISTINCT target FROM asked", tid)
 	if err != nil {
 		return nil, err
 	}
@@ -127,7 +128,7 @@ func (e *Env) heldBy(tid int64, me string, blocked bool) (map[string]any, error)
 	} else if own != nil && actor.IsPerson(own.str("owner")) && actingOf(own) == own.str("owner") { // a person's todo nobody else acts on
 		return now("held", []string{own.str("owner")}, nil), nil
 	}
-	linked, err := query(e.DB, "SELECT r.state, r.target, r.kind FROM requests r JOIN task_requests l ON l.request_id = r.id WHERE l.task_id = ? ORDER BY r.id DESC", tid)
+	linked, err := query(e.DB, "SELECT r.state, r.target, r.kind, r.id FROM requests r JOIN task_requests l ON l.request_id = r.id WHERE l.task_id = ? ORDER BY r.id DESC", tid)
 	if err != nil {
 		return nil, err
 	}

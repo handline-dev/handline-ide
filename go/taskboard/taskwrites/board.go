@@ -75,8 +75,8 @@ func asker(tx *sql.Tx, t *task) (string, error) {
 		return t.Reporter.String, nil
 	}
 	var who string
-	err := tx.QueryRowContext(context.Background(), string("SELECT r.requester FROM requests r JOIN task_requests l ON l.request_id = r.id WHERE l.task_id = ? AND "+
-		actor.PersonSQL("r.requester")+" ORDER BY l.rowid LIMIT 1"), t.ID).Scan(&who)
+	err := tx.QueryRowContext(context.Background(), string("SELECT r.requester, l.rowid FROM requests r JOIN task_requests l ON l.request_id = r.id WHERE l.task_id = ? AND "+
+		actor.PersonSQL("r.requester")+" ORDER BY l.rowid LIMIT 1"), t.ID).Scan(&who, new(int64))
 	if errors.Is(err, sql.ErrNoRows) {
 		return t.OpenedBy, nil
 	}

@@ -1,6 +1,7 @@
 package taskwrites
 
 import (
+	"context"
 	"database/sql"
 	"fmt"
 	"strconv"
@@ -319,10 +320,10 @@ func worksOn(tx *sql.Tx, agent string, tid int64) (bool, error) {
 func workKept(q *sql.DB, tid int64) (string, error) {
 	var agent, recorded string
 	var landed int64
-	err := q.QueryRow("SELECT r.target, COALESCE(r.landed_at, 0), COALESCE(a.worktree, '') FROM requests r "+
+	err := q.QueryRowContext(context.Background(), "SELECT r.target, COALESCE(r.landed_at, 0), COALESCE(a.worktree, ''), r.id FROM requests r "+
 		"JOIN task_requests l ON l.request_id = r.id JOIN agent_state a ON a.agent = r.target "+
 		"WHERE l.task_id = ? AND r.state = 'landed' AND r.kind = 'task' AND r.queue_order IS NOT NULL AND a.current_task = ? "+
-		"ORDER BY r.id DESC LIMIT 1", tid, tid).Scan(&agent, &landed, &recorded)
+		"ORDER BY r.id DESC LIMIT 1", tid, tid).Scan(&agent, &landed, &recorded, new(int64))
 	if err == sql.ErrNoRows {
 		return "", nil
 	} else if err != nil {

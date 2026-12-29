@@ -215,9 +215,12 @@ func (l *LiveChat) Messages(ids []int64) (lines []ChatLine, reads map[int64]stri
 
 // Replaced are the taken-back deliveries of a task that one of ids sends again: the chat lists a brief taken back only until then (openedTask).
 func (l *LiveChat) Replaced(ids []int64) ([]int64, error) {
-	return db.IDs(l.e.DB, "SELECT DISTINCT r.id FROM requests n JOIN task_requests nl ON nl.request_id = n.id JOIN task_requests rl ON rl.task_id = nl.task_id "+
-		"JOIN requests r ON r.id = rl.request_id WHERE n.id IN ("+sqltext.Marks(len(ids))+") AND n.kind = 'task' AND r.id < n.id AND r.requester = n.requester "+
-		"AND r.state IN "+neverReached, db.Args(ids)...)
+	// Each side of the join is looked up by id on its own: joining the view to itself reads every request of every store.
+	return db.IDs(l.e.DB, "WITH again AS MATERIALIZED (SELECT id, requester FROM requests WHERE id IN ("+sqltext.Marks(len(ids))+") AND kind = 'task'), "+
+		"pairs AS MATERIALIZED (SELECT n.requester, rl.request_id FROM again n JOIN task_requests nl ON nl.request_id = n.id "+
+		"JOIN task_requests rl ON rl.task_id = nl.task_id WHERE rl.request_id < n.id), "+
+		"earlier AS MATERIALIZED (SELECT id, requester, state FROM requests WHERE id IN (SELECT request_id FROM pairs)) "+
+		"SELECT DISTINCT r.id FROM pairs p JOIN earlier r ON r.id = p.request_id AND r.requester = p.requester WHERE r.state IN "+neverReached, db.Args(ids)...)
 }
 
 // item is it as a line of agent's chat, in the part of its second.

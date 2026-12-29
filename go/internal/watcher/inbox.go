@@ -1,6 +1,7 @@
 package watcher
 
 import (
+	"context"
 	"database/sql"
 	"encoding/json"
 	"fmt"
@@ -17,7 +18,7 @@ import (
 const (
 	floorEveryS  = 600
 	readTouchSQL = "SELECT id, read_at AS touched FROM requests WHERE id >= :floor AND read_at >= :last"
-	newestTouch  = "SELECT COALESCE(MAX(COALESCE(state_at, ts)), 0) FROM requests"
+	newestTouch  = "SELECT COALESCE((SELECT COALESCE(state_at, ts) AS touched FROM requests ORDER BY touched DESC LIMIT 1), 0)"
 )
 
 // Inbox is the inbox topic: an item that arrived (inbox.added) or changed, was read or answered (inbox.changed), in each person's inbox and
@@ -79,7 +80,7 @@ func forYouCursors(q *sql.DB) (string, error) {
 
 func (n *Inbox) floorNow(q *sql.DB) (int64, error) {
 	var floor int64
-	err := q.QueryRow("SELECT COALESCE(MIN(id), 0) FROM requests WHERE ts >= ?", n.now().Unix()-recentS).Scan(&floor)
+	err := q.QueryRowContext(context.Background(), "SELECT COALESCE((SELECT id FROM requests WHERE ts >= ? ORDER BY id LIMIT 1), 0)", n.now().Unix()-recentS).Scan(&floor)
 	return floor, err
 }
 

@@ -302,10 +302,13 @@ func (e *Env) TaskSpend(q db.Q, ids []int64) (map[int64]*Spend, error) {
 	for tid := range want {
 		args = append(args, tid)
 	}
-	// prev is the agent's call just before this one, on whatever task: the (agent, ts) index finds it.
-	rows, err = q.Query(string("SELECT c.task_id, "+pricedColsOf("c")+", (SELECT p.ts FROM token_calls p WHERE p.agent <> '' AND p.agent = c.agent AND p.ts <= c.ts AND p.rowid <> c.rowid "+
-		"ORDER BY p.ts DESC, p.rowid DESC LIMIT 1), (SELECT p.task_id FROM token_calls p WHERE p.agent <> '' AND p.agent = c.agent AND p.ts <= c.ts AND p.rowid <> c.rowid "+
-		"ORDER BY p.ts DESC, p.rowid DESC LIMIT 1) FROM token_calls c WHERE c.task_id IN ("+sqltext.Marks(len(want))+")"), args...)
+	// prev is the agent's call just before this one, on whatever task: the (agent, ts) index of each store finds it, and SQLite merges
+	// the stores' answers. It does so only for this shape: the tasks' calls made first (MATERIALIZED), and an ORDER BY of a column the
+	// lookup itself selects (a store's index gives its calls of one second newest row first). Anything else reads every call of every store.
+	const prev = " FROM token_calls p WHERE p.agent <> '' AND p.agent = c.agent AND p.ts <= c.ts AND p.rowid <> c.id ORDER BY p.ts DESC LIMIT 1)"
+	rows, err = q.Query(string("WITH c AS MATERIALIZED (SELECT rowid AS id, task_id, "+pricedCols+" FROM token_calls WHERE task_id IN ("+
+		sqltext.Marks(len(want))+")) SELECT c.task_id, "+pricedColsOf("c")+", (SELECT p.ts"+prev+
+		", (SELECT task_id FROM (SELECT p.task_id, p.ts"+prev+") FROM c"), args...)
 	if err != nil {
 		return nil, err
 	}

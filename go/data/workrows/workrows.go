@@ -80,8 +80,9 @@ func Callers(q db.Q, since int64) (map[string]bool, error) {
 
 // ResumeContexts is, for each closed agent with a session to resume, the context its last main call in that session read, tokens.
 func ResumeContexts(q db.Q) (map[string]int64, error) {
-	rows, err := q.Query("SELECT a.agent, (SELECT t.inp + t.cc + t.cr FROM token_calls t WHERE t.session = a.resume_session AND t.side = 0 " +
-		"ORDER BY t.ts DESC LIMIT 1) FROM agent_state a WHERE COALESCE(a.resume_session, '') <> '' AND COALESCE(a.closed_at, 0) <> 0")
+	// The ordered column is selected beside the figure, so each store answers by its index (the session's) and SQLite merges them.
+	rows, err := q.Query("SELECT a.agent, (SELECT ctx FROM (SELECT t.inp + t.cc + t.cr AS ctx, t.ts FROM token_calls t WHERE t.session = a.resume_session AND t.side = 0 " +
+		"ORDER BY t.ts DESC LIMIT 1)) FROM agent_state a WHERE COALESCE(a.resume_session, '') <> '' AND COALESCE(a.closed_at, 0) <> 0")
 	if err != nil {
 		return nil, err
 	}

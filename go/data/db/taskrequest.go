@@ -81,8 +81,9 @@ func turnRequest(q Q, tid int64, agent string) (sql.NullInt64, error) {
 	} else if err != nil {
 		return req, err
 	}
-	if err := q.QueryRow("WITH RECURSIVE up(id, parent) AS (SELECT id, parent_id FROM requests WHERE id = ? "+
-		"UNION SELECT r.id, r.parent_id FROM requests r JOIN up ON r.id = up.parent) SELECT id FROM up WHERE parent IS NULL", rid).Scan(&top); err != nil {
+	// Each step up reads one request by its id: joining the view in the recursion reads every request of every store.
+	if err := q.QueryRow("WITH RECURSIVE up(id) AS (SELECT ? UNION SELECT (SELECT parent_id FROM requests r WHERE r.id = up.id) FROM up WHERE up.id IS NOT NULL) "+
+		"SELECT id FROM up WHERE id IS NOT NULL AND EXISTS (SELECT 1 FROM requests r WHERE r.id = up.id AND r.parent_id IS NULL)", rid).Scan(&top); err != nil {
 		return req, err
 	}
 	err = q.QueryRow("SELECT request FROM tasks WHERE id = COALESCE((SELECT id FROM tasks WHERE from_request = ?1 ORDER BY id LIMIT 1), "+

@@ -38,7 +38,7 @@ func (e *Env) loginGroups(person, target string, workspace int64) ([]*loginGroup
 		args = append(args, workspace)
 	}
 	rows, err := query(e.DB, `SELECT a.id, s.account, COALESCE(
-		(SELECT MAX(r.ts) FROM requests r WHERE r.target = 'a' || a.id AND r.typed_at IS NULL), s.updated, 0) AS last
+		(SELECT r.ts FROM requests r WHERE r.target = 'a' || a.id AND r.typed_at IS NULL ORDER BY r.ts DESC LIMIT 1), s.updated, 0) AS last
 		FROM agents a JOIN people p ON 'p' || p.id = a.owner LEFT JOIN agent_state s ON s.agent = 'a' || a.id
 		WHERE a.owner = ? AND p.removed_at IS NULL AND a.enabled = 1 AND `+where+` ORDER BY a.id`, args...)
 	if err != nil {

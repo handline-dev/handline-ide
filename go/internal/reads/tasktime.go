@@ -422,7 +422,7 @@ func noTask(tid int64) error {
 
 // withDeliveries puts the task's landed deliveries among its events in time order, as kind "delivered" with the target in "agent" and "target".
 func withDeliveries(e *Env, tid int64, events []row) ([]row, error) {
-	landed, err := query(e.DB, "SELECT r.landed_at AS ts, r.target, r.target AS agent FROM requests r JOIN task_requests l ON l.request_id = r.id "+
+	landed, err := query(e.DB, "SELECT r.landed_at AS ts, r.target, r.target AS agent, r.id AS request FROM requests r JOIN task_requests l ON l.request_id = r.id "+
 		"WHERE l.task_id = ? AND "+db.HasLanded("r.")+" AND NOT "+actor.PersonSQL("r.target")+" ORDER BY r.landed_at, r.id", tid)
 	if err != nil {
 		return nil, err

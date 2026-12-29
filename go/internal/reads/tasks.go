@@ -557,14 +557,15 @@ func keyedOrder(params map[string]any, state *string, before *int64, decider str
 }
 
 func (e *Env) firstRequest(tid int64) (row, error) {
-	return queryOne(e.DB, "SELECT r.* FROM task_requests l JOIN requests r ON r.id = l.request_id "+
+	// The link's rowid is selected because it is ordered by: without it the join reads every request of every store (likewise below).
+	return queryOne(e.DB, "SELECT r.*, l.rowid AS linked FROM task_requests l JOIN requests r ON r.id = l.request_id "+
 		"WHERE l.task_id = ? ORDER BY l.rowid LIMIT 1", tid)
 }
 
 // askerSQL is askerFrom as a column of a tasks row. The + keeps the planner off requests_requester, which would read every request
 // of a person's for each task.
-const askerSQL = "COALESCE(NULLIF(reporter, ''), (SELECT r.requester FROM task_requests l JOIN requests r ON r.id = l.request_id " +
-	"WHERE l.task_id = tasks.id AND +r.requester GLOB 'p[0-9]*' ORDER BY l.rowid LIMIT 1), opened_by)"
+const askerSQL = "COALESCE(NULLIF(reporter, ''), (SELECT requester FROM (SELECT r.requester, l.rowid FROM task_requests l JOIN requests r ON r.id = l.request_id " +
+	"WHERE l.task_id = tasks.id AND +r.requester GLOB 'p[0-9]*' ORDER BY l.rowid LIMIT 1)), opened_by)"
 
 // askerFrom is who task row t answers to when it closes. Its reporter when one was set; else person, the sender of the first request
 // linked to it that a person sent; else whoever opened it.
@@ -604,7 +605,7 @@ func (e *Env) originsIn(ids []int64) (map[int64]string, error) {
 
 // personsIn is, for each task of ids with a request a person sent linked, the sender of the first of them.
 func (e *Env) personsIn(ids []int64) (map[int64]string, error) {
-	return e.sendersIn("SELECT l.task_id AS id, r.requester FROM task_requests l JOIN requests r ON r.id = l.request_id "+
+	return e.sendersIn("SELECT l.task_id AS id, r.requester, l.rowid AS linked FROM task_requests l JOIN requests r ON r.id = l.request_id "+
 		"WHERE l.task_id IN ("+sqltext.Marks(len(ids))+") AND +r.requester GLOB 'p[0-9]*' ORDER BY l.rowid DESC", ids) // newest first, so the first link's sender is written last; + as in askerSQL
 }
 
@@ -1197,7 +1198,7 @@ func commentJSON(q db.Q, m row, parts func(string) []any, store *attachments.Sto
 // whom the comment went to, and is left out.
 func commentReaders(q db.Q, mid int64) ([]any, error) {
 	rows, err := query(q, "SELECT t.reader, t.request_id, r.read_at, r.delivered_at, r.typed_at, r.landed_at, r.send_now, r.notice, "+
-		db.NeverReached("r.")+" AS never, "+db.ResentFrom("t.request_id")+" AS resent_from "+
+		db.NeverReached("r.")+" AS never, "+db.ResentFrom("t.request_id")+" AS resent_from, t.rowid AS told "+
 		"FROM comment_tells t JOIN requests r ON r.id = t.request_id WHERE t.comment_id = ? ORDER BY t.rowid", mid)
 	if err != nil {
 		return nil, err

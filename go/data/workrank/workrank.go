@@ -23,7 +23,9 @@ func RequestRanks(q db.Q, requests []*db.Request) (WorkRank, error) {
 	for i, request := range requests {
 		ids[i] = request.ID
 	}
-	rows, err := q.Query(string("SELECT r.ts, r.requester, COALESCE(root.requester, ''), root.ts, COALESCE(t.priority, 4), served.created_at FROM requests r LEFT JOIN requests root ON root.chain_id = r.chain_id AND root.chain_depth = 0 LEFT JOIN task_requests l ON l.request_id = r.id LEFT JOIN tasks t ON t.id = l.task_id AND t.done_evidence IS NULL AND t.discarded_by IS NULL LEFT JOIN tasks served ON served.id = t.request WHERE r.id IN ("+sqltext.Marks(len(ids))+")"), db.Args(ids)...)
+	rows, err := q.Query(string("WITH asked AS MATERIALIZED (SELECT id, ts, requester, chain_id FROM requests WHERE id IN ("+sqltext.Marks(len(ids))+")), "+
+		"roots AS MATERIALIZED (SELECT chain_id, requester, ts FROM requests WHERE chain_id IN (SELECT chain_id FROM asked) AND chain_depth = 0) "+
+		"SELECT r.ts, r.requester, COALESCE(root.requester, ''), root.ts, COALESCE(t.priority, 4), served.created_at FROM asked r LEFT JOIN roots root ON root.chain_id = r.chain_id LEFT JOIN task_requests l ON l.request_id = r.id LEFT JOIN tasks t ON t.id = l.task_id AND t.done_evidence IS NULL AND t.discarded_by IS NULL LEFT JOIN tasks served ON served.id = t.request"), db.Args(ids)...)
 	if err != nil {
 		return best, err
 	}
@@ -62,7 +64,9 @@ func TaskWorkRank(q db.Q, id int64) (WorkRank, error) {
 	var servedAt sql.NullInt64
 	var requestedAt sql.NullInt64
 	var createdAt int64
-	err := q.QueryRow(string("SELECT priority, COALESCE(queued_at, created_at), opened_by, created_at, (SELECT created_at FROM tasks served WHERE served.id = tasks.request), (SELECT MIN(CASE WHEN "+actor.PersonSQL("root.requester")+" THEN root.ts ELSE r.ts END) FROM task_requests l JOIN requests r ON r.id = l.request_id LEFT JOIN requests root ON root.chain_id = r.chain_id AND root.chain_depth = 0 WHERE l.task_id = tasks.id AND ("+actor.PersonSQL("r.requester")+" OR "+actor.PersonSQL("root.requester")+")) FROM tasks WHERE id = ?"), id).Scan(&rank.Tier, &rank.Since, &opener, &createdAt, &servedAt, &requestedAt)
+	err := q.QueryRow(string("WITH asked AS MATERIALIZED (SELECT r.ts, r.requester, r.chain_id FROM task_requests l JOIN requests r ON r.id = l.request_id WHERE l.task_id = ?1), "+
+		"roots AS MATERIALIZED (SELECT chain_id, requester, ts FROM requests WHERE chain_id IN (SELECT chain_id FROM asked) AND chain_depth = 0) "+
+		"SELECT priority, COALESCE(queued_at, created_at), opened_by, created_at, (SELECT created_at FROM tasks served WHERE served.id = tasks.request), (SELECT MIN(CASE WHEN "+actor.PersonSQL("root.requester")+" THEN root.ts ELSE r.ts END) FROM asked r LEFT JOIN roots root ON root.chain_id = r.chain_id WHERE ("+actor.PersonSQL("r.requester")+" OR "+actor.PersonSQL("root.requester")+")) FROM tasks WHERE id = ?1"), id).Scan(&rank.Tier, &rank.Since, &opener, &createdAt, &servedAt, &requestedAt)
 	if actor.IsPerson(opener) {
 		rank.Tier, rank.Since = 0, createdAt
 	}
