@@ -37,6 +37,7 @@ import type { Script } from '#src/script.ts';
 import { accountsReply, view, type Session } from '#src/session.ts';
 import type { FakeTasks } from '#src/tasks.ts';
 import { taskCall } from '#src/taskcall.ts';
+import { dismissMove, moveTask, seatPorts } from '#src/taskmove.ts';
 import type { FakeWork } from '#src/workroom.ts';
 import type { FakeWorkspaces } from '#src/workspaces.ts';
 import type { FakeRules } from '#src/workspacerules.ts';
@@ -238,12 +239,19 @@ function github({ d, c, method, p, ok }: Call): { value: unknown } | null {
 /** action.cancel: the action of any kind with this id, cancelled as its kind's own cancel does. */
 function actionCancel({ d, c, method, p, ok }: Call): { value: unknown } | null {
   if (method !== 'action.cancel') return null;
-  return { value: cancelAction([d.spaces.moves, accountActions(d.accounts), githubOf(d)], p, { role: c.role, caller: c.caller.key, ok }) };
+  return {
+    value: cancelAction([d.spaces.moves, d.tasks.deviceMoves, accountActions(d.accounts), githubOf(d)], p, {
+      role: c.role,
+      caller: c.caller.key,
+      ok,
+    }),
+  };
 }
 
-/** action.dismiss of an update or make-main result; a move's is the workspaces module's. */
+/** action.dismiss of a task's move, or an update or make-main result; a workspace move's is the workspaces module's. */
 function actionDismiss({ d, method, p, ok }: Call): { value: unknown } | null {
   if (method !== 'action.dismiss' || typeof p.action !== 'number') return null;
+  if (dismissMove(d.tasks, p.action)) return { value: ok('Done.') };
   const seen = d.admin.nodeUpdate.actions.dismiss(p.action);
   if (seen === 'none') return null;
   if (seen === 'running') throw refused({ gate: 'state', reason: 'The action is still running: it can be hidden once it has ended.' });
@@ -414,14 +422,17 @@ function removeAttachment(d: ModuleHost, p: Record<string, unknown>, ok: Ok): ob
 }
 
 function taskOf({ d, c, method, p }: { d: ModuleHost; c: Conn; method: string; p: Record<string, unknown> }): unknown {
+  const callerNode = () => callerNodeOf(c.caller, (id) => d.admin.lent.get(id)?.node);
+  const { admin, sessions, tasks } = d;
   return taskCall({
-    tasks: d.tasks,
+    tasks,
     method,
     p,
     person: c.caller.name,
     agent: c.role === ('agent' satisfies Role),
     script: d.script,
-    callerNode: () => callerNodeOf(c.caller, (id) => d.admin.lent.get(id)?.node),
+    callerNode,
+    move: () => moveTask({ tasks, admin, sessions, p, caller: c.caller, callerNode, now: d.iso(), ...seatPorts(d) }),
   });
 }
 

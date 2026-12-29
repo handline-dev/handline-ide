@@ -128,6 +128,23 @@ export class FakeTasks extends TaskReviews {
     this.change(this.find(id), { device: node });
   }
 
+  /** Tells a task's change that is no change of its row, as a move's next stage. */
+  touch(id: number): void {
+    const t = this.find(id);
+    this.emit(this.view(t));
+  }
+
+  /** The end of a task.move: its new machine and person, and the daemon's note of it on the task. */
+  movedDevice(
+    id: number,
+    { device, runAs, note, seat }: { device: string; runAs: string | undefined; note: string; seat?: { from: string; to: string } },
+  ): void {
+    const t = this.find(id);
+    this.addComment(t, { author: 'daemon', text: note });
+    if (seat) (t.handoffLog ??= []).push({ at: this.now(), who: `${seat.from} → ${seat.to}`, text: note });
+    this.change(t, { device, run_as: runAs, ...(seat && { to: seat.to, acting: seat.to, turns: [] }) });
+  }
+
   edit(p: Record<string, unknown>, agent = false): void {
     const t = this.find(p.task);
     if (t.state === 'discarded' && Object.keys(p).some((k) => !['task', 'body', 'request_id'].includes(k)))
@@ -213,6 +230,7 @@ const SERVED = new Set([
   'task.changes',
   'task.file',
   'task.pr',
+  'task.move',
   'task.new',
   'task.edit',
   'task.discard',

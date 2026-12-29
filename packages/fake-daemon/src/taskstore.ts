@@ -15,6 +15,7 @@ import { waitsOn } from '#src/agentwaits.ts';
 import { refs, type FakeAttachments } from '#src/attachments.ts';
 import { between, tempComment } from '#src/tempview.ts';
 import { lineFields } from '#src/tasklines.ts';
+import { FakeTaskMoves, moveFields } from '#src/taskmove.ts';
 
 export type { Row } from '#src/taskrow.ts';
 
@@ -59,6 +60,7 @@ export class TaskStore {
   readonly lessons = new Map<string, Lesson[]>();
   /** Lessons removed since: still rows of their task's timeline, as the daemon's add events are. */
   protected removedLessons: Lesson[] = [];
+  readonly deviceMoves = new FakeTaskMoves();
   private pastResults = new WeakMap<Row, TimelineRow[]>();
   /** Who the write now being answered is from, so the history can say who changed what. */
   by = 'founder';
@@ -220,6 +222,7 @@ export class TaskStore {
     const opener = this.draftOpener(row);
     return {
       ...taskFields(row),
+      ...moveFields(row, this.host.sessions, this.deviceMoves),
       ...(opener ? { acting: opener } : {}),
       unread: fresh.length,
       first_unread: fresh.length ? Math.min(...fresh.map((m) => m.id)) : null,

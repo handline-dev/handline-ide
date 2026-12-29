@@ -23,6 +23,11 @@ export class FakeShare {
 
   private defaultOf = (): Share => 'off';
 
+  /** Whether node shares with nobody: placement leaves it out, its own person's work too. */
+  off(node: string): boolean {
+    return (this.shares.get(node)?.value ?? this.defaultOf()) === 'off';
+  }
+
   /** Whether node's Share lets person's work run there: its own person always, everyone for team, the named people for people (go: Share.Allows). */
   allows(node: string, person: string): boolean {
     if (person === this.personOf(node)) return true;

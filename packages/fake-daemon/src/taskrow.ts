@@ -49,6 +49,8 @@ export type Row = Omit<Task, 'decided'> & {
   answers?: LineAnswer[];
   /** The node id its session starts on, kept once; task.get serves it, null until placed. */
   device?: string | null;
+  /** Whose account runs it on that machine, when not its holder's owner: runs_on's person. */
+  run_as?: string;
 };
 
 /** The person a request opened by `from` is from; null for an agent's, whose row names the person itself (requested_by). */
@@ -79,6 +81,7 @@ export function taskFields(row: Row): Task {
     covers: _covers,
     answers: _answers,
     device: _device,
+    run_as: _runAs,
     decided,
     ...t
   } = row;

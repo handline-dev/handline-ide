@@ -1,0 +1,250 @@
+// task.move as the daemon runs it: a person's move of an assigned task to another machine, kept as one task_move action on the task
+// (wait, draining, reading, done). The task changes machine only when the action ends well; refusals before it begins are the daemon's.
+import type { LastAction, Node, TaskDetail } from '@handline/contract';
+import { FakeActions } from '#src/actions.ts';
+import type { FoundAction } from '#src/actioncancel.ts';
+import type { FakeAdmin } from '#src/admin.ts';
+import { Failure, badRequest, refused } from '#src/errors.ts';
+import { MASTER_NODE } from '#src/lentnode.ts';
+import { OWNER, identOf } from '#src/names.ts';
+import type { ModuleHost } from '#src/modules.ts';
+import { newSession, view, type Session } from '#src/session.ts';
+import { hiredFrom } from '#src/tempview.ts';
+import type { FakeTasks } from '#src/tasks.ts';
+import type { Row } from '#src/taskrow.ts';
+
+const ownerOf = (sessions: Map<string, Session>, agent: string): string => sessions.get(agent)?.fx.view?.owner ?? OWNER;
+const holderOf = (t: Row): string => t.acting ?? t.to;
+
+/** The moves of every task, by task number. */
+export class FakeTaskMoves {
+  /** How long each stage of a move is held. */
+  stepMs = 500;
+  /** A test or seed puts the reason the next move fails with while draining, as "the agent is still working; …". */
+  failNext: string | null = null;
+  private actions = new FakeActions();
+  private tasks = new Map<number, number>(); // action id -> task
+
+  last(task: number): LastAction | undefined {
+    return this.actions.last(`t${task}`, 'task_move');
+  }
+
+  /** Begins the move's action; null when one runs for the task already. */
+  begin(task: number, to: string): LastAction | null {
+    if (this.actions.running('task_move', `t${task}`)) return null;
+    const row = this.actions.begin('task_move', `t${task}`, 'wait');
+    row.target = to;
+    row.cancellable = false;
+    this.tasks.set(row.id, task);
+    return { ...row };
+  }
+
+  stage(task: number, stage: string): void {
+    this.actions.stage('task_move', `t${task}`, stage);
+  }
+
+  end(task: number, outcome: { state: 'done' | 'failed'; said: string }): void {
+    this.actions.end('task_move', `t${task}`, outcome);
+  }
+
+  /** action.cancel finds a move too, which it never cancels. */
+  findAction(id: number): FoundAction | undefined {
+    const task = this.tasks.get(id);
+    const action = task === undefined ? undefined : this.last(task);
+    return action?.id === id ? { action, cancel: () => undefined } : undefined;
+  }
+
+  /** action.dismiss of a move: the task it was on, 'running' while it runs, undefined for another kind's id. */
+  dismiss(id: number): number | 'running' | undefined {
+    const task = this.tasks.get(id);
+    if (task === undefined) return undefined;
+    return this.actions.dismiss(id) === 'running' ? 'running' : task;
+  }
+}
+
+/** A task's runs_on and last_action, on its list row, change notice and detail, as the daemon puts them on all three. */
+export function moveFields(t: Row, sessions: Map<string, Session>, moves: FakeTaskMoves): Pick<TaskDetail, 'runs_on' | 'last_action'> {
+  const holder = holderOf(t);
+  const person = t.run_as ?? ownerOf(sessions, /^p\d+$|^human$/.test(holder) ? t.to : holder);
+  const last = moves.last(t.id);
+  return { runs_on: t.device ? { person, device: t.device } : null, ...(last && { last_action: last }) };
+}
+
+export type MoveCall = {
+  tasks: FakeTasks;
+  admin: Pick<FakeAdmin, 'moveSide' | 'lentNodes' | 'shares'>;
+  sessions: Map<string, Session>;
+  p: Record<string, unknown>;
+  caller: { key: string; kind: string };
+  /** The caller's own machine; throws when it runs no work. */
+  callerNode: () => string;
+  now: string;
+  /** Whether agent is its workspace's land_by agent, which keeps one seat for everyone. */
+  lands: (agent: string) => boolean;
+  /** Tells that an agent's row changed. */
+  agentChanged: (s: Session) => void;
+};
+
+/** The agent that holds the task once person takes it: agent itself for its owner or a land_by agent, else person's own seat of it,
+ * made on first use (the daemon's team.SeatFor). */
+function seatFor({ sessions, lands, agentChanged, now }: MoveCall, agent: string, person: string): string {
+  if (ownerOf(sessions, agent) === person || lands(agent)) return agent;
+  const origin = hiredFrom(sessions, agent) || agent;
+  if (ownerOf(sessions, origin) === person) return origin;
+  const kept = [...sessions].find(([key]) => hiredFrom(sessions, key) === origin && ownerOf(sessions, key) === person);
+  if (kept) return kept[0];
+  let n = 1;
+  while (sessions.has(`a${n}`)) n++;
+  const key = `a${n}`;
+  const { name, workspace } = identOf(origin);
+  const { fx } = sessions.get(origin)!;
+  const view = { hired_from: origin, name: `${name}-${n}`, workspace, owner: person };
+  const seat = newSession({ ...fx, name: key, state: 'idle', wall: undefined, task: null, view }, now);
+  sessions.set(key, seat);
+  agentChanged(seat);
+  return key;
+}
+
+/** As the daemon's placement picks: of every machine, the main one and the caller's own included, that shares, lets the person in and
+ * takes a session now, the least busy; '' when none does. */
+function sharedPick({ admin, caller, now }: MoveCall): string {
+  const cpu = new Map((admin.lentNodes(now) as unknown as Node[]).map((n) => [n.id as string, n.cpu_hour_pct ?? 0]));
+  const takes = (node: string) => {
+    const side = admin.moveSide(node);
+    const shared = !admin.shares.off(node) && admin.shares.allows(node, caller.key);
+    return shared && !!side && !side.down && !side.runs;
+  };
+  const nodes = [MASTER_NODE, ...cpu.keys()].filter(takes);
+  return nodes.sort((a, b) => (cpu.get(a) ?? 0) - (cpu.get(b) ?? 0) || a.localeCompare(b))[0] ?? '';
+}
+
+/** Refuses a target that does not permit the person, or takes no session now; repeated after draining. */
+function checkTarget({ admin, caller }: MoveCall, to: string): void {
+  const person = caller.key;
+  const side = admin.moveSide(to);
+  if (side && !admin.shares.allows(to, person)) throw refused({ gate: 'device', reason: 'That machine is not shared with you.' });
+  if (!side) throw refused({ gate: 'device', reason: 'it is not a machine of this main computer' });
+  if (side.down) throw refused({ gate: 'device', reason: side.down });
+  if (side.runs) throw refused({ gate: 'device', reason: `${side.name} runs ${side.runs}` });
+}
+
+function destination(call: MoveCall, to: string): string {
+  if (to === 'shared') return sharedPick(call);
+  if (to !== 'this') return to;
+  try {
+    return call.callerNode();
+  } catch {
+    throw refused({ gate: 'device', reason: 'This device cannot run work.' });
+  }
+}
+
+/** The checks before the action begins, in the daemon's order; the machine to move to and whether the source is offline. */
+function prepare(call: MoveCall, t: Row, from: string) {
+  const { tasks, sessions } = call;
+  const person = call.caller.key;
+  const agent = holderOf(t);
+  if (t.state === 'done' || t.state === 'discarded' || !tasks.isAgent(agent))
+    throw refused({ gate: 'state', reason: 'The task is not held by a working agent.' });
+  if (sessions.get(agent)?.fx.task?.id !== t.id) throw refused({ gate: 'state', reason: "The task is not the agent's current task." });
+  if (!t.device || t.device !== from) throw refused({ gate: 'state', reason: 'The task moved already.' });
+  const side = call.admin.moveSide(from);
+  const offline = !side || side.offline;
+  if (!offline && (t.run_as ?? ownerOf(sessions, agent)) !== person)
+    throw refused({ gate: 'state', reason: 'Take over is for a task whose device is offline.' });
+  const to = destination(call, String(call.p.to));
+  if (!to) throw refused({ gate: 'device', reason: 'No machine shared with you can take it now.' });
+  if (to === from) throw refused({ gate: 'state', reason: 'The task is already on that machine.' });
+  checkTarget(call, to);
+  return { agent, to, offline };
+}
+
+/** The end of a move: the checks again, then the task's machine and the daemon's note of it. */
+function commit(call: MoveCall, id: number, { from, to, agent, offline }: ReturnType<typeof prepare> & { from: string }) {
+  const { tasks, admin, sessions } = call;
+  const person = call.caller.key;
+  const t = tasks.find(id);
+  checkTarget(call, to);
+  if (t.state === 'done' || t.state === 'discarded') throw new Error('the task is not held by a working agent');
+  if (holderOf(t) !== agent) throw new Error('the task holder changed while it was moving');
+  if (sessions.get(agent)?.fx.task?.id !== id) throw new Error("the task is not the agent's current task");
+  if (t.device !== from) throw new Error('the task moved already');
+  const name = (node: string) => admin.moveSide(node)?.name ?? node;
+  const note =
+    `Moved from ${name(from)} to ${name(to)} to run on ${person}. Uncommitted edits stay on ${name(from)}.` +
+    (offline ? ` Its commits stay on ${name(from)}.` : '');
+  tasks.deviceMoves.stage(id, 'done');
+  tasks.deviceMoves.end(id, { state: 'done', said: note });
+  const holder = seatFor(call, agent, person);
+  const runAs = holder === agent && ownerOf(sessions, agent) !== person ? person : undefined;
+  if (holder !== agent) handOver(call, { from: agent, to: holder });
+  tasks.movedDevice(id, { device: to, runAs, note, ...(holder !== agent && { seat: { from: agent, to: holder } }) });
+}
+
+/** The task leaves the old agent's desk for the seat's. */
+function handOver({ sessions, agentChanged }: MoveCall, { from, to }: { from: string; to: string }): void {
+  const [was, seat] = [sessions.get(from)!, sessions.get(to)!];
+  seat.fx = { ...seat.fx, task: was.fx.task };
+  was.fx = { ...was.fx, task: null };
+  agentChanged(was);
+  agentChanged(seat);
+}
+
+/** action.dismiss of a task's move: false for another kind's id; a running one is refused. */
+export function dismissMove(tasks: FakeTasks, id: number): boolean {
+  const moved = tasks.deviceMoves.dismiss(id);
+  if (moved === 'running') throw refused({ gate: 'state', reason: 'The action is still running: it can be hidden once it has ended.' });
+  if (moved === undefined) return false;
+  tasks.touch(moved);
+  return true;
+}
+
+/** What a move's hand over to a person's seat reads and tells. */
+export function seatPorts(d: ModuleHost): Pick<MoveCall, 'lands' | 'agentChanged'> {
+  const lands = (agent: string): boolean => {
+    const workspace = identOf(agent, hiredFrom(d.sessions, agent)).workspace;
+    if (!d.spaces.list().some((w) => w.key === workspace)) return false;
+    const { rules } = d.rules.rules({ workspace }) as { rules: { key: string; value: unknown }[] };
+    return rules.some((r) => r.key === 'land_by' && r.value === agent);
+  };
+  const agentChanged = (s: Session) =>
+    d.emit('agents', 'agent.changed', { agent: s.fx.name, data: view(s, d.tasks) as unknown as Record<string, unknown> });
+  return { lands, agentChanged };
+}
+
+/** task.move: answers the action it began; the stages run behind, each telling the task's change. */
+export function moveTask(call: MoveCall): { action: LastAction } {
+  const { tasks, p, caller } = call;
+  if (caller.kind !== 'person' && caller.kind !== 'device') throw refused({ gate: 'role', reason: 'Only a person can move a task.' });
+  const moves = tasks.deviceMoves;
+  const from = String(p.from);
+  if (!from.trim() || !String(p.to).trim()) throw badRequest('from and to name the machines', 'to');
+  const t = tasks.find(p.task);
+  const plan = { ...prepare(call, t, from), from };
+  const action = moves.begin(t.id, plan.to);
+  // The daemon answers a second move while one runs with a plain error.
+  if (!action) throw new Failure('internal', 'internal error');
+  const step = (run: () => void) =>
+    setTimeout(() => {
+      try {
+        run();
+      } catch (e) {
+        moves.end(t.id, { state: 'failed', said: (e as Error).message });
+        tasks.touch(t.id);
+      }
+    }, moves.stepMs).unref();
+  const stage = (name: string, next: () => void) => {
+    moves.stage(t.id, name);
+    tasks.touch(t.id);
+    step(next);
+  };
+  tasks.touch(t.id);
+  step(() =>
+    stage('draining', () => {
+      const failed = moves.failNext;
+      moves.failNext = null;
+      if (failed) throw new Error(failed);
+      stage('reading', () => commit(call, t.id, plan));
+    }),
+  );
+  return { action };
+}
