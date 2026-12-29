@@ -64,6 +64,11 @@ describe('planOf', () => {
         for (const activity of ['working', 'resting'] as const) {
           const plan = planOf({ house: team(n, activity), dark: new Set(), layout: layoutOf(k) });
           walkable(plan, `layout ${k}, team of ${n}`);
+          // No room is shut off, those with no seat in them either.
+          const floor = squaresOf({ w: plan.w, d: plan.d, solid: footprints(plan.blocks), tile: SQUARE });
+          const reached = new Set(squaresFrom(floor, plan.entry));
+          const cut = Array.from(floor.free).filter((free, i) => free && !reached.has(i)).length;
+          expect(cut, `squares cut off, layout ${k}, team of ${n}`).toBeLessThan(10);
         }
   });
 

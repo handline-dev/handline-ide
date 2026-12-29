@@ -45,13 +45,19 @@ export const SIDE = sq(1); // the walkway either side of a team room's desks
 const ROOM_W = SIDE + PER * PITCH + SIDE;
 export const ROW1 = sq(3); // a team room's first row's desk front, from its back wall
 const ROW2 = sq(8); // room between the rows for the first row's names
+// A row of rooms is as deep as its desks: one row of them, or two.
+const SHALLOW_D = sq(7);
 export const ROOM_D = sq(11);
 export const CORRIDOR = sq(3);
 export const HALL = sq(5);
+// Roomy's own, narrower: its rooms already open the floor up.
+const AISLE = sq(2);
+const LOBBY = sq(4); // the founder's desk leaves a square's way past it to the rooms beside
 const RIGHT_W = sq(10);
+const GROUP_W = sq(9); // two sofas and an armchair, with the step to the next group
 const MEETING_D = sq(7); // with the kitchen, leaves two lounge rows beside two team rooms
 const KITCHEN_D = sq(7);
-const UNDER = sq(5); // the floor under the team rooms, before the front wall
+const UNDER = sq(4); // the floor under the team rooms, before the front wall
 export const DOORWAY = sq(2);
 export const LOUNGE_TOP = sq(3); // the lounge's depth before its sofa rows
 export const TILE: RGB = [244, 230, 210];
@@ -104,7 +110,7 @@ export function planOf({
   layout?: Layout;
   extra?: number;
 }): Room {
-  const hallW = HALL + sq(extra);
+  const hallW = LOBBY + sq(extra);
   const { colours } = layout;
   const people = crew(house);
   // Resting while its prompt cache lives, an agent stays at its desk with its chair turned to the camera; after, it goes to a sofa.
@@ -113,21 +119,30 @@ export function planOf({
   const rows = rooms > 1 ? 2 : 1;
   const cols = Math.ceil(rooms / rows);
   const leftW = cols * ROOM_W;
-  const leftD = rows * ROOM_D + (rows - 1) * CORRIDOR;
+  // Where each row of rooms starts and how deep it is: the rooms fill column by column, so a row holds every `rows`th.
+  const depths = Array.from({ length: rows }, (_, row) =>
+    roomSeats.some((seats, r) => r % rows === row && seats.length > PER) ? ROOM_D : SHALLOW_D,
+  );
+  const tops = depths.map((_, row) => depths.slice(0, row).reduce((z, deep) => z + deep + AISLE, 0));
+  const leftD = tops[rows - 1] + depths[rows - 1];
   const hall = leftW;
   const rx = hall + hallW;
-  const w = rx + RIGHT_W;
   const meets = rooms > 1;
   const fixed = (meets ? MEETING_D : 0) + LOUNGE_TOP + KITCHEN_D;
   // Each has its own sofa seat, in team order, so one getting up moves nobody else; there are sofas for the whole team, so the office
-  // keeps its shape as people rest.
-  const sofaRows = Math.max(1, Math.ceil(people.length / SEATS));
+  // keeps its shape as people rest. Its groups of seats stand abreast as far as it takes to be no deeper than the team rooms.
+  const groups = Math.max(1, Math.ceil(people.length / SEATS));
+  let sofaCols = 1;
+  while (sofaCols < groups && fixed + Math.ceil(groups / sofaCols) * SOFA_ROW > leftD + UNDER) sofaCols++;
+  const sofaRows = Math.ceil(groups / sofaCols);
+  const w = rx + RIGHT_W + (sofaCols - 1) * GROUP_W;
   const rightD = fixed + sofaRows * SOFA_ROW;
   const floor = Math.max(leftD + UNDER, rightD);
   const sections = sectionsOf({ order: layout.order, meets, spare: floor - rightD, sofaRows });
   const d = floor + FRONT;
   // On a square's middle, as the founder walks.
-  const door = onSquare(hall + hallW / 2) - DOOR_W / 2;
+  // Left of middle in an even hall, so the founder's desk never stands against a doorway beside it.
+  const door = onSquare(hall + (hallW - SQUARE) / 2) - DOOR_W / 2;
   const places: Place[] = [];
   const ctx: Context = { people, dark, places, decisions: house.turn };
   const { blocks, put } = pen(ctx, { record: true });
@@ -135,7 +150,7 @@ export function planOf({
   const slot = (room: number, j: number) => {
     const [col, row] = [Math.floor(room / rows), room % rows];
     const x0 = col * ROOM_W;
-    const z0 = row * (ROOM_D + CORRIDOR);
+    const z0 = tops[row];
     return { x: x0 + SIDE + (j % PER) * PITCH, z: z0 + (j < PER ? ROW1 : ROW2) };
   };
   const spot = (i: number) => {
@@ -148,10 +163,11 @@ export function planOf({
   for (let r = 0; r < cols * rows; r++) {
     const [col, row] = [Math.floor(r / rows), r % rows];
     const x0 = col * ROOM_W;
-    const z0 = row * (ROOM_D + CORRIDOR);
+    const z0 = tops[row];
+    const deep = depths[row];
     const mid = x0 + ROOM_W / 2;
     if (r >= rooms) {
-      nook({ put, x0, z0, colours });
+      nook({ put, x0, z0, deep, colours });
       continue;
     }
     F.carpet({
@@ -159,15 +175,15 @@ export function planOf({
       x0: x0 + 0.2,
       z0: z0 + 0.45,
       x1: x0 + ROOM_W - 0.2,
-      z1: z0 + ROOM_D - 0.15,
+      z1: z0 + deep - 0.15,
       colour: colours.rugs[r % colours.rugs.length],
     });
     G.lowShelf({ put, x: x0 + 0.25, z: z0 + 0.27 });
     G.lowShelf({ put, x: x0 + ROOM_W - 0.95, z: z0 + 0.27 });
     // Across the side wall's end too, so the corner is filled.
     if (row) wall({ put, along: 'x', at: z0, a: x0 - (col ? T / 2 : 0), b: x0 + ROOM_W + T / 2 });
-    wall({ put, along: 'x', at: z0 + ROOM_D, a: x0 - (col ? T / 2 : 0), b: x0 + ROOM_W + T / 2, gap: mid });
-    wall({ put, along: 'z', at: x0 + ROOM_W, a: z0, b: z0 + ROOM_D });
+    wall({ put, along: 'x', at: z0 + deep, a: x0 - (col ? T / 2 : 0), b: x0 + ROOM_W + T / 2, gap: mid });
+    wall({ put, along: 'z', at: x0 + ROOM_W, a: z0, b: z0 + deep });
   }
   desks({ put, people, spot });
 
@@ -186,7 +202,7 @@ export function planOf({
     else {
       top?.();
       if (s.kind === 'meeting') meeting(put, at);
-      else lounge({ put, places, people, at: { ...at, sofaRows } });
+      else lounge({ put, places, people, at: { ...at, sofaRows, sofaCols } });
     }
     if (s.kind === 'meeting' && below) divide({ put, z: below.z, rx, w, pair: [s.kind, below.kind] });
   });
@@ -275,26 +291,40 @@ const hallWall = (put: Put, { rx, z, d, end, last }: At) =>
 function meeting(put: Put, at: At) {
   const { rx, w, z, d } = at;
   F.carpet({ put, x0: rx + 0.3, z0: z + 0.45, x1: w - 0.3, z1: z + d - 0.2, colour: at.colours.meeting });
-  G.table({ put, x: rx + sq(2), z: toEdge(z + d / 2) + sq(1), len: sq(5), deep: 0.6, per: 3 });
+  const len = w - rx - sq(5);
+  G.table({ put, x: rx + sq(2), z: toEdge(z + d / 2) + sq(1), len, deep: 0.6, per: Math.round(len / sq(5)) * 3 });
   hallWall(put, at);
 }
 
 /** The lounge: rows of two sofas and an armchair on a rug, a coffee table before them; each resting with no prompt cache on its own seat. */
-export function lounge({ put, places, people, at }: { put: Put; places: Place[]; people: Person[]; at: At & { sofaRows: number } }) {
-  const { rx, w, z: lz, d, colours } = at;
+export function lounge({
+  put,
+  places,
+  people,
+  at,
+}: {
+  put: Put;
+  places: Place[];
+  people: Person[];
+  at: At & { sofaRows: number; sofaCols?: number };
+}) {
+  const { rx, w, z: lz, d, colours, sofaCols = 1 } = at;
   F.carpet({ put, x0: rx + 0.2, z0: lz + 0.4, x1: w - 0.2, z1: lz + d - 0.15, colour: colours.lounge });
-  const [sofa, arm] = [rx + sq(1), rx + sq(8)];
-  for (let r = 0; r < at.sofaRows; r++) {
-    const z = lz + LOUNGE_TOP + r * SOFA_ROW;
-    F.sofa({ put, x: sofa, z, fabric: colours.sofa, seat: r * SEATS });
-    F.sofa({ put, x: sofa + SOFA, z, fabric: colours.sofa, seat: r * SEATS + 2 });
-    G.armchair({ put, x: arm, z, colour: colours.sofa, seat: r * SEATS + 4 });
+  const spot = (g: number) => ({ left: rx + (g % sofaCols) * GROUP_W, z: lz + LOUNGE_TOP + Math.floor(g / sofaCols) * SOFA_ROW });
+  for (let g = 0; g < at.sofaRows * sofaCols; g++) {
+    const { left, z } = spot(g);
+    const sofa = left + sq(1);
+    F.sofa({ put, x: sofa, z, fabric: colours.sofa, seat: g * SEATS });
+    F.sofa({ put, x: sofa + SOFA, z, fabric: colours.sofa, seat: g * SEATS + 2 });
+    G.armchair({ put, x: left + sq(8), z, colour: colours.sofa, seat: g * SEATS + 4 });
     F.coffeeTable({ put, x: sofa + sq(2), z: z + sq(2) });
   }
   people.forEach((p, i) => {
     if (placeOf(p) !== 'sofa') return;
-    const [r, k] = [Math.floor(i / SEATS), i % SEATS];
-    const z = lz + LOUNGE_TOP + r * SOFA_ROW - SOFA_SIT;
+    const [g, k] = [Math.floor(i / SEATS), i % SEATS];
+    const { left, z: row } = spot(g);
+    const [sofa, arm] = [left + sq(1), left + sq(8)];
+    const z = row - SOFA_SIT;
     // Four on the two sofas, the fifth in the armchair.
     places.push({ person: p, x: k < 4 ? sofa + Math.floor(k / 2) * SOFA + 0.27 + (k % 2) * 0.48 : arm + 0.25, z, how: 'sofa' });
   });
@@ -308,7 +338,7 @@ export function kitchen(put: Put, at: At, top?: () => void) {
   hallWall(put, at);
   G.counter({ put, x: rx + sq(1), z: z + sq(1) + 0.02, len: sq(5) });
   G.fridge({ put, x: rx + sq(7), z: z + sq(1) + 0.02 });
-  G.table({ put, x: rx + sq(2), z: z + sq(5), len: sq(4), deep: 0.55, per: 2 });
+  for (let x = rx + sq(2); x + sq(4) < w; x += sq(7)) G.table({ put, x, z: z + sq(5), len: sq(4), deep: 0.55, per: 2 });
 }
 
 /** The floor under the team rooms, clear of their doors: a sofa corner at one end, a table between each two, a printer and a water
@@ -334,16 +364,16 @@ function underRooms({
   F.carpet({ put, x0: at(0.1, 1.2), z0: under + 0.2, x1: at(0.1, 1.2) + 1.2, z1: under + sq(3.5), colour: colours.rugs[2] });
   F.sofa({ put, x: at(0, SOFA), z: under + sq(2), fabric: colours.nook });
   F.coffeeTable({ put, x: at(0, sq(2)) + 0.04, z: under + sq(3) + 0.03 });
-  for (let c = 0; c + 1 < cols; c++) G.table({ put, x: (c + 1) * ROOM_W - sq(2), z: under + sq(4), len: sq(4), deep: 0.5, per: 2 });
-  G.printer({ put, x: sofaRight ? sq(1) : leftW - sq(3), z: under + sq(2) });
-  G.cooler({ put, x: sofaRight ? 0.08 : leftW - sq(1) + 0.08, z: under + sq(2) });
+  for (let c = 0; c + 1 < cols; c++) G.table({ put, x: (c + 1) * ROOM_W - sq(2), z: under + sq(2.5), len: sq(4), deep: 0.5, per: 2 });
+  G.printer({ put, x: sofaRight ? sq(1) : leftW - sq(3), z: under + sq(1) });
+  G.cooler({ put, x: sofaRight ? 0.08 : leftW - sq(1) + 0.08, z: under + sq(1) });
 }
 
 /** A team-room slot with no room: a rug, a sofa and a bookcase. */
-function nook({ put, x0, z0, colours }: { put: Put; x0: number; z0: number; colours: Colours }) {
-  F.carpet({ put, x0: x0 + 0.7, z0: z0 + 1.0, x1: x0 + ROOM_W - 0.7, z1: z0 + ROOM_D - 0.7, colour: colours.rugs[3] });
-  F.sofa({ put, x: x0 + sq(3), z: z0 + sq(4), fabric: colours.nook });
-  F.coffeeTable({ put, x: x0 + sq(3) + 0.16, z: z0 + sq(6) });
+function nook({ put, x0, z0, deep, colours }: { put: Put; x0: number; z0: number; deep: number; colours: Colours }) {
+  F.carpet({ put, x0: x0 + 0.7, z0: z0 + 1.0, x1: x0 + ROOM_W - 0.7, z1: z0 + deep - 0.7, colour: colours.rugs[3] });
+  F.sofa({ put, x: x0 + sq(3), z: z0 + sq(3), fabric: colours.nook });
+  F.coffeeTable({ put, x: x0 + sq(3) + 0.16, z: z0 + sq(5) });
   F.bookcase({ put, x: x0 + ROOM_W - sq(2), z: z0 + 0.3 });
 }
 
