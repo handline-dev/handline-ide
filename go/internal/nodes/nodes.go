@@ -135,6 +135,7 @@ type Registry struct {
 	updates   map[string]bool                 // the nodes whose Update was asked (AskUpdate), until one runs the master's build
 	appAsks   map[string]string               // the master's release each node's Update asked its app to install, until it runs it or its app is closed
 	handed    map[string][]chan struct{}      // by node, the Updates waiting for a heartbeat answer to hand them over
+	rescues   map[string][]Rescue               // the work of taken-back sessions each machine still holds, as its last heartbeat said (by node); under mu
 	updMu     sync.Mutex                      // a heartbeat's update answer, or an Update's timeout, one at a time; taken before mu
 	started   time.Time
 	leftMu    sync.Mutex                       // one login left by a removed account is logged out at a time; taken before mu

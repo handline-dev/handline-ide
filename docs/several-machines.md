@@ -125,11 +125,13 @@ app attaches to a runner's terminal through the main computer, which relays the 
   read from the remote at that moment. A revoked device, and a machine whose person leaves the cluster, are reclaimed at
   once.
 - **Return:** sessions the runner still holds that were taken back are stopped, and any uncommitted or unpushed work in
-  their worktrees is committed to a `rescue/<agent>-<date>` branch and pushed (a project with no origin keeps that branch in
-  its folder, for the uncommitted work only), so nothing is lost and nothing runs twice.
+  their worktrees is committed to a `rescue/<agent>-<date>` branch kept in the project's repository on that machine, never pushed.
+  The runner lists it in its heartbeats (`rescued`, kept in `rescued.json`) until the main computer has copied it to the ref of the
+  claim the agent's work was last reported for (`refs/handline/work/<task>-<claim>`, over a direct link only) and says so
+  (`rescue_held`), so nothing is lost and nothing runs twice.
 - **Removed:** a runner whose device token the main computer refuses (revoked, or replaced by a second join of that machine)
   dials no more: it rescues and stops its sessions the same way and marks its home removed, naming the cluster and the
-  worktrees whose work could not be pushed. A home whose join set its own board aside then leaves: the main computer's
+  worktrees whose work is held only there. A home whose join set its own board aside then leaves: the main computer's
   credential, its place on the relay, the copy of the cluster's board and the runner's files go, and the daemon starts
   again as the main computer of the board it set aside. Any other home (the Mac app's engine for a cluster) only stops; the app
   drops that engine, keeping its home on disk only while it holds work that could not be pushed.

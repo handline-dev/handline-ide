@@ -7,6 +7,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/data/workrefs"
 	"github.com/handline/handline/go/internal/workbundle"
@@ -31,12 +32,22 @@ type Puller struct {
 	Link func(node string) any
 	Now  func() time.Time
 	Log  func(format string, a ...any)
+	// Rescues are the work taken back sessions left on their machines, as those machines say it: copied to the claim's ref like any
+	// reported work, though the claim may have moved or closed. Nil for none.
+	Rescues func() []Rescue
 
 	mu    sync.Mutex
 	tries map[claim]*try
 }
 
 type claim struct{ task, claim int64 }
+
+// Rescue is the work of a session taken back: sha, in the repository folder Repo of Node, the claim it belongs to and the agent that made it.
+type Rescue struct {
+	Task, Claim int64
+	Node, Agent string
+	Repo, SHA   string
+}
 
 // try is what one claim's pull has come to: the last failure, what the report and connection were when it failed.
 type try struct {
@@ -89,12 +100,54 @@ func (p *Puller) Sweep() error {
 			go p.run(w, t, link)
 		}
 	}
+	return p.sweepRescues()
+}
+
+// sweepRescues starts the pull of each rescue the main computer does not hold yet, as Sweep does a claim's work.
+func (p *Puller) sweepRescues() error {
+	if p.Rescues == nil {
+		return nil
+	}
+	for _, r := range p.Rescues() {
+		if p.Reach(r.Node) != "" {
+			continue
+		}
+		w, err := workrefs.RescueRow(p.DB, r.Task, r.Claim)
+		if err != nil {
+			return err
+		}
+		if w.SHA == r.SHA {
+			continue
+		}
+		w.ReportedSHA, w.ReportedNode, w.ReportedAgent, w.ReportedDir = r.SHA, r.Node, r.Agent, r.Repo
+		key := claim{r.Task, -r.Claim - 1} // a rescue of a claim is tried apart from the claim's own work
+		p.mu.Lock()
+		if p.tries == nil {
+			p.tries = map[claim]*try{}
+		}
+		t := p.tries[key]
+		if t == nil {
+			t = &try{}
+			p.tries[key] = t
+		}
+		link := p.Link(r.Node)
+		due := !t.running && (t.reported != r.SHA || t.err != "" && t.link != link)
+		if due {
+			t.running = true
+		}
+		p.mu.Unlock()
+		if due {
+			go p.runWith(w, t, link, p.PullRescue)
+		}
+	}
 	return nil
 }
 
 // run is one claim's pull, run to its end: for a test, and what Sweep starts.
-func (p *Puller) run(w workrefs.Row, t *try, link any) {
-	err := p.Pull(w)
+func (p *Puller) run(w workrefs.Row, t *try, link any) { p.runWith(w, t, link, p.Pull) }
+
+func (p *Puller) runWith(w workrefs.Row, t *try, link any, pull func(workrefs.Row) error) {
+	err := pull(w)
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	t.running = false
@@ -107,6 +160,15 @@ func (p *Puller) run(w workrefs.Row, t *try, link any) {
 
 // Pull copies what w's machine reported to the repository of the workspace's folder here and records it.
 func (p *Puller) Pull(w workrefs.Row) error {
+	return p.pull(w, "", workrefs.NoteCopied)
+}
+
+// PullRescue is Pull of a rescue: the machine serves it by its commit, since its session is gone, and the claim may have closed.
+func (p *Puller) PullRescue(w workrefs.Row) error {
+	return p.pull(w, w.ReportedSHA, workrefs.NoteRescued)
+}
+
+func (p *Puller) pull(w workrefs.Row, rescued string, note func(db.Q, int64, int64, string, string, int64) error) error {
 	ws, err := team.WorkspaceOfAgent(p.DB, w.ReportedAgent)
 	if err != nil {
 		return err
@@ -130,7 +192,7 @@ func (p *Puller) Pull(w workrefs.Row) error {
 	}
 	have := p.have(repo, w.SHA)
 	rcv, sha, err := workbundle.Receive(p.Dir, w.Ref, func(offset int64) (workbundle.Answer, error) {
-		got, err := p.Call(w.ReportedNode, "runner.work.pull", map[string]any{"agent": w.ReportedAgent, "have": have, "offset": offset})
+		got, err := p.Call(w.ReportedNode, "runner.work.pull", map[string]any{"agent": w.ReportedAgent, "have": have, "offset": offset, "rescue": rescued})
 		if err != nil {
 			return workbundle.Answer{}, err
 		}
@@ -140,10 +202,10 @@ func (p *Puller) Pull(w workrefs.Row) error {
 		return err
 	}
 	defer rcv.Close()
-	if err := rcv.Take(repo, w.Ref, "HEAD", sha); err != nil {
+	if err := rcv.Take(repo, w.Ref, sha, sha); err != nil {
 		return err
 	}
-	return workrefs.NoteCopied(p.DB, w.Task, w.Claim, sha, repo, p.now().Unix())
+	return note(p.DB, w.Task, w.Claim, sha, repo, p.now().Unix())
 }
 
 // have is the commits repo holds that the bundle may leave out: what this claim holds already and the tips of the branches repo knows.

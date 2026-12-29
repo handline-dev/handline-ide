@@ -98,7 +98,11 @@ func (r *rig) puller(t *testing.T, reach string, calls *atomic.Int32) *Puller {
 		Reach: func(string) string { return reach },
 		Call: func(node, method string, p map[string]any) (map[string]any, error) {
 			calls.Add(1)
-			a, err := workbundle.Serve(t.TempDir(), "a1", r.wt, "HEAD", p["have"].([]string), p["offset"].(int64))
+			rev := "HEAD"
+			if sha, _ := p["rescue"].(string); sha != "" { // a taken-back session's work is served from its rescue branch
+				rev = "refs/heads/rescue/a1"
+			}
+			a, err := workbundle.Serve(t.TempDir(), "a1", r.wt, rev, p["have"].([]string), p["offset"].(int64))
 			if err != nil {
 				return nil, err
 			}
@@ -300,4 +304,36 @@ func TestAMirrorHoldsTheClaimRefsAndDropsTheClosedOnes(t *testing.T) {
 	if gitrun.Run(mirror, "rev-parse", "--verify", "--quiet", r.ref).RC == 0 {
 		t.Fatal("the mirror kept a ref the main computer dropped")
 	}
+}
+
+// The work of a session taken back reaches the claim's ref after the session is gone, the task moved to another claim and the agent holding
+// it no more; nothing reaches the remote.
+func TestARescueReachesItsClaimRefAfterTheSessionIsForgotten(t *testing.T) {
+	r := newRig(t)
+	rescued := commit(t, r.wt, "left behind")
+	git(t, r.wt, "branch", "rescue/a1", rescued)
+	storetest.Exec(t, r.db, "UPDATE task_refs SET closed_at = 1000 WHERE task = 1")
+	storetest.Exec(t, r.db, "UPDATE tasks SET claim = claim + 1 WHERE id = 1")
+	storetest.Exec(t, r.db, "UPDATE agent_state SET current_task = NULL WHERE agent = 'a1'")
+	var calls atomic.Int32
+	p := r.puller(t, "", &calls)
+	p.Rescues = func() []Rescue {
+		return []Rescue{{Task: r.task, Claim: r.claim, Node: "r1", Agent: "a1", Repo: r.theirs, SHA: rescued}}
+	}
+	if err := p.Sweep(); err != nil {
+		t.Fatal(err)
+	}
+	settle(t, p)
+	if got := git(t, r.main, "rev-parse", r.ref); got != rescued || r.heldSHA(t) != rescued {
+		t.Fatalf("the claim ref is %q and the record %q, want %q", got, r.heldSHA(t), rescued)
+	}
+	asked := calls.Load()
+	if err := p.Sweep(); err != nil {
+		t.Fatal(err)
+	}
+	settle(t, p)
+	if calls.Load() != asked {
+		t.Fatal("a rescue already held was pulled again")
+	}
+	r.noRemoteRefs(t)
 }

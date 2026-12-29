@@ -14,6 +14,12 @@ func (p *Parts) workCopies(cfg Config) func(db.Q, int64) error {
 	var puller *workcopy.Puller
 	if reg := cfg.Nodes; reg != nil {
 		puller = &workcopy.Puller{DB: p.db, Self: reg.Self, Dir: filepath.Join(cfg.Home, "work-copy"), Call: reg.Call, Link: reg.LinkOf, Now: cfg.Now, Log: cfg.Log,
+			Rescues: func() (out []workcopy.Rescue) {
+				for _, r := range reg.Rescues() {
+					out = append(out, workcopy.Rescue(r))
+				}
+				return out
+			},
 			Reach: func(node string) string {
 				switch b, _, _ := reg.Heard(node); {
 				case reg.LinkOf(node) == nil:

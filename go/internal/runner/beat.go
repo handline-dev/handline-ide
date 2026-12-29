@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -82,6 +81,7 @@ func (r *Runner) SendBeat() error {
 	r.keepAppUpdate(got["app_update"])
 	r.keepCluster(got["cluster"])
 	r.keepSelf(got["self"])
+	r.keepRescuesHeld(got["rescue_held"])
 	if key, _ := got["login_owner"].(string); key != "" {
 		if err := accountsrv.KeepLoginOwner(r.cfg.Home, key); err != nil {
 			r.cfg.Log("runner: account ownership could not be kept: %v", err)
@@ -250,6 +250,7 @@ func (r *Runner) Beat() map[string]any {
 	folders := r.folders
 	r.mu.Unlock()
 	b.Origins, b.Unpushed = r.originsNow(folders)
+	b.Rescued = r.rescuedNow()
 	for a, s := range sessions {
 		bs := BeatSession{Agent: a, Handle: s.Handle, Servers: r.procs.ServersOf(a)}
 		if s.Committed != "" && s.Repo != "" {
@@ -317,8 +318,8 @@ func (r *Runner) startRescue(agent string) {
 	}()
 }
 
-// rescueNow rescues agent's session at once, waiting for a rescue of it under way, trying its push up to rescueTries times; left is
-// the worktree whose work stays unpushed, "" for none.
+// rescueNow rescues agent's session at once, waiting for a rescue of it under way, trying it up to rescueTries times; left is
+// the worktree whose work is held only here, "" for none.
 func (r *Runner) rescueNow(agent string) (left string) {
 	for {
 		r.mu.Lock()
@@ -359,9 +360,9 @@ func (r *Runner) holds(agent string) bool {
 	return ok
 }
 
-// rescue commits what agent's worktree holds that its branch's remote does not, staged or not, on rescue/<agent>-<date> and pushes it
-// once (or keeps that branch in the project, which has no origin), then closes agent's session here and forgets it. Its branch is left
-// as it was. left is the worktree let go with its work unpushed.
+// rescue commits what agent's worktree holds that its branch's remote does not, staged or not, on rescue/<agent>-<date> kept in the project (never
+// pushed: the main computer copies it), then closes agent's session here and forgets it. Its branch is left
+// as it was. left is the worktree whose work is held only here: rescued, not yet copied elsewhere, or not rescued.
 func (r *Runner) rescue(agent string) (left string) {
 	r.mu.Lock()
 	s, ok := r.sessions[agent]
@@ -370,7 +371,7 @@ func (r *Runner) rescue(agent string) (left string) {
 		return ""
 	}
 	if s.Folder != "" && !s.Rescued {
-		where, err := r.rescueBranch(agent, s.Folder, s.as())
+		where, err := r.rescueBranch(agent, s.Folder)
 		r.mu.Lock()
 		if err != nil {
 			r.rescueFails[agent]++
@@ -384,12 +385,14 @@ func (r *Runner) rescue(agent string) (left string) {
 			left = s.Folder
 			r.mu.Lock()
 		} else if where != "" {
-			r.cfg.Log("runner: %s: the work left in %s is on %s", agent, s.Folder, where)
+			// held only here until the main computer copies it, and never from a removed device: its worktree is kept
+			r.cfg.Log("runner: %s: the work left in %s is on %s here, for the main computer to copy over the direct link", agent, s.Folder, where)
+			left = s.Folder
 		}
 		delete(r.rescueFails, agent)
-		if cur, ok := r.sessions[agent]; ok && cur == s {
-			s.Rescued = true // rescued once: a close that fails is tried again without another rescue
-			r.sessions[agent] = s
+		if cur, ok := r.sessions[agent]; ok && cur.Handle == s.Handle {
+			cur.Rescued = true // rescued once: a close that fails is tried again without another rescue
+			r.sessions[agent] = cur
 		}
 		err = r.save()
 		r.mu.Unlock()
@@ -410,10 +413,10 @@ func (r *Runner) rescue(agent string) (left string) {
 }
 
 // rescueBranch is where rescue put folder's leftover work, "" when it had none: no change in the tree and no commit its upstream lacks.
-// A repo with no origin keeps it on a local branch, with the tree's changes and the commits no branch here holds (a detached HEAD's). The
-// rescue commit is made from a scratch index on top of HEAD, so the worktree, its index and its branch stay as they were. It is pushed as
-// the session's GitHub (as, pushEnv), and kept on a local branch when the repo is local.
-func (r *Runner) rescueBranch(agent, folder string, as seatRef) (string, error) {
+// It is kept on a local branch of the repository here, with the tree's changes and the commits no branch here holds (a detached HEAD's),
+// and never pushed: the session reports its commit like any other, and the main computer copies it over the direct machine link. The
+// rescue commit is made from a scratch index on top of HEAD, so the worktree, its index and its branch stay as they were.
+func (r *Runner) rescueBranch(agent, folder string) (string, error) {
 	if _, err := os.Stat(folder); err != nil {
 		return "", nil // the worktree is gone with what it held
 	}
@@ -424,9 +427,8 @@ func (r *Runner) rescueBranch(agent, folder string, as seatRef) (string, error) 
 	if err != nil {
 		return "", err
 	}
-	local := r.origin(folder) == ""
 	ahead := "1" // no upstream: none of it was pushed
-	if local {
+	if r.origin(folder) == "" {
 		if ahead, err = r.gitOut("-C", folder, "rev-list", "--count", "HEAD", "--not", "--branches"); err != nil {
 			return "", err
 		}
@@ -443,14 +445,11 @@ func (r *Runner) rescueBranch(agent, folder string, as seatRef) (string, error) 
 		}
 	}
 	branch := "rescue/" + agent + "-" + time.Now().Format("20060102-150405")
-	env, _ := r.pushEnv(as)
-	if local {
-		return "the local branch " + branch, r.git("-C", folder, "branch", "--no-track", branch, commit)
+	if err := r.git("-C", folder, "branch", "--no-track", branch, commit); err != nil {
+		return "", err
 	}
-	if out, err := r.gitIn(env, "-C", folder, "push", "-q", "--no-verify", "origin", commit+":refs/heads/"+branch); err != nil {
-		return "", fmt.Errorf("git push of %s: %w: %s", branch, err, out)
-	}
-	return branch + " on origin", nil
+	r.keepRescuedBranch(agent, folder, branch)
+	return "the local branch " + branch, nil
 }
 
 // snapshot is a commit on HEAD of everything in folder's tree, untracked files too, made through a scratch index.

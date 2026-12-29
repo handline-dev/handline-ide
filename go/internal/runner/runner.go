@@ -165,8 +165,10 @@ type Runner struct {
 	takeoverSaid string    // why this machine last said it does not take over; only keepLinked's goroutine reads it
 
 	mu          sync.Mutex
-	removal     *doorRemoval                          // the master refused this pairing with removal facts
-	offline     map[net.Conn]struct{}                 // the app connections the offline door answers (offlinedoor.go), closed when the link is up
+	removal     *doorRemoval          // the master refused this pairing with removal facts
+	offline     map[net.Conn]struct{} // the app connections the offline door answers (offlinedoor.go), closed when the link is up
+	rescued     []rescuedWork         // rescues not yet copied to the main computer (rescued.go); read from the file on first use
+	rescuedRead sync.Once
 	link        *rpc.Link                             // nil while the master is not reached
 	relayed     bool                                  // link is over the relay
 	lastRelayed bool                                  // the page door may await the outcome of a relay reconnect
@@ -622,7 +624,7 @@ func (r *Runner) Left() <-chan struct{} { return r.left }
 // board set aside and the worktrees it names stay. Call it with the runner stopped.
 func Leave(home, next string) error {
 	var errs []error
-	drop := []string{boardcopy.Dir(home), DoorsFile(home), StateFile(home), TokensFile(home), AppUpdateFile(home)}
+	drop := []string{boardcopy.Dir(home), RescuedFile(home), DoorsFile(home), StateFile(home), TokensFile(home), AppUpdateFile(home)}
 	if !runsFrom(BuildDir(home), next) {
 		drop = append(drop, BuildDir(home))
 	}

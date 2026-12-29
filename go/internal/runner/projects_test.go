@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/handline/handline/go/data/github"
+	"github.com/handline/handline/go/internal/workbundle"
 	"github.com/handline/handline/go/kit/paths"
 	"github.com/handline/handline/go/protocol/rpc"
 )
@@ -319,7 +320,7 @@ func TestAProjectWithNoRemoteIsNeverPushedAndItsRescueStaysLocal(t *testing.T) {
 		t.Fatal("a push was tried in a project with no remote")
 	}
 
-	if where, err := r.rescueBranch("bob", wt, seatRef{}); where != "" || err != nil {
+	if where, err := r.rescueBranch("bob", wt); where != "" || err != nil {
 		t.Fatalf("a worktree with nothing uncommitted was rescued: %q %v", where, err)
 	}
 	if err := os.WriteFile(filepath.Join(wt, "left.txt"), []byte("not committed\n"), 0o644); err != nil {
@@ -351,7 +352,7 @@ func TestAProjectWithNoRemoteIsNeverPushedAndItsRescueStaysLocal(t *testing.T) {
 	gitT(t, "-C", wt, "checkout", "-q", "--detach")
 	gitT(t, "-C", wt, "commit", "-q", "--allow-empty", "-m", "on no branch")
 	detached := gitT(t, "-C", wt, "rev-parse", "HEAD")
-	where, err := r.rescueBranch("bob", wt, seatRef{})
+	where, err := r.rescueBranch("bob", wt)
 	if err != nil || !strings.HasPrefix(where, "the local branch rescue/bob-") {
 		t.Fatalf("a detached HEAD's commit was not rescued: %q %v", where, err)
 	}
@@ -429,19 +430,51 @@ func TestASeatsWorktreeIsPushedAsItsPersonsGitHub(t *testing.T) {
 		t.Fatalf("a push of a person not connected here did not run as this machine's git: %q", got)
 	}
 
-	// What a session leaves is rescued the same way: up as its person, else as this machine's git.
+	// What a session leaves is kept on a local rescue branch, never pushed, and reported as the session's last commit for the main
+	// computer to copy.
 	if err := os.WriteFile(filepath.Join(wt, "left.txt"), []byte("left\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if where, err := r.rescueBranch("bob", wt, seatRef{dir: github.Dir(home, "p3")}); err != nil || !strings.HasSuffix(where, " on origin") {
-		t.Fatalf("a not-connected person's work was not rescued as the machine's git: %q %v", where, err)
+	before := gitT(t, "--git-dir", bare, "for-each-ref", "refs/heads")
+	where, err := r.rescueBranch("bob", wt)
+	if err != nil || !strings.HasPrefix(where, "the local branch rescue/bob-") {
+		t.Fatalf("the rescue of a repository with an origin: %q %v", where, err)
 	}
-	time.Sleep(time.Second) // a rescue within the same second would take the local one's name
-	if where, err := r.rescueBranch("bob", wt, seatRef{dir: mine}); err != nil || !strings.HasSuffix(where, " on origin") {
-		t.Fatalf("the member's rescue: %q %v", where, err)
+	if after := gitT(t, "--git-dir", bare, "for-each-ref", "refs/heads"); after != before {
+		t.Fatalf("a rescue pushed to the origin:\n%s\n--\n%s", before, after)
 	}
-	if got := carried(); !strings.HasPrefix(got, mine+"|") {
-		t.Fatalf("the member's rescue did not carry their GitHub folder: %q", got)
+	branchSHA := gitT(t, "-C", wt, "rev-parse", "refs/heads/"+strings.TrimPrefix(where, "the local branch "))
+	beat := r.rescuedNow()
+	if len(beat) != 1 || beat[0].Agent != "bob" || beat[0].SHA != branchSHA || beat[0].Repo == "" {
+		t.Fatalf("the heartbeat lists the rescue as %+v, not bob's branch at %s", beat, branchSHA)
+	}
+	r.mu.Lock()
+	rescued := r.sessions["bob"]
+	rescued.Rescued = true // its rescue is the one above
+	r.sessions["bob"] = rescued
+	r.mu.Unlock()
+	r.rescue("bob")
+	if r.holds("bob") {
+		t.Fatal("the rescued session was not forgotten")
+	}
+	// The session is gone, and its work is still served by its commit until the main computer says it holds it, across a restart.
+	served, err := r.workPull(map[string]any{"agent": "bob", "rescue": branchSHA})
+	if err != nil || served.(workbundle.Answer).SHA != branchSHA {
+		t.Fatalf("the rescue is served as %v, not the branch at %s: %v", served, branchSHA, err)
+	}
+	if list, err := loadRescued(r.cfg.Home); err != nil || len(list) != 1 || list[0].SHA != branchSHA {
+		t.Fatalf("the rescue file holds %+v: %v", list, err)
+	}
+	r.keepRescuesHeld([]any{"0000000000000000000000000000000000000000"})
+	if len(r.rescuedNow()) != 1 {
+		t.Fatal("a commit the main computer did not name dropped the rescue")
+	}
+	r.keepRescuesHeld([]any{branchSHA})
+	if left := r.rescuedNow(); len(left) != 0 {
+		t.Fatalf("a rescue the main computer holds is still listed: %+v", left)
+	}
+	if _, err := os.Stat(RescuedFile(r.cfg.Home)); err == nil {
+		t.Fatal("the rescue file stays with nothing in it")
 	}
 }
 

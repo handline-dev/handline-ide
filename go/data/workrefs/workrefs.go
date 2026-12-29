@@ -3,6 +3,7 @@ package workrefs
 
 import (
 	"database/sql"
+	"errors"
 	"fmt"
 
 	"github.com/handline/handline/go/data/db"
@@ -101,5 +102,33 @@ func Closed(q db.Q) ([]Row, error) {
 // MarkRemoved records that the claim's ref is gone: what it held is forgotten, so a reopened task starts its copy again.
 func MarkRemoved(q db.Q, task, claim, at int64) error {
 	_, err := q.Exec("UPDATE task_refs SET sha = '', reported_sha = '', removed_at = ? WHERE task = ? AND claim = ?", at, task, claim)
+	return err
+}
+
+// ClaimReportedBy is the task and claim whose work node last reported for agent (task_refs's reported_*), the newest row if several;
+// found is false when it reported none.
+func ClaimReportedBy(q db.Q, node, agent string) (task, claim int64, found bool, err error) {
+	err = q.QueryRow("SELECT task, claim FROM task_refs WHERE reported_node = ? AND reported_agent = ? AND reported_sha != '' ORDER BY rowid DESC LIMIT 1", node, agent).Scan(&task, &claim)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, 0, false, nil
+	}
+	return task, claim, err == nil, err
+}
+
+// RescueRow is the copy record of claim of task, whatever its state: made when the claim has none, so a rescue of work the machine never
+// reported has a ref to be copied to.
+func RescueRow(q db.Q, task, claim int64) (Row, error) {
+	if _, err := q.Exec("INSERT INTO task_refs(task, claim, ref) VALUES(?, ?, ? || ? || '-' || ?) ON CONFLICT(task, claim) DO NOTHING", task, claim, Prefix, task, claim); err != nil {
+		return Row{}, err
+	}
+	w := Row{Task: task, Claim: claim}
+	err := q.QueryRow("SELECT ref, sha, folder FROM task_refs WHERE task = ? AND claim = ?", task, claim).Scan(&w.Ref, &w.SHA, &w.Folder)
+	return w, err
+}
+
+// NoteRescued records that the main computer holds sha, a rescue of the work of claim of task, under the claim's ref in folder's repository:
+// unlike NoteCopied the claim may have moved or closed, since a rescue is made when its session is taken back.
+func NoteRescued(q db.Q, task, claim int64, sha, folder string, at int64) error {
+	_, err := q.Exec("UPDATE task_refs SET sha = ?, folder = ?, copied_at = ?, removed_at = NULL WHERE task = ? AND claim = ?", sha, folder, at, task, claim)
 	return err
 }

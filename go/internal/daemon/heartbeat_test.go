@@ -129,7 +129,7 @@ func TestARunnerAsleepFortyMinutesKeepsItsSessionsAndOnlyAMoveTakesThemBack(t *t
 	if hs, _ := tm.Terminals(node); len(hs) != 1 || hs[0] != handle {
 		t.Fatalf("bob's session does not read running once woken: %v", hs)
 	}
-	if rescue := gitIn(t, home, "--git-dir", origin, "for-each-ref", "--format=%(refname:short)", "refs/heads/rescue/"); rescue != "" {
+	if rescue := gitIn(t, home, "-C", wt, "for-each-ref", "--format=%(refname:short)", "refs/heads/rescue/"); rescue != "" {
 		t.Fatalf("a rescue branch for a session that goes on: %s", rescue)
 	}
 
@@ -137,7 +137,7 @@ func TestARunnerAsleepFortyMinutesKeepsItsSessionsAndOnlyAMoveTakesThemBack(t *t
 	if err != nil || len(got) != 1 || got[0].Agent != bob || got[0].Task != 1 {
 		t.Fatalf("the move took back %+v (%v)", got, err)
 	}
-	rescuedOnMove(t, r2, home, origin, pushed)
+	rescuedOnMove(t, r2, home, origin, pushed, wt)
 }
 
 // until waits up to hangWait for ok.
@@ -203,20 +203,23 @@ func wokenKeeps(t *testing.T, master *Daemon, node string, r *runner.Runner, han
 
 // rescuedOnMove waits until the runner, its session taken back, pushed what bob left to a rescue branch, left his own branch at pushed
 // and let the session go. The runner is sent a heartbeat as it waits, which is how it hears the move.
-func rescuedOnMove(t *testing.T, r *runner.Runner, home, origin, pushed string) {
+func rescuedOnMove(t *testing.T, r *runner.Runner, home, origin, pushed, wt string) {
 	t.Helper()
 	var branch string
 	until(t, "rescue branch", func() bool {
 		if err := r.SendBeat(); err != nil {
 			t.Fatal(err)
 		}
-		branch = gitIn(t, home, "--git-dir", origin, "for-each-ref", "--format=%(refname:short)", "refs/heads/rescue/")
+		branch = gitIn(t, home, "-C", wt, "for-each-ref", "--format=%(refname:short)", "refs/heads/rescue/") // kept here, in the worktree's repository
 		return branch != ""
 	})
 	if !strings.HasPrefix(branch, "rescue/bob-") {
 		t.Fatalf("the rescue branch is %q", branch)
 	}
-	if files := gitIn(t, home, "--git-dir", origin, "ls-tree", "--name-only", branch); !strings.Contains(files, "left.txt") {
+	if onOrigin := gitIn(t, home, "--git-dir", origin, "for-each-ref", "--format=%(refname:short)", "refs/heads/rescue/"); onOrigin != "" {
+		t.Fatalf("the rescue was pushed to the origin: %s", onOrigin)
+	}
+	if files := gitIn(t, home, "-C", wt, "ls-tree", "--name-only", branch); !strings.Contains(files, "left.txt") {
 		t.Fatalf("the rescue branch holds %q", files)
 	}
 	if head := gitIn(t, home, "--git-dir", origin, "rev-parse", "work"); head != pushed {

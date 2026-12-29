@@ -22,11 +22,13 @@ type Beat struct {
 	Boot         string        `json:"boot"` // the machine's boot: another one means it restarted, and what ran there is gone
 	Load         Load          `json:"load"`
 	Sessions     []BeatSession `json:"sessions"`
-	Accounts     []BeatAccount `json:"accounts"`
-	Has          Has           `json:"has"`
-	Battery      bool          `json:"battery"`           // the machine runs on its battery now
-	Metered      bool          `json:"metered,omitempty"` // the network is a phone's or counted: no new work, no copy
-	Laptop       bool          `json:"laptop,omitempty"`  // the machine has a battery at all
+	// Rescued is the work of sessions taken back that this machine still holds only on a local branch, until the main computer says it holds it.
+	Rescued  []BeatRescue  `json:"rescued,omitempty"`
+	Accounts []BeatAccount `json:"accounts"`
+	Has      Has           `json:"has"`
+	Battery  bool          `json:"battery"`           // the machine runs on its battery now
+	Metered  bool          `json:"metered,omitempty"` // the network is a phone's or counted: no new work, no copy
+	Laptop   bool          `json:"laptop,omitempty"`  // the machine has a battery at all
 	// IdleS is the seconds since a person last used the machine's keyboard or pointer, nil when not read.
 	IdleS *int64 `json:"idle_s,omitempty"`
 	// Door is where this machine would serve as master (its -listen and certificate), nil when it has no network door.
@@ -101,6 +103,13 @@ type BeatSession struct {
 	Servers []procload.Server `json:"servers,omitempty"`
 	// Work is the commit its worktree last made and the repository folder as this machine has it: the main computer copies it.
 	Work *BeatWork `json:"work,omitempty"`
+}
+
+// BeatRescue is the work of a taken-back session kept on a branch of the repository folder Repo: the commit the main computer copies.
+type BeatRescue struct {
+	Agent string `json:"agent"`
+	Repo  string `json:"repo"`
+	SHA   string `json:"sha"`
 }
 
 // BeatWork is the work a session has committed.

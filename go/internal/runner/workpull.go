@@ -20,12 +20,24 @@ func WorkDir(home string) string { return filepath.Join(home, "work-copy") }
 // starts. Only the folder of a session of this runner is read, never one the master names.
 func (r *Runner) workPull(p map[string]any) (any, error) {
 	agent, _ := p["agent"].(string)
+	if sha, _ := p["rescue"].(string); sha != "" { // a taken-back session's work, served from its branch
+		w, ok := r.rescueOf(agent, sha)
+		if !ok {
+			return nil, rpc.Refused("no rescue of "+agent+" at that commit here", "agent", "")
+		}
+		return r.serveWork(p, agent, w.Repo, "refs/heads/"+w.Branch)
+	}
 	r.mu.Lock()
 	s, ok := r.sessions[agent]
 	r.mu.Unlock()
 	if !ok || s.Folder == "" {
 		return nil, rpc.Refused(agent+" has no session here", "agent", "")
 	}
+	return r.serveWork(p, agent, s.Folder, "HEAD")
+}
+
+// serveWork is one piece of the git bundle of rev in folder, less the commits the main computer says it has.
+func (r *Runner) serveWork(p map[string]any, agent, folder, rev string) (any, error) {
 	var have []string
 	if list, ok := p["have"].([]any); ok {
 		for _, v := range list {
@@ -35,7 +47,7 @@ func (r *Runner) workPull(p map[string]any) (any, error) {
 		}
 	}
 	offset, _ := rpc.AsInt(p["offset"])
-	return workbundle.Serve(WorkDir(r.cfg.Home), agent, s.Folder, "HEAD", have, offset)
+	return workbundle.Serve(WorkDir(r.cfg.Home), agent, folder, rev, have, offset)
 }
 
 // WorkMirrorEvery is how often a shared machine looks for what the main computer gained of the commits of open tasks.
