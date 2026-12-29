@@ -4,7 +4,7 @@ import type { AgentLook, AgentScreen, AgentView, PendingRequest, Workspace } fro
 import { activityOf, cacheWarm, type Activity, EMPTY_DIRECTORY, nameOf, withSeats } from '@handline/app-core/shared';
 import { holdLine, waitsOf } from '#src/layout/agentList.ts';
 import type { Waited } from '#src/ui/waitWords.ts';
-import { motionOf, type Motion } from '#src/town/motion.ts';
+import { atWork, motionOf, type Motion } from '#src/town/motion.ts';
 import { lookOf } from '@handline/app-core/look';
 import { withVisitors } from '#src/town/visitors.ts';
 
@@ -138,7 +138,7 @@ export function townOf({
         const tag = nameOf({ ...EMPTY_DIRECTORY, agents: [a, s], numbered: true }, s.key, a.workspace);
         return { ...personOf(s, now, team), helper: true, ...(tag !== a.name ? { name: tag } : {}) };
       })
-      .filter((h) => h.activity === 'working' || h.activity === 'waking');
+      .filter((h) => atWork(h.activity));
     const own = personOf(a, now, team);
     if (!helpers.length) return own;
     // At rest while its temps work, it works with them.
@@ -156,7 +156,7 @@ export function townOf({
       name: w.name,
       lead,
       people,
-      working: people.filter((p) => p.activity === 'working').length,
+      working: people.filter((p) => atWork(p.activity)).length,
       turn: counts[w.key] ?? 0,
       ...(w.groups?.length ? { groups: w.groups.map(({ id, name }) => ({ id, name })) } : {}),
     };

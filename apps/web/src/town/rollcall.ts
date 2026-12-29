@@ -1,6 +1,7 @@
 // Who is doing what, for each team's row in the town's list on a phone's width (List.tsx): the people at work, those waiting for the
 // founder, those stopped on a fault and those held by a wait by design, each with its house. Pure.
 import type { House, Person } from '#src/town/model.ts';
+import { atWork } from '#src/town/motion.ts';
 
 /** A group, in the order a team's row says them. */
 export const GROUPS = ['working', 'you', 'error', 'held'] as const;
@@ -8,13 +9,8 @@ export type Group = (typeof GROUPS)[number];
 export type Called = { person: Person; house: House };
 export type RollCall = Record<Group, Called[]>;
 
-/** One starting counts as at work: it will be in a moment. */
 const groupOf = (p: Person): Group | null =>
-  p.activity === 'working' || p.activity === 'waking'
-    ? 'working'
-    : p.activity === 'you' || p.activity === 'error' || p.activity === 'held'
-      ? p.activity
-      : null;
+  atWork(p.activity) ? 'working' : p.activity === 'you' || p.activity === 'error' || p.activity === 'held' ? p.activity : null;
 
 /** Everyone of `houses` by group, house by house in the town's order; one resting is in none. */
 export function rollCallOf(houses: readonly House[]): RollCall {

@@ -114,6 +114,16 @@ describe('townOf', () => {
     ]);
   });
 
+  it('counts one whose session is starting as working', () => {
+    const t = townOf({
+      workspaces: [ws('w', 'core', null)],
+      agents: [agent({ key: 'a', name: 'a', workspace: 'w', state: 'starting' })],
+      turn: [],
+      counts: {},
+    });
+    expect([t.houses[0].people[0].activity, t.houses[0].working]).toEqual(['waking', 1]);
+  });
+
   it('gives an agent its temps at work on a task, and shows it working while they do', () => {
     const temp = (key: string, more: object) => ({ ...agent({ key, name: key, workspace: '' }), hired_from: 'a', ...more }) as AgentView;
     const t = townOf({

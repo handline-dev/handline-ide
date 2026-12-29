@@ -2,7 +2,7 @@
 import type { Activity } from '@handline/app-core/shared';
 import { PEOPLE } from '@handline/app-core/look';
 import type { House, Person } from '#src/town/model.ts';
-import { motionOf } from '#src/town/motion.ts';
+import { atWork, motionOf } from '#src/town/motion.ts';
 import type { SpotKeys } from '#src/town/lit.ts';
 
 /** The demo office's key, kept apart from every workspace's. */
@@ -53,7 +53,7 @@ export const DEMO_HOUSE: House = {
   name: 'Demo office',
   lead,
   people,
-  working: people.filter((p) => p.activity === 'working').length,
+  working: people.filter((p) => atWork(p.activity)).length,
   turn: 2,
 };
 

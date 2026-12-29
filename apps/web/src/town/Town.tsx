@@ -9,6 +9,7 @@ import { sweepLaid } from '#src/persist/tabState.ts';
 import { PLACES } from '#src/town/placesKept.ts';
 import { useTurnCount } from '#src/requests/shared.tsx';
 import { townOf, type House } from '#src/town/model.ts';
+import { atWork } from '#src/town/motion.ts';
 import { TownWindows, useTownShown } from '#src/town/Windows.tsx';
 import { setTownGo, townGo } from '#src/town/goto.ts';
 import { labelOf, opened, workspaceOf } from '#src/layout/kinds.tsx';
@@ -104,7 +105,7 @@ export function TownTab() {
       name: 'Your HQ',
       lead: null,
       people,
-      working: people.filter((p) => p.activity === 'working').length,
+      working: people.filter((p) => atWork(p.activity)).length,
       turn: allTurn,
       hq: true,
     };

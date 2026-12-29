@@ -2,6 +2,7 @@
 // and for six agents or more the building, warmer for its window boxes and roof garden.
 import { BIG_TEAM, type Lot } from '#src/town/city.ts';
 import { STOPPED_GLOW } from '#src/town/palette.ts';
+import { atWork } from '#src/town/motion.ts';
 import { DOOR, type Put } from '#src/town/room.ts';
 import { U } from '#src/town/street.ts';
 
@@ -17,7 +18,7 @@ export const shapeOf = (people: number): Shape => (people < BIG_TEAM ? 'cottage'
 
 /** What each of a cottage's two windows shows: lit for each agent at work, then red for each stopped on a fault, as a building's windows do. */
 function glowOf(lot: Lot): ('lit' | 'stopped' | 'dark')[] {
-  const at = lot.seats.filter((s) => s === 'working' || s === 'waking').length;
+  const at = lot.seats.filter(atWork).length;
   const hurt = lot.seats.filter((s) => s === 'error').length;
   return [0, 1].map((k) => (k < at ? 'lit' : k < at + hurt ? 'stopped' : 'dark'));
 }

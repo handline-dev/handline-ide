@@ -3,6 +3,7 @@
 // town's own places (landmarks.ts), the building site where a new team is added (site.ts), and the street things between them.
 import { BOARD, CITY_PITCH, footprint, HELP, HQ, MAIL, SETTINGS, SITE, type Area, type City, type Lot, type Turn } from '#src/town/city.ts';
 import { helpPost, mailbox, noticeBoard, settingsPost } from '#src/town/landmarks.ts';
+import { atWork } from '#src/town/motion.ts';
 import { SCREEN_DARK, STOPPED_GLOW } from '#src/town/palette.ts';
 import { DOOR, pen, SQUARE, type Kind, type Put, type Room } from '#src/town/room.ts';
 import { buildSite } from '#src/town/site.ts';
@@ -124,7 +125,7 @@ function building({ put, lot, front }: { put: Put; lot: Lot; front: number }) {
       const k = r * across + c;
       const cx = (lot.x + 1.5 + c) * U;
       const y = (floors - 1 - r) * FH + 0.28;
-      const lit = lot.seats[k] === 'working' || lot.seats[k] === 'waking';
+      const lit = atWork(lot.seats[k]);
       // The glass stands out from the wall inside a frame of four bars standing farther out, so no two faces meet.
       const part = `win:${lot.key}:${k}`;
       const stopped = lot.seats[k] === 'error';
@@ -408,7 +409,7 @@ export function cityRoom(city: City, live: Live = { mail: false }): CityRoom {
     const at: [number, number] = [(sx0 + sx1) / 2, siteFront + 0.5];
     stops.push({ key: SITE, at, in: at, inside: at, out: at, x0: at[0] - 0.4, x1: at[0] + 0.4, front: siteFront });
   }
-  const working = city.lots.some((l) => l.seats.some((s) => s === 'working' || s === 'waking'));
+  const working = city.lots.some((l) => l.seats.some(atWork));
   planDeco(put, plan, { ...helpers, burning: working });
   const tallest = Math.max(1, ...city.lots.map((l) => (l.key === HQ ? 4 : l.h - 2) * FH + 0.2));
   const hq = doors.find((d) => d.key === HQ);
