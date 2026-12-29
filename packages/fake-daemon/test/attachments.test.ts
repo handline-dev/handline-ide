@@ -138,6 +138,7 @@ test("a task's text names only finished, kept images; an agent only one a task a
   const mine = await s.client.call('task.get', { task });
   assert.deepEqual(mine.body_parts, [{ text: 'cut off ' }, { image, caption: 'the button' }]);
   assert.deepEqual(mine.comments[0].parts, [{ text: 'from the brief ' }, { image, caption: 'the button' }]);
+  assert.deepEqual(mine.attachments, [image]);
   const theirs = await agent.call('task.get', { task });
   assert.match(String((theirs.comments[0].parts![1] as { path?: string }).path), /^\/.*\.png$/);
   s.daemon.uploads.expire(img);

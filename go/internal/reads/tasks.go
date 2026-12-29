@@ -1139,6 +1139,9 @@ func (e *Env) taskGet(c *rpc.Conn, params map[string]any) (any, error) {
 		}
 	}
 	task["assignments"] = as
+	if pictures := taskImages(images, task); pictures != nil {
+		task["attachments"] = pictures
+	}
 	return task, nil
 }
 

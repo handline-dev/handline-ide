@@ -3,7 +3,7 @@
 import { callerNodeOf } from '#src/callernode.ts';
 import { dayReport, requestsView } from '#src/requestsview.ts';
 import { reportNumbers } from '#src/reportnumbers.ts';
-import type { Actor, Outlook, Role, Topic } from '@handline/contract';
+import type { Actor, Outlook, Role, TaskDetail, Topic } from '@handline/contract';
 import { outlookOf, statsOf } from '#src/usage.ts';
 import { seatsOf } from '#src/usage-vendors.ts';
 import type { FakeAccounts } from '#src/accounts.ts';
@@ -37,6 +37,7 @@ import type { Script } from '#src/script.ts';
 import { accountsReply, view, type Session } from '#src/session.ts';
 import type { FakeTasks } from '#src/tasks.ts';
 import { taskCall } from '#src/taskcall.ts';
+import { withPictures } from '#src/taskpictures.ts';
 import { dismissMove, moveTask, seatPorts } from '#src/taskmove.ts';
 import { taskPlaces } from '#src/taskplaces.ts';
 import type { FakeWork } from '#src/workroom.ts';
@@ -385,7 +386,7 @@ function removeAttachment(d: ModuleHost, p: Record<string, unknown>, ok: Ok): ob
 function taskOf({ d, c, method, p }: { d: ModuleHost; c: Conn; method: string; p: Record<string, unknown> }): unknown {
   const callerNode = () => callerNodeOf(c.caller, (id) => d.admin.lent.get(id)?.node);
   const { admin, sessions, tasks } = d;
-  return taskCall({
+  const answer = taskCall({
     tasks,
     method,
     p,
@@ -396,6 +397,7 @@ function taskOf({ d, c, method, p }: { d: ModuleHost; c: Conn; method: string; p
     move: () => moveTask({ tasks, admin, sessions, p, caller: c.caller, callerNode, now: d.iso(), ...seatPorts(d) }),
     places: () => taskPlaces({ tasks, admin, sessions, p, caller: c.caller, callerNode, now: d.iso(), ...seatPorts(d) }, d.accounts),
   });
+  return method === 'task.get' ? withPictures(answer as TaskDetail, d.uploads) : answer;
 }
 
 /** The area's answer to the method; null for a method none of them owns. */

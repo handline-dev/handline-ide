@@ -639,6 +639,13 @@
        "body": {
         "type": "string"
        },
+       "attachments": {
+        "type": "array",
+        "items": {
+         "$ref": "#/components/schemas/Attachment"
+        },
+        "description": "Every image still kept that the task's texts name (its brief, evidence, asks, comments and notes), each once, so a client can size each before it arrives. Absent when they name none."
+       },
        "body_parts": {
         "type": "array",
         "items": {

@@ -1,6 +1,7 @@
 // Generated from contract/spec/ by contract/generate.py; do not edit.
 /* eslint-disable */
 import type { LoginNeed } from './agents.ts';
+import type { Attachment } from './chat.ts';
 import type { Accepted, AccountRef, Actor, AgentRef, AttachmentId, Duration, ImagePart, LastAction, Later, MacAsk, NodeRef, PersonRef, Prompt, PullUnavailable, ReadCursor, RequestId, RequestName, RequestRef, Role, Status, TextPart, Timestamp, Topic, Who, WorkspaceRef, WriteKind } from './core.ts';
 import type { ScreenSource } from './screen.ts';
 import type { Proposal } from './team.ts';
@@ -141,6 +142,8 @@ export type TaskLook = {
 
 export type TaskDetail = Task & {
   body: string;
+  /** Every image still kept that the task's texts name (its brief, evidence, asks, comments and notes), each once, so a client can size each before it arrives. Absent when they name none. */
+  attachments?: Attachment[];
   /** `body` cut at the images it names, in order; present only when it names one. The text parts joined give `body` with each reference left out. */
   body_parts?: (TextPart | ImagePart)[];
   deliveries: {
