@@ -35,6 +35,7 @@ export interface Conn {
   network: boolean; // came in through the paired-device listener
   door: string; // the IP of the network door it came in on; '' for the local socket
   paired: boolean; // a local connection always; a network one once hello carried a known token
+  doorsTold?: string; // on a phone's connection, the master_door notice last sent ('' before the first)
   approvalKey?: string; // the applicant's public key supplied by the fake relay fixture
   registration?: { id: string; person: string }; // identity verified by the fake relay, independent of hello
 }

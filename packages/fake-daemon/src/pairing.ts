@@ -43,6 +43,8 @@ type PairedToken = {
   role?: Device['role'];
   approval?: { key: string; node: string; used: boolean };
   registration?: Registration;
+  /** An iPhone or Android device: it keeps every door open and is told them. */
+  phone: boolean;
   /** Its token has come in a hello. */
   heard?: boolean;
 };
@@ -237,6 +239,7 @@ export class FakePairing {
   addresses(chosen: string[] | null): NetworkAddress[] {
     const now = this.now().getTime();
     const demand = new Set([...[...this.codes.values()].filter((c) => c.expires > now).map((c) => c.host), ...this.paired.values()]);
+    if ([...this.tokens.values()].some((d) => d.phone)) for (const a of ADDRESSES) demand.add(a.host);
     const listening = (host: string) =>
       chosen
         ? chosen.length > 0 && (host === TS_NAME || chosen.includes(host))
@@ -249,6 +252,17 @@ export class FakePairing {
       listening: listening(a.host),
       encryption: a.kind === 'lan' || a.kind === 'mdns' ? 'tls' : 'none',
     }));
+  }
+
+  /** A test's doors, as a main computer that moved serves them; null for the fake's own. */
+  moved: { addrs: string[]; fp: string } | null = null;
+
+  /** What a master_door notice carries. The fake's own is the pick's door alone: the daemon serves the Tailscale IP under the same
+   * name, and the other doors pin another certificate. None while that door is shut. */
+  doorList(chosen: string[] | null): { addrs: string[]; fp: string } {
+    if (this.moved) return this.moved;
+    const open = this.addresses(chosen).some((a) => a.host === TS_NAME && a.listening);
+    return { addrs: open ? [`${TS_NAME}:7443`] : [], fp: '' };
   }
 
   /** host, one of connection.addresses, names that address's door in place of the pick (the Tailscale name), which opens for it while
@@ -338,6 +352,7 @@ export class FakePairing {
       role: approval?.role ?? c.role,
       approval: approval?.key ? { key: approval.key, node, used: false } : undefined,
       registration: registration ?? previous?.registration,
+      phone: kind === 'ios' || kind === 'android',
     };
     this.clearRemoval(
       { id, person, node: requestedNode, machine: registration?.machine || machine, registration },

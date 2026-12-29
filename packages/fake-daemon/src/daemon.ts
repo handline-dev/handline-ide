@@ -56,6 +56,7 @@ import { admitPairing, FakeDeviceAsks, isDeviceAsk, mayCallBeforeHello } from '#
 import { FakeOffices } from '#src/office.ts';
 import { FakeGroups } from '#src/groups.ts';
 import { FakeSetup } from '#src/setup.ts';
+import { tellPhones } from '#src/phonedoors.ts';
 
 export class FakeDaemon {
   readonly sessions = new Map<string, Session>();
@@ -341,6 +342,7 @@ export class FakeDaemon {
     }
     this.reply(c, id, body);
     if (method === 'subscribe' && !body.error && params.resume !== 'latest') replayEvents(this, c, params.since as number | undefined);
+    tellPhones(this); // a hello, a pairing and a changed setting are all calls
   }
 
   /** A write's successful reply is kept by request_id; the same id with the same params returns it, repeating nothing. */

@@ -71,6 +71,7 @@ export function hello(d: CoreHost, c: Conn, p: Record<string, unknown>): unknown
   if (device) {
     c.role = device.role ?? d.deviceRole;
     c.paired = true;
+    if (device.phone) c.doorsTold ??= '';
     c.caller = { kind: 'device', key: device.person, device: device.id, name: device.name };
   } else if (d.pairing.here) c.caller = { ...c.caller, device: d.pairing.here };
   c.helloed = true;
