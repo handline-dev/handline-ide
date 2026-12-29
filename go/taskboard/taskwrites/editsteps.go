@@ -185,6 +185,7 @@ type editRun struct {
 	movedA   *Asked
 	reparent reparented
 	returned *Popped
+	takenOff *Popped // the Ready a new wait took back
 }
 
 // write is every part of the edit in one transaction, so a later refusal undoes the earlier parts.
@@ -328,12 +329,20 @@ func (e *editRun) addBlockers(tx *sql.Tx) error {
 		if why != "" {
 			return refusal(why)
 		}
-		freed, err := freeHolders(tx, e.tid)
+		said := fmt.Sprintf("task T%d now waits on T%d", e.tid, blocker)
+		took, err := e.takeBackReady(tx, blocker)
+		if err != nil {
+			return err
+		}
+		if took {
+			said += ", and its Ready for the owner is taken back"
+		}
+		freed, err := freeHolders(tx, e.tid) // after the take-back, which gives the task back to an agent
 		if err != nil {
 			return err
 		}
 		e.done.Freed = append(e.done.Freed, freed...)
-		if err := e.waitNote(tx, fmt.Sprintf("task T%d now waits on T%d", e.tid, blocker), blocker); err != nil {
+		if err := e.waitNote(tx, said, blocker); err != nil {
 			return err
 		}
 	}
@@ -414,6 +423,9 @@ func (e *editRun) after(err error) {
 	}
 	if e.returned != nil {
 		e.returned.tell(e.tell)
+	}
+	if e.takenOff != nil {
+		e.takenOff.tell(e.tell)
 	}
 	e.tell.Edited(e.done)
 	e.tell.Notified(e.notes)

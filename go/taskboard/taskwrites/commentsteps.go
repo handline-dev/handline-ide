@@ -126,7 +126,7 @@ func (e *commentRun) check(tx *sql.Tx) error {
 }
 
 // askerRefusal is why the agent that put the person's turn on top of the task, and may still take it back, may not add this comment, or
-// "": only it knows whether an answer it got elsewhere settles its question, so it asks again (a person's turn), takes it back, writes to
+// "": a Ready's maker may, as the owner asks questions there; else only it knows whether an answer it got elsewhere settles its question, so it asks again (a person's turn), takes it back, writes to
 // agents only, or adds a later step.
 func (e *commentRun) askerRefusal(tx *sql.Tx) (string, error) {
 	if actor.IsPerson(e.to) || e.later != "" || namesOnlyOtherAgents(e.body, e.me) {
@@ -139,6 +139,9 @@ func (e *commentRun) askerRefusal(tx *sql.Tx) (string, error) {
 	top := turns[len(turns)-1]
 	if !actor.IsPerson(top.Agent) || top.By != e.me {
 		return "", nil
+	}
+	if ready, err := readyNow(tx, e.tid); err != nil || ready {
+		return "", err
 	}
 	t, err := getTask(tx, e.tid)
 	if err != nil {

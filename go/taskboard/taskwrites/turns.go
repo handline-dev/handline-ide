@@ -189,8 +189,8 @@ func turnRefusal(q db.Q, home string, t *task, tid int64, by string) (string, er
 }
 
 // takeBackRefusal is turnRefusal of a pop, which also lets the agent that put a person's turn on take it back while it is unanswered: a
-// pass with a note saying why, of a turn that runs nothing on its pass and is not a Ready's (which only the founder's verdict ends). A
-// person's turn is passed or sent back as a confirming act, so any person on the board pops it on an open task (confirmRefusal).
+// pass with a note saying why, of a turn that runs nothing on its pass and is not a Ready's about a pull request (which follows GitHub).
+// The maker of any other Ready takes it back so: no verdict. A person's turn is passed or sent back as a confirming act, so any person on the board pops it on an open task (confirmRefusal).
 func takeBackRefusal(tx *sql.Tx, home string, t *task, tid int64, by, outcome, note string, turns []db.Turn) (string, error) {
 	why, err := turnRefusal(tx, home, t, tid, by)
 	if err != nil {
@@ -206,12 +206,12 @@ func takeBackRefusal(tx *sql.Tx, home string, t *task, tid int64, by, outcome, n
 	if !actor.IsPerson(top.Agent) || top.By != by {
 		return why, nil
 	}
-	ready, err := readyNow(tx, tid)
+	r, err := db.TaskReview(tx, tid)
 	switch {
 	case err != nil:
 		return "", err
-	case ready:
-		return fmt.Sprintf("T%d is Ready for %s: only their Approve or Send back ends it", tid, addr.Ref(top.Agent)), nil
+	case r != nil && r.Ready && r.Pull != nil:
+		return fmt.Sprintf("T%d is Ready for %s about a pull request: it follows GitHub, so only their answer ends it", tid, addr.Ref(top.Agent)), nil
 	case outcome != db.TurnPass:
 		return fmt.Sprintf("T%d: you take back the turn you put on %s with a pass, not a send-back", tid, addr.Ref(top.Agent)), nil
 	case note == "":
@@ -354,6 +354,12 @@ func popTurnTold(tx *sql.Tx, home string, tell Teller, tid int64, by, outcome, n
 	if len(turns) == 0 {
 		return Popped{}, refusal(fmt.Sprintf("T%d has no turn on it: %s acts on it as its owner", tid, addr.Ref(t.Owner)))
 	}
+	return popAllowed(tx, home, tell, t, turns, by, outcome, note, comment, told)
+}
+
+// popAllowed is popTurnTold on task t's stack of turns, at least one, by a caller who may take the top one off.
+func popAllowed(tx *sql.Tx, home string, tell Teller, t *task, turns []db.Turn, by, outcome, note string, comment int64, told string, more ...db.KV) (Popped, error) {
+	tid := t.ID
 	top := turns[len(turns)-1]
 	if !actor.IsPerson(by) && by == top.By && actor.IsPerson(top.Agent) && told == "" {
 		told = fmt.Sprintf("T%d is your turn again: you took back the turn you put on %s", tid, addr.Ref(top.Agent))
@@ -364,43 +370,18 @@ func popTurnTold(tx *sql.Tx, home string, tell Teller, tid int64, by, outcome, n
 	}
 	below := Below(turns, base)
 	h := Handover{Task: tid, By: by, From: top.Agent, To: below, Title: t.Title}
-	if outcome == db.TurnPass && top.OnPass == db.TurnOnPassDone {
-		if hold, err := holdReview(tx, home, tell, tid, by, below, note, comment, top); err != nil || hold != nil {
-			return Popped{Handover: hold.handover(), Asked: &Asked{OK: true}, hold: hold}, err
-		}
-		res, err := MarkDone(tx, home, top.Agent, DoneIn{Task: tid, Words: top.Evidence, TurnPassed: true})
-		var refused *rpc.Error
-		switch {
-		case err == nil:
-			return Popped{Handover: h, Done: res}, nil
-		case errors.As(err, &refused) && refused.Code == "refused":
-			note = strings.TrimSpace(note + " (not closed: " + refused.Message + ")")
-			comment = 0 // the refusal is news to the one below
-		default:
-			return Popped{}, err
-		}
+	step := passStep{h: h, top: top, note: note, comment: comment, told: told}
+	if p, done, err := step.run(tx, home, tell, outcome); err != nil || done {
+		return p, err
 	}
-	held := top.OnPass == db.TurnOnPassFinish || top.OnPass == db.TurnOnPassHandoff
-	if held { // its person's pass or send-back answers the later steps the turn brought
-		if err := db.AnswerLater(tx, tid, top.Agent, 0); err != nil {
-			return Popped{}, err
-		}
-	}
-	if outcome == db.TurnPass && held { // and a pass lets what their agent asked go on
-		if p, done, err := passHeld(tx, home, tell, tid, by, top, &note); err != nil || done {
-			return p, err
-		}
-		if note == "" {
-			told = fmt.Sprintf("T%d is your turn again: %s did the later steps; finish it with your done", tid, addr.Ref(by))
-		}
-	}
+	note, comment, told = step.note, step.comment, step.told
 	pop := func() error {
 		if note != "" && comment == 0 {
 			if comment, err = db.AddComment(tx, tid, by, note); err != nil {
 				return err
 			}
 		}
-		if _, _, _, err := db.PopTurn(tx, tid, by, outcome, note, h.RID, comment); err != nil {
+		if _, _, _, err := db.PopTurn(tx, tid, by, outcome, note, h.RID, comment, more...); err != nil {
 			return err
 		}
 		if comment == 0 || h.RID == 0 {
@@ -418,50 +399,31 @@ func popTurnTold(tx *sql.Tx, home string, tell Teller, tid int64, by, outcome, n
 	if tell == nil {
 		return Popped{}, fmt.Errorf("task.turn.pop needs the supervisor to route its ask")
 	}
-	body := fmt.Sprintf("T%d is your turn again: %s %s it: %s", tid, addr.Ref(top.Agent), word, t.Title)
-	answer := actor.IsPerson(by) && actor.IsPerson(top.Agent) // a person ending a person's turn answers the task's open question
-	// the receiver asked the question, so it is named by its comment, not repeated
-	question := fmt.Sprintf("your question on T%d", tid)
-	if top.Comment != 0 {
-		question = fmt.Sprintf("your question on T%d (comment %d)", tid, top.Comment)
-	}
-	person := addr.Ref(by)
-	switch {
-	case told != "":
-		body = told
-	case answer && comment != 0:
-		body = fmt.Sprintf("%s answered %s in comment %d: %s", person, question, comment, textsafe.Oneline(note))
-		hint, err := reviseHint(tx, tid, below, note, top, held)
-		if err != nil {
-			return Popped{}, err
+	// a person ending a person's turn answers the task's open question; a marked pop (more) is no answer
+	answer := len(more) == 0 && actor.IsPerson(by) && actor.IsPerson(top.Agent)
+	body := told
+	if body == "" {
+		body = fmt.Sprintf("T%d is your turn again: %s %s it: %s", tid, addr.Ref(top.Agent), word, t.Title)
+		if answer {
+			if body, err = answerBody(tx, below, by, note, comment, t, top); err != nil {
+				return Popped{}, err
+			}
+		} else if note != "" {
+			body += "\n\n" + note
 		}
-		if hint != "" {
-			body += "\n" + hint
-		}
-	case answer && note != "":
-		body = fmt.Sprintf("%s answered %s: %s", person, question, textsafe.Oneline(note))
-	case answer:
-		body = fmt.Sprintf("%s passed %s back with no answer", person, question)
-	case note != "":
-		body += "\n\n" + note
 	}
 	if base != t.Owner && below == base { // a draft's opener: told, and nothing is delivered or queued
 		if err := pop(); err != nil {
 			return Popped{}, err
 		}
-		rid, err := addSay(tx, below, body, false)
-		if err != nil {
-			return Popped{}, err
-		}
-		if comment != 0 {
-			if err := db.LinkCommentTell(tx, comment, below, rid); err != nil {
-				return Popped{}, err
-			}
-		}
-		return Popped{Handover: h, Asked: &Asked{OK: true}, Notes: []db.Notice{{RID: rid, To: below, Text: body}}}, nil
+		return tellOpener(tx, h, body, comment)
+	}
+	from := by
+	if len(more) > 0 && actor.IsPerson(by) { // a person's request is typed past the wait; this return is the daemon's
+		from = "daemon"
 	}
 	// System: the task goes back to an agent that already had it, so no team edge is asked for
-	asked, err := tell.TaskAsk(tx, AskReq{From: by, To: below, Kind: "task", System: true, Body: body, Within: func(rid int64) error {
+	asked, err := tell.TaskAsk(tx, AskReq{From: from, To: below, Kind: "task", System: true, Body: body, Within: func(rid int64) error {
 		h.RID = rid
 		if err := shiftTask(tx, tell, &h, "turn "+word, answer, pop); err != nil || !answer {
 			return err
@@ -469,6 +431,89 @@ func popTurnTold(tx *sql.Tx, home string, tell Teller, tid int64, by, outcome, n
 		return db.PromoteToFront(tx, rid) // the founder's answer is typed at once, as their @-mention is, and still heads the queue
 	}})
 	return Popped{Handover: h, Asked: asked}, err
+}
+
+// tellOpener is a pop back to a draft's opener, who is typed body in place of a delivery; comment is the pop's note.
+func tellOpener(tx *sql.Tx, h Handover, body string, comment int64) (Popped, error) {
+	rid, err := addSay(tx, h.To, body, notNotice)
+	if err != nil {
+		return Popped{}, err
+	}
+	if comment != 0 {
+		if err := db.LinkCommentTell(tx, comment, h.To, rid); err != nil {
+			return Popped{}, err
+		}
+	}
+	return Popped{Handover: h, Asked: &Asked{OK: true}, Notes: []db.Notice{{RID: rid, To: h.To, Text: body}}}, nil
+}
+
+// passStep is what a pop's on_pass step reads and may rewrite before the turn comes off.
+type passStep struct {
+	h       Handover
+	top     db.Turn
+	note    string
+	comment int64
+	told    string
+}
+
+// run does what the turn's on_pass asks of this answer; done is whether that ended the pop.
+func (s *passStep) run(tx *sql.Tx, home string, tell Teller, outcome string) (Popped, bool, error) {
+	tid, by, top := s.h.Task, s.h.By, s.top
+	if outcome == db.TurnPass && top.OnPass == db.TurnOnPassDone {
+		if hold, err := holdReview(tx, home, tell, tid, by, s.h.To, s.note, s.comment, top); err != nil || hold != nil {
+			return Popped{Handover: hold.handover(), Asked: &Asked{OK: true}, hold: hold}, true, err
+		}
+		res, err := MarkDone(tx, home, top.Agent, DoneIn{Task: tid, Words: top.Evidence, TurnPassed: true})
+		var refused *rpc.Error
+		switch {
+		case err == nil:
+			return Popped{Handover: s.h, Done: res}, true, nil
+		case errors.As(err, &refused) && refused.Code == "refused":
+			s.note = strings.TrimSpace(s.note + " (not closed: " + refused.Message + ")")
+			s.comment = 0 // the refusal is news to the one below
+		default:
+			return Popped{}, true, err
+		}
+	}
+	if top.OnPass != db.TurnOnPassFinish && top.OnPass != db.TurnOnPassHandoff {
+		return Popped{}, false, nil
+	}
+	if err := db.AnswerLater(tx, tid, top.Agent, 0); err != nil { // its person's pass or send-back answers the later steps the turn brought
+		return Popped{}, true, err
+	}
+	if outcome != db.TurnPass {
+		return Popped{}, false, nil
+	}
+	if p, done, err := passHeld(tx, home, tell, tid, by, top, &s.note); err != nil || done { // a pass lets what their agent asked go on
+		return p, true, err
+	}
+	if s.note == "" {
+		s.told = fmt.Sprintf("T%d is your turn again: %s did the later steps; finish it with your done", tid, addr.Ref(by))
+	}
+	return Popped{}, false, nil
+}
+
+// answerBody is what the agent below is typed when a person ends a person's turn on task t: their answer to its question, named by its
+// comment, not repeated, as the receiver asked it.
+func answerBody(tx *sql.Tx, below, by, note string, comment int64, t *task, top db.Turn) (string, error) {
+	question := fmt.Sprintf("your question on T%d", t.ID)
+	if top.Comment != 0 {
+		question = fmt.Sprintf("your question on T%d (comment %d)", t.ID, top.Comment)
+	}
+	person := addr.Ref(by)
+	switch {
+	case comment != 0:
+		body := fmt.Sprintf("%s answered %s in comment %d: %s", person, question, comment, textsafe.Oneline(note))
+		held := top.OnPass == db.TurnOnPassFinish || top.OnPass == db.TurnOnPassHandoff
+		hint, err := reviseHint(tx, t.ID, below, note, top, held)
+		if hint != "" {
+			body += "\n" + hint
+		}
+		return body, err
+	case note != "":
+		return fmt.Sprintf("%s answered %s: %s", person, question, textsafe.Oneline(note)), nil
+	}
+	return fmt.Sprintf("%s passed %s back with no answer", person, question), nil
 }
 
 // clearStack empties task tid's turns as an end, a draft or a reopen does, and answers the agents in it, to be told.

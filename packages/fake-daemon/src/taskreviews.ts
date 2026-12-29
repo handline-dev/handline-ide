@@ -15,6 +15,18 @@ export class TaskReviews extends TaskVerbs {
     this.readyFinishers.set(review, finisher);
   }
 
+  private readonly takenBack = new WeakMap<ReadyReview, string>();
+
+  /** As the daemon: the maker's pass with its why, or a new wait, takes a Ready back with no verdict. */
+  takeBack(task: unknown, why: string): void {
+    const t = this.find(task);
+    if (!t.review?.ready) return;
+    const review = { ...t.review, ready: false };
+    this.takenBack.set(review, `${this.readyFinishers.get(t.review) ?? t.to} took T${t.id} back: ${why}`);
+    this.change(t, { review });
+    this.give(t);
+  }
+
   private readonly answeredElsewhere = new Map<number, { device: string; by: string }>();
 
   /** Makes the next Approve or Send back of `task` find it already approved on `device` by `by`, as when another device answered first. */
@@ -29,6 +41,8 @@ export class TaskReviews extends TaskVerbs {
     if (there) throw settled({ outcome: 'approved', same: want === 'approved', ...there });
     if (t.review && !t.review.ready && t.decided)
       throw settled({ outcome: t.decided.verdict === 'approved' ? 'approved' : 'sent back', same: t.decided.verdict === want });
+    const took = t.review && this.takenBack.get(t.review);
+    if (took) throw new TaskFailure('refused', took);
     if (!t.review?.ready || t.state === 'done' || t.state === 'discarded')
       throw new TaskFailure(
         'refused',

@@ -69,7 +69,7 @@ var usages = map[string][2]string{
 		` a finish to the land_by agent records the task's change from the branch checked out in your worktree, or the one --branch names)`, `hl task handoff T12 builder "the parser half is yours"`}, // local-ref-ok: the usage example
 	"task turn": {`hl task turn ... is gone: hl task comment T<n> add "<text>" --turn <agent|human> [--done "<evidence>"]`,
 		`hl task comment T12 add "Ship to beta now, or after the fix? I recommend now." --turn human`},
-	"task pass": {`hl task pass T<n> ["<note>"] (your turn is done; the task goes back to the one below)`, `hl task pass T12 "reviewed: fine"`},
+	"task pass": {`hl task pass T<n> ["<note>"] (your turn is done; the task goes back to the one below. With a note, takes back the turn or Ready you put on a person)`, `hl task pass T12 "reviewed: fine"`},
 	"task back": {`hl task back T<n> "<why>" (sends the task back to the one below, with why)`, `hl task back T12 "the test misses the empty list"`},
 	"task edit": {`hl task edit T<n> [--assign <agent>] [--owner <agent>] [--title T] [--body B | --body-file PATH] [--priority 1-3] [--estimate N] [--blocked-by T<m>] [--unblock T<m>] [--timeout <span>] [--tag T] [--untag T] [--pr N [--repo owner/name]] [--parent T<m> | --no-parent] [--request T<m>|none] [--line "<text>" (adds the next number) | --line 3="<text>" (changes 3) | --line 3= (drops 3); repeat] [--covers 1,3|none (the parent's lines it carries)]`,
 		`hl task edit T12 --blocked-by T13`},

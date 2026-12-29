@@ -100,6 +100,9 @@ func readyTask(tx *sql.Tx, tid int64, by, want string) (*db.Review, error) {
 	if err != nil {
 		return nil, err
 	}
+	if r != nil && r.TakenBackBy != "" {
+		return nil, refusal(fmt.Sprintf("%s took T%d back: %s", addr.Ref(r.TakenBackBy), tid, r.TakenBack))
+	}
 	if r == nil || !r.Ready {
 		return nil, refusal(fmt.Sprintf("T%d is not Ready for you: only a story's sub-task its assignee finished waits for Approve or Send back", tid))
 	}
@@ -359,7 +362,7 @@ func skippedTask(tx *sql.Tx, tid int64, by string) (*db.Review, error) {
 		return nil, nil
 	}
 	r, err := db.TaskReview(tx, tid)
-	if err != nil || r == nil || r.Ready || !r.OK || !r.Auto {
+	if err != nil || r == nil || r.Ready || !r.Answered || !r.OK || !r.Auto {
 		return nil, err
 	}
 	t, err := getTask(tx, tid)

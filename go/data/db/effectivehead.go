@@ -100,14 +100,14 @@ func tasksWait(tasks []int64, waits map[int64]bool, asked map[int64][]Request, h
 }
 
 // answersAPerson is which of requests rids are the task's return a person's own turn ending sent (a task_turn_pop of their turn): their
-// answer. A request's first such event counts.
+// answer. A request's first such event counts, and one marked PopForWait is no answer.
 func answersAPerson(q Q, rids []any) (map[int64]bool, error) {
 	out := map[int64]bool{}
 	if len(rids) == 0 {
 		return out, nil
 	}
 	rows, err := q.Query(string("SELECT "+eventRequest+", COALESCE(json_extract(payload, '$.agent'), '') FROM events WHERE kind = 'task_turn_pop' AND "+
-		eventRequest+" IN ("+sqltext.Marks(len(rids))+") ORDER BY id"), rids...)
+		"json_extract(payload, '$."+PopForWait+"') IS NULL AND "+eventRequest+" IN ("+sqltext.Marks(len(rids))+") ORDER BY id"), rids...)
 	if err != nil {
 		return nil, err
 	}

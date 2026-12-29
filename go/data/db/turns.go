@@ -171,7 +171,7 @@ func TurnDaysCome(q Q, now int64) (n int, err error) {
 
 // PopTurn takes the top turn off task tid by `by` with outcome and note, and answers it and the agent that acts now; ok false with no turn.
 // rid is the task's return the pop sent the agent below, comment the comment that is its note; 0 for none.
-func PopTurn(q Q, tid int64, by, outcome, note string, rid, comment int64) (top Turn, acting string, ok bool, err error) {
+func PopTurn(q Q, tid int64, by, outcome, note string, rid, comment int64, more ...KV) (top Turn, acting string, ok bool, err error) {
 	turns, err := Turns(q, tid)
 	if err != nil || len(turns) == 0 {
 		return Turn{}, "", false, err
@@ -190,7 +190,7 @@ func PopTurn(q Q, tid int64, by, outcome, note string, rid, comment int64) (top 
 	if comment != 0 {
 		kv = append(kv, KV{K: "comment", V: comment})
 	}
-	_, err = AddEvent(q, by, "task_turn_pop", kv...)
+	_, err = AddEvent(q, by, "task_turn_pop", append(kv, more...)...)
 	return top, acting, true, err
 }
 

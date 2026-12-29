@@ -284,20 +284,3 @@ func TestATakeBackNoteToTheFounderIsTheirNews(t *testing.T) {
 		t.Fatalf("the note %q is not to the founder, or the turn stayed on", body)
 	}
 }
-
-// A Ready's turn is the founder's verdict to give: the agent that made it cannot take it back.
-func TestAReadyIsNotTakenBack(t *testing.T) {
-	e := newScreenEnv(t)
-	e.task(1)
-	e.write("apps/web/src/new.tsx", 3)
-	e.commit(1)
-	if got := e.finish(1, noRecord); !strings.Contains(got, "is Ready for human") {
-		t.Fatal(got)
-	}
-	if got := errText(e.as(e.worker, "task.turn.pop", `"task":1,"outcome":"pass","note":"never mind",`)); !strings.Contains(got, "is Ready for") {
-		t.Fatalf("the take-back of a Ready: %q", got)
-	}
-	if got := errText(e.as(e.worker, "task.comment.add", `"task":1,"text":"one more note",`)); got != "" {
-		t.Fatalf("a comment under a Ready: %q", got)
-	}
-}

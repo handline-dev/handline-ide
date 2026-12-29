@@ -185,6 +185,7 @@ export class FakeTasks extends TaskReviews {
       ...fieldsOf(p),
     });
     this.retag(t, added, removed);
+    if (waitOn !== null && this.blocks(waitOn)) this.takeBack(t.id, `waits on T${waitOn}: ${this.find(waitOn).title}`);
   }
 
   /** Tags added and removed on t, each a history row; one already there or not there is left as it is. */

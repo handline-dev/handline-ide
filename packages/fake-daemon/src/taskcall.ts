@@ -20,7 +20,10 @@ const PLAIN: Record<string, [said: string, run: (c: Call) => void]> = {
   'task.merge': ['Tasks folded.', ({ tasks, p }) => tasks.merge(p)],
   'task.comment.edit': ['Comment changed.', ({ tasks, p, person, agent }) => tasks.comment({ p, op: 'edit', person, agent })],
   'task.comment.delete': ['Comment deleted.', ({ tasks, p, person }) => tasks.comment({ p, op: 'delete', person })],
-  'task.turn.pop': ['Turn given back.', ({ tasks, p }) => tasks.turnPop(p)],
+  'task.turn.pop': [
+    'Turn given back.',
+    ({ tasks, p, agent }) => (agent && tasks.find(p.task).review?.ready ? tasks.takeBack(p.task, String(p.note ?? '')) : tasks.turnPop(p)),
+  ],
 };
 
 /** Answers one task method, turning the store's refusals into the daemon's errors. */

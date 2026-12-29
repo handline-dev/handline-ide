@@ -233,7 +233,7 @@ export class TaskVerbs extends TaskComments {
     this.change(t, { turns: turns.filter((_, i) => i !== at) });
   }
   /** The founder's turn on top goes back to whoever pushed it. */
-  private give(t: Row, answer?: string): void {
+  protected give(t: Row, answer?: string): void {
     const top = t.turns!.at(-1)!;
     const log = [...(t.turnLog ?? []), { at: this.now(), who: `human → ${top.by}`, text: '', turn: 'pop' as const }];
     const back = this.openerAsked(t) && t.turns!.length === 1 ? t.to : top.by; // a draft goes back to no one: its opener is told

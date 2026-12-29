@@ -19,6 +19,8 @@ const (
 	VerdictRedo = "redo"
 	// ReadyReplaces marks a Ready its maker made over one still waiting, with a newer change.
 	ReadyReplaces = "replaces"
+	// PopForWait marks the pop of a Ready taken back by a new wait: the return it sends waits with the task.
+	PopForWait = "for_wait"
 )
 
 // ReviewEventsSQL is each task's count and newest id of the events above: what a watcher compares to see a task become Ready or answered.
@@ -45,6 +47,8 @@ type Review struct {
 	Verdict   string
 	VerdictBy string
 	VerdictAt int64
+	// TakenBackBy and TakenBack are who took the newest Ready back before the founder answered it, and why; "" when no one did.
+	TakenBackBy, TakenBack string
 	// Content and Tip are the change the newest Ready was made for (gitrun.Change: its id and the commit it ends at), "" when none was read;
 	// Judged and JudgedTip the same of the newest verdict, which holds only for that change.
 	Content, Tip, Judged, JudgedTip string
@@ -139,7 +143,26 @@ func TaskReview(q Q, tid int64) (*Review, error) {
 		}
 		r.Ready = len(turns) > 0 && actor.IsPerson(turns[len(turns)-1].Agent) && turns[len(turns)-1].Comment == r.Comment
 	}
+	if !r.Ready && !r.Answered {
+		if r.TakenBackBy, r.TakenBack, err = takenBack(q, tid, last.id); err != nil {
+			return nil, err
+		}
+	}
 	return r, nil
+}
+
+// takenBack is who took the Ready made by event ready of task tid back, and why: the first pass of a person's turn after it.
+func takenBack(q Q, tid, ready int64) (by, why string, err error) {
+	pops, err := taskEvents(q, "task_turn_pop", tid)
+	if err != nil {
+		return "", "", err
+	}
+	for _, p := range pops {
+		if p.id > ready && actor.IsPerson(payloadStr(p.payload, "agent")) && payloadStr(p.payload, "outcome") == TurnPass {
+			return p.agent, payloadStr(p.payload, "note"), nil
+		}
+	}
+	return "", "", nil
 }
 
 // AddReady records that the task is Ready for the founder, by its assignee, waiting to go to landBy, its result in comment `comment`; more
