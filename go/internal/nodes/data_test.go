@@ -12,6 +12,7 @@ import (
 	"github.com/handline/handline/go/internal/runner"
 	"github.com/handline/handline/go/kit/owners"
 	"github.com/handline/handline/go/kit/protected"
+	"github.com/handline/handline/go/kit/store"
 	"github.com/handline/handline/go/kit/storetest"
 	"github.com/handline/handline/go/protocol/rpc"
 )
@@ -102,6 +103,7 @@ func TestCopyHoldersListTheMachinesKeepingACopyThatHoldSomething(t *testing.T) {
 		t.Fatalf("before a pull: %v %v", got, err)
 	}
 	r.Copy.pulled("n1", 42)
+	current(r, "n1")
 	got, err := r.CopyHolders()
 	if err != nil || len(got) != 1 || got[0].Node != "n1" || got[0].Upto != 42 {
 		t.Fatalf("holders %v %v", got, err)
@@ -109,6 +111,41 @@ func TestCopyHoldersListTheMachinesKeepingACopyThatHoldSomething(t *testing.T) {
 	storetest.Exec(t, r.DB, "UPDATE nodes SET share = 'off' WHERE id = 'n1'")
 	if got, err := r.CopyHolders(); err != nil || len(got) != 0 {
 		t.Fatalf("unshared, still listed: %v %v", got, err)
+	}
+}
+
+// current has each machine say it runs this build.
+func current(r *Registry, nodes ...string) {
+	for _, n := range nodes {
+		r.beats[n] = heard{at: time.Now(), beat: runner.Beat{Version: "v1", Schema: store.LatestVersion()}}
+	}
+}
+
+// A machine whose build cannot open the board is left out of the copy holders, so the next freshest is named, and data.status says
+// it needs an update; one that is behind with a board it can open stays.
+func TestAMachineThatCannotOpenTheBoardDoesNotTakeOver(t *testing.T) {
+	r := ownersRegistry(t)
+	r.Copy.pulled("n1", 42)
+	need, err := store.NeededVersion(r.DB)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for schema, opens := range map[int]bool{need: true, need - 1: false, 0: false} {
+		r.beats["n1"] = heard{at: time.Now(), beat: runner.Beat{Version: "v0", Schema: schema}}
+		got, err := r.CopyHolders()
+		if err != nil || (len(got) == 1) != opens {
+			t.Fatalf("step %d of %d: holders %v %v", schema, need, got, err)
+		}
+		if row := chatsOf(t, r)[1].(map[string]any); (row["update_needed"] == true) == opens {
+			t.Fatalf("step %d of %d: %v", schema, need, row)
+		}
+	}
+	delete(r.beats, "n1") // not heard from: not named, and nothing to say of it
+	if got, err := r.CopyHolders(); err != nil || len(got) != 0 {
+		t.Fatalf("unheard, listed: %v %v", got, err)
+	}
+	if row := chatsOf(t, r)[1].(map[string]any); row["update_needed"] != nil {
+		t.Fatalf("unheard: %v", row)
 	}
 }
 
@@ -120,6 +157,7 @@ func TestOnlyASharedMachineKeepsACopyAnOwnersUnsharedOneDoesNot(t *testing.T) {
 	storetest.Exec(t, r.DB, "INSERT INTO nodes(id, joined_at, working, person, share, door) VALUES('shared', 2, 1, 2, 'team', '10.0.0.3:1'), ('mine', 3, 1, 1, NULL, '10.0.0.4:1')")
 	r.Copy.pulled("shared", 7)
 	r.Copy.pulled("mine", 9)
+	current(r, "shared", "mine")
 	got, err := r.CopyHolders()
 	if err != nil || len(got) != 1 || got[0].Node != "shared" {
 		t.Fatalf("holders %v %v", got, err)

@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -81,6 +82,11 @@ func TestTheOwnersRunnerKeepsACopyOfTheBoardAndAnotherPersonsNone(t *testing.T) 
 	got, ok = master.nodes.CopyOf(node).(map[string]any)
 	if !ok || got["behind_s"].(int64) > 2 {
 		t.Fatalf("node.status copy: %v", master.nodes.CopyOf(node))
+	}
+	// A build that cannot open the board is refused before the master steps down.
+	master.nodes.Hear(node, runner.Beat{Version: "old"}, time.Now())
+	if _, _, _, _, err := master.canHandOver(node); err == nil || !strings.Contains(err.Error(), "update it first") {
+		t.Fatalf("make main on an older build: %v", err)
 	}
 
 	if _, err := master.db.Exec("INSERT INTO people(id, display_name, role, created_at) VALUES(2, 'Kim', 'member', 0)"); err != nil {

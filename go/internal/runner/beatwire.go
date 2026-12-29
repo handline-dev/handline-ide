@@ -17,6 +17,8 @@ type Beat struct {
 	Wire     int    `json:"wire"`
 	MinWire  int    `json:"min_wire"`
 	Platform string `json:"platform"` // GOOS/GOARCH: a master hands its build only to a runner of its own
+	// Schema is the latest board step this build knows: a board needing a later one is not for this machine to take over.
+	Schema int `json:"schema,omitempty"`
 	// BuildRefused is why this runner refused the master's build (a sha256 that did not match), "" when it did not.
 	BuildRefused string        `json:"build_refused,omitempty"`
 	Boot         string        `json:"boot"` // the machine's boot: another one means it restarted, and what ran there is gone

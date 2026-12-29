@@ -22,6 +22,7 @@ import (
 	"github.com/handline/handline/go/internal/projectdir"
 	"github.com/handline/handline/go/kit/joined"
 	"github.com/handline/handline/go/kit/paths"
+	"github.com/handline/handline/go/kit/store"
 	"github.com/handline/handline/go/protocol/rpc"
 	"github.com/handline/handline/go/scheduler/procload"
 	"github.com/handline/handline/go/scheduler/sysres"
@@ -217,7 +218,7 @@ func (r *Runner) beatSoon() {
 
 // Beat is this runner's heartbeat now, as node.heartbeat's params.
 func (r *Runner) Beat() map[string]any {
-	b := Beat{Version: r.cfg.Sha, Wire: Wire, MinWire: MinWire, Platform: Platform(), Boot: bootID(), Accounts: r.accounts(), Has: r.has(), Battery: r.cfg.Battery(), Door: r.door(),
+	b := Beat{Version: r.cfg.Sha, Wire: Wire, MinWire: MinWire, Platform: Platform(), Schema: store.LatestVersion(), Boot: bootID(), Accounts: r.accounts(), Has: r.has(), Battery: r.cfg.Battery(), Door: r.door(),
 		GitHub: r.githubConnections()}
 	if s, ok := joined.SetAsideOf(r.cfg.Home); ok {
 		b.SetAside = &s

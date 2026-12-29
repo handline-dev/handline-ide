@@ -171,7 +171,8 @@ app attaches to a runner's terminal through the main computer, which relays the 
 - **Taking over by itself:** a machine takes over with no one asking when all of these hold: the main computer has not been seen for
   two minutes; the relay, reached from this machine, shows no main computer answering (a laptop that lost its own network cannot reach
   the relay either, so it never makes itself the main computer); and this machine keeps a copy, is on the relay, and holds the freshest copy
-  among the machines on it that keep one, the highest machine id on a tie. Each machine reads the list of copy holders the main computer's
+  among the machines on it that keep one, the highest machine id on a tie. A machine whose Handline is too old to open the board is
+  not on the list, and Make main on it is refused until it is updated; one that is behind but can open the board takes over like any. Each machine reads the list of copy holders the main computer's
   last heartbeat gave it, so all name the same one (two lists a heartbeat apart may name two; the higher machine id then stays master and the other sets its board aside, losing at most that minute); it reads the relay again just before it takes over. A main computer that was only cut
   off asks the shared machines each heartbeat (and at once after a long pause), finds the higher number and joins it as a runner.
 - **One main computer:** runners and apps obey only the highest main computer number they have seen. A runner whose link drops asks

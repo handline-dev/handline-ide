@@ -316,6 +316,13 @@ func (d *Daemon) canHandOver(node string) (own joined.Own, addr, fp, signer stri
 	if d.nodes.CopyOf(node) == nil {
 		return own, "", "", "", rpc.Refused("that machine does not hold the board's copy yet", "copy", "")
 	}
+	if opens, heard, err := d.nodes.OpensBoard(node); err != nil {
+		return own, "", "", "", err
+	} else if !heard {
+		return own, "", "", "", rpc.Refused("that machine has not reported since it connected: try again in a moment", "node", "")
+	} else if !opens {
+		return own, "", "", "", rpc.Refused("that machine's Handline cannot open this board: update it first", "version", "")
+	}
 	own, ok := joined.OwnOf(d.cfg.Home)
 	if !ok {
 		return own, "", "", "", rpc.Refused("this main computer has no device of its own to join the next one with", "device", "")

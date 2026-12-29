@@ -184,8 +184,8 @@ func (r *Registry) Link(node string, c *rpc.Conn) {
 	r.mu.Lock()
 	r.links[node] = c
 	h := r.beats[node]
-	h.at = r.Now() // its hello is heard from it; its version is what its next heartbeat says
-	h.beat.Version = ""
+	h.at = r.Now() // its hello is heard from it; its version and schema step are what its next heartbeat says
+	h.beat.Version, h.beat.Schema = "", 0
 	r.beats[node] = h
 	r.mu.Unlock()
 	c.OnNotice(func(method string, p map[string]any) {

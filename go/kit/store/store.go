@@ -231,6 +231,32 @@ func newerStepsOnlyAdd(db *sql.DB, latest int) (bool, error) {
 	return n == 0, err
 }
 
+// NeededVersion is the oldest schema version code may know and still open the board behind q: its latest step that is not additive.
+func NeededVersion(q interface {
+	QueryRow(string, ...any) *sql.Row
+}) (int, error) {
+	var v int
+	err := q.QueryRow("SELECT COALESCE(MAX(version), 0) FROM schema_version WHERE additive = 0").Scan(&v)
+	return v, err
+}
+
+// Openable is nil when this code can open the board at path, and ErrNewer when it is ahead by a step that is not additive.
+func Openable(path string) error {
+	db, err := sql.Open("sqlite", sqltext.FileDSN(path, ""))
+	if err != nil {
+		return err
+	}
+	defer db.Close()
+	need, err := NeededVersion(db)
+	if err != nil {
+		return err
+	}
+	if latest := LatestVersion(); need > latest {
+		return tooNew(path, need, latest)
+	}
+	return nil
+}
+
 func refuseOldLayout(db *sql.DB, path string, set schemaSet) error {
 	var n int
 	err := db.QueryRowContext(context.Background(), "SELECT COUNT(*) FROM schema_version WHERE version < ?", set.base).Scan(&n)

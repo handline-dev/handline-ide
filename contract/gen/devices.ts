@@ -218,6 +218,8 @@ export type DataCopy = {
   behind_s?: number;
   /** Since when the copy has been stopped or paused, an ISO time. */
   since?: string | null;
+  /** Its Handline cannot open the board's format: it does not take over, by itself or by Make main, until it is updated. Absent otherwise. */
+  update_needed?: boolean;
   /** What paused it. */
   why?: "relay" | "cellular" | null;
 };

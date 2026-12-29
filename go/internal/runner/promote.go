@@ -276,10 +276,14 @@ func (r *Runner) takeOver() (map[string]any, error) {
 
 // lead makes this home the master: the copy restored as its board, p kept for its first start, and its join token its own device.
 func (r *Runner) lead(dir string, m joined.Master, p joined.Promotion) error {
-	if err := joined.ForgetBoard(r.cfg.Home); err != nil { // first: a start cut off after the restore sets aside no cluster board as its own
-		return err
+	ready := func(restored string) error {
+		if err := store.Openable(restored); err != nil {
+			return err
+		}
+		// Before the swap: a start cut off after it sets aside no cluster board as its own.
+		return joined.ForgetBoard(r.cfg.Home)
 	}
-	if err := restore(dir, r.cfg.DBFile, time.Now()); err != nil {
+	if err := restore(dir, r.cfg.DBFile, time.Now(), ready); err != nil {
 		return fmt.Errorf("the copy did not restore: %w", err)
 	}
 	r.restoreStores()
@@ -309,7 +313,7 @@ func (r *Runner) restoreStores() {
 		if files, err := boardcopy.List(dir); err != nil || len(files) == 0 {
 			continue
 		}
-		if err := restore(dir, store.PersonStorePath(r.cfg.Home, e.Name()), time.Now()); err != nil {
+		if err := restore(dir, store.PersonStorePath(r.cfg.Home, e.Name()), time.Now(), nil); err != nil {
 			r.cfg.Log("runner: the copy of the store of %s did not restore, so it begins empty here: %v", e.Name(), err)
 		}
 	}
@@ -323,12 +327,19 @@ func (r *Runner) door() *Door {
 	return r.cfg.Door()
 }
 
-// restore makes the board file at dest from the copy in dir: a board already there is set aside first, unchanged.
-func restore(dir, dest string, now time.Time) error {
+// restore makes the file at dest from the copy in dir: a database already there is set aside first, unchanged. ready, when set,
+// is given the restored file before anything moves, and its error leaves dest as it was.
+func restore(dir, dest string, now time.Time, ready func(path string) error) error {
 	tmp := dest + ".restoring"
 	os.Remove(tmp)
 	if err := boardcopy.Restore(dir, tmp); err != nil {
 		return err
+	}
+	if ready != nil {
+		if err := ready(tmp); err != nil {
+			os.Remove(tmp)
+			return err
+		}
 	}
 	aside := freeAside(filepath.Dir(dest), now)
 	for _, s := range []string{"", "-wal", "-shm"} {

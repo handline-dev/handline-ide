@@ -11,6 +11,7 @@ import (
 	"github.com/handline/handline/go/internal/runner"
 	"github.com/handline/handline/go/kit/actor"
 	"github.com/handline/handline/go/kit/joined"
+	"github.com/handline/handline/go/kit/store"
 	"github.com/handline/handline/go/protocol/rpc"
 )
 
@@ -28,6 +29,20 @@ func (r *Registry) Holds(node string) (bool, error) {
 	}
 	share, err := r.ShareOf(node)
 	return err == nil && share.Mode != config.ShareOff, err
+}
+
+// OpensBoard is whether node's build, as its last heartbeat said it, can open the board as it is now; heard is false before a
+// heartbeat, when it is not known to. A build that says no step is older than any board that asks.
+func (r *Registry) OpensBoard(node string) (opens, heard bool, err error) {
+	need, err := store.NeededVersion(r.DB)
+	if err != nil {
+		return false, false, err
+	}
+	r.mu.Lock()
+	beat := r.beats[node].beat
+	r.mu.Unlock()
+	heard = beat.Version != "" || beat.Schema != 0
+	return heard && beat.Schema >= need, heard, nil
 }
 
 // CopyElsewhere is whether a machine other than the main computer keeps the team's data.
@@ -62,7 +77,15 @@ func (r *Registry) dataStatus(_ *rpc.Conn, _ map[string]any) (any, error) {
 			return nil, err
 		}
 		if holds {
-			chats = append(chats, r.copyState(id, now))
+			row := r.copyState(id, now)
+			opens, heard, err := r.OpensBoard(id)
+			if err != nil {
+				return nil, err
+			}
+			if heard && !opens {
+				row["update_needed"] = true
+			}
+			chats = append(chats, row)
 			continue
 		}
 		person, err := r.PersonOfNode(id)
@@ -120,7 +143,8 @@ func (r *Registry) copyState(node string, now time.Time) map[string]any {
 }
 
 // CopyHolders is the shared devices that keep a copy of the board with what each last held, as a heartbeat tells them: the one among
-// them that takes over from a master gone is named from this list (runner.Successor). A machine whose copy holds nothing yet is left out.
+// them that takes over from a master gone is named from this list (runner.Successor). A machine whose copy holds nothing yet, or
+// whose build is not known to open the board (OpensBoard), is left out.
 func (r *Registry) CopyHolders() ([]runner.CopyHolder, error) {
 	ids, err := r.others()
 	if err != nil {
@@ -137,6 +161,11 @@ func (r *Registry) CopyHolders() ([]runner.CopyHolder, error) {
 		upto := r.Copy.upto[id]
 		r.Copy.mu.Unlock()
 		if upto == 0 {
+			continue
+		}
+		if opens, _, err := r.OpensBoard(id); err != nil {
+			return nil, err
+		} else if !opens {
 			continue
 		}
 		device, err := team.NodeDevice(r.DB, id)
