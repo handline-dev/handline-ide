@@ -478,7 +478,7 @@ func (v *Mover) performHandoff(agent string, t HandoffTrigger, dest string) (boo
 		if onBg {
 			waits, logged = BackgroundWaits+bg.Words, BackgroundWaits+bg.Lines
 		}
-		if onBg && wallTrigger(t.Kind) {
+		if onBg && MovableTrigger(t.Kind) {
 			v.backgroundWaitSince(agent, now) // the wait is kept from its start, for the screens and a move now
 		}
 		v.log("  %s: %s fired - deferring, waits for %s", agent, t.Kind, logged)

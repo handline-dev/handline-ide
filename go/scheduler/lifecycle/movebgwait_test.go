@@ -85,6 +85,27 @@ func TestMoveNowOnAMoveWaitingOnBackgroundWorkMovesAtOnce(t *testing.T) {
 	}
 }
 
+// A move off an account that cannot be used waits on the work too, and Move now with no account named ends it and moves the same way.
+func TestMoveNowOffAnUnusableAccountEndsTheBackgroundWork(t *testing.T) {
+	for _, kind := range []string{PausedTrigger, EndedTrigger} {
+		g, clock := bgWaitRig(t)
+		if ok, err := g.v.PerformHandoff("a", HandoffTrigger{Kind: kind, Reason: kind}, "beta"); !ok || err != nil {
+			t.Fatalf("%s: %v %v", kind, ok, err)
+		}
+		if s, _ := db.GetSwitch(g.m.Q, "a"); s == nil || s.Cause != kind || s.Waits != "background: xcodebuild test" {
+			t.Fatalf("%s: %+v", kind, s)
+		}
+		*clock += 601
+		ok, said, err := g.v.MoveNow("a", "", "", "p1", func() error { t.Fatal("an idle agent's turn was stopped"); return nil })
+		if !ok || err != nil || len(g.sp.startedIn) != 1 || g.row(t).Account.String != "beta" {
+			t.Fatalf("%s: %v %q %v, started %v", kind, ok, said, err, g.sp.startedIn)
+		}
+		if ev := strings.Join(pastBackgroundEvents(t, g), "\n"); !strings.Contains(ev, `"waited_s": 601`) {
+			t.Fatalf("%s: the wait from its start: %s", kind, ev)
+		}
+	}
+}
+
 // Move now goes past the work only while the agent is idle with it: once a turn has begun, nothing is closed under it and the move
 // already under way is said.
 func TestMoveNowMidTurnIsNoMovePastBackgroundWork(t *testing.T) {

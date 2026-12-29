@@ -58,7 +58,7 @@ func (v *Mover) MoveNow(agent, dest, model, by string, stop func() error) (ok bo
 	defer m.lockAgent(agent)()
 	row := must(db.GetAgentState(m.Q, agent))
 	s := must(db.LiveSwitch(m.Q, row, m.now()))
-	if s != nil && s.Phase == db.SwitchSaving && wallTrigger(s.Cause) && strings.HasPrefix(s.Waits, BackgroundWaits) &&
+	if s != nil && s.Phase == db.SwitchSaving && strings.HasPrefix(s.Waits, BackgroundWaits) &&
 		row.State != states.Handoff && row.State != states.Stalled && m.agentState(agent).PastTurn() &&
 		must(db.InFlightFor(m.Q, agent)) == nil {
 		ok, said = v.moveOffBackground(agent, dest, model, by, s, row)
@@ -91,7 +91,7 @@ func (v *Mover) MoveNow(agent, dest, model, by string, stop func() error) (ok bo
 	return true, fmt.Sprintf("%s moves to %s once its handoff note is in (by %s)", addr.Ref(agent), m.name(dest), addr.Ref(by)), nil
 }
 
-// moveOffBackground is MoveNow on a wall move that waits on the agent's background work: the move goes at once, to dest or with dest ""
+// moveOffBackground is MoveNow on a move that waits on the agent's background work: the move goes at once, to dest or with dest ""
 // where the daemon's own plan takes it, and its close ends the work, as past the background wait setting but with no note asked: a person's order is
 // not held for one. The next session is told what was stopped.
 func (v *Mover) moveOffBackground(agent, dest, model, by string, s *db.AccountSwitch, row *db.AgentState) (bool, string) {
