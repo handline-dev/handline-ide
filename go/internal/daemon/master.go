@@ -15,12 +15,14 @@ import (
 
 	"github.com/handline/handline/go/agentctl/term"
 	"github.com/handline/handline/go/data/actions"
+	"github.com/handline/handline/go/data/config"
 	dbpkg "github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/internal/accountsrv"
 	"github.com/handline/handline/go/internal/doorsig"
 	"github.com/handline/handline/go/internal/hlclient"
 	"github.com/handline/handline/go/internal/runner"
 	"github.com/handline/handline/go/kit/joined"
+	"github.com/handline/handline/go/kit/owners"
 	"github.com/handline/handline/go/kit/protected"
 	"github.com/handline/handline/go/protocol/devices"
 	"github.com/handline/handline/go/protocol/rpc"
@@ -235,8 +237,14 @@ func applyPromotion(db *sql.DB, home, self string, now time.Time) error {
 	if _, err := tx.Exec("DELETE FROM node_sessions WHERE node = ?", self); err != nil {
 		return err
 	}
-	if err := endMakeMain(tx, self, p.From, now); err != nil {
+	stopped, err := endMakeMain(tx, self, p.From, now)
+	if err != nil {
 		return err
+	}
+	if stopped != "" { // before the commit, which ends the row: a start that failed in between would not end the approval again
+		if _, err := owners.EndShare(protected.New(home), stopped); err != nil {
+			return err
+		}
 	}
 	if err := tx.Commit(); err != nil {
 		return err
@@ -379,11 +387,12 @@ func (d *Daemon) handover(c *rpc.Conn, _ map[string]any) (any, error) {
 }
 
 // endMakeMain ends the make-main action the old master (from) began, which this board's copy carries as running: this machine is the main
-// computer now.
-func endMakeMain(q dbpkg.Q, self, from string, now time.Time) error {
+// computer now. One that was to stop the old one sharing does so here, so nothing is written off unless the move happened; stopped is
+// that machine, "" for none.
+func endMakeMain(q dbpkg.Q, self, from string, now time.Time) (stopped string, err error) {
 	rows, err := actions.Of(q, actions.KindMakeMain, actions.Running)
 	if err != nil {
-		return err
+		return "", err
 	}
 	name, err := dbpkg.NodeName(q, self, sysres.MachineName())
 	if err != nil || name == "" {
@@ -393,9 +402,16 @@ func endMakeMain(q dbpkg.Q, self, from string, now time.Time) error {
 		if was, _ := row.Facts["from"].(string); from != "" && was != "" && was != from { // another handover's, left running on a board
 			continue
 		}
+		// Only the move that put this machine there: a failed move's row to another one can still be running on the board.
+		if stop, _ := row.Facts["stop_sharing"].(bool); stop && from != "" && row.Subject == self {
+			if err := dbpkg.SetNodeShareOff(q, from, config.ShareOff); err != nil {
+				return "", err
+			}
+			stopped = from
+		}
 		if _, err := actions.End(q, row.ID, actions.Done, name+" is the main computer now.", now.Unix()); err != nil {
-			return err
+			return "", err
 		}
 	}
-	return nil
+	return stopped, nil
 }

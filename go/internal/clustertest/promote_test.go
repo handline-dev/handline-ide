@@ -63,6 +63,21 @@ func isMaster(n *cluster.Node, node string, number int64) bool {
 	return m["id"] == node && fmt.Sprint(m["number"]) == fmt.Sprint(number)
 }
 
+// shareOf is node's Share as n's settings list it, "" when it does not answer.
+func shareOf(n *cluster.Node, node string) string {
+	got, err := n.Call("settings.list", map[string]any{"device": node})
+	if err != nil {
+		return ""
+	}
+	list, _ := got["settings"].([]any)
+	for _, v := range list {
+		if r, _ := v.(map[string]any); r["key"] == "share" {
+			return fmt.Sprint(r["value"])
+		}
+	}
+	return ""
+}
+
 // share has the master's owner share r, their own device, which approves it too.
 func share(t *testing.T, master, r *cluster.Node) {
 	t.Helper()
@@ -343,7 +358,8 @@ func TestASecondMasterRestartedDuringTheHandoverBecomesARunner(t *testing.T) {
 }
 
 // Make master pressed on the master (device.make_master): the runner answers that it takes over, the master hands over to it and
-// joins it as a runner. Pressed on the runner it is node.promote, as in the tests above.
+// joins it as a runner. Pressed on the runner it is node.promote, as in the tests above. With stop_sharing the old one's Share goes
+// off once the new one has taken over.
 func TestMakeMasterOnTheMasterMovesItToThatDevice(t *testing.T) {
 	t.Parallel()
 	c := Start(t, Opts{Runners: 2})
@@ -354,7 +370,10 @@ func TestMakeMasterOnTheMasterMovesItToThatDevice(t *testing.T) {
 	if device == "" {
 		t.Fatalf("no device on %s's row: %v", r1.Name, row(c.Master, node1))
 	}
-	if _, err := c.Master.Call("device.make_master", map[string]any{"device": device, "request_id": "make-master"}); err != nil {
+	share(t, c.Master, c.Master)
+	old := joined.NodeIDOf(c.Master.Home)
+	call := map[string]any{"device": device, "stop_sharing": true, "request_id": "make-master"}
+	if _, err := c.Master.Call("device.make_master", call); err != nil {
 		t.Fatal(err)
 	}
 	waitFor(t, "runner1 as main computer number 2", func() bool { return isMaster(r1, node1, 2) })
@@ -363,5 +382,6 @@ func TestMakeMasterOnTheMasterMovesItToThatDevice(t *testing.T) {
 		t.Fatalf("%s took over without asking the master", r1.Name)
 	}
 	joinedAsRunner(t, r1, c.Master, 1)
+	waitFor(t, "the old main computer no longer shared", func() bool { return shareOf(r1, old) == "off" })
 	waitFor(t, "runner2 linked to runner1", func() bool { rw := row(r1, joined.NodeIDOf(r2.Home)); return rw != nil && rw["online"] == true })
 }

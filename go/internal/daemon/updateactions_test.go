@@ -184,7 +184,7 @@ func TestTheMachineMadeTheMainComputerEndsTheMakeMainItsBoardCarries(t *testing.
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := endMakeMain(d.db, d.nodes.Self, "", time.Now()); err != nil {
+	if _, err := endMakeMain(d.db, d.nodes.Self, "", time.Now()); err != nil {
 		t.Fatal(err)
 	}
 	if got, _ := actions.Get(d.db, row.ID); got.State != actions.Done || !strings.HasSuffix(got.Said, " is the main computer now.") {

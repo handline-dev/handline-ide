@@ -218,7 +218,16 @@ func Register(s *rpc.Server, m *Manager, emit Emit) {
 		if err != nil {
 			return nil, err
 		}
-		if err := m.MakeMaster(d.ID); err != nil {
+		stop, ok := p["stop_sharing"].(bool)
+		if _, has := p["stop_sharing"]; has && !ok {
+			return nil, rpc.BadRequestError("stop_sharing is true or false", "stop_sharing", rpc.InvalidParams)
+		}
+		if stop {
+			if err := m.mayStopSharingMain(c); err != nil {
+				return nil, err
+			}
+		}
+		if err := m.MakeMaster(d.ID, stop); err != nil {
 			return nil, err
 		}
 		return map[string]any{"accepted": true}, nil

@@ -433,6 +433,7 @@ export interface DevicesMethods {
 }; result: Accepted };
   "device.make_master": { params: {
   device: string;
+  stop_sharing?: boolean;
   request_id: RequestId;
 }; result: Accepted };
   "device.rename": { params: {

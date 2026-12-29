@@ -34,7 +34,7 @@ func controlRig(t *testing.T) (*Manager, *rpc.Server) {
 		return person, person != "p3", nil
 	}
 	m.Update = func(string) error { return nil }
-	m.MakeMaster = func(id string) error {
+	m.MakeMaster = func(id string, _ bool) error {
 		if id == "main" {
 			return rpc.Refused("it is the main computer already", "node", "")
 		}
@@ -165,5 +165,18 @@ func TestPushTokenKeepsAHybridKeyAndRefusesABadOne(t *testing.T) {
 	}
 	if _, err := call(s, "device.push_token", phone, map[string]any{"platform": "apns", "token": "t", "seal_pub": "AAAA"}); err == nil {
 		t.Fatal("a bad key was taken")
+	}
+}
+
+// Moving the main computer and turning its Share off takes its own person too.
+func TestOnlyTheMainComputersPersonStopsItSharingAsItMoves(t *testing.T) {
+	_, s := controlRig(t)
+	move := map[string]any{"device": "o2", "stop_sharing": true}
+	if _, err := call(s, "device.make_master", callers["second owner"], move); err == nil || !strings.Contains(err.Error(), "stops sharing it") {
+		t.Fatalf("another owner stopped the main computer sharing: %v", err)
+	}
+	delete(move, "stop_sharing")
+	if _, err := call(s, "device.make_master", callers["second owner"], move); err != nil {
+		t.Fatal(err)
 	}
 }

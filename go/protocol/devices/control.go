@@ -1,6 +1,8 @@
 package devices
 
 import (
+	"slices"
+
 	"github.com/handline/handline/go/kit/actor"
 	"github.com/handline/handline/go/protocol/rpc"
 )
@@ -77,6 +79,20 @@ func (m *Manager) allows(a Asker, d Device, whose, control string) bool {
 
 // main is whether d is the main computer's own device.
 func (m *Manager) main(d Device) bool { return m.Self != "" && d.Node == m.Self }
+
+// mayStopSharingMain is nil when c may turn the main computer's Share off, as setting it there takes: its own person.
+func (m *Manager) mayStopSharingMain(c *rpc.Conn) error {
+	ds, err := m.store.List()
+	if err != nil {
+		return err
+	}
+	i := slices.IndexFunc(ds, m.main)
+	if i < 0 {
+		return rpc.NotFoundError("no device lends the main computer")
+	}
+	_, err = m.controlled(c, ds[i].ID, Switch, "only the person whose device it is stops sharing it")
+	return err
+}
 
 // may is the controls a may use on d, of those d has: a machine is updated, switched and made the main, the main itself never removed.
 func (m *Manager) may(a Asker, d Device) []string {

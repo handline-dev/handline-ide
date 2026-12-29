@@ -159,7 +159,7 @@ type Manager struct {
 	Update func(id string) error
 	// MakeMaster, when set, has the machine that joined as device id take the master's place (device.make_master); it refuses when it
 	// cannot.
-	MakeMaster func(id string) error
+	MakeMaster func(id string, stopSharing bool) error
 	// BeforeRevoke, when set, is told of a device about to be revoked, while its machine's node row is still there.
 	BeforeRevoke func(id string)
 	// Held, when set, is how many notices are kept for phone d's batch now.

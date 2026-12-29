@@ -24,7 +24,7 @@ A method marked write takes a required `request_id`. Framing, roles, errors and 
 | `app.state` | owner |  | `version`, `ready?`, `channel?`, `own?`, `update?` | `object` | `refused`, `bad_request` | app | not cached |
 | `device.share_asks` | owner |  | none | `{asks}` |  |  | `share_asks`, fed by device_asks |
 | `device.share_decide` | owner | yes | `device`, `approve`, `request_id` | `Accepted` | `refused`, `not_found` |  | decided: decide sharing |
-| `device.make_master` | owner | yes | `device`, `request_id` | `Accepted` | `refused`, `not_found` | network, person, kind, node, copy, device, door, state, board | decided: make master |
+| `device.make_master` | owner | yes | `device`, `stop_sharing?`, `request_id` | `Accepted` | `refused`, `not_found` | network, person, kind, node, copy, device, door, state, board | decided: make master |
 | `device.rename` | owner | yes | `device`, `name`, `request_id` | `Accepted` | `bad_request`, `refused`, `not_found` | network, name | authored: rename |
 | `device.push_token` | member | yes | `platform`, `token`, `sandbox?`, `seal_pub?`, `request_id` | `Accepted` | `refused`, `not_found` | device | not from the app |
 | `device.notices` | member | yes | `level?`, `kinds?`, `every?`, `quiet_days?`, `quiet_hours?`, `tz?`, `replies?`, `request_id` | `{accepted, held}` | `bad_request`, `refused`, `not_found` | device, update | authored: save |

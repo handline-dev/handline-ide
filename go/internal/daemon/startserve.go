@@ -224,8 +224,8 @@ func (d *Daemon) forgetMachine(node string) error {
 	return dbpkg.ForgetNode(d.db, node)
 }
 
-// makeMaster asks the runner of device to take over as the master.
-func (d *Daemon) makeMaster(device string) error {
+// makeMaster asks the runner of device to take over as the master. With stopSharing this computer's Share goes off once it has.
+func (d *Daemon) makeMaster(device string, stopSharing bool) error {
 	node, err := d.nodeOfDevice(device)
 	if errors.Is(err, sql.ErrNoRows) {
 		return rpc.Refused("only a Mac or a server that joined can be made the main computer", "kind", "")
@@ -238,7 +238,7 @@ func (d *Daemon) makeMaster(device string) error {
 	if _, _, _, _, err := d.canHandOver(node); err != nil { // the runner would only find it out after answering
 		return err
 	}
-	row, _, err := actions.Begin(d.db, actions.KindMakeMain, node, "", "taking over", map[string]any{"from": d.nodes.Self}, time.Now().Unix())
+	row, _, err := actions.Begin(d.db, actions.KindMakeMain, node, "", "taking over", map[string]any{"from": d.nodes.Self, "stop_sharing": stopSharing}, time.Now().Unix())
 	if err != nil && !errors.Is(err, actions.ErrRunning) {
 		return err
 	}
@@ -298,7 +298,7 @@ func (d *Daemon) wireStream() {
 	d.headless = func(agent, handle string) bool { return chatterm.Running(cfg.Home, agent) && t.Headless(handle) }
 	d.local = d.newServer("local")
 	d.seedHealth()
-	d.armPause() // a pause kept across a restart still ends at its until
+	d.armPause()  // a pause kept across a restart still ends at its until
 	d.askShares() // the last of what an ask is told through is made
 }
 

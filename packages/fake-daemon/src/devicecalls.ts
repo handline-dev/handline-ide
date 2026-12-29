@@ -51,6 +51,8 @@ export function deviceCall(host: DeviceHost, method: string, p: Record<string, u
       return accepted('Updating.');
     }
     case 'device.make_master': {
+      if (p.stop_sharing !== undefined && typeof p.stop_sharing !== 'boolean')
+        throw invalidParams('stop_sharing is true or false', 'stop_sharing');
       const n = host.lent.get(String(p.device));
       if (!n) throw refused({ gate: 'kind', reason: 'only a Mac or a server that joined can be made the main computer' });
       const dev = host.devices.find((d) => d.id === p.device);

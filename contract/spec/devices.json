@@ -2268,6 +2268,14 @@
      }
     },
     {
+     "name": "stop_sharing",
+     "required": false,
+     "description": "Also turn the master's own Share off, once the other has taken over: how its Share is turned off while another device keeps the data. Only the person whose device the master is, gate `person`. A move that does not happen leaves it as it was.",
+     "schema": {
+      "type": "boolean"
+     }
+    },
+    {
      "name": "request_id",
      "required": true,
      "schema": {
@@ -2283,7 +2291,7 @@
    },
    "x-role": "owner",
    "x-write": true,
-   "x-asks": "Make {device} the main computer",
+   "x-asks": "Make {device} the main computer[ · stop sharing the current one: {stop_sharing}]",
    "x-app-write": {
     "kind": "decided",
     "label": "make master"
