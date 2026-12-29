@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { DaemonClient, highestMaster, memoryPair, type MasterSays, type Transport } from '@handline/client';
+import { DaemonClient, highestMaster, memoryPair, type MasterSays, type Open, type Transport } from '@handline/client';
 import { FakeDaemon } from '#src/daemon.ts';
 import { until } from '#src/helpers.ts';
 
@@ -84,4 +84,19 @@ test('a dropped master is left for the new one on the next connect, with the sam
   daemons.get('a')!.dropConnections();
   await until(() => client.state === 'open' && client.hello?.capabilities.master?.node === 'n-b', 'on the new master');
   client.close();
+});
+
+test('a machine asked at several doors is not waited for at the doors that stay silent', async () => {
+  const { open } = machines({ 'ws://live': { node: 'n-a', number: 1 } });
+  const silent: Open = (_url, signal) => new Promise((_, no) => signal?.addEventListener('abort', () => no(new Error('given up'))));
+  const started = Date.now();
+  const found = await highestMaster({
+    urls: ['ws://dead', 'ws://live'],
+    open: (url, signal) => (url === 'ws://live' ? open(url) : silent(url, signal)),
+    token: undefined,
+    client: 'test',
+    groupOf: () => 'one',
+  });
+  assert.equal(found?.url, 'ws://live');
+  assert.ok(Date.now() - started < 5_000);
 });

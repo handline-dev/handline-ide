@@ -94,7 +94,8 @@ export function ownJoinApp(o: {
       const j = joined();
       if (!j) return false;
       const said = masterOf(o.own.client().hello)?.node;
-      return j.master.host === host || (!!node && (j.floor?.node === node || said === node));
+      const mine = [j.master.host, ...(j.also ?? []).map((d) => d.addr)];
+      return mine.includes(host.toLowerCase()) || (!!node && (j.floor?.node === node || said === node));
     },
     /** The cluster the own home joined, as the page lists it ('' for its own board); none while it joined none. */
     listed: (): ShellCluster[] => {

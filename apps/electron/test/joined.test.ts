@@ -186,3 +186,22 @@ test('a master refuses this Mac only when it says its device is not paired', asy
   assert.equal(await refusedBy(j, { dial: () => Promise.reject(new Error('no route')) }), false);
   assert.equal(await refusedBy({ ...j, master: { ...j.master, host: '' } }), false);
 });
+
+test('every address the master is kept at is tried, and the one that answered leads from then on', async () => {
+  const addrs = ['192.168.0.5:7443', 'studio.local:7443'];
+  const kept = ['192.168.0.5:7443', 'Studio.local:7443'];
+  const { user, home } = runnerHome({ addrs: kept, fp: FP, token: 'hld_many', device: 'dev_1' });
+  const joined = joinedOf(user, home)!;
+  assert.equal(joined.master.host, addrs[0]);
+  assert.deepEqual(joined.doors, [{ addr: addrs[1], fp: FP }]);
+  await findMaster(joined, {
+    ask: async ({ urls }) => {
+      assert.deepEqual(
+        urls,
+        addrs.map((a) => `wss://${a}/rpc`),
+      );
+      return { url: urls[1], master: { node: 'main', number: 1 } };
+    },
+  });
+  assert.equal(joinedOf(user, home)!.master.host, addrs[1]);
+});

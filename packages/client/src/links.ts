@@ -4,6 +4,8 @@ import { isTailscaleHost, type PairingOffer } from '#src/pairing.ts';
 /** What a pairing link carries; `fp` is as written, see isFingerprint. */
 export interface PairLink {
   host: string;
+  /** The same door's other addresses (`a`, repeated): a join tries them all beside `host`. */
+  more?: string[];
   code: string;
   fp: string | null;
   /** The fingerprint of the ML-DSA-65 key the door signs each connection with (`sg`): 64 hex digits, as the daemon writes it; absent in a link from before the key. */
@@ -14,23 +16,23 @@ export interface PairLink {
 /** A certificate fingerprint as the daemon writes it: 64 hex digits (SHA-256). */
 export const isFingerprint = (text: string): boolean => /^[0-9a-f]{64}$/i.test(text);
 
-type Params = { get(name: string): string | null };
+type Params = { get(name: string): string | null; getAll(name: string): string[] };
 
 /** A hash's `a=b&c=d` as a lookup; null when a value is not valid percent-encoding. A plus stays a plus (a code may hold one). */
 function hashParams(hash: string): Params | null {
-  const map = new Map<string, string>();
+  const map = new Map<string, string[]>();
   try {
     for (const part of hash.replace(/^#/, '').split('&')) {
       const eq = part.indexOf('=');
       if (eq <= 0) continue;
       const name = decodeURIComponent(part.slice(0, eq));
       const value = decodeURIComponent(part.slice(eq + 1));
-      map.set(name, value);
+      map.set(name, [...(map.get(name) ?? []), value]);
     }
   } catch {
     return null;
   }
-  return { get: (name) => map.get(name) ?? null };
+  return { get: (name) => map.get(name)?.at(-1) ?? null, getAll: (name) => map.get(name) ?? [] };
 }
 
 function fromParams(q: Params, host: string, code: string | null): PairLink | null {
@@ -39,8 +41,10 @@ function fromParams(q: Params, host: string, code: string | null): PairLink | nu
     tk = q.get('tk'),
     as = q.get('as');
   const sg = q.get('sg');
+  const more = q.getAll('a').filter(Boolean);
   return {
     host,
+    ...(more.length ? { more } : {}),
     code,
     fp: q.get('fp') || null,
     ...(sg && isFingerprint(sg) ? { signer: sg.toLowerCase() } : {}),
@@ -87,6 +91,7 @@ export function buildPairLink(p: PairLink): string {
   if (p.fp) q.set('fp', p.fp);
   if (p.signer) q.set('sg', p.signer);
   if (p.relay) for (const [k, v] of Object.entries(p.relay)) q.set(k, v);
+  for (const a of p.more ?? []) q.append('a', a);
   // A space is %20 here, as every reader and the links people already hold have it, not the + of a form.
   return `handline://pair?${[...q].map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join('&')}`;
 }

@@ -91,7 +91,7 @@ export function serveClusters(o: {
     own,
     home: o.home,
     file: o.settings,
-    masterNode: (pair) => masterNodeAt(pair.host, pair.fp ?? ''),
+    masterNode: (pair) => masterNodeAt([pair.host, ...((pair.fp && pair.more) || [])], pair.fp ?? ''),
     join: hl.join,
     leaveMembership: hl.leave,
     logoutLocalAccounts: async (home) => {

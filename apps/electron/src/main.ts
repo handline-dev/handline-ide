@@ -12,6 +12,7 @@ import { setMenu } from '#src/menu.ts';
 import { deskPorts, startDesk } from '#src/desk-app.ts';
 import { liveOf, openTo } from '#src/live-window.ts';
 import { ownRelay, shellClient } from '#src/shell-client.ts';
+import { onAnotherAddress } from '#src/joined.ts';
 import { pageBoard, pageUrl } from '#src/page-board.ts';
 import { noteWindow, openExtras, tellEvery, windowsOf } from '#src/extra-windows.ts';
 import { Composer, LOGIN_PROBE, loginAnswer, sweepTemp, type EditorEnv } from '#src/editor.ts';
@@ -349,6 +350,7 @@ if (!app.requestSingleInstanceLock({ background })) {
     const web = await pageServer();
     const origin = new URL(web.url).origin;
     const board = pageBoard({ home, own: ws, url: pageUrl(web.url, background, savedRoute) });
+    onAnotherAddress(() => board.follow(windowsOf(live())));
     // The clusters this Mac joined: an engine for each beside this Mac's daemon, and their masters the page may open.
     let joinedChanged = () => {}; // the badge counts every joined cluster's too, once the desk is up
     const release = lateRelease();

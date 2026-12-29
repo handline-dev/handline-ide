@@ -65,3 +65,10 @@ test('a pairing link is trusted by its fingerprint, or by a Tailscale name', () 
   });
   assert.throws(() => pairingOffer({ host: '192.168.1.5:7788', code: 'c', fp: null }), /not a Tailscale name/);
 });
+
+test('a link’s other addresses survive reading and rebuilding it', () => {
+  const p = { host: 'mac.ts.net:7443', more: ['192.168.0.5:7443', 'studio.local:7443'], code: 'AB', fp };
+  assert.deepEqual(parsePairLink(buildPairLink(p)), p);
+  const web = `https://mac.ts.net:7443/#pair=AB&fp=${fp}&a=192.168.0.5%3A7443&a=studio.local%3A7443`;
+  assert.deepEqual(parsePairLink(web), p);
+});

@@ -25,6 +25,8 @@ export interface Joined {
   /** The master number it obeys: an app goes to none below it. */
   floor: MasterSays | null;
   doors: Door[];
+  /** The other addresses of `master`'s own door, when its list has more than one; they are in `doors` too. */
+  also?: Door[];
   /** The home was made that cluster's master: `master` is its own door on this machine (ledOf). */
   led?: true;
 }
@@ -37,19 +39,31 @@ const readJson = (file: string): unknown => {
   }
 };
 
+/** The address each credential's master last answered at, by its token: the daemon's list puts no working one first. */
+const answered = new Map<string, string>();
+let ledElsewhere: () => void = () => {};
+
+/** `f` runs when another of the master's addresses than the one it was led by has answered: what was loaded at that one moves. */
+export const onAnotherAddress = (f: () => void): void => {
+  ledElsewhere = f;
+};
+
 /** The master this home joined, null when it joined none (a master's home, or one that never lent itself). */
 export function joinedOf(userHome: string, home: string): Joined | null {
   const dir = protectedDir(userHome, home);
   const m = readJson(path.join(dir, 'master', 'credential')) as Record<string, unknown> | null;
   if (!m || typeof m.token !== 'string' || !m.token || typeof m.device !== 'string') return null;
-  // The daemon keeps a list of doors (addrs); a credential kept before that holds one (master). The shell dials the first.
-  const addr = Array.isArray(m.addrs) ? (m.addrs[0] ?? '') : (m.master ?? '');
-  const [door] = doorsOf([{ addr, fp: m.fp }]) ?? [];
-  if (!door && !(addr === '' && Array.isArray(m.keys) && m.keys.length)) return null;
+  // The daemon keeps a list of doors (addrs); a credential kept before that holds one (master). All of them are the master's.
+  const addrs = (Array.isArray(m.addrs) ? m.addrs : [m.master]).filter((a) => a !== '' && a !== undefined);
+  // Lower case, as a URL's host comes back: a Mac's own name.local is often capitalised.
+  const own = addrs.flatMap((addr) => doorsOf([{ addr: typeof addr === 'string' ? addr.toLowerCase() : addr, fp: m.fp }]) ?? []);
+  const door = own.find((d) => d.addr === answered.get(m.token as string)) ?? own[0];
+  if (!door && !(addrs.length === 0 && Array.isArray(m.keys) && m.keys.length)) return null;
   return {
     master: { host: door?.addr ?? '', fingerprint: door?.fp || null, token: m.token, device: m.device },
     floor: typeof m.node === 'string' && m.node && typeof m.number === 'number' ? { node: m.node, number: m.number } : null,
-    doors: othersOf(home),
+    doors: [...own.filter((d) => d !== door), ...othersOf(home)],
+    ...(own.length > 1 ? { also: own.filter((d) => d !== door) } : {}),
   };
 }
 
@@ -146,7 +160,13 @@ async function askAt(
 ): Promise<Master | null> {
   if (!doors.length) return null;
   const fps = new Map<string, string>();
-  for (const d of doors) fps.set(listenerUrl(d.addr, { pinned: d.fp !== '' }), d.fp);
+  // The first one kept: the credential's certificate is not replaced by what the home lists for the same address.
+  for (const d of doors) {
+    const url = listenerUrl(d.addr, { pinned: d.fp !== '' });
+    if (!fps.has(url)) fps.set(url, d.fp);
+  }
+  const mine = [j.master.host, ...(j.also ?? []).map((d) => d.addr)];
+  const masters = new Set(mine.map((addr) => [...fps.keys()].find((url) => new URL(url).host === addr)));
   const best = await ask({
     urls: [...fps.keys()],
     open: (url, s) => open(url, fps.get(url) ?? '', s),
@@ -155,14 +175,25 @@ async function askAt(
     floor: j.floor,
     askMs,
     signal,
+    groupOf: (url) => (masters.has(url) ? 'master' : url),
   });
   if (!best) return null;
   const fp = fps.get(best.url) ?? '';
-  return { ...j.master, host: new URL(best.url).host, fingerprint: fp || null };
+  const host = new URL(best.url).host;
+  if (masters.has(best.url)) {
+    answered.set(j.master.token, host);
+    if (host !== j.master.host) ledElsewhere();
+  }
+  return { ...j.master, host, fingerprint: fp || null };
 }
 
-/** The node of the master at `host` (a join link's), as its hello names it; '' when it does not answer in time or names none. */
-export async function masterNodeAt(host: string, fp: string, askMs = ASK_MS): Promise<string> {
+/** The node of the master at any of `hosts` (a join link's), as its hello names it; '' when none answers in time or names one. */
+export async function masterNodeAt(hosts: string[], fp: string, askMs = ASK_MS): Promise<string> {
+  const asked = hosts.map(async (host) => (await nodeAt(host, fp, askMs)) || Promise.reject(new Error('none')));
+  return Promise.any(asked).catch(() => '');
+}
+
+async function nodeAt(host: string, fp: string, askMs: number): Promise<string> {
   const c = new DaemonClient({
     client: 'electron',
     connect: (s) => open(listenerUrl(host, { pinned: fp !== '' }), fp, s),
@@ -186,9 +217,14 @@ export async function masterNodeAt(host: string, fp: string, askMs = ASK_MS): Pr
 /** Whether the master this home joined refuses its device: it was removed there. False when the master does not answer. */
 export async function refusedBy(j: Joined, { askMs = ASK_MS, dial = open } = {}): Promise<boolean> {
   if (!j.master.host) return false;
-  const fp = j.master.fingerprint ?? '';
-  const url = listenerUrl(j.master.host, { pinned: fp !== '' });
-  const c = new DaemonClient({ client: 'electron', connect: (s) => dial(url, fp, s), token: j.master.token, reconnect: false });
+  const doors = [{ addr: j.master.host, fp: j.master.fingerprint ?? '' }, ...(j.also ?? [])];
+  const said = await Promise.all(doors.map((d) => refusedAt({ ...d, token: j.master.token }, askMs, dial)));
+  return said.some(Boolean);
+}
+
+async function refusedAt({ addr, fp, token }: Door & { token: string }, askMs: number, dial: typeof open): Promise<boolean> {
+  const url = listenerUrl(addr, { pinned: fp !== '' });
+  const c = new DaemonClient({ client: 'electron', connect: (s) => dial(url, fp, s), token, reconnect: false });
   const timer = setTimeout(() => c.close(), askMs);
   try {
     await c.start();

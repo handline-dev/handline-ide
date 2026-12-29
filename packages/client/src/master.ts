@@ -41,6 +41,9 @@ export type MasterAsk = {
   floor?: MasterSays | null;
   askMs?: number;
   signal?: AbortSignal;
+  /** Urls of one group are doors of one machine: once every group has an answer, or has no door left to answer, the rest are not
+   * waited for. Each url is its own group when not given. */
+  groupOf?: (url: string) => string;
 };
 
 export async function highestMaster({
@@ -51,10 +54,13 @@ export async function highestMaster({
   floor = null,
   askMs = ASK_MS,
   signal,
+  groupOf = (url) => url,
 }: MasterAsk): Promise<{ url: string; master: MasterSays } | null> {
+  const enough = new AbortController();
+  const stop = onGiveUp(signal, () => enough.abort());
   const ask = async (url: string) => {
     const c = new DaemonClient({ client, token, connect: (s) => open(url, s), reconnect: false });
-    const off = onGiveUp(signal, () => c.close());
+    const off = onGiveUp(enough.signal, () => c.close());
     let timer: ReturnType<typeof setTimeout> | undefined;
     try {
       const hello = await Promise.race([
@@ -71,7 +77,21 @@ export async function highestMaster({
       c.close();
     }
   };
-  const answers = await Promise.all(urls.map(ask));
+  const waiting = new Set(urls.map(groupOf));
+  const answers: ({ url: string; master: MasterSays } | null)[] = urls.map(() => null);
+  await new Promise<void>((done) => {
+    let left = urls.length;
+    if (!left) done();
+    urls.forEach((url, i) => {
+      void ask(url).then((answer) => {
+        answers[i] = answer;
+        if (answer) waiting.delete(groupOf(url));
+        if (--left === 0 || waiting.size === 0) done();
+      });
+    });
+  });
+  stop();
+  enough.abort();
   let best: { url: string; master: MasterSays } | null = null;
   for (const a of answers) if (a && (!best || above(a.master, best.master))) best = a;
   return best;

@@ -149,11 +149,11 @@ export interface RelayOffer {
   as?: string;
 }
 
-export type Offer = PairingOffer & { relay?: RelayOffer; signer?: string };
+export type Offer = PairingOffer & { relay?: RelayOffer; signer?: string; more?: string[] };
 
 export function offerFrom(i: OfferInput): Offer {
   const pair = pairFrom(i);
-  return { ...offerOfPair(pair), ...(pair.signer ? { signer: pair.signer } : {}) };
+  return { ...offerOfPair(pair), ...(pair.signer ? { signer: pair.signer } : {}), ...(pair.more ? { more: pair.more } : {}) };
 }
 
 /** The pairing a person gave, as a link or as an address and a code; a link that is not one throws, a bad fingerprint too. */
@@ -203,7 +203,8 @@ export function joinLink(i: OfferInput): string {
 /** The same, as the link's parts. */
 export function joinPair(i: OfferInput): PairLink {
   const o = offerFrom(i);
-  return { host: o.host, code: o.code, fp: o.fingerprint, relay: o.relay, ...(o.signer ? { signer: o.signer } : {}) };
+  const { host, code, fingerprint: fp, relay, signer, more } = o;
+  return { host, code, fp, relay, ...(signer ? { signer } : {}), ...(more ? { more } : {}) };
 }
 
 /** The loopback door of a home's daemon at its port: a master's own, or a runner's way to its master over the relay (docs/relay.md). */

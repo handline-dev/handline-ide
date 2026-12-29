@@ -82,7 +82,7 @@ export function loadToken(store: KV | null, url: string): string | null {
 export const DOWNLOAD = 'https://handline.dev/download';
 
 export const appLink = (host: string, i: Invite): string =>
-  buildPairLink({ host, code: i.code, fp: i.fp, ...(i.signer ? { signer: i.signer } : {}) });
+  buildPairLink({ host, code: i.code, fp: i.fp, ...(i.signer ? { signer: i.signer } : {}), ...(i.more ? { more: i.more } : {}) });
 
 /** What the device list calls this browser: the browser on the system, so the person can tell which one to revoke. */
 export function deviceName(agent: string = navigator.userAgent): string {

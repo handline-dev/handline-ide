@@ -21,6 +21,8 @@ export interface Invite {
   fp: string | null;
   /** The fingerprint of the key the door signs its connections with, for the same door: the Mac app pins it beside the certificate. */
   signer: string | null;
+  /** The same door's other addresses, kept for the link the Mac app opens. */
+  more?: string[];
 }
 
 /** What an invite link carries: the page opened as `/#pair=<code>`, `&fp=<fingerprint>` (and `&sg=<fingerprint>`) after it for a self-made certificate. Null for
@@ -28,7 +30,12 @@ export interface Invite {
 export function invite(hash: string): Invite | null {
   const pair = parsePairHash(hash);
   return pair
-    ? { code: pair.code, fp: pair.fp && isFingerprint(pair.fp) ? pair.fp.toLowerCase() : null, signer: pair.signer ?? null }
+    ? {
+        code: pair.code,
+        fp: pair.fp && isFingerprint(pair.fp) ? pair.fp.toLowerCase() : null,
+        signer: pair.signer ?? null,
+        ...(pair.more ? { more: pair.more } : {}),
+      }
     : null;
 }
 

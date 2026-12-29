@@ -128,3 +128,10 @@ test('downloading in advance is off unless it was turned on', () => {
   fs.writeFileSync(file, JSON.stringify({ downloadAhead: 'yes' }));
   assert.equal(new SettingsFile(file).read().downloadAhead, undefined);
 });
+
+test('a join keeps the other addresses a link names, for hl to try too', () => {
+  assert.equal(
+    joinLink({ link: `https://mac.local:7443/#pair=abc&fp=${FP}&a=192.168.0.5%3A7443` }),
+    `handline://pair?host=mac.local%3A7443&code=abc&fp=${FP}&a=192.168.0.5%3A7443`,
+  );
+});
