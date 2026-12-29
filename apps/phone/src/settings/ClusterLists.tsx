@@ -13,7 +13,7 @@ const count = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 export function PeopleScreen() {
   const read = useRead('people.list', {});
   const people = (read.data?.people ?? []).filter((p) => !p.removed && p.invited_until === null);
-  const nodes = useRead('node.status', {}).data?.nodes ?? [];
+  const nodes = useRead('node.status', {}).data?.nodes;
   const me = useMe();
   return (
     <ScrollView contentContainerStyle={s.groups}>
@@ -23,7 +23,9 @@ export function PeopleScreen() {
           <Line
             key={p.key}
             label={p.key === me ? `${p.display_name} · You` : p.display_name}
-            sub={`${p.role === 'owner' ? 'Owner' : 'Member'} · ${count(nodes.filter((n) => n.person === p.key).length, 'device')}`}
+            sub={[p.role === 'owner' ? 'Owner' : 'Member', nodes && count(nodes.filter((n) => n.person === p.key).length, 'device')]
+              .filter(Boolean)
+              .join(' · ')}
             last={i === people.length - 1}
           />
         ))}

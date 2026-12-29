@@ -35,8 +35,8 @@ export function AgentSettings({ route }: StaticScreenProps<{ agent: string }>) {
       <View>
         <Label text="WHO IT IS" />
         <Group>
-          <Open agent={agent} part="role" text={firstWord(useAgentContext(agent).data?.role?.text)} />
-          <Open agent={agent} part="base" text={firstWord(useAgentContext(agent).data?.base?.text)} />
+          <Open agent={agent} part="role" text={firstWord(useAgentContext(agent).data, 'role')} />
+          <Open agent={agent} part="base" text={firstWord(useAgentContext(agent).data, 'base')} />
           <Open agent={agent} part="memory" text={String(useAgentMemory(agent).data?.notes.length ?? '')} />
           <Open agent={agent} part="lessons" text={String(useLessons(agent).data?.items.length ?? '')} last />
         </Group>
@@ -48,7 +48,11 @@ export function AgentSettings({ route }: StaticScreenProps<{ agent: string }>) {
 
 const sandboxWord = (sandbox?: string) => (sandbox === undefined ? '' : sandbox === 'on' ? 'On' : 'Off');
 
-const firstWord = (text?: string) => (text?.trim() ? 'Set' : 'None');
+/** Whether a text is set; nothing until it is read. */
+const firstWord = (context: ReturnType<typeof useAgentContext>['data'], part: 'role' | 'base') => {
+  if (!context) return '';
+  return context[part]?.text?.trim() ? 'Set' : 'None';
+};
 
 function Top({ agent }: { agent: string }) {
   const nameOf = useNameOf();
@@ -65,12 +69,17 @@ function Top({ agent }: { agent: string }) {
 }
 
 function ThisWeek({ agent }: { agent: string }) {
-  const mine = useRead('spend.week', {}).data?.agents.find((a) => a.agent === agent);
+  const week = useRead('spend.week', {}).data;
+  const mine = week?.agents.find((a) => a.agent === agent);
   return (
     <View>
       <Label text="THIS WEEK" />
       <Group>
-        <Line label="Spend" end={<Txt tone="muted">{`${usdText(mine?.usd ?? 0)} · ${count(mine?.tasks_done ?? 0, 'task')}`}</Txt>} last />
+        <Line
+          label="Spend"
+          end={<Txt tone="muted">{week ? `${usdText(mine?.usd ?? 0)} · ${count(mine?.tasks_done ?? 0, 'task')}` : ''}</Txt>}
+          last
+        />
       </Group>
     </View>
   );
@@ -81,17 +90,18 @@ function Reach({ agent }: { agent: string }) {
   const detail = useAgentDetail(agent).data;
   const schedules = useRead('schedules.list', { agent }).data?.schedules.length;
   const allowed = useRead('access.list', { agent }).data?.rules.length;
-  const env = (useRead('settings.list', { agent }).data?.settings ?? []).filter((x) => x.group === 'Environment').length;
+  const env = useRead('settings.list', { agent }).data?.settings.filter((x) => x.group === 'Environment').length;
   const secrets = useRead('secrets.list', { agent }).data?.secrets.filter((x) => x.scope === 'agent').length;
-  const rules = (detail?.project_rules?.length ?? 0) + (useAgentContext(agent).data?.role?.text ? 1 : 0);
+  const context = useAgentContext(agent).data;
+  const rules = detail && context && (detail.project_rules?.length ?? 0) + (context.role?.text ? 1 : 0);
   const lines: [Part, string][] = [
     ['schedules', String(schedules ?? '')],
     ['allowed', String(allowed ?? '')],
     ['sandbox', sandboxWord(detail?.settings?.sandbox)],
     ['mcp', String(detail?.mcp_servers?.length ?? '')],
-    ['env', String(env)],
+    ['env', String(env ?? '')],
     ['secrets', String(secrets ?? '')],
-    ['rules', String(rules)],
+    ['rules', String(rules ?? '')],
   ];
   return (
     <Group>

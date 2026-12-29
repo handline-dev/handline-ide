@@ -8,6 +8,7 @@ import { Rows } from '#src/agent/ContextParts.tsx';
 import { SwipeRow } from '#src/agent/SwipeRow.tsx';
 import { Group, Line } from '#src/settings/Group.tsx';
 import { SIDE, useTheme } from '#src/ui/theme.ts';
+import { Waiting } from '#src/ui/Screen.tsx';
 import { Txt } from '#src/ui/Txt.tsx';
 
 const WORD = { host: 'May reach', command: 'Runs outside the sandbox', write: 'May write', cert: '' } as const;
@@ -99,7 +100,9 @@ export function SandboxList({ agent }: { agent: string }) {
 }
 
 export function McpList({ agent }: { agent: string }) {
-  const servers = useAgentDetail(agent).data?.mcp_servers ?? [];
+  const read = useAgentDetail(agent);
+  if (!read.data) return <Waiting failed={read.isError} retry={() => void read.refetch()} />;
+  const servers = read.data.mcp_servers ?? [];
   return (
     <Rows empty={!servers.length}>
       {servers.map((m, i) => (
@@ -116,8 +119,10 @@ export function McpList({ agent }: { agent: string }) {
 
 /** The environment variables it runs with, each with Back to default while it differs. */
 export function EnvList({ agent }: { agent: string }) {
-  const env = (useRead('settings.list', { agent }).data?.settings ?? []).filter((x) => x.group === 'Environment');
+  const read = useRead('settings.list', { agent });
   const set = useWrite('setting.set');
+  if (!read.data) return <Waiting failed={read.isError} retry={() => void read.refetch()} />;
+  const env = read.data.settings.filter((x) => x.group === 'Environment');
   return (
     <Rows empty={!env.length}>
       {env.map((v, i) => (
@@ -141,9 +146,18 @@ export function EnvList({ agent }: { agent: string }) {
 
 /** The rules of its projects and its role, each opening its text under the row. */
 export function RulesList({ agent }: { agent: string }) {
-  const rules = useAgentDetail(agent).data?.project_rules ?? [];
-  const role = useAgentContext(agent).data?.role?.text ?? '';
+  const detail = useAgentDetail(agent);
+  const context = useAgentContext(agent);
   const [open, setOpen] = useState<string>();
+  if (!detail.data || !context.data) {
+    const retry = () => {
+      if (!detail.data) void detail.refetch();
+      if (!context.data) void context.refetch();
+    };
+    return <Waiting failed={detail.isError || context.isError} retry={retry} />;
+  }
+  const rules = detail.data.project_rules ?? [];
+  const role = context.data.role?.text ?? '';
   const entries = [
     ...rules.map((r) => ({ key: r.path, name: r.name, lines: r.lines })),
     ...(role ? [{ key: 'role', name: 'Role', lines: role.split('\n').length }] : []),
