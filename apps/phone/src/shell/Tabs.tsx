@@ -9,12 +9,14 @@ import { OrderMenu } from '#src/chat/OrderMenu.tsx';
 import { Requests } from '#src/requests/Requests.tsx';
 import { RequestsControls } from '#src/requests/RequestsBar.tsx';
 import { Me } from '#src/shell/Me.tsx';
+import type { TabScreens, TownScreens } from '#src/shell/nav.ts';
 import { TownTab } from '#src/town/TownTab.tsx';
 import { useTheme } from '#src/ui/theme.ts';
 import { useBottomBar } from '#src/ui/Toast.tsx';
 
-const Tab = createBottomTabNavigator();
+const Tab = createBottomTabNavigator<TabScreens>();
 const Stack = createNativeStackNavigator();
+const TownStack = createNativeStackNavigator<TownScreens>();
 
 /** The tab's own button, then the person's initial. */
 function Bar({ menu: Menu }: { menu: ComponentType }) {
@@ -68,9 +70,9 @@ const ChatTab = root('Chat', Agents, { menu: OrderMenu });
 function TownRoot() {
   const theme = useTheme();
   return (
-    <Stack.Navigator screenOptions={{ headerShown: false, contentStyle: { backgroundColor: theme.bg } }}>
-      <Stack.Screen name="Town list" component={TownTab} />
-    </Stack.Navigator>
+    <TownStack.Navigator screenOptions={{ headerShown: false, contentStyle: { backgroundColor: theme.bg } }}>
+      <TownStack.Screen name="Town list" component={TownTab} />
+    </TownStack.Navigator>
   );
 }
 

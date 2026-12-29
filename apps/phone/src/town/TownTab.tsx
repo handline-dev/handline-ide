@@ -1,5 +1,5 @@
-import { useNavigation } from '@react-navigation/native';
 import { ChevronDown } from 'lucide-react-native';
+import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { MenuView } from '@expo/ui/community/menu';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useMemo, useState } from 'react';
@@ -7,6 +7,7 @@ import { StyleSheet, View } from 'react-native';
 import { useAgents, useDirectory } from '@handline/app-data';
 import type { AgentView } from '@handline/client';
 import { Me } from '#src/shell/Me.tsx';
+import type { TownScreens } from '#src/shell/nav.ts';
 import { Town } from '#src/town/Town.tsx';
 import { TownSheet, spoke } from '#src/town/TownSheet.tsx';
 import { SIDE, useTheme } from '#src/ui/theme.ts';
@@ -25,16 +26,14 @@ export function ordered<W extends { key: string }>(workspaces: readonly W[], age
 }
 
 /** The third tab: one workspace's office under its name, and a pull-up sheet of its agents over the scene. */
-export function TownTab() {
-  const nav = useNavigation();
+export function TownTab({ navigation: nav, route }: NativeStackScreenProps<TownScreens, 'Town list'>) {
   const theme = useTheme();
   const inset = useSafeAreaInsets();
   const dir = useDirectory();
   const everyone = useAgents().data?.agents;
-  const [key, setKey] = useState<string | null>(null);
   const [height, setHeight] = useState(0);
   const workspaces = useMemo(() => ordered(dir.workspaces, everyone ?? []), [dir.workspaces, everyone]);
-  const found = workspaces.findIndex((w) => w.key === key);
+  const found = workspaces.findIndex((w) => w.key === route.params?.workspace);
   const index = found < 0 ? 0 : found;
   const workspace = workspaces[index];
   const cards = useMemo(
@@ -48,7 +47,7 @@ export function TownTab() {
       <View style={[s.top, { paddingTop: inset.top + 8 }]}>
         <MenuView
           actions={workspaces.map((w) => ({ id: w.key, title: w.name, state: w.key === workspace.key ? 'on' : 'off' }))}
-          onPressAction={({ nativeEvent }) => setKey(nativeEvent.event)}
+          onPressAction={({ nativeEvent }) => nav.setParams({ workspace: nativeEvent.event })}
           style={s.shrink}
         >
           <View style={s.name} accessibilityRole="button" accessibilityLabel={`${workspace.name}, change workspace`}>

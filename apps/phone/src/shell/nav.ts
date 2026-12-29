@@ -1,15 +1,19 @@
 // The screens of the app and what each takes, with the links that open one from outside.
-import { createNavigationContainerRef, type LinkingOptions } from '@react-navigation/native';
+import { createNavigationContainerRef, type LinkingOptions, type NavigatorScreenParams } from '@react-navigation/native';
 import { Linking } from 'react-native';
 import type { LoginNeed } from '@handline/app-data';
 import type { Part } from '#src/agent/AgentPart.tsx';
 import { inviteLinkOf, isPairingLink } from '#src/pairingLink.ts';
 
+/** Town's one screen, on the workspace picked: by its own name menu, or by what opened it. */
+export type TownScreens = { 'Town list': { workspace: string } | undefined };
+export type TabScreens = { RequestsTab: undefined; ChatTab: undefined; TownTab: NavigatorScreenParams<TownScreens> | undefined };
+
 // A type, as React Navigation asks: an interface is not a param list to it.
 export type Screens = {
   /** No cluster joined yet. */
   First: undefined;
-  Tabs: undefined;
+  Tabs: NavigatorScreenParams<TabScreens> | undefined;
   /** One thing that waits on the person and is no task, or a proposal they answered, by its row's key (app-core's turnKey). */
   Item: { row: string };
   /** The proposals of one kind waiting together, by their kind. */
