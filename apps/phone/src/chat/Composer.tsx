@@ -128,6 +128,8 @@ export function Composer(p: Props) {
       placeholder={placeholder}
       placeholderTextColor={theme.hint}
       multiline
+      // iOS measures the box before it takes words set from here, so one emptied on Send could keep the height of what was in it.
+      numberOfLines={text ? undefined : 1}
       autoFocus={autoFocus}
     />
   );
