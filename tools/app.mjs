@@ -3,7 +3,7 @@
 // Commands include start, stop, shot, click, type, text, eval, open-url and record start|stop.
 // --name starts a bench instance with its own browser; record films all named instances.
 // --bench-bin supplies a tagged daemon and --bench-addresses controls advertised addresses.
-// --attach HOME ADDR adopts an existing daemon without stopping it.
+// --attach HOME ADDR adopts an existing daemon without stopping it. A run nobody stops goes by its lease (app-lease.mjs).
 //   | phone build | phone start --name PERSON [--app Handline.app] | phone stop --name PERSON (an iPhone simulator as that person's device)
 import { execFileSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
@@ -13,6 +13,8 @@ import { dispose, freePort, listening, scratch, sleep, startApp, until } from '.
 import { captureShot } from './app-shot.mjs';
 import { benchDaemonEnv, benchMachineId, connect, deliverLink, joinVideo, layout, nameOfStateFile, recordRun, screenArea, startBrowser, stateFileName } from './app-bench.mjs';
 import { buildPhoneApp, joinPhones, phoneEnd, phoneRecordStart, phoneRecordStop, phoneStart, phoneStateFile } from './app-phone.mjs';
+import { LEASE, lease, readLease, touch, watch } from './app-lease.mjs';
+import { endRecording, sweep } from './app-reap.mjs';
 import { saveRun } from './bench/run-state.mjs';
 
 const top = path.resolve(import.meta.dirname, '..');
@@ -36,6 +38,7 @@ const alive = (s) => s && listening(s.debugPort).length > 0;
 const need = () => {
   const s = readState();
   if (!alive(s)) die('no test app is running for this worktree: node tools/app.mjs start' + (name ? ` --name ${name}` : ''));
+  touch(path.join(s.root, LEASE));
   return s;
 };
 
@@ -43,6 +46,7 @@ const need = () => {
 function end(s, file, keep = false) {
   dispose({ ...s, pids: [...(s.pids ?? [])] }, { keepFiles: keep });
   if (keep) {
+    touch(path.join(s.root, LEASE));
     fs.writeFileSync(file, JSON.stringify({ ...s, pids: [], kept: true }, null, 2));
     return;
   }
@@ -240,16 +244,27 @@ const commands = {
     const [what] = positional();
     const derived = path.join(os.tmpdir(), `hl-bench-phone-${path.basename(top)}`);
     const built = path.join(derived, 'Build/Products/Release-iphonesimulator/Handline.app');
-    if (what === 'build') console.log(buildPhoneApp(top, derived));
-    else if (what === 'start') {
+    if (what === 'build') {
+      sweep();
+      lease(path.join(derived, LEASE), { kind: 'build', top });
+      console.log(buildPhoneApp(top, derived));
+      touch(path.join(derived, LEASE));
+    } else if (what === 'start') {
       if (!name) die('usage: node tools/app.mjs phone start --name <person> [--app Handline.app]');
       const file = phoneStateFile(stateDir, path.basename(top), name);
       if (fs.existsSync(file)) die(`${name}'s phone is running; node tools/app.mjs phone stop --name ${name} first`);
       const app = opt('--app') ?? built;
       if (!fs.existsSync(app)) die(`no phone app at ${app}: node tools/app.mjs phone build`);
-      const state = await phoneStart({ name, app, owner: agent });
-      fs.mkdirSync(path.dirname(file), { recursive: true });
-      fs.writeFileSync(file, JSON.stringify(state, null, 2));
+      touch(path.join(derived, LEASE));
+      const created = (phone) => lease(file, { ...phone, kind: 'phone', top });
+      let state;
+      try {
+        state = await phoneStart({ name, app, owner: agent, created });
+      } catch (e) {
+        fs.rmSync(file, { force: true });
+        throw e;
+      }
+      fs.writeFileSync(file, JSON.stringify({ ...state, kind: 'phone', top }, null, 2));
       console.log(`${name}'s phone: simulator ${state.udid}`);
     } else if (what === 'stop') {
       if (!name) die('usage: node tools/app.mjs phone stop --name <person>');
@@ -266,20 +281,25 @@ const commands = {
       catch (error) { if (error.code !== 'ESRCH') throw error; }
       const dir = fs.realpathSync(rec.dir);
       if (path.dirname(dir) !== fs.realpathSync(os.tmpdir()) || !path.basename(dir).startsWith('hl-rec-')) throw new Error('recording directory is not a scratch recording');
-      fs.rmSync(dir, { recursive: true, force: true });
+      endRecording(dir);
       fs.rmSync(recordFile, { force: true });
     } else if (what === 'start') {
       const states = benchStates();
       if (!states.length) die('no named instance is running: node tools/app.mjs start --name <person>');
       const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hl-rec-'));
       fs.writeFileSync(path.join(dir, 'states.json'), JSON.stringify(states));
+      for (const state of states) touch(path.join(state.root, LEASE));
       const out = fs.openSync(path.join(dir, 'record.log'), 'a');
       const child = spawn('node', [import.meta.filename, 'record-run', dir], { detached: true, stdio: ['ignore', out, out] });
       child.unref();
+      lease(path.join(dir, LEASE), { kind: 'record', top, pid: child.pid, recordFile });
       const phones = [];
       for (const file of phoneFiles()) {
         const phone = JSON.parse(fs.readFileSync(file, 'utf8'));
-        phones.push({ name: phone.name, ...await phoneRecordStart(phone, dir) });
+        const recorder = await phoneRecordStart(phone, dir);
+        phones.push({ name: phone.name, ...recorder });
+        fs.writeFileSync(path.join(dir, 'phones.json'), JSON.stringify(phones));
+        fs.writeFileSync(file, JSON.stringify({ ...phone, recorder: recorder.pid }, null, 2));
       }
       fs.writeFileSync(recordFile, JSON.stringify({ dir, pid: child.pid, phones }));
       if (flag('--bench-run')) {
@@ -304,14 +324,21 @@ const commands = {
       } catch {
         die('no recording is running');
       }
-      process.kill(rec.pid, 'SIGTERM');
+      touch(path.join(rec.dir, LEASE));
+      try {
+        process.kill(rec.pid, 'SIGTERM');
+      } catch (error) {
+        if (error.code !== 'ESRCH') throw error; // it reached its time limit and wrote what it had
+      }
+      for (const state of benchStates()) touch(path.join(state.root, LEASE));
       await until('the recorder to finish', 30_000, () => fs.existsSync(path.join(rec.dir, 'meta.json')));
       for (const phone of rec.phones ?? []) await phoneRecordStop(phone.pid, phone.name);
+      for (const file of phoneFiles()) fs.writeFileSync(file, JSON.stringify({ ...readLease(file), recorder: null }, null, 2));
       const meta = JSON.parse(fs.readFileSync(path.join(rec.dir, 'meta.json'), 'utf8'));
       const gaps = meta.gaps.filter((gap) => gap.seconds > 3);
       if (gaps.length) {
         fs.rmSync(recordFile, { force: true });
-        die(`recording has capture gaps: ${gaps.map((gap) => `${gap.name} ${gap.window} ${gap.seconds.toFixed(2)}s`).join(', ')}; frames and record.log kept at ${rec.dir}`);
+        die(`recording has capture gaps: ${gaps.map((gap) => `${gap.name} ${gap.window} ${gap.seconds.toFixed(2)}s`).join(', ')}; frames and record.log kept at ${rec.dir} for 2 hours`);
       }
       const macOut = rec.phones?.length ? path.join(rec.dir, 'mac.mp4') : path.resolve(out);
       joinVideo(rec.dir, macOut);
@@ -333,6 +360,8 @@ const commands = {
     const keptHome = opt('--home');
     if (keptHome && (!name || !old?.kept || path.resolve(keptHome) !== old.home)) die('--home requires the kept home of this named instance');
     if (old && !keptHome) end(old, stateFile); // what a crash left
+    if (keptHome) touch(path.join(old.root, LEASE)); // in use again, before the sweep can judge it
+    sweep();
     const sh = (file, args) => execFileSync(file, args, { cwd: top, stdio: ['ignore', 2, 2] });
     if (!flag('--no-build')) {
       console.error('building the web app and the shell');
@@ -347,6 +376,9 @@ const commands = {
     const state = { ...s, top, owner: agent, pids: [], fake: flag('--fake') };
     delete state.kept;
     fs.writeFileSync(stateFile, JSON.stringify(state, null, 2)); // before anything runs, so a failure below still finds it
+    const leaseFile = path.join(s.root, LEASE);
+    fs.writeFileSync(leaseFile, JSON.stringify({ ...readLease(leaseFile), top, stateFile }, null, 2));
+    if (keptHome) watch(leaseFile); // a restart of the Mac may have taken the first watcher
     if (flag('--bench-run')) {
       const manifest = path.join(top, '.bench', 'run.json');
       const run = JSON.parse(fs.readFileSync(manifest, 'utf8'));
@@ -581,6 +613,7 @@ const commands = {
   },
   status() {
     const s = readState();
+    if (s) touch(path.join(s.root, LEASE));
     console.log(
       alive(s) ? `running: app ${listening(s.debugPort)[0]}, page http://127.0.0.1:${s.webPort}/, files ${s.root}` : 'not running',
     );
@@ -593,6 +626,8 @@ const commands = {
         : []
       : [stateFile];
     if (flag('--all')) {
+      const rec = readLease(recordFile);
+      if (rec) endRecording(rec.dir);
       fs.rmSync(recordFile, { force: true });
       endPhones(phoneFiles().filter((file) => {
         try { return JSON.parse(fs.readFileSync(file, 'utf8')).owner === agent; } catch { return false; }

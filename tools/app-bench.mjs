@@ -3,6 +3,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { freePort, sleep } from './app-instance.mjs';
+import { RECORD_MS, readLease, stopRecording } from './app-lease.mjs';
 
 export const CHROME = process.env.HANDLINE_BENCH_CHROME ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 export const FFMPEG = process.env.HANDLINE_FFMPEG ?? '/opt/homebrew/bin/ffmpeg';
@@ -122,8 +123,9 @@ async function targetsOf(state) {
   ];
 }
 
-/** The recorder process: a screenshot of every window of every state five times a second until it is told to stop. */
-export async function recordRun(dir, states) {
+/** The recorder process: a screenshot of every window of every state five times a second until it is told to stop, or for `limit` ms:
+ *  then it writes what it has and ends the phones' recorders too. */
+export async function recordRun(dir, states, limit = RECORD_MS) {
   let stopping = false;
   process.on('SIGTERM', () => (stopping = true));
   const columns = [];
@@ -137,6 +139,10 @@ export async function recordRun(dir, states) {
     columns.push({ name: state.name, targets });
   }
   const started = Date.now();
+  setTimeout(() => {
+    stopping = true;
+    for (const phone of readLease(path.join(dir, 'phones.json')) ?? []) stopRecording(phone.pid);
+  }, limit).unref();
   const frameFile = (t, n) => path.join(t.dir, `${String(n).padStart(5, '0')}.jpg`);
   const capture = async (t) => {
     if (t.key === 'browser') {

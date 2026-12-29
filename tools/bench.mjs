@@ -13,6 +13,7 @@ import { expectations } from './bench/expect.mjs';
 import { beginRun, ownerIsRunning, preflight, saveRun } from './bench/run-state.mjs';
 import { isMissing } from './bench/results.mjs';
 import { finishRun } from './bench/cleanup.mjs';
+import { LEASE, readLease, touch } from './app-lease.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const scratch = path.join(root, '.bench');
@@ -83,6 +84,14 @@ export async function main(scenario) {
   const recording = option('--record');
   if (!recording) throw new Error('--record needs an output file');
   const manifest = beginRun(manifestFile);
+  // While this run lives, its devices are in use however long no app.mjs command reaches them.
+  const inUse = setInterval(() => {
+    for (const device of readLease(manifestFile)?.devices ?? []) {
+      touch(path.join(path.dirname(device.home), LEASE));
+      touch(path.join(stateDir, 'phones', `${path.basename(root)}--${device.name}.json`));
+    }
+  }, 60_000);
+  inUse.unref();
   let local;
   let runId;
   let recordingStarted = false;

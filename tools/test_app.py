@@ -44,6 +44,82 @@ class StopAll(unittest.TestCase):
 
 
 @unittest.skipUnless(platform.system() == "Darwin", "app-instance.mjs runs on a Mac")
+class Abandoned(unittest.TestCase):
+    """A run nobody stops is ended and removed by its lease; what has no lease is left."""
+
+    def test_an_idle_instance_loses_its_processes_and_folder(self):
+        script = """
+import { spawn } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
+import { scratch } from %r;
+const s = await scratch('hl-smoke-test-');
+fs.copyFileSync('/bin/sleep', path.join(s.root, 'handlined'));
+const d = spawn(path.join(s.root, 'handlined'), ['300'], { detached: true, stdio: 'ignore' });
+d.unref();
+const file = path.join(s.root, 'lease.json');
+fs.writeFileSync(file, JSON.stringify({ ...JSON.parse(fs.readFileSync(file)), idleMs: 1000 }));
+console.log(s.root, d.pid);
+""" % str(APP.with_name("app-instance.mjs"))
+        home = tempfile.TemporaryDirectory()
+        self.addCleanup(home.cleanup)
+        env = {**os.environ, "HANDLINE_HOME": home.name, "HANDLINE_LEASE_TICK_MS": "200"}
+        out = subprocess.run(["node", "--input-type=module", "-e", script], env=env, capture_output=True, text=True, timeout=30)
+        root, pid = out.stdout.split()
+        try:
+            for _ in range(150):
+                if not os.path.exists(root):
+                    break
+                time.sleep(0.1)
+            self.assertFalse(os.path.exists(root), "the folder outlived its idle time")
+            self.assertTrue(subprocess.run(["ps", "-p", pid], capture_output=True).returncode, "the daemon outlived its run")
+        finally:
+            subprocess.run(["kill", "-9", pid], capture_output=True)
+            subprocess.run(["rm", "-rf", root])
+
+    def test_a_sweep_removes_only_leased_folders_whose_checkout_is_gone(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            derived = pathlib.Path(tmp, "derived")
+            gone, kept, unleased = (derived / n for n in ("gone", "kept", "unleased"))
+            unleased.mkdir(parents=True)
+            script = """
+import fs from 'node:fs';
+import { lease } from %r;
+import { sweep } from %r;
+fs.mkdirSync(%r, { recursive: true });
+fs.mkdirSync(%r, { recursive: true });
+lease(%r, { kind: 'derived', top: %r });
+lease(%r, { kind: 'derived', top: %r });
+sweep(%r);
+""" % (str(APP.with_name("app-lease.mjs")), str(APP.with_name("app-reap.mjs")), str(gone), str(kept),
+       str(gone / "lease.json"), tmp + "/no-checkout", str(kept / "lease.json"), tmp, str(derived))
+            env = {**os.environ, "HANDLINE_HOME": tmp, "HANDLINE_LEASE_TICK_MS": "200"}
+            r = subprocess.run(["node", "--input-type=module", "-e", script], env=env, capture_output=True, text=True, timeout=60)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertFalse(gone.exists())
+            self.assertTrue(kept.exists())
+            self.assertTrue(unleased.exists())
+
+    def test_only_a_scratch_roots_own_processes_are_leftovers(self):
+        ps = "\n".join([
+            "1 /tmp/hl-app-aa/inst/Handline",
+            "2 /opt/bin/handlined -home /tmp/hl-app-aa/home",
+            "3 tmux -u -L handline-0a1b2c3d new-session -c /tmp/hl-app-aa/user",
+            "4 tmux -u -L handline new-session -c /tmp/hl-app-aa/user",
+            "5 /bin/zsh -c tail /tmp/hl-app-aa/app.log",
+            "6 /opt/bin/handlined -home /tmp/hl-app-aab/home",
+        ])
+        script = "import { leftovers } from %r; console.log(JSON.stringify(leftovers(%r, '/tmp/hl-app-aa')));" % (
+            str(APP.with_name("app-instance.mjs")), ps)
+        r = subprocess.run(["node", "--input-type=module", "-e", script], capture_output=True, text=True, timeout=30)
+        self.assertEqual(json.loads(r.stdout), {"pids": ["1", "2"], "tmux": ["handline-0a1b2c3d"]}, r.stderr)
+        watched = script.replace("'/tmp/hl-app-aa')", "'/tmp/hl-app-aa', { watcher: true })").replace(
+            "6 /opt/bin", "7 node /repo/tools/app-reap.mjs /tmp/hl-app-aa/lease.json\\n6 /opt/bin")
+        r = subprocess.run(["node", "--input-type=module", "-e", watched], capture_output=True, text=True, timeout=30)
+        self.assertEqual(json.loads(r.stdout)["pids"], ["1", "2", "7"], r.stderr)
+
+
+@unittest.skipUnless(platform.system() == "Darwin", "app-instance.mjs runs on a Mac")
 class StoppedBySignal(unittest.TestCase):
     """A signal skips every finally, and the detached app and daemon would outlive the run."""
 

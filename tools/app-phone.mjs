@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { CHROME, FFMPEG } from './app-bench.mjs';
 import { sleep } from './app-instance.mjs';
+import { stopRecording } from './app-lease.mjs';
 
 const DEVICE_TYPE = process.env.HANDLINE_BENCH_PHONE_TYPE ?? 'com.apple.CoreSimulator.SimDeviceType.iPhone-17';
 const RUNTIME = process.env.HANDLINE_BENCH_PHONE_RUNTIME ?? 'com.apple.CoreSimulator.SimRuntime.iOS-27-2';
@@ -47,9 +48,10 @@ export function buildPhoneApp(top, derived) {
 }
 
 /** Boots a simulator made for this person, installs the app and starts it; returns the state to keep. */
-export async function phoneStart({ name, app, owner }) {
+export async function phoneStart({ name, app, owner, created }) {
   const udid = simctl('create', `bench-${name}`, DEVICE_TYPE, RUNTIME);
   try {
+    created({ name, udid, owner, recorder: null }); // leased before the slow steps: a run cut off in them leaves nothing unlisted
     simctl('boot', udid);
     simctl('bootstatus', udid, '-b');
     simctl('install', udid, app);
@@ -65,17 +67,9 @@ export async function phoneStart({ name, app, owner }) {
 
 /** Shuts the person's simulator down and deletes it. */
 export function phoneEnd(state) {
-  if (state.recorder) stopRecorder(state.recorder);
+  stopRecording(state.recorder);
   spawnSync('xcrun', ['simctl', 'shutdown', state.udid]);
   spawnSync('xcrun', ['simctl', 'delete', state.udid]);
-}
-
-function stopRecorder(pid) {
-  try {
-    process.kill(pid, 'SIGINT'); // simctl finishes the movie on an interrupt
-  } catch {
-    // already gone
-  }
 }
 
 /** Starts filming the person's simulator into dir; returns its pid and first-frame time. */
@@ -104,7 +98,7 @@ export async function phoneRecordStart(state, dir) {
 
 /** Ends the filming and waits for the movie to be written. */
 export async function phoneRecordStop(pid, file) {
-  stopRecorder(pid);
+  stopRecording(pid); // simctl finishes the movie on an interrupt
   for (let i = 0; i < 100; i++) {
     await sleep(200);
     try {
