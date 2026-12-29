@@ -1060,7 +1060,7 @@ func TestAUsageMoveGoesOnlyWhereANewStartFitsAndAColdRepickNeedsAClearGain(t *te
 	if got, why := r.l.PlaceFit("ann", nil); got != "" || !strings.Contains(why, "a: unfit") {
 		t.Errorf("a usage move with none that fits goes nowhere: %q %q", got, why)
 	}
-	// A cold wake on the Ultra, whose week still needs $2 an hour: a Pro is worth it only RepickGain dollars an hour ahead.
+	// A cold wake on the Ultra, whose week still needs 2 points an hour: another is worth it only RepickGain points an hour ahead.
 	gap := func(usd float64) usage.Standing { return usage.Standing{Gap: usd, Known: true} }
 	r.l.Ports.Usage = fakeUsage{st: AccountStatus{Exists: true}, stand: map[string]usage.Standing{
 		"eha": gap(2), "near": gap(2 + usage.RepickGain - 0.1), "ahead": gap(2 + usage.RepickGain), "bare": {}}}

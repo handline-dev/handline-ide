@@ -27,9 +27,9 @@ start: it is at its wall, it is past the line where agents move off early
 last to its reset with one more agent on it.
 
 Among the accounts that can take one more agent, the one with the largest week gap goes first: the
-dollars of work per hour its unused week needs to be spent before the week ends, less what the
-agents working there spend now. A point of a large plan's week is worth more dollars than a small
-plan's, so this counts in dollars, not points. When no account has a gap left, the agent goes where
+points of its week per hour its unused share needs to be used before the week ends, less what the
+agents working there use now. A plan's fee per point of usage is the same for a small and a large plan,
+so the size of the plan does not decide it. When no account has a gap left, the agent goes where
 it lasts longest before a line agents move off at. An account whose week factor is not known yet
 ranks after those whose is. The pick fails closed: an agent whose settings or an account whose
 reading cannot be read picks nowhere.

@@ -8,7 +8,7 @@ import (
 	"github.com/handline/handline/go/data/db"
 )
 
-// The ranking in dollars: a point of a large plan's week buys several of a small one's, so the large plan's gap leads.
+// The ranking in points of the week: the plan's size does not decide it, so a large plan's gap does not lead for its size.
 
 // morning is the accounts of a morning burst: three Pros and an Ultra with no 5-hour window, at their measured factors, an opus agent
 // spending $0.22 a minute and a fresh start reading 60k tokens again.
@@ -54,7 +54,7 @@ func pickFor(t *testing.T, e *Env, q db.Q, names []string, agent string) (string
 	return picked, why
 }
 
-func TestTheMorningBurstGoesToTheUltraWhoseWeekNeedsTheMostDollarsAndOneToEachPro(t *testing.T) {
+func TestTheMorningBurstGoesToTheUltraWhoseWeekNeedsTheMostWorkAndOneToEachPro(t *testing.T) {
 	q := openDB(t)
 	home := t.TempDir()
 	now := clock
@@ -76,11 +76,11 @@ func TestTheMorningBurstGoesToTheUltraWhoseWeekNeedsTheMostDollarsAndOneToEachPr
 		tokenCall(t, q, agent, agent, now+30, 0, 60000, 1000)
 		event(t, q, now+30, agent, "Stop", "")
 	}
-	// eha's 80 points at $21.2 over 122 hours want $13.9 an hour, caricat's 54 at $2.38 over 41 hours $3.1: an agent spends $13.2.
+	// eha's 80 points over 122 hours want 0.7 a point an hour, caricat's 54 over 41 hours 1.3: an agent uses 5.5 of a Pro's week an hour, 0.6 of the Ultra's.
 	if placed["caricat"] != 1 || placed["makeit"] != 1 || placed["piotee"] != 1 || placed["eha"] != 9 {
 		t.Fatalf("placed %v", placed)
 	}
-	if !strings.Contains(first["eha"], "week gap $13.9/h") || !strings.Contains(first["caricat"], "week gap $3.1/h") {
+	if !strings.Contains(first["eha"], "week gap 0.7 pt/h") || !strings.Contains(first["caricat"], "week gap 1.3 pt/h") {
 		t.Fatalf("the reasons name the gap: %v", first)
 	}
 }
@@ -92,7 +92,7 @@ func TestAWallMoveOffAProLandsOnTheUltraOnceTheOtherProsGapsAreUsed(t *testing.T
 	e := opusEnv(home, &now)
 	names := morning(t, q, home, now)
 	writeStatus(t, home, "caricat", windows(now, 100, now+31*60, 46, now+41*3600))
-	working(t, q, now, "u1", "eha") // eha's gap is $0.7 an hour now, under the empty Pros'
+	working(t, q, now, "u1", "eha") // eha's gap is under the empty Pros' now
 	if picked, why := pickFor(t, e, q, names, "mover"); picked != "piotee" {
 		t.Fatalf("an empty Pro's gap is still open: %q %v", picked, why)
 	}

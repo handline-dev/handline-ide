@@ -55,15 +55,15 @@ func TestEachMoveSaysWhyWithItsNumbers(t *testing.T) {
 			t.Errorf("%s off %s: %q, want %q", c.trigger, c.from, got, c.want)
 		}
 	}
-	if got := m.repickReason("ann", "delta", "ultra"); got != "Its prompt cache had expired, so it moved to ultra, whose week still needs $13.9/h of work to be used by its end against $3.1/h on delta, lasting ~2h00m there." {
+	if got := m.repickReason("ann", "delta", "ultra"); got != "Its prompt cache had expired, so it moved to ultra, whose week still needs 13.9 pt/h of work to be used by its end against 3.1 pt/h on delta, lasting ~2h00m there." {
 		t.Errorf("repick: %q", got)
 	}
 	if got := m.repickReason("ann", "delta", "spent"); got != "Its prompt cache had expired, so it moved to spent, where it lasts longest." {
 		t.Errorf("repick to no gap: %q", got)
 	}
 	for to, want := range map[string]string{
-		"ultra": " It went to ultra, whose week still needs $13.9/h of work to be used by its end, lasting ~2h00m there.",
-		"delta": " It went to delta, whose week still needs $3.1/h of work to be used by its end, lasting ~30m there.",
+		"ultra": " It went to ultra, whose week still needs 13.9 pt/h of work to be used by its end, lasting ~2h00m there.",
+		"delta": " It went to delta, whose week still needs 3.1 pt/h of work to be used by its end, lasting ~30m there.",
 		"spent": " It went to spent, where it lasts longest.",
 	} {
 		if got := m.landedWords("ann", to); got != want {
@@ -91,7 +91,7 @@ func TestAMoveSaysTheAccountsName(t *testing.T) {
 			t.Errorf("%s off %s: %q, want %q", c.trigger, c.from, got, c.want)
 		}
 	}
-	if got := m.repickReason("ann", "delta", "gamma"); got != "Its prompt cache had expired, so it moved to Work, whose week still needs $8.0/h of work to be used by its end." {
+	if got := m.repickReason("ann", "delta", "gamma"); got != "Its prompt cache had expired, so it moved to Work, whose week still needs 8.0 pt/h of work to be used by its end." {
 		t.Errorf("repick: %q", got)
 	}
 	if got := (&Mover{M: m}).OfferWords("gamma"); got != "Work is the closest, and may reach its limit again soon." {

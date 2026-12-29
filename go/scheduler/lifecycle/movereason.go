@@ -79,13 +79,13 @@ func (m *Manager) repickReason(agent, own, to string) string {
 	there, here := m.Launch.Standing(agent, to), m.Launch.Standing(agent, own)
 	against := ""
 	if here.Known {
-		against = fmt.Sprintf(" against %s on %s", usage.USDPerH(here.Gap), m.Launch.AccountLabel(own))
+		against = fmt.Sprintf(" against %s on %s", usage.PtPerH(here.Gap), m.Launch.AccountLabel(own))
 	}
 	if !there.Known || there.Gap <= 0 {
 		return "Its prompt cache had expired, so it moved to " + m.Launch.AccountLabel(to) + ", where it lasts longest" + lastsWords(there) + "."
 	}
 	return fmt.Sprintf("Its prompt cache had expired, so it moved to %s, whose week still needs %s of work to be used by its end%s%s.",
-		m.Launch.AccountLabel(to), usage.USDPerH(there.Gap), against, lastsWords(there))
+		m.Launch.AccountLabel(to), usage.PtPerH(there.Gap), against, lastsWords(there))
 }
 
 // landedWords is where a usage move went and why there, said for a person: the week gap it went to fill, or the runway when no week
@@ -93,7 +93,7 @@ func (m *Manager) repickReason(agent, own, to string) string {
 func (m *Manager) landedWords(agent, to string) string {
 	s := m.Launch.Standing(agent, to)
 	if s.Known && s.Gap > 0 {
-		return fmt.Sprintf(" It went to %s, whose week still needs %s of work to be used by its end%s.", m.name(to), usage.USDPerH(s.Gap), lastsWords(s))
+		return fmt.Sprintf(" It went to %s, whose week still needs %s of work to be used by its end%s.", m.name(to), usage.PtPerH(s.Gap), lastsWords(s))
 	}
 	if math.IsInf(s.RunwayS, 1) {
 		return fmt.Sprintf(" It went to %s, where it lasts longest.", m.name(to))

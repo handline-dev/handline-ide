@@ -8,18 +8,20 @@ import (
 	"github.com/handline/handline/go/data/states"
 )
 
-// The ranking of the accounts a start fits on, in dollars, so a point of a large plan's week weighs what it buys: the account whose
-// week needs the most work per hour to be used by its end, less what its agents spend now, takes the next start; once no week needs
-// more, the start goes where it lasts longest before a move line.
+// The ranking of the accounts a start fits on, in points of the week, so the plan's size does not decide it: a plan's fee per point of
+// usage is the same for a small and a large plan, so a point left to lapse costs the same wherever it is. The account whose week needs
+// the most points per hour to be used by its end, less what its agents use now, takes the next start; once no week needs more, the
+// start goes where it lasts longest before a move line.
 
-// RepickGain is how many dollars per hour more another account's gap must be for a closed agent to wake there instead of at home: about
-// a third of what a typical agent spends in an hour, and well above what one point of rounding in a large plan's week moves its gap.
-const RepickGain = 5.0
+// RepickGain is how many points per hour more another account's gap must be for a closed agent to wake there instead of at home: about
+// a typical agent's use of a Pro week in an hour, and well above what one point of rounding in a week moves its gap. It is in
+// points, the unit of the gap, so the wake path needs no dollar factor.
+const RepickGain = 1.0
 
 // Standing is where an account stands for one more agent.
 type Standing struct {
-	// Gap is the dollars per hour of work the account must still take to use its week by its end (WeekEndsIn), less what the agents
-	// working on it spend now.
+	// Gap is the points of the week per hour the account must still take to use it by its end (WeekEndsIn), less what the agents
+	// working on it use now.
 	Gap float64
 	// Known is whether Gap could be read: a fresh week reading, a week not yet over, and a week factor.
 	Known bool
@@ -45,7 +47,7 @@ func weekGap(st *AccountStatus, ld *Load) (float64, bool) {
 	if !ok || left <= 0 {
 		return 0, false
 	}
-	return float64(max(0, LongBlock-*used))*f/(left/3600) - ld.USDPerH, true
+	return float64(max(0, LongBlock-*used))/(left/3600) - ld.USDPerH/f, true
 }
 
 // weekLastsS is how long the week takes to reach its WeekLine with the agents working there and agent, with what the starts its
@@ -111,13 +113,8 @@ func compareStanding(a, b Standing, byGap bool) int {
 	return cmp.Compare(b.RunwayS, a.RunwayS)
 }
 
-// USDPerH is a dollars-per-hour figure in words: "$13.9/h", "-$2.0/h".
-func USDPerH(v float64) string {
-	if v < 0 {
-		return fmt.Sprintf("-$%.1f/h", -v)
-	}
-	return fmt.Sprintf("$%.1f/h", v)
-}
+// PtPerH is a points-per-hour figure in words: "0.6 pt/h", "-2.0 pt/h".
+func PtPerH(v float64) string { return fmt.Sprintf("%.1f pt/h", v) }
 
 // RunwayWords is how long one more agent lasts, "~2h10m", or "unbounded" when it cannot be told.
 func (s Standing) RunwayWords() string {
@@ -131,7 +128,7 @@ func (s Standing) RunwayWords() string {
 func (s Standing) Words() string {
 	gap := "week gap unknown"
 	if s.Known {
-		gap = "week gap " + USDPerH(s.Gap)
+		gap = "week gap " + PtPerH(s.Gap)
 	}
 	return gap + ", runway " + s.RunwayWords()
 }

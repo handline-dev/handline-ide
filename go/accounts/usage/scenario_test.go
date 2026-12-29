@@ -218,14 +218,24 @@ func TestScenarioCOrder(t *testing.T) {
 		w := newWorld(t, map[string]acct{"slow": {week: 90, weekReset: 10 * 3600}, "fast": {week: 50, weekReset: 10 * 3600}})
 		names := []string{"slow", "fast"}
 		picked, why := w.pick(names, costed(nil, names...), "")
-		if picked != "fast" || !strings.Contains(why["fast"], "week gap $5.0/h") { // $5 an hour against $1
+		if picked != "fast" || !strings.Contains(why["fast"], "week gap 5.0 pt/h") { // 5 points an hour against 1
 			t.Fatalf("picked %q %v", picked, why)
+		}
+	})
+	t.Run("C9 the plan's size does not decide: a Pro with more of its week left beats a Max, and the Max with more beats the Pro", func(t *testing.T) {
+		c := costsAt(nil, map[string]float64{"pro": 1, "max": 0.2}, "pro", "max") // a point of the Max's week is worth five of the Pro's dollars
+		loads := map[string]*Load{"pro": {Account: "pro", Costs: c}, "max": {Account: "max", Costs: c}}
+		for week, want := range map[[2]int]string{{40, 50}: "pro", {50, 40}: "max"} { // pro's week %, max's week %
+			w := newWorld(t, map[string]acct{"pro": {week: week[0], weekReset: 10 * 3600}, "max": {week: week[1], weekReset: 10 * 3600}})
+			if picked, why := w.pick([]string{"pro", "max"}, loads, ""); picked != want {
+				t.Fatalf("weeks %v: picked %q, want %q: %v", week, picked, want, why)
+			}
 		}
 	})
 	t.Run("C2 a gap the agents working there already cover: the next start goes elsewhere", func(t *testing.T) {
 		w := newWorld(t, map[string]acct{"a": {week: 50, weekReset: 10 * 3600}, "b": {week: 70, weekReset: 10 * 3600}})
 		names := []string{"a", "b"}
-		if picked, why := w.pick(names, costed(map[string]float64{"a": 6}, names...), ""); picked != "b" { // -$1 an hour against $3
+		if picked, why := w.pick(names, costed(map[string]float64{"a": 6}, names...), ""); picked != "b" { // -1 point an hour against 3
 			t.Fatalf("picked %q %v", picked, why)
 		}
 	})

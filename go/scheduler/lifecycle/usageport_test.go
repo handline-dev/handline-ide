@@ -49,7 +49,7 @@ func TestTheUsageAdapterPicksTheLargestWeekGapAndCountsLoadWithoutTheAgent(t *te
 	env := usageHome(t, map[string]map[string]any{"soon": liveAccount(50, 10, 3600), "later": liveAccount(5, 10, 90000), "never": nil})
 	q := openDB(t)
 	u := &UsageAdapter{Env: env, Q: q}
-	// A dollar a point of either week: soon's 90 points over an hour want $90 an hour, later's over 25 hours $3.60.
+	// A dollar a point of either week: soon's 90 points over an hour want 90 points an hour, later's over 25 hours 3.6.
 	factor := `{"short": {"usd_per_pct": 1, "source": "own"}, "long": {"usd_per_pct": 1, "source": "own"}}`
 	if err := db.SetMeta(q, "account_factors", `{"at": 1, "accounts": {"soon": `+factor+`, "later": `+factor+`}}`); err != nil {
 		t.Fatal(err)
