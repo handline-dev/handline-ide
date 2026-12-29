@@ -71,7 +71,8 @@ export function TurnRecord({ agent, r: all, fade, live }: { agent: string; r: Tu
 /** A tool call: its tool, then what it ran in mono, wrapped, never cut mid-path. A permission ask: who it waits on or how it ended, and
  *  the command, with what it does in plain words when its first word says so. The agent's text as it wrote it. */
 export function Step({ i }: { i: TranscriptItem }) {
-  if (i.kind === 'reply') return <div className="min-w-0 text-sm text-muted">{i.text && <Markdown text={i.text} />}</div>;
+  if (i.kind === 'reply')
+    return <div className="min-w-0 text-sm text-muted">{i.text && <Markdown text={i.text} pictures={i.attachments} />}</div>;
   if (i.kind === 'prompt' && !i.open && i.answer && i.prompt?.kind === 'permission') return <AnsweredPermission i={i} />;
   if (i.kind === 'prompt') {
     const command = i.prompt?.command ?? null;

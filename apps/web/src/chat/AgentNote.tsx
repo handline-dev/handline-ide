@@ -45,7 +45,7 @@ export function AgentNote({ m }: { m: ChatMessage }) {
           className="overflow-hidden"
         >
           <div className="px-2 pt-1 pb-2 text-sm text-fg">
-            <Markdown text={body} />
+            <Markdown text={body} pictures={m.attachments} />
           </div>
         </motion.div>
       </div>

@@ -26,7 +26,17 @@ export interface ActivityItem {
   /** For a founder's comment: where its tell stands with each agent it was told to. */
   readers?: TaskDetail['comments'][number]['readers'];
   /** A comment's pictures, still kept; on a video's poster, `video` names the video it plays. */
-  images?: { id: string; name: string; mime: string; size: number; video?: { id: string; name: string } }[];
+  images?: {
+    id: string;
+    name: string;
+    mime: string;
+    size: number;
+    width?: number;
+    height?: number;
+    video?: { id: string; name: string };
+  }[];
+  /** All of a comment's files, for the sizes of the pictures its text names. */
+  files?: TaskDetail['comments'][number]['files'];
   edited: boolean;
   /** For a turn passed: handed on (push) or given back (pop), and to whom; on a comment, the turn passed with it. */
   turn?: 'push' | 'pop';
@@ -139,8 +149,11 @@ export function activityOf({
         .filter((f) => f.kind !== 'video' && !f.gone && !named.has(f.id))
         .map((f) => {
           const v = m.files?.find((x) => x.poster === f.id);
-          return { id: f.id, name: f.name, mime: f.mime, size: f.bytes, ...(v ? { video: { id: v.id, name: v.name } } : {}) };
+          const size = f.width && f.height ? { width: f.width, height: f.height } : {};
+          const video = v ? { video: { id: v.id, name: v.name } } : {};
+          return { id: f.id, name: f.name, mime: f.mime, size: f.bytes, ...size, ...video };
         }),
+      files: m.files,
       edited: !!m.edited_at,
       ...(m.later && m.later_open ? { later: true } : {}),
       ...(m.to ? { to: m.to } : {}),

@@ -18,8 +18,9 @@ const PARTLY = true;
 /** Markdown as the chat and notes show it: marked reads it (GFM), and each token is drawn as a React element, so no HTML in the
  * text is ever run. Lists keep the numbers as written (1. 2. or 1) 2)), not renumbered. In text, a task (T1234), a web address
  * and a repo path (apps/web/src/main.tsx:12) open in a tab: a click here. A stored mention (<@key>) reads as @name. */
-/** `lead`: drawn at the start of the first paragraph, in its line (a comment's @mention of whom it went to). */
-export function Markdown({ text, lead, author }: { text: string; lead?: ReactNode; author?: string }) {
+/** `lead`: drawn at the start of the first paragraph, in its line (a comment's @mention of whom it went to).
+ * `pictures`: what is known of the pictures the text names; one with a size takes its room before it is read. */
+export function Markdown({ text, lead, author, pictures }: { text: string; lead?: ReactNode; author?: string; pictures?: Sized[] }) {
   const directory = useDirectory();
   const tokens = marked.lexer(renderRefs(directory, text), { gfm: true, breaks: true });
   // In a chat line, every code fence is numbered in order (app-core commandOf), and each inline `! ` span from BANG_FROM: a command's
@@ -45,11 +46,17 @@ export function Markdown({ text, lead, author }: { text: string; lead?: ReactNod
   return (
     <Fences.Provider value={of && { of, n: fences }}>
       <WrittenBy.Provider value={author}>
-        <div className="flex flex-col gap-2 wrap-anywhere">{blocks(tokens, lead)}</div>
+        <Sizes.Provider value={pictures}>
+          <div className="flex flex-col gap-2 wrap-anywhere">{blocks(tokens, lead)}</div>
+        </Sizes.Provider>
       </WrittenBy.Provider>
     </Fences.Provider>
   );
 }
+
+type Sized = { id: string; width?: number; height?: number };
+
+const Sizes = createContext<Sized[] | undefined>(undefined);
 
 /** The agent who wrote the text: a loopback link in it is that agent's machine's, not this one's. */
 const WrittenBy = createContext<string | undefined>(undefined);
@@ -172,9 +179,12 @@ function block(t: Token): ReactNode {
 
 /** A paragraph's words, then the pictures pasted into it (`![caption](attachment:id)`) as one row of thumbnails sharing a viewer. */
 function Paragraph({ tokens, lead }: { tokens: Token[]; lead?: ReactNode }) {
-  const pictures = tokens
-    .filter(isPicture)
-    .map((t) => ({ id: attachmentOf((t as Tokens.Image).href)!, name: (t as Tokens.Image).text || 'picture' }));
+  const sizes = useContext(Sizes);
+  const pictures = tokens.filter(isPicture).map((t) => {
+    const id = attachmentOf((t as Tokens.Image).href)!;
+    const size = sizes?.find((s) => s.id === id);
+    return { id, name: (t as Tokens.Image).text || 'picture', width: size?.width, height: size?.height };
+  });
   const words = tokens.filter((t) => !isPicture(t));
   // The line breaks the pictures sat on go with them, or they draw as blank lines under the words.
   while (words.length && isGap(words.at(-1)!)) words.pop();

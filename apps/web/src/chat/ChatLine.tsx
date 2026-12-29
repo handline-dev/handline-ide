@@ -198,7 +198,11 @@ export function ChatLine({
                     <SentComments agent={agent} {...sentComments} />
                   ) : (
                     <CommandsOf.Provider value={commands}>
-                      <Markdown text={text} author={mine ? undefined : agent} />
+                      <Markdown
+                        text={text}
+                        author={mine ? undefined : agent}
+                        pictures={e.kind === 'item' ? e.item.attachments : undefined}
+                      />
                     </CommandsOf.Provider>
                   )}
                 </div>

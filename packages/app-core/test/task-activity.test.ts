@@ -59,12 +59,13 @@ test('a comment lists the files its text does not name, a text file too; one it 
     text: 'look ![capture](attachment:aaa)',
     files: [
       { id: 'aaa', name: 'capture.png', kind: 'image', mime: 'image/png', bytes: 10, gone: false },
-      { id: 'bbb', name: 'other.png', kind: 'image', mime: 'image/png', bytes: 20, gone: false },
+      { id: 'bbb', name: 'other.png', kind: 'image', mime: 'image/png', bytes: 20, width: 4, height: 3, gone: false },
       { id: 'ccc', name: 'notes.md', kind: 'markdown', mime: 'text/markdown', bytes: 30, gone: false },
     ],
   } as unknown as Parameters<typeof activityOf>[0]['comments'][number];
+  assert.equal(activityOf({ comments: [comment], timeline: [] })[0].files, comment.files);
   assert.deepEqual(activityOf({ comments: [comment], timeline: [] })[0].images, [
-    { id: 'bbb', name: 'other.png', mime: 'image/png', size: 20 },
+    { id: 'bbb', name: 'other.png', mime: 'image/png', size: 20, width: 4, height: 3 },
     { id: 'ccc', name: 'notes.md', mime: 'text/markdown', size: 30 },
   ]);
 });
