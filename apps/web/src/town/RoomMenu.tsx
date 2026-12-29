@@ -2,6 +2,7 @@
 // picked; then arranging the office (Arrange.tsx), its history (OfficeHistory.tsx), its name and its Settings, in a town window, and
 // arranging the city. The same actions open on a right-click of its building or its floor (OfficeItems).
 import { Building2, ChevronDown, DoorOpen, History, Move, Pencil, Pin, Settings, Sofa } from 'lucide-react';
+import type { ReactNode } from 'react';
 import { useCluster } from '#src/connection/clusters.tsx';
 import { usePersisted } from '#src/persist/kv.ts';
 import { aimSettingsWindow } from '#src/settings/open.ts';
@@ -38,8 +39,16 @@ export type OfficeActions = {
   onArrangeCity?: () => void;
 };
 
-/** An office's actions, as items of a menu: its name menu's, and its building's and floor's right-click. */
-export function OfficeItems({ team, onOpen, onHang, onArrange, onHistory, onArrangeCity }: { team: string } & OfficeActions) {
+/** An office's actions, as items of a menu: its name menu's, and its building's and floor's right-click; `more` follows Open office. */
+export function OfficeItems({
+  team,
+  onOpen,
+  more,
+  onHang,
+  onArrange,
+  onHistory,
+  onArrangeCity,
+}: { team: string; more?: ReactNode } & OfficeActions) {
   const narrow = useNarrow();
   const { rename } = useWorkspaceActions(team);
   const { show } = useTownShown();
@@ -54,9 +63,13 @@ export function OfficeItems({ team, onOpen, onHang, onArrange, onHistory, onArra
   return (
     <>
       {onOpen && (
-        <MenuItem icon={<DoorOpen size={14} />} onClick={onOpen}>
-          Open
-        </MenuItem>
+        <>
+          <MenuItem icon={<DoorOpen size={14} />} onClick={onOpen}>
+            Open office
+          </MenuItem>
+          {more}
+          <MenuSeparator />
+        </>
       )}
       {hang && (
         <MenuItem icon={<Pin size={14} />} onClick={hang}>

@@ -1,13 +1,13 @@
 // The city's place in the town's bar: "Town" with its menu, which arranges the city; while arranging, what is being done and Done. A
-// right-click on a building opens what its office's name menu holds (RoomMenu.tsx), anywhere else in the city arranging it.
+// right-click on a building opens its menu (BuildingMenu.tsx), anywhere else in the city arranging it.
 import { createContext, useContext, useState, type ReactNode } from 'react';
 import { Check, ChevronDown } from 'lucide-react';
-import { useRead } from '@handline/app-data';
 import { Button } from '#src/ui/Button.tsx';
 import { ContextMenu, Menu } from '#src/ui/Menu.tsx';
 import { useNarrow } from '#src/ui/narrow.ts';
 import { InBar } from '#src/town/TownBar.tsx';
-import { CityItem, OfficeItems } from '#src/town/RoomMenu.tsx';
+import { CityItem } from '#src/town/RoomMenu.tsx';
+import { BuildingItems, type Building } from '#src/town/BuildingMenu.tsx';
 
 /** Hears which building a right-click is on, before the menu opens. */
 const MenuAt = createContext<(key: string) => void>(() => {});
@@ -66,17 +66,8 @@ export function CityBar({ arranging, onArrange, onDone }: { arranging: boolean; 
 
 type Items = { onOpen: (team: string) => void; onArrangeOffice: (team: string) => void; onArrangeCity: () => void };
 
-/** What a right-click in the city offers: on one of this board's buildings `team`, its office's actions; anywhere else, arranging the
- *  city. */
-export function CityItems({ team, ...items }: { team: string | null } & Items) {
-  if (team === null) return <CityItem onClick={items.onArrangeCity} />;
-  return <BuildingItems team={team} {...items} />;
-}
-
-function BuildingItems({ team, onOpen, onArrangeOffice, onArrangeCity }: { team: string } & Items) {
-  // Arrange office is offered as in its name menu: to one the office's rules let arrange it, once it has a layout.
-  const office = useRead('office.get', { workspace: team }).data;
-  const may = office?.may.arrange && office.layout;
-  const arrange = may ? () => onArrangeOffice(team) : undefined;
-  return <OfficeItems team={team} onOpen={() => onOpen(team)} onArrange={arrange} onArrangeCity={onArrangeCity} />;
+/** What a right-click in the city offers: on a building with a workspace page, its actions; anywhere else, arranging the city. */
+export function CityItems({ building, ...items }: { building: Building | null } & Items) {
+  if (!building) return <CityItem onClick={items.onArrangeCity} />;
+  return <BuildingItems building={building} {...items} />;
 }

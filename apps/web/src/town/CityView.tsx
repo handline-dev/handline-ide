@@ -352,7 +352,6 @@ export function CityView({
               boxes={drawn.boxes}
               scale={scale}
               onPick={pick}
-              onPage={show}
             />
             {[...rising.keys()].map((key) => {
               const box = drawn.boxes.get(`house:${key}`);

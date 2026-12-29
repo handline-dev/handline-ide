@@ -230,9 +230,10 @@ export function TownTab() {
         </MenuItem>
       );
     }
+    const sign = key === null ? undefined : signs[key];
     return (
       <CityItems
-        team={key !== null && order.includes(key) ? key : null}
+        building={key !== null && sign?.page ? { key, name: sign.name, page: sign.page, mine: order.includes(key) } : null}
         onOpen={enter}
         onArrangeOffice={arrangeOffice}
         onArrangeCity={() => setArranging(true)}

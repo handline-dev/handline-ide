@@ -1,7 +1,7 @@
-// What the city shows over each building (signs.ts lays it out for the scale): the whole building to click in, its sign to open its page,
-// its counts beside it. Zoomed out, name and counts keep their size on screen on a plate at the roof's edge, and the founder carries a
+// What the city shows over each building (signs.ts lays it out for the scale): the whole building, sign and all, to click in, and its
+// counts beside its name. Zoomed out, name and counts keep their size on screen on a plate at the roof's edge, and the founder carries a
 // tag. The building site's sign is an action: a plate in the accent colour at any scale.
-import type { KeyboardEvent, MouseEvent } from 'react';
+import type { KeyboardEvent } from 'react';
 import type { Founder, Ground } from '#src/town/founder.tsx';
 import { AtFeet } from '#src/town/walking.tsx';
 import { SIGN_INK, SIGN_PLATE } from '#src/town/palette.ts';
@@ -24,7 +24,7 @@ export type Sign = {
   decisions: number;
   more: number;
   action?: boolean;
-  /** What a click on the sign opens: the team's workspace page. */
+  /** The team's workspace page: what its menu's Open page and a drag of the building open. */
   page?: string;
   /** Another cluster's, while the town shows several: its name, as the sidebar marks its rows. */
   place?: string;
@@ -73,7 +73,6 @@ export function Signs({
   boxes,
   scale,
   onPick,
-  onPage,
 }: {
   doors: Door[];
   signs: Record<string, Sign>;
@@ -81,11 +80,8 @@ export function Signs({
   scale: number;
   /** A building clicked; `twice` on the second click of a double click. */
   onPick: (door: Door, o: { twice: boolean }) => void;
-  /** A sign with a page clicked. */
-  onPage: (page: string, title: string) => void;
 }) {
   const menuAt = useMenuAt();
-  const [go, open] = [onPick, onPage];
   // Zoomed out, the HQ's places (Help, Unread, Tasks, Settings) show no plate: theirs would pile on each other by the HQ's own.
   const plated = scale >= 1 ? doors : doors.filter((d) => !isPlace(d.key));
   const posts = plated.flatMap((d): Post[] => {
@@ -100,8 +96,7 @@ export function Signs({
     const house = boxes.get(`house:${d.key}`);
     const plate = plates.get(d.key);
     if (!s || !house) return null;
-    const page = s.page;
-    const drags = page ?? s.drags;
+    const drags = s.page ?? s.drags;
     const label = [s.name, s.sub].filter(Boolean).join(' · ');
     return (
       // Tab reaches each building, Enter or Space goes there, as a click does; its name is its tooltip.
@@ -111,9 +106,9 @@ export function Signs({
         tabIndex={0}
         aria-label={label}
         className="group cursor-pointer outline-none"
-        onClick={() => go(d, { twice: false })}
-        onDoubleClick={() => go(d, { twice: true })}
-        onKeyDown={(e) => pressed(e) && go(d, { twice: false })}
+        onClick={() => onPick(d, { twice: false })}
+        onDoubleClick={() => onPick(d, { twice: true })}
+        onKeyDown={(e) => pressed(e) && onPick(d, { twice: false })}
         onContextMenu={() => menuAt(d.key)}
       >
         <title>{s.name}</title>
@@ -140,37 +135,10 @@ export function Signs({
             {s.place && <Place plate={plate} text={s.place} />}
           </g>
         )}
-        {plate && !page && drags && <DragSpot box={plate} opens={drags} title={s.name} />}
-        {plate && page && <PageSpot plate={plate} onOpen={() => open(page, s.name)} />}
+        {plate && drags && <DragSpot box={plate} opens={drags} title={s.name} />}
       </g>
     );
   });
-}
-
-/** Over a sign with a page: the click that opens it, kept from the building's own. */
-function PageSpot({ plate, onOpen }: { plate: Plate; onOpen: () => void }) {
-  const stop = (e: MouseEvent) => e.stopPropagation();
-  // A double click's second click opens nothing more.
-  const open = (e: MouseEvent) => {
-    stop(e);
-    if (e.detail < 2) onOpen();
-  };
-  return (
-    <rect
-      x={plate.x}
-      y={plate.y}
-      width={plate.w}
-      height={plate.h}
-      rx={plate.font * 0.25}
-      fill="transparent"
-      className="hover:stroke-accent"
-      strokeWidth={plate.font * 0.12}
-      onClick={open}
-      onDoubleClick={stop}
-    >
-      <title>Open page</title>
-    </rect>
-  );
 }
 
 /** A sign: its plate where the building's own is too small or it is an action, its name, the line under it, and its badges in a row
