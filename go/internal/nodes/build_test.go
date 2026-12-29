@@ -3,6 +3,7 @@ package nodes
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -226,8 +227,10 @@ func TestAPressReachesThePersonsOtherMachinesOnceTheMainOneMoved(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if err := r.CarryPress("main"); err != nil {
-		t.Fatal(err)
+	var asked []string
+	r.PressAsked = func(node string) { asked = append(asked, node) }
+	if carried, err := r.CarryPress("main"); err != nil || !slices.Equal(carried, []string{"n1"}) {
+		t.Fatal(carried, err)
 	}
 	for _, c := range []struct {
 		node string
@@ -257,7 +260,10 @@ func TestAPressReachesThePersonsOtherMachinesOnceTheMainOneMoved(t *testing.T) {
 	if _, ok, _ := db.Meta(r.DB, pressPrefix+"n1"); ok {
 		t.Fatal("the press waits on after it was handed over")
 	}
-	if err := r.CarryPress("n1"); err != nil {
+	if _, err := r.heartbeat(link, map[string]any{"version": "v0", "platform": runner.Platform()}); err != nil || !slices.Equal(asked, []string{"n1"}) {
+		t.Fatalf("the press is heard of once, when handed over: %v %v", asked, err)
+	}
+	if _, err := r.CarryPress("n1"); err != nil {
 		t.Fatal(err)
 	}
 	if from, ok, _ := db.Meta(r.DB, pressPrefix+"main"); ok {

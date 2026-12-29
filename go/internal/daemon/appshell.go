@@ -239,21 +239,14 @@ func (d *Daemon) updateDevice(device string) error {
 	}
 	d.updates.end(node, hold, answer)
 	if err == nil {
-		d.beginUpdateAction(node, daemon, app)
-		if cerr := d.nodes.CarryPress(node); cerr != nil { // the pressed one updates all the same
+		d.updateAsked(node, daemon, app)
+		carried, cerr := d.nodes.CarryPress(node)
+		if cerr != nil { // the pressed one updates all the same
 			d.cfg.Log("device.update: the press does not reach the person's other machines: %v", cerr)
 		}
+		d.dismissFailedUpdates(carried)
 	}
 	d.nodesChanged()
-	if err == nil { // a hold that runs out says so, as nothing else may tell the master's own row
-		time.AfterFunc(updateHoldFor, func() {
-			select {
-			case <-d.stop:
-			default:
-				d.nodesChanged()
-			}
-		})
-	}
 	return err
 }
 

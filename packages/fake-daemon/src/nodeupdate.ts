@@ -63,6 +63,7 @@ export class FakeNodeUpdate {
     const to = newestOf(rows(), this.master);
     if (!to) throw refused({ gate: 'build', reason: 'it runs the newest version' });
     if (this.hold) return;
+    this.clearFailed(rows(), lent);
     const expires = setTimeout(() => {
       this.hold = null;
       this.actions.end('update', MASTER_NODE, {
@@ -92,10 +93,19 @@ export class FakeNodeUpdate {
 
   /** The press reaching `person`'s other machines: those online and behind the master start on its build. */
   follow(rows: Node[], lent: Map<string, { node: string; row: Lent }>, person: string): void {
+    this.clearFailed(rows, lent);
     for (const row of rows) {
       const n = lent.get(row.device ?? '');
       const behind = row.online && !!row.update_to && !row.updating;
       if (n && row.person === person && behind) this.start(n);
+    }
+  }
+
+  /** A press reaching the owner's machines hides how their earlier updates failed, offline ones included. */
+  private clearFailed(rows: Node[], lent: Map<string, { node: string; row: Lent }>): void {
+    for (const row of rows) {
+      const n = lent.get(row.device ?? '');
+      if (n && row.person === OWNER) this.actions.dismissFailedUpdates(n.node);
     }
   }
 

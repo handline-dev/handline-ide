@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/handline/handline/go/data/actions"
+	"github.com/handline/handline/go/internal/runner"
 )
 
 // An accepted Update is an action of its machine that runs until the machine is heard on another version, then ends done; a machine whose
@@ -93,6 +94,63 @@ func TestAnAcceptedUpdateIsAnActionThatEndsWithTheMachinesVersionOrAReason(t *te
 	}
 	if row := last(); row.State != actions.Failed || !strings.Contains(row.Said, "did not come back on the new version within 20 minutes") {
 		t.Fatalf("it never came back: %+v", row)
+	}
+}
+
+// A press hides how the person's other machines' earlier Updates failed, and one asked for it has an action of its own, which ends with
+// its version as a pressed one's does.
+func TestACarriedPressClearsTheOldFailureAndFollowsTheMachinesItAsks(t *testing.T) {
+	t.Parallel()
+	d, own, _, app := clusterOf(t)
+	if _, err := d.db.Exec("UPDATE nodes SET person = 1 WHERE id = 'n-box'"); err != nil {
+		t.Fatal(err)
+	}
+	var old []int64
+	for range 2 {
+		up, _, err := actions.Begin(d.db, actions.KindUpdate, "n-box", "", "preparing", nil, 10)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := actions.End(d.db, up.ID, actions.Failed, "box stopped updating.", 20); err != nil {
+			t.Fatal(err)
+		}
+		old = append(old, up.ID)
+	}
+	if r := app.raw(t, `{"jsonrpc":"2.0","id":2,"method":"app.state","params":{"version":"0.42.1","ready":"0.43.0","channel":"stable"}}`); r["result"] == nil {
+		t.Fatalf("app.state: %v", r)
+	}
+	got := updateFrom(t, founderOn(t, d))(own)
+	app.send(t, fmt.Sprintf(`{"jsonrpc":"2.0","id":%q,"result":{}}`, app.read(t)["id"]))
+	if r := <-got; r["result"] == nil {
+		t.Fatalf("the press: %v", r)
+	}
+	for _, id := range old {
+		if row, err := actions.Get(d.db, id); err != nil || row.DismissedAt == 0 {
+			t.Fatalf("an earlier failure still shows: %v %+v", err, row)
+		}
+	}
+	hear := func(v string) {
+		d.nodes.Hear("n-box", runner.Beat{Version: v}, time.Now())
+	}
+	hear("v0")
+	d.nodes.PressAsked("n-box")
+	last := func() actions.Row {
+		t.Helper()
+		row, found, err := actions.LastOf(d.db, "n-box", actions.KindUpdate)
+		if err != nil || !found {
+			t.Fatalf("no update action: %v %v", found, err)
+		}
+		return row
+	}
+	if row := last(); row.State != actions.Running || !d.updates.holds("n-box") {
+		t.Fatalf("while it runs: %+v", row)
+	}
+	hear("v1")
+	if err := d.settleUpdates(time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if row := last(); row.State != actions.Done {
+		t.Fatalf("heard on the new version: %+v", row)
 	}
 }
 

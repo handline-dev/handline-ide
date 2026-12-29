@@ -27,6 +27,20 @@ test("a lent machine's update is an action that ends done with its name, and rid
   client.close();
 });
 
+test("a press hides how the person's other machines' earlier updates failed, offline ones included", async () => {
+  const { daemon, client } = setup();
+  applySeeds(daemon, 'devices');
+  daemon.admin.lend({ id: 'd-old', name: 'Old MacBook', kind: 'mac', on: true, lent: { version: '0.41.0' } });
+  daemon.admin.lend({ id: 'd-off', name: 'Off Mac', kind: 'mac', on: true, lent: { version: '0.41.0', online: false } });
+  const { actions } = daemon.admin.nodeUpdate;
+  actions.begin('update', 'n-d-off', 'preparing');
+  actions.end('update', 'n-d-off', { state: 'failed', said: 'Off Mac stopped updating.' });
+  await client.start();
+  await client.call('device.update', { device: 'd-old', request_id: 'ac-9' });
+  assert.equal(actions.last('n-d-off', 'update'), undefined);
+  client.close();
+});
+
 test('make main ends failed with why, as the daemon does when the machine does not take over', async () => {
   const { daemon, client } = setup();
   applySeeds(daemon, 'devices');

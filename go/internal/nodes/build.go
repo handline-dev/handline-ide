@@ -219,8 +219,8 @@ func (r *Registry) handOver(node string) {
 const pressPrefix = "update_press:"
 
 // CarryPress has the other machines of pressed's person update as at a press of their own, once each is heard: a person's one press
-// reaches all their machines. The master's own is not among them: it is pressed itself.
-func (r *Registry) CarryPress(pressed string) error {
+// reaches all their machines. The master's own is not among them: it is pressed itself. It returns the machines the press waits for.
+func (r *Registry) CarryPress(pressed string) (carried []string, err error) {
 	from := ""
 	if pressed == r.Self {
 		from = r.Version
@@ -229,22 +229,23 @@ func (r *Registry) CarryPress(pressed string) error {
 	defer r.updMu.Unlock()
 	nodes, err := db.NodeIDs(r.DB)
 	if err != nil {
-		return err
+		return carried, err
 	}
 	for _, n := range nodes {
 		if n == pressed || n == r.Self {
 			continue
 		}
 		if same, err := db.SameNodePerson(r.DB, n, pressed); err != nil {
-			return err
+			return carried, err
 		} else if !same {
 			continue
 		}
 		if err := db.SetMeta(r.DB, pressPrefix+n, from); err != nil {
-			return err
+			return carried, err
 		}
+		carried = append(carried, n)
 	}
-	return nil
+	return carried, nil
 }
 
 // askPressed asks node, last heard as b, to update when a press waits for it and the master can give it, as at its own row's Update;

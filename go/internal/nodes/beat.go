@@ -714,13 +714,15 @@ func (r *Registry) heartbeat(c *rpc.Conn, p map[string]any) (any, error) {
 			return nil, err
 		}
 	}
-	r.sayUpdate(reply, node, b)
+	if r.sayUpdate(reply, node, b) && r.PressAsked != nil {
+		r.PressAsked(node)
+	}
 	return reply, nil
 }
 
 // sayUpdate adds to a heartbeat's answer to node, last heard as b, the update it is to take, and hands over the Updates and the press
-// the answer names.
-func (r *Registry) sayUpdate(reply map[string]any, node string, b runner.Beat) {
+// the answer names; whether it handed over a press.
+func (r *Registry) sayUpdate(reply map[string]any, node string, b runner.Beat) (pressHanded bool) {
 	r.updMu.Lock() // an Update's timeout sees this answer's hand-over whole, or none of it
 	defer r.updMu.Unlock()
 	pressed := r.askPressed(node, b)
@@ -740,7 +742,9 @@ func (r *Registry) sayUpdate(reply map[string]any, node string, b runner.Beat) {
 			r.pressHanded(node)
 		}
 		r.handOver(node)
+		return pressed
 	}
+	return false
 }
 
 // sayReach adds the ways to reach this machine to a heartbeat's answer: its relay keys, and the doors it serves now.

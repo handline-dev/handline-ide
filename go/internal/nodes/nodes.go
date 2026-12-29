@@ -84,6 +84,8 @@ type Registry struct {
 	GitHubChanged func()
 	// PushesChanged, when set, is told a runner's heartbeat named other failed pushes than its last.
 	PushesChanged func()
+	// PressAsked hears that node was asked to update for a press on another of its person's machines (CarryPress); nil for none.
+	PressAsked func(node string)
 	// AppReported, when set, is told each update-capable app report as the registry keeps its runner's heartbeat, with mu held.
 	AppReported func(node, version string, update *runner.AppUpdating)
 	// Own, when set, is the master's own heartbeat, made when asked (Heard) and never among the runners' kept ones. It is asked with no

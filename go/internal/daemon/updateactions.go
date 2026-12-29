@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"slices"
 	"sync"
 	"time"
 
@@ -83,6 +84,49 @@ func (d *Daemon) beginUpdateAction(node, daemon, app string) {
 	}
 	if created {
 		d.updateRows.add(row.ID)
+	}
+}
+
+// updateAsked follows an Update node was asked and took: its action begins, and its row is looked at again once its hold runs out, as
+// nothing else may tell the master's own row.
+func (d *Daemon) updateAsked(node, daemon, app string) {
+	d.beginUpdateAction(node, daemon, app)
+	time.AfterFunc(updateHoldFor, func() {
+		select {
+		case <-d.stop:
+		default:
+			d.nodesChanged()
+		}
+	})
+}
+
+// carriedUpdateAsked is updateAsked for a machine asked to update for a press on another of its person's machines: it is held as
+// updating from now, as a pressed one is.
+func (d *Daemon) carriedUpdateAsked(node string) {
+	daemon, app := d.versionsOn(node)
+	d.updates.end(node, d.updates.begin(node, daemon, app, time.Now()), updateAccepted)
+	d.updateAsked(node, daemon, app)
+	d.nodesChanged()
+}
+
+// dismissFailedUpdates hides how earlier Updates of nodes failed: a new press reached them, and one that waits, or finds them updated
+// already, begins no action to replace it.
+func (d *Daemon) dismissFailedUpdates(nodes []string) {
+	if len(nodes) == 0 {
+		return
+	}
+	rows, err := actions.Of(d.db, actions.KindUpdate, actions.Failed)
+	if err != nil {
+		d.cfg.Log("update: the earlier failures were not read: %v", err)
+		return
+	}
+	for _, row := range rows {
+		if row.DismissedAt != 0 || !slices.Contains(nodes, row.Subject) {
+			continue
+		}
+		if err := actions.Dismiss(d.db, row.ID, time.Now().Unix()); err != nil {
+			d.cfg.Log("update: an earlier failure of %s was not cleared: %v", row.Subject, err)
+		}
 	}
 }
 

@@ -232,7 +232,7 @@ func (d *Daemon) wireNodes() error {
 	d.app.appReported = func(version string, update *runner.AppUpdating) {
 		d.updates.appReported(d.nodes.Self, version, update)
 	}
-	d.nodes.AppReported = d.updates.appReported
+	d.nodes.AppReported, d.nodes.PressAsked = d.updates.appReported, d.carriedUpdateAsked
 	if err := d.readNumber(); err != nil {
 		return err
 	}
