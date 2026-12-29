@@ -4,7 +4,8 @@ import { chatOf } from '#src/layout/kinds.tsx';
 import type { House, Person } from '#src/town/model.ts';
 
 function rekey(h: House, key: (k: string) => string, cluster: string | undefined): House {
-  const people = h.people.map((p): Person => ({ ...p, key: key(p.key) }));
+  const person = (p: Person): Person => ({ ...p, key: key(p.key), ...(p.helpers && { helpers: p.helpers.map(person) }) });
+  const people = h.people.map(person);
   return {
     ...h,
     key: key(h.key),
