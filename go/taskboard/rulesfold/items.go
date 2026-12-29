@@ -189,9 +189,9 @@ func agentsOf(q db.Q, it Item) ([]string, error) {
 	if it.task != 0 {
 		var err error
 		// who held it: its first owner, each agent it was handed to or that began it, each owner an edit set
-		who, err = db.Collect[string](q.Query(`SELECT CASE kind WHEN 'task_new' THEN json_extract(payload, '$.owner')
-			WHEN 'task_handoff' THEN json_extract(payload, '$.to') WHEN 'task_begin' THEN agent ELSE json_extract(payload, '$.owner.new') END
-			FROM events WHERE kind IN ('task_new', 'task_handoff', 'task_begin', 'edit_task')
+		who, err = db.Collect[string](q.Query(`SELECT CASE WHEN kind IN ('task_new', 'task_request') THEN json_extract(payload, '$.owner')
+			WHEN kind = 'task_handoff' THEN json_extract(payload, '$.to') WHEN kind = 'task_begin' THEN agent ELSE json_extract(payload, '$.owner.new') END
+			FROM events WHERE kind IN ('task_new', 'task_request', 'task_handoff', 'task_begin', 'edit_task')
 			AND CASE WHEN json_valid(payload) THEN json_extract(payload, '$.task_id') END = ? AND ts <= ? ORDER BY ts, id`, it.task, it.at))(
 			func(rows *sql.Rows) (k string, err error) {
 				var v sql.NullString

@@ -40,6 +40,15 @@ test('an hl call reads as what it did; a say to the person draws and counts noth
   assert.equal(stepsLine(items), 'Commented on T8, told architect, handed 1 task');
 });
 
+test('requested tasks count as opened and failed task commands count only as commands', () => {
+  const request = step({ tool: 'Bash', text: 'hl task request msg --owner amy' });
+  assert.equal(stepLine(request), 'Opened a task for amy');
+  assert.equal(stepLine(step({ tool: 'Bash', text: 'hl task request msg' })), 'Opened a task from a message');
+  const failed = ['new', 'done', 'handoff'].map((verb) => step({ tool: 'Bash', text: `hl task ${verb} T1`, failed: true }));
+  assert.equal(stepLine(failed[0]), 'Ran hl task new T1');
+  assert.equal(stepsLine([request, ...failed]), 'Opened 1 task, ran 3 commands');
+});
+
 test('a chat drops the say to the person from its steps and reads other hl steps by their words', () => {
   const entry = (id: number, text: string, description = 'does it') => ({
     kind: 'item' as const,

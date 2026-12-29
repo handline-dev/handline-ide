@@ -232,6 +232,7 @@ func TestATaskChangeCarriesWhatItsCardDraws(t *testing.T) {
 	r.event(7, 16, r.bob, "comment_add", `{"task_id": 1, "comment": 8, "now": "asks"}`) // its turn is the line
 	r.event(8, 16, r.bob, "task_turn_push", `{"task_id": 1, "to": "p1", "ask": "", "comment": 8}`)
 	r.event(9, 17, r.ann, "comment_add", `{"task_id": 1, "comment": 9, "now": "ann's"}`)
+	r.event(10, 18, r.bob, "task_request", `{"task_id": 1, "chat_request": 9, "owner": "`+r.ann+`"}`)
 	field := func(name string, was, now any) any {
 		f := map[string]any{"field": name, "now": now}
 		if was != nil {
@@ -247,6 +248,7 @@ func TestATaskChangeCarriesWhatItsCardDraws(t *testing.T) {
 		{"event": "changed", "title": "one", "fields": []any{field("state", nil, "draft")}},
 		{"kind": "comment", "text": "as it reads now", "comment": int64(7)},
 		{"kind": "turn", "text": "asks", "comment": int64(8)},
+		{"event": "opened", "title": "one", "assignee": r.ann},
 	}
 	got := r.page(asPerson("p1", "owner"), map[string]any{})
 	items := got["items"].([]any)

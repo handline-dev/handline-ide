@@ -320,7 +320,7 @@ func AgentOfTerminal(q Q, terminal string) (string, error) {
 
 // ActivityKinds are the events that move an agent's activity clock: its own turns and commands, never what Handline does to it.
 var ActivityKinds = []string{"ask", "cancel", "commit", "raise_decision", "report", "resolve", "withdraw", "no_task",
-	"task_new", "task_start", "task_note", "task_begin", "task_handoff",
+	"task_new", "task_request", "task_start", "task_note", "task_begin", "task_handoff",
 	"UserPromptSubmit", "Stop", "StopFailure", "SubagentStop", "PostCompact", "PermissionRequest", "TeammateIdle"}
 
 func maxInt(q Q, query sqltext.SQL, args ...any) (int64, bool, error) {

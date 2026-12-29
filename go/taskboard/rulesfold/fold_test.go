@@ -362,9 +362,15 @@ func handoff(t *testing.T, q db.Q, tid int64, to string, ts int64) {
 // A correction of one agent's work becomes that agent's own lesson on the task, and a standard for any agent's work a rule of the
 // person's; the item names the agents that held the task up to then, not one it went to after.
 func TestACorrectionOfAnAgentsWorkBecomesItsLesson(t *testing.T) {
+	for _, kind := range []string{"task_new", "task_request"} {
+		t.Run(kind, func(t *testing.T) { correctionOfAnAgentsWork(t, kind) })
+	}
+}
+
+func correctionOfAnAgentsWork(t *testing.T, kind string) {
 	d := board(t)
 	tid := task(t, d, "Usage page")
-	if _, err := d.Exec("INSERT INTO events(ts, agent, kind, payload) VALUES(100, 'a0', 'task_new', json_object('task_id', ?, 'owner', 'a1'))", tid); err != nil {
+	if _, err := d.Exec("INSERT INTO events(ts, agent, kind, payload) VALUES(100, 'a0', ?, json_object('task_id', ?, 'owner', 'a1'))", kind, tid); err != nil {
 		t.Fatal(err)
 	}
 	handoff(t, d, tid, "a2", 105)

@@ -8,7 +8,7 @@ import (
 )
 
 // historyKinds are the events a task's writes keep, in the same transaction as the change: they are the task's history.
-var historyKinds = []sqltext.SQL{"task_new", "task_begin", "edit_task", "block_task", "unblock_task", "queue_task", "draft_task", "task_start",
+var historyKinds = []sqltext.SQL{"task_new", "task_request", "task_begin", "edit_task", "block_task", "unblock_task", "queue_task", "draft_task", "task_start",
 	"task_handoff", "task_report", "accept_task", "mark_task_done", "discard_task", "close_task", "reopen_task", "release_task", "merge_task",
 	"comment_add", "comment_edit", "comment_delete"}
 
@@ -22,7 +22,7 @@ func historyState(kind string, p map[string]any) (string, bool) {
 	if s, ok := stateAfterEvent(kind, p); ok {
 		return s, true
 	}
-	s, ok := map[string]string{"task_new": "opened", "release_task": "released", "merge_task": "merged"}[kind]
+	s, ok := map[string]string{"task_new": "opened", "task_request": "opened", "release_task": "released", "merge_task": "merged"}[kind]
 	return s, ok
 }
 
@@ -99,7 +99,7 @@ func fieldRows(kind, who string, p map[string]any, title string) []map[string]an
 		return r
 	}
 	switch kind {
-	case "task_new":
+	case "task_new", "task_request":
 		add("title", "", title)
 		add("assignee", "", text(p["owner"]))
 		tagRows(add, p["tags"], nil)

@@ -693,7 +693,7 @@ func (e *Env) chatSearch(c *rpc.Conn, params map[string]any) (any, error) {
 
 func itemID(at int64, source int64, n int64) int64 { return transcript.ItemID(at, source, n) }
 
-var transcriptEvents = map[string]string{"task_new": "opened", "task_begin": "changed", "task_start": "changed", "edit_task": "changed",
+var transcriptEvents = map[string]string{"task_new": "opened", "task_request": "opened", "task_begin": "changed", "task_start": "changed", "edit_task": "changed",
 	"task_handoff": "changed", "queue_task": "changed", "draft_task": "changed", "reopen_task": "changed", "release_task": "changed",
 	"merge_task": "changed", "mark_task_done": "done", "discard_task": "withdrawn", "close_task": "withdrawn", "task_unblocked": "unblocked"}
 

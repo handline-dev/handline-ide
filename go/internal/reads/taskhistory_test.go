@@ -68,3 +68,19 @@ func TestTaskHistoryListsEveryChangeAsRowsNewestFirst(t *testing.T) {
 		t.Fatalf("a missing task: %v", err)
 	}
 }
+
+func TestRequestedTaskHasOpeningHistory(t *testing.T) {
+	e := testEnv(t)
+	run(t, e, "INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES(1, 'requested', 'bob', 'p1', 1)")
+	run(t, e, `INSERT INTO events(ts, agent, kind, payload) VALUES(10, 'amy', 'task_request', '{"task_id":1,"owner":"bob"}')`)
+	got, err := e.taskHistory(nil, map[string]any{"task": json.Number("1")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rows := fmt.Sprint(got.(map[string]any)["rows"])
+	for _, want := range []string{"now:opened", "now:bob", "now:requested"} {
+		if !strings.Contains(rows, want) {
+			t.Fatalf("missing %s in %s", want, rows)
+		}
+	}
+}

@@ -76,6 +76,10 @@ export function hlWords(command: string | undefined): HlWords | null {
   }
   if (sub === 'task' && sub2) {
     if (sub2 === 'new') return counted(`Opened a task for ${after(c, '--assign') ?? 'someone'}`, 'new', 'opened');
+    if (sub2 === 'request') {
+      const owner = after(c, '--owner');
+      return counted(owner ? `Opened a task for ${owner}` : 'Opened a task from a message', 'new', 'opened');
+    }
     if (sub2 === 'comment' && n) return plain(`Commented on T${n}`);
     if (sub2 === 'show' && n) return plain(`Read T${n}`);
     if (sub2 === 'done' && n) return counted(`Finished T${n}`, 'done', 'finished');
@@ -113,7 +117,7 @@ export function stepLine(i: TranscriptItem): string {
     case 'Skill':
       return `Used the ${t} skill`;
     case 'Bash': {
-      const hl = hlWords(t);
+      const hl = i.failed ? null : hlWords(t);
       if (hl) return hl.line;
       const a = askedOf(i);
       return a ? `${a.ran ? 'Ran' : 'Not run'} ${t} · ${a.word}` : `Ran ${t}`;
@@ -154,7 +158,7 @@ export function stepsLine(items: TranscriptItem[]): string {
   const hl = new Map<string, { n: number; w: HlWords }>();
   for (const i of items) {
     if (i.kind !== 'tool' || askedOf(i)?.ran === false || quietSay(i)) continue;
-    const w = i.tool === 'Bash' ? hlWords(i.text) : null;
+    const w = i.tool === 'Bash' && !i.failed ? hlWords(i.text) : null;
     if (w) {
       const key = w.fold.noun ? w.fold.kind : w.line;
       hl.set(key, { n: (hl.get(key)?.n ?? 0) + 1, w });
