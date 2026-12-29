@@ -3,7 +3,7 @@
 // It serves the methods the UI's session screen needs; every other method is refused as `unsupported`.
 import { FakePeople } from '#src/people.ts';
 import { OWNER } from '#src/names.ts';
-import { METHODS, type Actor, type MethodName, type Notifications, type Role, type Timestamp, type Topic } from '@handline/contract';
+import { METHODS, type Actor, type MethodName, type Role, type Timestamp, type Topic } from '@handline/contract';
 import type { Transport } from '@handline/client';
 import { AGENTS, seedChat } from '#src/fixtures.ts';
 import { seedNotices } from '#src/notices.ts';
@@ -14,7 +14,7 @@ import { FakeInbox } from '#src/inbox.ts';
 import { FakeWork } from '#src/workroom.ts';
 import { FakeWorkspaces } from '#src/workspaces.ts';
 import { agentOf } from '#src/tempview.ts';
-import { detailCarried, publishEvent, deliverEvent, type EventFields } from '#src/carried.ts';
+import { detailCarried, publishEvent, replayEvents, type EventFields } from '#src/carried.ts';
 import { FakeRules } from '#src/workspacerules.ts';
 import { FakeAgentContext } from '#src/agentcontext.ts';
 import { FakeSchedules } from '#src/schedules.ts';
@@ -33,6 +33,7 @@ import { checkParams } from '#src/params.ts';
 import { Failure, badRequest, refused } from '#src/errors.ts';
 import { refuseMember, wireFor } from '#src/owners.ts';
 import { Knobs } from '#src/knobs.ts';
+import { OfflineDoor } from '#src/offline-door.ts';
 import { Later, UNKEPT, failBody, readCall, type AcceptOptions, type Body, type Conn, type FakeDaemonOptions } from '#src/conn.ts';
 
 export type { FakeDaemonOptions };
@@ -173,11 +174,15 @@ export class FakeDaemon {
 
   // ---- hosting ----
 
+  /** Test controls: `offlineDoor.mainAway()` and `offlineDoor.mainBack()`. */
+  readonly offlineDoor = new OfflineDoor({ chat: () => this.chat, now: () => this.now(), drop: () => this.dropConnections() });
+
   /** Serves one connection; `dropConnections` cuts them. */
   accept(
     transport: Transport,
     { role = 'owner', name = 'unknown', person = OWNER, network = false, door = '', approvalKey, registration }: AcceptOptions = {},
   ): void {
+    if (this.offlineDoor.accept(transport)) return;
     const kind = role === 'agent' ? 'agent' : role === 'member' ? 'device' : 'person';
     const conn: Conn = {
       transport,
@@ -217,6 +222,7 @@ export class FakeDaemon {
 
   dropConnections(): void {
     for (const c of [...this.conns]) c.transport.close();
+    this.offlineDoor.cut();
   }
 
   /** Runs the scripted sessions by themselves, one step per interval. */
@@ -334,7 +340,7 @@ export class FakeDaemon {
       body = failBody(e);
     }
     this.reply(c, id, body);
-    if (method === 'subscribe' && !body.error && params.resume !== 'latest') this.replay(c, params.since as number | undefined);
+    if (method === 'subscribe' && !body.error && params.resume !== 'latest') replayEvents(this, c, params.since as number | undefined);
   }
 
   /** A write's successful reply is kept by request_id; the same id with the same params returns it, repeating nothing. */
@@ -352,14 +358,6 @@ export class FakeDaemon {
     if (!c.helloed || !mayCall(c.role, spec.role)) return apply();
     const writer = JSON.stringify([c.caller.key, c.caller.kind === 'device' ? c.caller.device : null]);
     return this.replies.once(p, apply, { fresh, writer, method });
-  }
-
-  // Replayed events follow the subscribe reply, never precede it.
-  private replay(c: Conn, since: number | undefined) {
-    if (since === undefined) return;
-    const missed = this.log.after(since);
-    if (!missed) this.notify(c, 'gap', { reason: 'retention', cursor: this.log.head } satisfies Notifications['gap']);
-    else for (const e of missed) deliverEvent(this, c, e);
   }
 
   actor(c: Conn): Actor {

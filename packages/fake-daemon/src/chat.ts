@@ -132,7 +132,8 @@ export class FakeChat extends ChatStore {
   }
   private item(agent: string, item: Omit<TranscriptItem, 'id' | 'at'>) {
     const t = this.thread(agent);
-    const full: TranscriptItem = { id: this.nextItem++, at: this.now(), ...item };
+    const at = this.now();
+    const full: TranscriptItem = { id: this.newItemId(item.kind, at), at, ...item };
     t.items.push(full);
     this.tellItem(agent, full);
   }

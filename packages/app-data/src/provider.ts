@@ -9,6 +9,7 @@ import { DirectoryScope } from '#src/read.ts';
 import { port } from '#src/port.ts';
 import { retryDelay, retryRead } from '#src/errors.ts';
 import { drainAttachmentDiscards } from '#src/attachment-drafts/discard.ts';
+import { dropCopies } from '#src/offline/chat.ts';
 
 /** `networkMode: 'always'`: the connection is to a daemon, not the internet, and the client waits for `open` and sends a pending call again
  * after a reconnect itself. A write is never retried here; that would double the client's own resend. */
@@ -70,6 +71,9 @@ export function DataProvider(props: { daemonId: string; client?: QueryClient; ch
         bridge.flush();
         resume(queries, daemonId, { held: placesHeld(queries), replayed: r.replayed });
         retryMoment(queries);
+      }),
+      store.client.onState((s) => {
+        if (s === 'open') dropCopies(queries, daemonId);
       }),
       focusOnFront(),
       focusManager.subscribe((focused) => {

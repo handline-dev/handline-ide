@@ -102,6 +102,8 @@ export class Store {
         }),
       );
       this.offs.push(this.client.onEvent((e) => this.onEvent(e)));
+      // A failed try may have met the offline door (client.offline).
+      this.offs.push(this.client.onRetry(() => this.emit()));
       this.watchLost();
     }
     const hello = await this.client.start();

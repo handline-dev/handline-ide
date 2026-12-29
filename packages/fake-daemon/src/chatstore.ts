@@ -164,9 +164,15 @@ export class ChatStore {
   }
   seedItem(agent: string, item: Omit<TranscriptItem, 'id' | 'at'> & { at?: string }): number {
     const t = this.thread(agent);
-    const id = this.nextItem++;
-    t.items.push({ id, at: item.at ?? this.now(), ...item });
+    const at = item.at ?? this.now();
+    const id = this.newItemId(item.kind, at);
+    t.items.push({ id, ...item, at });
     return id;
+  }
+  /** An item's id as the daemon makes it (transcript.ItemID): its second, its source and its row's number, a reply's doubled. */
+  protected newItemId(kind: TranscriptItem['kind'], at: string): number {
+    const n = this.nextItem++;
+    return Math.floor(Date.parse(at) / 1000) * 1_000_000 + (kind === 'reply' ? n * 2 : 300_000 + n);
   }
   /** A transcript item the daemon writes now, told as a line. */
   addItem(agent: string, item: Omit<TranscriptItem, 'id' | 'at'>): void {

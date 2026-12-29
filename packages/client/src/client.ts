@@ -16,6 +16,7 @@ import { TextChannel } from '#src/text-channel.ts';
 import { Listeners, Served } from '#src/listeners.ts';
 import { emitKinded } from '#src/kinded.ts';
 import { belowFloor } from '#src/master.ts';
+import { OfflineDoor, type OfflineChat } from '#src/offline-door.ts';
 import { SessionControl } from '#src/session-control.ts';
 import { RECONNECT, Tries, tryMsOf, type Backoff } from '#src/tries.ts';
 import type { CallParams, ClientOptions, ConnectionState, DocNotice, Handler, HelloResult, Pending } from '#src/client-options.ts';
@@ -37,6 +38,7 @@ export class DaemonClient extends SessionControl {
   refusal: RpcError | null = null;
 
   private transport: Transport | null = null;
+  private door: OfflineDoor | null = null;
   private nextId = 1;
   private pending = new Map<number, Pending>();
   private waitingForOpen: { ok: () => void; fail: (e: Error) => void }[] = [];
@@ -112,6 +114,16 @@ export class DaemonClient extends SessionControl {
     this.failPending(new RpcError('transport', 'client closed'));
   }
 
+  /** Whether the newest tries reached this Mac's offline door instead of the daemon: only offlineChat is answered. */
+  get offline(): boolean {
+    return this.door !== null;
+  }
+
+  /** An agent's chat as this Mac's copy of the person's store holds it; refused `store offline` when this Mac may not answer. */
+  offlineChat(agent: string): Promise<OfflineChat> {
+    return this.door?.chat(agent) ?? Promise.reject(new RpcError('transport', 'not connected'));
+  }
+
   onState(fn: Handler<ConnectionState>): () => void {
     return this.stateHandlers.add(fn);
   }
@@ -130,6 +142,7 @@ export class DaemonClient extends SessionControl {
   private setState(s: ConnectionState): void {
     if (this.state === s) return;
     this.state = s;
+    if (s === 'closed') this.door?.close(); // a client stopped for good reads no copy
     this.stateHandlers.emit(s);
   }
 
@@ -157,9 +170,11 @@ export class DaemonClient extends SessionControl {
       await this.handshake(t);
       if (this.dropped >= n) throw new RpcError('transport', 'try given up');
     } catch (e) {
-      // Left open, it would stay connected to the daemon with no one reading it, one more for every retry.
-      t.onclose = null;
-      t.close();
+      // Left open, it would stay connected to the daemon with no one reading it, one more for every retry. The offline door is kept.
+      if (this.door?.transport !== t) {
+        t.onclose = null;
+        t.close();
+      }
       if (this.transport === t) this.transport = null;
       throw e;
     } finally {
@@ -167,6 +182,7 @@ export class DaemonClient extends SessionControl {
     }
     this.wasOpen = true;
     this.retryReason = null;
+    this.door?.close();
     this.setState('open');
     for (const w of this.waitingForOpen.splice(0)) w.ok();
     this.text.reattachAll();
@@ -192,6 +208,11 @@ export class DaemonClient extends SessionControl {
       token: typeof this.opts.token === 'function' ? this.opts.token() : this.opts.token,
       key: this.opts.key?.() ?? undefined,
     });
+    // Not a connection: nothing waiting is sent to it, so no write is refused and lost.
+    if ((hello as { offline?: boolean }).offline) {
+      this.door ??= new OfflineDoor(t, () => (this.door = null));
+      throw new RpcError('transport', 'main computer offline');
+    }
     if (hello.min_client > PROTOCOL || hello.protocol < PROTOCOL) {
       t.onclose = null;
       t.close();

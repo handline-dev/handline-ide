@@ -1,6 +1,6 @@
 // What the fake's events carry beside their own data, as the daemon's do: an agent's detail after its row changed (agent.detail), and
 // the Requests answers on a for_you event, every row carried, which a client takes as the change of all of them.
-import type { Actor, Event, Topic } from '@handline/contract';
+import type { Actor, Event, Notifications, Topic } from '@handline/contract';
 import { viewerOf, type Conn } from '#src/conn.ts';
 import type { FakeDaemon } from '#src/daemon.ts';
 import { loginNeedFor } from '#src/loginneeds.ts';
@@ -105,6 +105,14 @@ export function deliverEvent(d: FakeDaemon, conn: Conn, event: Event): void {
   if (event.topic === 'device_asks' && event.agent !== conn.caller.key) return;
   const visible = eventForViewer(event, conn);
   if (visible) d.notify(conn, 'event', visible);
+}
+
+/** Sends the events after `since` again; they follow the subscribe reply, never precede it. */
+export function replayEvents(d: FakeDaemon, c: Conn, since: number | undefined): void {
+  if (since === undefined) return;
+  const missed = d.log.after(since);
+  if (!missed) d.notify(c, 'gap', { reason: 'retention', cursor: d.log.head } satisfies Notifications['gap']);
+  else for (const e of missed) deliverEvent(d, c, e);
 }
 
 /** agent.detail's data: what agent.get adds to the agent's row, with its key; null for an agent the fake does not run. */
