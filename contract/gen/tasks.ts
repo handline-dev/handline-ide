@@ -636,7 +636,7 @@ export type PendingRequest = {
   /** When the row's newest item began to wait on the founder: the row's age and its place, newest first. */
   last_at: Timestamp;
   /** What the row was made from. A login row follows waiting agents. Other rows use ForYouItem.kind, which with id names the item for NavPrefs.later. A task row with several items takes the one kind says. Absent from a daemon that does not send it. */
-  source?: "task" | "comment" | "prompt" | "proposal" | "machine" | "macos" | "login";
+  source?: "task" | "comment" | "prompt" | "proposal" | "machine" | "macos" | "login" | "offline_device";
   /** ForYouItem.id of that item. Absent from a daemon that does not send it. */
   id?: string;
   /** Who asks; null for the daemon's own warnings. Absent from a daemon that does not send it. */
@@ -656,6 +656,17 @@ export type PendingRequest = {
   prompt?: Prompt;
   /** The login requested by a row whose source is login. */
   login_need?: LoginNeed;
+  /** The offline machine and tasks available to take over, for a row whose source is offline_device. Fetch task.places for each task; call task.move once per task so each result can be reported separately. */
+  offline_device?: {
+    /** The offline machine's node id. */
+    node: string;
+    /** When this offline spell began. */
+    since: Timestamp;
+    tasks: {
+      task: number;
+      from: string;
+    }[];
+  };
   /** Agents with work waiting for this login, for a row whose source is login. */
   agents?: AgentRef[];
   /** Source macos only: the windows the row is, as ForYouItem.macos. Such a row is its own, on its task or not: title the names asked for. */

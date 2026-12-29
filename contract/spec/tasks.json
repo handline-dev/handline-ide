@@ -2451,7 +2451,8 @@
        "proposal",
        "machine",
        "macos",
-       "login"
+       "login",
+       "offline_device"
       ],
       "description": "What the row was made from. A login row follows waiting agents. Other rows use ForYouItem.kind, which with id names the item for NavPrefs.later. A task row with several items takes the one kind says. Absent from a daemon that does not send it."
      },
@@ -2526,6 +2527,26 @@
      "login_need": {
       "$ref": "#/components/schemas/LoginNeed",
       "description": "The login requested by a row whose source is login."
+     },
+     "offline_device": {
+      "type": "object",
+      "description": "The offline machine and tasks available to take over, for a row whose source is offline_device. Fetch task.places for each task; call task.move once per task so each result can be reported separately.",
+      "properties": {
+       "node": {"type": "string", "description": "The offline machine's node id."},
+       "since": {"$ref": "#/components/schemas/Timestamp", "description": "When this offline spell began."},
+       "tasks": {
+        "type": "array",
+        "items": {
+         "type": "object",
+         "properties": {
+          "task": {"type": "integer"},
+          "from": {"type": "string"}
+         },
+         "required": ["task", "from"]
+        }
+       }
+      },
+      "required": ["node", "since", "tasks"]
      },
      "agents": {
       "type": "array",
