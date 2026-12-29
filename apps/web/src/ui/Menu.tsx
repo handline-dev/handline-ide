@@ -10,6 +10,7 @@ export function Menu({
   side = 'bottom',
   align = 'start',
   anchor,
+  onOpen,
   children,
 }: {
   trigger: ReactElement;
@@ -17,10 +18,12 @@ export function Menu({
   align?: 'start' | 'center' | 'end';
   /** What the menu lines up with, when not its trigger: a split button's whole width. */
   anchor?: RefObject<Element | null>;
+  /** Called each time it opens, for a list that must be read fresh. */
+  onOpen?: () => void;
   children: ReactNode;
 }) {
   return (
-    <M.Root>
+    <M.Root onOpenChange={(open) => open && onOpen?.()}>
       <M.Trigger render={trigger} />
       <M.Portal>
         <M.Positioner side={side} align={align} anchor={anchor} sideOffset={4} collisionPadding={8} className="z-60">
@@ -77,6 +80,7 @@ export function MenuItem({
   disabled,
   checked,
   end,
+  note,
   children,
 }: {
   onClick?: (e: MouseEvent) => void;
@@ -87,18 +91,23 @@ export function MenuItem({
   checked?: boolean;
   /** In gray at its right end: what the choice means, or its shortcut. */
   end?: string;
+  /** A small gray line under the choice. */
+  note?: string | null;
   children: ReactNode;
 }) {
   return (
     <M.Item
       onClick={onClick}
       disabled={disabled}
-      className={`flex h-7 cursor-default items-center gap-2 rounded-sm px-2 text-sm outline-none select-none data-[disabled]:opacity-40 data-[highlighted]:bg-hover ${
+      className={`flex ${note ? 'min-h-7 py-1' : 'h-7'} cursor-default items-center gap-2 rounded-sm px-2 text-sm outline-none select-none data-[disabled]:opacity-40 data-[highlighted]:bg-hover ${
         danger ? 'text-danger' : 'text-fg'
       }`}
     >
       {icon && <span className="grid size-4 place-items-center text-muted">{icon}</span>}
-      <span className="flex-1">{children}</span>
+      <span className="flex-1">
+        {children}
+        {note && <span className="block text-xs text-muted">{note}</span>}
+      </span>
       {end && <span className="pl-6 text-xs text-muted tabular-nums">{end}</span>}
       {checked && <Check size={14} className="text-muted" />}
     </M.Item>

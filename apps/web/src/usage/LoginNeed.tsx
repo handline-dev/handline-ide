@@ -66,7 +66,22 @@ export function CancelLogin({ account }: { account: Account }) {
 }
 
 /** `spread`: the button stands at the far end of the line; `connect`: it reads Connect and opens the window that picks the tool and logs in, `agent` the one waiting. */
-export function LoginActions({ need, spread, connect, agent }: { need: LoginNeed; spread?: boolean; connect?: boolean; agent?: string }) {
+export function LoginActions({
+  need,
+  spread,
+  connect,
+  agent,
+  bare,
+  size,
+}: {
+  need: LoginNeed;
+  spread?: boolean;
+  connect?: boolean;
+  agent?: string;
+  /** Only the button: the first account is logged in, no pick of another. */
+  bare?: boolean;
+  size?: 'sm' | 'md';
+}) {
   const { accounts, running, offline } = useLoginNeed(need);
   const [chosen, setChosen] = useState<string>();
   const login = useLoginWindow();
@@ -79,9 +94,10 @@ export function LoginActions({ need, spread, connect, agent }: { need: LoginNeed
   const press = () => (connect ? void openConnectTool(need, agent) : void login.open({ account: picked?.name, vendor, machine }));
   return (
     <div className="flex min-w-0 items-center gap-2" title={offline}>
-      {picked && !connect && <AccountPick accounts={accounts} picked={picked} onPick={setChosen} disabled={login.busy} />}
+      {picked && !connect && !bare && <AccountPick accounts={accounts} picked={picked} onPick={setChosen} disabled={login.busy} />}
       <Button
         variant="primary"
+        size={size}
         icon={connect || need.accounts.length ? <KeyRound /> : <Plus />}
         disabled={lost || unread || !!offline}
         busy={login.busy}

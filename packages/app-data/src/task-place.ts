@@ -11,6 +11,8 @@ export type RunOn = TaskPlace['choices'] & {
   move: (to: string) => void;
   /** A move is on its way or runs. */
   moving: boolean;
+  /** Reads the choices again: sharing, node state and logins change without the tasks feed saying so. */
+  refresh: () => void;
 };
 
 /** Whether where work runs says anything: a second machine or a second person is in the team. */
@@ -37,7 +39,8 @@ export function useTaskPlace(task: TaskDetail | undefined): { place: TaskPlace; 
   const agent = useAgents().data?.agents.find((a) => a.key === holder);
   const on = many && !!task?.device && !ENDED.has(task.state);
   // Which machine is the least busy, what each shares and who is logged in there move with no event of the task's.
-  const places = useRead('task.places', { task: task?.id ?? 0 }, { enabled: on, refetchMs: 10_000 }).data;
+  const placesRead = useRead('task.places', { task: task?.id ?? 0 }, { enabled: on, refetchMs: 10_000 });
+  const places = placesRead.data;
   const write = useWrite('task.move', String(task?.id ?? 0));
   if (!on || !task || !nodes) return null;
   const place = taskPlaceOf({ task, nodes, places, need: agent?.needs_login, me, tool: toolName(vendorOf(agent)) });
@@ -47,7 +50,7 @@ export function useTaskPlace(task: TaskDetail | undefined): { place: TaskPlace; 
     const target = to === 'shared' ? places?.shared : to;
     if (!moving && target && target !== place.node) write.mutate({ task: task.id, from: place.node, to });
   };
-  return { place, runOn: { ...place.choices, move, moving } };
+  return { place, runOn: { ...place.choices, move, moving, refresh: () => void placesRead.refetch() } };
 }
 
 /** The same for the task `agent` works on now, and the machine its login is missing on with how many other agents wait for that login. */

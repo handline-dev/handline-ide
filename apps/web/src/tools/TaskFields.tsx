@@ -16,6 +16,7 @@ import { TaskSpend } from '#src/tools/TaskSpend.tsx';
 import { NamePicker } from '#src/ui/NamePicker.tsx';
 import { Popover } from '#src/ui/Popover.tsx';
 import { Who } from '#src/ui/Who.tsx';
+import { RunsOn } from '#src/tools/RunsOn.tsx';
 import { PaneAgent } from '#src/layout/openTab.tsx';
 
 const PRIORITIES = [1, 2, 3] as const;
@@ -27,6 +28,7 @@ export function Fields({ t, open, seat, waits }: { t: TaskDetail; open: boolean;
   return (
     <FieldList>
       <Assignee t={t} open={open} seat={seat} />
+      <RunsOn t={t} open={open} />
       <Field label="Priority" icon={<Flag size={14} />} value={t.priority ? `P${t.priority}` : 'None'} open={open}>
         {PRIORITIES.map((p) => (
           <MenuItem key={p} checked={t.priority === p} onClick={() => edit.mutate({ task: t.id, priority: p })}>
@@ -198,17 +200,17 @@ function TimeBox({ t, open }: { t: TaskDetail; open: boolean }) {
 }
 
 /** A field's value as a button: a faint fill and a chevron on hover say it can be changed. */
-function ValueButton(props: ComponentProps<'button'>) {
+export function ValueButton({ shown, ...props }: ComponentProps<'button'> & { shown?: boolean }) {
   return (
     <button type="button" {...props} className="group -ml-2 flex h-7 items-center gap-1 rounded-md px-2 text-fg hover:bg-hover/30">
       {props.children}
-      <ChevronDown size={12} className="text-muted opacity-0 transition-opacity group-hover:opacity-100" />
+      <ChevronDown size={12} className={`text-muted transition-opacity ${shown ? '' : 'opacity-0 group-hover:opacity-100'}`} />
     </button>
   );
 }
 
 /** A field's name, its icon before it. */
-function Label({ icon, children }: { icon: ReactNode; children: ReactNode }) {
+export function Label({ icon, children }: { icon: ReactNode; children: ReactNode }) {
   return (
     <dt className="flex h-7 items-center gap-2 text-muted">
       {icon}
