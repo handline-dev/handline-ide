@@ -159,7 +159,7 @@ export class FakeDaemon {
     this.chat = new FakeChat(
       (type, agent, data) => this.emit('chat', type, { agent, data: data as unknown as Record<string, unknown> }),
       () => this.iso(),
-      this.sessions,
+      { sessions: this.sessions, uploads: this.uploads },
     );
     for (const fx of AGENTS) this.sessions.set(fx.name, newSession(fx, this.iso()));
     this.structure('handline.auditor'); // one agent played as a structured session, for the views and tests of one

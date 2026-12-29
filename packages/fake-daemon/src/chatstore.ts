@@ -1,5 +1,15 @@
 // The fake daemon's chat messages and transcripts: what chat.page, chat.transcript and the finders answer, and the one place a message changes.
-import type { ChatLine, ChatLineRemoved, ChatMessage, ImagePart, Task, TextPart, TranscriptItem, Working } from '@handline/contract';
+import type {
+  Attachment,
+  ChatLine,
+  ChatLineRemoved,
+  ChatMessage,
+  ImagePart,
+  Task,
+  TextPart,
+  TranscriptItem,
+  Working,
+} from '@handline/contract';
 import { refs } from '#src/attachments.ts';
 import { aroundOf, pageOf, partsOf, tasksNamed } from '#src/chat-page.ts';
 import { searchHits } from '#src/chat-search.ts';
@@ -46,6 +56,11 @@ export interface Thread {
 }
 export const IDLE: Working = { turn_running: false, line: null, since: null };
 
+interface ChatHost {
+  sessions: Map<string, { structured?: boolean; state: string; unprompted?: boolean }>;
+  uploads: { info(id: string): Attachment | null };
+}
+
 export class ChatStore {
   protected messages: (ChatMessage & { agent: string })[] = [];
   protected threads = new Map<string, Thread>();
@@ -57,11 +72,13 @@ export class ChatStore {
   protected emit: Emit;
   protected now: () => string;
   protected sessions: Map<string, { structured?: boolean; state: string; unprompted?: boolean }>;
+  private uploads: { info(id: string): Attachment | null };
 
-  constructor(emit: Emit, now: () => string, sessions: Map<string, { structured?: boolean; state: string; unprompted?: boolean }>) {
+  constructor(emit: Emit, now: () => string, { sessions, uploads }: Pick<ChatHost, 'sessions' | 'uploads'>) {
     this.emit = emit;
     this.now = now;
     this.sessions = sessions;
+    this.uploads = uploads;
   }
 
   protected thread(agent: string): Thread {
@@ -207,7 +224,7 @@ export class ChatStore {
   /** The newest `limit` of the seat's items, whichever task they were for: the fake keeps no hires. */
   transcriptOf(p: Record<string, unknown>) {
     const t = this.thread(String(p.agent));
-    return { items: t.items.slice(-((p.limit as number | undefined) ?? 50)).map(lean), working: t.working };
+    return { items: t.items.slice(-((p.limit as number | undefined) ?? 50)).map((i) => this.shown(i)), working: t.working };
   }
 
   /** One tool or thinking item of the agent whole. */
@@ -231,7 +248,7 @@ export class ChatStore {
   private parts(agent: string) {
     const sent = this.messages.filter((m) => m.agent === agent);
     const listed = sent.filter((m) => this.listed(m)).map((m) => this.view(m));
-    return partsOf({ agent, sent, listed, items: this.thread(agent).items.map(lean), isPerson });
+    return partsOf({ agent, sent, listed, items: this.thread(agent).items.map((i) => this.shown(i)), isPerson });
   }
   /** The newest whole parts of the chat, or those before a page's `before`, with every line they hold and the rows of the tasks they name. */
   page(p: Record<string, unknown>, person: string, tasks: TaskRows) {
@@ -290,6 +307,12 @@ export class ChatStore {
     if (this.listed(m)) this.emit('chat.line', m.agent, { message: this.view(m) });
   }
   protected tellItem(agent: string, item: TranscriptItem): void {
-    this.emit('chat.line', agent, { item: lean(item) });
+    this.emit('chat.line', agent, { item: this.shown(item) });
+  }
+  /** An item as reads and events carry it: a reply with the images its text names that are still kept, in order, each once. */
+  private shown(item: TranscriptItem): TranscriptItem {
+    if (item.kind !== 'reply') return lean(item);
+    const attachments = [...new Set(refs(item.text ?? ''))].flatMap((id) => this.uploads.info(id) ?? []);
+    return attachments.length ? { ...item, attachments } : item;
   }
 }

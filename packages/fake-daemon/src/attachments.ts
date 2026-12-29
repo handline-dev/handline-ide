@@ -5,6 +5,8 @@ import type { Attachment, ImagePart, CommentFile, TextPart } from '@handline/con
 import { Failure, invalidParams, refused } from '#src/errors.ts';
 import { filePaths, pathRefs, validRel, type LocalFiles } from '#src/localfiles.ts';
 import { DiscardedDrafts, draftOf } from '#src/attachment-drafts.ts';
+import { imageSize } from '#src/image-size.ts';
+import { commentFileOf, kindOf } from '#src/comment-file.ts';
 
 // These mirror the contract's x-attachments limits (kept in prose there; app-data holds the client's copy).
 export const CHUNK = 512 * 1024;
@@ -146,13 +148,16 @@ export class FakeAttachments {
   marked<T extends ImagePart | CommentFile | TextPart>(x: T): T {
     const id = 'image' in x ? x.image.id : 'id' in x ? x.id : undefined;
     if (id === undefined || !this.removed.has(id)) return x;
-    return 'image' in x ? ({ image: { id }, caption: x.caption, gone: true, removed: true } as T) : { ...x, gone: true, removed: true };
+    if ('image' in x) return { image: { id }, caption: x.caption, gone: true, removed: true } as T;
+    const { width: _w, height: _h, ...rest } = x as CommentFile;
+    return { ...rest, gone: true, removed: true } as T;
   }
 
   /** A file a comment carries (an image or Markdown), kept as the daemon keeps one, for TaskComments.commentWithFiles. */
   addCommentFile(name: string, mime: CommentFile['mime'], data: Buffer): CommentFile {
-    const file: CommentFile = { id: newId(), kind: kindOf(mime), name, mime, bytes: data.length };
-    this.files.set(file.id, { ...file, mime: mime, data, sent: true });
+    const file: CommentFile = { id: newId(), kind: kindOf(mime), name, mime, bytes: data.length, ...imageSize(mime, data) };
+    const { kind: _kind, ...kept } = file; // an Attachment has no kind
+    this.files.set(file.id, { ...kept, data, sent: true });
     return file;
   }
 
@@ -173,7 +178,8 @@ export class FakeAttachments {
       if (!COMMENT_MIME.test(local.mime)) throw invalidParams(`${path} is not a type a comment carries`, 'files');
       const max = /^(?:video|audio)\//.test(local.mime) ? MAX_MEDIA : MAX_IMAGE;
       if (local.data.length > max) throw invalidParams(`${path} is over ${max / 1024 / 1024} MiB`, 'files');
-      return { id: newId(), name: fileName(path), mime: local.mime, bytes: local.data.length, data: local.data, sent: true };
+      const { mime, data } = local;
+      return { id: newId(), name: fileName(path), mime, bytes: data.length, ...imageSize(mime, data), data, sent: true };
     });
     const stem = (name: string) => name.replace(/\.[^.]*$/, '');
     return {
@@ -241,7 +247,7 @@ export class FakeAttachments {
     if (up.into && all.length === up.bytes) return { upload: id, received: up.received, attachment: this.finishInto(up, up.into, all) };
     if (all.length !== up.bytes || (MAGIC.some(([m]) => m === up.mime) && typeOf(all) !== up.mime))
       throw invalidParams('The file is not the type it says.', 'data');
-    const attachment: Attachment = { id: newId(), name: up.name, mime: up.mime, bytes: up.bytes };
+    const attachment: Attachment = { id: newId(), name: up.name, mime: up.mime, bytes: up.bytes, ...imageSize(up.mime, all) };
     this.files.set(attachment.id, { ...attachment, data: all, sent: false, draft: up.draft });
     return { upload: id, received: up.received, attachment };
   }
@@ -295,7 +301,7 @@ export class FakeAttachments {
   /** An image (or, mime given, another file) the daemon already holds, as a seed needs one without an upload. */
   add(name: string, data: Buffer, mime = typeOf(data)): Attachment {
     if (!mime) throw new Error(`${name} is not an image`);
-    const attachment: Attachment = { id: newId(), name, mime, bytes: data.length };
+    const attachment: Attachment = { id: newId(), name, mime, bytes: data.length, ...imageSize(mime, data) };
     this.files.set(attachment.id, { ...attachment, data, sent: false });
     return attachment;
   }
@@ -305,7 +311,8 @@ export class FakeAttachments {
     const file = this.localFiles.get(path);
     if (!file) throw new Failure('not_found', `no local file ${path}`, { what: 'file' });
     if (picture && !file.mime.startsWith('image/')) throw invalidParams('a picture needs an image file', 'ops');
-    const attachment = { id: newId(), name: path.split('/').pop()!, mime: file.mime, bytes: file.data.length };
+    const size = imageSize(file.mime, file.data);
+    const attachment = { id: newId(), name: path.split('/').pop()!, mime: file.mime, bytes: file.data.length, ...size };
     return {
       attachment,
       keep: () => this.files.set(attachment.id, { ...attachment, data: file.data, sent: true }),
@@ -469,15 +476,6 @@ function intoOf(p: Record<string, unknown>): { folder: string; rel: string } | u
   if (p.rel_path && !p.folder) throw invalidParams('folder is an id from attachment.folder', 'folder');
   return p.folder ? { folder: p.folder as string, rel: (p.rel_path as string | undefined) ?? '' } : undefined;
 }
-
-function commentFileOf({ id, name, bytes, mime: type }: Attachment): CommentFile {
-  const mime = type as CommentFile['mime'];
-  if (mime.startsWith('video/')) return { id, kind: 'video', name, mime, bytes, poster: null };
-  return { id, kind: kindOf(mime), name, mime, bytes };
-}
-
-const kindOf = (mime: CommentFile['mime']): Exclude<CommentFile['kind'], 'video'> =>
-  mime === 'text/markdown' ? 'markdown' : mime.startsWith('audio/') ? 'audio' : 'image';
 
 /** A write's params with image data swapped for its digest: what the replay store keeps to tell a retry from a different call. */
 export const keptParams = (p: Record<string, unknown>): Record<string, unknown> =>

@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { second, setup } from '#src/helpers.ts';
+import type { TranscriptItem } from '@handline/contract';
+import { second, setup, until } from '#src/helpers.ts';
 
 const AUD = 'handline.auditor';
 // A 1x1 PNG (70 bytes), a PNG header padded out to a chosen size, and bytes that are not an image.
@@ -133,7 +134,7 @@ test("a task's text names only finished, kept images; an agent only one a task a
   assert.equal((await fail(agent.call('task.comment.add', { task, text: ref(img), request_id: 'm3' })))?.gate, 'role');
   await s.client.call('task.edit', { task, body: `cut off ${ref(img)}`, request_id: 'e1' });
   await agent.call('task.comment.add', { task, text: `from the brief ${ref(img)}`, request_id: 'm4' });
-  const image = { id: img, name: 'a.png', mime: 'image/png', bytes: PNG.length };
+  const image = { id: img, name: 'a.png', mime: 'image/png', bytes: PNG.length, width: 1, height: 1 };
   const mine = await s.client.call('task.get', { task });
   assert.deepEqual(mine.body_parts, [{ text: 'cut off ' }, { image, caption: 'the button' }]);
   assert.deepEqual(mine.comments[0].parts, [{ text: 'from the brief ' }, { image, caption: 'the button' }]);
@@ -154,4 +155,54 @@ test('a comment file of a sound type comes back as kind audio, as the live daemo
   const m4a = daemon.uploads.addCommentFile('memo.m4a', 'audio/mp4', Buffer.from('xxxxftypM4A '));
   assert.equal(daemon.uploads.commentFile(m4a.id).kind, 'audio');
   assert.equal(daemon.uploads.addCommentFile('a.png', 'image/png', PNG).kind, 'image');
+});
+
+test("a reply's pictures and a comment's come with their sizes, until removed", async () => {
+  const { daemon, client } = setup();
+  await client.start();
+  const lines: unknown[] = [];
+  client.onEvent((e) => {
+    const item = e.type === 'chat.line' ? (e.data as { item?: TranscriptItem }).item : undefined;
+    if (item?.kind === 'reply') lines.push(item.attachments);
+  });
+  await client.subscribe(['chat']);
+  const picture = (await put(client, PNG)).attachment!;
+  assert.deepEqual([picture.width, picture.height], [1, 1]);
+  const text = `![a](attachment:${picture.id}) ![again](attachment:${picture.id})`;
+  daemon.chat.addItem(AUD, { kind: 'reply', text });
+  await until(() => lines.length === 1);
+  assert.deepEqual(lines, [[picture]]);
+  const reads = async () => {
+    const items = [
+      (await client.call('chat.transcript', { agent: AUD, task: 1 })).items,
+      (await client.call('chat.page', { agent: AUD })).items,
+    ];
+    return items.map((list) => list.find((i) => i.text === text)!.attachments);
+  };
+  assert.deepEqual(await reads(), [[picture], [picture]]);
+
+  const file = daemon.uploads.addCommentFile('shot.png', 'image/png', PNG);
+  assert.deepEqual([file.width, file.height], [1, 1]);
+  const named = { kind: 'reply' as const, text: `![f](attachment:${file.id})` };
+  daemon.chat.addItem(AUD, named);
+  await until(() => lines.length === 2);
+  const { kind: _kind, ...attachment } = file;
+  assert.deepEqual(lines[1], [attachment]);
+  daemon.uploads.localFiles.set('/tmp/local.png', { mime: 'image/png', data: PNG });
+  const [staged] = daemon.uploads.stageCommentFiles(['/tmp/local.png']).files;
+  assert.deepEqual([staged.width, staged.height], [1, 1]);
+
+  await client.call('attachment.remove', { id: picture.id, request_id: 'op-r' });
+  assert.deepEqual(await reads(), [undefined, undefined]);
+  await client.call('attachment.remove', { id: file.id, request_id: 'op-f' });
+  assert.deepEqual(daemon.uploads.marked(file), {
+    id: file.id,
+    kind: 'image',
+    name: 'shot.png',
+    mime: 'image/png',
+    bytes: PNG.length,
+    gone: true,
+    removed: true,
+  });
+  client.close();
 });
