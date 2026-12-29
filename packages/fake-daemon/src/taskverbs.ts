@@ -261,8 +261,58 @@ export class TaskVerbs extends TaskComments {
   discard(p: Record<string, unknown>): void {
     const t = this.find(p.task);
     if (t.state === 'done' || t.state === 'discarded') throw new TaskFailure('refused', `task ${t.id} is ${t.state}`);
-    this.change(t, { state: 'discarded', done: this.now(), hold_reason: String(p.reason ?? '').trim() || 'Discarded' });
-    this.host.inbox.closeAsks(t.id);
+    this.discardMany([{ task: t.id, reason: p.reason }]);
+  }
+  discardMany(items: { task: unknown; reason: unknown }[]): void {
+    const dropped = items.map(({ task, reason }) => ({ row: this.find(task), reason: String(reason ?? '').trim() || 'Discarded' }));
+    for (const { row, reason } of dropped) {
+      this.change(row, { state: 'discarded', done: this.now(), hold_reason: reason });
+      this.host.inbox.closeAsks(row.id);
+    }
+    for (const task of this.all()) {
+      if (task.state === 'done' || task.state === 'discarded') continue;
+      const blockers = dropped.filter(({ row }) => task.blockers.some((block) => block.task === row.id));
+      if (!blockers.length) continue;
+      if (task.state === 'draft') {
+        this.emit(this.view(task));
+        continue;
+      }
+      const reporter = task.reporter ?? task.from;
+      const actor = reporter === 'human' ? FOUNDER : reporter;
+      const text = `T${task.id} waits on ${blockers.map(({ row, reason }) => `T${row.id} (${reason})`).join(', ')}, which ${this.by} discarded. Decide whether to unblock it or discard the task.`;
+      const turns = [...(task.turns ?? [])];
+      const existing = turns.findIndex((turn) => turn.agent === actor);
+      const liftDeferred = existing >= 0 && existing === turns.length - 1 && !this.isAgent(actor) && !!task.turnFrom;
+      if (existing >= 0 && !this.isAgent(actor)) {
+        let since = turns[existing].since;
+        if (liftDeferred) since = task.turnFrom! < this.now() ? task.turnFrom! : this.now();
+        turns[existing] = { ...turns[existing], ask: `${turns[existing].ask}\n${text}`, since };
+      }
+      const acting = task.acting ?? (task.to === 'human' ? FOUNDER : task.to);
+      const base = task.to === 'human' ? FOUNDER : task.to;
+      const alreadyOnTask = existing >= 0 || base === actor || acting === actor;
+      const canHold = !turns.some((turn) => turn.on_pass === 'held') && turns.length < MAX_TURNS;
+      if (!alreadyOnTask && canHold) {
+        turns.push({
+          agent: actor,
+          ask: text,
+          by: this.by,
+          since: this.now(),
+          on_pass: 'held',
+          evidence: null,
+          edited: null,
+          earlier: [],
+          comment: null,
+        });
+      }
+      if (this.isAgent(actor) && actor !== this.by) this.host.script.boardSay(actor, text);
+      this.change(task, {
+        turns,
+        ...(liftDeferred && { turnFrom: undefined }),
+        acting: turns.at(-1)?.agent ?? task.acting ?? task.to,
+        ...(task.state === 'doing' && { state: 'queued' }),
+      });
+    }
   }
   /** Take a doing task back to queued; the daemon takes no target and no reason. */
   release(p: Record<string, unknown>): void {
@@ -275,6 +325,15 @@ export class TaskVerbs extends TaskComments {
     const into = this.find(p.into);
     const rows = ((p.tasks as number[]) ?? []).map((id) => this.find(id));
     if (rows.some((t) => t.id === into.id)) throw new TaskFailure('refused', 'a task cannot be folded into itself');
-    for (const t of rows) this.change(t, { state: 'discarded', done: this.now(), hold_reason: `folded into ${into.id}` });
+    for (const t of rows) {
+      this.change(t, { state: 'discarded', done: this.now(), hold_reason: `folded into ${into.id}` });
+      for (const dependent of this.all()) {
+        if (!dependent.blockers.some((block) => block.task === t.id)) continue;
+        const blockers = dependent.blockers.filter((block) => block.task !== t.id);
+        if (dependent.id !== into.id && !blockers.some((block) => block.task === into.id))
+          blockers.push({ task: into.id, reason: '', at: this.now() });
+        this.change(dependent, { blockers });
+      }
+    }
   }
 }

@@ -184,6 +184,7 @@ type editRun struct {
 	moved    *Handover
 	movedA   *Asked
 	reparent reparented
+	returned *Popped
 }
 
 // write is every part of the edit in one transaction, so a later refusal undoes the earlier parts.
@@ -339,32 +340,6 @@ func (e *editRun) addBlockers(tx *sql.Tx) error {
 	return nil
 }
 
-func (e *editRun) removeBlocker(tx *sql.Tx) error {
-	if !e.hasUnblock {
-		return nil
-	}
-	why, err := unblock(tx, e.tid, e.unblockOn, e.me)
-	if err != nil {
-		return err
-	}
-	if why != "" {
-		return refusal(why)
-	}
-	if err := e.waitNote(tx, fmt.Sprintf("task T%d no longer waits on T%d", e.tid, e.unblockOn), e.unblockOn); err != nil {
-		return err
-	}
-	left, err := taskBlockers(tx, e.tid)
-	if err != nil || len(left) > 0 {
-		return err
-	}
-	t, err := getTask(tx, e.tid)
-	if err != nil {
-		return err
-	}
-	e.done.Freed = append(e.done.Freed, t.Acting)
-	return nil
-}
-
 // waitNote puts a change of what the task waits on in the reply, and tells it unless it is the team's own bookkeeping.
 func (e *editRun) waitNote(tx *sql.Tx, msg string, other int64) error {
 	e.msgs = append(e.msgs, msg)
@@ -436,6 +411,9 @@ func (e *editRun) after(err error) {
 	if e.moved != nil {
 		e.moved.After = e.movedA.After
 		e.tell.HandedOver(*e.moved)
+	}
+	if e.returned != nil {
+		e.returned.tell(e.tell)
 	}
 	e.tell.Edited(e.done)
 	e.tell.Notified(e.notes)

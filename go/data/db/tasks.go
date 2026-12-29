@@ -132,10 +132,14 @@ func LiveDelivery(q Q, tid int64, owner string) (*Request, error) {
 	return last, nil
 }
 
-// TaskBlockers is the open tasks still blocking tid.
+// BlockingSQL includes discarded blockers until the dependent removes them.
+func BlockingSQL(alias sqltext.SQL) sqltext.SQL {
+	return "(" + alias + ".done_evidence IS NULL OR " + alias + ".discarded_by IS NOT NULL)"
+}
+
+// TaskBlockers is the unfinished or discarded tasks still blocking tid.
 func TaskBlockers(q Q, tid int64) ([]*Task, error) {
-	return taskRows(q, "SELECT "+taskCols+" FROM tasks WHERE id IN (SELECT blocks_on FROM task_blocks WHERE task_id = ?) "+
-		"AND discarded_by IS NULL AND done_evidence IS NULL ORDER BY id", tid)
+	return taskRows(q, "SELECT "+taskCols+" FROM tasks WHERE id IN (SELECT blocks_on FROM task_blocks WHERE task_id = ?) AND "+BlockingSQL("tasks")+" ORDER BY id", tid)
 }
 
 // NewTask opens a task and records the request it serves (SetTaskRequest). The clock of timeoutS starts when the task is doing, so timeout_at stays NULL. A reporter of "" is the opener.

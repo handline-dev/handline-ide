@@ -376,9 +376,9 @@
    ]
   },
   {
-   "name": "tasks.list.waits_drops_a_discarded_blocker",
+   "name": "tasks.list.waits_keeps_a_discarded_blocker",
    "spec": "tasks.list",
-   "about": "A discarded blocker leaves waits and blocked_by; a done one stays in waits with open false.",
+   "about": "A discarded blocker stays in waits and blocked_by until removed by hand.",
    "as": "founder",
    "steps": [
     {
@@ -477,8 +477,15 @@
       "items": [
        {
         "id": "{{w}}",
-        "blocked_by": [],
-        "waits": []
+        "blocked_by": [
+         "{{a}}"
+        ],
+        "waits": [
+         {
+          "task": "{{a}}",
+          "open": true
+         }
+        ]
        }
       ],
       "more": false

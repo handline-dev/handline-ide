@@ -106,7 +106,7 @@ func TestADoneTellsAFounderHoldingTheNextTaskNothing(t *testing.T) {
 	}
 }
 
-// Whatever the board writes for a holder, a founder holding the task gets none of it, and the task still comes free.
+// The founder gets no say when the task's blockers are discarded; the blockers stay until a decision.
 func TestTheBoardWritesNothingToTheFounder(t *testing.T) {
 	r := newRig(t)
 	if rid, err := r.Notice(r.DB, actor.OwnerKey, "a notice", "test"); err != nil || rid != 0 {
@@ -132,7 +132,7 @@ func TestTheBoardWritesNothingToTheFounder(t *testing.T) {
 	if n := r.toFounder(); n != 0 {
 		t.Fatalf("%d lines to the founder", n)
 	}
-	if left, _ := db.TaskBlockers(r.DB, waiting); len(left) != 0 {
-		t.Fatalf("still blocked: %v", left)
+	if left, _ := db.TaskBlockers(r.DB, waiting); len(left) != 2 {
+		t.Fatalf("blockers: %v", left)
 	}
 }

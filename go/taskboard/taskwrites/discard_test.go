@@ -15,7 +15,7 @@ import (
 	"github.com/handline/handline/go/protocol/rpc"
 )
 
-func TestDiscardIsTheAskersAndTellsTheOwnerAndFreesWhatWaitedOnIt(t *testing.T) {
+func TestDiscardIsTheAskersAndKeepsWhatWaitedOnItBlocked(t *testing.T) {
 	t.Parallel()
 	db, err := storetest.OpenAt(t, filepath.Join(t.TempDir(), "db.sqlite"))
 	if err != nil {
@@ -61,16 +61,15 @@ func TestDiscardIsTheAskersAndTellsTheOwnerAndFreesWhatWaitedOnIt(t *testing.T) 
 	if named(db, body) != "T1 discarded by manager: not needed" || named(db, target) != "worker" || notice != 1 {
 		t.Fatalf("the owner is told: %q %q %d", body, target, notice)
 	}
-	_ = qrow(db, "SELECT COUNT(*) FROM requests WHERE requester = 'sys' AND target = 'other' AND body LIKE 'task T2 is unblocked - T1%'").Scan(&n)
+	_ = qrow(db, "SELECT COUNT(*) FROM requests WHERE requester = 'sys' AND target = 'other' AND body LIKE 'T2 waits on T1%'").Scan(&n)
 	var blocks int
 	_ = qrow(db, "SELECT COUNT(*) FROM task_blocks").Scan(&blocks)
-	if n != 1 || blocks != 0 {
-		t.Fatalf("T2 is told it is unblocked once and the block is gone: %d %d", n, blocks)
+	if n != 1 || blocks != 1 {
+		t.Fatalf("T2 is told once and remains blocked: %d %d", n, blocks)
 	}
-	// The chat draws this event as T2's card: the closer is its agent and closed_task the blocker.
-	_ = qrow(db, "SELECT COUNT(*) FROM events WHERE kind = 'task_unblocked' AND agent = 'manager' AND json_extract(payload, '$.task_id') = 2 AND json_extract(payload, '$.closed_task') = 1").Scan(&n)
+	_ = qrow(db, "SELECT COUNT(*) FROM events WHERE kind = 'held_at_discard' AND agent = 'manager' AND json_extract(payload, '$.task_id') = 2 AND json_extract(payload, '$.blocks_on') = 1").Scan(&n)
 	if n != 1 {
-		t.Fatalf("task_unblocked event: %d", n)
+		t.Fatalf("held_at_discard event: %d", n)
 	}
 }
 
@@ -165,7 +164,7 @@ func TestTheFoundersDiscardMovesChildrenUpAndDropsItsOwnWaits(t *testing.T) {
 	}
 }
 
-func TestADiscardedChildUnblocksItsParentsOwnerWithoutAResultNotice(t *testing.T) {
+func TestADiscardedChildKeepsItsParentBlocked(t *testing.T) {
 	t.Parallel()
 	db, mk := discardEnv(t)
 	exec(t, db,
@@ -176,10 +175,9 @@ func TestADiscardedChildUnblocksItsParentsOwnerWithoutAResultNotice(t *testing.T
 	if r := call(t, mk("other"), discardLine(2, 21, "not needed", "o1")); r[0]["result"] == nil {
 		t.Fatalf("%v", r[0])
 	}
-	if count(t, db, "SELECT COUNT(*) FROM requests WHERE target = 'worker' AND body = 'T21 discarded by other: not needed'") != 0 || // local-ref-ok
-		count(t, db, "SELECT COUNT(*) FROM requests WHERE target = 'worker' AND body LIKE 'task T20 is unblocked - T21%'") != 1 || // local-ref-ok
-		count(t, db, "SELECT COUNT(*) FROM task_requests WHERE task_id = 20") != 1 {
-		t.Fatal("the parent's owner hears that the task is unblocked, and the child's discard is not told on its own")
+	if count(t, db, "SELECT COUNT(*) FROM requests WHERE target = 'manager' AND body LIKE 'T20 waits on T21%'") != 1 || // local-ref-ok
+		count(t, db, "SELECT COUNT(*) FROM task_blocks WHERE task_id = 20 AND blocks_on = 21") != 1 {
+		t.Fatal("the reporter is told and the parent stays blocked")
 	}
 }
 

@@ -91,7 +91,7 @@ func TestAResultTheFounderEndedIsAlreadySeen(t *testing.T) {
 	}
 }
 
-// With the founder holding the task, neither its last blocker's discard nor its child's writes them a line; the task still comes free.
+// With the founder holding the task, discarded blockers do not write them a line and remain on the task.
 func TestAnEndTellsAFounderHoldingTheNextTaskNothing(t *testing.T) {
 	t.Parallel()
 	d, mk := discardEnv(t)
@@ -107,8 +107,8 @@ func TestAnEndTellsAFounderHoldingTheNextTaskNothing(t *testing.T) {
 	if n := count(t, d, "SELECT COUNT(*) FROM requests WHERE target = 'p1'"); n != 0 {
 		t.Fatalf("%d lines to the founder", n)
 	}
-	if n := count(t, d, "SELECT COUNT(*) FROM task_blocks WHERE task_id = 1"); n != 0 {
-		t.Fatalf("%d blocks left", n)
+	if n := count(t, d, "SELECT COUNT(*) FROM task_blocks WHERE task_id = 1"); n != 2 {
+		t.Fatalf("%d blocks left, want 2", n)
 	}
 }
 

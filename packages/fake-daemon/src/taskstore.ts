@@ -155,7 +155,7 @@ export class TaskStore {
       (t) =>
         t.to === agent &&
         this.open(t.id) &&
-        (t.id === current || (t.state !== 'draft' && (t.acting ?? t.to) === t.to && !t.blockers.some((b) => this.open(b.task)))),
+        (t.id === current || (t.state !== 'draft' && (t.acting ?? t.to) === t.to && !t.blockers.some((b) => this.blocks(b.task)))),
     ).length;
   }
   /** As the daemon's waits_on, before it looks at whether the agent works. */
@@ -174,13 +174,19 @@ export class TaskStore {
     const t = this.rows.find((r) => r.id === id);
     return !!t && t.state !== 'done' && t.state !== 'discarded';
   }
+  protected blocks(id: number): boolean {
+    const task = this.rows.find((row) => row.id === id);
+    return !!task && task.state !== 'done';
+  }
   /** As the daemon: behind the open blockers, else on the founder when a question is open to them, else nothing (the fake has no owners to wait on). */
   protected waiting(t: Row): Task['waiting'] {
     if (t.state !== 'queued' && t.state !== 'doing') return null;
-    const on = t.blockers.filter((b) => this.open(b.task));
+    const on = t.blockers.filter((b) => this.blocks(b.task));
     if (on.length) {
       const tasks = on.map((b) => b.task).sort((a, b) => a - b);
-      return { on: 'task', text: `blocked by ${tasks.map((id) => `T${id}`).join(', ')}`, tasks, since: on[0].at ?? t.created };
+      const discarded = tasks.filter((id) => this.find(id).state === 'discarded');
+      const suffix = discarded.length ? `; ${discarded.map((id) => `T${id}`).join(', ')} was discarded` : '';
+      return { on: 'task', text: `blocked by ${tasks.map((id) => `T${id}`).join(', ')}${suffix}`, tasks, since: on[0].at ?? t.created };
     }
     // a question open to the founder (their turn on top, or a task they were given that is not a todo of their own, which asks them
     // nothing): later while they put it off
@@ -217,8 +223,9 @@ export class TaskStore {
       ...(opener ? { acting: opener } : {}),
       unread: fresh.length,
       first_unread: fresh.length ? Math.min(...fresh.map((m) => m.id)) : null,
-      blocked_by: blockers.filter((b) => this.open(b.task)).map((b) => b.task),
-      waits: blockers.map((b) => ({ task: b.task, open: this.open(b.task) })),
+      blocked_by: blockers.filter((b) => this.blocks(b.task)).map((b) => b.task),
+      waits: blockers.map((b) => ({ task: b.task, open: this.blocks(b.task) })),
+      block_reason: this.blockReason(row),
       waiting: this.waiting(row),
       time: ended ? null : (clock ?? null),
     };
@@ -235,10 +242,22 @@ export class TaskStore {
     (t.history ??= []).push(...changes({ t, patch, at: this.now(), by: this.by }));
     Object.assign(t, patch);
     this.emit(this.view(t));
-    // As the daemon: a discarded task blocks nothing, so it leaves every waits (a done one stays, open false).
-    if (patch.state === 'discarded')
-      for (const r of this.rows)
-        if (r.blockers.some((b) => b.task === t.id)) this.change(r, { blockers: r.blockers.filter((b) => b.task !== t.id) });
+    if (patch.state !== undefined) {
+      for (const dependent of this.rows) {
+        if (dependent.blockers.some((blocker) => blocker.task === t.id)) this.emit(this.view(dependent));
+      }
+    }
+  }
+
+  private blockReason(row: Row): string | null {
+    const blocks = row.blockers
+      .filter((b) => this.blocks(b.task))
+      .map((b) => b.task)
+      .sort((a, b) => a - b);
+    if (!blocks.length) return null;
+    const discarded = blocks.filter((id) => this.find(id).state === 'discarded');
+    const suffix = discarded.length ? `; ${discarded.map((id) => `T${id}`).join(', ')} was discarded` : '';
+    return `waiting on ${blocks.map((id) => `T${id}`).join(', ')}${suffix}`;
   }
 
   list(p: Record<string, unknown>): { items: Task[]; more: boolean; next?: string } {

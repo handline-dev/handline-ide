@@ -130,7 +130,7 @@
   "taskboard/taskwrites/duplicate.go": {"reads": 1, "writes": 0},
   "taskboard/taskwrites/edit.go": {"reads": 2, "writes": 3},
   "taskboard/taskwrites/editrequest.go": {"reads": 2, "writes": 1},
-  "taskboard/taskwrites/end.go": {"reads": 11, "writes": 7},
+  "taskboard/taskwrites/end.go": {"reads": 9, "writes": 7},
   "taskboard/taskwrites/lessons.go": {"reads": 1, "writes": 0},
   "taskboard/taskwrites/merge.go": {"reads": 4, "writes": 11},
   "taskboard/taskwrites/new.go": {"reads": 1, "writes": 2},

@@ -138,7 +138,7 @@ func TestAWriteOnATaskIsItsPersonsOrAnOwners(t *testing.T) {
 			(queueErr != nil && strings.Contains(queueErr.Error(), rule)) != (by == "p3") {
 			t.Fatalf("%s: reporter %q, move %q, queue %v", by, reporter, moved, queueErr)
 		}
-		_, discardErr := discardOne(q, home, by, 1, "no", "")
+		_, discardErr := discardOne(q, home, nil, by, 1, "no", "", nil)
 		_ = q.Rollback()
 		refused := by == "p3"
 		if (turn != "") != refused || closes == refused || (strings.Contains(req, rule)) != refused || (discardErr != nil) != refused {

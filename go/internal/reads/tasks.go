@@ -620,7 +620,7 @@ func (e *Env) sendersIn(sql sqltext.SQL, ids []int64) (map[int64]string, error) 
 
 func (e *Env) blockers(tid int64) ([]row, error) {
 	return query(e.DB, "SELECT t.*, "+taskActingT+" FROM tasks t JOIN task_blocks b ON b.blocks_on = t.id "+
-		"WHERE b.task_id = ? AND t.discarded_by IS NULL AND t.done_evidence IS NULL ORDER BY t.id", tid)
+		"WHERE b.task_id = ? AND "+db.BlockingSQL("t")+" ORDER BY t.id", tid)
 }
 
 // taskOf is the spec's Task: the row as the board shows it, without its body; f holds its facts.
@@ -638,11 +638,12 @@ func (e *Env) taskOf(t row, state string, b *board, f *taskFacts) (map[string]an
 	if err != nil {
 		return nil, err
 	}
+	const includeLaterTurns = false
 	task := map[string]any{
 		"blocked_by": blockedBy, "waits": waitList, "waiting": mapOrNil(waiting), "time": clock, "status": st.Map(),
 		"asker": askerFrom(t, f.founders[id]), "id": id, "from": t.str("opened_by"), "to": t.str("owner"), "acting": e.shownActing(t, state, f), "title": t.str("title"), "state": state, "time_box": nil,
 		"parent": t.intOrNil("parent_task"), "request": t.intOrNil("request"), "role": b.teamOf(e.Home).TaskRole(t.str("owner")), "created": ts(t["created_at"]), "delivered": ts(t["delivered_at"]),
-		"turns": turnsJSON(f.turns[id], f.turnEvs[id], false), "done": ts(t["done_at"]), "priority": t.i("priority"), "hold_reason": hold, "block_reason": blockReason(blockedBy), "evidence": t.strOrNil("done_evidence"), "spent_usd": nil,
+		"turns": turnsJSON(f.turns[id], f.turnEvs[id], includeLaterTurns), "done": ts(t["done_at"]), "priority": t.i("priority"), "hold_reason": hold, "block_reason": blockReason(waits), "evidence": t.strOrNil("done_evidence"), "spent_usd": nil,
 	}
 	active := max(t.i("created_at"), t.i("edited_at"), t.i("done_at"), t.i("discarded_at"))
 	reqs := f.reqs[id]
@@ -720,11 +721,22 @@ func openWaits(waits []row) []int64 {
 }
 
 // blockReason is the block_reason of a task blockedBy holds, nil when nothing does.
-func blockReason(blockedBy []int64) any {
+func blockReason(waits []row) any {
+	blockedBy := openWaits(waits)
 	if len(blockedBy) == 0 {
 		return nil
 	}
-	return "waiting on " + tids(blockedBy)
+	var discarded []int64
+	for _, wait := range waits {
+		if wait.i("discarded") == 1 {
+			discarded = append(discarded, wait.i("task"))
+		}
+	}
+	reason := "waiting on " + tids(blockedBy)
+	if len(discarded) > 0 {
+		reason += "; " + tids(discarded) + " was discarded"
+	}
+	return reason
 }
 
 // lookOf is what the web's look() reads of a task another one lists (a sub-task, a blocker), so the list draws each row's state without
@@ -732,7 +744,7 @@ func blockReason(blockedBy []int64) any {
 func lookOf(t row, state string, b *board, f *taskFacts) map[string]any {
 	waits, rec := f.waits[t.i("id")], f.holds[t.i("id")]
 	waiting, _ := waitingOf(t, state, waits, rec, f)
-	return map[string]any{"state": state, "waiting": mapOrNil(waiting), "hold_reason": waitLine(rec, state, b.busy(t)), "block_reason": blockReason(openWaits(waits)),
+	return map[string]any{"state": state, "waiting": mapOrNil(waiting), "hold_reason": waitLine(rec, state, b.busy(t)), "block_reason": blockReason(waits),
 		"evidence": t.strOrNil("done_evidence")}
 }
 
@@ -763,7 +775,17 @@ func waitingOf(t row, state string, waits []row, rec map[string]any, f *taskFact
 	}
 	if len(on) > 0 {
 		sort.Slice(on, func(i, j int) bool { return on[i] < on[j] })
-		return map[string]any{"on": "task", "text": "blocked by " + tids(on), "tasks": on, "since": ts(since)}, since
+		text := "blocked by " + tids(on)
+		var discarded []int64
+		for _, wait := range waits {
+			if wait.i("discarded") == 1 {
+				discarded = append(discarded, wait.i("task"))
+			}
+		}
+		if len(discarded) > 0 {
+			text += "; " + tids(discarded) + " was discarded"
+		}
+		return map[string]any{"on": "task", "text": text, "tasks": on, "since": ts(since)}, since
 	}
 	if since, asked := f.asked[t.i("id")]; asked {
 		if l := f.later[t.i("id")]; l != nil {

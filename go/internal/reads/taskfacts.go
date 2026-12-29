@@ -139,7 +139,7 @@ func (e *Env) waitsIn(ids []int64) (map[int64][]row, error) {
 	if len(ids) == 0 {
 		return map[int64][]row{}, nil
 	}
-	rows, err := query(e.DB, "SELECT b.task_id AS waiter, b.blocks_on AS task, b.created_at, t.discarded_by IS NULL AND t.done_evidence IS NULL AS open "+
+	rows, err := query(e.DB, "SELECT b.task_id AS waiter, b.blocks_on AS task, b.created_at, "+db.BlockingSQL("t")+" AS open, t.discarded_by IS NOT NULL AS discarded "+
 		"FROM task_blocks b JOIN tasks t ON t.id = b.blocks_on WHERE b.task_id IN ("+sqltext.Marks(len(ids))+") ORDER BY b.task_id, b.created_at, b.blocks_on",
 		db.Args(ids)...)
 	return byTask(rows, "waiter"), err

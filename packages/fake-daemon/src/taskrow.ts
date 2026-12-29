@@ -22,6 +22,7 @@ export type Row = Omit<Task, 'decided'> & {
   asked?: number[]; // the comments each turn to the founder was given or moved to, kept after the turn is gone (the daemon's turn events)
   handoffLog?: { at: string; who: string; text: string }[]; // handoffs (`from → to`, the note)
   blockers: { task: number; reason: string; at?: string }[];
+  reporter?: string;
   /** A todo the founder opened for themselves: it asks them nothing, so it does not wait on them. */
   own?: boolean;
   clock?: TaskClock | null;
@@ -59,6 +60,7 @@ export function taskFields(row: Row): Task {
     comments: _m,
     notes: _n,
     blockers: _blockers,
+    reporter: _reporter,
     clock: _clock,
     estimate: _e,
     todo: _todo,

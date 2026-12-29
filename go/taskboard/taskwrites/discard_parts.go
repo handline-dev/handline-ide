@@ -39,6 +39,9 @@ func discardBlockers(tx *sql.Tx, tid int64, by string, fromAbove bool) ([]blocke
 	}
 	var waits []int64
 	for _, b := range blockers {
+		if b.Discarded {
+			continue
+		}
 		if !fromAbove || !b.Parent.Valid || b.Parent.Int64 != tid {
 			waits = append(waits, b.ID)
 		}

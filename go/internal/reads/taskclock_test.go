@@ -107,6 +107,10 @@ func TestATaskListsTheOpenTasksThatHoldItAndNoDoneOne(t *testing.T) {
 	if task, _ = clockOf(t, e, 2); len(task["blocked_by"].([]int64)) != 0 {
 		t.Fatalf("nothing holds it: %v", task["blocked_by"])
 	}
+	run(t, e, "UPDATE tasks SET discarded_by = 'p1' WHERE id = 2")
+	if task, _ = clockOf(t, e, 1); task["block_reason"] != "waiting on T2; T2 was discarded" {
+		t.Fatalf("discarded blocker: %v", task)
+	}
 }
 
 func TestAllWithBeforePagesThroughEveryTaskNewestFirst(t *testing.T) {

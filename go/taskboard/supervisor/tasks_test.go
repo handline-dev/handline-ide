@@ -178,7 +178,7 @@ func TestQueueDeliverSaysWhetherTheTaskWentOut(t *testing.T) {
 	}
 }
 
-func TestADiscardedBlockerReleasesWhatItBlockedOnce(t *testing.T) {
+func TestADiscardedBlockerHoldsWhatItBlockedOnce(t *testing.T) {
 	r := newRig(t)
 	r.agentUp(r.k("bob"))
 	blocker := r.newTask(r.k("alice"), r.k(("alice")), "first")
@@ -187,26 +187,45 @@ func TestADiscardedBlockerReleasesWhatItBlockedOnce(t *testing.T) {
 	r.must(r.discard(blocker, r.k(("alice"))))
 	freed, err := r.ReleaseEndedBlockers()
 	r.must(err)
-	if len(freed) != 1 || freed[0] != waiting {
+	if len(freed) != 0 {
 		t.Fatalf("%v", freed)
 	}
-	if bs, _ := db.TaskBlockers(r.DB, waiting); len(bs) != 0 {
-		t.Fatal("still blocked")
+	if bs, _ := db.TaskBlockers(r.DB, waiting); len(bs) != 1 {
+		t.Fatalf("blockers %v", bs)
 	}
-	typed := strings.Join(r.term.typed, "\n")
-	if !strings.Contains(r.named(typed), "second") || strings.Contains(r.named(typed), "is unblocked") {
-		t.Fatalf("%q", r.term.typed)
-	}
-	if req, _ := db.GetRequest(r.DB, 1); req.State != "withdrawn" {
-		t.Fatalf("the unblocked say left as %s", req.State)
-	}
-	// and it is the owner's current task now
-	if cur, _, _ := db.CurrentTask(r.DB, r.k(("bob"))); cur != waiting {
-		t.Fatalf("current %d", cur)
+	turns, err := db.Turns(r.DB, waiting)
+	if err != nil || len(turns) != 1 || turns[0].Agent != r.k("alice") {
+		t.Fatalf("turns %+v, %v", turns, err)
 	}
 	again, _ := r.ReleaseEndedBlockers()
 	if len(again) != 0 {
-		t.Fatalf("released twice: %v", again)
+		t.Fatalf("released: %v", again)
+	}
+	turns, err = db.Turns(r.DB, waiting)
+	if err != nil || len(turns) != 1 {
+		t.Fatalf("turn duplicated: %+v, %v", turns, err)
+	}
+}
+
+func TestReporterUnblocksAndTheAssigneeGetsTheTaskBack(t *testing.T) {
+	r := newRig(t)
+	r.agentUp(r.k("bob"))
+	r.agentUp(r.k("alice"))
+	dependent := r.newTask(r.k("bob"), r.k("alice"), "dependent")
+	r.must(func() error { _, _, err := r.AdvanceCurrentTask(r.DB, r.k("bob")); return err }())
+	blocker := r.newTask(r.k("carol"), r.k("carol"), "blocker")
+	r.must(db.AddBlock(r.DB, dependent, blocker))
+	r.must(r.discard(blocker, r.k("carol")))
+	_, err := r.ReleaseEndedBlockers()
+	r.must(err)
+	turns, err := db.Turns(r.DB, dependent)
+	if err != nil || len(turns) != 1 || turns[0].Agent != r.k("alice") {
+		t.Fatalf("turns = %+v, %v", turns, err)
+	}
+	r.turnCall(r.k("alice"), "task.edit", fmt.Sprintf(`{"task":%d,"unblock":%d,"request_id":"unblock"}`, dependent, blocker))
+	current, held, err := db.CurrentTask(r.DB, r.k("bob"))
+	if err != nil || !held || current != dependent {
+		t.Fatalf("assignee current = %d, %v, %v", current, held, err)
 	}
 }
 
@@ -245,9 +264,10 @@ func TestADoneBlockerReleasesOncePerFinishAndAChildsResultIsNotTold(t *testing.T
 
 // A task its owner was told and holds, blocked while it works on it, goes out to it no more when the blocker ends: the unblock notice is
 // what tells it, never withdrawn as if the task had gone out again.
-func TestTheOwnerOfAHeldTaskIsToldItsUnblock(t *testing.T) {
+func TestTheReporterOfAHeldTaskIsToldOfTheDiscard(t *testing.T) {
 	r := newRig(t)
 	r.agentUp(r.k("bob"))
+	r.agentUp(r.k("alice"))
 	held := r.newTask(r.k("bob"), r.k("alice"), "held")
 	r.must(func() error { _, _, err := r.AdvanceCurrentTask(r.DB, r.k(("bob"))); return err }())
 	if cur, _, _ := db.CurrentTask(r.DB, r.k("bob")); cur != held {
@@ -264,7 +284,7 @@ func TestTheOwnerOfAHeldTaskIsToldItsUnblock(t *testing.T) {
 	if _, err := r.ReleaseEndedBlockers(); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(strings.Join(r.term.typed, "\n"), "task T1 is unblocked - T2, its last open blocker, discarded") {
+	if !strings.Contains(strings.Join(r.term.typed, "\n"), "T1 waits on T2") {
 		t.Fatalf("%q", r.term.typed)
 	}
 	var withdrawn int
@@ -274,9 +294,10 @@ func TestTheOwnerOfAHeldTaskIsToldItsUnblock(t *testing.T) {
 	}
 }
 
-func TestAnOwnerBusyWithItsCurrentTaskIsStillToldTheUnblock(t *testing.T) {
+func TestAReporterIsToldWhileTheAssigneeIsBusy(t *testing.T) {
 	r := newRig(t)
 	r.agentUp(r.k("bob"))
+	r.agentUp(r.k("alice"))
 	busy := r.newTask(r.k("bob"), r.k(("alice")), "first")
 	r.must(func() error { _, _, err := r.AdvanceCurrentTask(r.DB, r.k(("bob"))); return err }())
 	blocker := r.newTask(r.k("alice"), r.k(("alice")), "blocker")
@@ -287,22 +308,22 @@ func TestAnOwnerBusyWithItsCurrentTaskIsStillToldTheUnblock(t *testing.T) {
 	if _, err := r.ReleaseEndedBlockers(); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(strings.Join(r.term.typed, "\n"), "task T3 is unblocked - T2, its last open blocker, discarded") {
+	if !strings.Contains(strings.Join(r.term.typed, "\n"), "T3 waits on T2") {
 		t.Fatalf("%q", r.term.typed)
 	}
-	// The chat draws this event as the freed task's card: the closer is its agent and closed_task the blocker.
+	// The hold is recorded once for the dependent and the discarded blocker.
 	var events int
-	r.row("SELECT COUNT(*) FROM events WHERE kind = 'task_unblocked' AND agent = 'carol' AND json_extract(payload, '$.task_id') = ? AND json_extract(payload, '$.closed_task') = ?",
+	r.row("SELECT COUNT(*) FROM events WHERE kind = 'held_at_discard' AND agent = 'carol' AND json_extract(payload, '$.task_id') = ? AND json_extract(payload, '$.blocks_on') = ?",
 		waiting, blocker).Scan(&events)
 	if events != 1 {
-		t.Fatalf("task_unblocked event: %d", events)
+		t.Fatalf("held_at_discard event: %d", events)
 	}
 	if cur, _, _ := db.CurrentTask(r.DB, r.k(("bob"))); cur != busy {
 		t.Fatalf("current %d", cur)
 	}
 }
 
-func TestTheUnblockIsTypedWhenTheAdvanceSendsSomethingElseAndADraftHearsNothing(t *testing.T) {
+func TestTheDiscardHoldTellsTheReporterAndADraftHearsNothing(t *testing.T) {
 	for _, c := range []struct {
 		name  string
 		draft bool
@@ -318,18 +339,19 @@ func TestTheUnblockIsTypedWhenTheAdvanceSendsSomethingElseAndADraftHearsNothing(
 		t.Run(c.name, func(t *testing.T) {
 			r := newRig(t)
 			r.agentUp(r.k("bob"))
+			r.agentUp(r.k("alice"))
 			blocker := r.newTask(r.k("alice"), r.k(("alice")), "blocker")
 			waiting, _ := db.NewTask(r.DB, "second", r.k(("bob")), r.k(("alice")), 0, db.DefaultPriority, "", 0, "")
 			if !c.draft {
 				db.SetTaskQueued(r.DB, waiting, r.k(("alice")))
 			}
 			db.AddBlock(r.DB, waiting, blocker)
-			other := c.setup(r)
-			r.must(r.discard(blocker, r.k(("alice"))))
+			c.setup(r)
+			r.must(r.discard(blocker, r.k(("carol"))))
 			if _, err := r.ReleaseEndedBlockers(); err != nil {
 				t.Fatal(err)
 			}
-			told := strings.Contains(strings.Join(r.term.typed, "\n"), fmt.Sprintf("task T%d is unblocked - T%d, its last open blocker, discarded", waiting, blocker))
+			told := strings.Contains(strings.Join(r.term.typed, "\n"), fmt.Sprintf("T%d waits on T%d", waiting, blocker))
 			if c.draft && told {
 				t.Fatalf("a draft's owner was told it is unblocked: %q", r.term.typed)
 			}
@@ -338,9 +360,6 @@ func TestTheUnblockIsTypedWhenTheAdvanceSendsSomethingElseAndADraftHearsNothing(
 			}
 			if st, _ := db.TaskState(r.DB, must(db.GetTask(r.DB, waiting))); c.draft && st != "draft" {
 				t.Fatalf("a draft whose blocker closed is %s", st)
-			}
-			if cur, _, _ := db.CurrentTask(r.DB, r.k(("bob"))); cur != other {
-				t.Fatalf("current %d, want %d", cur, other)
 			}
 			var refusals int
 			r.must(r.row("SELECT COUNT(*) FROM events WHERE kind = 'task_deliver_refused'").Scan(&refusals))

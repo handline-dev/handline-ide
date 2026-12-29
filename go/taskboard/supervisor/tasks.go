@@ -305,41 +305,6 @@ func (e *Env) childResultNotice(q db.Q, dep *db.Task, by string, tid int64) *db.
 	return &db.Notice{RID: rid, To: dep.Acting, Text: text}
 }
 
-// ClearBlocksOn runs after tid is discarded: drop every block row naming it, and for each task that leaves with no open blocker, write a notice
-// for its owner (skipped for the closer's own task) and collect that owner to advance. Dropping the row here is what makes "once" true. Returns
-// the notices to deliver, and the owners to advance, once the caller's transaction commits.
-func (e *Env) clearBlocksOn(q db.Q, tid int64, closer, how string) ([]db.Notice, []string) {
-	var notices []db.Notice
-	var freed []string
-	seen := map[string]bool{}
-	for _, depID := range must(db.TasksBlockedBy(q, tid)) {
-		must(db.RemoveBlock(q, depID, tid))
-		dep := must(db.GetTask(q, depID))
-		if dep == nil || dep.Ended() || isDraft(q, dep) {
-			continue
-		}
-		if n := e.childResultNotice(q, dep, closer, tid); n != nil {
-			notices = append(notices, *n)
-		}
-		if len(must(db.TaskBlockers(q, depID))) > 0 {
-			continue
-		}
-		if !seen[dep.Acting] {
-			seen[dep.Acting] = true
-			freed = append(freed, dep.Acting)
-		}
-		if dep.Acting == closer {
-			// No notice for the closer, but the task still comes due again.
-			must(db.AddEvent(q, closer, "unblock_task", db.KV{K: "task_id", V: depID}, db.KV{K: "blocks_on", V: tid}, db.KV{K: "after_request", V: must(db.NewestRequest(q))}))
-			continue
-		}
-		if !actor.IsPerson(dep.Acting) {
-			notices = append(notices, e.notifyUnblocked(q, depID, dep.Acting, closer, tid, how))
-		}
-	}
-	return notices, freed
-}
-
 // isDraft: dep is not queued yet, so nothing linked to it may be sent (a linked request marks it sent).
 func isDraft(q db.Q, dep *db.Task) bool { return must(db.TaskState(q, dep)) == "draft" }
 
@@ -447,7 +412,7 @@ func (e *Env) ReleaseEndedBlockers() (freed []int64, err error) {
 		query sqltext.SQL
 		how   string
 	}{
-		{"SELECT DISTINCT b.blocks_on FROM task_blocks b JOIN tasks t ON t.id = b.blocks_on WHERE t.discarded_by IS NOT NULL", "discarded"},
+		{"SELECT DISTINCT b.blocks_on FROM task_blocks b JOIN tasks t ON t.id = b.blocks_on JOIN tasks d ON d.id = b.task_id WHERE t.discarded_by IS NOT NULL AND d.done_evidence IS NULL AND d.discarded_by IS NULL", "discarded"},
 		{"SELECT DISTINCT b.blocks_on FROM task_blocks b JOIN tasks t ON t.id = b.blocks_on JOIN tasks d ON d.id = b.task_id " +
 			"WHERE t.done_evidence IS NOT NULL AND t.discarded_by IS NULL AND d.done_evidence IS NULL AND d.discarded_by IS NULL", "done"},
 	} {
@@ -465,13 +430,13 @@ func (e *Env) ReleaseEndedBlockers() (freed []int64, err error) {
 
 func (e *Env) releaseOne(tid int64, how string) (waiting []int64, err error) {
 	defer Catch(&err)
-	row := must(db.GetTask(e.DB, tid))
 	tx, err := e.DB.Begin()
 	if err != nil {
 		return nil, err
 	}
 	var notices []db.Notice
 	var owners []string
+	var after []func()
 	func() {
 		defer func() {
 			if r := recover(); r != nil {
@@ -479,14 +444,23 @@ func (e *Env) releaseOne(tid int64, how string) (waiting []int64, err error) {
 				panic(r)
 			}
 		}()
-		waiting = must(db.TasksBlockedBy(tx, tid))
+		row := must(db.GetTask(tx, tid))
+		if row == nil || how == "discarded" && (row.DiscardedBy.String == "" || row.MergedInto.Valid) {
+			check(tx.Commit())
+			return
+		}
 		if how == "discarded" {
-			notices, owners = e.clearBlocksOn(tx, tid, row.DiscardedBy.String, how)
+			held := must(taskwrites.HoldOnDiscard(tx, e, tid, row.DiscardedBy.String, row.DiscardReason.String))
+			notices, owners, after = held.Notices, held.Moved, held.After
 		} else {
+			waiting = must(db.TasksBlockedBy(tx, tid))
 			notices, owners = e.freeBlockedBy(tx, tid, row.Acting)
 		}
 		check(tx.Commit())
 	}()
+	for _, tell := range after {
+		tell()
+	}
 	e.deliverUnblocked(e.DB, notices, owners)
 	return waiting, nil
 }

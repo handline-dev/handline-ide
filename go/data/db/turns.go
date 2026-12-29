@@ -2,6 +2,7 @@ package db
 
 import (
 	"database/sql"
+	"errors"
 	"time"
 
 	"github.com/handline/handline/go/kit/sqltext"
@@ -89,7 +90,7 @@ func TurnsOf(q Q, tids []int64) (map[int64][]Turn, error) {
 func Acting(q Q, tid int64) (string, error) {
 	var a string
 	err := q.QueryRow(string("SELECT "+ActingSQL("tasks")+" FROM tasks WHERE id = ?"), tid).Scan(&a)
-	if err == sql.ErrNoRows {
+	if errors.Is(err, sql.ErrNoRows) {
 		return "", nil
 	}
 	return a, err
@@ -134,6 +135,25 @@ func ReaskTopTurn(q Q, tid int64, by, ask string, comment int64) (bool, error) {
 	}
 	_, err = AddEvent(q, by, "task_turn_ask", KV{K: "task_id", V: tid}, KV{K: "agent", V: top.Agent}, KV{K: "from", V: top.Ask}, KV{K: "ask", V: ask},
 		KV{K: "comment", V: comment})
+	return err == nil, err
+}
+
+// AppendAsk keeps a discarded blocker visible on this person's existing turn, even below another turn.
+func (turn Turn) AppendAsk(q Q, tid int64, by, ask string) (bool, error) {
+	var pos int
+	var before string
+	err := q.QueryRow(string("SELECT pos, "+TurnAskSQL("u")+" FROM task_turns u WHERE task_id = ? AND agent = ? ORDER BY pos DESC LIMIT 1"), tid, turn.Agent).Scan(&pos, &before)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	after := before + "\n" + ask
+	if _, err := q.Exec("UPDATE task_turns SET ask = ?, comment = NULL, since = COALESCE(MIN(from_at, ?), since), from_at = NULL WHERE task_id = ? AND pos = ?", after, time.Now().Unix(), tid, pos); err != nil {
+		return false, err
+	}
+	_, err = AddEvent(q, by, "task_turn_ask", KV{K: "task_id", V: tid}, KV{K: "agent", V: turn.Agent}, KV{K: "from", V: before}, KV{K: "ask", V: after})
 	return err == nil, err
 }
 

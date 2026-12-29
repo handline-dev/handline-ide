@@ -63,15 +63,16 @@ func openChildren(tx *sql.Tx, tid int64) ([]int64, error) {
 	return db.IDs(tx, "SELECT id FROM tasks WHERE parent_task = ? AND "+openSQL+" ORDER BY priority, id", tid)
 }
 
-// blockers are the open tasks still blocking tid: a done or discarded blocker no longer blocks.
+// blockers are the unfinished or discarded tasks still blocking tid.
 type blocker struct {
-	ID     int64
-	Parent sql.NullInt64
+	ID        int64
+	Parent    sql.NullInt64
+	Discarded bool
 }
 
 func taskBlockers(tx *sql.Tx, tid int64) ([]blocker, error) {
-	rows, err := tx.Query("SELECT t.id, t.parent_task FROM tasks t JOIN task_blocks b ON b.blocks_on = t.id "+
-		"WHERE b.task_id = ? AND t.discarded_by IS NULL AND t.done_evidence IS NULL ORDER BY t.id", tid)
+	rows, err := tx.QueryContext(context.Background(), string("SELECT t.id, t.parent_task, t.discarded_by IS NOT NULL FROM tasks t JOIN task_blocks b ON b.blocks_on = t.id "+
+		"WHERE b.task_id = ? AND "+db.BlockingSQL("t")+" ORDER BY t.id"), tid)
 	if err != nil {
 		return nil, err
 	}
@@ -79,7 +80,7 @@ func taskBlockers(tx *sql.Tx, tid int64) ([]blocker, error) {
 	var out []blocker
 	for rows.Next() {
 		var b blocker
-		if err := rows.Scan(&b.ID, &b.Parent); err != nil {
+		if err := rows.Scan(&b.ID, &b.Parent, &b.Discarded); err != nil {
 			return nil, err
 		}
 		out = append(out, b)
@@ -257,99 +258,6 @@ func closeDeliveries(tx *sql.Tx, tid int64) ([]linked, error) {
 		}
 	}
 	return reqs, nil
-}
-
-// clearBlocksOn drops every block row naming tid after it was discarded, and for each task left with no open blocker writes the
-// notice for its owner (none for the closer's own task, nor for a draft).
-func clearBlocksOn(tx *sql.Tx, tid int64, closer, how string) ([]told, []string, error) {
-	deps, err := db.IDs(tx, "SELECT task_id FROM task_blocks WHERE blocks_on = ? ORDER BY task_id", tid)
-	if err != nil {
-		return nil, nil, err
-	}
-	var out []told
-	var freed []string
-	seen := map[string]bool{}
-	for _, dep := range deps {
-		if err := removeBlock(tx, dep, tid); err != nil {
-			return nil, nil, err
-		}
-		d, err := getTask(tx, dep)
-		if err != nil {
-			return nil, nil, err
-		}
-		if d == nil || d.done() || d.DiscardedBy.Valid && d.DiscardedBy.String != "" {
-			continue
-		}
-		if st, err := state(tx, d); err != nil {
-			return nil, nil, err
-		} else if st == "draft" { // as supervisor's isDraft
-			continue
-		}
-		if n, err := childResultNotice(tx, d, closer, tid); err != nil {
-			return nil, nil, err
-		} else if n != nil {
-			out = append(out, *n)
-		}
-		left, err := taskBlockers(tx, dep)
-		if err != nil {
-			return nil, nil, err
-		}
-		if len(left) > 0 {
-			continue
-		}
-		if !seen[d.Acting] { // every owner left with a task to deliver, told or not (its queued task is not reconsidered on its own once skipped over blocked)
-			seen[d.Acting] = true
-			freed = append(freed, d.Acting)
-		}
-		if d.Acting == closer || actor.IsPerson(d.Acting) { // no notice for the closer or the founder, but the task still comes due again
-			after, err := newestRequest(tx)
-			if err != nil {
-				return nil, nil, err
-			}
-			if err := addEvent(tx, closer, "unblock_task", kv{"task_id", dep}, kv{"blocks_on", tid}, kv{"after_request", after}); err != nil {
-				return nil, nil, err
-			}
-			continue
-		}
-		n, err := notifyUnblocked(tx, dep, d.Acting, closer, tid, how)
-		if err != nil {
-			return nil, nil, err
-		}
-		out = append(out, n)
-	}
-	return out, freed, nil
-}
-
-func notifyUnblocked(tx *sql.Tx, dep int64, owner, closer string, closed int64, how string) (told, error) {
-	text := fmt.Sprintf("task T%d is unblocked - T%d, its last open blocker, %s", dep, closed, how)
-	var evidence sql.NullString
-	var parent sql.NullInt64
-	if err := tx.QueryRow("SELECT done_evidence, parent_task FROM tasks WHERE id = ?", closed).Scan(&evidence, &parent); err != nil {
-		return told{}, err
-	}
-	if evidence.String != "" && !(parent.Valid && parent.Int64 == dep) { // a child's result is told on its own
-		text += ": " + evidence.String
-	}
-	open, err := db.OpenLinesNote(tx, dep, closed)
-	if err != nil {
-		return told{}, err
-	}
-	text += open
-	rid, err := addSay(tx, owner, text, false)
-	if err != nil {
-		return told{}, err
-	}
-	if err := linkRequest(tx, dep, rid); err != nil {
-		return told{}, err
-	}
-	after, err := newestRequest(tx)
-	if err != nil {
-		return told{}, err
-	}
-	if err := addEvent(tx, closer, "task_unblocked", kv{"task_id", dep}, kv{"request_id", rid}, kv{"closed_task", closed}, kv{"after_request", after}); err != nil {
-		return told{}, err
-	}
-	return told{RID: rid, To: owner, Text: text, Unblocked: dep}, nil
 }
 
 // childResultNotice tells the owner of the parent how a child ended, once per finish (a reopen voids it).

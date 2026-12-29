@@ -119,7 +119,7 @@ func TestADiscardHandsItsSaysItsFreedOwnersToTheTeller(t *testing.T) {
 	if r[0]["error"] != nil {
 		t.Fatal(r[0])
 	}
-	if !reflect.DeepEqual(f.discarded, []string{"worker"}) || !reflect.DeepEqual(f.freed, []string{"other"}) {
+	if !reflect.DeepEqual(f.discarded, []string{"worker"}) || len(f.freed) != 0 {
 		t.Fatalf("%v %v", f.discarded, f.freed)
 	}
 	var texts []string
@@ -127,7 +127,7 @@ func TestADiscardHandsItsSaysItsFreedOwnersToTheTeller(t *testing.T) {
 		texts = append(texts, n.To+": "+n.Text)
 	}
 	got := strings.Join(texts, " | ")
-	if !strings.Contains(got, "worker: T1 discarded by manager: not needed") || !strings.Contains(got, "other: task T2 is unblocked - T1, its last open blocker, discarded") {
+	if !strings.Contains(got, "worker: T1 discarded by manager: not needed") || !strings.Contains(got, "other: T2 waits on T1") {
 		t.Fatalf("%s", got)
 	}
 	// a discard that refuses tells nothing

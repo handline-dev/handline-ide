@@ -58,6 +58,115 @@ test('tasks.list serves open and draft whole, and closed by cursor with done and
   s.client.close();
 });
 
+test('a discarded blocker holds the task for its reporter until unblocked', async () => {
+  const s = setup({ client: 'boss' });
+  await s.client.start();
+  const blocker = (await s.client.call('task.new', { owner: ARCH, title: 'blocker', body: 'b', request_id: 'hb1' })).task;
+  const task = (await s.client.call('task.new', { owner: ARCH, title: 'waiting', body: 'b', blocked_by: blocker, request_id: 'hb2' })).task;
+  await s.client.call('task.discard', { task: blocker, reason: 'not needed', request_id: 'hb3' });
+  const held = await s.client.call('task.get', { task });
+  assert.deepEqual(held.blocked_by, [blocker]);
+  assert.equal(held.turns?.at(-1)?.on_pass, 'held');
+  assert.match(held.block_reason ?? '', /was discarded/);
+  await s.client.call('task.edit', { task, unblock: blocker, request_id: 'hb4' });
+  const freed = await s.client.call('task.get', { task });
+  assert.deepEqual(freed.blocked_by, []);
+  assert.equal(freed.turns?.length, 0);
+  s.client.close();
+});
+
+test('batch discards make one turn and leave a draft alone; done blockers stop blocking', async () => {
+  const s = setup({ client: 'boss' });
+  await s.client.start();
+  const first = (await s.client.call('task.new', { owner: ARCH, title: 'first', body: 'b', request_id: 'hc1' })).task;
+  const second = (await s.client.call('task.new', { owner: ARCH, title: 'second', body: 'b', request_id: 'hc2' })).task;
+  const task = (await s.client.call('task.new', { owner: ARCH, title: 'waiting', body: 'b', blocked_by: first, request_id: 'hc3' })).task;
+  await s.client.call('task.edit', { task, blocked_by: second, request_id: 'hc4' });
+  const draft = (
+    await s.client.call('task.new', { owner: ARCH, title: 'draft', body: 'b', draft: true, blocked_by: first, request_id: 'hc5' })
+  ).task;
+  await s.client.call('task.discard', { tasks: [first, first, second], reason: 'not needed', request_id: 'hc6' });
+  const held = await s.client.call('task.get', { task });
+  assert.equal(held.turns?.length, 1);
+  assert.match(held.turns[0].ask, new RegExp(`T${first}.*T${second}`));
+  assert.equal(held.turns[0].ask.match(new RegExp(`T${first}`, 'g'))?.length, 1);
+  const draftView = await s.client.call('task.get', { task: draft });
+  assert.equal(draftView.state, 'draft');
+  assert.equal(draftView.turns?.length ?? 0, 0);
+  const finished = (await s.client.call('task.new', { owner: ARCH, title: 'finished', body: 'b', request_id: 'hc7' })).task;
+  const after = (await s.client.call('task.new', { owner: ARCH, title: 'after', body: 'b', blocked_by: finished, request_id: 'hc8' })).task;
+  await s.client.call('task.done', { task: finished, evidence: 'done', request_id: 'hc9' });
+  assert.deepEqual((await s.client.call('task.get', { task: after })).blocked_by, []);
+  s.client.close();
+});
+
+test('discard does not add a second turn for a reporter already below another turn', async () => {
+  const s = setup({ client: 'boss' });
+  await s.client.start();
+  s.daemon.tasks.seed({
+    id: 9001,
+    from: ARCH,
+    to: ARCH,
+    title: 'dependent',
+    state: 'queued',
+    acting: 'p1',
+    turns: [
+      {
+        agent: 'p1',
+        by: ARCH,
+        ask: 'existing',
+        since: new Date().toISOString(),
+        on_pass: null,
+        evidence: null,
+        edited: null,
+        earlier: [],
+        comment: null,
+      },
+    ],
+    blockers: [{ task: 9002, reason: 'waiting' }],
+  });
+  s.daemon.tasks.seed({ id: 9002, from: ARCH, to: ARCH, title: 'blocker', state: 'queued' });
+  await s.client.call('task.discard', { task: 9002, reason: 'not needed', request_id: 'hd1' });
+  const task = await s.client.call('task.get', { task: 9001 });
+  assert.equal(task.turns?.length, 1);
+  assert.equal(task.turns?.[0].agent, 'p1');
+  s.client.close();
+});
+
+test('discard makes a reporter’s deferred turn actionable', async () => {
+  const s = setup({ client: 'boss' });
+  await s.client.start();
+  s.daemon.tasks.seed({
+    id: 9011,
+    from: 'p1',
+    to: ARCH,
+    title: 'dependent',
+    state: 'queued',
+    acting: 'p1',
+    turnFrom: '2100-01-01T00:00:00Z',
+    turns: [
+      {
+        agent: 'p1',
+        by: ARCH,
+        ask: 'earlier',
+        since: '2020-01-01T00:00:00Z',
+        on_pass: null,
+        evidence: null,
+        edited: null,
+        earlier: [],
+        comment: null,
+      },
+    ],
+    blockers: [{ task: 9012, reason: 'waiting' }],
+  });
+  s.daemon.tasks.seed({ id: 9012, from: ARCH, to: ARCH, title: 'blocker', state: 'queued' });
+  await s.client.call('task.discard', { task: 9012, reason: 'not needed', request_id: 'he1' });
+  const row = s.daemon.tasks.find(9011);
+  assert.equal(row.turnFrom, undefined);
+  assert.match(row.turns![0].ask, /T9012/); // local-ref-ok: fixture task
+  s.client.close();
+});
+
 test('requests.view lists the newest first, a row that holds work up too, and lists no draft, not even one queued work waits on', async () => {
   const s = setup({ client: 'boss' });
   REQUEST_SEEDS['held-turn'](s.daemon);

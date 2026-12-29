@@ -100,6 +100,7 @@ export class FakeTasks extends TaskReviews {
     this.seed({
       id,
       from: person,
+      ...(typeof p.reporter === 'string' && { reporter: p.reporter }),
       to: owner,
       own: !agent && owner === 'human',
       // As the daemon: a task the owner opens with no parent is a request of its own.
@@ -142,13 +143,26 @@ export class FakeTasks extends TaskReviews {
     const added = tagsOf(p.add_tags, 'add_tags');
     const removed = tagsOf(p.remove_tags, 'remove_tags');
     const waitOn = typeof p.blocked_by === 'number' ? this.find(p.blocked_by).id : null;
+    const removeWait = typeof p.unblock === 'number' ? p.unblock : null;
+    if (removeWait !== null && !t.blockers.some((b) => b.task === removeWait))
+      throw new TaskFailure('refused', `task T${t.id} is not waiting on T${removeWait}`);
+    const blockers = removeWait === null ? t.blockers : t.blockers.filter((b) => b.task !== removeWait);
+    const heldTurn = t.turns?.at(-1)?.on_pass === 'held';
+    const clearHold = heldTurn && removeWait !== null && !blockers.some((b) => this.find(b.task).state === 'discarded');
     const parent = typeof p.parent === 'number' ? this.find(p.parent).id : p.no_parent === true ? null : undefined;
     if (parent !== undefined) this.reparent(t, parent);
     this.change(t, {
       ...(parent !== undefined ? { parent } : {}),
-      ...(waitOn !== null && !t.blockers.some((b) => b.task === waitOn)
-        ? { blockers: [...t.blockers, { task: waitOn, reason: '', at: this.now() }] }
+      ...(removeWait !== null || waitOn !== null
+        ? {
+            blockers:
+              waitOn !== null && !blockers.some((b) => b.task === waitOn)
+                ? [...blockers, { task: waitOn, reason: '', at: this.now() }]
+                : blockers,
+          }
         : {}),
+      ...(clearHold ? { turns: t.turns!.slice(0, -1), acting: t.turns!.at(-2)?.agent ?? t.to } : {}),
+      ...(typeof p.reporter === 'string' && { reporter: p.reporter }),
       ...(p.owner !== undefined ? { to: String(p.owner) } : {}),
       ...(p.owner !== undefined && this.openerAsked(t) ? { turns: [], acting: String(p.owner) } : {}), // its opener's question goes with the old assignee
       ...fieldsOf(p),

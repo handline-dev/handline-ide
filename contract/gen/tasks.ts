@@ -90,9 +90,9 @@ export type Task = {
     state: string;
     at: Timestamp;
   }[];
-  /** The ids of the open tasks that hold this one (block_reason names them as text); empty when nothing does. Absent from a daemon that does not send it. */
+  /** The ids of the open or discarded tasks that hold this one (block_reason names them as text); empty when nothing does. Absent from a daemon that does not send it. */
   blocked_by?: number[];
-  /** Every task this one has waited on, oldest first, with whether it is still open: blocked_by keeps only the open ones, this keeps a done one too (a discarded blocker's wait ends with it and drops out). A child task is one its parent waits on. Absent from a daemon that does not send it. */
+  /** Every task this one has waited on, oldest first, with whether it still blocks: blocked_by keeps open and discarded blockers until removed, while this also keeps a done one with open false. A child task is one its parent waits on. Absent from a daemon that does not send it. */
   waits?: {
     task: number;
     open: boolean;
@@ -658,8 +658,8 @@ export type Turn = {
   /** Who put it there: the one acting below it, or the founder. */
   by: AgentRef | PersonRef;
   since: Timestamp;
-  /** done: a pass of this turn closes the task with evidence, through the usual done gates. finish: a person's turn holding the acting agent's own done behind the task's later comments; a pass runs that done as the agent. handoff: the same for the agent's handoff; a pass hands the task on as the agent asked. run: the owner's turn an agent's run proposal on the task is; only the proposal's Allow or Deny, or its withdrawal, takes it off, and the task goes back to the agent. */
-  on_pass: ("done" | "finish" | "handoff" | "run") | null;
+  /** done: a pass closes the task with evidence. finish: a pass runs the agent's held done. handoff: a pass runs the agent's held handoff. run: the turn for a run proposal, removed by its answer or withdrawal. held: a turn asking the reporter what to do after a blocker was discarded; removing the discarded blocker returns the task. */
+  on_pass: ("done" | "finish" | "handoff" | "run" | "held") | null;
   /** The done evidence a pass closes the task with (on_pass done), the held done's words (finish), the handoff's note (handoff), or the run proposal's id as the proposal store keeps it (run). */
   evidence: string | null;
   /** When ask was last rewritten; null when it reads as pushed. */

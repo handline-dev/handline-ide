@@ -74,7 +74,7 @@ func discard(c *rpc.Conn, p map[string]any, home string, tell Teller, reason str
 		if err != nil {
 			return nil, err
 		}
-		if d, err = discardOne(tx, home, by, tid, reason, ""); err != nil {
+		if d, err = discardOne(tx, home, tell, by, tid, reason, "", nil); err != nil {
 			return nil, err
 		}
 		if answered, err = answerDrafts(tx, home, tell, by, "Discarded", drafts); err != nil {
@@ -131,6 +131,7 @@ func discardBatch(c *rpc.Conn, p map[string]any, home string, tell Teller) (any,
 		}
 		var cards []any
 		var lines []string
+		holds := &holdBatch{}
 		seen := map[int64]bool{}
 		for _, tid := range tids {
 			if seen[tid] {
@@ -141,13 +142,22 @@ func discardBatch(c *rpc.Conn, p map[string]any, home string, tell Teller) (any,
 			if r, ok := each[tid]; ok {
 				why = r
 			}
-			d, err := discardOne(tx, home, by, tid, why, batch)
+			d, err := discardOne(tx, home, tell, by, tid, why, batch, holds)
 			if err != nil {
 				return nil, err
 			}
 			done = append(done, d)
 			cards = append(cards, jsontext.Pairs{{K: "task_id", V: tid}, {K: "title", V: d.title}, {K: "reason", V: d.reason}, {K: "withdrew", V: d.withdrew}})
 			lines = append(lines, d.said)
+		}
+		held, err := holds.finish(tx, tell, by)
+		if err != nil {
+			return nil, err
+		}
+		if len(done) > 0 {
+			done[0].notes = append(done[0].notes, held.Notices...)
+			done[0].freed = append(done[0].freed, held.Moved...)
+			done[0].after = append(done[0].after, held.After...)
 		}
 		if err := addEvent(tx, by, "discard_batch", kv{"batch", batch}, kv{"tasks", cards}); err != nil {
 			return nil, err
@@ -181,12 +191,16 @@ type discarded struct {
 	said, owner   string
 	notes         []told
 	freed         []string
+	after         []func()
 	cancelled     []Retired
 	withdrew      []any // the requests it closed, as the record keeps them
 	sayStop       bool
 }
 
 func (d *discarded) tell(tell Teller, by string) {
+	for _, after := range d.after {
+		after()
+	}
 	if d.owner != "" && tell != nil {
 		tell.Cancelled(d.tid, by, d.owner, d.sayStop, d.cancelled)
 		tell.Discarded(d.owner, d.notes, d.freed)
@@ -198,7 +212,7 @@ func (d *discarded) tell(tell Teller, by string) {
 // open requests instead. What follows the commit - the says typed, the owner's next task
 // - is the Teller's (discarded.tell). batch names the batch this
 // discard is one of, "" for none.
-func discardOne(tx *sql.Tx, home, by string, tid int64, reason, batch string) (*discarded, error) {
+func discardOne(tx *sql.Tx, home string, tell Teller, by string, tid int64, reason, batch string, holds *holdBatch) (*discarded, error) {
 	d := &discarded{tid: tid}
 	t, err := getTask(tx, tid)
 	if err != nil {
@@ -277,11 +291,11 @@ func discardOne(tx *sql.Tx, home, by string, tid int64, reason, batch string) (*
 	if err := endHeld(tx, tid); err != nil {
 		return nil, err
 	}
-	return d, finishDiscard(tx, d, home, by, t, said, batch, who, inHand, withdrew, holders, blockers)
+	return d, finishDiscard(tx, d, home, tell, by, t, said, batch, who, inHand, withdrew, holders, blockers, holds)
 }
 
 // finishDiscard records the discard and ends the task: the event, the telling of everyone it touched, its blocks and its children.
-func finishDiscard(tx *sql.Tx, d *discarded, home, by string, t *task, said, batch, who string, inHand bool, withdrew []any, holders []string, blockers []blocker) error {
+func finishDiscard(tx *sql.Tx, d *discarded, home string, tell Teller, by string, t *task, said, batch, who string, inHand bool, withdrew []any, holders []string, blockers []blocker, holds *holdBatch) error {
 	tid := t.ID
 	payload := []kv{{"task_id", tid}, {"reason", said}}
 	if d.withdrew = withdrew; len(withdrew) > 0 {
@@ -318,11 +332,18 @@ func finishDiscard(tx *sql.Tx, d *discarded, home, by string, t *task, said, bat
 	if err := reparentChildren(tx, tid); err != nil {
 		return err
 	}
-	cleared, owners, err := clearBlocksOn(tx, tid, by, "discarded")
-	if err != nil {
-		return err
+	if holds != nil {
+		if err := holds.collect(tx, tid, by, said); err != nil {
+			return err
+		}
+	} else {
+		held, err := HoldOnDiscard(tx, tell, tid, by, said)
+		if err != nil {
+			return err
+		}
+		d.notes, d.freed, d.after = append(d.notes, held.Notices...), held.Moved, held.After
 	}
-	d.notes, d.freed, d.owner = append(d.notes, cleared...), owners, t.Acting
+	d.owner = t.Acting
 	d.title, d.reason, d.said = t.Title, said, fmt.Sprintf("task T%d discarded by %s: %s", tid, addr.Ref(by), said)
 	return nil
 }
