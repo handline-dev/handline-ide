@@ -18,7 +18,16 @@ import (
 type fakeDesks struct {
 	give, why string
 	asked     []string
+	pinned    []worktreepool.PinAt
+	node      string // the machine a pinned start lands on, "" the main computer
 	q         db.Q
+}
+
+func (f *fakeDesks) TakeAt(agent, repo string, pin worktreepool.PinAt) (worktreepool.Taken, string, error) {
+	f.pinned = append(f.pinned, pin)
+	t, why, err := f.TakeFrom(agent, repo, "")
+	t.Repo, t.Node = repo, f.node
+	return t, why, err
 }
 
 func (f *fakeDesks) TakeFrom(agent, repo, _ string) (worktreepool.Taken, string, error) {

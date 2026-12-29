@@ -22,6 +22,8 @@ import (
 	"github.com/handline/handline/go/internal/nodes"
 	"github.com/handline/handline/go/internal/prompts"
 	"github.com/handline/handline/go/internal/proposalwrites"
+	"github.com/handline/handline/go/internal/taskmove"
+	"github.com/handline/handline/go/internal/workcopy"
 	"github.com/handline/handline/go/internal/wscopy"
 	"github.com/handline/handline/go/internal/wsmove"
 	"github.com/handline/handline/go/scheduler/keepawake"
@@ -79,6 +81,11 @@ type Parts struct {
 	// LC is the lifecycle, once Lifecycle has built it.
 	LC *Lifecycle
 
+	taskMovesOnce sync.Once
+	taskMoves     *taskmove.Mover
+	workPullOnce  sync.Once
+	workPuller    *workcopy.Puller
+
 	db       *sql.DB
 	home     string
 	notified bool // Config.NotifiedNeedsYou
@@ -112,6 +119,9 @@ func (p *Parts) HeldPorts() (proposalwrites.HeldPorts, bool) {
 // after.
 func (p *Parts) Wait() {
 	p.seats.Wait()
+	if p.taskMoves != nil {
+		p.taskMoves.Wait()
+	}
 	if p.healer != nil {
 		p.healer.Wait()
 	}

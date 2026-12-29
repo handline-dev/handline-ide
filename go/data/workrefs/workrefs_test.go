@@ -76,6 +76,10 @@ func TestWorkCopiesArePendingUntilHeldAndGoWithTheTask(t *testing.T) {
 	claim, ref, _, _, err := Current(q, task)
 	ok(t, err)
 	ok(t, NoteReported(q, task, claim, "n1", "a1", "/runner/repo", "aaa"))
+	current, err := CurrentRow(q, task)
+	if err != nil || current.Claim != claim || current.Ref != ref || current.ReportedDir != "/runner/repo" || current.ReportedSHA != "aaa" {
+		t.Fatalf("current copy: %+v %v", current, err)
+	}
 	pending, err := Pending(q)
 	ok(t, err)
 	if len(pending) != 1 || pending[0].Ref != ref || pending[0].ReportedSHA != "aaa" || pending[0].ReportedNode != "n1" || pending[0].ReportedAgent != "a1" || pending[0].ReportedDir != "/runner/repo" {
@@ -149,5 +153,40 @@ func TestClaimsFromBeforeTheCopyRecordKeepTheirPinAndAreNotHeldUntilCopied(t *te
 	ok(t, NoteCopied(q, task, 1, "newsha", "/repo", 9))
 	if held, err = Held(q); err != nil || len(held) != 1 || !strings.HasPrefix(held[0].Ref, Prefix) {
 		t.Fatalf("held after the copy: %+v %v", held, err)
+	}
+}
+
+func TestAPinIsOwedUntilTheStartThatKeepsItAndASecondMoveKeepsTheFirstClaimsPin(t *testing.T) {
+	q := open(t)
+	task := seedTask(t, q, "a", "x")
+	_, firstRef, _, _, err := Current(q, task)
+	ok(t, err)
+	if _, owed, err := PinOwed(q, task); err != nil || owed {
+		t.Fatalf("the first claim owes no pin: %v %v", owed, err)
+	}
+	ok(t, NoteCopied(q, task, 0, "pinned", "/repo", 10))
+	ok(t, Close(q, task, 0, "pinned", 11))
+	_, err = q.Exec("UPDATE tasks SET claim = 1 WHERE id = ?", task)
+	ok(t, err)
+	pin, owed, err := PinOwed(q, task)
+	if err != nil || !owed || pin.SHA != "pinned" || pin.Ref != firstRef || pin.Folder != "/repo" || pin.Claim != 1 {
+		t.Fatalf("pin = %+v owed %v: %v", pin, owed, err)
+	}
+	// moved again before the first start: claim 1 holds nothing, so claim 0's pin still stands
+	ok(t, Close(q, task, 1, "", 12))
+	_, err = q.Exec("UPDATE tasks SET claim = 2 WHERE id = ?", task)
+	ok(t, err)
+	if pin, owed, err = PinOwed(q, task); err != nil || !owed || pin.SHA != "pinned" || pin.Ref != firstRef || pin.Claim != 2 {
+		t.Fatalf("second move: %+v owed %v: %v", pin, owed, err)
+	}
+	// started at it: reported (a runner) or held (the main computer), and it is owed no more
+	ok(t, NoteReported(q, task, 2, "node", "a1", "/runner/repo", "pinned"))
+	if _, owed, err = PinOwed(q, task); err != nil || owed {
+		t.Fatalf("owed again after the start: %v %v", owed, err)
+	}
+	ok(t, NoteReported(q, task, 2, "", "", "", ""))
+	ok(t, NoteCopied(q, task, 2, "pinned", "/repo", 13))
+	if _, owed, err = PinOwed(q, task); err != nil || owed {
+		t.Fatalf("owed again after the copy: %v %v", owed, err)
 	}
 }

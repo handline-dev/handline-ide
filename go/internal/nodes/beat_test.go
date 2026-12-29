@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/handline/handline/go/agentctl/term"
+	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/internal/runner"
 	"github.com/handline/handline/go/kit/hold"
@@ -749,6 +750,27 @@ func TestReclaimClearsTheRunnerTerminalHandle(t *testing.T) {
 		if err := r.DB.QueryRow("SELECT terminal FROM agent_state WHERE agent = ?", agent).Scan(&got); err != nil || got.String != want {
 			t.Fatalf("%s terminal %q (%v), want %q", agent, got.String, err, want)
 		}
+	}
+}
+
+func TestDropTaskSessionClearsTheRunnerTerminalInTheTransaction(t *testing.T) {
+	r := registry(t)
+	storetest.Exec(t, r.DB, "UPDATE agent_state SET terminal = ? WHERE agent = 'bob'", term.RunnerHandle("n1", "%1"))
+	tx, err := r.DB.Begin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := DropTaskSession(tx, "bob", "n1"); err != nil {
+		t.Fatal(err)
+	}
+	if handle, err := db.Terminal(tx, "bob"); err != nil || handle != "" {
+		t.Fatalf("terminal in move: %q %v", handle, err)
+	}
+	if err := tx.Rollback(); err != nil {
+		t.Fatal(err)
+	}
+	if handle, err := db.Terminal(r.DB, "bob"); err != nil || handle != term.RunnerHandle("n1", "%1") {
+		t.Fatalf("terminal after rollback: %q %v", handle, err)
 	}
 }
 

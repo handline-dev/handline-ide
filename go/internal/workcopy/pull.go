@@ -160,12 +160,28 @@ func (p *Puller) runWith(w workrefs.Row, t *try, link any, pull func(workrefs.Ro
 
 // Pull copies what w's machine reported to the repository of the workspace's folder here and records it.
 func (p *Puller) Pull(w workrefs.Row) error {
-	return p.pull(w, "", workrefs.NoteCopied)
+	release := LockTask(w.Task)
+	defer release()
+	return p.PullLocked(w)
 }
 
 // PullRescue is Pull of a rescue: the machine serves it by its commit, since its session is gone, and the claim may have closed.
 func (p *Puller) PullRescue(w workrefs.Row) error {
+	release := LockTask(w.Task)
+	defer release()
 	return p.pull(w, w.ReportedSHA, workrefs.NoteRescued)
+}
+
+// PullLocked copies a claim while its LockTask is held.
+func (p *Puller) PullLocked(w workrefs.Row) error {
+	task, err := db.GetTask(p.DB, w.Task)
+	if err != nil {
+		return err
+	}
+	if task == nil || task.Ended() || task.Claim != w.Claim {
+		return fmt.Errorf("the task claim has closed")
+	}
+	return p.pull(w, "", workrefs.NoteCopied)
 }
 
 func (p *Puller) pull(w workrefs.Row, rescued string, note func(db.Q, int64, int64, string, string, int64) error) error {
@@ -191,6 +207,7 @@ func (p *Puller) pull(w workrefs.Row, rescued string, note func(db.Q, int64, int
 		return fmt.Errorf("%s is not a folder of %s", w.ReportedDir, site.Name)
 	}
 	have := p.have(repo, w.SHA)
+	old := gitrun.RunTimeout(repo, workbundle.Limit, "rev-parse", "--verify", "--quiet", w.Ref)
 	rcv, sha, err := workbundle.Receive(p.Dir, w.Ref, func(offset int64) (workbundle.Answer, error) {
 		got, err := p.Call(w.ReportedNode, "runner.work.pull", map[string]any{"agent": w.ReportedAgent, "have": have, "offset": offset, "rescue": rescued})
 		if err != nil {
@@ -202,7 +219,11 @@ func (p *Puller) pull(w workrefs.Row, rescued string, note func(db.Q, int64, int
 		return err
 	}
 	defer rcv.Close()
-	if err := rcv.Take(repo, w.Ref, sha, sha); err != nil {
+	rev := "HEAD"
+	if rescued != "" {
+		rev = sha
+	}
+	if err := rcv.TakeCAS(repo, w.Ref, rev, sha, strings.TrimSpace(old.Stdout)); err != nil {
 		return err
 	}
 	return note(p.DB, w.Task, w.Claim, sha, repo, p.now().Unix())

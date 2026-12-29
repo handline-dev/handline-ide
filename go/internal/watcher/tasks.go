@@ -21,7 +21,7 @@ const recentS = 86400
 const taskLooked = "((t.done_evidence IS NULL AND t.discarded_by IS NULL) OR COALESCE(t.done_at, t.discarded_at, 0) >= ?)"
 
 const taskPrint = "SELECT t.id, t.title, t.owner, t.opened_by, t.priority, t.sent_at, t.queued_by, t.done_evidence, t.done_at, t.discarded_by, t.discarded_at, " +
-	"t.timeout_s, t.parent_task, t.edited_at, t.delivered_at FROM tasks t WHERE " + taskLooked + " ORDER BY t.id"
+	"t.timeout_s, t.parent_task, t.edited_at, t.delivered_at, t.device, t.run_as FROM tasks t WHERE " + taskLooked + " ORDER BY t.id"
 
 // commentPrint is every task's comments: one on a task that ended long ago is a change too.
 const commentPrint = "SELECT task_id, COUNT(*), MAX(id), MAX(edited_at) FROM task_comments GROUP BY task_id"
@@ -36,6 +36,7 @@ var taskExtras = []struct {
 		"WHERE " + taskLooked + ") SELECT task_id, COUNT(*), MAX(state_at) FROM linked GROUP BY task_id", true},
 	{"SELECT task_id, COUNT(*) FROM task_blocks GROUP BY task_id", false},
 	{"SELECT task_id, COUNT(*), group_concat(agent), MAX(since) FROM task_turns GROUP BY task_id", false},
+	{reads.TaskMoveActionsSQL, false},
 	{db.ReviewEventsSQL, false}, // a story's sub-task Ready for the founder, or their OK or Redo
 	// each person's read marker of a task (task_seen:<person>:<task>): reading its comments changes their unread count
 	{"SELECT task, group_concat(mark) FROM (SELECT CAST(substr(name, instr(substr(name, 11), ':') + 11) AS INTEGER) AS task, " +
@@ -55,7 +56,7 @@ func (*Tasks) Name() string { return "tasks" }
 
 // Tables are the tables its reads touch (tables_test.go holds a list to what they touch).
 func (*Tasks) Tables() []string {
-	return []string{"agent_state", "agents", "cursors", "events", "meta", "people", "prefs", "requests", "task_blocks", "task_comments", "task_requests", "task_tags",
+	return []string{"actions", "agent_state", "agents", "cursors", "events", "meta", "people", "prefs", "requests", "task_blocks", "task_comments", "task_requests", "task_tags",
 		"task_turns", "tasks"} // prefs: a Later puts a task off
 }
 

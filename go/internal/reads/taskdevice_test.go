@@ -1,0 +1,51 @@
+package reads
+
+import (
+	"encoding/json"
+	"testing"
+
+	"github.com/handline/handline/go/data/actions"
+	"github.com/handline/handline/go/data/team/teamtest"
+	"github.com/handline/handline/go/protocol/rpc"
+)
+
+func TestTaskViewsNameThePersonAndMachineRunningIt(t *testing.T) {
+	e := testEnv(t)
+	addAgent(t, e, "worker", "")
+	worker := teamtest.Key(t, e.Home, "worker")
+	run(t, e, "INSERT INTO tasks(id, title, owner, opened_by, created_at, device) VALUES(1, 'work', ?, 'p1', 1, 'machine')", worker)
+	check := func(task map[string]any, person string) {
+		t.Helper()
+		runs, ok := task["runs_on"].(map[string]any)
+		if !ok || runs["person"] != person || runs["device"] != "machine" {
+			t.Fatalf("runs_on: %v", task["runs_on"])
+		}
+	}
+	got, err := e.taskGet(nil, map[string]any{"task": json.Number("1")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	check(got.(map[string]any), "p1")
+	row, _, err := actions.Begin(e.DB, actions.KindTaskMove, "t1", "move", "draining", map[string]any{"to": "target"}, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err = e.taskGet(nil, map[string]any{"task": json.Number("1")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	move, ok := got.(map[string]any)["last_action"].(map[string]any)
+	if !ok || move["id"] != row.ID || move["stage"] != "draining" || move["target"] != "target" {
+		t.Fatalf("task move: %v", move)
+	}
+	run(t, e, "UPDATE tasks SET run_as = 'p2' WHERE id = 1")
+	listed, err := e.tasksList(&rpc.Conn{Caller: rpc.Caller{Role: "owner"}}, map[string]any{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	items := listed.(map[string]any)["items"].([]any)
+	if len(items) != 1 {
+		t.Fatalf("tasks: %v", items)
+	}
+	check(items[0].(map[string]any), "p2")
+}

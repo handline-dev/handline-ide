@@ -303,6 +303,51 @@ func TestAHoldOnTheWorkspaceHoldsItsStartsAndTheWorkOfASessionItHas(t *testing.T
 	}
 }
 
+func TestAnAgentHoldKeepsItsStartsAndTurnsButNotItsTeammates(t *testing.T) {
+	p, _, _ := rig(t)
+	storetest.Exec(t, p.DB, "INSERT INTO agents(id, workspace, name, owner, created_at) VALUES(2, 1, 'ann', 'p1', 1)")
+	storetest.Exec(t, p.DB, "INSERT INTO agent_state(agent, state, updated, terminal) VALUES('a1', 'IDLE', 1, 'hl:%1')")
+	p.Hold("a1", "task is moving")
+	if got := p.Held("a1"); !got.HoldsAll() {
+		t.Fatalf("the session can still receive turns: %v", got)
+	}
+	if _, why := p.Where("a1"); why.None() {
+		t.Fatal("the held agent can still start")
+	}
+	if _, why := p.Where("a2"); !why.None() {
+		t.Fatalf("the teammate was held: %v", why)
+	}
+	if !p.Picking("a2") {
+		t.Fatal("the teammate start was not recorded")
+	}
+	const placementSucceeded = false
+	p.Placed("a2", placementSucceeded)
+	if p.Picking("a2") {
+		t.Fatal("the finished pick remains")
+	}
+	p.Unhold("a1")
+	if got := p.Held("a1"); len(got) != 0 {
+		t.Fatalf("the agent is still held: %v", got)
+	}
+}
+
+func TestTaskAndWorkspaceMovesCannotHoldTheSameAgent(t *testing.T) {
+	p, _, _ := rig(t)
+	if !p.HoldAgent("a1", "task is moving") {
+		t.Fatal("task move was not held")
+	}
+	if p.HoldWorkspace("w1", "workspace is moving") {
+		t.Fatal("workspace moved while its agent was moving")
+	}
+	p.Unhold("a1")
+	if !p.HoldWorkspace("w1", "workspace is moving") {
+		t.Fatal("workspace move was not held")
+	}
+	if p.HoldAgent("a1", "task is moving") {
+		t.Fatal("task moved while its workspace was moving")
+	}
+}
+
 // A CPU limit holds a start only while an agent on that machine is mid-turn or a start picked it, and a person passes it.
 func TestACPULimitHoldsOnlyWhileAnAgentWorksThereAndAPersonPassesIt(t *testing.T) {
 	p, here, _ := rig(t)

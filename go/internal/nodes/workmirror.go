@@ -3,6 +3,8 @@ package nodes
 import (
 	"path/filepath"
 
+	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/data/workrefs"
 	"github.com/handline/handline/go/internal/workbundle"
 	"github.com/handline/handline/go/protocol/rpc"
@@ -16,17 +18,15 @@ func (r *Registry) workMirror(c *rpc.Conn, p map[string]any) (any, error) {
 	if node == "" {
 		return nil, rpc.Refused("node.work.mirror is a runner's own call, on its link", "node", "")
 	}
-	holds, err := r.holdsBoard(node)
+	ref, _ := p["ref"].(string)
+	// the list, and any ref for a machine that mirrors the board's copy; a machine that does not may read the one ref of a task whose claim
+	// is placed on it, to start at the commit that task moved with
+	refused, err := r.mirrorRefused(node)
 	if err != nil {
 		return nil, err
 	}
-	if !holds {
-		return nil, rpc.Refused("only a shared machine mirrors the commits of tasks", "owner", "")
-	}
-	if on, err := r.keepsCopy(node); err != nil {
-		return nil, err
-	} else if !on {
-		return nil, rpc.Refused("the owner turned off the copies kept here", "off", "")
+	if refused != nil && ref == "" {
+		return nil, refused
 	}
 	if c.Door == rpc.RelayDoor {
 		return nil, rpc.Refused("the commits of tasks are not sent over the relay", "relay", "")
@@ -38,7 +38,6 @@ func (r *Registry) workMirror(c *rpc.Conn, p map[string]any) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	ref, _ := p["ref"].(string)
 	if ref == "" {
 		refs := map[string]string{}
 		for _, w := range held {
@@ -49,6 +48,20 @@ func (r *Registry) workMirror(c *rpc.Conn, p map[string]any) (any, error) {
 	for _, w := range held {
 		if w.Ref != ref {
 			continue
+		}
+		if refused != nil {
+			if placed, err := r.placedOn(w.Task, node); err != nil {
+				return nil, err
+			} else if !placed {
+				return nil, refused
+			}
+			pin, owed, err := workrefs.PinOwed(r.DB, w.Task)
+			if err != nil {
+				return nil, err
+			}
+			if !owed || pin.Ref != ref {
+				return nil, refused
+			}
 		}
 		var have []string
 		if list, ok := p["have"].([]any); ok {
@@ -62,4 +75,37 @@ func (r *Registry) workMirror(c *rpc.Conn, p map[string]any) (any, error) {
 		return workbundle.Serve(filepath.Join(r.Home, "work-copy"), node, w.Folder, w.Ref, have, offset)
 	}
 	return nil, rpc.Refused("the main computer keeps no such ref", "ref", "")
+}
+
+// mirrorRefused is the refusal a machine meets as a mirror of the main computer's commits, nil for one that may mirror them.
+func (r *Registry) mirrorRefused(node string) (*rpc.Error, error) {
+	holds, err := r.holdsBoard(node)
+	if err != nil {
+		return nil, err
+	}
+	if !holds {
+		return rpc.Refused("only a shared machine mirrors the commits of tasks", "owner", ""), nil
+	}
+	if on, err := r.keepsCopy(node); err != nil {
+		return nil, err
+	} else if !on {
+		return rpc.Refused("the owner turned off the copies kept here", "off", ""), nil
+	}
+	return nil, nil
+}
+
+// placedOn is whether the open task's claim is placed on node: its session runs there, or is to start there.
+func (r *Registry) placedOn(task int64, node string) (bool, error) {
+	row, err := db.GetTask(r.DB, task)
+	if err != nil {
+		return false, err
+	}
+	if row == nil || row.Ended() || row.Device.String == "" {
+		return false, nil
+	}
+	if row.Device.String == node {
+		return true, nil
+	}
+	of, err := team.NodeOfDevice(r.DB, row.Device.String)
+	return of == node, err
 }

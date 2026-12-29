@@ -42,28 +42,11 @@ type Placer struct {
 	Passes func(agent string) bool
 	Log    func(format string, a ...any)
 
-	mu       sync.Mutex
-	reserved map[string]int    // by machine, the sessions picked for it whose terminal is not open yet
-	picked   map[string]string // by agent, the machine of its pick until its terminal opens or fails
-	holds    map[string]string // by workspace key, why its agents start nothing now (Hold)
-}
-
-// Hold holds every new session and every new turn of the agents of workspace ws (its key), why said of it by name ("harbor is moving to
-// MacBook Air"), until Unhold; a turn under way goes on.
-func (p *Placer) Hold(ws, why string) {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	if p.holds == nil {
-		p.holds = map[string]string{}
-	}
-	p.holds[ws] = why
-}
-
-// Unhold ends Hold.
-func (p *Placer) Unhold(ws string) {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	delete(p.holds, ws)
+	mu           sync.Mutex
+	reserved     map[string]int    // by machine, the sessions picked for it whose terminal is not open yet
+	picked       map[string]string // by agent, the machine of its pick until its terminal opens or fails
+	holds        map[string]string // by workspace or agent key, why work starts nothing now (Hold)
+	movingAgents map[string]string // agent to workspace, for mutually exclusive moves
 }
 
 // need is what an agent's session needs: its machine, its workspace (key) and its vendor's CLI.
@@ -76,7 +59,6 @@ type need struct {
 	task      int64  // the open task its session is for, 0 for none
 	assigner  string // who gave that task, while it has no machine of its own (taskAt)
 	placed    bool   // its machine was picked among the shared ones, and is kept when its session is asked for
-	was       string // the machine its task kept before it was set to Off, which placed it again
 	home      string // the machine of its workspace's checkout, the one machine that holds a copy for now (holdsCopy)
 	wsName    string // its workspace's name, for the words of a hold
 	wsID      int64  // its workspace's id, 0 for none
@@ -134,9 +116,12 @@ func (p *Placer) HeldByMachine(agent string) hold.List {
 
 func (p *Placer) held(agent string, n need) hold.List {
 	p.mu.Lock()
-	why := p.holds[n.workspace]
+	why := p.holds[n.agent]
+	if why == "" {
+		why = p.holds[n.workspace]
+	}
 	p.mu.Unlock()
-	if why != "" && n.workspace != "" {
+	if why != "" {
 		return hold.List{moving(why)}
 	}
 	var terminal sql.NullString
@@ -189,13 +174,6 @@ func (p *Placer) Placed(agent string, ok bool) {
 	}
 }
 
-func (p *Placer) release(agent string) {
-	if node, had := p.picked[agent]; had {
-		p.reserved[node]--
-		delete(p.picked, agent)
-	}
-}
-
 // CannotStart is why agent's machine can start no session of its now, "" when it can or only its CPU limit holds it.
 func (p *Placer) CannotStart(agent string) hold.Reason {
 	n, err := p.needOf(agent)
@@ -241,6 +219,9 @@ func (p *Placer) lacks(n need) hold.Reason {
 	if n.agent == "" {
 		return hold.Reason{} // not on the roster: on the master, as before runners
 	}
+	if why := p.holds[n.agent]; why != "" {
+		return moving(why)
+	}
 	if why := p.holds[n.workspace]; why != "" && n.workspace != "" {
 		return moving(why)
 	}
@@ -248,11 +229,23 @@ func (p *Placer) lacks(n need) hold.Reason {
 	if n.machine != "" {
 		node = n.machine
 	}
+	if _, err := p.Reg.IsOn(node); errors.Is(err, sql.ErrNoRows) {
+		return hold.Reason{Kind: hold.DeviceUnfit, Device: node, Cause: "Its machine was removed"}
+	}
+	if why := p.Reg.Takes(node); why.Kind == hold.DeviceOff {
+		return why
+	}
 	if n.wsID != 0 && !p.hasCopy(n, node) {
 		return hold.Reason{Kind: hold.DeviceUnfit, Device: node, Cause: p.copyWait(n, node)}
 	}
-	if why := p.unshared(node, n); !why.None() {
-		return why
+	if n.task != 0 {
+		if why := p.taskShare(n, node); !why.None() {
+			return why
+		}
+	} else {
+		if why := p.unshared(node, n); !why.None() {
+			return why
+		}
 	}
 	if why := p.unfit(node, n); !why.None() {
 		return why
@@ -464,14 +457,12 @@ func (p *Placer) taskMachine(n need, fresh startKind) (need, error) {
 	switch {
 	case t.id == 0:
 	case t.device == "" && fresh == withTerminal && team.HasTerminal(p.DB, n.agent): // a session under way stays where it runs
-	case t.device != "" && !t.again:
+	case t.device != "":
 		n.machine = t.device // a machine without a copy of the workspace holds it (lacks)
 	default:
 		n.assigner = t.assigner
 		if node := p.pick(n); node != "" {
-			n.machine, n.placed, n.was = node, true, t.device
-		} else if t.device != "" && n.home != "" && n.home != t.device {
-			n.machine, n.placed, n.was = n.home, true, t.device // none is shared with its assigner: it goes to its workspace's own machine, not the one set to Off
+			n.machine, n.placed = node, true
 		}
 	}
 	return n, nil

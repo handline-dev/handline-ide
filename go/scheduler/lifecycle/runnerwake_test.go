@@ -176,6 +176,21 @@ func TestAClosedAgentOnARunnerSetToOffStartsFreshElsewhere(t *testing.T) {
 	}
 }
 
+func TestAClosedAgentWithAnAssignedTaskWaitsOnItsOffRunner(t *testing.T) {
+	m, r, tm, sp := closedOnRunner(t)
+	r.off = true
+	check(db.SetAgentState(m.Q, "a", states.Idle, 0, ""))
+	_, err := m.Q.Exec("INSERT INTO tasks(id, title, owner, opened_by, created_at, device) VALUES(1, 'work', 'a', 'p1', 0, 'box')")
+	check(err)
+	const taskCurrent = true
+	check(db.SetCurrentTask(m.Q, "a", 1, taskCurrent))
+	ok, said, err := m.WakeAgent("a", WakeOpts{})
+	if err != nil || ok {
+		t.Fatalf("%v %q %v", ok, said, err)
+	}
+	assertWaited(t, m, tm, sp, said, "it is set to Off", 0)
+}
+
 // With no other machine to take it, an agent whose runner is set to Off waits for it, its terminal and conversation kept.
 func TestAClosedAgentOnTheOnlyMachineSetToOffWaitsForIt(t *testing.T) {
 	m, r, tm, sp := closedOnRunner(t)

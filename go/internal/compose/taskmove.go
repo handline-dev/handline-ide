@@ -1,0 +1,192 @@
+package compose
+
+import (
+	"errors"
+	"fmt"
+	"time"
+
+	"github.com/handline/handline/go/data/actions"
+	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/data/workrefs"
+	"github.com/handline/handline/go/internal/nodes"
+	"github.com/handline/handline/go/internal/runner"
+	"github.com/handline/handline/go/internal/sessionrpc"
+	"github.com/handline/handline/go/internal/taskmove"
+	"github.com/handline/handline/go/internal/workcopy"
+	"github.com/handline/handline/go/scheduler/worktreepaths"
+	"github.com/handline/handline/go/taskboard/taskwrites"
+)
+
+type taskMovePlacer interface {
+	PickFor(string, string) (string, error)
+	HoldAgent(string, string) bool
+	Unhold(string)
+	Picking(string) bool
+}
+
+type taskMovePorts struct {
+	p      *Parts
+	cfg    Config
+	reg    *nodes.Registry
+	placer taskMovePlacer
+	policy taskmove.Policy
+}
+
+func (p *Parts) startTaskMove(cfg Config) sessionrpc.StartTaskMove {
+	p.taskMovesOnce.Do(func() {
+		reg := cfg.Nodes
+		if reg == nil || reg.ShareOf == nil {
+			return
+		}
+		placer, ok := reg.Placer.(taskMovePlacer)
+		if !ok {
+			return
+		}
+		ports := &taskMovePorts{p: p, cfg: cfg, reg: reg, placer: placer}
+		ports.policy = taskmove.Policy{DB: p.db, PickFor: placer.PickFor, Offline: reg.Offline, IsOn: reg.IsOn, ShareOf: reg.ShareOf, Takes: reg.Takes}
+		p.taskMoves = &taskmove.Mover{DB: p.db, Ports: ports, Now: cfg.Now}
+	})
+	if p.taskMoves == nil {
+		return nil
+	}
+	return func(in taskmove.Request) (actions.Row, error) { return p.taskMoves.Start(in) }
+}
+
+func (p *taskMovePorts) Prepare(in taskmove.Request) (taskmove.Plan, error) {
+	plan, err := p.policy.Prepare(in)
+	if err == nil {
+		if !plan.SourceOffline && plan.Move.From != p.reg.Self {
+			if why := p.reg.WireWhy(plan.Move.From, runner.WireStoppedWork, "move a running task"); why != "" {
+				return plan, errors.New(why)
+			}
+		}
+		plan.Move.FromName = p.reg.NodeName(in.From)
+	}
+	return plan, err
+}
+
+func (p *taskMovePorts) CheckTarget(plan taskmove.Plan) error {
+	return p.policy.CheckTarget(plan)
+}
+
+func (p *taskMovePorts) Drain(plan taskmove.Plan, pin func(bool) error) (func(), error) {
+	held, ok := p.p.HeldPorts()
+	if !ok || p.p.LC == nil {
+		return nil, fmt.Errorf("the daemon is still starting; try the move again")
+	}
+	d := taskmove.Drainer{
+		Hold: func(plan taskmove.Plan) bool {
+			return p.placer.HoldAgent(plan.Agent, fmt.Sprintf("T%d is moving to %s", plan.Move.Task, p.reg.NodeName(plan.Move.To)))
+		},
+		Unhold:  func(plan taskmove.Plan) { p.placer.Unhold(plan.Agent) },
+		Picking: p.placer.Picking, Alive: held.Alive, Idle: held.Idle, Close: held.Close, Fence: p.reg.Fence,
+		BeforeClose: func(plan taskmove.Plan) error {
+			if plan.Move.From == p.reg.Self || p.p.LC.roster.RepoOf(plan.Agent) == "" {
+				return nil
+			}
+			_, err := p.remoteSource(plan)
+			return err
+		},
+		Gone: func(plan taskmove.Plan) (bool, error) {
+			if plan.Move.From != p.reg.Self {
+				return true, nil // A runner's stray is fenced by its claim and local session identity.
+			}
+			return p.p.LC.Manager.SessionGone(plan.Agent)
+		},
+		LetGo: func(agent string) (bool, string) {
+			ok, said, err := p.p.LC.Manager.LetGo(agent)
+			if err != nil {
+				return false, err.Error()
+			}
+			return ok, said
+		},
+	}
+	var unlock func()
+	release, err := d.Drain(plan, func(hadSession bool) error {
+		unlock = workcopy.LockTask(plan.Move.Task)
+		return pin(hadSession)
+	})
+	if release == nil {
+		return nil, err
+	}
+	return func() {
+		if unlock != nil {
+			unlock()
+		}
+		if !plan.SourceOffline && plan.Move.From != p.reg.Self {
+			_, _ = p.reg.Call(plan.Move.From, "runner.work.release", map[string]any{"agent": plan.Agent})
+		}
+		release()
+	}, err
+}
+
+func (p *taskMovePorts) Pin(plan taskmove.Plan, hadSession bool) (string, error) {
+	if _, _, _, _, err := workrefs.Current(p.p.db, plan.Move.Task); err != nil {
+		return "", err
+	}
+	if hadSession && !plan.SourceOffline {
+		if err := p.copySession(plan); err != nil {
+			return "", err
+		}
+	}
+	return fmt.Sprintf("Moved from %s to %s to run on %s. Uncommitted edits stay on %s.", p.reg.NodeName(plan.Move.From), p.reg.NodeName(plan.Move.To), plan.Move.Person, p.reg.NodeName(plan.Move.From)), nil
+}
+
+func (p *taskMovePorts) copySession(plan taskmove.Plan) error {
+	repo := p.p.LC.roster.RepoOf(plan.Agent)
+	if repo == "" {
+		return nil
+	}
+	if plan.Move.From == p.reg.Self {
+		state, err := db.GetAgentState(p.p.db, plan.Agent)
+		if err != nil {
+			return err
+		}
+		if state == nil || state.Worktree.String == "" {
+			return fmt.Errorf("the agent's worktree is not recorded")
+		}
+		return workcopy.KeepLocalLocked(p.p.db, plan.Agent, plan.Move.Task, plan.Move.Claim, p.reg.Self, repo, worktreepaths.RecordedPath(state.Worktree.String), time.Now())
+	}
+	row, err := p.remoteSource(plan)
+	if err != nil {
+		return err
+	}
+	return p.p.workPull(p.cfg).PullLocked(row)
+}
+
+func (p *taskMovePorts) remoteSource(plan taskmove.Plan) (workrefs.Row, error) {
+	if p.reg.LinkOf(plan.Move.From) == nil || !p.reg.Direct(plan.Move.From) {
+		return workrefs.Row{}, fmt.Errorf("the source needs a direct link to copy its commits")
+	}
+	beat, _, _ := p.reg.Heard(plan.Move.From)
+	if beat.Metered {
+		return workrefs.Row{}, fmt.Errorf("the source is on phone data")
+	}
+	row, err := workrefs.CurrentRow(p.p.db, plan.Move.Task)
+	if err != nil {
+		return workrefs.Row{}, err
+	}
+	if row.ReportedDir == "" || row.ReportedNode != plan.Move.From || row.ReportedAgent != plan.Agent {
+		return workrefs.Row{}, fmt.Errorf("the source has not reported its worktree yet; try the move again")
+	}
+	return row, nil
+}
+
+func (p *taskMovePorts) Teller() taskwrites.Teller { return p.p.LC.Env }
+func (p *taskMovePorts) Committed(plan taskmove.Plan) {
+	p.reg.CompleteTaskMove(plan.Move.From, plan.Agent)
+}
+func (p *taskMovePorts) Aborted(plan taskmove.Plan, err error) {
+	if !errors.Is(err, taskmove.ErrStray) {
+		p.p.ActNow(plan.Agent)
+	}
+}
+func (p *taskMovePorts) Finished(plan taskmove.Plan, out taskwrites.DeviceMoved) {
+	if out.Handover != nil {
+		if out.Asked != nil {
+			out.Handover.After = out.Asked.After
+		}
+		p.p.LC.Env.HandedOver(*out.Handover)
+	}
+	p.p.ActNow(out.Holder)
+}

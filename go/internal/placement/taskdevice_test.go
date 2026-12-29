@@ -9,6 +9,7 @@ import (
 	"github.com/handline/handline/go/internal/nodes"
 	"github.com/handline/handline/go/internal/runner"
 	"github.com/handline/handline/go/kit/hold"
+	"github.com/handline/handline/go/kit/paths"
 	"github.com/handline/handline/go/kit/storetest"
 )
 
@@ -53,6 +54,49 @@ func TestATaskStartsOnASharedMachineAndWaitsThereForALogin(t *testing.T) {
 	hear(true) // a login there, with no event for the daemon to miss
 	if node, why := p.Where("bob"); node != "r1" || !why.None() {
 		t.Fatalf("after the login: %q %+v", node, why)
+	}
+}
+
+func TestPickForUsesTheTakersSharedMachinesWithoutMakingASeat(t *testing.T) {
+	p, hear := sharing(t)
+	hear(true)
+	storetest.Exec(t, p.DB, "INSERT INTO people(id, display_name, role, created_at) VALUES(2, 'Member', 'member', 1)")
+	p.Copies = fakeCopies{holds: map[string]bool{"m0": true, "r1": true}, copyable: true}
+	p.Reg.ShareOf = func(node string) (nodes.Share, error) {
+		if node == "r1" {
+			return nodes.Share{Mode: config.SharePeople, Person: "p1", With: []string{"p2"}}, nil
+		}
+		return nodes.Share{Mode: config.SharePeople, Person: "p1"}, nil
+	}
+	key, err := paths.AgentKeyIn(p.DB, "bob")
+	if err != nil {
+		t.Fatal(err)
+	}
+	before, _, err := team.FindSeat(p.DB, key, "p2")
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := p.PickFor(key, "p2")
+	if err != nil || got != "r1" {
+		t.Fatalf("pick: %q %v", got, err)
+	}
+	_, seat, err := team.FindSeat(p.DB, key, "p2")
+	if err != nil || seat != "" {
+		t.Fatalf("created a seat of %q: %q %v", before, seat, err)
+	}
+}
+
+func TestAssignedTaskWaitsWhenItsPersonLosesAccess(t *testing.T) {
+	p, hear := sharing(t)
+	hear(true)
+	storetest.Exec(t, p.DB, "UPDATE tasks SET device = 'r1'")
+	p.Reg.ShareOf = func(string) (nodes.Share, error) { return nodes.Share{Mode: config.ShareOff, Person: "p2"}, nil }
+	if _, why := p.Where("bob"); why.Kind != hold.DeviceUnfit || why.Device != "r1" {
+		t.Fatalf("an unshared machine must hold the task: %+v", why)
+	}
+	storetest.Exec(t, p.DB, "UPDATE tasks SET run_as = 'p2'")
+	if node, why := p.Where("bob"); node != "r1" || !why.None() {
+		t.Fatalf("the machine's owner can use their private machine: %q %+v", node, why)
 	}
 }
 
@@ -161,9 +205,8 @@ func TestATaskOfAMainComputerWorkspaceWaitsOnARunnerForItsCopy(t *testing.T) {
 	}
 }
 
-// A task kept on a machine set to Off is placed again, This device included: Off is the later word. The new machine replaces the kept
-// one; with no other machine to take it, the task waits on the Off one with its reason.
-func TestATaskKeptOnAMachineSetToOffIsPlacedAgain(t *testing.T) {
+// An assigned task waits on its machine even when the machine is set to Off.
+func TestATaskKeptOnAMachineSetToOffWaitsThere(t *testing.T) {
 	p, hear := sharing(t)
 	hear(true)
 	storetest.Exec(t, p.DB, "UPDATE workspaces SET machine = 'm0'")
@@ -171,29 +214,29 @@ func TestATaskKeptOnAMachineSetToOffIsPlacedAgain(t *testing.T) {
 	p.Reg.ShareOf = func(node string) (nodes.Share, error) { return shares[node], nil }
 	storetest.Exec(t, p.DB, "UPDATE tasks SET device = 'r1'")
 	storetest.Exec(t, p.DB, "UPDATE nodes SET working = 0 WHERE id = 'r1'")
-	if !p.Elsewhere("bob", "r1") {
-		t.Fatal("the master can take it")
-	}
-	if node, why := p.Where("bob"); node != "" || !why.None() {
-		t.Fatalf("placed on the master instead of waiting on r1: %q %+v", node, why)
+	if node, why := p.Where("bob"); node != "" || why.Kind != hold.DeviceOff || why.Device != "r1" {
+		t.Fatalf("the task must wait on r1: %q %+v", node, why)
 	}
 	var device string
-	if err := p.DB.QueryRow("SELECT device FROM tasks WHERE id = 1").Scan(&device); err != nil || device != "m0" {
-		t.Fatalf("the task keeps its new machine: %q %v", device, err)
+	if err := p.DB.QueryRow("SELECT device FROM tasks WHERE id = 1").Scan(&device); err != nil || device != "r1" {
+		t.Fatalf("the task keeps its assigned machine: %q %v", device, err)
 	}
-	storetest.Exec(t, p.DB, "UPDATE nodes SET working = 1 WHERE id = 'r1'")
-	if got := p.Next("bob"); got != "" {
-		t.Fatalf("a machine back On does not draw it back: %q", got)
-	}
+}
+
+func TestATaskKeptOnARemovedMachineWaitsThere(t *testing.T) {
+	p, hear := sharing(t)
+	hear(true)
 	storetest.Exec(t, p.DB, "UPDATE tasks SET device = 'r1'")
-	shares["m0"] = nodes.Share{Mode: config.ShareOff, Person: "p1"}
-	storetest.Exec(t, p.DB, "UPDATE workspaces SET machine = 'r1'")
-	storetest.Exec(t, p.DB, "UPDATE nodes SET working = 0 WHERE id = 'r1'")
-	if p.Elsewhere("bob", "r1") {
-		t.Fatal("no other machine can take it")
+	storetest.Exec(t, p.DB, "DELETE FROM nodes WHERE id = 'r1'")
+	if n, err := p.needOf("bob"); err != nil || n.machine != "r1" {
+		t.Fatalf("assigned task: %+v %v", n, err)
 	}
-	if _, why := p.Where("bob"); why.Kind != hold.DeviceOff || why.Device != "r1" {
-		t.Fatalf("no other machine can take it: %+v", why)
+	if _, why := p.Where("bob"); why.Kind != hold.DeviceUnfit || why.Cause != "Its machine was removed" {
+		t.Fatalf("the removed machine must hold the task: %+v", why)
+	}
+	var device string
+	if err := p.DB.QueryRow("SELECT device FROM tasks WHERE id = 1").Scan(&device); err != nil || device != "r1" {
+		t.Fatalf("the task lost its machine: %q %v", device, err)
 	}
 }
 
@@ -267,23 +310,6 @@ func TestAnIdleSessionRelocatesOnlyWhereItsTaskMayStartElsewhere(t *testing.T) {
 	storetest.Exec(t, p.DB, "UPDATE agent_state SET terminal = NULL")
 	if p.Relocates("bob") {
 		t.Fatal("a closed session has nothing to end")
-	}
-}
-
-// A task kept on a machine set to Off, with no machine shared with its assigner to take it, goes to its workspace's own machine instead of
-// waiting on the Off one.
-func TestATaskKeptOnAMachineSetToOffFallsBackToItsWorkspacesMachine(t *testing.T) {
-	p, hear := sharing(t)
-	hear(true)
-	storetest.Exec(t, p.DB, "UPDATE workspaces SET machine = 'm0'")
-	storetest.Exec(t, p.DB, "UPDATE tasks SET device = 'r1'")
-	storetest.Exec(t, p.DB, "UPDATE nodes SET working = 0 WHERE id = 'r1'")
-	if node, why := p.Where("bob"); node != "" || !why.None() {
-		t.Fatalf("started on the workspace's machine, the master: %q %+v", node, why)
-	}
-	var device string
-	if err := p.DB.QueryRow("SELECT device FROM tasks WHERE id = 1").Scan(&device); err != nil || device != "m0" {
-		t.Fatalf("the task keeps the machine it moved to: %q %v", device, err)
 	}
 }
 

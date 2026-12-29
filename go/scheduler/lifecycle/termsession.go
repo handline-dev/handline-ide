@@ -204,6 +204,16 @@ func (m *Manager) StillEnding(agent string) (yes bool, err error) {
 	return m.stillEnding(agent), nil
 }
 
+// SessionGone reports whether no local session process or unfinished close remains.
+func (m *Manager) SessionGone(agent string) (gone bool, err error) {
+	defer catch(&err)
+	if m.stillEnding(agent) {
+		return false, nil
+	}
+	pid, _ := m.termSession(agent)
+	return pid == 0 || m.TermRun != nil && m.TermRun.PidGone(pid), nil
+}
+
 // OrphanGiveUpS is how long a session that outlived its pane is waited for: past it the agent is reported as needing a person, and the
 // session is still never started over.
 const OrphanGiveUpS = 6 * 3600

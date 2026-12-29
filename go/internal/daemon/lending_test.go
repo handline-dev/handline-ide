@@ -149,12 +149,16 @@ func TestAJoinedMachineIsItsPersonsDeviceOnAndOnlyTheySwitchOrTakeItBack(t *test
 		t.Fatal("revoking the device kept its node row")
 	}
 	var named int
-	if err := d.db.QueryRow("SELECT (SELECT COUNT(*) FROM workspaces WHERE machine IS NOT NULL) + (SELECT COUNT(*) FROM tasks WHERE device IS NOT NULL) + " +
+	if err := d.db.QueryRow("SELECT (SELECT COUNT(*) FROM workspaces WHERE machine IS NOT NULL) + " +
 		"(SELECT COUNT(*) FROM agent_state WHERE node IS NOT NULL)").Scan(&named); err != nil {
 		t.Fatal(err)
 	}
 	if named != 0 {
 		t.Fatalf("after the revoke %d rows still name the machine that left", named)
+	}
+	var device string
+	if err := d.db.QueryRow("SELECT device FROM tasks WHERE id = 91").Scan(&device); err != nil || device != "n-mia" {
+		t.Fatalf("the task must keep its device until moved: %q %v", device, err)
 	}
 }
 

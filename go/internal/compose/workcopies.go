@@ -11,9 +11,29 @@ import (
 // workCopies is the sweep of the copy of tasks' commits on this machine: it pulls the commits of claims running on other machines
 // (workcopy.Puller, nothing without runners) and removes the refs of closed tasks.
 func (p *Parts) workCopies(cfg Config) func(db.Q, int64) error {
-	var puller *workcopy.Puller
-	if reg := cfg.Nodes; reg != nil {
-		puller = &workcopy.Puller{DB: p.db, Self: reg.Self, Dir: filepath.Join(cfg.Home, "work-copy"), Call: reg.Call, Link: reg.LinkOf, Now: cfg.Now, Log: cfg.Log,
+	puller := p.workPull(cfg)
+	return func(db.Q, int64) error {
+		now := time.Now()
+		if cfg.Now != nil {
+			now = cfg.Now()
+		}
+		if err := workcopy.RemoveClosed(p.db, now, cfg.Log); err != nil {
+			return err
+		}
+		if puller == nil {
+			return nil
+		}
+		return puller.Sweep()
+	}
+}
+
+func (p *Parts) workPull(cfg Config) *workcopy.Puller {
+	p.workPullOnce.Do(func() {
+		reg := cfg.Nodes
+		if reg == nil {
+			return
+		}
+		p.workPuller = &workcopy.Puller{DB: p.db, Self: reg.Self, Dir: filepath.Join(cfg.Home, "work-copy"), Call: reg.Call, Link: reg.LinkOf, Now: cfg.Now, Log: cfg.Log,
 			Rescues: func() (out []workcopy.Rescue) {
 				for _, r := range reg.Rescues() {
 					out = append(out, workcopy.Rescue(r))
@@ -31,18 +51,6 @@ func (p *Parts) workCopies(cfg Config) func(db.Q, int64) error {
 				}
 				return ""
 			}}
-	}
-	return func(db.Q, int64) error {
-		now := time.Now()
-		if cfg.Now != nil {
-			now = cfg.Now()
-		}
-		if err := workcopy.RemoveClosed(p.db, now, cfg.Log); err != nil {
-			return err
-		}
-		if puller == nil {
-			return nil
-		}
-		return puller.Sweep()
-	}
+	})
+	return p.workPuller
 }

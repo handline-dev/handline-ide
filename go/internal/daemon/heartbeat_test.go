@@ -2,6 +2,7 @@ package daemon
 
 import (
 	"context"
+	"encoding/json"
 	"maps"
 	"os"
 	"os/exec"
@@ -227,7 +228,15 @@ func rescuedOnMove(t *testing.T, r *runner.Runner, home, origin, pushed, wt stri
 	}
 	until(t, "bob's session let go", func() bool {
 		b, _ := os.ReadFile(runner.StateFile(home))
-		return !strings.Contains(string(b), "bob")
+		var sessions map[string]struct {
+			Stopped bool   `json:"stopped"`
+			Handle  string `json:"handle"`
+		}
+		if json.Unmarshal(b, &sessions) != nil {
+			return false
+		}
+		session, exists := sessions["bob"]
+		return !exists || session.Stopped && session.Handle == ""
 	})
 }
 

@@ -182,6 +182,7 @@ type Runner struct {
 	sendMu      sync.Mutex                            // one send up at a time, so two never cross
 	stopped     bool                                  // Close ran: no link is kept from here
 	sessions    map[string]session
+	ended       map[string]session                             // by agent: the stopped session whose folder is kept (stopped.go)
 	ghLogins    *ghlogin.Manager                               // the GitHub logins the master started here, made at the first (githubLogins)
 	loginMgr    *weblogin.Manager                              // the logins the master started here, made at the first (logins)
 	runLogout   func(argv []string, env map[string]string) int // a test's stand-in for the vendor's logout (team.RunLogout)
@@ -202,19 +203,20 @@ type Runner struct {
 	screens *screenpipe.Streams // the master's watches of its agents' screens, ended the same way
 	lent    lentRuns            // the commands the master's sessions run here, ended the same way
 	// rescuing is the agents whose session's rescue runs now; rescueFails how many times each one's push failed.
-	rescuing    map[string]bool
-	rescueFails map[string]int
-	stop        chan struct{}
-	once        sync.Once
-	pulling     sync.Mutex                   // held by Pull
-	workPulling sync.Mutex                   // held by PullWork
-	storeCopies map[string]*boardcopy.Mirror // this machine's copy of each person's store, by person (under pulling)
-	copy        boardcopy.Mirror             // this machine's copy of the board as Pull keeps it (under pulling)
-	leading     bool                         // node.promote makes this machine the master: no pull writes into the copy (under pulling)
-	promoting   atomic.Bool
-	metered     atomic.Bool // the network was a phone's or counted at the last heartbeat: Pull waits
-	promoted    chan struct{}
-	promoteOnce sync.Once
+	rescuing     map[string]bool
+	rescueFails  map[string]int
+	stop         chan struct{}
+	once         sync.Once
+	pulling      sync.Mutex                   // held by Pull
+	workPulling  sync.Mutex                   // held by PullWork
+	workFetching sync.Mutex                   // held by workFetch
+	storeCopies  map[string]*boardcopy.Mirror // this machine's copy of each person's store, by person (under pulling)
+	copy         boardcopy.Mirror             // this machine's copy of the board as Pull keeps it (under pulling)
+	leading      bool                         // node.promote makes this machine the master: no pull writes into the copy (under pulling)
+	promoting    atomic.Bool
+	metered      atomic.Bool // the network was a phone's or counted at the last heartbeat: Pull waits
+	promoted     chan struct{}
+	promoteOnce  sync.Once
 	// fetching is set while the master's build is fetched (takeBuild); refusedBuild is why each version's build was refused (under
 	// mu); again is closed once one was taken, againExe its handlined (under mu).
 	fetching     atomic.Bool
@@ -250,6 +252,8 @@ type session struct {
 	// worktree belongs to: what the heartbeat tells the main computer, which copies the commits (workcopy).
 	Committed string `json:"committed,omitempty"`
 	Repo      string `json:"repo,omitempty"`
+	// Stopped marks a session that ended, of which only Folder is kept (stopped.go).
+	Stopped bool `json:"stopped,omitempty"`
 }
 
 // Client is the client a runner's hello names on its link: the master takes only that connection for the runner's link.
@@ -312,7 +316,7 @@ func Start(cfg Config) (*Runner, error) {
 	if err := installAgentHooks(cfg); err != nil {
 		return nil, fmt.Errorf("agent hooks: %w", err)
 	}
-	r := &Runner{cfg: cfg, author: accountsrv.AuthorWatch{Home: cfg.Home}, sessions: map[string]session{}, sent: map[string]map[string]homefiles.Stamp{},
+	r := &Runner{cfg: cfg, author: accountsrv.AuthorWatch{Home: cfg.Home}, sessions: map[string]session{}, ended: map[string]session{}, sent: map[string]map[string]homefiles.Stamp{},
 		pushers: map[string]*pusher{}, pushFail: map[string]pushFailure{}, sessionless: map[string]time.Time{}, rescuing: map[string]bool{}, rescueFails: map[string]int{}, stop: make(chan struct{}), changed: map[string]bool{}, turnSent: make(chan struct{}, 1),
 		beatNow: make(chan struct{}, 1), promoted: make(chan struct{}), seenAt: time.Now(),
 		refusedBuild: map[string]string{}, again: make(chan struct{}), left: make(chan struct{}), meters: meters{home: cfg.AccountsHome, meter: cfg.Meter}}
@@ -330,6 +334,7 @@ func Start(cfg Config) (*Runner, error) {
 		if err := json.Unmarshal(b, &r.sessions); err != nil {
 			return nil, fmt.Errorf("%s: %w", StateFile(cfg.Home), err)
 		}
+		r.splitStopped()
 	}
 	r.local = rpc.NewServer(cfg.Auth, cfg.Sha, 0, "local", cfg.Log)
 	r.local.Register("work.committed", rpc.Method{Role: "agent", Handler: r.committed})
@@ -1086,6 +1091,10 @@ func (r *Runner) serve(method string, p map[string]any) (any, error) {
 		return r.project(p)
 	case "runner.work.pull":
 		return r.workPull(p)
+	case "runner.work.release":
+		return r.releaseWork(str("agent"))
+	case "runner.work.fetch":
+		return r.workFetch(p)
 	case "runner.file":
 		return fileon.Serve(p)
 	case "runner.running":
@@ -1148,6 +1157,7 @@ func (r *Runner) open(agent, folder, command string) (any, error) {
 	}
 	r.mu.Lock()
 	r.sessions[agent] = session{Handle: handle, Pid: pid, Folder: folder}
+	delete(r.ended, agent)
 	err := r.save()
 	r.mu.Unlock()
 	if err != nil {
@@ -1171,12 +1181,13 @@ func (r *Runner) close(agent, handle string) (any, error) {
 }
 
 // forgetSession drops agent's session s, which is no longer the agent's proof, and what was sent up of its files; a session opened
-// for the agent since stays.
+// for the agent since stays. Its folder is kept (stopped.go).
 func (r *Runner) forgetSession(agent string, s session) error {
 	r.cfg.Tokens.Forget(agent, s.Pid)
 	r.mu.Lock()
 	if r.sessions[agent] == s {
 		delete(r.sessions, agent)
+		r.keepStopped(agent, s)
 	}
 	err := r.save()
 	r.mu.Unlock()
@@ -1219,6 +1230,7 @@ func (r *Runner) respawn(handle string) (any, error) {
 	}
 	if !recorded {
 		delete(r.sessions, agent)
+		r.keepStopped(agent, s)
 		return nil, errors.Join(fmt.Errorf("the new shell of %s could not be recorded, so its terminal is closed", agent), r.save())
 	}
 	r.sessions[agent] = session{Handle: handle, Pid: pid, Agent: s.Agent, Memory: s.Memory, Folder: s.Folder, GitHub: s.GitHub, Person: s.Person}
@@ -1544,9 +1556,9 @@ func (r *Runner) sendAgent(agent string) error {
 	return nil
 }
 
-// save writes the sessions to runner.json; called with r.mu held.
+// save writes the sessions, running and stopped, to runner.json; called with r.mu held.
 func (r *Runner) save() error {
-	b, err := json.Marshal(r.sessions)
+	b, err := json.Marshal(r.keptInFile())
 	if err != nil {
 		return err
 	}

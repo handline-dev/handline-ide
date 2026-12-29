@@ -90,6 +90,9 @@ func saidOf(action map[string]any) string {
 
 // registerMoves serves workspace.move, workspace.move.now and action.dismiss, each when its port is there.
 func (e *Env) registerMoves(s *rpc.Server) {
+	if e.StartTaskMove != nil {
+		s.Register("task.move", rpc.Method{Waits: true, Handler: e.taskMove})
+	}
 	if e.StartMove != nil {
 		s.Register("workspace.move", rpc.Method{Waits: true, Handler: e.workspaceMove})
 	}

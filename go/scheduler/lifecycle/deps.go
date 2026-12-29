@@ -179,6 +179,7 @@ type Typing interface {
 // the agent's own desk in each other folder of its workspace (TakeBeside).
 type Desks interface {
 	TakeFrom(agent, repo, base string) (worktreepool.Taken, string, error)
+	TakeAt(agent, repo string, pin worktreepool.PinAt) (worktreepool.Taken, string, error)
 	TakeBeside(agent, repo, branch string) (worktreepool.Taken, string, error)
 }
 

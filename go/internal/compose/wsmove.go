@@ -22,6 +22,7 @@ import (
 // wsHolder is the placer's hold on a workspace's agents (placement.Placer.Hold).
 type wsHolder interface {
 	Hold(ws, why string)
+	HoldWorkspace(ws, why string) bool
 	Unhold(ws string)
 }
 
@@ -37,7 +38,7 @@ func (p *Parts) wsMover(cfg Config) *wsmove.Mover {
 		if !ok {
 			return
 		}
-		p.mover = &wsmove.Mover{DB: p.db, Self: reg.Self, Here: here{reg}, State: reg.State, VersionWhy: reg.VersionWhy, Hold: h.Hold, Unhold: h.Unhold,
+		p.mover = &wsmove.Mover{DB: p.db, Self: reg.Self, Here: here{reg}, State: reg.State, VersionWhy: reg.VersionWhy, Hold: h.Hold, TryHold: h.HoldWorkspace, Unhold: h.Unhold,
 			Machine: reg.Project, Board: movestate.Default, AgentWait: reg.WaitFor, Now: cfg.Now, Log: cfg.Log,
 			Reclaim: func(node, why string, agents []string, pushed func(task int64) string) error {
 				_, err := reg.ReclaimOf(node, why, agents, pushed)

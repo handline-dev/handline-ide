@@ -28,13 +28,15 @@ type Task struct {
 	DoneEvidence, EditedBy, DiscardedBy                    sql.NullString
 	DiscardReason, QueuedBy, Expects                       sql.NullString
 	Reporter                                               sql.NullString
+	Device, RunAs                                          sql.NullString
+	Claim                                                  int64
 	// Acting is who acts on the task now: its top turn's agent, else Owner (ActingSQL).
 	Acting string
 }
 
 var taskCols = "id, title, owner, parent_task, opened_by, done_evidence, done_at, edited_by, edited_at, created_at, closed_at, " +
 	"discarded_by, discard_reason, discarded_at, priority, merged_into, queued_by, queued_at, timeout_s, timeout_at, delivered_at, sent_at, expects, " +
-	"reporter, " + actingCol
+	"reporter, device, run_as, claim, " + actingCol
 
 // actingCol is ActingSQL for a query of the tasks table unaliased.
 var actingCol = ActingSQL("tasks")
@@ -42,7 +44,7 @@ var actingCol = ActingSQL("tasks")
 func (t *Task) dest() []any {
 	return []any{&t.ID, &t.Title, &t.Owner, &t.ParentTask, &t.OpenedBy, &t.DoneEvidence, &t.DoneAt, &t.EditedBy, &t.EditedAt, &t.CreatedAt,
 		&t.ClosedAt, &t.DiscardedBy, &t.DiscardReason, &t.DiscardedAt, &t.Priority, &t.MergedInto, &t.QueuedBy, &t.QueuedAt,
-		&t.TimeoutS, &t.TimeoutAt, &t.DeliveredAt, &t.SentAt, &t.Expects, &t.Reporter, &t.Acting}
+		&t.TimeoutS, &t.TimeoutAt, &t.DeliveredAt, &t.SentAt, &t.Expects, &t.Reporter, &t.Device, &t.RunAs, &t.Claim, &t.Acting}
 }
 
 // AnswersTo is who the task answers to: its reporter, or its opener when none was set.

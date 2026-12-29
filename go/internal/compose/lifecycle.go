@@ -250,6 +250,7 @@ func (p *Parts) Lifecycle(cfg Config, lc LifecycleConfig) *Lifecycle {
 				cfg.Log("  %s: making its worktree not recorded: %v", agent, err)
 			}
 		}}
+	desks.Bring = bringCommit(home, cfg.Nodes)
 	if cfg.Nodes != nil {
 		desks.Disk = cfg.Nodes.DiskOf
 		spawns.Disk = cfg.Nodes.DiskOf

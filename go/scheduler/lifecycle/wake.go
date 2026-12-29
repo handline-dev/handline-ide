@@ -2,7 +2,9 @@ package lifecycle
 
 import (
 	"crypto/rand"
+	"database/sql"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -14,9 +16,11 @@ import (
 	"github.com/handline/handline/go/agentctl/verdict"
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/states"
+	"github.com/handline/handline/go/data/workrefs"
 	"github.com/handline/handline/go/kit/addr"
 	"github.com/handline/handline/go/kit/hold"
 	"github.com/handline/handline/go/kit/textsafe"
+	"github.com/handline/handline/go/scheduler/worktreepool"
 	"github.com/handline/handline/go/taskboard/handoff"
 	"github.com/handline/handline/go/taskboard/supervisor"
 )
@@ -407,7 +411,14 @@ func (m *Manager) takeDesk(agent string) (desk, why string) {
 	if repo == "" {
 		return "", ""
 	}
-	t, why, err := m.Desks.TakeFrom(agent, expandUser(repo), "") // its links are resolved on its machine
+	pin, owed := m.pinOwed(agent)
+	var t worktreepool.Taken
+	var err error
+	if owed { // a task that moved here starts at the commit its work was copied at, never at the default branch
+		t, why, err = m.Desks.TakeAt(agent, expandUser(repo), worktreepool.PinAt{Ref: pin.Ref, SHA: pin.SHA, Keep: pin.Keep})
+	} else {
+		t, why, err = m.Desks.TakeFrom(agent, expandUser(repo), "") // its links are resolved on its machine
+	}
 	check(err)
 	if hold.WaitingOnDevice(why) { // its project's machine cannot be reached: a wait, not a failed start
 		return "", why
@@ -418,10 +429,42 @@ func (m *Manager) takeDesk(agent string) (desk, why string) {
 		m.refreshView(agent)
 		return "", why
 	}
+	if owed {
+		m.notePinStart(agent, pin, t)
+	}
 	for _, s := range append(t.Said, takeBeside(m.Desks, m.Roster, agent, t.Branch)...) {
 		m.Log("  %s: %s", agent, s)
 	}
 	return t.Path, ""
+}
+
+// pinOwed is the pin agent's current task owes its start: the commit the claim before it left off at, when this claim has not been
+// started at it yet (workrefs.PinOwed).
+func (m *Manager) pinOwed(agent string) (workrefs.Pin, bool) {
+	task, held, err := db.CurrentTask(m.Q, agent)
+	check(err)
+	if !held || task == 0 {
+		return workrefs.Pin{}, false
+	}
+	pin, owed, err := workrefs.PinOwed(m.Q, task)
+	if errors.Is(err, sql.ErrNoRows) { // the task closed meanwhile
+		return workrefs.Pin{}, false
+	}
+	check(err)
+	return pin, owed
+}
+
+// notePinStart records that the claim started at its pin, in the step that took the desk, so a later start does not reset it again: what
+// the main computer holds when it ran here, what the runner reports when it ran there (its pull then finds nothing new).
+func (m *Manager) notePinStart(agent string, pin workrefs.Pin, t worktreepool.Taken) {
+	if t.Repo == "" { // a plain folder has no commits
+		return
+	}
+	if t.Node == "" {
+		check(workrefs.NoteCopied(m.Q, pin.Task, pin.Claim, pin.SHA, t.Repo, m.now()))
+		return
+	}
+	check(workrefs.NoteReported(m.Q, pin.Task, pin.Claim, t.Node, agent, t.Repo, pin.SHA))
 }
 
 // recordUnlessKept takes the handoff record of session unless agent has one; gapped opens the log line for a record with gaps.

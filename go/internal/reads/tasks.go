@@ -646,6 +646,14 @@ func (e *Env) taskOf(t row, state string, b *board, f *taskFacts) (map[string]an
 		"parent": t.intOrNil("parent_task"), "request": t.intOrNil("request"), "role": b.teamOf(e.Home).TaskRole(t.str("owner")), "created": ts(t["created_at"]), "delivered": ts(t["delivered_at"]),
 		"turns": turnsJSON(f.turns[id], f.turnEvs[id], includeLaterTurns), "done": ts(t["done_at"]), "priority": t.i("priority"), "hold_reason": hold, "block_reason": blockReason(waits), "evidence": t.strOrNil("done_evidence"), "spent_usd": nil,
 	}
+	runsOn, err := e.runsOn(t, f)
+	if err != nil {
+		return nil, err
+	}
+	task["runs_on"] = runsOn
+	if move, ok := f.moveActions["t"+fmt.Sprint(id)]; ok {
+		task["last_action"] = move.Listed()
+	}
 	active := max(t.i("created_at"), t.i("edited_at"), t.i("done_at"), t.i("discarded_at"))
 	reqs := f.reqs[id]
 	linked := make([]map[string]any, len(reqs))
@@ -683,6 +691,33 @@ func (e *Env) taskOf(t row, state string, b *board, f *taskFacts) (map[string]an
 		task["time_box"] = duration(t.i("timeout_s"))
 	}
 	return task, nil
+}
+
+func (e *Env) runsOn(t row, f *taskFacts) (any, error) {
+	device := t.str("device")
+	if device == "" {
+		return nil, nil
+	}
+	holder := actingOf(t)
+	if actor.IsPerson(holder) {
+		holder = t.str("owner")
+	}
+	person := t.str("run_as")
+	if person == "" {
+		if f.runOwners == nil {
+			f.runOwners = map[string]string{}
+		}
+		var ok bool
+		if person, ok = f.runOwners[holder]; !ok {
+			var err error
+			person, err = addr.OwnerOf(e.DB, holder)
+			if err != nil {
+				return nil, err
+			}
+			f.runOwners[holder] = person
+		}
+	}
+	return map[string]any{"person": person, "device": device}, nil
 }
 
 // A Send back from Ready writes a verdict and a pop with the same comment. Matching them keeps an ordinary send-back distinct

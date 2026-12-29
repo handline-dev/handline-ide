@@ -17,7 +17,7 @@ func WorkDir(home string) string { return filepath.Join(home, "work-copy") }
 
 // workPull is runner.work.pull: the main computer copies what agent's worktree here holds. The answer is one piece of the git bundle of
 // the worktree's HEAD less the commits the main computer says it has (have), and the commit it was made of; offset is where the piece
-// starts. Only the folder of a session of this runner is read, never one the master names.
+// starts. Only the folder of a session of this runner, running or stopped (stopped.go), is read, never one the master names.
 func (r *Runner) workPull(p map[string]any) (any, error) {
 	agent, _ := p["agent"].(string)
 	if sha, _ := p["rescue"].(string); sha != "" { // a taken-back session's work, served from its branch
@@ -29,6 +29,9 @@ func (r *Runner) workPull(p map[string]any) (any, error) {
 	}
 	r.mu.Lock()
 	s, ok := r.sessions[agent]
+	if !ok {
+		s, ok = r.ended[agent]
+	}
 	r.mu.Unlock()
 	if !ok || s.Folder == "" {
 		return nil, rpc.Refused(agent+" has no session here", "agent", "")

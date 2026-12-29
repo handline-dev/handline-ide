@@ -61,7 +61,9 @@ func (m *Mover) moveOffline(w team.MovingWorkspace, from, to, fromName, toName s
 	defer m.end(w.ID)
 	defer func() { m.closeRecord(w.ID, err) }()
 	key := actor.Key(actor.Workspace, w.ID)
-	m.Hold(key, fmt.Sprintf("%s is moving to %s", w.Name, toName))
+	if !m.holdWorkspace(key, fmt.Sprintf("%s is moving to %s", w.Name, toName)) {
+		return "", rpc.Refused(w.Name+" has an agent moving a task.", "state", "")
+	}
 	defer m.Unhold(key)
 	m.log("wsmove: %s: moving from %s, offline, to %s from its remote", w.Name, fromName, toName)
 	cloned, left, err := m.cloneEach(w, dst, folders, origins, fromName, toName)

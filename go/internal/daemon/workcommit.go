@@ -26,7 +26,7 @@ func (d *Daemon) workCommitted(c *rpc.Conn, p map[string]any) (any, error) {
 	if repo == "" {
 		return nil, rpc.Refused(folder+" is not a worktree of a workspace's folder", "folder", "")
 	}
-	if err := workcopy.KeepLocal(d.db, c.Caller.Key, repo, folder, time.Now()); err != nil {
+	if err := workcopy.KeepLocal(d.db, c.Caller.Key, d.nodes.Self, repo, folder, time.Now()); err != nil {
 		return nil, err
 	}
 	return map[string]any{"accepted": true}, nil

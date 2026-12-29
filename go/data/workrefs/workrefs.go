@@ -30,6 +30,35 @@ func Current(q db.Q, task int64) (claim int64, ref, fromSHA, fromFolder string, 
 	return
 }
 
+// Pin is the commit a task that moved starts at: where the claim before the current one left off, the claim ref that holds it, and the
+// workspace folder whose repository it is in on the main computer.
+type Pin struct {
+	Task, Claim int64  // the task and its current claim, which owes the start
+	Ref, SHA    string // the claim ref that holds SHA, which the claim it was copied under named
+	Keep        string // the current claim's own ref, which the start points at SHA
+	Folder      string
+}
+
+// PinOwed is the pin the task's current claim has not started at yet: it holds no copy and reports none, and a claim before it left a
+// sha. ok is false for a task with no pin, or one already started at it. Call in a transaction when the task's claim can change
+// concurrently. sql.ErrNoRows: the task is closed.
+func PinOwed(q db.Q, task int64) (pin Pin, ok bool, err error) {
+	claim, keep, sha, folder, err := Current(q, task)
+	if err != nil || sha == "" {
+		return Pin{}, false, err
+	}
+	var held, reported, ref string
+	if err = q.QueryRow("SELECT c.sha, c.reported_sha, COALESCE((SELECT p.ref FROM task_refs p WHERE p.task = c.task AND p.claim = "+
+		"(SELECT MAX(claim) FROM task_refs WHERE task = c.task AND claim < c.claim AND closed_at IS NOT NULL AND sha != '')), '') "+
+		"FROM task_refs c WHERE c.task = ? AND c.claim = ?", task, claim).Scan(&held, &reported, &ref); err != nil {
+		return Pin{}, false, err
+	}
+	if held != "" || reported != "" {
+		return Pin{}, false, nil
+	}
+	return Pin{Task: task, Claim: claim, Ref: ref, SHA: sha, Keep: keep, Folder: folder}, true, nil
+}
+
 // NoteReported keeps what the machine node says the current claim's work is at: the sha, and the folder of its repository as that
 // machine has it. A report of a claim that moved or closed is ignored.
 func NoteReported(q db.Q, task, claim int64, node, agent, folder, sha string) error {
@@ -62,6 +91,7 @@ func Close(q db.Q, task, claim int64, sha string, at int64) error {
 // Row is one claim's copy record.
 type Row struct {
 	Task, Claim                                           int64
+	CopiedAt                                              int64
 	Ref, SHA, Folder                                      string // what the main computer holds, and its repository's workspace folder
 	ReportedSHA, ReportedNode, ReportedAgent, ReportedDir string // what the claim's machine said it has, for which agent, and its folder as that machine names it
 }
@@ -72,12 +102,36 @@ func ForFinish(q db.Q, task int64) (node string, work Row, err error) {
 	return
 }
 
-const workRefColumns = "SELECT r.task, r.claim, r.ref, r.sha, r.folder, r.reported_sha, r.reported_node, r.reported_agent, r.reported_folder FROM task_refs r JOIN tasks t ON t.id = r.task "
+const workRefColumns = "SELECT r.task, r.claim, r.ref, r.sha, r.folder, r.reported_sha, r.reported_node, r.reported_agent, r.reported_folder, COALESCE(r.copied_at, 0) FROM task_refs r JOIN tasks t ON t.id = r.task "
+
+// CurrentRow reads the current claim's copy and report after Current has created its row.
+func CurrentRow(q db.Q, task int64) (Row, error) {
+	rows, err := workRefRows(q, workRefColumns+"WHERE r.task = ? AND r.claim = t.claim", task)
+	if err != nil {
+		return Row{}, err
+	}
+	if len(rows) == 0 {
+		return Row{}, sql.ErrNoRows
+	}
+	return rows[0], nil
+}
+
+// Previous reads the most recent closed claim whose copy is held here.
+func Previous(q db.Q, task, claim int64) (Row, error) {
+	rows, err := workRefRows(q, workRefColumns+"WHERE r.task = ? AND r.claim < ? AND r.closed_at IS NOT NULL AND r.sha != '' AND r.folder != '' ORDER BY r.claim DESC LIMIT 1", task, claim)
+	if err != nil {
+		return Row{}, err
+	}
+	if len(rows) == 0 {
+		return Row{}, nil
+	}
+	return rows[0], nil
+}
 
 func workRefRows(q db.Q, query sqltext.SQL, args ...any) ([]Row, error) {
 	return db.Collect[Row](q.Query(string(query), args...))(func(rows *sql.Rows) (Row, error) {
 		var w Row
-		err := rows.Scan(&w.Task, &w.Claim, &w.Ref, &w.SHA, &w.Folder, &w.ReportedSHA, &w.ReportedNode, &w.ReportedAgent, &w.ReportedDir)
+		err := rows.Scan(&w.Task, &w.Claim, &w.Ref, &w.SHA, &w.Folder, &w.ReportedSHA, &w.ReportedNode, &w.ReportedAgent, &w.ReportedDir, &w.CopiedAt)
 		return w, err
 	})
 }

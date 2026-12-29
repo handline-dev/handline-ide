@@ -3318,7 +3318,7 @@
      "required": false,
      "schema": {
       "type": "string",
-      "description": "The claim ref to read a piece of; without it the answer lists every claim ref the main computer keeps."
+      "description": "The claim ref to read a piece of; without it the answer lists every claim ref the main computer keeps. A machine that mirrors no commits (gates `owner`, `off`) may read only the ref of a task whose claim is placed on it, to start at the commit that task moved with."
      }
     },
     {

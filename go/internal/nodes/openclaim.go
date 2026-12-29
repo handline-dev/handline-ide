@@ -38,6 +38,12 @@ func (r *Registry) EndOpening(node, agent string) {
 	r.mu.Unlock()
 }
 
+// CompleteTaskMove drops the old opening exemption and its last observed turn after the move commits.
+func (r *Registry) CompleteTaskMove(node, agent string) {
+	r.EndOpening(node, agent)
+	r.forget(agent)
+}
+
 // keepSession writes agent's session on node as one statement that holds only while c's task is still at its claim and kept there:
 // false, with nothing written, when it moved since, so the old machine's row is never recreated.
 func (r *Registry) keepSession(agent, node, handle string, c openClaim) (bool, error) {

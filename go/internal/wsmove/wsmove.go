@@ -68,8 +68,9 @@ type Mover struct {
 	// clone of url read by gitrun.Pushed (a test's).
 	Pushed func(url string, task int64) (branch, head string, err error)
 	// Hold holds every new session and turn of workspace ws's agents (its key) with why until Unhold (placement.Placer.Hold).
-	Hold   func(ws, why string)
-	Unhold func(ws string)
+	Hold    func(ws, why string)
+	TryHold func(ws, why string) bool
+	Unhold  func(ws string)
 	// Sessions are the tick's session calls; false before the tick is built.
 	Sessions func() (Sessions, bool)
 	// Wait is how long a move waits for its agents' turns to end (0 is outcome.Limit); Poll how often it looks (0 is a second).
@@ -92,6 +93,14 @@ type Mover struct {
 	// ended and sessions it closed, which it starts again if it ends short of its commit.
 	interrupts map[int64]func(agent string) error
 	stopped    map[int64][]string
+}
+
+func (m *Mover) holdWorkspace(key, why string) bool {
+	if m.TryHold != nil {
+		return m.TryHold(key, why)
+	}
+	m.Hold(key, why)
+	return true
 }
 
 // stoppedAt is " at <stage>" when err says the stage a move stopped at.
@@ -163,7 +172,9 @@ func (m *Mover) move(w team.MovingWorkspace, to string, s start) (said string, e
 		return "", err
 	}
 	key := actor.Key(actor.Workspace, w.ID)
-	m.Hold(key, fmt.Sprintf("%s is moving to %s", w.Name, toName))
+	if !m.holdWorkspace(key, fmt.Sprintf("%s is moving to %s", w.Name, toName)) {
+		return "", rpc.Refused(w.Name+" has an agent moving a task.", "state", "")
+	}
 	defer func() { // after Unhold: the agents this move stopped start again when it ends short of its commit
 		if err != nil {
 			m.wakeStopped(w.ID, w.Name)

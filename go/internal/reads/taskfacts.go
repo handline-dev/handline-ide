@@ -2,7 +2,9 @@ package reads
 
 import (
 	"fmt"
+	"strconv"
 
+	"github.com/handline/handline/go/data/actions"
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/kit/paths"
 	"github.com/handline/handline/go/kit/sqltext"
@@ -12,28 +14,30 @@ import (
 // taskFacts is what taskOf reads of a task beyond its row, for a set of tasks at once: each fact is one query over all of them, so a
 // list of many tasks costs the reads of one.
 type taskFacts struct {
-	waits    map[int64][]row          // waitsOf
-	holds    map[int64]map[string]any // holdRec
-	notices  map[int64]db.Notices     // the clock's overrun notices
-	kids     map[int64]bool           // has an open child: read for a task whose clock runs
-	founders map[int64]string         // the sender of the first request a person sent that is linked (askerFrom)
-	origins  map[int64]string         // the person whose message made it a request (requestedBy)
-	reqs     map[int64][]row          // the linked requests, with touched
-	names    map[string]string        // each linked request's msg name, by ref
-	turns    map[int64][]db.Turn      // the stack, bottom first
-	turnEvs  map[int64][]row          // the push and ask events of the tasks with turns
-	asked    map[int64]int64          // an open question to the founder, since when (personAsked)
-	later    map[int64]map[string]any // the tasks put off, with their Later (putOffTasks), read when one is asked
-	tags     map[int64][]string       // sorted
-	unread   map[int64]unread         // nil when the caller reads none
-	decided  map[int64]any            // decidedOf
-	discards map[int64]map[string]any // the newest discard event's payload
-	reaches  map[string]string        // paths.Reaches, read on first use per opener
+	waits       map[int64][]row          // waitsOf
+	holds       map[int64]map[string]any // holdRec
+	notices     map[int64]db.Notices     // the clock's overrun notices
+	kids        map[int64]bool           // has an open child: read for a task whose clock runs
+	founders    map[int64]string         // the sender of the first request a person sent that is linked (askerFrom)
+	origins     map[int64]string         // the person whose message made it a request (requestedBy)
+	reqs        map[int64][]row          // the linked requests, with touched
+	names       map[string]string        // each linked request's msg name, by ref
+	turns       map[int64][]db.Turn      // the stack, bottom first
+	turnEvs     map[int64][]row          // the push and ask events of the tasks with turns
+	asked       map[int64]int64          // an open question to the founder, since when (personAsked)
+	later       map[int64]map[string]any // the tasks put off, with their Later (putOffTasks), read when one is asked
+	tags        map[int64][]string       // sorted
+	unread      map[int64]unread         // nil when the caller reads none
+	decided     map[int64]any            // decidedOf
+	discards    map[int64]map[string]any // the newest discard event's payload
+	reaches     map[string]string        // paths.Reaches, read on first use per opener
+	runOwners   map[string]string        // holder's person, read on first use
+	moveActions map[string]actions.Row   // latest visible move by task subject
 }
 
 // factsOf reads the facts of tasks ts; withUnread reads the person's unread comments too.
 func (e *Env) factsOf(ts []row, withUnread bool) (*taskFacts, error) {
-	f := &taskFacts{reaches: map[string]string{}}
+	f := &taskFacts{reaches: map[string]string{}, runOwners: map[string]string{}}
 	ids, open, timed, gone := make([]int64, len(ts)), []int64{}, []int64{}, []int64{}
 	for i, t := range ts {
 		ids[i] = t.i("id")
@@ -48,6 +52,13 @@ func (e *Env) factsOf(ts []row, withUnread bool) (*taskFacts, error) {
 		}
 	}
 	var err error
+	subjects := make([]string, len(ids))
+	for index, id := range ids {
+		subjects[index] = "t" + strconv.FormatInt(id, 10)
+	}
+	if f.moveActions, err = actions.LastFor(e.DB, actions.KindTaskMove, subjects); err != nil {
+		return nil, err
+	}
 	if f.waits, err = e.waitsIn(ids); err != nil {
 		return nil, err
 	}

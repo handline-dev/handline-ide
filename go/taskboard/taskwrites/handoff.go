@@ -326,7 +326,12 @@ func handOn(tx *sql.Tx, tell Teller, t *task, by, to, note, told string, agents 
 // moveTask is what follows an allowed ask, in its transaction: the old owner's open requests close, the task changes hands (or, with turns
 // on it, its top turn does) and links the delivery; more is kept on its event.
 func moveTask(tx *sql.Tx, tell Teller, h *Handover, note string, more ...kv) error {
-	return shiftTask(tx, tell, h, "handed to "+h.To, true, func() error {
+	const deliverNow = true
+	return moveTaskWithDelivery(tx, tell, h, note, deliverNow, more...)
+}
+
+func moveTaskWithDelivery(tx *sql.Tx, tell Teller, h *Handover, note string, now bool, more ...kv) error {
+	return shiftTask(tx, tell, h, "handed to "+h.To, now, func() error {
 		replaced, err := db.ReplaceTopTurn(tx, h.Task, h.To)
 		if err != nil {
 			return err

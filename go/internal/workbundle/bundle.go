@@ -180,6 +180,22 @@ func (r *Receiver) Take(repo, ref, rev, sha string) error {
 	return nil
 }
 
+// TakeCAS imports the bundle without changing ref, then updates it only from old.
+func (r *Receiver) TakeCAS(repo, ref, rev, sha, old string) error {
+	if r.got > 0 {
+		out := gitrun.RunTimeout(repo, Limit, gitrun.WithoutAutoMaintenance("fetch", "--quiet", "--no-tags", "--no-write-fetch-head", r.file, rev)...)
+		if out.RC != 0 {
+			return fmt.Errorf("git fetch of the bundle: %s", strings.TrimSpace(out.Stderr))
+		}
+	} else if out := gitrun.RunTimeout(repo, Limit, "cat-file", "-e", sha+"^{commit}"); out.RC != 0 {
+		return fmt.Errorf("%s does not hold %s and was sent nothing", repo, sha)
+	}
+	if out := gitrun.RunTimeout(repo, Limit, "update-ref", ref, sha, old); out.RC != 0 {
+		return fmt.Errorf("git update-ref %s: %s", ref, strings.TrimSpace(out.Stderr))
+	}
+	return nil
+}
+
 // Receive asks for the pieces of one bundle until it is whole and returns it, with the commit the sender made it of. The caller takes it
 // (Take) and closes it.
 func Receive(dir, name string, ask func(offset int64) (Answer, error)) (*Receiver, string, error) {

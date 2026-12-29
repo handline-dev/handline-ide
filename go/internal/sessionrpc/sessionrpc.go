@@ -86,7 +86,8 @@ type Env struct {
 	// Machine is another machine of the cluster as a workspace is made there, or why it cannot be reached; nil reaches none.
 	Machine func(node string) (projectdir.Remote, error)
 	// StartMove begins a move and answers its action at once, end waiting for its end; a refusal kept on an action has both. nil: no workspace.move.
-	StartMove func(ws, machine, requestID string) (action map[string]any, end func() (said string, err error), err error)
+	StartMove     func(ws, machine, requestID string) (action map[string]any, end func() (said string, err error), err error)
+	StartTaskMove StartTaskMove
 	// DismissAction hides a finished action; nil serves no action.dismiss.
 	DismissAction func(id int64) error
 	// CancelWorkspaceMove ends a workspace's move (its key or name) still waiting for its agents, or refuses; nil cancels no move.

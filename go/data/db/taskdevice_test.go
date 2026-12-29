@@ -22,6 +22,10 @@ func TestMoveTaskRequiresTheCurrentDeviceAndClaim(t *testing.T) {
 	if device != "second" || claim != 1 {
 		t.Fatalf("device %q, claim %d", device, claim)
 	}
+	read, err := GetTask(q, task)
+	if err != nil || read.Device.String != "second" || read.Claim != 1 {
+		t.Fatalf("task read: %+v %v", read, err)
+	}
 	_, err = q.Exec("UPDATE tasks SET done_evidence = 'done' WHERE id = ?", task)
 	ok(t, err)
 	if moved, err = MoveTask(q, task, "second", "third", 1, ""); err != nil || moved {

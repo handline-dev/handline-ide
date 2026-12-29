@@ -8,6 +8,9 @@ import (
 
 	"github.com/handline/handline/go/data/workrefs"
 	"github.com/handline/handline/go/internal/runner"
+	"github.com/handline/handline/go/internal/workbundle"
+	"github.com/handline/handline/go/kit/gitrun"
+	"github.com/handline/handline/go/kit/hold"
 	"github.com/handline/handline/go/kit/storetest"
 	"github.com/handline/handline/go/protocol/rpc"
 )
@@ -56,6 +59,73 @@ func TestABeatsWorkReportIsKeptForTheHeldTaskOnce(t *testing.T) {
 	r.noteWork("n1", runner.BeatSession{Agent: "a1", Handle: "h1", Work: &runner.BeatWork{Repo: "/runner/repo", SHA: "not a sha"}})
 	if pending, _ = workrefs.Pending(r.DB); len(pending) != 1 || pending[0].ReportedSHA != sha {
 		t.Fatalf("a report that names no commit was kept: %+v", pending)
+	}
+}
+
+// A machine that mirrors nothing reads the one ref of a task whose claim is placed on it (the commit that task moved with), never the list
+// and never another task's ref, and not over the relay.
+func TestWorkMirrorAnswersAMachineThatKeepsNoCopyOnlyForTheRefOfATaskPlacedOnIt(t *testing.T) {
+	r := registry(t)
+	repo := t.TempDir()
+	for _, args := range [][]string{{"init", "-q", "-b", "main"}, {"-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-q", "--allow-empty", "-m", "one"}} {
+		if out := gitrun.RunTimeout(repo, time.Minute, args...); out.RC != 0 {
+			t.Fatal(out.Stderr)
+		}
+	}
+	sha := strings.TrimSpace(gitrun.RunTimeout(repo, time.Minute, "rev-parse", "HEAD").Stdout)
+	ref := workrefs.Prefix + "1-1"
+	if out := gitrun.RunTimeout(repo, time.Minute, "update-ref", ref, sha); out.RC != 0 {
+		t.Fatal(out.Stderr)
+	}
+	if _, err := r.DB.Exec("INSERT INTO task_refs(task, claim, ref, sha, folder, closed_at) VALUES(1, 1, ?, ?, ?, 1)", ref, sha, repo); err != nil {
+		t.Fatal(err)
+	}
+	storetest.Exec(t, r.DB, "INSERT INTO task_refs(task, claim, ref, sha, folder, closed_at) VALUES(1, 0, 'refs/handline/work/1-0', 'old', 'repo', 1)")
+	storetest.Exec(t, r.DB, "INSERT INTO task_refs(task, claim, ref, sha, folder) VALUES(1, 2, 'refs/handline/work/1-2', '', '')")
+	storetest.Exec(t, r.DB, "UPDATE tasks SET claim = 2 WHERE id = 1")
+	link := &rpc.Conn{Door: "10.0.0.2"}
+	r.links["n1"] = link
+	r.beats["n1"] = heard{at: time.Now()}
+	var refused *rpc.Error
+	if _, err := r.workMirror(link, map[string]any{}); !errors.As(err, &refused) || refused.Data["gate"] != "owner" {
+		t.Fatalf("the list for a machine that keeps no copy: %v", err)
+	}
+	if _, err := r.workMirror(link, map[string]any{"ref": ref}); !errors.As(err, &refused) || refused.Data["gate"] != "owner" {
+		t.Fatalf("a task not placed on it: %v", err)
+	}
+	storetest.Exec(t, r.DB, "UPDATE tasks SET device = 'n1' WHERE id = 1")
+	if _, err := r.workMirror(link, map[string]any{"ref": workrefs.Prefix + "1-0"}); !errors.As(err, &refused) || refused.Data["gate"] != "owner" {
+		t.Fatalf("an older claim: %v", err)
+	}
+	got, err := r.workMirror(link, map[string]any{"ref": ref})
+	if err != nil {
+		t.Fatalf("a task placed on it: %v", err)
+	}
+	if answer, ok := got.(workbundle.Answer); !ok || answer.SHA != sha {
+		t.Fatalf("the answer: %#v", got)
+	}
+	storetest.Exec(t, r.DB, "UPDATE tasks SET device = 'dev_n1' WHERE id = 1")
+	if _, err := r.workMirror(link, map[string]any{"ref": ref}); err != nil {
+		t.Fatalf("a task placed by its device id: %v", err)
+	}
+	storetest.Exec(t, r.DB, "UPDATE tasks SET device = 'n2' WHERE id = 1")
+	if _, err := r.workMirror(link, map[string]any{"ref": ref}); !errors.As(err, &refused) || refused.Data["gate"] != "owner" {
+		t.Fatalf("a task placed on another machine: %v", err)
+	}
+	storetest.Exec(t, r.DB, "UPDATE tasks SET device = 'n1' WHERE id = 1")
+	relayed := &rpc.Conn{Door: rpc.RelayDoor}
+	r.links["n1"] = relayed
+	if _, err := r.workMirror(relayed, map[string]any{"ref": ref}); !errors.As(err, &refused) || refused.Data["gate"] != "relay" {
+		t.Fatalf("over the relay: %v", err)
+	}
+}
+
+// A runner the main computer cannot reach, or that cannot bring the commit, is waited for: the start's reason says what it waits on.
+func TestWorkFetchOfAnUnreachableRunnerIsAWaitForADirectLink(t *testing.T) {
+	r := registry(t)
+	why := r.WorkFetch("n1", "/repo", workrefs.Prefix+"14-1", strings.Repeat("a", 40))
+	if !hold.WaitingOnDevice(why) || !strings.Contains(why, "waiting for a direct link to the main computer to bring T14's commits") { // local-ref-ok: the wait's own words
+		t.Fatalf("why = %q", why)
 	}
 }
 

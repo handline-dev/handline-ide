@@ -1074,19 +1074,11 @@ func (r *Registry) takeBack(agent, node string, rec *Reclaimed, bare string) err
 		return err
 	}
 	defer tx.Rollback()
-	if _, err := tx.Exec("DELETE FROM node_sessions WHERE agent = ? AND node = ?", agent, node); err != nil {
+	if err := DropTaskSession(tx, agent, node); err != nil {
 		return err
 	}
 	if err := db.ForgetResume(tx, rec.Agent); err != nil {
 		return err
-	}
-	// The runner's terminal handle goes with the session: left, the agent looks held by a terminal nothing can ask about.
-	if handle, err := db.Terminal(tx, agent); err != nil {
-		return err
-	} else if strings.HasPrefix(handle, term.RunnerHandle(node, "")) {
-		if err := db.SetTerminalHandle(tx, agent, ""); err != nil {
-			return err
-		}
 	}
 	if task, err := db.DoingTask(tx, rec.Agent); err != nil {
 		return err
@@ -1099,6 +1091,22 @@ func (r *Registry) takeBack(agent, node string, rec *Reclaimed, bare string) err
 		}
 	}
 	return tx.Commit()
+}
+
+// DropTaskSession removes the old placement in the caller's transaction.
+func DropTaskSession(tx *sql.Tx, agent, node string) error {
+	if _, err := tx.ExecContext(context.Background(), "DELETE FROM node_sessions WHERE agent = ? AND node = ?", agent, node); err != nil {
+		return err
+	}
+	// The runner's terminal handle goes with the session.
+	handle, err := db.Terminal(tx, agent)
+	if err != nil {
+		return err
+	}
+	if strings.HasPrefix(handle, term.RunnerHandle(node, "")) {
+		return db.SetTerminalHandle(tx, agent, "")
+	}
+	return nil
 }
 
 func (r *Registry) nodeName(node string) string {
@@ -1194,8 +1202,10 @@ func (r *Registry) Away(agent string) (machine string, since time.Time) {
 // AwayWords is why agent's work cannot go on while a machine cannot run it, in that machine's words: its session's machine down
 // ("MacBook Air is offline since 00:54", Away), or its next session's machine that cannot take it (Placer.Held); "" when neither.
 func (r *Registry) AwayWords(agent string) string {
-	if machine, since := r.Away(agent); machine != "" {
-		return machine + " is offline since " + since.Local().Format("15:04")
+	if _, offline := r.Offline(agent); offline {
+		if machine, since := r.Away(agent); machine != "" {
+			return machine + " is offline since " + since.Local().Format("15:04")
+		}
 	}
 	if r.Placer != nil {
 		return r.Placer.Held(agent).Machine().Clause()

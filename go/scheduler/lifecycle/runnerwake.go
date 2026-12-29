@@ -6,6 +6,7 @@ import (
 	"github.com/handline/handline/go/agentctl/term"
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/states"
+	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/kit/textsafe"
 )
 
@@ -27,6 +28,12 @@ func (m *Manager) runnerSaid(agent string) string {
 	node, _, ok := term.OnRunner(must(db.Terminal(m.Q, agent)))
 	if !ok {
 		return ""
+	}
+	if m.Runners.IsOff(agent, node) {
+		task := must(team.TaskPlaceOf(m.Q, agent))
+		if task.Device == node {
+			return "waiting for " + m.Runners.NodeName(node) + ", which has its conversation: it is set to Off"
+		}
 	}
 	why := m.Runners.WaitFor(agent, node)
 	if why == "" {

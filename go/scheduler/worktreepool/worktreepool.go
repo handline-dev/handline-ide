@@ -48,6 +48,9 @@ type Pool struct {
 	Branch func(agent string) string
 	// Name is the word a new folder of agent's starts with (its name when the folder is made); nil is its key.
 	Name func(agent string) string
+	// Bring puts the commit sha, held by the claim ref ref, into repo on d's machine: from the main computer's copies when d is this machine,
+	// over the link for a runner. why is what keeps it from there (a hold's text for a machine to reach); nil brings nothing.
+	Bring func(d Disk, repo, ref, sha string) (why string, err error)
 	// Making is told before a folder of agent's is made, new or again; nil tells nobody.
 	Making func(agent string)
 	// Setup runs the project's setup in a desk just made on d, and is what to tell of it ("" for nothing). nil runs none.
@@ -112,6 +115,9 @@ type Folder struct {
 type Taken struct {
 	Path, Branch, How string
 	Said              []string
+	// Repo and Node are the repository the folder is a worktree of as its machine has it, and that machine's node id ("" the main
+	// computer): set by TakeAt, which a pinned start records.
+	Repo, Node string
 }
 
 // plain is whether folder is there and no git checkout's top.
@@ -234,7 +240,7 @@ func (p *Pool) take(w at, agent, repo, base, last, branch string, folders []Fold
 			return t, why, err
 		}
 		path = w.canonical(path)
-		if _, err := p.DB.Exec("INSERT INTO worktree_folders(path, repo, last_used) VALUES(?,?,?)", path, repo, p.now()); err != nil {
+		if err := p.addFolder(path, repo); err != nil {
 			return t, "", err
 		}
 		t.Path, t.How, t.Said = path, "new", said
@@ -254,8 +260,18 @@ func (p *Pool) take(w at, agent, repo, base, last, branch string, folders []Fold
 	if err := w.err(); err != nil {
 		return t, "", err
 	}
-	_, err = p.DB.Exec("UPDATE worktree_folders SET holder = ?, last_agent = ?, last_used = ? WHERE path = ?", agent, agent, p.now(), t.Path)
+	err = p.holdFolder(agent, t.Path)
 	return t, "", err
+}
+
+func (p *Pool) addFolder(path, repo string) error {
+	_, err := p.DB.Exec("INSERT INTO worktree_folders(path, repo, last_used) VALUES(?,?,?)", path, repo, p.now())
+	return err
+}
+
+func (p *Pool) holdFolder(agent, path string) error {
+	_, err := p.DB.Exec("UPDATE worktree_folders SET holder = ?, last_agent = ?, last_used = ? WHERE path = ?", agent, agent, p.now(), path)
+	return err
 }
 
 // mine is the folder agent holds among folders, the one it records first; nil when it holds none: another agent's folder is never its.
@@ -329,6 +345,11 @@ func (p *Pool) make(w at, agent, repo, base, branch, path string) (said []string
 			return nil, how, err
 		}
 	}
+	return p.add(w, agent, repo, ref, how, path)
+}
+
+// add makes the worktree at path from ref (how it was chosen, for what to tell) and runs the project's setup in it.
+func (p *Pool) add(w at, agent, repo, ref, how, path string) (said []string, why string, err error) {
 	if err := w.d.MkdirAll(filepath.Dir(path)); err != nil {
 		return nil, "", err
 	}

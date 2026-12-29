@@ -84,6 +84,39 @@ func (r *rig) heldSHA(t *testing.T) string {
 	return sha
 }
 
+func TestAQueuedPullCannotWriteAfterTheClaimMoves(t *testing.T) {
+	r := newRig(t)
+	var calls atomic.Int32
+	p := r.puller(t, "", &calls)
+	row := workrefs.Row{Task: r.task, Claim: r.claim, Ref: r.ref, ReportedAgent: "a1", ReportedNode: "r1", ReportedDir: r.theirs}
+	release := LockTask(r.task)
+	finished := make(chan error, 1)
+	go func() { finished <- p.Pull(row) }()
+	storetest.Exec(t, r.db, "UPDATE tasks SET claim = claim + 1 WHERE id = ?", r.task)
+	release()
+	if err := <-finished; err == nil {
+		t.Fatal("a closed claim was copied")
+	}
+	if calls.Load() != 0 {
+		t.Fatal("the closed claim was read from the runner")
+	}
+	if sha := r.heldSHA(t); sha != "" {
+		t.Fatalf("the closed claim was changed to %s", sha)
+	}
+}
+
+func TestLocalHookAfterAMoveDoesNotWriteTheNewClaim(t *testing.T) {
+	r := newRig(t)
+	storetest.Exec(t, r.db, "UPDATE tasks SET claim = 1, device = 'r1' WHERE id = ?", r.task)
+	if err := KeepLocal(r.db, "a1", "m0", r.main, r.main, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	var count int
+	if err := r.db.QueryRow("SELECT COUNT(*) FROM task_refs WHERE task = ? AND claim = 1", r.task).Scan(&count); err != nil || count != 0 {
+		t.Fatalf("late local hook made a copy: %d %v", count, err)
+	}
+}
+
 // noRemoteRefs fails when the remote holds anything of a claim: nothing of a task's own is pushed.
 func (r *rig) noRemoteRefs(t *testing.T) {
 	t.Helper()
@@ -234,13 +267,13 @@ func TestAMainComputerCommitIsKeptUnderItsClaimRef(t *testing.T) {
 	wt := filepath.Join(t.TempDir(), "wt")
 	git(t, r.main, "worktree", "add", "-q", "-b", "mine", wt)
 	sha := commit(t, wt, "one")
-	if err := KeepLocal(r.db, "a1", r.main, wt, time.Unix(3000, 0)); err != nil {
+	if err := KeepLocal(r.db, "a1", "", r.main, wt, time.Unix(3000, 0)); err != nil {
 		t.Fatal(err)
 	}
 	if got := git(t, r.main, "rev-parse", r.ref); got != sha || r.heldSHA(t) != sha {
 		t.Fatalf("ref %q, record %q, want %q", got, r.heldSHA(t), sha)
 	}
-	if err := KeepLocal(r.db, "a2", r.main, wt, time.Unix(3000, 0)); err != nil { // an agent that holds no task
+	if err := KeepLocal(r.db, "a2", "", r.main, wt, time.Unix(3000, 0)); err != nil { // an agent that holds no task
 		t.Fatal(err)
 	}
 	r.noRemoteRefs(t)
@@ -258,7 +291,7 @@ func TestAClosedTasksRefIsRemoved(t *testing.T) {
 	wt := filepath.Join(t.TempDir(), "wt")
 	git(t, r.main, "worktree", "add", "-q", "-b", "mine", wt)
 	commit(t, wt, "one")
-	if err := KeepLocal(r.db, "a1", r.main, wt, time.Unix(3000, 0)); err != nil {
+	if err := KeepLocal(r.db, "a1", "", r.main, wt, time.Unix(3000, 0)); err != nil {
 		t.Fatal(err)
 	}
 	if err := RemoveClosed(r.db, time.Unix(3100, 0), nil); err != nil || gitrun.Run(r.main, "rev-parse", "--verify", "--quiet", r.ref).RC != 0 {
@@ -279,7 +312,7 @@ func TestAMirrorHoldsTheClaimRefsAndDropsTheClosedOnes(t *testing.T) {
 	wt := filepath.Join(t.TempDir(), "wt")
 	git(t, r.main, "worktree", "add", "-q", "-b", "mine", wt)
 	sha := commit(t, wt, "one")
-	if err := KeepLocal(r.db, "a1", r.main, wt, time.Unix(3000, 0)); err != nil {
+	if err := KeepLocal(r.db, "a1", "", r.main, wt, time.Unix(3000, 0)); err != nil {
 		t.Fatal(err)
 	}
 	mirror := workbundle.MirrorRepo(t.TempDir())

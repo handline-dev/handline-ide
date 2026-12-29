@@ -18,13 +18,52 @@ type taskAt struct {
 	id       int64
 	device   string
 	assigner string // the person who gave it, by key
-	again    bool   // the machine it kept is set to Off: it is placed again
 }
 
-// movedOff is whether a task kept on device must be placed again: that machine is set to Off, the person's own word that nothing new
-// starts there. Offline, unlinked or unfit holds lift on their own, so the task waits for them where it is.
-func (p *Placer) movedOff(device string) bool {
-	return device != "" && p.Reg.Takes(device).Kind == hold.DeviceOff
+// PickFor selects a shared machine for a person without changing the task or creating an agent seat.
+func (p *Placer) PickFor(agent, person string) (string, error) {
+	_, seat, err := team.FindSeat(p.DB, agent, person)
+	if err != nil {
+		return "", err
+	}
+	if seat != "" {
+		agent = seat
+	}
+	n, err := p.needWith(agent, withoutTerminal)
+	if err != nil {
+		return "", err
+	}
+	n.assigner = person
+	return p.pick(n), nil
+}
+
+// taskShare holds an assigned task when its person's access to the machine was removed.
+func (p *Placer) taskShare(n need, node string) hold.Reason {
+	if n.task == 0 {
+		return hold.Reason{}
+	}
+	if p.Reg.ShareOf == nil {
+		return p.on(hold.DeviceUnfit, node, "its sharing could not be checked")
+	}
+	share, err := p.Reg.ShareOf(node)
+	if err != nil {
+		return p.on(hold.DeviceUnfit, node, "its sharing could not be checked")
+	}
+	task, err := db.GetTask(p.DB, n.task)
+	if err != nil || task == nil {
+		return p.on(hold.DeviceUnfit, node, "the task could not be checked")
+	}
+	person := task.RunAs.String
+	if person == "" {
+		person, err = addr.OwnerOf(p.DB, n.agent)
+		if err != nil {
+			return p.on(hold.DeviceUnfit, node, "its person could not be checked")
+		}
+	}
+	if !share.Allows(person) {
+		return hold.Reason{Kind: hold.DeviceUnfit, Device: node, Cause: p.Reg.NodeName(node) + " is not shared with " + p.personName(person)}
+	}
+	return hold.Reason{}
 }
 
 // taskOf is the open task agent (its key) holds now, none (id 0) when it holds none.
@@ -34,8 +73,7 @@ func (p *Placer) taskOf(agent string) (taskAt, error) {
 		return taskAt{}, err
 	}
 	out := taskAt{id: t.Task, device: t.Device}
-	out.again = p.movedOff(t.Device)
-	if t.Device == "" || out.again {
+	if t.Device == "" {
 		if out.assigner = t.RunAs; out.assigner == "" { // whoever took it over is the person it is placed for
 			if out.assigner, err = addr.OwnerOf(p.DB, t.OpenedBy); err != nil {
 				return taskAt{}, err
@@ -127,7 +165,7 @@ func (p *Placer) pick(n need) string {
 // has one kept never moves its session, and no machine shared with its assigner leaves it where it runs.
 func (p *Placer) Relocates(agent string) bool {
 	n, err := p.needWith(agent, withoutTerminal)
-	if err != nil || n.task == 0 || !n.placed || n.was != "" || !team.HasTerminal(p.DB, n.agent) {
+	if err != nil || n.task == 0 || !n.placed || !team.HasTerminal(p.DB, n.agent) {
 		return false
 	}
 	at, err := team.SessionNodeOf(p.DB, n.agent)
@@ -176,19 +214,13 @@ func (p *Placer) copyable(n need) bool {
 // keepPlaced keeps the machine of n when it is a task placed on one.
 func (p *Placer) keepPlaced(n need, err error) {
 	if err == nil && n.placed {
-		p.keepDevice(n.task, n.was, n.machine)
+		p.keepDevice(n.task, n.machine)
 	}
 }
 
 // keepDevice records the machine a task was placed on, once: a task that has one keeps it.
-func (p *Placer) keepDevice(task int64, was, node string) {
-	var err error
-	if was != "" && was != node {
-		err = db.MoveTaskDevice(p.DB, task, was, node) // the machine it kept is set to Off, and another took it
-	} else {
-		err = db.SetTaskDevice(p.DB, task, node)
-	}
-	if err != nil {
+func (p *Placer) keepDevice(task int64, node string) {
+	if err := db.SetTaskDevice(p.DB, task, node); err != nil {
 		p.log("placement: the machine %s of its task was not kept: %v", node, err)
 	}
 }

@@ -17,19 +17,9 @@ func MoveTask(q Q, task int64, from, to string, claim int64, runAs string) (bool
 	return count == 1, err
 }
 
-// ForgetNode takes node off the tasks that start on it and off the agents that last ran on it, for a machine that is gone: they place
-// again on another.
+// ForgetNode removes a gone machine from the agents that last ran on it. Tasks stay assigned until a person moves them.
 func ForgetNode(q Q, node string) error {
-	if _, err := q.Exec("UPDATE tasks SET device = NULL WHERE device = ?", node); err != nil {
-		return err
-	}
 	_, err := q.Exec("UPDATE agent_state SET node = NULL WHERE node = ?", node)
-	return err
-}
-
-// MoveTaskDevice replaces from, the machine task kept and its person then set to Off, with node.
-func MoveTaskDevice(q Q, task int64, from, node string) error {
-	_, err := q.Exec("UPDATE tasks SET device = ? WHERE id = ? AND device = ?", node, task, from)
 	return err
 }
 

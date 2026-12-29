@@ -118,12 +118,26 @@ func gitCommit(c *hlclient.Client) {
 const landCheckLimit = 25 * time.Minute
 
 // landGuard is the refusal of a git push to the default branch that the workspace's land_by or land_check forbids: the rules are asked
-// of the daemon within 2s, and a daemon that does not answer lets the push through. land_check is run here, in the agent's own folder
-// and environment, and a push waits for it.
+// of the daemon within 2s. An unlinked runner refuses a default-branch push because its session may have been moved elsewhere.
+// land_check is run here, in the agent's own folder and environment, and a push waits for it.
 func landGuard(c *hlclient.Client, agent, tool string, input any, cwd string) string {
+	if cwd == "" {
+		cwd, _ = os.Getwd()
+	}
+	git := func(dir string, args ...string) string {
+		cmd := exec.CommandContext(context.Background(), "git", append([]string{"-C", dir}, args...)...)
+		out, err := cmd.Output()
+		if err != nil {
+			return ""
+		}
+		return string(out)
+	}
 	quick := &hlclient.Client{Home: c.Home, Dial: hlclient.Dialer(c.Home, 2*time.Second), As: "hook", Deadline: 2 * time.Second}
 	got, err := quick.Call("workspace.rules", map[string]any{"agent": agent})
 	if err != nil {
+		if os.Getenv("HANDLINE_RUNNER_HL") != "" && session.LandGuard(tool, input, "", cwd, session.Land{By: "unavailable"}, git, nil) != "" {
+			return "Cannot push to the default branch while this device is disconnected from the main computer."
+		}
 		return ""
 	}
 	var rules session.Land
@@ -141,17 +155,6 @@ func landGuard(c *hlclient.Client, agent, tool string, input any, cwd string) st
 		case "land_check":
 			rules.Check = v
 		}
-	}
-	if cwd == "" {
-		cwd, _ = os.Getwd()
-	}
-	git := func(dir string, args ...string) string {
-		cmd := exec.Command("git", append([]string{"-C", dir}, args...)...)
-		out, err := cmd.Output()
-		if err != nil {
-			return ""
-		}
-		return string(out)
 	}
 	check := func(dir, command, tip string) (string, bool) {
 		ctx, cancel := context.WithTimeout(context.Background(), landCheckLimit)

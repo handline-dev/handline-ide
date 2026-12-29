@@ -599,7 +599,7 @@ export interface DevicesMethods {
     stores: string[];
   } };
   "node.work.mirror": { params: {
-  /** The claim ref to read a piece of; without it the answer lists every claim ref the main computer keeps. */
+  /** The claim ref to read a piece of; without it the answer lists every claim ref the main computer keeps. A machine that mirrors no commits (gates `owner`, `off`) may read only the ref of a task whose claim is placed on it, to start at the commit that task moved with. */
   ref?: string;
   /** Commits the machine holds, which the bundle leaves out. */
   have?: string[];

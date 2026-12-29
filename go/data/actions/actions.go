@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/kit/sqltext"
 )
 
 // States of an action.
@@ -22,6 +23,7 @@ const (
 // Kinds of action; a subject is what the action is about, and the list a screen reads gives its last one.
 const (
 	KindMove         = "move"          // a workspace's move to another machine; subject the workspace's key
+	KindTaskMove     = "task_move"     // a task's move to another machine; subject the task's number
 	KindAgentStart   = "agent_start"   // a new agent's first start; subject the agent's key
 	KindContinueChat = "continue_chat" // an agent taking over a person's own chat; subject the agent's key
 	KindLogin        = "login"         // an account's login; subject the account's name
@@ -55,6 +57,11 @@ type Progress struct{ Done, Of int64 }
 func (a Row) Listed() map[string]any {
 	out := map[string]any{"id": a.ID, "kind": a.Kind, "state": a.State, "stage": a.Stage, "said": a.Said, "started_at": a.StartedAt,
 		"cancellable": a.State == Running && a.Cancellable}
+	if a.Kind == KindTaskMove {
+		if target, ok := a.Facts["to"].(string); ok && target != "" {
+			out["target"] = target
+		}
+	}
 	if a.State == Running && a.Progress != nil {
 		out["progress"] = map[string]any{"done": a.Progress.Done, "of": a.Progress.Of}
 	}
@@ -275,6 +282,32 @@ func LastOf(q db.Q, subject string, kinds ...string) (Row, bool, error) {
 		}
 	}
 	return best, found, nil
+}
+
+// LastFor returns the latest visible action of kind for each subject in one read.
+func LastFor(q db.Q, kind string, subjects []string) (map[string]Row, error) {
+	out := make(map[string]Row, len(subjects))
+	if len(subjects) == 0 {
+		return out, nil
+	}
+	args := make([]any, 0, len(subjects)+1)
+	args = append(args, kind)
+	for _, subject := range subjects {
+		args = append(args, subject)
+	}
+	rows, err := q.Query(string("SELECT "+sqltext.SQL(columns)+" FROM actions WHERE id IN (SELECT MAX(id) FROM actions WHERE kind = ? AND subject IN ("+sqltext.Marks(len(subjects))+") AND dismissed_at IS NULL GROUP BY subject)"), args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		row, err := scan(rows)
+		if err != nil {
+			return nil, err
+		}
+		out[row.Subject] = row
+	}
+	return out, rows.Err()
 }
 
 // FailRunning ends every action still running, but those of the kinds that carry on across a restart, as failed with what Handline

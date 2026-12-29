@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/handline/handline/go/data/actions"
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/stream"
 	"github.com/handline/handline/go/internal/reads"
@@ -69,6 +70,41 @@ func TestTheFirstLookSaysNothingAndEachChangeIsOneTaskChangedRow(t *testing.T) {
 	exec(t, d, "INSERT INTO task_comments(task_id, author, body, created_at) VALUES(1, 'bob', 'note', 5)")
 	if err := tk.Scan(d, emit); err != nil || len(rows(t, l)) != 3 {
 		t.Fatalf("a comment is a change: %v %d", err, len(rows(t, l)))
+	}
+}
+
+func TestTaskMoveStagesRefreshTheTask(t *testing.T) {
+	d, l := rig(t)
+	exec(t, d, "INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES(1, 'work', 'bob', 'p1', 1)")
+	tk := &Tasks{Reads: &reads.Env{DB: d}}
+	emit := func(e stream.Entry) (*stream.Event, error) { return l.Append(e) }
+	if err := tk.Scan(d, emit); err != nil {
+		t.Fatal(err)
+	}
+	row, _, err := actions.Begin(d, actions.KindTaskMove, "t1", "one", "draining", nil, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := tk.Scan(d, emit); err != nil {
+		t.Fatal(err)
+	}
+	if err := actions.Stage(d, row.ID, "reading", 2); err != nil {
+		t.Fatal(err)
+	}
+	if err := tk.Scan(d, emit); err != nil {
+		t.Fatal(err)
+	}
+	got := rows(t, l)
+	if len(got) != 2 {
+		t.Fatalf("move events: %v", got)
+	}
+	var task map[string]any
+	if err := json.Unmarshal(got[1].Data, &task); err != nil {
+		t.Fatal(err)
+	}
+	move, ok := task["last_action"].(map[string]any)
+	if !ok || move["stage"] != "reading" {
+		t.Fatalf("move: %v", task["last_action"])
 	}
 }
 

@@ -1,0 +1,87 @@
+package runner
+
+import (
+	"os"
+	"strings"
+	"testing"
+
+	"github.com/handline/handline/go/internal/workbundle"
+)
+
+// After runner.stop the stopped session's folder is still copied from, across a restart of the runner, until a session is opened for
+// the agent again or the folder is released.
+func TestAStoppedSessionsFolderIsPulledUntilItIsReleasedOrOpenedAgain(t *testing.T) {
+	isolate(t)
+	_, src := origin(t)
+	home := t.TempDir()
+	start := func() *Runner {
+		r, err := Start(Config{Home: home, Term: &fakeTerm{}, Tokens: &fakeTokens{kept: map[string]int{}}, Auth: fakeAuth{}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(r.Close)
+		return r
+	}
+	r := start()
+	call := func(method string, p map[string]any) any {
+		t.Helper()
+		got, err := r.serve(method, p)
+		if err != nil {
+			t.Fatalf("%s: %v", method, err)
+		}
+		return got
+	}
+	open := func(folder string) {
+		t.Helper()
+		call("runner.terminal.open", map[string]any{"agent": "bob", "folder": folder, "command": "claude"})
+	}
+	stop := func() {
+		t.Helper()
+		call("runner.stop", map[string]any{"agent": "bob", "handle": "%1"})
+	}
+	pulled := func() string {
+		got, err := r.serve("runner.work.pull", map[string]any{"agent": "bob"})
+		if err != nil {
+			return ""
+		}
+		return got.(workbundle.Answer).SHA
+	}
+	head := gitT(t, "-C", src, "rev-parse", "HEAD")
+
+	open(src)
+	stop()
+	if got := pulled(); got != head {
+		t.Fatalf("after a stop: %q, want %s", got, head)
+	}
+	if r.holds("bob") {
+		t.Fatal("a stopped session counts as one")
+	}
+	r.Close()
+	r = start()
+	if got := pulled(); got != head || r.holds("bob") {
+		t.Fatalf("after a restart: %q, want %s; session %v", got, head, r.holds("bob"))
+	}
+	// A build from before these records reads one as a session: rescued and in no terminal, it is only forgotten.
+	if b, _ := os.ReadFile(StateFile(home)); !strings.Contains(string(b), `"bob":{"handle":"","pid":0,"folder":"`+src+`","rescued":true,"stopped":true}`) {
+		t.Fatalf("runner.json: %s", b)
+	}
+	call("runner.work.release", map[string]any{"agent": "bob"})
+	r.Close()
+	r = start()
+	if got := pulled(); got != "" {
+		t.Fatalf("after a release: %q", got)
+	}
+	call("runner.work.release", map[string]any{"agent": "nobody"})
+
+	open(src)
+	stop()
+	open(src)
+	r.Close()
+	r = start()
+	r.mu.Lock()
+	_, kept := r.ended["bob"]
+	r.mu.Unlock()
+	if kept {
+		t.Fatal("an open left the folder stopped before it")
+	}
+}
