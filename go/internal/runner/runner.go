@@ -442,6 +442,23 @@ func (r *Runner) forward(c *rpc.Conn, name string, params map[string]any) (any, 
 	if name == "hook.record" {
 		return r.hooks.Record(c, params)
 	}
+	if name == "task.done" || name == "task.handoff" {
+		if params == nil {
+			params = make(map[string]any)
+		}
+		delete(params, "work")
+		r.mu.Lock()
+		session := r.sessions[c.Caller.Key]
+		r.mu.Unlock()
+		if session.Folder != "" {
+			r.noteCommit(c.Caller.Key, session.Folder)
+			sha, err := r.gitOut("-C", session.Folder, "rev-parse", "--verify", "--quiet", "HEAD^{commit}")
+			if err == nil && sha != "" {
+				branch, _ := r.gitOut("-C", session.Folder, "symbolic-ref", "--short", "-q", "HEAD")
+				params["work"] = map[string]any{"branch": branch, "sha": sha}
+			}
+		}
+	}
 	r.mu.Lock()
 	l := r.link
 	cancelable := r.forwardCancel

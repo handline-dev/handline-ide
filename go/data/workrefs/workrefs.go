@@ -65,6 +65,12 @@ type Row struct {
 	ReportedSHA, ReportedNode, ReportedAgent, ReportedDir string // what the claim's machine said it has, for which agent, and its folder as that machine names it
 }
 
+// ForFinish reads the current claim and its device for a finish.
+func ForFinish(q db.Q, task int64) (node string, work Row, err error) {
+	err = q.QueryRow(`SELECT COALESCE(t.device, ''), COALESCE(r.ref, ''), COALESCE(r.sha, ''), COALESCE(r.folder, '') FROM tasks t LEFT JOIN task_refs r ON r.task = t.id AND r.claim = t.claim WHERE t.id = ?`, task).Scan(&node, &work.Ref, &work.SHA, &work.Folder)
+	return
+}
+
 const workRefColumns = "SELECT r.task, r.claim, r.ref, r.sha, r.folder, r.reported_sha, r.reported_node, r.reported_agent, r.reported_folder FROM task_refs r JOIN tasks t ON t.id = r.task "
 
 func workRefRows(q db.Q, query sqltext.SQL, args ...any) ([]Row, error) {

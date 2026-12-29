@@ -123,8 +123,18 @@ func handoffMethod(home string, tell Teller) func(*rpc.Conn, map[string]any) (an
 			return nil, rpc.BadParam("a handoff to the owner says what they decide, and what you recommend", "note")
 		}
 		var screen screenRead // a finish's change, when it goes to the land_by agent: read before the write
+		var copy *finishCopy
 		if !actor.IsPerson(me) && !actor.IsPerson(to) {
-			if screen, err = finishScreen(c.Server().DB, home, me, tid, to, p); err != nil {
+			branch, err := branchParam(p)
+			if err != nil {
+				return nil, err
+			}
+			copy, err = runnerFinishCopy(c, home, tid, branch)
+			if err != nil {
+				return nil, err
+			}
+			defer copy.release()
+			if screen, err = finishScreen(c.Server().DB, home, me, tid, to, p, copy); err != nil {
 				return nil, err
 			}
 			to = screen.routedTo(to)
@@ -149,7 +159,10 @@ func handoffMethod(home string, tell Teller) func(*rpc.Conn, map[string]any) (an
 			store: store, agents: agents}
 		var hold *laterHold
 		letGo := false
-		out, err := c.Effect(func(tx *sql.Tx) (map[string]any, error) {
+		if err := copy.publish(); err != nil {
+			return nil, err
+		}
+		out, committed, err := c.EffectWithStatus(func(tx *sql.Tx) (map[string]any, error) {
 			hold, in.out = nil, handoffOut{}
 			if err := claimImages(tx, home, me, said, "", "note"); err != nil {
 				return nil, err
@@ -220,6 +233,9 @@ func handoffMethod(home string, tell Teller) func(*rpc.Conn, map[string]any) (an
 			}
 			return in.answer()
 		})
+		if err != nil && !committed {
+			copy.undo()
+		}
 		asked := in.out.asked
 		if asked != nil && !asked.OK && asked.After != nil {
 			asked.After() // the refusal's writes stood: what follows them still runs

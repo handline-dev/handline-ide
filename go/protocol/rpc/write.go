@@ -10,8 +10,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/handline/handline/go/kit/policy"
 	"github.com/handline/handline/go/kit/jsontext"
+	"github.com/handline/handline/go/kit/policy"
 )
 
 const (
@@ -172,34 +172,43 @@ func (c *CommitThen) Error() string { return c.Err.Error() }
 // a retry after a crash between the two finds the record and answers, and repeats
 // nothing. fn gets the transaction and returns the result the caller is told; an error rolls everything back.
 func (c *Conn) Effect(fn func(tx *sql.Tx) (map[string]any, error)) (map[string]any, error) {
+	out, _, err := c.EffectWithStatus(fn)
+	return out, err
+}
+
+// EffectWithStatus also reports whether the transaction committed, including a committed refusal.
+func (c *Conn) EffectWithStatus(fn func(tx *sql.Tx) (map[string]any, error)) (map[string]any, bool, error) {
 	if c.callRID == "" {
-		return nil, fmt.Errorf("rpc: Effect is for a method registered with Write")
+		return nil, false, fmt.Errorf("rpc: Effect is for a method registered with Write")
 	}
 	tx, err := c.srv.DB.Begin()
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	defer tx.Rollback()
 	out, err := fn(tx)
 	if keep, ok := err.(*CommitThen); ok {
 		// a refusal whose writes stand (a denied request, a throttle): no record is kept, so a retry is judged again
 		if err := tx.Commit(); err != nil {
-			return nil, err
+			return nil, false, err
 		}
-		return nil, keep.Err
+		return nil, true, keep.Err
 	}
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	b, err := json.Marshal(out)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	if _, err := tx.Exec("INSERT OR REPLACE INTO write_effects(caller, request_id, method, result_json, created_at) VALUES(?,?,?,?,?)",
 		c.Caller.Writer(), c.callRID, c.callName, string(b), time.Now().Unix()); err != nil {
-		return nil, err
+		return nil, false, err
 	}
-	return out, tx.Commit()
+	if err := tx.Commit(); err != nil {
+		return nil, false, err
+	}
+	return out, true, nil
 }
 
 // replayed is a kept reply with replayed set, refreshed by the method when it has a Refresh.

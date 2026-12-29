@@ -65,16 +65,36 @@ func (f finishRead) keep(tx *sql.Tx, tid int64) error {
 
 // readTip is the branch agent has checked out and the tip of its own commits on it, for a finish that records no change: the zero
 // finishRead when it works on no branch, on the default branch, or has no commit of the task's.
-func readTip(q db.Q, home, agent string, tid int64) finishRead {
+func readTip(q db.Q, home, agent string, tid int64, copy *finishCopy) (finishRead, error) {
 	repos := team.NewRoster(home).Repos(agent)
-	if len(repos) == 0 {
-		return finishRead{}
+	if len(repos) == 0 && copy == nil {
+		return finishRead{}, nil
 	}
-	f, err := readFinish(q, agent, tid, repos, "")
-	if err != nil || f.branch == "" || f.change.Tip == "" || f.branch == gitrun.BaseOf(f.dir).Branch {
-		return finishRead{}
+	f, err := readFinishCopy(q, agent, tid, repos, "", copy)
+	if err != nil {
+		return finishRead{}, err
 	}
-	return finishRead{repo: f.repo, dir: f.dir, branch: f.branch, change: gitrun.Change{Branch: f.branch, Tip: f.change.Tip}, tipOnly: true}
+	if f.branch == "" || f.change.Tip == "" || f.branch == gitrun.BaseOf(f.dir).Branch {
+		return finishRead{}, nil
+	}
+	return finishRead{repo: f.repo, dir: f.dir, branch: f.branch, change: gitrun.Change{Branch: f.branch, Tip: f.change.Tip}, tipOnly: true}, nil
+}
+
+func readFinishCopy(q db.Q, agent string, tid int64, repos []string, branch string, copy *finishCopy) (finishRead, error) {
+	if copy == nil {
+		return readFinish(q, agent, tid, repos, branch)
+	}
+	f := finishRead{repo: copy.repo, dir: copy.repo, branch: copy.branch}
+	if gitrun.Run(copy.repo, "cat-file", "-e", copy.sha+"^{commit}").RC != 0 {
+		return f, fmt.Errorf("the copied commit cannot be read in %s", copy.repo)
+	}
+	all, err := gitrun.Unlanded(copy.repo, copy.sha)
+	if err != nil {
+		return f, err
+	}
+	f.change, f.commits, err = gitrun.ChangeOfOwn(copy.repo, copy.sha, "", all, ownOf(q, tid))
+	f.change.Branch = copy.branch
+	return f, err
 }
 
 // readFinish reads task tid's change for agent's finish from the folders of its workspace (repos, its own first): branch when it names
@@ -207,13 +227,15 @@ func branchParam(p map[string]any) (string, error) {
 
 // finishScreen is the change of by's handoff of task tid to `to` (readScreen), with the branch p names: refused when it names one with no
 // finish to read it for or one that is not there, and when the change's commits redo each other where the workspace keeps fold_required.
-func finishScreen(q db.Q, home, by string, tid int64, to string, p map[string]any) (screenRead, error) {
+func finishScreen(q db.Q, home, by string, tid int64, to string, p map[string]any, copy *finishCopy) (screenRead, error) {
 	branch, err := branchParam(p)
 	if err != nil {
 		return screenRead{}, err
 	}
-	s := readScreen(q, home, by, tid, to, branch)
+	s := readScreen(q, home, by, tid, to, branch, copy)
 	switch {
+	case copy != nil && s.unread:
+		return s, refusal(s.why)
 	case branch != "" && !s.read:
 		return s, rpc.BadParam("branch goes with a finish: the handoff to the land_by agent, or hl task done", "branch")
 	case branch != "" && s.unread:
@@ -239,21 +261,21 @@ func finishScreen(q db.Q, home, by string, tid int64, to string, p map[string]an
 // or answers from it (answers), from the folders of by's workspace and repo, the one the done names; a done of a commit landed whose
 // branch holds none of the task's commits reads what the push that landed it added (readLanded). A person's done reads nothing. readErr
 // is why the change could not be read; refused, a bad branch or one that cannot be read.
-func readDone(q db.Q, home, by string, tid int64, repo string, p map[string]any, answers bool, in DoneIn) (f finishRead, readErr, refused error) {
+func readDone(q db.Q, home, by string, tid int64, repo string, p map[string]any, answers bool, in DoneIn, copy *finishCopy) (f finishRead, readErr, refused error) {
 	branch, err := branchParam(p)
 	if err != nil {
 		return f, nil, err
 	}
-	names := in.Sha != "" || in.Commit != "" || branch != ""
+	names := in.Sha != "" || in.Commit != "" || branch != "" || copy != nil
 	if actor.IsPerson(by) || !names && !answers {
 		return f, nil, nil
 	}
-	f, readErr = readFinish(q, by, tid, finishRepos(home, by, repo), branch)
-	if branch != "" && readErr != nil {
+	f, readErr = readFinishCopy(q, by, tid, finishRepos(home, by, repo), branch, copy)
+	if (branch != "" || copy != nil) && readErr != nil {
 		return f, readErr, refusal(readErr.Error())
 	}
-	f.names, f.branchNamed = names, branch != ""
-	if branch == "" && readErr == nil {
+	f.names, f.branchNamed = names, branch != "" || copy != nil
+	if branch == "" && copy == nil && readErr == nil {
 		if kept := f.fromRecord(q, tid); kept.change.Tip != "" { // a change recorded before stands: the done is not the finish that made it
 			return kept, nil, nil
 		}

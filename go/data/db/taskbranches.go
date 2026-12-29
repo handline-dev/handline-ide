@@ -20,6 +20,13 @@ type TaskBranch struct {
 	ClosedAt          int64  // when it was done or discarded, as Done
 }
 
+// TaskBranchTip is the last live tip recorded for this task and branch.
+func TaskBranchTip(q Q, task int64, repo, branch string) (string, error) {
+	var tip string
+	err := q.QueryRow("SELECT tip FROM task_branches WHERE task_id = ? AND repo = ? AND branch = ? AND removed_tip = ''", task, repo, branch).Scan(&tip)
+	return tip, err
+}
+
 // recordTaskBranch keeps c's branch among its task's branches, its tip the one read now; a removal marked on it before is cleared, as
 // the branch is there again.
 func recordTaskBranch(q Q, c RecordedChange, at int64) error {

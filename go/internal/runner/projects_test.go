@@ -131,6 +131,27 @@ func hookedWorktree(t *testing.T) (r *Runner, wt, bare, src string, saw func(str
 	return r, wt, bare, src, saw
 }
 
+func TestFinishReportsTheCurrentBranchWithoutPushing(t *testing.T) {
+	r, wt, bare, _, _ := hookedWorktree(t)
+	gitT(t, "-C", wt, "switch", "-q", "-c", "new-branch")
+	sha := gitT(t, "-C", wt, "rev-parse", "HEAD")
+	params := map[string]any{"work": map[string]any{"branch": "forged", "sha": "forged"}}
+	_, _ = r.forward(&rpc.Conn{Caller: rpc.Caller{Kind: "agent", Key: "bob"}}, "task.done", params)
+	work, ok := params["work"].(map[string]any)
+	if !ok || work["branch"] != "new-branch" || work["sha"] != sha {
+		t.Fatalf("reported work: %+v", params["work"])
+	}
+	if remoteSha(t, bare, "new-branch") != "" {
+		t.Fatal("the finish pushed the branch")
+	}
+	r.mu.Lock()
+	reported := r.sessions["bob"].Committed
+	r.mu.Unlock()
+	if reported != sha {
+		t.Fatalf("heartbeat commit %q, want %q", reported, sha)
+	}
+}
+
 func TestASessionsWorktreeHasTheHooksAndEachCommitIsPushed(t *testing.T) {
 	r, wt, bare, src, saw := hookedWorktree(t)
 	commitAs := func(agent, folder string) (any, error) {

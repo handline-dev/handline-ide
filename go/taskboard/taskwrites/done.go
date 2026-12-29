@@ -66,6 +66,15 @@ func doneMethod(home string, tell Teller, decide CardDecider) func(*rpc.Conn, ma
 			return nil, err
 		}
 		by := c.Caller.Actor()
+		branch, err := branchParam(p)
+		if err != nil {
+			return nil, err
+		}
+		copy, err := runnerFinishCopy(c, home, tid, branch)
+		if err != nil {
+			return nil, err
+		}
+		defer copy.release()
 		var sha, words string
 		if evidence != nil {
 			if !forceWords && shaLike.MatchString(*evidence) {
@@ -100,7 +109,7 @@ func doneMethod(home string, tell Teller, decide CardDecider) func(*rpc.Conn, ma
 		// git is asked about the sha and the commit here, before the write: the transaction below holds no git process.
 		in.Sha, in.Words, in.Request = sha, words, request
 		in = in.LookedIn(repos)
-		found, readErr, err := readDone(c.Server().DB, home, by, tid, repo, p, len(given) > 0, in)
+		found, readErr, err := readDone(c.Server().DB, home, by, tid, repo, p, len(given) > 0, in, copy)
 		if err != nil {
 			return nil, err
 		}
@@ -126,7 +135,10 @@ func doneMethod(home string, tell Teller, decide CardDecider) func(*rpc.Conn, ma
 		var decided func()
 		var gw gateWait
 		var hold *laterHold
-		out, err := c.Effect(func(tx *sql.Tx) (map[string]any, error) {
+		if err := copy.publish(); err != nil {
+			return nil, err
+		}
+		out, committed, err := c.EffectWithStatus(func(tx *sql.Tx) (map[string]any, error) {
 			hold = nil
 			if request != nil {
 				var err error
@@ -215,6 +227,9 @@ func doneMethod(home string, tell Teller, decide CardDecider) func(*rpc.Conn, ma
 			}
 			return accepted(res.Said, nil), nil
 		})
+		if err != nil && !committed {
+			copy.undo()
+		}
 		if err == nil && hold != nil {
 			hold.tell(tell, tid, by)
 			return out, nil

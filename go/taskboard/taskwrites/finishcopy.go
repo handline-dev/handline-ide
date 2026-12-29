@@ -1,0 +1,171 @@
+package taskwrites
+
+import (
+	"database/sql"
+	"errors"
+	"fmt"
+	"strings"
+	"sync"
+
+	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/data/team"
+	"github.com/handline/handline/go/data/workrefs"
+	"github.com/handline/handline/go/kit/gitrun"
+	"github.com/handline/handline/go/kit/joined"
+	"github.com/handline/handline/go/protocol/rpc"
+)
+
+type finishCopy struct {
+	repo, branch, sha, old string
+	unlock                 func()
+}
+
+type branchLock struct {
+	mu    sync.Mutex
+	users int
+}
+
+var branchLocks = struct {
+	sync.Mutex
+	held map[string]*branchLock
+}{held: make(map[string]*branchLock)}
+
+func lockFinishBranch(repo, branch string) func() {
+	common := gitrun.CommonDir(repo)
+	if common == "" {
+		common = repo
+	}
+	key := common + "\x00" + branch
+	branchLocks.Lock()
+	lock := branchLocks.held[key]
+	if lock == nil {
+		lock = &branchLock{}
+		branchLocks.held[key] = lock
+	}
+	lock.users++
+	branchLocks.Unlock()
+	lock.mu.Lock()
+	return func() {
+		lock.mu.Unlock()
+		branchLocks.Lock()
+		lock.users--
+		if lock.users == 0 {
+			delete(branchLocks.held, key)
+		}
+		branchLocks.Unlock()
+	}
+}
+
+func (copy *finishCopy) release() {
+	if copy != nil && copy.unlock != nil {
+		copy.unlock()
+	}
+}
+
+// runnerFinishCopy uses only work sent on the node holding this claim.
+func runnerFinishCopy(c *rpc.Conn, home string, tid int64, named string) (*finishCopy, error) {
+	work, ok := c.ForwardWork()
+	if !ok {
+		return nil, nil
+	}
+	current, held, err := db.CurrentTask(c.Server().DB, c.Caller.Actor())
+	if err != nil {
+		return nil, err
+	}
+	if !held || current != tid {
+		return nil, nil
+	}
+	workspace, err := team.WorkspaceOfAgent(c.Server().DB, c.Caller.Actor())
+	if err != nil {
+		return nil, err
+	}
+	site, err := team.SiteOf(c.Server().DB, workspace)
+	if err != nil {
+		return nil, err
+	}
+	if site.Machine != "" && site.Machine != joined.NodeIDOf(home) {
+		return nil, nil
+	}
+	node, heldWork, err := workrefs.ForFinish(c.Server().DB, tid)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, refusal("this device does not hold the task claim")
+	}
+	if err != nil {
+		return nil, err
+	}
+	if node != work.Node {
+		return nil, refusal("this device does not hold the task claim")
+	}
+	sha, repo := heldWork.SHA, heldWork.Folder
+	if work.SHA == "" || sha != work.SHA || repo == "" || strings.TrimSpace(gitrun.Run(repo, "rev-parse", "--verify", "--quiet", heldWork.Ref+"^{commit}").Stdout) != sha {
+		name, _ := db.NodeName(c.Server().DB, node, node)
+		if name == "" {
+			name = node
+		}
+		return nil, refusal(fmt.Sprintf("%s: its commits are not copied yet (no direct link)", name))
+	}
+	branch := named
+	if branch == "" {
+		branch = work.Branch
+	}
+	copy := &finishCopy{repo: repo, branch: branch, sha: sha}
+	if branch != "" {
+		copy.unlock = lockFinishBranch(repo, branch)
+		if err := copy.checkBranch(c.Server().DB, tid); err != nil {
+			copy.release()
+			return nil, err
+		}
+	}
+	return copy, nil
+}
+
+func (copy *finishCopy) branchRefusal() error {
+	return refusal(fmt.Sprintf("branch %s in the workspace repository is not this task's: finish again with --branch <another name>", copy.branch))
+}
+
+func (copy *finishCopy) checkBranch(q db.Q, tid int64) error {
+	if !gitrun.PlainBranch(copy.branch) {
+		return refusal("the runner reported an invalid branch")
+	}
+	branchRef := "refs/heads/" + copy.branch
+	copy.old = strings.TrimSpace(gitrun.Run(copy.repo, "rev-parse", "--verify", "--quiet", branchRef+"^{commit}").Stdout)
+	if copy.old != "" && copy.old != copy.sha {
+		tip, err := db.TaskBranchTip(q, tid, copy.repo, copy.branch)
+		if err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return err
+		}
+		if tip != copy.old {
+			return copy.branchRefusal()
+		}
+	}
+	if copy.old != copy.sha && strings.Contains(gitrun.Run(copy.repo, "worktree", "list", "--porcelain").Stdout, "branch "+branchRef+"\n") {
+		return refusal("the workspace branch is checked out here")
+	}
+	return nil
+}
+
+func (copy *finishCopy) publish() error {
+	if copy == nil || copy.branch == "" || copy.old == copy.sha {
+		return nil
+	}
+	old := copy.old
+	if old == "" {
+		old = strings.Repeat("0", len(copy.sha))
+	}
+	if gitrun.Run(copy.repo, "update-ref", "refs/heads/"+copy.branch, copy.sha, old).RC != 0 {
+		return copy.branchRefusal()
+	}
+	return nil
+}
+
+func (copy *finishCopy) undo() {
+	if copy == nil || copy.branch == "" || copy.old == copy.sha {
+		return
+	}
+	ref := "refs/heads/" + copy.branch
+	if copy.old == "" {
+		gitrun.Run(copy.repo, "update-ref", "-d", ref, copy.sha)
+		return
+	}
+	gitrun.Run(copy.repo, "update-ref", ref, copy.old, copy.sha)
+}

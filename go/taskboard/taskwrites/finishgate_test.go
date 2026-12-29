@@ -36,7 +36,7 @@ func (e *screenEnv) okAt(id int, ch gitrun.Change) {
 }
 
 func (e *screenEnv) read(id int) screenRead {
-	return readScreen(e.d, e.home, e.worker, int64(id), e.lander, "")
+	return readScreen(e.d, e.home, e.worker, int64(id), e.lander, "", nil)
 }
 
 // Each outcome of the finish gate: work with nothing due goes on; a story's sub-task or screen work that is no fix is Ready; a screen

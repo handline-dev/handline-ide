@@ -104,11 +104,15 @@ func rulesOf(q db.Q, tid int64) ([]team.KeptRule, error) {
 // readScreen reads task tid's change for agent's finish (readFinish, branch the one it names) when `to` is the task's land_by agent; the
 // zero screenRead otherwise, or when there is no change (which no OK is then bound to). A change that cannot be read is held as screen
 // work that is no fix: the gate fails closed.
-func readScreen(q db.Q, home, agent string, tid int64, to, branch string) screenRead {
+func readScreen(q db.Q, home, agent string, tid int64, to, branch string, copy *finishCopy) screenRead {
 	if !goesToLandBy(q, tid, to) {
-		return screenRead{found: readTip(q, home, agent, tid)}
+		found, err := readTip(q, home, agent, tid, copy)
+		if err != nil && copy != nil {
+			return screenRead{unread: true, why: err.Error()}
+		}
+		return screenRead{found: found}
 	}
-	s := readChange(q, home, agent, tid, branch)
+	s := readChange(q, home, agent, tid, branch, copy)
 	if landBy, err := landByOf(q, tid); err == nil {
 		s.lander = team.NewRosterOn(q, home).LanderFor(landBy, s.repo)
 	}
@@ -116,13 +120,13 @@ func readScreen(q db.Q, home, agent string, tid int64, to, branch string) screen
 }
 
 // readChange is readScreen for a finish that goes to a land_by agent.
-func readChange(q db.Q, home, agent string, tid int64, branch string) screenRead {
+func readChange(q db.Q, home, agent string, tid int64, branch string, copy *finishCopy) screenRead {
 	repos := team.NewRoster(home).Repos(agent)
-	if len(repos) == 0 {
+	if len(repos) == 0 && copy == nil {
 		held, _ := landok.Holds(q, "", tid, gitrun.Change{}) // no change to read: an OK covers it
 		return screenRead{held: held}
 	}
-	f, err := readFinish(q, agent, tid, repos, branch)
+	f, err := readFinishCopy(q, agent, tid, repos, branch, copy)
 	if err != nil {
 		return screenRead{repo: f.repo, screen: true, unread: true, read: true, why: "its change could not be read: " + err.Error()}
 	}
