@@ -211,7 +211,7 @@ export function Connect({ children }: { children: ReactNode }) {
     // The provider stays while the daemon has not answered yet, so it keeps trying: the frame, with why it waits. A daemon that
     // refuses this client (it is not tried again) gets the reason alone.
     <DaemonProvider store={store} where={url} connect>
-      {waited && store.served.size === 0 ? (
+      {(waited && store.served.size === 0) || (longGone && daemon?.state === 'starting') ? (
         <AppSkeleton>
           <Stopped
             text={
