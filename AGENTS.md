@@ -26,8 +26,8 @@ True for any agent, whatever tool runs it. Your name is in `$HANDLINE_AGENT`.
 - Work lands on main directly, as above (Landing), with no story branches and no founder merge step.
 - New work goes in Go. The Python package `handline/` is gone; Python stays only in `tools/` and `contract/` (dev and test harnesses).
 - A screen change takes a before and after picture of each screen it adds or changes (PC and phone
-  where both change), taken from the tour step of that screen (run the step on main for the before and on the branch for the
-  after; a change to a screen adds or updates its step; the tours live in the private handline-tours repo), and runs the `ui-fresh-eyes` subagent with only those pictures (their absolute paths in the prompt: the daemon keeps the run from
+  where both change), taken by running the app on main for the before and on the branch for the after (`tools/app.mjs` for the
+  desktop app, `hl sim` for the iPhone), and runs the `ui-fresh-eyes` subagent with only those pictures (their absolute paths in the prompt: the daemon keeps the run from
   your session's own hooks, by the pictures' content, and that run is the fresh-eyes record), the request line, and whether a test app is running.
   When its answer matches the request, hand the task to its land_by agent with the pictures
   (`hl task handoff T<own> <land_by> "<note>" --attach before.png --attach after.png --summary "<what changes for the founder>" --before "<how it was>" --why "<for a fix the cause found, else when the founder meets it and what it is for>" --now "<how it is now>"`,
