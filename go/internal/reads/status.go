@@ -75,7 +75,7 @@ func (e *Env) StatusHealth(srv *rpc.Server) (map[string]any, Health, error) {
 			out["missing_tools"] = missing
 		}
 	}
-	// The machine's own needs-you items, none of an agent's: a disk too full for builds.
+	// The machine's own needs-you items, none of an agent's: a low disk.
 	if needs := e.machineNeeds(); len(needs) > 0 {
 		out["needs_you"] = needs
 	}
@@ -116,11 +116,14 @@ func (e *Env) machine() map[string]any {
 	return map[string]any{"id": joined.NodeIDOf(e.Home), "name": sysres.MachineName()}
 }
 
+// deviceName is this machine's name as Settings > Devices shows it.
+func (e *Env) deviceName() string { return sysres.OwnName(e.DB, e.Home) }
+
 // machineNeeds are the items daemon.status carries: what the machine needs of the founder, oldest first.
 func (e *Env) machineNeeds() []any {
 	var out []any
 	if since, free, ok := housekeeping.DiskNeed(e.DB); ok {
-		out = append(out, map[string]any{"kind": "disk", "since": ts(since), "text": housekeeping.DiskNeedText(free)})
+		out = append(out, map[string]any{"kind": "disk", "since": ts(since), "text": housekeeping.DiskNeedText(e.deviceName(), free)})
 	}
 	return out
 }

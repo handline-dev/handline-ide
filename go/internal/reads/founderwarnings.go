@@ -12,6 +12,7 @@ import (
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/kit/addr"
+	"github.com/handline/handline/go/kit/joined"
 	"github.com/handline/handline/go/kit/sqltext"
 	"github.com/handline/handline/go/kit/textsafe"
 )
@@ -88,7 +89,11 @@ func (e *Env) allFounderWarnings() ([]founderWarning, error) {
 	for _, n := range e.machineNeeds() {
 		need := n.(map[string]any)
 		kind := need["kind"].(string)
-		out = append(out, founderWarning{id: kind, title: need["text"].(string), since: need["since"], view: map[string]any{"kind": kind}})
+		view := map[string]any{"kind": kind}
+		if id := joined.NodeIDOf(e.Home); id != "" {
+			view["machine"] = id
+		}
+		out = append(out, founderWarning{id: kind, title: need["text"].(string), since: need["since"], view: view})
 	}
 	logins, err := e.loginWarnings()
 	if err != nil {

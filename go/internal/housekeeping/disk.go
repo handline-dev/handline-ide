@@ -82,7 +82,7 @@ func (w *DiskWatch) hold(q db.Q, now, free int64) error {
 	return db.SetCursor(q, diskFullFree, free)
 }
 
-// DiskNeed is the needs-you item for a disk too full for builds: since when and with how many bytes free; ok false when there is none.
+// DiskNeed is the needs-you item for a low disk: since when and with how many bytes free; ok false when there is none.
 func DiskNeed(q db.Q) (since, free int64, ok bool) {
 	since, err := db.Cursor(q, diskFullSince)
 	if err != nil || since == 0 {
@@ -92,9 +92,12 @@ func DiskNeed(q db.Q) (since, free int64, ok bool) {
 	return since, free, true
 }
 
+// DiskNeedLine names the low disk by its device, without the figure that moves.
+func DiskNeedLine(device string) string { return device + ": disk low" }
+
 // DiskNeedText is the item in plain words.
-func DiskNeedText(free int64) string {
-	return fmt.Sprintf("The disk is almost full (%s free). Free some space.", sizeText(free))
+func DiskNeedText(device string, free int64) string {
+	return fmt.Sprintf("%s, %s free", DiskNeedLine(device), sizeText(free))
 }
 
 // sizeText is bytes in MB, or in GB from one GB up.

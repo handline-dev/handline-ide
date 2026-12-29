@@ -2659,6 +2659,11 @@
       "description": "delivery, undelivered: the agent it did not reach. notice: the agent to go to: the one told who did not move the task, else the one the notice is about.",
       "x-ref": "agent"
      },
+     "machine": {
+      "type": "string",
+      "description": "disk: the node id of the machine whose disk is low.",
+      "x-ref": "node"
+     },
      "ref": {
       "$ref": "#/components/schemas/RequestRef",
       "description": "delivery: the message."

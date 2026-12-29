@@ -2290,7 +2290,7 @@
      },
      "machine": {
       "type": "string",
-      "description": "For kind machine: the node id of the machine whose CPU limit holds the start.",
+      "description": "For kind machine: the node id of the machine whose CPU limit holds the start. For kind need: the node id of the machine whose disk is low; absent for any other need.",
       "x-ref": "node"
      },
      "count": {
@@ -3697,7 +3697,7 @@
      },
      "text": {
       "type": "string",
-      "description": "The item in plain words, with the free space in it."
+      "description": "The item in plain words: the machine's device name, and the free space."
      }
     },
     "required": [
@@ -3787,6 +3787,11 @@
        }
       ],
       "description": "The task the item is on; null for one on no task. The items of one task are one row of the turn and one in the count."
+     },
+     "machine": {
+      "type": "string",
+      "description": "Kind machine, the disk warning only: the node id of the machine whose disk is low.",
+      "x-ref": "node"
      },
      "need": {
       "type": "string",

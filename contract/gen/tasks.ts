@@ -1,7 +1,7 @@
 // Generated from contract/spec/ by contract/generate.py; do not edit.
 /* eslint-disable */
 import type { LoginNeed } from './agents.ts';
-import type { Accepted, AccountRef, Actor, AgentRef, AttachmentId, Duration, ImagePart, Later, MacAsk, PersonRef, Prompt, PullUnavailable, ReadCursor, RequestId, RequestName, RequestRef, Role, Status, TextPart, Timestamp, Topic, Who, WorkspaceRef, WriteKind } from './core.ts';
+import type { Accepted, AccountRef, Actor, AgentRef, AttachmentId, Duration, ImagePart, Later, MacAsk, NodeRef, PersonRef, Prompt, PullUnavailable, ReadCursor, RequestId, RequestName, RequestRef, Role, Status, TextPart, Timestamp, Topic, Who, WorkspaceRef, WriteKind } from './core.ts';
 import type { ScreenSource } from './screen.ts';
 import type { Proposal } from './team.ts';
 
@@ -684,6 +684,8 @@ export type PendingWarning = {
   account?: AccountRef;
   /** delivery, undelivered: the agent it did not reach. notice: the agent to go to: the one told who did not move the task, else the one the notice is about. */
   agent?: AgentRef;
+  /** disk: the node id of the machine whose disk is low. */
+  machine?: NodeRef;
   /** delivery: the message. */
   ref?: RequestRef;
 };

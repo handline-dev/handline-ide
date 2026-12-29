@@ -6,8 +6,10 @@ import (
 	"sync"
 	"time"
 
+	"github.com/handline/handline/go/internal/housekeeping"
 	"github.com/handline/handline/go/internal/status"
 	"github.com/handline/handline/go/kit/hold"
+	"github.com/handline/handline/go/kit/joined"
 	"github.com/handline/handline/go/scheduler/pause"
 )
 
@@ -40,7 +42,7 @@ func (h *HealthClock) at(level string, now, started int64) int64 {
 	return h.since
 }
 
-// Health is DaemonHealth; Since is unix seconds. Kind is what holds (a healthKind), Machine the node id of a machine hold.
+// Health is DaemonHealth; Since is unix seconds. Kind is what holds (a healthKind), Machine the node id of the machine a machine hold or a disk need is on.
 type Health struct {
 	Level, Text   string
 	Since         int64
@@ -81,7 +83,7 @@ func (e *Env) Health() (Health, error) {
 		in.paused = pause.Reason(*p).Text()
 	}
 	for _, n := range e.machineNeeds() {
-		in.needs = append(in.needs, needLine(n.(map[string]any)))
+		in.needs = append(in.needs, e.needSaid(n.(map[string]any)))
 	}
 	h := healthOf(in)
 	h.Since = e.HealthClock.at(h.Level, time.Now().Unix(), e.Started.Unix())
@@ -96,14 +98,14 @@ func (e *Env) agentMachine(agent string) string {
 	return e.AgentMachine(agent)
 }
 
-// needLine is a needs_you item as health says it: a line that stays the same while the need does, so the topic is not told each time
-// its figure moves.
-func needLine(n map[string]any) string {
+// needSaid is a needs_you item as health says it: a line that stays the same while the need does, so the topic is not told each time
+// its figure moves, and the node id of the machine it is on.
+func (e *Env) needSaid(n map[string]any) needSaid {
 	if n["kind"] == "disk" {
-		return "The disk is too full for builds."
+		return needSaid{housekeeping.DiskNeedLine(e.deviceName()), joined.NodeIDOf(e.Home)}
 	}
 	t, _ := n["text"].(string)
-	return t
+	return needSaid{line: t}
 }
 
 // accountWait is what an agent waits on, by its status reason, said without the status text's figures (until when), so the
@@ -130,12 +132,16 @@ func (h Health) view() map[string]any {
 // machineWait is an agent whose start its machine's CPU limit holds now: the machine's own words and its node id.
 type machineWait struct{ cause, machine string }
 
+// needSaid is a need's health line and the node id of its machine, "" for none.
+type needSaid struct{ line, machine string }
+
 // healthIn is what DaemonHealth is made from: the pause's text ("" for none), the needs, and in name order the agents a CPU limit holds
 // and the waiting agents' status reasons.
 type healthIn struct {
-	paused         string
-	held           []machineWait
-	needs, waiting []string
+	paused  string
+	held    []machineWait
+	needs   []needSaid
+	waiting []string
 }
 
 // healthOf is DaemonHealth: held for the first cause that holds work back, else ok. A CPU limit holds only while it holds a start, and
@@ -153,7 +159,7 @@ func healthOf(in healthIn) Health {
 		}
 		return Health{Level: healthHeld, Text: agentsWait(count) + ": " + first.cause, Kind: kindMachine, Machine: first.machine, Count: count}
 	case len(in.needs) > 0:
-		return Health{Level: healthHeld, Text: in.needs[0], Kind: kindNeed}
+		return Health{Level: healthHeld, Text: in.needs[0].line, Kind: kindNeed, Machine: in.needs[0].machine}
 	case len(in.waiting) > 0:
 		return Health{Level: healthHeld, Text: agentsWait(len(in.waiting)) + " for an account: " + accountWait[in.waiting[0]], Kind: kindAccount, Count: len(in.waiting)}
 	}

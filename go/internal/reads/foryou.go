@@ -181,7 +181,11 @@ func (e *Env) ForYou() ([]map[string]any, int, error) {
 		}
 	}
 	for _, w := range warnings {
-		if err := add(forYouItem("machine", w.id, w.task, nil, w.title, w.need(), w.since), w.task); err != nil {
+		it := forYouItem("machine", w.id, w.task, nil, w.title, w.need(), w.since)
+		if m, ok := w.view["machine"]; ok {
+			it["machine"] = m
+		}
+		if err := add(it, w.task); err != nil {
 			return nil, 0, err
 		}
 	}

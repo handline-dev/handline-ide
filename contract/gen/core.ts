@@ -284,7 +284,7 @@ export type DaemonHealth = {
   since: Timestamp;
   /** What holds, for held: pause, the founder's pause; machine, a machine's CPU limit holds a start (machine names it); need, a needs_you item; account, agents wait for an account. Absent for ok and on a daemon that does not serve it. */
   kind?: "pause" | "machine" | "need" | "account";
-  /** For kind machine: the node id of the machine whose CPU limit holds the start. */
+  /** For kind machine: the node id of the machine whose CPU limit holds the start. For kind need: the node id of the machine whose disk is low; absent for any other need. */
   machine?: NodeRef;
   /** For kinds machine and account: how many agents that hold keeps back now. Absent otherwise. */
   count?: number;
@@ -661,7 +661,7 @@ export type MachineNeed = {
   /** disk: free space is under 10 GB. It stays until space is back over the floor plus 2 GB. */
   kind: "disk";
   since: Timestamp;
-  /** The item in plain words, with the free space in it. */
+  /** The item in plain words: the machine's device name, and the free space. */
   text: string;
 };
 
@@ -684,6 +684,8 @@ export type ForYouItem = {
   title: string;
   /** The task the item is on; null for one on no task. The items of one task are one row of the turn and one in the count. */
   task: number | null;
+  /** Kind machine, the disk warning only: the node id of the machine whose disk is low. */
+  machine?: NodeRef;
   /** What the item asks of the founder, set from what it is, as RequestsViewRow.need: approval (its task is Ready for their Approve), decision (their turn or a decision raised for them on a task, or a prompt that is not a permission), question (an ask in a comment, or on no task), permission (a permission prompt), proposal, review (a review offer), running (a run the founder allowed, while it runs: listed with its Stop, in no count), alert (the machine needs something done by hand, or a macOS permission window is up), note (news of a task, which its holder acts on). An alert, a note or a running run is in no count. */
   need: "approval" | "decision" | "question" | "permission" | "proposal" | "review" | "running" | "alert" | "note";
   /** When it began to wait, or came back from later. */

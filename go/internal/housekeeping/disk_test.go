@@ -4,7 +4,6 @@ import (
 	"database/sql"
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 
 	"github.com/handline/handline/go/kit/storetest"
@@ -110,8 +109,8 @@ func TestTheFloorIsTheConfiguredOne(t *testing.T) {
 }
 
 func TestTheNeedIsInPlainWords(t *testing.T) {
-	for free, want := range map[int64]string{3 * GB: "(3.0 GB free)", GB / 2: "(512 MB free)"} {
-		if got := DiskNeedText(free); !strings.Contains(got, want) || !strings.HasSuffix(got, "Free some space.") {
+	for free, want := range map[int64]string{3 * GB: "3.0 GB", GB / 2: "512 MB"} {
+		if got := DiskNeedText("Air", free); got != "Air: disk low, "+want+" free" {
 			t.Errorf("%q", got)
 		}
 	}

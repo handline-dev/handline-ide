@@ -14,13 +14,13 @@ func TestHealthIsHeldByTheFirstCauseThenOK(t *testing.T) {
 		want Health
 	}{
 		{"nothing", healthIn{}, Health{Level: "ok"}},
-		{"paused first", healthIn{paused: "P", held: []machineWait{mini}, needs: []string{"D"}, waiting: []string{"full"}},
+		{"paused first", healthIn{paused: "P", held: []machineWait{mini}, needs: []needSaid{{line: "D"}}, waiting: []string{"full"}},
 			Health{Level: "held", Text: "P", Kind: "pause"}},
-		{"then a held start", healthIn{held: []machineWait{mini}, needs: []string{"D"}, waiting: []string{"full"}},
+		{"then a held start", healthIn{held: []machineWait{mini}, needs: []needSaid{{line: "D"}}, waiting: []string{"full"}},
 			Health{Level: "held", Text: "1 agent waits: Mac mini is at its CPU limit", Kind: "machine", Machine: "n1", Count: 1}},
 		{"counted on the first one's machine", healthIn{held: []machineWait{mini, air, mini}},
 			Health{Level: "held", Text: "2 agents wait: Mac mini is at its CPU limit", Kind: "machine", Machine: "n1", Count: 2}},
-		{"then a need", healthIn{needs: []string{"D", "E"}, waiting: []string{"full"}}, Health{Level: "held", Text: "D", Kind: "need"}},
+		{"then a need", healthIn{needs: []needSaid{{line: "D"}, {line: "E"}}, waiting: []string{"full"}}, Health{Level: "held", Text: "D", Kind: "need"}},
 		{"one agent waits", healthIn{waiting: []string{"wall"}}, Health{Level: "held", Text: "1 agent waits for an account: a usage limit", Kind: "account", Count: 1}},
 		{"two wait", healthIn{waiting: []string{"wall", "full"}}, Health{Level: "held", Text: "2 agents wait for an account: a usage limit", Kind: "account", Count: 2}},
 		{"three wait", healthIn{waiting: []string{"full", "wall", "full"}},
@@ -55,10 +55,11 @@ func TestHealthSinceIsTheStartUntilTheLevelChanges(t *testing.T) {
 
 // A need is said in a line that does not move with its figure: the disk's free space is not in it.
 func TestANeedIsSaidInALineThatStaysWhileItDoes(t *testing.T) {
-	if got := needLine(map[string]any{"kind": "disk", "text": "4123 MB free"}); got != "The disk is too full for builds." {
+	e := testEnv(t)
+	if got := e.needSaid(map[string]any{"kind": "disk", "text": "4123 MB free"}); got.line != e.deviceName()+": disk low" {
 		t.Fatal(got)
 	}
-	if got := needLine(map[string]any{"kind": "other", "text": "do this"}); got != "do this" {
+	if got := e.needSaid(map[string]any{"kind": "other", "text": "do this"}); got != (needSaid{line: "do this"}) {
 		t.Fatal(got)
 	}
 }
