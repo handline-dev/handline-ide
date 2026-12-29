@@ -109,6 +109,30 @@ func seatStatus(l *Launcher, agent string, held hold.Reason) (string, *team.Logi
 	return l.LoginStatus(agent, LoginTarget{Machine: node, Local: node == ""}, held)
 }
 
+func TestMachineHoldsAndLoginHoldsOnOwnerAndSeat(t *testing.T) {
+	r, keys, _ := keptRig(t)
+	if _, err := r.l.Q.Exec("INSERT INTO people(id, display_name, role, created_at) VALUES(2, 'Kim', 'member', 0)"); err != nil {
+		t.Fatal(err)
+	}
+	seat, err := team.SeatFor(r.l.Q, keys["shop"], "p2", 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.l.Ports.Accounts = loginsOf{in: map[string]bool{}}
+	r.l.Ports.Vendors = toolVendors{pinVendors{of: map[string]string{"a": "claude", "b": "codex", "c": "codex"}}, "codex"}
+	for _, agent := range []string{keys["shop"], seat} {
+		for _, kind := range []hold.Kind{hold.DeviceOff, hold.DeviceOffline, hold.DeviceUnfit, hold.WorkspaceMoving} {
+			if got, need := seatStatus(r.l, agent, hold.Reason{Kind: kind}); got != SeatMachineOff || need != nil {
+				t.Fatalf("%s %s: wait %q, need %+v", agent, kind, got, need)
+			}
+		}
+		got, need := seatStatus(r.l, agent, hold.Reason{Kind: hold.NotLoggedIn})
+		if got == SeatMachineOff || need == nil {
+			t.Fatalf("%s login: wait %q, need %+v", agent, got, need)
+		}
+	}
+}
+
 func seatWord(r *launchRig, seat string) string {
 	why, _ := seatStatus(r.l, seat, hold.Reason{})
 	return why

@@ -111,10 +111,17 @@ func TestASeatOnARunnerWaitsForALoginThere(t *testing.T) {
 	}
 	p.RefreshView(seat)
 	seatSays(t, p, seat, "the runner not heard from", `["machine_off", null]`)
+	p.RefreshView(bob)
+	seatSays(t, p, bob, "the owner's agent on the offline runner", `["machine_off", null]`)
 	hear()
 	seatSays(t, p, seat, "not logged in there", `["no_account", {"machine": "r1", "vendor": "claude", "accounts": ["kims"]}]`)
 	hear(runner.BeatAccount{Name: "kims", Email: "kim@example.com", Dir: "accounts/kims/.claude"})
 	seatSays(t, p, seat, "logged in there", `[null, null]`)
+	if _, err := p.db.Exec("UPDATE nodes SET working = 0 WHERE id = 'r1'"); err != nil {
+		t.Fatal(err)
+	}
+	p.RefreshView(bob)
+	seatSays(t, p, bob, "the owner's agent on a device set to Off", `["machine_off", null]`)
 }
 
 // seatSays fails unless seat's stored view has want as its seat_wait and needs_login.

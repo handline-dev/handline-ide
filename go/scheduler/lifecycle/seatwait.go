@@ -108,17 +108,22 @@ func (l *Launcher) LoginStatus(agent string, destination LoginTarget, held hold.
 	}
 	seat := person != ""
 	if !held.None() {
-		switch {
-		case seat && held.OnMachine():
+		switch held.Kind {
+		case hold.DeviceOff, hold.DeviceOffline, hold.DeviceUnfit, hold.WorkspaceMoving:
 			return SeatMachineOff, nil
-		case !seat && actor.KindOf(key) == actor.Agent && held.Kind == hold.ToolMissing:
-			// An owner's agent has no seat to wait on; the need still tells the person which tool to install.
-			person, err = addr.OwnerOf(l.Q, key)
+		case hold.ToolMissing:
+			if !seat && actor.KindOf(key) == actor.Agent {
+				person, err = addr.OwnerOf(l.Q, key)
+			}
 			if err == nil && actor.IsPerson(person) {
 				return "", &team.LoginNeed{Machine: destination.Machine, Vendor: l.Ports.Vendors.AgentVendor(agent), Accounts: []string{}, ToolMissing: true}
 			}
+			return "", nil
+		case hold.NotLoggedIn, hold.NoAccount:
+			// The login path below identifies the account that can unblock the start.
+		default:
+			return "", nil
 		}
-		return "", nil
 	}
 	if !seat {
 		if actor.KindOf(key) != actor.Agent {
