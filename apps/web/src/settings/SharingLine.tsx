@@ -5,7 +5,9 @@ import { useHello } from '@handline/app-react';
 import { useDevices, type DeviceRow } from '#src/settings/data/devices.ts';
 import { useSetOne } from '#src/settings/data/setOne.ts';
 import { Row } from '#src/settings/RegistryRow.tsx';
+import { toastFailed } from '#src/ui/toastFailed.ts';
 import { Select } from '#src/ui/Field.tsx';
+import { narrows, useNarrowShare } from '#src/settings/NarrowShare.tsx';
 
 type Policy = 'always' | 'busy' | 'never';
 type Lend = 'off' | 'team' | 'people';
@@ -53,7 +55,12 @@ export function LendRow({ row }: { row: DeviceRow }) {
   const item = useRead('settings.list', { device: node }).data?.settings.find((s) => s.key === 'share');
   const people = useRead('people.list', {}).data?.people ?? [];
   const set = useSetOne(node);
+  const { narrow, busy } = useNarrowShare(node, row.name);
   const value = (item?.value ?? item?.default ?? 'off') as Lend;
+  const change = (next: Lend) => {
+    if (!narrows(value, next)) return set.set('share', next, { device: node });
+    void narrow(next, () => set.setAsync('share', next, { device: node })).catch((e) => toastFailed('Share', e));
+  };
   const by = item?.changed_by ?? row.person;
   const who = people.find((p) => p.key === by)?.display_name.split(' ')[0];
   return (
@@ -65,8 +72,8 @@ export function LendRow({ row }: { row: DeviceRow }) {
             wrap="w-32"
             aria-label={`Share ${row.name}`}
             value={value}
-            disabled={!item}
-            onChange={(e) => set.set('share', e.target.value as Lend, { device: node })}
+            disabled={!item || busy}
+            onChange={(e) => change(e.target.value as Lend)}
           >
             {(Object.keys(LENDS) as Lend[]).map((l) => (
               <option key={l} value={l}>
