@@ -6093,6 +6093,47 @@
    "x-since": 1
   },
   {
+   "name": "task.places",
+   "summary": "Where the caller may have a task's work run, answered by the rules task.move goes by, so a menu made from it offers nothing the move refuses.",
+   "paramStructure": "by-name",
+   "params": [{"name": "task", "required": true, "schema": {"type": "integer"}}],
+   "result": {
+    "name": "result",
+    "schema": {
+     "type": "object",
+     "properties": {
+      "can_move": {"type": "boolean", "description": "The caller may move it now (task.move), whatever the machine; false while a move of it runs."},
+      "shared": {
+       "oneOf": [{"type": "string"}, {"type": "null"}],
+       "description": "The node id of the shared machine task.move with to shared would take now, the least busy that can run it; null when none can."
+      },
+      "places": {
+       "type": "array",
+       "description": "The machines the caller may run it on that take work now, and the one it is on. Another person's machine that is not shared with the caller is not one, unless the task is on it.",
+       "items": {
+        "type": "object",
+        "properties": {
+         "node": {"type": "string", "description": "The machine's node id."},
+         "shared": {"type": "boolean", "description": "Its Share lets the caller's work run there; false for the caller's own machine they do not share."},
+         "logged_in": {"type": "boolean", "description": "An account of the caller's for the agent's tool is logged in there."}
+        },
+        "required": ["node", "shared", "logged_in"]
+       }
+      }
+     },
+     "required": ["can_move", "shared", "places"]
+    }
+   },
+   "x-role": "member",
+   "x-write": false,
+   "x-app-cache": {"resource": "task-places", "id": "task", "feed": "tasks"},
+   "x-since": 1,
+   "errors": [
+    {"$ref": "#/components/errors/not_found"},
+    {"$ref": "#/components/errors/bad_request"}
+   ]
+  },
+  {
    "name": "task.move",
    "summary": "A person moves an assigned task to another permitted machine, or takes it over when its machine is offline. Work starts from the last published commit and the handoff; uncommitted edits stay on the old machine. A move is an action: a retry with the same request_id returns the same action, and a second move waits for the first to end. Nothing moves automatically.",
    "paramStructure": "by-name",

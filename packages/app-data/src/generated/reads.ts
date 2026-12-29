@@ -60,6 +60,7 @@ export const reads = {
   "requests.view": { resource: "requests-view", feed: "for_you" },
   "task.comment.recipients": { resource: "comment-recipients", feed: "tasks" },
   "task.board": { resource: "board", feed: "tasks" },
+  "task.places": { resource: "task-places", id: "task", feed: "tasks" },
   "people.list": { resource: "people", feed: "people" },
   "github.list": { resource: "github", feed: "people" },
   "workspaces.list": { resource: "workspaces", feed: "workspaces" },

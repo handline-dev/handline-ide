@@ -1333,6 +1333,23 @@ export interface TasksMethods {
 }; result: {
     mine: TaskBoardRow[];
   } };
+  "task.places": { params: {
+  task: number;
+}; result: {
+    /** The caller may move it now (task.move), whatever the machine; false while a move of it runs. */
+    can_move: boolean;
+    /** The node id of the shared machine task.move with to shared would take now, the least busy that can run it; null when none can. */
+    shared: string | null;
+    /** The machines the caller may run it on that take work now, and the one it is on. Another person's machine that is not shared with the caller is not one, unless the task is on it. */
+    places: {
+      /** The machine's node id. */
+      node: string;
+      /** Its Share lets the caller's work run there; false for the caller's own machine they do not share. */
+      shared: boolean;
+      /** An account of the caller's for the agent's tool is logged in there. */
+      logged_in: boolean;
+    }[];
+  } };
   "task.move": { params: {
   task: number;
   /** The task's current machine as shown when the person chose Move. */
@@ -1483,6 +1500,7 @@ export const TASKS_METHODS: { [K in keyof TasksMethods]: { role: Role; callers: 
   "task.wait": { role: "agent", callers: null, write: true, since: 1 },
   "task.discard": { role: "agent", callers: null, write: true, since: 1 },
   "task.board": { role: "agent", callers: null, write: false, since: 1 },
+  "task.places": { role: "member", callers: null, write: false, since: 1 },
   "task.move": { role: "member", callers: ["member", "owner"], write: true, since: 1 },
   "task.edit": { role: "agent", callers: null, write: true, since: 1 },
   "task.ok": { role: "agent", callers: null, write: true, since: 1 },
@@ -1494,7 +1512,7 @@ export const TASKS_METHODS: { [K in keyof TasksMethods]: { role: Role; callers: 
 };
 
 /** x-app-cache of each read (x-app in core.json). */
-export const TASKS_APP_CACHE: { [K in "tasks.list" | "task.get" | "task.history" | "task.time" | "task.pr" | "task.changes" | "task.file" | "settled.get" | "requests.view" | "task.comment.recipients" | "task.board" | "lessons.list"]: { resource: string; id?: string; feed: Topic | null } | false } = {
+export const TASKS_APP_CACHE: { [K in "tasks.list" | "task.get" | "task.history" | "task.time" | "task.pr" | "task.changes" | "task.file" | "settled.get" | "requests.view" | "task.comment.recipients" | "task.board" | "task.places" | "lessons.list"]: { resource: string; id?: string; feed: Topic | null } | false } = {
   "tasks.list": {"resource": "tasks", "feed": "tasks"},
   "task.get": {"resource": "task", "id": "task", "feed": "tasks"},
   "task.history": {"resource": "task-history", "id": "task", "feed": null},
@@ -1506,6 +1524,7 @@ export const TASKS_APP_CACHE: { [K in "tasks.list" | "task.get" | "task.history"
   "requests.view": {"resource": "requests-view", "feed": "for_you"},
   "task.comment.recipients": {"resource": "comment-recipients", "feed": "tasks"},
   "task.board": {"resource": "board", "feed": "tasks"},
+  "task.places": {"resource": "task-places", "id": "task", "feed": "tasks"},
   "lessons.list": false,
 };
 
