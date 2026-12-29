@@ -5,6 +5,7 @@ import (
 
 	"github.com/handline/handline/go/agentctl/term"
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/data/states"
 	"github.com/handline/handline/go/kit/textsafe"
 )
 
@@ -72,5 +73,56 @@ func (m *Manager) dropGonePane(agent, wt, why string) bool {
 	check(db.SetTerminal(m.Q, agent, "", wt))
 	check(db.CloseAgentTerminal(m.Q, handle))
 	must(db.AddEvent(m.Q, agent, "terminal_gone", db.KV{K: "handle", V: handle}, db.KV{K: "why", V: textsafe.Cut(why, 160)}))
+	return true
+}
+
+// goneOpts say how leaveGoneSession goes: ClearTask lets go of the machine the task kept; Force cuts a turn of a session on a machine set to Off.
+type goneOpts struct{ ClearTask, Force bool }
+
+// leaveGoneSession forgets the session of agent whose runner is set to Off or offline, which cannot be asked to end it, so the agent starts
+// again where placement puts it. The runner ends the orphan when it is heard again, and the board no longer takes its word for agent. Its
+// conversation stays there, unresumed; the handoff record and the task carry the context. A restart a person asked for (ClearTask) also lets
+// go of the machine its task kept, as taking the task over does; the task itself stays with the agent. Whether it forgot one.
+func (m *Manager) leaveGoneSession(agent string, st SessionStatus, o goneOpts) bool {
+	if m.Runners == nil {
+		return false
+	}
+	handle := must(db.Terminal(m.Q, agent))
+	node, _, ok := term.OnRunner(handle)
+	if !ok {
+		return false
+	}
+	gone := m.Runners.Gone(node)
+	if gone == "" {
+		return false
+	}
+	if gone != "offline" && !o.Force && m.agentState(agent).Busy() {
+		return false // set to Off but still answering: its turn is not cut without --force
+	}
+	release, mine := m.Typing.TakeTerminal(agent)
+	if !mine {
+		return false
+	}
+	defer release()
+	if must(db.Terminal(m.Q, agent)) != handle {
+		return false // its session changed meanwhile
+	}
+	m.Log("  %s: %s is %s, so its session is forgotten and it starts where placement puts it", agent, m.Runners.NodeName(node), gone)
+	check(m.Runners.DropSession(agent, node))
+	m.recordUnlessKept(agent, st.SessionID, "session on a machine that is gone")
+	if o.ClearTask {
+		if task := must(db.DoingTask(m.Q, agent)); task != 0 {
+			check(db.ClearTaskDevice(m.Q, task, node))
+		}
+	}
+	row := must(db.GetAgentState(m.Q, agent))
+	check(db.SetTerminal(m.Q, agent, "", row.Worktree.String)) // its folder is kept: the wake starts in it, or takes a desk
+	check(db.CloseAgentTerminal(m.Q, handle))
+	check(db.ForgetResume(m.Q, agent)) // its conversation is on the machine that is gone
+	if !isClosed(row) {
+		check(db.SetClosed(m.Q, agent, ""))
+		check(db.SetAgentState(m.Q, agent, states.Idle, 0, "its machine is "+gone))
+	}
+	must(db.AddEvent(m.Q, agent, "terminal_gone", db.KV{K: "handle", V: handle}, db.KV{K: "why", V: "its machine is " + gone}))
 	return true
 }

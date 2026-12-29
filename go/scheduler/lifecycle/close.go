@@ -332,6 +332,9 @@ func (m *Manager) waitingFor(agent string) bool {
 // reads the whole transcript again just as the line does. closed is false with tried false when none of this applies.
 func (m *Manager) ColdBeforeTyping(agent string, row *db.AgentState, now int64, st SessionStatus) (tried, closed bool, err error) {
 	defer catch(&err)
+	if must(db.DoingTask(m.Q, agent)) == 0 && m.waitingFor(agent) && m.leaveGoneSession(agent, st, goneOpts{}) {
+		return true, true, nil // a session on a machine that is away is not typed into: the wake starts a new one where placement says
+	}
 	if must(m.Delivery.BgHolds(m.Q, agent, now)) || !m.cacheExpiredAt(agent, st.SessionID, now) {
 		return false, false, nil
 	}
@@ -583,6 +586,9 @@ func (m *Manager) RestartAgent(agent string, st SessionStatus, o RestartOpts) (o
 	if row == nil {
 		return false, "it has never been started", nil
 	}
+	if m.leaveGoneSession(agent, st, goneOpts{ClearTask: true, Force: o.Force}) { // its machine cannot be asked to end it: this is where it starts again
+		row = must(db.GetAgentState(m.Q, agent))
+	}
 	live := !(row.ClosedAt.Valid && row.ClosedAt.Int64 != 0)
 	if live && row.State == states.Handoff {
 		return false, "it is mid-handoff", nil
@@ -666,6 +672,9 @@ func (m *Manager) restartHeld(agent string) string {
 // (CloseFresh). The wake is owed until a session is up, as any restart's is.
 func (m *Manager) RestartHung(agent string, st SessionStatus, fresh bool, by, cause string) (ok bool, said string, err error) {
 	defer catch(&err)
+	if m.leaveGoneSession(agent, st, goneOpts{ClearTask: true, Force: true}) {
+		return m.RestartAgent(agent, st, RestartOpts{Fresh: fresh, By: by, Cause: cause})
+	}
 	if why := m.restartHeld(agent); why != "" {
 		return false, why, nil
 	}

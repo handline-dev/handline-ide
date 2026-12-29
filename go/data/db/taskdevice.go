@@ -32,3 +32,10 @@ func MoveTaskDevice(q Q, task int64, from, node string) error {
 	_, err := q.Exec("UPDATE tasks SET device = ? WHERE id = ? AND device = ?", node, task, from)
 	return err
 }
+
+// ClearTaskDevice lets go of the machine task kept, from, so its next session is placed again; the claim moves on, so the old machine's
+// session can write nothing for it.
+func ClearTaskDevice(q Q, task int64, from string) error {
+	_, err := q.Exec("UPDATE tasks SET device = NULL, claim = claim + 1 WHERE id = ? AND device = ?", task, from)
+	return err
+}

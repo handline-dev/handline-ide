@@ -363,4 +363,8 @@ type RunnersPort interface {
 	IsOff(agent, node string) bool
 	// NodeName is the name of node, "" being this machine.
 	NodeName(node string) string
+	// Gone is why node cannot run a session now and will not soon (set to Off, or offline for long), "" when it can or is this machine.
+	Gone(node string) string
+	// DropSession forgets agent's session on node without asking node: its runner is told to end it when it is heard again.
+	DropSession(agent, node string) error
 }

@@ -10,8 +10,21 @@ import (
 
 // fakeRunners: wait says what WaitFor answers for box.
 type fakeRunners struct {
-	wait func() string
-	off  bool // box is set to Off: no wake waits for it
+	wait    func() string
+	off     bool   // box is set to Off: no wake waits for it
+	gone    string // what Gone says of box: it cannot be asked to end a session
+	dropped []string
+}
+
+func (f *fakeRunners) Gone(node string) string {
+	if node != "box" {
+		return ""
+	}
+	return f.gone
+}
+func (f *fakeRunners) DropSession(agent, node string) error {
+	f.dropped = append(f.dropped, agent+"@"+node)
+	return nil
 }
 
 func (f *fakeRunners) WaitFor(_, node string) string {
@@ -172,4 +185,64 @@ func TestAClosedAgentOnTheOnlyMachineSetToOffWaitsForIt(t *testing.T) {
 		t.Fatalf("%v %q %v", ok, said, err)
 	}
 	assertWaited(t, m, tm, sp, said, "it is set to Off", 0)
+}
+
+const notFresh = false
+
+// reopen makes agent a's session live again, its terminal still on the runner.
+func reopen(t *testing.T, m *Manager, state string) {
+	t.Helper()
+	if err := db.ClearClosed(m.Q, "a"); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.SetAgentState(m.Q, "a", state, 0, ""); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// A restart on an agent whose runner is offline or set to Off forgets that session, starts fresh where placement puts it, and lets go of
+// the machine its task kept; the runner is not asked to close a pane it cannot reach.
+func TestARestartOfASessionOnAGoneRunnerStartsFreshElsewhere(t *testing.T) {
+	for _, gone := range []string{"offline", "set to Off"} {
+		m, r, tm, sp := closedOnRunner(t)
+		r.gone = gone
+		reopen(t, m, states.Running)
+		ok, said, err := m.RestartAgent("a", SessionStatus{SessionID: "sess-1"}, RestartOpts{By: "boss", Person: true, Force: true})
+		if err != nil || !ok {
+			t.Fatalf("%s: %v %q %v", gone, ok, said, err)
+		}
+		if len(r.dropped) != 1 || r.dropped[0] != "a@box" || len(tm.relaunched) != 0 || len(sp.startedIn) != 1 || strings.Contains(sp.cmds[0], "--resume") {
+			t.Fatalf("%s: dropped %v, started %v %v", gone, r.dropped, sp.startedIn, sp.cmds)
+		}
+		if _, _, ok, _ := db.LastEvent(m.Q, "a", "terminal_gone"); !ok {
+			t.Fatalf("%s: the forgotten terminal is told", gone)
+		}
+	}
+}
+
+// A hung turn's heal does the same.
+func TestAHealOfAHungSessionOnAGoneRunnerStartsFreshElsewhere(t *testing.T) {
+	m, r, _, sp := closedOnRunner(t)
+	r.gone = "offline"
+	reopen(t, m, states.Running)
+	ok, said, err := m.RestartHung("a", SessionStatus{SessionID: "sess-1"}, notFresh, "the daemon", "heal")
+	if err != nil || !ok || len(r.dropped) != 1 || len(sp.startedIn) != 1 {
+		t.Fatalf("%v %q %v: %v %v", ok, said, err, r.dropped, sp.startedIn)
+	}
+}
+
+// Work for an idle agent that holds no task is not typed into a session on a gone runner: the session is forgotten and closed, and the wake
+// starts a new one.
+func TestWorkForAnAgentOnAGoneRunnerIsNotTypedIntoItsSession(t *testing.T) {
+	m, r, _, _ := closedOnRunner(t)
+	r.gone = "offline"
+	reopen(t, m, states.Idle)
+	row, _ := db.GetAgentState(m.Q, "a")
+	tried, closed, err := m.ColdBeforeTyping("a", row, m.now(), SessionStatus{SessionID: "sess-1"})
+	if err != nil || !tried || !closed || len(r.dropped) != 1 {
+		t.Fatalf("%v %v %v %v", tried, closed, err, r.dropped)
+	}
+	if row, _ := db.GetAgentState(m.Q, "a"); !isClosed(row) {
+		t.Fatalf("closed: %+v", row)
+	}
 }

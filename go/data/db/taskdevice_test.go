@@ -28,3 +28,19 @@ func TestMoveTaskRequiresTheCurrentDeviceAndClaim(t *testing.T) {
 		t.Fatalf("closed task moved: %v %v", moved, err)
 	}
 }
+
+func TestClearTaskDeviceLetsGoOnlyOfTheNamedMachine(t *testing.T) {
+	q := open(t)
+	task := seedTask(t, q, "a", "x")
+	ok(t, SetTaskDevice(q, task, "first"))
+	ok(t, ClearTaskDevice(q, task, "other"))
+	if TaskDevice(q, task) != "first" {
+		t.Fatal("another machine's clear leaves it")
+	}
+	ok(t, ClearTaskDevice(q, task, "first"))
+	var claim int64
+	ok(t, q.QueryRow("SELECT claim FROM tasks WHERE id = ?", task).Scan(&claim))
+	if TaskDevice(q, task) != "" || claim != 1 {
+		t.Fatalf("device %q claim %d", TaskDevice(q, task), claim)
+	}
+}

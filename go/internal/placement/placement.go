@@ -470,8 +470,8 @@ func (p *Placer) taskMachine(n need, fresh startKind) (need, error) {
 		n.assigner = t.assigner
 		if node := p.pick(n); node != "" {
 			n.machine, n.placed, n.was = node, true, t.device
-		} else if t.device != "" {
-			n.machine = t.device // no other machine can take it: it waits there, set to Off
+		} else if t.device != "" && n.home != "" && n.home != t.device {
+			n.machine, n.placed, n.was = n.home, true, t.device // none is shared with its assigner: it goes to its workspace's own machine, not the one set to Off
 		}
 	}
 	return n, nil

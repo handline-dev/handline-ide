@@ -269,3 +269,20 @@ func TestAnIdleSessionRelocatesOnlyWhereItsTaskMayStartElsewhere(t *testing.T) {
 		t.Fatal("a closed session has nothing to end")
 	}
 }
+
+// A task kept on a machine set to Off, with no machine shared with its assigner to take it, goes to its workspace's own machine instead of
+// waiting on the Off one.
+func TestATaskKeptOnAMachineSetToOffFallsBackToItsWorkspacesMachine(t *testing.T) {
+	p, hear := sharing(t)
+	hear(true)
+	storetest.Exec(t, p.DB, "UPDATE workspaces SET machine = 'm0'")
+	storetest.Exec(t, p.DB, "UPDATE tasks SET device = 'r1'")
+	storetest.Exec(t, p.DB, "UPDATE nodes SET working = 0 WHERE id = 'r1'")
+	if node, why := p.Where("bob"); node != "" || !why.None() {
+		t.Fatalf("started on the workspace's machine, the master: %q %+v", node, why)
+	}
+	var device string
+	if err := p.DB.QueryRow("SELECT device FROM tasks WHERE id = 1").Scan(&device); err != nil || device != "m0" {
+		t.Fatalf("the task keeps the machine it moved to: %q %v", device, err)
+	}
+}
