@@ -87,4 +87,25 @@ export const CARD_SEEDS: Record<string, Seed> = {
       task_event: { event: 'changed', task: 1742, request: null, evidence: null, who: ARCH, title, change: 'title changed' },
     });
   },
+
+  /** A message of the founder's taken up with `hl task request`, which draws the task's card, then a `hl task new` that was refused. */
+  'task-request-card': (d) => {
+    const at = (min: number) => new Date(Date.now() - min * 60_000).toISOString();
+    const title = 'Requests: mark the rows with something new';
+    d.tasks.seed({ id: 1720, from: ME, to: UI, title, state: 'doing' });
+    d.chat.seed(ARCH, { from: ME, to: ARCH, body: 'Mark the new rows in Requests.', at: at(6), landing: 'delivered' });
+    d.chat.seedItem(ARCH, { kind: 'tool', tool: 'Bash', text: 'hl task request msg_12', at: at(5) });
+    d.chat.seedItem(ARCH, {
+      at: at(5),
+      kind: 'task_event',
+      task_event: { event: 'opened', task: 1720, request: null, evidence: null, who: ARCH, assignee: UI, title },
+    });
+    d.chat.seedItem(ARCH, {
+      kind: 'tool',
+      tool: 'Bash',
+      text: 'hl task new --assign ui -t 1h "Blue dot on new rows"',
+      failed: true,
+      at: at(3),
+    });
+  },
 };
