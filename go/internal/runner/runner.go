@@ -1158,14 +1158,27 @@ func (r *Runner) open(agent, folder, command string) (any, error) {
 		r.cfg.Term.CloseTerminal(handle, true)
 		return nil, fmt.Errorf("the session of %s could not be recorded, so it is not opened", addr.Ref(agent))
 	}
+	// The session is held before the command is typed too: the launch it asks for is written into it, and can ask before Send returns.
+	r.mu.Lock()
+	ended, stopped := r.ended[agent]
+	delete(r.ended, agent)
+	r.sessions[agent] = session{Handle: handle, Pid: pid, Folder: folder}
+	r.mu.Unlock()
 	if ok, why := r.cfg.Term.Send(handle, command, true); !ok {
 		r.cfg.Tokens.Forget(agent, pid)
 		r.cfg.Term.CloseTerminal(handle, true)
-		return nil, fmt.Errorf("could not type the launch into %s's terminal: %s", addr.Ref(agent), why)
+		r.mu.Lock()
+		if r.sessions[agent].Handle == handle { // else opened again or stopped meanwhile: that call's record stands
+			delete(r.sessions, agent)
+			if stopped {
+				r.ended[agent] = ended
+			}
+		}
+		err := r.save() // another call may have saved the session meanwhile
+		r.mu.Unlock()
+		return nil, errors.Join(fmt.Errorf("could not type the launch into %s's terminal: %s", addr.Ref(agent), why), err)
 	}
 	r.mu.Lock()
-	r.sessions[agent] = session{Handle: handle, Pid: pid, Folder: folder}
-	delete(r.ended, agent)
 	err := r.save()
 	r.mu.Unlock()
 	if err != nil {
