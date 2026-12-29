@@ -1,6 +1,6 @@
 import { Info } from 'lucide-react-native';
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
-import { ActivityIndicator, Animated, Pressable, StyleSheet, useAnimatedValue, View } from 'react-native';
+import { ActivityIndicator, Alert, Animated, Pressable, StyleSheet, useAnimatedValue, View } from 'react-native';
 import { SafeAreaInsetsContext, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { motion } from '@handline/tokens';
 import { clockOrDay } from '@handline/app-core/shared';
@@ -16,6 +16,8 @@ export type NetworkState = 'relay' | 'offline' | 'lost' | 'back' | null;
 
 /** The bar's height below the status bar. */
 export const BAR = 32;
+/** How far large text grows in the bar: past it a line is taller than the bar and is cut. */
+const LARGEST = 1.7;
 
 /** What the bar says now: a drop under 1.5 s says nothing, and a return says so for 1.5 s. */
 export function useNetworkState(cluster: string): NetworkState {
@@ -38,6 +40,10 @@ export function useNetworkState(cluster: string): NetworkState {
   return now ?? (back ? 'back' : null);
 }
 
+const UNREACHABLE = 'Not reachable on this network';
+const SIGN_IN =
+  'Your Mac may be off or on another network.\n\nTo connect from anywhere, sign in on your Mac: Settings › Devices › Connect a device › Use it anywhere. Then open this app once on the same network.'; // copy-ok: the agreed words
+
 const DARK = '#1f2126';
 
 const Pushed = createContext(0);
@@ -45,15 +51,18 @@ const Pushed = createContext(0);
 /** How far the bar pushes the screens down from the window's top: a keyboard's room is counted from there. */
 export const usePushedDown = () => useContext(Pushed);
 
-/** The one thin bar under the status bar, which takes its colour; `retry` runs the Retry of a Mac that does not answer, `device` its name once known. */
+/** The one thin bar under the status bar, which takes its colour; `retry` runs the Retry of a Mac that does not answer, `device` its name once known,
+ * `unreachable` that no address of it answered and this phone has no relay: a tap then says what to do. */
 export function NetworkBar({
   state,
   device = 'Handline',
+  unreachable,
   top,
   retry,
 }: {
   state: Exclude<NetworkState, null>;
   device?: string;
+  unreachable: boolean;
   top: number;
   retry: () => void;
 }) {
@@ -72,14 +81,28 @@ export function NetworkBar({
   const white = state === 'relay' ? null : s.white;
   const words = { relay: 'Relay · Limited', offline: 'No internet', lost: `Can't reach ${device}`, back: 'Connected' }[state]; // copy-ok: the bar's own words
   const open = () => nav.navigate('Relay');
+  const explain = () =>
+    Alert.alert(UNREACHABLE, SIGN_IN, [
+      { text: 'OK', style: 'cancel' },
+      { text: 'Retry', isPreferred: true, onPress: tryAgain },
+    ]);
   const body = (
     <View style={[s.bar, { backgroundColor: ground, paddingTop: top, height: top + BAR }]}>
       <View style={s.row}>
-        <Txt kind="meta" bold numberOfLines={1} style={[s.words, white]}>
-          {words}
-        </Txt>
+        {state === 'lost' && unreachable ? (
+          <Pressable accessibilityRole="button" accessibilityLabel={UNREACHABLE} style={s.explain} onPress={explain}>
+            <Txt kind="meta" maxFontSizeMultiplier={LARGEST} bold numberOfLines={1} style={[s.shrink, white]}>
+              {UNREACHABLE}
+            </Txt>
+            <Info size={16} color="#fff" />
+          </Pressable>
+        ) : (
+          <Txt kind="meta" maxFontSizeMultiplier={LARGEST} bold numberOfLines={1} style={[s.words, white]}>
+            {words}
+          </Txt>
+        )}
         {state === 'relay' && <Info size={16} color={theme.ink} />}
-        {state === 'offline' && at && <Txt kind="meta" style={white}>{`as of ${at}`}</Txt>}
+        {state === 'offline' && at && <Txt kind="meta" maxFontSizeMultiplier={LARGEST} style={white}>{`as of ${at}`}</Txt>}
         {state === 'lost' && (
           <Pressable
             accessibilityRole="button"
@@ -91,7 +114,7 @@ export function NetworkBar({
             {trying ? (
               <ActivityIndicator size="small" color="#fff" />
             ) : (
-              <Txt kind="meta" bold style={white}>
+              <Txt kind="meta" maxFontSizeMultiplier={LARGEST} bold style={white}>
                 Retry
               </Txt>
             )}
@@ -113,6 +136,8 @@ const s = StyleSheet.create({
   bar: { justifyContent: 'flex-end' },
   row: { height: BAR, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, paddingHorizontal: 16 },
   words: { flex: 1 },
+  explain: { flex: 1, height: BAR, flexDirection: 'row', alignItems: 'center', gap: 6 },
+  shrink: { flexShrink: 1 },
   white: { color: '#ffffff' },
   fill: { flex: 1 },
 });
@@ -121,6 +146,7 @@ const s = StyleSheet.create({
 export function WithNetworkBar({ cluster, retry, children }: { cluster: string; retry: () => void; children: ReactNode }) {
   const insets = useSafeAreaInsets();
   const state = useNetworkState(cluster);
+  const { unreachable } = usePhoneNetwork(cluster);
   // Read while connected, so the name is there once the device stops answering.
   const device = useRead('node.status', {}).data?.nodes.find((n) => n.self)?.name;
   const [last, setLast] = useState<Exclude<NetworkState, null> | null>(state);
@@ -140,7 +166,7 @@ export function WithNetworkBar({ cluster, retry, children }: { cluster: string; 
           justifyContent: 'flex-end',
         }}
       >
-        {last && <NetworkBar key={last} state={last} device={device} top={insets.top} retry={retry} />}
+        {last && <NetworkBar key={last} state={last} device={device} unreachable={unreachable} top={insets.top} retry={retry} />}
       </Animated.View>
       <SafeAreaInsetsContext.Provider value={on ? { ...insets, top: 0 } : insets}>
         <Pushed.Provider value={on ? full : 0}>
