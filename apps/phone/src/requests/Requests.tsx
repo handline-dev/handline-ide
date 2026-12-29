@@ -77,7 +77,7 @@ export function Requests() {
   const progress = useOpenRequests(onTurn).filter((o) => inWorkspace(o.task.to));
   const ended = r.ended.filter((e) => inWorkspace(e.by));
   const turn = r.turn.filter((p) => inWorkspace(undefined, p.workspace ?? undefined));
-  const allAnswered = r.loaded && !r.turn.length && !macs.waiting.length;
+  const allAnswered = !r.turn.length && !macs.waiting.length;
   const body: Listed[] = [
     ...(allAnswered ? (['allAnswered'] as const) : []),
     ...macs.waiting.map((mac) => ({ mac })),
@@ -127,6 +127,13 @@ export function Requests() {
       </Animated.View>
     );
   };
+  // Until the first read the list is not drawn: its headers would count 0, and it opens on Your turn as it is first laid out.
+  if (!r.loaded)
+    return (
+      <View style={[s.screen, { backgroundColor: theme.bg }]}>
+        <Waiting failed={r.failed} retry={() => void r.retry()} />
+      </View>
+    );
   return (
     <Marked.Provider value={marked}>
       <View style={s.screen}>
@@ -148,7 +155,6 @@ export function Requests() {
             keyExtractor={keyOf}
             renderItem={renderItem}
             onScrollToIndexFailed={near}
-            ListEmptyComponent={r.loaded ? undefined : <Waiting failed={r.failed} retry={() => void r.retry()} />}
           />
         </LayoutAnimationConfig>
         <PinnedHeads places={places} counts={counts} goTo={goTo} />
