@@ -36,6 +36,7 @@ const notInRule = () =>
 /** The ones `all` leaves out: each is a board of its own. */
 export const DEVICE_BY_NAME = [
   'alone',
+  'low-disk',
   'cluster3',
   'owner-update',
   'device-asks',
@@ -69,6 +70,27 @@ export const DEVICE_SEEDS: Record<string, Seed> = {
       machine: 'n-d-laptop',
       count: 1,
     };
+  },
+  /** The master's disk under 10 GB, as the daemon says it: the bar's line, the warning in Requests and the device page. */
+  'low-disk': (d) => {
+    const free = 7.4 * 2 ** 30;
+    const title = 'mac: disk low, 7.4 GB free';
+    d.knobs.diskFree = free;
+    d.admin.health = { level: 'held', text: 'mac: disk low', since: ago(2), kind: 'need', machine: SELF_NODE };
+    d.tasks.warnings.push({
+      task: null,
+      title,
+      kind: 'warning',
+      source: 'machine',
+      id: 'disk',
+      agent: null,
+      ask: null,
+      warning: { kind: 'disk', machine: SELF_NODE },
+      items: [],
+      unread: 0,
+      first_unread: null,
+      last_at: ago(2),
+    });
   },
   /** An account at its usage limit holds a start while the week, all accounts together, is on pace. */
   'account-hold': (d) => {

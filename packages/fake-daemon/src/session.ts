@@ -274,6 +274,7 @@ export function statusReply({
   health = null,
   weeks,
   relayPages,
+  diskFree,
 }: {
   sessions: Map<string, Session>;
   unread: number;
@@ -288,6 +289,7 @@ export function statusReply({
   health?: object | null;
   weeks: NonNullable<DaemonStatus['weeks']>;
   relayPages: boolean;
+  diskFree?: number;
 }) {
   const by_state: Record<string, number> = {};
   for (const s of sessions.values()) by_state[s.state] = (by_state[s.state] ?? 0) + 1;
@@ -302,7 +304,7 @@ export function statusReply({
     terminal_host: { name: 'fake', health: 'ok' },
     agents: { total: sessions.size, by_state },
     inbox: { unread },
-    resources: fakeResources(sessions, startedAt),
+    resources: fakeResources(sessions, startedAt, diskFree),
     keep_awake: { mode: keepAwake, held, ...(held ? { since: startedAt } : {}) },
     weeks,
     relay_pages: relayPages,
@@ -348,10 +350,10 @@ function workOf(sessions: Map<string, Session>): [string, Work[]][] {
 const sumOf = (work: Work[], of: 'cpu' | 'rss') => work.reduce((n, w) => n + (w.running === false ? 0 : w[of]), 0);
 
 /** The daemon's measure of what each agent and the machine use, the same figures as load.get's. */
-function fakeResources(sessions: Map<string, Session>, at: Timestamp) {
+function fakeResources(sessions: Map<string, Session>, at: Timestamp, diskFree = 120 * GB) {
   const agents: Record<string, { cpu_pct: number; rss_bytes: number }> = {};
   for (const [name, work] of workOf(sessions)) agents[name] = { cpu_pct: sumOf(work, 'cpu'), rss_bytes: sumOf(work, 'rss') };
-  return { at, agents, start_hold: null, machine: { disk_free_bytes: 120 * GB, disk_total_bytes: 500 * GB } };
+  return { at, agents, start_hold: null, machine: { disk_free_bytes: diskFree, disk_total_bytes: 500 * GB } };
 }
 
 type LoadParams = { minutes?: unknown; agent?: unknown };

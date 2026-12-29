@@ -20,8 +20,7 @@ export function useStatusRow() {
     text: status.isError ? "Can't reach Handline" : account ? '' : (s?.health?.text ?? ''),
     /** Agents held back waiting for an account: how many, and the daemon's line naming why. */
     accountWait: account ? { count: account.count ?? 1, text: account.text } : null,
-    /** What holds (DaemonHealth.kind) and, for a CPU limit, that machine's node id. */
-    kind: status.isError ? undefined : s?.health?.kind,
+    /** The node id of the machine the line is about: a CPU limit or a low disk. */
     machine: s?.health?.machine,
     host: mdns?.replace(/\.local$/, '') ?? '',
     /** Each tool's week over its own accounts, as the Usage page's head reads it. */

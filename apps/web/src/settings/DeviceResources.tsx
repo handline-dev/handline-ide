@@ -118,7 +118,7 @@ export function DeviceResources({
             of={bytesText(disk.disk_total_bytes)}
             share={diskShare}
             tone={toneOf(diskShare, low)}
-            warning={low ? 'Disk low' : undefined}
+            warning={low ? `${bytesText(disk.disk_free_bytes)} free` : undefined}
           />
         )}
       </div>

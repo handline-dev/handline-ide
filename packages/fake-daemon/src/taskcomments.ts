@@ -30,6 +30,7 @@ export interface Pending {
     kind: 'disk' | 'login' | 'delivery' | 'undelivered' | 'notice';
     account?: string;
     agent?: string;
+    machine?: string;
     stall?: boolean;
   } | null;
   items: number[];

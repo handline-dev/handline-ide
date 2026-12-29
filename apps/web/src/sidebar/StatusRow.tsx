@@ -112,7 +112,7 @@ export function StatusRow() {
           </button>
         </span>
         <span className="flex-1" />
-        <Reason level={s.level} text={s.text} kind={s.kind} machine={s.machine} />
+        <Reason level={s.level} text={s.text} machine={s.machine} />
       </span>
       <ServersButton bar={bar} />
       <BackgroundButton bar={bar} />
@@ -141,11 +141,9 @@ function weekTitle(weeks: ReturnType<typeof useStatusRow>['weeks']): string | un
   return left.join('\n') || undefined;
 }
 
-type Hold = ReturnType<typeof useStatusRow>['kind'];
-
-/** What is wrong, in the daemon's words beside the dot; a click opens where it is fixed: the held machine's page for its CPU limit, else
+/** What is wrong, in the daemon's words beside the dot; a click opens where it is fixed: the page of the machine the line is about, else
  *  the devices. Agents waiting for an account are Usage's to say. */
-function Reason({ level, text, kind, machine }: { level: Level; text: string; kind: Hold; machine: string | undefined }) {
+function Reason({ level, text, machine }: { level: Level; text: string; machine: string | undefined }) {
   if (level === 'ok' || !text) return null;
   const Icon = level === 'down' ? Unplug : TriangleAlert;
   const body = (
@@ -161,7 +159,7 @@ function Reason({ level, text, kind, machine }: { level: Level; text: string; ki
         {body}
       </span>
     );
-  const open = { onClick: () => openSettings({ section: 'devices', ...(kind === 'machine' && machine ? { device: machine } : {}) }) };
+  const open = { onClick: () => openSettings({ section: 'devices', ...(machine ? { device: machine } : {}) }) };
   return (
     <button type="button" title={text} {...open} className={cls}>
       {body}

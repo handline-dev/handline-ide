@@ -51,9 +51,9 @@ function NoticeToasts() {
     () =>
       client.onEvent((e) => {
         if (e.type !== 'for_you.opened') return;
-        const item = (e.data as { item?: { kind: string; id: string; title: string } }).item;
+        const item = (e.data as { item?: { kind: string; id: string; title: string; machine?: string } }).item;
         if (item?.kind === 'machine')
-          toast(refs(item.title), { tone: 'warning', action: actionOf(aboutOf(item.id, item.title)) ?? undefined });
+          toast(refs(item.title), { tone: 'warning', action: actionOf(aboutOf(item.id, item.title, item.machine)) ?? undefined });
       }),
     // eslint-disable-next-line react-hooks/exhaustive-deps -- actionOf is remade each render and reads only global stores
     [client, refs],

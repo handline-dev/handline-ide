@@ -61,6 +61,8 @@ export class Knobs {
   held(method: string): Promise<void> | undefined {
     return this.holds.get(method);
   }
+  /** Free bytes on the master's disk; the fake's usual figure while undefined. */
+  diskFree: number | undefined;
   private elsewhere = new Map<string, number>();
   /** The second call of each of these methods is done, then refused as settled on `device`: one item of a bulk press that another device got to first. */
   settleSecondOn(methods: string[]): void {

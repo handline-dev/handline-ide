@@ -11,6 +11,7 @@ import { TERMINAL_CAPS, TEXT_CAPS, viewerOf, type Conn } from '#src/conn.ts';
 import { loginNeedFor } from '#src/loginneeds.ts';
 import { badRequest, Failure, invalidParams, refused } from '#src/errors.ts';
 import type { Script } from '#src/script.ts';
+import type { Knobs } from '#src/knobs.ts';
 import type { EventLog } from '#src/eventlog.ts';
 import type { FakeInbox } from '#src/inbox.ts';
 import type { FakePairing } from '#src/pairing.ts';
@@ -29,6 +30,7 @@ export interface CoreHost {
   readonly tasks: TaskCounter & { waitsBetween(viewer: string, other: string): NonNullable<Person['waits']> };
   readonly inbox: FakeInbox;
   readonly admin: FakeAdmin;
+  readonly knobs: Knobs;
   readonly script: Script;
   readonly accounts: FakeAccounts;
   readonly spaces: {
@@ -359,6 +361,7 @@ export function daemonStatus(d: CoreHost) {
     health: d.admin.health,
     weeks: weeksOf({ nowIso: d.iso(), ...seatsOf(d.accounts) }),
     relayPages: d.relayPages,
+    diskFree: d.knobs.diskFree,
   });
 }
 

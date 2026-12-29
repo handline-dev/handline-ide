@@ -310,6 +310,8 @@ function LoginLine({ p, need, full, peek, word, onOpened }: TurnLineProps & { ne
 function AskedLine({ p, onOpened, until, full, onPick, chosen, word, peek }: TurnLineProps) {
   const nameOf = useNameOf();
   const accountLabel = useAccountLabel();
+  const nodes = useRead('node.status', {}).data?.nodes;
+  const deviceName = (id: string) => nodes?.find((n) => n.id === id)?.name;
   const refs = useRefs();
   const preview = usePreview();
   const cluster = useCluster();
@@ -364,7 +366,7 @@ function AskedLine({ p, onOpened, until, full, onPick, chosen, word, peek }: Tur
           ? words.title(proposal)
           : head
             ? refs(head.title)
-            : (peek && p.warning && alertWords(p.warning, nameOf, accountLabel)) || refs(p.title))
+            : (peek && p.warning && alertWords(p.warning, { nameOf, accountLabel, deviceName })) || refs(p.title))
       }
       icon={full ? subjectIcon(p, kindOf(proposal) ?? undefined) : turnIcon(p)}
       {...(full && {

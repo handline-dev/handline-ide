@@ -22,12 +22,19 @@ export const WARN_WORD: Record<NonNullable<PendingRequest['warning']>['kind'], s
 /** An alert in plain words for the bar's Alerts, from what the warning is about; null where the daemon's own line says it best. */
 export function alertWords(
   w: NonNullable<PendingRequest['warning']>,
-  nameOf: (key: string) => string,
-  accountLabel: (name: string) => string,
+  names: {
+    nameOf: (key: string) => string;
+    accountLabel: (name: string) => string;
+    deviceName: (node: string) => string | undefined;
+  },
 ): string | null {
+  const { nameOf, accountLabel, deviceName } = names;
   const who = w.agent ? nameOf(w.agent) : 'An agent';
   if (w.kind === 'login') return `${w.account ? accountLabel(w.account) : 'An account'} is logged out`;
-  if (w.kind === 'disk') return 'The disk is almost full';
+  if (w.kind === 'disk') {
+    const device = w.machine ? deviceName(w.machine) : undefined;
+    return device ? `${device}: disk low` : null;
+  }
   if (w.kind === 'delivery') return `Your message did not reach ${who}`;
   if (w.kind === 'undelivered') return `Task not delivered to ${who}`;
   return null;
