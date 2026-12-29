@@ -7,6 +7,7 @@ import { useNameOf } from '@handline/app-data';
 import { useMe, useNow } from '@handline/app-react';
 import { Command, ProposalBar } from '#src/requests/ProposalAsk.tsx';
 import { namesIn, type ThreadItem } from '#src/task/thread.ts';
+import { AgentLink } from '#src/ui/AgentLink.tsx';
 import { Face } from '#src/ui/Face.tsx';
 import { FileLinks } from '#src/ui/FileLinks.tsx';
 import { Fold } from '#src/ui/Fold.tsx';
@@ -55,12 +56,16 @@ function Said({ i, asks }: { i: ThreadItem; asks: boolean }) {
   const now = useNow();
   return (
     <View style={[s.item, { borderColor: theme.line }]}>
-      <Face who={i.who} size={28} />
+      <AgentLink who={i.who} style={s.face}>
+        <Face who={i.who} size={28} />
+      </AgentLink>
       <View style={s.said}>
         <View style={s.by}>
-          <Txt kind="head" numberOfLines={1} style={s.shrink}>
-            {isPerson(i.who, me) ? 'You' : nameOf(i.who)}
-          </Txt>
+          <AgentLink who={i.who} style={s.shrink}>
+            <Txt kind="head" numberOfLines={1}>
+              {isPerson(i.who, me) ? 'You' : nameOf(i.who)}
+            </Txt>
+          </AgentLink>
           <Txt kind="meta" tone="muted">
             {agoOrDate(i.at, now)}
           </Txt>
@@ -111,6 +116,7 @@ function Run({ p }: { p: NonNullable<ThreadItem['proposal']> }) {
 
 const s = StyleSheet.create({
   shrink: { flexShrink: 1 },
+  face: { alignSelf: 'flex-start' },
   item: { flexDirection: 'row', paddingHorizontal: SIDE, paddingVertical: 12, gap: 10, borderBottomWidth: StyleSheet.hairlineWidth },
   mark: { width: 28, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
   line: { paddingTop: 4 },

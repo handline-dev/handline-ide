@@ -9,6 +9,7 @@ import { useMe } from '@handline/app-react';
 import type { TaskDetail } from '@handline/client';
 import { TaskFacts } from '#src/task/TaskFacts.tsx';
 import { waitWhy } from '#src/task/waitWhy.ts';
+import { AgentLink } from '#src/ui/AgentLink.tsx';
 import { Face } from '#src/ui/Face.tsx';
 import { Spinning } from '#src/ui/Spinning.tsx';
 import { useTheme, wash } from '#src/ui/theme.ts';
@@ -74,12 +75,12 @@ export function State({ t, who }: { t: TaskDetail; who: string | null }) {
             <Txt kind="sub" tone="muted">
               ·
             </Txt>
-            <View style={s.fact}>
+            <AgentLink who={who} style={[s.fact, s.name]}>
               <Face who={who} size={16} />
               <Txt kind="sub" tone="muted" numberOfLines={1} style={s.name}>
                 {isPerson(who, me) ? 'You' : tagOf(who)}
               </Txt>
-            </View>
+            </AgentLink>
           </>
         )}
       </View>

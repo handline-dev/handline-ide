@@ -25,6 +25,7 @@ import { State } from '#src/task/State.tsx';
 import { TaskMenu } from '#src/task/TaskMenu.tsx';
 import { TaskBar } from '#src/task/TaskBar.tsx';
 import { threadOf, type Asked, type ThreadItem } from '#src/task/thread.ts';
+import { AgentLink } from '#src/ui/AgentLink.tsx';
 import { Face } from '#src/ui/Face.tsx';
 import { SendBox } from '#src/marks/held.ts';
 import { FilesOf, Markdown } from '#src/ui/Markdown.tsx';
@@ -175,12 +176,12 @@ function BarTitle({ title, who }: { title: string; who: string | null }) {
         {title}
       </Txt>
       {who && (
-        <View style={s.barWho}>
+        <AgentLink inBar who={who} style={s.barWho}>
           <Face who={who} size={14} />
-          <Txt kind="meta" tone="muted" numberOfLines={1}>
+          <Txt kind="meta" tone="muted" numberOfLines={1} style={s.whoName}>
             {tagOf(who)}
           </Txt>
-        </View>
+        </AgentLink>
       )}
     </View>
   );
@@ -239,7 +240,8 @@ function AskHead({ t, asked, full, onTitle }: { t: TaskDetail; asked: Asked; ful
 const s = StyleSheet.create({
   bar: { alignItems: 'center', maxWidth: 240 },
   barTitle: { lineHeight: 20 },
-  barWho: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  barWho: { flexDirection: 'row', alignItems: 'center', gap: 4, maxWidth: 240 },
+  whoName: { flexShrink: 1 },
   fill: { flex: 1 },
   end: { paddingBottom: 24 },
   head: { paddingHorizontal: SIDE, paddingTop: 12, paddingBottom: 16, gap: 12 },

@@ -2,6 +2,7 @@
 import { DarkTheme, DefaultTheme, NavigationContainer } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { linking, nav, type Screens } from '#src/shell/nav.ts';
+import { returnTo } from '#src/shell/returnTo.ts';
 import { Tabs } from '#src/shell/Tabs.tsx';
 import { AgentPart, PART_TITLE } from '#src/agent/AgentPart.tsx';
 import { AgentAccount } from '#src/agent/AgentAccount.tsx';
@@ -49,6 +50,7 @@ export function Navigator({ joined, ready }: { joined: boolean; ready: () => voi
   return (
     <NavigationContainer ref={nav} linking={joined ? linking : undefined} theme={{ ...base, colors }} onReady={ready}>
       <Stack.Navigator
+        UNSTABLE_router={returnTo}
         screenOptions={({ navigation }) => ({
           headerBackButtonDisplayMode: 'minimal',
           headerShadowVisible: false,
@@ -58,7 +60,8 @@ export function Navigator({ joined, ready }: { joined: boolean; ready: () => voi
           statusBarStyle: navigation.getState().routes.at(-1)?.name === 'Pictures' ? 'light' : 'auto',
         })}
       >
-        {/* getId: a link from one task, chat or file to another opens a screen of its own over it. */}
+        {/* getId: a link from one task, chat or file to another opens a screen of its own over it, or goes back to
+            the one already open under it (returnTo). */}
         {joined ? (
           <>
             <Stack.Screen name="Tabs" component={Tabs} options={{ headerShown: false }} />
