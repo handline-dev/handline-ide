@@ -4,7 +4,7 @@ import type { LastAction, Node, TaskDetail } from '@handline/contract';
 import { FakeActions } from '#src/actions.ts';
 import type { FoundAction } from '#src/actioncancel.ts';
 import type { FakeAdmin } from '#src/admin.ts';
-import { Failure, badRequest, refused } from '#src/errors.ts';
+import { badRequest, refused } from '#src/errors.ts';
 import { MASTER_NODE } from '#src/lentnode.ts';
 import { OWNER, identOf } from '#src/names.ts';
 import type { ModuleHost } from '#src/modules.ts';
@@ -221,8 +221,7 @@ export function moveTask(call: MoveCall): { action: LastAction } {
   const t = tasks.find(p.task);
   const plan = { ...prepare(call, t, from), from };
   const action = moves.begin(t.id, plan.to);
-  // The daemon answers a second move while one runs with a plain error.
-  if (!action) throw new Failure('internal', 'internal error');
+  if (!action) throw refused({ gate: 'state', reason: 'the task is moving already' });
   const step = (run: () => void) =>
     setTimeout(() => {
       try {

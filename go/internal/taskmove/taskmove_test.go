@@ -11,6 +11,7 @@ import (
 	"github.com/handline/handline/go/data/actions"
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/kit/storetest"
+	"github.com/handline/handline/go/protocol/rpc"
 	"github.com/handline/handline/go/taskboard/taskwrites"
 )
 
@@ -82,10 +83,13 @@ func TestMoveResendsAndConcurrentPressesDoNotDrainTwice(t *testing.T) {
 	if err != nil || retry.ID != first.ID {
 		t.Fatalf("retry: %+v %v", retry, err)
 	}
+	other := in
+	other.Task = 2
+	_, err = m.Start(other)
+	assertMoveRefusal(t, err, "the request id belongs to another task move")
 	in.RequestID = "two"
-	if _, err := m.Start(in); err == nil {
-		t.Fatal("a second move began while the first was draining")
-	}
+	_, err = m.Start(in)
+	assertMoveRefusal(t, err, "the task is moving already")
 	close(ports.finish)
 	m.Wait()
 	row, err := actions.Get(q, first.ID)
@@ -95,6 +99,14 @@ func TestMoveResendsAndConcurrentPressesDoNotDrainTwice(t *testing.T) {
 	var device string
 	if err := q.QueryRow("SELECT device FROM tasks WHERE id = 1").Scan(&device); err != nil || device != "new" {
 		t.Fatalf("task device: %q %v", device, err)
+	}
+}
+
+func assertMoveRefusal(t *testing.T, err error, reason string) {
+	t.Helper()
+	var refused *rpc.Error
+	if !errors.As(err, &refused) || refused.Code != "refused" || refused.Data["gate"] != "state" || refused.Message != reason || refused.Data["reason"] != reason {
+		t.Fatalf("refusal %q: %v", reason, err)
 	}
 }
 

@@ -13,6 +13,7 @@ import (
 	"github.com/handline/handline/go/internal/sessionrpc"
 	"github.com/handline/handline/go/internal/taskmove"
 	"github.com/handline/handline/go/internal/workcopy"
+	"github.com/handline/handline/go/protocol/rpc"
 	"github.com/handline/handline/go/scheduler/worktreepaths"
 	"github.com/handline/handline/go/taskboard/taskwrites"
 )
@@ -57,7 +58,7 @@ func (p *taskMovePorts) Prepare(in taskmove.Request) (taskmove.Plan, error) {
 	if err == nil {
 		if !plan.SourceOffline && plan.Move.From != p.reg.Self {
 			if why := p.reg.WireWhy(plan.Move.From, runner.WireStoppedWork, "move a running task"); why != "" {
-				return plan, errors.New(why)
+				return plan, rpc.Refused(why, "state", "")
 			}
 		}
 		plan.Move.FromName = p.reg.NodeName(in.From)

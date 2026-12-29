@@ -5,13 +5,13 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-	"fmt"
 	"strconv"
 	"sync"
 	"time"
 
 	"github.com/handline/handline/go/data/actions"
 	"github.com/handline/handline/go/internal/nodes"
+	"github.com/handline/handline/go/protocol/rpc"
 	"github.com/handline/handline/go/taskboard/taskwrites"
 )
 
@@ -66,7 +66,7 @@ func (m *Mover) Start(in Request) (actions.Row, error) {
 	}
 	if row, found, err := actions.ByRequest(m.DB, actions.KindTaskMove, in.RequestID); err != nil || found {
 		if found && (row.Subject != "t"+strconv.FormatInt(in.Task, 10) || row.Facts["person"] != in.Person) {
-			return actions.Row{}, errors.New("the request id belongs to another task move")
+			return actions.Row{}, rpc.Refused("the request id belongs to another task move", "state", "")
 		}
 		return row, err
 	}
@@ -80,7 +80,7 @@ func (m *Mover) Start(in Request) (actions.Row, error) {
 	row, created, err := actions.Begin(m.DB, actions.KindTaskMove, "t"+strconv.FormatInt(in.Task, 10), in.RequestID, "wait",
 		map[string]any{"from": in.From, "to": plan.Move.To, "claim": plan.Move.Claim, "person": in.Person}, m.now())
 	if errors.Is(err, actions.ErrRunning) {
-		return row, fmt.Errorf("the task is moving already")
+		return row, rpc.Refused("the task is moving already", "state", "")
 	}
 	if err != nil || !created {
 		return row, err

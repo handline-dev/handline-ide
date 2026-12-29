@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import type { RpcError } from '@handline/client';
 import { applySeeds } from '#src/seeds.ts';
 import { second, setup, until } from '#src/helpers.ts';
 
@@ -33,7 +34,10 @@ test('a move runs as one action and changes the machine only when it ends', asyn
   assert.equal(first.action.kind, 'task_move');
   assert.equal(first.action.target, to);
   assert.deepEqual((await move(to, 'r1')).action, first.action); // a resend repeats nothing
-  await assert.rejects(move(to, 'r2'), /internal error/);
+  await assert.rejects(
+    move(to, 'r2'),
+    (e: RpcError) => e.code === 'refused' && e.gate === 'state' && e.message === 'the task is moving already',
+  );
   assert.equal((await get()).device, 'm-fake');
   const done = await ended();
   assert.equal(done.last_action?.state, 'done');
