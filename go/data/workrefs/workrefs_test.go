@@ -137,6 +137,15 @@ func TestClaimsFromBeforeTheCopyRecordKeepTheirPinAndAreNotHeldUntilCopied(t *te
 	if len(held) != 0 {
 		t.Fatalf("a claim no repository here holds is listed: %+v", held)
 	}
+	ok(t, NoteReported(q, task, 1, "n1", "a1", "/runner/repo", "openpin"))
+	pending, err := Pending(q)
+	if err != nil || len(pending) != 1 || pending[0].Claim != 1 {
+		t.Fatalf("an unchanged report of a claim with no copy here is not pending: %+v %v", pending, err)
+	}
+	ok(t, NoteCopied(q, task, 1, "openpin", "/repo", 9))
+	if pending, err = Pending(q); err != nil || len(pending) != 0 {
+		t.Fatalf("pending after the copy: %+v %v", pending, err)
+	}
 	ok(t, NoteCopied(q, task, 1, "newsha", "/repo", 9))
 	if held, err = Held(q); err != nil || len(held) != 1 || !strings.HasPrefix(held[0].Ref, Prefix) {
 		t.Fatalf("held after the copy: %+v %v", held, err)

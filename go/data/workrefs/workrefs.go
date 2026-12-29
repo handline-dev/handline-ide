@@ -75,10 +75,10 @@ func workRefRows(q db.Q, query sqltext.SQL, args ...any) ([]Row, error) {
 	})
 }
 
-// Pending are the open claims whose machine reported work the main computer does not hold yet, oldest task first.
+// Pending are the open claims whose machine reported work the main computer does not hold yet (a sha recorded before the copy record has no folder, so it counts as not held), oldest task first.
 func Pending(q db.Q) ([]Row, error) {
 	return workRefRows(q, workRefColumns+"WHERE r.closed_at IS NULL AND r.claim = t.claim AND t.done_evidence IS NULL AND t.discarded_by IS NULL "+
-		"AND r.reported_sha != '' AND r.reported_sha != r.sha ORDER BY r.task")
+		"AND r.reported_sha != '' AND (r.reported_sha != r.sha OR r.folder = '') ORDER BY r.task")
 }
 
 // Held are the refs the main computer keeps for open tasks: every claim of them that holds a sha in a repository here, so a mirror holds what a move
