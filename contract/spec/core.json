@@ -3833,6 +3833,23 @@
       "description": "Kind machine, the disk warning only: the node id of the machine whose disk is low.",
       "x-ref": "node"
      },
+     "offline_device": {
+      "type": "object",
+      "description": "Kind offline_device: the node, when its offline spell began, and the movable tasks.",
+      "properties": {
+       "node": {"type": "string"},
+       "since": {"$ref": "#/components/schemas/Timestamp"},
+       "tasks": {
+        "type": "array",
+        "items": {
+         "type": "object",
+         "properties": {"task": {"type": "integer"}, "from": {"type": "string"}},
+         "required": ["task", "from"]
+        }
+       }
+      },
+      "required": ["node", "since", "tasks"]
+     },
      "need": {
       "type": "string",
       "enum": [

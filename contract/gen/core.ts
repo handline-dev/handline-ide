@@ -696,6 +696,15 @@ export type ForYouItem = {
   task: number | null;
   /** Kind machine, the disk warning only: the node id of the machine whose disk is low. */
   machine?: NodeRef;
+  /** Kind offline_device: the node, when its offline spell began, and the movable tasks. */
+  offline_device?: {
+    node: string;
+    since: Timestamp;
+    tasks: {
+      task: number;
+      from: string;
+    }[];
+  };
   /** What the item asks of the founder, set from what it is, as RequestsViewRow.need: approval (its task is Ready for their Approve), decision (their turn or a decision raised for them on a task, or a prompt that is not a permission), question (an ask in a comment, or on no task), permission (a permission prompt), proposal, review (a review offer), running (a run the founder allowed, while it runs: listed with its Stop, in no count), alert (the machine needs something done by hand, or a macOS permission window is up), note (news of a task, which its holder acts on). An alert, a note or a running run is in no count. */
   need: "approval" | "decision" | "question" | "permission" | "proposal" | "review" | "running" | "alert" | "note";
   /** When it began to wait, or came back from later. */
