@@ -203,8 +203,10 @@ export class TaskComments extends TaskStore {
       const v = this.view(t);
       if (top?.agent !== FOUNDER || top.on_pass === 'run') continue; // a run proposal's turn: its proposal's row stands for it
       const asked = top.edited ?? top.since;
+      const line = [t.review?.ready ? t.review.summary?.line : '', top.ask.split('\n')[0]].filter(Boolean).join('\n\n') || null;
       const row = answer.get(`task:${t.id}`);
-      if (row) row.asked = asked > row.last_at ? asked : row.last_at;
+      // As the daemon: a row an inbox item made still says what the turn asks.
+      if (row) Object.assign(row, { asked: asked > row.last_at ? asked : row.last_at, ask: row.ask ?? line });
       else
         answer.set(`task:${t.id}`, {
           task: t.id,
@@ -213,7 +215,7 @@ export class TaskComments extends TaskStore {
           source: 'task',
           id: String(t.id),
           agent: top.by,
-          ask: [t.review?.ready ? t.review.summary?.line : '', top.ask.split('\n')[0]].filter(Boolean).join('\n\n') || null,
+          ask: line,
           holds: this.holds.get(t.id) ?? [],
           warning: null,
           items: [],
@@ -224,12 +226,13 @@ export class TaskComments extends TaskStore {
           from: t.turnFrom,
         });
     }
-    const newest = (a: Pending, b: Pending) => b.last_at.localeCompare(a.last_at);
     // As the daemon: an ask on a draft is left out while its story has a row, which asks for the draft's Run; a warning about a draft
     // waits until it is queued.
     for (const [key, r] of answer) if (this.storyStands(r.task, answer)) answer.delete(key);
     const shown = this.allWarnings().filter((w) => !this.dismissed.has(w.id!) && !this.isDraft(w.task));
-    return [...answer.values(), ...prompts, ...shown].map((r) => ({ ...r, holds: r.holds ?? [] })).sort(newest);
+    return [...answer.values(), ...prompts, ...shown]
+      .map((r) => ({ ...r, holds: r.holds ?? [] }))
+      .sort((a, b) => b.last_at.localeCompare(a.last_at));
   }
 
   private allWarnings(): Pending[] {

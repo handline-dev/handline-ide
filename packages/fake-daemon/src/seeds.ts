@@ -1,6 +1,7 @@
 // Seeds a UI check needs that the first-load fixtures leave out: switch them on by name, in a test or at serve time.
 import type { FakeDaemon } from '#src/daemon.ts';
 import { task } from '#src/seedkit.ts';
+import { seedQuestions } from '#src/seed-asks.ts';
 import { CHAT_SEEDS, SEAT_BY_NAME } from '#src/seeds-chat.ts';
 import { CLUSTER_BY_NAME, CLUSTER_SEEDS } from '#src/seeds-clusters.ts';
 import { DEMO_SEEDS } from '#src/seeds-demo.ts';
@@ -145,8 +146,7 @@ export const SEEDS: Record<string, Seed> = {
 
   /** What waits on the founder, for the Requests view's first section and the bell: a decision, a question and a daemon warning. */
   'founder-turn': (d) => {
-    d.tasks.seed({ id: 8635, from: ARCH, to: ME, title: 'Bell redesign: decision 2, a line for each pause', state: 'doing' });
-    d.tasks.seed({ id: 8651, from: 'handline.ui', to: ME, title: 'Chat box in bash mode: which of two looks', state: 'doing' });
+    seedQuestions(d, ARCH);
     d.inbox.add({ kind: 'decision', agent: ARCH, title: 'Bell redesign: decision 2, a line for each pause', body: 'A or B?', task: 8635 });
     d.inbox.add({ kind: 'ask', agent: 'handline.ui', title: 'Chat box in bash mode: which of two looks', body: 'Which one?', task: 8651 });
     d.tasks.warnings.push({

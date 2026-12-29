@@ -1,7 +1,7 @@
 // Seeds for the Requests view beyond the founder's turn.
 import type { Prompt } from '@handline/contract';
 import type { FakeDaemon } from '#src/daemon.ts';
-import { FOUNDER } from '#src/founder.ts';
+import { asked } from '#src/seed-asks.ts';
 
 type Seed = (d: FakeDaemon) => void;
 
@@ -42,21 +42,8 @@ export const REQUEST_SEEDS: Record<string, Seed> = {
       state: 'queued',
       blockers: [{ task: 3950, reason: 'needs the split store' }],
     });
-    const ask = 'Which goes first: the store or the list?';
-    const turns = [
-      {
-        agent: FOUNDER,
-        ask,
-        comment: null,
-        by: 'handline.architect',
-        since: ago(90),
-        on_pass: null,
-        evidence: null,
-        edited: null,
-        earlier: [],
-      },
-    ];
-    d.tasks.seed({ id: 3954, from: 'handline.architect', to: 'handline.lander', title: 'Pick the merge order', state: 'queued', turns });
+    const order = asked({ task: 3954, by: 'handline.architect', since: ago(90), ask: 'Which goes first: the store or the list?' });
+    d.tasks.seed({ id: 3954, from: 'handline.architect', to: 'handline.lander', title: 'Pick the merge order', state: 'queued', ...order });
     d.tasks.seed({
       id: 3955,
       from: 'handline.architect',

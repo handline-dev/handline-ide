@@ -2,7 +2,7 @@
 import { AFTER_JPG, BEFORE_JPG } from '#src/seedpictures.ts';
 import type { TaskDetail, TranscriptItem } from '@handline/client';
 import type { FakeDaemon } from '#src/daemon.ts';
-import { FOUNDER } from '#src/founder.ts';
+import { asked } from '#src/seed-asks.ts';
 import { task } from '#src/seedkit.ts';
 import { newSession } from '#src/session.ts';
 import { STEP_SEEDS } from '#src/seeds-steps.ts';
@@ -38,8 +38,8 @@ function alongside(d: FakeDaemon, { waiting }: { waiting: boolean }): void {
       state: id === 9460 ? 'doing' : waits ? 'queued' : 'done',
       ...(waits && {
         waiting: { on: 'founder' },
-        turns: [{ agent: FOUNDER, ask: 'Look', by: 'a9', since: ago(5), on_pass: null, evidence: null, edited: null, history: [] }],
-        acting: FOUNDER,
+        ...asked({ task: id, by: 'a9', since: ago(5), ask: 'Is 8 px between two toasts enough?' }),
+        acting: ME,
       }),
     } as never);
     // A seat whose task is over stays, with none.

@@ -53,12 +53,13 @@ test("a session's own prompt is a row while it is open, and the event that tells
   daemon.settle();
   await until(() => told.length === 1, 'opened');
   const { id, command } = daemon.sessions.get(BUILD)!.prompt!;
-  assert.deepEqual(await rows(), [[id, 'permission', 'allow', command, BUILD], FIRST]);
+  // The agent's one open prompt: the fixtures' own stands behind it.
+  assert.deepEqual(await rows(), [[id, 'permission', 'allow', command, BUILD]]);
   await typeAt(client, BUILD, '\x1b');
   await until(() => told.length === 2, 'closed');
   assert.deepEqual(await rows(), [FIRST]);
   assert.deepEqual(told, [
-    ['for_you.opened', true, [`prompt:${id}`, 'prompt:pr1']],
+    ['for_you.opened', true, [`prompt:${id}`]],
     ['for_you.closed', true, ['prompt:pr1']],
   ]);
   client.close();
@@ -79,6 +80,6 @@ test('a prompt both its session and its inbox item carry is one row, so (kind, i
   const { daemon, client, rows } = await prompts();
   SEEDS['prompt-asks'](daemon);
   const ids = (await rows()).map(([id]) => id);
-  assert.deepEqual([...ids].sort(), ['ask-plain', 'ask-question', 'ask-reason', 'pr1']);
+  assert.deepEqual([...ids].sort(), ['ask-plain', 'ask-question', 'ask-reason']);
   client.close();
 });

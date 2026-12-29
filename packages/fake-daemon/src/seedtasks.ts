@@ -1,5 +1,6 @@
 // The task rows a fresh fake daemon starts with.
 import type { TaskStore } from '#src/taskstore.ts';
+import { seedDecision } from '#src/seed-asks.ts';
 import { fixtureCommits, manyFilesCommit, termBuildCommits } from '#src/seedcommits.ts';
 
 const exampleSpend = {
@@ -112,6 +113,7 @@ export function seedTasks(tasks: TaskStore, at: string): void {
     created: ago(60),
     time_box: '2h',
   });
+  seedDecision(tasks, ago(12));
   tasks.seed({
     id: 1650,
     from: me,

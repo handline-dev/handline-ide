@@ -221,6 +221,7 @@ export function seedInbox(inbox: FakeInbox, at: string): void {
     agent: 'handline.architect',
     title: 'Should the daemon relay through the Go front door?',
     body: 'Both work; relaying means one socket for every client.',
+    task: 1692,
     created: ago(12),
   });
   inbox.add({
