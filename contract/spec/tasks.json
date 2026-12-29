@@ -884,6 +884,24 @@
          }
         ]
        },
+       "last_action": {
+        "$ref": "#/components/schemas/LastAction",
+        "description": "The latest task move, if one has not been dismissed (task.get)."
+       },
+       "runs_on": {
+        "oneOf": [
+         {
+          "type": "object",
+          "description": "The person whose account runs the task and its assigned machine.",
+          "properties": {
+           "person": {"type": "string"},
+           "device": {"type": "string"}
+          },
+          "required": ["person", "device"]
+         },
+         {"type": "null"}
+        ]
+       },
        "device": {
         "oneOf": [
          {
@@ -6063,6 +6081,39 @@
     "feed": "tasks"
    },
    "x-since": 1
+  },
+  {
+   "name": "task.move",
+   "summary": "A person moves an assigned task to another permitted machine, or takes it over when its machine is offline. Work starts from the last published commit and the handoff; uncommitted edits stay on the old machine. A move is an action: a retry with the same request_id returns the same action, and a second move waits for the first to end. Nothing moves automatically.",
+   "paramStructure": "by-name",
+   "params": [
+    {"name": "task", "required": true, "schema": {"type": "integer"}},
+    {"name": "from", "required": true, "schema": {"type": "string", "description": "The task's current machine as shown when the person chose Move."}},
+    {"name": "to", "required": true, "schema": {"type": "string", "description": "A permitted machine's node id, shared for the least busy shared machine, or this for the caller's own machine."}},
+    {"name": "request_id", "required": true, "schema": {"$ref": "#/components/schemas/RequestId"}}
+   ],
+   "result": {
+    "name": "result",
+    "schema": {
+     "type": "object",
+     "properties": {
+      "accepted": {"type": "boolean"},
+      "action": {"$ref": "#/components/schemas/LastAction"}
+     },
+     "required": ["accepted", "action"]
+    }
+   },
+   "x-role": "member",
+   "x-callers": ["member", "owner"],
+   "x-write": true,
+   "x-app-write": {"kind": "decided", "label": "move task"},
+   "x-since": 1,
+   "errors": [
+    {"$ref": "#/components/errors/refused"},
+    {"$ref": "#/components/errors/not_found"},
+    {"$ref": "#/components/errors/bad_request"}
+   ],
+   "x-gates": ["role", "state", "device"]
   },
   {
    "name": "task.edit",
