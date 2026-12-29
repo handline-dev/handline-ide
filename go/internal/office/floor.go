@@ -15,14 +15,15 @@ func (r Rect) moved(dx, dz float64) Rect { return Rect{r.X0 + dx, r.Z0 + dz, r.X
 // eps is how near two edges are to count as one: a footprint is a sum of metres.
 const eps = 1e-6
 
-// touching is the most two footprints may share across and deep and still only touch: the app draws furniture pushed together a few
+// touching is how far one footprint may reach in past another's edge and still only touch: the app draws furniture pushed together a few
 // centimetres into each other (a sofa against its coffee table, a counter against the wall), and a move of a whole square onto a piece
 // shares far more.
 const touching = 0.1
 
-// overlaps is whether r stands on o: they share more than touching both across and deep.
+// overlaps is whether r stands on o: each reaches more than touching past the other's near edge, both across and deep. A board's posts
+// are narrower than touching, so what they share says nothing: they stand on a desk from its middle all the same.
 func (r Rect) overlaps(o Rect) bool {
-	return math.Min(r.X1, o.X1)-math.Max(r.X0, o.X0) > touching && math.Min(r.Z1, o.Z1)-math.Max(r.Z0, o.Z0) > touching
+	return r.X0 < o.X1-touching && o.X0 < r.X1-touching && r.Z0 < o.Z1-touching && o.Z0 < r.Z1-touching
 }
 
 // within is whether r lies inside o: the part of r outside o is no wider than eps.

@@ -383,3 +383,15 @@ func TestAnAgentTakesAwayNoBoardHoldingWhatAnotherHung(t *testing.T) {
 	mustApply(t, l, founder, Op{Op: "hang", Piece: board, Pin: &PinIn{Kind: "page", Ref: "/tasks"}})
 	refusedWith(t, l, agent("a2"), "role", "hung by p1", Op{Op: "remove", Piece: board})
 }
+
+// A board's posts are a few centimetres wide, under what two footprints may share and still only touch.
+func TestABoardGoesNeitherOnADeskNorOnASofa(t *testing.T) {
+	for _, kind := range []string{"desk", "sofa"} {
+		l := office(t, "roomy4")
+		under := first(l, kind).boundsNow()
+		w, _ := Kinds["board"].Size()
+		c := int((under.X0+under.X1)/2/Square) - w/2
+		r := int((under.Z0 + under.Z1) / 2 / Square)
+		refusedWith(t, l, founder, "state", "on something", place("board", c, r))
+	}
+}
