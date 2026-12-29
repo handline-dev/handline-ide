@@ -6,21 +6,24 @@ import { StyleSheet, View } from 'react-native';
 import Svg, { Image as SvgImage, Path, Text as SvgText } from 'react-native-svg';
 import { keptMarks, markedText, markStarts, marksToShapes } from '@handline/app-core/shared';
 import { shapesToSvg } from '@handline/app-core/requests';
-import { useAttachmentUrl, useUploadImage } from '@handline/app-data';
+import { MAX_IMAGE, useAttachmentUrl, useUploadImage } from '@handline/app-data';
 import { blobAt } from '#src/port.ts';
 import type { Marked } from '#src/marks/held.ts';
 
 /** The longest side a baked picture keeps: a photo's full size would be tens of megabytes of pixels to draw. */
 const LONGEST = 2048;
 
-type Job = { picture: Marked; from: number; done: (png: string) => void; fail: (e: Error) => void };
+/** How much smaller a picture too heavy to send is drawn again. */
+const SMALLER = 0.7;
+
+type Job = { picture: Marked; from: number; longest: number; done: (png: string) => void; fail: (e: Error) => void };
 
 function Draw({ job }: { job: Job }) {
-  const { picture, from, done, fail } = job;
+  const { picture, from, longest, done, fail } = job;
   const { url, failed, gone } = useAttachmentUrl(picture.id, { thumb: false });
   const svg = useRef<Svg>(null);
   const [loaded, setLoaded] = useState(false);
-  const scale = Math.min(1, LONGEST / Math.max(picture.width, picture.height));
+  const scale = Math.min(1, longest / Math.max(picture.width, picture.height));
   const width = Math.round(picture.width * scale);
   const height = Math.round(picture.height * scale);
   useEffect(() => {
@@ -61,13 +64,22 @@ export function useBakeMarked(): {
 } {
   const upload = useUploadImage();
   const [job, setJob] = useState<Job | null>(null);
-  const draw = (picture: Marked, from: number) =>
-    new Promise<string>((done, fail) => setJob({ picture, from, done, fail })).finally(() => setJob(null));
+  const drawAt = (picture: Marked, from: number, longest: number) =>
+    new Promise<string>((done, fail) => setJob({ picture, from, longest, done, fail })).finally(() => setJob(null));
+  // A photo's PNG can weigh more than the daemon takes (base64 is a third longer than the bytes it stands for).
+  const draw = async (picture: Marked, from: number) => {
+    let longest = Math.min(LONGEST, Math.max(picture.width, picture.height));
+    for (;;) {
+      const base64 = (await drawAt(picture, from, longest)).replace(/^data:[^,]*,/, '');
+      if ((base64.length * 3) / 4 <= MAX_IMAGE) return base64;
+      longest = Math.round(longest * SMALLER);
+    }
+  };
   const bake = async (draft: string, list: Marked[]) => {
     const starts = markStarts(list.map((m) => m.marks));
     const ids: string[] = [];
     for (const [i, m] of list.entries()) {
-      const base64 = (await draw(m, starts[i])).replace(/^data:[^,]*,/, '');
+      const base64 = await draw(m, starts[i]);
       const file = new CacheFile(Paths.cache, `marked-${Date.now()}-${i}.png`);
       file.create({ overwrite: true });
       await file.write(base64, { encoding: 'base64' });
@@ -83,7 +95,7 @@ export function useBakeMarked(): {
       ids,
     };
   };
-  return { bake, node: job && <Draw key={`${job.picture.id}`} job={job} /> };
+  return { bake, node: job && <Draw key={`${job.picture.id}:${job.longest}`} job={job} /> };
 }
 
 const s = StyleSheet.create({ off: { position: 'absolute', left: -10000, top: 0, opacity: 0 } });

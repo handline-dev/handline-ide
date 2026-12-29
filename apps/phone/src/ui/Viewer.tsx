@@ -22,11 +22,13 @@ import { useAttachmentUrl, useThumbnailUri } from '@handline/app-data';
 import { notice } from '#src/ui/toasts.ts';
 import { RoundButton } from '#src/ui/Button.tsx';
 import { holdMarks, markedIn } from '#src/marks/held.ts';
-import { MarkLayer, NoteDock, Notes } from '#src/marks/Pen.tsx';
+import { MarkLayer, NoteDock, Notes, notesHeight } from '#src/marks/Pen.tsx';
 import { newPull, pullDown } from '#src/ui/pullDown.ts';
 import { useZoomTaps } from '#src/ui/zoomTaps.ts';
 
-const OVER = { ground: '#ffffff33', ink: '#ffffff', size: 44 };
+/** Over the picture, dark: a button is seen over a white screenshot too. With the pen on the buttons stand on the black beside it. */
+const OVER = { ground: '#000000a6', ink: '#ffffff', size: 44 };
+const BESIDE = { ...OVER, ground: '#ffffff33' };
 
 type Size = { width: number; height: number };
 type All = Record<string, MarksState>;
@@ -35,18 +37,25 @@ const mark = (all: All, a: { id: string; action: MarksAction }): All => ({
   [a.id]: marksReducer(all[a.id] ?? initialMarks(), a.action),
 });
 
-/** `box`: where a marked picture goes to be sent (the screen's message box); with none there is no pen. */
-export function Viewer({ route }: StaticScreenProps<{ ids: string[]; at: number; box?: string }>) {
-  const { ids, at: first, box } = route.params;
+/** `box`: where a marked picture goes to be sent (the screen's message box); with none there is no pen. `pen`: opens ready to mark. */
+export function Viewer({ route }: StaticScreenProps<{ ids: string[]; at: number; box?: string; pen?: boolean }>) {
+  const { ids, at: first, box, pen: marks = false } = route.params;
   const nav = useNavigation();
-  const { width } = useWindowDimensions();
+  const { width, height } = useWindowDimensions();
   const { top, bottom } = useSafeAreaInsets();
   const [at, setAt] = useState(first);
   const { url } = useAttachmentUrl(ids[at], { thumb: false });
   const [pull] = useState(newPull);
   const [pulling, setPulling] = useState(false);
   const [zoomed, setZoomed] = useState(false); // a zoomed picture is panned by the finger: no swipe to the next one
-  const [pen, setPen] = useState(false);
+  const [pen, setPen] = useState(marks);
+  const [notes, setNotes] = useState(notesHeight(bottom));
+  // While it is marked, the picture sits between the buttons and the notes, with no part of it under either.
+  const beside = pen ? { paddingTop: top + 56, paddingBottom: notes } : { paddingTop: 0, paddingBottom: 0 };
+  const frame = { width, height: height - beside.paddingTop - beside.paddingBottom };
+  // A zoomed picture keeps its size when the notes grow: iOS misplaces a zoomed page that is laid out again.
+  const [fitted, setFitted] = useState(frame);
+  if (!zoomed && (fitted.width !== frame.width || fitted.height !== frame.height)) setFitted(frame);
   const held = box ? markedIn(box) : [];
   const seeded = (list: typeof held): All => Object.fromEntries(list.map((m) => [m.id, seedMarks(m.marks)]));
   const [all, change] = useReducer(mark, held, seeded);
@@ -77,6 +86,7 @@ export function Viewer({ route }: StaticScreenProps<{ ids: string[]; at: number;
     close();
   };
   const dispatch = dispatchFor(id);
+  const look = pen ? BESIDE : OVER;
   return (
     <View style={s.fill}>
       <Animated.View style={[s.black, pull.behind]} />
@@ -95,6 +105,9 @@ export function Viewer({ route }: StaticScreenProps<{ ids: string[]; at: number;
         renderItem={({ item }) => (
           <Whole
             id={item}
+            beside={beside}
+            frame={frame}
+            fitted={fitted}
             pull={pull.at}
             close={leave}
             pulling={pulling}
@@ -115,14 +128,14 @@ export function Viewer({ route }: StaticScreenProps<{ ids: string[]; at: number;
         )}
       />
       <Animated.View style={[s.top, { top: top + 4 }, pull.buttons]} pointerEvents="box-none">
-        <RoundButton label="Close" icon={X} onPress={leave} {...OVER} />
+        <RoundButton label="Close" icon={X} onPress={leave} {...look} />
         {pen ? (
           <Text style={s.hint}>Drag over the part to change</Text>
         ) : (
           ids.length > 1 && <Text style={s.count}>{`${at + 1} / ${ids.length}`}</Text>
         )}
         {pen ? (
-          <RoundButton label="Undo" icon={Undo2} disabled={!state.past.length} onPress={() => dispatch({ type: 'undo' })} {...OVER} />
+          <RoundButton label="Undo" icon={Undo2} disabled={!state.past.length} onPress={() => dispatch({ type: 'undo' })} {...look} />
         ) : (
           <View style={s.even} />
         )}
@@ -134,7 +147,7 @@ export function Viewer({ route }: StaticScreenProps<{ ids: string[]; at: number;
         </Animated.View>
       )}
       {pen && open && <NoteDock n={from + state.marks.indexOf(open) + 1} mark={open} dispatch={dispatch} />}
-      {pen && !open && <Notes state={state} from={from} dispatch={dispatch} add={add} bottom={bottom} />}
+      {pen && !open && <Notes state={state} from={from} dispatch={dispatch} add={add} bottom={bottom} onHeight={setNotes} />}
     </View>
   );
 }
@@ -142,6 +155,11 @@ export function Viewer({ route }: StaticScreenProps<{ ids: string[]; at: number;
 const share = (url: string) => void Sharing.shareAsync(url).catch((e: unknown) => notice(String(e)));
 
 type Pulled = {
+  /** The room the controls take over and under the picture, and what is left for it. */
+  beside: { paddingTop: number; paddingBottom: number };
+  frame: Size;
+  /** What the unzoomed picture is sized to fit in. */
+  fitted: Size;
   pull: Animated.ValueXY;
   close: () => void;
   pulling: boolean;
@@ -150,13 +168,11 @@ type Pulled = {
   marking?: { pen: boolean; state: MarksState; dispatch: (a: MarksAction) => void; from: number; size: (s: Size) => void };
 };
 
-function Whole({ id, pull, close, pulling, setPulling, setZoomed, marking }: { id: string } & Pulled) {
-  const size = useWindowDimensions();
+function Whole({ id, beside, frame, fitted, pull, close, pulling, setPulling, setZoomed, marking }: { id: string } & Pulled) {
   const small = useThumbnailUri(id).data;
   const { url, failed, gone } = useAttachmentUrl(id, { thumb: false });
   const [touch] = useState(() => pullDown(pull, { close, pulling: setPulling }));
-  const box = { width: size.width, height: size.height };
-  const { scroll, whole, onLoad: loaded, touches, setZoom } = useZoomTaps(size);
+  const { scroll, whole, onLoad: loaded, touches, setZoom } = useZoomTaps(fitted);
   const [natural, setNatural] = useState<Size>();
   const onLoad = (e: { source: Size }) => {
     loaded(e);
@@ -172,10 +188,10 @@ function Whole({ id, pull, close, pulling, setPulling, setZoomed, marking }: { i
   };
   // The touches are the wrapper's: on the ScrollView they would also hear its own scrolls, and a zoomed picture would close.
   return (
-    <View {...touch.panHandlers}>
+    <View style={beside} {...touch.panHandlers}>
       <ScrollView
         ref={scroll}
-        style={box}
+        style={frame}
         contentContainerStyle={whole}
         {...(pen ? {} : touches)}
         scrollEnabled={!pen}
@@ -226,7 +242,7 @@ const s = StyleSheet.create({
     color: '#ffffff',
     fontSize: 15,
     fontWeight: '500',
-    backgroundColor: '#ffffff33',
+    backgroundColor: BESIDE.ground,
     paddingHorizontal: 14,
     paddingVertical: 8,
     borderRadius: 18,

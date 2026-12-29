@@ -145,13 +145,24 @@ function NoteRow({ n, mark, open, remove }: { n: number; mark: Mark; open: () =>
   );
 }
 
+type NotesProps = {
+  state: MarksState;
+  from: number;
+  dispatch: Dispatch<MarksAction>;
+  add: () => void;
+  bottom: number;
+  onHeight: (height: number) => void;
+};
+const ADD = 50;
+/** How high `Notes` stands with no note in it. */
+export const notesHeight = (bottom: number) => 10 + ADD + bottom + 8;
+
 /** Under the picture: the notes, and how many go with it. */
-export function Notes(p: { state: MarksState; from: number; dispatch: Dispatch<MarksAction>; add: () => void; bottom: number }) {
-  const { state, from, dispatch, add, bottom } = p;
+export function Notes({ state, from, dispatch, add, bottom, onHeight }: NotesProps) {
   const count = keptMarks(state.marks).length;
   const theme = useTheme();
   return (
-    <View style={[s.notes, { paddingBottom: bottom + 8 }]}>
+    <View style={[s.notes, { paddingBottom: bottom + 8 }]} onLayout={(e) => onHeight(e.nativeEvent.layout.height)}>
       <ScrollView style={s.list} keyboardShouldPersistTaps="handled">
         {state.marks.map((m, i) =>
           m.text.trim() ? (
@@ -187,7 +198,7 @@ const s = StyleSheet.create({
   field: { flex: 1, height: 40, borderRadius: 20, paddingHorizontal: 14, fontSize: 17, backgroundColor: '#ffffff1f' },
   badge: { width: 26, height: 26, borderRadius: 13, alignItems: 'center', justifyContent: 'center' },
   badgeText: { fontSize: 14, fontWeight: '700' },
-  notes: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingHorizontal: 16, backgroundColor: '#000000cc' },
+  notes: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingHorizontal: 16, backgroundColor: '#000000' },
   list: { maxHeight: 190 },
   note: { backgroundColor: '#000000' },
   noteLine: {
@@ -203,6 +214,6 @@ const s = StyleSheet.create({
   behindWord: { color: '#ffffff', fontSize: 15, fontWeight: '600' },
   foot: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingTop: 10 },
   count: { color: '#ffffffb3', fontSize: 17 },
-  add: { flexDirection: 'row', alignItems: 'center', gap: 8, height: 50, paddingHorizontal: 20, borderRadius: 25 },
+  add: { flexDirection: 'row', alignItems: 'center', gap: 8, height: ADD, paddingHorizontal: 20, borderRadius: 25 },
   addWord: { fontSize: 17, fontWeight: '600' },
 });

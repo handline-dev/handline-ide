@@ -61,12 +61,15 @@ export function Composer(p: Props) {
   const marked = useMarked(box);
   const { bake, node: baker } = useBakeMarked();
   const [baking, setBaking] = useState(false);
+  // One marked up goes out as its marked copy: the picture itself waits behind the chip, back in its place when the marks are taken off.
+  const isMarked = (id?: string) => marked.some((m) => m.id === id);
+  const plain = pictures.drafts.filter((d) => !isMarked(d.attachment?.id));
   const empty = !text.trim() && !pictures.drafts.length && !marked.length;
   const disabled = (empty && !mayBeEmpty) || pictures.busy || baking;
   const send = async () => {
     if (pictures.over) return tellTooMany();
     let words = text.trim();
-    let ids = pictures.ids;
+    let ids = pictures.ids.filter((id) => !isMarked(id));
     if (marked.length) {
       setBaking(true);
       try {
@@ -92,11 +95,21 @@ export function Composer(p: Props) {
     <Animated.View entering={FadeIn} exiting={FadeOut}>
       <ScrollView horizontal keyboardShouldPersistTaps="always" contentContainerStyle={s.pictures}>
         {marked.map((m, i) => (
-          <MarkedChip key={m.id} box={box} picture={m} from={starts[i]} />
+          <MarkedChip
+            key={m.id}
+            box={box}
+            picture={m}
+            from={starts[i]}
+            remove={() => {
+              const own = pictures.drafts.find((d) => d.attachment?.id === m.id);
+              if (own) pictures.remove(own.key);
+              dropMarked(box, m.id);
+            }}
+          />
         ))}
-        {pictures.drafts.map((d) => (
+        {plain.map((d) => (
           <Animated.View key={d.key} entering={FadeIn} exiting={FadeOut} layout={LinearTransition}>
-            <Picture draft={d} retry={() => pictures.retry(d.key)} remove={() => pictures.remove(d.key)} />
+            <Picture box={box} draft={d} retry={() => pictures.retry(d.key)} remove={() => pictures.remove(d.key)} />
           </Animated.View>
         ))}
       </ScrollView>
@@ -157,7 +170,7 @@ export function Composer(p: Props) {
 }
 
 /** A picture marked up for this message: its small copy, how many notes it carries; a tap opens it with its marks. */
-function MarkedChip({ box, picture, from }: { box: string; picture: Marked; from: number }) {
+function MarkedChip({ box, picture, from, remove }: { box: string; picture: Marked; from: number; remove: () => void }) {
   const nav = useNavigation();
   const theme = useTheme();
   const n = keptMarks(picture.marks).length;
@@ -176,13 +189,7 @@ function MarkedChip({ box, picture, from }: { box: string; picture: Marked; from
           {n > 1 ? `${from + 1}–${from + n}` : String(from + 1)}
         </Txt>
       </View>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel="Remove the marked picture"
-        hitSlop={10}
-        onPress={() => dropMarked(box, picture.id)}
-        style={s.remove}
-      >
+      <Pressable accessibilityRole="button" accessibilityLabel="Remove the marked picture" hitSlop={10} onPress={remove} style={s.remove}>
         <X size={14} color="#ffffff" />
       </Pressable>
     </View>
@@ -191,13 +198,22 @@ function MarkedChip({ box, picture, from }: { box: string; picture: Marked; from
 
 type Draft = ReturnType<typeof usePictures>['drafts'][number];
 
-function Picture({ draft, retry, remove }: { draft: Draft; retry: () => void; remove: () => void }) {
+/** A picture or file going with the message; a tap on a picture opens it to mark up what to change. */
+function Picture({ box, draft, retry, remove }: { box: string; draft: Draft; retry: () => void; remove: () => void }) {
+  const nav = useNavigation();
   const theme = useTheme();
   const isPicture = draft.mime.startsWith('image/');
   return (
     <View>
       {isPicture ? (
-        <Image source={{ uri: draft.preview }} style={[s.picture, !draft.attachment && s.going]} accessibilityLabel={draft.name} />
+        <Pressable
+          accessibilityRole="imagebutton"
+          accessibilityLabel={`Mark up ${draft.name}`}
+          disabled={!draft.attachment}
+          onPress={() => draft.attachment && nav.navigate('Pictures', { ids: [draft.attachment.id], at: 0, box, pen: true })}
+        >
+          <Image source={{ uri: draft.preview }} style={[s.picture, !draft.attachment && s.going]} />
+        </Pressable>
       ) : (
         <View style={[s.file, { backgroundColor: theme.raised }, !draft.attachment && s.going]} accessibilityLabel={draft.name}>
           <File size={18} color={theme.muted} />
