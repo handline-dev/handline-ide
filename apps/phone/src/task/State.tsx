@@ -4,10 +4,11 @@ import { Check, CircleDot, Clock, Flag, Hand, Hourglass, Layers, LoaderCircle, X
 import { Pressable, StyleSheet, View } from 'react-native';
 import { isPerson } from '@handline/app-core/shared';
 import { STATE_WORD, stateKey } from '@handline/app-core/tasks';
-import { useTagOf } from '@handline/app-data';
+import { useDirectory, useTagOf } from '@handline/app-data';
 import { useMe } from '@handline/app-react';
 import type { TaskDetail } from '@handline/client';
 import { TaskFacts } from '#src/task/TaskFacts.tsx';
+import { waitWhy } from '#src/task/waitWhy.ts';
 import { Face } from '#src/ui/Face.tsx';
 import { Spinning } from '#src/ui/Spinning.tsx';
 import { useTheme, wash } from '#src/ui/theme.ts';
@@ -37,6 +38,7 @@ export function StateMark({ t, size = 18 }: { t: Parameters<typeof stateKey>[0];
 
 export function State({ t, who }: { t: TaskDetail; who: string | null }) {
   const tagOf = useTagOf();
+  const dir = useDirectory();
   const me = useMe();
   const theme = useTheme();
   const nav = useNavigation();
@@ -45,7 +47,7 @@ export function State({ t, who }: { t: TaskDetail; who: string | null }) {
   const colour = theme[mark.tone];
   const open = t.state !== 'done' && t.state !== 'discarded';
   // The founder's own turn is the ask above; here only what else it waits on.
-  const why = open && key !== 'waiting' && !t.blockers.length ? (t.waiting?.text ?? t.block_reason ?? t.hold_reason) : null;
+  const why = open && key !== 'waiting' && !t.blockers.length ? waitWhy(dir, t) : null;
   return (
     <View style={s.col}>
       <View style={s.line}>

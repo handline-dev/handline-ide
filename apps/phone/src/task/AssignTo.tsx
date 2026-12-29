@@ -38,7 +38,8 @@ export function AssignTo({ route }: StaticScreenProps<{ task: number; now?: bool
     if (name !== holder) edit.mutate({ task, owner: name }, { onError: (e) => notice(why(e)) });
   };
   return (
-    <View style={s.sheet}>
+    // Kept as a view of its own: flattened away, the sheet finds the list itself and lays it over the title and the search.
+    <View collapsable={false} style={s.sheet}>
       <Txt kind="head" style={s.title}>
         Assign to
       </Txt>
@@ -55,6 +56,7 @@ export function AssignTo({ route }: StaticScreenProps<{ task: number; now?: bool
       <FlatList
         data={shown}
         keyExtractor={(n) => n}
+        automaticallyAdjustKeyboardInsets
         keyboardShouldPersistTaps="handled"
         renderItem={({ item }) => (
           <Pressable

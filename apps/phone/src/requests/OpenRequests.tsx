@@ -2,12 +2,13 @@
 import { useNavigation } from '@react-navigation/native';
 import { X, Check } from 'lucide-react-native';
 import { Pressable, StyleSheet, View } from 'react-native';
-import { agoOrDate } from '@handline/app-core/shared';
-import { useDirectory, useNameOf, useTasks } from '@handline/app-data';
+import { agoOrDate, nameOf, plainRefs, type Directory } from '@handline/app-core/shared';
+import { useDirectory, useTasks } from '@handline/app-data';
 import { useMe, useNow } from '@handline/app-react';
 import type { EndedRequest, Task } from '@handline/client';
 import { openRows, type OpenRow as OpenListed } from '#src/requests/openRequestRows.ts';
 import { StateMark } from '#src/task/State.tsx';
+import { waitWhy } from '#src/task/waitWhy.ts';
 import { SIDE, useTheme } from '#src/ui/theme.ts';
 import { Txt } from '#src/ui/Txt.tsx';
 
@@ -20,13 +21,12 @@ export function useOpenRequests(turn: ReadonlySet<number>): OpenListed[] {
 }
 
 /** Where it stands, as the Mac app's line says it. */
-function lineOf(r: OpenListed, nameOf: (who: string) => string, now: number): string {
+function lineOf(r: OpenListed, dir: Directory, now: number): string {
   const t = r.task;
-  if (r.group === 'doing') return `${nameOf(t.to)} is working on it`;
+  if (r.group === 'doing') return `${nameOf(dir, t.to)} is working on it`;
   if (r.group === 'hold') return `Paused · nothing moved for ${agoOrDate(t.delivered ?? t.created, now)}`;
-  const why = t.waiting?.text ?? t.block_reason ?? t.hold_reason;
   return (
-    why
+    waitWhy(dir, t)
       ?.split(/[,;(]/)[0]
       ?.trim()
       .replace(/^blocked by\b/i, 'Waiting on') || 'Waiting'
@@ -36,13 +36,12 @@ function lineOf(r: OpenListed, nameOf: (who: string) => string, now: number): st
 export function OpenRowView({ r }: { r: OpenListed }) {
   const nav = useNavigation();
   const theme = useTheme();
-  const nameOf = useNameOf();
+  const dir = useDirectory();
   const now = useNow(60_000);
   const t: Task = r.task;
-  const dir = useDirectory();
   const workspaceKey = dir.agents.find((a) => a.key === t.to)?.workspace;
   const workspace = dir.workspaces.find((w) => w.key === workspaceKey)?.name ?? workspaceKey;
-  const line = lineOf(r, nameOf, now);
+  const line = lineOf(r, dir, now);
   return (
     <Pressable
       accessibilityRole="button"
@@ -79,10 +78,10 @@ export function OpenRowView({ r }: { r: OpenListed }) {
 export function EndedRowView({ r }: { r: EndedRequest }) {
   const nav = useNavigation();
   const theme = useTheme();
-  const nameOf = useNameOf();
+  const dir = useDirectory();
   const now = useNow(60_000);
   const word = r.state === 'done' ? 'Done' : 'Discarded';
-  const line = r.line ? `${word} · ${r.line.replace(/\b[0-9a-f]{40}\b/g, (sha) => sha.slice(0, 8))}` : word;
+  const line = r.line ? `${word} · ${plainRefs(dir, r.line).replace(/\b[0-9a-f]{40}\b/g, (sha) => sha.slice(0, 8))}` : word;
   const Mark = r.state === 'done' ? Check : X;
   return (
     <Pressable
@@ -105,7 +104,7 @@ export function EndedRowView({ r }: { r: EndedRequest }) {
           </Txt>
         </View>
         <Txt kind="sub" tone="muted" numberOfLines={1}>
-          {`${nameOf(r.by)} · ${line}`}
+          {`${nameOf(dir, r.by)} · ${line}`}
         </Txt>
       </View>
     </Pressable>
