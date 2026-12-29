@@ -6,7 +6,7 @@ import { useSize } from '#src/ui/useSize.ts';
 // finished are in Tasks (Asked by me). The bell's popover previews the turn and the finished.
 import { ListLoading } from '#src/ui/Loading.tsx';
 import { useEffect, useRef } from 'react';
-import { Hand, LoaderCircle } from 'lucide-react';
+import { Hand } from 'lucide-react';
 import { useInTown } from '#src/layout/appMode.ts';
 import { useNow } from '@handline/app-react';
 import type { PendingRequest } from '@handline/client';
@@ -28,7 +28,7 @@ import { Decided } from '#src/requests/Decided.tsx';
 import { Done, type EndedAt } from '#src/requests/Done.tsx';
 import { BackToList } from '#src/requests/BackToList.tsx';
 import { Section } from '#src/requests/Sections.tsx';
-import { Line, useOpenRequests } from '#src/requests/OpenRequests.tsx';
+import { InProgress, useOpenRequests } from '#src/requests/OpenRequests.tsx';
 import { ListPlace } from '#src/requests/listPlace.tsx';
 import { TopRow, useWorkspaceFilter } from '#src/requests/TopRow.tsx';
 import { ScrollFade } from '#src/ui/ScrollFade.tsx';
@@ -215,24 +215,12 @@ function Requests({ all, routed }: { all: AllRequests; routed: string | null }) 
         <ScrollFade keep={town ? undefined : 'requests'} fadeTop={false} className={`min-h-0 flex-1 ${selectionRoom(n)}`}>
           <ListPlace always={town}>
             {r.loaded && (
-              <Section
-                title="In progress"
-                pin="progress"
-                icon={<LoaderCircle size={14} aria-hidden className="spin-slow shrink-0 text-accent" />}
-                rows={progress.map((t) => ({ key: `progress:${t.id}`, scope: 'progress' as const, task: t.id }))}
-                count={progress.length}
-                empty=""
-              >
-                {progress.map((t) => (
-                  <Line
-                    key={t.id}
-                    t={t}
-                    held={requested.held.has(t.id)}
-                    painted={isPainted(chosenKey, `requested:${t.id}`)}
-                    onPick={() => click({ key: `requested:${t.id}`, task: t.id }, () => asked(t.id))}
-                  />
-                ))}
-              </Section>
+              <InProgress
+                requested={requested}
+                items={progress}
+                painted={(id) => isPainted(chosenKey, `requested:${id}`)}
+                onPick={(id) => click({ key: `requested:${id}`, task: id }, () => asked(id))}
+              />
             )}
             {r.failed && <LoadFailed what="Requests" retry={r.retry} className="px-2" />}
             {!r.loaded && !r.failed && <ListLoading label="Loading requests" />}

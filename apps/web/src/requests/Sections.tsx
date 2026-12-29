@@ -34,9 +34,9 @@ export function Section({
   children,
 }: {
   title: string;
-  /** The rows it picks from; `count`, every row it shows (another cluster's too). */
+  /** The rows it picks from; `count`, every row it shows (another cluster's too), null while that is not known. */
   rows: Picked[];
-  count?: number;
+  count?: number | null;
   empty: string;
   action?: ReactNode;
   fold?: Fold;
@@ -101,7 +101,7 @@ export function Section({
         ) : (
           <>
             <span>{title}</span>
-            <span className="flex-1 text-muted tabular-nums">{count > 0 ? count : ''}</span>
+            <span className="flex-1 text-muted tabular-nums">{count ? count : ''}</span>
           </>
         ))}
       {action}
