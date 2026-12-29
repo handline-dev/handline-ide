@@ -27,6 +27,16 @@ const (
 // waits for any more.
 var errChanged, errStopped = errors.New("the network changed"), errors.New("another dial took its place")
 
+// errNoWay is a Connect that no address answered, on a phone with no place on the relay: the app tells this one apart from every other
+// failed connect by its text (apps/phone/src/transport.ts).
+var errNoWay = errors.New("not reachable on this network")
+
+// noWay is whether a dial failed for that: a door that refused the phone did answer.
+func noWay(err error) bool {
+	var refused *hlclient.DoorRefused
+	return errors.Is(err, hlclient.ErrNoRelay) && !errors.As(err, &refused)
+}
+
 type opened struct {
 	ws  *websocket.Conn
 	way string
@@ -75,6 +85,9 @@ func (c *Client) Connect(id string) (*Connection, error) {
 			}
 		}
 		log.Printf("phone: no way to the main computer after %v", time.Since(t0).Round(time.Millisecond))
+		if noWay(err) {
+			return nil, errNoWay
+		}
 		return nil, errors.New("the computer does not answer")
 	}
 	log.Printf("phone: to the main computer by %s in %v", way, time.Since(t0).Round(time.Millisecond))

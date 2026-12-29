@@ -21,10 +21,12 @@ const subscribePath = (listen: () => void) => {
 };
 const networkAvailable = () => Link.networkAvailable();
 
-/** Raw path and route for the displayed cluster. The board's connection state says whether the Mac answered hello. */
+/** Raw path and route for the displayed cluster. The board's connection state says whether the Mac answered hello.
+ *  `unreachable`: no address of the Mac answered the last dial and this phone has no relay. */
 export function usePhoneNetwork(cluster: string) {
   const hasNetworkPath = useSyncExternalStore(subscribePath, networkAvailable);
   const route = useSyncExternalStore(transport.subscribe, transport.snapshot);
   const picked = route?.cluster === cluster ? route : null;
-  return { hasNetworkPath, way: picked?.way ?? null, connection: picked?.conn ?? null };
+  const unreachable = useSyncExternalStore(transport.subscribe, transport.noWay) === cluster && hasNetworkPath !== false;
+  return { hasNetworkPath, unreachable, way: picked?.way ?? null, connection: picked?.conn ?? null };
 }

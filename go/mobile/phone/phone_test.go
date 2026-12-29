@@ -2,6 +2,7 @@ package phone
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"math/rand/v2"
 	"net"
@@ -14,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/handline/handline/go/internal/accountsrv"
 	"github.com/handline/handline/go/internal/accountsrv/accounttest"
 	nodes "github.com/handline/handline/go/internal/cluster"
 	"github.com/handline/handline/go/internal/daemon"
@@ -559,5 +561,43 @@ func TestAConnectedPhoneKeepsTheDoorsItsComputerSays(t *testing.T) {
 			t.Fatalf("the notice reached the app: %s", got)
 		}
 	default:
+	}
+}
+
+func TestOnlyADialNothingAnsweredWithNoRelayIsNoWay(t *testing.T) {
+	silent := errors.New("direct: i/o timeout")
+	refused := fmt.Errorf("direct: %w", &hlclient.DoorRefused{Status: 401, Said: "no"})
+	noRelay := fmt.Errorf("relay: %w", hlclient.ErrNoRelay)
+	for name, c := range map[string]struct {
+		err  error
+		want bool
+	}{
+		"nothing answered, no relay":   {errors.Join(silent, noRelay), true},
+		"nothing answered, a relay":    {errors.Join(silent, errors.New("relay: i/o timeout")), false},
+		"a door refused the phone":     {errors.Join(refused, noRelay), false},
+		"the dial was stopped":         {errStopped, false},
+		"the network changed under it": {errChanged, false},
+	} {
+		if got := noWay(c.err); got != c.want {
+			t.Errorf("%s: %v, want %v", name, got, c.want)
+		}
+	}
+}
+
+func TestAConnectWithNoAddressAnsweringAndNoRelaySaysSo(t *testing.T) {
+	m := startMaster(t)
+	c, _ := newPhone()
+	id := join(t, c, m)
+	kept, _ := joined.Of(id)
+	away := kept
+	away.Addrs = []string{"127.0.0.1:1"}
+	if err := joined.Keep(id, away); err != nil {
+		t.Fatal(err)
+	}
+	if err := accountsrv.Forget(id); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.Connect(id); !errors.Is(err, errNoWay) {
+		t.Fatalf("connect: %v", err)
 	}
 }

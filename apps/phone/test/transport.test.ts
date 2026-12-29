@@ -88,4 +88,36 @@ describe('the transport over the native module', () => {
     (await first).close();
     expect(snapshot()).toEqual({ conn: 2, cluster: 'b', way: 'relay' });
   });
+
+  it('says which cluster no address answered with no relay, until a connection opens', async () => {
+    const link = fakeLink();
+    const open = link.connect;
+    const { connect, noWay, subscribe } = transportOver(link);
+    const seen: (string | null)[] = [];
+    subscribe(() => seen.push(noWay()));
+    link.connect = () => Promise.reject(new Error('Calling the function has failed\nCaused by: not reachable on this network'));
+    await expect(connect('a')).rejects.toThrow('not reachable');
+    expect(noWay()).toBe('a');
+    link.connect = open;
+    await connect('a');
+    expect(noWay()).toBeNull();
+    expect(seen.slice(0, 2)).toEqual(['a', null]);
+  });
+
+  it('says it of no other failed connect', async () => {
+    const link = fakeLink();
+    const { connect, noWay } = transportOver(link);
+    const fail = (said: string, signal?: AbortSignal) => {
+      link.connect = () => Promise.reject(new Error(said));
+      return expect(connect('a', signal)).rejects.toThrow(said);
+    };
+    await fail('not reachable on this network');
+    await fail('the computer does not answer'); // a phone with a relay, or a dial stopped
+    expect(noWay()).toBeNull();
+    await fail('not reachable on this network', AbortSignal.abort());
+    expect(noWay()).toBeNull();
+    link.networkAvailable = () => false;
+    await fail('not reachable on this network');
+    expect(noWay()).toBeNull();
+  });
 });
