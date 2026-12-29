@@ -83,19 +83,19 @@ export class FakeNodeUpdate {
         this.hold = null;
         this.master = to;
         this.actions.end('update', MASTER_NODE, { state: 'done', said: `mac updated to ${to}.` });
-        this.follow(rows(), lent);
+        this.follow(rows(), lent, OWNER);
       } else setTimeout(() => step(n + 1), this.restartMs / STEPS).unref();
       this.changed();
     };
     step(0);
   }
 
-  /** The press reaching the owner's other machines: those online and behind the master start on its build. */
-  follow(rows: Node[], lent: Map<string, { node: string; row: Lent }>): void {
+  /** The press reaching `person`'s other machines: those online and behind the master start on its build. */
+  follow(rows: Node[], lent: Map<string, { node: string; row: Lent }>, person: string): void {
     for (const row of rows) {
       const n = lent.get(row.device ?? '');
       const behind = row.online && !!row.update_to && !row.updating;
-      if (n && row.person === OWNER && behind) this.start(n);
+      if (n && row.person === person && behind) this.start(n);
     }
   }
 

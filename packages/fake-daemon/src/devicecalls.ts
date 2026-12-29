@@ -2,6 +2,7 @@
 import type { Device } from '@handline/contract';
 import type { Conn } from '#src/conn.ts';
 import type { CoreHost } from '#src/core.ts';
+import type { Asker } from '#src/devicemay.ts';
 import { Failure, badRequest, invalidParams, orSettledGone, refused } from '#src/errors.ts';
 import type { Lent } from '#src/lentnode.ts';
 import type { FakeNodeUpdate } from '#src/nodeupdate.ts';
@@ -34,16 +35,19 @@ export function deviceCall(host: DeviceHost, method: string, p: Record<string, u
   const { accepted } = host;
   switch (method) {
     case 'device.update': {
-      if (p.device === 'd-master') {
+      const { person } = p.asker as Asker;
+      const main = p.device === 'd-master'; // no one paired it: it is the first owner's
+      const dev = host.devices.find((d) => d.id === p.device);
+      if (!main && !dev) throw new Failure('not_found', `no such device: ${String(p.device)}`, { what: 'device' });
+      if ((dev?.person ?? OWNER) !== person) throw refused({ gate: 'person', reason: 'only the person whose device it is updates it' });
+      if (main) {
         host.update.startMaster(host.rows, host.lent);
         return accepted('Updating.');
       }
       const n = host.lent.get(String(p.device));
-      if (!n) throw badRequest('no such device', 'device');
-      const dev = host.devices.find((d) => d.id === p.device);
-      if (dev?.person !== OWNER) throw refused({ gate: 'person', reason: 'only its own person updates it' });
+      if (!n) throw refused({ gate: 'kind', reason: "only a Mac or a server that joined takes the main computer's build" });
       host.update.start(n);
-      host.update.follow(host.rows(), host.lent); // the press reaches the presser's other machines
+      host.update.follow(host.rows(), host.lent, person); // the press reaches the presser's other machines
       return accepted('Updating.');
     }
     case 'device.make_master': {

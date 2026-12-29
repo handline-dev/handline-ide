@@ -308,7 +308,7 @@ const AREAS: Area[] = [
               method,
               method === 'device.notices' || method === 'device.push_token'
                 ? { ...p, device: own }
-                : method === 'devices.list'
+                : method === 'devices.list' || method === 'device.update'
                   ? { ...p, asker: askerOf(c) }
                   : p,
               ok,

@@ -234,3 +234,23 @@ test('the master keeps its update held when the app disconnects and clears it wh
   assert.equal((await master()).updating, null);
   assert.equal(changes, 7);
 });
+
+test("only a device's own person updates it, and the press reaches that person's other machines alone", async (t) => {
+  const { daemon, client, net } = setup();
+  const member = second(daemon, net, { role: 'member', person: 'p2' });
+  const owner = second(daemon, net, { role: 'owner', person: 'p3' });
+  t.after(() => [client, member, owner].forEach((c) => c.close()));
+  const old = { kind: 'mac' as const, on: true, lent: { version: '0.41.0' } };
+  daemon.admin.lend({ ...old, id: 'd-theirs', name: 'Theirs', person: 'p2' });
+  daemon.admin.lend({ ...old, id: 'd-theirs-too', name: 'Theirs too', person: 'p2' });
+  daemon.admin.lend({ ...old, id: 'd-mine', name: 'Mine' });
+  await Promise.all([client.start(), member.start(), owner.start()]);
+  const refusedFor = (gate: string) => (e: RpcError) => e.data?.gate === gate;
+  await assert.rejects(client.call('device.update', { device: 'd-theirs', request_id: 'dp-1' }), refusedFor('person'));
+  await assert.rejects(owner.call('device.update', { device: 'd-master', request_id: 'dp-2' }), refusedFor('person'));
+  await assert.rejects(member.call('device.update', { device: 'd-mine', request_id: 'dp-3' }), refusedFor('person'));
+  await member.call('device.update', { device: 'd-theirs', request_id: 'dp-4' });
+  const { nodes } = (await client.call('node.status', {})) as { nodes: Node[] };
+  const updating = (device: string) => !!nodes.find((n) => n.device === device)?.updating;
+  assert.deepEqual(['d-theirs', 'd-theirs-too', 'd-mine'].map(updating), [true, true, false]);
+});
