@@ -105,6 +105,9 @@ type Env struct {
 	Holds func(agent string, row *db.AgentState) hold.List
 	// LoginStatus returns the seat's wait reason and the login that would allow a new session.
 	LoginStatus func(agent string, row *db.AgentState) (why string, login any)
+	// Reading, when set, gives one pass over every agent (Refresh) the three facts above that weigh the accounts, answering from one reading
+	// of their loads: asked one by one, each waiting agent reads them all again, and many waiting at once make the pass take seconds.
+	Reading func() Facts
 	// Doing is the running turn's newest tool call (its line and when it began), ok false for none. Nil is none.
 	Doing func(agent string) (text string, at int64, ok bool)
 	// Subagents names agent's own subagents still running past its turn ("its 2 subagents"), "" for none. Nil is none.
@@ -130,6 +133,15 @@ type Env struct {
 
 	writing sync.Map // agent -> *sync.Mutex held while its view is worked out and stored
 }
+
+// Facts is Env's Holds, LoginStatus and SwitchOffer as one view or one pass reads them.
+type Facts struct {
+	Holds       func(agent string, row *db.AgentState) hold.List
+	LoginStatus func(agent string, row *db.AgentState) (why string, login any)
+	SwitchOffer func(agent string) *NeedsYou
+}
+
+func (e *Env) facts() Facts { return Facts{e.Holds, e.LoginStatus, e.SwitchOffer} }
 
 // Job is one BackgroundJob: kind shell, monitor or subagent, a shell's job id ("" when not recorded), its label, when it started, and
 // for a subagent whether the turn waits on it.
@@ -467,34 +479,27 @@ func (e *Env) making(agent string) bool {
 	return at >= max(kept, begun) && at > over
 }
 
-// Compute is the view of one agent.
-func (e *Env) Compute(agent string) (view map[string]any, err error) {
-	defer func() {
-		if r := recover(); r != nil {
-			re, ok := r.(error)
-			if !ok {
-				panic(r)
-			}
-			view, err = nil, re
-		}
-	}()
-	now := e.now()
-	row := must(db.GetAgentState(e.Q, agent))
-	var needs *NeedsYou // read once, so the word and needs_you agree; an agent with no row waits for nobody
+// waiting is who waits for the person on agent, and the prompt open in its session: read once, so the word and needs_you agree; an agent
+// with no row waits for nobody.
+func (e *Env) waiting(agent string, row *db.AgentState, facts Facts) (needs *NeedsYou, prompt *prompts.Block) {
 	if row != nil {
 		needs = e.needs(agent)
 	}
-	prompt := must(e.OpenBlockOf(agent))
+	prompt = must(e.OpenBlockOf(agent))
 	if e.ownsLimitDialog(agent, row, needs, prompt) {
 		prompt = nil
 		if needs != nil && needs.Source != "daemon" {
 			needs = nil
 		}
 	}
-	if needs == nil && row != nil && e.SwitchOffer != nil {
-		needs = e.SwitchOffer(agent)
+	if needs == nil && row != nil && facts.SwitchOffer != nil {
+		needs = facts.SwitchOffer(agent)
 	}
-	word, detail := e.word(agent, row, now, needs, prompt)
+	return needs, prompt
+}
+
+// stateOf is the view's state and detail from the word of agent's row.
+func (e *Env) stateOf(agent string, row *db.AgentState, word, detail string, handoff any) (string, string) {
 	if word == "IDLE" && detail == "" && row != nil {
 		wait := must(db.ChildWait(e.Q, agent))
 		if wait == "" {
@@ -503,7 +508,6 @@ func (e *Env) Compute(agent string) (view map[string]any, err error) {
 		detail = clip(textsafe.Oneline(wait), DetailCap)
 	}
 	state, detail := e.wire(agent, row, word, detail)
-	handoff := must(e.handoffView(agent, row, now))
 	// A restart parks the agent only until its next session begins: it waits for no time, so it is queued, and starting once launched.
 	if h, ok := handoff.(map[string]any); ok && state == "parked" && h["phase"] == "starting" && h["cause"] != "move" {
 		state, detail = "queued", ""
@@ -516,6 +520,39 @@ func (e *Env) Compute(agent string) (view map[string]any, err error) {
 			state, detail = "starting", makingDetail
 		}
 	}
+	return state, detail
+}
+
+// doingTask is the task agent holds in doing, nil for none: current_task is set at delivery and cleared after done, so it can name a
+// queued or ended one.
+func (e *Env) doingTask(agent string) any {
+	if tid, ok := must2(db.CurrentTask(e.Q, agent)); ok {
+		if t := must(db.GetTask(e.Q, tid)); t != nil && must(db.TaskState(e.Q, t)) == "doing" {
+			return map[string]any{"id": t.ID, "title": t.Title}
+		}
+	}
+	return nil
+}
+
+// Compute is the view of one agent.
+func (e *Env) Compute(agent string) (map[string]any, error) { return e.compute(agent, e.facts()) }
+
+func (e *Env) compute(agent string, facts Facts) (view map[string]any, err error) {
+	defer func() {
+		if r := recover(); r != nil {
+			re, ok := r.(error)
+			if !ok {
+				panic(r)
+			}
+			view, err = nil, re
+		}
+	}()
+	now := e.now()
+	row := must(db.GetAgentState(e.Q, agent))
+	needs, prompt := e.waiting(agent, row, facts)
+	word, detail := e.word(agent, row, now, needs, prompt)
+	handoff := must(e.handoffView(agent, row, now))
+	state, detail := e.stateOf(agent, row, word, detail, handoff)
 
 	var model, effort any
 	if e.Config != nil {
@@ -544,13 +581,7 @@ func (e *Env) Compute(agent string) (view map[string]any, err error) {
 			cache, warm = stamp(now+int64(left)), left > 0
 		}
 	}
-	var task any
-	if tid, ok := must2(db.CurrentTask(e.Q, agent)); ok {
-		// Only a task it holds in doing: current_task is set at delivery and cleared after done, so it can name a queued or ended one.
-		if t := must(db.GetTask(e.Q, tid)); t != nil && must(db.TaskState(e.Q, t)) == "doing" {
-			task = map[string]any{"id": t.ID, "title": t.Title}
-		}
-	}
+	task := e.doingTask(agent)
 	var account, ctx any
 	if e.Account != nil {
 		if a := must(e.Account(agent)); a != "" {
@@ -565,7 +596,7 @@ func (e *Env) Compute(agent string) (view map[string]any, err error) {
 			}
 		}
 	}
-	st := e.status(agent, row, state, detail, handoff, now)
+	st := e.status(facts.Holds, agent, row, state, detail, handoff, now)
 	away := e.away(agent, &st)
 	var doing any
 	if e.Doing != nil && state == "running" && st.Reason != status.Background && !away { // no turn runs: what it last did is not what it does
@@ -584,7 +615,7 @@ func (e *Env) Compute(agent string) (view map[string]any, err error) {
 		}
 	}
 	servers := e.servers(agent, jobs) // before the jobs are listed: it marks the ones that run a server
-	seatWait, loginNeed := e.loginStatus(agent, row)
+	seatWait, loginNeed := loginStatus(facts.LoginStatus, agent, row)
 	return map[string]any{
 		"name": agent, "role": e.roleLine(agent), "model": model, "effort": effort, "running": must(e.runningView(agent, model, effort)),
 		"state": state, "state_detail": detail, "state_since": since,
@@ -639,11 +670,11 @@ func (e *Env) modelRefusedOn(agent string) []any {
 	return out
 }
 
-func (e *Env) loginStatus(agent string, row *db.AgentState) (wait, login any) {
-	if e.LoginStatus == nil {
+func loginStatus(of func(string, *db.AgentState) (string, any), agent string, row *db.AgentState) (wait, login any) {
+	if of == nil {
 		return nil, nil
 	}
-	why, login := e.LoginStatus(agent, row)
+	why, login := of(agent, row)
 	if why != "" {
 		wait = why
 	}
@@ -743,7 +774,9 @@ const upsert = "INSERT INTO agent_view(agent, view, updated) VALUES(?, ?, ?) " +
 
 // RefreshOne stores a fresh view for one structured agent now. A terminal agent's row is left alone, and a view that cannot be worked
 // out keeps the last one.
-func (e *Env) RefreshOne(agent string) {
+func (e *Env) RefreshOne(agent string) { e.refreshOne(agent, e.facts()) }
+
+func (e *Env) refreshOne(agent string, facts Facts) {
 	if !e.Structured(agent) {
 		return
 	}
@@ -751,7 +784,7 @@ func (e *Env) RefreshOne(agent string) {
 	mu, _ := e.writing.LoadOrStore(agent, &sync.Mutex{})
 	mu.(*sync.Mutex).Lock()
 	defer mu.(*sync.Mutex).Unlock()
-	view, err := e.Compute(agent)
+	view, err := e.compute(agent, facts)
 	if err != nil {
 		e.logf("  agent view: " + agent + ": " + err.Error())
 		return
@@ -765,10 +798,14 @@ func (e *Env) RefreshOne(agent string) {
 // Refresh stores a fresh view for every structured agent, each failing alone, and drops the row of an agent that is gone.
 func (e *Env) Refresh() error {
 	names := e.Agents()
+	facts := e.facts()
+	if e.Reading != nil {
+		facts = e.Reading()
+	}
 	known := make(map[string]bool, len(names))
 	for _, n := range names {
 		known[n] = true
-		e.RefreshOne(n)
+		e.refreshOne(n, facts)
 	}
 	if e.Registered != nil {
 		for _, n := range e.Registered() {

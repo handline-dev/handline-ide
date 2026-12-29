@@ -52,7 +52,42 @@ func (r rowSessions) Busy(agent string) bool {
 // that is gone.
 func (p *Parts) agentView(cfg Config, terminals bool, tu tickUsage) *agentview.Env {
 	lc, q, home := p.LC, p.db, cfg.Home
+	// facts is the three of the view that weigh the accounts, asked of launch and mover.
+	facts := func(launch func() *lifecycle.Launcher, mover func() *lifecycle.Mover) agentview.Facts {
+		return agentview.Facts{
+			Holds: func(agent string, row *db.AgentState) hold.List {
+				list, err := lc.holdsOn(launch(), q, agent, row)
+				if err != nil {
+					cfg.Log("  agent view: %s: %v", agent, err)
+				}
+				return list
+			},
+			LoginStatus: func(agent string, row *db.AgentState) (string, any) {
+				why, login := p.loginStatus(cfg, launch(), agent, row)
+				if login == nil {
+					return why, nil
+				}
+				return why, login
+			},
+			SwitchOffer: func(agent string) *agentview.NeedsYou {
+				if m := mover(); m != nil {
+					return offerOf(m, agent)
+				}
+				return nil
+			},
+		}
+	}
+	live := facts(func() *lifecycle.Launcher { return p.LC.Launch }, func() *lifecycle.Mover { return p.LC.Mover })
 	return &agentview.Env{
+		Holds: live.Holds, LoginStatus: live.LoginStatus,
+		Reading: func() agentview.Facts {
+			launch := lc.Launch.Reading()
+			var mover *lifecycle.Mover
+			if p.LC.Mover != nil {
+				mover = p.LC.Mover.Reading(launch)
+			}
+			return facts(func() *lifecycle.Launcher { return launch }, func() *lifecycle.Mover { return mover })
+		},
 		PaneRuns: p.paneRuns,
 		HeldOn:   func(agent string) any { return p.heldOn(cfg.Nodes, agent) },
 		Away:     awayOf(cfg.Nodes),
@@ -62,7 +97,7 @@ func (p *Parts) agentView(cfg Config, terminals bool, tu tickUsage) *agentview.E
 		Wakes:       lc.Manager,
 		Prompts:     &prompts.Env{DB: p.db, Home: home, Now: nowOf(cfg.Now)},
 		NeedsYou:    p.needsYou(),
-		SwitchOffer: p.switchOffer,
+		SwitchOffer: live.SwitchOffer,
 		Agents:      func() []string { return p.tickAgents(terminals) },
 		Registered:  func() []string { return paths.ListAgents(home) },
 		Config: func(agent string) (string, string, bool) {
@@ -89,20 +124,6 @@ func (p *Parts) agentView(cfg Config, terminals bool, tu tickUsage) *agentview.E
 		},
 		Now: func() int64 { return nowOf(cfg.Now)().Unix() },
 		Log: func(s string) { cfg.Log("%s", s) },
-		Holds: func(agent string, row *db.AgentState) hold.List {
-			list, err := lc.Holds(q, agent, row)
-			if err != nil {
-				cfg.Log("  agent view: %s: %v", agent, err)
-			}
-			return list
-		},
-		LoginStatus: func(agent string, row *db.AgentState) (string, any) {
-			why, login := p.loginStatus(cfg, agent, row)
-			if login == nil {
-				return why, nil
-			}
-			return why, login
-		},
 		Doing: func(agent string) (string, int64, bool) {
 			if cfg.Turns == nil || !terminals {
 				return "", 0, false
@@ -135,12 +156,17 @@ func (p *Parts) agentView(cfg Config, terminals bool, tu tickUsage) *agentview.E
 // nothing had held it; every start, delivery and view asks this one (a source added to the gate or to the wake wall is in it). A person's
 // message passes the pause and the CPU limit (Manager.Holds). row is the agent's state, nil when it has none.
 func (lc *Lifecycle) Holds(q db.Q, agent string, row *db.AgentState) (hold.List, error) {
+	return lc.holdsOn(lc.Launch, q, agent, row)
+}
+
+// holdsOn is Holds with the accounts asked of launch.
+func (lc *Lifecycle) holdsOn(launch *lifecycle.Launcher, q db.Q, agent string, row *db.AgentState) (hold.List, error) {
 	list, err := lc.Manager.Holds(agent, lc.Gate.Held(agent))
 	if err != nil {
 		return nil, err
 	}
 	if row != nil {
-		if w := lc.walledWake(q, agent, row); w != nil {
+		if w := lc.walledWake(launch, q, agent, row); w != nil {
 			list = append(list, w.Reason())
 		}
 	}
@@ -150,11 +176,11 @@ func (lc *Lifecycle) Holds(q db.Q, agent string, row *db.AgentState) (hold.List,
 
 // walledWake is what holds back a wake of agent that is due, nil when nothing does or nothing would wake it: the one test the view and the
 // healer share.
-func (lc *Lifecycle) walledWake(q db.Q, agent string, row *db.AgentState) *lifecycle.WakeWait {
+func (lc *Lifecycle) walledWake(launch *lifecycle.Launcher, q db.Q, agent string, row *db.AgentState) *lifecycle.WakeWait {
 	if yes, err := lc.Manager.WouldWake(row); err != nil || !yes {
 		return nil
 	}
-	return lc.Launch.WakeWait(q, agent, row)
+	return launch.WakeWait(q, agent, row)
 }
 
 // backgroundJobs is what runs behind agent's prompt, oldest first: its background shells while its footer reports work (the last as many

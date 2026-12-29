@@ -119,6 +119,22 @@ const MovedPastBackgroundKind = "move_past_background"
 type Mover struct {
 	M *Manager
 	E MoveEnv
+	// reads, when set, answers what a plan asks of the launcher in place of M.Launch (Reading).
+	reads Launch
+}
+
+// Reading is the mover for a read that asks about many agents in a row (the agent views' pass): the same plans, asked of launch (a
+// Launcher.Reading), so the usage loads are read once for all of them. It is not for moving anything.
+func (v *Mover) Reading(launch *Launcher) *Mover {
+	return &Mover{M: v.M, E: v.E, reads: LaunchPort{L: launch}}
+}
+
+// launch is what a plan asks the accounts through.
+func (v *Mover) launch() Launch {
+	if v.reads != nil {
+		return v.reads
+	}
+	return v.M.Launch
 }
 
 func (v *Mover) log(f string, a ...any) { v.M.Log(f, a...) }
@@ -181,8 +197,8 @@ func (v *Mover) plan(agent, kind string, starting bool) (dest, why string, rooml
 		d := float64(max(0, reset-now))
 		resetIn = &d
 	}
-	if !outTrigger(kind) && m.Launch.ManualSplit(agent) {
-		if m.Launch.HeldByVendor(agent) {
+	if !outTrigger(kind) && v.launch().ManualSplit(agent) {
+		if v.launch().HeldByVendor(agent) {
 			return "", "its vendor's terms keep it on " + m.name(here) + " - it waits there for its reset", false
 		}
 		return "", "account_split is manual - it waits on " + m.name(here) + " for its reset", false
@@ -214,9 +230,9 @@ func (v *Mover) plan(agent, kind string, starting bool) (dest, why string, rooml
 // place is where a move of kind goes: a usage move only where the agent fits, a move off an account it cannot run on where Place says.
 func (v *Mover) place(agent, kind string, exclude map[string]string) (string, string) {
 	if outTrigger(kind) {
-		return v.M.Launch.Place(agent, exclude, ForTheDaemon)
+		return v.launch().Place(agent, exclude, ForTheDaemon)
 	}
-	return v.M.Launch.PlaceFit(agent, exclude)
+	return v.launch().PlaceFit(agent, exclude)
 }
 
 // moveExclude is the accounts a move never goes to: the one it just left, until that resets. The one it is on is left to canTake.

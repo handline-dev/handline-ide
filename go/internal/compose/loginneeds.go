@@ -83,14 +83,14 @@ func (p *Parts) loginStart(cfg Config, agent string, row *db.AgentState) (requir
 	return required, err == nil && handoff == nil, err
 }
 
-func (p *Parts) loginStatus(cfg Config, agent string, row *db.AgentState) (string, *team.LoginNeed) {
+func (p *Parts) loginStatus(cfg Config, launch *lifecycle.Launcher, agent string, row *db.AgentState) (string, *team.LoginNeed) {
 	required, eligible, err := p.loginStart(cfg, agent, row)
 	if err != nil || !eligible {
 		return "", nil
 	}
 	target, held := p.loginTarget(cfg, agent)
 	target.Required = required
-	return p.LC.Launch.LoginStatus(agent, target, held)
+	return launch.LoginStatus(agent, target, held)
 }
 
 func (p *Parts) pendingLoginTarget(cfg Config, agent string) (lifecycle.LoginTarget, bool, error) {

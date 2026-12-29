@@ -58,7 +58,7 @@ func (h healPorts) WakeWalled(q db.Q, agent string, row *db.AgentState) bool {
 	if yes, err := h.lc.Manager.WouldWake(row); err == nil && yes && h.lc.Manager.RunnerHeld(agent) {
 		return true
 	}
-	return h.lc.walledWake(q, agent, row) != nil
+	return h.lc.walledWake(h.lc.Launch, q, agent, row) != nil
 }
 
 // Restart takes a RUNNING agent out of its turn without waiting for it (RestartHung); one between turns is restarted as a person's

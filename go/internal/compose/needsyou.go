@@ -18,6 +18,7 @@ import (
 	"github.com/handline/handline/go/internal/heal"
 	"github.com/handline/handline/go/internal/hooks"
 	"github.com/handline/handline/go/internal/prompts"
+	"github.com/handline/handline/go/scheduler/lifecycle"
 	"github.com/handline/handline/go/scheduler/session"
 	"github.com/handline/handline/go/scheduler/sysres"
 	"github.com/handline/handline/go/scheduler/tick"
@@ -47,18 +48,15 @@ func (p *Parts) localTerminals() map[string]bool {
 	return p.LC.term.LocalTerminals()
 }
 
-// switchOffer is the card for an agent parked at its wall because no account has room: it goes to the closest one if a person says so, and
+// offerOf is the card for an agent parked at its wall because no account has room: it goes to the closest one if a person says so, and
 // goes on waiting if nobody does. Asked live, so the account offered is one that can take it now.
-func (p *Parts) switchOffer(agent string) *agentview.NeedsYou {
-	if p.LC == nil || p.LC.Mover == nil {
-		return nil
-	}
-	to, since, err := p.LC.Mover.SwitchOffer(agent)
+func offerOf(mover *lifecycle.Mover, agent string) *agentview.NeedsYou {
+	to, since, err := mover.SwitchOffer(agent)
 	if err != nil || to == "" {
 		return nil
 	}
 	return &agentview.NeedsYou{Kind: dialogs.SwitchOffer, Source: "daemon", Since: since, Account: to, Title: "Every account is at its limit",
-		Text: p.LC.Mover.OfferWords(to)}
+		Text: mover.OfferWords(to)}
 }
 
 // needsYou is where an agent's need of a person comes from, never the screen: its session file saying waiting (terminalSession, the one

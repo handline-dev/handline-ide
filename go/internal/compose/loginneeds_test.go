@@ -116,7 +116,7 @@ func TestDeviceLoginNeedsFollowHeldWorkAndPreviewAnEmptyTarget(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, need := p.loginStatus(cfg, bob, row); need == nil || !slices.Equal(need.Accounts, []string{"primary"}) {
+	if _, need := p.loginStatus(cfg, p.LC.Launch, bob, row); need == nil || !slices.Equal(need.Accounts, []string{"primary"}) {
 		t.Fatalf("the failed terminal's agent view got %+v", need)
 	}
 	if rows := readRows("p1", "turn"); len(rows) != 1 || !slices.Equal(rows[0]["login_need"].(team.LoginNeed).Accounts, []string{"primary"}) {

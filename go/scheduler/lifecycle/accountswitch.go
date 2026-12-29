@@ -117,7 +117,7 @@ func (v *Mover) SwitchOffer(agent string) (to string, since int64, err error) {
 	if _, _, roomless := v.plan(agent, wait.Cause, false); !roomless {
 		return "", 0, nil
 	}
-	return m.Launch.Closest(agent, v.waitExclude(agent, wait.From)), wait.Since, nil
+	return v.launch().Closest(agent, v.waitExclude(agent, wait.From)), wait.Since, nil
 }
 
 // waitExclude is moveExclude with the account the agent waits on, which this wait found cannot take it.

@@ -12,7 +12,7 @@ import (
 )
 
 // status is the view's x-status, from the wire word and its detail and the facts they were made from.
-func (e *Env) status(agent string, row *db.AgentState, state, detail string, handoff any, now int64) status.Status {
+func (e *Env) status(holdsOf func(string, *db.AgentState) hold.List, agent string, row *db.AgentState, state, detail string, handoff any, now int64) status.Status {
 	var since int64
 	if row != nil {
 		since = row.Updated
@@ -23,8 +23,8 @@ func (e *Env) status(agent string, row *db.AgentState, state, detail string, han
 	var all hold.List // every reason that holds agent, read once for this status
 	read := false
 	holds := func() hold.List {
-		if !read && e.Holds != nil {
-			all, read = e.Holds(agent, row), true
+		if !read && holdsOf != nil {
+			all, read = holdsOf(agent, row), true
 		}
 		return all
 	}
@@ -53,24 +53,9 @@ func (e *Env) status(agent string, row *db.AgentState, state, detail string, han
 		s.Tasks = must(db.PauseHeldTasks(e.Q, agent, time.Unix(now, 0)))
 		return s
 	}
-	switch state {
-	case "running":
-		if row != nil && row.State == states.Handoff {
-			return at(status.Running, status.Handoff, "handing off to a new session")
-		}
-		if detail != "" { // backgroundWord: at its prompt with background work, owing something
-			return at(status.Running, status.Background, "waiting for "+detail)
-		}
-		return at(status.Running, status.Turn, "working")
-	case "starting":
-		if detail == makingDetail {
-			return at(status.Starting, status.Launch, "Making its worktree")
-		}
-		return at(status.Starting, status.Launch, "Starting")
-	case "waiting":
-		return at(status.Waiting, status.You, with("needs you", detail))
-	case "stalled":
-		return at(status.Stopped, status.Stalled, with("stalled until someone unstalls it", detail))
+	if st, ok := busyStatus(row, state, detail); ok {
+		st.Since = since
+		return st
 	}
 	if w, ok := walled(); row != nil && ok {
 		if why := loadHeld(); len(why) > 0 { // the wake asks the load before an account
@@ -126,6 +111,33 @@ func (e *Env) status(agent string, row *db.AgentState, state, detail string, han
 		}
 	}
 	return at(status.Idle, status.None, "idle")
+}
+
+// busyStatus is the status of a state no hold changes, without its since; ok false for any other.
+func busyStatus(row *db.AgentState, state, detail string) (status.Status, bool) {
+	at := func(st, reason, text string) (status.Status, bool) {
+		return status.Status{State: st, Reason: reason, Text: text}, true
+	}
+	switch state {
+	case "running":
+		if row != nil && row.State == states.Handoff {
+			return at(status.Running, status.Handoff, "handing off to a new session")
+		}
+		if detail != "" { // backgroundWord: at its prompt with background work, owing something
+			return at(status.Running, status.Background, "waiting for "+detail)
+		}
+		return at(status.Running, status.Turn, "working")
+	case "starting":
+		if detail == makingDetail {
+			return at(status.Starting, status.Launch, "Making its worktree")
+		}
+		return at(status.Starting, status.Launch, "Starting")
+	case "waiting":
+		return at(status.Waiting, status.You, with("needs you", detail))
+	case "stalled":
+		return at(status.Stopped, status.Stalled, with("stalled until someone unstalls it", detail))
+	}
+	return status.Status{}, false
 }
 
 // away puts st on the agent's session machine while it is offline, and says whether it is: nothing it said before then is known now.
