@@ -4,6 +4,7 @@
 import type { FakeDaemon } from '#src/daemon.ts';
 import { needItem } from '#src/disklow.ts';
 import { LOGIN_SEEDS } from '#src/seeds-logins.ts';
+import { RUNS_ON_SEEDS } from '#src/seeds-runs-on.ts';
 import { AGENTS } from '#src/fixtures.ts';
 import { holdPlaced } from '#src/heldon.ts';
 import { newSession } from '#src/session.ts';
@@ -63,7 +64,7 @@ export const DEVICE_BY_NAME = [
   'limit-relay-cellular',
 ];
 
-export const DEVICE_SEED_EXCLUSIONS = Object.keys(LOGIN_SEEDS);
+export const DEVICE_SEED_EXCLUSIONS = Object.keys({ ...LOGIN_SEEDS, ...RUNS_ON_SEEDS });
 
 export const DEVICE_SEEDS: Record<string, Seed> = {
   ...LOGIN_SEEDS,
@@ -74,6 +75,7 @@ export const DEVICE_SEEDS: Record<string, Seed> = {
   'limit-cellular-off': onLimitedMac({ metered: 'cellular' }, { limit: false }),
   'limit-low-data': onLimitedMac({ metered: 'low_data' }),
   'limit-relay-cellular': onLimitedMac({ relayed: true, metered: 'cellular' }),
+  ...RUNS_ON_SEEDS,
   /** One Mac and nobody else: no paired device, stale ones included, so the device, team and sign-in screens stay out of the way. */
   alone: (d) => Array.from({ length: 14 }, (_, i) => `d${i + 1}`).forEach((id) => d.admin.revoke(id)),
   'device-asks': (d) => d.deviceAsks.seed(),

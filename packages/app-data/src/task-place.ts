@@ -1,0 +1,67 @@
+// Where a task runs and where the reader may move it, for its screen and its agent's chat.
+import { taskPlaceOf, type TaskPlace } from '@handline/app-core/tasks';
+import { useMe } from '@handline/app-react';
+import type { AgentView, TaskDetail } from '@handline/client';
+import { toolName } from '#src/login-need.ts';
+import { useAgents, useRead, useTask } from '#src/read.ts';
+import { useWrite } from '#src/write.ts';
+
+export type RunOn = TaskPlace['choices'] & {
+  /** Moves the task to a choice; the one it is on already is left as it is. */
+  move: (to: string) => void;
+  /** A move is on its way or runs. */
+  moving: boolean;
+};
+
+/** Whether where work runs says anything: a second machine or a second person is in the team. */
+export function useManyPlaces(): boolean {
+  const nodes = useRead('node.status', {}).data?.nodes.length ?? 0;
+  const people = useRead('people.list', {}).data?.people.filter((p) => !p.removed).length ?? 0;
+  return nodes > 1 || people > 1;
+}
+
+/** The tool an agent runs: its kind names one in front of the model and effort, unless it is claude. */
+const vendorOf = (a: AgentView | undefined): string => {
+  const words = a?.kind?.split(' ') ?? [];
+  return words.length > 2 ? words[0] : 'claude';
+};
+
+const ENDED = new Set(['done', 'discarded']);
+
+/** Where `task` runs and its Run on menu; null where that says nothing, before it has a machine and once it has ended. */
+export function useTaskPlace(task: TaskDetail | undefined): { place: TaskPlace; runOn: RunOn } | null {
+  const me = useMe();
+  const many = useManyPlaces();
+  const nodes = useRead('node.status', {}).data?.nodes;
+  const holder = task?.acting ?? task?.to;
+  const agent = useAgents().data?.agents.find((a) => a.key === holder);
+  const on = many && !!task?.device && !ENDED.has(task.state);
+  // Which machine is the least busy, what each shares and who is logged in there move with no event of the task's.
+  const places = useRead('task.places', { task: task?.id ?? 0 }, { enabled: on, refetchMs: 10_000 }).data;
+  const write = useWrite('task.move', String(task?.id ?? 0));
+  if (!on || !task || !nodes) return null;
+  const place = taskPlaceOf({ task, nodes, places, need: agent?.needs_login, me, tool: toolName(vendorOf(agent)) });
+  if (!place) return null;
+  const moving = write.isPending || place.state?.kind === 'moving';
+  const move = (to: string) => {
+    const target = to === 'shared' ? places?.shared : to;
+    if (!moving && target && target !== place.node) write.mutate({ task: task.id, from: place.node, to });
+  };
+  return { place, runOn: { ...place.choices, move, moving } };
+}
+
+/** The same for the task `agent` works on now, and the machine its login is missing on with how many other agents wait for that login. */
+export function useAgentPlace(agent: string) {
+  const many = useManyPlaces();
+  const agents = useAgents().data?.agents;
+  const nodes = useRead('node.status', {}).data?.nodes;
+  const a = agents?.find((x) => x.key === agent);
+  const id = a?.task?.id;
+  const task = useTask(id ?? 0, { enabled: many && id !== undefined }).data;
+  const at = useTaskPlace(task);
+  const need = a?.needs_login;
+  const waits = (x: typeof a) => !!need && x?.needs_login?.machine === need.machine && x.needs_login.vendor === need.vendor;
+  const device = need && nodes?.find((n) => n.id === need.machine)?.name;
+  const others = agents?.filter((x) => x.key !== agent && waits(x)).length ?? 0;
+  return { at, loginOn: many && device ? { device, others } : null };
+}

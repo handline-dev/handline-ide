@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { AgentView } from '@handline/client';
 import { agentBarOf, footShownOf, type AgentBar, type BarContext } from '#src/agent-bar.ts';
+import type { TaskPlace } from '#src/task-place.ts';
 
 const since = '2026-01-01T00:00:00Z';
 const ctx: BarContext = {
@@ -121,4 +122,41 @@ test('a limit with no switch time takes the reset the agent status carries', () 
     account_switch: { cause: 'usage', from: 'review', phase: 'waiting', to: null, until: null, since: '2026-12-27T10:00:00Z' },
   });
   assert.equal(agentBarOf(a, ctx)?.reason, 'resets 14:00');
+});
+
+const login = { machine: 'studio', vendor: 'claude', accounts: ['alpha'] };
+const placed = (state: TaskPlace['state'], { canMove = true, held = state } = {}): Partial<BarContext> => ({
+  place: { node: 'air', device: "Ben's Air", shared: false, canMove, state, held, line: null, choices: { shared: [], own: [] } },
+});
+
+test('a login missing on a machine of the team is one bar for every agent that waits for it', () => {
+  const bar = (others: number) => agentBarOf(view({ needs_login: login }), { ...ctx, loginOn: { device: 'Studio', others } });
+  assert.deepEqual([bar(2)?.tone, bar(2)?.subject, bar(2)?.actions], ['wait', 'Not logged in on Studio', ['login']]);
+  assert.deepEqual(
+    [bar(2)?.reason, bar(1)?.reason, bar(0)?.reason],
+    ['lead and 2 more agents wait for it', 'lead and 1 more agent wait for it', 'lead waits for it'],
+  );
+  assert.equal(kind(view({ needs_login: { ...login, accounts: [] } }), { loginOn: { device: 'Studio', others: 0 } }), 'connect');
+  assert.equal(kind(view({ needs_login: login })), 'login');
+});
+
+test('the task of an agent says where it waits, moves or did not move', () => {
+  const bar = (o: Partial<BarContext>) => agentBarOf(view({}), { ...ctx, ...o });
+  const offline = bar(placed({ kind: 'offline', since: null }));
+  assert.deepEqual([offline?.subject, offline?.reason, offline?.actions], ["Ben's Air is offline", 'the task waits there', ['take_over']]);
+  assert.deepEqual(bar(placed({ kind: 'offline', since: null }, { canMove: false }))?.actions, []);
+  const moving = bar(placed({ kind: 'moving', to: 'Mac mini', stage: 'reading' }));
+  assert.deepEqual([moving?.tone, moving?.subject, moving?.reason], ['busy', 'Moving to Mac mini', 'checking its branch']);
+  const state = { kind: 'failed', to: 'Mac mini', why: 'It restarted.', action: 7 } as const;
+  const failed = bar(placed(state));
+  assert.deepEqual(
+    [failed?.subject, failed?.reason, failed?.actions],
+    ['Did not move to Mac mini', 'It restarted', ['take_over', 'dismiss_task_move']],
+  );
+  assert.equal(bar({ ...placed(state, { held: null }), dismissedTaskMove: 7 }), null);
+  const off = placed(state, { held: { kind: 'offline', since: null } });
+  assert.deepEqual([bar(off)?.kind, bar({ ...off, dismissedTaskMove: 7 })?.kind], ['task_move_failed', 'device_offline']);
+  const noLogin = { ...placed(state), loginOn: { device: "Ben's Air", others: 0 } };
+  assert.equal(kind(view({ needs_login: login }), noLogin), 'task_move_failed');
+  assert.equal(kind(view({ needs_login: login }), { ...noLogin, dismissedTaskMove: 7 }), 'login_on');
 });

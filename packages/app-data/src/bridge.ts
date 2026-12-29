@@ -111,6 +111,7 @@ const rules: Record<string, Rule> = {
     reread(qc, { queryKey: qk.taskChanges(d), predicate: itsOwn });
     // Who a comment on it reaches follows its turn and its assignee.
     reread(qc, { queryKey: qk.resource(d, 'task.comment.recipients'), predicate: itsOwn });
+    reread(qc, { queryKey: keyOf(d, 'task.places', { task: t.id }) });
     placeTask({ qc, d, t, cursor: e.cursor, again: true });
     reread(qc, { queryKey: qk.resource(d, 'task.board') });
     // A chat that names the task takes its row, and its new title on the messages that name it.
@@ -121,6 +122,8 @@ const rules: Record<string, Rule> = {
   'inbox.changed': inbox,
   'account.changed': ({ qc, d }, e) => {
     const a = data<Account>(e);
+    // Where the reader is logged in moves where a task of theirs may run.
+    reread(qc, { queryKey: qk.resource(d, 'task.places') });
     // The topic row never carries the email (it is the founder's alone), so an account that is new to a list or whose login moved is
     // read again: the founder's read brings the email the login recorded.
     // Asked before the edit below, which writes the new login into the row.
@@ -168,6 +171,7 @@ const rules: Record<string, Rule> = {
     reread(qc, { queryKey: qk.resource(d, 'node.status') });
     reread(qc, { queryKey: qk.resource(d, 'devices.list') });
     reread(qc, { queryKey: qk.resource(d, 'data.status') });
+    reread(qc, { queryKey: qk.resource(d, 'task.places') });
   },
   'office.changed': ({ qc, d }, e) => {
     const { workspace } = data<{ workspace: string }>(e);

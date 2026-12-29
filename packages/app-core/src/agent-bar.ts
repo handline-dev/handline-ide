@@ -2,6 +2,8 @@
 import type { AgentView } from '@handline/client';
 import { activityOf } from '#src/activity.ts';
 import { setGoingOf } from '#src/set-going.ts';
+import { canLogIn, moveStage, type TaskPlace } from '#src/task-place.ts';
+import { clockOrDay } from '#src/time.ts';
 
 export type BarTone = 'stop' | 'wait' | 'busy';
 export type BarAction =
@@ -14,6 +16,8 @@ export type BarAction =
   | 'move_now'
   | 'cancel_move'
   | 'dismiss_move'
+  | 'take_over'
+  | 'dismiss_task_move'
   | 'run_one'
   | 'resume_all';
 export type AgentBar = {
@@ -59,6 +63,12 @@ export type BarContext = {
   pausedTitle: string | null;
   /** The failed move the person closed (its time), so its bar stays away. */
   dismissedMove: string | null;
+  /** Where its current task runs, in a team of more than one machine or person; left out where that says nothing. */
+  place?: TaskPlace | null;
+  /** The machine its login is missing on, and how many other agents wait for that login; left out as `place` is. */
+  loginOn?: { device: string; others: number } | null;
+  /** The failed task move the person closed (its action's id), so its bar stays away. */
+  dismissedTaskMove?: number | null;
   clock: (iso: string) => string;
   ago: (seconds: number) => string;
 };
@@ -87,7 +97,47 @@ export function agentBarOf(a: AgentView, c: BarContext): AgentBar | null {
   const act = activityOf(a);
   if (a.status?.reason === 'retry')
     return bar('busy', 'starting_again', 'Starting again', { reason: plain(a.status.text).replace(/^Starting again\s*·\s*/i, '') || null });
-  return stopOf(a, c, act) ?? waitOf(a, c);
+  return loginOnOf(a, c) ?? stopOf(a, c, act) ?? placeOf(c) ?? waitOf(a, c);
+}
+
+/** One login on a machine lets every agent that waits for it start there. A move, which takes the task away from there, goes first. */
+function loginOnOf(a: AgentView, c: BarContext): AgentBar | null {
+  if (!c.loginOn || !canLogIn(a.needs_login)) return null;
+  const move = taskMoveOf(c);
+  if (move) return move;
+  const { device, others } = c.loginOn;
+  const more = others === 1 ? '1 more agent' : `${others} more agents`;
+  const waiting = others > 0 ? `${c.name} and ${more} wait for it` : `${c.name} waits for it`; // copy-ok: the agreed words
+  return bar('wait', 'login_on', `Not logged in on ${device}`, {
+    reason: waiting,
+    actions: ['login'],
+  });
+}
+
+const takeOver = (c: BarContext): BarAction[] => (c.place?.canMove ? ['take_over'] : []);
+
+/** The move of the task the agent works on, under way or failed and not dismissed. */
+function taskMoveOf(c: BarContext): AgentBar | null {
+  const at = c.place?.state;
+  if (at?.kind === 'moving') return bar('busy', 'task_moving', `Moving to ${at.to}`, { reason: moveStage(at.stage) });
+  if (at?.kind === 'failed' && at.action !== c.dismissedTaskMove)
+    return bar('wait', 'task_move_failed', `Did not move to ${at.to}`, {
+      reason: plain(at.why) || null,
+      actions: [...takeOver(c), 'dismiss_task_move'],
+    });
+  return null;
+}
+
+/** Its move, else that its machine is offline. */
+function placeOf(c: BarContext): AgentBar | null {
+  const move = taskMoveOf(c);
+  if (move) return move;
+  const at = c.place?.held;
+  if (at?.kind !== 'offline') return null;
+  return bar('wait', 'device_offline', `${c.place?.device} is offline`, {
+    reason: at.since ? `the task waits there since ${clockOrDay(at.since)}` : 'the task waits there',
+    actions: takeOver(c),
+  });
 }
 
 function stopOf(a: AgentView, c: BarContext, act: string | null): AgentBar | null {

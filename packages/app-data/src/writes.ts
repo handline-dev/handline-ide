@@ -29,6 +29,7 @@ import { viewAfterLater } from '#src/later-view.ts';
 import { APP_WRITES, RpcError, type WriteKind } from '@handline/client';
 import { officeVersion } from '#src/office-version.ts';
 import { keyOf, qk } from '#src/reads.ts';
+import { placeWrites } from '#src/place-writes.ts';
 import { rowWrites } from '#src/row-writes.ts';
 import { runWrites } from '#src/run-writes.ts';
 import { placeTask } from '#src/task-lists.ts';
@@ -312,6 +313,7 @@ export const patches: Record<string, Patch> = {
   'action.cancel': accountLoginCancel,
   ...chatWrites,
   ...runWrites,
+  ...placeWrites,
   ...rowWrites,
   ...groupWrites,
   ...tasks,

@@ -1,0 +1,22 @@
+// A task's move to another machine: it shows on the task as its last action, which the answer already carries.
+import type { Methods, TaskDetail } from '@handline/client';
+import { edit } from '#src/cache.ts';
+import { qk } from '#src/reads.ts';
+import type { Patch } from '#src/write-spec.ts';
+
+const taskOf = (p: never) => (p as { task: number }).task;
+
+export const placeWrites: Record<string, Patch> = {
+  'task.move': {
+    touches: (d, p) => [qk.task(d, taskOf(p))],
+    reconcile: (c, p, r) => {
+      const { action } = r as Methods['task.move']['result'];
+      edit<TaskDetail>({
+        qc: c.qc,
+        key: qk.task(c.d, taskOf(p)),
+        // An event may have brought a later stage of this move, or its end, before the answer.
+        fn: (t) => (t.last_action?.id === action.id ? t : { ...t, last_action: action }),
+      });
+    },
+  },
+};

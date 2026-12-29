@@ -61,3 +61,4 @@ export * from '#src/kept-files.ts';
 export { useDraftOwnership } from '#src/attachment-drafts/ownership.ts';
 export * from '#src/lease-wait.ts';
 export * from '#src/unshared-preview.ts';
+export * from '#src/task-place.ts';
