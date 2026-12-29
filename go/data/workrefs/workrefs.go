@@ -24,7 +24,7 @@ func Current(q db.Q, task int64) (claim int64, ref, fromSHA, fromFolder string, 
 		return
 	}
 	err = q.QueryRow("SELECT t.claim, r.ref, COALESCE(p.sha, ''), COALESCE(p.folder, '') FROM tasks t JOIN task_refs r ON r.task = t.id AND r.claim = t.claim "+
-		"LEFT JOIN task_refs p ON p.task = t.id AND p.claim = (SELECT MAX(claim) FROM task_refs WHERE task = t.id AND claim < t.claim AND closed_at IS NOT NULL AND sha != '' AND folder != '') "+
+		"LEFT JOIN task_refs p ON p.task = t.id AND p.claim = (SELECT MAX(claim) FROM task_refs WHERE task = t.id AND claim < t.claim AND closed_at IS NOT NULL AND sha != '') "+
 		"WHERE t.id = ? AND t.done_evidence IS NULL AND t.discarded_by IS NULL", task).Scan(&claim, &ref, &fromSHA, &fromFolder)
 	return
 }
@@ -81,10 +81,10 @@ func Pending(q db.Q) ([]Row, error) {
 		"AND r.reported_sha != '' AND r.reported_sha != r.sha ORDER BY r.task")
 }
 
-// Held are the refs the main computer keeps for open tasks: every claim of them that holds a sha, so a mirror holds what a move
+// Held are the refs the main computer keeps for open tasks: every claim of them that holds a sha in a repository here, so a mirror holds what a move
 // may still need.
 func Held(q db.Q) ([]Row, error) {
-	return workRefRows(q, workRefColumns+"WHERE r.sha != '' AND r.removed_at IS NULL AND t.done_evidence IS NULL AND t.discarded_by IS NULL ORDER BY r.task, r.claim")
+	return workRefRows(q, workRefColumns+"WHERE r.sha != '' AND r.folder != '' AND r.removed_at IS NULL AND t.done_evidence IS NULL AND t.discarded_by IS NULL ORDER BY r.task, r.claim")
 }
 
 // Closed are the claims of closed tasks whose ref has not been removed yet: it goes with the task.

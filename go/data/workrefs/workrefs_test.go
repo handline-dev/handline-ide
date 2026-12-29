@@ -1,6 +1,7 @@
 package workrefs
 
 import (
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -109,5 +110,35 @@ func TestWorkCopiesArePendingUntilHeldAndGoWithTheTask(t *testing.T) {
 	ok(t, NoteReported(q, task, claim, "n1", "a1", "/runner/repo", "bbb")) // a late report of a closed task
 	if pending, err = Pending(q); err != nil || len(pending) != 0 {
 		t.Fatalf("a closed task is pending: %+v %v", pending, err)
+	}
+}
+
+func TestClaimsFromBeforeTheCopyRecordKeepTheirPinAndAreNotHeldUntilCopied(t *testing.T) {
+	q := open(t)
+	task := seedTask(t, q, "a", "x")
+	// a claim as the old pushed-branch code left it: a random ref name, a pinned sha, no folder
+	_, err := q.Exec("INSERT INTO task_refs(task, claim, ref, sha, closed_at) VALUES (?, 0, 'refs/handline/abc123', 'oldpin', 5)", task)
+	ok(t, err)
+	_, err = q.Exec("UPDATE tasks SET claim = 1 WHERE id = ?", task)
+	ok(t, err)
+	_, err = q.Exec("INSERT INTO task_refs(task, claim, ref, sha) VALUES (?, 1, 'refs/handline/def456', 'openpin')", task)
+	ok(t, err)
+	script, err := os.ReadFile("../../kit/store/migrations/0267_task_refs_old_names.sql")
+	ok(t, err)
+	_, err = q.Exec(string(script))
+	ok(t, err)
+	_, ref, from, _, err := Current(q, task)
+	ok(t, err)
+	if !strings.HasPrefix(ref, Prefix) || from != "oldpin" {
+		t.Fatalf("current claim: ref %q, earlier pin %q", ref, from)
+	}
+	held, err := Held(q)
+	ok(t, err)
+	if len(held) != 0 {
+		t.Fatalf("a claim no repository here holds is listed: %+v", held)
+	}
+	ok(t, NoteCopied(q, task, 1, "newsha", "/repo", 9))
+	if held, err = Held(q); err != nil || len(held) != 1 || !strings.HasPrefix(held[0].Ref, Prefix) {
+		t.Fatalf("held after the copy: %+v %v", held, err)
 	}
 }
