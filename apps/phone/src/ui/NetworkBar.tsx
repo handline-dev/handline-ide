@@ -4,6 +4,7 @@ import { ActivityIndicator, Animated, Pressable, StyleSheet, useAnimatedValue, V
 import { SafeAreaInsetsContext, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { motion } from '@handline/tokens';
 import { clockOrDay } from '@handline/app-core/shared';
+import { useRead } from '@handline/app-data';
 import { useSelected, useStore } from '@handline/app-react';
 import { useHeld } from '#src/ui/held.ts';
 import { nav } from '#src/shell/nav.ts';
@@ -44,8 +45,18 @@ const Pushed = createContext(0);
 /** How far the bar pushes the screens down from the window's top: a keyboard's room is counted from there. */
 export const usePushedDown = () => useContext(Pushed);
 
-/** The one thin bar under the status bar, which takes its colour; `retry` runs the Retry of a Mac that does not answer. */
-export function NetworkBar({ state, top, retry }: { state: Exclude<NetworkState, null>; top: number; retry: () => void }) {
+/** The one thin bar under the status bar, which takes its colour; `retry` runs the Retry of a Mac that does not answer, `device` its name once known. */
+export function NetworkBar({
+  state,
+  device = 'Handline',
+  top,
+  retry,
+}: {
+  state: Exclude<NetworkState, null>;
+  device?: string;
+  top: number;
+  retry: () => void;
+}) {
   const theme = useTheme();
   const heard = useSelected((x) => x.heardAt);
   const { client } = useStore();
@@ -59,7 +70,7 @@ export function NetworkBar({ state, top, retry }: { state: Exclude<NetworkState,
   const at = heard ? clockOrDay(new Date(heard).toISOString()) : null;
   const ground = state === 'relay' ? theme.accentWash : state === 'back' ? theme.ok : DARK;
   const white = state === 'relay' ? null : s.white;
-  const words = { relay: 'Relay · Limited', offline: 'No internet', lost: "Can't reach Handline", back: 'Connected' }[state]; // copy-ok: the bar's own words
+  const words = { relay: 'Relay · Limited', offline: 'No internet', lost: `Can't reach ${device}`, back: 'Connected' }[state]; // copy-ok: the bar's own words
   const open = () => nav.navigate('Relay');
   const body = (
     <View style={[s.bar, { backgroundColor: ground, paddingTop: top, height: top + BAR }]}>
@@ -110,6 +121,8 @@ const s = StyleSheet.create({
 export function WithNetworkBar({ cluster, retry, children }: { cluster: string; retry: () => void; children: ReactNode }) {
   const insets = useSafeAreaInsets();
   const state = useNetworkState(cluster);
+  // Read while connected, so the name is there once the device stops answering.
+  const device = useRead('node.status', {}).data?.nodes.find((n) => n.self)?.name;
   const [last, setLast] = useState<Exclude<NetworkState, null> | null>(state);
   if (state && state !== last) setLast(state);
   const grown = useAnimatedValue(0);
@@ -127,7 +140,7 @@ export function WithNetworkBar({ cluster, retry, children }: { cluster: string; 
           justifyContent: 'flex-end',
         }}
       >
-        {last && <NetworkBar key={last} state={last} top={insets.top} retry={retry} />}
+        {last && <NetworkBar key={last} state={last} device={device} top={insets.top} retry={retry} />}
       </Animated.View>
       <SafeAreaInsetsContext.Provider value={on ? { ...insets, top: 0 } : insets}>
         <Pushed.Provider value={on ? full : 0}>

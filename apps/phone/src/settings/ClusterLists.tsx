@@ -1,10 +1,12 @@
 // Settings > the cluster's People and Devices, to view: acting on another person's accounts or a device is the desktop's.
-import { ScrollView, StyleSheet } from 'react-native';
+import { Users } from 'lucide-react-native';
+import { ScrollView, StyleSheet, View } from 'react-native';
 import { useNameOf, useRead } from '@handline/app-data';
 import { useMe } from '@handline/app-react';
 import { Group, Line } from '#src/settings/Group.tsx';
 import { SkeletonRows } from '#src/ui/Skeleton.tsx';
-import { SIDE } from '#src/ui/theme.ts';
+import { SIDE, useTheme } from '#src/ui/theme.ts';
+import { Txt } from '#src/ui/Txt.tsx';
 
 const count = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
@@ -30,6 +32,21 @@ export function PeopleScreen() {
   );
 }
 
+/** Says that the device takes other people's work; nothing on one that does not. */
+function Shared({ node }: { node: string }) {
+  const theme = useTheme();
+  const share = useRead('settings.list', { device: node }).data?.settings.find((x) => x.key === 'share');
+  if ((share?.value ?? share?.default ?? 'off') === 'off') return null;
+  return (
+    <View style={s.shared}>
+      <Users size={14} color={theme.muted} />
+      <Txt kind="meta" tone="muted">
+        Shared
+      </Txt>
+    </View>
+  );
+}
+
 export function DevicesScreen() {
   const read = useRead('node.status', {});
   const nodes = read.data?.nodes ?? [];
@@ -42,6 +59,7 @@ export function DevicesScreen() {
           <Line
             key={n.id}
             label={n.name}
+            mark={nodes.length > 1 && <Shared node={n.id} />}
             sub={`${n.person ? nameOf(n.person) : 'No owner'}${n.agents ? ` · ${n.agents.working} working / ${n.agents.total}` : ''}`}
             last={i === nodes.length - 1}
           />
@@ -51,4 +69,7 @@ export function DevicesScreen() {
   );
 }
 
-const s = StyleSheet.create({ groups: { gap: 28, paddingTop: 12, paddingBottom: 32, paddingHorizontal: SIDE } });
+const s = StyleSheet.create({
+  groups: { gap: 28, paddingTop: 12, paddingBottom: 32, paddingHorizontal: SIDE },
+  shared: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+});

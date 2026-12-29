@@ -18,6 +18,8 @@ export function Group({ children }: { children: ReactNode }) {
 
 export interface LineProps {
   label: string;
+  /** Right after the label, never cut by a long one. */
+  mark?: ReactNode;
   tone?: 'ink' | 'link' | 'block';
   /** A second line under the label. */
   sub?: string;
@@ -31,13 +33,16 @@ export interface LineProps {
   last: boolean;
 }
 
-export function Line({ label, tone = 'ink', sub, subTone = 'muted', start, checked, end, onPress, last }: LineProps) {
+export function Line({ label, mark, tone = 'ink', sub, subTone = 'muted', start, checked, end, onPress, last }: LineProps) {
   const theme = useTheme();
   const words = (
     <View style={s.fill}>
-      <Txt tone={tone} numberOfLines={1}>
-        {label}
-      </Txt>
+      <View style={s.name}>
+        <Txt tone={tone} numberOfLines={1} style={s.words}>
+          {label}
+        </Txt>
+        {mark}
+      </View>
       {!!sub && (
         <Txt kind="meta" tone={subTone} numberOfLines={1}>
           {sub}
@@ -71,6 +76,8 @@ const divider = (theme: Theme, last: boolean) => !last && { borderColor: theme.l
 
 const s = StyleSheet.create({
   fill: { flex: 1 },
+  name: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  words: { flexShrink: 1 },
   label: { paddingLeft: 16, paddingBottom: 6 },
   foot: { paddingLeft: 16, paddingTop: 6 },
   group: { borderRadius: 22, overflow: 'hidden' },
