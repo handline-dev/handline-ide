@@ -46,6 +46,8 @@ type Env struct {
 	LogOutLeft func()
 	// Changed tells the accounts topic that an account was added; nil tells no one.
 	Changed func(account string)
+	// ChannelSet has the master's Mac app follow the team's update channel once it was set; nil has none to.
+	ChannelSet func()
 	// NodesChanged tells the nodes topic that a setting node.status shows was written (cluster_name); nil tells no one.
 	NodesChanged func()
 	// Network is the network listener network_addresses moves; nil takes any hosts and moves nothing.

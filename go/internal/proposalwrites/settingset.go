@@ -1,7 +1,6 @@
 package proposalwrites
 
 import (
-	"cmp"
 	"database/sql"
 	"fmt"
 	"maps"
@@ -15,7 +14,6 @@ import (
 	"github.com/handline/handline/go/internal/settingsreg"
 	"github.com/handline/handline/go/protocol/devices"
 	"github.com/handline/handline/go/protocol/rpc"
-	"github.com/handline/handline/go/scheduler/sysres"
 )
 
 // setting.set is the one write of a setting at any scope, by the registry. A setting changes only with the owner's consent: an agent's
@@ -48,7 +46,7 @@ func (e *Env) settingSetMethod(c *rpc.Conn, p map[string]any) (any, error) {
 		return nil, bad("give value or reset, not both", "value")
 	case !reset && (!given || value == nil):
 		return nil, bad("value is the setting's new value; reset puts back its default", "value")
-	case reset && (d.Key == "cluster_name" || d.Key == "repo"):
+	case reset && noDefault(d.Key):
 		return nil, bad(key+" has no default to go back to", "reset")
 	}
 	if !reset {
@@ -70,10 +68,6 @@ func (e *Env) settingSetMethod(c *rpc.Conn, p map[string]any) (any, error) {
 	}
 	if c.Caller.Role == "agent" {
 		return e.askSetting(c, p, d, value, reset)
-	}
-	if d.Store() == "app" && cur.Value == nil {
-		machine, _ := db.NodeName(e.DB, target, sysres.MachineName())
-		return nil, rpc.Refused("no Mac app that picks its updates is open on "+cmp.Or(machine, target)+": only the main computer's picks a channel, the others run its version", "app", "")
 	}
 	if reset {
 		value = nil
@@ -128,8 +122,6 @@ func (e *Env) settingWrite(c *rpc.Conn, rid string, d settingsreg.Def, scope, na
 			})
 		}
 		return e.nodeWrite(c, d, target, value)
-	case scope == settingsreg.Device:
-		return e.appWrite(c, d, target, value)
 	case d.Store() == "person":
 		return e.personWrite(c, d, target, value)
 	case d.Store() == "account":
@@ -211,22 +203,6 @@ func (e *Env) personWrite(c *rpc.Conn, d settingsreg.Def, person string, value a
 		e.AccountChanged(a)
 	}
 	return out, nil
-}
-
-// appWrite has the device's Mac app use the channel value (nil: its build's own), and keeps who changed it once the app took it.
-func (e *Env) appWrite(c *rpc.Conn, d settingsreg.Def, node string, value any) (any, error) {
-	pick, _ := value.(string) // checked by setting.set (Def.Check)
-	if e.SetAppChannel == nil {
-		return nil, rpc.Refused("this daemon reaches no Mac app", "app", "")
-	}
-	if err := e.SetAppChannel(node, pick); err != nil {
-		return nil, err
-	}
-	said := fmt.Sprintf("%s set to %s on %s", d.Key, pick, node)
-	if value == nil {
-		said = fmt.Sprintf("%s back to its build's own on %s", d.Key, node)
-	}
-	return deviceDone(c, node, d.Key, said)
 }
 
 // agentWrite writes one of an agent's own fields, and keeps who asked for the restart that applies it.
@@ -334,4 +310,9 @@ func deviceDone(c *rpc.Conn, node, key, said string) (any, error) {
 		}
 		return map[string]any{"accepted": true, "said": said}, nil
 	})
+}
+
+// noDefault is whether key is a setting that has no default to go back to.
+func noDefault(key string) bool {
+	return key == "cluster_name" || key == "repo" || key == settingsreg.UpdateChannelKey
 }

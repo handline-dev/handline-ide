@@ -64,8 +64,8 @@ const seed = (): Item[] => [
   env('PORT', '5173'),
   // the agent's own look, no default: one the daemon gave (looks.ts), or none yet
   row('look'),
-  // a device's Mac app keeps it; the fake runs no Mac app, so it has no value and setting.set is refused
-  row('update_channel'),
+  // the team's; the daemon takes it from the main computer's app, which the fake does not run
+  row('update_channel', 'stable'),
   row('cpu_limit_pct'),
   // the cluster's settings the owner's own screens draw (Notifications, AI accounts, keep awake, General)
   row('push_sound'),
@@ -190,6 +190,7 @@ function set(k: Kept, p: Record<string, unknown>): string {
   if (!r.scopes.includes(scope)) throw badRequest(`${r.key} is kept at ${r.scopes.join(' and ')}, not at ${scope}`, scope);
   const reset = p.reset === true;
   if (reset && p.value !== undefined) throw badRequest('give value or reset, not both', 'value');
+  if (reset && r.key === 'update_channel') throw badRequest('update_channel has no default to go back to', 'reset');
   if (!reset && (p.value === undefined || p.value === null))
     throw badRequest("value is the setting's new value; reset puts back its default", 'value');
   if (!reset && !kindOK(r, p.value)) throw invalidParams(`${r.key} takes a ${r.kind} value`, 'value');

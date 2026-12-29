@@ -1,5 +1,5 @@
 // The fake daemon's Updates (device.update): a lent machine starts again on the master's build a while later; the master goes to its newest
-// release in steps, and then its owner's Macs with no agent at work follow by themselves.
+// release in steps. A press reaches the presser's other online machines too.
 import type { AppUpdating, LastAction, Node } from '@handline/contract';
 import type { Conn } from '#src/conn.ts';
 import { newestOf } from '#src/deviceload.ts';
@@ -58,7 +58,7 @@ export class FakeNodeUpdate {
     this.changed();
   }
 
-  /** device.update of the master: it downloads its newest release in steps and runs it; then `lent`'s machines of `rows` follow. */
+  /** device.update of the master: it downloads its newest release in steps and runs it; then the presser's machines of `rows` follow. */
   startMaster(rows: () => Node[], lent: Map<string, { node: string; row: Lent }>): void {
     const to = newestOf(rows(), this.master);
     if (!to) throw refused({ gate: 'build', reason: 'it runs the newest version' });
@@ -90,13 +90,12 @@ export class FakeNodeUpdate {
     step(0);
   }
 
-  /** The owner's machines behind the master start on its build by themselves: those online with no agent at work. */
-  private follow(rows: Node[], lent: Map<string, { node: string; row: Lent }>): void {
+  /** The press reaching the owner's other machines: those online and behind the master start on its build. */
+  follow(rows: Node[], lent: Map<string, { node: string; row: Lent }>): void {
     for (const row of rows) {
       const n = lent.get(row.device ?? '');
-      const idle = row.online && !row.agents?.working;
-      const behind = !!row.update_to && !row.updating;
-      if (n && row.person === OWNER && idle && behind) this.start(n);
+      const behind = row.online && !!row.update_to && !row.updating;
+      if (n && row.person === OWNER && behind) this.start(n);
     }
   }
 

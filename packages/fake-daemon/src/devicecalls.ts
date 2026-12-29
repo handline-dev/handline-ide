@@ -6,6 +6,7 @@ import { Failure, badRequest, invalidParams, orSettledGone, refused } from '#src
 import type { Lent } from '#src/lentnode.ts';
 import type { FakeNodeUpdate } from '#src/nodeupdate.ts';
 import { OWNER } from '#src/names.ts';
+import type { Node } from '@handline/contract';
 type Accepted = (said: string) => unknown;
 
 /** What the device writes change and how they answer. */
@@ -14,9 +15,9 @@ export type DeviceHost = {
   lent: Map<string, { node: string; row: Lent }>;
   accepted: Accepted;
   /** The machines' updates: device.update of a lent machine, and the action device.make_master of it begins. */
-  update: Pick<FakeNodeUpdate, 'start' | 'makeMain'>;
-  /** device.update of the master's own. */
-  updateMaster: () => void;
+  update: Pick<FakeNodeUpdate, 'start' | 'startMaster' | 'makeMain' | 'follow'>;
+  /** The lent machines as node.status rows, which a press reaches. */
+  rows: () => Node[];
 };
 
 /** An X-Wing public key is 1216 bytes (ML-KEM-768's 1184 and X25519's 32), unpadded base64url. */
@@ -34,7 +35,7 @@ export function deviceCall(host: DeviceHost, method: string, p: Record<string, u
   switch (method) {
     case 'device.update': {
       if (p.device === 'd-master') {
-        host.updateMaster();
+        host.update.startMaster(host.rows, host.lent);
         return accepted('Updating.');
       }
       const n = host.lent.get(String(p.device));
@@ -42,6 +43,7 @@ export function deviceCall(host: DeviceHost, method: string, p: Record<string, u
       const dev = host.devices.find((d) => d.id === p.device);
       if (dev?.person !== OWNER) throw refused({ gate: 'person', reason: 'only its own person updates it' });
       host.update.start(n);
+      host.update.follow(host.rows(), host.lent); // the press reaches the presser's other machines
       return accepted('Updating.');
     }
     case 'device.make_master': {

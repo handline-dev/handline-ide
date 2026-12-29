@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/internal/runner"
 	"github.com/handline/handline/go/kit/sqltext"
 	"github.com/handline/handline/go/protocol/rpc"
@@ -54,6 +55,12 @@ func TestTheMastersBuildIsOfferedToTheOwnersMachineOrOnUpdate(t *testing.T) {
 	if why := r.Takes("n1"); !strings.HasSuffix(why.Cause, "too old for this main computer: it starts again on the main computer's build once no agent turn runs there") {
 		t.Fatalf("the owner's, taking it: %q", why)
 	}
+	held := false
+	r.beats["n1"] = heard{at: now, beat: runner.Beat{Version: "v0", Platform: runner.Platform(), App: &runner.App{Version: "0.1.0", May: &held}}}
+	if why := r.Takes("n1"); !strings.Contains(why.Cause, "update it to take work") {
+		t.Fatalf("the owner's, its app holding updates: %q", why)
+	}
+	r.beats["n1"] = heard{at: now, beat: runner.Beat{Version: "v0", Platform: runner.Platform()}}
 	r.DB.Exec("UPDATE nodes SET person = 2 WHERE id = 'n1'")
 	if o := r.offer("n1", r.beats["n1"].beat); o != nil {
 		t.Fatalf("another person's machine: %+v", o)
@@ -148,8 +155,8 @@ func TestALentMacsAppInstallsTheMastersReleaseAndFollowsIt(t *testing.T) {
 	}
 }
 
-// An app ahead of the master is never taken back; another person's lent Mac behind installs the master's release by itself (idle), or
-// windows open or not when its wire is below the master's floor (due), and is offered no build unasked.
+// An app ahead of the master is never taken back; a lent Mac behind installs the master's release by itself (idle) as its app allows,
+// below the master's floor too, and another person's is offered no build unasked.
 func TestALentMacNeverGoesBackAndFollowsTheMastersReleaseByItself(t *testing.T) {
 	r := registry(t)
 	now := time.Now()
@@ -179,7 +186,7 @@ func TestALentMacNeverGoesBackAndFollowsTheMastersReleaseByItself(t *testing.T) 
 	}
 	old := behind
 	old.Wire, old.MinWire = 0, 0
-	if u, _ := r.appUpdate("n1", old); u == nil || *u != (runner.AppUpdate{Version: "0.1.16", Install: runner.InstallDue}) {
+	if u, _ := r.appUpdate("n1", old); u == nil || *u != (runner.AppUpdate{Version: "0.1.16", Install: runner.InstallIdle}) {
 		t.Fatalf("below the floor: %+v", u)
 	}
 	r.beats["n2"] = heard{at: now.Add(-OfflineAfter - time.Second), beat: behind}
@@ -188,53 +195,73 @@ func TestALentMacNeverGoesBackAndFollowsTheMastersReleaseByItself(t *testing.T) 
 	}
 }
 
-// A Mac of the master's person behind the master installs its release windows open or not (due), a row with no person read as the
-// first owner's; another person's, a second owner included, still waits for no open window (idle), and an app on the master's release
-// is told nothing to install.
-func TestTheMainPersonsMacsInstallTheMainsReleaseWindowsOpenOrNot(t *testing.T) {
+// The owner's Mac whose app can install the master's release is offered no build besides until its Update asks.
+func TestAMacWhoseAppInstallsTheReleaseIsOfferedNoBuildByItself(t *testing.T) {
 	r := registry(t)
-	r.Self = "main"
-	for _, q := range []sqltext.SQL{"INSERT OR IGNORE INTO people(id, display_name, role, created_at) VALUES(1, 'Ann', 'owner', 0), (2, 'Kim', 'member', 0), (3, 'Lee', 'owner', 0)",
-		"INSERT INTO nodes(id, joined_at) VALUES('main', 0)", "UPDATE nodes SET person = 1 WHERE id = 'n1'"} {
+	r.Version, r.Build = "0.1.16+1a2b3c4", buildOf(t)
+	for _, q := range []sqltext.SQL{"INSERT OR IGNORE INTO people(id, display_name, role, created_at) VALUES(1, 'Ann', 'owner', 0)",
+		"UPDATE nodes SET person = 1 WHERE id = 'n1'"} {
 		if _, err := r.DB.Exec(string(q)); err != nil {
 			t.Fatal(err)
 		}
 	}
-	r.Version = "0.1.16+1a2b3c4"
-	behind := runner.Beat{Version: r.Version, Wire: runner.Wire, MinWire: runner.MinWire, Platform: runner.Platform(), App: &runner.App{Version: "0.1.15", Channel: "stable"}}
-	installed := behind
-	installed.App = &runner.App{Version: "0.1.16", Channel: "stable"}
-	install := func(b runner.Beat) string {
-		t.Helper()
-		u, _ := r.appUpdate("n1", b)
-		if u == nil || u.Version != "0.1.16" {
-			t.Fatalf("app_update: %+v", u)
-		}
-		return u.Install
+	behind := runner.Beat{Version: "v0", Platform: runner.Platform(), App: &runner.App{Version: "0.1.15", Channel: "stable"}}
+	if o := r.offer("n1", behind); o != nil {
+		t.Fatalf("offered the build besides the release: %+v", o)
 	}
-	if got := install(behind); got != runner.InstallDue {
-		t.Fatalf("the main person's Mac: %q", got)
+	behind.App.Channel = "" // an app that reads no updates installs nothing
+	if o := r.offer("n1", behind); o == nil {
+		t.Fatal("no build for a Mac whose app installs nothing")
 	}
-	if got := install(installed); got != "" {
-		t.Fatalf("an app on the master's release: %q", got)
-	}
-	for _, c := range []struct{ person, want string }{{"2", runner.InstallIdle}, {"3", runner.InstallIdle}, {"NULL", runner.InstallDue}} {
-		var person any = c.person
-		if c.person == "NULL" {
-			person = nil
-		}
-		if _, err := r.DB.Exec("UPDATE nodes SET person = ? WHERE id = 'n1'", person); err != nil {
+}
+
+// A press reaches the presser's other machines: one on the master's own waits until the master runs another version, then each is asked
+// as at its own press once heard, offline ones included; another person's is left alone.
+func TestAPressReachesThePersonsOtherMachinesOnceTheMainOneMoved(t *testing.T) {
+	r := registry(t)
+	r.Self, r.Version, r.Build = "main", "v1", buildOf(t)
+	for _, q := range []sqltext.SQL{"INSERT OR IGNORE INTO people(id, display_name, role, created_at) VALUES(1, 'Ann', 'owner', 0), (2, 'Kim', 'member', 0)",
+		"INSERT INTO nodes(id, joined_at, person) VALUES('main', 0, 1), ('kims', 0, 2)", "UPDATE nodes SET person = 1 WHERE id = 'n1'"} {
+		if _, err := r.DB.Exec(string(q)); err != nil {
 			t.Fatal(err)
 		}
-		if got := install(behind); got != c.want {
-			t.Fatalf("a Mac of person %s: %q, want %q", c.person, got, c.want)
-		}
 	}
-	if _, err := r.DB.Exec("UPDATE nodes SET person = 3 WHERE id = 'main'"); err != nil {
+	if err := r.CarryPress("main"); err != nil {
 		t.Fatal(err)
 	}
-	if got := install(behind); got != runner.InstallIdle {
-		t.Fatalf("the first owner's Mac under a master of another owner: %q", got)
+	for _, c := range []struct {
+		node string
+		want bool
+	}{{"n1", true}, {"kims", false}, {"main", false}} {
+		if _, ok, err := db.Meta(r.DB, pressPrefix+c.node); err != nil || ok != c.want {
+			t.Fatalf("%s waits: %v %v", c.node, ok, err)
+		}
+	}
+	behind := runner.Beat{Version: "v0", Platform: runner.Platform()}
+	if r.askPressed("n1", behind) {
+		t.Fatal("asked before the main computer moved")
+	}
+	r.Version = "v2"
+	if !r.askPressed("n1", behind) || !r.updates["n1"] {
+		t.Fatalf("not asked once the main computer moved: %v", r.updates)
+	}
+	link := &rpc.Conn{}
+	r.links["n1"] = link
+	reply, err := r.heartbeat(link, map[string]any{"version": "v0", "platform": runner.Platform()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if o, _ := reply.(map[string]any)["build"].(*runner.BuildOffer); o == nil || !o.Now {
+		t.Fatalf("the answer: %v", reply)
+	}
+	if _, ok, _ := db.Meta(r.DB, pressPrefix+"n1"); ok {
+		t.Fatal("the press waits on after it was handed over")
+	}
+	if err := r.CarryPress("n1"); err != nil {
+		t.Fatal(err)
+	}
+	if from, ok, _ := db.Meta(r.DB, pressPrefix+"main"); ok {
+		t.Fatalf("the main computer is pressed by itself only: %q", from)
 	}
 }
 

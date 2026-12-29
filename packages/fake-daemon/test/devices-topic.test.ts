@@ -158,7 +158,7 @@ test("devices.list says what the owner may do on each device, and device.rename 
   client.close();
 });
 
-test("the main computer's update goes in steps, then the owner's Macs with no agent at work follow and the others wait", async () => {
+test("the main computer's update goes in steps, then the owner's online Macs follow and the offline one waits", async () => {
   const { daemon, client } = setup();
   applySeeds(daemon, 'owner-update');
   daemon.admin.nodeUpdate.restartMs = 50;
@@ -176,8 +176,9 @@ test("the main computer's update goes in steps, then the owner's Macs with no ag
   for (let i = 0; i < 100 && (await at('d-pro')).version !== '0.44.0'; i++) await new Promise((r) => setTimeout(r, 10));
   assert.equal((await at('d-master')).version, '0.44.0');
   assert.equal((await at('d-pro')).version, '0.44.0');
-  assert.equal((await at('d-air')).updating, null);
-  assert.equal((await at('d-air')).update_to, '0.44.0');
+  for (let i = 0; i < 100 && (await at('d-air')).version !== '0.44.0'; i++) await new Promise((r) => setTimeout(r, 10));
+  assert.equal((await at('d-air')).version, '0.44.0');
+  assert.equal((await at('d-studio')).update_to, '0.44.0');
   await assert.rejects(client.call('device.update', { device: 'd-master', request_id: 'ou-2' }), (e: RpcError) => e.data?.gate === 'build');
   client.close();
 });

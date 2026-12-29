@@ -19,7 +19,13 @@ type App struct {
 	Channel string       `json:"channel,omitempty"`
 	Own     string       `json:"own,omitempty"`
 	Update  *AppUpdating `json:"update,omitempty"` // its update in progress, nil when none runs
+	// May is its may_install: whether an update may start by itself now (its switch is on and no window of it is open); nil when it
+	// does not say.
+	May *bool `json:"may_install,omitempty"`
 }
+
+// MayInstall is whether an update may start by itself on the machine of a: yes with no app there (a server) or one that does not say.
+func (a *App) MayInstall() bool { return a == nil || a.May == nil || *a.May }
 
 // AppUpdating is a Mac app's update in progress: Phase preparing, downloading or installing, and Fraction how far that phase is (0 to 1)
 // when known.
@@ -66,19 +72,17 @@ func UpdatingOf(v any) (*AppUpdating, bool) {
 }
 
 // AppUpdate is the master's release, which the app runs when it runs an older one, never one of its own channel's nor one newer than
-// the master's: Install says when (InstallNow, InstallIdle, InstallDue, or "" at a person's Update).
+// the master's: Install says when (InstallNow, InstallIdle, or "" at a person's Update).
 type AppUpdate struct {
 	Version string `json:"version"`
 	Install string `json:"install,omitempty"`
 }
 
-// When an app installs the master's release: at once (its row's Update); by itself once no agent turn runs here and no window of it is
-// open; or by itself once no agent turn runs here, windows open or not, as its Handline is too old for the master's. The runner keeps
-// idle and due as "" while a turn runs.
+// When an app installs the master's release: at once (its row's Update), or by itself once no agent turn runs here and the app allows
+// it. The runner keeps idle as "" while a turn runs.
 const (
 	InstallNow  = "now"
 	InstallIdle = "idle"
-	InstallDue  = "due"
 )
 
 // AppFile is where the shell writes App; AppUpdateFile is where the runner keeps the master's AppUpdate for it.

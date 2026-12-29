@@ -228,7 +228,7 @@ func (d *Daemon) wireNodes() error {
 	d.nodes.OwnLogins = func() map[string]bool { return d.ownLook().logins }
 	d.nodes.Gate = &d.master.writes
 	d.nodes.Devices = &procload.Devices{DB: db, Log: func(s string) { cfg.Log("%s", s) }}
-	d.app.machine, d.app.readyChanged = d.ownName, d.nodesChanged
+	d.app.machine, d.app.readyChanged, d.app.connected = d.ownName, d.nodesChanged, d.followChannel
 	d.app.appReported = func(version string, update *runner.AppUpdating) {
 		d.updates.appReported(d.nodes.Self, version, update)
 	}

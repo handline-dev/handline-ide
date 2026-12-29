@@ -66,7 +66,7 @@ export const SETTINGS = {
   "look": { label: "Look", group: "General", scopes: ["agent"], kind: "text", default: null, effect: "none" },
   "projects_folder": { label: "New workspace folder", group: "General", scopes: ["cluster"], kind: "text", default: null, effect: "none" },
   "recent_asks": { label: "Recent asks", group: "General", scopes: ["cluster"], kind: "bool", default: true, effect: "none" },
-  "update_channel": { label: "Update channel", group: "General", scopes: ["device"], kind: "choice", choices: ["stable","nightly","canary"], default: null, effect: "none" },
+  "update_channel": { label: "Update channel", group: "General", scopes: ["cluster"], kind: "choice", choices: ["stable","nightly","canary"], default: null, effect: "none" },
 } as const satisfies Record<string, SettingDef>;
 
 /** What every environment variable (env.<NAME>) is in the registry; its label is its name and it has no default of its own. */

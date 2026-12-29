@@ -50,8 +50,8 @@ func (m *Manager) whose(d Device) string {
 	return m.FirstOwner()
 }
 
-// Allows is whether a may use control on d: only d's own person and the agents that work for them, except that any owner and their
-// agents update the main computer and an owner removes any device.
+// Allows is whether a may use control on d: only d's own person and the agents that work for them, except that an owner removes any
+// device.
 func (m *Manager) Allows(a Asker, d Device, control string) bool {
 	return m.allows(a, d, m.whose(d), control)
 }
@@ -67,8 +67,6 @@ func (m *Manager) allows(a Asker, d Device, whose, control string) bool {
 		}
 		mine := a.Person != "" && a.Person == whose
 		switch control {
-		case Update:
-			return mine || a.Owner && m.main(d)
 		case Remove:
 			return mine || a.Owner
 		}

@@ -132,7 +132,7 @@ export type Node = {
   mem_pct?: number | null;
   /** It runs on its battery now; null before its first heartbeat since the master started. */
   battery?: boolean | null;
-  /** Its Handline version: the master's own row the master's, a lent machine's from its newest heartbeat (null before its first since the master started). One not the master row's takes no work until it runs the master's build (the owner's machines by themselves, another person's at its Update, device.update). */
+  /** Its Handline version: the master's own row the master's, a lent machine's from its newest heartbeat (null before its first since the master started). One not the master row's takes no work until it runs the master's build (by itself once idle and its app allows it, or at its Update, device.update). */
   version?: string | null;
   /** Where it serves, or would serve, as master: addr (host:port) and fp (its certificate's sha256, "" for a plain door); null before it said. */
   door?: {
@@ -545,7 +545,7 @@ export interface DevicesMethods {
   build_refused?: string;
   /** What each folder the master's last answer listed (folders) is cloned from, by folder: its origin's URL with any password cut and, but over ssh, the user too; '' for none another machine can reach. A folder git could not read is left out. The master keeps them on the workspace, and a move off this machine while it is offline clones from them. */
   origins?: { [key: string]: string };
-  /** The Mac app around this runner (a cluster engine's), as its shell wrote it: version, ready when a newer one is downloaded, channel (the update channel it uses), own (its build's own) and update (AppUpdating, absent when no update runs); channel and own '' for a build that reads no updates or an app that quit. */
+  /** The Mac app around this runner (a cluster engine's), as its shell wrote it: version, ready when a newer one is downloaded, channel (the update channel it uses), own (its build's own), update (AppUpdating, absent when no update runs) and may_install (whether an update may start by itself now: its switch is on and no window is open; absent counts as true); channel and own '' for a build that reads no updates or an app that quit. */
   app?: { [key: string]: unknown };
   /** Each agent with detached jobs (hl detach) recorded on this machine: the answer names those no longer agents (forget_jobs). */
   jobs?: string[];
@@ -562,7 +562,7 @@ export interface DevicesMethods {
     login_owner?: string;
     /** To an owner's machine, each board account folder and the matching config path relative to the runner's AI login home. Used to preserve those paths if the runner becomes the main computer. */
     promotion_logins?: { [key: string]: string };
-    /** When the master wants it on its own build: it runs another version on the master's platform, and it is the owner's, or its row's Update was asked (device.update). version, and files: each {name, size, sum} (handlined and hl, sum their sha256). The runner reads each with node.build.read, checks it, keeps it under its home (build/, the newest only) and starts again on it; at a later start it runs the kept build while its master is on that version. Sessions there go on through the restart. */
+    /** When the master wants it on its own build: it runs another version on the master's platform, and it is the owner's with no app that installs the master's release, or its Update was asked (device.update). One not asked is taken once no agent turn runs there and its app's may_install is not false. version, and files: each {name, size, sum} (handlined and hl, sum their sha256). The runner reads each with node.build.read, checks it, keeps it under its home (build/, the newest only) and starts again on it; at a later start it runs the kept build while its master is on that version. Sessions there go on through the restart. */
     build?: { [key: string]: unknown };
     /** The folders (main and added) of the workspaces on this machine: the runner's next heartbeats say what each is cloned from (origins). */
     folders?: string[];
@@ -570,7 +570,7 @@ export interface DevicesMethods {
     forget_jobs?: string[];
     /** The cluster's name (SettingsValues.cluster_name), absent before it has one: the runner keeps it with its master, and the mark it leaves once the master no longer knows its device names it. */
     cluster?: string;
-    /** To a machine whose Mac app reads updates, while the master runs a release: version, the master's release, which the app runs when it runs an older one (an app ahead of the master stays, and the master goes up to it; never one newer than the master's); install, when the app runs an older one: now (its row's Update, device.update), idle (by itself once no agent turn runs there and no Handline window is open), or due (by itself once no agent turn runs there, windows open or not: its Handline is too old for the master, or the machine is the main's person's: a machine with no person counts as the first owner's). The runner holds idle and due back as none while an agent turn runs there. The app starts again on it; sessions there go on. */
+    /** To a machine whose Mac app reads updates, while the master runs a release: version, the master's release, which the app runs when it runs an older one (an app ahead of the master stays, and the master goes up to it; never one newer than the master's); install, when the app runs an older one: now (its row's Update, device.update), or idle (by itself once no agent turn runs there and its app allows it: may_install). The runner holds idle back as none while an agent turn runs there. The app starts again on it; sessions there go on. */
     app_update?: { [key: string]: unknown };
   } };
   "node.tokens": { params: {

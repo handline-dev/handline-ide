@@ -92,18 +92,27 @@ func (e *Env) settingsSet(c *rpc.Conn, p map[string]any) (any, error) {
 				return nil, err
 			}
 		}
+		channel, picked := values[settingsreg.UpdateChannelKey].(string) // the board's too
+		if picked {
+			if err := db.SetMeta(e.DB, settingsreg.UpdateChannelKey, channel); err != nil {
+				return nil, err
+			}
+		}
 		cfg, err := e.readConfig()
 		if err != nil {
 			return nil, refused(err.Error(), "state")
 		}
 		for _, k := range keys {
-			if k != db.ClusterNameKey {
+			if k != db.ClusterNameKey && k != settingsreg.UpdateChannelKey {
 				cfg.set(k, values[k])
 			}
 		}
 		if err := cfg.save(); err != nil {
 			return nil, refused(err.Error(), "state")
 		}
+	}
+	if _, picked := values[settingsreg.UpdateChannelKey]; picked && !hasAgent && e.ChannelSet != nil {
+		e.ChannelSet()
 	}
 	said := make([]string, len(keys))
 	for i, k := range keys {

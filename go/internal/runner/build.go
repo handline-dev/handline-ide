@@ -29,7 +29,7 @@ type BuildFile struct {
 }
 
 // BuildOffer is the master's build a heartbeat's answer names to a runner it wants on it: its version and files. Now is set when a
-// person's Update asked for it: it is taken while a turn runs here too.
+// person's Update asked for it: it is taken while a turn runs here or the app here does not allow an update by itself.
 type BuildOffer struct {
 	Version string      `json:"version"`
 	Files   []BuildFile `json:"files"`
@@ -65,10 +65,10 @@ func (r *Runner) AgainExe() string {
 }
 
 // takeBuild fetches the build o names over the link, checks each file's size and sha256, keeps it in BuildDir and has main start again
-// on it, once no agent turn runs here unless o is Now: an offer while one runs is left for a later heartbeat's answer. One at a time; a
+// on it, once no agent turn runs here and the app here allows it unless o is Now: an offer meanwhile is left for a later heartbeat's answer. One at a time; a
 // build refused is not fetched again until this daemon starts again, and its reason goes up in each heartbeat.
 func (r *Runner) takeBuild(o BuildOffer) {
-	if o.Version == r.cfg.Sha || (!o.Now && r.turnRuns()) || !r.fetching.CompareAndSwap(false, true) {
+	if o.Version == r.cfg.Sha || (!o.Now && r.heldByItself()) || !r.fetching.CompareAndSwap(false, true) {
 		return
 	}
 	r.mu.Lock()
@@ -96,7 +96,7 @@ func (r *Runner) takeBuild(o BuildOffer) {
 			r.beatSoon()
 			return
 		}
-		if !o.Now && r.turnRuns() { // one started while it came: the next heartbeat's answer starts again on it once none runs
+		if !o.Now && r.heldByItself() { // held since it came: a later heartbeat's answer starts again on it
 			r.fetching.Store(false)
 			return
 		}
@@ -132,6 +132,9 @@ func (r *Runner) keepBuild(o BuildOffer) error {
 	r.cfg.Log("runner: the main computer runs Handline %s: taking its build", o.Version)
 	return fetchBuild(r.cfg.Home, o, r.readPiece)
 }
+
+// heldByItself is whether nothing may update here by itself now: a turn runs, or the app here does not allow it.
+func (r *Runner) heldByItself() bool { return r.turnRuns() || !appOf(r.cfg.Home).MayInstall() }
 
 // turnRuns is whether an agent turn runs in a session here, as its hooks last said.
 func (r *Runner) turnRuns() bool {

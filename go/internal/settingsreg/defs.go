@@ -31,8 +31,7 @@ const (
 	storeConfig = "config"    // config.yaml, and the agent's row under the same key
 	storeField  = "field"     // an agent's own field (team.Editable), the cluster's in config.yaml under ClusterKey
 	storeRule   = "rule"      // workspace_settings: a workspace's, or the machine default as the cluster's
-	storeMeta   = "meta"      // the board's meta (cluster_name)
-	storeApp    = "app"       // the device's Mac app, as it reports itself (no copy in the daemon)
+	storeMeta   = "meta"      // the board's meta (cluster_name, update_channel)
 	storeWS     = "workspace" // the workspace's own row (workspaces)
 	storeNode   = "node"      // the machine's node row (nodes)
 	storeAcct   = "account"   // the account's row (accounts)
@@ -219,7 +218,7 @@ var Defs = []Def{
 	field("look", "Look", "General", Text, nil),
 	cfg(config.ProjectsFolder.Key, "New workspace folder", "General", only),
 	cfg(config.RecentAsks.Key, "Recent asks", "General", only),
-	{Key: UpdateChannelKey, Label: "Update channel", Group: "General", Scopes: mac, Kind: Choice, Choices: UpdateChannels, store: storeApp},
+	{Key: UpdateChannelKey, Label: "Update channel", Group: "General", Scopes: only, Kind: Choice, Choices: UpdateChannels, store: storeMeta},
 }
 
 // AccountSplitKey is how the agents on a person's accounts are placed (team.AccountSplitOf), kept on their people row and set by that
@@ -243,8 +242,8 @@ const (
 // ShareChoices are share's values.
 var ShareChoices = []string{ShareOff, ShareTeam, SharePeople}
 
-// UpdateChannelKey is the release channel the master's Mac app updates from, as that app keeps and reports it; its default is the
-// build's own. Every other Mac's app runs the master's release, so has none.
+// UpdateChannelKey is the release channel the team updates from, kept on the board; the master's Mac app follows it, and every other
+// Mac's app runs the master's release.
 const UpdateChannelKey = "update_channel"
 
 // UpdateChannels are the Mac app's release channels.

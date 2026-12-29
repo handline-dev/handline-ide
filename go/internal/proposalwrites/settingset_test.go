@@ -93,68 +93,20 @@ func TestAChangeIsRecordedWithWhoMadeItAndResetUndoesIt(t *testing.T) {
 	}
 }
 
-// fakeApp is a Mac app per node that keeps the channel it is told, as app.set_channel and a lent Mac's heartbeat do.
-type fakeApp struct {
-	own   string
-	picks map[string]string // by node; absent: none picked
-	open  bool
-}
-
-func (a *fakeApp) plug(r *rig) {
-	r.e.Settings.Apps = func(node string) (settingsreg.MacApp, bool) {
-		if !a.open {
-			return settingsreg.MacApp{}, false
-		}
-		ch, picked := a.picks[node]
-		if !picked {
-			ch = a.own
-		}
-		return settingsreg.MacApp{Channel: ch, Own: a.own}, true
-	}
-	r.e.SetAppChannel = func(node, pick string) error {
-		if !a.open {
-			return rpc.Refused("the Mac app is not open on "+node, "app", "")
-		}
-		if pick == "" {
-			delete(a.picks, node)
-		} else {
-			a.picks[node] = pick
-		}
-		return nil
-	}
-}
-
-func TestADevicesUpdateChannelIsWhatItsMacAppReportsAndSetAsksTheApp(t *testing.T) {
+func TestTheUpdateChannelIsTheTeams(t *testing.T) {
 	t.Parallel()
 	r := newRig(t)
-	app := &fakeApp{own: "stable", picks: map[string]string{}}
-	app.plug(r)
-	if it := r.item("update_channel", settingsreg.Device, ""); it.Value != nil || it.Default != nil || it.Differs {
-		t.Fatalf("no app open: %+v", it)
+	if it := r.item("update_channel", settingsreg.Cluster, ""); it.Value != nil {
+		t.Fatalf("before any app told one: %+v", it)
 	}
-	for i, p := range []string{`"value":"nightly"`, `"reset":true`} {
-		if d := errOf(t, r.settingSet("", `"key":"update_channel","device":"",`+p, fmt.Sprint("c0", i))); d["gate"] != "app" {
-			t.Fatalf("%s with no app open: %v", p, d)
+	accepted(t, r.settingSet("", `"key":"update_channel","value":"nightly"`, "c1"))
+	if it := r.item("update_channel", settingsreg.Cluster, ""); it.Value != "nightly" || it.ChangedBy != actor.OwnerKey {
+		t.Fatalf("set: %+v", it)
+	}
+	for i, p := range []string{`"value":"beta"`, `"reset":true`, `"device":"","value":"canary"`} {
+		if d := errOf(t, r.settingSet("", `"key":"update_channel",`+p, fmt.Sprint("c2", i))); d["code"] != "bad_request" {
+			t.Fatalf("%s: %v", p, d)
 		}
-	}
-	app.open = true
-	if it := r.item("update_channel", settingsreg.Device, ""); it.Value != "stable" || it.Default != "stable" || it.Differs {
-		t.Fatalf("the build's own: %+v", it)
-	}
-	accepted(t, r.settingSet("", `"key":"update_channel","device":"","value":"nightly"`, "c1"))
-	it := r.item("update_channel", settingsreg.Device, "")
-	if it.Value != "nightly" || !it.Differs || it.ChangedBy != actor.OwnerKey || app.picks[it.Target] != "nightly" {
-		t.Fatalf("set: %+v %v", it, app.picks)
-	}
-	accepted(t, r.settingSet("", `"key":"update_channel","device":"","reset":true`, "c2"))
-	if it := r.item("update_channel", settingsreg.Device, ""); it.Value != "stable" || it.Differs || len(app.picks) != 0 {
-		t.Fatalf("reset: %+v %v", it, app.picks)
-	}
-	if d := errOf(t, r.settingSet("alice", `"key":"update_channel","device":"","value":"beta"`, "c3")); d["code"] != "bad_request" {
-		t.Fatalf("a channel that is none: %v", d)
-	}
-	if d := errOf(t, r.settingSet("alice", `"key":"update_channel","device":"gone","value":"canary"`, "c4")); d["code"] != "not_found" {
-		t.Fatalf("a device that is not there: %v", d)
 	}
 }
 

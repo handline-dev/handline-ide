@@ -324,59 +324,59 @@ func gateOf(r map[string]any) string {
 	return gate
 }
 
-// The master's update_channel is what its Mac app reports, and setting.set asks that app on its app.state connection; a lent Mac has
-// none, as it runs the master's release.
-func TestADevicesUpdateChannelIsItsMacAppsOwnAndSetAsksTheApp(t *testing.T) {
+// The team's update channel is the board's: the first app that tells one gives it, and the master's app is asked to read it when it is
+// set and when an app connects reading another.
+func TestTheMastersAppFollowsTheTeamsUpdateChannel(t *testing.T) {
 	t.Parallel()
 	d, _, _, app := clusterOf(t)
 	other := founderOn(t, d)
-	channel := func(device string) map[string]any {
-		r := other.raw(t, `{"jsonrpc":"2.0","id":6,"method":"settings.list","params":{"device":"`+device+`"}}`)
+	channel := func() any {
+		r := other.raw(t, `{"jsonrpc":"2.0","id":6,"method":"settings.list","params":{}}`)
 		for _, s := range r["result"].(map[string]any)["settings"].([]any) {
 			if m := s.(map[string]any); m["key"] == "update_channel" {
-				return m
+				return m["value"]
 			}
 		}
 		t.Fatalf("no update_channel: %v", r)
 		return nil
 	}
-	if m := channel(""); m["value"] != nil {
-		t.Fatalf("no app open: %v", m)
+	state := func(a *client, channel string) {
+		a.send(t, `{"jsonrpc":"2.0","id":2,"method":"app.state","params":{"version":"0.42.1","ready":"","channel":"`+channel+`","own":"stable"}}`)
 	}
-	if r := app.raw(t, `{"jsonrpc":"2.0","id":2,"method":"app.state","params":{"version":"0.42.1","ready":"","channel":"stable","own":"stable"}}`); r["result"] == nil {
+	asked := func(a *client, want string) { // the daemon's ask, then the app's answer
+		for {
+			m := a.read(t)
+			if m["method"] == nil {
+				continue // app.state's own answer
+			}
+			if m["method"] != "app.set_channel" || fmt.Sprint(m["params"]) != "map[channel:"+want+"]" {
+				t.Fatalf("the daemon's ask: %v", m)
+			}
+			a.send(t, fmt.Sprintf(`{"jsonrpc":"2.0","id":%q,"result":{"channel":%q}}`, m["id"], want))
+			return
+		}
+	}
+	state(app, "canary")
+	if r := app.read(t); r["result"] == nil {
 		t.Fatalf("app.state: %v", r)
 	}
-	if m := channel(""); m["value"] != "stable" || m["default"] != "stable" || m["differs"] != false {
-		t.Fatalf("the build's own: %v", m)
-	}
-	set := func(rid, answer string) map[string]any { // the app's side: the daemon's ask, then its answer
-		got := make(chan map[string]any, 1)
-		go func() {
-			got <- other.raw(t, `{"jsonrpc":"2.0","id":7,"method":"setting.set","params":{"key":"update_channel","device":"","value":"nightly","request_id":"`+rid+`"}}`)
-		}()
-		ask := app.read(t)
-		if ask["method"] != "app.set_channel" || fmt.Sprint(ask["params"]) != "map[channel:nightly]" {
-			t.Fatalf("the daemon's ask: %v", ask)
+	for end := time.Now().Add(10 * time.Second); channel() != "canary"; time.Sleep(10 * time.Millisecond) {
+		if time.Now().After(end) {
+			t.Fatalf("the first app's channel is not the team's: %v", channel())
 		}
-		app.send(t, fmt.Sprintf(`{"jsonrpc":"2.0","id":%q,"result":%s}`, ask["id"], answer))
-		return <-got
 	}
-	if r := set("ch0", `{}`); gateOf(r) != "app" {
-		t.Fatalf("an answer that does not say the channel: %v", r)
-	}
-	if r := set("ch1", `{"channel":"nightly"}`); r["result"].(map[string]any)["accepted"] != true {
+	if r := other.raw(t, `{"jsonrpc":"2.0","id":7,"method":"setting.set","params":{"key":"update_channel","value":"nightly","request_id":"ch1"}}`); r["result"] == nil {
 		t.Fatalf("set: %v", r)
 	}
-	if m := channel(""); m["value"] != "nightly" || m["differs"] != true || m["changed_by"] == nil {
-		t.Fatalf("after the app took it: %v", m)
+	asked(app, "nightly")
+	next := dial(t, d)
+	if r := next.raw(t, `{"jsonrpc":"2.0","id":1,"method":"hello","params":{"client":"electron","protocol":1,"key":"k"}}`); r["result"] == nil {
+		t.Fatalf("hello: %v", r)
 	}
-	d.nodes.Hear("n-box", runner.Beat{Version: "v0", App: &runner.App{Version: "0.42.1", Channel: "canary", Own: "nightly"}}, time.Now())
-	if m := channel("n-box"); m["value"] != nil {
-		t.Fatalf("a lent Mac's: %v", m)
-	}
-	r := other.raw(t, `{"jsonrpc":"2.0","id":7,"method":"setting.set","params":{"key":"update_channel","device":"n-box","value":"nightly","request_id":"ch2"}}`)
-	if gateOf(r) != "app" || !strings.Contains(fmt.Sprint(r["error"]), "only the main computer's picks a channel") {
-		t.Fatalf("a lent Mac's set: %v", r)
+	state(next, "stable")
+	asked(next, "nightly")
+	if got := channel(); got != "nightly" {
+		t.Fatalf("a later app moved the team's channel: %v", got)
 	}
 }
 

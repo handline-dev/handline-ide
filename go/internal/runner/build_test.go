@@ -187,3 +187,35 @@ func TestTheMastersBuildIsTakenOnlyWhenNoTurnRunsOrOnUpdate(t *testing.T) {
 		}
 	}
 }
+
+// The master's build is not taken by itself while the app here does not allow it; a person's Update takes it all the same.
+func TestTheMastersBuildWaitsForTheAppHereToAllowIt(t *testing.T) {
+	home := t.TempDir()
+	r, err := Start(Config{Home: home, Term: &fakeTerm{}, Tokens: &fakeTokens{kept: map[string]int{}}, Auth: fakeAuth{}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Close()
+	says := func(body string) {
+		t.Helper()
+		if err := os.WriteFile(AppFile(home), []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	o, read := offerOf("v9", map[string]string{"handlined": "daemon nine", "hl": "cli nine"})
+	if err := fetchBuild(home, o, read); err != nil {
+		t.Fatal(err)
+	}
+	says(`{"version":"0.1.0","may_install":false}`)
+	r.takeBuild(o)
+	if r.fetching.Load() {
+		t.Fatal("taken while the app holds updates")
+	}
+	says(`{"version":"0.1.0","may_install":true}`)
+	r.takeBuild(o)
+	select {
+	case <-r.Again():
+	case <-time.After(10 * time.Second):
+		t.Fatal("not started again once the app allows it")
+	}
+}

@@ -58,10 +58,6 @@ func (d Def) Check(scope string, v any) (any, string) {
 		if strings.ContainsRune(v.(string), 0) {
 			return nil, "a variable's value holds no NUL" // exec refuses it, and every launch in its scope with it
 		}
-	case at == storeApp:
-		if !slices.Contains(d.Choices, v.(string)) {
-			return nil, fmt.Sprintf("%s is one of %s", d.Key, strings.Join(d.Choices, ", "))
-		}
 	default:
 		if why := d.bad(v); why != "" {
 			return nil, why

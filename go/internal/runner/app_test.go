@@ -52,23 +52,21 @@ func TestTheAppInstallsByItselfOnlyWhenNoTurnRuns(t *testing.T) {
 		return read()
 	}
 	r.turns.Hook("bob", "UserPromptSubmit", map[string]any{}, 1)
-	for _, install := range []string{InstallIdle, InstallDue} {
-		if got := kept(install); got != `{"version":"0.1.17"}` {
-			t.Fatalf("%s while a turn runs: %s", install, got)
-		}
+	if got := kept(InstallIdle); got != `{"version":"0.1.17"}` {
+		t.Fatalf("idle while a turn runs: %s", got)
 	}
 	if got := kept(InstallNow); got != `{"version":"0.1.17","install":"now"}` {
 		t.Fatalf("now while a turn runs: %s", got)
 	}
-	if got := kept(InstallDue); got != `{"version":"0.1.17"}` {
-		t.Fatalf("due while a turn runs: %s", got)
+	if got := kept(InstallIdle); got != `{"version":"0.1.17"}` {
+		t.Fatalf("idle while a turn runs: %s", got)
 	}
 	r.turns.Hook("bob", "Stop", map[string]any{}, 2)
-	if got := read(); got != `{"version":"0.1.17","install":"due"}` {
-		t.Fatalf("due once the turn ended: %s", got)
+	if got := read(); got != `{"version":"0.1.17","install":"idle"}` {
+		t.Fatalf("idle once the turn ended: %s", got)
 	}
 	r.turns.Hook("bob", "UserPromptSubmit", map[string]any{}, 3)
 	if got := read(); got != `{"version":"0.1.17"}` {
-		t.Fatalf("due once a turn started again: %s", got)
+		t.Fatalf("idle once a turn started again: %s", got)
 	}
 }

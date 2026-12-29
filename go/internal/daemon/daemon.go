@@ -243,6 +243,7 @@ type Daemon struct {
 	dev           *devices.Manager // nil unless the network listener is on
 	backs         portBacks        // the /port relays waiting for their runner's back-dial
 	app           appShell         // the Mac app around this daemon, as its shell tells it
+	channelMu     sync.Mutex       // one followChannel at a time
 	upd           updates          // the master's Auto update
 	looks         ownLooks         // what the master's own heartbeat looks up on this machine
 	blocks        ownBlocks        // what stops agents on this machine, as nodes.changed last told it
@@ -325,7 +326,8 @@ func (d *Daemon) teller() taskwrites.Teller {
 // adminEnv is what the founder's configuration writes run on.
 func (d *Daemon) adminEnv() *adminwrites.Env {
 	env := &adminwrites.Env{DB: d.db, Home: d.cfg.Home, Logins: d.logins, GitHub: d.ghLogins, Changed: d.accountAdded,
-		LocalLoggedOut: d.loginObservations.LoggedOut, NodesChanged: d.nodesChanged, Network: d.networkSetting(), Cancels: &d.cancels}
+		LocalLoggedOut: d.loginObservations.LoggedOut, NodesChanged: d.nodesChanged, Network: d.networkSetting(), Cancels: &d.cancels,
+		ChannelSet: d.followChannel}
 	if d.nodes != nil {
 		env.Machine, env.GitHubOn, env.NodeLoggedIn = d.nodes.Project, d.nodes.GitHub, d.nodes.LoggedIn
 		logins := nodes.Logins{R: d.nodes}
@@ -364,10 +366,10 @@ func (d *Daemon) personLogsOut(person string) {
 // proposalEnv is what proposal.decide runs on: the telling layer for the proposer, and the process table when the Env has an observer.
 func (d *Daemon) proposalEnv() *proposalwrites.Env {
 	env := d.env()
-	rd := &reads.Env{DB: d.db, Home: d.cfg.Home, MacApps: d.macApp}
+	rd := &reads.Env{DB: d.db, Home: d.cfg.Home}
 	h := &proposalwrites.Env{DB: d.db, Home: d.cfg.Home, Say: env, Log: d.cfg.Log, ProposalView: rd.ProposalView,
 		Settings: rd.SettingsSource(), ClusterSet: d.adminEnv().SettingsSet, AccountSet: d.adminEnv().AccountWrite,
-		AccountChanged: d.accountRowChanged, SetAppChannel: d.setAppChannel, SetNode: d.setNode, Gone: d.webtabs.Gone, Held: d.cfg.Held, Tools: d.cfg.Tools,
+		AccountChanged: d.accountRowChanged, SetNode: d.setNode, Gone: d.webtabs.Gone, Held: d.cfg.Held, Tools: d.cfg.Tools,
 		Emit: func(topic, typ string, data map[string]any) error {
 			_, err := d.hub.Append(stream.Entry{Topic: topic, Type: typ, Data: data})
 			return err
@@ -706,7 +708,7 @@ func (d *Daemon) operationEvent(topic, typ string, data any, agent string) {
 func (d *Daemon) readsEnv() reads.Env {
 	renv := reads.Env{RelayPages: d.relayPagesAvailable, DB: d.db, Home: d.cfg.Home, Started: d.started, Sha: version.Sha, Schema: store.LatestVersion(), Delivery: d.cfg.Delivery,
 		Context: d.cfg.Context, Claude: d.cfg.Claude, HealthClock: d.hclock, KeepAwake: d.cfg.KeepAwake, Headless: d.headless,
-		Views: &d.views, Weeks: &d.weeks, LoginObservations: &d.loginObservations, MacApps: d.macApp, Tools: d.cfg.Tools, LoginNeedFor: d.cfg.LoginNeedFor}
+		Views: &d.views, Weeks: &d.weeks, LoginObservations: &d.loginObservations, Tools: d.cfg.Tools, LoginNeedFor: d.cfg.LoginNeedFor}
 	if d.settled != nil {
 		renv.Settled = d.settled.State
 	}

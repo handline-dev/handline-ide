@@ -74,8 +74,8 @@ func (b *Build) Close() {
 }
 
 // offer is the build a heartbeat's answer names to node, nil when it starts on none now: the master serves none, the runner is on the
-// master's build already or on another platform, or its Update did not ask it and it is not the owner's. Another person's Mac follows
-// the master by itself through its app instead (appUpdate).
+// master's build already or on another platform, or its Update did not ask it and it is not the owner's or its app installs the
+// master's release itself. Another person's Mac follows the master by itself through its app (appUpdate).
 func (r *Registry) offer(node string, beat runner.Beat) *runner.BuildOffer {
 	if r.Build == nil || r.Version == "" || beat.Version == r.Version || beat.Platform != r.Build.Platform {
 		return nil
@@ -84,6 +84,9 @@ func (r *Registry) offer(node string, beat runner.Beat) *runner.BuildOffer {
 	now := r.updates[node]
 	r.mu.Unlock()
 	if !now { // the owner's machines follow by themselves, once no turn runs there; another person's takes it at its own person's Update
+		if r.appBehind(beat) != "" { // its app installs the release: one way to update, not two
+			return nil
+		}
 		if owner, err := r.ownerNode(node); err != nil || !owner {
 			return nil
 		}
@@ -100,9 +103,8 @@ func (r *Registry) offer(node string, beat runner.Beat) *runner.BuildOffer {
 
 // appUpdate is the app_update a heartbeat's answer names to node, nil for none (no Mac app that reads updates there, or a master that
 // runs no release): the master's release, which its app installs when it runs an older one: at once once its row's Update asked for
-// it, else by itself once no agent turn runs there (the runner holds it back while one runs) and no window is open, or windows open or
-// not when its Handline is too old for the master's or the Mac is the master's person's. An app ahead of the master stays: the master
-// goes up to it instead. handed is whether an Update's ask is answered: the app is told to install now, or runs the release.
+// it, else by itself once no agent turn runs there (the runner holds it back while one runs) and its app allows it. An app ahead of the
+// master stays: the master goes up to it instead. handed is whether an Update's ask is answered: the app is told to install now, or runs the release.
 func (r *Registry) appUpdate(node string, b runner.Beat) (u *runner.AppUpdate, handed bool) {
 	rel := Release(r.Version)
 	r.mu.Lock()
@@ -121,20 +123,10 @@ func (r *Registry) appUpdate(node string, b runner.Beat) (u *runner.AppUpdate, h
 	case asked:
 		u.Install = runner.InstallNow
 		return u, true
-	case b.Version != "" && b.Version != r.Version && b.Wire < runner.MinWire: // below the master's floor
-		u.Install = runner.InstallDue
-	case r.mainsPerson(node):
-		u.Install = runner.InstallDue
 	default:
 		u.Install = runner.InstallIdle
 	}
 	return u, false
-}
-
-// mainsPerson is whether node belongs to the person the master's own machine does; on an error it reads as another person's.
-func (r *Registry) mainsPerson(node string) bool {
-	same, err := db.SameNodePerson(r.DB, node, r.Self)
-	return err == nil && same
 }
 
 // appBehind is the master's release when the app of a runner last heard as b runs an older one, "" when it runs it or a newer one, or
@@ -220,6 +212,73 @@ func (r *Registry) handOver(node string) {
 		close(c)
 	}
 	delete(r.handed, node)
+}
+
+// pressPrefix heads the meta rows of the presses a person's other machines have not been handed yet, one a node: the master's version
+// at a press on the master's own machine, which they follow once it runs another, "" for a press elsewhere.
+const pressPrefix = "update_press:"
+
+// CarryPress has the other machines of pressed's person update as at a press of their own, once each is heard: a person's one press
+// reaches all their machines. The master's own is not among them: it is pressed itself.
+func (r *Registry) CarryPress(pressed string) error {
+	from := ""
+	if pressed == r.Self {
+		from = r.Version
+	}
+	r.updMu.Lock() // a heartbeat hands an older press over whole before this one is kept
+	defer r.updMu.Unlock()
+	nodes, err := db.NodeIDs(r.DB)
+	if err != nil {
+		return err
+	}
+	for _, n := range nodes {
+		if n == pressed || n == r.Self {
+			continue
+		}
+		if same, err := db.SameNodePerson(r.DB, n, pressed); err != nil {
+			return err
+		} else if !same {
+			continue
+		}
+		if err := db.SetMeta(r.DB, pressPrefix+n, from); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// askPressed asks node, last heard as b, to update when a press waits for it and the master can give it, as at its own row's Update;
+// whether it asked. A press of a node already level with the master ends. updMu is held.
+func (r *Registry) askPressed(node string, b runner.Beat) bool {
+	from, ok, err := db.Meta(r.DB, pressPrefix+node)
+	if err != nil {
+		r.log("nodes: %s: the press that waits for it not read: %v", node, err)
+	}
+	if !ok || from != "" && from == r.Version {
+		return false
+	}
+	app := r.appBehind(b)
+	if b.Version == r.Version && app == "" {
+		r.pressHanded(node)
+		return false
+	}
+	build := r.buildRefused(b) == ""
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if build {
+		r.updates[node] = true
+	}
+	if app != "" {
+		r.appAsks[node] = app
+	}
+	return build || app != ""
+}
+
+// pressHanded ends the press that waits for node. updMu is held.
+func (r *Registry) pressHanded(node string) {
+	if err := db.ClearMeta(r.DB, pressPrefix+node); err != nil {
+		r.log("nodes: %s: the press that waited for it not cleared: %v", node, err)
+	}
 }
 
 // UpdateTo is the version an Update installs on a runner last heard as b: the master's build when it can take it, else the master's

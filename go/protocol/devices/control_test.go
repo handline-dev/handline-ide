@@ -56,14 +56,14 @@ var callers = map[string]rpc.Caller{
 }
 
 // mayOf is what each caller may use on each device: its own person's devices are theirs and their agents' within the method's role,
-// an old device is the first owner's, any owner and their agents update the main, and an owner removes any device but the main.
+// an old device is the first owner's, and an owner removes any device but the main.
 var mayOf = map[string]map[string][]string{
 	"first owner": {"main": {Update, Switch, Rename}, "o1": {Update, Switch, Rename, MakeMain, Remove}, "o2": {Remove}, "m3": {Remove},
 		"old": {Update, Switch, Rename, MakeMain, Remove}},
-	"second owner":    {"main": {Update}, "o1": {Remove}, "o2": {Update, Switch, Rename, MakeMain, Remove}, "m3": {Remove}, "old": {Remove}},
+	"second owner":    {"main": {}, "o1": {Remove}, "o2": {Update, Switch, Rename, MakeMain, Remove}, "m3": {Remove}, "old": {Remove}},
 	"member":          {"main": {}, "o1": {}, "o2": {}, "m3": {Update, Switch, Remove}, "old": {}},
 	"agent of first":  {"main": {Update, Switch}, "o1": {Update, Switch}, "o2": {}, "m3": {}, "old": {Update, Switch}},
-	"agent of second": {"main": {Update}, "o1": {}, "o2": {Update, Switch}, "m3": {}, "old": {}},
+	"agent of second": {"main": {}, "o1": {}, "o2": {Update, Switch}, "m3": {}, "old": {}},
 	"agent of member": {"main": {}, "o1": {}, "o2": {}, "m3": {Update, Switch}, "old": {}},
 }
 

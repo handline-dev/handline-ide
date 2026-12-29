@@ -209,7 +209,7 @@ func resettable(key, scope string) (settingsreg.Def, string) {
 		return d, notASetting(key)
 	case !d.Has(scope):
 		return d, fmt.Sprintf("%s is kept at %s, not at %s", key, strings.Join(d.Scopes, " and "), scope)
-	case key == "cluster_name" || key == "repo":
+	case noDefault(key):
 		return d, key + " has no default to go back to"
 	}
 	return d, ""

@@ -28,13 +28,7 @@ import (
 type Source struct {
 	DB   *sql.DB
 	Home string
-	// Apps is the Mac app on a device by its node id, as the app reported itself; false when none is open there. nil: none known.
-	Apps func(node string) (MacApp, bool)
 }
-
-// MacApp is a device's Mac app as it reports itself: the update channel it uses and its build's own; both "" for a build that reads
-// no updates (a checkout).
-type MacApp struct{ Channel, Own string }
 
 // Item is one setting at one scope: the value in force, what it stands at without a value of its own there, who changed it last, and
 // for a cluster value, the agents (a rule: the workspaces) whose own value differs from it.
@@ -260,8 +254,6 @@ func (a *at) item(d Def, scope, target string) (Item, error) {
 		err = a.nodeValue(&it)
 	case scope == Workspace:
 		err = a.ruleValue(&it)
-	case scope == Device:
-		a.appValue(&it)
 	}
 	if err != nil {
 		return it, err
@@ -572,16 +564,6 @@ func (a *at) personValue(it *Item) error {
 	}
 	it.Differs = split != "" // a value of their own, even manual: it is their answer, so they are not asked again
 	return err
-}
-
-// appValue is the channel the device's Mac app uses, beside its build's own; none when no app is open there or it reads no updates.
-func (a *at) appValue(it *Item) {
-	if a.s.Apps == nil {
-		return
-	}
-	if app, ok := a.s.Apps(it.Target); ok && app.Channel != "" && app.Own != "" {
-		it.Value, it.Default, it.Differs = app.Channel, app.Own, app.Channel != app.Own
-	}
 }
 
 // differs fills each cluster item's Differ: the agents whose own value differs, a helper only for a value kept on its own row, or for a

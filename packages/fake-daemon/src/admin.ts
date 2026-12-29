@@ -343,7 +343,7 @@ export class FakeAdmin {
         lent: this.lent,
         accepted,
         update: this.nodeUpdate,
-        updateMaster: () => this.nodeUpdate.startMaster(() => this.lentNodes(this.now()) as unknown as Node[], this.lent),
+        rows: () => this.lentNodes(this.now()) as unknown as Node[],
       },
       method,
       p,

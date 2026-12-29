@@ -9,6 +9,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/internal/runner"
 	"github.com/handline/handline/go/internal/settingsreg"
 	"github.com/handline/handline/go/kit/actor"
@@ -35,6 +36,7 @@ type appShell struct {
 	machine      func() string                     // the name of the machine it runs on, which its refusals say; nil is the name the computer gives itself
 	readyChanged func()                            // called when the version it has ready or its update in progress changes, as node.status reads them; nil for none
 	appReported  func(string, *runner.AppUpdating) // called for each app.state with mu held
+	connected    func()                            // called, off the handler, when an app first tells a channel on its connection; nil for none
 }
 
 // where is the name of the app's machine: a refusal reaches the app on any machine of the cluster, so it names the one meant.
@@ -73,11 +75,15 @@ func (a *appShell) register(s *rpc.Server) {
 		root := c.Root()
 		a.mu.Lock()
 		first, moved, notify := a.conn != root, a.ready != ready || !reflect.DeepEqual(a.updating, update), a.readyChanged
+		connected := channel != "" && (first || a.channel == "") && a.connected != nil
 		a.conn, a.version, a.ready, a.channel, a.own, a.updating = root, version, ready, channel, own, update
 		if a.appReported != nil {
 			a.appReported(version, update)
 		}
 		a.mu.Unlock()
+		if connected {
+			a.connected()
+		}
 		if moved && notify != nil {
 			notify()
 		}
@@ -116,17 +122,17 @@ func (a *appShell) beat() *runner.App {
 	return &runner.App{Version: a.version, Ready: a.ready, Channel: a.channel, Own: a.own, Update: a.updating}
 }
 
-// macApp is the channel the app uses and its build's own; false when no app is open.
-func (a *appShell) macApp() (settingsreg.MacApp, bool) {
+// channelInUse is the update channel the app reads, "" for no app or one that reads no updates.
+func (a *appShell) channelInUse() string {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	return settingsreg.MacApp{Channel: a.channel, Own: a.own}, a.conn != nil
+	return a.channel
 }
 
-// setChannel asks the app to use the update channel pick ("" for its build's own) and returns once it saved it.
+// setChannel asks the app to use the update channel pick and returns once it saved it.
 func (a *appShell) setChannel(pick string) error {
 	a.mu.Lock()
-	conn, channel, own, wait := a.conn, a.channel, a.own, a.wait
+	conn, channel, wait := a.conn, a.channel, a.wait
 	a.mu.Unlock()
 	switch {
 	case conn == nil:
@@ -137,27 +143,19 @@ func (a *appShell) setChannel(pick string) error {
 	if wait <= 0 {
 		wait = appUpdateWait
 	}
-	var arg any
-	if pick != "" {
-		arg = pick
-	}
-	got, err := conn.Call("app.set_channel", map[string]any{"channel": arg}, wait)
+	got, err := conn.Call("app.set_channel", map[string]any{"channel": pick}, wait)
 	if err != nil {
 		if re, ok := errors.AsType[*rpc.Error](err); ok {
 			err = errors.New(re.Message)
 		}
 		return rpc.Refused("the Mac app did not take the channel: "+err.Error(), "app", "")
 	}
-	want := pick
-	if want == "" {
-		want = own
-	}
-	if now, _ := got["channel"].(string); now != want {
-		return rpc.Refused(fmt.Sprintf("the Mac app reads %q, not %s", now, want), "app", "")
+	if now, _ := got["channel"].(string); now != pick {
+		return rpc.Refused(fmt.Sprintf("the Mac app reads %q, not %s", now, pick), "app", "")
 	}
 	a.mu.Lock()
 	if a.conn == conn {
-		a.channel = want
+		a.channel = pick
 	}
 	a.mu.Unlock()
 	return nil
@@ -242,6 +240,9 @@ func (d *Daemon) updateDevice(device string) error {
 	d.updates.end(node, hold, answer)
 	if err == nil {
 		d.beginUpdateAction(node, daemon, app)
+		if cerr := d.nodes.CarryPress(node); cerr != nil { // the pressed one updates all the same
+			d.cfg.Log("device.update: the press does not reach the person's other machines: %v", cerr)
+		}
 	}
 	d.nodesChanged()
 	if err == nil { // a hold that runs out says so, as nothing else may tell the master's own row
@@ -268,21 +269,31 @@ func (d *Daemon) versionsOn(node string) (daemon, app string) {
 	return b.Version, app
 }
 
-// macApp is node's Mac app as it reported itself, false for none open: only the master's own machine picks a channel, as every
-// other Mac's app runs the master's release.
-func (d *Daemon) macApp(node string) (settingsreg.MacApp, bool) {
-	if node != d.nodes.Self {
-		return settingsreg.MacApp{}, false
-	}
-	return d.app.macApp()
-}
-
-// setAppChannel is setting.set of a device's update_channel: the master's own machine's, through its Mac app.
-func (d *Daemon) setAppChannel(node, pick string) error {
-	if node != d.nodes.Self {
-		return rpc.Refused("only the main computer's Mac app picks a channel, the others run its version", "app", "")
-	}
-	return d.app.setChannel(pick)
+// followChannel has the master's Mac app read the team's update channel (app.set_channel), off the caller: when an app connects and when
+// the channel is set. The first app that tells one gives the team its channel. Calls run one at a time and read the channel then, so
+// the last set wins.
+func (d *Daemon) followChannel() {
+	d.wg.Add(1) // Close waits for it: it reads the board
+	go func() {
+		defer d.wg.Done()
+		d.channelMu.Lock()
+		defer d.channelMu.Unlock()
+		now := d.app.channelInUse()
+		if now == "" {
+			return
+		}
+		if err := db.SetMetaIfNone(d.db, settingsreg.UpdateChannelKey, now); err != nil {
+			d.cfg.Log("update channel: the team's first not kept: %v", err)
+			return
+		}
+		team, _, err := db.Meta(d.db, settingsreg.UpdateChannelKey)
+		if err == nil && team != "" && team != now {
+			err = d.app.setChannel(team)
+		}
+		if err != nil {
+			d.cfg.Log("update channel: the Mac app does not follow the team's: %v", err)
+		}
+	}()
 }
 
 // setNode is setting.set of a machine's on, cpu_limit_pct, share or share_with, on the device that shares it.

@@ -6,7 +6,7 @@ import {
   type ShellUpdate,
   type UpdateChannel as Channel,
 } from '@handline/app-core/shared';
-import { useRead } from '@handline/app-data';
+import { useRead, useWrite } from '@handline/app-data';
 import { ArrowUpRight, Download, RefreshCw } from 'lucide-react';
 import { useState } from 'react';
 import { toast } from '#src/ui/toast.tsx';
@@ -34,9 +34,14 @@ function shortSource(url: string): string {
 /** The installed app's version (null for a checkout), channel and update address; null in a browser. */
 function useInstalled(): [InstalledApp | null, (c: Channel) => void, (on: boolean) => void] {
   const now = useShellInstalled() ?? null;
+  const team = useWrite('setting.set');
   const pick = (c: Channel) => {
     installed.guess(now && { ...now, channel: c });
-    void shell()?.setUpdateChannel?.(c).finally(installed.again);
+    // This app first, then the team's: the daemon keeps the team's and has the main computer's app read it.
+    void shell()
+      ?.setUpdateChannel?.(c)
+      .then(() => team.mutate({ key: 'update_channel', value: c }))
+      .finally(installed.again);
   };
   const setAhead = (on: boolean) => {
     installed.guess(now && { ...now, ahead: on });
@@ -57,7 +62,7 @@ function line(u: ShellUpdate | null): string {
 
 export function UpdatesBlock() {
   const [app, pick, setAhead] = useInstalled();
-  const { item: channelSetting } = useSettingItem('update_channel', { device: '' });
+  const { item: channelSetting } = useSettingItem('update_channel');
   const channels = channelSetting ? (choicesOf(channelSetting) as Channel[]) : UPDATE_CHANNELS;
   const daemon = useRead('daemon.status', {}).data?.version;
   const u = useShellUpdateValue();

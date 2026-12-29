@@ -439,6 +439,8 @@ export type SettingsValues = {
   default_effort_codex?: "low" | "medium" | "high" | "xhigh" | "max";
   /** The cluster's name, one line. A board without one gets two random words in Title Case ("Blue Harbor") at the daemon's start; the owner renames it. */
   cluster_name?: string;
+  /** The release channel the team updates from, kept on the board: the main computer's Mac app follows it (app.set_channel, at each connect and each change) and every other Mac's app runs its release. null until the first app of a main computer told the one it reads, which the team then keeps. */
+  update_channel?: ("stable" | "nightly" | "canary") | null;
   /** Once the context passes the compact line, nothing more is typed into a running turn: what arrives goes to the fresh session. A task in progress closes (done or handed on) before the compact runs; between turns of that task what arrives is typed as usual. Off: the compact waits for the turn to end and holds what arrives for 10 minutes at most. Per agent with `agent`: that agent's own switch, over the global one. */
   compact_at_task_end?: boolean;
   /** The folder a new workspace's folder, or a clone, is made in when none is given; ~/Handline unless set. Workspaces made before keep their folders. */
@@ -467,6 +469,8 @@ export type SettingsChanges = {
   network_addresses?: string[] | null;
   /** The cluster's new name (SettingsValues.cluster_name), trimmed; a blank one, one over 40 characters, more than one line or null is bad_request naming cluster_name: a cluster always has a name. */
   cluster_name?: string;
+  /** The team's release channel (SettingsValues.update_channel). It has no default to go back to. */
+  update_channel?: "stable" | "nightly" | "canary";
   /** Once the context passes the compact line, nothing more is typed into a running turn: what arrives goes to the fresh session. A task in progress closes (done or handed on) before the compact runs; between turns of that task what arrives is typed as usual. Off: the compact waits for the turn to end and holds what arrives for 10 minutes at most. Per agent with `agent`: that agent's own switch, over the global one. null removes the key (back to the default). */
   compact_at_task_end?: boolean | null;
   /** The model a new claude agent gets when it is made without one: an agent.options model alias or a full model id, passed to the CLI as is. One word, not starting with -. Existing agents keep theirs. null removes the key (back to the default). */
@@ -1380,7 +1384,7 @@ export interface CoreMethods {
   agent?: Who;
   /** A workspace's own values, by its name: its kept rules, its icon, tint and session_mode. */
   workspace?: string;
-  /** A machine's own values, by its name, its device id or its node id; empty is the daemon's own. on, cpu_limit_pct, share and share_with are on its node row; update_channel is its Mac app's, which keeps and reports it (app.state, or a lent Mac's heartbeat), none while no app is open there. */
+  /** A machine's own values, by its name, its device id or its node id; empty is the daemon's own. on, cpu_limit_pct, share and share_with are on its node row. */
   device?: string;
   /** An account's own values, by its name: its alias, usage recovery, pause, month cycle and its last day, and plan fee. */
   account?: string;

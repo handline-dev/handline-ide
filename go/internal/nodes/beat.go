@@ -563,8 +563,10 @@ func (r *Registry) VersionWhy(node string) string {
 		return fmt.Sprintf("it runs Handline %s, too new for this main computer: update the main computer for it to take work", short(b.Version))
 	case b.BuildRefused != "":
 		return fmt.Sprintf("it runs Handline %s, too old for this main computer, and refused the main computer's build: %s", short(b.Version), b.BuildRefused)
-	case r.offer(node, b) != nil:
+	case r.offer(node, b) != nil && b.App.MayInstall():
 		return fmt.Sprintf("it runs Handline %s, too old for this main computer: it starts again on the main computer's build once no agent turn runs there", short(b.Version))
+	case r.appBehind(b) != "" && b.App.MayInstall():
+		return fmt.Sprintf("it runs Handline %s, too old for this main computer: it updates by itself once no agent turn runs there", short(b.Version))
 	}
 	return fmt.Sprintf("it runs Handline %s, too old for this main computer: update it to take work", short(b.Version))
 }
@@ -701,19 +703,6 @@ func (r *Registry) heartbeat(c *rpc.Conn, p map[string]any) (any, error) {
 	} else {
 		reply["folders"] = folders
 	}
-	r.updMu.Lock() // an Update's timeout sees this answer's hand-over whole, or none of it
-	defer r.updMu.Unlock()
-	if b.Version == r.Version {
-		r.mu.Lock()
-		delete(r.updates, node)
-		r.mu.Unlock()
-	} else if offer := r.offer(node, b); offer != nil {
-		reply["build"] = offer
-	}
-	u, appHanded := r.appUpdate(node, b)
-	if u != nil {
-		reply["app_update"] = u
-	}
 	if holds, err := r.holdsBoard(node); err != nil {
 		return nil, err
 	} else if holds { // only the owners' machines and shared ones can be made the master, so only they look for one
@@ -725,10 +714,33 @@ func (r *Registry) heartbeat(c *rpc.Conn, p map[string]any) (any, error) {
 			return nil, err
 		}
 	}
+	r.sayUpdate(reply, node, b)
+	return reply, nil
+}
+
+// sayUpdate adds to a heartbeat's answer to node, last heard as b, the update it is to take, and hands over the Updates and the press
+// the answer names.
+func (r *Registry) sayUpdate(reply map[string]any, node string, b runner.Beat) {
+	r.updMu.Lock() // an Update's timeout sees this answer's hand-over whole, or none of it
+	defer r.updMu.Unlock()
+	pressed := r.askPressed(node, b)
+	if b.Version == r.Version {
+		r.mu.Lock()
+		delete(r.updates, node)
+		r.mu.Unlock()
+	} else if offer := r.offer(node, b); offer != nil {
+		reply["build"] = offer
+	}
+	u, appHanded := r.appUpdate(node, b)
+	if u != nil {
+		reply["app_update"] = u
+	}
 	if reply["build"] != nil || appHanded {
+		if pressed {
+			r.pressHanded(node)
+		}
 		r.handOver(node)
 	}
-	return reply, nil
 }
 
 // sayReach adds the ways to reach this machine to a heartbeat's answer: its relay keys, and the doors it serves now.

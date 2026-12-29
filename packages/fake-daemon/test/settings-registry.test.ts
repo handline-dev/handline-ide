@@ -11,7 +11,7 @@ test('settings.list answers each scope as the live daemon does: its rows, the cl
   await client.start();
   const cluster = await client.call('settings.list', {});
   assert.deepEqual([cluster.scope, cluster.target], ['cluster', '']);
-  assert.ok(cluster.settings.some((i) => i.key === 'compact_at_task_end') && !cluster.settings.some((i) => i.key === 'update_channel'));
+  assert.ok(cluster.settings.some((i) => i.key === 'compact_at_task_end') && cluster.settings.some((i) => i.key === 'update_channel'));
   const agent = await client.call('settings.list', { agent: 'a1' });
   assert.deepEqual([agent.scope, agent.target], ['agent', 'a1']);
   assert.ok(agent.settings.every((i) => i.scopes.includes('agent')));
@@ -27,7 +27,6 @@ test('settings.list answers each scope as the live daemon does: its rows, the cl
   assert.deepEqual(
     device.settings.map((i) => [i.key, i.value, i.default]),
     [
-      ['update_channel', null, null],
       ['cpu_limit_pct', null, null],
       ['share', 'off', 'off'],
       ['share_with', [], []],
@@ -36,7 +35,7 @@ test('settings.list answers each scope as the live daemon does: its rows, the cl
   client.close();
 });
 
-test('setting.set keeps a value at its scope and Reset takes it back; a wrong scope, kind or a device with no Mac app is refused', async () => {
+test('setting.set keeps a value at its scope and Reset takes it back; a wrong scope or kind is refused', async () => {
   const { client } = setup();
   await client.start();
   const effort = async (p: object) => (await client.call('settings.list', p)).settings.find((i) => i.key === 'effort')!;
@@ -62,7 +61,8 @@ test('setting.set keeps a value at its scope and Reset takes it back; a wrong sc
   await fails({ key: 'land_by', agent: 'a1', value: 'x' }, 'bad_request');
   await fails({ key: 'agent_cap', value: -1 }, 'bad_request');
   await fails({ key: 'nope', value: 1 }, 'bad_request');
-  await fails({ key: 'update_channel', device: '', value: 'nightly' }, 'refused', 'app');
+  await fails({ key: 'update_channel', value: 'beta' }, 'bad_request');
+  await fails({ key: 'update_channel', reset: true }, 'bad_request');
   client.close();
 });
 

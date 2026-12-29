@@ -83,14 +83,17 @@ main computer.
    below that floor it takes no new session, and what runs there finishes. A call a newer main computer needs of a runner checks
    that runner's `Wire` and is refused plainly ("update it first") while the runner takes all other work. One of the main
    computer's OS and architecture takes the main computer's own build (`node.build.read`, sha256 checked) and starts again on it:
-   a machine of the owner's by itself once no agent turn runs there, within the window or below the floor alike; another
-   person's at its row's Update (`device.update`), which it takes at once.
-   **Each machine follows the main computer, never ahead and never back:** the main computer goes up to the cluster's newest
-   release (its build, what its channel has, what each Mac's app runs) by itself once no window is open on it; only the main
-   computer's Mac picks an update channel. The Mac app of a lent Mac, any person's, installs the main computer's release by
-   itself once no agent turn runs there and no window is open on it, or windows open or not when it is below the floor
-   (`node.heartbeat`'s `app_update`), never its own channel's newest. An Update updates the machine it is pressed for alone:
-   on a lent Mac it installs the main computer's release there at once.
+   a machine of the owner's whose app installs no release (a server) by itself once no agent turn runs there, within the window or
+   below the floor alike; any machine at its Update (`device.update`), which it takes at once.
+   **Only a device's own person updates it,** and the agents that work for them; no owner updates another person's, the main
+   computer included. **Each machine follows the main computer, never ahead and never back.** By itself, a joined machine updates
+   only once no agent turn runs there and its app says it may (`may_install`: its switch is on and no window is open; a machine
+   with no app counts as yes). A Mac app installs the main computer's release (`node.heartbeat`'s `app_update`), never its own
+   channel's newest, and takes no build besides. A Mac below the floor takes no new task and waits like any other. The main
+   computer goes up to the cluster's newest release (its build, what its channel has, what each Mac's app runs) by itself once its
+   app allows it, turns or not. One press reaches all of the presser's machines: the main computer first when it is theirs, the
+   others once it runs another version, one offline once it is back. The update channel is the team's one setting
+   (`update_channel`), set by an owner; the main computer's Mac app follows it.
 7. **Projects:** a workspace runs on one machine, its `machine` (a node id, in `workspaces.list`): a new workspace is
    made on the main computer's own unless the person picks another (`workspace.create` and `folder.clone` take `machine`; the folder
    check, the new folder, git init and the clone run there, over `runner.project`). Its folder is on that machine and is its repo: the worktrees of its agents are made, reused and

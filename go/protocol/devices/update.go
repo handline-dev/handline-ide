@@ -35,7 +35,7 @@ func registerUpdate(s *rpc.Server, m *Manager) {
 		if m == nil || m.Update == nil {
 			return nil, rpc.Refused("this daemon hands no build to its machines", "build", "")
 		}
-		d, err := m.controlled(c, id, Update, "only the person whose device it is updates it, and an owner the main computer")
+		d, err := m.controlled(c, id, Update, "only the person whose device it is updates it")
 		if err != nil {
 			return nil, err
 		}
