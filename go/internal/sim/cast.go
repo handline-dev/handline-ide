@@ -58,6 +58,16 @@ type Cast struct {
 	stopped bool
 	acts    chan func() error // a person's gestures, done in order off the caller: one takes the driver most of a second
 	down    *[2]float64
+
+	tmu      sync.Mutex // the streamed touch: taken for each event, never with mu held
+	live     *liveIOS   // the device's own screen and touch, when it has them: the frame loop and the driver's gestures stand aside
+	liveAt   [2]float64 // where the held touch last was, for its release
+	liveDown bool       // a press that went to live and has not been released
+}
+
+// streamer is a platform whose device can be watched and touched straight, not through its driver.
+type streamer interface {
+	openLive(b *Booted, frame func(screenpipe.Frame), ended func()) (*liveIOS, error)
 }
 
 // Opener is the agents' devices under home as screen sources: the one each booted last.
@@ -132,9 +142,102 @@ func (s *Cast) Start(frame func(screenpipe.Frame), ended func()) error {
 	if s.stopped {
 		return screenpipe.ErrNotOpen
 	}
-	go s.loop(frame, ended)
+	go s.run(frame, ended)
 	go s.act()
 	return nil
+}
+
+// run streams the device's screen when it can be (iOS with the idb tools) and polls its driver for frames when it cannot.
+func (s *Cast) run(frame func(screenpipe.Frame), ended func()) {
+	if s.openStream(frame, ended) {
+		close(s.looped)
+		return
+	}
+	s.loop(frame, ended)
+}
+
+// openStream starts the device's own stream, false when the device has none or it will not start.
+func (s *Cast) openStream(frame func(screenpipe.Frame), ended func()) bool {
+	st, ok := s.fr.(streamer)
+	if !ok {
+		return false
+	}
+	send := func(f screenpipe.Frame) {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		if !s.stopped {
+			frame(f)
+		}
+	}
+	over := func() {
+		s.mu.Lock()
+		stopped := s.stopped
+		s.mu.Unlock()
+		if !stopped { // not under mu: ended stops the source
+			ended()
+		}
+	}
+	l, err := st.openLive(s.b, send, over)
+	if err != nil {
+		return false
+	}
+	s.tmu.Lock()
+	s.live = l
+	s.tmu.Unlock()
+	s.mu.Lock()
+	stopped := s.stopped
+	s.mu.Unlock()
+	if stopped {
+		s.endLive()
+	}
+	return true
+}
+
+// endLive lets go of a touch still held and ends the stream.
+func (s *Cast) endLive() {
+	s.tmu.Lock()
+	defer s.tmu.Unlock()
+	if s.live == nil {
+		return
+	}
+	if s.liveDown {
+		_ = s.live.touch("up", s.liveAt[0], s.liveAt[1])
+		s.liveDown = false
+	}
+	s.live.close()
+	s.live = nil
+}
+
+// liveInput sends a person's press, drag and release to the device as they come; false when they are not to go that way (no stream
+// yet, another button) and the driver does them.
+func (s *Cast) liveInput(ev screenpipe.Input) bool {
+	if ev.Kind != "mouse" {
+		return false
+	}
+	s.tmu.Lock()
+	defer s.tmu.Unlock()
+	if s.live == nil {
+		return false
+	}
+	switch {
+	case ev.Action == "down" && ev.Button == "left":
+		if s.live.touch("down", ev.X, ev.Y) != nil {
+			return false
+		}
+		s.liveDown, s.liveAt = true, [2]float64{ev.X, ev.Y}
+		return true
+	case ev.Action == "move" && s.liveDown:
+		s.liveAt = [2]float64{ev.X, ev.Y}
+		if s.live.touch("move", ev.X, ev.Y) != nil {
+			s.liveDown = false
+		}
+		return true
+	case ev.Action == "up" && ev.Button == "left" && s.liveDown:
+		s.liveDown = false
+		_ = s.live.touch("up", ev.X, ev.Y)
+		return true
+	}
+	return false
 }
 
 // loop asks for a frame after each one and passes on one that differs from the last; a driver that stops answering ends the source.
@@ -191,11 +294,12 @@ func (s *Cast) act() {
 
 func (s *Cast) Stop() {
 	s.mu.Lock()
-	defer s.mu.Unlock()
 	if !s.stopped {
 		s.stopped = true
 		close(s.stop)
 	}
+	s.mu.Unlock()
+	s.endLive() // the touch is released and the tools end before Stop returns
 }
 
 // buttons is the device buttons a person may press on each platform: XCTest presses only Home on an iOS Simulator.
@@ -208,6 +312,9 @@ const tapWithin = 10
 // swipe where they do not; a key that types text and a paste type it; a button the platform has is pressed, and a rotate turns the
 // device. A move, the wheel and a key that types nothing do nothing: the driver acts on whole gestures.
 func (s *Cast) Input(ev screenpipe.Input) error {
+	if s.liveInput(ev) {
+		return nil
+	}
 	be := s.e.backend(s.b.Platform)
 	var do func() error
 	s.mu.Lock()
