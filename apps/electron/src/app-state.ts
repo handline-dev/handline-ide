@@ -1,6 +1,6 @@
 // This app on its own daemon's connection: app.state says what it runs, the newer version its channel has, the channel it reads and
 // the update it is running; app.update installs the offered version once its answer is written, any other release by its version at
-// once, and with idle (Auto) only while no window is open; app.set_channel is setting.set of this Mac's channel.
+// once, and with idle (Auto) only while an update may start by itself (auto-update.ts); app.set_channel is setting.set of this Mac's channel.
 import type { DaemonClient } from '@handline/client';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -21,14 +21,16 @@ export interface AppState {
   channel: string;
   own: string;
   update?: AppUpdating;
+  /** Whether the runner may take the master's build by itself now (auto-update.ts). */
+  may_install: boolean;
 }
 
 /** Replaces app.json whole so a heartbeat always reads a complete state. */
 export function writeApp(home: string, state: AppState): boolean {
   const file = path.join(home, 'app.json');
   try {
-    const { version, ready, channel, own, update } = state;
-    fs.writeFileSync(`${file}.tmp`, JSON.stringify({ version, ready, channel, own, update }), { mode: 0o600 });
+    const { version, ready, channel, own, update, may_install } = state;
+    fs.writeFileSync(`${file}.tmp`, JSON.stringify({ version, ready, channel, own, update, may_install }), { mode: 0o600 });
     fs.renameSync(`${file}.tmp`, file);
     return true;
   } catch (error) {
@@ -56,8 +58,9 @@ export function serveAppState(
     /** The newer version the channel's last check found, offered or not. */
     known: () => string;
     onKnown: (f: () => void) => void;
-    install: (version: string) => Promise<VersionInstall>;
-    windowOpen: () => boolean;
+    install: (version: string, may?: () => boolean) => Promise<VersionInstall>;
+    /** Why no update may start by itself now, null when one may (auto-update.ts). */
+    held: () => string | null;
   },
 ): DaemonClient {
   let told: string | null = null;
@@ -84,10 +87,12 @@ export function serveAppState(
   client.served.set('app.update', async (p, after) => {
     const { version, idle } = p as { version?: unknown; idle?: unknown };
     if (typeof version !== 'string' || !version) throw new Error('version is the version to install');
-    if (idle === true && a.windowOpen()) throw new Error('a window is open');
-    if (version !== a.flow.readyVersion) {
+    const held = idle === true ? a.held() : null;
+    if (held) throw new Error(held);
+    // An idle ask installs the offered one by its number too, so it can still be held at the restart.
+    if (version !== a.flow.readyVersion || (idle === true && a.channel.own)) {
       if (!a.channel.own) throw new Error('this build reads no updates');
-      const r = await a.install(version);
+      const r = await a.install(version, idle === true ? () => !a.held() : undefined);
       if (r === 'installing') return {};
       throw new Error(r === 'none' ? `it runs ${version} already` : r.error);
     }

@@ -59,6 +59,8 @@ export type InstalledApp = {
   ahead: boolean;
   /** It runs its master's version instead: there is no channel of its own to pick. */
   following: boolean;
+  /** Whether it installs an update by itself while no window is open; absent in an older app. */
+  automatic?: boolean;
   /** The GitHub repository its releases are in (owner/name); null for a checkout, absent in an older app. */
   repo?: string | null;
 };
@@ -389,6 +391,8 @@ export interface ShellApi {
   updateChannel?(): Promise<({ ok: true } & InstalledApp) | Fail<'bad_request'>>;
   /** Downloads a found update before Update is pressed, or not; on, it looks at once. */
   setDownloadAhead?(on: boolean): Promise<{ ok: true } | Fail<'bad_request'>>;
+  /** Installs an update by itself while no window is open, or not: this Mac's alone. */
+  setAutomaticUpdate?(on: boolean): Promise<{ ok: true } | Fail<'bad_request'>>;
   setUpdateChannel?(channel: UpdateChannel): Promise<{ ok: true } | Fail<'bad_request'>>;
   /** This Mac's notice settings and the next batch; each key of `set` is changed, the rest kept (a value not allowed is refused). `onNotices` is called now and on every change. */
   notices?(): Promise<({ ok: true } & ShellNotices) | Fail<'bad_request'>>;

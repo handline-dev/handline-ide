@@ -70,7 +70,7 @@ function releaseOf(answer: 'installing' | 'none' | { error: string } = 'installi
         r.installs.push(v);
         return answer;
       },
-      windowOpen: () => r.window,
+      held: () => (r.window ? 'a window is open' : null),
     },
   };
   return r;
@@ -106,6 +106,8 @@ test('the app says its version and the newer one its channel has, offered or not
   rel.window = true;
   const busy = await d.ask('app.update', { version: '0.44.1', idle: true });
   assert.match(String((busy.error as { message: string }).message), /a window is open/);
+  assert.deepEqual((await d.ask('app.update', { version: '0.44.2' })).result, {}, "a person's press installs over an open window");
+  rel.installs.pop();
   rel.window = false;
   assert.deepEqual((await d.ask('app.update', { version: '0.44.1', idle: true })).result, {});
   assert.deepEqual(rel.installs, ['0.44.0', '0.44.1']);

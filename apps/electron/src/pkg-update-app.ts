@@ -14,6 +14,7 @@ import { quitQuietly } from '#src/ask.ts';
 import { keepWindowLook } from '#src/relaunch-window.ts';
 import { findRelease, findVersion, isChannel, ymlFile, type UpdateChannel } from '#src/update-channel.ts';
 import type { ChannelPick } from '#src/channel-pick.ts';
+import type { AutoUpdate } from '#src/auto-update.ts';
 import type { State } from '#src/pkg-install.ts';
 import type { Follow } from '#src/pkg-follow.ts';
 
@@ -105,8 +106,8 @@ export function startPkgUpdate(o: {
   repo: string | null;
   known: () => string;
   onKnown: (f: () => void) => void;
-  install: (version: string) => Promise<VersionInstall>;
-  installing: { state: () => State; drop: () => void };
+  install: (version: string, may?: () => boolean) => Promise<VersionInstall>;
+  installing: { state: () => State; drop: () => void; pressed: () => void };
   following: () => boolean;
 } {
   const pkg = packagedRelease(app.getAppPath());
@@ -121,7 +122,7 @@ export function startPkgUpdate(o: {
       known: () => '',
       onKnown: () => undefined,
       install: async () => ({ error: 'this build reads no updates' }),
-      installing: { state: () => ({ at: 'none' }), drop: () => undefined },
+      installing: { state: () => ({ at: 'none' }), drop: () => undefined, pressed: () => undefined },
       following: () => false,
     };
   sweepSwap();
@@ -160,8 +161,8 @@ export function startPkgUpdate(o: {
     repo: pkg.repo,
     known: () => updater.known,
     onKnown: (f) => updater.onKnown(f),
-    install: (version) => updater.installVersion(version),
-    installing: { state: () => updater.install.state, drop: () => updater.install.drop() },
+    install: (version, may) => updater.installVersion(version, may),
+    installing: { state: () => updater.install.state, drop: () => updater.install.drop(), pressed: () => updater.install.pressed() },
     following: () => o.follow.following(),
   };
 }
@@ -172,6 +173,7 @@ export function handleUpdateChannel({
   pkg,
   channel,
   ahead,
+  auto,
 }: {
   origin: string;
   pkg: {
@@ -184,6 +186,7 @@ export function handleUpdateChannel({
   };
   channel: ChannelPick;
   ahead: { get: () => boolean; set: (on: boolean) => void };
+  auto: AutoUpdate;
 }): void {
   const look = pkg.look;
   const u = new UpdateChannelCalls(origin, {
@@ -193,6 +196,8 @@ export function handleUpdateChannel({
     source: pkg.source,
     repo: pkg.repo,
     set: (c) => channel.set(c), // the pick's change looks again
+    automatic: () => auto.on(),
+    setAutomatic: (on) => auto.set(on),
     ahead: ahead.get,
     setAhead: (on) => {
       ahead.set(on);
@@ -203,6 +208,7 @@ export function handleUpdateChannel({
   ipcMain.handle(CHANNELS.updateChannel, (e) => u.get(e));
   ipcMain.handle(CHANNELS.setUpdateChannel, (e, arg) => u.set(e, arg));
   ipcMain.handle(CHANNELS.setDownloadAhead, (e, arg) => u.setAhead(e, arg));
+  ipcMain.handle(CHANNELS.setAutomaticUpdate, (e, arg) => u.setAutomatic(e, arg));
 }
 
 type ReleaseCalls = Pick<ReturnType<typeof startPkgUpdate>, 'known' | 'onKnown' | 'install' | 'installing'>;
@@ -216,8 +222,12 @@ export function lateRelease(): ReleaseCalls & { start: (pkg: ReleaseCalls) => vo
   return {
     known: () => pkg?.known() ?? '',
     onKnown: (f) => void subs.push(f),
-    install: async (v) => (await ready).install(v), // a master's ask taken before the start waits for it
-    installing: { state: () => pkg?.installing.state() ?? { at: 'none' }, drop: () => pkg?.installing.drop() },
+    install: async (v, may) => (await ready).install(v, may), // a master's ask taken before the start waits for it
+    installing: {
+      state: () => pkg?.installing.state() ?? { at: 'none' },
+      drop: () => pkg?.installing.drop(),
+      pressed: () => pkg?.installing.pressed(),
+    },
     start: (p) => {
       pkg = p;
       p.onKnown(() => subs.forEach((f) => f()));

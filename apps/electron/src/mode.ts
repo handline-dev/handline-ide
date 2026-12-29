@@ -55,6 +55,8 @@ export interface Settings {
   updateChannel?: UpdateChannel;
   /** Download a found update before Update is pressed. Off unless turned on. */
   downloadAhead?: boolean;
+  /** Install an update by itself while no window is open (auto-update.ts). On unless turned off. */
+  autoUpdate?: boolean;
   /** Quit without asking first ("Don't show again"). */
   quietQuit?: boolean;
   /** Never ask to move the app to /Applications ("Don't ask again"). */
@@ -116,6 +118,7 @@ export class SettingsFile {
       openAtLogin: kept.openAtLogin !== false,
       ...(isChannel(kept.updateChannel) ? { updateChannel: kept.updateChannel } : {}),
       ...(kept.downloadAhead === true ? { downloadAhead: true } : {}),
+      ...(kept.autoUpdate === false ? { autoUpdate: false } : {}),
       ...(kept.quietQuit === true ? { quietQuit: true } : {}),
       ...(kept.keepWhereItIs === true ? { keepWhereItIs: true } : {}),
       ...(typeof kept.skippedVersion === 'string' && kept.skippedVersion ? { skippedVersion: kept.skippedVersion } : {}),

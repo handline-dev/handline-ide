@@ -19,6 +19,8 @@ export interface Failure {
 export class Install {
   state: State = { at: 'none' };
   private turn = 0;
+  /** Set while nobody asked for the install: it goes on only while this says it may (auto-update.ts). */
+  private may: (() => boolean) | undefined;
   private flow: UpdateFlow;
   /** Runs `want` again inside the turn `begin` gave: a channel's read and install, or a master's version's. */
   private run: (want: Want, version: string, turn: number) => void;
@@ -36,10 +38,29 @@ export class Install {
   }
 
   /** Begins an install, reading its release first; its turn, or null while one runs (it is left to end). */
-  begin(want: Want, version: string): number | null {
+  begin(want: Want, version: string, may?: () => boolean): number | null {
     if (this.busy()) return null;
+    this.may = may;
     this.state = { at: 'asking', want, version };
     return ++this.turn;
+  }
+
+  /** A person asked for what runs now: it is theirs from here. */
+  pressed(): void {
+    this.may = undefined;
+  }
+
+  private held(): boolean {
+    return !!this.may && !this.may();
+  }
+
+  /** At the restart: false when nobody asked and it may not now, and the install is put aside, to be offered or asked again. */
+  restarts(turn: number): boolean {
+    if (!this.mine(turn) || !this.held()) return true;
+    this.turn++;
+    this.state = { at: 'none' };
+    this.flow.idle();
+    return false;
   }
 
   /** The release was read: the download begins. */
@@ -81,7 +102,10 @@ export class Install {
       log: f.log ?? '',
       version: f.version,
       page: f.page ?? '',
-      retry: () => this.retry(),
+      retry: () => {
+        this.pressed();
+        this.retry();
+      },
       again: () => this.again(),
     });
   }
@@ -98,8 +122,9 @@ export class Install {
 
   private again(): void {
     if (this.state.at !== 'failed') return;
-    if (this.state.want.from === 'master') this.retry();
-    else this.later(this.state.want);
+    if (this.state.want.from !== 'master') this.later(this.state.want);
+    else if (this.held()) this.drop();
+    else this.retry();
   }
 
   /** A failure, or the read of a retry, is not wanted any more (the master asks for something else, or its first ask comes): the view returns to idle. */

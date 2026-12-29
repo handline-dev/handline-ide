@@ -10,6 +10,9 @@ export interface UpdateChannelDeps {
   /** Whether a found update is downloaded before Update is pressed. */
   ahead(): boolean;
   setAhead(on: boolean): void;
+  /** Whether this Mac installs an update by itself while no window is open. */
+  automatic(): boolean;
+  setAutomatic(on: boolean): void;
   /** The running app's version; null for a checkout, whose version is Electron's. */
   version(): string | null;
   /** This Mac runs its master's version (pkg-follow.ts): its own channel is not picked. */
@@ -20,7 +23,7 @@ export interface UpdateChannelDeps {
   repo: string | null;
 }
 
-/** Updates in Settings: the channel the app reads, picking another, and downloading in advance. */
+/** Updates in Settings: the channel the app reads, picking another, updating automatically and downloading in advance. */
 export class UpdateChannelCalls {
   private origin: string;
   private d: UpdateChannelDeps;
@@ -37,6 +40,7 @@ export class UpdateChannelCalls {
       version: d.version(),
       source: d.source(),
       ahead: d.ahead(),
+      automatic: d.automatic(),
       following: d.following(),
       repo: d.repo,
     };
@@ -54,6 +58,14 @@ export class UpdateChannelCalls {
     if (typeof arg !== 'boolean' || this.d.get() === null)
       return bad('setDownloadAhead takes true or false, on a build that reads updates');
     this.d.setAhead(arg);
+    return { ok: true };
+  }
+  /** This Mac's own, so it is taken while this Mac follows a master too. */
+  setAutomatic(e: Sender, arg: unknown): Reply {
+    if (!fromWindow(e, this.origin)) return bad('not from the app window');
+    if (typeof arg !== 'boolean' || this.d.get() === null)
+      return bad('setAutomaticUpdate takes true or false, on a build that reads updates');
+    this.d.setAutomatic(arg);
     return { ok: true };
   }
 }

@@ -492,17 +492,21 @@ test('an engine inherits the machine identity and network fault state', () => {
 test("each engine's home says what this app runs, has ready, reads and is installing, and gives back what its master asks of it", async () => {
   const w = world();
   const c = new Clusters(w.d);
-  c.tellApp({ version: '0.1.16', ready: '', channel: 'stable', own: 'stable' });
+  c.tellApp({ version: '0.1.16', ready: '', channel: 'stable', own: 'stable', may_install: true });
   const { id } = await c.join({ link: LINK });
   const home = engineHome(w.d.home, id);
   const appJson = path.join(home, 'app.json');
   const app = () => JSON.parse(fs.readFileSync(appJson, 'utf8'));
-  assert.deepEqual(app(), { version: '0.1.16', ready: '', channel: 'stable', own: 'stable' }); // a join after the app said it
-  c.tellApp({ version: '0.1.16', ready: '0.1.17', channel: 'nightly', own: 'stable' });
-  assert.deepEqual(app(), { version: '0.1.16', ready: '0.1.17', channel: 'nightly', own: 'stable' });
+  assert.deepEqual(app(), { version: '0.1.16', ready: '', channel: 'stable', own: 'stable', may_install: true }); // a join after the app said it
+  c.tellApp({ version: '0.1.16', ready: '0.1.17', channel: 'nightly', own: 'stable', may_install: true });
+  assert.deepEqual(app(), { version: '0.1.16', ready: '0.1.17', channel: 'nightly', own: 'stable', may_install: true });
   const update = { phase: 'downloading', fraction: 0.4 } as const;
-  c.tellApp({ version: '0.1.16', ready: '', channel: 'nightly', own: 'stable', update });
-  assert.deepEqual(app(), { version: '0.1.16', ready: '', channel: 'nightly', own: 'stable', update }, 'an update under way goes up too');
+  c.tellApp({ version: '0.1.16', ready: '', channel: 'nightly', own: 'stable', may_install: true, update });
+  assert.deepEqual(
+    app(),
+    { version: '0.1.16', ready: '', channel: 'nightly', own: 'stable', may_install: true, update },
+    'an update under way goes up too',
+  );
   assert.equal(c.masterAsk(), null);
   const asked = { version: '0.1.17', install: 'idle' };
   fs.writeFileSync(path.join(home, 'app-update.json'), JSON.stringify(asked));
@@ -529,14 +533,14 @@ test("the own home, once joined, says what this app runs and gives back what its
   const client = { call: async () => ({}) } as unknown as Pick<MasterLink, 'call'>;
   const c = new Clusters({ ...w.d, own: { join, joined: () => own, obeys: () => false, client: () => client } });
   const appJson = path.join(w.d.home, 'app.json');
-  c.tellApp({ version: '0.1.16', ready: '', channel: 'stable', own: 'stable' });
+  c.tellApp({ version: '0.1.16', ready: '', channel: 'stable', own: 'stable', may_install: true });
   assert.equal(fs.existsSync(appJson), false); // not joined: its daemon is a master, which reads none
   await c.join({ link: LINK });
   assert.equal(w.engines.length, 0);
   const app = () => JSON.parse(fs.readFileSync(appJson, 'utf8'));
-  assert.deepEqual(app(), { version: '0.1.16', ready: '', channel: 'stable', own: 'stable' }); // a join after the app said it
-  c.tellApp({ version: '0.1.16', ready: '0.1.17', channel: 'stable', own: 'stable' });
-  assert.deepEqual(app(), { version: '0.1.16', ready: '0.1.17', channel: 'stable', own: 'stable' });
+  assert.deepEqual(app(), { version: '0.1.16', ready: '', channel: 'stable', own: 'stable', may_install: true }); // a join after the app said it
+  c.tellApp({ version: '0.1.16', ready: '0.1.17', channel: 'stable', own: 'stable', may_install: true });
+  assert.deepEqual(app(), { version: '0.1.16', ready: '0.1.17', channel: 'stable', own: 'stable', may_install: true });
   assert.equal(c.masterAsk(), null);
   const asked = { version: '0.1.17', install: 'now' };
   fs.writeFileSync(path.join(w.d.home, 'app-update.json'), JSON.stringify(asked));
@@ -548,7 +552,7 @@ test("the own home, once joined, says what this app runs and gives back what its
   fs.writeFileSync(path.join(w.d.home, 'app-update.json'), JSON.stringify(asked)); // a runner that outlived the leave kept one
   await c.join({ link: LINK });
   assert.equal(c.masterAsk(), null); // the last master's ask is not the new one's
-  assert.deepEqual(app(), { version: '0.1.16', ready: '0.1.17', channel: 'stable', own: 'stable' });
+  assert.deepEqual(app(), { version: '0.1.16', ready: '0.1.17', channel: 'stable', own: 'stable', may_install: true });
 });
 
 test('leaving a cluster joined by an invite takes the person out at its master and ends their membership from here', async () => {

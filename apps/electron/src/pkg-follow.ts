@@ -1,6 +1,6 @@
 // A Mac lent to a master runs the master's release, never its own channel's newest nor one newer than the master's
-// (docs/several-machines.md): its app installs the version the master names when it runs an older one, never going back, by itself
-// once its engine says no agent turn runs here, and at once at a person's Update here, which updates this Mac alone.
+// (docs/several-machines.md): its app installs an older one up to the master's, by itself once no agent turn runs here and the app
+// allows it (auto-update.ts), and at once at a person's Update here, which updates this Mac alone.
 import fs from 'node:fs';
 import path from 'node:path';
 import type { UpdateLooked } from '@handline/app-core/shared';
@@ -9,20 +9,21 @@ import { isNewer, type VersionInstall } from '#src/pkg-update.ts';
 import type { UpdateFlow } from '#src/update-flow.ts';
 
 /** What a master asks of this app through an engine (app-update.json, node.heartbeat's app_update): its release, and when to install
- * it: 'now' its row's Update; 'idle' by itself once no window is open; 'due' by itself, windows open or not (this Mac is too old for
- * the master); '' at an Update here. The engine says '' for idle and due while an agent turn runs here. */
+ * it: 'now' its row's Update; 'idle' by itself once the app allows it; '' at an Update here. The engine says '' for idle while an
+ * agent turn runs here. */
 export interface MasterAsk {
   version: string;
-  install: '' | 'now' | 'idle' | 'due';
+  install: '' | 'now' | 'idle';
 }
 
-const INSTALLS: readonly MasterAsk['install'][] = ['now', 'idle', 'due'];
+const INSTALLS: readonly MasterAsk['install'][] = ['now', 'idle'];
 
 /** A MasterAsk from app-update.json's parsed text, null for anything else. */
 export function masterAsk(v: unknown): MasterAsk | null {
   const o = v as { version?: unknown; install?: unknown } | null;
   if (typeof o?.version !== 'string' || !o.version) return null;
-  const install = INSTALLS.find((i) => i === o.install) ?? '';
+  // A master may say 'due' (a Mac too old for it) to install over open windows: here it waits as 'idle' does.
+  const install = o.install === 'due' ? 'idle' : (INSTALLS.find((i) => i === o.install) ?? '');
   return { version: o.version, install };
 }
 
@@ -45,10 +46,11 @@ export class Follow {
     current: string;
     flow: UpdateFlow;
     /** Installs exactly one release; what comes of it is the install's own, shown by the view (pkg-install.ts). */
-    install: (version: string) => Promise<VersionInstall>;
+    install: (version: string, may?: () => boolean) => Promise<VersionInstall>;
     /** What is being installed, and putting a failure aside. */
-    installing: { state: () => State; drop: () => void };
-    windowOpen: () => boolean;
+    installing: { state: () => State; drop: () => void; pressed: () => void };
+    /** Whether an update may start by itself now (auto-update.ts). */
+    mayInstall: () => boolean;
     /** A version's release page, '' when this build has no repo. */
     page: (version: string) => string;
     /** The release whose install restarts this app, kept across the restart: its start says it was updated. */
@@ -88,9 +90,9 @@ export class Follow {
       return;
     }
     const behind = above(ask.version, current); // never back: a master behind this app goes up to it
-    const now = ask.install === 'now' || ask.install === 'due' || (ask.install === 'idle' && !this.o.windowOpen());
+    const now = ask.install === 'now' || (ask.install === 'idle' && this.o.mayInstall());
     if (behind && now) {
-      this.installMaster(ask.version);
+      this.installMaster(ask.version, ask.install === 'idle' ? this.o.mayInstall : undefined);
       return;
     }
     if (!behind) {
@@ -112,13 +114,16 @@ export class Follow {
   }
 
   /** 'installing' while an install runs, this one or one begun before; 'failed' while this version's failure waits for its retry. */
-  private installMaster(version: string): UpdateLooked {
+  private installMaster(version: string, may?: () => boolean): UpdateLooked {
     // One at a time: a version asked for while another installs goes in at a beat after that one failed, or the restart on it.
     const state = this.o.installing.state();
     if (state.at === 'failed' && state.want.from === 'master' && state.version === version) return 'failed';
-    if (state.at === 'installing' || state.at === 'asking' || this.o.flow.view.phase === 'preparing') return 'installing';
+    if (state.at === 'installing' || state.at === 'asking' || this.o.flow.view.phase === 'preparing') {
+      if (!may) this.o.installing.pressed();
+      return 'installing';
+    }
     this.keep(version);
-    void this.o.install(version);
+    void this.o.install(version, may);
     return 'installing';
   }
 

@@ -78,7 +78,7 @@ test("a version asked by its number is installed from its own release, not the c
 /** The install a real updater owns, as a Follow takes it. */
 const wired = (u: SelfUpdater) => ({
   install: (v: string) => u.installVersion(v),
-  installing: { state: () => u.install.state, drop: () => u.install.drop() },
+  installing: { state: () => u.install.state, drop: () => u.install.drop(), pressed: () => u.install.pressed() },
 });
 
 /** A Follow on an app at 0.40.0 whose master asks as `take` says; installs recorded. */
@@ -109,8 +109,8 @@ function follower({
       if (typeof answer === 'object') fail(answer.error);
       return answer;
     },
-    installing: { state: () => install.state, drop: () => install.drop() },
-    windowOpen: () => windowOpen,
+    installing: { state: () => install.state, drop: () => install.drop(), pressed: () => install.pressed() },
+    mayInstall: () => !windowOpen,
     page: (v) => `page of ${v}`,
     kept: { read: () => kept.v, write: (v) => void (kept.v = v) },
   });
@@ -142,9 +142,6 @@ test("a lent Mac's app offers the master's release, never its channel's newest, 
   const same = follower();
   same.f.take(ask('0.40.0'));
   assert.equal(same.flow.view.phase, 'idle', 'on the master release: nothing newer is offered here');
-  const due = follower();
-  due.f.take(ask('0.45.0', 'due')); // too old for the master: a window open does not hold it
-  assert.deepEqual(due.installs, ['0.45.0']);
   same.f.take(null);
   assert.equal(same.f.following(), false);
   assert.equal(same.flow.view.phase, 'idle', 'no master asks: its own channel offers again');
@@ -174,7 +171,7 @@ test("an Update on a lent Mac installs the master's release here alone; with thi
 });
 
 test("app-update.json's ask: the master's release and when to install it; anything else none", () => {
-  assert.deepEqual(masterAsk({ version: '0.4.0', install: 'due', newer: '0.5.0' }), { version: '0.4.0', install: 'due' });
+  assert.deepEqual(masterAsk({ version: '0.4.0', install: 'due', newer: '0.5.0' }), { version: '0.4.0', install: 'idle' }); // an older master
   assert.deepEqual(masterAsk({ version: '0.4.0', install: 'later' }), { version: '0.4.0', install: '' });
   assert.equal(masterAsk({ version: '' }), null);
   assert.equal(masterAsk(null), null);
@@ -187,7 +184,7 @@ test("an Update here wired to the real updater installs the master's release", a
     current: '0.40.0',
     flow,
     ...wired(u),
-    windowOpen: () => true,
+    mayInstall: () => false,
     page: (v) => `page of ${v}`,
   });
   f.take(ask('0.48.0'));
@@ -231,7 +228,6 @@ test('a lent Mac ahead of its master never goes back to its release', () => {
   const { f, flow, installs } = follower({ windowOpen: false });
   f.take(ask('0.38.0', 'now'));
   f.take(ask('0.38.0', 'idle'));
-  f.take(ask('0.38.0', 'due'));
   assert.deepEqual(installs, []);
   assert.equal(flow.view.phase, 'idle');
 });
@@ -255,8 +251,8 @@ test("an install of the master's release says updated after the restart, once", 
     current: '0.48.0',
     flow: restarted,
     install: async () => 'none',
-    installing: { state: () => ({ at: 'none' }), drop: () => undefined },
-    windowOpen: () => true,
+    installing: { state: () => ({ at: 'none' }), drop: () => undefined, pressed: () => undefined },
+    mayInstall: () => false,
     page: (v) => `page of ${v}`,
     kept: { read: () => kept.v, write: (v) => void (kept.v = v) },
   });
@@ -284,7 +280,7 @@ test("the master's release that went offline mid-install is tried again until it
     current: '0.40.0',
     flow,
     ...wired(u),
-    windowOpen: () => true,
+    mayInstall: () => false,
     page: (v) => `page of ${v}`,
   });
   const ports = (u as unknown as { ports: PkgPorts }).ports;
@@ -373,7 +369,7 @@ test("the channel's own install under way when the first ask comes is left to en
       current: '0.40.0',
       flow,
       ...wired(u),
-      windowOpen: () => true,
+      mayInstall: () => false,
       page: (v) => `page of ${v}`,
     });
     await u.lookNow();
@@ -422,4 +418,16 @@ test("Try again after the master's release could not be read leaves the failure 
   await tick();
   assert.equal(u.install.state.at, 'installing');
   assert.notEqual(flow.view.phase, 'failed');
+});
+
+test('a press on the offer while an install nobody asked for runs makes it theirs: it is not held at the restart', async () => {
+  const { u, flow, calls } = updater();
+  await u.check();
+  let open = false;
+  const asked = u.installVersion('0.50.0', () => !open);
+  open = true;
+  flow.act('restart');
+  await asked;
+  await tick();
+  assert.equal(calls.filter((c) => c.startsWith('swap')).length, 1);
 });

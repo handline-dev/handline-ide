@@ -202,12 +202,15 @@ export class SelfUpdater implements PkgUpdater {
 
   /** Installs exactly `version` at once, read from its own release, whichever channel it was built for: what the master asks of
    * this Mac, or of the master's own app its Update. */
-  async installVersion(version: string): Promise<VersionInstall> {
+  async installVersion(version: string, may?: () => boolean): Promise<VersionInstall> {
     const now = this.install.state;
-    if (now.at === 'installing' || now.at === 'asking')
-      return now.version === version ? 'installing' : { error: `version ${now.version} is already installing` };
+    if (now.at === 'installing' || now.at === 'asking') {
+      if (now.version !== version) return { error: `version ${now.version} is already installing` };
+      if (!may) this.install.pressed();
+      return 'installing';
+    }
     if (version === this.ports.current()) return 'none';
-    const turn = this.install.begin({ from: 'master', version }, version);
+    const turn = this.install.begin({ from: 'master', version }, version, may);
     if (turn === null) return 'installing';
     return this.goVersion(turn, version);
   }
@@ -231,7 +234,10 @@ export class SelfUpdater implements PkgUpdater {
    * idle question (they are there); says what came of it. A release file that names no build is a failed look, not none. */
   async lookNow(): Promise<UpdateLooked> {
     if (this.following()) return 'none';
-    if (this.going() || this.flow.view.phase === 'preparing') return 'installing';
+    if (this.going() || this.flow.view.phase === 'preparing') {
+      this.install.pressed();
+      return 'installing';
+    }
     try {
       const at = await this.locate();
       if (!at) return 'none';
@@ -304,7 +310,9 @@ export class SelfUpdater implements PkgUpdater {
   private start(latest: Latest): Promise<void> {
     if (this.ports.misplaced()) return Promise.resolve(this.move());
     const turn = this.install.begin({ from: 'channel' }, latest.version);
-    return turn === null ? Promise.resolve() : this.go(turn, latest);
+    if (turn !== null) return this.go(turn, latest);
+    this.install.pressed(); // a person's press while an install they did not ask for runs
+    return Promise.resolve();
   }
 
   /** The channel's newest, read again, installed in `turn` (Try again of a channel's failure). */
@@ -345,6 +353,7 @@ export class SelfUpdater implements PkgUpdater {
       };
       const ready = (await this.ahead.take(offered, say)) ?? (await this.prepare(offered, say));
       say('Restarting', 1, ready);
+      if (!this.install.restarts(turn)) return this.ports.discard(ready.zip);
       await this.ports.swapAndRestart(ready.staged);
     } catch (e) {
       this.install.fail(turn, {

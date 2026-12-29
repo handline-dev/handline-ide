@@ -42,6 +42,7 @@ export const CHANNELS = {
   updateChannel: 'handline:updateChannel',
   setUpdateChannel: 'handline:setUpdateChannel',
   setDownloadAhead: 'handline:setDownloadAhead',
+  setAutomaticUpdate: 'handline:setAutomaticUpdate',
   daemon: 'handline:daemon',
   notices: 'handline:notices',
   setNotices: 'handline:setNotices',

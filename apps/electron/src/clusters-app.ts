@@ -17,6 +17,7 @@ import { Follow } from '#src/pkg-follow.ts';
 import { packagedRelease } from '#src/pkg-update-app.ts';
 import { versionPage } from '#src/update-channel.ts';
 import type { ChannelPick } from '#src/channel-pick.ts';
+import type { AutoUpdate } from '#src/auto-update.ts';
 import type { SettingsFile } from '#src/mode.ts';
 import { engineDaemon, readFounderKey, type LoginPath } from '#src/own.ts';
 import { freePort } from '#src/free-port.ts';
@@ -226,19 +227,21 @@ function serveAppUpdate(clusters: Clusters, a: AppAround): Follow {
       channel: a.channel.inUse() ?? '',
       own,
       ...(update ? { update } : {}),
+      may_install: !a.auto.held(),
     });
   };
   a.flow.onChange(tell);
   a.channel.onChange(tell);
+  a.auto.onChange(tell);
   tell();
-  app.on('will-quit', () => clusters.tellApp({ version: a.version, ready: '', channel: '', own: '' }));
+  app.on('will-quit', () => clusters.tellApp({ version: a.version, ready: '', channel: '', own: '', may_install: !a.auto.heldClosed() }));
   const repo = packagedRelease(app.getAppPath())?.repo;
   const follow = new Follow({
     current: a.version,
     flow: a.flow,
     install: a.install,
     installing: a.installing,
-    windowOpen: a.windowOpen,
+    mayInstall: () => !a.auto.held(),
     page: (version) => (repo ? versionPage(repo, version) : ''),
     kept: keptFile(keptPath()),
   });
@@ -258,10 +261,10 @@ interface AppAround {
   version: string;
   flow: UpdateFlow;
   channel: ChannelPick;
-  windowOpen: () => boolean;
+  auto: AutoUpdate;
   /** Installs exactly one release (pkg-update.ts installVersion). */
-  install: (version: string) => Promise<VersionInstall>;
-  installing: Pick<Follow['o']['installing'], 'state' | 'drop'>;
+  install: (version: string, may?: () => boolean) => Promise<VersionInstall>;
+  installing: Follow['o']['installing'];
 }
 
 /** How often each engine's home is looked at for its master no longer knowing this Mac's device. */

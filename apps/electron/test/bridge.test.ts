@@ -208,26 +208,51 @@ test("update channel: read and picked only from the window, one of the three, on
     set: (c) => void picked.push(c),
     version: () => '0.1.9',
     source: () => source,
+    automatic: () => true,
+    setAutomatic: (on) => void autos.push(on),
     ahead: () => false,
     setAhead: (on) => void aheads.push(on),
     following: () => following,
     repo: 'o/r',
   });
   const aheads: boolean[] = [];
+  const autos: boolean[] = [];
   const [on, off] = [true, false]; // the IPC argument as the page sends it
   const top: Sender = { senderFrame: { url: `${ORIGIN}/`, parent: null } };
   const evil: Sender = { senderFrame: { url: 'https://evil.example/', parent: null } };
-  assert.deepEqual(u.get(top), { ok: true, channel: 'nightly', version: '0.1.9', source, ahead: false, following: false, repo: 'o/r' });
+  assert.deepEqual(u.get(top), {
+    ok: true,
+    channel: 'nightly',
+    version: '0.1.9',
+    source,
+    ahead: false,
+    automatic: true,
+    following: false,
+    repo: 'o/r',
+  });
   assert.deepEqual(u.setAhead(top, on), { ok: true });
   assert.equal(u.setAhead(top, 'yes').ok, false);
   assert.equal(u.setAhead(evil, off).ok, false);
   assert.deepEqual(aheads, [true]);
+  assert.deepEqual(u.setAutomatic(top, off), { ok: true });
+  assert.equal(u.setAutomatic(top, 'no').ok, false);
+  assert.equal(u.setAutomatic(evil, on).ok, false);
+  assert.deepEqual(autos, [false]);
   assert.equal(u.get(evil).ok, false);
   assert.deepEqual(u.set(top, 'canary'), { ok: true });
   assert.equal(u.set(top, 'edge').ok, false);
   assert.equal(u.set(evil, 'stable').ok, false);
   following = true;
-  assert.deepEqual(u.get(top), { ok: true, channel: 'nightly', version: '0.1.9', source, ahead: false, following: true, repo: 'o/r' });
+  assert.deepEqual(u.get(top), {
+    ok: true,
+    channel: 'nightly',
+    version: '0.1.9',
+    source,
+    ahead: false,
+    automatic: true,
+    following: true,
+    repo: 'o/r',
+  });
   assert.equal(u.set(top, 'stable').ok, false);
   following = false;
   now = null;

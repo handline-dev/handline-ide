@@ -44,6 +44,7 @@ import { UpdateFlow } from '#src/update-flow.ts';
 import { builtChannel, lateRelease } from '#src/pkg-update-app.ts';
 import { startReleases } from '#src/release-start.ts';
 import { ChannelPick } from '#src/channel-pick.ts';
+import { autoUpdateOf } from '#src/window-updates.ts';
 import { bundleAt } from '#src/bundle.ts';
 import { readBuildSha } from '#src/build-id.ts';
 import { removeOldService } from '#src/old-service.ts';
@@ -97,7 +98,6 @@ function readyApp(): void {
   app.dock?.setIcon(APP_ICON);
   allowListenerOrigin();
 }
-const windowOpen = () => !!win && !win.isDestroyed() && win.isVisible();
 /** Where an update is, for the notice, the tray and both sources of updates. */
 const flow = new UpdateFlow();
 // HANDLINE_TEST_UPDATE=<version> (tools/app.mjs start --update): a test instance shows that update downloaded and ready, to look at its popover.
@@ -344,6 +344,7 @@ if (!app.requestSingleInstanceLock({ background })) {
     const current = settings.read();
     if (!background) void askMoveAtStart(settings); // an app opened from Downloads or a disk image asks to move to Applications
     const channel = new ChannelPick(settings, current, builtChannel());
+    const auto = autoUpdateOf(settings, current, () => windowsOf(live()));
     flow.skipping(current.skippedVersion ?? '', (v) => settings.write({ ...settings.read(), skippedVersion: v }));
     const login = loginLaunch(current.openAtLogin, background, relaunched);
     // The device token, the layouts and the settings are kept per page origin, so the page keeps one port from launch to launch.
@@ -355,7 +356,7 @@ if (!app.requestSingleInstanceLock({ background })) {
     let joinedChanged = () => {}; // the badge counts every joined cluster's too, once the desk is up
     const release = lateRelease();
     // The shell's own calls (an agent's worktree, the badge); before the clusters, which ask it at once on a Mac whose own home joined a master.
-    const client = serveAppState(openClient(), { version: app.getVersion(), flow, channel, windowOpen, ...release });
+    const client = serveAppState(openClient(), { version: app.getVersion(), flow, channel, held: () => auto.held(), ...release });
     const { clusters, follow, resumeAccount } = serveClusters({
       origin,
       home,
@@ -369,7 +370,7 @@ if (!app.requestSingleInstanceLock({ background })) {
         tellEvery(live(), CHANNELS.clusters, v);
         joinedChanged();
       },
-      app: { version: app.getVersion(), flow, channel, windowOpen, install: release.install, installing: release.installing },
+      app: { version: app.getVersion(), flow, channel, auto, install: release.install, installing: release.installing },
       own: { client: () => client, daemon: () => own, follow: () => board.follow(windowsOf(live())), relay: ownDoor.relay, socket },
       noteWindow: () => noteWindow(live()),
     });
@@ -458,7 +459,7 @@ if (!app.requestSingleInstanceLock({ background })) {
       .then(() => following?.start());
     const checking = setInterval(() => void updater.check().catch(() => undefined), 30_000);
     app.on('quit', () => clearInterval(checking));
-    lookRelease = startReleases({ origin, flow, idle: idleOf(composer), channel, follow, release, settings, current });
+    lookRelease = startReleases({ origin, flow, idle: idleOf(composer), channel, follow, release, settings, current, auto });
 
     startDesk({
       client,

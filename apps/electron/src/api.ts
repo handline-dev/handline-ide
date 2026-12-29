@@ -21,6 +21,14 @@ export interface Ipc {
  * (webUtils.getPathForFile), '' for any other. */
 type ApiOptions = { zoom?: () => number; token?: string | null; pathOf?: (file: object) => string };
 
+/** Settings' Updates: what it shows, and what it sets. */
+const updateSettings = (call: ReturnType<typeof invoker>) => ({
+  updateChannel: () => call<Awaited<ReturnType<NonNullable<ShellApi['updateChannel']>>>>(CHANNELS.updateChannel),
+  setUpdateChannel: (c: unknown) => call<{ ok: true }>(CHANNELS.setUpdateChannel, c),
+  setDownloadAhead: (on: boolean) => call<{ ok: true }>(CHANNELS.setDownloadAhead, on),
+  setAutomaticUpdate: (on: boolean) => call<{ ok: true }>(CHANNELS.setAutomaticUpdate, on),
+});
+
 export function makeApi(ipc: Ipc, { zoom = () => 1, token = null, pathOf = () => '' }: ApiOptions = {}): ShellApi {
   // What comes before the page registered (a click, a link the app was opened with) is kept and delivered to the first listener.
   const waiting: NavigateTo[] = [];
@@ -97,9 +105,7 @@ export function makeApi(ipc: Ipc, { zoom = () => 1, token = null, pathOf = () =>
     build: () => call(CHANNELS.build),
     restartDaemon: () => call(CHANNELS.restartDaemon),
     update: () => call(CHANNELS.update),
-    updateChannel: () => call(CHANNELS.updateChannel),
-    setUpdateChannel: (c) => call(CHANNELS.setUpdateChannel, c),
-    setDownloadAhead: (on) => call(CHANNELS.setDownloadAhead, on),
+    ...updateSettings(call),
     updateAct: (what) => call(CHANNELS.updateAct, what),
     onUpdate: update.on,
     daemon: () => call(CHANNELS.daemon),
