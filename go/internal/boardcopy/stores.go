@@ -7,8 +7,10 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/handline/handline/go/kit/atomicfile"
 )
@@ -16,6 +18,41 @@ import (
 // StoreDir is where a home keeps the copy of person's own store: inside that person's folder, so the deny-read list that keeps
 // another person's agents out of the folder covers it, on the master (the replica) and on a runner (the mirror) alike.
 func StoreDir(home, person string) string { return filepath.Join(home, "people", person, "store-copy") }
+
+const markEvery = 10 * time.Second
+
+// matchedFile is where a machine's mirror of person's store says when it last held all the master sent it: beside the copy, in the
+// person's folder, so what removes the copy removes it too.
+func matchedFile(home, person string) string {
+	return filepath.Join(home, "people", person, "store-copy.matched")
+}
+
+// MarkMatched records that the mirror of person's store under home held all a pull sent it at at, which is the age of what a read of
+// that copy answers. A mark under markEvery old is left as it is, so a copy that is level is not written to every second.
+func MarkMatched(home, person string, at time.Time) error {
+	if was, ok := MatchedAt(home, person); ok && at.Sub(was) < markEvery {
+		return nil
+	}
+	return atomicfile.Write(matchedFile(home, person), strconv.FormatInt(at.Unix(), 10))
+}
+
+// MatchedAt is when the mirror of person's store under home last held all a pull sent it; false when it never did.
+func MatchedAt(home, person string) (time.Time, bool) {
+	b, err := os.ReadFile(matchedFile(home, person))
+	if err != nil {
+		return time.Time{}, false
+	}
+	n, err := strconv.ParseInt(strings.TrimSpace(string(b)), 10, 64)
+	return time.Unix(n, 0), err == nil
+}
+
+// ForgetMatched drops the record of MarkMatched, with the copy it described.
+func ForgetMatched(home, person string) error {
+	if err := os.Remove(matchedFile(home, person)); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	return nil
+}
 
 // storeIDFile holds the id of the store file beside it, made with the first copy: a store made anew has another, so the copy of
 // the old one is cleared (Start) and not carried on.

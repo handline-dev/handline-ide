@@ -7,6 +7,7 @@ The daemon's records and the team's files: its own Go module, `github.com/handli
 |---|---|
 | `db` | The statements on the daemon's tables |
 | `states`, `rowstate` | The states an agent is in, what wakes each, and the words agent_state.state holds |
+| `storecopyrows` | The read of a restored copy of a person's store, for a chat read while the main computer is away |
 | `stream` | The event stream clients subscribe to |
 | `team` | The agents' and accounts' files, routing, standing consent |
 | `agenthost` | What the daemon tells agentctl about a Handline home |

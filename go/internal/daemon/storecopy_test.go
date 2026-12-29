@@ -65,6 +65,9 @@ func TestAPersonStoreIsCopiedToTheOwnersMachineInItsPersonsFolderAndToItsPersons
 			}
 			_ = owners.Pull()
 		}
+		if _, ok := boardcopy.MatchedAt(home, p); !ok {
+			t.Fatalf("the owner's copy of %s's store says no age after it held all", p)
+		}
 	}
 
 	kimHome, kimNode, km := joinPerson(t, master, "p2")
@@ -80,5 +83,8 @@ func TestAPersonStoreIsCopiedToTheOwnersMachineInItsPersonsFolderAndToItsPersons
 	}
 	if _, err := os.Stat(boardcopy.StoreDir(kimHome, "p1")); err == nil {
 		t.Fatal("Kim's machine keeps a copy of another person's store")
+	}
+	if _, ok := boardcopy.MatchedAt(kimHome, "p2"); !ok {
+		t.Fatal("Kim's copy of their own store says no age after it held all")
 	}
 }

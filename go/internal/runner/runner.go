@@ -609,6 +609,7 @@ func Leave(home, next string) error {
 	if people, err := os.ReadDir(paths.PeopleDir(home)); err == nil {
 		for _, e := range people { // the copies of the people's stores
 			drop = append(drop, boardcopy.StoreDir(home, e.Name()))
+			_ = boardcopy.ForgetMatched(home, e.Name())
 		}
 	}
 	for _, p := range drop {
@@ -1843,6 +1844,9 @@ func (r *Runner) pullCopy(m *boardcopy.Mirror, person string) error {
 		var refused *rpc.Error
 		if errors.As(err, &refused) && (refused.Data["gate"] == "owner" || refused.Data["gate"] == "off") { // only the owner's machines keep one, and not one set off
 			m.Forget()
+			if person != "" {
+				_ = boardcopy.ForgetMatched(r.cfg.Home, person)
+			}
 			return os.RemoveAll(dir)
 		}
 		if errors.As(err, &refused) && (refused.Data["gate"] == "relay" || refused.Data["gate"] == "cellular") { // the link went over the relay, or onto phone data, meanwhile
@@ -1861,6 +1865,9 @@ func (r *Runner) pullCopy(m *boardcopy.Mirror, person string) error {
 		}
 		if cleared, err := boardcopy.Adopt(dir, res.Board); err != nil || cleared { // what it answered was for files no longer here
 			m.Forget()
+			if person != "" {
+				_ = boardcopy.ForgetMatched(r.cfg.Home, person)
+			}
 			if err != nil {
 				return err
 			}
@@ -1870,6 +1877,9 @@ func (r *Runner) pullCopy(m *boardcopy.Mirror, person string) error {
 			return err
 		}
 		if !res.More {
+			if person != "" {
+				return boardcopy.MarkMatched(r.cfg.Home, person, time.Now())
+			}
 			return nil
 		}
 	}
