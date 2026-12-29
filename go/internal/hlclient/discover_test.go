@@ -39,8 +39,12 @@ func TestADoorHeardWithAnotherFingerprintIsIgnored(t *testing.T) {
 	if _, _, err := DialMasterBrowsing([]string{dead}, fp, signer, heard(Found{other, otherFP}), time.Second); err == nil {
 		t.Fatal("a door with another fingerprint was dialled")
 	}
-	if _, _, err := DialMasterBrowsing([]string{dead}, fp, signer, heard(Found{other, fp}), time.Second); err == nil {
+	_, _, err := DialMasterBrowsing([]string{dead}, fp, signer, heard(Found{other, fp}), time.Second)
+	if err == nil {
 		t.Fatal("a door that says the pinned fingerprint but presents another certificate was taken for the master")
+	}
+	if strings.HasPrefix(NotReachableOn(err).Error(), NotReachable) {
+		t.Fatalf("a heard door that refused is not a network that cannot be reached: %v", err)
 	}
 	browsed := false
 	ws, found, err := DialMasterBrowsing([]string{master}, fp, signer, func(context.Context) []Found { browsed = true; return nil }, time.Second)

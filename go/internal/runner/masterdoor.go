@@ -9,13 +9,14 @@ import (
 
 // keepMasterDoor keeps the doors a heartbeat's answer says the master has now, and the fingerprint they present, in place of the list
 // this runner has: the master's addresses change with its network, and its answer, over a door pinned to it or over the relay's
-// key, is what says who it is. hlclient.SaidDoors says which answers are taken.
-func (r *Runner) keepMasterDoor(raw any) {
+// key, is what says who it is. hlclient.SaidDoors says which answers are taken; one from a master (from) this runner no longer obeys
+// is not: it can arrive after the switch.
+func (r *Runner) keepMasterDoor(from joined.Master, raw any) {
 	r.recordMu.Lock()
 	defer r.recordMu.Unlock()
 	r.mu.Lock()
 	addrs, fp, changed := hlclient.SaidDoors(r.cfg.Master, raw)
-	if !changed {
+	if !changed || from.Node != r.cfg.Master.Node || from.Signer != r.cfg.Master.Signer {
 		r.mu.Unlock()
 		return
 	}

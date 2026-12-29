@@ -2,6 +2,7 @@ package hlclient
 
 import (
 	"context"
+	"errors"
 	"net"
 	"slices"
 	"strconv"
@@ -100,6 +101,9 @@ func DialMasterBrowsing(addrs []string, fp, signer string, browse Browser, wait 
 	}
 	got, nerr := DialMasterAny(near, fp, signer)
 	if nerr != nil {
+		if !unanswered(nerr) { // a heard door that refused is why, not the network
+			err = errors.Join(err, nerr)
+		}
 		return nil, "", err
 	}
 	return got, got.RemoteAddr().String(), nil

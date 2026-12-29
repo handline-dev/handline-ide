@@ -159,6 +159,7 @@ type Runner struct {
 	procs    *procload.Tracker // every process here and whose it is, and its agents' servers: sampled every procload.Every
 
 	forwardCancel bool          // the link's master supports caller cancellation (under mu)
+	linkedTo      joined.Master // the master the link was made to (under mu); cfg.Master may name a later one before the link ends
 	linkReady     chan struct{} // closed when a new link is published (under mu)
 
 	seenAt       time.Time // when the master was last reached (under mu)
@@ -860,6 +861,7 @@ func (r *Runner) linkOnce(m joined.Master) (up bool, err error) {
 		return true, errors.New("the runner is stopping")
 	}
 	r.link, r.relayed, r.lastRelayed, r.onPath = l, relayed, relayed, onPath
+	r.linkedTo = m
 	r.forwardCancel, _ = got[ForwardCancelCapability].(bool)
 	r.wakeForwarders()
 	r.closeOffline()

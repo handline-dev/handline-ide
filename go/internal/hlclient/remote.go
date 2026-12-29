@@ -189,12 +189,25 @@ func (l Link) Doors() []string {
 }
 
 // NotReachableOn is err, a direct dial's, said in the words a person reads when no way is left: the relay is what reaches the master
-// from another network, and it needs the sign-in.
+// from another network, and it needs the sign-in. An err with a door that answered (a certificate or key that does not match, a
+// refusal) stays in its own words: signing in does not fix it.
 func NotReachableOn(err error) error {
-	if err == nil {
-		return nil
+	if err == nil || !unanswered(err) {
+		return err
 	}
 	return fmt.Errorf("%s (%w)", NotReachable, err)
+}
+
+// unanswered is whether no door of err's dial answered: every error in it is the network's.
+func unanswered(err error) bool {
+	if each, ok := err.(interface{ Unwrap() []error }); ok {
+		return !slices.ContainsFunc(each.Unwrap(), func(e error) bool { return !unanswered(e) })
+	}
+	if alert := (*net.OpError)(nil); errors.As(err, &alert) && alert.Op == "remote error" {
+		return false // the door answered with a TLS alert
+	}
+	var network net.Error
+	return errors.As(err, &network) || errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF)
 }
 
 // NotReachable is what a machine says when no door of its master answers and it has no relay to try.

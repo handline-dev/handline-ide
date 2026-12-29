@@ -52,7 +52,9 @@ func (r *Runner) beatDue(next <-chan time.Time) bool {
 // SendBeat is one heartbeat, nothing while the master is not reached; one with no answer ends the link, to be dialled again. Its answer names the sessions the master no longer places here:
 // their work goes to a rescue branch and they stop. A session whose terminal is gone (the machine restarted) goes the same way first.
 func (r *Runner) SendBeat() error {
-	l := r.linked()
+	r.mu.Lock()
+	l, from := r.link, r.linkedTo
+	r.mu.Unlock()
 	if l == nil {
 		return nil
 	}
@@ -70,7 +72,7 @@ func (r *Runner) SendBeat() error {
 	if doors, ok := got["doors"]; ok {
 		r.keepDoors(doors)
 	}
-	r.keepMasterDoor(got["master_door"])
+	r.keepMasterDoor(from, got["master_door"])
 	if keys, ok := got["relay_keys"]; ok {
 		r.keepRelayKeys(keys)
 	}

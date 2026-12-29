@@ -123,3 +123,19 @@ func TestNoDoorAnsweringAndNoRelaySaysSo(t *testing.T) {
 		t.Fatalf("said %q", got)
 	}
 }
+
+// A door that answered and was refused says so itself: signing in would not fix it, also when other doors did not answer.
+func TestADoorThatAnsweredKeepsItsOwnWords(t *testing.T) {
+	other := httptest.NewTLSServer(http.NotFoundHandler())
+	defer other.Close()
+	gone := httptest.NewServer(http.NotFoundHandler())
+	dead := strings.TrimPrefix(gone.URL, "http://")
+	gone.Close()
+	_, err := DialMasterAny([]string{dead, strings.TrimPrefix(other.URL, "https://")}, strings.Repeat("ab", 32), "cd")
+	if err == nil {
+		t.Fatal("dialled a door with another certificate")
+	}
+	if got := NotReachableOn(err).Error(); strings.HasPrefix(got, NotReachable) {
+		t.Fatalf("said %q", got)
+	}
+}
