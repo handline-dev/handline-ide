@@ -8,6 +8,7 @@ import { weeksOf } from '#src/usage.ts';
 import { seatsOf } from '#src/usage-vendors.ts';
 import { MASTER_NODE } from '#src/lentnode.ts';
 import { TERMINAL_CAPS, TEXT_CAPS, viewerOf, type Conn } from '#src/conn.ts';
+import { healthWith } from '#src/disklow.ts';
 import { loginNeedFor } from '#src/loginneeds.ts';
 import { badRequest, Failure, invalidParams, refused } from '#src/errors.ts';
 import type { Script } from '#src/script.ts';
@@ -358,7 +359,7 @@ export function daemonStatus(d: CoreHost) {
     missing: withInstall(d, missingTools(d)),
     vendors: withInstall(d, d.admin.vendors),
     githubRemote: d.script.githubRemote,
-    health: d.admin.health,
+    health: healthWith(d.admin.health, d.admin.paused ? [] : d.admin.machineNeeds),
     weeks: weeksOf({ nowIso: d.iso(), ...seatsOf(d.accounts) }),
     relayPages: d.relayPages,
     diskFree: d.knobs.diskFree,

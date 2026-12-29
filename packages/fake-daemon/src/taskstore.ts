@@ -4,7 +4,7 @@ import type { Script } from '#src/script.ts';
 import type { FakeRequests } from '#src/requests.ts';
 import type { Session } from '#src/session.ts';
 import { TASK_STATE_GROUPS } from '@handline/contract';
-import type { AgentRef, PersonRef, HistoryRow, Lesson, Task, TaskDetail, TaskLook } from '@handline/contract';
+import type { AgentRef, PersonRef, HistoryRow, Lesson, MachineNeed, Task, TaskDetail, TaskLook } from '@handline/contract';
 import { seedTasks } from '#src/seedtasks.ts';
 import { changes } from '#src/history.ts';
 import { taskFields, type Row } from '#src/taskrow.ts';
@@ -38,6 +38,8 @@ export interface Host {
   sessions: Map<string, Session>;
   uploads: FakeAttachments;
   inbox: FakeInbox;
+  /** The machine's needs, each a warning on the founder's turn. */
+  admin: { machineNeeds: readonly MachineNeed[] };
   requests: FakeRequests;
   script: Pick<Script, 'proposals' | 'boardSay'>;
   /** The people on the board, whose handles a person's comment names. */

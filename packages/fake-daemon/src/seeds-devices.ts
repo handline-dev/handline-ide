@@ -2,6 +2,7 @@
 // master's), a server Off, a Mac on the master's build, a Mac offline since a while ago, and another Mac Off. The master's own Mac stays first,
 // with the seeded phones after.
 import type { FakeDaemon } from '#src/daemon.ts';
+import { needItem } from '#src/disklow.ts';
 import { LOGIN_SEEDS } from '#src/seeds-logins.ts';
 import { AGENTS } from '#src/fixtures.ts';
 import { holdPlaced } from '#src/heldon.ts';
@@ -73,24 +74,10 @@ export const DEVICE_SEEDS: Record<string, Seed> = {
   },
   /** The master's disk under 10 GB, as the daemon says it: the bar's line, the warning in Requests and the device page. */
   'low-disk': (d) => {
-    const free = 7.4 * 2 ** 30;
-    const title = 'mac: disk low, 7.4 GB free';
-    d.knobs.diskFree = free;
-    d.admin.health = { level: 'held', text: 'mac: disk low', since: ago(2), kind: 'need', machine: SELF_NODE };
-    d.tasks.warnings.push({
-      task: null,
-      title,
-      kind: 'warning',
-      source: 'machine',
-      id: 'disk',
-      agent: null,
-      ask: null,
-      warning: { kind: 'disk', machine: SELF_NODE },
-      items: [],
-      unread: 0,
-      first_unread: null,
-      last_at: ago(2),
-    });
+    const need = { kind: 'disk' as const, since: ago(2), text: 'mac: disk low, 7.4 GB free' };
+    d.knobs.diskFree = 7.4 * 2 ** 30;
+    d.admin.machineNeeds = [need];
+    d.emit('for_you', 'for_you.opened', { title: need.text, data: needItem(need) });
   },
   /** An account at its usage limit holds a start while the week, all accounts together, is on pace. */
   'account-hold': (d) => {

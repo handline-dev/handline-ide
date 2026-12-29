@@ -1,5 +1,6 @@
 // The fake daemon's task comments: the comments on a row, the asks to the founder they raise, and who was told.
 import type { Comment, CommentFile, CommentReader, MacAsk, Prompt, WarningAnswer } from '@handline/contract';
+import { needWarnings } from '#src/disklow.ts';
 import { refs } from '#src/attachments.ts';
 import { promptRows } from '#src/promptrows.ts';
 import type { Session } from '#src/session.ts';
@@ -122,7 +123,7 @@ export class TaskComments extends TaskStore {
   /** warning.dismiss: the warning leaves requests.view and the dismissal is kept; false when there is no warning by that id. A
    *  second dismissal is accepted and keeps nothing. */
   dismissWarning(id: string): boolean {
-    const w = this.warnings.find((x) => x.id === id && x.source !== 'macos');
+    const w = this.allWarnings().find((x) => x.id === id && x.source !== 'macos');
     if (!w) return false;
     if (!this.dismissed.has(id)) {
       this.host.emit('for_you', 'for_you.closed', { title: w.title, data: { kind: 'machine', id } });
@@ -227,8 +228,12 @@ export class TaskComments extends TaskStore {
     // As the daemon: an ask on a draft is left out while its story has a row, which asks for the draft's Run; a warning about a draft
     // waits until it is queued.
     for (const [key, r] of answer) if (this.storyStands(r.task, answer)) answer.delete(key);
-    const shown = this.warnings.filter((w) => !this.dismissed.has(w.id!) && !this.isDraft(w.task));
+    const shown = this.allWarnings().filter((w) => !this.dismissed.has(w.id!) && !this.isDraft(w.task));
     return [...answer.values(), ...prompts, ...shown].map((r) => ({ ...r, holds: r.holds ?? [] })).sort(newest);
+  }
+
+  private allWarnings(): Pending[] {
+    return [...needWarnings(this.host.admin.machineNeeds), ...this.warnings];
   }
 
   private isDraft(task: number | null | undefined): boolean {
