@@ -23,3 +23,21 @@ func TestOnlyAPersonCanStartATaskMove(t *testing.T) {
 		t.Fatalf("answer %v, request %+v", answer, got)
 	}
 }
+
+func TestTaskPlacesPassesTheTaskAndReaderToTheMovePolicy(t *testing.T) {
+	r := newRig(t)
+	var task int64
+	var person string
+	r.e.TaskPlaces = func(id int64, who string) (taskmove.Places, error) {
+		task, person = id, who
+		return taskmove.Places{CanMove: true, Places: []taskmove.Place{{Node: "machine", LoggedIn: true}}}, nil
+	}
+	c := r.dial(false)
+	answer := result(t, c.call("task.places", map[string]any{"task": 4}))
+	if task != 4 || person != "p1" || answer["can_move"] != true {
+		t.Fatalf("read: %v, task %d person %q", answer, task, person)
+	}
+	if got := c.call("task.places", map[string]any{"task": 0}); got["error"] == nil {
+		t.Fatalf("invalid task accepted: %v", got)
+	}
+}

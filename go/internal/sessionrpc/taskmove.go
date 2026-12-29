@@ -15,6 +15,14 @@ import (
 // StartTaskMove starts a person's task move and returns its recorded action.
 type StartTaskMove func(taskmove.Request) (actions.Row, error)
 
+func (e *Env) taskPlaces(c *rpc.Conn, params map[string]any) (any, error) {
+	task, ok := rpc.AsInt(params["task"])
+	if !ok || task <= 0 {
+		return nil, rpc.BadParam("task is a task number", "task")
+	}
+	return e.TaskPlaces(task, c.Caller.Actor())
+}
+
 func (e *Env) taskMove(c *rpc.Conn, params map[string]any) (any, error) {
 	if !actor.IsPerson(c.Caller.Actor()) || (c.Caller.Kind != "person" && c.Caller.Kind != "device") {
 		return nil, rpc.Refused("Only a person can move a task.", "role", "")

@@ -22,6 +22,7 @@ import (
 	"github.com/handline/handline/go/internal/jobadopt"
 	"github.com/handline/handline/go/internal/outcome"
 	"github.com/handline/handline/go/internal/projectdir"
+	"github.com/handline/handline/go/internal/taskmove"
 	"github.com/handline/handline/go/kit/addr"
 	"github.com/handline/handline/go/kit/lock"
 	"github.com/handline/handline/go/protocol/rpc"
@@ -88,6 +89,7 @@ type Env struct {
 	// StartMove begins a move and answers its action at once, end waiting for its end; a refusal kept on an action has both. nil: no workspace.move.
 	StartMove     func(ws, machine, requestID string) (action map[string]any, end func() (said string, err error), err error)
 	StartTaskMove StartTaskMove
+	TaskPlaces    func(task int64, person string) (taskmove.Places, error)
 	// DismissAction hides a finished action; nil serves no action.dismiss.
 	DismissAction func(id int64) error
 	// CancelWorkspaceMove ends a workspace's move (its key or name) still waiting for its agents, or refuses; nil cancels no move.
@@ -190,15 +192,6 @@ func Register(s *rpc.Server, e *Env) {
 	if e.InterruptTerminal != nil {
 		s.Register("session.interrupt", rpc.Method{Session: true, Handler: e.interrupt})
 	}
-}
-
-// refusal is a refusal whose gate is read off its words.
-func refusal(why string) error {
-	gate := "state"
-	if strings.Contains(why, TypingElsewhere) {
-		gate = "terminal_lock"
-	}
-	return rpc.Refused(why, gate, "")
 }
 
 // done's ok: the call was accepted, or refused with said as its reason.

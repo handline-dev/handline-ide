@@ -3,10 +3,12 @@ package compose
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/handline/handline/go/data/actions"
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/data/workrefs"
 	"github.com/handline/handline/go/internal/nodes"
 	"github.com/handline/handline/go/internal/runner"
@@ -44,7 +46,7 @@ func (p *Parts) startTaskMove(cfg Config) sessionrpc.StartTaskMove {
 			return
 		}
 		ports := &taskMovePorts{p: p, cfg: cfg, reg: reg, placer: placer}
-		ports.policy = taskmove.Policy{DB: p.db, PickFor: placer.PickFor, Offline: reg.Offline, IsOn: reg.IsOn, ShareOf: reg.ShareOf, Takes: reg.Takes}
+		ports.policy = taskmove.Policy{DB: p.db, Self: reg.Self, PickFor: placer.PickFor, Offline: reg.Offline, IsOn: reg.IsOn, ShareOf: reg.ShareOf, Takes: reg.Takes}
 		p.taskMoves = &taskmove.Mover{DB: p.db, Ports: ports, Now: cfg.Now}
 	})
 	if p.taskMoves == nil {
@@ -68,6 +70,31 @@ func (p *taskMovePorts) Prepare(in taskmove.Request) (taskmove.Plan, error) {
 
 func (p *taskMovePorts) CheckTarget(plan taskmove.Plan) error {
 	return p.policy.CheckTarget(plan)
+}
+
+func (p *taskMovePorts) Places(task int64, person string) (taskmove.Places, error) {
+	accounts, err := team.AccountsOf(p.p.db, person)
+	if err != nil {
+		return taskmove.Places{}, err
+	}
+	remote := p.reg.LoggedIn()
+	own := map[string]bool{}
+	for account := range accounts {
+		in, known := (team.Accounts{Home: p.cfg.Home}).LoginState(account)
+		own[account] = in && known
+	}
+	return p.policy.ListPlaces(task, person, func(agent, _ string, node string) (bool, error) {
+		vendor := p.p.LC.Launch.Ports.Vendors.AgentVendor(agent)
+		for account := range accounts {
+			if p.p.LC.Launch.Ports.Vendors.AccountVendor(account) != vendor {
+				continue
+			}
+			if node == p.reg.Self && own[account] || node != p.reg.Self && slices.Contains(remote[account], node) {
+				return true, nil
+			}
+		}
+		return false, nil
+	})
 }
 
 func (p *taskMovePorts) Drain(plan taskmove.Plan, pin func(bool) error) (func(), error) {

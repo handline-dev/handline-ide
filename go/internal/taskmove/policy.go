@@ -16,6 +16,7 @@ import (
 // Policy reads the caller, task and machines before a move action begins.
 type Policy struct {
 	DB      db.Q
+	Self    string
 	PickFor func(agent, person string) (string, error)
 	Offline func(agent string) (node string, offline bool)
 	IsOn    func(node string) (bool, error)
@@ -25,6 +26,35 @@ type Policy struct {
 
 // Prepare checks that the source is current, the person may move it and the target permits them.
 func (p Policy) Prepare(in Request) (Plan, error) {
+	plan, err := p.Source(in)
+	if err != nil {
+		return Plan{}, err
+	}
+	to := in.To
+	switch to {
+	case "this":
+		to = in.CallerNode
+	case "shared":
+		to, err = p.PickFor(plan.Agent, in.Person)
+		if err != nil {
+			return Plan{}, err
+		}
+	}
+	if to == "" {
+		return Plan{}, rpc.Refused("No machine shared with you can take it now.", "device", "")
+	}
+	if to == in.From {
+		return Plan{}, rpc.Refused("The task is already on that machine.", "state", "")
+	}
+	plan.Move.To = to
+	if err := p.CheckTarget(plan); err != nil {
+		return Plan{}, err
+	}
+	return plan, nil
+}
+
+// Source checks whether this person may move the task, before choosing a target.
+func (p Policy) Source(in Request) (Plan, error) {
 	role, err := addr.PersonRole(p.DB, in.Person)
 	if err != nil {
 		return Plan{}, err
@@ -68,28 +98,9 @@ func (p Policy) Prepare(in Request) (Plan, error) {
 	if !offline && person != in.Person {
 		return Plan{}, rpc.Refused("Take over is for a task whose device is offline.", "state", "")
 	}
-	to := in.To
-	switch to {
-	case "this":
-		to = in.CallerNode
-	case "shared":
-		to, err = p.PickFor(task.Acting, in.Person)
-		if err != nil {
-			return Plan{}, err
-		}
-	}
-	if to == "" {
-		return Plan{}, rpc.Refused("No machine shared with you can take it now.", "device", "")
-	}
-	if to == in.From {
-		return Plan{}, rpc.Refused("The task is already on that machine.", "state", "")
-	}
 	plan := Plan{Agent: task.Acting, SourceOffline: offline, Move: taskwrites.DeviceMove{
-		Task: in.Task, Claim: task.Claim, From: in.From, To: to, Person: in.Person, Holder: task.Acting, SourceOffline: offline,
+		Task: in.Task, Claim: task.Claim, From: in.From, Person: in.Person, Holder: task.Acting, SourceOffline: offline,
 	}}
-	if err := p.CheckTarget(plan); err != nil {
-		return Plan{}, err
-	}
 	return plan, nil
 }
 
