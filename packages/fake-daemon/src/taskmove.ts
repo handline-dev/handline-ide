@@ -107,7 +107,7 @@ function seatFor({ sessions, lands, agentChanged, now }: MoveCall, agent: string
 
 /** As the daemon's placement picks: of every machine, the main one and the caller's own included, that shares, lets the person in and
  * takes a session now, the least busy; '' when none does. */
-function sharedPick({ admin, caller, now }: MoveCall): string {
+export function sharedPick({ admin, caller, now }: MoveCall): string {
   const cpu = new Map((admin.lentNodes(now) as unknown as Node[]).map((n) => [n.id as string, n.cpu_hour_pct ?? 0]));
   const takes = (node: string) => {
     const side = admin.moveSide(node);

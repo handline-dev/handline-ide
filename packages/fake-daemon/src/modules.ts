@@ -38,6 +38,7 @@ import { accountsReply, view, type Session } from '#src/session.ts';
 import type { FakeTasks } from '#src/tasks.ts';
 import { taskCall } from '#src/taskcall.ts';
 import { dismissMove, moveTask, seatPorts } from '#src/taskmove.ts';
+import { taskPlaces } from '#src/taskplaces.ts';
 import type { FakeWork } from '#src/workroom.ts';
 import type { FakeWorkspaces } from '#src/workspaces.ts';
 import type { FakeRules } from '#src/workspacerules.ts';
@@ -433,6 +434,7 @@ function taskOf({ d, c, method, p }: { d: ModuleHost; c: Conn; method: string; p
     script: d.script,
     callerNode,
     move: () => moveTask({ tasks, admin, sessions, p, caller: c.caller, callerNode, now: d.iso(), ...seatPorts(d) }),
+    places: () => taskPlaces({ tasks, admin, sessions, p, caller: c.caller, callerNode, now: d.iso(), ...seatPorts(d) }, d.accounts),
   });
 }
 

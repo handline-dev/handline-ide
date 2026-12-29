@@ -231,6 +231,7 @@ const SERVED = new Set([
   'task.changes',
   'task.file',
   'task.pr',
+  'task.places',
   'task.move',
   'task.new',
   'task.edit',

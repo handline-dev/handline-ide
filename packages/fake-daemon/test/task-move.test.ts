@@ -21,6 +21,32 @@ async function started(from = 'm-fake') {
   return { client, daemon, get, move, ended };
 }
 
+test('task places lists available machines and reflects a move in progress', async () => {
+  const { client, daemon, move } = await started();
+  const to = [...daemon.admin.lent.values()].find((n) => n.node !== 'm-fake' && n.on && n.row.online !== false)!.node;
+  daemon.admin.shares.set({ key: 'share', node: to }, 'team', daemon.admin.personOfNode(to)!);
+  daemon.tasks.deviceMoves.stepMs = 100;
+  const before = await client.call('task.places', { task: TASK });
+  assert.equal(before.can_move, true);
+  assert.ok(before.places.some((p) => p.node === 'm-fake'));
+  assert.ok(before.places.some((p) => p.node === to && p.shared));
+  assert.ok(before.shared && before.places.some((p) => p.node === before.shared));
+  await assert.rejects(client.call('task.places', { task: 0 }), (e: RpcError) => e.code === 'bad_request');
+  await assert.rejects(client.call('task.places', { task: 999999 }), (e: RpcError) => e.code === 'not_found');
+  await move(to, 'places-move');
+  assert.equal((await client.call('task.places', { task: TASK })).can_move, false);
+  client.close();
+});
+
+test('an agent cannot read task places even when the source is offline', async () => {
+  const { client, daemon } = setup({ role: 'agent' });
+  applySeeds(daemon, 'devices');
+  daemon.tasks.place(TASK, 'n-gone');
+  await client.start();
+  await assert.rejects(client.call('task.places', { task: TASK }), (e: RpcError) => e.code === 'refused' && e.gate === 'role');
+  client.close();
+});
+
 test('a move runs as one action and changes the machine only when it ends', async () => {
   const { client, daemon, get, move, ended } = await started();
   daemon.tasks.deviceMoves.stepMs = 20;
@@ -85,10 +111,15 @@ test("another person's take over of an offline machine's task hands it to their 
   const to = [...daemon.admin.lent.values()].find((n) => n.node !== 'm-fake' && n.on && n.row.online !== false)!.node;
   daemon.admin.shares.set({ key: 'share', node: to }, 'team', daemon.admin.personOfNode(to)!);
   const holder = (await client.call('task.get', { task: TASK })).to;
+  const places = await client.call('task.places', { task: TASK });
+  assert.equal(places.can_move, true);
+  assert.equal(places.places.find((place) => place.node === 'n-gone')?.shared, false);
+  assert.ok(places.shared);
   await client.call('task.move', { task: TASK, from: 'n-gone', to: 'shared', request_id: 'r1' });
   await until(() => daemon.tasks.deviceMoves.last(TASK)?.state !== 'running');
   const moved = await client.call('task.get', { task: TASK });
   assert.equal(moved.last_action?.state, 'done');
+  assert.equal(moved.device, places.shared);
   assert.notEqual(moved.acting, holder);
   assert.equal(daemon.sessions.get(moved.acting!)?.fx.view?.owner, 'p2');
   assert.equal(daemon.sessions.get(moved.acting!)?.fx.task?.id, TASK);

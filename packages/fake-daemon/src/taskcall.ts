@@ -26,17 +26,7 @@ const PLAIN: Record<string, [said: string, run: (c: Call) => void]> = {
   ],
 };
 
-/** Answers one task method, turning the store's refusals into the daemon's errors. */
-export function taskCall({
-  tasks,
-  method,
-  p,
-  person,
-  agent,
-  script,
-  callerNode,
-  move,
-}: {
+type TaskCall = {
   tasks: FakeTasks;
   method: string;
   p: Record<string, unknown>;
@@ -47,7 +37,11 @@ export function taskCall({
   callerNode?: () => string;
   /** task.move's answer. */
   move?: () => { action: unknown };
-}): unknown {
+  places?: () => unknown;
+};
+
+/** Answers one task method, turning the store's refusals into the daemon's errors. */
+export function taskCall({ tasks, method, p, person, agent, script, callerNode, move, places }: TaskCall): unknown {
   const ok = (said: string, extra?: Record<string, unknown>) => script.accepted(said, extra);
   tasks.by = person;
   const plain = Object.hasOwn(PLAIN, method) ? PLAIN[method] : undefined;
@@ -103,6 +97,8 @@ export function taskCall({
         return tasks.recipients(p, person);
       case 'task.move':
         return ok('The move has begun.', move?.());
+      case 'task.places':
+        return places?.();
       case 'task.new': {
         if (p.this_device !== undefined && typeof p.this_device !== 'boolean')
           throw invalidParams('this_device is true or false', 'this_device');
