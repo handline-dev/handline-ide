@@ -125,6 +125,7 @@ type rigged struct {
 	m        *Mover
 	mini     *machine // the master's own, where shop is
 	air      *machine
+	mu       sync.Mutex // guards what the session ports read and write while a move runs
 	sessions map[string]*session
 	held     map[string]string
 	events   []string
@@ -150,13 +151,12 @@ func rig(t *testing.T) *rigged {
 	}
 	r := &rigged{mini: &machine{name: "Mac mini"}, air: &machine{name: "MacBook Air"}, held: map[string]string{},
 		sessions: map[string]*session{"a1": {alive: true}, "a2": {}}, blockers: map[string]string{}}
-	var mu sync.Mutex
 	ports := Sessions{
 		Blocker: func(a string) string { return r.blockers[a] },
-		Alive:   func(a string) bool { mu.Lock(); defer mu.Unlock(); return r.sessions[a].alive },
+		Alive:   func(a string) bool { r.mu.Lock(); defer r.mu.Unlock(); return r.sessions[a].alive },
 		Idle: func(a string) bool {
-			mu.Lock()
-			defer mu.Unlock()
+			r.mu.Lock()
+			defer r.mu.Unlock()
 			s := r.sessions[a]
 			if s.busy > 0 {
 				s.busy--
@@ -165,22 +165,22 @@ func rig(t *testing.T) *rigged {
 			return true
 		},
 		Close: func(a string) (bool, string) {
-			mu.Lock()
-			defer mu.Unlock()
+			r.mu.Lock()
+			defer r.mu.Unlock()
 			r.sessions[a].alive, r.sessions[a].closed = false, true
 			r.events = append(r.events, "close "+a)
 			return true, ""
 		},
 		LetGo: func(a string) (bool, string) {
-			mu.Lock()
-			defer mu.Unlock()
+			r.mu.Lock()
+			defer r.mu.Unlock()
 			r.sessions[a].letGo = true
 			r.events = append(r.events, "let go "+a)
 			return true, ""
 		},
 		Forget: func(a string) {
-			mu.Lock()
-			defer mu.Unlock()
+			r.mu.Lock()
+			defer r.mu.Unlock()
 			r.events = append(r.events, "forget "+a)
 		},
 	}

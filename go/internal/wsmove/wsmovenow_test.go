@@ -3,7 +3,6 @@ package wsmove
 import (
 	"errors"
 	"strings"
-	"sync"
 	"testing"
 	"time"
 
@@ -16,7 +15,6 @@ import (
 // busyRig is rig with both agents alive and in a turn that never ends by itself: only an interrupt ends it.
 type busyRig struct {
 	*rigged
-	mu     sync.Mutex
 	inTurn map[string]bool
 	asked  map[string]bool
 	stages []string // the stage and progress the record said at each interrupt
