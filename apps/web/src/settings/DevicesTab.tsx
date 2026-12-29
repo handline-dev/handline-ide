@@ -94,7 +94,18 @@ function UpdateAll({ step }: { step: ClusterUpdateStep | undefined }) {
 }
 
 /** The list, or one device's page: `open` is that device, by its id or its node id, '' for the list. */
-export function DevicesTab({ open, setOpen, close }: { open: string; setOpen: (device: string) => void; close: () => void }) {
+export function DevicesTab({
+  open,
+  setOpen,
+  close,
+  lit,
+}: {
+  open: string;
+  setOpen: (device: string) => void;
+  close: () => void;
+  /** The setting on the open device's page to scroll to and light. */
+  lit?: string;
+}) {
   const q = useDevices();
   const alone = useAlone();
   const [showOld, setShowOld] = useState(false);
@@ -104,7 +115,7 @@ export function DevicesTab({ open, setOpen, close }: { open: string; setOpen: (d
   const clusterName = useClusterName()?.name ?? '';
   const step = useClusterUpdate();
   const page = open ? q.rows.find((r) => r.id === open || r.node?.id === open || (open === MASTER && r.master)) : undefined;
-  if (page) return <DevicePage row={page} q={q} back={close} />;
+  if (page) return <DevicePage row={page} q={q} back={close} lit={lit} />;
   const recent = q.rows.filter((r) => !r.stale);
   // A cluster this Mac joined (another's, or the one its own home joined) is left from here too.
   const joinedId = cluster || (ownJoined ? '' : null);

@@ -4,8 +4,9 @@
 import { day, usd } from '@handline/app-core/shared';
 import { useRead } from '@handline/app-data';
 import { CircleDollarSign, Cpu, Eye, Shrink } from 'lucide-react';
-import { useEffect, useState, type ReactNode } from 'react';
-import { RegistryRow, rowId, Section, type SettingItem } from '#src/settings/RegistryRow.tsx';
+import type { ReactNode } from 'react';
+import { useLitRow } from '#src/settings/useLitRow.ts';
+import { RegistryRow, Section, type SettingItem } from '#src/settings/RegistryRow.tsx';
 import { SettingsPage } from '#src/settings/SettingsPage.tsx';
 import { ScreenCapture } from '#src/settings/ScreenCapture.tsx';
 import { Lessons } from '#src/settings/AgentPage.tsx';
@@ -38,7 +39,7 @@ export const isAgentDefault = (s: SettingItem) => !!s.surface;
 export function AgentDefaults({ lit, showCaptures }: { lit?: string; showCaptures: () => void }) {
   const listRead = useRead('settings.list', {});
   const list = listRead.data?.settings ?? [];
-  const shown = useLit(lit);
+  const shown = useLitRow(lit);
   const me = useMe();
   const groups = [...new Set(list.filter(isAgentDefault).map((s) => s.group))];
   return (
@@ -66,19 +67,6 @@ export function AgentDefaults({ lit, showCaptures }: { lit?: string; showCapture
       {me && <Lessons agent={me} founder />}
     </SettingsPage>
   );
-}
-
-/** Scrolls to the row Cmd-K named and lights it for a moment. */
-function useLit(key: string | undefined) {
-  const [on, setOn] = useState(key);
-  const loaded = !!useRead('settings.list', {}).data;
-  useEffect(() => {
-    if (!key || !loaded) return;
-    document.getElementById(rowId(key))?.scrollIntoView({ block: 'center' });
-    const t = setTimeout(() => setOn(undefined), 1500);
-    return () => clearTimeout(t);
-  }, [key, loaded]);
-  return on;
 }
 
 function ThisWeek() {

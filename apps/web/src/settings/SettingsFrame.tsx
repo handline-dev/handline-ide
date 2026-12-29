@@ -72,7 +72,12 @@ export function SettingsFrame({ to, opening, inWindow = false }: { to: SettingsT
                 {section === 'notifications' && <NotificationsTab />}
                 {section === 'permissions' && <PermissionsTab />}
                 {section === 'devices' && (
-                  <DevicesTab open={place.device} setOpen={(device) => goTo({ device })} close={() => closeDevice(place.device)} />
+                  <DevicesTab
+                    lit={place.device === to.device ? to.setting : undefined}
+                    open={place.device}
+                    setOpen={(device) => goTo({ device })}
+                    close={() => closeDevice(place.device)}
+                  />
                 )}
                 {section === 'data' && <DataTab />}
                 {section === 'account' && <AccountPage />}

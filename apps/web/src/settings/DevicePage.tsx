@@ -15,6 +15,7 @@ import { DeviceFailedCard } from '#src/settings/DeviceResult.tsx';
 import { DeviceUpdate } from '#src/settings/DeviceUpdate.tsx';
 import { SharedMark } from '#src/settings/SharedMark.tsx';
 import { LendRow } from '#src/settings/ShareRow.tsx';
+import { CellularRow } from '#src/settings/CellularRow.tsx';
 import { PersonMark } from '#src/settings/MachineItem.tsx';
 import { DeviceAccounts, LoginNeeds } from '#src/settings/DeviceAccounts.tsx';
 import { canUpdate, othersDevice, type DeviceRow, type useDevices } from '#src/settings/data/devices.ts';
@@ -48,12 +49,13 @@ function ServiceLines({ row }: { row: DeviceRow }) {
 }
 
 /** A lent machine's load and agents. */
-function LentSections({ row, q }: { row: DeviceRow; q: Devices }) {
+function LentSections({ row, q, lit }: { row: DeviceRow; q: Devices; lit?: string }) {
   const battery = row.node?.online ? row.node.battery : null;
   return (
     <>
       <DeviceResources node={row.node} row={row} q={q} />
       {row.node && row.runner && <LendRow row={row} />}
+      {row.node?.cellular_limit !== undefined && row.kind === 'mac' && <CellularRow row={row} lit={lit} />}
       {typeof battery === 'boolean' && (
         <p className="flex items-center gap-2 text-xs text-muted">
           {battery ? <BatteryMedium size={14} /> : <Plug size={14} />}
@@ -65,7 +67,7 @@ function LentSections({ row, q }: { row: DeviceRow; q: Devices }) {
   );
 }
 
-export function DevicePage({ row, q, back }: { row: DeviceRow; q: Devices; back: () => void }) {
+export function DevicePage({ row, q, back, lit }: { row: DeviceRow; q: Devices; back: () => void; lit?: string }) {
   const more = useRef<HTMLButtonElement>(null);
   const Icon = KIND_ICON[row.kind ?? 'desktop'];
   const owner = useServes('device.make_master').served;
@@ -183,7 +185,7 @@ export function DevicePage({ row, q, back }: { row: DeviceRow; q: Devices; back:
       <LoginNeeds row={row} />
       <DeviceAccounts row={row} />
       {row.master && <MachineSections row={row} q={q} />}
-      {!row.master && row.runner && <LentSections row={row} q={q} />}
+      {!row.master && row.runner && <LentSections row={row} q={q} lit={lit} />}
     </SettingsPage>
   );
 }

@@ -10,6 +10,7 @@ import { useRef, useState, type RefObject } from 'react';
 import type { KeepAwake } from '#src/settings/data/machine.ts';
 import { Popover } from '#src/ui/Popover.tsx';
 import { LoadButton } from '#src/sidebar/LoadButton.tsx';
+import { LimitMark } from '#src/sidebar/LimitMark.tsx';
 import { useMoveWatch } from '#src/workspace/MoveStatus.tsx';
 import { ServersButton } from '#src/sidebar/ServersButton.tsx';
 import { BackgroundButton } from '#src/sidebar/BackgroundButton.tsx';
@@ -114,6 +115,7 @@ export function StatusRow() {
         </span>
         <span className="flex-1" />
         <Reason level={s.level} text={s.text} machine={s.machine} need={s.need} />
+        <LimitMark bar={bar} />
       </span>
       <ServersButton bar={bar} />
       <BackgroundButton bar={bar} />

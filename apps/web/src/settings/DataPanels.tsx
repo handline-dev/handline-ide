@@ -24,9 +24,11 @@ function Line({ icon, name, children, end }: { icon: ReactNode; name: ReactNode;
 const problem = 'text-danger';
 
 /** A copy's state in words, each with its own mark. */
-function CopyState({ copy }: { copy: Copy }) {
+function CopyState({ copy, lowData }: { copy: Copy; lowData: boolean }) {
   if (copy.main) return <>Main · live</>;
-  if (copy.state === 'paused') return <>Paused · {copy.why ?? 'away'}</>;
+  const network = lowData ? 'Low Data Mode' : 'cellular data';
+  const why = copy.why === 'cellular' ? network : (copy.why ?? 'away');
+  if (copy.state === 'paused') return <>Paused · {why}</>;
   if (copy.state === 'stopped')
     return (
       <span className={`flex items-center gap-1.5 ${problem}`}>
@@ -54,7 +56,7 @@ export function ChatsPanel({
     <div>
       {item.holders.map((c) => (
         <Line key={c.node} icon={iconOf(c.node)} name={nameOf(c.node)}>
-          <CopyState copy={c} />
+          <CopyState copy={c} lowData={rows.find((r) => r.node?.id === c.node)?.node?.metered === 'low_data'} />
         </Line>
       ))}
     </div>

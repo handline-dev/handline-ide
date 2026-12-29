@@ -11,7 +11,19 @@ import os from 'node:os';
 import path from 'node:path';
 import { dispose, freePort, listening, scratch, sleep, startApp, until } from './app-instance.mjs';
 import { captureShot } from './app-shot.mjs';
-import { benchDaemonEnv, benchMachineId, connect, deliverLink, joinVideo, layout, nameOfStateFile, recordRun, screenArea, startBrowser, stateFileName } from './app-bench.mjs';
+import {
+  benchDaemonEnv,
+  benchMachineId,
+  connect,
+  deliverLink,
+  joinVideo,
+  layout,
+  nameOfStateFile,
+  recordRun,
+  screenArea,
+  startBrowser,
+  stateFileName,
+} from './app-bench.mjs';
 import { buildPhoneApp, joinPhones, phoneEnd, phoneRecordStart, phoneRecordStop, phoneStart, phoneStateFile } from './app-phone.mjs';
 import { LEASE, lease, readLease, touch, watch } from './app-lease.mjs';
 import { endRecording, sweep } from './app-reap.mjs';
@@ -173,7 +185,20 @@ const DRAG_CHECK = `(() => {
 const [verb, ...rest] = process.argv.slice(2);
 const flag = (n) => rest.includes(n);
 const opt = (n) => (rest.includes(n) ? rest[rest.indexOf(n) + 1] : undefined);
-const VALUED = ['--out', '--width', '--update', '--daemon-state', '--name', '--account-server', '--slot', '--slots', '--home', '--bench-bin', '--bench-addresses', '--app'];
+const VALUED = [
+  '--out',
+  '--width',
+  '--update',
+  '--daemon-state',
+  '--name',
+  '--account-server',
+  '--slot',
+  '--slots',
+  '--home',
+  '--bench-bin',
+  '--bench-addresses',
+  '--app',
+];
 /** The instance this call is for: the worktree's own, or the one `--name` names (every command takes it). */
 const name = opt('--name');
 let stateFile;
@@ -277,10 +302,15 @@ const commands = {
     if (what === 'discard') {
       if (!fs.existsSync(recordFile)) return;
       const rec = JSON.parse(fs.readFileSync(recordFile, 'utf8'));
-      try { process.kill(rec.pid, 0); throw new Error('the recorder is still running'); }
-      catch (error) { if (error.code !== 'ESRCH') throw error; }
+      try {
+        process.kill(rec.pid, 0);
+        throw new Error('the recorder is still running');
+      } catch (error) {
+        if (error.code !== 'ESRCH') throw error;
+      }
       const dir = fs.realpathSync(rec.dir);
-      if (path.dirname(dir) !== fs.realpathSync(os.tmpdir()) || !path.basename(dir).startsWith('hl-rec-')) throw new Error('recording directory is not a scratch recording');
+      if (path.dirname(dir) !== fs.realpathSync(os.tmpdir()) || !path.basename(dir).startsWith('hl-rec-'))
+        throw new Error('recording directory is not a scratch recording');
       endRecording(dir);
       fs.rmSync(recordFile, { force: true });
     } else if (what === 'start') {
@@ -338,7 +368,9 @@ const commands = {
       const gaps = meta.gaps.filter((gap) => gap.seconds > 3);
       if (gaps.length) {
         fs.rmSync(recordFile, { force: true });
-        die(`recording has capture gaps: ${gaps.map((gap) => `${gap.name} ${gap.window} ${gap.seconds.toFixed(2)}s`).join(', ')}; frames and record.log kept at ${rec.dir} for 2 hours`);
+        die(
+          `recording has capture gaps: ${gaps.map((gap) => `${gap.name} ${gap.window} ${gap.seconds.toFixed(2)}s`).join(', ')}; frames and record.log kept at ${rec.dir} for 2 hours`,
+        );
       }
       const macOut = rec.phones?.length ? path.join(rec.dir, 'mac.mp4') : path.resolve(out);
       joinVideo(rec.dir, macOut);
@@ -358,7 +390,8 @@ const commands = {
     const old = readState();
     if (alive(old)) die(`already running (app ${listening(old.debugPort)[0]}); node tools/app.mjs stop first`);
     const keptHome = opt('--home');
-    if (keptHome && (!name || !old?.kept || path.resolve(keptHome) !== old.home)) die('--home requires the kept home of this named instance');
+    if (keptHome && (!name || !old?.kept || path.resolve(keptHome) !== old.home))
+      die('--home requires the kept home of this named instance');
     if (old && !keptHome) end(old, stateFile); // what a crash left
     if (keptHome) touch(path.join(old.root, LEASE)); // in use again, before the sweep can judge it
     sweep();
@@ -369,9 +402,11 @@ const commands = {
       sh('pnpm', ['--filter', '@handline/electron', 'build']);
       if (!flag('--fake') && !flag('--attach') && !opt('--bench-bin')) sh('bash', ['tools/build-go.sh']);
     }
-    if ((opt('--bench-bin') || opt('--bench-addresses') !== undefined) && !(name && opt('--bench-bin'))) die('--bench-bin DIR and --bench-addresses A,B go with --name');
+    if ((opt('--bench-bin') || opt('--bench-addresses') !== undefined) && !(name && opt('--bench-bin')))
+      die('--bench-bin DIR and --bench-addresses A,B go with --name');
     const s = keptHome ? old : await scratch('hl-app-', name ? '/tmp' : undefined);
-    if (keptHome && [s.listenPort, s.webPort, s.debugPort].some((port) => listening(port).length)) die('a kept instance port is already in use');
+    if (keptHome && [s.listenPort, s.webPort, s.debugPort].some((port) => listening(port).length))
+      die('a kept instance port is already in use');
     fs.mkdirSync(stateDir, { recursive: true });
     const state = { ...s, top, owner: agent, pids: [], fake: flag('--fake') };
     delete state.kept;
@@ -391,7 +426,10 @@ const commands = {
       const appArgs = [];
       if (flag('--fake')) {
         const seeds = process.env.HANDLINE_FAKE_SEEDS ?? 'all';
-        const ownerAway = seeds.split(',').some((seed) => seed.trim() === 'owner-update');
+        const names = seeds.split(',').map((seed) => seed.trim());
+        const ownerAway = names.includes('owner-update');
+        // The seeds whose page is on a Mac away from the main one: the node id it opens as.
+        const away = ownerAway ? 'n-d-pro' : names.some((name) => name.startsWith('limit-')) ? 'n-d-air' : null;
         const wsPort = await freePort();
         const fake = spawn(
           'node',
@@ -404,14 +442,14 @@ const commands = {
         );
         fake.unref();
         state.pids.push(String(fake.pid));
-        const host = ownerAway ? 'fake-main.ts.net' : '127.0.0.1';
+        const host = away ? 'fake-main.ts.net' : '127.0.0.1';
         // Give the renderer a remote address while keeping the fake daemon on loopback.
-        if (ownerAway) appArgs.push(`--host-resolver-rules=MAP ${host} 127.0.0.1`);
+        if (away) appArgs.push(`--host-resolver-rules=MAP ${host} 127.0.0.1`);
         env.HANDLINE_WS = `ws://${host}:${wsPort}`;
         env.HANDLINE_SOCKET = path.join(s.root, 'fake.sock'); // the shell's own calls (web tabs) reach the fake too
         delete env.HANDLINE_LISTEN;
         fs.mkdirSync(env.HANDLINE_HOME, { recursive: true });
-        fs.writeFileSync(path.join(env.HANDLINE_HOME, 'node_id'), ownerAway ? 'n-d-pro' : 'm-fake');
+        fs.writeFileSync(path.join(env.HANDLINE_HOME, 'node_id'), away ?? 'm-fake');
         // --cluster: a second fake daemon (seed second-cluster) the shell lists as a joined cluster; --cluster=offline lists it not
         // answering, with no daemon behind it.
         const cluster = rest.find((r) => r.startsWith('--cluster'));
@@ -474,7 +512,10 @@ const commands = {
           Object.assign(env, benchDaemonEnv(opt('--bench-bin'), s.env.HANDLINE_TEST_ROOT, s.home));
           if (!keptHome) {
             fs.mkdirSync(s.home, { recursive: true });
-            const addresses = (opt('--bench-addresses') ?? '').split(',').map((address) => address.trim()).filter(Boolean);
+            const addresses = (opt('--bench-addresses') ?? '')
+              .split(',')
+              .map((address) => address.trim())
+              .filter(Boolean);
             fs.writeFileSync(path.join(s.home, 'bench-net.json'), JSON.stringify({ addresses, mode: 'online' }), { flag: 'wx' });
           }
         }
@@ -629,9 +670,15 @@ const commands = {
       const rec = readLease(recordFile);
       if (rec) endRecording(rec.dir);
       fs.rmSync(recordFile, { force: true });
-      endPhones(phoneFiles().filter((file) => {
-        try { return JSON.parse(fs.readFileSync(file, 'utf8')).owner === agent; } catch { return false; }
-      }));
+      endPhones(
+        phoneFiles().filter((file) => {
+          try {
+            return JSON.parse(fs.readFileSync(file, 'utf8')).owner === agent;
+          } catch {
+            return false;
+          }
+        }),
+      );
     }
     let n = 0;
     for (const f of files) {
