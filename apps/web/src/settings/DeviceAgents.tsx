@@ -1,6 +1,7 @@
 // The agents running on a device, on its page: under their workspaces, each helper under its agent.
 import { bytesText, processView } from '@handline/app-core/devices';
-import { useDirectory, useNameOf } from '@handline/app-data';
+import { useDirectory, useNameOf, useWrite } from '@handline/app-data';
+import { Hourglass } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { DeviceLine, END } from '#src/settings/DeviceLine.tsx';
 import { Processes } from '#src/settings/Processes.tsx';
@@ -25,6 +26,17 @@ export function DeviceAgents({ row, use, load, stop }: { row: DeviceRow; use?: R
   // A new reading does not reorder the rows under the pointer, where it would put another agent's Stop.
   const [held, setHeld] = useState<string[] | null>(null);
   const keys = row.node?.agents?.keys ?? [];
+  const takeBack = useWrite('node.sessions.stop');
+  // Sessions the machine's Share no longer allows go on until stopped; they take the row's Stop in place of the caller's.
+  const left = new Map((row.node?.unshared_sessions ?? []).map((s) => [s.agent, nameOf(s.person).split(' ')[0]]));
+  const node = row.node?.id;
+  const leftStop: Stop | undefined = node
+    ? {
+        run: (key) => takeBack.mutate({ node, agents: [key] }),
+        pending: takeBack.isPending ? (takeBack.variables?.agents[0] ?? null) : null,
+        busy: takeBack.isPending,
+      }
+    : undefined;
   const groups = agentGroups({ directory, keys, use: use ?? NO_USE, nameOf, held });
   const total = sumUse(keys.map((k) => ({ use: use?.get(k) })));
   // Null for an offline device, or one whose agents the caller may not see.
@@ -60,7 +72,15 @@ export function DeviceAgents({ row, use, load, stop }: { row: DeviceRow; use?: R
                 </WorkspaceTitle>
               )}
               {g.rows.map((r) => (
-                <Agent key={r.key} r={r} workspace={g.workspace?.name} read={!!use} load={load} stop={stop} />
+                <Agent
+                  key={r.key}
+                  r={r}
+                  workspace={g.workspace?.name}
+                  read={!!use}
+                  load={load}
+                  stop={left.has(r.key) ? leftStop : stop}
+                  left={left.get(r.key)}
+                />
               ))}
             </div>
           ))}
@@ -73,7 +93,7 @@ export function DeviceAgents({ row, use, load, stop }: { row: DeviceRow; use?: R
   );
 }
 
-type Shared = { workspace?: string; read: boolean; stop?: Stop };
+type Shared = { workspace?: string; read: boolean; stop?: Stop; left?: string };
 
 /** An agent's row with its helpers' use in it, then each helper's own. It unfolds to its heaviest processes, its helpers' among them. Its
  *  Stop closes the agent alone. */
@@ -91,7 +111,10 @@ function Agent({ r, load, ...shared }: { r: AgentRow; load?: Load } & Shared) {
           stop={r.running ? shared.stop : undefined}
           fold={load && { open, toggle: () => setOpen(!open) }}
         >
-          <span className={`truncate ${r.running ? '' : 'text-muted'}`}>{r.name}</span>
+          <span className={`truncate ${r.running ? '' : 'text-muted'}`}>
+            {r.name}
+            {shared.left && ` · ${shared.left}`}
+          </span>
           {n > 0 && (
             <span className="shrink-0 rounded-full bg-surface px-2 text-xs leading-5 text-muted tabular-nums">
               {n} {n === 1 ? 'helper' : 'helpers'}
@@ -119,22 +142,39 @@ const ON_ROW = '[@media(hover:hover)]:[.group:not(:hover)_&:not(:focus-visible)]
 
 type LineProps = { of: string; name: string; use: Use | undefined; fold?: { open: boolean; toggle: () => void }; children: ReactNode };
 
-function Line({ of, name, use, fold, workspace, read, stop, children }: LineProps & Shared) {
+function Line({ of, name, use, fold, workspace, read, stop, left, children }: LineProps & Shared) {
   const stopping = stop?.pending === of;
+  const meta = left && (
+    <span className="flex shrink-0 items-center gap-1 text-xs text-warning-text">
+      <Hourglass size={12} />
+      Not shared · running from before
+    </span>
+  );
   const button = stop && (
     <Button
       size="sm"
-      className={`text-danger! ${stopping ? '' : ON_ROW}`}
+      className={left ? '' : `text-danger! ${stopping ? '' : ON_ROW}`}
       busy={stopping}
       disabled={stop.busy}
       onClick={() => stop.run(of)}
       aria-label={`Stop ${workspace ? `${workspace}/` : ''}${name}`}
     >
-      Stop
+      {left ? 'Stop now' : 'Stop'}
     </Button>
   );
   return (
-    <DeviceLine use={use} read={read} fold={fold} end={button} className={`pl-6 ${stop ? 'hover:bg-hover/15' : ''}`}>
+    <DeviceLine
+      use={use}
+      read={read}
+      fold={fold}
+      end={
+        <span className="flex items-center gap-2">
+          {meta}
+          {button}
+        </span>
+      }
+      className={`pl-6 ${stop ? 'hover:bg-hover/15' : ''}`}
+    >
       {children}
     </DeviceLine>
   );

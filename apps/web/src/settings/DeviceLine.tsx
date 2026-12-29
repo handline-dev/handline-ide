@@ -9,7 +9,7 @@ import { UseFigures } from '#src/settings/UseFigures.tsx';
 /** A bar is amber once it takes more than this share of the device. */
 const HEAVY_PCT = 25;
 /** The column after the figures, where an agent's Stop stands: every line keeps it, so the figures line up. */
-export const END = 'flex w-12 shrink-0 justify-end';
+export const END = 'flex min-w-12 shrink-0 justify-end';
 
 export function DeviceLine({
   children,
