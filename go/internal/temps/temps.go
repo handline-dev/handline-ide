@@ -121,7 +121,7 @@ func (e *Env) seatFor(origin string) (string, error) {
 
 // fresh has seat's next session start a new conversation with nothing carried from its last task, on its agent's tool and model.
 func (e *Env) fresh(seat string) error {
-	if err := db.ForgetResume(e.DB, seat); err != nil {
+	if err := db.SetResume(e.DB, seat, ""); err != nil {
 		return err
 	}
 	if err := db.ClearHandoff(e.DB, seat); err != nil {

@@ -125,7 +125,7 @@ func (m *Manager) leaveGoneSession(agent string, st SessionStatus, o goneOpts) b
 	row := must(db.GetAgentState(m.Q, agent))
 	check(db.SetTerminal(m.Q, agent, "", row.Worktree.String)) // its folder is kept: the wake starts in it, or takes a desk
 	check(db.CloseAgentTerminal(m.Q, handle))
-	check(db.ForgetResume(m.Q, agent)) // its conversation is on the machine that is gone
+	check(db.SetResume(m.Q, agent, "")) // its conversation is on the machine that is gone
 	if !isClosed(row) {
 		check(db.SetClosed(m.Q, agent, ""))
 		check(db.SetAgentState(m.Q, agent, states.Idle, 0, "its machine is "+gone))

@@ -71,7 +71,7 @@ func TestEveryWriterChangesItsRow(t *testing.T) {
 	SetAccount(q, "a", "acct", "assumed")
 	SetLaunchParts(q, "a", `{"x": 1}`)
 	SetClosed(q, "a", "sess")
-	ForgetResume(q, "a")
+	_ = SetResume(q, "a", "") // the row read below says whether it wrote
 	SetNotifiedSession(q, "a", "s9")
 	s, _ := GetAgentState(q, "a")
 	if s.Account.String != "acct" || s.AccountSource.String != "assumed" || s.LaunchParts.String != `{"x": 1}` ||

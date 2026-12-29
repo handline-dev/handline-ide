@@ -104,17 +104,74 @@ func (v *Mover) parkedSwitch(agent, kind, from string, reason verdict.ParkReason
 	}
 }
 
-// SwitchOffer is the account to offer a person for an agent parked at its wall, and since when it waits: the policy wanted a move and no
+// ClosedWait is the wait of a closed agent whose wake an account's wall holds, as the switch a park at that wall records, and when the
+// wall rolls over (0 unknown); nil for none. No row records it: it is read from what holds the wake, so it ends when that does.
+func (v *Mover) ClosedWait(agent string, row *db.AgentState) (wait *db.AccountSwitch, until int64, err error) {
+	defer catch(&err)
+	m := v.M
+	if !isClosed(row) || row.State == states.Stalled || m.moveOwed(agent, row) != nil { // a moved one waits on where it was sent
+		return nil, 0, nil
+	}
+	if row.Terminal.String == "" && m.keptWorktree(row) == "" { // nothing to wake it in: it gets a new start, which switch_now cannot make
+		return nil, 0, nil
+	}
+	cause := must(m.ClosedWakeCause(agent, row))
+	// The wake the hold is on is also a deadline come due, with a message or task still to be told.
+	if cause == nil && (!m.wakeDue(row) || !m.waitingFor(agent)) {
+		return nil, 0, nil
+	}
+	w := v.launch().WakeWait(m.Q, agent, row)
+	if w == nil || w.Slot { // a paused account or a full workspace is no wall
+		return nil, 0, nil
+	}
+	kind := "usage"
+	if w.IsLong {
+		kind = "usage_7d"
+	}
+	// It has waited since something first had to be told to it, not since its session closed.
+	since := int64(0)
+	if cause != nil {
+		for _, r := range cause.Requests {
+			if since == 0 || r.TS < since {
+				since = r.TS
+			}
+		}
+	}
+	since = max(since, row.ClosedAt.Int64)
+	// From is its own account, as a parked one's: with no session to resume, the wall named may be the first of the others to lift.
+	from := row.Account.String
+	if from == "" {
+		from = w.Account
+	}
+	return &db.AccountSwitch{Agent: agent, Cause: kind, From: from, Phase: db.SwitchWaiting, Since: since}, w.Reset, nil
+}
+
+// waiting is the wait at a wall the agent is in, nil for none: the one a park recorded, else ClosedWait's, which derived says.
+func (v *Mover) waiting(agent string, row *db.AgentState) (wait *db.AccountSwitch, derived bool) {
+	m := v.M
+	if live := must(db.LiveSwitch(m.Q, row, m.now())); live != nil {
+		if live.Phase != db.SwitchWaiting {
+			return nil, false
+		}
+		return live, false
+	}
+	wait, _, err := v.ClosedWait(agent, row)
+	check(err)
+	return wait, wait != nil
+}
+
+// SwitchOffer is the account to offer a person for an agent waiting at its wall, and since when it waits: the policy wanted a move and no
 // account has room, so the closest is offered. "" when it is not waiting, stays by choice, is pinned, or nothing could take it.
 func (v *Mover) SwitchOffer(agent string) (to string, since int64, err error) {
 	defer catch(&err)
 	m := v.M
 	row := must(db.GetAgentState(m.Q, agent))
-	wait := must(db.LiveSwitch(m.Q, row, m.now()))
-	if wait == nil || wait.Phase != db.SwitchWaiting {
+	wait, derived := v.waiting(agent, row)
+	if wait == nil {
 		return "", 0, nil
 	}
-	if _, _, roomless := v.plan(agent, wait.Cause, false); !roomless {
+	// A closed agent's wake is itself the work waiting.
+	if _, _, roomless := v.plan(agent, wait.Cause, derived); !roomless {
 		return "", 0, nil
 	}
 	return v.launch().Closest(agent, v.waitExclude(agent, wait.From)), wait.Since, nil
@@ -145,8 +202,8 @@ func (v *Mover) SwitchNow(agent, dest, by string) (ok bool, said string, err err
 	defer release()
 	defer m.lockAgent(agent)()
 	row := must(db.GetAgentState(m.Q, agent))
-	wait := must(db.LiveSwitch(m.Q, row, m.now()))
-	if wait == nil || wait.Phase != db.SwitchWaiting {
+	wait, derived := v.waiting(agent, row)
+	if wait == nil {
 		return false, addr.Ref(agent) + " is not waiting for an account", nil
 	}
 	if dest == "" {
@@ -170,8 +227,15 @@ func (v *Mover) SwitchNow(agent, dest, by string) (ok bool, said string, err err
 	started := false
 	defer func() { // a panic on the way leaves it waiting too; a stall or a session that came up late stands
 		if now := must(db.GetAgentState(m.Q, agent)); !started && now.State != states.Stalled && now.State != states.Running {
-			check(db.SetParked(m.Q, agent, states.Parked, row.WakeAt.Int64, row.ParkReason.String, row.Detail.String))
-			check(db.SetSwitch(m.Q, *wait))
+			check(db.SetParked(m.Q, agent, row.State, row.WakeAt.Int64, row.ParkReason.String, row.Detail.String))
+			if derived { // the wait is read again from what holds it
+				check(db.ClearSwitch(m.Q, agent))
+			} else {
+				check(db.SetSwitch(m.Q, *wait))
+			}
+			if isClosed(row) && row.ResumeSession.String != "" { // the start let the conversation go before it failed
+				check(db.SetResume(m.Q, agent, row.ResumeSession.String))
+			}
 			m.refreshView(agent)
 		}
 	}()

@@ -329,13 +329,16 @@ func (m *Manager) WouldWake(row *db.AgentState) (yes bool, err error) {
 	if row == nil || !(row.ClosedAt.Valid && row.ClosedAt.Int64 != 0) {
 		return false, nil
 	}
-	due := row.WakeAt.Valid && row.WakeAt.Int64 != 0 && row.WakeAt.Int64 <= m.now() &&
-		(row.State == states.Parked || row.State == states.Degraded)
-	if due {
+	if m.wakeDue(row) {
 		return true, nil
 	}
 	c, err := m.ClosedWakeCause(row.Agent, row)
 	return c != nil, err
+}
+
+// wakeDue is whether the deadline of a parked or degraded row has come.
+func (m *Manager) wakeDue(row *db.AgentState) bool {
+	return row.WakeAt.Valid && row.WakeAt.Int64 != 0 && row.WakeAt.Int64 <= m.now() && (row.State == states.Parked || row.State == states.Degraded)
 }
 
 // WaitingFor: is anything waiting to be told to agent - its effective head, an answer to something it asked, or a say (never a head, but
@@ -491,7 +494,7 @@ func (m *Manager) CloseFresh(agent string, st SessionStatus, o CloseOpts) (ok bo
 		// The session id was the only copy of its context; the record is what a new start is given.
 		m.recordUnlessKept(agent, row.ResumeSession.String, "fresh start with no handoff")
 	}
-	check(db.ForgetResume(m.Q, agent))
+	check(db.SetResume(m.Q, agent, ""))
 	was := row.ResumeSession.String
 	if was == "" {
 		was = st.SessionID

@@ -75,6 +75,17 @@ func (p *Parts) agentView(cfg Config, terminals bool, tu tickUsage) *agentview.E
 				}
 				return nil
 			},
+			ClosedWait: func(agent string, row *db.AgentState) (*db.AccountSwitch, int64) {
+				m := mover()
+				if m == nil {
+					return nil, 0
+				}
+				wait, until, err := m.ClosedWait(agent, row)
+				if err != nil {
+					cfg.Log("  agent view: %s: %v", agent, err)
+				}
+				return wait, until
+			},
 		}
 	}
 	live := facts(func() *lifecycle.Launcher { return p.LC.Launch }, func() *lifecycle.Mover { return p.LC.Mover })
@@ -98,6 +109,7 @@ func (p *Parts) agentView(cfg Config, terminals bool, tu tickUsage) *agentview.E
 		Prompts:     &prompts.Env{DB: p.db, Home: home, Now: nowOf(cfg.Now)},
 		NeedsYou:    p.needsYou(),
 		SwitchOffer: live.SwitchOffer,
+		ClosedWait:  live.ClosedWait,
 		Agents:      func() []string { return p.tickAgents(terminals) },
 		Registered:  func() []string { return paths.ListAgents(home) },
 		Config: func(agent string) (string, string, bool) {

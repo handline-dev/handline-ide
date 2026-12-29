@@ -293,7 +293,7 @@ func (m *Manager) SettleOrphanedClose(agent string) bool {
 
 // afterFreshClose is what a close with no resume id leaves behind: nothing to resume, the record owed, the note spent.
 func (m *Manager) afterFreshClose(agent string) {
-	check(db.ForgetResume(m.Q, agent))
+	check(db.SetResume(m.Q, agent, ""))
 	check(db.SetCursor(m.Q, RecordOwedKey(agent), m.now()))
 	m.Handoff.ClearNote(m.Q, agent)
 }

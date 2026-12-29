@@ -263,9 +263,9 @@ func SetClosed(q Q, agent, session string) error {
 	return err
 }
 
-// ForgetResume leaves the agent closed still, with no session to resume.
-func ForgetResume(q Q, agent string) error {
-	_, err := q.Exec("UPDATE agent_state SET resume_session = NULL, updated = ? WHERE agent = ?", Now(), agent)
+// SetResume sets the session a closed agent's wake resumes, "" for none; it stays closed since when it closed.
+func SetResume(q Q, agent, session string) error {
+	_, err := q.Exec("UPDATE agent_state SET resume_session = ?, updated = ? WHERE agent = ?", nullStr(session), Now(), agent)
 	return err
 }
 

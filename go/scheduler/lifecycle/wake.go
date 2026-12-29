@@ -482,7 +482,7 @@ func (m *Manager) freshFrom(agent, session string) {
 	if gaps := must(m.Handoff.Record(m.Q, agent, session)); len(gaps) > 0 {
 		m.Log("  %s: handoff with gaps (could not read %s)", agent, strings.Join(gaps, ", "))
 	}
-	check(db.ForgetResume(m.Q, agent))
+	check(db.SetResume(m.Q, agent, ""))
 }
 
 // wakeClosed brings a closed agent back: its shell is put back into the session, resuming the same one first (which is what makes

@@ -28,7 +28,7 @@ func (m *Manager) wakeAccount(agent string, row *db.AgentState, session string, 
 	if o.MovedTo != "" {
 		if session != "" && o.MovedTo != own {
 			m.recordUnlessKept(agent, session, "moved with no handoff")
-			check(db.ForgetResume(m.Q, agent))
+			check(db.SetResume(m.Q, agent, ""))
 			session = ""
 		}
 		return landing{to: o.MovedTo, session: session}, ""
@@ -47,7 +47,7 @@ func (m *Manager) wakeAccount(agent string, row *db.AgentState, session string, 
 		if session != "" {
 			m.recordUnlessKept(agent, session, "moved with no handoff")
 		}
-		check(db.ForgetResume(m.Q, agent)) // another account's prompt cache holds nothing of it: it starts from the handoff
+		check(db.SetResume(m.Q, agent, "")) // another account's prompt cache holds nothing of it: it starts from the handoff
 		return landing{to, "", &wakeMove{own, trigger, m.moveReason(trigger, own), promptWhy}}, ""
 	}
 	if session == "" {

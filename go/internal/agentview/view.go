@@ -120,6 +120,9 @@ type Env struct {
 	ServerJobs func(agent string, jobs []Job, servers []procload.Server) map[int]string
 	// Screens is the agent's open screen sources and whether each is in use (AgentView.screens). Nil is none.
 	Screens func(agent string) []any
+	// ClosedWait is the wait of a closed agent whose wake an account's wall holds, and when the wall rolls over (0 unknown), nil for none:
+	// account_switch where no row records one. Nil is never.
+	ClosedWait func(agent string, row *db.AgentState) (*db.AccountSwitch, int64)
 	// SwitchOffer is the card offering a waiting agent the closest account, nil for none. It stands only when no other need does. Nil is never.
 	SwitchOffer func(agent string) *NeedsYou
 	// Away is the machine agent's session is on while that machine is offline, and since when (unix seconds); "" while it is not. Nil is
@@ -134,14 +137,15 @@ type Env struct {
 	writing sync.Map // agent -> *sync.Mutex held while its view is worked out and stored
 }
 
-// Facts is Env's Holds, LoginStatus and SwitchOffer as one view or one pass reads them.
+// Facts is Env's Holds, LoginStatus, SwitchOffer and ClosedWait as one view or one pass reads them.
 type Facts struct {
 	Holds       func(agent string, row *db.AgentState) hold.List
 	LoginStatus func(agent string, row *db.AgentState) (why string, login any)
 	SwitchOffer func(agent string) *NeedsYou
+	ClosedWait  func(agent string, row *db.AgentState) (*db.AccountSwitch, int64)
 }
 
-func (e *Env) facts() Facts { return Facts{e.Holds, e.LoginStatus, e.SwitchOffer} }
+func (e *Env) facts() Facts { return Facts{e.Holds, e.LoginStatus, e.SwitchOffer, e.ClosedWait} }
 
 // Job is one BackgroundJob: kind shell, monitor or subagent, a shell's job id ("" when not recorded), its label, when it started, and
 // for a subagent whether the turn waits on it.
@@ -624,7 +628,7 @@ func (e *Env) compute(agent string, facts Facts) (view map[string]any, err error
 		"would_wake":            row != nil && must(e.WouldWake(row)),
 		"account":               account, "task": task, "cache_until": cache, "cache_expired": must(e.CacheExpired(agent)), "ctx_pct": ctx,
 		"has_dialog": word == "DIALOG", "needs_you": needsView(needs), "handoff": handoff, "doing": doing,
-		"account_switch": must(e.switchView(row, now)), "pending_move": must(e.pendingMove(row, now)), "status": st.Map(), "background": jobsView(jobs), "servers": servers,
+		"account_switch": must(e.switchView(row, now, facts)), "pending_move": must(e.pendingMove(row, now)), "status": st.Map(), "background": jobsView(jobs), "servers": servers,
 		"screens": e.screens(agent), "held_on": e.heldOn(agent), "seat_wait": seatWait, "needs_login": loginNeed,
 		"model_refused_on": e.modelRefusedOn(agent), "needs_github": e.githubNeed(agent), "move_failed": e.moveFailed(agent),
 	}, nil
@@ -704,17 +708,26 @@ func causeWord(kind string) string {
 
 // switchView is AgentView.account_switch, nil when the agent is in none. until is the wake of a wait; waits is what a saving switch waits
 // for before its move.
-func (e *Env) switchView(row *db.AgentState, now int64) (any, error) {
+func (e *Env) switchView(row *db.AgentState, now int64, facts Facts) (any, error) {
 	s, err := db.LiveSwitch(e.Q, row, now)
-	if err != nil || s == nil || s.Pending() {
+	if err != nil || s.Pending() {
 		return nil, err
+	}
+	var wake int64
+	if s != nil {
+		wake = row.WakeAt.Int64
+	} else if row != nil && facts.ClosedWait != nil {
+		s, wake = facts.ClosedWait(row.Agent, row)
+	}
+	if s == nil {
+		return nil, nil
 	}
 	var to, until, waits any
 	if s.To != "" {
 		to = s.To
 	}
-	if s.Phase == db.SwitchWaiting {
-		until = stamp(row.WakeAt.Int64)
+	if s.Phase == db.SwitchWaiting && wake != 0 {
+		until = stamp(wake)
 	}
 	if s.Waits != "" {
 		waits = s.Waits

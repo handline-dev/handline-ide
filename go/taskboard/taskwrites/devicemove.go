@@ -99,7 +99,7 @@ func CommitDeviceMove(tx *sql.Tx, tell Teller, dropSession func(*sql.Tx, string,
 	}
 	out := DeviceMoved{Holder: holder}
 	if holder == t.Acting {
-		if err := db.ForgetResume(tx, holder); err != nil {
+		if err := db.SetResume(tx, holder, ""); err != nil {
 			return out, err
 		}
 	} else {

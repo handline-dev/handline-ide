@@ -1098,7 +1098,7 @@ func (r *Registry) takeBack(agent, node string, rec *Reclaimed, bare string) err
 	if err := DropTaskSession(tx, agent, node); err != nil {
 		return err
 	}
-	if err := db.ForgetResume(tx, rec.Agent); err != nil {
+	if err := db.SetResume(tx, rec.Agent, ""); err != nil {
 		return err
 	}
 	if task, err := db.DoingTask(tx, rec.Agent); err != nil {

@@ -578,3 +578,75 @@ func TestASwitchNowThatStallsTheAgentLeavesTheStall(t *testing.T) {
 		t.Fatalf("the stall was overwritten: %+v", row)
 	}
 }
+
+// An agent closed at rest whose next message meets a full window waits as one parked at its wall does, with no row to say so.
+func TestAClosedAgentHeldAtAWallWaitsAndSwitchesLikeAParkedOne(t *testing.T) {
+	g := newTermMoveRig(t)
+	g.l.dest, g.l.why, g.l.closest = "", "no account can take one more agent", "beta"
+	ok(t, db.SetAccount(g.m.Q, "a", "acct", ""))
+	ok(t, db.SetClosed(g.m.Q, "a", "sess-1"))
+	reset := g.m.now() + 3600
+	g.l.wait = &WakeWait{Account: "acct", Window: "5h", Reset: reset}
+
+	if s, _, err := g.v.ClosedWait("a", g.row(t)); err != nil || s != nil {
+		t.Fatalf("asleep with nothing waiting: %+v %v", s, err)
+	}
+	if to, _, _ := g.v.SwitchOffer("a"); to != "" {
+		t.Fatalf("asleep with nothing waiting, offered %q", to)
+	}
+	if _, err := db.AddRequest(g.m.Q, db.NewRequest{Requester: "p1", Target: "a", Body: "hi", Kind: "say"}); err != nil {
+		t.Fatal(err)
+	}
+	s, until, err := g.v.ClosedWait("a", g.row(t))
+	if err != nil || s == nil || s.Phase != db.SwitchWaiting || s.From != "acct" || s.Cause != "usage" || s.Since == 0 || until != reset {
+		t.Fatalf("%+v %d %v", s, until, err)
+	}
+	if to, since, err := g.v.SwitchOffer("a"); err != nil || to != "beta" || since != s.Since {
+		t.Fatalf("%q %d %v", to, since, err)
+	}
+
+	before := g.row(t)
+	refusing(g, nil, "beta")
+	if ok, said, err := g.v.SwitchNow("a", "beta", "human"); ok || err != nil || said == "" {
+		t.Fatalf("%v %q %v", ok, said, err)
+	}
+	if row := g.row(t); row.State != before.State || row.WakeAt != before.WakeAt || row.ResumeSession != before.ResumeSession || !isClosed(row) {
+		t.Fatalf("a start that failed changed the row: %+v, was %+v", row, before)
+	}
+	if left, _ := db.GetSwitch(g.m.Q, "a"); left != nil {
+		t.Fatalf("a start that failed left %+v", left)
+	}
+}
+
+func TestSwitchNowStartsAClosedAgentHeldAtAWall(t *testing.T) {
+	g := newTermMoveRig(t)
+	ok(t, db.SetAccount(g.m.Q, "a", "acct", ""))
+	ok(t, db.SetClosed(g.m.Q, "a", "sess-1"))
+	g.l.wait = &WakeWait{Account: "acct", Window: "5h"}
+	_, err := db.AddRequest(g.m.Q, db.NewRequest{Requester: "p1", Target: "a", Body: "hi", Kind: "say"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ok, said, err := g.v.SwitchNow("a", "beta", "human"); !ok || err != nil {
+		t.Fatalf("%v %q %v", ok, said, err)
+	}
+	if row := g.row(t); row.Account.String != "beta" || isClosed(row) || g.l.lastAccount != "beta" {
+		t.Fatalf("%+v, launched on %q", row, g.l.lastAccount)
+	}
+}
+
+// A wake whose deadline has come with only the task in hand to tell is held by the wall too.
+func TestADueWakeWithATaskInHandWaitsAtTheWall(t *testing.T) {
+	g := newTermMoveRig(t)
+	ok(t, db.SetClosed(g.m.Q, "a", "sess-1"))
+	ok(t, db.SetParked(g.m.Q, "a", states.Parked, g.m.now()-1, "", ""))
+	ok(t, db.SetAccount(g.m.Q, "a", "acct", ""))
+	g.l.wait = &WakeWait{Account: "other", Window: "5h"} // the first account to lift, which with nothing to resume need not be its own
+	if s, _, err := g.v.ClosedWait("a", g.row(t)); err != nil || s != nil {
+		t.Fatalf("nothing to tell: %+v %v", s, err)
+	}
+	g.d.head = &db.Request{ID: 1}
+	if s, _, err := g.v.ClosedWait("a", g.row(t)); err != nil || s == nil || s.From != "acct" {
+		t.Fatalf("%+v %v", s, err)
+	}
+}

@@ -733,7 +733,7 @@ func TestCacheUntilIsWhenTheWakeStopsResuming(t *testing.T) {
 	if m.cachePast("a", "sess-1", now+40*60-301) || !m.cachePast("a", "sess-1", now+40*60-300) {
 		t.Fatal("the wake and the view read one clock")
 	}
-	check(db.ForgetResume(m.Q, "a"))
+	check(db.SetResume(m.Q, "a", ""))
 	if _, ok, err := m.CacheUntil("a"); err != nil || ok {
 		t.Fatalf("closed with nothing to resume: no cache to show, %v %v", ok, err)
 	}
