@@ -16,8 +16,17 @@ import { SoundChip } from '#src/chat/SoundChip.tsx';
 /** Where a picture marked up from a chat or a task goes: the box below, as a marked chip (chat/marked.tsx). */
 export const MarkReply = createContext<{ marked: Marked; label: string } | null>(null);
 
-/** One attachment: `mime` and `size` when the sender knows them; a reference in a text has neither, and the read answers them. */
-export type Shown = { id: string; name: string; mime?: string; size?: number; video?: { id: string; name: string } };
+/** One attachment: `mime` and `size` when the sender knows them; a reference in a text has neither, and the read answers them.
+ * With a picture's own `width` and `height` its thumbnail takes its final room before the picture is read. */
+export type Shown = {
+  id: string;
+  name: string;
+  mime?: string;
+  size?: number;
+  width?: number;
+  height?: number;
+  video?: { id: string; name: string };
+};
 
 const kinds = {
   video: FileVideo,
@@ -195,18 +204,22 @@ function Thumb({ a, small, onOpen }: { a: Shown; small: boolean; onOpen: () => v
   // A reference in a text names no type: one that reads back as another kind of file is drawn as a file.
   if (!a.video && !isPicture(mime)) return <FileChip id={a.id} name={a.name} mime={mime} bytes={size} />;
   const missing = !!(failed || removed || gone);
+  // The picture's width at the height inside the border, as `w-auto` draws it once it is here.
+  const wide = a.width && a.height ? Math.min(320, Math.max(80, ((small ? 78 : 158) * a.width) / a.height)) : undefined;
+  const unsized = url || wide ? '' : small ? 'w-20' : 'w-40';
   return (
     <button
       type="button"
       onClick={onOpen}
       title={a.name}
       aria-busy={!url && !missing}
-      className={`relative max-w-full ${url || missing ? '' : 'animate-pulse'} ${url ? '' : small ? 'w-20' : 'w-40'} ${small ? 'h-20' : 'h-40'} overflow-hidden rounded-lg border border-border bg-surface outline-none focus-visible:ring-2 focus-visible:ring-accent`}
+      style={{ width: wide && wide + 2 }}
+      className={`relative max-w-full ${url || missing ? '' : 'animate-pulse'} ${unsized} ${small ? 'h-20' : 'h-40'} overflow-hidden rounded-lg border border-border bg-surface outline-none focus-visible:ring-2 focus-visible:ring-accent`}
     >
       {/* The picture's own shape at one height, its width kept between 80 and 320: a long one shows its top. In a column narrower
           than that the button clips it, from the right. */}
       {url ? (
-        <img src={url} alt={a.name} className="h-full w-auto max-w-80 min-w-20 object-cover object-top" />
+        <img src={url} alt={a.name} style={{ width: wide }} className="h-full w-auto max-w-80 min-w-20 object-cover object-top" />
       ) : (
         <span className="grid size-full place-items-center text-xs text-muted">{missingWord({ failed, removed, gone })}</span>
       )}

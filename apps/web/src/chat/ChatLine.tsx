@@ -148,8 +148,7 @@ export function ChatLine({
               .join('')
               .trim()
           : e.message.body;
-  const images =
-    e.kind === 'message' ? (e.message.attachments ?? []).map((a) => ({ id: a.id, name: a.name, mime: a.mime, size: a.bytes })) : [];
+  const images = e.kind === 'message' ? (e.message.attachments ?? []).map(({ bytes, ...a }) => ({ ...a, size: bytes })) : [];
   if (!text && !images.length) return null;
   const mine = e.kind === 'message' && sideOf(e.message, agent, me) === 'person';
   const bang = !!bash || (mine && text.startsWith('!'));

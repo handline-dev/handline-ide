@@ -62,7 +62,7 @@ export function HangAsk({ p, hang }: { p: Proposal; hang: NonNullable<Proposal['
     <div className="flex flex-col">
       {picture && (
         <div className="py-1">
-          <MessageImages images={[{ id: picture.id, name: picture.name, mime: picture.mime }]} />
+          <MessageImages images={[picture]} />
         </div>
       )}
       {large ? (
