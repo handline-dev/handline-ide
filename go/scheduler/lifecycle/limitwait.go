@@ -1,6 +1,7 @@
 package lifecycle
 
 import (
+	"cmp"
 	"maps"
 	"math"
 	"slices"
@@ -26,7 +27,7 @@ type LimitWait struct {
 // LimitChoices is what an agent at a usage limit can do about it.
 type LimitChoices struct {
 	Accounts   []string      // the accounts agent.switch_now takes now, best first
-	OtherTools []string      // with no Accounts, one account with room of each other tool
+	OtherTools []string      // the accounts with room of other tools, as otherTools orders them
 	First      *AccountReset // set only when every account of its tool that it may use is at its limit
 }
 
@@ -182,20 +183,19 @@ func (l *Launcher) LimitChoices(agent string, exclude map[string]string, noSwitc
 			}
 		}
 	}
-	if len(c.Accounts) == 0 {
-		c.OtherTools = l.otherTools(m, agent)
-	}
+	c.OtherTools = l.otherTools(m, agent)
 	c.First = l.firstReset(m, agent)
 	return c
 }
 
-// otherTools is, for each tool other than agent's, the account of it with the most room that agent could move to.
+// otherTools is the accounts of tools other than agent's that agent could move to, grouped by tool: the most room first in each
+// group, the tool with the best account first.
 func (l *Launcher) otherTools(m machine, agent string) []string {
 	own := l.Ports.Vendors.AgentVendor(agent)
 	allowed, _ := l.accountsRule(agent)
 	others := l.othersAccounts(agent)
-	best, room := map[string]string{}, map[string]float64{}
-	var tools []string
+	tools, room := map[string]string{}, map[string]float64{}
+	var out []string
 	for _, a := range paths.ListAccounts(l.Home) {
 		tool := l.Ports.Vendors.AccountVendor(a)
 		if tool == own || !l.loggedInOn(m, a) || others[a] || allowed != nil && !slices.Contains(allowed, a) {
@@ -208,17 +208,17 @@ func (l *Launcher) otherTools(m machine, agent string) []string {
 		if !ok {
 			h = 0
 		}
-		if best[tool] == "" {
-			tools = append(tools, tool)
-		} else if h <= room[tool] {
-			continue
+		tools[a], room[a] = tool, h
+		out = append(out, a)
+	}
+	slices.SortStableFunc(out, func(a, b string) int { return cmp.Compare(room[b], room[a]) })
+	rank := map[string]int{}
+	for _, a := range out {
+		if _, seen := rank[tools[a]]; !seen {
+			rank[tools[a]] = len(rank)
 		}
-		best[tool], room[tool] = a, h
 	}
-	var out []string
-	for _, t := range tools {
-		out = append(out, best[t])
-	}
+	slices.SortStableFunc(out, func(a, b string) int { return cmp.Compare(rank[tools[a]], rank[tools[b]]) })
 	return out
 }
 

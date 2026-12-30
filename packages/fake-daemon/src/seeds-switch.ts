@@ -57,11 +57,13 @@ export const SWITCH_SEEDS: Record<string, Seed> = {
   'limit-room': (d) => limited(d, { accounts: ['beta'] }),
   'limit-rooms': (d) => {
     d.accounts.add({ name: 'delta' }); // gamma is logged out, so no switch takes it
-    limited(d, { accounts: ['beta', 'delta'] });
+    d.accounts.add({ name: 'omega', vendor: 'codex' });
+    limited(d, { accounts: ['beta', 'delta'], other_tools: ['omega'] });
   },
   'limit-other-tool': (d) => {
     d.accounts.add({ name: 'omega', vendor: 'codex' });
-    limited(d, { other_tools: ['omega'], first_reset: true });
+    d.accounts.add({ name: 'sigma', vendor: 'codex' });
+    limited(d, { other_tools: ['omega', 'sigma'], first_reset: true });
   },
   'limit-nothing': (d) => limited(d, { first_reset: true }),
   'limit-pinned': (d) => limited(d, {}),

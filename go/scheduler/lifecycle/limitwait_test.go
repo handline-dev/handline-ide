@@ -32,7 +32,7 @@ func TestWhatAnAgentAtItsLimitCanDo(t *testing.T) {
 		walled    map[string]int64
 		want      LimitChoices
 	}{
-		{"an account has room", "", map[string]int64{"a": 9000}, LimitChoices{Accounts: []string{"b"}}},
+		{"its own tool and another have room", "", map[string]int64{"a": 9000}, LimitChoices{Accounts: []string{"b"}, OtherTools: []string{"c"}}},
 		{"only another tool has", "", map[string]int64{"a": 9000, "b": 7000},
 			LimitChoices{OtherTools: []string{"c"}, First: &AccountReset{Account: "b", Until: 7000}}},
 		{"nothing has", "", map[string]int64{"a": 9000, "b": 0, "c": 7000}, LimitChoices{First: &AccountReset{Account: "a", Until: 9000}}},
@@ -41,6 +41,31 @@ func TestWhatAnAgentAtItsLimitCanDo(t *testing.T) {
 		r := choiceRig(t, c.pin, c.walled)
 		if got := r.l.LimitChoices("ann", map[string]string{"a": "waited on"}, switchable); !reflect.DeepEqual(got, c.want) {
 			t.Errorf("%s: %+v, want %+v", c.name, got, c.want)
+		}
+	}
+}
+
+func TestTheAccountsOfOtherToolsAreGroupedByTool(t *testing.T) {
+	for _, c := range []struct {
+		name, d, e string // the tools of the accounts d and e, beside c on codex
+		head       map[string]float64
+		want       []string
+	}{
+		{"two of one tool", "codex", "claude", map[string]float64{"c": 10, "d": 40}, []string{"d", "c"}},
+		{"two other tools", "opencode", "codex", map[string]float64{"c": 10, "d": 40, "e": 70}, []string{"e", "c", "d"}},
+	} {
+		r := choiceRig(t, "", map[string]int64{"a": 9000})
+		for _, a := range []string{"d", "e"} {
+			if err := os.MkdirAll(teamtest.AccountDir(t, r.l.Home, a), 0o755); err != nil {
+				t.Fatal(err)
+			}
+		}
+		r.l.Ports.Vendors = pinVendors{of: map[string]string{"a": "claude", "b": "claude", "c": "codex", "d": c.d, "e": c.e}}
+		u := r.l.Ports.Usage.(fakeUsage)
+		u.head = c.head
+		r.l.Ports.Usage = u
+		if got := r.l.LimitChoices("ann", map[string]string{"a": "waited on"}, switchable); !reflect.DeepEqual(got.OtherTools, c.want) {
+			t.Errorf("%s: %v, want %v", c.name, got.OtherTools, c.want)
 		}
 	}
 }

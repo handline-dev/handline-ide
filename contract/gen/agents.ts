@@ -178,7 +178,7 @@ export type AgentView = {
     until: Timestamp | null;
     /** The accounts agent.switch_now takes now, best first; never one with nothing left. Empty when the agent is pinned or no switch can be made. */
     accounts: AccountRef[];
-    /** When `accounts` is empty, one account with room of each other tool, for agent.move with a model. Empty when the agent is pinned. */
+    /** The accounts with room of other tools, for agent.move with a model: grouped by tool, the most room first in each group, the tool with the best account first. Filled whether or not `accounts` is empty. Empty when the agent is pinned. */
     other_tools: AccountRef[];
     /** The first account to be free, set only when every account of its tool that it may use is at its limit; a paused or logged-out one is not. */
     first_reset: {

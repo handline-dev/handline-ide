@@ -693,7 +693,7 @@
            "type": "string",
            "x-ref": "account"
           },
-          "description": "When `accounts` is empty, one account with room of each other tool, for agent.move with a model. Empty when the agent is pinned."
+          "description": "The accounts with room of other tools, for agent.move with a model: grouped by tool, the most room first in each group, the tool with the best account first. Filled whether or not `accounts` is empty. Empty when the agent is pinned."
          },
          "first_reset": {
           "oneOf": [
