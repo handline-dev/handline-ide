@@ -1,16 +1,17 @@
 // Each tool's word for its week, read the same by the Usage head and the status bar, over that tool's accounts only.
 import { byTool, toolOutlook } from '#src/usage/toolOutlook.ts';
-import { poolRunsOut, resetAfter } from '@handline/app-core/usage';
+import { poolRunsOut, resetAfter, shownUsed } from '@handline/app-core/usage';
 import { dayClock } from '@handline/app-core/shared';
 import { weekState, worstPace, type Pace } from '#src/usage/pace.ts';
 import { isMetered, lookOf } from '#src/usage/tools.ts';
 import { useAccounts, useOutlook } from '@handline/app-data';
 import { useNow } from '@handline/app-react';
+import type { Account } from '@handline/client';
 
-/** The share of a tool's week used: its pooled budget's, else the average of its accounts with a current reading; null with none. */
-function usedOf(left: number | null | undefined, accounts: { login_state: string; weekly?: { used_pct: number } | null }[]): number | null {
+/** The share of a tool's week used: its pooled budget's, else the average of its accounts that may show one (an ended week may not); null with none. */
+function usedOf(left: number | null | undefined, accounts: Account[], now: number): number | null {
   if (left !== null && left !== undefined) return Math.min(100, Math.max(0, 100 - left));
-  const read = accounts.flatMap((a) => (a.login_state !== 'needs_login' && a.weekly ? [a.weekly.used_pct] : []));
+  const read = accounts.flatMap((a) => (a.login_state === 'needs_login' ? [] : (shownUsed(a.weekly, a.age_s, now) ?? [])));
   return read.length ? read.reduce((x, y) => x + y, 0) / read.length : null;
 }
 
@@ -26,7 +27,7 @@ export function useToolPaces(): { vendor: string; name: string; pace: Pace | nul
       const resets = t.accounts.flatMap((a) => (a.weekly?.resets_at && Date.parse(a.weekly.resets_at) > now ? [a.weekly.resets_at] : []));
       const afterOut = out && own ? resetAfter(own, out) : null;
       const reset = afterOut ?? resets.sort().at(0) ?? null;
-      const used = usedOf(own?.budget.left_pct, t.accounts);
+      const used = usedOf(own?.budget.left_pct, t.accounts, now);
       return { vendor: t.vendor, name: lookOf(t.vendor).name, pace: weekState({ used, out, reset, day: dayClock }) };
     });
 }
