@@ -191,3 +191,18 @@ func TestAStartFailsTheFiveHourTestWhenTheWindowWouldNotLastAStretchBeforeItsLin
 		t.Error("the starts since the reading leave 10 points for 28 minutes")
 	}
 }
+
+func TestAWeekResetEarlyIsPacedFromWhenItReset(t *testing.T) {
+	home := t.TempDir()
+	e := testEnv(home, clock)
+	// Reset early a day ago with three days left: a quarter of what remains has passed.
+	writeStatus(t, home, "a", map[string]any{"collected_at": clock - 5, "windows": []any{
+		map[string]any{"minutes": 300, "used_percent": 0, "resets_at": clock + 3600, "observed_at": clock - 5},
+		map[string]any{"minutes": 10080, "used_percent": 30, "resets_at": clock + 3*86400, "started_at": clock - 86400, "observed_at": clock - 5}}})
+	if p := e.PaceNow("a"); p == nil || p.Line != 24.5 || p.State != PaceAhead {
+		t.Fatalf("pace from the early reset: %+v", p)
+	}
+	if h, ok := e.Headroom("a"); !ok || h < 0.0499 || h > 0.0501 {
+		t.Fatalf("a quarter gone and the burst, 30%% spent: %v %v", h, ok)
+	}
+}

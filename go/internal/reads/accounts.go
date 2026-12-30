@@ -16,24 +16,6 @@ import (
 
 const movesShown = 20
 
-// windowView is a Window; outlook is its verdict, given the percent used and its reset (0 unknown).
-func windowView(w usage.Window, outlook func(usedPct float64, reset int64) string) any {
-	if w.Pct == nil {
-		return nil
-	}
-	source := "measured"
-	if w.Carried {
-		source = "estimated"
-	}
-	var reset any
-	var at int64
-	if w.Reset != nil {
-		reset, at = ts(*w.Reset), *w.Reset
-	}
-	return map[string]any{"used_pct": float64(*w.Pct), "resets_at": reset, "source": source,
-		"outlook": outlook(float64(*w.Pct), at)}
-}
-
 // accountMoves are the newest moved_account events that name the account.
 func (e *Env) accountMoves(acct string) []any {
 	rows, _ := query(e.DB, "SELECT ts, agent, payload FROM events WHERE kind = 'moved_account' ORDER BY id DESC LIMIT 500")

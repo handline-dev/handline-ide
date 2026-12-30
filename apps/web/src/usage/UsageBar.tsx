@@ -7,7 +7,7 @@ import { useNow } from '@handline/app-react';
 import { toneFill, type Tone } from '#src/ui/Meter.tsx';
 
 /** One usage window as a bar: its name, how much is used, and when it resets (under the bar when `stacked`). A thin mark on it is where now stands in the
- * window (`span` long, ending at its reset): use left of the mark is ahead of time, right of it is room. */
+ * window (`span` long, ending at its reset; a week reset early is shorter): use left of the mark is ahead of time, right of it is room. */
 export function UsageBar({
   name,
   w,
@@ -45,7 +45,9 @@ export function UsageBar({
     read.kind === 'ended' ? 'Not current · reading again' : read.kind === 'pct' && read.ago ? `Not current · ${read.ago}` : null;
   // A stacked bar with no reading says so under it; one in a line has only its figure's place.
   const unread = read.kind === 'none';
-  const now = left == null || pct == null ? null : Math.min(100, Math.max(0, (1 - left / span) * 100));
+  // A week its vendor reset early began then, not `span` before its reset.
+  const length = w?.resets_at && w.started_at ? Date.parse(w.resets_at) - Date.parse(w.started_at) : span;
+  const now = left == null || pct == null ? null : Math.min(100, Math.max(0, (1 - left / length) * 100));
   const footText = unread ? 'No reading yet' : (foot ?? (pct != null && resets ? `resets in ${resets}` : ''));
   const figure = pct != null ? `${pct}%` : '–';
   return (

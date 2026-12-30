@@ -107,7 +107,11 @@ func acctWindowOf(e map[string]any) AcctWindow {
 	if r := asInt64(e["resets_at"]); r != nil {
 		reset = *r
 	}
-	return AcctWindow{Minutes: minutes, Pct: pct, Reset: reset, At: asInt64(e["observed_at"]), Carried: e["carried"] == true,
+	var start int64
+	if s := asInt64(e["started_at"]); s != nil {
+		start = *s
+	}
+	return AcctWindow{Start: start, Minutes: minutes, Pct: pct, Reset: reset, At: asInt64(e["observed_at"]), Carried: e["carried"] == true,
 		Lost: e["lost"] == true, Readable: readable}
 }
 

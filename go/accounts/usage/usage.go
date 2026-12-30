@@ -75,6 +75,7 @@ type Window struct {
 	Minutes  int
 	Pct      *int
 	Reset    *int64
+	Start    *int64 // AcctWindow.Start; nil: none
 	Carried  bool
 	Readable bool
 }
@@ -160,7 +161,7 @@ func windowOf(e map[string]any) Window {
 	pct := asPct(e["used_percent"])
 	readable := e["readable"] != false && (e["used_percent"] == nil || pct != nil)
 	m, _ := isInt(e["minutes"])
-	return Window{Minutes: m, Pct: pct, Reset: asInt(e["resets_at"]), Carried: e["carried"] == true, Readable: readable}
+	return Window{Minutes: m, Pct: pct, Reset: asInt(e["resets_at"]), Start: asInt(e["started_at"]), Carried: e["carried"] == true, Readable: readable}
 }
 
 // ReadStatus is the reading of a metered account's status file (every vendor's is): a missing file is no reading, a bad one an error.

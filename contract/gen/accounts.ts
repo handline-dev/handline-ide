@@ -5,6 +5,8 @@ import type { Accepted, AccountRef, AgentRef, LastAction, NodeRef, PersonRef, Re
 export type Window = {
   used_pct: number;
   resets_at: Timestamp | null;
+  /** When the window began, sent only for a week its vendor reset early while keeping `resets_at`. Absent, it began its length before `resets_at`. */
+  started_at?: Timestamp;
   /** Where the number comes from, e.g. measured or estimated. */
   source: string;
   /** The window's guess: out, nothing left now; short, it runs out before it resets; ok, it lasts, or too little is known to tell. The 5-hour window goes at its own pace so far, the weekly one as stats.outlook's by_account `week_runs_out_at` has it, ok once the reset it names has passed. Absent on a daemon that does not serve it. */

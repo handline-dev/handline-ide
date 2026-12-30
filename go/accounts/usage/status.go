@@ -33,6 +33,7 @@ type AcctWindow struct {
 	Minutes int
 	Pct     *int
 	Reset   int64  // 0: none
+	Start   int64  // when an early reset that kept Reset began the window; 0: Reset less its length
 	At      *int64 // when the figure was observed, not when it was copied
 	Carried bool
 	// Lost: the collector had a figure it could not carry. That is ignorance, and it must not read as a quiet window.

@@ -87,8 +87,9 @@ func recordFile(path string, r Reading, onlyNewer bool) bool {
 			oldReset, hasReset := isInt(before["resets_at"])
 			oldAt, hasAt := isInt(before["observed_at"])
 			same := hasReset && int64(oldReset) == w.Reset && int64(oldReset) > r.At-recordSkewS
-			// A reading that arrives after a newer one of the same window must not undo it.
-			if hasPct && same && hasAt && int64(oldAt) > r.At && oldPct > value {
+			start, _ := isInt(before["started_at"])
+			// A reading that arrives after a newer one of the same window must not undo it, nor bring back what an early reset since cleared.
+			if hasPct && same && hasAt && int64(oldAt) > r.At && (oldPct > value || int64(start) > r.At) {
 				value = oldPct
 			}
 			pct = value
@@ -98,8 +99,14 @@ func recordFile(path string, r Reading, onlyNewer bool) bool {
 			reset = w.Reset
 		}
 		// Observed first-hand, now: not carried, and not lost.
-		out = append(out, map[string]any{"minutes": w.Minutes, "used_percent": pct, "resets_at": reset, "observed_at": r.At,
-			"carried": false, "lost": false})
+		entry := map[string]any{"minutes": w.Minutes, "used_percent": pct, "resets_at": reset, "observed_at": r.At,
+			"carried": false, "lost": false}
+		if w.Minutes*60 == WeekS {
+			if start := earlyStart(old[w.Minutes], w, r.At); start != 0 {
+				entry["started_at"] = start
+			}
+		}
+		out = append(out, entry)
 	}
 	snap["windows"] = out
 	snap["extra"] = r.Extra.Map()
@@ -134,6 +141,24 @@ func recordFile(path string, r Reading, onlyNewer bool) bool {
 		return false
 	}
 	return atomicfile.Write(path, buf.String()) == nil
+}
+
+// earlyStart is when the week w, read at at, began when a vendor reset it early and kept its reset time: as held, the entry before
+// this reading, has it, or at when this reading is the one that shows it. 0 is a week that began its reset less 7 days.
+func earlyStart(held map[string]any, w ReadingWindow, at int64) int64 {
+	reset, ok := isInt(held["resets_at"])
+	if !ok || w.Reset == 0 || max(w.Reset-int64(reset), int64(reset)-w.Reset) > 60 { // the same one comes back a second apart
+		return 0
+	}
+	used, hasUsed := isInt(held["used_percent"])
+	seen, hasSeen := isInt(held["observed_at"])
+	if hasUsed && hasSeen && w.Pct != nil && at >= int64(seen) && resetEarly(
+		windowPoint{TS: int64(seen), Used: float64(used), Reset: w.Reset},
+		windowPoint{TS: at, Used: float64(*w.Pct), Reset: w.Reset}) {
+		return at
+	}
+	start, _ := isInt(held["started_at"])
+	return int64(start)
 }
 
 // heldWindows is the windows a status file holds, as a reading names them.

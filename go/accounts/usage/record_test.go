@@ -137,3 +137,47 @@ func TestTheFiguresGivenLastStand(t *testing.T) {
 		}
 	}
 }
+
+func TestAWeekResetEarlyStartsAtTheReadingThatShowsIt(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "status.json")
+	const reset = 500000
+	read := func(at int64, used int, r int64) int64 {
+		t.Helper()
+		if !RecordFile(p, Reading{Account: "a", At: at, Windows: []ReadingWindow{{Minutes: 10080, Pct: pct(used), Reset: r}}}) {
+			t.Fatal("not written")
+		}
+		return acctWindowOf(entries(readBack(t, p))[0]).Start
+	}
+	for _, c := range []struct {
+		why   string
+		at    int64
+		used  int
+		reset int64
+		want  int64
+	}{
+		{"first reading", 1000, 60, reset, 0},
+		{"a correction of under 5 points", 2000, 56, reset, 0},
+		{"the reset time kept, a second apart", 3000, 0, reset + 1, 3000},
+		{"a later reading", 4000, 10, reset, 3000},
+		{"a late older reading", 3500, 1, reset, 3000},
+		{"a late reading from before the reset", 2500, 60, reset, 3000},
+		{"the reading after it", 4500, 12, reset, 3000},
+		{"a moved reset time", 5000, 0, reset + WeekS, 0},
+	} {
+		if got := read(c.at, c.used, c.reset); got != c.want {
+			t.Fatalf("%s: started_at %d, want %d", c.why, got, c.want)
+		}
+	}
+}
+
+func TestAFallStampedWithTheHeldReadingsSecondStartsTheWeek(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "status.json")
+	for _, used := range []int{60, 0} {
+		if !RecordFile(p, Reading{Account: "a", At: 1000, Windows: []ReadingWindow{{Minutes: 10080, Pct: pct(used), Reset: 500000}}}) {
+			t.Fatal("not written")
+		}
+	}
+	if got := acctWindowOf(entries(readBack(t, p))[0]).Start; got != 1000 {
+		t.Fatalf("started_at %d, want 1000", got)
+	}
+}

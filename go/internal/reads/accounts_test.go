@@ -81,7 +81,7 @@ func TestAccountsListServesTheNextFiveHourAndWeekResetFromTheStatusFile(t *testi
 		t.Fatal(err)
 	}
 	status := `{"collected_at": 1000, "windows": [` +
-		`{"minutes": 10080, "used_percent": 40, "resets_at": 90000, "observed_at": 1000},` +
+		`{"minutes": 10080, "used_percent": 40, "resets_at": 90000, "started_at": 60, "observed_at": 1000},` +
 		`{"minutes": 300, "used_percent": 10, "resets_at": 3600, "observed_at": 1000}]}`
 	if err := os.WriteFile(paths.StatusFile(e.Home, teamtest.Account(t, e.Home, "main")), []byte(status), 0o644); err != nil {
 		t.Fatal(err)
@@ -92,7 +92,8 @@ func TestAccountsListServesTheNextFiveHourAndWeekResetFromTheStatusFile(t *testi
 	}
 	a := got.(map[string]any)["accounts"].([]any)[0].(map[string]any)
 	five, week := a["five_hour"].(map[string]any), a["weekly"].(map[string]any)
-	if five["resets_at"] != "1970-01-01T01:00:00Z" || week["resets_at"] != "1970-01-02T01:00:00Z" || five["source"] != "measured" {
+	if five["resets_at"] != "1970-01-01T01:00:00Z" || week["resets_at"] != "1970-01-02T01:00:00Z" || five["source"] != "measured" ||
+		week["started_at"] != "1970-01-01T00:01:00Z" || five["started_at"] != nil {
 		t.Fatalf("%v", a)
 	}
 }

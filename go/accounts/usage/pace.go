@@ -20,19 +20,27 @@ const (
 // ok is false when neither figure can be acted on (unread, stale beyond carrying, or rolled over), in which case the pace says nothing.
 func Headroom(st *AccountStatus, now int64) (float64, bool) {
 	most, ok := math.Inf(1), false
-	bucket := func(used *int, reset int64, length float64) {
-		if used == nil || reset == 0 || length <= 0 {
+	bucket := func(used *int, w AcctWindow, length int64) {
+		if used == nil || w.Reset == 0 || length <= 0 {
 			return
 		}
-		elapsed := 1 - math.Min(1, math.Max(0, float64(reset-now)/length))
+		elapsed := 1 - math.Min(1, math.Max(0, float64(w.Reset-now)/float64(w.Reset-windowStart(w, length))))
 		most, ok = math.Min(most, elapsed+PaceBurst-float64(*used)/100), true
 	}
-	bucket(st.ShortTrusted(), st.Short.Reset, float64(st.Short.Minutes*60))
-	bucket(st.LongTrusted(), st.Long.Reset, WeekS)
+	bucket(st.ShortTrusted(), st.Short, int64(st.Short.Minutes*60))
+	bucket(st.LongTrusted(), st.Long, WeekS)
 	if !ok {
 		return 0, false
 	}
 	return most, true
+}
+
+// windowStart is when the window w, length seconds long, began: the early reset that kept its reset time, else its reset less length.
+func windowStart(w AcctWindow, length int64) int64 {
+	if w.Start > 0 && w.Start < w.Reset {
+		return w.Start
+	}
+	return w.Reset - length
 }
 
 // The pace line: it ends at PaceTarget percent of the week, and up to the pace_ahead_pts setting's points ahead of it is still on it.
@@ -54,14 +62,14 @@ type Pace struct {
 }
 
 // PaceOf is the account's pace now, judged on its last weekly reading, which holds until its reset even when stale; nil with no reading
-// or no reset. The week runs from its reset less 7 days to its end: the reset, or the subscription end when that comes first. The line
+// or no reset. The week runs from its start (windowStart) to its end: the reset, or the subscription end when that comes first. The line
 // is PaceTarget times the share of that week passed, and aheadPts is how far ahead of it still counts as ahead.
 func PaceOf(st *AccountStatus, now float64, aheadPts int) *Pace {
 	used := st.Long.Pct
 	if used == nil || st.Long.Reset == 0 || float64(st.Long.Reset) <= now {
 		return nil
 	}
-	start := float64(st.Long.Reset - WeekS)
+	start := float64(windowStart(st.Long, WeekS))
 	left, _ := WeekEndsIn(st, now)
 	end := now + left
 	if end <= start {
