@@ -10,16 +10,18 @@ import { InstallAlertRow } from '#src/requests/InstallAlertRow.tsx';
 import { MacAlertRow } from '#src/requests/MacAlertRow.tsx';
 import { NoCopyRow, useNoCopy } from '#src/requests/NoCopyRow.tsx';
 import { TurnLine } from '#src/requests/rows.tsx';
-import { ServiceRow, useServiceDown } from '#src/requests/ServiceRow.tsx';
+import { ServiceRow, useDownService } from '#src/requests/ServiceRow.tsx';
 import { useAllRequests } from '#src/requests/shared.tsx';
 import { ClearAlerts, clearable } from '#src/requests/ClearAlerts.tsx';
+import { Appearing, GrowList } from '#src/ui/Grow.tsx';
 
 /** The bar's bell, drawn only while something about the machine is wrong (a stopped service, a full disk, a login, a stall): its number,
  * red with the service down; a click lists them, each answered in its row. Questions to the founder are Requests, in the sidebar. */
 export function AlertsButton({ bar }: { bar: RefObject<HTMLDivElement | null> }) {
   const [shown, setShown] = useState(false);
   const all = useAllRequests() ?? [];
-  const down = useServiceDown();
+  const stopped = useDownService();
+  const down = !!stopped;
   const rows = all.flatMap((a) => a.data.alerts.map((p) => ({ cluster: a.cluster, p, key: `${a.cluster}/${p.source}:${p.id ?? p.task}` })));
   const byCluster = new Map(all.map((a) => [a.cluster, a.data.alerts.flatMap((p) => clearable(p) ?? [])]));
   const failedInstalls = useInstalls().failed;
@@ -51,11 +53,13 @@ export function AlertsButton({ bar }: { bar: RefObject<HTMLDivElement | null> })
           <ClearAlerts byCluster={byCluster} />
         </div>
         {count === 0 && <p className="px-2 py-1.5 text-muted">No alerts</p>}
-        {down && <ServiceRow />}
-        {noCopy && <NoCopyRow onOpened={() => setShown(false)} />}
-        {failedInstalls.map((i) => (
-          <InstallAlertRow key={i.tool} tool={i.tool} onOpened={() => setShown(false)} />
-        ))}
+        <Appearing>{stopped && <ServiceRow service={stopped} />}</Appearing>
+        <Appearing>{noCopy && <NoCopyRow onOpened={() => setShown(false)} />}</Appearing>
+        <GrowList>
+          {failedInstalls.map((i) => (
+            <InstallAlertRow key={i.tool} tool={i.tool} onOpened={() => setShown(false)} />
+          ))}
+        </GrowList>
         <AnimatePresence initial={false}>
           {rows.map(({ cluster, p, key }) => (
             <motion.div

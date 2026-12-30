@@ -4,15 +4,14 @@ import { useService } from '#src/settings/data/service.ts';
 import { IconButton } from '#src/ui/IconButton.tsx';
 import { toastFailed } from '#src/ui/toastFailed.ts';
 
-/** True while this Mac's service is stopped or failed; false in a browser, where the shell is absent. */
-export function useServiceDown(): boolean {
+/** This Mac's service while it is stopped or failed; null else, and in a browser, where the shell is absent. */
+export function useDownService() {
   const v = useService();
-  return !!v && (v.state === 'stopped' || v.state === 'failed');
+  return v && (v.state === 'stopped' || v.state === 'failed') ? v : null;
 }
 
-export function ServiceRow() {
-  const v = useService();
-  if (!v || (v.state !== 'stopped' && v.state !== 'failed')) return null;
+/** The service is passed in, so a row on its way out keeps what it said. */
+export function ServiceRow({ service: v }: { service: NonNullable<ReturnType<typeof useDownService>> }) {
   const start = () => void v.start().catch((e: unknown) => toastFailed('Did not start', e));
   return (
     <div className="flex items-center gap-2.5 border-b border-border px-2 py-3">

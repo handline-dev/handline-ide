@@ -7,7 +7,7 @@ vi.mock('@handline/app-data', async (real) => ({
   ...(await real<object>()),
   useRequests: () => ({ loaded: true, failed: false, turn: [], notes: [], later: [], unseen: [] }),
 }));
-vi.mock('#src/requests/ServiceRow.tsx', () => ({ useServiceDown: () => false }));
+vi.mock('#src/requests/ServiceRow.tsx', () => ({ useDownService: () => null }));
 vi.mock('@handline/app-react', async (real) => ({
   ...(await real<object>()),
   useStore: () => ({ client: { onEvent: () => () => {} } }),

@@ -311,7 +311,7 @@ export function TownTab() {
       </TownBar>
       {/* Setup not finished shows its card in the corner, but not over the tour, whose panel holds the one next step. */}
       {!touring && (
-        <div className="absolute bottom-3 left-3 z-30 w-60 rounded-md border border-border bg-bg px-2 empty:hidden">
+        <div className="absolute bottom-3 left-3 z-30 hidden w-60 rounded-md border border-border bg-bg px-2 has-[section]:block">
           <GetStarted />
         </div>
       )}

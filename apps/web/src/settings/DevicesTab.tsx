@@ -110,7 +110,7 @@ export function DevicesTab({
   const clusterName = useClusterName()?.name ?? '';
   const step = useClusterUpdate();
   const page = open ? q.rows.find((r) => r.id === open || r.node?.id === open || (open === MASTER && r.master)) : undefined;
-  if (page) return <DevicePage row={page} q={q} back={close} lit={lit} />;
+  if (page) return <DevicePage key={page.id} row={page} q={q} back={close} lit={lit} />;
   const recent = q.rows.filter((r) => !r.stale);
   // A cluster this Mac joined (another's, or the one its own home joined) is left from here too.
   const joinedId = cluster || (ownJoined ? '' : null);
@@ -149,9 +149,7 @@ export function DevicesTab({
       }
     >
       {/* A row only while it has something to say: a failed pairing. */}
-      <div className="flex min-h-8 items-center justify-end gap-2 empty:hidden">
-        <PairingFailed />
-      </div>
+      <PairingFailed />
       {q.loading && <ListLoading rows={3} label="Loading devices" />}
       {q.error && <LoadFailed what="Devices" retry={q.retry} error={q.failure} busy={q.retrying} />}
       <div className="@container">{list(recent)}</div>

@@ -19,6 +19,7 @@ import { PersonMark } from '#src/settings/MachineItem.tsx';
 import { DeviceAccounts, LoginNeeds } from '#src/settings/DeviceAccounts.tsx';
 import { canUpdate, othersDevice, type DeviceRow, type useDevices } from '#src/settings/data/devices.ts';
 import { Button } from '#src/ui/Button.tsx';
+import { Appearing } from '#src/ui/Grow.tsx';
 import { IconButton } from '#src/ui/IconButton.tsx';
 import { Menu, MenuItem } from '#src/ui/Menu.tsx';
 import { SlowCard } from '#src/settings/SlowCard.tsx';
@@ -59,12 +60,14 @@ function LentSections({ row, q, lit }: { row: DeviceRow; q: Devices; lit?: strin
           {row.node.cellular_limit !== undefined && row.kind === 'mac' && <CellularRow row={row} lit={lit} />}
         </div>
       )}
-      {typeof battery === 'boolean' && (
-        <p className="flex items-center gap-2 text-xs text-muted">
-          {battery ? <BatteryMedium size={14} /> : <Plug size={14} />}
-          {battery ? 'On battery' : 'Plugged in'}
-        </p>
-      )}
+      <Appearing gap={6}>
+        {typeof battery === 'boolean' && (
+          <p className="flex items-center gap-2 text-xs text-muted">
+            {battery ? <BatteryMedium size={14} /> : <Plug size={14} />}
+            {battery ? 'On battery' : 'Plugged in'}
+          </p>
+        )}
+      </Appearing>
       <DeviceAgents row={row} />
     </>
   );
@@ -173,7 +176,7 @@ export function DevicePage({ row, q, back, lit }: { row: DeviceRow; q: Devices; 
       }
     >
       <DeviceFailedCard row={row} q={q} />
-      {appHere(row) && <ServiceLines row={row} />}
+      <Appearing gap={6}>{appHere(row) && <ServiceLines row={row} />}</Appearing>
       {row.master && <SlowCard />}
       <Blockers row={row} q={q} />
       <LoginNeeds row={row} />

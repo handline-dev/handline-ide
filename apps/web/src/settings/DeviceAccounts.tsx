@@ -22,6 +22,7 @@ import { Block } from '#src/settings/Meter.tsx';
 import { openSettings } from '#src/settings/open.ts';
 import { isSpare, type DeviceRow } from '#src/settings/data/devices.ts';
 import { Button } from '#src/ui/Button.tsx';
+import { Appearing, GrowList } from '#src/ui/Grow.tsx';
 import { IconButton } from '#src/ui/IconButton.tsx';
 import { Spinner } from '#src/ui/Loading.tsx';
 import { Menu, MenuItem } from '#src/ui/Menu.tsx';
@@ -36,16 +37,21 @@ export function LoginNeeds({ row }: { row: DeviceRow }) {
     p.login_need && p.login_need.machine === row.node?.id ? [{ ...p, need: p.login_need }] : [],
   );
   const lit = useLitLoginNeeds(row.id);
-  if (rows.length === 0) return null;
   return (
-    <div
-      data-login-needs
-      className={`flex flex-col divide-y divide-border rounded-xl border border-border px-4 transition-colors duration-700 ${lit ? 'bg-warning/15' : ''}`}
-    >
-      {rows.map((p) => (
-        <NeedLine key={p.id} need={p.need} agents={p.agents?.length ?? 0} />
-      ))}
-    </div>
+    <Appearing gap={6}>
+      {rows.length > 0 && (
+        <div
+          data-login-needs
+          className={`flex flex-col divide-y divide-border rounded-xl border border-border px-4 transition-colors duration-700 ${lit ? 'bg-warning/15' : ''}`}
+        >
+          <GrowList>
+            {rows.map((p) => (
+              <NeedLine key={p.id} need={p.need} agents={p.agents?.length ?? 0} />
+            ))}
+          </GrowList>
+        </div>
+      )}
+    </Appearing>
   );
 }
 

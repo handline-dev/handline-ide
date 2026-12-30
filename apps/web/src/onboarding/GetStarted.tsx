@@ -6,6 +6,7 @@ import { useOnboarding } from '#src/onboarding/data/progress.ts';
 import type { ItemId } from '#src/onboarding/data/steps.ts';
 import { setAppMode } from '#src/layout/appMode.ts';
 import { openSettings } from '#src/settings/open.ts';
+import { Appearing } from '#src/ui/Grow.tsx';
 import { openConnectTool } from '#src/usage/ConnectTool.tsx';
 import { AI_VENDORS } from '#src/onboarding/data/steps.ts';
 import { editLook, useLook, useSetLook } from '#src/town/mode.tsx';
@@ -22,7 +23,6 @@ export function GetStarted() {
   const ob = useOnboarding();
   const look = useLook();
   const save = useSetLook();
-  if (!ob.shown) return null;
   // The folder is picked in the IDE's main pane, so from Town it switches there; the others open where they are done.
   const press: Record<ItemId, (() => void) | undefined> = {
     folder: () => setAppMode('ide'),
@@ -32,33 +32,37 @@ export function GetStarted() {
     look: () => void editLook({ title: 'Your name and look', look, founder: true, save }),
   };
   return (
-    <section aria-label="Get started" className="-mx-2 flex shrink-0 flex-col gap-2 border-t border-border px-4 pt-3">
-      <div className="flex items-baseline gap-2 text-xs">
-        <span className="flex-1 font-semibold text-fg">Get started</span>
-        <span className="text-muted tabular-nums">
-          {ob.doneCount} of {ob.total} ·{' '}
-          <button type="button" onClick={ob.hide} className="hover:text-fg">
-            Hide
-          </button>
-        </span>
-      </div>
-      <span
-        role="progressbar"
-        aria-valuemin={0}
-        aria-valuemax={ob.total}
-        aria-valuenow={ob.doneCount}
-        className="block h-1 overflow-hidden rounded-full bg-border"
-      >
-        <span className="block h-full bg-accent" style={{ width: `${(ob.doneCount / ob.total) * 100}%` }} />
-      </span>
-      <ul className="flex flex-col pb-1">
-        {ob.items.map((i) => (
-          <Item key={i.id} done={i.done} onPress={i.done ? undefined : press[i.id]}>
-            {LABEL[i.id]}
-          </Item>
-        ))}
-      </ul>
-    </section>
+    <Appearing gap={4} className="-mx-2 shrink-0">
+      {ob.shown && (
+        <section aria-label="Get started" className="flex shrink-0 flex-col gap-2 border-t border-border px-4 pt-3">
+          <div className="flex items-baseline gap-2 text-xs">
+            <span className="flex-1 font-semibold text-fg">Get started</span>
+            <span className="text-muted tabular-nums">
+              {ob.doneCount} of {ob.total} ·{' '}
+              <button type="button" onClick={ob.hide} className="hover:text-fg">
+                Hide
+              </button>
+            </span>
+          </div>
+          <span
+            role="progressbar"
+            aria-valuemin={0}
+            aria-valuemax={ob.total}
+            aria-valuenow={ob.doneCount}
+            className="block h-1 overflow-hidden rounded-full bg-border"
+          >
+            <span className="block h-full bg-accent" style={{ width: `${(ob.doneCount / ob.total) * 100}%` }} />
+          </span>
+          <ul className="flex flex-col pb-1">
+            {ob.items.map((i) => (
+              <Item key={i.id} done={i.done} onPress={i.done ? undefined : press[i.id]}>
+                {LABEL[i.id]}
+              </Item>
+            ))}
+          </ul>
+        </section>
+      )}
+    </Appearing>
   );
 }
 

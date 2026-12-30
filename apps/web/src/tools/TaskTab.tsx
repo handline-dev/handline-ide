@@ -60,6 +60,7 @@ import { Clamped } from '#src/ui/Clamped.tsx';
 import { SHARP_TOP } from '#src/ui/Disclosure.tsx';
 import { ScrollFade } from '#src/ui/ScrollFade.tsx';
 import { useKept } from '@handline/app-react';
+import { Appearing } from '#src/ui/Grow.tsx';
 
 const CLOSED = ['done', 'discarded'];
 
@@ -218,11 +219,13 @@ function TaskPage({ id, request, back }: TaskProps) {
               {t.review && <Verdict t={t} bare oneLine />}
               <Verbs id={t.id} open={open} state={t.state} later={later} />
             </Page>
-            {waited.length > 0 && waits.length === 0 && (
-              <Page>
-                <WaitingLine first={waited[0]} />
-              </Page>
-            )}
+            <Appearing key={t.id}>
+              {waited.length > 0 && waits.length === 0 && (
+                <Page>
+                  <WaitingLine first={waited[0]} />
+                </Page>
+              )}
+            </Appearing>
           </div>
           <div className="relative flex min-h-0 flex-1 flex-col">
             <ScrollFade box={scroller} keep={`task:${id}`} data-task-scroll={id} className={`min-h-0 flex-1 ${SHARP_TOP}`}>

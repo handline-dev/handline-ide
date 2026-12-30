@@ -30,7 +30,7 @@ export function FootSlot({ agent, turnRunning }: { agent: string; turnRunning: b
   const one = footShownOf({ bar: barState.bar, pins: pins.length > 0, turn });
   return (
     <AnimatePresence mode="sync" initial={false}>
-      {(one === 'stop' || one === 'wait') && bar}
+      {(one === 'stop' || one === 'wait') && bar && <Grow key="bar">{bar}</Grow>}
       {one === 'pins' && (
         <Grow key="pins">
           <PinList pins={pins} />

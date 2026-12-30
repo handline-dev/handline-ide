@@ -7,6 +7,7 @@ import type { DeviceRow, useDevices } from '#src/settings/data/devices.ts';
 import { refused } from '#src/settings/DeviceControls.tsx';
 import { Button } from '#src/ui/Button.tsx';
 import { FailureCard } from '#src/ui/FailureCard.tsx';
+import { Appearing } from '#src/ui/Grow.tsx';
 
 type LastAction = NonNullable<Node['last_action']>;
 
@@ -36,28 +37,31 @@ export function DeviceFailedLine({ row }: { row: DeviceRow }) {
 export function DeviceFailedCard({ row, q }: { row: DeviceRow; q: ReturnType<typeof useDevices> }) {
   const dismiss = useWrite('action.dismiss');
   const failed = failedOn(row);
-  if (!failed) return null;
   return (
-    <FailureCard
-      failure={{ line: `${WORD[failed.kind]} · ${failed.said}` }}
-      actions={
-        <>
-          <Button size="sm" icon={<X />} busy={dismiss.isPending} onClick={() => dismiss.mutate({ action: failed.id })}>
-            Dismiss
-          </Button>
-          {failed.kind === 'update' && row.may.includes('update') && (
-            <Button
-              size="sm"
-              variant="primary"
-              icon={<RotateCw />}
-              disabled={q.pending !== null}
-              onClick={() => void q.update(row).catch(refused)}
-            >
-              Try again
-            </Button>
-          )}
-        </>
-      }
-    />
+    <Appearing gap={6}>
+      {failed && (
+        <FailureCard
+          failure={{ line: `${WORD[failed.kind]} · ${failed.said}` }}
+          actions={
+            <>
+              <Button size="sm" icon={<X />} busy={dismiss.isPending} onClick={() => dismiss.mutate({ action: failed.id })}>
+                Dismiss
+              </Button>
+              {failed.kind === 'update' && row.may.includes('update') && (
+                <Button
+                  size="sm"
+                  variant="primary"
+                  icon={<RotateCw />}
+                  disabled={q.pending !== null}
+                  onClick={() => void q.update(row).catch(refused)}
+                >
+                  Try again
+                </Button>
+              )}
+            </>
+          }
+        />
+      )}
+    </Appearing>
   );
 }
