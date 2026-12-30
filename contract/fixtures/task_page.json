@@ -28,6 +28,7 @@
        "title": "the page task",
        "body": "a brief the page shows",
        "time_box": "1h",
+       "no_parent": true,
        "request_id": "conf-page-1"
       }
      },

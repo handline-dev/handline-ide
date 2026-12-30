@@ -152,7 +152,7 @@ func (s *Sweep) ask(ctx context.Context, gate int64, w db.Watch, ask taskwrites.
 	}
 	s.Tell.HandedOver(h)
 	if done != nil {
-		s.Tell.Done(gate, db.Gate, done.Owner, done.Told, done.Finished)
+		done.Tell(s.Tell, gate, db.Gate)
 	}
 	s.logf("  T%d: the owner is asked (%s) about pull request %d of %s", w.Closes, ask.Kind, ask.Number, ask.Repo)
 	return true

@@ -1,6 +1,7 @@
 package taskwrites
 
 import (
+	"context"
 	"database/sql"
 	"fmt"
 
@@ -9,6 +10,14 @@ import (
 	"github.com/handline/handline/go/protocol/rpc"
 	"github.com/handline/handline/go/taskboard/watch"
 )
+
+// watchReady refuses a watch whose vendor is not set up, which may read the outside.
+func watchReady(w *db.Watch) error {
+	if err := watch.Ready(context.Background(), *w); err != nil {
+		return refusal(err.Error())
+	}
+	return nil
+}
 
 // waitMethod is task.wait {task, watch, time_box?, then?}: a gate on watch, the task blocked by it and, when doing, released, all in one
 // transaction, so the task never waits on a gate that blocks nothing. It comes back to its holder's queue when the gate opens. A watch

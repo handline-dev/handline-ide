@@ -24,6 +24,7 @@ type newReq struct {
 	ui, draft, duplicateOK       bool
 	parent                       int64
 	hasParent, noParent          bool
+	placementOnly                bool
 	serves                       int64
 	hasServes                    bool
 	tags                         []string
@@ -198,6 +199,28 @@ func (r *newReq) readSay(c *rpc.Conn, p map[string]any, tell Teller) error {
 	return err
 }
 
+func agentNotFound(name string) error {
+	e := rpc.NotFoundError("no agent named " + name)
+	e.Data = map[string]any{"what": "agent", "name": name}
+	return e
+}
+
+// requestHeld is the request task the agent is working on, or zero when it has none.
+func requestHeld(tx *sql.Tx, agent string) (int64, error) {
+	if actor.IsPerson(agent) {
+		return 0, nil
+	}
+	tid, held, err := db.CurrentTask(tx, agent)
+	if err != nil || !held {
+		return 0, err
+	}
+	root, err := (db.Story{Q: tx}).HeldRoot(tid)
+	if !root {
+		return 0, err
+	}
+	return tid, err
+}
+
 // newRun is one task.new's write and what it leaves for the telling after the commit.
 type newRun struct {
 	*newReq
@@ -220,11 +243,34 @@ func (n *newRun) write(tx *sql.Tx) (map[string]any, error) {
 	if err != nil {
 		return nil, err
 	}
+	if n.hasServes && req.Valid {
+		part, err := (db.Story{Q: tx}).Part(req.Int64)
+		if err != nil {
+			return nil, err
+		}
+		if part.Valid {
+			n.parent, n.hasParent, n.placementOnly = req.Int64, true, true
+		}
+	}
 	if !n.hasParent && !n.noParent && !n.hasServes && n.owner != db.Gate {
-		if n.parent, err = requestHeld(tx, n.me); err != nil {
+		check, err := (db.Story{Q: tx}).CheckAgent(n.owner)
+		if err != nil {
+			return nil, err
+		}
+		if !check {
+			n.parent, err = requestHeld(tx, n.me)
+		}
+		if err != nil {
 			return nil, err
 		}
 		n.hasParent = n.parent != 0
+		if n.hasParent {
+			part, err := (db.Story{Q: tx}).Part(n.parent)
+			if err != nil {
+				return nil, err
+			}
+			n.placementOnly = part.Valid
+		}
 	}
 	if n.tid, n.asked, err = OpenTask(tx, n.tell, n.me, n.newIn(req)); err != nil {
 		return nil, err
@@ -242,6 +288,13 @@ func (n *newRun) write(tx *sql.Tx) (map[string]any, error) {
 	}
 	if n.freed, err = freeHolders(tx, n.parent, n.tid); err != nil { // the new task blocks its parent, and its own blocker may block it
 		return nil, err
+	}
+	if n.parent != 0 {
+		freed, err := freeStoryHolders(tx, n.parent)
+		if err != nil {
+			return nil, err
+		}
+		n.freed = append(n.freed, freed...)
 	}
 	return accepted(fmt.Sprintf("task T%d opened for %s", n.tid, addr.Ref(n.owner)), map[string]any{"task": n.tid}), nil
 }
@@ -269,7 +322,7 @@ func (n *newRun) newIn(req sql.NullInt64) NewIn {
 		expects = "decision"
 	}
 	return NewIn{Home: n.home, Owner: n.owner, Title: strings.TrimSpace(textsafe.Oneline(n.title)), Body: n.body, Secs: n.secs, Prio: n.prio, Estimate: n.points,
-		Expects: expects, Parent: n.parent, HasParent: n.hasParent, Blockers: n.blockers, Reporter: n.reporter, UI: n.ui, DuplicateOK: n.duplicateOK,
+		Expects: expects, Parent: n.parent, HasParent: n.hasParent, PlacementOnly: n.placementOnly, Blockers: n.blockers, Reporter: n.reporter, UI: n.ui, DuplicateOK: n.duplicateOK,
 		Tags: n.tags, Watch: n.watched, Request: req, Serves: n.serves, Draft: n.draft, ForTemps: true, Lines: n.lines, Covers: n.covers, Device: n.device}
 }
 

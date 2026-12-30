@@ -44,32 +44,9 @@ type Handover struct {
 	Title        string
 	RID          int64
 	WasCurrent   bool // the old owner held it as its current task
+	Freed        []string
 	Retired      []func()
 	After        func() string
-}
-
-// handoffRefusal is why the task may not go to `to`, or "": anyone hands an open task on, with a note (its asker takes it back so).
-func handoffRefusal(t *task, to string, agents []string) string {
-	switch {
-	case t.done() || t.DiscardedBy.Valid && t.DiscardedBy.String != "":
-		return fmt.Sprintf("task T%d is already finished - nothing to hand over", t.ID)
-	case !actor.IsPerson(to) && !contains(agents, to):
-		return "no agent named " + to
-	case to == t.Acting:
-		return fmt.Sprintf("T%d is already %s's", t.ID, addr.Ref(to))
-	case to == t.Owner:
-		return fmt.Sprintf("T%d is %s's already, under its turns: pass or send back the turns above it (`hl task pass` or `hl task back`)", t.ID, addr.Ref(to))
-	}
-	return ""
-}
-
-func contains(xs []string, x string) bool {
-	for _, v := range xs {
-		if v == x {
-			return true
-		}
-	}
-	return false
 }
 
 // handoffMethod is task.handoff: anyone passes a task along with a note, the history keeping who. The ask to the new owner, the move and the
@@ -396,7 +373,12 @@ func shiftTask(tx *sql.Tx, tell Teller, h *Handover, why string, now bool, chang
 		if asked, err := draftAsked(tx, h.Task); err != nil || asked {
 			return err
 		}
-		_, err := db.SetTaskQueued(tx, h.Task, h.By)
+		if _, err := db.SetTaskQueued(tx, h.Task, h.By); err != nil {
+			return err
+		}
+		return syncHandoverStory(tx, h)
+	}
+	if err := syncHandoverStory(tx, h); err != nil {
 		return err
 	}
 	if _, held, err := db.CurrentTask(tx, h.To); err != nil {

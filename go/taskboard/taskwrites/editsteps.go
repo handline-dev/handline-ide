@@ -293,7 +293,7 @@ func (e *editRun) steps() []func(*sql.Tx) error {
 		e.addBlockers,
 		e.moveUnder,
 		e.part(e.hasCovers, replyOnly, func(tx *sql.Tx) (string, string, error) { return setCovers(tx, e.tid, e.me, e.covers) }),
-		e.part(e.setReq, replyOnly, func(tx *sql.Tx) (string, string, error) { return setRequest(tx, e.home, e.tid, e.me, e.serves) }),
+		e.part(e.setReq, replyOnly, e.changeRequest),
 		e.removeBlocker,
 	}
 }

@@ -102,15 +102,16 @@ func (e *Env) heldBy(tid int64, me string, blocked bool) (map[string]any, error)
 	if len(held) > 0 {
 		return now("held", held, nil), nil
 	}
+	const childHolds = "EXISTS (SELECT 1 FROM tasks p WHERE p.id=c.parent_task AND (p.own_part IS NULL OR EXISTS (SELECT 1 FROM task_blocks b WHERE b.task_id=p.id AND b.blocks_on=c.id)))"
 	kids, err := targets("WITH asked AS MATERIALIZED (SELECT r.target FROM requests r JOIN task_requests l ON l.request_id = r.id JOIN tasks c ON c.id = l.task_id "+
-		"WHERE c.parent_task = ? AND "+openTask+" AND "+asksSQL+") SELECT DISTINCT target FROM asked", tid)
+		"WHERE c.parent_task = ? AND "+openTask+" AND "+asksSQL+" AND "+childHolds+") SELECT DISTINCT target FROM asked", tid)
 	if err != nil {
 		return nil, err
 	}
 	if len(kids) > 0 {
 		return now("sub_task", kids, nil), nil
 	}
-	holds, err := query(e.DB, "SELECT c.id, c.owner, "+actingSQLc+" AS acting FROM tasks c WHERE c.parent_task = ? AND "+openTask+" AND EXISTS (SELECT 1 FROM task_requests a "+
+	holds, err := query(e.DB, "SELECT c.id, c.owner, "+actingSQLc+" AS acting FROM tasks c WHERE c.parent_task = ? AND "+openTask+" AND "+childHolds+" AND EXISTS (SELECT 1 FROM task_requests a "+
 		"JOIN task_requests p ON p.request_id = a.request_id WHERE a.task_id = c.id AND p.task_id = ?) ORDER BY c.priority, c.id", tid, tid)
 	if err != nil {
 		return nil, err

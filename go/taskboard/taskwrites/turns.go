@@ -306,7 +306,7 @@ func (p Popped) tell(tell Teller) {
 		return
 	}
 	if p.Done != nil {
-		tell.Done(p.Task, p.By, p.Done.Owner, p.Done.Told, p.Done.Finished)
+		p.Done.Tell(tell, p.Task, p.By)
 		return
 	}
 	if p.Notes != nil {

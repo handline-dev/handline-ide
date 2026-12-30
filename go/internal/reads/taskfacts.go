@@ -68,7 +68,7 @@ func (e *Env) factsOf(ts []row, withUnread bool) (*taskFacts, error) {
 	if f.notices, err = db.TimeoutNoticesOf(e.DB, open); err != nil {
 		return nil, err
 	}
-	if f.kids, err = idSet(e.DB, "SELECT DISTINCT parent_task AS id FROM tasks WHERE parent_task IN ("+sqltext.Marks(len(timed))+") AND "+db.OpenSQL, timed); err != nil { // as db.OpenChildTasks
+	if f.kids, err = idSet(e.DB, "SELECT DISTINCT parent_task AS id FROM tasks WHERE parent_task IN ("+sqltext.Marks(len(timed))+") AND "+db.OpenSQL+" AND parent_task IN (SELECT id FROM tasks WHERE own_part IS NULL)", timed); err != nil { // as db.ImplicitChildWaits
 		return nil, err
 	}
 	if f.founders, err = e.personsIn(ids); err != nil {

@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/kit/addr"
 
 	"github.com/handline/handline/go/kit/actor"
@@ -329,8 +330,15 @@ func finishDiscard(tx *sql.Tx, d *discarded, home string, tell Teller, by string
 			return err
 		}
 	}
-	if err := reparentChildren(tx, tid); err != nil {
+	if err := reparentChildren(tx, tid, by); err != nil {
 		return err
+	}
+	if t.Parent.Valid {
+		freed, err := db.SyncStoryAncestors(tx, t.Parent.Int64, by)
+		if err != nil {
+			return err
+		}
+		d.freed = append(d.freed, freed...)
 	}
 	if holds != nil {
 		if err := holds.collect(tx, tid, by, said); err != nil {
@@ -341,7 +349,7 @@ func finishDiscard(tx *sql.Tx, d *discarded, home string, tell Teller, by string
 		if err != nil {
 			return err
 		}
-		d.notes, d.freed, d.after = append(d.notes, held.Notices...), held.Moved, held.After
+		d.notes, d.freed, d.after = append(d.notes, held.Notices...), append(d.freed, held.Moved...), held.After
 	}
 	d.owner = t.Acting
 	d.title, d.reason, d.said = t.Title, said, fmt.Sprintf("task T%d discarded by %s: %s", tid, addr.Ref(by), said)

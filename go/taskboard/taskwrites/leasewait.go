@@ -77,7 +77,7 @@ func closeLeaseGate(d *sql.DB, home string, tell Teller, gate int64, words strin
 		return err
 	}
 	if tell != nil {
-		tell.Done(gate, db.Gate, done.Owner, done.Told, done.Finished)
+		done.Tell(tell, gate, db.Gate)
 	}
 	return nil
 }

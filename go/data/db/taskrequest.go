@@ -49,11 +49,11 @@ func SetTaskRequest(q Q, tid int64) error {
 	if !req.Valid {
 		return nil
 	}
-	_, err := q.Exec("UPDATE tasks SET request = ? WHERE id = ?", req, tid)
+	_, err := q.Exec("UPDATE tasks SET request = ?, own_part = CASE WHEN ? = id THEN 'open' ELSE NULL END WHERE id = ?", req, req, tid)
 	return err
 }
 
-// ownedByCheckAgent: agent owner has the check role, so its tasks (audits, reviews, landings) gate other work and serve no message.
+// ownedByCheckAgent reports whether owner has the check role.
 func ownedByCheckAgent(q Q, owner string) (bool, error) {
 	var check bool
 	err := q.QueryRow("SELECT EXISTS (SELECT 1 FROM agents WHERE name = ? AND role = 'check')", owner).Scan(&check)

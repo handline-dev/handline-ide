@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"fmt"
 
+	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/kit/jsontext"
 )
 
@@ -31,6 +32,15 @@ func setParent(tx *sql.Tx, home string, tid, parent int64, by string) (why strin
 	if err != nil || why != "" {
 		return why, m, err
 	}
+	oldStory, err := storyRequest(tx, tid)
+	if err != nil {
+		return "", m, err
+	}
+	oldFreed, err := detachStoryWaits(tx, t.Parent.Int64, tid, by)
+	if err != nil {
+		return "", m, err
+	}
+	m.freed = append(m.freed, oldFreed...)
 	if t.Parent.Valid {
 		if old, err := getTask(tx, t.Parent.Int64); err != nil {
 			return "", m, err
@@ -50,16 +60,6 @@ func setParent(tx *sql.Tx, home string, tid, parent int64, by string) (why strin
 	if p != nil {
 		m.owners = append(m.owners, p.Owner)
 	}
-	if p != nil && !p.done() && !t.ended() {
-		if why, err := recordBlock(tx, parent, tid, by); err != nil || why != "" {
-			return why, m, err
-		}
-		if holder, err := freeHolder(tx, parent); err != nil {
-			return "", m, err
-		} else if holder != "" {
-			m.freed = append(m.freed, holder)
-		}
-	}
 	gone, err := dropCovers(tx, tid, by, t.Parent.Int64)
 	if err != nil {
 		return "", m, err
@@ -67,6 +67,36 @@ func setParent(tx *sql.Tx, home string, tid, parent int64, by string) (why strin
 	newParent := sql.NullInt64{Int64: parent, Valid: parent != 0}
 	if _, err := tx.Exec("UPDATE tasks SET parent_task = ? WHERE id = ?", newParent, tid); err != nil {
 		return "", m, err
+	}
+	requestMessage, err := moveStoryRequest(tx, tid, parent, oldStory, by)
+	if err != nil {
+		return "", m, err
+	}
+	if why, err := checkMovedStoryWaits(tx, tid, parent, oldStory, by); err != nil || why != "" {
+		return why, m, err
+	}
+	if p != nil && !p.done() && !t.ended() {
+		why, holder, err := explicitParentWait(tx, parent, tid, by)
+		if err != nil || why != "" {
+			return why, m, err
+		}
+		if holder != "" {
+			m.freed = append(m.freed, holder)
+		}
+	}
+	for _, ancestor := range []int64{t.Parent.Int64, parent} {
+		if ancestor != 0 {
+			freed, err := db.SyncStoryAncestors(tx, ancestor, by)
+			if err != nil {
+				return "", m, err
+			}
+			m.freed = append(m.freed, freed...)
+			blocked, err := freeStoryHolders(tx, ancestor)
+			if err != nil {
+				return "", m, err
+			}
+			m.freed = append(m.freed, blocked...)
+		}
 	}
 	old, now := parentRef(t.Parent), parentRef(newParent)
 	if err := addEvent(tx, by, "edit_task", kv{"task_id", tid}, kv{"parent", jsontext.Pairs{{K: "old", V: old}, {K: "new", V: now}}}); err != nil {
@@ -78,7 +108,33 @@ func setParent(tx *sql.Tx, home string, tid, parent int64, by string) (why strin
 	if len(gone) > 0 {
 		m.msg += fmt.Sprintf(", leaving its %s of %s", coversWords(gone), old)
 	}
+	if requestMessage != "" {
+		m.msg += "; " + requestMessage
+	}
 	return "", m, nil
+}
+
+func explicitParentWait(tx *sql.Tx, parent, tid int64, by string) (string, string, error) {
+	part, err := (db.Story{Q: tx}).Part(parent)
+	if err != nil {
+		return "", "", err
+	}
+	child, err := db.GetTask(tx, tid)
+	if err != nil {
+		return "", "", err
+	}
+	state, err := db.TaskState(tx, child)
+	if err != nil || part.Valid && state == "draft" {
+		return "", "", err
+	}
+	if why, err := recordBlock(tx, parent, tid, by); err != nil || why != "" {
+		if err == nil && part.String == "open" {
+			why += "; use --request to place work without a parent wait"
+		}
+		return why, "", err
+	}
+	holder, err := freeHolder(tx, parent)
+	return "", holder, err
 }
 
 // moveRefusal is why by may not move t under parent, "" when it may: the task, its parent and the new one are each a person's to act on.
@@ -115,6 +171,11 @@ func parentFor(tx *sql.Tx, tid, parent int64) (*task, string, error) {
 	}
 	if p.DiscardedBy.Valid && p.DiscardedBy.String != "" {
 		return nil, fmt.Sprintf("task T%d is discarded - a task cannot go under it", parent), nil
+	}
+	if discarded, err := db.StoryDiscarded(tx, parent); err != nil {
+		return nil, "", err
+	} else if discarded {
+		return nil, fmt.Sprintf("task T%d is under a discarded story - a task cannot go under it", parent), nil
 	}
 	if under, err := isUnder(tx, parent, tid); err != nil || under {
 		return nil, fmt.Sprintf("task T%d cannot go under T%d: T%d sits under it", tid, parent, parent), err

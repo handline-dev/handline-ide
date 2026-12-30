@@ -30,8 +30,10 @@ func reopenMethod(home string, tell Teller) func(*rpc.Conn, map[string]any) (any
 		}
 		by := c.Caller.Actor()
 		var notes []told
+		var freed []string
 		out, err := c.Effect(func(tx *sql.Tx) (map[string]any, error) {
-			msg, n, err := Reopen(tx, home, by, tid, note)
+			freed = nil
+			msg, n, err := Reopen(tx, home, by, tid, note, &freed)
 			if err != nil {
 				return nil, err
 			}
@@ -40,6 +42,9 @@ func reopenMethod(home string, tell Teller) func(*rpc.Conn, map[string]any) (any
 		})
 		if err == nil && tell != nil {
 			tell.Notified(notes)
+			if len(freed) > 0 {
+				tell.Edited(Edited{Task: tid, By: by, Freed: freed})
+			}
 		}
 		return out, err
 	}
@@ -47,7 +52,7 @@ func reopenMethod(home string, tell Teller) func(*rpc.Conn, map[string]any) (any
 
 // Reopen sends done task tid back to doing, or a discarded one back as a draft, by `by` with a one-line note its opener and owner are
 // told: what it says, and whom to tell (Teller.Notified) once tx commits.
-func Reopen(tx *sql.Tx, home, by string, tid int64, note string) (string, []told, error) {
+func Reopen(tx *sql.Tx, home, by string, tid int64, note string, freed *[]string) (string, []told, error) {
 	t, err := getTask(tx, tid)
 	if err != nil {
 		return "", nil, err
@@ -57,6 +62,13 @@ func Reopen(tx *sql.Tx, home, by string, tid int64, note string) (string, []told
 	}
 	if err := refusePerson(tx, home, tid, by, "reopen"); err != nil {
 		return "", nil, err
+	}
+	if t.Parent.Valid {
+		if discarded, err := db.StoryDiscarded(tx, t.Parent.Int64); err != nil {
+			return "", nil, err
+		} else if discarded {
+			return "", nil, refusal(fmt.Sprintf("task T%d is discarded: it cannot take new work", t.Parent.Int64))
+		}
 	}
 	discarded := t.DiscardedBy.Valid && t.DiscardedBy.String != ""
 	if !t.done() && !discarded {
@@ -82,6 +94,9 @@ func Reopen(tx *sql.Tx, home, by string, tid int64, note string) (string, []told
 		}
 		msg += fmt.Sprintf(" - `hl task queue T%d` sends it again", tid)
 		if err := addEvent(tx, by, "reopen_task", kv{"task_id", tid}, kv{"reason", said}, kv{"was", "discarded"}); err != nil {
+			return "", nil, err
+		}
+		if err := reopenStoryState(tx, t, by, freed); err != nil {
 			return "", nil, err
 		}
 		notes, err := tellTask(tx, home, by, msg, t.OpenedBy, t.Owner)
@@ -115,6 +130,28 @@ func Reopen(tx *sql.Tx, home, by string, tid int64, note string) (string, []told
 	if err := addEvent(tx, by, "reopen_task", kv{"task_id", tid}, kv{"reason", said}, kv{"after_request", after}); err != nil {
 		return "", nil, err
 	}
+	if err := reopenStoryState(tx, t, by, freed); err != nil {
+		return "", nil, err
+	}
 	notes, err := tellTask(tx, home, by, msg, t.OpenedBy, t.Owner)
 	return msg, notes, err
+}
+
+func reopenStoryState(tx *sql.Tx, t *task, by string, freed *[]string) error {
+	if err := (db.Story{Q: tx}).Reopen(t.ID); err != nil {
+		return err
+	}
+	if t.Parent.Valid {
+		if _, err := db.SyncStoryAncestors(tx, t.Parent.Int64, by); err != nil {
+			return err
+		}
+		blocked, err := freeStoryHolders(tx, t.Parent.Int64)
+		if err != nil {
+			return err
+		}
+		if freed != nil {
+			*freed = append(*freed, blocked...)
+		}
+	}
+	return nil
 }

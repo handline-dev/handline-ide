@@ -187,7 +187,7 @@ func (s *Sweep) open(tid int64, evidence, result string) error {
 		return err
 	}
 	if s.Tell != nil {
-		s.Tell.Done(tid, db.Gate, done.Owner, done.Told, done.Finished)
+		done.Tell(s.Tell, tid, db.Gate)
 	}
 	return nil
 }

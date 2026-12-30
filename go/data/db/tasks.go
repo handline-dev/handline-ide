@@ -1,8 +1,10 @@
 package db
 
 import (
+	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"slices"
 
 	"github.com/handline/handline/go/agentctl/verdict"
@@ -257,9 +259,32 @@ func StampTaskDelivered(q Q, rid int64) error {
 
 // SetTaskQueued approves a task to run (by set) or sends it back to draft (""), true only if it changed.
 func SetTaskQueued(q Q, tid int64, by string) (bool, error) {
+	if database, ok := q.(*sql.DB); ok {
+		tx, err := database.BeginTx(context.Background(), nil)
+		if err != nil {
+			return false, err
+		}
+		defer func() { _ = tx.Rollback() }()
+		changed, err := SetTaskQueued(tx, tid, by)
+		if err != nil {
+			return false, err
+		}
+		return changed, tx.Commit()
+	}
 	var res sql.Result
 	var err error
 	if by != "" {
+		var parent sql.NullInt64
+		if err := q.QueryRow("SELECT parent_task FROM tasks WHERE id = ?", tid).Scan(&parent); err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return false, err
+		}
+		if parent.Valid {
+			if discarded, err := StoryDiscarded(q, parent.Int64); err != nil {
+				return false, err
+			} else if discarded {
+				return false, fmt.Errorf("task T%d is discarded: it cannot take new work", parent.Int64)
+			}
+		}
 		res, err = q.Exec("UPDATE tasks SET queued_by = ?, queued_at = ? WHERE id = ? AND "+OpenSQL+" AND queued_by IS NULL", by, Now(), tid)
 	} else {
 		res, err = q.Exec("UPDATE tasks SET queued_by = NULL, queued_at = NULL WHERE id = ? AND "+OpenSQL+" AND queued_by IS NOT NULL", tid)
@@ -268,6 +293,17 @@ func SetTaskQueued(q Q, tid int64, by string) (bool, error) {
 		return false, err
 	}
 	n, _ := res.RowsAffected()
+	if n > 0 {
+		var parent sql.NullInt64
+		if err := q.QueryRow("SELECT parent_task FROM tasks WHERE id = ?", tid).Scan(&parent); err != nil {
+			return false, err
+		}
+		if parent.Valid {
+			if _, err := SyncStoryAncestors(q, parent.Int64, by); err != nil {
+				return false, err
+			}
+		}
+	}
 	return n > 0, nil
 }
 
@@ -475,7 +511,8 @@ func FounderAsked(q Q, tid int64) (bool, error) {
 func WaitersOn(q Q, tid int64) ([]int64, error) {
 	rows, err := q.Query("SELECT DISTINCT x.id FROM (SELECT task_id AS id FROM task_blocks WHERE blocks_on = ?1 AND task_id != ?1 "+
 		"UNION ALL SELECT parent_task FROM tasks WHERE id = ?1 AND parent_task IS NOT NULL) x JOIN tasks w ON w.id = x.id "+
-		"WHERE w.done_evidence IS NULL AND w.discarded_by IS NULL ORDER BY x.id", tid)
+		"WHERE (w.own_part IS NULL OR EXISTS (SELECT 1 FROM task_blocks b WHERE b.task_id = w.id AND b.blocks_on = ?1)) AND "+
+		"w.done_evidence IS NULL AND w.discarded_by IS NULL ORDER BY x.id", tid)
 	if err != nil {
 		return nil, err
 	}
@@ -503,7 +540,7 @@ func TaskWaitsOn(q Q, tid int64) ([]int64, error) {
 	if err != nil {
 		return nil, err
 	}
-	kids, err := OpenChildTasks(q, tid)
+	kids, err := ImplicitChildWaits(q, tid)
 	var out []int64
 	for _, t := range append(bs, kids...) {
 		if !slices.Contains(out, t.ID) {
@@ -511,6 +548,21 @@ func TaskWaitsOn(q Q, tid int64) ([]int64, error) {
 		}
 	}
 	return out, err
+}
+
+// ImplicitChildWaits returns open children only when the parent uses implicit child waits.
+func ImplicitChildWaits(q Q, tid int64) ([]*Task, error) {
+	var implicit bool
+	if err := q.QueryRow("SELECT own_part IS NULL FROM tasks WHERE id = ?", tid).Scan(&implicit); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, nil
+		}
+		return nil, err
+	}
+	if !implicit {
+		return nil, nil
+	}
+	return OpenChildTasks(q, tid)
 }
 
 // Overdue is whether a task's holder was told it ran past its timeout and nobody has answered since: its clock runs over, and the box it

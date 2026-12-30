@@ -2,6 +2,7 @@ package taskwrites
 
 import (
 	"database/sql"
+	"errors"
 	"fmt"
 	"strings"
 
@@ -35,14 +36,16 @@ func (t *task) endWord() string {
 
 // cyclePath is the waits from blocksOn back to tid that tid waiting on blocksOn would close into a loop, nil when it would not.
 func cyclePath(tx *sql.Tx, tid, blocksOn int64) ([]int64, error) {
-	seen := map[int64]bool{}
-	var walk func(node int64) ([]int64, error)
-	walk = func(node int64) ([]int64, error) {
-		if seen[node] {
+	type edge struct{ from, node int64 }
+	seen := map[edge]bool{}
+	var walk func(from, node int64) ([]int64, error)
+	walk = func(from, node int64) ([]int64, error) {
+		key := edge{from, node}
+		if seen[key] {
 			return nil, nil
 		}
-		seen[node] = true
-		nexts, err := db.BlocksOnIDs(tx, node)
+		seen[key] = true
+		nexts, err := cycleNexts(tx, from, node)
 		if err != nil {
 			return nil, err
 		}
@@ -52,14 +55,41 @@ func cyclePath(tx *sql.Tx, tid, blocksOn int64) ([]int64, error) {
 			}
 		}
 		for _, n := range nexts {
-			found, err := walk(n)
+			found, err := walk(node, n)
 			if err != nil || found != nil {
 				return append([]int64{node}, found...), err
 			}
 		}
 		return nil, nil
 	}
-	return walk(blocksOn)
+	return walk(tid, blocksOn)
+}
+
+// An outside request waits for a story as a whole, including open children; work of that story waits for its own part.
+func cycleNexts(tx *sql.Tx, from, node int64) ([]int64, error) {
+	next, err := db.BlocksOnIDs(tx, node)
+	if err != nil {
+		return nil, err
+	}
+	whole, err := (db.Story{Q: tx}).WholeWait(from, node)
+	if errors.Is(err, sql.ErrNoRows) {
+		return next, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	if whole {
+		children, err := (db.Story{Q: tx}).Descendants(node)
+		if err != nil {
+			return nil, err
+		}
+		for _, child := range children {
+			if !child.Ended() {
+				next = append(next, child.ID)
+			}
+		}
+	}
+	return next, nil
 }
 
 // recordBlock records that tid cannot be worked until blocksOn is done. It answers the refusal, "" when the wait was recorded.
@@ -84,6 +114,13 @@ func recordBlock(tx *sql.Tx, tid, blocksOn int64, by string) (string, error) {
 	}
 	if blocksOn == tid {
 		return fmt.Sprintf("task T%d cannot block itself", tid), nil
+	}
+	ownDone, err := (db.Story{Q: tx}).FinishedPartWait(tid, blocksOn)
+	if err != nil {
+		return "", err
+	}
+	if ownDone {
+		return fmt.Sprintf("task T%d's own part is done: work for that request cannot wait on it", blocksOn), nil
 	}
 	loop, err := cyclePath(tx, tid, blocksOn)
 	if err != nil {
@@ -129,6 +166,28 @@ func freeHolders(tx *sql.Tx, tids ...int64) ([]string, error) {
 		if o != "" {
 			freed = append(freed, o)
 		}
+	}
+	return freed, nil
+}
+
+// freeStoryHolders releases any enclosing finished story that now waits for work.
+func freeStoryHolders(tx *sql.Tx, parent int64) ([]string, error) {
+	var freed []string
+	seen := map[int64]bool{}
+	for parent != 0 && !seen[parent] {
+		seen[parent] = true
+		next, part, err := (db.Story{Q: tx}).ParentPart(parent)
+		if err != nil {
+			return nil, err
+		}
+		if part.String == "done" {
+			if holder, err := freeHolder(tx, parent); err != nil {
+				return nil, err
+			} else if holder != "" {
+				freed = append(freed, holder)
+			}
+		}
+		parent = next.Int64
 	}
 	return freed, nil
 }

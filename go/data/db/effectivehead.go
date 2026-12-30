@@ -53,7 +53,7 @@ func HeadsTaskBlocked(q Q, heads []QueuedHead) (map[int64]bool, error) {
 	in := sqltext.Marks(len(tids))
 	waits := map[int64]bool{}
 	err = EachPair(q, "SELECT b.task_id, 0 FROM task_blocks b JOIN tasks t ON t.id = b.blocks_on WHERE b.task_id IN ("+in+
-		") AND "+BlockingSQL("t")+" UNION SELECT parent_task, 0 FROM tasks WHERE parent_task IN ("+in+") AND "+OpenSQL,
+		") AND "+BlockingSQL("t")+" UNION SELECT parent_task, 0 FROM tasks WHERE parent_task IN ("+in+") AND "+OpenSQL+" AND parent_task IN (SELECT id FROM tasks WHERE own_part IS NULL)",
 		append(append([]any{}, tids...), tids...), func(tid, _ int64) { waits[tid] = true })
 	if err != nil {
 		return nil, err

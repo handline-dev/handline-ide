@@ -93,7 +93,7 @@ export type Task = {
   }[];
   /** The ids of the open or discarded tasks that hold this one (block_reason names them as text); empty when nothing does. Absent from a daemon that does not send it. */
   blocked_by?: number[];
-  /** Every task this one has waited on, oldest first, with whether it still blocks: blocked_by keeps open and discarded blockers until removed, while this also keeps a done one with open false. A child task is one its parent waits on. Absent from a daemon that does not send it. */
+  /** Every task this one has waited on, oldest first, with whether it still blocks: blocked_by keeps open and discarded blockers until removed, while this also keeps a done one with open false. A child task holds an ordinary parent; work placed under a request story holds it only when a wait is recorded. Absent from a daemon that does not send it. */
   waits?: {
     task: number;
     open: boolean;
@@ -1103,11 +1103,11 @@ export interface TasksMethods {
   /** The brief, Markdown. It may name images (x-attachments, texts). */
   body?: string;
   time_box?: Duration;
-  /** Default: when the caller's current task is a request (made from a founder's message), that task, unless no_parent. */
+  /** Default: when the caller's current task is a request (made from a founder's message), that task, unless no_parent. An explicit parent waits on the new task, except a draft under a request story. */
   parent?: number;
   /** Do not hang the task under the caller's current request. Refused with parent. */
   no_parent?: boolean;
-  /** The task serves this task's founder request (Task.request). Refused when that task serves none, and with parent; it then gets no default parent. */
+  /** The task serves this task's founder request (Task.request). A new request story is its parent without a wait; an older request keeps the task beside it. Refused when that task serves none, and with parent. */
   request?: number;
   /** Start the task on the machine the caller gives it from (This device), not on a shared machine. Refused from a caller whose machine runs no work. */
   this_device?: boolean;
@@ -1400,7 +1400,7 @@ export interface TasksMethods {
   parent?: number;
   /** Move the task to the top: its parent stops waiting on it, and that parent's owner is told. A task already at the top is refused (`refused`). With parent it is `bad_request` on field no_parent. */
   no_parent?: boolean;
-  /** A task whose founder request this one serves from now on (Task.request), set by the task's opener or the founder on a task with no parent. Refused (`refused`, nothing changed): a task that serves none, a sub-task, a task other tasks serve as their request. */
+  /** A task whose founder request this one serves from now on (Task.request), set by the task's opener or the founder on a task with no parent. For a new request story this also places it under the story without a parent wait. Refused (`refused`, nothing changed): a task that serves none, a sub-task, a task other tasks serve as their request. */
   request?: number;
   /** The task serves no founder request from now on, by the same rules as request. With request it is `bad_request` on field no_request. */
   no_request?: boolean;

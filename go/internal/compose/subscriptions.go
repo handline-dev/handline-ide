@@ -54,7 +54,7 @@ func (c founderCloser) MarkDoneByFounder(_ db.Q, tid int64, reason string) (bool
 	if err := tx.Commit(); err != nil {
 		return false, "", err
 	}
-	c.env.Done(tid, who, res.Owner, res.Told, res.Finished)
+	res.Tell(c.env, tid, who)
 	return true, res.Said, nil
 }
 

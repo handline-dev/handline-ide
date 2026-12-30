@@ -161,6 +161,7 @@ func (s *Sweep) reportLanded(common, tip string, found []landok.Unapproved, now 
 	}
 	defer tx.Rollback()
 	var told []db.Notice
+	var freed []string
 	var lines []string
 	for _, u := range found {
 		line := "Landed with no OK: " + u.Line()
@@ -173,7 +174,7 @@ func (s *Sweep) reportLanded(common, tip string, found []landok.Unapproved, now 
 			if t == nil || t.DoneEvidence.String == "" {
 				continue
 			}
-			_, notes, err := taskwrites.Reopen(tx, s.Home, db.Gate, tid, line)
+			_, notes, err := taskwrites.Reopen(tx, s.Home, db.Gate, tid, line, &freed)
 			if err != nil {
 				return err
 			}
@@ -197,6 +198,9 @@ func (s *Sweep) reportLanded(common, tip string, found []landok.Unapproved, now 
 	}
 	if s.Tell != nil && len(told) > 0 {
 		s.Tell.Notified(told)
+	}
+	if s.Tell != nil && len(freed) > 0 {
+		s.Tell.Edited(taskwrites.Edited{By: db.Gate, Freed: freed})
 	}
 	for _, l := range lines {
 		s.logf("  land watch: %s", l)

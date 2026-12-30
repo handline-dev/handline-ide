@@ -1,8 +1,8 @@
 package taskwrites
 
 import (
-	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -96,12 +96,6 @@ func blockersParam(p map[string]any) ([]int64, error) {
 	return out, nil
 }
 
-func agentNotFound(name string) error {
-	e := rpc.NotFoundError("no agent named " + name)
-	e.Data = map[string]any{"what": "agent", "name": name}
-	return e
-}
-
 // newMethod is task.new: the task is opened and its owner asked in one call, through the routing table. The delivery, the
 // task row, its link and the record of the result are one transaction, so a refused owner leaves no task row behind.
 func newMethod(home string, tell Teller) func(*rpc.Conn, map[string]any) (any, error) {
@@ -121,24 +115,6 @@ func newMethod(home string, tell Teller) func(*rpc.Conn, map[string]any) (any, e
 	}
 }
 
-// requestHeld is the request task an agent is working on, which a task it opens hangs under unless it says otherwise: its current task, when
-// that is the root of a request (made from a founder's message). 0 for none.
-func requestHeld(tx *sql.Tx, agent string) (int64, error) {
-	if actor.IsPerson(agent) {
-		return 0, nil
-	}
-	tid, held, err := db.CurrentTask(tx, agent)
-	if err != nil || !held {
-		return 0, err
-	}
-	var n int
-	err = tx.QueryRow("SELECT COUNT(*) FROM tasks WHERE id = ? AND from_request IS NOT NULL AND done_evidence IS NULL AND discarded_by IS NULL", tid).Scan(&n)
-	if n == 0 {
-		return 0, err
-	}
-	return tid, err
-}
-
 // NewIn is what OpenTask opens: the fields task.new has checked. Owner is an agent or the founder; Expects and Prio are set.
 type NewIn struct {
 	Home               string // the handline home, where an owner is proved: needed with a Parent
@@ -150,6 +126,7 @@ type NewIn struct {
 	Expects            string
 	Parent             int64
 	HasParent          bool
+	PlacementOnly      bool // placement under a story does not make its parent wait
 	Blockers           []int64
 	UI                 bool          // the task shows something on a screen (a label; done never requires a screenshot)
 	DuplicateOK        bool          // open it even when an open task under the parent has nearly its title
@@ -216,14 +193,6 @@ func parseWatch(raw any) (*db.Watch, error) {
 	return &w, nil
 }
 
-// watchReady refuses a watch whose vendor is not set up (watch.Ready), which may read the outside.
-func watchReady(w *db.Watch) error {
-	if err := watch.Ready(context.Background(), *w); err != nil {
-		return refusal(err.Error())
-	}
-	return nil
-}
-
 // OpenTask opens a task in the caller's transaction: the owner is asked through the routing table and the task row, its link and
 // the event land with the delivery. A refusal before anything is opened is the error; an owner the routing refuses is asked.OK false, with
 // the writes of the refusal standing, and the caller decides how to commit them. The caller calls tell.Opened once it has committed.
@@ -239,13 +208,21 @@ func OpenTask(tx *sql.Tx, tell Teller, me string, in NewIn) (tid int64, asked *A
 	body, prio, expects, secs := in.Body, in.Prio, in.Expects, in.Secs
 	parent, hasParent := in.Parent, in.HasParent
 	clean := in.Title
+	storyDraft := false
+	if hasParent && in.Draft {
+		part, err := (db.Story{Q: tx}).Part(parent)
+		if err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return 0, nil, err
+		}
+		storyDraft = part.Valid
+	}
 	for _, blocker := range in.Blockers { // refused before anything is opened, as the command does
 		if why, err := blockerRefusal(tx, blocker); err != nil {
 			return 0, nil, err
 		} else if why != "" {
 			return 0, nil, refusal(why)
 		}
-		if hasParent { // the parent waits on the new task, so a blocker that waits on the parent would close a loop
+		if hasParent && !in.PlacementOnly && !storyDraft { // a waiting parent and child cannot wait on each other
 			loop, err := cyclePath(tx, parent, blocker)
 			if err != nil {
 				return 0, nil, err
@@ -265,6 +242,11 @@ func OpenTask(tx *sql.Tx, tell Teller, me string, in NewIn) (tid int64, asked *A
 			return 0, nil, err
 		} else if !ok {
 			return 0, nil, refusal(fmt.Sprintf("no task T%d", parent))
+		}
+		if discarded, err := db.StoryDiscarded(tx, parent); err != nil {
+			return 0, nil, err
+		} else if discarded {
+			return 0, nil, refusal(fmt.Sprintf("task T%d is discarded: it cannot take new work", parent))
 		}
 		if err := refusePerson(tx, in.Home, parent, me, "open a sub-task under"); err != nil {
 			return 0, nil, err
@@ -356,7 +338,15 @@ func OpenTask(tx *sql.Tx, tell Teller, me string, in NewIn) (tid int64, asked *A
 		if err := addEvent(tx, me, "task_new", payload...); err != nil {
 			return err
 		}
-		if hasParent { // a child task always blocks its parent
+		story := false
+		if hasParent {
+			part, err := (db.Story{Q: tx}).Part(parent)
+			if err != nil {
+				return err
+			}
+			story = part.Valid
+		}
+		if hasParent && !in.PlacementOnly && (!story || !in.Draft) {
 			if err := db.AddBlock(tx, parent, tid); err != nil {
 				return err
 			}

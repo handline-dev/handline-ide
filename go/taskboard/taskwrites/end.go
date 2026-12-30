@@ -99,7 +99,7 @@ func removeBlock(tx *sql.Tx, tid, on int64) error {
 }
 
 // reparentChildren moves tid's open children up to its own parent (or the top), and the wait tid holds on each with them.
-func reparentChildren(tx *sql.Tx, tid int64) error {
+func reparentChildren(tx *sql.Tx, tid int64, by string) error {
 	var parent sql.NullInt64
 	if err := tx.QueryRow("SELECT parent_task FROM tasks WHERE id = ?", tid).Scan(&parent); err != nil {
 		return err
@@ -108,14 +108,52 @@ func reparentChildren(tx *sql.Tx, tid int64) error {
 	if err != nil {
 		return err
 	}
+	var parentStory bool
+	if parent.Valid {
+		if discarded, err := db.StoryDiscarded(tx, parent.Int64); err != nil {
+			return err
+		} else if discarded && len(kids) > 0 {
+			return refusal(fmt.Sprintf("task T%d is discarded: it cannot take new work", parent.Int64))
+		}
+		part, err := (db.Story{Q: tx}).Part(parent.Int64)
+		if err != nil {
+			return err
+		}
+		parentStory = part.Valid
+	}
 	for _, k := range kids {
+		oldStory, err := storyRequest(tx, k)
+		if err != nil {
+			return err
+		}
+		if _, err := detachStoryWaits(tx, tid, k, by); err != nil {
+			return err
+		}
 		if _, err := tx.Exec("UPDATE tasks SET parent_task = ? WHERE id = ?", parent, k); err != nil {
 			return err
+		}
+		// A person discarding a top-level request keeps its children's request as before.
+		var topRequest bool
+		if !parent.Valid && actor.IsPerson(by) {
+			topRequest, err = (db.Story{Q: tx}).IsRoot(tid)
+			if err != nil {
+				return err
+			}
+		}
+		if !topRequest {
+			if _, err := moveStoryRequest(tx, k, parent.Int64, oldStory, by); err != nil {
+				return err
+			}
+			if why, err := checkMovedStoryWaits(tx, k, parent.Int64, oldStory, by); err != nil {
+				return err
+			} else if why != "" {
+				return refusal(why)
+			}
 		}
 		if err := removeBlock(tx, tid, k); err != nil {
 			return err
 		}
-		if parent.Valid {
+		if parent.Valid && !parentStory {
 			if err := addBlock(tx, parent.Int64, k); err != nil {
 				return err
 			}
@@ -197,11 +235,28 @@ func endTask(tx *sql.Tx, home string, tid int64, by string, t *task, text string
 		}
 	}
 	skip := map[string]bool{by: true, noticeFrom: true}
+	parentOwner := ""
 	if t.Parent.Valid {
-		var owner string
-		switch err := tx.QueryRow("SELECT owner FROM tasks WHERE id = ?", t.Parent.Int64).Scan(&owner); {
+		owner, parentWaits, err := (db.Story{Q: tx}).ParentWaits(t.Parent.Int64, tid)
+		switch {
 		case err == nil:
-			skip[owner] = true
+			if parentWaits {
+				acting, err := parentUnblockAgent(tx, t.Parent.Int64, urgentResult)
+				if err != nil {
+					return nil, err
+				}
+				if !urgentResult || acting != "" {
+					skip[owner] = true
+				}
+				if acting != "" {
+					skip[acting] = true
+				}
+			} else {
+				parentOwner, err = db.Acting(tx, t.Parent.Int64)
+				if err != nil {
+					return nil, err
+				}
+			}
 		case err != sql.ErrNoRows:
 			return nil, err
 		}
@@ -212,6 +267,9 @@ func endTask(tx *sql.Tx, home string, tid int64, by string, t *task, text string
 	}
 	reporter := t.reporter()
 	who := []string{reporter}
+	if urgentResult && parentOwner != "" {
+		who = append(who, parentOwner)
+	}
 	for _, r := range reqs {
 		if r.Kind == "task" {
 			who = append(who, r.Requester)
@@ -242,6 +300,22 @@ func endTask(tx *sql.Tx, home string, tid int64, by string, t *task, text string
 		out = append(out, told{RID: rid, To: to, Text: text})
 	}
 	return out, nil
+}
+
+// parentUnblockAgent is the agent the unblock path will tell of a failed child.
+func parentUnblockAgent(tx *sql.Tx, tid int64, urgent bool) (string, error) {
+	if !urgent {
+		return "", nil
+	}
+	parent, err := db.GetTask(tx, tid)
+	if err != nil || parent == nil || parent.Ended() || actor.IsPerson(parent.Acting) {
+		return "", err
+	}
+	state, err := db.TaskState(tx, parent)
+	if err != nil || state == "draft" {
+		return "", err
+	}
+	return parent.Acting, nil
 }
 
 // closeDeliveries closes the task's queued requests quietly and returns the requests linked to it.

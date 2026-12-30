@@ -254,6 +254,13 @@ func (e *Env) HandedOver(h taskwrites.Handover) (out string) {
 			e.Push(e.DB, h.From, 0)
 		}
 	}
+	for _, agent := range h.Freed {
+		if changed, _, err := e.AdvanceCurrentTask(e.DB, agent); err != nil {
+			e.log("  moving %s on after T%d was handed over failed: %v", agent, h.Task, err)
+		} else if changed {
+			e.Push(e.DB, agent, 0)
+		}
+	}
 	if !actor.IsPerson(h.To) { // the founder holds no current task and is not typed at
 		add(e.Push(e.DB, h.To, h.RID))
 	}

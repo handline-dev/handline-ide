@@ -1,6 +1,7 @@
 package taskwrites
 
 import (
+	"context"
 	"database/sql"
 	"fmt"
 	"path/filepath"
@@ -247,7 +248,7 @@ func doneMethod(home string, tell Teller, decide CardDecider) func(*rpc.Conn, ma
 			decided()
 		}
 		if err == nil && done != nil && tell != nil {
-			tell.Done(tid, by, done.Owner, done.Told, done.Finished)
+			done.Tell(tell, tid, by)
 		}
 		return out, err
 	}
@@ -400,11 +401,11 @@ func mayCloseRefusal(tx *sql.Tx, home string, by string, t *task) error {
 // waitsRefusal refuses a done of t while something holds it: open children, or blockers for anyone but the founder; and, for a done
 // that lands a commit, a review the workspace asks for that it lacks.
 func waitsRefusal(tx *sql.Tx, by string, t *task, landsCommit bool) error {
-	kids, err := openChildren(tx, t.ID)
+	part, kids, err := storyPartAndChildren(tx, t.ID)
 	if err != nil {
 		return err
 	}
-	if len(kids) > 0 {
+	if len(kids) > 0 && (!part.Valid || actor.IsPerson(by) || part.String == "done") {
 		return openChildrenRefusal(tx, t.ID, kids)
 	}
 	blockers, err := taskBlockers(tx, t.ID)
@@ -432,12 +433,21 @@ func waitsRefusal(tx *sql.Tx, by string, t *task, landsCommit bool) error {
 // DoneResult is what a MarkDone leaves for the telling that follows the commit. Finished is false when only a leftover request of an
 // already done task was settled.
 type DoneResult struct {
-	Said     string
-	Owner    string
-	Told     []db.Notice
-	Finished bool
+	Said       string
+	Owner      string
+	Told       []db.Notice
+	Finished   bool
+	StoryFreed []string
 	// Keep puts the task's screenshots in place; the caller runs it once the end has committed. nil when there are none.
 	Keep func() error
+}
+
+// Tell advances only the agents freed by an own-part finish, or applies ordinary done telling.
+func (r *DoneResult) Tell(tell Teller, tid int64, by string) {
+	tell.Done(tid, by, r.Owner, r.Told, r.Finished)
+	if len(r.StoryFreed) > 0 {
+		tell.Edited(Edited{Task: tid, By: by, Freed: r.StoryFreed})
+	}
 }
 
 // MarkDone marks a task done in the caller's transaction: a refusal is the error, nothing is written then. The caller hands the
@@ -455,53 +465,15 @@ func MarkDone(tx *sql.Tx, home, by string, in DoneIn) (*DoneResult, error) {
 		return nil, refusal(fmt.Sprintf("task T%d is already discarded (%s)", tid, addr.Ref(t.DiscardedBy.String)))
 	}
 	if t.done() {
-		// a delivery left queued when the task ended some other way is settled here
-		reqs, err := taskRequests(tx, tid)
-		if err != nil {
-			return nil, err
-		}
-		for _, r := range reqs {
-			if r.State != "queued" {
-				continue
-			}
-			if ok, err := leftoverSettler(tx, home, by, t); err != nil {
-				return nil, err
-			} else if ok {
-				notes, err := endTask(tx, home, tid, by, t, doneText(tid, by, t.DoneEvidence.String), delivery.Failed(t.DoneEvidence.String), nil)
-				if err != nil {
-					return nil, err
-				}
-				return &DoneResult{Said: fmt.Sprintf("task T%d is already done (%s); its leftover request is settled", tid, t.DoneEvidence.String),
-					Owner: t.Owner, Told: notes}, nil
-			}
-		}
-		return nil, refusal(fmt.Sprintf("task T%d is already done (%s)", tid, t.DoneEvidence.String))
+		return settleAlreadyDone(tx, home, by, t)
 	}
 	if err := mayCloseRefusal(tx, home, by, t); err != nil {
 		return nil, err
 	}
 	in.looked = in.look() // already asked by a caller that used Looked; else git is asked here, as it always was
-	var mark, via string
-	switch {
-	case sha != "":
-		if in.looked.full == "" {
-			return nil, refusal(in.looked.refusal)
-		}
-		mark, via = in.looked.full, "sha"
-	case request != nil:
-		var state string
-		switch err := tx.QueryRow("SELECT state FROM requests WHERE id = ?", *request).Scan(&state); {
-		case err == sql.ErrNoRows:
-			return nil, refusal("no such message")
-		case err != nil:
-			return nil, err
-		}
-		if state == "queued" {
-			return nil, refusal(fmt.Sprintf("request %s is still queued - not answered yet", db.MsgName(tx, *request)))
-		}
-		mark, via = fmt.Sprintf("request %s", db.MsgName(tx, *request)), "request"
-	default:
-		mark, via = words, "reason"
+	mark, via, err := doneMark(tx, sha, words, request, in.looked)
+	if err != nil {
+		return nil, err
 	}
 	if err := waitsRefusal(tx, by, t, sha != "" || in.Commit != ""); err != nil {
 		return nil, err
@@ -509,6 +481,19 @@ func MarkDone(tx *sql.Tx, home, by string, in DoneIn) (*DoneResult, error) {
 	result, finalize, err := doneResult(tx, home, by, t, in, via, mark)
 	if err != nil {
 		return nil, err
+	}
+	part, children, err := storyPartAndChildren(tx, tid)
+	if err != nil {
+		return nil, err
+	}
+	if part.String == "open" && !actor.IsPerson(by) && len(children) > 0 {
+		return finishStoryPart(tx, by, t, in, mark, result, finalize)
+	}
+	var storyFreed []string
+	if part.Valid {
+		if storyFreed, err = unblockStoryWork(tx, tid, by); err != nil {
+			return nil, err
+		}
 	}
 	from, err := state(tx, t)
 	if err != nil {
@@ -527,6 +512,18 @@ func MarkDone(tx *sql.Tx, home, by string, in DoneIn) (*DoneResult, error) {
 	if !won {
 		return nil, refusal(fmt.Sprintf("task T%d was marked done by someone else just now", tid))
 	}
+	if t.Parent.Valid {
+		freed, err := db.SyncStoryAncestors(tx, t.Parent.Int64, by)
+		if err != nil {
+			return nil, err
+		}
+		storyFreed = append(storyFreed, freed...)
+	}
+	if part.Valid {
+		if err := (db.Story{Q: tx}).Finish(tid); err != nil {
+			return nil, err
+		}
+	}
 	_ = ownercomments.Forget(home, tid) // one left behind approves nothing while the task is closed; a close is never held up by it
 	if letGo {
 		if err := clearProgress(tx, by, tid); err != nil {
@@ -541,6 +538,13 @@ func MarkDone(tx *sql.Tx, home, by string, in DoneIn) (*DoneResult, error) {
 		return nil, err
 	}
 	if !result.Empty() {
+		if part.Valid && result.Commit == "" {
+			old, err := taskresult.Get(tx, tid)
+			if err != nil {
+				return nil, err
+			}
+			result.Commit, result.Branch, result.Landed = old.Commit, old.Branch, old.Landed
+		}
 		if err := taskresult.Save(tx, tid, result); err != nil {
 			return nil, err
 		}
@@ -565,7 +569,52 @@ func MarkDone(tx *sql.Tx, home, by string, in DoneIn) (*DoneResult, error) {
 	if letGo {
 		said += "\n" + LetGo
 	}
-	return &DoneResult{Said: said, Owner: t.Acting, Told: notes, Finished: true, Keep: finalize}, nil
+	return &DoneResult{Said: said, Owner: t.Acting, Told: notes, Finished: true, StoryFreed: storyFreed, Keep: finalize}, nil
+}
+
+// settleAlreadyDone closes a delivery left queued after a task ended by another path.
+func settleAlreadyDone(tx *sql.Tx, home, by string, t *task) (*DoneResult, error) {
+	reqs, err := taskRequests(tx, t.ID)
+	if err != nil {
+		return nil, err
+	}
+	for _, r := range reqs {
+		if r.State != "queued" {
+			continue
+		}
+		if ok, err := leftoverSettler(tx, home, by, t); err != nil {
+			return nil, err
+		} else if ok {
+			notes, err := endTask(tx, home, t.ID, by, t, doneText(t.ID, by, t.DoneEvidence.String), delivery.Failed(t.DoneEvidence.String), nil)
+			if err != nil {
+				return nil, err
+			}
+			return &DoneResult{Said: fmt.Sprintf("task T%d is already done (%s); its leftover request is settled", t.ID, t.DoneEvidence.String), Owner: t.Owner, Told: notes}, nil
+		}
+	}
+	return nil, refusal(fmt.Sprintf("task T%d is already done (%s)", t.ID, t.DoneEvidence.String))
+}
+
+func doneMark(tx *sql.Tx, sha, words string, request *int64, looked *shaLook) (string, string, error) {
+	if sha != "" {
+		if looked.full == "" {
+			return "", "", refusal(looked.refusal)
+		}
+		return looked.full, "sha", nil
+	}
+	if request == nil {
+		return words, "reason", nil
+	}
+	var state string
+	if err := tx.QueryRowContext(context.Background(), "SELECT state FROM requests WHERE id = ?", *request).Scan(&state); err == sql.ErrNoRows {
+		return "", "", refusal("no such message")
+	} else if err != nil {
+		return "", "", err
+	}
+	if state == "queued" {
+		return "", "", refusal(fmt.Sprintf("request %s is still queued - not answered yet", db.MsgName(tx, *request)))
+	}
+	return fmt.Sprintf("request %s", db.MsgName(tx, *request)), "request", nil
 }
 
 // doneText is what a task's end says to whoever it tells: "T<n> done by <by>: <evidence on one line>".

@@ -30,8 +30,10 @@ func mergeMethod(home string, tell Teller) func(*rpc.Conn, map[string]any) (any,
 		}
 		by := c.Caller.Actor()
 		var notes []told
+		var freed []string
 		out, err := c.Effect(func(tx *sql.Tx) (map[string]any, error) {
 			notes = nil
+			freed = nil
 			keepRow, rows, err := mergeChecks(tx, keep, others)
 			if err != nil {
 				return nil, err
@@ -76,9 +78,11 @@ func mergeMethod(home string, tell Teller) func(*rpc.Conn, map[string]any) (any,
 				for _, e := range edges {
 					dropped = dropped || e == r.ID
 				}
-				if err := moveTaskLinks(tx, r.ID, keep); err != nil {
+				movedFreed, err := moveTaskLinks(tx, r.ID, keep, by)
+				if err != nil {
 					return nil, err
 				}
+				freed = append(freed, movedFreed...)
 				payload := []kv{{"task_id", r.ID}, {"into", keep}}
 				if dropped {
 					payload = append(payload, kv{"dropped_wait", true})
@@ -107,6 +111,9 @@ func mergeMethod(home string, tell Teller) func(*rpc.Conn, map[string]any) (any,
 		})
 		if err == nil && tell != nil {
 			tell.Notified(notes)
+			if len(freed) > 0 {
+				tell.Edited(Edited{Task: keep, By: by, Freed: freed})
+			}
 		}
 		return out, err
 	}
@@ -216,7 +223,7 @@ func mergeRefusal(tx *sql.Tx, keep, r *mergeRow) (string, error) {
 		if dep == keep.ID {
 			continue
 		}
-		cyc, err := blockedByCycle(tx, dep, keep.ID, map[int64]bool{})
+		cyc, err := blockedByCycle(tx, dep, keep.ID)
 		if err != nil {
 			return "", err
 		}
@@ -251,28 +258,35 @@ func blocksOn(tx *sql.Tx, tid int64) ([]int64, error) {
 }
 
 // blockedByCycle is whether tid waiting on `on` would close a loop.
-func blockedByCycle(tx *sql.Tx, tid, on int64, seen map[int64]bool) (bool, error) {
+func blockedByCycle(tx *sql.Tx, tid, on int64) (bool, error) {
 	if on == tid {
 		return true, nil
 	}
-	if seen[on] {
-		return false, nil
-	}
-	seen[on] = true
-	next, err := blocksOn(tx, on)
-	if err != nil {
-		return false, err
-	}
-	for _, n := range next {
-		if cyc, err := blockedByCycle(tx, tid, n, seen); err != nil || cyc {
-			return cyc, err
-		}
-	}
-	return false, nil
+	path, err := cyclePath(tx, tid, on)
+	return path != nil, err
 }
 
 // moveTaskLinks moves tid's links: its requests, sub-tasks, comments and the edges naming it go to `into`.
-func moveTaskLinks(tx *sql.Tx, tid, into int64) error {
+func moveTaskLinks(tx *sql.Tx, tid, into int64, by string) ([]string, error) {
+	children, err := (db.Story{Q: tx}).ChildrenExcept(tid, into)
+	if err != nil {
+		return nil, err
+	}
+	oldParent, _, err := (db.Story{Q: tx}).ParentPart(tid)
+	if err != nil {
+		return nil, err
+	}
+	oldStories := make(map[int64]int64, len(children))
+	freed, err := detachStoryWaits(tx, oldParent.Int64, tid, by)
+	if err != nil {
+		return nil, err
+	}
+	for _, child := range children {
+		oldStories[child], err = storyRequest(tx, child)
+		if err != nil {
+			return nil, err
+		}
+	}
 	for _, q := range []struct {
 		sql  sqltext.SQL
 		args []any
@@ -281,12 +295,12 @@ func moveTaskLinks(tx *sql.Tx, tid, into int64) error {
 		{"DELETE FROM task_requests WHERE task_id = ?", []any{tid}},
 	} {
 		if _, err := tx.ExecContext(context.Background(), string(q.sql), q.args...); err != nil {
-			return err
+			return nil, err
 		}
 	}
 	// tid is not refreshed: merge already unsent it and it has no request left. The kept task may now have one out.
 	if err := refreshSent(tx, into); err != nil {
-		return err
+		return nil, err
 	}
 	for _, q := range []struct {
 		sql  sqltext.SQL
@@ -300,8 +314,32 @@ func moveTaskLinks(tx *sql.Tx, tid, into int64) error {
 		{"UPDATE task_comments SET task_id = ? WHERE task_id = ?", []any{into, tid}},
 	} {
 		if _, err := tx.ExecContext(context.Background(), string(q.sql), q.args...); err != nil {
-			return err
+			return nil, err
 		}
 	}
-	return nil
+	for _, child := range children {
+		if _, err := moveStoryRequest(tx, child, into, oldStories[child], by); err != nil {
+			return nil, err
+		}
+		if why, err := checkMovedStoryWaits(tx, child, into, oldStories[child], by); err != nil {
+			return nil, err
+		} else if why != "" {
+			return nil, refusal(why)
+		}
+	}
+	for _, ancestor := range []int64{oldParent.Int64, into} {
+		if ancestor != 0 {
+			released, err := db.SyncStoryAncestors(tx, ancestor, by)
+			if err != nil {
+				return nil, err
+			}
+			freed = append(freed, released...)
+			blocked, err := freeStoryHolders(tx, ancestor)
+			if err != nil {
+				return nil, err
+			}
+			freed = append(freed, blocked...)
+		}
+	}
+	return freed, nil
 }

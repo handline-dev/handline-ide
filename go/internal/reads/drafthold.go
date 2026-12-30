@@ -30,7 +30,7 @@ func (e *Env) waitEdgesOf() (*waitEdges, error) {
 	for _, r := range rows {
 		w.blockers[r.i("task_id")] = append(w.blockers[r.i("task_id")], waitEdge{r.i("blocks_on"), r.i("created_at")})
 	}
-	if rows, err = query(e.DB, "SELECT id, parent_task, created_at FROM tasks WHERE parent_task IS NOT NULL AND "+db.OpenSQL+" ORDER BY priority, id"); err != nil {
+	if rows, err = query(e.DB, "SELECT id, parent_task, created_at FROM tasks WHERE parent_task IN (SELECT id FROM tasks WHERE own_part IS NULL) AND "+db.OpenSQL+" ORDER BY priority, id"); err != nil {
 		return nil, err
 	}
 	for _, r := range rows {

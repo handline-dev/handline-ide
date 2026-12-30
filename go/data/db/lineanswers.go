@@ -23,7 +23,7 @@ const (
 )
 
 // finishKinds are the events a finish's answers ride on.
-const finishKinds = "('" + ReadyKind + "', 'task_handoff', 'mark_task_done')"
+const finishKinds = "('" + ReadyKind + "', 'task_handoff', 'mark_task_done', 'story_part_done')"
 
 // LineAnswer is one done line a finish answered: a test (its name, the file it is in and the change's tip) or a picture (its file name,
 // and the attachment of a handoff or the shot number of a done). Task is the sub-task whose finish it is, filled on read.
@@ -90,7 +90,7 @@ func TaskAnswers(q Q, tid int64) ([]LineAnswer, error) {
 	}
 	var void bool
 	if err := q.QueryRow("SELECT EXISTS(SELECT 1 FROM events WHERE kind IN (?, 'reopen_task') AND "+eventTask+" = ? AND id > ? AND "+
-		"(kind = 'reopen_task' OR json_extract(payload, '$.verdict') = ?))", VerdictKind, tid, id, VerdictRedo).Scan(&void); err != nil || void {
+		"((kind = 'reopen_task' AND COALESCE(json_extract(payload, '$.own_part_kept'), 0) = 0) OR json_extract(payload, '$.verdict') = ?))", VerdictKind, tid, id, VerdictRedo).Scan(&void); err != nil || void {
 		return nil, err
 	}
 	var out []LineAnswer

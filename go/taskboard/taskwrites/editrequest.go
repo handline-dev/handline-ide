@@ -1,6 +1,7 @@
 package taskwrites
 
 import (
+	"context"
 	"database/sql"
 	"fmt"
 
@@ -9,6 +10,43 @@ import (
 	"github.com/handline/handline/go/kit/addr"
 	"github.com/handline/handline/go/kit/jsontext"
 )
+
+func (e *editRun) changeRequest(tx *sql.Tx) (string, string, error) {
+	before, err := db.TaskWaits(tx, e.tid)
+	if err != nil {
+		return "", "", err
+	}
+	why, msg, err := setRequest(tx, e.home, e.tid, e.me, e.serves)
+	if err != nil || why != "" {
+		return why, msg, err
+	}
+	parent, _, err := (db.Story{Q: tx}).ParentPart(e.tid)
+	if err != nil {
+		return "", "", err
+	}
+	if parent.Valid {
+		freed, err := freeStoryHolders(tx, parent.Int64)
+		if err != nil {
+			return "", "", err
+		}
+		e.done.Freed = append(e.done.Freed, freed...)
+	}
+	if !before {
+		return why, msg, nil
+	}
+	after, err := db.TaskWaits(tx, e.tid)
+	if err != nil {
+		return "", "", err
+	}
+	if !after {
+		acting, err := db.Acting(tx, e.tid)
+		if err != nil {
+			return "", "", err
+		}
+		e.done.Freed = append(e.done.Freed, acting)
+	}
+	return why, msg, nil
+}
 
 // setRequest makes task tid serve the person's request of task serves, or none when serves is 0: by its opener or a person, on a task
 // with no parent and no sub-task that no other task serves. A task that was a request of its own from a message stops being one (its turn_origin goes).
@@ -54,13 +92,45 @@ func setRequest(tx *sql.Tx, home string, tid int64, by string, serves int64) (st
 	if old == req {
 		return fmt.Sprintf("T%d already serves %s - nothing to edit", tid, requestWords(req)), "", nil
 	}
-	if _, err := tx.Exec("UPDATE tasks SET request = ?, turn_origin = NULL, edited_by = ?, edited_at = ? WHERE id = ?", req, by, db.Now(), tid); err != nil {
+	if _, err := tx.ExecContext(context.Background(), "UPDATE tasks SET request = ?, own_part = CASE WHEN request=id THEN NULL ELSE own_part END, turn_origin = NULL, edited_by = ?, edited_at = ? WHERE id = ?", req, by, db.Now(), tid); err != nil {
 		return "", "", err
+	}
+	if req.Valid {
+		why, err := placeRequestWork(tx, home, tid, req.Int64, by)
+		if err != nil || why != "" {
+			return why, "", err
+		}
 	}
 	if err := addEvent(tx, by, "edit_task", kv{"task_id", tid}, kv{"request", jsontext.Pairs{{K: "old", V: nullable(old)}, {K: "new", V: nullable(req)}}}); err != nil {
 		return "", "", err
 	}
 	return "", fmt.Sprintf("task T%d edited by %s: serves %s, not %s", tid, addr.Ref(by), requestWords(req), requestWords(old)), nil
+}
+
+func placeRequestWork(tx *sql.Tx, home string, tid, story int64, by string) (string, error) {
+	part, err := (db.Story{Q: tx}).Part(story)
+	if err != nil {
+		return "", err
+	}
+	if !part.Valid {
+		return "", nil
+	}
+	if _, why, err := parentFor(tx, tid, story); err != nil || why != "" {
+		return why, err
+	}
+	if err := refusePerson(tx, home, story, by, "open a sub-task under"); err != nil {
+		return "", err
+	}
+	if err := (db.Story{Q: tx}).SetParent(tid, story); err != nil {
+		return "", err
+	}
+	if why, err := checkMovedStoryWaits(tx, tid, story, 0, by); err != nil || why != "" {
+		return why, err
+	}
+	if _, err := db.SyncStoryAncestors(tx, story, by); err != nil {
+		return "", err
+	}
+	return "", addEvent(tx, by, "edit_task", kv{"task_id", tid}, kv{"parent", jsontext.Pairs{{K: "old", V: ""}, {K: "new", V: fmt.Sprintf("T%d", story)}}})
 }
 
 func requestWords(req sql.NullInt64) string {

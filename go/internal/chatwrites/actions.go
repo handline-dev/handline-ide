@@ -117,7 +117,7 @@ func decide(e *supervisor.Env, tell taskwrites.Teller, q db.Q, tid int64, by, te
 			guarded(e, fmt.Sprintf("telling after the decision on T%d", tid), func() (string, error) { return e.ResolveTell(e.DB, resolved) })
 		}
 		guarded(e, fmt.Sprintf("telling after T%d was decided", tid), func() (string, error) {
-			tell.Done(tid, by, done.Owner, done.Told, done.Finished)
+			done.Tell(tell, tid, by)
 			return "", nil
 		})
 		return decided

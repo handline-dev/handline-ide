@@ -343,8 +343,8 @@ func (s *Sweep) closeBoth(gate int64, evidence string, c closing) (refusal strin
 		return "", err
 	}
 	if s.Tell != nil {
-		s.Tell.Done(gate, db.Gate, gateDone.Owner, gateDone.Told, gateDone.Finished)
-		s.Tell.Done(c.task, c.by, done.Owner, done.Told, done.Finished)
+		gateDone.Tell(s.Tell, gate, db.Gate)
+		done.Tell(s.Tell, c.task, c.by)
 	}
 	s.logf("  T%d: closed by gate T%d with %s", c.task, gate, short(c.sha))
 	return "", nil
@@ -374,7 +374,7 @@ func (s *Sweep) giveBack(gate int64, evidence string, c closing) error {
 		return err
 	}
 	if s.Tell != nil {
-		s.Tell.Done(gate, db.Gate, done.Owner, done.Told, done.Finished)
+		done.Tell(s.Tell, gate, db.Gate)
 	}
 	s.logf("  T%d: gate T%d passed and did not close it: %s", c.task, gate, first)
 	return nil

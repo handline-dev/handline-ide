@@ -80,6 +80,9 @@ func queueMethod(home string, tell Teller, queued bool) func(*rpc.Conn, map[stri
 			delivered := make([]string, len(done))
 			for i, tid := range done {
 				delivered[i] = tell.QueueDelivered(tid, by, queued) + set[tid].comment
+				if len(set[tid].freed) > 0 {
+					tell.Edited(Edited{Task: tid, By: by, Freed: set[tid].freed})
+				}
 				if closed := set[tid].closed; len(closed) > 0 {
 					delivered[i] += " - " + strings.Join(tell.Released(tid, draftWhy(tid, by), closed), "; ")
 				}
@@ -117,6 +120,7 @@ type queuedSet struct {
 	msg, comment string
 	notes        []told
 	closed       []Retired
+	freed        []string
 }
 
 // setQueued makes a task queued or a draft: the checks and the write (nobody works a draft). kept is the comment a draft leaves when it parks a holder with
@@ -131,6 +135,13 @@ func setQueued(tx *sql.Tx, home string, tid int64, by string, queued bool, kept 
 	}
 	if err := queueRefusal(tx, home, tid, by, queued); err != nil {
 		return queuedSet{}, err
+	}
+	if queued && t.Parent.Valid {
+		if discarded, err := db.StoryDiscarded(tx, t.Parent.Int64); err != nil {
+			return queuedSet{}, err
+		} else if discarded {
+			return queuedSet{}, refusal(fmt.Sprintf("task T%d is discarded: it cannot take new work", t.Parent.Int64))
+		}
 	}
 	st, err := state(tx, t)
 	if err != nil {
@@ -179,19 +190,15 @@ func setQueued(tx *sql.Tx, home string, tid int64, by string, queued bool, kept 
 		return queuedSet{}, refusal(fmt.Sprintf("task T%d changed under this call - read it again", tid))
 	}
 	if !queued {
-		if t, err = getTask(tx, tid); err != nil {
+		if t, err = parkedTask(tx, tid); err != nil {
 			return queuedSet{}, err
 		}
-		if st, err := state(tx, t); err != nil {
+	}
+	var freed []string
+	if t.Parent.Valid {
+		freed, err = syncQueuedStory(tx, t.Parent.Int64, by)
+		if err != nil {
 			return queuedSet{}, err
-		} else if st != "draft" {
-			why := fmt.Sprintf("task T%d is still %s", tid, st)
-			if bare, err := db.Begun(tx, tid); err != nil {
-				return queuedSet{}, err
-			} else if bare {
-				why += ": it was begun without a delivery - release it instead"
-			}
-			return queuedSet{}, refusal(why)
 		}
 	}
 	parked := ""
@@ -237,7 +244,34 @@ func setQueued(tx *sql.Tx, home string, tid int64, by string, queued bool, kept 
 		}
 	}
 	notes, err := tellTask(tx, home, by, msg+comment, to...)
-	return queuedSet{msg, comment, notes, closed}, err
+	return queuedSet{msg: msg, comment: comment, notes: notes, closed: closed, freed: freed}, err
+}
+
+func syncQueuedStory(tx *sql.Tx, parent int64, by string) ([]string, error) {
+	freed, err := db.SyncStoryAncestors(tx, parent, by)
+	if err != nil {
+		return nil, err
+	}
+	blocked, err := freeStoryHolders(tx, parent)
+	return append(freed, blocked...), err
+}
+
+func parkedTask(tx *sql.Tx, tid int64) (*task, error) {
+	t, err := getTask(tx, tid)
+	if err != nil {
+		return nil, err
+	}
+	st, err := state(tx, t)
+	if err != nil || st == "draft" {
+		return t, err
+	}
+	why := fmt.Sprintf("task T%d is still %s", tid, st)
+	if bare, err := db.Begun(tx, tid); err != nil {
+		return nil, err
+	} else if bare {
+		why += ": it was begun without a delivery - release it instead"
+	}
+	return nil, refusal(why)
 }
 
 // withdrawDelivery closes the requests still asking t's owner to work it (stored withdrawn when not yet delivered, else landed with the

@@ -129,7 +129,7 @@ func (e *Env) taskReason(q db.Q, t *db.Task, now int64) (why, cause string, able
 	if blockers := must(db.TaskBlockers(q, tid)); len(blockers) > 0 {
 		return "blocked by " + taskNames(blockers), "task", false, true
 	}
-	if kids := must(db.OpenChildTasks(q, tid)); len(kids) > 0 {
+	if kids := must(db.ImplicitChildWaits(q, tid)); len(kids) > 0 {
 		return "waits on its child " + taskNames(kids), "task", false, true
 	}
 	if !e.registered(agent) {

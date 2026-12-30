@@ -75,7 +75,7 @@ func (e *Env) tellRefusal(q db.Q, agent string, tid int64, msg string) {
 // selfDelivery is a task handed back to the agent that queued it: not a request to itself but its own work, carrying the answers that came
 // back on the task so far.
 func (e *Env) selfDelivery(q db.Q, agent string, task *db.Task) int64 {
-	body := task.Title
+	body := storyReturnNote(q, task.ID) + task.Title
 	for _, linked := range must(db.TaskRequests(q, task.ID)) {
 		r := must(db.GetRequest(q, linked.ID))
 		if r.Reason.Valid && r.Reason.String != "" {
@@ -89,13 +89,21 @@ func (e *Env) selfDelivery(q db.Q, agent string, task *db.Task) int64 {
 // a tell that cuts a long brief keeps it. base is asked where the branch is made (landsOn), only when a branch is named; taken whether a
 // branch name is another task's (takenFor).
 func queuedBody(q db.Q, t *db.Task, base func(branch string) (string, string), taken func(branch string) bool) string {
-	brief := briefOf(q, t)
+	brief := storyReturnNote(q, t.ID) + briefOf(q, t)
 	branch := must(db.StoryBranch(q, t.ID, taken))
 	if branch == "" {
 		return brief
 	}
 	from, folder := base(branch)
 	return branchLine(branch, from, folder) + ".\n\n" + brief
+}
+
+func storyReturnNote(q db.Q, tid int64) string {
+	part := must((db.Story{Q: q}).Part(tid))
+	if part.String == "done" {
+		return "Your own part is done and the work under this request has ended. Close it with the result of the whole.\n\n"
+	}
+	return ""
 }
 
 // briefOf is what task t asks: the brief its opener wrote (a draft's, or one held for a temp), else its title.
