@@ -1032,7 +1032,7 @@ export interface CoreMethods {
   } };
   "subscribe": { params: {
   topics: Topic[];
-  /** Last cursor seen. Absent: live only. A cursor older than the daemon keeps, or with more than 5000 subscribed events after it, is answered by a `gap` notice (reason retention) instead of a replay; the connection stays open. Up to 5000 events behind, every missed event is replayed in full, in cursor order, before any live one. */
+  /** Last cursor seen. Absent: live only. A cursor older than the daemon keeps, or with more than 500 subscribed events after it, is answered by a `gap` notice (reason retention) instead of a replay; the connection stays open. Up to 500 events behind, every missed event is replayed in full, in cursor order, before any live one. */
   since?: number;
   /** replay (the default): what was missed after `since` is sent first, as `since` says. latest: nothing missed is sent, neither a replay nor a gap; the reply's cursor is the newest and only later events follow. A client that resumes at the latest reads again what it shows: each read a stream event keeps current says its `cursor`, and an event at or below it is in that answer already. */
   resume?: "replay" | "latest";

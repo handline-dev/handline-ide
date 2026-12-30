@@ -373,7 +373,7 @@ func (s *sub) offer(ev *Event, msg []byte) {
 	s.cond.Signal()
 }
 
-// preload queues what a resume missed, ahead of everything live. It is not held to MaxQueue: a client reconnecting 5000 events behind is
+// preload queues what a resume missed, ahead of everything live. It is not held to MaxQueue: a client reconnecting ReplayMax events behind is
 // normal, and its backlog is not it falling behind.
 func (s *sub) preload(events []*Event, notice []byte) {
 	s.mu.Lock()

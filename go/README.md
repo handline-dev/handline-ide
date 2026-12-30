@@ -21,7 +21,7 @@ package's test (go.mod tidy, duplication, a cgo-free build, the contract fixture
   `devices` must name nothing else (`bad_request`, field `topics`), and a device naming `devices` alone is refused (`gate: role`).
 - **The other topics** are rows of `stream_log` (`go/data/stream`), whose id is the cursor; `subscribe` and `unsubscribe` serve them.
   One poll of `MAX(id)` every 0.25 s (or at once after an append) hands the new rows to the subscribers in cursor order. A resume
-  replays up to 5000 events, else it gets `gap` (`retention`, also for a cursor older than `stream:pruned`); a subscriber more than 1000
+  replays up to 500 events, else it gets `gap` (`retention`, also for a cursor older than `stream:pruned`); a subscriber more than 1000
   live events behind gets `gap` (`slow_client`) and is hung up. An agent session is sent what its role may read (`stream.AgentMay`).
   Rows are kept 7 days or 50000 rows, pruned hourly.
 - The detectors that turn database changes into rows are `internal/watcher`, one per topic. A daemon that holds a board starts them

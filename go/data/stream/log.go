@@ -16,7 +16,7 @@ const (
 	RetentionS = int64(policy.StreamKeep / time.Second)
 	KeepRows   = 50000
 	// ReplayMax is the most a resume may be behind and still be replayed in full; one more is a gap.
-	ReplayMax = 5000
+	ReplayMax = 500
 	// PrunedCursor is the cursor naming the newest id retention has removed.
 	PrunedCursor = "stream:pruned"
 )

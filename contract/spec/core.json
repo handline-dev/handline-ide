@@ -454,7 +454,7 @@
      "cursor"
     ]
    },
-   "note": "retention: the resume cannot be served (the cursor is older than the daemon keeps, or more than 5000 of the subscribed events behind); refetch the topic's snapshot; the connection stays open and the cursor is the newest. slow_client: more than 1000 live events were waiting to be written to this client; the daemon sends this and then closes the connection. A resume up to 5000 behind is replayed in full and does not count toward the 1000. The daemon sets no `topic` in v1."
+   "note": "retention: the resume cannot be served (the cursor is older than the daemon keeps, or more than 500 of the subscribed events behind); refetch the topic's snapshot; the connection stays open and the cursor is the newest. slow_client: more than 1000 live events were waiting to be written to this client; the daemon sends this and then closes the connection. A resume up to 500 behind is replayed in full and does not count toward the 1000. The daemon sets no `topic` in v1."
   },
   "frame": {
    "params": {
@@ -4495,7 +4495,7 @@
      "required": false,
      "schema": {
       "type": "integer",
-      "description": "Last cursor seen. Absent: live only. A cursor older than the daemon keeps, or with more than 5000 subscribed events after it, is answered by a `gap` notice (reason retention) instead of a replay; the connection stays open. Up to 5000 events behind, every missed event is replayed in full, in cursor order, before any live one."
+      "description": "Last cursor seen. Absent: live only. A cursor older than the daemon keeps, or with more than 500 subscribed events after it, is answered by a `gap` notice (reason retention) instead of a replay; the connection stays open. Up to 500 events behind, every missed event is replayed in full, in cursor order, before any live one."
      }
     },
     {
