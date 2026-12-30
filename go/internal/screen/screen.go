@@ -13,6 +13,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -61,9 +62,11 @@ type Answer struct {
 	Note  string
 }
 
-// Helper is the computer-use helper: one call of its protocol, answering the result.
+// Helper is the computer-use helper: one call of its protocol, answering the result, or a stream of answers, a JSON line each, until
+// closed.
 type Helper interface {
 	Call(method string, params map[string]any) (json.RawMessage, error)
+	Stream(method string, params map[string]any) (io.ReadCloser, error)
 }
 
 // Env is what the methods need. Run runs a command and answers its combined output (exec by default); Helper reads and captures the
@@ -86,8 +89,8 @@ type Env struct {
 	Held func(agent string) string
 	// Acted is told each act of control with its target's box in window-picture pixels, nil for the whole window; nil tells no one.
 	Acted func(agent, act string, box map[string]any)
-	// Refresh is how often a watched window is pictured while idle; 0 is DefaultRefresh.
-	Refresh time.Duration
+	// Retry is how long after a watched window's stream ended it is asked for again; 0 is DefaultRetry.
+	Retry time.Duration
 
 	grants grants
 	seen   seen

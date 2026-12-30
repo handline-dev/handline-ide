@@ -11,11 +11,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -50,6 +52,8 @@ type Client struct {
 	dir   string
 	next  int
 	idle  *time.Timer
+	// streams counts the open streams: the helper is not idle while one is.
+	streams atomic.Int32
 }
 
 // NotInstalled is what a call says when the app carries no helper (a build without it, or one run from a checkout).
@@ -84,7 +88,7 @@ func (c *Client) Call(method string, params map[string]any) (json.RawMessage, er
 				return nil, err
 			}
 		}
-		out, err := c.roundTrip(method, params)
+		out, err := c.roundTrip(c.conn, c.read, method, params)
 		var refused *Error
 		if err == nil || errors.As(err, &refused) || try > 0 {
 			c.touch()
@@ -94,17 +98,17 @@ func (c *Client) Call(method string, params map[string]any) (json.RawMessage, er
 	}
 }
 
-func (c *Client) roundTrip(method string, params map[string]any) (json.RawMessage, error) {
+func (c *Client) roundTrip(conn net.Conn, read *bufio.Reader, method string, params map[string]any) (json.RawMessage, error) {
 	c.next++
 	req, err := json.Marshal(map[string]any{"id": c.next, "method": method, "params": params, "token": c.token})
 	if err != nil {
 		return nil, err
 	}
-	_ = c.conn.SetDeadline(time.Now().Add(callWait))
-	if _, err := c.conn.Write(append(req, '\n')); err != nil {
+	_ = conn.SetDeadline(time.Now().Add(callWait))
+	if _, err := conn.Write(append(req, '\n')); err != nil {
 		return nil, fmt.Errorf("the computer-use helper did not take the call: %w", err)
 	}
-	line, err := c.read.ReadBytes('\n')
+	line, err := read.ReadBytes('\n')
 	if err != nil {
 		return nil, fmt.Errorf("the computer-use helper did not answer: %w", err)
 	}
@@ -124,6 +128,47 @@ func (c *Client) roundTrip(method string, params map[string]any) (json.RawMessag
 	}
 	return resp.Result, nil
 }
+
+// Stream runs method on a connection of its own, on which the helper keeps answering, a JSON line each, after it took the call. Closing
+// the stream ends it. The helper stays while a stream is open.
+func (c *Client) Stream(method string, params map[string]any) (io.ReadCloser, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.conn == nil {
+		if err := c.open(); err != nil {
+			return nil, err
+		}
+	}
+	defer c.touch()
+	conn, err := (&net.Dialer{}).DialContext(context.Background(), "unix", filepath.Join(c.dir, "s"))
+	if err != nil {
+		c.close() // the helper ended: the next try starts it again
+		return nil, fmt.Errorf("the computer-use helper did not take the call: %w", err)
+	}
+	s := &stream{Conn: conn, read: bufio.NewReader(conn), open: &c.streams}
+	if _, err := c.roundTrip(conn, s.read, method, params); err != nil {
+		_ = conn.Close()
+		return nil, err
+	}
+	_ = conn.SetDeadline(time.Time{})
+	c.streams.Add(1)
+	return s, nil
+}
+
+// stream is a connection the helper streams on; read holds what came with the first answer.
+type stream struct {
+	net.Conn
+	read *bufio.Reader
+	open *atomic.Int32
+	once sync.Once
+}
+
+func (s *stream) Close() error {
+	s.once.Do(func() { s.open.Add(-1) })
+	return s.Conn.Close()
+}
+
+func (s *stream) Read(p []byte) (int, error) { return s.read.Read(p) }
 
 // open starts the helper and connects to it.
 func (c *Client) open() error {
@@ -172,7 +217,7 @@ func (c *Client) open() error {
 			return &Error{Code: "not_started", Message: "Handline Computer Use did not start: in System Settings > Privacy & Security, allow it under Accessibility and Screen & System Audio Recording"}
 		}
 	}
-	if _, err := c.roundTrip("handshake", nil); err != nil {
+	if _, err := c.roundTrip(c.conn, c.read, "handshake", nil); err != nil {
 		c.close()
 		return err
 	}
@@ -191,7 +236,11 @@ func (c *Client) touch() {
 	c.idle = time.AfterFunc(idleFor, func() {
 		c.mu.Lock()
 		defer c.mu.Unlock()
-		if c.conn == conn {
+		switch {
+		case c.conn != conn:
+		case c.streams.Load() > 0:
+			c.touch()
+		default:
 			c.close()
 		}
 	})
@@ -218,7 +267,7 @@ func (c *Client) Close() {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.conn != nil {
-		_, _ = c.roundTrip("terminate", nil)
+		_, _ = c.roundTrip(c.conn, c.read, "terminate", nil)
 	}
 	c.close()
 }

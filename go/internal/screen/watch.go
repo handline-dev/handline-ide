@@ -1,13 +1,11 @@
 package screen
 
 import (
-	"bytes"
+	"bufio"
 	"cmp"
-	"encoding/base64"
+	"encoding/json"
 	"errors"
-	"image"
-	"image/jpeg"
-	_ "image/png" // the helper's pictures
+	"io"
 	"sync"
 	"time"
 )
@@ -15,25 +13,22 @@ import (
 // ErrNotDriven is Watch's answer for an agent that is not controlling a window now.
 var ErrNotDriven = errors.New("the agent is not controlling a window now")
 
-// DefaultRefresh is how often a watched window is pictured again while its agent does nothing in it.
-const DefaultRefresh = 5 * time.Second
-
-// jpegQuality is the quality of the pictures a watcher is sent.
-const jpegQuality = 70
+// DefaultRetry is how long after a window's stream ended or did not start it is asked for again.
+const DefaultRetry = 5 * time.Second
 
 // windowOf is the window each agent controls now (until a Take over, a Stop or the end of its turn), and who watches it.
 type windowOf struct {
 	mu      sync.Mutex
 	window  map[string]Window
 	viewers map[string]map[*viewer]bool
-	pushed  map[string]time.Time
 }
 
-// viewer is one watch of an agent's controlled window.
+// viewer is one watch of an agent's controlled window. moved is told when that window changes or its control ends.
 type viewer struct {
 	frame func(jpeg []byte, width, height int)
 	ended func()
 	stop  chan struct{}
+	moved chan struct{}
 	once  sync.Once
 }
 
@@ -46,7 +41,21 @@ func (e *Env) drive(agent string, w Window) {
 	if e.window.window == nil {
 		e.window.window = map[string]Window{}
 	}
+	was, ok := e.window.window[agent]
 	e.window.window[agent] = w
+	if !ok || was.ID != w.ID {
+		e.moved(agent)
+	}
+}
+
+// moved wakes agent's watchers; e.window.mu is held.
+func (e *Env) moved(agent string) {
+	for v := range e.window.viewers[agent] {
+		select {
+		case v.moved <- struct{}{}:
+		default:
+		}
+	}
 }
 
 func (e *Env) driven(agent string) (Window, bool) {
@@ -64,16 +73,17 @@ func (e *Env) Revoke(agent string) {
 	e.grants.mu.Unlock()
 	e.window.mu.Lock()
 	delete(e.window.window, agent)
+	e.moved(agent)
 	e.window.mu.Unlock()
 }
 
-// Watch sends frame the picture of the window agent controls, as JPEGs: each time an act or a read pictures it, and while it sits idle
-// every Refresh. ended is told once if the control ends with its turn. stop ends the watch.
+// Watch sends frame the picture of the window agent controls, as JPEGs, each time it changes. The window is captured only while it is
+// watched. ended is told once if the control ends with its turn. stop ends the watch.
 func (e *Env) Watch(agent string, frame func(jpeg []byte, width, height int), ended func()) (stop func(), err error) {
 	if _, ok := e.driven(agent); !ok {
 		return nil, ErrNotDriven
 	}
-	v := &viewer{frame: frame, ended: ended, stop: make(chan struct{})}
+	v := &viewer{frame: frame, ended: ended, stop: make(chan struct{}), moved: make(chan struct{}, 1)}
 	e.window.mu.Lock()
 	if e.window.viewers == nil {
 		e.window.viewers = map[string]map[*viewer]bool{}
@@ -83,7 +93,7 @@ func (e *Env) Watch(agent string, frame func(jpeg []byte, width, height int), en
 	}
 	e.window.viewers[agent][v] = true
 	e.window.mu.Unlock()
-	go e.refreshLoop(agent, v)
+	go e.follow(agent, v)
 	return func() {
 		v.close()
 		e.window.mu.Lock()
@@ -92,72 +102,73 @@ func (e *Env) Watch(agent string, frame func(jpeg []byte, width, height int), en
 	}, nil
 }
 
-func (e *Env) refreshLoop(agent string, v *viewer) {
-	every := cmp.Or(e.Refresh, DefaultRefresh)
-	for first := true; ; first = false {
-		if !first {
-			select {
-			case <-v.stop:
-				return
-			case <-time.After(every):
+// follow streams to v whichever window agent controls, until v is closed.
+func (e *Env) follow(agent string, v *viewer) {
+	for {
+		w, ok := e.driven(agent)
+		var pictures io.ReadCloser
+		var over chan struct{} // closed when the stream ended by itself or by Close
+		var retry <-chan time.Time
+		if ok && e.Helper != nil {
+			p, err := e.Helper.Stream("streamWindow", map[string]any{"windowId": w.ID})
+			if err == nil {
+				pictures, over = p, make(chan struct{})
+				go func() {
+					defer close(over)
+					e.send(pictures, agent, w, v)
+				}()
+			} else {
+				retry = time.After(cmp.Or(e.Retry, DefaultRetry))
 			}
 		}
-		w, ok := e.driven(agent)
-		if !ok { // taken over: it is pictured again when the agent controls the window once more
+		stopped := false
+		select {
+		case <-v.stop:
+			stopped = true
+		case <-v.moved:
+		case <-retry:
+		case <-over:
+			select {
+			case <-v.stop:
+				stopped = true
+			case <-v.moved:
+			case <-time.After(cmp.Or(e.Retry, DefaultRetry)):
+			}
+		}
+		if pictures != nil {
+			_ = pictures.Close()
+			<-over
+		}
+		if stopped {
+			return
+		}
+	}
+}
+
+// send gives v each picture of w the helper streams, a JSON line each, while agent still controls w.
+func (e *Env) send(pictures io.Reader, agent string, w Window, v *viewer) {
+	lines := bufio.NewReader(pictures)
+	for {
+		line, err := lines.ReadBytes('\n')
+		if err != nil {
+			return
+		}
+		var p struct {
+			Data          []byte `json:"data"`
+			Width, Height int
+		}
+		if json.Unmarshal(line, &p) != nil || len(p.Data) == 0 {
 			continue
 		}
-		e.window.mu.Lock()
-		fresh := e.now().Sub(e.window.pushed[agent]) < every
-		e.window.mu.Unlock()
-		if first || !fresh {
-			e.snap(agent, w)
+		if cur, ok := e.driven(agent); !ok || cur.ID != w.ID {
+			return
 		}
-	}
-}
-
-// snap pictures w for its watchers, keeping nothing: the element numbers an agent holds come from its own reads.
-func (e *Env) snap(agent string, w Window) {
-	var s state
-	if err := e.call("getAppState", map[string]any{"app": appOf(w.PID), "windowId": w.ID, "screenshotScale": 1}, &s); err != nil {
-		return
-	}
-	if s.Screenshot == nil || s.Status.State != "captured" {
-		return
-	}
-	if data, err := base64.StdEncoding.DecodeString(s.Screenshot.Data); err == nil {
-		e.pushPicture(agent, w, data)
-	}
-}
-
-// pushPicture gives the watchers of agent's controlled window w its picture, a PNG or a JPEG from the helper.
-func (e *Env) pushPicture(agent string, w Window, data []byte) {
-	e.window.mu.Lock()
-	cur, ok := e.window.window[agent]
-	var to []*viewer
-	for v := range e.window.viewers[agent] {
-		to = append(to, v)
-	}
-	if ok && cur.ID == w.ID && len(to) > 0 {
-		if e.window.pushed == nil {
-			e.window.pushed = map[string]time.Time{}
+		select {
+		case <-v.stop:
+			return
+		default:
 		}
-		e.window.pushed[agent] = e.now()
-	}
-	e.window.mu.Unlock()
-	if !ok || cur.ID != w.ID || len(to) == 0 {
-		return
-	}
-	img, _, err := image.Decode(bytes.NewReader(data))
-	if err != nil {
-		return
-	}
-	var out bytes.Buffer
-	if err := jpeg.Encode(&out, img, &jpeg.Options{Quality: jpegQuality}); err != nil {
-		return
-	}
-	b := img.Bounds()
-	for _, v := range to {
-		v.frame(out.Bytes(), b.Dx(), b.Dy())
+		v.frame(p.Data, p.Width, p.Height)
 	}
 }
 

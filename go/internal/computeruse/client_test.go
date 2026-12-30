@@ -25,11 +25,7 @@ func fakeHelper(t *testing.T, starts *atomic.Int32, reply func(method string, pa
 			return err
 		}
 		t.Cleanup(func() { ln.Close() })
-		go func() {
-			conn, err := ln.Accept()
-			if err != nil {
-				return
-			}
+		serve := func(conn net.Conn) {
 			defer conn.Close()
 			r := bufio.NewReader(conn)
 			for {
@@ -53,7 +49,20 @@ func fakeHelper(t *testing.T, starts *atomic.Int32, reply func(method string, pa
 					out["result"] = result
 				}
 				b, _ := json.Marshal(out)
-				_, _ = conn.Write(append(b, '\n'))
+				b = append(b, '\n')
+				if req.Method == "streamWindow" && out["ok"] == true {
+					b = append(b, "a picture\n"...) // what follows may come in the same read as the answer
+				}
+				_, _ = conn.Write(b)
+			}
+		}
+		go func() {
+			for {
+				conn, err := ln.Accept()
+				if err != nil {
+					return
+				}
+				go serve(conn)
 			}
 		}()
 		return nil
@@ -102,6 +111,24 @@ func TestAHelperThatEndedIsStartedAgain(t *testing.T) {
 	c.mu.Unlock()
 	if _, err := c.Call("listApps", nil); err != nil || starts.Load() != 2 {
 		t.Fatalf("%v, started %d", err, starts.Load())
+	}
+}
+
+// A stream has a connection of its own on the running helper, so calls go on beside it, and reads what follows the answer.
+func TestAStreamReadsOnAConnectionOfItsOwn(t *testing.T) {
+	var starts atomic.Int32
+	c := &Client{Start: fakeHelper(t, &starts, func(string, map[string]any) (any, *Error) { return map[string]any{}, nil })}
+	defer c.Close()
+	s, err := c.Stream("streamWindow", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	if _, err := c.Call("listApps", nil); err != nil || starts.Load() != 1 {
+		t.Fatalf("%v, started %d", err, starts.Load())
+	}
+	if line, err := bufio.NewReader(s).ReadString('\n'); err != nil || line != "a picture\n" {
+		t.Fatalf("%q %v", line, err)
 	}
 }
 

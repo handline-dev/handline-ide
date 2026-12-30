@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"image"
 	"image/png"
+	"io"
 	"os"
 	"path/filepath"
 	"slices"
@@ -77,6 +78,17 @@ type fakeHelper struct {
 	noop            bool
 	// frame is the box an act answers for its element.
 	frame map[string]any
+	// streams gets the writing end of each window stream opened; nil opens none.
+	streams chan *io.PipeWriter
+}
+
+func (f *fakeHelper) Stream(string, map[string]any) (io.ReadCloser, error) {
+	if f.streams == nil {
+		return nil, errors.New("no streams here")
+	}
+	r, w := io.Pipe()
+	f.streams <- w
+	return r, nil
 }
 
 func (f *fakeHelper) Call(method string, params map[string]any) (json.RawMessage, error) {

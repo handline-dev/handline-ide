@@ -5572,6 +5572,9 @@ private final class SocketListener: @unchecked Sendable {
         }
         let authorizedPeer = isAuthorizedAgentPeer(fd: fd)
         let decoder = JSONDecoder()
+        // A connection that asked to watch a window keeps being written to until it closes.
+        var windowStream: WindowStream?
+        defer { windowStream?.stop() }
         AgentConnectionRequestLoop.run(readLine: { readLine(from: fd) }) { line in
             guard let data = line.data(using: .utf8),
                   let request = try? decoder.decode(Request.self, from: data)
@@ -5611,6 +5614,12 @@ private final class SocketListener: @unchecked Sendable {
                 if registration == .claimed {
                     onSessionClaimed()
                 }
+            }
+            if request.method == "streamWindow", registeredSession, request.token == token {
+                if windowStream == nil {
+                    windowStream = startWindowStream(request, fd: fd)
+                }
+                return true
             }
             let result = handleRequest(
                 provider: provider,
@@ -5949,6 +5958,37 @@ private func handleRequest(
             response: ["id": request.id, "ok": false, "error": ["code": "accessibility_error", "message": String(describing: error)]],
             closeSession: false
         )
+    }
+}
+
+/// Answers streamWindow and starts it, or answers why it cannot; the stream writes after that answer.
+private func startWindowStream(_ request: Request, fd: Int32) -> WindowStream? {
+    func refuse(_ code: String, _ message: String) -> WindowStream? {
+        writeJSON(["id": request.id, "ok": false, "error": ["code": code, "message": message]], to: fd)
+        return nil
+    }
+    if SessionLockProbe.isLocked() {
+        return refuse(ProviderError.screenLocked.code, ProviderError.screenLocked.message)
+    }
+    guard case .number(let number)? = request.params?["windowId"], let windowId = CGWindowID(exactly: number) else {
+        return refuse("invalid_argument", "windowId is a window's number")
+    }
+    // Why: a capture without the grant would raise macOS's own prompt; the single capture asks for it instead.
+    guard CGPreflightScreenCaptureAccess() else {
+        return refuse("permission_denied", "Screen Recording permission is not granted")
+    }
+    let id = request.id
+    let stream = WindowStream(fd: fd)
+    do {
+        try BlockingAsync.run(timeout: 5, timeoutMessage: "the window's stream did not start") {
+            try await stream.start(windowId: windowId) {
+                writeJSON(["id": id, "ok": true, "result": [String: Any]()], to: fd)
+            }
+        }
+        return stream
+    } catch {
+        // Answered already: stop shuts the connection down, which the daemon reads as the stream's end.
+        return stream.stop() ? nil : refuse("failed", String(describing: error))
     }
 }
 

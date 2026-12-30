@@ -1,9 +1,10 @@
 #!/usr/bin/env node
-// Measures a watched screen (browser, web tab, iOS simulator): press-to-picture delay and pictures a second, median and p95.
-//   screen-delay.mjs page [--port N]   serves the page to open on that screen; ?anim=1 changes all the time
-//   screen-delay.mjs press|rate --agent A --source browser|sim [--count 30] [--seconds 10]
-// press takes the screen, so its agent waits. It connects to this machine's daemon (--socket PATH) or a --ws URL, as a paired
-// device (--token-file FILE) or a test daemon's founder (--key-file FILE).
+// Measures a watched screen (browser, web tab, iOS simulator, a Mac app's window): change-to-picture delay and pictures a second,
+// median and p95.
+//   screen-delay.mjs page [--port N]   serves the page to open on that screen; ?anim=1 changes all the time, ?flip=1 changes on /flip
+//   screen-delay.mjs press|rate --agent A --source browser|sim|window [--count 30] [--seconds 10] [--page URL]
+// press takes the screen, so its agent waits. A window takes no input: press asks the server at --page to change its ?flip=1 page,
+// open in a window the agent controls (the figure includes that request). Connects by --socket or --ws, with --token-file or --key-file.
 import { readFileSync } from 'node:fs';
 import http from 'node:http';
 import net from 'node:net';
@@ -29,6 +30,7 @@ const draw = (noisy) => {
   }
 };
 addEventListener('pointerdown', () => draw((on = !on)));
+if (location.search.includes('flip')) new EventSource('/events').onmessage = () => draw((on = !on));
 if (location.search.includes('anim')) (function f() { i += 7; draw(true); requestAnimationFrame(f); })();
 else draw(false);
 </script>`;
@@ -44,6 +46,21 @@ export const summary = (numbers) =>
 
 /** Whether a picture of size bytes shows the page's other look than one of was bytes. */
 export const changed = (was, size) => size > was * CHANGED || size * CHANGED < was;
+
+/** Serves PAGE; a request for /flip changes each open ?flip=1 page. */
+export function pageServer() {
+  const open = new Set();
+  return http.createServer((req, res) => {
+    if (req.url === '/events') {
+      res.writeHead(200, { 'content-type': 'text/event-stream' }).flushHeaders();
+      open.add(res);
+      res.on('close', () => open.delete(res));
+    } else if (req.url === '/flip') {
+      for (const page of open) page.write('data: flip\n\n');
+      res.writeHead(open.size ? 204 : 409).end();
+    } else res.writeHead(200, { 'content-type': 'text/html' }).end(PAGE);
+  });
+}
 
 /** JSON-RPC over the daemon's unix socket (a message a line) or a WebSocket (a message a frame). */
 async function connect({ socket, url, token, key }) {
@@ -126,13 +143,15 @@ async function watch(daemon, target) {
   };
 }
 
-async function press(daemon, target, { count }) {
+async function press(daemon, target, { count, page }) {
   const screen = await watch(daemon, target);
   const rid = () => `screen-delay-${process.pid}-${Math.random().toString(36).slice(2)}`;
-  await daemon.call('screen.take', { ...target, request_id: rid() });
+  const flip = target.source === 'window';
+  if (!flip) await daemon.call('screen.take', { ...target, request_id: rid() });
   const x = Math.round((screen.width() ?? 400) / 2);
   const y = Math.round((screen.height() ?? 400) / 2);
   const tap = async () => {
+    if (flip) return void (await fetch(new URL('/flip', page)));
     for (const action of ['down', 'up'])
       await daemon.call('screen.input', { ...target, event: { kind: 'mouse', action, x, y, button: 'left' }, request_id: rid() });
   };
@@ -147,9 +166,9 @@ async function press(daemon, target, { count }) {
       times.push(at - from);
     }
   } finally {
-    await daemon.call('screen.release', { ...target, request_id: rid() }).catch((e) => console.error(e.message));
+    if (!flip) await daemon.call('screen.release', { ...target, request_id: rid() }).catch((e) => console.error(e.message));
   }
-  console.log(`press to picture: ${summary(times)}`);
+  console.log(`${flip ? 'change' : 'press'} to picture: ${summary(times)}`);
 }
 
 async function rate(daemon, target, { seconds }) {
@@ -169,7 +188,7 @@ async function main([verb, ...args]) {
   };
   if (verb === 'page') {
     const port = Number(option('port', 8765));
-    http.createServer((_, res) => res.writeHead(200, { 'content-type': 'text/html' }).end(PAGE)).listen(port);
+    pageServer().listen(port);
     return console.log(`http://127.0.0.1:${port}/ (still until pressed) and http://127.0.0.1:${port}/?anim=1`);
   }
   if (verb !== 'press' && verb !== 'rate') throw new Error('usage: screen-delay.mjs page|press|rate (see the head of this file)');
@@ -182,7 +201,8 @@ async function main([verb, ...args]) {
     token: secret('token-file'),
     key: secret('key-file'),
   });
-  if (verb === 'press') await press(daemon, target, { count: Number(option('count', 30)) });
+  const page = option('page', 'http://127.0.0.1:8765');
+  if (verb === 'press') await press(daemon, target, { count: Number(option('count', 30)), page });
   else await rate(daemon, target, { seconds: Number(option('seconds', 10)) });
   process.exit(0);
 }

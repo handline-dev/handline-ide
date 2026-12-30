@@ -1,12 +1,10 @@
 package screen
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
-	"image"
-	"image/png"
+	"io"
 	"strings"
 	"sync"
 	"testing"
@@ -14,13 +12,6 @@ import (
 
 	"github.com/handline/handline/go/protocol/rpc"
 )
-
-// pngOf is a small real PNG: the helper's pictures are decoded before they are sent on.
-func pngOf() []byte {
-	var b bytes.Buffer
-	_ = png.Encode(&b, image.NewRGBA(image.Rect(0, 0, 40, 30)))
-	return b.Bytes()
-}
 
 type frames struct {
 	mu   sync.Mutex
@@ -63,12 +54,12 @@ func TestAnActTellsWhatItPointedAt(t *testing.T) {
 	}
 }
 
-// A window is watched only while its agent controls it; each act sends its picture, and a Take over ends the control so the next act
-// asks again, or is refused while the person holds the window.
-func TestAControlledWindowSendsPicturesAndATakeOverEndsTheControl(t *testing.T) {
+// A window is watched only while its agent controls it, over a stream that lasts as long: a Take over closes it, the agent's next act
+// opens one again, and one that ends by itself is asked for again.
+func TestAControlledWindowIsStreamedWhileWatched(t *testing.T) {
 	e, _, h := driving(t)
-	h.picture = func(any) []byte { return pngOf() }
-	e.Refresh = time.Hour
+	h.streams = make(chan *io.PipeWriter, 4)
+	e.Retry = time.Millisecond
 	asks := allowing(e, Answer{Allow: true})
 	var f frames
 	if _, err := e.Watch("a1", f.frame, func() { f.ends++ }); !errors.Is(err, ErrNotDriven) {
@@ -77,23 +68,34 @@ func TestAControlledWindowSendsPicturesAndATakeOverEndsTheControl(t *testing.T) 
 	if _, err := control(e, map[string]any{"action": "type", "text": "hi"}); err != nil {
 		t.Fatal(err)
 	}
+	if len(h.streams) != 0 {
+		t.Fatal("a window nobody watches is streamed")
+	}
 	stop, err := e.Watch("a1", f.frame, func() { f.ends++ })
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer stop()
-	waitFor(t, func() bool { return f.count() == 1 }) // the first picture
-	if _, err := control(e, map[string]any{"action": "type", "text": "more"}); err != nil {
+	send := func(w *io.PipeWriter) error {
+		_, err := io.WriteString(w, `{"width":40,"height":30,"data":"anBn"}`+"\n")
+		return err
+	}
+	first := <-h.streams
+	if err := send(first); err != nil {
 		t.Fatal(err)
 	}
-	if f.count() != 2 || f.got[1] != [2]int{40, 30} {
-		t.Fatalf("frames %v", f.got)
+	waitFor(t, func() bool { return f.count() == 1 })
+	_ = first.Close()
+	second := <-h.streams
+	if err := send(second); err != nil {
+		t.Fatal(err)
 	}
-	if len(*asks) != 1 {
-		t.Fatalf("asks %d", len(*asks))
+	waitFor(t, func() bool { return f.count() == 2 })
+	if f.got[1] != [2]int{40, 30} {
+		t.Fatalf("frames %v", f.got)
 	}
 
 	e.Revoke("a1")
+	waitFor(t, func() bool { return send(second) != nil }) // the stream is closed
 	if _, err := e.Watch("a1", f.frame, nil); !errors.Is(err, ErrNotDriven) {
 		t.Fatalf("watch after the take over: %v", err)
 	}
@@ -106,12 +108,39 @@ func TestAControlledWindowSendsPicturesAndATakeOverEndsTheControl(t *testing.T) 
 	if _, err := control(e, map[string]any{"action": "type", "text": "x"}); err != nil || len(*asks) != 2 {
 		t.Fatalf("after the give back: %v, asks %d", err, len(*asks))
 	}
+	third := <-h.streams
+	stop()
+	waitFor(t, func() bool { return send(third) != nil })
 	e.EndControl("a1")
-	if f.ends != 1 {
-		t.Fatalf("the turn's end told %d watchers", f.ends)
+	if f.ends != 0 {
+		t.Fatalf("a stopped watch was told %d times", f.ends)
+	}
+	if _, err := e.Watch("a1", f.frame, nil); !errors.Is(err, ErrNotDriven) {
+		t.Fatalf("watch after the turn: %v", err)
 	}
 	if err := e.AllowControl(context.Background(), "a1", "z", "x", finder); err != nil || len(*asks) != 3 {
 		t.Fatalf("after the turn: %v, asks %d", err, len(*asks))
+	}
+}
+
+// The turn's end tells a watcher.
+func TestTheTurnsEndTellsAWatcher(t *testing.T) {
+	e, _, h := driving(t)
+	h.streams = make(chan *io.PipeWriter, 1)
+	allowing(e, Answer{Allow: true})
+	if _, err := control(e, map[string]any{"action": "type", "text": "hi"}); err != nil {
+		t.Fatal(err)
+	}
+	var f frames
+	stop, err := e.Watch("a1", f.frame, func() { f.ends++ })
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer stop()
+	<-h.streams
+	e.EndControl("a1")
+	if f.ends != 1 {
+		t.Fatalf("the turn's end told %d watchers", f.ends)
 	}
 }
 
