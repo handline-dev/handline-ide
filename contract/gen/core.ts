@@ -681,6 +681,51 @@ export type MachineNeed = {
   slow?: Slowness;
 };
 
+/** One recorded spell of slow requests. */
+export type SlowSpell = {
+  id: number;
+  started_at: Timestamp;
+  last_slow_at: Timestamp;
+  /** Null while the spell is on. */
+  ended_at: Timestamp | null;
+  /** It opened too soon after a told spell, so it sent no notice. */
+  quiet: boolean;
+  seconds: number;
+  causes: string[];
+  programs: string[];
+  start: SlowMinute;
+  worst: SlowMinute;
+  latest: SlowMinute;
+  worst_seconds: number;
+  /** The CPU profile taken at the start, on the main computer; empty when none was. */
+  profile: string;
+};
+
+/** What the machine was doing in one slow minute. */
+export type SlowMinute = {
+  at: Timestamp;
+  load: number;
+  cores: number;
+  /** The share of one core the daemon used. */
+  daemon_cpu_pct: number;
+  /** The stages of a tick that ran long just before; empty when none did. */
+  slow_tick: string;
+  /** Calls refused for a locked database since the first slow minute. */
+  locked: number;
+  /** The processes using the most CPU, by executable name alone. */
+  top: {
+    name: string;
+    cpu: number;
+  }[];
+  /** The slowest methods, by average. */
+  methods: {
+    method: string;
+    n: number;
+    avg_ms: number;
+    max_ms: number;
+  }[];
+};
+
 /** A spell of slow requests on the main computer, as it stands. */
 export type Slowness = {
   /** The name of the device that is slow. */
@@ -1004,6 +1049,10 @@ export interface CoreMethods {
   "unsubscribe": { params: {
   topics: Topic[];
 }; result: { [key: string]: unknown } };
+  "daemon.slow": { params: { [key: string]: unknown }; result: {
+    /** Newest first. */
+    spells: SlowSpell[];
+  } };
   "daemon.status": { params: { [key: string]: unknown }; result: DaemonStatus & ReadCursor };
   "daemon.pause": { params: {
   /** Go on by itself at this time; absent pauses until daemon.resume. A time not in the future is bad_request. */
@@ -1658,6 +1707,7 @@ export const CORE_METHODS: { [K in keyof CoreMethods]: { role: Role; callers: Ro
   "whoami": { role: "agent", callers: null, write: false, since: 1 },
   "subscribe": { role: "agent", callers: null, write: false, since: 1 },
   "unsubscribe": { role: "agent", callers: null, write: false, since: 1 },
+  "daemon.slow": { role: "agent", callers: null, write: false, since: 1 },
   "daemon.status": { role: "agent", callers: null, write: false, since: 1 },
   "daemon.pause": { role: "owner", callers: null, write: true, since: 1 },
   "daemon.resume": { role: "owner", callers: null, write: true, since: 1 },
@@ -1700,11 +1750,12 @@ export const CORE_METHODS: { [K in keyof CoreMethods]: { role: Role; callers: Ro
 };
 
 /** x-app-cache of each read (x-app in core.json). */
-export const CORE_APP_CACHE: { [K in "hello" | "whoami" | "subscribe" | "unsubscribe" | "daemon.status" | "lease.take" | "lease.call" | "lease.run" | "lease.release" | "lease.extend" | "lease.get" | "run.list" | "load.get" | "search" | "operation.get" | "prefs.get" | "work.committed" | "connection.addresses" | "settings.get" | "settings.list" | "secrets.list" | "screen.list" | "screen.shot" | "screen.see" | "screen.control" | "screen.history" | "screen.picture" | "screen.icon" | "screen.always" | "land.check"]: { resource: string; id?: string; feed: Topic | null } | false } = {
+export const CORE_APP_CACHE: { [K in "hello" | "whoami" | "subscribe" | "unsubscribe" | "daemon.slow" | "daemon.status" | "lease.take" | "lease.call" | "lease.run" | "lease.release" | "lease.extend" | "lease.get" | "run.list" | "load.get" | "search" | "operation.get" | "prefs.get" | "work.committed" | "connection.addresses" | "settings.get" | "settings.list" | "secrets.list" | "screen.list" | "screen.shot" | "screen.see" | "screen.control" | "screen.history" | "screen.picture" | "screen.icon" | "screen.always" | "land.check"]: { resource: string; id?: string; feed: Topic | null } | false } = {
   "hello": false,
   "whoami": false,
   "subscribe": false,
   "unsubscribe": false,
+  "daemon.slow": false,
   "daemon.status": {"resource": "status", "feed": "status"},
   "lease.take": false,
   "lease.call": false,

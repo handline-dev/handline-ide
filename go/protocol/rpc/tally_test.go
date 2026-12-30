@@ -2,6 +2,7 @@ package rpc
 
 import (
 	"bufio"
+	"errors"
 	"net"
 	"testing"
 	"time"
@@ -9,12 +10,12 @@ import (
 
 func TestTallyCountsByMethodAndClientLongestFirst(t *testing.T) {
 	var tl Tally
-	tl.add("agents.list", "app", 2*time.Second)
-	tl.add("agents.list", "app", time.Second)
-	tl.add("agents.list", "hl", time.Second)
-	tl.add("tasks.list", "", 500*time.Millisecond)
+	tl.add("agents.list", "app", 2*time.Second, errors.New("database is locked (5)"))
+	tl.add("agents.list", "app", time.Second, errors.New("not found"))
+	tl.add("agents.list", "hl", time.Second, nil)
+	tl.add("tasks.list", "", 500*time.Millisecond, nil)
 	got := tl.Take()
-	if len(got) != 3 || got[0] != (TallyLine{"agents.list", "app", 2, 3 * time.Second}) || got[2].Client != "?" {
+	if len(got) != 3 || got[0] != (TallyLine{Method: "agents.list", Client: "app", N: 2, Took: 3 * time.Second, Max: 2 * time.Second, Locked: 1}) || got[2].Client != "?" {
 		t.Fatalf("%+v", got)
 	}
 	if l := Line(got, 2); l != "4 calls 4.5s: agents.list app 2 3.0s, agents.list hl 1 1.0s" {
@@ -24,7 +25,7 @@ func TestTallyCountsByMethodAndClientLongestFirst(t *testing.T) {
 		t.Fatalf("a take starts again: %+v", again)
 	}
 	var none *Tally
-	none.add("x", "y", time.Second) // a server with no tally counts nothing
+	none.add("x", "y", time.Second, nil) // a server with no tally counts nothing
 }
 
 func TestAServerTalliesTheCallsItAnswers(t *testing.T) {

@@ -101,6 +101,15 @@ var slow = set("session.start", "session.restart", "chats.continue", "session.st
 var held = set("agent.create", "workspace.create", "agent.force_start", "agent.unstall", "agent.retire", "agent.rename",
 	"workspace.delete", "proposal.decide", "proposal.apply_now", "chat.send", "chat.send_now")
 
+// away are the methods, beside slow and held, whose answer waits on a person, a free slot, a page, another machine or a long read.
+var away = set("inbox.queue", "workspace.move", "attachment.put", "agent.options", "permission.ask", "prompt.answer", "task.wait",
+	"inbox.list", "request.read", "task.move", "agent.move_now", "agent.move_cancel", "proposal.withdraw", "chat.cancel", "node.agent_files",
+	"lease.take", "lease.run", "device.ask_wait", "signin.status", "session.compact", "screen.see", "screen.control", "screen.shot",
+	"webtab.here", "webtab.open", "webtab.use", "device.relay", "node.forward", "node.launch", "node.handover")
+
+// WaitsByDesign is whether how long method takes says nothing of how fast the daemon is: the slowness watch leaves it out.
+func WaitsByDesign(method string) bool { return slow[method] || held[method] || away[method] }
+
 func set(names ...string) map[string]bool {
 	m := map[string]bool{}
 	for _, name := range names {

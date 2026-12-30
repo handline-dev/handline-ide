@@ -124,7 +124,7 @@ func hasOwnVerb(noun, word string) bool {
 		"workspace:new": true, "workspace:rename": true, "workspace:delete": true, "device:pair": true, "device:join": true, "device:leave": true,
 		"device:update": true, "device:app-account": true, "device:logout-local-accounts": true, "github:connect": true, "github:list": true,
 		"office:show": true, "office:kinds": true, "office:history": true, "office:undo": true, "office:place": true, "office:move": true,
-		"lesson:add": true, "lesson:merge": true, "lesson:list": true, "office:turn": true, "office:remove": true, "office:hang": true, "office:unhang": true,
+		"daemon:slow": true, "lesson:add": true, "lesson:merge": true, "lesson:list": true, "office:turn": true, "office:remove": true, "office:hang": true, "office:unhang": true,
 	}[noun+":"+word]
 }
 

@@ -17,6 +17,7 @@ var commands = map[string]command{
 	"agent":     agentCmd,
 	"chat":      chat,
 	"chats":     chatsCmd,
+	"daemon":    daemonCmd,
 	"dev":       dev,
 	"device":    device,
 	"handoff":   handoffCmd,

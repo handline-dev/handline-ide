@@ -10,6 +10,7 @@ var usages = map[string][2]string{
 	"load":     {`hl load [--agent <name>]`, `hl load`},
 	"chats":    {`hl chats list [--folder <path>] [--since 30d] [--machine <node id>]   |   hl chats read <id> [--page N]   |   hl chats search <words>... [--folder <path>] [--since 30d]   |   hl chats continue <id> [--agent <name>] [--machine <node id>]   (continue: the agent writes a handoff from the chat and restarts fresh from it, waiting for its turn to end; the person's own Claude Code and Codex chats, where they are kept: a page is what was said and one line per command run or file edited, no tool output)`, `hl chats read 3f2a9c1e --page 2`},
 	"traffic":  {`hl traffic [--days N]`, `hl traffic --days 7`},
+	"daemon":   {`hl daemon pause [--until <time>]   |   hl daemon resume   |   hl daemon slow [<id>]: the spells of slow requests recorded while the setting slow_watch is on; with an id, all that was recorded of one`, `hl daemon slow 3`},
 	"desk":     {`hl desk list [<repo>]   |   hl desk pin <desk> <agent|founder>   |   hl desk unpin <desk>`, `hl desk pin lead-3f9a2c founder`},
 	"lesson":   {`hl lesson add "<what to do differently>" --task T<n> [--about founder --said <comment|msg>]   |   hl lesson merge <id> <id>... "<one lesson for them>" [--about founder --said <comment|msg>]   |   hl lesson list [<agent>|founder]`, `hl lesson add "show the screen in both themes" --task T12`}, // local-ref-ok: the usage example
 	"prefs":    {`hl prefs [agent]`, `hl prefs ui`},

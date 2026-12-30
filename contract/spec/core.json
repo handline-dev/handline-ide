@@ -3766,6 +3766,53 @@
      "text"
     ]
    },
+   "SlowSpell": {
+    "type": "object",
+    "description": "One recorded spell of slow requests.",
+    "properties": {
+     "id": {"type": "integer"},
+     "started_at": {"$ref": "#/components/schemas/Timestamp"},
+     "last_slow_at": {"$ref": "#/components/schemas/Timestamp"},
+     "ended_at": {"oneOf": [{"$ref": "#/components/schemas/Timestamp"}, {"type": "null"}], "description": "Null while the spell is on."},
+     "quiet": {"type": "boolean", "description": "It opened too soon after a told spell, so it sent no notice."},
+     "seconds": {"type": "number"},
+     "causes": {"type": "array", "items": {"type": "string"}},
+     "programs": {"type": "array", "items": {"type": "string"}},
+     "start": {"$ref": "#/components/schemas/SlowMinute"},
+     "worst": {"$ref": "#/components/schemas/SlowMinute"},
+     "latest": {"$ref": "#/components/schemas/SlowMinute"},
+     "worst_seconds": {"type": "number"},
+     "profile": {"type": "string", "description": "The CPU profile taken at the start, on the main computer; empty when none was."}
+    },
+    "required": ["id", "started_at", "last_slow_at", "ended_at", "quiet", "seconds", "causes", "programs", "start", "worst", "latest", "worst_seconds", "profile"]
+   },
+   "SlowMinute": {
+    "type": "object",
+    "description": "What the machine was doing in one slow minute.",
+    "properties": {
+     "at": {"$ref": "#/components/schemas/Timestamp"},
+     "load": {"type": "number"},
+     "cores": {"type": "integer"},
+     "daemon_cpu_pct": {"type": "integer", "description": "The share of one core the daemon used."},
+     "slow_tick": {"type": "string", "description": "The stages of a tick that ran long just before; empty when none did."},
+     "locked": {"type": "integer", "description": "Calls refused for a locked database since the first slow minute."},
+     "top": {
+      "type": "array",
+      "items": {"type": "object", "properties": {"name": {"type": "string"}, "cpu": {"type": "number"}}, "required": ["name", "cpu"]},
+      "description": "The processes using the most CPU, by executable name alone."
+     },
+     "methods": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {"method": {"type": "string"}, "n": {"type": "integer"}, "avg_ms": {"type": "integer"}, "max_ms": {"type": "integer"}},
+       "required": ["method", "n", "avg_ms", "max_ms"]
+      },
+      "description": "The slowest methods, by average."
+     }
+    },
+    "required": ["at", "load", "cores", "daemon_cpu_pct", "slow_tick", "locked", "top", "methods"]
+   },
    "Slowness": {
     "type": "object",
     "description": "A spell of slow requests on the main computer, as it stands.",
@@ -4953,6 +5000,34 @@
     }
    ],
    "description": "Naming devices follows the same rule as subscribe: on its own."
+  },
+  {
+   "name": "daemon.slow",
+   "summary": "The spells of slow requests the watch recorded while the setting slow_watch was on, the newest 20 (hl daemon slow).",
+   "paramStructure": "by-name",
+   "params": [],
+   "result": {
+    "name": "result",
+    "schema": {
+     "type": "object",
+     "properties": {
+      "spells": {
+       "type": "array",
+       "items": {
+        "$ref": "#/components/schemas/SlowSpell"
+       },
+       "description": "Newest first."
+      }
+     },
+     "required": [
+      "spells"
+     ]
+    }
+   },
+   "x-role": "agent",
+   "x-write": false,
+   "x-app-cache": false,
+   "x-since": 1
   },
   {
    "name": "daemon.status",

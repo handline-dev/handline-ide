@@ -9,6 +9,7 @@ A method marked write takes a required `request_id`. Framing, roles, errors and 
 | `whoami` | agent |  | none | `{caller, role, methods}` |  |  | not cached |
 | `subscribe` | agent |  | `topics`, `since?`, `resume?`, `agent?` | `{cursor}` | `bad_request`, `refused` | role | not cached |
 | `unsubscribe` | agent |  | `topics` | `object` | `bad_request` |  | not cached |
+| `daemon.slow` | agent |  | none | `{spells}` |  |  | not cached |
 | `daemon.status` | agent |  | none | `DaemonStatus & ReadCursor` |  |  | `status`, fed by status |
 | `daemon.pause` | owner | yes | `until?`, `request_id` | `Accepted` | `refused`, `bad_request` |  | authored: pause new work |
 | `daemon.resume` | owner | yes | `request_id` | `Accepted` | `refused` |  | authored: resume new work |
@@ -64,6 +65,10 @@ Turn the connection into a stream of `event` notices; replays after `since` firs
 ### `unsubscribe`
 
 Stop some topics; a subscription with no topics left ends. Result {}. Naming devices follows the same rule as subscribe: on its own.
+
+### `daemon.slow`
+
+The spells of slow requests the watch recorded while the setting slow_watch was on, the newest 20 (hl daemon slow).
 
 ### `daemon.status`
 

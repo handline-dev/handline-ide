@@ -162,6 +162,7 @@ func (p *Parts) Tick(cfg Config, tc TickConfig) *Tick {
 		},
 		Observe: tickObserve{u: uenv, board: p.db, home: home, now: nowOf(cfg.Now), out: newLoginMemo(home)},
 	}
+	t.OnSlow = func(line string) { p.slowTick.Store(&slowTick{line, time.Now()}) }
 	if cfg.Machine != nil {
 		t.Load = func() float64 {
 			if m := cfg.Machine(); m != nil {

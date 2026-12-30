@@ -150,6 +150,8 @@ type Config struct {
 	Delivery reads.Delivery
 	// KeepAwake is whether the sleep lock is held now, and since when (DaemonStatus.keep_awake.held). Nil reads as not held.
 	KeepAwake func() (bool, time.Time)
+	// SlowTick is the line of a tick that ran long in the last minutes, for the slowness watch; nil or "" for none.
+	SlowTick func() string
 	// Session makes the env of the session methods (session.start, wake, stop, restart, park, interrupt) once the lifecycle is built; nil
 	// serves none of them.
 	Session func() *sessionrpc.Env

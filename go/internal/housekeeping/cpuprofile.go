@@ -43,19 +43,32 @@ func profileCPU(dir string, d time.Duration, done <-chan struct{}) string {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return "cpu profile: " + err.Error()
 	}
-	path := filepath.Join(dir, "cpu-"+time.Now().Format("20060102-150405")+".pprof")
-	f, err := os.Create(path)
+	finish, err := StartCPUProfile(filepath.Join(dir, "cpu-"+time.Now().Format("20060102-150405")+".pprof"))
 	if err != nil {
 		return "cpu profile: " + err.Error()
 	}
-	defer f.Close()
+	return finish(d, done)
+}
+
+// StartCPUProfile starts profiling the CPU into path, and answers what runs the profile out: for d, or until done closes, saying where
+// it went. One profile runs at a time: a second one is an error and leaves no file.
+func StartCPUProfile(path string) (func(d time.Duration, done <-chan struct{}) string, error) {
+	f, err := os.Create(path)
+	if err != nil {
+		return nil, err
+	}
 	if err := pprof.StartCPUProfile(f); err != nil {
-		return "cpu profile: " + err.Error()
+		f.Close()
+		os.Remove(path)
+		return nil, err
 	}
-	select {
-	case <-time.After(d):
-	case <-done:
-	}
-	pprof.StopCPUProfile()
-	return fmt.Sprintf("cpu profile of %s written to %s", d, path)
+	return func(d time.Duration, done <-chan struct{}) string {
+		defer f.Close()
+		select {
+		case <-time.After(d):
+		case <-done:
+		}
+		pprof.StopCPUProfile()
+		return fmt.Sprintf("cpu profile of %s written to %s", d, path)
+	}, nil
 }

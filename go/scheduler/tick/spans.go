@@ -60,11 +60,15 @@ func (t *Tick) logSlow(total, cpu time.Duration) {
 			machine += fmt.Sprintf(", load %.1f", load)
 		}
 	}
-	t.logf("  slow tick: %dms (%s; %s)", total.Milliseconds(), strings.Join(parts, ", "), machine)
+	line := fmt.Sprintf("slow tick: %dms (%s; %s)", total.Milliseconds(), strings.Join(parts, ", "), machine)
+	t.logf("  %s", line)
+	if t.OnSlow != nil {
+		t.OnSlow(line)
+	}
 }
 
-// processCPU is the CPU time this process has used, user and system.
-func processCPU() time.Duration {
+// ProcessCPU is the CPU time this process has used, user and system.
+func ProcessCPU() time.Duration {
 	var ru syscall.Rusage
 	if syscall.Getrusage(syscall.RUSAGE_SELF, &ru) != nil {
 		return 0

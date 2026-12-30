@@ -13,20 +13,23 @@ const (
 )
 
 // tallyLoop logs, once a minute, which calls the servers spent their time on: "calls last minute: 120 calls 9.3s: agents.list app 38 5.1s, ...";
-// and writes the traffic the network doors carried.
+// gives them to the slowness watch, and writes the traffic the network doors carried.
 func (d *Daemon) tallyLoop() {
 	defer d.wg.Done()
 	t := time.NewTicker(tallyEvery)
 	defer t.Stop()
+	watch := d.slowWatch()
 	for {
 		select {
 		case <-d.stop:
 			return
 		case <-t.C:
 		}
-		if line, ok := tallyLine(d.tally.Take()); ok {
+		lines := d.tally.Take()
+		if line, ok := tallyLine(lines); ok {
 			d.cfg.Log("calls last minute: %s", line)
 		}
+		d.watchSlow(watch, lines, time.Now())
 		if err := d.traffic.Flush(d.db); err != nil {
 			d.cfg.Log("the traffic counted could not be written: %v", err)
 		}

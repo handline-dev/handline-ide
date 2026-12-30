@@ -93,6 +93,9 @@ func (e *Env) allFounderWarnings() ([]founderWarning, error) {
 		if id := joined.NodeIDOf(e.Home); id != "" {
 			view["machine"] = id
 		}
+		if slow, ok := need["slow"]; ok {
+			view["slow"] = slow
+		}
 		out = append(out, founderWarning{id: kind, title: need["text"].(string), since: need["since"], view: view})
 	}
 	logins, err := e.loginWarnings()

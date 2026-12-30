@@ -8,6 +8,7 @@ var specMethods = []SpecMethod{
 	{Name: "whoami", Role: "agent", Write: false, Since: 1, Callers: nil, Asks: "", Params: []SpecParam{}, Result: ""},
 	{Name: "subscribe", Role: "agent", Write: false, Since: 1, Callers: nil, Asks: "", Params: []SpecParam{{Name: "topics", Type: "[]any", Required: true}, {Name: "since", Type: "json.Number", Required: false}, {Name: "resume", Type: "string", Required: false}, {Name: "agent", Type: "string", Required: false, Who: true}}, Result: ""},
 	{Name: "unsubscribe", Role: "agent", Write: false, Since: 1, Callers: nil, Asks: "", Params: []SpecParam{{Name: "topics", Type: "[]any", Required: true}}, Result: ""},
+	{Name: "daemon.slow", Role: "agent", Write: false, Since: 1, Callers: nil, Asks: "", Params: []SpecParam{}, Result: ""},
 	{Name: "daemon.status", Role: "agent", Write: false, Since: 1, Callers: nil, Asks: "", Params: []SpecParam{}, Result: ""},
 	{Name: "daemon.pause", Role: "owner", Write: true, Since: 1, Callers: nil, Asks: "Pause the daemon[ until {until}]", Params: []SpecParam{{Name: "until", Type: "string", Required: false}, {Name: "request_id", Type: "string", Required: true}}, Result: "Accepted"},
 	{Name: "daemon.resume", Role: "owner", Write: true, Since: 1, Callers: nil, Asks: "Resume the daemon", Params: []SpecParam{{Name: "request_id", Type: "string", Required: true}}, Result: "Accepted"},

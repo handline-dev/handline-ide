@@ -105,6 +105,9 @@ func (e *Env) needSaid(n map[string]any) needSaid {
 		return needSaid{housekeeping.DiskNeedLine(e.deviceName()), joined.NodeIDOf(e.Home)}
 	}
 	t, _ := n["text"].(string)
+	if n["kind"] == slowKind {
+		return needSaid{t, joined.NodeIDOf(e.Home)}
+	}
 	return needSaid{line: t}
 }
 

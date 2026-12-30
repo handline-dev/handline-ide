@@ -75,7 +75,7 @@ func (e *Env) StatusHealth(srv *rpc.Server) (map[string]any, Health, error) {
 			out["missing_tools"] = missing
 		}
 	}
-	// The machine's own needs-you items, none of an agent's: a low disk.
+	// The machine's own needs-you items, none of an agent's: a low disk, slowness.
 	if needs := e.machineNeeds(); len(needs) > 0 {
 		out["needs_you"] = needs
 	}
@@ -124,6 +124,9 @@ func (e *Env) machineNeeds() []any {
 	var out []any
 	if since, free, ok := housekeeping.DiskNeed(e.DB); ok {
 		out = append(out, map[string]any{"kind": "disk", "since": ts(since), "text": housekeeping.DiskNeedText(e.deviceName(), free)})
+	}
+	if s, ok := e.slowSpell(); ok {
+		out = append(out, e.slowNeed(s))
 	}
 	return out
 }

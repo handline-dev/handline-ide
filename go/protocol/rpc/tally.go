@@ -23,9 +23,12 @@ type TallyLine struct {
 	Method, Client string
 	N              int
 	Took           time.Duration
+	// Max is the slowest of the calls; Locked how many failed because the database was locked.
+	Max    time.Duration
+	Locked int
 }
 
-func (t *Tally) add(method, client string, took time.Duration) {
+func (t *Tally) add(method, client string, took time.Duration, err error) {
 	if t == nil {
 		return
 	}
@@ -42,6 +45,16 @@ func (t *Tally) add(method, client string, took time.Duration) {
 	}
 	l.N++
 	l.Took += took
+	l.Max = max(l.Max, took)
+	if err != nil && lockedError(err) {
+		l.Locked++
+	}
+}
+
+// lockedError is whether err is SQLite's refusal of a busy or locked database.
+func lockedError(err error) bool {
+	text := err.Error()
+	return strings.Contains(text, "database is locked") || strings.Contains(text, "database table is locked") || strings.Contains(text, "SQLITE_BUSY")
 }
 
 // Take is the lines counted since the last Take, the longest total first, and starts counting again.

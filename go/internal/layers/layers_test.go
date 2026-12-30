@@ -143,6 +143,7 @@ var layer = map[string]int{
 	"data/actions":      2,
 	"data/db":           2,
 	"data/workrefs":     3,
+	"data/slowspells":   3,
 	"transcript":        2,
 	"data/lessons":      2,
 	"data/fresheyes":    2,
@@ -212,6 +213,7 @@ var layer = map[string]int{
 	"screen":                  3,
 	"macask":                  3,
 	// L4 domain writes and reads
+	"slowwatch":            4,
 	"adminwrites":          4,
 	"actioncancel":         4,
 	"nodes":                4,

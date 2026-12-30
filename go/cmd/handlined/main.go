@@ -77,6 +77,7 @@ func missingTools(claude string) {
 func fromParts(cfg *daemon.Config, parts *compose.Parts, ccfg *compose.Config) {
 	cfg.Delivery = parts.Delivery()
 	cfg.KeepAwake = parts.KeepAwake
+	cfg.SlowTick = parts.SlowTick
 	cfg.Session = func() *sessionrpc.Env { return parts.SessionRPC(*ccfg) }
 	cfg.BeforeClose = parts.Wait
 	cfg.Context = parts.Context

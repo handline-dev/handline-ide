@@ -95,6 +95,7 @@ type Parts struct {
 	healer   *heal.Healer                  // the tick's, once Tick has built it
 	view     atomic.Pointer[agentview.Env] // the tick's too; a move reached over RPC may ask for it first
 	awake    *keepawake.Holder
+	slowTick atomic.Pointer[slowTick]
 	plans    []*subscriptions.Env                     // each tick's subscriptions pass, whose plan question runs off it
 	polls    []*usagepoll.Poller                      // each tick's usage read, which runs off it
 	wake     chan struct{}                            // asks the tick loop for a reconcile sweep between ticks (WakeSweep)
@@ -105,6 +106,23 @@ type Parts struct {
 	mover    *wsmove.Mover // workspace.move's (wsMover)
 	copiers  sync.Once
 	copier   *wscopy.Copier // the workspace copies on other machines (workspaceCopies)
+}
+
+// slowTick is the line of the latest tick that ran long, and when.
+type slowTick struct {
+	line string
+	at   time.Time
+}
+
+// slowTickFor is how long a slow tick is what the machine was just doing.
+const slowTickFor = 2 * time.Minute
+
+// SlowTick is the line of a tick that ran long in the last minutes, "" for none (daemon.Config.SlowTick).
+func (p *Parts) SlowTick() string {
+	if t := p.slowTick.Load(); t != nil && time.Since(t.at) < slowTickFor {
+		return t.line
+	}
+	return ""
 }
 
 // HeldPorts are the session calls that carry a held roster change (proposalwrites.Env.Held); false before the tick is built.
