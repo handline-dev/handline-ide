@@ -98,6 +98,13 @@ func (e *Env) agentReason(q db.Q, agent string, now int64) (string, bool) {
 	if why, _ := e.Stuck.DeliveryBlock(q, agent); why != "" {
 		return why, false
 	}
+	if row != nil && row.State == states.Stalled {
+		why := addr.Ref(agent) + " is stalled"
+		if row.Detail.String != "" {
+			why += ": " + row.Detail.String
+		}
+		return why, false
+	}
 	if row != nil && e.Waits.WaitingOnPrompt(q, row) {
 		return addr.Ref(agent) + " is waiting on a permission prompt", false
 	}

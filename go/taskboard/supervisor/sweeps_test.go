@@ -11,9 +11,34 @@ import (
 	"testing"
 
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/data/states"
 	"github.com/handline/handline/go/kit/actor"
 	"github.com/handline/handline/go/kit/sqltext"
 )
+
+func TestStalledOwnersQueuedRequestExplainsItsWait(t *testing.T) {
+	r := newRig(t)
+	r.agentUp(r.k("bob"))
+	rid := r.task(r.k("bob"), r.k("alice"), "first")
+	tasks, err := db.TasksForRequest(r.DB, rid)
+	r.must(err)
+	if len(tasks) != 1 {
+		t.Fatalf("linked tasks: %d", len(tasks))
+	}
+	tid := tasks[0].ID
+	const holdsTask = true
+	r.must(db.SetCurrentTask(r.DB, r.k("bob"), tid, holdsTask))
+	r.must(db.SetAgentState(r.DB, r.k("bob"), states.Stalled, 0, "session could not start"))
+	r.must(r.SweepHolds(r.clock))
+	if rec := readHold(r.DB, tid); rec == nil || rec.Able || !strings.Contains(rec.Why, "is stalled: session could not start") {
+		t.Fatalf("stalled wait: %+v", rec)
+	}
+	r.must(db.SetAgentState(r.DB, r.k("bob"), states.Idle, 0, ""))
+	r.must(r.SweepHolds(r.clock + 1))
+	if rec := readHold(r.DB, tid); rec == nil || !rec.Able {
+		t.Fatalf("recovered wait: %+v", rec)
+	}
+}
 
 // carolLeadsBob registers carol beside bob.
 func (r *rig) carolLeadsBob() { r.register("carol") }
