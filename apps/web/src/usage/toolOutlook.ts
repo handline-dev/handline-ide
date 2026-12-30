@@ -43,22 +43,30 @@ export function partAtReading(
     if (!end || ms(end) - ms(read) <= gap) return [];
     const from = ms(read) < ms(start) ? start : read;
     const left = t.trace.filter((p) => ms(p.at) <= ms(from)).at(-1)?.left ?? t.trace[0].left;
-    return left === null ? [] : [{ from, to: end, left, read }];
+    // Readings from before the trace begins leave no stretch on it.
+    return left === null || ms(end) <= ms(from) ? [] : [{ from, to: end, left, read }];
   });
   const inside = (p: Level) => unread.find((u) => ms(u.from) < ms(p.at) && (u.to === t.now ? true : ms(p.at) < ms(u.to)));
   const line: Level[] = [];
-  const closed = new Set<Unread>();
+  const add = (p: Level) => {
+    const prev = line.at(-1);
+    if (prev?.at !== p.at || prev.left !== p.left) line.push(p);
+  };
+  // The colour line runs up to where a grey stretch starts and starts again where it ends: a thinned trace has no point of its own
+  // at either, and can pass several stretches between two points.
+  const carry = (u: Unread) => {
+    add({ at: u.from, left: u.left });
+    if (u.to === t.now) return;
+    add({ at: u.to, left: null });
+    add({ at: u.to, left: u.left });
+  };
+  let next = 0;
   for (const p of t.trace) {
     if (inside(p)) continue;
-    // Where a grey stretch ends the colour line starts again from its level.
-    const ends = unread.find((u) => u.to !== t.now && ms(p.at) >= ms(u.to) && !closed.has(u));
-    if (ends) {
-      closed.add(ends);
-      line.push({ at: ends.to, left: null });
-      if (p.left !== ends.left || p.at !== ends.to) line.push({ at: ends.to, left: ends.left });
-    }
-    line.push(p);
+    while (unread[next] && unread[next].to !== t.now && ms(p.at) >= ms(unread[next].to)) carry(unread[next++]);
+    add(p);
   }
+  unread.slice(next).forEach(carry);
   return { line, unread };
 }
 

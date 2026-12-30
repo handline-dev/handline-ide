@@ -53,6 +53,28 @@ describe('partAtReading', () => {
     ]);
     assert.deepEqual(r.line, [p(0, 100), { at: at(2), left: null }, p(2, 100), p(2, 90), { at: at(8), left: null }, p(8, 90), p(8, 80)]);
   });
+  it('never goes back in time where several stretches end between two trace points', () => {
+    const sparse = [p(0, 100), p(5, 70), p(6, 60)];
+    const readings = [p(0, 100), p(1, 95), p(2, 90), p(3, 80), p(4, 75), p(5, 70), p(6, 60)];
+    const r = partAtReading({ trace: sparse, readings, read_at: at(6), now: at(7) }, HOUR / 2);
+    const times = r.line.map((x) => Date.parse(x.at));
+    assert.deepEqual(
+      times,
+      [...times].sort((a, b) => a - b),
+    );
+  });
+  const thinned = [p(0, 90), p(8, 70)];
+  it('runs the colour up to a grey stretch the thinned trace has no point at', () => {
+    const readings = [p(0, 90), p(1, 90), p(2, 90), p(3, 90), p(4, 90), p(8, 70)];
+    const r = partAtReading({ trace: thinned, readings, read_at: at(8), now: at(9) }, 1.5 * HOUR);
+    assert.deepEqual(r.line, [p(0, 90), p(4, 90), { at: at(8), left: null }, p(8, 90), p(8, 70)]);
+  });
+  it('draws in colour a flat stretch read between two grey ones', () => {
+    const readings = [p(0, 90), p(3, 90), p(4, 90), p(5, 90), p(8, 70)];
+    const r = partAtReading({ trace: thinned, readings, read_at: at(8), now: at(9) }, 1.5 * HOUR);
+    const parts = [p(0, 90), { at: at(3), left: null }, p(3, 90), p(5, 90), { at: at(8), left: null }, p(8, 90), p(8, 70)];
+    assert.deepEqual(r.line, parts);
+  });
   it('draws all in colour when readings come within the gap, and nothing grey with no reading time', () => {
     assert.deepEqual(partAtReading(t, 10 * HOUR), { line: trace, unread: [] });
     assert.deepEqual(partAtReading({ ...t, readings: [], read_at: null }, HOUR), { line: trace, unread: [] });
