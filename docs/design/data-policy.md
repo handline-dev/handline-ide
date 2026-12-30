@@ -43,7 +43,8 @@ Share says: Share decides whose work a device takes, and on the main device too 
 - **How often:** a copy is at most about a minute behind.
 - **Over which link:** a direct one only. Never over the relay, and not over phone data.
 - **Turning Share off** deletes the copies on that device. On the main device it stops other people's work there and keeps the data;
-  while another shared device exists it is refused, and that device becomes the main one first.
+  while the person has another shared device of their own that they may make the main one, it is refused, and that device becomes the
+  main one first. Another person's shared device keeps its copy and can still take over.
 
 ## When a device is gone
 

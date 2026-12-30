@@ -2273,7 +2273,7 @@
     {
      "name": "stop_sharing",
      "required": false,
-     "description": "Also turn the master's own Share off, once the other has taken over: how its Share is turned off while another device keeps the data. Only the person whose device the master is, gate `person`. A move that does not happen leaves it as it was.",
+     "description": "Also turn the master's own Share off, once the other has taken over: how its Share is turned off while there is another shared device its person may make the main one. Only the person whose device the master is, gate `person`. A move that does not happen leaves it as it was.",
      "schema": {
       "type": "boolean"
      }

@@ -80,6 +80,23 @@ func (m *Manager) allows(a Asker, d Device, whose, control string) bool {
 // main is whether d is the main computer's own device.
 func (m *Manager) main(d Device) bool { return m.Self != "" && d.Node == m.Self }
 
+// MayMakeMainAmong is whether a may make main any device but the main computer's own whose machine passes holds.
+func (m *Manager) MayMakeMainAmong(a Asker, holds func(node string) (bool, error)) (bool, error) {
+	ds, err := m.store.List()
+	if err != nil {
+		return false, err
+	}
+	for _, d := range ds {
+		if d.Node == "" || m.main(d) || !m.Allows(a, d, MakeMain) {
+			continue
+		}
+		if held, err := holds(d.Node); err != nil || held {
+			return held, err
+		}
+	}
+	return false, nil
+}
+
 // mayStopSharingMain is nil when c may turn the main computer's Share off, as setting it there takes: its own person.
 func (m *Manager) mayStopSharingMain(c *rpc.Conn) error {
 	ds, err := m.store.List()

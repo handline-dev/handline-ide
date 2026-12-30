@@ -300,10 +300,10 @@ func (d *Daemon) setNode(node string, c *rpc.Conn, set devices.NodeSet) error {
 		return err
 	}
 	off := set.Share != nil && (*set.Share == config.ShareOff || *set.Share == "") // a reset is off too
-	if off && node == d.nodes.Self {                                               // alone with the data it may stop taking others' work: a person can always take their Mac back
-		if elsewhere, err := d.nodes.CopyElsewhere(); err != nil {
+	if off && node == d.nodes.Self {                                               // with no device to move the data to it may stop taking others' work: a person can always take their Mac back
+		if movable, err := d.dev.MayMakeMainAmong(asker, d.nodes.Holds); err != nil {
 			return err
-		} else if elsewhere {
+		} else if movable {
 			return rpc.Refused("this is the main computer: make another shared device the main one first", "share", "")
 		}
 	}

@@ -162,8 +162,8 @@ app attaches to a runner's terminal through the main computer, which relays the 
   (an owner's own press is the approval; `device.share_asks` and `device.share_decide` are the others'). What was asked and
   answered is kept in the protected store and told to the shared runners in each heartbeat. Whose work a machine takes is read
   from that Share, the main computer's too. The main computer keeps the data whatever its Share says, and its Share is turned
-  off only while no other machine keeps a copy: else with the move to
-  another shared one, in one call (`device.make_master` `stop_sharing`), written off by the new main computer as it starts.
+  off unless its person may make another shared machine the main one (their own, as an owner): then with the move to
+  it, in one call (`device.make_master` `stop_sharing`), written off by the new main computer as it starts.
 - **Taking over, by hand:** Make main on a device's page, or `hl node promote` on a shared machine. With the
   main computer reachable, it stops its writes, waits until the copy has them all and hands over, losing nothing. Without it,
   the runner restores its copy and starts as the main computer; up to the last minute of writes is lost. Either way the

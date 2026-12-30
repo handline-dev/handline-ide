@@ -211,7 +211,7 @@ func TestAnOwnersOwnPressApprovesTheirDevice(t *testing.T) {
 }
 
 // The main computer keeps the data whatever its Share says, and takes others' work only once its own person turned Share on. Its Share
-// is turned off only while no other device keeps a copy.
+// is turned off unless its person has a device of their own that keeps a copy and that they may make the main one.
 func TestTheMainComputersShare(t *testing.T) {
 	t.Parallel()
 	cfg := tlsConfig(t, t.TempDir())
@@ -221,12 +221,17 @@ func TestTheMainComputersShare(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(d.Close)
+	if _, err := d.db.Exec("INSERT INTO people(id, display_name, role, created_at) VALUES(2, 'Kim', 'member', 0)"); err != nil {
+		t.Fatal(err)
+	}
 	_, node, _ := joinPerson(t, d, "p1")
+	_, other, _ := joinPerson(t, d, "p2")
 	owner := rpc.Caller{Kind: "person", Key: "p1", Role: "owner"}
-	share := func(target, value, rid string) error {
-		_, err := d.local.Dispatch(owner, "t", "", "setting.set", map[string]any{"key": "share", "device": target, "value": value, "request_id": rid})
+	set := func(by rpc.Caller, target, value, rid string) error {
+		_, err := d.local.Dispatch(by, "t", "", "setting.set", map[string]any{"key": "share", "device": target, "value": value, "request_id": rid})
 		return err
 	}
+	share := func(target, value, rid string) error { return set(owner, target, value, rid) }
 	off := func() {
 		t.Helper()
 		s, err := settingsreg.ShareOf(cfg.Home, d.db, d.nodes.Self)
@@ -245,15 +250,29 @@ func TestTheMainComputersShare(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := share(d.nodes.Self, "off", "s2"); err == nil {
-		t.Fatal("its Share was turned off with a copy elsewhere")
+		t.Fatal("its Share was turned off with its person's own copy elsewhere")
 	}
-	if err := share(node, "off", "s3"); err != nil {
-		t.Fatal(err)
-	}
-	if err := share(d.nodes.Self, "off", "s4"); err != nil {
+	// Without the owner role its person cannot move the data, so it stays.
+	member := rpc.Caller{Kind: "person", Key: "p1", Role: "member"}
+	if err := set(member, d.nodes.Self, "off", "s3"); err != nil {
 		t.Fatal(err)
 	}
 	off()
+	// Another person's shared device is no place for them to move the data to, and it keeps its copy.
+	if err := share(d.nodes.Self, "team", "s4"); err != nil {
+		t.Fatal(err)
+	}
+	if err := share(node, "off", "s5"); err != nil {
+		t.Fatal(err)
+	}
+	shareDevice(t, d, other)
+	if err := share(d.nodes.Self, "off", "s6"); err != nil {
+		t.Fatal(err)
+	}
+	off()
+	if holds, err := d.nodes.Holds(other); err != nil || !holds {
+		t.Fatalf("the other person's device keeps its copy: %v %v", holds, err)
+	}
 }
 
 // The start of a daemon that finds a device already shared asks about it, with everything the ask is told through made.

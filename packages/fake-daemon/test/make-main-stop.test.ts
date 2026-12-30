@@ -38,3 +38,21 @@ test("a move with stop_sharing is the main person's own, and turns the main comp
   const last = listed.devices.find((d) => d.id === 'd-share-mini')!.last_action!;
   assert.deepEqual([last.state, last.said], ['done', 'Mac mini is the main computer now.']);
 });
+
+test("the main computer's Share is turned off unless its person has a shared device of their own to make the main one", async (t) => {
+  const { daemon, client } = setup();
+  t.after(() => client.close());
+  daemon.admin.lend({ id: 'd-theirs', name: 'Theirs', kind: 'mac', on: true, person: 'p3' });
+  daemon.admin.lend({ id: 'd-mine', name: 'Mine', kind: 'mac', on: true, person: 'p1' });
+  daemon.admin.shares.set({ key: 'share', node: 'n-d-theirs' }, 'team', 'p3');
+  const approved = true;
+  daemon.admin.shares.decide('n-d-theirs', approved, 'p1');
+  await client.start();
+  const set = (value: 'off' | 'team', request_id: string) =>
+    client.call('setting.set', { key: 'share', device: 'm-fake', value, request_id });
+  await set('team', 'so-1');
+  await set('off', 'so-2');
+  await set('team', 'so-3');
+  daemon.admin.shares.set({ key: 'share', node: 'n-d-mine' }, 'team', 'p1');
+  await assert.rejects(set('off', 'so-4'), (e: RpcError) => e.data?.gate === 'share');
+});

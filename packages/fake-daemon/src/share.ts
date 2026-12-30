@@ -1,5 +1,5 @@
 // A machine's Share this Mac (whether it keeps the team's data and takes other people's work), set by its own person only, off by default.
-// It takes effect once an owner approved it. The main computer's is turned off only while no other device keeps a copy.
+// It takes effect once an owner approved it. The main computer's is not turned off while its person may make another shared device of theirs main.
 import type { Device, Methods, Timestamp } from '@handline/contract';
 import { badRequest, Failure, refused } from '#src/errors.ts';
 import { OWNER } from '#src/names.ts';
@@ -110,7 +110,8 @@ export class FakeShare {
     if (value !== null && !SHARE_CHOICES.includes(value as Share))
       throw badRequest("share is off, team or people; reset it for its person's default", 'value');
     const off = value === null || value === 'off';
-    if (off && this.main(node) && [...this.asked].some(([n, a]) => !this.main(n) && a.state === 'approved'))
+    const movable = ([n, a]: [string, Asked]) => !this.main(n) && a.state === 'approved' && person === OWNER && this.personOf(n) === person;
+    if (off && this.main(node) && [...this.asked].some(movable))
       throw refused({ gate: 'share', reason: 'this is the main computer: make another shared device the main one first' });
     if (value !== null && value === (this.shares.get(node)?.value ?? this.defaultOf())) return 'share is so already';
     if (value === null) this.shares.delete(node);

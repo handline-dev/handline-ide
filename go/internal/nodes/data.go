@@ -45,20 +45,6 @@ func (r *Registry) OpensBoard(node string) (opens, heard bool, err error) {
 	return heard && beat.Schema >= need, heard, nil
 }
 
-// CopyElsewhere is whether a machine other than the main computer keeps the team's data.
-func (r *Registry) CopyElsewhere() (bool, error) {
-	ids, err := r.others()
-	if err != nil {
-		return false, err
-	}
-	for _, id := range ids {
-		if holds, err := r.Holds(id); err != nil || holds {
-			return holds, err
-		}
-	}
-	return false, nil
-}
-
 // dataStatus is data.status: where the board is held. chats is the main computer first, then each shared machine, which keeps a
 // copy; the main computer alone is a team with no copy.
 // shareable is whether another machine of the team could be shared and keep one. A machine whose copy last held all of the master's more than the copy's retention ago has stopped: it will start over from a
