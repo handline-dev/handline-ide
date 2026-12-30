@@ -7,8 +7,6 @@ import (
 	"strings"
 
 	"mvdan.cc/sh/v3/syntax"
-
-	"github.com/handline/handline/go/scheduler/leases"
 )
 
 // transparent are the words that run the command after them as it is.
@@ -317,12 +315,6 @@ func eachCommand(script string, depth int, text func(*syntax.Word) string, visit
 // (xcodebuild covers /usr/bin/xcodebuild build) or by path (tools/check.sh covers bash -x ./tools/check.sh), with cmd's other words
 // first after the program's flags (go test covers go -C go test ./x). A version, help or listing call (xcodebuild -version) is not.
 func Covers(cmd string, words []string) bool {
-	if key, ok := strings.CutPrefix(cmd, learnedPrefix); ok {
-		return key != "" && CommandKey(words) == key && !slices.ContainsFunc(words[1:], func(a string) bool { return asks[a] })
-	}
-	if cmd == testsOnly {
-		return preset(words) == "@build-test" && testRun(path.Base(words[0]), words[1:])
-	}
 	if strings.HasPrefix(cmd, "@") {
 		return preset(words) == cmd
 	}
@@ -378,19 +370,11 @@ func RunGuard(tool string, toolInput any, runs []Run, holds func(kind string) bo
 	}
 	for _, w := range Commands(command) {
 		var by []Run
-		held := false // a turn at a shared run that covers it: it runs here, under that turn
 		for _, r := range runs {
-			if !slices.ContainsFunc(r.Cmds, func(c string) bool { return Covers(c, w) }) {
-				continue
-			}
-			if r.Kind != leases.Heavy && holds(r.Kind) {
-				held = true
-			} else {
+			// a turn already held at one: it runs here, under that turn
+			if slices.ContainsFunc(r.Cmds, func(c string) bool { return Covers(c, w) }) && !holds(r.Kind) {
 				by = append(by, r)
 			}
-		}
-		if held {
-			by = slices.DeleteFunc(by, func(r Run) bool { return r.Kind == leases.Heavy })
 		}
 		if len(by) > 0 {
 			return runRefusal(w, by)
@@ -399,18 +383,10 @@ func RunGuard(tool string, toolInput any, runs []Run, holds func(kind string) bo
 	return ""
 }
 
-// HeavyRun is the run the guard adds while the sharing policy steers heavy runs (run.list share_heavy): a test run, which hl use heavy
-// places. An agent holding a turn at a shared run that covers the command runs it under that turn instead.
-var HeavyRun = Run{Kind: leases.Heavy, Name: leases.Heavy, Cmds: []string{testsOnly}}
-
 func runRefusal(words []string, by []Run) string {
-	var names, shared []string
-	var one Run
+	var names []string
 	for _, r := range by {
 		names = append(names, r.Name)
-		if r.Kind != leases.Heavy {
-			shared, one = append(shared, r.Name), r
-		}
 	}
 	use := "hl use " + strings.Join(names, " ")
 	cmd := strings.Join(words, " ")
@@ -418,18 +394,9 @@ func runRefusal(words []string, by []Run) string {
 	if name := path.Base(words[0]); name == "xcrun" || name == "open" { // they return at once and leave the simulator running
 		how = use + " --hold, then " + cmd + ", then hl use --release"
 	}
-	var what string
-	switch {
-	case len(shared) == 0:
-		what := "a test run"
-		if !Covers(testsOnly, words) {
-			what = "a heavy run (its last run here took over two core-minutes)"
-		}
-		return "Refused: " + cmd + " is " + what + ", which the sharing policy may send to a lent Mac; nothing ran. Run " + how + "."
-	case len(shared) == 1:
-		what = fmt.Sprintf("the shared run %s covers (at most %d at once, set by %s: %s)", one.Name, one.AtOnce, one.SetBy, one.Why)
-	default:
-		what = "the shared runs " + strings.Join(shared, " and ") + " cover"
+	what := "the shared runs " + strings.Join(names, " and ") + " cover"
+	if len(by) == 1 {
+		what = fmt.Sprintf("the shared run %s covers (at most %d at once, set by %s: %s)", by[0].Name, by[0].AtOnce, by[0].SetBy, by[0].Why)
 	}
 	return "Refused: " + cmd + " is a command " + what + ", run outside hl use; nothing ran. Run " + how + "."
 }

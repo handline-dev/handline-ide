@@ -106,10 +106,6 @@ type Config struct {
 	Battery func() bool
 	// Metered is the mark on the machine's network (OnMeteredLink), which each heartbeat says; nil reads the Mac's.
 	Metered func() string
-	// Laptop is whether the machine has a battery at all; nil reads the Mac's once. InputIdle is the seconds since a person last used its
-	// keyboard or pointer, false when not read; nil reads the Mac's. Each heartbeat says both, for the master's placing of heavy runs.
-	Laptop    func() bool
-	InputIdle func() (int64, bool)
 	// Meter reads this machine's accounts' usage, which each heartbeat carries; nil reads none.
 	Meter Meter
 	// DBFile is where this home's board goes when node.promote makes it the master; Door is where it would serve as master, which each
@@ -200,7 +196,6 @@ type Runner struct {
 	drops   *drops.Store        // the files the owner dropped on windows here (runner.drop)
 	chat    chats               // the master's reads of the Chat holders here, ended with the link they go up
 	screens *screenpipe.Streams // the master's watches of its agents' screens, ended the same way
-	lent    lentRuns            // the commands the master's sessions run here, ended the same way
 	// rescuing is the agents whose session's rescue runs now; rescueFails how many times each one's push failed.
 	rescuing     map[string]bool
 	rescueFails  map[string]int
@@ -300,13 +295,6 @@ func Start(cfg Config) (*Runner, error) {
 	}
 	if cfg.Metered == nil {
 		cfg.Metered = OnMeteredLink
-	}
-	if cfg.Laptop == nil { // a machine does not change: read once
-		laptop := HasBattery()
-		cfg.Laptop = func() bool { return laptop }
-	}
-	if cfg.InputIdle == nil {
-		cfg.InputIdle = InputIdle
 	}
 	cfg.Waits.Beat = cmp.Or(cfg.Waits.Beat, hlclient.Quick)
 	cfg.Waits.DirectFirst = cmp.Or(cfg.Waits.DirectFirst, DirectFirst)
@@ -833,8 +821,6 @@ func (r *Runner) linkOnce(m joined.Master) (up bool, err error) {
 			return r.portOpen(p, func(path string, header http.Header) (*websocket.Conn, error) {
 				return r.dialDoorOn(onPath, relayed, path, header)
 			})
-		case "runner.lent.run":
-			return r.lentRun(p, l.Notify, l)
 		}
 		if method == "runner.screen.attach" {
 			id, _ := p["stream"].(string)
@@ -904,7 +890,6 @@ func (r *Runner) linkOnce(m joined.Master) (up bool, err error) {
 	r.streams.DetachAll()
 	r.chatDetachAll()
 	r.screens.DetachAll()
-	r.lent.stop("")
 	return true, err
 }
 
@@ -1027,9 +1012,6 @@ func (r *Runner) serve(method string, p map[string]any) (any, error) {
 		r.streams.Detach(str("stream"))
 		r.chatDetach(str("stream"))
 		r.screens.Detach(str("stream"))
-		if s := str("stream"); s != "" {
-			r.lent.stop(s)
-		}
 		return map[string]any{"accepted": true}, nil
 	case "runner.screen.input":
 		if err := r.screens.Input(str("stream"), p["event"]); err != nil {
@@ -1122,12 +1104,6 @@ func (r *Runner) serve(method string, p map[string]any) (any, error) {
 		return r.promoteAsked()
 	case "runner.set_aside":
 		return r.setAside(p)
-	case "runner.lent.have":
-		return r.lentHave(p)
-	case "runner.lent.put":
-		return r.lentPut(p)
-	case "runner.lent.patch":
-		return r.lentPatch(p)
 	}
 	return nil, rpc.BadRequestError("no such method: "+method, "method", rpc.NoSuchMethod)
 }

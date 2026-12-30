@@ -26,8 +26,6 @@ export type Lent = Partial<{
   version: string;
   /** The Mac app around it: its version and the newer one ready ('' for none). */
   app: { version: string; ready: string } | null;
-  /** The heavy runs of the main Mac's it took over the last week and their minutes, null for none. */
-  lent_week: { runs: number; minutes: number } | null;
   /** Its agents, some of the fixtures when left out. */
   agents: Node['agents'];
 }>;

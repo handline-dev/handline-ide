@@ -427,8 +427,6 @@ export type SettingsValues = {
   pace_ahead_pts?: "0" | "10" | "20" | "30";
   /** Keep the machine from idle sleep: off; on (held while the daemon runs); working (held while an agent is mid-turn, released when the last one stops). The daemon holds macOS caffeinate -i; closing the lid still sleeps. Applied at the next tick, without a restart. */
   keep_awake?: "off" | "on" | "working";
-  /** When a heavy run of the main machine's goes to a shared machine (each by its share setting): always, whenever one is free; busy, only while the main machine is busy; never. Nothing acts on it yet. */
-  sharing?: "always" | "busy" | "never";
   /** Hosts the network listener serves, from connection.addresses, each on the -listen port: a door on each of their addresses, made again within seconds when the setting or the interfaces change (no restart). The web page is served on each. null (the default) serves each host a live pairing code or a paired device names (device.pair opens a door for the host it names), and loopback alone while there is neither; [] serves none. For tests and servers: a person never sets it. A host the machine has no address for now is served when it has one again. A write answers unreachable_devices: the paired devices whose host is no longer served. */
   network_addresses?: string[] | null;
   /** The model a new claude agent gets when it is made without one: an agent.options model alias or a full model id, passed to the CLI as is. One word, not starting with -. Existing agents keep theirs. null puts back the default. */
@@ -467,8 +465,6 @@ export type SettingsChanges = {
   pace_ahead_pts?: ("0" | "10" | "20" | "30") | null;
   /** Keep the machine from idle sleep: off; on (held while the daemon runs); working (held while an agent is mid-turn, released when the last one stops). The daemon holds macOS caffeinate -i; closing the lid still sleeps. Applied at the next tick, without a restart. null removes the key (back to the default). */
   keep_awake?: ("off" | "on" | "working") | null;
-  /** When a heavy run of the main machine's goes to a shared machine (each by its share setting): always, whenever one is free; busy, only while the main machine is busy; never. Nothing acts on it yet. null removes the key (back to the default). */
-  sharing?: ("always" | "busy" | "never") | null;
   /** Hosts the network listener serves, from connection.addresses, each on the -listen port: a door on each of their addresses, made again within seconds when the setting or the interfaces change (no restart). The web page is served on each. null (the default) serves each host a live pairing code or a paired device names (device.pair opens a door for the host it names), and loopback alone while there is neither; [] serves none. For tests and servers: a person never sets it. A host the machine has no address for now is served when it has one again. A write answers unreachable_devices: the paired devices whose host is no longer served. A host this machine cannot be reached on is refused, gate address. A client connected through a host it drops is cut off before the answer; its retry with the same request_id reads it. null removes the key (back to the default). */
   network_addresses?: string[] | null;
   /** The cluster's new name (SettingsValues.cluster_name), trimmed; a blank one, one over 40 characters, more than one line or null is bad_request naming cluster_name: a cluster always has a name. */
@@ -1076,35 +1072,6 @@ export interface CoreMethods {
     /** A port lease: the port, given to the command as $HL_PORT. */
     port?: number;
   } };
-  "lease.call": { params: {
-  agent: Who;
-  use: string;
-  command?: string;
-  ended?: boolean;
-}; result: {} };
-  "lease.run": { params: {
-  agent: Who;
-  /** The machine: its node id or the name a person gave it, any space as a plain one and case ignored; one no machine of the cluster has is not_found, naming the cluster's machines, and nothing runs. Absent, the sharing policy places the run: under always a qualifying lent Mac when one is free; under busy one only while the main computer is busy (an ask waits for a lease, or its CPU is past 80%); under never, and when none qualifies, here. A shared Mac qualifies when it is online, On, on the main computer's version, plugged in, under 80% CPU with 2 GB free, runs no other such run, and its share is not off; a desktop goes before a laptop. */
-  on?: string;
-  /** The absolute folder the command runs in, inside the session's own worktree: the one the agent's row records or a desk it holds beside it, judged by where the folder really is. Any other folder is answered home, and nothing of it is read. */
-  dir: string;
-  argv: string[];
-}; result: {
-    /** The machine's name. */
-    machine: string;
-    /** Wall minutes, to a tenth. */
-    minutes: number;
-    /** The command's exit code, as it ran there; absent with home. */
-    exit?: number;
-    /** Files the run changed, added or removed that came back. */
-    files?: number;
-    /** Why what the run changed could not be brought back. */
-    changes?: string;
-    /** Why it did not run there: the caller runs it here. */
-    home?: string;
-    /** With no machine named, the policy placed the run here: the caller runs it here without a word, and no lent_run is kept. */
-    here?: boolean;
-  } };
   "lease.release": { params: {
   agent: Who;
   lease?: number;
@@ -1191,10 +1158,6 @@ export interface CoreMethods {
     }[];
     /** The patterns a run may cover that name what Handline already knows: @build-test (a test or build run), @simulator, @browser. */
     presets: string[];
-    /** The sharing policy steers test runs through hl use heavy now: it is not never and another machine linked now, On and on the main computer's version, is lent. The PreToolUse guard then refuses a test run (not a build) made outside hl use unless the agent holds a turn at a shared run covering it, and lease.run places it. */
-    share_heavy: boolean;
-    /** While share_heavy holds, for an agent's ask: the commands its workspace learned are heavy (a script, or a program with no script, that the agent typed or ran here through hl use, whose last such run took over two core-minutes at half a core or more), which the guard steers through hl use heavy too; three cheap runs in a row, or 30 days with no heavy run here, forget one. Empty otherwise. */
-    heavy_commands: string[];
   } };
   "run.set": { params: {
   name: string;
@@ -1712,8 +1675,6 @@ export const CORE_METHODS: { [K in keyof CoreMethods]: { role: Role; callers: Ro
   "daemon.pause": { role: "owner", callers: null, write: true, since: 1 },
   "daemon.resume": { role: "owner", callers: null, write: true, since: 1 },
   "lease.take": { role: "agent", callers: null, write: false, since: 1 },
-  "lease.call": { role: "agent", callers: null, write: false, since: 1 },
-  "lease.run": { role: "agent", callers: null, write: false, since: 1 },
   "lease.release": { role: "agent", callers: null, write: false, since: 1 },
   "lease.extend": { role: "agent", callers: null, write: false, since: 1 },
   "lease.get": { role: "agent", callers: null, write: false, since: 1 },
@@ -1750,7 +1711,7 @@ export const CORE_METHODS: { [K in keyof CoreMethods]: { role: Role; callers: Ro
 };
 
 /** x-app-cache of each read (x-app in core.json). */
-export const CORE_APP_CACHE: { [K in "hello" | "whoami" | "subscribe" | "unsubscribe" | "daemon.slow" | "daemon.status" | "lease.take" | "lease.call" | "lease.run" | "lease.release" | "lease.extend" | "lease.get" | "run.list" | "load.get" | "search" | "operation.get" | "prefs.get" | "work.committed" | "connection.addresses" | "settings.get" | "settings.list" | "secrets.list" | "screen.list" | "screen.shot" | "screen.see" | "screen.control" | "screen.history" | "screen.picture" | "screen.icon" | "screen.always" | "land.check"]: { resource: string; id?: string; feed: Topic | null } | false } = {
+export const CORE_APP_CACHE: { [K in "hello" | "whoami" | "subscribe" | "unsubscribe" | "daemon.slow" | "daemon.status" | "lease.take" | "lease.release" | "lease.extend" | "lease.get" | "run.list" | "load.get" | "search" | "operation.get" | "prefs.get" | "work.committed" | "connection.addresses" | "settings.get" | "settings.list" | "secrets.list" | "screen.list" | "screen.shot" | "screen.see" | "screen.control" | "screen.history" | "screen.picture" | "screen.icon" | "screen.always" | "land.check"]: { resource: string; id?: string; feed: Topic | null } | false } = {
   "hello": false,
   "whoami": false,
   "subscribe": false,
@@ -1758,8 +1719,6 @@ export const CORE_APP_CACHE: { [K in "hello" | "whoami" | "subscribe" | "unsubsc
   "daemon.slow": false,
   "daemon.status": {"resource": "status", "feed": "status"},
   "lease.take": false,
-  "lease.call": false,
-  "lease.run": false,
   "lease.release": false,
   "lease.extend": false,
   "lease.get": {"resource": "leases", "feed": null},

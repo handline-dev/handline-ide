@@ -28,10 +28,6 @@ const (
 	AwakeOn      = "on"
 	AwakeWorking = "working"
 
-	ShareAlways = "always"
-	ShareBusy   = "busy"
-	ShareNever  = "never"
-
 	// The values of a machine's share (settingsreg.ShareKey): off, with the whole team, or with the people it names (share_with).
 	ShareOff    = "off"
 	ShareTeam   = "team"
@@ -85,9 +81,6 @@ var (
 	NetworkAddresses = Words{Key{Name: "network_addresses", Kind: List, Check: HostNames}}
 	// KeepAwake is when the machine is kept from idle sleep: never, while the daemon runs, or while an agent is mid-turn.
 	KeepAwake = choice("keep_awake", AwakeOff, AwakeOn, AwakeWorking)
-	// Sharing is when a heavy run of the main machine's goes to a lent machine: whenever one is free, only while the main machine is
-	// busy, or never.
-	Sharing = Word{Key{Name: "sharing", Kind: Choice, Choices: []string{ShareAlways, ShareBusy, ShareNever}, Default: ShareBusy}}
 	// ReadDeadline is how long a read of the daemon's board may run before it is cancelled and logged with its statement. A read that
 	// runs for minutes keeps the WAL from being checkpointed, and every read then slows. Off by default.
 	ReadDeadline = choice("read_deadline", ReadsNoDeadline, "10s", "30s", "1m", "5m")

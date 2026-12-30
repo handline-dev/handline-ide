@@ -2836,16 +2836,6 @@
       "default": "off",
       "description": "Keep the machine from idle sleep: off; on (held while the daemon runs); working (held while an agent is mid-turn, released when the last one stops). The daemon holds macOS caffeinate -i; closing the lid still sleeps. Applied at the next tick, without a restart."
      },
-     "sharing": {
-      "type": "string",
-      "enum": [
-       "always",
-       "busy",
-       "never"
-      ],
-      "default": "busy",
-      "description": "When a heavy run of the main machine's goes to a shared machine (each by its share setting): always, whenever one is free; busy, only while the main machine is busy; never. Nothing acts on it yet."
-     },
      "network_addresses": {
       "oneOf": [
        {
@@ -3038,22 +3028,6 @@
        }
       ],
       "description": "Keep the machine from idle sleep: off; on (held while the daemon runs); working (held while an agent is mid-turn, released when the last one stops). The daemon holds macOS caffeinate -i; closing the lid still sleeps. Applied at the next tick, without a restart. null removes the key (back to the default)."
-     },
-     "sharing": {
-      "oneOf": [
-       {
-        "type": "string",
-        "enum": [
-         "always",
-         "busy",
-         "never"
-        ]
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "description": "When a heavy run of the main machine's goes to a shared machine (each by its share setting): always, whenever one is free; busy, only while the main machine is busy; never. Nothing acts on it yet. null removes the key (back to the default)."
      },
      "network_addresses": {
       "oneOf": [
@@ -5210,175 +5184,6 @@
    ]
   },
   {
-   "name": "lease.call",
-   "summary": "The PreToolUse hook tells the daemon a Bash call it lets through whose command names hl use: the tool call's id and its command, before the command starts, so the run it starts on another machine names that call; its PostToolUse tells that the call ended.",
-   "description": "Kept in memory per agent until a run takes it, its call ends (ended; a call run in the background ends as it starts, so it is kept), or 16 newer ones push it out. A hook the daemon does not answer in time lets the call through untold, and its run names no call.",
-   "paramStructure": "by-name",
-   "params": [
-    {
-     "name": "agent",
-     "required": true,
-     "schema": {
-      "$ref": "#/components/schemas/Who"
-     }
-    },
-    {
-     "name": "use",
-     "required": true,
-     "schema": {
-      "type": "string",
-      "minLength": 1
-     },
-     "description": "The tool call's id (tool_use_id)."
-    },
-    {
-     "name": "command",
-     "required": false,
-     "schema": {
-      "type": "string",
-      "minLength": 1
-     },
-     "description": "The Bash call's command; required unless ended."
-    },
-    {
-     "name": "ended",
-     "required": false,
-     "schema": {
-      "type": "boolean"
-     },
-     "description": "True once the call ended: it is forgotten."
-    }
-   ],
-   "result": {
-    "name": "result",
-    "schema": {
-     "type": "object",
-     "additionalProperties": false,
-     "properties": {}
-    }
-   },
-   "x-role": "agent",
-   "x-write": false,
-   "x-app-cache": false,
-   "x-since": 1,
-   "errors": [
-    {
-     "$ref": "#/components/errors/refused"
-    },
-    {
-     "$ref": "#/components/errors/bad_request"
-    }
-   ],
-   "x-gates": [
-    "not_self"
-   ]
-  },
-  {
-   "name": "lease.run",
-   "summary": "hl use runs its command on another machine of the cluster for a session on the main computer: the session's worktree as it is now (uncommitted and untracked files that git does not ignore as one commit on HEAD) goes to that machine's scratch clone of the repo, which receives what it lacks as an incremental git bundle and checks out exactly that commit, its branches named as the caller's repo names its default branch (local, origin's and origin/HEAD), installing the repo's packages with its own lockfile's frozen install when the lockfile changed since its last run. The command's output comes back as lease.run.output notices ({fd, data base64}) while it runs; once it ends, what it changed, added or removed in files git does not ignore is applied to the worktree, and ignored files stay there.",
-   "description": "When it cannot run there (the machine is not linked now or goes away mid-run, lacks the command or the installer on its login PATH, the command exits 127, the caller's session is not on the main computer, or dir is outside the session's own worktree) the answer is home, one line saying why, and hl use runs the command here once. An agent runs only as itself (gate not_self). Each run is kept as a lent_run event: the machine, wall minutes, exit and any home. A caller that hangs up stops the run there. The caller's environment is not sent, since it holds the session's keys: a variable the command needs goes in argv (env NAME=value command). The one fact of the caller sent is the email its worktree commits as, which the command sees as HANDLINE_PUSH_IDENTITY. The caller hears lease.run.alive each minute while it runs, and keeps the call open with an empty line every 10 minutes. Each lent_run also names use, the tool call that ran this hl use: the oldest call lease.call told for the agent, not yet ended, whose command holds argv's words in order as whole words, taken so no other run names it.",
-   "paramStructure": "by-name",
-   "params": [
-    {
-     "name": "agent",
-     "required": true,
-     "schema": {
-      "$ref": "#/components/schemas/Who"
-     }
-    },
-    {
-     "name": "on",
-     "required": false,
-     "schema": {
-      "type": "string",
-      "minLength": 1,
-      "description": "The machine: its node id or the name a person gave it, any space as a plain one and case ignored; one no machine of the cluster has is not_found, naming the cluster's machines, and nothing runs. Absent, the sharing policy places the run: under always a qualifying lent Mac when one is free; under busy one only while the main computer is busy (an ask waits for a lease, or its CPU is past 80%); under never, and when none qualifies, here. A shared Mac qualifies when it is online, On, on the main computer's version, plugged in, under 80% CPU with 2 GB free, runs no other such run, and its share is not off; a desktop goes before a laptop."
-     }
-    },
-    {
-     "name": "dir",
-     "required": true,
-     "schema": {
-      "type": "string",
-      "minLength": 1,
-      "description": "The absolute folder the command runs in, inside the session's own worktree: the one the agent's row records or a desk it holds beside it, judged by where the folder really is. Any other folder is answered home, and nothing of it is read."
-     }
-    },
-    {
-     "name": "argv",
-     "required": true,
-     "schema": {
-      "type": "array",
-      "minItems": 1,
-      "items": {
-       "type": "string"
-      }
-     }
-    }
-   ],
-   "result": {
-    "name": "result",
-    "schema": {
-     "type": "object",
-     "additionalProperties": false,
-     "required": [
-      "machine",
-      "minutes"
-     ],
-     "properties": {
-      "machine": {
-       "type": "string",
-       "description": "The machine's name."
-      },
-      "minutes": {
-       "type": "number",
-       "minimum": 0,
-       "description": "Wall minutes, to a tenth."
-      },
-      "exit": {
-       "type": "integer",
-       "description": "The command's exit code, as it ran there; absent with home."
-      },
-      "files": {
-       "type": "integer",
-       "minimum": 0,
-       "description": "Files the run changed, added or removed that came back."
-      },
-      "changes": {
-       "type": "string",
-       "description": "Why what the run changed could not be brought back."
-      },
-      "home": {
-       "type": "string",
-       "description": "Why it did not run there: the caller runs it here."
-      },
-      "here": {
-       "type": "boolean",
-       "description": "With no machine named, the policy placed the run here: the caller runs it here without a word, and no lent_run is kept."
-      }
-     }
-    }
-   },
-   "x-role": "agent",
-   "x-write": false,
-   "x-app-cache": false,
-   "x-since": 1,
-   "errors": [
-    {
-     "$ref": "#/components/errors/not_found"
-    },
-    {
-     "$ref": "#/components/errors/bad_request"
-    },
-    {
-     "$ref": "#/components/errors/refused"
-    }
-   ],
-   "x-gates": [
-    "not_self"
-   ]
-  },
-  {
    "name": "lease.release",
    "summary": "Gives back the caller's lease, or with no lease every one it holds of kind (of every kind when kind is absent); the first ask waiting gets it.",
    "paramStructure": "by-name",
@@ -5669,9 +5474,7 @@
      "additionalProperties": false,
      "required": [
       "runs",
-      "presets",
-      "share_heavy",
-      "heavy_commands"
+      "presets"
      ],
      "properties": {
       "runs": {
@@ -5789,17 +5592,6 @@
         "type": "string"
        },
        "description": "The patterns a run may cover that name what Handline already knows: @build-test (a test or build run), @simulator, @browser."
-      },
-      "share_heavy": {
-       "type": "boolean",
-       "description": "The sharing policy steers test runs through hl use heavy now: it is not never and another machine linked now, On and on the main computer's version, is lent. The PreToolUse guard then refuses a test run (not a build) made outside hl use unless the agent holds a turn at a shared run covering it, and lease.run places it."
-      },
-      "heavy_commands": {
-       "type": "array",
-       "items": {
-        "type": "string"
-       },
-       "description": "While share_heavy holds, for an agent's ask: the commands its workspace learned are heavy (a script, or a program with no script, that the agent typed or ran here through hl use, whose last such run took over two core-minutes at half a core or more), which the guard steers through hl use heavy too; three cheap runs in a row, or 30 days with no heavy run here, forget one. Empty otherwise."
       }
      }
     }
@@ -7177,7 +6969,7 @@
   },
   {
    "name": "setting.set",
-   "summary": "Change one setting at one scope, or reset it to its default there, as settings.list lists it; the change is recorded with who made it. A setting changes only with the founder's consent: an agent's call is not made, it opens a settings proposal for the founder and is answered {accepted: false, proposal, said} (refused, gate proposal, when it changes nothing or the value is bad); the founder's Allow sets it through this call, as the founder. `hl propose settings` asks for the same, and its --comment names the founder's comment on the agent's task that orders it, which applies at once a change of the few settings a comment may approve (proposal.propose comment). The founder changes any. Each value is checked by its setting's one check, which a settings proposal and a bundle's settings step call too; settings.list publishes its kind, choices and bounds, and the refusal says why. A workspace's icon, tint and session_mode are kept on its row (workspaces.list shows them). A machine's on, cpu_limit_pct, cellular_limit, share and share_with are kept on its node row, set only by the person whose machine it is and the agents that work for them, refused with gate person otherwise; on false starts nothing new there while what runs finishes, and a device.changed event is sent. share (Share this Mac: off, team or people; whether the machine takes other people's work) defaults to off; under people, share_with (a list of person keys) names who may use it; its changed_by in settings.list names who set it. cellular_limit (Limit on cellular data, on by default): while the machine's network is cellular data or in Low Data Mode, the board's copy, the commits of tasks and heavy runs wait; off, they use it too. It lifts nothing the relay limits. The cluster's sharing (always, busy or never, default busy) is when the main machine's heavy runs go to a shared machine. A member calls it only for on, cpu_limit_pct, cellular_limit, share and share_with, and their own account_split, refused with gate role otherwise. A person's account_split (`person`: their key; auto or manual, default manual) is how the agents that run on their accounts are placed: auto places each start on the account with room and moves an agent off an account near its wall; manual keeps each on the account it is on, where it waits at its wall for the reset (a person's own move still goes). It is set only by that person, refused with gate person otherwise; an agent's call opens a settings proposal that only that person's Allow answers (another person's or owner's answer is refused), and their Allow records the change as theirs; setting it sends account.changed for each of their accounts, whose placement_ask it ends. update_channel is the team's one release channel, kept on the board and set by an owner; the main computer's Mac app follows it (app.set_channel), and it has no default to go back to. A key no setting has is bad_request with data unknown \"setting\" (field key), so a client tells an older daemon from a bad value. An agent's model names its tool (agent.options tool_models): a model of another tool moves the agent to that tool in the same write, with its effort kept when the model takes it, else the tool's default effort; the restart that applies it is a fresh start on the new tool. A model of no known tool, or of a tool the agent has no account it may run on (agent.options tools), is refused with the reason. On a helper (a seat of an agent, its temp) a model, an effort or a tool is the helper's own: it takes its agent's three as they are and changes only itself, and its agent is untouched; a helper reused for a new task runs its agent's again. Every other setting of a helper but its look is its agent's.",
+   "summary": "Change one setting at one scope, or reset it to its default there, as settings.list lists it; the change is recorded with who made it. A setting changes only with the founder's consent: an agent's call is not made, it opens a settings proposal for the founder and is answered {accepted: false, proposal, said} (refused, gate proposal, when it changes nothing or the value is bad); the founder's Allow sets it through this call, as the founder. `hl propose settings` asks for the same, and its --comment names the founder's comment on the agent's task that orders it, which applies at once a change of the few settings a comment may approve (proposal.propose comment). The founder changes any. Each value is checked by its setting's one check, which a settings proposal and a bundle's settings step call too; settings.list publishes its kind, choices and bounds, and the refusal says why. A workspace's icon, tint and session_mode are kept on its row (workspaces.list shows them). A machine's on, cpu_limit_pct, cellular_limit, share and share_with are kept on its node row, set only by the person whose machine it is and the agents that work for them, refused with gate person otherwise; on false starts nothing new there while what runs finishes, and a device.changed event is sent. share (Share this Mac: off, team or people; whether the machine takes other people's work) defaults to off; under people, share_with (a list of person keys) names who may use it; its changed_by in settings.list names who set it. cellular_limit (Limit on cellular data, on by default): while the machine's network is cellular data or in Low Data Mode, the board's copy and the commits of tasks wait; off, they use it too. It lifts nothing the relay limits. A member calls it only for on, cpu_limit_pct, cellular_limit, share and share_with, and their own account_split, refused with gate role otherwise. A person's account_split (`person`: their key; auto or manual, default manual) is how the agents that run on their accounts are placed: auto places each start on the account with room and moves an agent off an account near its wall; manual keeps each on the account it is on, where it waits at its wall for the reset (a person's own move still goes). It is set only by that person, refused with gate person otherwise; an agent's call opens a settings proposal that only that person's Allow answers (another person's or owner's answer is refused), and their Allow records the change as theirs; setting it sends account.changed for each of their accounts, whose placement_ask it ends. update_channel is the team's one release channel, kept on the board and set by an owner; the main computer's Mac app follows it (app.set_channel), and it has no default to go back to. A key no setting has is bad_request with data unknown \"setting\" (field key), so a client tells an older daemon from a bad value. An agent's model names its tool (agent.options tool_models): a model of another tool moves the agent to that tool in the same write, with its effort kept when the model takes it, else the tool's default effort; the restart that applies it is a fresh start on the new tool. A model of no known tool, or of a tool the agent has no account it may run on (agent.options tools), is refused with the reason. On a helper (a seat of an agent, its temp) a model, an effort or a tool is the helper's own: it takes its agent's three as they are and changes only itself, and its agent is untouched; a helper reused for a new task runs its agent's again. Every other setting of a helper but its look is its agent's.",
    "paramStructure": "by-name",
    "params": [
     {

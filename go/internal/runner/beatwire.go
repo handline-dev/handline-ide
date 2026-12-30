@@ -32,9 +32,6 @@ type Beat struct {
 	// Metered is that the network is cellular data or in Low Data Mode; LowData that it is only the latter. Mark reads both.
 	Metered bool `json:"metered,omitempty"`
 	LowData bool `json:"low_data,omitempty"`
-	Laptop  bool `json:"laptop,omitempty"` // the machine has a battery at all
-	// IdleS is the seconds since a person last used the machine's keyboard or pointer, nil when not read.
-	IdleS *int64 `json:"idle_s,omitempty"`
 	// Door is where this machine would serve as master (its -listen and certificate), nil when it has no network door.
 	Door *Door `json:"door,omitempty"`
 	// SetAside is the board this machine set aside when a newer master outranked it as master, nil when it set none aside so.

@@ -154,8 +154,7 @@ app attaches to a runner's terminal through the main computer, which relays the 
   whether another machine could be shared and keep one. The copy is only ever restored, never read from.
 - **The limit on cellular data:** a runner's heartbeat says when its Mac's network is marked by the system as cellular data
   (a phone's hotspot or tether) or in Low Data Mode (`metered`, `low_data`). While the machine's `cellular_limit` setting is on
-  (the default, set by its own person), the main computer then sends it no board copy, store copy or task commits and places no
-  heavy run there, decided in one place (`Registry.Held`; the runner learns the setting from its heartbeat's answer and does not
+  (the default, set by its own person), the main computer then sends it no board copy, store copy or task commits, decided in one place (`Registry.Held`; the runner learns the setting from its heartbeat's answer and does not
   ask). Off, those use cellular data too. It lifts nothing the relay limits. The main computer's own link is not limited.
   `node.status` says for each machine whether it is on the relay (`relayed`), which mark it has (`metered`) and the setting.
 - **Shared** (`docs/design/data-policy.md`): a machine is shared once its own person turned Share on and an owner approved it
@@ -220,8 +219,7 @@ workspace's machine (`workspaces.list` `machine`); `node.promote`; the main comp
   reason "no login there", which every agent waiting on that machine shares and a login there clears: the start gate reads
   the machine's reported logins each time, so a login made while the daemon was down releases them. With no machine shared
   with the assigner, or no task, a session starts on its workspace's machine, and a workspace that names none is on the
-  main computer's own. Heavy runs (`hl use heavy`) still count any machine that does not share with nobody, whoever it
-  is shared with.
+  main computer's own.
 - **A copy of the workspace on each machine its tasks run on:** a task placed on a machine other than its workspace's has the workspace's
   folders cloned there from their remotes (`go/internal/wscopy`, rows in `workspace_copies`), each into a folder of its own name
   per machine, so desks of two machines never share a path. It is a level trigger: every pass clones what an open task's machine
@@ -268,43 +266,3 @@ workspace's machine (`workspaces.list` `machine`); `node.promote`; the main comp
   back-dial, a token not that runner's), 404 no agent's server on that port, a machine not in the
   cluster, or a back-dial id nobody waits for, 409 another program on that port and address, 502 nothing answers at the
   port, 503 the runner is offline, 504 no back-dial in time.
-
-## 9. A command run on another machine (`lease.run`, `go/internal/lentrun`)
-
-- **What goes:** a session on the main computer runs `hl use <run> -- <command>`, and the command runs on another machine of the
-  cluster at the session's worktree as it is now: HEAD, or one commit on HEAD holding tracked changes and untracked files git does
-  not ignore. Untracked files with private names, such as `.env`, `auth.json`, `.credentials.json`, or private key extensions, stay
-  on the main computer. `hl use` lists their paths without their contents. A private file already tracked by Git goes with its
-  other tracked files. The snapshot uses its own index. That machine keeps one scratch clone per repo
-  (`<home>/lent/<key>`, one key for every worktree of a repo), which the main computer sends what it lacks as an incremental git
-  bundle over the link (no GitHub login there). The clone checks out exactly that commit and drops untracked files git does not
-  ignore; ignored ones (installed packages, build caches) stay for the next run. One run at a time uses a clone. As old snapshot
-  refs fall out of the 16 kept, the clone reclaims unreachable objects under the same lock.
-- **Prepare:** by what the repo holds. A lockfile at its top that changed since the clone's last install gets its own installer's
-  frozen install (`pnpm-lock.yaml`, `package-lock.json`, `yarn.lock`, `bun.lock`); Go needs nothing. Tools are found on the login
-  shell's PATH of that Mac's user. The caller's environment stays on the main computer, since it holds the session's keys: a
-  variable the command needs goes in its argv, as `env NAME=value <command>`.
-- **What comes back:** the output, as it comes, and the exit code, in the caller's `hl use`; once the command ends, what it changed,
-  added or removed in files git does not ignore is applied to the caller's worktree. What the install changed does not come back.
-- **Home:** the machine not linked or going away mid-run, lacking the command or the installer, or the command exiting 127: the
-  caller's `hl use` says why in one line and runs the command here, once. It also runs here when the snapshot would send more than
-  50 MB or 5,000 untracked files, or contains an untracked nested Git repository. A caller that stops stops the run there.
-- **Kept:** each run is a `lent_run` event: the machine, wall minutes, exit, why it went home, and the caller's tool call that ran
-  `hl use`.
-- **Placement:** `hl use heavy -- <command>` lets the main computer place the run by the cluster's `sharing` setting. Under
-  `always` it goes to a qualifying lent Mac whenever one is free; under `busy` (the default) only while the main computer is busy
-  (an ask waits for a lease, or its CPU is past 80%); under `never`, or with none qualifying, it runs here without a word. A Mac
-  qualifies when it is online, On, on the main computer's version, plugged in, not on the relay or held on cellular data, under 80% CPU with 2 GB free and running no other
-  such run, and its `share` (Share this Mac) is not `off`; a desktop goes before a laptop, then the least busy. `share` is `off`,
-  `team` or `people` (then `share_with` names the person keys), set by the machine's own person; a Mac shares with nobody
-  until its person turns Share on, the owner's included.
-  `HANDLINE_RUN_ON=<machine name or node id>` names the machine instead, for a test.
-- **Steering:** while `sharing` is not `never` and a linked Mac that is On and on the main computer's version is lent, the
-  PreToolUse guard refuses a test run (`go test`, `pnpm test`, `pytest` and the like; not a build, whose output would stay on the
-  lent Mac) made outside `hl use` and names the `hl use heavy -- <command>` line to run instead, for Claude Code and Codex alike. An
-  agent holding a turn at a shared run that covers the command runs it under that turn.
-- **Learned heavy:** a command an agent typed in a Bash call, or ran here through `hl use` (the script an interpreter runs, else the
-  program: `gen.py`, `ffmpeg`), whose run took over two core-minutes at half a core or more on average is learned heavy in its
-  workspace, and the guard steers it the same way from then on. Three cheap runs in a row forget it, and so do 30 days with no heavy
-  run here. A command a script runs, a tool of many subcommands (`go`, `pnpm`, `git`), a wrapper (`timeout`, `env`) and a call to an
-  outside API, which costs this Mac nothing, are never learned. The list is kept per workspace and shown nowhere.

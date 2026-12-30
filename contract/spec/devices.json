@@ -507,7 +507,7 @@
      },
      "relayed": {
       "type": "boolean",
-      "description": "Its link to the main computer is the relay now: the board's copy, the commits of tasks, heavy runs and live screens do not cross it, whatever its settings. false for the master's own row and while offline."
+      "description": "Its link to the main computer is the relay now: the board's copy, the commits of tasks and live screens do not cross it, whatever its settings. false for the master's own row and while offline."
      },
      "metered": {
       "oneOf": [
@@ -526,7 +526,7 @@
      },
      "cellular_limit": {
       "type": "boolean",
-      "description": "Whether the limit holds while metered is set (the cellular_limit setting, on by default): the board's copy, the commits of tasks and heavy runs wait."
+      "description": "Whether the limit holds while metered is set (the cellular_limit setting, on by default): the board's copy and the commits of tasks wait."
      },
      "cpu_hour_pct": {
       "oneOf": [
@@ -742,33 +742,6 @@
        }
       ],
       "description": "Its copy of the board: when it last held all of the master's; null for a machine that keeps none (another person's, or one that has not pulled). Not on the master's own row."
-     },
-     "lent_week": {
-      "oneOf": [
-       {
-        "type": "object",
-        "additionalProperties": false,
-        "required": [
-         "runs",
-         "minutes"
-        ],
-        "properties": {
-         "runs": {
-          "type": "integer",
-          "minimum": 0
-         },
-         "minutes": {
-          "type": "number",
-          "minimum": 0,
-          "description": "Their wall minutes, to a tenth."
-         }
-        }
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "description": "The heavy runs of the main computer's this machine took over the last 7 days (hl use heavy, lease.run) and their minutes; null on the main computer's row and for a machine that took none."
      },
      "shared": {
       "type": "boolean",
@@ -3151,7 +3124,7 @@
      "required": false,
      "schema": {
       "type": "boolean",
-      "description": "The network is cellular data or in Low Data Mode: unless its person turned the limit off (the cellular_limit setting), the machine takes no heavy runs and is sent no copy."
+      "description": "The network is cellular data or in Low Data Mode: unless its person turned the limit off (the cellular_limit setting), the machine is sent no copy."
      }
     },
     {
@@ -3160,23 +3133,6 @@
      "schema": {
       "type": "boolean",
       "description": "With metered: the only mark is Low Data Mode, not cellular data."
-     }
-    },
-    {
-     "name": "laptop",
-     "required": false,
-     "schema": {
-      "type": "boolean",
-      "description": "The machine has a battery at all: a heavy run goes to it only when no lent desktop qualifies."
-     }
-    },
-    {
-     "name": "idle_s",
-     "required": false,
-     "schema": {
-      "type": "integer",
-      "minimum": 0,
-      "description": "Seconds since a person last used its keyboard or pointer; absent when not read. A Mac lent When idle takes heavy runs only past 5 minutes of it."
      }
     },
     {

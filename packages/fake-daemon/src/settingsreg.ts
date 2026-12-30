@@ -76,7 +76,6 @@ const seed = (): Item[] => [
   row('keep_awake'),
   row('slow_watch'),
   row('projects_folder', DEFAULTS.projects_folder),
-  row('sharing'),
   // a machine's own, by its person (share.ts)
   row('share'),
   row('share_with'),

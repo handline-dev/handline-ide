@@ -10,7 +10,7 @@ import (
 	"github.com/handline/handline/go/scheduler/session"
 )
 
-func preToolHook(c *hlclient.Client, agent, tool string, input any, raw map[string]any, callEnded bool) (int, bool) {
+func preToolHook(c *hlclient.Client, agent, tool string, input any, raw map[string]any) (int, bool) {
 	why := ""
 	if tool != "" && codex.DeniedTool(tool, os.Getenv(codex.DeniedToolsEnv)) {
 		why = "This tool is disabled for this session."
@@ -32,7 +32,6 @@ func preToolHook(c *hlclient.Client, agent, tool string, input any, raw map[stri
 		why = subagentStart(c, agent, tool, raw)
 	}
 	if why == "" {
-		tellUseCall(c, agent, tool, input, raw, !callEnded)
 		fmt.Println("{}")
 		return 0, true
 	}

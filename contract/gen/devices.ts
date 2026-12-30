@@ -131,11 +131,11 @@ export type Node = {
   device?: string | null;
   /** The machine's CPU limit, in percent of the whole machine (the cpu_limit_pct setting): at it no new session starts there; on the master's own row new sessions start to go to other machines with room. null for no limit. */
   cpu_limit_pct?: (25 | 50 | 75 | 90) | null;
-  /** Its link to the main computer is the relay now: the board's copy, the commits of tasks, heavy runs and live screens do not cross it, whatever its settings. false for the master's own row and while offline. */
+  /** Its link to the main computer is the relay now: the board's copy, the commits of tasks and live screens do not cross it, whatever its settings. false for the master's own row and while offline. */
   relayed?: boolean;
   /** The mark on its network now, by the system's own word: cellular (a phone's hotspot or tether) or low_data (Low Data Mode, on a network not marked cellular); null for neither, while offline, and for the master's own row, which nothing limits. */
   metered?: ("cellular" | "low_data") | null;
-  /** Whether the limit holds while metered is set (the cellular_limit setting, on by default): the board's copy, the commits of tasks and heavy runs wait. */
+  /** Whether the limit holds while metered is set (the cellular_limit setting, on by default): the board's copy and the commits of tasks wait. */
   cellular_limit?: boolean;
   /** How busy the machine was over the last hour: the mean of each minute's CPU use of every process, in percent of the whole machine. A minute it was offline counts for nothing. null when nothing was read in the hour. */
   cpu_hour_pct?: number | null;
@@ -181,12 +181,6 @@ export type Node = {
     matched_at: Timestamp;
     /** Seconds since its copy last held all of the master's. */
     behind_s: number;
-  } | null;
-  /** The heavy runs of the main computer's this machine took over the last 7 days (hl use heavy, lease.run) and their minutes; null on the main computer's row and for a machine that took none. */
-  lent_week?: {
-    runs: number;
-    /** Their wall minutes, to a tenth. */
-    minutes: number;
   } | null;
   /** Whether its Share is in force: set to share (the share setting) and approved by an owner. Every caller reads it of every machine. Absent on a daemon that does not serve it. */
   shared?: boolean;
@@ -561,14 +555,10 @@ export interface DevicesMethods {
   has?: { [key: string]: unknown };
   /** The machine runs on its battery now. */
   battery?: boolean;
-  /** The network is cellular data or in Low Data Mode: unless its person turned the limit off (the cellular_limit setting), the machine takes no heavy runs and is sent no copy. */
+  /** The network is cellular data or in Low Data Mode: unless its person turned the limit off (the cellular_limit setting), the machine is sent no copy. */
   metered?: boolean;
   /** With metered: the only mark is Low Data Mode, not cellular data. */
   low_data?: boolean;
-  /** The machine has a battery at all: a heavy run goes to it only when no lent desktop qualifies. */
-  laptop?: boolean;
-  /** Seconds since a person last used its keyboard or pointer; absent when not read. A Mac lent When idle takes heavy runs only past 5 minutes of it. */
-  idle_s?: number;
   /** Where it would serve as master: addr (host:port) and fp (its certificate's sha256, "" for a plain door). The master keeps it on the node row; a machine with none is not made the master. */
   door?: { [key: string]: unknown };
   /** The board it set aside when it was master and a newer master outranked it: since (unix seconds) and master (the number that outranked it). */

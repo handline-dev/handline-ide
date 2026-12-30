@@ -205,8 +205,7 @@ var Defs = []Def{
 	Def{Key: "on", Label: "On", Group: "Devices", Scopes: mac, Kind: Bool, Default: true, store: storeNode},
 	Def{Key: "cpu_limit_pct", Label: "CPU limit", Group: "Devices", Scopes: mac, Kind: Int, Allowed: placement.CPULimits, store: storeNode},
 	Def{Key: "cellular_limit", Label: "Limit on cellular data", Group: "Devices", Scopes: mac, Kind: Bool, Default: true, store: storeNode},
-	// Sharing: a machine shared, and heavy runs of the main machine's on shared machines
-	cfg(config.Sharing.Key, "Sharing", "Sharing", only),
+	// Sharing: a machine shared
 	Def{Key: ShareKey, Label: "Share", Group: "Sharing", Scopes: mac, Kind: Choice, Choices: ShareChoices, store: storeNode},
 	Def{Key: ShareWithKey, Label: "Share with", Group: "Sharing", Scopes: mac, Kind: List, store: storeNode},
 	// Account: one account's row
@@ -227,8 +226,7 @@ var Defs = []Def{
 // person alone; with no value of their own it is manual.
 const AccountSplitKey = "account_split"
 
-// ShareKey is whether a machine takes other people's work (heavy runs of the main machine's, and a new task started
-// there), kept on its node row and set by its own person; with no value of its own it is ShareOff on every machine. ShareWithKey names the people it is shared with when it is SharePeople: a list of person keys.
+// ShareKey is whether a machine takes other people's work (a new task started there), kept on its node row and set by its own person; with no value of its own it is ShareOff on every machine. ShareWithKey names the people it is shared with when it is SharePeople: a list of person keys.
 const (
 	ShareKey     = "share"
 	ShareWithKey = "share_with"

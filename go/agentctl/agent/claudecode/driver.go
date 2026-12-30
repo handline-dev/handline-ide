@@ -262,7 +262,7 @@ func CacheEnv(dir string) [][2]string {
 }
 
 // boardCommandRules let every agent's board-only hl commands run without a classifier request. Each is a narrow prefix: never
-// Bash(hl:*), because hl use heavy -- <cmd> runs any command, and a compound command (a && b) still goes to the classifier.
+// Bash(hl:*), because hl use port -- <cmd> runs any command, and a compound command (a && b) still goes to the classifier.
 var boardCommandRules = []string{
 	"Bash(hl task comment:*)",
 	"Bash(hl task done:*)",

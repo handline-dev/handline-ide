@@ -1,6 +1,6 @@
 // One device's page: its state and Run · Pause · Off, then This Mac's sections for the master, or a lent machine's agents and load.
 import { useServes } from '@handline/app-data';
-import { ArrowRightLeft, BatteryMedium, Check, Ellipsis, Pencil, Plug } from 'lucide-react';
+import { BatteryMedium, Check, Ellipsis, Pencil, Plug } from 'lucide-react';
 import { useRef } from 'react';
 import { SettingsBar } from '#src/settings/SettingsBar.tsx';
 import { DeviceAgents } from '#src/settings/DeviceAgents.tsx';
@@ -14,7 +14,7 @@ import { CopyLink } from '#src/settings/DataPanels.tsx';
 import { DeviceFailedCard } from '#src/settings/DeviceResult.tsx';
 import { DeviceUpdate } from '#src/settings/DeviceUpdate.tsx';
 import { SharedMark } from '#src/settings/SharedMark.tsx';
-import { LendRow } from '#src/settings/SharingLine.tsx';
+import { LendRow } from '#src/settings/ShareRow.tsx';
 import { PersonMark } from '#src/settings/MachineItem.tsx';
 import { DeviceAccounts, LoginNeeds } from '#src/settings/DeviceAccounts.tsx';
 import { canUpdate, othersDevice, type DeviceRow, type useDevices } from '#src/settings/data/devices.ts';
@@ -49,17 +49,10 @@ function ServiceLines({ row }: { row: DeviceRow }) {
 /** A lent machine's load and agents. */
 function LentSections({ row, q }: { row: DeviceRow; q: Devices }) {
   const battery = row.node?.online ? row.node.battery : null;
-  const lent = row.node?.lent_week;
   return (
     <>
       <DeviceResources node={row.node} row={row} q={q} />
       {row.node && row.runner && <LendRow row={row} />}
-      {lent && (
-        <p className="flex items-center gap-2 text-xs text-muted">
-          <ArrowRightLeft size={14} />
-          Took {lent.runs} heavy {lent.runs === 1 ? 'run' : 'runs'} · {Math.round(lent.minutes)} min this week
-        </p>
-      )}
       {typeof battery === 'boolean' && (
         <p className="flex items-center gap-2 text-xs text-muted">
           {battery ? <BatteryMedium size={14} /> : <Plug size={14} />}

@@ -119,7 +119,6 @@ var layer = map[string]int{
 	"netgate":                0,
 	"projectdir":             0,
 	"chats":                  0,
-	"lentrun":                0,
 	"fileon/fileontest":      0,
 	"jobadopt":               0,
 	"holepunch":              0,

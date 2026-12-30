@@ -12,7 +12,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"slices"
 	"strings"
 	"time"
 
@@ -92,14 +91,13 @@ func hook(c *hlclient.Client, args []string) (int, bool) {
 			}
 		}
 		record(c, agent, event, raw)
-		tellUseCall(c, agent, tool, input, raw, callEnded)
 		if event == "PostToolUse" {
 			_ = session.NoteMemoryUse(c.Home, agent, raw, time.Now().Unix())
 		}
 		fmt.Println("{}")
 		return 0, true
 	}
-	return preToolHook(c, agent, tool, input, raw, callEnded)
+	return preToolHook(c, agent, tool, input, raw)
 }
 
 // gitCommit is the post-commit hook of an agent's worktree (workhook): the daemon on the main computer, or the runner on another machine,
@@ -270,7 +268,7 @@ func frontName(text string) string {
 	return ""
 }
 
-// sharedRuns are the shared runs agent takes turns at, and session.HeavyRun while the sharing policy steers heavy runs, asked within 2s for a Bash call only; a daemon that does not answer says none.
+// sharedRuns are the shared runs agent takes turns at, asked within 2s for a Bash call only; a daemon that does not answer says none.
 func sharedRuns(c *hlclient.Client, agent, tool string) []session.Run {
 	if tool != "Bash" {
 		return nil
@@ -291,35 +289,7 @@ func sharedRuns(c *hlclient.Client, agent, tool string) []session.Run {
 		}
 		out = append(out, run)
 	}
-	if got["share_heavy"] == true {
-		heavy := session.HeavyRun
-		heavy.Cmds = slices.Clone(heavy.Cmds)
-		for _, k := range strs(got, "heavy_commands") {
-			heavy.Cmds = append(heavy.Cmds, session.Learned(k))
-		}
-		out = append(out, heavy)
-	}
 	return out
-}
-
-// callEnded is tellUseCall's ended: the call has ended.
-const callEnded = true
-
-// tellUseCall tells the daemon, within 2s, of a Bash call whose command names hl use: as it starts (let through), its tool call id and
-// command, so the run it starts on another machine is kept against this call and no other; once it ended, that it did (lease.call).
-func tellUseCall(c *hlclient.Client, agent, tool string, input any, raw map[string]any, ended bool) {
-	in, _ := input.(map[string]any)
-	command, _ := in["command"].(string)
-	use, _ := raw["tool_use_id"].(string)
-	if tool != "Bash" || use == "" || !strings.Contains(command, "hl use") || ended && in["run_in_background"] == true {
-		return // a call put in the background ends as its command starts, before its run is placed
-	}
-	params := map[string]any{"agent": agent, "use": use, "command": command}
-	if ended {
-		params = map[string]any{"agent": agent, "use": use, "ended": true}
-	}
-	quick := &hlclient.Client{Home: c.Home, Dial: hlclient.Dialer(c.Home, 2*time.Second), As: "hook", Deadline: 2 * time.Second}
-	_, _ = quick.Call("lease.call", params)
 }
 
 // holds is whether agent holds a lease of kind taken with --hold, asked within 2s; a daemon that does not answer says no.

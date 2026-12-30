@@ -31,12 +31,6 @@ type Book struct {
 	DB  db.Q
 	Log func(string, ...any)
 	Now func() time.Time
-	// SharesHeavy, when set, is whether the sharing policy steers heavy runs (tests, builds) through hl use heavy now, which run.list
-	// says; nil never.
-	SharesHeavy func() bool
-	// HeavyCommands, when set, are the commands the workspace learned are heavy (db.HeavyCommands), which run.list names to an agent
-	// while SharesHeavy holds; nil none.
-	HeavyCommands func(workspace int64) ([]string, error)
 
 	mu   sync.Mutex
 	runs []Run
@@ -131,18 +125,7 @@ func list(c *rpc.Conn, p map[string]any, book *Book, view func() []leases.Pool) 
 	for _, p := range Presets {
 		presets = append(presets, p)
 	}
-	heavy := book.SharesHeavy != nil && book.SharesHeavy()
-	learned := []any{}
-	if agent, _ := p["agent"].(string); heavy && agent != "" && book.HeavyCommands != nil {
-		cmds, err := book.HeavyCommands(WorkspaceOf(c.Server().DB, agent))
-		if err != nil && book.Log != nil {
-			book.Log("run: reading the commands learned heavy: %v", err)
-		}
-		for _, k := range cmds {
-			learned = append(learned, k)
-		}
-	}
-	return map[string]any{"runs": out, "presets": presets, "share_heavy": heavy, "heavy_commands": learned}, nil
+	return map[string]any{"runs": out, "presets": presets}, nil
 }
 
 // scope is the workspace a write names: This Mac for scope mac; for scope workspace, an agent's own, or the one the founder names.

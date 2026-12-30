@@ -110,8 +110,4 @@ func TestShareFollowsWhoseMachineItIsAndSharingIsBusy(t *testing.T) {
 	if _, why := with.Check(Device, []any{"x1"}); why == "" {
 		t.Error("share_with took a key that is no person's")
 	}
-	share, _ := Lookup("sharing")
-	if it, err := s.Item(share, Cluster, ""); err != nil || it.Value != "busy" || it.Default != "busy" || it.Differs {
-		t.Errorf("sharing: %+v %v", it, err)
-	}
 }

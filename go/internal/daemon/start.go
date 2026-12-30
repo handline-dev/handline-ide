@@ -9,7 +9,6 @@ import (
 	"io/fs"
 	"net"
 	"os"
-	"slices"
 	"time"
 
 	"github.com/handline/handline/go/accounts/usage"
@@ -222,9 +221,6 @@ func (d *Daemon) wireNodes() error {
 	d.looks.stale = make(chan struct{}, 1)
 	d.nodes.Own, d.nodes.OwnLoad = d.ownBeat, d.ownLoad
 	d.nodes.ShareOf = func(node string) (nodes.Share, error) { return settingsreg.ShareOf(cfg.Home, db, node) }
-	d.nodes.LeaseWaiting = func() bool {
-		return d.leases != nil && slices.ContainsFunc(d.leases.View(), func(p leases.Pool) bool { return len(p.Queue) > 0 })
-	}
 	d.nodes.OwnLogins = func() map[string]bool { return d.ownLook().logins }
 	d.nodes.Gate = &d.master.writes
 	d.nodes.Devices = &procload.Devices{DB: db, Log: func(s string) { cfg.Log("%s", s) }}
@@ -425,8 +421,7 @@ func (d *Daemon) wireLeases() {
 	cfg := d.cfg
 	ls := leasestore.Store{DB: d.db}
 	d.leases = &leases.Manager{Log: cfg.Log, Store: ls, WorkspaceOf: ls.WorkspaceOf}
-	d.runs = &runs.Book{DB: d.db, Log: cfg.Log, SharesHeavy: d.nodes.SharesHeavy,
-		HeavyCommands: func(ws int64) ([]string, error) { return dbpkg.HeavyCommands(d.db, ws, time.Now()) }}
+	d.runs = &runs.Book{DB: d.db, Log: cfg.Log}
 	d.leases.Shared, d.leases.Named = d.runs.Shared, d.runs.Named
 	d.leases.Tasks = leaseTasks{d}
 	d.leases.MaxHold = leases.MaxHold

@@ -35,7 +35,7 @@ A method marked write takes a required `request_id`. Framing, roles, errors and 
 | `node.turn` | member |  | `agent`, `view` | `object` | `refused`, `bad_request` | node, not_on_node | not cached |
 | `node.macos_ask` | member |  | `row` | `object` | `refused`, `bad_request` | node, not_on_node | not cached |
 | `node.transcript` | member |  | `agent`, `session`, `at`, `rows` | `object` | `refused`, `bad_request` | node, not_on_node | not cached |
-| `node.heartbeat` | member |  | `version`, `wire?`, `min_wire?`, `platform?`, `boot?`, `load?`, `sessions?`, `accounts?`, `has?`, `battery?`, `metered?`, `low_data?`, `laptop?`, `idle_s?`, `door?`, `set_aside?`, `build_refused?`, `origins?`, `app?`, `jobs?` | `{stop, doors, relay_keys, copy_holders, login_owner, promotion_logins, build, folders, forget_jobs, cellular_limit, cluster, app_update}` | `refused`, `bad_request` | node | not cached |
+| `node.heartbeat` | member |  | `version`, `wire?`, `min_wire?`, `platform?`, `boot?`, `load?`, `sessions?`, `accounts?`, `has?`, `battery?`, `metered?`, `low_data?`, `door?`, `set_aside?`, `build_refused?`, `origins?`, `app?`, `jobs?` | `{stop, doors, relay_keys, copy_holders, login_owner, promotion_logins, build, folders, forget_jobs, cellular_limit, cluster, app_update}` | `refused`, `bad_request` | node | not cached |
 | `node.tokens` | member |  | `account`, `calls` | `object` | `refused`, `bad_request` | node | not cached |
 | `node.copy.pull` | member |  | `store?`, `snapshot?`, `upto?`, `parts?` | `{send, more}` | `refused` | node, owner, copy | not cached |
 | `node.copy.stores` | member |  | none | `{stores}` |  | node | not cached |

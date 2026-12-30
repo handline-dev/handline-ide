@@ -10,7 +10,6 @@ import (
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/internal/transcript"
 	"github.com/handline/handline/go/kit/addr"
-	"github.com/handline/handline/go/kit/sqltext"
 	"github.com/handline/handline/go/protocol/rpc"
 	"github.com/handline/handline/go/scheduler/session"
 )
@@ -25,10 +24,6 @@ func (e *Env) chatToolRows(agent string, window transcript.ToolWindow) ([]transc
 // the call that ran it. turn is whether the agent's turn runs.
 func (e *Env) toolItems(agent string, tools []transcript.Tool, turn bool) ([]map[string]any, error) {
 	run, err := e.runningOf(agent, tools, turn)
-	if err != nil {
-		return nil, err
-	}
-	ran, err := e.ranOn(tools)
 	if err != nil {
 		return nil, err
 	}
@@ -72,34 +67,9 @@ func (e *Env) toolItems(agent string, tools []transcript.Tool, turn bool) ([]map
 		if !t.Thinking && run.running(t) {
 			item["running"] = true
 		}
-		if on := ran[t.UseID]; on != "" && !t.Thinking {
-			item["ran_on"] = on
-		}
 		items = append(items, item)
 	}
 	return items, nil
-}
-
-// ranOn is the machine each of tools' Bash calls that ran hl use sent its heavy run to, by tool_use id: the lent_run events naming the
-// call as theirs that ran there (no home).
-func (e *Env) ranOn(tools []transcript.Tool) (map[string]string, error) {
-	var uses []any
-	for _, t := range tools {
-		if t.Name == "Bash" && t.UseID != "" && strings.Contains(t.Text, "hl use") {
-			uses = append(uses, t.UseID)
-		}
-	}
-	if len(uses) == 0 {
-		return nil, nil
-	}
-	rs, err := query(e.DB, "SELECT json_extract(payload, '$.use') AS use, json_extract(payload, '$.machine') AS machine FROM events "+
-		"WHERE kind = 'lent_run' AND COALESCE(json_extract(payload, '$.home'), '') = '' AND json_extract(payload, '$.use') IN ("+
-		sqltext.Marks(len(uses))+")", uses...)
-	out := map[string]string{}
-	for _, r := range rs {
-		out[r.str("use")] = r.str("machine")
-	}
-	return out, err
 }
 
 // rowMax is how many characters of a call's first line a transcript item carries.

@@ -12,8 +12,7 @@ Exit 0: clean. Exit 1: findings, one per line as `where: kind: text`, then what 
 A path in tools/localrefs.allow is skipped whole; a line holding `local-ref-ok` is skipped.
 Only added lines are read, so old text never blocks a new change. `log` reads each commit's author
 and committer email as well as its message. A commit's email passes only when it is the pushing GitHub
-account's own noreply address, ID, or that of an account with push access to the repo (asked of gh once per run): a workflow passes it from its event; without it HANDLINE_PUSH_IDENTITY, which a run on a lent Mac
-gets from the clone it runs for, and without that `gh api user` says it.
+account's own noreply address, ID, or that of an account with push access to the repo (asked of gh once per run): a workflow passes it from its event; without it `gh api user` says it.
 In a Markdown file, an id that is an argument of an `hl ...` command on its line is the product's
 own syntax, not a local id, and passes.
 A commit message may not @-mention anyone outside code spans and fences but HANDLES: GitHub notifies
@@ -244,13 +243,7 @@ def repo_collaborators() -> Callable[[], set[str]]:
 
 
 def pushing_identity() -> str:
-    """The noreply address of the GitHub account gh is logged in as, or HANDLINE_PUSH_IDENTITY when it is set; exits with the reason
-    when neither says one."""
-    sent = os.environ.get("HANDLINE_PUSH_IDENTITY", "")
-    if sent:
-        if not sent.endswith("@users.noreply.github.com"):
-            sys.exit("localrefs: HANDLINE_PUSH_IDENTITY is not a noreply address")
-        return sent
+    """The noreply address of the GitHub account gh is logged in as; exits with the reason when it does not say one."""
     try:
         r = subprocess.run(["gh", "api", "user", "--jq", '"\\(.id)+\\(.login)@users.noreply.github.com"'],
                            capture_output=True, text=True, timeout=30)

@@ -1,5 +1,5 @@
 // Settings > Devices: the cluster's name, then every device in one list with its owner, load and version (ClusterList), this Mac first;
-// a row opens its page. Sharing is the line at the bottom.
+// a row opens its page.
 import { LoadFailed } from '#src/ui/LoadFailed.tsx';
 import { Unfold } from '#src/ui/Grow.tsx';
 import { useKeepPlace } from '#src/ui/Disclosure.tsx';
@@ -16,7 +16,6 @@ import { useState } from 'react';
 import { DevicePage } from '#src/settings/DevicePage.tsx';
 import { askRename, confirmOff, confirmRevoke, refused } from '#src/settings/DeviceControls.tsx';
 import { PairingFailed } from '#src/settings/PairingFailed.tsx';
-import { SharingLine } from '#src/settings/SharingLine.tsx';
 import { openPairSheet } from '#src/settings/PairSheet.tsx';
 import { SettingsPage } from '#src/settings/SettingsPage.tsx';
 import { joinWithLink, leaveCluster } from '#src/connection/join.tsx';
@@ -175,7 +174,6 @@ export function DevicesTab({ open, setOpen, close }: { open: string; setOpen: (d
           <Unfold open={showOld}>{list(old)}</Unfold>
         </div>
       )}
-      <SharingLine />
     </SettingsPage>
   );
 }

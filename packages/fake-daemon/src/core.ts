@@ -125,7 +125,6 @@ function nodeStatus(d: CoreHost) {
     unshared_sessions: [],
     shared: d.admin.shares.mode(MASTER_NODE) !== 'off',
     version: d.admin.nodeUpdate.master,
-    lent_week: null,
   };
   const lent = d.admin.lentNodes(at);
   const newest = newestOf(lent, d.admin.nodeUpdate.master);

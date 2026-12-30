@@ -235,13 +235,9 @@ func (r *Runner) beat() (map[string]any, map[string]session) {
 		b.Author = &BeatAuthor{Name: a.Name, Email: a.Email}
 	}
 	b.App = appOf(r.cfg.Home)
-	b.Laptop = r.cfg.Laptop()
 	mark := r.cfg.Metered()
 	b.Metered, b.LowData = mark != "", mark == MarkLowData
 	r.metered.Store(b.Metered)
-	if idle, ok := r.cfg.InputIdle(); ok {
-		b.IdleS = &idle
-	}
 	b.Jobs = r.cfg.Jobs.JobAgents()
 	if m, err := sysres.Read(); err == nil {
 		b.Load = LoadOf(m, r.procs)

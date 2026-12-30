@@ -13,13 +13,13 @@ import (
 	"time"
 
 	"github.com/handline/handline/go/internal/hlclient"
-	"github.com/handline/handline/go/kit/paths"
 	"github.com/handline/handline/go/scheduler/leases"
 )
 
 // useCmd is hl use <kind...> -- <command...> (take each lease, run, give them back, exit as the command did), hl use <kind> --hold
 // hl use --release [<kind>] and hl use --extend [<kind>], where a kind is port or a shared run's name; and hl use add, remove and list
-// for the shared runs; the word heavy lets the main computer run the command on a lent Mac by the sharing policy. Several are asked in the fixed order (leases.Kinds, then the runs by name), so no two asks wait on each other.
+// for the shared runs. Several are asked in the fixed
+// order (leases.Kinds, then the runs by name), so no two asks wait on each other.
 // A shell that is not an agent's runs the command without a lease.
 func useCmd(c *hlclient.Client, args []string) (int, bool) {
 	if len(args) > 0 {
@@ -56,13 +56,8 @@ func useCmd(c *hlclient.Client, args []string) (int, bool) {
 	}
 	slices.Sort(named)
 	kinds = append(kinds, named...)
-	place := slices.Contains(kinds, leases.Heavy)
-	kinds = slices.DeleteFunc(kinds, func(k string) bool { return k == leases.Heavy })
 	hold, release, extend := p.flags["--hold"], p.flags["--release"], p.flags["--extend"]
 	switch {
-	case place && (hold || release || extend || len(command) == 0):
-		return 0, false
-	case place:
 	case extend && !hold && !release && command == nil && len(kinds) <= 1:
 	case extend:
 		return 0, false
@@ -156,13 +151,6 @@ func useCmd(c *hlclient.Client, args []string) (int, bool) {
 		if hold {
 			fmt.Printf("holding %s (lease %d) until hl use --release or this turn's end\n", what, lease)
 			return 0, true
-		}
-	}
-	// HANDLINE_RUN_ON names the machine, a test's hook; heavy lets the sharing policy place it
-	if on, _ := paths.Getenv("RUN_ON"); (on != "" || place) && !slices.Contains(kinds, leases.Port) {
-		if code, ran := runOn(c, agent, on, command); ran {
-			giveBack()
-			return code, true
 		}
 	}
 	code := run(command, env...)

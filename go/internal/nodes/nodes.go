@@ -116,8 +116,6 @@ type Registry struct {
 	OwnLogins func() map[string]bool
 	// VendorOf, when set, is the vendor of agent's tool, whose login it starts on; nil takes each as the default one's.
 	VendorOf func(agent string) string
-	// LeaseWaiting, when set, is whether an ask waits for a lease now: the main computer is busy for the sharing policy.
-	LeaseWaiting func() bool
 	// ShareOf, when set, is what a machine shares in force (settingsreg.ShareOf); nil shares none.
 	ShareOf func(node string) (Share, error)
 	// Devices, when set, keeps each machine's CPU per minute (Measured).
@@ -152,8 +150,6 @@ type Registry struct {
 	lost      map[string]time.Time             // by node, when its link last ended
 	mute      map[string]time.Time             // by node, the heartbeat after which it left its terminals unanswered: read from the board until the next
 	clock     atomic.Pointer[func() time.Time] // the time heartbeats are judged by (SetClock); unset is time.Now
-	lentNow   map[string]int                   // by node, the heavy runs of the main computer's running there now (running)
-	useCall   map[string][]useCall             // by agent, its calls naming hl use that no run has named yet, oldest first (leaseCall)
 
 	refOnce sync.Once
 	refRE   *regexp.Regexp // a path under the attachments folder
@@ -875,8 +871,6 @@ func notForwarded(method string) bool {
 func Register(s *rpc.Server, local func() *rpc.Server, r *Registry) {
 	r.local = local
 	s.Register("node.forward", rpc.Method{Waits: true, Cancelable: true, Handler: r.forwardCall})
-	s.Register("lease.run", rpc.Method{Waits: true, Handler: r.leaseRun})
-	s.Register("lease.call", rpc.Method{Handler: r.leaseCall})
 	s.Register("node.heartbeat", rpc.Method{Handler: r.heartbeat})
 	s.Register("node.launch", rpc.Method{Waits: true, Handler: r.launch})
 	s.Register("node.copy.pull", rpc.Method{Handler: r.copyPull})

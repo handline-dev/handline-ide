@@ -111,11 +111,8 @@ export const NOT_QUERIES = [
   'chats.search',
   // `hl daemon slow`: the recorded slow spells, for an agent looking for the cause. No screen reads them.
   'daemon.slow',
-  // `hl use`: an agent's wait for a lease, its run on another machine (and the hook's word of the call that runs it), its giving back
-  // and --extend. No screen yet.
+  // `hl use`: an agent's wait for a lease, its giving back and --extend. No screen yet.
   'lease.take',
-  'lease.call',
-  'lease.run',
   'lease.release',
   'lease.extend',
   // `hl` reads a workspace's rules; no screen does.
