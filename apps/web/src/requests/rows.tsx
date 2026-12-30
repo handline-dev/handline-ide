@@ -6,7 +6,7 @@ import { KeyRound, SquareArrowOutUpRight } from 'lucide-react';
 import { motion } from 'framer-motion';
 import { useEffect, type MouseEvent, type ReactNode } from 'react';
 import { RowMenu, usePick, useRowBusy } from '#src/requests/RowMenu.tsx';
-import { TurnQuick } from '#src/requests/TurnQuick.tsx';
+import { DismissWarning, TurnQuick, WarningButton } from '#src/requests/TurnQuick.tsx';
 import { IconButton } from '#src/ui/IconButton.tsx';
 import { toast } from '#src/ui/toast.tsx';
 import { agoOrDate, promptHead, runOutcome } from '@handline/app-core/shared';
@@ -18,7 +18,8 @@ import { openSettings } from '#src/settings/open.ts';
 import { useLost } from '#src/connection/lost.ts';
 import { useCluster } from '#src/connection/clusters.tsx';
 import { goToTurnOf } from '#src/tools/TaskTurn.ts';
-import { alertWords, WARN_WORD } from '#src/requests/warnings.ts';
+import { alertWords, slowNote, WARN_WORD } from '#src/requests/warnings.ts';
+import { useWarningAction } from '#src/requests/warningAction.tsx';
 import { useAccountLabel } from '#src/usage/AccountName.tsx';
 import { usePreview, useRefs } from '#src/ui/refs.tsx';
 import { spring } from '#src/motion.ts';
@@ -67,9 +68,12 @@ function Line({
   chosen,
   word,
   peek,
+  action,
 }: {
   /** In a popover for noticing: no new-tab button. */
   peek?: boolean;
+  /** In a popover: a button under the text, which keeps the row's width; `trailing` then sits at the title's end. */
+  action?: ReactNode;
   /** Under the row's text, outside its button: links of its own. */
   below?: ReactNode;
   /** Another cluster's name, at the row's end. */
@@ -200,7 +204,7 @@ function Line({
                 {mark && <UnreadDot className="absolute -top-0.5 -right-0.5" />}
               </span>
               <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                <span className="flex min-w-0 items-baseline gap-2">
+                <span className={`flex min-w-0 items-baseline gap-2 ${action ? 'pr-7' : ''}`}>
                   <span className={`text-fg ${peek ? 'line-clamp-3 break-words' : 'truncate'}`}>{title}</span>
                   {who && <span className="shrink-0 text-muted">{who}</span>}
                   {wait && <span className="ml-auto shrink-0 pl-3 text-xs text-muted tabular-nums">{wait}</span>}
@@ -210,11 +214,12 @@ function Line({
             </>
           )}
         </button>
+        {action && <span className="flex pr-2 pb-1.5 pl-8.5">{action}</span>}
         {below}
       </div>
       {answers && <span className="absolute right-2 bottom-2 flex items-center gap-2">{answers}</span>}
       {/* In a popover there is no hover to find them by: the answers stay in view, beside the text. */}
-      {peek && trailing && <span className="flex shrink-0 items-center pr-1.5">{trailing}</span>}
+      {peek && trailing && <span className={action ? 'absolute top-0.5 right-1.5' : 'flex shrink-0 items-center pr-1.5'}>{trailing}</span>}
       {covered && (
         <span className="absolute top-1.5 right-1.5 hidden items-center gap-1 rounded-md bg-surface group-hover/line:flex group-focus-within/line:flex">
           {trailing}
@@ -328,6 +333,9 @@ function AskedLine({ p, onOpened, until, full, onPick, chosen, word, peek }: Tur
   // A notice asks nothing: opening it is reading it, so it goes, as a note does once read.
   const dismiss = useWrite('warning.dismiss');
   const notice = p.warning?.kind === 'notice' && p.id ? p.id : null;
+  // In the bell, a warning's button goes under its words, apart from its dismiss.
+  const actionOf = useWarningAction();
+  const warned = peek && p.source === 'machine' && p.id && p.warning ? actionOf(p.warning) : null;
   // A run on a task is that task's ask: the row is the task's, the run a line under its title, beside another ask it holds.
   const taskRun = p.task !== null && proposal?.kind === 'run' ? proposal : undefined;
   const asks = taskRun && p.ask && !runOutcome(taskRun) ? 2 : 1;
@@ -391,7 +399,7 @@ function AskedLine({ p, onOpened, until, full, onPick, chosen, word, peek }: Tur
         full
           ? fullMeta()
           : peek && p.warning
-            ? agoOrDate(p.last_at)
+            ? [p.warning.slow && slowNote(p.warning.slow), agoOrDate(p.last_at)].filter(Boolean).join(' · ')
             : [
                 until ?? ASK[p.kind],
                 daemon ? 'Handline' : nameOf(p.agent!),
@@ -404,7 +412,8 @@ function AskedLine({ p, onOpened, until, full, onPick, chosen, word, peek }: Tur
       }
       opens={opens}
       here={opens ? undefined : () => openSettings({ cluster })}
-      trailing={full && answersShown(p) ? undefined : <TurnQuick p={p} />}
+      action={warned && <WarningButton action={warned} />}
+      trailing={full && answersShown(p) ? undefined : warned ? <DismissWarning id={p.id!} /> : <TurnQuick p={p} />}
       hint={p.task !== null && (p.kind === 'ask' || p.kind === 'decide') ? `Opens the question in T${p.task}` : undefined}
       focus={login ? () => focusIn('usage', '', login) : undefined}
       onOpen={openLine}

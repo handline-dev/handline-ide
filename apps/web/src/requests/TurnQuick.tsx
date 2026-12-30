@@ -11,7 +11,7 @@ import { NotePopover } from '#src/requests/NotePopover.tsx';
 import { openMoveWindow } from '#src/workspace/MoveTo.tsx';
 import { useLost } from '#src/connection/lost.ts';
 import { useRowActions } from '#src/requests/RowMenu.tsx';
-import { useWarningAction } from '#src/requests/warningAction.tsx';
+import { useWarningAction, type WarningAction } from '#src/requests/warningAction.tsx';
 import { Button } from '#src/ui/Button.tsx';
 import { IconButton } from '#src/ui/IconButton.tsx';
 import { toast } from '#src/ui/toast.tsx';
@@ -26,7 +26,6 @@ import { forgetAllowed, markAllowed } from '#src/chat/runAllowed.ts';
 export function TurnQuick({ p }: { p: PendingRequest }) {
   const act = useRowActions();
   const actionOf = useWarningAction();
-  const dismiss = useWrite('warning.dismiss');
   const puttingOff = usePending('prefs.set');
   const now = useNow();
   const { until, date } = laterPress(now);
@@ -38,19 +37,11 @@ export function TurnQuick({ p }: { p: PendingRequest }) {
   if (p.source === 'proposal' && p.id) return cardOnly.has(Number(p.id)) ? null : <ProposalAnswers id={Number(p.id)} />;
   if (p.source === 'machine' && p.id) {
     const id = p.id;
-    const w = p.warning;
-    const warned = actionOf(w ?? { kind: '' });
-    const dismissTurn = () => dismiss.mutate({ id });
+    const warned = actionOf(p.warning ?? { kind: '' });
     return (
       <>
-        {warned && (
-          <Button icon={warned.icon} onClick={warned.run}>
-            {warned.label}
-          </Button>
-        )}
-        <IconButton label="Dismiss" disabled={lost} onClick={dismissTurn}>
-          <X size={14} />
-        </IconButton>
+        {warned && <WarningButton action={warned} />}
+        <DismissWarning id={id} />
       </>
     );
   }
@@ -64,6 +55,25 @@ export function TurnQuick({ p }: { p: PendingRequest }) {
       onClick={() => void act.later([{ keys: [turnKey(p)], later }], until)}
     >
       <Clock size={14} />
+    </IconButton>
+  );
+}
+
+export function WarningButton({ action }: { action: WarningAction }) {
+  return (
+    <Button icon={action.icon} onClick={action.run}>
+      {action.label}
+    </Button>
+  );
+}
+
+export function DismissWarning({ id }: { id: string }) {
+  const dismiss = useWrite('warning.dismiss');
+  const lost = useLost();
+  const dismissTurn = () => dismiss.mutate({ id });
+  return (
+    <IconButton label="Dismiss" disabled={lost} onClick={dismissTurn}>
+      <X size={14} />
     </IconButton>
   );
 }

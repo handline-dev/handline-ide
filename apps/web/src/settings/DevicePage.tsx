@@ -21,6 +21,7 @@ import { canUpdate, othersDevice, type DeviceRow, type useDevices } from '#src/s
 import { Button } from '#src/ui/Button.tsx';
 import { IconButton } from '#src/ui/IconButton.tsx';
 import { Menu, MenuItem } from '#src/ui/Menu.tsx';
+import { SlowCard } from '#src/settings/SlowCard.tsx';
 import { SettingsPage } from '#src/settings/SettingsPage.tsx';
 
 type Devices = ReturnType<typeof useDevices>;
@@ -177,6 +178,7 @@ export function DevicePage({ row, q, back }: { row: DeviceRow; q: Devices; back:
     >
       <DeviceFailedCard row={row} q={q} />
       {appHere(row) && <ServiceLines row={row} />}
+      {row.master && <SlowCard />}
       <Blockers row={row} q={q} />
       <LoginNeeds row={row} />
       <DeviceAccounts row={row} />

@@ -22,6 +22,8 @@ export function useStatusRow() {
     accountWait: account ? { count: account.count ?? 1, text: account.text } : null,
     /** The node id of the machine the line is about: a CPU limit or a low disk. */
     machine: s?.health?.machine,
+    /** The kind of the need the line is, where it is one: the daemon's line is its first. */
+    need: s?.health?.kind === 'need' ? s.needs_you?.[0]?.kind : undefined,
     host: mdns?.replace(/\.local$/, '') ?? '',
     /** Each tool's week over its own accounts, as the Usage page's head reads it. */
     weeks: s?.weeks ?? [],

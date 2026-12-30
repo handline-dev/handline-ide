@@ -15,6 +15,7 @@ import { ServersButton } from '#src/sidebar/ServersButton.tsx';
 import { BackgroundButton } from '#src/sidebar/BackgroundButton.tsx';
 import { ModeSwitch } from '#src/sidebar/ModeSwitch.tsx';
 import { openSettings } from '#src/settings/open.ts';
+import { WARN } from '#src/requests/warnings.ts';
 import { useStatusRow, type Level } from '#src/sidebar/status.ts';
 import { ClusterButton } from '#src/sidebar/ClusterButton.tsx';
 import { useSelected } from '@handline/app-react';
@@ -112,7 +113,7 @@ export function StatusRow() {
           </button>
         </span>
         <span className="flex-1" />
-        <Reason level={s.level} text={s.text} machine={s.machine} />
+        <Reason level={s.level} text={s.text} machine={s.machine} need={s.need} />
       </span>
       <ServersButton bar={bar} />
       <BackgroundButton bar={bar} />
@@ -143,9 +144,9 @@ function weekTitle(weeks: ReturnType<typeof useStatusRow>['weeks']): string | un
 
 /** What is wrong, in the daemon's words beside the dot; a click opens where it is fixed: the page of the machine the line is about, else
  *  the devices. Agents waiting for an account are Usage's to say. */
-function Reason({ level, text, machine }: { level: Level; text: string; machine: string | undefined }) {
+function Reason({ level, text, machine, need }: Pick<ReturnType<typeof useStatusRow>, 'level' | 'text' | 'machine' | 'need'>) {
   if (level === 'ok' || !text) return null;
-  const Icon = level === 'down' ? Unplug : TriangleAlert;
+  const Icon = level === 'down' ? Unplug : need === 'slow' ? WARN.slow : TriangleAlert;
   const body = (
     <>
       <Icon size={14} className={`shrink-0 ${level === 'down' ? 'text-danger' : 'text-warning-text'}`} />

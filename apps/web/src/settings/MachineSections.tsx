@@ -1,3 +1,4 @@
+/* eslint-disable handline/copy -- the agreed words, which the design writes as sentences */
 // The master's own Mac on its Devices page: resources, agents, shared runs and keep-awake. A refused write says why in a toast.
 import { toastFailed } from '#src/ui/toastFailed.ts';
 import { DeviceAgents } from '#src/settings/DeviceAgents.tsx';
@@ -8,8 +9,11 @@ import { DeviceResources } from '#src/settings/DeviceResources.tsx';
 import { Setting } from '#src/settings/Meter.tsx';
 import { SharedRuns } from '#src/settings/SharedRuns.tsx';
 import { useMachine } from '#src/settings/data/machine.ts';
+import { useSettingItem } from '#src/settings/data/settingItem.ts';
+import { useSetOne } from '#src/settings/data/setOne.ts';
 import type { DeviceRow, useDevices } from '#src/settings/data/devices.ts';
 import { Segmented } from '#src/ui/Segmented.tsx';
+import { Toggle } from '#src/ui/Toggle.tsx';
 
 /** Each keep_awake choice's word; the choices come from settings.list. */
 const AWAKE_WORD: Record<string, string> = { off: 'Off', on: 'On', working: 'While agents work' };
@@ -53,7 +57,19 @@ export function MachineSections({ row, q }: { row: DeviceRow; q: ReturnType<type
             />
           </div>
         </Setting>
+        <SlowWatch />
       </div>
     </>
+  );
+}
+
+function SlowWatch() {
+  const { item, value } = useSettingItem('slow_watch');
+  const set = useSetOne();
+  const turn = (on: boolean) => void set.setAsync('slow_watch', on).catch((e: unknown) => toastFailed('Not saved', e));
+  return (
+    <Setting title="Watch for slowness" note="Tells you when Handline is slow for several minutes, and records why">
+      <Toggle label="Watch for slowness" on={value === true} disabled={!item || set.isPending} onChange={turn} />
+    </Setting>
   );
 }
