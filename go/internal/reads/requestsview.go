@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/kit/sqltext"
 	"github.com/handline/handline/go/protocol/rpc"
 )
 
@@ -40,6 +41,10 @@ func (e *Env) view(limit int64, forYou []map[string]any, light bool) (map[string
 		return nil, err
 	}
 	b, err := e.loadBoard()
+	if err != nil {
+		return nil, err
+	}
+	inProgress, err := e.requestProgressRows(b)
 	if err != nil {
 		return nil, err
 	}
@@ -74,17 +79,27 @@ func (e *Env) view(limit int64, forYou []map[string]any, light bool) (map[string
 	if err != nil {
 		return nil, err
 	}
-	endedAll, err := e.endedRequests(time.Now().Unix())
+	endedAll, err := e.endedRequests(time.Now().Unix(), b)
 	if err != nil {
 		return nil, err
 	}
 	ended, seenEnded := []map[string]any{}, []endedRequest{}
+	excluded := []int64{}
+	for _, request := range inProgress {
+		delete(fresh, request["task"].(int64))
+	}
 	for _, x := range endedAll {
+		delete(fresh, x.root)
 		if x.unseen {
 			ended = append(ended, x.view())
+			excluded = append(excluded, x.root)
 		} else {
 			seenEnded = append(seenEnded, x)
 		}
+	}
+	seenEnded, err = e.withoutDecidedRequests(seenEnded)
+	if err != nil {
+		return nil, err
 	}
 	news := len(fresh) + len(ended)
 	for _, rows := range [][]map[string]any{turn, alerts, running, p.later} {
@@ -99,7 +114,7 @@ func (e *Env) view(limit int64, forYou []map[string]any, light bool) (map[string
 			news++
 		}
 	}
-	decided, more, err := e.decided(c, limit, all, light, fresh, seenEnded)
+	decided, more, err := e.decided(c, limit, all, light, fresh, seenEnded, excluded)
 	if err != nil {
 		return nil, err
 	}
@@ -117,7 +132,7 @@ func (e *Env) view(limit int64, forYou []map[string]any, light bool) (map[string
 			workspaces[ws] = n + 1
 		}
 	}
-	out := map[string]any{"turn": turn, "alerts": alerts, "running": running, "later": p.later, "ended": ended, "decided": decided, "decided_more": more,
+	out := map[string]any{"turn": turn, "alerts": alerts, "running": running, "later": p.later, "in_progress": inProgress, "ended": ended, "decided": decided, "decided_more": more,
 		"counts": map[string]any{"turn": len(turn), "by": by, "new": news, "workspaces": workspaces}}
 	return out, nil
 }
@@ -175,10 +190,17 @@ func (e *Env) viewRow(r map[string]any, b *board, proposals map[string]map[strin
 
 // decided is the founder's newest limit decisions, newest first, of the tasks they answered and the proposals they settled, and whether
 // older ones are left. A task's is new when it is in fresh; a proposal's never is.
-func (e *Env) decided(c *rpc.Conn, limit int64, all []proposal, light bool, fresh map[int64]bool, seenEnded []endedRequest) ([]map[string]any, bool, error) {
+func (e *Env) decided(c *rpc.Conn, limit int64, all []proposal, light bool, fresh map[int64]bool, seenEnded []endedRequest, excluded []int64) ([]map[string]any, bool, error) {
 	// The newest decisions by their events, once over the decision events: tasks.list's decided order works it out per task.
-	newest, err := query(e.DB, "SELECT "+eventTask+" AS task, MAX(id) AS at FROM events WHERE agent = ? AND "+decisionSQL+
-		" GROUP BY 1 HAVING task IS NOT NULL ORDER BY at DESC LIMIT ?", e.person(), limit+1)
+	args := []any{e.person()}
+	var omit sqltext.SQL
+	if len(excluded) > 0 {
+		omit = " AND " + eventTask + " NOT IN (" + sqltext.Marks(len(excluded)) + ")"
+		args = append(args, anySlice(excluded)...)
+	}
+	args = append(args, limit+1)
+	newest, err := query(e.DB, "SELECT "+eventTask+" AS task, MAX(id) AS at FROM events WHERE agent = ? AND "+decisionSQL+omit+
+		" GROUP BY 1 HAVING task IS NOT NULL ORDER BY at DESC LIMIT ?", args...)
 	if err != nil {
 		return nil, false, err
 	}

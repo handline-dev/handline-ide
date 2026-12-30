@@ -17,6 +17,9 @@ func requestsChange(before, now map[string]any) map[string]any {
 	if before == nil || encoded(before["ended"]) != encoded(now["ended"]) {
 		v["ended"] = now["ended"]
 	}
+	if before == nil || encoded(before["in_progress"]) != encoded(now["in_progress"]) {
+		v["in_progress"] = now["in_progress"]
+	}
 	return map[string]any{"view": v}
 }
 

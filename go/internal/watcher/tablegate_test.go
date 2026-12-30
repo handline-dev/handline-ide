@@ -3,12 +3,14 @@ package watcher
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"testing"
 	"time"
 
 	"github.com/handline/handline/go/agentctl/term"
 	"github.com/handline/handline/go/data/stream"
 	"github.com/handline/handline/go/internal/cmdruns"
+	"github.com/handline/handline/go/internal/reads"
 	"github.com/handline/handline/go/kit/sqltext"
 )
 
@@ -43,6 +45,54 @@ func gate(t *testing.T) (*sql.DB, *sql.Conn, *Watcher, func(all bool)) {
 	t.Cleanup(func() { conn.Close() })
 	w := &Watcher{DB: d, Emit: func(stream.Entry) (*stream.Event, error) { return nil, nil }, Log: func(string, ...any) {}}
 	return d, conn, w, func(all bool) { w.scanMoved(context.Background(), conn, all) }
+}
+
+func TestRequestProgressWakesWhenStoredLimitChanges(t *testing.T) {
+	d, _, w, look := gate(t)
+	log := &stream.Log{DB: d}
+	w.Emit = log.Append
+	w.Detectors = []Detector{&ForYou{Reads: &reads.Env{DB: d, Home: t.TempDir()}}}
+	clock := time.Unix(1800000000, 0)
+	w.Now = func() time.Time { return clock }
+	exec(t, d, "INSERT INTO tasks(id, title, owner, opened_by, created_at, queued_by, request, delivered_at) VALUES(1, 'request', 'a1', 'p1', 1, 'p1', 1, 10)")
+	exec(t, d, "INSERT INTO agent_state(agent, state, updated, current_task, terminal) VALUES('a1', 'RUNNING', 10, 1, '%1')")
+	exec(t, d, `INSERT INTO agent_view(agent, view, updated) VALUES('a1', '{"limit_wait":null}', 10)`)
+	look(true)
+	for _, step := range []struct{ view, state, since, reason string }{
+		{`{"limit_wait":{"since":"1970-01-01T00:00:31Z"}}`, "stopped", "1970-01-01T00:00:31Z", "usage_limit"},
+		{`{"limit_wait":null}`, "running", "1970-01-01T00:00:10Z", ""},
+	} {
+		exec(t, d, "UPDATE agent_view SET view = ? WHERE agent = 'a1'", step.view)
+		clock = clock.Add(time.Second)
+		look(false)
+		events, err := log.Since(0, []string{"for_you"}, "", 100)
+		if err != nil || len(events) == 0 || events[len(events)-1].Type != "for_you.changed" {
+			t.Fatalf("events: %v, %v", events, err)
+		}
+		var data struct {
+			Requests struct {
+				View struct {
+					InProgress []struct {
+						State   string `json:"state"`
+						Since   string `json:"since"`
+						Stopped []struct {
+							Reason string `json:"reason"`
+						} `json:"stopped"`
+					} `json:"in_progress"`
+				} `json:"view"`
+			} `json:"requests"`
+		}
+		if err := json.Unmarshal(events[len(events)-1].Data, &data); err != nil || len(data.Requests.View.InProgress) != 1 {
+			t.Fatalf("change: %s: %v", events[len(events)-1].Data, err)
+		}
+		row := data.Requests.View.InProgress[0]
+		if row.State != step.state || row.Since != step.since || (step.reason != "" && (len(row.Stopped) != 1 || row.Stopped[0].Reason != step.reason)) || (step.reason == "" && len(row.Stopped) != 0) {
+			t.Fatalf("row: %+v", row)
+		}
+		if len(events) != 1 && step.reason != "" || len(events) != 2 && step.reason == "" {
+			t.Fatalf("events: %v", events)
+		}
+	}
 }
 
 func TestADetectorRunsOnlyWhenATableItNamesChanged(t *testing.T) {

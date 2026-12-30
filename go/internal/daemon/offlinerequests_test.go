@@ -126,6 +126,28 @@ func TestOfflineHourWakesWatcherWithoutBoardWrite(t *testing.T) {
 	}
 }
 
+func TestAnAwayMachineChangesTheRequestsSignatureWithoutABoardWrite(t *testing.T) {
+	q, err := store.Open(filepath.Join(t.TempDir(), "board.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { q.Close() })
+	if _, err := q.Exec("INSERT INTO nodes(id, joined_at, last_seen) VALUES('other', 1, 100)"); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Unix(100, 0)
+	registry := nodes.New(q, t.TempDir())
+	registry.Self = "self"
+	registry.SetClock(func() time.Time { return now })
+	registry.Hear("other", runner.Beat{Version: "v1"}, now)
+	d := offlineTestDaemon(q, registry)
+	before := d.offlineSignature()
+	now = now.Add(nodes.OfflineAfter + time.Second)
+	if after := d.offlineSignature(); before == after {
+		t.Fatalf("signature did not move: %q", after)
+	}
+}
+
 func TestOfflineRequestsWaitForRestartGraceEvenWhenAlreadyTold(t *testing.T) {
 	q, err := store.Open(filepath.Join(t.TempDir(), "board.db"))
 	if err != nil {

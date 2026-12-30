@@ -3,11 +3,12 @@ package reads
 import (
 	"cmp"
 	"slices"
+
+	"github.com/handline/handline/go/kit/sqltext"
 )
 
 // An ended request is a request of the founder's (a task that is its own request: a message of theirs made it, or they opened it) whose whole tree has ended: the
-// root and the tasks that serve it. A root done with "handed to X" is open until that task ends. Its end is the last end in the tree. A root the
-// founder decided on is the decisions', not listed here.
+// root and the tasks that serve it. A root done with "handed to X" is open until that task ends. Its end is the last end in the tree.
 
 // endedRequest is one ended request: its root, how the last task of its tree ended, and whether the founder has not seen it.
 type endedRequest struct {
@@ -19,17 +20,48 @@ type endedRequest struct {
 	lastTask     int64
 }
 
-const endedRequestsSQL = "WITH RECURSIVE roots(id) AS (SELECT id FROM tasks WHERE request = id AND " + endedSQL +
-	" AND id NOT IN (SELECT " + eventTask + " FROM events WHERE agent = ? AND " + decisionSQL + " AND " + eventTask + " IS NOT NULL)), " +
+// withoutDecidedRequests leaves a seen request with an answer as its task decision, not a second request row.
+func (e *Env) withoutDecidedRequests(requests []endedRequest) ([]endedRequest, error) {
+	if len(requests) == 0 {
+		return requests, nil
+	}
+	ids := make([]int64, len(requests))
+	for index, request := range requests {
+		ids[index] = request.root
+	}
+	args := append([]any{e.person()}, anySlice(ids)...)
+	rows, err := query(e.DB, "SELECT DISTINCT "+eventTask+" AS task FROM events WHERE agent = ? AND "+decisionSQL+" AND "+eventTask+" IN ("+sqltext.Marks(len(ids))+")", args...)
+	if err != nil {
+		return nil, err
+	}
+	decided := map[int64]bool{}
+	for _, r := range rows {
+		decided[r.i("task")] = true
+	}
+	out := make([]endedRequest, 0, len(requests))
+	for _, request := range requests {
+		if !decided[request.root] {
+			out = append(out, request)
+		}
+	}
+	return out, nil
+}
+
+var endedRequestsSQL = "WITH roots(id) AS (SELECT id FROM tasks WHERE request = id AND (done_evidence IS NOT NULL OR discarded_by IS NOT NULL)" +
+	" AND EXISTS (SELECT 1 FROM tasks recent WHERE recent.request = tasks.id AND (recent.done_at >= ? OR recent.discarded_at >= ?))" +
+	"), " +
 	"tree(root, id) AS (SELECT id, id FROM roots UNION SELECT request, id FROM tasks WHERE request IN (SELECT id FROM roots) " +
-	"UNION SELECT tree.root, k.id FROM tree JOIN tasks k ON k.parent_task = tree.id) " +
-	"SELECT tree.root, t.id, t.title, t.owner, t.done_evidence, t.discarded_by, t.discard_reason, " + endedAt + " FROM tree JOIN tasks t ON t.id = tree.id"
+	") SELECT tree.root, t.*, " + taskActingT + ", " + endedAt + " FROM tree JOIN tasks t ON t.id = tree.id"
+
+func endedRequestWork(r row, root int64, begun bool) bool {
+	return r.i("id") == root || requestAgent(r) != "" && (r.set("queued_by") || r.set("sent_at") || begun)
+}
 
 // endedRequests is the ended requests of the last requestWindowS seconds, newest end first. One is unseen when its end is after the floor and
 // after the person's mark on its root and on the task that ended last.
-func (e *Env) endedRequests(clock int64) ([]endedRequest, error) {
+func (e *Env) endedRequests(clock int64, board *board) ([]endedRequest, error) {
 	since := clock - requestWindowS
-	rows, err := query(e.DB, endedRequestsSQL, since, since, e.person())
+	rows, err := query(e.DB, endedRequestsSQL, since, since)
 	if err != nil {
 		return nil, err
 	}
@@ -38,11 +70,17 @@ func (e *Env) endedRequests(clock int64) ([]endedRequest, error) {
 		return nil, err
 	}
 	byRoot := map[int64]*endedRequest{}
+	roots := map[int64]row{}
 	open := map[int64]bool{}
 	for _, r := range rows {
 		root := r.i("root")
-		if !r.set("done_evidence") && !r.set("discarded_by") { // a task of the tree still open
-			open[root] = true
+		if !endedRequestWork(r, root, board.begun[r.i("id")]) {
+			continue
+		}
+		if !r.set("done_evidence") && !r.set("discarded_by") {
+			if requestAgent(r) != "" && board.state(r) != "draft" {
+				open[root] = true
+			}
 			continue
 		}
 		x := byRoot[root]
@@ -51,6 +89,7 @@ func (e *Env) endedRequests(clock int64) ([]endedRequest, error) {
 			byRoot[root] = x
 		}
 		if root == r.i("id") {
+			roots[root] = r
 			x.title, x.state = oneline(r.str("title")), "done"
 			if r.set("discarded_by") {
 				x.state = "discarded"
@@ -64,9 +103,28 @@ func (e *Env) endedRequests(clock int64) ([]endedRequest, error) {
 			}
 		}
 	}
+	ids := make([]int64, 0, len(roots))
+	for id := range roots {
+		ids = append(ids, id)
+	}
+	if len(ids) == 0 {
+		return nil, nil
+	}
+	origins, err := e.originsIn(ids)
+	if err != nil {
+		return nil, err
+	}
+	senders, err := e.personsIn(ids)
+	if err != nil {
+		return nil, err
+	}
+	people, err := queryOne(e.DB, "SELECT COUNT(*) AS n FROM people WHERE removed_at IS NULL AND invite_expires_at IS NULL")
+	if err != nil {
+		return nil, err
+	}
 	var out []endedRequest
 	for root, x := range byRoot {
-		if open[root] {
+		if open[root] || x.at < since || (people.i("n") > 1 && requestedBy(roots[root], origins[root], senders[root]) != e.person()) {
 			continue
 		}
 		x.line = oneline(x.line)

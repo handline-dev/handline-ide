@@ -220,6 +220,33 @@ func TestForYouTellsAViewChangeThatOpensNothingOnce(t *testing.T) {
 	}
 }
 
+func TestForYouCarriesARequestProgressChange(t *testing.T) {
+	d, log := rig(t)
+	scan := scanner(t, d, log)
+	exec(t, d, "INSERT INTO tasks(id, title, owner, opened_by, created_at, queued_by, request, delivered_at) VALUES(1, 'request', 'a1', 'p1', 1, 'p1', 1, 10)")
+	scan()
+	exec(t, d, "INSERT INTO agent_state(agent, state, updated, current_task, terminal) VALUES('a1', 'RUNNING', 10, 1, '%1')")
+	if got := scan(); fmt.Sprint(got) != "[for_you.changed]" {
+		t.Fatalf("events: %v", got)
+	}
+	events, err := log.Since(0, []string{"for_you"}, "", 100)
+	if err != nil || len(events) == 0 {
+		t.Fatalf("events: %v %v", events, err)
+	}
+	var data struct {
+		Requests struct {
+			View struct {
+				InProgress []struct {
+					State string `json:"state"`
+				} `json:"in_progress"`
+			} `json:"view"`
+		} `json:"requests"`
+	}
+	if err := json.Unmarshal(events[len(events)-1].Data, &data); err != nil || len(data.Requests.View.InProgress) != 1 || data.Requests.View.InProgress[0].State != "running" {
+		t.Fatalf("change: %s (%v)", events[len(events)-1].Data, err)
+	}
+}
+
 // scanner scans a fresh ForYou watch on each call and gives the types of the for_you events that scan told.
 func scanner(t *testing.T, d *sql.DB, l *stream.Log) func() []string {
 	w := &ForYou{Reads: &reads.Env{DB: d, Home: t.TempDir()}}

@@ -67,6 +67,9 @@ func (d *Daemon) offlineSignature() string {
 	}
 	var eligible []string
 	for _, node := range nodes {
+		if d.nodes.State(node.Node).Away(d.nodes.Now()) {
+			eligible = append(eligible, "away:"+node.Node)
+		}
 		if d.nodes.OfflineHour(node.Node, node.Seen) {
 			eligible = append(eligible, fmt.Sprintf("%s@%d", node.Node, node.Seen))
 		}

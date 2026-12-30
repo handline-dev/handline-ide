@@ -40,11 +40,13 @@ type Env struct {
 	// AgentAway is why agent's work cannot go on while its machine cannot run it, in words of that machine ("MacBook Air is offline
 	// since 00:54"), "" when nothing does; nil is never.
 	AgentAway func(agent string) string
-	DB        *sql.DB
-	Home      string
-	Started   time.Time
-	Sha       string
-	Schema    int
+	// AgentAwaySince names the offline session's machine and when it went away.
+	AgentAwaySince func(agent string) (string, int64)
+	DB             *sql.DB
+	Home           string
+	Started        time.Time
+	Sha            string
+	Schema         int
 	// Context is the model id and the context figures of an agent on an account, as the usage reads give them: the status file's percent,
 	// tokens used (nil when unknown or stale) and the limit tokens are judged against (0 when unknown). agent.strip leaves them null then.
 	Context func(agent, account string) (model string, pct *int, used *int64, limit int)

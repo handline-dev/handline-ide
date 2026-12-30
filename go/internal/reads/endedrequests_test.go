@@ -34,21 +34,21 @@ func TestAnEndedRequestIsNewUntilSeen(t *testing.T) {
 	now := time.Now().Unix()
 	run(t, e, "INSERT INTO board_requests(id, ts, requester, target, body, state, kind, edge_ok) VALUES(1, 1, 'p1', 'bob', 'do it', 'landed', 'say', 1)")
 	run(t, e, "INSERT INTO tasks(id, title, owner, opened_by, created_at, request, turn_origin, done_evidence, done_at) VALUES(1, 'from a message', 'bob', 'bob', 10, 1, 1, 'shipped', ?), (2, 'handed on', 'bob', 'bob', 10, 2, 1, 'handed to amy as T3', ?), (5, 'lone', 'bob', 'bob', 10, 5, NULL, 'did', ?)", now-300, now-200, now-100)
-	run(t, e, "INSERT INTO tasks(id, title, owner, opened_by, created_at, request, parent_task) VALUES(3, 'the child', 'amy', 'bob', 10, 2, 2)")
+	run(t, e, "INSERT INTO tasks(id, title, owner, opened_by, created_at, queued_by, request, parent_task) VALUES(3, 'the child', 'a2', 'bob', 10, 'bob', 2, 2)")
 	run(t, e, "INSERT INTO tasks(id, title, owner, opened_by, created_at, request) VALUES(4, 'asked', 'bob', 'bob', 10, 4)")
 	run(t, e, "UPDATE tasks SET done_evidence = 'asked and answered', done_at = ? WHERE id = 4", now-50)
 	run(t, e, `INSERT INTO events(ts, agent, kind, payload) VALUES(5, 'p1', 'task_turn_pop', '{"task_id": 4, "agent": "p1", "to": "bob", "comment": 9}')`)
 
 	v := requestsViewOf(t, e, nil)
-	if got := endedOf(v); got != "[T5:done:bob:did T1:done:bob:shipped]" {
-		t.Fatalf("T2 waits for its child and T4 is a decision: %s", got)
+	if got := endedOf(v); got != "[T4:done:bob:asked and answered T5:done:bob:did T1:done:bob:shipped]" {
+		t.Fatalf("T2 waits for its child and T4 has an unseen result: %s", got)
 	}
 	if n := v["counts"].(map[string]any)["new"]; n != 3 {
-		t.Fatalf("two ended requests and one decision are new: %v", n)
+		t.Fatalf("three ended requests are new: %v", n)
 	}
 
 	run(t, e, "UPDATE tasks SET discarded_by = 'amy', discard_reason = 'not needed', discarded_at = ? WHERE id = 3", now-10)
-	if got := endedOf(requestsViewOf(t, e, nil)); got != "[T2:done:amy:not needed T5:done:bob:did T1:done:bob:shipped]" {
+	if got := endedOf(requestsViewOf(t, e, nil)); got != "[T2:done:amy:not needed T4:done:bob:asked and answered T5:done:bob:did T1:done:bob:shipped]" {
 		t.Fatalf("the child ended last, the root is done: %s", got)
 	}
 
@@ -59,7 +59,7 @@ func TestAnEndedRequestIsNewUntilSeen(t *testing.T) {
 		t.Fatal(err)
 	}
 	v = requestsViewOf(t, e, nil)
-	if got := endedOf(v); got != "[T1:done:bob:shipped]" {
+	if got := endedOf(v); got != "[T4:done:bob:asked and answered T1:done:bob:shipped]" {
 		t.Fatalf("seen through the last task and through the root: %s", got)
 	}
 	if got := decidedRequests(v); got != "[T2 T5]" {

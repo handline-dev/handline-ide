@@ -1,6 +1,7 @@
 package watcher
 
 import (
+	"maps"
 	"reflect"
 	"testing"
 )
@@ -16,5 +17,18 @@ func TestAMacOSAskOnATaskIsKeyedApartFromTheTaskRow(t *testing.T) {
 	}
 	if rows := v["rows"].(map[string]any)["turn"].(map[string]any); rows["t5"].(map[string]any)["source"] != "comment" {
 		t.Fatalf("t5 = %v, want the comment row", rows["t5"])
+	}
+}
+
+func TestRequestsChangeCarriesTheChangedInProgressList(t *testing.T) {
+	before := map[string]any{"turn": []map[string]any{}, "alerts": []map[string]any{}, "running": []map[string]any{}, "later": []map[string]any{}, "in_progress": []map[string]any{{"task": int64(1), "state": "up_next"}}}
+	now := maps.Clone(before)
+	now["in_progress"] = []map[string]any{{"task": int64(1), "state": "running"}}
+	change := requestsChange(before, now)["view"].(map[string]any)
+	if !reflect.DeepEqual(change["in_progress"], now["in_progress"]) {
+		t.Fatalf("change: %+v", change)
+	}
+	if _, ok := requestsChange(now, now)["view"].(map[string]any)["in_progress"]; ok {
+		t.Fatal("unchanged list sent again")
 	}
 }

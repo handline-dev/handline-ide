@@ -717,6 +717,7 @@ func (d *Daemon) readsEnv() reads.Env {
 	}
 	if d.nodes != nil {
 		renv.AgentAway = d.nodes.AwayWords
+		renv.AgentAwaySince = d.agentAwaySince
 		renv.Node = d.nodeFacts
 		renv.NodeLoggedIn = d.nodes.LoggedIn
 		renv.NodeNewest = d.newestVersion
@@ -1024,6 +1025,20 @@ func (d *Daemon) agentAway(agent string) string {
 		return ""
 	}
 	return d.nodes.AwayWords(agent)
+}
+
+func (d *Daemon) agentAwaySince(agent string) (string, int64) {
+	if d.nodes == nil {
+		return "", 0
+	}
+	machine, since := d.nodes.Away(agent)
+	if machine == "" {
+		return "", 0
+	}
+	if since.IsZero() {
+		return machine, 0
+	}
+	return machine, since.Unix()
 }
 
 // paneRuns is what the terminal host says of the windows that run commands (watcher.Chat.Panes); nil when it cannot say.
