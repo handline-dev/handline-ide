@@ -44,7 +44,11 @@ export function useSharesDecided(): ShareEnd[] {
 export function ShareRow({ a }: { a: ShareAsk }) {
   const now = useNow();
   const by = `${useNameOf()(a.person)} · ${agoOrDate(a.at, now)}`;
-  return <DeviceAskRow row={shareKey(a.device)} by={by} title={titleOf(a)} of={{ line: 'Copies everyone’s chats and team data' }} />;
+  const devices = useRead('devices.list', {}).data?.devices;
+  const keeps = devices?.find((d) => d.id === a.device)?.master;
+  // eslint-disable-next-line handline/copy -- the agreed words, as the ask's own screen says it
+  const line = keeps ? 'Teammates’ agents can run on it too' : 'Copies everyone’s chats and team data';
+  return <DeviceAskRow row={shareKey(a.device)} by={by} title={titleOf(a)} of={{ line: devices && line }} />;
 }
 
 /** An answered ask under Decided. */

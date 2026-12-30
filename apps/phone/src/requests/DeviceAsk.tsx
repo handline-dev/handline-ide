@@ -3,6 +3,7 @@ import { useNavigation } from '@react-navigation/native';
 import { Check, Laptop, type LucideIcon } from 'lucide-react-native';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { Button, TextButton } from '#src/ui/Button.tsx';
+import { SkeletonLine } from '#src/ui/Skeleton.tsx';
 import { SIDE, useTheme } from '#src/ui/theme.ts';
 import { Txt } from '#src/ui/Txt.tsx';
 
@@ -25,14 +26,15 @@ type RowProps = {
   /** Who or what asks, and when. */
   by: string;
   title: string;
-  /** `line`: what waiting it says under the title; `end`: how it ended instead. */
-  of: { line: string } | { end: AskEnd };
+  /** `line`: what waiting it says under the title, undefined while that loads; `end`: how it ended instead. */
+  of: { line: string | undefined } | { end: AskEnd };
 };
 
 export function DeviceAskRow({ row, by, title, of }: RowProps) {
   const nav = useNavigation();
   const theme = useTheme();
   const end = 'end' in of ? of.end : null;
+  const said = 'end' in of ? of.end.word : of.line;
   return (
     <Pressable
       accessibilityRole="button"
@@ -59,9 +61,13 @@ export function DeviceAskRow({ row, by, title, of }: RowProps) {
         </Txt>
         <View style={s.meta}>
           {end && <end.icon size={16} color={end.ok ? theme.ok : theme.muted} />}
-          <Txt kind="sub" tone="muted" numberOfLines={1} style={s.shrink}>
-            {'end' in of ? of.end.word : of.line}
-          </Txt>
+          {said === undefined ? (
+            <SkeletonLine width={230} kind="sub" />
+          ) : (
+            <Txt kind="sub" tone="muted" numberOfLines={1} style={s.shrink}>
+              {said}
+            </Txt>
+          )}
         </View>
       </View>
     </Pressable>
