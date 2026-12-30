@@ -6,10 +6,7 @@ import { Linking, Pressable, StyleSheet, View } from 'react-native';
 import { SIDE, useTheme } from '#src/ui/theme.ts';
 import { Txt } from '#src/ui/Txt.tsx';
 
-// eslint-disable-next-line handline/copy -- the owner-approved words
-const STEPS = ['Install Tailscale on this iPhone.', 'Sign in with the same account as on your Mac.', 'Turn it on, then come back here.'];
-
-function SectionHead({ icon: Icon, title, hint }: { icon: LucideIcon; title: string; hint: string }) {
+function SectionHead({ icon: Icon, title }: { icon: LucideIcon; title: string }) {
   const theme = useTheme();
   return (
     <View style={s.sectionHead}>
@@ -18,9 +15,6 @@ function SectionHead({ icon: Icon, title, hint }: { icon: LucideIcon; title: str
       </View>
       <Txt kind="head" style={s.grow}>
         {title}
-      </Txt>
-      <Txt kind="meta" tone="muted">
-        {hint}
       </Txt>
     </View>
   );
@@ -36,7 +30,7 @@ export function RelaySheet() {
   // eslint-disable-next-line handline/copy -- the owner-approved words
   const wifi = 'Join the Wi-Fi your Mac is on.';
   // eslint-disable-next-line handline/copy -- the owner-approved words
-  const footer = `Through the relay you still have ${pages ? 'Chat, Requests, Tasks, Agent pages and Ports' : 'Chat, Requests and Tasks'}.`;
+  const account = 'Same account on both devices.';
   const rule = [s.rule, { backgroundColor: theme.line }];
   return (
     <View style={[s.sheet, { backgroundColor: theme.bg }]}>
@@ -51,30 +45,25 @@ export function RelaySheet() {
       <Txt tone="muted">{lead}</Txt>
       <View style={rule} />
       <View style={s.section}>
-        <SectionHead icon={Wifi} title="Same Wi-Fi" hint="home, office" />
+        <SectionHead icon={Wifi} title="Same Wi-Fi" />
         <Txt style={s.indent}>{wifi}</Txt>
       </View>
       <View style={rule} />
       <View style={s.section}>
-        <SectionHead icon={Globe} title="Tailscale" hint="anywhere, free" />
-        <View style={[s.steps, s.indent]}>
-          {STEPS.map((step, i) => (
-            <Txt key={step}>{`${i + 1}. ${step}`}</Txt>
-          ))}
-        </View>
-        <Pressable
-          accessibilityRole="link"
-          style={[s.button, s.indent, { borderColor: theme.lineStrong }]}
-          onPress={() => void Linking.openURL('https://tailscale.com/download')}
-        >
-          <Txt tone="link">Get Tailscale</Txt>
-          <ExternalLink size={16} color={theme.link} />
-        </Pressable>
+        <SectionHead icon={Globe} title="Tailscale" />
+        <Txt style={s.indent}>{account}</Txt>
       </View>
       <View style={rule} />
-      <Txt kind="meta" tone="muted" style={s.footer}>
-        {footer}
-      </Txt>
+      {/* iOS draws a floating sheet slightly smaller than laid out: the slop keeps the tap area over 44 pt. */}
+      <Pressable
+        accessibilityRole="link"
+        hitSlop={4}
+        style={s.more}
+        onPress={() => void Linking.openURL('https://handline.dev/connection')}
+      >
+        <Txt tone="link">Learn more</Txt>
+        <ExternalLink size={16} color={theme.link} />
+      </Pressable>
     </View>
   );
 }
@@ -88,16 +77,5 @@ const s = StyleSheet.create({
   sectionHead: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   tile: { width: 30, height: 30, borderRadius: 8, alignItems: 'center', justifyContent: 'center' },
   indent: { marginLeft: 42 },
-  steps: { gap: 6 },
-  button: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    alignSelf: 'flex-start',
-    gap: 6,
-    borderWidth: 1,
-    borderRadius: 10,
-    paddingHorizontal: 16,
-    paddingVertical: 10,
-  },
-  footer: { paddingTop: 2 },
+  more: { flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', gap: 6, minHeight: 44 },
 });
