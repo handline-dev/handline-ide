@@ -287,7 +287,7 @@ func (in redoIn) toFinisher() (*sentBack, string, error) {
 		"now on: `hl lesson add \"<the lesson>\" --task T%d`. Then work it again on your branch, and hand it to %s as before: it comes to "+
 		"%s first again.", in.tid, addr.Ref(in.me), n, in.comment, in.note, in.tid, addr.Ref(r.LandBy), addr.Ref(next))
 	if in.noReason {
-		told = fmt.Sprintf("T%d sent back by %s without a reason (comment %d): %s\n\nLook at the result again and ask on the task if it is not clear what to change. Then work it again and hand it to %s as before: it comes to %s first again.", in.tid, addr.Ref(in.me), in.comment, in.note, addr.Ref(r.LandBy), addr.Ref(next))
+		told = fmt.Sprintf("T%d sent back by %s without a reason (comment %d): %s\n\nRead the comments already on the task and work from them first. Ask on the task only if they do not say what to change. Then work it again and hand it to %s as before: it comes to %s first again.", in.tid, addr.Ref(in.me), in.comment, in.note, addr.Ref(r.LandBy), addr.Ref(next))
 	}
 	if in.skipped {
 		h, asked, err := confirmedHandOff(in.tx, in.tell, in.tid, in.me, r.By, told, told, paths.ListAgents(in.home), teamRouted)
@@ -334,7 +334,7 @@ func (in redoIn) toOther(pick, finisher string) (*sentBack, string, error) {
 	toNew := fmt.Sprintf("Sent back by %s, %d× (comment %d), from %s's work: %s%s\n\nContinue on it or start over, as the note says, and hand it "+
 		"to %s as before: it comes to %s first again.", addr.Ref(in.me), n, in.comment, addr.Ref(finisher), in.note, work, addr.Ref(r.LandBy), addr.Ref(next))
 	if in.noReason {
-		toNew = fmt.Sprintf("Sent back by %s without a reason (comment %d), from %s's work: %s%s\n\nLook at the result again and ask on the task if it is not clear what to change. Hand it to %s as before: it comes to %s first again.", addr.Ref(in.me), in.comment, addr.Ref(finisher), in.note, work, addr.Ref(r.LandBy), addr.Ref(next))
+		toNew = fmt.Sprintf("Sent back by %s without a reason (comment %d), from %s's work: %s%s\n\nRead the comments already on the task and work from them first. Ask on the task only if they do not say what to change. Hand it to %s as before: it comes to %s first again.", addr.Ref(in.me), in.comment, addr.Ref(finisher), in.note, work, addr.Ref(r.LandBy), addr.Ref(next))
 	}
 	h, asked, err := confirmedHandOff(tx, in.tell, in.tid, in.me, pick, in.note, toNew, paths.ListAgents(in.home), teamRouted)
 	if err != nil {

@@ -162,8 +162,8 @@ func TestAStorysSubTaskWaitsForTheFoundersOKBeforeItGoesToLand(t *testing.T) {
 	if got := said(as("", "task.redo", `"task":1,`)); got != "T1 sent back to gp/worker (2×)" {
 		t.Fatalf("empty redo: %q", got)
 	}
-	if count(t, d, "SELECT COUNT(*) FROM requests WHERE target = 'gp/worker' AND body LIKE '%without a reason%ask on the task%'") != 1 {
-		t.Fatal("the worker is not told to look again and ask")
+	if count(t, d, "SELECT COUNT(*) FROM requests WHERE target = 'gp/worker' AND body LIKE '%without a reason%Read the comments already on the task and work from them first. Ask on the task only if they do not say what to change.%'") != 1 {
+		t.Fatal("the worker is not told to use the existing comments first")
 	}
 	if got := said(hand(1, lander, "looked again")); !strings.HasPrefix(got, "T1 is Ready for human") {
 		t.Fatalf("after an empty redo: %q", got)

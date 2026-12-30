@@ -126,8 +126,11 @@ func TestAssigningATaskThatWaitsOnTheFounderIsNoApproval(t *testing.T) {
 	if !review(3).Ready || !owns(3, worker) {
 		t.Fatal("a refused assign moved the Ready task")
 	}
-	if got := errText(as("", "task.redo", fmt.Sprintf(`"task":3,"note":"redo it","to":%q,`, other))); got != "" || !owns(3, other) {
+	if got := errText(as("", "task.redo", fmt.Sprintf(`"task":3,"to":%q,`, other))); got != "" || !owns(3, other) {
 		t.Fatalf("task.redo to: %q", got)
+	}
+	if count(t, x.d, "SELECT COUNT(*) FROM requests WHERE target = ? AND body LIKE '%without a reason%Read the comments already on the task and work from them first. Ask on the task only if they do not say what to change.%'", other) != 1 {
+		t.Fatal("the picked agent is not told to use the existing comments first")
 	}
 
 }
