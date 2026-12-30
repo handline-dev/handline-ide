@@ -15,7 +15,7 @@ import { DeviceFailedCard } from '#src/settings/DeviceResult.tsx';
 import { useDeviceUpdating } from '#src/settings/DeviceUpdate.tsx';
 import { UpdateRing } from '#src/ui/UpdateProgress.tsx';
 import { SharedMark } from '#src/settings/SharedMark.tsx';
-import { LendRow } from '#src/settings/ShareRow.tsx';
+import { ShareRow } from '#src/settings/ShareRow.tsx';
 import { CellularRow } from '#src/settings/CellularRow.tsx';
 import { PersonMark } from '#src/settings/MachineItem.tsx';
 import { DeviceAccounts, LoginNeeds } from '#src/settings/DeviceAccounts.tsx';
@@ -55,8 +55,12 @@ function LentSections({ row, q, lit }: { row: DeviceRow; q: Devices; lit?: strin
   return (
     <>
       <DeviceResources node={row.node} row={row} q={q} />
-      {row.node && row.runner && <LendRow row={row} />}
-      {row.node?.cellular_limit !== undefined && row.kind === 'mac' && <CellularRow row={row} lit={lit} />}
+      {row.node && row.runner && (
+        <div className="divide-y divide-border rounded-xl border border-border bg-bg">
+          <ShareRow row={row} />
+          {row.node.cellular_limit !== undefined && row.kind === 'mac' && <CellularRow row={row} lit={lit} />}
+        </div>
+      )}
       {typeof battery === 'boolean' && (
         <p className="flex items-center gap-2 text-xs text-muted">
           {battery ? <BatteryMedium size={14} /> : <Plug size={14} />}
@@ -188,7 +192,16 @@ export function DevicePage({ row, q, back, lit }: { row: DeviceRow; q: Devices; 
       <Blockers row={row} q={q} />
       <LoginNeeds row={row} />
       <DeviceAccounts row={row} />
-      {row.master && <MachineSections row={row} q={q} />}
+      {row.master && (
+        <>
+          {row.node && (
+            <div className="rounded-xl border border-border bg-bg">
+              <ShareRow row={row} />
+            </div>
+          )}
+          <MachineSections row={row} q={q} />
+        </>
+      )}
       {!row.master && row.runner && <LentSections row={row} q={q} lit={lit} />}
     </SettingsPage>
   );

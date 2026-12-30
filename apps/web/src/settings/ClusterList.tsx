@@ -2,7 +2,7 @@
 // percent (amber with a warning mark over 80%), and where it stands in an update. A row opens its page.
 import { ChevronRight, RotateCw, TriangleAlert } from 'lucide-react';
 import type { MouseEvent } from 'react';
-import { useNameOf } from '@handline/app-data';
+import { useNameOf, useRead } from '@handline/app-data';
 import { ago, clockOrDay } from '@handline/app-core/shared';
 import type { UpdateMachine } from '#src/settings/data/clusterUpdate.ts';
 import { tooOld, useAlone, type DeviceRow } from '#src/settings/data/devices.ts';
@@ -64,10 +64,13 @@ export function ClusterRow({
   const live = r.online;
   const nameOf = useNameOf();
   const alone = useAlone();
+  const paired = useRead('devices.list', {}).data?.devices.find((d) => d.id === r.id);
+  const waiting = paired?.share_approval?.state === 'waiting';
   const hereWord = alone ? 'This Mac' : 'this Mac';
   const seen = r.since ? `Seen ${ago(r.since)}` : 'Never seen';
   const notes = [
     r.person && !alone ? nameOf(r.person) : null,
+    waiting ? 'waiting for approval' : null,
     r.here ? hereWord : null,
     !on && !r.runner ? seen : null,
     r.runner && on && r.on === false ? 'off' : null,

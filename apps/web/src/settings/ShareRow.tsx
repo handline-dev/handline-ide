@@ -1,57 +1,50 @@
-// Sharing, on a device's page: whether that Mac lends itself; only its own person sets the lend, everyone else reads it.
-import { useRead } from '@handline/app-data';
-import { type DeviceRow } from '#src/settings/data/devices.ts';
-import { useSetOne } from '#src/settings/data/setOne.ts';
+// A Mac's Share on its page: its own person's switch, and under it where the owners' approval stands; everyone else reads the same.
+import { useNameOf, useRead } from '@handline/app-data';
+import { useHello } from '@handline/app-react';
+import { clockOrDay, clockTime, day } from '@handline/app-core/shared';
+import { Clock } from 'lucide-react';
+import type { ReactNode } from 'react';
+import type { DeviceRow } from '#src/settings/data/devices.ts';
 import { Row } from '#src/settings/RegistryRow.tsx';
-import { toastFailed } from '#src/ui/toastFailed.ts';
-import { Select } from '#src/ui/Field.tsx';
-import { narrows, useNarrowShare } from '#src/settings/NarrowShare.tsx';
+import { askShare } from '#src/settings/ShareWindow.tsx';
+import { useSetOne } from '#src/settings/data/setOne.ts';
+import { refused } from '#src/settings/DeviceControls.tsx';
+import { openShareAsk } from '#src/requests/shareAsk.ts';
+import { Button } from '#src/ui/Button.tsx';
+import { Toggle } from '#src/ui/Toggle.tsx';
 
-type Lend = 'off' | 'team' | 'people';
-
-const LENDS: Record<Lend, string> = { off: 'Off', team: 'Whole team', people: 'Named people' };
-
-/** A Mac's lend: a select for its own person, else its value and who set it. */
-export function LendRow({ row }: { row: DeviceRow }) {
+export function ShareRow({ row }: { row: DeviceRow }) {
   const node = row.node!.id;
   const item = useRead('settings.list', { device: node }).data?.settings.find((s) => s.key === 'share');
-  const people = useRead('people.list', {}).data?.people ?? [];
+  const approval = useRead('devices.list', {}).data?.devices.find((d) => d.id === row.id)?.share_approval;
+  const hello = useHello();
+  const nameOf = useNameOf();
   const set = useSetOne(node);
-  const { narrow, busy } = useNarrowShare(node, row.name);
-  const value = (item?.value ?? item?.default ?? 'off') as Lend;
-  const change = (next: Lend) => {
-    if (!narrows(value, next)) return set.set('share', next, { device: node });
-    void narrow(next, () => set.setAsync('share', next, { device: node })).catch((e) => toastFailed('Share', e));
-  };
-  const by = item?.changed_by ?? row.person;
-  const who = people.find((p) => p.key === by)?.display_name.split(' ')[0];
+  const on = (item?.value ?? item?.default ?? 'off') !== 'off';
+  const first = (key: string) => nameOf(key).split(' ')[0];
+  const by = approval && (approval.by === hello?.caller.key ? 'you' : first(approval.by));
+  const waiting = approval?.state === 'waiting';
+  // An ask not yet answered has copied nothing: taking it back needs no window.
+  const turn = (next: boolean) =>
+    !next && waiting ? void set.setAsync('share', 'off', { device: node }).catch(refused) : void askShare(row.id, { on: next });
+  let note: ReactNode;
+  if (waiting) {
+    const words = row.mine ? 'Waiting for an owner to approve' : `${first(approval.by)} asks to share it`;
+    note = (
+      <span className="flex items-center gap-1.5">
+        <Clock size={12} />
+        {words} · not shared yet
+      </span>
+    );
+  } else if (approval?.state === 'approved') note = `Approved by ${by} · ${day(approval.at)}, ${clockTime(approval.at)}`;
+  else if (approval) note = `${by === 'you' ? 'You' : by} did not approve · ${clockOrDay(approval.at)}`;
+  let control: ReactNode = null;
+  if (row.mine) control = <Toggle label={`Share ${row.name}`} on={on} disabled={!item || set.isPending} onChange={turn} />;
+  else if (waiting && hello?.role === 'owner') control = <Button onClick={() => openShareAsk(row.id)}>Review</Button>;
+  else if (!approval) control = <span className="text-muted">{on ? 'On' : 'Off'}</span>;
   return (
-    <Row
-      label="Share this Mac"
-      end={
-        row.mine ? (
-          <Select
-            wrap="w-32"
-            aria-label={`Share ${row.name}`}
-            value={value}
-            disabled={!item || busy}
-            onChange={(e) => change(e.target.value as Lend)}
-          >
-            {(Object.keys(LENDS) as Lend[]).map((l) => (
-              <option key={l} value={l}>
-                {LENDS[l]}
-              </option>
-            ))}
-          </Select>
-        ) : (
-          <span className="text-muted">
-            {LENDS[value]}
-            {who && ` · set by ${who}`}
-          </span>
-        )
-      }
-    >
-      {null}
+    <Row label="Share this Mac" note={note}>
+      {control}
     </Row>
   );
 }
