@@ -25,7 +25,12 @@ contextBridge.exposeInMainWorld('handline', {
       on: port.on,
       send: (channel, ...args) => ipcRenderer.send(channel, ...args),
     },
-    { zoom: () => webFrame.getZoomFactor(), token: given?.token ?? null, pathOf: (f) => webUtils.getPathForFile(f as File) },
+    {
+      zoom: () => webFrame.getZoomFactor(),
+      token: given?.token ?? null,
+      pathOf: (f) => webUtils.getPathForFile(f as File),
+      mac: process.platform === 'darwin',
+    },
   ),
 });
 try {

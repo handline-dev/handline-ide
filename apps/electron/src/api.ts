@@ -18,8 +18,8 @@ export interface Ipc {
 }
 
 /** `token`: the page's device token at load, null while there is none. `pathOf`: the path of a File the person dragged in
- * (webUtils.getPathForFile), '' for any other. */
-type ApiOptions = { zoom?: () => number; token?: string | null; pathOf?: (file: object) => string };
+ * (webUtils.getPathForFile), '' for any other. `mac`: the shell has the macOS share menu; without it the page is given no shareLink. */
+type ApiOptions = { zoom?: () => number; token?: string | null; pathOf?: (file: object) => string; mac?: boolean };
 
 /** Settings' Updates: what it shows, and what it sets. */
 const updateSettings = (call: ReturnType<typeof invoker>) => ({
@@ -29,7 +29,7 @@ const updateSettings = (call: ReturnType<typeof invoker>) => ({
   setAutomaticUpdate: (on: boolean) => call<{ ok: true }>(CHANNELS.setAutomaticUpdate, on),
 });
 
-export function makeApi(ipc: Ipc, { zoom = () => 1, token = null, pathOf = () => '' }: ApiOptions = {}): ShellApi {
+export function makeApi(ipc: Ipc, { zoom = () => 1, token = null, pathOf = () => '', mac = false }: ApiOptions = {}): ShellApi {
   // What comes before the page registered (a click, a link the app was opened with) is kept and delivered to the first listener.
   const waiting: NavigateTo[] = [];
   let listener: ((to: NavigateTo) => void) | null = null;
@@ -80,6 +80,7 @@ export function makeApi(ipc: Ipc, { zoom = () => 1, token = null, pathOf = () =>
     compose: (a) => call(CHANNELS.compose, a ?? {}),
     cancelCompose: () => call(CHANNELS.cancelCompose),
     pickFolder: () => call(CHANNELS.pickFolder),
+    ...(mac ? shareApi(call) : {}),
     capturePreview: (id) => call(CHANNELS.capturePreview, id),
     pickElement: (id) => call(CHANNELS.pickElement, id),
     cancelPick: (id) => call(CHANNELS.cancelPick, id),
@@ -151,6 +152,11 @@ export function makeApi(ipc: Ipc, { zoom = () => 1, token = null, pathOf = () =>
       };
     },
   };
+}
+
+/** window.handline.shareLink: the menu opening is the whole answer. */
+function shareApi(call: ReturnType<typeof invoker>): Pick<ShellApi, 'shareLink'> {
+  return { shareLink: async (url, at) => void (await call(CHANNELS.shareLink, { url, at })) };
 }
 
 /** window.handline's notice settings of this Mac: read, changed, and told on every change. */

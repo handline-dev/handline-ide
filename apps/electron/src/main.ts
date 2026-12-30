@@ -4,7 +4,7 @@ import type { UpdateLooked } from '@handline/app-core/shared';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { app, BrowserWindow, dialog, ipcMain, session, shell } from 'electron';
+import { app, BrowserWindow, ipcMain, session, shell } from 'electron';
 import { setMinSize } from '#src/window-min.ts';
 import type { DaemonClient } from '@handline/client';
 import { drawsTray, inBackground } from '#src/background.ts';
@@ -16,7 +16,7 @@ import { onAnotherAddress } from '#src/joined.ts';
 import { pageBoard, pageUrl } from '#src/page-board.ts';
 import { noteWindow, openExtras, tellEvery, windowsOf } from '#src/extra-windows.ts';
 import { Composer, LOGIN_PROBE, loginAnswer, sweepTemp, type EditorEnv } from '#src/editor.ts';
-import { chooseFolder, serveFolderPick } from '#src/folder-pick.ts';
+import { servePanels } from '#src/system-panels.ts';
 import { handleOpen, handleOpenIn } from '#src/open-in-serve.ts';
 import { Devices } from '#src/devices.ts';
 import { handleMacAccess } from '#src/mac-access-app.ts';
@@ -192,7 +192,7 @@ function handleConnection(origin: string, own: Own, { f, release }: { f?: Follow
   });
   ipcMain.handle(CHANNELS.follow, (e) => c.follow(e));
   ipcMain.handle(CHANNELS.checkUpdate, (e) => c.checkUpdate(e));
-  serveFolderPick(ipcMain, origin, chooseFolder(dialog, live));
+  servePanels(origin, live);
 }
 
 /** `hl` in ~/.local/bin, linked to the one inside the bundle: at each start of the bundle's daemon (a launch, an update's relaunch),

@@ -51,6 +51,7 @@ export const CHANNELS = {
   updateAct: 'handline:updateAct',
   token: 'handline:token',
   pickFolder: 'handline:pickFolder',
+  shareLink: 'handline:shareLink',
   settingsGet: 'handline:settingsGet',
   settingsSet: 'handline:settingsSet',
   capturePreview: 'handline:capturePreview',

@@ -291,6 +291,9 @@ export interface ShellApi {
   cancelCompose?(): Promise<{ ok: true } | Fail<'bad_request'>>;
   /** The system's chooser for one folder: its path, or null when the person cancels. Absent in a shell that lacks it (a plain browser). */
   pickFolder?(): Promise<{ ok: true; path: string | null } | Fail<'bad_request'>>;
+  /** Opens the macOS share menu for a link over this window, at `at` in the page's CSS pixels (the button's corner). Absent off a Mac,
+   * where the page draws no Share. */
+  shareLink?(url: string, at: { x: number; y: number }): Promise<void>;
   /** A web tab's page as it is now, a PNG (base64), by the id webPaint's open gave. */
   capturePreview?(id: number): Promise<{ ok: true; png: string } | Fail<'bad_request' | 'unavailable'>>;
   /** One element of that page, picked by the person's next click in it: the page as drawn then (a PNG, base64) and the element, cut
