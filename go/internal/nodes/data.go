@@ -9,7 +9,6 @@ import (
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/internal/boardcopy"
 	"github.com/handline/handline/go/internal/runner"
-	"github.com/handline/handline/go/kit/actor"
 	"github.com/handline/handline/go/kit/joined"
 	"github.com/handline/handline/go/kit/store"
 	"github.com/handline/handline/go/protocol/rpc"
@@ -48,7 +47,7 @@ func (r *Registry) OpensBoard(node string) (opens, heard bool, err error) {
 // dataStatus is data.status: where the board is held. chats is the main computer first, then each shared machine, which keeps a
 // copy; the main computer alone is a team with no copy.
 // shareable is whether another machine of the team could be shared and keep one. A machine whose copy last held all of the master's more than the copy's retention ago has stopped: it will start over from a
-// snapshot. One on the relay is paused, as the daemon pulls nothing there, nor while held on cellular data or in Low Data Mode (why cellular). Workspaces are listed with no folders yet.
+// snapshot. One on the relay is paused, as the daemon pulls nothing there, nor while held on cellular data or in Low Data Mode (why cellular).
 func (r *Registry) dataStatus(_ *rpc.Conn, _ map[string]any) (any, error) {
 	self := joined.NodeIDOf(r.Home)
 	chats := []any{map[string]any{"node": self, "main": true, "state": "live"}}
@@ -80,13 +79,9 @@ func (r *Registry) dataStatus(_ *rpc.Conn, _ map[string]any) (any, error) {
 		}
 		shareable = shareable || person != ""
 	}
-	held, err := team.HeldWorkspaces(r.DB)
+	workspaces, err := r.dataWorkspaces()
 	if err != nil {
 		return nil, err
-	}
-	workspaces := []any{}
-	for _, w := range held {
-		workspaces = append(workspaces, map[string]any{"workspace": actor.Key(actor.Workspace, w.ID), "node": w.Machine, "folders": []any{}})
 	}
 	return map[string]any{"chats": chats, "shareable": shareable, "workspaces": workspaces}, nil
 }

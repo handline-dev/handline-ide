@@ -76,16 +76,16 @@ func WorkspacesOn(q db.Q, node string) (int, error) {
 	return n, err
 }
 
-// HeldWorkspace is a workspace and the machine its folders are on.
+// HeldWorkspace is a workspace, the machine its folders are on and its folders' columns.
 type HeldWorkspace struct {
-	ID      int64
-	Machine string
+	ID                            int64
+	Machine, Folder, AddedFolders string
 }
 
-// HeldWorkspaces is each workspace and its machine.
+// HeldWorkspaces is each workspace, its machine and its folders' columns.
 func HeldWorkspaces(q db.Q) ([]HeldWorkspace, error) {
-	return db.Collect[HeldWorkspace](q.Query("SELECT id, COALESCE(machine, '') FROM workspaces ORDER BY id"))(func(rs *sql.Rows) (w HeldWorkspace, err error) {
-		return w, rs.Scan(&w.ID, &w.Machine)
+	return db.Collect[HeldWorkspace](q.Query("SELECT id, COALESCE(machine, ''), folder, added_folders FROM workspaces ORDER BY id"))(func(rs *sql.Rows) (w HeldWorkspace, err error) {
+		return w, rs.Scan(&w.ID, &w.Machine, &w.Folder, &w.AddedFolders)
 	})
 }
 
