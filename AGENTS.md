@@ -94,8 +94,9 @@ True for any agent, whatever tool runs it. Your name is in `$HANDLINE_AGENT`.
    included (a made-up noreply address credits a stranger's account). A fresh clone sets it once, before its first commit:
    `git config user.email "$(gh api user --jq '"\(.id)+\(.login)@users.noreply.github.com"')"`.
    `tools/localrefs.py` enforces it, and refuses an @-mention outside code in a commit message: in the git hooks
-   (`tools/githooks`, on in a worktree once `pnpm install` runs there; the pre-commit hook also formats and lints the
-   staged app files), in `check.sh --group files` before a push (`localrefs.py authors`, asking `gh` for the account), and
+   (`tools/githooks`, on in every worktree once `pnpm install` has set the clone up; the pre-commit hook also formats and
+   lints the staged app files, and holds staged Go to gofmt, golangci-lint and the layer and size tests,
+   `tools/check-go-staged.sh`), in `check.sh --group files` before a push (`localrefs.py authors`, asking `gh` for the account), and
    in CI on each push to main (commit-identity) and on a pull request (pr-rules):
    `tools/localrefs.py diff main...<sha>` and `tools/localrefs.py log main..<sha>`.
 7. A leftover on one machine (a stuck row, a stale card) is cleaned by hand and reported on the task: cancel it in
@@ -126,10 +127,11 @@ agent from the daemon's database; this file does not repeat them.
   commit as the change. A screen change posts pictures and adds no render test; when it
   breaks an existing test in `apps/web/test`, it updates that test.
   To see or press a screen in the desktop app, `node tools/app.mjs start|shot|click|hover|key|type|text|eval|drag-check|stop` runs a separate test instance (never the user's window); `stop` it when done.
-  Work is not done until the tests pass. While iterating, run only the
-  tests you touched (`cd go && go test ./internal/<pkg> -run <name>`, but `tools/test-go.sh ./internal/<pkg> -run <name>` for
+  Work is not done until the tests pass. A builder runs only the
+  tests they touched (`cd go && go test ./internal/<pkg> -run <name>`, but `tools/test-go.sh ./internal/<pkg> -run <name>` for
   internal/clustertest and internal/daemon, whose tests run the daemon it builds; for an app, the test files you touched and
-  the package typecheck); run the whole suite only through `tools/check.sh` before the push. For a Go change, also run Go with `-race` at the exact sha
+  the package typecheck), and does not run `tools/check.sh`: where the workspace has a land_by agent, that agent alone runs
+  the full check before the push; with none, whoever pushes runs it. For a Go change, a builder also runs Go with `-race` at the exact sha
   on the packages it touches (`HANDLINE_GO_RACE=1 tools/test-go.sh ./internal/<pkg>/...`: the variable adds `-race` to the Go tests, leaving the SQLite library uninstrumented, and only this run sets it; in the
   foreground with a 600000 ms Bash timeout, never in the background); the whole suite under `-race` is the nightly run on main, which opens an issue when it fails.
   A count you quote is not a verdict. `tools/check.sh` runs nothing for documentation; for anything else
@@ -151,8 +153,8 @@ agent from the daemon's database; this file does not repeat them.
 - Landing: no pull requests. Keep your meaningful commits (no squash); fold review fixups into the commit they fix,
   and give a commit made before the release-note rule its line. The
   author has a review subagent read the diff before handing the branch on; where the workspace has a land_by agent, it
-  runs no review: landing is serial. Just before pushing, `git fetch` and `git rebase origin/main` (no merge commits), get
-  `tools/check.sh` green, then `git push origin HEAD:main` (fast-forward only, never force). If the push is refused,
+  runs no review: landing is serial. Just before pushing, whoever pushes (the land_by agent, or with none the author) does
+  `git fetch` and `git rebase origin/main` (no merge commits), gets `tools/check.sh` green, then `git push origin HEAD:main` (fast-forward only, never force). If the push is refused,
   fetch, rebase and check again. Whoever turns main red fixes it first. Land a task by handing it off: the daemon records its change from
   your branch at your finish, and the lander lands from that branch, not from `origin/<branch>`, so do not push your branch.
   Do not open a second task to land it. Where the workspace's land_check runs `hl land check`,

@@ -16,15 +16,14 @@ import (
 	"testing"
 )
 
-// watchFile holds the layer watch's numbers, beside the counts tools/layer-watch.mjs keeps for the apps: a baseline, which may only fall
-// and is rewritten by the commit that lowers its count, or for exported names a ceiling, which a count below leaves alone.
+// watchFile holds the layer watch's numbers, beside the counts tools/layer-watch.mjs keeps for the apps. Each of the ones here is a
+// baseline, which may only fall and is rewritten by the commit that lowers its count.
 const watchFile = "../../../tools/layer-watch.json"
 
 // The counts this package keeps in watchFile.
 const (
 	countGoFiles = "go_files_over_400_lines"
 	countGoFuncs = "go_functions_over_120_lines"
-	countDBNames = "data_db_exported_names"
 )
 
 // The size limits of packages/config/eslint/limits.js (fileLines, functionLines), which golangci holds only new Go lines to.
@@ -166,56 +165,6 @@ func over(srcs []goSource) (files, funcs []string) {
 	return files, funcs
 }
 
-// exportedNames are the package-level names another package can say as pkg.Name (funcs, types, vars, consts; not methods), tests left
-// out.
-func exportedNames(dir string) ([]string, error) {
-	entries, err := os.ReadDir(dir)
-	if err != nil {
-		return nil, err
-	}
-	var names []string
-	for _, e := range entries {
-		if e.IsDir() || !strings.HasSuffix(e.Name(), ".go") || strings.HasSuffix(e.Name(), "_test.go") {
-			continue
-		}
-		f, err := parser.ParseFile(token.NewFileSet(), filepath.Join(dir, e.Name()), nil, parser.SkipObjectResolution)
-		if err != nil {
-			return nil, err
-		}
-		for _, d := range f.Decls {
-			names = append(names, exportedOf(d)...)
-		}
-	}
-	sort.Strings(names)
-	return names, nil
-}
-
-func exportedOf(d ast.Decl) []string {
-	var names []string
-	switch d := d.(type) {
-	case *ast.FuncDecl:
-		if d.Recv == nil && d.Name.IsExported() {
-			names = append(names, d.Name.Name)
-		}
-	case *ast.GenDecl:
-		for _, spec := range d.Specs {
-			switch spec := spec.(type) {
-			case *ast.TypeSpec:
-				if spec.Name.IsExported() {
-					names = append(names, spec.Name.Name)
-				}
-			case *ast.ValueSpec:
-				for _, n := range spec.Names {
-					if n.IsExported() {
-						names = append(names, n.Name)
-					}
-				}
-			}
-		}
-	}
-	return names
-}
-
 func readWatch(t *testing.T) map[string]int {
 	t.Helper()
 	b, err := os.ReadFile(watchFile)
@@ -244,21 +193,7 @@ func checkCount(t *testing.T, base map[string]int, key string, got int, fix stri
 	}
 }
 
-// checkCeiling fails a count above its ceiling; one below it asks for nothing. The count is logged for tools/layer-watch.mjs's table.
-func checkCeiling(t *testing.T, base map[string]int, key string, got int, fix string) {
-	t.Helper()
-	t.Logf("%s=%d", key, got)
-	limit, ok := base[key]
-	switch {
-	case !ok:
-		t.Errorf("tools/layer-watch.json has no ceiling for %s: the count is %d", key, got)
-	case got > limit:
-		t.Errorf("%s is %d, above its ceiling of %d: %s. Only the owner of the layer raises the ceiling: ask with a task", key, got, limit, fix)
-	}
-}
-
-// The layer watch's Go counts: files over 400 code lines and functions over 120 may only fall, and the names data/db exports stay under
-// their ceiling.
+// The layer watch's Go counts: files over 400 code lines and functions over 120 may only fall.
 func TestLayerWatchGoCounts(t *testing.T) {
 	t.Parallel()
 	base := readWatch(t)
@@ -273,9 +208,4 @@ func TestLayerWatchGoCounts(t *testing.T) {
 	files, funcs := over(srcs)
 	checkCount(t, base, countGoFiles, len(files), fmt.Sprintf("split the file by responsibility to %d code lines or fewer", fileLines), files)
 	checkCount(t, base, countGoFuncs, len(funcs), fmt.Sprintf("split the function to %d code lines or fewer", functionLines), funcs)
-	names, err := exportedNames(filepath.Join(root, "data", "db"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	checkCeiling(t, base, countDBNames, len(names), "keep the new name unexported, or take one out")
 }

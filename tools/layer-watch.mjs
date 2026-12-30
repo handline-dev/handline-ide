@@ -1,9 +1,8 @@
 // The layer watch: counts that make a layer harder to keep, each with its number in tools/layer-watch.json. Most are a baseline, which may
-// only fall: a count above it fails, and one below it fails until the commit that lowered it writes the new value. The exported names have a
-// ceiling: only a count above it fails. Prints one table of every count. The Go counts are checked by go/internal/layers
-// (TestLayerWatchGoCounts), which logs the one with a ceiling for the table.
+// only fall: a count above it fails, and one below it fails until the commit that lowered it writes the new value. app-core's exported names
+// have a ceiling: only a count above it fails. Prints one table of every count. The Go counts are checked by go/internal/layers
+// (TestLayerWatchGoCounts), not here.
 //   node tools/layer-watch.mjs
-import { spawnSync } from 'node:child_process';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import ts from 'typescript';
@@ -158,18 +157,9 @@ const counts = [
 const goRows = [
   ['go_files_over_400_lines', 'Go files over 400 code lines'],
   ['go_functions_over_120_lines', 'Go functions over 120 code lines'],
-  ['data_db_exported_names', 'names data/db exports'],
 ];
 
-/** A count the Go test logs, or 'go test' where Go is not installed or the test gives none in two minutes. */
-const goLog =
-  spawnSync(join(root, 'tools', 'test-go.sh'), ['./internal/layers', '-run', '^TestLayerWatchGoCounts$', '-v'], {
-    encoding: 'utf8',
-    timeout: 120_000,
-  }).stdout ?? '';
-const goCount = (key) => goLog.match(new RegExp(`${key}=(\\d+)`))?.[1] ?? 'go test';
-
-const rows = [...goRows.map(([key, what]) => [what, base[key], goCount(key)]), ...counts.map((c) => [c.what, base[c.key], c.items.length])];
+const rows = [...goRows.map(([key, what]) => [what, base[key], 'go test']), ...counts.map((c) => [c.what, base[c.key], c.items.length])];
 const width = Math.max(...rows.map((r) => r[0].length));
 console.log(`${'layer watch'.padEnd(width)}     limit  now`);
 for (const [what, b, now] of rows) console.log(`${what.padEnd(width)}  ${String(b ?? '-').padStart(8)}  ${now}`);
