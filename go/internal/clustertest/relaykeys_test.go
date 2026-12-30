@@ -11,6 +11,8 @@ import (
 	"github.com/handline/handline/go/internal/cluster"
 	"github.com/handline/handline/go/internal/relay"
 	"github.com/handline/handline/go/kit/joined"
+	"github.com/handline/handline/go/kit/owners"
+	"github.com/handline/handline/go/kit/protected"
 )
 
 // The master killed and taken over while signed in: the new master still gives its devices the old master's key, which the board's copy
@@ -62,6 +64,11 @@ func TestAMasterThatTookOverStillGivesTheOldMastersKey(t *testing.T) {
 	oldOwn := keys(r2)[0]
 	share(t, c.Master, c.Master) // the old main computer stays one that can be it again, and so keeps its key listed
 	copied(t, c.Master, r1)
+	// The approval reaches runner1 by a heartbeat, not with the board's copy; without it, runner1 lists the old one's key for no one.
+	waitFor(t, "runner1 told the old main computer is shared", func() bool {
+		kept := &protected.Store{Root: protected.RootUnder(r1.UserHome(), r1.Home)}
+		return owners.Shares(kept)[joined.NodeIDOf(c.Master.Home)].State == owners.ShareApproved
+	})
 	if err := c.Master.Kill(); err != nil {
 		t.Fatal(err)
 	}
