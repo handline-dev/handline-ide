@@ -19,13 +19,15 @@ const PARTLY = true;
  * text is ever run. Lists keep the numbers as written (1. 2. or 1) 2)), not renumbered. In text, a task (T1234), a web address
  * and a repo path (apps/web/src/main.tsx:12) open in a tab: a click here. A stored mention (<@key>) reads as @name. */
 /** `lead`: drawn at the start of the first paragraph, in its line (a comment's @mention of whom it went to).
- * `pictures`: what is known of the pictures the text names; one with a size takes its room before it is read. */
+ * `pictures`: what is known of the pictures the text names, beside what a `PictureSizes` around it says; one with a size takes its
+ * room before it is read. */
 export function Markdown({ text, lead, author, pictures }: { text: string; lead?: ReactNode; author?: string; pictures?: Sized[] }) {
   const directory = useDirectory();
   const tokens = marked.lexer(renderRefs(directory, text), { gfm: true, breaks: true });
   // In a chat line, every code fence is numbered in order (app-core commandOf), and each inline `! ` span from BANG_FROM: a command's
   // run is named by that number.
   const of = useContext(CommandsOf);
+  const around = useContext(Sizes);
   const fences = new Map<Token, { n: number; command: string | null }>();
   if (of) {
     // Link text is drawn as plain words, so a span in it is no command and takes no number.
@@ -46,7 +48,7 @@ export function Markdown({ text, lead, author, pictures }: { text: string; lead?
   return (
     <Fences.Provider value={of && { of, n: fences }}>
       <WrittenBy.Provider value={author}>
-        <Sizes.Provider value={pictures}>
+        <Sizes.Provider value={pictures && around ? [...pictures, ...around] : (pictures ?? around)}>
           <div className="flex flex-col gap-2 wrap-anywhere">{blocks(tokens, lead)}</div>
         </Sizes.Provider>
       </WrittenBy.Provider>
@@ -57,6 +59,9 @@ export function Markdown({ text, lead, author, pictures }: { text: string; lead?
 type Sized = { id: string; width?: number; height?: number };
 
 const Sizes = createContext<Sized[] | undefined>(undefined);
+
+/** Picture sizes for every text drawn inside, as a task page gives its own. */
+export const PictureSizes = Sizes.Provider;
 
 /** The agent who wrote the text: a loopback link in it is that agent's machine's, not this one's. */
 const WrittenBy = createContext<string | undefined>(undefined);
