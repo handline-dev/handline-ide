@@ -107,23 +107,30 @@ func (a *lanAdvert) close() {
 	}
 }
 
-// lanDoor is the doors other machines on the LAN can dial and check by one certificate: the first of the default and candidate hosts
-// with a fingerprint that is not loopback, and each other one presenting it.
+// lanDoor is the doors served now that other machines on the LAN can dial and check by one certificate, one ip:port for each IP that
+// is not loopback: those of the first host with a fingerprint, and of each other one presenting it. It reads what is served, not the
+// hosts a pairing names: while Tailscale is up or -advertise is set those are Tailscale's, and its plain door has no fingerprint.
 func (d *Daemon) lanDoor() (addrs []string, fp string) {
 	n := d.net
 	if n == nil {
 		return nil, ""
 	}
-	for _, host := range append([]string{n.defaultHost()}, n.candidateHosts()...) {
+	for _, host := range n.hosts() {
 		door, ok := n.door(host)
-		if !ok || door.Fingerprint == "" || fp != "" && door.Fingerprint != fp || slices.Contains(addrs, door.Addr) {
+		if !ok || door.Fingerprint == "" || fp != "" && door.Fingerprint != fp {
 			continue
 		}
-		at, _, err := net.SplitHostPort(door.Addr)
-		if ip := net.ParseIP(at); err != nil || at == "localhost" || ip != nil && ip.IsLoopback() {
+		_, port, err := net.SplitHostPort(door.Addr)
+		if err != nil {
 			continue
 		}
-		addrs, fp = append(addrs, door.Addr), door.Fingerprint
+		for _, at := range door.IPs {
+			addr := net.JoinHostPort(at, port)
+			if ip := net.ParseIP(at); ip == nil || ip.IsLoopback() || slices.Contains(addrs, addr) {
+				continue
+			}
+			addrs, fp = append(addrs, addr), door.Fingerprint
+		}
 	}
 	return addrs, fp
 }
