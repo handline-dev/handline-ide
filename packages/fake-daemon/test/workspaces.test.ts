@@ -139,7 +139,7 @@ test('workspace.create prefers Claude on the target machine, then the first sign
   daemon.accounts.add({ name: 'first-codex', vendor: 'codex' });
   daemon.accounts.add({ name: 'blocked-codex', vendor: 'codex' });
   daemon.accounts.stall('blocked-codex', { reason: 'no credits' });
-  daemon.admin.lend({ id: 'd-studio', name: 'Studio', kind: 'mac', on: true });
+  daemon.admin.lend({ id: 'd-studio', name: 'Studio', kind: 'mac' });
   daemon.accounts.add({ name: 'runner-codex', vendor: 'codex', login_state: 'needs_login', machines: [RUNNER_NODE] });
   const make = async (name: string, machine?: string) => {
     await client.call('workspace.create', { name, machine });
@@ -387,22 +387,22 @@ test("setting.set keeps a workspace's icon or tint, lists them while set, a rese
   client.close();
 });
 
-test('workspace.create and folder.clone on a lent machine: an On one takes it and lists the workspace there, an Off or unknown one is refused', async () => {
+test('workspace.create and folder.clone on a lent machine: an online one takes it and lists the workspace there, an offline or unknown one is refused', async () => {
   const { client, daemon } = setup();
   await client.start();
-  daemon.admin.lend({ id: 'd-studio', name: 'Studio', kind: 'mac', on: true });
-  daemon.admin.lend({ id: 'd-air', name: 'Air', kind: 'mac', on: false });
+  daemon.admin.lend({ id: 'd-studio', name: 'Studio', kind: 'mac' });
+  daemon.admin.lend({ id: 'd-air', name: 'Air', kind: 'mac', connected: false });
   await client.call('workspace.create', { name: 'far', machine: 'n-d-studio', request_id: 'wm-1' });
   assert.equal((await named(client, 'far')).machine, 'n-d-studio');
   await assert.rejects(
-    client.call('workspace.create', { name: 'off', machine: 'n-d-air', request_id: 'wm-2' }),
+    client.call('workspace.create', { name: 'away', machine: 'n-d-air', request_id: 'wm-2' }),
     refusedWith('refused', 'state'),
   );
   await assert.rejects(
     client.call('workspace.create', { name: 'gone', machine: 'n-nope', request_id: 'wm-3' }),
     refusedWith('refused', 'state'),
   );
-  assert.ok(!(await names(client)).includes('off'));
+  assert.ok(!(await names(client)).includes('away'));
   const c = await client.call('folder.clone', { url: 'https://github.com/x/tool.git', machine: 'n-d-studio' });
   assert.equal(c.path, `${daemon.admin.projectsFolder()}/tool`);
   await assert.rejects(
@@ -412,12 +412,11 @@ test('workspace.create and folder.clone on a lent machine: an On one takes it an
   client.close();
 });
 
-test('workspace.move: an unknown machine is not_found; a target on another version, or an Off or offline one, the target or the workspace own (offline under a minute), is refused and it stays', async () => {
+test('workspace.move: an unknown machine is not_found; a target on another version, or an offline one, the target or the workspace own (offline under a minute), is refused and it stays', async () => {
   const { client, daemon } = setup();
   await client.start();
-  daemon.admin.lend({ id: 'd-mini', name: 'Mini', kind: 'mac', on: true });
-  daemon.admin.lend({ id: 'd-air', name: 'Air', kind: 'mac', on: false });
-  daemon.admin.lend({ id: 'd-studio', name: 'Studio', kind: 'mac', on: true, connected: false });
+  daemon.admin.lend({ id: 'd-mini', name: 'Mini', kind: 'mac' });
+  daemon.admin.lend({ id: 'd-studio', name: 'Studio', kind: 'mac', connected: false });
   const move = (workspace: string, machine: string) =>
     client.call('workspace.move', { workspace, machine, wait: true, request_id: `mv-${workspace}-${machine}` });
   const why = (reason: string) => (e: RpcError) => e.code === 'refused' && e.gate === 'state' && e.message === reason;
@@ -426,14 +425,11 @@ test('workspace.move: an unknown machine is not_found; a target on another versi
     (e: RpcError) => e.code === 'not_found' && e.data?.what === 'machine' && e.data?.name === 'n-nope',
   );
   await assert.rejects(move('handline', 'm-fake'), why('handline is on mac already.'));
-  await assert.rejects(move('handline', 'n-d-air'), why('Air is set to Off: handline can move there when it is back.'));
   await assert.rejects(move('handline', 'n-d-studio'), why('Studio is offline: handline can move there when it is back.'));
-  daemon.admin.lend({ id: 'd-old', name: 'MacBook', kind: 'mac', on: true, lent: { version: '0.41.0' } });
+  daemon.admin.lend({ id: 'd-old', name: 'MacBook', kind: 'mac', lent: { version: '0.41.0' } });
   const runs = 'MacBook runs Handline 0.41.0, too old for this main computer: update it to take work.';
   await assert.rejects(move('handline', 'n-d-old'), why(runs));
   assert.equal((await named(client, 'handline')).machine, 'm-fake');
-  daemon.spaces.putOn('handline', 'n-d-air');
-  await assert.rejects(move('handline', 'n-d-mini'), why('Air is set to Off: move handline when it is back.'));
   daemon.spaces.putOn('handline', 'n-d-gone');
   await assert.rejects(move('handline', 'm-fake'), why('n-d-gone is offline: move handline when it is back.'));
   daemon.spaces.putOn('handline', 'n-d-studio');
@@ -454,7 +450,7 @@ test('workspace.move: an unknown machine is not_found; a target on another versi
 test('workspace.move tells nodes.changed as well as workspaces.changed, since node.status counts the workspaces on each machine', async () => {
   const { client, daemon } = setup();
   await client.start();
-  daemon.admin.lend({ id: 'd-mini', name: 'Mini', kind: 'mac', on: true });
+  daemon.admin.lend({ id: 'd-mini', name: 'Mini', kind: 'mac' });
   const types: string[] = [];
   client.onEvent((e) => types.push(e.type));
   await client.subscribe(['nodes', 'workspaces']);
@@ -466,7 +462,7 @@ test('workspace.move tells nodes.changed as well as workspaces.changed, since no
 test('workspace.move holds the move open on workspaces.list: its stage and the machine it goes to, absent before', async () => {
   const { client, daemon } = setup();
   await client.start();
-  daemon.admin.lend({ id: 'd-mini', name: 'Mini', kind: 'mac', on: true });
+  daemon.admin.lend({ id: 'd-mini', name: 'Mini', kind: 'mac' });
   assert.equal((await named(client, 'handline')).moving, undefined);
   await client.call('workspace.move', { workspace: 'handline', machine: 'n-d-mini', request_id: 'mv-held' });
   const { moving } = await named(client, 'handline');
@@ -478,8 +474,8 @@ test('workspace.move off a machine offline over a minute takes it from its remot
   const { client, daemon } = setup();
   await client.start();
   const ago = new Date(Date.now() - 12 * 60_000).toISOString();
-  daemon.admin.lend({ id: 'd-mba', name: 'MacBook Air', kind: 'mac', on: true, connected: false, lent: { online: false, last_seen: ago } });
-  daemon.admin.lend({ id: 'd-studio', name: 'Studio', kind: 'mac', on: true, connected: false });
+  daemon.admin.lend({ id: 'd-mba', name: 'MacBook Air', kind: 'mac', connected: false, lent: { online: false, last_seen: ago } });
+  daemon.admin.lend({ id: 'd-studio', name: 'Studio', kind: 'mac', connected: false });
   const move = (workspace: string, machine: string, n: string) =>
     client.call('workspace.move', { workspace, machine, wait: true, request_id: `mo-${n}` });
   daemon.spaces.putOn('handline', 'n-d-mba');
@@ -487,7 +483,7 @@ test('workspace.move off a machine offline over a minute takes it from its remot
     move('handline', 'n-d-studio', '1'),
     (e: RpcError) => e.code === 'refused' && e.message === 'Studio is offline: handline can move there when it is back.',
   );
-  daemon.admin.lend({ id: 'd-old', name: 'MacBook', kind: 'mac', on: true, lent: { version: '0.41.0' } });
+  daemon.admin.lend({ id: 'd-old', name: 'MacBook', kind: 'mac', lent: { version: '0.41.0' } });
   await assert.rejects(
     move('handline', 'n-d-old', '4'),
     (e: RpcError) => e.code === 'refused' && e.message.startsWith('MacBook runs Handline 0.41.0, too old for this main computer: '),
@@ -607,7 +603,7 @@ test('repos.chats lists a folder’s chats, and workspace.create with a carry is
 test('action.cancel ends a move at any stage and puts the workspace back; one that ended is settled', async () => {
   const { client, daemon } = setup();
   await client.start();
-  daemon.admin.lend({ id: 'd-mini', name: 'Mini', kind: 'mac', on: true });
+  daemon.admin.lend({ id: 'd-mini', name: 'Mini', kind: 'mac' });
   const cancel = async () =>
     client.call('action.cancel', { id: (await named(client, 'handline')).last_action!.id, request_id: `mv-cancel-${Math.random()}` });
   const settled = (e: RpcError) => e.code === 'refused' && e.gate === 'settled';

@@ -47,15 +47,15 @@ export function openMoveWindow(ws: string) {
   void openModal<void>((close) => <MoveWindow ws={ws} close={close} />);
 }
 
-/** Opens workspace ws's Move window; null while no other machine that runs agents is switched On, and no move runs to look at. */
+/** Opens workspace ws's Move window; null while there is no other machine that runs agents and no move runs to look at. */
 export function useOpenMove(ws: string): (() => void) | null {
   const w = useRead('workspaces.list', {}).data?.workspaces.find((x) => x.key === ws);
-  const others = useDevices().rows.filter((r) => r.runner && r.node && r.on && r.node.id !== w?.machine);
+  const others = useDevices().rows.filter((r) => r.runner && r.node && r.node.id !== w?.machine);
   if (!w || (!others.length && !w.moving)) return null;
   return () => openMoveWindow(ws);
 }
 
-/** The menu's item: shown when another machine that runs agents is switched On. */
+/** The menu's item: shown when another machine runs agents. */
 export function MoveTo({ ws }: { ws: string }) {
   const open = useOpenMove(ws);
   if (!open) return null;
@@ -83,7 +83,7 @@ function MoveWindow({ ws, close }: { ws: string; close: Close<void> }) {
   const dismiss = useWrite('action.dismiss');
   const dismissing = useAction();
   const from = w?.machine ?? null;
-  const all = devices.filter((r) => r.runner && r.node && (r.on || r.node.id === from));
+  const all = devices.filter((r) => r.runner && r.node);
   const free = pickable(all).filter((r) => !r.behind && r.node?.id !== from);
   const rows = [...all.filter((r) => r.node?.id !== from), ...all.filter((r) => r.node?.id === from)];
   const [picked, setPicked] = useState<string | null>(free.length === 1 ? (free[0]?.id ?? null) : null);

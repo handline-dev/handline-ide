@@ -1,4 +1,4 @@
-export { blocksTurnOn, passesByItself } from '#src/device-on.ts';
+export { passesByItself } from '#src/device-blockers.ts';
 export { type Invite, codeFrom, handlePreview, invite, nameFromEmail } from '#src/invite.ts';
 export { processView } from '#src/processes.ts';
 export { noteRetries } from '#src/retry-note.ts';

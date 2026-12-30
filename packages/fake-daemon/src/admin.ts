@@ -60,11 +60,8 @@ export class FakeAdmin {
     { vendor: 'codex', binary: 'codex', installed: false, fix: 'npm install -g @openai/codex' },
   ];
 
-  /** The master's own machine's switch (the on setting of m-fake). */
-  masterOn = true;
-  /** daemon.status starts_held: the hold, else no machine On. */
-  startsHeld = (): 'hold' | 'no_device_on' | null =>
-    this.paused ? 'hold' : this.masterOn || [...this.lent.values()].some((n) => n.on) ? null : 'no_device_on';
+  /** daemon.status starts_held: the hold. */
+  startsHeld = (): 'hold' | null => (this.paused ? 'hold' : null);
 
   /** daemon.pause on this machine (DaemonStatus.paused), null while new work runs. */
   paused: { since: Timestamp; until: null; machine: { id: string; name: string } } | null = null;
@@ -121,8 +118,8 @@ export class FakeAdmin {
   /** The device lending node ('', local or m-fake the master's own), undefined for no machine. */
   private deviceOfNode = (node: string): string | undefined =>
     ['', 'local', 'm-fake'].includes(node) ? 'd-master' : [...this.lent].find(([, n]) => n.node === node)?.[0];
-  /** A seeded lent machine's node: its id, its switch and what its row says beyond the defaults, by device id. */
-  readonly lent = new Map<string, { node: string; on: boolean; row: Lent }>();
+  /** A seeded lent machine's node: its id and what its row says beyond the defaults, by device id. */
+  readonly lent = new Map<string, { node: string; row: Lent }>();
   /** Each machine's share, by node id. */
   readonly shares = new FakeShare(
     (node) => this.personOfNode(node),
@@ -133,9 +130,9 @@ export class FakeAdmin {
     ['', 'local', 'm-fake'].includes(node) ? OWNER : (this.devices.find((d) => this.lent.get(d.id)?.node === node)?.person ?? undefined);
   /** A seed's cluster name. */
   rename = (name: string) => void (this.values.cluster_name = name);
-  /** hello's and node.status's cluster: its name and machines, the master's own and every one that joined, On or Off. */
+  /** hello's and node.status's cluster: its name and machines, the master's own and every one that joined. */
   cluster = (at: Timestamp) => ({ name: String(this.values.cluster_name), machines: 1 + this.lentNodes(at).length });
-  /** node.status's rows of the machines that joined, On or Off: a device with a node. */
+  /** node.status's rows of the machines that joined: a device with a node. */
   lentNodes = (at: Timestamp): Record<string, unknown>[] =>
     this.devices.flatMap((d, i) => {
       const n = this.lent.get(d.id);
@@ -152,13 +149,13 @@ export class FakeAdmin {
           master_number: 1,
           master: false,
           self: false,
-          on: n.on,
+          on: true,
           device: d.id,
           cpu_limit_pct: this.limits.cpuOf(d.id),
           cellular_limit: this.limits.cellularOf(d.id),
           relayed: false,
           metered: null,
-          cpu_hour_pct: n.on ? (({ Studio: 91 } as Record<string, number>)[d.name] ?? 12) : null,
+          cpu_hour_pct: ({ Studio: 91 } as Record<string, number>)[d.name] ?? 12,
           battery: null,
           app: null,
           ...loadOf(i + 1, { online }),
@@ -174,9 +171,9 @@ export class FakeAdmin {
         },
       ];
     });
-  /** A seed's machine: a mac or server device switched `on` or off, its person's (the owner's when none), and what its node row says
+  /** A seed's machine: a mac or server device, its person's (the owner's when none), and what its node row says
    * beyond the defaults. */
-  lend(d: { id: string; name: string; kind: 'mac' | 'server'; on: boolean; connected?: boolean; lent?: Lent; person?: string }) {
+  lend(d: { id: string; name: string; kind: 'mac' | 'server'; connected?: boolean; lent?: Lent; person?: string }) {
     const at = this.now();
     this.devices.push({
       id: d.id,
@@ -189,7 +186,7 @@ export class FakeAdmin {
       kind: d.kind,
       person: d.person ?? OWNER,
     });
-    this.lent.set(d.id, { node: `n-${d.id}`, on: d.on, row: d.lent ?? {} });
+    this.lent.set(d.id, { node: `n-${d.id}`, row: d.lent ?? {} });
   }
   /** A joined machine's name, its device's; the node id for any other. */
   nodeName = (node: string): string => this.devices.find((d) => this.lent.get(d.id)?.node === node)?.name ?? node;
@@ -277,7 +274,6 @@ export class FakeAdmin {
         return accepted('Paused.');
       case 'daemon.resume':
         this.paused = null;
-        if (this.startsHeld()) this.masterOn = true;
         return accepted('Resumed.');
       case 'task.send_now':
         if (!this.paused) throw new Failure('refused', 'nothing is paused', { reason: 'not_paused' });
@@ -287,18 +283,11 @@ export class FakeAdmin {
     }
   }
 
-  /** setting.set of a machine's on, cpu_limit_pct or cellular_limit, by its node id ('' or m-fake the master's own); null (a reset) is On, no CPU limit or the cellular limit on.
+  /** setting.set of a machine's cpu_limit_pct or cellular_limit, by its node id ('' or m-fake the master's own); null (a reset) is no CPU limit or the cellular limit on.
    * Answers the device it is lent by. */
   setNode({ node, key, value }: { node: string; key: string; value: unknown }, accepted: Accepted): { id: string; reply: unknown } {
     const id = this.deviceOfNode(node);
     if (!id) throw new Failure('not_found', `no such device: ${node}`, { what: 'device' });
-    const lent = this.lent.get(id);
-    if (key === 'on') {
-      const on = value !== false;
-      if (lent) lent.on = on;
-      else this.masterOn = on;
-      return { id, reply: accepted(on ? 'Switched On.' : 'Switched Off.') };
-    }
     this.limits.set(id, key, value);
     return { id, reply: accepted('Set.') };
   }
@@ -386,8 +375,7 @@ export class FakeAdmin {
   /** The lent node a `machine` param names, null for the master's own; one not answering is refused. */
   reach = (machine: unknown): string | null => reachIn(machine, this.lentNodes(this.now()), this.devices);
   /** A machine a workspace.move names: its name and why it cannot take part now; undefined for an unknown node id. */
-  moveSide = (node: string) =>
-    moveSideIn(node, { rows: this.lentNodes(this.now()), devices: this.devices, masterOn: this.masterOn, now: Date.parse(this.now()) });
+  moveSide = (node: string) => moveSideIn(node, { rows: this.lentNodes(this.now()), devices: this.devices, now: Date.parse(this.now()) });
 
   settings(): Settings {
     const values = structuredClone(this.values) as Record<string, unknown>;

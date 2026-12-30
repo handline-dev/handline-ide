@@ -73,7 +73,6 @@ export function ClusterRow({
     waiting ? 'waiting for approval' : null,
     r.here ? hereWord : null,
     !on && !r.runner ? seen : null,
-    r.runner && on && r.on === false ? 'off' : null,
     !r.runner && on ? 'controls only' : null,
   ].filter((x): x is string => !!x);
   return (

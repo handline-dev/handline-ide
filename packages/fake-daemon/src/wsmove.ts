@@ -1,4 +1,4 @@
-// What workspace.move says, or why it refuses, as the daemon's wsmove does: a machine set to Off or offline, this side or that, or
+// What workspace.move says, or why it refuses, as the daemon's wsmove does: an offline machine, this side or that, or
 // a target on another Handline version, is refused and the workspace stays where it was, except a lent machine offline for over a
 // minute, which it leaves from its remote.
 import type { Workspace } from '@handline/contract';

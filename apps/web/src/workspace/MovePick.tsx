@@ -14,15 +14,15 @@ function MachineRow({
   r: DeviceRow;
   /** The workspace is on it now. */
   here: boolean;
-  /** On, online and on the master's version: it can take the workspace. */
+  /** Online and on the master's version: it can take the workspace. */
   can: boolean;
   on: boolean;
   workspace: string;
   pick: () => void;
 }) {
   const Icon = KIND_ICON[r.kind ?? 'mac'];
-  const agents = r.state === 'on' ? r.node?.agents : undefined;
-  const cpu = r.state === 'on' ? r.node?.cpu_pct : undefined;
+  const agents = r.state === 'online' ? r.node?.agents : undefined;
+  const cpu = r.state === 'online' ? r.node?.cpu_pct : undefined;
   const load = [agents ? `${agents.total} ${agents.total === 1 ? 'agent' : 'agents'}` : null, cpu != null ? `CPU ${cpu}%` : null].filter(
     Boolean,
   );
@@ -45,20 +45,22 @@ function MachineRow({
       <Icon size={16} role="img" aria-label={KIND_WORD[r.kind ?? 'mac']} className="shrink-0 text-muted" />
       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
         <span className="truncate font-medium text-fg">{r.name}</span>
-        <span className="flex items-center gap-2 text-xs text-muted">
-          {here ? (
-            `${workspace} is here`
-          ) : (
-            <>
-              <StateWord row={r} />
-              {r.behind && (
-                <span className="inline-flex items-center gap-1.5 whitespace-nowrap text-warning-text">
-                  <TriangleAlert size={12} aria-hidden /> Other version
-                </span>
-              )}
-            </>
-          )}
-        </span>
+        {(here || r.state !== 'online' || r.behind) && (
+          <span className="flex items-center gap-2 text-xs text-muted">
+            {here ? (
+              `${workspace} is here`
+            ) : (
+              <>
+                <StateWord row={r} />
+                {r.behind && (
+                  <span className="inline-flex items-center gap-1.5 whitespace-nowrap text-warning-text">
+                    <TriangleAlert size={12} aria-hidden /> Other version
+                  </span>
+                )}
+              </>
+            )}
+          </span>
+        )}
       </span>
       <span className="shrink-0 whitespace-nowrap text-sm text-muted tabular-nums">{here ? 'Current' : load.join(' · ')}</span>
     </button>

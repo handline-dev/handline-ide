@@ -12,8 +12,8 @@ const lastAction = async (client: ReturnType<typeof setup>['client']) =>
 test('workspace.move answers its action at once; a refusal before the first stage is a failed action; action.dismiss hides a finished one', async () => {
   const { client, daemon } = setup();
   await client.start();
-  daemon.admin.lend({ id: 'd-mini', name: 'Mini', kind: 'mac', on: true });
-  daemon.admin.lend({ id: 'd-air', name: 'Air', kind: 'mac', on: false });
+  daemon.admin.lend({ id: 'd-mini', name: 'Mini', kind: 'mac' });
+  daemon.admin.lend({ id: 'd-air', name: 'Air', kind: 'mac', connected: false });
   const started = await client.call('workspace.move', { workspace: 'handline', machine: 'n-d-mini', request_id: 'mv-act' });
   assert.deepEqual([started.accepted, started.action.state, started.action.kind], [true, 'running', 'move']);
   assert.deepEqual(await lastAction(client), started.action);
@@ -25,7 +25,7 @@ test('workspace.move answers its action at once; a refusal before the first stag
   const refusedMove = await client.call('workspace.move', { workspace: 'handline', machine: 'n-d-air', request_id: 'mv-no' });
   assert.deepEqual(
     [refusedMove.action.state, refusedMove.action.said],
-    ['failed', 'Air is set to Off: handline can move there when it is back.'],
+    ['failed', 'Air is offline: handline can move there when it is back.'],
   );
   assert.equal((await lastAction(client))?.id, refusedMove.action.id);
   assert.deepEqual(await client.call('action.dismiss', { action: refusedMove.action.id, request_id: 'dm-1' }), {
@@ -43,7 +43,7 @@ test('workspace.move answers its action at once; a refusal before the first stag
 test('workspace.move.now takes a waiting move to stop, then on; none under way is refused, a second one settled, and cancel still works', async () => {
   const { client, daemon } = setup();
   await client.start();
-  daemon.admin.lend({ id: 'd-mini', name: 'Mini', kind: 'mac', on: true });
+  daemon.admin.lend({ id: 'd-mini', name: 'Mini', kind: 'mac' });
   const now = () => client.call('workspace.move.now', { workspace: 'handline', request_id: `mv-now-${Math.random()}` });
   await assert.rejects(now(), (e: RpcError) => e.code === 'refused' && e.gate === 'state' && e.message === 'handline is not moving.');
   await client.call('workspace.move', { workspace: 'handline', machine: 'n-d-mini', request_id: 'mv-to-now' });

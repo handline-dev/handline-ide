@@ -10,7 +10,7 @@ test("a move with stop_sharing is the main person's own, and turns the main comp
   const other = second(daemon, net, { role: 'owner', person: 'p3' });
   t.after(() => [client, other].forEach((c) => c.close()));
   applySeeds(daemon, 'sharing');
-  daemon.admin.lend({ id: 'd-theirs', name: 'Theirs', kind: 'mac', on: true, person: 'p3' });
+  daemon.admin.lend({ id: 'd-theirs', name: 'Theirs', kind: 'mac', person: 'p3' });
   daemon.admin.shares.set({ key: 'share', node: 'n-d-theirs' }, 'team', 'p3');
   const approved = true;
   daemon.admin.shares.decide('n-d-theirs', approved, 'p1');
@@ -44,8 +44,8 @@ test("the main computer's Share is turned off unless its person has a shared dev
   const member = second(daemon, net, { role: 'member', person: 'p1' });
   const other = second(daemon, net, { role: 'owner', person: 'p3' });
   t.after(() => [client, member, other].forEach((c) => c.close()));
-  daemon.admin.lend({ id: 'd-theirs', name: 'Theirs', kind: 'mac', on: true, person: 'p3' });
-  daemon.admin.lend({ id: 'd-mine', name: 'Mine', kind: 'mac', on: true, person: 'p1' });
+  daemon.admin.lend({ id: 'd-theirs', name: 'Theirs', kind: 'mac', person: 'p3' });
+  daemon.admin.lend({ id: 'd-mine', name: 'Mine', kind: 'mac', person: 'p1' });
   daemon.admin.shares.set({ key: 'share', node: 'n-d-theirs' }, 'team', 'p3');
   const approved = true;
   daemon.admin.shares.decide('n-d-theirs', approved, 'p1');

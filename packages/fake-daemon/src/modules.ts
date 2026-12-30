@@ -102,9 +102,9 @@ function release(d: ModuleHost, task: number | null): void {
   }
 }
 
-/** setting.set of a machine's on, cpu_limit_pct or cellular_limit: its row, the nodes feed and starts_held move. */
+/** setting.set of a machine's cpu_limit_pct or cellular_limit: its row and the nodes feed move. */
 function nodeSetting({ d, method, p, ok }: Call): { value: unknown } | null {
-  if (method !== 'setting.set' || p.device == null || !['on', 'cpu_limit_pct', 'cellular_limit'].includes(String(p.key))) return null;
+  if (method !== 'setting.set' || p.device == null || !['cpu_limit_pct', 'cellular_limit'].includes(String(p.key))) return null;
   const reset = p.reset === true;
   if (reset === (p.value !== undefined && p.value !== null)) throw badRequest('give value or reset, not both', 'value');
   const bool = p.key !== 'cpu_limit_pct';
@@ -113,7 +113,6 @@ function nodeSetting({ d, method, p, ok }: Call): { value: unknown } | null {
   const { id, reply } = d.admin.setNode({ node: String(p.device), key: String(p.key), value: p.reset === true ? null : p.value }, ok);
   d.emit('devices', 'device.changed', { data: d.admin.device(id) });
   d.emit('nodes', 'nodes.changed');
-  if (p.key === 'on') d.publishStatus();
   return { value: reply };
 }
 

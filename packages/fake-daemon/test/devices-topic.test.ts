@@ -15,7 +15,7 @@ test('a devices event reaches a client that follows devices with other topics, a
   await client.subscribe(['devices']);
   await client.call('workspace.create', { name: 'garden', folder: '~/code/garden/src', request_id: 'dt-1' });
   await until(() => seen.some((e) => e.topic === 'operations' && e.cursor > 0), 'operations');
-  await client.call('setting.set', { key: 'on', device: 'm-fake', value: false, request_id: 'dt-2' });
+  await client.call('setting.set', { key: 'cpu_limit_pct', device: 'm-fake', value: 50, request_id: 'dt-2' });
   await until(() => seen.some((e) => e.topic === 'devices' && e.type === 'device.changed'), 'device.changed');
   client.close();
 });
@@ -23,7 +23,7 @@ test('a devices event reaches a client that follows devices with other topics, a
 test("device.update has a Mac on another build take the master's: its blocker goes, nodes changes, and a second Update is refused", async () => {
   const { daemon, client } = setup();
   applySeeds(daemon, 'devices');
-  daemon.admin.lend({ id: 'd-old', name: 'Old MacBook', kind: 'mac', on: true, lent: { version: '0.41.0' } });
+  daemon.admin.lend({ id: 'd-old', name: 'Old MacBook', kind: 'mac', lent: { version: '0.41.0' } });
   daemon.spaces.putOn('handline', 'n-d-old');
   await client.start();
   const seen: Event[] = [];
@@ -62,7 +62,7 @@ test('an offline machine with no workspace keeps only the row of the commits not
   const copy = { kind: 'copy' as const, text: 'Commits only on Old MacBook', detail: 'Copied when it is back online' };
   const blockers = [copy, { kind: 'load' as const, text: 'At its CPU limit' }];
   const lent = { version: '0.41.0', online: false, blockers };
-  daemon.admin.lend({ id: 'd-old', name: 'Old MacBook', kind: 'mac', on: true, lent });
+  daemon.admin.lend({ id: 'd-old', name: 'Old MacBook', kind: 'mac', lent });
   await client.start();
   const node = (await client.call('node.status', {})).nodes.find((n) => n.id === 'n-d-old')!;
   assert.deepEqual([node.online, node.workspaces], [false, 0]);

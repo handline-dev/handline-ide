@@ -11,7 +11,7 @@ const cancel = (client: Client, id: number) => client.call('action.cancel', { id
 test('action.cancel cancels a move by its id, whose row says it is cancellable and counts; an ended one is settled', async () => {
   const { client, daemon } = setup();
   await client.start();
-  daemon.admin.lend({ id: 'd-mini', name: 'Mini', kind: 'mac', on: true });
+  daemon.admin.lend({ id: 'd-mini', name: 'Mini', kind: 'mac' });
   await client.call('workspace.move', { workspace: 'handline', machine: 'n-d-mini', request_id: 'ac-move' });
   const running = (await workspace(client)).last_action!;
   assert.deepEqual([running.kind, running.state, running.cancellable], ['move', 'running', true]);

@@ -48,5 +48,5 @@ export function MachineItem({ r, checked, onClick }: { r: DeviceRow; checked: bo
   );
 }
 
-/** The machines a project may be made on: those On and online, the master first. */
-export const pickable = (rows: DeviceRow[]): DeviceRow[] => rows.filter((r) => r.runner && !!r.node && r.state === 'on');
+/** The machines a project may be made on: those online, the master first. */
+export const pickable = (rows: DeviceRow[]): DeviceRow[] => rows.filter((r) => r.runner && !!r.node && r.state === 'online');

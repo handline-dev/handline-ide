@@ -10,7 +10,7 @@ type Listed = { devices: (Device & { last_action?: LastAction })[]; last_pairing
 test("a lent machine's update is an action that ends done with its name, and rides node.status and its device", async () => {
   const { daemon, client } = setup();
   applySeeds(daemon, 'devices');
-  daemon.admin.lend({ id: 'd-old', name: 'Old MacBook', kind: 'mac', on: true, lent: { version: '0.41.0' } });
+  daemon.admin.lend({ id: 'd-old', name: 'Old MacBook', kind: 'mac', lent: { version: '0.41.0' } });
   await client.start();
   const lastOf = async () => {
     const { nodes } = (await client.call('node.status', {})) as { nodes: (Node & { last_action?: LastAction })[] };
@@ -31,8 +31,8 @@ test("a lent machine's update is an action that ends done with its name, and rid
 test("a press hides how the person's other machines' earlier updates failed, offline ones included", async () => {
   const { daemon, client } = setup();
   applySeeds(daemon, 'devices');
-  daemon.admin.lend({ id: 'd-old', name: 'Old MacBook', kind: 'mac', on: true, lent: { version: '0.41.0' } });
-  daemon.admin.lend({ id: 'd-off', name: 'Off Mac', kind: 'mac', on: true, lent: { version: '0.41.0', online: false } });
+  daemon.admin.lend({ id: 'd-old', name: 'Old MacBook', kind: 'mac', lent: { version: '0.41.0' } });
+  daemon.admin.lend({ id: 'd-off', name: 'Off Mac', kind: 'mac', lent: { version: '0.41.0', online: false } });
   const { actions } = daemon.admin.nodeUpdate;
   actions.begin('update', 'n-d-off', 'preparing');
   actions.end('update', 'n-d-off', { state: 'failed', said: 'Off Mac stopped updating.' });
@@ -45,7 +45,7 @@ test("a press hides how the person's other machines' earlier updates failed, off
 test('make main ends failed with why, as the daemon does when the machine does not take over', async () => {
   const { daemon, client } = setup();
   applySeeds(daemon, 'devices');
-  daemon.admin.lend({ id: 'd-old', name: 'Old MacBook', kind: 'mac', on: true });
+  daemon.admin.lend({ id: 'd-old', name: 'Old MacBook', kind: 'mac' });
   daemon.admin.nodeUpdate.restartMs = 5;
   await client.start();
   await assert.rejects(

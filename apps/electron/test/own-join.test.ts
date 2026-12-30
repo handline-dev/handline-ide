@@ -153,7 +153,7 @@ test('a refused join keeps nothing, and a Mac that leads others or joined alread
   assert.equal(await new OwnJoin({ ...w.d, leadsOthers: async () => true }).takes(), false);
 });
 
-test('leaving: Off and the device revoked at the master, then only the credential goes and the daemon starts again', async () => {
+test('leaving: the device revoked at the master, then only the credential goes and the daemon starts again', async () => {
   const w = world();
   const j = new OwnJoin(w.d);
   await j.join('link');
@@ -163,9 +163,9 @@ test('leaving: Off and the device revoked at the master, then only the credentia
   await j.leave();
   assert.deepEqual(
     w.calls.map(([m]) => m),
-    ['setting.set', 'device.revoke'],
+    ['device.revoke'],
   );
-  assert.deepEqual(w.calls[1]?.[1].device, 'dev1');
+  assert.deepEqual(w.calls[0]?.[1].device, 'dev1');
   assert.deepEqual(w.said, ['forget', 'restart', 'changed']);
   assert.deepEqual(w.notes, ['Joined mac.local:7443', 'Left Blue Harbor']);
   await assert.rejects(j.leave(), /has not joined/);

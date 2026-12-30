@@ -1,4 +1,4 @@
-// One device's page: its state and Run · Pause · Off, then This Mac's sections for the master, or a lent machine's agents and load.
+// One device's page: its name and state, then This Mac's sections for the master, or a lent machine's agents and load.
 import { useServes } from '@handline/app-data';
 import { BatteryMedium, Check, Ellipsis, Pencil, Plug } from 'lucide-react';
 import { useRef } from 'react';
@@ -6,7 +6,7 @@ import { SettingsBar } from '#src/settings/SettingsBar.tsx';
 import { DeviceAgents } from '#src/settings/DeviceAgents.tsx';
 import { DeviceResources } from '#src/settings/DeviceResources.tsx';
 import { MachineSections } from '#src/settings/MachineSections.tsx';
-import { KIND_ICON, KIND_WORD, OnSwitch, StateWord, askRename, confirmRevoke, refused } from '#src/settings/DeviceControls.tsx';
+import { KIND_ICON, KIND_WORD, StateWord, askRename, confirmRevoke, refused } from '#src/settings/DeviceControls.tsx';
 import { Blockers } from '#src/settings/DeviceNotes.tsx';
 import { CopyLink } from '#src/settings/DataPanels.tsx';
 import { DeviceFailedCard } from '#src/settings/DeviceResult.tsx';
@@ -114,23 +114,6 @@ export function DevicePage({ row, q, back, lit }: { row: DeviceRow; q: Devices; 
                   {row.appReady && !row.behind ? `Update to ${row.appReady}` : 'Update'}
                 </Button>
               )}
-              {row.runner && othersDevice(row) ? (
-                <span className="flex items-center gap-1 text-sm text-muted">
-                  <StateWord row={row} />
-                </span>
-              ) : (
-                row.runner && (
-                  <label className="flex items-center gap-2 text-sm text-muted">
-                    Runs agents
-                    <OnSwitch
-                      row={row}
-                      busy={q.pending !== null}
-                      last={row.on === true && q.onCount === 1}
-                      setOn={(on) => q.setOn(row, { on })}
-                    />
-                  </label>
-                )
-              )}
               {row.may.includes('remove') && (
                 <Menu
                   side="bottom"
@@ -165,7 +148,6 @@ export function DevicePage({ row, q, back, lit }: { row: DeviceRow; q: Devices; 
             </>
           )}
           <CopyLink node={row.node?.id} />
-          {/* The switch says On or Off; only a state it cannot show is written. */}
           {(row.state === 'offline' || row.state === 'starting') && !appHere(row) && (
             <>
               <span>·</span>

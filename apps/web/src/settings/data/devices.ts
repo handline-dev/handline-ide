@@ -1,5 +1,5 @@
 // Settings > Devices: one list of every device, the master's own Mac first. A Mac's or a server's row joins its paired device (devices.list)
-// with its node (node.status: On or Off, online, what stops it).
+// with its node (node.status: online, what stops it).
 import { useSetOne } from '#src/settings/data/setOne.ts';
 import type { Device, Node, SettingValue } from '@handline/client';
 import { useAgents, usePending, useRead, isSettled, useWrite, why, useTaskDevice } from '@handline/app-data';
@@ -16,8 +16,8 @@ export const isStale = (d: Pick<Device, 'last_seen' | 'connected'>, now = Date.n
 /** Opens the master's own Mac in Devices, whatever its node id. */
 export const MASTER = 'master';
 
-/** One word per row: offline beats off beats on. A runner switched On that the master has not heard yet is starting. */
-export type State = 'on' | 'off' | 'offline' | 'starting' | 'connected' | 'seen';
+/** One per row. A runner the master has not heard yet is starting. */
+export type State = 'online' | 'offline' | 'starting' | 'connected' | 'seen';
 
 /** A CPU limit in percent, one of the values settings.list allows; null for none. */
 export type CpuLimit = number | null;
@@ -29,21 +29,19 @@ export type DeviceRow = {
   id: string;
   name: string;
   kind: NonNullable<Device['kind']> | null;
-  /** A Mac or a server: it can run agents, so it has an On/Off switch. */
+  /** A Mac or a server: it can run agents. */
   runner: boolean;
   master: boolean;
   /** The device this app runs on. */
   here: boolean;
   /** The controls the caller may use on it, as devices.list says. */
   may: readonly Control[];
-  /** The caller may switch and set it: it is their own machine. */
+  /** The caller may set it: it is their own machine. */
   mine: boolean;
   /** The key of the person whose device it is; null for one paired before people had keys. */
   person: string | null;
   /** The caller may update it, as devices.list says. */
   mayUpdate: boolean;
-  /** Its switch; null for a device that runs nothing. */
-  on: boolean | null;
   /** What stops it taking work (node.status blockers). */
   blockers: Node['blockers'];
   state: State;
@@ -85,9 +83,9 @@ export const canUpdate = (r: DeviceRow): boolean => r.may.includes('update') && 
 
 const RUNNER_KINDS: ReadonlySet<string> = new Set(['mac', 'server']);
 
-function stateOf(on: boolean, { online, heard }: { online: boolean; heard: boolean }): State {
-  if (!online) return on && !heard ? 'starting' : 'offline';
-  return on ? 'on' : 'off';
+function stateOf({ online, heard }: { online: boolean; heard: boolean }): State {
+  if (online) return 'online';
+  return heard ? 'offline' : 'starting';
 }
 
 /** The rows, the device this app runs on first, then the master's own, then connected, then the most recently seen. */
@@ -117,9 +115,8 @@ export function deviceRows({
       mine: may.includes('switch'),
       person: self.person,
       mayUpdate: may.includes('update'),
-      on: self.on,
       blockers: self.blockers,
-      state: stateOf(self.on, { online: true, heard: true }),
+      state: 'online',
       since: self.last_seen,
       node: self,
       online: true,
@@ -141,7 +138,6 @@ export function deviceRows({
   for (const d of sorted) {
     const runner = RUNNER_KINDS.has(d.kind ?? '');
     const node = runner ? (nodes.find((n) => !n.self && n.device === d.id) ?? null) : null;
-    const switched = runner ? !!node?.on : null;
     const online = node ? node.online : d.connected;
     const may = d.may ?? [];
     const behind = !!node?.online && !!node.version && !!self?.version && node.version !== self.version;
@@ -156,10 +152,8 @@ export function deviceRows({
       mine: runner && may.includes('switch'),
       person: d.person ?? null,
       mayUpdate: may.includes('update'),
-      on: switched,
       blockers: node?.blockers ?? [],
-      state:
-        switched !== null ? stateOf(switched, { online, heard: !!node?.last_seen || d.connected }) : d.connected ? 'connected' : 'seen',
+      state: runner ? stateOf({ online, heard: !node || !!node.last_seen || d.connected }) : d.connected ? 'connected' : 'seen',
       since: node?.last_seen ?? d.last_seen,
       node,
       online,
@@ -170,18 +164,6 @@ export function deviceRows({
     });
   }
   return rows.sort((a, b) => Number(b.here) - Number(a.here));
-}
-
-/** daemon.status: why no new work starts anywhere (the hold, or no machine On), null when it can. */
-export function useStartsHeld() {
-  return useRead('daemon.status', {}).data?.starts_held ?? null;
-}
-
-/** The hold on all devices: Off is daemon.pause, On daemon.resume (which also switches one machine On when none is). */
-export function useHold() {
-  const pause = useWrite('daemon.pause');
-  const resume = useWrite('daemon.resume');
-  return (hold: boolean) => (hold ? pause : resume).mutateAsync({});
 }
 
 /** Makes a call whose refusal rejects as a sentence. */
@@ -200,7 +182,7 @@ function usePendingOf(rows: DeviceRow[]): string | null {
   const made = usePending('device.make_master').map((p) => `master:${p.device}`);
   const updated = usePending('device.update').map((p) => `update:${p.device}`);
   const set = usePending('setting.set').flatMap((p) => {
-    if (p.device === undefined || (p.key !== 'on' && p.key !== 'cpu_limit_pct')) return [];
+    if (p.device === undefined || p.key !== 'cpu_limit_pct') return [];
     const row = rows.find((r) => (p.device ? r.node?.id === p.device : r.master));
     return row ? `${p.key}:${row.id}` : [];
   });
@@ -227,14 +209,13 @@ export function useDevices() {
     opts: { me, here, onMaster: useOnMaster(), owner },
   });
   const pending = usePendingOf(rows);
-  /** A machine's own setting (on, cpu_limit_pct) on its node; null puts it back to its default. */
-  const setNode = <K extends 'on' | 'cpu_limit_pct'>(row: DeviceRow, key: K, value: SettingValue<K> | null) =>
+  /** A machine's CPU limit on its node; null puts it back to its default. */
+  const setCpu = (row: DeviceRow, value: SettingValue<'cpu_limit_pct'> | null) =>
     said(() => {
       const node = row.node?.id ?? (row.master ? '' : null);
       if (node === null) return Promise.reject(new Error(`${row.name} has not joined yet`));
-      return setSettings.setAsync(key, value, { device: node });
+      return setSettings.setAsync('cpu_limit_pct', value, { device: node });
     });
-  const setOn = (row: DeviceRow, { on }: { on: boolean }) => setNode(row, 'on', on);
   return {
     loading: list.isPending || nodes.isPending || status.isPending,
     error: list.isError,
@@ -245,11 +226,8 @@ export function useDevices() {
     /** The cluster's newest version when newer than the master's build, else ''. */
     newest: nodes.data?.newest ?? '',
     pushPlatforms: list.data?.push_platforms ?? [],
-    setOn,
     /** The share of the machine's CPU new sessions may push it to; null for no limit. */
-    setCpuLimit: (row: DeviceRow, pct: CpuLimit) => setNode(row, 'cpu_limit_pct', pct),
-    /** How many machines are On: switching off the last one asks as All devices does. */
-    onCount: rows.filter((r) => r.on).length,
+    setCpuLimit: (row: DeviceRow, pct: CpuLimit) => setCpu(row, pct),
     canRename: (row: DeviceRow) => row.may.includes('rename'),
     rename: (row: DeviceRow, name: string) => said(() => rename.mutateAsync({ device: row.id, name })),
     revoke: (id: string) => said(() => revoke.mutateAsync({ device: id })),
@@ -279,13 +257,12 @@ export function useAgentDevice(agent: string): { name: string; online: boolean; 
   };
 }
 
-/** A person with one Mac and nobody else: one device row (a paired iPhone makes a second), no cluster joined, not the board of one, and starts not held.
+/** A person with one Mac and nobody else: one device row (a paired iPhone makes a second), no cluster joined, not the board of one.
  * The device, team and sign-in screens show only what that person needs until they add a device or a person. */
 export function useAlone(): boolean {
   const { rows, loading } = useDevices();
   const joined = useJoined();
   const inOwn = useOwnJoined();
-  const held = useStartsHeld();
   const single = rows.length === 1 && joined.length === 0;
-  return !loading && single && !inOwn && !held;
+  return !loading && single && !inOwn;
 }

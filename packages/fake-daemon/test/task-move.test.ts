@@ -23,7 +23,7 @@ async function started(from = 'm-fake') {
 
 test('task places lists available machines and reflects a move in progress', async () => {
   const { client, daemon, move } = await started();
-  const to = [...daemon.admin.lent.values()].find((n) => n.node !== 'm-fake' && n.on && n.row.online !== false)!.node;
+  const to = [...daemon.admin.lent.values()].find((n) => n.node !== 'm-fake' && n.row.online !== false)!.node;
   daemon.admin.shares.set({ key: 'share', node: to }, 'team', daemon.admin.personOfNode(to)!);
   daemon.tasks.deviceMoves.stepMs = 100;
   const before = await client.call('task.places', { task: TASK });
@@ -54,7 +54,7 @@ test('a move runs as one action and changes the machine only when it ends', asyn
   const stages: string[] = [];
   client.onEvent((e) => e.type === 'task.changed' && stages.push((e.data as { last_action?: { stage: string } }).last_action?.stage ?? ''));
   await client.subscribe(['tasks']);
-  const to = [...daemon.admin.lent.values()].find((n) => n.node !== 'm-fake' && n.on && n.row.online !== false)!.node;
+  const to = [...daemon.admin.lent.values()].find((n) => n.node !== 'm-fake' && n.row.online !== false)!.node;
   daemon.admin.shares.set({ key: 'share', node: to }, 'team', daemon.admin.personOfNode(to)!);
   const agentOn = async () => (await client.call('agents.list', {})).agents.find((x) => x.task?.id === TASK)?.node;
   assert.equal(await agentOn(), 'm-fake');
@@ -82,7 +82,7 @@ test('a move runs as one action and changes the machine only when it ends', asyn
 
 test('a failed move keeps the machine and says why; a new request tries again', async () => {
   const { client, daemon, move, ended } = await started();
-  const to = [...daemon.admin.lent.values()].find((n) => n.node !== 'm-fake' && n.on && n.row.online !== false)!.node;
+  const to = [...daemon.admin.lent.values()].find((n) => n.node !== 'm-fake' && n.row.online !== false)!.node;
   daemon.admin.shares.set({ key: 'share', node: to }, 'team', daemon.admin.personOfNode(to)!);
   daemon.tasks.deviceMoves.failNext = 'the agent is still working; move it again when it finishes';
   const { action } = await move(to, 'r1');
@@ -111,7 +111,7 @@ test("another person's take over of an offline machine's task hands it to their 
   daemon.tasks.deviceMoves.stepMs = 1;
   const client = second(daemon, net, { role: 'member', person: 'p2' });
   await client.start();
-  const to = [...daemon.admin.lent.values()].find((n) => n.node !== 'm-fake' && n.on && n.row.online !== false)!.node;
+  const to = [...daemon.admin.lent.values()].find((n) => n.node !== 'm-fake' && n.row.online !== false)!.node;
   daemon.admin.shares.set({ key: 'share', node: to }, 'team', daemon.admin.personOfNode(to)!);
   const holder = (await client.call('task.get', { task: TASK })).to;
   const places = await client.call('task.places', { task: TASK });

@@ -10,11 +10,10 @@ import { useSetOne } from '#src/settings/data/setOne.ts';
 import { prompt } from '#src/ui/modal.tsx';
 import { toastFailed } from '#src/ui/toastFailed.ts';
 import { ListLoading } from '#src/ui/Loading.tsx';
-import { blocksTurnOn } from '@handline/app-core/devices';
 import { ChevronRight, Download, Link2, LogOut, Pencil, Plus } from 'lucide-react';
 import { useState } from 'react';
 import { DevicePage } from '#src/settings/DevicePage.tsx';
-import { askRename, confirmOff, confirmRevoke, refused } from '#src/settings/DeviceControls.tsx';
+import { askRename, confirmRevoke } from '#src/settings/DeviceControls.tsx';
 import { PairingFailed } from '#src/settings/PairingFailed.tsx';
 import { openPairSheet } from '#src/settings/PairSheet.tsx';
 import { SettingsPage } from '#src/settings/SettingsPage.tsx';
@@ -37,22 +36,6 @@ function RowMenu({ r, q, open }: { r: DeviceRow; q: Devices; open: () => void })
     <>
       <MenuItem onClick={open}>Open</MenuItem>
       {renames && <MenuItem onClick={() => void askRename(r, (name) => q.rename(r, name))}>Rename…</MenuItem>}
-      {r.runner && r.may.includes('switch') && (
-        <>
-          <MenuSeparator />
-          {r.on ? (
-            <MenuItem
-              onClick={() => confirmOff({ anchor: null, name: r.name, last: q.onCount === 1, run: () => q.setOn(r, { on: false }) })}
-            >
-              Turn off
-            </MenuItem>
-          ) : (
-            <MenuItem disabled={blocksTurnOn(r.blockers)} onClick={() => void q.setOn(r, { on: true }).catch(refused)}>
-              Turn on
-            </MenuItem>
-          )}
-        </>
-      )}
       {r.may.includes('remove') && (
         <>
           <MenuSeparator />
@@ -67,7 +50,7 @@ function RowMenu({ r, q, open }: { r: DeviceRow; q: Devices; open: () => void })
 
 function Row({ r, q, open, machine }: { r: DeviceRow; q: Devices; open: () => void; machine?: UpdateMachine }) {
   const lit = useLitDevice({ id: r.id, here: r.here });
-  const busy = [`on:${r.id}`, `revoke:${r.id}`].includes(q.pending ?? '');
+  const busy = q.pending === `revoke:${r.id}`;
   return (
     <ContextMenu items={<RowMenu r={r} q={q} open={open} />}>
       <ClusterRow r={r} open={open} busy={busy} lit={lit} machine={machine} update={() => q.update(r)} />

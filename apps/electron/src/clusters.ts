@@ -221,7 +221,7 @@ export class Clusters {
     return this.run({ id, home, port, joined: j });
   }
 
-  /** Leaves a cluster: Off there, then this Mac's device revoked (an invite's: the person taken out, and their membership ended from
+  /** Leaves a cluster: this Mac's device revoked (an invite's: the person taken out, and their membership ended from
    * here too, for a master that is not on), the engine stopped and its home removed. A master that does not answer, or refuses, is no
    * reason to stay: the device stays listed there until its owner revokes it. */
   async leave(id: string): Promise<void> {
@@ -241,9 +241,6 @@ export class Clusters {
       // The revoke ends this very connection, and a call on a lost one waits for a reconnect that never comes: closing it fails the call.
       l.link.onState((s) => s !== 'open' && l.link.close());
       const device = l.joined.master.device;
-      const node = nodeIdOf(l.home);
-      if (node)
-        await l.link.call('setting.set', { key: 'on', device: node, value: false, request_id: `leave-off-${id}` }).catch(() => undefined);
       if (invited) await l.link.call('person.leave', { request_id: `leave-person-${id}` }).catch(() => undefined);
       else await l.link.call('device.revoke', { device, request_id: `leave-revoke-${id}` }).catch(() => undefined);
     }

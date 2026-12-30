@@ -28,7 +28,7 @@ function waiting(d: FakeDaemon, agent: string, { id, need, pin = '' }: { id: num
 export const LOGIN_SEEDS: Record<string, (d: FakeDaemon) => void> = {
   'login-needs': (d) => {
     d.accounts.usageMoved('beta', { machines: [SELF_NODE] });
-    d.admin.lend({ id: 'd-studio', name: 'Studio', kind: 'mac', on: true });
+    d.admin.lend({ id: 'd-studio', name: 'Studio', kind: 'mac' });
     addAgents(d, [REMOTE, PINNED, NO_ACCOUNT]);
     d.spaces.putOn(REMOTE, RUNNER_NODE);
     waiting(d, REMOTE, { id: 9581, need: { machine: RUNNER_NODE, vendor: 'claude', accounts: ['alpha', 'beta'] } });
@@ -37,7 +37,7 @@ export const LOGIN_SEEDS: Record<string, (d: FakeDaemon) => void> = {
   },
   // An owner's agent on a device without its tool: the daemon names the tool to install and offers no account.
   'tool-missing': (d) => {
-    d.admin.lend({ id: 'd-studio', name: 'Studio', kind: 'mac', on: true });
+    d.admin.lend({ id: 'd-studio', name: 'Studio', kind: 'mac' });
     addAgents(d, [NO_ACCOUNT]);
     d.spaces.putOn(REMOTE, RUNNER_NODE);
     const s = d.sessions.get(NO_ACCOUNT)!;

@@ -18,9 +18,9 @@ type Blocker = DeviceRow['blockers'][number];
 const NAMED = 3;
 
 export function Blockers({ row, q }: { row: DeviceRow; q: Devices }) {
-  // A missing login is asked for once an agent waits for it (LoginNeeds); here only while it is why the device cannot be turned on.
+  // A missing login is asked for once an agent waits for it (LoginNeeds).
   // The CPU limit is said in the Load card, under the number that causes it.
-  const blockers = row.blockers.filter((b) => b.kind !== 'load' && (b.kind !== 'login' || (b.all && !row.on)));
+  const blockers = row.blockers.filter((b) => b.kind !== 'load' && b.kind !== 'login');
   return (
     <Appearing gap={6}>
       {blockers.length > 0 && (

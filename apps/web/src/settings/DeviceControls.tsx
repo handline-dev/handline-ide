@@ -1,23 +1,8 @@
-// A device's On/Off switch, its state as a shape and a word. Shared by the Cluster list, a device's page and the device list.
-import {
-  Circle,
-  CircleDot,
-  Clock,
-  Globe,
-  Laptop,
-  Loader,
-  Power,
-  Server,
-  Smartphone,
-  Trash2,
-  TriangleAlert,
-  type LucideIcon,
-} from 'lucide-react';
+// A device's kind, its state as a shape and a word, and the questions asked about devices.
+import { Clock, Globe, Laptop, Loader, Server, Smartphone, Trash2, TriangleAlert, type LucideIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
-import { blocksTurnOn } from '@handline/app-core/devices';
 import { ago, clockOrDay } from '@handline/app-core/shared';
-import { isPaired, type DeviceRow, type State } from '#src/settings/data/devices.ts';
-import { Toggle } from '#src/ui/Toggle.tsx';
+import type { DeviceRow, State } from '#src/settings/data/devices.ts';
 import { confirmAt } from '#src/ui/confirmAt.tsx';
 import { confirm, prompt } from '#src/ui/modal.tsx';
 import { countOne, newTally, toastSettledSummary } from '#src/ui/settledSummary.ts';
@@ -41,19 +26,10 @@ export const KIND_ICON: Record<keyof typeof KIND_WORD, LucideIcon> = {
   server: Server,
 };
 
-/** The state's word with its own shape, never colour alone. */
+/** The state's word with its own shape, never colour alone; a machine that is online says nothing. */
 export function StateWord({ row }: { row: Pick<DeviceRow, 'state' | 'since'> }) {
-  const word: Record<State, ReactNode> = {
-    on: (
-      <>
-        <CircleDot size={12} /> On
-      </>
-    ),
-    off: (
-      <>
-        <Circle size={12} /> Off
-      </>
-    ),
+  if (row.state === 'online') return null;
+  const word: Record<Exclude<State, 'online'>, ReactNode> = {
     offline: (
       <>
         <TriangleAlert size={12} /> {row.since ? `Offline since ${clockOrDay(row.since)}` : 'Offline'}
@@ -79,55 +55,6 @@ export function StateWord({ row }: { row: Pick<DeviceRow, 'state' | 'since'> }) 
 
 /** A refused write says why, as a toast: the control itself has no room for it. */
 export const refused = (e: unknown) => void toastFailed('Did not change', e);
-
-/** What Off does, said once in its confirm. */
-export const OFF_TEXT = 'Agents finish the turn, then move';
-
-/** Switching a device Off asks first; the last one On says that nothing new starts anywhere. */
-export function confirmOff({
-  anchor,
-  name,
-  last,
-  run,
-}: {
-  anchor: HTMLElement | null;
-  name: string;
-  last: boolean;
-  run: () => Promise<unknown>;
-}) {
-  void askAt(anchor, {
-    title: `Turn ${name} off?`,
-    message: last ? 'None left on · nothing new starts' : OFF_TEXT,
-    confirmText: 'Turn off',
-    icon: <Power />,
-    run,
-  });
-}
-
-/** A device's On/Off switch: only a caller the daemon allows sets it; one that cannot work, or the master's before it has a device, is disabled. */
-export function OnSwitch({
-  row,
-  setOn,
-  busy,
-  last = false,
-}: {
-  row: DeviceRow;
-  setOn: (on: boolean) => Promise<unknown>;
-  busy: boolean;
-  /** It is the only device On: Off asks as All devices does. */
-  last?: boolean;
-}) {
-  const flip = (on: boolean, el: HTMLElement) =>
-    on ? void setOn(true).catch(refused) : confirmOff({ anchor: el, name: row.name, last, run: () => setOn(false) });
-  return (
-    <Toggle
-      on={!!row.on}
-      label={`${row.name}: On or Off`}
-      disabled={busy || !row.may.includes('switch') || (!row.on && blocksTurnOn(row.blockers)) || !isPaired(row)}
-      onChange={flip}
-    />
-  );
-}
 
 /** Runs `write` on each row in turn, past any that fail, then says in one toast how many failed and why the first did. */
 export async function eachOf(rows: DeviceRow[], write: (r: DeviceRow) => Promise<unknown>, what: string) {

@@ -4,7 +4,7 @@ import { useDevices } from '#src/settings/data/devices.ts';
 import { MachineItem, pickable } from '#src/settings/MachineItem.tsx';
 import { Menu } from '#src/ui/Menu.tsx';
 
-/** The machines to pick from and the one picked: `picked` (a node id) when it is still On, else the master. */
+/** The machines to pick from and the one picked: `picked` (a node id) when it is still online, else the master. */
 export function useMachines(picked: string | null) {
   const rows = pickable(useDevices().rows);
   const at = rows.find((r) => r.node?.id === picked) ?? rows[0] ?? null;

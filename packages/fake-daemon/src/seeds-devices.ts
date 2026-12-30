@@ -1,5 +1,5 @@
-// Machines for Settings › Devices: a Mac On holding the site workspace, one of whose agents it cannot run (its app a release newer than the
-// master's), a server Off, a Mac on the master's build, a Mac offline since a while ago, and another Mac Off. The master's own Mac stays first,
+// Machines for Settings › Devices: a Mac holding the site workspace, one of whose agents it cannot run (its app a release newer than the
+// master's), a server, a Mac on the master's build, a Mac offline since a while ago, and another Mac. The master's own Mac stays first,
 // with the seeded phones after.
 import type { MachineNeed, SlowSpell } from '@handline/contract';
 import type { FakeDaemon } from '#src/daemon.ts';
@@ -84,7 +84,7 @@ const notInRule = () =>
 const onLimitedMac =
   (lent: Lent, { limit } = { limit: true }): Seed =>
   (d) => {
-    d.admin.lend({ id: 'd-air', name: 'MacBook Air', kind: 'mac', on: true, lent });
+    d.admin.lend({ id: 'd-air', name: 'MacBook Air', kind: 'mac', lent });
     d.admin.shares.set({ key: 'share', node: 'n-d-air' }, 'team', OWNER);
     d.admin.setNode({ node: 'n-d-air', key: 'cellular_limit', value: limit }, () => null);
     d.pairing.here = 'd-air';
@@ -116,7 +116,7 @@ export const DEVICE_SEEDS: Record<string, Seed> = {
   ...LOGIN_SEEDS,
   /** A shared Mac whose build is too old to open the board (HANDLINE_FAKE_SEEDS=all,copy-update): its copy needs an update. */
   'copy-update': (d) => {
-    d.admin.lend({ id: 'd-old', name: 'Old MacBook', kind: 'mac', on: true, lent: { version: '0.41.0' } });
+    d.admin.lend({ id: 'd-old', name: 'Old MacBook', kind: 'mac', lent: { version: '0.41.0' } });
     d.admin.shares.set({ key: 'share', node: 'n-d-old' }, 'team', OWNER);
   },
   /** Each state a Mac says it is limited in (HANDLINE_FAKE_SEEDS=all,limit-relay): on the relay, on cellular data with the limit on
@@ -172,7 +172,6 @@ export const DEVICE_SEEDS: Record<string, Seed> = {
       id: 'd-studio',
       name: 'Studio',
       kind: 'mac',
-      on: true,
       lent: {
         battery: false,
         blockers: [{ ...notInRule(), agents: ['site.docs'] }],
@@ -183,18 +182,16 @@ export const DEVICE_SEEDS: Record<string, Seed> = {
       id: 'd-build',
       name: 'build-server',
       kind: 'server',
-      on: false,
     });
-    d.admin.lend({ id: 'd-laptop', name: 'MacBook', kind: 'mac', on: true, lent: { mem_pct: 94 } });
+    d.admin.lend({ id: 'd-laptop', name: 'MacBook', kind: 'mac', lent: { mem_pct: 94 } });
     d.admin.lend({
       id: 'd-mini',
       name: 'old-mini',
       kind: 'mac',
-      on: true,
       connected: false,
       lent: { online: false, last_seen: ago(48) },
     });
-    d.admin.lend({ id: 'd-air', name: 'Air', kind: 'mac', on: false });
+    d.admin.lend({ id: 'd-air', name: 'Air', kind: 'mac' });
     siteOn(d, RUNNER_NODE, ['site', 'site.docs']);
     holdPlaced(d);
   },
@@ -223,14 +220,14 @@ export const DEVICE_SEEDS: Record<string, Seed> = {
   /** The page is the owner's on a MacBook Pro away from the main computer, which has a release to take: an Air with an agent at work, a
    *  Studio offline. */
   'owner-update': (d) => {
-    const mac = (id: string, name: string, lent: Lent) => d.admin.lend({ id, name, kind: 'mac', on: true, lent });
+    const mac = (id: string, name: string, lent: Lent) => d.admin.lend({ id, name, kind: 'mac', lent });
     const agents = (working: number) => ({ working, total: 1, keys: [] });
     mac('d-pro', 'MacBook Pro', { agents: agents(0), app: { version: '0.43.0', ready: '0.44.0' } });
     mac('d-air', 'MacBook Air', { agents: agents(1) });
     mac('d-studio', 'Studio', { online: false, last_seen: ago(48) });
     d.pairing.here = 'd-pro';
   },
-  /** Three computers for the device list: this Mac On, an Air On where some agents cannot start, a Pro Off where none can
+  /** Three computers for the device list: this Mac, an Air where some agents cannot start, a Pro where none can
    *  (HANDLINE_FAKE_SEEDS=cluster3). */
   cluster3: (d) => {
     const site = ['site', 'site.docs', 'site.web', 'site.copy', 'site.api', 'site.test'];
@@ -239,7 +236,6 @@ export const DEVICE_SEEDS: Record<string, Seed> = {
       id: 'd-air',
       name: 'MacBook Air',
       kind: 'mac',
-      on: true,
       lent: {
         blockers: [
           { ...notInRule(), agents: site.slice(0, 5) },
@@ -252,7 +248,6 @@ export const DEVICE_SEEDS: Record<string, Seed> = {
       id: 'd-pro',
       name: 'MacBook Pro',
       kind: 'mac',
-      on: false,
       lent: {
         blockers: [
           { kind: 'login', text: 'No Claude login', vendor: 'claude', all: true, agents: AGENTS.slice(0, 2).map((a) => a.name) },
@@ -309,9 +304,9 @@ export const DEVICE_SEEDS: Record<string, Seed> = {
   sharing: (d) => {
     const mina =
       d.people.list().people.find((p) => p.display_name === 'Mina Lee')?.key ?? d.people.add({ display_name: 'Mina Lee', role: 'member' });
-    d.admin.lend({ id: 'd-share-mini', name: 'Mac mini', kind: 'mac', on: true });
-    d.admin.lend({ id: 'd-share-air', name: 'MacBook Air', kind: 'mac', on: true });
-    d.admin.lend({ id: 'd-share-mina', name: "Mina's MacBook", kind: 'mac', on: true, person: mina });
+    d.admin.lend({ id: 'd-share-mini', name: 'Mac mini', kind: 'mac' });
+    d.admin.lend({ id: 'd-share-air', name: 'MacBook Air', kind: 'mac' });
+    d.admin.lend({ id: 'd-share-mina', name: "Mina's MacBook", kind: 'mac', person: mina });
     d.admin.shares.set({ key: 'share', node: 'n-d-share-mini' }, 'team', OWNER);
     d.admin.shares.set({ key: 'share', node: 'n-d-share-mina' }, 'team', mina);
     const approved = true;
@@ -324,11 +319,10 @@ export const DEVICE_SEEDS: Record<string, Seed> = {
       id: 'd-mba',
       name: 'MacBook Air',
       kind: 'mac',
-      on: true,
       connected: false,
       lent: { online: false, last_seen: ago(12) },
     });
-    d.admin.lend({ id: 'd-mm', name: 'Mac mini', kind: 'mac', on: true });
+    d.admin.lend({ id: 'd-mm', name: 'Mac mini', kind: 'mac' });
     d.spaces.putOn('handline', 'n-d-mba');
     d.spaces.putOn('site', 'n-d-mm');
   },

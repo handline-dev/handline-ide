@@ -261,7 +261,7 @@ test('a refused join leaves nothing behind; a bad link is refused before anythin
   assert.deepEqual(c.list(), []);
 });
 
-test('leave sets this Mac Off there, revokes its device, stops the engine and removes its home and store', async () => {
+test('leave revokes its device, stops the engine and removes its home and store', async () => {
   const w = world();
   const c = new Clusters(w.d);
   const { id } = await c.join({ link: LINK });
@@ -269,10 +269,7 @@ test('leave sets this Mac Off there, revokes its device, stops the engine and re
   const home = engineHome(w.d.home, id);
   fs.writeFileSync(path.join(home, 'node_id'), 'n-mac\n');
   await c.leave(id);
-  assert.deepEqual(w.links[0].calls, [
-    ['setting.set', { key: 'on', device: 'n-mac', value: false, request_id: `leave-off-${id}` }],
-    ['device.revoke', { device: 'dev1', request_id: `leave-revoke-${id}` }],
-  ]);
+  assert.deepEqual(w.links[0].calls, [['device.revoke', { device: 'dev1', request_id: `leave-revoke-${id}` }]]);
   assert.deepEqual(w.membershipsLeft, [], 'a link join has no membership to end');
   assert.equal(w.engines[0].state, 'stopped');
   assert.equal(w.engines[0].closed, true);

@@ -54,14 +54,13 @@ function works(d: FakeDaemon, { id, agent, title, device, need, move }: Work): v
 export const RUNS_ON_SEEDS: Record<string, (d: FakeDaemon) => void> = {
   /** A shared Mac mini and Studio (Studio with no Claude login), the person's own MacBook, and their Air, offline for over an hour with two tasks. */
   'runs-on': (d) => {
-    d.admin.lend({ id: 'd-mini', name: 'Mac mini', kind: 'mac', on: true });
-    d.admin.lend({ id: 'd-studio', name: 'Studio', kind: 'mac', on: true });
-    d.admin.lend({ id: 'd-macbook', name: "Ben's MacBook", kind: 'mac', on: true });
+    d.admin.lend({ id: 'd-mini', name: 'Mac mini', kind: 'mac' });
+    d.admin.lend({ id: 'd-studio', name: 'Studio', kind: 'mac' });
+    d.admin.lend({ id: 'd-macbook', name: "Ben's MacBook", kind: 'mac' });
     d.admin.lend({
       id: 'd-air',
       name: "Ben's Air",
       kind: 'mac',
-      on: true,
       connected: false,
       lent: { online: false, last_seen: hoursAgo(1.2) },
     });

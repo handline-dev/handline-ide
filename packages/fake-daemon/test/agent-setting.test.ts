@@ -15,7 +15,7 @@ test("an agent's setting.set is refused with gate founder at every scope, and no
     [{ agent: ARCH, key: 'cluster_name', value: 'zz' }, /--agent handline\/architect --why/],
     [{ agent: ARCH, key: 'model', value: 'opus' }, /hl propose settings model=<value> --agent/],
     [{ account: 'alpha', key: 'paused', value: false }, /--account alpha --why/],
-    [{ device: 'm-fake', key: 'on', value: false }, /--device m-fake --why/],
+    [{ device: 'm-fake', key: 'cpu_limit_pct', value: 50 }, /--device m-fake --why/],
     [
       { agent: ARCH, key: 'look', reset: true },
       /hl propose settings --reset look --agent handline\/architect --why "\.\.\." \(--comment <id> names/,

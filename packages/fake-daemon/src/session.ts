@@ -283,7 +283,7 @@ export function statusReply({
   needs?: readonly MachineNeed[];
   keepAwake?: string;
   paused?: object | null;
-  startsHeld?: 'hold' | 'no_device_on' | null;
+  startsHeld?: 'hold' | null;
   missing?: readonly { tool: string; fix: string }[];
   vendors?: readonly { vendor: string; binary: string; installed: boolean; fix: string }[];
   githubRemote?: boolean;

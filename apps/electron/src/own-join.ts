@@ -165,7 +165,7 @@ export class OwnJoin {
     return j;
   }
 
-  /** Leaves the cluster the own home joined: Off there and this Mac's device revoked, as an engine's Leave does, then the credential
+  /** Leaves the cluster the own home joined: this Mac's device revoked, as an engine's Leave does, then the credential
    * goes and the daemon starts again on the board it set aside. A master that does not answer is no reason to stay. */
   async leave(): Promise<void> {
     if (this.moving) await this.settled(); // a join's restart: the one after the credential goes must be another
@@ -181,8 +181,6 @@ export class OwnJoin {
     fs.rmSync(this.d.pending, { force: true });
     await this.d
       .once(j, async (call) => {
-        if (node)
-          await call('setting.set', { key: 'on', device: node, value: false, request_id: `leave-off-${node}` }).catch(() => undefined);
         await call('device.revoke', { device: j.master.device, request_id: `leave-revoke-${node}` });
       })
       .catch(() => undefined);

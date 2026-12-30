@@ -112,7 +112,7 @@ function nodeStatus(d: CoreHost) {
     master: true,
     self: true,
     online: true,
-    on: d.admin.masterOn,
+    on: true,
     blockers: [],
     workspaces: d.admin.workspacesOn(MASTER_NODE),
     device: 'd-master',

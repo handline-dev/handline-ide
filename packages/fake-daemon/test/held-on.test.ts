@@ -23,7 +23,7 @@ test("held_on names the lent machine an agent's workspace is on, and since when 
 test("a lent machine's blockers name the agents whose workspace is on it", async () => {
   const { daemon, client } = setup();
   applySeeds(daemon, 'devices');
-  daemon.admin.lend({ id: 'd-old', name: 'Old MacBook', kind: 'mac', on: true, lent: { version: '0.41.0' } });
+  daemon.admin.lend({ id: 'd-old', name: 'Old MacBook', kind: 'mac', lent: { version: '0.41.0' } });
   await client.start();
   const blockers = async (name: string) => (await client.call('node.status', {})).nodes.find((n) => n.name === name)?.blockers ?? [];
   assert.deepEqual(
@@ -44,13 +44,13 @@ test("a lent machine's blockers name the agents whose workspace is on it", async
 test("a lent machine's node.status row carries mem_pct: a number while online, null offline, the seed's when it sets one", async () => {
   const { daemon, client } = setup();
   applySeeds(daemon, 'devices');
-  daemon.admin.lend({ id: 'd-full', name: 'full', kind: 'mac', on: true, lent: { mem_pct: 97 } });
+  daemon.admin.lend({ id: 'd-full', name: 'full', kind: 'mac', lent: { mem_pct: 97 } });
   await client.start();
   const rows = (await client.call('node.status', {})).nodes;
   const mem = (name: string) => rows.find((n) => n.name === name)?.mem_pct;
   assert.equal(typeof mem('Studio'), 'number');
-  assert.equal(typeof mem('Air'), 'number', 'Off but online');
-  assert.equal(mem('old-mini'), null, 'On but offline');
+  assert.equal(typeof mem('Air'), 'number', 'online');
+  assert.equal(mem('old-mini'), null, 'offline');
   assert.equal(mem('full'), 97);
   client.close();
 });

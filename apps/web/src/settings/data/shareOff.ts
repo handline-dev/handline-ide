@@ -21,8 +21,8 @@ export function offOf(row: DeviceRow, rows: DeviceRow[], chats: Copy[]): Off {
   const copyOf = (r: DeviceRow) => chats.find((c) => c.node === r.node?.id && c.state !== 'stopped');
   const fresh = movable.filter((r) => copyOf(r));
   const able = fresh.filter((r) => !copyOf(r)?.update_needed);
-  // One that is on and heard from goes first: a move to another is refused.
-  const to = able.find((r) => r.on && r.state !== 'offline') ?? able[0];
+  // One heard from goes first: a move to another is refused.
+  const to = able.find((r) => r.state !== 'offline') ?? able[0];
   if (to) return { kind: 'move', to };
   if (fresh.length) return { kind: 'blocked', on: fresh[0], why: 'update' };
   return { kind: 'blocked', on: movable[0], why: 'stale' };

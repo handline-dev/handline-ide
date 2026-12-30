@@ -63,7 +63,7 @@ const UNLISTED = new Set<RegistryKey>([
     'tools_deny',
   ] as const),
   ...(['browser', 'sandbox', 'sandbox_allow', 'session_mode', 'repo', 'account_split', 'accounts', 'agent_cap', 'cluster_name'] as const),
-  ...(['icon', 'tint', 'on', 'label', 'recover', 'paused', 'cycle', 'cycle_end', 'plan_fee'] as const),
+  ...(['icon', 'tint', 'label', 'recover', 'paused', 'cycle', 'cycle_end', 'plan_fee'] as const),
 ]);
 
 /** The rows the fake's sample cluster holds at another value than the built-in one. */

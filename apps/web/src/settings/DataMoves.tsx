@@ -15,8 +15,7 @@ const sharedOf = (rows: DeviceRow[]) => rows.filter((r) => !r.master && r.node?.
 /** Why the data cannot move to `row` now; undefined when it can. */
 function whyNot(row: DeviceRow, chats: Copy[]): string | undefined {
   if (chats.find((c) => c.node === row.node?.id)?.update_needed) return 'Needs an update';
-  if (row.state === 'offline') return 'Offline';
-  return row.on ? undefined : 'Off';
+  return row.state === 'offline' ? 'Offline' : undefined;
 }
 
 /** On the row of the Mac that keeps the data, for whoever has a shared device they may move it to. */

@@ -449,7 +449,7 @@ export interface ShellApi {
   browserSignInCancel?(): Promise<{ ok: true } | Fail<'bad_request'>>;
   /** signin.start redeemed a browserSignIn code: its browser, still waiting, is shown the Signed in page when `ok`, else the error page. */
   browserSignInDone?(a: { code: string; ok: boolean }): Promise<{ ok: true } | Fail<'bad_request'>>;
-  /** Leaves a joined cluster: Off there first (its agents here hand over), this Mac's device revoked, its engine stopped and removed.
+  /** Leaves a joined cluster: This Mac's device revoked, its engine stopped and removed.
    * Refused while this Mac is that cluster's master. */
   leaveCluster?(id: string): Promise<{ ok: true } | Fail<'bad_request' | 'cannot_leave'>>;
   /** The shell's notes not shown yet, each once (a Leave, a join, a removal), kept across the page loading again for a new board. */
