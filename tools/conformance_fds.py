@@ -54,10 +54,14 @@ LEAD = "c"  # its team's manager, who a done it files for review waits on
 STATES = ["running", "idle", "queued", "parked", "waiting", "stalled", "no_terminal"]
 
 
-def attach_store(home: Path, con: sqlite3.Connection) -> None:
-    """The owner's own store as ps: transcripts, session starts and questions are kept there, not in the board."""
-    if not any(name == "ps" for _, name, _ in con.execute("PRAGMA database_list")):
-        con.execute("ATTACH DATABASE ? AS ps", (str(home / "people" / "p1" / "store.sqlite"),))
+def seed_db(home: Path) -> sqlite3.Connection:
+    """The board with the owner's own store as ps (transcripts, session starts and questions are kept there), the write lock on
+    both taken now. The daemon is serving and writes them meanwhile: a transaction that had only read ps when the daemon wrote it
+    could not write it afterwards, and SQLite fails that "database is locked" at once, without waiting."""
+    con = sqlite3.connect(home / "db.sqlite", timeout=30)
+    con.execute("ATTACH DATABASE ? AS ps", (str(home / "people" / "p1" / "store.sqlite"),))
+    con.execute("BEGIN IMMEDIATE")
+    return con
 
 
 def seed_states(home: Path, fakes: bool) -> dict[str, str]:
@@ -67,8 +71,7 @@ def seed_states(home: Path, fakes: bool) -> dict[str, str]:
     output_agent = "s.output"
     ask_agent = ASK_AGENT
     order = {"order_a": names["idle"], "order_b": names["running"], **ORDER}
-    con = sqlite3.connect(home / "db.sqlite", timeout=5)
-    attach_store(home, con)
+    con = seed_db(home)
     for w, n in [*names.items(), ("idle", NEVER_STARTED)]:
         view = {"name": n, "role": "seeded by conformance_fds", "model": None, "effort": None, "state": w, "state_detail": "",
                 "state_since": None, "wall_reason": None, "background_since": None, "would_wake": False,
@@ -249,7 +252,6 @@ def agent_keys(con: sqlite3.Connection) -> dict[str, str]:
 def rekey(home: Path, con: sqlite3.Connection) -> dict[str, str]:
     """Every seeded row and folder that names an agent by its label named by its key instead, as the daemon writes them, and the
     founder by p1. Returns the keys by label."""
-    attach_store(home, con)
     keys = agent_keys(con)
     tables = [t for (t,) in con.execute("SELECT name FROM sqlite_master WHERE type = 'table'")]
     tables += [f"ps.{t}" for (t,) in con.execute("SELECT name FROM ps.sqlite_master WHERE type = 'table'")]
@@ -318,7 +320,7 @@ def seed_session_start(con: sqlite3.Connection, agent: str) -> None:
 def seed_never_started(home: Path) -> str:
     """NEVER_STARTED's agent row, once the tick has settled. The daemon's start gives every agent it finds with no state row an IDLE
     one; seeded before that start has run, it would be found or not by how the two raced. Returns its key."""
-    con = sqlite3.connect(home / "db.sqlite", timeout=5)
+    con = seed_db(home)
     try:
         seed_agents(con, [NEVER_STARTED], {})
         key = rekey(home, con)[NEVER_STARTED]
