@@ -325,7 +325,7 @@ func TestAPromoteWhoseCallerHungUpStillMakesTheRunnerMaster(t *testing.T) {
 	if got, err := caller.Call("node.promote", nil); err == nil {
 		t.Fatalf("answered before the caller gave up: %v", got)
 	}
-	waitFor(t, "runner1 taking over", func() bool { // the handover's wait, then the pull under way: two minutes in all
+	waitFor(t, "runner1 taking over", func() bool { // after the handover's wait
 		b, _ := os.ReadFile(r1.Log())
 		return strings.Contains(string(b), "runner: made the main computer")
 	})

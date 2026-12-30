@@ -253,6 +253,7 @@ func (r *Runner) takeOver() (map[string]any, error) {
 			return nil, fmt.Errorf("this runner stopped while the main computer handed over: %w", err)
 		case err != nil: // no answer: it may have stepped down meanwhile, or asks the shared devices once it runs again
 			r.cfg.Log("runner: the main computer did not answer the handover (%v), so this machine takes over from its copy", err)
+			l.Close() // a pull holds r.pulling while it waits on this link: end its calls, not wait them out
 		default:
 			if n, ok := rpc.AsInt(got["number"]); ok && n > m.Number {
 				p.Number = n
